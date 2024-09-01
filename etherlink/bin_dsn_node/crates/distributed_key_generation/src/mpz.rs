@@ -17,10 +17,10 @@ use rug::Integer;
 use crate::z::{EuclideanDivResult, Z};
 
 #[cfg(feature = "random")]
-impl crate::z::RandomZ for rug::Integer {
-    type Z = rug::Integer;
-    fn random<R: rand_core::CryptoRng + rand_core::RngCore>(rng: &mut R) -> Self::Z {
+impl crate::z::Randomizable for rug::Integer {
+    fn random<R: rand_core::CryptoRng + rand_core::RngCore>(rng: &mut R) -> Self {
         let mut limbs = [0u64; 64];
+
         let mut dest = [0u8; 8 * 64];
         rng.fill_bytes(&mut dest);
         for (i, chunk) in dest.chunks_exact(8).enumerate() {
@@ -29,10 +29,7 @@ impl crate::z::RandomZ for rug::Integer {
         Integer::from_digits(&limbs, Order::Msf)
     }
 
-    fn sample_bits<R: rand_core::CryptoRng + rand_core::RngCore>(
-        nbits: u32,
-        rng: &mut R,
-    ) -> Self::Z {
+    fn sample_bits<R: rand_core::CryptoRng + rand_core::RngCore>(nbits: u32, rng: &mut R) -> Self {
         // Calculate the number of bytes needed
         let nbytes = nbits / 8 + 1;
 
@@ -56,14 +53,15 @@ impl crate::z::RandomZ for rug::Integer {
         integer
     }
 
-    fn sample_range<R: CryptoRng + RngCore>(rng: &mut R, lower: &Self, upper: &Self) -> Self::Z
+    fn sample_range<R: CryptoRng + RngCore>(rng: &mut R, min: &Self, max: &Self) -> Self
     where
-        Self::Z: Sized,
+        Self: Sized,
     {
+        assert!(min <= max, "min should be less than or equal to max");
         let rd = Self::random(rng);
-        rd.modulo_ref(&((upper - lower).complete() + (&<Self as From<_>>::from(1))))
+        rd.modulo_ref(&((max - min).complete() + (&<Self as From<_>>::from(1))))
             .complete()
-            .add(lower)
+            .add(min)
     }
 }
 

@@ -6,7 +6,10 @@ use std::fmt::Debug;
 use std::marker::PhantomData;
 
 #[cfg(feature = "random")]
+use crate::z::Randomizable;
+#[cfg(feature = "random")]
 use rand_core::{CryptoRng, RngCore};
+
 use serde::Serialize;
 
 use crate::bqf::{BinaryQuadraticForm, BQF};
@@ -61,7 +64,7 @@ fn convert_bqf_z<Z: crate::z::Z + Clone + PartialEq + Debug>(qf: &BQF<Z>) -> BQF
 /// # Fields
 ///
 /// - `n`: The number of participants in the protocol.
-/// - `threshold`: The threshold of tolerated misbehaving participants 
+/// - `threshold`: The threshold of tolerated misbehaving participants
 ///   (< n / 2, or equivalently, n >= 2*t+1) for the success of the protocol.
 /// - `q`: The order of the subgroup of order q.
 /// - `discriminant`: The value of the fundamental discriminant used in the protocol.
@@ -259,7 +262,6 @@ where
 pub(crate) fn prove<
     R: CryptoRng + RngCore,
     Z: z::Z + std::fmt::Debug + Clone + Serialize + PartialEq,
-    RZ: crate::z::RandomZ<Z = Z>,
     E: EllipticCurve<S = S> + std::clone::Clone,
     S: crate::scalar::Scalar + Clone + Debug,
 >(
@@ -267,10 +269,14 @@ pub(crate) fn prove<
     instance: &Instance<Z, E, S>,
     witness: &Witness<Z, S>,
     rng: &mut R,
-) -> Proof<Z, E, S> {
+) -> Proof<Z, E, S>
+where
+    Z: Randomizable,
+{
     // Generate random values
+
     let alpha = S::random(rng);
-    let rho = RZ::sample_range(rng, &Z::zero(), &S::modulus_as_z());
+    let rho = Z::sample_range(rng, &Z::zero(), &S::modulus_as_z());
     let w = config.generator_h.pow(&rho);
 
     // Calculate x

@@ -10,6 +10,8 @@ use crate::elliptic_curve::EllipticCurve;
 use crate::nivss::{Config, Dealing, InitialConfig, PublicParameters};
 use crate::polynomial::Polynomial;
 #[cfg(feature = "random")]
+use crate::z::Randomizable;
+#[cfg(feature = "random")]
 use rand_core::{CryptoRng, RngCore};
 use serde::Serialize;
 
@@ -39,13 +41,15 @@ use serde::Serialize;
 pub fn generate_key_pair<
     R: RngCore + CryptoRng,
     Z: crate::z::Z + std::fmt::Debug + Clone + std::cmp::PartialEq,
-    RZ: crate::z::RandomZ<Z = Z>,
 >(
     cfg: &InitialConfig<Z>,
     rng: &mut R,
-) -> (BQF<Z>, Z, crate::nizk_dlog::NizkDlogProof<Z>) {
-    let (public_key, secret_key) = cfg.encryption_scheme.keygen::<R, RZ>(rng);
-    let proof = crate::nizk_dlog::nizk_dlog_prove::<Z, RZ, R>(
+) -> (BQF<Z>, Z, crate::nizk_dlog::NizkDlogProof<Z>)
+where
+    Z: Randomizable,
+{
+    let (public_key, secret_key) = cfg.encryption_scheme.keygen::<R>(rng);
+    let proof = crate::nizk_dlog::nizk_dlog_prove::<Z, R>(
         &cfg.encryption_scheme.generator_h(),
         &public_key,
         &secret_key,
@@ -79,15 +83,17 @@ pub fn verify_public_keys<Z: crate::z::Z + std::fmt::Debug + Clone + std::cmp::P
 pub fn generate_dealing<
     R: RngCore + CryptoRng,
     Z: crate::z::Z + std::fmt::Debug + Clone + Serialize + std::cmp::PartialEq,
-    RZ: crate::z::RandomZ<Z = Z>,
     E: EllipticCurve<S = S> + Clone,
     S: crate::scalar::Scalar + Clone + Debug,
     P: Polynomial<Scalar = S> + Debug,
 >(
     pp: &PublicParameters<Z>,
     rng: &mut R,
-) -> Dealing<E, S, Z> {
-    crate::nivss::generate_dealing::<R, Z, RZ, E, S, P>(rng, pp)
+) -> Dealing<E, S, Z>
+where
+    Z: Randomizable,
+{
+    crate::nivss::generate_dealing::<R, Z, E, S, P>(rng, pp)
 }
 
 /// Randomized dealing algorithm that given a `pp.threshold` and a set of public keys
@@ -100,7 +106,6 @@ pub fn generate_dealing<
 pub fn generate_dealing_resharing<
     R: RngCore + CryptoRng,
     Z: crate::z::Z + std::fmt::Debug + Clone + Serialize + std::cmp::PartialEq,
-    RZ: crate::z::RandomZ<Z = Z>,
     E: EllipticCurve<S = S> + Clone,
     S: crate::scalar::Scalar + Clone + Debug,
     P: Polynomial<Scalar = S> + Debug,
@@ -108,12 +113,11 @@ pub fn generate_dealing_resharing<
     pp: &PublicParameters<Z>,
     rng: &mut R,
     dkg_result: &DKGPrivateResult<E, S>,
-) -> Dealing<E, S, Z> {
-    crate::nivss::generate_dealing_resharing::<R, Z, RZ, E, S, P>(
-        rng,
-        pp,
-        &dkg_result.secret_key_share,
-    )
+) -> Dealing<E, S, Z>
+where
+    Z: Randomizable,
+{
+    crate::nivss::generate_dealing_resharing::<R, Z, E, S, P>(rng, pp, &dkg_result.secret_key_share)
 }
 
 /// Deterministic dealing verification.
@@ -290,8 +294,7 @@ pub(crate) mod tests {
         )
         .unwrap();
 
-        let encryption_scheme =
-            ClHSMqInstance::new::<OsRng, Integer>(q.clone(), security_level, &mut OsRng);
+        let encryption_scheme = ClHSMqInstance::new::<OsRng>(q.clone(), security_level, &mut OsRng);
         let vss_config_0 = crate::nivss::InitialConfig {
             n: number_of_participants,
             threshold,
@@ -317,10 +320,8 @@ pub(crate) mod tests {
                 index: i,
             };
 
-            let (pk, sk, pop) = crate::nidkg::generate_key_pair::<OsRng, Integer, Integer>(
-                &vss_config_i,
-                &mut OsRng,
-            );
+            let (pk, sk, pop) =
+                crate::nidkg::generate_key_pair::<OsRng, Integer>(&vss_config_i, &mut OsRng);
 
             pks.push(pk);
             sks.push(sk);
@@ -359,7 +360,6 @@ pub(crate) mod tests {
             let dealing: Dealing<G1Projective, Scalar, Integer> = crate::nidkg::generate_dealing::<
                 _,
                 _,
-                Integer,
                 blstrs::G1Projective,
                 blstrs::Scalar,
                 Vec<blstrs::Scalar>,
@@ -418,8 +418,7 @@ pub(crate) mod tests {
         )
         .unwrap();
 
-        let encryption_scheme =
-            ClHSMqInstance::new::<OsRng, Integer>(q.clone(), security_level, &mut OsRng);
+        let encryption_scheme = ClHSMqInstance::new::<OsRng>(q.clone(), security_level, &mut OsRng);
         let vss_config_0 = crate::nivss::InitialConfig {
             n: number_of_participants,
             threshold,
@@ -445,10 +444,8 @@ pub(crate) mod tests {
                 index: i,
             };
 
-            let (pk, sk, pop) = crate::nidkg::generate_key_pair::<OsRng, Integer, Integer>(
-                &vss_config_i,
-                &mut OsRng,
-            );
+            let (pk, sk, pop) =
+                crate::nidkg::generate_key_pair::<OsRng, Integer>(&vss_config_i, &mut OsRng);
 
             pks.push(pk);
             sks.push(sk);
@@ -498,7 +495,6 @@ pub(crate) mod tests {
             let dealing: Dealing<G1Projective, Scalar, Integer> = crate::nidkg::generate_dealing::<
                 _,
                 _,
-                Integer,
                 blstrs::G1Projective,
                 blstrs::Scalar,
                 Vec<blstrs::Scalar>,

@@ -480,21 +480,12 @@ pub trait Z {
 }
 
 #[cfg(feature = "random")]
-pub trait RandomZ {
-    type Z;
+pub trait Randomizable: Ord {
+    fn random<R: CryptoRng + rand_core::RngCore>(rng: &mut R) -> Self;
 
-    fn random<R: CryptoRng + rand_core::RngCore>(rng: &mut R) -> Self::Z;
+    fn sample_bits<R: rand_core::CryptoRng + rand_core::RngCore>(nbits: u32, rng: &mut R) -> Self;
 
-    fn sample_bits<R: rand_core::CryptoRng + rand_core::RngCore>(
-        nbits: u32,
-        rng: &mut R,
-    ) -> Self::Z;
-
-    fn sample_range<R: CryptoRng + rand_core::RngCore>(
-        rng: &mut R,
-        lower: &Self::Z,
-        upper: &Self::Z,
-    ) -> Self::Z
+    fn sample_range<R: CryptoRng + rand_core::RngCore>(rng: &mut R, min: &Self, max: &Self) -> Self
     where
-        Self::Z: Sized;
+        Self: Sized;
 }

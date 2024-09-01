@@ -3,6 +3,8 @@
 // SPDX-License-Identifier: MIT
 
 use crate::bqf::{BinaryQuadraticForm, BQF};
+#[cfg(feature = "random")]
+use crate::z::Randomizable;
 
 #[derive(Clone, Debug)]
 pub struct NizkDlogProof<Z: crate::z::Z> {
@@ -31,7 +33,6 @@ fn nizk_dlog_challenge<Z: crate::z::Z + std::fmt::Debug + std::clone::Clone + Pa
 // transformed into a non-interactive proof through Fiat-Shamir
 pub fn nizk_dlog_prove<
     Z: crate::z::Z + std::fmt::Debug + std::clone::Clone + PartialEq,
-    RZ: crate::z::RandomZ<Z = Z>,
     Rng: rand_core::CryptoRng + rand_core::RngCore,
 >(
     base: &BQF<Z>,
@@ -39,8 +40,11 @@ pub fn nizk_dlog_prove<
     log: &Z,
     bound: &Z,
     rng: &mut Rng,
-) -> NizkDlogProof<Z> {
-    let r = RZ::sample_bits(
+) -> NizkDlogProof<Z>
+where
+    Z: Randomizable,
+{
+    let r = Z::sample_bits(
         (bound.bit_size() as usize + LAMBDA_COMP_BITS + LAMBDA_STAT_BITS) as u32,
         rng,
     );
@@ -81,7 +85,6 @@ mod tests {
     use crate::bqf::BinaryQuadraticForm;
     use crate::cl_hsmq::{ClHSMq, ClHSMqInstance};
     use crate::nizk_dlog::nizk_dlog_verify;
-    use crate::z::{RandomZ, Z};
 
     #[test]
     fn test_poe() {
@@ -94,10 +97,9 @@ mod tests {
         )
         .unwrap();
 
-        let encryption_scheme =
-            ClHSMqInstance::new::<OsRng, Integer>(q.clone(), security_level, &mut OsRng);
+        let encryption_scheme = ClHSMqInstance::new::<OsRng>(q.clone(), security_level, &mut OsRng);
 
-        let (public_key, secret_key) = encryption_scheme.keygen::<OsRng, Integer>(&mut OsRng);
+        let (public_key, secret_key) = encryption_scheme.keygen::<OsRng>(&mut OsRng);
 
         let base: crate::bqf::BQF<Integer> = encryption_scheme.generator_h();
 
@@ -105,7 +107,7 @@ mod tests {
 
         let bound = encryption_scheme.class_number_bound_h();
 
-        let proof = crate::nizk_dlog::nizk_dlog_prove::<rug::Integer, rug::Integer, OsRng>(
+        let proof = crate::nizk_dlog::nizk_dlog_prove::<rug::Integer, OsRng>(
             &base,
             &public_key,
             &secret_key,

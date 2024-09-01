@@ -6,6 +6,10 @@ use std::fmt::Debug;
 
 #[cfg(feature = "random")]
 use rand_core::{CryptoRng, RngCore};
+
+#[cfg(feature = "random")]
+use crate::z::Randomizable;
+
 use serde::Serialize;
 
 use crate::bqf::BQF;
@@ -47,7 +51,6 @@ pub fn share<
 pub fn encrypt<
     R: RngCore + CryptoRng,
     Z: crate::z::Z + std::fmt::Debug + Clone + Serialize + std::cmp::PartialEq,
-    RZ: crate::z::RandomZ<Z = Z>,
     E: EllipticCurve<S = S> + Clone,
     S: crate::scalar::Scalar + Clone + Debug,
     P: Polynomial<Scalar = S>,
@@ -62,8 +65,11 @@ pub fn encrypt<
     BQF<Z>,
     Vec<BQF<Z>>,
     crate::nizkp_secret_sharing::Proof<Z, E, S>,
-) {
-    let (common, encryptions, r) = enc_scheme.encrypt_batch::<R, RZ>(
+)
+where
+    Z: Randomizable,
+{
+    let (common, encryptions, r) = enc_scheme.encrypt_batch::<R>(
         pub_keys,
         &shares.iter().map(|s| s.to_z()).collect::<Vec<Z>>(),
         rng,
@@ -81,7 +87,7 @@ pub fn encrypt<
         r,
     };
     let proof: crate::nizkp_secret_sharing::Proof<Z, E, S> =
-        crate::nizkp_secret_sharing::prove::<R, Z, RZ, E, S>(pocs_config, &instance, &witness, rng);
+        crate::nizkp_secret_sharing::prove::<R, Z, E, S>(pocs_config, &instance, &witness, rng);
 
     (common, encryptions, proof)
 }
@@ -146,7 +152,7 @@ pub fn verify_commitment<
         .cloned()
         .enumerate()
         .fold(E::zero(), |acc, (j, mut a_j)| {
-            a_j.mul_assign(&S::from((share_index+1).pow(j as u32) as u64));
+            a_j.mul_assign(&S::from((share_index + 1).pow(j as u32) as u64));
             a_j.add_assign(&acc);
             a_j
         });
@@ -209,7 +215,6 @@ where
 pub fn generate_dealing_resharing<
     R: RngCore + CryptoRng,
     Z: crate::z::Z + std::fmt::Debug + Clone + Serialize + std::cmp::PartialEq,
-    RZ: crate::z::RandomZ<Z = Z>,
     E: EllipticCurve<S = S> + Clone,
     S: crate::scalar::Scalar + Clone + Debug,
     P: Polynomial<Scalar = S> + Debug,
@@ -217,7 +222,10 @@ pub fn generate_dealing_resharing<
     rng: &mut R,
     pp: &PublicParameters<Z>,
     s: &S,
-) -> Dealing<E, S, Z> {
+) -> Dealing<E, S, Z>
+where
+    Z: Randomizable,
+{
     let (shares, cmt) = share::<R, Z, E, S, P>(rng, pp.n, pp.threshold, s);
     let pocs = crate::nizkp_secret_sharing::Config::new::<E, S>(
         pp.n as u32,
@@ -227,7 +235,7 @@ pub fn generate_dealing_resharing<
         pp.encryption_scheme.generator_h(),
         pp.encryption_scheme.generator_f(),
     );
-    let (common, encryptions, correct_sharing_proof) = encrypt::<R, Z, RZ, E, S, P>(
+    let (common, encryptions, correct_sharing_proof) = encrypt::<R, Z, E, S, P>(
         rng,
         &pp.encryption_scheme,
         &pocs,
@@ -247,16 +255,18 @@ pub fn generate_dealing_resharing<
 pub fn generate_dealing<
     R: RngCore + CryptoRng,
     Z: crate::z::Z + std::fmt::Debug + Clone + Serialize + std::cmp::PartialEq,
-    RZ: crate::z::RandomZ<Z = Z>,
     E: EllipticCurve<S = S> + Clone,
     S: crate::scalar::Scalar + Clone + Debug,
     P: Polynomial<Scalar = S> + Debug,
 >(
     rng: &mut R,
     pp: &PublicParameters<Z>,
-) -> Dealing<E, S, Z> {
+) -> Dealing<E, S, Z>
+where
+    Z: Randomizable,
+{
     let s = S::random(rng);
-    generate_dealing_resharing::<R, Z, RZ, E, S, P>(rng, pp, &s)
+    generate_dealing_resharing::<R, Z, E, S, P>(rng, pp, &s)
 }
 
 pub fn verify_dealing<
