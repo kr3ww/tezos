@@ -27,7 +27,7 @@
 (** Testing
     -------
     Component:  Dal_node Slot_frame_encoding
-    Invocation: dune exec src/proto_021_PsquebeC/lib_dac_plugin/test/main.exe \
+    Invocation: dune exec src/proto_021_PsQueBec/lib_dac_plugin/test/main.exe \
                   -- --file test_dac_pages_encoding.ml
     Subject:    Tests for the SCORU storage module
 *)
