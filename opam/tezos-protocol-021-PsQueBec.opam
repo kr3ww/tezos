@@ -10,15 +10,13 @@ license: "MIT"
 depends: [
   "dune" { >= "3.11.1" }
   "ocaml" { >= "4.14" }
+  "octez-proto-libs" { = version }
+  "octez-shell-libs" { = version }
   "octez-libs" { = version }
-  "tezos-micheline-rewriting" { = version }
-  "tezos-protocol-021-PsquebeC" { = version }
-  "hashcons"
-  "octez-protocol-021-PsquebeC-libs" { with-test & = version }
 ]
 build: [
   ["rm" "-r" "vendors" "contrib"]
   ["dune" "build" "-p" name "-j" jobs]
   ["dune" "runtest" "-p" name "-j" jobs] {with-test}
 ]
-synopsis: "Tezos: type inference for partial Michelson expressions"
+synopsis: "Tezos protocol 021-PsQueBec package"

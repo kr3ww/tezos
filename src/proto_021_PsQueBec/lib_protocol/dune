@@ -2,20 +2,20 @@
 ; Edit file manifest/main.ml instead.
 
 (library
- (name tezos_protocol_environment_021_PsquebeC)
+ (name tezos_protocol_environment_021_PsQueBec)
  (public_name tezos-protocol-021-PsQueBec.protocol.environment)
  (instrumentation (backend bisect_ppx))
  (libraries
   octez-proto-libs.protocol-environment)
  (library_flags (:standard -linkall))
- (modules Tezos_protocol_environment_021_PsquebeC))
+ (modules Tezos_protocol_environment_021_PsQueBec))
 
 (rule
- (targets tezos_protocol_environment_021_PsquebeC.ml)
+ (targets tezos_protocol_environment_021_PsQueBec.ml)
  (action
   (write-file
    %{targets}
-   "module Name = struct let name = \"021-PsquebeC\" end\ninclude Tezos_protocol_environment.V13.Make(Name)()\n")))
+   "module Name = struct let name = \"021-PsQueBec\" end\ninclude Tezos_protocol_environment.V13.Make(Name)()\n")))
 
 (library
  (name tezos_raw_protocol_021_PsQueBec)
@@ -28,9 +28,9 @@
   (:standard)
   -nostdlib
   -nopervasives
-  -open Tezos_protocol_environment_021_PsquebeC
-  -open Tezos_protocol_environment_021_PsquebeC.Pervasives
-  -open Tezos_protocol_environment_021_PsquebeC.Error_monad)
+  -open Tezos_protocol_environment_021_PsQueBec
+  -open Tezos_protocol_environment_021_PsQueBec.Pervasives
+  -open Tezos_protocol_environment_021_PsQueBec.Error_monad)
  (modules
   Misc
   Non_empty_string
@@ -314,14 +314,14 @@
  (action
   (write-file
    %{targets}
-   "\nlet hash = Tezos_crypto.Hashed.Protocol_hash.of_b58check_exn \"PsquebeCaYyvBEESCaXL8B8Tn8BcEhps2Zke1xMVtyr7X4qMfxT\"\nlet name = Tezos_protocol_environment_021_PsquebeC.Name.name\ninclude Tezos_raw_protocol_021_PsQueBec\ninclude Tezos_raw_protocol_021_PsquebeC.Main\n")))
+   "\nlet hash = Tezos_crypto.Hashed.Protocol_hash.of_b58check_exn \"PsQueBecBamgEX6Uq31W1ZDCh3XfhMuZxpexCsEkB4cuVPZLDYD\"\nlet name = Tezos_protocol_environment_021_PsQueBec.Name.name\ninclude Tezos_raw_protocol_021_PsQueBec\ninclude Tezos_raw_protocol_021_PsQueBec.Main\n")))
 
 (rule
  (targets tezos_protocol_021_PsQueBec.ml)
  (action
   (write-file
    %{targets}
-   "\nmodule Environment = Tezos_protocol_environment_021_PsquebeC\nmodule Protocol = Protocol\n")))
+   "\nmodule Environment = Tezos_protocol_environment_021_PsQueBec\nmodule Protocol = Protocol\n")))
 
 (rule
  (alias runtest_compile_protocol)
@@ -1175,4 +1175,4 @@
    %{targets}
    (chdir
     %{workspace_root}
-    (run %{bin:octez-embedded-protocol-packer} %{src_dir} 021_PsquebeC)))))
+    (run %{bin:octez-embedded-protocol-packer} %{src_dir} 021_PsQueBec)))))
