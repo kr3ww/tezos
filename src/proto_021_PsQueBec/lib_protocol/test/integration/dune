@@ -8,10 +8,10 @@
   tezt.core
   tezt
   octez-libs.base
-  octez-protocol-021-PsquebeC-libs.client
-  tezos-protocol-021-PsquebeC.protocol
-  tezos-protocol-021-PsquebeC.parameters
-  octez-protocol-021-PsquebeC-libs.test-helpers
+  octez-protocol-021-PsQueBec-libs.client
+  tezos-protocol-021-PsQueBec.protocol
+  tezos-protocol-021-PsQueBec.parameters
+  octez-protocol-021-PsQueBec-libs.test-helpers
   octez-libs.base-test-helpers)
  (library_flags (:standard -linkall))
  (flags
@@ -20,8 +20,8 @@
   -open Tezt_core.Base
   -open Tezos_base.TzPervasives
   -open Tezos_client_021_PsquebeC
-  -open Tezos_protocol_021_PsquebeC
-  -open Tezos_protocol_021_PsquebeC_parameters
+  -open Tezos_protocol_021_PsQueBec
+  -open Tezos_protocol_021_PsQueBec_parameters
   -open Tezos_021_PsquebeC_test_helpers
   -open Tezos_base_test_helpers)
  (modules
@@ -53,7 +53,7 @@
 
 (rule
  (alias runtest)
- (package tezos-protocol-021-PsquebeC-tests)
+ (package tezos-protocol-021-PsQueBec-tests)
  (deps (glob_files wasm_kernel/*.wasm))
  (enabled_if (<> false %{env:RUNTEZTALIAS=true}))
  (action (run %{dep:./main.exe} /flaky /ci_disabled)))
