@@ -89,6 +89,16 @@ module StructLoggerRead = struct
          ~failed
          ~return_value
          ~struct_logs
+
+  let empty =
+    Tracer_types.StructLoggerOutput
+      Tracer_types.StructLogger.
+        {
+          gas = Int64.zero;
+          failed = true;
+          return_value = Ethereum_types.(Hash (Hex "0x0"));
+          struct_logs = [];
+        }
 end
 
 module CallTracerRead = struct
@@ -260,6 +270,28 @@ module CallTracerRead = struct
       in
       let* call_trace = build_calltrace end_call_impl get_next in
       return (Tracer_types.CallTracerOutput call_trace)
+
+  let empty =
+    Tracer_types.CallTracerOutput
+      {
+        Tracer_types.CallTracer.calls = [];
+        type_ = "CALL";
+        from =
+          Ethereum_types.Address
+            (Hex "0000000000000000000000000000000000000000");
+        to_ =
+          Some
+            (Ethereum_types.Address
+               (Hex "0000000000000000000000000000000000000000"));
+        value = Z.zero;
+        gas = None;
+        gas_used = Z.zero;
+        input = Hex "";
+        output = None;
+        error = None;
+        revert_reason = None;
+        logs = None;
+      }
 end
 
 let read_output config state root_indexed_hash =
@@ -270,6 +302,12 @@ let read_output config state root_indexed_hash =
       let* output = StructLoggerRead.read_output state root_indexed_hash in
       return (StructLoggerOutput output)
   | CallTracer -> CallTracerRead.read_output state root_indexed_hash
+
+let empty config =
+  let open Tracer_types in
+  match config.tracer with
+  | StructLogger -> StructLoggerRead.empty
+  | CallTracer -> CallTracerRead.empty
 
 let trace_transaction (module Exe : Evm_execution.S) ~block_number
     ~transaction_hash ~config =
@@ -287,20 +325,27 @@ let trace_transaction (module Exe : Evm_execution.S) ~block_number
     in
     return state
   in
-  let* apply_result =
+  let*! replay_result =
     Exe.replay
       ~log_file:"trace_transaction"
       ~alter_evm_state:set_input
       block_number
   in
-  match apply_result with
-  | Apply_failure -> tzfail Tracer_types.Trace_not_found
-  | Apply_success {evm_state; _} ->
-      let (Hash (Hex hash)) = transaction_hash in
-      let* root_indexed_by_hash =
-        is_tracing_root_indexed_by_hash hash evm_state
-      in
-      read_output config evm_state root_indexed_by_hash
+  match replay_result with
+  | Error (Tracer_types.Tracer_not_activated :: _) ->
+      (* The tracer was not activated when the transaction occured. We return an
+         empty trace, as we will never be able to trace. *)
+      return (empty config)
+  | Error e -> fail e
+  | Ok apply_result -> (
+      match apply_result with
+      | Apply_failure -> tzfail Tracer_types.Trace_not_found
+      | Apply_success {evm_state; _} ->
+          let (Hash (Hex hash)) = transaction_hash in
+          let* root_indexed_by_hash =
+            is_tracing_root_indexed_by_hash hash evm_state
+          in
+          read_output config evm_state root_indexed_by_hash)
 
 let trace_call (module Exe : Evm_execution.S) ~call ~block ~config =
   let open Lwt_result_syntax in
