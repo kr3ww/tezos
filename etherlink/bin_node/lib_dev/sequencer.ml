@@ -52,15 +52,19 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
   let open Configuration in
   let {rollup_node_endpoint; keep_alive; _} = configuration in
   let*? sequencer_config = Configuration.sequencer_config_exn configuration in
+  let if_sandbox trivial else_f =
+    if sequencer_config.sandbox then trivial else else_f ()
+  in
   let* rollup_node_smart_rollup_address =
-    if Option.is_some sandbox_key then return_none
-    else
-      let* sr1 =
-        Rollup_services.smart_rollup_address
-          ~keep_alive:configuration.keep_alive
-          rollup_node_endpoint
-      in
-      return_some sr1
+    if_sandbox return_none (fun () ->
+        if sequencer_config.sandbox then return_none
+        else
+          let* sr1 =
+            Rollup_services.smart_rollup_address
+              ~keep_alive:configuration.keep_alive
+              rollup_node_endpoint
+          in
+          return_some sr1)
   in
   let* status, smart_rollup_address_typed =
     Evm_context.start
@@ -97,12 +101,13 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
       sequencer_config.blueprints_publisher_config.dal_slots
   in
   let* () =
-    Blueprints_publisher.start
-      ~rollup_node_endpoint
-      ~config:sequencer_config.blueprints_publisher_config
-      ~latest_level_seen:(Z.pred next_blueprint_number)
-      ~keep_alive
-      ()
+    if_sandbox return_unit (fun () ->
+        Blueprints_publisher.start
+          ~rollup_node_endpoint
+          ~config:sequencer_config.blueprints_publisher_config
+          ~latest_level_seen:(Z.pred next_blueprint_number)
+          ~keep_alive
+          ())
   in
   let* () =
     if status = Created then
@@ -119,7 +124,8 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
           ~parent_hash:Ethereum_types.genesis_parent_hash
       in
       let* () = Evm_context.apply_blueprint genesis_timestamp genesis [] in
-      Blueprints_publisher.publish Z.zero genesis
+      if_sandbox return_unit (fun () ->
+          Blueprints_publisher.publish Z.zero genesis)
     else return_unit
   in
   let* ro_ctxt =
@@ -159,7 +165,7 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
       }
   in
   let* () =
-    if Option.is_some sandbox_key then
+    if sequencer_config.sandbox then
       let*! () = Events.sandbox_started (Z.pred next_blueprint_number) in
       return_unit
     else
