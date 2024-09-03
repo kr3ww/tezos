@@ -30,8 +30,6 @@
     Subject:      Tests cryptobox primitives
 *)
 
-open Tezos_hacl
-
 let init_bytes len = Bytes.make len '\x00'
 
 let check msg b = Alcotest.(check bool) msg true b

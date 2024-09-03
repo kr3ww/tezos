@@ -36,7 +36,6 @@ It contains the following libraries:
 - {{!module-Tezos_event_logging_test_helpers}Tezos_event_logging_test_helpers}: Test helpers for the event logging library
 - {{!module-Tezos_expect_helper}Tezos_expect_helper}
 - {{!module-Tezos_gossipsub}Tezos_gossipsub}
-- {{!module-Tezos_hacl}Tezos_hacl}: Thin layer around hacl-star
 - {{!module-Tezos_lazy_containers}Tezos_lazy_containers}: A collection of lazy containers whose contents is fetched from arbitrary backend on-demand
 - {{!page-tezos_lwt_result_stdlib}Tezos_lwt_result_stdlib}: error-aware stdlib replacement
 - {{!module-Tezos_micheline}Tezos_micheline}: Internal AST and parser for the Michelson language

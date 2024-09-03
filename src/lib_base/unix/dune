@@ -9,7 +9,6 @@
   octez-libs.error-monad
   octez-libs.crypto
   octez-libs.base
-  octez-libs.hacl
   octez-libs.stdlib
   octez-libs.stdlib-unix
   octez-libs.data-encoding

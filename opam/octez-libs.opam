@@ -40,9 +40,9 @@ depends: [
   "aches" { >= "1.0.0" }
   "seqes" { >= "0.2" }
   "lwt-canceler" { >= "0.3" & < "0.4" }
+  "bls12-381" { = version }
   "hacl-star" { >= "0.7.1" & < "0.8" }
   "hacl-star-raw"
-  "bls12-381" { = version }
   "secp256k1-internal" { >= "0.4.0" }
   "bigarray-compat"
   "eqaf"

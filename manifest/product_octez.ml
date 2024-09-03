@@ -424,40 +424,6 @@ let octez_error_monad_legacy =
     ~deps:[lwt; octez_error_monad]
     ~conflicts:[external_lib "result" V.(less_than "1.5")]
 
-let octez_hacl =
-  octez_lib
-    "hacl"
-    ~internal_name:"tezos_hacl"
-    ~path:"src/lib_hacl"
-    ~synopsis:"Thin layer around hacl-star"
-    ~deps:[hacl_star; hacl_star_raw]
-    ~conflicts:[Conflicts.hacl_x25519]
-
-let _octez_hacl_tests =
-  tezt
-    [
-      "test_prop_signature_pk";
-      "test_hacl";
-      "test_prop_hacl_hash";
-      "test";
-      "vectors_p256";
-      "vectors_ed25519";
-    ]
-    ~path:"src/lib_hacl/test"
-    ~opam:"octez-libs"
-    ~deps:
-      [
-        octez_stdlib |> open_;
-        octez_error_monad |> open_ ~m:"TzLwtreslib";
-        octez_lwt_result_stdlib |> open_;
-        zarith;
-        data_encoding |> open_;
-        octez_hacl |> open_;
-        qcheck_alcotest;
-        alcotezt;
-        octez_test_helpers |> open_;
-      ]
-
 let _octez_error_monad_tests =
   tezt
     ["test_registration"; "test_splitted_error_encoding"]
@@ -724,7 +690,8 @@ let octez_crypto =
         data_encoding |> open_;
         octez_lwt_result_stdlib;
         lwt;
-        octez_hacl;
+        hacl_star;
+        hacl_star_raw;
         secp256k1_internal;
         octez_error_monad |> open_ |> open_ ~m:"TzLwtreslib";
         octez_rpc;
@@ -733,6 +700,7 @@ let octez_crypto =
         bls12_381;
         octez_bls12_381_signature;
       ]
+    ~conflicts:[Conflicts.hacl_x25519]
 
 let _octez_crypto_tests =
   tezt
@@ -751,6 +719,12 @@ let _octez_crypto_tests =
       "test_timelock_legacy";
       "test_timelock";
       "test_context_hash";
+      "test_prop_signature_pk";
+      "test_hacl";
+      "test_prop_hacl_hash";
+      "test_more_hacl";
+      "vectors_p256";
+      "vectors_ed25519";
       "vectors_secp256k1_keccak256";
     ]
     ~path:"src/lib_crypto/test"
@@ -760,8 +734,8 @@ let _octez_crypto_tests =
         octez_stdlib |> open_;
         octez_crypto |> open_;
         octez_error_monad |> open_ ~m:"TzLwtreslib";
+        octez_lwt_result_stdlib |> open_;
         zarith;
-        octez_hacl;
         data_encoding |> open_;
         alcotezt;
         qcheck_alcotest;
@@ -779,7 +753,6 @@ let _octez_crypto_tests_unix =
         octez_crypto |> open_;
         octez_error_monad |> open_ ~m:"TzLwtreslib";
         zarith;
-        octez_hacl;
         data_encoding |> open_;
         alcotezt;
         lwt_unix;
@@ -1790,7 +1763,6 @@ let octez_base_unix =
         octez_error_monad |> open_;
         octez_crypto;
         octez_base |> open_ |> open_ ~m:"TzPervasives";
-        octez_hacl;
         octez_stdlib |> open_;
         octez_stdlib_unix |> open_;
         data_encoding |> open_;

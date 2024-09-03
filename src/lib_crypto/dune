@@ -10,7 +10,8 @@
   octez-libs.data-encoding
   octez-libs.lwt-result-stdlib
   lwt
-  octez-libs.hacl
+  hacl-star
+  hacl-star-raw
   secp256k1-internal
   octez-libs.error-monad
   octez-libs.rpc
