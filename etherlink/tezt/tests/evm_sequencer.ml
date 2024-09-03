@@ -6190,6 +6190,51 @@ let test_configuration_service =
 
   unit
 
+let test_call_input_validation =
+  register_all
+    ~time_between_blocks:Nothing
+    ~kernels:[Latest] (* Not a kernel specific test. *)
+    ~tags:["evm"; "input"; "eth_call"]
+    ~title:"Error message makes sense"
+  @@ fun {sequencer; _} _protocol ->
+  let call =
+    `O
+      [
+        ("from", `String "0x00"); ("to", `String "0x01"); ("value", `String "0x");
+      ]
+  in
+  let* call_result =
+    Evm_node.(
+      call_evm_rpc
+        sequencer
+        {method_ = "eth_call"; parameters = `A [call; `String "latest"]})
+  in
+  Check.(
+    (Evm_node.extract_error_message call_result
+    |> JSON.as_string = "The transaction failed: Exit(Error(OutOfFund)).")
+      string)
+    ~error_msg:"Expected error %R but got %L " ;
+  let override_balance =
+    `O
+      [
+        ( "0xff00000000000000000000000000000000000001",
+          `O [("balance", `String "0xffff")] );
+      ]
+  in
+  let* call_result =
+    Evm_node.(
+      call_evm_rpc
+        sequencer
+        {
+          method_ = "eth_call";
+          parameters = `A [call; `String "latest"; override_balance];
+        })
+  in
+  Check.((Evm_node.extract_result call_result |> JSON.as_string = "0x") string)
+    ~error_msg:"Expected result %R but got %L " ;
+
+  unit
+
 let protocols = Protocol.all
 
 let () =
@@ -6278,6 +6323,7 @@ let () =
   test_debug_print_store_schemas () ;
   test_man () ;
   test_describe_config () ;
+  test_call_input_validation protocols ;
   test_outbox_size_limit_resilience ~slow:true protocols ;
   test_outbox_size_limit_resilience ~slow:false protocols ;
   test_proxy_node_can_forward_to_evm_endpoint protocols ;
