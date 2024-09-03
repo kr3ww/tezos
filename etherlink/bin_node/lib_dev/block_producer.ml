@@ -12,9 +12,8 @@ type parameters = {
   maximum_number_of_chunks : int;
 }
 
-(* The size of a delayed transaction is overapproximated to the maximum size
-   of an inbox message, as chunks are not supported in the delayed bridge. *)
-let maximum_delayed_transaction_size = 4096
+(* The size of a delayed transaction in a blueprint is just the size of the transaction hash *)
+let maximum_delayed_transaction_size = 32
 
 (*
    The legacy transactions are as follows:
@@ -122,7 +121,8 @@ let take_delayed_transactions maximum_number_of_chunks =
     List.take_n maximum_delayed_transactions delayed_transactions
   in
   let remaining_cumulative_size =
-    maximum_cumulative_size - (List.length delayed_transactions * 4096)
+    maximum_cumulative_size
+    - (List.length delayed_transactions * maximum_delayed_transaction_size)
   in
   return (delayed_transactions, remaining_cumulative_size)
 

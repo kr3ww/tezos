@@ -158,7 +158,8 @@ let minimum_ethereum_transaction_size =
 
 let take_delayed_transactions maximum_number_of_chunks =
   let open Lwt_result_syntax in
-  let maximum_delayed_transaction_size = 4096 in
+  (* A delayed transaction in a blueprint is just the hash of the transaction *)
+  let maximum_delayed_transaction_size = 32 in
   let maximum_cumulative_size =
     Sequencer_blueprint.maximum_usable_space_in_blueprint
       maximum_number_of_chunks
@@ -171,7 +172,8 @@ let take_delayed_transactions maximum_number_of_chunks =
     List.take_n maximum_delayed_transactions delayed_transactions
   in
   let remaining_cumulative_size =
-    maximum_cumulative_size - (List.length delayed_transactions * 4096)
+    maximum_cumulative_size
+    - (List.length delayed_transactions * maximum_delayed_transaction_size)
   in
   return (delayed_transactions, remaining_cumulative_size)
 
