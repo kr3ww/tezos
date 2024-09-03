@@ -737,6 +737,7 @@ let start_sequencer ?password_filename ~wallet_dir ~data_dir ?rpc_addr ?rpc_port
           (Client_keys.Secret_key.parse_source_string wallet_ctxt)
           sequencer_str
   in
+  let sandbox = Option.map (fun _ -> true) sandbox_key in
   let* configuration =
     Cli.create_or_read_config
       ~data_dir
@@ -765,6 +766,7 @@ let start_sequencer ?password_filename ~wallet_dir ~data_dir ?rpc_addr ?rpc_port
       ?log_filter_max_nb_logs
       ?log_filter_chunk_size
       ?restricted_rpcs
+      ?sandbox
       ?dal_slots
       ()
   in

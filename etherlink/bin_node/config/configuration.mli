@@ -64,6 +64,7 @@ type sequencer = {
       (** The maximum number of chunks per blueprints. *)
   sequencer : Client_keys.sk_uri;  (** The key used to sign the blueprints. *)
   blueprints_publisher_config : blueprints_publisher_config;
+  sandbox : bool;
 }
 
 type threshold_encryption_sequencer =
@@ -179,6 +180,7 @@ val sequencer_config_dft :
   ?max_blueprints_catchup:int ->
   ?catchup_cooldown:int ->
   ?dal_slots:int list ->
+  ?sandbox:bool ->
   unit ->
   sequencer
 
@@ -243,6 +245,7 @@ module Cli : sig
     ?proxy_finalized_view:bool ->
     ?proxy_ignore_block_param:bool ->
     ?dal_slots:int list ->
+    ?sandbox:bool ->
     unit ->
     t
 
@@ -278,6 +281,7 @@ module Cli : sig
     ?restricted_rpcs:restricted_rpcs ->
     ?proxy_finalized_view:bool ->
     ?proxy_ignore_block_param:bool ->
+    ?sandbox:bool ->
     dal_slots:int trace option ->
     t ->
     t
@@ -315,6 +319,7 @@ module Cli : sig
     ?restricted_rpcs:restricted_rpcs ->
     ?proxy_finalized_view:bool ->
     ?proxy_ignore_block_param:bool ->
+    ?sandbox:bool ->
     ?dal_slots:int list ->
     unit ->
     t tzresult Lwt.t

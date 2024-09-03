@@ -40,6 +40,7 @@ type sequencer = {
   max_number_of_chunks : int;
   sequencer : Client_keys.sk_uri;
   blueprints_publisher_config : blueprints_publisher_config;
+  sandbox : bool;
 }
 
 (* Variant is needed to avoid type-checking errors. *)
@@ -263,7 +264,7 @@ let kernel_execution_config_dft ~data_dir ?preimages ?preimages_endpoint () =
 
 let sequencer_config_dft ?time_between_blocks ?max_number_of_chunks ~sequencer
     ?max_blueprints_lag ?max_blueprints_ahead ?max_blueprints_catchup
-    ?catchup_cooldown ?dal_slots () =
+    ?catchup_cooldown ?dal_slots ?sandbox () =
   let blueprints_publisher_config =
     {
       max_blueprints_lag =
@@ -292,6 +293,7 @@ let sequencer_config_dft ?time_between_blocks ?max_number_of_chunks ~sequencer
       Option.value ~default:default_max_number_of_chunks max_number_of_chunks;
     sequencer;
     blueprints_publisher_config;
+    sandbox = Option.value ~default:false sandbox;
   }
 
 let threshold_encryption_sequencer_config_dft ?time_between_blocks
@@ -482,29 +484,34 @@ let sequencer_encoding =
            max_number_of_chunks;
            sequencer;
            blueprints_publisher_config;
+           sandbox;
          } ->
       ( time_between_blocks,
         max_number_of_chunks,
         Client_keys.string_of_sk_uri sequencer,
-        blueprints_publisher_config ))
+        blueprints_publisher_config,
+        sandbox ))
     (fun ( time_between_blocks,
            max_number_of_chunks,
            sequencer,
-           blueprints_publisher_config ) ->
+           blueprints_publisher_config,
+           sandbox ) ->
       {
         time_between_blocks;
         max_number_of_chunks;
         sequencer = Client_keys.sk_uri_of_string sequencer;
         blueprints_publisher_config;
+        sandbox;
       })
-    (obj4
+    (obj5
        time_between_blocks_field
        max_number_of_chunks_field
        sequencer_field
        (dft
           "blueprints_publisher_config"
           blueprints_publisher_config_encoding
-          default_blueprints_publisher_config))
+          default_blueprints_publisher_config)
+       (dft "sandbox" bool false))
 
 let threshold_encryption_sequencer_encoding =
   let open Data_encoding in
@@ -933,7 +940,7 @@ module Cli = struct
       ?log_filter_max_nb_blocks ?log_filter_max_nb_logs ?log_filter_chunk_size
       ?max_blueprints_lag ?max_blueprints_ahead ?max_blueprints_catchup
       ?catchup_cooldown ?sequencer_sidecar_endpoint ?restricted_rpcs
-      ?proxy_finalized_view ?proxy_ignore_block_param ?dal_slots () =
+      ?proxy_finalized_view ?proxy_ignore_block_param ?dal_slots ?sandbox () =
     let public_rpc =
       default_rpc
         ?rpc_port
@@ -959,6 +966,7 @@ module Cli = struct
             ?catchup_cooldown
             ~sequencer
             ?dal_slots
+            ?sandbox
             ())
         sequencer_key
     in
@@ -1068,7 +1076,8 @@ module Cli = struct
       ?log_filter_max_nb_blocks ?log_filter_max_nb_logs ?log_filter_chunk_size
       ?max_blueprints_lag ?max_blueprints_ahead ?max_blueprints_catchup
       ?catchup_cooldown ?sequencer_sidecar_endpoint ?restricted_rpcs
-      ?proxy_finalized_view ?proxy_ignore_block_param ~dal_slots configuration =
+      ?proxy_finalized_view ?proxy_ignore_block_param ?sandbox ~dal_slots
+      configuration =
     let public_rpc =
       patch_rpc
         ?rpc_addr
@@ -1126,6 +1135,7 @@ module Cli = struct
               sequencer =
                 Option.value ~default:sequencer_config.sequencer sequencer_key;
               blueprints_publisher_config;
+              sandbox = Option.value ~default:false sandbox;
             }
       | None ->
           Option.map
@@ -1139,6 +1149,7 @@ module Cli = struct
                 ?catchup_cooldown
                 ~sequencer
                 ?dal_slots
+                ?sandbox
                 ())
             sequencer_key
     in
@@ -1318,7 +1329,7 @@ module Cli = struct
       ?max_blueprints_lag ?max_blueprints_ahead ?max_blueprints_catchup
       ?catchup_cooldown ?log_filter_max_nb_blocks ?log_filter_max_nb_logs
       ?log_filter_chunk_size ?sequencer_sidecar_endpoint ?restricted_rpcs
-      ?proxy_finalized_view ?proxy_ignore_block_param ?dal_slots () =
+      ?proxy_finalized_view ?proxy_ignore_block_param ?sandbox ?dal_slots () =
     let open Lwt_result_syntax in
     let open Filename.Infix in
     (* Check if the data directory of the evm node is not the one of Octez
@@ -1372,6 +1383,7 @@ module Cli = struct
           ?restricted_rpcs
           ?proxy_finalized_view
           ?proxy_ignore_block_param
+          ?sandbox
           ~dal_slots
           configuration
       in
@@ -1411,6 +1423,7 @@ module Cli = struct
           ?restricted_rpcs
           ?proxy_finalized_view
           ?proxy_ignore_block_param
+          ?sandbox
           ?dal_slots
           ()
       in
