@@ -297,6 +297,7 @@ let connect t saddr =
           let*! () = close ~reason:TCP_connection_unreachable t in
           Lwt.return_error `Connection_failed
       | Lwt.Canceled ->
+          let () = Format.eprintf "XXXXX: HERE\n%!" in
           let*! () = close ~reason:TCP_connection_canceled t in
           Lwt.return_error `Connection_failed
       | ex ->
