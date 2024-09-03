@@ -861,6 +861,29 @@ let wait_for_event ?(timeout = 30.) ?(levels = 10) event_watcher ~sequencer
   | Some value -> return value
   | None -> Test.fail ~loc:__LOC__ "Waiting for event failed"
 
+let wait_for_delayed_inbox_n_inject ~sequencer ~sc_rollup_node ~client n =
+  let event_watcher =
+    let rec loop ?previous n =
+      if n <= 0 then unit
+      else
+        let* injected_hash =
+          Evm_node.wait_for_block_producer_tx_injected sequencer
+        in
+        match previous with
+        | Some previous when injected_hash = previous -> loop ~previous n
+        | Some _ | None -> loop ~previous:injected_hash (n - 1)
+    in
+    loop n
+  in
+  wait_for_event
+    event_watcher
+    ~sequencer
+    ~sc_rollup_node
+    ~client
+    ~error_msg:
+      "Timed out while waiting for transaction to be added to the delayed \
+       inbox and injected"
+
 let wait_for_delayed_inbox_add_tx_and_injected ~sequencer ~sc_rollup_node
     ~client =
   let event_watcher =
@@ -941,6 +964,82 @@ let test_delayed_transfer_is_included =
     ~error_msg:"Expected a bigger receiver balance (before: %L > after: %R)" ;
   let*@! (_receipt : Transaction.transaction_receipt) =
     Rpc.get_transaction_receipt ~tx_hash observer
+  in
+  unit
+
+let test_multiple_delayed_transfer_are_included =
+  register_all
+    ~da_fee:arb_da_fee_for_delayed_inbox
+    ~tags:["evm"; "sequencer"; "delayed_inbox"; "delayed_size"]
+    ~title:"Delayed transaction are included"
+    ~time_between_blocks:Nothing
+    ~max_number_of_chunks:2
+  @@ fun {
+           client;
+           l1_contracts;
+           sc_rollup_address;
+           sc_rollup_node;
+           sequencer;
+           proxy;
+           observer;
+           _;
+         }
+             _protocol ->
+  (* This is a transfer from Eth_account.bootstrap_accounts.(0) to
+     Eth_account.bootstrap_accounts.(1). *)
+  let* raw_transfer =
+    Cast.craft_tx
+      ~source_private_key:Eth_account.bootstrap_accounts.(0).private_key
+      ~chain_id:1337
+      ~nonce:0
+      ~gas_price:1_000_000_000
+      ~gas:23_300
+      ~value:(Wei.of_eth_int 1)
+      ~address:Eth_account.bootstrap_accounts.(1).address
+      ()
+  in
+  let* raw_transfer' =
+    Cast.craft_tx
+      ~source_private_key:Eth_account.bootstrap_accounts.(2).private_key
+      ~chain_id:1337
+      ~nonce:0
+      ~gas_price:1_000_000_000
+      ~gas:23_300
+      ~value:(Wei.of_eth_int 1)
+      ~address:Eth_account.bootstrap_accounts.(1).address
+      ()
+  in
+  let* tx_hash =
+    send_raw_transaction_to_delayed_inbox
+      ~wait_for_next_level:false
+      ~sc_rollup_node
+      ~sender:Constant.bootstrap1
+      ~client
+      ~l1_contracts
+      ~sc_rollup_address
+      raw_transfer
+  in
+  let* tx_hash' =
+    send_raw_transaction_to_delayed_inbox
+      ~wait_for_next_level:false
+      ~sc_rollup_node
+      ~client
+      ~sender:Constant.bootstrap2
+      ~l1_contracts
+      ~sc_rollup_address
+      raw_transfer'
+  in
+  let* _ = next_rollup_node_level ~sc_rollup_node ~client in
+  let* () =
+    wait_for_delayed_inbox_n_inject ~sequencer ~sc_rollup_node ~client 1
+  in
+  let* () = bake_until_sync ~sc_rollup_node ~proxy ~sequencer ~client () in
+  let* () = Delayed_inbox.assert_empty sc_rollup_node in
+  let*@! (_receipt : Transaction.transaction_receipt) =
+    Rpc.get_transaction_receipt ~tx_hash observer
+  in
+  let*@! (_receipt : Transaction.transaction_receipt) =
+    Rpc.get_transaction_receipt ~tx_hash:tx_hash' observer
   in
   unit
 
@@ -6262,6 +6361,7 @@ let () =
   test_get_block_by_number_block_param protocols ;
   test_extended_block_param protocols ;
   test_delayed_transfer_is_included protocols ;
+  test_multiple_delayed_transfer_are_included protocols ;
   test_delayed_deposit_is_included protocols ;
   test_delayed_fa_deposit_is_included protocols ;
   test_delayed_fa_deposit_is_ignored_if_feature_disabled protocols ;
