@@ -169,6 +169,15 @@ let () =
       | _ -> None)
     (fun (checkpoint_level, given_head) ->
       Invalid_head_switch {checkpoint_level; given_head}) ;
+  Error_monad.register_error_kind
+    `Temporary
+    ~id:"store.inconsistent_store_state"
+    ~title:"Inconsistent store state"
+    ~description:"Inconsistent store state"
+    ~pp:(fun ppf msg -> Format.fprintf ppf "Inconsistent store state: %s" msg)
+    Data_encoding.(obj1 (req "msg" string))
+    (function Inconsistent_store_state msg -> Some msg | _ -> None)
+    (fun msg -> Inconsistent_store_state msg) ;
   register_error_kind
     `Permanent
     ~id:"snapshots.inconsistent_operation_hashes"
