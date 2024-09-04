@@ -486,6 +486,15 @@ module Cli = struct
       ~unset_long:"no-teztale"
       ~description:"Runs teztale"
       bootstrap
+
+  let with_reverse_proxy =
+    Clap.flag
+      ~section
+      ~set_long:"with-reverse-proxy"
+      ~description:
+        "Runs an nginx reverse proxy in front of the producer DAL nodes, load \
+         balancing on slot index"
+      false
 end
 
 type configuration = {
@@ -505,6 +514,7 @@ type configuration = {
   bootstrap : bool;
   (* Empty list means DAL FF is set to false. *)
   etherlink_dal_slots : int list;
+  with_reverse_proxy : bool;
 }
 
 type bootstrap = {
@@ -609,6 +619,7 @@ type t = {
   disconnection_state : Disconnect.t option;
   first_level : int;
   teztale : Teztale.t option;
+  reverse_proxy : unit option;
 }
 
 let pp_metrics t
@@ -1535,6 +1546,14 @@ let init_observer cloud configuration ~bootstrap teztale ~slot_index i agent =
   in
   Lwt.return {node; dal_node; slot_index}
 
+let init_reverse_proxy ~next_agent (proxified_dal_nodes : (int * string) Seq.t)
+    =
+  (* A NGINX reverse proxy which balances load between producer DAL
+     nodes based on the requested slot index. *)
+  let* _agent = next_agent ~name:"dal-reverse-proxy" in
+  ignore proxified_dal_nodes ;
+  unit
+
 let init_etherlink_operator_setup cloud configuration name ~bootstrap ~dal_slots
     account agent =
   let is_sequencer = configuration.etherlink_sequencer in
@@ -1899,6 +1918,13 @@ let init ~(configuration : configuration) cloud next_agent =
         init_observer cloud configuration ~bootstrap teztale ~slot_index i agent)
       (List.combine observers_agents configuration.observer_slot_indices)
   in
+  let* reverse_proxy =
+    if Cli.with_reverse_proxy then
+      let () = toplog "Init: reverse proxy" in
+      let* reverse_proxy = init_reverse_proxy ~next_agent Seq.empty in
+      some reverse_proxy
+    else none
+  in
   let () = toplog "Init: all producers and observers have been initialized" in
   let* etherlink =
     if Cli.etherlink then
@@ -1959,6 +1985,7 @@ let init ~(configuration : configuration) cloud next_agent =
       disconnection_state;
       first_level;
       teztale;
+      reverse_proxy;
     }
 
 let wait_for_level t level =
@@ -2137,6 +2164,7 @@ let configuration =
   let network = Cli.network in
   let bootstrap = Cli.bootstrap in
   let etherlink_dal_slots = Cli.etherlink_dal_slots in
+  let with_reverse_proxy = Cli.with_reverse_proxy in
   {
     stake;
     stake_machine_type;
@@ -2151,6 +2179,7 @@ let configuration =
     network;
     bootstrap;
     etherlink_dal_slots;
+    with_reverse_proxy;
   }
 
 let benchmark () =
@@ -2161,6 +2190,7 @@ let benchmark () =
       List.map (fun i -> `Baker i) configuration.stake;
       List.init configuration.dal_node_producer (fun _ -> `Producer);
       List.map (fun _ -> `Observer) configuration.observer_slot_indices;
+      (if configuration.with_reverse_proxy then [`Reverse_proxy] else []);
       (if configuration.etherlink then [`Etherlink_operator] else []);
       List.init configuration.etherlink_producers (fun i ->
           `Etherlink_producer i);
@@ -2192,7 +2222,8 @@ let benchmark () =
                | None -> Configuration.make ()
                | Some machine_type -> Configuration.make ~machine_type ())
            | `Etherlink_operator -> default_vm_configuration
-           | `Etherlink_producer _ -> default_vm_configuration)
+           | `Etherlink_producer _ -> default_vm_configuration
+           | `Reverse_proxy -> default_vm_configuration)
   in
   Cloud.register
   (* docker images are pushed before executing the test in case binaries are modified locally. This way we always use the latest ones. *)
