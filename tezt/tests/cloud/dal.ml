@@ -1611,8 +1611,52 @@ let init_reverse_proxy ~next_agent ~default_endpoint
     (proxified_dal_nodes : (int * string) Seq.t) =
   (* A NGINX reverse proxy which balances load between producer DAL
      nodes based on the requested slot index. *)
-  let* _agent = next_agent ~name:"dal-reverse-proxy" in
-  ignore (default_endpoint, proxified_dal_nodes) ;
+  let* agent = next_agent ~name:"dal-reverse-proxy" in
+  let runner = Agent.runner agent in
+  let port = Agent.next_available_port agent in
+  let () = toplog "Launching reverse proxy" in
+  let () = toplog "Generating nginx reverse proxy config" in
+  let config_filename = "nginx_reverse_proxy_config" in
+  let out_chan = Stdlib.open_out config_filename in
+  let config_ppf = Format.formatter_of_out_channel out_chan in
+  Format.fprintf
+    config_ppf
+    "%a"
+    (DalReverseProxy.generate_nginx_config ~default_endpoint ~port)
+    proxified_dal_nodes ;
+  close_out out_chan ;
+
+  (* Upload the configuration file. *)
+  let* (_ : string) =
+    Agent.copy
+      ~destination:"/etc/nginx/sites-available/reverse_proxy"
+      ~source:config_filename
+      agent
+  in
+
+  (* Disable the default configuration *)
+  let* () =
+    Process.spawn ?runner "rm" ["-f"; "/etc/nginx/sites-enabled/default"]
+    |> Process.check
+  in
+
+  (* Enable the reverse proxy configuration *)
+  let* () =
+    Process.spawn
+      ?runner
+      "ln"
+      [
+        "-s";
+        "/etc/nginx/sites-available/reverse_proxy";
+        "/etc/nginx/sites-enabled/reverse_proxy";
+      ]
+    |> Process.check
+  in
+
+  (* Start the NginX service *)
+  let* () =
+    Process.spawn ?runner "service" ["nginx"; "start"] |> Process.check
+  in
   unit
 
 let init_etherlink_operator_setup cloud configuration name ~bootstrap ~dal_slots
@@ -1991,8 +2035,13 @@ let init ~(configuration : configuration) cloud next_agent =
             Dal_node.rpc_endpoint first_producer.dal_node
       in
       let () = toplog "Init: reverse proxy" in
+      let proxified_dal_nodes =
+        producers |> List.to_seq
+        |> Seq.map (fun ({slot_index; dal_node; _} : producer) ->
+               (slot_index, Dal_node.rpc_endpoint dal_node))
+      in
       let* reverse_proxy =
-        init_reverse_proxy ~next_agent ~default_endpoint Seq.empty
+        init_reverse_proxy ~next_agent ~default_endpoint proxified_dal_nodes
       in
       some reverse_proxy
     else none
