@@ -292,6 +292,65 @@ module Teztale = struct
     Lwt.return_unit
 end
 
+module DalReverseProxy = struct
+  (* An NginX configuration file is made of directives inside
+     potentially nested context blocks. *)
+  type config = Directive of string | Context_block of string * config list
+
+  let rec pp_config out = function
+    | Directive s -> Format.fprintf out "%s;" s
+    | Context_block (head, l) ->
+        Format.fprintf
+          out
+          "@[<v 2>%s {@;%a@]@;}"
+          head
+          (Format.pp_print_list
+             ~pp_sep:(fun out () -> Format.fprintf out "@;")
+             pp_config)
+          l
+
+  let generate_nginx_config ~port out ~default_endpoint
+      (producers : (int * string) Seq.t) =
+    Format.fprintf
+      out
+      "@[<v 0>%a@]@."
+      pp_config
+      (Context_block
+         ( "server",
+           [
+             Directive (sf "listen 0.0.0.0:%d" port);
+             (* When fetching data about a slot the RPC are of the
+                form (GET /levels/<level>/slots/<slot_index>/...); we
+                direct the request to a DAL node subscribed to the
+                topics of the queried slot index. *)
+             Context_block
+               ( "location /levels/",
+                 producers
+                 |> Seq.map (fun (slot_index, endpoint) ->
+                        Context_block
+                          ( sf "location ~ ^/levels/[0-9]+?/slots/%d/" slot_index,
+                            [Directive (sf "proxy_pass %s" endpoint)] ))
+                 |> List.of_seq );
+             (* When posting a DAL slot, the format of the RPC is POST
+                /slots/?slot_index=<slot_index>. In this case too we
+                redirect the request to a DAL node subscribed to the
+                topics of the queried slot index. *)
+             Context_block
+               ( "location /slots",
+                 producers
+                 |> Seq.map (fun (slot_index, endpoint) ->
+                        Context_block
+                          ( sf
+                              {|if ($query_string ~ "slot_index=%d")|}
+                              slot_index,
+                            [Directive (sf "proxy_pass %s" endpoint)] ))
+                 |> List.of_seq );
+             (* Other queries can be answered by any DAL node. *)
+             Context_block
+               ("location /", [Directive (sf "proxy_pass %s" default_endpoint)]);
+           ] ))
+end
+
 module Cli = struct
   let section =
     Clap.section
@@ -1548,12 +1607,12 @@ let init_observer cloud configuration ~bootstrap teztale ~slot_index i agent =
   in
   Lwt.return {node; dal_node; slot_index}
 
-let init_reverse_proxy ~next_agent (proxified_dal_nodes : (int * string) Seq.t)
-    =
+let init_reverse_proxy ~next_agent ~default_endpoint
+    (proxified_dal_nodes : (int * string) Seq.t) =
   (* A NGINX reverse proxy which balances load between producer DAL
      nodes based on the requested slot index. *)
   let* _agent = next_agent ~name:"dal-reverse-proxy" in
-  ignore proxified_dal_nodes ;
+  ignore (default_endpoint, proxified_dal_nodes) ;
   unit
 
 let init_etherlink_operator_setup cloud configuration name ~bootstrap ~dal_slots
@@ -1922,8 +1981,19 @@ let init ~(configuration : configuration) cloud next_agent =
   in
   let* reverse_proxy =
     if Cli.with_reverse_proxy then
+      let default_endpoint =
+        match producers with
+        | [] ->
+            Test.fail
+              "Reverse proxy initialization failed because there is no \
+               producer DAL node, consider using the --producers option."
+        | first_producer :: _other_producers ->
+            Dal_node.rpc_endpoint first_producer.dal_node
+      in
       let () = toplog "Init: reverse proxy" in
-      let* reverse_proxy = init_reverse_proxy ~next_agent Seq.empty in
+      let* reverse_proxy =
+        init_reverse_proxy ~next_agent ~default_endpoint Seq.empty
+      in
       some reverse_proxy
     else none
   in
