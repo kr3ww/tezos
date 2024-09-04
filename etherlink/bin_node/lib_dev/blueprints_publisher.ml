@@ -117,7 +117,11 @@ module Worker = struct
                 < Sequencer_blueprint.maximum_unsigned_chunks_per_dal_slot ->
           (state self).dal_last_used <- level ;
           let payload = Sequencer_blueprint.create_dal_payload chunks in
-          let*! () = Blueprint_events.blueprint_injected_on_DAL level in
+          let*! () =
+            Blueprint_events.blueprint_injected_on_DAL
+              level
+              (List.length chunks)
+          in
           let () =
             Prometheus.Counter.inc_one Metrics.BlueprintChunkSent.on_dal
           in
