@@ -332,7 +332,7 @@ let post_import_checks (header : Header.t) ~data_dir ~max_levels =
   in
   check_levels conn index ~earliest_level ~latest_level
 
-let import ~force ~data_dir ~snapshot_file =
+let import ~force ~no_check ~data_dir ~snapshot_file =
   let open Lwt_result_syntax in
   let open Filename.Infix in
   let*! populated = data_dir_populated ~data_dir in
@@ -368,6 +368,7 @@ let import ~force ~data_dir ~snapshot_file =
         ~dest
     in
     let* () =
+      unless no_check @@ fun () ->
       post_import_checks snapshot_header ~data_dir:dest ~max_levels:100_000
     in
     Unix.rename

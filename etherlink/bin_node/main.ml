@@ -651,6 +651,12 @@ let snapshot_file_arg =
        directory, and the filename is based on the snapshot information"
     Params.string
 
+let no_check_arg : (bool, unit) Tezos_clic.arg =
+  Tezos_clic.switch
+    ~long:"no-check"
+    ~doc:"Don't check integrity of the snapshot after import."
+    ()
+
 let start_proxy ~data_dir ~keep_alive ?rpc_addr ?rpc_port ?rpc_batch_limit
     ?cors_origins ?cors_headers ?log_filter_max_nb_blocks
     ?log_filter_max_nb_logs ?log_filter_chunk_size ?rollup_node_endpoint
@@ -2172,15 +2178,20 @@ let import_snapshot_command =
   command
     ~group:snapshot_group
     ~desc:"Import a snapshot of the EVM node."
-    (args2
+    (args3
        data_dir_arg
        (force_arg
           ~doc:
             "Allow importing snapshot in already populated data dir (previous \
-             contents is removed first, even if the snapshot is corrupted)"))
+             contents is removed first, even if the snapshot is corrupted)")
+       no_check_arg)
     (prefixes ["snapshot"; "import"] @@ Params.snapshot_file @@ stop)
-    (fun (data_dir, force) snapshot_file () ->
-      Evm_node_lib_dev.Snapshots.import ~force ~data_dir ~snapshot_file)
+    (fun (data_dir, force, no_check) snapshot_file () ->
+      Evm_node_lib_dev.Snapshots.import
+        ~force
+        ~no_check
+        ~data_dir
+        ~snapshot_file)
 
 let snapshot_info_command =
   let open Tezos_clic in
