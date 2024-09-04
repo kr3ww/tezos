@@ -234,6 +234,104 @@ let check_header ~populated ~data_dir (header : Header.t) : unit tzresult Lwt.t
   in
   return_unit
 
+let check_level conn index level =
+  let open Lwt_result_syntax in
+  let* hash = Evm_store.Context_hashes.find conn level in
+  let*? hash =
+    match hash with
+    | None ->
+        error_with
+          "Could not find context hash for %a in DB"
+          Ethereum_types.pp_quantity
+          level
+    | Some hash -> Ok hash
+  in
+  let*! context = Irmin_context.checkout_exn index hash in
+  let*! evm_state = Irmin_context.PVMState.get context in
+  let*! block_number_bytes =
+    Evm_state.inspect evm_state Durable_storage_path.Block.current_number
+  in
+  let*? block_number_bytes =
+    match block_number_bytes with
+    | None ->
+        error_with
+          "No current number for block %a in EVM state"
+          Ethereum_types.pp_quantity
+          level
+    | Some bytes -> Ok bytes
+  in
+  let current_number = Ethereum_types.decode_number_le block_number_bytes in
+  if
+    not
+    @@ Z.equal
+         (Ethereum_types.Qty.to_z current_number)
+         (Ethereum_types.Qty.to_z level)
+  then
+    failwith
+      "Block number for level %a is %a in EVM state"
+      Ethereum_types.pp_quantity
+      level
+      Ethereum_types.pp_quantity
+      current_number
+  else return_unit
+
+let check_levels conn index ~earliest_level ~latest_level =
+  let open Lwt_result_syntax in
+  let levels_to_check =
+    Z.sub latest_level earliest_level |> Z.succ |> Z.to_int
+  in
+  let progress_bar =
+    Progress_bar.progress_bar
+      ~counter:`Int
+      ~message:"Checking DB and EVM state"
+      ~color:(Terminal.Color.rgb 3 252 132)
+      levels_to_check
+  in
+  Progress_bar.Lwt.with_reporter progress_bar @@ fun count_progress ->
+  let rec check level =
+    if Z.Compare.(level < earliest_level) then return_unit
+    else
+      let* () = check_level conn index (Ethereum_types.quantity_of_z level) in
+      let*! () = count_progress 1 in
+      check (Z.pred level)
+  in
+  check latest_level
+
+let post_import_checks (header : Header.t) ~data_dir ~max_levels =
+  let open Lwt_result_syntax in
+  let* index =
+    Irmin_context.load
+      ~cache_size:1
+      Read_only
+      (Evm_context.State.store_path ~data_dir)
+  in
+  let* store = Evm_store.init ~data_dir ~perm:`Read_only () in
+  Evm_store.use store @@ fun conn ->
+  let* latest_level, _ = Evm_store.Context_hashes.get_latest conn in
+  let latest_level = Ethereum_types.Qty.to_z latest_level in
+  let*? () =
+    if
+      not @@ Z.equal latest_level (Ethereum_types.Qty.to_z header.current_level)
+    then
+      error_with
+        "Snapshot is for level %a but got %a after import"
+        Z.pp_print
+        latest_level
+        Ethereum_types.pp_quantity
+        header.current_level
+    else Ok ()
+  in
+  let* earliest = Evm_store.Context_hashes.find_earliest conn in
+  let earliest_level =
+    match earliest with
+    | None -> assert false
+    | Some (l, _) ->
+        Z.max
+          (Ethereum_types.Qty.to_z l)
+          (Z.sub latest_level (Z.of_int max_levels))
+  in
+  check_levels conn index ~earliest_level ~latest_level
+
 let import ~force ~data_dir ~snapshot_file =
   let open Lwt_result_syntax in
   let open Filename.Infix in
@@ -261,13 +359,16 @@ let import ~force ~data_dir ~snapshot_file =
   let* () =
     Lwt_utils_unix.with_tempdir ~temp_dir:data_dir ".octez_evm_node_import_"
     @@ fun dest ->
-    let* _snapshot_header, () =
+    let* snapshot_header, () =
       extract
         reader
         stdlib_writer
         (check_header ~populated ~data_dir)
         ~snapshot_file
         ~dest
+    in
+    let* () =
+      post_import_checks snapshot_header ~data_dir:dest ~max_levels:100_000
     in
     Unix.rename
       (Evm_context.State.store_path ~data_dir:dest)
