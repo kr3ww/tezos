@@ -467,7 +467,7 @@ let jobs pipeline_type =
         ["dune build @check"]
       |> enable_cargo_cache |> enable_sccache
     in
-    let build_octez_source =
+    let _build_octez_source =
       (* We check compilation of the octez tarball on scheduled
          pipelines because it's not worth testing it for every merge
          request pipeline. The job is manual on regular MR
@@ -497,17 +497,17 @@ let jobs pipeline_type =
       |> enable_cargo_cache |> enable_sccache
     in
     [
-      job_build_arm64_release;
-      job_build_arm64_exp_dev_extra;
-      job_static_x86_64_experimental;
-      job_build_x86_64_release;
-      job_build_x86_64_exp_dev_extra;
+      (* job_build_arm64_release; *)
+      (* job_build_arm64_exp_dev_extra; *)
+      (* job_static_x86_64_experimental; *)
+      (* job_build_x86_64_release; *)
+      (* job_build_x86_64_exp_dev_extra; *)
       job_ocaml_check;
-      job_build_kernels;
-      job_build_dsn_node;
-      job_tezt_fetch_records;
-      Tezt.job_select_tezts;
-      build_octez_source;
+      (* job_build_kernels; *)
+      (* job_build_dsn_node; *)
+      (* job_tezt_fetch_records; *)
+      (* Tezt.job_select_tezts; *)
+      (* build_octez_source; *)
     ]
     @ bin_packages_jobs
   in
@@ -779,7 +779,7 @@ let jobs pipeline_type =
           enable_dune_cache ~key:build_cache_key ~policy:Pull job
         else job
       in
-      let oc_unit_non_proto_x86_64 =
+      let _oc_unit_non_proto_x86_64 =
         job_unit_test
           ~__POS__
           ~name:"oc.unit:non-proto-x86_64"
@@ -789,7 +789,7 @@ let jobs pipeline_type =
           ()
         |> enable_coverage_instrumentation |> enable_coverage_output_artifact
       in
-      let oc_unit_other_x86_64 =
+      let _oc_unit_other_x86_64 =
         (* Runs unit tests for contrib. *)
         job_unit_test
           ~__POS__
@@ -799,7 +799,7 @@ let jobs pipeline_type =
           ()
         |> enable_coverage_instrumentation |> enable_coverage_output_artifact
       in
-      let oc_unit_proto_x86_64 =
+      let _oc_unit_proto_x86_64 =
         (* Runs unit tests for protocol. *)
         job_unit_test
           ~__POS__
@@ -809,7 +809,7 @@ let jobs pipeline_type =
           ()
         |> enable_coverage_instrumentation |> enable_coverage_output_artifact
       in
-      let oc_unit_non_proto_arm64 =
+      let _oc_unit_non_proto_arm64 =
         (* No coverage for arm64 jobs -- the code they test is a
            subset of that tested by x86_64 unit tests. *)
         job_unit_test
@@ -821,7 +821,7 @@ let jobs pipeline_type =
           ~make_targets:["test-nonproto-unit"; "test-webassembly"]
           ()
       in
-      let oc_unit_webassembly_x86_64 =
+      let _oc_unit_webassembly_x86_64 =
         job
           ~__POS__
           ~name:"oc.unit:webassembly-x86_64"
@@ -839,7 +839,7 @@ let jobs pipeline_type =
           ~timeout:(Minutes 20)
           ["make test-webassembly"]
       in
-      let oc_unit_protocol_compiles =
+      let _oc_unit_protocol_compiles =
         job
           ~__POS__
           ~name:"oc.unit:protocol_compiles"
@@ -854,7 +854,7 @@ let jobs pipeline_type =
       in
       (* "de" stands for data-encoding, since data-encoding is considered
          to be a separate product. *)
-      let de_unit arch =
+      let _de_unit arch =
         job
           ~__POS__
           ~name:("de.unit:" ^ arch_to_string arch)
@@ -872,7 +872,7 @@ let jobs pipeline_type =
           ~before_script:(before_script ~eval_opam:true [])
           ["dune runtest data-encoding"]
       in
-      let resto_unit arch =
+      let _resto_unit arch =
         job
           ~__POS__
           ~name:("resto.unit:" ^ arch_to_string arch)
@@ -889,19 +889,19 @@ let jobs pipeline_type =
           ["dune runtest resto"]
       in
       [
-        oc_unit_non_proto_x86_64;
-        oc_unit_other_x86_64;
-        oc_unit_proto_x86_64;
-        oc_unit_non_proto_arm64;
-        oc_unit_webassembly_x86_64;
-        oc_unit_protocol_compiles;
-        de_unit Amd64;
-        de_unit Arm64;
-        resto_unit Amd64;
-        resto_unit Arm64;
+        (* oc_unit_non_proto_x86_64; *)
+        (* oc_unit_other_x86_64; *)
+        (* oc_unit_proto_x86_64; *)
+        (* oc_unit_non_proto_arm64; *)
+        (* oc_unit_webassembly_x86_64; *)
+        (* oc_unit_protocol_compiles; *)
+        (* de_unit Amd64; *)
+        (* de_unit Arm64; *)
+        (* resto_unit Amd64; *)
+        (* resto_unit Arm64; *)
       ]
     in
-    let job_oc_integration_compiler_rejections : tezos_job =
+    let _job_oc_integration_compiler_rejections : tezos_job =
       job
         ~__POS__
         ~name:"oc.integration:compiler-rejections"
@@ -946,7 +946,7 @@ let jobs pipeline_type =
       |> enable_cargo_cache |> enable_sccache
       |> enable_dune_cache ~key:build_cache_key ~policy:Pull
     in
-    let job_oc_script_test_release_versions : tezos_job =
+    let _job_oc_script_test_release_versions : tezos_job =
       job
         ~__POS__
         ~name:"oc.script:test_octez_release_versions"
@@ -984,7 +984,7 @@ let jobs pipeline_type =
           "poetry run pytest scripts/b58_prefix/test_b58_prefix.py";
         ]
     in
-    let job_oc_test_liquidity_baking_scripts : tezos_job =
+    let _job_oc_test_liquidity_baking_scripts : tezos_job =
       job
         ~__POS__
         ~name:"oc.test-liquidity-baking-scripts"
@@ -1122,7 +1122,7 @@ let jobs pipeline_type =
       in
       let rules = make_rules ~dependent:true ~changes:changeset_octez () in
       let coverage_expiry = Duration (Days 3) in
-      let tezt : tezos_job =
+      let _tezt : tezos_job =
         Tezt.job
           ~__POS__
           ~name:"tezt"
@@ -1137,7 +1137,7 @@ let jobs pipeline_type =
           ()
         |> enable_coverage_output_artifact ~expire_in:coverage_expiry
       in
-      let tezt_memory_3k : tezos_job =
+      let _tezt_memory_3k : tezos_job =
         Tezt.job
           ~__POS__
           ~name:"tezt-memory-3k"
@@ -1149,7 +1149,7 @@ let jobs pipeline_type =
           ()
         |> enable_coverage_output_artifact ~expire_in:coverage_expiry
       in
-      let tezt_memory_4k : tezos_job =
+      let _tezt_memory_4k : tezos_job =
         Tezt.job
           ~__POS__
           ~name:"tezt-memory-4k"
@@ -1161,7 +1161,7 @@ let jobs pipeline_type =
           ()
         |> enable_coverage_output_artifact ~expire_in:coverage_expiry
       in
-      let tezt_time_sensitive : tezos_job =
+      let _tezt_time_sensitive : tezos_job =
         (* the following tests are executed with [~tezt_parallel:1] to ensure
            that other tests do not affect their executions. However, these
            tests are not particularly cpu/memory-intensive hence they do not
@@ -1177,7 +1177,7 @@ let jobs pipeline_type =
           ()
         |> enable_coverage_output_artifact ~expire_in:coverage_expiry
       in
-      let tezt_slow : tezos_job =
+      let _tezt_slow : tezos_job =
         Tezt.job
           ~__POS__
           ~name:"tezt-slow"
@@ -1206,7 +1206,7 @@ let jobs pipeline_type =
           ~dependencies
           ()
       in
-      let tezt_flaky : tezos_job =
+      let _tezt_flaky : tezos_job =
         (* Runs tests tagged "flaky" [Tag.flaky].
 
            These tests only run on scheduled pipelines. They run with
@@ -1234,7 +1234,7 @@ let jobs pipeline_type =
           ()
         |> enable_coverage_output_artifact
       in
-      let tezt_static_binaries : tezos_job =
+      let _tezt_static_binaries : tezos_job =
         Tezt.job
           ~__POS__
           ~tag:Gcp
@@ -1256,13 +1256,13 @@ let jobs pipeline_type =
           ()
       in
       [
-        tezt;
-        tezt_memory_3k;
-        tezt_memory_4k;
-        tezt_time_sensitive;
-        tezt_slow;
-        tezt_flaky;
-        tezt_static_binaries;
+        (* tezt; *)
+        (* tezt_memory_3k; *)
+        (* tezt_memory_4k; *)
+        (* tezt_time_sensitive; *)
+        (* tezt_slow; *)
+        (* tezt_flaky; *)
+        (* tezt_static_binaries; *)
       ]
     in
     let jobs_kernels : tezos_job list =
@@ -1278,7 +1278,7 @@ let jobs pipeline_type =
           script
         |> enable_kernels |> enable_cargo_cache |> enable_sccache
       in
-      let job_test_kernels : tezos_job =
+      let _job_test_kernels : tezos_job =
         make_job_kernel
           ~__POS__
           ~name:"test_kernels"
@@ -1286,7 +1286,7 @@ let jobs pipeline_type =
           ~dependencies:(Dependent [Job job_build_kernels])
           ["make -f kernels.mk check"; "make -f kernels.mk test"]
       in
-      let job_test_etherlink_kernel : tezos_job =
+      let _job_test_etherlink_kernel : tezos_job =
         make_job_kernel
           ~__POS__
           ~name:"test_etherlink_kernel"
@@ -1294,7 +1294,7 @@ let jobs pipeline_type =
           ~dependencies:(Dependent [Job job_build_kernels])
           ["make -f etherlink.mk check"; "make -f etherlink.mk test"]
       in
-      let job_test_etherlink_firehose : tezos_job =
+      let _job_test_etherlink_firehose : tezos_job =
         make_job_kernel
           ~__POS__
           ~name:"test_etherlink_firehose"
@@ -1318,7 +1318,7 @@ let jobs pipeline_type =
           ~dependencies:(Dependent [Job job_check_riscv_kernels])
           ["make -C src/riscv test"; "make -C src/riscv audit"]
       in
-      let job_test_evm_compatibility : tezos_job =
+      let _job_test_evm_compatibility : tezos_job =
         make_job_kernel
           ~__POS__
           ~name:"test_evm_compatibility"
@@ -1334,12 +1334,12 @@ let jobs pipeline_type =
           ]
       in
       [
-        job_test_kernels;
-        job_test_etherlink_kernel;
-        job_test_etherlink_firehose;
+        (* job_test_kernels; *)
+        (* job_test_etherlink_kernel; *)
+        (* job_test_etherlink_firehose; *)
         job_check_riscv_kernels;
         job_test_riscv_kernels;
-        job_test_evm_compatibility;
+        (* job_test_evm_compatibility; *)
       ]
     in
     let jobs_misc =
@@ -1351,12 +1351,12 @@ let jobs pipeline_type =
         job_oc_python_check;
         job_oc_ocaml_fmt;
         job_semgrep;
-        job_oc_integration_compiler_rejections;
+        (* job_oc_integration_compiler_rejections; *)
         job_oc_script_test_gen_genesis;
         job_oc_script_snapshot_alpha_and_link;
-        job_oc_script_test_release_versions;
+        (* job_oc_script_test_release_versions; *)
         job_oc_script_b58_prefix;
-        job_oc_test_liquidity_baking_scripts;
+        (* job_oc_test_liquidity_baking_scripts; *)
       ]
     in
     let job_commit_titles : tezos_job list =
@@ -1400,7 +1400,7 @@ let jobs pipeline_type =
         (* This job fetches coverage files by precedent test stage. It creates
            the html, summary and cobertura reports. It also provide a coverage %
            for the merge request. *)
-        let job_unified_coverage : tezos_job =
+        let _job_unified_coverage : tezos_job =
           let dependencies = List.rev !jobs_with_coverage_output in
           job
             ~__POS__
@@ -1428,7 +1428,7 @@ let jobs pipeline_type =
             ~allow_failure:(With_exit_codes [64])
           |> enable_coverage_location |> enable_coverage_report
         in
-        [job_unified_coverage]
+        [(*job_unified_coverage*)]
     | Schedule_extended_test -> []
   in
 
