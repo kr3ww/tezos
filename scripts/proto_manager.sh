@@ -15,7 +15,10 @@ is_snapshot=false
 source_hash=""
 source_label=""
 short_hash=""
+long_hash=""
 capitalized_label=""
+protocol_variant=""
+uncapitalized_protocol_variant=""
 
 ## Log colors:
 if [[ -t 1 ]]; then
@@ -137,6 +140,7 @@ function usage() {
   s="${green}-s${reset}"
   p="${green}-p${reset}"
   a="${green}-a${reset}"
+  v="${green}-v${reset}"
   from="${green}--from${reset}"
   to="${green}--to${reset}"
   as="${green}--as${reset}"
@@ -144,11 +148,13 @@ function usage() {
   stabilise="${green}--stabilise${reset}"
   snapshot="${green}--snapshot${reset}"
   hash="${green}--hash${reset}"
+  variant="${green}--variant${reset}"
   ## colored vars
   alpha="${red}alpha${reset}"
   beta="${red}beta${reset}"
   stockholm_023="${red}stockholm_023${reset}"
   script=${blue}$0${reset}
+  varA="${red}A${reset}"
 
   echo -e "
 ${yellow}Usage: ${blue}$0${reset} ${red}[options]${reset}
@@ -177,6 +183,12 @@ ${yellow}tl;dr:${reset}
   ${script} ${snapshot} ${from} ${beta} ${to} ${stockholm_023}
   or
   ${script} ${p} ${f} ${beta} ${t} ${stockholm_023}
+
+- To snapshot a stockholm_023 variant A you can either use:
+  ${script} ${snapshot} ${from} ${beta} ${to} ${stockholm_023} ${variant} ${varA}
+  or
+  ${script} ${p} ${f} ${beta} ${t} ${stockholm_023} ${v} ${varA}
+  or wait for the prompt to enter the variant
 
 - To update the hash of a protocol:
   ${script} ${hash} ${f} ${beta}
@@ -423,59 +435,45 @@ function sanity_check_before_script() {
   esac
 }
 
-function copy_source() {
-
-  # Create proto_beta source-code
-
-  # create a temporary directory until the hash is known
-  # this is equivalent to `cp src/proto_${protocol_source}/ src/proto_${version}` but only for versioned files
-  echo "Copying src/proto_${protocol_source} to src/proto_${version}"
-  mkdir /tmp/tezos_proto_snapshot
-  git archive HEAD "src/proto_${protocol_source}/" | tar -x -C /tmp/tezos_proto_snapshot
-  mv "/tmp/tezos_proto_snapshot/src/proto_${protocol_source}" "src/proto_${version}"
-  rm -rf /tmp/tezos_proto_snapshot
-  #delete all dune files in src/proto_${version} containing the line "; This file was automatically generated, do not edit."
-  find "src/proto_${version}" -name dune -exec grep -q "; This file was automatically generated, do not edit." {} \; -exec rm {} \;
-  commit_no_hooks "src: copy from ${protocol_source}"
-
-  # set current version
-  # Starting from 018 the version value moved to `constants_repr`. To be
-  # able to snapshot older protocol the `raw_context` file is kept even
-  # if it is not strictly needed anymore.
+function reset_current_version() {
   echo "Setting current version in raw_context and proxy"
 
   if [[ ${is_snapshot} == true ]]; then
-    sed -i.old.old -e "s/let version_value = \"${protocol_source}\"/let version_value = \"${protocol_target}\"/" \
-      "src/proto_${version}/lib_protocol/constants_repr.ml" \
-      "src/proto_${version}/lib_protocol/raw_context.ml" \
-      "src/proto_${version}/lib_client/proxy.ml"
+    sed -i.old.old -e "s/let version_value = \"${protocol_source}\"/let version_value = \"${protocol_target}${uncapitalized_protocol_variant}\"/" \
+      "src/proto_${protocol_source}/lib_protocol/constants_repr.ml" \
+      "src/proto_${protocol_source}/lib_protocol/raw_context.ml" \
+      "src/proto_${protocol_source}/lib_client/proxy.ml"
   else
-    sed -i.old.old -e "s/let version_value = \"${protocol_source}*\"/let version_value = \"${protocol_target}\"/" \
-      "src/proto_${version}/lib_protocol/constants_repr.ml" \
-      "src/proto_${version}/lib_protocol/raw_context.ml" \
-      "src/proto_${version}/lib_client/proxy.ml"
+    sed -i.old.old -e "s/let version_value = \"${protocol_source}*\"/let version_value = \"${protocol_target}${uncapitalized_protocol_variant}\"/" \
+      "src/proto_${protocol_source}/lib_protocol/constants_repr.ml" \
+      "src/proto_${protocol_source}/lib_protocol/raw_context.ml" \
+      "src/proto_${protocol_source}/lib_client/proxy.ml"
   fi
-  commit_no_hooks "src: set current version"
+  commit_no_hooks_if_changes "src: set current version"
 
-  cd "src/proto_${version}"/lib_protocol
-  echo "${capitalized_source}"
+}
+
+function adapt_proto() {
+  cd "src/proto_${protocol_source}"/lib_protocol
+  echo "Updating ${capitalized_source} predecessors"
   ### FIX ${capitalized_label} PREDECESSORS
-  replace_line="else if Compare.String.(s = \"${label}\") then return (${capitalized_label}, ctxt)"
+  replace_line="else if Compare.String.(s = \"${label}${uncapitalized_protocol_variant}\") then return (${capitalized_label}${protocol_variant}, ctxt)"
   # replace line containing "return (${capitalized_source}, ctxt)) with replace_line in raw_context.ml
   sed -i.old -e "s/.*return (${capitalized_source}, ctxt).*/${replace_line}/" raw_context.ml
-  sed -e "s/${capitalized_source}/${capitalized_label}/g" -i.old raw_context.ml
-  sed -e "s/${capitalized_source}/${capitalized_label}/g" -i.old raw_context.mli
+  sed -e "s/${capitalized_source}/${capitalized_label}${protocol_variant}/g" -i.old raw_context.ml
+  sed -e "s/${capitalized_source}/${capitalized_label}${protocol_variant}/g" -i.old raw_context.mli
   ocamlformat -i raw_context.ml
   ocamlformat -i raw_context.mli
 
-  sed -e "s/${capitalized_source}/${capitalized_label}/g" -i.old init_storage.ml
+  sed -e "s/${capitalized_source}/${capitalized_label}${protocol_variant}/g" -i.old init_storage.ml
   ocamlformat -i init_storage.ml
-  commit_no_hooks "src: adapt ${capitalized_label} predecessors"
-
+  commit_no_hooks_if_changes "src: adapt ${capitalized_label} predecessors"
   cd ../../..
+}
 
+function reset_hash() {
   log_cyan "Computing hash"
-  long_hash=$(./octez-protocol-compiler -hash-only "src/proto_${version}/lib_protocol")
+  long_hash=$(./octez-protocol-compiler -hash-only "src/proto_${protocol_source}/lib_protocol")
   short_hash=$(echo "${long_hash}" | head -c 8)
   log_magenta "Hash computed: ${long_hash}"
   log_magenta "Short hash: ${short_hash}"
@@ -483,11 +481,11 @@ function copy_source() {
   if [[ ${is_snapshot} == true ]]; then
     echo "Current hash is: ${long_hash}"
     echo "If you want to change it use a third party hasher and update nonce"
-    sed -i 's/Vanity nonce: .* /Vanity nonce: 0000000000000000 /' "src/proto_${version}/lib_protocol/main.ml"
+    sed -i 's/Vanity nonce: .* /Vanity nonce: 0000000000000000 /' "src/proto_${protocol_source}/lib_protocol/main.ml"
     # wait for the user to press enter
     echo -e "Dumping protocol source into ${blue}proto_to_hash.txt"
     ./octez-protocol-compiler -dump-only "src/proto_${version}/lib_protocol/" > proto_to_hash.txt
-    sed -i 's/Vanity nonce: 0000000000000000/Vanity nonce: TBD/' "src/proto_${version}/lib_protocol/main.ml"
+    sed -i 's/Vanity nonce: 0000000000000000/Vanity nonce: TBD/' "src/proto_${protocol_source}/lib_protocol/main.ml"
     echo "For instance using the following command:"
     printf "${yellow}seq 1 8 | parallel --line-buffer ${red}<path_to_hasher> ${blue}proto_to_hash.txt ${magenta}%s${reset}\n" "$(echo "${label}" | cut -c 1-6)"
     echo "Please insert vanity nonce or press enter to continue with the current hash"
@@ -495,9 +493,9 @@ function copy_source() {
     read -r nonce
     # if nonce is not empty, sed     '(* Vanity nonce: TBD *)'  in proto_${version}/lib_protocol/main.ml
     if [[ -n ${nonce} ]]; then
-      sed -i.old -e "s/Vanity nonce: TBD/Vanity nonce: ${nonce}/" "src/proto_${version}/lib_protocol/main.ml"
+      sed -i.old -e "s/Vanity nonce: TBD/Vanity nonce: ${nonce}/" "src/proto_${protocol_source}/lib_protocol/main.ml"
 
-      long_hash=$(./octez-protocol-compiler -hash-only "src/proto_${version}/lib_protocol")
+      long_hash=$(./octez-protocol-compiler -hash-only "src/proto_${protocol_source}/lib_protocol")
       short_hash=$(echo "${long_hash}" | head -c 8)
       log_magenta "Hash computed: ${long_hash}"
       log_magenta "Short hash: ${short_hash}"
@@ -513,21 +511,14 @@ function copy_source() {
       commit_no_hooks "src: add vanity nonce"
     fi
   fi
-  cd "src/proto_${version}/lib_protocol"
-  # extract hash from  src/${protocol_source}/TEZOS_PROTOCOL in line "hash": "..."
-  source_hash=$(grep -oP '(?<="hash": ")[^"]*' "TEZOS_PROTOCOL")
-  # replace fake hash with real hash, this file doesn't influence the hash
-  sed -i.old -e 's/"hash": "[^"]*",/"hash": "'"${long_hash}"'",/' \
-    TEZOS_PROTOCOL
-  commit_no_hooks "src: replace ${protocol_source} hash with ${label} hash"
+}
 
-  cd ../../..
-
+function rename_protocol_source() {
   if [[ ${is_snapshot} == true ]]; then
-    echo "Renaming src/proto_${version} to src/proto_${version}_${short_hash}"
+    echo "Renaming src/proto_${protocol_source} to src/proto_${version}_${short_hash}"
     new_protocol_name="${version}_${short_hash}"
     new_tezos_protocol="${version}-${short_hash}"
-    new_versioned_name="${version}_${label}"
+    new_versioned_name="${version}_${label}${uncapitalized_protocol_variant}"
 
     if [[ -d "src/proto_${new_protocol_name}" ]]; then
       error "'src/proto_${new_protocol_name}' already exists, you should remove it"
@@ -535,40 +526,57 @@ function copy_source() {
     fi
 
     git mv "src/proto_${version}" "src/proto_${new_protocol_name}"
-    commit_no_hooks "src: rename proto_${version} to proto_${new_protocol_name}"
+    commit_no_hooks_if_changes "src: rename proto_${version} to proto_${new_protocol_name}"
   else
     new_protocol_name="${version}"
     new_tezos_protocol="${version}"
     new_versioned_name="${label}"
   fi
 
-  cd "src/proto_${new_protocol_name}"
+  #cd "src/proto_${new_protocol_name}"
   # rename main_*.ml{,i} files of the binaries
-  find . -name main_\*_"${protocol_source}".ml -or -name main_\*_"${protocol_source}".mli | while read -r file; do
+  find "src/proto_${new_protocol_name}" -name main_\*_"${protocol_source}".ml -or -name main_\*_"${protocol_source}".mli | while read -r file; do
     new_file=${file//_"${protocol_source}"/_"${new_protocol_name}"}
-    git mv "${file}" "${new_file}"
+    if [[ ${file} != "${new_file}" ]]; then
+      git mv "${file}" "${new_file}"
+    fi
   done
-  commit_no_hooks "src: rename binaries main_*.ml{,i} files"
+  commit_no_hooks_if_changes "src: rename binaries main_*.ml{,i} files"
 
-  cd lib_protocol
   # We use `--print0` and `xargs -0` instead of just passing the result
   # of find to sed in order to support spaces in filenames.
-  find . -type f -print0 | xargs -0 \
+  find "src/proto_${new_protocol_name}/lib_protocol" -type f -print0 | xargs -0 \
     sed -i.old -e "s/protocol_${protocol_source}/protocol_${new_protocol_name}/" \
     -e "s/protocol-${tezos_protocol_source}/protocol-${new_tezos_protocol}/" \
     -e "s/protocol-functor-${tezos-protocol-source}/protocol-functor-${new_tezos_protocol}/"
   find . -type f -name "*.ml" -exec ocamlformat -i {} \;
   find . -type f -name "*.mli" -exec ocamlformat -i {} \;
   commit_no_hooks "src: replace protocol_${protocol_source} with protocol_${new_protocol_name}"
+}
+
+function copy_source() {
+
+  reset_current_version
+  adapt_proto
+
+  reset_hash
+
+  # extract hash from  src/${protocol_source}/TEZOS_PROTOCOL in line "hash": "..."
+  source_hash=$(grep -oP '(?<="hash": ")[^"]*' "TEZOS_PROTOCOL")
+  # replace fake hash with real hash, this file doesn't influence the hash
+  sed -i.old -e 's/"hash": "[^"]*",/"hash": "'"${long_hash}"'",/' \
+    "src/proto_${protocol_source}/lib_protocol/TEZOS_PROTOCOL"
+  commit_no_hooks "src: replace ${protocol_source} hash with ${label} hash"
+
+  rename_protocol_source
 
   # add this protocol to the immutable list
   if [[ ${is_snapshot} == true ]]; then
-    sed -e "s/${source_hash}/${long_hash}/" -i ../../lib_protocol_compiler/final_protocol_versions
+    sed -e "s/${source_hash}/${long_hash}/" -i src/lib_protocol_compiler/final_protocol_versions
   else
-    printf "%s\n" "${long_hash}" >> ../../lib_protocol_compiler/final_protocol_versions
+    printf "%s\n" "${long_hash}" >> src/lib_protocol_compiler/final_protocol_versions
   fi
   commit_no_hooks "src: add protocol to final_protocol_versions"
-  cd ../../..
 
   if [[ ${is_snapshot} == true ]]; then
     rm "src/proto_${new_protocol_name}/README.md"
@@ -608,9 +616,6 @@ function copy_source() {
     rm -rf "src/proto_${protocol_source}"
     commit_no_hooks "src: remove proto_${protocol_source}"
   fi
-
-  # modify the first_argument variable directly
-  eval "$1=$long_hash"
 
 }
 
@@ -1155,20 +1160,13 @@ function generate_doc() {
 }
 
 function snapshot_protocol() {
-  capitalized_label=$(tr '[:lower:]' '[:upper:]' <<< "${label:0:1}")${label:1}
 
-  capitalized_source=$(tr '[:lower:]' '[:upper:]' <<< "${protocol_source:0:1}")${protocol_source:1}
   #replace _ with - in protocol_source
   tezos_protocol_source=$(echo "${protocol_source}" | tr '_' '-')
 
-  # e.g. Pt8PY9P47nYw7WgPqpr49JZX5iU511ZJ9UPrBKu1CuYtBsLy7q7 (set below)
-  long_hash=
-  # e.g. Pt8PY9P4 (set below)
-  short_hash=
-
   sanity_check_before_script
 
-  copy_source long_hash
+  copy_source
   short_hash=$(echo "${long_hash}" | head -c 8)
 
   update_protocol_tests
@@ -1411,6 +1409,9 @@ function delete_protocol() {
 
 function hash() {
 
+  reset_current_version
+  adapt_proto
+
   log_cyan "Computing hash"
 
   # extract hash from  src/${protocol_source}/TEZOS_PROTOCOL in line "hash": "..."
@@ -1422,12 +1423,12 @@ function hash() {
   previous_variant=$(grep "| .* -> \"proto_${protocol_source}\"" "tezt/lib_tezos/protocol.ml" | cut -d'|' -f2 | cut -d'-' -f1)
   previous_variant=$(echo "${previous_variant}" | tr -d ' ')
   log_blue "Current variant used in types is ${magenta}${previous_variant}${reset}"
-  read -r -p "Please enter the new variant or press enter to keep the current one: " -e -i "${previous_variant}" new_variant
+  read -r -p "Please enter the new variant or press enter to keep the current one: " -e -i "${capitalized_label}${protocol_variant}" new_variant
   echo -e "Current used tag is ${magenta}${previous_tag}${reset}"
-  read -r -p "Please enter the new tag or press enter to keep the current one: " -e -i "${previous_tag}" new_tag
+  read -r -p "Please enter the new tag or press enter to keep the current one: " -e -i "${label}${uncapitalized_protocol_variant}" new_tag
   # new_tag must use only lowercase digits and underscores
   while [[ ! "${new_tag}" =~ ^[a-z0-9_]+$ ]]; do
-    echo "Tag must use only lowercase digits and underscores"
+    warning "Tag must use only lowercase digits and underscores"
     read -r -p "Please enter the new tag or press enter to keep the current one: " -e -i "${previous_tag}" new_tag
   done
   capitalized_new_tag=$(tr '[:lower:]' '[:upper:]' <<< "${new_tag:0:1}")${new_tag:1}
@@ -1468,40 +1469,7 @@ function hash() {
   fi
 
   if [[ ${vanity} == true ]]; then
-
-    sed -i 's/Vanity nonce: .* /Vanity nonce: TBD /' "src/proto_${protocol_source}/lib_protocol/main.ml"
-    commit_if_changes "src: restore vanity nonce"
-
-    echo "If you want to change it use a third party hasher and update nonce"
-    sed -i 's/Vanity nonce: TBD/Vanity nonce: 0000000000000000/' "src/proto_${protocol_source}/lib_protocol/main.ml"
-    # wait for the user to press enter
-    echo -e "Dumping protocol source into ${blue}proto_to_hash.txt"
-    ./octez-protocol-compiler -dump-only "src/proto_${protocol_source}/lib_protocol/" > proto_to_hash.txt
-    sed -i 's/Vanity nonce: 0000000000000000/Vanity nonce: TBD/' "src/proto_${protocol_source}/lib_protocol/main.ml"
-    echo "For instance using the following command:"
-    printf "${yellow}seq 1 8 | parallel --line-buffer ${red}<path_to_hasher> ${blue}proto_to_hash.txt ${magenta}%s${reset}\n" "$(echo "${label}" | cut -c 1-6)"
-    echo "Please insert vanity nonce or press enter to continue with the current hash"
-    echo -e "${yellow}${blinking}Vanity nonce: ${reset}\c"
-    read -r nonce
-    # if nonce is not empty, sed     '(* Vanity nonce: TBD *)'  in proto_${version}/lib_protocol/main.ml
-    if [[ -n ${nonce} ]]; then
-      sed -i.old -e "s/Vanity nonce: TBD/Vanity nonce: ${nonce}/" "src/proto_${protocol_source}/lib_protocol/main.ml"
-
-      long_hash=$(./octez-protocol-compiler -hash-only "src/proto_${protocol_source}/lib_protocol")
-      short_hash=$(echo "${long_hash}" | head -c 8)
-      log_magenta "Hash computed: ${long_hash}"
-      log_magenta "Short hash: ${short_hash}"
-      echo "New hash is: ${long_hash}"
-      echo "Press y to continue or n to stop"
-      read -r continue
-      if [[ ${continue} != "y" ]]; then
-        print_and_exit 1 "${LINENO}"
-      else
-        echo "Continuing with the current hash"
-      fi
-      rm -f proto_to_hash.txt
-      commit_no_hooks "src: add vanity nonce"
-    fi
+    reset_hash
   fi
 
   # replace fake hash with real hash, this file doesn't influence the hash
@@ -1509,47 +1477,7 @@ function hash() {
     "src/proto_${protocol_source}/lib_protocol/TEZOS_PROTOCOL"
   commit_no_hooks "src: update ${protocol_source} hash"
 
-  if [[ ${is_snapshot} == true ]]; then
-    new_protocol_name="${version}_${short_hash}"
-    new_tezos_protocol="${version}-${short_hash}"
-    new_versioned_name="${version}_${label}"
-    if [[ -d "src/proto_${new_protocol_name}" ]]; then
-      error "'src/proto_${new_protocol_name}' already exists, you should remove it"
-      print_and_exit 1 "${LINENO}"
-    fi
-    if [[ "${protocol_source}" != "${new_protocol_name}" ]]; then
-      echo "Renaming src/proto_${protocol_source} to src/proto_${version}_${short_hash}"
-      git mv "src/proto_${protocol_source}" "src/proto_${new_protocol_name}"
-      rm -rf "src/proto_${protocol_source}"
-      commit_no_hooks "src: rename proto_${protocol_source} to proto_${new_protocol_name}"
-    fi
-    cd "src/proto_${new_protocol_name}"
-    # rename main_*.ml{,i} files of the binaries
-    find . -name main_\*_"${protocol_source}".ml -or -name main_\*_"${protocol_source}".mli | while read -r file; do
-      new_file=${file//_"${protocol_source}"/_"${new_protocol_name}"}
-      git mv "${file}" "${new_file}"
-    done
-    commit_no_hooks "src: rename binaries main_*.ml{,i} files"
-  else
-    new_protocol_name="${version}"
-    new_tezos_protocol="${version}"
-    new_versioned_name="${label}"
-    cd "src/proto_${new_protocol_name}"
-
-  fi
-
-  cd lib_protocol
-  # We use `--print0` and `xargs -0` instead of just passing the result
-  # of find to sed in order to support spaces in filenames.
-  find . -type f -print0 | xargs -0 \
-    sed -i.old -e "s/protocol_${protocol_source}/protocol_${new_protocol_name}/" \
-    -e "s/protocol-${tezos_protocol_source}/protocol-${new_tezos_protocol}/" \
-    -e "s/protocol-functor-${tezos-protocol-source}/protocol-functor-${new_tezos_protocol}/"
-  find . -type f -name "*.ml" -exec ocamlformat -i {} \;
-  find . -type f -name "*.mli" -exec ocamlformat -i {} \;
-  commit_no_hooks_if_changes "src: replace protocol_${protocol_source} with protocol_${new_protocol_name}"
-
-  cd ../../..
+  rename_protocol_source
 
   sed -e "s/${source_hash}/${long_hash}/" -i src/lib_protocol_compiler/final_protocol_versions
   commit_no_hooks "src: update protocol hash into final_protocol_versions"
@@ -1833,6 +1761,21 @@ stabilise)
   ;;
 snapshot)
   label=$(echo "${protocol_target}" | cut -d'_' -f1)
+  # Ask users if we are snapshotting a variant associated with this label
+  if [[ -z "${protocol_variant}" ]]; then
+    read -r -p "Is this a variant of ${label}? [y/n] " -n 1 -r
+    if [[ $REPLY =~ ^[Yy]$ ]]; then
+      read -r -p "Please enter the variant name: " protocol_variant
+      while [[ ${protocol_variant} =~ [A-Z] ]]; do
+        warning "Variant name should be an uppercase letter"
+        read -r -p "Please enter the variant name: " protocol_variant
+      done
+    fi
+  fi
+
+  capitalized_label=$(tr '[:lower:]' '[:upper:]' <<< "${label:0:1}")${label:1}
+  log_blue "Snapshotting ${protocol_source} to ${capitalized_label} ${protocol_variant}"
+
   version=$(echo "${protocol_target}" | cut -d'_' -f2)
   if ! { [[ ${label} =~ ^[a-z]+$ ]] && [[ ${version} =~ ^[0-9][0-9][0-9]$ ]]; }; then
     error "Wrong protocol version."
@@ -1858,7 +1801,7 @@ snapshot)
   fi
 
   is_snapshot=true
-  snapshot_protocol "${protocol_source}" "${protocol_target}"
+  snapshot_protocol
   ;;
 hash)
   short_hash=$(echo "${protocol_source}" | cut -d'_' -f2)
