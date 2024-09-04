@@ -90,7 +90,7 @@ type block = ..
 
 type fetch_block_rpc =
   Client_context.full ->
-  ?metadata:[`Always | `Never] ->
+  ?metadata:[`Always | `Never | `Force] ->
   ?chain:Tezos_shell_services.Block_services.chain ->
   ?block:Tezos_shell_services.Block_services.block ->
   unit ->

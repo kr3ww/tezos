@@ -144,13 +144,18 @@ module Merkle_proof_encoding =
 type chain = [`Main | `Test | `Hash of Chain_id.t]
 
 let metadata_rpc_arg =
-  let construct = function `Always -> "always" | `Never -> "never" in
+  let construct = function
+    | `Always -> "always"
+    | `Never -> "never"
+    | `Force -> "force"
+  in
   let destruct arg =
     Result.catch_f
       (fun () ->
         match arg with
         | "always" -> `Always
         | "never" -> `Never
+        | "force" -> `Force
         | s -> invalid_arg (Format.sprintf "unrecognize parameter %s" s))
       (fun exn ->
         Format.sprintf "Invalid argument: %s" (Printexc.to_string exn))

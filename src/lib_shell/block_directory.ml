@@ -155,6 +155,7 @@ let with_metadata ~force_metadata ~metadata =
   match (force_metadata, metadata) with
   | true, _ | _, Some `Always -> Some `Always
   | _, Some `Never -> Some `Never
+  | _, Some `Force -> Some `Force
   | _, None -> None
 
 let build_raw_rpc_directory_with_validator (module Proto : Block_services.PROTO)
@@ -447,6 +448,27 @@ let build_raw_rpc_directory_without_validator
             |> function
             | Ok v -> return v
             | Error () -> fail_with_exn Not_found)
+        | Some `Force -> (
+            let () =
+              Format.printf "Forcing metadata computation %s@." __LOC__
+            in
+            let chain_id = Store.Chain.chain_id chain_store in
+            let ops = Store.Block.operations block in
+            let* ops_metadata =
+              (* The metadatas are stored but contains some too large
+                 metadata, we need te recompute them *)
+              force_operation_metadata chain_id chain_store block
+            in
+            List.map2_e
+              ~when_different_lengths:()
+              (List.map2
+                 ~when_different_lengths:()
+                 (convert_with_metadata chain_id))
+              ops
+              ops_metadata
+            |> function
+            | Ok v -> return v
+            | Error () -> fail_with_exn Not_found)
         | Some `Never -> operations_without_metadata chain_store block
         | None -> operations chain_store block
       in
@@ -503,6 +525,29 @@ let build_raw_rpc_directory_without_validator
                     |> function
                     | Ok x -> return x
                     | _ -> fail_with_exn Not_found))
+            | Some `Force -> (
+                let () =
+                  Format.printf "Forcing metadata computation %s@." __LOC__
+                in
+                let ops = fst @@ Store.Block.operations_path block i in
+                let* ops_metadata =
+                  let* opss_metadata =
+                    force_operation_metadata chain_id chain_store block
+                  in
+                  let ops_metadata =
+                    List.nth_opt opss_metadata i
+                    |> WithExceptions.Option.to_exn ~none:Not_found
+                  in
+                  return ops_metadata
+                in
+                List.map2
+                  ~when_different_lengths:()
+                  (convert_with_metadata chain_id)
+                  ops
+                  ops_metadata
+                |> function
+                | Ok x -> return x
+                | _ -> fail_with_exn Not_found)
             | Some `Never ->
                 let* ops = operations_without_metadata chain_store block in
                 return
@@ -563,6 +608,22 @@ let build_raw_rpc_directory_without_validator
                         return ((convert_with_metadata chain_id) op op_metadata)
                     | Metadata _ ->
                         return (convert_with_metadata chain_id op op_metadata)))
+            | Some `Force ->
+                let () =
+                  Format.printf "Forcing metadata computation %s@." __LOC__
+                in
+                let* opss_metadata =
+                  force_operation_metadata chain_id chain_store block
+                in
+                let ops_metadata =
+                  List.nth_opt opss_metadata i
+                  |> WithExceptions.Option.to_exn ~none:Not_found
+                in
+                let op_metadata =
+                  List.nth ops_metadata j
+                  |> WithExceptions.Option.to_exn ~none:Not_found
+                in
+                return ((convert_with_metadata chain_id) op op_metadata)
             | Some `Never ->
                 let* opss = operations_without_metadata chain_store block in
                 let ops =
@@ -717,6 +778,22 @@ let build_raw_rpc_directory_without_validator
                  metadata, we need te recompute them *)
               force_operation_metadata chain_id chain_store block
             else return ops_metadata
+          in
+          List.map2_e
+            ~when_different_lengths:()
+            (List.map2
+               ~when_different_lengths:()
+               (convert_with_metadata chain_id))
+            ops
+            ops_metadata
+          |> function
+          | Ok operations -> return_some (make_block_info operations)
+          | Error () -> return_none)
+      | Some `Force, _ -> (
+          let () = Format.printf "Forcing metadata computation %s@." __LOC__ in
+          let ops = Store.Block.operations block in
+          let* ops_metadata =
+            force_operation_metadata chain_id chain_store block
           in
           List.map2_e
             ~when_different_lengths:()

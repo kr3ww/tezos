@@ -185,7 +185,7 @@ module Make (Proto : PROTO) (Next_proto : PROTO) : sig
     #simple ->
     ?version:version ->
     ?force_metadata:bool ->
-    ?metadata:[`Always | `Never] ->
+    ?metadata:[`Always | `Never | `Force] ->
     ?chain:chain ->
     ?block:block ->
     unit ->
@@ -254,7 +254,7 @@ module Make (Proto : PROTO) (Next_proto : PROTO) : sig
       #simple ->
       ?version:version ->
       ?force_metadata:bool ->
-      ?metadata:[`Always | `Never] ->
+      ?metadata:[`Always | `Never | `Force] ->
       ?chain:chain ->
       ?block:block ->
       unit ->
@@ -264,7 +264,7 @@ module Make (Proto : PROTO) (Next_proto : PROTO) : sig
       #simple ->
       ?version:version ->
       ?force_metadata:bool ->
-      ?metadata:[`Always | `Never] ->
+      ?metadata:[`Always | `Never | `Force] ->
       ?chain:chain ->
       ?block:block ->
       int ->
@@ -274,7 +274,7 @@ module Make (Proto : PROTO) (Next_proto : PROTO) : sig
       #simple ->
       ?version:version ->
       ?force_metadata:bool ->
-      ?metadata:[`Always | `Never] ->
+      ?metadata:[`Always | `Never | `Force] ->
       ?chain:chain ->
       ?block:block ->
       int ->
@@ -497,7 +497,7 @@ module Make (Proto : PROTO) (Next_proto : PROTO) : sig
         prefix,
         < version : version
         ; force_metadata : bool
-        ; metadata : [`Always | `Never] option >,
+        ; metadata : [`Always | `Never | `Force] option >,
         unit,
         version * block_info )
       Tezos_rpc.Service.t
@@ -562,7 +562,7 @@ module Make (Proto : PROTO) (Next_proto : PROTO) : sig
           prefix,
           < version : version
           ; force_metadata : bool
-          ; metadata : [`Always | `Never] option >,
+          ; metadata : [`Always | `Never | `Force] option >,
           unit,
           version * operation list list )
         Tezos_rpc.Service.t
@@ -573,7 +573,7 @@ module Make (Proto : PROTO) (Next_proto : PROTO) : sig
           prefix * int,
           < version : version
           ; force_metadata : bool
-          ; metadata : [`Always | `Never] option >,
+          ; metadata : [`Always | `Never | `Force] option >,
           unit,
           version * operation list )
         Tezos_rpc.Service.t
@@ -584,7 +584,7 @@ module Make (Proto : PROTO) (Next_proto : PROTO) : sig
           (prefix * int) * int,
           < version : version
           ; force_metadata : bool
-          ; metadata : [`Always | `Never] option >,
+          ; metadata : [`Always | `Never | `Force] option >,
           unit,
           version * operation )
         Tezos_rpc.Service.t
