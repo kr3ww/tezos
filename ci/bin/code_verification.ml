@@ -464,7 +464,7 @@ let jobs pipeline_type =
              ~source_version:true
              ~eval_opam:true
              [])
-        ["dune build @check"]
+          ["dune build @check --stop-on-first-error"]
       |> enable_cargo_cache |> enable_sccache
     in
     let _build_octez_source =
