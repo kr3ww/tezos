@@ -235,8 +235,11 @@ module Make (C : AUTOMATON_CONFIG) :
         `added {map with peer_to_conn}
 
     let subscribe peer topic map =
+      let () = Format.eprintf "subscribe: %a\n%!" Peer.pp peer in
       match find peer map with
-      | None -> `unknown_peer
+      | None ->
+          let () = Format.eprintf " -> unknown peer\n%!" in
+          `unknown_peer
       | Some connection ->
           (* We could detect that [peer] is already subscribed to [topic]. *)
           let connection =
@@ -254,8 +257,11 @@ module Make (C : AUTOMATON_CONFIG) :
           `subscribed {peer_to_conn; topic_to_peers}
 
     let unsubscribe peer topic map =
+      let () = Format.eprintf "unsubscribe: %a\n%!" Peer.pp peer in
       match find peer map with
-      | None -> `unknown_peer
+      | None ->
+          let () = Format.eprintf " -> unknown peer\n%!" in
+          `unknown_peer
       | Some connection ->
           let connection =
             {connection with topics = Topic.Set.remove topic connection.topics}
