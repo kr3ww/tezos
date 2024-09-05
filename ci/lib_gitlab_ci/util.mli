@@ -15,6 +15,10 @@ val default :
 
 (** Constructs a job rule.
 
+    The [changes] and [if_] clauses form a conjunction. That is, if
+    both are given, then the rule is satisfied if the [if_] clause is
+    true AND one of the files in [changes] is modified.
+
     [when_] defaults to [On_success].
 
     If [when_] is set to [Manual] then the default [allow_failure]
