@@ -154,18 +154,14 @@ let batcher_injection :
     (open_root / "local" / "batcher" / "injection")
 
 let dal_injection =
+  let open Data_encoding in
   let input_encoding =
-    Data_encoding.(
-      obj2
-        (req "slot_content" Data_encoding.Variable.string)
-        (req "slot_index" uint8))
+    obj2 (req "slot_indices" (list uint8)) (req "slot_content" Variable.string)
   in
   Tezos_rpc.Service.post_service
     ~description:"Inject the given slot in the DAL queue"
     ~query:Tezos_rpc.Query.empty
-    ~input:
-      Data_encoding.(
-        def "dal_slot" ~description:"Slot to inject" input_encoding)
+    ~input:(def "dal_slot" ~description:"Slot to inject" input_encoding)
     ~output:Tezos_crypto.Hashed.Injector_operations_hash.encoding
     (open_root / "local" / "dal" / "injection")
 
@@ -309,17 +305,17 @@ let publish :
 
 let publish_on_dal :
     rollup_node_endpoint:Uri.t ->
-    slot_index:int ->
+    slot_indices:Tezos_dal_node_services.Types.slot_index list ->
     string ->
     Tezos_crypto.Hashed.Injector_operations_hash.t tzresult Lwt.t =
- fun ~rollup_node_endpoint ~slot_index inputs ->
+ fun ~rollup_node_endpoint ~slot_indices inputs ->
   call_service
     ~keep_alive:false
     ~base:rollup_node_endpoint
     dal_injection
     ()
     ()
-    (inputs, slot_index)
+    (slot_indices, inputs)
 
 let get_injected_dal_operations_statuses :
     rollup_node_endpoint:Uri.t ->

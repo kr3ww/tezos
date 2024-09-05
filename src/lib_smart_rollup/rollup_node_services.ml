@@ -777,18 +777,16 @@ module Local = struct
       (path / "batcher" / "queue" /: Arg.l2_message_id)
 
   let dal_injection =
+    let open Data_encoding in
     let input_encoding =
-      Data_encoding.(
-        obj2
-          (req "slot_content" Data_encoding.Variable.string)
-          (req "slot_index" uint8))
+      obj2
+        (req "slot_indices" (list uint8))
+        (req "slot_content" Variable.string)
     in
     Tezos_rpc.Service.post_service
       ~description:"Inject the given slot in the DAL queue"
       ~query:Tezos_rpc.Query.empty
-      ~input:
-        Data_encoding.(
-          def "dal_slot" ~description:"Slot to inject" input_encoding)
+      ~input:(def "dal_slot" ~description:"Slot to inject" input_encoding)
       ~output:Hashed.Injector_operations_hash.encoding
       (path / "dal" / "injection")
 

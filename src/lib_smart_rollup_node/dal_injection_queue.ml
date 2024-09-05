@@ -276,7 +276,8 @@ let handle_request_error rq =
   | Error (Closed (Some errs)) -> Lwt.return_error errs
   | Error (Any exn) -> Lwt.return_error [Exn exn]
 
-let register_dal_slot ~slot_content ~slot_index =
+let register_dal_slot ~slot_content ~slot_indices =
+  let[@ocaml.warning "-8"] (slot_index :: _) = slot_indices in
   let open Lwt_result_syntax in
   let* w = lwt_map_error TzTrace.make (Lwt.return (Lazy.force worker)) in
   Worker.Queue.push_request_and_wait

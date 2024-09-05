@@ -127,7 +127,7 @@ module Worker = struct
           let* injection_id =
             Rollup_services.publish_on_dal
               ~rollup_node_endpoint
-              ~slot_index
+              ~slot_indices:[slot_index]
               payload
           in
           Signals_publisher.track ~injection_id ~level ~slot_index

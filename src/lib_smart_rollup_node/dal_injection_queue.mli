@@ -14,7 +14,9 @@ val init : _ Node_context.t -> unit tzresult Lwt.t
     [slot_content] in the queue for future injection on L1 and DAL with index
     [slot_index]. *)
 val register_dal_slot :
-  slot_content:string -> slot_index:int -> Injector_sigs.Id.t tzresult Lwt.t
+  slot_content:string ->
+  slot_indices:Tezos_dal_node_services.Types.slot_index list ->
+  Injector_sigs.Id.t tzresult Lwt.t
 
 (** [get_injection_ids ()] returns the current injection IDs known by the DAL
     injection queue.  *)
