@@ -7,7 +7,6 @@ stages:
 - sanity
 - build
 - test
-- test_coverage
 - packaging
 - doc
 - manual
@@ -999,8 +998,6 @@ opam:all_6:
     - manifest/**/*.ml*
     - scripts/opam-prepare-repo.sh
     - scripts/version.sh
-    if: $GITLAB_USER_LOGIN == "nomadic-margebot" || $CI_MERGE_REQUEST_ASSIGNEES =~
-      /nomadic-margebot/ || $CI_MERGE_REQUEST_EVENT_TYPE == "merge_train"
     when: delayed
     start_in: 6 minutes
   needs:
@@ -1150,8 +1147,6 @@ opam:all_2:
     - manifest/**/*.ml*
     - scripts/opam-prepare-repo.sh
     - scripts/version.sh
-    if: $GITLAB_USER_LOGIN == "nomadic-margebot" || $CI_MERGE_REQUEST_ASSIGNEES =~
-      /nomadic-margebot/ || $CI_MERGE_REQUEST_EVENT_TYPE == "merge_train"
     when: delayed
     start_in: 2 minutes
   needs:
@@ -1234,8 +1229,6 @@ opam:all_1:
     - manifest/**/*.ml*
     - scripts/opam-prepare-repo.sh
     - scripts/version.sh
-    if: $GITLAB_USER_LOGIN == "nomadic-margebot" || $CI_MERGE_REQUEST_ASSIGNEES =~
-      /nomadic-margebot/ || $CI_MERGE_REQUEST_EVENT_TYPE == "merge_train"
     when: delayed
     start_in: 1 minute
   needs:
@@ -1304,8 +1297,6 @@ opam:all_3:
     - manifest/**/*.ml*
     - scripts/opam-prepare-repo.sh
     - scripts/version.sh
-    if: $GITLAB_USER_LOGIN == "nomadic-margebot" || $CI_MERGE_REQUEST_ASSIGNEES =~
-      /nomadic-margebot/ || $CI_MERGE_REQUEST_EVENT_TYPE == "merge_train"
     when: delayed
     start_in: 3 minutes
   needs:
@@ -1524,8 +1515,6 @@ opam:all_4:
     - manifest/**/*.ml*
     - scripts/opam-prepare-repo.sh
     - scripts/version.sh
-    if: $GITLAB_USER_LOGIN == "nomadic-margebot" || $CI_MERGE_REQUEST_ASSIGNEES =~
-      /nomadic-margebot/ || $CI_MERGE_REQUEST_EVENT_TYPE == "merge_train"
     when: delayed
     start_in: 4 minutes
   needs:
@@ -1688,8 +1677,6 @@ opam:all_5:
     - manifest/**/*.ml*
     - scripts/opam-prepare-repo.sh
     - scripts/version.sh
-    if: $GITLAB_USER_LOGIN == "nomadic-margebot" || $CI_MERGE_REQUEST_ASSIGNEES =~
-      /nomadic-margebot/ || $CI_MERGE_REQUEST_EVENT_TYPE == "merge_train"
     when: delayed
     start_in: 5 minutes
   needs:
@@ -1772,8 +1759,6 @@ opam:all_7:
     - manifest/**/*.ml*
     - scripts/opam-prepare-repo.sh
     - scripts/version.sh
-    if: $GITLAB_USER_LOGIN == "nomadic-margebot" || $CI_MERGE_REQUEST_ASSIGNEES =~
-      /nomadic-margebot/ || $CI_MERGE_REQUEST_EVENT_TYPE == "merge_train"
     when: delayed
     start_in: 7 minutes
   needs:
@@ -3724,72 +3709,6 @@ commit_titles:
   timeout: 60 minutes
   script:
   - ./scripts/ci/check_commit_messages.sh || exit $?
-
-oc.unified_coverage:
-  image: ${ci_image_name}/e2etest:${ci_image_tag}
-  stage: test_coverage
-  tags:
-  - gcp
-  rules:
-  - if: $GITLAB_USER_LOGIN == "nomadic-margebot" || $CI_MERGE_REQUEST_ASSIGNEES =~
-      /nomadic-margebot/ || $CI_MERGE_REQUEST_EVENT_TYPE == "merge_train"
-    when: never
-  - changes:
-    - .gitlab-ci.yml
-    - .gitlab/**/*
-    - CHANGES.rst
-    - LICENSES/**/*
-    - Makefile
-    - brassaia/**/*
-    - cohttp/**/*
-    - data-encoding/**/*
-    - dune
-    - dune-project
-    - dune-workspace
-    - etherlink/**/*
-    - irmin/**/*
-    - michelson_test_scripts/**/*
-    - opam/**/*
-    - prometheus/**/*
-    - resto/**/*
-    - rust-toolchain
-    - script-inputs/**/*
-    - scripts/**/*
-    - src/**/*
-    - tezt/**/*
-    - tzt_reference_test_suite/**/*
-    when: on_success
-  dependencies:
-  - oc.docker:ci:amd64
-  - oc.unit:non-proto-x86_64
-  - oc.unit:other-x86_64
-  - oc.unit:proto-x86_64
-  - tezt
-  - tezt-memory-3k
-  - tezt-memory-4k
-  - tezt-time-sensitive
-  - tezt-flaky
-  allow_failure:
-    exit_codes: 64
-  timeout: 60 minutes
-  script:
-  - ./scripts/ci/report_coverage.sh || exit $?
-  variables:
-    TEZOS_WITHOUT_OPAM: "true"
-    BISECT_FILE: $CI_PROJECT_DIR/_coverage_output/
-    SLACK_COVERAGE_CHANNEL: C02PHBE7W73
-  artifacts:
-    expire_in: 15 days
-    paths:
-    - _coverage_report/
-    - $BISECT_FILE
-    reports:
-      coverage_report:
-        coverage_format: cobertura
-        path: _coverage_report/cobertura.xml
-    when: always
-    expose_as: Coverage report
-  coverage: '/Coverage: ([^%]+%)/'
 
 oc.install_python_bookworm:
   image: debian:bookworm

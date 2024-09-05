@@ -38,7 +38,10 @@ open Common
 
 (* Encodes the conditional [before_merging] pipeline and its
    unconditional variant [schedule_extended_test]. *)
-type code_verification_pipeline = Before_merging | Schedule_extended_test
+type code_verification_pipeline =
+  | Before_merging
+  | Schedule_extended_test
+  | Merge_train
 
 (** Configuration of manual jobs for [make_rules] *)
 type manual =
@@ -63,14 +66,19 @@ let opam_rules pipeline_type ~only_final_pipeline ?batch_index () =
   match pipeline_type with
   | Schedule_extended_test -> [job_rule ~when_ ()]
   | Before_merging ->
+      [job_rule ~if_:(Rules.has_mr_label "ci--opam") ~when_ ()]
+      @
+      (* if this package should only be tested in final pipelines ([only_final_pipeline]) *)
+      if not only_final_pipeline then
+        (* For packages that are note tested exclusively on final
+           pipelines, we test when the [changeset_opam_jobs] is
+           modified *)
+        [job_rule ~changes:(Changeset.encode changeset_opam_jobs) ~when_ ()]
+      else []
+  | Merge_train ->
       [
         job_rule ~if_:(Rules.has_mr_label "ci--opam") ~when_ ();
-        job_rule
-          ?if_:
-            (if only_final_pipeline then Some Rules.is_final_pipeline else None)
-          ~changes:(Changeset.encode changeset_opam_jobs)
-          ~when_
-          ();
+        job_rule ~changes:(Changeset.encode changeset_opam_jobs) ~when_ ();
       ]
 
 let job_opam_packages ?dependencies pipeline_type group batch_index packages :
@@ -188,7 +196,7 @@ let image_of_distribution = function
 let jobs pipeline_type =
   (* [make_rules] makes rules for jobs that are:
      - automatic in scheduled pipelines;
-     - conditional in [before_merging] pipelines.
+     - conditional in [Before_merging] or [Merge_train] pipelines.
 
      If a job has non-optional dependencies, then [dependent] must be
      set to [true] to ensure that we only run the job in case previous
@@ -200,27 +208,20 @@ let jobs pipeline_type =
 
      If [label], [changes] and [manual] are omitted, then rules will
      enable the job [On_success] in the [before_merging] pipeline. This
-     is safe, but prefer specifying a [changes] clause if possible.
-
-     If [final_pipeline_disable] is set to true (default false), this job is
-     disabled in final [Before_merging] pipelines. *)
-  let make_rules ?label ?changes ?(manual = No) ?(dependent = false)
-      ?(final_pipeline_disable = false) () =
+     is safe, but prefer specifying a [changes] clause if possible. *)
+  let make_rules ?label ?changes ?(manual = No) ?(dependent = false) () =
     match pipeline_type with
     | Schedule_extended_test ->
         (* The scheduled pipeline always runs all jobs unconditionally
            -- unless they are dependent on a previous job (which is
            not [job_start] defined below), in the pipeline. *)
         [job_rule ~when_:(if dependent then On_success else Always) ()]
-    | Before_merging -> (
+    | Before_merging | Merge_train -> (
         (* MR labels can be used to force tests to run. *)
-        (if final_pipeline_disable then
-           [job_rule ~if_:Rules.is_final_pipeline ~when_:Never ()]
-         else [])
-        @ (match label with
-          | Some label ->
-              [job_rule ~if_:Rules.(has_mr_label label) ~when_:On_success ()]
-          | None -> [])
+        (match label with
+        | Some label ->
+            [job_rule ~if_:Rules.(has_mr_label label) ~when_:On_success ()]
+        | None -> [])
         (* Modifying some files can force tests to run. *)
         @ (match changes with
           | None -> []
@@ -397,7 +398,7 @@ let jobs pipeline_type =
         (* The license check only applies to new files (in the sense
            of [git add]), so can only run in [before_merging]
            pipelines. *)
-        if pipeline_type = Before_merging then
+        if pipeline_type = Before_merging || pipeline_type = Merge_train then
           ["./scripts/ci/lint_check_licenses.sh"]
         else [])
     in
@@ -494,7 +495,7 @@ let jobs pipeline_type =
       | Schedule_extended_test ->
           let job_build_rpm_amd64 = job_build_rpm_amd64 () in
           [job_build_rpm_amd64]
-      | Before_merging -> []
+      | Before_merging | Merge_train -> []
     in
     let job_ocaml_check : tezos_job =
       job
@@ -1344,7 +1345,7 @@ let jobs pipeline_type =
     in
     let job_commit_titles : tezos_job list =
       match pipeline_type with
-      | Before_merging ->
+      | Before_merging | Merge_train ->
           let job_commit_titles : tezos_job =
             job
               ~__POS__
@@ -1391,11 +1392,7 @@ let jobs pipeline_type =
             ~name:"oc.unified_coverage"
             ~stage:Stages.test_coverage
             ~coverage:"/Coverage: ([^%]+%)/"
-            ~rules:
-              (make_rules
-                 ~final_pipeline_disable:true
-                 ~changes:changeset_octez
-                 ())
+            ~rules:(make_rules ~changes:changeset_octez ())
             ~variables:
               [
                 (* This inhibits the Makefile's opam version check, which
@@ -1412,7 +1409,7 @@ let jobs pipeline_type =
           |> enable_coverage_location |> enable_coverage_report
         in
         [job_unified_coverage]
-    | Schedule_extended_test -> []
+    | Merge_train | Schedule_extended_test -> []
   in
 
   (*Doc jobs*)
@@ -1470,7 +1467,7 @@ let jobs pipeline_type =
               ~project:"tezos/tezos"
               ~branch:"master";
           ]
-      | Before_merging ->
+      | Before_merging | Merge_train ->
           [
             job_install_python
               ~__POS__
@@ -1627,11 +1624,12 @@ let jobs pipeline_type =
         ~dependencies:(Dependent [])
         ~stage:Stages.manual
         (match pipeline_type with
-        | Before_merging -> Debian_repository.child_pipeline_partial
+        | Before_merging | Merge_train ->
+            Debian_repository.child_pipeline_partial
         | Schedule_extended_test -> Debian_repository.child_pipeline_full)
     in
     match pipeline_type with
-    | Before_merging ->
+    | Before_merging | Merge_train ->
         (* Note: manual jobs in stage [manual] (which is the final
            stage) in [Before_merging] pipelines should be [Dependent]
            by default, and in particular [Dependent []] if they have
