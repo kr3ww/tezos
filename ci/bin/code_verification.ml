@@ -411,13 +411,18 @@ let jobs pipeline_type =
       job_nix;
     ]
   in
-  (* Short-cut for jobs that has no dependencies except [job_start].
-     These jobs must also depend on all jobs in the stage [sanity],
-     such that they do not run if this stage does not succeed. Since
-     some sanity jobs are conditional, we make these dependencies
-     optional. *)
+  (* Short-cut for jobs that has no dependencies except [job_start]. *)
   let dependencies_needs_start =
-    Dependent ([Job job_start] @ List.map (fun job -> Optional job) sanity)
+    Dependent
+      (Job job_start
+      ::
+      (match pipeline_type with
+      | Before_merging | Schedule_extended_test -> []
+      (* In [Merge_train] pipelines, these jobs must also depend on
+         all jobs in the stage [sanity], such that they do not run if
+         this stage does not succeed. Since some sanity jobs are
+         conditional, we make these dependencies optional. *)
+      | Merge_train -> List.map (fun job -> Optional job) sanity))
   in
   (* The build_x86_64 jobs are split in two to keep the artifact size
      under the 1GB hard limit set by GitLab. *)

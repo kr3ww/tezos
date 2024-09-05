@@ -332,20 +332,8 @@ oc.build:static-x86_64-linux-binaries:
   rules:
   - when: always
   needs:
-  - job: oc.docker:ci:amd64
-  - job: trigger
-  - job: sanity_ci
-    optional: true
-  - job: docker:hadolint
-    optional: true
-  - job: oc.ocaml_fmt
-    optional: true
-  - job: oc.semgrep
-    optional: true
-  - job: oc.misc_checks
-    optional: true
-  - job: nix
-    optional: true
+  - oc.docker:ci:amd64
+  - trigger
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -383,20 +371,8 @@ oc.build_x86_64-released:
   rules:
   - when: always
   needs:
-  - job: oc.docker:ci:amd64
-  - job: trigger
-  - job: sanity_ci
-    optional: true
-  - job: docker:hadolint
-    optional: true
-  - job: oc.ocaml_fmt
-    optional: true
-  - job: oc.semgrep
-    optional: true
-  - job: oc.misc_checks
-    optional: true
-  - job: nix
-    optional: true
+  - oc.docker:ci:amd64
+  - trigger
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -444,20 +420,8 @@ oc.build_x86_64-exp-dev-extra:
   rules:
   - when: always
   needs:
-  - job: oc.docker:ci:amd64
-  - job: trigger
-  - job: sanity_ci
-    optional: true
-  - job: docker:hadolint
-    optional: true
-  - job: oc.ocaml_fmt
-    optional: true
-  - job: oc.semgrep
-    optional: true
-  - job: oc.misc_checks
-    optional: true
-  - job: nix
-    optional: true
+  - oc.docker:ci:amd64
+  - trigger
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -514,20 +478,8 @@ ocaml-check:
   rules:
   - when: always
   needs:
-  - job: oc.docker:ci:amd64
-  - job: trigger
-  - job: sanity_ci
-    optional: true
-  - job: docker:hadolint
-    optional: true
-  - job: oc.ocaml_fmt
-    optional: true
-  - job: oc.semgrep
-    optional: true
-  - job: oc.misc_checks
-    optional: true
-  - job: nix
-    optional: true
+  - oc.docker:ci:amd64
+  - trigger
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -785,20 +737,8 @@ opam:prepare:
   - when: delayed
     start_in: 1 minute
   needs:
-  - job: oc.docker:ci:amd64
-  - job: trigger
-  - job: sanity_ci
-    optional: true
-  - job: docker:hadolint
-    optional: true
-  - job: oc.ocaml_fmt
-    optional: true
-  - job: oc.semgrep
-    optional: true
-  - job: oc.misc_checks
-    optional: true
-  - job: nix
-    optional: true
+  - oc.docker:ci:amd64
+  - trigger
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -1498,20 +1438,8 @@ kaitai_checks:
   rules:
   - when: always
   needs:
-  - job: oc.docker:ci:amd64
-  - job: trigger
-  - job: sanity_ci
-    optional: true
-  - job: docker:hadolint
-    optional: true
-  - job: oc.ocaml_fmt
-    optional: true
-  - job: oc.semgrep
-    optional: true
-  - job: oc.misc_checks
-    optional: true
-  - job: nix
-    optional: true
+  - oc.docker:ci:amd64
+  - trigger
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -1572,20 +1500,8 @@ oc.check_lift_limits_patch:
   rules:
   - when: always
   needs:
-  - job: oc.docker:ci:amd64
-  - job: trigger
-  - job: sanity_ci
-    optional: true
-  - job: docker:hadolint
-    optional: true
-  - job: oc.ocaml_fmt
-    optional: true
-  - job: oc.semgrep
-    optional: true
-  - job: oc.misc_checks
-    optional: true
-  - job: nix
-    optional: true
+  - oc.docker:ci:amd64
+  - trigger
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -1621,20 +1537,8 @@ oc.python_check:
   rules:
   - when: always
   needs:
-  - job: oc.docker:ci:amd64
-  - job: trigger
-  - job: sanity_ci
-    optional: true
-  - job: docker:hadolint
-    optional: true
-  - job: oc.ocaml_fmt
-    optional: true
-  - job: oc.semgrep
-    optional: true
-  - job: oc.misc_checks
-    optional: true
-  - job: nix
-    optional: true
+  - oc.docker:ci:amd64
+  - trigger
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -1688,20 +1592,8 @@ oc.script:test-gen-genesis:
   rules:
   - when: always
   needs:
-  - job: oc.docker:ci:amd64
-  - job: trigger
-  - job: sanity_ci
-    optional: true
-  - job: docker:hadolint
-    optional: true
-  - job: oc.ocaml_fmt
-    optional: true
-  - job: oc.semgrep
-    optional: true
-  - job: oc.misc_checks
-    optional: true
-  - job: nix
-    optional: true
+  - oc.docker:ci:amd64
+  - trigger
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -1786,20 +1678,8 @@ oc.script:b58_prefix:
   rules:
   - when: always
   needs:
-  - job: oc.docker:ci:amd64
-  - job: trigger
-  - job: sanity_ci
-    optional: true
-  - job: docker:hadolint
-    optional: true
-  - job: oc.ocaml_fmt
-    optional: true
-  - job: oc.semgrep
-    optional: true
-  - job: oc.misc_checks
-    optional: true
-  - job: nix
-    optional: true
+  - oc.docker:ci:amd64
+  - trigger
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -2398,19 +2278,7 @@ oc.install_opam_jammy:
   rules:
   - when: always
   needs:
-  - job: trigger
-  - job: sanity_ci
-    optional: true
-  - job: docker:hadolint
-    optional: true
-  - job: oc.ocaml_fmt
-    optional: true
-  - job: oc.semgrep
-    optional: true
-  - job: oc.misc_checks
-    optional: true
-  - job: nix
-    optional: true
+  - trigger
   dependencies: []
   allow_failure: true
   timeout: 2 hours
@@ -2427,19 +2295,7 @@ oc.compile_sources_doc_bookworm:
   rules:
   - when: always
   needs:
-  - job: trigger
-  - job: sanity_ci
-    optional: true
-  - job: docker:hadolint
-    optional: true
-  - job: oc.ocaml_fmt
-    optional: true
-  - job: oc.semgrep
-    optional: true
-  - job: oc.misc_checks
-    optional: true
-  - job: nix
-    optional: true
+  - trigger
   dependencies: []
   timeout: 60 minutes
   script:
@@ -2456,19 +2312,7 @@ oc.compile_sources_doc_mantic:
   rules:
   - when: always
   needs:
-  - job: trigger
-  - job: sanity_ci
-    optional: true
-  - job: docker:hadolint
-    optional: true
-  - job: oc.ocaml_fmt
-    optional: true
-  - job: oc.semgrep
-    optional: true
-  - job: oc.misc_checks
-    optional: true
-  - job: nix
-    optional: true
+  - trigger
   dependencies: []
   timeout: 60 minutes
   script:
@@ -2902,19 +2746,7 @@ oc.install_python_noble:
   rules:
   - when: always
   needs:
-  - job: trigger
-  - job: sanity_ci
-    optional: true
-  - job: docker:hadolint
-    optional: true
-  - job: oc.ocaml_fmt
-    optional: true
-  - job: oc.semgrep
-    optional: true
-  - job: oc.misc_checks
-    optional: true
-  - job: nix
-    optional: true
+  - trigger
   dependencies: []
   timeout: 60 minutes
   script:
@@ -2928,19 +2760,7 @@ oc.install_python_jammy:
   rules:
   - when: always
   needs:
-  - job: trigger
-  - job: sanity_ci
-    optional: true
-  - job: docker:hadolint
-    optional: true
-  - job: oc.ocaml_fmt
-    optional: true
-  - job: oc.semgrep
-    optional: true
-  - job: oc.misc_checks
-    optional: true
-  - job: nix
-    optional: true
+  - trigger
   dependencies: []
   timeout: 60 minutes
   script:
@@ -2954,19 +2774,7 @@ oc.install_python_bookworm:
   rules:
   - when: always
   needs:
-  - job: trigger
-  - job: sanity_ci
-    optional: true
-  - job: docker:hadolint
-    optional: true
-  - job: oc.ocaml_fmt
-    optional: true
-  - job: oc.semgrep
-    optional: true
-  - job: oc.misc_checks
-    optional: true
-  - job: nix
-    optional: true
+  - trigger
   dependencies: []
   timeout: 60 minutes
   script:
@@ -2980,20 +2788,8 @@ documentation:odoc:
   rules:
   - when: always
   needs:
-  - job: oc.docker:ci:amd64
-  - job: trigger
-  - job: sanity_ci
-    optional: true
-  - job: docker:hadolint
-    optional: true
-  - job: oc.ocaml_fmt
-    optional: true
-  - job: oc.semgrep
-    optional: true
-  - job: oc.misc_checks
-    optional: true
-  - job: nix
-    optional: true
+  - oc.docker:ci:amd64
+  - trigger
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -3031,20 +2827,8 @@ documentation:manuals:
   rules:
   - when: always
   needs:
-  - job: oc.docker:ci:amd64
-  - job: trigger
-  - job: sanity_ci
-    optional: true
-  - job: docker:hadolint
-    optional: true
-  - job: oc.ocaml_fmt
-    optional: true
-  - job: oc.semgrep
-    optional: true
-  - job: oc.misc_checks
-    optional: true
-  - job: nix
-    optional: true
+  - oc.docker:ci:amd64
+  - trigger
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -3083,20 +2867,8 @@ documentation:docgen:
   rules:
   - when: always
   needs:
-  - job: oc.docker:ci:amd64
-  - job: trigger
-  - job: sanity_ci
-    optional: true
-  - job: docker:hadolint
-    optional: true
-  - job: oc.ocaml_fmt
-    optional: true
-  - job: oc.semgrep
-    optional: true
-  - job: oc.misc_checks
-    optional: true
-  - job: nix
-    optional: true
+  - oc.docker:ci:amd64
+  - trigger
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
