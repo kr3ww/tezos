@@ -166,6 +166,11 @@ type state = {
   node_ctxt : Node_context.ro;
   recent_dal_injections : Recent_dal_injections.t;
   pending_chunks : Pending_chunks.t;
+  dal_slot_indices : int Queue.t;
+      (* We use a queue here to easily cycle throw
+         the slots and use different ones from a
+         level to another (in case we have less data
+         to publish than available slot indices). *)
 }
 
 let inject_slot state ~slot_content ~slot_index =
@@ -228,9 +233,33 @@ let on_produce_dal_slots state =
 
 let on_update_dal_slot_indices state ~add idx =
   let open Lwt_result_syntax in
-  ignore state ;
-  ignore add ;
-  ignore idx ;
+  let module SI = Set.Make (Int) in
+  let number_of_slots =
+    (Reference.get state.node_ctxt.current_protocol).constants.dal
+      .number_of_slots
+  in
+  let* () =
+    List.iter_es
+      (fun slot_index ->
+        fail_unless (slot_index >= 0 && slot_index < number_of_slots)
+        @@ error_of_fmt "Slot index %d out of range" slot_index)
+      idx
+  in
+  let idx = SI.of_list idx in
+  let current_idx = SI.of_seq @@ Queue.to_seq state.dal_slot_indices in
+  let delta =
+    if add then
+      (* In case we want to add new slots, we only add those that are not
+         already present. *)
+      SI.diff idx current_idx
+    else
+      (* In case we want to remove slots, we reset/rebuild the queue. It will be
+         be probablematic in practice because we don't have a lot of slots
+         indices and this update is not done very often. *)
+      let () = Queue.clear state.dal_slot_indices in
+      SI.diff current_idx idx
+  in
+  SI.iter (fun id -> Queue.push id state.dal_slot_indices) delta ;
   return_unit
 
 let init_dal_worker_state node_ctxt =
@@ -247,6 +276,7 @@ let init_dal_worker_state node_ctxt =
     node_ctxt;
     recent_dal_injections = Recent_dal_injections.create max_retained_slots_info;
     pending_chunks = Pending_chunks.create max_retained_slots_info;
+    dal_slot_indices = Queue.create ();
   }
 
 module Types = struct
