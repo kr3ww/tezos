@@ -1653,6 +1653,9 @@ let init_reverse_proxy ~next_agent ~default_endpoint
     |> Process.check
   in
 
+  (* Check the NginX configuration *)
+  let* () = Process.spawn ?runner "nginx" ["-t"] |> Process.check in
+
   (* Start the NginX service *)
   let* () =
     Process.spawn ?runner "service" ["nginx"; "start"] |> Process.check
