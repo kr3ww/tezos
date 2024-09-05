@@ -256,58 +256,43 @@ let jobs pipeline_type =
   in
 
   (* Stages *)
-  let start_stage, make_dependencies =
-    match pipeline_type with
-    | Schedule_extended_test ->
-        let make_dependencies ~before_merging:_ ~schedule_extended_test =
-          schedule_extended_test ()
-        in
-        ([], make_dependencies)
-    | Before_merging ->
-        (* Define the [start] job
 
-           §1: The purpose of this job is to launch the CI manually in certain cases.
-           The objective is not to run computing when it is not
-           necessary and the decision to do so belongs to the developer
+  (* Define the [start] job
 
-           §2: We also perform some fast sanity checks. *)
-        let job_start =
-          job
-            ~__POS__
-            ~image:Images.alpine
-            ~stage:Stages.start
+     §1: The purpose of this job is to launch the CI manually in certain cases.
+     The objective is not to run computing when it is not
+     necessary and the decision to do so belongs to the developer
+
+     §2: We also perform some fast sanity checks. *)
+  let job_start =
+    job
+      ~__POS__
+      ~image:Images.alpine
+      ~stage:Stages.start
+      ~allow_failure:No
+      ~rules:
+        [
+          job_rule
+            ~if_:(If.not Rules.is_final_pipeline)
             ~allow_failure:No
-            ~rules:
-              [
-                job_rule
-                  ~if_:(If.not Rules.is_final_pipeline)
-                  ~allow_failure:No
-                  ~when_:Manual
-                  ();
-                job_rule ~when_:Always ();
-              ]
-            ~timeout:(Minutes 10)
-            ~name:"trigger"
-            [
-              "echo 'Trigger pipeline!'";
-              (* Check that the Alpine version of the trigger job's image
-                 corresponds to the value in scripts/version.sh. *)
-              "./scripts/ci/check_alpine_version.sh";
-            ]
-        in
-        let make_dependencies ~before_merging ~schedule_extended_test:_ =
-          before_merging job_start
-        in
-        ([job_start], make_dependencies)
+            ~when_:Manual
+            ();
+          job_rule ~when_:Always ();
+        ]
+      ~timeout:(Minutes 10)
+      ~name:"trigger"
+      [
+        "echo 'Trigger pipeline!'";
+        (* Check that the Alpine version of the trigger job's image
+           corresponds to the value in scripts/version.sh. *)
+        "./scripts/ci/check_alpine_version.sh";
+      ]
   in
+  let start_stage = [job_start] in
   (* Sanity jobs *)
   let sanity =
     let stage = Stages.sanity in
-    let dependencies =
-      make_dependencies
-        ~before_merging:(fun job_start -> Dependent [Job job_start])
-        ~schedule_extended_test:(fun () -> Staged [])
-    in
+    let dependencies = Dependent [Job job_start] in
     let job_sanity_ci : tezos_job =
       job
         ~__POS__
@@ -435,16 +420,13 @@ let jobs pipeline_type =
     ]
     @ mr_only_jobs
   in
-  (* Short-cut for jobs that has no dependencies except [job_start] on
-     [Before_merging] pipelines. These jobs must also depend on all
-     jobs in the stage [sanity], such that they do not run if this
-     stage does not succeed. Since some sanity jobs are conditional,
-     we make these dependencies optional. *)
+  (* Short-cut for jobs that has no dependencies except [job_start].
+     These jobs must also depend on all jobs in the stage [sanity],
+     such that they do not run if this stage does not succeed. Since
+     some sanity jobs are conditional, we make these dependencies
+     optional. *)
   let dependencies_needs_start =
-    make_dependencies
-      ~before_merging:(fun job_start ->
-        Dependent ([Job job_start] @ List.map (fun job -> Optional job) sanity))
-      ~schedule_extended_test:(fun () -> Staged [])
+    Dependent ([Job job_start] @ List.map (fun job -> Optional job) sanity)
   in
   (* The build_x86_64 jobs are split in two to keep the artifact size
      under the 1GB hard limit set by GitLab. *)
@@ -622,20 +604,15 @@ let jobs pipeline_type =
     job_opam_prepare :: jobs_opam_packages
   in
   (* Dependencies for jobs that should run immediately after jobs
-     [job_build_x86_64] in [Before_merging] if they are present
-     (otherwise, they run immediately after [job_start]). In
-     [Scheduled_extended_test] we are not in a hurry and we let them
-     be [Staged []]. *)
+     [job_build_x86_64] if they are present (otherwise, they run
+     immediately after [job_start]). *)
   let order_after_build =
-    make_dependencies
-      ~before_merging:(fun job_start ->
-        Dependent
-          (Job job_start
-          :: [
-               Optional job_build_x86_64_release;
-               Optional job_build_x86_64_exp_dev_extra;
-             ]))
-      ~schedule_extended_test:(fun () -> Staged [])
+    Dependent
+      (Job job_start
+      :: [
+           Optional job_build_x86_64_release;
+           Optional job_build_x86_64_exp_dev_extra;
+         ])
   in
 
   (*Test jobs*)
