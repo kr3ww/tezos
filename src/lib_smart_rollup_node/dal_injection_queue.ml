@@ -75,7 +75,7 @@ module Dal_worker_types = struct
           Format.fprintf
             ppf
             "update(%s) slot indices %a"
-            (if add then "add" else "add")
+            (if add then "add" else "remove")
             (Format.pp_print_list
                ~pp_sep:(fun fmt () -> Format.fprintf fmt ", ")
                (fun fmt id -> Format.fprintf fmt "%d" id))
