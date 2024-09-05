@@ -169,6 +169,26 @@ let dal_injection =
     ~output:Data_encoding.unit
     (open_root / "local" / "dal" / "injection")
 
+let dal_slot_indices =
+  let query_add_or_remove : bool Tezos_rpc.Query.t =
+    let open Tezos_rpc.Query in
+    query Fun.id |+ field "add" Tezos_rpc.Arg.bool true Fun.id |> seal
+  in
+  let input_encoding = Data_encoding.(obj1 (req "indices" (list uint8))) in
+  Tezos_rpc.Service.post_service
+    ~description:
+      "Update (add/remove) the state of the rollup node's DAL injector with \
+       the given list of slot indices"
+    ~query:query_add_or_remove
+    ~input:
+      Data_encoding.(
+        def
+          "slot_indices"
+          ~description:"Slot indices to add/remove"
+          input_encoding)
+    ~output:Data_encoding.unit
+    (open_root / "local" / "dal" / "slot" / "indices")
+
 let dal_injected_operations_statuses :
     ( [`GET],
       unit,
@@ -329,6 +349,20 @@ let publish_on_dal :
     ()
     ()
     (inputs, slot_index)
+
+let update_dal_slot_indices :
+    rollup_node_endpoint:Uri.t ->
+    add:bool ->
+    slot_indices:int list ->
+    unit tzresult Lwt.t =
+ fun ~rollup_node_endpoint ~add ~slot_indices ->
+  call_service
+    ~keep_alive:false
+    ~base:rollup_node_endpoint
+    dal_slot_indices
+    ()
+    add
+    slot_indices
 
 let get_injected_dal_operations_statuses :
     rollup_node_endpoint:Uri.t ->
