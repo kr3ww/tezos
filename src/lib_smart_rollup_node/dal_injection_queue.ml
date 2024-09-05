@@ -240,7 +240,7 @@ let on_update_dal_slot_indices state ~add idx =
          already present. *)
       SI.diff idx current_idx
     else
-      (* In case we want to remove slots, we reset/rebuild the queue. It will be
+      (* In case we want to remove slots, we reset/rebuild the queue. It will not
          be problematic in practice because we don't have a lot of slots
          indices and this update is not done very often. *)
       let () = Queue.clear state.dal_slot_indices in
