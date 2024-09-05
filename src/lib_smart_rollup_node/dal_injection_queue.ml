@@ -27,6 +27,12 @@ module Dal_worker_types = struct
         }
           -> (unit, error trace) t
       | Produce_dal_slots : (unit, error trace) t
+      | Update_dal_slot_indices :
+          (* We add the slot indices if the boolean is true. Otherwise, we
+             remove them. *)
+          bool
+          * int list
+          -> (unit, error trace) t
 
     type view = View : _ t -> view
 
@@ -55,6 +61,17 @@ module Dal_worker_types = struct
             (obj1 (req "request" (constant "produce_dal_slots")))
             (function View Produce_dal_slots -> Some () | _ -> None)
             (fun () -> View Produce_dal_slots);
+          case
+            (Tag 2)
+            ~title:"Update_dal_slot_indices"
+            (obj3
+               (req "request" (constant "update_dal_slot_indices"))
+               (req "add" bool)
+               (req "indices" (list uint8)))
+            (function
+              | View (Update_dal_slot_indices (add, ids)) -> Some ((), add, ids)
+              | _ -> None)
+            (fun ((), add, ids) -> View (Update_dal_slot_indices (add, ids)));
         ]
 
     let pp ppf (View r) =
@@ -65,6 +82,15 @@ module Dal_worker_types = struct
             "register slot injection request for index %d"
             slot_index
       | Produce_dal_slots -> Format.fprintf ppf "produce DAL slots"
+      | Update_dal_slot_indices (add, idx) ->
+          Format.fprintf
+            ppf
+            "update(%s) slot indices %a"
+            (if add then "add" else "add")
+            (Format.pp_print_list
+               ~pp_sep:(fun fmt () -> Format.fprintf fmt ", ")
+               (fun fmt id -> Format.fprintf fmt "%d" id))
+            idx
   end
 end
 
@@ -200,6 +226,13 @@ let on_produce_dal_slots state =
   | Some {slot_content; slot_index} ->
       inject_slot state ~slot_content ~slot_index
 
+let on_update_dal_slot_indices state ~add idx =
+  let open Lwt_result_syntax in
+  ignore state ;
+  ignore add ;
+  ignore idx ;
+  return_unit
+
 let init_dal_worker_state node_ctxt =
   let dal_constants =
     let open Node_context in
@@ -240,6 +273,8 @@ module Handlers = struct
         protect @@ fun () -> on_register state ~slot_content ~slot_index
     | Request.Produce_dal_slots ->
         protect @@ fun () -> on_produce_dal_slots state
+    | Request.Update_dal_slot_indices (add, idx) ->
+        protect @@ fun () -> on_update_dal_slot_indices state ~add idx
 
   type launch_error = error trace
 
@@ -258,10 +293,14 @@ module Handlers = struct
     | Request.Produce_dal_slots ->
         let*! () = Events.(emit request_failed) (Request.view r, st, errs) in
         return_unit
+    | Request.Update_dal_slot_indices _ ->
+        let*! () = Events.(emit request_failed) (Request.view r, st, errs) in
+        return_unit
 
   let on_completion _w r _ st =
     match Request.view r with
-    | Request.View (Register _ | Produce_dal_slots) ->
+    | Request.View (Register _ | Produce_dal_slots | Update_dal_slot_indices _)
+      ->
         Events.(emit request_completed) (Request.view r, st)
 
   let on_no_request _ = Lwt.return_unit
@@ -335,6 +374,14 @@ let produce_dal_slots () =
   let open Lwt_result_syntax in
   let* w = lwt_map_error TzTrace.make (Lwt.return (Lazy.force worker)) in
   Worker.Queue.push_request_and_wait w Request.Produce_dal_slots
+  |> handle_request_error
+
+let update_dal_slot_indices ~add idx =
+  let open Lwt_result_syntax in
+  let* w = lwt_map_error TzTrace.make (Lwt.return (Lazy.force worker)) in
+  Worker.Queue.push_request_and_wait
+    w
+    Request.(Update_dal_slot_indices (add, idx))
   |> handle_request_error
 
 let get_injection_ids () =
