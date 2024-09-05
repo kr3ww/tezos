@@ -431,8 +431,11 @@ let jobs pipeline_type =
     ]
     @ mr_only_jobs
   in
-  (* Short-cut for jobs that has no dependencies except [job_start]
-     on [Before_merging] pipelines. *)
+  (* Short-cut for jobs that has no dependencies except [job_start] on
+     [Before_merging] pipelines. These jobs must also depend on all
+     jobs in the stage [sanity], such that they do not run if this
+     stage does not succeed. Since some sanity jobs are conditional,
+     we make these dependencies optional. *)
   let dependencies_needs_start =
     make_dependencies
       ~before_merging:(fun job_start ->
