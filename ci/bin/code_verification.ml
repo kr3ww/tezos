@@ -401,24 +401,14 @@ let jobs pipeline_type =
           ["./scripts/ci/lint_check_licenses.sh"]
         else [])
     in
-    let mr_only_jobs =
-      match pipeline_type with
-      | Before_merging ->
-          [
-            (* This job shall only run in pipelines for MRs because it's not
-               sensitive to changes in time. *)
-            job_nix;
-          ]
-      | _ -> []
-    in
     [
       job_sanity_ci;
       job_docker_hadolint;
       job_oc_ocaml_fmt;
       job_semgrep;
       job_oc_misc_checks;
+      job_nix;
     ]
-    @ mr_only_jobs
   in
   (* Short-cut for jobs that has no dependencies except [job_start].
      These jobs must also depend on all jobs in the stage [sanity],

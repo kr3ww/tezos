@@ -206,6 +206,32 @@ oc.misc_checks:
   - scripts/check_wasm_pvm_regressions.sh check
   - etherlink/scripts/check_evm_store_migrations.sh check
 
+nix:
+  image: nixos/nix:2.22.1
+  stage: sanity
+  tags:
+  - gcp
+  rules:
+  - when: always
+  needs:
+  - trigger
+  dependencies: []
+  timeout: 60 minutes
+  cache:
+    key: nix-store
+    paths:
+    - /nix/store
+    policy: pull-push
+  before_script:
+  - mkdir -p ~/.config/nix
+  - echo 'extra-experimental-features = flakes nix-command' > ~/.config/nix/nix.conf
+  script:
+  - nix run .#ci-check-version-sh-lock
+  artifacts:
+    paths:
+    - flake.lock
+    when: on_failure
+
 oc.build_arm64-released:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: build
@@ -318,6 +344,8 @@ oc.build:static-x86_64-linux-binaries:
     optional: true
   - job: oc.misc_checks
     optional: true
+  - job: nix
+    optional: true
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -366,6 +394,8 @@ oc.build_x86_64-released:
   - job: oc.semgrep
     optional: true
   - job: oc.misc_checks
+    optional: true
+  - job: nix
     optional: true
   dependencies:
   - oc.docker:ci:amd64
@@ -425,6 +455,8 @@ oc.build_x86_64-exp-dev-extra:
   - job: oc.semgrep
     optional: true
   - job: oc.misc_checks
+    optional: true
+  - job: nix
     optional: true
   dependencies:
   - oc.docker:ci:amd64
@@ -493,6 +525,8 @@ ocaml-check:
   - job: oc.semgrep
     optional: true
   - job: oc.misc_checks
+    optional: true
+  - job: nix
     optional: true
   dependencies:
   - oc.docker:ci:amd64
@@ -762,6 +796,8 @@ opam:prepare:
   - job: oc.semgrep
     optional: true
   - job: oc.misc_checks
+    optional: true
+  - job: nix
     optional: true
   dependencies:
   - oc.docker:ci:amd64
@@ -1474,6 +1510,8 @@ kaitai_checks:
     optional: true
   - job: oc.misc_checks
     optional: true
+  - job: nix
+    optional: true
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -1546,6 +1584,8 @@ oc.check_lift_limits_patch:
     optional: true
   - job: oc.misc_checks
     optional: true
+  - job: nix
+    optional: true
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -1592,6 +1632,8 @@ oc.python_check:
   - job: oc.semgrep
     optional: true
   - job: oc.misc_checks
+    optional: true
+  - job: nix
     optional: true
   dependencies:
   - oc.docker:ci:amd64
@@ -1657,6 +1699,8 @@ oc.script:test-gen-genesis:
   - job: oc.semgrep
     optional: true
   - job: oc.misc_checks
+    optional: true
+  - job: nix
     optional: true
   dependencies:
   - oc.docker:ci:amd64
@@ -1753,6 +1797,8 @@ oc.script:b58_prefix:
   - job: oc.semgrep
     optional: true
   - job: oc.misc_checks
+    optional: true
+  - job: nix
     optional: true
   dependencies:
   - oc.docker:ci:amd64
@@ -2363,6 +2409,8 @@ oc.install_opam_jammy:
     optional: true
   - job: oc.misc_checks
     optional: true
+  - job: nix
+    optional: true
   dependencies: []
   allow_failure: true
   timeout: 2 hours
@@ -2390,6 +2438,8 @@ oc.compile_sources_doc_bookworm:
     optional: true
   - job: oc.misc_checks
     optional: true
+  - job: nix
+    optional: true
   dependencies: []
   timeout: 60 minutes
   script:
@@ -2416,6 +2466,8 @@ oc.compile_sources_doc_mantic:
   - job: oc.semgrep
     optional: true
   - job: oc.misc_checks
+    optional: true
+  - job: nix
     optional: true
   dependencies: []
   timeout: 60 minutes
@@ -2861,6 +2913,8 @@ oc.install_python_noble:
     optional: true
   - job: oc.misc_checks
     optional: true
+  - job: nix
+    optional: true
   dependencies: []
   timeout: 60 minutes
   script:
@@ -2884,6 +2938,8 @@ oc.install_python_jammy:
   - job: oc.semgrep
     optional: true
   - job: oc.misc_checks
+    optional: true
+  - job: nix
     optional: true
   dependencies: []
   timeout: 60 minutes
@@ -2909,6 +2965,8 @@ oc.install_python_bookworm:
     optional: true
   - job: oc.misc_checks
     optional: true
+  - job: nix
+    optional: true
   dependencies: []
   timeout: 60 minutes
   script:
@@ -2933,6 +2991,8 @@ documentation:odoc:
   - job: oc.semgrep
     optional: true
   - job: oc.misc_checks
+    optional: true
+  - job: nix
     optional: true
   dependencies:
   - oc.docker:ci:amd64
@@ -2983,6 +3043,8 @@ documentation:manuals:
     optional: true
   - job: oc.misc_checks
     optional: true
+  - job: nix
+    optional: true
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -3032,6 +3094,8 @@ documentation:docgen:
   - job: oc.semgrep
     optional: true
   - job: oc.misc_checks
+    optional: true
+  - job: nix
     optional: true
   dependencies:
   - oc.docker:ci:amd64
