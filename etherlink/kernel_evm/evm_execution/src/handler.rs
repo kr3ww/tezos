@@ -146,6 +146,7 @@ pub enum TransferExitReason {
     OutOfFund,
 }
 
+/*
 #[cfg(feature = "benchmark-opcodes")]
 mod benchmarks {
 
@@ -256,6 +257,7 @@ mod benchmarks {
         }
     }
 }
+*/
 
 /// The implementation of the SputnikVM [Handler] trait
 pub struct EvmHandler<'a, Host: Runtime> {
@@ -693,6 +695,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
             .map_err(EthereumError::from)
     }
 
+    /*
     /// Account for the estimated ticks spent during the execution of the given opcode
     pub fn account_for_ticks(
         &mut self,
@@ -706,6 +709,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
             Ok(())
         }
     }
+    */
 
     /// Clear the entire storage located at [address].
     pub fn clear_storage(&mut self, address: H160) -> Result<(), EthereumError> {
@@ -720,7 +724,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
     // DO NOT RENAME: function name is used during benchmark
     // Never inlined when the kernel is compiled for benchmarks, to ensure the
     // function is visible in the profiling results.
-    #[cfg_attr(feature = "benchmark", inline(never))]
+    //#[cfg_attr(feature = "benchmark", inline(never))]
     fn execute(
         &mut self,
         runtime: &mut evm::Runtime,
@@ -739,29 +743,33 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
             let memory = runtime.machine().memory().data()[..].to_vec();
             let storage = self.storage_state.clone();
 
+            /*
             #[cfg(feature = "benchmark-opcodes")]
             if let Some(opcode) = opcode {
                 benchmarks::start_opcode_section(self.host, &opcode);
             }
+            */
 
             // For now, these variables capturing the gas one will be marked
             // unused without benchmarking, but they will be used during the
             // tick accounting.
-            #[cfg_attr(not(feature = "benchmark-opcodes"), allow(unused_variables))]
+            //#[cfg_attr(not(feature = "benchmark-opcodes"), allow(unused_variables))]
             let gas_before = self.gas_used();
 
             let step_result = runtime.step(self);
 
-            #[cfg_attr(not(feature = "benchmark-opcodes"), allow(unused_variables))]
+            //#[cfg_attr(not(feature = "benchmark-opcodes"), allow(unused_variables))]
             let gas_after = self.gas_used();
 
             let gas_cost = gas_after - gas_before;
 
+            /*
             if let Some(opcode) = opcode {
                 self.account_for_ticks(&opcode, gas_cost)?;
                 #[cfg(feature = "benchmark-opcodes")]
                 benchmarks::end_opcode_section(self.host, gas_cost, &step_result);
             };
+            */
 
             trace(
                 self.host,
@@ -1143,8 +1151,8 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
                 TransferExitReason::Returned => (), // Otherwise result is ok and we do nothing and continue
             }
         }
-        #[cfg(feature = "benchmark-opcodes")]
-        benchmarks::start_precompile_section(self.host, address, &input);
+        //#[cfg(feature = "benchmark-opcodes")]
+        //benchmarks::start_precompile_section(self.host, address, &input);
 
         let precompile_execution_result = self.precompiles.execute(
             self,
@@ -1155,8 +1163,8 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
             transfer,
         );
 
-        #[cfg(feature = "benchmark-opcodes")]
-        benchmarks::end_precompile_section(self.host);
+        //#[cfg(feature = "benchmark-opcodes")]
+        //benchmarks::end_precompile_section(self.host);
 
         if let Some(precompile_result) = precompile_execution_result {
             match precompile_result {

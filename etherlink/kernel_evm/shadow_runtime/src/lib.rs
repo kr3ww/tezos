@@ -14,7 +14,7 @@ pub struct ShadowRuntime<'a, U> where U: Runtime {
 }
 
 impl<'a, U> ShadowRuntime<'a, U> where U: Runtime {
-    fn new(runtime: &'a mut U) -> Self {
+    pub fn new(runtime: &'a mut U) -> Self {
         Self { runtime,  store: Store::default() }
     }
 }

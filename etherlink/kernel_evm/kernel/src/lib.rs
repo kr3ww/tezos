@@ -38,6 +38,7 @@ use tezos_smart_rollup::outbox::{
 use tezos_smart_rollup_encoding::public_key::PublicKey;
 use tezos_smart_rollup_encoding::timestamp::Timestamp;
 use tezos_smart_rollup_host::runtime::{Runtime, ValueType};
+use shadow_runtime::ShadowRuntime;
 
 mod apply;
 mod block;
@@ -202,7 +203,7 @@ fn retrieve_block_fees<Host: Runtime>(host: &mut Host) -> Result<BlockFees, Erro
     Ok(block_fees)
 }
 
-pub fn main<Host: Runtime>(host: &mut Host) -> Result<(), anyhow::Error> {
+pub fn kernel_main<Host: Runtime>(host: &mut Host) -> Result<(), anyhow::Error> {
     let chain_id = retrieve_chain_id(host).context("Failed to retrieve chain id")?;
 
     // We always start by doing the migration if needed.
@@ -306,6 +307,8 @@ pub fn main<Host: Runtime>(host: &mut Host) -> Result<(), anyhow::Error> {
 
 #[entrypoint::main]
 pub fn kernel_loop<Host: Runtime>(host: &mut Host) {
+    let host = &mut ShadowRuntime::new(host);
+
     // In order to setup the temporary directory, we need to move something
     // from /evm to /tmp, so /evm must be non empty, this only happen
     // at the first run.
@@ -341,7 +344,7 @@ pub fn kernel_loop<Host: Runtime>(host: &mut Host) {
         );
     }
 
-    match main(host) {
+    match kernel_main(host) {
         Ok(()) => (),
         Err(err) => {
             log!(host, Fatal, "The kernel produced an error: {:?}", err);
@@ -356,7 +359,7 @@ mod tests {
     use crate::blueprint_storage::store_inbox_blueprint_by_number;
     use crate::configuration::{Configuration, Limits};
     use crate::fees;
-    use crate::main;
+    use crate::kernel_main;
     use crate::mock_internal::MockInternal;
     use crate::parsing::RollupType;
     use crate::safe_storage::SafeStorage;
@@ -742,8 +745,8 @@ mod tests {
         safe_storage.host.add_external(message);
 
         // run kernel twice to get to the stage with block creation:
-        main(&mut safe_storage).expect("Kernel error");
-        main(&mut safe_storage).expect("Kernel error");
+        kernel_main(&mut safe_storage).expect("Kernel error");
+        kernel_main(&mut safe_storage).expect("Kernel error");
 
         // verify outbox is not empty
         let outbox = safe_storage.host.outbox_at(level + 1);
@@ -833,9 +836,9 @@ mod tests {
         safe_storage.host.add_transfer(payload, &metadata);
 
         // run kernel
-        main(&mut safe_storage).expect("Kernel error");
+        kernel_main(&mut safe_storage).expect("Kernel error");
         // QUESTION: looks like to get to the stage with block creation we need to call main twice (maybe check blueprint instead?) [1]
-        main(&mut safe_storage).expect("Kernel error");
+        kernel_main(&mut safe_storage).expect("Kernel error");
 
         // reconstruct ticket
         let ticket = FA2_1Ticket::new(
@@ -981,9 +984,9 @@ mod tests {
         safe_storage.host.add_external(message);
 
         // run kernel
-        main(&mut safe_storage).expect("Kernel error");
+        kernel_main(&mut safe_storage).expect("Kernel error");
         // QUESTION: looks like to get to the stage with block creation we need to call main twice (maybe check blueprint instead?) [2]
-        main(&mut safe_storage).expect("Kernel error");
+        kernel_main(&mut safe_storage).expect("Kernel error");
 
         safe_storage.host.outbox_at(level + 1)
     }

@@ -12,7 +12,7 @@ members = [
   "ethereum",
   "kernel",
   "evm_execution",
-  "evm_evaluation",
+  #"evm_evaluation",
   "indexable_storage",
   "logging",
   "shadow_runtime",
@@ -61,9 +61,10 @@ tezos_ethereum = { path = "./ethereum" }
 evm-execution = { path = "./evm_execution" }
 tezos-evm-logging = { path = "./logging" }
 tezos-indexable-storage = { path = "./indexable_storage" }
+shadow-runtime = { path = "./shadow_runtime" }
 
 # SDK
-tezos-smart-rollup = { path = "../../src/kernel_sdk/sdk" }
+tezos-smart-rollup = { path = "../../src/kernel_sdk/sdk", version = "0.2.2", default-features=false, features =["debug_alloc", "proto-alpha", "panic-hook", "data-encoding", "alloc", "experimental-host-in-memory-store"] }
 tezos-smart-rollup-core = { path = "../../src/kernel_sdk/core" }
 tezos-smart-rollup-host = { path = "../../src/kernel_sdk/host" }
 tezos-smart-rollup-panic-hook = { path = "../../src/kernel_sdk/panic-hook" }

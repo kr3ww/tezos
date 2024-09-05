@@ -13,7 +13,7 @@ build = "build.rs"
 license = "MIT"
 
 [lib]
-crate-type = ["cdylib"]
+crate-type = ["rlib"]
 
 [dependencies]
 thiserror.workspace = true
@@ -55,8 +55,10 @@ tezos_data_encoding.workspace = true
 
 proptest = { workspace = true, optional = true }
 
+shadow-runtime.workspace = true
+
 [dev-dependencies]
-tezos-smart-rollup-mock.workspace = true
+# tezos-smart-rollup-mock.workspace = true
 tezos-smart-rollup-panic-hook.workspace = true
 proptest.workspace = true
 
@@ -66,9 +68,17 @@ proptest.workspace = true
 getrandom = { version = "=0.2.15", features = ["custom"] }
 
 pretty_assertions.workspace = true
-evm-execution = { workspace = true, features = ["fa_bridge_testing"] }
+evm-execution = { workspace = true }#, features = ["fa_bridge_testing"] }
 alloy-sol-types.workspace = true
 alloy-primitives.workspace = true
+
+[target.'cfg(target_os = "hermit")'.dependencies.hermit]
+# TODO: remove pin once patched version of hermit is published
+git = "https://github.com/hermit-os/hermit-rs.git"
+# This is the latest revision we can use at the moment. The 'hermit' crate
+# introduces breaking changes that require Rust 1.74+.
+rev = "01df75880c9be03fe935c3faabd191082d8916a2"
+default-features = false
 
 [features]
 default = ["panic-hook"]
@@ -79,3 +89,5 @@ benchmark = ["tezos-evm-logging/benchmark", "evm-execution/benchmark"]
 benchmark-bypass-stage2 = ["benchmark"]
 benchmark-opcodes = ["benchmark", "evm-execution/benchmark-opcodes"]
 benchmark-full = ["benchmark", "debug", "benchmark-opcodes"]
+
+
