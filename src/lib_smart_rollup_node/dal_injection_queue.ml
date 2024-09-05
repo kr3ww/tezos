@@ -155,7 +155,7 @@ type state = {
   node_ctxt : Node_context.ro;
   recent_dal_injections : Recent_dal_injections.t;
   pending_chunks : Pending_chunks.t;
-  dal_slot_indices : int Queue.t;
+  dal_slot_indices : Tezos_dal_node_services.Types.slot_index Queue.t;
       (* We use a queue here to easily cycle throw
          the slots and use different ones from a
          level to another (in case we have less data
