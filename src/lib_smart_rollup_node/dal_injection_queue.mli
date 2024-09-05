@@ -26,7 +26,7 @@ val forget_injection_id : Injector_sigs.Id.t -> unit tzresult
     injected to the DAL injection queue. *)
 val produce_dal_slots : unit -> unit tzresult Lwt.t
 
-(** [update_dal_slot_indices ~add idx] Update the list of slot indices on which
+(** [update_dal_slot_indices ~add idx] updates the list of slot indices on which
     the DAL injection worker will publish DAL slots. The given [idx] are added
     if [add] is true, or removed if the flag is false. *)
 val update_dal_slot_indices : add:bool -> Tezos_dal_node_services.Types.slot_index list -> unit tzresult Lwt.t
