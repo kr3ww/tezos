@@ -392,8 +392,13 @@ let () =
 
 let () =
   Local_directory.register0 Rollup_node_services.Local.dal_injection
-  @@ fun _node_ctxt () (slot_content, slot_index) ->
-  Dal_injection_queue.register_dal_slot ~slot_content ~slot_index
+  @@ fun _node_ctxt () slot_content ->
+  Dal_injection_queue.register_dal_slot ~slot_content
+
+let () =
+  Local_directory.register0 Rollup_node_services.Local.dal_slot_indices
+  @@ fun _node_ctxt add slot_indices ->
+  Dal_injection_queue.update_dal_slot_indices ~add slot_indices
 
 let () =
   Local_directory.register0 Rollup_node_services.Local.batcher_queue

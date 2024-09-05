@@ -778,10 +778,7 @@ module Local = struct
 
   let dal_injection =
     let input_encoding =
-      Data_encoding.(
-        obj2
-          (req "slot_content" Data_encoding.Variable.string)
-          (req "slot_index" uint8))
+      Data_encoding.(obj1 (req "slot_content" Data_encoding.Variable.string))
     in
     Tezos_rpc.Service.post_service
       ~description:"Inject the given slot in the DAL queue"
@@ -822,6 +819,26 @@ module Local = struct
       ~output:Data_encoding.unit
       (path / "dal" / "injection"
      /: Tezos_crypto.Hashed.Injector_operations_hash.rpc_arg / "forget")
+
+  let dal_slot_indices =
+    let query_add_or_remove : bool Tezos_rpc.Query.t =
+      let open Tezos_rpc.Query in
+      query Fun.id |+ field "add" Tezos_rpc.Arg.bool true Fun.id |> seal
+    in
+    let input_encoding = Data_encoding.(obj1 (req "indices" (list uint8))) in
+    Tezos_rpc.Service.post_service
+      ~description:
+        "Update (add/remove) the state of the rollup node's DAL injector with \
+         the given list of slot indices"
+      ~query:query_add_or_remove
+      ~input:
+        Data_encoding.(
+          def
+            "slot_indices"
+            ~description:"Slot indices to add/remove"
+            input_encoding)
+      ~output:Data_encoding.unit
+      (path / "dal" / "slot" / "indices")
 
   let synchronized =
     Tezos_rpc.Service.get_service
