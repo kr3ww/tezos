@@ -679,7 +679,7 @@ type t = {
   disconnection_state : Disconnect.t option;
   first_level : int;
   teztale : Teztale.t option;
-  reverse_proxy : unit option;
+  reverse_proxy : Dal_node.t option;
 }
 
 let pp_metrics t
@@ -1614,6 +1614,20 @@ let init_reverse_proxy ~next_agent ~default_endpoint
   let* agent = next_agent ~name:"dal-reverse-proxy" in
   let runner = Agent.runner agent in
   let port = Agent.next_available_port agent in
+  (* In order to pass the reverse proxy to the various Tezt helpers we
+     need to pretend to be a DAL node. The simplest way to do so is to
+     call Dal_node.Agent.create_from_endpoint with the appropriate
+     rpc_port and never call Dal_node.run on the result.
+
+     Since the DAL node never runs, it does not call it's L1 endpoint. *)
+  let l1_node_endpoint : Endpoint.t = {host = ""; scheme = ""; port = 0} in
+  let* dal_node =
+    Dal_node.Agent.create_from_endpoint
+      ~name:"bootstrap-dal-node"
+      ~rpc_port:port
+      agent
+      ~l1_node_endpoint
+  in
   let () = toplog "Launching reverse proxy" in
   let () = toplog "Generating nginx reverse proxy config" in
   let config_filename = "nginx_reverse_proxy_config" in
@@ -1660,7 +1674,7 @@ let init_reverse_proxy ~next_agent ~default_endpoint
   let* () =
     Process.spawn ?runner "service" ["nginx"; "start"] |> Process.check
   in
-  unit
+  return dal_node
 
 let init_etherlink_operator_setup cloud configuration name ~bootstrap ~dal_slots
     account agent =
