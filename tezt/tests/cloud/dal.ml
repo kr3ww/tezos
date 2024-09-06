@@ -2219,11 +2219,16 @@ let produce_slot t level i =
          ~slot_size:t.parameters.cryptobox.slot_size
   in
   let* _ = Node.wait_for_level producer.node level in
+  let dal_node =
+    match t.reverse_proxy with
+    | None -> producer.dal_node
+    | Some reverse_proxy_dal_node -> reverse_proxy_dal_node
+  in
   let* _ =
     Dal_common.Helpers.publish_and_store_slot
       ~dont_wait:true
       producer.client
-      producer.dal_node
+      dal_node
       producer.account
       ~force:true
       ~index
