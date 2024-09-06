@@ -342,6 +342,12 @@ let import ~force ~no_check ~data_dir ~snapshot_file =
   let* () = check_snapshot_exists snapshot_file in
   let*! () = Lwt_utils_unix.create_dir data_dir in
   let* () = Evm_context.lock_data_dir ~data_dir in
+  let reader =
+    if Snapshot_utils.is_compressed_snapshot snapshot_file then gzip_reader
+    else stdlib_reader
+  in
+  let snapshot_header = read_header reader ~snapshot_file in
+  let* () = check_header ~populated ~data_dir snapshot_header in
   let* () =
     (* This is safe because we took the lock. This cannot be moved before
        `Evm_context.lock_data_dir`. *)
@@ -352,20 +358,11 @@ let import ~force ~no_check ~data_dir ~snapshot_file =
     in
     return_unit
   in
-  let reader =
-    if Snapshot_utils.is_compressed_snapshot snapshot_file then gzip_reader
-    else stdlib_reader
-  in
   let* () =
     Lwt_utils_unix.with_tempdir ~temp_dir:data_dir ".octez_evm_node_import_"
     @@ fun dest ->
-    let* snapshot_header, () =
-      extract
-        reader
-        stdlib_writer
-        (check_header ~populated ~data_dir)
-        ~snapshot_file
-        ~dest
+    let* _snapshot_header, () =
+      extract reader stdlib_writer (fun _ -> return_unit) ~snapshot_file ~dest
     in
     let* () =
       unless no_check @@ fun () ->
