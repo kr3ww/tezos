@@ -540,6 +540,7 @@ type producer = {
   client : Client.t;
   account : Account.key;
   is_ready : unit Lwt.t;
+  slot_index : int;
 }
 
 type observer = {node : Node.t; dal_node : Dal_node.t; slot_index : int}
@@ -1466,10 +1467,11 @@ let init_producer cloud configuration ~bootstrap teztale ~number_of_slots
       agent
   in
   let () = toplog "Init producer: init DAL node config" in
+  let slot_index = i mod number_of_slots in
   let* () =
     Dal_node.init_config
       ~expected_pow:(Network.expected_pow Cli.network)
-      ~observer_profiles:[i mod number_of_slots]
+      ~observer_profiles:[slot_index]
       ~peers:[bootstrap.dal_node_p2p_endpoint]
       dal_node
   in
@@ -1497,7 +1499,7 @@ let init_producer cloud configuration ~bootstrap teztale ~number_of_slots
           ~node_name:(Node.name node)
           ~node_port:(Node.rpc_port node)
   in
-  Lwt.return {client; node; dal_node; account; is_ready}
+  Lwt.return {client; node; dal_node; account; is_ready; slot_index}
 
 let init_observer cloud configuration ~bootstrap teztale ~slot_index i agent =
   let name = Format.asprintf "observer-node-%i" i in
