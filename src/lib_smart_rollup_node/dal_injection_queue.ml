@@ -210,10 +210,10 @@ let on_register state ~slot_content : unit tzresult Lwt.t =
   return_unit
 
 let on_produce_dal_slots state =
-  let open Lwt_result_syntax in
-  match Pending_chunks.take state.pending_chunks with
-  | None -> return_unit
-  | Some (slot_content, ()) -> inject_slot state ~slot_content
+  Pending_chunks.fold_es
+    (fun slot_content () () -> inject_slot state ~slot_content)
+    state.pending_chunks
+    ()
 
 let on_set_dal_slot_indices state idx =
   let open Lwt_result_syntax in
