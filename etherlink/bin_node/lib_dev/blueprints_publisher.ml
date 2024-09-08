@@ -118,22 +118,23 @@ module Worker = struct
       (* We do not check if we succeed or not: this will be done when new L2
          heads come from the rollup node. *)
       match payload with
-      | Blueprints_publisher_types.Request.Blueprint {chunks; inbox_payload = _}
-        when state.enable_dal && use_dal_if_enabled
-             && state.dal_last_used < level
-             && List.length chunks
-                < Sequencer_blueprint.maximum_unsigned_chunks_per_dal_slot ->
-          state.dal_last_used <- level ;
-          let payload = Sequencer_blueprint.create_dal_payload chunks in
-          let*! () =
-            Blueprint_events.blueprint_injected_on_DAL
-              level
-              (List.length chunks)
-          in
-          let () =
-            Prometheus.Counter.inc_one Metrics.BlueprintChunkSent.on_dal
-          in
-          Rollup_services.publish_on_dal ~rollup_node_endpoint payload
+      | Blueprints_publisher_types.Request.Blueprint {chunks; _} ->
+          if
+            state.enable_dal && use_dal_if_enabled
+            && state.dal_last_used < level
+            && List.length chunks
+               < Sequencer_blueprint.maximum_unsigned_chunks_per_dal_slot
+          then (
+            state.dal_last_used <- level ;
+            let payload = Sequencer_blueprint.create_dal_payload chunks in
+            let*! () =
+              Blueprint_events.blueprint_injected_on_DAL
+                level
+                (List.length chunks)
+            in
+            Prometheus.Counter.inc_one Metrics.BlueprintChunkSent.on_dal ;
+            Rollup_services.publish_on_dal ~rollup_node_endpoint payload)
+          else publish_inbox_payload self level payload
       | _ -> publish_inbox_payload self level payload
     in
     let*! () =
