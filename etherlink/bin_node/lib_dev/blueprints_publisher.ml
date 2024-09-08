@@ -99,6 +99,14 @@ module Worker = struct
     let current = current_cooldown worker in
     if on_cooldown worker then set_cooldown worker (current - 1) else ()
 
+  let publish_inbox_payload self level payload =
+    let open Lwt_result_syntax in
+    let payload = Blueprints_publisher_types.Request.inbox_payload payload in
+    let*! () = Blueprint_events.blueprint_injected_on_inbox level in
+    let () = Prometheus.Counter.inc_one Metrics.BlueprintChunkSent.on_inbox in
+    let rollup_node_endpoint = rollup_node_endpoint self in
+    Rollup_services.publish ~keep_alive:false ~rollup_node_endpoint payload
+
   let publish self chunks level ~use_dal_if_enabled =
     let open Lwt_result_syntax in
     let rollup_node_endpoint = rollup_node_endpoint self in
@@ -126,22 +134,7 @@ module Worker = struct
             Prometheus.Counter.inc_one Metrics.BlueprintChunkSent.on_dal
           in
           Rollup_services.publish_on_dal ~rollup_node_endpoint payload
-      | _ ->
-          let payload =
-            match chunks with
-            | Blueprints_publisher_types.Request.Blueprint
-                {chunks = _; inbox_payload} ->
-                inbox_payload
-            | Inbox payload -> payload
-          in
-          let*! () = Blueprint_events.blueprint_injected_on_inbox level in
-          let () =
-            Prometheus.Counter.inc_one Metrics.BlueprintChunkSent.on_inbox
-          in
-          Rollup_services.publish
-            ~keep_alive:false
-            ~rollup_node_endpoint
-            payload
+      | _ -> publish_inbox_payload self level chunks
     in
     let*! () =
       match res with
