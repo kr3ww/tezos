@@ -206,3 +206,14 @@ let create_dal_payload chunks =
         (Message_format.frame_dal_message Blueprint_chunk encoded_chunk))
     chunks ;
   Buffer.contents payload
+
+let create_dal_payloads chunks =
+  let rec loop = function
+    | [] -> []
+    | chunks ->
+        let chunks, remaining_chunks =
+          List.split_n maximum_unsigned_chunks_per_dal_slot chunks
+        in
+        create_dal_payload chunks :: loop remaining_chunks
+  in
+  loop chunks
