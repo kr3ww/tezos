@@ -191,7 +191,7 @@ let create_inbox_payload ~smart_rollup_address ~chunks : Blueprint_types.payload
     chunks
 
 let create_dal_payload chunks =
-  (* The buffer is preallocated with roughly the size to contains the chunks +
+  (* The buffer is preallocated with roughly the size to contain the chunks +
      the tag. Buffer will handle reallocating if necessary. *)
   let payload =
     Buffer.create (List.length chunks * (max_unsigned_chunk_size + 1))
