@@ -109,6 +109,7 @@ module Worker = struct
 
   let publish self chunks level ~use_dal_if_enabled =
     let open Lwt_result_syntax in
+    let state = state self in
     let rollup_node_endpoint = rollup_node_endpoint self in
     (* We do not check if we succeed or not: this will be done when new L2
        heads come from the rollup node. *)
@@ -116,14 +117,13 @@ module Worker = struct
     let*! res =
       (* We do not check if we succeed or not: this will be done when new L2
          heads come from the rollup node. *)
-      match (state self, chunks) with
-      | ( {enable_dal = true; dal_last_used; _},
-          Blueprints_publisher_types.Request.Blueprint
-            {chunks; inbox_payload = _} )
-        when use_dal_if_enabled && dal_last_used < level
+      match chunks with
+      | Blueprints_publisher_types.Request.Blueprint {chunks; inbox_payload = _}
+        when state.enable_dal && use_dal_if_enabled
+             && state.dal_last_used < level
              && List.length chunks
                 < Sequencer_blueprint.maximum_unsigned_chunks_per_dal_slot ->
-          (state self).dal_last_used <- level ;
+          state.dal_last_used <- level ;
           let payload = Sequencer_blueprint.create_dal_payload chunks in
           let*! () =
             Blueprint_events.blueprint_injected_on_DAL
