@@ -53,15 +53,16 @@ let blueprint_injection_on_inbox =
     ("level", Data_encoding.n)
 
 let blueprint_injection_on_DAL =
-  declare_2
+  declare_3
     ~section
     ~name:"blueprint_injection_on_DAL"
     ~msg:
       "Injecting on the DAL a blueprint for level {level} containing \
-       {nb_chunks} chunks"
+       {nb_chunks} chunks on {nb_slots} DAL slots"
     ~level:Debug
     ("level", Data_encoding.n)
     ("nb_chunks", Data_encoding.int31)
+    ("nb_slots", Data_encoding.int8)
 
 let blueprint_injection_failure =
   declare_2
@@ -128,8 +129,8 @@ let blueprint_injected level = emit blueprint_injection level
 
 let blueprint_injected_on_inbox level = emit blueprint_injection_on_inbox level
 
-let blueprint_injected_on_DAL level nb_chunks =
-  emit blueprint_injection_on_DAL (level, nb_chunks)
+let blueprint_injected_on_DAL ~level ~nb_chunks ~nb_slots =
+  emit blueprint_injection_on_DAL (level, nb_chunks, nb_slots)
 
 let blueprint_injection_failed level trace =
   emit blueprint_injection_failure (level, trace)

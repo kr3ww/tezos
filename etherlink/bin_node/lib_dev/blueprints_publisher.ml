@@ -113,7 +113,12 @@ module Worker = struct
     let nb_chunks = List.length chunks in
     state.dal_last_used <- level ;
     let payloads = Sequencer_blueprint.create_dal_payloads chunks in
-    let*! () = Blueprint_events.blueprint_injected_on_DAL level nb_chunks in
+    let*! () =
+      Blueprint_events.blueprint_injected_on_DAL
+        ~level
+        ~nb_chunks
+        ~nb_slots:(List.length payloads)
+    in
     Prometheus.Counter.inc Metrics.BlueprintChunkSent.on_dal (float @@ nb_chunks) ;
     let rollup_node_endpoint = rollup_node_endpoint self in
     List.iter_es (Rollup_services.publish_on_dal ~rollup_node_endpoint) payloads
