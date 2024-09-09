@@ -831,6 +831,7 @@ dependencies = [
 name = "dsn-bundler"
 version = "0.1.0"
 dependencies = [
+ "blstrs",
  "dsn-core",
  "dsn-rpc",
  "ethers",
@@ -912,11 +913,13 @@ dependencies = [
 name = "dsn-node"
 version = "0.1.0"
 dependencies = [
+ "blstrs",
  "chrono",
  "clap",
  "dsn-bundler",
  "dsn-core",
  "dsn-sequencer",
+ "ethers",
  "futures",
  "hex",
  "http-body-util",
