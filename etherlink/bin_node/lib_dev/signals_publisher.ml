@@ -133,9 +133,9 @@ module Worker = struct
                in
                let*! () =
                  Signals_publisher_events.signal_signed
-                   ~injector_op_hash:injection_id
-                   ~published_level
-                   ~slot_index
+                   ~injector_op_hashes:[injection_id]
+                   ~published_levels:[published_level]
+                   ~slot_indices:[slot_index]
                    ~smart_rollup_address:state.smart_rollup_address
                in
                Rollup_services.publish

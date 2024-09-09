@@ -52,13 +52,15 @@ let signal_signed =
     ~section
     ~name:"signal_publisher_signal_signed"
     ~msg:
-      "Signed a signal for injector operation hash {injector_op_hash} \
-       published at level {published_level}, with slot index {slot_index} and \
-       smart rollup address {smart_rollup_address}."
+      "Signed a signal for injector operation hashes {injector_op_hashes} \
+       published at levels {published_levels}, with slot indices \
+       {slot_indices} and smart rollup address {smart_rollup_address}."
     ~level:Debug
-    ("injector_op_hash", Tezos_crypto.Hashed.Injector_operations_hash.encoding)
-    ("published_level", Data_encoding.int32)
-    ("slot_index", Data_encoding.int8)
+    ( "injector_op_hashes",
+      Data_encoding.list Tezos_crypto.Hashed.Injector_operations_hash.encoding
+    )
+    ("published_levels", Data_encoding.(list int32))
+    ("slot_indices", Data_encoding.(list int8))
     ("smart_rollup_address", Data_encoding.string)
 
 let publisher_is_ready () = emit publisher_ready ()
@@ -70,8 +72,8 @@ let untracking ~injector_op_hash = emit untracking injector_op_hash
 let commited_or_included_injection_id ~injector_op_hash ~published_level =
   emit commited_or_included_injection_id (injector_op_hash, published_level)
 
-let signal_signed ~injector_op_hash ~published_level ~slot_index
+let signal_signed ~injector_op_hashes ~published_levels ~slot_indices
     ~smart_rollup_address =
   emit
     signal_signed
-    (injector_op_hash, published_level, slot_index, smart_rollup_address)
+    (injector_op_hashes, published_levels, slot_indices, smart_rollup_address)

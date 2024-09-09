@@ -31,14 +31,14 @@ val commited_or_included_injection_id :
   published_level:int32 ->
   unit Lwt.t
 
-(** [signal_signed ~injector_op_hash ~published_level ~slot_index
+(** [signal_signed ~injector_op_hashes ~published_levels ~slot_indices
     ~smart_rollup_address] advertizes that a signal has been signed
-    for injector operation id [injector_op_hash], published at level
-    [published_level], with slot index [slot_index] and smart rollup
-    address [smart_rollup_address]. *)
+    for injector operation ids [injector_op_hashes], published at
+    levels [published_levels], with slot indices [slot_indices] and
+    smart rollup address [smart_rollup_address]. *)
 val signal_signed :
-  injector_op_hash:Tezos_crypto.Hashed.Injector_operations_hash.t ->
-  published_level:int32 ->
-  slot_index:int ->
+  injector_op_hashes:Tezos_crypto.Hashed.Injector_operations_hash.t list ->
+  published_levels:int32 list ->
+  slot_indices:int list ->
   smart_rollup_address:string ->
   unit Lwt.t
