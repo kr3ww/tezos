@@ -58,11 +58,12 @@ impl BundlerClient {
         let encoded: Vec<u8> = stream.out().to_vec();
 
         let tx = TransactionRequest::new()
+            .chain_id(1337) // (Ethereum local test network id 0x1337) TODO make chain id configurable in CLI
             .to(self.address) // TODO not sure what to set
             .from(self.address)
             .data(encoded)
-            .gas(tx.gas); // TODO update gas?
-                          // TODO set gas price?
+            .gas_price(1_000_000_000u64) // Set the gas price in wei (1 Gwei)
+            .gas(tx.gas + 30_000_000); // cover bad bundle (conservative estimate)
 
         let tx_sig = self.wallet.sign_transaction(&tx.clone().into()).await?;
 

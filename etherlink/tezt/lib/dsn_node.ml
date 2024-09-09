@@ -28,8 +28,23 @@ include Daemon.Make (Parameters)
 let bundler ?runner ?(rpc_addr = Constant.default_host)
     ?(rpc_port = Port.fresh ()) ~endpoint () =
   let server_addr = Format.asprintf "%s:%d" rpc_addr rpc_port in
+  (* address: 0x93a831bb4d09873b2dc49eccfe74dd63b16ddd7c
+     publicKey: 0xa1c077c2cffa20f603461e927b0d80992b4f03de775ba0aad33da0e06a868e33ee794a320bc236ef855982e7ed0013a855bee90c519ea2c0b1c46b5a675c2c7e
+     privateKey: 0x76c69bd870bb84ee176ace3cccd5932178d5c69ef2c0579fad079291600f9fab *)
   let arguments =
-    ["bundler"; "--rpc-address"; server_addr; "--sequencer-url"; endpoint]
+    [
+      "bundler";
+      "--rpc-address";
+      server_addr;
+      "--sequencer-url";
+      endpoint;
+      "--ethereum-public-key";
+      "0xa1c077c2cffa20f603461e927b0d80992b4f03de775ba0aad33da0e06a868e33ee794a320bc236ef855982e7ed0013a855bee90c519ea2c0b1c46b5a675c2c7e";
+      "--ethereum-private-key";
+      "0x76c69bd870bb84ee176ace3cccd5932178d5c69ef2c0579fad079291600f9fab";
+      "--master-public-key";
+      "150,68,214,90,4,223,13,190,216,236,19,224,77,174,100,235,183,84,56,196,19,108,163,112,237,115,202,20,66,149,65,192,34,51,76,247,193,242,50,232,191,92,37,72,5,105,9,195";
+    ]
   in
   let persistent_state =
     Parameters.
