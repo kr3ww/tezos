@@ -73,78 +73,82 @@ end
 module Worker = struct
   include Worker.MakeSingle (Name) (Request) (Types)
 
+  let ack_injection_and_forget rollup_node_endpoint
+      (injector_op_hash, published_level) =
+    let open Lwt_result_syntax in
+    let*! () =
+      Signals_publisher_events.commited_or_included_injection_id
+        ~injector_op_hash
+        ~published_level
+    in
+    let* () =
+      Rollup_services.forget_dal_injection_id
+        ~rollup_node_endpoint
+        injector_op_hash
+    in
+    let*! () = Signals_publisher_events.untracking ~injector_op_hash in
+    return_unit
+
   let new_rollup_block worker finalized_level =
     let open Lwt_result_syntax in
     let state = state worker in
+    let rollup_node_endpoint = state.rollup_node_endpoint in
     let* statuses =
-      Rollup_services.get_injected_dal_operations_statuses
-        ~rollup_node_endpoint:state.rollup_node_endpoint
+      Rollup_services.get_injected_dal_operations_statuses ~rollup_node_endpoint
     in
-    statuses
-    |> List.iter_es (fun (injection_id, status) ->
-           (* [is_after_attestation_period ~published_level] is true if
-              the published level is old enough, w.r.t to the last
-              finalized level, to not be waiting for attestation
-              anymore; this means that the DAL slot is either attested
-              (and thus can be imported by the kernel) or unattested
-              (in which case importing in the kernel does nothing). We
-              rely on the [finalized_level] in order to avoid any
-              reorg that could occur during the attestation period. *)
-           let is_after_attestation_period ~published_level =
-             Int32.to_int published_level + attestation_lag
-             <= Int32.to_int finalized_level
-           in
-           match status with
-           | Rollup_node_services.Committed
-               {
-                 finalized;
-                 l1_level = published_level;
-                 op = Publish_dal_commitment {slot_index; _};
-                 _;
-               }
-           | Included
-               {
-                 finalized;
-                 l1_level = published_level;
-                 op = Publish_dal_commitment {slot_index; _};
-                 _;
-               }
-             when finalized && is_after_attestation_period ~published_level ->
-               let*! () =
-                 Signals_publisher_events.commited_or_included_injection_id
-                   ~injector_op_hash:injection_id
-                   ~published_level
-               in
-               let* () =
-                 Rollup_services.forget_dal_injection_id
-                   ~rollup_node_endpoint:state.rollup_node_endpoint
-                   injection_id
-               in
-               let*! () =
-                 Signals_publisher_events.untracking
-                   ~injector_op_hash:injection_id
-               in
-               let* payload =
-                 Sequencer_signal.create
-                   ~cctxt:state.cctxt
-                   ~sequencer_key:state.sequencer_key
-                   ~smart_rollup_address:state.smart_rollup_address
-                   ~slot_ids:[(slot_index, published_level)]
-               in
-               let*! () =
-                 Signals_publisher_events.signal_signed
-                   ~injector_op_hashes:[injection_id]
-                   ~published_levels:[published_level]
-                   ~slot_indices:[slot_index]
-                   ~smart_rollup_address:state.smart_rollup_address
-               in
-               Rollup_services.publish
-                 ~keep_alive:false
-                 ~rollup_node_endpoint:state.rollup_node_endpoint
-                 [payload]
-           | Unknown | Pending_batch | Pending_injection _ | Injected _
-           | Included _ | Committed _ ->
-               return_unit)
+    let is_after_attestation_period ~published_level =
+      Int32.to_int published_level + attestation_lag
+      <= Int32.to_int finalized_level
+    in
+    let injection_ids, slot_indices, published_levels =
+      List.fold_left
+        (fun ((injection_ids, slot_indices, published_levels) as acc)
+             (injection_id, status) ->
+          match status with
+          | Rollup_node_services.Committed
+              {
+                finalized;
+                l1_level = published_level;
+                op = Publish_dal_commitment {slot_index; _};
+                _;
+              }
+          | Included
+              {
+                finalized;
+                l1_level = published_level;
+                op = Publish_dal_commitment {slot_index; _};
+                _;
+              }
+            when finalized && is_after_attestation_period ~published_level ->
+              ( injection_id :: injection_ids,
+                slot_index :: slot_indices,
+                published_level :: published_levels )
+          | Unknown | Pending_batch | Pending_injection _ | Injected _
+          | Included _ | Committed _ ->
+              acc)
+        ([], [], [])
+        statuses
+    in
+    let* () =
+      List.iter_es
+        (ack_injection_and_forget rollup_node_endpoint)
+        (List.combine_drop injection_ids published_levels)
+    in
+    let* payload =
+      Sequencer_signal.create
+        ~cctxt:state.cctxt
+        ~sequencer_key:state.sequencer_key
+        ~smart_rollup_address:state.smart_rollup_address
+        ~slot_ids:(List.combine_drop slot_indices published_levels)
+    in
+    let*! () =
+      Signals_publisher_events.signal_signed
+        ~injector_op_hashes:injection_ids
+        ~published_levels
+        ~slot_indices
+        ~smart_rollup_address:state.smart_rollup_address
+    in
+    Rollup_services.publish ~keep_alive:false ~rollup_node_endpoint [payload]
 end
 
 type worker = Worker.infinite Worker.queue Worker.t
