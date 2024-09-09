@@ -26,6 +26,8 @@ tokio-stream.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 url.workspace = true
+ethers.workspace = true
+blstrs.workspace = true
 
 # Project
 dsn-core.workspace = true

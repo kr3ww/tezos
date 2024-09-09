@@ -23,6 +23,7 @@ jsonrpsee-types.workspace = true
 http-body-util.workspace = true
 url.workspace = true
 ethers.workspace = true
+blstrs.workspace = true
 
 # Project
 dsn-core.workspace = true
