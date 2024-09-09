@@ -13,8 +13,6 @@ use crate::z;
 #[cfg(feature = "random")]
 use crate::z::Randomizable;
 
-use crate::elliptic_curve::EllipticCurve;
-
 #[derive(Clone, Copy)]
 pub enum SecurityLevel {
     SecLvl112,

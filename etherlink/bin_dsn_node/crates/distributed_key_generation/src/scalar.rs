@@ -164,7 +164,7 @@ impl crate::scalar::Scalar for blstrs::Scalar {
     }
 
     fn zero() -> Self {
-        blstrs::Scalar::ZERO
+        blstrs::Scalar::ZERO.clone()
     }
 
     fn from(n: u64) -> Self {
