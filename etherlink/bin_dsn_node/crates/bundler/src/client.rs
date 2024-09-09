@@ -2,36 +2,76 @@
 //
 // SPDX-License-Identifier: MIT
 
+use blstrs::G1Affine;
+use ethers::core::k256::ecdsa::SigningKey;
+use ethers::middleware::SignerMiddleware;
 use ethers::prelude::Http;
+use ethers::prelude::Wallet;
 use ethers::providers::{Middleware, Provider};
-use ethers::types::Bytes;
+use ethers::signers::LocalWallet;
+use ethers::signers::Signer;
+use ethers::types::{TransactionRequest, H160};
+use ethers::utils::rlp::{Decodable, Rlp, RlpStream};
 use url::Url;
 
 use crate::error::BundlerError;
 
 #[derive(Clone)]
 pub struct BundlerClient {
-    provider: Provider<Http>,
+    client: SignerMiddleware<Provider<Http>, Wallet<SigningKey>>,
+    address: H160,
+    mpk: G1Affine,
+    wallet: LocalWallet,
 }
 
 impl BundlerClient {
-    pub fn new(sequencer_url: Url) -> Self {
+    pub fn new(sequencer_url: Url, address: H160, mpk: &G1Affine, wallet: LocalWallet) -> Self {
+        let provider = Provider::new(Http::new(sequencer_url));
+        let client = SignerMiddleware::new(provider, wallet.clone());
         Self {
-            provider: Provider::new(Http::new(sequencer_url)),
+            client,
+            address,
+            mpk: *mpk,
+            wallet,
         }
     }
 
     pub async fn bundle_raw_transaction(
         &self,
         raw_transaction: &[u8],
-    ) -> Result<[u8; 32], BundlerError> {
+    ) -> Result<[u8; 32], BundlerError<Provider<Http>, Wallet<SigningKey>>> {
         // TODO: send transaction requests to the bundler runner
         // Bundler runner will make sure the encrypted transaction is applied and re-send it
         // in case there's a problem with nonce or others.
-        let res = self
-            .provider
-            .send_raw_transaction(Bytes::from(raw_transaction.to_vec()))
-            .await?;
+
+        // TODO sanity checks on tx contents?
+        let tx = ethers::types::Transaction::decode(&Rlp::new(raw_transaction))?;
+
+        // For now we produce bundles containing only one transaction
+        let encrypted_payload = threshold_encryption::encrypted_payload::EncryptedPayload::encrypt(
+            [raw_transaction],
+            &self.mpk,
+        )?;
+
+        let mut stream = RlpStream::new();
+        stream.append(&encrypted_payload);
+        let encoded: Vec<u8> = stream.out().to_vec();
+
+        let tx = TransactionRequest::new()
+            .to(self.address) // TODO not sure what to set
+            .from(self.address)
+            .data(encoded)
+            .gas(tx.gas); // TODO update gas?
+                          // TODO set gas price?
+
+        let tx_sig = self.wallet.sign_transaction(&tx.clone().into()).await?;
+
+        let signed_tx_bytes = tx.rlp_signed(&tx_sig);
+        // TODO do we need to prepend tx by EIP tx format?
+        //const EIP1559_TX_ID: u8 = 2;
+        //signed_tx_bytes.insert(0, EIP1559_TX_ID);
+
+        let res = self.client.send_raw_transaction(signed_tx_bytes).await?;
 
         Ok(res.tx_hash().0)
     }
