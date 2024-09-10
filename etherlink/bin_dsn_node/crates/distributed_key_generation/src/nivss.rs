@@ -22,7 +22,7 @@ use crate::polynomial::Polynomial;
 pub fn share<
     R: RngCore + CryptoRng,
     Z: crate::z::Z + std::fmt::Debug + Clone,
-    E: EllipticCurve<S = S> + Clone,
+    E: EllipticCurve<S = S> + Clone + Debug,
     S: crate::scalar::Scalar + Clone + Debug,
     P: Polynomial<Scalar = S> + Debug,
 >(
@@ -30,7 +30,7 @@ pub fn share<
     n: usize,
     threshold: usize,
     s: &S,
-) -> (Vec<S>, Vec<E>) {
+) -> (Vec<S>, Vec<E>, P) {
     let mut p: P = P::random(rng, threshold);
     let p_len = p.coefficients().len();
     assert_eq!(p_len, threshold + 1);
@@ -40,14 +40,19 @@ pub fn share<
     let cmt: Vec<E> = p
         .coefficients()
         .iter()
-        .map(|s| {
+        .map(|a| {
             let mut g = E::generator();
-            g.mul_assign(s);
+            g.mul_assign(a);
             g
         })
         .collect();
     assert_eq!(cmt.len(), p_len);
-    (s_i, cmt)
+    for (p, c) in p.coefficients().iter().zip(&cmt) {
+        let mut e = E::generator().clone();
+        e.mul_assign(p);
+        println!("p={:?}, c={:?}", c, e);
+    }
+    (s_i, cmt, p)
 }
 
 #[cfg(feature = "random")]
@@ -179,35 +184,37 @@ where
 }
 
 #[derive(Clone)]
-pub struct Dealing<E, S, Z>
+pub struct Dealing<E, S, Z, P>
 where
     Z: crate::z::Z + std::fmt::Debug + Clone,
     E: EllipticCurve<S = S> + Clone,
     S: crate::scalar::Scalar + Clone,
+    P: Polynomial<Scalar = S> + Clone + Debug,
 {
     pub(crate) common_encryption: BQF<Z>,
     pub(crate) encryptions: Vec<BQF<Z>>,
     pub(crate) correct_sharing_proof: crate::nizkp_secret_sharing::Proof<Z, E, S>,
     pub(crate) cmt: Vec<E>,
+    pub(crate) p: P,
 }
 
 #[cfg(feature = "random")]
 pub fn generate_dealing_resharing<
     R: RngCore + CryptoRng,
     Z: crate::z::Z + std::fmt::Debug + Clone + Serialize + std::cmp::PartialEq,
-    E: EllipticCurve<S = S> + Clone,
+    E: EllipticCurve<S = S> + Clone + Debug,
     S: crate::scalar::Scalar + Clone + Debug,
-    P: Polynomial<Scalar = S> + Debug,
+    P: Polynomial<Scalar = S> + Clone+ Debug,
 >(
     rng: &mut R,
     pp: &PublicParameters<Z>,
     public_keys: &[BQF<Z>],
     s: &S,
-) -> Dealing<E, S, Z>
+) -> Dealing<E, S, Z, P>
 where
     Z: Randomizable,
 {
-    let (shares, cmt) = share::<R, Z, E, S, P>(rng, pp.n, pp.threshold, s);
+    let (shares, cmt, p) = share::<R, Z, E, S, P>(rng, pp.n, pp.threshold, s);
     let pocs = crate::nizkp_secret_sharing::Config::new::<E, S>(
         pp.n as u32,
         pp.threshold as u32,
@@ -229,6 +236,7 @@ where
         encryptions,
         correct_sharing_proof,
         cmt,
+        p
     }
 }
 
@@ -236,14 +244,14 @@ where
 pub fn generate_dealing<
     R: RngCore + CryptoRng,
     Z: crate::z::Z + std::fmt::Debug + Clone + Serialize + std::cmp::PartialEq,
-    E: EllipticCurve<S = S> + Clone,
+    E: EllipticCurve<S = S> + Clone + Debug,
     S: crate::scalar::Scalar + Clone + Debug,
-    P: Polynomial<Scalar = S> + Debug,
+    P: Polynomial<Scalar = S> + Clone+ Debug,
 >(
     rng: &mut R,
     pp: &PublicParameters<Z>,
     public_keys: &[BQF<Z>],
-) -> Dealing<E, S, Z>
+) -> Dealing<E, S, Z, P>
 where
     Z: Randomizable,
 {
@@ -255,11 +263,11 @@ pub fn verify_dealing<
     Z: crate::z::Z + std::fmt::Debug + Clone + Serialize + std::cmp::PartialEq,
     E: EllipticCurve<S = S> + Clone,
     S: crate::scalar::Scalar + Clone + Debug,
-    P: Polynomial<Scalar = S>,
+    P: Polynomial<Scalar = S> + Clone+ Debug,
 >(
     pp: &PublicParameters<Z>,
     public_keys: &[BQF<Z>],
-    dealing: &Dealing<E, S, Z>,
+    dealing: &Dealing<E, S, Z, P>,
 ) -> bool {
     let pocs_cfg = crate::nizkp_secret_sharing::Config::new::<E, S>(
         pp.n as u32,
@@ -284,13 +292,13 @@ pub fn verify_dealing_output_secret_key_share<
     Z: crate::z::Z + std::fmt::Debug + Clone + Serialize + std::cmp::PartialEq,
     E: EllipticCurve<S = S> + Clone,
     S: crate::scalar::Scalar + Clone + Debug,
-    P: Polynomial<Scalar = S>,
+    P: Polynomial<Scalar = S> + Clone+ Debug,
 >(
     pp: &PublicParameters<Z>,
     index: usize,
     secret_key: &Z,
     public_keys: &[BQF<Z>],
-    dealing: &Dealing<E, S, Z>,
+    dealing: &Dealing<E, S, Z, P>,
 ) -> Option<S> {
     if !verify_dealing::<Z, E, S, P>(pp, public_keys, dealing) {
         return None;

@@ -100,10 +100,9 @@ use crate::polynomial::Polynomial;
 #[cfg(feature = "random")]
 use crate::z::Randomizable;
 use cl_hsmq::SecurityLevel;
-use rand_core::CryptoRngCore;
 #[cfg(feature = "random")]
 use rand_core::{CryptoRng, RngCore};
-use scalar::Scalar;
+use rand_core::{CryptoRngCore, OsRng};
 use serde::Serialize;
 
 /// Public Key Infrastructure (PKI) setup for the DKG:
@@ -156,14 +155,14 @@ pub fn verify_public_key<
 pub fn generate_dealing<
     R: RngCore + CryptoRng,
     Z: crate::z::Z + std::fmt::Debug + Clone + Serialize + std::cmp::PartialEq,
-    E: EllipticCurve<S = S> + Clone,
+    E: EllipticCurve<S = S> + Clone + Debug,
     S: crate::scalar::Scalar + Clone + Debug,
-    P: Polynomial<Scalar = S> + Debug,
+    P: Polynomial<Scalar = S> + Clone + Debug,
 >(
     pp: &PublicParameters<Z>,
     public_keys: &[BQF<Z>],
     rng: &mut R,
-) -> Dealing<E, S, Z>
+) -> Dealing<E, S, Z, P>
 where
     Z: Randomizable,
 {
@@ -180,15 +179,15 @@ where
 pub fn generate_dealing_resharing<
     R: RngCore + CryptoRng,
     Z: crate::z::Z + std::fmt::Debug + Clone + Serialize + std::cmp::PartialEq,
-    E: EllipticCurve<S = S> + Clone,
+    E: EllipticCurve<S = S> + Clone + Debug,
     S: crate::scalar::Scalar + Clone + Debug,
-    P: Polynomial<Scalar = S> + Debug,
+    P: Polynomial<Scalar = S> + Clone + Debug,
 >(
     pp: &PublicParameters<Z>,
     public_keys: &[BQF<Z>],
     rng: &mut R,
     dkg_result: &DKGPrivateResult<E, S>,
-) -> Dealing<E, S, Z>
+) -> Dealing<E, S, Z, P>
 where
     Z: Randomizable,
 {
@@ -203,13 +202,13 @@ where
 /// Deterministic dealing verification.
 pub fn verify_dealing<
     Z: crate::z::Z + std::fmt::Debug + Clone + Serialize + std::cmp::PartialEq,
-    E: EllipticCurve<S = S> + Clone,
+    E: EllipticCurve<S = S> + Clone + Debug,
     S: crate::scalar::Scalar + Clone + Debug,
-    P: Polynomial<Scalar = S>,
+    P: Polynomial<Scalar = S> + Clone + Debug,
 >(
     pp: &PublicParameters<Z>,
     public_keys: &[BQF<Z>],
-    dealing: &Dealing<E, S, Z>,
+    dealing: &Dealing<E, S, Z, P>,
 ) -> bool {
     crate::nivss::verify_dealing::<Z, E, S, P>(pp, public_keys, dealing)
 }
@@ -227,15 +226,16 @@ pub fn aggregate_verified_dealings_public<
     Z: crate::z::Z + std::fmt::Debug + Clone + Serialize + std::cmp::PartialEq,
     E: EllipticCurve<S = S> + Clone + Debug,
     S: crate::scalar::Scalar + Clone + Debug,
-    P: Polynomial<Scalar = S>,
+    P: Polynomial<Scalar = S> + Clone + Debug,
 >(
     pp: &PublicParameters<Z>,
-    dealings: &[Dealing<E, S, Z>],
+    dealings: &[Dealing<E, S, Z, P>],
 ) -> DKGPublicResult<E> {
     let master_public_key2 = dealings.iter().fold(E::zero(), |mut acc, d| {
         acc.add_assign(&d.cmt[0]);
         acc
     });
+
     let mut public_poly = vec![E::zero(); pp.threshold + 1];
     for (_i, d) in dealings.iter().enumerate() {
         for (j, x) in d.cmt.iter().enumerate() {
@@ -243,8 +243,45 @@ pub fn aggregate_verified_dealings_public<
         }
     }
 
+    let mut coeffs = P::random(&mut OsRng, pp.threshold);
+    for i in 0..=pp.threshold {
+        coeffs.set_coefficient(i, &S::zero());
+    }
+
+    for i in 0..=pp.threshold {
+        for d in dealings {
+            let mut c = coeffs.coefficients()[i].clone();
+            c.add_assign(&d.p.coefficients()[i].clone());
+            coeffs.set_coefficient(i, &c)
+        }
+    }
+    println!("sum poly = {:?}", coeffs);
+
+    for i in 1..=pp.n {
+        let sk_i = coeffs.evaluate(&S::from(i as u64));
+        println!("eval(sum poly,index={})={:?}", i, sk_i);
+        let mut e = E::generator().clone();
+        e.mul_assign(&sk_i);
+        println!("pk={:?}", e);
+    }
+
+    let sk_i = coeffs.evaluate(&S::zero());
+    println!("sum poly(0) = {:?}", sk_i);
+    let mut e = E::generator().clone();
+    e.mul_assign(&sk_i);
+    println!(
+        "MPK={:?}, mpk={:?}",
+        e.to_bytes(),
+        master_public_key2.to_bytes()
+    );
+
+    println!("len dealings = {}", dealings.len());
+
     let master_public_key = public_poly[0].clone();
-    println!("mpk1={:?}, mpk2={:?}", master_public_key, master_public_key2);
+    println!(
+        "mpk1={:?}, mpk2={:?}",
+        master_public_key, master_public_key2
+    );
 
     let public_key_shares: Vec<E> = (1..=pp.n)
         .map(|j| {
@@ -280,13 +317,13 @@ pub fn aggregate_dealings<
     Z: crate::z::Z + std::fmt::Debug + Clone + Serialize + std::cmp::PartialEq,
     E: EllipticCurve<S = S> + Clone + Debug,
     S: crate::scalar::Scalar + Clone + Debug,
-    P: Polynomial<Scalar = S>,
+    P: Polynomial<Scalar = S> + Clone + Debug,
 >(
     pp: &PublicParameters<Z>,
     index: usize,
     secret_key: &Z,
     public_keys: &[BQF<Z>],
-    dealings: &[(usize, Dealing<E, S, Z>)],
+    dealings: &[(usize, Dealing<E, S, Z, P>)],
 ) -> DKGPrivateResult<E, S> {
     let extracted_secret_key_shares_with_dealings = dealings
         .to_owned()
@@ -311,7 +348,7 @@ pub fn aggregate_dealings<
     );
     assert!(extracted_secret_key_shares_with_dealings.len() == pp.n);
 
-    let (decrypted_evaluations, verified_dealings): (Vec<S>, Vec<Dealing<E, S, Z>>) =
+    let (decrypted_evaluations, verified_dealings): (Vec<S>, Vec<Dealing<E, S, Z, P>>) =
         extracted_secret_key_shares_with_dealings
             .into_iter()
             .unzip();
@@ -350,7 +387,7 @@ use crate::cl_hsmq::ClHSMqInstance;
 
 pub fn setup<
     R: CryptoRng + CryptoRngCore,
-    S: Scalar + Clone + Debug,
+    S: crate::scalar::Scalar + Clone + Debug,
     Z: z::Z + Randomizable + Serialize + Debug + Clone + PartialEq,
 >(
     number_of_participants: usize,
@@ -364,7 +401,7 @@ pub fn setup<
         n: number_of_participants,
         threshold,
         security_level,
-        q: blstrs::Scalar::modulus_as_z(),
+        q: S::modulus_as_z(),
         encryption_scheme: encryption_scheme.clone(),
         discriminant: encryption_scheme.discriminant.clone(),
     }
@@ -374,7 +411,7 @@ pub fn setup<
 #[cfg(feature = "random")]
 #[cfg(feature = "gmp")]
 pub(crate) mod tests {
-    use blstrs::{G1Projective, Scalar};
+    use blstrs::{G1Affine, G1Projective, Scalar};
     use ff::Field;
     use group::Group;
     use rand::RngCore;
@@ -425,7 +462,7 @@ pub(crate) mod tests {
         number_of_participants: usize,
     ) -> Scalar {
         let mut res = Scalar::ZERO.clone();
-        let indices: Vec<Scalar> = (1..=(number_of_participants + 1))
+        let indices: Vec<Scalar> = (1..=(threshold + 1))
             .map(|e| {
                 let mut e = e.to_le_bytes().to_vec();
                 e.resize(32, 0);
@@ -436,7 +473,7 @@ pub(crate) mod tests {
             .iter()
             .map(|j| threshold_encryption::helpers::lagrange_coeff(&indices, j))
             .collect();
-        for (i, k) in secret_key_shares.iter().enumerate() {
+        for (i, k) in secret_key_shares.iter().take(threshold + 1).enumerate() {
             res += k * lagrange_coeffs[i]
         }
         res
@@ -546,16 +583,22 @@ pub(crate) mod tests {
                     .clone()
                     .into_iter()
                     .enumerate()
-                    .collect::<Vec<(usize, Dealing<G1Projective, Scalar, Integer>)>>(),
+                    .collect::<Vec<(usize, Dealing<G1Projective, Scalar, Integer, _>)>>(),
             );
 
             println!(
                 "mpk={:?}\n\npks={:?}\n\nsks={:?}\n\npkss={:?}\n\npub poly={:?}",
-                master_public_key,
-                public_key_share,
+                G1Affine::from(master_public_key),
+                G1Affine::from(public_key_share),
                 secret_key_share,
-                public_key_shares,
+                public_key_shares
+                    .iter()
+                    .map(|e| G1Affine::from(e))
+                    .collect::<Vec<G1Affine>>(),
                 public_poly
+                    .iter()
+                    .map(|e| G1Affine::from(e))
+                    .collect::<Vec<G1Affine>>()
             );
 
             mpks.push(master_public_key.clone());
@@ -573,7 +616,12 @@ pub(crate) mod tests {
 
         let mpk2 = G1Projective::generator().mul(sk);
 
-        println!("sk={:?} , g^sk={:?}, mpk={:?}", sk, mpk2, mpks[0]);
+        println!(
+            "sk={:?} , g^sk={:?}, mpk={:?}",
+            sk,
+            G1Affine::from(mpk2),
+            G1Affine::from(mpks[0])
+        );
         //assert_eq!(G1Projective::generator().mul(sk), mpks[0]);
 
         let mut key = [0u8; 32];
@@ -667,11 +715,11 @@ pub(crate) mod tests {
 
         assert!(crate::verify_public_key(&pp, &pks[0], &pops[0],));
 
-        let mut dealings: Vec<Dealing<G1Projective, Scalar, Integer>> = Vec::new();
+        let mut dealings: Vec<Dealing<G1Projective, Scalar, Integer, _>> = Vec::new();
         //generating dealings for nodes
         for _i in 0..=0 {
             //=threshold {
-            let dealing: Dealing<G1Projective, Scalar, Integer> =
+            let dealing: Dealing<G1Projective, Scalar, Integer, _> =
                 crate::generate_dealing::<
                     _,
                     _,
@@ -693,6 +741,7 @@ pub(crate) mod tests {
                     z_s: d.correct_sharing_proof.z_s,
                 },
                 cmt: d.cmt.clone(),
+                p: d.p.clone(),
             };
 
             let pks_: Vec<BQF<Bignum>> = pks.iter().map(convert_bqf).collect();
@@ -705,7 +754,7 @@ pub(crate) mod tests {
         }
 
         {
-            let dealings: Vec<Dealing<G1Projective, Scalar, Bignum>> = dealings
+            let dealings: Vec<Dealing<G1Projective, Scalar, Bignum, _>> = dealings
                 .iter()
                 .map(|d| Dealing {
                     common_encryption: convert_bqf(&d.common_encryption),
@@ -718,6 +767,7 @@ pub(crate) mod tests {
                         z_s: d.correct_sharing_proof.z_s.clone(),
                     },
                     cmt: d.cmt.clone(),
+                    p: d.p.clone(),
                 })
                 .collect();
             // for i in 0..=threshold {
