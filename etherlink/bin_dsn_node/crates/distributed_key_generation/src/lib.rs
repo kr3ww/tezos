@@ -232,15 +232,12 @@ pub fn aggregate_verified_dealings_public<
     pp: &PublicParameters<Z>,
     dealings: &[Dealing<E, S, Z>],
 ) -> DKGPublicResult<E> {
-    /*let master_public_key = dealings.iter().fold(E::zero(), |mut acc, d| {
-        acc.add_assign(&d.cmt[0]);
-        acc
-    });*/
-
-    let mut public_poly = vec![E::zero(); pp.threshold + 1];
-    for d in dealings {
-        for (i, x) in d.cmt.iter().enumerate() {
-            public_poly[i].add_assign(x)
+    let mut public_poly = vec![E::zero(); pp.threshold + 1]; //pp.threshold + 1];
+    for (_i, d) in dealings.iter().enumerate() {
+        for (j, x) in d.cmt.iter().enumerate() {
+            //if j != _i {
+            public_poly[j].add_assign(x);
+            //}
         }
     }
 
@@ -248,13 +245,10 @@ pub fn aggregate_verified_dealings_public<
 
     let public_key_shares: Vec<E> = (1..=pp.n)
         .map(|j| {
-            let scalars: Vec<S> = (0..public_poly.len())
+            let scalars: Vec<S> = (0..=pp.threshold)
                 .map(|i| S::from(j.pow(i as u32) as u64))
                 .collect();
-            println!("scalars={:?}", scalars);
-            let res = E::multiexp(&public_poly, &scalars);
-            println!("res={:?}", res);
-            res
+            E::multiexp(&public_poly, &scalars)
         })
         .collect();
 
@@ -322,12 +316,15 @@ pub fn aggregate_dealings<
     // sum decrypted evaluations of pp.n polynomials at the same point `index`
     let secret_key_share = decrypted_evaluations
         .into_iter()
-        .reduce(|acc, x| {
-            let mut acc = acc.clone();
+        .enumerate()
+        .fold(S::zero(), |mut acc, (_i, x)| {
+            //let mut acc = acc.clone();
+            //if i != index {
             acc.add_assign(&x);
+            //}
             acc
         })
-        .unwrap()
+        //.unwrap()
         .clone();
     let mut public_key_share = E::generator();
     public_key_share.mul_assign(&secret_key_share);
@@ -337,6 +334,9 @@ pub fn aggregate_dealings<
         public_key_shares,
         public_poly,
     } = aggregate_verified_dealings_public::<Z, E, S, P>(pp, &verified_dealings);
+
+    //let mut public_key_shares = public_key_shares.clone();
+    //public_key_shares[index] = public_key_share.clone();
 
     DKGPrivateResult {
         master_public_key,
@@ -424,7 +424,7 @@ pub(crate) mod tests {
         threshold: usize,
         number_of_participants: usize,
     ) -> Scalar {
-        let mut res = Scalar::ZERO;
+        let mut res = Scalar::ZERO.clone();
         let indices: Vec<Scalar> = (1..=(number_of_participants + 1))
             .map(|e| {
                 let mut e = e.to_le_bytes().to_vec();
@@ -437,7 +437,7 @@ pub(crate) mod tests {
             .map(|j| threshold_encryption::helpers::lagrange_coeff(&indices, j))
             .collect();
         for (i, k) in secret_key_shares.iter().take(threshold + 1).enumerate() {
-            res += lagrange_coeffs[i].mul(k)
+            res += k * lagrange_coeffs[i]
         }
         res
     }
@@ -469,7 +469,7 @@ pub(crate) mod tests {
 
         // verify keys
         for i in 0..number_of_participants {
-            assert!(crate::verify_public_key(&pp, &pks[i], &pops[i],));
+            assert!(crate::verify_public_key(&pp, &pks[i], &pops[i]));
         }
 
         let mut dealings = Vec::new();
@@ -498,6 +498,7 @@ pub(crate) mod tests {
         let mut sks_: Vec<Scalar> = vec![];
         let mut mpks = vec![];
         for i in 0..number_of_participants {
+            //threshold {
             let DKGPrivateResult {
                 master_public_key,
                 public_key_share,
@@ -555,6 +556,9 @@ pub(crate) mod tests {
 
         let enc2 = Ciphertext::encrypt(&key, key_hash, &mpks[0].into()).unwrap();
         let uhw = enc2.verify_decode().unwrap();
+
+        println!("sks len = {}", sks_.len());
+
         let dsks: Vec<threshold_encryption::decryption_share::DSH> = sks_
             .clone()
             .iter()
@@ -571,6 +575,7 @@ pub(crate) mod tests {
 
         let valid_key_shares: Vec<threshold_encryption::decryption_share::DSH> =
             dsks.into_iter().take(threshold + 1 as usize).collect();
+        println!("len key shares = {}", valid_key_shares.len());
 
         let combined_key = threshold_encryption::decryption_share::DecryptionShare::combine(
             valid_key_shares.as_slice(),

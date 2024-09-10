@@ -31,19 +31,21 @@ pub fn share<
     threshold: usize,
     s: &S,
 ) -> (Vec<S>, Vec<E>) {
-    let mut p = P::random(rng, threshold);
+    let mut p: P = P::random(rng, threshold);
+    let p_len = p.coefficients().len();
+    assert_eq!(p_len, threshold + 1);
     p.set_coefficient(0, s);
-    let s_i = (1..=n).map(|x| p.evaluate(&S::from(x as u64))).collect();
-    let cmt = p
+    let s_i = (1..=n).map(|i| p.evaluate(&S::from(i as u64))).collect();
+    let cmt: Vec<E> = p
         .coefficients()
         .iter()
-        .take(threshold + 1)
-        .map(|c| {
+        .map(|s| {
             let mut g = E::generator();
-            g.mul_assign(c);
+            g.mul_assign(s);
             g
         })
         .collect();
+    assert_eq!(cmt.len(), p_len);
     (s_i, cmt)
 }
 
