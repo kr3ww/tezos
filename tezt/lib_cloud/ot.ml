@@ -80,7 +80,7 @@ let run ~jaeger =
         "-p";
         "13133:13133";
         "-p";
-        "55681:55681";
+        "55680-55681:55680-55681";
         "-v";
         Format.asprintf "%s:/etc/otel/config.yaml" configuration_file;
         "otel/opentelemetry-collector:latest";
