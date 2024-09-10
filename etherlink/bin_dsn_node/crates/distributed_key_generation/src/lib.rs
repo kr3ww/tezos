@@ -232,16 +232,19 @@ pub fn aggregate_verified_dealings_public<
     pp: &PublicParameters<Z>,
     dealings: &[Dealing<E, S, Z>],
 ) -> DKGPublicResult<E> {
-    let mut public_poly = vec![E::zero(); pp.threshold + 1]; //pp.threshold + 1];
+    let master_public_key2 = dealings.iter().fold(E::zero(), |mut acc, d| {
+        acc.add_assign(&d.cmt[0]);
+        acc
+    });
+    let mut public_poly = vec![E::zero(); pp.threshold + 1];
     for (_i, d) in dealings.iter().enumerate() {
         for (j, x) in d.cmt.iter().enumerate() {
-            //if j != _i {
             public_poly[j].add_assign(x);
-            //}
         }
     }
 
     let master_public_key = public_poly[0].clone();
+    println!("mpk1={:?}, mpk2={:?}", master_public_key, master_public_key2);
 
     let public_key_shares: Vec<E> = (1..=pp.n)
         .map(|j| {
@@ -318,13 +321,9 @@ pub fn aggregate_dealings<
         .into_iter()
         .enumerate()
         .fold(S::zero(), |mut acc, (_i, x)| {
-            //let mut acc = acc.clone();
-            //if i != index {
             acc.add_assign(&x);
-            //}
             acc
         })
-        //.unwrap()
         .clone();
     let mut public_key_share = E::generator();
     public_key_share.mul_assign(&secret_key_share);
@@ -387,6 +386,7 @@ pub(crate) mod tests {
     use crate::cl_hsmq::{ClHSMqInstance, SecurityLevel};
     use crate::nivss::{Dealing, PublicParameters};
     use crate::nizkp_secret_sharing::Proof;
+    use crate::polynomial::Polynomial;
     use crate::signed4096::Bignum;
     use crate::z::Z;
     use crate::{setup, DKGPrivateResult, DKGPublicResult};
@@ -436,7 +436,7 @@ pub(crate) mod tests {
             .iter()
             .map(|j| threshold_encryption::helpers::lagrange_coeff(&indices, j))
             .collect();
-        for (i, k) in secret_key_shares.iter().take(threshold + 1).enumerate() {
+        for (i, k) in secret_key_shares.iter().enumerate() {
             res += k * lagrange_coeffs[i]
         }
         res
@@ -444,6 +444,32 @@ pub(crate) mod tests {
 
     #[test]
     fn test_dkg() {
+        let v: Vec<u8> = vec![
+            13, 231, 152, 219, 237, 17, 174, 101, 21, 100, 62, 5, 114, 48, 186, 249, 169, 146, 201,
+            195, 232, 93, 14, 88, 82, 39, 98, 122, 15, 141, 56, 255,
+        ];
+
+        let s = Scalar::from_bytes_be(&v.try_into().unwrap()).unwrap();
+        println!("s={:?}", s);
+        println!(
+            "id={:?}, mpk={:?}",
+            G1Projective::generator(),
+            G1Projective::generator().mul(s)
+        );
+
+        let p: Vec<blstrs::Scalar> = Polynomial::random(&mut OsRng, 4);
+        println!("p={:?}", p);
+        let mut evals = vec![];
+        for i in 1..=11 {
+            let mut v = [0u8; 32];
+            v[0] = i;
+            evals.push(p.evaluate(&Scalar::from_bytes_be(&v).unwrap()))
+        }
+        println!("evals={:?}", evals);
+
+        let p0 = recover_master_secret_key_from_secret_key_shares(&evals, 4, 10);
+        println!("p0={:?}", p0);
+
         let number_of_participants: usize = 10;
         let threshold: usize = 3; // < number_of_participants / 2
         let security_level = crate::cl_hsmq::SecurityLevel::SecLvl112;
@@ -486,14 +512,15 @@ pub(crate) mod tests {
             dealings.push(dealing);
         }
 
-        for i in 0..number_of_participants {
+        // Done in aggregate anyway (not public aggregate though)
+        /*for i in 0..number_of_participants {
             assert!(crate::verify_dealing::<
                 Integer,
                 G1Projective,
                 blstrs::Scalar,
                 Vec<blstrs::Scalar>,
             >(&pp, &pks, &dealings[i]));
-        }
+        }*/
 
         let mut sks_: Vec<Scalar> = vec![];
         let mut mpks = vec![];
@@ -536,6 +563,7 @@ pub(crate) mod tests {
             sks_.push(secret_key_share.clone());
             // TODO check mpk by reconstructing it from public key shares
         }
+        assert_eq!(sks_.len(), number_of_participants);
         // Check mpk/associated master secret key by reconstructing it from secret key shares
         let sk = recover_master_secret_key_from_secret_key_shares(
             &sks_,
@@ -543,11 +571,9 @@ pub(crate) mod tests {
             number_of_participants,
         );
 
-        println!(
-            "g^sk={:?}, mpk={:?}",
-            G1Projective::generator().mul(sk),
-            mpks[0]
-        );
+        let mpk2 = G1Projective::generator().mul(sk);
+
+        println!("sk={:?} , g^sk={:?}, mpk={:?}", sk, mpk2, mpks[0]);
         //assert_eq!(G1Projective::generator().mul(sk), mpks[0]);
 
         let mut key = [0u8; 32];
