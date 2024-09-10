@@ -428,6 +428,7 @@ pub(crate) mod tests {
     use crate::z::Z;
     use crate::{setup, DKGPrivateResult, DKGPublicResult};
     use std::ops::Mul;
+    use std::time::Instant;
 
     fn int_to_bignum<Z: crate::z::Z>(p0: &Z) -> Bignum {
         let (p0, sgn) = p0.to_bytes_be();
@@ -511,20 +512,27 @@ pub(crate) mod tests {
         let threshold: usize = 3; // < number_of_participants / 2
         let security_level = crate::cl_hsmq::SecurityLevel::SecLvl112;
 
+        let start = Instant::now();
         let pp = setup::<_, blstrs::Scalar, _>(
             number_of_participants,
             threshold,
             security_level,
             &mut OsRng,
         );
+        let duration = start.elapsed();
+
+        println!("Setup: {:?}", duration);
 
         let mut pks = vec![];
         let mut sks = vec![];
         let mut pops = vec![];
 
         for _ in 0..number_of_participants {
+            let start = Instant::now();
             let (pk, sk, pop) = crate::generate_key_pair::<OsRng, Integer>(&pp, &mut OsRng);
+            let duration = start.elapsed();
 
+            println!("Generate key: {:?}", duration);
             pks.push(pk);
             sks.push(sk);
             pops.push(pop);
@@ -532,13 +540,18 @@ pub(crate) mod tests {
 
         // verify keys
         for i in 0..number_of_participants {
+            let start = Instant::now();
             assert!(crate::verify_public_key(&pp, &pks[i], &pops[i]));
+            let duration = start.elapsed();
+
+            println!("Verify key: {:?}", duration);
         }
 
         let mut dealings = Vec::new();
 
         //generating dealings for nodes
         for _ in 0..number_of_participants {
+            let start = Instant::now();
             let dealing = crate::generate_dealing::<
                 _,
                 _,
@@ -546,6 +559,9 @@ pub(crate) mod tests {
                 blstrs::Scalar,
                 Vec<blstrs::Scalar>,
             >(&pp, &pks, &mut OsRng);
+            let duration = start.elapsed();
+
+            println!("Generate dealing: {:?}", duration);
             dealings.push(dealing);
         }
 
@@ -563,6 +579,7 @@ pub(crate) mod tests {
         let mut mpks = vec![];
         for i in 0..number_of_participants {
             //threshold {
+            let start = Instant::now();
             let DKGPrivateResult {
                 master_public_key,
                 public_key_share,
@@ -586,6 +603,14 @@ pub(crate) mod tests {
                     .collect::<Vec<(usize, Dealing<G1Projective, Scalar, Integer, _>)>>(),
             );
 
+            let duration = start.elapsed();
+
+            println!("Aggregate dealing: {:?}", duration);
+
+            assert_eq!(
+                G1Affine::from(master_public_key),
+                G1Affine::from_compressed_unchecked(&master_public_key.to_compressed()).unwrap()
+            );
             println!(
                 "mpk={:?}\n\npks={:?}\n\nsks={:?}\n\npkss={:?}\n\npub poly={:?}",
                 G1Affine::from(master_public_key),
@@ -599,6 +624,21 @@ pub(crate) mod tests {
                     .iter()
                     .map(|e| G1Affine::from(e))
                     .collect::<Vec<G1Affine>>()
+            );
+
+            println!(
+                "mpk={:?}\n\npks={:?}\n\nsks={:?}\n\npkss={:?}\n\npub poly={:?}",
+                G1Affine::from(master_public_key).to_compressed(),
+                G1Affine::from(public_key_share).to_compressed(),
+                secret_key_share,
+                public_key_shares
+                    .iter()
+                    .map(|e| G1Affine::from(e).to_compressed())
+                    .collect::<Vec<[u8; 48]>>(),
+                public_poly
+                    .iter()
+                    .map(|e| G1Affine::from(e).to_compressed())
+                    .collect::<Vec<[u8; 48]>>(),
             );
 
             mpks.push(master_public_key.clone());
