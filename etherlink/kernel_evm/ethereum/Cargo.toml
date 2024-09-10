@@ -29,7 +29,5 @@ libsecp256k1.workspace = true
 
 
 tezos-smart-rollup-encoding.workspace = true
-threshold-encryption.workspace = true
-dsn-types.workspace = true
 
 blstrs = { version = "0.7.1", features = ["portable"] }
