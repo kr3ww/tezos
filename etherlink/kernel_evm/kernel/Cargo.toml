@@ -53,6 +53,7 @@ tezos-smart-rollup-storage.workspace = true
 
 tezos_data_encoding.workspace = true
 dsn-types.workspace = true
+threshold-encryption.workspace = true
 
 proptest = { workspace = true, optional = true }
 

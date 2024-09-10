@@ -564,6 +564,8 @@ dependencies = [
  "primitive-types",
  "rlp",
  "serde",
+ "sha3",
+ "tezos_ethereum",
  "thiserror",
  "threshold-encryption",
 ]
@@ -849,6 +851,7 @@ dependencies = [
  "tezos_data_encoding",
  "tezos_ethereum",
  "thiserror",
+ "threshold-encryption",
 ]
 
 [[package]]
@@ -2490,7 +2493,6 @@ dependencies = [
  "anyhow",
  "blstrs",
  "bytes",
- "dsn-types",
  "ethbloom",
  "ethereum",
  "hex",
@@ -2501,7 +2503,6 @@ dependencies = [
  "tezos-smart-rollup-encoding",
  "tezos_crypto_rs",
  "thiserror",
- "threshold-encryption",
 ]
 
 [[package]]

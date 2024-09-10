@@ -26,12 +26,12 @@ use crate::tick_model::maximum_ticks_for_sequencer_chunk;
 use crate::upgrade::*;
 use crate::Error;
 use crate::{simulation, upgrade};
+use dsn_types::threshold_encryption_payload::ThresholdEncryptionPayload;
 use evm_execution::fa_bridge::deposit::FaDeposit;
 use rlp::{Decodable, DecoderError, Encodable};
 use sha3::{Digest, Keccak256};
 use tezos_crypto_rs::hash::ContractKt1Hash;
 use tezos_ethereum::rlp_helpers::{decode_field, decode_tx_hash, next};
-use tezos_ethereum::threshold_encryption_payload::ThresholdEncryptionPayload;
 use tezos_ethereum::transaction::{
     TransactionHash, TransactionType, TRANSACTION_HASH_SIZE,
 };

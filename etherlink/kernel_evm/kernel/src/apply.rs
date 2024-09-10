@@ -8,6 +8,7 @@
 
 use std::collections::BTreeMap;
 
+use dsn_types::threshold_encryption_payload::ThresholdEncryptionPayload;
 use evm_execution::account_storage::{EthereumAccount, EthereumAccountStorage};
 use evm_execution::fa_bridge::deposit::FaDeposit;
 use evm_execution::fa_bridge::execute_fa_deposit;
@@ -19,7 +20,6 @@ use evm_execution::run_transaction;
 use evm_execution::trace::{get_tracer_configuration, TracerInput};
 use primitive_types::{H160, H256, U256};
 use tezos_ethereum::block::BlockConstants;
-use tezos_ethereum::threshold_encryption_payload::ThresholdEncryptionPayload;
 use tezos_ethereum::transaction::{TransactionHash, TransactionType};
 use tezos_ethereum::tx_common::EthereumTransactionCommon;
 use tezos_ethereum::tx_signature::TxSignature;
