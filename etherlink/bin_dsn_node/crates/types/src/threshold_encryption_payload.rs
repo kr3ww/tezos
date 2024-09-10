@@ -1,19 +1,19 @@
 use std::collections::BTreeMap;
 
-use dsn_types::signature::{public_key_to_h160, Signature};
 use primitive_types::H160;
 use rlp::{Decodable, DecoderError, Encodable, Rlp};
 use sha3::{Digest, Keccak256};
+use tezos_ethereum::{
+    rlp_helpers::{decode_list, next},
+    tx_common::EthereumTransactionCommon,
+};
 use threshold_encryption::{
     decryption_share::{DecryptionShare, DSH},
     encrypted_payload::EncryptedPayload,
     key_shares::PublicKeyShare,
 };
 
-use crate::{
-    rlp_helpers::{decode_list, next},
-    tx_common::EthereumTransactionCommon,
-};
+use crate::signature::{public_key_to_h160, Signature};
 
 pub const BUNDLE_HASH_SIZE: usize = 32;
 
@@ -126,22 +126,15 @@ impl ThresholdEncryptionPayload {
         if let Some(expected_bundle_hash) =
             read_bundle_hash_from_original_transaction(&self.original_transaction)
         {
-            let mut signed_decryption_shares: BTreeMap<&DecryptionShare, H160> =
-                BTreeMap::new();
-            if self.bundle_content.decryption_shares.len()
-                == self.bundle_content.signatures.len()
-            {
+            let mut signed_decryption_shares: BTreeMap<&DecryptionShare, H160> = BTreeMap::new();
+            if self.bundle_content.decryption_shares.len() == self.bundle_content.signatures.len() {
                 // Verification of attestation
                 for i in 0..self.bundle_content.decryption_shares.len() {
                     let decryption_share = &self.bundle_content.decryption_shares[i];
-                    let mut decryption_share_bytes =
-                        decryption_share.rlp_bytes().to_vec();
+                    let mut decryption_share_bytes = decryption_share.rlp_bytes().to_vec();
                     decryption_share_bytes.extend_from_slice(&expected_bundle_hash);
-                    let digest: [u8; 32] =
-                        Keccak256::digest(decryption_share_bytes).into();
-                    if let Ok(pub_key) =
-                        self.bundle_content.signatures[i].recover_pubkey(&digest)
-                    {
+                    let digest: [u8; 32] = Keccak256::digest(decryption_share_bytes).into();
+                    if let Ok(pub_key) = self.bundle_content.signatures[i].recover_pubkey(&digest) {
                         let signer = public_key_to_h160(&pub_key);
                         if keyholder_keyshare_map.contains_key(&signer) {
                             signed_decryption_shares.insert(decryption_share, signer);
@@ -167,9 +160,7 @@ impl ThresholdEncryptionPayload {
                     // Sequencer wrongly claims that bundle is valid
                     VerifyBundleResult {
                         is_valid: false,
-                        misbehaving_parties: vec![H160::from_low_u64_be(
-                            SEQUENCER_ADDRESS,
-                        )],
+                        misbehaving_parties: vec![H160::from_low_u64_be(SEQUENCER_ADDRESS)],
                     }
                 }
             } else {
@@ -177,8 +168,7 @@ impl ThresholdEncryptionPayload {
 
                 let rlp = Rlp::new(&self.original_transaction.data[32..]);
 
-                let encrypted_payload_result: Result<EncryptedPayload, DecoderError> =
-                    rlp.as_val();
+                let encrypted_payload_result: Result<EncryptedPayload, DecoderError> = rlp.as_val();
 
                 match encrypted_payload_result {
                     Ok(encrypted_payload) => {
@@ -190,13 +180,11 @@ impl ThresholdEncryptionPayload {
                                 for &decryption_share in signed_decryption_shares.keys() {
                                     let public_key_share = keyholder_keyshare_map
                                         .get(
-                                            signed_decryption_shares
-                                                .get(decryption_share)
-                                                .unwrap(),
+                                            signed_decryption_shares.get(decryption_share).unwrap(),
                                         )
                                         .unwrap();
-                                    if let Ok(dsh) = decryption_share
-                                        .verify_decode(&uhw, public_key_share)
+                                    if let Ok(dsh) =
+                                        decryption_share.verify_decode(&uhw, public_key_share)
                                     {
                                         valid_decryption_shares.push(dsh);
                                     } else {
@@ -208,9 +196,9 @@ impl ThresholdEncryptionPayload {
                                     }
                                 }
                                 if valid_decryption_shares.len() >= 4 {
-                                    if let Ok(key) = DecryptionShare::combine(
-                                        &valid_decryption_shares[..4],
-                                    ) {
+                                    if let Ok(key) =
+                                        DecryptionShare::combine(&valid_decryption_shares[..4])
+                                    {
                                         if let Ok(decrypted_transactions_bytes) =
                                             encrypted_payload.decrypt_checked(&key)
                                         {
@@ -223,11 +211,8 @@ impl ThresholdEncryptionPayload {
                                                 Keccak256::digest(concat_bytes).into();
                                             if hash == expected_bundle_hash {
                                                 // bundles was originally valid, sequencer claims that it's not
-                                                misbehaving_parties.push(
-                                                    H160::from_low_u64_be(
-                                                        SEQUENCER_ADDRESS,
-                                                    ),
-                                                );
+                                                misbehaving_parties
+                                                    .push(H160::from_low_u64_be(SEQUENCER_ADDRESS));
                                                 VerifyBundleResult {
                                                     is_valid: false,
                                                     misbehaving_parties,
@@ -235,9 +220,7 @@ impl ThresholdEncryptionPayload {
                                             } else {
                                                 // payload/hash does not match from the bundler
                                                 misbehaving_parties.push(
-                                                    self.original_transaction
-                                                        .caller()
-                                                        .unwrap(),
+                                                    self.original_transaction.caller().unwrap(),
                                                 );
                                                 VerifyBundleResult {
                                                     is_valid: false,
@@ -246,11 +229,8 @@ impl ThresholdEncryptionPayload {
                                             }
                                         } else {
                                             // Decryption of transactions failed for the bundle
-                                            misbehaving_parties.push(
-                                                self.original_transaction
-                                                    .caller()
-                                                    .unwrap(),
-                                            );
+                                            misbehaving_parties
+                                                .push(self.original_transaction.caller().unwrap());
                                             VerifyBundleResult {
                                                 is_valid: false,
                                                 misbehaving_parties,
@@ -258,9 +238,8 @@ impl ThresholdEncryptionPayload {
                                         }
                                     } else {
                                         // Invalid ciphertext from the bundler
-                                        misbehaving_parties.push(
-                                            self.original_transaction.caller().unwrap(),
-                                        );
+                                        misbehaving_parties
+                                            .push(self.original_transaction.caller().unwrap());
                                         VerifyBundleResult {
                                             is_valid: false,
                                             misbehaving_parties,
