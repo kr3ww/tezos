@@ -18,6 +18,7 @@
   octez-libs.version
   octez-libs.prometheus
   octez-libs.base.p2p-identity-file)
+ (preprocess (pps octez-libs.ppx_profiler))
  (flags
   (:standard)
   -open Tezos_base.TzPervasives

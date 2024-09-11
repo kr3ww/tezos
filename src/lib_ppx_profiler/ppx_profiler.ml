@@ -12,7 +12,7 @@ module Rewriter = Rewriter.Rewriter
     To use it at compile time, do [TEZOS_PPX_PROFILER=... make] *)
 let make_ppx_profiler () =
   match Sys.getenv_opt "TEZOS_PPX_PROFILER" with
-  | Some "" | None -> false
+  | Some "" | None -> true
   | _ -> true
 
 (** [mapper] inherits from Ast_traverse.map because we want to take a parsetree

@@ -286,27 +286,28 @@ let write t buf =
 
 let connect t saddr =
   let open Lwt_result_syntax in
-  let*! () = Events.(emit connect_fd) (t.id, string_of_sockaddr saddr) in
-  Lwt.catch
-    (fun () -> Lwt_unix.connect t.fd saddr |> Lwt.map Result.ok)
-    (function
-      | Unix.Unix_error (Unix.ECONNREFUSED, _, _) ->
-          let*! () = close ~reason:TCP_connection_refused t in
-          Lwt.return_error `Connection_failed
-      | Unix.Unix_error (Unix.EHOSTUNREACH, _, _) ->
-          let*! () = close ~reason:TCP_connection_unreachable t in
-          Lwt.return_error `Connection_failed
-      | Lwt.Canceled ->
-          let*! () = close ~reason:TCP_connection_canceled t in
-          Lwt.return_error `Connection_failed
-      | ex ->
-          let*! () =
-            close
-              ~reason:
-                (TCP_connection_failed_unexpected_error (Printexc.to_string ex))
-              t
-          in
-          Lwt.return_error (`Unexpected_error ex))
+  (let*! () = Events.(emit connect_fd) (t.id, string_of_sockaddr saddr) in
+   Lwt.catch
+     (fun () -> Lwt_unix.connect t.fd saddr |> Lwt.map Result.ok)
+     (function
+       | Unix.Unix_error (Unix.ECONNREFUSED, _, _) ->
+           let*! () = close ~reason:TCP_connection_refused t in
+           Lwt.return_error `Connection_failed
+       | Unix.Unix_error (Unix.EHOSTUNREACH, _, _) ->
+           let*! () = close ~reason:TCP_connection_unreachable t in
+           Lwt.return_error `Connection_failed
+       | Lwt.Canceled ->
+           let*! () = close ~reason:TCP_connection_canceled t in
+           Lwt.return_error `Connection_failed
+       | ex ->
+           let*! () =
+             close
+               ~reason:
+                 (TCP_connection_failed_unexpected_error (Printexc.to_string ex))
+               t
+           in
+           Lwt.return_error (`Unexpected_error ex)))
+  [@profiler.record_f "connect"]
 
 let accept listening_socket =
   let open Lwt_result_syntax in

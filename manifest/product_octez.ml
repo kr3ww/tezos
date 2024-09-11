@@ -2272,6 +2272,7 @@ let octez_p2p =
     ~internal_name:"tezos_p2p"
     ~path:"src/lib_p2p"
     ~synopsis:"Library for a pool of P2P connections"
+    ~preprocess:(pps ppx_profiler)
     ~deps:
       [
         lwt_watcher;
