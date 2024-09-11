@@ -2138,7 +2138,7 @@ oc.python_check:
   - gcp
   rules:
   - changes:
-    - '**/*.py'
+    - 'docs/**/*.py'
     - .gitlab-ci.yml
     - .gitlab/**/*
     - poetry.lock
