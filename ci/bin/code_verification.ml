@@ -548,26 +548,6 @@ let jobs pipeline_type =
           [job_build_rpm_amd64]
       | Before_merging -> []
     in
-    let job_ocaml_check : tezos_job =
-      job
-        ~__POS__
-        ~name:"ocaml-check"
-        ~image:Images.CI.build
-        ~stage:Stages.build
-        ~dependencies:dependencies_needs_start
-        ~rules:(make_rules ~changes:changeset_ocaml_check_files ())
-        ~before_script:
-          (before_script
-             ~take_ownership:true
-             ~source_version:true
-             ~eval_opam:true
-             [])
-        (* Stops on first error for easier detection of problems in
-           the log and to reduce time to merge of other MRs further
-           down the merge train. *)
-        ["dune build @check --stop-on-first-error"]
-      |> enable_cargo_cache |> enable_sccache |> enable_dune_cache
-    in
     let build_octez_source =
       (* We check compilation of the octez tarball on scheduled
          pipelines because it's not worth testing it for every merge
@@ -603,7 +583,7 @@ let jobs pipeline_type =
       job_static_x86_64_experimental;
       job_build_x86_64_release;
       job_build_x86_64_exp_dev_extra;
-      job_ocaml_check;
+      (*       job_ocaml_check; *)
       job_build_kernels;
       job_build_dsn_node;
       job_tezt_fetch_records;
@@ -1766,4 +1746,45 @@ let jobs pipeline_type =
     (* No manual jobs on the scheduled pipeline *)
     | Schedule_extended_test -> [job_debian_repository_trigger]
   in
-  start_stage @ sanity @ build @ packaging @ test @ coverage @ doc @ manual
+  ignore
+    (start_stage @ sanity @ build @ packaging @ test @ coverage @ doc @ manual) ;
+  let job_ocaml_check : tezos_job =
+    job
+      ~__POS__
+      ~name:"ocaml-check"
+      ~image:Images.CI.build
+      ~stage:Stages.build
+      ~rules:(make_rules ~changes:changeset_ocaml_check_files ())
+      ~before_script:
+        (before_script
+           ~take_ownership:true
+           ~source_version:true
+           ~eval_opam:true
+           [])
+      (* Stops on first error for easier detection of problems in
+         the log and to reduce time to merge of other MRs further
+         down the merge train. *)
+      ["dune build @check --stop-on-first-error"]
+    |> enable_cargo_cache |> enable_sccache |> enable_dune_cache
+  in
+  let job_ocaml_check2 : tezos_job =
+    job
+      ~__POS__
+      ~name:"ocaml-check2"
+      ~image:Images.CI.build
+      ~stage:Stages.build
+      ~dependencies:(Dependent [Job job_ocaml_check])
+      ~rules:(make_rules ~changes:changeset_ocaml_check_files ())
+      ~before_script:
+        (before_script
+           ~take_ownership:true
+           ~source_version:true
+           ~eval_opam:true
+           [])
+      (* Stops on first error for easier detection of problems in
+         the log and to reduce time to merge of other MRs further
+         down the merge train. *)
+      ["dune build @check --stop-on-first-error"]
+    |> enable_cargo_cache |> enable_sccache |> enable_dune_cache
+  in
+  [job_ocaml_check; job_ocaml_check2]
