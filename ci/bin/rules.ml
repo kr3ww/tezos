@@ -46,6 +46,8 @@ let push = pipeline_source_eq Push
 
 let scheduled = pipeline_source_eq Schedule
 
+let schedule_dummy = scheduled && var "TZ_SCHEDULE_KIND" == str "DUMMY"
+
 let schedule_extended_tests =
   scheduled && var "TZ_SCHEDULE_KIND" == str "EXTENDED_TESTS"
 

@@ -62,6 +62,10 @@ workflow:
     variables:
       PIPELINE_TYPE: non_release_tag_test
     when: always
+  - if: $CI_PIPELINE_SOURCE == "schedule" && $TZ_SCHEDULE_KIND == "DUMMY"
+    variables:
+      PIPELINE_TYPE: schedule_dummy
+    when: always
   - if: $CI_PIPELINE_SOURCE == "schedule" && $TZ_SCHEDULE_KIND == "EXTENDED_TESTS"
     variables:
       PIPELINE_TYPE: schedule_extended_test
@@ -156,6 +160,10 @@ include:
   - if: $CI_PROJECT_NAMESPACE != "tezos" && $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_TAG
       != null && $CI_COMMIT_TAG !~ /^octez-v\d+\.\d+(?:\-rc\d+)?$/ && $CI_COMMIT_TAG
       !~ /^octez-v\d+\.\d+\-beta\d*$/ && $CI_COMMIT_TAG !~ /^octez-evm-node-v\d+\.\d+(?:\-rc\d+)?$/
+    when: always
+- local: .gitlab/ci/pipelines/schedule_dummy.yml
+  rules:
+  - if: $CI_PIPELINE_SOURCE == "schedule" && $TZ_SCHEDULE_KIND == "DUMMY"
     when: always
 - local: .gitlab/ci/pipelines/schedule_extended_test.yml
   rules:

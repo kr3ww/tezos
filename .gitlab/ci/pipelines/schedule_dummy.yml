@@ -1,0 +1,15 @@
+# This file was automatically generated, do not edit.
+# Edit file ci/bin/main.ml instead.
+
+stages:
+- start
+
+dummy:
+  image: alpine:3.20
+  stage: start
+  tags:
+  - gcp
+  dependencies: []
+  timeout: 60 minutes
+  script:
+  - exit 0

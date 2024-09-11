@@ -139,6 +139,7 @@ let () =
     "non_release_tag_test"
     If.(not_on_tezos_namespace && push && has_non_release_tag)
     ~jobs:(Release_tag.octez_jobs ~test:true Non_release_tag) ;
+  register "schedule_dummy" schedule_dummy ~jobs:[Schedule_dummy.dummy_job] ;
   register
     "schedule_extended_test"
     schedule_extended_tests

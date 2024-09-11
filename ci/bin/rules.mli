@@ -45,6 +45,12 @@ val merged_result : If.t
     pipelines), and when the pipeline is triggered from a merge train. *)
 val merge_train : If.t
 
+(** A rule that is true for scheduled DUMMY pipelines.
+
+    Such pipelines have [CI_PIPELINE_SOURCE] set to [scheduled] and
+    [TZ_SCHEDULE_KIND] set to [DUMMY]. *)
+val schedule_dummy : If.t
+
 (** A rule that is true for scheduled extended test pipelines.
 
     Such pipelines have [CI_PIPELINE_SOURCE] set to [scheduled] and
