@@ -510,6 +510,11 @@ impl TxValidation {
         caller: &H160,
         enable_fa_withdrawals: bool,
     ) -> Result<SimulationResult<ValidationResult, String>, anyhow::Error> {
+        tezos_smart_rollup_debug::debug_msg!(
+            host,
+            "------------------ In Validation ------------------\n"
+        );
+
         let chain_id = retrieve_chain_id(host)?;
         let block_fees = retrieve_block_fees(host)?;
         let coinbase = read_sequencer_pool_address(host).unwrap_or_default();
@@ -555,17 +560,33 @@ impl TxValidation {
 
         let is_bundled_tx =
             transaction.to == Some(H160::from_str(BUNDLER_ADDRESS).unwrap());
-        println!("IS_BUNDLED_TX={}\n", is_bundled_tx);
+        tezos_smart_rollup_debug::debug_msg!(
+            host,
+            "------------------ IS BUNDLED TX = {} ------------------\n",
+            is_bundled_tx
+        );
         let Ok(gas_limit) =
             tx_execution_gas_limit(transaction, &block_fees, false, is_bundled_tx)
         else {
+            tezos_smart_rollup_debug::debug_msg!(
+                host,
+                "------------------ Gas limit too low ------------------\n"
+            );
             return Self::to_error(GAS_LIMIT_TOO_LOW);
         };
 
         if gas_limit > limits.maximum_gas_limit {
+            tezos_smart_rollup_debug::debug_msg!(
+                host,
+                "------------------ Gas limit too high ------------------\n"
+            );
             return Self::to_error(GAS_LIMIT_TOO_HIGH);
         }
 
+        tezos_smart_rollup_debug::debug_msg!(
+            host,
+            "------------------ Running transaction... ------------------\n"
+        );
         match run_transaction(
             host,
             &current_constants,
@@ -587,23 +608,42 @@ impl TxValidation {
             Ok(Some(ExecutionOutcome {
                 reason: ExtendedExitReason::OutOfTicks,
                 ..
-            })) => Self::to_error(OUT_OF_TICKS_MSG),
-            Ok(None) => Self::to_error(CANNOT_PREPAY),
-            _ => Ok(SimulationResult::Ok(ValidationResult {
-                transaction_object: TransactionObject {
-                    block_number: U256::zero(),
-                    from: *caller,
-                    to: transaction.to,
-                    gas_used: transaction.gas_limit_with_fees().into(),
-                    gas_price: transaction.max_fee_per_gas,
-                    hash: Keccak256::digest(transaction.to_bytes()).into(),
-                    input: transaction.data.clone(),
-                    nonce: transaction.nonce,
-                    index: 0,
-                    value: transaction.value,
-                    signature: transaction.signature.clone(),
-                },
-            })),
+            })) => {
+                tezos_smart_rollup_debug::debug_msg!(
+                    host,
+                    "------------------ Tx execution outcome: out of ticks ------------------\n"
+                );
+                Self::to_error(OUT_OF_TICKS_MSG)
+            }
+            Ok(None) => {
+                tezos_smart_rollup_debug::debug_msg!(
+                host,
+                "------------------ Tx execution outcome: cannot prepay ------------------\n"
+            );
+                Self::to_error(CANNOT_PREPAY)
+            }
+            _ => {
+                tezos_smart_rollup_debug::debug_msg!(
+                    host,
+                    "------------------ Tx execution outcome: OK! ------------------\n"
+                );
+
+                Ok(SimulationResult::Ok(ValidationResult {
+                    transaction_object: TransactionObject {
+                        block_number: U256::zero(),
+                        from: *caller,
+                        to: transaction.to,
+                        gas_used: transaction.gas_limit_with_fees().into(),
+                        gas_price: transaction.max_fee_per_gas,
+                        hash: Keccak256::digest(transaction.to_bytes()).into(),
+                        input: transaction.data.clone(),
+                        nonce: transaction.nonce,
+                        index: 0,
+                        value: transaction.value,
+                        signature: transaction.signature.clone(),
+                    },
+                }))
+            }
         }
     }
 
@@ -619,12 +659,24 @@ impl TxValidation {
         host: &mut Host,
         enable_fa_withdrawals: bool,
     ) -> Result<SimulationResult<ValidationResult, String>, anyhow::Error> {
+        tezos_smart_rollup_debug::debug_msg!(
+            host,
+            "------------------ In Simulation ------------------\n"
+        );
         let tx = &self.transaction;
         let evm_account_storage = account_storage::init_account_storage()?;
         // Get the caller
         let Ok(caller) = tx.caller() else {
+            tezos_smart_rollup_debug::debug_msg!(
+                host,
+                "------------------ Incorrect sig ------------------\n"
+            );
             return Self::to_error(INCORRECT_SIGNATURE);
         };
+        tezos_smart_rollup_debug::debug_msg!(
+            host,
+            "------------------ Getting caller account... ------------------\n"
+        );
         // Get the caller account
         let caller_account_path = evm_execution::account_storage::account_path(&caller)?;
         let caller_account = evm_account_storage.get(host, &caller_account_path)?;
@@ -633,19 +685,41 @@ impl TxValidation {
             Some(account) => account.nonce(host)?,
             None => 0,
         };
+        tezos_smart_rollup_debug::debug_msg!(
+            host,
+            "------------------ Computing block fees... ------------------\n"
+        );
         let block_fees = retrieve_block_fees(host)?;
         // Get the chain_id
         let chain_id = storage::read_chain_id(host)?;
+        tezos_smart_rollup_debug::debug_msg!(
+            host,
+            "------------------ Checking nonces ------------------\n"
+        );
         // Check if nonce is too low
         if tx.nonce < caller_nonce {
+            tezos_smart_rollup_debug::debug_msg!(
+                host,
+                "------------------ Nonce too low ------------------\n"
+            );
             return Self::to_error(NONCE_TOO_LOW);
         }
         // Check if the chain id is correct
         if tx.chain_id.is_some() && tx.chain_id != Some(chain_id) {
+            tezos_smart_rollup_debug::debug_msg!(
+                host,
+                "------------------ Invalid chain id (got {:?}, expected {}) ------------------\n",
+                tx.chain_id,
+                chain_id
+            );
             return Self::to_error(INVALID_CHAIN_ID);
         }
         // Check if the gas price is high enough
         if tx.max_fee_per_gas < block_fees.base_fee_per_gas() {
+            tezos_smart_rollup_debug::debug_msg!(
+                host,
+                "------------------ max gas fee too low ------------------\n"
+            );
             return Self::to_error(MAX_GAS_FEE_TOO_LOW);
         }
         // Check if running the transaction (assuming it is valid) would run out
