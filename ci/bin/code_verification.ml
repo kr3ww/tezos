@@ -534,7 +534,7 @@ let jobs pipeline_type =
       ()
   in
 
-  (*Build jobs *)
+  (* Build jobs *)
   let build =
     (* TODO: The code is a bit convoluted here because these jobs are
        either in the build or in the manual stage depending on the
@@ -566,7 +566,7 @@ let jobs pipeline_type =
            the log and to reduce time to merge of other MRs further
            down the merge train. *)
         ["dune build @check --stop-on-first-error"]
-      |> enable_cargo_cache |> enable_sccache
+      |> enable_cargo_cache |> enable_sccache |> enable_dune_cache
     in
     let build_octez_source =
       (* We check compilation of the octez tarball on scheduled
