@@ -361,6 +361,25 @@ let setup_sequencer ?sequencer_rpc_port ?sequencer_private_rpc_port
       ~mode:sequencer_mode
       (Sc_rollup_node.endpoint sc_rollup_node)
   in
+  (* Fund bundler account *)
+  let* receipt =
+    Eth_cli.transaction_send
+      ~source_private_key:Eth_account.bootstrap_accounts.(0).private_key
+      ~to_public_key:"0x93a831bb4d09873b2dc49eccfe74dd63b16ddd7c"
+      ~value:(Wei.of_string "50053766000000000")
+      ~gas_limit:(Z.of_string_base 10 "20000000")
+      ~endpoint:(Evm_node.endpoint sequencer)
+      ()
+  in
+  let* () = Lwt_io.printf "\nReceipt %s\n@." receipt in
+  let* bundler_balance =
+    Eth_cli.balance
+      ~account:"93a831bb4d09873b2dc49eccfe74dd63b16ddd7c"
+      ~endpoint:(Evm_node.endpoint sequencer)
+  in
+  let* () =
+    Lwt_io.printf "\nBundler balance %s Wei\n@." (Wei.to_string bundler_balance)
+  in
   let* observer =
     run_new_observer_node ~patch_config ~sc_rollup_node sequencer
   in
