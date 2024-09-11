@@ -1765,7 +1765,8 @@ let jobs pipeline_type =
          the log and to reduce time to merge of other MRs further
          down the merge train. *)
       ["dune build @check --stop-on-first-error"]
-    |> enable_cargo_cache |> enable_sccache |> enable_dune_cache
+    |> enable_cargo_cache |> enable_sccache
+    |> enable_dune_cache ~key:"dune_cache-ocaml-check"
   in
   let job_ocaml_check2 : tezos_job =
     job
@@ -1785,6 +1786,7 @@ let jobs pipeline_type =
          the log and to reduce time to merge of other MRs further
          down the merge train. *)
       ["dune build @check --stop-on-first-error"]
-    |> enable_cargo_cache |> enable_sccache |> enable_dune_cache
+    |> enable_cargo_cache |> enable_sccache
+    |> enable_dune_cache ~key:"dune_cache-ocaml-check"
   in
   [job_ocaml_check; job_ocaml_check2]
