@@ -1227,7 +1227,7 @@ let jobs pipeline_type =
        [tezt-slow], to prevent flaky tests to run in the [tezt-flaky]
        job if they also have another special tag. Tests tagged [cloud] are
        meant to be used with Tezt cloud (see [tezt/lib_cloud/README.md]) and
-       do not run in the CI.
+       do not run in the CI. [TODO fix `warning: unknown tag [cloud]` in CI jobs]
 
        For more information on tags, see [src/lib_test/tag.mli].
 
