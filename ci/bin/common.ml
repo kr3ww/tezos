@@ -373,8 +373,7 @@ let changeset_octez =
           "tzt_reference_test_suite/**/*";
         ])
 
-(** Only if octez source code has changed, if the images has changed or
-    if kernels.mk changed. *)
+(** Only if octez source code, images, CI scripts, kernel.mk or etherlink.mk *)
 let changeset_octez_or_kernels =
   Changeset.(
     changeset_base @ changeset_octez @ changeset_images
