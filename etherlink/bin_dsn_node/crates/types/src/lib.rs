@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+pub mod attested_blueprint;
 pub mod encrypted_bundle;
 pub mod quorum_certificate;
 pub mod signature;
