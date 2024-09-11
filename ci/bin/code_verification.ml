@@ -1218,7 +1218,7 @@ let jobs pipeline_type =
           none of the tags above.
 
        and a job [tezt] that runs all remaining tests (excepting those
-       that are tagged [ci_disabled], that are disabled in the CI.)
+       that are tagged [ci_disabled], that are disabled in the CI).
 
        There is an implicit rule that the Tezt tags [memory_3k],
        [memory_4k], [time_sensitive], [slow] and [cloud] are mutually
