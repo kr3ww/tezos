@@ -8,6 +8,8 @@
 // Module containing most Simulation related code, in one place, to be deleted
 // when the proxy node simulates directly
 
+use std::str::FromStr;
+
 use crate::configuration::fetch_limits;
 use crate::fees::{simulation_add_gas_for_fees, tx_execution_gas_limit};
 use crate::storage::{read_sequencer_pool_address, read_tracer_input};
@@ -56,7 +58,7 @@ pub const SIMULATION_ENCODING_VERSION: u8 = 0x01;
 pub const OK_TAG: u8 = 0x1;
 pub const ERR_TAG: u8 = 0x2;
 
-const BUNDLED_TX_PRECOMPILE_ADDRESS: u64 = 42; // Placeholder
+const BUNDLER_ADDRESS: &str = "0x93a831bb4d09873b2dc49eccfe74dd63b16ddd7c"; // TODO we would have a proper format for encrypted transactions
 
 const INCORRECT_SIGNATURE: &str = "Incorrect signature.";
 const INVALID_CHAIN_ID: &str = "Invalid chain id.";
@@ -552,7 +554,8 @@ impl TxValidation {
             );
 
         let is_bundled_tx =
-            transaction.to == Some(H160::from_low_u64_be(BUNDLED_TX_PRECOMPILE_ADDRESS));
+            transaction.to == Some(H160::from_str(BUNDLER_ADDRESS).unwrap());
+        println!("IS_BUNDLED_TX={}\n", is_bundled_tx);
         let Ok(gas_limit) =
             tx_execution_gas_limit(transaction, &block_fees, false, is_bundled_tx)
         else {
