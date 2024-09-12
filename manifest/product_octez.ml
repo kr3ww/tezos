@@ -7621,6 +7621,48 @@ let _octez_node =
             ~section:"bin";
         ]
 
+let _octez_agnostic_baker =
+  let protocol_deps =
+    let deps_for_protocol protocol =
+      let is_optional =
+        match (Protocol.status protocol, Protocol.number protocol) with
+        | Active, V _ -> false
+        | (Frozen | Overridden | Not_mainnet), _ | Active, (Dev | Other) -> true
+      in
+      let targets =
+        List.filter_map Fun.id [Protocol.baking_commands_registration protocol]
+      in
+      if is_optional then List.map optional targets else targets
+    in
+    List.map deps_for_protocol Protocol.all |> List.flatten
+  in
+  public_exes
+    ["octez-agnestic-baker"]
+    ~path:"src/bin_agnostic_baker"
+    ~internal_names:["main_agnostic_baker"]
+    ~opam:"octez-agnostic-baker"
+    ~synopsis:"Tezos: `octez-agnostic-baker` binary"
+    ~release_status:Released
+    ~deps:
+      ([
+         octez_base |> open_ ~m:"TzPervasives";
+         octez_base_unix;
+         octez_clic;
+         octez_rpc_http_client |> open_;
+         octez_stdlib_unix |> open_;
+         octez_shell_services |> open_;
+         octez_client_base |> open_;
+         octez_client_commands |> open_;
+         octez_mockup_commands |> open_;
+         octez_proxy;
+         octez_client_base_unix |> open_;
+         octez_signer_backends_unix;
+         uri;
+       ]
+      @ protocol_deps)
+    ~linkall:true
+    ~with_macos_security_framework:true
+
 let _octez_client =
   let protocol_deps =
     let deps_for_protocol protocol =

@@ -1,0 +1,47 @@
+; This file was automatically generated, do not edit.
+; Edit file manifest/main.ml instead.
+
+(executable
+ (name main_agnostic_baker)
+ (public_name octez-agnestic-baker)
+ (package octez-agnostic-baker)
+ (instrumentation (backend bisect_ppx))
+ (libraries
+  octez-libs.base
+  octez-libs.base.unix
+  octez-libs.clic
+  octez-libs.rpc-http-client
+  octez-libs.stdlib-unix
+  octez-shell-libs.shell-services
+  octez-shell-libs.client-base
+  octez-shell-libs.client-commands
+  octez-shell-libs.mockup-commands
+  octez-shell-libs.proxy
+  octez-shell-libs.client-base-unix
+  octez-shell-libs.signer-backends.unix
+  uri
+  octez-protocol-020-PsParisC-libs.baking-commands.registration
+  octez-protocol-021-PsquebeC-libs.baking-commands.registration
+  (select void_for_linking-octez-protocol-alpha-libs-baking-commands-registration from
+   (octez-protocol-alpha-libs.baking-commands.registration -> void_for_linking-octez-protocol-alpha-libs-baking-commands-registration.empty)
+   (-> void_for_linking-octez-protocol-alpha-libs-baking-commands-registration.empty)))
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/static-link-flags.sexp)
+  (:include %{workspace_root}/macos-link-flags.sexp)
+  (-linkall))
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_rpc_http_client
+  -open Tezos_stdlib_unix
+  -open Tezos_shell_services
+  -open Tezos_client_base
+  -open Tezos_client_commands
+  -open Tezos_mockup_commands
+  -open Tezos_client_base_unix))
+
+(rule
+ (action
+  (progn
+   (write-file void_for_linking-octez-protocol-alpha-libs-baking-commands-registration.empty ""))))

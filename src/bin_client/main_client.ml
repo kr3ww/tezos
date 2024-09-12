@@ -127,6 +127,7 @@ let check_network ~timeout ctxt =
         Lwt.return_some `Testnet)
 
 let get_commands_for_version ~timeout ctxt network chain block protocol =
+  let () = Format.printf "%s@." __LOC__ in
   let open Lwt_syntax in
   let* r =
     rpc_timeout
@@ -174,9 +175,11 @@ let select_commands ctxt {chain; block; protocol; _} =
   let open Lwt_syntax in
   let timeout = timeout_seconds () in
   let* network = check_network ~timeout ctxt in
+  let () = Format.printf "%s@." __LOC__ in
   let* _, commands_for_version =
     get_commands_for_version ~timeout ctxt network chain block protocol
   in
+  let () = Format.printf "%s@." __LOC__ in
   Lwt.return_ok
     (Client_rpc_commands.commands
     @ Tezos_signer_backends_unix.Ledger.commands ()
