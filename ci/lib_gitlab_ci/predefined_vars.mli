@@ -1113,7 +1113,7 @@ val ci_merge_request_diff_id : Var.t
 
 (** Corresponds to [CI_MERGE_REQUEST_EVENT_TYPE].
 
-    The event type of the merge request. Can be detached, merged_result or
+    The event type of the merge request. Can be detached, merged_results or
     merge_train.
 
     Context: merge requests. Available since GitLab [12.3].

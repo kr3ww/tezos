@@ -226,6 +226,8 @@ val arch_to_string : arch -> string
 (** Alternative string representation of architectures ([Amd64] is ["amd64"]) *)
 val arch_to_string_alt : arch -> string
 
+(* BB: difference between _dev and regulars? *)
+
 (** The list of available runner tags. *)
 type tag =
   | Gcp  (** GCP prod AMD64 runner, general purpose. *)
@@ -283,10 +285,12 @@ type dependency =
     imposed limit of 50 [needs:] per job. *)
 type dependencies = Staged of tezos_job list | Dependent of dependency list
 
+
 (** Add the artifacts of [tezos_job] to a [dependencies] set. *)
 val dependencies_add_artifact_dependency :
   dependencies -> tezos_job -> dependencies
 
+(* BB [empty] strategy not implemented *)
 (** Values for the [GIT_STRATEGY] variable.
 
     This can be used to specify whether a job should [Fetch] or [Clone]

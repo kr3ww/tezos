@@ -25,23 +25,23 @@ val scheduled : If.t
 (** A rule that is true if [CI_MERGE_REQUEST_EVENT_TYPE] is [detached].
 
     Merge request pipelines are {i detached} when:
-     - merge result pipelines are disabled in GitLab CI settings;
-     - merge result pipelines are enabled {i but} the MR has
+     - merged results pipelines are disabled in GitLab CI settings;
+     - merged results pipelines are enabled {i but} the MR has
        conflicts with the target branch and cannot be rebased. *)
 val detached : If.t
 
-(** A rule that is true if [CI_MERGE_REQUEST_EVENT_TYPE] is [merged_result].
+(** A rule that is true if [CI_MERGE_REQUEST_EVENT_TYPE] is [merged_results].
 
-    Merge request pipelines are {i merged result} pipelines when:
-     - merge result pipelines are enabled in GitLab CI settings; {b and}
+    Merge request pipelines are {i merged results} pipelines when:
+     - merged results pipelines are enabled in GitLab CI settings; {b and}
      - MR rebases cleanly on the target branch; {b and}
      - the pipeline is not running in a merge train. *)
-val merged_result : If.t
+val merged_results : If.t
 
 (** A rule that is true if [CI_MERGE_REQUEST_EVENT_TYPE] is [merge_train].
 
     Merge request pipelines are {i merge train} pipelines when merge
-    trains are activated (and thus necessarily merged result
+    trains are activated (and thus necessarily merged results
     pipelines), and when the pipeline is triggered from a merge train. *)
 val merge_train : If.t
 

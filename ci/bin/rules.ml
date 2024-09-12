@@ -9,12 +9,12 @@ open Gitlab_ci
 open Gitlab_ci.If
 
 (** Types of merge request pipelines. *)
-type merge_request_event_type = Detached | Merged_result | Merge_train
+type merge_request_event_type = Detached | Merged_results | Merge_train
 
 (** Convert a {!pipeline_source} to string. *)
 let merge_request_event_type_to_string = function
   | Detached -> "detached"
-  | Merged_result -> "merged_result"
+  | Merged_results -> "merged_results"
   | Merge_train -> "merge_train"
 
 let merge_request_event_type_eq merge_request_event_type =
@@ -23,7 +23,7 @@ let merge_request_event_type_eq merge_request_event_type =
 
 let detached = merge_request_event_type_eq Detached
 
-let merged_result = merge_request_event_type_eq Merged_result
+let merged_results = merge_request_event_type_eq Merged_results
 
 let merge_train = merge_request_event_type_eq Merge_train
 
