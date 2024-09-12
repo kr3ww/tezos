@@ -1,1 +1,13 @@
-- dune cache enable oc.build:static-x86_64-linux-binaries in code_verification pipelines only, to enable it for all pipelines, modify common.ml instead
+
+- DONE build_octez_source: enable dune cache
+- DONE oc.build:static-x86_64-linux-binaries: enable dune cache
+  - in code_verification pipelines only, to enable it for all pipelines, modify common.ml instead
+- TODO oc.build_arm64-exp-dev-extra
+- TODO oc.build_arm64-released
+- CANCEL oc.build_dsn_node: sccache and cargo cache already enabled, no need for dune cache as uses Images.rust_toolchain
+- CANCEL oc.build_kernels: same as oc.build_dsn_node
+- TODO oc.build_x86_64-exp-dev-extra
+- TODO oc.build_x86_64-released
+- CANCEL oc.tezt:fetch-records: very fast, no artifacts consumed
+- DONE ocaml-check: enable dune cache
+- CANCEL select_tezts: very fast, no artifacts consumed
