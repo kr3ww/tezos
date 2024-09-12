@@ -135,6 +135,16 @@ module Worker_config :
 
     let length t = t.length
   end
+
+  module Opentelemetry = struct
+    include Opentelemetry
+
+    module Trace = struct
+      include Trace
+
+      let with_s = Opentelemetry_lwt.Trace.with_
+    end
+  end
 end
 
 module Worker_instance = Tezos_gossipsub.Worker (Worker_config)

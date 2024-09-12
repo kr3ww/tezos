@@ -76,6 +76,7 @@ let evm_node_config =
         octez_client_base |> open_;
         octez_rpc_http |> open_;
         octez_rpc_http_server;
+        opentelemetry;
         octez_stdlib_unix |> open_;
       ]
 
@@ -223,6 +224,8 @@ let evm_node_lib_dev =
         evm_node_migrations;
         evm_node_kernels;
         prometheus_app;
+        opentelemetry;
+        opentelemetry_lwt;
         octez_dal_node_services;
       ]
 

@@ -20,6 +20,7 @@ val kernel_logs_directory : data_dir:string -> string
     [simulation] adds a prefix to the event to differenciate the logs.
 *)
 val execute :
+  ?scope:Opentelemetry.Scope.t ->
   ?wasm_pvm_fallback:bool ->
   ?profile:bool ->
   ?kind:Events.kernel_log_kind ->
@@ -86,6 +87,7 @@ type apply_result =
     {!kernel_logs_directory}.
 *)
 val apply_blueprint :
+  ?scope:Opentelemetry.Scope.t ->
   ?wasm_pvm_fallback:bool ->
   ?log_file:string ->
   ?profile:bool ->

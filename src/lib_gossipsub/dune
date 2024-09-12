@@ -14,7 +14,9 @@
   octez-libs.base.unix
   octez-libs.stdlib-unix
   octez-libs.stdlib
-  octez-libs.version)
+  octez-libs.version
+  opentelemetry
+  opentelemetry-lwt)
  (flags
   (:standard)
   -open Tezos_error_monad

@@ -9,9 +9,12 @@ type t = unit
 
 let configuration ~jaeger =
   let jaeger =
-    if jaeger then {|
+    if jaeger then
+      {|
   otlp/jaeger:
       endpoint: http://localhost:4317
+      tls:
+        insecure: true
 |}
     else ""
   in
@@ -38,7 +41,7 @@ service:
     traces:  # Pipeline to process trace data
       receivers: [otlp]
       processors: [batch]
-      exporters: [logging]
+      exporters: [logging, otlp/jaeger]
 
     metrics:  # Pipeline to process metric data
       receivers: [otlp]
@@ -76,7 +79,7 @@ let run ~jaeger =
         "--name";
         "otel-collector";
         "-p";
-        "4317:4317";
+        "4317-4318:4317-4318";
         "-p";
         "13133:13133";
         "-p";

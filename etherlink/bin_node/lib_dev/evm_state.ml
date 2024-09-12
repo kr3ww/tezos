@@ -55,11 +55,19 @@ let event_kernel_log ~kind ~msg =
     (fun (level, msg) -> Events.event_kernel_log ~level ~kind ~msg)
     level_and_msg
 
-let execute ?(wasm_pvm_fallback = false) ?(profile = false)
+let execute ?scope ?(wasm_pvm_fallback = false) ?(profile = false)
     ?(kind = Events.Application) ~data_dir ?(log_file = "kernel_log")
     ?(wasm_entrypoint = Tezos_scoru_wasm.Constants.wasm_entrypoint) ~config
     evm_state inbox =
   let open Lwt_result_syntax in
+  let attrs = [] in
+  let name =
+    if kind = Application then "execute-application" else "execute-simulation"
+  in
+  let scope =
+    match scope with None -> !Configuration.scope | Some scope -> Some scope
+  in
+  Opentelemetry_lwt.Trace.with_ ?scope ~attrs name @@ fun scope ->
   let path = Filename.concat (kernel_logs_directory ~data_dir) log_file in
   let inbox = List.map (function `Input s -> s) inbox in
   let inbox = List.to_seq [inbox] in
@@ -67,6 +75,8 @@ let execute ?(wasm_pvm_fallback = false) ?(profile = false)
   let write_debug =
     Tezos_scoru_wasm.Builtins.Printer
       (fun msg ->
+        Opentelemetry.Trace.add_event scope (fun () ->
+            Opentelemetry.Event.make msg) ;
         messages := msg :: !messages ;
         event_kernel_log ~kind ~msg)
   in
@@ -242,8 +252,8 @@ type apply_result =
   | Apply_success of {evm_state : t; block : Ethereum_types.block}
   | Apply_failure
 
-let apply_blueprint ?wasm_pvm_fallback ?log_file ?profile ~data_dir ~config
-    evm_state (blueprint : Blueprint_types.payload) =
+let apply_blueprint ?scope ?wasm_pvm_fallback ?log_file ?profile ~data_dir
+    ~config evm_state (blueprint : Blueprint_types.payload) =
   let open Lwt_result_syntax in
   let exec_inputs =
     List.map
@@ -253,6 +263,7 @@ let apply_blueprint ?wasm_pvm_fallback ?log_file ?profile ~data_dir ~config
   let*! (Qty before_height) = current_block_height evm_state in
   let* evm_state =
     execute
+      ?scope
       ?wasm_pvm_fallback
       ?profile
       ~data_dir

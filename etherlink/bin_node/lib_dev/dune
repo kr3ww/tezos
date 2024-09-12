@@ -30,6 +30,8 @@
   octez-evm-node-libs.evm_node_migrations
   octez-evm-node-libs.evm_node_kernels
   octez-libs.prometheus-app
+  opentelemetry
+  opentelemetry-lwt
   tezos-dal-node-services)
  (flags
   (:standard)

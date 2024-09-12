@@ -100,6 +100,7 @@ module Request = struct
       }
         -> (unit, tztrace) t
     | Apply_blueprint : {
+        scope : Opentelemetry.Scope.t option;
         timestamp : Time.Protocol.t;
         payload : Blueprint_types.payload;
         delayed_transactions : Evm_events.Delayed_transaction.t list;
@@ -184,20 +185,23 @@ module Request = struct
         case
           (Tag 1)
           ~title:"Apply_blueprint"
-          (obj4
+          (obj5
              (req "request" (constant "apply_blueprint"))
+             (req "scope" (conv (fun _ -> ()) (fun () -> assert false) unit))
              (req "timestamp" Time.Protocol.encoding)
              (req "payload" Blueprint_types.payload_encoding)
              (req
                 "delayed_transactions"
                 (list Evm_events.Delayed_transaction.encoding)))
           (function
-            | View (Apply_blueprint {timestamp; payload; delayed_transactions})
-              ->
-                Some ((), timestamp, payload, delayed_transactions)
+            | View
+                (Apply_blueprint
+                  {scope; timestamp; payload; delayed_transactions}) ->
+                Some ((), scope, timestamp, payload, delayed_transactions)
             | _ -> None)
-          (fun ((), timestamp, payload, delayed_transactions) ->
-            View (Apply_blueprint {timestamp; payload; delayed_transactions}));
+          (fun ((), scope, timestamp, payload, delayed_transactions) ->
+            View
+              (Apply_blueprint {scope; timestamp; payload; delayed_transactions}));
         case
           (Tag 2)
           ~title:"Last_produce_blueprint"
@@ -695,7 +699,7 @@ module State = struct
       This is because [apply_blueprint_store_unsafe] is expected to be called
       within a SQL transaction to make sure the node’s store is not left in an
       inconsistent state in case of error. *)
-  let apply_blueprint_store_unsafe ctxt conn timestamp payload
+  let apply_blueprint_store_unsafe ?scope ctxt conn timestamp payload
       delayed_transactions =
     let open Lwt_result_syntax in
     Evm_store.assert_in_transaction conn ;
@@ -714,6 +718,7 @@ module State = struct
         (fun time -> Lwt.return (time_processed := time))
         (fun () ->
           Evm_state.apply_blueprint
+            ?scope
             ~wasm_pvm_fallback:(not @@ List.is_empty delayed_transactions)
             ~data_dir
             ~config
@@ -775,11 +780,12 @@ module State = struct
     Metrics.set_level ~level ;
     Blueprint_events.blueprint_applied (level, block_hash)
 
-  let apply_blueprint ctxt timestamp payload delayed_transactions =
+  let apply_blueprint ?scope ctxt timestamp payload delayed_transactions =
     let open Lwt_result_syntax in
     let* evm_state, context, current_block_hash, kernel_upgrade =
       with_store_transaction ctxt @@ fun conn ->
       apply_blueprint_store_unsafe
+        ?scope
         ctxt
         conn
         timestamp
@@ -1320,10 +1326,14 @@ module Handlers = struct
         protect @@ fun () ->
         let ctxt = Worker.state self in
         State.apply_evm_events ?finalized_level ctxt events
-    | Apply_blueprint {timestamp; payload; delayed_transactions} ->
+    | Apply_blueprint {scope; timestamp; payload; delayed_transactions} ->
+        scope
+        |> Option.iter (fun scope ->
+               Opentelemetry_lwt.Trace.add_event scope (fun () ->
+                   Opentelemetry_lwt.Event.make "Request processed")) ;
         protect @@ fun () ->
         let ctxt = Worker.state self in
-        State.apply_blueprint ctxt timestamp payload delayed_transactions
+        State.apply_blueprint ?scope ctxt timestamp payload delayed_transactions
     | Last_produce_blueprint ->
         protect @@ fun () ->
         let ctxt = Worker.state self in
@@ -1774,9 +1784,9 @@ let init_from_rollup_node ~omit_delayed_tx_events ~data_dir
     (Apply_evm_events
        {finalized_level = Some finalized_level; events = evm_events})
 
-let apply_blueprint timestamp payload delayed_transactions =
+let apply_blueprint ?scope timestamp payload delayed_transactions =
   worker_wait_for_request
-    (Apply_blueprint {timestamp; payload; delayed_transactions})
+    (Apply_blueprint {timestamp; payload; delayed_transactions; scope})
 
 let last_produced_blueprint () = worker_wait_for_request Last_produce_blueprint
 

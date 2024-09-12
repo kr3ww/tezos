@@ -11,6 +11,7 @@
   octez-shell-libs.client-base
   octez-libs.rpc-http
   octez-libs.rpc-http-server
+  opentelemetry
   octez-libs.stdlib-unix)
  (flags
   (:standard)

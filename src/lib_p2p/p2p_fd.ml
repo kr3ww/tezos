@@ -23,6 +23,8 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+module Profiler = (val Profiler.wrap Profiler.main)
+
 (* logging facility to monitor sockets *)
 
 module Events = P2p_events.P2p_fd
@@ -307,7 +309,7 @@ let connect t saddr =
                t
            in
            Lwt.return_error (`Unexpected_error ex)))
-  [@profiler.record_f "connect"]
+  [@profiler.record_s "connect"]
 
 let accept listening_socket =
   let open Lwt_result_syntax in

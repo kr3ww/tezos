@@ -2286,7 +2286,6 @@ let octez_p2p =
     ~internal_name:"tezos_p2p"
     ~path:"src/lib_p2p"
     ~synopsis:"Library for a pool of P2P connections"
-    ~preprocess:(pps ppx_profiler)
     ~deps:
       [
         lwt_watcher;
@@ -2300,6 +2299,8 @@ let octez_p2p =
         octez_p2p_services |> open_;
         octez_version;
         prometheus;
+        opentelemetry;
+        opentelemetry_lwt;
         octez_base_p2p_identity_file |> open_;
       ]
 
@@ -2442,6 +2443,8 @@ let octez_gossipsub =
         octez_stdlib_unix |> open_;
         octez_stdlib |> open_;
         octez_version;
+        opentelemetry;
+        opentelemetry_lwt;
       ]
 
 let _octez_gossipsub_test =
@@ -7589,6 +7592,7 @@ let _octez_node =
          prometheus_app_unix;
          lwt_exit;
          uri;
+         opentelemetry_lwt;
          octez_base_p2p_identity_file |> open_;
        ]
       @ protocol_deps)
@@ -7975,6 +7979,8 @@ let _octez_dal_node =
          octez_shell_services |> open_;
          prometheus_app;
          prometheus;
+         opentelemetry;
+         opentelemetry_client_cohttp_lwt;
          octez_crawler |> open_;
          memtrace;
        ]

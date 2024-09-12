@@ -634,6 +634,7 @@ val init :
   ?runner:Runner.t ->
   ?path:string ->
   ?name:string ->
+  ?env:string String_map.t ->
   ?color:Log.Color.t ->
   ?data_dir:string ->
   ?event_pipe:string ->

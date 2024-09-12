@@ -27,17 +27,28 @@ module Node = struct
         arguments
       |> Lwt.return
 
-    let init ?(arguments = []) ?data_dir ?(path = Uses.path Constant.octez_node)
-        ?name agent =
+    let run ?(env = String_map.empty) node arguments =
+      let name = name node in
+      let env = String_map.add "OCTEZ_NAME" name env in
+      run ~env node arguments
+
+    let init ?(arguments = []) ?(env = String_map.empty) ?data_dir
+        ?(path = Uses.path Constant.octez_node) ?name agent =
       let runner = Agent.runner agent in
       let* path = Agent.copy agent ~source:path in
       let rpc_port = Agent.next_available_port agent in
       let net_port = Agent.next_available_port agent in
       let metrics_port = Agent.next_available_port agent in
+      let env =
+        name
+        |> Option.fold ~none:env ~some:(fun name ->
+               String_map.add "OCTEZ_NAME" name env)
+      in
       init
         ?name
         ?data_dir
         ~path
+        ~env
         ?runner
         ~rpc_port
         ~net_port
@@ -79,6 +90,11 @@ module Dal_node = struct
       in
       run ?env ?event_level dal_node
   end
+
+  let run ?wait_ready ?(env = String_map.empty) ?event_level node =
+    let name = name node in
+    let env = String_map.add "OCTEZ_NAME" name env in
+    run ?wait_ready ~env ?event_level node
 end
 
 module Sc_rollup_node = struct
@@ -174,7 +190,8 @@ module Evm_node = struct
       create ?name ~path ?runner ?data_dir ~rpc_port ?mode endpoint
       |> Lwt.return
 
-    let init ?patch_config ?name ?mode ?data_dir rollup_node agent =
+    let init ?patch_config ?name ?(env = String_map.empty) ?mode ?data_dir
+        rollup_node agent =
       let* evm_node = create ?name ?mode ?data_dir rollup_node agent in
       let* () = Process.check @@ spawn_init_config evm_node in
       let* () =
@@ -182,7 +199,12 @@ module Evm_node = struct
         | Some patch_config -> Config_file.update evm_node patch_config
         | None -> unit
       in
-      let* () = run evm_node in
+      let env =
+        name
+        |> Option.fold ~none:env ~some:(fun name ->
+               String_map.add "OCTEZ_NAME" name env)
+      in
+      let* () = run ~env evm_node in
       return evm_node
   end
 end

@@ -140,6 +140,10 @@ let produce_block_with_transactions ~sequencer_key ~cctxt ~timestamp
     (Blueprint_events.blueprint_production
        head_info.Evm_context.next_blueprint_number)
   @@ fun () ->
+  let attrs = [("n", `Int (List.length transactions_and_objects))] in
+  let scope = !Configuration.scope in
+  Opentelemetry_lwt.Trace.with_ ~attrs ?scope "produce_block_with_transactions"
+  @@ fun scope ->
   let* blueprint_chunks =
     Misc.with_timing
       (Blueprint_events.blueprint_proposal
@@ -154,6 +158,8 @@ let produce_block_with_transactions ~sequencer_key ~cctxt ~timestamp
       ~parent_hash:head_info.current_block_hash
       ~number:head_info.next_blueprint_number
   in
+  Opentelemetry_lwt.Trace.add_event scope (fun () ->
+      Opentelemetry_lwt.Event.make "block prepared") ;
   let blueprint_payload =
     Sequencer_blueprint.create_inbox_payload
       ~smart_rollup_address
@@ -167,8 +173,14 @@ let produce_block_with_transactions ~sequencer_key ~cctxt ~timestamp
       delayed_hashes
   in
   let* () =
-    Evm_context.apply_blueprint timestamp blueprint_payload delayed_transactions
+    Evm_context.apply_blueprint
+      ~scope
+      timestamp
+      blueprint_payload
+      delayed_transactions
   in
+  Opentelemetry_lwt.Trace.add_event scope (fun () ->
+      Opentelemetry_lwt.Event.make "block applied") ;
   let (Qty number) = head_info.next_blueprint_number in
   let* () =
     Blueprints_publisher.publish

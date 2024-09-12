@@ -98,6 +98,7 @@ val last_produced_blueprint : unit -> Blueprint_types.t tzresult Lwt.t
     timestamp [timestamp], forwards the {!Blueprint_types.with_events}.
     It commits the result if the blueprint produces the expected block. *)
 val apply_blueprint :
+  ?scope:Opentelemetry.Scope.t ->
   Time.Protocol.t ->
   Blueprint_types.payload ->
   Evm_events.Delayed_transaction.t list ->

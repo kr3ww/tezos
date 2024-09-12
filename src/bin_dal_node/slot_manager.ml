@@ -255,6 +255,40 @@ let publish_proved_shards (slot_id : Types.slot_id) ~level_committee
   in
   let* committee = level_committee ~level:attestation_level in
   let attester_of_shard = shards_to_attesters committee in
+  let attrs =
+    [
+      ("level", `Int (slot_id.slot_level |> Int32.to_int));
+      ("slot_index", `Int slot_id.slot_index);
+    ]
+  in
+  let gs_with_scope scope f =
+    Gossipsub.Worker.set_scope gs_worker scope ;
+    Fun.protect ~finally:(fun () -> Gossipsub.Worker.unset_scope gs_worker) f
+  in
+  let slot_id_encoding =
+    let open Data_encoding in
+    conv
+      (fun Types.Slot_id.{slot_level; slot_index} -> (slot_level, slot_index))
+      (fun (slot_level, slot_index) -> {slot_level; slot_index})
+      (tup2 int32 int31)
+  in
+  let slot_id_bytes =
+    Data_encoding.Binary.to_bytes_exn slot_id_encoding slot_id
+  in
+  let slot_id_16_bytes =
+    let bytes = Bytes.make 16 '\x00' in
+    for i = 0 to Bytes.length slot_id_bytes - 1 do
+      Bytes.set bytes i (Bytes.get slot_id_bytes i)
+    done ;
+    let x = slot_id.slot_level |> Int32.to_int |> fun x -> x mod 256 in
+    Bytes.set bytes 0 (Char.chr x) ;
+    Bytes.set bytes 15 '\x0f' ;
+    bytes
+  in
+  let trace_id = Opentelemetry.Trace_id.of_bytes slot_id_16_bytes in
+  Opentelemetry_lwt.Trace.with_ ~trace_id ~attrs "publish shards"
+  @@ fun scope ->
+  gs_with_scope scope @@ fun () ->
   shards
   |> Seq.iter_ep (fun Cryptobox.{index = shard_index; share} ->
          match

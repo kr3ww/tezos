@@ -650,7 +650,7 @@ let run_args evm_node =
   in
   mode_args @ shared_args
 
-let run ?(wait = true) ?(extra_arguments = []) evm_node =
+let run ?env ?(wait = true) ?(extra_arguments = []) evm_node =
   let on_terminate _status =
     (* Cancel all event listeners. *)
     trigger_ready evm_node None ;
@@ -674,6 +674,7 @@ let run ?(wait = true) ?(extra_arguments = []) evm_node =
   in
   let* () =
     run
+      ?env
       ?runner:evm_node.persistent_state.runner
       ~event_level:`Debug
       evm_node

@@ -1567,3 +1567,5 @@ end
 let describe () =
   Data_encoding.Json.schema (encoding "DATA_DIR_PATH")
   |> Format.printf "%a" Json_schema.pp
+
+let scope = ref None

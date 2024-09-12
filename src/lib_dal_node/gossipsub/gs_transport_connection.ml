@@ -247,13 +247,30 @@ let disconnections_handler gs_worker peer =
 
 (* This function translates a Worker p2p_message to the type of messages sent
    via the P2P layer. The two types don't coincide because of Prune. *)
-let wrap_p2p_message p2p_layer =
+let wrap_p2p_message id_point p2p_layer =
   let module W = Worker in
   let open Transport_layer_interface in
   function
   | W.Graft {topic} -> Graft {topic}
   | W.Prune {topic; px; backoff} ->
+      let seq = Seq.length px in
+      Opentelemetry.Trace.with_
+        ~attrs:
+          [
+            ("n", `Int seq);
+            ("to", `String (P2p_connection.Id.to_string id_point));
+            ("slot_index", `Int topic.slot_index);
+          ]
+        "emit prune"
+      @@ fun _scope ->
       let px = Seq.filter_map (fun peer -> px_peer_of_peer p2p_layer peer) px in
+      let peers =
+        List.of_seq px
+        |> List.map (fun x -> x.Transport_layer_interface.point)
+        |> Format.asprintf "%a" (Format.pp_print_list P2p_point.Id.pp)
+      in
+      Opentelemetry.Trace.add_event _scope (fun () ->
+          Opentelemetry.Event.make @@ Format.asprintf "After: %s" peers) ;
       Prune {topic; px; backoff}
   | W.IHave {topic; message_ids} -> IHave {topic; message_ids}
   | W.IWant {message_ids} -> IWant {message_ids}
@@ -264,12 +281,27 @@ let wrap_p2p_message p2p_layer =
 
 (* This function translates a message received via the P2P layer to a Worker
    p2p_message. The two types don't coincide because of Prune. *)
-let unwrap_p2p_message p2p_layer ~from_peer px_cache =
+let unwrap_p2p_message p2p_layer ~from_peer ~id_point px_cache =
   let open Worker in
   let module I = Transport_layer_interface in
   function
   | I.Graft {topic} -> Graft {topic}
   | I.Prune {topic; px; backoff} ->
+      let peers =
+        List.of_seq px
+        |> List.map (fun x -> x.I.point)
+        |> Format.asprintf "%a" (Format.pp_print_list P2p_point.Id.pp)
+      in
+      let attrs =
+        [
+          ( "from",
+            `String
+              (Format.asprintf "%s" (P2p_connection.Id.to_string id_point)) );
+          ("peers", `String peers);
+          ("slot_index", `Int topic.slot_index);
+        ]
+      in
+      Opentelemetry.Trace.with_ ~attrs "handle prune" @@ fun _scope ->
       let px =
         Seq.map
           (fun I.{point; peer} ->
@@ -379,8 +411,11 @@ let gs_worker_p2p_output_handler gs_worker p2p_layer px_cache =
                  connected on the GS side? *)
               Events.(emit no_connection_for_peer to_peer)
           | Some conn -> (
+              let info = P2p.connection_info p2p_layer conn in
               let* (res : unit tzresult) =
-                let msg = wrap_p2p_message p2p_layer p2p_message in
+                let msg =
+                  wrap_p2p_message info.id_point p2p_layer p2p_message
+                in
                 let* () =
                   if log_sending_message p2p_message then
                     Events.(emit send_p2p_message (to_peer, msg))
@@ -416,7 +451,7 @@ let transport_layer_inputs_handler gs_worker p2p_layer advertised_px_cache =
   let open Lwt_syntax in
   let rec loop () =
     let* conn, msg = P2p.recv_any p2p_layer in
-    let {P2p_connection.Info.peer_id = from_peer; _} =
+    let {P2p_connection.Info.peer_id = from_peer; id_point; _} =
       P2p.connection_info p2p_layer conn
     in
     Worker.(
@@ -424,7 +459,12 @@ let transport_layer_inputs_handler gs_worker p2p_layer advertised_px_cache =
         {
           from_peer;
           p2p_message =
-            unwrap_p2p_message p2p_layer ~from_peer advertised_px_cache msg;
+            unwrap_p2p_message
+              p2p_layer
+              ~from_peer
+              ~id_point
+              advertised_px_cache
+              msg;
         }
       |> p2p_input gs_worker) ;
     loop ()

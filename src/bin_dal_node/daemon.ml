@@ -87,6 +87,8 @@ let init_cryptobox config (proto_parameters : Dal_plugin.proto_parameters) =
   | Error (`Fail msg) -> fail [Errors.Cryptobox_initialisation_failed msg]
 
 module Handler = struct
+  let memory = Stdlib.Hashtbl.create 11
+
   (* [gossipsub_app_message_payload_validation cryptobox message message_id]
      allows checking whether the given [message] identified by [message_id] is
      valid with the current [cryptobox] parameters. The validity check is done
@@ -94,13 +96,60 @@ module Handler = struct
      commitment given by [message_id]. *)
   let gossipsub_app_message_payload_validation cryptobox message_id message =
     let Types.Message.{share; shard_proof} = message in
-    let Types.Message_id.{commitment; shard_index; _} = message_id in
+    let Types.Message_id.{commitment; shard_index; level; slot_index; _} =
+      message_id
+    in
     let shard = Cryptobox.{share; index = shard_index} in
+    let slot_id_encoding =
+      let open Data_encoding in
+      conv
+        (fun (level, slot_index) -> (level, slot_index))
+        (fun (level, slot_index) -> (level, slot_index))
+        (tup2 int32 int31)
+    in
+    let slot_id_bytes =
+      Data_encoding.Binary.to_bytes_exn slot_id_encoding (level, slot_index)
+    in
+    let slot_id_16_bytes =
+      let bytes = Bytes.make 16 '\x00' in
+      for i = 0 to Bytes.length slot_id_bytes - 1 do
+        Bytes.set bytes i (Bytes.get slot_id_bytes i)
+      done ;
+      let x = level |> Int32.to_int |> fun x -> x mod 256 in
+      Bytes.set bytes 0 (Char.chr x) ;
+      Bytes.set bytes 15 '\x0f' ;
+      bytes
+    in
+    let trace_id = Opentelemetry.Trace_id.of_bytes slot_id_16_bytes in
     let res =
       Dal_metrics.sample_time
         ~sampling_frequency:Constants.shards_verification_sampling_frequency
         ~metric_updater:Dal_metrics.update_shards_verification_time
         ~to_sample:(fun () ->
+          let attrs =
+            [
+              ("level", `Int (Int32.to_int level));
+              ("shard_index", `Int shard_index);
+              ("slot_index", `Int slot_index);
+            ]
+          in
+          let links =
+            match Stdlib.Hashtbl.find_opt memory (level, slot_index) with
+            | None -> []
+            | Some links -> links
+          in
+          Opentelemetry.Trace.with_ "verify shards" ~trace_id ~attrs ~links
+          @@ fun scope ->
+          (match Stdlib.Hashtbl.find_opt memory (level, slot_index) with
+          | None ->
+              let link =
+                Opentelemetry.Span_link.make
+                  ~trace_id:scope.trace_id
+                  ~span_id:scope.span_id
+                  ()
+              in
+              Stdlib.Hashtbl.add memory (level, slot_index) [link]
+          | Some _link -> ()) ;
           Cryptobox.verify_shard cryptobox commitment shard shard_proof)
     in
     match res with

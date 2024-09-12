@@ -35,6 +35,8 @@
   octez-shell-libs.shell-services
   octez-libs.prometheus-app
   octez-libs.prometheus
+  opentelemetry
+  octez-libs.opentelemetry-client-cohttp-lwt
   octez-crawler
   memtrace
   octez-protocol-020-PsParisC-libs.dal

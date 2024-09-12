@@ -12,6 +12,7 @@ depends: [
   "ocaml" { >= "4.14" }
   "octez-libs"
   "octez-shell-libs"
+  "opentelemetry"
   "octez-l2-libs"
   "caqti-lwt" { >= "2.0.1" }
   "crunch" { >= "3.3.0" }
@@ -21,6 +22,7 @@ depends: [
   "lwt-watcher" { = "0.2" }
   "lwt-exit"
   "octez-smart-rollup-wasm-debugger-lib"
+  "opentelemetry-lwt"
   "tezos-dal-node-services"
 ]
 build: [

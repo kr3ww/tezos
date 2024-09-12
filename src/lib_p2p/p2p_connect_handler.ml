@@ -663,10 +663,20 @@ let accept t fd point =
     Lwt.dont_wait
       (fun () ->
         let* _ =
+          let attrs =
+            [
+              ("ip", `String (P2p_addr.to_string (fst point)));
+              ("port", `Int (snd point));
+            ]
+          in
+          Opentelemetry_lwt.Trace.with_ ~attrs "accept" @@ fun scope ->
           with_timeout
             ~canceler
             (Systime_os.sleep t.config.authentication_timeout)
-            (fun canceler -> authenticate t canceler fd point)
+            (fun canceler ->
+              Opentelemetry_lwt.Trace.add_event scope (fun () ->
+                  Opentelemetry_lwt.Event.make "connection accepted") ;
+              authenticate t canceler fd point)
         in
         P2p_point.Table.remove t.incoming point ;
         Lwt.return_unit)
@@ -688,6 +698,13 @@ let fail_unless_disconnected_point point_info =
 
 let connect ?trusted ?expected_peer_id ?timeout t point =
   let open Lwt_result_syntax in
+  let attrs =
+    [
+      ("ip", `String (P2p_addr.to_string (fst point)));
+      ("port", `Int (snd point));
+    ]
+  in
+  Opentelemetry_lwt.Trace.with_ ~attrs "connect" @@ fun _ ->
   let* () =
     fail_when
       (P2p_pool.Points.banned t.pool point)

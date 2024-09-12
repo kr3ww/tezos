@@ -169,7 +169,12 @@ val initial_kernel : t -> string
     passed via [extra_arguments].
     [wait] defaults to true, if it is set to false, the evm node is ran but we
     do not wait for it to be ready. *)
-val run : ?wait:bool -> ?extra_arguments:string list -> t -> unit Lwt.t
+val run :
+  ?env:string String_map.t ->
+  ?wait:bool ->
+  ?extra_arguments:string list ->
+  t ->
+  unit Lwt.t
 
 (** [wait_for_ready evm_node] waits until [evm_node] is ready. *)
 val wait_for_ready : ?timeout:float -> t -> unit Lwt.t

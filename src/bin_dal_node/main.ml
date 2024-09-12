@@ -80,6 +80,35 @@ let wrap_with_error main_promise =
       let* _ = Lwt_exit.exit_and_wait 1 in
       Lwt.return @@ `Error (false, Format.asprintf "%a" pp_print_trace err)
 
+module Otel = struct
+  module Client = Opentelemetry_client_cohttp_lwt
+
+  let name =
+    match Sys.getenv_opt "OCTEZ_NAME" with
+    | None ->
+        let x = Random.int 1_000 in
+        Format.asprintf "dal-node-%03d" x
+    | Some x -> x
+
+  let () =
+    match Sys.getenv_opt "OCTEZ_NAMESPACE" with
+    | None -> ()
+    | Some namespace -> Opentelemetry.Globals.service_name := namespace
+
+  let config =
+    (* TODO: Port number are hardcoded and should be given somehow. *)
+    Client.Config.make
+      ~url_metrics:"http://localhost:55681/v1/metrics"
+      ~url_traces:"http://localhost:55681/v1/traces"
+      ~url_logs:"http://localhost:55681/v1/logs"
+      ()
+
+  let start () =
+    Opentelemetry.Globals.service_name := name ;
+    Opentelemetry.GC_metrics.basic_setup () ;
+    Client.setup ~config ()
+end
+
 let run subcommand cli_options =
   match subcommand with
   | Cli.Run ->

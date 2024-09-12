@@ -218,6 +218,36 @@ let commands =
       Node_metrics_command.cmd;
     ]
 
+module Otel = struct
+  module Client = Opentelemetry_client_cohttp_lwt
+
+  let name =
+    match Sys.getenv_opt "OCTEZ_NAME" with
+    | None ->
+        let x = Random.int 1_000 in
+        Format.asprintf "node-%03d" x
+    | Some x -> x
+
+  let () =
+    match Sys.getenv_opt "OCTEZ_NAMESPACE" with
+    | None -> ()
+    | Some namespace -> Opentelemetry.Globals.service_name := namespace
+
+  let config =
+    (* TODO: Port number are hardcoded and should be given somehow. *)
+    Client.Config.make
+      ~url_metrics:"http://localhost:55681/v1/metrics"
+      ~url_traces:"http://localhost:55681/v1/traces"
+      ~url_logs:"http://localhost:55681/v1/logs"
+      ()
+
+  let start () =
+    Opentelemetry.Globals.service_name := name ;
+    Opentelemetry.GC_metrics.basic_setup () ;
+    Client.setup ~config ()
+end
+
 let () =
+  Otel.start () ;
   Random.self_init () ;
   exit (Cmdliner.Cmd.eval commands)

@@ -43,6 +43,7 @@ module Make (C : Gossipsub_intf.WORKER_CONFIGURATION) :
   module Message_id = GS.Message_id
   module Message = GS.Message
   module Point = C.Point
+  module Opentelemetry = C.Opentelemetry
 
   module Introspection = struct
     type stats = {
@@ -215,6 +216,88 @@ module Make (C : Gossipsub_intf.WORKER_CONFIGURATION) :
 
   type app_output = message_with_header
 
+  let pp_list pp_elt =
+    Format.pp_print_list ~pp_sep:(fun fmt () -> Format.fprintf fmt "; ") pp_elt
+
+  let pp_message_with_header fmt {message; message_id; topic} =
+    Format.fprintf
+      fmt
+      "Message_with_header{message=%a, message_id=%a, topic=%a}"
+      Message.pp
+      message
+      Message_id.pp
+      message_id
+      Topic.pp
+      topic
+
+  let pp_p2p_message fmt = function
+    | Graft {topic} -> Format.fprintf fmt "Graft{topic=%a}" Topic.pp topic
+    | Prune {topic; px; backoff} ->
+        Format.fprintf
+          fmt
+          "Prune{topic=%a, px=%a, backoff=%a}"
+          Topic.pp
+          topic
+          (pp_list Peer.pp)
+          (List.of_seq px)
+          GS.Span.pp
+          backoff
+    | IHave {topic; message_ids} ->
+        Format.fprintf
+          fmt
+          "IHave{topic=%a, message_ids=%a}"
+          Topic.pp
+          topic
+          (pp_list Message_id.pp)
+          message_ids
+    | IWant {message_ids} ->
+        Format.fprintf
+          fmt
+          "IWant{message_ids=%a}"
+          (pp_list Message_id.pp)
+          message_ids
+    | Subscribe {topic} ->
+        Format.fprintf fmt "Subscribe{topic=%a}" Topic.pp topic
+    | Unsubscribe {topic} ->
+        Format.fprintf fmt "Unsubscribe{topic=%a}" Topic.pp topic
+    | Message_with_header message_with_header ->
+        pp_message_with_header fmt message_with_header
+
+  let pp_p2p_output fmt = function
+    | Disconnect {peer} -> Format.fprintf fmt "Disconnect{peer=%a}" Peer.pp peer
+    | Kick {peer} -> Format.fprintf fmt "Kick{peer=%a}" Peer.pp peer
+    | Connect {peer; origin} ->
+        Format.fprintf
+          fmt
+          "Connect{peer=%a; origin=%a}"
+          Peer.pp
+          peer
+          (fun fmt origin ->
+            match origin with
+            | PX peer -> Peer.pp fmt peer
+            | Trusted -> Format.fprintf fmt "(trusted)")
+          origin
+    | Connect_point {point} ->
+        Format.fprintf fmt "Connect_point{point=%a}" Point.pp point
+    | Forget {peer; origin} ->
+        Format.fprintf
+          fmt
+          "Forget{peer=%a; origin=%a}"
+          Peer.pp
+          peer
+          Peer.pp
+          origin
+    | Out_message {to_peer; p2p_message} ->
+        Format.fprintf
+          fmt
+          "Out_message{peer=%a, p2p_message=%a}"
+          Peer.pp
+          to_peer
+          pp_p2p_message
+          p2p_message
+
+  let pp_app_output = pp_message_with_header
+
   (** The different kinds of events the Gossipsub worker handles. *)
   type event =
     | Heartbeat
@@ -280,10 +363,15 @@ module Make (C : Gossipsub_intf.WORKER_CONFIGURATION) :
     app_output_stream : app_output Stream.t;
     events_logging : event -> unit Monad.t;
     unknown_validity_messages : Bounded_message_map.t;
+    scope : Opentelemetry.Scope.t option;
   }
 
   (** A worker instance is made of its status and state. *)
   type t = {mutable status : worker_status; mutable state : worker_state}
+
+  let set_scope t scope = t.state <- {t.state with scope = Some scope}
+
+  let unset_scope t = t.state <- {t.state with scope = None}
 
   let state {state; _} = GS.Introspection.view state.gossip_state
 
@@ -321,6 +409,12 @@ module Make (C : Gossipsub_intf.WORKER_CONFIGURATION) :
         in
         if do_emit then (
           update_sent_stats stats message ;
+          (* match scope with *)
+          (* | None -> () *)
+          (* | Some scope -> *)
+          (*     Opentelemetry.Trace.add_event scope (fun () -> *)
+          (*         Opentelemetry.Event.make *)
+          (*         @@ Format.asprintf "Message: %a" pp_p2p_output message) ; *)
           Stream.push message p2p_output_stream)
       in
       Seq.iter maybe_emit
@@ -881,6 +975,7 @@ module Make (C : Gossipsub_intf.WORKER_CONFIGURATION) :
       status = Starting;
       state =
         {
+          scope = None;
           bootstrap_points = Point.Set.of_list bootstrap_points;
           stats = Introspection.empty_stats ();
           gossip_state = GS.make rng limits parameters;
@@ -904,86 +999,4 @@ module Make (C : Gossipsub_intf.WORKER_CONFIGURATION) :
 
   let is_subscribed t topic =
     GS.Introspection.(has_joined topic (view t.state.gossip_state))
-
-  let pp_list pp_elt =
-    Format.pp_print_list ~pp_sep:(fun fmt () -> Format.fprintf fmt "; ") pp_elt
-
-  let pp_message_with_header fmt {message; message_id; topic} =
-    Format.fprintf
-      fmt
-      "Message_with_header{message=%a, message_id=%a, topic=%a}"
-      Message.pp
-      message
-      Message_id.pp
-      message_id
-      Topic.pp
-      topic
-
-  let pp_p2p_message fmt = function
-    | Graft {topic} -> Format.fprintf fmt "Graft{topic=%a}" Topic.pp topic
-    | Prune {topic; px; backoff} ->
-        Format.fprintf
-          fmt
-          "Prune{topic=%a, px=%a, backoff=%a}"
-          Topic.pp
-          topic
-          (pp_list Peer.pp)
-          (List.of_seq px)
-          GS.Span.pp
-          backoff
-    | IHave {topic; message_ids} ->
-        Format.fprintf
-          fmt
-          "IHave{topic=%a, message_ids=%a}"
-          Topic.pp
-          topic
-          (pp_list Message_id.pp)
-          message_ids
-    | IWant {message_ids} ->
-        Format.fprintf
-          fmt
-          "IWant{message_ids=%a}"
-          (pp_list Message_id.pp)
-          message_ids
-    | Subscribe {topic} ->
-        Format.fprintf fmt "Subscribe{topic=%a}" Topic.pp topic
-    | Unsubscribe {topic} ->
-        Format.fprintf fmt "Unsubscribe{topic=%a}" Topic.pp topic
-    | Message_with_header message_with_header ->
-        pp_message_with_header fmt message_with_header
-
-  let pp_p2p_output fmt = function
-    | Disconnect {peer} -> Format.fprintf fmt "Disconnect{peer=%a}" Peer.pp peer
-    | Kick {peer} -> Format.fprintf fmt "Kick{peer=%a}" Peer.pp peer
-    | Connect {peer; origin} ->
-        Format.fprintf
-          fmt
-          "Connect{peer=%a; origin=%a}"
-          Peer.pp
-          peer
-          (fun fmt origin ->
-            match origin with
-            | PX peer -> Peer.pp fmt peer
-            | Trusted -> Format.fprintf fmt "(trusted)")
-          origin
-    | Connect_point {point} ->
-        Format.fprintf fmt "Connect_point{point=%a}" Point.pp point
-    | Forget {peer; origin} ->
-        Format.fprintf
-          fmt
-          "Forget{peer=%a; origin=%a}"
-          Peer.pp
-          peer
-          Peer.pp
-          origin
-    | Out_message {to_peer; p2p_message} ->
-        Format.fprintf
-          fmt
-          "Out_message{peer=%a, p2p_message=%a}"
-          Peer.pp
-          to_peer
-          pp_p2p_message
-          p2p_message
-
-  let pp_app_output = pp_message_with_header
 end

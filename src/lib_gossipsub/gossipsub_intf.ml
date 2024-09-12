@@ -1088,6 +1088,47 @@ module type WORKER_CONFIGURATION = sig
     (** Returns the number of elements in the stream. *)
     val length : 'a t -> int
   end
+
+  module Opentelemetry : sig
+    module Event = Opentelemetry.Event
+    module Trace_id = Opentelemetry.Trace_id
+    module Span = Opentelemetry.Span
+    module Span_id = Opentelemetry.Span_id
+    module Span_link = Opentelemetry.Span_link
+    module Scope = Opentelemetry.Scope
+
+    module Trace : sig
+      val with_ :
+        ?force_new_trace_id:bool ->
+        ?trace_state:string ->
+        ?service_name:string ->
+        ?attrs:(string * Opentelemetry.value) trace ->
+        ?kind:Span.kind ->
+        ?trace_id:Trace_id.t ->
+        ?parent:Span_id.t ->
+        ?scope:Scope.t ->
+        ?links:Span_link.t trace ->
+        string ->
+        (Scope.t -> 'a) ->
+        'a
+
+      val with_s :
+        ?force_new_trace_id:bool ->
+        ?trace_state:string ->
+        ?service_name:string ->
+        ?attrs:(string * Opentelemetry.value) trace ->
+        ?kind:Span.kind ->
+        ?trace_id:Trace_id.t ->
+        ?parent:Span_id.t ->
+        ?scope:Scope.t ->
+        ?links:Span_link.t trace ->
+        string ->
+        (Scope.t -> 'a Monad.t) ->
+        'a Monad.t
+
+      val add_event : Scope.t -> (unit -> Event.t) -> unit
+    end
+  end
 end
 
 (** The interface of a gossipsub worker. *)
@@ -1189,6 +1230,10 @@ module type WORKER = sig
   (** [start topics state] runs the (not already started) worker whose [state]
       is given together with the initial list of [topics] the caller is interested in. *)
   val start : GS.Topic.t list -> t -> unit
+
+  val set_scope : t -> Opentelemetry.Scope.t -> unit
+
+  val unset_scope : t -> unit
 
   (** [shutdown state] allows stopping the worker whose [state] is given. *)
   val shutdown : t -> unit Monad.t
