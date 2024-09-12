@@ -57,15 +57,6 @@ let test_publish_blueprints_on_dal =
   let number_of_blueprints_sent_to_dal = ref 0 in
   let number_of_signals = ref 0 in
 
-  (* For this test to succeed, we need to publish signals that contain
-     only one slot indice. This allows us to have that the number of
-     signals signed events is equal to the number of blueprints
-     published on dal. *)
-  let* _ =
-    Sc_rollup_node.RPC.call sc_rollup_node
-    @@ Sc_rollup_rpc.post_dal_slot_indices ~slot_indices:[1]
-  in
-
   let inbox_counter_p =
     count_blueprint_sent_on_inbox sequencer number_of_blueprints_sent_to_inbox
   in
