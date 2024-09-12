@@ -201,6 +201,13 @@ val wait_for_blueprint_injected : ?timeout:float -> t -> int -> unit Lwt.t
 val wait_for_blueprint_injected_on_dal :
   ?timeout:float -> t -> (int * int) Lwt.t
 
+(** [wait_for_signal_signed ~timeout evm_node level] waits until a
+    signal has been signed and returns the smart rollup for which the
+    signal as been signed, the slot indices and published levels of
+    its corresponding injected operations. *)
+val wait_for_signal_signed :
+  ?timeout:float -> t -> (string * (int * int) list) Lwt.t
+
 val wait_for_pending_upgrade : ?timeout:float -> t -> (string * string) Lwt.t
 
 val wait_for_successful_upgrade : ?timeout:float -> t -> (string * int) Lwt.t
