@@ -448,7 +448,7 @@ let check_balance_updates balance_updates (predicates : bu_check list) =
           change
           (List.fold_left
              (fun acc x ->
-               acc ^ "@ " ^ Operation_receipt.Balance_updates.to_string x)
+               acc ^ "\nor\n " ^ Operation_receipt.Balance_updates.to_string x)
              ""
              pre_filtered))
     predicates
@@ -1120,35 +1120,47 @@ let test_staking =
 
   (* check slashed and rewarded amounts *)
   (* total amounts *)
-  let total_amount_rewarded = 1450001868 in
-  let total_amount_slashed = 8700011216 in
+  let total_slashed =
+    10_150_013_084
+    (* was  1_450_001_868 before changing
+       global limit.
+       Why would we slash 7 times more !!
+    *)
+  in
+  let total_amount_rewarded = 922_728_460 in
+  let total_amount_burned = 9_227_284_624 in
 
   (* slashed stakers (including baker) unstake deposit *)
-  let amount_rewarded_from_unstake_stakers_deposits = 7142857 in
-  let amount_slashed_from_unstake_stakers_deposits = 42857145 in
+  let amount_rewarded_from_unstake_stakers_deposits = 4545454 in
+  let amount_burned_from_unstake_stakers_deposits = 45454548 (* + 4545454 *) in
 
   (* slashed  stake *)
-  let amount_rewarded_from_stakers_deposits = 7178393 in
-  let amount_slashed_from_stakers_deposits = 43070362 in
+  let amount_rewarded_from_stakers_deposits = 4568068 in
+  let amount_burned_from_stakers_deposits = 45680688 (* + 4568068 *) in
 
   (* slashing baker (bootstrap2) stake*)
-  let amount_rewarded_from_baker_deposits = 1435680618 in
-  let amount_slashed_from_baker_deposits = 8614083709 in
+  let amount_rewarded_from_baker_deposits = 913614938 in
+  let amount_burned_from_baker_deposits = 9136149388 (* + 913614938  *) in
+
+  assert_with_roundings
+    ~__LOC__
+    total_slashed
+    (total_amount_burned + total_amount_rewarded) ;
 
   assert_with_roundings
     ~__LOC__
     amount_rewarded_from_unstake_stakers_deposits
-    (int_of_float (float amount_slashed_from_unstake_stakers_deposits /. 6.)) ;
+    (int_of_float (float amount_burned_from_unstake_stakers_deposits /. 10.)) ;
 
   assert_with_roundings
     ~__LOC__
     amount_rewarded_from_stakers_deposits
-    (int_of_float (float amount_slashed_from_stakers_deposits /. 6.)) ;
+    (int_of_float (float amount_burned_from_stakers_deposits /. 10.)) ;
 
   assert_with_roundings
     ~__LOC__
     amount_rewarded_from_baker_deposits
-    (int_of_float (float amount_slashed_from_baker_deposits /. 6.)) ;
+    (int_of_float (float amount_burned_from_baker_deposits /. 10.)) ;
 
   assert_with_roundings
     ~margin:3 (* as we sum 3 amounts *)
@@ -1160,9 +1172,9 @@ let test_staking =
   assert_with_roundings
     ~margin:3 (* as we sum 3 amounts *)
     ~__LOC__
-    (amount_slashed_from_unstake_stakers_deposits
-   + amount_slashed_from_stakers_deposits + amount_slashed_from_baker_deposits)
-    total_amount_slashed ;
+    (amount_burned_from_unstake_stakers_deposits
+   + amount_burned_from_stakers_deposits + amount_burned_from_baker_deposits)
+    total_amount_burned ;
   let check_opr ~kind ~category ~change ~staker ~msg ~delayed_operation_hash =
     let open Operation_receipt.Balance_updates in
     {
@@ -1184,7 +1196,7 @@ let test_staking =
       check_opr
         ~kind:"freezer"
         ~category:(Some "unstaked_deposits")
-        ~change:(-amount_slashed_from_unstake_stakers_deposits)
+        ~change:(-amount_burned_from_unstake_stakers_deposits)
         ~staker:
           (Some
              (Delegate
@@ -1197,7 +1209,7 @@ let test_staking =
       check_opr
         ~kind:"freezer"
         ~category:(Some "deposits")
-        ~change:(-amount_slashed_from_baker_deposits)
+        ~change:(-amount_burned_from_baker_deposits)
         ~staker:
           (Some (Baker_own_stake {baker = Constant.bootstrap2.public_key_hash}))
         ~msg:"Slashed from baker deposits"
@@ -1205,7 +1217,7 @@ let test_staking =
       check_opr
         ~kind:"freezer"
         ~category:(Some "deposits")
-        ~change:(-amount_slashed_from_stakers_deposits)
+        ~change:(-amount_burned_from_stakers_deposits)
         ~staker:
           (Some
              (Delegate
@@ -1218,7 +1230,7 @@ let test_staking =
       check_opr
         ~kind:"burned"
         ~category:(Some "punishments")
-        ~change:total_amount_slashed
+        ~change:total_amount_burned
         ~staker:None
         ~delayed_operation_hash:None
         ~msg:"Punishment for double baking";
