@@ -566,7 +566,7 @@ let jobs pipeline_type =
       ()
   in
 
-  (*Build jobs *)
+  (* Build jobs *)
   let build =
     (* TODO: The code is a bit convoluted here because these jobs are
        either in the build or in the manual stage depending on the
