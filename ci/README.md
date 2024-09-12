@@ -29,6 +29,10 @@ To call the underlying generator binary, call
 
     dune exec ci/bin/main.exe
 
+Note that you may need to set up the [alpine_version] environment variable by running (from the root of the repo):
+
+	source scripts/version.sh
+
 If you do not have an OCaml environment installed, then you can
 regenerate the configuration through Docker, with the following
 command:
