@@ -1,26 +1,9 @@
 (*****************************************************************************)
 (*                                                                           *)
-(* Open Source License                                                       *)
+(* SPDX-License-Identifier: MIT                                              *)
 (* Copyright (c) 2023 Nomadic Labs, <contact@nomadic-labs.com>               *)
 (* Copyright (c) 2023 Marigold, <contact@marigold.dev>                       *)
-(*                                                                           *)
-(* Permission is hereby granted, free of charge, to any person obtaining a   *)
-(* copy of this software and associated documentation files (the "Software"),*)
-(* to deal in the Software without restriction, including without limitation *)
-(* the rights to use, copy, modify, merge, publish, distribute, sublicense,  *)
-(* and/or sell copies of the Software, and to permit persons to whom the     *)
-(* Software is furnished to do so, subject to the following conditions:      *)
-(*                                                                           *)
-(* The above copyright notice and this permission notice shall be included   *)
-(* in all copies or substantial portions of the Software.                    *)
-(*                                                                           *)
-(* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR*)
-(* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,  *)
-(* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL   *)
-(* THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER*)
-(* LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING   *)
-(* FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER       *)
-(* DEALINGS IN THE SOFTWARE.                                                 *)
+(* Copyright (c) 2024 Trilitech <contact@trili.tech>                         *)
 (*                                                                           *)
 (*****************************************************************************)
 
@@ -320,33 +303,52 @@ end
 
 let headless = (module Headless : DRIVER with type config = lod)
 
+type file_format = Plain_text | Json | Txt_and_json
+
 type output =
   | Closed of string
-  | Open of string * out_channel * Format.formatter
+  | Open of file_format * string * out_channel * Format.formatter
+  | Not_needed
+
+type output_files = {mutable txt : output; mutable json : output}
 
 type auto_writer_state = {
   mutable profiler_state : state;
-  mutable output : output;
+  mutable output : output_files;
+  mutable slot_size : float;
   time : time;
 }
 
 type (_, _) Profiler.kind +=
-  | Auto_write_to_file : (string * lod, auto_writer_state) Profiler.kind
-
-type file_format = Plain_text | Json
+  | Auto_write_to_file : (string * lod * int, auto_writer_state) Profiler.kind
 
 let make_driver ~file_format =
   (module struct
     type nonrec state = auto_writer_state
 
-    type config = string * lod
+    type config = string * lod * int
 
     let file_format = file_format
 
     let kind = Auto_write_to_file
 
-    let create (fn, lod) =
-      {profiler_state = empty lod; time = time (); output = Closed fn}
+    let create (fn, lod, slot_size) =
+      let txt =
+        match file_format with
+        | Plain_text | Txt_and_json -> Closed fn
+        | Json -> Not_needed
+      in
+      let json =
+        match file_format with
+        | Json | Txt_and_json -> Closed (fn ^ ".json")
+        | Plain_text -> Not_needed
+      in
+      {
+        profiler_state = empty lod;
+        time = time ();
+        output = {txt; json};
+        slot_size = float_of_int slot_size;
+      }
 
     let time _ = time ()
 
@@ -374,21 +376,26 @@ let make_driver ~file_format =
             Data_encoding.Json.construct Profiler.report_encoding report
           in
           Data_encoding.Json.pp formatter encoded_report
+      | Txt_and_json -> ()
 
     let may_write ({time = t0; output; _} as state) =
       match report state with
       | None -> ()
       | Some report ->
-          let ppf =
+          let write_output ff output =
             match output with
-            | Open (_, _, ppf) -> ppf
+            | Open (_, _, _, ppf) ->
+                writer_of ff ppf report t0 ;
+                output
             | Closed fn ->
                 let fp = open_out fn in
                 let ppf = Format.formatter_of_out_channel fp in
-                state.output <- Open (fn, fp, ppf) ;
-                ppf
+                writer_of ff ppf report t0 ;
+                Open (ff, fn, fp, ppf)
+            | Not_needed -> output
           in
-          writer_of file_format ppf report t0
+          output.txt <- write_output Plain_text output.txt ;
+          output.json <- write_output Json output.json
 
     let inc state report =
       state.profiler_state <- inc state.profiler_state report ;
@@ -410,15 +417,74 @@ let make_driver ~file_format =
       state.profiler_state <- stop profiler_state ;
       may_write state
 
-    let close ({output; _} as state) =
+    let close_output output =
       match output with
-      | Open (fn, fp, _) ->
+      | Open (_, fn, fp, _) ->
           close_out fp ;
-          state.output <- Closed fn
-      | Closed _ -> ()
+          Closed fn
+      | Closed _ | Not_needed -> output
+
+    let close ({output = {txt; json}; _} as state) =
+      state.output.txt <- close_output txt ;
+      state.output.json <- close_output json
   end : DRIVER
-    with type config = string * lod)
+    with type config = string * lod * int)
 
 let auto_write_to_txt_file = make_driver ~file_format:Plain_text
 
 let auto_write_to_json_file = make_driver ~file_format:Json
+
+let auto_write_to_txt_and_json_file = make_driver ~file_format:Txt_and_json
+
+let auto_write_to_file file_format = make_driver ~file_format
+
+let get_mode mode =
+  match mode with
+  | "detailed" -> Some Profiler.Detailed
+  | "verbose" -> Some Profiler.Verbose
+  | "true" | "on" | "yes" | "terse" -> Some Profiler.Terse
+  | _ -> None
+
+let get_file_format file_format =
+  match file_format with
+  | "txt" -> Some Plain_text
+  | "json" -> Some Json
+  | "txt_and_json" -> Some Txt_and_json
+  | _ -> None
+
+let parse_profiling_config config_line default_dir =
+  let default_file_format = Txt_and_json in
+  let default_slot_size = 1000 in
+  let empty_config =
+    (None, default_file_format, default_slot_size, default_dir)
+  in
+  let l = String.split_on_char ':' (String.lowercase_ascii config_line) in
+  match l with
+  | [] -> empty_config
+  | mode :: rest_of_mode -> (
+      match get_mode mode with
+      | None -> empty_config
+      | Some mode ->
+          let res_file_format, rest_of_ff =
+            match rest_of_mode with
+            | [] -> (default_file_format, [])
+            | file_format :: rest_of_ff -> (
+                match get_file_format file_format with
+                | None -> (default_file_format, rest_of_mode)
+                | Some ff -> (ff, rest_of_ff))
+          in
+          let slot_size, rest_of_slot_size =
+            match rest_of_ff with
+            | [] -> (default_slot_size, [])
+            | slot_size :: rest_of_slot_size -> (
+                match int_of_string_opt slot_size with
+                | None -> (default_slot_size, rest_of_ff)
+                | Some slot_size -> (slot_size, rest_of_slot_size))
+          in
+          let path =
+            match rest_of_slot_size with
+            | [] -> default_dir
+            | "" :: [] -> default_dir
+            | path -> String.concat "." path
+          in
+          (Some mode, res_file_format, slot_size, path))

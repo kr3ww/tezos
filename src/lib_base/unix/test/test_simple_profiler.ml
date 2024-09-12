@@ -244,12 +244,106 @@ let test_profiler_actions profiler =
   in
   Lwt_main.run (main ())
 
+let parse_res_to_string (lod : Profiler.lod option)
+    (file_format : Simple_profiler.file_format) (slot_size : int)
+    (path : string) : string =
+  let s_lod : string option =
+    match lod with
+    | Some Profiler.Detailed -> Some "detailed"
+    | Some Profiler.Verbose -> Some "verbose"
+    | Some Profiler.Terse -> Some "terse"
+    | None -> None
+  in
+  match s_lod with
+  | None -> "{no_lod}"
+  | Some s_lod ->
+      let s_file_format =
+        match file_format with
+        | Plain_text -> "txt"
+        | Json -> "json"
+        | Txt_and_json -> "txt_and_json"
+      in
+      Format.asprintf "{%s %s %d %s}" s_lod s_file_format slot_size path
+
+let test_parse_profiling_config () =
+  let open Simple_profiler in
+  let default_dir = "my_dir" in
+  Log.info "\nTEST: test_parse_profiling_config\n" ;
+  let run_test (test_name : string) (config_line : string)
+      (exp_lod : Profiler.lod option)
+      (exp_file_format : Simple_profiler.file_format) (exp_slot_size : int)
+      (exp_path : string) =
+    let res_lod, res_file_format, res_slot_size, res_path =
+      parse_profiling_config config_line default_dir
+    in
+    Log.info "%20s : {%s} %s" "config" config_line default_dir ;
+    Log.info
+      "%20s : %s"
+      "expected"
+      (parse_res_to_string exp_lod exp_file_format exp_slot_size exp_path) ;
+    Log.info
+      "%20s : %s\n"
+      test_name
+      (parse_res_to_string res_lod res_file_format res_slot_size res_path) ;
+    Check.(
+      (parse_res_to_string res_lod res_file_format res_slot_size res_path
+      = parse_res_to_string exp_lod exp_file_format exp_slot_size exp_path)
+        string
+        ~error_msg:(Printf.sprintf "%s: Expected %%R, got %%L" test_name)
+        ~__LOC__)
+  in
+  let lod_detailed = Some Profiler.Detailed in
+  let lod_terse = Some Profiler.Terse in
+  run_test "empty" "" None Plain_text 0 "" ;
+  run_test
+    "full"
+    "YES:txt:999:/my/path/here"
+    lod_terse
+    Plain_text
+    999
+    "/my/path/here" ;
+  run_test
+    "lod_path"
+    "YES:/my/path/here"
+    lod_terse
+    Txt_and_json
+    1000
+    "/my/path/here" ;
+  run_test
+    "lod_ff_path"
+    "detailed:txt:/my/path/here"
+    lod_detailed
+    Plain_text
+    1000
+    "/my/path/here" ;
+  run_test
+    "lod_ss_path"
+    "detailed:999:/my/path/here"
+    lod_detailed
+    Txt_and_json
+    999
+    "/my/path/here" ;
+  run_test "ff_ss_path" "txt:999:/my/path/here" None Plain_text 0 "" ;
+  run_test "ff" "txt" None Plain_text 0 "" ;
+  run_test "ss" "999" None Plain_text 0 "" ;
+  run_test "lod" "terse" lod_terse Txt_and_json 1000 default_dir ;
+  run_test "path" "/my/path/here" None Plain_text 0 ""
+
+let () =
+  Tezt_core.Test.register
+    ~__FILE__
+    ~title:"Simple profiler: parse profiling config"
+    ~tags:["unix"; "profiler"]
+  @@ fun () ->
+  test_parse_profiling_config () ;
+  Tezt_core.Base.unit
+
 let get_profiler file_name =
   let profiler = unplugged () in
   let test_profiler_instance =
     Profiler.instance
-      Tezos_base_unix.Simple_profiler.auto_write_to_txt_file
-      (file_name, Profiler.Detailed)
+      Tezos_base_unix.Simple_profiler.auto_write_to_txt_and_json_file
+      (file_name, Profiler.Detailed, 10)
   in
   plug profiler test_profiler_instance ;
   profiler
@@ -258,12 +352,17 @@ let run_test_with_profiler test_name test_fn =
   let file_name =
     Temp.file ("output_test_simple_profiling_" ^ test_name ^ ".txt")
   in
+  let json_file =
+    Temp.file ("output_test_simple_profiling_" ^ test_name ^ ".txt.json")
+  in
   let profiler = get_profiler file_name in
 
   test_fn profiler ;
   Log.info "\nProfiling result for %s" test_name ;
   Log.info "==================================" ;
-  check_file_content file_name
+  check_file_content file_name ;
+  Log.info "==================================" ;
+  Log.info "JSON log: %s" json_file
 
 let () =
   Tezt_core.Regression.register

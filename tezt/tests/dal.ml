@@ -6939,7 +6939,7 @@ let dal_crypto_benchmark () =
     | Info | Debug -> "/dev/stdout"
     | _ -> Temp.file "/dev/null"
   in
-  let instance = Profiler.instance driver (file, Verbose) in
+  let instance = Profiler.instance driver (file, Verbose, 1000) in
   Profiler.plug Profiler.main instance ;
   let ( let*? ) x f =
     match x with

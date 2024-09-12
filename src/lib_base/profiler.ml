@@ -1,25 +1,8 @@
 (*****************************************************************************)
 (*                                                                           *)
-(* Open Source License                                                       *)
+(* SPDX-License-Identifier: MIT                                              *)
 (* Copyright (c) 2023 Nomadic Labs, <contact@nomadic-labs.com>               *)
-(*                                                                           *)
-(* Permission is hereby granted, free of charge, to any person obtaining a   *)
-(* copy of this software and associated documentation files (the "Software"),*)
-(* to deal in the Software without restriction, including without limitation *)
-(* the rights to use, copy, modify, merge, publish, distribute, sublicense,  *)
-(* and/or sell copies of the Software, and to permit persons to whom the     *)
-(* Software is furnished to do so, subject to the following conditions:      *)
-(*                                                                           *)
-(* The above copyright notice and this permission notice shall be included   *)
-(* in all copies or substantial portions of the Software.                    *)
-(*                                                                           *)
-(* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR*)
-(* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,  *)
-(* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL   *)
-(* THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER*)
-(* LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING   *)
-(* FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER       *)
-(* DEALINGS IN THE SOFTWARE.                                                 *)
+(* Copyright (c) 2024 Trilitech <contact@trili.tech>                         *)
 (*                                                                           *)
 (*****************************************************************************)
 
@@ -58,7 +41,21 @@ and report = {
   recorded : (string * seq_item) list;
 }
 
+let wall_clock_encoding =
+  let open Data_encoding in
+  conv
+    (fun wall -> WithExceptions.Option.get ~loc:__LOC__ (Ptime.of_float_s wall))
+    (fun s -> Ptime.to_float_s s)
+    Time.System.encoding
+
 let time_encoding =
+  let open Data_encoding in
+  conv
+    (fun {wall; cpu} -> (wall, cpu))
+    (fun (wall, cpu) -> {wall; cpu})
+    (obj2 (req "wall" wall_clock_encoding) (req "cpu" float))
+
+let time_diff_encoding =
   let open Data_encoding in
   conv
     (fun {wall; cpu} -> (wall, cpu))
@@ -67,7 +64,7 @@ let time_encoding =
 
 let span_encoding =
   let open Data_encoding in
-  conv (fun (Span t) -> t) (fun t -> Span t) time_encoding
+  conv (fun (Span t) -> t) (fun t -> Span t) time_diff_encoding
 
 let lod_encoding =
   let open Data_encoding in
