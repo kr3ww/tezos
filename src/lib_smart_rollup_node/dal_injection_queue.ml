@@ -209,10 +209,14 @@ let on_register state ~message : unit tzresult Lwt.t =
   return_unit
 
 let on_produce_dal_slots state =
-  let open Lwt_result_syntax in
-  match Pending_messages.take state.pending_messages with
-  | None -> return_unit
-  | Some (message, ()) -> inject_slot state ~slot_content:message
+  let messages =
+    Pending_messages.take_at_most
+      state.pending_messages
+      (Queue.length state.dal_slot_indices)
+  in
+  List.iter_es
+    (fun (message, ()) -> inject_slot state ~slot_content:message)
+    messages
 
 let on_set_dal_slot_indices state idx =
   let open Lwt_result_syntax in
