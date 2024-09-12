@@ -168,7 +168,23 @@ let test_chunked_blueprints_on_dal =
      has been read correctly. *)
   let* () =
     bake_until_sync ~__LOC__ ~sc_rollup_node ~client ~sequencer ~proxy ()
+  and* _smart_rollup_address, signals =
+    Evm_node.wait_for_signal_signed sequencer
   in
+  (* We check that more than one slot has been used for a same L1 level. *)
+  let module ML = Map.Make (Int) in
+  let m =
+    List.fold_left
+      (fun acc (slot_index, published_level) ->
+        ML.add published_level slot_index acc)
+      ML.empty
+      signals
+  in
+  let more_than_one_slot = ML.exists (fun _ nb_slots -> nb_slots > 1) m in
+  Check.(
+    is_true
+      more_than_one_slot
+      ~error_msg:"No more than one DAL slot has been used for a same L1 level") ;
   Check.(
     (!number_of_blueprints_sent_to_inbox = 0)
       int
