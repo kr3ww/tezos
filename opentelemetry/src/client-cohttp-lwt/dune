@@ -1,0 +1,15 @@
+; This file was automatically generated, do not edit.
+; Edit file manifest/main.ml instead.
+
+(library
+ (name opentelemetry_client_cohttp_lwt)
+ (public_name octez-libs.opentelemetry-client-cohttp-lwt)
+ (instrumentation (backend bisect_ppx))
+ (libraries
+  cohttp
+  octez-libs.cohttp-lwt
+  octez-libs.cohttp-lwt-unix
+  lwt_ppx
+  mtime
+  opentelemetry)
+ (preprocess (pps lwt_ppx)))

@@ -14,6 +14,7 @@ open Product_data_encoding
 open Product_prometheus
 open Product_resto
 open Product_cohttp
+open Product_opentelemetry
 
 include Product (struct
   let name = "octez"
@@ -41,7 +42,8 @@ include Product (struct
       "rust-toolchain";
     ]
     @ Product_data_encoding.product_source @ Product_cohttp.product_source
-    @ Product_prometheus.product_source @ Product_resto.product_source
+    @ Product_opentelemetry.product_source @ Product_prometheus.product_source
+    @ Product_resto.product_source
 end)
 
 module String_set = Set.Make (String)
@@ -119,6 +121,14 @@ let () =
     registered_octez_libs
     ~target:"!module-Cohttp"
     ~text:"Cohttp"
+
+(* Back-register the cohttp library which is currently maintained as its
+         own product but still attached to octez-libs. *)
+let () =
+  Sub_lib.add_doc_link
+    registered_octez_libs
+    ~target:"!module-OpenTelemetry_client_cohttp_lwt"
+    ~text:"Opentelemetry_client_cohttp_lwt"
 
 (* Back-register the prometheus library which is currently maintained as its
          own product but still attached to octez-libs. *)
@@ -1770,8 +1780,6 @@ let octez_base =
         octez_version;
         octez_stdlib |> open_;
         octez_crypto;
-        trace;
-        opentelemetry;
         data_encoding |> open_;
         octez_error_monad_legacy |> open_;
         octez_error_monad |> open_ |> open_ ~m:"TzLwtreslib";
@@ -1808,6 +1816,9 @@ let octez_base_unix =
         octez_hacl;
         octez_stdlib |> open_;
         octez_stdlib_unix |> open_;
+        trace;
+        opentelemetry;
+        opentelemetry_client_cohttp_lwt;
         data_encoding |> open_;
         uri;
         octez_event_logging |> open_;

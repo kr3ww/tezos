@@ -12,9 +12,13 @@
   octez-libs.hacl
   octez-libs.stdlib
   octez-libs.stdlib-unix
+  trace
+  opentelemetry
+  octez-libs.opentelemetry-client-cohttp-lwt
   octez-libs.data-encoding
   uri
   octez-libs.event-logging
+  octez-libs.cohttp-lwt-unix
   lwt-exit)
  (inline_tests (flags -verbose) (modes native))
  (preprocess (pps ppx_expect))
