@@ -627,7 +627,7 @@ let jobs pipeline_type =
           "eval $(opam env)";
           "make octez";
         ]
-      |> enable_cargo_cache |> enable_sccache
+      |> enable_cargo_cache |> enable_sccache |> enable_dune_cache
     in
     [
       job_build_arm64_release;
