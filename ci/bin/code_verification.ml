@@ -504,14 +504,21 @@ let jobs pipeline_type =
       ~rules:(make_rules ~changes:changeset_octez ())
       ()
   in
-  (* 'oc.build_x86_64-exp-dev-extra' builds the developer and experimental
-     executables, as well as the tezt test suite used by the subsequent
-     'tezt' jobs and TPS evaluation tool. *)
+  (* cache only used for current pipeline
+     - currently consumed by oc:unit_test and snapshot
+     - not artifact because too big
+  *)
+  (* TODO make a cache for the job - consumed by the job itself and the two other jobs
+   *)
   let build_cache_key =
     "dune-build-cache-" ^ Gitlab_ci.Predefined_vars.(show ci_pipeline_id)
   in
   let job_build_x86_64_exp_dev_extra =
     job_build_dynamic_binaries
+    (* TODO mv to ~description in job below
+       'oc.build_x86_64-exp-dev-extra' builds the developer and experimental
+       executables, as well as the tezt test suite used by the subsequent
+       'tezt' jobs and TPS evaluation tool. *)
       ~__POS__
       ~arch:Amd64
       ~dependencies:dependencies_needs_start
