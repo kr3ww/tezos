@@ -3,25 +3,24 @@
 
 (executable
  (name main_agnostic_baker)
- (public_name octez-agnestic-baker)
+ (public_name octez-agnostic-baker)
  (package octez-agnostic-baker)
  (instrumentation (backend bisect_ppx))
  (libraries
   octez-libs.base
   octez-libs.base.unix
   octez-libs.clic
+  octez-libs.rpc
+  octez-libs.rpc-http
+  octez-libs.rpc-http-client-unix
   octez-libs.rpc-http-client
   octez-libs.stdlib-unix
   octez-shell-libs.shell-services
   octez-shell-libs.client-base
-  octez-shell-libs.client-commands
-  octez-shell-libs.mockup-commands
-  octez-shell-libs.proxy
+  octez-proto-libs.protocol-environment
   octez-shell-libs.client-base-unix
-  octez-shell-libs.signer-backends.unix
+  tezos-baker-config
   uri
-  octez-protocol-020-PsParisC-libs.baking-commands.registration
-  octez-protocol-021-PsquebeC-libs.baking-commands.registration
   (select void_for_linking-octez-protocol-alpha-libs-baking-commands-registration from
    (octez-protocol-alpha-libs.baking-commands.registration -> void_for_linking-octez-protocol-alpha-libs-baking-commands-registration.empty)
    (-> void_for_linking-octez-protocol-alpha-libs-baking-commands-registration.empty)))
@@ -33,13 +32,14 @@
  (flags
   (:standard)
   -open Tezos_base.TzPervasives
+  -open Tezos_rpc_http
+  -open Tezos_rpc_http_client_unix
   -open Tezos_rpc_http_client
   -open Tezos_stdlib_unix
   -open Tezos_shell_services
   -open Tezos_client_base
-  -open Tezos_client_commands
-  -open Tezos_mockup_commands
-  -open Tezos_client_base_unix))
+  -open Tezos_client_base_unix
+  -open Tezos_baker_config))
 
 (rule
  (action

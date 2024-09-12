@@ -4163,6 +4163,21 @@ let _octez_client_base_unix_tests =
         alcotezt;
       ]
 
+let octez_baker_config =
+  public_lib
+    "tezos-baker-config"
+    ~path:"src/lib_baker_config"
+    ~opam:"tezos-baker-config"
+    ~synopsis:"Tezos: `tezos-baker-confg` services"
+    ~deps:
+      [
+        octez_base |> open_ ~m:"TzPervasives" |> open_;
+        octez_client_base |> open_;
+        (* octez_client_commands |> open_; *)
+        octez_client_base_unix |> open_;
+      ]
+    ~linkall:true
+
 let octez_benchmark =
   public_lib
     "tezos-benchmark"
@@ -6318,6 +6333,7 @@ let hash = Protocol.hash
             octez_rpc_http |> open_;
             octez_crypto_dal |> open_;
             octez_dal_node_services |> if_ N.(number >= 017);
+            octez_baker_config |> open_;
             lwt_canceler;
             lwt_exit;
             uri;
@@ -7634,10 +7650,11 @@ let _octez_agnostic_baker =
       in
       if is_optional then List.map optional targets else targets
     in
-    List.map deps_for_protocol Protocol.all |> List.flatten
+    List.map deps_for_protocol (* Protocol.all *) [Protocol.alpha]
+    |> List.flatten
   in
   public_exes
-    ["octez-agnestic-baker"]
+    ["octez-agnostic-baker"]
     ~path:"src/bin_agnostic_baker"
     ~internal_names:["main_agnostic_baker"]
     ~opam:"octez-agnostic-baker"
@@ -7648,15 +7665,17 @@ let _octez_agnostic_baker =
          octez_base |> open_ ~m:"TzPervasives";
          octez_base_unix;
          octez_clic;
+         octez_rpc;
+         octez_rpc_http |> open_;
+         octez_rpc_http_client_unix |> open_;
          octez_rpc_http_client |> open_;
          octez_stdlib_unix |> open_;
          octez_shell_services |> open_;
          octez_client_base |> open_;
-         octez_client_commands |> open_;
-         octez_mockup_commands |> open_;
-         octez_proxy;
+         octez_protocol_environment;
+         (* octez_client_commands |> open_; *)
          octez_client_base_unix |> open_;
-         octez_signer_backends_unix;
+         octez_baker_config |> open_;
          uri;
        ]
       @ protocol_deps)

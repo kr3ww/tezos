@@ -378,6 +378,7 @@ let block_count_arg =
 
 let delegate_commands () : Protocol_client_context.full Tezos_clic.command list
     =
+  let () = Format.printf "%s@." __LOC__ in
   let open Lwt_result_syntax in
   let open Tezos_clic in
   let group =
@@ -757,6 +758,7 @@ let run_baker
     delegates
 
 let baker_commands () : Protocol_client_context.full Tezos_clic.command list =
+  let () = Format.printf "%s@." __LOC__ in
   let open Tezos_clic in
   let group =
     {

@@ -26,6 +26,7 @@
   octez-libs.rpc-http
   octez-libs.crypto-dal
   tezos-dal-node-services
+  tezos-baker-config
   lwt-canceler
   lwt-exit
   uri)
@@ -45,7 +46,8 @@
   -open Tezos_context
   -open Tezos_context_ops
   -open Tezos_rpc_http
-  -open Tezos_crypto_dal)
+  -open Tezos_crypto_dal
+  -open Tezos_baker_config)
  (modules (:standard \ Baking_commands Baking_commands_registration)))
 
 (library

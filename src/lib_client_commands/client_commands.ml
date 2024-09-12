@@ -36,7 +36,7 @@ let versions = Protocol_hash.Table.create 7
 let get_versions () = Protocol_hash.Table.to_seq versions
 
 let register name commands =
-  let () = Format.printf "%s@." __LOC__ in
+  let () = Format.printf "%s %a@." __LOC__ Protocol_hash.pp name in
   let previous =
     Option.value ~default:(fun _network_opt -> [])
     @@ Protocol_hash.Table.find versions name

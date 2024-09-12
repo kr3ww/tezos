@@ -24,6 +24,11 @@
 (*****************************************************************************)
 
 let () =
+  ( Tezos_baker_config.Baker_commands.register Protocol.hash @@ fun _network ->
+    let cmds = Baking_commands.baker_commands () in
+    List.map
+      (Tezos_clic.map_command (new Protocol_client_context.wrap_full))
+      cmds ) ;
   Client_commands.register Protocol.hash @@ fun _network ->
   List.map (Tezos_clic.map_command (new Protocol_client_context.wrap_full))
   @@ Baking_commands.delegate_commands ()

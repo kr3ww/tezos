@@ -21,6 +21,7 @@ depends: [
   "octez-proto-libs" { = version }
   "octez-version" { = version }
   "tezos-dal-node-services" { = version }
+  "tezos-baker-config" { = version }
   "lwt-canceler" { >= "0.3" & < "0.4" }
   "lwt-exit"
   "octez-protocol-compiler" { = version }

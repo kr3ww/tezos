@@ -87,6 +87,7 @@
 (package (name octez-teztale))
 (package (name octez-version))
 (package (name octogram))
+(package (name tezos-baker-config))
 (package (name tezos-benchmark))
 (package (name tezos-benchmark-020-PsParisC))
 (package (name tezos-benchmark-021-PsquebeC))

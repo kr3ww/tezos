@@ -47,7 +47,7 @@ octez-protocol-021-PsquebeC-libs	all	2
 octez-protocol-alpha-libs	all	2
 octez-protocol-compiler	exec	6
 octez-riscv-api	all	7
-octez-riscv-pvm	all	6
+octez-riscv-pvm	all	7
 octez-rpc-process	all	4
 octez-rust-deps	all	7
 octez-shell-libs	all	6
@@ -64,6 +64,7 @@ octez-smart-rollup-wasm-debugger	exec	1
 octez-smart-rollup-wasm-debugger-lib	all	2
 octez-smart-rollup-wasm-debugger-plugin	all	7
 octez-version	exec	7
+tezos-baker-config	all	4
 tezos-benchmark	all	7
 tezos-client-demo-counter	all	4
 tezos-client-genesis	all	4
@@ -75,7 +76,7 @@ tezos-dal-node-services	all	7
 tezos-openapi	all	7
 tezos-protocol-000-Ps9mPmXa	all	4
 tezos-protocol-001-PtCJ7pwo	all	4
-tezos-protocol-002-PsYLVpVv	all	4
+tezos-protocol-002-PsYLVpVv	all	5
 tezos-protocol-003-PsddFKi3	all	5
 tezos-protocol-004-Pt24m4xi	all	5
 tezos-protocol-005-PsBABY5H	all	5
@@ -90,7 +91,7 @@ tezos-protocol-011-PtHangz2	all	5
 tezos-protocol-012-Psithaca	all	5
 tezos-protocol-013-PtJakart	all	5
 tezos-protocol-014-PtKathma	all	5
-tezos-protocol-015-PtLimaPt	all	5
+tezos-protocol-015-PtLimaPt	all	6
 tezos-protocol-016-PtMumbai	all	6
 tezos-protocol-017-PtNairob	all	6
 tezos-protocol-018-Proxford	all	6
