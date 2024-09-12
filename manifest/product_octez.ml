@@ -1770,6 +1770,8 @@ let octez_base =
         octez_version;
         octez_stdlib |> open_;
         octez_crypto;
+        trace;
+        opentelemetry;
         data_encoding |> open_;
         octez_error_monad_legacy |> open_;
         octez_error_monad |> open_ |> open_ ~m:"TzLwtreslib";
@@ -1809,6 +1811,7 @@ let octez_base_unix =
         data_encoding |> open_;
         uri;
         octez_event_logging |> open_;
+        cohttp_lwt_unix;
         lwt_exit;
       ]
     ~inline_tests:ppx_expect

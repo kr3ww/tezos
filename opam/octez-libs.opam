@@ -61,6 +61,8 @@ depends: [
   "progress" { >= "0.1.0" }
   "camlp-streams" { >= "5.0.1" }
   "uutf"
+  "trace"
+  "opentelemetry"
   "lwt-exit"
   "ppxlib"
   "bheap" { >= "2.0.0" }

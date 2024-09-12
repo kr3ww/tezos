@@ -183,6 +183,8 @@ let ocplib_endian_bigstring =
 let ocplib_ocamlres =
   external_lib ~opam:"ocp-ocamlres" "ocplib-ocamlres" V.(at_least "0.4")
 
+let opentelemetry = external_lib "opentelemetry" V.True
+
 let optint = external_lib "optint" V.True
 
 let ppx_expect = inline_tests_backend (external_lib "ppx_expect" V.True)
@@ -259,6 +261,8 @@ let tezos_sapling_parameters =
   opam_only ~can_vendor:false "tezos-sapling-parameters" V.(at_least "1.1.0")
 
 let tls_lwt = external_lib "tls-lwt" V.(at_least "0.16.0")
+
+let trace = external_lib "trace" V.True
 
 let unix = external_lib ~opam:"base-unix" "unix" V.True
 
