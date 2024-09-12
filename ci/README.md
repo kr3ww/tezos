@@ -27,7 +27,7 @@ To see all available targets, run:
 
 To call the underlying generator binary, call
 
-    dune exec bin/ci/main.exe
+    dune exec ci/bin/main.exe
 
 If you do not have an OCaml environment installed, then you can
 regenerate the configuration through Docker, with the following
@@ -41,4 +41,4 @@ required prerequisites installed.
 
 For more information, see
 
-    dune exec bin/ci/main.exe -- --help
+    dune exec ci/bin/main.exe -- --help
