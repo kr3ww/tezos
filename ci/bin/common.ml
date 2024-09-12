@@ -785,7 +785,7 @@ let job_build_static_binaries ~__POS__ ~arch
       @ version_executable)
     ~artifacts
     ["./scripts/ci/build_static_binaries.sh"]
-  |> enable_cargo_cache |> enable_sccache
+  |> enable_cargo_cache |> enable_sccache (* |> enable_dune_cache *)
 
 (** Type of Docker build jobs.
 

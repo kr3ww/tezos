@@ -564,6 +564,7 @@ let jobs pipeline_type =
       ~dependencies:dependencies_needs_start
       ~rules:(make_rules ~changes:changeset_octez ())
       ()
+    |> enable_dune_cache
   in
 
   (* Build jobs *)

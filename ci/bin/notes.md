@@ -1,0 +1,1 @@
+- dune cache enable oc.build:static-x86_64-linux-binaries in code_verification pipelines only, to enable it for all pipelines, modify common.ml instead
