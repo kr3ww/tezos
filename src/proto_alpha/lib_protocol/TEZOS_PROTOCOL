@@ -40,6 +40,7 @@
         "Issuance_bonus_repr",
         "Constants_parametric_repr",
         "Constants_parametric_previous_repr",
+        "Constants_parametric_migration",
         "Constants_repr",
         "Fitness_repr",
         "Level_repr",
