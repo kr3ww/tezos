@@ -2,8 +2,8 @@
 - DONE build_octez_source: enable dune cache
 - DONE oc.build:static-x86_64-linux-binaries: enable dune cache
   - in code_verification pipelines only, to enable it for all pipelines, modify common.ml instead
-- TODO oc.build_arm64-exp-dev-extra
-- TODO oc.build_arm64-released
+- DONE oc.build_arm64-exp-dev-extra: cargo sccache already enabled DONE enable dune
+- DONE oc.build_arm64-released: same as oc.build_arm64-exp-dev-extra
 - CANCEL oc.build_dsn_node: sccache and cargo cache already enabled, no need for dune cache as uses Images.rust_toolchain
 - CANCEL oc.build_kernels: same as oc.build_dsn_node
 - TODO oc.build_x86_64-exp-dev-extra

@@ -530,10 +530,10 @@ let jobs pipeline_type =
 
   let build_arm_rules = make_rules ~label:"ci--arm64" ~manual:Yes () in
   let job_build_arm64_release : Tezos_ci.tezos_job =
-    job_build_arm64_release ~rules:build_arm_rules ()
+    job_build_arm64_release ~rules:build_arm_rules () |> enable_dune_cache
   in
   let job_build_arm64_exp_dev_extra : Tezos_ci.tezos_job =
-    job_build_arm64_exp_dev_extra ~rules:build_arm_rules ()
+    job_build_arm64_exp_dev_extra ~rules:build_arm_rules () |> enable_dune_cache
   in
   let job_build_kernels =
     job_build_kernels
