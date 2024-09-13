@@ -529,7 +529,7 @@ let jobs pipeline_type =
     |> enable_dune_cache ~key:build_cache_key ~policy:Push
   in
 
-  let build_arm_rules = make_rules ~label:"ci--arm64" ~manual:Yes () in
+  let build_arm_rules = make_rules ~label:"ci--arm64" ~manual:No () in
   let job_build_arm64_release : Tezos_ci.tezos_job =
     job_build_arm64_release ~rules:build_arm_rules () |> enable_dune_cache
   in
