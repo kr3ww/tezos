@@ -92,11 +92,6 @@ oc.build_arm64-released:
   stage: build
   tags:
   - gcp_arm64
-  rules:
-  - if: $CI_MERGE_REQUEST_LABELS =~ /(?:^|,)ci--arm64(?:$|,)/
-    when: on_success
-  - when: manual
-    allow_failure: true
   dependencies:
   - oc.docker:ci:arm64
   timeout: 60 minutes
@@ -147,11 +142,6 @@ oc.build_arm64-exp-dev-extra:
   stage: build
   tags:
   - gcp_arm64
-  rules:
-  - if: $CI_MERGE_REQUEST_LABELS =~ /(?:^|,)ci--arm64(?:$|,)/
-    when: on_success
-  - when: manual
-    allow_failure: true
   dependencies:
   - oc.docker:ci:arm64
   timeout: 60 minutes

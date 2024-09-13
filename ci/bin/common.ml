@@ -785,7 +785,7 @@ let job_build_static_binaries ~__POS__ ~arch
       @ version_executable)
     ~artifacts
     ["./scripts/ci/build_static_binaries.sh"]
-  |> enable_cargo_cache |> enable_sccache (* |> enable_dune_cache *)
+  |> enable_cargo_cache |> enable_sccache
 
 (** Type of Docker build jobs.
 
@@ -1086,7 +1086,6 @@ let job_build_dynamic_binaries ?rules ~__POS__ ~arch ?(release = false)
       ~artifacts
       ["./scripts/ci/build_full_unreleased.sh"]
     |> enable_cargo_cache |> enable_sccache
-    (* |> enable_dune_cache (\* ~key:build_cache_key ~policy:Push *\) *)
   in
   (* Disable coverage for arm64 *)
   if arch = Amd64 then enable_coverage_instrumentation job else job
@@ -1103,7 +1102,7 @@ let job_build_kernels ?rules () : tezos_job =
   job
     ~__POS__
     ~name:"oc.build_kernels"
-    ~image:Images.rust_toolchain (* no need to add dune cache *)
+    ~image:Images.rust_toolchain
     ~stage:Stages.build
     ?rules
     [
@@ -1136,7 +1135,7 @@ let job_build_dsn_node ?rules () : tezos_job =
   job
     ~__POS__
     ~name:"oc.build_dsn_node"
-    ~image:Images.rust_toolchain (* no need to add dune cache *)
+    ~image:Images.rust_toolchain
     ~stage:Stages.build
     ?rules
     ["make -f etherlink.mk octez-dsn-node"]

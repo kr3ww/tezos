@@ -73,8 +73,6 @@ oc.build_arm64-released:
   stage: build
   tags:
   - gcp_arm64
-  rules:
-  - when: always
   dependencies:
   - oc.docker:ci:arm64
   timeout: 60 minutes
@@ -125,8 +123,6 @@ oc.build_arm64-exp-dev-extra:
   stage: build
   tags:
   - gcp_arm64
-  rules:
-  - when: always
   dependencies:
   - oc.docker:ci:arm64
   timeout: 60 minutes
