@@ -751,9 +751,6 @@ build_octez_source:
   stage: build
   tags:
   - gcp
-  rules:
-  - when: manual
-    allow_failure: true
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes

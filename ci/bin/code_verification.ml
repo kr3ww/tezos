@@ -618,7 +618,6 @@ let jobs pipeline_type =
         ~__POS__
         ~stage:Stages.build
         ~image:Images.CI.build
-        ~rules:(make_rules ~manual:Yes ())
         ~before_script:
           (before_script
              ~take_ownership:true
