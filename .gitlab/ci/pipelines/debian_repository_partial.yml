@@ -196,6 +196,7 @@ apt_repo_debian_current:
   timeout: 60 minutes
   before_script:
   - . ./scripts/version.sh
+  - . ./scripts/ci/disable-rust-warnings.sh
   - ./scripts/ci/prepare-apt-repo.sh
   script:
   - ./scripts/ci/create_debian_repo.sh debian bookworm
@@ -217,6 +218,7 @@ apt_repo_debian:
   timeout: 60 minutes
   before_script:
   - . ./scripts/version.sh
+  - . ./scripts/ci/disable-rust-warnings.sh
   - ./scripts/ci/prepare-apt-repo.sh
   script:
   - ./scripts/ci/create_debian_repo.sh debian bookworm
@@ -237,6 +239,7 @@ oc.lintian_debian:
   timeout: 60 minutes
   before_script:
   - . ./scripts/version.sh
+  - . ./scripts/ci/disable-rust-warnings.sh
   - export DEBIAN_FRONTEND=noninteractive
   - apt-get update
   - apt-get install lintian -y

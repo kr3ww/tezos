@@ -74,6 +74,7 @@ oc.build:static-x86_64-linux-binaries:
   before_script:
   - ./scripts/ci/take_ownership.sh
   - eval $(opam env)
+  - . ./scripts/ci/disable-rust-warnings.sh
   - . ./scripts/ci/sccache-start.sh
   script:
   - ./scripts/ci/build_static_binaries.sh
@@ -111,6 +112,7 @@ oc.build:static-arm64-linux-binaries:
   before_script:
   - ./scripts/ci/take_ownership.sh
   - eval $(opam env)
+  - . ./scripts/ci/disable-rust-warnings.sh
   - . ./scripts/ci/sccache-start.sh
   script:
   - ./scripts/ci/build_static_binaries.sh
@@ -182,6 +184,7 @@ oc.build:rpm:amd64:
   timeout: 75 minutes
   before_script:
   - . ./scripts/version.sh
+  - . ./scripts/ci/disable-rust-warnings.sh
   - ./scripts/ci/bin_packages_rpm_dependencies.sh
   script:
   - wget https://sh.rustup.rs/rustup-init.sh
@@ -460,6 +463,7 @@ apt_repo_debian_current:
   timeout: 60 minutes
   before_script:
   - . ./scripts/version.sh
+  - . ./scripts/ci/disable-rust-warnings.sh
   - ./scripts/ci/prepare-apt-repo.sh
   script:
   - ./scripts/ci/create_debian_repo.sh debian bookworm
@@ -481,6 +485,7 @@ apt_repo_debian:
   timeout: 60 minutes
   before_script:
   - . ./scripts/version.sh
+  - . ./scripts/ci/disable-rust-warnings.sh
   - ./scripts/ci/prepare-apt-repo.sh
   script:
   - ./scripts/ci/create_debian_repo.sh debian bookworm
@@ -659,6 +664,7 @@ apt_repo_ubuntu_current:
   timeout: 60 minutes
   before_script:
   - . ./scripts/version.sh
+  - . ./scripts/ci/disable-rust-warnings.sh
   - ./scripts/ci/prepare-apt-repo.sh
   script:
   - ./scripts/ci/create_debian_repo.sh ubuntu noble jammy
@@ -680,6 +686,7 @@ apt_repo_ubuntu:
   timeout: 60 minutes
   before_script:
   - . ./scripts/version.sh
+  - . ./scripts/ci/disable-rust-warnings.sh
   - ./scripts/ci/prepare-apt-repo.sh
   script:
   - ./scripts/ci/create_debian_repo.sh ubuntu noble jammy

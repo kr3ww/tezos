@@ -94,6 +94,7 @@ oc.build:static-x86_64-linux-binaries:
   before_script:
   - ./scripts/ci/take_ownership.sh
   - eval $(opam env)
+  - . ./scripts/ci/disable-rust-warnings.sh
   - . ./scripts/ci/sccache-start.sh
   script:
   - ./scripts/ci/build_static_binaries.sh
@@ -130,6 +131,7 @@ oc.build:static-arm64-linux-binaries:
   before_script:
   - ./scripts/ci/take_ownership.sh
   - eval $(opam env)
+  - . ./scripts/ci/disable-rust-warnings.sh
   - . ./scripts/ci/sccache-start.sh
   script:
   - ./scripts/ci/build_static_binaries.sh
@@ -168,6 +170,7 @@ oc.build_arm64-released:
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
   - eval $(opam env)
+  - . ./scripts/ci/disable-rust-warnings.sh
   - . ./scripts/ci/sccache-start.sh
   script:
   - ./scripts/ci/build_full_unreleased.sh
@@ -214,6 +217,7 @@ oc.build_arm64-exp-dev-extra:
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
   - eval $(opam env)
+  - . ./scripts/ci/disable-rust-warnings.sh
   - . ./scripts/ci/sccache-start.sh
   script:
   - ./scripts/ci/build_full_unreleased.sh
@@ -299,6 +303,7 @@ oc.unified_coverage:
   before_script:
   - . ./scripts/version.sh
   - eval $(opam env)
+  - . ./scripts/ci/disable-rust-warnings.sh
   script:
   - mkdir -p _coverage_report
   - dune exec scripts/ci/download_coverage/download.exe -- --from last-merged-pipeline
@@ -364,6 +369,7 @@ publish:documentation:
   before_script:
   - eval $(opam env)
   - . $HOME/.venv/bin/activate
+  - . ./scripts/ci/disable-rust-warnings.sh
   - echo "${CI_PK_GITLAB_DOC}" > ~/.ssh/id_ed25519
   - echo "${CI_KH}" > ~/.ssh/known_hosts
   - chmod 400 ~/.ssh/id_ed25519

@@ -71,6 +71,7 @@ oc.build:static-arm64-linux-binaries:
   before_script:
   - ./scripts/ci/take_ownership.sh
   - eval $(opam env)
+  - . ./scripts/ci/disable-rust-warnings.sh
   - . ./scripts/ci/sccache-start.sh
   script:
   - ./scripts/ci/build_static_binaries.sh
@@ -107,6 +108,7 @@ oc.build:static-x86_64-linux-binaries:
   before_script:
   - ./scripts/ci/take_ownership.sh
   - eval $(opam env)
+  - . ./scripts/ci/disable-rust-warnings.sh
   - . ./scripts/ci/sccache-start.sh
   script:
   - ./scripts/ci/build_static_binaries.sh

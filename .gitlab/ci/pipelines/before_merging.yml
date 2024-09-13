@@ -126,6 +126,7 @@ sanity_ci:
   before_script:
   - ./scripts/ci/take_ownership.sh
   - eval $(opam env)
+  - . ./scripts/ci/disable-rust-warnings.sh
   script:
   - make -C manifest check
   - ./scripts/lint.sh --check-gitlab-ci-yml
@@ -178,6 +179,7 @@ oc.ocaml_fmt:
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
   - eval $(opam env)
+  - . ./scripts/ci/disable-rust-warnings.sh
   script:
   - scripts/lint.sh --check-ocamlformat
   - dune build --profile=dev @fmt
@@ -238,6 +240,7 @@ oc.misc_checks:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . $HOME/.venv/bin/activate
+  - . ./scripts/ci/disable-rust-warnings.sh
   script:
   - ./scripts/ci/lint_misc_check.sh
   - scripts/check_wasm_pvm_regressions.sh check
@@ -280,6 +283,7 @@ documentation:rst-check:
   timeout: 60 minutes
   before_script:
   - . $HOME/.venv/bin/activate
+  - . ./scripts/ci/disable-rust-warnings.sh
   script:
   - make --silent -C docs sphinx-check
 
@@ -355,6 +359,7 @@ oc.build_arm64-released:
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
   - eval $(opam env)
+  - . ./scripts/ci/disable-rust-warnings.sh
   - . ./scripts/ci/sccache-start.sh
   script:
   - ./scripts/ci/build_full_unreleased.sh
@@ -403,6 +408,7 @@ oc.build_arm64-exp-dev-extra:
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
   - eval $(opam env)
+  - . ./scripts/ci/disable-rust-warnings.sh
   - . ./scripts/ci/sccache-start.sh
   script:
   - ./scripts/ci/build_full_unreleased.sh
@@ -494,6 +500,7 @@ oc.build:static-x86_64-linux-binaries:
   before_script:
   - ./scripts/ci/take_ownership.sh
   - eval $(opam env)
+  - . ./scripts/ci/disable-rust-warnings.sh
   - . ./scripts/ci/sccache-start.sh
   script:
   - ./scripts/ci/build_static_binaries.sh
@@ -576,6 +583,7 @@ oc.build_x86_64-released:
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
   - eval $(opam env)
+  - . ./scripts/ci/disable-rust-warnings.sh
   - . ./scripts/ci/sccache-start.sh
   script:
   - ./scripts/ci/build_full_unreleased.sh
@@ -671,6 +679,7 @@ oc.build_x86_64-exp-dev-extra:
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
   - eval $(opam env)
+  - . ./scripts/ci/disable-rust-warnings.sh
   - . ./scripts/ci/sccache-start.sh
   script:
   - ./scripts/ci/build_full_unreleased.sh
@@ -751,6 +760,7 @@ ocaml-check:
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
   - eval $(opam env)
+  - . ./scripts/ci/disable-rust-warnings.sh
   - . ./scripts/ci/sccache-start.sh
   script:
   - dune build @check --stop-on-first-error
@@ -940,6 +950,7 @@ oc.tezt:fetch-records:
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
   - eval $(opam env)
+  - . ./scripts/ci/disable-rust-warnings.sh
   script:
   - dune exec scripts/ci/update_records/update.exe -- --log-file tezt-fetch-records.log
     --from last-successful-schedule-extended-test --info
@@ -977,6 +988,7 @@ build_octez_source:
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
   - eval $(opam env)
+  - . ./scripts/ci/disable-rust-warnings.sh
   - . ./scripts/ci/sccache-start.sh
   script:
   - ./scripts/ci/restrict_export_to_octez_source.sh
@@ -1032,6 +1044,7 @@ select_tezts:
   before_script:
   - ./scripts/ci/take_ownership.sh
   - eval $(opam env)
+  - . ./scripts/ci/disable-rust-warnings.sh
   script:
   - scripts/ci/select_tezts.sh || exit $?
   artifacts:
@@ -1089,6 +1102,7 @@ opam:prepare:
   timeout: 60 minutes
   before_script:
   - eval $(opam env)
+  - . ./scripts/ci/disable-rust-warnings.sh
   script:
   - git init _opam-repo-for-release
   - ./scripts/opam-prepare-repo.sh dev ./ ./_opam-repo-for-release
@@ -1141,6 +1155,7 @@ opam:all_6:
     policy: pull-push
   before_script:
   - eval $(opam env)
+  - . ./scripts/ci/disable-rust-warnings.sh
   - mkdir -p $CI_PROJECT_DIR/opam_logs
   - . ./scripts/ci/sccache-start.sh
   script:
@@ -1221,6 +1236,7 @@ opam:exec_6:
     policy: pull-push
   before_script:
   - eval $(opam env)
+  - . ./scripts/ci/disable-rust-warnings.sh
   - mkdir -p $CI_PROJECT_DIR/opam_logs
   - . ./scripts/ci/sccache-start.sh
   script:
@@ -1292,6 +1308,7 @@ opam:all_2:
     policy: pull-push
   before_script:
   - eval $(opam env)
+  - . ./scripts/ci/disable-rust-warnings.sh
   - mkdir -p $CI_PROJECT_DIR/opam_logs
   - . ./scripts/ci/sccache-start.sh
   script:
@@ -1376,6 +1393,7 @@ opam:all_1:
     policy: pull-push
   before_script:
   - eval $(opam env)
+  - . ./scripts/ci/disable-rust-warnings.sh
   - mkdir -p $CI_PROJECT_DIR/opam_logs
   - . ./scripts/ci/sccache-start.sh
   script:
@@ -1447,6 +1465,7 @@ opam:all_3:
     policy: pull-push
   before_script:
   - eval $(opam env)
+  - . ./scripts/ci/disable-rust-warnings.sh
   - mkdir -p $CI_PROJECT_DIR/opam_logs
   - . ./scripts/ci/sccache-start.sh
   script:
@@ -1529,6 +1548,7 @@ opam:exec_4:
     policy: pull-push
   before_script:
   - eval $(opam env)
+  - . ./scripts/ci/disable-rust-warnings.sh
   - mkdir -p $CI_PROJECT_DIR/opam_logs
   - . ./scripts/ci/sccache-start.sh
   script:
@@ -1599,6 +1619,7 @@ opam:all_4:
     policy: pull-push
   before_script:
   - eval $(opam env)
+  - . ./scripts/ci/disable-rust-warnings.sh
   - mkdir -p $CI_PROJECT_DIR/opam_logs
   - . ./scripts/ci/sccache-start.sh
   script:
@@ -1680,6 +1701,7 @@ opam:exec_1:
     policy: pull-push
   before_script:
   - eval $(opam env)
+  - . ./scripts/ci/disable-rust-warnings.sh
   - mkdir -p $CI_PROJECT_DIR/opam_logs
   - . ./scripts/ci/sccache-start.sh
   script:
@@ -1762,6 +1784,7 @@ opam:all_5:
     policy: pull-push
   before_script:
   - eval $(opam env)
+  - . ./scripts/ci/disable-rust-warnings.sh
   - mkdir -p $CI_PROJECT_DIR/opam_logs
   - . ./scripts/ci/sccache-start.sh
   script:
@@ -1846,6 +1869,7 @@ opam:all_7:
     policy: pull-push
   before_script:
   - eval $(opam env)
+  - . ./scripts/ci/disable-rust-warnings.sh
   - mkdir -p $CI_PROJECT_DIR/opam_logs
   - . ./scripts/ci/sccache-start.sh
   script:
@@ -1935,6 +1959,7 @@ kaitai_checks:
   before_script:
   - . ./scripts/version.sh
   - eval $(opam env)
+  - . ./scripts/ci/disable-rust-warnings.sh
   - . ./scripts/ci/sccache-start.sh
   script:
   - make -C ${CI_PROJECT_DIR} check-kaitai-struct-files || (echo 'Octez encodings
@@ -1975,6 +2000,7 @@ kaitai_e2e_checks:
   before_script:
   - . ./scripts/version.sh
   - . ./scripts/install_build_deps.js.sh
+  - . ./scripts/ci/disable-rust-warnings.sh
   script:
   - ./client-libs/kaitai-struct-files/scripts/kaitai_e2e.sh client-libs/kaitai-struct-files/files
     2>/dev/null
@@ -2027,6 +2053,7 @@ oc.check_lift_limits_patch:
   before_script:
   - . ./scripts/version.sh
   - eval $(opam env)
+  - . ./scripts/ci/disable-rust-warnings.sh
   - . ./scripts/ci/sccache-start.sh
   script:
   - '[ $(git apply --numstat src/bin_tps_evaluation/lift_limits.patch | cut -f3) =
@@ -2080,6 +2107,7 @@ oc.python_check:
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
   - . $HOME/.venv/bin/activate
+  - . ./scripts/ci/disable-rust-warnings.sh
   script:
   - ./scripts/ci/lint_misc_python_check.sh
 
@@ -2133,6 +2161,7 @@ oc.integration:compiler-rejections:
   before_script:
   - . ./scripts/version.sh
   - eval $(opam env)
+  - . ./scripts/ci/disable-rust-warnings.sh
   - . ./scripts/ci/sccache-start.sh
   script:
   - dune build @runtest_rejections
@@ -2199,6 +2228,7 @@ oc.script:test-gen-genesis:
   timeout: 60 minutes
   before_script:
   - eval $(opam env)
+  - . ./scripts/ci/disable-rust-warnings.sh
   - cd scripts/gen-genesis
   script:
   - dune build gen_genesis.exe
@@ -2244,6 +2274,7 @@ oc.script:snapshot_alpha_and_link:
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
   - eval $(opam env)
+  - . ./scripts/ci/disable-rust-warnings.sh
   - . ./scripts/ci/sccache-start.sh
   script:
   - ./scripts/ci/script:snapshot_alpha_and_link.sh
@@ -2298,6 +2329,7 @@ oc.script:test_octez_release_versions:
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
   - eval $(opam env)
+  - . ./scripts/ci/disable-rust-warnings.sh
   script:
   - ./scripts/test_octez_release_version.sh
 
@@ -2340,6 +2372,7 @@ oc.script:b58_prefix:
   before_script:
   - . ./scripts/version.sh
   - . $HOME/.venv/bin/activate
+  - . ./scripts/ci/disable-rust-warnings.sh
   script:
   - poetry run pylint scripts/b58_prefix/b58_prefix.py --disable=missing-docstring
     --disable=invalid-name
@@ -2370,6 +2403,7 @@ oc.test-liquidity-baking-scripts:
   before_script:
   - . ./scripts/version.sh
   - eval $(opam env)
+  - . ./scripts/ci/disable-rust-warnings.sh
   script:
   - ./scripts/ci/test_liquidity_baking_scripts.sh
 
@@ -2672,6 +2706,7 @@ oc.unit:non-proto-x86_64:
   before_script:
   - . ./scripts/version.sh
   - eval $(opam env)
+  - . ./scripts/ci/disable-rust-warnings.sh
   - . ./scripts/ci/sccache-start.sh
   script:
   - make $MAKE_TARGETS
@@ -2753,6 +2788,7 @@ oc.unit:other-x86_64:
   before_script:
   - . ./scripts/version.sh
   - eval $(opam env)
+  - . ./scripts/ci/disable-rust-warnings.sh
   - . ./scripts/ci/sccache-start.sh
   script:
   - make $MAKE_TARGETS
@@ -2834,6 +2870,7 @@ oc.unit:proto-x86_64:
   before_script:
   - . ./scripts/version.sh
   - eval $(opam env)
+  - . ./scripts/ci/disable-rust-warnings.sh
   - . ./scripts/ci/sccache-start.sh
   script:
   - make $MAKE_TARGETS
@@ -2911,6 +2948,7 @@ oc.unit:non-proto-arm64:
   before_script:
   - . ./scripts/version.sh
   - eval $(opam env)
+  - . ./scripts/ci/disable-rust-warnings.sh
   - . ./scripts/ci/sccache-start.sh
   script:
   - make $MAKE_TARGETS
@@ -2974,6 +3012,7 @@ oc.unit:webassembly-x86_64:
   before_script:
   - . ./scripts/version.sh
   - eval $(opam env)
+  - . ./scripts/ci/disable-rust-warnings.sh
   script:
   - make test-webassembly
 
@@ -3027,6 +3066,7 @@ oc.unit:protocol_compiles:
   before_script:
   - . ./scripts/version.sh
   - eval $(opam env)
+  - . ./scripts/ci/disable-rust-warnings.sh
   - . ./scripts/ci/sccache-start.sh
   script:
   - dune build @runtest_compile_protocol
@@ -3056,6 +3096,7 @@ de.unit:x86_64:
   timeout: 60 minutes
   before_script:
   - eval $(opam env)
+  - . ./scripts/ci/disable-rust-warnings.sh
   script:
   - dune runtest data-encoding
 
@@ -3079,6 +3120,7 @@ de.unit:arm64:
   timeout: 60 minutes
   before_script:
   - eval $(opam env)
+  - . ./scripts/ci/disable-rust-warnings.sh
   script:
   - dune runtest data-encoding
 
@@ -3102,6 +3144,7 @@ resto.unit:x86_64:
   timeout: 60 minutes
   before_script:
   - eval $(opam env)
+  - . ./scripts/ci/disable-rust-warnings.sh
   script:
   - dune runtest resto
 
@@ -3125,6 +3168,7 @@ resto.unit:arm64:
   timeout: 60 minutes
   before_script:
   - eval $(opam env)
+  - . ./scripts/ci/disable-rust-warnings.sh
   script:
   - dune runtest resto
 
@@ -3255,6 +3299,7 @@ tezt:
   before_script:
   - . ./scripts/version.sh
   - eval $(opam env)
+  - . ./scripts/ci/disable-rust-warnings.sh
   script:
   - echo "TESTS=\"${TESTS}\" JUNIT=\"${JUNIT}\" CI_NODE_INDEX=\"${CI_NODE_INDEX}\"
     CI_NODE_TOTAL=\"${CI_NODE_TOTAL}\" TEZT_PARALLEL=\"${TEZT_PARALLEL}\" TEZT_VARIANT=\"${TEZT_VARIANT}\""
@@ -3341,6 +3386,7 @@ tezt-memory-3k:
   before_script:
   - . ./scripts/version.sh
   - eval $(opam env)
+  - . ./scripts/ci/disable-rust-warnings.sh
   script:
   - echo "TESTS=\"${TESTS}\" JUNIT=\"${JUNIT}\" CI_NODE_INDEX=\"${CI_NODE_INDEX}\"
     CI_NODE_TOTAL=\"${CI_NODE_TOTAL}\" TEZT_PARALLEL=\"${TEZT_PARALLEL}\" TEZT_VARIANT=\"${TEZT_VARIANT}\""
@@ -3427,6 +3473,7 @@ tezt-memory-4k:
   before_script:
   - . ./scripts/version.sh
   - eval $(opam env)
+  - . ./scripts/ci/disable-rust-warnings.sh
   script:
   - echo "TESTS=\"${TESTS}\" JUNIT=\"${JUNIT}\" CI_NODE_INDEX=\"${CI_NODE_INDEX}\"
     CI_NODE_TOTAL=\"${CI_NODE_TOTAL}\" TEZT_PARALLEL=\"${TEZT_PARALLEL}\" TEZT_VARIANT=\"${TEZT_VARIANT}\""
@@ -3513,6 +3560,7 @@ tezt-time-sensitive:
   before_script:
   - . ./scripts/version.sh
   - eval $(opam env)
+  - . ./scripts/ci/disable-rust-warnings.sh
   script:
   - echo "TESTS=\"${TESTS}\" JUNIT=\"${JUNIT}\" CI_NODE_INDEX=\"${CI_NODE_INDEX}\"
     CI_NODE_TOTAL=\"${CI_NODE_TOTAL}\" TEZT_PARALLEL=\"${TEZT_PARALLEL}\" TEZT_VARIANT=\"${TEZT_VARIANT}\""
@@ -3599,6 +3647,7 @@ tezt-slow:
   before_script:
   - . ./scripts/version.sh
   - eval $(opam env)
+  - . ./scripts/ci/disable-rust-warnings.sh
   script:
   - echo "TESTS=\"${TESTS}\" JUNIT=\"${JUNIT}\" CI_NODE_INDEX=\"${CI_NODE_INDEX}\"
     CI_NODE_TOTAL=\"${CI_NODE_TOTAL}\" TEZT_PARALLEL=\"${TEZT_PARALLEL}\" TEZT_VARIANT=\"${TEZT_VARIANT}\""
@@ -3682,6 +3731,7 @@ tezt-flaky:
   before_script:
   - . ./scripts/version.sh
   - eval $(opam env)
+  - . ./scripts/ci/disable-rust-warnings.sh
   script:
   - echo "TESTS=\"${TESTS}\" JUNIT=\"${JUNIT}\" CI_NODE_INDEX=\"${CI_NODE_INDEX}\"
     CI_NODE_TOTAL=\"${CI_NODE_TOTAL}\" TEZT_PARALLEL=\"${TEZT_PARALLEL}\" TEZT_VARIANT=\"${TEZT_VARIANT}\""
@@ -3761,6 +3811,7 @@ tezt:static-binaries:
   - oc.tezt:fetch-records
   timeout: 60 minutes
   before_script:
+  - . ./scripts/ci/disable-rust-warnings.sh
   - mv octez-binaries/x86_64/octez-* .
   script:
   - echo "TESTS=\"${TESTS}\" JUNIT=\"${JUNIT}\" CI_NODE_INDEX=\"${CI_NODE_INDEX}\"
@@ -3959,6 +4010,7 @@ documentation:odoc:
     policy: pull-push
   before_script:
   - eval $(opam env)
+  - . ./scripts/ci/disable-rust-warnings.sh
   - . ./scripts/ci/sccache-start.sh
   script:
   - make -C docs odoc-lite
@@ -4035,6 +4087,7 @@ documentation:manuals:
     policy: pull-push
   before_script:
   - eval $(opam env)
+  - . ./scripts/ci/disable-rust-warnings.sh
   - . ./scripts/ci/sccache-start.sh
   script:
   - ./scripts/ci/documentation:manuals.sh
@@ -4112,6 +4165,7 @@ documentation:docgen:
     policy: pull-push
   before_script:
   - eval $(opam env)
+  - . ./scripts/ci/disable-rust-warnings.sh
   - . ./scripts/ci/sccache-start.sh
   script:
   - make -C docs -j docexes-gen
@@ -4169,6 +4223,7 @@ documentation:build_all:
   before_script:
   - eval $(opam env)
   - . $HOME/.venv/bin/activate
+  - . ./scripts/ci/disable-rust-warnings.sh
   script:
   - make -C docs -j sphinx
   artifacts:
@@ -4220,6 +4275,7 @@ documentation:linkcheck:
   - . ./scripts/version.sh
   - eval $(opam env)
   - . $HOME/.venv/bin/activate
+  - . ./scripts/ci/disable-rust-warnings.sh
   script:
   - make -C docs redirectcheck
   - make -C docs linkcheck
@@ -4291,6 +4347,7 @@ oc.build:rpm:amd64:
   timeout: 75 minutes
   before_script:
   - . ./scripts/version.sh
+  - . ./scripts/ci/disable-rust-warnings.sh
   - ./scripts/ci/bin_packages_rpm_dependencies.sh
   script:
   - wget https://sh.rustup.rs/rustup-init.sh
