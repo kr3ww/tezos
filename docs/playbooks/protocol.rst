@@ -12,6 +12,7 @@ for a specific period – the Protocol programmatically decides the activation
 block once voted.
 
 The life cycle of a successful Protocol Proposal unfolds as follows:
+
    1. Releasing of a Protocol Proposal
    2. Validation through on-chain governance
    3. Activation on the mainnet
@@ -21,6 +22,7 @@ Releasing a Protocol Proposal
 -----------------------------
 
 A **Protocol Proposal** consists of:
+
    1. A hash of the proposed protocol code.
    2. The proposed protocol public documentation.
    3. An ``Octez`` suite release candidate that allows nodes, bakers, and
@@ -38,8 +40,8 @@ Proposed protocol code and public documentation
 The Protocol Proposal code consists of feature implementations that can be
 either ready to be activated or under a feature flag. The features that are
 ready for activation will be considered as part of the Protocol Proposal. It’s
-important to note that the (dead/unreachable) code under feature flags will also
-be included in the Protocol Proposal code.
+important to note that the code under feature flags will also
+be included in the Protocol Proposal code, even if it is unreachable under mainnet.
 
 A feature is **complete** once fully implemented, documented, and validated. A
 feature is validated when the feature team has enough confidence in this
@@ -54,10 +56,11 @@ regressions during its activation or lifetime: it has to be *validated against*
 A Protocol Proposal is **feature-complete** when all its features are complete,
 and its whole code is validated by global performance testing.
 
-| A feature-complete Protocol Proposal is stabilized through additional tests,
-  performance and manual testing, QA testing, tool provider testing, and
-  documentation improvements.
-| The Protocol Proposal is then in its **stabilization period**.
+A feature-complete Protocol Proposal is stabilized through additional tests,
+performance and manual testing, QA testing, tool provider testing, and
+documentation improvements.
+
+The Protocol Proposal is then in its **stabilization period**.
 
 A feedback loop can occur during Protocol development. In case it occurs
 during the stabilization period:
@@ -70,31 +73,34 @@ during the stabilization period:
 
 - The new version(s) will also be stabilized
 
-| During stabilization, the feature-complete Protocol Proposal lives in
-  proto-beta, and changes can only be triggered by a bug fix, a QA or
-  performance improvement, or a decided change from a feedback loop.
-| Once stabilized, a feature-complete Protocol Proposal is **ready for
-  release.**
+During stabilization, the feature-complete Protocol Proposal lives in
+proto-beta, and changes can only be triggered by a bug fix, a QA or
+performance improvement, or a decided change from a feedback loop.
 
-| Before being feature-complete, the Protocol Proposal code is in
+Once stabilized, a feature-complete Protocol Proposal is **ready for
+release.**
+
+The code lives within the following directories under ``src/``:
+
+- Before being feature-complete, the Protocol Proposal code is in
   ``proto-alpha``.
-| A feature-complete Protocol Proposal code is in ``proto-beta``.
-| A ready-for-release Protocol Proposal code is in ``proto-<proposal name>``.
+- A feature-complete Protocol Proposal code is in ``proto-beta``.
+- A ready-for-release Protocol Proposal code is in ``proto-<proposal name>``.
 
 Protocol Proposal hash and testnet
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-| Before being feature-complete, the Protocol Proposal code (protocol Alpha) can be tested on
-  ``weeklynet``. ``weeklynet`` is the proto-alpha testnet.
-| A feature-complete Protocol Proposal stabilization requires a dedicated
-  testnet ``betanet. betanet`` is used for testing campaigns happening during
+- Before being feature-complete, the Protocol Proposal code (protocol Alpha) can be tested on
+  ``weeklynet``.
+- A feature-complete Protocol Proposal stabilization requires a dedicated
+  testnet: ``betanet`` is used for testing campaigns happening during
   stabilization. This testnet is shut down when the Proposal testnet starts.
-| A ready-for-release Protocol Proposal testnet is ``<proposal name>net`` and
+- A ready-for-release Protocol Proposal testnet is ``<proposal name>net`` and
   its start is announced within the Protocol Proposal release.
 
-A testnet needs an ``octez`` suite and a testnet configuration for running. An
-  ``octez`` suite needs a Protocol to activate hence a hash of the code of this
-  Protocol.
+A testnet needs an octez suite and a testnet configuration for running. An
+octez suite needs a Protocol to activate hence a hash of the code of this
+Protocol.
 
 Consequently:
 
@@ -106,22 +112,23 @@ Consequently:
 - For each version of ``proto-beta``, a snapshot of ``octez``, compatible with
   ``proto-beta``, is chosen and released as ``octez-beta``
 
-| The stabilization period continues until the feature-complete Protocol
-  Proposal code is ready for release.
-| **Once the stabilization period is over**, a final snapshot is
-  produced from the latest version of ``proto-beta``. It is rehashed and
-  renamed. Release material (including blogposts and other communication
-  artifacts) should be made ready using the final protocol hash and
-  name.
-| The associated testnet should be ready to be deployed.
-| In the merge request introducing ``proto-<proposal name>``,
-  **``proto-beta`` is deleted from the repository**. In order to avoid a
-  period of time where no testnet is easily reachable to test the new
-  proposed protocol, this change should be made (as in ‘merged into the
-  master branch of tezos/tezos repository’) only once the communication
-  and testnets are ready.
-| **Release and** **Injection of this protocol amendment proposal should
-  follow minutes/hours after.**
+The stabilization period continues until the feature-complete Protocol
+Proposal code is ready for release.
+**Once the stabilization period is over**, a final snapshot is
+produced from the latest version of ``proto-beta``. It is rehashed and
+renamed. Release material (including blogposts and other communication
+artifacts) should be made ready using the final protocol hash and
+name.
+
+The associated testnet should be ready to be deployed.
+In the merge request introducing ``proto-<proposal name>``,
+**``proto-beta`` is deleted from the repository**. In order to avoid a
+period of time where no testnet is easily reachable to test the new
+proposed protocol, this change should be made (as in ‘merged into the
+master branch of tezos/tezos repository’) only once the communication
+and testnets are ready.
+**Release and** **Injection of this protocol amendment proposal should
+follow minutes/hours after.**
 
 Features-completeness
 ~~~~~~~~~~~~~~~~~~~~~~
@@ -141,15 +148,15 @@ During this phase:
   2. Its initial hash and the initial ``octez-beta`` suite
   3. Testnet configuration for ``betanet``
 
-| Artifacts 1. and 2. are produced using the `proto-manager
-  script <https://docs.google.com/document/d/1Z1W2PF5NyZc3iJly2rF8P9fPMtmB2KyxV20dF50azn0/edit#heading=h.patmdp2414mw>`__
-  by the Core L1 Unit. In case of breaking changes in the protocol, the
-  script should be updated by its maintainers. If necessary, manual
-  commits may be introduced in the Merge Request introducing the
-  stabilized protocol. In any case, such changes should be taken into
-  account and the script should be updated by its maintainers
-  afterwards.
-| Artifact 3 should be produced by the Core L1 System Team.
+Artifacts 1. and 2. are produced using the `proto-manager
+script <https://docs.google.com/document/d/1Z1W2PF5NyZc3iJly2rF8P9fPMtmB2KyxV20dF50azn0/edit#heading=h.patmdp2414mw>`__
+by the Core L1 Unit. In case of breaking changes in the protocol, the
+script should be updated by its maintainers. If necessary, manual
+commits may be introduced in the Merge Request introducing the
+stabilized protocol. In any case, such changes should be taken into
+account and the script should be updated by its maintainers
+afterwards.
+Artifact 3 should be produced by the Core L1 System Team.
 
 Two weeks before the feature-complete expected date, open a milestone as follows
 and open a dedicated channel <x>-protocol with the feature-team tech leads and
@@ -177,17 +184,16 @@ Milestone template: 
     -  [ ] proto-beta snapshot (ETA: <Ts>) @Team lead of Core L1 Business Logic
     -  [ ] octez-beta (ETA: <Ts>) @Team lead of Core L1 System
 
-
-| Where:
+Where:
 
 - **<Tr>** is the expected date of the Protocol Proposal release
 - **Ds** the duration of the stabilization
 - **<Ts>** = Tr - Ds
 - **@Someone** is the person directly responsible for the task
 
-| While the productions of both the ``proto-beta`` snapshot and ``octez-beta``
-  are under the responsibility of the Core L1 Unit, Release Management must be
-  involved in their review and actual releases.
+While the productions of both the ``proto-beta`` snapshot and ``octez-beta``
+are under the responsibility of the Core L1 Unit, Release Management must be
+involved in their review and actual releases.
 
 
 Stabilization
@@ -259,17 +265,16 @@ During this phase:
    media package
 -  The blogpost must include all outputs of the previous phase
 
-| Typical plan:
-| Blogpost and Agora post to announce <X> Protocol Proposal release:
-  Technical Writer
+Typical plan: Blogpost and Agora post to announce <X> Protocol Proposal release:
+Technical Writer
 
--  ☐ The first draft is completed by <Tr - 7d>
-   \* The draft is shared in relevant Slack comms channels.
--  ☐ Reviews and feedback by relevant stakeholders are received by <Tr -
+-  The first draft is completed by <Tr - 7d>.
+   The draft is shared in relevant Slack comms channels
+-  Reviews and feedback by relevant stakeholders are received by <Tr -
    6d>
--  ☐ The final version of the blogpost, including any changes from the
-   audit, is finalized by <Tr>.
--  ☐ Social Media package and distribution plan drafted by Comms team by
+-  The final version of the blogpost, including any changes from the
+   audit, is finalized by <Tr>
+-  Social Media package and distribution plan drafted by Comms team by
    <Tr + 1d>
 
 On-chain governance voting
@@ -279,11 +284,12 @@ Protocol Proposal proposition
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 
-| Once released, a Protocol Proposal is injected by a baker and submitted to the
-  on-chain governance committee. This must happen during a Proposal period,
-  ideally in its first half.
-| The on-chain governance of Tezos L1 consists of 5 consecutive periods
-  of 5 cycles (~ 2 weeks):
+Once released, a Protocol Proposal is injected by a baker and submitted to the
+on-chain governance committee. This must happen during a Proposal period,
+ideally in its first half.
+
+The on-chain governance of Tezos L1 consists of 5 consecutive periods
+of 5 cycles (~ 2 weeks):
 
 -  Proposal period:
 
@@ -406,8 +412,8 @@ Decision Tree in case of issues
    :align: center
 
 
-| **Important note: 🚨**
-| To enable a user activated action, more than 2/3rd of the stake has to
+.. attention::
+  To enable a user activated action, more than 2/3rd of the stake has to
   trigger it. Thus Baker engagement must ensure a large majority of the
   stake has been upgraded.
 
@@ -424,10 +430,11 @@ UAPO: *User-Activated Protocol Override*
 The process to amend a Protocol Proposal under the governance voting
 process.
 
-| From
-  https://tezos-dev.slack.com/archives/C074E07JP8B/p1716385323446559
-| In the following, we denoted <P> the Protocol Proposal that needs to
-  be UAPOed.
+From
+https://tezos-dev.slack.com/archives/C074E07JP8B/p1716385323446559
+
+In the following, we denoted <P> the Protocol Proposal that needs to
+be UAPOed.
 
 1. The patched ``<P>`` Protocol Proposal should be done and validated
 
@@ -445,19 +452,22 @@ process.
 7. from then a (quick) release of ``octez`` with the UAPO and everything
    can go back to the usual business
 
-| Notice that ``<P>``\ net must be upgraded and the tool provider might
-  need some time to update their tools.
-| Baker engagement must ensure a large majority of the stake has been
-  upgraded.
-| In terms of communication, we privilege transparency.
+.. note::
+
+  - ``<P>``\ net must be upgraded and the tool provider might
+    need some time to update their tools.
+  - Baker engagement must ensure a large majority of the stake has been
+    upgraded.
+  - In terms of communication, we privilege transparency.
 
 UAU: *User-Activated Upgrade*
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-| Process to amend the active protocol, to be avoided as much as
-  possible (particularly on Mainnet), and only occur in an extreme
-  emergency.
-| The patched ``<P>`` Protocol Proposal should be done and validated.
+Process to amend the active protocol, to be avoided as much as
+possible (particularly on Mainnet), and only occur in an extreme
+emergency.
+
+The patched ``<P>`` Protocol Proposal should be done and validated.
 
 1. A beta-like protocol is prepared using the same tools used
    to produce a stabilized protocol.
@@ -472,11 +482,13 @@ UAU: *User-Activated Upgrade*
    the ``octez`` shell changes
 8. A (quick) release of ``octez`` with the UAU
 
-| Notice that ``<P>``\ net must be upgraded and the tool providers might
-  need some time to update their tools.
-| Baker engagement must ensure a large majority of the stake has been
-  upgraded.
-| In terms of communication, we privilege transparency.
+.. note::
+
+  - Notice that ``<P>``\ net must be upgraded and the tool providers might
+    need some time to update their tools.
+  - Baker engagement must ensure a large majority of the stake has been
+    upgraded.
+  - In terms of communication, we privilege transparency.
 
 UAAC: *User-Activated Activation Cancelation*
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
