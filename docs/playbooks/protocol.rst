@@ -1,9 +1,11 @@
-Core L1 – Protocol Playbook
-===================================
+Protocol Playbook
+=================
 
-Protocol Proposals are submitted by core developers every 3-4 months to the
-on-chain governance committee – the bakers – who decide, during 3 voting periods
-over 5 periods of 5 cycles, whether one of these Proposals will be activated on
+This document explains in detail the process followed by the Core L1 team for proposing a Protocol Proposal, that is a proposal for amending the Tezos :doc:`economic protocol <../active/index>`.
+
+Protocol Proposals are submitted by Core L1 developers every 3-4 months to the
+on-chain governance committee – the bakers – who
+whether one of these Proposals will be activated on
 the mainnet and become the effective Protocol.
 
 Activation of a Protocol Proposal involves a self-amendment of the mainnet
@@ -13,21 +15,21 @@ block once voted.
 
 The life cycle of a successful Protocol Proposal unfolds as follows:
 
-   1. Releasing of a Protocol Proposal
-   2. Validation through on-chain governance
-   3. Activation on the mainnet
-   4. Active status on the mainnet
+1. Releasing of a Protocol Proposal
+2. Validation through on-chain governance
+3. Activation on the mainnet
+4. Active status on the mainnet
 
 Releasing a Protocol Proposal
 -----------------------------
 
 A **Protocol Proposal** consists of:
 
-   1. A hash of the proposed protocol code.
-   2. The proposed protocol public documentation.
-   3. An ``Octez`` suite release candidate that allows nodes, bakers, and
-      accusers to support this Proposal.
-   4. A testnet.
+1. A hash of the proposed protocol code.
+2. The proposed protocol public documentation.
+3. An ``Octez`` suite release candidate that allows nodes, bakers, and
+   accusers to support this Proposal.
+4. A testnet.
 
 Releasing a Protocol Proposal involves publishing these 4 elements in a blog
 post. Every 5 cycles since the last Protocol activation, a Proposal period
@@ -138,8 +140,8 @@ During this phase:
 -  assessing the set of features from ``proto-alpha`` that are complete (with
    feature flag activated) to be part of a Protocol Proposal
 
--  producing all the artifacts required for entering the stabilization
-   period:
+- producing all the artifacts required for entering the stabilization
+  period:
 
   1. a feature-complete Protocol Proposal in a dedicated directory called
      ``proto-beta`` (using proto-betaN in case we need to stabilise several
