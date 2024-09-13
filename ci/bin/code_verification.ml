@@ -503,6 +503,7 @@ let jobs pipeline_type =
       ~release:true
       ~rules:(make_rules ~changes:changeset_octez ())
       ()
+    |> enable_dune_cache
   in
   (* cache only used for current pipeline
      - currently consumed by oc:unit_test and snapshot
