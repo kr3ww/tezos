@@ -664,7 +664,12 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
 
         let balance = self.get_or_create_account(caller)?.balance(self.host)?;
 
-        tezos_smart_rollup_debug::debug_msg!(self.host, "balance for {} = {}", caller, balance);
+        tezos_smart_rollup_debug::debug_msg!(
+            self.host,
+            "balance for {} = {}",
+            caller,
+            balance
+        );
         tezos_smart_rollup_debug::debug_msg!(self.host, "amount required = {}", amount);
 
         self.get_or_create_account(caller)?

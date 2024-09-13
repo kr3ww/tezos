@@ -1419,7 +1419,7 @@ mod tests {
             U256::from(0),
             gas_price,
             21000 + da_fee_gas, // not covering bad bundle
-            Some(H160::from_low_u64_be(BUNDLED_TX_PRECOMPILE_ADDRESS)),
+            Some(H160::from_str(BUNDLER_ADDRESS).unwrap()),
             U256::zero(),
             vec![],
             vec![],
@@ -1482,7 +1482,7 @@ mod tests {
             U256::from(0),
             gas_price,
             21000 + da_fee_gas + fees::BAD_BUNDLE_PENALTY, // covering bad bundle
-            Some(H160::from_low_u64_be(BUNDLED_TX_PRECOMPILE_ADDRESS)),
+            Some(H160::from_str(BUNDLER_ADDRESS).unwrap()),
             U256::zero(),
             vec![],
             vec![],
