@@ -1,9 +1,9 @@
 Core L1 – Protocol Playbook
 ===================================
 
-A Protocol Proposal is submitted by core developers every 3-4 months to the
+Protocol Proposals are submitted by core developers every 3-4 months to the
 on-chain governance committee – the bakers – who decide, during 3 voting periods
-over 5 periods of 5 cycles, whether or not this Proposal will be activated on
+over 5 periods of 5 cycles, whether one of these Proposals will be activated on
 the mainnet and become the effective Protocol.
 
 Activation of a Protocol Proposal involves a self-amendment of the mainnet
@@ -11,7 +11,7 @@ Protocol through hot swapping. This requires baker infrastructure to be ready
 for a specific period – the Protocol programmatically decides the activation
 block once voted.
 
-The life cycle of a Protocol Proposal unfolds as follows:
+The life cycle of a successful Protocol Proposal unfolds as follows:
    1. Releasing of a Protocol Proposal
    2. Validation through on-chain governance
    3. Activation on the mainnet
@@ -30,7 +30,7 @@ A **Protocol Proposal** consists of:
 Releasing a Protocol Proposal involves publishing these 4 elements in a blog
 post. Every 5 cycles since the last Protocol activation, a Proposal period
 starts on-chain. It is recommended to release a Protocol Proposal in the first
-half of such a period to allow enough time for bakers to vote.
+half of such a period to allow enough time for bakers to vote for it.
 
 Proposed protocol code and public documentation
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -59,7 +59,7 @@ and its whole code is validated by global performance testing.
   documentation improvements.
 | The Protocol Proposal is then in its **stabilization period**.
 
-A feedback loop can occur during a Protocol development. In the case it occurs
+A feedback loop can occur during Protocol development. In case it occurs
 during the stabilization period:
 
 - The stabilization is extended accordingly
@@ -84,7 +84,7 @@ during the stabilization period:
 Protocol Proposal hash and testnet
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-| Before being feature-complete, the Protocol Proposal code can be tested on
+| Before being feature-complete, the Protocol Proposal code (protocol Alpha) can be tested on
   ``weeklynet``. ``weeklynet`` is the proto-alpha testnet.
 | A feature-complete Protocol Proposal stabilization requires a dedicated
   testnet ``betanet. betanet`` is used for testing campaigns happening during
@@ -92,11 +92,11 @@ Protocol Proposal hash and testnet
 | A ready-for-release Protocol Proposal testnet is ``<proposal name>net`` and
   its start is announced within the Protocol Proposal release.
 
-| A testnet needs an ``octez`` suite and a testnet configuration for running. An
-  ``octez`` suite needs an activated Protocol hence a hash of the code of this
+A testnet needs an ``octez`` suite and a testnet configuration for running. An
+  ``octez`` suite needs a Protocol to activate hence a hash of the code of this
   Protocol.
 
-| Consequently:
+Consequently:
 
 - A first hash of ``proto-beta`` is done before entering into the stabilization
 
@@ -134,12 +134,12 @@ During this phase:
 -  producing all the artifacts required for entering the stabilization
    period:
 
-1. a feature-complete Protocol Proposal in a dedicated directory called
-   ``proto-beta`` (using proto-betaN in case we need to stabilise several
-   versions of proto-alpha with a different set of activated features) from
-   proto-alpha
-2. Its initial hash and the initial ``octez-beta`` suite
-3. Testnet configuration for ``betanet``
+  1. a feature-complete Protocol Proposal in a dedicated directory called
+     ``proto-beta`` (using proto-betaN in case we need to stabilise several
+     versions of proto-alpha with a different set of activated features) from
+     proto-alpha
+  2. Its initial hash and the initial ``octez-beta`` suite
+  3. Testnet configuration for ``betanet``
 
 | Artifacts 1. and 2. are produced using the `proto-manager
   script <https://docs.google.com/document/d/1Z1W2PF5NyZc3iJly2rF8P9fPMtmB2KyxV20dF50azn0/edit#heading=h.patmdp2414mw>`__
@@ -180,7 +180,7 @@ Milestone template: 
 
 | Where:
 
-- **<Tr>** is the expected date of of the Protocol Proposal release
+- **<Tr>** is the expected date of the Protocol Proposal release
 - **Ds** the duration of the stabilization
 - **<Ts>** = Tr - Ds
 - **@Someone** is the person directly responsible for the task
@@ -223,7 +223,7 @@ document <https://docs.google.com/document/d/1-FeGPg8RjA3-dK3ZELntB3nIneP9H_EsMg
          - [ ] …
 
 
-The remaining is needed for the validation process of features but do not need
+The remaining is needed for the validation process of features but does not need
 to be merged before release. They are thus scheduled for <Tr - 4d>
 
 .. code-block:: markdown
@@ -231,7 +231,7 @@ to be merged before release. They are thus scheduled for <Tr - 4d>
       - [ ] <X> Protocol Proposal gitlab.io doc releasable <Tr - 4d>
          - [ ] Check that new features described in the Alpha (+ shell) doc +
          - [ ] changelogs are up-to-date
-         - [ ] RPC API spec are ready
+         - [ ] RPC API spec is ready
       - [ ] Feature <Y> Tech lead of <Y>-team
       - QA testing finalized  <Tr - 2d>
          - potential delay due to reported issues to list here @Tech Lead of Protocol features
@@ -263,7 +263,7 @@ During this phase:
 | Blogpost and Agora post to announce <X> Protocol Proposal release:
   Technical Writer
 
--  ☐ The first draft complete is complete by <Tr - 7d>
+-  ☐ The first draft is completed by <Tr - 7d>
    \* The draft is shared in relevant Slack comms channels.
 -  ☐ Reviews and feedback by relevant stakeholders are received by <Tr -
    6d>
@@ -296,9 +296,9 @@ Protocol Proposal proposition
    -  Are the bakers happy with the one Protocol Proposal that wins the Proposal
       period
    -  Or, it fails and we go back to a Proposal period
-   -  Quorum: For a proposal to be approved, the participation (yay, nay and
+   -  Quorum: For a proposal to be approved, the participation (yea, nay and
       pass votes) should be higher than the expected quorum (currently around
-      50%) **and** 80% of the casted votes (either yay or nay) should be yay
+      50%) **and** 80% of the casted votes (either yea or nay) should be yea
       votes
 
 -  Cooldown (also called testing on some block explorers) period:
@@ -311,9 +311,9 @@ Protocol Proposal proposition
    -  After whatever happens during the cooldown period, are bakers
       still happy with the Protocol Proposal under vote
    -  Or, it fails and we go back to a Proposal period
-   -  Quorum: For a proposal to be approved, the participation (yay, nay and
+   -  Quorum: For a proposal to be approved, the participation (yea, nay and
       pass votes) should be higher than the expected quorum (currently around
-      50%) **and** 80% of the casted votes (either yay or nay) should be yay
+      50%) **and** 80% of the casted votes (either yea or nay) should be yea
       votes
 
 -  Adoption period:
@@ -331,16 +331,16 @@ period:
    where the current Protocol learned about the Protocol into which the next
    block should be validated.
 -  Once the block is applied, octez-shell initializes the new protocol and
-   applies the stitching The first block of the cycle after the Adoption period
+   applies the stitching. The first block of the cycle after the Adoption period
    belongs to the new Protocol. It does not contain attestations for the
    previous block.
 
 This hot-swap happens at the same time on the network and requires a coordinated
-distributed deployment deployed on every baker infrastructure (node, baker,
+distributed deployment on every baker infrastructure (node, baker,
 accusor) – as we must have ⅔ + 1 of each block’s consensus committee up to date,
 to have a smooth activation we target the whole stake, and tolerate at least 85%
 of the stake – and nodes on the network need also to deploy octez binaries that
-"understands" the new Protocol.
+"understand" the new Protocol.
 
 The baker-engagement should make sure that 3 first block proposers for the
 activation, the first new protocol block, and <P> second blocks are informed and
@@ -460,19 +460,19 @@ UAU: *User-Activated Upgrade*
 | The patched ``<P>`` Protocol Proposal should be done and validated.
 
 1. A beta-like protocol is prepared using the same tools used
-   to produce a stabilization protocol.
+   to produce a stabilized protocol.
 2. This protocol is patched to include the necessary fixes
 3. It is tested accordingly
 4. It is snapshotted into a new ``proto-<proto name>``
    protocol
 5. The shell is updated to produce the automatic upgrade at a decided
-   block (preferably t\ **he last block of a cycle**).
+   block (preferably **the last block of a cycle**).
 6. Communication must be ready
 7. Then, a public merge of the patched <P> protocol on master including
    the ``octez`` shell changes
 8. A (quick) release of ``octez`` with the UAU
 
-| Notice that ``<P>``\ net must be upgraded and the tool provider might
+| Notice that ``<P>``\ net must be upgraded and the tool providers might
   need some time to update their tools.
 | Baker engagement must ensure a large majority of the stake has been
   upgraded.
