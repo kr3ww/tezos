@@ -215,6 +215,8 @@ During this phase:
 For more details on the stabilisation process, refer to this `design
 document <https://docs.google.com/document/d/1-FeGPg8RjA3-dK3ZELntB3nIneP9H_EsMg7JrHFSoIg/edit#heading=h.hlbzjvjqfinf>`__.
 
+Milestone template:
+
 .. code-block:: markdown
 
       # Title: <X> Protocol Proposal is release-ready
@@ -457,11 +459,11 @@ be UAPOed.
 
 .. note::
 
-  - ``<P>``\ net must be upgraded and the tool provider might
+  - ``<P>``\ net must be upgraded and the tool providers might
     need some time to update their tools.
   - Baker engagement must ensure a large majority of the stake has been
     upgraded.
-  - In terms of communication, we privilege transparency.
+  - In terms of communication, we favor transparency.
 
 UAU: *User-Activated Upgrade*
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -491,7 +493,7 @@ The patched ``<P>`` Protocol Proposal should be done and validated.
     need some time to update their tools.
   - Baker engagement must ensure a large majority of the stake has been
     upgraded.
-  - In terms of communication, we privilege transparency.
+  - In terms of communication, we favor transparency.
 
 UAAC: *User-Activated Activation Cancelation*
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
