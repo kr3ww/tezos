@@ -350,7 +350,7 @@ to have a smooth activation we target the whole stake, and tolerate at least 85%
 of the stake – and nodes on the network need also to deploy octez binaries that
 "understand" the new Protocol.
 
-The baker-engagement should make sure that 3 first block proposers for the
+Baker engagement should make sure that 3 first block proposers for the
 activation, the first new protocol block, and <P> second blocks are informed and
 have upgraded their infrastructure following the operation procedure for bakers.
 
@@ -372,6 +372,7 @@ Issues and mitigations
 Decision Tree in case of issues
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
+The following decision tree applies in case an issue has been found in a protocol proposal already submitted to on-chain governance, during any of the voting periods.
 
 .. mermaid code in the following block
    .. flowchart TD
@@ -451,7 +452,7 @@ be UAPOed.
    ``tezos/tezos`` (this will be public and demand comms to be ready), this MR
    should include the necessary code for the UAPO in ``octez`` shell (which
    would have already been produced to test the migration anyway)
-7. from then a (quick) release of ``octez`` with the UAPO and everything
+7. Form then a (quick) release of ``octez`` with the UAPO and everything
    can go back to the usual business
 
 .. note::
