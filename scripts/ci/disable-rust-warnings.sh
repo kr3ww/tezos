@@ -17,16 +17,10 @@
 #shellcheck source=scripts/version.sh
 . scripts/version.sh
 
-if [ -f src/rust_deps/wasmer-3.3.0/Cargo.toml ]; then
-  wasmer_version=$(
-    grep '^version = "\(.*\)"' src/rust_deps/wasmer-3.3.0/Cargo.toml |
-      cut -d'"' -f2
-  )
-else
-  wasmer_version="(wasmer not found)"
-fi
-
-if [ "$recommended_rust_version" = "1.74.0" ] && [ "$rust_version" = "1.78.0" ] && [ "$wasmer_version" = "3.3.0" ]; then
+if [ "$recommended_rust_version" = "1.74.0" ] &&
+  [ "$rust_version" = "1.78.0" ] &&
+  [ "$cargo_version" = "1.78.0" ] &&
+  [ -d src/rust_deps/wasmer-3.3.0/ ]; then
   echo "All rust warnings disabled."
   export RUSTFLAGS
   RUSTFLAGS=-Awarnings
@@ -35,7 +29,8 @@ else
 Either:
  - recommended_rust_version changed (was $recommended_rust_version, expected 1.74.0); or
  - rust_version changed (was $rust_version, expected 1.78.0); or
- - wasmer_version changed (was $wasmer_version, expected 3.3.0)
+ - cargo_version changed (was $cargo_version, expected 1.78.0); or
+ - wasmer_version changed (expected to find 'src/rust_deps/wasmer-3.3.0' )
 
 See 'scripts/ci/disable-rust-warnings.sh' and review the decision to
 silence all rust (including Wasmer) warnings.
