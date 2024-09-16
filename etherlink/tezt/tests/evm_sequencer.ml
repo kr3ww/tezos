@@ -699,6 +699,7 @@ let test_resilient_to_rollup_node_disconnect =
     ~time_between_blocks:Nothing
     ~tags:["evm"; "sequencer"; "data"; Tag.flaky]
     ~title:"Sequencer is resilient to rollup node disconnection"
+    ~use_dal:ci_enabled_dal_registration
   @@ fun {
            sequencer;
            proxy;
@@ -767,6 +768,11 @@ let test_resilient_to_rollup_node_disconnect =
   and* () = Evm_node.wait_for_rollup_node_follower_connection_acquired sequencer
   and* () = Evm_node.wait_for_rollup_node_follower_connection_acquired observer
   and* () = Evm_node.wait_for_rollup_node_follower_connection_acquired proxy in
+
+  let* () =
+    Sc_rollup_node.RPC.call sc_rollup_node
+    @@ Sc_rollup_rpc.post_dal_slot_indices ~slot_indices:[0; 1; 2; 3]
+  in
 
   (* Produce enough blocks in advance to ensure the sequencer node will catch
      up at the end. *)
