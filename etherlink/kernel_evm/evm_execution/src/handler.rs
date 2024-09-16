@@ -14,6 +14,7 @@ use crate::account_storage::{
     account_path, AccountStorageError, EthereumAccount, EthereumAccountStorage,
     CODE_HASH_DEFAULT,
 };
+use crate::precompiles::PrecompileOutcome;
 use crate::storage::blocks::{get_block_hash, BLOCKS_STORED};
 use crate::storage::tracer;
 use crate::tick_model_opcodes;
@@ -1195,10 +1196,15 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
 
         if let Some(precompile_result) = precompile_execution_result {
             match precompile_result {
-                Ok(mut outcome) => {
-                    self.add_withdrawals(&mut outcome.withdrawals)?;
-                    self.estimated_ticks_used += outcome.estimated_ticks;
-                    Ok((outcome.exit_status, None, outcome.output))
+                Ok(PrecompileOutcome {
+                    exit_status,
+                    output,
+                    mut withdrawals,
+                    estimated_ticks,
+                }) => {
+                    self.add_withdrawals(&mut withdrawals)?;
+                    self.estimated_ticks_used += estimated_ticks;
+                    Ok((exit_status, None, output))
                 }
                 Err(err) => Err(err),
             }
