@@ -256,7 +256,7 @@ homebrew release:
     name: build-$CI_COMMIT_REF_SLUG
     expire_in: 1 day
     paths:
-    - scripts/packaging/Formula/octez.rb
+    - public/homebrew/*
     when: on_success
 
 docker:merge_manifests:
