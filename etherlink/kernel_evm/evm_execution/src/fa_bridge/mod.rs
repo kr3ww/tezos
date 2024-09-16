@@ -201,32 +201,59 @@ pub fn execute_fa_withdrawal<Host: Runtime>(
 
     let mut withdrawals = Vec::with_capacity(1);
 
-    let (mut exit_status, _, _) = inner_execute_withdrawal(handler, &withdrawal)?;
+    if handler.can_begin_inter_transaction_call_stack() {
+        // Create a new transaction layer with 63/64 of the remaining gas.
+        let gas_limit = handler.nested_call_gas_limit(None);
+        handler.begin_inter_transaction(false, gas_limit)?;
 
-    // Withdrawal execution might fail because of non sufficient balance
-    // so we need to rollback the entire transaction in that case.
-    if exit_status.is_succeed() {
-        // In most cases sender is user's EOA and ticket owner is ERC wrapper contract
-        if withdrawal.ticket_owner != withdrawal.sender {
-            // If the proxy call fails we need to rollback the entire transaction
-            (exit_status, _, _) = inner_execute_proxy(
-                handler,
-                caller,
-                withdrawal.ticket_owner,
-                withdrawal.calldata(),
-            )?;
+        let (mut exit_status, _, _) = inner_execute_withdrawal(handler, &withdrawal)?;
+
+        // Withdrawal execution might fail because of non sufficient balance
+        // so we need to rollback the entire transaction in that case.
+        if exit_status.is_succeed() {
+            // In most cases sender is user's EOA and ticket owner is ERC wrapper contract
+            if withdrawal.ticket_owner != withdrawal.sender {
+                // If the proxy call fails we need to rollback the entire transaction
+                (exit_status, _, _) = inner_execute_proxy(
+                    handler,
+                    caller,
+                    withdrawal.ticket_owner,
+                    withdrawal.calldata(),
+                )?;
+            }
+            // Submit outbox message to the queue
+            withdrawals.push(withdrawal.into_outbox_message())
         }
-        // Submit outbox message to the queue
-        withdrawals.push(withdrawal.into_outbox_message())
-    }
 
-    Ok(PrecompileOutcome {
-        exit_status,
-        withdrawals,
-        output: vec![],
-        // Precompile and inner proxy calls have already registered their costs
-        estimated_ticks: 0,
-    })
+        match handler.end_inter_transaction::<EthereumError>(Ok((
+            exit_status.clone(),
+            None,
+            vec![],
+        ))) {
+            evm::Capture::Exit(_exit_reason) => {
+                // The exit reason has no reason to change, we want to match
+                // on the result of end_inter_transaction just to catch the
+                // error.
+            }
+            evm::Capture::Trap(err) => return Err(err),
+        };
+
+        Ok(PrecompileOutcome {
+            exit_status,
+            withdrawals,
+            output: vec![],
+            // Precompile and inner proxy calls have already registered their costs
+            estimated_ticks: 0,
+        })
+    } else {
+        Ok(PrecompileOutcome {
+            exit_status: ExitReason::Error(evm::ExitError::CallTooDeep),
+            withdrawals: vec![],
+            output: vec![],
+            // Precompile and inner proxy calls have already registered their costs
+            estimated_ticks: 0,
+        })
+    }
 }
 
 /// Updates ticket table according to the deposit and actual ticket owner.
