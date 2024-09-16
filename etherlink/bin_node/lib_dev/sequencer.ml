@@ -73,6 +73,7 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
       ~store_perm:`Read_write
       ~block_storage_sqlite3:
         configuration.experimental_features.block_storage_sqlite3
+      ~sandbox:(Option.is_some sandbox_key)
       ()
   in
   let smart_rollup_address_b58 = Address.to_string smart_rollup_address_typed in

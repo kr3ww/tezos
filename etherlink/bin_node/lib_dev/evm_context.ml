@@ -25,6 +25,7 @@ type parameters = {
   fail_on_missing_blueprint : bool;
   store_perm : [`Read_only | `Read_write];
   block_storage_sqlite3 : bool;
+  sandbox : bool;
 }
 
 type session_state = {
@@ -821,6 +822,7 @@ module State = struct
         rollup_node_smart_rollup_address :
           Tezos_crypto.Hashed.Smart_rollup_address.t;
       }
+    | No_smart_rollup_address
 
   let () =
     register_error_kind
@@ -852,7 +854,20 @@ module State = struct
         | _ -> None)
       (fun (smart_rollup_address, rollup_node_smart_rollup_address) ->
         Invalid_rollup_node
-          {smart_rollup_address; rollup_node_smart_rollup_address})
+          {smart_rollup_address; rollup_node_smart_rollup_address}) ;
+    register_error_kind
+      `Permanent
+      ~id:"evm_node_dev_no_rollup_address"
+      ~title:"No rollup address"
+      ~description:"The sequencer cannot find smart rollup address."
+      ~pp:(fun ppf () ->
+        Format.fprintf
+          ppf
+          "The EVM node doesn't know its smart rollup address nor its \
+           companion rollup node.")
+      Data_encoding.(unit)
+      (function No_smart_rollup_address -> Some () | _ -> None)
+      (fun () -> No_smart_rollup_address)
 
   let preload_kernel_from_level ctxt level =
     let open Lwt_result_syntax in
@@ -885,7 +900,7 @@ module State = struct
 
   let init ?kernel_path ~block_storage_sqlite3 ~fail_on_missing_blueprint
       ~data_dir ~preimages ~preimages_endpoint ?smart_rollup_address ~store_perm
-      () =
+      ~sandbox () =
     let open Lwt_result_syntax in
     let*! () =
       Lwt_utils_unix.create_dir (Evm_state.kernel_logs_directory ~data_dir)
@@ -935,6 +950,7 @@ module State = struct
           return smart_rollup_address
       | Some found_smart_rollup_address, None ->
           return found_smart_rollup_address
+      | None, None when not sandbox -> tzfail No_smart_rollup_address
       | None, None ->
           (* Ok. This is dirty. In normal condition it does not make sense that
              the sr1 is missing from the local storage and not provided by
@@ -1278,6 +1294,7 @@ module Handlers = struct
         fail_on_missing_blueprint;
         store_perm;
         block_storage_sqlite3;
+        sandbox;
       } =
     let open Lwt_result_syntax in
     let* ctxt, status =
@@ -1290,6 +1307,7 @@ module Handlers = struct
         ~fail_on_missing_blueprint
         ~store_perm
         ~block_storage_sqlite3
+        ~sandbox
         ()
     in
     Lwt.wakeup execution_config_waker @@ (ctxt.data_dir, pvm_config ctxt) ;
@@ -1500,7 +1518,7 @@ let export_store ~data_dir ~output_db_file =
 
 let start ?kernel_path ~data_dir ~preimages ~preimages_endpoint
     ?smart_rollup_address ~fail_on_missing_blueprint ~store_perm
-    ~block_storage_sqlite3 () =
+    ~block_storage_sqlite3 ~sandbox () =
   let open Lwt_result_syntax in
   let* () = lock_data_dir ~data_dir in
   let* worker =
@@ -1516,6 +1534,7 @@ let start ?kernel_path ~data_dir ~preimages ~preimages_endpoint
         fail_on_missing_blueprint;
         store_perm;
         block_storage_sqlite3;
+        sandbox;
       }
       (module Handlers)
   in
@@ -1725,6 +1744,7 @@ let init_from_rollup_node ~omit_delayed_tx_events ~data_dir
       ~fail_on_missing_blueprint:false
       ~store_perm:`Read_write
       ~block_storage_sqlite3:false
+      ~sandbox:false
       ()
   in
   let* () =
