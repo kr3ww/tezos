@@ -2,7 +2,7 @@
 # Edit file ci/bin/main.ml instead.
 
 workflow:
-  name: '[$PIPELINE_TYPE] $CI_COMMIT_TITLE'
+  name: foobar
   rules:
   - if: $CI_PROJECT_NAMESPACE == "tezos" && $CI_PIPELINE_SOURCE == "merge_request_event"
       && $CI_MERGE_REQUEST_EVENT_TYPE != "merge_train"

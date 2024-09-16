@@ -365,12 +365,7 @@ module Pipeline = struct
     in
     let workflow =
       let rules = List.map workflow_rule_of_pipeline pipelines in
-      Gitlab_ci.Types.
-        {
-          rules;
-          name = Some "[$PIPELINE_TYPE] $CI_COMMIT_TITLE";
-          auto_cancel = None;
-        }
+      Gitlab_ci.Types.{rules; name = Some "foobar"; auto_cancel = None}
     in
     let includes = List.map include_of_pipeline pipelines in
     (workflow, includes)
