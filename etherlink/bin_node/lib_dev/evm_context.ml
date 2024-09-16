@@ -945,7 +945,13 @@ module State = struct
              so much convenient for a case that's really not supposed to happen,
              ever. An error that would be detected relatively fast as well.
           *)
-          return Tezos_crypto.Hashed.Smart_rollup_address.zero
+          let sandbox_smart_rollup_address =
+            Tezos_crypto.Hashed.Smart_rollup_address.zero
+          in
+          let* () =
+            Evm_store.Metadata.store conn sandbox_smart_rollup_address
+          in
+          return sandbox_smart_rollup_address
     in
     let* evm_state, context =
       match kernel_path with
