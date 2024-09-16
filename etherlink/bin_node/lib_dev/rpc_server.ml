@@ -30,11 +30,7 @@ let callback server dir =
       let meth = req |> Request.meth |> Code.string_of_method in
       let* body_str = body |> Cohttp_lwt.Body.to_string in
       let* () = Events.callback_log ~uri ~meth ~body:body_str in
-      Tezos_rpc_http_server.RPC_server.resto_callback
-        server
-        conn
-        req
-        (Cohttp_lwt.Body.of_string body_str)
+      Tezos_rpc_http_server.RPC_server.resto_callback server conn req body
   in
   let update_metrics uri meth =
     Prometheus.Summary.(time (labels Metrics.Rpc.metrics [uri; meth]) Sys.time)
