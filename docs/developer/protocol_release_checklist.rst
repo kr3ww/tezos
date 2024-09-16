@@ -1,12 +1,14 @@
 Protocol Release Checklist
 ==========================
 
-This page documents the steps needed for preparing and injecting a
+This page documents the steps needed for releasing and injecting a
 protocol proposal for Tezos. These include:
 
 - technical steps such as releasing code and launching a test network;
 - meta-technical steps such as extending the developer documentation;
 - non-technical steps such as managing public relations (PR) via appropriate communication.
+
+Protocol release is one step of the process of developing a protocol proposal, see :doc:`protocol_playbook`.
 
 Summary
 -------
@@ -173,24 +175,3 @@ the point of no return.**
    news releases go out.
 
 -  **Doc Update Approved**: A documentation update reflecting the new active protocol and droping the documentation of the previous protocol has to be ready. Technically, an MR instantiating meta-issue :gl:`#2170` (Section "Protocol activation") for the new protocol has to be ready and must have sufficient approvals to be triggered right after activation.
-
-**After Activation**
-
-A few hours after activation, when it is certain that everything has
-happened successfully, a blog post goes out to Agora and then company
-blogs (the same order as “At The Time Of Release", above”) and then a
-news release is sent out by the TF’s PR people.
-
-On the main `tezos/tezos <https://gitlab.com/tezos/tezos>`__ repository, on the
-master branch, the ``proto_alpha`` directory is reset to the newly activated
-protocol and its associated daemons, with the exception of vanity nonce and
-migration that should be reverted.
-
-Soon after the activation (preferably on the same or next day), the MR updating the documentation to reflect the new active protocol (see above) has to be merged. Also, part
-of the code related to the old protocol can now be dropped, see
-:doc:`../developer/howto-freeze-protocols`.
-
-One month after the activation of protocol N, we deactivate the N-1 test
-network. (For example, the Babylon net was deactivated one month after
-Carthage went live on the main network.) This deactivation has been already
-announced one month before activation (see above).

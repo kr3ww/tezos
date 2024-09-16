@@ -4,7 +4,7 @@ Protocol Playbook
 This document explains in detail the process followed by the Core L1 team for proposing a Protocol Proposal, that is a proposal for amending the Tezos :doc:`economic protocol <../active/index>`.
 
 Protocol Proposals are submitted by Core L1 developers every 3-4 months to the
-on-chain governance committee – the bakers – who
+on-chain governance committee – the bakers – who decide
 whether one of these Proposals will be activated on
 the mainnet and become the effective Protocol.
 
@@ -15,26 +15,13 @@ block once voted.
 
 The life cycle of a successful Protocol Proposal unfolds as follows:
 
-1. Releasing of a Protocol Proposal
-2. Validation through on-chain governance
-3. Activation on the mainnet
-4. Active status on the mainnet
+1. Developing a Protocol Proposal
+2. Releasing the Protocol Proposal
+3. Validation through on-chain governance
+4. Activation on the mainnet
 
-Releasing a Protocol Proposal
------------------------------
-
-A **Protocol Proposal** consists of:
-
-1. A hash of the proposed protocol code.
-2. The proposed protocol public documentation.
-3. An ``Octez`` suite release candidate that allows nodes, bakers, and
-   accusers to support this Proposal.
-4. A testnet.
-
-Releasing a Protocol Proposal involves publishing these 4 elements in a blog
-post. Every 5 cycles since the last Protocol activation, a Proposal period
-starts on-chain. It is recommended to release a Protocol Proposal in the first
-half of such a period to allow enough time for bakers to vote for it.
+Developing a Protocol Proposal
+------------------------------
 
 Proposed protocol code and public documentation
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -260,14 +247,25 @@ snapshot and its associated release candidate are under the
 responsibility of the Core L1 Unit. Obviously, Release Management must
 be involved in their review and actual releases.
 
-Release
-~~~~~~~
+Releasing a Protocol Proposal
+-----------------------------
 
-During this phase:
+A Protocol Proposal consists of:
 
--  Ensuring technical consistency of the blogpost content and social
-   media package
--  The blogpost must include all outputs of the previous phase
+1. A hash of the proposed protocol code.
+2. The proposed protocol public documentation.
+3. An Octez suite release candidate that allows nodes, bakers, and
+   accusers to support this Proposal.
+4. A testnet.
+
+Releasing a Protocol Proposal involves publishing these 4 elements in a blog
+post.
+Make sure of the technical consistency of the blogpost content and social
+media package.
+
+Every 5 cycles since the last Protocol activation, a Proposal period
+starts on-chain. It is recommended to release a Protocol Proposal in the first
+half of such a period to allow enough time for bakers to vote for it.
 
 Typical plan: Blogpost and Agora post to announce <X> Protocol Proposal release:
 Technical Writer
@@ -280,6 +278,8 @@ Technical Writer
    audit, is finalized by <Tr>
 -  Social Media package and distribution plan drafted by Comms team by
    <Tr + 1d>
+
+For more details on the release phase, see the :doc:`./protocol_release_checklist`.
 
 On-chain governance voting
 --------------------------
@@ -366,6 +366,28 @@ war room, snapshot to restore <O> states, and – most importantly — readiness
 celebrate the success of the activation in the activation room aka *Champagne*
 🍾 – should be ready. This should be documented.
 
+
+After Activation
+~~~~~~~~~~~~~~~~
+
+A few hours after activation, when it is certain that everything has
+happened successfully, a blog post goes out to Agora and then company
+blogs (the same order as “At The Time Of Release", above”) and then a
+news release is sent out by the TF’s PR people.
+
+On the main `tezos/tezos <https://gitlab.com/tezos/tezos>`__ repository, on the
+master branch, the ``proto_alpha`` directory is reset to the newly activated
+protocol and its associated daemons, with the exception of vanity nonce and
+migration that should be reverted.
+
+Soon after the activation (preferably on the same or next day), the MR updating the documentation to reflect the new active protocol (see above) has to be merged. Also, part
+of the code related to the old protocol can now be dropped, see
+:doc:`../developer/howto-freeze-protocols`.
+
+One month after the activation of protocol N, we deactivate the N-1 test
+network. (For example, the Babylon net was deactivated one month after
+Carthage went live on the main network.) This deactivation has been already
+announced one month before activation (see above).
 
 
 Issues and mitigations
