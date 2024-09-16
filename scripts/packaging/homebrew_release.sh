@@ -2,8 +2,8 @@
 #
 
 # This script assume that homebrew is correctly installed
-# using the script ./scripts/packaging/homebrew_install.sh
-# and creates a formula scripts/packaging/Formula/octez.rb
+# using the script ./scripts/packaging/octez/homebrew/homebrew_install.sh
+# and creates a formula scripts/packaging/octez/homebrew/Formula/octez.rb
 # that is ready to be installed with brew
 
 set -ue
@@ -14,8 +14,8 @@ BUCKET="$GCP_LINUX_PACKAGES_BUCKET"
 
 # set version
 
-. scripts/version.sh
-. scripts/ci/octez-release.sh
+. ./scripts/version.sh
+. ./scripts/ci/octez-release.sh
 
 # fetch tags for releases
 git fetch -q --tags

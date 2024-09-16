@@ -1,0 +1,27 @@
+# This file was automatically generated, do not edit.
+# Edit file ci/bin/main.ml instead.
+
+workflow:
+  rules:
+  - if: $foo != "bar" || $foo == "bar"
+    when: always
+
+variables:
+  PIPELINE_TYPE: homebrew_release
+
+stages:
+- build
+
+oc.build:homebrew_create:
+  image: debian:bookworm
+  stage: build
+  tags:
+  - gcp
+  dependencies: []
+  timeout: 60 minutes
+  script:
+  - ./scripts/ci/install-gsutil.sh
+  - apt-get update && apt-get install -y git curl
+  - ./scripts/packaging/homebrew_release.sh
+  variables:
+    CARGO_NET_OFFLINE: "false"
