@@ -16,13 +16,13 @@ fn dummy_proposal() -> Proposal {
             Transaction(vec![3u8; 3]),
         ],
         delayed_transaction_hashes: vec![
-            DelayedTransactionHash(HexString(vec![4u8; 32])),
-            DelayedTransactionHash(HexString(vec![5u8; 32])),
-            DelayedTransactionHash(HexString(vec![6u8; 32])),
+            DelayedTransactionHash([4u8; 32]),
+            DelayedTransactionHash([5u8; 32]),
+            DelayedTransactionHash([6u8; 32]),
         ],
-        previous_block_hash: BlockHash(HexString(vec![7u8; 32])),
-        current_blueprint_number: "1".into(),
+        current_blueprint_number: 1,
         timestamp: DateTime::from_timestamp_millis(1000000000000).unwrap(),
+        blueprint_hash: [0; 32],
     }
 }
 
