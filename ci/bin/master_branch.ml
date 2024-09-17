@@ -112,7 +112,7 @@ let jobs =
         [
           job_rule
             ~changes:(Changeset.encode changeset_octez_docs)
-            ~when_:Always
+            ~when_:Manual
             ();
         ]
       ["./scripts/ci/doc_publish.sh"]

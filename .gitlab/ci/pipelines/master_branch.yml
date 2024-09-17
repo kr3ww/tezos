@@ -350,7 +350,8 @@ publish:documentation:
     - src/**/*
     - tezt/**/*
     - vendors/**/*
-    when: always
+    when: manual
+    allow_failure: true
   needs:
   - oc.docker:ci:amd64
   dependencies:
