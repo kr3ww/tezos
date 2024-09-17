@@ -16,7 +16,8 @@
    - documentation. *)
 
 open Common
-open Gitlab_ci
+
+(* open Gitlab_ci *)
 open Gitlab_ci.Util
 open Tezos_ci
 
@@ -40,51 +41,8 @@ let jobs =
   let job_docker_amd64_experimental : tezos_job =
     job_docker_build ~__POS__ ~rules:rules_manual ~arch:Amd64 Experimental
   in
-  let job_docker_arm64_experimental : tezos_job =
-    job_docker_build ~__POS__ ~rules:rules_manual ~arch:Arm64 Experimental
-  in
-  let job_docker_merge_manifests =
-    job_docker_merge_manifests
-      ~__POS__
-      ~ci_docker_hub:true
-      ~job_docker_amd64:job_docker_amd64_experimental
-      ~job_docker_arm64:job_docker_arm64_experimental
-  in
-  let job_static_arm64 =
-    job_build_static_binaries ~__POS__ ~arch:Arm64 ~rules:rules_manual ()
-  in
   let job_static_x86_64 =
     job_build_static_binaries ~__POS__ ~arch:Amd64 ~rules:rules_manual ()
-  in
-  let job_unified_coverage_default : tezos_job =
-    job
-      ~__POS__
-      ~image:Images.CI.test
-      ~name:"oc.unified_coverage"
-      ~stage:Stages.test_coverage
-      ~variables:
-        [
-          ("PROJECT", Predefined_vars.(show ci_project_path));
-          ("DEFAULT_BRANCH", Predefined_vars.(show ci_commit_sha));
-        ]
-      ~allow_failure:Yes
-      ~before_script:
-        ((* sets COVERAGE_OUTPUT *)
-         before_script
-           ~source_version:true
-           ~eval_opam:true
-           [])
-      ~rules:rules_manual
-      ~coverage:"/Coverage: ([^%]+%)/"
-      [
-        (* On the project default branch, we fetch coverage from the last merged MR *)
-        "mkdir -p _coverage_report";
-        "dune exec scripts/ci/download_coverage/download.exe -- --from \
-         last-merged-pipeline --info --log-file \
-         _coverage_report/download_coverage.log";
-        "./scripts/ci/report_coverage.sh";
-      ]
-    |> enable_coverage_location |> enable_coverage_report
   in
   let job_publish_documentation : tezos_job =
     job
@@ -117,46 +75,20 @@ let jobs =
         ]
       ["./scripts/ci/doc_publish.sh"]
   in
-  (* Smart Rollup: Kernel SDK
-
-     See [src/kernel_sdk/RELEASE.md] for more information. *)
-  let job_publish_kernel_sdk : tezos_job =
-    job
-      ~__POS__
-      ~name:"publish_kernel_sdk"
-      ~image:Images.rust_toolchain
-      ~stage:Stages.manual
-      ~rules:[job_rule ~when_:Manual ()]
-      ~interruptible:false
-      [
-        "make -f kernels.mk publish-sdk-deps";
-        (* Manually set SSL_CERT_DIR as default setting points to empty dir *)
-        "SSL_CERT_DIR=/etc/ssl/certs CC=clang make -f kernels.mk publish-sdk";
-      ]
-    |> enable_cargo_cache |> enable_sccache
-  in
-  (* arm builds are manual on the master branch pipeline *)
-  let build_arm_rules = [job_rule ~when_:Manual ~allow_failure:Yes ()] in
-  let job_build_arm64_release =
-    job_build_arm64_release ~rules:build_arm_rules ()
-  in
-  let job_build_arm64_exp_dev_extra =
-    job_build_arm64_exp_dev_extra ~rules:build_arm_rules ()
-  in
   [
     (* Stage: build *)
     job_static_x86_64;
-    job_static_arm64;
-    job_build_arm64_release;
-    job_build_arm64_exp_dev_extra;
+    (* job_static_arm64; *)
+    (* job_build_arm64_release; *)
+    (* job_build_arm64_exp_dev_extra; *)
     job_docker_amd64_experimental;
-    job_docker_arm64_experimental;
+    (* job_docker_arm64_experimental; *)
     (* Stage: test_coverage *)
-    job_unified_coverage_default;
+    (* job_unified_coverage_default; *)
     (* Stage: doc *)
     job_publish_documentation |> enable_cargo_cache |> enable_sccache;
     (* Stage: prepare_release *)
-    job_docker_merge_manifests;
+    (* job_docker_merge_manifests; *)
     (* Stage: manual *)
-    job_publish_kernel_sdk;
+    (* job_publish_kernel_sdk; *)
   ]
