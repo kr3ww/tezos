@@ -64,7 +64,6 @@ let quantity_succ (Qty x) = Qty Z.(succ x)
 let[@tailrec] rec go ?remote_head ~next_blueprint_number ~first_connection
     params =
   let open Lwt_result_syntax in
-  Metrics.start_bootstrapping () ;
   let* local_head_too_old, remote_head =
     local_head_too_old
       ?remote_head
@@ -72,7 +71,8 @@ let[@tailrec] rec go ?remote_head ~next_blueprint_number ~first_connection
       next_blueprint_number
   in
 
-  if local_head_too_old then
+  if local_head_too_old then (
+    Metrics.start_bootstrapping () ;
     let* blueprint =
       Evm_services.get_blueprint
         ~evm_node_endpoint:params.evm_node_endpoint
@@ -83,7 +83,7 @@ let[@tailrec] rec go ?remote_head ~next_blueprint_number ~first_connection
       ~next_blueprint_number:(quantity_succ next_blueprint_number)
       ~remote_head
       ~first_connection
-      params
+      params)
   else
     let* () =
       when_ (not first_connection) @@ fun () ->

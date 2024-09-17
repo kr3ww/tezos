@@ -20,6 +20,9 @@
 #### Metrics
 
 - Add the `smart_rollup_address` label to the `octez_evm_node_info` metrics. (!14906)
+- `octez_evm_node_bootstrapping` is set to one only when its local head is
+  smaller than the head of the upstream EVM node, not everytime the connection
+  is lost. (!)
 
 ### Bug fixes
 
