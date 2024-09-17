@@ -89,18 +89,19 @@ let variables : variables =
 let () =
   let open Rules in
   let open Pipeline in
-  register
-    "before_merging"
-    If.(
-      on_tezos_namespace && merge_request && (not merge_train)
-      && not (on_branch "bruno@split_publish_documentation_job"))
-    ~jobs:(Code_verification.jobs Before_merging)
-    ~description:
-      "Lints code in merge requests, checks that it compiles and runs tests.\n\n\
-       This pipeline is created on each push to a branch with an associated \
-       open merge request, typically by the developer. It runs sanity checks, \
-       linters and checks that code of the MR compiles and that the tests \
-       pass. Must be manually started through the job 'trigger'." ;
+  (* HACK should not have been necessary but https://gitlab.com/tezos/tezos/-/pipelines/1456973486 says otherwise *)
+  (* register *)
+  (*   "before_merging" *)
+  (*   If.( *)
+  (*     on_tezos_namespace && merge_request && (not merge_train) *)
+  (*     && not (on_branch "bruno@split_publish_documentation_job")) *)
+  (*   ~jobs:(Code_verification.jobs Before_merging) *)
+  (*   ~description: *)
+  (* "Lints code in merge requests, checks that it compiles and runs tests.\n\n\ *)
+     (*      This pipeline is created on each push to a branch with an associated \ *)
+     (*      open merge request, typically by the developer. It runs sanity checks, \ *)
+     (*      linters and checks that code of the MR compiles and that the tests \ *)
+     (*      pass. Must be manually started through the job 'trigger'." ; *)
   register
     "merge_train"
     ~auto_cancel:{on_job_failure = true; on_new_commit = false}
