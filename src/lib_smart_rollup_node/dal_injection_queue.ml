@@ -94,7 +94,7 @@ module Events = struct
       ~msg:
         "Injected a DAL slot {slot_commitment} at index {slot_index} with hash \
          {operation_hash}"
-      ~level:Info
+      ~level:Notice
       ~pp1:Tezos_crypto_dal.Cryptobox.Commitment.pp
       ~pp3:Injector_sigs.Id.pp
       ("slot_commitment", Tezos_crypto_dal.Cryptobox.Commitment.encoding)
@@ -115,12 +115,15 @@ module Events = struct
       ~pp3:Error_monad.pp_print_trace
 
   let dal_message_received =
-    declare_0
+    declare_2
       ~section
       ~name:"dal_message_received"
-      ~msg:"A message to inject via DAL has been added to the injection queue"
-      ~level:Info
-      ()
+      ~msg:
+        "A message of {message_size} bytes has been added to the queue. Slot \
+         size is {slot_size}"
+      ~level:Notice
+      ("slot_size", Data_encoding.int31)
+      ("message_size", Data_encoding.int31)
 
   let dal_message_size_too_big =
     declare_2
@@ -129,7 +132,7 @@ module Events = struct
       ~msg:
         "The size of a received message to inject via DAL has {message_size} \
          bytes while slot size is {slot_size}"
-      ~level:Info
+      ~level:Notice
       ("slot_size", Data_encoding.int31)
       ("message_size", Data_encoding.int31)
 
@@ -149,7 +152,7 @@ module Events = struct
         "Injecting a DAL slot containing {num_messages} messages at index \
          {slot_index} on top of level {level}, for a total size of {data_size} \
          bytes over {slot_size}"
-      ~level:Info
+      ~level:Notice
       ("data_size", Data_encoding.int31)
       ("slot_size", Data_encoding.int31)
       ("num_messages", Data_encoding.uint16)
@@ -335,7 +338,7 @@ let on_register state ~message : unit tzresult Lwt.t =
           (Pending_messages.length state.pending_messages)) ;
     (* We don't care about overflows here. *)
     state.count_messages <- state.count_messages + 1 ;
-    let*! () = Events.(emit dal_message_received) () in
+    let*! () = Events.(emit dal_message_received) (slot_size, message_size) in
     return_unit)
 
 let on_set_dal_slot_indices {dal_slot_indices; node_ctxt; _} idx =

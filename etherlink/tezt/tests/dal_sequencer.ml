@@ -255,6 +255,87 @@ let test_more_than_one_slot_per_l1_level =
   Lwt.cancel inbox_counter_p ;
   unit
 
+(************************************************)
+
+let craft_and_inject_with_cast ?(nonce = 0)
+    ?(source_private_key = Eth_account.bootstrap_accounts.(0).private_key)
+    ?(to_public_key = Eth_account.bootstrap_accounts.(0).address) sequencer
+    ~base_fee_per_gas () =
+  let _data = String.make 100_000 '0' in
+  let* raw_tx =
+    Cast.craft_tx
+      ~source_private_key
+      ~chain_id:1337
+      ~nonce
+      ~gas:100_000
+      ~address:to_public_key
+      ~gas_price:base_fee_per_gas
+      ~value:Wei.one
+      ()
+  in
+  let*@ transaction_hash = Rpc.send_raw_transaction ~raw_tx sequencer in
+  Lwt.return transaction_hash
+
+let test_bench_of_transfers =
+  register_test
+    ~time_between_blocks:Nothing
+    ~tags:["evm"; "sequencer"; "chunks"]
+    ~title:(Format.sprintf "Bench of transfers - Inject first")
+  @@ fun {sequencer; sc_rollup_node; client; proxy; _} _protocol ->
+  let* base_fee_per_gas = Rpc.get_gas_price sequencer in
+  let base_fee_per_gas = Int32.to_int base_fee_per_gas in
+  let account = "0x6a6b7F2e2f733289aee5485465F96f285033f237" in
+
+  let max = 64 in
+
+  let before = Unix.gettimeofday () in
+  let rec foo (n : int) =
+    if n >= max then Lwt.return_unit
+    else
+      let sends =
+        List.init (Array.length Eth_account.bootstrap_accounts) (fun i () ->
+            craft_and_inject_with_cast
+              ~nonce:n
+              ~base_fee_per_gas
+              ~source_private_key:Eth_account.bootstrap_accounts.(i).private_key
+              ~to_public_key:account
+              sequencer
+              ())
+      in
+      let* _n, _txs = send_transactions_to_sequencer ~sends sequencer in
+
+      foo (n + 1)
+  in
+  let* () = foo 0 in
+  let injected = Unix.gettimeofday () in
+  let* () =
+    bake_until_sync
+      ~__LOC__
+      ~sc_rollup_node
+      ~client
+      ~sequencer
+      ~proxy
+      ~timeout_in_blocks:300
+      ~timeout:300.
+      ()
+  and* _smart_rollup_address, _signals =
+    Evm_node.wait_for_signal_signed sequencer
+  in
+
+  let after = Unix.gettimeofday () in
+  let delta = after -. before in
+  let* b = Eth_cli.balance ~account ~endpoint:(Evm_node.endpoint sequencer) in
+  Format.eprintf
+    "#### Balance %s (%f seconds), %f ops per second, Craft&Inject:%f secs, \
+     Bake&Catch-up:%f secs@."
+    (Wei.to_string b)
+    delta
+    ((Wei.of_wei_z b |> Z.to_float) /. delta)
+    (injected -. before)
+    (after -. injected) ;
+
+  unit
+
 let protocols = Protocol.all
 
 let () =
@@ -263,4 +344,5 @@ let () =
      case in the RLP encoding used to send signals to the rollup. *)
   test_publish_blueprints_on_dal protocols ~dal_slot:0 ;
   test_chunked_blueprints_on_dal protocols ;
-  test_more_than_one_slot_per_l1_level protocols
+  test_more_than_one_slot_per_l1_level protocols ;
+  test_bench_of_transfers protocols
