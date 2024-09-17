@@ -124,7 +124,16 @@ let () =
        static binaries, and the 'master' tag of the Octez Docker distribution. \
        This pipeline is created automatically by GitLab on each push, \
        typically resulting from the merge of a merge request, to the 'master' \
-       branch on tezos/tezos."
+       branch on tezos/tezos." ;
+  register
+    "publish_documentation_split"
+    If.(
+      on_tezos_namespace && push
+      && on_branch "bruno@split_publish_documentation_job")
+    ~jobs:Master_branch.jobs
+    ~description:
+      "Experimental branch to work on the split of the [publish:documentation] \
+       job which has timed out recently"
 
 (** {3 Release pipelines} *)
 

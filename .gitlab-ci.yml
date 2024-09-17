@@ -22,6 +22,11 @@ workflow:
       PIPELINE_TYPE: master_branch
     when: always
   - if: $CI_PROJECT_NAMESPACE == "tezos" && $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH
+      == "bruno@split_publish_documentation_job"
+    variables:
+      PIPELINE_TYPE: publish_documentation_split
+    when: always
+  - if: $CI_PROJECT_NAMESPACE == "tezos" && $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH
       == "latest-release"
     variables:
       PIPELINE_TYPE: octez_latest_release
@@ -116,6 +121,11 @@ include:
   rules:
   - if: $CI_PROJECT_NAMESPACE == "tezos" && $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH
       == "master"
+    when: always
+- local: .gitlab/ci/pipelines/publish_documentation_split.yml
+  rules:
+  - if: $CI_PROJECT_NAMESPACE == "tezos" && $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH
+      == "bruno@split_publish_documentation_job"
     when: always
 - local: .gitlab/ci/pipelines/octez_latest_release.yml
   rules:
