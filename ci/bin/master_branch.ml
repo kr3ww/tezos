@@ -35,10 +35,10 @@ let jobs =
      [changes:] in different pipelines, see
      {{:https://docs.gitlab.com/ee/ci/jobs/job_troubleshooting.html#jobs-or-pipelines-run-unexpectedly-when-using-changes}
      GitLab Docs: Jobs or pipelines run unexpectedly when using changes}. *)
-  let rules_always = [job_rule ~when_:Always ()] in
+  let _rules_always = [job_rule ~when_:Always ()] in
   let rules_manual = [job_rule ~when_:Manual ()] in
   let job_docker_amd64_experimental : tezos_job =
-    job_docker_build ~__POS__ ~rules:rules_always ~arch:Amd64 Experimental
+    job_docker_build ~__POS__ ~rules:rules_manual ~arch:Amd64 Experimental
   in
   let job_docker_arm64_experimental : tezos_job =
     job_docker_build ~__POS__ ~rules:rules_manual ~arch:Arm64 Experimental

@@ -246,7 +246,8 @@ oc.docker:amd64:
   tags:
   - gcp
   rules:
-  - when: always
+  - when: manual
+    allow_failure: true
   dependencies:
   - oc.docker:rust-toolchain:amd64
   - oc.docker:ci:amd64
