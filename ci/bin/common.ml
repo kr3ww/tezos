@@ -890,6 +890,7 @@ let job_docker_build ?rules ?dependencies ~__POS__ ~arch docker_build_type :
 let job_docker_merge_manifests ~__POS__ ~ci_docker_hub ~job_docker_amd64
     ~job_docker_arm64 : tezos_job =
   job_docker_authenticated
+    ~rules:[job_rule ~when_:Manual ()]
     ~__POS__
     ~stage:Stages.prepare_release
     ~name:"docker:merge_manifests"

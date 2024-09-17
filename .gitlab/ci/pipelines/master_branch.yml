@@ -381,6 +381,9 @@ docker:merge_manifests:
   stage: prepare_release
   tags:
   - gcp
+  rules:
+  - when: manual
+    allow_failure: true
   needs:
   - oc.docker:amd64
   - oc.docker:arm64
