@@ -36,11 +36,12 @@ let jobs =
      {{:https://docs.gitlab.com/ee/ci/jobs/job_troubleshooting.html#jobs-or-pipelines-run-unexpectedly-when-using-changes}
      GitLab Docs: Jobs or pipelines run unexpectedly when using changes}. *)
   let rules_always = [job_rule ~when_:Always ()] in
+  let rules_manual = [job_rule ~when_:Manual ()] in
   let job_docker_amd64_experimental : tezos_job =
     job_docker_build ~__POS__ ~rules:rules_always ~arch:Amd64 Experimental
   in
   let job_docker_arm64_experimental : tezos_job =
-    job_docker_build ~__POS__ ~rules:rules_always ~arch:Arm64 Experimental
+    job_docker_build ~__POS__ ~rules:rules_manual ~arch:Arm64 Experimental
   in
   let job_docker_merge_manifests =
     job_docker_merge_manifests
@@ -50,10 +51,10 @@ let jobs =
       ~job_docker_arm64:job_docker_arm64_experimental
   in
   let job_static_arm64 =
-    job_build_static_binaries ~__POS__ ~arch:Arm64 ~rules:rules_always ()
+    job_build_static_binaries ~__POS__ ~arch:Arm64 ~rules:rules_manual ()
   in
   let job_static_x86_64 =
-    job_build_static_binaries ~__POS__ ~arch:Amd64 ~rules:rules_always ()
+    job_build_static_binaries ~__POS__ ~arch:Amd64 ~rules:rules_manual ()
   in
   let job_unified_coverage_default : tezos_job =
     job
@@ -73,7 +74,7 @@ let jobs =
            ~source_version:true
            ~eval_opam:true
            [])
-      ~rules:rules_always
+      ~rules:rules_manual
       ~coverage:"/Coverage: ([^%]+%)/"
       [
         (* On the project default branch, we fetch coverage from the last merged MR *)
