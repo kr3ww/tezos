@@ -19,6 +19,25 @@ include Product (struct
   let source = ["etherlink"; "src"]
 end)
 
+let efunc =
+  private_lib
+    "efunc"
+    ~path:"efunc/src"
+    ~synopsis:"Efunc is a lib for crafting EVM compatible transactions and more"
+    ~opam:"efunc"
+    ~bisect_ppx:No
+    ~deps:
+      [
+        zarith;
+        Product_data_encoding.data_encoding |> open_;
+        lwt;
+        rope;
+        secp256k1_internal;
+        digestif;
+        fmt;
+      ]
+    ~release_status:Unreleased
+
 let tezt_etherlink =
   private_lib
     "tezt_etherlink"
@@ -33,6 +52,7 @@ let tezt_etherlink =
         tezt_tezos |> open_ |> open_ ~m:"Runnable.Syntax";
         tezt_cloud |> open_;
         octez_test_helpers |> open_;
+        efunc;
       ]
     ~release_status:Unreleased
 

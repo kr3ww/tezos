@@ -10,7 +10,8 @@
   octez-libs.crypto
   tezt-tezos
   tezt-tezos.tezt-cloud
-  octez-libs.test-helpers)
+  octez-libs.test-helpers
+  efunc)
  (flags
   (:standard)
   -open Tezt_wrapper
