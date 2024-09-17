@@ -131,7 +131,7 @@ let () =
   register
     "publish_documentation_split"
     If.(
-      on_tezos_namespace && merge_request
+      on_tezos_namespace && push
       && on_branch "bruno@split_publish_documentation_job")
     ~jobs:Master_branch.jobs
     ~description:
