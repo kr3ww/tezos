@@ -38,19 +38,38 @@ let jobs =
      GitLab Docs: Jobs or pipelines run unexpectedly when using changes}. *)
   let _rules_always = [job_rule ~when_:Always ()] in
   let _rules_manual = [job_rule ~when_:Manual ()] in
+
   (* let job_docker_amd64_experimental : tezos_job = *)
   (*   job_docker_build ~__POS__ ~rules:rules_manual ~arch:Amd64 Experimental *)
   (* in *)
   (* let job_static_x86_64 = *)
   (*   job_build_static_binaries ~__POS__ ~arch:Amd64 ~rules:rules_manual () *)
   (* in *)
+  let publish_rules =
+    [job_rule ~changes:(Changeset.encode changeset_octez_docs) ~when_:Manual ()]
+  in
+
+  (* TODO modify name of the job *)
+  (* TODO variables: rm ARCH? EXECUTABLE_FILES? COVERAGE_OPTIONS? *)
+  (* TODO artifacts: paths: octez-* only? *)
+  let job_build_to_publish_documentation : tezos_job =
+    job_build_dynamic_binaries
+      ~rules:publish_rules
+      ~__POS__
+      ~arch:Amd64
+      ~release:true
+      ~scripts:["make all"]
+      ()
+    |> enable_dune_cache
+  in
+
   let job_publish_documentation : tezos_job =
     job
       ~__POS__
       ~name:"publish:documentation"
-      ~image:Images.CI.test
+      ~image:Images.CI.build
       ~stage:Stages.doc
-      ~dependencies:(Dependent [])
+      ~dependencies:(Dependent [Artifacts job_build_to_publish_documentation])
       ~before_script:
         (before_script
            ~eval_opam:true
@@ -66,15 +85,10 @@ let jobs =
         (* We publish documentation [Always] -- the job has no
            dependencies and so [On_success] is actually equivalent to
            [Always], but the latter is more explicit. *)
-      ~rules:
-        [
-          job_rule
-            ~changes:(Changeset.encode changeset_octez_docs)
-            ~when_:Manual
-            ();
-        ]
+      ~rules:publish_rules
       ["./scripts/ci/doc_publish.sh"]
   in
+
   [
     (* Stage: build *)
     (* job_static_x86_64; *)
@@ -85,6 +99,7 @@ let jobs =
     (* job_docker_arm64_experimental; *)
     (* Stage: test_coverage *)
     (* job_unified_coverage_default; *)
+    job_build_to_publish_documentation;
     (* Stage: doc *)
     job_publish_documentation |> enable_cargo_cache |> enable_sccache;
     (* Stage: prepare_release *)

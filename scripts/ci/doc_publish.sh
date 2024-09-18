@@ -4,7 +4,6 @@ set -e
 
 cd "${CI_PROJECT_DIR}" || exit 1
 
-make all
 make -C docs -j full
 
 if [ "${CI_COMMIT_REF_NAME}" == "master" ]; then

@@ -1027,7 +1027,7 @@ let job_build_homebrew ?rules ~__POS__ ~name ?(stage = Stages.build)
   |> enable_networked_cargo
 
 let job_build_dynamic_binaries ?rules ~__POS__ ~arch ?(release = false)
-    ?dependencies () =
+    ?dependencies ?(scripts = ["./scripts/ci/build_full_unreleased.sh"]) () =
   let arch_string = arch_to_string arch in
   let name =
     sf
@@ -1096,7 +1096,7 @@ let job_build_dynamic_binaries ?rules ~__POS__ ~arch ?(release = false)
            [])
       ~variables
       ~artifacts
-      ["./scripts/ci/build_full_unreleased.sh"]
+      scripts
     |> enable_cargo_cache |> enable_sccache
   in
   (* Disable coverage for arm64 *)
