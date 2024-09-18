@@ -259,7 +259,7 @@ let test_more_than_one_slot_per_l1_level =
 
 let craft_and_inject_with_cast ?(nonce = 0)
     ?(source_private_key = Eth_account.bootstrap_accounts.(0).private_key)
-    ?(to_public_key = Eth_account.bootstrap_accounts.(0).address) sequencer
+    ?(to_public_key = Eth_account.bootstrap_accounts.(0).address) _sequencer
     ~base_fee_per_gas () =
   let _data = String.make 100_000 '0' in
   let* raw_tx =
@@ -273,8 +273,7 @@ let craft_and_inject_with_cast ?(nonce = 0)
       ~value:Wei.one
       ()
   in
-  let*@ transaction_hash = Rpc.send_raw_transaction ~raw_tx sequencer in
-  Lwt.return transaction_hash
+  Lwt.return @@ Rpc.Request.eth_sendRawTransaction ~raw_tx
 
 let test_bench_of_transfers =
   register_test
@@ -283,26 +282,30 @@ let test_bench_of_transfers =
     ~title:(Format.sprintf "Bench of transfers - Inject first")
   @@ fun {sequencer; sc_rollup_node; client; proxy; _} _protocol ->
   let* base_fee_per_gas = Rpc.get_gas_price sequencer in
-  let base_fee_per_gas = Int32.to_int base_fee_per_gas in
   let account = "0x6a6b7F2e2f733289aee5485465F96f285033f237" in
 
   let max = 64 in
 
+  let accounts = Array.to_list Eth_account.bootstrap_accounts in
+
   let before = Unix.gettimeofday () in
   let rec foo (n : int) =
+    (* x 2 to avoid a "Max gas fee too low" error *)
+    let base_fee_per_gas = 2 * Int32.to_int base_fee_per_gas in
     if n >= max then Lwt.return_unit
     else
-      let sends =
-        List.init (Array.length Eth_account.bootstrap_accounts) (fun i () ->
-            craft_and_inject_with_cast
-              ~nonce:n
-              ~base_fee_per_gas
-              ~source_private_key:Eth_account.bootstrap_accounts.(i).private_key
-              ~to_public_key:account
-              sequencer
-              ())
+      let* sends =
+        accounts
+        |> Lwt_list.map_s (fun acc ->
+               craft_and_inject_with_cast
+                 ~nonce:n
+                 ~base_fee_per_gas
+                 ~source_private_key:acc.Eth_account.private_key
+                 ~to_public_key:account
+                 sequencer
+                 ())
       in
-      let* _n, _txs = send_transactions_to_sequencer ~sends sequencer in
+      let* _n = send_transactions_batch_to_sequencer ~sends sequencer in
 
       foo (n + 1)
   in

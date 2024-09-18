@@ -242,3 +242,6 @@ val send_transaction_to_sequencer : (unit -> 'a Lwt.t) -> Evm_node.t -> 'a Lwt.t
     with the results of [sends]. *)
 val send_transactions_to_sequencer :
   sends:(unit -> 'a Lwt.t) list -> Evm_node.t -> (int * 'a list) Lwt.t
+
+val send_transactions_batch_to_sequencer :
+  sends:Evm_node.request list -> Evm_node.t -> int Lwt.t
