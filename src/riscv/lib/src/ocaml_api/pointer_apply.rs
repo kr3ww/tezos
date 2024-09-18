@@ -9,6 +9,8 @@ use super::move_semantics::{ImmutableState, MutableState};
 ocaml::custom!(ImmutableState<T>);
 ocaml::custom!(MutableState<T>);
 
+/// Introduces `apply` and `apply_ro` methods for operating over
+/// an immutable state of type `T`.
 pub trait ImmutableApply<T>
 where
     Self: Sized,
@@ -26,8 +28,6 @@ where
     T: Clone,
 {
     fn apply<R>(self, f: impl FnOnce(&mut T) -> R) -> (Self, R) {
-        // XXX: When ocaml::Pointer will add an API similar to Arc::get_mut or Arc::into_inner
-        // it will be used here to potentially avoid unnecessary copies.
         let (new_state, result) = self.as_ref().to_owned().apply(f);
         (new_state.into(), result)
     }
@@ -37,6 +37,8 @@ where
     }
 }
 
+/// Introduces `apply` and `apply_ro` methods for operating over
+/// a mutable state of type `T`.
 pub trait MutableApply<T>
 where
     Self: Sized,
@@ -54,8 +56,6 @@ where
     T: Clone,
 {
     fn apply<R>(mut self, f: impl FnOnce(&mut T) -> R) -> R {
-        // XXX: When ocaml::Pointer will add an API similar to Arc::get_mut or Arc::into_inner
-        // it will be used here to potentially avoid unnecessary copies.
         self.as_mut().apply(f)
     }
 
