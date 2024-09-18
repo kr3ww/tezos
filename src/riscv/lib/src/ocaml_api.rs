@@ -10,9 +10,9 @@ use crate::pvm::{
     PvmHooks, PvmStatus,
 };
 use crate::storage::{self, StorageError};
-use move_semantics::ImmutableState;
+use move_semantics::{ImmutableState, MutableState};
 use num_enum::{IntoPrimitive, TryFromPrimitive};
-use ocaml::{Pointer, ToValue};
+use ocaml::{Pointer, Runtime, ToValue};
 use sha2::{Digest, Sha256};
 use std::{fs, str};
 
@@ -27,10 +27,14 @@ pub struct Repo(PvmStorage);
 pub type State = ImmutableState<NodePvm>;
 
 #[ocaml::sig]
+pub type MutState = MutableState<NodePvm>;
+
+#[ocaml::sig]
 pub struct Id(storage::Hash);
 
 ocaml::custom!(Repo);
 ocaml::custom!(State);
+ocaml::custom!(MutState);
 ocaml::custom!(Id);
 
 #[derive(ocaml::FromValue, ocaml::ToValue, IntoPrimitive, TryFromPrimitive)]
@@ -73,6 +77,18 @@ impl From<Status> for PvmStatus {
     fn from(item: Status) -> Self {
         PvmStatus::try_from(item as u8).expect("Invalid conversion")
     }
+}
+
+#[ocaml::func]
+#[ocaml::sig("state -> mut_state")]
+pub fn octez_riscv_from_imm(state: Pointer<State>) -> Pointer<MutState> {
+    state.as_ref().as_mut_state().into()
+}
+
+#[ocaml::func]
+#[ocaml::sig("mut_state -> state")]
+pub fn octe_riscv_to_imm(state: Pointer<MutState>) -> Pointer<State> {
+    state.as_ref().as_imm_state().into()
 }
 
 #[ocaml::func]
@@ -160,6 +176,13 @@ pub fn octez_riscv_get_status(state: Pointer<State>) -> Status {
 }
 
 #[ocaml::func]
+#[ocaml::sig("mut_state -> status")]
+pub fn octez_riscv_mut_get_status(state: Pointer<MutState>) -> Status {
+    let status = state.as_ref().apply_ro(|pvm| pvm.get_status());
+    status.into()
+}
+
+#[ocaml::func]
 #[ocaml::sig("status -> string")]
 pub fn octez_riscv_string_of_status(status: Status) -> String {
     PvmStatus::from(status).to_string()
@@ -207,6 +230,15 @@ pub fn octez_riscv_compute_step_many(
 }
 
 #[ocaml::func]
+#[ocaml::sig("int64 -> mut_state -> int64")]
+pub fn octez_riscv_mut_compute_step_many(max_steps: usize, mut state: Pointer<MutState>) -> i64 {
+    let mut default_pvm_hooks = PvmHooks::default();
+    state
+        .as_mut()
+        .apply_mut(|pvm| pvm.compute_step_many_in_place(&mut default_pvm_hooks, max_steps))
+}
+
+#[ocaml::func]
 #[ocaml::sig("int64 -> state -> (int -> unit) -> (state * int64)")]
 pub fn octez_riscv_compute_step_many_with_debug(
     max_steps: usize,
@@ -226,14 +258,44 @@ pub fn octez_riscv_compute_step_many_with_debug(
 }
 
 #[ocaml::func]
+#[ocaml::sig("int64 -> mut_state -> (int -> unit) -> int64")]
+pub fn octez_riscv_mut_compute_step_many_with_debug(
+    max_steps: usize,
+    mut state: Pointer<MutState>,
+    printer: ocaml::Value,
+) -> i64 {
+    let printer = ocaml::function!(printer, (a: ocaml::Int) -> ());
+    let putchar = move |c: u8| {
+        let c = c as isize;
+        printer(gc, &c).expect("compute_step_many: putchar error")
+    };
+    let mut hooks = PvmHooks::new(putchar);
+    state
+        .as_mut()
+        .apply_mut(|pvm| pvm.compute_step_many_in_place(&mut hooks, max_steps))
+}
+
+#[ocaml::func]
 #[ocaml::sig("state -> int64")]
 pub fn octez_riscv_get_tick(state: Pointer<State>) -> u64 {
     state.as_ref().apply_ro(|pvm| pvm.get_tick())
 }
 
 #[ocaml::func]
+#[ocaml::sig("mut_state -> int64")]
+pub fn octez_riscv_mut_get_tick(state: Pointer<MutState>) -> u64 {
+    state.as_ref().apply_ro(|pvm| pvm.get_tick())
+}
+
+#[ocaml::func]
 #[ocaml::sig("state -> int32 option")]
 pub fn octez_riscv_get_level(state: Pointer<State>) -> Option<u32> {
+    state.as_ref().apply_ro(|pvm| pvm.get_current_level())
+}
+
+#[ocaml::func]
+#[ocaml::sig("mut_state -> int32 option")]
+pub fn octez_riscv_mut_get_level(state: Pointer<MutState>) -> Option<u32> {
     state.as_ref().apply_ro(|pvm| pvm.get_current_level())
 }
 
@@ -325,8 +387,48 @@ pub fn octez_riscv_set_input(state: Pointer<State>, input: Input) -> Pointer<Sta
 }
 
 #[ocaml::func]
+#[ocaml::sig("mut_state -> input -> unit")]
+pub fn octez_riscv_mut_set_input(mut state: Pointer<MutState>, input: Input) -> () {
+    match input {
+        Input::InboxMessage(level, message_counter, payload) => state.as_mut().apply_mut(|pvm| {
+            pvm.set_input_message_in_place(level, message_counter, payload.to_vec())
+        }),
+        Input::Reveal(RevealData::Metadata(address, origination_level)) => {
+            let address: &[u8; 20] = address.try_into().expect("Unexpected rollup address size");
+            state
+                .as_mut()
+                .apply_mut(|pvm| pvm.set_metadata_in_place(address, origination_level))
+                .into()
+        }
+        _ => {
+            // TODO: RV-110. Support all revelations in set_input method
+            todo!()
+        }
+    }
+}
+
+#[ocaml::func]
+#[ocaml::sig("mut_state -> bytes")]
+pub fn octez_riscv_mut_state_hash(state: Pointer<MutState>) -> [u8; 32] {
+    state.as_ref().apply_ro(|pvm| pvm.hash().into())
+}
+
+#[ocaml::func]
+#[ocaml::sig("mut_state -> string -> unit")]
+pub fn octez_riscv_mut_reveal_raw_data(_state: Pointer<MutState>, _data: &[u8]) -> () {
+    // TODO: RV-110. Support all revelations in set_input method
+    todo!()
+}
+
+#[ocaml::func]
 #[ocaml::sig("state -> int64")]
 pub fn octez_riscv_get_message_counter(state: Pointer<State>) -> u64 {
+    state.as_ref().apply_ro(|pvm| pvm.get_message_counter())
+}
+
+#[ocaml::func]
+#[ocaml::sig("mut_state -> int64")]
+pub fn octez_riscv_mut_get_message_counter(state: Pointer<MutState>) -> u64 {
     state.as_ref().apply_ro(|pvm| pvm.get_message_counter())
 }
 
