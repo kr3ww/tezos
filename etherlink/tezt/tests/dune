@@ -8,6 +8,7 @@
   tezt.core
   octez-rust-deps
   bls12-381.archive
+  efunc
   octez-libs.test-helpers
   octez-libs.tezt-wrapper
   tezt-tezos

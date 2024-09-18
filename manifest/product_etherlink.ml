@@ -23,6 +23,35 @@ end)
 
 let tezt ?(deps = []) = tezt ~deps:(octez_rust_deps :: bls12_381_archive :: deps)
 
+let efunc =
+  private_lib
+    "efunc"
+    ~path:"efunc/src"
+    ~synopsis:"Efunc is a lib for crafting EVM compatible transactions and more"
+    ~opam:"efunc"
+    ~bisect_ppx:No
+    ~deps:
+      [
+        zarith;
+        Product_data_encoding.data_encoding |> open_;
+        lwt;
+        rope;
+        secp256k1_internal;
+        digestif;
+        fmt
+        (*rope digestif.ocaml secp256k1-internal lwt *)
+
+        (*
+        tezt_wrapper |> open_ |> open_ ~m:"Base";
+        tezt_performance_regression |> open_;
+        octez_crypto;
+        tezt_tezos |> open_ |> open_ ~m:"Runnable.Syntax";
+        tezt_cloud |> open_;
+        octez_test_helpers |> open_;
+           *);
+      ]
+    ~release_status:Unreleased
+
 let tezt_etherlink =
   private_lib
     "tezt_etherlink"
@@ -289,6 +318,7 @@ let _tezt_etherlink =
     ~synopsis:"Tezt integration tests for Etherlink"
     ~deps:
       [
+        efunc;
         octez_test_helpers |> open_;
         tezt_wrapper |> open_ |> open_ ~m:"Base";
         tezt_tezos |> open_ |> open_ ~m:"Runnable.Syntax";

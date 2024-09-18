@@ -7,6 +7,7 @@
 (package (name bls12-381))
 (package (name dal_node_migrations))
 (package (name etherlink-governance-observer))
+(package (name efunc)(allow_empty))
 (package (name gitlab_ci))
 (package (name internal-devtools))
 (package (name internal-devtools_proto-context-du))

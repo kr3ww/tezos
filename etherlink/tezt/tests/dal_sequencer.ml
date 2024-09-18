@@ -257,18 +257,85 @@ let test_more_than_one_slot_per_l1_level =
 
 (************************************************)
 
-let craft_and_inject_with_cast ?(nonce = 0)
-    ?(source_private_key = Eth_account.bootstrap_accounts.(0).private_key)
-    ?(to_public_key = Eth_account.bootstrap_accounts.(0).address) _sequencer
-    ~base_fee_per_gas () =
+let _craft_tx_with_efunc =
+  let open Efunc in
+  let open Eth in
+  let utils_encode ti =
+    let ti_data =
+      match ti.ti_data with
+      | Some (O {name; types; values}) -> Some (Evm.encode ~name types values)
+      | Some (B b) -> Some b
+      | None -> None
+    in
+    {ti with ti_data}
+  in
+  let utils_sign ~sk ti =
+    let ti_signature =
+      Some (Crypto.sign sk (Rope.to_string (Forge.transaction ti)))
+    in
+    {ti with ti_signature}
+  in
+  let prepare_and_forge_tx ?(chain_id = -1) ?(nonce = -1) ?(gas_limit = -1)
+      ?(max_priority_fee = Z.minus_one) ?(max_fee = Z.minus_one)
+      ?(value = Z.zero) ?data ?(access_list = []) ?signature ?max_blob_fee
+      ?(blob_versioned_hashes = []) ?(blobs = []) ~sk ~ti_to () =
+    let open Eth in
+    let ti =
+      {
+        ti_max_priority_fee = max_priority_fee;
+        ti_max_fee = max_fee;
+        ti_value = value;
+        ti_data = data;
+        ti_chain_id = chain_id;
+        ti_nonce = nonce;
+        ti_gas_limit = gas_limit;
+        ti_access_list = access_list;
+        ti_signature = signature;
+        ti_to;
+        ti_max_fee_per_blob_gas = max_blob_fee;
+        ti_blob_versioned_hashes = blob_versioned_hashes;
+        ti_blobs = blobs;
+      }
+    in
+    let tb = utils_encode ti in
+    let ts = utils_sign ~sk tb in
+    let forged = Forge.transaction ts in
+    let hex = Evm.of_rope forged in
+    let tx_hash =
+      forged |> Rope.to_string |> Crypto.keccak |> Hex.of_string |> Hex.show
+    in
+    (ts, hex, tx_hash)
+  in
+  fun ~nonce
+      ~account:(_account, _efunc_addr, efunc_sk)
+      ~base_fee_per_gas
+      ~to_public_key:(_address, eth_address)
+      () ->
+    let _signed_op, signed_op_bytes, _op_hash =
+      prepare_and_forge_tx
+        ~sk:efunc_sk
+        ~chain_id:1337
+        ~nonce
+        ~ti_to:(Some eth_address)
+        ~value:Z.one
+        ~gas_limit:100_000
+        ~max_fee:(Z.of_int base_fee_per_gas)
+        ~max_priority_fee:(Z.of_int (base_fee_per_gas + 1))
+        ()
+    in
+    Lwt.return
+    @@ Rpc.Request.eth_sendRawTransaction ~raw_tx:(signed_op_bytes :> string)
+
+let _craft_tx_with_cast ?(nonce = 0) ~to_public_key:(address, _eth_address)
+    ~base_fee_per_gas ~account:(account, _efunc_addr, _efunc_sk) () =
   let _data = String.make 100_000 '0' in
   let* raw_tx =
     Cast.craft_tx
-      ~source_private_key
+      ~source_private_key:account.Eth_account.private_key
       ~chain_id:1337
       ~nonce
       ~gas:100_000
-      ~address:to_public_key
+      ~address
       ~gas_price:base_fee_per_gas
       ~value:Wei.one
       ()
@@ -282,34 +349,55 @@ let test_bench_of_transfers =
     ~title:(Format.sprintf "Bench of transfers - Inject first")
   @@ fun {sequencer; sc_rollup_node; client; proxy; _} _protocol ->
   let* base_fee_per_gas = Rpc.get_gas_price sequencer in
-  let account = "0x6a6b7F2e2f733289aee5485465F96f285033f237" in
-
+  let receiver_account =
+    let addr = "0x6a6b7F2e2f733289aee5485465F96f285033f237" in
+    (addr, Efunc.Eth.a (String.sub addr 2 40))
+  in
   let max = 64 in
 
   let accounts = Array.to_list Eth_account.bootstrap_accounts in
+  let accounts =
+    let open Efunc in
+    List.map
+      (fun account ->
+        let sk = account.Eth_account.private_key in
+        ( account,
+          Eth.a (String.sub account.Eth_account.address 2 40),
+          Libsecp256k1.External.Key.read_sk_exn (Eth.Crypto.context ())
+          @@ Hex.to_bigstring (`Hex (String.sub sk 2 (String.length sk - 2))) ))
+      accounts
+  in
 
   let before = Unix.gettimeofday () in
-  let rec foo (n : int) =
+
+  let rec foo (n : int) accu =
     (* x 2 to avoid a "Max gas fee too low" error *)
-    let base_fee_per_gas = 2 * Int32.to_int base_fee_per_gas in
-    if n >= max then Lwt.return_unit
+    let base_fee_per_gas = 4 * Int32.to_int base_fee_per_gas in
+    if n >= max then Lwt.return (List.rev accu)
     else
       let* sends =
         accounts
-        |> Lwt_list.map_s (fun acc ->
-               craft_and_inject_with_cast
+        |> Lwt_list.map_s (fun account ->
+               _craft_tx_with_efunc
                  ~nonce:n
                  ~base_fee_per_gas
-                 ~source_private_key:acc.Eth_account.private_key
-                 ~to_public_key:account
-                 sequencer
+                 ~account
+                 ~to_public_key:receiver_account
                  ())
       in
-      let* _n = send_transactions_batch_to_sequencer ~sends sequencer in
-
-      foo (n + 1)
+      foo (n + 1) (sends :: accu)
   in
-  let* () = foo 0 in
+  let* ll = foo 0 [] in
+  let crafted = Unix.gettimeofday () in
+
+  let* () =
+    Lwt_list.iter_s
+      (fun sends ->
+        let* _n = send_transactions_batch_to_sequencer ~sends sequencer in
+        Lwt.return_unit)
+      ll
+  in
+
   let injected = Unix.gettimeofday () in
   let* () =
     bake_until_sync
@@ -318,23 +406,28 @@ let test_bench_of_transfers =
       ~client
       ~sequencer
       ~proxy
-      ~timeout_in_blocks:300
-      ~timeout:300.
+      ~timeout_in_blocks:600
+      ~timeout:600.
       ()
   and* _smart_rollup_address, _signals =
-    Evm_node.wait_for_signal_signed sequencer
+    Evm_node.wait_for_signal_signed sequencer ~timeout:600.
   in
 
   let after = Unix.gettimeofday () in
   let delta = after -. before in
-  let* b = Eth_cli.balance ~account ~endpoint:(Evm_node.endpoint sequencer) in
+  let* b =
+    Eth_cli.balance
+      ~account:(fst receiver_account)
+      ~endpoint:(Evm_node.endpoint sequencer)
+  in
   Format.eprintf
-    "#### Balance %s (%f seconds), %f ops per second, Craft&Inject:%f secs, \
-     Bake&Catch-up:%f secs@."
+    "#### Balance %s (%f seconds), %f ops per second, Craft:%f secs, Inject:%f \
+     secs, Bake&Catch-up:%f secs@."
     (Wei.to_string b)
     delta
     ((Wei.of_wei_z b |> Z.to_float) /. delta)
-    (injected -. before)
+    (crafted -. before)
+    (injected -. crafted)
     (after -. injected) ;
 
   unit

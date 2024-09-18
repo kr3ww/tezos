@@ -93,7 +93,14 @@ let validate_max_fee_per_gas (module Backend_rpc : Services_backend_sig.S)
   let open Lwt_result_syntax in
   let* (Qty base_fee_per_gas) = Backend_rpc.base_fee_per_gas () in
   if transaction.max_fee_per_gas >= base_fee_per_gas then return (Ok ())
-  else return (Error "Max gas fee too low")
+  else (
+    Format.eprintf
+      "tx max_fee_per_gas: %a - base_fee_per_gas: %a@."
+      Z.pp_print
+      transaction.max_fee_per_gas
+      Z.pp_print
+      base_fee_per_gas ;
+    return (Error "Max gas fee too low"))
 
 let validate_pay_for_fees (module Backend_rpc : Services_backend_sig.S)
     (transaction : Transaction.transaction) caller =
