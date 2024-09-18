@@ -357,7 +357,9 @@ val job :
   image:Image.t ->
   stage:Stage.t ->
   name:string ->
+  (* script *)
   string list ->
+  (* NOT NAMED b/c warning 16 *)
   tezos_job
 
 (** Define a trigger job for a child pipeline.
