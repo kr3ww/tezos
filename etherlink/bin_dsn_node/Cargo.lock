@@ -1140,6 +1140,7 @@ dependencies = [
 name = "dsn-types"
 version = "0.1.0"
 dependencies = [
+ "dsn-core",
  "hex",
  "libsecp256k1",
  "primitive-types",
