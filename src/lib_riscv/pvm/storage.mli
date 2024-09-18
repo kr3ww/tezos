@@ -2,6 +2,7 @@
 (*                                                                           *)
 (* SPDX-License-Identifier: MIT                                              *)
 (* Copyright (c) 2024 Nomadic Labs <contact@nomadic-labs.com>                *)
+(* Copyright (c) 2024 TriliTech <contact@trili.tech>                         *)
 (*                                                                           *)
 (*****************************************************************************)
 
@@ -11,6 +12,8 @@ end
 
 module State : sig
   type t = Octez_riscv_api.state
+
+  type mut_t = Octez_riscv_api.mut_state
 
   val equal : t -> t -> bool
 end

@@ -2,6 +2,7 @@
 (*                                                                           *)
 (* SPDX-License-Identifier: MIT                                              *)
 (* Copyright (c) 2024 Nomadic Labs <contact@nomadic-labs.com>                *)
+(* Copyright (c) 2024 TriliTech <contact@trili.tech>                         *)
 (*                                                                           *)
 (*****************************************************************************)
 
@@ -13,6 +14,8 @@ end
 
 module State = struct
   type t = Api.state
+
+  type mut_t = Api.mut_state
 
   let equal state1 state2 = Api.octez_riscv_storage_state_equal state1 state2
 end

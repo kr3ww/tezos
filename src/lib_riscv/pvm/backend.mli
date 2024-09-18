@@ -12,6 +12,8 @@ type write_debug = string -> unit Lwt.t
 
 type state = Storage.State.t
 
+type mut_state = Storage.State.mut_t
+
 type status = Octez_riscv_api.status
 
 type reveal_data = Octez_riscv_api.reveal_data
@@ -22,6 +24,10 @@ type input_request = Octez_riscv_api.input_request
 
 type proof = Octez_riscv_api.proof
 
+val from_imm : state -> mut_state
+
+val to_imm : mut_state -> state
+
 val compute_step_many :
   ?reveal_builtins:reveals ->
   ?write_debug:write_debug ->
@@ -30,15 +36,29 @@ val compute_step_many :
   state ->
   (state * int64) Lwt.t
 
+val mut_compute_step_many :
+  ?reveal_builtins:reveals ->
+  ?write_debug:write_debug ->
+  ?stop_at_snapshot:bool ->
+  max_steps:int64 ->
+  mut_state ->
+  int64 Lwt.t
+
 val compute_step : state -> state Lwt.t
 
 val compute_step_with_debug : ?write_debug:write_debug -> state -> state Lwt.t
 
 val get_tick : state -> Z.t Lwt.t
 
+val mut_get_tick : mut_state -> Z.t Lwt.t
+
 val get_status : state -> status Lwt.t
 
+val mut_get_status : mut_state -> status Lwt.t
+
 val get_message_counter : state -> int64 Lwt.t
+
+val mut_get_message_counter : mut_state -> int64 Lwt.t
 
 val string_of_status : status -> string
 
@@ -46,9 +66,15 @@ val install_boot_sector : state -> string -> state Lwt.t
 
 val get_current_level : state -> int32 option Lwt.t
 
+val mut_get_current_level : mut_state -> int32 option Lwt.t
+
 val state_hash : state -> bytes
 
+val mut_state_hash : mut_state -> bytes
+
 val set_input : state -> input -> state Lwt.t
+
+val mut_set_input : mut_state -> input -> unit Lwt.t
 
 val proof_start_state : proof -> bytes
 

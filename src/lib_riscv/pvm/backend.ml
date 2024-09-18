@@ -14,6 +14,8 @@ type write_debug = string -> unit Lwt.t
 
 type state = Storage.State.t
 
+type mut_state = Storage.State.mut_t
+
 type status = Api.status
 
 type reveal_data = Api.reveal_data
@@ -23,6 +25,10 @@ type input = Api.input
 type input_request = Octez_riscv_api.input_request
 
 type proof = Octez_riscv_api.proof
+
+let from_imm = Api.octez_riscv_from_imm
+
+let to_imm = Api.octe_riscv_to_imm
 
 (* The kernel debug logging function (`string -> unit Lwt.t`) passed by the node
  * to [compute_step] and [compute_step_many] cannot be passed directly
@@ -49,6 +55,15 @@ let compute_step_many ?reveal_builtins:_ ?write_debug ?stop_at_snapshot:_
         printer
         (Api.octez_riscv_compute_step_many_with_debug max_steps state)
 
+let mut_compute_step_many ?reveal_builtins:_ ?write_debug ?stop_at_snapshot:_
+    ~max_steps state =
+  match write_debug with
+  | None -> Lwt.return (Api.octez_riscv_mut_compute_step_many max_steps state)
+  | Some printer ->
+      with_hooks
+        printer
+        (Api.octez_riscv_mut_compute_step_many_with_debug max_steps state)
+
 let compute_step state = Lwt.return (Api.octez_riscv_compute_step state)
 
 let compute_step_with_debug ?write_debug state =
@@ -59,10 +74,18 @@ let compute_step_with_debug ?write_debug state =
 
 let get_tick state = Lwt.return (Z.of_int64 (Api.octez_riscv_get_tick state))
 
+let mut_get_tick state =
+  Lwt.return (Z.of_int64 (Api.octez_riscv_mut_get_tick state))
+
 let get_status state = Lwt.return (Api.octez_riscv_get_status state)
+
+let mut_get_status state = Lwt.return (Api.octez_riscv_mut_get_status state)
 
 let get_message_counter state =
   Lwt.return (Api.octez_riscv_get_message_counter state)
+
+let mut_get_message_counter state =
+  Lwt.return (Api.octez_riscv_mut_get_message_counter state)
 
 let string_of_status status = Api.octez_riscv_string_of_status status
 
@@ -72,9 +95,17 @@ let install_boot_sector state boot_sector =
 
 let get_current_level state = Lwt.return (Api.octez_riscv_get_level state)
 
+let mut_get_current_level state =
+  Lwt.return (Api.octez_riscv_mut_get_level state)
+
 let state_hash state = Api.octez_riscv_state_hash state
 
+let mut_state_hash state = Api.octez_riscv_mut_state_hash state
+
 let set_input state input = Lwt.return (Api.octez_riscv_set_input state input)
+
+let mut_set_input state input =
+  Lwt.return (Api.octez_riscv_mut_set_input state input)
 
 let proof_start_state proof = Api.octez_riscv_proof_start_state proof
 
