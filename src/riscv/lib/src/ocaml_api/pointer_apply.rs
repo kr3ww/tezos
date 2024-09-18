@@ -4,9 +4,10 @@
 
 //! Defines extension traits for [`ocaml::Pointer`] holding either [`super::ImmutableState<T>`] or a [`super::MutableState<T>`]
 
-use super::move_semantics::ImmutableState;
+use super::move_semantics::{ImmutableState, MutableState};
 
 ocaml::custom!(ImmutableState<T>);
+ocaml::custom!(MutableState<T>);
 
 pub trait ImmutableApply<T>
 where
@@ -29,6 +30,33 @@ where
         // it will be used here to potentially avoid unnecessary copies.
         let (new_state, result) = self.as_ref().to_owned().apply(f);
         (new_state.into(), result)
+    }
+
+    fn apply_ro<R>(&self, f: impl FnOnce(&T) -> R) -> R {
+        self.as_ref().apply_ro(f)
+    }
+}
+
+pub trait MutableApply<T>
+where
+    Self: Sized,
+{
+    /// Apply a mutable function on a [`MutableState<T>`] held under an [`ocaml::Pointer`].
+    /// It may perform a deep copy if the reference is not unique.
+    fn apply<R>(self, f: impl FnOnce(&mut T) -> R) -> R;
+
+    /// Apply an immutable function on a [`MutableState<T>`] held under an [`ocaml::Pointer`].
+    fn apply_ro<R>(&self, f: impl FnOnce(&T) -> R) -> R;
+}
+
+impl<T> MutableApply<T> for ocaml::Pointer<MutableState<T>>
+where
+    T: Clone,
+{
+    fn apply<R>(mut self, f: impl FnOnce(&mut T) -> R) -> R {
+        // XXX: When ocaml::Pointer will add an API similar to Arc::get_mut or Arc::into_inner
+        // it will be used here to potentially avoid unnecessary copies.
+        self.as_mut().apply(f)
     }
 
     fn apply_ro<R>(&self, f: impl FnOnce(&T) -> R) -> R {
