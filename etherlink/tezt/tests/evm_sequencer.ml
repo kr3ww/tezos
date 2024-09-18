@@ -707,6 +707,7 @@ let test_resilient_to_rollup_node_disconnect =
            sc_rollup_address;
            client;
            observer;
+           dal_slots;
            _;
          }
              _protocol ->
@@ -770,8 +771,11 @@ let test_resilient_to_rollup_node_disconnect =
   and* () = Evm_node.wait_for_rollup_node_follower_connection_acquired proxy in
 
   let* () =
-    Sc_rollup_node.RPC.call sc_rollup_node
-    @@ Sc_rollup_rpc.post_dal_slot_indices ~slot_indices:[0; 1; 2; 3]
+    match dal_slots with
+    | None -> unit
+    | Some slot_indices ->
+        Sc_rollup_node.RPC.call sc_rollup_node
+        @@ Sc_rollup_rpc.post_dal_slot_indices ~slot_indices
   in
 
   (* Produce enough blocks in advance to ensure the sequencer node will catch
