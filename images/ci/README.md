@@ -1,6 +1,6 @@
 # Octez base Docker images
 
-This directory contains different Docker images and artefacts used in
+This directory contains different Docker images and artifacts used in
 [Octez](https://gitlab.com/tezos/tezos) CI jobs:
 
 - `zcash-params/` contains the Sapling parameters
@@ -42,7 +42,7 @@ header comment of each corresponding layer in the Dockerfile.
 
 ## Adding OPAM dependencies
 
-The images built in this repository are used to in the CI of
+The images built in this repository are used in the CI of
 [tezos/tezos](https://gitlab.com/tezos/tezos). To update the
 dependencies for `tezos/tezos`, these images have to be modified. For an
 in-depth guide, see the Tezos technical documentation's guide on [how
