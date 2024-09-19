@@ -1006,21 +1006,29 @@ end) : sig
   include Map.S with type key = Key.t
 
   val associative_array_encoding : 'a Data_encoding.t -> 'a t Data_encoding.t
+
+  val associative_array_encoding_with_guard :
+    key_guard:(string -> bool) ->
+    key_error:(string -> string) ->
+    'a Data_encoding.t ->
+    'a t Data_encoding.t
 end = struct
   module Instance = Map.Make (Key)
+
+  let map_to_json value_encoding map =
+    let bindings = Instance.bindings map in
+    let fields =
+      List.map
+        (fun (name, value) ->
+          (Key.to_string name, Data_encoding.Json.construct value_encoding value))
+        bindings
+    in
+    `O fields
 
   let associative_array_encoding value_encoding =
     let open Data_encoding in
     conv
-      (fun map ->
-        let bindings = Instance.bindings map in
-        let fields =
-          List.map
-            (fun (name, value) ->
-              (Key.to_string name, Json.construct value_encoding value))
-            bindings
-        in
-        `O fields)
+      (map_to_json value_encoding)
       (function
         | `O fields ->
             let bindings =
@@ -1034,6 +1042,30 @@ end = struct
             in
             Instance.of_seq bindings
         | _ -> Instance.empty)
+      Json.encoding
+
+  let associative_array_encoding_with_guard ~key_guard ~key_error value_encoding
+      =
+    let key_of_string = add_guard Key.of_string key_guard key_error in
+    let open Data_encoding in
+    conv_with_guard
+      (map_to_json value_encoding)
+      (fun json ->
+        let open Result_syntax in
+        match json with
+        | `O fields ->
+            let* sequence =
+              List.filter_map_e
+                (fun (name, value) ->
+                  try
+                    let* key = key_of_string name in
+                    return @@ Some (key, Json.destruct value_encoding value)
+                  with _ -> return None)
+                fields
+            in
+            let bindings = sequence |> List.to_seq in
+            return @@ Instance.of_seq bindings
+        | _ -> return Instance.empty)
       Json.encoding
 
   include Instance
@@ -1061,7 +1093,9 @@ type txpool = {
 let txpool_encoding =
   let open Data_encoding in
   let field_encoding =
-    AddressMap.associative_array_encoding
+    AddressMap.associative_array_encoding_with_guard
+      ~key_guard:address_guard
+      ~key_error:address_error
       (NonceMap.associative_array_encoding transaction_object_encoding)
   in
   conv
@@ -1113,6 +1147,12 @@ end
 
 module StorageMap = MapMake (StorageKey)
 
+let storage_encoding =
+  StorageMap.associative_array_encoding_with_guard
+    ~key_guard:hex_256_guard
+    ~key_error:hex_256_error
+    hex_256_encoding
+
 type state_account_override = {
   balance : quantity option;
   nonce : quantity option;
@@ -1140,7 +1180,7 @@ let state_encoding =
   conv
     (function Some s -> s | None -> StorageMap.empty)
     (fun s -> Some s)
-    (StorageMap.associative_array_encoding hex_256_encoding)
+    storage_encoding
 
 let state_account_override_encoding =
   let open Data_encoding in
@@ -1154,12 +1194,12 @@ let state_account_override_encoding =
        (opt "nonce" quantity_encoding)
        (opt "code" hex_encoding)
        (dft "state" state_encoding None)
-       (dft
-          "state_diff"
-          (StorageMap.associative_array_encoding hex_256_encoding)
-          StorageMap.empty))
+       (dft "state_diff" storage_encoding StorageMap.empty))
 
 let state_override_empty = AddressMap.empty
 
 let state_override_encoding =
-  AddressMap.associative_array_encoding state_account_override_encoding
+  AddressMap.associative_array_encoding_with_guard
+    ~key_guard:address_guard
+    ~key_error:address_error
+    state_account_override_encoding
