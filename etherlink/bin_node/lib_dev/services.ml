@@ -220,6 +220,55 @@ let encode :
     type a. (module METHOD with type output = a) -> a -> Data_encoding.json =
  fun (module M) v -> Data_encoding.Json.construct M.output_encoding v
 
+let print_error_to_rpc exn =
+  (* Take a formatter to compose better with `pp_print_list` *)
+  let print_data_encoding ppf exn =
+    match Printexc.use_printers exn with
+    | Some s -> Format.fprintf ppf "%s" s
+    | None ->
+        Format.fprintf
+          ppf
+          "%a"
+          (Data_encoding.Json.print_error ?print_unknown:None)
+          exn
+  in
+
+  let rec cleanup = function
+    | Json_encoding.Cannot_destruct (_, exn) ->
+        (* There is no point in reiterating deserialization failed. *)
+        cleanup exn
+    | Data_encoding.Json.Bad_array_size _ ->
+        (* number of parameter incorrect, except it's usually because
+           something /else/ failed to deserialize. So it's not really useful
+           info *)
+        None
+    | e -> Some e
+  in
+  let cleanup_list = List.filter_map cleanup in
+  match exn with
+  | Json_encoding.Cannot_destruct (_, exn) ->
+      let s = Format.asprintf "%a" print_data_encoding exn in
+      if String.length s = 0 then Some "" else Some ("Decoding errors(s): " ^ s)
+  | Json_encoding.No_case_matched l ->
+      let s =
+        Format.asprintf
+          "%a"
+          (Format.pp_print_list
+             ~pp_sep:(fun ppf () -> Format.fprintf ppf "; ")
+             print_data_encoding)
+          (cleanup_list l)
+      in
+      Some s
+  | exn -> Some (Printexc.to_string exn)
+
+let print_guard = function
+  | Data_encoding__Binary_error_types.Invariant_guard s -> Some s
+  | _ -> None
+
+let () = Printexc.register_printer print_guard
+
+let () = Printexc.register_printer print_error_to_rpc
+
 let build :
     type input output.
     (module METHOD with type input = input and type output = output) ->
