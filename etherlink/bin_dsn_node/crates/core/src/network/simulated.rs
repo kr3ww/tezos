@@ -81,7 +81,11 @@ impl NetworkClient for SimulatedPeer {
         Ok(client)
     }
 
-    async fn broadcast_bytes(&mut self, topic: &Topic, message: Vec<u8>) -> Result<usize, NetworkError> {
+    async fn broadcast_bytes(
+        &mut self,
+        topic: &Topic,
+        message: Vec<u8>,
+    ) -> Result<usize, NetworkError> {
         self.send_router
             .multicast(|route| &route.1 == topic, (self.peer_id, message))
             .map_err(|err| NetworkError::Internal(Box::new(err)))
@@ -147,13 +151,13 @@ mod tests {
             .collect_tuple()
             .unwrap();
 
-        p0 = p0.subscribe(&MessageA::topic(), 1).unwrap();
-        p1 = p1.subscribe(&MessageB::topic(), 2).unwrap();
-        p2 = p2.subscribe(&MessageB::topic(), 1).unwrap();
+        p0 = p0.subscribe(&MessageA::topic(), 1).await.unwrap();
+        p1 = p1.subscribe(&MessageB::topic(), 2).await.unwrap();
+        p2 = p2.subscribe(&MessageB::topic(), 1).await.unwrap();
 
         let h0 = tokio::spawn(async move {
-            assert_eq!(2, p0.broadcast(&MessageB { b: 1 }).unwrap());
-            assert_eq!(1, p0.broadcast(&MessageB { b: 2 }).unwrap());
+            assert_eq!(2, p0.broadcast(&MessageB { b: 1 }).await.unwrap());
+            assert_eq!(1, p0.broadcast(&MessageB { b: 2 }).await.unwrap());
 
             let (peer, msg): (u8, MessageA) = p0.recv().await.unwrap();
             assert_eq!(peer, 1u8);
@@ -161,7 +165,7 @@ mod tests {
         });
 
         let h1 = tokio::spawn(async move {
-            assert_eq!(1, p1.broadcast(&MessageA { a: 3 }).unwrap());
+            assert_eq!(1, p1.broadcast(&MessageA { a: 3 }).await.unwrap());
 
             let (peer, msg): (u8, MessageB) = p1.recv().await.unwrap();
             assert_eq!(peer, 0u8);

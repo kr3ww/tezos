@@ -19,6 +19,7 @@
 //! Finally, clients can track the message sender in order to e.g. reply with
 //! a targeted response.
 
+mod http2_grpc;
 pub mod router;
 pub mod simulated;
 
@@ -70,7 +71,11 @@ pub trait NetworkClient: Clone + Send + Sync + 'static {
     ) -> Result<(), NetworkError>;
 
     /// Send a raw message to all peers that have subscribed to the specified topic.
-    async fn broadcast_bytes(&mut self, topic: &Topic, message: Vec<u8>) -> Result<usize, NetworkError>;
+    async fn broadcast_bytes(
+        &mut self,
+        topic: &Topic,
+        message: Vec<u8>,
+    ) -> Result<usize, NetworkError>;
 
     /// Receive a raw message with a specified topic from any peer.
     ///

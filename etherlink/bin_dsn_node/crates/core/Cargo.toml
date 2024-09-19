@@ -37,6 +37,14 @@ tracing-subscriber.workspace = true
 url.workspace = true
 tezos_ethereum.workspace = true
 sha3.workspace = true
+tonic.workspace = true
+prost.workspace = true
+dashmap.workspace = true
+tower.workspace = true
+tracing-test.workspace = true
+
+[build-dependencies]
+tonic-build.workspace = true
 
 [dev-dependencies]
 itertools.workspace = true
