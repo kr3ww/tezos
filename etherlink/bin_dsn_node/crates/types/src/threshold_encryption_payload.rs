@@ -13,8 +13,6 @@ use threshold_encryption::{
     key_shares::PublicKeyShare,
 };
 
-use crate::signature::{public_key_to_h160, Signature};
-
 pub const BUNDLE_HASH_SIZE: usize = 32;
 
 pub type BundleHash = [u8; BUNDLE_HASH_SIZE];
@@ -30,15 +28,13 @@ pub struct VerifyBundleResult {
 #[derive(Debug, PartialEq, Clone)]
 pub struct BundleContent {
     pub decryption_shares: Vec<DecryptionShare>,
-    pub signatures: Vec<Signature>,
     pub decrypted_transations: Vec<EthereumTransactionCommon>, // If decryption failed in the sequencer, this list would be empty
 }
 
 impl Encodable for BundleContent {
     fn rlp_append(&self, s: &mut rlp::RlpStream) {
-        s.begin_list(3);
+        s.begin_list(2);
         s.append_list(&self.decryption_shares);
-        s.append_list(&self.signatures);
         s.append_list(&self.decrypted_transations);
     }
 }
@@ -48,18 +44,16 @@ impl Decodable for BundleContent {
         if !decoder.is_list() {
             return Err(DecoderError::RlpExpectedToBeList);
         }
-        if decoder.item_count()? != 3 {
+        if decoder.item_count()? != 2 {
             return Err(DecoderError::RlpIncorrectListLen);
         }
         let mut it = decoder.iter();
         let decryption_shares: Vec<DecryptionShare> =
             decode_list(&next(&mut it)?, "decryption_shares")?;
-        let signatures: Vec<Signature> = decode_list(&next(&mut it)?, "signatures")?;
         let decrypted_transations: Vec<EthereumTransactionCommon> =
             decode_list(&next(&mut it)?, "decrypted_transations")?;
         Ok(Self {
             decryption_shares,
-            signatures,
             decrypted_transations,
         })
     }
@@ -126,26 +120,10 @@ impl ThresholdEncryptionPayload {
         if let Some(expected_bundle_hash) =
             read_bundle_hash_from_original_transaction(&self.original_transaction)
         {
-            let mut signed_decryption_shares: BTreeMap<&DecryptionShare, H160> = BTreeMap::new();
-            if self.bundle_content.decryption_shares.len() == self.bundle_content.signatures.len() {
-                // Verification of attestation
-                for i in 0..self.bundle_content.decryption_shares.len() {
-                    let decryption_share = &self.bundle_content.decryption_shares[i];
-                    let mut decryption_share_bytes = decryption_share.rlp_bytes().to_vec();
-                    decryption_share_bytes.extend_from_slice(&expected_bundle_hash);
-                    let digest: [u8; 32] = Keccak256::digest(decryption_share_bytes).into();
-                    if let Ok(pub_key) = self.bundle_content.signatures[i].recover_pubkey(&digest) {
-                        let signer = public_key_to_h160(&pub_key);
-                        if keyholder_keyshare_map.contains_key(&signer) {
-                            signed_decryption_shares.insert(decryption_share, signer);
-                        }
-                    }
-                }
-            } else {
-                return VerifyBundleResult {
-                    is_valid: false,
-                    misbehaving_parties: vec![],
-                };
+            let mut signed_decryption_shares: Vec<&DecryptionShare> = vec![];
+            for i in 0..self.bundle_content.decryption_shares.len() {
+                let decryption_share = &self.bundle_content.decryption_shares[i];
+                signed_decryption_shares.push(decryption_share);
             }
             if !self.bundle_content.decrypted_transations.is_empty() {
                 // Sequencer indicates that the bundle is valid, and it is
@@ -177,22 +155,19 @@ impl ThresholdEncryptionPayload {
                             Ok(uhw) => {
                                 let mut misbehaving_parties: Vec<H160> = vec![];
                                 let mut valid_decryption_shares: Vec<DSH> = vec![];
-                                for &decryption_share in signed_decryption_shares.keys() {
-                                    let public_key_share = keyholder_keyshare_map
-                                        .get(
-                                            signed_decryption_shares.get(decryption_share).unwrap(),
-                                        )
-                                        .unwrap();
+                                for i in 0..signed_decryption_shares.len() {
+                                    let decryption_share = signed_decryption_shares[i];
+                                    let public_key_share =
+                                        keyholder_keyshare_map.values().nth(i).unwrap();
+
                                     if let Ok(dsh) =
                                         decryption_share.verify_decode(&uhw, public_key_share)
                                     {
                                         valid_decryption_shares.push(dsh);
                                     } else {
-                                        let key_holder_address = signed_decryption_shares
-                                            .get(decryption_share)
-                                            .copied()
-                                            .unwrap_or_default();
-                                        misbehaving_parties.push(key_holder_address);
+                                        let key_holder_address =
+                                            keyholder_keyshare_map.keys().nth(i).unwrap();
+                                        misbehaving_parties.push(key_holder_address.clone());
                                     }
                                 }
                                 if valid_decryption_shares.len() >= 4 {

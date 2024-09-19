@@ -15,6 +15,7 @@ pub mod error;
 pub mod mock_keyholder_network;
 pub mod rpc;
 pub mod runner;
+pub mod sequencer_blueprint;
 
 /// Create a pair of sequencer local client (clonable) and runner, wired together
 pub fn sequencer(

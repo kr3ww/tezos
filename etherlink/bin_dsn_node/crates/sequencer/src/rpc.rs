@@ -60,7 +60,7 @@ async fn monitor_proposal(
     _req: Request<Incoming>,
 ) -> Result<Resp, RpcError> {
     debug!("New subscription to preblocks");
-    let receiver = client.preblock_streams().await;
+    let receiver = client.blueprint_streams().await;
     handle_monitor_request_with_broadcast_receiver(receiver).await
 }
 

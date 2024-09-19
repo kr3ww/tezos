@@ -28,6 +28,8 @@ futures.workspace = true
 futures-util.workspace = true
 jsonrpsee-http-client.workspace = true
 jsonrpsee-core.workspace = true
+dsn-sequencer.workspace = true
+dsn-types.workspace = true
 
 [[bin]]
 name = "jsonrpc-mock"
