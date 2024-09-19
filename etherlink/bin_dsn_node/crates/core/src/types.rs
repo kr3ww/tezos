@@ -21,7 +21,7 @@ use crate::hex_string::HexString;
 pub struct Transaction(#[serde(with = "hex")] pub Vec<u8>);
 
 /// Delayed transaction hash: A list of bytes serialized in hex format.
-#[derive(Debug, Clone, Serialize, PartialEq, Deserialize)]
+#[derive(Debug, Clone, Serialize, PartialEq, Deserialize, Eq)]
 pub struct DelayedTransactionHash(pub [u8; 32]);
 
 /// Etherlink block hash: A list of bytes serialized in hex format with '0x' prefix.
@@ -42,7 +42,10 @@ pub struct Proposal {
     // pub previous_block_hash: BlockHash,
     pub timestamp: chrono::DateTime<Utc>,
 
-    #[serde(serialize_with = "serialize_hex_to_u64", deserialize_with = "deserialize_hex_to_u64")]
+    #[serde(
+        serialize_with = "serialize_hex_to_u64",
+        deserialize_with = "deserialize_hex_to_u64"
+    )]
     pub current_blueprint_number: u64,
 
     pub previous_block_hash: BlockHash,

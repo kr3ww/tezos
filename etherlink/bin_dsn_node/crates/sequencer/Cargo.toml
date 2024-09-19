@@ -22,6 +22,7 @@ rlp.workspace = true
 threshold-encryption.workspace = true
 sha3.workspace = true
 libsecp256k1.workspace = true
+ethers.workspace = true
 
 # Project
 dsn-core.workspace = true
