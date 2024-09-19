@@ -396,7 +396,7 @@ let setup_sequencer ?sequencer_rpc_port ?sequencer_private_rpc_port
       sequencer;
       proxy;
       observer;
-      l1_contracts;
+      l1_copntracts;
       sc_rollup_address;
       sc_rollup_node;
       boot_sector = output;
