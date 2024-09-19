@@ -164,7 +164,7 @@ let evm_node_lib_dev =
 
 let _octez_evm_node_tests =
   tezt
-    ["test_rlp"; "test_ethbloom"; "test_call_tracer_algo"]
+    ["test_rlp"; "test_ethbloom"; "test_call_tracer_algo"; "test_encoding"]
     ~path:"etherlink/bin_node/test"
     ~opam:"octez-evm-node-tests"
     ~synopsis:"Tests for the EVM Node"

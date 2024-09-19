@@ -29,7 +29,7 @@
   -open Tezt_wrapper.Base
   -open Tezt_tezos
   -open Tezt_tezos.Runnable.Syntax)
- (modules test_rlp test_ethbloom test_call_tracer_algo))
+ (modules test_rlp test_ethbloom test_call_tracer_algo test_encoding))
 
 (executable
  (name main)
