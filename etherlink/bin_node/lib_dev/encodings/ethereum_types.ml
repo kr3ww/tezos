@@ -25,6 +25,11 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+(** [add_guard decoder guard error_or] is used to add a guard to a decoding
+    function, compatible with `Data_encoding.conv_with_guard` *)
+let add_guard decoder guard error_of value =
+  if guard value then Ok (decoder value) else Error (error_of value)
+
 let transaction_hash_size = 32
 
 let u16_to_bytes n =
@@ -70,10 +75,18 @@ type address = Address of hex [@@ocaml.unboxed]
 
 let address_of_string s = Address (hex_of_string (String.lowercase_ascii s))
 
+let address_guard s = String.length s = 42 && String.starts_with ~prefix:"0x" s
+
+let address_error s = Format.sprintf "Wrong format for address %s" s
+
+let address_of_string_with_guard =
+  add_guard address_of_string address_guard address_error
+
 let address_to_string (Address a) = hex_to_string a
 
 let address_encoding =
-  Data_encoding.(conv address_to_string address_of_string string)
+  Data_encoding.(
+    conv_with_guard address_to_string address_of_string_with_guard string)
 
 let timestamp_to_bytes timestamp =
   let seconds = Time.Protocol.to_seconds timestamp in

@@ -863,6 +863,28 @@ let test_rpc_getBalance =
          Eth_account.bootstrap_accounts.(0).address) ;
   unit
 
+let test_rpc_getBalance_error =
+  register_both
+    ~tags:["evm"; "rpc"; "get_balance"; "error"]
+    ~title:"RPC method eth_getBalance decoding error"
+  @@ fun ~protocol:_ ~evm_setup ->
+  let* call_result =
+    Evm_node.(
+      call_evm_rpc
+        evm_setup.evm_node
+        {
+          method_ = "eth_getBalance";
+          parameters = `A [`String "0x00"; `String "latest"];
+        })
+  in
+  let expected = "" in
+  let error_msg = JSON.(call_result |-> "error" |-> "message" |> as_string) in
+  Check.is_true
+    (Str.string_match (Str.regexp (".*" ^ expected ^ ".*")) error_msg 0)
+    ~error_msg:
+      (Format.sprintf "Error should contain %s but was %s" expected error_msg) ;
+  unit
+
 let test_rpc_getBlockByNumber =
   register_both
     ~tags:["evm"; "rpc"; "get_block_by_number"]
@@ -6343,6 +6365,7 @@ let register_evm_node ~protocols =
   test_evm_node_connection protocols ;
   test_consistent_block_hashes protocols ;
   test_rpc_getBalance protocols ;
+  test_rpc_getBalance_error protocols ;
   test_rpc_getCode protocols ;
   test_rpc_blockNumber protocols ;
   test_rpc_net_version protocols ;
