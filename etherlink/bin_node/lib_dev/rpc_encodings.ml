@@ -445,7 +445,7 @@ module Get_transaction_receipt = struct
 
   type output = Transaction_receipt.t option
 
-  let input_encoding = Data_encoding.tup1 hash_encoding
+  let input_encoding = Data_encoding.tup1 hash_256_encoding
 
   let output_encoding = Data_encoding.option Transaction_receipt.encoding
 
@@ -461,7 +461,7 @@ module Get_transaction_by_hash = struct
 
   type output = transaction_object option
 
-  let input_encoding = Data_encoding.tup1 hash_encoding
+  let input_encoding = Data_encoding.tup1 hash_256_encoding
 
   let output_encoding = Data_encoding.option transaction_object_encoding
 

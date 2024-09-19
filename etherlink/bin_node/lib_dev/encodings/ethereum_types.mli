@@ -106,6 +106,10 @@ type hash = Hash of hex [@@unboxed]
 
 val hash_encoding : hash Data_encoding.t
 
+(** Encoding that checks that the hash is 32 bytes long during 
+    deserialization *)
+val hash_256_encoding : hash Data_encoding.t
+
 val pp_hash : Format.formatter -> hash -> unit
 
 (** Transaction hash size is 32 bytes. *)

@@ -66,6 +66,18 @@ let hex_of_utf8 str =
 
 let hex_encoding = Data_encoding.(conv hex_to_string hex_of_string string)
 
+let hex_256_guard s = String.(length s = 66 && starts_with ~prefix:"0x" s)
+
+let hex_256_error =
+  Format.sprintf "Expected %s to be a hex encoded 256 bit value"
+
+let hex_of_string_256_with_guard =
+  add_guard hex_of_string hex_256_guard hex_256_error
+
+let hex_256_encoding =
+  Data_encoding.(
+    conv_with_guard hex_to_string hex_of_string_256_with_guard string)
+
 let hex_to_string_no0x (Hex s) = s
 
 let hex_encoding_no0x =
@@ -130,9 +142,17 @@ let pp_block_hash fmt (Block_hash (Hex h)) = Format.pp_print_string fmt h
 
 let block_hash_of_string s = Block_hash (hex_of_string s)
 
+let block_hash_of_string_with_guard s =
+  let open Result_syntax in
+  let* hex = hex_of_string_256_with_guard s in
+  return (Block_hash hex)
+
 let block_hash_encoding =
   Data_encoding.(
-    conv (fun (Block_hash h) -> hex_to_string h) block_hash_of_string string)
+    conv_with_guard
+      (fun (Block_hash h) -> hex_to_string h)
+      block_hash_of_string_with_guard
+      string)
 
 let block_hash_to_bytes (Block_hash h) = hex_to_bytes h
 
@@ -237,11 +257,20 @@ type hash = Hash of hex [@@ocaml.unboxed]
 
 let hash_of_string s = Hash (hex_of_string s)
 
+let hash_of_string_with_guard s =
+  let open Result_syntax in
+  let* hex = hex_of_string_256_with_guard s in
+  return @@ Hash hex
+
 let hash_to_string (Hash h) = hex_to_string h
 
 let hash_to_bytes (Hash h) = hex_to_bytes h
 
 let hash_encoding = Data_encoding.(conv hash_to_string hash_of_string string)
+
+let hash_256_encoding =
+  Data_encoding.(
+    conv_with_guard hash_to_string hash_of_string_with_guard string)
 
 let pp_hash fmt (Hash (Hex h)) = Format.pp_print_string fmt h
 
@@ -1111,7 +1140,7 @@ let state_encoding =
   conv
     (function Some s -> s | None -> StorageMap.empty)
     (fun s -> Some s)
-    (StorageMap.associative_array_encoding hex_encoding)
+    (StorageMap.associative_array_encoding hex_256_encoding)
 
 let state_account_override_encoding =
   let open Data_encoding in
@@ -1127,7 +1156,7 @@ let state_account_override_encoding =
        (dft "state" state_encoding None)
        (dft
           "state_diff"
-          (StorageMap.associative_array_encoding hex_encoding)
+          (StorageMap.associative_array_encoding hex_256_encoding)
           StorageMap.empty))
 
 let state_override_empty = AddressMap.empty

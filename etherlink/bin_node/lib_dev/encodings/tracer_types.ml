@@ -253,7 +253,7 @@ type call_input =
 
 let input_encoding =
   Helpers.encoding_with_optional_last_param
-    Ethereum_types.hash_encoding
+    Ethereum_types.hash_256_encoding
     config_encoding
     default_config
 
