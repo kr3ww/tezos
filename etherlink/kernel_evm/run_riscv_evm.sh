@@ -7,7 +7,8 @@ RISCV_PROF=~/tezos/src/riscv/riscv-sandbox.prof
 HERMIT_LOADER=~/tezos/src/riscv/assets/hermit-loader
 PROF_WRAP=samply record -s -o $PROF_OUT
 
-DEFAULT_INPUT=inputs_loop_expensive_mod.json
+#DEFAULT_INPUT=inputs_loop_expensive_mod.json
+DEFAULT_INPUT=no_inputs.json
 
 run_normal() {
   $RISCV_SANDBOX run \

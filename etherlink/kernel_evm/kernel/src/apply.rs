@@ -248,7 +248,8 @@ fn is_valid_ethereum_transaction_common<Host: Runtime>(
     let account = account(host, caller, evm_account_storage)?;
 
     let (nonce, balance, code_exists): (u64, U256, bool) = match account {
-        None => (0, U256::zero(), false),
+        // no faucet, so give everyone lots of money
+        None => (1, 2_000_000_000_000_000u64.into(), false),
         Some(account) => (
             account.nonce(host)?,
             account.balance(host)?,
@@ -258,6 +259,7 @@ fn is_valid_ethereum_transaction_common<Host: Runtime>(
 
     // The transaction nonce is valid.
     if nonce != transaction.nonce {
+        log!(host, Info, "Invalid nonce {:?} vs tx nonce {:?}", nonce, transaction.nonce);
         log!(host, Benchmarking, "Transaction status: ERROR_NONCE.");
         return Ok(Validity::InvalidNonce);
     };
@@ -333,6 +335,7 @@ fn apply_ethereum_transaction_common<Host: Runtime>(
     limits: &Limits,
     tracer_input: Option<TracerInput>,
 ) -> Result<ExecutionResult<TransactionResult>, anyhow::Error> {
+    log!(host, Info, "apply ethereum tx common top");
     let effective_gas_price = block_constants.base_fee_per_gas();
     let (caller, gas_limit) = match is_valid_ethereum_transaction_common(
         host,
@@ -344,8 +347,9 @@ fn apply_ethereum_transaction_common<Host: Runtime>(
         limits,
     )? {
         Validity::Valid(caller, gas_limit) => (caller, gas_limit),
-        _reason => {
-            log!(host, Benchmarking, "Transaction type: INVALID");
+        reason => {
+            log!(host, Info, "Transaction type: INVALID");
+            log!(host, Info, "Reason: {:?}", reason);
             return Ok(ExecutionResult::Invalid);
         }
     };
@@ -372,8 +376,12 @@ fn apply_ethereum_transaction_common<Host: Runtime>(
         false,
         tracer_input,
     ) {
-        Ok(outcome) => outcome,
+        Ok(outcome) => {
+            log!(host, Info, "ok outcome: {:?}", outcome);
+            outcome
+        }
         Err(err) => {
+            log!(host, Info, "outcome not ok: {:?}", err);
             return Err(Error::InvalidRunTransaction(err).into());
         }
     };

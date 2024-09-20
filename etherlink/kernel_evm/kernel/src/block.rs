@@ -154,6 +154,7 @@ fn compute<Host: Runtime>(
                 object_info,
                 estimated_ticks_used,
             }) => {
+                log!(host, Info, "valid exec result");
                 if transaction.is_delayed() {
                     block_in_progress.register_delayed_transaction(transaction.tx_hash);
                 }
@@ -174,6 +175,7 @@ fn compute<Host: Runtime>(
             }
 
             ExecutionResult::Retriable(_) => {
+                log!(host, Info, "retriable...");
                 // It is the first block processed in this reboot. Additionally,
                 // it is the first transaction processed from this block in this
                 // reboot. The tick limit cannot be larger.
@@ -187,6 +189,7 @@ fn compute<Host: Runtime>(
                 return Ok(BlockComputationResult::RebootNeeded);
             }
             ExecutionResult::Invalid => {
+                log!(host, Info, "invalid exec result");
                 if transaction.is_delayed() {
                     block_in_progress.register_delayed_transaction(transaction.tx_hash);
                 }
@@ -203,6 +206,7 @@ fn compute<Host: Runtime>(
         is_first_transaction = false;
     }
     log!(host, Info, "done with the txs - block computation finished");
+    log!(host, Info, "Block in progress cumulative gas: {:?} ", block_in_progress.cumulative_gas);
     Ok(BlockComputationResult::Finished {
         included_delayed_transactions: block_in_progress.delayed_txs.clone(),
     })
