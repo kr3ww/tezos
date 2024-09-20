@@ -2059,7 +2059,7 @@ let take_fees ctxt contents_list =
     let contents_effects contents =
       let (Manager_operation {source; fee; gas_limit; _}) = contents in
       let*? ctxt = Gas.consume_limit_in_block ctxt gas_limit in
-      let* ctxt = Contract.increment_counter ctxt source in
+      (*       let* ctxt = Contract.increment_counter ctxt source in *)
       let+ ctxt, balance_updates =
         Token.transfer
           ctxt

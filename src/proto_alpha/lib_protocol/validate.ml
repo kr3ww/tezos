@@ -1843,13 +1843,13 @@ module Manager = struct
           (Inconsistent_sources {expected_source; source}))
       expected_source
 
-  let check_counter ~previous_counter ~counter ~source =
-    Option.iter_e
-      (fun previous_counter ->
-        error_unless
-          Manager_counter.(succ previous_counter = counter)
-          (Inconsistent_counters {source; previous_counter; counter}))
-      previous_counter
+  (*   let check_counter ~previous_counter ~counter ~source = *)
+  (*     Option.iter_e *)
+  (*       (fun previous_counter -> *)
+  (*         error_unless *)
+  (*           Manager_counter.(succ previous_counter = counter) *)
+  (*           (Inconsistent_counters {source; previous_counter; counter})) *)
+  (*       previous_counter *)
 
   (** Used in [check_consistency] below. *)
   type consistency_state = {
@@ -1898,14 +1898,14 @@ module Manager = struct
   let check_consistency batch =
     let open Result_syntax in
     let initial_state = {source = None; previous_counter = None} in
-    let check_elt {source = expected_source; previous_counter}
+    let check_elt {source = expected_source; previous_counter = _}
         (Elt (Manager_operation {source; counter; operation; _})) =
       (* Checks an individual operation of the batch. Relies on the
          given {!consistency_state} (see the type definition for
          invariants), and returns the appropriate {!consistency_state}
          for the next operation in the batch. *)
       let* () = check_source ~expected_source ~source in
-      let* () = check_counter ~previous_counter ~counter ~source in
+      (*       let* () = check_counter ~previous_counter ~counter ~source in *)
       let* () =
         match operation with
         | Reveal _ -> (
