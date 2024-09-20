@@ -2530,7 +2530,7 @@ let etherlink_loop (etherlink : etherlink) =
         [
           "configure";
           "--endpoint";
-          Evm_node.endpoint etherlink.operator.evm_node;
+          Evm_node.endpoint producer.evm_node;
           "--controller";
           etherlink.accounts.(i).private_key |> String.to_seq |> Seq.drop 2
           |> String.of_seq;
