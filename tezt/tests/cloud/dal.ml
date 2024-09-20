@@ -1013,29 +1013,39 @@ let add_source cloud agent ~job_name node dal_node =
     ~job_name
     [node_metric_target; dal_node_metric_target]
 
-let add_etherlink_source cloud agent ~job_name ?dal_node node sc_rollup_node
+let add_etherlink_source cloud agent ~job_name ?dal_node ?node ?sc_rollup_node
     evm_node =
   let agent_name = Agent.name agent in
   let node_metric_target =
-    Cloud.
-      {
-        agent;
-        port = Node.metrics_port node;
-        app_name = Format.asprintf "%s:%s" agent_name (Node.name node);
-      }
+    match node with
+    | None -> []
+    | Some node ->
+        Cloud.
+          [
+            {
+              agent;
+              port = Node.metrics_port node;
+              app_name = Format.asprintf "%s:%s" agent_name (Node.name node);
+            };
+          ]
   in
   let sc_rollup_metric_target =
-    let metrics = Sc_rollup_node.metrics sc_rollup_node in
-    Cloud.
-      {
-        agent;
-        port = snd metrics;
-        app_name =
-          Format.asprintf
-            "%s:%s"
-            agent_name
-            (Sc_rollup_node.name sc_rollup_node);
-      }
+    match sc_rollup_node with
+    | None -> []
+    | Some sc_rollup_node ->
+        let metrics = Sc_rollup_node.metrics sc_rollup_node in
+        Cloud.
+          [
+            {
+              agent;
+              port = snd metrics;
+              app_name =
+                Format.asprintf
+                  "%s:%s"
+                  agent_name
+                  (Sc_rollup_node.name sc_rollup_node);
+            };
+          ]
   in
   let evm_node_metric_target =
     Cloud.
@@ -1066,8 +1076,8 @@ let add_etherlink_source cloud agent ~job_name ?dal_node node sc_rollup_node
   Cloud.add_prometheus_source
     cloud
     ~job_name
-    ([node_metric_target; sc_rollup_metric_target; evm_node_metric_target]
-    @ dal_node_metric_target)
+    (node_metric_target @ sc_rollup_metric_target @ [evm_node_metric_target]
+   @ dal_node_metric_target)
 
 let init_teztale agent =
   if Cli.teztale then
@@ -1703,8 +1713,8 @@ let init_etherlink_operator_setup cloud configuration name ~bootstrap ~dal_slots
       agent
       ~job_name:(Format.asprintf "etherlink-%s" name)
       ?dal_node
-      node
-      sc_rollup_node
+      ~node
+      ~sc_rollup_node
       evm_node
   in
   return operator
@@ -1784,8 +1794,8 @@ let init_etherlink_producer_setup cloud operator name account ~bootstrap agent =
       cloud
       agent
       ~job_name:(Format.asprintf "etherlink-%s" name)
-      node
-      sc_rollup_node
+      ~node
+      ~sc_rollup_node
       evm_node
   in
   let* () =
