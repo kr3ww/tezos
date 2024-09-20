@@ -70,7 +70,19 @@ let forge_inconsistent_counters =
       ~receiver:Constant.bootstrap2.alias
       client
   in
+  let* _ =
+    Client.RPC.call client
+    @@ RPC.get_chain_block_context_contract_counter
+         ~id:Constant.bootstrap1.public_key_hash
+         ()
+  in
   let* () = Client.bake_for_and_wait client in
+  let* _ =
+    Client.RPC.call client
+    @@ RPC.get_chain_block_context_contract_counter
+         ~id:Constant.bootstrap1.public_key_hash
+         ()
+  in
   let* _ = Client.RPC.call client @@ RPC.get_chain_block_operations () in
 
   (*   let* (`OpHash str) = *)
@@ -86,7 +98,19 @@ let forge_inconsistent_counters =
       ~receiver:Constant.bootstrap2.alias
       client2
   in
+  let* _ =
+    Client.RPC.call client2
+    @@ RPC.get_chain_block_context_contract_counter
+         ~id:Constant.bootstrap1.public_key_hash
+         ()
+  in
   let* () = Client.bake_for_and_wait client2 in
+  let* _ =
+    Client.RPC.call client2
+    @@ RPC.get_chain_block_context_contract_counter
+         ~id:Constant.bootstrap1.public_key_hash
+         ()
+  in
   let* _ = Client.RPC.call client2 @@ RPC.get_chain_block_operations () in
   unit
 
