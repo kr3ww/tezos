@@ -55,29 +55,39 @@ let forge_inconsistent_counters =
     ~title:"forge with inconsistent counters"
     ~tags:[team; "forge"; "transfer"; "counter"]
   @@ fun protocol ->
-  let* _node, client = Client.init_with_protocol `Client ~protocol () in
-  let* (`OpHash str) =
-    Operation.Manager.(inject [make ~counter:1 @@ transfer ()] client)
-  in
-  Log.info ~color:Log.Color.FG.red "ophash1 = %s" str ;
-  (*   let* () = *)
-  (*     Client.transfer *)
-  (*       ~burn_cap:Tez.one *)
-  (*       ~counter:1 *)
-  (*       ~amount:(Tez.of_int 10_000) *)
-  (*       ~giver:Constant.bootstrap1.alias *)
-  (*       ~receiver:Constant.bootstrap2.alias *)
-  (*       client *)
+  let* node, client = Client.init_with_protocol `Client ~protocol () in
+  let* client2 = Client.init ~endpoint:(Node node) () in
+  (*   let* (`OpHash str) = *)
+  (*     Operation.Manager.(inject [make ~counter:1 @@ transfer ()] client) *)
   (*   in *)
+  (*   Log.info ~color:Log.Color.FG.red "ophash1 = %s" str ; *)
+  let* () =
+    Client.transfer
+      ~burn_cap:Tez.one
+      ~counter:1
+      ~amount:(Tez.of_int 10_000)
+      ~giver:Constant.bootstrap1.alias
+      ~receiver:Constant.bootstrap2.alias
+      client
+  in
   let* () = Client.bake_for_and_wait client in
   let* _ = Client.RPC.call client @@ RPC.get_chain_block_operations () in
 
-  let* (`OpHash str) =
-    Operation.Manager.(inject [make ~counter:1 @@ transfer ()] client)
+  (*   let* (`OpHash str) = *)
+  (*     Operation.Manager.(inject [make ~counter:1 @@ transfer ()] client) *)
+  (*   in *)
+  (*   Log.info ~color:Log.Color.FG.red "ophash2 = %s" str ; *)
+  let* () =
+    Client.transfer
+      ~burn_cap:Tez.one
+      ~counter:1
+      ~amount:(Tez.of_int 10_000)
+      ~giver:Constant.bootstrap1.alias
+      ~receiver:Constant.bootstrap2.alias
+      client2
   in
-  Log.info ~color:Log.Color.FG.red "ophash2 = %s" str ;
-  let* () = Client.bake_for_and_wait client in
-  let* _ = Client.RPC.call client @@ RPC.get_chain_block_operations () in
+  let* () = Client.bake_for_and_wait client2 in
+  let* _ = Client.RPC.call client2 @@ RPC.get_chain_block_operations () in
   unit
 
 let register ~protocols =
