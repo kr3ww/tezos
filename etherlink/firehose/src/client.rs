@@ -81,13 +81,11 @@ impl Client {
     }
 
     pub async fn controller_xtz_transfer(&self, to: H160, amount: U256) -> Result<()> {
-        let receipt = self
+        let _receipt = self
             .transfer_xtz(&self.controller, to, amount, |address| self.nonce(address))
             .await?;
         println!(
-            "{to} funded with {amount} | hash: {:?}",
-            receipt.transaction_hash
-        );
+            "{to} funded with {amount}");
         Ok(())
     }
 
@@ -97,7 +95,7 @@ impl Client {
         to: H160,
         amount: U256,
         get_nonce: impl Fn(H160) -> T,
-    ) -> Result<TransactionReceipt> {
+    ) -> Result<PendingTransaction<Http>> {
         self.send(from_wallet, Some(to), Some(amount), None, get_nonce)
             .await
     }
@@ -106,7 +104,7 @@ impl Client {
         &self,
         from_wallet: &LocalWallet,
         to: H160,
-    ) -> Result<(TransactionReceipt, U256)> {
+    ) -> Result<(PendingTransaction<Http>, U256)> {
         let from = from_wallet.address();
 
         let (gas_price, nonce, balance) =
@@ -141,10 +139,7 @@ impl Client {
         let receipt = self
             .client
             .send_raw_transaction(raw_tx)
-            .await?
-            .confirmations(DEFAULT_CONFIRMATIONS)
-            .await?
-            .ok_or_else(|| anyhow::anyhow!("failed to gather receipt"))?;
+            .await?;
 
         Ok((receipt, balance - fees))
     }
@@ -156,7 +151,7 @@ impl Client {
         value: Option<U256>,
         data: Option<Bytes>,
         get_nonce: impl Fn(H160) -> T,
-    ) -> Result<TransactionReceipt> {
+    ) -> Result<PendingTransaction<Http>> {
         let from = from_wallet.address();
 
         let (gas_price, nonce) = try_join!(self.gas_price(), get_nonce(from))?;
@@ -187,11 +182,9 @@ impl Client {
         let receipt = self
             .client
             .send_raw_transaction(raw_tx)
-            .await?
-            .confirmations(DEFAULT_CONFIRMATIONS)
             .await?;
 
-        receipt.ok_or_else(|| anyhow::anyhow!("failed to gather receipt"))
+        Ok(receipt)
     }
 
     pub async fn call(
@@ -217,4 +210,8 @@ impl Client {
 
         Ok(bytes)
     }
+}
+
+pub async fn confirm<'a>(tx: PendingTransaction<'a, Http>) -> Result<TransactionReceipt> {
+    tx.confirmations(DEFAULT_CONFIRMATIONS).await?.ok_or_else(|| anyhow::anyhow!("failed to gather receipt"))
 }
