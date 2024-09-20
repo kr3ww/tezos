@@ -548,11 +548,7 @@ type etherlink_operator_setup = {
 
 type etherlink_producer_setup = {
   agent : Agent.t;
-  node : Node.t;
-  client : Client.t;
-  sc_rollup_node : Sc_rollup_node.t;
   evm_node : Tezt_etherlink.Evm_node.t;
-  account : Tezt_etherlink.Eth_account.t;
 }
 
 type etherlink = {
@@ -1719,13 +1715,9 @@ let init_etherlink_operator_setup cloud configuration name ~bootstrap ~dal_slots
   in
   return operator
 
-let init_etherlink_producer_setup cloud operator name account ~bootstrap agent =
-  let* node =
-    Node.Agent.init
-      ~name:(Format.asprintf "etherlink-%s-node" name)
-      ~arguments:[Peer bootstrap.node_p2p_endpoint; Synchronisation_threshold 0]
-      agent
-  in
+let init_etherlink_producer_setup cloud operator name agent =
+  let () = toplog "Initializing an Etherlink transaction producer: %s" name in
+  let node = operator.node in
   let* client = Client.Agent.create ~node agent in
   let l = Node.get_last_seen_level node in
   let* _ = Node.wait_for_level node (l + 2) in
@@ -1765,19 +1757,13 @@ let init_etherlink_producer_setup cloud operator name account ~bootstrap agent =
       Constant.WASM.evm_kernel
       agent
   in
-  let* () =
-    Sc_rollup_node.run
-      sc_rollup_node
-      operator.sc_rollup_address
-      [Log_kernel_debug]
-  in
   let mode =
     Evm_node.Observer
       {
         private_rpc_port = None;
         initial_kernel = output;
         preimages_dir;
-        rollup_node_endpoint = Sc_rollup_node.endpoint sc_rollup_node;
+        rollup_node_endpoint = None;
       }
   in
   let endpoint = Evm_node.endpoint operator.evm_node in
@@ -1788,14 +1774,12 @@ let init_etherlink_producer_setup cloud operator name account ~bootstrap agent =
       endpoint
       agent
   in
-  let operator = {agent; node; client; sc_rollup_node; evm_node; account} in
+  let operator = {agent; evm_node} in
   let* () =
     add_etherlink_source
       cloud
       agent
       ~job_name:(Format.asprintf "etherlink-%s" name)
-      ~node
-      ~sc_rollup_node
       evm_node
   in
   let* () =
@@ -1833,8 +1817,6 @@ let init_etherlink cloud configuration ~bootstrap etherlink_rollup_operator_key
              cloud
              operator
              (Format.asprintf "producer-%d" i)
-             accounts.(i)
-             ~bootstrap
              agent)
     |> Lwt.all
   in
@@ -2113,7 +2095,7 @@ let etherlink_loop (etherlink : etherlink) =
     let producer : etherlink_producer_setup =
       List.nth etherlink.producers (i mod List.length etherlink.producers)
     in
-    let runner = Node.runner producer.node |> Option.get in
+    let runner = Agent.runner producer.agent |> Option.get in
     let firehose =
       (Agent.configuration producer.agent).binaries_path // "firehose"
     in
