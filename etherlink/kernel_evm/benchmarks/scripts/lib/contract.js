@@ -18,7 +18,7 @@ const legacy_contract_address = function (player_address, nonce) {
     let hex_addr = clean_input(player_address)
     let rlp_encoded = rlp.encode([hex_addr, nonce]);
     var contract_address_long = keccak("keccak256")
-        .update(rlp_encoded)
+        .update(Buffer.from(rlp_encoded))
         .digest("hex");
     return contract_address_long.substring(24);
 }

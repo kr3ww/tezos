@@ -21,6 +21,16 @@ else
 endif
 	@cargo build --target wasm32-unknown-unknown --release ${EXCLUDE} ${FEATURES}
 
+.PHONY: build-riscv
+build-riscv:
+	@BLST_TEST_NO_STD=1 cargo build --target=riscv64gc-unknown-hermit --release
+	@ln -f target/riscv64gc-unknown-hermit/release/evm_kernel kernel-evm.elf
+
+.PHONY: build-riscv-debug
+build-riscv-debug:
+	@BLST_TEST_NO_STD=1 cargo build --target=riscv64gc-unknown-hermit
+	@ln -f target/riscv64gc-unknown-hermit/debug/evm_kernel kernel-evm.elf
+
 .PHONY: build-evm-execution
 build-evm-execution:
 	@cargo build --target wasm32-unknown-unknown --release --package evm-execution

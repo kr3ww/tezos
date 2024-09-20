@@ -16,7 +16,7 @@ use crate::account_storage::{
 };
 use crate::storage::blocks::get_block_hash;
 use crate::storage::tracer;
-use crate::tick_model_opcodes;
+// use crate::tick_model_opcodes;
 use crate::trace::{
     CallTrace, CallTracerConfig, CallTracerInput, StorageMapItem, StructLog,
     StructLoggerInput, TracerInput,

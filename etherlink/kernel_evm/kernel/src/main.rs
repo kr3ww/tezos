@@ -205,7 +205,9 @@ fn retrieve_block_fees<Host: Runtime>(host: &mut Host) -> Result<BlockFees, Erro
 
 pub fn kernel_main<Host: Runtime>(host: &mut Host) -> Result<(), anyhow::Error> {
     let chain_id = retrieve_chain_id(host).context("Failed to retrieve chain id")?;
+    log!(host, Info, "Retrieved chain id: {}", chain_id);
 
+    /* No migration
     // We always start by doing the migration if needed.
     match stage_zero(host) {
         Ok(MigrationStatus::None) => {
@@ -245,6 +247,9 @@ pub fn kernel_main<Host: Runtime>(host: &mut Host) -> Result<(), anyhow::Error> 
         }
         Err(err) => return Err(err.into()),
     };
+    */
+
+    log!(host, Info, "migration not done (if necessary)");
 
     // In the very worst case, we want to be able to upgrade the kernel at
     // any time. The kernel upgrades are retrieved from the inbox, therefore
@@ -264,6 +269,8 @@ pub fn kernel_main<Host: Runtime>(host: &mut Host) -> Result<(), anyhow::Error> 
     let mut configuration = fetch_configuration(host);
     let sequencer_pool_address = read_sequencer_pool_address(host);
 
+    log!(host, Info, "Fetched kernel meta data");
+
     // Run the stage one, this is a no-op if the inbox was already consumed
     // by another kernel run. This ensures that if the migration does not
     // consume all reboots. At least one reboot will be used to consume the
@@ -272,17 +279,22 @@ pub fn kernel_main<Host: Runtime>(host: &mut Host) -> Result<(), anyhow::Error> 
         stage_one(host, smart_rollup_address, &mut configuration)
             .context("Failed during stage 1")?
     {
-        host.mark_for_reboot()?;
-        return Ok(());
+        log!(host, Info, "stage one status: reboot (we ignore this and keep going!)");
+        // host.mark_for_reboot()?;
+        // return Ok(());
     };
 
+    log!(host, Info, "Stage one done");
+
     let block_fees = retrieve_block_fees(host)?;
+    log!(host, Info, "retrieved block fees: {:?}", block_fees);
     let trace_input = read_tracer_input(host)?;
+    log!(host, Info, "read tracer input: {:?}", trace_input);
 
     // Start processing blueprints
     #[cfg(not(feature = "benchmark-bypass-stage2"))]
     {
-        log!(host, Debug, "Entering stage two.");
+        log!(host, Info, "Entering stage two.");
         if let block::ComputationResult::RebootNeeded = block::produce(
             host,
             chain_id,
@@ -297,6 +309,8 @@ pub fn kernel_main<Host: Runtime>(host: &mut Host) -> Result<(), anyhow::Error> 
         }
     }
 
+    log!(host, Info, "stage two done");
+
     #[cfg(feature = "benchmark-bypass-stage2")]
     {
         log!(host, Benchmarking, "Shortcircuiting computation");
@@ -307,7 +321,13 @@ pub fn kernel_main<Host: Runtime>(host: &mut Host) -> Result<(), anyhow::Error> 
 
 #[entrypoint::main]
 pub fn kernel_loop<Host: Runtime>(host: &mut Host) {
+    // host.write_debug("kernel_loop started");
+
     let host = &mut ShadowRuntime::new(host);
+
+    log!(host, Info, "kernel_loop top");
+
+    // host.write_debug("debug from within the shadow runtime");
 
     // In order to setup the temporary directory, we need to move something
     // from /evm to /tmp, so /evm must be non empty, this only happen
@@ -323,15 +343,17 @@ pub fn kernel_loop<Host: Runtime>(host: &mut Host) {
         )
     }
 
-    let world_state_subkeys = host
+    let world_state_subkeys = 1; /*host
         .store_count_subkeys(&WORLD_STATE_PATH)
         .expect("The kernel failed to read the number of /evm/world_state subkeys");
+        */
 
     if world_state_subkeys == 0 {
         host.store_write(&WORLD_STATE_PATH, "Un festival de GADT".as_bytes(), 0)
             .unwrap();
     }
 
+    /*
     if is_revealed_storage(host) {
         reveal_storage(
             host,
@@ -343,11 +365,16 @@ pub fn kernel_loop<Host: Runtime>(host: &mut Host) {
             }),
         );
     }
+    */
 
-    match kernel_main(host) {
-        Ok(()) => (),
-        Err(err) => {
-            log!(host, Fatal, "The kernel produced an error: {:?}", err);
+    let mut kernel_main_calls = 10;
+
+    while kernel_main_calls > 0 {
+        match kernel_main(host) {
+            Ok(()) => (),
+            Err(err) => {
+                log!(host, Fatal, "The kernel produced an error: {:?}", err);
+            }
         }
     }
 }

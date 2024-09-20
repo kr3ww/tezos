@@ -9,6 +9,7 @@ use tezos_smart_rollup_host::{path::Path, runtime::RuntimeError, Error};
 
 const STORE_HASH_SIZE: usize = 32;
 
+/*
 #[link(wasm_import_module = "smart_rollup_core")]
 extern "C" {
     pub fn __internal_store_get_hash(
@@ -18,6 +19,7 @@ extern "C" {
         max_size: usize,
     ) -> i32;
 }
+*/
 
 pub trait InternalRuntime {
     fn __internal_store_get_hash<T: Path>(
@@ -44,6 +46,8 @@ impl InternalRuntime for InternalStorage {
         &mut self,
         path: &T,
     ) -> Result<Vec<u8>, RuntimeError> {
+        Err(RuntimeError::HostErr(Error::StoreInvalidKey))
+        /*
         let mut buffer = [0u8; STORE_HASH_SIZE];
         let result = unsafe {
             __internal_store_get_hash(
@@ -57,5 +61,6 @@ impl InternalRuntime for InternalStorage {
             Ok(_i) => Ok(buffer.to_vec()),
             Err(e) => Err(RuntimeError::HostErr(e)),
         }
+        */
     }
 }

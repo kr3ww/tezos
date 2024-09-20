@@ -94,6 +94,7 @@ pub fn fetch_and_parse_sequencer_blueprints_from_dal<Host: Runtime>(
                 // Padding removal
                 let slot = &slot[0..2 + RAW_ROLLUP_ADDRESS_SIZE + chunk_length];
                 let res = crate::parsing::InputResult::parse_external(
+                    host,
                     slot,
                     &smart_rollup_address,
                     parsing_context,

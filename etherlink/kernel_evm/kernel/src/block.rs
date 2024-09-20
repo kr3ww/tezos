@@ -91,17 +91,19 @@ fn compute<Host: Runtime>(
 ) -> Result<BlockComputationResult, anyhow::Error> {
     log!(
         host,
-        Debug,
+        Info,
         "Queue length {}.",
         block_in_progress.queue_length()
     );
+    log!(host, Info, "iterating over {:?} transactions in block", block_in_progress.queue_length());
     let mut is_first_transaction = true;
     // iteration over all remaining transaction in the block
     while block_in_progress.has_tx() {
         let transaction = block_in_progress.pop_tx().ok_or(Error::Reboot)?;
+        log!(host, Info, "Got a transaction");
         let data_size: u64 = transaction.data_size();
 
-        log!(host, Benchmarking, "Transaction data size: {}", data_size);
+        log!(host, Info, "Transaction data size: {}", data_size);
         // The current number of ticks remaining for the current `kernel_run` is allocated for the transaction.
         let allocated_ticks = estimate_remaining_ticks_for_transaction_execution(
             limits.maximum_allowed_ticks,
@@ -200,6 +202,7 @@ fn compute<Host: Runtime>(
         };
         is_first_transaction = false;
     }
+    log!(host, Info, "done with the txs - block computation finished");
     Ok(BlockComputationResult::Finished {
         included_delayed_transactions: block_in_progress.delayed_txs.clone(),
     })
@@ -272,6 +275,7 @@ fn compute_bip<Host: KernelRuntime>(
     block_fees: &BlockFees,
     coinbase: H160,
 ) -> anyhow::Result<BlockComputationResult> {
+    log!(host, Info, "compute block in progress top");
     let constants: BlockConstants =
         block_in_progress.constants(chain_id, block_fees, GAS_LIMIT, coinbase);
     let result = compute(
@@ -289,10 +293,9 @@ fn compute_bip<Host: KernelRuntime>(
     )?;
     match &result {
         BlockComputationResult::RebootNeeded => {
-            log!(host, Info, "Ask for reboot.");
             log!(
                 host,
-                Benchmarking,
+                Info,
                 "Ask for reboot. Estimated ticks: {}",
                 &block_in_progress.estimated_ticks_in_run
             );
@@ -301,18 +304,23 @@ fn compute_bip<Host: KernelRuntime>(
         BlockComputationResult::Finished {
             included_delayed_transactions: _,
         } => {
+            log!(host, Info, "block compute finished");
             crate::gas_price::register_block(host, &block_in_progress)?;
+            log!(host, Info, "register_block done");
             *tick_counter =
                 TickCounter::finalize(block_in_progress.estimated_ticks_in_run);
+            log!(host, Info, "tick counter finalized");
             let new_block = block_in_progress
                 .finalize_and_store(host, &constants)
                 .context("Failed to finalize the block in progress")?;
+            log!(host, Info, "finalize and store done");
             *current_block_number = new_block.number + 1;
             *current_block_parent_hash = new_block.hash;
 
             *first_block_of_reboot = false;
         }
     }
+    log!(host, Info, "compute_bip returning with {:?}", result);
     Ok(result)
 }
 
@@ -354,32 +362,44 @@ fn promote_block<Host: Runtime>(
     config: &mut Configuration,
     delayed_txs: Vec<TransactionHash>,
 ) -> anyhow::Result<()> {
+    log!(safe_host, Info, "promote_block top");
     if block_in_progress {
+        log!(safe_host, Info, "deleting block in progress");
         storage::delete_block_in_progress(safe_host)?;
+        log!(safe_host, Info, "block in progress deleted");
     }
     safe_host.promote()?;
+    log!(safe_host, Info, "promo done..");
     safe_host.promote_trace()?;
+    log!(safe_host, Info, "promo trace done..");
     drop_blueprint(safe_host.host, number)?;
+    log!(safe_host, Info, "dropped the blueprint");
 
     let number = storage::read_current_block_number(safe_host.host)?;
+    log!(safe_host, Info, "got current block number: {:?}", number);
     let hash = storage::read_current_block_hash(safe_host.host)?;
+    log!(safe_host, Info, "got current block hash: {:?}", hash);
 
     Event::BlueprintApplied { number, hash }.store(safe_host.host)?;
+    log!(safe_host, Info, "stored applied blueprint");
 
     let written = outbox_queue.flush_queue(safe_host.host);
     // Log to Info only if we flushed messages.
-    let level = if written > 0 { Info } else { Debug };
+    // let level = if written > 0 { Info } else { Debug };
     log!(
         safe_host,
-        level,
+        Info,
         "Flushed outbox queue messages ({} flushed)",
         written
     );
 
     if let ConfigurationMode::Sequencer { delayed_inbox, .. } = &mut config.mode {
+        log!(safe_host, Info, "clean delayed transaction");
         clean_delayed_transactions(safe_host.host, delayed_inbox, delayed_txs)?;
+        log!(safe_host, Info, "done cleaning delayed transactions");
     }
 
+    log!(safe_host, Info, "all done with the promote_block");
     Ok(())
 }
 
@@ -393,21 +413,28 @@ pub fn produce<Host: Runtime>(
     sequencer_pool_address: Option<H160>,
     tracer_input: Option<TracerInput>,
 ) -> Result<ComputationResult, anyhow::Error> {
+    log!(host, Info, "block::produce top");
     let kernel_upgrade = upgrade::read_kernel_upgrade(host)?;
+    log!(host, Info, "read_kernel_upgrade done: {:?}", kernel_upgrade);
 
     // If there's a pool address, the coinbase in block constants and miner
     // in blocks is set to the pool address.
     let coinbase = sequencer_pool_address.unwrap_or_default();
 
+    log!(host, Info, "coinbase: {:?}", coinbase);
     let (mut current_block_number, mut current_block_parent_hash) =
         match storage::read_current_block(host) {
             Ok(block) => (block.number + 1, block.hash),
             Err(_) => (U256::zero(), GENESIS_PARENT_HASH),
         };
+    log!(host, Info, "got current block: {:?}", current_block_number);
     let mut evm_account_storage =
         init_account_storage().context("Failed to initialize EVM account storage")?;
+    log!(host, Info, "initialized evm account storage");
     let mut accounts_index = init_account_index()?;
+    log!(host, Info, "got accounts index");
     let mut tick_counter = TickCounter::new(0u64);
+    log!(host, Info, "tick_counter (remove this - we don't need it)");
     let mut first_block_of_reboot = true;
 
     let at_most_one_block = host.store_has(&AT_MOST_ONE_BLOCK)?.is_some();
@@ -416,18 +443,27 @@ pub fn produce<Host: Runtime>(
     let mut internal_storage = crate::internal_storage::InternalStorage();
     #[cfg(test)]
     let mut internal_storage = crate::mock_internal::MockInternal();
+
+    log!(host, Info, "got internal storage");
     let mut safe_host = SafeStorage {
         host,
         internal: &mut internal_storage,
     };
+    log!(safe_host, Info, "got a safe host... what does that even mean?");
     let outbox_queue = OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX)?;
+    log!(safe_host, Info, "got an outbox queue");
     let precompiles =
         precompiles::precompile_set::<SafeStorage<&mut Host, _>>(config.enable_fa_bridge);
 
+    log!(safe_host, Info, "got the precompiles");
     // Check if there's a BIP in storage to resume its execution
     match storage::read_block_in_progress(&safe_host)? {
-        None => (),
+        None => {
+            log!(safe_host, Info, "no block in progress");
+            ()
+        }
         Some(block_in_progress) => {
+            log!(safe_host, Info, "there is a block in progress");
             let processed_blueprint = block_in_progress.number;
             match compute_bip(
                 &mut safe_host,
@@ -450,6 +486,7 @@ pub fn produce<Host: Runtime>(
                 Ok(BlockComputationResult::Finished {
                     included_delayed_transactions,
                 }) => {
+                    log!(safe_host, Info, "compute bip done - promote");
                     promote_block(
                         &mut safe_host,
                         &outbox_queue,
@@ -458,20 +495,26 @@ pub fn produce<Host: Runtime>(
                         config,
                         included_delayed_transactions,
                     )?;
+                    log!(safe_host, Info, "block promoted...");
                     if at_most_one_block {
+                        log!(safe_host, Info, "finished...");
                         return Ok(ComputationResult::Finished);
                     }
+                    log!(safe_host, Info, "what now...?");
                 }
                 Ok(BlockComputationResult::RebootNeeded) => {
+                    log!(safe_host, Info, "reboot needed");
                     // The computation still needs to reboot, we do nothing.
                     return Ok(ComputationResult::RebootNeeded);
                 }
                 Err(err) => {
+                    log!(safe_host, Info, "revert block");
                     revert_block(&mut safe_host, true, processed_blueprint, err)?;
                     // The block was reverted because it failed. We don't know at
                     // which point did it fail nor why. We cannot make assumption
                     // on how many ticks it consumed before failing. Therefore
                     // the safest solution is to simply reboot after a failure.
+                    log!(safe_host, Info, "block reverted");
                     return Ok(ComputationResult::RebootNeeded);
                 }
             }
@@ -534,6 +577,7 @@ pub fn produce<Host: Runtime>(
             Ok(BlockComputationResult::Finished {
                 included_delayed_transactions,
             }) => {
+                log!(safe_host, Info, "deja vu...");
                 promote_block(
                     &mut safe_host,
                     &outbox_queue,
@@ -542,31 +586,36 @@ pub fn produce<Host: Runtime>(
                     config,
                     included_delayed_transactions,
                 )?;
+                log!(safe_host, Info, "block promoted (deja vu)");
                 if at_most_one_block {
+                    log!(safe_host, Info, "at most one block (deja vu)");
                     return Ok(ComputationResult::Finished);
                 }
+                log!(safe_host, Info, "what now...? (deja vu)");
             }
             Ok(BlockComputationResult::RebootNeeded) => {
                 // The computation will resume at next reboot, we leave the
                 // storage untouched.
                 log!(
                     safe_host,
-                    Benchmarking,
-                    "Estimated ticks: {}",
+                    Info,
+                    "(reboot needed) Estimated ticks: {}",
                     tick_counter.c
                 );
                 return Ok(ComputationResult::RebootNeeded);
             }
             Err(err) => {
+                log!(safe_host, Info, "got error (deja vu): {:?}", err);
                 revert_block(&mut safe_host, false, processed_blueprint, err)?;
+                log!(safe_host, Info, "reverted the block (deja vu)");
                 // The block was reverted because it failed. We don't know at
                 // which point did it fail nor why. We cannot make assumption
                 // on how many ticks it consumed before failing. Therefore
                 // the safest solution is to simply reboot after a failure.
                 log!(
                     safe_host,
-                    Benchmarking,
-                    "Estimated ticks: {}",
+                    Info,
+                    "error Estimated ticks: {}",
                     tick_counter.c
                 );
                 return Ok(ComputationResult::RebootNeeded);

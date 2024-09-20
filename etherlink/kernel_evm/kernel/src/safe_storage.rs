@@ -9,6 +9,7 @@ use crate::internal_storage::{ExtendedRuntime, InternalRuntime};
 use tezos_smart_rollup_core::PREIMAGE_HASH_SIZE;
 use tezos_smart_rollup_host::dal_parameters::RollupDalParameters;
 use tezos_smart_rollup_host::{
+    Error,
     input::Message,
     metadata::RollupMetadata,
     path::{concat, OwnedPath, Path, RefPath},
@@ -32,6 +33,9 @@ impl<T: InternalRuntime> ExtendedRuntime for T {
         &mut self,
         path: Option<P>,
     ) -> Result<Vec<u8>, RuntimeError> {
+        // arbitrary error - just to throw something
+        Err(RuntimeError::HostErr(Error::StoreInvalidKey))
+        /*
         match path {
             Some(p) => {
                 let path = safe_path(&p)?;
@@ -39,6 +43,7 @@ impl<T: InternalRuntime> ExtendedRuntime for T {
             }
             None => self.__internal_store_get_hash(&TMP_PATH),
         }
+        */
     }
 }
 
@@ -62,7 +67,8 @@ impl<Host, InternalHost: InternalRuntime> InternalRuntime
         &mut self,
         path: &T,
     ) -> Result<Vec<u8>, RuntimeError> {
-        self.internal.__internal_store_get_hash(path)
+        Err(RuntimeError::HostErr(Error::StoreInvalidKey)) // just some random error to stop the show
+        // self.internal.__internal_store_get_hash(path)
     }
 }
 

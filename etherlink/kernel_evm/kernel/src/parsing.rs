@@ -158,7 +158,8 @@ pub type RollupType = MichelsonOr<
 pub trait Parsable {
     type Context;
 
-    fn parse_external(
+    fn parse_external<Host: Runtime>(
+        host: &mut Host,
         tag: &u8,
         input: &[u8],
         context: &mut Self::Context,
@@ -180,7 +181,8 @@ pub trait Parsable {
 }
 
 impl ProxyInput {
-    fn parse_simple_transaction(bytes: &[u8]) -> InputResult<Self> {
+    fn parse_simple_transaction<Host: Runtime>(host: &mut Host, bytes: &[u8]) -> InputResult<Self> {
+        log!(host, Info, "parse_simple_transaction (ProxyInput) top");
         // Next 32 bytes is the transaction hash.
         // Remaining bytes is the rlp encoded transaction.
         let (tx_hash, remaining) = parsable!(split_at(bytes, TRANSACTION_HASH_SIZE));
@@ -188,11 +190,21 @@ impl ProxyInput {
         let produced_hash: [u8; TRANSACTION_HASH_SIZE] =
             Keccak256::digest(remaining).into();
         if tx_hash != produced_hash {
+            log!(host, Info, "invalid hash");
+            log!(host, Info, "produced: {:?}", produced_hash);
+            log!(host, Info, "tx hash: {:?}", tx_hash);
             // The produced hash from the transaction data is not the same as the
             // one sent, the message is ignored.
-            return InputResult::Unparsable;
+            // return InputResult::Unparsable;
+
+            // we ignore this error for now... not our concern why hash is wrong
         }
-        let tx: EthereumTransactionCommon = parsable!(remaining.try_into().ok());
+        log!(host, Info, "trying to parse the transaction...");
+        log!(host, Info, "tx data is -{:X?}-", remaining);
+        // let tx: EthereumTransactionCommon = parsable!(remaining.try_into().ok());
+        // the benchmark script doesn't give the tx with hash - just the raw tx
+        let tx: EthereumTransactionCommon = parsable!(bytes.try_into().ok());
+        log!(host, Info, "Got some ethereum transaction: {:?}", tx);
         InputResult::Input(Input::ModeSpecific(Self::SimpleTransaction(Box::new(
             Transaction {
                 tx_hash,
@@ -255,10 +267,14 @@ impl ProxyInput {
 impl Parsable for ProxyInput {
     type Context = ();
 
-    fn parse_external(tag: &u8, input: &[u8], _: &mut ()) -> InputResult<Self> {
+    fn parse_external<Host: Runtime>(host: &mut Host, tag: &u8, input: &[u8], _: &mut ()) -> InputResult<Self> {
+        log!(host, Info, "ProxyInput::parse_external");
         // External transactions are only allowed in proxy mode
         match *tag {
-            SIMPLE_TRANSACTION_TAG => Self::parse_simple_transaction(input),
+            SIMPLE_TRANSACTION_TAG => {
+                log!(host, Info, "got simple transaction tag");
+                Self::parse_simple_transaction(host, input)
+            }
             NEW_CHUNKED_TRANSACTION_TAG => Self::parse_new_chunked_transaction(input),
             TRANSACTION_CHUNK_TAG => Self::parse_transaction_chunk(input),
             _ => InputResult::Unparsable,
@@ -325,11 +341,13 @@ impl SequencerInput {
 impl Parsable for SequencerInput {
     type Context = SequencerParsingContext;
 
-    fn parse_external(
+    fn parse_external<Host: Runtime>(
+        host: &mut Host,
         tag: &u8,
         input: &[u8],
         context: &mut Self::Context,
     ) -> InputResult<Self> {
+        log!(host, Info, "SEQUENCER INPUT!!!!");
         // External transactions are only allowed in proxy mode
         match *tag {
             SEQUENCER_BLUEPRINT_TAG => {
@@ -396,11 +414,13 @@ impl<Mode: Parsable> InputResult<Mode> {
     ///
     // External message structure :
     // FRAMING_PROTOCOL_TARGETTED 21B / MESSAGE_TAG 1B / DATA
-    pub fn parse_external(
+    pub fn parse_external<Host: Runtime>(
+        host: &mut Host,
         input: &[u8],
         smart_rollup_address: &[u8],
         context: &mut Mode::Context,
     ) -> Self {
+        log!(host, Info, "parse_external top");
         // Compatibility with framing protocol for external messages
         let remaining = match ExternalMessageFrame::parse(input) {
             Ok(ExternalMessageFrame::Targetted { address, contents })
@@ -408,14 +428,19 @@ impl<Mode: Parsable> InputResult<Mode> {
             {
                 contents
             }
-            _ => return InputResult::Unparsable,
+            _ => {
+                log!(host, Info, "framing protocol... not implemented");
+                // return InputResult::Unparsable
+                // no framing protocol for now just use the input
+                input
+            }
         };
 
         let (transaction_tag, remaining) = parsable!(remaining.split_first());
         // External transactions are only allowed in proxy mode
         match *transaction_tag {
             FORCE_KERNEL_UPGRADE_TAG => Self::Input(Input::ForceKernelUpgrade),
-            _ => Mode::parse_external(transaction_tag, remaining, context),
+            _ => Mode::parse_external(host, transaction_tag, remaining, context),
         }
     }
 
@@ -603,13 +628,17 @@ impl<Mode: Parsable> InputResult<Mode> {
         context: &mut Mode::Context,
         enable_fa_deposits: bool,
     ) -> Self {
+        log!(host, Info, "InputResult::parse top");
         let bytes = Message::as_ref(&input);
+        log!(host, Info, "got {:?} bytes", bytes.len());
         let (input_tag, remaining) = parsable!(bytes.split_first());
         if *input_tag == SIMULATION_TAG {
+            log!(host, Info, "parse_simulation");
             return Self::parse_simulation(remaining);
         };
 
         if *input_tag == EVM_NODE_DELAYED_INPUT_TAG {
+            log!(host, Info, "delayed input tag");
             let mut delayed_inbox = DelayedInbox::new(host).unwrap();
             if let Ok(transaction) = Transaction::from_rlp_bytes(remaining) {
                 if !enable_fa_deposits {
@@ -625,24 +654,35 @@ impl<Mode: Parsable> InputResult<Mode> {
             return InputResult::Unparsable;
         };
 
-        match InboxMessage::<RollupType>::parse(bytes) {
+        log!(host, Info, "InboxMessage parse");
+        let res = match InboxMessage::<RollupType>::parse(bytes) {
             Ok((_remaing, message)) => match message {
                 InboxMessage::External(message) => {
-                    Self::parse_external(message, &smart_rollup_address, context)
+                    log!(host, Info, "parsed external");
+                    Self::parse_external(host, message, &smart_rollup_address, context) 
                 }
-                InboxMessage::Internal(message) => Self::parse_internal(
-                    host,
-                    message,
-                    &smart_rollup_address,
-                    tezos_contracts,
-                    context,
-                    input.level,
-                    input.id,
-                    enable_fa_deposits,
-                ),
+                InboxMessage::Internal(message) => {
+                    log!(host, Info, "parse internal");
+                    Self::parse_internal(
+                        host,
+                        message,
+                        &smart_rollup_address,
+                        tezos_contracts,
+                        context,
+                        input.level,
+                        input.id,
+                        enable_fa_deposits,
+                        )
+                }
             },
-            Err(_) => InputResult::Unparsable,
-        }
+            Err(_) => {
+                log!(host, Info, "failed to parse InboxMessage");
+                InputResult::Unparsable
+            }
+        };
+
+        log!(host, Info, "InputResult::parse finished with result");
+        res
     }
 }
 

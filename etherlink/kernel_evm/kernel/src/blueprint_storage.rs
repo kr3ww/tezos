@@ -143,6 +143,7 @@ pub fn store_inbox_blueprint_by_number<Host: Runtime>(
     blueprint: Blueprint,
     number: U256,
 ) -> Result<(), Error> {
+    log!(host, Info, "store_inbox_blueprint_by_number");
     let blueprint_path = blueprint_path(number)?;
     store_blueprint_nb_chunks(host, &blueprint_path, 1)?;
     let chunk_path = blueprint_chunk_path(&blueprint_path, 0)?;
@@ -154,17 +155,30 @@ pub fn store_inbox_blueprint<Host: Runtime>(
     host: &mut Host,
     blueprint: Blueprint,
 ) -> Result<(), Error> {
+    log!(host, Info, "store_inbox_blueprint");
     let number = read_next_blueprint_number(host)?;
+    log!(host, Info, "got blueprint number: {:?}", number);
     store_inbox_blueprint_by_number(host, blueprint, number)
 }
 
 #[inline(always)]
 pub fn read_next_blueprint_number<Host: Runtime>(host: &Host) -> Result<U256, Error> {
+    log!(host, Info, "read_next_blueprint_number");
     match read_current_block_number(host) {
         Err(Error::Storage(StorageError::Runtime(RuntimeError::HostErr(
             tezos_smart_rollup_host::Error::StoreNotAValue,
-        )))) => Ok(U256::zero()),
-        Err(err) => Err(err),
+        )))) => {
+            log!(host, Info, "dummy value zero");
+            Ok(U256::zero())
+        }
+        Err(Error::Storage(StorageError::Runtime(RuntimeError::PathNotFound))) => {
+            log!(host, Info, "path not found - dummy value zero");
+            Ok(U256::zero())
+        }
+        Err(err) => {
+            log!(host, Info, "!!!! error: {:?}", err);
+            Err(err)
+        }
         Ok(block_number) => Ok(block_number.saturating_add(U256::one())),
     }
 }

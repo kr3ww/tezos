@@ -4,6 +4,13 @@
   "description": "n/a",
   "license": "n/a",
   "dependencies": {
-    "kaitai-struct": "0.10.0"
+    "@warren-bank/ethereumjs-tx-sign": "^2.0.0",
+    "ethereumjs-wallet": "^1.0.2",
+    "ethers": "^6.13.2",
+    "kaitai-struct": "0.10.0",
+    "keccak": "^3.0.4",
+    "rlp": "^3.0.0",
+    "solc": "^0.8.27",
+    "uuid": "^10.0.0"
   }
 }

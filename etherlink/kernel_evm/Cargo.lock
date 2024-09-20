@@ -1871,6 +1871,7 @@ dependencies = [
 name = "shadow-runtime"
 version = "0.1.0"
 dependencies = [
+ "tezos-evm-logging",
  "tezos-smart-rollup-core",
  "tezos-smart-rollup-host",
  "tezos-smart-rollup-mock",

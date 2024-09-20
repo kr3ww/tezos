@@ -250,8 +250,8 @@ pub fn object_path(object_hash: &TransactionHash) -> Result<OwnedPath, Error> {
 
 pub fn read_current_block_number<Host: Runtime>(host: &Host) -> Result<U256, Error> {
     let path = concat(&EVM_CURRENT_BLOCK, &BLOCK_NUMBER)?;
-    let mut buffer = [0_u8; 8];
-    store_read_slice(host, &path, &mut buffer, 8)?;
+    let mut buffer = [0_u8; 32]; // is dat so? 
+    store_read_slice(host, &path, &mut buffer, 32)?;
     Ok(U256::from_little_endian(&buffer))
 }
 
@@ -1055,10 +1055,13 @@ pub fn store_sequencer<Host: Runtime>(
 }
 
 pub fn clear_events<Host: Runtime>(host: &mut Host) -> anyhow::Result<()> {
+    log!(host, Info, "host store_has");
     if host.store_has(&EVENTS)?.is_some() {
+        log!(host, Info, "host store_delete");
         host.store_delete(&EVENTS)
             .context("Failed to delete old events")
     } else {
+        log!(host, Info, "no prob in clear_events - nothing to do");
         Ok(())
     }
 }

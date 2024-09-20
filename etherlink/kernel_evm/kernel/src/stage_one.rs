@@ -27,6 +27,7 @@ pub fn fetch_proxy_blueprints<Host: Runtime>(
     tezos_contracts: &TezosContracts,
     enable_fa_bridge: bool,
 ) -> Result<StageOneStatus, anyhow::Error> {
+    log!(host, Info, "fetch_proxy_blueprints");
     if let Some(ProxyInboxContent { transactions }) = read_proxy_inbox(
         host,
         smart_rollup_address,
@@ -39,9 +40,12 @@ pub fn fetch_proxy_blueprints<Host: Runtime>(
             timestamp,
         };
         // Store the blueprint.
+        log!(host, Info, "store the blueprints");
         store_inbox_blueprint(host, blueprint)?;
+        log!(host, Info, "done store blueprints");
         Ok(StageOneStatus::Reboot)
     } else {
+        log!(host, Info, "read proxy inbox done");
         Ok(StageOneStatus::Done)
     }
 }
@@ -105,6 +109,7 @@ fn fetch_sequencer_blueprints<Host: Runtime>(
     dal: Option<DalConfiguration>,
     enable_fa_bridge: bool,
 ) -> Result<StageOneStatus, anyhow::Error> {
+    log!(host, Info, "fetching sequencer blueprints");
     match read_sequencer_inbox(
         host,
         smart_rollup_address,
@@ -138,6 +143,7 @@ pub fn fetch_blueprints<Host: Runtime>(
     smart_rollup_address: [u8; RAW_ROLLUP_ADDRESS_SIZE],
     config: &mut Configuration,
 ) -> Result<StageOneStatus, anyhow::Error> {
+    log!(host, Info, "fetching blueprints");
     match &mut config.mode {
         ConfigurationMode::Sequencer {
             delayed_bridge,

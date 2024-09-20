@@ -7,6 +7,7 @@ use tezos_smart_rollup_host::dal_parameters::RollupDalParameters;
 use tezos_smart_rollup_core::PREIMAGE_HASH_SIZE;
 use tezos_smart_rollup_mock::state::store::Store;
 use tezos_smart_rollup_core::MAX_FILE_CHUNK_SIZE;
+use tezos_evm_logging::{log, Level::*};
 
 pub struct ShadowRuntime<'a, U> where U: Runtime {
     runtime: &'a mut U,
@@ -28,18 +29,24 @@ fn path_to_string<T: Path>(path: &T) -> String {
 
 impl<'a, U> Runtime for ShadowRuntime<'a, U> where U: Runtime {
     fn write_output(&mut self, from: &[u8]) -> Result<(), RuntimeError> {
+        log!(self.runtime, Info, "write_output - fall through");
         self.runtime.write_output(from)
     }
 
     fn write_debug(&self, msg: &str) {
+        // do not log here ;-)
         self.runtime.write_debug(msg)
     }
 
     fn read_input(&mut self) -> Result<Option<Message>, RuntimeError> {
-        self.runtime.read_input()
+        log!(self.runtime, Info, "read_input - fall through");
+        let res = self.runtime.read_input();
+        log!(self.runtime, Info, "read_input, done");
+        res
     }
 
     fn store_has<T: Path>(&self, path: &T) -> Result<Option<ValueType>, RuntimeError> {
+        log!(self.runtime, Info, "store_has {:?} - in mem store", path);
         if let Some(node) = self.store.node_from_path(&path_to_string(path)) {
             match (node.value.as_ref(), node.inner.as_ref().len()) {
                 (None, 0) => Ok(None),
@@ -48,7 +55,8 @@ impl<'a, U> Runtime for ShadowRuntime<'a, U> where U: Runtime {
                 (Some(_), _) => Ok(Some(ValueType::ValueWithSubtree)),
             }
         } else {
-            Err(RuntimeError::PathNotFound)
+            Ok(None)
+            // Err(RuntimeError::PathNotFound)
         }
     }
 
@@ -58,6 +66,7 @@ impl<'a, U> Runtime for ShadowRuntime<'a, U> where U: Runtime {
         from_offset: usize,
         max_bytes: usize,
     ) -> Result<Vec<u8>, RuntimeError> {
+        log!(self.runtime, Info, "store_read {:?} - in mem store", path);
         if let Some(value) = self.store.maybe_get_value(&path_to_string(path)) {
             Ok(value[from_offset .. (from_offset + max_bytes)].to_vec())
         } else {
@@ -71,15 +80,18 @@ impl<'a, U> Runtime for ShadowRuntime<'a, U> where U: Runtime {
         from_offset: usize,
         buffer: &mut [u8],
     ) -> Result<usize, RuntimeError> {
+        log!(self.runtime, Info, "store_read_slice {:?} - in mem store", path);
         if let Some(value) = self.store.maybe_get_value(&path_to_string(path)) {
             buffer.copy_from_slice(&value[from_offset ..]);
             Ok(value.as_ref().len().saturating_sub(from_offset))
         } else {
+            log!(self.runtime, Info, "store_read_slice, path not found {:?}", path);
             Err(RuntimeError::PathNotFound)
         }
     }
 
     fn store_read_all(&self, path: &impl Path) -> Result<Vec<u8>, RuntimeError> {
+        log!(self.runtime, Info, "store_read_all {:?} - in mem store", path);
         if let Some(value) = self.store.maybe_get_value(&path_to_string(path)) {
             Ok(value.to_vec())
         } else {
@@ -93,6 +105,7 @@ impl<'a, U> Runtime for ShadowRuntime<'a, U> where U: Runtime {
         src: &[u8],
         at_offset: usize,
     ) -> Result<(), RuntimeError> {
+        log!(self.runtime, Info, "store_write {:?} - in mem store", path);
         if src.len() > MAX_FILE_CHUNK_SIZE {
             return Err(RuntimeError::HostErr(Error::InputOutputTooLarge));
         }
@@ -125,21 +138,25 @@ impl<'a, U> Runtime for ShadowRuntime<'a, U> where U: Runtime {
         path: &T,
         src: &[u8],
     ) -> Result<(), RuntimeError> {
+        log!(self.runtime, Info, "store_write_all {:?} - in mem store", path);
         self.store.set_value(&path_to_string(path), src.to_vec());
         Ok( () )
     }
 
     fn store_delete<T: Path>(&mut self, path: &T) -> Result<(), RuntimeError> {
+        log!(self.runtime, Info, "store_delete {:?} - in mem store", path);
         self.store.node_delete(&path_to_string(path));
         Ok( () )
     }
 
     fn store_delete_value<T: Path>(&mut self, path: &T) -> Result<(), RuntimeError> {
+        log!(self.runtime, Info, "store_delete_value {:?} - in mem store", path);
         self.store.delete_value(&path_to_string(path));
         Ok( () )
     }
 
     fn store_count_subkeys<T: Path>(&self, prefix: &T) -> Result<u64, RuntimeError> {
+        log!(self.runtime, Info, "store_count_subkeys {:?} - in mem store", prefix);
         if let Some(node) = self.store.node_from_path(&path_to_string(prefix)) {
             Ok(node.inner.len() as u64)
         } else {
@@ -152,6 +169,7 @@ impl<'a, U> Runtime for ShadowRuntime<'a, U> where U: Runtime {
         from_path: &impl Path,
         to_path: &impl Path,
     ) -> Result<(), RuntimeError> {
+        log!(self.runtime, Info, "store_move {:?} to {:?} - in mem store", from_path, to_path);
         let from = path_to_string(from_path);
         let to   = path_to_string(to_path);
 
@@ -168,6 +186,7 @@ impl<'a, U> Runtime for ShadowRuntime<'a, U> where U: Runtime {
         from_path: &impl Path,
         to_path: &impl Path,
     ) -> Result<(), RuntimeError> {
+        log!(self.runtime, Info, "store_copy {:?} to {:?} - in mem store", from_path, to_path);
         let from = path_to_string(from_path);
         let to   = path_to_string(to_path);
 
@@ -201,6 +220,7 @@ impl<'a, U> Runtime for ShadowRuntime<'a, U> where U: Runtime {
     }
 
     fn store_value_size(&self, path: &impl Path) -> Result<usize, RuntimeError> {
+        log!(self.runtime, Info, "store_value_size {:?} - in mem store", path);
         if let Some(value) = self.store.maybe_get_value(&path_to_string(path)) {
             Ok(value.len())
         } else {
@@ -209,14 +229,18 @@ impl<'a, U> Runtime for ShadowRuntime<'a, U> where U: Runtime {
     }
 
     fn mark_for_reboot(&mut self) -> Result<(), RuntimeError> {
-        panic!("No reboots for the Etherlink on Risc-V - we don't even want to mark it!")
+        log!(self.runtime, Info, "mark_for_reboot - ignored");
+        Ok( () )
+        // panic!("No reboots for the Etherlink on Risc-V - we don't even want to mark it!")
     }
 
     fn reveal_metadata(&self) -> RollupMetadata {
+        log!(self.runtime, Info, "reveal_metadata - fall through");
         self.runtime.reveal_metadata()
     }
 
     fn last_run_aborted(&self) -> Result<bool, RuntimeError> {
+        log!(self.runtime, Info, "last_run_aborted - bogus data: false");
         Ok(false) // STUB - we don't ever want to reboot or abort
     }
 
@@ -225,14 +249,17 @@ impl<'a, U> Runtime for ShadowRuntime<'a, U> where U: Runtime {
     }
 
     fn restart_forced(&self) -> Result<bool, RuntimeError> {
+        log!(self.runtime, Info, "restart_forced - bogus data: false");
         Ok(false) // STUB - we don't want restarts at all, but in case anybody asks...
     }
 
     fn reboot_left(&self) -> Result<u32, RuntimeError> {
+        log!(self.runtime, Info, "reboot_left - bogus data: 42");
         Ok(42) // STUB - just in case anybody asks...
     }
 
     fn runtime_version(&self) -> Result<String, RuntimeError> {
+        log!(self.runtime, Info, "runtime_version - bogus data: blah blah");
         Ok("Shadow runtime for Etherlink on Risc-V".to_string())
     }
 }

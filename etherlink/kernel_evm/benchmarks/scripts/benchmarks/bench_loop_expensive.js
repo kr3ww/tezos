@@ -92,7 +92,10 @@ for (let i = 0; i < TOO_MANY_TXS; i++) {
     )
 }
 
+let txs2 = [txs.map((x) => ({ external: "00" + x }))];
 
+process.stdout.write(JSON.stringify(txs2, null, 2));
+/*
 if (mode.extra.raw) {
     utils.print_raw_txs(transfer_txs)
     utils.print_raw_txs(txs)
@@ -104,3 +107,4 @@ if (mode.extra.raw) {
 } else {
     utils.print_bench([transfer_txs.concat(txs)], mode)
 }
+*/

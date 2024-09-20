@@ -187,10 +187,13 @@ pub fn read_input<Host: Runtime, Mode: Parsable>(
     parsing_context: &mut Mode::Context,
     enable_fa_deposits: bool,
 ) -> Result<InputResult<Mode>, Error> {
+    log!(host, Info, "inbox read_input (before)");
     let input = host.read_input()?;
+    log!(host, Info, "inbox read_input (after)");
 
     match input {
         Some(input) => {
+            log!(host, Info, "read_input: parsing input: {:?}", input);
             *inbox_is_empty = false;
             Ok(InputResult::parse(
                 host,
@@ -201,7 +204,10 @@ pub fn read_input<Host: Runtime, Mode: Parsable>(
                 enable_fa_deposits,
             ))
         }
-        None => Ok(InputResult::NoInput),
+        None => {
+            log!(host, Info, "read_input: no input");
+            Ok(InputResult::NoInput)
+        }
     }
 }
 
@@ -440,24 +446,46 @@ pub fn handle_input<Mode: Parsable + InputHandler>(
     input: Input<Mode>,
     inbox_content: &mut Mode::Inbox,
 ) -> anyhow::Result<()> {
+    log!(host, Info, "handle_input entry");
     match input {
-        Input::ModeSpecific(input) => Mode::handle_input(host, input, inbox_content)?,
-        Input::Upgrade(kernel_upgrade) => store_kernel_upgrade(host, &kernel_upgrade)?,
+        Input::ModeSpecific(input) => {
+            log!(host, Info, "mode specific");
+            Mode::handle_input(host, input, inbox_content)?
+        }
+        Input::Upgrade(kernel_upgrade) => {
+            log!(host, Info, "upgrade");
+            store_kernel_upgrade(host, &kernel_upgrade)?
+        }
         Input::SequencerUpgrade(sequencer_upgrade) => {
+            log!(host, Info, "sequencer upgrade");
             store_sequencer_upgrade(host, sequencer_upgrade)?
         }
-        Input::RemoveSequencer => remove_sequencer(host)?,
+        Input::RemoveSequencer => {
+            log!(host, Info, "remove sequencer");
+            remove_sequencer(host)?
+        }
         Input::Info(info) => {
+            log!(host, Info, "info");
             // New inbox level detected, remove all previous events.
             clear_events(host)?;
+            log!(host, Info, "clear_events done");
             store_last_info_per_level_timestamp(host, info.info.predecessor_timestamp)?;
-            store_l1_level(host, info.level)?
+            log!(host, Info, "store last info per level done");
+            store_l1_level(host, info.level)?;
+            log!(host, Info, "store l1 level done");
         }
-        Input::Deposit(deposit) => Mode::handle_deposit(host, deposit, inbox_content)?,
+        Input::Deposit(deposit) => {
+            log!(host, Info, "deposit");
+            Mode::handle_deposit(host, deposit, inbox_content)?
+        }
         Input::FaDeposit(fa_deposit) => {
+            log!(host, Info, "FaDeposit");
             Mode::handle_fa_deposit(host, fa_deposit, inbox_content)?
         }
-        Input::ForceKernelUpgrade => force_kernel_upgrade(host)?,
+        Input::ForceKernelUpgrade => {
+            log!(host, Info, "forced kernel upgrade");
+            force_kernel_upgrade(host)?
+        }
     }
     Ok(())
 }
@@ -477,6 +505,7 @@ fn read_and_dispatch_input<Host: Runtime, Mode: Parsable + InputHandler>(
     res: &mut Mode::Inbox,
     enable_fa_bridge: bool,
 ) -> anyhow::Result<ReadStatus> {
+    log!(host, Info, "read_and_dispatch_input entry");
     let input: InputResult<Mode> = read_input(
         host,
         smart_rollup_address,
@@ -485,21 +514,29 @@ fn read_and_dispatch_input<Host: Runtime, Mode: Parsable + InputHandler>(
         parsing_context,
         enable_fa_bridge,
     )?;
+    log!(host, Info, "read_input call done");
     match input {
         InputResult::NoInput => {
+            log!(host, Info, "no input");
             if *inbox_is_empty {
+                log!(host, Info, "inbox consumed ( FinishedIgnore )");
                 // If `inbox_is_empty` is true, that means we haven't see
                 // any input in the current call of `read_inbox`. Therefore,
                 // the inbox of this level has already been consumed.
                 Ok(ReadStatus::FinishedIgnore)
             } else {
+                log!(host, Info, "inbox consumed ( FinishedRead )");
                 // If it's a `NoInput` and `inbox_is_empty` is false, we
                 // have simply reached the end of the inbox.
                 Ok(ReadStatus::FinishedRead)
             }
         }
-        InputResult::Unparsable => Ok(ReadStatus::Ongoing),
+        InputResult::Unparsable => {
+            log!(host, Info, "Unparsable - read status ongoing");
+            Ok(ReadStatus::Ongoing)
+        }
         InputResult::Simulation => {
+            log!(host, Info, "Going into simulation mode");
             // kernel enters in simulation mode, reading will be done by the
             // simulation and all the previous and next transactions are
             // discarded.
@@ -507,7 +544,9 @@ fn read_and_dispatch_input<Host: Runtime, Mode: Parsable + InputHandler>(
             Ok(ReadStatus::FinishedIgnore)
         }
         InputResult::Input(input) => {
+            log!(host, Info, "handling the input");
             handle_input(host, input, res)?;
+            log!(host, Info, "done with handle input");
             Ok(ReadStatus::Ongoing)
         }
     }
@@ -587,12 +626,16 @@ pub fn read_sequencer_inbox<Host: Runtime>(
     enable_fa_bridge: bool,
     dal: Option<DalConfiguration>,
 ) -> Result<StageOneStatus, anyhow::Error> {
+    log!(host, Info, "read sequencer inbox");
     // The mutable variable is used to retrieve the information of whether the
     // inbox was empty or not. As we consume all the inbox in one go, if the
     // variable remains true, that means that the inbox was already consumed
     // during this kernel run.
     let mut inbox_is_empty = true;
+    log!(host, Info, "fetching limits...");
     let limits = fetch_limits(host);
+    log!(host, Info, "fetched limits (tick max is {:?})", limits.maximum_allowed_ticks);
+
     let mut parsing_context = SequencerParsingContext {
         sequencer,
         delayed_bridge,
@@ -600,6 +643,7 @@ pub fn read_sequencer_inbox<Host: Runtime>(
             .maximum_allowed_ticks
             .saturating_sub(TICKS_FOR_BLUEPRINT_INTERCEPT),
     };
+    log!(host, Info, "fetch and parse blueprints from dal");
     if let Some(dal_config) = dal {
         fetch_and_parse_sequencer_blueprints_from_dal(
             host,
@@ -608,6 +652,7 @@ pub fn read_sequencer_inbox<Host: Runtime>(
             &mut parsing_context,
         )?;
     };
+    log!(host, Info, "loop in read_sequencer_inbox");
     loop {
         // Checks there will be enough ticks to handle at least another chunk of
         // full size. If it is not the case, asks for reboot.
@@ -622,6 +667,7 @@ pub fn read_sequencer_inbox<Host: Runtime>(
             );
             return Ok(StageOneStatus::Reboot);
         };
+        log!(host, Info, "read_and_dispatch_input (before)");
         match read_and_dispatch_input::<Host, SequencerInput>(
             host,
             smart_rollup_address,
