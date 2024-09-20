@@ -2092,8 +2092,14 @@ let etherlink_loop (etherlink : etherlink) =
   let open Tezt_etherlink in
   let* () = Lwt_unix.sleep 30. in
   let account_loop i =
+    let producer_i = i mod List.length etherlink.producers in
+    toplog
+      "Producing transactions from Etherlink account number %d using producer \
+       %d"
+      i
+      producer_i ;
     let producer : etherlink_producer_setup =
-      List.nth etherlink.producers (i mod List.length etherlink.producers)
+      List.nth etherlink.producers producer_i
     in
     let runner = Agent.runner producer.agent |> Option.get in
     let firehose =
