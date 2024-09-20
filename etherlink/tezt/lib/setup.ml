@@ -144,7 +144,8 @@ let run_new_observer_node ?(patch_config = Fun.id) ~sc_rollup_node evm_node =
            {
              initial_kernel;
              preimages_dir;
-             rollup_node_endpoint = Sc_rollup_node.endpoint sc_rollup_node;
+             rollup_node_endpoint =
+               Some (Sc_rollup_node.endpoint sc_rollup_node);
              bundler_node_endpoint = Dsn_node.endpoint bundler;
            })
     else
@@ -154,7 +155,8 @@ let run_new_observer_node ?(patch_config = Fun.id) ~sc_rollup_node evm_node =
              initial_kernel;
              preimages_dir;
              private_rpc_port = Some (Port.fresh ());
-             rollup_node_endpoint = Sc_rollup_node.endpoint sc_rollup_node;
+             rollup_node_endpoint =
+               Some (Sc_rollup_node.endpoint sc_rollup_node);
            })
   in
   let* observer =

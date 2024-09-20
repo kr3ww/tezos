@@ -41,12 +41,12 @@ type mode =
       initial_kernel : string;
       preimages_dir : string;
       private_rpc_port : int option;  (** Port for private RPC server*)
-      rollup_node_endpoint : string;
+      rollup_node_endpoint : string option;
     }
   | Threshold_encryption_observer of {
       initial_kernel : string;
       preimages_dir : string;
-      rollup_node_endpoint : string;
+      rollup_node_endpoint : string option;
       bundler_node_endpoint : string;
     }
   | Sequencer of {

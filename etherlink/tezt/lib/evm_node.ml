@@ -33,12 +33,12 @@ type mode =
       initial_kernel : string;
       preimages_dir : string;
       private_rpc_port : int option;
-      rollup_node_endpoint : string;
+      rollup_node_endpoint : string option;
     }
   | Threshold_encryption_observer of {
       initial_kernel : string;
       preimages_dir : string;
-      rollup_node_endpoint : string;
+      rollup_node_endpoint : string option;
       bundler_node_endpoint : string;
     }
   | Sequencer of {
@@ -885,11 +885,19 @@ let spawn_init_config ?(extra_arguments = []) evm_node =
         [
           "--evm-node-endpoint";
           evm_node.persistent_state.endpoint;
-          "--rollup-node-endpoint";
-          rollup_node_endpoint;
           "--preimages-dir";
           preimages_dir;
         ]
+        @ Cli_arg.optional_arg
+            "rollup-node-endpoint"
+            Fun.id
+            rollup_node_endpoint
+        (* If the --rollup-node-endpoint option is not given, we pass
+           --dont-track-rollup-node so that the evm node does not try
+           to contact the rollup node wihtout knowing its endpoint. *)
+        @ (if Option.is_none rollup_node_endpoint then
+             ["--dont-track-rollup-node"]
+           else [])
         @ Cli_arg.optional_arg "private-rpc-port" string_of_int private_rpc_port
     | Threshold_encryption_observer
         {
@@ -901,13 +909,21 @@ let spawn_init_config ?(extra_arguments = []) evm_node =
         [
           "--evm-node-endpoint";
           evm_node.persistent_state.endpoint;
-          "--rollup-node-endpoint";
-          rollup_node_endpoint;
           "--bundler-node-endpoint";
           bundler_node_endpoint;
           "--preimages-dir";
           preimages_dir;
         ]
+        @ Cli_arg.optional_arg
+            "rollup-node-endpoint"
+            Fun.id
+            rollup_node_endpoint
+        (* If the --rollup-node-endpoint option is not given, we pass
+           --dont-track-rollup-node so that the evm node does not try
+           to contact the rollup node wihtout knowing its endpoint. *)
+        @
+        if Option.is_none rollup_node_endpoint then ["--dont-track-rollup-node"]
+        else []
   in
   spawn_command evm_node @@ ["init"; "config"] @ mode_args @ shared_args
   @ extra_arguments
