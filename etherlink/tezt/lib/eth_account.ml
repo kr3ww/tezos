@@ -712,11 +712,12 @@ let bootstrap_accounts =
       private_key =
         "0x014e11a4829e6522ad67ecb473b727c913dd7ebeffd14db1abbd67fd7a9bd1bb";
     };
+    (*
     {
       address = "0x92153d096dD868d6d9af177C08EF3F51130cc49a";
       private_key =
         "0x37d54b0c1e54736292057763ee6bd8c57f90ca66a8205d55488328272366843f";
-    };
+    };*)
   |]
 
 let lots_of_address =
@@ -822,3 +823,14 @@ let lots_of_address =
     "e99ed5b90020575a9bda90e48f56c824a9bb079b";
     "c8c2d559b31e5022d1fe63cbc35361b6ed9acc52";
   ]
+
+let more_accounts =
+  JSON.parse_file
+    "/Users/mi/workspace/functori/tezos/tezos-git/etherlink/tezt/lib/accounts.json"
+  |> JSON.as_list
+  |> List.map (fun json ->
+         let address = JSON.(get "address" json |> as_string) in
+         let private_key = JSON.(get "private_key" json |> as_string) in
+         {address; private_key})
+  |> Array.of_list
+  |> fun a -> Array.sub a 0 6000
