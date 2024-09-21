@@ -411,11 +411,12 @@ module Statuses = struct
                and selected for this index. So, the slot cannot be
                attested or unattested. *)
             let () =
-              Format.eprintf
-                "### DAL Slot {published_level:%ld, slot_index:%d} was not \
-                 published@."
-                published_level
-                slot_index
+              if false then
+                Format.eprintf
+                  "### DAL Slot {published_level:%ld, slot_index:%d} was not \
+                   published@."
+                  published_level
+                  slot_index
             in
             return_unit)
       (0 -- (number_of_slots - 1))

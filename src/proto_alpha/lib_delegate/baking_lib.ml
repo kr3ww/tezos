@@ -769,6 +769,7 @@ let bake (cctxt : Protocol_client_context.full) ?dal_node_rpc_ctxt ?minimal_fees
     ?extra_operations ?(monitor_node_mempool = true) ?context_path ?(count = 1)
     ?votes ?state_recorder delegates =
   let open Lwt_result_syntax in
+  let*! () = Lwt_unix.sleep 5. in
   let*! () = Events.(emit Baking_events.Delegates.delegates_used delegates) in
   let config =
     Baking_configuration.make
