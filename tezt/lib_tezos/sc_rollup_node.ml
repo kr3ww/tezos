@@ -464,11 +464,13 @@ let check_event ?timeout ?where sc_node name promise =
       raise
         (Terminated_before_event {daemon = sc_node.name; event = name; where})
   | Error () ->
+      let where = Option.value where ~default:"(Unknown location)" in
       Format.ksprintf
         failwith
-        "Timeout waiting for event %s of %s"
+        "Timeout waiting for event %s of %s at %s"
         name
         sc_node.name
+        where
 
 let wait_for_ready sc_node =
   match sc_node.status with
