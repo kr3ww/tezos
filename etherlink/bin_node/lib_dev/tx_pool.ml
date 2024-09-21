@@ -406,16 +406,11 @@ let tx_data_size_limit_reached ~max_number_of_chunks ~tx_data =
          be contained within one of the chunks. *)
       (maximum_chunks_per_l1_level - 1)
 
-let check_address_boundaries ~pool ~address ~tx_pool_addr_limit
+let check_address_boundaries ~pool ~address ~tx_pool_addr_limit:_
     ~tx_pool_tx_per_addr_limit =
   let open Lwt_result_syntax in
   match Pool.Pkey_map.find address pool.Pool.transactions with
-  | None ->
-      if Pool.Pkey_map.cardinal pool.Pool.transactions < tx_pool_addr_limit then
-        return_unit
-      else
-        let*! () = Tx_pool_events.users_threshold_reached () in
-        fail `MaxUsers
+  | None -> return_unit
   | Some txs ->
       if Pool.Nonce_map.cardinal txs < tx_pool_tx_per_addr_limit then
         return_unit
