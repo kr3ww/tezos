@@ -10,7 +10,7 @@ use crate::signature::Signature;
 
 #[derive(PartialEq, Eq, Debug)]
 pub struct AttestedBlueprint {
-    pub blueprint_index: usize,
+    pub blueprint_index: u64,
     // Decryption_key_shares: Vec<keyShare>,
     pub decryption_key_shares: Vec<DecryptionShare>,
     // Signature: signature(keyholder_pubkey, blueprint_index + hash(Transactions) + Decryption_key_shares)
@@ -26,7 +26,7 @@ impl Decodable for AttestedBlueprint {
             return Err(DecoderError::RlpIncorrectListLen);
         }
         let mut it = decoder.iter();
-        let blueprint_index: usize = next(&mut it)?.as_val()?;
+        let blueprint_index: u64 = next(&mut it)?.as_val()?;
 
         let decryption_key_shares: Vec<DecryptionShare> = next(&mut it)?.as_list()?;
 
@@ -58,7 +58,7 @@ mod tests {
 
     #[test]
     fn test_attested_blueprint_encoding_decoding_roundtrip() {
-        let blueprint_index: usize = 1000;
+        let blueprint_index = 1000u64;
         let mut decryption_key_shares: Vec<DecryptionShare> = vec![];
         decryption_key_shares.push(DecryptionShare {
             authority: 0,

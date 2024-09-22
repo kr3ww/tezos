@@ -21,9 +21,7 @@ pub struct MockKeyholder {
 impl MockKeyholder {
     pub async fn provide_decryption_share(&self, proposal: &Proposal) -> Option<AttestedBlueprint> {
         sleep(Duration::from_millis(self.network_delay)).await;
-        if !proposal.verify_blueprint_hash() {
-            return None;
-        }
+
         let mut decryption_shares = vec![];
         for tx in &proposal.transactions {
             if let Ok(transaction) = EthereumTransactionCommon::try_from(tx.0.as_slice()) {
@@ -47,7 +45,7 @@ impl MockKeyholder {
         }
         let mut content_to_sign: Vec<u8> = vec![];
         content_to_sign.extend_from_slice(&proposal.current_blueprint_number.to_le_bytes());
-        content_to_sign.extend_from_slice(&proposal.blueprint_hash);
+        content_to_sign.extend_from_slice(&proposal.previous_block_hash.0.0);
         let decryption_shares_bytes: Vec<u8> = decryption_shares
             .clone()
             .into_iter()
