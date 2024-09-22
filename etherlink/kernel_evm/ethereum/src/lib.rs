@@ -7,6 +7,7 @@ pub mod block;
 pub mod eth_gen;
 pub mod helpers;
 pub mod rlp_helpers;
+pub mod threshold_encryption_payload;
 pub mod transaction;
 pub mod tx_common;
 pub mod tx_signature;
