@@ -820,6 +820,7 @@ dependencies = [
  "alloy-sol-types",
  "anyhow",
  "bytes",
+ "dsn-types",
  "ethbloom",
  "ethereum",
  "evm",

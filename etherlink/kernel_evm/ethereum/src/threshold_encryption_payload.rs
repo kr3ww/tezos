@@ -23,15 +23,15 @@ pub const SEQUENCER_ADDRESS: u64 = 42; // Placeholder. TODO: Needs to be retriev
 
 #[allow(dead_code)]
 pub struct VerifyBundleResult {
-    is_valid: bool,
-    misbehaving_parties: Vec<H160>,
+    pub is_valid: bool,
+    pub misbehaving_parties: Vec<H160>,
 }
 
 #[derive(Debug, PartialEq, Clone)]
 pub struct BundleContent {
-    decryption_shares: Vec<DecryptionShare>,
-    signatures: Vec<Signature>,
-    decrypted_transations: Vec<EthereumTransactionCommon>, // If decryption failed in the sequencer, this list would be empty
+    pub decryption_shares: Vec<DecryptionShare>,
+    pub signatures: Vec<Signature>,
+    pub decrypted_transations: Vec<EthereumTransactionCommon>, // If decryption failed in the sequencer, this list would be empty
 }
 
 impl Encodable for BundleContent {
@@ -67,8 +67,8 @@ impl Decodable for BundleContent {
 
 #[derive(Debug, PartialEq, Clone)]
 pub struct ThresholdEncryptionPayload {
-    original_transaction: EthereumTransactionCommon,
-    bundle_content: BundleContent,
+    pub original_transaction: EthereumTransactionCommon,
+    pub bundle_content: BundleContent,
 }
 
 impl Encodable for ThresholdEncryptionPayload {
