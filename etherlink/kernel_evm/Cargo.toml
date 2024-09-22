@@ -65,6 +65,8 @@ tezos-evm-logging = { path = "./logging" }
 tezos-evm-runtime = { path = "./runtime" }
 tezos-indexable-storage = { path = "./indexable_storage" }
 tezos-storage = { path = "./storage" }
+threshold-encryption = { path = "../bin_dsn_node/crates/threshold_encryption"}
+dsn-types = { path = "../bin_dsn_node/crates/types"}
 
 # SDK
 tezos-smart-rollup = { path = "../../src/kernel_sdk/sdk" }
