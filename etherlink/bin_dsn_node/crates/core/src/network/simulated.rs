@@ -82,7 +82,7 @@ impl NetworkClient for SimulatedPeer {
     }
 
     async fn broadcast_bytes(
-        &mut self,
+        &self,
         topic: &Topic,
         message: Vec<u8>,
     ) -> Result<usize, NetworkError> {
@@ -103,7 +103,7 @@ impl NetworkClient for SimulatedPeer {
             .map_err(|err| NetworkError::Internal(Box::new(err)))
     }
 
-    async fn recv_bytes(&mut self, topic: &Topic) -> Result<(Self::PeerId, Vec<u8>), NetworkError> {
+    async fn recv_bytes(& self, topic: &Topic) -> Result<(Self::PeerId, Vec<u8>), NetworkError> {
         self.recv_queues
             .get_mut(topic)
             .ok_or_else(|| NetworkError::NotSubscribed(*topic))?

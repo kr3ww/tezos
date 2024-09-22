@@ -4,6 +4,7 @@
 
 //! gRPC on HTTP/2 backend for the Network trait using the Tonic library.
 
+use prost::Message;
 use std::collections::HashMap;
 use std::future::Future;
 use std::net::SocketAddr;
@@ -23,7 +24,8 @@ use pub_sub::pub_sub_client::PubSubClient;
 use pub_sub::pub_sub_server::{PubSub, PubSubServer};
 use tracing::debug;
 
-use crate::network::{NetworkClient, NetworkError, Topic};
+use crate::network::{NetworkClient, NetworkError};
+use dsn_types::topic::Topic;
 
 pub mod pub_sub {
     tonic::include_proto!("pubsub");
@@ -96,11 +98,11 @@ pub type PeerId = u8;
 type SenderByTopic = HashMap<Topic, Sender<(PeerId, Vec<u8>)>>;
 type ReceiverByTopic = HashMap<Topic, Receiver<(PeerId, Vec<u8>)>>;
 
-struct GRPCPeer {
+pub struct GRPCPeer {
     pub id: PeerId,
     peers: HashMap<PeerId, Endpoint>,
     pending_queries_senders: Arc<Mutex<SenderByTopic>>,
-    pending_queries_receivers: Arc<Mutex<ReceiverByTopic>>,
+    pending_queries_receivers: ReceiverByTopic,
     subscriptions: Arc<DashSet<Topic>>,
 }
 
@@ -153,6 +155,20 @@ fn remove_leading_zeros(bytes: &[u8]) -> Vec<u8> {
     }
 }
 
+fn log2up(n: usize) -> usize {
+    if n <= 1 {
+        return 0;
+    }
+    (64 - n.leading_zeros()) as usize
+}
+
+fn divide_up(num: usize, denom: usize) -> usize {
+    if denom == 0 {
+        panic!("Denominator cannot be zero");
+    }
+    (num + denom - 1) / denom
+}
+
 impl<S> Service<tonic::codegen::http::request::Request<Body>> for MyMiddleware<S>
 where
     S: Service<
@@ -173,7 +189,6 @@ where
 
     fn call(&mut self, request: tonic::codegen::http::request::Request<Body>) -> Self::Future {
         use futures::stream::TryStreamExt;
-        use prost::Message;
         let clone = self.inner.clone();
         let mut inner = std::mem::replace(&mut self.inner, clone);
 
@@ -196,8 +211,18 @@ where
                 .unwrap()
                 .to_vec()
                 .concat();
+
+            let len: usize = divide_up(log2up(request_body.len()), 8);
+
+            debug!(
+                "len {}, request body {:?}, after = {:?}",
+                len,
+                request_body,
+                remove_leading_zeros(&request_body)[1..].to_vec()
+            );
+
             let dec: pub_sub::Request = pub_sub::Request::decode(prost::bytes::Bytes::from(
-                remove_leading_zeros(&request_body)[1..].to_vec(),
+                remove_leading_zeros(&request_body)[len..].to_vec(),
             ))
             .expect("protobuf");
 
@@ -228,7 +253,7 @@ where
 }
 
 impl GRPCPeer {
-    async fn new<F>(
+    pub async fn new<F>(
         id: PeerId,
         addr: SocketAddr,
         handler: F,
@@ -248,8 +273,7 @@ impl GRPCPeer {
 
         let pending_queries_senders: Arc<Mutex<SenderByTopic>> =
             Arc::new(Mutex::new(HashMap::new()));
-        let pending_queries_receivers: Arc<Mutex<ReceiverByTopic>> =
-            Arc::new(Mutex::new(HashMap::new()));
+        let pending_queries_receivers: ReceiverByTopic = HashMap::new();
 
         let layer = tower::ServiceBuilder::new()
             .layer(MyMiddlewareLayer::new(pending_queries_senders.clone(), id))
@@ -301,7 +325,7 @@ impl Clone for GRPCPeer {
             id: self.id,
             peers: self.peers.clone(),
             pending_queries_senders: self.pending_queries_senders.clone(),
-            pending_queries_receivers: self.pending_queries_receivers.clone(),
+            pending_queries_receivers: HashMap::new(),
             subscriptions: self.subscriptions.clone(),
         }
     }
@@ -312,7 +336,7 @@ impl NetworkClient for GRPCPeer {
     type PeerId = PeerId;
 
     async fn subscribe(self, topic: &Topic, queue_size: usize) -> Result<Self, NetworkError> {
-        let client = self;
+        let mut client = self;
         client.subscriptions.insert(*topic);
         let (sender, receiver) = mpsc::channel(queue_size);
         client
@@ -320,11 +344,7 @@ impl NetworkClient for GRPCPeer {
             .lock()
             .await
             .insert(*topic, sender);
-        client
-            .pending_queries_receivers
-            .lock()
-            .await
-            .insert(*topic, receiver);
+        client.pending_queries_receivers.insert(*topic, receiver);
         Ok(client)
     }
 
@@ -356,12 +376,15 @@ impl NetworkClient for GRPCPeer {
                 .await
                 .map_err(|e| NetworkError::Internal(Box::new(e)))?)
         } else {
-            Err(NetworkError::NotSubscribed(*topic))
+            Ok(())
         }
+        //else {
+        //    Err(NetworkError::NotSubscribed(*topic))
+        //}
     }
 
     async fn broadcast_bytes(
-        &mut self,
+        &self,
         topic: &Topic,
         message: Vec<u8>,
     ) -> Result<usize, NetworkError> {
@@ -384,6 +407,17 @@ impl NetworkClient for GRPCPeer {
                     payload: message.clone(),
                     topic: topic.0.into(),
                 });
+
+                debug!(
+                    "req={:?}, msg {:?}",
+                    req,
+                    pub_sub::Request {
+                        peer: self.id as i32,
+                        payload: message.clone(),
+                        topic: topic.0.into(),
+                    }
+                    .encode_to_vec()
+                );
 
                 let response = client.send(req).await;
 
@@ -411,7 +445,7 @@ impl NetworkClient for GRPCPeer {
             return Err(NetworkError::NotSubscribed(*topic));
         };
 
-        if let Some(receiver) = self.pending_queries_receivers.lock().await.get_mut(topic) {
+        if let Some(receiver) = self.pending_queries_receivers.get_mut(topic) {
             let result = receiver.recv().await;
             if let Some(response) = result {
                 Ok(response)
@@ -537,7 +571,7 @@ mod tests {
             assert_eq!(msg.b, 2);
         });
 
-        let h2 = tokio::spawn(async move {
+        let h2: tokio::task::JoinHandle<()> = tokio::spawn(async move {
             let (peer, msg): (u8, MessageB) = p2.recv().await.unwrap();
             assert_eq!(peer, 0u8);
             assert_eq!(msg.b, 1);

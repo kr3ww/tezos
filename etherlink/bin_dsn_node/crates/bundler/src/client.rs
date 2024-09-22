@@ -63,7 +63,7 @@ impl BundlerClient {
             .from(self.address)
             .data(encoded)
             .gas_price(1_000_000_000u64) // Set the gas price in wei (1 Gwei)
-            .gas(tx.gas + 30_000_000); // cover bad bundle (conservative estimate)
+            .gas(tx.gas + 20_000_000); // cover bad bundle (conservative estimate)
 
         let tx_sig = self.wallet.sign_transaction(&tx.clone().into()).await?;
 
