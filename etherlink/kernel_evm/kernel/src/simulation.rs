@@ -1403,7 +1403,7 @@ mod tests {
     fn test_tx_validation_bad_bundle_fees_not_covered() {
         // Creates a bundled transaction that does not provide enough gas limit
         // to cover bad bundle penalty. Validation should fail.
-        let mut host = MockHost::default();
+        let mut host = MockKernelHost::default();
         let block_fees = crate::retrieve_block_fees(&mut host).unwrap();
 
         let gas_price = block_fees.base_fee_per_gas();
@@ -1424,7 +1424,7 @@ mod tests {
             U256::from(0),
             gas_price,
             21000 + da_fee_gas, // not covering bad bundle
-            Some(H160::from_low_u64_be(BUNDLED_TX_PRECOMPILE_ADDRESS)),
+            Some(H160::from_str(BUNDLER_ADDRESS).unwrap()),
             U256::zero(),
             vec![],
             vec![],
@@ -1466,7 +1466,7 @@ mod tests {
     fn test_tx_validation_bad_bundle_fees_covered() {
         // Creates a bundled transaction that provides enough gas limit to
         // cover bad bundle penalty. Validation should succeed.
-        let mut host = MockHost::default();
+        let mut host = MockKernelHost::default();
         let block_fees = crate::retrieve_block_fees(&mut host).unwrap();
 
         let gas_price = block_fees.base_fee_per_gas();
@@ -1487,7 +1487,7 @@ mod tests {
             U256::from(0),
             gas_price,
             21000 + da_fee_gas + fees::BAD_BUNDLE_PENALTY, // covering bad bundle
-            Some(H160::from_low_u64_be(BUNDLED_TX_PRECOMPILE_ADDRESS)),
+            Some(H160::from_str(BUNDLER_ADDRESS).unwrap()),
             U256::zero(),
             vec![],
             vec![],
