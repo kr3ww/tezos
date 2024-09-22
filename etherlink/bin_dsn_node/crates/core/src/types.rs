@@ -3,10 +3,12 @@
 // SPDX-License-Identifier: MIT
 
 use chrono::Utc;
-use serde::{Deserialize, Serialize};
-use sha3::{Digest, Keccak256};
-use tezos_ethereum::tx_common::EthereumTransactionCommon;
+use serde::{
+    de::{self, Visitor},
+    Deserialize, Deserializer, Serialize, Serializer,
+};
 
+use core::fmt;
 use std::fmt::Debug;
 
 use crate::hex_string::HexString;
@@ -40,11 +42,49 @@ pub struct Proposal {
     // pub previous_block_hash: BlockHash,
     pub timestamp: chrono::DateTime<Utc>,
 
-    // TODO: https://gitlab.com/tezos/tezos/-/issues/7201
-    // Deserialize String starting with '0x' prefix as u64.
-    pub current_blueprint_number: usize,
+    #[serde(serialize_with = "serialize_hex_to_u64", deserialize_with = "deserialize_hex_to_u64")]
+    pub current_blueprint_number: u64,
 
-    pub blueprint_hash: [u8; 32],
+    pub previous_block_hash: BlockHash,
+}
+
+// Serializer for u64 to hex string with '0x' prefix.
+fn serialize_hex_to_u64<S>(value: &u64, serializer: S) -> Result<S::Ok, S::Error>
+where
+    S: Serializer,
+{
+    // Convert the u64 to a hex string and prefix it with '0x'.
+    let hex_string = format!("0x{:x}", value);
+    serializer.serialize_str(&hex_string)
+}
+
+// Custom deserializer for strings (hex "0x1234" or base-10) to u64.
+fn deserialize_hex_to_u64<'de, D>(deserializer: D) -> Result<u64, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    struct HexStringVisitor;
+
+    impl<'de> Visitor<'de> for HexStringVisitor {
+        type Value = u64;
+
+        fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+            formatter.write_str("a hex string starting with '0x'")
+        }
+
+        fn visit_str<E>(self, value: &str) -> Result<u64, E>
+        where
+            E: de::Error,
+        {
+            if let Some(hex_str) = value.strip_prefix("0x") {
+                u64::from_str_radix(hex_str, 16).map_err(E::custom)
+            } else {
+                value.parse::<u64>().map_err(E::custom)
+            }
+        }
+    }
+
+    deserializer.deserialize_str(HexStringVisitor)
 }
 
 /// Custom [Debug] implementation for [Proposal].
@@ -59,34 +99,10 @@ impl Debug for Proposal {
                 "delayed_transaction_hashes",
                 &self.delayed_transaction_hashes.len(),
             )
-            // .field("previous_block_hash", &self.previous_block_hash)
+            .field("previous_block_hash", &self.previous_block_hash)
             .field("timestamp", &self.timestamp)
             .field("current_blueprint_number", &self.current_blueprint_number)
-            .field("blueprint_hash", &self.blueprint_hash)
             .finish()
-    }
-}
-
-impl Proposal {
-    pub fn verify_blueprint_hash(&self) -> bool {
-        let mut concat_hash: Vec<u8> = vec![];
-        for tx in &self.transactions {
-            if let Ok(transaction) = EthereumTransactionCommon::try_from(tx.0.as_slice()) {
-                if transaction.data.len() < 32 {
-                    return false;
-                } else {
-                    concat_hash.extend_from_slice(&transaction.data[..32]);
-                }
-            } else {
-                return false;
-            }
-        }
-
-        for delayed_tx in &self.delayed_transaction_hashes {
-            concat_hash.extend_from_slice(&delayed_tx.0)
-        }
-        let hash: [u8; 32] = Keccak256::digest(concat_hash).into();
-        self.blueprint_hash == hash
     }
 }
 
