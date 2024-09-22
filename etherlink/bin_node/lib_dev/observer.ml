@@ -86,13 +86,14 @@ let main ?kernel_path ~data_dir ~(config : Configuration.t) ~no_sync () =
       ()
   in
 
-  let evm_node_endpoint =
-    match threshold_encryption_bundler_endpoint with
-    | Some endpoint -> endpoint
-    | None -> evm_node_endpoint
-  in
   let observer_backend =
-    Evm_ro_context.ro_backend ro_ctxt config ~evm_node_endpoint
+    Evm_ro_context.ro_backend
+      ro_ctxt
+      config
+      ~evm_node_endpoint:
+        (match threshold_encryption_bundler_endpoint with
+        | Some endpoint -> endpoint
+        | None -> evm_node_endpoint)
   in
 
   let* () =
