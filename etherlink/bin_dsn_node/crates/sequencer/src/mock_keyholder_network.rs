@@ -53,8 +53,7 @@ impl MockKeyholder {
         }
         let mut content_to_sign: Vec<u8> = vec![];
         content_to_sign.extend_from_slice(&proposal.current_blueprint_number.to_le_bytes());
-
-        // TODO: compute and sign tx_ordering
+        content_to_sign.extend_from_slice(&proposal.previous_block_hash.0 .0);
         let decryption_shares_bytes: Vec<u8> = decryption_shares
             .clone()
             .into_iter()

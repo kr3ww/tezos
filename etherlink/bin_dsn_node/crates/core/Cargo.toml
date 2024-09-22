@@ -45,6 +45,7 @@ tower.workspace = true
 tracing-test.workspace = true
 rlp.workspace = true
 
+dsn-types.workspace = true
 
 [build-dependencies]
 tonic-build.workspace = true

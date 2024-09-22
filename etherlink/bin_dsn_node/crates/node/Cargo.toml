@@ -28,6 +28,7 @@ tracing-subscriber.workspace = true
 url.workspace = true
 ethers.workspace = true
 blstrs.workspace = true
+tonic.workspace = true
 
 # Project
 dsn-core.workspace = true

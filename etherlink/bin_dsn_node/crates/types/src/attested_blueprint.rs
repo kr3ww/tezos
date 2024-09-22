@@ -9,14 +9,23 @@ use tezos_ethereum::rlp_helpers::next;
 use threshold_encryption::decryption_share::DecryptionShare;
 
 use crate::signature::Signature;
+use crate::topic::{HasTopic, Topic};
+use serde_with::serde_as;
 
-#[derive(PartialEq, Eq, Debug, Clone, Serialize, Deserialize)]
+#[serde_as]
+#[derive(PartialEq, Eq, Debug, Serialize, Deserialize, Clone)]
 pub struct AttestedBlueprint {
     pub blueprint_index: u64,
-    // Decryption_key_shares: Vec<keyShare>,
+    #[serde_as(as = "Vec<_>")]
     pub decryption_key_shares: Vec<DecryptionShare>,
     // Signature: signature(keyholder_pubkey, blueprint_index + hash(Transactions) + Decryption_key_shares)
     pub signature: Signature,
+}
+
+impl HasTopic for AttestedBlueprint {
+    fn topic() -> Topic {
+        Topic(2u8)
+    }
 }
 
 impl Decodable for AttestedBlueprint {

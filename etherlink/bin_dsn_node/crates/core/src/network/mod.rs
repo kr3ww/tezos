@@ -19,11 +19,12 @@
 //! Finally, clients can track the message sender in order to e.g. reply with
 //! a targeted response.
 
-mod http2_grpc;
+pub mod http2_grpc;
 pub mod router;
-pub mod simulated;
+//pub mod simulated;
 
 use async_trait::async_trait;
+use dsn_types::topic::{HasTopic, Topic};
 use serde::{de::DeserializeOwned, Serialize};
 
 /// Generic error type that can be used to handle special scenarios.
@@ -71,11 +72,8 @@ pub trait NetworkClient: Clone + Send + Sync + 'static {
     ) -> Result<(), NetworkError>;
 
     /// Send a raw message to all peers that have subscribed to the specified topic.
-    async fn broadcast_bytes(
-        &mut self,
-        topic: &Topic,
-        message: Vec<u8>,
-    ) -> Result<usize, NetworkError>;
+    async fn broadcast_bytes(&self, topic: &Topic, message: Vec<u8>)
+        -> Result<usize, NetworkError>;
 
     /// Receive a raw message with a specified topic from any peer.
     ///
@@ -97,9 +95,10 @@ pub trait NetworkClient: Clone + Send + Sync + 'static {
 
     /// Send a raw message to all peers that have subscribed to the topic assosiated with the type.
     async fn broadcast<T: HasTopic + Serialize + Send + Sync>(
-        &mut self,
+        &self,
         message: &T,
     ) -> Result<usize, NetworkError> {
+        println!("call to broadcast");
         let bytes = bcs::to_bytes(message)?;
         self.broadcast_bytes(&T::topic(), bytes).await
     }
@@ -115,20 +114,6 @@ pub trait NetworkClient: Clone + Send + Sync + 'static {
         let message = bcs::from_reader(bytes.as_slice())?;
         Ok((peer, message))
     }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct Topic(pub u8);
-
-impl std::fmt::Display for Topic {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_fmt(format_args!("{}", self.0))
-    }
-}
-
-/// This trait has to be implemented for any message type transmitted over the network.
-pub trait HasTopic {
-    fn topic() -> Topic;
 }
 
 impl From<bcs::Error> for NetworkError {
