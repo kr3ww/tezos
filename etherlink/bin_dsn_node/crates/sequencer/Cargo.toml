@@ -22,6 +22,8 @@ rlp.workspace = true
 threshold-encryption.workspace = true
 sha3.workspace = true
 libsecp256k1.workspace = true
+tonic.workspace = true
+crossbeam = "0.8.4"
 
 # Project
 dsn-core.workspace = true

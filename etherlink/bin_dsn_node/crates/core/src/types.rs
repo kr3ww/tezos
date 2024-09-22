@@ -12,6 +12,7 @@ use core::fmt;
 use std::fmt::Debug;
 
 use crate::hex_string::HexString;
+use dsn_types::topic::{HasTopic, Topic};
 
 // TODO: Handle serialization and deserialization of hex datatype
 // properly
@@ -42,7 +43,10 @@ pub struct Proposal {
     // pub previous_block_hash: BlockHash,
     pub timestamp: chrono::DateTime<Utc>,
 
-    #[serde(serialize_with = "serialize_hex_to_u64", deserialize_with = "deserialize_hex_to_u64")]
+    #[serde(
+        serialize_with = "serialize_hex_to_u64",
+        deserialize_with = "deserialize_hex_to_u64"
+    )]
     pub current_blueprint_number: u64,
 
     pub previous_block_hash: BlockHash,
@@ -85,6 +89,12 @@ where
     }
 
     deserializer.deserialize_str(HexStringVisitor)
+}
+
+impl HasTopic for Proposal {
+    fn topic() -> Topic {
+        Topic(1u8)
+    }
 }
 
 /// Custom [Debug] implementation for [Proposal].

@@ -9,6 +9,9 @@
 
 use libsecp256k1::{Message, RecoveryId};
 use primitive_types::H160;
+use serde::{Deserialize, Serialize};
+use serde_with::serde_as;
+use serde_with::Bytes;
 use threshold_encryption::helpers::{keccak_256, rlp_decode_array, Bytes32};
 
 /// Length of a signature in compact form plus one (recovery byte)
@@ -17,8 +20,9 @@ pub const SIGNATURE_SIZE: usize = libsecp256k1::util::SIGNATURE_SIZE + 1;
 /// Serialized signature in the compact form with a recovery byte: [ R | S | V ]
 /// Compatible with ethers-rs serialized format:
 /// https://github.com/gakonst/ethers-rs/blob/51fe937f6515689b17a3a83b74a05984ad3a7f11/ethers-core/src/types/signature.rs#L240
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Signature(pub [u8; SIGNATURE_SIZE]);
+#[serde_as]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Signature(#[serde_as(as = "Bytes")] pub [u8; SIGNATURE_SIZE]);
 
 impl Signature {
     /// Sign 32 byte digest with the provided key
