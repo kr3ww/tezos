@@ -42,6 +42,7 @@ prost.workspace = true
 dashmap.workspace = true
 tower.workspace = true
 tracing-test.workspace = true
+dsn-types.workspace = true
 
 [build-dependencies]
 tonic-build.workspace = true

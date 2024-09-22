@@ -12,6 +12,7 @@ use core::fmt;
 use std::fmt::Debug;
 
 use crate::hex_string::HexString;
+use dsn_types::topic::{HasTopic, Topic};
 
 // TODO: Handle serialization and deserialization of hex datatype
 // properly
@@ -88,6 +89,12 @@ where
     }
 
     deserializer.deserialize_str(HexStringVisitor)
+}
+
+impl HasTopic for Proposal {
+    fn topic() -> Topic {
+        Topic(1u8)
+    }
 }
 
 /// Custom [Debug] implementation for [Proposal].

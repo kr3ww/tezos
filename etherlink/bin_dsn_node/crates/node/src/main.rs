@@ -20,7 +20,7 @@ struct Cli {
     #[command(subcommand)]
     command: Commands,
     /// Logging level (off, error, warn, info, debug, trace)
-    #[arg(short, long, default_value = "debug")]
+    #[arg(short, long, default_value = "info")]
     log_level: String,
 }
 
