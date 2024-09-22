@@ -9,8 +9,7 @@
 
 use libsecp256k1::{Message, RecoveryId};
 use primitive_types::H160;
-use serde::Deserialize;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_with::serde_as;
 use serde_with::Bytes;
 use threshold_encryption::helpers::{keccak_256, rlp_decode_array, Bytes32};

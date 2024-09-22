@@ -7,3 +7,4 @@ pub mod encrypted_bundle;
 pub mod quorum_certificate;
 pub mod signature;
 pub mod threshold_encryption_payload;
+pub mod topic;

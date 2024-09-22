@@ -27,6 +27,8 @@ blstrs.workspace = true
 group.workspace = true
 chrono.workspace = true
 hex.workspace = true
+tonic.workspace = true
+crossbeam = "0.8.4"
 
 # Project
 dsn-core.workspace = true
