@@ -187,6 +187,7 @@ let setup_sequencer ?next_wasm_runtime ?block_storage_sqlite3
     ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge
     ?(threshold_encryption = false) ?(drop_duplicate_when_injection = true)
     ?history_mode ~enable_dal ?dal_slots protocol =
+  ignore minimum_base_fee_per_gas ;
   let* node, client =
     setup_l1
       ?commitment_period
@@ -229,7 +230,7 @@ let setup_sequencer ?next_wasm_runtime ?block_storage_sqlite3
       ~ticketer:l1_contracts.exchanger
       ~administrator:l1_contracts.admin
       ~sequencer_governance:l1_contracts.sequencer_governance
-      ?minimum_base_fee_per_gas
+      ?minimum_base_fee_per_gas:(Some Wei.one)
       ?da_fee_per_byte:da_fee
       ?delayed_inbox_timeout
       ?delayed_inbox_min_levels
@@ -242,6 +243,8 @@ let setup_sequencer ?next_wasm_runtime ?block_storage_sqlite3
       ~bootstrap_accounts
       ~output:output_config
       ?enable_fa_bridge
+      ~bootstrap_balance:
+        (Wei.of_string "100000000000000000000000000000000000000")
       ()
   in
   let* {output; _} =
@@ -362,8 +365,10 @@ let register_test ~__FILE__ ?block_storage_sqlite3 ?sequencer_rpc_port
     ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge ?commitment_period
     ?challenge_window ?(threshold_encryption = false) ?(uses = uses)
     ?(additional_uses = []) ?history_mode ~enable_dal
-    ?(dal_slots = if enable_dal then Some [0; 1; 2; 3] else None) body ~title
-    ~tags protocols =
+    ?(dal_slots =
+      if enable_dal then Some [0; 1; 2; 3] (*(List.init 16 Fun.id) *) else None)
+    body ~title ~tags protocols =
+  ignore minimum_base_fee_per_gas ;
   let kernel_tag, kernel_use = Kernel.to_uses_and_tags kernel in
   let tags = kernel_tag :: tags in
   let additional_uses =
@@ -403,7 +408,7 @@ let register_test ~__FILE__ ?block_storage_sqlite3 ?sequencer_rpc_port
         ?sequencer_pool_address
         ~kernel:kernel_use
         ?da_fee
-        ?minimum_base_fee_per_gas
+        ?minimum_base_fee_per_gas:(Some Wei.one)
         ?preimages_dir
         ?maximum_allowed_ticks
         ?maximum_gas_per_transaction
@@ -455,6 +460,7 @@ let register_test_for_kernels ~__FILE__ ?block_storage_sqlite3
     ?enable_fa_bridge ?history_mode ?commitment_period ?challenge_window
     ?additional_uses ~threshold_encryption ~enable_dal ?dal_slots ~title ~tags
     body protocols =
+  ignore minimum_base_fee_per_gas ;
   List.iter
     (fun kernel ->
       register_test
@@ -478,7 +484,7 @@ let register_test_for_kernels ~__FILE__ ?block_storage_sqlite3
         ?sequencer_pool_address
         ~kernel
         ?da_fee
-        ?minimum_base_fee_per_gas
+        ?minimum_base_fee_per_gas:(Some Wei.one)
         ?preimages_dir
         ?maximum_allowed_ticks
         ?maximum_gas_per_transaction

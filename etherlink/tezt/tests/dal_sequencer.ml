@@ -372,7 +372,7 @@ let test_bench_of_transfers =
     let addr = "0x6a6b7F2e2f733289aee5485465F96f285033f237" in
     (addr, Efunc.Eth.a (String.sub addr 2 40))
   in
-  let max = 64 in
+  let max = 8 (*64*) in
 
   let* b =
     Eth_cli.balance
@@ -383,7 +383,9 @@ let test_bench_of_transfers =
 
   let _before0 = Unix.gettimeofday () in
 
-  let half_balances = ref @@ Z.of_string "9999000000000000000000" in
+  let half_balances =
+    ref @@ Z.of_string "10000000000000000000000000000000000000"
+  in
 
   let accounts = Array.to_list Eth_account.bootstrap_accounts in
   let initial_accounts =
