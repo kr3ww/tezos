@@ -7,7 +7,8 @@
  (libraries
   tezt
   tezt-tezos.tezt-performance-regression
-  octez-libs.data-encoding)
+  octez-libs.data-encoding
+  efunc)
  (flags
   (:standard)
   -open Tezt

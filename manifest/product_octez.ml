@@ -39,6 +39,7 @@ include Product (struct
       "scripts";
       "irmin/";
       "brassaia/";
+      "efunc/";
       "rust-toolchain";
     ]
     @ Product_data_encoding.product_source @ Product_cohttp.product_source
@@ -2376,6 +2377,35 @@ let tezt_performance_regression =
     ~bisect_ppx:No
     ~deps:[tezt_wrapper |> open_ |> open_ ~m:"Base"; uri; cohttp_lwt_unix]
 
+let efunc =
+  public_lib
+    "efunc"
+    ~path:"efunc/src"
+    ~synopsis:"Efunc is a lib for crafting EVM compatible transactions and more"
+    ~opam:"efunc"
+    ~bisect_ppx:No
+    ~deps:
+      [
+        zarith;
+        Product_data_encoding.data_encoding |> open_;
+        lwt;
+        rope;
+        secp256k1_internal;
+        digestif;
+        fmt
+        (*rope digestif.ocaml secp256k1-internal lwt *)
+
+        (*
+        tezt_wrapper |> open_ |> open_ ~m:"Base";
+        tezt_performance_regression |> open_;
+        octez_crypto;
+        tezt_tezos |> open_ |> open_ ~m:"Runnable.Syntax";
+        tezt_cloud |> open_;
+        octez_test_helpers |> open_;
+           *);
+      ]
+    ~release_status:Released
+
 let tezt_cloud =
   public_lib
     "tezt-tezos.tezt-cloud"
@@ -2387,6 +2417,7 @@ let tezt_cloud =
         tezt_lib |> open_ |> open_ ~m:"Base";
         tezt_performance_regression |> open_;
         data_encoding;
+        efunc;
       ]
 
 let tezt_tezos =

@@ -11,6 +11,7 @@ script-inputs
 scripts
 irmin
 brassaia
+efunc
 rust-toolchain
 data-encoding
 cohttp
