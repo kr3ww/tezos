@@ -199,6 +199,7 @@ let produce_block_if_needed ~cctxt ~smart_rollup_address ~sequencer_key ~force
   in
   let n = List.length transactions_and_objects + List.length delayed_hashes in
   if force || n > 0 then
+    let () = Format.eprintf "### Produce block with %d transactions@." n in
     let* () =
       produce_block_with_transactions
         ~sequencer_key
