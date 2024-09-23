@@ -186,8 +186,8 @@ let default_tx_pool_tx_per_addr_limit = Int64.of_int 16
 
 let default_blueprints_publisher_config =
   {
-    max_blueprints_lag = 50;
-    max_blueprints_ahead = 100;
+    max_blueprints_lag = 400;
+    max_blueprints_ahead = 500;
     max_blueprints_catchup = 50;
     catchup_cooldown = 1;
     dal_slots = None;
