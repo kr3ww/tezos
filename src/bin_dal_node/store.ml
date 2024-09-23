@@ -363,6 +363,10 @@ module Statuses = struct
         let index = Types.Slot_id.{slot_level = published_level; slot_index} in
         if attested slot_index then (
           Dal_metrics.slot_attested ~set:true slot_index ;
+          Format.eprintf
+            "### DAL Slot {published_level:%ld, slot_index:%d} is ATTESTED@."
+            published_level
+            slot_index ;
           add_status t `Attested index |> Errors.to_tzresult)
         else
           let* old_data_opt =
@@ -370,11 +374,26 @@ module Statuses = struct
           in
           Dal_metrics.slot_attested ~set:false slot_index ;
           if Option.is_some old_data_opt then
+            let () =
+              Format.eprintf
+                "### DAL Slot {published_level:%ld, slot_index:%d} is not \
+                 attested@."
+                published_level
+                slot_index
+            in
             add_status t `Unattested index |> Errors.to_tzresult
           else
             (* There is no header that has been included in a block
                and selected for this index. So, the slot cannot be
                attested or unattested. *)
+            let () =
+              if false then
+                Format.eprintf
+                  "### DAL Slot {published_level:%ld, slot_index:%d} was not \
+                   published@."
+                  published_level
+                  slot_index
+            in
             return_unit)
       (0 -- (number_of_slots - 1))
 
