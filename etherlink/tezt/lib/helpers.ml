@@ -511,3 +511,74 @@ let send_transactions_batch_to_sequencer ~(sends : Evm_node.request list)
       (split sends)
   in
   Lwt.return !cpt
+
+let craft_tx_with_efunc =
+  let open Efunc in
+  let open Eth in
+  let utils_encode ti =
+    let ti_data =
+      match ti.ti_data with
+      | Some (O {name; types; values}) -> Some (Evm.encode ~name types values)
+      | Some (B b) -> Some b
+      | None -> None
+    in
+    {ti with ti_data}
+  in
+  let utils_sign ~sk ti =
+    let ti_signature =
+      Some (Crypto.sign sk (Rope.to_string (Forge.transaction ti)))
+    in
+    {ti with ti_signature}
+  in
+  let prepare_and_forge_tx ?(chain_id = -1) ?(nonce = -1) ?(gas_limit = -1)
+      ?(max_priority_fee = Z.minus_one) ?(max_fee = Z.minus_one)
+      ?(value = Z.zero) ?data ?(access_list = []) ?signature ?max_blob_fee
+      ?(blob_versioned_hashes = []) ?(blobs = []) ~sk ~ti_to () =
+    let open Eth in
+    let ti =
+      {
+        ti_max_priority_fee = max_priority_fee;
+        ti_max_fee = max_fee;
+        ti_value = value;
+        ti_data = data;
+        ti_chain_id = chain_id;
+        ti_nonce = nonce;
+        ti_gas_limit = gas_limit;
+        ti_access_list = access_list;
+        ti_signature = signature;
+        ti_to;
+        ti_max_fee_per_blob_gas = max_blob_fee;
+        ti_blob_versioned_hashes = blob_versioned_hashes;
+        ti_blobs = blobs;
+      }
+    in
+    let tb = utils_encode ti in
+    let ts = utils_sign ~sk tb in
+    let forged = Forge.transaction ts in
+    let hex = Evm.of_rope forged in
+    let tx_hash =
+      forged |> Rope.to_string |> Crypto.keccak |> Hex.of_string |> Hex.show
+    in
+    (ts, hex, tx_hash)
+  in
+  fun ~account:(nonce, _account, _efunc_addr, efunc_sk)
+      ~base_fee_per_gas
+      ~to_public_key:(_address, eth_address)
+      ~value
+      () ->
+    let curr_nonce = !nonce in
+    incr nonce ;
+    let _signed_op, signed_op_bytes, _op_hash =
+      prepare_and_forge_tx
+        ~sk:efunc_sk
+        ~chain_id:1337
+        ~nonce:curr_nonce
+        ~ti_to:(Some eth_address)
+        ~value
+        ~gas_limit:100_000
+        ~max_fee:(Z.of_int base_fee_per_gas)
+        ~max_priority_fee:(Z.of_int (base_fee_per_gas + 1))
+        ()
+    in
+    Lwt.return
+    @@ Rpc.Request.eth_sendRawTransaction ~raw_tx:(signed_op_bytes :> string)

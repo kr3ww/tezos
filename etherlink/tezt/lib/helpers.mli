@@ -240,3 +240,23 @@ val send_transactions_to_sequencer :
 
 val send_transactions_batch_to_sequencer :
   sends:Evm_node.request list -> Evm_node.t -> int Lwt.t
+
+(* For account, we provide the nonce (which is incremented),
+      the eth account, the Efunc version of the address and the
+   Libsecp256k1 version of the private key.
+
+   For to_public_key, we provide both the string address and the Efunc version.
+
+   The function returns the request, without injecting it.
+*)
+val craft_tx_with_efunc :
+  account:
+    int ref
+    * Eth_account.t
+    * Efunc.Eth.address
+    * Libsecp256k1.External.Key.secret Libsecp256k1.External.Key.t ->
+  base_fee_per_gas:int ->
+  to_public_key:string * Efunc.Eth.address ->
+  value:Z.t ->
+  unit ->
+  Evm_node.request Lwt.t
