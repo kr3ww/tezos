@@ -255,6 +255,280 @@ let test_more_than_one_slot_per_l1_level =
   Lwt.cancel inbox_counter_p ;
   unit
 
+(************************************************)
+
+let _craft_tx_with_cast ?(nonce = 0) ~to_public_key:(address, _eth_address)
+    ~base_fee_per_gas ~account:(account, _efunc_addr, _efunc_sk) () =
+  let _data = String.make 100_000 '0' in
+  let* raw_tx =
+    Cast.craft_tx
+      ~source_private_key:account.Eth_account.private_key
+      ~chain_id:1337
+      ~nonce
+      ~gas:100_000
+      ~address
+      ~gas_price:base_fee_per_gas
+      ~value:Wei.one
+      ()
+  in
+  Lwt.return @@ Rpc.Request.eth_sendRawTransaction ~raw_tx
+
+let bake_for ?(delegates = `All) ?count client =
+  let keys =
+    match delegates with
+    | `All ->
+        (* The argument ~keys:[] allows to bake with all available delegates. *)
+        []
+    | `For keys -> keys
+  in
+  Client.bake_for_and_wait client ~keys ?count
+
+let test_bench_of_transfers =
+  register_test
+    ~time_between_blocks:Nothing
+    ~tags:["evm"; "sequencer"; "chunks"]
+    ~title:(Format.sprintf "Bench of transfers - Inject first")
+  @@ fun {sequencer; sc_rollup_node; client; proxy; _} _protocol ->
+  Format.eprintf "### HELLO@." ;
+
+  let number_of_blueprints_sent_to_inbox = ref 0 in
+  let inbox_counter_p =
+    Evm_node.wait_for sequencer "blueprint_injection_on_inbox.v0" (fun _json ->
+        Format.eprintf "@.@.@.FAIL: catch-up needed@.@.@." ;
+        exit 0)
+  in
+  let receiver_account =
+    let addr = "0x6a6b7F2e2f733289aee5485465F96f285033f237" in
+    (addr, Efunc.Eth.a (String.sub addr 2 40))
+  in
+  let max = 8 (*64*) in
+
+  let* b =
+    Eth_cli.balance
+      ~account:Eth_account.bootstrap_accounts.(0).address
+      ~endpoint:(Evm_node.endpoint sequencer)
+  in
+  Format.eprintf "Initial balances is %s@." (Wei.to_string b) ;
+
+  let _before0 = Unix.gettimeofday () in
+
+  let half_balances =
+    ref @@ Z.of_string "10000000000000000000000000000000000000"
+  in
+
+  let accounts = Array.to_list Eth_account.bootstrap_accounts in
+  let initial_accounts =
+    let open Efunc in
+    List.map
+      (fun account ->
+        let sk = account.Eth_account.private_key in
+        ( ref 0,
+          account,
+          Eth.a (String.sub account.Eth_account.address 2 40),
+          Libsecp256k1.External.Key.read_sk_exn (Eth.Crypto.context ())
+          @@ Hex.to_bigstring (`Hex (String.sub sk 2 (String.length sk - 2))) ))
+      accounts
+  in
+
+  let accounts = ref initial_accounts in
+  let sends = ref [] in
+  let more_accounts = Eth_account.more_accounts in
+  (*****)
+  let cpt = ref 0 in
+  let open Efunc in
+  let* base_fee_per_gas = Rpc.get_gas_price sequencer in
+  Format.eprintf "## base_fee_per_gas: %ld@." base_fee_per_gas ;
+  let _base_fee_per_gas = 1000 * Int32.to_int base_fee_per_gas in
+
+  let base_fee_per_gas = Z.(to_int (pow (of_int 2) 56)) in
+
+  let round = ref 0 in
+  while !cpt < Array.length more_accounts do
+    incr round ;
+    Format.eprintf
+      "### Airdrop round %d, cpt:%d, extra accounts num: %d@."
+      !round
+      !cpt
+      (Array.length more_accounts) ;
+    half_balances := Z.div !half_balances (Z.of_int 2) ;
+    let to_send = ref [] in
+    try
+      let new_accounts =
+        List.mapi
+          (fun i from ->
+            let into = more_accounts.(!cpt + i) in
+            let addr = String.sub into.Eth_account.address 2 40 in
+            let into_addr = Eth.a addr in
+            let sk = into.Eth_account.private_key in
+            let op =
+              Helpers.craft_tx_with_efunc
+                ~value:!half_balances
+                ~base_fee_per_gas
+                ~account:from
+                ~to_public_key:(addr, into_addr)
+                ()
+            in
+            to_send := op :: !to_send ;
+            ( ref 0,
+              into,
+              into_addr,
+              Libsecp256k1.External.Key.read_sk_exn (Eth.Crypto.context ())
+              @@ Hex.to_bigstring
+                   (`Hex (String.sub sk 2 (String.length sk - 2))) ))
+          !accounts
+      in
+      accounts := List.rev_append new_accounts !accounts ;
+      cpt := !cpt + List.length new_accounts ;
+      sends := !to_send :: !sends
+      (*if !cpt / List.length initial_accounts > 128 then raise Exit*)
+    with
+    | Exit -> cpt := Array.length more_accounts + 1
+    | Invalid_argument s ->
+        Format.eprintf "# Invalid argument: %s@." s ;
+        cpt := Array.length more_accounts + 1
+  done ;
+
+  (*****)
+  Format.eprintf "### Try to have %d initial accounts@." (List.length !accounts) ;
+
+  let* sends = Lwt_list.rev_map_s Lwt.all !sends in
+  let* () =
+    Lwt_list.iter_s
+      (fun sends ->
+        Format.eprintf "### Make %d TXS@." (List.length sends) ;
+        let* _n = send_transactions_batch_to_sequencer ~sends sequencer in
+        Lwt.return_unit)
+      sends
+  in
+
+  let* () =
+    bake_until_sync
+      ~__LOC__
+      ~sc_rollup_node
+      ~client
+      ~sequencer
+      ~proxy
+      ~timeout_in_blocks:6000
+      ~timeout:6000.
+      ()
+  and* _smart_rollup_address, _signals =
+    Evm_node.wait_for_signal_signed sequencer ~timeout:600.
+  in
+
+  let accounts = List.rev !accounts in
+
+  (*
+  let* () =
+    Lwt_list.iter_s
+      (fun (nonce, account, _addr, _sk) ->
+        let* b =
+          Eth_cli.balance
+            ~account:account.Eth_account.address
+            ~endpoint:(Evm_node.endpoint sequencer)
+        in
+        Format.eprintf "=== (nonce:%d) balance: %s@." !nonce (Wei.to_string b) ;
+        Lwt.return_unit)
+      accounts
+  in
+     *)
+  let before = Unix.gettimeofday () in
+  Format.eprintf
+    "### HERE WE GO: initial + airdropped accounts: %d@."
+    (List.length accounts) ;
+
+  (*****)
+  let rec foo (n : int) accounts accu =
+    (* x 2 to avoid a "Max gas fee too low" error *)
+    let* base_fee_per_gas = Rpc.get_gas_price sequencer in
+    let _base_fee_per_gas = 1000 * Int32.to_int base_fee_per_gas in
+    let base_fee_per_gas = Z.(to_int (pow (of_int 2) 56)) in
+
+    if n >= max then Lwt.return (List.rev accu)
+    else
+      let* sends =
+        accounts
+        |> Lwt_list.map_s (fun account ->
+               Helpers.craft_tx_with_efunc
+                 ~value:Z.one
+                 ~base_fee_per_gas
+                 ~account
+                 ~to_public_key:receiver_account
+                 ())
+      in
+      foo (n + 1) accounts (sends :: accu)
+  in
+
+  (*****)
+  let accounts =
+    accounts
+    |> List.mapi (fun i e -> if i < 2048 + (2048 / 3) then Some e else None)
+    |> List.filter_map Fun.id
+  in
+
+  Format.eprintf "### %d accounts selected@." (List.length accounts) ;
+
+  let* ll = foo 0 accounts [] in
+  let crafted = Unix.gettimeofday () in
+
+  let* () =
+    Lwt_list.iter_s
+      (fun sends ->
+        Format.eprintf "### Make %d TXS@." (List.length sends) ;
+        let* _n = send_transactions_batch_to_sequencer ~sends sequencer in
+        Lwt.return_unit)
+      ll
+  in
+
+  (*
+  let* () =
+    repeat 10 (fun () ->
+        let* () = bake_for client in
+        Lwt_unix.sleep 10.)
+  in
+*)
+  let injected = Unix.gettimeofday () in
+  let* () =
+    bake_until_sync
+      ~__LOC__
+      ~sc_rollup_node
+      ~client
+      ~sequencer
+      ~proxy
+      ~timeout_in_blocks:6000
+      ~timeout:6000.
+      ()
+  and* _smart_rollup_address, _signals =
+    Evm_node.wait_for_signal_signed sequencer ~timeout:600.
+  in
+
+  let after = Unix.gettimeofday () in
+  let delta = after -. before in
+  let* b =
+    Eth_cli.balance
+      ~account:(fst receiver_account)
+      ~endpoint:(Evm_node.endpoint sequencer)
+  in
+  Format.eprintf
+    "### Balance %s (= amounts of TXs) (%f seconds), %f ops per second, \
+     Craft:%f secs, Inject:%f secs, Bake until sync:%f secs@."
+    (Wei.to_string b)
+    delta
+    ((Wei.of_wei_z b |> Z.to_float) /. delta)
+    (crafted -. before)
+    (injected -. crafted)
+    (after -. injected) ;
+  Format.eprintf
+    "### %d blueprints sent via inbox@."
+    !number_of_blueprints_sent_to_inbox ;
+  Check.(
+    (!number_of_blueprints_sent_to_inbox = 0)
+      int
+      ~error_msg:
+        "No blueprint should've been sent through the inbox, otherwise it \
+         means that the data has been sent via the catchup mechanism") ;
+  Lwt.cancel inbox_counter_p ;
+  unit
+
 let protocols = Protocol.all
 
 let () =
@@ -263,4 +537,5 @@ let () =
      case in the RLP encoding used to send signals to the rollup. *)
   test_publish_blueprints_on_dal protocols ~dal_slot:0 ;
   test_chunked_blueprints_on_dal protocols ;
-  test_more_than_one_slot_per_l1_level protocols
+  test_more_than_one_slot_per_l1_level protocols ;
+  test_bench_of_transfers protocols
