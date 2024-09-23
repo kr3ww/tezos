@@ -469,3 +469,45 @@ let send_transaction_to_sequencer (transaction : unit -> 'a Lwt.t) sequencer =
   let*@ _ = produce_block sequencer in
   (* Resolve the transaction sends to make sure they were included. *)
   transaction
+
+let split sends =
+  let max = 2048 + (2048 / 3) in
+  let curr = ref 0 in
+  let l, ll =
+    List.fold_left
+      (fun (l, ll) e ->
+        let l, ll =
+          if !curr >= max then (
+            curr := 0 ;
+            ([], List.rev l :: ll))
+          else (l, ll)
+        in
+        incr curr ;
+        (e :: l, ll))
+      ([], [])
+      sends
+  in
+  let ll = match l with [] -> ll | _ -> List.rev l :: ll in
+  List.rev ll
+
+let send_transactions_batch_to_sequencer ~(sends : Evm_node.request list)
+    sequencer =
+  let open Rpc.Syntax in
+  let cpt = ref 0 in
+  let* () =
+    Lwt_list.iter_s
+      (fun sends ->
+        Format.eprintf "### INJECT %d TXS@." (List.length sends) ;
+        let wait_for =
+          Evm_node.wait_for_tx_pool_add_transaction ~timeout:600. sequencer
+        in
+        let* _res = Evm_node.batch_evm_rpc sequencer sends in
+        let* _ = wait_for in
+        (* Once the transactions are in the transaction pool the next block
+           will include them. *)
+        let*@ n = produce_block sequencer in
+        cpt := !cpt + n ;
+        unit)
+      (split sends)
+  in
+  Lwt.return !cpt
