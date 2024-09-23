@@ -736,7 +736,15 @@ let run ?verbosity ?sandbox ?target ?(cli_warnings = [])
         let profiler_maker =
           Tezos_shell.Profiler_directory.profiler_maker config.data_dir max_lod
         in
-        Shell_profiling.activate_all ~profiler_maker
+        Shell_profiling.activate_all ~profiler_maker ;
+        let context_instance =
+          Profiler.instance
+            Tezos_base_unix.Simple_profiler.auto_write_to_txt_file
+            Filename.Infix.(config.data_dir // "context_profiling.txt", max_lod)
+        in
+        Tezos_protocol_environment.Environment_profiler.Context_ops_profiler
+        .plug
+          context_instance
     | _ -> ()
   in
   let*! () =
