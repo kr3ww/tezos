@@ -70,7 +70,7 @@ impl Clone for SimulatedPeer {
 impl NetworkClient for SimulatedPeer {
     type PeerId = PeerId;
 
-    fn subscribe(self, topic: &Topic, queue_size: usize) -> Result<Self, NetworkError> {
+    async fn subscribe(self, topic: &Topic, queue_size: usize) -> Result<Self, NetworkError> {
         let mut client = self;
         let route = Route(client.peer_id, *topic);
         let rx = client
@@ -81,13 +81,17 @@ impl NetworkClient for SimulatedPeer {
         Ok(client)
     }
 
-    fn broadcast_bytes(&mut self, topic: &Topic, message: Vec<u8>) -> Result<usize, NetworkError> {
+    async fn broadcast_bytes(
+        &self,
+        topic: &Topic,
+        message: Vec<u8>,
+    ) -> Result<usize, NetworkError> {
         self.send_router
             .multicast(|route| &route.1 == topic, (self.peer_id, message))
             .map_err(|err| NetworkError::Internal(Box::new(err)))
     }
 
-    fn send_bytes(
+    async fn send_bytes(
         &mut self,
         topic: &Topic,
         peer: &Self::PeerId,
@@ -99,7 +103,7 @@ impl NetworkClient for SimulatedPeer {
             .map_err(|err| NetworkError::Internal(Box::new(err)))
     }
 
-    async fn recv_bytes(&mut self, topic: &Topic) -> Result<(Self::PeerId, Vec<u8>), NetworkError> {
+    async fn recv_bytes(& self, topic: &Topic) -> Result<(Self::PeerId, Vec<u8>), NetworkError> {
         self.recv_queues
             .get_mut(topic)
             .ok_or_else(|| NetworkError::NotSubscribed(*topic))?
@@ -147,13 +151,13 @@ mod tests {
             .collect_tuple()
             .unwrap();
 
-        p0 = p0.subscribe(&MessageA::topic(), 1).unwrap();
-        p1 = p1.subscribe(&MessageB::topic(), 2).unwrap();
-        p2 = p2.subscribe(&MessageB::topic(), 1).unwrap();
+        p0 = p0.subscribe(&MessageA::topic(), 1).await.unwrap();
+        p1 = p1.subscribe(&MessageB::topic(), 2).await.unwrap();
+        p2 = p2.subscribe(&MessageB::topic(), 1).await.unwrap();
 
         let h0 = tokio::spawn(async move {
-            assert_eq!(2, p0.broadcast(&MessageB { b: 1 }).unwrap());
-            assert_eq!(1, p0.broadcast(&MessageB { b: 2 }).unwrap());
+            assert_eq!(2, p0.broadcast(&MessageB { b: 1 }).await.unwrap());
+            assert_eq!(1, p0.broadcast(&MessageB { b: 2 }).await.unwrap());
 
             let (peer, msg): (u8, MessageA) = p0.recv().await.unwrap();
             assert_eq!(peer, 1u8);
@@ -161,7 +165,7 @@ mod tests {
         });
 
         let h1 = tokio::spawn(async move {
-            assert_eq!(1, p1.broadcast(&MessageA { a: 3 }).unwrap());
+            assert_eq!(1, p1.broadcast(&MessageA { a: 3 }).await.unwrap());
 
             let (peer, msg): (u8, MessageB) = p1.recv().await.unwrap();
             assert_eq!(peer, 0u8);
@@ -184,7 +188,7 @@ mod tests {
             }
 
             p2.send_router.clear().unwrap();
-            let res: Result<(u8, MessageA), NetworkError> = p2.recv().await;
+            let res: Result<(u8, MessageB), NetworkError> = p2.recv().await;
             if let Err(NetworkError::ShutdownInProgress) = res {
             } else {
                 assert!(false)

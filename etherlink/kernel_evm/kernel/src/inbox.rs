@@ -28,6 +28,7 @@ use crate::tick_model::maximum_ticks_for_sequencer_chunk;
 use crate::upgrade::*;
 use crate::Error;
 use crate::{simulation, upgrade};
+use dsn_types::threshold_encryption_payload::ThresholdEncryptionPayload;
 use evm_execution::fa_bridge::deposit::FaDeposit;
 use rlp::{Decodable, DecoderError, Encodable};
 use sha3::{Digest, Keccak256};
@@ -48,12 +49,14 @@ pub enum TransactionContent {
     Deposit(Deposit),
     EthereumDelayed(EthereumTransactionCommon),
     FaDeposit(FaDeposit),
+    BundledTransaction(ThresholdEncryptionPayload),
 }
 
 const ETHEREUM_TX_TAG: u8 = 1;
 const DEPOSIT_TX_TAG: u8 = 2;
 const ETHEREUM_DELAYED_TX_TAG: u8 = 3;
 const FA_DEPOSIT_TX_TAG: u8 = 4;
+const BUNDLED_TRANSACTION: u8 = 5;
 
 impl Encodable for TransactionContent {
     fn rlp_append(&self, stream: &mut rlp::RlpStream) {
@@ -74,6 +77,10 @@ impl Encodable for TransactionContent {
             TransactionContent::FaDeposit(fa_dep) => {
                 stream.append(&FA_DEPOSIT_TX_TAG);
                 fa_dep.rlp_append(stream)
+            }
+            TransactionContent::BundledTransaction(bundle) => {
+                stream.append(&BUNDLED_TRANSACTION);
+                bundle.rlp_append(stream)
             }
         }
     }
@@ -106,6 +113,11 @@ impl Decodable for TransactionContent {
                 let fa_deposit = FaDeposit::decode(&tx)?;
                 Ok(Self::FaDeposit(fa_deposit))
             }
+            BUNDLED_TRANSACTION => {
+                let threshold_encryption_payload =
+                    ThresholdEncryptionPayload::decode(&tx)?;
+                Ok(Self::BundledTransaction(threshold_encryption_payload))
+            }
             _ => Err(DecoderError::Custom("Unknown transaction tag.")),
         }
     }
@@ -126,6 +138,7 @@ impl Transaction {
                 e.data.len() as u64
             }
             TransactionContent::FaDeposit(_) => 0,
+            TransactionContent::BundledTransaction(_) => 0,
         }
     }
 
@@ -135,6 +148,7 @@ impl Transaction {
             | TransactionContent::EthereumDelayed(_)
             | TransactionContent::FaDeposit(_) => true,
             TransactionContent::Ethereum(_) => false,
+            TransactionContent::BundledTransaction(_) => false,
         }
     }
 }
@@ -172,6 +186,7 @@ impl Transaction {
             }
             TransactionContent::Ethereum(tx)
             | TransactionContent::EthereumDelayed(tx) => tx.type_,
+            TransactionContent::BundledTransaction(_) => TransactionType::Legacy,
         }
     }
 }

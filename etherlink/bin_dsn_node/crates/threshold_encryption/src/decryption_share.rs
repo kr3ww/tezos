@@ -18,6 +18,9 @@ use ff::Field;
 use pairing_lib::group::prime::PrimeCurveAffine;
 use pairing_lib::{group::Group, MillerLoopResult, MultiMillerLoop};
 use rlp::{Decodable, DecoderError, Encodable};
+use serde::{Deserialize, Serialize};
+use serde_with::serde_as;
+use serde_with::Bytes;
 
 use crate::{
     ciphertext::UHW,
@@ -32,11 +35,13 @@ use crate::{
 pub type DSH = (u8, G1Affine);
 
 /// Partially deserialized decryption share
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[serde_as]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct DecryptionShare {
     /// Key holder ID as per DKG/SSS instantiation
     pub authority: u8,
     /// Decryption share in G1 (compressed, serialized)
+    #[serde_as(as = "Bytes")]
     pub share: G1Compressed,
 }
 

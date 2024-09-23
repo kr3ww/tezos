@@ -15,14 +15,19 @@ crate-type = ["rlib"]
 thiserror.workspace = true
 primitive-types.workspace = true
 threshold-encryption.workspace = true
+tezos_ethereum.workspace = true
 
 # Encoding
 rlp.workspace = true
 serde.workspace = true
 hex.workspace = true
+serde_with = "3.9.0"
 
 # Crypto
 libsecp256k1.workspace = true
+sha3.workspace = true
+
+#dsn-core.workspace = true
 
 [dev-dependencies]
 rand.workspace = true

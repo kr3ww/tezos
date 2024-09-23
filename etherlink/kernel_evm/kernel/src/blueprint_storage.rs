@@ -256,6 +256,7 @@ fn fetch_delayed_txs<Host: Runtime>(
         BlueprintValidity::Valid(Blueprint {
             transactions: delayed_txs,
             timestamp: blueprint_with_hashes.timestamp,
+            keyholder_signatures: vec![],
         }),
         total_size,
     ))

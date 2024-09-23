@@ -1,0 +1,17 @@
+syntax = "proto3";
+package pubsub;
+
+service PubSub {
+    rpc Send (Request) returns (Response);
+}
+
+message Request {
+    int32 peer = 1;
+    int32 topic = 2;
+    bytes payload = 3;
+}
+
+message Response {
+    bool subscribed = 1;
+    bytes payload = 2;
+}

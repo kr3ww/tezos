@@ -54,6 +54,8 @@ jsonrpsee-core = { version = "0.22.2", features = ["server"] }
 jsonrpsee-http-client = { version = "0.22.2" }
 jsonrpc-http-server = "18.0.0"
 reqwest = { version = "0.12.4", features = ["json", "stream", "native-tls-vendored"] }
+tower = "0.5.1"
+tracing-test = "0.1"
 
 # EVM types
 primitive-types = { version = "0.12.1", default-features = false, features = ["serde", "rlp"] }
@@ -70,11 +72,15 @@ libsecp256k1 = { version = "0.7", default-features = false, features = [
   "hmac",
 ] }
 blstrs = { version = "0.7.1", features = ["portable"] }
-blst = "0.3.13"
+blst = "0.3.10"
 zeroize = "1.5.7"
 ff = "0.13.0"
 pairing_lib = { version = "0.23", package = "pairing" }
 rand = "0.8"
+tonic = "0.11.0"
+prost = "0.12.6"
+tonic-build = "0.11.0"
+dashmap = "5.5.3"
 
 # Project
 threshold-encryption = { path = "crates/threshold_encryption" }
@@ -82,6 +88,8 @@ dsn-sequencer = { path = "crates/sequencer" }
 dsn-bundler = { path = "crates/bundler" }
 dsn-core = { path = "crates/core" }
 dsn-rpc = { path = "crates/rpc" }
+dsn-types = {path = "crates/types" }
+tezos_ethereum = {path = "../kernel_evm/ethereum"}
 
 # Ethers
 ethers = { version = "2.0", features = ["legacy", "rustls"] }

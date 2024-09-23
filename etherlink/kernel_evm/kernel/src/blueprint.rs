@@ -6,7 +6,10 @@
 // SPDX-License-Identifier: MIT
 
 use crate::inbox::Transaction;
+use dsn_types::signature::{public_key_to_h160, Signature};
+use primitive_types::H160;
 use rlp::{Decodable, DecoderError, Encodable};
+use sha3::{Digest, Keccak256};
 use tezos_ethereum::rlp_helpers::{self, append_timestamp, decode_timestamp};
 
 use tezos_smart_rollup_encoding::timestamp::Timestamp;
@@ -16,13 +19,38 @@ use tezos_smart_rollup_encoding::timestamp::Timestamp;
 pub struct Blueprint {
     pub transactions: Vec<Transaction>,
     pub timestamp: Timestamp,
+    pub keyholder_signatures: Vec<Signature>,
+}
+
+impl Blueprint {
+    pub fn verify_signature(&self, keyholder_list: Vec<H160>) -> bool {
+        let concat_hash: Vec<u8> = self
+            .transactions
+            .iter()
+            .map(|tx| tx.tx_hash)
+            .flat_map(|array: [u8; 32]| array.to_vec())
+            .collect();
+        let expected_hash: [u8; 32] = Keccak256::digest(concat_hash).into();
+        let mut valid_signature = 0;
+        for signature in &self.keyholder_signatures {
+            if signature
+                .recover_pubkey(&expected_hash)
+                .map(|signer| keyholder_list.contains(&public_key_to_h160(&signer)))
+                .unwrap_or(false)
+            {
+                valid_signature += 1;
+            }
+        }
+        valid_signature >= 5
+    }
 }
 
 impl Encodable for Blueprint {
     fn rlp_append(&self, stream: &mut rlp::RlpStream) {
-        stream.begin_list(2);
+        stream.begin_list(3);
         stream.append_list(&self.transactions);
         append_timestamp(stream, self.timestamp);
+        stream.append_list(&self.keyholder_signatures);
     }
 }
 
@@ -31,7 +59,7 @@ impl Decodable for Blueprint {
         if !decoder.is_list() {
             return Err(DecoderError::RlpExpectedToBeList);
         }
-        if decoder.item_count()? != 2 {
+        if decoder.item_count()? != 3 {
             return Err(DecoderError::RlpIncorrectListLen);
         }
 
@@ -39,10 +67,15 @@ impl Decodable for Blueprint {
         let transactions =
             rlp_helpers::decode_list(&rlp_helpers::next(&mut it)?, "transactions")?;
         let timestamp = decode_timestamp(&rlp_helpers::next(&mut it)?)?;
+        let keyholder_signatures = rlp_helpers::decode_list(
+            &rlp_helpers::next(&mut it)?,
+            "keyholder_signatures",
+        )?;
 
         Ok(Blueprint {
             transactions,
             timestamp,
+            keyholder_signatures,
         })
     }
 }
@@ -90,6 +123,7 @@ mod tests {
         let proposal = Blueprint {
             transactions: vec![dummy_transaction(0), dummy_transaction(1)],
             timestamp: Timestamp::from(0i64),
+            keyholder_signatures: vec![],
         };
         let encoded = proposal.rlp_bytes();
         let decoder = Rlp::new(&encoded);
