@@ -311,6 +311,8 @@ module Path = struct
   let storage ~contract = head / "context" / "contracts" / contract / "storage"
 
   let monitor_heads = root / "monitor" / "heads" / "main"
+
+  let block_by_hash ~hash = main / "blocks" / hash
 end
 
 module Services = struct
@@ -349,6 +351,15 @@ module Services = struct
       ~query:Tezos_rpc.Query.empty
       ~output:header_encoding
       Path.monitor_heads
+
+  let governance_operations ~contracts =
+    let output = operations_encoding ~contracts in
+    fun ~hash ->
+      Service.get_service
+        ~description:"Potential operations from block by hash"
+        ~query:Query.empty
+        ~output
+        Path.(block_by_hash ~hash)
 end
 
 module RPC = struct
@@ -406,4 +417,11 @@ module RPC = struct
           read_stream stream
     in
     read_stream stream
+
+  let governance_operations ~config =
+    let base = config.Configuration.endpoint in
+    let service =
+      Services.(governance_operations ~contracts:config.contracts)
+    in
+    fun ~hash -> call_service ~base (service ~hash) () () ()
 end

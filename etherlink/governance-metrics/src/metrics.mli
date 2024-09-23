@@ -42,4 +42,29 @@ module GovernanceMetrics : sig
         period of the [contract] type to [value]. *)
     val set_current_period_index : governance_contract -> Z.t -> unit
   end
+
+  module Entrypoints : sig
+    (** [vote ~source ~value contract] sets a voting metric by providing a label
+        for the [source] and its [value] for the targetted governance [contract]. *)
+    val vote : source:string -> value:string -> governance_contract -> unit
+
+    (** [trigger_upgrade ~source ~address contract] sets an upgrade metric by
+        providing a label for the [source] and its [address] for the targetted
+        governance [contract]. *)
+    val trigger_upgrade :
+      source:string -> address:string -> governance_contract -> unit
+
+    (** [proposal ~source ?sequencer_pk ?pool_address ?proposal contract] set a
+        proposal metric by providing a label for the [source] but also a [sequencer_pk]
+        and [pool_address] when the target is the sequencer governance contract and a
+        [proposal] only when it's the (security) kernel governance contract that is
+        targetted.*)
+    val proposal :
+      source:string ->
+      ?sequencer_pk:string ->
+      ?pool_address:string ->
+      ?proposal:string ->
+      governance_contract ->
+      unit
+  end
 end

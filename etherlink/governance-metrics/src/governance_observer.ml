@@ -73,6 +73,65 @@ let contract_storage_state_process ~config ~contract ~chain_id =
   in
   return_unit
 
+let process_governance_contracts_entrypoints ~governance_operations ~hash =
+  let open Lwt_result_syntax in
+  let* operations = governance_operations ~hash in
+  let*! () =
+    Lwt_list.iter_p
+      (fun {source; parameters; _} ->
+        (match parameters.value with
+        | Sequencer (Trigger_committee_upgrade address) ->
+            GovernanceMetrics.Entrypoints.trigger_upgrade
+              ~source
+              ~address
+              Sequencer
+        | Sequencer (Vote value) ->
+            GovernanceMetrics.Entrypoints.vote ~source ~value Sequencer
+        | Sequencer (Upvote_proposal {sequencer_pk; pool_address}) ->
+            GovernanceMetrics.Entrypoints.proposal
+              ~source
+              ~sequencer_pk
+              ~pool_address
+              Sequencer
+        | Sequencer (New_proposal {sequencer_pk; pool_address}) ->
+            GovernanceMetrics.Entrypoints.proposal
+              ~source
+              ~sequencer_pk
+              ~pool_address
+              Sequencer
+        | Kernel (Trigger_kernel_upgrade address) ->
+            GovernanceMetrics.Entrypoints.trigger_upgrade
+              ~source
+              ~address
+              Kernel
+        | Kernel (Vote value) ->
+            GovernanceMetrics.Entrypoints.vote ~source ~value Kernel
+        | Kernel (Upvote_proposal proposal) ->
+            GovernanceMetrics.Entrypoints.proposal ~source ~proposal Kernel
+        | Kernel (New_proposal proposal) ->
+            GovernanceMetrics.Entrypoints.proposal ~source ~proposal Kernel
+        | Security_kernel (Trigger_kernel_upgrade address) ->
+            GovernanceMetrics.Entrypoints.trigger_upgrade
+              ~source
+              ~address
+              Security_kernel
+        | Security_kernel (Vote value) ->
+            GovernanceMetrics.Entrypoints.vote ~source ~value Security_kernel
+        | Security_kernel (Upvote_proposal proposal) ->
+            GovernanceMetrics.Entrypoints.proposal
+              ~source
+              ~proposal
+              Security_kernel
+        | Security_kernel (New_proposal proposal) ->
+            GovernanceMetrics.Entrypoints.proposal
+              ~source
+              ~proposal
+              Security_kernel) ;
+        Lwt.return_unit)
+      operations
+  in
+  return_unit
+
 let main ~config () =
   let open Lwt_result_syntax in
   let*! () = Tezos_base_unix.Internal_event_unix.init () in
@@ -85,10 +144,11 @@ let main ~config () =
   in
   let* () = process_contracts_configuration ~config in
   let* chain_id = RPC.chain_id config.endpoint in
+  let governance_operations = RPC.governance_operations ~config in
   (* Head monitoring.
      This part will be the clock of our execution. Each detected
      fresh head will trigger a process to update several metrics. *)
-  let process {level; _} =
+  let process {hash; level; _} =
     let* () =
       contract_storage_state_process ~config ~contract:Sequencer ~chain_id
     in
@@ -97,6 +157,9 @@ let main ~config () =
     in
     let* () =
       contract_storage_state_process ~config ~contract:Security_kernel ~chain_id
+    in
+    let* () =
+      process_governance_contracts_entrypoints ~governance_operations ~hash
     in
     set_current_l1_level level ;
     return_unit
