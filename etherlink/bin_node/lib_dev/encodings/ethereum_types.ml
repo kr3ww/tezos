@@ -25,7 +25,7 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-(** [add_guard decoder guard error_or] is used to add a guard to a decoding
+(** [add_guard decoder guard error_of] is used to add a guard to a decoding
     function, compatible with `Data_encoding.conv_with_guard` *)
 let add_guard decoder guard error_of value =
   if guard value then Ok (decoder value) else Error (error_of value)
