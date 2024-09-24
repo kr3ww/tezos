@@ -476,7 +476,7 @@ let send_transaction_to_sequencer (transaction : unit -> 'a Lwt.t) sequencer =
   transaction
 
 let split sends =
-  let max = 2048 + (2048 / 3) in
+  let max = 338 in
   let curr = ref 0 in
   let l, ll =
     List.fold_left
