@@ -142,7 +142,7 @@ module Node = struct
   include Node
 
   let init ?(arguments = []) ?data_dir ?dal_config ~name network agent =
-    toplog "Inititializing a L1 node" ;
+    toplog "Inititializing a L1 node for %s" name ;
     match network with
     | Network.Public network -> (
         match data_dir with
