@@ -450,11 +450,10 @@ let generate_manager_aux ?source gen_manop =
     match source with None -> random_pkh | Some source -> return source
   in
   let* fee = gen_fee in
-  let* counter = gen_counters in
   let* gas_limit = gen_gas_limit in
   let* storage_limit = gen_storage_limit in
   let+ operation = gen_manop in
-  Manager_operation {source; fee; counter; operation; gas_limit; storage_limit}
+  Manager_operation {source; fee; operation; gas_limit; storage_limit}
 
 let generate_manager ?source gen_manop =
   generate_op (generate_manager_aux ?source gen_manop)

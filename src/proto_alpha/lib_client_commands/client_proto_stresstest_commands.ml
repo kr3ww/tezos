@@ -95,7 +95,7 @@ type transfer = {
   fee : Tez.t;
   gas_limit : Gas.Arith.integral;
   amount : Tez.t;
-  counter : Manager_counter.t option;
+  (*  counter : Manager_counter.t option; *)
   fresh_dst : bool;
 }
 
@@ -490,7 +490,7 @@ let rec sample_transfer (cctxt : Protocol_client_context.full) chain block
           in
           Tez.of_mutez_exn amount
     in
-    return {src; dst; fee; gas_limit; amount; counter = None; fresh_dst = fresh}
+    return {src; dst; fee; gas_limit; amount; fresh_dst = fresh}
 
 let inject_contents (cctxt : Protocol_client_context.full) branch sk contents =
   let bytes =
@@ -511,7 +511,7 @@ let inject_contents (cctxt : Protocol_client_context.full) branch sk contents =
 
 (* counter _must_ be set before calling this function *)
 let manager_op_of_transfer parameters
-    {src; dst; fee; gas_limit; amount; counter; fresh_dst} =
+    {src; dst; fee; gas_limit; amount; fresh_dst} =
   let source = src.pkh in
   let storage_limit =
     if fresh_dst then
@@ -536,11 +536,7 @@ let manager_op_of_transfer parameters
     let destination = destination_to_contract dst in
     Transaction {amount; parameters; entrypoint; destination}
   in
-  match counter with
-  | None -> assert false
-  | Some counter ->
-      Manager_operation
-        {source; fee; counter; operation; gas_limit; storage_limit}
+  Manager_operation {source; fee; operation; gas_limit; storage_limit}
 
 let cost_of_manager_operation = Gas.Arith.integral_of_int_exn 1_000
 
@@ -577,17 +573,12 @@ let inject_transfer (cctxt : Protocol_client_context.full) parameters state
           {
             source = transfer.src.pkh;
             fee = Tez.zero;
-            counter = reveal_counter;
             gas_limit = cost_of_manager_operation;
             storage_limit = Z.zero;
             operation = Reveal transfer.src.pk;
           }
       in
-      let manager_op =
-        manager_op_of_transfer
-          parameters
-          {transfer with counter = Some transf_counter}
-      in
+      let manager_op = manager_op_of_transfer parameters transfer in
       let list = Cons (reveal, Single manager_op) in
       let*! () =
         log Info (fun () ->
@@ -609,11 +600,7 @@ let inject_transfer (cctxt : Protocol_client_context.full) parameters state
       inject_contents cctxt state.target_block transfer.src.sk list
     else
       let transf_counter = Manager_counter.succ current_counter in
-      let manager_op =
-        manager_op_of_transfer
-          parameters
-          {transfer with counter = Some transf_counter}
-      in
+      let manager_op = manager_op_of_transfer parameters transfer in
       let list = Single manager_op in
       let*! () =
         log Info (fun () ->
@@ -1241,10 +1228,6 @@ let estimate_transaction_cost ?smart_contracts
           default_parameters.regular_transfer_fee,
           default_parameters.regular_transfer_gas_limit )
   in
-  let* current_counter =
-    Alpha_services.Contract.counter cctxt (chain, block) src.source.pkh
-  in
-  let transf_counter = Manager_counter.succ current_counter in
   let transfer =
     {
       src = src.source;
@@ -1252,7 +1235,6 @@ let estimate_transaction_cost ?smart_contracts
       fee;
       gas_limit;
       amount = Tez.of_mutez_exn (Int64.of_int 1);
-      counter = Some transf_counter;
       fresh_dst = false;
     }
   in

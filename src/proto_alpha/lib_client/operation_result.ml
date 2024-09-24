@@ -915,14 +915,12 @@ let pp_internal_operation_results_list ppf = function
         internal_operation_results
 
 let pp_manager_operation_result ppf
-    ( Manager_operation
-        {source; fee; operation; counter; gas_limit; storage_limit},
+    ( Manager_operation {source; fee; operation; gas_limit; storage_limit},
       Manager_operation_result
         {balance_updates; operation_result; internal_operation_results} ) =
   Format.fprintf ppf "@[<v 2>Manager signed operations:" ;
   Format.fprintf ppf "@,From: %a" Signature.Public_key_hash.pp source ;
   Format.fprintf ppf "@,Fee to the baker: %s%a" tez_sym Tez.pp fee ;
-  Format.fprintf ppf "@,Expected counter: %a" Manager_counter.pp counter ;
   Format.fprintf ppf "@,Gas limit: %a" Gas.Arith.pp_integral gas_limit ;
   Format.fprintf ppf "@,Storage limit: %a bytes" Z.pp_print storage_limit ;
   pp_balance_updates ppf balance_updates ;

@@ -1211,7 +1211,7 @@ let inject_operation (type kind) cctxt ~chain ~block ?confirmations
 
 let prepare_manager_operation ~fee ~gas_limit ~storage_limit operation =
   Annotated_manager_operation.Manager_info
-    {source = None; fee; gas_limit; storage_limit; counter = None; operation}
+    {source = None; fee; gas_limit; storage_limit; operation}
 
 let reveal_error_message =
   "Requested operation requires to perform a public key revelation beforehand.\n\
@@ -1307,8 +1307,7 @@ let bump_manager_op_fee =
   (* Internal function to bump the fee of a manager operation by a delta *)
   let open Lwt_result_syntax in
   let bump_manager (cctxt : #full) delta = function
-    | Manager_operation
-        {source; fee; counter; operation; gas_limit; storage_limit} ->
+    | Manager_operation {source; fee; operation; gas_limit; storage_limit} ->
         let* fee =
           match Tez.( +? ) fee delta with
           | Error _ ->
@@ -1319,8 +1318,7 @@ let bump_manager_op_fee =
           | Ok new_fee -> return new_fee
         in
         return
-        @@ Manager_operation
-             {source; fee; counter; operation; gas_limit; storage_limit}
+        @@ Manager_operation {source; fee; operation; gas_limit; storage_limit}
   in
   fun (type kind)
       (cctxt : #full)
@@ -1424,10 +1422,9 @@ let may_replace_operation (type kind) (cctxt : #full) chain from
   else (* No replace by fees requested *)
     Lwt.return_ok contents
 
-let apply_specified_options counter op source fee gas_limit storage_limit =
+let apply_specified_options op source fee gas_limit storage_limit =
   let open Result_syntax in
   let* op = Annotated_manager_operation.set_source source op in
-  let* op = Annotated_manager_operation.set_counter counter op in
   let* op = Annotated_manager_operation.join_fee fee op in
   let* op = Annotated_manager_operation.join_gas_limit gas_limit op in
   Annotated_manager_operation.join_storage_limit storage_limit op
@@ -1446,12 +1443,12 @@ let rec build_contents :
     match op with
     | Single_manager op ->
         let* op =
-          apply_specified_options counter op source fee gas_limit storage_limit
+          apply_specified_options op source fee gas_limit storage_limit
         in
         return (Annotated_manager_operation.Single_manager op)
     | Cons_manager (op, rest) ->
         let* op =
-          apply_specified_options counter op source fee gas_limit storage_limit
+          apply_specified_options op source fee gas_limit storage_limit
         in
         let* rest =
           build_contents
@@ -1519,7 +1516,6 @@ let inject_manager_operation cctxt ~chain ~block ?successor_level ?branch
           (Reveal src_pk)
       in
       let*? reveal = Annotated_manager_operation.set_source source reveal in
-      let*? reveal = Annotated_manager_operation.set_counter counter reveal in
       let*? rest =
         build_contents
           (Manager_counter.succ counter)

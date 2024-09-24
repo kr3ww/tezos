@@ -33,7 +33,7 @@ type _ t =
       fee : Tez.t Limit.t;
       gas_limit : Gas.Arith.integral Limit.t;
       storage_limit : Z.t Limit.t;
-      counter : Manager_counter.t option;
+      (* counter : Manager_counter.t option; *)
       operation : 'kind manager_operation;
     }
       -> 'kind t
@@ -89,10 +89,10 @@ let join_storage_limit storage_limit (Manager_info c) =
 let set_storage_limit storage_limit (Manager_info c) =
   Manager_info {c with storage_limit}
 
-let set_counter counter (Manager_info c) =
-  match c.counter with
-  | Some _ -> error_with "set_counter_annot: already set"
-  | None -> Ok (Manager_info {c with counter = Some counter})
+(* let set_counter counter (Manager_info c) = *)
+(*   match c.counter with *)
+(*   | Some _ -> error_with "set_counter_annot: already set" *)
+(*   | None -> Ok (Manager_info {c with counter = Some counter}) *)
 
 let set_source source (Manager_info c) =
   match c.source with
@@ -101,8 +101,7 @@ let set_source source (Manager_info c) =
 
 let manager_from_annotated operation =
   let open Result_syntax in
-  let (Manager_info {source; fee; gas_limit; storage_limit; counter; operation})
-      =
+  let (Manager_info {source; fee; gas_limit; storage_limit; operation}) =
     operation
   in
   let* fee = Limit.get ~when_unknown:"unknown fee" fee in
@@ -116,15 +115,13 @@ let manager_from_annotated operation =
       ~none:(error_with "manager_from_annotated: source not set")
       source
   in
-  let* counter =
-    Option.fold
-      ~some:return
-      ~none:(error_with "manager_from_annotated: counter not set")
-      counter
-  in
-  return
-  @@ Manager_operation
-       {source; fee; counter; gas_limit; storage_limit; operation}
+  (*   let* counter = *)
+  (*     Option.fold *)
+  (*       ~some:return *)
+  (*       ~none:(error_with "manager_from_annotated: counter not set") *)
+  (*       counter *)
+  (*   in *)
+  return @@ Manager_operation {source; fee; gas_limit; storage_limit; operation}
 
 let rec manager_list_from_annotated :
     type kind. kind annotated_list -> kind Kind.manager contents_list tzresult =

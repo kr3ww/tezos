@@ -215,12 +215,10 @@ let batch_operations ?(recompute_counters = false) ~source ctxt
         List.fold_left_es
           (fun (counter_map, acc) -> function
             | Contents (Manager_operation m) ->
-                let* counter, counter_map =
+                let* _counter, counter_map =
                   return_and_incr_counter counter_map m.source
                 in
-                return
-                  ( counter_map,
-                    Contents (Manager_operation {m with counter}) :: acc )
+                return (counter_map, Contents (Manager_operation m) :: acc)
             | x -> return (counter_map, x :: acc))
           (counter_map, [])
           operations
@@ -330,7 +328,6 @@ let combine_operations ?public_key ?counter ?spurious_operation ~source ctxt
             {
               source = Signature.Public_key.hash public_key;
               fee = Tez.zero;
-              counter;
               operation = Reveal public_key;
               gas_limit = default_high_gas_limit;
               storage_limit = Z.zero;
@@ -340,12 +337,11 @@ let combine_operations ?public_key ?counter ?spurious_operation ~source ctxt
     | true -> (None, counter)
   in
   (* Update counters and transform into a contents_list *)
-  let counter, rev_operations =
+  let _counter, rev_operations =
     List.fold_left
       (fun (counter, acc) -> function
         | Contents (Manager_operation m) ->
-            ( Manager_counter.succ counter,
-              Contents (Manager_operation {m with counter}) :: acc )
+            (Manager_counter.succ counter, Contents (Manager_operation m) :: acc)
         | x -> (counter, x :: acc))
       (counter, match manager_op with None -> [] | Some op -> [op])
       unpacked_operations
@@ -364,8 +360,7 @@ let combine_operations ?public_key ?counter ?spurious_operation ~source ctxt
                   match contents with
                   | Cons _ -> assert false
                   | Single (Manager_operation m) ->
-                      Alpha_context.Contents
-                        (Manager_operation {m with counter})
+                      Alpha_context.Contents (Manager_operation m)
                   | Single op -> Contents op))
         in
         (* Insert at the end *)
@@ -377,12 +372,8 @@ let combine_operations ?public_key ?counter ?spurious_operation ~source ctxt
 let manager_operation_with_fixed_gas_limit ?(force_reveal = false) ?counter
     ~gas_limit ?(reveal_gas_limit = default_high_gas_limit) ?(fee = Tez.zero)
     ?storage_limit ?public_key ~source ctxt operation =
+  ignore counter ;
   let open Lwt_result_syntax in
-  let* counter =
-    match counter with
-    | Some counter -> return counter
-    | None -> Context.Contract.counter ctxt source
-  in
   let* c = Context.get_constants ctxt in
   let storage_limit =
     Option.value
@@ -391,7 +382,6 @@ let manager_operation_with_fixed_gas_limit ?(force_reveal = false) ?counter
   in
   let* account = Context.Contract.manager ctxt source in
   let public_key = Option.value ~default:account.pk public_key in
-  let counter = Manager_counter.succ counter in
   let+ revealed = Context.Contract.is_manager_key_revealed ctxt source in
   (* If the manager is revealed or we are not forcing reveals, we
      generate a singleton manager operation. *)
@@ -401,7 +391,6 @@ let manager_operation_with_fixed_gas_limit ?(force_reveal = false) ?counter
         {
           source = Signature.Public_key.hash public_key;
           fee;
-          counter;
           operation;
           gas_limit;
           storage_limit;
@@ -417,7 +406,6 @@ let manager_operation_with_fixed_gas_limit ?(force_reveal = false) ?counter
         {
           source = Signature.Public_key.hash public_key;
           fee = Tez.zero;
-          counter;
           operation = Reveal public_key;
           gas_limit = reveal_gas_limit;
           storage_limit = Z.zero;
@@ -428,7 +416,6 @@ let manager_operation_with_fixed_gas_limit ?(force_reveal = false) ?counter
         {
           source = Signature.Public_key.hash public_key;
           fee;
-          counter = Manager_counter.succ counter;
           operation;
           gas_limit;
           storage_limit;
@@ -477,7 +464,8 @@ let manager_operation ?force_reveal ?counter ?fee ?(gas_limit = High)
     operation
 
 let revelation_with_fixed_gas_limit ?(fee = Tez.zero) ~gas_limit
-    ?(storage_limit = Z.zero) ?counter ?(forge_pkh = None) ctxt public_key =
+    ?(storage_limit = Z.zero) ?counter ?(forge_pkh = None) _ctxt public_key =
+  ignore counter ;
   let open Lwt_result_syntax in
   (* If Some pkh is provided to ?forge_pkh we take that hash at face
      value, otherwise we honestly compute the hash from
@@ -488,22 +476,15 @@ let revelation_with_fixed_gas_limit ?(fee = Tez.zero) ~gas_limit
     | Some pkh -> pkh
     | None -> Signature.Public_key.hash public_key
   in
-  let source = Contract.Implicit pkh in
-  let+ counter =
-    match counter with
-    | None -> Context.Contract.counter ctxt source
-    | Some ctr -> return ctr
-  in
-  let counter = Manager_counter.succ counter in
-  Manager_operation
-    {
-      source = pkh;
-      fee;
-      counter;
-      operation = Reveal public_key;
-      gas_limit;
-      storage_limit;
-    }
+  return
+    (Manager_operation
+       {
+         source = pkh;
+         fee;
+         operation = Reveal public_key;
+         gas_limit;
+         storage_limit;
+       })
 
 let revelation ?fee ?(gas_limit = High) ?storage_limit ?counter ?forge_pkh ctxt
     public_key =

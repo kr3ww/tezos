@@ -331,7 +331,7 @@ and _ contents =
   | Manager_operation : {
       source : Signature.Public_key_hash.t;
       fee : Tez_repr.t;
-      counter : Manager_counter_repr.t;
+      (* counter : Manager_counter_repr.t; *)
       operation : 'kind manager_operation;
       gas_limit : Gas_limit_repr.Arith.integral;
       storage_limit : Z.t;

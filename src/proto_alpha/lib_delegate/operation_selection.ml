@@ -44,8 +44,7 @@ type prioritized_manager = {
   fee : Tez.t;
   gas : Fixed_point_repr.integral_tag Gas.Arith.t;
   weight : Q.t;
-  source : public_key_hash;
-  counter : Manager_counter.t;
+  source : public_key_hash; (*   counter : Manager_counter.t; *)
 }
 
 module PrioritizedManagerSet = Set.Make (struct
@@ -54,17 +53,13 @@ module PrioritizedManagerSet = Set.Make (struct
   (* We order the operations by their weights except if they belong
      to the same manager, if they do, we order them by their
      counter. *)
-  let compare {source; counter; weight; op; _}
-      {source = source'; counter = counter'; weight = weight'; op = op'; _} =
+  let compare {source; weight; op; _}
+      {source = source'; weight = weight'; op = op'; _} =
     (* Be careful with the [compare] *)
     let cmp_src = Signature.Public_key_hash.compare source source' in
     if cmp_src = 0 then
-      (* we want the smallest counter first *)
-      let c = Manager_counter.compare counter counter' in
-      if c <> 0 then c
-      else
-        let c = Prioritized_operation.compare_priority op' op in
-        if c <> 0 then c else Q.compare weight' weight
+      let c = Prioritized_operation.compare_priority op' op in
+      if c <> 0 then c else Q.compare weight' weight
       (* if same counter, biggest weight first *)
     else
       let c = Prioritized_operation.compare_priority op' op in
@@ -86,26 +81,21 @@ let prioritize_manager ~max_size ~hard_gas_limit_per_block ~minimal_fees
   let open Operation in
   let l = to_list (Contents_list contents) in
   List.fold_left_e
-    (fun ((first_source, first_counter, total_fee, total_gas) as acc) ->
-       function
-      | Contents (Manager_operation {source; counter; fee; gas_limit; _}) ->
+    (fun ((first_source, total_fee, total_gas) as acc) -> function
+      | Contents (Manager_operation {source; fee; gas_limit; _}) ->
           let* total_fee =
             Environment.wrap_tzresult @@ Tez.(total_fee +? fee)
           in
           (* There is only one unique source per packed transaction *)
           let first_source = Option.value ~default:source first_source in
           (* We only care about the first counter *)
-          let first_counter = Option.value ~default:counter first_counter in
           return
-            ( Some first_source,
-              Some first_counter,
-              total_fee,
-              Gas.Arith.add total_gas gas_limit )
+            (Some first_source, total_fee, Gas.Arith.add total_gas gas_limit)
       | _ -> return acc)
-    (None, None, Tez.zero, Gas.Arith.zero)
+    (None, Tez.zero, Gas.Arith.zero)
     l
   |> function
-  | Ok (Some source, Some counter, fee, gas) ->
+  | Ok (Some source, fee, gas) ->
       if Tez.(fee < minimal_fees) then None
       else
         let size = Data_encoding.Binary.length Operation.encoding op in
@@ -137,7 +127,7 @@ let prioritize_manager ~max_size ~hard_gas_limit_per_block ~minimal_fees
           Q.compare minimal_fees_in_nanotez fees_in_nanotez <= 0
         in
         if enough_fees_for_size && enough_fees_for_gas then
-          Some {op = operation; size; weight; fee; gas; source; counter}
+          Some {op = operation; size; weight; fee; gas; source}
         else None
   | _ -> None
 

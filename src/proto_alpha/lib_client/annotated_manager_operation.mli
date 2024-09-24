@@ -36,7 +36,6 @@ type _ t =
       fee : Tez.t Limit.t;
       gas_limit : Gas.Arith.integral Limit.t;
       storage_limit : Z.t Limit.t;
-      counter : Manager_counter.t option;
       operation : 'kind manager_operation;
     }
       -> 'kind t
@@ -83,9 +82,9 @@ val join_storage_limit : Z.t Limit.t -> 'a t -> 'a t tzresult
 (** See [set_fee] *)
 val set_storage_limit : Z.t Limit.t -> 'a t -> 'a t
 
-(** Set the counter of the annotated operation. Fail if the counter
-    is already set. *)
-val set_counter : Manager_counter.t -> 'a t -> 'a t tzresult
+(* (\** Set the counter of the annotated operation. Fail if the counter *)
+(*     is already set. *\) *)
+(* val set_counter : Manager_counter.t -> 'a t -> 'a t tzresult *)
 
 (** Set the source of the operation. Fail if the source is already set. *)
 val set_source : public_key_hash -> 'a t -> 'a t tzresult

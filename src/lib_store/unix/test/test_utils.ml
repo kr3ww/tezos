@@ -562,7 +562,7 @@ let make_raw_block_list ?min_lpbl ?constants ?max_operations_ttl ?(kind = `Full)
 let make_operation ?(fee = Tezos_protocol_alpha.Protocol.Alpha_context.Tez.zero)
     ?(gas_limit =
       Tezos_protocol_alpha.Protocol.Alpha_context.Gas.Arith.integral_of_int_exn
-        100_000) ?(storage_limit = Z.zero) ~source_pkh ~source_sk ~counter
+        100_000) ?(storage_limit = Z.zero) ~source_pkh ~source_sk ~counter:_
     ~branch operation =
   let open Tezos_protocol_alpha.Protocol.Alpha_context in
   let branch = Store.Block.hash branch in
@@ -570,14 +570,7 @@ let make_operation ?(fee = Tezos_protocol_alpha.Protocol.Alpha_context.Tez.zero)
     let contents =
       Single
         (Manager_operation
-           {
-             source = source_pkh;
-             fee;
-             counter;
-             operation;
-             gas_limit;
-             storage_limit;
-           })
+           {source = source_pkh; fee; operation; gas_limit; storage_limit})
     in
     ({Tezos_base.Operation.branch}, contents)
   in

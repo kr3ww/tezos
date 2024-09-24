@@ -4582,7 +4582,7 @@ and _ contents =
   | Manager_operation : {
       source : public_key_hash;
       fee : Tez.t;
-      counter : Manager_counter.t;
+      (* counter : Manager_counter.t; *)
       operation : 'kind manager_operation;
       gas_limit : Gas.Arith.integral;
       storage_limit : Z.t;

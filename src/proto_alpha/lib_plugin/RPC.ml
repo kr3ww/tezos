@@ -3172,7 +3172,7 @@ module Forge = struct
              }))
 
   module Manager = struct
-    let operations ctxt block ~branch ~source ?sourcePubKey ~counter ~fee
+    let operations ctxt block ~branch ~source ?sourcePubKey ~counter:_ ~fee
         ~gas_limit ~storage_limit operations =
       let open Lwt_result_syntax in
       let*! result = Contract_services.manager_key ctxt block source in
@@ -3184,7 +3184,7 @@ module Forge = struct
               (fun (Manager operation) ->
                 Contents
                   (Manager_operation
-                     {source; counter; operation; fee; gas_limit; storage_limit}))
+                     {source; operation; fee; gas_limit; storage_limit}))
               operations
           in
           let ops =
@@ -3194,7 +3194,7 @@ module Forge = struct
                 let operation = Reveal pk in
                 Contents
                   (Manager_operation
-                     {source; counter; operation; fee; gas_limit; storage_limit})
+                     {source; operation; fee; gas_limit; storage_limit})
                 :: ops
           in
           let*? ops = Environment.wrap_tzresult @@ Operation.of_list ops in
