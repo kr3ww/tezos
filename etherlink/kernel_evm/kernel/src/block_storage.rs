@@ -54,13 +54,14 @@ fn store_block(host: &mut impl Runtime, block: &L2Block) -> anyhow::Result<()> {
 }
 
 pub fn store_current(host: &mut impl Runtime, block: &L2Block) -> anyhow::Result<()> {
+    log!(host, Info, "hello.");
     store_current_number(host, block.number)?;
     store_current_hash(host, block.hash)?;
     store_block(host, block)?;
     log!(
         host,
         Info,
-        "Storing block {} at {} containing {} transaction(s) for {} gas used.",
+        "Storig block {} at {} containing {} transaction(s) for {} gas used.",
         block.number,
         block.timestamp,
         block.transactions.len(),

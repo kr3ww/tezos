@@ -134,6 +134,8 @@ pub fn store_sequencer_blueprint<Host: Runtime>(
     host: &mut Host,
     blueprint: UnsignedSequencerBlueprint,
 ) -> Result<(), Error> {
+    log!(host, Info, "imn store sequencer blueprint\n");
+    log!(host, Debug, "in store sequencer blueprint\n");
     let blueprint_path = blueprint_path(blueprint.number)?;
     store_blueprint_nb_chunks(host, &blueprint_path, blueprint.nb_chunks)?;
     let blueprint_chunk_path =
@@ -147,6 +149,8 @@ pub fn store_inbox_blueprint_by_number<Host: Runtime>(
     blueprint: Blueprint,
     number: U256,
 ) -> Result<(), Error> {
+    log!(host, Info, "in store inbox blueprint by number\n");
+    log!(host, Debug, "in store inbox blueprint by mumber\n");
     let blueprint_path = blueprint_path(number)?;
     store_blueprint_nb_chunks(host, &blueprint_path, 1)?;
     let chunk_path = blueprint_chunk_path(&blueprint_path, 0)?;
@@ -158,6 +162,8 @@ pub fn store_inbox_blueprint<Host: Runtime>(
     host: &mut Host,
     blueprint: Blueprint,
 ) -> anyhow::Result<()> {
+    log!(host, Info, "in store inbox blueprint\n");
+    log!(host, Debug, "in store inbox blueprnt\n");
     let number = read_next_blueprint_number(host)?;
     Ok(store_inbox_blueprint_by_number(host, blueprint, number)?)
 }
@@ -278,10 +284,13 @@ fn parse_and_validate_blueprint<Host: Runtime>(
     max_blueprint_lookahead_in_seconds: i64,
 ) -> anyhow::Result<(BlueprintValidity, usize)> {
     tezos_smart_rollup_debug::debug_msg!(host, "hey\n");
+    log!(host, Info, "hey\n");
+    log!(host, Debug, "hey\n");
     // Decode
     match rlp::decode::<BlueprintWithDelayedHashes>(bytes) {
         Err(e) => {
             tezos_smart_rollup_debug::debug_msg!(host, "hello");
+            log!(host, Info, "hey {:?}\n", e);
             Ok((BlueprintValidity::DecoderError(e), bytes.len()))
         }
         Ok(blueprint_with_hashes) => {

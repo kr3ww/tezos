@@ -40,9 +40,9 @@ impl Encodable for BlueprintWithDelayedHashes {
         stream.append(parent_hash);
         stream.append_list(delayed_hashes);
         stream.append_list::<Vec<u8>, _>(transactions);
+        append_timestamp(stream, *timestamp);
         stream.append(signatures);
         stream.append(decryption_shares);
-        append_timestamp(stream, *timestamp);
     }
 }
 
@@ -59,19 +59,19 @@ impl Decodable for BlueprintWithDelayedHashes {
             rlp_helpers::decode_list(&rlp_helpers::next(&mut it)?, "transactions")?;
         let timestamp = decode_timestamp(&rlp_helpers::next(&mut it)?)?;
 
-        let signatures =
-            rlp_helpers::decode_field(&rlp_helpers::next(&mut it)?, "signatures")?;
+        //let signatures =
+        //    rlp_helpers::decode_field(&rlp_helpers::next(&mut it)?, "signatures")?;
 
-        let decryption_shares =
-            rlp_helpers::decode_field(&rlp_helpers::next(&mut it)?, "decryption_shares")?;
+        //let decryption_shares =
+        //    rlp_helpers::decode_field(&rlp_helpers::next(&mut it)?, "decryption_shares")?;
 
         Ok(Self {
             delayed_hashes,
             parent_hash,
             transactions,
             timestamp,
-            signatures,
-            decryption_shares
+            signatures:1,
+            decryption_shares:1
         })
     }
 }

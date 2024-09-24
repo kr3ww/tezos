@@ -269,6 +269,7 @@ fn compute_bip<Host: Runtime>(
     block_fees: &BlockFees,
     coinbase: H160,
 ) -> anyhow::Result<BlockComputationResult> {
+    log!(host, Info, "compute_bip");
     let constants: BlockConstants =
         block_in_progress.constants(chain_id, block_fees, GAS_LIMIT, coinbase);
     let result = compute(
