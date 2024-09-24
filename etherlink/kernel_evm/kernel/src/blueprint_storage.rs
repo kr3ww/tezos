@@ -277,9 +277,13 @@ fn parse_and_validate_blueprint<Host: Runtime>(
     evm_node_flag: bool,
     max_blueprint_lookahead_in_seconds: i64,
 ) -> anyhow::Result<(BlueprintValidity, usize)> {
+    tezos_smart_rollup_debug::debug_msg!(host, "hey\n");
     // Decode
     match rlp::decode::<BlueprintWithDelayedHashes>(bytes) {
-        Err(e) => Ok((BlueprintValidity::DecoderError(e), bytes.len())),
+        Err(e) => {
+            tezos_smart_rollup_debug::debug_msg!(host, "hello");
+            Ok((BlueprintValidity::DecoderError(e), bytes.len()))
+        }
         Ok(blueprint_with_hashes) => {
             let head = block_storage::read_current(host);
             let (head_hash, head_timestamp) = match head {
