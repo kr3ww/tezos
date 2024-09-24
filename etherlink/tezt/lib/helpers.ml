@@ -516,3 +516,16 @@ let send_transactions_batch_to_sequencer ~(sends : Evm_node.request list)
       (split sends)
   in
   Lwt.return !cpt
+
+let send_transactions_batch_to_sequencer_no_produce_block
+    ~(sends : Evm_node.request list) sequencer =
+  Lwt_list.iter_s
+    (fun sends ->
+      Format.eprintf "### INJECT %d TXS@." (List.length sends) ;
+      let wait_for =
+        Evm_node.wait_for_tx_pool_add_transaction ~timeout:600. sequencer
+      in
+      let* _res = Evm_node.batch_evm_rpc sequencer sends in
+      let* _ = wait_for in
+      unit)
+    (split sends)

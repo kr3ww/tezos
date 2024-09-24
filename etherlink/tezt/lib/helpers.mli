@@ -245,3 +245,6 @@ val send_transactions_to_sequencer :
 
 val send_transactions_batch_to_sequencer :
   sends:Evm_node.request list -> Evm_node.t -> int Lwt.t
+
+val send_transactions_batch_to_sequencer_no_produce_block :
+  sends:Evm_node.request list -> Evm_node.t -> unit Lwt.t
