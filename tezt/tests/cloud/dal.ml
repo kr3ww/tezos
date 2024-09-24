@@ -2139,6 +2139,10 @@ let init_etherlink_producer_setup cloud operator name account ~bootstrap agent =
       ?sequencer
       ~bootstrap_accounts
       ~output:output_config
+      ~enable_dal:(Option.is_some dal_slots)
+      ?dal_slots
+      ~bootstrap_balance:
+        (Tezt_etherlink.Wei.of_string "100000000000000000000000000000000000000")
       ()
   in
   let* sc_rollup_node =
@@ -2231,7 +2235,8 @@ let init_etherlink cloud configuration ~bootstrap etherlink_rollup_operator_key
              (Format.asprintf "producer-%d" i)
              accounts.(i)
              ~bootstrap
-             agent)
+             agent
+             ~dal_slots)
     |> Lwt.all
   in
   return {operator; accounts; producers}
