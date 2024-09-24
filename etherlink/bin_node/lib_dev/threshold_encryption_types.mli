@@ -52,6 +52,10 @@ val proposal_encoding : proposal Data_encoding.t
 (** The type of a preblock. *)
 type preblock = proposal
 
+type attested_preblock = {proposal : proposal; signatures : int; decryption_shares : int}
+
+val attested_preblock_encoding : attested_preblock Data_encoding.t
+
 (** Encoding for preblocks. *)
 val preblock_encoding : preblock Data_encoding.t
 

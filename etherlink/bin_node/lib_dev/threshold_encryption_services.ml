@@ -30,7 +30,7 @@ let get_monitor_preblocks_service =
       (* TODO: https://gitlab.com/tezos/tezos/-/issues/7190
          Handle starting from a given blueprint number. *)
     ~query:Query.empty
-    ~output:Threshold_encryption_types.preblock_encoding
+    ~output:Threshold_encryption_types.attested_preblock_encoding
     Tezos_rpc.Path.(root / "monitor" / "preblocks")
 
 let submit_proposal ~keep_alive ~sidecar_endpoint proposal =

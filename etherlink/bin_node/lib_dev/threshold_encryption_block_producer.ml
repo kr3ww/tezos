@@ -32,7 +32,9 @@ end
 
 module Request = struct
   type ('a, 'b) t =
-    | Produce_block : Threshold_encryption_types.preblock -> (int, tztrace) t
+    | Produce_block :
+        Threshold_encryption_types.attested_preblock
+        -> (int, tztrace) t
 
   type view = View : _ t -> view
 
@@ -47,7 +49,9 @@ module Request = struct
           ~title:"Produce_block"
           (obj2
              (req "request" (constant "produce_block"))
-             (req "preblock" Threshold_encryption_types.preblock_encoding))
+             (req
+                "preblock"
+                Threshold_encryption_types.attested_preblock_encoding))
           (function View (Produce_block preblock) -> Some ((), preblock))
           (fun ((), preblock) -> View (Produce_block preblock));
       ]
@@ -64,15 +68,21 @@ let get_hashes ~transactions ~delayed_transactions =
   let hashes = List.map Ethereum_types.hash_raw_tx transactions in
   return (delayed_transactions @ hashes)
 
-let produce_block ~sequencer_key ~cctxt ~smart_rollup_address preblock =
+let produce_block ~sequencer_key ~cctxt ~smart_rollup_address
+    (preblock : Threshold_encryption_types.attested_preblock) =
   let open Lwt_result_syntax in
   let Threshold_encryption_types.
         {
-          transactions;
-          delayed_transaction_hashes = delayed_transactions;
-          timestamp;
-          previous_block_hash;
-          current_blueprint_number;
+          proposal =
+            {
+              transactions;
+              delayed_transaction_hashes = delayed_transactions;
+              timestamp;
+              previous_block_hash;
+              current_blueprint_number;
+            };
+          signatures;
+          decryption_shares;
         } =
     preblock
   in
@@ -90,8 +100,11 @@ let produce_block ~sequencer_key ~cctxt ~smart_rollup_address preblock =
       ~delayed_transactions
       ~parent_hash:previous_block_hash
       ~number:current_blueprint_number
+      ~signatures:(Ethereum_types.Qty (Z.of_int signatures))
+      ~decryption_shares:(Ethereum_types.Qty (Z.of_int decryption_shares))
+      ()
   in
-  let payload =
+  let payload : Blueprint_types.payload =
     Sequencer_blueprint.create_inbox_payload ~smart_rollup_address ~chunks
   in
   let (Qty number) = current_blueprint_number in

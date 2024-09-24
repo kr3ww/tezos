@@ -22,6 +22,8 @@ pub struct BlueprintWithDelayedHashes {
     // to avoid decoding then re-encoding to compute the hash.
     pub transactions: Vec<Vec<u8>>,
     pub timestamp: Timestamp,
+    pub signatures: u32,
+    pub decryption_shares: u32, // add decryption shares + KH signatures
 }
 
 impl Encodable for BlueprintWithDelayedHashes {
@@ -31,11 +33,15 @@ impl Encodable for BlueprintWithDelayedHashes {
             delayed_hashes,
             transactions,
             timestamp,
+            signatures,
+            decryption_shares,
         } = self;
-        stream.begin_list(4);
+        stream.begin_list(6);
         stream.append(parent_hash);
         stream.append_list(delayed_hashes);
         stream.append_list::<Vec<u8>, _>(transactions);
+        stream.append(signatures);
+        stream.append(decryption_shares);
         append_timestamp(stream, *timestamp);
     }
 }
@@ -53,11 +59,19 @@ impl Decodable for BlueprintWithDelayedHashes {
             rlp_helpers::decode_list(&rlp_helpers::next(&mut it)?, "transactions")?;
         let timestamp = decode_timestamp(&rlp_helpers::next(&mut it)?)?;
 
+        let signatures =
+            rlp_helpers::decode_field(&rlp_helpers::next(&mut it)?, "signatures")?;
+
+        let decryption_shares =
+            rlp_helpers::decode_field(&rlp_helpers::next(&mut it)?, "decryption_shares")?;
+
         Ok(Self {
             delayed_hashes,
             parent_hash,
             transactions,
             timestamp,
+            signatures,
+            decryption_shares
         })
     }
 }

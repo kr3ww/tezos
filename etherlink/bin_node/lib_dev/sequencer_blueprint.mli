@@ -26,6 +26,9 @@ val prepare :
   parent_hash:Ethereum_types.block_hash ->
   delayed_transactions:Ethereum_types.hash list ->
   transactions:string list ->
+  ?signatures:Ethereum_types.quantity ->
+  ?decryption_shares:Ethereum_types.quantity ->
+  unit ->
   t list tzresult Lwt.t
 
 (** [create_inbox_payload ~smart_rollup_address ~chunks] encodes the chunks into

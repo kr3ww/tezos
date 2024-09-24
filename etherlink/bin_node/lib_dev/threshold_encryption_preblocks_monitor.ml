@@ -26,13 +26,16 @@ let rec wait_until_proposal_submitted () =
          to submit a new proposal. *)
       return_unit
 
-let loop_on_preblocks_stream preblocks_stream time_between_blocks =
+let loop_on_preblocks_stream
+    (preblocks_stream :
+      Threshold_encryption_types.attested_preblock Lwt_stream.t)
+    time_between_blocks =
   let open Lwt_result_syntax in
   let[@tailrec] rec go () =
     let*! preblock = Lwt_stream.next preblocks_stream in
     let*! () =
       Threshold_encryption_preblocks_monitor_events.received_preblock
-        Threshold_encryption_types.(preblock.current_blueprint_number)
+        Threshold_encryption_types.(preblock.proposal.current_blueprint_number)
     in
     let* () =
       match time_between_blocks with
@@ -60,7 +63,8 @@ let loop_on_preblocks_stream preblocks_stream time_between_blocks =
 let start ~sidecar_endpoint ~time_between_blocks =
   let open Lwt_result_syntax in
   let*! () = Threshold_encryption_preblocks_monitor_events.started () in
-  let* preblocks_stream =
+  let* (preblocks_stream :
+         Threshold_encryption_types.attested_preblock Lwt_stream.t) =
     Threshold_encryption_services.monitor_preblocks ~sidecar_endpoint ()
   in
   (* When [time_between_blocks <> Nothing], we must make sure that we

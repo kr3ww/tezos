@@ -19,4 +19,4 @@ val shutdown : unit -> unit Lwt.t
 
 (** [produce_block preblock] constructs a blueprint from [preblock],
     applies it on the EVM state, and publishes the blueprint. *)
-val produce_block : Threshold_encryption_types.preblock -> int tzresult Lwt.t
+val produce_block : Threshold_encryption_types.attested_preblock -> int tzresult Lwt.t

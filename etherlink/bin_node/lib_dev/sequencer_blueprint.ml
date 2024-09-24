@@ -46,7 +46,8 @@ let encode_transaction raw =
   Value (Bytes.of_string raw)
 
 let make_blueprint_chunks ~timestamp ~transactions
-    ~(delayed_transactions : Ethereum_types.hash list) ~parent_hash =
+    ~(delayed_transactions : Ethereum_types.hash list) ~parent_hash ?signatures
+    ?decryption_shares () =
   let open Rlp in
   let delayed_transactions =
     List
@@ -62,8 +63,28 @@ let make_blueprint_chunks ~timestamp ~transactions
   let parent_hash =
     Value (block_hash_to_bytes parent_hash |> Bytes.of_string)
   in
+  let signatures =
+    Option.map
+      (fun sigs -> Value (Ethereum_types.encode_u64_le sigs))
+      signatures
+  in
+  let decryption_shares =
+    Option.map
+      (fun d -> Value (Ethereum_types.encode_u64_le d))
+      decryption_shares
+  in
   let blueprint =
-    List [parent_hash; delayed_transactions; messages; timestamp] |> encode
+    List.filter_map
+      Fun.id
+      [
+        Some parent_hash;
+        Some delayed_transactions;
+        Some messages;
+        Some timestamp;
+        signatures;
+        decryption_shares;
+      ]
+    |> fun l -> List l |> encode
   in
   match String.chunk_bytes max_chunk_size blueprint with
   | Ok chunks -> chunks
@@ -138,7 +159,8 @@ let chunk_to_rlp
       ])
 
 let prepare ~cctxt ~sequencer_key ~timestamp ~number ~parent_hash
-    ~(delayed_transactions : Ethereum_types.hash list) ~transactions =
+    ~(delayed_transactions : Ethereum_types.hash list) ~transactions ?signatures
+    ?decryption_shares () =
   let open Lwt_result_syntax in
   let open Rlp in
   let chunks =
@@ -147,6 +169,9 @@ let prepare ~cctxt ~sequencer_key ~timestamp ~number ~parent_hash
       ~transactions
       ~delayed_transactions
       ~parent_hash
+      ?signatures (* Signature *)
+      ?decryption_shares (* Vec<Vec<u8>> *)
+      ()
   in
   let nb_chunks = List.length chunks in
   let message_from_chunk nb_chunks chunk_index chunk =

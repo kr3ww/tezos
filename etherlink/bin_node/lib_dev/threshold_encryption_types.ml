@@ -69,6 +69,24 @@ let proposal_encoding =
    Distinguish between proposal request and preblock timestamps. *)
 type preblock = proposal
 
+type attested_preblock = {
+  proposal : proposal;
+  signatures : int;
+  decryption_shares : int;
+}
+
+let attested_preblock_encoding =
+  let open Data_encoding in
+  conv
+    (fun {proposal; signatures; decryption_shares} ->
+      (proposal, signatures, decryption_shares))
+    (fun (proposal, signatures, decryption_shares) ->
+      {proposal; signatures; decryption_shares})
+    (obj3
+       (req "proposal" @@ proposal_encoding)
+       (req "signatures" @@ int31)
+       (req "decryption_shares" @@ int31))
+
 let preblock_encoding = proposal_encoding
 
 type proposal_submission_outcome =

@@ -27,4 +27,4 @@ val submit_proposal :
 val monitor_preblocks :
   sidecar_endpoint:Uri.t ->
   unit ->
-  (Threshold_encryption_types.preblock Lwt_stream.t, tztrace) result Lwt.t
+  (Threshold_encryption_types.attested_preblock Lwt_stream.t, tztrace) result Lwt.t

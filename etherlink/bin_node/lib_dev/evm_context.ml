@@ -726,6 +726,7 @@ module State = struct
       Misc.with_timing
         (fun time -> Lwt.return (time_processed := time))
         (fun () ->
+          (* here we need to pass around the attestations+decryption shares*)
           Evm_state.apply_blueprint
             ~wasm_pvm_fallback:(not @@ List.is_empty delayed_transactions)
             ~data_dir
