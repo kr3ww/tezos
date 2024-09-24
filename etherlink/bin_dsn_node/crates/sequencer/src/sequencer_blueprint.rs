@@ -18,7 +18,6 @@ pub struct SequencerBlueprint {
     pub signatures: Vec<Signature>,
     pub bundle_content_bytes: Vec<Vec<u8>>,
     pub delayed_transaction_hashes: Vec<DelayedTransactionHash>,
-    pub decrypted_transactions: Vec<Vec<u8>>,
 }
 
 impl SequencerBlueprint {
@@ -90,7 +89,6 @@ impl SequencerBlueprint {
                 signatures,
                 bundle_content_bytes: bundles,
                 delayed_transaction_hashes,
-                decrypted_transactions: vec![],
             })
         } else {
             None

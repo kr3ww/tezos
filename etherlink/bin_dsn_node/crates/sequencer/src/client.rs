@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
-use dsn_core::types::Proposal;
+use dsn_core::types::{Preblock, Proposal};
 use tokio::sync::{broadcast, mpsc};
 
 use crate::{error::SequencerError, sequencer_blueprint::SequencerBlueprint};
@@ -10,13 +10,13 @@ use crate::{error::SequencerError, sequencer_blueprint::SequencerBlueprint};
 #[derive(Debug)]
 pub struct SequencerClient {
     tx_proposals: mpsc::Sender<Proposal>,
-    rx_blueprints: broadcast::Receiver<SequencerBlueprint>,
+    rx_blueprints: broadcast::Receiver<Preblock>,
 }
 
 impl SequencerClient {
     pub fn new(
         tx_proposals: mpsc::Sender<Proposal>,
-        rx_blueprints: broadcast::Receiver<SequencerBlueprint>,
+        rx_blueprints: broadcast::Receiver<Preblock>,
     ) -> Self {
         Self {
             tx_proposals,
@@ -31,7 +31,7 @@ impl SequencerClient {
             .map_err(Into::into)
     }
 
-    pub async fn blueprint_streams(&self) -> broadcast::Receiver<SequencerBlueprint> {
+    pub async fn blueprint_streams(&self) -> broadcast::Receiver<Preblock> {
         self.rx_blueprints.resubscribe()
     }
 }
