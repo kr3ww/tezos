@@ -2195,7 +2195,8 @@ let test_get_balance_block_param =
              initial_kernel = "evm_kernel.wasm";
              preimages_dir = Some "/tmp";
              private_rpc_port = None;
-             rollup_node_endpoint = Sc_rollup_node.endpoint sc_rollup_node;
+             rollup_node_endpoint =
+               Some (Sc_rollup_node.endpoint sc_rollup_node);
            })
       ~data_dir:(Temp.dir name)
       (Evm_node.endpoint sequencer)
@@ -2269,7 +2270,8 @@ let test_get_block_by_number_block_param =
              initial_kernel = "evm_kernel.wasm";
              preimages_dir = Some "/tmp";
              private_rpc_port = None;
-             rollup_node_endpoint = Sc_rollup_node.endpoint sc_rollup_node;
+             rollup_node_endpoint =
+               Some (Sc_rollup_node.endpoint sc_rollup_node);
            })
       ~data_dir:(Temp.dir name)
       (Evm_node.endpoint sequencer)

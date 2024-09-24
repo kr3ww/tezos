@@ -33,12 +33,12 @@ type mode =
       initial_kernel : string;
       preimages_dir : string option;
       private_rpc_port : int option;
-      rollup_node_endpoint : string;
+      rollup_node_endpoint : string option;
     }
   | Threshold_encryption_observer of {
       initial_kernel : string;
       preimages_dir : string;
-      rollup_node_endpoint : string;
+      rollup_node_endpoint : string option;
       bundler_node_endpoint : string;
     }
   | Sequencer of {
@@ -957,13 +957,12 @@ let spawn_init_config ?(extra_arguments = []) evm_node =
           rollup_node_endpoint;
           private_rpc_port;
         } ->
-        [
-          "--evm-node-endpoint";
-          evm_node.persistent_state.endpoint;
-          "--rollup-node-endpoint";
-          rollup_node_endpoint;
-        ]
+        ["--evm-node-endpoint"; evm_node.persistent_state.endpoint]
         @ Cli_arg.optional_arg "preimages-dir" Fun.id preimages_dir
+        @ (match rollup_node_endpoint with
+          | Some rollup_node_endpoint ->
+              ["--rollup-node-endpoint"; rollup_node_endpoint]
+          | None -> ["--dont-track-rollup-node"])
         @ Cli_arg.optional_arg "private-rpc-port" string_of_int private_rpc_port
     | Threshold_encryption_observer
         {
@@ -972,16 +971,17 @@ let spawn_init_config ?(extra_arguments = []) evm_node =
           rollup_node_endpoint;
           bundler_node_endpoint;
         } ->
-        [
-          "--evm-node-endpoint";
-          evm_node.persistent_state.endpoint;
-          "--rollup-node-endpoint";
-          rollup_node_endpoint;
-          "--bundler-node-endpoint";
-          bundler_node_endpoint;
-          "--preimages-dir";
-          preimages_dir;
-        ]
+        ["--evm-node-endpoint"; evm_node.persistent_state.endpoint]
+        @ (match rollup_node_endpoint with
+          | Some rollup_node_endpoint ->
+              ["--rollup-node-endpoint"; rollup_node_endpoint]
+          | None -> ["--dont-track-rollup-node"])
+        @ [
+            "--bundler-node-endpoint";
+            bundler_node_endpoint;
+            "--preimages-dir";
+            preimages_dir;
+          ]
   in
   spawn_command evm_node @@ ["init"; "config"] @ mode_args @ shared_args
   @ extra_arguments
