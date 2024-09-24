@@ -298,14 +298,15 @@ module Localhost = struct
        could be more robust to handle that. *)
     let* () = Lwt_unix.sleep 5. in
     let next_port = Hashtbl.create number_of_vms in
+    let localhost_addr = "127.0.0.1" in
     Seq.ints 0 |> Seq.take number_of_vms
     |> Seq.iter (fun i ->
            let port = base_port + (i * ports_per_vm) in
-           Hashtbl.replace next_port ("localhost", port) (port + 1)) ;
+           Hashtbl.replace next_port (localhost_addr, port) (port + 1)) ;
     let ssh_id = Env.ssh_private_key_filename () in
     let get_point i =
       let port = base_port + (i * ports_per_vm) in
-      ("localhost", port)
+      (localhost_addr, port)
     in
     let next_port point =
       let port = Hashtbl.find next_port point in
