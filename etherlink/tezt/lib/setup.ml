@@ -177,6 +177,7 @@ let setup_sequencer ?block_storage_sqlite3 ?sequencer_rpc_port
     ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge
     ?(threshold_encryption = false) ?(drop_duplicate_when_injection = true)
     ?history_mode ~enable_dal ?dal_slots protocol =
+  ignore minimum_base_fee_per_gas ;
   let* node, client =
     setup_l1
       ?commitment_period
@@ -217,7 +218,7 @@ let setup_sequencer ?block_storage_sqlite3 ?sequencer_rpc_port
       ~ticketer:l1_contracts.exchanger
       ~administrator:l1_contracts.admin
       ~sequencer_governance:l1_contracts.sequencer_governance
-      ?minimum_base_fee_per_gas
+      ?minimum_base_fee_per_gas:(Some Wei.zero)
       ?da_fee_per_byte:da_fee
       ?delayed_inbox_timeout
       ?delayed_inbox_min_levels
@@ -359,6 +360,7 @@ let register_test ~__FILE__ ?block_storage_sqlite3 ?sequencer_rpc_port
     @ (if enable_dal then [Constant.octez_dal_node] else [])
     @ additional_uses
   in
+  ignore minimum_base_fee_per_gas ;
   let body protocol =
     let* sequencer_setup =
       setup_sequencer
@@ -382,7 +384,7 @@ let register_test ~__FILE__ ?block_storage_sqlite3 ?sequencer_rpc_port
         ?sequencer_pool_address
         ~kernel:kernel_use
         ?da_fee
-        ?minimum_base_fee_per_gas
+        ?minimum_base_fee_per_gas:(Some Wei.zero)
         ?preimages_dir
         ?maximum_allowed_ticks
         ?maximum_gas_per_transaction
@@ -434,6 +436,7 @@ let register_test_for_kernels ~__FILE__ ?block_storage_sqlite3
     ?enable_fa_bridge ?history_mode ?commitment_period ?challenge_window
     ?additional_uses ~threshold_encryption ~enable_dal ?dal_slots ~title ~tags
     body protocols =
+  ignore minimum_base_fee_per_gas ;
   List.iter
     (fun kernel ->
       register_test
@@ -457,7 +460,7 @@ let register_test_for_kernels ~__FILE__ ?block_storage_sqlite3
         ?sequencer_pool_address
         ~kernel
         ?da_fee
-        ?minimum_base_fee_per_gas
+        ?minimum_base_fee_per_gas:(Some Wei.zero)
         ?preimages_dir
         ?maximum_allowed_ticks
         ?maximum_gas_per_transaction
