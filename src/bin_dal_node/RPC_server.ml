@@ -260,6 +260,9 @@ module Profile_handlers = struct
         ~attested_level =
       let open Lwt_result_syntax in
       let expected_number_of_shards = List.length shard_indices in
+      Format.eprintf
+        "### get_attestable_slots: expected_number_of_shards = %d@."
+        expected_number_of_shards ;
       if expected_number_of_shards = 0 then return Types.Not_in_committee
       else
         let published_level =
@@ -275,16 +278,40 @@ module Profile_handlers = struct
           let slot_id : Types.slot_id =
             {slot_level = published_level; slot_index}
           in
-          Store.Shards.are_shards_available
-            store.Store.shards
-            slot_id
-            shard_indices
-          |> lwt_map_error (fun e -> `Other e)
+          let*! b =
+            Store.Shards.are_shards_available
+              store.Store.shards
+              slot_id
+              shard_indices
+          in
+          (match b with
+          | Ok b ->
+              Format.eprintf
+                "### get_attestable_slots: are_shards_available (%a) \
+                 (pub_level:%ld, slot:%d) = %b@."
+                Signature.Public_key_hash.pp
+                pkh
+                published_level
+                slot_index
+                b
+          | Error _ ->
+              Format.eprintf
+                "### get_attestable_slots: are_shards_available (%a) \
+                 (pub_level:%ld, slot:%d) = Error@."
+                Signature.Public_key_hash.pp
+                pkh
+                published_level
+                slot_index) ;
+          Lwt.return b |> lwt_map_error (fun e -> `Other e)
         in
         let all_slot_indexes =
           Utils.Infix.(0 -- (proto_parameters.number_of_slots - 1))
         in
         let* flags = List.map_es are_shards_stored all_slot_indexes in
+        Format.eprintf
+          "Publ_lvl: %ld, bitset: %s@."
+          published_level
+          (List.map (fun b -> if b then "1" else "0") flags |> String.concat "") ;
         return (Types.Attestable_slots {slots = flags; published_level})
     in
     call_handler1 (fun () ->

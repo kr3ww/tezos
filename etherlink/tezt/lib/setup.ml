@@ -353,7 +353,7 @@ let register_test ~__FILE__ ?block_storage_sqlite3 ?sequencer_rpc_port
     ?challenge_window ?(threshold_encryption = false) ?(uses = uses)
     ?(additional_uses = []) ?history_mode ~enable_dal
     ?(dal_slots =
-      if enable_dal then Some [0; 1; 2; 3] (*(List.init 16 Fun.id) *) else None)
+      if enable_dal then Some (*[0; 1; 2; 3]*) (List.init 16 Fun.id) else None)
     body ~title ~tags protocols =
   ignore minimum_base_fee_per_gas ;
   let kernel_tag, kernel_use = Kernel.to_uses_and_tags kernel in

@@ -96,6 +96,7 @@ module Handler = struct
     let Types.Message.{share; shard_proof} = message in
     let Types.Message_id.{commitment; shard_index; _} = message_id in
     let shard = Cryptobox.{share; index = shard_index} in
+    Format.eprintf "### verify shard@." ;
     let res =
       Dal_metrics.sample_time
         ~sampling_frequency:Constants.shards_verification_sampling_frequency
@@ -292,6 +293,7 @@ module Handler = struct
     let open Lwt_syntax in
     Node_context.level_to_gc ctxt proto_parameters ~current_level
     |> Option.iter_s (fun oldest_level ->
+           Format.eprintf "### GC level %ld@." oldest_level ;
            let store = Node_context.get_store ctxt in
            let* () =
              (* TODO: https://gitlab.com/tezos/tezos/-/issues/7258

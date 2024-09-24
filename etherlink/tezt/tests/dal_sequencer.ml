@@ -301,7 +301,7 @@ let test_bench_of_transfers =
     let addr = "0x6a6b7F2e2f733289aee5485465F96f285033f237" in
     (addr, Efunc.Eth.a (String.sub addr 2 40))
   in
-  let max = 8 (*64*) in
+  let max = 64 in
 
   let* b =
     Eth_cli.balance

@@ -56,8 +56,8 @@ let committee_cache_size = 50
    is not published immediately so we consider a cache large enough to
    keep the shards for 5 levels. *)
 let cache_size =
-  let number_of_levels_to_keep = 5 in
-  let number_of_slots = 5 in
+  let number_of_levels_to_keep = 160 in
+  let number_of_slots = 16 in
   number_of_levels_to_keep * number_of_slots
 
 (* This cache is being used for the validation of message ids, in particular messages in

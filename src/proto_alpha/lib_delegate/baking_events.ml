@@ -788,28 +788,32 @@ module Actions = struct
       ("trace", Error_monad.trace_encoding)
 
   let failed_to_get_dal_attestations =
-    declare_2
+    declare_3
       ~section
       ~name:"failed_to_get_attestations"
       ~level:Error
-      ~msg:"unable to get DAL attestation for {delegate} -- {trace}"
+      ~msg:
+        "unable to get DAL attestation for {delegate} -- {trace} for attested \
+         level {attested_level}"
       ~pp1:Baking_state.pp_consensus_key_and_delegate
       ("delegate", Baking_state.consensus_key_and_delegate_encoding)
       ~pp2:Error_monad.pp_print_trace
       ("trace", Error_monad.trace_encoding)
+      ("attested_level", Data_encoding.int32)
 
   let failed_to_get_dal_attestations_in_time =
-    declare_2
+    declare_3
       ~section
       ~name:"failed_to_get_attestations_in_time"
       ~level:Error
       ~msg:
         "unable to get DAL attestation for {delegate} within the {timeout}s \
-         timeout"
+         timeout for attested level {attested_level}"
       ~pp1:Baking_state.pp_consensus_key_and_delegate
       ("delegate", Baking_state.consensus_key_and_delegate_encoding)
       ~pp2:Format.pp_print_float
       ("timeout", Data_encoding.float)
+      ("attested_level", Data_encoding.int32)
 
   let failed_to_inject_consensus_vote =
     declare_3

@@ -479,14 +479,21 @@ let may_get_dal_content state consensus_vote =
         in
         match result with
         | `RPC_timeout ->
+            Format.eprintf "### DAL baker: Timeout %f@." timeout ;
             let*! () =
               Events.(
-                emit failed_to_get_dal_attestations_in_time (delegate, timeout))
+                emit
+                  failed_to_get_dal_attestations_in_time
+                  (delegate, timeout, attested_level))
             in
             return_none
         | `RPC_result (Error errs) ->
+            Format.eprintf "### DAL baker: Error@." ;
             let*! () =
-              Events.(emit failed_to_get_dal_attestations (delegate, errs))
+              Events.(
+                emit
+                  failed_to_get_dal_attestations
+                  (delegate, errs, attested_level))
             in
             return_none
         | `RPC_result (Ok res) -> (

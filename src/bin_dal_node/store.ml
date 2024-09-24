@@ -166,6 +166,11 @@ module Shards = struct
 
   let write_all shards_store slot_id shards =
     let open Lwt_result_syntax in
+    Format.eprintf
+      "### write_all slot_id: %ld, %d : write_all of %d shards@."
+      slot_id.Types.Slot_id.slot_level
+      slot_id.Types.Slot_id.slot_index
+      (Seq.length shards) ;
     let* () =
       Seq.ES.iter
         (fun {Cryptobox.index; share} ->

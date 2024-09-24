@@ -719,7 +719,6 @@ let bootstrap_accounts =
         "0x37d54b0c1e54736292057763ee6bd8c57f90ca66a8205d55488328272366843f";
     };*)
   |]
-(*  |> fun a -> Array.sub a 0 2*)
 
 let lots_of_address =
   [
