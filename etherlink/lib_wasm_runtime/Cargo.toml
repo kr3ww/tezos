@@ -9,5 +9,5 @@ ocaml-build = { version = "1.*", features = ["dune"] }
 
 [dependencies]
 ocaml = { version = "1.*" }
-wasmer = { path = "../../src/rust_deps/wasmer-3.3.0/lib/api", features = [] }
+wasmer = { path = "../../src/rust_deps/wasmer-3.3.0/lib/api", default-features = false, features = ["cranelift", "jit"] }
 wasmer-compiler-cranelift = { path = "../../src/rust_deps/wasmer-3.3.0/lib/compiler-cranelift" }

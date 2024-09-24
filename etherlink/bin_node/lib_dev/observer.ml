@@ -75,6 +75,7 @@ let main ?kernel_path ~data_dir ~(config : Configuration.t) ~no_sync () =
       ~fail_on_missing_blueprint:false
       ~store_perm:`Read_write
       ~block_storage_sqlite3:config.experimental_features.block_storage_sqlite3
+      ~wasm_runtime:config.experimental_features.next_wasm_runtime
       ()
   in
   let* ro_ctxt =
@@ -84,6 +85,7 @@ let main ?kernel_path ~data_dir ~(config : Configuration.t) ~no_sync () =
       ~preimages:config.kernel_execution.preimages
       ?preimages_endpoint:config.kernel_execution.preimages_endpoint
       ~finalized_view:config.finalized_view
+      ~wasm_runtime:config.experimental_features.next_wasm_runtime
       ()
   in
 

@@ -48,15 +48,21 @@ let alter_evm_state ~kernel_path ~kernel_verbosity evm_state =
 let main ?profile ?kernel_path ?kernel_verbosity ~data_dir ~preimages
     ~preimages_endpoint number =
   let open Lwt_result_syntax in
+  let* config =
+    Configuration.Cli.create_or_read_config
+      ~keep_alive:false
+      ~data_dir
+      ~verbose:false
+      ~finalized_view:false
+      ()
+  in
   let* ro_ctxt =
     Evm_ro_context.load
       ~data_dir
       ~preimages
       ?preimages_endpoint
-      ~finalized_view:
-        (* The block parameter won’t be used so this parameter is effectively
-           ignored during a replay *)
-        false
+      ~finalized_view:config.finalized_view
+      ~wasm_runtime:config.experimental_features.next_wasm_runtime
       ()
   in
   let alter_evm_state = alter_evm_state ~kernel_path ~kernel_verbosity in

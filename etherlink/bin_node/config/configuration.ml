@@ -35,6 +35,7 @@ type experimental_features = {
   node_transaction_validation : bool;
   block_storage_sqlite3 : bool;
   overwrite_simulation_tick_limit : bool;
+  next_wasm_runtime : bool;
 }
 
 type sequencer = {
@@ -125,6 +126,7 @@ let default_experimental_features =
     node_transaction_validation = false;
     block_storage_sqlite3 = false;
     overwrite_simulation_tick_limit = false;
+    next_wasm_runtime = false;
   }
 
 let default_data_dir = Filename.concat (Sys.getenv "HOME") ".octez-evm-node"
@@ -654,25 +656,29 @@ let experimental_features_encoding =
            node_transaction_validation;
            block_storage_sqlite3;
            overwrite_simulation_tick_limit;
+           next_wasm_runtime;
          } ->
       ( drop_duplicate_on_injection,
         enable_send_raw_transaction,
         node_transaction_validation,
         block_storage_sqlite3,
-        overwrite_simulation_tick_limit ))
+        overwrite_simulation_tick_limit,
+        next_wasm_runtime ))
     (fun ( drop_duplicate_on_injection,
            enable_send_raw_transaction,
            node_transaction_validation,
            block_storage_sqlite3,
-           overwrite_simulation_tick_limit ) ->
+           overwrite_simulation_tick_limit,
+           next_wasm_runtime ) ->
       {
         drop_duplicate_on_injection;
         enable_send_raw_transaction;
         node_transaction_validation;
         block_storage_sqlite3;
         overwrite_simulation_tick_limit;
+        next_wasm_runtime;
       })
-    (obj5
+    (obj6
        (dft
           ~description:
             "Request the rollup node to filter messages it has already \
@@ -705,6 +711,13 @@ let experimental_features_encoding =
              frontend does to prepare swaps). However, it can lead to \
              confusing UX for users, where eth_estimateGas fails when eth_call \
              succeeded."
+          bool
+          false)
+       (dft
+          "next_wasm_runtime"
+          ~description:
+            "Enable or disable the experimental WASM runtime that is expected \
+             to replace the Smart Rollup’s Fast Exec runtime"
           bool
           false))
 

@@ -13,10 +13,11 @@ type t = {
   smart_rollup_address : Tezos_crypto.Hashed.Smart_rollup_address.t;
   index : Irmin_context.ro_index;
   finalized_view : bool;
+  wasm_runtime : bool;
 }
 
 let load ?smart_rollup_address ~data_dir ~preimages ?preimages_endpoint
-    ~finalized_view () =
+    ~finalized_view ~wasm_runtime () =
   let open Lwt_result_syntax in
   let* store = Evm_store.init ~data_dir ~perm:`Read_only () in
   let* index =
@@ -36,6 +37,7 @@ let load ?smart_rollup_address ~data_dir ~preimages ?preimages_endpoint
     preimages_endpoint;
     smart_rollup_address;
     finalized_view;
+    wasm_runtime;
   }
 
 let get_evm_state ctxt hash =
@@ -218,12 +220,17 @@ struct
     let simulate_and_read ?state_override simulate_state ~input =
       let open Lwt_result_syntax in
       let config =
-        Config.config
-          ~preimage_directory:Ctxt.ctxt.preimages
-          ?preimage_endpoint:Ctxt.ctxt.preimages_endpoint
-          ~kernel_debug:false
-          ~destination:Ctxt.ctxt.smart_rollup_address
-          ()
+        Evm_state.
+          {
+            config =
+              Config.config
+                ~preimage_directory:Ctxt.ctxt.preimages
+                ?preimage_endpoint:Ctxt.ctxt.preimages_endpoint
+                ~kernel_debug:false
+                ~destination:Ctxt.ctxt.smart_rollup_address
+                ();
+            wasm_runtime = Ctxt.ctxt.wasm_runtime;
+          }
       in
       let* simulate_state =
         State_override.update_accounts state_override simulate_state
@@ -302,12 +309,17 @@ end) =
   Services_backend_sig.Make (MakeBackend (Base)) (Base.Executor)
 
 let pvm_config ctxt =
-  Config.config
-    ~preimage_directory:ctxt.preimages
-    ?preimage_endpoint:ctxt.preimages_endpoint
-    ~kernel_debug:true
-    ~destination:ctxt.smart_rollup_address
-    ()
+  Evm_state.
+    {
+      config =
+        Config.config
+          ~preimage_directory:ctxt.preimages
+          ?preimage_endpoint:ctxt.preimages_endpoint
+          ~kernel_debug:true
+          ~destination:ctxt.smart_rollup_address
+          ();
+      wasm_runtime = ctxt.wasm_runtime;
+    }
 
 let replay ctxt ?(log_file = "replay") ?profile
     ?(alter_evm_state = Lwt_result_syntax.return) (Ethereum_types.Qty number) =

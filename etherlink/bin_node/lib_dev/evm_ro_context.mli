@@ -13,6 +13,7 @@ type t = {
   smart_rollup_address : Tezos_crypto.Hashed.Smart_rollup_address.t;
   index : Irmin_context.ro_index;
   finalized_view : bool;
+  wasm_runtime : bool;
 }
 
 (** [load ~data_dir ~preimages ()] creates a new read-only handler on the
@@ -27,6 +28,7 @@ val load :
   preimages:string ->
   ?preimages_endpoint:Uri.t ->
   finalized_view:bool ->
+  wasm_runtime:bool ->
   unit ->
   t tzresult Lwt.t
 

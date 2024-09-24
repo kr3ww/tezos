@@ -57,6 +57,7 @@ type experimental_features = {
   node_transaction_validation : bool;
   block_storage_sqlite3 : bool;
   overwrite_simulation_tick_limit : bool;
+  next_wasm_runtime : bool;
 }
 
 type sequencer = {
