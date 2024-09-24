@@ -3,7 +3,7 @@ extern crate dsn_integration_tests;
 use chrono::DateTime;
 use dsn_core::{
     hex_string::HexString,
-    types::{BlockHash, DelayedTransactionHash, Proposal, Transaction},
+    types::{BlockHash, DelayedTransactionHash, Preblock, Proposal, Transaction},
 };
 use dsn_integration_tests::node::RpcNode;
 use dsn_sequencer::sequencer_blueprint::SequencerBlueprint;
@@ -56,14 +56,6 @@ async fn test_sequencer_accepts_proposals_and_returns_blueprints() {
     let mut stream = blueprint_stream.bytes_stream();
     let frame = stream.next().await.unwrap().unwrap();
 
-    let blueprint: SequencerBlueprint = serde_json::from_slice(&frame).unwrap();
-    assert_eq!(
-        SequencerBlueprint {
-            signatures: vec![Signature([1; 65])],
-            bundle_content_bytes: vec![vec![1, 2, 3], vec![4, 5, 6], vec![7, 8, 9]],
-            delayed_transaction_hashes: vec![DelayedTransactionHash([1; 32])],
-            decrypted_transactions: vec![]
-        },
-        blueprint
-    );
+    let blueprint: Preblock = serde_json::from_slice(&frame).unwrap();
+    assert_eq!(proposal, blueprint.0);
 }

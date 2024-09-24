@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use dsn_core::types::{DelayedTransactionHash, Proposal};
+use dsn_core::types::{DelayedTransactionHash, Preblock, Proposal};
 use dsn_types::{
     attested_blueprint::AttestedBlueprint,
     signature::{public_key_to_h160, Signature},
@@ -86,7 +86,7 @@ pub async fn verify_attested_blueprint(
 
 pub struct SequencerRunner {
     rx_proposal: mpsc::Receiver<Proposal>,
-    tx_blueprints: broadcast::Sender<SequencerBlueprint>,
+    tx_blueprints: broadcast::Sender<Preblock>,
     rx_shutdown: broadcast::Receiver<()>,
     config: SequencerConfig,
 }
@@ -94,7 +94,7 @@ pub struct SequencerRunner {
 impl SequencerRunner {
     pub fn new(
         rx_proposal: mpsc::Receiver<Proposal>,
-        tx_blueprints: broadcast::Sender<SequencerBlueprint>,
+        tx_blueprints: broadcast::Sender<Preblock>,
         rx_shutdown: broadcast::Receiver<()>,
         config: SequencerConfig,
     ) -> Self {
@@ -115,13 +115,15 @@ impl SequencerRunner {
 
                     //TODO: Persist preblock once processed. Needed in the case of disconnections and catchup from EVM node is needed.
 
-                    let sequencer_blueprint = SequencerBlueprint {
-                        signatures: vec![Signature([1; 65])],
-                        bundle_content_bytes: vec![vec![1, 2, 3], vec![4, 5, 6], vec![7, 8, 9]],
-                        delayed_transaction_hashes: vec![DelayedTransactionHash([1; 32])],
-                        decrypted_transactions: vec![]
-                    };
-                    if let Err(_) = self.tx_blueprints.send(sequencer_blueprint) {
+                    // TODO: implement processing of proposal
+
+                    // let sequencer_blueprint = SequencerBlueprint {
+                    //     signatures: vec![Signature([1; 65])],
+                    //     bundle_content_bytes: vec![vec![1, 2, 3], vec![4, 5, 6], vec![7, 8, 9]],
+                    //     delayed_transaction_hashes: vec![DelayedTransactionHash([1; 32])],
+                    // };
+
+                    if let Err(_) = self.tx_blueprints.send(Preblock(proposal)) {
                         warn!("Cannot broadcast blueprint: is the sequencer shutting down?")
                     };
                     tokio::time::sleep(self.config.min_block_time).await;
