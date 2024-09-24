@@ -7,6 +7,7 @@ make check-opam-linting
 
 scripts/lint.sh --check-scripts
 scripts/lint.sh --check-rust-toolchain
+scripts/lint.sh --check-grafazos-format
 
 # Ensure that all unit tests are restricted to their opam package
 make lint-tests-pkg
