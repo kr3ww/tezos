@@ -168,7 +168,6 @@ pub fn run_fa_deposit(
         Config::shanghai(),
         *caller,
         deposit,
-        100_000_000_000,
         None,
         gas_limit,
     )
@@ -398,7 +397,6 @@ pub fn fa_bridge_precompile_call_withdraw(
         &block,
         &config,
         &precompiles,
-        1_000_000_000,
         U256::from(21000),
         false,
         None,

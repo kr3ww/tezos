@@ -129,7 +129,6 @@ pub fn execute_fa_deposit<'a, Host: Runtime>(
     config: Config,
     caller: H160,
     deposit: &FaDeposit,
-    allocated_ticks: u64,
     tracer_input: Option<TracerInput>,
     gas_limit: u64,
 ) -> Result<ExecutionOutcome, EthereumError> {
@@ -142,7 +141,6 @@ pub fn execute_fa_deposit<'a, Host: Runtime>(
         block,
         &config,
         precompiles,
-        allocated_ticks,
         block.base_fee_per_gas(),
         // Warm-cold access only used for evaluation (for checking EVM compatibility), but not in production
         false,

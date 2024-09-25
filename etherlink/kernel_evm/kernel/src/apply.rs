@@ -453,7 +453,7 @@ fn apply_fa_deposit<Host: Runtime>(
     evm_account_storage: &mut EthereumAccountStorage,
     fa_deposit: &FaDeposit,
     block_constants: &BlockConstants,
-    allocated_ticks: u64,
+    _allocated_ticks: u64,
     transaction: &Transaction,
     tracer_input: Option<TracerInput>,
 ) -> Result<ExecutionResult<TransactionResult>, Error> {
@@ -468,7 +468,6 @@ fn apply_fa_deposit<Host: Runtime>(
         CONFIG,
         caller,
         fa_deposit,
-        allocated_ticks,
         tracer_input,
         FA_DEPOSIT_PROXY_GAS_LIMIT,
     )
