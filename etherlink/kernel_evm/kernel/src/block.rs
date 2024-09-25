@@ -175,7 +175,6 @@ fn compute<Host: Runtime>(
             &transaction,
             block_in_progress.index,
             evm_account_storage,
-            allocated_ticks,
             retriable,
             sequencer_pool_address,
             limits,

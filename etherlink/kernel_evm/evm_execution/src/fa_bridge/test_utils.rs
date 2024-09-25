@@ -83,7 +83,6 @@ pub fn deploy_mock_wrapper(
         U256::one(),
         U256::zero(),
         false,
-        1_000_000_000,
         false,
         false,
         None,
