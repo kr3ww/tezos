@@ -7,14 +7,11 @@
 // SPDX-License-Identifier: MIT
 
 use ethereum::Log;
-use std::collections::BTreeMap;
-
-use dsn_types::threshold_encryption_payload::ThresholdEncryptionPayload;
 use evm_execution::account_storage::{EthereumAccount, EthereumAccountStorage};
 use evm_execution::fa_bridge::deposit::FaDeposit;
 use evm_execution::fa_bridge::{execute_fa_deposit, FA_DEPOSIT_PROXY_GAS_LIMIT};
 use evm_execution::handler::{
-    self, ExecutionOutcome, ExecutionResult as ExecutionOutcomeResult, RouterInterface,
+    ExecutionOutcome, ExecutionResult as ExecutionOutcomeResult, RouterInterface,
 };
 use evm_execution::precompiles::{self, PrecompileBTreeMap};
 use evm_execution::run_transaction;
@@ -53,7 +50,6 @@ impl Transaction {
             }) => Some(proxy.unwrap_or(*receiver)),
             TransactionContent::Ethereum(transaction)
             | TransactionContent::EthereumDelayed(transaction) => transaction.to,
-            TransactionContent::BundledTransaction(_) => Some(H160::zero()),
         }
     }
 
@@ -64,7 +60,6 @@ impl Transaction {
             | TransactionContent::EthereumDelayed(transaction) => {
                 transaction.data.clone()
             }
-            TransactionContent::BundledTransaction(_) => vec![],
         }
     }
 
@@ -74,7 +69,6 @@ impl Transaction {
             &TransactionContent::FaDeposit(_) => U256::zero(),
             TransactionContent::Ethereum(transaction)
             | TransactionContent::EthereumDelayed(transaction) => transaction.value,
-            TransactionContent::BundledTransaction(_) => U256::zero(),
         }
     }
 
@@ -83,7 +77,6 @@ impl Transaction {
             TransactionContent::Deposit(_) | TransactionContent::FaDeposit(_) => 0,
             TransactionContent::Ethereum(transaction)
             | TransactionContent::EthereumDelayed(transaction) => transaction.nonce,
-            TransactionContent::BundledTransaction(_) => 0,
         }
     }
 
@@ -94,7 +87,6 @@ impl Transaction {
             | TransactionContent::EthereumDelayed(transaction) => {
                 transaction.signature.clone()
             }
-            TransactionContent::BundledTransaction(_) => None,
         }
     }
 }
@@ -168,7 +160,6 @@ fn make_object_info(
         TransactionContent::Deposit(_) | TransactionContent::FaDeposit(_) => {
             (fee_updates.overall_gas_used, fee_updates.overall_gas_price)
         }
-        TransactionContent::BundledTransaction(_) => (U256::zero(), U256::zero()),
     };
 
     Ok(TransactionObjectInfo {
@@ -219,12 +210,6 @@ fn is_valid_ethereum_transaction_common<Host: Runtime>(
     is_delayed: bool,
     limits: &Limits,
 ) -> Result<Validity, Error> {
-    log!(host, Debug, "in is_valid_ethereum_transaction_common");
-    log!(
-        host,
-        Debug,
-        "------------------ In is_valid_ethereum_transaction_common ------------------\n"
-    );
     // Chain id is correct.
     if transaction.chain_id.is_some()
         && Some(block_constant.chain_id) != transaction.chain_id
@@ -285,12 +270,9 @@ fn is_valid_ethereum_transaction_common<Host: Runtime>(
     }
 
     // check that enough gas is provided to cover fees
-    let Ok(gas_limit) = tx_execution_gas_limit(
-        transaction,
-        &block_constant.block_fees,
-        is_delayed,
-        false,
-    ) else {
+    let Ok(gas_limit) =
+        tx_execution_gas_limit(transaction, &block_constant.block_fees, is_delayed)
+    else {
         log!(host, Benchmarking, "Transaction status: ERROR_GAS_FEE.");
         return Ok(Validity::InvalidNotEnoughGasForFees);
     };
@@ -329,63 +311,6 @@ fn log_transaction_type<Host: Runtime>(host: &Host, to: Option<H160>, data: &[u8
 }
 
 #[allow(clippy::too_many_arguments)]
-fn slash<Host: Runtime>(
-    host: &mut Host,
-    block_constants: &BlockConstants,
-    precompiles: &PrecompileBTreeMap<Host>,
-    evm_account_storage: &mut EthereumAccountStorage,
-    transaction: &EthereumTransactionCommon,
-    allocated_ticks: u64,
-    _retriable: bool,
-    is_delayed: bool,
-    limits: &Limits,
-    tracer_input: Option<TracerInput>,
-) {
-    let effective_gas_price = block_constants.base_fee_per_gas();
-    let caller = match is_valid_ethereum_transaction_common(
-        host,
-        evm_account_storage,
-        transaction,
-        block_constants,
-        effective_gas_price,
-        is_delayed,
-        limits,
-    ) {
-        Ok(Validity::Valid(caller, _gas_limit)) => caller,
-        _reason => {
-            log!(host, Benchmarking, "Transaction type: INVALID");
-            return;
-        }
-    };
-
-    let gas_limit = transaction.gas_limit_with_fees();
-
-    let to = transaction.to;
-    let call_data = transaction.data.clone();
-    log_transaction_type(host, to, &call_data);
-
-    let mut handler = handler::EvmHandler::<'_, Host>::new(
-        host,
-        evm_account_storage,
-        caller,
-        block_constants,
-        &CONFIG,
-        precompiles,
-        allocated_ticks,
-        effective_gas_price,
-        false,
-        tracer_input,
-    );
-
-    match handler.pre_pay_transactions(caller, Some(gas_limit), effective_gas_price) {
-        Ok(_) => {}
-        Err(_) => {
-            log!(host, Debug, "Slashing failed");
-        }
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
 fn apply_ethereum_transaction_common<Host: Runtime>(
     host: &mut Host,
     block_constants: &BlockConstants,
@@ -398,7 +323,8 @@ fn apply_ethereum_transaction_common<Host: Runtime>(
     limits: &Limits,
     tracer_input: Option<TracerInput>,
 ) -> Result<ExecutionResult<TransactionResult>, anyhow::Error> {
-    log!(host, Debug, "in apply eth commin tx");
+    log!(host, Debug, "in apply_ethereum_transaction_common");
+    log!(host, Info, "in apply_ethereum_transaction_common");
     let effective_gas_price = block_constants.base_fee_per_gas();
     let (caller, gas_limit) = match is_valid_ethereum_transaction_common(
         host,
@@ -444,11 +370,18 @@ fn apply_ethereum_transaction_common<Host: Runtime>(
         }
     };
 
+
     let (gas_used, estimated_ticks_used, out_of_ticks) = match &execution_outcome {
         Some(execution_outcome) => {
             log!(
                 host,
-                Benchmarking,
+                Info,
+                "Transaction status: OK_{}.",
+                execution_outcome.is_success()
+            );
+            log!(
+                host,
+                Debug,
                 "Transaction status: OK_{}.",
                 execution_outcome.is_success()
             );
@@ -459,10 +392,12 @@ fn apply_ethereum_transaction_common<Host: Runtime>(
             )
         }
         None => {
-            log!(host, Benchmarking, "Transaction status: OK_UNKNOWN.");
+            log!(host, Info, "Transaction status: OK_UNKNOWN.");
+            log!(host, Debug, "Transaction status: OK_UNKNOWN.");
             (U256::zero(), 0, false)
         }
     };
+
 
     let transaction_result = TransactionResult {
         caller,
@@ -471,6 +406,7 @@ fn apply_ethereum_transaction_common<Host: Runtime>(
         estimated_ticks_used,
     };
 
+    
     if out_of_ticks && retriable {
         Ok(ExecutionResult::Retriable(transaction_result))
     } else {
@@ -588,160 +524,6 @@ fn apply_fa_deposit<Host: Runtime>(
     }))
 }
 
-#[allow(clippy::too_many_arguments)]
-fn apply_invalid_bundle<Host: Runtime>(
-    host: &mut Host,
-    original_transaction: EthereumTransactionCommon,
-    block_constants: &BlockConstants,
-    precompiles: &PrecompileBTreeMap<Host>,
-    evm_account_storage: &mut EthereumAccountStorage,
-    allocated_ticks: u64,
-    retriable: bool,
-    is_delayed: bool,
-    limits: &Limits,
-    tracer_input: Option<TracerInput>,
-    caller: H160,
-    misbehaving_parties: Vec<H160>,
-) -> Result<ExecutionResult<TransactionResult>, anyhow::Error> {
-    if misbehaving_parties.contains(&caller) {
-        slash(
-            host,
-            block_constants,
-            precompiles,
-            evm_account_storage,
-            &original_transaction,
-            allocated_ticks,
-            retriable,
-            is_delayed,
-            limits,
-            tracer_input,
-        );
-    }
-    Ok(ExecutionResult::Invalid)
-}
-
-#[allow(clippy::too_many_arguments)]
-fn apply_valid_bundle<Host: Runtime>(
-    host: &mut Host,
-    block_constants: &BlockConstants,
-    precompiles: &PrecompileBTreeMap<Host>,
-    evm_account_storage: &mut EthereumAccountStorage,
-    allocated_ticks: u64,
-    retriable: bool,
-    is_delayed: bool,
-    limits: &Limits,
-    tracer_input: Option<TracerInput>,
-    caller: H160,
-    transactions: Vec<EthereumTransactionCommon>,
-) -> Result<ExecutionResult<TransactionResult>, anyhow::Error> {
-    let mut gas_used = U256::zero();
-    let mut estimated_ticks_used = 0u64;
-    for transaction in transactions {
-        let result = apply_ethereum_transaction_common(
-            host,
-            block_constants,
-            precompiles,
-            evm_account_storage,
-            &transaction,
-            allocated_ticks,
-            retriable,
-            is_delayed,
-            limits,
-            tracer_input,
-        );
-
-        if let Ok(ExecutionResult::Valid(transaction_result)) = result {
-            gas_used = gas_used
-                .checked_add(transaction_result.gas_used)
-                .unwrap_or_default();
-            estimated_ticks_used += transaction_result.estimated_ticks_used;
-        }
-    }
-
-    Ok(ExecutionResult::Valid(TransactionResult {
-        caller,
-        gas_used,
-        estimated_ticks_used,
-        execution_outcome: None,
-    }))
-}
-
-#[allow(clippy::too_many_arguments)]
-fn apply_bundled_transaction<Host: Runtime>(
-    host: &mut Host,
-    threshold_encryption_payload: &ThresholdEncryptionPayload,
-    block_constants: &BlockConstants,
-    precompiles: &PrecompileBTreeMap<Host>,
-    evm_account_storage: &mut EthereumAccountStorage,
-    allocated_ticks: u64,
-    retriable: bool,
-    is_delayed: bool,
-    limits: &Limits,
-    tracer_input: Option<TracerInput>,
-) -> Result<ExecutionResult<TransactionResult>, anyhow::Error> {
-    let keyholder_keyshare_map = BTreeMap::new(); // TODO: this map needs to be retrived
-    let verification_result =
-        threshold_encryption_payload.verify_bundle(keyholder_keyshare_map);
-    let caller = threshold_encryption_payload
-        .original_transaction
-        .caller()
-        .unwrap_or_default();
-    if !threshold_encryption_payload
-        .bundle_content
-        .decrypted_transations
-        .is_empty()
-    {
-        if verification_result.is_valid {
-            apply_valid_bundle(
-                host,
-                block_constants,
-                precompiles,
-                evm_account_storage,
-                allocated_ticks,
-                retriable,
-                is_delayed,
-                limits,
-                tracer_input,
-                caller,
-                threshold_encryption_payload
-                    .bundle_content
-                    .decrypted_transations
-                    .to_vec(),
-            )
-        } else {
-            apply_invalid_bundle(
-                host,
-                threshold_encryption_payload.original_transaction.clone(),
-                block_constants,
-                precompiles,
-                evm_account_storage,
-                allocated_ticks,
-                retriable,
-                is_delayed,
-                limits,
-                tracer_input,
-                caller,
-                verification_result.misbehaving_parties,
-            )
-        }
-    } else {
-        apply_invalid_bundle(
-            host,
-            threshold_encryption_payload.original_transaction.clone(),
-            block_constants,
-            precompiles,
-            evm_account_storage,
-            allocated_ticks,
-            retriable,
-            is_delayed,
-            limits,
-            tracer_input,
-            caller,
-            verification_result.misbehaving_parties,
-        )
-    }
-}
-
 pub const WITHDRAWAL_OUTBOX_QUEUE: RefPath =
     RefPath::assert_from(b"/evm/world_state/__outbox_queue");
 
@@ -841,10 +623,9 @@ pub fn apply_transaction<Host: Runtime>(
     limits: &Limits,
     tracer_input: Option<TracerInput>,
 ) -> Result<ExecutionResult<ExecutionInfo>, anyhow::Error> {
+    log!(host, Debug, "in apply_transaction");
+    log!(host, Info, "in apply_transaction");
     let tracer_input = get_tracer_configuration(H256(transaction.tx_hash), tracer_input);
-    log!(host, Info, "apply ransaction");
-    log!(host, Debug, "apply ransaction");
-
     let apply_result = match &transaction.content {
         TransactionContent::Ethereum(tx) => apply_ethereum_transaction_common(
             host,
@@ -892,22 +673,6 @@ pub fn apply_transaction<Host: Runtime>(
                 tracer_input,
             )?
         }
-        TransactionContent::BundledTransaction(threshold_encryption_payload) => {
-            log!(host, Info, "saw BundledTransaction");
-            log!(host, Debug, "saw BundledTransaction");
-            apply_bundled_transaction(
-                host,
-                threshold_encryption_payload,
-                block_constants,
-                precompiles,
-                evm_account_storage,
-                allocated_ticks,
-                retriable,
-                false,
-                limits,
-                tracer_input,
-            )?
-        }
     };
 
     match apply_result {
@@ -947,13 +712,9 @@ pub fn apply_transaction<Host: Runtime>(
 
 #[cfg(test)]
 mod tests {
-    use std::{u64, vec};
 
     use crate::{apply::Validity, configuration::Limits, fees::gas_for_fees};
-    use evm_execution::{
-        account_storage::{account_path, init_account_storage, EthereumAccountStorage},
-        precompiles,
-    };
+    use evm_execution::account_storage::{account_path, EthereumAccountStorage};
     use primitive_types::{H160, U256};
     use tezos_ethereum::{
         block::{BlockConstants, BlockFees},
@@ -963,7 +724,7 @@ mod tests {
     use tezos_evm_runtime::runtime::MockKernelHost;
     use tezos_smart_rollup_encoding::timestamp::Timestamp;
 
-    use super::{is_valid_ethereum_transaction_common, slash};
+    use super::is_valid_ethereum_transaction_common;
 
     const CHAIN_ID: u32 = 1337;
 
@@ -1306,71 +1067,5 @@ mod tests {
             ),
             "Transaction should have been accepted through delayed inbox"
         );
-    }
-
-    #[test]
-    fn test_slashing() {
-        let mut mock_runtime = MockKernelHost::default();
-        let block_constants = mock_block_constants();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
-        let mut evm_account_storage = init_account_storage().unwrap();
-
-        let gas_limit = 100000000000;
-
-        // private key 0xcb9db6b5878db2fa20586e23b7f7b51c22a7c6ed0530daafc2615b116f170cd3
-        // from 0xd9e5c94a12f78a96640757ac97ba0c257e8aa262
-        // "nonce": 1,
-        // "gasPrice": 30000000000,
-        // "gasLimit": "0x100000",
-        // "to": "0x4e1b2c985d729ae6e05ef7974013eeb48f394449",
-        // "value": 1000000000,
-        // "data": "",
-        // "chainId": 1337,
-
-        let mut transaction = EthereumTransactionCommon::new(
-            TransactionType::Legacy,
-            Some(U256::from(1337)),
-            0,
-            U256::zero(),
-            U256::from(21000),
-            gas_limit,
-            Some(address_from_str("4e1b2c985d729ae6e05ef7974013eeb48f394449")),
-            U256::from(1000000000u64),
-            vec![],
-            vec![],
-            None,
-        );
-        transaction = resign(transaction);
-
-        let caller = transaction.caller().unwrap();
-
-        let mut account = evm_account_storage
-            .get_or_create(&mock_runtime, &account_path(&caller).unwrap())
-            .unwrap();
-
-        account.set_balance(&mut mock_runtime, U256::MAX).unwrap();
-
-        slash(
-            &mut mock_runtime,
-            &block_constants,
-            &precompiles,
-            &mut evm_account_storage,
-            &transaction,
-            u64::MAX,
-            false,
-            false,
-            &Limits {
-                maximum_allowed_ticks: u64::MAX,
-                maximum_gas_limit: u64::MAX,
-            },
-            None,
-        );
-
-        let balance = account.balance(&mock_runtime).unwrap();
-
-        assert_eq!(
-            U256::MAX - balance,
-            U256::from(gas_limit) * block_constants.base_fee_per_gas()
-        )
     }
 }

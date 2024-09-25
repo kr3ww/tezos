@@ -60,7 +60,7 @@ pub fn store_current(host: &mut impl Runtime, block: &L2Block) -> anyhow::Result
     log!(
         host,
         Info,
-        "Storig block {} at {} containing {} transaction(s) for {} gas used.",
+        "Storing block {} at {} containing {} transaction(s) for {} gas used.",
         block.number,
         block.timestamp,
         block.transactions.len(),

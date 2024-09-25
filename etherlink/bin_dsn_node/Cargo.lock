@@ -4645,7 +4645,6 @@ name = "tezos_ethereum"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "blstrs",
  "bytes",
  "ethbloom",
  "ethereum",
