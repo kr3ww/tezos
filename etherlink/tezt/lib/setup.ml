@@ -321,7 +321,7 @@ let setup_sequencer ?block_storage_sqlite3 ?sequencer_rpc_port
       ~source_private_key:Eth_account.bootstrap_accounts.(0).private_key
       ~to_public_key:"0x93a831bb4d09873b2dc49eccfe74dd63b16ddd7c"
       ~value:(Wei.of_string "50053766000000000")
-      ~gas_limit:(Z.of_string_base 10 "20000000")
+      ~gas_limit:(Z.of_string_base 10 "30000000")
       ~endpoint:(Evm_node.endpoint sequencer)
       ()
   in

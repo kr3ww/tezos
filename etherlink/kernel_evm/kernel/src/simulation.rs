@@ -520,6 +520,17 @@ impl TxValidation {
             "------------------ In Validation ------------------\n"
         );
 
+        log!(
+            host,
+            Info,
+            "------------------ In Validation ------------------\n"
+        );
+        log!(
+            host,
+            Debug,
+            "------------------ In Validation ------------------\n"
+        );
+
         let chain_id = retrieve_chain_id(host)?;
         let block_fees = retrieve_block_fees(host)?;
         let coinbase = read_sequencer_pool_address(host).unwrap_or_default();
@@ -567,6 +578,12 @@ impl TxValidation {
             transaction.to == Some(H160::from_str(BUNDLER_ADDRESS).unwrap());
         tezos_smart_rollup_debug::debug_msg!(
             host,
+            "------------------ IS BUNDLED TX = {} ------------------\n",
+            is_bundled_tx
+        );
+        log!(
+            host,
+            Info,
             "------------------ IS BUNDLED TX = {} ------------------\n",
             is_bundled_tx
         );

@@ -144,7 +144,10 @@ pub fn stage_one<Host: Runtime>(
 ) -> Result<StageOneStatus, anyhow::Error> {
     log!(host, Debug, "Entering stage one.");
     log!(host, Debug, "Configuration: {}", configuration);
-
+    tezos_smart_rollup_debug::debug_msg!(
+        host,
+        "------------------ Entering stage 1 ------------------\n"
+    );
     fetch_blueprints(host, smart_rollup_address, configuration)
 }
 

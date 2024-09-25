@@ -215,6 +215,12 @@ fn is_valid_ethereum_transaction_common<Host: Runtime>(
     is_delayed: bool,
     limits: &Limits,
 ) -> Result<Validity, Error> {
+    log!(host, Debug, "in is_valid_ethereum_transaction_common");
+    log!(
+        host,
+        Debug,
+        "------------------ In is_valid_ethereum_transaction_common ------------------\n"
+    );
     // Chain id is correct.
     if transaction.chain_id.is_some()
         && Some(block_constant.chain_id) != transaction.chain_id
@@ -829,6 +835,9 @@ pub fn apply_transaction<Host: Runtime>(
     tracer_input: Option<TracerInput>,
 ) -> Result<ExecutionResult<ExecutionInfo>, anyhow::Error> {
     let tracer_input = get_tracer_configuration(H256(transaction.tx_hash), tracer_input);
+    log!(host, Info, "apply ransaction");
+    log!(host, Debug, "apply ransaction");
+
     let apply_result = match &transaction.content {
         TransactionContent::Ethereum(tx) => apply_ethereum_transaction_common(
             host,
@@ -878,6 +887,8 @@ pub fn apply_transaction<Host: Runtime>(
             )?
         }
         TransactionContent::BundledTransaction(threshold_encryption_payload) => {
+            log!(host, Info, "saw BundledTransaction");
+            log!(host, Debug, "saw BundledTransaction");
             apply_bundled_transaction(
                 host,
                 threshold_encryption_payload,
