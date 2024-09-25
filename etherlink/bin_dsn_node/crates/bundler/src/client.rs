@@ -44,6 +44,7 @@ impl BundlerClient {
         // Bundler runner will make sure the encrypted transaction is applied and re-send it
         // in case there's a problem with nonce or others.
 
+        println!("got tx {:?}", raw_transaction);
         // TODO sanity checks on tx contents?
         let tx = ethers::types::Transaction::decode(&Rlp::new(raw_transaction))?;
 
@@ -63,7 +64,7 @@ impl BundlerClient {
             .from(self.address)
             .data(encoded)
             .gas_price(1_000_000_000u64) // Set the gas price in wei (1 Gwei)
-            .gas(tx.gas + 30_000_000); // cover bad bundle (conservative estimate)
+            .gas(tx.gas + 20_000_000); // cover bad bundle (conservative estimate)
 
         let tx_sig = self.wallet.sign_transaction(&tx.clone().into()).await?;
 
@@ -71,9 +72,9 @@ impl BundlerClient {
         // TODO do we need to prepend tx by EIP tx format?
         //const EIP1559_TX_ID: u8 = 2;
         //signed_tx_bytes.insert(0, EIP1559_TX_ID);
-
+        println!("encrypted tx {:?}", signed_tx_bytes.clone());
         let res = self.client.send_raw_transaction(signed_tx_bytes).await?;
-
+        
         Ok(res.tx_hash().0)
     }
 }
