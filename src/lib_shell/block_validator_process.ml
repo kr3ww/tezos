@@ -50,7 +50,7 @@ module type S = sig
   val close : t -> unit Lwt.t
 
   val apply_block :
-    ?override_protocol:Protocol_hash.t ->
+    ?override_protocol:Protocol_hash.t * Protocol_hash.t list ->
     simulate:bool ->
     ?should_validate:bool ->
     t ->

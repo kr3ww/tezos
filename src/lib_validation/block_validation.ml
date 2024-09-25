@@ -1474,14 +1474,29 @@ let recompute_metadata ~chain_id ~predecessor_block_header ~predecessor_context
       tzfail (System_error {errno = Unix.error_message errno; fn; msg})
   | (Ok _ | Error _) as res -> Lwt.return res
 
-let validate ~chain_id ~predecessor_block_header ~predecessor_block_hash
-    ~predecessor_context ~predecessor_resulting_context_hash ~cache block_header
-    operations =
+let validate ?override_protocol ~chain_id ~predecessor_block_header
+    ~predecessor_block_hash ~predecessor_context
+    ~predecessor_resulting_context_hash ~cache block_header operations =
   let open Lwt_result_syntax in
   let block_hash = Block_header.hash block_header in
   let*! pred_protocol_hash = Context_ops.get_protocol predecessor_context in
   let* (module Proto) =
     Protocol_plugin.proto_with_validation_plugin ~block_hash pred_protocol_hash
+  in
+  let* (module Proto) =
+    match override_protocol with
+    | None ->
+        Protocol_plugin.proto_with_validation_plugin
+          ~block_hash
+          pred_protocol_hash
+    | Some (override_protocol_hash, _transitions) ->
+        Format.printf
+          "Override protocol for validation using %a@."
+          Protocol_hash.pp
+          override_protocol_hash ;
+        Protocol_plugin.proto_with_validation_plugin
+          ~block_hash
+          override_protocol_hash
   in
   let module Block_validation = Make (Proto) in
   Block_validation.validate
@@ -1509,24 +1524,73 @@ let apply ?override_protocol ?simulate ?cached_result ?(should_validate = true)
     } ~cache block_hash block_header operations =
   let open Lwt_result_syntax in
   let*! pred_protocol_hash = Context_ops.get_protocol predecessor_context in
+  let* (module Non_Overrided_Proto) =
+    Protocol_plugin.proto_with_validation_plugin ~block_hash pred_protocol_hash
+  in
   let* (module Proto) =
     match override_protocol with
     | None ->
         Protocol_plugin.proto_with_validation_plugin
           ~block_hash
           pred_protocol_hash
-    | Some override_protocol_hash ->
+    | Some (override_protocol_hash, _transitions) ->
         Format.printf
-          "Override protocol using %a@."
+          "Override protocol before application using %a@."
           Protocol_hash.pp
           override_protocol_hash ;
         Protocol_plugin.proto_with_validation_plugin
           ~block_hash
           override_protocol_hash
   in
+  let module Block_validation = Make (Proto) in
+  let* predecessor_context =
+    match override_protocol with
+    | Some (_new_proto_hash, transitions) ->
+        let module Block_validation = Make (Non_Overrided_Proto) in
+        let* block_header =
+          Block_validation.parse_block_header block_hash block_header
+        in
+        let predecessor_validation_result :
+            Tezos_protocol_environment.validation_result =
+          {
+            context = predecessor_context;
+            fitness = block_header.shell.fitness;
+            message = None;
+            max_operations_ttl = 0;
+            last_finalized_block_level = 0l;
+            last_preserved_block_level = 0l;
+          }
+        in
+        Format.printf
+          "block_validation.apply: protocol upgrades %a @."
+          (Format.pp_print_list Protocol_hash.pp)
+          transitions ;
+        let* upgraded_validation_result =
+          List.fold_left_es
+            (fun validation_result new_proto_hash ->
+              Format.printf
+                "block_validation.apply: MAY INIT WITH OVERIDED PROTOCOL %a@."
+                Protocol_hash.pp
+                new_proto_hash ;
+              let* validation_result, _, _ =
+                Block_validation.may_init_new_protocol
+                  chain_id
+                  new_proto_hash
+                  block_header
+                  block_hash
+                  validation_result
+              in
+              return validation_result)
+            predecessor_validation_result
+            transitions
+        in
+        return upgraded_validation_result.context
+    | None -> return predecessor_context
+  in
   let* () =
     if should_validate && Proto.(compare environment_version V7 >= 0) then
       validate
+        ?override_protocol
         ~chain_id
         ~predecessor_block_header
         ~predecessor_block_hash:block_header.Block_header.shell.predecessor
@@ -1537,9 +1601,6 @@ let apply ?override_protocol ?simulate ?cached_result ?(should_validate = true)
         operations
     else return_unit
   in
-  let module Block_validation = Make (Proto) in
-  (* TODO: in case of protocol override, migrate predecessor context see
-     may_init_... in ??? *)
   Block_validation.apply
     ?simulate
     ?cached_result
