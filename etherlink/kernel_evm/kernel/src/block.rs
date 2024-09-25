@@ -17,7 +17,6 @@ use crate::error::Error;
 use crate::event::Event;
 use crate::inbox::Transaction;
 use crate::storage;
-use crate::tick_model::estimate_remaining_ticks_for_transaction_execution;
 use crate::upgrade;
 use crate::upgrade::KernelUpgrade;
 use crate::Configuration;
@@ -126,13 +125,6 @@ fn compute<Host: Runtime>(
         let data_size: u64 = transaction.data_size();
 
         log!(host, Benchmarking, "Transaction data size: {}", data_size);
-        // This will be removed in a later merge request, as the ticks won't be used anymore
-        // The current number of ticks remaining for the current `kernel_run` is allocated for the transaction.
-        let allocated_ticks = estimate_remaining_ticks_for_transaction_execution(
-            limits.maximum_allowed_ticks,
-            block_in_progress.estimated_ticks_in_run,
-            data_size,
-        );
 
         let retriable = !is_first_transaction || !is_first_block_of_reboot;
 
@@ -175,7 +167,6 @@ fn compute<Host: Runtime>(
             &transaction,
             block_in_progress.index,
             evm_account_storage,
-            allocated_ticks,
             retriable,
             sequencer_pool_address,
             tracer_input,

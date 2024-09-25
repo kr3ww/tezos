@@ -16,8 +16,7 @@ use crate::tick_model::constants::MAXIMUM_GAS_LIMIT;
 use crate::{error::Error, error::StorageError, storage};
 
 use crate::{
-    current_timestamp, parsable, parsing, retrieve_block_fees, retrieve_chain_id,
-    tick_model, CONFIG,
+    current_timestamp, parsable, parsing, retrieve_block_fees, retrieve_chain_id, CONFIG,
 };
 
 use evm_execution::account_storage::account_path;
@@ -440,14 +439,6 @@ impl Evaluation {
         };
 
         let precompiles = precompiles::precompile_set::<Host>(enable_fa_withdrawals);
-        let tx_data_size = self.data.len() as u64;
-        let limits = fetch_limits(host);
-        let allocated_ticks =
-            tick_model::estimate_remaining_ticks_for_transaction_execution(
-                limits.maximum_allowed_ticks,
-                0,
-                tx_data_size,
-            );
 
         let gas_price = if let Some(gas_price) = self.gas_price {
             U256::from(gas_price)
@@ -470,7 +461,6 @@ impl Evaluation {
             gas_price,
             self.value.unwrap_or_default(),
             false,
-            allocated_ticks,
             false,
             false,
             tracer_input,
@@ -545,14 +535,7 @@ impl TxValidation {
         let mut evm_account_storage = account_storage::init_account_storage()
             .map_err(|_| Error::Storage(StorageError::AccountInitialisation))?;
         let precompiles = precompiles::precompile_set::<Host>(enable_fa_withdrawals);
-        let tx_data_size = transaction.data.len() as u64;
         let limits = fetch_limits(host);
-        let allocated_ticks =
-            tick_model::estimate_remaining_ticks_for_transaction_execution(
-                limits.maximum_allowed_ticks,
-                0,
-                tx_data_size,
-            );
 
         let Ok(gas_limit) = tx_execution_gas_limit(transaction, &block_fees, false)
         else {
@@ -576,7 +559,6 @@ impl TxValidation {
             block_fees.base_fee_per_gas(),
             transaction.value,
             true,
-            allocated_ticks,
             false,
             false,
             None,
@@ -890,8 +872,6 @@ mod tests {
     // call: get (public view)
     const STORAGE_CONTRACT_CALL_GET: &str = "6d4ce63c";
 
-    const DUMMY_ALLOCATED_TICKS: u64 = 1_000_000_000;
-
     fn create_contract<Host>(host: &mut Host) -> H160
     where
         Host: Runtime,
@@ -936,7 +916,6 @@ mod tests {
             gas_price,
             transaction_value,
             false,
-            DUMMY_ALLOCATED_TICKS,
             false,
             false,
             None,
