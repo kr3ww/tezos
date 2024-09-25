@@ -1,7 +1,8 @@
-use std::time::Duration;
+use std::{str::FromStr, time::Duration};
 
 use dsn_core::types::Proposal;
 use dsn_types::{attested_blueprint::AttestedBlueprint, signature::Signature};
+use ethers::types::H160;
 use libsecp256k1::SecretKey;
 use rlp::{DecoderError, Rlp};
 use sha3::{Digest, Keccak256};
@@ -26,21 +27,35 @@ impl MockKeyholder {
         let mut decryption_shares = vec![];
         for tx in &proposal.transactions {
             if let Ok(transaction) = EthereumTransactionCommon::try_from(tx.0.as_slice()) {
-                let rlp = Rlp::new(&transaction.data[32..]);
-                let encrypted_payload_result: Result<EncryptedPayload, DecoderError> = rlp.as_val();
-                if let Ok(encrypted_payload) = encrypted_payload_result {
-                    let uhw_result = encrypted_payload.ciphertext.verify_decode();
-                    if let Ok(uhw) = uhw_result {
-                        let decryption_share =
-                            DecryptionShare::create(&uhw, &self.secret_key_share);
-                        decryption_shares.push(decryption_share);
+                let from = transaction.to.unwrap();
+                if !from.eq(&H160::from_str("0x93a831bb4d09873b2dc49eccfe74dd63b16ddd7c").unwrap())
+                {
+                    println!("not to bundler");
+                    return None;
+                }
+                if transaction.data.len() >= 32 {
+                    let rlp = Rlp::new(&transaction.data[32..]);
+                    let encrypted_payload_result: Result<EncryptedPayload, DecoderError> =
+                        rlp.as_val();
+                    if let Ok(encrypted_payload) = encrypted_payload_result {
+                        let uhw_result = encrypted_payload.ciphertext.verify_decode();
+                        if let Ok(uhw) = uhw_result {
+                            let decryption_share =
+                                DecryptionShare::create(&uhw, &self.secret_key_share);
+                            decryption_shares.push(decryption_share);
+                        } else {
+                            println!("DecryptionShare::create");
+                            return None;
+                        }
                     } else {
+                        println!("encrypted_payload_result");
                         return None;
                     }
                 } else {
                     return None;
                 }
             } else {
+                println!("EthereumTransactionCommon");
                 return None;
             }
         }
