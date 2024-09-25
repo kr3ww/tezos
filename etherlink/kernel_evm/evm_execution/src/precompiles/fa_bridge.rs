@@ -17,7 +17,6 @@ use tezos_evm_runtime::runtime::Runtime;
 
 use crate::{
     fa_bridge::{execute_fa_withdrawal, withdrawal::FaWithdrawal},
-    fail_if_too_much,
     handler::EvmHandler,
     EthereumError,
 };
@@ -91,7 +90,7 @@ pub fn fa_bridge_precompile<Host: Runtime>(
     // consumes more ticks than allowed.
     let estimated_ticks = FA_WITHDRAWAL_PRECOMPILE_TICKS_SLOPE * (input.len() as u64)
         + FA_WITHDRAWAL_PRECOMPILE_TICKS_INTERCEPT;
-    handler.estimated_ticks_used += fail_if_too_much!(estimated_ticks, handler);
+    handler.estimated_ticks_used += estimated_ticks;
 
     // We also record gas cost which consists of computation cost (1 gas unit per 1000 ticks)
     // and added FA withdrawal cost (spam prevention measure).
