@@ -6,5 +6,6 @@
 // new Extended one.
 
 pub trait WithGas {
+    fn executed_gas(&mut self) -> u64;
     fn add_execution_gas(&mut self, gas: u64);
 }

@@ -17,6 +17,7 @@ use crate::error::Error;
 use crate::event::Event;
 use crate::inbox::Transaction;
 use crate::storage;
+use crate::tick_model::estimate_remaining_ticks_for_transaction_execution;
 use crate::upgrade;
 use crate::upgrade::KernelUpgrade;
 use crate::Configuration;
@@ -35,7 +36,6 @@ use tezos_evm_runtime::runtime::Runtime;
 use tezos_evm_runtime::safe_storage::SafeStorage;
 use tezos_smart_rollup::outbox::OutboxQueue;
 use tezos_smart_rollup_host::path::{Path, RefPath};
-use tick_model::estimate_remaining_ticks_for_transaction_execution;
 
 use tezos_ethereum::block::BlockConstants;
 
@@ -94,6 +94,12 @@ fn on_invalid_transaction<Host: Runtime>(
     Ok(())
 }
 
+fn can_fit_in_reboot(limits: &Limits, used_gas_in_run: U256, tx_gas_limit: u64) -> bool {
+    // This is arbitrary, let's accept at most two big transactions per reboot
+    let max_gas_per_reboot = U256::from(limits.maximum_gas_limit * 2);
+    used_gas_in_run + U256::from(tx_gas_limit) <= max_gas_per_reboot
+}
+
 #[allow(clippy::too_many_arguments)]
 fn compute<Host: Runtime>(
     host: &mut Host,
@@ -120,6 +126,7 @@ fn compute<Host: Runtime>(
         let data_size: u64 = transaction.data_size();
 
         log!(host, Benchmarking, "Transaction data size: {}", data_size);
+        // This will be removed in a later merge request, as the ticks won't be used anymore
         // The current number of ticks remaining for the current `kernel_run` is allocated for the transaction.
         let allocated_ticks = estimate_remaining_ticks_for_transaction_execution(
             limits.maximum_allowed_ticks,
@@ -128,24 +135,19 @@ fn compute<Host: Runtime>(
         );
 
         let retriable = !is_first_transaction || !is_first_block_of_reboot;
-        if allocated_ticks == 0 {
-            if retriable {
-                log!(
-                    host,
-                    Debug,
-                    "There are not enough ticks left to try the\
-                    transaction, but it will be retried after reboot."
-                );
-                block_in_progress.repush_tx(transaction);
-            } else {
-                log!(
-                    host,
-                    Error,
-                    "Discarded a transaction because it couldn't\
-                    be allocated enough ticks even alone in a kernel run."
-                );
-            }
 
+        if !can_fit_in_reboot(
+            limits,
+            host.executed_gas().into(),
+            transaction.execution_gas_limit(&block_constants.block_fees)?,
+        ) {
+            log!(
+                host,
+                Debug,
+                "There are not enough gas left to try the\
+                    transaction, but it will be retried after reboot."
+            );
+            block_in_progress.repush_tx(transaction);
             return Ok(BlockComputationResult::RebootNeeded);
         }
 
