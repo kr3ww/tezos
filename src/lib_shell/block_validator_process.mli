@@ -80,6 +80,7 @@ val reconfigure_event_logging :
     will not be committed to disk. Set to false by default.
 *)
 val apply_block :
+  ?override_protocol:Protocol_hash.t ->
   ?simulate:bool ->
   ?should_validate:bool ->
   t ->

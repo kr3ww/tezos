@@ -50,6 +50,7 @@ type _ request =
       max_operations_ttl : int;
       should_validate : bool;
       simulate : bool;
+      override_protocol : Protocol_hash.t option;
     }
       -> Block_validation.result request
   | Preapply : {

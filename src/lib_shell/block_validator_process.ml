@@ -50,6 +50,7 @@ module type S = sig
   val close : t -> unit Lwt.t
 
   val apply_block :
+    ?override_protocol:Protocol_hash.t ->
     simulate:bool ->
     ?should_validate:bool ->
     t ->
@@ -278,8 +279,9 @@ module Internal_validator_process = struct
         operation_metadata_size_limit;
       }
 
-  let apply_block ~simulate ?(should_validate = true) validator chain_store
-      ~predecessor ~max_operations_ttl block_header operations =
+  let apply_block ?override_protocol ~simulate ?(should_validate = true)
+      validator chain_store ~predecessor ~max_operations_ttl block_header
+      operations =
     let open Lwt_result_syntax in
     let* env =
       make_apply_environment
@@ -306,6 +308,7 @@ module Internal_validator_process = struct
     in
     let* {result; cache} =
       Block_validation.apply
+        ?override_protocol
         ~simulate
         ?cached_result:validator.preapply_result
         ~should_validate
@@ -474,8 +477,9 @@ module External_validator_process = struct
 
   let kind = External_process
 
-  let apply_block ~simulate ?(should_validate = true) validator chain_store
-      ~predecessor ~max_operations_ttl block_header operations =
+  let apply_block ?override_protocol ~simulate ?(should_validate = true)
+      validator chain_store ~predecessor ~max_operations_ttl block_header
+      operations =
     let open Lwt_result_syntax in
     let chain_id = Store.Chain.chain_id chain_store in
     let predecessor_block_header = Store.Block.header predecessor in
@@ -501,6 +505,7 @@ module External_validator_process = struct
           max_operations_ttl;
           should_validate;
           simulate;
+          override_protocol;
         }
     in
     let* res, report = send_request validator request in
@@ -638,7 +643,7 @@ let reconfigure_event_logging (E {validator_process = (module VP); validator})
     config =
   VP.reconfigure_event_logging validator config
 
-let apply_block ?(simulate = false) ?(should_validate = true)
+let apply_block ?override_protocol ?(simulate = false) ?(should_validate = true)
     (E {validator_process = (module VP); validator}) chain_store ~predecessor
     header operations =
   let open Lwt_result_syntax in
@@ -665,6 +670,7 @@ let apply_block ?(simulate = false) ?(should_validate = true)
       operations
   in
   VP.apply_block
+    ?override_protocol
     ~simulate
     ~should_validate
     validator

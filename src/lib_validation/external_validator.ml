@@ -164,6 +164,7 @@ module Processing = struct
           max_operations_ttl;
           should_validate;
           simulate;
+          override_protocol;
         } ->
         () [@profiler.record "apply_block"] ;
         let*! block_application_result =
@@ -181,7 +182,11 @@ module Processing = struct
                       (Block_validator_errors.Failed_to_checkout_context
                          predecessor_resulting_context_hash))
           in
-          let*! protocol_hash = Context_ops.get_protocol predecessor_context in
+          let*! protocol_hash =
+            match override_protocol with
+            | None -> Context_ops.get_protocol predecessor_context
+            | Some hash -> Lwt.return hash
+          in
           let* () = load_protocol protocol_hash protocol_root in
           let env =
             {
@@ -205,6 +210,7 @@ module Processing = struct
           in
           with_retry_to_load_protocol protocol_root (fun () ->
               Block_validation.apply
+                ?override_protocol
                 ~simulate
                 ?cached_result
                 ~should_validate

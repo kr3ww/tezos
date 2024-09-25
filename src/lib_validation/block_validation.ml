@@ -1494,7 +1494,7 @@ let validate ~chain_id ~predecessor_block_header ~predecessor_block_hash
     ~block_header
     operations
 
-let apply ?simulate ?cached_result ?(should_validate = true)
+let apply ?override_protocol ?simulate ?cached_result ?(should_validate = true)
     {
       chain_id;
       user_activated_upgrades;
@@ -1510,7 +1510,15 @@ let apply ?simulate ?cached_result ?(should_validate = true)
   let open Lwt_result_syntax in
   let*! pred_protocol_hash = Context_ops.get_protocol predecessor_context in
   let* (module Proto) =
-    Protocol_plugin.proto_with_validation_plugin ~block_hash pred_protocol_hash
+    match override_protocol with
+    | None ->
+        Protocol_plugin.proto_with_validation_plugin
+          ~block_hash
+          pred_protocol_hash
+    | Some override_protocol_hash ->
+        Protocol_plugin.proto_with_validation_plugin
+          ~block_hash
+          override_protocol_hash
   in
   let* () =
     if should_validate && Proto.(compare environment_version V7 >= 0) then
@@ -1564,12 +1572,13 @@ let retry_with_force_loaded_cache ?(event = fun () -> Lwt.return_unit) ~cache f
       tzfail (System_error {errno = Unix.error_message errno; fn; msg})
   | (Ok _ | Error _) as res -> Lwt.return res
 
-let apply ?simulate ?cached_result ?should_validate apply_environment ~cache
-    block_header operations =
+let apply ?override_protocol ?simulate ?cached_result ?should_validate
+    apply_environment ~cache block_header operations =
   let block_hash = Block_header.hash block_header in
   let event () = Event.(emit inherited_inconsistent_cache_apply) block_hash in
   let f ~cache =
     apply
+      ?override_protocol
       ?simulate
       ?cached_result
       ?should_validate

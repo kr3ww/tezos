@@ -52,6 +52,7 @@ type _ request =
       max_operations_ttl : int;
       should_validate : bool;
       simulate : bool;
+      override_protocol : Protocol_hash.t option;
     }
       -> Block_validation.result request
   | Preapply : {
@@ -208,19 +209,23 @@ let case_apply tag =
   case
     tag
     ~title:"Apply"
-    (obj10
-       (req "chain_id" Chain_id.encoding)
-       (req "block_header" (dynamic_size Block_header.encoding))
-       (req "pred_header" (dynamic_size Block_header.encoding))
-       (opt "pred_block_metadata_hash" Block_metadata_hash.encoding)
-       (opt "pred_ops_metadata_hash" Operation_metadata_list_list_hash.encoding)
-       (req "predecessor_resulting_context_hash" Context_hash.encoding)
-       (req "max_operations_ttl" int31)
-       (req
-          "operations"
-          (list (list (dynamic_size Block_validation.operation_encoding))))
-       (req "should_validate" bool)
-       (req "simulate" bool))
+    (merge_objs
+       (obj10
+          (req "chain_id" Chain_id.encoding)
+          (req "block_header" (dynamic_size Block_header.encoding))
+          (req "pred_header" (dynamic_size Block_header.encoding))
+          (opt "pred_block_metadata_hash" Block_metadata_hash.encoding)
+          (opt
+             "pred_ops_metadata_hash"
+             Operation_metadata_list_list_hash.encoding)
+          (req "predecessor_resulting_context_hash" Context_hash.encoding)
+          (req "max_operations_ttl" int31)
+          (req
+             "operations"
+             (list (list (dynamic_size Block_validation.operation_encoding))))
+          (req "should_validate" bool)
+          (req "simulate" bool))
+       (obj1 (opt "override_protocol" Protocol_hash.encoding)))
     (function
       | Erequest
           (Apply
@@ -235,29 +240,32 @@ let case_apply tag =
               operations;
               should_validate;
               simulate;
+              override_protocol;
             }) ->
           Some
-            ( chain_id,
-              block_header,
-              predecessor_block_header,
-              predecessor_block_metadata_hash,
-              predecessor_ops_metadata_hash,
-              predecessor_resulting_context_hash,
-              max_operations_ttl,
-              operations,
-              should_validate,
-              simulate )
+            ( ( chain_id,
+                block_header,
+                predecessor_block_header,
+                predecessor_block_metadata_hash,
+                predecessor_ops_metadata_hash,
+                predecessor_resulting_context_hash,
+                max_operations_ttl,
+                operations,
+                should_validate,
+                simulate ),
+              override_protocol )
       | _ -> None)
-    (fun ( chain_id,
-           block_header,
-           predecessor_block_header,
-           predecessor_block_metadata_hash,
-           predecessor_ops_metadata_hash,
-           predecessor_resulting_context_hash,
-           max_operations_ttl,
-           operations,
-           should_validate,
-           simulate ) ->
+    (fun ( ( chain_id,
+             block_header,
+             predecessor_block_header,
+             predecessor_block_metadata_hash,
+             predecessor_ops_metadata_hash,
+             predecessor_resulting_context_hash,
+             max_operations_ttl,
+             operations,
+             should_validate,
+             simulate ),
+           override_protocol ) ->
       Erequest
         (Apply
            {
@@ -271,6 +279,7 @@ let case_apply tag =
              operations;
              should_validate;
              simulate;
+             override_protocol;
            }))
 
 let case_preapply tag =
