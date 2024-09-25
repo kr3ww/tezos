@@ -1,6 +1,6 @@
 use std::vec;
 
-use dsn_core::types::{DelayedTransactionHash, Proposal};
+use dsn_core::types::{DelayedTransactionHash, Proposal, Transaction};
 use dsn_types::{
     attested_blueprint::AttestedBlueprint, signature::Signature,
     threshold_encryption_payload::BundleContent,
@@ -18,6 +18,7 @@ pub struct SequencerBlueprint {
     pub signatures: Vec<Signature>,
     pub bundle_content_bytes: Vec<Vec<u8>>,
     pub delayed_transaction_hashes: Vec<DelayedTransactionHash>,
+    pub decrypted_transactions: Vec<Vec<u8>>,
 }
 
 impl SequencerBlueprint {
@@ -25,7 +26,6 @@ impl SequencerBlueprint {
         proposal: &Proposal,
         attested_blueprints: Vec<AttestedBlueprint>,
         dsh_list: Vec<Vec<DSH>>,
-        delayed_transaction_hashes: Vec<DelayedTransactionHash>,
     ) -> Option<Self> {
         let mut bundles: Vec<Vec<u8>> = vec![];
         let signatures: Vec<Signature> = attested_blueprints
@@ -34,6 +34,7 @@ impl SequencerBlueprint {
             .map(|bp| bp.signature)
             .collect();
         if dsh_list.len() >= 5 {
+            let mut decrypted_transactions: Vec<Vec<u8>> = vec![];
             for i in 0..proposal.transactions.len() {
                 let tx = &proposal.transactions[i];
                 let decryption_shares: Vec<DecryptionShare> = attested_blueprints
@@ -68,6 +69,12 @@ impl SequencerBlueprint {
                                 .collect::<Result<Vec<_>, _>>()
                                 .ok();
 
+                            if let Some(txs) = transactions.clone() {
+                                let mut transaction_bytes: Vec<Vec<u8>> =
+                                    txs.iter().map(|tx| tx.to_bytes()).collect();
+                                decrypted_transactions.append(&mut transaction_bytes);
+                            }
+
                             let mut stream = RlpStream::new();
                             stream.append(&BundleContent {
                                 decryption_shares,
@@ -88,10 +95,25 @@ impl SequencerBlueprint {
             Some(SequencerBlueprint {
                 signatures,
                 bundle_content_bytes: bundles,
-                delayed_transaction_hashes,
+                delayed_transaction_hashes: proposal.delayed_transaction_hashes.clone(),
+                decrypted_transactions,
             })
         } else {
             None
+        }
+    }
+
+    pub fn get_output_proposal(&self, proposal: &Proposal) -> Proposal {
+        Proposal {
+            transactions: self
+                .decrypted_transactions
+                .iter()
+                .map(|tx| Transaction(tx.to_vec()))
+                .collect(),
+            delayed_transaction_hashes: proposal.delayed_transaction_hashes.clone(),
+            timestamp: proposal.timestamp,
+            current_blueprint_number: proposal.current_blueprint_number,
+            previous_block_hash: proposal.previous_block_hash.clone(),
         }
     }
 }
