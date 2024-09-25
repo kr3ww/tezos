@@ -39,6 +39,7 @@ pub async fn verify_attested_blueprint(
     // If one of the decryption shares are invalid, the whole attested_blueprint would be considered invalid
     // returns vec![] if attested_blueprint is invalid
     if attested_blueprint.decryption_key_shares.len() != proposal.transactions.len() {
+        println!("NOOOOOOO -1");
         return vec![];
     }
     let mut signed_content = vec![];
@@ -64,7 +65,7 @@ pub async fn verify_attested_blueprint(
                 EthereumTransactionCommon::try_from(proposal.transactions[i].0.as_slice())
             {
                 if let Ok(encrypted_payload) =
-                    EncryptedPayload::from_rlp_bytes(&transaction.data[32..])
+                    EncryptedPayload::from_rlp_bytes(&transaction.data)
                 {
                     if let Ok(ciphertext) = encrypted_payload.ciphertext.verify_decode() {
                         if let Ok(dsh) =
@@ -72,15 +73,19 @@ pub async fn verify_attested_blueprint(
                         {
                             dsh_list.push(dsh);
                         } else {
+                            println!("NOOOOOOO 0");
                             return vec![];
                         }
                     } else {
+                        println!("NOOOOOOO 1");
                         return vec![];
                     }
                 } else {
+                    println!("NOOOOOOO 2");
                     return vec![];
                 }
             } else {
+                println!("NOOOOOOO 3");
                 return vec![];
             }
         }
@@ -89,6 +94,7 @@ pub async fn verify_attested_blueprint(
         //     vec![]
         // }
     } else {
+        println!("NOOOOOOO 4");
         vec![]
     }
 }

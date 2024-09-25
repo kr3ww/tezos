@@ -33,25 +33,27 @@ impl MockKeyholder {
                     println!("not to bundler");
                     return None;
                 }
-                if transaction.data.len() >= 32 {
-                    let rlp = Rlp::new(&transaction.data[32..]);
-                    let encrypted_payload_result: Result<EncryptedPayload, DecoderError> =
-                        rlp.as_val();
-                    if let Ok(encrypted_payload) = encrypted_payload_result {
-                        let uhw_result = encrypted_payload.ciphertext.verify_decode();
-                        if let Ok(uhw) = uhw_result {
-                            let decryption_share =
-                                DecryptionShare::create(&uhw, &self.secret_key_share);
-                            decryption_shares.push(decryption_share);
-                        } else {
-                            println!("DecryptionShare::create");
-                            return None;
-                        }
+                if transaction.data.is_empty() {
+                    println!("empty tx data for tx {:?}", transaction);
+                    return None;
+                }
+                let rlp = Rlp::new(&transaction.data);
+                println!("tx data = {:?}\n", transaction.data);
+                let encrypted_payload_result: Result<EncryptedPayload, DecoderError> = rlp.as_val();
+                if let Ok(encrypted_payload) = encrypted_payload_result {
+                    println!("tx data parsed correctly!!!!!!\n");
+                    let uhw_result = encrypted_payload.ciphertext.verify_decode();
+                    if let Ok(uhw) = uhw_result {
+                        let decryption_share =
+                            DecryptionShare::create(&uhw, &self.secret_key_share);
+                        decryption_shares.push(decryption_share);
+                        println!("decryption share produced correctly!!!!!!\n");
                     } else {
-                        println!("not an encrypted_payload_result");
+                        println!("DecryptionShare::create");
                         return None;
                     }
                 } else {
+                    println!("not an encrypted_payload_result");
                     return None;
                 }
             } else {
@@ -61,6 +63,8 @@ impl MockKeyholder {
         }
         let mut content_to_sign: Vec<u8> = vec![];
         content_to_sign.extend_from_slice(&proposal.current_blueprint_number.to_le_bytes());
+
+        println!("computed DSHs {:?}", decryption_shares);
         // TODO: compute and sign tx_ordering
         let decryption_shares_bytes: Vec<u8> = decryption_shares
             .clone()

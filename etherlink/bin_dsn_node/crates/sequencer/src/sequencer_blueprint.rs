@@ -27,12 +27,14 @@ impl SequencerBlueprint {
         attested_blueprints: Vec<AttestedBlueprint>,
         dsh_list: Vec<Vec<DSH>>,
     ) -> Option<Self> {
+        println!("hello from SequencerBlueprint::new");
         let mut bundles: Vec<Vec<u8>> = vec![];
         let signatures: Vec<Signature> = attested_blueprints
             .clone()
             .into_iter()
             .map(|bp| bp.signature)
             .collect();
+        println!("got DSHs {:?}", dsh_list);
         if dsh_list.len() >= 5 {
             let mut decrypted_transactions: Vec<Vec<u8>> = vec![];
             for i in 0..proposal.transactions.len() {
@@ -44,7 +46,7 @@ impl SequencerBlueprint {
                     .collect();
                 if let Ok(transaction) = EthereumTransactionCommon::try_from(tx.0.as_slice()) {
                     if let Ok(encrypted_payload) =
-                        EncryptedPayload::from_rlp_bytes(&transaction.data[32..])
+                        EncryptedPayload::from_rlp_bytes(&transaction.data)
                     {
                         let tx_dsh: Vec<DSH> = dsh_list.iter().map(|d| d[i]).take(4).collect();
 
@@ -68,6 +70,7 @@ impl SequencerBlueprint {
                                 })
                                 .collect::<Result<Vec<_>, _>>()
                                 .ok();
+                            println!("decrypted txs! {:?}", transactions);
 
                             if let Some(txs) = transactions.clone() {
                                 let mut transaction_bytes: Vec<Vec<u8>> =
