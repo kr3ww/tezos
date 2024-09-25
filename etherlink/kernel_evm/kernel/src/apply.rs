@@ -398,6 +398,7 @@ fn apply_ethereum_transaction_common<Host: Runtime>(
     limits: &Limits,
     tracer_input: Option<TracerInput>,
 ) -> Result<ExecutionResult<TransactionResult>, anyhow::Error> {
+    log!(host, Debug, "in apply eth commin tx");
     let effective_gas_price = block_constants.base_fee_per_gas();
     let (caller, gas_limit) = match is_valid_ethereum_transaction_common(
         host,

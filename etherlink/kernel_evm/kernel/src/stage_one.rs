@@ -167,6 +167,10 @@ pub fn fetch_blueprints<Host: Runtime>(
     smart_rollup_address: [u8; RAW_ROLLUP_ADDRESS_SIZE],
     config: &mut Configuration,
 ) -> Result<StageOneStatus, anyhow::Error> {
+    tezos_smart_rollup_debug::debug_msg!(
+        host,
+        "------------------ Entering fetch blueprint ------------------\n"
+    );
     match &mut config.mode {
         ConfigurationMode::Sequencer {
             delayed_bridge,

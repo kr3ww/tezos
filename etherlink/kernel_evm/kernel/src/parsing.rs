@@ -298,6 +298,10 @@ pub struct SequencerParsingContext {
 pub fn parse_unsigned_blueprint_chunk(
     bytes: &[u8],
 ) -> Option<UnsignedSequencerBlueprint> {
+    println!(
+     
+        "------------------ Entering parse_unsigned_blueprint_chunk ------------------\n"
+    );
     // Parse an unsigned sequencer blueprint
     let unsigned_seq_blueprint: UnsignedSequencerBlueprint =
         parsable!(FromRlpBytes::from_rlp_bytes(bytes).ok());
@@ -313,6 +317,10 @@ pub fn parse_blueprint_chunk(
     bytes: &[u8],
     sequencer: &PublicKey,
 ) -> Option<SequencerBlueprint> {
+    println!(
+
+        "------------------ Entering parse_blueprint_chunk ------------------\n"
+    );
     // Parse the sequencer blueprint
     let seq_blueprint: SequencerBlueprint =
         parsable!(FromRlpBytes::from_rlp_bytes(bytes).ok());
@@ -337,6 +345,9 @@ impl SequencerInput {
         bytes: &[u8],
         context: &mut SequencerParsingContext,
     ) -> InputResult<Self> {
+        println!(
+                    "------------------ Entering parse_sequencer_blueprint_input ------------------\n"
+                );
         // Inputs are 4096 bytes longs at most, and even in the future they
         // should be limited by the size of native words of the VM which is
         // 32bits.

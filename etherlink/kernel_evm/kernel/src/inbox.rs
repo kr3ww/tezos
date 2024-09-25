@@ -545,6 +545,10 @@ fn read_and_dispatch_input<Host: Runtime, Mode: Parsable + InputHandler>(
     res: &mut Mode::Inbox,
     enable_fa_bridge: bool,
 ) -> anyhow::Result<ReadStatus> {
+    tezos_smart_rollup_debug::debug_msg!(
+        host,
+        "------------------ Entering read sequencer inbox ------------------\n"
+    );
     let input: InputResult<Mode> = read_input(
         host,
         smart_rollup_address,
@@ -655,6 +659,10 @@ pub fn read_sequencer_inbox<Host: Runtime>(
     enable_fa_bridge: bool,
     dal: Option<DalConfiguration>,
 ) -> Result<StageOneStatus, anyhow::Error> {
+    tezos_smart_rollup_debug::debug_msg!(
+        host,
+        "------------------ Entering read sequencer inbox ------------------\n"
+    );
     // The mutable variable is used to retrieve the information of whether the
     // inbox was empty or not. As we consume all the inbox in one go, if the
     // variable remains true, that means that the inbox was already consumed
