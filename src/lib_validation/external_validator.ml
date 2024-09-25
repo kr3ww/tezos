@@ -185,7 +185,12 @@ module Processing = struct
           let*! protocol_hash =
             match override_protocol with
             | None -> Context_ops.get_protocol predecessor_context
-            | Some hash -> Lwt.return hash
+            | Some hash ->
+                Format.printf
+                  "Override protocol using %a@."
+                  Protocol_hash.pp
+                  hash ;
+                Lwt.return hash
           in
           let* () = load_protocol protocol_hash protocol_root in
           let env =

@@ -1516,6 +1516,10 @@ let apply ?override_protocol ?simulate ?cached_result ?(should_validate = true)
           ~block_hash
           pred_protocol_hash
     | Some override_protocol_hash ->
+        Format.printf
+          "Override protocol using %a@."
+          Protocol_hash.pp
+          override_protocol_hash ;
         Protocol_plugin.proto_with_validation_plugin
           ~block_hash
           override_protocol_hash
