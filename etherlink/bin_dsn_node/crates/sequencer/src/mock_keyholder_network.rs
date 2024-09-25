@@ -13,6 +13,7 @@ use threshold_encryption::{
 use tokio::time::sleep;
 
 pub struct MockKeyholder {
+    pub authority: u8,
     pub network_delay: u64,
     pub secret_key_share: SecretKeyShare,
     pub signing_key: SecretKey,

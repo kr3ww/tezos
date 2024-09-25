@@ -3,29 +3,38 @@
 // SPDX-License-Identifier: MITxw
 
 use std::collections::BTreeMap;
+use std::ops::Mul;
 
+use blstrs::{G1Affine, G2Affine, G2Projective};
 use dsn_core::types::{DelayedTransactionHash, Preblock, Proposal};
 use dsn_types::{
     attested_blueprint::AttestedBlueprint,
     signature::{public_key_to_h160, Signature},
 };
-use ethers::types::H160;
+use ethers::{types::H160, utils::hex};
+use group::prime::PrimeCurveAffine;
+use libsecp256k1::{curve::Scalar, SecretKey};
 use sha3::{Digest, Keccak256};
 use tezos_ethereum::{rlp_helpers::FromRlpBytes, tx_common::EthereumTransactionCommon};
 use threshold_encryption::{
-    decryption_share::DSH, encrypted_payload::EncryptedPayload, key_shares::PublicKeyShare,
+    decryption_share::DSH,
+    encrypted_payload::EncryptedPayload,
+    key_shares::{PublicKeyShare, SecretKeyShare},
 };
 use tokio::sync::{broadcast, mpsc};
 use tracing::{debug, error, info, warn};
 
 use crate::{
-    config::SequencerConfig, error::SequencerError, sequencer_blueprint::SequencerBlueprint,
+    config::SequencerConfig, error::SequencerError, mock_keyholder_network::MockKeyholder,
+    sequencer_blueprint::SequencerBlueprint,
 };
 
+use futures::future::join_all;
+
 pub async fn verify_attested_blueprint(
-    attested_blueprint: AttestedBlueprint,
-    proposal: Proposal,
-    keyholder_keyshare_map: BTreeMap<H160, PublicKeyShare>,
+    attested_blueprint: &AttestedBlueprint,
+    proposal: &Proposal,
+    public_keyshare: PublicKeyShare, // keyholder_keyshare_map: BTreeMap<H160, PublicKeyShare>,
 ) -> Vec<DSH> {
     // If one of the decryption shares are invalid, the whole attested_blueprint would be considered invalid
     // returns vec![] if attested_blueprint is invalid
@@ -46,25 +55,22 @@ pub async fn verify_attested_blueprint(
     let digest: [u8; 32] = Keccak256::digest(signed_content).into();
     let public_key_result = attested_blueprint.signature.recover_pubkey(&digest);
     if let Ok(public_key) = public_key_result {
-        if let Some(public_keyshare) = keyholder_keyshare_map.get(&public_key_to_h160(&public_key))
-        {
-            let mut dsh_list: Vec<DSH> = vec![];
-            for i in 0..attested_blueprint.decryption_key_shares.len() {
-                let decryption_share = &attested_blueprint.decryption_key_shares[i];
-                if let Ok(transaction) =
-                    EthereumTransactionCommon::try_from(proposal.transactions[i].0.as_slice())
+        // if let Some(public_keyshare) = keyholder_keyshare_map.get(&public_key_to_h160(&public_key))
+        // {
+        let mut dsh_list: Vec<DSH> = vec![];
+        for i in 0..attested_blueprint.decryption_key_shares.len() {
+            let decryption_share = &attested_blueprint.decryption_key_shares[i];
+            if let Ok(transaction) =
+                EthereumTransactionCommon::try_from(proposal.transactions[i].0.as_slice())
+            {
+                if let Ok(encrypted_payload) =
+                    EncryptedPayload::from_rlp_bytes(&transaction.data[32..])
                 {
-                    if let Ok(encrypted_payload) =
-                        EncryptedPayload::from_rlp_bytes(&transaction.data[32..])
-                    {
-                        if let Ok(ciphertext) = encrypted_payload.ciphertext.verify_decode() {
-                            if let Ok(dsh) =
-                                decryption_share.verify_decode(&ciphertext, public_keyshare)
-                            {
-                                dsh_list.push(dsh);
-                            } else {
-                                return vec![];
-                            }
+                    if let Ok(ciphertext) = encrypted_payload.ciphertext.verify_decode() {
+                        if let Ok(dsh) =
+                            decryption_share.verify_decode(&ciphertext, &public_keyshare)
+                        {
+                            dsh_list.push(dsh);
                         } else {
                             return vec![];
                         }
@@ -74,11 +80,14 @@ pub async fn verify_attested_blueprint(
                 } else {
                     return vec![];
                 }
+            } else {
+                return vec![];
             }
-            dsh_list
-        } else {
-            vec![]
         }
+        dsh_list
+        // } else {
+        //     vec![]
+        // }
     } else {
         vec![]
     }
@@ -113,17 +122,71 @@ impl SequencerRunner {
                 Some(proposal) = self.rx_proposal.recv() => {
                     debug!("Received proposal {proposal:?}");
 
-                    //TODO: Persist preblock once processed. Needed in the case of disconnections and catchup from EVM node is needed.
+                    let private_key_shares = vec![
+                        "0x201b17d27b5d42d7fe024ff2cd5c63d2186eb65e225f5b6abd95745d92e0a996",
+                        "0x33997afaed9dcef1d218ff2091d3f4e9ba8e7de68faf9e939bfc0d63c6f06ed1",
+                        "0x5adf82d903586665c8755177ae13fe4ba3ac5174baa22c7bbc5167bc1ec19dd0",
+                        "0x3aae8dbed2f46b339721eab677994a0022eee155d6e481dbb05212acae9757a4",
+                        "0x5fa348a4c61439eb5a9d1eab5724521a2ef825dd1820d36a09ba9d798ab4bd60",
+                        "0x6e7f11dcf31f348cc8f19114a231e0a216eecf57b2049ddf5a479768c75cf015",
+                        "0x0c0347b9707cbd179829e5b0ae3ebfa029f98e12d83d5df433b58fc078d310d4",
+                        "0x38ba3e85d16cad6417fe4855edad412cb277fe64be73a45e27c115c3b35a40b1",
+                        "0x2577ad4102b8ea29cb3f84baac58574aabd32c97985691d6c826b8b98b35a0bc",
+                        "0x5ed840e36e03cff8ce6beead53007c0d0cad10fe99905b14a6a307e614a85208",
+                    ];
 
-                    // TODO: implement processing of proposal
+                    let public_key_shares: Vec<[u8; 48]> = vec![[175, 53, 165, 33, 169, 131, 153, 181, 110, 33, 175, 231, 86, 122, 244, 3, 76, 243, 254, 6, 11, 172, 171, 113, 132, 226, 79, 90, 234, 11, 43, 122, 207, 9, 118, 119, 34, 30, 251, 70, 96, 66, 115, 0, 123, 223, 131, 104],
+                         [144, 28, 7, 139, 205, 218, 102, 134, 111, 204, 119, 113, 56, 160, 92, 177, 52, 199, 178, 86, 179, 175, 47, 167, 20, 189, 147, 10, 151, 63, 159, 182, 161, 173, 90, 192, 18, 41, 195, 13, 254, 196, 127, 73, 18, 190, 180, 201],
+                         [184, 35, 67, 228, 250, 182, 207, 76, 70, 157, 73, 10, 2, 19, 242, 69, 210, 41, 19, 229, 69, 16, 247, 175, 7, 114, 0, 33, 174, 197, 140, 81, 237, 173, 180, 88, 76, 228, 15, 17, 3, 216, 252, 55, 135, 108, 171, 235],
+                         [153, 212, 100, 11, 14, 81, 199, 213, 181, 44, 128, 142, 51, 124, 121, 128, 232, 14, 1, 115, 186, 87, 1, 132, 251, 79, 97, 193, 155, 65, 113, 88, 46, 143, 79, 122, 108, 25, 94, 208, 27, 120, 90, 127, 99, 222, 237, 122],
+                         [178, 131, 5, 102, 16, 12, 7, 225, 185, 197, 145, 116, 111, 36, 49, 243, 247, 62, 17, 47, 104, 106, 54, 72, 121, 254, 220, 55, 117, 222, 88, 251, 150, 136, 103, 89, 47, 55, 104, 175, 2, 64, 239, 245, 91, 76, 65, 107],
+                         [169, 82, 150, 206, 158, 163, 147, 48, 35, 204, 67, 170, 244, 27, 219, 214, 61, 150, 185, 131, 3, 154, 58, 7, 78, 146, 124, 227, 176, 98, 49, 154, 119, 223, 29, 10, 36, 100, 156, 240, 203, 178, 255, 18, 197, 182, 28, 40],
+                         [134, 182, 90, 77, 189, 16, 77, 120, 53, 211, 65, 182, 0, 137, 233, 217, 36, 5, 92, 237, 53, 110, 33, 114, 72, 78, 150, 133, 129, 15, 105, 149, 63, 39, 130, 59, 50, 13, 98, 214, 131, 244, 66, 170, 182, 228, 29, 211],
+                         [135, 81, 96, 249, 227, 146, 21, 70, 156, 117, 142, 80, 104, 168, 213, 42, 58, 106, 74, 183, 191, 75, 65, 154, 192, 127, 172, 160, 236, 235, 227, 93, 123, 92, 44, 70, 45, 186, 82, 121, 21, 50, 79, 138, 174, 76, 251, 107],
+                         [178, 209, 230, 205, 93, 41, 107, 99, 158, 232, 162, 214, 164, 84, 83, 105, 3, 36, 111, 169, 17, 233, 19, 183, 223, 42, 214, 226, 66, 83, 201, 22, 20, 115, 22, 62, 225, 110, 58, 2, 218, 67, 214, 18, 232, 0, 143, 251],
+                         [177, 41, 47, 46, 249, 103, 166, 41, 95, 157, 13, 211, 102, 63, 145, 78, 73, 42, 182, 149, 81, 212, 241, 93, 67, 208, 178, 68, 216, 61, 229, 172, 195, 8, 26, 2, 29, 49, 53, 69, 189, 209, 54, 81, 101, 124, 34, 77]];
 
-                    // let sequencer_blueprint = SequencerBlueprint {
-                    //     signatures: vec![Signature([1; 65])],
-                    //     bundle_content_bytes: vec![vec![1, 2, 3], vec![4, 5, 6], vec![7, 8, 9]],
-                    //     delayed_transaction_hashes: vec![DelayedTransactionHash([1; 32])],
-                    // };
 
-                    if let Err(_) = self.tx_blueprints.send(Preblock(proposal)) {
+                    let mock_key_holder_list: Vec<MockKeyholder> = (1..6).map(|authority| {
+                            let share = blstrs::Scalar::from_bytes_be(&hex::decode(private_key_shares[authority]).unwrap().try_into().unwrap()).unwrap();
+
+                            MockKeyholder {
+                            network_delay: 100,
+                            secret_key_share: SecretKeyShare::new(authority as u8, share),
+                            signing_key: SecretKey::default(),
+                            authority: authority as u8
+                            }
+                        }
+                    ).collect();
+
+                    let attested_blueprint_task = mock_key_holder_list.iter().map(|keyholder| async {
+
+                        let attested_blueprint = keyholder.provide_decryption_share(&proposal).await.unwrap();
+
+                        let share_g1 =  G1Affine::from_compressed(&public_key_shares[keyholder.authority as usize]).unwrap();
+
+                        let share = blstrs::Scalar::from_bytes_be(&hex::decode(private_key_shares[keyholder.authority as usize]).unwrap().try_into().unwrap()).unwrap();
+
+                        let share_g2 =  G2Affine::generator().mul(share);
+
+
+                        let dsh_list= verify_attested_blueprint(&attested_blueprint, &proposal, PublicKeyShare::new(keyholder.authority, share_g1, share_g2.into()) ).await;
+
+                        (attested_blueprint, dsh_list)
+
+                    });
+
+                    let attested_blueprint_dsh_list: Vec<(AttestedBlueprint, Vec<DSH>)> = join_all(attested_blueprint_task).await;
+
+                    let attested_blueprint:Vec<AttestedBlueprint> = attested_blueprint_dsh_list.iter().map(|(bp, _)| bp.clone()).collect();
+
+                    let dshs :Vec<Vec<DSH>> = attested_blueprint_dsh_list.iter().map(|(_, dsh)| dsh.clone()).collect();
+
+                    let sequencer_blueprint = SequencerBlueprint::new(&proposal, attested_blueprint, dshs).unwrap();
+
+                    let output_proposal = sequencer_blueprint.get_output_proposal(&proposal);
+
+                    if let Err(_) = self.tx_blueprints.send(Preblock(output_proposal)) {
                         warn!("Cannot broadcast blueprint: is the sequencer shutting down?")
                     };
                     tokio::time::sleep(self.config.min_block_time).await;

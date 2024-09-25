@@ -82,6 +82,7 @@ tonic = "0.11.0"
 prost = "0.12.6"
 tonic-build = "0.11.0"
 dashmap = "5.5.3"
+group = "0.13.0"
 
 # Project
 threshold-encryption = { path = "crates/threshold_encryption" }
