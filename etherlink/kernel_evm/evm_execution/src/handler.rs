@@ -306,8 +306,6 @@ pub struct EvmHandler<'a, Host: Runtime> {
     /// The contexts associated with transaction(s) currently in
     /// progress
     transaction_data: Vec<TransactionLayerData<'a>>,
-    /// Estimated number of ticks remaining for the current run
-    pub ticks_allocated: u64,
     /// Estimated ticks spent for the execution of the current transaction,
     /// according to the ticks per gas per opcode model
     pub estimated_ticks_used: u64,
@@ -405,7 +403,6 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
         block: &'a BlockConstants,
         config: &'a Config,
         precompiles: &'a dyn PrecompileSet<Host>,
-        ticks_allocated: u64,
         effective_gas_price: U256,
         enable_warm_cold_access: bool,
         tracer: Option<TracerInput>,
@@ -418,7 +415,6 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
             config,
             precompiles,
             transaction_data: vec![],
-            ticks_allocated,
             estimated_ticks_used: 0,
             effective_gas_price,
             enable_warm_cold_access,
@@ -739,17 +735,8 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
     }
 
     /// Account for the estimated ticks spent during the execution of the given opcode
-    pub fn account_for_ticks(
-        &mut self,
-        opcode: &Opcode,
-        gas: u64,
-    ) -> Result<(), EthereumError> {
-        self.estimated_ticks_used += tick_model_opcodes::ticks(opcode, gas);
-        if self.estimated_ticks_used > self.ticks_allocated {
-            Err(EthereumError::OutOfTicks)
-        } else {
-            Ok(())
-        }
+    pub fn account_for_ticks(&mut self, opcode: &Opcode, gas: u64) {
+        self.estimated_ticks_used += tick_model_opcodes::ticks(opcode, gas)
     }
 
     /// Clear the entire storage located at [address].
@@ -803,7 +790,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
             let gas_cost = gas_after - gas_before;
 
             if let Some(opcode) = opcode {
-                self.account_for_ticks(&opcode, gas_cost)?;
+                self.account_for_ticks(&opcode, gas_cost);
                 #[cfg(feature = "benchmark-opcodes")]
                 benchmarks::end_opcode_section(self.host, gas_cost, &step_result);
             };
@@ -2622,8 +2609,6 @@ mod test {
     use tezos_ethereum::block::BlockFees;
     use tezos_evm_runtime::runtime::MockKernelHost;
 
-    const DUMMY_ALLOCATED_TICKS: u64 = 1_000_000_000;
-
     fn set_code(
         handler: &mut EvmHandler<'_, MockKernelHost>,
         address: &H160,
@@ -2723,7 +2708,6 @@ mod test {
             &block,
             &config,
             &precompiles,
-            DUMMY_ALLOCATED_TICKS,
             gas_price,
             false,
             None,
@@ -2758,7 +2742,6 @@ mod test {
             &block,
             &config,
             &precompiles,
-            DUMMY_ALLOCATED_TICKS,
             gas_price,
             false,
             None,
@@ -2801,7 +2784,6 @@ mod test {
             &block,
             &config,
             &precompiles,
-            DUMMY_ALLOCATED_TICKS,
             gas_price,
             false,
             None,
@@ -2848,7 +2830,6 @@ mod test {
             &block,
             &config,
             &precompiles,
-            DUMMY_ALLOCATED_TICKS,
             gas_price,
             false,
             None,
@@ -2910,7 +2891,6 @@ mod test {
             &block,
             &config,
             &precompiles,
-            DUMMY_ALLOCATED_TICKS,
             gas_price,
             false,
             None,
@@ -3004,7 +2984,6 @@ mod test {
             &block,
             &config,
             &precompiles,
-            DUMMY_ALLOCATED_TICKS,
             gas_price,
             false,
             None,
@@ -3099,7 +3078,6 @@ mod test {
             &block,
             &config,
             &precompiles,
-            DUMMY_ALLOCATED_TICKS,
             gas_price,
             false,
             None,
@@ -3192,7 +3170,6 @@ mod test {
             &block,
             &config,
             &precompiles,
-            DUMMY_ALLOCATED_TICKS,
             gas_price,
             false,
             None,
@@ -3264,7 +3241,6 @@ mod test {
             &block,
             &config,
             &precompiles,
-            DUMMY_ALLOCATED_TICKS,
             gas_price,
             false,
             None,
@@ -3321,7 +3297,6 @@ mod test {
             &block,
             &config,
             &precompiles,
-            DUMMY_ALLOCATED_TICKS,
             gas_price,
             false,
             None,
@@ -3387,7 +3362,6 @@ mod test {
             &block,
             &config,
             &precompiles,
-            DUMMY_ALLOCATED_TICKS,
             gas_price,
             false,
             None,
@@ -3450,7 +3424,6 @@ mod test {
             &block,
             &config,
             &precompiles,
-            DUMMY_ALLOCATED_TICKS,
             gas_price,
             false,
             None,
@@ -3512,7 +3485,6 @@ mod test {
             &block,
             &config,
             &precompiles,
-            DUMMY_ALLOCATED_TICKS,
             gas_price,
             false,
             None,
@@ -3583,7 +3555,6 @@ mod test {
             &block,
             &config,
             &precompiles,
-            DUMMY_ALLOCATED_TICKS,
             gas_price,
             false,
             None,
@@ -3611,7 +3582,6 @@ mod test {
             &block,
             &config,
             &precompiles,
-            10_000,
             gas_price,
             false,
             None,
@@ -3672,7 +3642,6 @@ mod test {
             &block,
             &config,
             &precompiles,
-            DUMMY_ALLOCATED_TICKS,
             gas_price,
             false,
             None,
@@ -3724,7 +3693,6 @@ mod test {
             &block,
             &config,
             &precompiles,
-            DUMMY_ALLOCATED_TICKS,
             gas_price,
             false,
             None,
@@ -3811,7 +3779,6 @@ mod test {
             &block,
             &config,
             &precompiles,
-            DUMMY_ALLOCATED_TICKS,
             gas_price,
             false,
             None,
@@ -3860,7 +3827,6 @@ mod test {
             &block,
             &config,
             &precompiles,
-            DUMMY_ALLOCATED_TICKS,
             U256::one(),
             false,
             None,
@@ -3904,7 +3870,6 @@ mod test {
             &block,
             &config,
             &precompiles,
-            DUMMY_ALLOCATED_TICKS,
             gas_price,
             false,
             None,
@@ -3980,7 +3945,6 @@ mod test {
             &block,
             &config,
             &precompiles,
-            DUMMY_ALLOCATED_TICKS,
             gas_price,
             false,
             None,
@@ -4010,7 +3974,6 @@ mod test {
             &block,
             &config,
             &precompiles,
-            DUMMY_ALLOCATED_TICKS,
             U256::one(),
             false,
             None,
@@ -4053,7 +4016,6 @@ mod test {
             &block,
             &config,
             &precompiles,
-            DUMMY_ALLOCATED_TICKS * 10000,
             gas_price,
             false,
             None,
@@ -4136,7 +4098,6 @@ mod test {
             &block,
             &config,
             &precompiles,
-            DUMMY_ALLOCATED_TICKS * 10000,
             gas_price,
             false,
             None,
@@ -4237,7 +4198,6 @@ mod test {
             &block,
             &config,
             &precompiles,
-            DUMMY_ALLOCATED_TICKS * 10000,
             gas_price,
             false,
             None,
@@ -4303,7 +4263,6 @@ mod test {
             &block,
             &config,
             &precompiles,
-            DUMMY_ALLOCATED_TICKS * 10000,
             gas_price,
             true,
             None,
@@ -4374,7 +4333,6 @@ mod test {
             &block,
             &config,
             &precompiles,
-            DUMMY_ALLOCATED_TICKS,
             U256::from(21000),
             false,
             None,
@@ -4435,7 +4393,6 @@ mod test {
             &block,
             &config,
             &precompiles,
-            DUMMY_ALLOCATED_TICKS * 1000,
             gas_price,
             false,
             None,
@@ -4517,7 +4474,6 @@ mod test {
             &block,
             &config,
             &precompiles,
-            DUMMY_ALLOCATED_TICKS,
             gas_price,
             false,
             None,
@@ -4556,7 +4512,6 @@ mod test {
             &block,
             &config,
             &precompiles,
-            DUMMY_ALLOCATED_TICKS,
             U256::one(),
             false,
             None,
@@ -4597,7 +4552,6 @@ mod test {
             &block,
             &config,
             &precompiles,
-            DUMMY_ALLOCATED_TICKS * 1000,
             U256::from(21000),
             false,
             None,
@@ -4677,7 +4631,6 @@ mod test {
             &block,
             &config,
             &precompiles,
-            DUMMY_ALLOCATED_TICKS * 10000,
             gas_price,
             false,
             None,
@@ -4749,7 +4702,6 @@ mod test {
             &block,
             &config,
             &precompiles,
-            DUMMY_ALLOCATED_TICKS * 10000,
             gas_price,
             false,
             None,

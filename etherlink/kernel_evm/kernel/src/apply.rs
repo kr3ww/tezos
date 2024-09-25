@@ -468,7 +468,7 @@ fn apply_fa_deposit<Host: Runtime>(
     fa_deposit: &FaDeposit,
     block_constants: &BlockConstants,
     precompiles: &PrecompileBTreeMap<Host>,
-    allocated_ticks: u64,
+    _allocated_ticks: u64,
     transaction: &Transaction,
     tracer_input: Option<TracerInput>,
 ) -> Result<ExecutionResult<TransactionResult>, Error> {
@@ -481,7 +481,6 @@ fn apply_fa_deposit<Host: Runtime>(
         CONFIG,
         caller,
         fa_deposit,
-        allocated_ticks,
         tracer_input,
     )
     .map_err(Error::InvalidRunTransaction)?;
