@@ -1538,6 +1538,8 @@ let apply ?override_protocol ?simulate ?cached_result ?(should_validate = true)
     else return_unit
   in
   let module Block_validation = Make (Proto) in
+  (* TODO: in case of protocol override, migrate predecessor context see
+     may_init_... in ??? *)
   Block_validation.apply
     ?simulate
     ?cached_result
