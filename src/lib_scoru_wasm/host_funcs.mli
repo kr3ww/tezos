@@ -275,12 +275,23 @@ module Aux : sig
       int32 Lwt.t
 
     val store_get_hash :
+      ?replace_store_hash:
+        (default_store_hash:
+           (kind:Durable.kind ->
+           Durable.t ->
+           Durable.key ->
+           Context_hash.t Lwt.t) ->
+        kind:Durable.kind ->
+        Durable.t ->
+        Durable.key ->
+        Context_hash.t Lwt.t) ->
       durable:Durable.t ->
       memory:memory ->
       key_offset:int32 ->
       key_length:int32 ->
       dst:int32 ->
       max_size:int32 ->
+      unit ->
       int32 Lwt.t
 
     (** [reveal mem base size payload] is intended to be the function used

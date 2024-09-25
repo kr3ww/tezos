@@ -138,6 +138,7 @@ let rec compute_step_many accum_ticks ?reveal_builtins ?(hooks = Hooks.no_hooks)
             let may_compute_more = Wasm_vm.should_compute pvm_state in
             if may_compute_more && max_steps > 0L then
               (compute_step_many [@tailcall])
+                ~hooks
                 ~wasm_entrypoint
                 accum_ticks
                 ~reveal_builtins
@@ -170,6 +171,7 @@ let rec compute_step_many accum_ticks ?reveal_builtins ?(hooks = Hooks.no_hooks)
           && not stop_at_snapshot
         then
           (compute_step_many [@tailcall])
+            ~hooks
             ~wasm_entrypoint
             accum_ticks
             ~max_steps

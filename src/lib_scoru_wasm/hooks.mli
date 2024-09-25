@@ -13,6 +13,14 @@ type t = {
   fast_exec_panicked : (unit -> unit Lwt.t) option;
   fast_exec_completed : (unit -> unit Lwt.t) option;
   fast_exec_fallback : bool;
+  fast_exec_replace_store_get_hash :
+    (default_store_hash:
+       (kind:Durable.kind -> Durable.t -> Durable.key -> Context_hash.t Lwt.t) ->
+    kind:Durable.kind ->
+    Durable.t ->
+    Durable.key ->
+    Context_hash.t Lwt.t)
+    option;
 }
 
 (** [no_hooks] is the empty collection of hooks, which can be used as a
@@ -44,3 +52,13 @@ val on_fast_exec_completed : (unit -> unit Lwt.t) -> t -> t
     It is true by default, but keep in mind the Fast Execution is {b very b}
     slow. *)
 val fast_exec_fallback : bool -> t -> t
+
+val replace_store_get_hash :
+  (default_store_hash:
+     (kind:Durable.kind -> Durable.t -> Durable.key -> Context_hash.t Lwt.t) ->
+  kind:Durable.kind ->
+  Durable.t ->
+  Durable.key ->
+  Context_hash.t Lwt.t) ->
+  t ->
+  t

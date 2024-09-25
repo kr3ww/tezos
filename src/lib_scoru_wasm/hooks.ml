@@ -11,6 +11,14 @@ type t = {
   fast_exec_panicked : (unit -> unit Lwt.t) option;
   fast_exec_completed : (unit -> unit Lwt.t) option;
   fast_exec_fallback : bool;
+  fast_exec_replace_store_get_hash :
+    (default_store_hash:
+       (kind:Durable.kind -> Durable.t -> Durable.key -> Context_hash.t Lwt.t) ->
+    kind:Durable.kind ->
+    Durable.t ->
+    Durable.key ->
+    Context_hash.t Lwt.t)
+    option;
 }
 
 let no_hooks =
@@ -19,6 +27,7 @@ let no_hooks =
     fast_exec_panicked = None;
     fast_exec_completed = None;
     fast_exec_fallback = true;
+    fast_exec_replace_store_get_hash = None;
   }
 
 let disable_fast_exec_invalid_kernel_check hooks =
@@ -34,3 +43,6 @@ let on_fast_exec_completed hook hooks =
   {hooks with fast_exec_completed = Some hook}
 
 let fast_exec_fallback c hooks = {hooks with fast_exec_fallback = c}
+
+let replace_store_get_hash f hooks =
+  {hooks with fast_exec_replace_store_get_hash = Some f}

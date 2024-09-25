@@ -42,5 +42,6 @@ val make :
   version:Wasm_pvm_state.version ->
   reveal_builtins:Builtins.reveals ->
   write_debug:Builtins.write_debug ->
+  hooks:Hooks.t ->
   host_state ->
   (string * string * extern) list

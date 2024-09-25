@@ -38,7 +38,7 @@ type host_state = {
   mutable durable : Durable.t;
 }
 
-let make ~version ~reveal_builtins ~write_debug state =
+let make ~version ~reveal_builtins ~write_debug ~hooks state =
   let open Wasmer in
   let open Lwt.Syntax in
   let with_mem f =
@@ -233,12 +233,14 @@ let make ~version ~reveal_builtins ~write_debug state =
       (fun key_offset key_length dst max_size ->
         with_mem @@ fun memory ->
         Host_funcs.Aux.store_get_hash
+          ?replace_store_hash:hooks.Hooks.fast_exec_replace_store_get_hash
           ~durable:state.durable
           ~memory
           ~key_offset
           ~key_length
           ~dst
-          ~max_size)
+          ~max_size
+          ())
   in
   let store_value_size =
     fn

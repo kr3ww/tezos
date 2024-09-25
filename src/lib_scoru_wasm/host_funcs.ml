@@ -258,12 +258,23 @@ module Aux = struct
       int32 Lwt.t
 
     val store_get_hash :
+      ?replace_store_hash:
+        (default_store_hash:
+           (kind:Durable.kind ->
+           Durable.t ->
+           Durable.key ->
+           Context_hash.t Lwt.t) ->
+        kind:Durable.kind ->
+        Durable.t ->
+        Durable.key ->
+        Context_hash.t Lwt.t) ->
       durable:Durable.t ->
       memory:memory ->
       key_offset:int32 ->
       key_length:int32 ->
       dst:int32 ->
       max_size:int32 ->
+      unit ->
       int32 Lwt.t
 
     val reveal :
@@ -625,12 +636,20 @@ module Aux = struct
       in
       extract_error_code res
 
-    let store_get_hash ~durable ~memory ~key_offset ~key_length ~dst ~max_size =
+    let store_get_hash ?replace_store_hash ~durable ~memory ~key_offset
+        ~key_length ~dst ~max_size () =
       let open Lwt_result_syntax in
       let*! res =
         let* key = load_key_from_memory key_offset key_length memory in
         let* result =
-          guard (fun () -> Durable.hash_exn ~kind:Directory durable key)
+          guard (fun () ->
+              let default_store_hash = Durable.hash_exn in
+              let store_hash =
+                match replace_store_hash with
+                | None -> default_store_hash
+                | Some f -> f ~default_store_hash
+              in
+              store_hash ~kind:Directory durable key)
         in
         let result =
           Data_encoding.Binary.to_string_exn Context_hash.encoding result
@@ -1131,6 +1150,7 @@ let store_get_hash =
               ~key_length
               ~dst
               ~max_size
+              ()
           in
           (durable, [value result], store_get_hash_ticks key_length result)
       | _ -> raise Bad_input)

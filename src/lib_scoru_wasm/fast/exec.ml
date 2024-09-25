@@ -93,7 +93,7 @@ let compute ?(wasm_entrypoint = Constants.wasm_entrypoint) ~hooks ~version
 
   let host_state = Funcs.{retrieve_mem; buffers; durable} in
   let host_funcs =
-    Funcs.make ~version ~reveal_builtins ~write_debug host_state
+    Funcs.make ~version ~reveal_builtins ~write_debug ~hooks host_state
   in
 
   let with_durable f =
