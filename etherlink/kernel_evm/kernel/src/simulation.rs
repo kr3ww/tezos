@@ -9,8 +9,6 @@
 // when the proxy node simulates directly
 
 use crate::block_storage;
-use std::str::FromStr;
-
 use crate::configuration::fetch_limits;
 use crate::fees::{simulation_add_gas_for_fees, tx_execution_gas_limit};
 use crate::storage::{read_sequencer_pool_address, read_tracer_input};
@@ -60,8 +58,6 @@ pub const SIMULATION_ENCODING_VERSION: u8 = 0x01;
 
 pub const OK_TAG: u8 = 0x1;
 pub const ERR_TAG: u8 = 0x2;
-
-const BUNDLER_ADDRESS: &str = "0x93a831bb4d09873b2dc49eccfe74dd63b16ddd7c"; // TODO we would have a proper format for encrypted transactions
 
 const INCORRECT_SIGNATURE: &str = "Incorrect signature.";
 const INVALID_CHAIN_ID: &str = "Invalid chain id.";
@@ -515,22 +511,6 @@ impl TxValidation {
         caller: &H160,
         enable_fa_withdrawals: bool,
     ) -> Result<SimulationResult<ValidationResult, String>, anyhow::Error> {
-        tezos_smart_rollup_debug::debug_msg!(
-            host,
-            "------------------ In Validation ------------------\n"
-        );
-
-        log!(
-            host,
-            Info,
-            "------------------ In Validation ------------------\n"
-        );
-        log!(
-            host,
-            Debug,
-            "------------------ In Validation ------------------\n"
-        );
-
         let chain_id = retrieve_chain_id(host)?;
         let block_fees = retrieve_block_fees(host)?;
         let coinbase = read_sequencer_pool_address(host).unwrap_or_default();
@@ -574,41 +554,15 @@ impl TxValidation {
                 tx_data_size,
             );
 
-        let is_bundled_tx =
-            transaction.to == Some(H160::from_str(BUNDLER_ADDRESS).unwrap());
-        tezos_smart_rollup_debug::debug_msg!(
-            host,
-            "------------------ IS BUNDLED TX = {} ------------------\n",
-            is_bundled_tx
-        );
-        log!(
-            host,
-            Info,
-            "------------------ IS BUNDLED TX = {} ------------------\n",
-            is_bundled_tx
-        );
-        let Ok(gas_limit) =
-            tx_execution_gas_limit(transaction, &block_fees, false, is_bundled_tx)
+        let Ok(gas_limit) = tx_execution_gas_limit(transaction, &block_fees, false)
         else {
-            tezos_smart_rollup_debug::debug_msg!(
-                host,
-                "------------------ Gas limit too low ------------------\n"
-            );
             return Self::to_error(GAS_LIMIT_TOO_LOW);
         };
 
         if gas_limit > limits.maximum_gas_limit {
-            tezos_smart_rollup_debug::debug_msg!(
-                host,
-                "------------------ Gas limit too high ------------------\n"
-            );
             return Self::to_error(GAS_LIMIT_TOO_HIGH);
         }
 
-        tezos_smart_rollup_debug::debug_msg!(
-            host,
-            "------------------ Running transaction... ------------------\n"
-        );
         match run_transaction(
             host,
             &current_constants,
@@ -630,42 +584,23 @@ impl TxValidation {
             Ok(Some(ExecutionOutcome {
                 result: ExecutionOutcomeResult::OutOfTicks,
                 ..
-            })) => {
-                tezos_smart_rollup_debug::debug_msg!(
-                    host,
-                    "------------------ Tx execution outcome: out of ticks ------------------\n"
-                );
-                Self::to_error(OUT_OF_TICKS_MSG)
-            }
-            Ok(None) => {
-                tezos_smart_rollup_debug::debug_msg!(
-                host,
-                "------------------ Tx execution outcome: cannot prepay ------------------\n"
-            );
-                Self::to_error(CANNOT_PREPAY)
-            }
-            _ => {
-                tezos_smart_rollup_debug::debug_msg!(
-                    host,
-                    "------------------ Tx execution outcome: OK! ------------------\n"
-                );
-
-                Ok(SimulationResult::Ok(ValidationResult {
-                    transaction_object: TransactionObject {
-                        block_number: U256::zero(),
-                        from: *caller,
-                        to: transaction.to,
-                        gas_used: transaction.gas_limit_with_fees().into(),
-                        gas_price: transaction.max_fee_per_gas,
-                        hash: Keccak256::digest(transaction.to_bytes()).into(),
-                        input: transaction.data.clone(),
-                        nonce: transaction.nonce,
-                        index: 0,
-                        value: transaction.value,
-                        signature: transaction.signature.clone(),
-                    },
-                }))
-            }
+            })) => Self::to_error(OUT_OF_TICKS_MSG),
+            Ok(None) => Self::to_error(CANNOT_PREPAY),
+            _ => Ok(SimulationResult::Ok(ValidationResult {
+                transaction_object: TransactionObject {
+                    block_number: U256::zero(),
+                    from: *caller,
+                    to: transaction.to,
+                    gas_used: transaction.gas_limit_with_fees().into(),
+                    gas_price: transaction.max_fee_per_gas,
+                    hash: Keccak256::digest(transaction.to_bytes()).into(),
+                    input: transaction.data.clone(),
+                    nonce: transaction.nonce,
+                    index: 0,
+                    value: transaction.value,
+                    signature: transaction.signature.clone(),
+                },
+            })),
         }
     }
 
@@ -681,24 +616,12 @@ impl TxValidation {
         host: &mut Host,
         enable_fa_withdrawals: bool,
     ) -> Result<SimulationResult<ValidationResult, String>, anyhow::Error> {
-        tezos_smart_rollup_debug::debug_msg!(
-            host,
-            "------------------ In Simulation ------------------\n"
-        );
         let tx = &self.transaction;
         let evm_account_storage = account_storage::init_account_storage()?;
         // Get the caller
         let Ok(caller) = tx.caller() else {
-            tezos_smart_rollup_debug::debug_msg!(
-                host,
-                "------------------ Incorrect sig ------------------\n"
-            );
             return Self::to_error(INCORRECT_SIGNATURE);
         };
-        tezos_smart_rollup_debug::debug_msg!(
-            host,
-            "------------------ Getting caller account... ------------------\n"
-        );
         // Get the caller account
         let caller_account_path = evm_execution::account_storage::account_path(&caller)?;
         let caller_account = evm_account_storage.get(host, &caller_account_path)?;
@@ -707,41 +630,19 @@ impl TxValidation {
             Some(account) => account.nonce(host)?,
             None => 0,
         };
-        tezos_smart_rollup_debug::debug_msg!(
-            host,
-            "------------------ Computing block fees... ------------------\n"
-        );
         let block_fees = retrieve_block_fees(host)?;
         // Get the chain_id
         let chain_id = storage::read_chain_id(host)?;
-        tezos_smart_rollup_debug::debug_msg!(
-            host,
-            "------------------ Checking nonces ------------------\n"
-        );
         // Check if nonce is too low
         if tx.nonce < caller_nonce {
-            tezos_smart_rollup_debug::debug_msg!(
-                host,
-                "------------------ Nonce too low ------------------\n"
-            );
             return Self::to_error(NONCE_TOO_LOW);
         }
         // Check if the chain id is correct
         if tx.chain_id.is_some() && tx.chain_id != Some(chain_id) {
-            tezos_smart_rollup_debug::debug_msg!(
-                host,
-                "------------------ Invalid chain id (got {:?}, expected {}) ------------------\n",
-                tx.chain_id,
-                chain_id
-            );
             return Self::to_error(INVALID_CHAIN_ID);
         }
         // Check if the gas price is high enough
         if tx.max_fee_per_gas < block_fees.base_fee_per_gas() {
-            tezos_smart_rollup_debug::debug_msg!(
-                host,
-                "------------------ max gas fee too low ------------------\n"
-            );
             return Self::to_error(MAX_GAS_FEE_TOO_LOW);
         }
         // Check if running the transaction (assuming it is valid) would run out
@@ -916,9 +817,7 @@ mod tests {
     use tezos_evm_runtime::runtime::MockKernelHost;
 
     use crate::{
-        current_timestamp,
-        fees::{self, gas_for_fees},
-        retrieve_block_fees, retrieve_chain_id,
+        current_timestamp, fees::gas_for_fees, retrieve_block_fees, retrieve_chain_id,
     };
 
     use super::*;
@@ -1414,132 +1313,6 @@ mod tests {
             SimulationResult::Err(String::from(super::GAS_LIMIT_TOO_LOW)),
             result.unwrap()
         );
-    }
-
-    #[test]
-    fn test_tx_validation_bad_bundle_fees_not_covered() {
-        // Creates a bundled transaction that does not provide enough gas limit
-        // to cover bad bundle penalty. Validation should fail.
-        let mut host = MockKernelHost::default();
-        let block_fees = crate::retrieve_block_fees(&mut host).unwrap();
-
-        let gas_price = block_fees.base_fee_per_gas();
-        let tx_data = vec![];
-        let tx_access_list = vec![];
-        let da_fee_gas = gas_for_fees(
-            block_fees.da_fee_per_byte(),
-            block_fees.minimum_base_fee_per_gas(),
-            tx_data.as_slice(),
-            tx_access_list.as_slice(),
-        )
-        .expect("Should have been able to compute gas for fee");
-
-        let transaction = EthereumTransactionCommon::new(
-            TransactionType::Eip1559,
-            Some(U256::from(1)),
-            0,
-            U256::from(0),
-            gas_price,
-            21000 + da_fee_gas, // not covering bad bundle
-            Some(H160::from_str(BUNDLER_ADDRESS).unwrap()),
-            U256::zero(),
-            vec![],
-            vec![],
-            None,
-        );
-        let signed = transaction
-            .sign_transaction(
-                "e922354a3e5902b5ac474f3ff08a79cff43533826b8f451ae2190b65a9d26158"
-                    .to_string(),
-            )
-            .unwrap();
-        let simulation = TxValidation {
-            transaction: signed,
-        };
-        storage::store_chain_id(&mut host, U256::from(1))
-            .expect("should be able to store a chain id");
-        let evm_account_storage = account_storage::init_account_storage().unwrap();
-        let mut account = evm_account_storage
-            .get_or_create(
-                &host,
-                &account_storage::account_path(
-                    &address_from_str("f95abdf6ede4c3703e0e9453771fbee8592d31e9")
-                        .unwrap(),
-                )
-                .unwrap(),
-            )
-            .unwrap();
-        account.balance_add(&mut host, U256::MAX).unwrap();
-        let result = simulation.run(&mut host, false);
-
-        assert!(result.is_ok());
-        assert_eq!(
-            SimulationResult::Err(String::from(super::GAS_LIMIT_TOO_LOW)),
-            result.unwrap()
-        );
-    }
-
-    #[test]
-    fn test_tx_validation_bad_bundle_fees_covered() {
-        // Creates a bundled transaction that provides enough gas limit to
-        // cover bad bundle penalty. Validation should succeed.
-        let mut host = MockKernelHost::default();
-        let block_fees = crate::retrieve_block_fees(&mut host).unwrap();
-
-        let gas_price = block_fees.base_fee_per_gas();
-        let tx_data = vec![];
-        let tx_access_list = vec![];
-        let da_fee_gas = gas_for_fees(
-            block_fees.da_fee_per_byte(),
-            block_fees.minimum_base_fee_per_gas(),
-            tx_data.as_slice(),
-            tx_access_list.as_slice(),
-        )
-        .expect("Should have been able to compute gas for fee");
-
-        let transaction = EthereumTransactionCommon::new(
-            TransactionType::Eip1559,
-            Some(U256::from(1)),
-            0,
-            U256::from(0),
-            gas_price,
-            21000 + da_fee_gas + fees::BAD_BUNDLE_PENALTY, // covering bad bundle
-            Some(H160::from_str(BUNDLER_ADDRESS).unwrap()),
-            U256::zero(),
-            vec![],
-            vec![],
-            None,
-        );
-        let signed = transaction
-            .sign_transaction(
-                "e922354a3e5902b5ac474f3ff08a79cff43533826b8f451ae2190b65a9d26158"
-                    .to_string(),
-            )
-            .unwrap();
-        let simulation = TxValidation {
-            transaction: signed,
-        };
-        storage::store_chain_id(&mut host, U256::from(1))
-            .expect("should be able to store a chain id");
-        let evm_account_storage = account_storage::init_account_storage().unwrap();
-        let mut account = evm_account_storage
-            .get_or_create(
-                &host,
-                &account_storage::account_path(
-                    &address_from_str("f95abdf6ede4c3703e0e9453771fbee8592d31e9")
-                        .unwrap(),
-                )
-                .unwrap(),
-            )
-            .unwrap();
-        account.balance_add(&mut host, U256::MAX).unwrap();
-        let result = simulation.run(&mut host, false);
-
-        assert!(result.is_ok());
-        match result.unwrap() {
-            SimulationResult::Ok(_) => {}
-            SimulationResult::Err(err) => panic!("Expected Ok, but got {:?}", err),
-        }
     }
 
     pub fn check_roundtrip<R: Decodable + Encodable + core::fmt::Debug + PartialEq>(

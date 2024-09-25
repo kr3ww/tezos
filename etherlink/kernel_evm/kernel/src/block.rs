@@ -585,7 +585,6 @@ pub fn produce<Host: Runtime>(
 mod tests {
     use super::*;
     use crate::block_storage;
-    use crate::block_storage::internal_for_tests::init_blocks_index;
     use crate::blueprint::Blueprint;
     use crate::blueprint_storage::store_inbox_blueprint;
     use crate::blueprint_storage::store_inbox_blueprint_by_number;
@@ -616,7 +615,6 @@ mod tests {
         Blueprint {
             transactions,
             timestamp: Timestamp::from(0i64),
-            keyholder_signatures: vec![],
         }
     }
 
@@ -880,8 +878,6 @@ mod tests {
         );
     }
 
-    // Skipped for threshold encryption
-    #[ignore]
     #[test]
     // Test if a valid transaction is producing a receipt with a success status
     fn test_valid_transactions_receipt_status() {
@@ -926,8 +922,6 @@ mod tests {
         assert_eq!(TransactionStatus::Success, status);
     }
 
-    // Skipped for threshold encryption
-    #[ignore]
     #[test]
     // Test if a valid transaction is producing a receipt with a contract address
     fn test_valid_transactions_receipt_contract_address() {
@@ -983,8 +977,6 @@ mod tests {
         );
     }
 
-    // Skipped for threshold encryption
-    #[ignore]
     #[test]
     // Test if several valid transactions can be performed
     fn test_several_valid_transactions() {
@@ -1007,8 +999,6 @@ mod tests {
         assert_eq!(dest_balance, U256::from(1000000000u64))
     }
 
-    // Skipped for threshold encryption
-    #[ignore]
     #[test]
     // Test if several valid proposals can produce valid blocks
     fn test_several_valid_proposals() {
@@ -1064,8 +1054,6 @@ mod tests {
         assert_eq!(dest_balance, U256::from(1000000000u64))
     }
 
-    // Skipped for threshold encryption
-    #[ignore]
     #[test]
     // Test transfers gas consumption consistency
     fn test_cumulative_transfers_gas_consumption() {
@@ -1141,8 +1129,6 @@ mod tests {
         assert_current_block_reading_validity(&mut host);
     }
 
-    // Skipped for threshold encryption
-    #[ignore]
     #[test]
     // Test that the same transaction can not be replayed twice
     fn test_replay_attack() {
@@ -1204,8 +1190,6 @@ mod tests {
         assert_eq!(sender_balance, expected_sender_balance, "sender balance");
     }
 
-    // Skipped for threshold encryption
-    #[ignore]
     #[test]
     fn test_blocks_are_indexed() {
         let mut host = MockKernelHost::default();
@@ -1215,121 +1199,10 @@ mod tests {
         )
         .unwrap();
 
-        let _blocks_index =
+        let blocks_index =
             block_storage::internal_for_tests::init_blocks_index().unwrap();
 
         store_blueprints(&mut host, vec![blueprint(vec![])]);
-        let tx = Transaction {
-            tx_hash: [0; TRANSACTION_HASH_SIZE],
-            content: Ethereum(dummy_eth_transaction_zero()),
-        };
-
-        let transactions = vec![tx];
-        store_blueprints(&mut host, vec![blueprint(transactions)]);
-
-        let accounts_index = init_blocks_index().unwrap();
-
-        let indexed_accounts = accounts_index.length(&host).unwrap();
-
-        let sender = dummy_eth_caller();
-        println!("caller {sender:?}");
-        let mut evm_account_storage = init_account_storage().unwrap();
-        set_balance(
-            &mut host,
-            &mut evm_account_storage,
-            &sender,
-            U256::from(1_000_000_000_000_000_000u64),
-        );
-        produce(
-            &mut host,
-            DUMMY_CHAIN_ID,
-            dummy_block_fees(),
-            &mut Configuration::default(),
-            None,
-            None,
-        )
-        .expect("The block production failed.");
-
-        let indexed_accounts_after_produce = accounts_index.length(&host).unwrap();
-
-        // The sender and receiver have never been indexed yet, and are indexed
-        // whether the transaction succeeds or not.
-        assert_eq!(
-            indexed_accounts_after_produce,
-            indexed_accounts + 2,
-            "The new accounts haven't been indexed"
-        )
-    }
-
-    #[test]
-    //Test accounts are indexed at the end of the block production
-    fn test_accounts_are_indexed_once() {
-        let mut host = MockKernelHost::default();
-
-        let accounts_index = init_blocks_index().unwrap();
-
-        let tx = Transaction {
-            tx_hash: [0; TRANSACTION_HASH_SIZE],
-            content: Ethereum(dummy_eth_transaction_zero()),
-        };
-
-        let transactions = vec![tx];
-        store_blueprints(&mut host, vec![blueprint(transactions.clone())]);
-
-        produce(
-            &mut host,
-            DUMMY_CHAIN_ID,
-            dummy_block_fees(),
-            &mut Configuration::default(),
-            None,
-            None,
-        )
-        .expect("The block production failed.");
-
-        let indexed_accounts = accounts_index.length(&host).unwrap();
-        // Next blueprint
-        store_blueprints(&mut host, vec![blueprint(transactions)]);
-        produce(
-            &mut host,
-            DUMMY_CHAIN_ID,
-            dummy_block_fees(),
-            &mut Configuration::default(),
-            None,
-            None,
-        )
-        .expect("The block production failed.");
-
-        let indexed_accounts_after_second_produce = accounts_index.length(&host).unwrap();
-
-        // The sender and receiver have never been indexed yet
-        assert_eq!(
-            indexed_accounts, indexed_accounts_after_second_produce,
-            "Accounts have been indexed twice"
-        )
-    }
-
-    // Skipped for threshold encryption
-    #[ignore]
-    #[test]
-    fn test_blocks_and_transactions_are_indexed() {
-        let mut host = MockKernelHost::default();
-        crate::storage::store_minimum_base_fee_per_gas(
-            &mut host,
-            DUMMY_BASE_FEE_PER_GAS.into(),
-        )
-        .unwrap();
-
-        let blocks_index = init_blocks_index().unwrap();
-
-        let tx_hash = [0; TRANSACTION_HASH_SIZE];
-
-        let tx = Transaction {
-            tx_hash,
-            content: Ethereum(dummy_eth_transaction_zero()),
-        };
-
-        let transactions = vec![tx];
-        store_blueprints(&mut host, vec![blueprint(transactions)]);
 
         let number_of_blocks_indexed = blocks_index.length(&host).unwrap();
         let sender = dummy_eth_caller();
@@ -1366,7 +1239,7 @@ mod tests {
         );
     }
 
-    fn first_block<MockKernelHost: Runtime>(host: &mut MockKernelHost) -> BlockConstants {
+    fn first_block<MockHost: Runtime>(host: &mut MockHost) -> BlockConstants {
         let timestamp = current_timestamp(host);
         let timestamp = U256::from(timestamp.as_u64());
         let chain_id = retrieve_chain_id(host);
@@ -1645,8 +1518,6 @@ mod tests {
         }
     }
 
-    // Skipped for threshold encryption
-    #[ignore]
     #[test]
     fn test_reboot_many_tx_one_proposal() {
         // init host
@@ -1733,8 +1604,6 @@ mod tests {
         matches!(computation_result, ComputationResult::RebootNeeded);
     }
 
-    // Skipped for threshold encryption
-    #[ignore]
     #[test]
     fn test_reboot_many_tx_many_proposal() {
         // init host
@@ -1837,8 +1706,6 @@ mod tests {
                 .expect("The next blueprint should be available");
     }
 
-    // Skipped for threshold encryption
-    #[ignore]
     #[test]
     fn test_transaction_pre_eip155() {
         // This test injects a presigned transaction defined by
@@ -1913,8 +1780,6 @@ mod tests {
         assert_eq!(Some(expected_created_contract), receipt.contract_address);
     }
 
-    // Skipped for threshold encryption
-    #[ignore]
     #[test]
     fn test_non_retriable_transaction_are_marked_as_failed() {
         // init host
@@ -2038,8 +1903,6 @@ mod tests {
         assert_eq!(one, one_resigned);
     }
 
-    // Skipped for threshold encryption
-    #[ignore]
     #[test]
     // Test if a valid transaction is producing a receipt with a success status
     fn test_type_propagation() {

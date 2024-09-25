@@ -27,7 +27,4 @@ sha3.workspace = true
 tezos_crypto_rs.workspace = true
 libsecp256k1.workspace = true
 
-
 tezos-smart-rollup-encoding.workspace = true
-
-blstrs = { version = "0.7.1", features = ["portable"] }
