@@ -42,6 +42,8 @@ pub struct BlockInProgress {
     pub delayed_txs: Vec<TransactionHash>,
     /// gas accumulator
     pub cumulative_gas: U256,
+    /// Cumulative gas used for execution of transaction in current kernel run
+    pub cumulative_execution_gas_in_run: U256,
     /// index for next transaction
     pub index: u32,
     /// hash of the parent
@@ -117,6 +119,7 @@ impl Decodable for BlockInProgress {
             valid_txs,
             delayed_txs,
             cumulative_gas,
+            cumulative_execution_gas_in_run: U256::zero(),
             index,
             parent_hash,
             estimated_ticks_in_run: 0,
@@ -164,6 +167,7 @@ impl BlockInProgress {
         number: U256,
         parent_hash: H256,
         transactions: VecDeque<Transaction>,
+        cumulative_execution_gas_in_run: U256,
         estimated_ticks_in_run: u64,
         timestamp: Timestamp,
     ) -> Self {
@@ -173,6 +177,7 @@ impl BlockInProgress {
             valid_txs: Vec::new(),
             delayed_txs: Vec::new(),
             cumulative_gas: U256::zero(),
+            cumulative_execution_gas_in_run,
             index: 0,
             parent_hash,
             estimated_ticks_in_block: 0,
@@ -190,6 +195,7 @@ impl BlockInProgress {
             number,
             H256::zero(),
             transactions,
+            U256::zero(),
             0u64,
             Timestamp::from(0i64),
         )
@@ -220,6 +226,7 @@ impl BlockInProgress {
         blueprint: crate::blueprint::Blueprint,
         current_block_number: U256,
         parent_hash: H256,
+        cumulative_execution_gas_in_run: U256,
         tick_counter: u64,
     ) -> BlockInProgress {
         // blueprint is turn into a ring to allow popping from the front
@@ -228,6 +235,7 @@ impl BlockInProgress {
             current_block_number,
             parent_hash,
             ring,
+            cumulative_execution_gas_in_run,
             tick_counter,
             blueprint.timestamp,
         )
@@ -237,6 +245,14 @@ impl BlockInProgress {
         self.cumulative_gas = self
             .cumulative_gas
             .checked_add(gas)
+            .ok_or(Error::Transfer(CumulativeGasUsedOverflow))?;
+        Ok(())
+    }
+
+    fn add_execution_gas(&mut self, gas_used: U256) -> Result<(), Error> {
+        self.cumulative_execution_gas_in_run = self
+            .cumulative_execution_gas_in_run
+            .checked_add(gas_used)
             .ok_or(Error::Transfer(CumulativeGasUsedOverflow))?;
         Ok(())
     }
@@ -269,6 +285,10 @@ impl BlockInProgress {
                 hex::encode(transaction.tx_hash)
             );
         };
+        // This is wrong, as for now `gas_used` contains the execution gas + gas
+        // for DA fees. This will be resolved in the next commit.
+        self.add_execution_gas(gas_used.into())?;
+
         self.add_gas(gas_used.into())?;
 
         // account for transaction ticks
@@ -571,6 +591,7 @@ mod tests {
             valid_txs: vec![[2; TRANSACTION_HASH_SIZE], [9; TRANSACTION_HASH_SIZE]],
             delayed_txs: vec![],
             cumulative_gas: U256::from(3),
+            cumulative_execution_gas_in_run: U256::from(0),
             index: 4,
             parent_hash: H256::from([5; 32]),
             estimated_ticks_in_block: 99,
@@ -606,6 +627,7 @@ mod tests {
             valid_txs: vec![[2; TRANSACTION_HASH_SIZE], [9; TRANSACTION_HASH_SIZE]],
             delayed_txs: vec![[2; TRANSACTION_HASH_SIZE]],
             cumulative_gas: U256::from(3),
+            cumulative_execution_gas_in_run: U256::from(3),
             index: 4,
             parent_hash: H256::from([5; 32]),
             estimated_ticks_in_block: 99,
@@ -628,6 +650,7 @@ mod tests {
         // the estimated ticks in the current run are not stored
         let fresh_bip = BlockInProgress {
             estimated_ticks_in_run: 0,
+            cumulative_execution_gas_in_run: U256::zero(),
             ..bip
         };
         assert_eq!(decoded, fresh_bip);
@@ -641,6 +664,7 @@ mod tests {
             valid_txs: vec![[2; TRANSACTION_HASH_SIZE], [9; TRANSACTION_HASH_SIZE]],
             delayed_txs: vec![],
             cumulative_gas: U256::from(3),
+            cumulative_execution_gas_in_run: U256::from(3),
             index: 4,
             parent_hash: H256::from([5; 32]),
             estimated_ticks_in_block: 99,
@@ -663,6 +687,7 @@ mod tests {
         // the estimated ticks in the run are not stored
         let fresh_bip = BlockInProgress {
             estimated_ticks_in_run: 0,
+            cumulative_execution_gas_in_run: U256::zero(),
             ..bip
         };
         assert_eq!(decoded, fresh_bip);

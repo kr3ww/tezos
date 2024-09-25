@@ -207,11 +207,13 @@ enum BlueprintParsing {
 }
 
 #[cfg_attr(feature = "benchmark", inline(never))]
+#[allow(clippy::too_many_arguments)]
 fn next_bip_from_blueprints<Host: Runtime>(
     host: &mut Host,
     current_block_number: U256,
     current_block_parent_hash: H256,
     block_fees: &mut BlockFees,
+    cumulative_gas_in_run: U256,
     tick_counter: &TickCounter,
     config: &mut Configuration,
     kernel_upgrade: &Option<KernelUpgrade>,
@@ -235,6 +237,7 @@ fn next_bip_from_blueprints<Host: Runtime>(
                 blueprint,
                 current_block_number,
                 current_block_parent_hash,
+                cumulative_gas_in_run,
                 tick_counter.c,
             );
 
@@ -261,6 +264,7 @@ fn compute_bip<Host: Runtime>(
     precompiles: &PrecompileBTreeMap<Host>,
     evm_account_storage: &mut EthereumAccountStorage,
     tick_counter: &mut TickCounter,
+    cumulative_gas_counter: &mut U256,
     first_block_of_reboot: &mut bool,
     sequencer_pool_address: Option<H160>,
     limits: &Limits,
@@ -300,6 +304,7 @@ fn compute_bip<Host: Runtime>(
             crate::gas_price::register_block(host, &block_in_progress)?;
             *tick_counter =
                 TickCounter::finalize(block_in_progress.estimated_ticks_in_run);
+            *cumulative_gas_counter += block_in_progress.cumulative_execution_gas_in_run;
             let new_block = block_in_progress
                 .finalize_and_store(
                     host,
@@ -419,6 +424,7 @@ pub fn produce<Host: Runtime>(
     let mut evm_account_storage =
         init_account_storage().context("Failed to initialize EVM account storage")?;
     let mut tick_counter = TickCounter::new(0u64);
+    let mut cumulative_gas_counter = U256::zero();
     let mut first_block_of_reboot = true;
 
     let at_most_one_block = host.store_has(&AT_MOST_ONE_BLOCK)?.is_some();
@@ -444,6 +450,7 @@ pub fn produce<Host: Runtime>(
                 &precompiles,
                 &mut evm_account_storage,
                 &mut tick_counter,
+                &mut cumulative_gas_counter,
                 &mut first_block_of_reboot,
                 sequencer_pool_address,
                 &config.limits,
@@ -497,6 +504,7 @@ pub fn produce<Host: Runtime>(
             current_block_number,
             current_block_parent_hash,
             &mut block_fees,
+            cumulative_gas_counter,
             &tick_counter,
             config,
             &kernel_upgrade,
@@ -529,6 +537,7 @@ pub fn produce<Host: Runtime>(
             &precompiles,
             &mut evm_account_storage,
             &mut tick_counter,
+            &mut cumulative_gas_counter,
             &mut first_block_of_reboot,
             sequencer_pool_address,
             &config.limits,

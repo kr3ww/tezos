@@ -205,6 +205,8 @@ mod test {
             U256::zero(),
             Default::default(),
             VecDeque::new(),
+            // cumulative gas in run (ignored)
+            U256::zero(),
             // estimated ticks in run (ignored)
             0,
             timestamp.into(),

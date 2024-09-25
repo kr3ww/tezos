@@ -35,6 +35,8 @@ pub enum TransferError {
     InvalidAddressFormat(Utf8Error),
     #[error("Transaction error: invalid chain id {expected} but got {actual}")]
     InvalidChainId { expected: U256, actual: U256 },
+    #[error("Transaction error: cumulative execution gas overflowed")]
+    CumulativeExecutionGasUsedOverflow,
 }
 
 #[derive(Error, Debug, Eq, PartialEq)]
