@@ -16,7 +16,7 @@ use crate::precompiles::PrecompileOutcome;
 use crate::precompiles::{SYSTEM_ACCOUNT_ADDRESS, WITHDRAWAL_ADDRESS};
 use crate::read_ticketer;
 use crate::withdrawal_counter::WithdrawalCounter;
-use crate::{abi, fail_if_too_much, EthereumError};
+use crate::{abi, EthereumError};
 use evm::Handler;
 use evm::{Context, ExitReason, ExitRevert, ExitSucceed, Transfer};
 use primitive_types::H160;
@@ -99,7 +99,7 @@ pub fn withdrawal_precompile<Host: Runtime>(
     is_static: bool,
     transfer: Option<Transfer>,
 ) -> Result<PrecompileOutcome, EthereumError> {
-    let estimated_ticks = fail_if_too_much!(tick_model::ticks_of_withdraw(), handler);
+    let estimated_ticks = tick_model::ticks_of_withdraw();
     fn revert_withdrawal() -> PrecompileOutcome {
         PrecompileOutcome {
             exit_status: ExitReason::Revert(ExitRevert::Reverted),
