@@ -473,8 +473,18 @@ module History = struct
             (fun _ -> None)
             (fun ((), _) -> genesis);
           case
-            ~title:"dal_skip_list"
+            ~title:"dal_skip_list_v1"
             (Tag 1)
+            (obj2
+               (req "kind" (constant "dal_skip_list"))
+               (req
+                  "skip_list"
+                  (Skip_list.encoding Pointer_hash.encoding Content.encoding)))
+            (fun x -> Some ((), x))
+            (fun ((), x) -> x);
+          case
+            ~title:"dal_skip_list"
+            (Tag 2)
             (obj2
                (req "kind" (constant "dal_skip_list"))
                (req
@@ -563,8 +573,7 @@ module History = struct
        in [attested_slot_headers], an unattested slot id is inserted in [l],
 
        - [l] is well sorted wrt. slots indices. *)
-    let fill_slot_headers ~number_of_slots ~published_level
-        attested_slot_headers =
+    let fill_slot_headers ~number_of_slots ~published_level ~seen_slot_headers =
       let open Result_syntax in
       let module I = Dal_slot_index_repr in
       let* all_indices =
@@ -580,10 +589,18 @@ module History = struct
         match (indices, slots) with
         | _, [] -> List.map mk_unattested indices |> ok
         | [], _s :: _ -> tzfail Add_element_in_slots_skip_list_violates_ordering
-        | i :: indices', s :: slots' ->
+        | i :: indices', elt :: slots' ->
+            let s, (s_is_attested, _s_num_attested_shards, _s_num_total_shards)
+                =
+              elt
+            in
             if I.(i = s.Header.id.index) then
               let* res = aux indices' slots' in
-              Content.{attestation_status = Content.Attested s} :: res |> ok
+              if s_is_attested then
+                Content.{attestation_status = Content.Attested s} :: res |> ok
+              else
+                Content.{attestation_status = Content.Unattested s.id} :: res
+                |> ok
             else if I.(i < s.Header.id.index) then
               let* res = aux indices' slots in
               mk_unattested i :: res |> ok
@@ -591,35 +608,33 @@ module History = struct
               (* i > s.Header.id.index *)
               tzfail Add_element_in_slots_skip_list_violates_ordering
       in
-      aux all_indices attested_slot_headers
+      aux all_indices seen_slot_headers
 
     (* Assuming a [number_of_slots] per L1 level, we will ensure below that we
        insert exactly [number_of_slots] cells in the skip list per level. This
        will simplify the shape of proofs and help bounding the history cache
        required for their generation. *)
     let add_confirmed_slot_headers (t : t) cache published_level
-        ~number_of_slots attested_slot_headers =
+        ~number_of_slots ~seen_slot_headers =
       let open Result_syntax in
       let* () =
         List.iter_e
-          (fun slot_header ->
+          (fun ( slot_header,
+                 (_is_attested, _num_attested_shards, _num_total_shards) ) ->
             error_unless
               Raw_level_repr.(
                 published_level = slot_header.Header.id.published_level)
               Add_element_in_slots_skip_list_violates_ordering)
-          attested_slot_headers
+          seen_slot_headers
       in
       let* slot_headers =
-        fill_slot_headers
-          ~number_of_slots
-          ~published_level
-          attested_slot_headers
+        fill_slot_headers ~number_of_slots ~published_level ~seen_slot_headers
       in
       List.fold_left_e (add_cell ~number_of_slots) (t, cache) slot_headers
 
     let add_confirmed_slot_headers_no_cache =
       let empty_cache = History_cache.empty ~capacity:0L in
-      fun t published_level ~number_of_slots slots ->
+      fun t published_level ~number_of_slots ~seen_slot_headers ->
         let open Result_syntax in
         let+ cell, (_ : History_cache.t) =
           add_confirmed_slot_headers
@@ -627,7 +642,7 @@ module History = struct
             empty_cache
             published_level
             ~number_of_slots
-            slots
+            ~seen_slot_headers
         in
         cell
 

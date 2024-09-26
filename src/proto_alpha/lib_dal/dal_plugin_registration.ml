@@ -241,9 +241,14 @@ module Plugin = struct
               return metadata.protocol_data.dal_attestation
             in
             let is_slot_attested slot =
-              Dal.Attestation.is_attested
-                attested_slots
-                slot.Dal.Slot.Header.id.index
+              let b =
+                Dal.Attestation.is_attested
+                  attested_slots
+                  slot.Dal.Slot.Header.id.index
+              in
+              (* ADAL/FIXME: We should probably read this info from blocks
+                 metadata or from the context. *)
+              (b, (if b then 1 else 0), 1)
             in
             (* 5. We filter the list of slot headers published at [level -
                attestation_lag] and keep only those attested at level [level]. *)
@@ -275,7 +280,7 @@ module Plugin = struct
 
                Not resilient to DAL parameters change. *)
             ~number_of_slots:dal_constants.number_of_slots
-            attested_slot_headers
+            ~seen_slot_headers:attested_slot_headers
           |> Environment.wrap_tzresult
         in
         (* 7. We finally export and return the cells alongside their hashes as a

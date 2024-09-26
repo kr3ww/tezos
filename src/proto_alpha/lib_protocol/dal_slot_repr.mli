@@ -275,13 +275,17 @@ module History : sig
     History_cache.t ->
     Raw_level_repr.t ->
     number_of_slots:int ->
-    Header.t list ->
+    seen_slot_headers:(Header.t * (bool * int * int)) list ->
     (t * History_cache.t) tzresult
 
   (** Similiar to {!add_confirmed_slot_headers}, but no cache is provided or
       updated. *)
   val add_confirmed_slot_headers_no_cache :
-    t -> Raw_level_repr.t -> number_of_slots:int -> Header.t list -> t tzresult
+    t ->
+    Raw_level_repr.t ->
+    number_of_slots:int ->
+    seen_slot_headers:(Header.t * (bool * int * int)) list ->
+    t tzresult
 
   (** [equal a b] returns true iff a is equal to b. *)
   val equal : t -> t -> bool

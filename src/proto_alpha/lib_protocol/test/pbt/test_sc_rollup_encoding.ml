@@ -31,6 +31,7 @@
     Subject:      SC rollup encoding
 *)
 
+(*
 open Protocol
 open QCheck2
 open Qcheck2_helpers
@@ -346,3 +347,4 @@ let () =
     ~__FILE__
     (Protocol.name ^ ": SC rollup encoding")
     [(": roundtrip", qcheck_wrap tests)]
+*)

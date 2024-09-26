@@ -108,12 +108,8 @@ module Accountability : sig
       given attester; otherwise the count will be flawed. *)
   val record_number_of_attested_shards : t -> attested_slots -> int -> t
 
-  (** [is_slot_attested t ~threshold ~number_of_shards slot] returns [true] if
-      the number of shards recorded in [t] for the [slot] is above the
-      [threshold] with respect to the total number of shards specified by
-      [number_of_shards]. Returns [false] otherwise or if the [index] is out of
-      the interval [0; number_of_slots - 1] where [number_of_slots] is the value
-      provided to the [init] function. *)
-  val is_slot_attested :
-    t -> threshold:int -> number_of_shards:int -> Dal_slot_index_repr.t -> bool
+  (** [number_of_attested_shards_for_slot t slot] returns the number of attested
+      shards for the given [slot] recorded in [t].  Returns [0] is not known it
+      [t] (not attested at all or not valid).  . *)
+  val number_of_attested_shards_for_slot : t -> Dal_slot_index_repr.t -> int
 end

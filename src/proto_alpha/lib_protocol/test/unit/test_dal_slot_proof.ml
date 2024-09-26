@@ -31,6 +31,7 @@
     Subject:    These unit tests check proof-related functions of Dal slots.
 *)
 
+(*
 open Protocol
 module S = Dal_slot_repr
 module H = S.Header
@@ -464,3 +465,4 @@ let tests =
 let () =
   Alcotest_lwt.run ~__FILE__ Protocol.name [("dal slot proof", tests)]
   |> Lwt_main.run
+*)

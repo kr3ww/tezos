@@ -129,13 +129,7 @@ module Accountability = struct
     let number_of_attested_shards = iter 0 t.number_of_attested_shards in
     {t with number_of_attested_shards}
 
-  let is_slot_attested t ~threshold ~number_of_shards slot_index =
+  let number_of_attested_shards_for_slot t slot_index =
     let index = Dal_slot_index_repr.to_int slot_index in
-    let number_of_attested_shards =
-      match SlotMap.find index t.number_of_attested_shards with
-      | None -> 0
-      | Some v -> v
-    in
-    Compare.Int.(
-      number_of_attested_shards >= threshold * number_of_shards / 100)
+    SlotMap.find index t.number_of_attested_shards |> Option.value ~default:0
 end

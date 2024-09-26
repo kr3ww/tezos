@@ -2104,7 +2104,7 @@ module Dal = struct
   let candidates ctxt =
     Dal_slot_repr.Slot_market.candidates ctxt.back.dal_slot_fee_market
 
-  let is_slot_index_attested ctxt =
+  let is_slot_index_attested ctxt slot_index =
     let threshold =
       ctxt.back.constants.Constants_parametric_repr.dal.attestation_threshold
     in
@@ -2112,10 +2112,16 @@ module Dal = struct
       ctxt.back.constants.Constants_parametric_repr.dal.cryptobox_parameters
         .number_of_shards
     in
-    Dal_attestation_repr.Accountability.is_slot_attested
-      ctxt.back.dal_attestation_slot_accountability
-      ~threshold
-      ~number_of_shards
+    let number_of_attested_shards =
+      Dal_attestation_repr.Accountability.number_of_attested_shards_for_slot
+        ctxt.back.dal_attestation_slot_accountability
+        slot_index
+    in
+    let is_slot_attested =
+      Compare.Int.(
+        number_of_attested_shards >= threshold * number_of_shards / 100)
+    in
+    (is_slot_attested, number_of_attested_shards, number_of_shards)
 end
 
 (* The type for relative context accesses instead from the root. In order for

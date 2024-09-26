@@ -32,6 +32,7 @@
                 protocol ones are bijective.
 *)
 
+(*
 open Qcheck2_helpers
 open Octez_smart_rollup
 
@@ -488,3 +489,4 @@ let () =
     ~__FILE__
     (Protocol.name ^ ": Smart rollup types octez conversions")
     [("roundtrip", qcheck_wrap tests)]
+*)

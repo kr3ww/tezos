@@ -75,8 +75,9 @@ val get_slot_headers_history :
 
 (** [compute_attested_slot_headers ~is_slot_attested published_slot_headers]
     filter the given [published_slot_headers] and return the list of attested
-    slot headers and the corresponding bitset. *)
+    slot headers and unattested slot header with the corresponding attestation
+    rate, alongside the corresponding bitset. *)
 val compute_attested_slot_headers :
-  is_slot_attested:(Dal_slot_repr.Header.t -> bool) ->
+  is_slot_attested:(Dal_slot_repr.Header.t -> bool * int * int) ->
   Dal_slot_repr.Header.t list ->
-  Dal_slot_repr.Header.t list * Dal_attestation_repr.t
+  (Dal_slot_repr.Header.t * (bool * int * int)) list * Dal_attestation_repr.t

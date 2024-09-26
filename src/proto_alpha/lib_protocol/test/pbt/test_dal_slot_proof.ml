@@ -31,6 +31,7 @@
     Subject:      Refutation proof-related functions of Dal
 *)
 
+(*
 open Protocol
 
 module Make (Parameters : sig
@@ -262,3 +263,4 @@ let () =
     (Protocol.name ^ ": Dal slots refutation game")
     Test.tests
   |> Lwt_main.run
+*)

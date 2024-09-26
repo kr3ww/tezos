@@ -2879,9 +2879,9 @@ module Dal : sig
       context -> number_of_slots:int -> (context * Attestation.t) tzresult Lwt.t
 
     val compute_attested_slot_headers :
-      is_slot_attested:(Header.t -> bool) ->
+      is_slot_attested:(Header.t -> bool * int * int) ->
       Header.t list ->
-      Header.t list * Attestation.t
+      (Header.t * (bool * int * int)) list * Attestation.t
   end
 
   module Operations : sig
@@ -2929,7 +2929,7 @@ module Dal : sig
       t ->
       Raw_level.t ->
       number_of_slots:int ->
-      Slot.Header.t list ->
+      seen_slot_headers:(Slot.Header.t * (bool * int * int)) list ->
       t tzresult
 
     val add_confirmed_slot_headers :
@@ -2937,7 +2937,7 @@ module Dal : sig
       History_cache.t ->
       Raw_level.t ->
       number_of_slots:int ->
-      Slot.Header.t list ->
+      seen_slot_headers:(Slot.Header.t * (bool * int * int)) list ->
       (t * History_cache.t) tzresult
 
     type proof
