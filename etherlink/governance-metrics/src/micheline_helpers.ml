@@ -1,0 +1,41 @@
+(*****************************************************************************)
+(*                                                                           *)
+(* SPDX-License-Identifier: MIT                                              *)
+(* Copyright (c) 2024 Functori <contact@functori.com>                        *)
+(*                                                                           *)
+(*****************************************************************************)
+
+open Tezos_micheline.Micheline
+
+let location_zero = Tezos_micheline.Micheline_parser.location_zero
+
+let unit = Prim (location_zero, "Unit", [], [])
+
+let is_unit = function Prim (_, "Unit", [], _) -> true | _ -> false
+
+let decode_nat = function Int (_, n) -> Ok n | _ -> Error "DecodeNatError"
+
+let decode_string = function
+  | String (_, s) -> Ok s
+  | _ -> Error "DecodeStringError"
+
+let decode_bytes = function
+  | Bytes (_, b) -> Ok b
+  | _ -> Error "DecodeBytesError"
+
+let decode_pair decode =
+  let open Result_syntax in
+  function
+  | Prim (_, "Pair", arg, _) ->
+      let* arg = decode arg in
+      Ok arg
+  | _ -> Error "DecodePairError"
+
+let decode_option decode_some =
+  let open Result_syntax in
+  function
+  | Prim (_, "Some", [arg], _) ->
+      let* arg = decode_some arg in
+      Ok (Some arg)
+  | Prim (_, "None", [], _) -> Ok None
+  | _ -> Error "DecodeOptionError"
