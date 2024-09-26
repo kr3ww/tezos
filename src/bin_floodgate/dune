@@ -1,0 +1,15 @@
+; This file was automatically generated, do not edit.
+; Edit file manifest/main.ml instead.
+
+(executable
+ (name floodgate)
+ (public_name floodgate)
+ (package floodgate)
+ (instrumentation (backend bisect_ppx))
+ (libraries
+  bls12-381.archive
+  efunc
+  octez-libs.rpc-http-client-unix)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/static-link-flags.sexp)))

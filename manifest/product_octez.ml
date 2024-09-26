@@ -3915,6 +3915,16 @@ let _octez_rpc_http_server_tests =
         alcotezt;
       ]
 
+let _floodgate_bin =
+  public_exe
+    "floodgate"
+    ~path:"src/bin_floodgate"
+    ~internal_name:"floodgate"
+    ~release_status:Unreleased
+    ~opam:"floodgate"
+    ~synopsis:"Tool to flood an EVM chain with transaction batches"
+    ~deps:[bls12_381_archive; efunc; octez_rpc_http_client_unix]
+
 let octez_client_base =
   octez_shell_lib
     "client-base"
