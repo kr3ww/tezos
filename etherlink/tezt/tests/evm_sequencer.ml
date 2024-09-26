@@ -7540,8 +7540,8 @@ let test_threshold_ecnryption_benchmark =
   (* Ensure the observer node has a correctly initialized local state. *)
   let* () = Evm_node.wait_for_blueprint_applied ~timeout:50.0 observer_node 1 in
 
-  let number_of_senders = 2 in
-  let transaction_per_sender = 2 in
+  let number_of_senders = 10 in
+  let transaction_per_sender = 1 in
 
   let* wallets = Cast.gen_wallets ~number:number_of_senders () in
 
@@ -7553,7 +7553,7 @@ let test_threshold_ecnryption_benchmark =
           Eth_cli.transaction_send
             ~source_private_key:Eth_account.bootstrap_accounts.(1).private_key
             ~to_public_key:wallet.address
-            ~value:(Wei.of_tez @@ Tez.one)
+            ~value:(Wei.of_tez @@ Tez.of_int 1)
             ~endpoint:(Evm_node.endpoint observer_node)
             ()
         in
@@ -7587,19 +7587,16 @@ let test_threshold_ecnryption_benchmark =
   in
 
   (* let time_before = Unix.gettimeofday () in *)
-  let _ =
-    List.iter
+  let* _ =
+    Lwt_list.iter_p
       (fun (wallet : Cast.wallet) ->
-        Lwt.dont_wait
-          (fun () ->
-            let time_before = Unix.gettimeofday () in
-            let* _ = send_many_transactions wallet in
-            let time_after = Unix.gettimeofday () in
-            let* _ =
-              Lwt_io.printf "Elapsed time is: %f@.\n" (time_after -. time_before)
-            in
-            Lwt.return_unit)
-          (fun _ -> ()))
+        let time_before = Unix.gettimeofday () in
+        let* _ = send_many_transactions wallet in
+        let time_after = Unix.gettimeofday () in
+        let* _ =
+          Lwt_io.printf "Elapsed time is: %f@.\n" (time_after -. time_before)
+        in
+        Lwt.return_unit)
       wallets
   in
 
