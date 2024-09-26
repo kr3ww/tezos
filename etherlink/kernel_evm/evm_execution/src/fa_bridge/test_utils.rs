@@ -93,7 +93,6 @@ pub fn deploy_mock_wrapper(
         U256::zero(),
         false,
         false,
-        false,
         None,
     )
     .expect("Failed to deploy")

@@ -107,7 +107,6 @@ fn compute<Host: Runtime>(
     block_constants: &BlockConstants,
     precompiles: &PrecompileBTreeMap<Host>,
     evm_account_storage: &mut EthereumAccountStorage,
-    is_first_block_of_reboot: bool,
     sequencer_pool_address: Option<H160>,
     limits: &Limits,
     tracer_input: Option<TracerInput>,
@@ -118,15 +117,12 @@ fn compute<Host: Runtime>(
         "Queue length {}.",
         block_in_progress.queue_length()
     );
-    let mut is_first_transaction = true;
     // iteration over all remaining transaction in the block
     while block_in_progress.has_tx() {
         let transaction = block_in_progress.pop_tx().ok_or(Error::Reboot)?;
         let data_size: u64 = transaction.data_size();
 
         log!(host, Benchmarking, "Transaction data size: {}", data_size);
-
-        let retriable = !is_first_transaction || !is_first_block_of_reboot;
 
         if !can_fit_in_reboot(
             limits,
@@ -167,7 +163,6 @@ fn compute<Host: Runtime>(
             &transaction,
             block_in_progress.index,
             evm_account_storage,
-            retriable,
             sequencer_pool_address,
             tracer_input,
         )? {
@@ -195,24 +190,10 @@ fn compute<Host: Runtime>(
                 );
             }
 
-            ExecutionResult::Retriable(_) => {
-                // It is the first block processed in this reboot. Additionally,
-                // it is the first transaction processed from this block in this
-                // reboot. The tick limit cannot be larger.
-                log!(
-                    host,
-                    Debug,
-                    "The transaction exhausted the ticks of the \
-                         current reboot but will be retried."
-                );
-                block_in_progress.repush_tx(transaction);
-                return Ok(BlockComputationResult::RebootNeeded);
-            }
             ExecutionResult::Invalid => {
                 on_invalid_transaction(host, &transaction, block_in_progress, data_size)?
             }
         };
-        is_first_transaction = false;
     }
     Ok(BlockComputationResult::Finished {
         included_delayed_transactions: block_in_progress.delayed_txs.clone(),
@@ -279,7 +260,6 @@ fn compute_bip<Host: Runtime>(
     precompiles: &PrecompileBTreeMap<Host>,
     evm_account_storage: &mut EthereumAccountStorage,
     tick_counter: &mut TickCounter,
-    first_block_of_reboot: &mut bool,
     sequencer_pool_address: Option<H160>,
     limits: &Limits,
     tracer_input: Option<TracerInput>,
@@ -296,7 +276,6 @@ fn compute_bip<Host: Runtime>(
         &constants,
         precompiles,
         evm_account_storage,
-        *first_block_of_reboot,
         sequencer_pool_address,
         limits,
         tracer_input,
@@ -330,8 +309,6 @@ fn compute_bip<Host: Runtime>(
             *current_block_parent_hash = new_block.hash;
             *previous_receipts_root = new_block.receipts_root;
             *previous_transactions_root = new_block.transactions_root;
-
-            *first_block_of_reboot = false;
         }
     }
     Ok(result)
@@ -437,7 +414,6 @@ pub fn produce<Host: Runtime>(
     let mut evm_account_storage =
         init_account_storage().context("Failed to initialize EVM account storage")?;
     let mut tick_counter = TickCounter::new(0u64);
-    let mut first_block_of_reboot = true;
 
     let at_most_one_block = host.store_has(&AT_MOST_ONE_BLOCK)?.is_some();
 
@@ -462,7 +438,6 @@ pub fn produce<Host: Runtime>(
                 &precompiles,
                 &mut evm_account_storage,
                 &mut tick_counter,
-                &mut first_block_of_reboot,
                 sequencer_pool_address,
                 &config.limits,
                 tracer_input,
@@ -547,7 +522,6 @@ pub fn produce<Host: Runtime>(
             &precompiles,
             &mut evm_account_storage,
             &mut tick_counter,
-            &mut first_block_of_reboot,
             sequencer_pool_address,
             &config.limits,
             tracer_input,
@@ -1301,7 +1275,6 @@ mod tests {
             &block_constants,
             &precompiles,
             &mut evm_account_storage,
-            true,
             None,
             &limits,
             None,

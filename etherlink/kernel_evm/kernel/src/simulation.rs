@@ -462,7 +462,6 @@ impl Evaluation {
             self.value.unwrap_or_default(),
             false,
             false,
-            false,
             tracer_input,
         ) {
             Ok(Some(outcome)) if !self.with_da_fees => {
@@ -559,7 +558,6 @@ impl TxValidation {
             block_fees.base_fee_per_gas(),
             transaction.value,
             true,
-            false,
             false,
             None,
         ) {
@@ -915,7 +913,6 @@ mod tests {
             Some(gas_limit),
             gas_price,
             transaction_value,
-            false,
             false,
             false,
             None,
