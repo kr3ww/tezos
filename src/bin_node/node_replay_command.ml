@@ -408,8 +408,12 @@ let replay_one_block strict repeat stats_output main_chain_store
       let* result =
         Block_validator_process.apply_block
           ~override_protocol:
-            (Protocol_hash.of_b58check_exn
-               "ProtoALphaALphaALphaALphaALphaALphaALphaALphaDdp3zK")
+            ( override_protocol,
+              [
+                Protocol_hash.of_b58check_exn
+                  "PsquebeCaYyvBEESCaXL8B8Tn8BcEhps2Zke1xMVtyr7X4qMfxT";
+                override_protocol;
+              ] )
           ~simulate:true
           validator_process
           main_chain_store
