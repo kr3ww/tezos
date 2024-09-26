@@ -2805,6 +2805,7 @@ let begin_application ctxt chain_id ~migration_balance_updates
     ~migration_operation_results ~(predecessor_fitness : Fitness.raw)
     (block_header : Block_header.t) : application_state tzresult Lwt.t =
   let open Lwt_result_syntax in
+  Hack.printf "Begin apply block %ld @." block_header.shell.level ;
   let*? fitness = Fitness.from_raw block_header.shell.fitness in
   let level = block_header.shell.level in
   let*? predecessor_round = Fitness.round_from_raw predecessor_fitness in
