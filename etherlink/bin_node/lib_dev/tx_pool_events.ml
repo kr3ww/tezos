@@ -11,12 +11,19 @@ module Event = struct
   let section = Events.section
 
   let started =
-    declare_0
+    declare_5
       ~section
       ~name:"tx_pool_started"
-      ~msg:"Tx-pool has been started"
+      ~msg:
+        "Tx-pool has been started. Mode: {mode}, TTL: {timeout_limit}, \
+         addr_limit: {addr_limit}, per_addr_limit: {per_addr_limit}, \
+         max_nb_chunks: {max_nb_chunks}."
       ~level:Notice
-      ()
+      ("mode", Data_encoding.string)
+      ("timeout_limit", Data_encoding.int64)
+      ("addr_limit", Data_encoding.int31)
+      ("per_addr_limit", Data_encoding.int31)
+      ("max_nb_chunks", Data_encoding.(option int31))
 
   let add_transaction =
     declare_1
@@ -80,6 +87,18 @@ module Event = struct
       ~level:Error
       ("trace", trace_encoding)
 
+  let popped_txs =
+    declare_3
+      ~section
+      ~name:"tx_pool_transactions_popped"
+      ~msg:
+        "Popped {number} transactions from the tx-pool for a cumulative size \
+         of {accumulated_size} (max is {maximum_cumulative_size})."
+      ~level:Notice
+      ("number", Data_encoding.int31)
+      ("accumulated_size", Data_encoding.int31)
+      ("maximum_cumulative_size", Data_encoding.int31)
+
   let connection_lost =
     declare_0
       ~section
@@ -105,7 +124,15 @@ module Event = struct
       ()
 end
 
-let started = Internal_event.Simple.emit Event.started
+let started ~mode ~tx_timeout_limit ~tx_pool_addr_limit
+    ~tx_pool_tx_per_addr_limit ~max_number_of_chunks =
+  Internal_event.Simple.emit
+    Event.started
+    ( mode,
+      tx_timeout_limit,
+      tx_pool_addr_limit,
+      tx_pool_tx_per_addr_limit,
+      max_number_of_chunks )
 
 let add_transaction ~transaction =
   Internal_event.Simple.emit Event.add_transaction transaction
@@ -128,6 +155,11 @@ let transaction_injection_failed trace =
 
 let transaction_injected ~hash =
   Internal_event.Simple.emit Event.transaction_injected hash
+
+let popped_txs ~number ~accumulated_size ~maximum_cumulative_size =
+  Internal_event.Simple.emit
+    Event.popped_txs
+    (number, accumulated_size, maximum_cumulative_size)
 
 let connection_lost = Internal_event.Simple.emit Event.connection_lost
 

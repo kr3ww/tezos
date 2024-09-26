@@ -228,6 +228,12 @@ type mode =
       injector : string -> (Ethereum_types.hash, string) result tzresult Lwt.t;
     }
 
+let mode_to_string = function
+  | Proxy -> "Proxy"
+  | Sequencer -> "Sequencer"
+  | Relay -> "Relay"
+  | Forward _ -> "Forward"
+
 type parameters = {
   rollup_node : (module Services_backend_sig.S);
   smart_rollup_address : string;
@@ -595,7 +601,7 @@ let pop_transactions state ~maximum_cumulative_size =
        and selects a sum of transactions that wouldn't go above the size limit
        of the blueprint.
        Also removes the transactions from the pool. *)
-    let txs, pool, _ =
+    let txs, pool, accumulated_size =
       addr_with_nonces
       |> List.fold_left
            (fun (txs, pool, cumulative_size) (pkey, _, current_nonce) ->
@@ -635,6 +641,12 @@ let pop_transactions state ~maximum_cumulative_size =
         Error_monad.error_with
           "The current popped transactions have not been fully processed and \
            cleared yet."
+    in
+    let*! () =
+      Tx_pool_events.popped_txs
+        ~number:(List.length txs)
+        ~accumulated_size
+        ~maximum_cumulative_size
     in
     (* Sorting transactions by index.
        First tx in the pool is the first tx to be sent to the batcher. *)
@@ -843,8 +855,26 @@ let handle_request_error rq =
 
 let start parameters =
   let open Lwt_result_syntax in
-  let+ worker = Worker.launch table () parameters (module Handlers) in
-  Lwt.wakeup worker_waker worker
+  let* worker = Worker.launch table () parameters (module Handlers) in
+  let {
+    mode;
+    tx_timeout_limit;
+    tx_pool_addr_limit;
+    tx_pool_tx_per_addr_limit;
+    max_number_of_chunks;
+    _;
+  } =
+    parameters
+  in
+  let*! () =
+    Tx_pool_events.started
+      ~mode:(mode_to_string mode)
+      ~tx_timeout_limit
+      ~tx_pool_addr_limit
+      ~tx_pool_tx_per_addr_limit
+      ~max_number_of_chunks
+  in
+  return (Lwt.wakeup worker_waker worker)
 
 let shutdown () =
   let open Lwt_result_syntax in
