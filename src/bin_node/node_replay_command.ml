@@ -329,8 +329,8 @@ let[@warning "-32"] protocols_until main_chain_store from_proto_level
   in
   gather from_proto_level []
 
-let replay_one_block strict repeat stats_output main_chain_store
-    validator_process block previous_lpbl =
+let replay_one_block ?(should_validate = false) strict repeat stats_output
+    main_chain_store validator_process block previous_lpbl =
   let override_protocol =
     Protocol_hash.of_b58check_exn
       "ProtoALphaALphaALphaALphaALphaALphaALphaALphaDdp3zK"
@@ -415,6 +415,7 @@ let replay_one_block strict repeat stats_output main_chain_store
                 override_protocol;
               ] )
           ~simulate:true
+          ?should_validate
           validator_process
           main_chain_store
           ~predecessor
