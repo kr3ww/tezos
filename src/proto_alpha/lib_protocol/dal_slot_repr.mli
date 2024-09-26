@@ -374,7 +374,11 @@ module History : sig
         headers directly to refactor the common [published_level] and save
         space. This is important for refutation proofs, as they have to fit in
         an L1 operation. *)
-    type cell_content = Unattested of Header.id | Attested of Header.t
+    type cell_attestation_status =
+      | Unattested of Header.id
+      | Attested of Header.t
+
+    type cell_content = {attestation_status : cell_attestation_status}
 
     (** Returns the content of the last cell in the given skip list. *)
     val content : t -> cell_content

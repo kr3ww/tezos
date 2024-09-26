@@ -314,11 +314,13 @@ module History = struct
     (** Each cell of the skip list is either a slot header that has been
         attested, or a published level and a slot index for which no slot header
         is attested (so, no associated commitment). *)
-    type t = Unattested of Header.id | Attested of Header.t
+    type attestation_status = Unattested of Header.id | Attested of Header.t
+
+    type t = {attestation_status : attestation_status}
 
     let content_id = function
-      | Unattested slot_id -> slot_id
-      | Attested {id; _} -> id
+      | {attestation_status = Unattested slot_id} -> slot_id
+      | {attestation_status = Attested {id; _}} -> id
 
     let encoding =
       let open Data_encoding in
@@ -332,8 +334,9 @@ module History = struct
                (obj1 (req "kind" (constant "unattested")))
                Header.id_encoding)
             (function
-              | Unattested slot_id -> Some ((), slot_id) | Attested _ -> None)
-            (fun ((), slot_id) -> Unattested slot_id);
+              | {attestation_status = Unattested slot_id} -> Some ((), slot_id)
+              | {attestation_status = Attested _} -> None)
+            (fun ((), slot_id) -> {attestation_status = Unattested slot_id});
           case
             ~title:"attested"
             (Tag 1)
@@ -341,26 +344,35 @@ module History = struct
                (obj1 (req "kind" (constant "attested")))
                Header.encoding)
             (function
-              | Unattested _ -> None
-              | Attested slot_header -> Some ((), slot_header))
-            (fun ((), slot_header) -> Attested slot_header);
+              | {attestation_status = Unattested _} -> None
+              | {attestation_status = Attested slot_header} ->
+                  Some ((), slot_header))
+            (fun ((), slot_header) ->
+              {attestation_status = Attested slot_header});
         ]
 
-    let equal t1 t2 =
+    let equal_attestation_status t1 t2 =
       match (t1, t2) with
       | Unattested sid1, Unattested sid2 -> Header.slot_id_equal sid1 sid2
       | Attested sh1, Attested sh2 -> Header.equal sh1 sh2
       | Unattested _, _ | Attested _, _ -> false
 
+    let equal t1 t2 =
+      equal_attestation_status t1.attestation_status t2.attestation_status
+
     let zero, zero_level =
       let zero_level = Raw_level_repr.root in
       let zero_index = Dal_slot_index_repr.zero in
-      (Unattested {published_level = zero_level; index = zero_index}, zero_level)
+      ( {
+          attestation_status =
+            Unattested {published_level = zero_level; index = zero_index};
+        },
+        zero_level )
 
     let pp fmt = function
-      | Unattested slot_id ->
+      | {attestation_status = Unattested slot_id} ->
           Format.fprintf fmt "Unattested (%a)" Header.pp_id slot_id
-      | Attested slot_header ->
+      | {attestation_status = Attested slot_header} ->
           Format.fprintf fmt "Attested (%a)" Header.pp slot_header
   end
 
@@ -559,7 +571,8 @@ module History = struct
         I.slots_range ~number_of_slots ~lower:0 ~upper:(number_of_slots - 1)
       in
       let mk_unattested index =
-        Content.Unattested Header.{published_level; index}
+        Content.
+          {attestation_status = Unattested Header.{published_level; index}}
       in
       (* Hypothesis: both lists are sorted in increasing order w.r.t. slots
          indices. *)
@@ -570,7 +583,7 @@ module History = struct
         | i :: indices', s :: slots' ->
             if I.(i = s.Header.id.index) then
               let* res = aux indices' slots' in
-              Content.Attested s :: res |> ok
+              Content.{attestation_status = Content.Attested s} :: res |> ok
             else if I.(i < s.Header.id.index) then
               let* res = aux indices' slots in
               mk_unattested i :: res |> ok
@@ -921,7 +934,8 @@ module History = struct
       | Found target_cell -> (
           let inc_proof = List.rev search_result.Skip_list.rev_path in
           match (page_info, Skip_list.content target_cell) with
-          | Some (page_data, page_proof), Attested {commitment; id = _} ->
+          | ( Some (page_data, page_proof),
+              {attestation_status = Attested {commitment; id = _}} ) ->
               (* The case where the slot to which the page is supposed to belong
                  is found and the page's information are given. *)
               let*? () =
@@ -937,20 +951,20 @@ module History = struct
               return
                 ( Page_confirmed {target_cell; inc_proof; page_data; page_proof},
                   Some page_data )
-          | None, Unattested _ ->
+          | None, {attestation_status = Unattested _} ->
               (* The slot corresponding to the given page's index is not found in
                  the attested slots of the page's level, and no information is
                  given for that page. So, we produce a proof that the page is not
                  attested. *)
               return (Page_unconfirmed {target_cell; inc_proof}, None)
-          | None, Attested _ ->
+          | None, {attestation_status = Attested _} ->
               (* Mismatch: case where no page information are given, but the
                  slot is attested. *)
               tzfail
               @@ dal_proof_error
                    "The page ID's slot is confirmed, but no page content and \
                     proof are provided."
-          | Some _, Unattested _ ->
+          | Some _, {attestation_status = Unattested _} ->
               (* Mismatch: case where page information are given, but the slot
                  is not attested. *)
               tzfail
@@ -1037,16 +1051,17 @@ module History = struct
         verify_inclusion_proof inc_proof ~src:snapshot ~dest:target_cell
       in
       match (page_proof_check, cell_content) with
-      | None, Unattested _ -> return_none
-      | Some page_proof_check, Attested {commitment; _} ->
+      | None, {attestation_status = Unattested _} -> return_none
+      | Some page_proof_check, {attestation_status = Attested {commitment; _}}
+        ->
           let* page_data = page_proof_check commitment in
           return_some page_data
-      | Some _, Unattested _ ->
+      | Some _, {attestation_status = Unattested _} ->
           error
           @@ dal_proof_error
                "verify_proof_repr: the unconfirmation proof contains the \
                 target slot."
-      | None, Attested _ ->
+      | None, {attestation_status = Attested _} ->
           error
           @@ dal_proof_error
                "verify_proof_repr: the confirmation proof doesn't contain the \
@@ -1058,9 +1073,13 @@ module History = struct
       verify_proof_repr dal_params page_id snapshot proof_repr
 
     module Internal_for_tests = struct
-      type cell_content = Content.t =
+      type cell_attestation_status = Content.attestation_status =
         | Unattested of Header.id
         | Attested of Header.t
+
+      type cell_content = Content.t = {
+        attestation_status : cell_attestation_status;
+      }
 
       let content = Skip_list.content
 

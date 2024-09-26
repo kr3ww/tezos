@@ -68,7 +68,8 @@ let derive_dal_parameters (reference : Cryptobox.parameters) ~redundancy_factor
     number_of_shards = reference.number_of_shards / constants_divider;
   }
 
-let content_slot_id = function
+let content_slot_id v =
+  match v.Hist.Internal_for_tests.attestation_status with
   | Hist.Internal_for_tests.Unattested id | Attested {id; _} -> id
 
 module Make (Parameters : sig
