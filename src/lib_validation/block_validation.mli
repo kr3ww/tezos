@@ -154,7 +154,7 @@ type apply_environment = {
     is not committed to disk using `Context.commit`, only the commit
     hash is computed, using `Context.hash`. Set to false by default. *)
 val apply :
-  ?override_protocol:Protocol_hash.t ->
+  ?override_protocol:Protocol_hash.t * Protocol_hash.t list ->
   ?simulate:bool ->
   ?cached_result:apply_result * Tezos_protocol_environment.Context.t ->
   ?should_validate:bool ->
@@ -173,6 +173,7 @@ val apply :
    2. [P.validate_operation]
    3. [P.finalize_validation] *)
 val validate :
+  ?override_protocol:Protocol_hash.t * Protocol_hash.t list ->
   chain_id:Chain_id.t ->
   predecessor_block_header:Block_header.t ->
   predecessor_block_hash:Block_hash.t ->
