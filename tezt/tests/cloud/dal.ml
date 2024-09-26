@@ -2307,7 +2307,6 @@ let init_etherlink_operator_setup cloud configuration name ~bootstrap ~dal_slots
 
 let etherlink_spam ~accounts ~sequencer =
   let open Tezt_etherlink in
-  let max = 8 in
   let receiver_account =
     let addr = "0x6a6b7F2e2f733289aee5485465F96f285033f237" in
     (addr, Efunc.Eth.a (String.sub addr 2 40))
@@ -2318,61 +2317,39 @@ let etherlink_spam ~accounts ~sequencer =
     (List.length accounts) ;
 
   (*****)
-  let rec foo (n : int) accounts accu =
-    let base_fee_per_gas = Z.(to_int (pow (of_int 2) 56)) in
+  let base_fee_per_gas = Z.(to_int (pow (of_int 2) 56)) in
 
-    if n >= max then Lwt.return (List.rev accu)
-    else
-      let* sends =
-        accounts
-        |> Lwt_list.map_s (fun account ->
-               craft_tx_with_efunc
-                 ~value:Z.one
-                 ~base_fee_per_gas
-                 ~account
-                 ~to_public_key:receiver_account
-                 ())
-      in
-      foo (n + 1) accounts (sends :: accu)
+  let* sends =
+    accounts
+    |> Lwt_list.map_s (fun account ->
+           craft_tx_with_efunc
+             ~value:Z.one
+             ~base_fee_per_gas
+             ~account
+             ~to_public_key:receiver_account
+             ())
   in
 
-  let* ll = foo 0 accounts [] in
+  let txs = List.length sends in
   let crafted = Unix.gettimeofday () in
 
   let* () =
-    Lwt_list.iter_p
-      (fun sends ->
-        toplog "### Make %d TXS@." (List.length sends) ;
-        let* _n =
-          Helpers.send_transactions_batch_to_sequencer_no_produce_block
-            ~sends
-            sequencer
-        in
-        Lwt.return_unit)
-      ll
+    toplog "### Make %d TXS@." txs ;
+    let* _n =
+      Helpers.send_transactions_batch_to_sequencer_no_produce_block
+        ~sends
+        sequencer
+    in
+    Lwt.return_unit
   in
 
   let injected = Unix.gettimeofday () in
 
-  (* let* _smart_rollup_address, _signals = *)
-  (*   Evm_node.wait_for_signal_signed sequencer ~timeout:600. *)
-  (* in *)
-  let after = Unix.gettimeofday () in
-  let delta = after -. before in
-  let* b =
-    Eth_cli.balance
-      ~account:(fst receiver_account)
-      ~endpoint:(Evm_node.endpoint sequencer)
-  in
   toplog
-    "### Balance %s (= amounts of TXs) (%f seconds), %f ops per second, \
-     Craft:%f secs, Inject:%f secs, Bake until sync:%f secs@."
-    (Wei.to_string b)
-    delta
-    ((Wei.of_wei_z b |> Z.to_float) /. delta)
+    "%d transactions crafted in %f secs, injected in %f secs"
+    txs
     (crafted -. before)
-    (injected -. crafted)
-    (after -. injected) ;
+    (injected -. crafted) ;
   unit
 
 let init_etherlink_producer_setup cloud operator name account ~bootstrap agent
