@@ -2355,7 +2355,7 @@ let begin_any_application ctxt chain_id ~predecessor_level
   let* ctxt, _slot, block_producer =
     Stake_distribution.baking_rights_owner ctxt current_level ~round
   in
-  let*? () =
+  let _ =
     Block_header.begin_validate_block_header
       ~block_header
       ~chain_id

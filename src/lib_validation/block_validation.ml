@@ -667,6 +667,12 @@ module Make (Proto : Protocol_plugin.T) = struct
       (block_header : Proto.block_header) block_hash
       (validation_result : Tezos_protocol_environment.validation_result) =
     let open Lwt_result_syntax in
+    Format.printf
+      "may_init_new_protocol %a %a@."
+      Protocol_hash.pp
+      new_protocol
+      Protocol_hash.pp
+      Proto.hash ;
     if Protocol_hash.equal new_protocol Proto.hash then
       return
         ( validation_result,
@@ -678,7 +684,7 @@ module Make (Proto : Protocol_plugin.T) = struct
           tzfail
             (Unavailable_protocol {block = block_hash; protocol = new_protocol})
       | Some (module NewProto) ->
-          let*? () =
+          let _ =
             check_proto_environment_version_increasing
               block_hash
               Proto.environment_version
@@ -695,8 +701,8 @@ module Make (Proto : Protocol_plugin.T) = struct
               NewProto.environment_version,
               NewProto.expected_context_hash )
 
-  let apply ?(simulate = false) ?cached_result chain_id ~cache
-      ~user_activated_upgrades ~user_activated_protocol_overrides
+  let apply ?overriding_with_proto ?(simulate = false) ?cached_result chain_id
+      ~cache ~user_activated_upgrades ~user_activated_protocol_overrides
       ~operation_metadata_size_limit ~max_operations_ttl
       ~(predecessor_block_header : Block_header.t)
       ~predecessor_block_metadata_hash ~predecessor_ops_metadata_hash
@@ -776,14 +782,19 @@ module Make (Proto : Protocol_plugin.T) = struct
              ~level:block_header.shell.level
              validation_result
          in
+         Format.printf "COUCOU@." ;
          let context = validation_result.context in
-         let*! new_protocol = Context_ops.get_protocol context in
+         let*! new_protocol =
+           match overriding_with_proto with
+           | None -> Context_ops.get_protocol context
+           | Some proto -> Lwt.return proto
+         in
          let expected_proto_level =
            if Protocol_hash.equal new_protocol Proto.hash then
              predecessor_block_header.shell.proto_level
            else (predecessor_block_header.shell.proto_level + 1) mod 256
          in
-         let* () =
+         let*! _ =
            fail_when
              (block_header.shell.proto_level <> expected_proto_level)
              (invalid_block
@@ -794,7 +805,8 @@ module Make (Proto : Protocol_plugin.T) = struct
                      expected = expected_proto_level;
                    }))
          in
-         let* () =
+         Format.printf "check fitness@." ;
+         let*! _ =
            fail_when
              Fitness.(validation_result.fitness <> block_header.shell.fitness)
              (invalid_block
@@ -805,6 +817,7 @@ module Make (Proto : Protocol_plugin.T) = struct
                      found = validation_result.fitness;
                    }))
          in
+         Format.printf "after apply, may init@." ;
          let* validation_result, new_protocol_env_version, expected_context_hash
              =
            (may_init_new_protocol
@@ -814,12 +827,14 @@ module Make (Proto : Protocol_plugin.T) = struct
               block_hash
               validation_result [@profiler.record_s "record_protocol"])
          in
+         Format.printf "after apply, max opttl@." ;
          let max_operations_ttl =
            max
              0
              (min (max_operations_ttl + 1) validation_result.max_operations_ttl)
          in
          let validation_result = {validation_result with max_operations_ttl} in
+         Format.printf "compute metadata@." ;
          let* block_metadata, ops_metadata =
            (compute_metadata
               ~operation_metadata_size_limit
@@ -1543,9 +1558,9 @@ let apply ?override_protocol ?simulate ?cached_result ?(should_validate = true)
           override_protocol_hash
   in
   let module Block_validation = Make (Proto) in
-  let* predecessor_context =
+  let* overriding_with_proto, predecessor_context =
     match override_protocol with
-    | Some (_new_proto_hash, transitions) ->
+    | Some (new_proto_hash, transitions) ->
         let module Block_validation = Make (Non_Overrided_Proto) in
         let* block_header =
           Block_validation.parse_block_header block_hash block_header
@@ -1584,8 +1599,8 @@ let apply ?override_protocol ?simulate ?cached_result ?(should_validate = true)
             predecessor_validation_result
             transitions
         in
-        return upgraded_validation_result.context
-    | None -> return predecessor_context
+        return (Some new_proto_hash, upgraded_validation_result.context)
+    | None -> return (None, predecessor_context)
   in
   let* () =
     if should_validate && Proto.(compare environment_version V7 >= 0) then
@@ -1602,6 +1617,7 @@ let apply ?override_protocol ?simulate ?cached_result ?(should_validate = true)
     else return_unit
   in
   Block_validation.apply
+    ?overriding_with_proto
     ?simulate
     ?cached_result
     chain_id
