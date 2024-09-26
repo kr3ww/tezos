@@ -6649,7 +6649,7 @@ let test_configuration_service =
 let test_threshold_ecnryption_benchmark =
   let tags = ["evm"; "threshold"; "encryption"; "benchmark"] in
   let title = "Threshold encryption benchmark" in
-  let tbb = 1. in
+  let tbb = 0.5 in
   register_all (* ~bootstrap_accounts:Eth_account.lots_of_address *)
     ~time_between_blocks:(Time_between_blocks tbb)
     ~tags
