@@ -575,7 +575,7 @@ let gas_consumed ~since ~until =
 type missing_key_kind = Get | Set | Del | Copy
 
 type storage_error =
-  | Incompatible_protocol_version of string
+  | Incompatible_protocol_version of string * string
   | Missing_key of string list * missing_key_kind
   | Existing_key of string list
   | Corrupted_data of string list
@@ -587,9 +587,13 @@ let storage_error_encoding =
       case
         (Tag 0)
         ~title:"Incompatible_protocol_version"
-        (obj1 (req "incompatible_protocol_version" @@ string Plain))
-        (function Incompatible_protocol_version arg -> Some arg | _ -> None)
-        (fun arg -> Incompatible_protocol_version arg);
+        (obj1
+           (req "incompatible_protocol_version"
+           @@ tup2 (string Plain) (string Plain)))
+        (function
+          | Incompatible_protocol_version (got, expected) -> Some (got, expected)
+          | _ -> None)
+        (fun (got, expected) -> Incompatible_protocol_version (got, expected));
       case
         (Tag 1)
         ~title:"Missing_key"
@@ -616,11 +620,12 @@ let storage_error_encoding =
     ]
 
 let pp_storage_error ppf = function
-  | Incompatible_protocol_version version ->
+  | Incompatible_protocol_version (got, expected) ->
       Format.fprintf
         ppf
-        "Found a context with an unexpected version '%s'."
-        version
+        "Found a context with an unexpected version '%s' (expecting '%s')."
+        got
+        expected
   | Missing_key (key, Get) ->
       Format.fprintf ppf "Missing key '%s'." (String.concat "/" key)
   | Missing_key (key, Set) ->
@@ -814,7 +819,9 @@ let check_inited ctxt =
       let s = Bytes.to_string bytes in
       if Compare.String.(s = Constants_repr.version_value) then
         Result.return_unit
-      else storage_error (Incompatible_protocol_version s)
+      else
+        storage_error
+          (Incompatible_protocol_version (s, Constants_repr.version_value))
 
 let check_cycle_eras (cycle_eras : Level_repr.cycle_eras)
     (constants : Constants_parametric_repr.t) =
@@ -903,7 +910,11 @@ let check_and_update_protocol_version ctxt =
         else if Compare.String.(s = "alpha_current") then return (Alpha, ctxt)
         else if (* Alpha predecessor *) Compare.String.(s = "quebeca_021") then
           return (Quebeca, ctxt) (* Alpha predecessor *)
-        else Lwt.return @@ storage_error (Incompatible_protocol_version s)
+        else
+          Lwt.return
+          @@ storage_error
+               (Incompatible_protocol_version
+                  (s, "genesis, alpha or quebeca_021"))
   in
   let*! ctxt =
     Context.add ctxt version_key (Bytes.of_string Constants_repr.version_value)
