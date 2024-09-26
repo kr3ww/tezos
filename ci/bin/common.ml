@@ -521,6 +521,9 @@ let changeset_semgrep_files =
     changeset_base
     @ make ["src/**/*"; "tezt/**/*"; "devtools/**/*"; "scripts/semgrep/**/*"])
 
+(** Set of Jsonnet files for formatting ([jsonnetfmt --test]). *)
+let changeset_jsonnet_fmt_files = Changeset.(make ["**/*.jsonnet"])
+
 (* We only need to run the [oc.script:snapshot_alpha_and_link] job if
    protocol Alpha or if the scripts changed. *)
 let changeset_script_snapshot_alpha_and_link =
@@ -691,6 +694,7 @@ module Images = struct
           (artifacts
              ~reports:(reports ~dotenv:"rust_toolchain_image_tag.env" ())
              [])
+        (* rust_toolchain__image_name is set in the variables of '.gitlab-ci.yml' *)
         ["./scripts/ci/docker_rust_toolchain_build.sh"]
     in
     let image_path =
