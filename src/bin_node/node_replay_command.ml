@@ -147,6 +147,15 @@ type error += Cannot_replay_below_savepoint
 
 type error += Cannot_replay_non_positive_repeat
 
+type error +=
+  | Cannot_compute_list_required_upgrade_until_overriding_protocol of {
+      from_proto_level : int;
+      until : Protocol_hash.t;
+      protocols :
+        Tezos_store_shared.Store_types.Protocol_levels.protocol_info
+        Tezos_store_shared.Store_types.Protocol_levels.t;
+    }
+
 let () =
   register_error_kind
     ~id:"main.replay.block_not_found"
@@ -199,7 +208,52 @@ let () =
     `Permanent
     Data_encoding.empty
     (function Cannot_replay_non_positive_repeat -> Some () | _ -> None)
-    (fun () -> Cannot_replay_non_positive_repeat)
+    (fun () -> Cannot_replay_non_positive_repeat) ;
+  register_error_kind
+    ~id:
+      "main.replay.cannot_compute_list_required_upgrade_until_overriding_protocol"
+    ~title:"Cannot compute list required upgrade until overriding protocol"
+    ~description:
+      "override hash must be registered and have a greater level than the one \
+       used as starting point."
+    ~pp:(fun ppf (from_proto_level, until, protocols) ->
+      Format.fprintf
+        ppf
+        "@[<v 2>Cannot compute list required upgrade until overriding protocol \
+         %a. override hash must be registered and have a greater level than \
+         the one used as starting point (%d).@ @[%a@]@]"
+        Protocol_hash.pp
+        until
+        from_proto_level
+        (fun ppf protocols ->
+          Format.fprintf
+            ppf
+            "%a"
+            (Format.pp_print_list (fun ppf (i, info) ->
+                 Format.fprintf
+                   ppf
+                   "(%d,%a)"
+                   i
+                   Protocol_hash.pp
+                   info.Tezos_store_shared.Store_types.Protocol_levels.protocol))
+            (Tezos_store_shared.Store_types.Protocol_levels.bindings protocols))
+        protocols)
+    `Permanent
+    Data_encoding.(
+      obj3
+        (req "from_proto_level" int16)
+        (req "until" Protocol_hash.encoding)
+        (req
+           "protocols"
+           Tezos_store_shared.Store_types.Protocol_levels.encoding))
+    (function
+      | Cannot_compute_list_required_upgrade_until_overriding_protocol
+          {from_proto_level; until; protocols} ->
+          Some (from_proto_level, until, protocols)
+      | _ -> None)
+    (fun (from_proto_level, until, protocols) ->
+      Cannot_compute_list_required_upgrade_until_overriding_protocol
+        {from_proto_level; until; protocols})
 
 (* Iterator over receipts, that are, list of lists of bytes. The index
    given to [f] corresponds to the dimension [x][y] of the list being
@@ -255,8 +309,32 @@ let stats_print ~stats_output ~block ~block_hash ~block_level ~cycle_change
       Lwt_io.flush stats_output)
     stats_output
 
+let[@warning "-32"] protocols_until main_chain_store from_proto_level
+    to_protocol_hash =
+  let open Lwt_result_syntax in
+  let*! protocols = Store.Chain.all_protocol_levels main_chain_store in
+  let rec gather index acc =
+    let proto_at_index =
+      Tezos_store_shared.Store_types.Protocol_levels.find index protocols
+    in
+    match proto_at_index with
+    | None ->
+        tzfail
+          (Cannot_compute_list_required_upgrade_until_overriding_protocol
+             {from_proto_level; until = to_protocol_hash; protocols})
+    | Some {protocol; _} ->
+        if Protocol_hash.(protocol = to_protocol_hash) then
+          return @@ List.rev acc
+        else gather (index + 1) (protocol :: acc)
+  in
+  gather from_proto_level []
+
 let replay_one_block strict repeat stats_output main_chain_store
     validator_process block previous_lpbl =
+  let override_protocol =
+    Protocol_hash.of_b58check_exn
+      "ProtoALphaALphaALphaALphaALphaALphaALphaALphaDdp3zK"
+  in
   let open Lwt_result_syntax in
   let block_name = block in
   let* block_alias =
@@ -285,6 +363,10 @@ let replay_one_block strict repeat stats_output main_chain_store
   if Store.Block.level block <= savepoint_level then
     tzfail Cannot_replay_below_savepoint
   else
+    (* let proto_level = Store.Block.proto_level block in *)
+    (* let* _upgrades = *)
+    (*   protocols_until main_chain_store proto_level override_protocol *)
+    (* in *)
     let* protocol = Store.Block.protocol_hash main_chain_store block in
     let* (module Proto) = Registered_protocol.get_result protocol in
     let* expected_context_hash =
