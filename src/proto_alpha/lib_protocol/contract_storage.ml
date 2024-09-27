@@ -531,20 +531,20 @@ let check_counter_increment c manager counter =
     tzfail (Counter_in_the_past {contract; expected; found = counter})
   else tzfail (Counter_in_the_future {contract; expected; found = counter})
 
-let increment_counter c manager =
+let increment_counter c _manager =
   let open Lwt_result_syntax in
-  let contract = Contract_repr.Implicit manager in
+  (*   let contract = Contract_repr.Implicit manager in *)
   let* global_counter = Storage.Contract.Global_counter.get c in
-  let* c =
-    Storage.Contract.Global_counter.update
-      c
-      (Manager_counter_repr.succ global_counter)
-  in
-  let* contract_counter = Storage.Contract.Counter.get c contract in
-  Storage.Contract.Counter.update
+  (*   let* c = *)
+  Storage.Contract.Global_counter.update
     c
-    contract
-    (Manager_counter_repr.succ contract_counter)
+    (Manager_counter_repr.succ global_counter)
+(*   in *)
+(*   let* contract_counter = Storage.Contract.Counter.get c contract in *)
+(*   Storage.Contract.Counter.update *)
+(*     c *)
+(*     contract *)
+(*     (Manager_counter_repr.succ contract_counter) *)
 
 let get_script_code c contract_hash =
   let contract = Contract_repr.Originated contract_hash in
