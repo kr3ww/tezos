@@ -8,21 +8,26 @@
 
 open Lwt.Syntax
 
-let init endpoint =
+let init endpoint index =
   let half_balances = ref Constants.bootstrap_balance in
 
   let accounts = Array.to_list Bootstrap_accounts.bootstrap_accounts in
   let initial_accounts =
-    List.map
-      (fun account ->
-        let sk = account.Bootstrap_accounts.private_key in
-        Account.from_string sk)
-      accounts
+    accounts
+    |> List.filteri (fun i _ -> i mod Constants.number_of_indices = index)
+    |> List.map (fun account ->
+           let sk = account.Bootstrap_accounts.private_key in
+           Account.from_string sk)
   in
 
   let accounts = ref initial_accounts in
   let sends = ref [] in
-  let more_accounts = Bootstrap_accounts.more_accounts in
+  let more_accounts =
+    Bootstrap_accounts.more_accounts |> Array.to_seqi
+    |> Seq.filter_map (fun (i, a) ->
+           if i mod Constants.number_of_indices = index then Some a else None)
+    |> Array.of_seq
+  in
   (*****)
   let cpt = ref 0 in
 

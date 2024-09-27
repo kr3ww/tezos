@@ -2116,7 +2116,7 @@ let init_etherlink_operator_setup cloud configuration name ~bootstrap ~dal_slots
   return operator
 
 let init_etherlink_producer_setup cloud operator name ~bootstrap agent
-    ~dal_slots =
+    ~dal_slots ~index =
   let* node =
     Node.Agent.init
       ~name:(Format.asprintf "etherlink-%s-node" name)
@@ -2201,7 +2201,7 @@ let init_etherlink_producer_setup cloud operator name ~bootstrap agent
   in
 
   (* Launch floodgate *)
-  let* () = Floodgate.Agent.run ~endpoint agent in
+  let* () = Floodgate.Agent.run ~endpoint ~index agent in
 
   return operator
 
@@ -2229,15 +2229,16 @@ let init_etherlink cloud configuration ~bootstrap etherlink_rollup_operator_key
   in
   let* producers =
     producers_agents
-    |> List.mapi (fun i agent ->
-           assert (i < Array.length accounts) ;
+    |> List.mapi (fun index agent ->
+           assert (index < Array.length accounts) ;
            init_etherlink_producer_setup
              cloud
              operator
-             (Format.asprintf "producer-%d" i)
+             (Format.asprintf "producer-%d" index)
              ~bootstrap
              agent
-             ~dal_slots)
+             ~dal_slots
+             ~index)
     |> Lwt.all
   in
   return {operator; accounts; producers}

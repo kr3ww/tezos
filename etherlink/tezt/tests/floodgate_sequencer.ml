@@ -31,7 +31,7 @@ let test_run_floodgate =
     ~title:"Floodgate launch"
   @@ fun {sequencer; _} _protocol ->
   let* () = Evm_node.wait_for_blueprint_applied sequencer 1 in
-  let* () = Floodgate.run ~endpoint:(Evm_node.endpoint sequencer) () in
+  let* () = Floodgate.run ~endpoint:(Evm_node.endpoint sequencer) ~index:0 () in
   let* () = Evm_node.wait_for_blueprint_applied sequencer 20 in
   unit
 

@@ -58,9 +58,9 @@ let loop ~endpoint ~accounts =
   in
   loop 0
 
-let main endpoint =
+let main endpoint index =
   let open Lwt.Syntax in
-  let* accounts = Init.init endpoint in
+  let* accounts = Init.init endpoint index in
   match accounts with
   | Error err ->
       let () =
@@ -74,9 +74,19 @@ let main endpoint =
 
 let () =
   let () =
-    if Array.length Sys.argv <> 2 then
-      let () = Format.eprintf "Usage: %s <endpoint>@." Sys.argv.(0) in
+    if Array.length Sys.argv <> 3 then
+      let () = Format.eprintf "Usage: %s <endpoint> <index>@." Sys.argv.(0) in
       exit 1
   in
   let endpoint = Uri.of_string Sys.argv.(1) in
-  Lwt_main.run @@ main endpoint
+  let index = int_of_string Sys.argv.(2) in
+  let () =
+    if index < 0 || index >= Constants.number_of_indices then
+      let () =
+        Format.eprintf
+          "Index should be between 0 (inclusive) and %d (exclusive)"
+          Constants.number_of_indices
+      in
+      exit 1
+  in
+  Lwt_main.run @@ main endpoint index

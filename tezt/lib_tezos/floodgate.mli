@@ -25,4 +25,9 @@
 
 (** Spawn floodgate *)
 val run :
-  ?runner:Runner.t -> ?path:string -> endpoint:string -> unit -> unit Lwt.t
+  ?runner:Runner.t ->
+  ?path:string ->
+  endpoint:string ->
+  index:int ->
+  unit ->
+  unit Lwt.t

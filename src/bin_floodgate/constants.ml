@@ -21,3 +21,5 @@ let chain_id = 1337
 let gas_limit = 100_000
 
 let max_batch_length = 338
+
+let number_of_indices = 16

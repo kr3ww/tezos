@@ -105,10 +105,10 @@ module Floodgate = struct
   include Tezt_tezos.Floodgate
 
   module Agent = struct
-    let run ?(path = "floodgate") ~endpoint agent =
+    let run ?(path = "floodgate") ~endpoint ~index agent =
       let* path = Agent.copy agent ~source:path in
       let runner = Agent.runner agent in
-      run ?runner ~path ~endpoint ()
+      run ?runner ~path ~endpoint ~index ()
   end
 end
 

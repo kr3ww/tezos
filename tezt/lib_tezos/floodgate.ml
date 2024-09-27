@@ -35,6 +35,6 @@ end
 
 include Daemon.Make (Parameters)
 
-let run ?runner ?(path = "./floodgate") ~endpoint () =
+let run ?runner ?(path = "./floodgate") ~endpoint ~index () =
   let daemon = create ~path ?runner () in
-  run ?runner daemon () [endpoint]
+  run ?runner daemon () [endpoint; string_of_int index]
