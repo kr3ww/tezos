@@ -200,7 +200,7 @@ impl SequencerRunner {
                 .unwrap();
 
                 MockKeyholder {
-                    network_delay: 1_000,
+                    network_delay: 300,
                     secret_key_share: SecretKeyShare::new(authority as u8, share),
                     signing_key: SecretKey::default(),
                     authority: authority as u8,
