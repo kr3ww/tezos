@@ -24,4 +24,5 @@
 (*****************************************************************************)
 
 (** Spawn floodgate *)
-val run : ?runner:Runner.t -> endpoint:string -> unit -> unit Lwt.t
+val run :
+  ?runner:Runner.t -> ?path:string -> endpoint:string -> unit -> unit Lwt.t

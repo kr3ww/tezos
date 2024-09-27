@@ -101,6 +101,17 @@ module Dal_node = struct
   end
 end
 
+module Floodgate = struct
+  include Tezt_tezos.Floodgate
+
+  module Agent = struct
+    let run ?(path = "floodgate") ~endpoint agent =
+      let* path = Agent.copy agent ~source:path in
+      let runner = Agent.runner agent in
+      run ?runner ~path ~endpoint ()
+  end
+end
+
 module Sc_rollup_node = struct
   include Tezt_tezos.Sc_rollup_node
 

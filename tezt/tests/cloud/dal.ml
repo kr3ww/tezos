@@ -1960,195 +1960,6 @@ let init_etherlink_dal_node ~bootstrap ~next_agent ~name ~dal_slots ~network
       in
       some reverse_proxy_dal_node
 
-let craft_tx_with_efunc =
-  let open Efunc in
-  let open Eth in
-  let utils_encode ti =
-    let ti_data =
-      match ti.ti_data with
-      | Some (O {name; types; values}) -> Some (Evm.encode ~name types values)
-      | Some (B b) -> Some b
-      | None -> None
-    in
-    {ti with ti_data}
-  in
-  let utils_sign ~sk ti =
-    let ti_signature =
-      Some (Crypto.sign sk (Rope.to_string (Forge.transaction ti)))
-    in
-    {ti with ti_signature}
-  in
-  let prepare_and_forge_tx ?(chain_id = -1) ?(nonce = -1) ?(gas_limit = -1)
-      ?(max_priority_fee = Z.minus_one) ?(max_fee = Z.minus_one)
-      ?(value = Z.zero) ?data ?(access_list = []) ?signature ?max_blob_fee
-      ?(blob_versioned_hashes = []) ?(blobs = []) ~sk ~ti_to () =
-    let open Eth in
-    let ti =
-      {
-        ti_max_priority_fee = max_priority_fee;
-        ti_max_fee = max_fee;
-        ti_value = value;
-        ti_data = data;
-        ti_chain_id = chain_id;
-        ti_nonce = nonce;
-        ti_gas_limit = gas_limit;
-        ti_access_list = access_list;
-        ti_signature = signature;
-        ti_to;
-        ti_max_fee_per_blob_gas = max_blob_fee;
-        ti_blob_versioned_hashes = blob_versioned_hashes;
-        ti_blobs = blobs;
-      }
-    in
-    let tb = utils_encode ti in
-    let ts = utils_sign ~sk tb in
-    let forged = Forge.transaction ts in
-    let hex = Evm.of_rope forged in
-    let tx_hash =
-      forged |> Rope.to_string |> Crypto.keccak |> Hex.of_string |> Hex.show
-    in
-    (ts, hex, tx_hash)
-  in
-  fun ~account:(nonce, _account, _efunc_addr, efunc_sk)
-      ~base_fee_per_gas
-      ~to_public_key:(_address, eth_address)
-      ~value
-      () ->
-    let curr_nonce = !nonce in
-    incr nonce ;
-    let _signed_op, signed_op_bytes, _op_hash =
-      prepare_and_forge_tx
-        ~sk:efunc_sk
-        ~chain_id:1337
-        ~nonce:curr_nonce
-        ~ti_to:(Some eth_address)
-        ~value
-        ~gas_limit:100_000
-        ~max_fee:(Z.of_int base_fee_per_gas)
-        ~max_priority_fee:(Z.of_int (base_fee_per_gas + 1))
-        ()
-    in
-    Lwt.return
-    @@ Tezt_etherlink.Rpc.Request.eth_sendRawTransaction
-         ~raw_tx:(signed_op_bytes :> string)
-
-let init_etherlink_spammer sequencer =
-  let open Tezt_etherlink in
-  let () = toplog "Init Etherlink spammer" in
-  let* () = Lwt_unix.sleep 30. in
-  let () = toplog "Init Etherlink spammer: waiting for L2 level 3" in
-  let* () = Evm_node.wait_for_blueprint_applied sequencer 3 in
-  let () = toplog "Init Etherlink spammer: waiting for L2 level 3: DONE" in
-
-  let* b =
-    Eth_cli.balance
-      ~account:Eth_account.bootstrap_accounts.(0).address
-      ~endpoint:(Evm_node.endpoint sequencer)
-  in
-  let () = toplog "Initial balances is %s@." (Wei.to_string b) in
-
-  let _before0 = Unix.gettimeofday () in
-
-  let half_balances =
-    ref @@ Z.of_string "10000000000000000000000000000000000000"
-  in
-
-  let accounts = Array.to_list Eth_account.bootstrap_accounts in
-  let initial_accounts =
-    let open Efunc in
-    List.map
-      (fun account ->
-        let sk = account.Eth_account.private_key in
-        ( ref 0,
-          account,
-          Eth.a (String.sub account.Eth_account.address 2 40),
-          Libsecp256k1.External.Key.read_sk_exn (Eth.Crypto.context ())
-          @@ Hex.to_bigstring (`Hex (String.sub sk 2 (String.length sk - 2))) ))
-      accounts
-  in
-
-  let accounts = ref initial_accounts in
-  let sends = ref [] in
-  let more_accounts = Eth_account.more_accounts in
-  (*****)
-  let cpt = ref 0 in
-  let open Efunc in
-  let base_fee_per_gas = Z.(to_int (pow (of_int 2) 56)) in
-
-  let round = ref 0 in
-  while !cpt < Array.length more_accounts do
-    incr round ;
-    toplog
-      "### Airdrop round %d, cpt:%d, extra accounts num: %d@."
-      !round
-      !cpt
-      (Array.length more_accounts) ;
-    half_balances := Z.div !half_balances (Z.of_int 2) ;
-    let to_send = ref [] in
-    try
-      let new_accounts =
-        List.mapi
-          (fun i from ->
-            let into = more_accounts.(!cpt + i) in
-            let addr = String.sub into.Eth_account.address 2 40 in
-            let into_addr = Eth.a addr in
-            let sk = into.Eth_account.private_key in
-            let op =
-              craft_tx_with_efunc
-                ~value:!half_balances
-                ~base_fee_per_gas
-                ~account:from
-                ~to_public_key:(addr, into_addr)
-                ()
-            in
-            to_send := op :: !to_send ;
-            ( ref 0,
-              into,
-              into_addr,
-              Libsecp256k1.External.Key.read_sk_exn (Eth.Crypto.context ())
-              @@ Hex.to_bigstring
-                   (`Hex (String.sub sk 2 (String.length sk - 2))) ))
-          !accounts
-      in
-      accounts := List.rev_append new_accounts !accounts ;
-      cpt := !cpt + List.length new_accounts ;
-      sends := !to_send :: !sends
-      (*if !cpt / List.length initial_accounts > 128 then raise Exit*)
-    with
-    | Exit -> cpt := Array.length more_accounts + 1
-    | Invalid_argument s ->
-        Format.eprintf "# Invalid argument: %s@." s ;
-        cpt := Array.length more_accounts + 1
-  done ;
-
-  (*****)
-  toplog "### Try to have %d initial accounts@." (List.length !accounts) ;
-
-  let* sends = Lwt_list.rev_map_s Lwt.all !sends in
-  let* () =
-    Lwt_list.iter_s
-      (fun sends ->
-        toplog "### Make %d TXS@." (List.length sends) ;
-        Helpers.send_transactions_batch_to_sequencer_no_produce_block
-          ~sends
-          sequencer)
-      sends
-  in
-
-  let desired_number_of_accounts = 338 in
-  (*****)
-  toplog "### Desired number of accounts: %d@." desired_number_of_accounts ;
-
-  (*****)
-  let accounts =
-    !accounts |> List.rev
-    |> List.mapi (fun i e ->
-           if i < desired_number_of_accounts then Some e else None)
-    |> List.filter_map Fun.id
-  in
-
-  return accounts
-
 let init_etherlink_operator_setup cloud configuration name ~bootstrap ~dal_slots
     account agent next_agent =
   let is_sequencer = configuration.etherlink_sequencer in
@@ -2305,53 +2116,6 @@ let init_etherlink_operator_setup cloud configuration name ~bootstrap ~dal_slots
   in
   return operator
 
-let etherlink_spam ~accounts ~sequencer =
-  let open Tezt_etherlink in
-  let receiver_account =
-    let addr = "0x6a6b7F2e2f733289aee5485465F96f285033f237" in
-    (addr, Efunc.Eth.a (String.sub addr 2 40))
-  in
-  let before = Unix.gettimeofday () in
-  toplog
-    "### HERE WE GO: initial + airdropped accounts: %d@."
-    (List.length accounts) ;
-
-  (*****)
-  let base_fee_per_gas = Z.(to_int (pow (of_int 2) 56)) in
-
-  let* sends =
-    accounts
-    |> Lwt_list.map_s (fun account ->
-           craft_tx_with_efunc
-             ~value:Z.one
-             ~base_fee_per_gas
-             ~account
-             ~to_public_key:receiver_account
-             ())
-  in
-
-  let txs = List.length sends in
-  let crafted = Unix.gettimeofday () in
-
-  let* () =
-    toplog "### Make %d TXS@." txs ;
-    let* _n =
-      Helpers.send_transactions_batch_to_sequencer_no_produce_block
-        ~sends
-        sequencer
-    in
-    Lwt.return_unit
-  in
-
-  let injected = Unix.gettimeofday () in
-
-  toplog
-    "%d transactions crafted in %f secs, injected in %f secs"
-    txs
-    (crafted -. before)
-    (injected -. crafted) ;
-  unit
-
 let init_etherlink_producer_setup cloud operator name account ~bootstrap agent
     ~dal_slots =
   let* node =
@@ -2436,6 +2200,10 @@ let init_etherlink_producer_setup cloud operator name account ~bootstrap agent
       sc_rollup_node
       evm_node
   in
+
+  (* Launch floodgate *)
+  let* () = Floodgate.Agent.run ~endpoint agent in
+
   return operator
 
 let init_etherlink cloud configuration ~bootstrap etherlink_rollup_operator_key
@@ -2780,23 +2548,6 @@ let rec loop t level =
   let* t = p in
   loop t (level + 1)
 
-let etherlink_loop (etherlink : etherlink) l2_level =
-  let* () = Lwt_unix.sleep 30. in
-  let* accounts = init_etherlink_spammer etherlink.operator.evm_node in
-  let rec loop l2_level =
-    let () = toplog "Etherlink loop for L2 level %d" l2_level in
-    let* () = wait_for_l2_level etherlink l2_level in
-    let* () =
-      Lwt.join
-      @@ List.map
-           (fun producer ->
-             etherlink_spam ~accounts ~sequencer:producer.evm_node)
-           etherlink.producers
-    in
-    loop (l2_level + 1)
-  in
-  loop l2_level
-
 let configuration =
   let stake = Cli.stake in
   let stake_machine_type = Cli.stake_machine_type in
@@ -2926,16 +2677,6 @@ let benchmark () =
       in
       let* t = init ~configuration cloud next_agent in
       toplog "Starting main loop" ;
-      let main_loop = loop t (t.first_level + 1) in
-      let etherlink_loop =
-        match t.etherlink with
-        | None ->
-            let () = toplog "No Etherlink loop to start" in
-            unit
-        | Some etherlink ->
-            let () = toplog "Starting Etherlink loop" in
-            etherlink_loop etherlink 5
-      in
-      Lwt.join [main_loop; etherlink_loop])
+      loop t (t.first_level + 1))
 
 let register () = benchmark ()
