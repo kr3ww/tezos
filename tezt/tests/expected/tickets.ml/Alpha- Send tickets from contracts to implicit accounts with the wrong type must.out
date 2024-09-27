@@ -13,7 +13,6 @@ This sequence of operations was run:
   Manager signed operations:
     From: [PUBLIC_KEY_HASH]
     Fee to the baker: ꜩ0.000446
-    Expected counter: 1
     Gas limit: 715
     Storage limit: 422 bytes
     Balance updates:
@@ -75,7 +74,6 @@ This sequence of operations was run:
   Manager signed operations:
     From: [PUBLIC_KEY_HASH]
     Fee to the baker: ꜩ0.000339
-    Expected counter: 2
     Gas limit: 680
     Storage limit: 319 bytes
     Balance updates:
@@ -121,7 +119,6 @@ This sequence of operations was run:
   Manager signed operations:
     From: [PUBLIC_KEY_HASH]
     Fee to the baker: ꜩ0.000711
-    Expected counter: 3
     Gas limit: 4164
     Storage limit: 86 bytes
     Balance updates:
@@ -145,7 +142,7 @@ This sequence of operations was run:
           Amount: ꜩ0
           From: [CONTRACT_HASH]
           To: [CONTRACT_HASH]
-          Parameter: { Ticket 0x011213b3979289bef70dc1d1a4fb7574f306bf7f2400 string "Ticket" 1 }
+          Parameter: { Ticket 0x0178ba6d9c4b298bf9b6d79a555e3cf6f4ac37863e00 string "Ticket" 1 }
           This transaction was successfully applied
           Updated storage: Unit
           Storage size: 42 bytes
@@ -158,7 +155,6 @@ This simulation failed:
   Manager signed operations:
     From: [PUBLIC_KEY_HASH]
     Fee to the baker: ꜩ0
-    Expected counter: 4
     Gas limit: 1040000
     Storage limit: 60000 bytes
     Transaction:

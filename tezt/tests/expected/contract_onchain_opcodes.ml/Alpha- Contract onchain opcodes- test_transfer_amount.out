@@ -13,7 +13,6 @@ This sequence of operations was run:
   Manager signed operations:
     From: [PUBLIC_KEY_HASH]
     Fee to the baker: ꜩ0.000335
-    Expected counter: 1
     Gas limit: 680
     Storage limit: 317 bytes
     Balance updates:
@@ -57,7 +56,6 @@ This sequence of operations was run:
   Manager signed operations:
     From: [PUBLIC_KEY_HASH]
     Fee to the baker: ꜩ0.00039
-    Expected counter: 2
     Gas limit: 1378
     Storage limit: 24 bytes
     Balance updates:

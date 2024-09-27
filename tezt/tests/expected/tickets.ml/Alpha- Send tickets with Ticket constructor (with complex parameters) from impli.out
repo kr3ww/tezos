@@ -13,7 +13,6 @@ This sequence of operations was run:
   Manager signed operations:
     From: [PUBLIC_KEY_HASH]
     Fee to the baker: ꜩ0.000843
-    Expected counter: 4
     Gas limit: 4102
     Storage limit: 258 bytes
     Balance updates:
@@ -29,8 +28,8 @@ This sequence of operations was run:
                          Pair "garbage" (Ticket "[CONTRACT_HASH]" string "Ticket2" 2) })
       This transaction was successfully applied
       Updated storage:
-        { Ticket 0x01b9ce1609aab1100170d2ea4f94e3407244090b1000 string "Ticket2" 2 ;
-          Ticket 0x01b9ce1609aab1100170d2ea4f94e3407244090b1000 string "Ticket1" 1 }
+        { Ticket 0x01af6d3bdd4f13835ea553044241d299a751652c1a00 string "Ticket2" 2 ;
+          Ticket 0x01af6d3bdd4f13835ea553044241d299a751652c1a00 string "Ticket1" 1 }
       Storage size: 303 bytes
       Paid storage size diff: 238 bytes
       Consumed gas: 4001.656
@@ -50,12 +49,12 @@ This sequence of operations was run:
           [PUBLIC_KEY_HASH] ... -2
         Ticketer: [CONTRACT_HASH]
         Content type: string
-        Content: "Ticket2"
-        Account updates:
-          [CONTRACT_HASH] ... +2
-        Ticketer: [CONTRACT_HASH]
-        Content type: string
         Content: "Ticket1"
         Account updates:
           [CONTRACT_HASH] ... +1
+        Ticketer: [CONTRACT_HASH]
+        Content type: string
+        Content: "Ticket2"
+        Account updates:
+          [CONTRACT_HASH] ... +2
 

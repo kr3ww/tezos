@@ -13,7 +13,6 @@ This sequence of operations was run:
   Manager signed operations:
     From: [PUBLIC_KEY_HASH]
     Fee to the baker: ꜩ0.001138
-    Expected counter: 1
     Gas limit: 7998
     Storage limit: 535 bytes
     Balance updates:
@@ -26,9 +25,9 @@ This sequence of operations was run:
       Parameter: (Pair "[CONTRACT_HASH]" "[CONTRACT_HASH]")
       This transaction was successfully applied
       Updated storage:
-        { Ticket 0x01c97ff8e547ecb335bdf832511361d68e928c6ec300 string "red" 1 ;
-          Ticket 0x01c97ff8e547ecb335bdf832511361d68e928c6ec300 string "green" 1 ;
-          Ticket 0x01c97ff8e547ecb335bdf832511361d68e928c6ec300 string "green" 1 }
+        { Ticket 0x01f36712cc0a383a7786a00be60a5d3bf71fd6498100 string "red" 1 ;
+          Ticket 0x01f36712cc0a383a7786a00be60a5d3bf71fd6498100 string "green" 1 ;
+          Ticket 0x01f36712cc0a383a7786a00be60a5d3bf71fd6498100 string "green" 1 }
       Storage size: 549 bytes
       Paid storage size diff: 349 bytes
       Consumed gas: 3191.920
@@ -38,25 +37,25 @@ This sequence of operations was run:
       Ticket updates:
         Ticketer: [CONTRACT_HASH]
         Content type: string
-        Content: "red"
-        Account updates:
-          [CONTRACT_HASH] ... +1
-        Ticketer: [CONTRACT_HASH]
-        Content type: string
         Content: "green"
         Account updates:
           [CONTRACT_HASH] ... +2
+        Ticketer: [CONTRACT_HASH]
+        Content type: string
+        Content: "red"
+        Account updates:
+          [CONTRACT_HASH] ... +1
       Internal operations:
         Internal Transaction:
           Amount: ꜩ0
           From: [CONTRACT_HASH]
           To: [CONTRACT_HASH]
-          Parameter: (Pair (Pair (Ticket 0x01c97ff8e547ecb335bdf832511361d68e928c6ec300 string "blue" 1)
-                                 (Ticket 0x01c97ff8e547ecb335bdf832511361d68e928c6ec300 string "blue" 1))
-                           0x0192ce5ac8f542c49e64c7b6c73c445515ddc20f9400)
+          Parameter: (Pair (Pair (Ticket 0x01f36712cc0a383a7786a00be60a5d3bf71fd6498100 string "blue" 1)
+                                 (Ticket 0x01f36712cc0a383a7786a00be60a5d3bf71fd6498100 string "blue" 1))
+                           0x018c4a9fb57d1553db3f15b2e96c1a945e4f653a0100)
           This transaction was successfully applied
           Updated storage:
-            (Some (Ticket 0x01c97ff8e547ecb335bdf832511361d68e928c6ec300 string "blue" 1))
+            (Some (Ticket 0x01f36712cc0a383a7786a00be60a5d3bf71fd6498100 string "blue" 1))
           Storage size: 177 bytes
           Paid storage size diff: 116 bytes
           Consumed gas: 2817.571
@@ -73,10 +72,10 @@ This sequence of operations was run:
           Amount: ꜩ0
           From: [CONTRACT_HASH]
           To: [CONTRACT_HASH]
-          Parameter: (Ticket 0x01c97ff8e547ecb335bdf832511361d68e928c6ec300 string "blue" 1)
+          Parameter: (Ticket 0x01f36712cc0a383a7786a00be60a5d3bf71fd6498100 string "blue" 1)
           This transaction was successfully applied
           Updated storage:
-            (Some (Ticket 0x01c97ff8e547ecb335bdf832511361d68e928c6ec300 string "blue" 1))
+            (Some (Ticket 0x01f36712cc0a383a7786a00be60a5d3bf71fd6498100 string "blue" 1))
           Storage size: 96 bytes
           Paid storage size diff: 50 bytes
           Consumed gas: 1889.489
@@ -108,22 +107,22 @@ This sequence of operations was run:
 
 ./octez-client --mode mockup rpc get '/chains/main/blocks/head/context/contracts/[CONTRACT_HASH]/all_ticket_balances'
 [ { "ticketer": "[CONTRACT_HASH]",
-    "content_type": { "prim": "string" }, "content": { "string": "red" },
-    "amount": "1" },
-  { "ticketer": "[CONTRACT_HASH]",
     "content_type": { "prim": "string" }, "content": { "string": "green" },
-    "amount": "2" } ]
+    "amount": "2" },
+  { "ticketer": "[CONTRACT_HASH]",
+    "content_type": { "prim": "string" }, "content": { "string": "red" },
+    "amount": "1" } ]
 
 ./octez-client --mode mockup get all ticket balances for '[CONTRACT_HASH]'
 Ticketer: [CONTRACT_HASH]
 Content type: string
-Content: "red"
-Amount: 1
+Content: "green"
+Amount: 2
 
 Ticketer: [CONTRACT_HASH]
 Content type: string
-Content: "green"
-Amount: 2
+Content: "red"
+Amount: 1
 
 ./octez-client --mode mockup rpc get '/chains/main/blocks/head/context/contracts/[CONTRACT_HASH]/all_ticket_balances'
 [ { "ticketer": "[CONTRACT_HASH]",

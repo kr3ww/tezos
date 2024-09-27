@@ -13,7 +13,6 @@ This sequence of operations was run:
   Manager signed operations:
     From: [PUBLIC_KEY_HASH]
     Fee to the baker: ꜩ0.000457
-    Expected counter: 1
     Gas limit: 715
     Storage limit: 435 bytes
     Balance updates:
@@ -72,7 +71,6 @@ This sequence of operations was run:
   Manager signed operations:
     From: [PUBLIC_KEY_HASH]
     Fee to the baker: ꜩ0.000494
-    Expected counter: 2
     Gas limit: 721
     Storage limit: 471 bytes
     Balance updates:
@@ -131,7 +129,6 @@ This sequence of operations was run:
   Manager signed operations:
     From: [PUBLIC_KEY_HASH]
     Fee to the baker: ꜩ0.000346
-    Expected counter: 3
     Gas limit: 680
     Storage limit: 328 bytes
     Balance updates:
@@ -175,7 +172,6 @@ This sequence of operations was run:
   Manager signed operations:
     From: [PUBLIC_KEY_HASH]
     Fee to the baker: ꜩ0.000494
-    Expected counter: 4
     Gas limit: 1959
     Storage limit: 86 bytes
     Balance updates:
@@ -199,7 +195,7 @@ This sequence of operations was run:
           Amount: ꜩ0
           From: [CONTRACT_HASH]
           To: [PUBLIC_KEY_HASH]
-          Parameter: (Ticket 0x01fca241ad513615858a813a6019c5a5b3977c27dc00 string "Ticket" 3)
+          Parameter: (Ticket 0x01d3965d928f4d410736de488e77b4ceaaed3c8fe600 string "Ticket" 3)
           This transaction was successfully applied
           Consumed gas: 100.398
           Ticket updates:
@@ -227,7 +223,6 @@ This sequence of operations was run:
   Manager signed operations:
     From: [PUBLIC_KEY_HASH]
     Fee to the baker: ꜩ0.000441
-    Expected counter: 5
     Gas limit: 1396
     Storage limit: 86 bytes
     Balance updates:
@@ -275,7 +270,6 @@ This sequence of operations was run:
   Manager signed operations:
     From: [PUBLIC_KEY_HASH]
     Fee to the baker: ꜩ0.00063
-    Expected counter: 1
     Gas limit: 3307
     Storage limit: 138 bytes
     Balance updates:
@@ -307,10 +301,10 @@ This sequence of operations was run:
           From: [PUBLIC_KEY_HASH]
           To: [CONTRACT_HASH]
           Entrypoint: save
-          Parameter: (Ticket 0x01fca241ad513615858a813a6019c5a5b3977c27dc00 string "Ticket" 1)
+          Parameter: (Ticket 0x01d3965d928f4d410736de488e77b4ceaaed3c8fe600 string "Ticket" 1)
           This transaction was successfully applied
           Updated storage:
-            { Ticket 0x01fca241ad513615858a813a6019c5a5b3977c27dc00 string "Ticket" 1 }
+            { Ticket 0x01d3965d928f4d410736de488e77b4ceaaed3c8fe600 string "Ticket" 1 }
           Storage size: 246 bytes
           Paid storage size diff: 52 bytes
           Consumed gas: 1910.651
@@ -345,7 +339,6 @@ This sequence of operations was run:
   Manager signed operations:
     From: [PUBLIC_KEY_HASH]
     Fee to the baker: ꜩ0.000781
-    Expected counter: 6
     Gas limit: 4817
     Storage limit: 0 bytes
     Balance updates:
@@ -373,7 +366,7 @@ This sequence of operations was run:
           From: [CONTRACT_HASH]
           To: [CONTRACT_HASH]
           Entrypoint: ticket
-          Parameter: (Ticket 0x01fca241ad513615858a813a6019c5a5b3977c27dc00 string "Ticket" 1)
+          Parameter: (Ticket 0x01d3965d928f4d410736de488e77b4ceaaed3c8fe600 string "Ticket" 1)
           This transaction was successfully applied
           Updated storage: Unit
           Storage size: 51 bytes

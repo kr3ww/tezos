@@ -13,7 +13,6 @@ This sequence of operations was run:
   Manager signed operations:
     From: [PUBLIC_KEY_HASH]
     Fee to the baker: ꜩ0.000374
-    Expected counter: 1
     Gas limit: 914
     Storage limit: 423 bytes
     Balance updates:
@@ -52,7 +51,6 @@ This simulation failed:
   Manager signed operations:
     From: [PUBLIC_KEY_HASH]
     Fee to the baker: ꜩ0
-    Expected counter: 2
     Gas limit: 1040000
     Storage limit: 60000 bytes
     Origination:
@@ -79,7 +77,6 @@ This simulation failed:
   Manager signed operations:
     From: [PUBLIC_KEY_HASH]
     Fee to the baker: ꜩ0
-    Expected counter: 2
     Gas limit: 1040000
     Storage limit: 60000 bytes
     Origination:
@@ -108,7 +105,6 @@ This simulation failed:
   Manager signed operations:
     From: [PUBLIC_KEY_HASH]
     Fee to the baker: ꜩ0
-    Expected counter: 2
     Gas limit: 1040000
     Storage limit: 60000 bytes
     Transaction:
@@ -130,7 +126,6 @@ This simulation failed:
   Manager signed operations:
     From: [PUBLIC_KEY_HASH]
     Fee to the baker: ꜩ0
-    Expected counter: 2
     Gas limit: 1040000
     Storage limit: 60000 bytes
     Transaction:

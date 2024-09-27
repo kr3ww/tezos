@@ -1,6 +1,6 @@
 
 ./octez-client rpc get '/chains/main/blocks/head/context/contracts/[PUBLIC_KEY_HASH]'
-{ "balance": "0", "counter": "1" }
+{ "balance": "0", "counter": "0" }
 
 ./octez-client --wait none register key dummy_account_0 as delegate with consensus key dummy_account_1
 Node is bootstrapped.
@@ -20,7 +20,6 @@ This sequence of operations was run:
   Manager signed operations:
     From: [PUBLIC_KEY_HASH]
     Fee to the baker: ꜩ0.000275
-    Expected counter: 2
     Gas limit: 173
     Storage limit: 0 bytes
     Balance updates:
@@ -34,7 +33,6 @@ This sequence of operations was run:
   Manager signed operations:
     From: [PUBLIC_KEY_HASH]
     Fee to the baker: ꜩ0.000159
-    Expected counter: 3
     Gas limit: 100
     Storage limit: 0 bytes
     Balance updates:
@@ -48,7 +46,6 @@ This sequence of operations was run:
   Manager signed operations:
     From: [PUBLIC_KEY_HASH]
     Fee to the baker: ꜩ0.000181
-    Expected counter: 4
     Gas limit: 200
     Storage limit: 0 bytes
     Balance updates:
@@ -94,7 +91,7 @@ This sequence of operations was run:
   "stakers": [], "delegators": [ "[PUBLIC_KEY_HASH]" ] }
 
 ./octez-client rpc get '/chains/main/blocks/head/context/contracts/[PUBLIC_KEY_HASH]'
-{ "balance": "0", "counter": "4" }
+{ "balance": "0", "counter": "0" }
 
 ./octez-client rpc get '/chains/main/blocks/head/context/delegates/[PUBLIC_KEY_HASH]'
 { "deactivated": false, "is_forbidden": false,
