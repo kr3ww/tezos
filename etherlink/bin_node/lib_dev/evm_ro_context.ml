@@ -57,7 +57,22 @@ let find_finalized_hash ctxt =
   let* res = Evm_store.(use ctxt.store Context_hashes.find_finalized) in
   match res with
   | Some (_, hash) -> return hash
-  | None -> failwith "No state available"
+  | None ->
+      if Metrics.is_bootstrapping () then
+        (* The node is bootstrappping, so it is likely that we are catching-up
+           on the rollup node more quickly than the upstream EVM node. If we
+           can assert that, we can return the [latest_level] instead. *)
+        let* l1_l2_levels =
+          Evm_store.(use ctxt.store Evm_store.L1_l2_levels_relationships.find)
+        in
+        match l1_l2_levels with
+        | Some {finalized = Qty finalized; current_number = Qty current; _}
+          when Z.Compare.(finalized > current) ->
+            find_latest_hash ctxt
+        | _ ->
+            (* Well, nothing we can do actually. *)
+            failwith "No state available"
+      else failwith "No state available"
 
 let find_irmin_hash_from_number ctxt number =
   let open Lwt_result_syntax in
