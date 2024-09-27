@@ -787,7 +787,6 @@ type etherlink_producer_setup = {
   client : Client.t;
   sc_rollup_node : Sc_rollup_node.t;
   evm_node : Tezt_etherlink.Evm_node.t;
-  account : Tezt_etherlink.Eth_account.t;
 }
 
 type etherlink = {
@@ -2116,7 +2115,7 @@ let init_etherlink_operator_setup cloud configuration name ~bootstrap ~dal_slots
   in
   return operator
 
-let init_etherlink_producer_setup cloud operator name account ~bootstrap agent
+let init_etherlink_producer_setup cloud operator name ~bootstrap agent
     ~dal_slots =
   let* node =
     Node.Agent.init
@@ -2190,7 +2189,7 @@ let init_etherlink_producer_setup cloud operator name account ~bootstrap agent
       endpoint
       agent
   in
-  let operator = {agent; node; client; sc_rollup_node; evm_node; account} in
+  let operator = {agent; node; client; sc_rollup_node; evm_node} in
   let* () =
     add_etherlink_source
       cloud
@@ -2236,7 +2235,6 @@ let init_etherlink cloud configuration ~bootstrap etherlink_rollup_operator_key
              cloud
              operator
              (Format.asprintf "producer-%d" i)
-             accounts.(i)
              ~bootstrap
              agent
              ~dal_slots)
