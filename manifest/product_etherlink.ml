@@ -283,6 +283,7 @@ let _tezt_etherlink =
       "dal_sequencer";
       "eth_call";
       "gc";
+      "floodgate_sequencer";
     ]
     ~path:"etherlink/tezt/tests"
     ~opam:"tezt-etherlink"
