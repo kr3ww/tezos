@@ -64,9 +64,7 @@ pub async fn verify_attested_blueprint(
             if let Ok(transaction) =
                 EthereumTransactionCommon::try_from(proposal.transactions[i].0.as_slice())
             {
-                if let Ok(encrypted_payload) =
-                    EncryptedPayload::from_rlp_bytes(&transaction.data)
-                {
+                if let Ok(encrypted_payload) = EncryptedPayload::from_rlp_bytes(&transaction.data) {
                     if let Ok(ciphertext) = encrypted_payload.ciphertext.verify_decode() {
                         if let Ok(dsh) =
                             decryption_share.verify_decode(&ciphertext, &public_keyshare)
@@ -200,7 +198,7 @@ impl SequencerRunner {
                 .unwrap();
 
                 MockKeyholder {
-                    network_delay: 300,
+                    network_delay: 0,
                     secret_key_share: SecretKeyShare::new(authority as u8, share),
                     signing_key: SecretKey::default(),
                     authority: authority as u8,
