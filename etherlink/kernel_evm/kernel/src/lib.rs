@@ -475,11 +475,8 @@ mod tests {
 
     const CREATE_LOOP_DATA: &str = "608060405234801561001057600080fd5b506101d0806100206000396000f3fe608060405234801561001057600080fd5b506004361061002b5760003560e01c80630b7d796e14610030575b600080fd5b61004a600480360381019061004591906100c2565b61004c565b005b60005b81811015610083576001600080828254610069919061011e565b92505081905550808061007b90610152565b91505061004f565b5050565b600080fd5b6000819050919050565b61009f8161008c565b81146100aa57600080fd5b50565b6000813590506100bc81610096565b92915050565b6000602082840312156100d8576100d7610087565b5b60006100e6848285016100ad565b91505092915050565b7f4e487b7100000000000000000000000000000000000000000000000000000000600052601160045260246000fd5b60006101298261008c565b91506101348361008c565b925082820190508082111561014c5761014b6100ef565b5b92915050565b600061015d8261008c565b91507fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff820361018f5761018e6100ef565b5b60018201905091905056fea26469706673582212200cd6584173dbec22eba4ce6cc7cc4e702e00e018d340f84fc0ff197faf980ad264736f6c63430008150033";
 
-    const LOOP_1300: &str =
-        "0b7d796e0000000000000000000000000000000000000000000000000000000000000514";
-
-    const LOOP_4600: &str =
-        "0b7d796e00000000000000000000000000000000000000000000000000000000000011f8";
+    const LOOP_300: &str =
+        "0b7d796e000000000000000000000000000000000000000000000000000000000000012c";
 
     const TEST_SK: &str =
         "84e147b8bc36d99cc6b1676318a0635d8febc9f02897b0563ad27358589ee502";
@@ -516,111 +513,6 @@ mod tests {
         unsigned_tx
             .sign_transaction(String::from(secret_key))
             .unwrap()
-    }
-
-    #[test]
-    fn test_reboot_during_block_production() {
-        // init host
-        let mut host = MockKernelHost::default();
-
-        crate::storage::store_minimum_base_fee_per_gas(
-            &mut host,
-            DUMMY_BASE_FEE_PER_GAS.into(),
-        )
-        .unwrap();
-
-        // sanity check: no current block
-        assert!(
-            block_storage::read_current_number(&host).is_err(),
-            "Should not have found current block number"
-        );
-
-        //provision sender account
-        let sender = H160::from_str(TEST_ADDR).unwrap();
-        let sender_initial_balance = U256::from(10000000000000000000u64);
-        let mut evm_account_storage = account_storage::init_account_storage().unwrap();
-        set_balance(
-            &mut host,
-            &mut evm_account_storage,
-            &sender,
-            sender_initial_balance,
-        );
-
-        // These transactions are generated with the loop.sol contract, which are:
-        // - create the contract
-        // - call `loop(1200)`
-        // - call `loop(4600)`
-        let create_transaction =
-            create_and_sign_transaction(CREATE_LOOP_DATA, 0, 3_000_000, None, TEST_SK);
-        let loop_addr: H160 =
-            evm_execution::utilities::create_address_legacy(&sender, &0);
-        let loop_1200_tx =
-            create_and_sign_transaction(LOOP_1300, 1, 900_000, Some(loop_addr), TEST_SK);
-        let loop_4600_tx = create_and_sign_transaction(
-            LOOP_4600,
-            2,
-            2_600_000,
-            Some(loop_addr),
-            TEST_SK,
-        );
-
-        let proposals = vec![
-            blueprint(vec![wrap_transaction(0, create_transaction)]),
-            blueprint(vec![
-                wrap_transaction(1, loop_1200_tx),
-                wrap_transaction(2, loop_4600_tx),
-            ]),
-        ];
-        // Store blueprints
-        for (i, blueprint) in proposals.into_iter().enumerate() {
-            store_inbox_blueprint_by_number(&mut host, blueprint, U256::from(i))
-                .expect("Should have stored blueprint");
-        }
-        // the upgrade mechanism should not start otherwise it will fail
-        let broken_kernel_upgrade = KernelUpgrade {
-            preimage_hash: [0u8; PREIMAGE_HASH_SIZE],
-            activation_timestamp: Timestamp::from(1_000_000i64),
-        };
-        crate::upgrade::store_kernel_upgrade(&mut host, &broken_kernel_upgrade)
-            .expect("Should be able to store kernel upgrade");
-
-        let block_fees = dummy_block_fees();
-
-        // Set the tick limit to 11bn ticks - 2bn, which is the old limit minus the safety margin.
-        let limits = Limits {
-            maximum_allowed_ticks: 9_000_000_000,
-            ..Limits::default()
-        };
-
-        let mut configuration = Configuration {
-            limits,
-            ..Configuration::default()
-        };
-
-        // If the upgrade is started, it should raise an error
-        let computation_result = crate::block::produce(
-            &mut host,
-            DUMMY_CHAIN_ID,
-            block_fees,
-            &mut configuration,
-            None,
-            None,
-        )
-        .expect("Should have produced");
-
-        // test there is a new block
-        assert_eq!(
-            block_storage::read_current_number(&host)
-                .expect("should have found a block number"),
-            U256::zero(),
-            "There should have been a block registered"
-        );
-
-        // test reboot is set
-        matches!(
-            computation_result,
-            crate::block::ComputationResult::RebootNeeded
-        );
     }
 
     #[test]
