@@ -74,8 +74,8 @@ module Dal_node = struct
         Format.asprintf "%s/%s-trace.ctf" (Filename.get_temp_dir_name ()) name
       in
       let env =
-        if memtrace then None
-        else Some (String_map.singleton "MEMTRACE" filename)
+        if memtrace then Some (String_map.singleton "MEMTRACE" filename)
+        else None
       in
       run ?env ?event_level dal_node
   end

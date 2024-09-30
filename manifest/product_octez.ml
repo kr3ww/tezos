@@ -1438,10 +1438,12 @@ let _octez_stdlib_unix_test =
     [
       "test_key_value_store";
       "test_key_value_store_fuzzy";
+      "test_key_value_store_fuzzy_bam";
       "test_log_config_rules";
     ]
     ~path:"src/lib_stdlib_unix/test/"
     ~opam:"octez-libs"
+    ~preprocess:(pps bam_ppx)
     ~deps:
       [
         octez_error_monad |> open_ |> open_ ~m:"TzLwtreslib";
@@ -1450,6 +1452,7 @@ let _octez_stdlib_unix_test =
         octez_test_helpers |> open_;
         qcheck_alcotest;
         alcotezt;
+        tezt_bam;
       ]
 
 let octez_dal_config =

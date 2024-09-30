@@ -214,6 +214,8 @@ module View : sig
       file descriptors opened.      
   *)
   val opened_files : ('file, 'key, 'value) t -> int
+
+  val on_going_actions : ('file, 'key, 'value) t -> int
 end
 
 module Internal_for_tests : sig

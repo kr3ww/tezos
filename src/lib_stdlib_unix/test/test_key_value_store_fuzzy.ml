@@ -99,6 +99,8 @@ module type S = sig
 
   module View : sig
     val opened_files : ('file, 'key, 'value) t -> int
+
+    val on_going_actions : ('file, 'key, 'value) t -> int
   end
 end
 
@@ -151,6 +153,8 @@ module R : S = struct
     let opened_files table =
       table |> Stdlib.Hashtbl.to_seq_keys |> Seq.map fst |> List.of_seq
       |> List.sort_uniq compare |> List.length
+
+    let on_going_actions = opened_files
   end
 end
 
@@ -430,6 +434,7 @@ let run_scenario
     |> Filename.concat "tezos-pbt-tests"
     |> Filename.concat tmp_dir
   in
+  Unix.system @@ Format.asprintf "rm -rf %s" root_dir |> ignore ;
   let file_layout ~root_dir file =
     let filepath = Filename.concat root_dir file in
     Key_value_store.layout
@@ -569,7 +574,29 @@ let run_scenario
             promises_running_seq
         in
         if L.View.opened_files left = min lru_size (R.View.opened_files right)
-        then run_actions action next_actions Seq_s.empty
+        then
+          if
+            L.View.on_going_actions left
+            <= min lru_size (R.View.on_going_actions right)
+               + L.View.opened_files left
+          then run_actions action next_actions Seq_s.empty
+          else (
+            Format.eprintf
+              "################ Expected on going actions table to be %d. Got \
+               %d (lru size is: %d, of: %d, remaining: %d).@.%a@."
+              (R.View.on_going_actions right)
+              (L.View.on_going_actions left)
+              lru_size
+              (L.View.opened_files left)
+              (List.length next_actions + 1)
+              pp_scenario
+              scenario ;
+            failwith
+              "Expected on going actions table to be %d. Got %d (lru size is: \
+               %d)."
+              (R.View.on_going_actions right)
+              (L.View.on_going_actions left)
+              lru_size)
         else
           failwith
             "Expected size of files table to be %d. Got %d (lru size is: %d)."
@@ -611,6 +638,7 @@ let sequential_test =
     ~retries:1
     test_gen
     (fun (parameters, scenario) ->
+      Format.eprintf "@@@@@@@@.%a@." pp_scenario scenario ;
       let promise =
         let* _ = run_scenario parameters scenario in
         return_true
@@ -633,8 +661,8 @@ let parallel_test =
     ~print
     ~name:"key-value store concurrent writes/reads"
     ~count:10_000
-    ~max_fail:1 (* to stop shrinking after [max_fail] failures. *)
-    ~retries:1
+    ~max_fail:(-1) (* to stop shrinking after [max_fail] failures. *)
+    ~retries:0
     test_gen
     (fun (parameters, scenario) ->
       let promise =

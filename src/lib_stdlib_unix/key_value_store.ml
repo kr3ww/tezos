@@ -230,6 +230,8 @@ module Files : sig
 
   module View : sig
     val opened_files : 'value t -> int
+
+    val on_going_actions : 'value t -> int
   end
 end = struct
   module LRU = Ringo.LRU_Collection
@@ -352,6 +354,8 @@ end = struct
 
   module View = struct
     let opened_files {files; _} = Table.length files
+
+    let on_going_actions {last_actions; _} = Table.length last_actions
   end
 
   let init ~lru_size =
@@ -371,26 +375,38 @@ end = struct
      current action is completed. The promise returns the opened file
      associated to the action if it exists once the action is
      completed. *)
-  let wait_last_action =
+  let wait_last_action filepath =
     let open Lwt_syntax in
     function
     | Read p ->
+        Format.eprintf "WAIT READ:%s @." filepath ;
         let* file, _ = p in
+        Format.eprintf "END READ:%s @." filepath ;
         return file
     | Close p ->
+        Format.eprintf "WAIT CLOSE:%s @." filepath ;
         let* () = p in
+        Format.eprintf "END CLOSE:%s @." filepath ;
         return_none
     | Write p ->
+        Format.eprintf "WAIT WRITE:%s @." filepath ;
         let* file, _ = p in
+        Format.eprintf "END WRITE:%s @." filepath ;
         return_some file
     | Value_exists p ->
+        Format.eprintf "WAIT VALUE EXISTS:%s @." filepath ;
         let* file, _ = p in
+        Format.eprintf "END VALUE EXISTS:%s @." filepath ;
         return file
     | Count_values p ->
+        Format.eprintf "WAIT COUNT VALUES:%s @." filepath ;
         let* file, _ = p in
+        Format.eprintf "END COUNT VALUES:%s @." filepath ;
         return file
     | Remove p ->
+        Format.eprintf "WAIT REMOVE:%s @." filepath ;
         let* () = p in
+        Format.eprintf "END REMOVE:%s @." filepath ;
         return_none
 
   (* This function is the only one that calls [Lwt_unix.close]. *)
@@ -530,18 +546,25 @@ end = struct
       (* If an action is happening concurrently on the file, we wait
          for it to end.
          The action returns the opened file if any. *)
+      Format.eprintf "GET FILE FROM LAST ACTION@." ;
       match last_or_concurrent_action with
       | None -> (
           let file_cached = Table.find_opt files filepath in
           match file_cached with
-          | None -> Lwt.return_none
+          | None ->
+              Format.eprintf "NO FILE CACHED@." ;
+              Lwt.return_none
           | Some (Closing p) ->
+              Format.eprintf "FILE CACHED IS CLOSING@." ;
               let* () = p in
+              Format.eprintf "FILE CACHED IS CLOSED@." ;
               Lwt.return_none
           | Some (Opening p) ->
+              Format.eprintf "FILE CACHED IS OPENING@." ;
               let* opened_file = p in
+              Format.eprintf "FILE CACHED IS OPENED@." ;
               Lwt.return_some opened_file)
-      | Some action -> wait_last_action action
+      | Some action -> wait_last_action filepath action
 
     (* Any action on the key value store can be implemented in this way. *)
     let generic_action files last_actions filepath ~on_file_closed
@@ -622,6 +645,7 @@ end = struct
   end
 
   let close_file files last_actions filepath =
+    Format.eprintf "CLOSE FILE: %s@." filepath ;
     (* Since this function does not aim to be exposed, we do not check
        whether the store is closed. This would actually be a mistake
        since it is used while the store is closing.
@@ -674,6 +698,16 @@ end = struct
           (fun filename _ -> close_file files last_actions filename)
           files
       in
+      Table.iter
+        (fun _ value ->
+          match value with
+          | Read p -> Lwt.cancel p
+          | Close p -> Lwt.cancel p
+          | Write p -> Lwt.cancel p
+          | Value_exists p -> Lwt.cancel p
+          | Count_values p -> Lwt.cancel p
+          | Remove p -> Lwt.cancel p)
+        last_actions ;
       LRU.clear lru ;
       return_unit)
 
@@ -689,13 +723,17 @@ end = struct
            is bounded by the size of the LRU. This is why we wait first
            for the eviction promise to be fulfilled that will close the
            file evicted. *)
+        LRU.remove lru lru_node ;
         let* () = close_file files last_actions filepath in
+        let lru_node = LRU.add lru filename in
+        Format.eprintf "CLOSED FILE: %s@." filepath ;
         return lru_node
 
   (* This function aims to be used when the file already exists on the
      file system. *)
   let load_file files last_actions lru filename =
     let open Lwt_syntax in
+    Format.eprintf "LOAD FILE: %s@." filename ;
     let* lru_node = add_lru files last_actions lru filename in
     let* fd = Lwt_unix.openfile filename [O_RDWR; O_CLOEXEC] 0o660 in
     (* TODO: https://gitlab.com/tezos/tezos/-/issues/6033
@@ -720,6 +758,7 @@ end = struct
      a file that does not exist yet. *)
   let initialize_file files last_actions lru layout =
     let open Lwt_syntax in
+    Format.eprintf "INITIALIZE FILE: %s@." layout.filepath ;
     let* lru_node = add_lru files last_actions lru layout.filepath in
     let* fd =
       Lwt_unix.openfile
@@ -780,7 +819,16 @@ end = struct
       in
       let p = Action.read ~on_file_closed files last_actions layout key in
       Table.replace last_actions layout.filepath (Read p) ;
-      let+ _file, value = p in
+      let+ is_opened, value = p in
+      (match is_opened with
+      | None -> (
+          match Table.find_opt last_actions layout.filepath with
+          | Some (Read p) -> (
+              match Lwt.state p with
+              | Lwt.Return _ -> Table.remove last_actions layout.filepath
+              | _ -> ())
+          | _ -> ())
+      | _ -> ()) ;
       value
 
   (* Very similar to [read] action except we only look at the bitset
@@ -818,7 +866,9 @@ end = struct
       let on_file_closed ~on_file_opened =
         let* r = may_load_file files last_actions lru layout.filepath in
         match r with
-        | None -> return (None, Ok 0)
+        | None ->
+            (* Table.remove files layout.filepath ; *)
+            return (None, Ok 0)
         | Some opened_file_promise ->
             Table.replace files layout.filepath (Opening opened_file_promise) ;
             let* opened_file = opened_file_promise in
@@ -826,7 +876,16 @@ end = struct
       in
       let p = Action.count_values ~on_file_closed files last_actions layout in
       Table.replace last_actions layout.filepath (Count_values p) ;
-      let+ _, count = p in
+      let+ is_opened, count = p in
+      (match is_opened with
+      | None -> (
+          match Table.find_opt last_actions layout.filepath with
+          | Some (Count_values p) -> (
+              match Lwt.state p with
+              | Lwt.Return _ -> Table.remove last_actions layout.filepath
+              | _ -> ())
+          | _ -> ())
+      | _ -> ()) ;
       count
 
   let write ?(override = false) {files; last_actions; lru; closed} layout key
@@ -862,7 +921,10 @@ end = struct
     if !closed then
       Lwt.return (Error (Error_monad.TzTrace.make (Closed {action = "remove"})))
     else
-      let on_file_closed ~on_file_opened:_ = may_remove_file layout.filepath in
+      let on_file_closed ~on_file_opened:_ =
+        let+ () = may_remove_file layout.filepath in
+        Table.remove files layout.filepath
+      in
       let p =
         Action.remove_file
           ~on_file_closed
@@ -876,7 +938,7 @@ end = struct
       let* () = p in
       (* See [close_file] for an explanation of the lines below. *)
       (match Table.find_opt last_actions layout.filepath with
-      | Some (Close p) -> (
+      | Some (Close p) | Some (Remove p) -> (
           match Lwt.state p with
           | Lwt.Return _ -> Table.remove last_actions layout.filepath
           | _ -> ())
@@ -1076,6 +1138,8 @@ let remove_file {files; root_dir; _} file_layout file =
 
 module View = struct
   let opened_files {files; _} = Files.View.opened_files files
+
+  let on_going_actions {files; _} = Files.View.on_going_actions files
 end
 
 module Internal_for_tests = struct
