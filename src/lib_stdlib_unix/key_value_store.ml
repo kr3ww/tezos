@@ -681,7 +681,9 @@ end = struct
            is bounded by the size of the LRU. This is why we wait first
            for the eviction promise to be fulfilled that will close the
            file evicted. *)
+        LRU.remove lru lru_node ;
         let* () = close_file files last_actions filepath in
+        let lru_node = LRU.add lru filename in
         return lru_node
 
   (* This function aims to be used when the file already exists on the
@@ -772,7 +774,16 @@ end = struct
       in
       let p = Action.read ~on_file_closed files last_actions layout key in
       Table.replace last_actions layout.filepath (Read p) ;
-      let+ _file, value = p in
+      let+ is_opened, value = p in
+      (match is_opened with
+      | None -> (
+          match Table.find_opt last_actions layout.filepath with
+          | Some (Read p) -> (
+              match Lwt.state p with
+              | Lwt.Return _ -> Table.remove last_actions layout.filepath
+              | _ -> ())
+          | _ -> ())
+      | _ -> ()) ;
       value
 
   (* Very similar to [read] action except we only look at the bitset
@@ -796,7 +807,16 @@ end = struct
         Action.value_exists ~on_file_closed files last_actions layout key
       in
       Table.replace last_actions layout.filepath (Value_exists p) ;
-      let+ _, exists = p in
+      let+ is_opened, exists = p in
+      (match is_opened with
+      | None -> (
+          match Table.find_opt last_actions layout.filepath with
+          | Some (Value_exists p) -> (
+              match Lwt.state p with
+              | Lwt.Return _ -> Table.remove last_actions layout.filepath
+              | _ -> ())
+          | _ -> ())
+      | _ -> ()) ;
       exists
 
   (* Very similar to [value_exists] action except we look at the
@@ -818,7 +838,16 @@ end = struct
       in
       let p = Action.count_values ~on_file_closed files last_actions layout in
       Table.replace last_actions layout.filepath (Count_values p) ;
-      let+ _, count = p in
+      let+ is_opened, count = p in
+      (match is_opened with
+      | None -> (
+          match Table.find_opt last_actions layout.filepath with
+          | Some (Count_values p) -> (
+              match Lwt.state p with
+              | Lwt.Return _ -> Table.remove last_actions layout.filepath
+              | _ -> ())
+          | _ -> ())
+      | _ -> ()) ;
       count
 
   let write ?(override = false) {files; last_actions; lru; closed} layout key
@@ -868,7 +897,7 @@ end = struct
       let* () = p in
       (* See [close_file] for an explanation of the lines below. *)
       (match Table.find_opt last_actions layout.filepath with
-      | Some (Close p) -> (
+      | Some (Close p) | Some (Remove p) -> (
           match Lwt.state p with
           | Lwt.Return _ -> Table.remove last_actions layout.filepath
           | _ -> ())
