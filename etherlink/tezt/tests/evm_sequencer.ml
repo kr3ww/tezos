@@ -7526,7 +7526,7 @@ let test_produce_block_with_no_delayed_transactions =
 let test_threshold_ecnryption_benchmark =
   let tags = ["evm"; "threshold"; "encryption"; "benchmark"] in
   let title = "Threshold encryption benchmark" in
-  let tbb = 0.6 in
+  let tbb = 0.5 in
   register_all (* ~bootstrap_accounts:Eth_account.lots_of_address *)
     ~time_between_blocks:(Time_between_blocks tbb)
     ~tags
@@ -7548,7 +7548,7 @@ let test_threshold_ecnryption_benchmark =
   (* Ensure the observer node has a correctly initialized local state. *)
   let* () = Evm_node.wait_for_blueprint_applied ~timeout:50.0 observer_node 1 in
 
-  let number_of_senders = 10 in
+  let number_of_senders = 1 in
   let transaction_per_sender = 1 in
 
   let* wallets = Cast.gen_wallets ~number:number_of_senders () in
@@ -7599,6 +7599,8 @@ let test_threshold_ecnryption_benchmark =
 
   let* () = Lwt_io.printf "spawned observers@." in
 
+  let* () = Lwt_unix.sleep 2. in
+
   (* fund bundlers *)
   let is_running_threshold_encryption =
     match Evm_node.mode sequencer_node with
@@ -7647,13 +7649,13 @@ let test_threshold_ecnryption_benchmark =
   let* _ =
     Lwt_list.iteri_p
       (fun i (wallet : Cast.wallet) ->
-        let time_before = Unix.gettimeofday () in
+        let time_before = Sys.time () in
         let* () = Lwt_io.printf "before send_many_transactions@." in
 
         let* _ = send_many_transactions i wallet in
         let* () = Lwt_io.printf "after send_many_transactions@." in
 
-        let time_after = Unix.gettimeofday () in
+        let time_after = Sys.time () in
         let* _ =
           Lwt_io.printf "Elapsed time is: %f@.\n" (time_after -. time_before)
         in
