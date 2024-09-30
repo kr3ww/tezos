@@ -480,11 +480,8 @@ mod tests {
 
     const CREATE_LOOP_DATA: &str = "608060405234801561001057600080fd5b506101d0806100206000396000f3fe608060405234801561001057600080fd5b506004361061002b5760003560e01c80630b7d796e14610030575b600080fd5b61004a600480360381019061004591906100c2565b61004c565b005b60005b81811015610083576001600080828254610069919061011e565b92505081905550808061007b90610152565b91505061004f565b5050565b600080fd5b6000819050919050565b61009f8161008c565b81146100aa57600080fd5b50565b6000813590506100bc81610096565b92915050565b6000602082840312156100d8576100d7610087565b5b60006100e6848285016100ad565b91505092915050565b7f4e487b7100000000000000000000000000000000000000000000000000000000600052601160045260246000fd5b60006101298261008c565b91506101348361008c565b925082820190508082111561014c5761014b6100ef565b5b92915050565b600061015d8261008c565b91507fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff820361018f5761018e6100ef565b5b60018201905091905056fea26469706673582212200cd6584173dbec22eba4ce6cc7cc4e702e00e018d340f84fc0ff197faf980ad264736f6c63430008150033";
 
-    const LOOP_1300: &str =
-        "0b7d796e0000000000000000000000000000000000000000000000000000000000000514";
-
-    const LOOP_4600: &str =
-        "0b7d796e00000000000000000000000000000000000000000000000000000000000011f8";
+    const LOOP_300: &str =
+        "0b7d796e000000000000000000000000000000000000000000000000000000000000012c";
 
     const TEST_SK: &str =
         "84e147b8bc36d99cc6b1676318a0635d8febc9f02897b0563ad27358589ee502";
@@ -556,24 +553,23 @@ mod tests {
         // - call `loop(1200)`
         // - call `loop(4600)`
         let create_transaction =
-            create_and_sign_transaction(CREATE_LOOP_DATA, 0, 3_000_000, None, TEST_SK);
+            create_and_sign_transaction(CREATE_LOOP_DATA, 0, 160_000, None, TEST_SK);
         let loop_addr: H160 =
             evm_execution::utilities::create_address_legacy(&sender, &0);
-        let loop_1200_tx =
-            create_and_sign_transaction(LOOP_1300, 1, 900_000, Some(loop_addr), TEST_SK);
-        let loop_4600_tx = create_and_sign_transaction(
-            LOOP_4600,
-            2,
-            2_600_000,
-            Some(loop_addr),
-            TEST_SK,
-        );
+
+        let loop_300_tx =
+            create_and_sign_transaction(LOOP_300, 1, 230_000, Some(loop_addr), TEST_SK);
+        let loop_300_tx2 =
+            create_and_sign_transaction(LOOP_300, 2, 230_000, Some(loop_addr), TEST_SK);
+        let loop_300_tx3 =
+            create_and_sign_transaction(LOOP_300, 3, 230_000, Some(loop_addr), TEST_SK);
 
         let proposals = vec![
             blueprint(vec![wrap_transaction(0, create_transaction)]),
             blueprint(vec![
-                wrap_transaction(1, loop_1200_tx),
-                wrap_transaction(2, loop_4600_tx),
+                wrap_transaction(1, loop_300_tx),
+                wrap_transaction(2, loop_300_tx2),
+                wrap_transaction(3, loop_300_tx3),
             ]),
         ];
         // Store blueprints
@@ -591,9 +587,10 @@ mod tests {
 
         let block_fees = dummy_block_fees();
 
-        // Set the tick limit to 11bn ticks - 2bn, which is the old limit minus the safety margin.
+        // Set the gas limit to 3M gas, so that it can include the contract
+        // creation and the first and second loop calls, but not the third one
         let limits = Limits {
-            maximum_allowed_ticks: 9_000_000_000,
+            maximum_gas_limit: 250_000,
             ..Limits::default()
         };
 
