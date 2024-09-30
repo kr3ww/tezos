@@ -355,7 +355,6 @@ let run_scenario
   let* left = L.init ~lru_size ~root_dir in
   let* right = R.init ~lru_size ~root_dir in
   let action, next_actions = scenario in
-  let n = ref 0 in
   let compare_tzresult finalization pp_while pp_val left_result right_result =
     let pp_result fmt = function
       | Ok v -> pp_val fmt v
@@ -363,12 +362,11 @@ let run_scenario
     in
     let fail () =
       failwith
-        "%s Unexpected different value while %a.@.For run %d at %s:@.Expected: \
-         %a@.Got: %a@."
+        "%s Unexpected different value while %a.@. At %s:@.Expected: %a@.Got: \
+         %a@."
         finalization
         pp_while
         ()
-        !n
         root_dir
         pp_result
         right_result
@@ -391,7 +389,6 @@ let run_scenario
       right_result
   in
   let rec run_actions action next_actions promises_running_seq =
-    incr n ;
     Format.eprintf "RUN: %a@." pp_action action ;
     let value_of_key ~default file key =
       let key = (file, key) in
@@ -523,15 +520,20 @@ let run_scenario
         let promises_running_seq = Seq_s.cons_s promise promises_running_seq in
         run_actions action next_actions promises_running_seq
   in
-  let*! result =
-    Lwt.pick
-      [
-        (let*! () = Lwt_unix.sleep 2. in
-         Lwt.return_error [Error_monad.Timeout]);
-        run_actions action next_actions Seq_s.empty;
-      ]
+  let timeout =
+    let*! () = Lwt_unix.sleep 2. in
+    Format.eprintf "############################YOUPI@." ;
+    Lwt.return (Error [Error_monad.Timeout])
   in
+  let main_promise = run_actions action next_actions Seq_s.empty in
+  let*! result = Lwt.choose [timeout; main_promise] in
+  Format.eprintf "############################YES@." ;
+  (match Lwt.state main_promise with
+  | Lwt.Return _ -> Lwt.cancel timeout
+  | _ -> ()) ;
+  Format.eprintf "############################HEY@." ;
   let*! _ = L.close left in
+  Format.eprintf "############################HO@." ;
   return result
 
 let pp fmt (scenario, parameters) =
@@ -568,6 +570,7 @@ let sequential_test =
     match Lwt_main.run promise with
     | Ok _ -> Ok ()
     | Error err ->
+        Format.eprintf "#######################KO@." ;
         Error (`Fail (Format.asprintf "%a" Error_monad.pp_print_trace err))
   in
   Pbt.register
@@ -582,29 +585,3 @@ let sequential_test =
     ~gen:(Bam.Std.pair gen_scenario gen_parameters)
     ~property
     ()
-
-(* let parallel_test = *)
-(*   let open Lwt_result_syntax in *)
-(*   let open QCheck2 in *)
-(*   let test_gen = *)
-(*     Gen.bind parameters_gen (fun parameters -> *)
-(*         Gen.map *)
-(*           (fun scenario -> (parameters, scenario)) *)
-(*           (scenario_gen Concurrency parameters)) *)
-(*   in *)
-(*   Test.make *)
-(*     ~print *)
-(*     ~name:"key-value store concurrent writes/reads" *)
-(*     ~count:10_000 *)
-(*     ~max_fail:(-1) (\* to stop shrinking after [max_fail] failures. *\) *)
-(*     ~retries:0 *)
-(*     test_gen *)
-(*     (fun (parameters, scenario) -> *)
-(*       let promise = *)
-(*         let* _ = run_scenario parameters scenario in *)
-(*         return_true *)
-(*       in *)
-(*       match Lwt_main.run promise with *)
-(*       | Ok _ -> true *)
-(*       | Error err -> *)
-(*           QCheck2.Test.fail_reportf "%a@." Error_monad.pp_print_trace err) *)

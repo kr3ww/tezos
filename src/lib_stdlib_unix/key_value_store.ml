@@ -693,11 +693,6 @@ end = struct
     if !closed then return_unit
     else (
       closed := true ;
-      let* () =
-        Table.iter_s
-          (fun filename _ -> close_file files last_actions filename)
-          files
-      in
       Table.iter
         (fun _ value ->
           match value with
@@ -708,6 +703,11 @@ end = struct
           | Count_values p -> Lwt.cancel p
           | Remove p -> Lwt.cancel p)
         last_actions ;
+      let* () =
+        Table.iter_s
+          (fun filename _ -> close_file files last_actions filename)
+          files
+      in
       LRU.clear lru ;
       return_unit)
 
@@ -723,9 +723,9 @@ end = struct
            is bounded by the size of the LRU. This is why we wait first
            for the eviction promise to be fulfilled that will close the
            file evicted. *)
-        LRU.remove lru lru_node ;
+        (* LRU.remove lru lru_node ; *)
         let* () = close_file files last_actions filepath in
-        let lru_node = LRU.add lru filename in
+        (* let lru_node = LRU.add lru filename in *)
         Format.eprintf "CLOSED FILE: %s@." filepath ;
         return lru_node
 
