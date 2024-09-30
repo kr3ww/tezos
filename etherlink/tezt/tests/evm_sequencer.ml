@@ -6467,6 +6467,44 @@ let test_configuration_service =
 
   unit
 
+let test_investigate_tezt_latency =
+  let tags = ["investigate"; "tezt"; "latency"] in
+  let title = "Investigate tezt latency" in
+  let tbb = 0.5 in
+  register_all ~time_between_blocks:(Time_between_blocks tbb) ~tags ~title
+  @@ fun _ _protocol ->
+  (* Ensure the sequencer has produced the block. *)
+  (* let* () =
+       Evm_node.wait_for_blueprint_applied ~timeout:10.0 sequencer_node 1
+     in
+     (* Ensure the observer node has a correctly initialized local state. *)
+     let* () = Evm_node.wait_for_blueprint_applied ~timeout:50.0 observer_node 1 in *)
+  let* _txn =
+    Eth_cli.transaction_send
+      ~source_private_key:
+        "836bf7098346e387a60ca59abaf95a4534b7a8c6b298869a8b3e14b36a62dd07"
+      ~to_public_key:Eth_account.bootstrap_accounts.(2).address
+      ~value:Wei.one
+      ~endpoint:"https://node.ghostnet.etherlink.com"
+      ()
+  in
+
+  (* let* receipt =
+       Eth_cli.get_receipt ~endpoint:(Evm_node.endpoint sequencer_node) ~tx:txn
+     in
+
+     match receipt with
+     | Some receipt when receipt.status -> unit
+     | Some _ ->
+         Test.fail
+           "transaction receipt received from the sequencer, but transaction \
+            failed"
+     | None ->
+         Test.fail
+           "Missing receipt in the sequencer node for transaction successfully \
+            injected in the observer" *)
+  unit
+
 let protocols = Protocol.all
 
 let () =
@@ -6562,4 +6600,5 @@ let () =
   test_tx_pool_replacing_transactions protocols ;
   test_da_fees_after_execution protocols ;
   test_trace_transaction_calltracer_failed_create protocols ;
-  test_configuration_service [Protocol.Alpha]
+  test_configuration_service [Protocol.Alpha] ;
+  test_investigate_tezt_latency [Protocol.Alpha]
