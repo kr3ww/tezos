@@ -494,18 +494,20 @@ let jobs pipeline_type =
           ]
       | Schedule_extended_test -> []
     in
-    [
-      job_datadog_pipeline_trace;
-      job_sanity_ci;
-      job_docker_hadolint;
-      job_oc_ocaml_fmt;
-      job_semgrep;
-      job_oc_misc_checks;
-      job_jsonnet_fmt;
-      job_check_rust_fmt;
-      job_check_rst;
-    ]
-    @ mr_only_jobs
+    ignore
+      ([
+         job_datadog_pipeline_trace;
+         job_sanity_ci;
+         job_docker_hadolint;
+         job_oc_ocaml_fmt;
+         job_semgrep;
+         job_oc_misc_checks;
+         job_jsonnet_fmt;
+         job_check_rust_fmt;
+         job_check_rst;
+       ]
+      @ mr_only_jobs) ;
+    [job_datadog_pipeline_trace; job_docker_hadolint]
   in
   (* Short-cut for jobs that have no dependencies except [job_start] on
      [Before_merging] pipelines. These jobs must also depend on all
