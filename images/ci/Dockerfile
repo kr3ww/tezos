@@ -333,7 +333,7 @@ ENV NODE_OPTIONS="--dns-result-order=ipv4first"
 # We need curl since a bunch of tezt tests use curl.
 # Same, some tests use [file].
 
-# hadolint ignore=DL3018,DL3019
+# hadolint ignore=DL3018,DL3019,DL4006
 RUN apk update \
  && apk add --no-cache curl npm git file make jq \
  gcc clang lld ca-certificates build-base musl-dev libusb-dev linux-headers \
