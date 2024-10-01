@@ -163,6 +163,7 @@ let jobs_opam_packages ?dependencies pipeline_type opam_packages :
     []
 
 (* BB: how is this file generated? *)
+(* BB: manifest, [exec] for binaries, [all] for other opam packages *)
 let ci_opam_package_tests = "script-inputs/ci-opam-package-tests"
 
 let read_opam_packages =
@@ -190,7 +191,7 @@ let read_opam_packages =
 (* These are the set of Linux distributions and their release for
    which we test installation of current packages for debian and
    the deprecated Serokell PPA binary packages for rpm. *)
-(* BB: no rpm in type below? *)
+(* BB: no rpm in type below? TODO ask Pietro *)
 (* BB minor: ubuntu focal 20.04 LTS supported until April 2025 (standard) end of life April 2032 *)
 type install_octez_distribution =
   | Ubuntu_noble
@@ -537,7 +538,7 @@ let jobs pipeline_type =
   (* 'oc.build_x86_64-exp-dev-extra' builds the developer and experimental
      executables, as well as the tezt test suite used by the subsequent
      'tezt' jobs and TPS evaluation tool. *)
-  (* BB isn't the TPS evaluation tool deprecated? *)
+  (* BB isn't the TPS evaluation tool deprecated? AJ YES TODO ask people working on it *)
   let build_cache_key =
     "dune-build-cache-" ^ Gitlab_ci.Predefined_vars.(show ci_pipeline_id)
   in
@@ -862,7 +863,7 @@ let jobs pipeline_type =
            dependencies failed. Moreover, the ordering serves no purpose
            on scheduled pipelines, so we might even remove them for that
            [pipeline_type]. *)
-        (* BB not sure to understand "dummy dependencies for ordering -- not for artifacts." *)
+        (* BB not sure to understand "dummy dependencies for ordering -- not for artifacts." Answer: to save energy/money, we want to start some jobs only after some others succeed b/c we know that if the previous jobs fail, then the latter one will fail as well. TODO give an example. *)
         make_rules ~changes:changeset_octez ~dependent:true ()
       in
       let job_unit_test ~__POS__ ?(image = Images.CI.build) ?timeout
@@ -955,13 +956,14 @@ let jobs pipeline_type =
       let oc_unit_non_proto_arm64 =
         (* No coverage for arm64 jobs -- the code they test is a
            subset of that tested by x86_64 unit tests. *)
+        (* BB: why do arm64 unit test a subset of the code of the x86_64 tests? what part is left out for arm64? *)
         job_unit_test
           ~__POS__
           ~name:"oc.unit:non-proto-arm64"
           ~parallel_vector:2
           ~arch:Arm64
             (* The [lib_benchmark] unit tests require Python *)
-            (* BB is it still the case? *)
+            (* BB is it still the case? Answer: YES *)
           ~image:Images.CI.test
           ~make_targets:["test-nonproto-unit"; "test-webassembly"]
             (* BB why `test-webassembly`: there is a dedicated job below *)
