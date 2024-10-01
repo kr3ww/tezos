@@ -36,6 +36,7 @@ datadog_pipeline_trace:
   interruptible: false
   script:
   - echo $PATH
+  - ls /usr/local/bin/
   - datadog-ci --version
 
 docker:hadolint:

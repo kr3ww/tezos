@@ -320,7 +320,7 @@ let jobs pipeline_type =
         ~image:Images.CI.build
         ~stage
         ~dependencies
-        ["echo $PATH"; "datadog-ci --version"]
+        ["echo $PATH"; "ls /usr/local/bin/"; "datadog-ci --version"]
     in
     let job_sanity_ci : tezos_job =
       job
