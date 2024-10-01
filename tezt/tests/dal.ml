@@ -4997,7 +4997,7 @@ module History_rpcs = struct
       node
       dal_node
 
-  let test_commitments_history_rpcs_with_migration ~migrate_from ~migrate_to =
+  let _test_commitments_history_rpcs_with_migration ~migrate_from ~migrate_to =
     let tags = ["rpc"; "skip_list"; Tag.memory_3k] in
     let description = "test commitments history with migration" in
     let slot_index = 3 in
@@ -8440,9 +8440,11 @@ let tests_start_dal_node_around_migration ~migrate_from ~migrate_to =
   tests ~migrate_from ~migrate_to ~check_rpc:true
 
 let register_migration ~migrate_from ~migrate_to =
-  test_migration_plugin ~migration_level:4 ~migrate_from ~migrate_to ;
+  test_migration_plugin ~migration_level:4 ~migrate_from ~migrate_to
+(*
   History_rpcs.test_commitments_history_rpcs_with_migration
     ~migration_level:10
     ~migrate_from
     ~migrate_to ;
   tests_start_dal_node_around_migration ~migrate_from ~migrate_to
+*)

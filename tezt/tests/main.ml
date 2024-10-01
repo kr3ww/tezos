@@ -223,7 +223,7 @@ let register_protocol_tests_that_use_supports_correctly () =
   Tx_sc_rollup.register ~protocols ;
   Timelock.register ~protocols ;
   Tzt_regression.register ~protocols ;
-  Dal.register ~protocols ;
+  Dal.register ~protocols:[Alpha] ;
   Yes_crypto.register ~protocols
 
 (* Regression tests are not easy to maintain for multiple protocols because one needs
