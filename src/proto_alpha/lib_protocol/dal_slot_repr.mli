@@ -382,7 +382,11 @@ module History : sig
       | Unattested of Header.id
       | Attested of Header.t
 
-    type cell_content = {attestation_status : cell_attestation_status}
+    type cell_content = {
+      attestation_status : cell_attestation_status;
+      attested_shards : int;
+      total_shards : int;
+    }
 
     (** Returns the content of the last cell in the given skip list. *)
     val content : t -> cell_content

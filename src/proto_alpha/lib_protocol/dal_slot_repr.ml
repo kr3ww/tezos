@@ -316,11 +316,15 @@ module History = struct
         is attested (so, no associated commitment). *)
     type attestation_status = Unattested of Header.id | Attested of Header.t
 
-    type t = {attestation_status : attestation_status}
+    type t = {
+      attestation_status : attestation_status;
+      attested_shards : int;
+      total_shards : int;
+    }
 
     let content_id = function
-      | {attestation_status = Unattested slot_id} -> slot_id
-      | {attestation_status = Attested {id; _}} -> id
+      | {attestation_status = Unattested slot_id; _} -> slot_id
+      | {attestation_status = Attested {id; _}; _} -> id
 
     let encoding =
       let open Data_encoding in
@@ -331,24 +335,48 @@ module History = struct
             ~title:"unattested"
             (Tag 0)
             (merge_objs
-               (obj1 (req "kind" (constant "unattested")))
+               (obj3
+                  (req "kind" (constant "unattested"))
+                  (req "attested_shards" int31)
+                  (req "total_shards" int31))
                Header.id_encoding)
             (function
-              | {attestation_status = Unattested slot_id} -> Some ((), slot_id)
-              | {attestation_status = Attested _} -> None)
-            (fun ((), slot_id) -> {attestation_status = Unattested slot_id});
+              | {
+                  attestation_status = Unattested slot_id;
+                  attested_shards;
+                  total_shards;
+                } ->
+                  Some (((), attested_shards, total_shards), slot_id)
+              | {attestation_status = Attested _; _} -> None)
+            (fun (((), attested_shards, total_shards), slot_id) ->
+              {
+                attestation_status = Unattested slot_id;
+                attested_shards;
+                total_shards;
+              });
           case
             ~title:"attested"
             (Tag 1)
             (merge_objs
-               (obj1 (req "kind" (constant "attested")))
+               (obj3
+                  (req "kind" (constant "attested"))
+                  (req "attested_shards" int31)
+                  (req "total_shards" int31))
                Header.encoding)
             (function
-              | {attestation_status = Unattested _} -> None
-              | {attestation_status = Attested slot_header} ->
-                  Some ((), slot_header))
-            (fun ((), slot_header) ->
-              {attestation_status = Attested slot_header});
+              | {attestation_status = Unattested _; _} -> None
+              | {
+                  attestation_status = Attested slot_header;
+                  attested_shards;
+                  total_shards;
+                } ->
+                  Some (((), attested_shards, total_shards), slot_header))
+            (fun (((), attested_shards, total_shards), slot_header) ->
+              {
+                attestation_status = Attested slot_header;
+                attested_shards;
+                total_shards;
+              });
         ]
 
     let equal_attestation_status t1 t2 =
@@ -366,14 +394,33 @@ module History = struct
       ( {
           attestation_status =
             Unattested {published_level = zero_level; index = zero_index};
+          attested_shards = 0;
+          total_shards = 1;
         },
         zero_level )
 
     let pp fmt = function
-      | {attestation_status = Unattested slot_id} ->
-          Format.fprintf fmt "Unattested (%a)" Header.pp_id slot_id
-      | {attestation_status = Attested slot_header} ->
-          Format.fprintf fmt "Attested (%a)" Header.pp slot_header
+      | {attestation_status = Unattested slot_id; attested_shards; total_shards}
+        ->
+          Format.fprintf
+            fmt
+            "Unattested (%a, %d/%d)"
+            Header.pp_id
+            slot_id
+            attested_shards
+            total_shards
+      | {
+          attestation_status = Attested slot_header;
+          attested_shards;
+          total_shards;
+        } ->
+          Format.fprintf
+            fmt
+            "Attested (%a, %d/%d)"
+            Header.pp
+            slot_header
+            attested_shards
+            total_shards
   end
 
   module Skip_list = struct
@@ -579,31 +626,45 @@ module History = struct
       let* all_indices =
         I.slots_range ~number_of_slots ~lower:0 ~upper:(number_of_slots - 1)
       in
-      let mk_unattested index =
+      let mk_unattested attested_shards total_shards index =
         Content.
-          {attestation_status = Unattested Header.{published_level; index}}
+          {
+            attestation_status = Unattested Header.{published_level; index};
+            attested_shards;
+            total_shards;
+          }
       in
       (* Hypothesis: both lists are sorted in increasing order w.r.t. slots
          indices. *)
       let rec aux indices slots =
         match (indices, slots) with
-        | _, [] -> List.map mk_unattested indices |> ok
+        | _, [] -> List.map (mk_unattested 0 1) indices |> ok
         | [], _s :: _ -> tzfail Add_element_in_slots_skip_list_violates_ordering
         | i :: indices', elt :: slots' ->
-            let s, (s_is_attested, _s_num_attested_shards, _s_num_total_shards)
-                =
-              elt
-            in
+            let s, (s_is_attested, s_attested_shards, s_total_shards) = elt in
             if I.(i = s.Header.id.index) then
               let* res = aux indices' slots' in
               if s_is_attested then
-                Content.{attestation_status = Content.Attested s} :: res |> ok
+                Content.
+                  {
+                    attestation_status = Content.Attested s;
+                    attested_shards = s_attested_shards;
+                    total_shards = s_total_shards;
+                  }
+                :: res
+                |> ok
               else
-                Content.{attestation_status = Content.Unattested s.id} :: res
+                Content.
+                  {
+                    attestation_status = Content.Unattested s.id;
+                    attested_shards = s_attested_shards;
+                    total_shards = s_total_shards;
+                  }
+                :: res
                 |> ok
             else if I.(i < s.Header.id.index) then
               let* res = aux indices' slots in
-              mk_unattested i :: res |> ok
+              mk_unattested 0 1 i :: res |> ok
             else
               (* i > s.Header.id.index *)
               tzfail Add_element_in_slots_skip_list_violates_ordering
@@ -950,7 +1011,7 @@ module History = struct
           let inc_proof = List.rev search_result.Skip_list.rev_path in
           match (page_info, Skip_list.content target_cell) with
           | ( Some (page_data, page_proof),
-              {attestation_status = Attested {commitment; id = _}} ) ->
+              {attestation_status = Attested {commitment; id = _}; _} ) ->
               (* The case where the slot to which the page is supposed to belong
                  is found and the page's information are given. *)
               let*? () =
@@ -966,20 +1027,20 @@ module History = struct
               return
                 ( Page_confirmed {target_cell; inc_proof; page_data; page_proof},
                   Some page_data )
-          | None, {attestation_status = Unattested _} ->
+          | None, {attestation_status = Unattested _; _} ->
               (* The slot corresponding to the given page's index is not found in
                  the attested slots of the page's level, and no information is
                  given for that page. So, we produce a proof that the page is not
                  attested. *)
               return (Page_unconfirmed {target_cell; inc_proof}, None)
-          | None, {attestation_status = Attested _} ->
+          | None, {attestation_status = Attested _; _} ->
               (* Mismatch: case where no page information are given, but the
                  slot is attested. *)
               tzfail
               @@ dal_proof_error
                    "The page ID's slot is confirmed, but no page content and \
                     proof are provided."
-          | Some _, {attestation_status = Unattested _} ->
+          | Some _, {attestation_status = Unattested _; _} ->
               (* Mismatch: case where page information are given, but the slot
                  is not attested. *)
               tzfail
@@ -1066,17 +1127,17 @@ module History = struct
         verify_inclusion_proof inc_proof ~src:snapshot ~dest:target_cell
       in
       match (page_proof_check, cell_content) with
-      | None, {attestation_status = Unattested _} -> return_none
-      | Some page_proof_check, {attestation_status = Attested {commitment; _}}
-        ->
+      | None, {attestation_status = Unattested _; _} -> return_none
+      | ( Some page_proof_check,
+          {attestation_status = Attested {commitment; _}; _} ) ->
           let* page_data = page_proof_check commitment in
           return_some page_data
-      | Some _, {attestation_status = Unattested _} ->
+      | Some _, {attestation_status = Unattested _; _} ->
           error
           @@ dal_proof_error
                "verify_proof_repr: the unconfirmation proof contains the \
                 target slot."
-      | None, {attestation_status = Attested _} ->
+      | None, {attestation_status = Attested _; _} ->
           error
           @@ dal_proof_error
                "verify_proof_repr: the confirmation proof doesn't contain the \
@@ -1094,6 +1155,8 @@ module History = struct
 
       type cell_content = Content.t = {
         attestation_status : cell_attestation_status;
+        attested_shards : int;
+        total_shards : int;
       }
 
       let content = Skip_list.content
