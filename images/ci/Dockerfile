@@ -82,59 +82,6 @@ WORKDIR /tmp
 # Automatically set if you use Docker buildx
 ARG TARGETARCH
 
-# why the git config???
-COPY --chown=tezos:tezos .gitconfig /home/tezos/
-
-# hadolint ignore=DL3018,DL3019
-RUN apk update \
-# Do not use apk --no-cache here because opam needs the cache.
-# See https://github.com/ocaml/opam/issues/5186
- && apk add --no-cache \
-    autoconf \
-    automake \
-    bash \
-    build-base \
-    ca-certificates \
-    cargo \
-    cmake \
-    coreutils \
-    eudev-dev \
-    git \
-    gmp-dev \
-    jq \
-    libev-dev \
-    libffi-dev \
-    libtool \
-    linux-headers \
-    m4 \
-    ncurses-dev \
-    openssh-client \
-    openssl-dev \
-    patch \
-    perl \
-    postgresql14-dev \
-    rsync \
-    tar \
-    unzip \
-    wget \
-    xz \
-    zlib-dev \
-    zlib-static \
-    libusb-dev \
-    hidapi-dev \
-    sccache \
-    shfmt \
-    upx \
-    protobuf \
-    protobuf-dev \
-    sqlite-static \
-    sqlite-dev \
- # Opam from Edge is Opam 2.2
- && apk add --no-cache \
-    opam --repository=https://dl-cdn.alpinelinux.org/alpine/edge/community \
-# Cleanup
- && rm -rf /tmp/*
-
 USER tezos
 WORKDIR /home/tezos
 
@@ -187,16 +134,6 @@ LABEL org.opencontainers.image.title="build"
 USER tezos
 WORKDIR /home/tezos
 
-# Build blst used by ocaml-bls12-381 without ADX to support old CPU
-# architectures.
-# See https://gitlab.com/tezos/tezos/-/issues/1788 and
-# https://gitlab.com/dannywillems/ocaml-bls12-381/-/merge_requests/135/
-ENV BLST_PORTABLE=yes
-
-# hadolint ignore=SC2046,DL4006
-RUN opam install --yes $(opam list --all --short | grep -v ocaml-option-) \
-    && opam clean
-
 # ENTRYPOINT and CMD already set in prebuild
 
 # runtime + build + test dependencies
@@ -225,41 +162,8 @@ USER root
 
 WORKDIR /tmp
 
-# hadolint ignore=DL3018,SC2046
-RUN apk --no-cache add \
-        python3-dev \
-        poetry \
-        shellcheck
-
 USER tezos
 WORKDIR /home/tezos
-
-### Javascript env setup as tezos user
-
-# TODO: https://gitlab.com/tezos/tezos/-/issues/5026
-# The js dependencies could be downloaded from tezos/tezos and installed
-# here.
-
-COPY --chown=tezos:tezos scripts/install-nvm.sh /tmp/install-nvm.sh
-RUN /tmp/install-nvm.sh \
- && rm -rf /tmp/*
-
-### Python setup
-
-# Required to have poetry in the path in the CI
-ENV PATH="/home/tezos/.local/bin:${PATH}"
-
-# Copy poetry files to install the dependencies in the docker image
-COPY --chown=tezos:tezos ./poetry.lock ./pyproject.toml ./
-
-# Poetry will create the virtual environment in $(pwd)/.venv.
-# The containers running this image can load the virtualenv with
-# $(pwd)/.venv/bin/activate and do not require to run `poetry install`
-# It speeds up the Tezos CI and simplifies the .gitlab-ci.yml file
-# by avoiding duplicated poetry setup checks.
-RUN poetry config virtualenvs.in-project true \
- && poetry install \
- && rm -rf /tmp/* /home/tezos/.cache/pip /home/tezos/.cache/pypoetry
 
 # ENTRYPOINT and CMD already set in prebuild
 
@@ -293,13 +197,6 @@ WORKDIR /tmp
 # Automatically set if you use Docker buildx
 ARG TARGETARCH
 
-# Retrieve ocamlformat, used in the snoop tests.
-ARG OCAML_VERSION
-COPY --from=build \
-    /home/tezos/.opam/ocaml-base-compiler.${OCAML_VERSION}/bin/ocamlformat \
-    /home/tezos/.opam/ocaml-base-compiler.${OCAML_VERSION}/bin/bisect-ppx-report \
-    /bin/
-
 # TODO: https://gitlab.com/tezos/tezos/-/issues/5026
 # We could install npm via nvm if we tackle this issue.
 # In the meantime, removes nvm installed in test and
@@ -310,25 +207,6 @@ ENV NODE_OPTIONS="--dns-result-order=ipv4first"
 
 # We need curl since a bunch of tezt tests use curl.
 # Same, some tests use [file].
-
-# hadolint ignore=DL3018,DL3019,DL4006
-# RUN apk update \
-#  && apk add --no-cache curl npm git file make jq \
-#  gcc clang lld ca-certificates build-base musl-dev libusb-dev linux-headers \
-#  # We need eth since e2e tests. This requires git as well.
-#  && npm install -g eth-cli@2.0.2 \
-#  # We need solc to compile solidity smart-contracts
-#  && npm install -g solc@0.8.26 \
-#  && PATH="/root/.cargo/bin:${PATH}" \
-#  && curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | ash -s -- -y \
-#  && RUSTFLAGS="-C linker=clang -C link-arg=-fuse-ld=lld" cargo install \
-#  --git https://github.com/foundry-rs/foundry/ foundry-cast --profile release --force --locked \
-#  --tag nightly-07a1f67114565968b188d1abf42fe2c5c57bfca5 \
-#  # Foundry releases nightly build. We pick the commit of the day (at the time
-#  # of proposing the change)
-#  && cp /root/.cargo/bin/cast /bin \
-#  # Clean up
-#  && rm -rf /tmp/* && rm -rf /root/.cargo
 
 USER tezos
 WORKDIR /home/tezos
