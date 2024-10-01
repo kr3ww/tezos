@@ -354,3 +354,7 @@ RUN apk update \
 
 USER tezos
 WORKDIR /home/tezos
+
+# Install Datadog standalone binary
+# Useful to share pipeline and job metadata with Datadog
+RUN curl -L --fail "https://github.com/DataDog/datadog-ci/releases/latest/download/datadog-ci_linux-x64" --output "/usr/local/bin/datadog-ci" && chmod +x /usr/local/bin/datadog-ci
