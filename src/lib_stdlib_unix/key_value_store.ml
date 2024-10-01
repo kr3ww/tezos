@@ -228,8 +228,6 @@ module Files : sig
 
   val remove : 'value t -> ('key, 'value) layout -> unit tzresult Lwt.t
 
-  val clean_up : 'value t -> unit
-
   module View : sig
     val opened_files : 'value t -> int
 
@@ -669,6 +667,9 @@ end = struct
     Table.replace files filepath (Closing p) ;
     Table.replace last_actions filepath (Close p) ;
     let* () = p in
+    (* It is not clear why we can't call the [clean_up] function
+       below. Instead, it is important to just remove this filepath.
+       It would be nice to exploring this further. *)
     Table.remove files filepath ;
     (* To avoid any memory leaks, we woud like to remove the
        corresponding entry from the [last_actions] table. However, while
@@ -798,6 +799,56 @@ end = struct
     if b then load_file files last_actions lru layout.filepath
     else initialize_file files last_actions lru layout
 
+  (* Tables must be cleaned up when promises are fulfilled. While in
+     theory it should be doable on each action, this seems difficult
+     to do it properly. Hence, the current solution. This is not
+     adequate if the `lru` size gets bigger because at each action we
+     will go through all the table.
+
+     It should be possible to optimise this function further and to
+     modify only the files modified when an action is performed.
+
+     At the moment this comment was written, I was not able to find a
+     proper way to do that.
+
+     Moreover, as mentioned in the [close] function, there is
+     something weird: this function cannot be called in the [close]
+     function.
+  *)
+  let clean_up files last_actions =
+    Table.filter_map_inplace
+      (fun _ value ->
+        match value with
+        | Closing p -> (
+            (* When a closing promise is fulfilled, it can safely be removed. *)
+            match Lwt.state p with Lwt.Return _ -> None | _ -> Some value)
+        | Opening _ ->
+            (* This does not have to be cleaned-up because actions may
+               use this to know whether it needs to load the file or
+               not. Hence, the number of files in this state is bounded
+               by the size of the table `last_actions`. *)
+            Some value)
+      files ;
+    Table.filter_map_inplace
+      (fun _ value ->
+        match value with
+        | Remove p | Close p -> (
+            match Lwt.state p with Lwt.Return _ -> None | _ -> Some value)
+        | Read p -> (
+            match Lwt.state p with
+            | Lwt.Return (None, _) -> None
+            | _ -> Some value)
+        | Count_values p -> (
+            match Lwt.state p with
+            | Lwt.Return (None, _) -> None
+            | _ -> Some value)
+        | Value_exists p -> (
+            match Lwt.state p with
+            | Lwt.Return (None, _) -> None
+            | _ -> Some value)
+        | Write _ -> Some value)
+      last_actions
+
   let read {files; last_actions; lru; closed} layout key =
     let open Lwt_syntax in
     if !closed then
@@ -821,16 +872,8 @@ end = struct
       in
       let p = Action.read ~on_file_closed files last_actions layout key in
       Table.replace last_actions layout.filepath (Read p) ;
-      let+ is_opened, value = p in
-      (match is_opened with
-      | None -> (
-          match Table.find_opt last_actions layout.filepath with
-          | Some (Read p) -> (
-              match Lwt.state p with
-              | Lwt.Return _ -> Table.remove last_actions layout.filepath
-              | _ -> ())
-          | _ -> ())
-      | _ -> ()) ;
+      let+ _, value = p in
+      clean_up files last_actions ;
       value
 
   (* Very similar to [read] action except we only look at the bitset
@@ -855,6 +898,7 @@ end = struct
       in
       Table.replace last_actions layout.filepath (Value_exists p) ;
       let+ _, exists = p in
+      clean_up files last_actions ;
       exists
 
   (* Very similar to [value_exists] action except we look at the
@@ -878,16 +922,8 @@ end = struct
       in
       let p = Action.count_values ~on_file_closed files last_actions layout in
       Table.replace last_actions layout.filepath (Count_values p) ;
-      let+ is_opened, count = p in
-      (match is_opened with
-      | None -> (
-          match Table.find_opt last_actions layout.filepath with
-          | Some (Count_values p) -> (
-              match Lwt.state p with
-              | Lwt.Return _ -> Table.remove last_actions layout.filepath
-              | _ -> ())
-          | _ -> ())
-      | _ -> ()) ;
+      let+ _, count = p in
+      clean_up files last_actions ;
       count
 
   let write ?(override = false) {files; last_actions; lru; closed} layout key
@@ -904,6 +940,7 @@ end = struct
         let* opened_file = opened_file_promise in
         on_file_opened opened_file
       in
+      clean_up files last_actions ;
       let p =
         Action.write
           ~on_file_closed
@@ -916,16 +953,8 @@ end = struct
       in
       Table.replace last_actions layout.filepath (Write p) ;
       let+ _file, result = p in
+      clean_up files last_actions ;
       result
-
-  let clean_up {files; _} =
-    Table.filter_map_inplace
-      (fun _ value ->
-        match value with
-        | Closing p -> (
-            match Lwt.state p with Lwt.Return _ -> None | _ -> Some value)
-        | _ -> Some value)
-      files
 
   let remove {files; last_actions; lru; closed} layout =
     let open Lwt_syntax in
@@ -934,9 +963,6 @@ end = struct
     else
       let on_file_closed ~on_file_opened:_ =
         let* () = may_remove_file layout.filepath in
-        (* Let's give a chance to yield so that. *)
-        let* () = Lwt.pause () in
-        Table.remove files layout.filepath ;
         Lwt.return_unit
       in
       let p =
@@ -950,13 +976,7 @@ end = struct
       Table.replace last_actions layout.filepath (Remove p) ;
       Table.replace files layout.filepath (Closing p) ;
       let* () = p in
-      (* See [close_file] for an explanation of the lines below. *)
-      (match Table.find_opt last_actions layout.filepath with
-      | Some (Close p) | Some (Remove p) -> (
-          match Lwt.state p with
-          | Lwt.Return _ -> Table.remove last_actions layout.filepath
-          | _ -> ())
-      | _ -> ()) ;
+      clean_up files last_actions ;
       return_ok ()
 end
 
@@ -1149,8 +1169,6 @@ let values_exist t file_layout seq =
 let remove_file {files; root_dir; _} file_layout file =
   let layout = file_layout ~root_dir file in
   Files.remove files layout
-
-let clean_up {files; _} = Files.clean_up files
 
 module View = struct
   let opened_files {files; _} = Files.View.opened_files files

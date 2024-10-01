@@ -213,7 +213,6 @@ module Shards = struct
   let count_values store slot_id = KVS.count_values store file_layout slot_id
 
   let remove store slot_id =
-    KVS.clean_up store ;
     let action = KVS.View.on_going_actions store in
     let file = KVS.View.opened_files store in
     Dal_metrics.update_kvs_table ~file ~action ;

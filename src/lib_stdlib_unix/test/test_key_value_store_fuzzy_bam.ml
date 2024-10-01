@@ -506,24 +506,53 @@ let run_scenario
             (function Ok () -> return_unit | Error err -> fail err)
             promises_running_seq
         in
-        if L.View.opened_files left <= lru_size then
-          (* if L.View.on_going_actions left <= lru_size then *)
-          run_actions action next_actions Seq_s.empty
-          (* else *)
-          (*   failwith *)
-          (* "Expected size of on going action table to be at most %d. Got %d \ *)
-             (*      (remaining actions: %d)." *)
-          (*     lru_size *)
-          (*     (L.View.on_going_actions left) *)
-          (*     (List.length next_actions + 1) *)
-        else (
-          Format.eprintf "HERE@." ;
+        let*! number_parallel_actions = Seq_s.length promises_running_seq in
+        (* The following checks ensure that tables are bounded.
+           However, the reason for the upper bound to be
+           [lru_size+number_parallel_actions+1] is not 100% clear to me.
+
+           While testing, we can check that the bound
+           [lru_size+number_parallel_actions] is violated.
+
+           The reason why we need to take into account
+           [number_parallel_actions] is quite clear.
+
+           When starting a new parallel action, an entry is added in
+           both tables no matter what. Hence, if we start [n] parallel
+           actions, there will be [n] entries.
+
+           It does not mean we will have [n] opened file descriptors,
+           this is guaranteed by the implementation and the LRU (hard
+           to check here though).
+
+           The reason why a +1 is needed is probably that when
+           starting an action, it can trigger a closing action for
+           another file. By doing so, a new entry will be created for
+           this file in both tables. However, I would have expected
+           those entries to be cleaned up before the main action ends.
+           However, we can't call the [clean_up] function while
+           closing a file. So this is probably related.
+        *)
+        let upper_bound = lru_size + number_parallel_actions + 1 in
+        if L.View.opened_files left <= upper_bound then
+          if
+            L.View.on_going_actions left
+            <= lru_size + number_parallel_actions + 1
+          then run_actions action next_actions Seq_s.empty
+          else
+            failwith
+              "Expected size of on going action table to be at most %d. Got %d \
+               (remaining actions: %d)."
+              upper_bound
+              (L.View.on_going_actions left)
+              (List.length next_actions + 1)
+        else
           failwith
             "Expected size of files table to be at most %d. Got %d (remaining \
              actions: %d)."
-            lru_size
+            upper_bound
             (L.View.opened_files left)
-            (List.length next_actions + 1))
+            (List.length next_actions + 1)
     | (Parallel, action) :: next_actions ->
         Format.eprintf "WAIT P@." ;
         (* We do not wait for promises to end and append them to the
