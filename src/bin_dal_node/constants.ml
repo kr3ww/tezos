@@ -32,7 +32,7 @@ let shards_store_lru_size =
      regular file opening and one via mmap on the bitset region). Note that setting
      a too high value causes a "Too many open files" error. *)
   let irmin_internals_entries_per_toplevel_entry = 3 in
-  let number_of_slots = 256 in
+  let number_of_slots = 32 in
   let number_of_remembered_levels = 1 in
   irmin_internals_entries_per_toplevel_entry * number_of_slots
   * number_of_remembered_levels
