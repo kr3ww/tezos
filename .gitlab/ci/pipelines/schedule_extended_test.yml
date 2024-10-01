@@ -35,12 +35,14 @@ datadog_pipeline_trace:
   timeout: 60 minutes
   interruptible: false
   script:
-  - ls /usr/local/bin/
+  - ls -alh ~
+  - pwd
+  - ls -alh /usr/local/bin/
   - curl -L --fail "https://github.com/DataDog/datadog-ci/releases/latest/download/datadog-ci_linux-x64"
     --output "/usr/local/bin/datadog-ci"
   - chmod +x /usr/local/bin/datadog-ci
   - echo $PATH
-  - ls /usr/local/bin/
+  - ls -alh /usr/local/bin/
   - datadog-ci --version
 
 docker:hadolint:
