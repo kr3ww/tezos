@@ -184,7 +184,8 @@ module Plugin = struct
       (* 1. There are no cells for [published_level = 0]. *)
       if published_level <= 0l then return []
       else
-        let* feature_enable, prev_number_of_slots =
+        (* ADAL/TODO: Remove th dead code related to _feature_enable. *)
+        let* _feature_enable, prev_number_of_slots =
           if published_level = 1l then
             (* For this level, cannot retrieve the constants (as [pred
                publication_level = 0]), but dummy values will suffice. *)
@@ -198,6 +199,14 @@ module Plugin = struct
                 prev_constants.number_of_slots )
         in
         let cpctxt = new Protocol_client_context.wrap_rpc_context ctxt in
+
+        let* slot_headers_status =
+          Plugin.RPC.Dal.dal_published_slot_headers_status
+            cpctxt
+            (`Main, `Level attested_level)
+            ()
+        in
+
         (* 2. We retrieve the last cell of the DAL skip list from the context,
            if any. It's the one stored in the context at [attested_level -
            1]. If no cell is stored yet, we return the genesis cell. *)
@@ -212,53 +221,54 @@ module Plugin = struct
           return
           @@ Option.value previous_cell_opt ~default:Dal.Slots_history.genesis
         in
-        let* attested_slot_headers =
-          if not feature_enable then
-            (* There are no published headers, because the DAL was not enabled,
-               and therefore there are no attested headers. *)
-            return []
-          else
-            (* 3. We retrieve the slot headers published at level [level -
-               attestation_lag] from the context. *)
-            let* published_slot_headers =
-              if published_level = 1l then return []
-              else
-                Plugin.RPC.Dal.dal_published_slot_headers
-                  cpctxt
-                  (`Main, `Level published_level)
-                  ()
-            in
-            (* 4. We retrieve the bitset of attested slots at level [level]. *)
-            let* attested_slots =
-              let*? metadata =
-                Option.to_result
-                  block_info.metadata
-                  ~none:
-                    (TzTrace.make
-                   @@ Layer1_services.Cannot_read_block_metadata block_info.hash
-                    )
-              in
-              return metadata.protocol_data.dal_attestation
-            in
-            let is_slot_attested slot =
-              let b =
-                Dal.Attestation.is_attested
-                  attested_slots
-                  slot.Dal.Slot.Header.id.index
-              in
-              (* ADAL/FIXME: We should probably read this info from blocks
-                 metadata or from the context. *)
-              (b, (if b then 1 else 0), 1)
-            in
-            (* 5. We filter the list of slot headers published at [level -
-               attestation_lag] and keep only those attested at level [level]. *)
-            let attested_slot_headers, _attested_slots_bitset =
-              Dal.Slot.compute_attested_slot_headers
-                ~is_slot_attested
-                published_slot_headers
-            in
-            return attested_slot_headers
-        in
+        (* ADAL/TODO: Remove this dead code
+           let* attested_slot_headers =
+             if not feature_enable then
+               (* There are no published headers, because the DAL was not enabled,
+                  and therefore there are no attested headers. *)
+               return []
+             else
+               (* 3. We retrieve the slot headers published at level [level -
+                  attestation_lag] from the context. *)
+               let* published_slot_headers =
+                 if published_level = 1l then return []
+                 else
+                   Plugin.RPC.Dal.dal_published_slot_headers
+                     cpctxt
+                     (`Main, `Level published_level)
+                     ()
+               in
+               (* 4. We retrieve the bitset of attested slots at level [level]. *)
+               let* attested_slots =
+                 let*? metadata =
+                   Option.to_result
+                     block_info.metadata
+                     ~none:
+                       (TzTrace.make
+                      @@ Layer1_services.Cannot_read_block_metadata block_info.hash
+                       )
+                 in
+                 return metadata.protocol_data.dal_attestation
+               in
+               let is_slot_attested slot =
+                 let b =
+                   Dal.Attestation.is_attested
+                     attested_slots
+                     slot.Dal.Slot.Header.id.index
+                 in
+                 (* ADAL/FIXME: We should probably read this info from blocks
+                    metadata or from the context. *)
+                 (b, (if b then 1 else 0), 1)
+               in
+               (* 5. We filter the list of slot headers published at [level -
+                  attestation_lag] and keep only those attested at level [level]. *)
+               let attested_slot_headers, _attested_slots_bitset =
+                 Dal.Slot.compute_attested_slot_headers
+                   ~is_slot_attested
+                   published_slot_headers
+               in
+               return attested_slot_headers
+           in*)
         let*? published_level =
           Raw_level.of_int32 published_level |> Environment.wrap_tzresult
         in
@@ -280,7 +290,7 @@ module Plugin = struct
 
                Not resilient to DAL parameters change. *)
             ~number_of_slots:dal_constants.number_of_slots
-            ~seen_slot_headers:attested_slot_headers
+            ~seen_slot_headers:slot_headers_status (*attested_slot_headers*)
           |> Environment.wrap_tzresult
         in
         (* 7. We finally export and return the cells alongside their hashes as a
