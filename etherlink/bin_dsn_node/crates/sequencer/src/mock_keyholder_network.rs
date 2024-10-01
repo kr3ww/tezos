@@ -41,13 +41,13 @@ impl MockKeyholder {
                 println!("tx data = {:?}\n", transaction.data);
                 let encrypted_payload_result: Result<EncryptedPayload, DecoderError> = rlp.as_val();
                 if let Ok(encrypted_payload) = encrypted_payload_result {
-                    println!("tx data parsed correctly!!!!!!\n");
+                    // println!("tx data parsed correctly!!!!!!\n");
                     let uhw_result = encrypted_payload.ciphertext.verify_decode();
                     if let Ok(uhw) = uhw_result {
                         let decryption_share =
                             DecryptionShare::create(&uhw, &self.secret_key_share);
                         decryption_shares.push(decryption_share);
-                        println!("decryption share produced correctly!!!!!!\n");
+                        // println!("decryption share produced correctly!!!!!!\n");
                     } else {
                         println!("DecryptionShare::create");
                         return None;

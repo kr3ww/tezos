@@ -27,14 +27,14 @@ impl SequencerBlueprint {
         attested_blueprints: Vec<AttestedBlueprint>,
         dsh_list: Vec<Vec<DSH>>,
     ) -> Option<Self> {
-        println!("hello from SequencerBlueprint::new");
+        // println!("hello from SequencerBlueprint::new");
         let mut bundles: Vec<Vec<u8>> = vec![];
         let signatures: Vec<Signature> = attested_blueprints
             .clone()
             .into_iter()
             .map(|bp| bp.signature)
             .collect();
-        println!("got DSHs {:?}", dsh_list);
+        // println!("got DSHs {:?}", dsh_list);
         if dsh_list.len() >= 5 {
             let mut decrypted_transactions: Vec<Vec<u8>> = vec![];
             for i in 0..proposal.transactions.len() {
