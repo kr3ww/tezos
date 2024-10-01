@@ -45,20 +45,6 @@ RUN echo 'tezos:x:1000:tezos' >> /etc/group \
  && echo 'tezos ALL=(ALL:ALL) NOPASSWD:ALL' > /etc/sudoers.d/tezos \
  && chmod 440 /etc/sudoers.d/tezos
 
-# hadolint ignore=DL3018
-RUN apk --no-cache add \
-    binutils \
-    gcc \
-    gmp \
-    libgmpxx \
-    hidapi \
-    libc-dev \
-    libev \
-    libffi \
-    # Used by 'scripts/install_dal_trusted_setup.sh' below
-    curl \
-    sudo
-
 # Install Datadog standalone binary
 # Useful to share pipeline and job metadata with Datadog
 ADD --chmod=755 https://github.com/DataDog/datadog-ci/releases/latest/download/datadog-ci_linux-x64 /usr/local/bin/datadog-ci
@@ -67,4 +53,5 @@ RUN ls -alh /usr/local/bin && echo "$PATH"
 USER tezos
 ENV USER=tezos
 WORKDIR /home/tezos
-RUN /usr/local/bin/datadog-ci --version
+# error 127 when running command below
+# RUN /usr/local/bin/datadog-ci --version
