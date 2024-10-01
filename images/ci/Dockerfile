@@ -67,6 +67,11 @@ RUN apk --no-cache add \
     sqlite-dev \
     postgresql-dev
 
+# Install Datadog standalone binary
+# Useful to share pipeline and job metadata with Datadog
+ADD --chmod=755 https://github.com/DataDog/datadog-ci/releases/latest/download/datadog-ci_linux-x64 /usr/local/bin/datadog-ci
+RUN ls -alh /usr/local/bin && echo "$PATH"
+
 # Install dal SRS setup (need curl)
 COPY scripts/install_dal_trusted_setup.sh scripts/version.sh /tmp/
 RUN mkdir -p /usr/share/dal-trusted-setup && \
@@ -77,6 +82,7 @@ RUN mkdir -p /usr/share/dal-trusted-setup && \
 USER tezos
 ENV USER=tezos
 WORKDIR /home/tezos
+RUN /usr/local/bin/datadog-ci --version
 
 # runtime + prebuild dependencies
 #
@@ -330,11 +336,6 @@ COPY --from=build \
 # Fixing some ipv6 issues on the runner. Always prioritizing ipv4
 ENV NODE_OPTIONS="--dns-result-order=ipv4first"
 
-# Install Datadog standalone binary
-# Useful to share pipeline and job metadata with Datadog
-ADD --chmod=755 https://github.com/DataDog/datadog-ci/releases/latest/download/datadog-ci_linux-x64 /usr/local/bin/datadog-ci
-RUN ls -alh /usr/local/bin && echo "$PATH"
-
 # We need curl since a bunch of tezt tests use curl.
 # Same, some tests use [file].
 
@@ -359,4 +360,3 @@ RUN ls -alh /usr/local/bin && echo "$PATH"
 
 USER tezos
 WORKDIR /home/tezos
-RUN /usr/local/bin/datadog-ci --version
