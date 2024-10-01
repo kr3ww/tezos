@@ -25,6 +25,8 @@
 
 let find_slot_headers ctxt level = Storage.Dal.Slot.Headers.find ctxt level
 
+let find_slot_headers_status ctxt = Storage.Dal.Slot.Headers_status.find ctxt
+
 let finalize_current_slot_headers ctxt =
   Storage.Dal.Slot.Headers.add
     ctxt
@@ -71,6 +73,7 @@ let update_skip_list ctxt ~seen_slot_headers ~level_attested ~number_of_slots =
       ~seen_slot_headers
   in
   let*! ctxt = Storage.Dal.Slot.History.add ctxt slots_history in
+  let*! ctxt = Storage.Dal.Slot.Headers_status.add ctxt seen_slot_headers in
   return ctxt
 
 let finalize_pending_slot_headers ctxt ~number_of_slots =

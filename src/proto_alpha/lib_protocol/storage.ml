@@ -2183,6 +2183,23 @@ module Dal = struct
           let encoding = Data_encoding.(list Dal_slot_repr.Header.encoding)
         end)
 
+    module Headers_status =
+      Make_single_data_storage (Registered) (Raw_context)
+        (struct
+          let name = ["slot_headers_status"]
+        end)
+        (struct
+          type t = (Dal_slot_repr.Header.t * (bool * int * int)) list
+
+          let encoding =
+            let open Data_encoding in
+            conv
+              (fun e -> e)
+              (fun e -> e)
+              (list
+                 (tup2 Dal_slot_repr.Header.encoding (tup3 bool int31 int31)))
+        end)
+
     module History =
       Make_single_data_storage (Registered) (Raw_context)
         (struct

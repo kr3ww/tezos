@@ -1017,6 +1017,11 @@ module Dal : sig
          and type key = Raw_level_repr.t
          and type value = Dal_slot_repr.Header.t list
 
+    module Headers_status :
+      Single_data_storage
+        with type t = Raw_context.t
+         and type value = (Dal_slot_repr.Header.t * (bool * int * int)) list
+
     (** This is a permanent storage for slot headers confirmed by the L1. *)
     module History :
       Single_data_storage

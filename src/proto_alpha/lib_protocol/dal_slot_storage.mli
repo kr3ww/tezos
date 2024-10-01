@@ -53,6 +53,10 @@ val find_slot_headers :
   Raw_level_repr.t ->
   Dal_slot_repr.Header.t list option tzresult Lwt.t
 
+val find_slot_headers_status :
+  Raw_context.t ->
+  (Dal_slot_repr.Header.t * (bool * int * int)) list option tzresult Lwt.t
+
 (** [finalize_current_slot_headers ctxt] finalizes the current slot
    headers posted on this block and marks them as pending into the
    context.  *)
