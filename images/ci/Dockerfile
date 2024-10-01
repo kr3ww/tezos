@@ -45,9 +45,6 @@ RUN echo 'tezos:x:1000:tezos' >> /etc/group \
  && echo 'tezos ALL=(ALL:ALL) NOPASSWD:ALL' > /etc/sudoers.d/tezos \
  && chmod 440 /etc/sudoers.d/tezos
 
-# Sapling parameters
-COPY ./zcash-params/sapling-output.params ./zcash-params/sapling-spend.params /usr/share/zcash-params/
-
 # hadolint ignore=DL3018
 RUN apk --no-cache add \
     binutils \
@@ -60,24 +57,12 @@ RUN apk --no-cache add \
     libffi \
     # Used by 'scripts/install_dal_trusted_setup.sh' below
     curl \
-    sudo \
-    sqlite-libs \
-    # Used by teztale
-    openssl-libs-static \
-    sqlite-dev \
-    postgresql-dev
+    sudo
 
 # Install Datadog standalone binary
 # Useful to share pipeline and job metadata with Datadog
 ADD --chmod=755 https://github.com/DataDog/datadog-ci/releases/latest/download/datadog-ci_linux-x64 /usr/local/bin/datadog-ci
 RUN ls -alh /usr/local/bin && echo "$PATH"
-
-# Install dal SRS setup (need curl)
-COPY scripts/install_dal_trusted_setup.sh scripts/version.sh /tmp/
-RUN mkdir -p /usr/share/dal-trusted-setup && \
-    DAL_TRUSTED_SETUP=/usr/share/dal-trusted-setup \
-    sh /tmp/install_dal_trusted_setup.sh && \
-    rm /tmp/install_dal_trusted_setup.sh /tmp/version.sh
 
 USER tezos
 ENV USER=tezos
