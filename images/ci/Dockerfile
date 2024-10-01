@@ -359,4 +359,4 @@ RUN ls -alh /usr/local/bin && echo "$PATH"
 
 USER tezos
 WORKDIR /home/tezos
-RUN usr/local/bin/datadog-ci --version
+RUN /usr/local/bin/datadog-ci --version
