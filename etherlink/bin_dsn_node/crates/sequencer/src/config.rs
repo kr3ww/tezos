@@ -15,7 +15,7 @@ pub struct SequencerConfig {
 impl Default for SequencerConfig {
     fn default() -> Self {
         Self {
-            min_block_time: Duration::from_millis(300),
+            min_block_time: Duration::from_millis(0),
             channel_capacity: 10,
         }
     }

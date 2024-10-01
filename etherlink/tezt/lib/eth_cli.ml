@@ -26,7 +26,7 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-let spawn command = Process.spawn "npx" ("eth-cli" :: command)
+let spawn command = Process.spawn "node" ("../eth-cli/bin/run" :: command)
 
 let spawn_command_and_read_string ?expect_failure command =
   let process = spawn command in

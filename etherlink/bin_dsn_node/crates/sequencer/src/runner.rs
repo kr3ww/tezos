@@ -21,7 +21,10 @@ use threshold_encryption::{
     encrypted_payload::EncryptedPayload,
     key_shares::{PublicKeyShare, SecretKeyShare},
 };
-use tokio::sync::{broadcast, mpsc};
+use tokio::{
+    sync::{broadcast, mpsc},
+    time::Instant,
+};
 use tracing::{debug, error, info, warn};
 
 use crate::{
@@ -209,7 +212,9 @@ impl SequencerRunner {
         loop {
             tokio::select! {
                 Some(proposal) = self.rx_proposal.recv() => {
-                    debug!("Received proposal {proposal:?}");
+                    // debug!("Received proposal {proposal:?}");
+
+                    let now = Instant::now();
                     let output_proposal:Proposal = if proposal.current_blueprint_number == 1 {
                         proposal
                     }
@@ -239,6 +244,11 @@ impl SequencerRunner {
                     });
 
                     let attested_blueprint_dsh_list: Vec<Option<(AttestedBlueprint, Vec<DSH>)>> = join_all(attested_blueprint_task).await;
+
+
+                    let time_elasped = Instant::now() - now;
+
+                    println!("Time spent for crypto: {:?}", time_elasped);
 
                     if attested_blueprint_dsh_list.clone().iter().any(|x| x.is_none()) {
                         proposal
