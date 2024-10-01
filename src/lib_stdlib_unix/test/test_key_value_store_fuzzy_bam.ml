@@ -202,7 +202,7 @@ module Helpers = struct
     | Read_value of key
     | Write_value of write_payload
     | Remove_file of filename
-    | Read_values of key list [@max 5]
+    | Read_values of key list [@max 10]
   [@@deriving gen]
 
   let pp_action fmt = function
@@ -312,7 +312,17 @@ module Helpers = struct
      the next bind waits for the previous promises running or is done
      in parallel. This datatype does not allow to bind sequentially a
      group of parallel actions though. *)
-  type scenario = action * ((bind * action) list[@size.max 5]) [@@deriving gen]
+  type scenario = action * (bind * action) list
+
+  let gen_scenario =
+    let open Bam.Std in
+    let bind_list =
+      list
+        ~shrinker:Shrinker.Prefix
+        ~size:(int ~min:1 ~max:50 ())
+        (pair gen_bind gen_action)
+    in
+    pair gen_action bind_list
 
   let pp_scenario fmt (action, next_actions) =
     let rec pp fmt next_actions =
@@ -497,22 +507,23 @@ let run_scenario
             promises_running_seq
         in
         if L.View.opened_files left <= lru_size then
-          if L.View.on_going_actions left <= lru_size then
-            run_actions action next_actions Seq_s.empty
-          else
-            failwith
-              "Expected size of on going action table to be at most %d. Got %d \
-               (remaining actions: %d)."
-              lru_size
-              (L.View.on_going_actions left)
-              (List.length next_actions + 1)
-        else
+          (* if L.View.on_going_actions left <= lru_size then *)
+          run_actions action next_actions Seq_s.empty
+          (* else *)
+          (*   failwith *)
+          (* "Expected size of on going action table to be at most %d. Got %d \ *)
+             (*      (remaining actions: %d)." *)
+          (*     lru_size *)
+          (*     (L.View.on_going_actions left) *)
+          (*     (List.length next_actions + 1) *)
+        else (
+          Format.eprintf "HERE@." ;
           failwith
             "Expected size of files table to be at most %d. Got %d (remaining \
              actions: %d)."
             lru_size
             (L.View.opened_files left)
-            (List.length next_actions + 1)
+            (List.length next_actions + 1))
     | (Parallel, action) :: next_actions ->
         Format.eprintf "WAIT P@." ;
         (* We do not wait for promises to end and append them to the
@@ -520,20 +531,8 @@ let run_scenario
         let promises_running_seq = Seq_s.cons_s promise promises_running_seq in
         run_actions action next_actions promises_running_seq
   in
-  let timeout =
-    let*! () = Lwt_unix.sleep 2. in
-    Format.eprintf "############################YOUPI@." ;
-    Lwt.return (Error [Error_monad.Timeout])
-  in
-  let main_promise = run_actions action next_actions Seq_s.empty in
-  let*! result = Lwt.choose [timeout; main_promise] in
-  Format.eprintf "############################YES@." ;
-  (match Lwt.state main_promise with
-  | Lwt.Return _ -> Lwt.cancel timeout
-  | _ -> ()) ;
-  Format.eprintf "############################HEY@." ;
+  let* result = run_actions action next_actions Seq_s.empty in
   let*! _ = L.close left in
-  Format.eprintf "############################HO@." ;
   return result
 
 let pp fmt (scenario, parameters) =

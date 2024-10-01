@@ -208,6 +208,8 @@ val count_values :
   'file ->
   int tzresult Lwt.t
 
+val clean_up : ('file, 'key, 'value) t -> unit
+
 module View : sig
   (** Returns the number of files current opened by the key value
       store. Do note this number is an upper bound on the number of

@@ -55,3 +55,5 @@ val sample_time :
 (** [collect_gossipsub_metrics gs_worker] allows to periodically collect metrics
     from the given GS Worker state. *)
 val collect_gossipsub_metrics : Gossipsub.Worker.t -> unit
+
+val update_kvs_table : file:int -> action:int -> unit

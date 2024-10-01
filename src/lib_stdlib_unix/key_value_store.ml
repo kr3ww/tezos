@@ -228,6 +228,8 @@ module Files : sig
 
   val remove : 'value t -> ('key, 'value) layout -> unit tzresult Lwt.t
 
+  val clean_up : 'value t -> unit
+
   module View : sig
     val opened_files : 'value t -> int
 
@@ -723,9 +725,9 @@ end = struct
            is bounded by the size of the LRU. This is why we wait first
            for the eviction promise to be fulfilled that will close the
            file evicted. *)
-        (* LRU.remove lru lru_node ; *)
+        LRU.remove lru lru_node ;
         let* () = close_file files last_actions filepath in
-        (* let lru_node = LRU.add lru filename in *)
+        let lru_node = LRU.add lru filename in
         Format.eprintf "CLOSED FILE: %s@." filepath ;
         return lru_node
 
@@ -916,14 +918,26 @@ end = struct
       let+ _file, result = p in
       result
 
+  let clean_up {files; _} =
+    Table.filter_map_inplace
+      (fun _ value ->
+        match value with
+        | Closing p -> (
+            match Lwt.state p with Lwt.Return _ -> None | _ -> Some value)
+        | _ -> Some value)
+      files
+
   let remove {files; last_actions; lru; closed} layout =
     let open Lwt_syntax in
     if !closed then
       Lwt.return (Error (Error_monad.TzTrace.make (Closed {action = "remove"})))
     else
       let on_file_closed ~on_file_opened:_ =
-        let+ () = may_remove_file layout.filepath in
-        Table.remove files layout.filepath
+        let* () = may_remove_file layout.filepath in
+        (* Let's give a chance to yield so that. *)
+        let* () = Lwt.pause () in
+        Table.remove files layout.filepath ;
+        Lwt.return_unit
       in
       let p =
         Action.remove_file
@@ -1135,6 +1149,8 @@ let values_exist t file_layout seq =
 let remove_file {files; root_dir; _} file_layout file =
   let layout = file_layout ~root_dir file in
   Files.remove files layout
+
+let clean_up {files; _} = Files.clean_up files
 
 module View = struct
   let opened_files {files; _} = Files.View.opened_files files

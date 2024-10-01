@@ -148,6 +148,10 @@ module GS = struct
   module Stats = struct
     let gs_stats = ref (Gossipsub.Worker.Introspection.empty_stats ())
 
+    let count_kvs_table_file = ref 0
+
+    let count_kvs_table_action = ref 0
+
     let input_events_stream_length = ref 0
 
     let p2p_output_stream_length = ref 0
@@ -368,6 +372,14 @@ module GS = struct
       ~label_names:["peer"]
       (fun () -> !Stats.scores_of_peers)
 
+  let count_kvs_table_file =
+    metric ~name:"count_kvs_table_file" ~help:"todo" (fun () ->
+        !Stats.count_kvs_table_file |> float_of_int)
+
+  let count_kvs_table_action =
+    metric ~name:"count_kvs_table_action" ~help:"todo" (fun () ->
+        !Stats.count_kvs_table_action |> float_of_int)
+
   let metrics =
     [
       (* Metrics about the stats gathered by the worker *)
@@ -394,6 +406,8 @@ module GS = struct
       (* Other metrics about GS automaton's state *)
       count_peers_per_topic;
       scores_of_peers;
+      count_kvs_table_file;
+      count_kvs_table_action;
     ]
 
   let () = List.iter add_metric metrics
@@ -438,6 +452,10 @@ let layer1_block_finalized_round ~block_round =
 
 let update_shards_verification_time f =
   Prometheus.DefaultHistogram.observe Node_metrics.verify_shard_time f
+
+let update_kvs_table ~file ~action =
+  GS.Stats.count_kvs_table_file := file ;
+  GS.Stats.count_kvs_table_action := action
 
 let sample_time ~sampling_frequency ~to_sample ~metric_updater =
   if sampling_frequency > 0 && Random.int sampling_frequency <> 0 then
