@@ -317,12 +317,6 @@ let jobs pipeline_type =
           "pwd";
           "ls -alh /usr/local/bin/";
           "echo $PATH";
-          (* HACK because datadog-ci not found in image *)
-          "curl -L --fail \
-           \"https://github.com/DataDog/datadog-ci/releases/latest/download/datadog-ci_linux-x64\" \
-           --output \"/usr/local/bin/datadog-ci\"";
-          "chmod +x /usr/local/bin/datadog-ci";
-          "ls -alh /usr/local/bin/";
           "datadog-ci --version";
         ]
     in
