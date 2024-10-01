@@ -3032,6 +3032,18 @@ module Dal = struct
         ~query:level_query
         ~output
         RPC_path.(path / "published_slot_headers")
+
+    let published_slot_headers_status =
+      let output =
+        Data_encoding.(
+          list (tup2 Dal.Slot.Header.encoding (tup3 bool int31 int31)))
+      in
+      RPC_service.get_service
+        ~description:
+          "Get the published slots headers status in the current context"
+        ~query:RPC_query.empty
+        ~output
+        RPC_path.(path / "published_slot_headers_status")
   end
 
   let register_dal_commitments_history () =
@@ -3077,6 +3089,9 @@ module Dal = struct
   let dal_published_slot_headers ctxt block ?level () =
     RPC_context.make_call0 S.published_slot_headers ctxt block level ()
 
+  let dal_published_slot_headers_status ctxt block () =
+    RPC_context.make_call0 S.published_slot_headers_status ctxt block () ()
+
   let register_published_slot_headers () =
     let open Lwt_result_syntax in
     Registration.register0 ~chunked:true S.published_slot_headers
@@ -3089,10 +3104,18 @@ module Dal = struct
         Environment.Error_monad.tzfail
         @@ Published_slot_headers_not_initialized level
 
+  let register_published_slot_headers_status () =
+    let open Lwt_result_syntax in
+    Registration.register0 ~chunked:true S.published_slot_headers_status
+    @@ fun ctxt () () ->
+    let* result = Dal.Slots_storage.find_slot_headers_status ctxt in
+    match result with Some l -> return l | None -> return []
+
   let register () =
     register_dal_commitments_history () ;
     register_shards () ;
-    register_published_slot_headers ()
+    register_published_slot_headers () ;
+    register_published_slot_headers_status ()
 end
 
 module Forge = struct
