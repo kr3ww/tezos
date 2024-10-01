@@ -74,7 +74,7 @@ To build this image for local use, run `create_image.sh "grafazos"`
 
 # `client-libs-dependencies` image
 
-The `client-libs-depencies` image is used in the CI to run end-to-end
+The `client-libs-dependencies` image is used in the CI to run end-to-end
 tests of client-libs. To build this image for local use, run
 `create_client_libs_dependencies_image.sh`.
 
