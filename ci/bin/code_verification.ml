@@ -8,12 +8,16 @@
 
 (* This module defines the jobs of the [code_verification] pipeline.
 
-   This pipeline comes in two variants:
+   This pipeline comes in three variants:
 
    - The [before_merging] pipeline runs on merge requests. Jobs in
    this pipeline are conditional on the set of [~changes] in the merge
    request. The goal is to only run those jobs whose outcome is
    affected by the merge request.
+
+   - The [merge_train] pipeline runs when the MR has been added to a
+   merge train. Similar to [before_merging] pipelines except that a
+   single job failure triggers the cancellation of the pipeline.
 
    - The [schedule_extended_test] pipeline runs daily on the [master]
    branch. It contains a set of jobs that are too slow to run in merge
@@ -27,8 +31,10 @@
    pipeline.
 
    When adding new jobs to the [code_verification] pipeline, make sure
-   that it appears in both variants as applicable, with the
+   that it appears in all variants as applicable, with the
    appropriate rules. *)
+
+(* BB would it make sense to have jobs by stage instead of per pipeline? *)
 
 open Gitlab_ci
 open Gitlab_ci.Types
@@ -51,6 +57,7 @@ type manual =
   | Yes  (** Add rule for manual start. *)
   | On_changes of Changeset.t  (** Add manual start on certain [changes:] *)
 
+(* BB could be worth a comment? *)
 type opam_package_group = Executable | All
 
 type opam_package = {
@@ -69,6 +76,7 @@ let opam_rules pipeline_type ~only_final_pipeline ?batch_index () =
   | Schedule_extended_test -> [job_rule ~when_ ()]
   | Before_merging | Merge_train ->
       [
+        (* BB I don't remember seeing this label in MRs *)
         job_rule ~if_:(Rules.has_mr_label "ci--opam") ~when_ ();
         job_rule
           ?if_:
@@ -104,6 +112,7 @@ let job_opam_packages ?dependencies pipeline_type group batch_index packages :
     ~variables:
       [
         (* See [.gitlab-ci.yml] for details on [RUNTEZTALIAS] *)
+        (* BB .gitlab-ci.yml is generated, so should refer to other file, maybe [main.ml]? *)
         ("RUNTEZTALIAS", "true");
       ]
     ~parallel:(Matrix [[("package", packages)]])
@@ -127,6 +136,7 @@ let job_opam_packages ?dependencies pipeline_type group batch_index packages :
   |> (* We store caches in [_build] for two reasons: (1) the [_build]
         folder is excluded from opam's rsync. (2) gitlab ci cache
         requires that cached files are in a sub-folder of the checkout. *)
+     (* BB why sccache and cargo cache for opam packages? *)
   enable_sccache
     ~key:"opam-sccache"
     ~error_log:"$CI_PROJECT_DIR/opam_logs/sccache.log"
@@ -134,6 +144,7 @@ let job_opam_packages ?dependencies pipeline_type group batch_index packages :
     ~path:"$CI_PROJECT_DIR/_build/_sccache"
   |> enable_cargo_cache
 
+(* BB how is grouping done? TODO re-read some code verification pipeline *)
 let jobs_opam_packages ?dependencies pipeline_type opam_packages :
     tezos_job list =
   let package_by_group_index = Hashtbl.create 5 in
@@ -151,6 +162,7 @@ let jobs_opam_packages ?dependencies pipeline_type opam_packages :
     package_by_group_index
     []
 
+(* BB: how is this file generated? *)
 let ci_opam_package_tests = "script-inputs/ci-opam-package-tests"
 
 let read_opam_packages =
@@ -178,6 +190,8 @@ let read_opam_packages =
 (* These are the set of Linux distributions and their release for
    which we test installation of current packages for debian and
    the deprecated Serokell PPA binary packages for rpm. *)
+(* BB: no rpm in type below? *)
+(* BB minor: ubuntu focal 20.04 LTS supported until April 2025 (standard) end of life April 2032 *)
 type install_octez_distribution =
   | Ubuntu_noble
   | Ubuntu_jammy
@@ -188,7 +202,7 @@ let image_of_distribution = function
   | Ubuntu_jammy -> Images.ubuntu_jammy
   | Debian_bookworm -> Images.debian_bookworm
 
-(* Encodes the conditional [before_merging] pipeline and its unconditional variant
+(* Encodes the conditional [before_merging] and [merge_train] pipelines and their unconditional variant
    [schedule_extended_test]. *)
 let jobs pipeline_type =
   (* [make_rules] makes rules for jobs that are:
@@ -523,6 +537,7 @@ let jobs pipeline_type =
   (* 'oc.build_x86_64-exp-dev-extra' builds the developer and experimental
      executables, as well as the tezt test suite used by the subsequent
      'tezt' jobs and TPS evaluation tool. *)
+  (* BB isn't the TPS evaluation tool deprecated? *)
   let build_cache_key =
     "dune-build-cache-" ^ Gitlab_ci.Predefined_vars.(show ci_pipeline_id)
   in
@@ -535,8 +550,11 @@ let jobs pipeline_type =
       ~rules:(make_rules ~changes:changeset_octez ())
       ()
     |> enable_dune_cache ~key:build_cache_key ~policy:Push
+    (* BB maybe pull-push could speed up the job? *)
+    (* BB maybe add rust-related caches [sccache] and [cargo] would be useful? *)
   in
 
+  (* BB labels for MRs or for CI jobs? *)
   let build_arm_rules = make_rules ~label:"ci--arm64" ~manual:Yes () in
   let job_build_arm64_release : Tezos_ci.tezos_job =
     job_build_arm64_release ~rules:build_arm_rules ()
@@ -643,7 +661,7 @@ let jobs pipeline_type =
           "eval $(opam env)";
           "make octez";
         ]
-      |> enable_cargo_cache |> enable_sccache
+      |> enable_cargo_cache |> enable_sccache (* BB test enable_dune_cache *)
     in
     [
       job_build_arm64_release;
@@ -661,7 +679,7 @@ let jobs pipeline_type =
     @ bin_packages_jobs
   in
 
-  (*Packaging jobs *)
+  (* Packaging jobs *)
   let packaging =
     let job_opam_prepare : tezos_job =
       job
@@ -698,6 +716,7 @@ let jobs pipeline_type =
      (otherwise, they run immediately after [job_start]). In
      [Scheduled_extended_test] we are not in a hurry and we let them
      be [Staged []]. *)
+  (* BB TODO check impact on [merge_train] pipelines *)
   let order_after_build =
     make_dependencies
       ~before_merging:(fun job_start ->
@@ -710,7 +729,7 @@ let jobs pipeline_type =
       ~schedule_extended_test:(fun () -> Staged [])
   in
 
-  (*Test jobs*)
+  (* Test jobs *)
   let test =
     (* This job triggers the debian child pipeline automatically if any
        files in the changeset is modified. It's the same as
@@ -813,9 +832,10 @@ let jobs pipeline_type =
         ~__POS__
         ~name:"oc.python_check"
         ~image:Images.CI.test
-        ~stage:Stages.test
+        ~stage:Stages.test (* BB should be sanity check? *)
         ~dependencies:dependencies_needs_start
         ~rules:(make_rules ~changes:changeset_python_files ())
+          (* BB double check that changeset covers all documentation files and only them *)
         ~before_script:
           (before_script
              ~take_ownership:true
@@ -842,6 +862,7 @@ let jobs pipeline_type =
            dependencies failed. Moreover, the ordering serves no purpose
            on scheduled pipelines, so we might even remove them for that
            [pipeline_type]. *)
+        (* BB not sure to understand "dummy dependencies for ordering -- not for artifacts." *)
         make_rules ~changes:changeset_octez ~dependent:true ()
       in
       let job_unit_test ~__POS__ ?(image = Images.CI.build) ?timeout
@@ -897,11 +918,15 @@ let jobs pipeline_type =
           enable_dune_cache ~key:build_cache_key ~policy:Pull job
         else job
       in
+      (* BB TODO simple refactor: factor "oc.unit:" prefixe of unit test jobs for octez *)
+      (* BB TODO comment/document each job *)
       let oc_unit_non_proto_x86_64 =
         job_unit_test
           ~__POS__
           ~name:"oc.unit:non-proto-x86_64"
-          ~arch:Amd64 (* The [lib_benchmark] unit tests require Python *)
+          ~arch:Amd64
+            (* The [lib_benchmark] unit tests require Python *)
+            (* BB is it still the case? *)
           ~image:Images.CI.test
           ~make_targets:["test-nonproto-unit"]
           ()
@@ -934,9 +959,12 @@ let jobs pipeline_type =
           ~__POS__
           ~name:"oc.unit:non-proto-arm64"
           ~parallel_vector:2
-          ~arch:Arm64 (* The [lib_benchmark] unit tests require Python *)
+          ~arch:Arm64
+            (* The [lib_benchmark] unit tests require Python *)
+            (* BB is it still the case? *)
           ~image:Images.CI.test
           ~make_targets:["test-nonproto-unit"; "test-webassembly"]
+            (* BB why `test-webassembly`: there is a dedicated job below *)
           ()
       in
       let oc_unit_webassembly_x86_64 =
@@ -972,6 +1000,7 @@ let jobs pipeline_type =
       in
       (* "de" stands for data-encoding, since data-encoding is considered
          to be a separate product. *)
+      (* BB it is though? *)
       let de_unit arch =
         job
           ~__POS__
@@ -1053,6 +1082,7 @@ let jobs pipeline_type =
         ~image:Images.CI.build
         ~dependencies:order_after_build
           (* Since the above dependencies are only for ordering, we do not set [dependent] *)
+          (* BB not clear to me what setting [dependent] means *)
         ~rules:(make_rules ~changes:changeset_script_snapshot_alpha_and_link ())
         ~before_script:
           (before_script
@@ -1062,7 +1092,9 @@ let jobs pipeline_type =
              [])
         ["./scripts/ci/script:snapshot_alpha_and_link.sh"]
       |> enable_cargo_cache |> enable_sccache
-      |> enable_dune_cache ~key:build_cache_key ~policy:Pull
+      |> enable_dune_cache
+           ~key:build_cache_key
+           ~policy:Pull (* BB why not push? *)
     in
     let job_oc_script_test_release_versions : tezos_job =
       job
@@ -1074,6 +1106,7 @@ let jobs pipeline_type =
           (Dependent
              [Job job_build_x86_64_release; Job job_build_x86_64_exp_dev_extra])
           (* Since the above dependencies are only for ordering, we do not set [dependent] *)
+          (* BB idem above *)
         ~rules:(make_rules ~changes:changeset_octez ())
         ~before_script:
           (before_script
@@ -1091,6 +1124,7 @@ let jobs pipeline_type =
           (* Requires Python. Can be changed to a python image, but using
              the build docker image to keep in sync with the python
              version used for the tests *)
+          (* BB TODO check image to see how pylint and pytest are added. could be reused for mb2 ci? *)
         ~image:Images.CI.test
         ~rules:(make_rules ~changes:changeset_script_b58_prefix ())
         ~dependencies:dependencies_needs_start
