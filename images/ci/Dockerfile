@@ -333,7 +333,7 @@ ENV NODE_OPTIONS="--dns-result-order=ipv4first"
 # Install Datadog standalone binary
 # Useful to share pipeline and job metadata with Datadog
 ADD --chmod=755 https://github.com/DataDog/datadog-ci/releases/latest/download/datadog-ci_linux-x64 /usr/local/bin/datadog-ci
-RUN ls -alh /usr/local/bin && datadog-ci --version
+RUN ls -alh /usr/local/bin && echo "$PATH"
 
 # We need curl since a bunch of tezt tests use curl.
 # Same, some tests use [file].
@@ -359,3 +359,4 @@ RUN ls -alh /usr/local/bin && datadog-ci --version
 
 USER tezos
 WORKDIR /home/tezos
+RUN usr/local/bin/datadog-ci --version
