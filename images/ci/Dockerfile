@@ -357,4 +357,4 @@ WORKDIR /home/tezos
 
 # Install Datadog standalone binary
 # Useful to share pipeline and job metadata with Datadog
-RUN curl -L --fail "https://github.com/DataDog/datadog-ci/releases/latest/download/datadog-ci_linux-x64" --output "/usr/local/bin/datadog-ci" && chmod +x /usr/local/bin/datadog-ci
+ADD --chmod=+x https://github.com/DataDog/datadog-ci/releases/latest/download/datadog-ci_linux-x64 /usr/local/bin/datadog-ci
