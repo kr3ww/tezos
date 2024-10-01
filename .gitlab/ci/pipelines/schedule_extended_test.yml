@@ -35,6 +35,7 @@ datadog_pipeline_trace:
   timeout: 60 minutes
   interruptible: false
   script:
+  - echo $PATH
   - datadog-ci --version
 
 docker:hadolint:
