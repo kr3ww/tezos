@@ -803,7 +803,7 @@ ocaml-check:
   - eval $(opam env)
   - . ./scripts/ci/sccache-start.sh
   script:
-  - dune build @check --stop-on-first-error
+  - dune build @check -j 8 --stop-on-first-error
   after_script:
   - ./scripts/ci/sccache-stop.sh
   variables:
