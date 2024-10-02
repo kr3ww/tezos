@@ -52,7 +52,7 @@ module rec Constants : sig
   val get_attribute : t -> string
 
   val filter_out_all_handled_attributes :
-    Parsetree.attribute list -> Parsetree.attribute list
+    Ppxlib.attribute list -> Ppxlib.attribute list
 end = struct
   (* This rewriter handles ppxes starting with profiler. *)
   let namespace = "profiler"
@@ -170,7 +170,7 @@ and Rewriter : sig
 
   val get_location : t -> Ppxlib.location
 
-  val extract_rewriters : Parsetree.attribute list -> t list
+  val extract_rewriters : Ppxlib.attribute list -> t list
 end = struct
   type content = {key : Key.t; location : Ppxlib.location}
 
@@ -408,7 +408,7 @@ end = struct
     | Ppxlib.PStr [] ->
         (* [@ppx] *)
         Key.{label = None; content = Key.Empty}
-    | _ -> Error.error loc (Invalid_payload payload)
+    | _ -> Error.error loc Invalid_payload
 
   let of_attribute ({Ppxlib.attr_payload; attr_loc; _} as attribute) =
     match Ppxlib_helper.get_attribute_name attribute |> of_string attr_loc with

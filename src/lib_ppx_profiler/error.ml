@@ -7,7 +7,7 @@
 
 type error =
   | Invalid_action of string
-  | Invalid_payload of Parsetree.payload
+  | Invalid_payload
   | Invalid_aggregate of Key.t
   | Invalid_mark of Key.t
   | Invalid_record of Key.t
@@ -27,16 +27,14 @@ let error loc err =
              span_f, span_s, stamp and stop]@,\
              Found: %s@."
             action )
-    | Invalid_payload payload ->
+    | Invalid_payload ->
         ( "Invalid or empty attribute payload.",
           Format.asprintf
             "@[<v 2>Accepted attributes payload are:@,\
              - `[@profiler.aggregate_* <string or ident>]@,\
-             - `[@profiler.mark [<list of strings>]]@,\
+             - `[@profiler.mark [<list of strings or ident>]]@,\
              - `[@profiler.record_* <string or ident>]@,\
-             Found: %a@."
-            Pprintast.payload
-            payload )
+             - `[@profiler.span_* <list of strings or ident>]@." )
     | Invalid_aggregate key ->
         ( "Invalid aggregate.",
           Format.asprintf
@@ -78,7 +76,7 @@ let error loc err =
         ( "Improper let binding expression.",
           Format.asprintf
             "@[<v 2>Expecting a let binding expression.@,Found %a@."
-            Pprintast.expression
+            Astlib.Pprintast.expression
             expr )
     | Malformed_attribute expr ->
         ( "Malformed attribute.",
@@ -87,7 +85,7 @@ let error loc err =
              - `[@profiling.mark [<list of strings>]]'@,\
              - `[@profiling.aggregate_* <string or ident>]@,\
              Found %a@.'"
-            Pprintast.expression
+            Astlib.Pprintast.expression
             expr )
   in
   Location.raise_errorf ~loc "profiling_ppx: %s\nHint: %s" msg hint
