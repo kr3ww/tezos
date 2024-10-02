@@ -320,6 +320,7 @@ let jobs pipeline_type =
           "datadog-ci --version";
           "if [ -z \"$DATADOG_API_KEY\" ]; then echo \"DATADOG_API_KEY not \
            set\" ; else echo \"DATADOG_API_KEY set\"; fi";
+          "echo $PIPELINE_TYPE";
           "DATADOG_SITE=datadoghq.com datadog-ci tag --level pipeline --tags \
            pipeline_type:$PIPELINE_TYPE";
         ]
