@@ -274,6 +274,31 @@ let receipts_foldi_2 ~when_different_lengths l r acc
   in
   aux acc l r 0 0
 
+let dump_diffs level ~(exp_json_opt : Data_encoding.json option)
+    ~(got_json_opt : Data_encoding.json option) =
+  let expected = match exp_json_opt with None -> `A [] | Some json -> json in
+  let got = match got_json_opt with None -> `A [] | Some json -> json in
+  let open Lwt_syntax in
+  let print ext (data : Data_encoding.json) =
+    let file = "/tmp/" ^ Int32.to_string level ^ ext in
+    Format.printf "OUTPUT %s@." file ;
+    let* output =
+      Lwt_io.(
+        open_file
+          file
+          ~flags:[O_WRONLY; O_APPEND; O_CREAT; O_CLOEXEC]
+          ~perm:0o644
+          ~mode:output)
+    in
+    let* () =
+      Lwt_io.write_line output (Data_encoding.Json.to_string ~minify:false data)
+    in
+    let* () = Lwt_io.flush output in
+    Lwt_io.close output
+  in
+  let* () = print ".exp" expected in
+  print ".got" got
+
 let stats_print ~stats_output ~block ~block_hash ~block_level ~cycle_change
     ~valid_context_hash ~valid_receipt ~timings =
   Option.iter_s
@@ -331,10 +356,10 @@ let[@warning "-32"] protocols_until main_chain_store from_proto_level
 
 let replay_one_block strict repeat stats_output main_chain_store
     validator_process block previous_lpbl =
-  let override_protocol =
-    Protocol_hash.of_b58check_exn
-      "ProtoALphaALphaALphaALphaALphaALphaALphaALphaDdp3zK"
-  in
+  (* let override_protocol = *)
+  (*   Protocol_hash.of_b58check_exn *)
+  (*     "ProtoALphaALphaALphaALphaALphaALphaALphaALphaDdp3zK" *)
+  (* in *)
   let open Lwt_result_syntax in
   let block_name = block in
   let* block_alias =
@@ -360,8 +385,8 @@ let replay_one_block strict repeat stats_output main_chain_store
     Result.of_option ~error:(TzTrace.make Cannot_replay_orphan) predecessor_opt
   in
   let*! _, savepoint_level = Store.Chain.savepoint main_chain_store in
-  if Store.Block.level block <= savepoint_level then
-    tzfail Cannot_replay_below_savepoint
+  let level = Store.Block.level block in
+  if level <= savepoint_level then tzfail Cannot_replay_below_savepoint
   else
     (* let proto_level = Store.Block.proto_level block in *)
     (* let* _upgrades = *)
@@ -407,13 +432,13 @@ let replay_one_block strict repeat stats_output main_chain_store
       in
       let* result =
         Block_validator_process.apply_block
-          ~override_protocol:
-            ( override_protocol,
-              [
-                Protocol_hash.of_b58check_exn
-                  "PsquebeCaYyvBEESCaXL8B8Tn8BcEhps2Zke1xMVtyr7X4qMfxT";
-                override_protocol;
-              ] )
+        (* ~override_protocol: *)
+        (*   ( override_protocol, *)
+        (*     [ *)
+        (*       Protocol_hash.of_b58check_exn *)
+        (*         "PsquebeCaYyvBEESCaXL8B8Tn8BcEhps2Zke1xMVtyr7X4qMfxT"; *)
+        (*       override_protocol; *)
+        (*     ] ) *)
           ~simulate:true
           validator_process
           main_chain_store
@@ -469,8 +494,12 @@ let replay_one_block strict repeat stats_output main_chain_store
           let exp = to_json expected_block_receipt_bytes in
           let got = to_json block_metadata_bytes in
           let*! () =
+            dump_diffs level ~exp_json_opt:(Some exp) ~got_json_opt:(Some got)
+          in
+          let*! () =
             Event.(strict_emit ~strict inconsistent_block_receipt) (exp, got)
           in
+          Format.printf "WTTTTTF@." ;
           return_unit)
     in
     (* Check that the operations metadata are equal.
@@ -516,6 +545,7 @@ let replay_one_block strict repeat stats_output main_chain_store
               | Too_large_metadata, Too_large_metadata -> (None, None)
               | Metadata b, Metadata b' -> (Some (to_json b), Some (to_json b'))
             in
+            let*! () = dump_diffs level ~exp_json_opt ~got_json_opt in
             let*! () =
               Event.(strict_emit ~strict inconsistent_operation_receipt)
                 ((i, j), exp_mh, exp_json_opt, got_mh, got_json_opt)
