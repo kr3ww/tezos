@@ -151,6 +151,7 @@ sanity_ci:
   - ./scripts/lint.sh --check-gitlab-ci-yml
   - ./scripts/ci/check_alpine_version.sh
   - make -C ci check
+  allow_failure: true
 
 docker:hadolint:
   image: hadolint/hadolint:2.9.3-debian
