@@ -74,10 +74,12 @@ RUN mkdir -p /usr/share/dal-trusted-setup && \
     sh /tmp/install_dal_trusted_setup.sh && \
     rm /tmp/install_dal_trusted_setup.sh /tmp/version.sh
 
-# Install Datadog standalone binary
-# Useful to share pipeline and job metadata with Datadog
-ADD --chmod=755 https://github.com/DataDog/datadog-ci/releases/latest/download/datadog-ci_linux-x64 /usr/local/bin/datadog-ci
-RUN ls -alh /usr/local/bin && echo "$PATH"
+# source: https://github.com/DataDog/datadog-ci/blob/master/container/Dockerfile
+RUN apk add --update npm git
+RUN npm install -g "@datadog/datadog-ci"
+
+
+
 
 USER tezos
 ENV USER=tezos
