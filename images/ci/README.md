@@ -67,6 +67,10 @@ build documentation.
 ### Docker image names:
 
 
+#### Octez Distribution Docker images (not used in CI): SHOULD NOT APPEAR IN LOGS
+
+created from scripts/ci/docker_initialize.sh (TODO mv to other file the distribution tasks at the end of the script)
+
 us-central1-docker.pkg.dev/nl-gitlab-runner/registry/tezos/tezos/build:bruno_datadog-trace
 us-central1-docker.pkg.dev/nl-gitlab-runner/registry/tezos/tezos/debug:bruno_datadog-trace
 us-central1-docker.pkg.dev/nl-gitlab-runner/registry/tezos/tezos/bare:bruno_datadog-trace
