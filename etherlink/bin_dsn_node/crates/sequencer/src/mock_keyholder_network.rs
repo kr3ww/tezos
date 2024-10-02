@@ -22,7 +22,7 @@ pub struct MockKeyholder {
 
 impl MockKeyholder {
     pub async fn provide_decryption_share(&self, proposal: &Proposal) -> Option<AttestedBlueprint> {
-        sleep(Duration::from_millis(self.network_delay)).await;
+        //sleep(Duration::from_millis(self.network_delay)).await;
 
         let mut decryption_shares = vec![];
         for tx in &proposal.transactions {

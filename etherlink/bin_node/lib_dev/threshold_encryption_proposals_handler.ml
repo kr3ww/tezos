@@ -202,6 +202,7 @@ let produce_proposal ~(head_info : Evm_context.head) ~transactions
 
 let submit_proposal (state : Types.state) timestamp =
   let open Lwt_result_syntax in
+  let now = Sys.time () in
   let*! () =
     Threshold_encryption_proposals_handler_events
     .received_proposal_submission_request
@@ -284,6 +285,7 @@ let submit_proposal (state : Types.state) timestamp =
         let*! () = Lwt_io.printf "\n" in
         state.Types.locked <- true ;
         state.Types.last_proposed_timestamp <- Some timestamp ;
+        let*! () = Lwt_io.printf "submit proposal %f\n@." (Sys.time () -. now) in
         return Threshold_encryption_types.Proposal_submitted
     | None -> return Threshold_encryption_types.Proposal_is_early
 
