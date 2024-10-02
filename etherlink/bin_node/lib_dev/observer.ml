@@ -90,36 +90,53 @@ let main ?kernel_path ~data_dir ~(config : Configuration.t) ~no_sync () =
   in
 
   let* () =
-    Tx_pool.start
-      {
-        rollup_node = observer_backend;
-        smart_rollup_address =
-          Tezos_crypto.Hashed.Smart_rollup_address.to_b58check
-            smart_rollup_address;
-        mode = Relay;
-        tx_timeout_limit = config.tx_pool_timeout_limit;
-        tx_pool_addr_limit = Int64.to_int config.tx_pool_addr_limit;
-        tx_pool_tx_per_addr_limit =
-          Int64.to_int config.tx_pool_tx_per_addr_limit;
-        max_number_of_chunks = None;
-      }
+    config.l2_chains
+    |> List.iter_ep (fun (l2_chain_config : Configuration.l2_chain) ->
+           Tx_pool.start
+             {
+               rollup_node = observer_backend;
+               smart_rollup_address =
+                 Tezos_crypto.Hashed.Smart_rollup_address.to_b58check
+                   smart_rollup_address;
+               mode = Relay;
+               tx_timeout_limit = l2_chain_config.tx_pool_timeout_limit;
+               tx_pool_addr_limit =
+                 Int64.to_int l2_chain_config.tx_pool_addr_limit;
+               tx_pool_tx_per_addr_limit =
+                 Int64.to_int l2_chain_config.tx_pool_tx_per_addr_limit;
+               max_number_of_chunks = None;
+             })
   in
   Metrics.init
     ~mode:"observer"
     ~tx_pool_size_info:Tx_pool.size_info
     ~smart_rollup_address ;
 
-  let* finalizer_public_server =
-    Rpc_server.start_public_server
-      ~evm_services:
-        Evm_ro_context.(evm_services_methods ro_ctxt time_between_blocks)
-      config
-      (observer_backend, smart_rollup_address)
-  in
-  let* finalizer_private_server =
-    Rpc_server.start_private_server
-      config
-      (observer_backend, smart_rollup_address)
+  let* () =
+    config.l2_chains
+    |> List.iter_ep (fun l2_chain_config ->
+           let* finalizer_public_server =
+             Rpc_server.start_public_server
+               ~evm_services:
+                 Evm_ro_context.(
+                   evm_services_methods ro_ctxt time_between_blocks)
+               config
+               l2_chain_config
+               (observer_backend, smart_rollup_address)
+           in
+           let* finalizer_private_server =
+             Rpc_server.start_private_server
+               config
+               l2_chain_config
+               (observer_backend, smart_rollup_address)
+           in
+           let (_ : Lwt_exit.clean_up_callback_id) =
+             install_finalizer_observer
+               ~rollup_node_tracking
+               finalizer_public_server
+               finalizer_private_server
+           in
+           return_unit)
   in
 
   let* () =
@@ -145,13 +162,6 @@ let main ?kernel_path ~data_dir ~(config : Configuration.t) ~no_sync () =
     else
       let*! () = Rollup_node_follower_events.disabled () in
       return_unit
-  in
-
-  let (_ : Lwt_exit.clean_up_callback_id) =
-    install_finalizer_observer
-      ~rollup_node_tracking
-      finalizer_public_server
-      finalizer_private_server
   in
 
   let*! next_blueprint_number = Evm_context.next_blueprint_number () in

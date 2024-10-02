@@ -140,20 +140,23 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
 
   let backend = Evm_ro_context.ro_backend ro_ctxt configuration in
   let* () =
-    Tx_pool.start
-      {
-        rollup_node = backend;
-        smart_rollup_address = smart_rollup_address_b58;
-        mode = Sequencer;
-        tx_timeout_limit = configuration.tx_pool_timeout_limit;
-        tx_pool_addr_limit = Int64.to_int configuration.tx_pool_addr_limit;
-        tx_pool_tx_per_addr_limit =
-          Int64.to_int configuration.tx_pool_tx_per_addr_limit;
-        max_number_of_chunks =
-          (match configuration.sequencer with
-          | Some {max_number_of_chunks; _} -> Some max_number_of_chunks
-          | None -> None);
-      }
+    configuration.l2_chains
+    |> List.iter_ep (fun l2_chain_config ->
+           Tx_pool.start
+             {
+               rollup_node = backend;
+               smart_rollup_address = smart_rollup_address_b58;
+               mode = Sequencer;
+               tx_timeout_limit = l2_chain_config.tx_pool_timeout_limit;
+               tx_pool_addr_limit =
+                 Int64.to_int l2_chain_config.tx_pool_addr_limit;
+               tx_pool_tx_per_addr_limit =
+                 Int64.to_int l2_chain_config.tx_pool_tx_per_addr_limit;
+               max_number_of_chunks =
+                 (match configuration.sequencer with
+                 | Some {max_number_of_chunks; _} -> Some max_number_of_chunks
+                 | None -> None);
+             })
   in
   Metrics.init
     ~mode:"sequencer"
@@ -186,22 +189,33 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
       in
       return_unit
   in
-  let* finalizer_public_server =
-    Rpc_server.start_public_server
-      ~evm_services:
-        Evm_ro_context.(
-          evm_services_methods ro_ctxt sequencer_config.time_between_blocks)
-      configuration
-      (backend, smart_rollup_address_typed)
-  in
-  let* finalizer_private_server =
-    Rpc_server.start_private_server
-      ~block_production:`Single_node
-      configuration
-      (backend, smart_rollup_address_typed)
-  in
-  let (_ : Lwt_exit.clean_up_callback_id) =
-    install_finalizer_seq finalizer_public_server finalizer_private_server
+  let* () =
+    configuration.l2_chains
+    |> List.iter_ep (fun (l2_chain_config : Configuration.l2_chain) ->
+           let* finalizer_public_server =
+             Rpc_server.start_public_server
+               ~evm_services:
+                 Evm_ro_context.(
+                   evm_services_methods
+                     ro_ctxt
+                     sequencer_config.time_between_blocks)
+               configuration
+               l2_chain_config
+               (backend, smart_rollup_address_typed)
+           in
+           let* finalizer_private_server =
+             Rpc_server.start_private_server
+               ~block_production:`Single_node
+               configuration
+               l2_chain_config
+               (backend, smart_rollup_address_typed)
+           in
+           let (_ : Lwt_exit.clean_up_callback_id) =
+             install_finalizer_seq
+               finalizer_public_server
+               finalizer_private_server
+           in
+           return_unit)
   in
   let* () = loop_sequencer sequencer_config in
   return_unit

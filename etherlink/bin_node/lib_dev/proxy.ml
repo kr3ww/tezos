@@ -114,17 +114,20 @@ let main
     if not config.experimental_features.enable_send_raw_transaction then
       return_unit
     else
-      Tx_pool.start
-        {
-          rollup_node = (module Rollup_node_rpc);
-          smart_rollup_address;
-          mode;
-          tx_timeout_limit = config.tx_pool_timeout_limit;
-          tx_pool_addr_limit = Int64.to_int config.tx_pool_addr_limit;
-          tx_pool_tx_per_addr_limit =
-            Int64.to_int config.tx_pool_tx_per_addr_limit;
-          max_number_of_chunks = None;
-        }
+      config.l2_chains
+      |> List.iter_ep (fun (l2_chain_config : Configuration.l2_chain) ->
+             Tx_pool.start
+               {
+                 rollup_node = (module Rollup_node_rpc);
+                 smart_rollup_address;
+                 mode;
+                 tx_timeout_limit = l2_chain_config.tx_pool_timeout_limit;
+                 tx_pool_addr_limit =
+                   Int64.to_int l2_chain_config.tx_pool_addr_limit;
+                 tx_pool_tx_per_addr_limit =
+                   Int64.to_int l2_chain_config.tx_pool_tx_per_addr_limit;
+                 max_number_of_chunks = None;
+               })
   in
   let () =
     Rollup_node_follower.start
@@ -133,13 +136,19 @@ let main
       ~rollup_node_endpoint
       ()
   in
-  let* server_finalizer =
-    Rpc_server.start_public_server
-      config
-      ((module Rollup_node_rpc), smart_rollup_address)
-  in
-  let (_ : Lwt_exit.clean_up_callback_id) =
-    install_finalizer server_finalizer
+  let* () =
+    config.l2_chains
+    |> List.iter_ep (fun l2_chain_config ->
+           let* server_finalizer =
+             Rpc_server.start_public_server
+               config
+               l2_chain_config
+               ((module Rollup_node_rpc), smart_rollup_address)
+           in
+           let (_ : Lwt_exit.clean_up_callback_id) =
+             install_finalizer server_finalizer
+           in
+           return_unit)
   in
   let wait, _resolve = Lwt.wait () in
   let* () = wait in

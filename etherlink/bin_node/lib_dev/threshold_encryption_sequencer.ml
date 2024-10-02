@@ -108,18 +108,21 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
   let ro_backend = Evm_ro_context.ro_backend ro_ctxt configuration in
 
   let* () =
-    Tx_pool.start
-      {
-        rollup_node = ro_backend;
-        smart_rollup_address;
-        mode = Sequencer;
-        tx_timeout_limit = configuration.tx_pool_timeout_limit;
-        tx_pool_addr_limit = Int64.to_int configuration.tx_pool_addr_limit;
-        tx_pool_tx_per_addr_limit =
-          Int64.to_int configuration.tx_pool_tx_per_addr_limit;
-        max_number_of_chunks =
-          Some threshold_encryption_sequencer_config.max_number_of_chunks;
-      }
+    configuration.l2_chains
+    |> List.iter_ep (fun l2_chain_config ->
+           Tx_pool.start
+             {
+               rollup_node = ro_backend;
+               smart_rollup_address;
+               mode = Sequencer;
+               tx_timeout_limit = l2_chain_config.tx_pool_timeout_limit;
+               tx_pool_addr_limit =
+                 Int64.to_int l2_chain_config.tx_pool_addr_limit;
+               tx_pool_tx_per_addr_limit =
+                 Int64.to_int l2_chain_config.tx_pool_tx_per_addr_limit;
+               max_number_of_chunks =
+                 Some threshold_encryption_sequencer_config.max_number_of_chunks;
+             })
   in
   let* () =
     Threshold_encryption_proposals_handler.start
@@ -147,24 +150,33 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
   let () =
     Rollup_node_follower.start ~keep_alive ~proxy:false ~rollup_node_endpoint ()
   in
-  let* finalizer_public_server =
-    Rpc_server.start_public_server
-      ~evm_services:
-        Evm_ro_context.(
-          evm_services_methods
-            ro_ctxt
-            threshold_encryption_sequencer_config.time_between_blocks)
-      configuration
-      (ro_backend, smart_rollup_address_typed)
-  in
-  let* finalizer_private_server =
-    Rpc_server.start_private_server
-      ~block_production:`Threshold_encryption
-      configuration
-      (ro_backend, smart_rollup_address_typed)
-  in
-  let (_ : Lwt_exit.clean_up_callback_id) =
-    install_finalizer_seq finalizer_public_server finalizer_private_server
+  let* () =
+    configuration.l2_chains
+    |> List.iter_ep (fun l2_chain_config ->
+           let* finalizer_public_server =
+             Rpc_server.start_public_server
+               ~evm_services:
+                 Evm_ro_context.(
+                   evm_services_methods
+                     ro_ctxt
+                     threshold_encryption_sequencer_config.time_between_blocks)
+               configuration
+               l2_chain_config
+               (ro_backend, smart_rollup_address_typed)
+           in
+           let* finalizer_private_server =
+             Rpc_server.start_private_server
+               ~block_production:`Threshold_encryption
+               configuration
+               l2_chain_config
+               (ro_backend, smart_rollup_address_typed)
+           in
+           let (_ : Lwt_exit.clean_up_callback_id) =
+             install_finalizer_seq
+               finalizer_public_server
+               finalizer_private_server
+           in
+           return_unit)
   in
   Threshold_encryption_preblocks_monitor.start
     ~sidecar_endpoint:threshold_encryption_sequencer_config.sidecar_endpoint

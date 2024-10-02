@@ -17,10 +17,12 @@ type finalizer = unit -> unit Lwt.t
 
 type block_production = [`Single_node | `Threshold_encryption | `Disabled]
 
-(** [start_private_server ~block_production config ctxt] starts the private RPC
-    server with low-level, internal services which should not be exposed to the
-    Internet. If [config] does not provide the necessary information to start a
-    private RPC server, then [start_private_server] is a no-op.
+(** [start_private_server ~block_production config l2_chain_config
+    ctxt] starts the private RPC server with low-level, internal
+    services which should not be exposed to the Internet. If
+    [l2_chain_config] does not provide the necessary information to
+    start a private RPC server, then [start_private_server] is a
+    no-op.
 
     [block_production] is used to tailor the private RPC server to the
     particular need of the EVM node mode at use, more particularly which
@@ -32,6 +34,7 @@ type block_production = [`Single_node | `Threshold_encryption | `Disabled]
 val start_private_server :
   ?block_production:block_production ->
   Configuration.t ->
+  Configuration.l2_chain ->
   (module Services_backend_sig.S) * 'a ->
   finalizer tzresult Lwt.t
 
@@ -44,5 +47,6 @@ val start_public_server :
   ?delegate_health_check_to:Uri.t ->
   ?evm_services:evm_services_methods ->
   Configuration.t ->
+  Configuration.l2_chain ->
   (module Services_backend_sig.S) * 'a ->
   finalizer tzresult Lwt.t

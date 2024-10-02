@@ -13,4 +13,5 @@ val main :
   data_dir:string ->
   evm_node_endpoint:Uri.t ->
   config:Configuration.t ->
+  l2_chain_config:Configuration.l2_chain ->
   unit tzresult Lwt.t

@@ -966,6 +966,11 @@ let rpc_command =
           ~finalized_view
           ()
       in
+      let l2_chain_config =
+        match read_write_config.l2_chains with
+        | [] -> assert false
+        | hd :: _ -> hd
+      in
       let evm_node_endpoint =
         match evm_node_endpoint with
         | Some uri ->
@@ -974,7 +979,7 @@ let rpc_command =
             uri
         | None ->
             let evm_node_addr =
-              match read_write_config.public_rpc.addr with
+              match l2_chain_config.public_rpc.addr with
               | "0.0.0.0" (* IPv4 catch-all bind address *)
               | "[::]" (* IPv6 catch-all bind address *) ->
                   "localhost"
@@ -983,7 +988,7 @@ let rpc_command =
             Uri.make
               ~scheme:"http"
               ~host:evm_node_addr
-              ~port:read_write_config.public_rpc.port
+              ~port:l2_chain_config.public_rpc.port
               ()
       in
       let config =
@@ -1031,7 +1036,11 @@ let rpc_command =
         init ~config ()
       in
       let*! () = Internal_event.Simple.emit Event.event_starting "rpc" in
-      Evm_node_lib_dev.Rpc.main ~data_dir ~evm_node_endpoint ~config)
+      Evm_node_lib_dev.Rpc.main
+        ~data_dir
+        ~evm_node_endpoint
+        ~config
+        ~l2_chain_config)
 
 let start_observer ~data_dir ~keep_alive ?rpc_addr ?rpc_port ?rpc_batch_limit
     ?private_rpc_port ?cors_origins ?cors_headers ~verbose ?preimages

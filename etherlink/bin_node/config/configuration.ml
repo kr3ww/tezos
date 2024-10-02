@@ -92,26 +92,27 @@ type rpc = {
   restricted_rpcs : restricted_rpcs;
 }
 
-type l2_chain = unit
+type l2_chain = {
+  public_rpc : rpc;
+  private_rpc : rpc option;
+  tx_pool_timeout_limit : int64;
+  tx_pool_addr_limit : int64;
+  tx_pool_tx_per_addr_limit : int64;
+  fee_history : fee_history;
+}
 
 type t = {
   l2_chains : l2_chain list;
-  public_rpc : rpc;
-  private_rpc : rpc option;
   log_filter : log_filter_config;
   kernel_execution : kernel_execution_config;
   sequencer : sequencer option;
   threshold_encryption_sequencer : threshold_encryption_sequencer option;
   observer : observer option;
   proxy : proxy;
-  tx_pool_timeout_limit : int64;
-  tx_pool_addr_limit : int64;
-  tx_pool_tx_per_addr_limit : int64;
   keep_alive : bool;
   rollup_node_endpoint : Uri.t;
   verbose : Internal_event.level;
   experimental_features : experimental_features;
-  fee_history : fee_history;
   finalized_view : bool;
 }
 
@@ -870,28 +871,73 @@ let rpc_encoding =
             Tezos_rpc_http_server.RPC_server.Max_active_rpc_connections.encoding
             default_max_active_connections)))
 
-let l2_chain_encoding : l2_chain Data_encoding.t = Data_encoding.unit
+let l2_chain_encoding : l2_chain Data_encoding.t =
+  let open Data_encoding in
+  conv
+    (fun {
+           public_rpc;
+           private_rpc;
+           tx_pool_timeout_limit;
+           tx_pool_addr_limit;
+           tx_pool_tx_per_addr_limit;
+           fee_history;
+         } ->
+      ( tx_pool_timeout_limit,
+        tx_pool_addr_limit,
+        tx_pool_tx_per_addr_limit,
+        fee_history,
+        public_rpc,
+        private_rpc ))
+    (fun ( tx_pool_timeout_limit,
+           tx_pool_addr_limit,
+           tx_pool_tx_per_addr_limit,
+           fee_history,
+           public_rpc,
+           private_rpc ) ->
+      {
+        public_rpc;
+        private_rpc;
+        tx_pool_timeout_limit;
+        tx_pool_addr_limit;
+        tx_pool_tx_per_addr_limit;
+        fee_history;
+      })
+    (obj6
+       (dft
+          "tx_pool_timeout_limit"
+          ~description:"Transaction timeout limit inside the transaction pool"
+          int64
+          default_tx_pool_timeout_limit)
+       (dft
+          "tx_pool_addr_limit"
+          ~description:"Maximum allowed addresses inside the transaction pool."
+          int64
+          default_tx_pool_addr_limit)
+       (dft
+          "tx_pool_tx_per_addr_limit"
+          ~description:
+            "Maximum allowed transactions per user address inside the \
+             transaction pool."
+          int64
+          default_tx_pool_tx_per_addr_limit)
+       (dft "fee_history" fee_history_encoding default_fee_history)
+       (dft "public_rpc" rpc_encoding (default_rpc ()))
+       (opt "private_rpc" rpc_encoding))
 
 let encoding data_dir : t Data_encoding.t =
   let open Data_encoding in
   conv
     (fun {
            l2_chains;
-           public_rpc;
-           private_rpc;
            log_filter;
            sequencer;
            threshold_encryption_sequencer;
            observer;
            proxy;
-           tx_pool_timeout_limit;
-           tx_pool_addr_limit;
-           tx_pool_tx_per_addr_limit;
            keep_alive;
            rollup_node_endpoint;
            verbose;
            experimental_features;
-           fee_history;
            kernel_execution;
            finalized_view;
          } ->
@@ -899,54 +945,40 @@ let encoding data_dir : t Data_encoding.t =
           log_filter,
           sequencer,
           threshold_encryption_sequencer,
-          observer ),
-        ( ( tx_pool_timeout_limit,
-            tx_pool_addr_limit,
-            tx_pool_tx_per_addr_limit,
-            keep_alive,
-            rollup_node_endpoint,
-            verbose,
-            experimental_features,
-            proxy,
-            fee_history ),
-          (kernel_execution, public_rpc, private_rpc, finalized_view) ) ))
+          observer,
+          keep_alive,
+          rollup_node_endpoint,
+          verbose,
+          experimental_features,
+          proxy ),
+        (kernel_execution, finalized_view) ))
     (fun ( ( l2_chains,
              log_filter,
              sequencer,
              threshold_encryption_sequencer,
-             observer ),
-           ( ( tx_pool_timeout_limit,
-               tx_pool_addr_limit,
-               tx_pool_tx_per_addr_limit,
-               keep_alive,
-               rollup_node_endpoint,
-               verbose,
-               experimental_features,
-               proxy,
-               fee_history ),
-             (kernel_execution, public_rpc, private_rpc, finalized_view) ) ) ->
+             observer,
+             keep_alive,
+             rollup_node_endpoint,
+             verbose,
+             experimental_features,
+             proxy ),
+           (kernel_execution, finalized_view) ) ->
       {
         l2_chains;
-        public_rpc;
-        private_rpc;
         log_filter;
         sequencer;
         threshold_encryption_sequencer;
         observer;
         proxy;
-        tx_pool_timeout_limit;
-        tx_pool_addr_limit;
-        tx_pool_tx_per_addr_limit;
         keep_alive;
         rollup_node_endpoint;
         verbose;
         experimental_features;
-        fee_history;
         kernel_execution;
         finalized_view;
       })
     (merge_objs
-       (obj5
+       (obj10
           (req "l2_chains" (list l2_chain_encoding))
           (dft
              "log_filter"
@@ -956,67 +988,43 @@ let encoding data_dir : t Data_encoding.t =
           (opt
              "threshold_encryption_sequencer"
              threshold_encryption_sequencer_encoding)
-          (opt "observer" observer_encoding))
-       (merge_objs
-          (obj9
-             (dft
-                "tx_pool_timeout_limit"
-                ~description:
-                  "Transaction timeout limit inside the transaction pool"
-                int64
-                default_tx_pool_timeout_limit)
-             (dft
-                "tx_pool_addr_limit"
-                ~description:
-                  "Maximum allowed addresses inside the transaction pool."
-                int64
-                default_tx_pool_addr_limit)
-             (dft
-                "tx_pool_tx_per_addr_limit"
-                ~description:
-                  "Maximum allowed transactions per user address inside the \
-                   transaction pool."
-                int64
-                default_tx_pool_tx_per_addr_limit)
-             (dft
-                "keep_alive"
-                ~description:
-                  "Enable or disable if the EVM node retries HTTP requests on \
-                   failure."
-                bool
-                default_keep_alive)
-             (dft
-                "rollup_node_endpoint"
-                ~description:
-                  "An endpoint to a companion rollup node. It is mainly used \
-                   to keep track of the state of the smart rollup powering the \
-                   Layer 2 chain. In sequencer mode, the blueprint created by \
-                   the node are forwarded to the rollup node to be injected in \
-                   Layer 1 blocks."
-                Tezos_rpc.Encoding.uri_encoding
-                default_rollup_node_endpoint)
-             (dft "verbose" Internal_event.Level.encoding Internal_event.Notice)
-             (dft
-                "experimental_features"
-                experimental_features_encoding
-                default_experimental_features)
-             (dft "proxy" proxy_encoding (default_proxy ()))
-             (dft "fee_history" fee_history_encoding default_fee_history))
-          (obj4
-             (dft
-                "kernel_execution"
-                (kernel_execution_encoding data_dir)
-                (kernel_execution_config_dft ~data_dir ()))
-             (dft "public_rpc" rpc_encoding (default_rpc ()))
-             (opt "private_rpc" rpc_encoding)
-             (dft
-                ~description:
-                  "When enabled, the node only expose blocks that are \
-                   finalized, i.e., the `latest` block parameter becomes a \
-                   synonym for `finalized`."
-                "finalized_view"
-                bool
-                false))))
+          (opt "observer" observer_encoding)
+          (dft
+             "keep_alive"
+             ~description:
+               "Enable or disable if the EVM node retries HTTP requests on \
+                failure."
+             bool
+             default_keep_alive)
+          (dft
+             "rollup_node_endpoint"
+             ~description:
+               "An endpoint to a companion rollup node. It is mainly used to \
+                keep track of the state of the smart rollup powering the Layer \
+                2 chain. In sequencer mode, the blueprint created by the node \
+                are forwarded to the rollup node to be injected in Layer 1 \
+                blocks."
+             Tezos_rpc.Encoding.uri_encoding
+             default_rollup_node_endpoint)
+          (dft "verbose" Internal_event.Level.encoding Internal_event.Notice)
+          (dft
+             "experimental_features"
+             experimental_features_encoding
+             default_experimental_features)
+          (dft "proxy" proxy_encoding (default_proxy ())))
+       (obj2
+          (dft
+             "kernel_execution"
+             (kernel_execution_encoding data_dir)
+             (kernel_execution_config_dft ~data_dir ()))
+          (dft
+             ~description:
+               "When enabled, the node only expose blocks that are finalized, \
+                i.e., the `latest` block parameter becomes a synonym for \
+                `finalized`."
+             "finalized_view"
+             bool
+             false)))
 
 let pp_print_json ~data_dir fmt config =
   let json =
@@ -1187,32 +1195,37 @@ module Cli = struct
     let kernel_execution =
       kernel_execution_config_dft ~data_dir ?preimages ?preimages_endpoint ()
     in
-    let l2_chains = [] in
+    let l2_chains =
+      [
+        {
+          public_rpc;
+          private_rpc;
+          tx_pool_timeout_limit =
+            Option.value
+              ~default:default_tx_pool_timeout_limit
+              tx_pool_timeout_limit;
+          tx_pool_addr_limit =
+            Option.value ~default:default_tx_pool_addr_limit tx_pool_addr_limit;
+          tx_pool_tx_per_addr_limit =
+            Option.value
+              ~default:default_tx_pool_tx_per_addr_limit
+              tx_pool_tx_per_addr_limit;
+          fee_history = default_fee_history;
+        };
+      ]
+    in
     {
       l2_chains;
-      public_rpc;
-      private_rpc;
       log_filter;
       kernel_execution;
       sequencer;
       threshold_encryption_sequencer;
       observer;
       proxy;
-      tx_pool_timeout_limit =
-        Option.value
-          ~default:default_tx_pool_timeout_limit
-          tx_pool_timeout_limit;
-      tx_pool_addr_limit =
-        Option.value ~default:default_tx_pool_addr_limit tx_pool_addr_limit;
-      tx_pool_tx_per_addr_limit =
-        Option.value
-          ~default:default_tx_pool_tx_per_addr_limit
-          tx_pool_tx_per_addr_limit;
       keep_alive;
       rollup_node_endpoint;
       verbose = (if verbose then Debug else Internal_event.Notice);
       experimental_features = default_experimental_features;
-      fee_history = default_fee_history;
       finalized_view;
     }
 
@@ -1240,21 +1253,10 @@ module Cli = struct
         Option.value ~default:rpc.max_active_connections max_active_connections;
     }
 
-  let patch_l2_chain_configuration_from_args () = ()
-
-  let patch_configuration_from_args ?rpc_addr ?rpc_port ?rpc_batch_limit
-      ?cors_origins ?cors_headers ?tx_pool_timeout_limit ?tx_pool_addr_limit
-      ?tx_pool_tx_per_addr_limit ~keep_alive ?rollup_node_endpoint
-      ?dont_track_rollup_node ~verbose ?preimages ?preimages_endpoint
-      ?time_between_blocks ?max_number_of_chunks ?private_rpc_port
-      ?sequencer_key ?evm_node_endpoint ?threshold_encryption_bundler_endpoint
-      ?log_filter_max_nb_blocks ?log_filter_max_nb_logs ?log_filter_chunk_size
-      ?max_blueprints_lag ?max_blueprints_ahead ?max_blueprints_catchup
-      ?catchup_cooldown ?sequencer_sidecar_endpoint ?restricted_rpcs
-      ~finalized_view ?proxy_ignore_block_param ~dal_slots configuration =
-    let l2_chains =
-      List.map patch_l2_chain_configuration_from_args configuration.l2_chains
-    in
+  let patch_l2_chain_configuration_from_args ?rpc_addr ?rpc_port
+      ?rpc_batch_limit ?cors_origins ?cors_headers ?tx_pool_timeout_limit
+      ?tx_pool_addr_limit ?tx_pool_tx_per_addr_limit ?private_rpc_port
+      ?restricted_rpcs configuration =
     let public_rpc =
       patch_rpc
         ?rpc_addr
@@ -1269,6 +1271,49 @@ module Cli = struct
       Option.map
         (patch_rpc ?rpc_port:private_rpc_port)
         configuration.private_rpc
+    in
+    {
+      public_rpc;
+      private_rpc;
+      tx_pool_timeout_limit =
+        Option.value
+          ~default:configuration.tx_pool_timeout_limit
+          tx_pool_timeout_limit;
+      tx_pool_addr_limit =
+        Option.value
+          ~default:configuration.tx_pool_addr_limit
+          tx_pool_addr_limit;
+      tx_pool_tx_per_addr_limit =
+        Option.value
+          ~default:configuration.tx_pool_tx_per_addr_limit
+          tx_pool_tx_per_addr_limit;
+      fee_history = configuration.fee_history;
+    }
+
+  let patch_configuration_from_args ?rpc_addr ?rpc_port ?rpc_batch_limit
+      ?cors_origins ?cors_headers ?tx_pool_timeout_limit ?tx_pool_addr_limit
+      ?tx_pool_tx_per_addr_limit ~keep_alive ?rollup_node_endpoint
+      ?dont_track_rollup_node ~verbose ?preimages ?preimages_endpoint
+      ?time_between_blocks ?max_number_of_chunks ?private_rpc_port
+      ?sequencer_key ?evm_node_endpoint ?threshold_encryption_bundler_endpoint
+      ?log_filter_max_nb_blocks ?log_filter_max_nb_logs ?log_filter_chunk_size
+      ?max_blueprints_lag ?max_blueprints_ahead ?max_blueprints_catchup
+      ?catchup_cooldown ?sequencer_sidecar_endpoint ?restricted_rpcs
+      ~finalized_view ?proxy_ignore_block_param ~dal_slots configuration =
+    let l2_chains =
+      List.map
+        (patch_l2_chain_configuration_from_args
+           ?rpc_addr
+           ?rpc_port
+           ?rpc_batch_limit
+           ?cors_origins
+           ?cors_headers
+           ?tx_pool_timeout_limit
+           ?tx_pool_addr_limit
+           ?tx_pool_tx_per_addr_limit
+           ?private_rpc_port
+           ?restricted_rpcs)
+        configuration.l2_chains
     in
     let sequencer =
       let sequencer_config = configuration.sequencer in
@@ -1475,31 +1520,16 @@ module Cli = struct
 
     {
       l2_chains;
-      public_rpc;
-      private_rpc;
       log_filter;
       kernel_execution;
       sequencer;
       threshold_encryption_sequencer;
       observer;
       proxy;
-      tx_pool_timeout_limit =
-        Option.value
-          ~default:configuration.tx_pool_timeout_limit
-          tx_pool_timeout_limit;
-      tx_pool_addr_limit =
-        Option.value
-          ~default:configuration.tx_pool_addr_limit
-          tx_pool_addr_limit;
-      tx_pool_tx_per_addr_limit =
-        Option.value
-          ~default:configuration.tx_pool_tx_per_addr_limit
-          tx_pool_tx_per_addr_limit;
       keep_alive = configuration.keep_alive || keep_alive;
       rollup_node_endpoint;
       verbose = (if verbose then Debug else configuration.verbose);
       experimental_features = configuration.experimental_features;
-      fee_history = configuration.fee_history;
       finalized_view = finalized_view || configuration.finalized_view;
     }
 
