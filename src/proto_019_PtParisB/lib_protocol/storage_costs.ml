@@ -34,18 +34,20 @@ let read_access ~path_length ~read_bytes =
   let open Saturation_repr in
   let open S.Syntax in
   Gas_limit_repr.atomic_step_cost
-  @@ safe_int 200_000
-     + (safe_int 5000 * safe_int path_length)
+  @@ safe_int 100_000
+     + (safe_int 100_000 * safe_int path_length)
      + (safe_int 2 * safe_int read_bytes)
 
 (* The model for write accesses is the following:
 
    cost(written_bytes) = 200_000 + 4 * written_bytes
 *)
-let write_access ~written_bytes =
+let write_access ~path_length ~written_bytes =
   let open Saturation_repr in
   let open S.Syntax in
   Gas_limit_repr.atomic_step_cost
-  @@ (safe_int 200_000 + (safe_int 4 * safe_int written_bytes))
+  @@ safe_int 1_000_000
+     + (safe_int 100_000 * safe_int path_length)
+     + (safe_int 4 * safe_int written_bytes)
 
 let list_key_values_traverse ~size = cost_List_key_values size

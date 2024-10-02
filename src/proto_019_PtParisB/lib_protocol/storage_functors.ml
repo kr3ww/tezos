@@ -482,15 +482,21 @@ module Make_indexed_carbonated_data_storage_INTERNAL
     let open Lwt_result_syntax in
     let bytes = to_bytes v in
     let len = Bytes.length bytes in
+    let len_key = len_key i in
+    let path_length = List.length @@ C.absolute_key c len_key in
     let*? c = C.consume_gas c (Gas_limit_repr.alloc_mbytes_cost len) in
-    let cost = Storage_costs.write_access ~written_bytes:len in
+    let cost = Storage_costs.write_access ~path_length ~written_bytes:len in
     let*? c = C.consume_gas c cost in
-    let+ c = set c (len_key i) (encode_len_value bytes) in
+    let+ c = set c len_key (encode_len_value bytes) in
     (c, bytes)
 
   let consume_remove_gas del c i =
     let open Lwt_result_syntax in
-    let*? c = C.consume_gas c (Storage_costs.write_access ~written_bytes:0) in
+    let*? c =
+      C.consume_gas
+        c
+        (Storage_costs.write_access ~path_length:0 ~written_bytes:0)
+    in
     del c (len_key i)
 
   let mem s i =
@@ -574,7 +580,11 @@ module Make_indexed_carbonated_data_storage_INTERNAL
 
   let clear s =
     let open Lwt_result_syntax in
-    let*? s = C.consume_gas s (Storage_costs.write_access ~written_bytes:0) in
+    let*? s =
+      C.consume_gas
+        s
+        (Storage_costs.write_access ~path_length:0 ~written_bytes:0)
+    in
     let*! t = C.remove s [] in
     return (C.project t)
 
@@ -1317,12 +1327,13 @@ module Make_indexed_subcontext (C : Raw_context.T) (I : INDEX) :
 
     let consume_write_gas set c v =
       let open Lwt_result_syntax in
+      let path_length = List.length (Raw_context.absolute_key c N.name) + 1 in
       let bytes = to_bytes v in
       let len = Bytes.length bytes in
       let*? c =
         Raw_context.consume_gas
           c
-          (Storage_costs.write_access ~written_bytes:len)
+          (Storage_costs.write_access ~path_length ~written_bytes:len)
       in
       let+ c = set c len_name (encode_len_value bytes) in
       (c, bytes)
@@ -1330,7 +1341,9 @@ module Make_indexed_subcontext (C : Raw_context.T) (I : INDEX) :
     let consume_remove_gas del c =
       let open Lwt_result_syntax in
       let*? c =
-        Raw_context.consume_gas c (Storage_costs.write_access ~written_bytes:0)
+        Raw_context.consume_gas
+          c
+          (Storage_costs.write_access ~path_length:0 ~written_bytes:0)
       in
       del c len_name
 
