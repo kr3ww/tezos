@@ -121,7 +121,10 @@ type rpc = {
   restricted_rpcs : restricted_rpcs;
 }
 
+type l2_chain = unit
+
 type t = {
+  l2_chains : l2_chain list;
   public_rpc : rpc;
   private_rpc : rpc option;
   log_filter : log_filter_config;
