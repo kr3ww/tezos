@@ -98,17 +98,22 @@ let configuration_handler config =
     in
     {config.proxy with evm_node_endpoint}
   in
+  let l2_chains =
+    List.map
+      (fun l2_chain -> {l2_chain with private_rpc = None})
+      config.l2_chains
+  in
 
   let config =
     {
       config with
+      l2_chains;
       rollup_node_endpoint = Uri.of_string hidden;
       kernel_execution;
       sequencer;
       threshold_encryption_sequencer = None;
       proxy;
       observer;
-      private_rpc = None;
     }
   in
 
@@ -417,6 +422,7 @@ let process_trace_result trace =
       rpc_error (Rpc_errors.internal_error msg)
 
 let dispatch_request (rpc : Configuration.rpc) (config : Configuration.t)
+    (l2_chain_config : Configuration.l2_chain)
     ((module Backend_rpc : Services_backend_sig.S), _)
     ({method_; parameters; id} : JSONRPC.request) : JSONRPC.response Lwt.t =
   let open Lwt_result_syntax in
@@ -767,7 +773,7 @@ let dispatch_request (rpc : Configuration.rpc) (config : Configuration.t)
                   get_fee_history
                     block_count
                     newest_block
-                    config
+                    l2_chain_config
                     (module Backend_rpc)
                 in
                 rpc_ok fee_history_result
@@ -805,7 +811,7 @@ let dispatch_request (rpc : Configuration.rpc) (config : Configuration.t)
   Lwt.return JSONRPC.{value; id}
 
 let dispatch_private_request (rpc : Configuration.rpc)
-    (_config : Configuration.t)
+    (_config : Configuration.t) (_l2_chain_config : Configuration.l2_chain)
     ((module Backend_rpc : Services_backend_sig.S), _) ~block_production
     ({method_; parameters; id} : JSONRPC.request) : JSONRPC.response Lwt.t =
   let open Lwt_syntax in
@@ -901,17 +907,17 @@ let can_process_batch size = function
   | Configuration.Limit l -> size <= l
   | Unlimited -> true
 
-let dispatch_handler (rpc : Configuration.rpc) config ctx dispatch_request
-    (input : JSONRPC.request batched_request) =
+let dispatch_handler (rpc : Configuration.rpc) config l2_chain_config ctx
+    dispatch_request (input : JSONRPC.request batched_request) =
   let open Lwt_syntax in
   match input with
   | Singleton request ->
-      let* response = dispatch_request config ctx request in
+      let* response = dispatch_request config l2_chain_config ctx request in
       return (Singleton response)
   | Batch requests ->
       let process =
         if can_process_batch (List.length requests) rpc.batch_limit then
-          dispatch_request config ctx
+          dispatch_request config l2_chain_config ctx
         else fun req ->
           let value =
             Error Rpc_errors.(invalid_request "too many requests in batch")
@@ -936,8 +942,8 @@ let empty_stream =
 
 let empty_sid = Ethereum_types.(Subscription.Id (Hex ""))
 
-let dispatch_websocket (rpc : Configuration.rpc) config ctx
-    (input : JSONRPC.request) =
+let dispatch_websocket (rpc : Configuration.rpc) config
+    (l2_chain_config : Configuration.l2_chain) ctx (input : JSONRPC.request) =
   let open Lwt_syntax in
   match map_method_name ~restrict:rpc.restricted_rpcs input.method_ with
   | Method (Subscribe.Method, module_) ->
@@ -978,37 +984,53 @@ let dispatch_websocket (rpc : Configuration.rpc) config ctx
       let+ value = build_with_input ~f module_ input.parameters in
       websocket_response_of_response JSONRPC.{value; id = input.id}
   | _ ->
-      let+ response = dispatch_request rpc config ctx input in
+      let+ response = dispatch_request rpc config l2_chain_config ctx input in
       websocket_response_of_response response
 
 let dispatch_private_websocket ~block_production (rpc : Configuration.rpc)
-    config ctx (input : JSONRPC.request) =
+    config (l2_chain_config : Configuration.l2_chain) ctx
+    (input : JSONRPC.request) =
   let open Lwt_syntax in
   let+ response =
-    dispatch_private_request ~block_production rpc config ctx input
+    dispatch_private_request
+      ~block_production
+      rpc
+      config
+      l2_chain_config
+      ctx
+      input
   in
   websocket_response_of_response response
 
-let generic_dispatch (rpc : Configuration.rpc) config ctx dir path
-    dispatch_request =
+let generic_dispatch (rpc : Configuration.rpc) config l2_chain_config ctx dir
+    path dispatch_request =
   Evm_directory.register0 dir (dispatch_batch_service ~path) (fun () input ->
-      dispatch_handler rpc config ctx dispatch_request input |> Lwt_result.ok)
+      dispatch_handler rpc config l2_chain_config ctx dispatch_request input
+      |> Lwt_result.ok)
 
-let dispatch_public (rpc : Configuration.rpc) config ctx dir =
-  generic_dispatch rpc config ctx dir Path.root (dispatch_request rpc)
-
-let dispatch_private (rpc : Configuration.rpc) ~block_production config ctx dir
-    =
+let dispatch_public (rpc : Configuration.rpc) config l2_chain_config ctx dir =
   generic_dispatch
     rpc
     config
+    l2_chain_config
+    ctx
+    dir
+    Path.root
+    (dispatch_request rpc)
+
+let dispatch_private (rpc : Configuration.rpc) ~block_production config
+    l2_chain_config ctx dir =
+  generic_dispatch
+    rpc
+    config
+    l2_chain_config
     ctx
     dir
     Path.(add_suffix root "private")
     (dispatch_private_request rpc ~block_production)
 
 let generic_websocket_dispatch (rpc : Configuration.rpc)
-    (config : Configuration.t) ctx dir path dispatch_websocket =
+    (config : Configuration.t) l2_chain_config ctx dir path dispatch_websocket =
   if config.experimental_features.enable_websocket then
     Evm_directory.jsonrpc_websocket_register
       ?monitor:config.experimental_features.monitor_websocket_heartbeat
@@ -1016,23 +1038,32 @@ let generic_websocket_dispatch (rpc : Configuration.rpc)
         config.experimental_features.max_websocket_message_length
       dir
       path
-      (dispatch_websocket rpc config ctx)
+      (dispatch_websocket rpc config l2_chain_config ctx)
   else dir
 
-let dispatch_websocket_public (rpc : Configuration.rpc) config ctx dir =
-  generic_websocket_dispatch rpc config ctx dir "/ws" dispatch_websocket
-
-let dispatch_websocket_private (rpc : Configuration.rpc) ~block_production
-    config ctx dir =
+let dispatch_websocket_public (rpc : Configuration.rpc) config l2_chain_config
+    ctx dir =
   generic_websocket_dispatch
     rpc
     config
+    l2_chain_config
+    ctx
+    dir
+    "/ws"
+    dispatch_websocket
+
+let dispatch_websocket_private (rpc : Configuration.rpc) ~block_production
+    config l2_chain_config ctx dir =
+  generic_websocket_dispatch
+    rpc
+    config
+    l2_chain_config
     ctx
     dir
     "/private/ws"
     (dispatch_private_websocket ~block_production)
 
-let directory ?delegate_health_check_to rpc config
+let directory ?delegate_health_check_to rpc config l2_chain_config
     ((module Rollup_node_rpc : Services_backend_sig.S), smart_rollup_address) =
   Evm_directory.empty config.experimental_features.rpc_server
   |> version |> configuration config
@@ -1040,13 +1071,15 @@ let directory ?delegate_health_check_to rpc config
   |> dispatch_public
        rpc
        config
+       l2_chain_config
        ((module Rollup_node_rpc : Services_backend_sig.S), smart_rollup_address)
   |> dispatch_websocket_public
        rpc
        config
+       l2_chain_config
        ((module Rollup_node_rpc : Services_backend_sig.S), smart_rollup_address)
 
-let private_directory rpc config
+let private_directory rpc config l2_chain_config
     ((module Rollup_node_rpc : Services_backend_sig.S), smart_rollup_address)
     ~block_production =
   Evm_directory.empty config.experimental_features.rpc_server
@@ -1054,10 +1087,12 @@ let private_directory rpc config
   |> dispatch_private
        rpc
        config
+       l2_chain_config
        ((module Rollup_node_rpc : Services_backend_sig.S), smart_rollup_address)
        ~block_production
   |> dispatch_websocket_private
        rpc
        config
+       l2_chain_config
        ((module Rollup_node_rpc : Services_backend_sig.S), smart_rollup_address)
        ~block_production

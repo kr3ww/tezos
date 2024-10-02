@@ -28,7 +28,8 @@ let set_metrics_confirmed_levels (ctxt : Evm_ro_context.t) =
       Metrics.set_l1_level ~level:l1_level
   | None -> ()
 
-let main ~data_dir ~evm_node_endpoint ~(config : Configuration.t) =
+let main ~data_dir ~evm_node_endpoint ~(config : Configuration.t)
+    ~(l2_chain_config : Configuration.l2_chain) =
   let open Lwt_result_syntax in
   let* time_between_blocks =
     Evm_services.get_time_between_blocks
@@ -48,10 +49,10 @@ let main ~data_dir ~evm_node_endpoint ~(config : Configuration.t) =
           Tezos_crypto.Hashed.Smart_rollup_address.to_b58check
             ctxt.smart_rollup_address;
         mode = Relay;
-        tx_timeout_limit = config.tx_pool_timeout_limit;
-        tx_pool_addr_limit = Int64.to_int config.tx_pool_addr_limit;
+        tx_timeout_limit = l2_chain_config.tx_pool_timeout_limit;
+        tx_pool_addr_limit = Int64.to_int l2_chain_config.tx_pool_addr_limit;
         tx_pool_tx_per_addr_limit =
-          Int64.to_int config.tx_pool_tx_per_addr_limit;
+          Int64.to_int l2_chain_config.tx_pool_tx_per_addr_limit;
         max_number_of_chunks = None;
       }
   in
@@ -70,6 +71,7 @@ let main ~data_dir ~evm_node_endpoint ~(config : Configuration.t) =
       ~evm_services:
         Evm_ro_context.(evm_services_methods ctxt time_between_blocks)
       config
+      l2_chain_config
       (rpc_backend, ctxt.smart_rollup_address)
   in
 

@@ -154,26 +154,27 @@ type rpc = {
   restricted_rpcs : restricted_rpcs;
 }
 
-type l2_chain = unit
+type l2_chain = {
+  public_rpc : rpc;
+  private_rpc : rpc option;
+  tx_pool_timeout_limit : int64;
+  tx_pool_addr_limit : int64;
+  tx_pool_tx_per_addr_limit : int64;
+  fee_history : fee_history;
+}
 
 type t = {
   l2_chains : l2_chain list;
-  public_rpc : rpc;
-  private_rpc : rpc option;
   log_filter : log_filter_config;
   kernel_execution : kernel_execution_config;
   sequencer : sequencer option;
   threshold_encryption_sequencer : threshold_encryption_sequencer option;
   observer : observer option;
   proxy : proxy;
-  tx_pool_timeout_limit : int64;
-  tx_pool_addr_limit : int64;
-  tx_pool_tx_per_addr_limit : int64;
   keep_alive : bool;
   rollup_node_endpoint : Uri.t;
   verbose : Internal_event.level;
   experimental_features : experimental_features;
-  fee_history : fee_history;
   finalized_view : bool;
 }
 
@@ -311,13 +312,13 @@ module Cli : sig
     ?tx_pool_timeout_limit:int64 ->
     ?tx_pool_addr_limit:int64 ->
     ?tx_pool_tx_per_addr_limit:int64 ->
+    ?native_execution_policy:native_execution_policy ->
     keep_alive:bool ->
     ?rollup_node_endpoint:Uri.t ->
     ?dont_track_rollup_node:bool ->
     verbose:bool ->
     ?preimages:string ->
     ?preimages_endpoint:Uri.t ->
-    ?native_execution_policy:native_execution_policy ->
     ?time_between_blocks:time_between_blocks ->
     ?max_number_of_chunks:int ->
     ?private_rpc_port:int ->
