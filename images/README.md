@@ -197,6 +197,7 @@ The parameters to the second command instructs
 
 ### debug: create_images.sh
 
+#### gnu-getopt
 (getopt from macos is not compatible with script, installing gnu-getopt with brew)
 
 
@@ -211,3 +212,20 @@ If you need to have gnu-getopt first in your PATH, run:
 ==> Running `brew cleanup gnu-getopt`...
 Disable this behaviour by setting HOMEBREW_NO_INSTALL_CLEANUP.
 Hide these hints with HOMEBREW_NO_ENV_HINTS (see `man brew`).
+
+
+#### datadog-ci incompatible with alpine (uses glibc, incompatible with musl)
+
+ldd datadog-ci
+
+#### first error
+
+=datadog-ci tag --level pipeline --tags pipeline_type:$PIPELINE_TYPE=
+
+#+BEGIN_SCRIPT
+[ERROR] Could not send tags: {
+  "errors": [
+    "Forbidden"
+  ]
+}
+#+END_SCRIPT
