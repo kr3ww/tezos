@@ -114,7 +114,10 @@ type rpc = {
   restricted_rpcs : restricted_rpcs;
 }
 
+type l2_chain = unit
+
 type t = {
+  l2_chains : l2_chain list;
   public_rpc : rpc;
   private_rpc : rpc option;
   log_filter : log_filter_config;
@@ -1127,6 +1130,8 @@ let rpc_encoding =
             Tezos_rpc_http_server.RPC_server.Max_active_rpc_connections.encoding
             default_max_active_connections)))
 
+let l2_chain_encoding : l2_chain Data_encoding.t = Data_encoding.unit
+
 let encoding ?network data_dir : t Data_encoding.t =
   let open Data_encoding in
   let observer_field name encoding =
@@ -1144,6 +1149,7 @@ let encoding ?network data_dir : t Data_encoding.t =
   in
   conv
     (fun {
+           l2_chains;
            public_rpc;
            private_rpc;
            log_filter;
@@ -1162,7 +1168,11 @@ let encoding ?network data_dir : t Data_encoding.t =
            kernel_execution;
            finalized_view;
          } ->
-      ( (log_filter, sequencer, threshold_encryption_sequencer, observer),
+      ( ( l2_chains,
+          log_filter,
+          sequencer,
+          threshold_encryption_sequencer,
+          observer ),
         ( ( tx_pool_timeout_limit,
             tx_pool_addr_limit,
             tx_pool_tx_per_addr_limit,
@@ -1173,7 +1183,11 @@ let encoding ?network data_dir : t Data_encoding.t =
             proxy,
             fee_history ),
           (kernel_execution, public_rpc, private_rpc, finalized_view) ) ))
-    (fun ( (log_filter, sequencer, threshold_encryption_sequencer, observer),
+    (fun ( ( l2_chains,
+             log_filter,
+             sequencer,
+             threshold_encryption_sequencer,
+             observer ),
            ( ( tx_pool_timeout_limit,
                tx_pool_addr_limit,
                tx_pool_tx_per_addr_limit,
@@ -1185,6 +1199,7 @@ let encoding ?network data_dir : t Data_encoding.t =
                fee_history ),
              (kernel_execution, public_rpc, private_rpc, finalized_view) ) ) ->
       {
+        l2_chains;
         public_rpc;
         private_rpc;
         log_filter;
@@ -1204,7 +1219,8 @@ let encoding ?network data_dir : t Data_encoding.t =
         finalized_view;
       })
     (merge_objs
-       (obj4
+       (obj5
+          (req "l2_chains" (list l2_chain_encoding))
           (dft
              "log_filter"
              log_filter_config_encoding
@@ -1492,7 +1508,9 @@ module Cli = struct
         ?native_execution_policy
         ()
     in
+    let l2_chains = [] in
     {
+      l2_chains;
       public_rpc;
       private_rpc;
       log_filter;
@@ -1548,6 +1566,8 @@ module Cli = struct
         Option.value ~default:rpc.max_active_connections max_active_connections;
     }
 
+  let patch_l2_chain_configuration_from_args () = ()
+
   let patch_configuration_from_args ?rpc_addr ?rpc_port ?rpc_batch_limit
       ?cors_origins ?cors_headers ?tx_pool_timeout_limit ?tx_pool_addr_limit
       ?tx_pool_tx_per_addr_limit ~keep_alive ?rollup_node_endpoint
@@ -1559,6 +1579,9 @@ module Cli = struct
       ?max_blueprints_ahead ?max_blueprints_catchup ?catchup_cooldown
       ?sequencer_sidecar_endpoint ?restricted_rpcs ~finalized_view
       ?proxy_ignore_block_param ~dal_slots configuration =
+    let l2_chains =
+      List.map patch_l2_chain_configuration_from_args configuration.l2_chains
+    in
     let public_rpc =
       patch_rpc
         ?rpc_addr
@@ -1779,6 +1802,7 @@ module Cli = struct
     in
 
     {
+      l2_chains;
       public_rpc;
       private_rpc;
       log_filter;
