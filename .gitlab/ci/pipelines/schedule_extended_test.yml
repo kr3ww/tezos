@@ -485,7 +485,7 @@ oc.build_x86_64-exp-dev-extra:
     - _build/default/contrib/octez_injector_server/octez_injector_server.exe
     when: on_success
 
-ocaml-check:
+ocaml-check-foobar:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: build
   tags:

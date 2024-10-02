@@ -599,7 +599,7 @@ let jobs pipeline_type =
     let job_ocaml_check : tezos_job =
       job
         ~__POS__
-        ~name:"ocaml-check"
+        ~name:"ocaml-check-foobar"
         ~image:Images.CI.build
         ~stage:Stages.build
         ~dependencies:dependencies_needs_start
