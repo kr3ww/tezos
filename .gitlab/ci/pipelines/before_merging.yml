@@ -749,7 +749,7 @@ ocaml-check:
   stage: build
   tags:
   - gcp_dev
-  parallel: 11
+  parallel: 25
   needs:
   - job: oc.docker:ci:amd64
   - job: trigger
