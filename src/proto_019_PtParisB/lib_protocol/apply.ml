@@ -1913,12 +1913,13 @@ let apply_manager_contents (type kind) ctxt chain_id ~consume_gas_for_sig_check
     * packed_internal_operation_result list)
     Lwt.t =
   let open Lwt_result_syntax in
-  let (Manager_operation {source; operation; gas_limit; storage_limit; _}) =
+  let (Manager_operation {source; operation; gas_limit=_; storage_limit; _}) =
     op
   in
   (* We do not expose the internal scaling to the users. Instead, we multiply
        the specified gas limit by the internal scaling. *)
-  let ctxt = Gas.set_limit ctxt gas_limit in
+  let ctxt = Gas.set_limit ctxt
+      (Alpha_context.Constants.hard_gas_limit_per_operation ctxt)  in
   let*! result =
     apply_manager_operation
       ctxt
