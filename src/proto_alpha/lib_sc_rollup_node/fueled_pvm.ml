@@ -174,7 +174,11 @@ module Make_fueled (F : Fuel.S) : FUELED_PVM with type fuel = F.t = struct
             (Data_encoding.Binary.to_string_exn
                Sc_rollup.Dal_parameters.encoding
                dal_parameters)
+      | Request_adal_page _ ->
+          (* ADAL/FIXME: to be implemented. *)
+          assert false
     in
+
     let eval_tick_consume_fuel fuel failing_ticks state =
       let max_steps = F.max_ticks fuel in
       let normal_eval ?(max_steps = max_steps) state fuel =
@@ -318,7 +322,11 @@ module Make_fueled (F : Fuel.S) : FUELED_PVM with type fuel = F.t = struct
               go fuel (Int64.succ current_tick) failing_ticks next_state)
       | Initial | First_after _ ->
           complete state fuel current_tick failing_ticks
+      | Needs_reveal (Request_adal_page _) ->
+          (* ADAL/FIXME: to be implemented. *)
+          assert false
     in
+
     go fuel start_tick failing_ticks (PVM.Ctxt_wrapper.of_node_pvmstate state)
 
   (** [mutate input] corrupts the payload of [input] for testing purposes. *)

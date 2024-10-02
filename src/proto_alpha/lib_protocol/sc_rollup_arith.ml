@@ -999,6 +999,9 @@ module Make (Context : Sc_rollup_PVM_sig.Generic_pvm_context_sig) :
         return PS.(Needs_reveal Reveal_metadata)
     | Waiting_for_reveal (Request_dal_page page) ->
         return PS.(Needs_reveal (Request_dal_page page))
+    | Waiting_for_reveal (Request_adal_page _) ->
+        (* ADAL: not supported for PVM Arith *)
+        assert false
     | Waiting_for_reveal Reveal_dal_parameters ->
         return PS.(Needs_reveal Reveal_dal_parameters)
     | Halted | Parsing | Evaluating -> return PS.No_input_required
@@ -1144,6 +1147,9 @@ module Make (Context : Sc_rollup_PVM_sig.Generic_pvm_context_sig) :
                distinct states if we don't want this to happen. *)
             let* () = Required_reveal.set None in
             Status.set Waiting_for_input_message
+        | _, Some (Request_adal_page _) ->
+            (* ADAL: not supported. *)
+            assert false
 
   let set_inbox_message_monadic {PS.inbox_level; message_counter; payload} =
     let open Monad.Syntax in
@@ -1609,7 +1615,11 @@ module Make (Context : Sc_rollup_PVM_sig.Generic_pvm_context_sig) :
           error
             "Invalid set_input: expecting a dal page reveal, got an inbox \
              message or a raw data reveal."
+      | PS.Needs_reveal (PS.Request_adal_page _), _ ->
+          (* ADAL: not supported. *)
+          assert false
     in
+
     return (state, request)
 
   type error += Arith_proof_verification_failed
