@@ -613,7 +613,7 @@ let jobs pipeline_type =
         (* Stops on first error for easier detection of problems in
            the log and to reduce time to merge of other MRs further
            down the merge train. *)
-        ["dune build @check -j 8 --stop-on-first-error"]
+        ["dune build @check -j 4 --stop-on-first-error"]
       |> enable_cargo_cache |> enable_sccache |> enable_dune_cache
     in
     let build_octez_source =
