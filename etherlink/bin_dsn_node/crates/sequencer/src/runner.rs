@@ -21,6 +21,7 @@ use threshold_encryption::{
     encrypted_payload::EncryptedPayload,
     key_shares::{PublicKeyShare, SecretKeyShare},
 };
+use tokio::sync::Mutex;
 use tokio::{
     sync::{broadcast, mpsc},
     time::Instant,
@@ -217,7 +218,7 @@ impl SequencerRunner {
                     // debug!("Received proposal {proposal:?}");
 
                     let now = Instant::now();
-                     let time_for_crypto  = Arc::new(Duration::from_millis(0));
+                     let time_for_crypto  = Arc::new(Mutex::new(Duration::from_millis(0)));
                     let output_proposal:Proposal = if proposal.current_blueprint_number == 1 {
                         proposal
                     }
@@ -244,7 +245,7 @@ impl SequencerRunner {
 
                                 let dsh_list = verify_attested_blueprint(&attested_blueprint, &proposal, PublicKeyShare::new(keyholder.authority, share_g1, share_g2.into()) ).await;
                                 let time_elasped = Instant::now() - now;
-                                let time_for_crypto = time_elasped;
+                                *time_for_crypto.lock().await = time_elasped;
 
                             println!("Time spent for crypto individual: {:?}", time_elasped);
                                 Some ((attested_blueprint, dsh_list))
@@ -279,12 +280,13 @@ impl SequencerRunner {
                 };
                 let time_elapsed = Instant::now() - now;
 
-                println!("Time spent for crypto: {:?}", time_elapsed);
+                println!("Time elapsed: {:?}", time_elapsed);
+                println!("Time spent for crypto: {:?}", *time_for_crypto);
 
                     if let Err(_) = self.tx_blueprints.send(Preblock(output_proposal)) {
                         warn!("Cannot broadcast blueprint: is the sequencer shutting down?")
                     };
-                    tokio::time::sleep(self.config.min_block_time-time_elapsed+*time_for_crypto).await;
+                    tokio::time::sleep(self.config.min_block_time-time_elapsed+*time_for_crypto.lock().await).await;
                 },
                 _ = self.rx_shutdown.recv() => {
                     return Ok(())
