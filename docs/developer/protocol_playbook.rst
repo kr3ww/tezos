@@ -389,6 +389,35 @@ network. (For example, the Babylon net was deactivated one month after
 Carthage went live on the main network.) This deactivation has been already
 announced one month before activation (see above).
 
+Community proposals
+-------------------
+
+This document serves as a Core Developers' playbook. In this context, Community
+proposals refer to Protocol Proposals submitted by other members of the Tezos
+community. Here, we focus on how Core Developers may participate in their
+testing, review, and, if necessary, overall adoption.
+
+While the development process is led by the community members proposing it, Core
+Developers may offer support when needed. Additionally, Core Developers are
+committed to maintaining the safety and security of the protocol. To ensure
+this:
+
+- Once a community proposal passes the `Proposal Period <../alpha/voting>`_,
+  Core Developers will prepare and produce an Octez release candidate for
+  testing. They also aim to include the proposal in the ``tezos/tezos``
+  repository, provided its license allows. Core Developers may modify parts of
+  the proposal to meet code quality standards and to ensure protocol safety and
+  security. This may involve a protocol rehash and a UAPO in the release
+  candidate.
+
+- From there, Core Developers will review and test the proposal, providing
+  technical feedback to the community before the Promotion Period.
+
+Since community proposals can be submitted at any time and may vary in
+complexity, Core Developers will strive to support them as much as possible.
+However, a full review before the Promotion Period cannot always be guaranteed,
+and community proposals may not fully adhere to the Core Developers' safety
+standards.
 
 Issues and mitigations
 ----------------------
