@@ -2,9 +2,8 @@
 //
 // SPDX-License-Identifier: MITxw
 
-use core::time;
 use std::ops::Mul;
-use std::{collections::BTreeMap, time::Duration};
+use std::{collections::BTreeMap, sync::Arc};
 
 use blstrs::{G1Affine, G2Affine, G2Projective};
 use dsn_core::types::{DelayedTransactionHash, Preblock, Proposal};
@@ -32,6 +31,8 @@ use crate::{
     config::SequencerConfig, error::SequencerError, mock_keyholder_network::MockKeyholder,
     sequencer_blueprint::SequencerBlueprint,
 };
+
+use tokio::time::Duration;
 
 use futures::future::join_all;
 
@@ -216,13 +217,20 @@ impl SequencerRunner {
                     // debug!("Received proposal {proposal:?}");
 
                     let now = Instant::now();
+                     let time_for_crypto  = Arc::new(Duration::from_millis(0));
                     let output_proposal:Proposal = if proposal.current_blueprint_number == 1 {
                         proposal
                     }
 
+
                     else {
 
-                    let attested_blueprint_task = mock_key_holder_list.iter().map(|keyholder| async {
+                    let attested_blueprint_task = mock_key_holder_list.iter().map(|keyholder|
+                        {let time_for_crypto = Arc::clone(&time_for_crypto);
+                            let proposal = proposal.clone();
+                            let private_key_shares = private_key_shares.clone();
+                            let public_key_shares = public_key_shares.clone();
+                            async move {
 
                         match keyholder.provide_decryption_share(&proposal).await {
                             None => None,
@@ -236,10 +244,12 @@ impl SequencerRunner {
 
                                 let dsh_list = verify_attested_blueprint(&attested_blueprint, &proposal, PublicKeyShare::new(keyholder.authority, share_g1, share_g2.into()) ).await;
                                 let time_elasped = Instant::now() - now;
+                                let time_for_crypto = time_elasped;
 
                             println!("Time spent for crypto individual: {:?}", time_elasped);
                                 Some ((attested_blueprint, dsh_list))
                             }
+                    }
                         }
 
 
@@ -274,20 +284,7 @@ impl SequencerRunner {
                     if let Err(_) = self.tx_blueprints.send(Preblock(output_proposal)) {
                         warn!("Cannot broadcast blueprint: is the sequencer shutting down?")
                     };
-                    let time_elapsed = Instant::now() - now;
-
-                    println!("Time spent for crypto2: {:?}", time_elapsed);
-                    if time_elapsed >= Duration::from_millis(100) {
-                        println!("yay");
-                        tokio::time::sleep(Duration::from_millis(210)-time_elapsed).await;
-                    } else {
-                        println!("nnnay");
-                        tokio::time::sleep(Duration::from_millis(300)).await;
-                    }
-
-                    let time_elapsed2 = Instant::now() - now;
-
-                    println!("Time runner: {:?}", time_elapsed2);
+                    tokio::time::sleep(self.config.min_block_time-time_elapsed+*time_for_crypto).await;
                 },
                 _ = self.rx_shutdown.recv() => {
                     return Ok(())
