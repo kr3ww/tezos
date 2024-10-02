@@ -111,6 +111,7 @@ let execute ?(wasm_pvm_fallback = false) ?(profile = false)
       let inbox = match Seq.uncons inbox with Some (x, _) -> x | _ -> [] in
       let*! evm_state =
         Wasm_runtime.run
+          ~preimages_dir:config.config.preimage_directory
           ~entrypoint:wasm_entrypoint
           evm_state
           config.config.destination

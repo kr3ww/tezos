@@ -2206,6 +2206,7 @@ dependencies = [
 name = "octez-evm-node-wasm-runtime"
 version = "0.0.0-dev"
 dependencies = [
+ "hex",
  "ocaml",
  "ocaml-build",
  "wasmer",

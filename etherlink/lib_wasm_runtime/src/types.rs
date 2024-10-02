@@ -17,6 +17,7 @@ unsafe impl FromValue for EvmTree {
     }
 }
 
+#[derive(Clone)]
 pub struct OCamlString(Value);
 
 impl OCamlString {
@@ -82,7 +83,7 @@ unsafe impl FromValue for ContextHash {
     }
 }
 
-#[derive(PartialEq, Eq, PartialOrd, Clone, Ord)]
+#[derive(PartialEq, Eq, PartialOrd, Clone, Ord, Copy)]
 pub struct SmartRollupAddress([u8; 20]);
 
 impl SmartRollupAddress {

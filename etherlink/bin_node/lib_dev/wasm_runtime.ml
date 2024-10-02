@@ -37,12 +37,14 @@ end = struct
   let wrap inbox = (sol :: ipl :: inbox) @ [eol]
 end
 
-let run ~entrypoint tree rollup_address inbox : Irmin_context.tree Lwt.t =
+let run ~preimages_dir ~entrypoint tree rollup_address inbox :
+    Irmin_context.tree Lwt.t =
   Lwt_preemptive.detach
     (fun () ->
       Evm_node_wasm_runtime.wasm_runtime_run
+        ~preimages_dir
+        ~entrypoint
         static_context
-        entrypoint
         tree
         (Tezos_crypto.Hashed.Smart_rollup_address.to_bytes rollup_address)
         0l

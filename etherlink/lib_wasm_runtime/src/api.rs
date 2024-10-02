@@ -2,7 +2,7 @@
 
 use crate::{
     bindings,
-    runtime::Runtime,
+    runtime::{InputsBuffer, RunStatus, Runtime},
     types::{ContextHash, EvmTree, OCamlString, SmartRollupAddress},
 };
 use ocaml::{Error, List, Pointer, Value};
@@ -96,29 +96,37 @@ pub fn wasm_runtime_new_context() -> Pointer<Context> {
 
 #[ocaml::func]
 #[ocaml::sig(
-    "context -> string -> Irmin_context.tree -> bytes -> int32 -> string list ->  Irmin_context.tree"
+    "context -> string -> string -> Irmin_context.tree -> bytes -> int32 -> string list ->  Irmin_context.tree"
 )]
 pub fn wasm_runtime_run(
     mut ctxt: Pointer<Context>,
+    preimages_dir: OCamlString,
     entrypoint: OCamlString,
-    tree: EvmTree,
+    mut tree: EvmTree,
     rollup_address: SmartRollupAddress,
     level: u32,
     inputs: List<OCamlString>,
 ) -> Result<EvmTree, Error> {
     let ctxt = ctxt.as_mut();
+    let mut inputs_buffer = InputsBuffer::new(level, inputs.into_vec());
 
-    let kernel = unsafe { ctxt.kernels_cache.load(&ctxt.engine, &tree)? };
-    let mut runtime = Runtime::new(
-        &ctxt.engine,
-        kernel,
-        &tree,
-        rollup_address,
-        level,
-        inputs.into_vec(),
-    )?;
+    loop {
+        let kernel = unsafe { ctxt.kernels_cache.load(&ctxt.engine, &tree)? };
+        let mut runtime = Runtime::new(
+            &ctxt.engine,
+            kernel,
+            &tree,
+            rollup_address,
+            inputs_buffer,
+            preimages_dir.clone(),
+        )?;
 
-    runtime.run(entrypoint.as_str())?;
-
-    Ok(runtime.done())
+        match runtime.run(entrypoint.as_str())? {
+            RunStatus::Done(evm_tree) => return Ok(evm_tree),
+            RunStatus::PendingKernelUpgrade(new_tree, remaining_inputs) => {
+                tree = new_tree;
+                inputs_buffer = remaining_inputs;
+            }
+        }
+    }
 }

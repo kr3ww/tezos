@@ -1,3 +1,5 @@
+use std::{fs, path::PathBuf};
+
 use crate::bindings::{self, BindingsError};
 
 use super::env::Env;
@@ -361,13 +363,34 @@ fn reveal_metadata(
 }
 
 fn reveal_preimage(
-    _env: FunctionEnvMut<Env>,
-    _hash_addr: u32,
-    _hash_size: u32,
-    _dst_ptr: u32,
-    _max_bytes: u32,
+    mut env: FunctionEnvMut<Env>,
+    hash_ptr: u32,
+    hash_len: u32,
+    dst_ptr: u32,
+    max_bytes: u32,
 ) -> Result<i32, RuntimeError> {
-    todo!("reveal_preimage")
+    let (runtime_env, store) = env.data_and_store_mut();
+    let memory = runtime_env.memory();
+    let memory_view = memory.view(&store);
+
+    let hash = hex::encode(read_from_memory(&memory_view, hash_ptr, hash_len)?);
+
+    let mut path = PathBuf::from(runtime_env.preimages_dir());
+    path.push(&hash);
+
+    let res = fs::read(path).map_err(|io_err| {
+        RuntimeError::new(format!(
+            "error when trying to load preimage {}: {}",
+            hash, io_err
+        ))
+    })?;
+
+    let to_write = std::cmp::min(res.len(), max_bytes as usize);
+    memory_view.write(dst_ptr as u64, &res[..to_write])?;
+
+    runtime_env.request_kernel_reload();
+
+    Ok(res.len() as i32)
 }
 
 fn reveal(

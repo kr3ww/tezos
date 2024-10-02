@@ -4,6 +4,7 @@ use wasmer::Memory;
 
 use crate::types::{EvmTree, OCamlString, SmartRollupAddress};
 
+#[derive(Clone)]
 pub struct InputsBuffer {
     inputs: VecDeque<Vec<u8>>,
     level: u32,
@@ -46,6 +47,8 @@ pub struct Env {
     inputs_buffer: InputsBuffer,
     tree: EvmTree,
     rollup_address: SmartRollupAddress,
+    needs_kernel_reload: bool,
+    preimages_dir: OCamlString,
 }
 
 // `Env` implementing `Send` is a requirement from Wasmer to wrap it in a `FunctionEnv`.
@@ -68,15 +71,29 @@ impl Env {
     pub fn new(
         tree: &EvmTree,
         rollup_address: SmartRollupAddress,
-        level: u32,
-        inputs: Vec<OCamlString>,
+        inputs_buffer: InputsBuffer,
+        preimages_dir: OCamlString,
     ) -> Self {
         Env {
             memory: None,
-            inputs_buffer: InputsBuffer::new(level, inputs),
+            inputs_buffer,
             tree: tree.clone(),
             rollup_address,
+            needs_kernel_reload: false,
+            preimages_dir,
         }
+    }
+
+    pub fn preimages_dir(&self) -> &str {
+        self.preimages_dir.as_str()
+    }
+
+    pub fn request_kernel_reload(&mut self) {
+        self.needs_kernel_reload = true;
+    }
+
+    pub fn needs_request_kernel(&self) -> bool {
+        self.needs_kernel_reload
     }
 
     pub fn rollup_address(&self) -> &SmartRollupAddress {
@@ -105,5 +122,9 @@ impl Env {
 
     pub fn next_input(&mut self) -> Option<Input> {
         self.inputs_buffer.next_input()
+    }
+
+    pub fn inputs_buffer(&self) -> &InputsBuffer {
+        &self.inputs_buffer
     }
 }

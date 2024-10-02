@@ -6,9 +6,14 @@ use crate::{
     bindings,
     types::{EvmTree, OCamlString, SmartRollupAddress},
 };
-pub use env::Env;
+pub use env::{Env, InputsBuffer};
 use ocaml::Error;
 use wasmer::{Engine, FromToNativeWasmType, FunctionEnv, Instance, Store, TypedFunction};
+
+pub enum RunStatus {
+    Done(EvmTree),
+    PendingKernelUpgrade(EvmTree, InputsBuffer),
+}
 
 pub struct Runtime {
     store: Store,
@@ -22,11 +27,11 @@ impl Runtime {
         kernel: &Kernel,
         tree: &EvmTree,
         rollup_address: SmartRollupAddress,
-        level: u32,
-        inputs: Vec<OCamlString>,
+        inputs_buffer: InputsBuffer,
+        preimages_dir: OCamlString,
     ) -> Result<Self, Error> {
         let mut store = Store::new(engine.clone());
-        let engine_env = Env::new(tree, rollup_address, level, inputs);
+        let engine_env = Env::new(tree, rollup_address, inputs_buffer, preimages_dir);
         let env = FunctionEnv::new(&mut store, engine_env);
         let imports = host_funcs::imports(&mut store, &env);
         let instance = Instance::new(&mut store, kernel.as_ref(), &imports)?;
@@ -64,7 +69,11 @@ impl Runtime {
         Ok(())
     }
 
-    pub fn run(&mut self, entrypoint: &str) -> Result<(), Error> {
+    fn needs_kernel_reload(&self) -> bool {
+        self.env.as_ref(self.store()).needs_request_kernel()
+    }
+
+    pub fn run(&mut self, entrypoint: &str) -> Result<RunStatus, Error> {
         let kernel_run = self.instance.exports.get_function(entrypoint)?.clone();
 
         // If the initial state was computed by the WASM PVM, then the reboot flag is set (because
@@ -82,17 +91,24 @@ impl Runtime {
 
         loop {
             let _result = kernel_run.call(self.store_mut(), &[])?;
+
+            if self.needs_kernel_reload() {
+                let env = self.env.as_ref(self.store());
+                return Ok(RunStatus::PendingKernelUpgrade(
+                    env.tree().clone(),
+                    env.inputs_buffer().clone(),
+                ));
+            }
+
             if !self.reboot_requested()? {
                 // We do that to be compatible with the WASM PVM, which creates it in the collect
                 // stage.
                 self.create_reboot_flag()?;
-                return Ok(());
+
+                let env = self.env.as_ref(self.store());
+                return Ok(RunStatus::Done(env.tree().clone()));
             }
         }
-    }
-
-    pub fn done(self) -> EvmTree {
-        self.env.as_ref(self.store()).tree().clone()
     }
 
     // TODO: This will become useful when we start implementing ad-hoc functions that don’t need to
