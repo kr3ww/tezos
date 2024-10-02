@@ -7664,6 +7664,55 @@ let test_threshold_ecnryption_benchmark =
   in
   let* () = Lwt_io.printf "done@." in
 
+  (*let* _ =
+    Lwt_list.iteri_p
+      (fun i (wallet : Cast.wallet) ->
+        let time_before = Sys.time () in
+        let* () = Lwt_io.printf "before send_many_transactions@." in
+
+        let* _ = send_many_transactions i wallet in
+        let* () = Lwt_io.printf "after send_many_transactions@." in
+
+        let time_after = Sys.time () in
+        let* _ =
+          Lwt_io.printf "Elapsed time is: %f@.\n" (time_after -. time_before)
+        in
+        Lwt.return_unit)
+      wallets
+  in
+  let* _ =
+    Lwt_list.iteri_p
+      (fun i (wallet : Cast.wallet) ->
+        let time_before = Sys.time () in
+        let* () = Lwt_io.printf "before send_many_transactions@." in
+
+        let* _ = send_many_transactions i wallet in
+        let* () = Lwt_io.printf "after send_many_transactions@." in
+
+        let time_after = Sys.time () in
+        let* _ =
+          Lwt_io.printf "Elapsed time is: %f@.\n" (time_after -. time_before)
+        in
+        Lwt.return_unit)
+      wallets
+  in
+  let* _ =
+    Lwt_list.iteri_p
+      (fun i (wallet : Cast.wallet) ->
+        let time_before = Sys.time () in
+        let* () = Lwt_io.printf "before send_many_transactions@." in
+
+        let* _ = send_many_transactions i wallet in
+        let* () = Lwt_io.printf "after send_many_transactions@." in
+
+        let time_after = Sys.time () in
+        let* _ =
+          Lwt_io.printf "Elapsed time is: %f@.\n" (time_after -. time_before)
+        in
+        Lwt.return_unit)
+      wallets
+  in*)
+
   (* let time_after = Unix.gettimeofday () in
 
      let _ = Format.printf "Elapsed time: %f" (time_after -. time_before) in *)

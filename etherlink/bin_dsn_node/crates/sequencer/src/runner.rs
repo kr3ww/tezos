@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MITxw
 
+use core::time;
 use std::ops::Mul;
 use std::{collections::BTreeMap, time::Duration};
 
@@ -278,10 +279,10 @@ impl SequencerRunner {
                     println!("Time spent for crypto2: {:?}", time_elapsed);
                     if time_elapsed >= Duration::from_millis(100) {
                         println!("yay");
-                        //tokio::time::sleep(Duration::from_millis(10)).await;
+                        tokio::time::sleep(Duration::from_millis(210)-time_elapsed).await;
                     } else {
                         println!("nnnay");
-                        tokio::time::sleep(Duration::from_millis(200)).await;
+                        tokio::time::sleep(Duration::from_millis(300)).await;
                     }
 
                     let time_elapsed2 = Instant::now() - now;
