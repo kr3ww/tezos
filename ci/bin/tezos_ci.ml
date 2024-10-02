@@ -139,6 +139,15 @@ module Pipeline = struct
     jobs : tezos_job list;
   }
 
+  type scheduled_pipeline = {
+    name : string;
+    description : string;
+    variables : Gitlab_ci.Types.variables option;
+    auto_cancel : Gitlab_ci.Types.auto_cancel option;
+    jobs : tezos_job list;
+    cron : string;
+  }
+
   type child_pipeline = {
     name : string;
     description : string;
@@ -146,21 +155,33 @@ module Pipeline = struct
     jobs : tezos_job list;
   }
 
-  type t = Pipeline of pipeline | Child_pipeline of child_pipeline
+  type t =
+    | Pipeline of pipeline
+    | Scheduled_pipeline of scheduled_pipeline
+    | Child_pipeline of child_pipeline
 
   let pipelines : t list ref = ref []
 
-  let name = function Pipeline {name; _} | Child_pipeline {name; _} -> name
+  let name = function
+    | Pipeline {name; _}
+    | Scheduled_pipeline {name; _}
+    | Child_pipeline {name; _} ->
+        name
 
   let description = function
-    | Pipeline {description; _} | Child_pipeline {description; _} -> description
+    | Pipeline {description; _}
+    | Scheduled_pipeline {description; _}
+    | Child_pipeline {description; _} ->
+        description
 
   let jobs = function
     | Child_pipeline {jobs; _} -> jobs
+    | Scheduled_pipeline {jobs; _} -> jobs
     | Pipeline {jobs; _} -> jobs
 
   let set_jobs jobs = function
     | Child_pipeline pl -> Child_pipeline {pl with jobs}
+    | Scheduled_pipeline pl -> Scheduled_pipeline {pl with jobs}
     | Pipeline pl -> Pipeline {pl with jobs}
 
   let path : name:string -> string =
@@ -177,6 +198,11 @@ module Pipeline = struct
   let register ?variables ?auto_cancel ~description ~jobs name if_ =
     register_raw
       (Pipeline {variables; if_; name; jobs; auto_cancel; description})
+
+  let register_scheduled ?variables ?auto_cancel ~description ~cron ~jobs name =
+    register_raw
+      (Scheduled_pipeline
+         {variables; name; jobs; auto_cancel; description; cron})
 
   let register_child ?auto_cancel ~description ~jobs name =
     let child_pipeline = {name; jobs; auto_cancel; description} in
@@ -340,31 +366,28 @@ module Pipeline = struct
      rules and includes. Used by the function [write]. *)
   let workflow_includes () :
       Gitlab_ci.Types.workflow * Gitlab_ci.Types.include_ list =
-    let workflow_rule_of_pipeline = function
-      | {name; if_; variables; auto_cancel; _} ->
-          (* Add [PIPELINE_TYPE] to the variables of the workflow
-             rules, so that it can be added to the pipeline [name] *)
-          let variables =
-            ("PIPELINE_TYPE", name) :: Option.value ~default:[] variables
-          in
-          workflow_rule ?auto_cancel ~if_ ~variables ~when_:Always ()
-    in
-    let include_of_pipeline = function
-      | {name; if_; _} ->
-          (* Note that variables associated to the pipeline are not
-             set in the include rule, they are set in the workflow
-             rule *)
-          let rule = include_rule ~if_ ~when_:Always () in
-          Gitlab_ci.Types.{local = path ~name; rules = [rule]}
-    in
-    let pipelines =
-      all ()
-      |> List.filter_map (function
-             | Pipeline pipeline -> Some pipeline
-             | Child_pipeline _ -> None)
+    let pipelines = all () in
+    let scheduled_if name =
+      Gitlab_ci.If.(Rules.scheduled && var "TZ_SCHEDULE_KIND" == str name)
     in
     let workflow =
-      let rules = List.map workflow_rule_of_pipeline pipelines in
+      let rules =
+        (* Add [PIPELINE_TYPE] to the variables of the workflow
+           rules, so that it can be added to the pipeline [name] *)
+        Fun.flip List.filter_map pipelines @@ function
+        | Pipeline {name; if_; variables; auto_cancel; _} ->
+            let variables =
+              ("PIPELINE_TYPE", name) :: Option.value ~default:[] variables
+            in
+            Some (workflow_rule ?auto_cancel ~if_ ~variables ~when_:Always ())
+        | Scheduled_pipeline {name; variables; auto_cancel; _} ->
+            let variables =
+              ("PIPELINE_TYPE", name) :: Option.value ~default:[] variables
+            in
+            let if_ = scheduled_if name in
+            Some (workflow_rule ?auto_cancel ~if_ ~variables ~when_:Always ())
+        | Child_pipeline _ -> None
+      in
       Gitlab_ci.Types.
         {
           rules;
@@ -372,7 +395,20 @@ module Pipeline = struct
           auto_cancel = None;
         }
     in
-    let includes = List.map include_of_pipeline pipelines in
+    let includes =
+      (* Note that variables associated to the pipeline are not
+         set in the include rule, they are set in the workflow
+         rule *)
+      Fun.flip List.filter_map pipelines @@ function
+      | Pipeline {name; if_; _} ->
+          let rule = include_rule ~if_ ~when_:Always () in
+          Some Gitlab_ci.Types.{local = path ~name; rules = [rule]}
+      | Scheduled_pipeline {name; _} ->
+          let if_ = scheduled_if name in
+          let rule = include_rule ~if_ ~when_:Always () in
+          Some Gitlab_ci.Types.{local = path ~name; rules = [rule]}
+      | Child_pipeline _ -> None
+    in
     (workflow, includes)
 
   let write ?default ?variables ~filename () =
@@ -414,6 +450,7 @@ module Pipeline = struct
       let prepend_config =
         (match pipeline with
         | Pipeline _ -> []
+        | Scheduled_pipeline _ -> []
         | Child_pipeline _ ->
             Gitlab_ci.Types.
               [

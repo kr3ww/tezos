@@ -259,10 +259,9 @@ let () =
    with [with_interruptible]. *)
 let () =
   let open Pipeline in
-  let open Rules in
-  register
+  register_scheduled
     "schedule_extended_test"
-    schedule_extended_tests
+    ~cron:"ok"
     ~jobs:
       (Code_verification.jobs Schedule_extended_test
       |> List.map (with_interruptible false))
@@ -273,9 +272,9 @@ let () =
        pipelines run only subset of all jobs depending on files modified by \
        the MR. This \"safety net\"-pipeline ensures that all jobs run at least \
        daily." ;
-  register
+  register_scheduled
     "schedule_extended_rpc_test"
-    schedule_extended_rpc_tests
+    ~cron:"ok"
     ~jobs:
       (Custom_extended_test_pipeline.jobs |> List.map (with_interruptible false))
     ~description:
@@ -283,9 +282,9 @@ let () =
        'master'.\n\n\
        This scheduled pipeline exercices the full tezt tests suites, but with \
        Octez nodes configured to use external RPC servers." ;
-  register
+  register_scheduled
     "schedule_extended_validation_test"
-    schedule_extended_validation_tests
+    ~cron:"ok"
     ~jobs:
       (Custom_extended_test_pipeline.jobs |> List.map (with_interruptible false))
     ~description:

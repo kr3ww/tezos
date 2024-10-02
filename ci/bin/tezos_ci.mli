@@ -100,6 +100,21 @@ module Pipeline : sig
     Gitlab_ci.If.t ->
     unit
 
+  (** Register a scheduled pipeline.
+
+      [register ~description ?variables name rule] will register a
+      scheduled pipeline [name]. TODO: describe [cron].
+
+      See {!register} for [variables], [auto_cancel], [description] and [jobs]. *)
+  val register_scheduled :
+    ?variables:Gitlab_ci.Types.variables ->
+    ?auto_cancel:Gitlab_ci.Types.auto_cancel ->
+    description:string ->
+    cron:string ->
+    jobs:tezos_job list ->
+    string ->
+    unit
+
   (** A child pipeline.
 
       See {!register_child} and {!trigger_job} for more information. *)
