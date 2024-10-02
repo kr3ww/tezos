@@ -6671,7 +6671,7 @@ let test_threshold_ecnryption_benchmark =
   (* Ensure the observer node has a correctly initialized local state. *)
   let* () = Evm_node.wait_for_blueprint_applied ~timeout:50.0 observer_node 1 in
 
-  let number_of_senders = 10 in
+  let number_of_senders = 5 in
   let transaction_per_sender = 1 in
 
   let* wallets = Cast.gen_wallets ~number:number_of_senders () in
@@ -6721,8 +6721,13 @@ let test_threshold_ecnryption_benchmark =
   in
 
   let* () = Lwt_io.printf "spawned observers@." in
-
-  let* () = Lwt_unix.sleep 2. in
+  let* () = Lwt_unix.sleep 10. in
+  (*let* () =
+    Lwt.join
+      (List.map
+         (fun n -> Evm_node.wait_for_blueprint_applied n 2)
+         (sequencer_node :: List.map fst observers))
+  in*)
 
   (* fund bundlers *)
   let is_running_threshold_encryption =
@@ -6768,73 +6773,57 @@ let test_threshold_ecnryption_benchmark =
 
   let* () = Lwt_io.printf "starting issuing transactions@." in
 
-  (* let time_before = Unix.gettimeofday () in *)
-  let* _ =
+  let _ =
     Lwt_list.iteri_p
-      (fun i (wallet : Cast.wallet) ->
-        let time_before = Sys.time () in
-        let* () = Lwt_io.printf "before send_many_transactions@." in
-
-        let* _ = send_many_transactions i wallet in
-        let* () = Lwt_io.printf "after send_many_transactions@." in
-
-        let time_after = Sys.time () in
-        let* _ =
-          Lwt_io.printf "Elapsed time is: %f@.\n" (time_after -. time_before)
-        in
-        Lwt.return_unit)
+      (fun i (wallet : Cast.wallet) -> send_many_transactions i wallet)
       wallets
   in
-  let* () = Lwt_io.printf "done@." in
 
+  let* () = Lwt_unix.sleep 0.5 in
+  let _ =
+    Lwt_list.iteri_p
+      (fun i (wallet : Cast.wallet) -> send_many_transactions i wallet)
+      wallets
+  in
+
+  let* () = Lwt_unix.sleep 0.5 in
+  let* _ =
+    Lwt_list.iteri_p
+      (fun i (wallet : Cast.wallet) -> send_many_transactions i wallet)
+      wallets
+  in
   (*let* _ =
-    Lwt_list.iteri_p
-      (fun i (wallet : Cast.wallet) ->
-        let time_before = Sys.time () in
-        let* () = Lwt_io.printf "before send_many_transactions@." in
+      Lwt_list.iteri_p
+        (fun i (wallet : Cast.wallet) ->
+          let time_before = Sys.time () in
+          let* () = Lwt_io.printf "before send_many_transactions@." in
 
-        let* _ = send_many_transactions i wallet in
-        let* () = Lwt_io.printf "after send_many_transactions@." in
+          let* _ = send_many_transactions i wallet in
+          let* () = Lwt_io.printf "after send_many_transactions@." in
 
-        let time_after = Sys.time () in
-        let* _ =
-          Lwt_io.printf "Elapsed time is: %f@.\n" (time_after -. time_before)
-        in
-        Lwt.return_unit)
-      wallets
-  in
-  let* _ =
-    Lwt_list.iteri_p
-      (fun i (wallet : Cast.wallet) ->
-        let time_before = Sys.time () in
-        let* () = Lwt_io.printf "before send_many_transactions@." in
+          let time_after = Sys.time () in
+          let* _ =
+            Lwt_io.printf "Elapsed time is: %f@.\n" (time_after -. time_before)
+          in
+          Lwt.return_unit)
+        wallets
+    in
+    let* _ =
+      Lwt_list.iteri_p
+        (fun i (wallet : Cast.wallet) ->
+          let time_before = Sys.time () in
+          let* () = Lwt_io.printf "before send_many_transactions@." in
 
-        let* _ = send_many_transactions i wallet in
-        let* () = Lwt_io.printf "after send_many_transactions@." in
+          let* _ = send_many_transactions i wallet in
+          let* () = Lwt_io.printf "after send_many_transactions@." in
 
-        let time_after = Sys.time () in
-        let* _ =
-          Lwt_io.printf "Elapsed time is: %f@.\n" (time_after -. time_before)
-        in
-        Lwt.return_unit)
-      wallets
-  in
-  let* _ =
-    Lwt_list.iteri_p
-      (fun i (wallet : Cast.wallet) ->
-        let time_before = Sys.time () in
-        let* () = Lwt_io.printf "before send_many_transactions@." in
-
-        let* _ = send_many_transactions i wallet in
-        let* () = Lwt_io.printf "after send_many_transactions@." in
-
-        let time_after = Sys.time () in
-        let* _ =
-          Lwt_io.printf "Elapsed time is: %f@.\n" (time_after -. time_before)
-        in
-        Lwt.return_unit)
-      wallets
-  in*)
+          let time_after = Sys.time () in
+          let* _ =
+            Lwt_io.printf "Elapsed time is: %f@.\n" (time_after -. time_before)
+          in
+          Lwt.return_unit)
+        wallets
+    in*)
 
   (* let time_after = Unix.gettimeofday () in
 

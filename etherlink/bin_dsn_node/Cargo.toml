@@ -92,6 +92,7 @@ dsn-core = { path = "crates/core" }
 dsn-rpc = { path = "crates/rpc" }
 dsn-types = {path = "crates/types" }
 tezos_ethereum = {path = "../kernel_evm/ethereum"}
+rayon = "1.7"
 
 # Ethers
 ethers = { version = "2.0", features = ["legacy", "rustls"] }
