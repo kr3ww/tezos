@@ -26,6 +26,8 @@ depends: [
   "base" {= "v0.16.3"}
   "base-bigarray" {= "base"}
   "base-bytes" {= "base"}
+  "base-domains" {= "base"}
+  "base-nnp" {= "base"}
   "base-threads" {= "base"}
   "base-unix" {= "base"}
   "base64" {= "3.5.1"}
@@ -137,10 +139,10 @@ depends: [
   "mirage-crypto-rng-lwt" {= "0.11.3"}
   "mtime" {= "2.1.0"}
   "num" {= "1.5-1"}
-  "ocaml" {= "4.14.2"}
-  "ocaml-base-compiler" {= "4.14.2"}
-  "ocaml-compiler-libs" {= "v0.12.4"}
-  "ocaml-config" {= "2"}
+  "ocaml" {= "5.2.0"}
+  "ocaml-base-compiler" {= "5.2.0"}
+  "ocaml-compiler-libs" {= "v0.17.0"}
+  "ocaml-config" {= "3"}
   "ocaml-options-vanilla" {= "1"}
   "ocaml-syntax-shims" {= "1.0.0"}
   "ocaml-version" {= "3.6.9"}
@@ -204,7 +206,6 @@ depends: [
   "sexplib" {= "v0.16.0"}
   "sexplib0" {= "v0.16.0"}
   "sqlite3" {= "5.2.0"}
-  "stdcompat" {= "19"}
   "stdint" {= "0.7.2"}
   "stdio" {= "v0.16.0"}
   "stdlib-shims" {= "0.3.0"}
