@@ -261,7 +261,7 @@ let () =
   let open Pipeline in
   register_scheduled
     "schedule_extended_test"
-    ~cron:"ok"
+    ~cron:"0 4 * * *"
     ~jobs:
       (Code_verification.jobs Schedule_extended_test
       |> List.map (with_interruptible false))
@@ -274,7 +274,7 @@ let () =
        daily." ;
   register_scheduled
     "schedule_extended_rpc_test"
-    ~cron:"ok"
+    ~cron:"0 10 * * 2"
     ~jobs:
       (Custom_extended_test_pipeline.jobs |> List.map (with_interruptible false))
     ~description:
@@ -284,7 +284,7 @@ let () =
        Octez nodes configured to use external RPC servers." ;
   register_scheduled
     "schedule_extended_validation_test"
-    ~cron:"ok"
+    ~cron:"0 10 * * 3"
     ~jobs:
       (Custom_extended_test_pipeline.jobs |> List.map (with_interruptible false))
     ~description:
@@ -304,3 +304,7 @@ let () =
       Pipeline.write ~default ~variables ~filename () ;
       Tezos_ci.check_files ~remove_extra_files:Cli.config.remove_extra_files ()
   | List_pipelines -> Pipeline.list_pipelines ()
+  | Synchronize_scheduled_pipelines ->
+      Pipeline.synchronize_scheduled_pipelines ()
+  | Synchronize_scheduled_pipelines_dry_run ->
+      Pipeline.synchronize_scheduled_pipelines ~dry_run:true ()
