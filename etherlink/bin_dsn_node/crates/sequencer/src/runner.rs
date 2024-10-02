@@ -2,8 +2,8 @@
 //
 // SPDX-License-Identifier: MITxw
 
-use std::collections::BTreeMap;
 use std::ops::Mul;
+use std::{collections::BTreeMap, time::Duration};
 
 use blstrs::{G1Affine, G2Affine, G2Projective};
 use dsn_core::types::{DelayedTransactionHash, Preblock, Proposal};
@@ -226,6 +226,7 @@ impl SequencerRunner {
                         match keyholder.provide_decryption_share(&proposal).await {
                             None => None,
                             Some(attested_blueprint) => {
+                                let now = Instant::now();
                                 let share_g1 =  G1Affine::from_compressed(&public_key_shares[keyholder.authority as usize]).unwrap();
 
                                 let share = blstrs::Scalar::from_bytes_be(&hex::decode(private_key_shares[keyholder.authority as usize]).unwrap().try_into().unwrap()).unwrap();
@@ -233,7 +234,9 @@ impl SequencerRunner {
                                 let share_g2 =  G2Affine::generator().mul(share);
 
                                 let dsh_list = verify_attested_blueprint(&attested_blueprint, &proposal, PublicKeyShare::new(keyholder.authority, share_g1, share_g2.into()) ).await;
+                                let time_elasped = Instant::now() - now;
 
+                            println!("Time spent for crypto individual: {:?}", time_elasped);
                                 Some ((attested_blueprint, dsh_list))
                             }
                         }
@@ -246,11 +249,9 @@ impl SequencerRunner {
                     let attested_blueprint_dsh_list: Vec<Option<(AttestedBlueprint, Vec<DSH>)>> = join_all(attested_blueprint_task).await;
 
 
-                    let time_elasped = Instant::now() - now;
 
-                    println!("Time spent for crypto: {:?}", time_elasped);
 
-                    if attested_blueprint_dsh_list.clone().iter().any(|x| x.is_none()) {
+                   let proposal= if attested_blueprint_dsh_list.clone().iter().any(|x| x.is_none()) {
                         proposal
                     } else {
                         let attested_blueprint:Vec<AttestedBlueprint> = attested_blueprint_dsh_list.iter().map(|e| e.clone().unwrap().0).collect();
@@ -260,15 +261,32 @@ impl SequencerRunner {
                         let sequencer_blueprint = SequencerBlueprint::new(&proposal, attested_blueprint, dshs).unwrap();
 
                          sequencer_blueprint.get_output_proposal(&proposal)
-                    }
+                    };
 
+                    proposal
 
                 };
+                let time_elapsed = Instant::now() - now;
+
+                println!("Time spent for crypto: {:?}", time_elapsed);
 
                     if let Err(_) = self.tx_blueprints.send(Preblock(output_proposal)) {
                         warn!("Cannot broadcast blueprint: is the sequencer shutting down?")
                     };
-                    tokio::time::sleep(self.config.min_block_time).await;
+                    let time_elapsed = Instant::now() - now;
+
+                    println!("Time spent for crypto2: {:?}", time_elapsed);
+                    if time_elapsed >= Duration::from_millis(100) {
+                        println!("yay");
+                        //tokio::time::sleep(Duration::from_millis(10)).await;
+                    } else {
+                        println!("nnnay");
+                        tokio::time::sleep(Duration::from_millis(200)).await;
+                    }
+
+                    let time_elapsed2 = Instant::now() - now;
+
+                    println!("Time runner: {:?}", time_elapsed2);
                 },
                 _ = self.rx_shutdown.recv() => {
                     return Ok(())

@@ -30,7 +30,7 @@ pub struct Args {
 fn hex_to_bytes(hex_str: &str) -> Result<Vec<u8>, hex::FromHexError> {
     // Remove the "0x" prefix if it exists
     let stripped = hex_str.trim_start_matches("0x");
-    
+
     // Convert the hex string to bytes
     Vec::from_hex(stripped)
 }
@@ -58,7 +58,13 @@ pub async fn run(
     // Create a wallet from the private key
     let wallet: LocalWallet = ethereum_private_key.parse::<LocalWallet>().unwrap(); // TODO proper error handling
 
-    let ethereum_address = H160(hex_to_bytes(&ethereum_address).unwrap().as_slice().try_into().unwrap());
+    let ethereum_address = H160(
+        hex_to_bytes(&ethereum_address)
+            .unwrap()
+            .as_slice()
+            .try_into()
+            .unwrap(),
+    );
 
     info!("Using {:?} as Ethereum account", ethereum_address);
 

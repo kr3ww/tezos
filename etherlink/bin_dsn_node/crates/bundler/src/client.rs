@@ -12,6 +12,7 @@ use ethers::signers::LocalWallet;
 use ethers::signers::Signer;
 use ethers::types::{TransactionRequest, H160};
 use ethers::utils::rlp::{Decodable, Rlp, RlpStream};
+use tokio::time::Instant;
 use url::Url;
 
 use crate::error::BundlerError;
@@ -40,6 +41,7 @@ impl BundlerClient {
         &self,
         raw_transaction: &[u8],
     ) -> Result<[u8; 32], BundlerError<Provider<Http>, Wallet<SigningKey>>> {
+        let now = Instant::now();
         // TODO: send transaction requests to the bundler runner
         // Bundler runner will make sure the encrypted transaction is applied and re-send it
         // in case there's a problem with nonce or others.
@@ -69,12 +71,18 @@ impl BundlerClient {
         let tx_sig = self.wallet.sign_transaction(&tx.clone().into()).await?;
 
         let signed_tx_bytes = tx.rlp_signed(&tx_sig);
+
         // TODO do we need to prepend tx by EIP tx format?
         //const EIP1559_TX_ID: u8 = 2;
         //signed_tx_bytes.insert(0, EIP1559_TX_ID);
-        println!("encrypted tx {:?}", signed_tx_bytes.clone());
+        //println!("encrypted tx {:?} in {:?} secs", signed_tx_bytes.clone(), now.elapsed());
         let res = self.client.send_raw_transaction(signed_tx_bytes).await?;
-        
+        println!(
+            "encrypted tx {:?} in {:?}",
+            encrypted_payload.clone(),
+            now.elapsed()
+        );
+
         Ok(res.tx_hash().0)
     }
 }

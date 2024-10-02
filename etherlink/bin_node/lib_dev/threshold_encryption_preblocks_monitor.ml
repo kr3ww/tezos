@@ -7,6 +7,7 @@
 
 let rec wait_until_proposal_submitted () =
   let open Lwt_result_syntax in
+  let now = Sys.time () in
   let* proposal_submission_outcome =
     Threshold_encryption_proposals_handler.submit_next_proposal @@ Misc.now ()
   in
@@ -18,29 +19,49 @@ let rec wait_until_proposal_submitted () =
       (* The sequencer is not waiting to receive a preblock,
          but the request to send a proposal failed. It will wait a short
          period of time before retrying. *)
+      let*! () = Lwt_io.printf "x_pool_is_locked | Proposal_is_early\n@." in
       let*! () = Lwt_unix.sleep 0.5 in
       wait_until_proposal_submitted ()
   | Proposal_submitted ->
       (* The preblocks monitor is waiting to deliver a preblock
          received from the dsn node. In this case, there is no need
          to submit a new proposal. *)
+      let*! () = Lwt_io.printf "Submitted %f\n@." (Sys.time () -. now) in
       return_unit
 
 let loop_on_preblocks_stream preblocks_stream time_between_blocks =
   let open Lwt_result_syntax in
+  let time = ref 0. in
   let[@tailrec] rec go () =
-    let*! () = Lwt_io.printf "waiting for preblock" in
+    (*let*! () = Lwt_io.printf "waiting for preblock" in*)
+    let*! () =
+      Lwt_io.printf
+        "%f secs elapsed since unlock_next_proposal before stream.next\n"
+        (Sys.time () -. !time)
+    in
     let*! (preblock : Threshold_encryption_types.proposal) =
       Lwt_stream.next preblocks_stream
     in
-    let*! () = Lwt_io.printf "got preblock with %d txs\n" (List.length preblock.transactions) in
-    let*! () = Tezos_base.TzPervasives.List.iter_s
-      (fun tx ->
+    let*! () =
+      Lwt_io.printf
+        "%f secs elapsed since unlock_next_proposal after stream.next\n"
+        (Sys.time () -. !time)
+    in
+    (*let*! () =
         Lwt_io.printf
-          "Got tx %s \n@."
-          ( Hex.show @@ Hex.of_string @@ Threshold_encryption_types.Transaction.to_string tx))
-      preblock.transactions in
-    let*! () = Lwt_io.printf "\n" in
+          "got preblock with %d txs\n"
+          (List.length preblock.transactions)
+      in
+      let*! () =
+        Tezos_base.TzPervasives.List.iter_s
+          (fun tx ->
+            Lwt_io.printf
+              "Got tx %s \n@."
+              (Hex.show @@ Hex.of_string
+              @@ Threshold_encryption_types.Transaction.to_string tx))
+          preblock.transactions
+      in
+      let*! () = Lwt_io.printf "\n" in*)
     let*! () =
       Threshold_encryption_preblocks_monitor_events.received_preblock
         Threshold_encryption_types.(preblock.current_blueprint_number)
@@ -59,10 +80,18 @@ let loop_on_preblocks_stream preblocks_stream time_between_blocks =
           let* _n_tx =
             Threshold_encryption_block_producer.produce_block preblock
           in
+          let*! () =
+            Lwt_io.printf
+              "%f secs elapsed since unlock_next_proposal\n"
+              (Sys.time () -. !time)
+          in
+
           let* () =
             Threshold_encryption_proposals_handler.unlock_next_proposal ()
           in
-          wait_until_proposal_submitted ()
+          time := Sys.time () ;
+          let* () = wait_until_proposal_submitted () in
+          return_unit
     in
     (go [@tailcall]) ()
   in
