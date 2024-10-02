@@ -1814,7 +1814,7 @@ let list_solvers, list_models =
       setup_formatter
         Format.std_formatter
         (if Unix.isatty Unix.stdout then Ansi else Plain)
-        Short) ;
+        Terse) ;
   let result =
     Lwt_main.run
       (let open Lwt_result_syntax in
