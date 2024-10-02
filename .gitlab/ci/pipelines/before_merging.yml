@@ -57,6 +57,8 @@ datadog_pipeline_trace:
   - ls -alh /usr/local/bin/
   - echo $PATH
   - datadog-ci --version
+  - if [ -z "$DATADOG_API_KEY" ]; then echo "DATADOG_API_KEY not set" ; else echo
+    "DATADOG_API_KEY set"; fi
   - DATADOG_SITE=datadoghq.com datadog-ci tag --level pipeline --tags pipeline_type:$PIPELINE_TYPE
 
 docker:hadolint:
