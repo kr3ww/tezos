@@ -7599,12 +7599,13 @@ let test_threshold_ecnryption_benchmark =
 
   let* () = Lwt_io.printf "spawned observers@." in
   let* () = Lwt_unix.sleep 10. in
+
   (*let* () =
-    Lwt.join
-      (List.map
-         (fun n -> Evm_node.wait_for_blueprint_applied n 2)
-         (sequencer_node :: List.map fst observers))
-  in*)
+      Lwt.join
+        (List.map
+           (fun n -> Evm_node.wait_for_blueprint_applied n 2)
+           (sequencer_node :: List.map fst observers))
+    in*)
 
   (* fund bundlers *)
   let is_running_threshold_encryption =
@@ -7669,6 +7670,7 @@ let test_threshold_ecnryption_benchmark =
       (fun i (wallet : Cast.wallet) -> send_many_transactions i wallet)
       wallets
   in
+
   (*let* _ =
       Lwt_list.iteri_p
         (fun i (wallet : Cast.wallet) ->
