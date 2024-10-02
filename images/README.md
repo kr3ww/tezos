@@ -16,6 +16,8 @@ For more details on the contents and usage of each image, see below,
 in the header comment of each corresponding Dockerfile and in the
 `IMAGE/README.md` file when applicable.
 
+<--! BB why not put all images in ci/: `rust-toolchain` `jsonnet` `client-libs-dependencies -->
+
 ## Input hashes
 
 Images are rebuilt on-demand in the Tezos CI whenever one of their
@@ -191,3 +193,21 @@ The first command will create the set of CI images on the following naming schem
 
 The parameters to the second command instructs
 `create_docker_image.sh` to use these images as base images.
+
+
+### debug: create_images.sh
+
+(getopt from macos is not compatible with script, installing gnu-getopt with brew)
+
+
+
+gnu-getopt is keg-only, which means it was not symlinked into /opt/homebrew,
+because macOS provides BSD getopt.
+
+If you need to have gnu-getopt first in your PATH, run:
+  echo 'export PATH="/opt/homebrew/opt/gnu-getopt/bin:$PATH"' >> ~/.zshrc
+==> Summary
+🍺  /opt/homebrew/Cellar/gnu-getopt/2.40.2: 13 files, 223.9KB
+==> Running `brew cleanup gnu-getopt`...
+Disable this behaviour by setting HOMEBREW_NO_INSTALL_CLEANUP.
+Hide these hints with HOMEBREW_NO_ENV_HINTS (see `man brew`).
