@@ -318,7 +318,8 @@ let jobs pipeline_type =
           "ls -alh /usr/local/bin/";
           "echo $PATH";
           "datadog-ci --version";
-          "datadog-ci tag --level pipeline --tags pipeline_type:$PIPELINE_TYPE";
+          "DATADOG_SITE=datadoghq.com datadog-ci tag --level pipeline --tags \
+           pipeline_type:$PIPELINE_TYPE";
         ]
     in
     let job_sanity_ci : tezos_job =

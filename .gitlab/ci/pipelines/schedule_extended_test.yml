@@ -40,7 +40,7 @@ datadog_pipeline_trace:
   - ls -alh /usr/local/bin/
   - echo $PATH
   - datadog-ci --version
-  - datadog-ci tag --level pipeline --tags pipeline_type:$PIPELINE_TYPE
+  - DATADOG_SITE=datadoghq.com datadog-ci tag --level pipeline --tags pipeline_type:$PIPELINE_TYPE
 
 docker:hadolint:
   image: hadolint/hadolint:2.9.3-debian
