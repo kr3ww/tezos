@@ -13,7 +13,7 @@
 ## This script is also sourced in the Makefile, as such it should be compatible
 ## with both the make and sh syntax
 
-export ocaml_version=4.14.2
+export ocaml_version=5.2.0
 # Used for sanity check in Makefile.
 export opam_version_major=2
 # The recommended rust version should equal the version set in the
@@ -24,7 +24,7 @@ export recommended_node_version=18.18.2
 
 ## opam_repository is a commit hash of the public opam repository, i.e.
 ## https://github.com/ocaml/opam-repository
-export opam_repository_tag=0f4d0ee5b69b496a4e26f305891c31400f0b4b5f
+export opam_repository_tag=1b4da5019e5ea60af76c94aacc672a7e9659a832
 
 # SHA-256 hashes of the DAL SRSs, as used in 'scripts/install_dal_trusted_setup.sh' to verify
 # integrity of downloaded SRS.
