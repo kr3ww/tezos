@@ -747,17 +747,7 @@ ocaml-check:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: build
   tags:
-  - gcp
-  rules:
-  - changes:
-    - '**/*.ml'
-    - '**/*.mli'
-    - .gitlab-ci.yml
-    - .gitlab/**/*
-    - devtools/**/*
-    - src/**/*
-    - tezt/**/*
-    when: on_success
+  - gcp_dev
   needs:
   - job: oc.docker:ci:amd64
   - job: trigger
