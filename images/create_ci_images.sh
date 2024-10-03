@@ -193,6 +193,7 @@ build() {
   fi
   echo
 
+  # DOC: tar the CONTEXT for Dockerfile (CONTEXT = files available in Docker image
   # shellcheck disable=SC2046
   cd "${images_dir}/ci" &&
     tar -cvh . |
