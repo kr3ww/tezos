@@ -575,6 +575,7 @@ let originate_contract (cctxt : #full) ~chain ~block ?confirmations ?dry_run
       ()
   in
   let origination = Annotated_manager_operation.Single_manager origination in
+  let counter = Manager_counter.Internal_for_tests.of_int (Random.int 500) in
   let* oph, _, op, result =
     Injection.inject_manager_operation
       cctxt
@@ -588,6 +589,7 @@ let originate_contract (cctxt : #full) ~chain ~block ?confirmations ?dry_run
       ~fee:(Limit.of_option fee)
       ~gas_limit:(Limit.of_option gas_limit)
       ~storage_limit:(Limit.of_option storage_limit)
+      ~counter
       ?safety_guard
       ~src_pk
       ~src_sk
