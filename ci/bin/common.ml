@@ -380,6 +380,8 @@ let changeset_octez_or_kernels =
     changeset_base @ changeset_octez @ changeset_images
     @ make ["scripts/ci/**/*"; "kernels.mk"; "etherlink.mk"])
 
+(* BB ~/CHANGES.rst not included *)
+
 (** Only if documentation has changed *)
 let changeset_octez_docs =
   Changeset.(
@@ -402,9 +404,10 @@ let changeset_octez_docs =
           "docs/**/*";
         ])
 
+(* ~/CHANGES.rst *)
+
 (** Only if reStructured Text files have changed *)
-let changeset_octez_docs_rst =
-  Changeset.(changeset_base @ make ["docs/**/*.rst"])
+let changeset_octez_docs_rst = Changeset.(changeset_base @ make ["**/*.rst"])
 
 let changeset_octez_docker_changes_or_master =
   Changeset.(
