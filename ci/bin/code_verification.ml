@@ -313,6 +313,15 @@ let jobs pipeline_type =
         ~before_merging:(fun job_start -> Dependent [Job job_start])
         ~schedule_extended_test:(fun () -> Staged [])
     in
+    let job_datadog_pipeline_trace : tezos_job =
+      job
+        ~__POS__
+        ~name:"datadog_pipeline_trace"
+        ~image:Images.CI.build
+        ~stage
+        ~dependencies
+        ["datadog-ci tag --level pipeline --tags pipeline_type:$PIPELINE_TYPE"]
+    in
     let job_sanity_ci : tezos_job =
       job
         ~__POS__
@@ -486,6 +495,7 @@ let jobs pipeline_type =
       | Schedule_extended_test -> []
     in
     [
+      job_datadog_pipeline_trace;
       job_sanity_ci;
       job_docker_hadolint;
       job_oc_ocaml_fmt;
