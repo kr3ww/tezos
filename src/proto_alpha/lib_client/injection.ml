@@ -305,6 +305,8 @@ let simulate (type t) (cctxt : #Protocol_client_context.full) ~chain ~block
     {shell = {branch}; protocol_data = {contents; signature = None}}
   in
   let oph = Operation.hash op in
+  let oph_pp = Format.asprintf "%a" Operation_hash.pp oph in
+  let*! () = cctxt#message "SIMULATE oph =  %s." oph_pp in
   let* chain_id = Chain_services.chain_id cctxt ~chain () in
   let* operations_opt =
     Plugin.RPC.Scripts.simulate_operation
@@ -955,6 +957,7 @@ let may_patch_limits (type kind) (cctxt : #Protocol_client_context.full)
         Annotated_manager_operation.manager_list_from_annotated
           annotated_for_simulation
       in
+      let*! () = cctxt#message "WE ARE HERE" in
       let* _, _, result =
         simulate
           cctxt
@@ -1425,6 +1428,7 @@ let may_replace_operation (type kind) (cctxt : #full) chain from
 let apply_specified_options op source fee gas_limit storage_limit =
   let open Result_syntax in
   let* op = Annotated_manager_operation.set_source source op in
+  (*   let* op = Annotated_manager_operation.set_counter counter op in *)
   let* op = Annotated_manager_operation.join_fee fee op in
   let* op = Annotated_manager_operation.join_gas_limit gas_limit op in
   Annotated_manager_operation.join_storage_limit storage_limit op
