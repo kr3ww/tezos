@@ -65,7 +65,7 @@ let variables : variables =
     (* Reduce the verbosity of Cargo. *)
     ("CARGO_TERM_QUIET", "true");
     (* To add tags to pipeline traces visible in Datadog *)
-    ("DATADOG_SITE", "datadoghq.com");
+    ("DATADOG_SITE", "datadoghq.eu");
   ]
 
 (** {2 Pipeline types} *)
