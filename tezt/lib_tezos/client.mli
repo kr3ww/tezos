@@ -1150,7 +1150,6 @@ val originate_contract :
   ?init:string ->
   ?burn_cap:Tez.t ->
   ?gas_limit:int ->
-  ?counter:int ->
   ?dry_run:bool ->
   ?force:bool ->
   alias:string ->
@@ -1169,7 +1168,6 @@ val spawn_originate_contract :
   ?init:string ->
   ?burn_cap:Tez.t ->
   ?gas_limit:int ->
-  ?counter:int ->
   ?dry_run:bool ->
   ?force:bool ->
   alias:string ->
@@ -1197,7 +1195,6 @@ val originate_contract_at :
   ?init:string ->
   ?burn_cap:Tez.t ->
   ?gas_limit:int ->
-  ?counter:int ->
   ?dry_run:bool ->
   ?force:bool ->
   ?prefix:string ->
@@ -1218,7 +1215,6 @@ val spawn_originate_contract_at :
   ?init:string ->
   ?burn_cap:Tez.t ->
   ?gas_limit:int ->
-  ?counter:int ->
   ?dry_run:bool ->
   ?force:bool ->
   ?prefix:string ->

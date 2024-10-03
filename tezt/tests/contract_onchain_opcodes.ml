@@ -38,7 +38,6 @@ let originate ?(src = "bootstrap1") ?storage ?(amount = Tez.zero) ?alias
     ?(burn_cap = Tez.of_int 10) client protocol script_name =
   (* We refer to contracts by address only so for simplicity we can
      just override aliases by setting [~force:true] *)
-  let counter = Random.int 500 (* (Int.max_int - 1) *) in
   let* _alias, address =
     Client.originate_contract_at
       ~hooks
@@ -47,7 +46,6 @@ let originate ?(src = "bootstrap1") ?storage ?(amount = Tez.zero) ?alias
       ~burn_cap
       ~amount
       ~src
-      ~counter
       ?alias
       client
       script_name

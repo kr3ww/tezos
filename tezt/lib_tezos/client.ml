@@ -1416,8 +1416,8 @@ let drain_delegate ?hooks ?endpoint ?(wait = "none") ?expect_failure ~delegate
   |> Process.check ?expect_failure
 
 let spawn_originate_contract ?hooks ?log_output ?endpoint ?(wait = "none") ?init
-    ?burn_cap ?gas_limit ?counter ?(dry_run = false) ?(force = false) ~alias
-    ~amount ~src ~prg client =
+    ?burn_cap ?gas_limit ?(dry_run = false) ?(force = false) ~alias ~amount ~src
+    ~prg client =
   spawn_command
     ?hooks
     ?log_output
@@ -1438,7 +1438,6 @@ let spawn_originate_contract ?hooks ?log_output ?endpoint ?(wait = "none") ?init
     @ optional_arg "init" Fun.id init
     @ optional_arg "burn-cap" Tez.to_string burn_cap
     @ optional_arg "gas-limit" string_of_int gas_limit
-    @ optional_arg "counter" string_of_int counter
     @ optional_switch "dry-run" dry_run
     @ optional_switch "force" force)
 
@@ -1492,7 +1491,7 @@ let convert_data_to_json ?endpoint ~data ?typecheck client =
   convert_michelson_to_json ~kind:Data ?endpoint ~input:data ?typecheck client
 
 let originate_contract ?hooks ?log_output ?endpoint ?wait ?init ?burn_cap
-    ?gas_limit ?counter ?dry_run ?force ~alias ~amount ~src ~prg client =
+    ?gas_limit ?dry_run ?force ~alias ~amount ~src ~prg client =
   let* client_output =
     spawn_originate_contract
       ?endpoint
@@ -1502,7 +1501,6 @@ let originate_contract ?hooks ?log_output ?endpoint ?wait ?init ?burn_cap
       ?init
       ?burn_cap
       ?gas_limit
-      ?counter
       ?dry_run
       ?force
       ~alias
@@ -1520,8 +1518,8 @@ let originate_contract ?hooks ?log_output ?endpoint ?wait ?init ?burn_cap
   | Some hash -> return hash
 
 let spawn_originate_contract_at ?hooks ?log_output ?endpoint ?wait ?init
-    ?burn_cap ?gas_limit ?counter ?dry_run ?force ?prefix ?alias ~amount ~src
-    client name protocol =
+    ?burn_cap ?gas_limit ?dry_run ?force ?prefix ?alias ~amount ~src client name
+    protocol =
   let alias =
     match alias with
     | Some alias -> alias
@@ -1542,7 +1540,6 @@ let spawn_originate_contract_at ?hooks ?log_output ?endpoint ?wait ?init
       ?init
       ?burn_cap
       ?gas_limit
-      ?counter
       ?dry_run
       ?force
       ~alias
@@ -1554,8 +1551,8 @@ let spawn_originate_contract_at ?hooks ?log_output ?endpoint ?wait ?init
   (alias, process)
 
 let originate_contract_at ?hooks ?log_output ?endpoint ?wait ?init ?burn_cap
-    ?gas_limit ?counter ?dry_run ?force ?prefix ?alias ~amount ~src client name
-    protocol =
+    ?gas_limit ?dry_run ?force ?prefix ?alias ~amount ~src client name protocol
+    =
   let alias =
     match alias with
     | Some alias -> alias
@@ -1576,7 +1573,6 @@ let originate_contract_at ?hooks ?log_output ?endpoint ?wait ?init ?burn_cap
       ?init
       ?burn_cap
       ?gas_limit
-      ?counter
       ?dry_run
       ?force
       ~alias
