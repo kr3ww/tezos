@@ -176,14 +176,14 @@ impl<R: Runtime> Runtime for UnwindableRuntime<R> {
     }
 
     #[cfg(feature = "alloc")]
-    fn reveal_dal_page(
+    fn reveal_dal_page2(
         &self,
         published_level: i32,
         slot_index: u8,
         page_index: i16,
         destination: &mut [u8],
     ) -> Result<usize, RuntimeError> {
-        self.runtime.read().unwrap().reveal_dal_page(
+        self.runtime.read().unwrap().reveal_dal_page2(
             published_level,
             slot_index,
             page_index,

@@ -3,6 +3,9 @@
 ## Version next
 
 ### SDK
+- Add `Runtime::reveal_dal_page2` to let a kernel request pages from Tezos’ Data
+  Availability Layer (DAL).
+- Add Adaptive DAL reveal page
 - Add experimental support for compiling kernels to a Hermit RISC-V image behind the `proto-alpha` flag.
 - Add an experimental rollup host with an in-memory store behind the `experimental-host-in-memory-store` flag.
 - Add an `OutboxQueue` that can be used when more than 100 outbox messages are produced at a given level.
@@ -36,7 +39,7 @@
 - Add michelson `or` and `option`.
 - Add a feature flag `proto-alpha` to enable host functions introduced in
   unreleased protocols.
-- Add `Runtime::reveal_dal_page` to let a kernel request pages from Tezos’ Data
+- Add `Runtime::reveal_dal_page2` to let a kernel request pages from Tezos’ Data
   Availability Layer (DAL).
 - Add a new case `WhitelistUpdate(OutboxMessageWhitelistUpdate)` to the
   `OutboxMessage<Expr: Michelson>` encoding, behind the `proto-alpha` feature flag.

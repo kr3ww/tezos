@@ -184,7 +184,7 @@ impl<Host: Runtime> SdkRuntime for SafeStorage<&mut Host> {
     }
 
     #[inline(always)]
-    fn reveal_dal_page(
+    fn reveal_dal_page2(
         &self,
         published_level: i32,
         slot_index: u8,
@@ -192,7 +192,7 @@ impl<Host: Runtime> SdkRuntime for SafeStorage<&mut Host> {
         destination: &mut [u8],
     ) -> Result<usize, RuntimeError> {
         self.host
-            .reveal_dal_page(published_level, slot_index, page_index, destination)
+            .reveal_dal_page2(published_level, slot_index, page_index, destination)
     }
 
     #[inline(always)]

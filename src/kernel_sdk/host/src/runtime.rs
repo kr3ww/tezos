@@ -192,7 +192,7 @@ pub trait Runtime {
 
     /// Reveal a DAL page.
     #[cfg(feature = "alloc")]
-    fn reveal_dal_page(
+    fn reveal_dal_page2(
         &self,
         published_level: i32,
         slot_index: u8,
@@ -598,7 +598,7 @@ where
     }
 
     #[cfg(feature = "alloc")]
-    fn reveal_dal_page(
+    fn reveal_dal_page2(
         &self,
         published_level: i32,
         slot_index: u8,
