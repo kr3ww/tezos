@@ -125,8 +125,7 @@ val split_absolute_path : string -> string list option
     The source code for [purge_disk_cache.exe] is available at
     [devtools/benchmarks-tools/purge_disk_cache/].
 
-    Even if the function fails to execute the command, it does NOT fail but
-    prints just a warning.
+    Raises an exception if the function fails to execute the command.
 *)
 val purge_disk_cache : unit -> unit
 
@@ -170,10 +169,10 @@ val with_memory_restriction : float -> ((unit -> unit) -> 'a) -> 'a
     It is used to keep the amount of [MemAvailable] at the same level.
 *)
 val fill_disk_cache :
-  rng:Random.State.t ->
+  rng_state:Random.State.t ->
   restrict_memory:(unit -> unit) ->
   Tezos_protocol_environment.Context.t ->
-  (Tezos_protocol_environment.Context.key * _) array list ->
+  (Tezos_protocol_environment.Context.key * _) array ->
   unit Lwt.t
 
 val get_head_block_from_context_dir :

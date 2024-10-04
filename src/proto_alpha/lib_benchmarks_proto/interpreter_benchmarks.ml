@@ -301,7 +301,7 @@ let alloc_benchmark_from_kinstr_and_stack :
     Local_gas_counter.local_gas_counter_and_outdated_context ctxt
   in
 
-  let measure () =
+  let closure () =
     let result =
       Lwt_main.run
       @@ Script_interpreter.Internals.step
@@ -325,7 +325,7 @@ let alloc_benchmark_from_kinstr_and_stack :
       result
   in
 
-  Generator.Calculated {workload; measure}
+  Generator.Constant {workload; closure}
 
 let benchmark_from_kinstr_and_stack :
     ?amplification:int ->
@@ -775,7 +775,7 @@ let alloc_benchmark_from_continuation :
   let _gas_counter, outdated_ctxt =
     Local_gas_counter.local_gas_counter_and_outdated_context ctxt
   in
-  let measure () =
+  let closure () =
     let result =
       Lwt_main.run
       @@ Script_interpreter.Internals.next
@@ -800,7 +800,7 @@ let alloc_benchmark_from_continuation :
         float_of_int ((size_after - size_before) * gas_unit_per_allocation_word))
       result
   in
-  Generator.Calculated {workload; measure}
+  Generator.Constant {workload; closure}
 
 let benchmark_from_continuation :
     ?amplification:int ->

@@ -36,7 +36,7 @@ let lwt_model ~name =
     ~conv:(fun () -> ())
     (Model.unknown_const1 ~name ~const:lwt_variable)
 
-module Lwt_main_run_bench : Benchmark.Simple = struct
+module Lwt_main_run_bench : Benchmark.Simple with type workload = unit = struct
   type config = unit
 
   let default_config = ()

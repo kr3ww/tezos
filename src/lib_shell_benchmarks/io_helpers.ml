@@ -74,9 +74,10 @@ let prepare_empty_context context_dir =
   let*! () = Tezos_context.Context.close index in
   return context_hash
 
+(* TODO make dev/null rediretc optional *)
 let purge_disk_cache () =
-  Format.eprintf "Purging disk cache@." ;
-  let command = "./purge_disk_cache.exe" in
+  (* Format.eprintf "Purging disk cache@." ; *)
+  let command = "./purge_disk_cache.exe &> /dev/null" in
   match Sys.command command with
   | 0 -> ()
   | n ->
@@ -463,27 +464,17 @@ let with_memory_restriction gib f =
   List.iter Dummy_memory.deallocate !blocks ;
   res
 
-let fill_disk_cache ~rng ~restrict_memory context keys_list =
+let fill_disk_cache ~rng_state ~restrict_memory context unused_keys =
   let open Lwt.Syntax in
-  let nkeys =
-    List.fold_left (fun acc keys -> acc + Array.length keys) 0 keys_list
-  in
+  let nkeys = Array.length unused_keys in
   Format.eprintf "Filling the disk cache...@." ;
   (* Allocate memory to restrict the size of disk cache *)
   let rec fill_cache context = function
     | 0 -> Lwt.return context
     | n ->
-        let i = Random.State.int rng nkeys in
-        let rec get_ith i = function
-          | [] -> invalid_arg "get_ith"
-          | keys :: keys_list ->
-              let len = Array.length keys in
-              if len <= i then get_ith (i - len) keys_list else keys.(i)
-        in
+        let i = Random.State.int rng_state nkeys in
         let* _ =
-          Tezos_protocol_environment.Context.find
-            context
-            (fst @@ get_ith i keys_list)
+          Tezos_protocol_environment.Context.find context (fst unused_keys.(i))
         in
         fill_cache context (n - 1)
   in

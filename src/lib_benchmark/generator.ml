@@ -40,13 +40,19 @@ type 'aspect probe = {
     in that case use [With_context] with a proper implementation of the
     [with_context] function. *)
 type 'workload benchmark =
-  | Calculated : {
+  (* Constant is used when only one measure value is expected *)
+  | Constant : {
       workload : 'workload;
-      measure : unit -> float;
+      closure : unit -> float;
     }
       -> 'workload benchmark
-      (** Calculated provides its own [measure] function, unlike the other
-      benchmarks where [Measure] module times their closures *)
+    (* Already_computed is used when the timing of the benchmarks is done in an irregular way,
+       outside of the [Measure] module. The benchmark is expected to return all the timing values. *)
+  | Already_computed : {
+      workload : 'workload;
+      measures : float list;
+    }
+      -> 'workload benchmark
   | Plain : {
       workload : 'workload;
       closure : unit -> unit;

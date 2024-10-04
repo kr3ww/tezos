@@ -468,9 +468,9 @@ let perform_benchmark (type c t) (options : options) (config : c)
         progress () ;
         let bench = benchmark_fun () in
         (match bench with
-        | Generator.Calculated _ ->
-            (* Calculated already gets its measures.
-               No need to perform GC. *)
+        | Generator.Constant _ | Generator.Already_computed _ ->
+            (* Constant and Already_computed don't run actual benchmarks,
+               so the GC does not need to be called. *)
             ()
         | _ ->
             set_gc_increment () ;
@@ -486,8 +486,12 @@ let perform_benchmark (type c t) (options : options) (config : c)
           {workload; measures} :: workload_data
         in
         match bench with
-        | Generator.Calculated {workload; measure} ->
-            let measures = Array.init options.nsamples (fun _ -> measure ()) in
+        | Generator.Constant {workload; closure} ->
+            let measures = Array.init options.nsamples (fun _ -> closure ()) in
+            let measures = Maths.vector_of_array measures in
+            {workload; measures} :: workload_data
+        | Generator.Already_computed {workload; measures} ->
+            let measures = Array.of_list measures in
             let measures = Maths.vector_of_array measures in
             {workload; measures} :: workload_data
         | Generator.Plain {workload; closure} ->

@@ -128,6 +128,8 @@ module Shared : sig
   val config_encoding : config Data_encoding.t
 end
 
-module Read_bench : Benchmark.Simple_with_num with type config := Shared.config
+(* TODO: expose the proper modules *)
 
-module Write_bench : Benchmark.Simple_with_num with type config := Shared.config
+(* module Read_bench : Benchmark.Simple_with_num with type config := Shared.config
+
+   module Write_bench : Benchmark.Simple_with_num with type config := Shared.config *)

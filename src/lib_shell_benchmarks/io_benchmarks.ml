@@ -73,6 +73,12 @@ let write_model2 ~name =
     ~coeff1:(fv "depth")
     ~coeff2:(fv "bytes")
 
+let add_lwt_model_overhead model =
+  Model.(
+    precompose
+      (fun x -> (x, ()))
+      (add_model model Misc_benchmarks.Lwt_main_run_bench.model))
+
 module Helpers = struct
   (* Samples keys in an alphabet of [card] elements. *)
   let sample_key ~card =
@@ -1271,8 +1277,9 @@ module Shared = struct
       runs = 0;
     }
 
-  (* TODO temp: à retirer *)
   let default_sampling_parameters = None
+
+  type kind = Intercept | Bench_size | All_keys
 
   (* [tezos-data-dir]/context *)
   let context_dir data_dir = Filename.concat data_dir "context"
@@ -1410,7 +1417,7 @@ module Shared = struct
     @@ to_sorted_list blocks_tbl ;
     nkeys
 
-  (* We have nearly 1_000_000_000 files in a recent context and it is impossible
+  (* We have 100_000_000+ files in a recent context and it is impossible
      to carry the all in memory. Therefore we get 1_000_000+ random keys from
      the context for the benchmark.
 
@@ -1418,101 +1425,174 @@ module Shared = struct
      4096 bytes. To infer the coefficients of the directory depth and the file
      size, the file selection is biased: the files in the directory depth less
      than 4 or the files bigger than 4096 are always selected. These special files
-     are rare: only 23000 are found in today's context.
+     are rare: only about 34_000 are found in today's context.
   *)
-  let sample_keys ~rng data_info =
+  let sample_keys ~rng_state nsamples data_info =
     let nkeys = stats_keys data_info in
-    let nsamples = 1_000_000 in
 
     let normals, rares =
       let normals, rares =
-        fold_tree data_info ([], []) (fun (acc, rares) (key, size) ->
+        fold_tree data_info ([], []) (fun (acc_normal, acc_rares) (key, size) ->
             let depth = List.length key in
             if
               size > 4096 (* Big files are rare, so we keep all of them. *)
+              || size = 0 (* Empty files (!) are rare, so we keep all of them *)
               || depth
                  <= 3 (* Shallow files are rare, so we keep all of them. *)
-            then (acc, (key, size) :: rares)
-            else if Random.State.int rng nkeys < nsamples then
-              ((key, size) :: acc, rares)
-            else (acc, rares))
+              || depth
+                 >= 7 (* Very deep files are rare, so we keep all of them *)
+            then (acc_normal, (key, size) :: acc_rares)
+            else if Random.State.int rng_state nkeys < nsamples then
+              ((key, size) :: acc_normal, acc_rares)
+            else (acc_normal, acc_rares))
       in
-      (Array.of_list normals, Array.of_list rares)
+      (normals, rares)
     in
     Format.eprintf
       "Got %d normal keys and %d rare keys after filtering@."
-      (Array.length normals)
-      (Array.length rares) ;
+      (List.length normals)
+      (List.length rares) ;
     (normals, rares)
 
-  (* Aggregate the samples
-
-     Samples have lots of noises. To reduce the noise, the samples are grouped
-     by [value_size]s and the median of each group is used for the data for
-     [Measure].
-
-     For the other benchmarks, this denoising is done by [Measure] module which
-     repeats the run of the same parameter [nsamples] times and takes the median
-     of the results. In the IO benchmarks we cannot rely on this mechanism due to
-     the disk cache: the cache hits almost always when the same file is repeatedly
-     accessed.
-  *)
-  let aggregate_samples samples =
-    let tbl = Stdlib.Hashtbl.create 1023 in
-    List.iter
-      (fun (depth, value_size, nsecs) ->
-        (* We round DOWN them to avoid underestimation *)
-        let n = value_size / 256 * 256 in
-        match Stdlib.Hashtbl.find_opt tbl (depth, n) with
-        | None -> Stdlib.Hashtbl.replace tbl (depth, n) [nsecs]
-        | Some nsecs_list ->
-            Stdlib.Hashtbl.replace tbl (depth, n) (nsecs :: nsecs_list))
-      samples ;
-
-    (* medians *)
-    let median xs =
-      let open Float.Array in
-      let a = of_list xs in
-      sort Float.compare a ;
-      get a (length a / 2)
+  (* There is about 300 keys that fulfill this condition - enough for benchmarking *)
+  let find_shortest_depth_keys rare_keys =
+    let depth_one, others =
+      Stdlib.List.partition
+        (fun (key, _size) ->
+          let depth = List.length key in
+          depth = 1)
+        rare_keys
     in
+    Format.eprintf "Got %d keys at depth 1@." (List.length depth_one) ;
+    Format.eprintf
+      "Sizes: %a@."
+      Format.(
+        pp_print_list
+          ~pp_sep:(fun fmt () -> pp_print_string fmt " ; ")
+          pp_print_int)
+      (List.map snd depth_one) ;
+    (depth_one, others)
 
-    Stdlib.Hashtbl.fold
-      (fun (depth, n) nsecs_list acc ->
-        if List.compare_length_with nsecs_list 5 = -1 then acc
-        else
-          let median = median nsecs_list in
-          let workload = Key {depth; storage_bytes = n} in
-          (fun () ->
-            Generator.Calculated {workload; measure = (fun () -> median)})
-          :: acc)
-      tbl
-      []
+  (* There's about 1 key that fulfills this condition - enough for benchmarking *)
+  let find_intercept_keys rare_keys =
+    let intercept, others =
+      Stdlib.List.partition
+        (fun (key, size) ->
+          let depth = List.length key in
+          depth = 1 && size <= 1)
+        rare_keys
+    in
+    Format.eprintf
+      "Got %d keys at depth 1 of size <= 8@."
+      (List.length intercept) ;
+    (intercept, others)
+
+  let aggregate_samples samples =
+    List.map
+      (fun (depth, n, nsecs_list) ->
+        let workload = Key {depth; storage_bytes = n} in
+        fun () -> Generator.Already_computed {workload; measures = nsecs_list})
+      samples
+
+  let get_k_distinct_elements_from_list ~rng_state k list =
+    let n = List.length list in
+    if k > n then (list, [])
+    else
+      (* Fisher-Yates shuffle *)
+      let array = Array.of_list list in
+      let swap array i j =
+        let tmp = array.(i) in
+        array.(i) <- array.(j) ;
+        array.(j) <- tmp
+      in
+      (* Interrupt early: the k first elements of the permutation are the chosen random elements.
+         It is not necessary to compute the whole permutation.
+         In the case i = k = n, j = i and the last step is a [swap n n] (noop). *)
+      for i = 0 to k - 1 do
+        let j = i + Random.State.int rng_state (n - i) in
+        swap array i j
+      done ;
+      ( Array.sub array 0 k |> Array.to_list,
+        Array.sub array k (n - k) |> Array.to_list )
+
+  let trim_list ~rng_state max_lenght list =
+    if List.length list <= max_lenght then (list, [])
+    else get_k_distinct_elements_from_list ~rng_state max_lenght list
+
+  (* Select the keys that will be used for benchmarking, depending on the [kind] of the benchmark *)
+  let get_keys_for_benchmarking ~kind ~rng_state ~num_keys data_info =
+    (* We sample keys in the context, since we cannot keep them in memory all at once *)
+    (* Note that [sample_keys] does not return the exact number of requested keys.
+       For our purpose (1 million keys), this is approximation is sufficient. *)
+    let normal_keys, rare_keys = sample_keys ~rng_state 1_000_000 data_info in
+    match kind with
+    | All_keys ->
+        (* Assert we don't sample all the keys we retrieve: we keep some keys to fill the cache *)
+        assert (num_keys < 500_000) ;
+        let keys_for_benchmarks, unused_keys =
+          let n_normal_keys = List.length normal_keys in
+          let n_rare_keys = List.length rare_keys in
+          if n_rare_keys > num_keys then
+            (* We get rare keys in priority. This case should not happen if num_samples
+               is large enough *)
+            let keys_for_benchmarks, unused_rare_keys =
+              get_k_distinct_elements_from_list ~rng_state num_keys rare_keys
+            in
+            (keys_for_benchmarks, unused_rare_keys @ normal_keys)
+          else if n_normal_keys + n_rare_keys > num_keys then
+            (* We take all the rare keys, and fill the rest with normal keys *)
+            let normal_keys_for_benchmarks, unused_normal_keys =
+              get_k_distinct_elements_from_list
+                ~rng_state
+                (num_keys - n_rare_keys)
+                normal_keys
+            in
+            (rare_keys @ normal_keys_for_benchmarks, unused_normal_keys)
+          else assert false
+          (* We need unused keys to fill the cache. The following would be valid otherwise:
+             (rare_keys @ normal_keys, [])
+             Because of previous checks when sampling the keys, this case should not happen.
+             If the need ever arise, another solution would be to run sample_keys again and
+             get more normal keys.
+          *)
+        in
+        (keys_for_benchmarks, unused_keys)
+    | Bench_size ->
+        let keys_for_benchmarks, unused_rare_keys =
+          find_shortest_depth_keys rare_keys
+        in
+        let keys_for_benchmarks, leftovers =
+          trim_list ~rng_state num_keys keys_for_benchmarks
+        in
+        (keys_for_benchmarks, leftovers @ unused_rare_keys @ normal_keys)
+    | Intercept ->
+        let keys_for_benchmarks, unused_rare_keys =
+          find_intercept_keys rare_keys
+        in
+        let keys_for_benchmarks, leftovers =
+          trim_list ~rng_state num_keys keys_for_benchmarks
+        in
+        (keys_for_benchmarks, leftovers @ unused_rare_keys @ normal_keys)
 
   (* - Use existing context.  Mainnet context just before a GC is preferable.
      - Restrict the available memory about to 6 GiB, to emulate an 8 GiB machine
      - Random accesses to the context to use the available memory for the disk cache.
      - Random accesses for the benchmark
-
-     It ignores [bench_num].
   *)
-  let prepare_io_benchmarks ~rng_state data_info memory_available f =
+  let prepare_io_benchmarks ~rng_state ~kind ~num_keys ~num_loops data_info
+      memory_available f =
     let {context_hash; data_dir; _} = data_info in
     let context_dir = context_dir data_dir in
-    (* We sample keys in the context, since we cannot carry the all *)
-    let normal_keys, rare_keys = sample_keys ~rng:rng_state data_info in
 
-    let get_random_key =
-      let n_normal_keys = Array.length normal_keys in
-      let n_rare_keys = Array.length rare_keys in
-      fun () ->
-        match Random.State.int rng_state 2 with
-        | 0 ->
-            let i = Random.State.int rng_state n_normal_keys in
-            normal_keys.(i)
-        | _ ->
-            let i = Random.State.int rng_state n_rare_keys in
-            rare_keys.(i)
+    let keys_for_benchmarks, unused_keys =
+      get_keys_for_benchmarking ~kind ~rng_state ~num_keys data_info
+    in
+
+    let progress =
+      Benchmark_helpers.make_progress_printer
+        Format.err_formatter
+        num_loops
+        "IO over all keys - loop"
     in
     (* Actual benchmarks *)
     let samples =
@@ -1520,15 +1600,42 @@ module Shared = struct
         memory_available
         (fun restrict_memory ->
           restrict_memory () ;
-          Io_helpers.purge_disk_cache () ;
-          Io_helpers.with_context ~context_dir ~context_hash (fun context ->
-              Io_helpers.fill_disk_cache
-                ~rng:rng_state
-                ~restrict_memory
-                context
-                [normal_keys; rare_keys]) ;
-          restrict_memory () ;
-          Lwt_main.run (f ~restrict_memory ~get_random_key))
+          (* We assume that the function f returns a list of the workload + timings for each key,
+             in the same order every time. *)
+          let rec loop rslt n =
+            match n with
+            | 0 -> rslt
+            | _ ->
+                progress () ;
+                restrict_memory () ;
+                Io_helpers.purge_disk_cache () ;
+                let run_rslt =
+                  Io_helpers.with_context
+                    ~context_dir
+                    ~context_hash
+                    (fun context ->
+                      Io_helpers.fill_disk_cache
+                        ~rng_state
+                        ~restrict_memory
+                        context
+                        (Array.of_list unused_keys)) ;
+                  restrict_memory () ;
+                  Lwt_main.run (f ~restrict_memory ~keys_for_benchmarks)
+                in
+                let rslt =
+                  match rslt with
+                  | [] -> List.map (fun (a, b, c) -> (a, b, [c])) run_rslt
+                  | _ ->
+                      Stdlib.List.map2
+                        (fun (a1, b1, c) (a2, b2, l) ->
+                          assert (a1 = a2 && b1 = b2) ;
+                          (a1, b1, c :: l))
+                        run_rslt
+                        rslt
+                in
+                loop rslt (n - 1)
+          in
+          loop [] num_loops)
     in
     aggregate_samples samples
 end
@@ -1536,17 +1643,15 @@ end
 module Read_bench = struct
   include Shared
 
-  let default_config = {default_config with runs = 1_000_000}
-
   let name = ns "READ"
 
   let info = "Benchmarking random read accesses"
 
   let module_filename = __FILE__
 
-  let model = make_model (read_model2 ~name:"read")
+  let model = make_model (read_model2 ~name:"read") |> add_lwt_model_overhead
 
-  let create_benchmarks ~rng_state ~bench_num:_ config =
+  let create_benchmarks ~kind ~rng_state ~bench_num config =
     let context_dir = context_dir config.tezos_data_dir in
     let _, _, context_hash =
       Io_helpers.get_head_block_from_context_dir config.tezos_data_dir
@@ -1558,40 +1663,44 @@ module Read_bench = struct
         cache_dir = config.cache_dir;
       }
     in
-    prepare_io_benchmarks ~rng_state data_info config.memory_available
-    @@ fun ~restrict_memory ~get_random_key ->
+    prepare_io_benchmarks
+      ~kind
+      ~rng_state
+      ~num_keys:bench_num
+      ~num_loops:config.runs
+      data_info
+      config.memory_available
+    @@ fun ~restrict_memory ~keys_for_benchmarks ->
     let open Lwt_syntax in
     let* context, index =
       Io_helpers.load_context_from_disk_lwt context_dir context_hash
     in
     let* acc =
-      let rec loop acc n =
-        if n <= 0 then Lwt.return acc
-        else
-          (* We need flush even for reading.
-             Otherwise the tree on memory grows forever *)
-          let* context = Io_helpers.flush context in
-          let key, value_size = get_random_key () in
-          let* nsecs, _ =
-            (* Using [Lwt_main.run] here slows down the benchmark *)
-            Measure.Time.measure_lwt (fun () -> Context.find context key)
-          in
-          let acc = (List.length key, value_size, nsecs) :: acc in
-          if n mod 10000 = 0 then restrict_memory () ;
-          loop acc (n - 1)
+      let rec loop acc keys =
+        match keys with
+        | [] -> Lwt.return acc
+        | (key, value_size) :: t ->
+            (* We need flush even for reading.
+               Otherwise the tree on memory grows forever *)
+            let* context = Io_helpers.flush context in
+            (* We ball *)
+            Io_helpers.purge_disk_cache () ;
+            let* nsecs, _ =
+              (* Using [Lwt_main.run] here slows down the benchmark *)
+              Measure.Time.measure_lwt (fun () -> Context.find context key)
+            in
+            let acc = (List.length key, value_size, nsecs) :: acc in
+            if List.length t mod 10000 = 0 then restrict_memory () ;
+            loop acc t
       in
-      loop [] config.runs
+      loop [] keys_for_benchmarks
     in
-    let+ () = Tezos_context.Context.close index in
-    acc
+    let* () = Tezos_context.Context.close index in
+    Lwt.return acc
 end
-
-let () = Registration.register_simple_with_num (module Read_bench)
 
 module Write_bench = struct
   include Shared
-
-  let default_config = {default_config with runs = 100_000}
 
   let name = ns "WRITE"
 
@@ -1599,9 +1708,9 @@ module Write_bench = struct
 
   let module_filename = __FILE__
 
-  let model = make_model (write_model2 ~name:"write")
+  let model = make_model (write_model2 ~name:"write") |> add_lwt_model_overhead
 
-  let create_benchmarks ~rng_state ~bench_num:_ config =
+  let create_benchmarks ~kind ~rng_state ~bench_num config =
     let source_context_dir = context_dir config.tezos_data_dir in
     let _, _, context_hash =
       Io_helpers.get_head_block_from_context_dir config.tezos_data_dir
@@ -1613,9 +1722,18 @@ module Write_bench = struct
         cache_dir = config.cache_dir;
       }
     in
+    (* Hackish to get all depth 0 keys even at intercept benchmark.
+       TODO find a better way *)
+    let key_kind = match kind with Intercept -> Bench_size | _ -> kind in
     let context_dir = source_context_dir ^ ".tmp" in
-    prepare_io_benchmarks ~rng_state data_info config.memory_available
-    @@ fun ~restrict_memory ~get_random_key ->
+    prepare_io_benchmarks
+      ~kind:key_kind
+      ~rng_state
+      ~num_keys:bench_num
+      ~num_loops:config.runs
+      data_info
+      config.memory_available
+    @@ fun ~restrict_memory ~keys_for_benchmarks ->
     let open Lwt.Syntax in
     (* Copy the context dir *)
     let () =
@@ -1625,44 +1743,139 @@ module Write_bench = struct
     Io_helpers.copy_rec source_context_dir context_dir ;
 
     let* index = Tezos_context.Context.init ~readonly:false context_dir in
-    let rec loop acc context_hash n =
-      if n <= 0 then Lwt.return acc
-      else
-        let* context =
-          let+ context = Tezos_context.Context.checkout index context_hash in
-          match context with
-          | None -> assert false
-          | Some context ->
-              Tezos_shell_context.Shell_context.wrap_disk_context context
-        in
-        let key, _value_size = get_random_key () in
-        (* The biggest file we have is 368640B *)
-        (* 0B - 4MB *)
-        let value_size = Random.State.int rng_state 409600 in
 
-        let random_bytes =
-          Base_samplers.uniform_bytes rng_state ~nbytes:value_size
-        in
-
-        let* nsecs, context_hash =
-          (* Using [Lwt_main.run] here slows down the benchmark *)
-          Measure.Time.measure_lwt (fun () ->
-              let* context = Context.add context key random_bytes in
-              let* context_hash = Io_helpers.commit context in
-              (* We need to call [flush] to finish the disk writing.
-                 It is a sort of the worst case: in a real node,
-                 it is rare to flush just after 1 write.
-              *)
-              let+ _context = Io_helpers.flush context in
-              context_hash)
-        in
-        let acc = (List.length key, value_size, nsecs) :: acc in
-        if n mod 100 = 0 then restrict_memory () ;
-        loop acc context_hash (n - 1)
+    (* Set fixed size for all loops for the given keys. Replace the known sizes with random ones *)
+    let keys_for_benchmarks =
+      let fixed_rng_state = Random.State.make [|123; 456; 12930184|] in
+      List.map
+        (fun (k, _) ->
+          (* The biggest file we have is 368640B *)
+          (* 0B - 4MB *)
+          (* TODO: bigger? *)
+          let value_size =
+            match kind with
+            | Intercept -> 0
+            | _ -> Random.State.int fixed_rng_state 409600
+          in
+          (k, value_size))
+        keys_for_benchmarks
     in
-    let* acc = loop [] context_hash config.runs in
-    let+ () = Tezos_context.Context.close index in
-    acc
+
+    let rec loop acc context_hash keys =
+      match keys with
+      | [] -> Lwt.return acc
+      | (key, value_size) :: t ->
+          let* context =
+            let* context = Tezos_context.Context.checkout index context_hash in
+            match context with
+            | None -> assert false
+            | Some context ->
+                Lwt.return
+                @@ Tezos_shell_context.Shell_context.wrap_disk_context context
+          in
+
+          let random_bytes =
+            Base_samplers.uniform_bytes rng_state ~nbytes:value_size
+          in
+          (* We ball *)
+          Io_helpers.purge_disk_cache () ;
+
+          let* nsecs, context_hash =
+            (* Using [Lwt_main.run] here slows down the benchmark *)
+            Measure.Time.measure_lwt (fun () ->
+                let* context = Context.add context key random_bytes in
+                let* context_hash = Io_helpers.commit context in
+                (* We need to call [flush] to finish the disk writing.
+                   It is a sort of the worst case: in a real node,
+                   it is rare to flush just after 1 write.
+                *)
+                let* _context = Io_helpers.flush context in
+                Lwt.return context_hash)
+          in
+          let acc = (List.length key, value_size, nsecs) :: acc in
+          if List.length t mod 100 = 0 then restrict_memory () ;
+          loop acc context_hash t
+    in
+    let* acc = loop [] context_hash keys_for_benchmarks in
+    let* () = Tezos_context.Context.close index in
+    Lwt.return acc
 end
 
-let () = Registration.register_simple_with_num (module Write_bench)
+module type IO_S = sig
+  include Benchmark.Simple_with_num
+
+  val create_benchmarks :
+    kind:Shared.kind ->
+    rng_state:Random.State.t ->
+    bench_num:int ->
+    config ->
+    (unit -> workload Generator.benchmark) trace
+end
+
+let make_bench ~kind ~num_keys ~num_samples
+    (module Base_module : IO_S with type config = Shared.config) =
+  let module M = struct
+    include Base_module
+
+    let default_config = {default_config with runs = num_samples}
+
+    let default_sampling_parameters =
+      Some {Benchmark.bench_number = num_keys; samples_number = 1}
+
+    let name =
+      match kind with
+      | Shared.Intercept -> Namespace.cons name "intercept"
+      | Bench_size -> Namespace.cons name "bench_size"
+      | All_keys -> name
+
+    let create_benchmarks = create_benchmarks ~kind
+  end in
+  (module M : Benchmark.Simple_with_num)
+
+let () =
+  Registration.register_simple_with_num
+    (make_bench
+       ~kind:Shared.Intercept
+       ~num_keys:1
+       ~num_samples:3
+       (module Read_bench))
+
+let () =
+  Registration.register_simple_with_num
+    (make_bench
+       ~kind:Shared.Bench_size
+       ~num_keys:30
+       ~num_samples:3
+       (module Read_bench))
+
+let () =
+  Registration.register_simple_with_num
+    (make_bench
+       ~kind:Shared.All_keys
+       ~num_keys:100_000
+       ~num_samples:3
+       (module Read_bench))
+
+let () =
+  Registration.register_simple_with_num
+    (make_bench
+       ~kind:Shared.Intercept
+       ~num_keys:1
+       ~num_samples:3
+       (module Write_bench))
+
+let () =
+  Registration.register_simple_with_num
+    (make_bench
+       ~kind:Shared.Bench_size
+       ~num_keys:30
+       ~num_samples:3
+       (module Write_bench))
+
+let () =
+  Registration.register_simple_with_num
+    (make_bench
+       ~kind:Shared.All_keys
+       ~num_keys:100_000
+       ~num_samples:3
+       (module Write_bench))
