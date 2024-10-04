@@ -19,10 +19,11 @@ fn process_slot(
     let mut buffer = vec![0u8; page_size * num_pages];
 
     for page_index in 0..num_pages {
-        let result = host.reveal_dal_page2(
+        let result = host.reveal_adal_page(
             published_level,
             slot_index,
             page_index.try_into().unwrap(),
+            210,
             &mut buffer[page_index * page_size..(page_index + 1) * page_size],
         );
 
