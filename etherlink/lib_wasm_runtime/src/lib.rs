@@ -2,6 +2,7 @@
 
 pub mod api;
 mod bindings;
+mod constants;
 mod host;
 mod runtime;
 mod types;

@@ -45,6 +45,12 @@ module Internal_for_tests : sig
   val store_read :
     Irmin_context.tree -> string -> int -> int -> (bytes, Error_code.t) result
 
+  val store_write_all :
+    Irmin_context.tree ->
+    string ->
+    bytes ->
+    (Irmin_context.tree, Error_code.t) result
+
   val store_write :
     Irmin_context.tree ->
     string ->
