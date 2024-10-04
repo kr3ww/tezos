@@ -519,6 +519,7 @@ mod tests {
         let mut offset = 0;
         for page_index in 0..number_of_pages {
             let page_len = mock
+                // ADAL: no adaptive DAL version for tests currently
                 .reveal_dal_page2(
                     published_level,
                     slot_index,
@@ -552,6 +553,7 @@ mod tests {
         mock.set_dal_slot(published_level, slot_index, &data);
 
         // The slot is in an attestable state, so we can read its content
+        // ADAL: no adaptive DAL version for tests currently
         mock.reveal_dal_page2(published_level, slot_index, 0, page_buffer)
             .expect("Reveal of attested slot shouldn't fail")
     }
