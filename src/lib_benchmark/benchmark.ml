@@ -25,7 +25,9 @@
 
 type group = Standalone | Group of string | Generic
 
-type 'config parameters = {bench_number : int; config : 'config}
+type sampling_parameters = {bench_number : int; samples_number : int}
+
+(* type 'config parameters = {sampling : sampling_parameters; config : 'config} *)
 
 type purpose = Other_purpose of string | Generate_code of string
 
@@ -44,6 +46,8 @@ module type Benchmark_base = sig
   val purpose : purpose
 
   val tags : string list
+
+  val default_sampling_parameters : sampling_parameters option
 
   type config
 

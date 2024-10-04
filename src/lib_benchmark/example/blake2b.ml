@@ -60,6 +60,8 @@ module Blake2b_bench : Benchmark.S = struct
 
   let default_config = {max_bytes = 1 lsl 16}
 
+  let default_sampling_parameters = None
+
   (* The encoding is used by `tezos-snoop` to load the config from json
      files. *)
   let config_encoding =

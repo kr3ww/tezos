@@ -52,6 +52,9 @@ module Benchmark : sig
     (** Tags of the benchmark *)
     val tags : string list
 
+    (** Default values for the benchmark's sampling parameters *)
+    val default_sampling_parameters : Benchmark.sampling_parameters option
+
     (** Configuration of the benchmark (eg sampling parameters, paths, etc) *)
     type config
 

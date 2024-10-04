@@ -44,6 +44,8 @@ module Publish_commitment : Benchmark.S = struct
   let default_config =
     Default_parameters.constants_mainnet.dal.cryptobox_parameters
 
+  let default_sampling_parameters = None
+
   let config_encoding = Tezos_crypto_dal.Cryptobox.parameters_encoding
 
   type workload = unit

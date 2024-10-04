@@ -165,6 +165,8 @@ module Context_size_dependent_shared = struct
     temp_dir : string option;
   }
 
+  let default_sampling_parameters = None
+
   (* This config creates:
      - 1 target file of at most 1MB
      - At most 65536 files of 1KB
@@ -556,6 +558,8 @@ module Irmin_pack_shared = struct
       temp_dir = None;
     }
 
+  let default_sampling_parameters = None
+
   let rec sample_irmin_directory_key rng_state (cfg : config) keys =
     let key =
       Helpers.random_key rng_state ~card:cfg.key_card ~depth:cfg.depth
@@ -934,6 +938,8 @@ module Read_random_key_bench = struct
       subdirectory = "/no/such/key";
     }
 
+  let default_sampling_parameters = None
+
   let config_encoding =
     let open Data_encoding in
     conv
@@ -1057,6 +1063,8 @@ module Write_random_keys_bench = struct
       temp_dir = None;
       subdirectory = "/no/such/key";
     }
+
+  let default_sampling_parameters = None
 
   let config_encoding =
     let open Data_encoding in
@@ -1262,6 +1270,9 @@ module Shared = struct
       memory_available = 6.0;
       runs = 0;
     }
+
+  (* TODO temp: à retirer *)
+  let default_sampling_parameters = None
 
   (* [tezos-data-dir]/context *)
   let context_dir data_dir = Filename.concat data_dir "context"

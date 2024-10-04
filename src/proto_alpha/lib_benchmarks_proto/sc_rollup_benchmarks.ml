@@ -411,6 +411,8 @@ module Sc_rollup_verify_output_proof_benchmark = struct
       tree_branching_factor = 4;
     }
 
+  let default_sampling_parameters = None
+
   type workload = {proof_length : int}
 
   let workload_encoding =
@@ -553,6 +555,8 @@ module Sc_rollup_deserialize_output_proof_benchmark = struct
       tree_depth = 10;
     }
 
+  let default_sampling_parameters = None
+
   type workload = {proof_length : int}
 
   let workload_encoding =
@@ -660,6 +664,8 @@ module Sc_rollup_install_boot_sector_benchmark = struct
   let config_encoding = Data_encoding.unit
 
   let default_config = ()
+
+  let default_sampling_parameters = None
 
   type workload = {boot_sector_length : int}
 

@@ -77,7 +77,8 @@ let list_all_benchmarks formatter =
 (* Built-in commands implementations *)
 
 let perform_benchmark (bench_pattern : Namespace.t)
-    (bench_opts : Cmdline.benchmark_options) =
+    (bench_opts :
+      Benchmark.sampling_parameters option -> Cmdline.benchmark_options) =
   let bench =
     try Registration.find_benchmark_exn bench_pattern
     with Registration.Benchmark_not_found _ ->
@@ -86,6 +87,7 @@ let perform_benchmark (bench_pattern : Namespace.t)
       exit 1
   in
   let (module Bench) = bench in
+  let bench_opts = bench_opts Bench.default_sampling_parameters in
   Format.eprintf
     "@[<2>Benchmarking %a with the following options:@ @[%a@]@]@."
     Namespace.pp
@@ -980,7 +982,9 @@ module Auto_build = struct
     Some dest
 
   (* Benchmark specific config overrides *)
-  let override_measure_options ~outdir ~bench_name measure_options =
+  let override_measure_options ~outdir ~bench_name
+      (benchmark_sampling_default : Benchmark.sampling_parameters option)
+      measure_options =
     let open Measure in
     let {bench_number; nsamples; config_file; _} = measure_options in
     let bench_name_tokens = Namespace.to_list bench_name in
@@ -992,6 +996,7 @@ module Auto_build = struct
         @@ Namespace.to_filename bench_name
         ^ "_benchmark.config"
       in
+      (* TODO: burn it. It's horrendous. *)
       match bench_name_tokens with
       | "." :: "sapling" :: _ -> make_sapling_benchmark_config dest bench_name
       | "." :: "interpreter" :: n :: _
@@ -1041,6 +1046,13 @@ module Auto_build = struct
           | "TIMER_LATENCY" -> (1, 10000)
           | _ -> (bench_number, nsamples))
     in
+    (* Note: the default benchmark parameters supersedes both the above overwrites and the command
+       parameters. TODO: This needs to be sorted out. *)
+    let bench_number, nsamples =
+      match benchmark_sampling_default with
+      | None -> (bench_number, nsamples)
+      | Some {bench_number; samples_number} -> (bench_number, samples_number)
+    in
     {measure_options with config_file; bench_number; nsamples}
 
   (* Perform the benchmark of name [bench_name] *)
@@ -1050,11 +1062,17 @@ module Auto_build = struct
       Filename.concat outdir (Namespace.to_filename bench_name ^ ".workload")
     in
     let save_file_tmp = save_file ^ ".tmp" in
-    let bench_options =
+    let bench_options
+        (benchmark_sampling_default : Benchmark.sampling_parameters option) =
       {
         Commands.Benchmark_cmd.default_benchmark_options with
         save_file = save_file_tmp;
-        options = override_measure_options ~outdir ~bench_name measure_options;
+        options =
+          override_measure_options
+            ~outdir
+            ~bench_name
+            benchmark_sampling_default
+            measure_options;
       }
     in
     (* TODO: https://gitlab.com/tezos/tezos/-/issues/5471

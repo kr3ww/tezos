@@ -44,6 +44,8 @@ module Benchmark = struct
 
     val tags : string list
 
+    val default_sampling_parameters : Benchmark.sampling_parameters option
+
     type config
 
     val default_config : config

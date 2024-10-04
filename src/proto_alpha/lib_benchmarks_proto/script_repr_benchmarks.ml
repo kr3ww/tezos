@@ -40,6 +40,8 @@ module Script_repr_shared_config = struct
 
   let default_config = ()
 
+  let default_sampling_parameters = None
+
   type workload = {micheline_nodes : int}
 
   let workload_encoding =

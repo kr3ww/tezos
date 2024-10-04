@@ -86,6 +86,8 @@ module Cache_shared_config = struct
 
   let default_config = ()
 
+  let default_sampling_parameters = None
+
   type workload = {cache_cardinal : int}
 
   let workload_encoding =

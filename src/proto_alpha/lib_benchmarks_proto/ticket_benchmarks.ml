@@ -37,6 +37,8 @@ module Ticket_type_shared = struct
 
   let default_config = {max_size = Constants_repr.michelson_maximum_type_size}
 
+  let default_sampling_parameters = None
+
   let config_encoding =
     let open Data_encoding in
     conv
@@ -72,6 +74,8 @@ module Compare_ticket_hash_benchmark : Benchmark.S = struct
   let config_encoding = Data_encoding.unit
 
   let default_config = ()
+
+  let default_sampling_parameters = None
 
   type workload = unit
 
@@ -124,6 +128,8 @@ module Compare_key_contract_benchmark : Benchmark.S = struct
   let config_encoding = Data_encoding.unit
 
   let default_config = ()
+
+  let default_sampling_parameters = None
 
   type workload = unit
 

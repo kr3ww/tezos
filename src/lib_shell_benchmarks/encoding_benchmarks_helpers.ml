@@ -35,6 +35,8 @@ module Shared_constant_time = struct
 
   let default_config = ()
 
+  let default_sampling_parameters = None
+
   type workload = unit
 
   let workload_encoding = Data_encoding.unit
@@ -48,6 +50,8 @@ module Shared_linear = struct
   let config_encoding = Data_encoding.unit
 
   let default_config = ()
+
+  let default_sampling_parameters = None
 
   type workload = {bytes : int}
 

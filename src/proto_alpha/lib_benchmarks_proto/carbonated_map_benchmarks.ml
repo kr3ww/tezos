@@ -47,6 +47,8 @@ module Config_and_workload = struct
 
   let default_config = {size = 100_000}
 
+  let default_sampling_parameters = None
+
   type workload = config
 
   let module_filename = __FILE__
@@ -150,6 +152,8 @@ module Make (CS : COMPARABLE_SAMPLER) = struct
     let config_encoding = Data_encoding.unit
 
     let default_config = ()
+
+    let default_sampling_parameters = None
 
     type workload = config
 
@@ -275,6 +279,8 @@ module Make (CS : COMPARABLE_SAMPLER) = struct
     let config_encoding = Data_encoding.unit
 
     let default_config = ()
+
+    let default_sampling_parameters = None
 
     type workload = config
 

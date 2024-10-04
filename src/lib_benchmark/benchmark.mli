@@ -55,8 +55,11 @@ type group = Standalone | Group of string | Generic
   *)
 type purpose = Other_purpose of string | Generate_code of string
 
+(** Benchmark sampling parameters *)
+type sampling_parameters = {bench_number : int; samples_number : int}
+
 (** Benchmark parameters. *)
-type 'config parameters = {bench_number : int; config : 'config}
+(* type 'config parameters = {sampling : sampling_parameters; config : 'config} *)
 
 (** Common declarations used by the different module types of benchmarks *)
 module type Benchmark_base = sig
@@ -75,7 +78,10 @@ module type Benchmark_base = sig
   (** Tags of the benchmark *)
   val tags : string list
 
-  (** Configuration of the benchmark (eg sampling parameters, paths, etc) *)
+  (** Default values for the benchmark's sampling parameters *)
+  val default_sampling_parameters : sampling_parameters option
+
+  (** Configuration of the benchmark (eg further sampling parameters, paths, etc) *)
   type config
 
   (** Default configuration of the benchmark *)

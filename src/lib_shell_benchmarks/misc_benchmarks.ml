@@ -41,6 +41,8 @@ module Lwt_main_run_bench : Benchmark.Simple = struct
 
   let default_config = ()
 
+  let default_sampling_parameters = None
+
   let config_encoding = Data_encoding.unit
 
   let name = ns "LWT_MAIN.RUN"

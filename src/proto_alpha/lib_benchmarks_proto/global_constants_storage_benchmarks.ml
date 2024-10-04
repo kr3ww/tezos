@@ -313,6 +313,8 @@ module Set_add : Benchmark.S = struct
 
   let default_config = ()
 
+  let default_sampling_parameters = None
+
   type workload = int
 
   let workload_encoding = Data_encoding.int31
@@ -361,6 +363,8 @@ module Set_elements : Benchmark.S = struct
   let config_encoding = Data_encoding.unit
 
   let default_config = ()
+
+  let default_sampling_parameters = None
 
   type workload = int
 
@@ -413,6 +417,8 @@ module Script_expr_hash_of_b58check_opt : Benchmark.S = struct
   let config_encoding = Data_encoding.unit
 
   let default_config = ()
+
+  let default_sampling_parameters = None
 
   type workload = Micheline_sampler.size
 
@@ -474,6 +480,8 @@ struct
   let config_encoding = Data_encoding.unit
 
   let default_config = ()
+
+  let default_sampling_parameters = None
 
   type workload = int
 
@@ -551,6 +559,8 @@ module Global_constants_storage_expand_models = struct
 
     let default_config = ()
 
+    let default_sampling_parameters = None
+
     type workload = int
 
     let workload_encoding = Data_encoding.int31
@@ -621,6 +631,8 @@ module Global_constants_storage_expand_models = struct
     let config_encoding = Data_encoding.unit
 
     let default_config = ()
+
+    let default_sampling_parameters = None
 
     type workload = int
 

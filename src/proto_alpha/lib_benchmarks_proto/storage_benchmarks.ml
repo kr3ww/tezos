@@ -161,6 +161,8 @@ module List_key_values_benchmark_boilerplate = struct
 
   let default_config = {max_size = 100_000}
 
+  let default_sampling_parameters = None
+
   type workload = {size : int}
 
   let tags = ["big_map"]

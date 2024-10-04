@@ -55,6 +55,8 @@ module Next : Benchmark.S = struct
 
   let default_config = {max_items = 10000}
 
+  let default_sampling_parameters = None
+
   let module_filename = __FILE__
 
   let group = Benchmark.Group "skip_list"
@@ -133,6 +135,8 @@ module Hash_cell : Benchmark.S = struct
       (obj1 (req "max_index" int31))
 
   let default_config = {max_index = 65536}
+
+  let default_sampling_parameters = None
 
   type workload = {nb_backpointers : int}
 

@@ -145,6 +145,8 @@ module Micheline_strip_locations : Benchmark.Simple = struct
 
   let default_config = ()
 
+  let default_sampling_parameters = None
+
   type workload = size
 
   let workload_encoding =

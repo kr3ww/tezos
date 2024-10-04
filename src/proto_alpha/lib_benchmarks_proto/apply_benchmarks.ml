@@ -83,6 +83,8 @@ module Take_fees_benchmark = struct
 
   let default_config = ()
 
+  let default_sampling_parameters = None
+
   type workload = {batch_length : int}
 
   let workload_encoding =

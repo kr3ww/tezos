@@ -121,6 +121,8 @@ module Default_config = struct
     compare : compare_config;
   }
 
+  let default_sampling_parameters = None
+
   let default_config =
     let open Michelson_samplers in
     let open Michelson_samplers_base in
@@ -1003,6 +1005,8 @@ module Registration_section = struct
           (obj1 (req "max_iterations" int31))
 
       let default_config = {max_iterations = 100000}
+
+      let default_sampling_parameters = None
 
       type workload = int
 

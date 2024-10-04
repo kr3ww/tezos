@@ -55,6 +55,8 @@ module Config = struct
       michelson_terms_file = None;
     }
 
+  let default_sampling_parameters = None
+
   let config_encoding =
     let open Data_encoding in
     conv
@@ -584,6 +586,8 @@ module Ty_eq : Benchmark.S = struct
 
   let default_config = {max_size = 64}
 
+  let default_sampling_parameters = None
+
   type workload = Ty_eq_workload of {nodes : int; consumed : Size.t}
 
   let workload_encoding =
@@ -701,6 +705,8 @@ module Parse_type_shared = struct
   type config = {max_size : int}
 
   let default_config = {max_size = Constants_repr.michelson_maximum_type_size}
+
+  let default_sampling_parameters = None
 
   let config_encoding =
     let open Data_encoding in

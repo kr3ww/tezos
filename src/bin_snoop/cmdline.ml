@@ -88,7 +88,10 @@ type auto_build_options = {
 (* Outcome of command-line parsing. *)
 
 type command =
-  | Benchmark of {bench_name : Namespace.t; bench_opts : benchmark_options}
+  | Benchmark of {
+      bench_name : Namespace.t;
+      bench_opts : Benchmark.sampling_parameters option -> benchmark_options;
+    }
   | Infer of {
       local_model_name : string;
       workload_data : string;

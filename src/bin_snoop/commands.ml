@@ -123,7 +123,14 @@ module Benchmark_cmd = struct
   let benchmark_handler
       (nsamples, seed, bench_number, minor_heap_size, config_file, csv_export)
       bench_name save_file () =
-    let options =
+    let options
+        (benchmark_sampling_default : Benchmark.sampling_parameters option) =
+      let bench_number, nsamples =
+        match benchmark_sampling_default with
+        | None -> (bench_number, nsamples)
+        | Some {bench_number; samples_number} ->
+            (Some bench_number, Some samples_number)
+      in
       default_benchmark_options.options
       |> lift_opt set_nsamples nsamples
       |> lift_opt set_seed seed
@@ -131,8 +138,11 @@ module Benchmark_cmd = struct
       |> lift_opt set_minor_heap_size minor_heap_size
       |> set_config_file config_file
     in
-    let options =
-      {default_benchmark_options with options}
+    let options benchmark_sampling_default =
+      {
+        default_benchmark_options with
+        options = options benchmark_sampling_default;
+      }
       |> set_save_file save_file |> set_csv_export csv_export
     in
     let bench_name = Namespace.of_string bench_name in

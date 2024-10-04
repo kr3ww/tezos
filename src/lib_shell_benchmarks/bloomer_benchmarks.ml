@@ -42,6 +42,8 @@ let make_bench ~name ~info ~model ~generator ~make_bench : Benchmark.simple =
 
     let default_config = ()
 
+    let default_sampling_parameters = None
+
     let module_filename = __FILE__
 
     let purpose =
