@@ -274,7 +274,7 @@ let receipts_foldi_2 ~when_different_lengths l r acc
   in
   aux acc l r 0 0
 
-let dump_diffs level ~(exp_json_opt : Data_encoding.json option)
+let _dump_diffs level ~(exp_json_opt : Data_encoding.json option)
     ~(got_json_opt : Data_encoding.json option) =
   let expected = match exp_json_opt with None -> `A [] | Some json -> json in
   let got = match got_json_opt with None -> `A [] | Some json -> json in
@@ -353,6 +353,76 @@ let[@warning "-32"] protocols_until main_chain_store from_proto_level
         else gather (index + 1) (protocol :: acc)
   in
   gather from_proto_level []
+
+let json_diff ~(expected : Data_encoding.json) ~(got : Data_encoding.json) :
+    Data_encoding.json option =
+  let build_diff path ~expected ~got =
+    `O [(path, `O [("expected", expected); ("got", got)])]
+  in
+  let rec diff_list_constr pos ~expected ~got : Data_encoding.json option list =
+    match (expected, got) with
+    | ex :: ex_t, g :: g_t ->
+        diff (string_of_int pos) ~expected:ex ~got:g
+        :: diff_list_constr (pos + 1) ~expected:ex_t ~got:g_t
+    | _ :: _, [] ->
+        [
+          Some
+            (build_diff (string_of_int pos) ~expected:(`A expected) ~got:`Null);
+        ]
+    | [], _ :: _ ->
+        [Some (build_diff (string_of_int pos) ~expected:`Null ~got:(`A got))]
+    | [], [] -> []
+  and diff_list ~expected ~got : Data_encoding.json option =
+    match List.filter_map Fun.id @@ diff_list_constr 0 ~expected ~got with
+    | [] -> None
+    | res -> Some (`A res)
+  and diff path ~(expected : Data_encoding.json) ~(got : Data_encoding.json) =
+    match (expected, got) with
+    | a, b when a = b -> None
+    | `String _, _ | `Bool _, _ | `Float _, _ | `Null, _ ->
+        Some (build_diff path ~expected ~got)
+    | `A expected, `A got -> diff_list ~expected ~got
+    | `A _, _ -> Some (build_diff path ~expected ~got)
+    | `O expected, `O got -> (
+        let got_keys = List.rev_map fst got in
+        let common_expected, missing_expected =
+          List.partition
+            (fun (k, _) -> List.mem ~equal:( = ) k got_keys)
+            expected
+        in
+        let common_keys = List.map fst common_expected in
+        let common_got, missing_got =
+          List.partition (fun (k, _) -> List.mem ~equal:( = ) k common_keys) got
+        in
+        let assoc = List.assoc ~equal:( = ) in
+        let common_diff =
+          List.filter_map
+            (fun k ->
+              let expected = assoc k common_expected in
+              let got = assoc k common_got in
+              match (expected, got) with
+              | Some expected, Some got -> diff (path ^ "." ^ k) ~expected ~got
+              | _, _ -> assert false)
+            common_keys
+        in
+        let missing_expected_diff =
+          List.map
+            (fun (k, expected) ->
+              build_diff (path ^ "." ^ k) ~expected ~got:`Null)
+            missing_expected
+        in
+        let missing_got_diff =
+          List.map
+            (fun (k, got) -> build_diff (path ^ "." ^ k) ~expected:`Null ~got)
+            missing_got
+        in
+        match common_diff @ missing_expected_diff @ missing_got_diff with
+        | [] -> None
+        | [d] -> Some d
+        | full_diff -> Some (`O [(path, `A full_diff)]))
+    | `O _, _ -> Some (build_diff path ~expected ~got)
+  in
+  diff "" ~expected ~got
 
 let replay_one_block strict repeat stats_output main_chain_store
     validator_process block previous_lpbl =
@@ -493,13 +563,13 @@ let replay_one_block strict repeat stats_output main_chain_store
           in
           let exp = to_json expected_block_receipt_bytes in
           let got = to_json block_metadata_bytes in
-          let*! () =
-            dump_diffs level ~exp_json_opt:(Some exp) ~got_json_opt:(Some got)
-          in
+          (* let*! () = *)
+          (*   dump_diffs level ~exp_json_opt:(Some exp) ~got_json_opt:(Some got) *)
+          (* in *)
           let*! () =
             Event.(strict_emit ~strict inconsistent_block_receipt) (exp, got)
           in
-          Format.printf "WTTTTTF@." ;
+          (* Format.printf "WTTTTTF@." ; *)
           return_unit)
     in
     (* Check that the operations metadata are equal.
@@ -522,6 +592,109 @@ let replay_one_block strict repeat stats_output main_chain_store
         when_ (not valid) (fun () ->
             let* protocol = Store.Block.protocol_hash main_chain_store block in
             let* (module Proto) = Registered_protocol.get_result protocol in
+            let dump_diffs_op_metadata ~level ~op_number
+                ~(expected_json : Data_encoding.json)
+                ~(got_json : Data_encoding.json) =
+              (* let clean_metadata json : (int * string * string) list = *)
+              (*   let assoc_no_fail field json = *)
+              (*     match Stdlib.List.assoc_opt field json with *)
+              (*     | Some json -> Data_encoding.Json.to_string json *)
+              (*     | None -> *)
+              (*         Format.printf *)
+              (*           "field %s not found in %s@." *)
+              (*           field *)
+              (*           Data_encoding.Json.(to_string (`O json)) ; *)
+              (*         "\"not found\"" *)
+              (*   in *)
+              (*   let fail json_opt loc = *)
+              (*     match json_opt with *)
+              (*     | Some json -> *)
+              (*         let json_str = Data_encoding.Json.to_string json in *)
+              (*         Format.printf "%s: Fail to parse %s@." loc json_str ; *)
+              (*         assert false *)
+              (*     | None -> *)
+              (*         Format.printf "%s: Fail to find field@." loc ; *)
+              (*         assert false *)
+              (*   in *)
+
+              (*   match (json : Data_encoding.json) with *)
+              (*   | (`O (("contents", `A internals_ops) :: _) : *)
+              (*       Data_encoding.json) -> *)
+              (*       let f : int -> Data_encoding.json -> int * string * string = *)
+              (*        fun internal_position (op : Data_encoding.json) -> *)
+              (*         match op with *)
+              (*         | `O opc -> ( *)
+              (*             match Stdlib.List.assoc_opt "metadata" opc with *)
+              (*             | Some (`O metadata : Data_encoding.json) -> ( *)
+              (*                 match *)
+              (*                   Stdlib.List.assoc_opt *)
+              (*                     "operation_result" *)
+              (*                     metadata *)
+              (*                 with *)
+              (*                 | Some (`O result : Data_encoding.json) -> *)
+              (*                     let status : string = *)
+              (*                       assoc_no_fail "status" result *)
+              (*                     in *)
+              (*                     let miligas : string = *)
+              (*                       assoc_no_fail "consumed_miligas" result *)
+              (*                     in *)
+              (*                     (internal_position, status, miligas) *)
+              (*                 | json -> fail json __LOC__) *)
+              (*             | json -> fail json __LOC__) *)
+              (*         | json -> fail (Some json) __LOC__ *)
+              (*       in *)
+              (*       Stdlib.List.mapi f internals_ops *)
+              (*   | json -> fail (Some json) __LOC__ *)
+              (* in *)
+              let open Lwt_syntax in
+              let print ext (data : Data_encoding.json) =
+                let file = "/tmp/" ^ Int32.to_string level ^ ext in
+                Format.printf "OUTPUT op %d diff in %s@." op_number file ;
+                let* output_file =
+                  Lwt_io.(
+                    open_file
+                      file
+                      ~flags:[O_WRONLY; O_APPEND; O_CREAT; O_CLOEXEC]
+                      ~perm:0o644
+                      ~mode:output)
+                in
+                (* let data = clean_metadata data in *)
+                (* let*! () = *)
+                (*   List.iter_s *)
+                (*     (fun (internal_pos, status, miligas) -> *)
+                let* () =
+                  Lwt_io.write_line
+                    output_file
+                    (Data_encoding.Json.to_string data)
+                  (* (Format.asprintf *)
+                  (* "{ \"level\" : %ld , \"op\" : %d.%d,\"status\": \ *)
+                     (*     %s, \"miligas\":%s  }" *)
+                  (*    level *)
+                  (*    op_number *)
+                  (*    internal_pos *)
+                  (*    status *)
+                  (*    miligas(\* ) *\) *)
+                in
+                let*! () =
+                  Lwt_io.flush output_file
+                  (* ) *)
+                  (* data *)
+                in
+                Lwt_io.close output_file
+              in
+              match json_diff ~expected:expected_json ~got:got_json with
+              | Some diffed ->
+                  print
+                    ".op.diff"
+                    (`O
+                      [
+                        ("level", `Float (Int32.to_float level));
+                        ("op", `Float (float_of_int op_number));
+                        ("diff", diffed);
+                      ])
+              | None -> Lwt.return_unit
+            in
+
             let op =
               operations
               |> (fun l -> List.nth_opt l i)
@@ -538,14 +711,25 @@ let replay_one_block strict repeat stats_output main_chain_store
                     of_bytes_exn Proto.operation_receipt_encoding metadata_bytes
                   )
             in
-            let exp_json_opt, got_json_opt =
+            let*! exp_json_opt, got_json_opt =
               match (exp_m, got_m) with
-              | Too_large_metadata, Metadata b -> (None, Some (to_json b))
-              | Metadata b, Too_large_metadata -> (Some (to_json b), None)
-              | Too_large_metadata, Too_large_metadata -> (None, None)
-              | Metadata b, Metadata b' -> (Some (to_json b), Some (to_json b'))
+              | Too_large_metadata, Metadata b ->
+                  Lwt.return (None, Some (to_json b))
+              | Metadata b, Too_large_metadata ->
+                  Lwt.return (Some (to_json b), None)
+              | Too_large_metadata, Too_large_metadata -> Lwt.return (None, None)
+              | Metadata expected_bytes, Metadata got_bytes ->
+                  let expected_json = to_json expected_bytes in
+                  let got_json = to_json got_bytes in
+                  let*! () =
+                    dump_diffs_op_metadata
+                      ~level
+                      ~op_number:j
+                      ~expected_json
+                      ~got_json
+                  in
+                  Lwt.return (Some expected_json, Some got_json)
             in
-            let*! () = dump_diffs level ~exp_json_opt ~got_json_opt in
             let*! () =
               Event.(strict_emit ~strict inconsistent_operation_receipt)
                 ((i, j), exp_mh, exp_json_opt, got_mh, got_json_opt)
