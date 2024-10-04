@@ -54,6 +54,9 @@ module Sample_set : sig
     value : float;
     bucket : (LabelName.t * float) option;
         (** The "le" or "quantile" label and value, if any. *)
+    timeout : (unit -> bool) option;
+        (** The timeout function that hides the metric if it returns true,
+            if any *)
   }
 
   (** A collection of values that together represent a single sample.
@@ -63,7 +66,13 @@ module Sample_set : sig
    *)
   type t = sample list
 
-  val sample : ?ext:string -> ?bucket:LabelName.t * float -> float -> sample
+  (** [sample ?ext ?timeout ?bucket f] sets a sample for a metric with value [f]. *)
+  val sample :
+    ?ext:string ->
+    ?timeout:(unit -> bool) ->
+    ?bucket:LabelName.t * float ->
+    float ->
+    sample
 end
 
 (** A collection of metric reporters. Usually, only {!CollectorRegistry.default} is used. *)
@@ -182,8 +191,9 @@ module Gauge : sig
   (** [dec t v] decreases the current value of the gauge by [v]. *)
   val dec : t -> float -> unit
 
-  (** [set t v] sets the current value of the gauge to [v]. *)
-  val set : t -> float -> unit
+  (** [set ?timeout t v] sets the current value of the gauge to [v] and remove the metric
+      if [timeout ()] is true. *)
+  val set : ?timeout:(unit -> bool) -> t -> float -> unit
 
   (** [track_inprogress t f] increases the value of the gauge by one while [f ()] is running. *)
   val track_inprogress : t -> (unit -> 'a Lwt.t) -> 'a Lwt.t

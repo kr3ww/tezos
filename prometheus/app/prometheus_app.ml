@@ -48,7 +48,7 @@ module TextFormat_0_0_4 = struct
     | label_values -> Fmt.pf f "{%a}" output_pairs (label_names, label_values)
 
   let output_sample ~base ~label_names ~label_values f
-      {Sample_set.ext; value; bucket} =
+      {Sample_set.ext; value; bucket; _} =
     let label_names, label_values =
       match bucket with
       | None -> (label_names, label_values)

@@ -92,11 +92,15 @@ module Sample_set = struct
     ext : string;
     value : float;
     bucket : (LabelName.t * float) option;
+    timeout : (unit -> bool) option;
   }
 
   type t = sample list
 
-  let sample ?(ext = "") ?bucket value = {ext; value; bucket}
+  let sample ?(ext = "") ?timeout ?bucket value = {ext; value; bucket; timeout}
+
+  let sample_is_alive s =
+    match s.timeout with None -> true | Some timeout -> not (timeout ())
 end
 
 module CollectorRegistry = struct
@@ -151,13 +155,24 @@ module CollectorRegistry = struct
          (fun acc (k, v) -> v >|= fun v -> MetricFamilyMap.add k v acc)
          MetricFamilyMap.empty
 
+  let remove_timeout_metrics label_set_map =
+    LabelSetMap.filter_map
+      (fun _ sample_set_list ->
+        match List.filter Sample_set.sample_is_alive sample_set_list with
+        | [] -> None
+        | l -> Some l)
+      label_set_map
+
   let collect t =
     List.iter (fun f -> f ()) t.pre_collect ;
     Lwt_list.iter_p (fun f -> f ()) t.pre_collect_lwt >>= fun () ->
     let metrics = MetricFamilyMap.map (fun f -> f ()) t.metrics in
     map_p t.metrics_lwt >|= fun metrics_lwt ->
     MetricFamilyMap.merge
-      (fun _ v1 v2 -> match v1 with Some v1 -> Some v1 | None -> v2)
+      (fun _ v1 v2 ->
+        match v1 with
+        | Some v1 -> Some (remove_timeout_metrics v1)
+        | None -> Option.map (fun v2 -> remove_timeout_metrics v2) v2)
       metrics
       metrics_lwt
 end
@@ -292,29 +307,33 @@ module Counter = struct
 end
 
 module Gauge = struct
-  include Metric (struct
-    type t = float ref
+  module Child = struct
+    type t = {mutable value : float; mutable timeout : unit -> bool}
 
-    let create () = ref 0.0
+    let create () = {value = 0.0; timeout = (fun () -> false)}
 
-    let values t = [Sample_set.sample !t]
+    let values t = [Sample_set.sample ~timeout:t.timeout t.value]
 
     let metric_type = Gauge
 
     let validate_label _ = ()
-  end)
+  end
 
-  let read t = !t
+  include Metric (Child)
 
-  let inc t v = t := !t +. v
+  let read t = t.Child.value
+
+  let set ?timeout t v =
+    t.Child.value <- v ;
+    Option.iter (fun timeout -> t.Child.timeout <- timeout) timeout
+
+  let inc t v = set t (t.Child.value +. v)
 
   let inc_one t = inc t 1.0
 
   let dec t x = inc t (-.x)
 
   let dec_one t = dec t 1.0
-
-  let set t v = t := v
 
   let track_inprogress t fn =
     inc_one t ;
