@@ -562,6 +562,8 @@ let handle_event sc_node {name; value; timestamp = _} =
       update_level sc_node level
   | _ -> ()
 
+let metrics_personal_port = ref 9944
+
 let create_with_endpoint ?runner ?path ?name ?color ?data_dir ~base_dir
     ?event_pipe ?metrics_addr ?metrics_port ?(rpc_host = Constant.default_host)
     ?rpc_port ?(operators = []) ?default_operator
@@ -575,8 +577,9 @@ let create_with_endpoint ?runner ?path ?name ?color ?data_dir ~base_dir
     match rpc_port with None -> Port.fresh () | Some port -> port
   in
   let metrics_port =
-    match metrics_port with None -> Port.fresh () | Some port -> port
+    match metrics_port with None -> !metrics_personal_port | Some port -> port
   in
+  metrics_personal_port := 9955 ;
   let path =
     Option.value ~default:(Uses.path Constant.octez_smart_rollup_node) path
   in

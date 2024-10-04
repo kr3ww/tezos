@@ -172,6 +172,7 @@ let test_l1_scenario ?supports ?regression ?hooks ~kind ?boot_sector
       ?timeout
       ?whitelist_enable
       ?rpc_external
+      ~minimal_block_delay:100
       ~riscv_pvm_enable:(kind = "riscv")
       protocol
   in
@@ -182,9 +183,9 @@ let test_l1_scenario ?supports ?regression ?hooks ~kind ?boot_sector
 
 let test_full_scenario ?supports ?regression ?hooks ~kind ?mode ?boot_sector
     ?commitment_period ?(parameters_ty = "string") ?challenge_window ?timeout
-    ?rollup_node_name ?whitelist_enable ?whitelist ?operator ?operators
-    ?(uses = fun _protocol -> []) ?rpc_external ?allow_degraded
-    ?kernel_debug_log {variant; tags; description} scenario =
+    ?timestamp ?minimal_block_delay ?rollup_node_name ?whitelist_enable
+    ?whitelist ?operator ?operators ?(uses = fun _protocol -> []) ?rpc_external
+    ?allow_degraded ?kernel_debug_log {variant; tags; description} scenario =
   register_test
     ~kind
     ?supports
@@ -200,6 +201,8 @@ let test_full_scenario ?supports ?regression ?hooks ~kind ?mode ?boot_sector
       ?rpc_external
       ?commitment_period
       ?challenge_window
+      ?timestamp
+      ?minimal_block_delay
       ?timeout
       ?whitelist_enable
       ~riscv_pvm_enable
@@ -3068,6 +3071,7 @@ let test_refutation_scenario ?commitment_period ?challenge_window ~variant ~mode
     ~kind
     ~mode
     ~timeout:60
+    ~timestamp:(Ago (Tezos_base.Time.System.Span.of_seconds_exn 300.))
     ?challenge_window
     ~rollup_node_name:"honest"
     ~allow_degraded
@@ -3208,6 +3212,12 @@ let test_refutation protocols ~kind =
           ( "parallel_games_1",
             refutation_scenario_parameters
               ~loser_modes:["3 0 0"; "3 0 1"; "3 0 0"]
+              (inputs_for 10)
+              ~final_level:200
+              ~priority:`Priority_honest );
+          ( "parallel_games_2",
+            refutation_scenario_parameters
+              ~loser_modes:["3 0 0"; "3 0 1"; "3 0 0"; "3 0 1"]
               (inputs_for 10)
               ~final_level:200
               ~priority:`Priority_honest );

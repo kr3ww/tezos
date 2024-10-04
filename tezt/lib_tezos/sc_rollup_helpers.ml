@@ -262,7 +262,13 @@ let setup_l1 ?timestamp ?bootstrap_smart_rollups ?bootstrap_contracts
       parameters
   in
   let nodes_args =
-    Node.[Synchronisation_threshold 0; History_mode Archive; No_bootstrap_peers]
+    Node.
+      [
+        Synchronisation_threshold 0;
+        History_mode Archive;
+        No_bootstrap_peers;
+        Cors_origin "*";
+      ]
   in
   Client.init_with_protocol
     ?timestamp
@@ -1089,6 +1095,8 @@ let test_refutation_scenario_aux ~(mode : Sc_rollup_node.mode) ~kind
   let* () =
     bake_until ~hook keep_going (final_level - List.length inputs) client
   in
+
+  let* () = Lwt_unix.sleep 20_000_000. in
 
   if not !conflict_detected then
     Test.fail "Honest node did not detect the conflict" ;
