@@ -53,7 +53,7 @@ unsafe fn reveal_dal_parameters(
     len as i32
 }
 
-unsafe fn reveal_dal_page2(
+unsafe fn do_reveal_dal_page(
     host: &MockHost,
     published_level: i32,
     slot_index: u8,
@@ -262,7 +262,7 @@ unsafe impl SmartRollupCore for MockHost {
                 self.reveal_metadata(destination_addr, max_bytes)
             }
             2 => {
-                // Reveal_dal_page2
+                // do_reveal_dal_page
 
                 const PAYLOAD_SIZE: usize =
                     size_of::<i32>() + size_of::<u8>() + size_of::<i16>();
@@ -279,7 +279,7 @@ unsafe impl SmartRollupCore for MockHost {
                 let slot_index = slot_index[0];
                 let page_index = i16::from_be_bytes(page_index.try_into().unwrap());
 
-                reveal_dal_page2(
+                do_reveal_dal_page(
                     self,
                     published_level,
                     slot_index,
