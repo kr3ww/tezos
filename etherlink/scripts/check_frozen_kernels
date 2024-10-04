@@ -1,0 +1,34 @@
+#!/bin/bash
+
+COMMAND="$1"
+GOLDEN_HASHES="etherlink/script-inputs/frozen_kernels"
+CURRENT_HASHES="$(mktemp)"
+
+function list_frozen_kernels() {
+  find etherlink/ -name '*.frozen' -exec dirname {} \;
+}
+
+function directory_checksum() {
+  local dir="$1"
+
+  find "$dir" -type f -exec sha256sum {} \; | sort -k 2 | sha256sum
+}
+
+for kernel in $(list_frozen_kernels); do
+  echo "$kernel, $(directory_checksum "$kernel")" >> "$CURRENT_HASHES"
+done
+
+
+case "$COMMAND" in
+  "check")
+    diff -u "$GOLDEN_HASHES" "$CURRENT_HASHES"
+    exit $?
+    ;;
+  "promote")
+    mv "$CURRENT_HASHES" "$GOLDEN_HASHES"
+    ;;
+  *)
+    echo "usage: $0 (check|promote)"
+esac
+
+rm -f "$CURRENT_HASHES"

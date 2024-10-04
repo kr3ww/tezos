@@ -466,6 +466,7 @@ let jobs pipeline_type =
            "./scripts/ci/lint_misc_check.sh";
            "scripts/check_wasm_pvm_regressions.sh check";
            "etherlink/scripts/check_evm_store_migrations.sh check";
+           "etherlink/scripts/check_frozen_kernels check";
          ]
         @
         (* The license check only applies to new files (in the sense
