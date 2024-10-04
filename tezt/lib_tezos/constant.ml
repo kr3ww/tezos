@@ -81,7 +81,18 @@ let teztale_server =
 
 module WASM = struct
   let dal_echo_kernel =
-    Uses.make ~tag:"dal_echo_kernel" ~path:"dal_echo_kernel.wasm" ()
+    Uses.make
+      ~tag:"dal_echo_kernel"
+      ~path:
+        "src/kernel_dal_echo/target/wasm32-unknown-unknown/release/dal_echo_kernel.wasm"
+      ()
+
+  let adal_echo_kernel =
+    Uses.make
+      ~tag:"adal_echo_kernel"
+      ~path:
+        "src/kernel_adal_echo/target/wasm32-unknown-unknown/release/adal_echo_kernel.wasm"
+      ()
 
   let debug_kernel =
     Uses.make
