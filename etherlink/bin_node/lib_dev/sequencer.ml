@@ -102,6 +102,7 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
       ~config:sequencer_config.blueprints_publisher_config
       ~latest_level_seen:(Z.pred next_blueprint_number)
       ~keep_alive
+      ~l2_chains:configuration.l2_chains
       ()
   in
   let* () =
@@ -139,28 +140,33 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
   in
 
   let backend = Evm_ro_context.ro_backend ro_ctxt configuration in
-  let* () =
+  let* tx_pool_size_info =
     configuration.l2_chains
-    |> List.iter_ep (fun l2_chain_config ->
-           Tx_pool.start
-             {
-               rollup_node = backend;
-               smart_rollup_address = smart_rollup_address_b58;
-               mode = Sequencer;
-               tx_timeout_limit = l2_chain_config.tx_pool_timeout_limit;
-               tx_pool_addr_limit =
-                 Int64.to_int l2_chain_config.tx_pool_addr_limit;
-               tx_pool_tx_per_addr_limit =
-                 Int64.to_int l2_chain_config.tx_pool_tx_per_addr_limit;
-               max_number_of_chunks =
-                 (match configuration.sequencer with
-                 | Some {max_number_of_chunks; _} -> Some max_number_of_chunks
-                 | None -> None);
-             })
+    |> List.map_ep (fun l2_chain_config ->
+           let id = l2_chain_config.id in
+           let* () =
+             Tx_pool.start
+               ~id
+               {
+                 rollup_node = backend;
+                 smart_rollup_address = smart_rollup_address_b58;
+                 mode = Sequencer;
+                 tx_timeout_limit = l2_chain_config.tx_pool_timeout_limit;
+                 tx_pool_addr_limit =
+                   Int64.to_int l2_chain_config.tx_pool_addr_limit;
+                 tx_pool_tx_per_addr_limit =
+                   Int64.to_int l2_chain_config.tx_pool_tx_per_addr_limit;
+                 max_number_of_chunks =
+                   (match configuration.sequencer with
+                   | Some {max_number_of_chunks; _} -> Some max_number_of_chunks
+                   | None -> None);
+               }
+           in
+           return (fun () -> Tx_pool.size_info id))
   in
   Metrics.init
     ~mode:"sequencer"
-    ~tx_pool_size_info:Tx_pool.size_info
+    ~tx_pool_size_info
     ~smart_rollup_address:smart_rollup_address_typed ;
   let* () =
     Block_producer.start
@@ -169,6 +175,7 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
         smart_rollup_address = smart_rollup_address_b58;
         sequencer_key = sequencer_config.sequencer;
         maximum_number_of_chunks = sequencer_config.max_number_of_chunks;
+        l2_chains = configuration.l2_chains;
       }
   in
   let* () =
@@ -185,6 +192,7 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
           ~keep_alive:configuration.keep_alive
           ~proxy:false
           ~rollup_node_endpoint
+          ~l2_chains:configuration.l2_chains
           ()
       in
       return_unit

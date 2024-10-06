@@ -10,6 +10,7 @@ type parameters = {
   latest_level_seen : Z.t;
   config : Configuration.blueprints_publisher_config;
   keep_alive : bool;
+  l2_chains : Configuration.l2_chain list;
 }
 
 type state = {
@@ -27,6 +28,7 @@ type state = {
   mutable cooldown : int;
       (** Do not try to catch-up if [cooldown] is not equal to 0 *)
   enable_dal : bool;
+  l2_chains : Configuration.l2_chain list;
 }
 
 module Types = struct
@@ -97,6 +99,8 @@ module Worker = struct
     let current = current_cooldown worker in
     if on_cooldown worker then set_cooldown worker (current - 1) else ()
 
+  let l2_chains worker = (state worker).l2_chains
+
   let publish_inbox_payload state level payload =
     let open Lwt_result_syntax in
     let payload = Blueprints_publisher_types.Request.inbox_payload payload in
@@ -153,7 +157,10 @@ module Worker = struct
     in
     match rollup_is_lagging_behind self with
     | No_lag | Needs_republish -> return_unit
-    | Needs_lock -> Tx_pool.lock_transactions ()
+    | Needs_lock ->
+        state.l2_chains
+        |> List.iter_ep (fun (l2_chain_config : Configuration.l2_chain) ->
+               Tx_pool.lock_transactions l2_chain_config.id)
 
   let catch_up worker =
     let open Lwt_result_syntax in
@@ -242,6 +249,7 @@ module Handlers = struct
            };
          latest_level_seen;
          keep_alive;
+         l2_chains;
        } :
         Types.parameters) =
     let open Lwt_result_syntax in
@@ -268,6 +276,7 @@ module Handlers = struct
         catchup_cooldown;
         keep_alive;
         enable_dal = Option.is_some dal_slots;
+        l2_chains;
       }
 
   let on_request :
@@ -295,7 +304,9 @@ module Handlers = struct
             Worker.decrement_cooldown self ;
             (* If there is no lag or the worker just needs to republish we
                unlock the transaction pool in case it was locked. *)
-            Tx_pool.unlock_transactions ())
+            Worker.l2_chains self
+            |> List.iter_ep (fun (l2_chain_config : Configuration.l2_chain) ->
+                   Tx_pool.unlock_transactions l2_chain_config.id))
 
   let on_completion (type a err) _self (_r : (a, err) Request.t) (_res : a) _st
       =
@@ -314,13 +325,14 @@ let table = Worker.create_table Queue
 
 let worker_promise, worker_waker = Lwt.task ()
 
-let start ~rollup_node_endpoint ~config ~latest_level_seen ~keep_alive () =
+let start ~rollup_node_endpoint ~config ~latest_level_seen ~keep_alive
+    ~l2_chains () =
   let open Lwt_result_syntax in
   let* worker =
     Worker.launch
       table
       ()
-      {rollup_node_endpoint; config; latest_level_seen; keep_alive}
+      {rollup_node_endpoint; config; latest_level_seen; keep_alive; l2_chains}
       (module Handlers)
   in
   let*! () = Blueprint_events.publisher_is_ready () in

@@ -65,6 +65,7 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
       ~config:threshold_encryption_sequencer_config.blueprints_publisher_config
       ~latest_level_seen:(Z.pred next_blueprint_number)
       ~keep_alive
+      ~l2_chains:configuration.l2_chains
       ()
   in
   let* () =
@@ -111,6 +112,7 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
     configuration.l2_chains
     |> List.iter_ep (fun l2_chain_config ->
            Tx_pool.start
+             ~id:l2_chain_config.id
              {
                rollup_node = ro_backend;
                smart_rollup_address;
@@ -127,7 +129,9 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
   let* () =
     Threshold_encryption_proposals_handler.start
       {
-        sidecar_endpoint = threshold_encryption_sequencer_config.sidecar_endpoint;
+        l2_chains = configuration.l2_chains;
+        sidecar_endpoint =
+          threshold_encryption_sequencer_config.sidecar_endpoint;
         keep_alive = configuration.keep_alive;
         maximum_number_of_chunks =
           threshold_encryption_sequencer_config.max_number_of_chunks;
@@ -141,6 +145,7 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
         sequencer_key = threshold_encryption_sequencer_config.sequencer;
         smart_rollup_address;
         cctxt;
+        l2_chains = configuration.l2_chains;
       }
   in
   let* () =
@@ -148,7 +153,12 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
       {rollup_node_endpoint; keep_alive; filter_event = (fun _ -> true)}
   in
   let () =
-    Rollup_node_follower.start ~keep_alive ~proxy:false ~rollup_node_endpoint ()
+    Rollup_node_follower.start
+      ~keep_alive
+      ~proxy:false
+      ~rollup_node_endpoint
+      ~l2_chains:configuration.l2_chains
+      ()
   in
   let* () =
     configuration.l2_chains

@@ -16,6 +16,7 @@ type parameters = {
   on_new_blueprint : handler;
   time_between_blocks : Configuration.time_between_blocks;
   evm_node_endpoint : Uri.t;
+  l2_chains : Configuration.l2_chain list;
 }
 
 type error += Timeout
@@ -121,7 +122,11 @@ and[@tailrec] stream_loop (Qty next_blueprint_number) params stream =
   match candidate with
   | Ok (Some blueprint) ->
       let* () = params.on_new_blueprint (Qty next_blueprint_number) blueprint in
-      let* () = Tx_pool.pop_and_inject_transactions () in
+      let* () =
+        params.l2_chains
+        |> List.iter_ep (fun (l2_chain_config : Configuration.l2_chain) ->
+               Tx_pool.pop_and_inject_transactions l2_chain_config.id)
+      in
       (stream_loop [@tailcall])
         (Qty (Z.succ next_blueprint_number))
         params
@@ -133,9 +138,9 @@ and[@tailrec] stream_loop (Qty next_blueprint_number) params stream =
         params
   | Error err -> fail err
 
-let start ~time_between_blocks ~evm_node_endpoint ~next_blueprint_number
-    on_new_blueprint =
+let start ~l2_chains ~time_between_blocks ~evm_node_endpoint
+    ~next_blueprint_number on_new_blueprint =
   go
     ~next_blueprint_number
     ~first_connection:true
-    {time_between_blocks; evm_node_endpoint; on_new_blueprint}
+    {l2_chains; time_between_blocks; evm_node_endpoint; on_new_blueprint}

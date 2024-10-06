@@ -219,16 +219,10 @@ module Types = struct
 end
 
 module Name = struct
-  (* We only have a single tx-pool in the evm node *)
-  type t = unit
-
-  let encoding = Data_encoding.unit
+  (* We have one tx-pool per l2 chain *)
+  include L2_chain_id
 
   let base = ["evm_node"; "tx-pool"; "dev"; "worker"]
-
-  let pp _ _ = ()
-
-  let equal () () = true
 end
 
 module Request = struct
@@ -705,7 +699,7 @@ module Handlers = struct
 
   type launch_error = error trace
 
-  let on_launch _w ()
+  let on_launch _w _id
       ({
          rollup_node;
          smart_rollup_address;
@@ -746,22 +740,36 @@ end
 
 let table = Worker.create_table Queue
 
-let worker_promise, worker_waker = Lwt.task ()
+module Worker_hash_table = Hashtbl.Make (L2_chain_id)
+
+let worker_tasks = Worker_hash_table.create 256
+
+let worker_task id =
+  match Worker_hash_table.find_opt worker_tasks id with
+  | None ->
+      let task = Lwt.task () in
+      Worker_hash_table.add worker_tasks id task ;
+      task
+  | Some task -> task
+
+let worker_promise id = fst (worker_task id)
+
+let worker_waker id = snd (worker_task id)
 
 type error += No_worker
 
 type error += Tx_pool_terminated
 
-let worker =
+let worker id =
   lazy
-    (match Lwt.state worker_promise with
+    (match Lwt.state (worker_promise id) with
     | Lwt.Return worker -> Ok worker
     | Lwt.Fail e -> Result_syntax.tzfail (error_of_exn e)
     | Lwt.Sleep -> Result_syntax.tzfail No_worker)
 
-let bind_worker f =
+let bind_worker id f =
   let open Lwt_result_syntax in
-  let res = Lazy.force worker in
+  let res = Lazy.force (worker id) in
   match res with
   | Error [No_worker] ->
       (* There is no worker, nothing to do *)
@@ -779,29 +787,32 @@ let handle_request_error rq =
   | Error (Closed (Some errs)) -> Lwt.return_error errs
   | Error (Any exn) -> Lwt.return_error [Exn exn]
 
-let start parameters =
+let start ~id parameters =
   let open Lwt_result_syntax in
-  let+ worker = Worker.launch table () parameters (module Handlers) in
-  Lwt.wakeup worker_waker worker
+  let+ worker = Worker.launch table id parameters (module Handlers) in
+  Lwt.wakeup (worker_waker id) worker
 
 let shutdown () =
   let open Lwt_result_syntax in
-  bind_worker @@ fun w ->
-  let*! () = Tx_pool_events.shutdown () in
-  let*! () = Worker.shutdown w in
-  return_unit
+  Worker_hash_table.iter_ep
+    (fun id _task ->
+      bind_worker id @@ fun w ->
+      let*! () = Tx_pool_events.shutdown () in
+      let*! () = Worker.shutdown w in
+      return_unit)
+    worker_tasks
 
-let add transaction_object raw_tx =
+let add ~id transaction_object raw_tx =
   let open Lwt_result_syntax in
-  let*? w = Lazy.force worker in
+  let*? w = Lazy.force (worker id) in
   Worker.Queue.push_request_and_wait
     w
     (Request.Add_transaction (transaction_object, raw_tx))
   |> handle_request_error
 
-let nonce pkey =
+let nonce ~id pkey =
   let open Lwt_result_syntax in
-  let*? w = Lazy.force worker in
+  let*? w = Lazy.force (worker id) in
   let Types.{rollup_node = (module Rollup_node); pool; _} = Worker.state w in
   let* current_nonce =
     Rollup_node.nonce
@@ -815,17 +826,17 @@ let nonce pkey =
   in
   return next_nonce
 
-let pop_transactions ~maximum_cumulative_size =
+let pop_transactions ~id ~maximum_cumulative_size =
   let open Lwt_result_syntax in
-  let*? worker = Lazy.force worker in
+  let*? worker = Lazy.force (worker id) in
   Worker.Queue.push_request_and_wait
     worker
     (Request.Pop_transactions maximum_cumulative_size)
   |> handle_request_error
 
-let pop_and_inject_transactions () =
+let pop_and_inject_transactions id =
   let open Lwt_result_syntax in
-  let*? worker = Lazy.force worker in
+  let*? worker = Lazy.force (worker id) in
   let state = Worker.state worker in
   match state.mode with
   | Sequencer | Forward _ ->
@@ -838,9 +849,9 @@ let pop_and_inject_transactions () =
         Request.Pop_and_inject_transactions
       |> handle_request_error
 
-let pop_and_inject_transactions_lazy () =
+let pop_and_inject_transactions_lazy id =
   let open Lwt_result_syntax in
-  bind_worker @@ fun w ->
+  bind_worker id @@ fun w ->
   let state = Worker.state w in
   match state.mode with
   | Sequencer | Forward _ ->
@@ -853,33 +864,39 @@ let pop_and_inject_transactions_lazy () =
       in
       return_unit
 
-let lock_transactions () =
+let lock_transactions id =
   let open Lwt_result_syntax in
-  let*? worker = Lazy.force worker in
+  let*? worker = Lazy.force (worker id) in
   Worker.Queue.push_request_and_wait worker Request.Lock_transactions
   |> handle_request_error
 
-let unlock_transactions () =
+let unlock_transactions id =
   let open Lwt_result_syntax in
-  let*? worker = Lazy.force worker in
+  let*? worker = Lazy.force (worker id) in
   Worker.Queue.push_request_and_wait worker Request.Unlock_transactions
   |> handle_request_error
 
 let is_locked () =
   let open Lwt_result_syntax in
-  let*? worker = Lazy.force worker in
-  Worker.Queue.push_request_and_wait worker Request.Is_locked
-  |> handle_request_error
+  Worker_hash_table.fold_es
+    (fun id _task acc ->
+      if acc then return_true
+      else
+        let*? worker = Lazy.force (worker id) in
+        Worker.Queue.push_request_and_wait worker Request.Is_locked
+        |> handle_request_error)
+    worker_tasks
+    false
 
-let size_info () =
+let size_info id =
   let open Lwt_result_syntax in
-  let*? worker = Lazy.force worker in
+  let*? worker = Lazy.force (worker id) in
   Worker.Queue.push_request_and_wait worker Request.Size_info
   |> handle_request_error
 
-let get_tx_pool_content () =
+let get_tx_pool_content id =
   let open Lwt_result_syntax in
-  let*? w = Lazy.force worker in
+  let*? w = Lazy.force (worker id) in
   let Types.{rollup_node = (module Rollup_node); pool; _} = Worker.state w in
   let addresses = Pool.addresses pool in
   let*! addr_with_balance_nonces =
@@ -909,15 +926,15 @@ let get_tx_pool_content () =
   let*? pending, queued = Pool.get_pool pool addr_balance_nonce_map in
   return Ethereum_types.{pending; queued}
 
-let find tx_hash =
+let find ~id tx_hash =
   let open Lwt_result_syntax in
-  let*? worker = Lazy.force worker in
+  let*? worker = Lazy.force (worker id) in
   Worker.Queue.push_request_and_wait worker (Request.Find tx_hash)
   |> handle_request_error
 
-let clear_popped_transactions () =
+let clear_popped_transactions id =
   let open Lwt_result_syntax in
-  bind_worker @@ fun w ->
+  bind_worker id @@ fun w ->
   let*! (_pushed : bool) =
     Worker.Queue.push_request w Request.Clear_popped_transactions
   in

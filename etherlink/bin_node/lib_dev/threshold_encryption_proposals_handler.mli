@@ -34,6 +34,7 @@
     next pending proposal in the queue (if any). *)
 
 type parameters = {
+  l2_chains : Configuration.l2_chain list;
   sidecar_endpoint : Uri.t;  (** The Uri of the Dsn node sequencer sicecar. *)
   maximum_number_of_chunks : int;
       (** The maximum number of chunks a blueprint can be split into. *)

@@ -6,6 +6,7 @@
 (*****************************************************************************)
 
 type parameters = {
+  l2_chains : Configuration.l2_chain list;
   sidecar_endpoint : Uri.t;
   maximum_number_of_chunks : int;
   keep_alive : bool;
@@ -16,6 +17,7 @@ module Types = struct
   type nonrec parameters = parameters
 
   type state = {
+    l2_chains : Configuration.l2_chain list;
     sidecar_endpoint : Uri.t;
     maximum_number_of_chunks : int;
     keep_alive : bool;
@@ -244,8 +246,14 @@ let submit_proposal (state : Types.state) timestamp =
           if remaining_cumulative_size <= minimum_ethereum_transaction_size then
             return []
           else
-            Tx_pool.pop_transactions
-              ~maximum_cumulative_size:remaining_cumulative_size
+            let* l =
+              state.l2_chains
+              |> List.map_ep (fun (l2_chain_config : Configuration.l2_chain) ->
+                     Tx_pool.pop_transactions
+                       ~id:l2_chain_config.id
+                       ~maximum_cumulative_size:remaining_cumulative_size)
+            in
+            return (List.flatten l)
         in
         let n = List.length transactions + List.length delayed_transactions in
         if should_submit_proposal state timestamp || n > 0 then
@@ -296,6 +304,7 @@ module Handlers = struct
 
   let on_launch _w ()
       ({
+         l2_chains;
          sidecar_endpoint;
          keep_alive;
          maximum_number_of_chunks;
@@ -306,6 +315,7 @@ module Handlers = struct
     let state =
       Types.
         {
+          l2_chains;
           sidecar_endpoint;
           maximum_number_of_chunks;
           keep_alive;

@@ -32,13 +32,11 @@ let on_new_blueprint next_blueprint_number
       delayed_transactions
   else failwith "Received a blueprint with an unexpected number."
 
-let install_finalizer_observer ~rollup_node_tracking finalizer_public_server
-    finalizer_private_server =
+let install_finalizer_observer ~rollup_node_tracking finalizers =
   let open Lwt_syntax in
   Lwt_exit.register_clean_up_callback ~loc:__LOC__ @@ fun exit_status ->
   let* () = Events.shutdown_node ~exit_status in
-  let* () = finalizer_public_server () in
-  let* () = finalizer_private_server () in
+  let* () = Lwt.join @@ List.map (fun f -> f ()) finalizers in
   Misc.unwrap_error_monad @@ fun () ->
   let open Lwt_result_syntax in
   let* () = Tx_pool.shutdown () in
@@ -89,28 +87,30 @@ let main ?kernel_path ~data_dir ~(config : Configuration.t) ~no_sync () =
     Evm_ro_context.ro_backend ro_ctxt config ~evm_node_endpoint
   in
 
-  let* () =
+  let* tx_pool_size_info =
     config.l2_chains
-    |> List.iter_ep (fun (l2_chain_config : Configuration.l2_chain) ->
-           Tx_pool.start
-             {
-               rollup_node = observer_backend;
-               smart_rollup_address =
-                 Tezos_crypto.Hashed.Smart_rollup_address.to_b58check
-                   smart_rollup_address;
-               mode = Relay;
-               tx_timeout_limit = l2_chain_config.tx_pool_timeout_limit;
-               tx_pool_addr_limit =
-                 Int64.to_int l2_chain_config.tx_pool_addr_limit;
-               tx_pool_tx_per_addr_limit =
-                 Int64.to_int l2_chain_config.tx_pool_tx_per_addr_limit;
-               max_number_of_chunks = None;
-             })
+    |> List.map_ep (fun (l2_chain_config : Configuration.l2_chain) ->
+           let id = l2_chain_config.id in
+           let* () =
+             Tx_pool.start
+               ~id
+               {
+                 rollup_node = observer_backend;
+                 smart_rollup_address =
+                   Tezos_crypto.Hashed.Smart_rollup_address.to_b58check
+                     smart_rollup_address;
+                 mode = Relay;
+                 tx_timeout_limit = l2_chain_config.tx_pool_timeout_limit;
+                 tx_pool_addr_limit =
+                   Int64.to_int l2_chain_config.tx_pool_addr_limit;
+                 tx_pool_tx_per_addr_limit =
+                   Int64.to_int l2_chain_config.tx_pool_tx_per_addr_limit;
+                 max_number_of_chunks = None;
+               }
+           in
+           return (fun () -> Tx_pool.size_info id))
   in
-  Metrics.init
-    ~mode:"observer"
-    ~tx_pool_size_info:Tx_pool.size_info
-    ~smart_rollup_address ;
+  Metrics.init ~mode:"observer" ~tx_pool_size_info ~smart_rollup_address ;
 
   let* () =
     config.l2_chains
@@ -133,8 +133,7 @@ let main ?kernel_path ~data_dir ~(config : Configuration.t) ~no_sync () =
            let (_ : Lwt_exit.clean_up_callback_id) =
              install_finalizer_observer
                ~rollup_node_tracking
-               finalizer_public_server
-               finalizer_private_server
+               [finalizer_public_server; finalizer_private_server]
            in
            return_unit)
   in
@@ -156,6 +155,7 @@ let main ?kernel_path ~data_dir ~(config : Configuration.t) ~no_sync () =
           ~keep_alive:config.keep_alive
           ~proxy:false
           ~rollup_node_endpoint:config.rollup_node_endpoint
+          ~l2_chains:config.l2_chains
           ()
       in
       return_unit
@@ -172,6 +172,7 @@ let main ?kernel_path ~data_dir ~(config : Configuration.t) ~no_sync () =
     return_unit
   else
     Blueprints_follower.start
+      ~l2_chains:config.l2_chains
       ~time_between_blocks
       ~evm_node_endpoint
       ~next_blueprint_number

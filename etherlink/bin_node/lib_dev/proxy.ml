@@ -117,6 +117,7 @@ let main
       config.l2_chains
       |> List.iter_ep (fun (l2_chain_config : Configuration.l2_chain) ->
              Tx_pool.start
+               ~id:l2_chain_config.id
                {
                  rollup_node = (module Rollup_node_rpc);
                  smart_rollup_address;
@@ -134,6 +135,7 @@ let main
       ~keep_alive:config.keep_alive
       ~proxy:true
       ~rollup_node_endpoint
+      ~l2_chains:config.l2_chains
       ()
   in
   let* () =

@@ -9,6 +9,7 @@ type parameters = {
   cctxt : Client_context.wallet;
   smart_rollup_address : string;
   sequencer_key : Client_keys.sk_uri;
+  l2_chains : Configuration.l2_chain list;
 }
 
 (** [start parameters] starts the events follower. *)

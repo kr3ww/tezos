@@ -273,7 +273,7 @@ let metrics =
 
 let init ~mode ~tx_pool_size_info ~smart_rollup_address =
   Info.init ~mode ~smart_rollup_address ;
-  Tx_pool.register tx_pool_size_info
+  List.iter Tx_pool.register tx_pool_size_info
 
 let set_level ~level = Gauge.set metrics.chain.head (Z.to_float level)
 

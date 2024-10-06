@@ -10,6 +10,7 @@ type parameters = {
   smart_rollup_address : string;
   sequencer_key : Client_keys.sk_uri;
   maximum_number_of_chunks : int;
+  l2_chains : Configuration.l2_chain list;
 }
 
 (* The size of a delayed transaction is overapproximated to the maximum size
@@ -186,7 +187,7 @@ let produce_block_with_transactions ~sequencer_key ~cctxt ~timestamp
 (** Produces a block if we find at least one valid transaction in the transaction
     pool or if [force] is true. *)
 let produce_block_if_needed ~cctxt ~smart_rollup_address ~sequencer_key ~force
-    ~timestamp ~delayed_hashes ~remaining_cumulative_size head_info =
+    ~timestamp ~delayed_hashes ~remaining_cumulative_size ~l2_chains head_info =
   let open Lwt_result_syntax in
   let* transactions_and_objects =
     (* Low key optimization to avoid even checking the txpool if there is not
@@ -194,8 +195,14 @@ let produce_block_if_needed ~cctxt ~smart_rollup_address ~sequencer_key ~force
     if remaining_cumulative_size <= minimum_ethereum_transaction_size then
       return []
     else
-      Tx_pool.pop_transactions
-        ~maximum_cumulative_size:remaining_cumulative_size
+      let* l =
+        l2_chains
+        |> List.map_ep (fun (l2_chain_config : Configuration.l2_chain) ->
+               Tx_pool.pop_transactions
+                 ~id:l2_chain_config.id
+                 ~maximum_cumulative_size:remaining_cumulative_size)
+      in
+      return (List.flatten l)
   in
   let n = List.length transactions_and_objects + List.length delayed_hashes in
   if force || n > 0 then
@@ -209,7 +216,11 @@ let produce_block_if_needed ~cctxt ~smart_rollup_address ~sequencer_key ~force
         ~delayed_hashes
         head_info
     in
-    let* () = Tx_pool.clear_popped_transactions () in
+    let* () =
+      l2_chains
+      |> List.iter_ep (fun (l2_chain_config : Configuration.l2_chain) ->
+             Tx_pool.clear_popped_transactions l2_chain_config.id)
+    in
     return n
   else return 0
 
@@ -225,7 +236,7 @@ let head_info_and_delayed_transactions maximum_number_of_chunks =
   return (head_info, delayed_hashes, remaining_cumulative_size)
 
 let produce_block ~cctxt ~smart_rollup_address ~sequencer_key ~force ~timestamp
-    ~maximum_number_of_chunks =
+    ~maximum_number_of_chunks ~l2_chains =
   let open Lwt_result_syntax in
   let* is_locked = Tx_pool.is_locked () in
   if is_locked then
@@ -262,6 +273,7 @@ let produce_block ~cctxt ~smart_rollup_address ~sequencer_key ~force ~timestamp
         ~force
         ~delayed_hashes
         ~remaining_cumulative_size
+        ~l2_chains
         head_info
 
 module Handlers = struct
@@ -281,6 +293,7 @@ module Handlers = struct
           smart_rollup_address;
           sequencer_key;
           maximum_number_of_chunks;
+          l2_chains;
         } =
           state
         in
@@ -291,6 +304,7 @@ module Handlers = struct
           ~force
           ~timestamp
           ~maximum_number_of_chunks
+          ~l2_chains
 
   type launch_error = error trace
 

@@ -17,12 +17,12 @@ type finalizer = unit -> unit Lwt.t
 
 type block_production = [`Single_node | `Threshold_encryption | `Disabled]
 
-(** [start_private_server ~block_production config l2_chain_config
-    ctxt] starts the private RPC server with low-level, internal
-    services which should not be exposed to the Internet. If
-    [l2_chain_config] does not provide the necessary information to
-    start a private RPC server, then [start_private_server] is a
-    no-op.
+(** [start_private_server ~block_production config l2_chain_id
+    l2_chain_config ctxt] starts the private RPC server with
+    low-level, internal services which should not be exposed to the
+    Internet. If [l2_chain_config] does not provide the necessary
+    information to start a private RPC server, then
+    [start_private_server] is a no-op.
 
     [block_production] is used to tailor the private RPC server to the
     particular need of the EVM node mode at use, more particularly which

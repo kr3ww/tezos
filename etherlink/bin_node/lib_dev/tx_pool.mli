@@ -27,64 +27,74 @@ type parameters = {
           sequencer). *)
 }
 
-(** [start parameters] starts the tx-pool *)
-val start : parameters -> unit tzresult Lwt.t
+(** [start ~id parameters] starts a tx-pool with id [id] *)
+val start : id:L2_chain_id.t -> parameters -> unit tzresult Lwt.t
 
-(** [shutdown ()] stops the tx-pool, waiting for the ongoing request
-    to be processed. *)
+(** [shutdown ()] stops all the tx-pools, waiting for the ongoing
+    request of each pool to be processed. *)
 val shutdown : unit -> unit tzresult Lwt.t
 
-(** [add transaction_object raw_tx] adds a eth transaction and its raw contents
-    to the tx-pool.
+(** [add ~id transaction_object raw_tx] adds a eth transaction and its
+    raw contents to the tx-pool with id [id].
 
     The consistency between [transaction_object] and [raw_tx] is assumed by
     [add]. It is the responsibility of the caller to enforce it. *)
 val add :
+  id:L2_chain_id.t ->
   Ethereum_types.transaction_object ->
   string ->
   (Ethereum_types.hash, string) result tzresult Lwt.t
 
-(** [nonce address] returns the nonce of the user
-    Returns the first gap in the tx-pool, or the nonce stored on the rollup
-    if no transactions are in the pool. *)
-val nonce : Ethereum_types.Address.t -> Ethereum_types.quantity tzresult Lwt.t
+(** [nonce ~id address] returns the nonce of the user
+    Returns the first gap in the tx-pool with id [id], or the nonce
+    stored on the rollup if no transactions are in the pool. *)
+val nonce :
+  id:L2_chain_id.t ->
+  Ethereum_types.Address.t ->
+  Ethereum_types.quantity tzresult Lwt.t
 
-(** [pop_transactions maximum_cumulative_size] pops as much valid transactions
-    as possible from the pool, until their cumulative size exceeds
-    `maximum_cumulative_size`. Returns no transactions if the pool is locked. *)
+(** [pop_transactions ~id ~maximum_cumulative_size] pops as much valid
+    transactions as possible from the pool with id [id], until their
+    cumulative size exceeds [maximum_cumulative_size]. Returns no
+    transactions if the pool is locked. *)
 val pop_transactions :
+  id:L2_chain_id.t ->
   maximum_cumulative_size:int ->
   (string * Ethereum_types.transaction_object) list tzresult Lwt.t
 
-(** [pop_and_inject_transactions ()] pops the valid transactions from
-    the pool using {!pop_transactions} and injects them using
-    [inject_raw_transactions] provided by {!parameters.rollup_node}. *)
-val pop_and_inject_transactions : unit -> unit tzresult Lwt.t
+(** [pop_and_inject_transactions id] pops the valid transactions from
+    the pool with id [id] using {!pop_transactions} and injects them
+    using [inject_raw_transactions] provided by
+    {!parameters.rollup_node}. *)
+val pop_and_inject_transactions : L2_chain_id.t -> unit tzresult Lwt.t
 
-(** [pop_and_inject_transactions_lazy ()] same as
-    [pop_and_inject_transactions] but don't wait for the request to
+(** [pop_and_inject_transactions_lazy id] same as
+    [pop_and_inject_transactions id] but don't wait for the request to
     complete *)
-val pop_and_inject_transactions_lazy : unit -> unit tzresult Lwt.t
+val pop_and_inject_transactions_lazy : L2_chain_id.t -> unit tzresult Lwt.t
 
-(** [lock_transactions] locks the transactions in the pool, new transactions
-    can be added but nothing can be retrieved with {!pop_transactions}. *)
-val lock_transactions : unit -> unit tzresult Lwt.t
+(** [lock_transactions id] locks the transactions in the pool with id
+    [id], new transactions can be added but nothing can be retrieved
+    with {!pop_transactions}. *)
+val lock_transactions : L2_chain_id.t -> unit tzresult Lwt.t
 
-(** [unlock_transactions] unlocks the transactions if it was locked by
-    {!lock_transactions}. *)
-val unlock_transactions : unit -> unit tzresult Lwt.t
+(** [unlock_transactions id] unlocks the transactions if it was locked by
+    {!lock_transactions id}. *)
+val unlock_transactions : L2_chain_id.t -> unit tzresult Lwt.t
 
-(** [is_locked] checks if the pools is locked. *)
+(** [is_locked ()] checks if at least one pool is locked. *)
 val is_locked : unit -> bool tzresult Lwt.t
 
-val size_info : unit -> Metrics.Tx_pool.size_info tzresult Lwt.t
+val size_info : L2_chain_id.t -> Metrics.Tx_pool.size_info tzresult Lwt.t
 
-val get_tx_pool_content : unit -> Ethereum_types.txpool tzresult Lwt.t
+val get_tx_pool_content : L2_chain_id.t -> Ethereum_types.txpool tzresult Lwt.t
 
-(** [find tx_hash] look into the tx pool if a transaction with hash
-    [tx_hash] exists and returns it's corresponding
-    {!Ethereum_types.transaction_object}. *)
+(** [find ~id tx_hash] look into the tx pool with id [id] if a
+    transaction with hash [tx_hash] exists and returns it's
+    corresponding {!Ethereum_types.transaction_object}. *)
 val find :
-  Ethereum_types.hash -> Ethereum_types.transaction_object option tzresult Lwt.t
+  id:L2_chain_id.t ->
+  Ethereum_types.hash ->
+  Ethereum_types.transaction_object option tzresult Lwt.t
 
-val clear_popped_transactions : unit -> unit tzresult Lwt.t
+val clear_popped_transactions : L2_chain_id.t -> unit tzresult Lwt.t

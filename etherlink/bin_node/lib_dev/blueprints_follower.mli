@@ -10,7 +10,7 @@
 type handler =
   Ethereum_types.quantity -> Blueprint_types.with_events -> unit tzresult Lwt.t
 
-(** [start ~time_between_blocks ~evm_node_endpoint ~get_next_blueprint_number k]
+(** [start ~l2_chains ~time_between_blocks ~evm_node_endpoint ~get_next_blueprint_number k]
     is a never-returning function which iterates over blueprints streamed by
     [evm_node_endpoint], calling [k] for each blueprint in order.
 
@@ -18,6 +18,7 @@ type handler =
     [time_between_blocks] is used to detect when a connection to
     [evm_node_endpoint] is stalling. *)
 val start :
+  l2_chains:Configuration.l2_chain list ->
   time_between_blocks:Configuration.time_between_blocks ->
   evm_node_endpoint:Uri.t ->
   next_blueprint_number:Ethereum_types.quantity ->

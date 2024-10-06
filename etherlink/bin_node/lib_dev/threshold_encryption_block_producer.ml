@@ -9,6 +9,7 @@ type parameters = {
   cctxt : Client_context.wallet;
   smart_rollup_address : string;
   sequencer_key : Client_keys.sk_uri;
+  l2_chains : Configuration.l2_chain list;
 }
 
 module Types = struct
@@ -64,7 +65,8 @@ let get_hashes ~transactions ~delayed_transactions =
   let hashes = List.map Ethereum_types.hash_raw_tx transactions in
   return (delayed_transactions @ hashes)
 
-let produce_block ~sequencer_key ~cctxt ~smart_rollup_address preblock =
+let produce_block ~sequencer_key ~cctxt ~smart_rollup_address ~l2_chains
+    preblock =
   let open Lwt_result_syntax in
   let Threshold_encryption_types.
         {
@@ -111,7 +113,11 @@ let produce_block ~sequencer_key ~cctxt ~smart_rollup_address preblock =
       (fun hash -> Block_producer_events.transaction_selected ~hash)
       hashes
   in
-  let* () = Tx_pool.clear_popped_transactions () in
+  let* () =
+    l2_chains
+    |> List.iter_ep (fun (l2_chain_config : Configuration.l2_chain) ->
+           Tx_pool.clear_popped_transactions l2_chain_config.id)
+  in
   return n
 
 module Handlers = struct
@@ -127,8 +133,13 @@ module Handlers = struct
     match request with
     | Request.Produce_block preblock ->
         protect @@ fun () ->
-        let {smart_rollup_address; cctxt; sequencer_key} = state in
-        produce_block ~smart_rollup_address ~cctxt ~sequencer_key preblock
+        let {smart_rollup_address; cctxt; sequencer_key; l2_chains} = state in
+        produce_block
+          ~smart_rollup_address
+          ~cctxt
+          ~sequencer_key
+          ~l2_chains
+          preblock
 
   type launch_error = error trace
 

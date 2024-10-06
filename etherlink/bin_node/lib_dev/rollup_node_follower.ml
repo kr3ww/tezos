@@ -5,12 +5,16 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-let process_new_block ~proxy ~finalized_level () =
+let process_new_block ~proxy ~finalized_level ~l2_chains () =
   let open Lwt_result_syntax in
   let* () = Evm_events_follower.new_rollup_block finalized_level in
   let* () = Blueprints_publisher.new_rollup_block finalized_level in
   let* () = Signals_publisher.new_rollup_block ~finalized_level in
-  if proxy then Tx_pool.pop_and_inject_transactions_lazy () else return_unit
+  if proxy then
+    l2_chains
+    |> List.iter_ep (fun (l2_chain_config : Configuration.l2_chain) ->
+           Tx_pool.pop_and_inject_transactions_lazy l2_chain_config.id)
+  else return_unit
 
 type error += Connection_lost | Connection_timeout
 
@@ -23,10 +27,10 @@ type error += Connection_lost | Connection_timeout
     the evm node is started at the same moment at the origination of
     the rollup, and so `finalized_level` is < origination level. *)
 let process_finalized_level ~proxy ~oldest_rollup_node_known_l1_level
-    ~finalized_level () =
+    ~finalized_level ~l2_chains () =
   let open Lwt_result_syntax in
   if oldest_rollup_node_known_l1_level <= finalized_level then
-    process_new_block ~proxy ~finalized_level ()
+    process_new_block ~proxy ~finalized_level ~l2_chains ()
   else return_unit
 
 let reconnection_delay = 5.0
@@ -173,7 +177,7 @@ let[@tailrec] rec catchup_and_next_block ~proxy ~catchup_event ~connection =
     get the current rollup node block with [catchup_and_next_block], process it
     with [process_finalized_level] then loop over. *)
 let[@tailrec] rec loop_on_rollup_node_stream ~keep_alive ~catchup_event ~proxy
-    ~oldest_rollup_node_known_l1_level ~connection () =
+    ~oldest_rollup_node_known_l1_level ~connection ~l2_chains () =
   let open Lwt_result_syntax in
   let start_time = Unix.gettimeofday () in
   let* block, connection =
@@ -187,6 +191,7 @@ let[@tailrec] rec loop_on_rollup_node_stream ~keep_alive ~catchup_event ~proxy
       ~proxy
       ~oldest_rollup_node_known_l1_level
       ~finalized_level
+      ~l2_chains
       ()
   in
   (loop_on_rollup_node_stream [@tailcall])
@@ -195,9 +200,10 @@ let[@tailrec] rec loop_on_rollup_node_stream ~keep_alive ~catchup_event ~proxy
     ~proxy
     ~oldest_rollup_node_known_l1_level
     ~connection
+    ~l2_chains
     ()
 
-let start ~keep_alive ~proxy ~rollup_node_endpoint () =
+let start ~keep_alive ~proxy ~rollup_node_endpoint ~l2_chains () =
   Lwt.async @@ fun () ->
   let open Lwt_syntax in
   let* () = Rollup_node_follower_events.started () in
@@ -214,4 +220,5 @@ let start ~keep_alive ~proxy ~rollup_node_endpoint () =
     ~proxy
     ~oldest_rollup_node_known_l1_level
     ~connection
+    ~l2_chains
     ()

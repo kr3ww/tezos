@@ -10,6 +10,7 @@ val start :
   config:Configuration.blueprints_publisher_config ->
   latest_level_seen:Z.t ->
   keep_alive:bool ->
+  l2_chains:Configuration.l2_chain list ->
   unit ->
   unit tzresult Lwt.t
 

@@ -463,7 +463,7 @@ let dispatch_request (rpc : Configuration.rpc) (config : Configuration.t)
             let f (address, block_param) =
               match block_param with
               | Ethereum_types.Block_parameter.(Block_parameter Pending) ->
-                  let* nonce = Tx_pool.nonce address in
+                  let* nonce = Tx_pool.nonce ~id:l2_chain_config.id address in
                   rpc_ok nonce
               | _ ->
                   let* nonce = Backend_rpc.nonce address block_param in
@@ -509,7 +509,9 @@ let dispatch_request (rpc : Configuration.rpc) (config : Configuration.t)
         | Get_transaction_by_hash.Method ->
             let f tx_hash =
               let* transaction_object =
-                let* transaction_object = Tx_pool.find tx_hash in
+                let* transaction_object =
+                  Tx_pool.find ~id:l2_chain_config.id tx_hash
+                in
                 match transaction_object with
                 | Some transaction_object -> return_some transaction_object
                 | None -> Backend_rpc.Block_storage.transaction_object tx_hash
@@ -601,7 +603,12 @@ let dispatch_request (rpc : Configuration.rpc) (config : Configuration.t)
                            "Not enough funds"
                            None)
                     else
-                      let* tx_hash = Tx_pool.add transaction_object txn in
+                      let* tx_hash =
+                        Tx_pool.add
+                          ~id:l2_chain_config.id
+                          transaction_object
+                          txn
+                      in
                       match tx_hash with
                       | Ok tx_hash -> rpc_ok tx_hash
                       | Error reason ->
@@ -658,7 +665,9 @@ let dispatch_request (rpc : Configuration.rpc) (config : Configuration.t)
             build_with_input ~f module_ parameters
         | Txpool_content.Method ->
             let f (_ : unit option) =
-              let* txpool_content = Tx_pool.get_tx_pool_content () in
+              let* txpool_content =
+                Tx_pool.get_tx_pool_content l2_chain_config.id
+              in
               rpc_ok txpool_content
             in
             build ~f module_ parameters
@@ -744,7 +753,7 @@ let dispatch_request (rpc : Configuration.rpc) (config : Configuration.t)
   Lwt.return JSONRPC.{value; id}
 
 let dispatch_private_request (rpc : Configuration.rpc)
-    (_config : Configuration.t) (_l2_chain_config : Configuration.l2_chain)
+    (_config : Configuration.t) (l2_chain_config : Configuration.l2_chain)
     ((module Backend_rpc : Services_backend_sig.S), _) ~block_production
     ({method_; parameters; id} : JSONRPC.request) : JSONRPC.response Lwt.t =
   let open Lwt_syntax in
@@ -802,7 +811,9 @@ let dispatch_private_request (rpc : Configuration.rpc)
     | Method (Inject_transaction.Method, module_) ->
         let open Lwt_result_syntax in
         let f (transaction_object, raw_txn) =
-          let* tx_hash = Tx_pool.add transaction_object raw_txn in
+          let* tx_hash =
+            Tx_pool.add ~id:l2_chain_config.id transaction_object raw_txn
+          in
           match tx_hash with
           | Ok _tx_hash -> rpc_ok ()
           | Error reason ->
