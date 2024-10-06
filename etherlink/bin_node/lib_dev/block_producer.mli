@@ -10,6 +10,7 @@ type parameters = {
   smart_rollup_address : string;
   sequencer_key : Client_keys.sk_uri;
   maximum_number_of_chunks : int;
+  l2_chains : Configuration.l2_chain list;
 }
 
 (** [start parameters] starts the events follower. *)

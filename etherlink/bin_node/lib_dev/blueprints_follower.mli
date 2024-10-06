@@ -14,7 +14,7 @@ type handler =
   Blueprint_types.with_events ->
   [`Check_for_reorg of quantity | `Continue] tzresult Lwt.t
 
-(** [start ~time_between_blocks ~evm_node_endpoint ~get_next_blueprint_number k]
+(** [start ~tx_pools_to_ping ~time_between_blocks ~evm_node_endpoint ~get_next_blueprint_number k]
     is a never-returning function which iterates over blueprints streamed by
     [evm_node_endpoint], calling [k] for each blueprint in order.
 
@@ -22,12 +22,12 @@ type handler =
     [time_between_blocks] is used to detect when a connection to
     [evm_node_endpoint] is stalling.
 
-    If [ping_tx_pool] is set to [true] (as it is if omitted), then the
-    blueprint follower will ping the {!Tx_pool} for every blueprint it
-    receives. Conversly, setting it to [false] allows to call [start] without a
-    running {!Tx_pool}. *)
+    If [tx_pools_to_ping] is not the empty list, then the blueprint
+    follower will ping each listed tx_pool for every blueprint it
+    receives. Conversly, setting it to the empty list allows to call
+    [start] without a running {!Tx_pool}. *)
 val start :
-  ?ping_tx_pool:bool ->
+  tx_pools_to_ping:Configuration.l2_chain list ->
   time_between_blocks:Configuration.time_between_blocks ->
   evm_node_endpoint:Uri.t ->
   next_blueprint_number:quantity ->

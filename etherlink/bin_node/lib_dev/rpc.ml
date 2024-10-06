@@ -43,6 +43,7 @@ let main ~data_dir ~evm_node_endpoint ~(config : Configuration.t)
 
   let* () =
     Tx_pool.start
+      ~id:l2_chain_config.id
       {
         backend = rpc_backend;
         smart_rollup_address =
@@ -62,7 +63,7 @@ let main ~data_dir ~evm_node_endpoint ~(config : Configuration.t)
 
   Metrics.init
     ~mode:"rpc"
-    ~tx_pool_size_info:Tx_pool.size_info
+    ~tx_pool_size_info:[(fun () -> Tx_pool.size_info l2_chain_config.id)]
     ~smart_rollup_address:ctxt.smart_rollup_address ;
 
   let* server_public_finalizer =
@@ -82,6 +83,7 @@ let main ~data_dir ~evm_node_endpoint ~(config : Configuration.t)
   let* next_blueprint_number = Evm_ro_context.next_blueprint_number ctxt in
 
   Blueprints_follower.start
+    ~tx_pools_to_ping:[l2_chain_config]
     ~time_between_blocks
     ~evm_node_endpoint
     ~next_blueprint_number

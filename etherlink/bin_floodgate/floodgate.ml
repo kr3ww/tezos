@@ -149,7 +149,7 @@ let run ~relay_endpoint ~rpc_endpoint ~controller ~max_active_eoa
   let*! () = Floodgate_events.is_ready infos.chain_id infos.base_fee_per_gas in
   let* () =
     Blueprints_follower.start
-      ~ping_tx_pool:false
+      ~tx_pools_to_ping:[]
       ~time_between_blocks
       ~evm_node_endpoint:relay_endpoint
       ~next_blueprint_number
