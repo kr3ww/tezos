@@ -153,6 +153,7 @@ module Make_fueled (F : Fuel.S) : FUELED_PVM with type fuel = F.t = struct
               ~dal_activation_level
               ~dal_attested_slots_validity_lag
               ~inbox_level:(Int32.of_int level)
+              ~adal_attestation_threshold_per_mil:None
               node_ctxt
               dal_page
           in
@@ -174,9 +175,33 @@ module Make_fueled (F : Fuel.S) : FUELED_PVM with type fuel = F.t = struct
             (Data_encoding.Binary.to_string_exn
                Sc_rollup.Dal_parameters.encoding
                dal_parameters)
-      | Request_adal_page _ ->
-          (* ADAL/FIXME: to be implemented. *)
-          assert false
+      | Request_adal_page {page_id = dal_page; attestation_threshold_per_mil}
+        -> (
+          Format.eprintf
+            "### Page:(?, ?), attestation_threshold_per_mil:%d@."
+            attestation_threshold_per_mil ;
+          let*! content =
+            Dal_pages_request.page_content
+              constants.dal
+              ~dal_activation_level
+              ~dal_attested_slots_validity_lag
+              ~inbox_level:(Int32.of_int level)
+              ~adal_attestation_threshold_per_mil:
+                (Some attestation_threshold_per_mil)
+              node_ctxt
+              dal_page
+          in
+          match content with
+          | Error error ->
+              (* The [Error_wrapper] must be caught upstream and converted into
+                 a tzresult. *)
+              (* This happens when, for example, the kernel requests a page from a future level. *)
+              Lwt.fail (Error_wrapper error)
+          | Ok None ->
+              (* The page was not confirmed by L1.
+                 We return empty string in this case, as done in the slow executon. *)
+              Lwt.return ""
+          | Ok (Some b) -> Lwt.return (Bytes.to_string b))
     in
 
     let eval_tick_consume_fuel fuel failing_ticks state =
@@ -303,6 +328,27 @@ module Make_fueled (F : Fuel.S) : FUELED_PVM with type fuel = F.t = struct
                   ~inbox_level:(Int32.of_int level)
                   ~dal_activation_level
                   ~dal_attested_slots_validity_lag
+                  ~adal_attestation_threshold_per_mil:None
+                  node_ctxt
+                  page_id
+              in
+              let*! next_state =
+                PVM.set_input (Reveal (Dal_page content_opt)) state
+              in
+              go fuel (Int64.succ current_tick) failing_ticks next_state)
+      | Needs_reveal
+          (Request_adal_page {page_id; attestation_threshold_per_mil}) -> (
+          match F.consume F.one_tick_consumption fuel with
+          | None -> abort state fuel current_tick
+          | Some fuel ->
+              let* content_opt =
+                Dal_pages_request.page_content
+                  constants.dal
+                  ~inbox_level:(Int32.of_int level)
+                  ~dal_activation_level
+                  ~dal_attested_slots_validity_lag
+                  ~adal_attestation_threshold_per_mil:
+                    (Some attestation_threshold_per_mil)
                   node_ctxt
                   page_id
               in
@@ -322,11 +368,7 @@ module Make_fueled (F : Fuel.S) : FUELED_PVM with type fuel = F.t = struct
               go fuel (Int64.succ current_tick) failing_ticks next_state)
       | Initial | First_after _ ->
           complete state fuel current_tick failing_ticks
-      | Needs_reveal (Request_adal_page _) ->
-          (* ADAL/FIXME: to be implemented. *)
-          assert false
     in
-
     go fuel start_tick failing_ticks (PVM.Ctxt_wrapper.of_node_pvmstate state)
 
   (** [mutate input] corrupts the payload of [input] for testing purposes. *)

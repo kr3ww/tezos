@@ -75,6 +75,7 @@ val slot_pages :
     which the content has already been downloaded and saved to the store.
 
     [dal_attestation_lag] is used to retrieve the correct entry in [store].
+    TODO: Extend doc-string
 *)
 val page_content :
   Octez_smart_rollup.Rollup_constants.dal_constants ->
@@ -83,4 +84,5 @@ val page_content :
   _ Node_context.t ->
   Dal.Page.t ->
   dal_attested_slots_validity_lag:int ->
+  adal_attestation_threshold_per_mil:int option ->
   Dal.Page.content option tzresult Lwt.t

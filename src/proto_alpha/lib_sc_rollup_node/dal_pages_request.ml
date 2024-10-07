@@ -224,12 +224,33 @@ let slot_pages
     | Some `Unconfirmed -> return_none
     | None -> storage_invariant_broken published_level index
 
+let get_page node_ctxt ~inbox_level page_id =
+  let open Lwt_result_syntax in
+  let Dal.Page.{slot_id; page_index} = page_id in
+  let Dal.Slot.Header.{published_level; index} = slot_id in
+  let index = Sc_rollup_proto_types.Dal.Slot_index.to_octez index in
+  let* pages =
+    download_confirmed_slot_pages node_ctxt ~published_level ~index
+  in
+  match List.nth_opt pages page_index with
+  | Some page ->
+      let*! () =
+        Event.(emit page_reveal)
+          ( index,
+            page_index,
+            Raw_level.to_int32 published_level,
+            inbox_level,
+            page )
+      in
+      return @@ Some page
+  | None -> tzfail @@ Dal_invalid_page_for_slot page_id
+
 let page_content
     (dal_constants : Octez_smart_rollup.Rollup_constants.dal_constants)
     ~dal_activation_level ~inbox_level node_ctxt page_id
-    ~dal_attested_slots_validity_lag =
+    ~dal_attested_slots_validity_lag ~adal_attestation_threshold_per_mil =
   let open Lwt_result_syntax in
-  let Dal.Page.{slot_id; page_index} = page_id in
+  let Dal.Page.{slot_id; page_index = _} = page_id in
   let Dal.Slot.Header.{published_level; index} = slot_id in
   let Node_context.{genesis_info = {level = origination_level; _}; _} =
     node_ctxt
@@ -245,13 +266,28 @@ let page_content
          page_id
   then return_none
   else
+    let cctxt = node_ctxt.cctxt in
+    let attestation_level =
+      Int32.add
+        (Raw_level.to_int32 published_level)
+        (Int32.of_int dal_constants.attestation_lag)
+    in
+    let* attestations_statuses =
+      Plugin.RPC.Dal.dal_published_slot_headers_status
+        (new Protocol_client_context.wrap_full cctxt)
+        (cctxt#chain, `Level attestation_level)
+        ()
+    in
+    let index = Sc_rollup_proto_types.Dal.Slot_index.to_octez index in
+    (* ADAL/TODO: If the new design is adopted, DAL slots statuses in the rollup
+       node are not needed anymore. *)
+    (*
     let* confirmed_in_block_hash =
       store_entry_from_published_level
         ~dal_attestation_lag:dal_constants.attestation_lag
         ~published_level
         node_ctxt
     in
-    let index = Sc_rollup_proto_types.Dal.Slot_index.to_octez index in
     let* processed =
       Node_context.find_slot_status node_ctxt ~confirmed_in_block_hash index
     in
@@ -274,3 +310,54 @@ let page_content
         | None -> tzfail @@ Dal_invalid_page_for_slot page_id)
     | Some `Unconfirmed -> return_none
     | None -> storage_invariant_broken published_level index
+*)
+    let target_slot_attestation_status =
+      List.filter
+        (fun ((slot_header : Sc_rollup_proto_types.Dal.Slot_header.t), _) ->
+          let id = slot_header.id in
+          Raw_level.equal id.published_level slot_id.published_level
+          && Dal.Slot_index.equal id.index slot_id.index)
+        attestations_statuses
+    in
+    match
+      (target_slot_attestation_status, adal_attestation_threshold_per_mil)
+    with
+    | [], _ ->
+        Format.eprintf "#### Slot not published at all@." ;
+        return_none
+    | _ :: _ :: _, _ -> storage_invariant_broken published_level index
+    | [(_slot_header, (attested, _num_attested_shards, _total_shards))], None ->
+        if attested then
+          let () = Format.eprintf "#### DAL Slot published and attested@." in
+          get_page node_ctxt ~inbox_level page_id
+        else
+          let () =
+            Format.eprintf "#### DAL Slot published not NOT attested@."
+          in
+          return_none
+    | ( [(_slot_header, (_attested, num_attested_shards, total_shards))],
+        Some attestation_threshold_per_mil ) ->
+        let threshold =
+          Q.make (Z.of_int attestation_threshold_per_mil) (Z.of_int 1000)
+        in
+        let current =
+          Q.make (Z.of_int num_attested_shards) (Z.of_int total_shards)
+        in
+        let is_accepted = Q.compare current threshold >= 0 in
+        if is_accepted then
+          let () =
+            Format.eprintf
+              "#### Adaptive DAL Slot published and sufficiently attested. \
+               Threshold:%a, Current:%a@."
+              Q.pp_print
+              threshold
+              Q.pp_print
+              current
+          in
+          get_page node_ctxt ~inbox_level page_id
+        else
+          let () =
+            Format.eprintf
+              "#### DAL Slot published but NOT sufficiently attested@."
+          in
+          return_none
