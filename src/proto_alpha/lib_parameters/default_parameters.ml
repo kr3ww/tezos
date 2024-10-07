@@ -195,6 +195,7 @@ let constants_mainnet : Constants.Parametric.t =
     consensus_rights_delay = 2;
     blocks_preservation_cycles = 1;
     delegate_parameters_activation_delay = 5;
+    tolerated_inactivity_period = 1;
     blocks_per_cycle = 10800l;
     blocks_per_commitment = 240l;
     nonce_revelation_threshold = 960l;
