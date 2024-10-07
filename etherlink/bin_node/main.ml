@@ -678,8 +678,8 @@ let snapshot_file_arg =
        is based on the snapshot information."
     Params.string
 
-let start_proxy ~data_dir ~keep_alive ?rpc_addr ?rpc_port ?rpc_batch_limit
-    ?cors_origins ?cors_headers ?log_filter_max_nb_blocks
+let start_proxy ~data_dir ~keep_alive ~l2_chain_id ?rpc_addr ?rpc_port
+    ?rpc_batch_limit ?cors_origins ?cors_headers ?log_filter_max_nb_blocks
     ?log_filter_max_nb_logs ?log_filter_chunk_size ?rollup_node_endpoint
     ?evm_node_endpoint ?tx_pool_timeout_limit ?tx_pool_addr_limit
     ?tx_pool_tx_per_addr_limit ?restricted_rpcs ~verbose ~read_only
@@ -688,6 +688,7 @@ let start_proxy ~data_dir ~keep_alive ?rpc_addr ?rpc_port ?rpc_batch_limit
   let* config =
     Cli.create_or_read_config
       ~data_dir
+      ~l2_chain_id
       ~keep_alive
       ?rpc_addr
       ?rpc_port
@@ -744,10 +745,10 @@ let register_wallet ?password_filename ~wallet_dir () =
   in
   wallet_ctxt
 
-let start_sequencer ?password_filename ~wallet_dir ~data_dir ?rpc_addr ?rpc_port
-    ?rpc_batch_limit ?cors_origins ?cors_headers ?tx_pool_timeout_limit
-    ?tx_pool_addr_limit ?tx_pool_tx_per_addr_limit ~keep_alive
-    ?rollup_node_endpoint ~verbose ?preimages ?preimages_endpoint
+let start_sequencer ?password_filename ~wallet_dir ~data_dir ~l2_chain_id
+    ?rpc_addr ?rpc_port ?rpc_batch_limit ?cors_origins ?cors_headers
+    ?tx_pool_timeout_limit ?tx_pool_addr_limit ?tx_pool_tx_per_addr_limit
+    ~keep_alive ?rollup_node_endpoint ~verbose ?preimages ?preimages_endpoint
     ?time_between_blocks ?max_number_of_chunks ?private_rpc_port ?sequencer_str
     ?max_blueprints_lag ?max_blueprints_ahead ?max_blueprints_catchup
     ?catchup_cooldown ?log_filter_max_nb_blocks ?log_filter_max_nb_logs
@@ -768,6 +769,7 @@ let start_sequencer ?password_filename ~wallet_dir ~data_dir ?rpc_addr ?rpc_port
   let* configuration =
     Cli.create_or_read_config
       ~data_dir
+      ~l2_chain_id
       ?rpc_addr
       ?rpc_port
       ?rpc_batch_limit
@@ -830,14 +832,15 @@ let start_sequencer ?password_filename ~wallet_dir ~data_dir ?rpc_addr ?rpc_port
     ()
 
 let start_threshold_encryption_sequencer ?password_filename ~wallet_dir
-    ~data_dir ?rpc_addr ?rpc_port ?rpc_batch_limit ?cors_origins ?cors_headers
-    ?tx_pool_timeout_limit ?tx_pool_addr_limit ?tx_pool_tx_per_addr_limit
-    ~keep_alive ?rollup_node_endpoint ~verbose ?preimages ?preimages_endpoint
-    ?time_between_blocks ?max_number_of_chunks ?private_rpc_port ?sequencer_str
-    ?max_blueprints_lag ?max_blueprints_ahead ?max_blueprints_catchup
-    ?catchup_cooldown ?log_filter_max_nb_blocks ?log_filter_max_nb_logs
-    ?log_filter_chunk_size ?genesis_timestamp ?restricted_rpcs ?kernel
-    ?sequencer_sidecar_endpoint ?dal_slots ~finalized_view () =
+    ~data_dir ~l2_chain_id ?rpc_addr ?rpc_port ?rpc_batch_limit ?cors_origins
+    ?cors_headers ?tx_pool_timeout_limit ?tx_pool_addr_limit
+    ?tx_pool_tx_per_addr_limit ~keep_alive ?rollup_node_endpoint ~verbose
+    ?preimages ?preimages_endpoint ?time_between_blocks ?max_number_of_chunks
+    ?private_rpc_port ?sequencer_str ?max_blueprints_lag ?max_blueprints_ahead
+    ?max_blueprints_catchup ?catchup_cooldown ?log_filter_max_nb_blocks
+    ?log_filter_max_nb_logs ?log_filter_chunk_size ?genesis_timestamp
+    ?restricted_rpcs ?kernel ?sequencer_sidecar_endpoint ?dal_slots
+    ~finalized_view () =
   let open Lwt_result_syntax in
   let wallet_ctxt = register_wallet ?password_filename ~wallet_dir () in
   let* sequencer_key =
@@ -848,6 +851,7 @@ let start_threshold_encryption_sequencer ?password_filename ~wallet_dir
   let* configuration =
     Cli.create_or_read_config
       ~data_dir
+      ~l2_chain_id
       ?rpc_addr
       ?rpc_port
       ?rpc_batch_limit
@@ -961,6 +965,7 @@ let rpc_command =
            connect to the read-write node. *)
         Cli.create_or_read_config
           ~data_dir
+          ~l2_chain_id:(L2_chain_id.from_int 0)
           ~keep_alive
           ~verbose
           ~finalized_view
@@ -1042,9 +1047,9 @@ let rpc_command =
         ~config
         ~l2_chain_config)
 
-let start_observer ~data_dir ~keep_alive ?rpc_addr ?rpc_port ?rpc_batch_limit
-    ?private_rpc_port ?cors_origins ?cors_headers ~verbose ?preimages
-    ?rollup_node_endpoint ~dont_track_rollup_node ?preimages_endpoint
+let start_observer ~data_dir ~l2_chain_id ~keep_alive ?rpc_addr ?rpc_port
+    ?rpc_batch_limit ?private_rpc_port ?cors_origins ?cors_headers ~verbose
+    ?preimages ?rollup_node_endpoint ~dont_track_rollup_node ?preimages_endpoint
     ?evm_node_endpoint ?threshold_encryption_bundler_endpoint
     ?tx_pool_timeout_limit ?tx_pool_addr_limit ?tx_pool_tx_per_addr_limit
     ?log_filter_chunk_size ?log_filter_max_nb_logs ?log_filter_max_nb_blocks
@@ -1053,6 +1058,7 @@ let start_observer ~data_dir ~keep_alive ?rpc_addr ?rpc_port ?rpc_batch_limit
   let* config =
     Cli.create_or_read_config
       ~data_dir
+      ~l2_chain_id
       ~keep_alive
       ?rpc_addr
       ?rpc_port
@@ -1459,6 +1465,7 @@ let replay_command =
         Cli.create_or_read_config
           ~keep_alive:false
           ~data_dir
+          ~l2_chain_id:(L2_chain_id.from_int 0)
           ~verbose:false
           ?preimages
           ?preimages_endpoint
@@ -1622,6 +1629,7 @@ mode.|}
       let* config =
         Cli.create_or_read_config
           ~data_dir
+          ~l2_chain_id:(L2_chain_id.from_int 0)
           ?rpc_addr
           ?rpc_port
           ?rpc_batch_limit
@@ -1854,6 +1862,7 @@ let proxy_command =
       in
       start_proxy
         ~data_dir
+        ~l2_chain_id:(L2_chain_id.from_int 0)
         ~keep_alive
         ?rpc_addr
         ?rpc_port
@@ -1954,6 +1963,7 @@ let sequencer_command =
         ?password_filename
         ~wallet_dir
         ~data_dir
+        ~l2_chain_id:(L2_chain_id.from_int 0)
         ?rpc_addr
         ?rpc_port
         ?rpc_batch_limit
@@ -2037,6 +2047,7 @@ let sandbox_command =
         ?password_filename
         ~wallet_dir
         ~data_dir
+        ~l2_chain_id:(L2_chain_id.from_int 0)
         ?rpc_addr
         ?rpc_port
         ?rpc_batch_limit
@@ -2138,6 +2149,7 @@ let threshold_encryption_sequencer_command =
         ?password_filename
         ~wallet_dir
         ~data_dir
+        ~l2_chain_id:(L2_chain_id.from_int 0)
         ?rpc_addr
         ?rpc_port
         ?rpc_batch_limit
@@ -2219,6 +2231,7 @@ let observer_command =
       in
       start_observer
         ~data_dir
+        ~l2_chain_id:(L2_chain_id.from_int 0)
         ~keep_alive
         ?rpc_addr
         ?rpc_port
@@ -2384,6 +2397,7 @@ let preemptive_kernel_download_command =
       let* configuration =
         Cli.create_or_read_config
           ~data_dir
+          ~l2_chain_id:(L2_chain_id.from_int 0)
           ~keep_alive:false
           ~verbose:false
           ?preimages

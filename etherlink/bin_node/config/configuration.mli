@@ -122,6 +122,7 @@ type rpc = {
 }
 
 type l2_chain = {
+  id : L2_chain_id.t;
   public_rpc : rpc;
   private_rpc : rpc option;
   tx_pool_timeout_limit : int64;
@@ -221,6 +222,7 @@ val make_pattern_restricted_rpcs : string -> restricted_rpcs
 module Cli : sig
   val create :
     data_dir:string ->
+    l2_chain_id:L2_chain_id.t ->
     ?rpc_addr:string ->
     ?rpc_port:int ->
     ?rpc_batch_limit:limit ->
@@ -257,6 +259,7 @@ module Cli : sig
     t
 
   val patch_configuration_from_args :
+    ?l2_chain_id:L2_chain_id.t ->
     ?rpc_addr:string ->
     ?rpc_port:int ->
     ?rpc_batch_limit:limit ->
@@ -294,6 +297,7 @@ module Cli : sig
 
   val create_or_read_config :
     data_dir:string ->
+    l2_chain_id:L2_chain_id.t ->
     ?rpc_addr:string ->
     ?rpc_port:int ->
     ?rpc_batch_limit:limit ->
