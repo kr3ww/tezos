@@ -115,6 +115,7 @@ type rpc = {
 }
 
 type l2_chain = {
+  id : L2_chain_id.t;
   public_rpc : rpc;
   private_rpc : rpc option;
   tx_pool_timeout_limit : int64;
@@ -1135,6 +1136,7 @@ let l2_chain_encoding : l2_chain Data_encoding.t =
   let open Data_encoding in
   conv
     (fun {
+           id;
            public_rpc;
            private_rpc;
            tx_pool_timeout_limit;
@@ -1142,19 +1144,22 @@ let l2_chain_encoding : l2_chain Data_encoding.t =
            tx_pool_tx_per_addr_limit;
            fee_history;
          } ->
-      ( tx_pool_timeout_limit,
+      ( id,
+        tx_pool_timeout_limit,
         tx_pool_addr_limit,
         tx_pool_tx_per_addr_limit,
         fee_history,
         public_rpc,
         private_rpc ))
-    (fun ( tx_pool_timeout_limit,
+    (fun ( id,
+           tx_pool_timeout_limit,
            tx_pool_addr_limit,
            tx_pool_tx_per_addr_limit,
            fee_history,
            public_rpc,
            private_rpc ) ->
       {
+        id;
         public_rpc;
         private_rpc;
         tx_pool_timeout_limit;
@@ -1162,7 +1167,8 @@ let l2_chain_encoding : l2_chain Data_encoding.t =
         tx_pool_tx_per_addr_limit;
         fee_history;
       })
-    (obj6
+    (obj7
+       (req "id" L2_chain_id.encoding)
        (dft
           "tx_pool_timeout_limit"
           ~description:"Transaction timeout limit inside the transaction pool"
@@ -1425,8 +1431,8 @@ let preimages_endpoint_resolved network preimages_endpoint =
     (Option.map default_preimages_endpoint network)
 
 module Cli = struct
-  let create ~data_dir ?rpc_addr ?rpc_port ?rpc_batch_limit ?cors_origins
-      ?cors_headers ?tx_pool_timeout_limit ?tx_pool_addr_limit
+  let create ~data_dir ~l2_chain_id ?rpc_addr ?rpc_port ?rpc_batch_limit
+      ?cors_origins ?cors_headers ?tx_pool_timeout_limit ?tx_pool_addr_limit
       ?tx_pool_tx_per_addr_limit ~keep_alive ?rollup_node_endpoint
       ?dont_track_rollup_node ~verbose ?preimages ?preimages_endpoint
       ?native_execution_policy ?time_between_blocks ?max_number_of_chunks
@@ -1519,6 +1525,7 @@ module Cli = struct
     let l2_chains =
       [
         {
+          id = l2_chain_id;
           public_rpc;
           private_rpc;
           tx_pool_timeout_limit =
@@ -1579,7 +1586,7 @@ module Cli = struct
         Option.value ~default:rpc.max_active_connections max_active_connections;
     }
 
-  let patch_l2_chain_configuration_from_args ?rpc_addr ?rpc_port
+  let patch_l2_chain_configuration_from_args ?id ?rpc_addr ?rpc_port
       ?rpc_batch_limit ?cors_origins ?cors_headers ?tx_pool_timeout_limit
       ?tx_pool_addr_limit ?tx_pool_tx_per_addr_limit ?private_rpc_port
       ?restricted_rpcs configuration =
@@ -1599,6 +1606,7 @@ module Cli = struct
         configuration.private_rpc
     in
     {
+      id = Option.value ~default:configuration.id id;
       public_rpc;
       private_rpc;
       tx_pool_timeout_limit =
@@ -1616,11 +1624,11 @@ module Cli = struct
       fee_history = configuration.fee_history;
     }
 
-  let patch_configuration_from_args ?rpc_addr ?rpc_port ?rpc_batch_limit
-      ?cors_origins ?cors_headers ?tx_pool_timeout_limit ?tx_pool_addr_limit
-      ?tx_pool_tx_per_addr_limit ?native_execution_policy ~keep_alive
-      ?rollup_node_endpoint ?dont_track_rollup_node ~verbose ?preimages
-      ?preimages_endpoint ?time_between_blocks ?max_number_of_chunks
+  let patch_configuration_from_args ?l2_chain_id ?rpc_addr ?rpc_port
+      ?rpc_batch_limit ?cors_origins ?cors_headers ?tx_pool_timeout_limit
+      ?tx_pool_addr_limit ?tx_pool_tx_per_addr_limit ?native_execution_policy
+      ~keep_alive ?rollup_node_endpoint ?dont_track_rollup_node ~verbose
+      ?preimages ?preimages_endpoint ?time_between_blocks ?max_number_of_chunks
       ?private_rpc_port ?sequencer_key ?evm_node_endpoint
       ?threshold_encryption_bundler_endpoint ?log_filter_max_nb_blocks
       ?log_filter_max_nb_logs ?log_filter_chunk_size ?max_blueprints_lag
@@ -1630,6 +1638,7 @@ module Cli = struct
     let l2_chains =
       List.map
         (patch_l2_chain_configuration_from_args
+           ?id:l2_chain_id
            ?rpc_addr
            ?rpc_port
            ?rpc_batch_limit
@@ -1861,12 +1870,12 @@ module Cli = struct
       finalized_view = finalized_view || configuration.finalized_view;
     }
 
-  let create_or_read_config ~data_dir ?rpc_addr ?rpc_port ?rpc_batch_limit
-      ?cors_origins ?cors_headers ?tx_pool_timeout_limit ?tx_pool_addr_limit
-      ?tx_pool_tx_per_addr_limit ~keep_alive ?rollup_node_endpoint
-      ?dont_track_rollup_node ~verbose ?preimages ?preimages_endpoint
-      ?native_execution_policy ?time_between_blocks ?max_number_of_chunks
-      ?private_rpc_port ?sequencer_key ?evm_node_endpoint
+  let create_or_read_config ~data_dir ~l2_chain_id ?rpc_addr ?rpc_port
+      ?rpc_batch_limit ?cors_origins ?cors_headers ?tx_pool_timeout_limit
+      ?tx_pool_addr_limit ?tx_pool_tx_per_addr_limit ~keep_alive
+      ?rollup_node_endpoint ?dont_track_rollup_node ~verbose ?preimages
+      ?preimages_endpoint ?native_execution_policy ?time_between_blocks
+      ?max_number_of_chunks ?private_rpc_port ?sequencer_key ?evm_node_endpoint
       ?threshold_encryption_bundler_endpoint ?max_blueprints_lag
       ?max_blueprints_ahead ?max_blueprints_catchup ?catchup_cooldown
       ?log_filter_max_nb_blocks ?log_filter_max_nb_logs ?log_filter_chunk_size
@@ -1894,6 +1903,7 @@ module Cli = struct
       let* configuration = load ?network ~data_dir () in
       let configuration =
         patch_configuration_from_args
+          ~l2_chain_id
           ?rpc_addr
           ?rpc_port
           ?rpc_batch_limit
@@ -1934,6 +1944,7 @@ module Cli = struct
       let config =
         create
           ~data_dir
+          ~l2_chain_id
           ?rpc_addr
           ?rpc_port
           ?rpc_batch_limit

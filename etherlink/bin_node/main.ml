@@ -764,8 +764,8 @@ let websocket_checks config =
       Internal_event.Simple.emit Event.buggy_dream_websocket () |> Lwt_result.ok
   | _ -> Lwt_result_syntax.return_unit
 
-let start_proxy ~data_dir ~keep_alive ?rpc_addr ?rpc_port ?rpc_batch_limit
-    ?cors_origins ?cors_headers ?log_filter_max_nb_blocks
+let start_proxy ~data_dir ~keep_alive ~l2_chain_id ?rpc_addr ?rpc_port
+    ?rpc_batch_limit ?cors_origins ?cors_headers ?log_filter_max_nb_blocks
     ?log_filter_max_nb_logs ?log_filter_chunk_size ?rollup_node_endpoint
     ?evm_node_endpoint ?tx_pool_timeout_limit ?tx_pool_addr_limit
     ?tx_pool_tx_per_addr_limit ?restricted_rpcs ~verbose ~read_only
@@ -774,6 +774,7 @@ let start_proxy ~data_dir ~keep_alive ?rpc_addr ?rpc_port ?rpc_batch_limit
   let* config =
     Cli.create_or_read_config
       ~data_dir
+      ~l2_chain_id
       ~keep_alive
       ?rpc_addr
       ?rpc_port
@@ -862,10 +863,10 @@ let make_event_config ~verbosity ~daily_logs_path
   in
   add_uri_to_config uri config
 
-let start_sequencer ?password_filename ~wallet_dir ~data_dir ?rpc_addr ?rpc_port
-    ?rpc_batch_limit ?cors_origins ?cors_headers ?tx_pool_timeout_limit
-    ?tx_pool_addr_limit ?tx_pool_tx_per_addr_limit ~keep_alive
-    ?rollup_node_endpoint ~verbose ?preimages ?preimages_endpoint
+let start_sequencer ?password_filename ~wallet_dir ~data_dir ~l2_chain_id
+    ?rpc_addr ?rpc_port ?rpc_batch_limit ?cors_origins ?cors_headers
+    ?tx_pool_timeout_limit ?tx_pool_addr_limit ?tx_pool_tx_per_addr_limit
+    ~keep_alive ?rollup_node_endpoint ~verbose ?preimages ?preimages_endpoint
     ?native_execution_policy ?time_between_blocks ?max_number_of_chunks
     ?private_rpc_port ?sequencer_str ?max_blueprints_lag ?max_blueprints_ahead
     ?max_blueprints_catchup ?catchup_cooldown ?log_filter_max_nb_blocks
@@ -886,6 +887,7 @@ let start_sequencer ?password_filename ~wallet_dir ~data_dir ?rpc_addr ?rpc_port
   let* configuration =
     Cli.create_or_read_config
       ~data_dir
+      ~l2_chain_id
       ?rpc_addr
       ?rpc_port
       ?rpc_batch_limit
@@ -1016,6 +1018,7 @@ let rpc_command =
            connect to the read-write node. *)
         Cli.create_or_read_config
           ~data_dir
+          ~l2_chain_id:(L2_chain_id.from_int 0)
           ~keep_alive
           ~verbose
           ~finalized_view
@@ -1098,10 +1101,10 @@ let rpc_command =
         ~config
         ~l2_chain_config)
 
-let start_observer ~data_dir ~keep_alive ?rpc_addr ?rpc_port ?rpc_batch_limit
-    ?private_rpc_port ?cors_origins ?cors_headers ~verbose ?preimages
-    ?preimages_endpoint ?native_execution_policy ?rollup_node_endpoint
-    ~dont_track_rollup_node ?evm_node_endpoint
+let start_observer ~data_dir ~l2_chain_id ~keep_alive ?rpc_addr ?rpc_port
+    ?rpc_batch_limit ?private_rpc_port ?cors_origins ?cors_headers ~verbose
+    ?preimages ?preimages_endpoint ?native_execution_policy
+    ?rollup_node_endpoint ~dont_track_rollup_node ?evm_node_endpoint
     ?threshold_encryption_bundler_endpoint ?tx_pool_timeout_limit
     ?tx_pool_addr_limit ?tx_pool_tx_per_addr_limit ?log_filter_chunk_size
     ?log_filter_max_nb_logs ?log_filter_max_nb_blocks ?restricted_rpcs ?kernel
@@ -1110,6 +1113,7 @@ let start_observer ~data_dir ~keep_alive ?rpc_addr ?rpc_port ?rpc_batch_limit
   let* config =
     Cli.create_or_read_config
       ~data_dir
+      ~l2_chain_id
       ~keep_alive
       ?rpc_addr
       ?rpc_port
@@ -1378,6 +1382,7 @@ let init_from_rollup_node_command =
       let* configuration =
         Cli.create_or_read_config
           ~data_dir
+          ~l2_chain_id:(L2_chain_id.from_int 0)
           ~keep_alive:false
           ~verbose:false
           ~finalized_view:false
@@ -1504,6 +1509,7 @@ let replay_command =
         Cli.create_or_read_config
           ~keep_alive:false
           ~data_dir
+          ~l2_chain_id:(L2_chain_id.from_int 0)
           ~verbose:false
           ?preimages
           ?preimages_endpoint
@@ -1550,6 +1556,7 @@ let patch_kernel_command =
       let* configuration =
         Cli.create_or_read_config
           ~data_dir
+          ~l2_chain_id:(L2_chain_id.from_int 0)
           ~keep_alive:false
           ~verbose:false
           ~finalized_view:false
@@ -1676,6 +1683,7 @@ mode.|}
       let* config =
         Cli.create_or_read_config
           ~data_dir
+          ~l2_chain_id:(L2_chain_id.from_int 0)
           ?rpc_addr
           ?rpc_port
           ?rpc_batch_limit
@@ -1947,6 +1955,7 @@ let proxy_command =
       in
       start_proxy
         ~data_dir
+        ~l2_chain_id:(L2_chain_id.from_int 0)
         ~keep_alive
         ?rpc_addr
         ?rpc_port
@@ -2048,6 +2057,7 @@ let sequencer_command =
         ?password_filename
         ~wallet_dir
         ~data_dir
+        ~l2_chain_id:(L2_chain_id.from_int 0)
         ?rpc_addr
         ?rpc_port
         ?rpc_batch_limit
@@ -2132,6 +2142,7 @@ let sandbox_command =
         ?password_filename
         ~wallet_dir
         ~data_dir
+        ~l2_chain_id:(L2_chain_id.from_int 0)
         ?rpc_addr
         ?rpc_port
         ?rpc_batch_limit
@@ -2230,6 +2241,7 @@ let observer_command =
       in
       start_observer
         ~data_dir
+        ~l2_chain_id:(L2_chain_id.from_int 0)
         ~keep_alive
         ?rpc_addr
         ?rpc_port
@@ -2386,6 +2398,7 @@ let patch_state_command =
       let* configuration =
         Cli.create_or_read_config
           ~data_dir
+          ~l2_chain_id:(L2_chain_id.from_int 0)
           ~keep_alive:false
           ~verbose:false
           ~finalized_view:false
@@ -2425,6 +2438,7 @@ let preemptive_kernel_download_command =
       let* configuration =
         Cli.create_or_read_config
           ~data_dir
+          ~l2_chain_id:(L2_chain_id.from_int 0)
           ~keep_alive:false
           ~verbose:false
           ?preimages
