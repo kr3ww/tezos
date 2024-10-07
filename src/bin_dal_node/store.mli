@@ -131,6 +131,10 @@ module Last_processed_level : Single_value_store.S with type value = int32
 
 module First_seen_level : Single_value_store.S with type value = int32
 
+module Storage_backend : sig
+  type kind
+end
+
 type t = private {
   slot_header_statuses : Statuses.t;  (** Statuses store *)
   shards : Shards.t;  (** Shards store *)
@@ -147,6 +151,8 @@ type t = private {
   last_processed_level : Last_processed_level.t;
       (** Last processed level store *)
   first_seen_level : First_seen_level.t;  (** First seen level store *)
+  storage_backend : Storage_backend.kind;
+      (** Storage backend for storage components supporting multiple backends *)
 }
 
 (** [cache_entry store commitment entry] adds or replace an entry to
