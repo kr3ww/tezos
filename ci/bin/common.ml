@@ -1192,6 +1192,15 @@ let job_datadog_pipeline_trace : tezos_job =
        pipeline_type:$PIPELINE_TYPE";
     ]
 
+let job_ciao_sync_schedules =
+  job
+    ~__POS__
+    ~name:"ciao:sync-schedules"
+    ~image:Images.CI.build
+    ~stage:Stages.sanity
+    ~before_script:(before_script ~take_ownership:true ~eval_opam:true [])
+    ["make --silent -C ci sync-schedules"]
+
 module Tezt = struct
   (** Create a tezt job.
 

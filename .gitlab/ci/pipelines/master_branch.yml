@@ -297,6 +297,20 @@ datadog_pipeline_trace:
   script:
   - DATADOG_SITE=datadoghq.eu datadog-ci tag --level pipeline --tags pipeline_type:$PIPELINE_TYPE
 
+ciao:sync-schedules:
+  image: ${ci_image_name}/build:${ci_image_tag}
+  stage: sanity
+  tags:
+  - gcp
+  dependencies:
+  - oc.docker:ci:amd64
+  timeout: 60 minutes
+  before_script:
+  - ./scripts/ci/take_ownership.sh
+  - eval $(opam env)
+  script:
+  - make --silent -C ci sync-schedules
+
 oc.unified_coverage:
   image: ${ci_image_name}/test:${ci_image_tag}
   stage: test_coverage
