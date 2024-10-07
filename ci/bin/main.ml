@@ -304,7 +304,5 @@ let () =
       Pipeline.write ~default ~variables ~filename () ;
       Tezos_ci.check_files ~remove_extra_files:Cli.config.remove_extra_files ()
   | List_pipelines -> Pipeline.list_pipelines ()
-  | Synchronize_scheduled_pipelines ->
-      Pipeline.synchronize_scheduled_pipelines ()
-  | Synchronize_scheduled_pipelines_dry_run ->
-      Pipeline.synchronize_scheduled_pipelines ~dry_run:true ()
+  | Sync_schedules -> Pipeline.sync_schedules ()
+  | Sync_schedules_dry_run -> Pipeline.sync_schedules ~dry_run:true ()

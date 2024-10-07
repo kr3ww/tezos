@@ -43,9 +43,8 @@ module Cli : sig
   type action =
     | Write  (** Write the CI configuration *)
     | List_pipelines  (** List registered pipelines. *)
-    | Synchronize_scheduled_pipelines  (** Synchronize scheduled pipelines. *)
-    | Synchronize_scheduled_pipelines_dry_run
-        (** Dry run of {!Synchronize_scheduled_pipelines}. *)
+    | Sync_schedules  (** Synchronize scheduled pipelines. *)
+    | Sync_schedules_dry_run  (** Dry run of {!Sync_schedules}. *)
 
   (** Type of the command-line configuration for the generator binary. *)
   type config = {
@@ -192,7 +191,7 @@ module Pipeline : sig
       of actually doing them. Registered, scheduled pipelines that are
       not in the yet set in the project will be added. If a schedule
       exist, it will be synchronized with the local settings. *)
-  val synchronize_scheduled_pipelines : ?dry_run:bool -> unit -> unit
+  val sync_schedules : ?dry_run:bool -> unit -> unit
 end
 
 (** A facility for registering images for [image:] keywords.

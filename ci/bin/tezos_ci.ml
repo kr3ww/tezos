@@ -6,8 +6,8 @@ module Cli = struct
   type action =
     | Write
     | List_pipelines
-    | Synchronize_scheduled_pipelines
-    | Synchronize_scheduled_pipelines_dry_run
+    | Sync_schedules
+    | Sync_schedules_dry_run
 
   type config = {
     mutable verbose : bool;
@@ -55,14 +55,11 @@ module Cli = struct
           ( "--list-pipelines",
             Arg.Unit (fun () -> config.action <- List_pipelines),
             " List registered pipelines." );
-          ( "--synchronize-scheduled-pipelines",
-            Arg.Unit
-              (fun () -> config.action <- Synchronize_scheduled_pipelines),
+          ( "--sync-schedules",
+            Arg.Unit (fun () -> config.action <- Sync_schedules),
             " Synchronize scheduled pipelines with GitLab settings." );
-          ( "--synchronize-scheduled-pipelines-dry-run",
-            Arg.Unit
-              (fun () ->
-                config.action <- Synchronize_scheduled_pipelines_dry_run),
+          ( "--sync-schedules-dry-run",
+            Arg.Unit (fun () -> config.action <- Sync_schedules_dry_run),
             " Dry-run scheduled pipeline synchronization." );
         ]
     in
@@ -715,22 +712,17 @@ module Pipeline = struct
       return (json |> schedule_of_json)
   end
 
-  let synchronize_scheduled_pipelines ?(dry_run = false) () =
+  let sync_schedules ?(dry_run = false) () =
     Lwt_main.run
     @@
     let project =
       match Sys.getenv_opt "CI_PROJECT_PATH" with
-      | None ->
-          failwith
-            "Please set CI_PROJECT_PATH to use \
-             --synchronize-scheduled-pipelines"
+      | None -> failwith "Please set CI_PROJECT_PATH to use --sync-schedules"
       | Some v -> v
     in
     let token =
       match Sys.getenv_opt "PRIVATE_TOKEN" with
-      | None ->
-          failwith
-            "Please set PRIVATE_TOKEN to use --synchronize-scheduled-pipelines"
+      | None -> failwith "Please set PRIVATE_TOKEN to use --sync-schedules"
       | Some v -> v
     in
     let open Lwt.Syntax in
