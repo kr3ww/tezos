@@ -7526,53 +7526,11 @@ let test_produce_block_with_no_delayed_transactions =
 let run_experiment n_wallets wallets send_many_transactions =
   let* () = Lwt_io.printf "starting experiment at %d TPS" (n_wallets * 2) in
   let wallets = List.to_seq wallets |> Seq.take n_wallets |> List.of_seq in
-  let _ =
-    Lwt_list.iteri_s
-      (fun i (wallet : Cast.wallet) ->
-        let _ = send_many_transactions i wallet in
-        let* () = Lwt_unix.sleep 0.001 in
-        return ())
-      wallets
-  in
-  (* send tx => provide key, dest addr, transfer value, nonce figured out by eth-cli
-     how getting the nonce is implemented, get nonce RPC *)
-  let* () = Lwt_unix.sleep 0.5 in
 
-  let _ =
-    Lwt_list.iteri_s
-      (fun i (wallet : Cast.wallet) ->
-        let _ = send_many_transactions i wallet in
-        let* () = Lwt_unix.sleep 0.001 in
-        return ())
-      wallets
-  in
-  let* () = Lwt_unix.sleep 0.5 in
-
-  let _ =
-    Lwt_list.iteri_s
-      (fun i (wallet : Cast.wallet) ->
-        let _ = send_many_transactions i wallet in
-        let* () = Lwt_unix.sleep 0.001 in
-        return ())
-      wallets
-  in
-  let* () = Lwt_unix.sleep 0.5 in
-
-  let _ =
-    Lwt_list.iteri_s
-      (fun i (wallet : Cast.wallet) ->
-        let _ = send_many_transactions i wallet in
-        let* () = Lwt_unix.sleep 0.001 in
-        return ())
-      wallets
-  in
-
-  let* () = Lwt_unix.sleep 0.5 in
   let* _ =
-    Lwt_list.iteri_s
+    Lwt_list.iteri_p
       (fun i (wallet : Cast.wallet) ->
-        let _ = send_many_transactions i wallet in
-        let* () = Lwt_unix.sleep 0.001 in
+        let* _ = send_many_transactions i wallet in
         return ())
       wallets
   in
@@ -7605,7 +7563,7 @@ let test_threshold_ecnryption_benchmark =
   let* () = Evm_node.wait_for_blueprint_applied ~timeout:50.0 observer_node 1 in
 
   let number_of_senders = 5 in
-  let transaction_per_sender = 1 in
+  let transaction_per_sender = 3 in
 
   let* wallets = Cast.gen_wallets ~number:number_of_senders () in
 
@@ -7703,21 +7661,25 @@ let test_threshold_ecnryption_benchmark =
               (Evm_node.endpoint (List.map fst observers |> Array.of_list).(i))
             ()
         in
+
+        let* () = Lwt_unix.sleep 0.5 in
+
         unit)
   in
 
   let* () = Lwt_io.printf "starting issuing transactions@." in
 
-  let* () = run_experiment 5 wallets send_many_transactions in
+  let* () = run_experiment number_of_senders wallets send_many_transactions in
+
   (* let* () = run_experiment 10 wallets send_many_transactions in
-  let* () = run_experiment 15 wallets send_many_transactions in
-  let* () = run_experiment 20 wallets send_many_transactions in
-  let* () = run_experiment 25 wallets send_many_transactions in
-  (* assert f; *)
-  let* () = run_experiment 20 wallets send_many_transactions in
-  let* () = run_experiment 15 wallets send_many_transactions in
-  let* () = run_experiment 10 wallets send_many_transactions in
-  let* () = run_experiment 5 wallets send_many_transactions in *)
+     let* () = run_experiment 15 wallets send_many_transactions in
+     let* () = run_experiment 20 wallets send_many_transactions in
+     let* () = run_experiment 25 wallets send_many_transactions in
+     (* assert f; *)
+     let* () = run_experiment 20 wallets send_many_transactions in
+     let* () = run_experiment 15 wallets send_many_transactions in
+     let* () = run_experiment 10 wallets send_many_transactions in
+     let* () = run_experiment 5 wallets send_many_transactions in *)
 
   (*let* _ =
       Lwt_list.iteri_p
