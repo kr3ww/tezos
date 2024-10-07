@@ -100,6 +100,19 @@ val attestation :
   Block.t ->
   Operation.packed tzresult Lwt.t
 
+(** Create a packed attestation that is expected for a given
+    [Block.t] by packing the result of {!raw_attestation}. *)
+val aggregate :
+  ?delegate:public_key_hash ->
+  ?slot:Slot.t ->
+  ?level:Raw_level.t ->
+  ?round:Round.t ->
+  ?block_payload_hash:Block_payload_hash.t ->
+  ?dal_content:dal_content ->
+  ?branch:Block_hash.t ->
+  Block.t ->
+  Operation.packed tzresult Lwt.t
+
 (** Create a packed preattestation that is expected for a given
     [Block.t] by packing the result of {!raw_preattestation}. *)
 val preattestation :
