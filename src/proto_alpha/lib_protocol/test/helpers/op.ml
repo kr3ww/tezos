@@ -103,6 +103,26 @@ let mk_consensus_content_signer_and_branch ?delegate ?slot ?level ?round
   let* signer = Account.find delegate_pkh in
   return (consensus_content, signer.sk, branch)
 
+(* single attestation wrapped inside an aggregate operation until tz4
+   aggregations are implemented *)
+let raw_aggregate ?delegate ?slot ?level ?round ?block_payload_hash ?dal_content
+    ?branch attested_block =
+  let open Lwt_result_syntax in
+  let* {slot; level; round; block_payload_hash}, signer, branch =
+    mk_consensus_content_signer_and_branch
+      ?delegate
+      ?slot
+      ?level
+      ?round
+      ?block_payload_hash
+      ?branch
+      attested_block
+  in
+  let proposal = {level; round; block_payload_hash} in
+  let committee = [(slot, dal_content)] in
+  let op = Single (Aggregate {proposal; committee}) in
+  return (sign signer branch op)
+
 let raw_attestation ?delegate ?slot ?level ?round ?block_payload_hash
     ?dal_content ?branch attested_block =
   let open Lwt_result_syntax in
@@ -123,6 +143,24 @@ let raw_attestation ?delegate ?slot ?level ?round ?block_payload_hash
        signer
        branch
        op)
+
+(* single attestation wrapped inside an aggregate operation until tz4
+   aggregations are implemented *)
+let aggregate ?delegate ?slot ?level ?round ?block_payload_hash ?dal_content
+    ?branch attested_block =
+  let open Lwt_result_syntax in
+  let* op =
+    raw_aggregate
+      ?delegate
+      ?slot
+      ?level
+      ?round
+      ?block_payload_hash
+      ?dal_content
+      ?branch
+      attested_block
+  in
+  return (Operation.pack op)
 
 let attestation ?delegate ?slot ?level ?round ?block_payload_hash ?dal_content
     ?branch attested_block =

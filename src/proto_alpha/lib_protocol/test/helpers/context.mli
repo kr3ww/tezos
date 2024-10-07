@@ -390,6 +390,7 @@ type 'accounts init :=
   ?nonce_revelation_threshold:int32 ->
   ?dal:Constants.Parametric.dal ->
   ?adaptive_issuance:Constants.Parametric.adaptive_issuance ->
+  ?aggregate_attestation:bool ->
   unit ->
   (Block.t * 'accounts) tzresult Lwt.t
 
