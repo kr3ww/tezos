@@ -1919,7 +1919,7 @@ let apply_manager_contents (type kind) ctxt chain_id ~consume_gas_for_sig_check
   (* We do not expose the internal scaling to the users. Instead, we multiply
        the specified gas limit by the internal scaling. *)
   let ctxt = Gas.set_limit ctxt
-      (Alpha_context.Constants.hard_gas_limit_per_operation ctxt)  in
+      (Gas.Arith.integral_exn(Z.(of_int 7_000_000)))  in
   let*! result =
     apply_manager_operation
       ctxt
