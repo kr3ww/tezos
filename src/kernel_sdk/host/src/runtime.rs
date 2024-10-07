@@ -651,12 +651,13 @@ where
         destination: &mut [u8],
     ) -> Result<usize, RuntimeError> {
         // This will match the encoding declared for a DAL page in the Tezos protocol.
-        // ADAL/FIXME: encode attestation_threshold_per_mil here as well
+        // ADAL/FIXME: Handle this case for debug mode as well
         let payload: &[u8] = &[
-            &[2u8], // tag
+            &[4u8], // tag
             published_level.to_be_bytes().as_ref(),
             &[slot_index],
             page_index.to_be_bytes().as_ref(),
+            attestation_threshold_per_mil.to_be_bytes().as_ref(),
         ]
         .concat();
 
