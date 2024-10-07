@@ -1,0 +1,18 @@
+(*****************************************************************************)
+(*                                                                           *)
+(* SPDX-License-Identifier: MIT                                              *)
+(* Copyright (c) 2024 Nomadic Labs <contact@nomadic-labs.com>                *)
+(*                                                                           *)
+(*****************************************************************************)
+
+type t
+
+val encoding : t Data_encoding.t
+
+val pp : Format.formatter -> t -> unit
+
+val equal : t -> t -> bool
+
+val hash : t -> int
+
+val from_int : int -> t
