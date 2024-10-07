@@ -18,6 +18,10 @@ remove-extra-files: manifest # Regenerate GitLab CI configuration and remove any
 list-pipelines: manifest # List and describe the set of registered pipelines
 	cd .. && . ./scripts/version.sh && dune exec ci/bin/main.exe -- --list-pipelines
 
+.PHONY: sync-schedules
+sync-schedules: manifest # Synchronize scheduled pipelines
+	cd .. && . ./scripts/version.sh && dune exec ci/bin/main.exe -- --sync-schedules
+
 .PHONY: manifest
 manifest:
 	cd .. && ${MAKE} --silent -C manifest
@@ -44,6 +48,9 @@ docker-remove-extra-files: docker-do-remove-extra-files # Build the target 'remo
 
 .PHONY: docker-list-pipelines
 docker-list-pipelines: docker-do-list-pipelines # Build the target 'list-pipelines' using the 'build' Docker image.
+
+.PHONY: docker-sync-schedules
+docker-sync-schedules: docker-do-sync-schedules # Build the target 'sync-schedules' using the 'build' Docker image.
 
 .PHONY: check
 check: all # Used in the CI to verify that [.gitlab-ci.yml] is up to date.
