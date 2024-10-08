@@ -936,6 +936,16 @@ module History = struct
                  page_size = Bytes.length data;
                }
 
+    let check_is_attested ~proto_attested ~attestation_ratio
+        ~attestation_threshold_ratio =
+      match attestation_threshold_ratio with
+      | None ->
+          (* We target regular DAL version *)
+          proto_attested
+      | Some attestation_threshold_ratio ->
+          (* We rely on adaptive DAL for attestation status *)
+          Q.geq attestation_ratio attestation_threshold_ratio
+
     (** The [produce_proof_repr] function assumes that some invariants hold, such as:
         - The DAL has been activated,
         - The level of [page_id] is after the DAL activation level.
@@ -946,6 +956,12 @@ module History = struct
     let produce_proof_repr dal_params page_id ~page_info ~get_history slots_hist
         ~attestation_threshold_per_mil =
       let open Lwt_result_syntax in
+      let attestation_threshold_ratio =
+        Option.map
+          (fun e -> Q.make (Z.of_int e) (Z.of_int 1000))
+          attestation_threshold_per_mil
+      in
+
       let Page.{slot_id = target_slot_id; page_index = _} = page_id in
       (* We first search for the slots attested at level [published_level]. *)
       let*! search_result =
@@ -976,40 +992,76 @@ module History = struct
                 produce proofs are supposed to be in the skip list."
       | Found target_cell -> (
           let inc_proof = List.rev search_result.Skip_list.rev_path in
+          (* XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
+
+             ADAL/TODO: Refactor this match to reduce cases by adding a function
+             is_attested that checks directly if Published & attested or
+             attested_threshold reached.  If yes, returned the commitment (and
+             needed info), and match with page_info.
+
+             XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX *)
           match (page_info, Skip_list.content target_cell) with
           | ( Some (page_data, page_proof),
-              {attestation_status = Attested {commitment; id = _}; _} ) ->
+              Published
+                {
+                  slot_header = {commitment; id = _};
+                  proto_attested;
+                  attestation_ratio;
+                } ) ->
               (* The case where the slot to which the page is supposed to belong
                  is found and the page's information are given. *)
-              let*? () =
-                (* We check the page's proof against the commitment. *)
-                check_page_proof
-                  dal_params
-                  page_proof
-                  page_data
-                  page_id
-                  commitment
-              in
-              (* All checks succeeded. We return a `Page_confirmed` proof. *)
-              return
-                ( Page_confirmed {target_cell; inc_proof; page_data; page_proof},
-                  Some page_data )
-          | None, {attestation_status = Unattested _; _} ->
+              if
+                check_is_attested
+                  ~proto_attested
+                  ~attestation_ratio
+                  ~attestation_threshold_ratio
+              then
+                let*? () =
+                  (* We check the page's proof against the commitment. *)
+                  check_page_proof
+                    dal_params
+                    page_proof
+                    page_data
+                    page_id
+                    commitment
+                in
+                (* All checks succeeded. We return a `Page_confirmed` proof. *)
+                return
+                  ( Page_confirmed
+                      {target_cell; inc_proof; page_data; page_proof},
+                    Some page_data )
+              else
+                tzfail
+                @@ dal_proof_error
+                     "The page ID's slot is not confirmed, but page content \
+                      and proof are provided."
+          | None, Unpublished _ ->
               (* The slot corresponding to the given page's index is not found in
                  the attested slots of the page's level, and no information is
                  given for that page. So, we produce a proof that the page is not
                  attested. *)
               return (Page_unconfirmed {target_cell; inc_proof}, None)
-          | None, {attestation_status = Attested _; _} ->
-              (* Mismatch: case where no page information are given, but the
-                 slot is attested. *)
-              tzfail
-              @@ dal_proof_error
-                   "The page ID's slot is confirmed, but no page content and \
-                    proof are provided."
-          | Some _, {attestation_status = Unattested _; _} ->
+          | None, Published {slot_header = _; proto_attested; attestation_ratio}
+            ->
+              if
+                check_is_attested
+                  ~proto_attested
+                  ~attestation_ratio
+                  ~attestation_threshold_ratio
+              then
+                (* Mismatch: case where no page information are given, but the
+                   slot is attested. *)
+                tzfail
+                @@ dal_proof_error
+                     "The page ID's slot is confirmed, but no page content and \
+                      proof are provided."
+              else return (Page_unconfirmed {target_cell; inc_proof}, None)
+          | Some _, Unpublished _ ->
               (* Mismatch: case where page information are given, but the slot
                  is not attested. *)
+              (* Carefully check this case. We should not allow unpublished slots'
+                 pages to be imported with Adaptive DAL and attestation ratio =
+                 0. *)
               tzfail
               @@ dal_proof_error
                    "The page ID's slot is not confirmed, but page content and \
