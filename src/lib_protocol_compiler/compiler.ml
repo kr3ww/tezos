@@ -39,14 +39,18 @@ let default_load = !Persistent_env.Persistent_signature.load
 (* Set hook *)
 let () =
   Persistent_env.Persistent_signature.load :=
-    fun ~unit_name ->
+    fun ~allow_hidden:_ ~unit_name ->
       String.Hashtbl.find preloaded_cmis (String.capitalize_ascii unit_name)
 
 let load_cmi_from_file file =
   String.Hashtbl.add
     preloaded_cmis
     (String.capitalize_ascii Filename.(basename (chop_extension file)))
-    {filename = file; cmi = Cmi_format.read_cmi file}
+    {
+      filename = file;
+      cmi = Cmi_format.read_cmi file;
+      visibility = Load_path.Visible;
+    }
 
 let load_embedded_cmi (unit_name, content) =
   let content = Bytes.of_string content in
@@ -70,6 +74,7 @@ let load_embedded_cmi (unit_name, content) =
     {
       filename = unit_name ^ ".cmi";
       cmi = {cmi_name; cmi_sign; cmi_crcs; cmi_flags};
+      visibility = Load_path.Visible;
     }
 
 let load_embedded_cmis cmis = List.iter load_embedded_cmi cmis
