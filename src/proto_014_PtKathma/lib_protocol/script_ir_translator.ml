@@ -3101,7 +3101,10 @@ and[@coq_axiom_with_reason "gadt"] parse_instr :
               let final_stack = Item_t (opt_ty, rest) in
               let body = kibody.instr.apply (IHalt loc) in
               let apply k = IOpt_map {loc; body; k} in
-              typed_no_lwt ctxt loc {apply} final_stack )
+              let typed : ((a, s) judgement * context, _) result =
+                typed_no_lwt ctxt loc {apply} final_stack
+              in
+              typed )
       | Typed {aft = Bot_t; _} ->
           let aft = serialize_stack_for_error ctxt Bot_t in
           error (Invalid_map_body (loc, aft))
@@ -3786,7 +3789,10 @@ and[@coq_axiom_with_reason "gadt"] parse_instr :
                 }
               in
               let stack = Item_t (tr, rest) in
-              typed_no_lwt ctxt loc instr stack )
+              let typed : ((a, s) judgement * context, _) result =
+                typed_no_lwt ctxt loc instr stack
+              in
+              typed )
       | Failed {descr} ->
           let instr =
             {

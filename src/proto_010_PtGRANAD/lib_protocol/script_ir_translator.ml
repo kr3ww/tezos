@@ -4758,7 +4758,9 @@ and parse_instr :
                        ILoop (kinfo, ibody, k));
                  }
                in
-               typed_no_lwt ctxt 0 loc instr rest )
+               let typed: ((a, s) judgement * context, _) result =
+                 typed_no_lwt ctxt 0 loc instr rest
+               in typed)
       | Failed {descr} ->
           let instr =
             {
@@ -4814,7 +4816,10 @@ and parse_instr :
                  }
                in
                let stack = Item_t (tr, rest, annot) in
-               typed_no_lwt ctxt 0 loc instr stack )
+               let typed : ((a, s) judgement * context, _) result =
+                 typed_no_lwt ctxt 0 loc instr stack
+               in
+               typed )
       | Failed {descr} ->
           let instr =
             {
