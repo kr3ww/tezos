@@ -543,10 +543,18 @@ let current_total_frozen_deposits_with_limits account_state =
       account_state.parameters.limit_of_staking_over_baking
     account_state.frozen_deposits
 
-let update_activity account constants ~level current_cycle =
-  if not (Block.last_level_of_cycle constants ~level) then
-    {account with last_active_cycle = current_cycle}
-  else {account with last_active_cycle = Cycle.succ current_cycle}
+let update_activity account constants ~level:_ current_cycle =
+  if Cycle.(account.last_active_cycle >= current_cycle) then account
+  else if Cycle.(succ account.last_active_cycle < current_cycle) then
+    {
+      account with
+      last_active_cycle =
+        Cycle.add
+          current_cycle
+          constants
+            .Protocol.Alpha_context.Constants.Parametric.consensus_rights_delay;
+    }
+  else {account with last_active_cycle = current_cycle}
 
 let assert_balance_evolution ~loc ~for_accounts ~part ~name ~old_balance
     ~new_balance compare =
