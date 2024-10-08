@@ -64,6 +64,7 @@ val slot_pages :
   _ Node_context.t ->
   Dal.slot_id ->
   dal_attested_slots_validity_lag:int ->
+  adal_attestation_threshold_per_mil:int option ->
   Dal.Page.content list option tzresult Lwt.t
 
 (** Retrieve the content of the page identified by the given ID from the store.

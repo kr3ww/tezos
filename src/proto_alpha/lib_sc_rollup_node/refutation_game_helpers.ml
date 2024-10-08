@@ -28,6 +28,54 @@
 open Protocol
 open Alpha_context
 
+let do_it constants (node_ctxt : _ Node_context.t) ~inbox_level
+    (dal_params : Dal.parameters) ~dal_activation_level
+    ~dal_attested_slots_validity_lag ~adal_attestation_threshold_per_mil page_id
+    =
+  let open Lwt_result_syntax in
+  let Dal.Page.{slot_id; page_index} = page_id in
+  let* pages =
+    Dal_pages_request.slot_pages
+      constants.Rollup_constants.dal
+      ~dal_activation_level
+      ~dal_attested_slots_validity_lag
+      ~inbox_level
+      node_ctxt
+      ~adal_attestation_threshold_per_mil
+      slot_id
+  in
+  match pages with
+  | None -> return_none (* The slot is not confirmed. *)
+  | Some pages -> (
+      let pages_per_slot = dal_params.slot_size / dal_params.page_size in
+      (* check invariant that pages' length is correct. *)
+      (* FIXME/DAL: https://gitlab.com/tezos/tezos/-/issues/4031
+         It's better to do the check when the slots are saved into disk. *)
+      (* FIXME/DAL: https://gitlab.com/tezos/tezos/-/issues/3997
+         This check is not resilient to dal parameters change. *)
+      match List.nth_opt pages page_index with
+      | Some content ->
+          let* page_proof =
+            let dal_cctxt =
+              WithExceptions.Option.get ~loc:__LOC__ node_ctxt.dal_cctxt
+            in
+            let Dal.Slot.Header.{published_level; index} = slot_id in
+            Dal_node_client.get_slot_page_proof
+              dal_cctxt
+              {
+                slot_level = published_level |> Raw_level.to_int32;
+                slot_index = index |> Alpha_context.Dal.Slot_index.to_int;
+              }
+              page_index
+          in
+          return_some (content, page_proof)
+      | None ->
+          failwith
+            "Page index %d too big or negative.\n\
+             Number of pages in a slot is %d."
+            page_index
+            pages_per_slot)
+
 (** When the PVM is waiting for a Dal page input, this function attempts to
       retrieve the page's content from the store, the data of its slot. Then it
       computes the proof that the page is part of the slot and returns the
@@ -71,48 +119,28 @@ let page_info_from_pvm_state constants (node_ctxt : _ Node_context.t)
       (Ctxt_wrapper.of_node_pvmstate start_state)
   in
   match input_request with
-  | Sc_rollup.(Needs_reveal (Request_dal_page page_id)) -> (
-      let Dal.Page.{slot_id; page_index} = page_id in
-      let* pages =
-        Dal_pages_request.slot_pages
-          constants.Rollup_constants.dal
-          ~dal_activation_level
-          ~dal_attested_slots_validity_lag
-          ~inbox_level
-          node_ctxt
-          slot_id
-      in
-      match pages with
-      | None -> return_none (* The slot is not confirmed. *)
-      | Some pages -> (
-          let pages_per_slot = dal_params.slot_size / dal_params.page_size in
-          (* check invariant that pages' length is correct. *)
-          (* FIXME/DAL: https://gitlab.com/tezos/tezos/-/issues/4031
-             It's better to do the check when the slots are saved into disk. *)
-          (* FIXME/DAL: https://gitlab.com/tezos/tezos/-/issues/3997
-             This check is not resilient to dal parameters change. *)
-          match List.nth_opt pages page_index with
-          | Some content ->
-              let* page_proof =
-                let dal_cctxt =
-                  WithExceptions.Option.get ~loc:__LOC__ node_ctxt.dal_cctxt
-                in
-                let Dal.Slot.Header.{published_level; index} = slot_id in
-                Dal_node_client.get_slot_page_proof
-                  dal_cctxt
-                  {
-                    slot_level = published_level |> Raw_level.to_int32;
-                    slot_index = index |> Alpha_context.Dal.Slot_index.to_int;
-                  }
-                  page_index
-              in
-              return_some (content, page_proof)
-          | None ->
-              failwith
-                "Page index %d too big or negative.\n\
-                 Number of pages in a slot is %d."
-                page_index
-                pages_per_slot))
+  | Sc_rollup.(Needs_reveal (Request_dal_page page_id)) ->
+      do_it
+        constants
+        (node_ctxt : _ Node_context.t)
+        ~inbox_level
+        (dal_params : Dal.parameters)
+        ~dal_activation_level
+        ~dal_attested_slots_validity_lag
+        ~adal_attestation_threshold_per_mil:None
+        page_id
+  | Sc_rollup.(
+      Needs_reveal (Request_adal_page {page_id; attestation_threshold_per_mil}))
+    ->
+      do_it
+        constants
+        node_ctxt
+        ~inbox_level
+        dal_params
+        ~dal_activation_level
+        ~dal_attested_slots_validity_lag
+        ~adal_attestation_threshold_per_mil:(Some attestation_threshold_per_mil)
+        page_id
   | _ -> return_none
 
 let metadata (node_ctxt : _ Node_context.t) =
