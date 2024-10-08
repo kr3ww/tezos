@@ -22,6 +22,10 @@ list-pipelines: manifest # List and describe the set of registered pipelines
 sync-schedules: manifest # Synchronize scheduled pipelines
 	cd .. && . ./scripts/version.sh && dune exec ci/bin/main.exe -- --sync-schedules
 
+.PHONY: sync-schedules-dry-run
+sync-schedules-dry-run: manifest # Synchronize scheduled pipelines
+	cd .. && . ./scripts/version.sh && dune exec ci/bin/main.exe -- --sync-schedules-dry-run
+
 .PHONY: manifest
 manifest:
 	cd .. && ${MAKE} --silent -C manifest
@@ -51,6 +55,9 @@ docker-list-pipelines: docker-do-list-pipelines # Build the target 'list-pipelin
 
 .PHONY: docker-sync-schedules
 docker-sync-schedules: docker-do-sync-schedules # Build the target 'sync-schedules' using the 'build' Docker image.
+
+.PHONY: docker-sync-schedules-dry-run
+docker-sync-schedules-dry-run: docker-do-sync-schedules-dry-run # Build the target 'sync-schedules-dry-run' using the 'build' Docker image.
 
 .PHONY: check
 check: all # Used in the CI to verify that [.gitlab-ci.yml] is up to date.
