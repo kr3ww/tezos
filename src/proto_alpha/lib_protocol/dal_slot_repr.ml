@@ -602,45 +602,36 @@ module History = struct
       let* all_indices =
         I.slots_range ~number_of_slots ~lower:0 ~upper:(number_of_slots - 1)
       in
-      let mk_unattested attested_shards total_shards index =
-        Content.
-          {
-            attestation_status = Unattested Header.{published_level; index};
-            attested_shards;
-            total_shards;
-          }
+      let mk_unpublished index =
+        Content.Unpublished Header.{published_level; index}
       in
       (* Hypothesis: both lists are sorted in increasing order w.r.t. slots
          indices. *)
       let rec aux indices slots =
         match (indices, slots) with
-        | _, [] -> List.map (mk_unattested 0 1) indices |> ok
+        | _, [] -> List.map mk_unpublished indices |> ok
         | [], _s :: _ -> tzfail Add_element_in_slots_skip_list_violates_ordering
         | i :: indices', elt :: slots' ->
             let s, (s_is_attested, s_attested_shards, s_total_shards) = elt in
+            (* ADAL/TODO: provide the ratio directly in the arguments. *)
+            let attestation_ratio =
+              Q.make (Z.of_int s_attested_shards) (Z.of_int s_total_shards)
+            in
             if I.(i = s.Header.id.index) then
               let* res = aux indices' slots' in
-              if s_is_attested then
-                Content.
+
+              Content.(
+                Published
                   {
-                    attestation_status = Content.Attested s;
-                    attested_shards = s_attested_shards;
-                    total_shards = s_total_shards;
-                  }
-                :: res
-                |> ok
-              else
-                Content.
-                  {
-                    attestation_status = Content.Unattested s.id;
-                    attested_shards = s_attested_shards;
-                    total_shards = s_total_shards;
-                  }
-                :: res
-                |> ok
+                    slot_header = s;
+                    proto_attested = s_is_attested;
+                    attestation_ratio;
+                  })
+              :: res
+              |> ok
             else if I.(i < s.Header.id.index) then
               let* res = aux indices' slots in
-              mk_unattested 0 1 i :: res |> ok
+              mk_unpublished i :: res |> ok
             else
               (* i > s.Header.id.index *)
               tzfail Add_element_in_slots_skip_list_violates_ordering
