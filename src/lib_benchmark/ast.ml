@@ -168,6 +168,13 @@ struct
 
     let string_of_fv fv = Format.asprintf "%a" Free_variable.pp fv
 
+    let function_param var =
+      Parsetree.
+        {
+          pparam_loc = Location.none;
+          pparam_desc = Pparam_val (Nolabel, None, pvar var);
+        }
+
     let rec to_expression : type a. a t -> Parsetree.expression = function
       | Bool true -> Exp.construct (loc_ident "true") None
       | Bool false -> Exp.construct (loc_ident "false") None
@@ -204,8 +211,9 @@ struct
       | Shift (`Right, t, bits) ->
           call ["lsr"] [to_expression t; Exp.constant (Const.int bits)]
       | Lam (name, _ty, b) ->
-          let patt = pvar name in
-          Exp.fun_ Nolabel None patt (to_expression b)
+          let param = function_param name in
+          let body = Parsetree.Pfunction_body (to_expression b) in
+          Exp.function_ [param] None body
       | App (f, t) -> Exp.apply (to_expression f) [(Nolabel, to_expression t)]
       | Let (name, m, b) ->
           let var = pvar name in

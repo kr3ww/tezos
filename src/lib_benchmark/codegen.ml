@@ -116,9 +116,15 @@ module Codegen : Costlang.S with type 'a repr = Parsetree.expression = struct
   let shift_right i bits = call ["lsr"] [i; Exp.constant (Const.int bits)]
 
   let lam' ~name _ty f =
-    let patt = pvar name in
+    let param =
+      Parsetree.
+        {
+          pparam_loc = Location.none;
+          pparam_desc = Pparam_val (Nolabel, None, pvar name);
+        }
+    in
     let var = ident name in
-    Exp.fun_ Nolabel None patt (f var)
+    Exp.function_ [param] None (Parsetree.Pfunction_body (f var))
 
   let lam ~name = lam' ~name size_ty
 
@@ -154,7 +160,17 @@ let detach_funcs =
   let rec aux acc expr =
     match expr with
     | {
-     pexp_desc = Pexp_fun (_, _, {ppat_desc = Ppat_var {txt = arg; _}; _}, expr');
+     pexp_desc =
+       Pexp_function
+         ( [
+             {
+               pparam_desc =
+                 Pparam_val (_, _, {ppat_desc = Ppat_var {txt = arg; _}; _});
+               _;
+             };
+           ],
+           _,
+           Pfunction_body expr' );
      _;
     } ->
         aux (arg :: acc) expr'
@@ -169,7 +185,14 @@ let rec restore_funcs ~used_vars (acc, expr) =
       let arg =
         if List.mem ~equal:String.equal arg used_vars then arg else "_" ^ arg
       in
-      let expr = Exp.fun_ Nolabel None (Codegen_helpers.pvar arg) expr in
+      let param =
+        Parsetree.
+          {
+            pparam_loc = Location.none;
+            pparam_desc = Pparam_val (Nolabel, None, Codegen_helpers.pvar arg);
+          }
+      in
+      let expr = Exp.function_ [param] None (Parsetree.Pfunction_body expr) in
       restore_funcs ~used_vars (acc, expr)
   | [] -> expr
 
