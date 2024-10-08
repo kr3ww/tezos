@@ -5564,7 +5564,10 @@ end = struct
         | Other | Dev -> []
         (* [V _] protocols can't be edited to accomodate warnings, we need to disable warnings instead. *)
         | V _ as number ->
-            if N.(number >= 014) then []
+            if N.(number >= 018) then []
+              (* OCaml5: some `@ocaml.inline` are misplaced for these two protocols. *)
+            else if N.(number >= 016 && number <= 017) then [53]
+            else if N.(number >= 014) then []
             else if N.(number >= 011) then [51]
             else [6; 7; 9; 16; 29; 32; 51; 68]
       in
