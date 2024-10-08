@@ -820,7 +820,14 @@ module State = struct
     if applied_upgrade then ctxt.session.pending_upgrade <- None ;
     let* head_info in
     head_info := session_to_head_info ctxt.session ;
-    Metrics.set_level ~level ;
+    let* gas_price_bytes =
+      Evm_state.inspect evm_state Durable_storage_path.base_fee_per_gas
+    in
+    Option.iter
+      Ethereum_types.(
+        fun bytes ->
+          bytes |> decode_number_le |> Qty.to_z |> Metrics.set_gas_price)
+      gas_price_bytes ;
     Blueprint_events.blueprint_applied (level, block_hash)
 
   let apply_blueprint ctxt timestamp payload delayed_transactions =
