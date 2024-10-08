@@ -51,6 +51,7 @@ val start :
   store_perm:[`Read_only | `Read_write] ->
   block_storage_sqlite3:bool ->
   ?garbage_collector:Configuration.garbage_collector ->
+  wasm_runtime:bool ->
   unit ->
   (init_status * Address.t) tzresult Lwt.t
 
