@@ -314,17 +314,18 @@ module History = struct
     (** Each cell of the skip list is either a slot header that has been
         attested, or a published level and a slot index for which no slot header
         is attested (so, no associated commitment). *)
-    type attestation_status = Unattested of Header.id | Attested of Header.t
 
-    type t = {
-      attestation_status : attestation_status;
-      attested_shards : int;
-      total_shards : int;
-    }
+    type t =
+      | Unpublished of Header.id
+      | Published of {
+          slot_header : Header.t;
+          proto_attested : bool;
+          attestation_ratio : Q.t;
+        }
 
     let content_id = function
-      | {attestation_status = Unattested slot_id; _} -> slot_id
-      | {attestation_status = Attested {id; _}; _} -> id
+      | Unpublished slot_id -> slot_id
+      | Published {slot_header = {id; _}; _} -> id
 
     let encoding =
       let open Data_encoding in
@@ -332,95 +333,70 @@ module History = struct
         ~tag_size:`Uint8
         [
           case
-            ~title:"unattested"
+            ~title:"unpublished"
             (Tag 0)
             (merge_objs
-               (obj3
-                  (req "kind" (constant "unattested"))
-                  (req "attested_shards" int31)
-                  (req "total_shards" int31))
+               (obj1 (req "kind" (constant "unpublished")))
                Header.id_encoding)
             (function
-              | {
-                  attestation_status = Unattested slot_id;
-                  attested_shards;
-                  total_shards;
-                } ->
-                  Some (((), attested_shards, total_shards), slot_id)
-              | {attestation_status = Attested _; _} -> None)
-            (fun (((), attested_shards, total_shards), slot_id) ->
-              {
-                attestation_status = Unattested slot_id;
-                attested_shards;
-                total_shards;
-              });
+              | Unpublished slot_id -> Some ((), slot_id) | Published _ -> None)
+            (fun ((), slot_id) -> Unpublished slot_id);
           case
-            ~title:"attested"
+            ~title:"published"
             (Tag 1)
             (merge_objs
-               (obj3
-                  (req "kind" (constant "attested"))
-                  (req "attested_shards" int31)
-                  (req "total_shards" int31))
+               (obj4
+                  (req "kind" (constant "published"))
+                  (req "proto_attested" bool)
+                  (req "attestation_ratio_num" z)
+                  (req "attestation_ratio_den" z))
                Header.encoding)
             (function
-              | {attestation_status = Unattested _; _} -> None
-              | {
-                  attestation_status = Attested slot_header;
-                  attested_shards;
-                  total_shards;
-                } ->
-                  Some (((), attested_shards, total_shards), slot_header))
-            (fun (((), attested_shards, total_shards), slot_header) ->
-              {
-                attestation_status = Attested slot_header;
-                attested_shards;
-                total_shards;
-              });
+              | Unpublished _ -> None
+              | Published
+                  {
+                    slot_header;
+                    proto_attested;
+                    attestation_ratio = Q.{num; den};
+                  } ->
+                  Some (((), proto_attested, num, den), slot_header))
+            (fun (((), proto_attested, num, den), slot_header) ->
+              Published
+                {
+                  slot_header;
+                  proto_attested;
+                  attestation_ratio = Q.make num den;
+                });
         ]
 
-    let equal_attestation_status t1 t2 =
-      match (t1, t2) with
-      | Unattested sid1, Unattested sid2 -> Header.slot_id_equal sid1 sid2
-      | Attested sh1, Attested sh2 -> Header.equal sh1 sh2
-      | Unattested _, _ | Attested _, _ -> false
-
     let equal t1 t2 =
-      equal_attestation_status t1.attestation_status t2.attestation_status
+      match (t1, t2) with
+      | Unpublished sid1, Unpublished sid2 -> Header.slot_id_equal sid1 sid2
+      | ( Published {slot_header; proto_attested; attestation_ratio},
+          Published sh2 ) ->
+          Header.equal slot_header sh2.slot_header
+          && Compare.Bool.equal proto_attested sh2.proto_attested
+          && Q.equal attestation_ratio sh2.attestation_ratio
+      | Unpublished _, _ | Published _, _ -> false
 
     let zero, zero_level =
       let zero_level = Raw_level_repr.root in
       let zero_index = Dal_slot_index_repr.zero in
-      ( {
-          attestation_status =
-            Unattested {published_level = zero_level; index = zero_index};
-          attested_shards = 0;
-          total_shards = 1;
-        },
+      ( Unpublished {published_level = zero_level; index = zero_index},
         zero_level )
 
     let pp fmt = function
-      | {attestation_status = Unattested slot_id; attested_shards; total_shards}
-        ->
+      | Unpublished slot_id ->
+          Format.fprintf fmt "Unpublished (%a)" Header.pp_id slot_id
+      | Published {slot_header; proto_attested; attestation_ratio} ->
           Format.fprintf
             fmt
-            "Unattested (%a, %d/%d)"
-            Header.pp_id
-            slot_id
-            attested_shards
-            total_shards
-      | {
-          attestation_status = Attested slot_header;
-          attested_shards;
-          total_shards;
-        } ->
-          Format.fprintf
-            fmt
-            "Attested (%a, %d/%d)"
+            "Published (%a, attested:%b, attestation_ratio:%a)"
             Header.pp
             slot_header
-            attested_shards
-            total_shards
+            proto_attested
+            Q.pp_print
+            attestation_ratio
   end
 
   module Skip_list = struct
