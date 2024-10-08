@@ -7361,7 +7361,7 @@ module Refutations = struct
      - Initializes two DAL nodes, one honest and one faulty.
      - Initializes two rollup nodes, one for each DAL node.
      - Prepares and provides the kernel code for both rollup nodes.
-     - Originates the dal_echo_kernel smart rollup.
+     - Originates the xdal_echo_kernel smart rollup.
      - Publishes DAL slots at indices 0 and 1 of the same level.
      - Attest the two slots.
      - Stops the faulty DAL node and alters its shards store to make it return
@@ -7377,7 +7377,7 @@ module Refutations = struct
   *)
   let scenario_with_two_rollups_a_faulty_dal_node_and_a_correct_one
       ~refute_operations_priority _protocol parameters _dal_node _sc_rollup_node
-      _sc_rollup_address node client pvm_name =
+      _sc_rollup_address node client pvm_name ~xdal_echo_kernel =
     (* Initializing the real SRS. *)
     let faulty_operator_key = Constant.bootstrap4.public_key_hash in
     let honest_operator_key = Constant.bootstrap5.public_key_hash in
@@ -7422,7 +7422,7 @@ module Refutations = struct
             Sc_rollup_helpers.prepare_installer_kernel
               ~preimages_dir:
                 (Filename.concat (Sc_rollup_node.data_dir sc_rollup) pvm_name)
-              Constant.WASM.dal_echo_kernel
+              xdal_echo_kernel
           in
           return boot_sector)
         ""
@@ -7436,11 +7436,11 @@ module Refutations = struct
       bake_for ~count:parameters.Dal.Parameters.attestation_lag client
     in
 
-    (* Originate the dal_echo_kernel smart rollup *)
+    (* Originate the xdal_echo_kernel smart rollup *)
     let* sc_rollup_address =
       Client.Sc_rollup.originate
         ~burn_cap:Tez.(of_int 9999999)
-        ~alias:"dal_echo_kernel"
+        ~alias:"xdal_echo_kernel"
         ~src:Constant.bootstrap1.public_key_hash
         ~kind:pvm_name
         ~boot_sector
@@ -8461,9 +8461,10 @@ let register ~protocols =
     ~pvm_name:"wasm_2_0_0"
     ~commitment_period:5
     (Refutations.scenario_with_two_rollups_a_faulty_dal_node_and_a_correct_one
-       ~refute_operations_priority:`Faulty_first)
-    ~smart_rollup_timeout_period_in_blocks:20
-    ~l1_history_mode:Default_with_refutation
+       ~refute_operations_priority:`Faulty_first
+       ~xdal_echo_kernel:Constant.WASM.dal_echo_kernel)
+    ~smart_rollup_timeout_period_in_blocks:400
+    ~l1_history_mode:(Custom Archive)
     ~tags:[Tag.slow]
     protocols ;
 
@@ -8475,9 +8476,40 @@ let register ~protocols =
     ~pvm_name:"wasm_2_0_0"
     ~commitment_period:5
     (Refutations.scenario_with_two_rollups_a_faulty_dal_node_and_a_correct_one
-       ~refute_operations_priority:`Honest_first)
-    ~smart_rollup_timeout_period_in_blocks:20
-    ~l1_history_mode:Default_with_refutation
+       ~refute_operations_priority:`Honest_first
+       ~xdal_echo_kernel:Constant.WASM.dal_echo_kernel)
+    ~smart_rollup_timeout_period_in_blocks:400
+    ~l1_history_mode:(Custom Archive)
+    ~tags:[Tag.slow]
+    protocols ;
+
+  scenario_with_all_nodes
+    "Adaptive DAL refutation where the faulty node timeouts"
+    ~regression:false
+    ~uses:(fun _protocol ->
+      [Constant.smart_rollup_installer; Constant.WASM.adal_echo_kernel])
+    ~pvm_name:"wasm_2_0_0"
+    ~commitment_period:5
+    (Refutations.scenario_with_two_rollups_a_faulty_dal_node_and_a_correct_one
+       ~refute_operations_priority:`Faulty_first
+       ~xdal_echo_kernel:Constant.WASM.adal_echo_kernel)
+    ~smart_rollup_timeout_period_in_blocks:400
+    ~l1_history_mode:(Custom Archive)
+    ~tags:[Tag.slow]
+    protocols ;
+
+  scenario_with_all_nodes
+    "Adaptive DAL refutation where the honest node makes final move"
+    ~regression:false
+    ~uses:(fun _protocol ->
+      [Constant.smart_rollup_installer; Constant.WASM.adal_echo_kernel])
+    ~pvm_name:"wasm_2_0_0"
+    ~commitment_period:5
+    (Refutations.scenario_with_two_rollups_a_faulty_dal_node_and_a_correct_one
+       ~refute_operations_priority:`Honest_first
+       ~xdal_echo_kernel:Constant.WASM.adal_echo_kernel)
+    ~smart_rollup_timeout_period_in_blocks:400
+    ~l1_history_mode:(Custom Archive)
     ~tags:[Tag.slow]
     protocols ;
 
