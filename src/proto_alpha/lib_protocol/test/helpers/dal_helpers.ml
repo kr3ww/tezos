@@ -183,17 +183,30 @@ struct
       if any. The result of each step is checked with [check_produce_result] and
       [check_verify_result], respectively. *)
   let produce_and_verify_proof ~check_produce ?check_verify ~get_history
-      skip_list ~page_info ~page_id =
+      skip_list ~page_info ~page_id ~attestation_threshold_per_mil =
     let open Lwt_result_wrap_syntax in
     let*!@ res =
-      Hist.produce_proof params ~page_info page_id ~get_history skip_list
+      Hist.produce_proof
+        params
+        ~page_info
+        page_id
+        ~get_history
+        skip_list
+        ~attestation_threshold_per_mil
     in
     let* () = check_produce res page_info in
     match check_verify with
     | None -> return_unit
     | Some check_verify ->
         let*? proof, _input_opt = res in
-        let@ res = Hist.verify_proof params page_id skip_list proof in
+        let@ res =
+          Hist.verify_proof
+            params
+            page_id
+            skip_list
+            proof
+            ~attestation_threshold_per_mil
+        in
         check_verify res page_info
 
   (* Some check functions. *)

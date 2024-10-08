@@ -143,6 +143,7 @@ end) : sig
     Dal_slot_repr.History.t ->
     page_info:(bytes * Cryptobox.page_proof) option ->
     page_id:Dal_slot_repr.Page.t ->
+    attestation_threshold_per_mil:int option ->
     (unit, tztrace) result Lwt.t
 
   (** Check if two page proofs are equal. *)

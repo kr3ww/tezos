@@ -352,6 +352,7 @@ module History : sig
     page_info:(Page.content * Page.proof) option ->
     get_history:(hash -> t option Lwt.t) ->
     t ->
+    attestation_threshold_per_mil:int option ->
     (proof * Page.content option) tzresult Lwt.t
 
   (** [verify_proof dal_params page_id snapshot proof] verifies that the given
@@ -365,7 +366,12 @@ module History : sig
       the candidate slot (if any).
   *)
   val verify_proof :
-    parameters -> Page.t -> t -> proof -> Page.content option tzresult
+    parameters ->
+    Page.t ->
+    t ->
+    proof ->
+    attestation_threshold_per_mil:int option ->
+    Page.content option tzresult
 
   type error += Add_element_in_slots_skip_list_violates_ordering
 

@@ -291,7 +291,8 @@ module Dal_helpers = struct
 
   let verify ~metadata ~dal_activation_level ~dal_attestation_lag
       ~dal_number_of_slots ~commit_inbox_level dal_parameters page_id
-      dal_snapshot proof ~dal_attested_slots_validity_lag =
+      dal_snapshot proof ~dal_attested_slots_validity_lag
+      ~attestation_threshold_per_mil =
     let open Result_syntax in
     if
       page_id_is_valid
@@ -310,13 +311,15 @@ module Dal_helpers = struct
           page_id
           dal_snapshot
           proof
+          ~attestation_threshold_per_mil
       in
       return_some (Sc_rollup_PVM_sig.Reveal (Dal_page input))
     else return_none
 
   let produce ~metadata ~dal_activation_level ~dal_attestation_lag
       ~dal_number_of_slots ~commit_inbox_level dal_parameters page_id ~page_info
-      ~get_history confirmed_slots_history ~dal_attested_slots_validity_lag =
+      ~get_history confirmed_slots_history ~dal_attested_slots_validity_lag
+      ~attestation_threshold_per_mil =
     let open Lwt_result_syntax in
     if
       page_id_is_valid
@@ -335,6 +338,7 @@ module Dal_helpers = struct
           page_id
           ~page_info
           ~get_history
+          ~attestation_threshold_per_mil
           confirmed_slots_history
       in
       return
@@ -385,6 +389,7 @@ let valid (type state proof output)
           page_id
           dal_snapshot
           proof
+          ~attestation_threshold_per_mil:None
         |> Lwt.return
     | Some (Reveal_proof Dal_parameters_proof) ->
         (* FIXME: https://gitlab.com/tezos/tezos/-/issues/6562
@@ -437,12 +442,18 @@ let valid (type state proof output)
         check
           (Dal_slot_repr.Page.equal page_id pid)
           "Dal proof's page ID is not the one expected in input request."
+    | ( Some (Reveal_proof (Dal_page_proof {page_id; proof = _})),
+        Needs_reveal
+          (Request_adal_page {page_id = pid; attestation_threshold_per_mil = _})
+      ) ->
+        (* ADAL/FIXME: implement refutation games for adaptive DAL. *)
+        (* ADAL/TODO: check that this is sufficient for Adaptive DAL. *)
+        check
+          (Dal_slot_repr.Page.equal page_id pid)
+          "Dal proof's page ID is not the one expected in input request."
     | ( Some (Reveal_proof Dal_parameters_proof),
         Needs_reveal Reveal_dal_parameters ) ->
         return_unit
-    | Some (Reveal_proof _), Needs_reveal (Request_dal_page _pid) ->
-        (* ADAL/FIXME: implement refutation games for adaptive DAL. *)
-        assert false
     | None, (Initial | First_after _ | Needs_reveal _)
     | Some _, No_input_required
     | Some (Inbox_proof _), Needs_reveal _
@@ -568,10 +579,25 @@ let produce ~metadata pvm_and_state commit_inbox_level ~is_reveal_enabled =
           ~page_info
           ~get_history
           ~dal_attested_slots_validity_lag
+          ~attestation_threshold_per_mil:None
           confirmed_slots_history
-    | Needs_reveal (Request_adal_page _info) ->
-        (* ADAL/FIXME: Implement refutations for adaptive DAL *)
-        assert false
+    | Needs_reveal (Request_adal_page {page_id; attestation_threshold_per_mil})
+      ->
+        (* ADAL/FIXME: check it's correct *)
+        let open Dal_with_history in
+        Dal_helpers.produce
+          ~dal_number_of_slots
+          ~metadata
+          ~dal_activation_level
+          dal_parameters
+          ~dal_attestation_lag
+          ~commit_inbox_level
+          page_id
+          ~page_info
+          ~get_history
+          ~dal_attested_slots_validity_lag
+          ~attestation_threshold_per_mil:(Some attestation_threshold_per_mil)
+          confirmed_slots_history
     | Needs_reveal Reveal_dal_parameters ->
         let open Dal_with_history in
         return

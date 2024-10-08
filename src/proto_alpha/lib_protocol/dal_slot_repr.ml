@@ -977,7 +977,7 @@ module History = struct
         ensuring that we a have a cell per slot index in the skip list at every level
         after DAL activation. *)
     let produce_proof_repr dal_params page_id ~page_info ~get_history slots_hist
-        =
+        ~attestation_threshold_per_mil =
       let open Lwt_result_syntax in
       let Page.{slot_id = target_slot_id; page_index = _} = page_id in
       (* We first search for the slots attested at level [published_level]. *)
@@ -1048,10 +1048,17 @@ module History = struct
                    "The page ID's slot is not confirmed, but page content and \
                     proof are provided.")
 
-    let produce_proof dal_params page_id ~page_info ~get_history slots_hist =
+    let produce_proof dal_params page_id ~page_info ~get_history slots_hist
+        ~attestation_threshold_per_mil =
       let open Lwt_result_syntax in
       let* proof_repr, page_data =
-        produce_proof_repr dal_params page_id ~page_info ~get_history slots_hist
+        produce_proof_repr
+          dal_params
+          page_id
+          ~page_info
+          ~get_history
+          slots_hist
+          ~attestation_threshold_per_mil
       in
       let*? serialized_proof = serialize_proof proof_repr in
       return (serialized_proof, page_data)
@@ -1143,7 +1150,8 @@ module History = struct
                "verify_proof_repr: the confirmation proof doesn't contain the \
                 attested slot."
 
-    let verify_proof dal_params page_id snapshot serialized_proof =
+    let verify_proof dal_params page_id snapshot serialized_proof
+        ~attestation_threshold_per_mil:_ =
       let open Result_syntax in
       let* proof_repr = deserialize_proof serialized_proof in
       verify_proof_repr dal_params page_id snapshot proof_repr
