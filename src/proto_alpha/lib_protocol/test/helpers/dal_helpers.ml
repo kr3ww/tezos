@@ -69,8 +69,10 @@ let derive_dal_parameters (reference : Cryptobox.parameters) ~redundancy_factor
   }
 
 let content_slot_id v =
-  match v.Hist.Internal_for_tests.attestation_status with
-  | Hist.Internal_for_tests.Unattested id | Attested {id; _} -> id
+  match v with
+  | Hist.Internal_for_tests.Unpublished id
+  | Hist.Internal_for_tests.Published {slot_header = {id; _}; _} ->
+      id
 
 module Make (Parameters : sig
   val dal_parameters : Alpha_context.Constants.Parametric.dal

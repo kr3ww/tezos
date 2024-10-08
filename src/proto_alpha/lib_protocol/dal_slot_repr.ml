@@ -1104,8 +1104,14 @@ module History = struct
            path)
         (dal_proof_error "verify_proof_repr: invalid inclusion Dal proof.")
 
-    let verify_proof_repr dal_params page_id snapshot proof =
+    let verify_proof_repr dal_params page_id snapshot proof
+        ~attestation_threshold_per_mil =
       let open Result_syntax in
+      let attestation_threshold_ratio =
+        Option.map
+          (fun e -> Q.make (Z.of_int e) (Z.of_int 1000))
+          attestation_threshold_per_mil
+      in
       let Page.{slot_id = Header.{published_level; index}; page_index = _} =
         page_id
       in
@@ -1153,38 +1159,82 @@ module History = struct
         verify_inclusion_proof inc_proof ~src:snapshot ~dest:target_cell
       in
       match (page_proof_check, cell_content) with
-      | None, {attestation_status = Unattested _; _} -> return_none
+      | None, Content.Unpublished _ -> return_none
       | ( Some page_proof_check,
-          {attestation_status = Attested {commitment; _}; _} ) ->
-          let* page_data = page_proof_check commitment in
-          return_some page_data
-      | Some _, {attestation_status = Unattested _; _} ->
+          Content.Published
+            {slot_header = {commitment; _}; proto_attested; attestation_ratio} )
+        ->
+          (* Old versions:
+
+             | ( Some page_proof_check,
+                 {attestation_status = Attested {commitment; _}; _} ) ->
+                 let* page_data = page_proof_check commitment in
+                 return_some page_data
+             | Some _, {attestation_status = Unattested _; _} ->
+                 error
+                 @@ dal_proof_error
+                      "verify_proof_repr: the unconfirmation proof contains the \
+                       target slot."
+          *)
+          if
+            check_is_attested
+              ~proto_attested
+              ~attestation_ratio
+              ~attestation_threshold_ratio
+          then
+            let* page_data = page_proof_check commitment in
+            return_some page_data
+          else
+            error
+            @@ dal_proof_error
+                 "verify_proof_repr: the unconfirmation proof contains the \
+                  target slot (1)."
+      | Some _, Content.Unpublished _ ->
           error
           @@ dal_proof_error
                "verify_proof_repr: the unconfirmation proof contains the \
-                target slot."
-      | None, {attestation_status = Attested _; _} ->
-          error
-          @@ dal_proof_error
-               "verify_proof_repr: the confirmation proof doesn't contain the \
-                attested slot."
+                target slot (2)."
+      | ( None,
+          Content.Published {slot_header = _; proto_attested; attestation_ratio}
+        ) ->
+          (* Old version:
+             | None, {attestation_status = Attested _; _} ->
+              error
+              @@ dal_proof_error
+                   "verify_proof_repr: the confirmation proof doesn't contain the \
+                    attested slot."
+          *)
+          if
+            check_is_attested
+              ~proto_attested
+              ~attestation_ratio
+              ~attestation_threshold_ratio
+          then
+            error
+            @@ dal_proof_error
+                 "verify_proof_repr: the confirmation proof doesn't contain \
+                  the attested slot."
+          else return_none
 
     let verify_proof dal_params page_id snapshot serialized_proof
-        ~attestation_threshold_per_mil:_ =
+        ~attestation_threshold_per_mil =
       let open Result_syntax in
       let* proof_repr = deserialize_proof serialized_proof in
-      verify_proof_repr dal_params page_id snapshot proof_repr
+      verify_proof_repr
+        dal_params
+        page_id
+        snapshot
+        proof_repr
+        ~attestation_threshold_per_mil
 
     module Internal_for_tests = struct
-      type cell_attestation_status = Content.attestation_status =
-        | Unattested of Header.id
-        | Attested of Header.t
-
-      type cell_content = Content.t = {
-        attestation_status : cell_attestation_status;
-        attested_shards : int;
-        total_shards : int;
-      }
+      type cell_content = Content.t =
+        | Unpublished of Header.id
+        | Published of {
+            slot_header : Header.t;
+            proto_attested : bool;
+            attestation_ratio : Q.t;
+          }
 
       let content = Skip_list.content
 
