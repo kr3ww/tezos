@@ -60,6 +60,10 @@ Protocol parameters
 - Lower the number of blocks per cycle (``blocks_per_cycle``) for
   ghostnet to 10800 (~12 hours). (MR :gl:`!15196`)
 
+- Expose ``tolerated_inactivity_period`` as a protocol constant and
+  set it to 1 cycle (~1 day). (MR :gl:`!15199`)
+
+
 Bug Fixes
 ---------
 
