@@ -2964,6 +2964,11 @@ module Dal : sig
 
     val find_slot_headers_status :
       t -> (Slot.Header.t * (bool * int * int)) list option tzresult Lwt.t
+
+    val find_history_cells :
+      context ->
+      (Slots_history.Pointer_hash.t * Slots_history.t) list option tzresult
+      Lwt.t
   end
 end
 

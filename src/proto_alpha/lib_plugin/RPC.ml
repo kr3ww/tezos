@@ -3044,6 +3044,20 @@ module Dal = struct
         ~query:RPC_query.empty
         ~output
         RPC_path.(path / "published_slot_headers_status")
+
+    let history_cells_of_level =
+      let output =
+        Data_encoding.(
+          list
+            (tup2
+               Dal.Slots_history.Pointer_hash.encoding
+               Dal.Slots_history.encoding))
+      in
+      RPC_service.get_service
+        ~description:"Get cells of the skip list of this block"
+        ~query:RPC_query.empty
+        ~output
+        RPC_path.(path / "history_cells_of_level")
   end
 
   let register_dal_commitments_history () =
@@ -3092,6 +3106,9 @@ module Dal = struct
   let dal_published_slot_headers_status ctxt block () =
     RPC_context.make_call0 S.published_slot_headers_status ctxt block () ()
 
+  let dal_history_cells_of_level ctxt block () =
+    RPC_context.make_call0 S.history_cells_of_level ctxt block () ()
+
   let register_published_slot_headers () =
     let open Lwt_result_syntax in
     Registration.register0 ~chunked:true S.published_slot_headers
@@ -3111,11 +3128,19 @@ module Dal = struct
     let* result = Dal.Slots_storage.find_slot_headers_status ctxt in
     match result with Some l -> return l | None -> return []
 
+  let register_history_cells_of_level () =
+    let open Lwt_result_syntax in
+    Registration.register0 ~chunked:true S.history_cells_of_level
+    @@ fun ctxt () () ->
+    let* result = Dal.Slots_storage.find_history_cells ctxt in
+    match result with Some l -> return l | None -> return []
+
   let register () =
     register_dal_commitments_history () ;
     register_shards () ;
     register_published_slot_headers () ;
-    register_published_slot_headers_status ()
+    register_published_slot_headers_status () ;
+    register_history_cells_of_level ()
 end
 
 module Forge = struct

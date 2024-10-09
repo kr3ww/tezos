@@ -27,6 +27,8 @@ let find_slot_headers ctxt level = Storage.Dal.Slot.Headers.find ctxt level
 
 let find_slot_headers_status ctxt = Storage.Dal.Slot.Headers_status.find ctxt
 
+let find_history_cells ctxt = Storage.Dal.Slot.LevelHistories.find ctxt
+
 let finalize_current_slot_headers ctxt =
   Storage.Dal.Slot.Headers.add
     ctxt
