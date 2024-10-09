@@ -222,7 +222,8 @@ module Dune = struct
   let executable_or_library kind ?(public_names = Stdlib.List.[]) ?package
       ?(instrumentation = Stdlib.List.[]) ?(libraries = []) ?flags
       ?library_flags ?link_flags ?(inline_tests = false)
-      ?(inline_tests_deps = Stdlib.List.[]) ?(optional = false) ?ppx_kind
+      ?(inline_tests_deps = Stdlib.List.[])
+      ?(inline_tests_link_flags = Stdlib.List.[]) ?(optional = false) ?ppx_kind
       ?(ppx_runtime_libraries = []) ?preprocess
       ?(preprocessor_deps = Stdlib.List.[]) ?(virtual_modules = Stdlib.List.[])
       ?default_implementation ?implements ?modules
@@ -281,6 +282,14 @@ module Dune = struct
                (match inline_tests_deps with
                | [] -> E
                | deps -> S "deps" :: of_list deps);
+               (match inline_tests_link_flags with
+               | [] -> E
+               | flags ->
+                   [
+                     S "executable";
+                     S "link_flags" :: S "-linkall"
+                     :: of_list (List.map (fun x -> S x) flags);
+                   ]);
              ]
            else E);
           (match ppx_kind with
@@ -1200,6 +1209,7 @@ module Target = struct
     implements : t option;
     inline_tests : bool;
     inline_tests_deps : Dune.s_expr list option;
+    inline_tests_link_flags : string list option;
     wrapped : bool option;
     documentation : Dune.s_expr option;
     kind : kind;
@@ -1415,6 +1425,7 @@ module Target = struct
     ?implements:t option ->
     ?inline_tests:inline_tests ->
     ?inline_tests_deps:Dune.s_expr list ->
+    ?inline_tests_link_flags:string list ->
     ?wrapped:bool ->
     ?documentation:Dune.s_expr ->
     ?link_flags:Dune.s_expr list ->
@@ -1473,14 +1484,15 @@ module Target = struct
       ?c_library_flags ?(conflicts = []) ?(dep_files = []) ?(dep_globs = [])
       ?(dep_globs_rec = []) ?(deps = []) ?(dune = Dune.[]) ?flags
       ?foreign_archives ?foreign_stubs ?ctypes ?implements ?inline_tests
-      ?inline_tests_deps ?wrapped ?documentation ?(link_flags = [])
-      ?(linkall = false) ?modes ?modules ?(modules_without_implementation = [])
-      ?(ocaml = default_ocaml_dependency) ?opam ?opam_bug_reports ?opam_doc
-      ?opam_homepage ?(opam_with_test = Always) ?opam_version
-      ?(optional = false) ?ppx_kind ?(ppx_runtime_libraries = [])
-      ?(preprocess = No_PPS) ?(preprocessor_deps = []) ?(private_modules = [])
-      ?profile ?(opam_only_deps = []) ?(release_status = Auto_opam) ?static
-      ?synopsis ?description ?(time_measurement_ppx = false)
+      ?inline_tests_deps ?inline_tests_link_flags ?wrapped ?documentation
+      ?(link_flags = []) ?(linkall = false) ?modes ?modules
+      ?(modules_without_implementation = []) ?(ocaml = default_ocaml_dependency)
+      ?opam ?opam_bug_reports ?opam_doc ?opam_homepage
+      ?(opam_with_test = Always) ?opam_version ?(optional = false) ?ppx_kind
+      ?(ppx_runtime_libraries = []) ?(preprocess = No_PPS)
+      ?(preprocessor_deps = []) ?(private_modules = []) ?profile
+      ?(opam_only_deps = []) ?(release_status = Auto_opam) ?static ?synopsis
+      ?description ?(time_measurement_ppx = false)
       ?(available : available = Always) ?(virtual_modules = [])
       ?default_implementation ?(cram = false) ?license ?(extra_authors = [])
       ?(with_macos_security_framework = false) ?(source = []) ~path names =
@@ -1506,13 +1518,14 @@ module Target = struct
     in
     let kind = make_kind names in
     let preprocess, inline_tests =
-      match (inline_tests, inline_tests_deps) with
-      | None, None -> (preprocess, false)
-      | None, Some _ ->
+      match (inline_tests, inline_tests_deps, inline_tests_link_flags) with
+      | None, None, None -> (preprocess, false)
+      | None, Some _, _ | None, _, Some _ ->
           invalid_arg
             "Target.internal: cannot specify `inline_tests_deps` without \
              inline_tests"
-      | Some (Inline_tests_backend target), (Some _ | None) -> (
+      | Some (Inline_tests_backend target), (Some _ | None), (Some _ | None)
+        -> (
           match kind with
           | Public_library _ | Private_library _ -> (
               match preprocess with
@@ -1820,6 +1833,7 @@ module Target = struct
         implements;
         inline_tests;
         inline_tests_deps;
+        inline_tests_link_flags;
         wrapped;
         documentation;
         kind;
@@ -2362,6 +2376,7 @@ module Sub_lib = struct
        ?implements
        ?inline_tests
        ?inline_tests_deps
+       ?inline_tests_link_flags
        ?wrapped
        ?documentation
        ?link_flags
@@ -2450,6 +2465,7 @@ module Sub_lib = struct
       ?implements
       ?inline_tests
       ?inline_tests_deps
+      ?inline_tests_link_flags
       ?wrapped
       ?documentation
       ?link_flags
@@ -2817,6 +2833,7 @@ let generate_dune (internal : Target.internal) =
       ?flags
       ~inline_tests:internal.inline_tests
       ?inline_tests_deps:internal.inline_tests_deps
+      ?inline_tests_link_flags:internal.inline_tests_link_flags
       ~optional:internal.optional
       ?ppx_kind:internal.ppx_kind
       ~ppx_runtime_libraries

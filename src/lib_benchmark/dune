@@ -21,7 +21,8 @@
  (inline_tests
   (flags -verbose)
   (modes native)
-  (deps %{workspace_root}/.ocamlformat))
+  (deps %{workspace_root}/.ocamlformat)
+  (executable (link_flags -linkall -cclib -lblst)))
  (preprocess (pps ppx_expect))
  (flags
   (:standard)
