@@ -169,19 +169,75 @@ let generate_proof (node_ctxt : _ Node_context.t)
     (* Similarly to what's done for inbox snapshot above. *)
     Sc_rollup_proto_types.Dal.Slot_history.of_octez game.dal_snapshot
   in
-  let get_cell_from_hash _hash =
+  let get_cell_from_hash ~dal_attestation_lag
+      ((_hash, (header_id : Dal.Slot.Header.id)) : Dal.Slots_history.hash) =
     (* each time a DAL skip list cell is requested by hash, we retrieve it from the DAL node. *)
     (* TODO: We may want to have a local cache here. *)
     let open Lwt_syntax in
-    let dal_cctxt = node_ctxt.dal_cctxt in
-    let _dal_cctxt = WithExceptions.Option.get ~loc:__LOC__ dal_cctxt in
-    let+ res =
-      assert false
-      (*
+    (*
+      let attested_level = block_info.header.shell.level in
+      let published_level =
+        Int32.sub
+          attested_level
+          (Int32.of_int dal_constants.Dal_plugin.attestation_lag)
+      in
+      (* 1. There are no cells for [published_level = 0]. *)
+      if published_level <= 0l then return []
+      else
+        (* ADAL/TODO: Remove th dead code related to _feature_enable. *)
+        let* _feature_enable, prev_number_of_slots =
+          if published_level = 1l then
+            (* For this level, cannot retrieve the constants (as [pred
+               publication_level = 0]), but dummy values will suffice. *)
+            return (false, 0)
+          else
+            let* prev_constants =
+              Lazy.force pred_publication_level_dal_constants
+            in
+            return
+              ( prev_constants.Dal_plugin.feature_enable,
+                prev_constants.number_of_slots )
+        in
+        let cpctxt = new Protocol_client_context.wrap_rpc_context ctxt in
+
+        *)
+    let attested_level =
+      Int32.add
+        (Int32.of_int dal_attestation_lag)
+        (Raw_level.to_int32 header_id.Dal.Slot.Header.published_level)
+    in
+    let* slot_headers_status =
+      let cctxt = node_ctxt.cctxt in
+      Plugin.RPC.Dal.dal_published_slot_headers_status
+        (new Protocol_client_context.wrap_full cctxt)
+        (cctxt#chain, `Level attested_level)
+        ()
+    in
+    let slot_id_equal Dal.Slot.Header.{published_level; index} s2 =
+      Raw_level.equal published_level s2.Dal.Slot.Header.published_level
+      && Dal.Slot_index.equal index s2.Dal.Slot.Header.index
+    in
+    match slot_headers_status with
+    | Error _ -> Lwt.return_none
+    | Ok l -> (
+        let l =
+          List.filter
+            (fun (header, _) ->
+              slot_id_equal header.Dal.Slot.Header.id header_id)
+            l
+        in
+        match l with
+        | [] | _ :: _ :: _ -> assert false (* Not reachable *)
+        | [(_header, _header_info)] ->
+            let dal_cctxt = node_ctxt.dal_cctxt in
+            let _dal_cctxt = WithExceptions.Option.get ~loc:__LOC__ dal_cctxt in
+            let+ res =
+              assert false
+              (*
       Dal_proto_client.get_commitments_history_hash_content dal_cctxt hash
          *)
-    in
-    Result.to_option res
+            in
+            Result.to_option res)
   in
   (* We fetch the value of protocol constants at block snapshot level
      where the game started. *)
@@ -268,7 +324,8 @@ let generate_proof (node_ctxt : _ Node_context.t)
     module Dal_with_history = struct
       let confirmed_slots_history = dal_slots_history
 
-      let get_history = get_cell_from_hash
+      let get_history x : Dal.Slots_history.t option Lwt.t =
+        get_cell_from_hash ~dal_attestation_lag x
 
       let dal_attestation_lag = dal_attestation_lag
 

@@ -220,7 +220,7 @@ module History : sig
   module Pointer_hash : sig
     module Crypto_PH : S.HASH
 
-    type t = private Crypto_PH.t * Header.id
+    type t = Crypto_PH.t * Header.id
 
     val equal : t -> t -> bool
 

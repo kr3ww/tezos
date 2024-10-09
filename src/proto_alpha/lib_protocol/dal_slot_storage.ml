@@ -65,15 +65,22 @@ let get_slot_headers_history ctxt =
 let update_skip_list ctxt ~seen_slot_headers ~level_attested ~number_of_slots =
   let open Lwt_result_syntax in
   let* slots_history = get_slot_headers_history ctxt in
-  let*? slots_history =
-    Dal_slot_repr.History.add_confirmed_slot_headers_no_cache
+  let*? slots_history, cache =
+    Dal_slot_repr.History.add_confirmed_slot_headers
       ~number_of_slots
       slots_history
+      (Dal_slot_repr.History.History_cache.empty ~capacity:Int64.max_int)
       level_attested
       ~seen_slot_headers
   in
+  let last_cells =
+    let open Dal_slot_repr.History.History_cache in
+    view cache |> Map.bindings
+  in
   let*! ctxt = Storage.Dal.Slot.History.add ctxt slots_history in
   let*! ctxt = Storage.Dal.Slot.Headers_status.add ctxt seen_slot_headers in
+  (* With this addition of LevelsHistories, Headers_status becomes useless. *)
+  let*! ctxt = Storage.Dal.Slot.LevelHistories.add ctxt last_cells in
   return ctxt
 
 let finalize_pending_slot_headers ctxt ~number_of_slots =

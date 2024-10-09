@@ -63,6 +63,7 @@ module Header = struct
 
   type t = {id : id; commitment : Commitment.t}
 
+  (* We should probably export it. Maybe we should have a module Header_id. *)
   let slot_id_equal {published_level; index} s2 =
     Raw_level_repr.equal published_level s2.published_level
     && Dal_slot_index_repr.equal index s2.index
