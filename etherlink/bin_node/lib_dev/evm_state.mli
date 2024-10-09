@@ -60,6 +60,7 @@ val subkeys : t -> string -> string trace Lwt.t
     [kernel_run]) with [input] within the inbox of [evm_state], and
     returns [input.insights_requests]. *)
 val execute_and_inspect :
+  ?profile:bool ->
   ?wasm_pvm_fallback:bool ->
   data_dir:string ->
   ?wasm_entrypoint:string ->

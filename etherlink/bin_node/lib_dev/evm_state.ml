@@ -245,7 +245,8 @@ let current_block_hash evm_state =
    `execute_and_inspect` to 3. *)
 let pool = Lwt_pool.create 3 (fun () -> Lwt.return_unit)
 
-let execute_and_inspect ?wasm_pvm_fallback ~data_dir ?wasm_entrypoint ~config
+let execute_and_inspect ?(profile = false) ?wasm_pvm_fallback ~data_dir
+    ?wasm_entrypoint ~config
     ~input:
       Simulation.Encodings.
         {messages; insight_requests; log_kernel_debug_file; _} ctxt =
@@ -264,6 +265,7 @@ let execute_and_inspect ?wasm_pvm_fallback ~data_dir ?wasm_entrypoint ~config
   let* evm_state =
     Lwt_pool.use pool @@ fun () ->
     execute
+      ~profile
       ?wasm_pvm_fallback
       ~kind:Simulation
       ?log_file:log_kernel_debug_file

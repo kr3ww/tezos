@@ -134,7 +134,7 @@ end) : Services_backend_sig.Backend = struct
     let modify ~key:_ ~value:_ _state =
       failwith "Unsupported primitive for the proxy mode"
 
-    let simulate_and_read ?state_override:_ _state ~input =
+    let simulate_and_read ?profile:_ ?state_override:_ _state ~input =
       let open Lwt_result_syntax in
       let* json =
         call_service
