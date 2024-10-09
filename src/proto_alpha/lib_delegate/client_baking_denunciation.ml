@@ -94,9 +94,22 @@ type 'a state = {
   mutable ops_stream : ops_stream;
   (* operatons stream stopper. Used when a q new *)
   mutable ops_stream_stopper : unit -> unit;
+  (* the DAL node RPC context, if a DAL node endpoint was given *)
+  dal_node_rpc_ctxt : Tezos_rpc.Context.generic option;
 }
 
-let create_state ~preserved_levels blocks_stream ops_stream ops_stream_stopper =
+let create_dal_node_rpc_ctxt endpoint =
+  let open Tezos_rpc_http_client_unix in
+  let rpc_config =
+    {Tezos_rpc_http_client_unix.RPC_client_unix.default_config with endpoint}
+  in
+  let media_types =
+    Tezos_rpc_http.Media_type.Command_line.of_command_line rpc_config.media_type
+  in
+  new RPC_client_unix.http_ctxt rpc_config media_types
+
+let create_state ~preserved_levels ?dal_node_endpoint blocks_stream ops_stream
+    ops_stream_stopper =
   let clean_frequency = max 1 (preserved_levels / 10) in
   let validators_rights = Validators_cache.create (preserved_levels + 2) in
   (* We keep rights for [preserved_levels] in the past, and 2 levels in the
@@ -113,6 +126,7 @@ let create_state ~preserved_levels blocks_stream ops_stream ops_stream_stopper =
       blocks_stream;
       ops_stream;
       ops_stream_stopper;
+      dal_node_rpc_ctxt = Option.map create_dal_node_rpc_ctxt dal_node_endpoint;
     }
 
 (* We choose a previous offset (5 blocks from head) to ensure that the
@@ -551,14 +565,15 @@ let start_ops_monitor cctxt =
     ~outdated:false
     ()
 
-let create (cctxt : #Protocol_client_context.full) ?canceler ~preserved_levels
-    valid_blocks_stream =
+let create (cctxt : #Protocol_client_context.full) ?canceler ?dal_node_endpoint
+    ~preserved_levels valid_blocks_stream =
   let open Lwt_result_syntax in
   let*! () = B_Events.(emit daemon_setup) name in
   let* ops_stream, ops_stream_stopper = start_ops_monitor cctxt in
   let*! state =
     create_state
       ~preserved_levels
+      ?dal_node_endpoint
       valid_blocks_stream
       ops_stream
       ops_stream_stopper

@@ -165,7 +165,7 @@ end
 
 module Accuser = struct
   let run (cctxt : #Protocol_client_context.full) ~chain ~preserved_levels
-      ~keep_alive =
+      ~keep_alive ?dal_node_endpoint () =
     let open Lwt_result_syntax in
     let process () =
       let*! () =
@@ -194,6 +194,7 @@ module Accuser = struct
       Client_baking_denunciation.create
         cctxt
         ~canceler
+        ?dal_node_endpoint
         ~preserved_levels
         valid_blocks_stream
     in

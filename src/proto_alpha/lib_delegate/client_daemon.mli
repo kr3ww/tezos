@@ -54,6 +54,8 @@ module Accuser : sig
     chain:Chain_services.chain ->
     preserved_levels:int ->
     keep_alive:bool ->
+    ?dal_node_endpoint:Uri.t ->
+    unit ->
     unit tzresult Lwt.t
 end
 

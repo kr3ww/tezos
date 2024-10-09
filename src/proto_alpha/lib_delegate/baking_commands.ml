@@ -355,7 +355,7 @@ let dal_node_endpoint_arg =
   Tezos_clic.arg
     ~long:"dal-node"
     ~placeholder:"uri"
-    ~doc:"endpoint of the DAL node, e.g. 'http://localhost:8933'"
+    ~doc:"endpoint of the DAL node, e.g. 'http://localhost:10732'"
     (Tezos_clic.parameter (fun _ s -> return @@ Uri.of_string s))
 
 let block_count_arg =
@@ -849,13 +849,19 @@ let accuser_commands () =
     command
       ~group
       ~desc:"Launch the accuser daemon"
-      (args3 pidfile_arg Client_proto_args.preserved_levels_arg keep_alive_arg)
+      (args4
+         pidfile_arg
+         Client_proto_args.preserved_levels_arg
+         keep_alive_arg
+         dal_node_endpoint_arg)
       (prefixes ["run"] @@ stop)
-      (fun (pidfile, preserved_levels, keep_alive) cctxt ->
+      (fun (pidfile, preserved_levels, keep_alive, dal_node_endpoint) cctxt ->
         may_lock_pidfile pidfile @@ fun () ->
         Client_daemon.Accuser.run
           cctxt
           ~chain:cctxt#chain
           ~preserved_levels
-          ~keep_alive);
+          ~keep_alive
+          ?dal_node_endpoint
+          ());
   ]
