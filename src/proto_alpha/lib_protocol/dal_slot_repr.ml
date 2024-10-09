@@ -288,7 +288,37 @@ module History = struct
     let title = "A hash that represents the skip list pointers"
   end
 
-  module Pointer_hash = Blake2B.Make (Base58) (Pointer_prefix)
+  module Pointer_hash = struct
+    module Crypto_PH = Blake2B.Make (Base58) (Pointer_prefix)
+
+    type t = Crypto_PH.t * Raw_level_repr.t
+
+    let equal (c1, r1) (c2, r2) =
+      Crypto_PH.equal c1 c2 && Raw_level_repr.equal r1 r2
+
+    let compare (c1, r1) (c2, r2) =
+      let c = Crypto_PH.compare c1 c2 in
+      if Compare.Int.(c <> 0) then c else Raw_level_repr.compare r1 r2
+
+    let encoding = Data_encoding.tup2 Crypto_PH.encoding Raw_level_repr.encoding
+
+    let hash_bytes = Crypto_PH.hash_bytes
+
+    let to_bytes (c, r) =
+      Bytes.concat
+        Bytes.empty
+        [
+          Crypto_PH.to_bytes c;
+          Raw_level_repr.to_int32 r |> Int32.to_string |> Bytes.of_string;
+        ]
+
+    let pp fmt (c, r) =
+      Format.fprintf fmt "(%a|%a)" Crypto_PH.pp c Raw_level_repr.pp r
+
+    (*
+    let pp = Crypto_PH.pp
+   *)
+  end
 
   module Skip_list_parameters = struct
     let basis = 4
@@ -524,12 +554,16 @@ module History = struct
 
     let equal : t -> t -> bool = equal_history
 
-    let hash cell =
+    let hash cell : Pointer_hash.t =
       let current_slot = Skip_list.content cell in
+      let published_level =
+        (Content.content_id current_slot).Header.published_level
+      in
       let back_pointers_hashes = Skip_list.back_pointers cell in
-      Data_encoding.Binary.to_bytes_exn Content.encoding current_slot
-      :: List.map Pointer_hash.to_bytes back_pointers_hashes
-      |> Pointer_hash.hash_bytes
+      ( Data_encoding.Binary.to_bytes_exn Content.encoding current_slot
+        :: List.map Pointer_hash.to_bytes back_pointers_hashes
+        |> Pointer_hash.hash_bytes,
+        published_level )
 
     let pp_history fmt (history : history) =
       let history_hash = hash history in

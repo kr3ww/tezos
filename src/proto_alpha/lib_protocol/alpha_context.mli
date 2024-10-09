@@ -2908,7 +2908,23 @@ module Dal : sig
   module Slots_history : sig
     type t
 
-    module Pointer_hash : S.HASH
+    module Pointer_hash : sig
+      module Crypto_PH : S.HASH
+
+      type t = private Crypto_PH.t * Raw_level_repr.t
+
+      val equal : t -> t -> bool
+
+      val compare : t -> t -> int
+
+      val encoding : t Data_encoding.t
+
+      val hash_bytes : ?key:bytes -> bytes list -> Crypto_PH.t
+
+      val to_bytes : t -> bytes
+
+      val pp : Format.formatter -> t -> unit
+    end
 
     type hash = Pointer_hash.t
 
