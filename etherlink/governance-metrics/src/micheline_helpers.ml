@@ -13,15 +13,15 @@ let unit = Prim (location_zero, "Unit", [], [])
 
 let is_unit = function Prim (_, "Unit", [], _) -> true | _ -> false
 
-let decode_nat = function Int (_, n) -> Ok n | _ -> Error "DecodeNatError"
+let decode_nat = function Int (_, n) -> Ok n | _ -> error_with "DecodeNatError"
 
 let decode_string = function
   | String (_, s) -> Ok s
-  | _ -> Error "DecodeStringError"
+  | _ -> error_with "DecodeStringError"
 
 let decode_bytes = function
   | Bytes (_, b) -> Ok b
-  | _ -> Error "DecodeBytesError"
+  | _ -> error_with "DecodeBytesError"
 
 let decode_pair decode =
   let open Result_syntax in
@@ -29,7 +29,7 @@ let decode_pair decode =
   | Prim (_, "Pair", arg, _) ->
       let* arg = decode arg in
       Ok arg
-  | _ -> Error "DecodePairError"
+  | _ -> error_with "DecodePairError"
 
 let decode_option decode_some =
   let open Result_syntax in
@@ -38,4 +38,4 @@ let decode_option decode_some =
       let* arg = decode_some arg in
       Ok (Some arg)
   | Prim (_, "None", [], _) -> Ok None
-  | _ -> Error "DecodeOptionError"
+  | _ -> error_with "DecodeOptionError"
