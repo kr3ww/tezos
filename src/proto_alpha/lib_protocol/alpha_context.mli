@@ -2911,7 +2911,7 @@ module Dal : sig
     module Pointer_hash : sig
       module Crypto_PH : S.HASH
 
-      type t = private Crypto_PH.t * Raw_level_repr.t
+      type t = private Crypto_PH.t * Slot.Header.id
 
       val equal : t -> t -> bool
 

@@ -291,33 +291,40 @@ module History = struct
   module Pointer_hash = struct
     module Crypto_PH = Blake2B.Make (Base58) (Pointer_prefix)
 
-    type t = Crypto_PH.t * Raw_level_repr.t
+    type t = Crypto_PH.t * Header.id
 
     let equal (c1, r1) (c2, r2) =
-      Crypto_PH.equal c1 c2 && Raw_level_repr.equal r1 r2
+      Crypto_PH.equal c1 c2 && Header.slot_id_equal r1 r2
 
     let compare (c1, r1) (c2, r2) =
       let c = Crypto_PH.compare c1 c2 in
-      if Compare.Int.(c <> 0) then c else Raw_level_repr.compare r1 r2
+      if Compare.Int.(c <> 0) then c
+      else
+        let Header.{published_level; index} = r1 in
+        let c =
+          Raw_level_repr.compare published_level r2.Header.published_level
+        in
+        if Compare.Int.(c <> 0) then c
+        else Slot_index.compare index r2.Header.index
 
-    let encoding = Data_encoding.tup2 Crypto_PH.encoding Raw_level_repr.encoding
+    let encoding = Data_encoding.tup2 Crypto_PH.encoding Header.id_encoding
 
     let hash_bytes = Crypto_PH.hash_bytes
 
     let to_bytes (c, r) =
+      let Header.{published_level; index} = r in
       Bytes.concat
         Bytes.empty
         [
           Crypto_PH.to_bytes c;
-          Raw_level_repr.to_int32 r |> Int32.to_string |> Bytes.of_string;
+          Raw_level_repr.to_int32 published_level
+          |> Int32.to_string |> Bytes.of_string;
+          Slot_index.to_int index |> Int32.of_int |> Int32.to_string
+          |> Bytes.of_string;
         ]
 
     let pp fmt (c, r) =
-      Format.fprintf fmt "(%a|%a)" Crypto_PH.pp c Raw_level_repr.pp r
-
-    (*
-    let pp = Crypto_PH.pp
-   *)
+      Format.fprintf fmt "(%a|%a)" Crypto_PH.pp c Header.pp_id r
   end
 
   module Skip_list_parameters = struct
@@ -556,14 +563,12 @@ module History = struct
 
     let hash cell : Pointer_hash.t =
       let current_slot = Skip_list.content cell in
-      let published_level =
-        (Content.content_id current_slot).Header.published_level
-      in
+      let slot_id = Content.content_id current_slot in
       let back_pointers_hashes = Skip_list.back_pointers cell in
       ( Data_encoding.Binary.to_bytes_exn Content.encoding current_slot
         :: List.map Pointer_hash.to_bytes back_pointers_hashes
         |> Pointer_hash.hash_bytes,
-        published_level )
+        slot_id )
 
     let pp_history fmt (history : history) =
       let history_hash = hash history in
