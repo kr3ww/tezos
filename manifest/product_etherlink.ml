@@ -10,6 +10,7 @@
 open Manifest
 open Externals
 open Internals
+open Product_cohttp
 open Product_octez
 open Product_prometheus
 
@@ -246,3 +247,26 @@ let _tezt_testnet_scenarios =
         tezt_tezos |> open_ |> open_ ~m:"Runnable.Syntax";
         tezt_etherlink |> open_;
       ]
+
+let _etherlink_governance_observer =
+  public_exe
+    "etherlink-governance-observer"
+    ~internal_name:"governance_observer"
+    ~path:"etherlink/governance-metrics/src"
+    ~opam:"etherlink-governance-observer"
+    ~synopsis:
+      "A binary to observe, scrap and store Etherlink's governance contracts \
+       informations"
+    ~release_status:Experimental
+    ~deps:
+      [
+        octez_base |> open_ ~m:"TzPervasives";
+        octez_base_unix;
+        octez_clic;
+        prometheus_app;
+        cohttp_lwt_unix;
+        cohttp_lwt;
+        octez_rpc_http |> open_;
+        octez_rpc_http_client_unix;
+      ]
+    ~bisect_ppx:Yes
