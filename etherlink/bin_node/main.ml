@@ -2435,8 +2435,69 @@ let debug_print_store_schemas_command =
       Format.printf "%s\n" output ;
       return_unit)
 
+let simulate_call =
+  let open Tezos_clic in
+  command
+    ~desc:"Simulate a call offchain."
+    (args3 data_dir_arg kernel_verbosity_arg profile_arg)
+    (prefixes ["simulate"; "call"]
+    @@ Tezos_clic.param
+         ~name:"call_param"
+         ~desc:"Eth_call parameter"
+         (Tezos_clic.parameter (fun () s ->
+              let open Lwt_result_syntax in
+              match Data_encoding.Json.from_string s with
+              | Ok json -> return json
+              | Error e -> failwith "%s" e))
+    @@ stop)
+    (fun (data_dir, kernel_verbosity, profile) json () ->
+      let open Lwt_result_syntax in
+      let open Evm_node_lib_dev in
+      let*! () =
+        let open Tezos_base_unix.Internal_event_unix in
+        let config =
+          if kernel_verbosity = Some Events.Debug then
+            Some (make_with_defaults ~verbosity:Debug ())
+          else None
+        in
+        init ?config ()
+      in
+      let* configuration =
+        Cli.create_or_read_config
+          ~keep_alive:false
+          ~data_dir
+          ~verbose:false
+          ~finalized_view:false
+          ()
+      in
+      let call, block_param, state_override =
+        Data_encoding.Json.destruct Rpc_encodings.Eth_call.input_encoding json
+      in
+      let* evm_state = Evm_ro_context.load ~data_dir configuration in
+      let module Backend =
+        (val Evm_ro_context.ro_backend evm_state configuration)
+      in
+      let* call_result =
+        Backend.simulate_call
+          ~profile
+          ~overwrite_tick_limit:true
+          call
+          block_param
+          state_override
+      in
+      let open Evm_node_lib_dev_encoding in
+      (match call_result with
+      | Ok (Ok _) -> Format.printf "Execution successful"
+      | Ok (Error reason) ->
+          Format.printf
+            "execution reverted with %s"
+            (Ethereum_types.hash_to_string reason)
+      | Error reason -> Format.printf "Execution failed with %s" reason) ;
+      return_unit)
+
 (* List of commands not ready to be used by our end-users *)
-let in_development_commands = [reconstruct_from_rollup_node_command]
+let in_development_commands =
+  [reconstruct_from_rollup_node_command; simulate_call]
 
 (* List of program commands *)
 let commands =
