@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 use std::net::SocketAddr;
+use std::sync::Arc;
 
 use dsn_core::hex_string::HexString;
 use dsn_rpc::errors::RpcError;
@@ -19,15 +20,17 @@ use tracing::{error, info, warn};
 use crate::client::BundlerClient;
 use dsn_rpc::server::RpcServer;
 
-pub struct BundlerRpc(RpcServer<BundlerClient>);
+// pub struct BundlerRpc(RpcServer<BundlerClient>);
+
+pub struct BundlerRpc(RpcServer<Arc<BundlerClient>>);
 
 impl BundlerRpc {
     pub fn new(
         listening_addr: SocketAddr,
         rx_shutdown: broadcast::Receiver<()>,
-        client: BundlerClient,
+        client: Arc<BundlerClient>, // Accept Arc<BundlerClient>
     ) -> Self {
-        Self(RpcServer::new(listening_addr, rx_shutdown, client))
+        Self(RpcServer::new(listening_addr, rx_shutdown, client)) // Pass Arc<BundlerClient> to RpcServer
     }
 
     pub async fn run(&mut self) -> Result<(), ()> {
@@ -44,35 +47,38 @@ impl BundlerRpc {
     }
 }
 
-fn router() -> Router<BundlerClient> {
+fn router() -> Router<Arc<BundlerClient>> {
     Router::builder()
-        .with_route("/", Method::POST, move |client, req| {
-            handle_http_post_request(client, req).boxed()
+        .with_route("/", Method::POST, move |client: Arc<BundlerClient>, req| {
+            handle_http_post_request(client, req).boxed() // Pass Arc<BundlerClient> to handler
         })
         .build()
 }
 
 async fn handle_http_post_request(
-    client: BundlerClient,
+    client: Arc<BundlerClient>, // Accept Arc<BundlerClient>
     req: Request<Incoming>,
 ) -> Result<Resp, RpcError> {
     handle_jsonrpc_request(req, move |jsonrpc_req| {
-        handle_eth_jsonrpc_request(client.clone(), jsonrpc_req).boxed()
+        handle_eth_jsonrpc_request(Arc::clone(&client), jsonrpc_req).boxed() // Clone Arc for async move
     })
     .await
 }
 
 async fn handle_eth_jsonrpc_request(
-    client: BundlerClient,
+    client: Arc<BundlerClient>, // Accept Arc<BundlerClient>
     req: JsonRpcRequest,
 ) -> Result<HexString, ErrorObjectOwned> {
     match req.method.as_str() {
         "eth_sendRawTransaction" => {
             let tx = req.params().one::<HexString>()?;
-            let tx_hash = client.bundle_raw_transaction(&tx.0).await.map_err(|e| {
-                warn!("Bundler failed with {}", e);
-                ErrorObjectOwned::from(ErrorCode::InternalError)
-            })?;
+            let tx_hash = client
+                .bundle_raw_transaction_batch_mode(&tx.0)
+                .await
+                .map_err(|e| {
+                    warn!("Bundler failed with {}", e);
+                    ErrorObjectOwned::from(ErrorCode::InternalError)
+                })?;
             Ok(HexString(tx_hash.to_vec()))
         }
         method => {

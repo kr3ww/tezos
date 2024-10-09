@@ -6685,8 +6685,8 @@ let test_threshold_ecnryption_benchmark =
   (* Ensure the observer node has a correctly initialized local state. *)
   let* () = Evm_node.wait_for_blueprint_applied ~timeout:50.0 observer_node 1 in
 
-  let number_of_senders = 5 in
-  let transaction_per_sender = 3 in
+  let number_of_senders = 15 in
+  let transaction_per_sender = 10 in
 
   let* wallets = Cast.gen_wallets ~number:number_of_senders () in
 
