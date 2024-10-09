@@ -6,6 +6,7 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+(*
 open Protocol.Alpha_context
 open Tezos_rpc
 
@@ -21,6 +22,7 @@ type 'rpc service =
     ; output : 'output >
 
 module Commitments_history = struct
+
   let cell_hash_arg : Dal.Slots_history.Pointer_hash.t Arg.t =
     Arg.make
       ~descr:"The hash of a DAL skip list cell"
@@ -49,3 +51,4 @@ module Commitments_history = struct
         / Protocol_hash.to_b58check Protocol.hash
         / "commitments_history" / "hash" /: cell_hash_arg)
 end
+   *)

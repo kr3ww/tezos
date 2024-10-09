@@ -169,14 +169,17 @@ let generate_proof (node_ctxt : _ Node_context.t)
     (* Similarly to what's done for inbox snapshot above. *)
     Sc_rollup_proto_types.Dal.Slot_history.of_octez game.dal_snapshot
   in
-  let get_cell_from_hash hash =
+  let get_cell_from_hash _hash =
     (* each time a DAL skip list cell is requested by hash, we retrieve it from the DAL node. *)
     (* TODO: We may want to have a local cache here. *)
     let open Lwt_syntax in
     let dal_cctxt = node_ctxt.dal_cctxt in
-    let dal_cctxt = WithExceptions.Option.get ~loc:__LOC__ dal_cctxt in
+    let _dal_cctxt = WithExceptions.Option.get ~loc:__LOC__ dal_cctxt in
     let+ res =
+      assert false
+      (*
       Dal_proto_client.get_commitments_history_hash_content dal_cctxt hash
+         *)
     in
     Result.to_option res
   in

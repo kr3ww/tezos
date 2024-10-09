@@ -24,6 +24,7 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+(*
 type cctxt = Dal_node_client.cctxt
 
 let get_commitments_history_hash_content (cctxt : cctxt) hash =
@@ -35,3 +36,4 @@ let get_commitments_history_hash_content (cctxt : cctxt) hash =
     ((), hash)
     ()
     ()
+*)

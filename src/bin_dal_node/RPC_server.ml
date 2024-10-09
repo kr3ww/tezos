@@ -542,7 +542,8 @@ let register :
        Services.health
        (Health.get_health ctxt)
 
-let register_plugin node_ctxt =
+let register_plugin _node_ctxt = Tezos_rpc.Directory.empty
+(*
   let open Lwt_syntax in
   Tezos_rpc.Directory.register_dynamic_directory
     Tezos_rpc.Directory.empty
@@ -567,6 +568,7 @@ let register_plugin node_ctxt =
         Tezos_rpc.Directory.empty
         (Node_context.get_all_plugins node_ctxt)
       |> return)
+*)
 
 let start configuration ctxt =
   let open Lwt_syntax in

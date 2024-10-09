@@ -6,6 +6,7 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+(*
 module Dal_proto_services = Dal_services
 open Protocol
 
@@ -38,3 +39,4 @@ let register_commitments_history ctxt directory =
 
 let directory (rpc_ctxt : Skip_list_cells_store.t) =
   register_commitments_history rpc_ctxt Tezos_rpc.Directory.empty
+*)

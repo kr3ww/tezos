@@ -24,7 +24,9 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+(*
 val get_commitments_history_hash_content :
   Dal_node_client.cctxt ->
   Dal_plugin_registration.Plugin.Skip_list.hash ->
   Dal_plugin_registration.Plugin.Skip_list.cell tzresult Lwt.t
+*)

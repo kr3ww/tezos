@@ -6,5 +6,7 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+(*
 (** The RPCs directory of the protocol part of DAL nodes. *)
 val directory : Skip_list_cells_store.t -> unit Environment.RPC_directory.t
+*)

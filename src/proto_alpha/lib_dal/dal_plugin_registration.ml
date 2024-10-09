@@ -299,13 +299,17 @@ module Plugin = struct
           let open Dal.Slots_history.History_cache in
           view cache |> Map.bindings
         in
-        return last_cells
+        (* ADAL/FIXME: don't index skip list cells anymore *)
+        ignore last_cells ;
+        return [] (* last_cells *)
   end
 
+  (*
   module RPC = struct
     let directory skip_list_cells_store =
       RPC_directory.directory skip_list_cells_store
   end
+     *)
 end
 
 let () = Dal_plugin.register (module Plugin)

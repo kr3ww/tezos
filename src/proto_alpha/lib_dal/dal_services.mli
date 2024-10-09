@@ -6,6 +6,7 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+(*
 open Protocol.Alpha_context
 
 type 'rpc service =
@@ -30,3 +31,4 @@ module Commitments_history : sig
     ; query : unit >
     service
 end
+*)
