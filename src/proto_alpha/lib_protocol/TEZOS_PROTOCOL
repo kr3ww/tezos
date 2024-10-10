@@ -73,6 +73,7 @@
         "Sc_rollup_outbox_message_repr",
         "Sc_rollup_dissection_chunk_repr",
         "Sc_rollup_PVM_sig",
+        "Sc_rollup_product",
         "Sc_rollup_arith",
         "Sc_rollup_wasm",
         "Sc_rollup_riscv",

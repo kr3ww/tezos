@@ -434,6 +434,8 @@ module type S = sig
       inbox to be executable. *)
   type state
 
+  val state_encoding : state Data_encoding.t
+
   val pp : state -> (Format.formatter -> unit -> unit) Lwt.t
 
   (** A [context] represents the executable environment needed by the state to
