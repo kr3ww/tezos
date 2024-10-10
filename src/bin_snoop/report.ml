@@ -321,7 +321,8 @@ let report ~(measure : Measure.packed_measurement)
     ~(solution : Inference.solution) ~(figs_files : string list)
     ~(overrides_map : float Free_variable.Map.t) ~short : Latex_syntax.section =
   let (Measure.Measurement ((module Bench), measurement)) = measure in
-  let {Measure.bench_opts; workload_data; date = _} = measurement in
+  (* TODO: maybe use the config *)
+  let {Measure.bench_opts; workload_data; date = _; config = _} = measurement in
   (* let pp_step_model = model (module Pp) in *)
   let open Latex_syntax in
   let preamble : section_content =

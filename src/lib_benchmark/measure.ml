@@ -41,14 +41,17 @@ type 'workload measured_workload = {
 
 type 'workload workload_data = 'workload measured_workload list
 
-type 'workload measurement = {
+type ('config, 'workload) measurement = {
   bench_opts : options;
+  config : 'config;
   workload_data : 'workload workload_data;
   date : Unix.tm;
 }
 
 type packed_measurement =
-  | Measurement : (_, 't) Benchmark.poly * 't measurement -> packed_measurement
+  | Measurement :
+      ('cfg, 't) Benchmark.poly * ('cfg, 't) measurement
+      -> packed_measurement
 
 (* We can't deserialize the bytes before knowing the benchmark, which
    contains the workload encoding. *)
@@ -124,16 +127,17 @@ let measured_workload_encoding workload_encoding =
 let workload_data_encoding workload_encoding =
   Data_encoding.list (measured_workload_encoding workload_encoding)
 
-let measurement_encoding workload_encoding =
+let measurement_encoding config_encoding workload_encoding =
   let open Data_encoding in
   def "measurement_encoding"
   @@ conv
-       (fun {bench_opts; workload_data; date} ->
-         (bench_opts, workload_data, date))
-       (fun (bench_opts, workload_data, date) ->
-         {bench_opts; workload_data; date})
-       (obj3
+       (fun {bench_opts; config; workload_data; date} ->
+         (bench_opts, config, workload_data, date))
+       (fun (bench_opts, config, workload_data, date) ->
+         {bench_opts; config; workload_data; date})
+       (obj4
           (req "benchmark_options" options_encoding)
+          (req "benchmark_config" config_encoding)
           (req "workload_data" (workload_data_encoding workload_encoding))
           (req "date" rfc3339_encoding))
 
@@ -186,17 +190,18 @@ let save :
     type c t.
     filename:string ->
     options:options ->
+    config:c ->
     bench:(c, t) Benchmark.poly ->
     workload_data:t workload_data ->
     packed_measurement =
- fun ~filename ~options ~bench ~workload_data ->
+ fun ~filename ~options ~config ~bench ~workload_data ->
   let (module Bench) = bench in
   let date = Unix.gmtime (Unix.time ()) in
-  let measurement = {bench_opts = options; workload_data; date} in
+  let measurement = {bench_opts = options; config; workload_data; date} in
   let measurement_bytes =
     match
       Data_encoding.Binary.to_bytes
-        (measurement_encoding Bench.workload_encoding)
+        (measurement_encoding Bench.config_encoding Bench.workload_encoding)
         measurement
     with
     | Error err ->
@@ -230,7 +235,9 @@ let save :
 let packed_measurement_save_json measurement_packed output_path =
   let (Measurement (bench, measurement)) = measurement_packed in
   let module Bench = (val bench) in
-  let encoding_measurement = measurement_encoding Bench.workload_encoding in
+  let encoding_measurement =
+    measurement_encoding Bench.config_encoding Bench.workload_encoding
+  in
   let encoding =
     Data_encoding.(
       obj2
@@ -268,7 +275,9 @@ let load : filename:string -> packed_measurement =
       | Ex ((module Bench) as bench) -> (
           match
             Data_encoding.Binary.of_bytes
-              (measurement_encoding Bench.workload_encoding)
+              (measurement_encoding
+                 Bench.config_encoding
+                 Bench.workload_encoding)
               measurement_bytes
           with
           | Error err -> cant_load err
@@ -430,13 +439,10 @@ let set_gc_increment () =
   if ratio < 0.15 then Gc.set {(Gc.get ()) with major_heap_increment = 15}
   else Gc.set {(Gc.get ()) with major_heap_increment = minimal_increment}
 
-let perform_benchmark (type c t) (options : options)
+let perform_benchmark (type c t) (options : options) (config : c)
     (bench : (c, t) Benchmark.poly) : t workload_data =
   Time.check_timer_resolution () ;
   let (module Bench) = bench in
-  let config =
-    Config.parse_config ~print:Stdlib.stderr bench options.config_file
-  in
   let rng_state = seed_init_from_options options in
   let buffer =
     (* holds all samples; avoids allocating an array at each bench *)

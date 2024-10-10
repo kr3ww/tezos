@@ -97,13 +97,22 @@ let perform_benchmark (bench_pattern : Namespace.t)
   let bench = Benchmark.ex_unpack bench in
   match bench with
   | Tezos_benchmark.Benchmark.Ex bench ->
-      let workload_data = Measure.perform_benchmark bench_opts.options bench in
+      let config =
+        Config.parse_config
+          ~print:Stdlib.stderr
+          bench
+          bench_opts.options.config_file
+      in
+      let workload_data =
+        Measure.perform_benchmark bench_opts.options config bench
+      in
       Option.iter
         (fun filename -> Measure.to_csv ~filename ~bench ~workload_data)
         bench_opts.csv_export ;
       Measure.save
         ~filename:bench_opts.save_file
         ~options:bench_opts.options
+        ~config
         ~bench
         ~workload_data
 
@@ -142,7 +151,7 @@ and infer_cmd_one_shot local_model_name workload_data solver
   let measure = Measure.load ~filename:workload_data in
   match measure with
   | Measure.Measurement
-      ((module Bench), {bench_opts = _; workload_data; date = _}) ->
+      ((module Bench), {bench_opts = _; workload_data; date = _; config = _}) ->
       let model =
         match
           List.assoc_opt ~equal:String.equal local_model_name Bench.models

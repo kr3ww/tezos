@@ -43,14 +43,17 @@ type 'workload measured_workload = {
 
 type 'workload workload_data = 'workload measured_workload list
 
-type 'workload measurement = {
+type ('config, 'workload) measurement = {
   bench_opts : options;
+  config : 'config;
   workload_data : 'workload workload_data;
   date : Unix.tm;
 }
 
 type packed_measurement =
-  | Measurement : ('a, 't) Benchmark.poly * 't measurement -> packed_measurement
+  | Measurement :
+      ('a, 't) Benchmark.poly * ('a, 't) measurement
+      -> packed_measurement
 
 type workloads_stats = {
   max : float;
@@ -62,6 +65,7 @@ type workloads_stats = {
 val save :
   filename:string ->
   options:options ->
+  config:'c ->
   bench:('c, 't) Benchmark.poly ->
   workload_data:'t workload_data ->
   packed_measurement
@@ -76,7 +80,8 @@ val to_csv :
   workload_data:'t workload_data ->
   unit
 
-val perform_benchmark : options -> ('c, 't) Benchmark.poly -> 't workload_data
+val perform_benchmark :
+  options -> 'c -> ('c, 't) Benchmark.poly -> 't workload_data
 
 val make_timing_probe :
   (module Compare.COMPARABLE with type t = 't) -> 't Generator.probe
