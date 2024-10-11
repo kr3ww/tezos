@@ -5705,7 +5705,7 @@ let test_multiple_batcher_key ~kind =
     ~kind
     {
       variant = None;
-      tags = [Tag.flaky; "node"; "mode"; "batcher"];
+      tags = ["node"; "mode"; "batcher"];
       description = "multiple keys set for batcher";
     }
     ~uses:(fun _protocol -> [Constant.octez_smart_rollup_node])
@@ -5752,7 +5752,8 @@ let test_multiple_batcher_key ~kind =
     in
     unit
   in
-  let wait_for_included_check_batches_and_returns_pkhs () =
+  let wait_for_included_check_batches_and_returns_pkhs
+      ~number_of_expected_batches =
     let find_map_op_content op_content_json =
       let kind = JSON.(op_content_json |-> "kind" |> as_string) in
       if kind = "smart_rollup_add_messages" then (
@@ -5761,22 +5762,33 @@ let test_multiple_batcher_key ~kind =
         in
         Check.(nb_msgs = msg_per_batch)
           Check.int
-          ~error_msg:"%L found where %R was expected" ;
+          ~error_msg:"%L msg ids found where %R was expected" ;
         let src = JSON.(op_content_json |-> "source" |> as_string) in
         Some src)
       else None
     in
-    wait_for_included_and_map_ops_content
-      sc_rollup_node
-      tezos_node
-      ~timeout:30.
-      ~find_map_op_content
+    let rec aux all_pkhs =
+      let* new_pkhs =
+        wait_for_included_and_map_ops_content
+          sc_rollup_node
+          tezos_node
+          ~timeout:30.
+          ~find_map_op_content
+      in
+      let all_pkhs = new_pkhs @ all_pkhs in
+
+      if List.compare_length_with all_pkhs number_of_expected_batches < 0 then
+        aux all_pkhs
+      else return all_pkhs
+    in
+    aux []
   in
   let check_against_operators_pkhs =
     let operators_pkhs = List.map snd operators |> List.sort String.compare in
-    fun pkhs ->
-      Check.((List.sort String.compare pkhs = operators_pkhs) (list string))
-        ~error_msg:"%L found where %R was expected)"
+    fun ~__LOC__ pkhs ->
+      Check.(
+        (List.sort String.compare pkhs = operators_pkhs) (list string) ~__LOC__)
+        ~error_msg:"%L injector keys found where %R was expected)"
   in
   Log.info "Injecting 2 * number of batchers into a full batch" ;
   let* () = inject_n_msgs_batches (2 * nb_of_batcher) in
@@ -5789,15 +5801,19 @@ let test_multiple_batcher_key ~kind =
     unit
   in
   Log.info "Baking to include all previous batches and the new injection salvo" ;
-  let* pkhs_first_salvo = wait_for_included_check_batches_and_returns_pkhs ()
+  let* pkhs_first_salvo =
+    wait_for_included_check_batches_and_returns_pkhs
+      ~number_of_expected_batches:nb_of_batcher
   and* () = Client.bake_for_and_wait client
   and* () =
     wait_until_n_batches_are_injected sc_rollup_node ~nb_batches:nb_of_batcher
   in
-  let () = check_against_operators_pkhs pkhs_first_salvo in
-  let* pkhs_snd_salvo = wait_for_included_check_batches_and_returns_pkhs ()
+  let () = check_against_operators_pkhs ~__LOC__ pkhs_first_salvo in
+  let* pkhs_snd_salvo =
+    wait_for_included_check_batches_and_returns_pkhs
+      ~number_of_expected_batches:nb_of_batcher
   and* () = Client.bake_for_and_wait client in
-  let () = check_against_operators_pkhs pkhs_snd_salvo in
+  let () = check_against_operators_pkhs ~__LOC__ pkhs_snd_salvo in
   Log.info "Injecting a non full batches to check for keys rotation" ;
   let* _lvl = Client.bake_for_and_wait client in
   let* _ = Sc_rollup_node.wait_sync sc_rollup_node ~timeout:10. in
@@ -5808,14 +5824,18 @@ let test_multiple_batcher_key ~kind =
   and* () =
     wait_until_n_batches_are_injected sc_rollup_node ~nb_batches:nb_round_1
   in
-  let* pkhs1 = wait_for_included_check_batches_and_returns_pkhs ()
+  let* pkhs1 =
+    wait_for_included_check_batches_and_returns_pkhs
+      ~number_of_expected_batches:nb_round_1
   and* () = Client.bake_for_and_wait client in
   let* () = inject_n_msgs_batches nb_round_2 in
   let* () = Client.bake_for_and_wait client
   and* () =
     wait_until_n_batches_are_injected sc_rollup_node ~nb_batches:nb_round_2
   in
-  let* pkhs2 = wait_for_included_check_batches_and_returns_pkhs ()
+  let* pkhs2 =
+    wait_for_included_check_batches_and_returns_pkhs
+      ~number_of_expected_batches:nb_round_2
   and* () = Client.bake_for_and_wait client in
   let pkhs_used_twice = List.filter (fun s -> List.mem s pkhs2) pkhs1 in
   Log.debug "%d Keys used 1:" (List.length pkhs1) ;
