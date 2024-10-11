@@ -76,6 +76,7 @@ impl SequencerBlueprint {
                                 let mut transaction_bytes: Vec<Vec<u8>> =
                                     txs.iter().map(|tx| tx.to_bytes()).collect();
                                 decrypted_transactions.append(&mut transaction_bytes);
+                                println!("Number of txs in blueprint: {:?}", txs.len());
                             }
 
                             let mut stream = RlpStream::new();
