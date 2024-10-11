@@ -6604,6 +6604,27 @@ let test_configuration_service =
 
   unit
 
+let test_etherlink_sandbox =
+  let tbb = Cli.(get_float ~default:6. "tbb") in
+  register_test
+    ~tags:["evm"; "sandbox"; "leak"]
+    ~title:"Etherlink sandbox for free"
+    ~time_between_blocks:(Time_between_blocks tbb)
+    ~kernel:Mainnet
+    ~enable_dal:false
+    ~__FILE__
+  @@ fun {sc_rollup_node; client; sequencer; observer; _} _protocol ->
+  Log.info "Sequencer RPC endpoint: %s" Evm_node.(endpoint sequencer) ;
+  Log.info "Observer RPC endpoint: %s" Evm_node.(endpoint observer) ;
+
+  let rec bake () =
+    let* _ = next_rollup_node_level ~sc_rollup_node ~client in
+    let* _ = Lwt_unix.sleep tbb in
+    bake ()
+  in
+
+  bake ()
+
 let protocols = Protocol.all
 
 let () =
@@ -6701,3 +6722,5 @@ let () =
   test_trace_transaction_calltracer_failed_create protocols ;
   test_configuration_service [Protocol.Alpha] ;
   test_overwrite_simulation_tick_limit protocols
+
+let () = test_etherlink_sandbox [Alpha]
