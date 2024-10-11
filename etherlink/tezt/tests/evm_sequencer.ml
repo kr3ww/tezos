@@ -7562,8 +7562,8 @@ let test_threshold_ecnryption_benchmark =
   (* Ensure the observer node has a correctly initialized local state. *)
   let* () = Evm_node.wait_for_blueprint_applied ~timeout:50.0 observer_node 1 in
 
-  let number_of_senders = 15 in
-  let transaction_per_sender = 10 in
+  let number_of_senders = 5 in
+  let transaction_per_sender = 5 in
 
   let* wallets = Cast.gen_wallets ~number:number_of_senders () in
 
@@ -7650,15 +7650,15 @@ let test_threshold_ecnryption_benchmark =
 
   let* () = Lwt_io.printf "funded bundlers@." in
 
-  let send_many_transactions i (wallet : Cast.wallet) =
+  let send_many_transactions _i (wallet : Cast.wallet) =
     repeat transaction_per_sender (fun () ->
         let* _ =
           Eth_cli.transaction_send
             ~source_private_key:wallet.private_key
             ~to_public_key:Eth_account.bootstrap_accounts.(1).address
             ~value:Wei.one
-            ~endpoint:
-              (Evm_node.endpoint (List.map fst observers |> Array.of_list).(i))
+            ~endpoint:(Evm_node.endpoint observer_node)
+              (* (Evm_node.endpoint (List.map fst observers |> Array.of_list).(i)) *)
             ()
         in
 

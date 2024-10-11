@@ -56,20 +56,23 @@ impl BundlerClient {
 
     pub fn start_bundler_service(self: Arc<Self>) {
         let pending_clone = Arc::clone(&self.pending);
-        let bundler_clone = Arc::clone(&self); // Clone the Arc<Self>
 
         tokio::spawn(async move {
-            let mut interval = interval(Duration::from_millis(500));
             loop {
-                interval.tick().await;
+                tokio::time::sleep(Duration::from_millis(1000)).await;
 
                 let batch = {
                     let mut pending_lock = pending_clone.lock().await;
                     if pending_lock.is_empty() {
+                        println!("Empty batch");
                         continue;
                     }
-                    std::mem::take(&mut *pending_lock)
+                    let batch = std::mem::take(&mut *pending_lock);
+                    std::mem::drop(pending_lock);
+                    batch
                 };
+
+                println!("Batch size: {:?}", batch.len());
 
                 if !batch.is_empty() {
                     let (a_batch, senders): (
@@ -82,7 +85,7 @@ impl BundlerClient {
                     ) = batch.into_iter().unzip();
 
                     // Use the cloned `Arc<Self>` inside the async task
-                    let results = bundler_clone.bundle_raw_transactions(a_batch).await;
+                    let results = self.bundle_raw_transactions(a_batch).await;
 
                     for (hash, sender) in results.into_iter().zip(senders) {
                         let _ = sender.send(Ok(hash));
@@ -100,7 +103,11 @@ impl BundlerClient {
 
         {
             let mut pending_lock = self.pending.lock().await;
+
+            println!("List_len before push: {:?}", pending_lock.len());
             pending_lock.push((raw_transaction.to_vec(), sender));
+            println!("List_len after push: {:?}", pending_lock.len());
+            std::mem::drop(pending_lock);
         }
 
         // Wait for the result

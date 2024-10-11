@@ -72,6 +72,7 @@ async fn handle_eth_jsonrpc_request(
     match req.method.as_str() {
         "eth_sendRawTransaction" => {
             let tx = req.params().one::<HexString>()?;
+            println!("Sending tx: {:?}", tx);
             let tx_hash = client
                 .bundle_raw_transaction_batch_mode(&tx.0)
                 .await
