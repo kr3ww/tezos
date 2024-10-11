@@ -5747,15 +5747,8 @@ let test_multiple_batcher_key ~kind =
       Lwt.all @@ List.init nb_of_batches
       @@ fun _ ->
       let batch = batch () in
-      let _hashes =
-        Sc_rollup_node.RPC.call sc_rollup_node
-        @@ Sc_rollup_rpc.post_local_batcher_injection ~messages:batch ()
-      in
       Sc_rollup_node.RPC.call sc_rollup_node
-      @@ Sc_rollup_rpc.post_local_batcher_injection
-           ~drop_duplicate:true
-           ~messages:batch
-           ()
+      @@ Sc_rollup_rpc.post_local_batcher_injection ~messages:batch ()
     in
     unit
   in
