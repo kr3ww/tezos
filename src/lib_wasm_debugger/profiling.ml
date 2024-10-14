@@ -353,6 +353,8 @@ module State : sig
 
   type should_compute := Wasm_pvm_state.Internal_state.pvm_state -> bool Lwt.t
 
+  val init_tick : Z.t ref
+
   (** [init ~symbols ~current_time] initializes the profiler state and returns
       the instrumented `should_compute` function expected by the WASM PVM and
       the instrumented `write_debug` backend. This function updates the profiler
@@ -473,10 +475,34 @@ end = struct
                | None -> f s))
     | w -> w
 
+  let init_tick = ref Z.zero
+
+  let output_step = Z.of_int64 100_000_000L
+
+  let pp_top_call_stack = function
+    | Node (f, _, _, _) -> Format.asprintf "%a" pp_call f
+    | Toplevel _ -> "Toplevel"
+
+  let[@ocaml.inline] log_tick current_tick (current, _) =
+    if Z.(current_tick mod output_step) = Z.zero then
+      let tenth_of_giga =
+        Z.((current_tick - !init_tick) / output_step) |> Z.to_float
+      in
+      Format.printf
+        "Tick: %.1fG ticks | Time since start: %f | Function: %s\n%!"
+        (tenth_of_giga /. 10.)
+        (Sys.time ())
+        (pp_top_call_stack current)
+
   (* [update_state_on_step profiler_state pvm_state symbols current_time] updates the
      callstack according to the current instruction. *)
   let update_state_on_step profiler_state pvm_state symbols current_time =
     let open Lwt_syntax in
+    let () =
+      log_tick
+        pvm_state.Wasm_pvm_state.Internal_state.current_tick
+        profiler_state.call_stack
+    in
     let+ updated_stack =
       update_call_stack
         pvm_state.Wasm_pvm_state.Internal_state.current_tick
@@ -531,6 +557,11 @@ module Make (Wasm_utils : Wasm_utils_intf.S) = struct
     let profiler_state, instrumented_should_compute, instrumented_write_debug =
       State.init ~symbols ~with_time ~reveal_builtins ~write_debug
     in
+
+    let* init_pvm_state =
+      Wasm_utils.Tree_encoding_runner.decode Wasm_pvm.pvm_state_encoding tree
+    in
+    State.init_tick := init_pvm_state.current_tick ;
 
     let rec eval_until_input_requested accumulated_ticks tree =
       let* pvm_state =

@@ -74,6 +74,7 @@ let execute ?(wasm_pvm_fallback = false) ?(profile = false)
   in
   let eval evm_state =
     if profile then
+      let* custom_section = Wasm.Commands.get_function_symbols evm_state in
       let* evm_state, _, _ =
         Wasm.Commands.profile
           ~migrate_to:Proto_alpha
@@ -83,7 +84,7 @@ let execute ?(wasm_pvm_fallback = false) ?(profile = false)
           0l
           inbox
           {config.config with flamecharts_directory = data_dir}
-          Custom_section.FuncMap.empty
+          custom_section
           evm_state
       in
       return evm_state
