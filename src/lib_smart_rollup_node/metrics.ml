@@ -31,19 +31,26 @@ let namespace = Tezos_version.Octez_node_version.namespace
 
 let subsystem = "sc_rollup_node"
 
-(** Registers a labeled counter in [sc_rollup_node_registry] *)
-let v_labels_counter =
-  Counter.v_labels ~registry:sc_rollup_node_registry ~namespace ~subsystem
-
-let v_label_counter =
-  Counter.v_label ~registry:sc_rollup_node_registry ~namespace ~subsystem
+(** Registers a labeled gauge in [sc_rollup_node_registry] *)
+let v_labels_gauge =
+  Gauge.v_labels ~registry:sc_rollup_node_registry ~namespace ~subsystem
 
 (** Registers a gauge in [sc_rollup_node_registry] *)
 let v_gauge = Gauge.v ~registry:sc_rollup_node_registry ~namespace ~subsystem
 
-let set_gauge help name f =
-  let m = v_gauge ~help name in
-  fun x -> Gauge.set m @@ f x
+(** Registers a gauge and takes a conversion function [f] *)
+let set_gauge ~help ~name f =
+  let family = v_gauge ~help name in
+  fun x -> Gauge.set family @@ f x
+
+(** Registers a gauge with labels at null value (commonly 0).
+    This function is used to keep non-numeric value in labels
+    and so we don't need to set the value of the gauge *)
+let set_label_metric ~help ~name ~label_names =
+  let m = v_labels_gauge ~help ~label_names name in
+  fun labels ->
+    let _family = Gauge.labels m labels in
+    ()
 
 let process_metrics = ref false
 
@@ -137,16 +144,15 @@ let print_csv_metrics ppf metrics =
 module Info = struct
   open Tezos_version
 
-  let node_general_info =
-    v_labels_counter
+  let set_node_general_info =
+    set_label_metric
       ~help:"General information on the node"
       ~label_names:["version"; "commit_hash"; "commit_date"]
-      "node_info"
+      ~name:"node_info"
 
-  let rollup_node_info =
-    let help = "Rollup node info" in
-    v_labels_counter
-      ~help
+  let set_rollup_node_info =
+    set_label_metric
+      ~help:"Rollup node info"
       ~label_names:
         [
           "rollup_address";
@@ -156,11 +162,13 @@ module Info = struct
           "pvm_kind";
           "history_mode";
         ]
-      "rollup_node_info"
+      ~name:"rollup_node_info"
 
-  let protocol_label =
-    let help = "Rollup node current protocol" in
-    v_label_counter ~help ~label_name:"protocol" "protocol"
+  let set_protocol =
+    set_label_metric
+      ~help:"Rollup node current protocol"
+      ~label_names:["protocol"]
+      ~name:"protocol"
 
   let init_rollup_node_info (configuration : Configuration.t) ~genesis_level
       ~genesis_hash ~pvm_kind ~history_mode =
@@ -173,63 +181,72 @@ module Info = struct
     let genesis_level = Int32.to_string genesis_level in
     let genesis_hash = Commitment.Hash.to_b58check genesis_hash in
     let history_mode = Configuration.string_of_history_mode history_mode in
-    ignore
-    @@ Counter.labels
-         rollup_node_info
-         [addr; mode; genesis_level; genesis_hash; pvm_kind; history_mode] ;
-    ()
+    set_rollup_node_info
+      [addr; mode; genesis_level; genesis_hash; pvm_kind; history_mode]
 
   let () =
     let version = Version.to_string Current_git_info.octez_version in
     let commit_hash = Current_git_info.commit_hash in
     let commit_date = Current_git_info.committer_date in
-    let _ =
-      Counter.labels node_general_info [version; commit_hash; commit_date]
-    in
-    ()
+    set_node_general_info [version; commit_hash; commit_date]
 
   let set_lcc_level_l1 =
     set_gauge
-      "Last cemented commitment level on L1"
-      "lcc_level_l1"
+      ~help:"Last cemented commitment level on L1"
+      ~name:"lcc_level_l1"
       Int32.to_float
 
   let set_lcc_level_local =
     set_gauge
-      "Last cemented commitment level locally"
-      "lcc_level_local"
+      ~help:"Last cemented commitment level locally"
+      ~name:"lcc_level_local"
       Int32.to_float
 
   let set_lpc_level_l1 =
-    set_gauge "Last published commitment on L1" "lpc_level_l1" Int32.to_float
+    set_gauge
+      ~help:"Last published commitment on L1"
+      ~name:"lpc_level_l1"
+      Int32.to_float
 
   let set_lpc_level_local =
     set_gauge
-      "Last published commitment by operator"
-      "lpc_level_local"
+      ~help:"Last published commitment by operator"
+      ~name:"lpc_level_local"
       Int32.to_float
 
   let set_commitment_period =
-    set_gauge "Current commitment period" "commitment_period" float_of_int
+    set_gauge
+      ~help:"Current commitment period"
+      ~name:"commitment_period"
+      float_of_int
 
   let set_challenge_window =
-    set_gauge "Current challenge window" "challenge_window" float_of_int
+    set_gauge
+      ~help:"Current challenge window"
+      ~name:"challenge_window"
+      float_of_int
 
   let set_dal_enabled =
-    set_gauge "DAL enabled in protocol" "dal_enabled" (function
+    set_gauge ~help:"DAL enabled in protocol" ~name:"dal_enabled" (function
         | true -> 1.
         | false -> 0.)
 
   let set_dal_attestation_lag =
-    set_gauge "DAL attestation lag" "dal_attestation_lag" float_of_int
+    set_gauge
+      ~help:"DAL attestation lag"
+      ~name:"dal_attestation_lag"
+      float_of_int
 
   let set_dal_number_of_slots =
-    set_gauge "DAL number of slots" "dal_number_of_slots" float_of_int
+    set_gauge
+      ~help:"DAL number of slots"
+      ~name:"dal_number_of_slots"
+      float_of_int
 
   let set_proto_info protocol (constants : Rollup_constants.protocol_constants)
       =
     let proto = Protocol_hash.to_b58check protocol in
-    ignore (protocol_label proto) ;
+    set_protocol [proto] ;
     set_commitment_period constants.sc_rollup.commitment_period_in_blocks ;
     set_challenge_window constants.sc_rollup.challenge_window_in_blocks ;
     set_dal_enabled constants.dal.feature_enable ;
@@ -241,25 +258,24 @@ module Info = struct
     let version = Version.to_string Current_git_info.octez_version in
     let commit_hash = Current_git_info.commit_hash in
     let commit_date = Current_git_info.committer_date in
-    let _ =
-      Counter.labels node_general_info [version; commit_hash; commit_date]
-    in
-    ()
+    set_node_general_info [version; commit_hash; commit_date]
 end
 
 module Inbox = struct
   let set_head_level =
-    set_gauge "Level of last inbox" "inbox_level" Int32.to_float
+    set_gauge ~help:"Level of last inbox" ~name:"inbox_level" Int32.to_float
 
-  let internal_messages_number =
-    v_gauge
+  let set_internal_messages_number =
+    set_gauge
       ~help:"Number of internal messages in inbox"
-      "inbox_internal_messages_number"
+      ~name:"inbox_internal_messages_number"
+      Fun.id
 
-  let external_messages_number =
-    v_gauge
+  let set_external_messages_number =
+    set_gauge
       ~help:"Number of external messages in inbox"
-      "inbox_external_messages_number"
+      ~name:"inbox_external_messages_number"
+      Fun.id
 
   let set_messages ~is_internal l =
     let internal, external_ =
@@ -270,93 +286,117 @@ module Inbox = struct
         (0., 0.)
         l
     in
-    Gauge.set internal_messages_number internal ;
-    Gauge.set external_messages_number external_
+    set_internal_messages_number internal ;
+    set_external_messages_number external_
 
   let set_process_time =
     set_gauge
-      "The time the rollup node spent processing the head"
-      "inbox_process_time"
+      ~help:"The time the rollup node spent processing the head"
+      ~name:"inbox_process_time"
       Ptime.Span.to_float_s
 
   let set_fetch_time =
     set_gauge
-      "The time the rollup node spent fetching the inbox"
-      "inbox_fetch_time"
+      ~help:"The time the rollup node spent fetching the inbox"
+      ~name:"inbox_fetch_time"
       Ptime.Span.to_float_s
 
   let set_total_time =
     set_gauge
-      "The total time the rollup node spent handling the inbox"
-      "inbox_total_time"
+      ~help:"The total time the rollup node spent handling the inbox"
+      ~name:"inbox_total_time"
       Ptime.Span.to_float_s
 end
 
 module GC = struct
   let set_process_time =
-    set_gauge "GC processing time" "gc_process_time" Ptime.Span.to_float_s
+    set_gauge
+      ~help:"GC processing time"
+      ~name:"gc_process_time"
+      Ptime.Span.to_float_s
 
   let set_oldest_available_level =
     set_gauge
-      "Oldest Available Level after GC"
-      "gc_oldest_available_level"
+      ~help:"Oldest Available Level after GC"
+      ~name:"gc_oldest_available_level"
       Int32.to_float
 end
 
 module Batcher = struct
   let set_get_time =
-    set_gauge "Time to fetch batches" "batcher_get_time" Ptime.Span.to_float_s
+    set_gauge
+      ~help:"Time to fetch batches"
+      ~name:"batcher_get_time"
+      Ptime.Span.to_float_s
 
   let set_inject_time =
     set_gauge
-      "Time to inject batches"
-      "batcher_inject_time"
+      ~help:"Time to inject batches"
+      ~name:"batcher_inject_time"
       Ptime.Span.to_float_s
 
   let set_messages_queue_size =
     set_gauge
-      "Batcher message queue size"
-      "batcher_message_queue_size"
+      ~help:"Batcher message queue size"
+      ~name:"batcher_message_queue_size"
       Int.to_float
 
   let set_messages_size =
     set_gauge
-      "Batcher messages size in batches"
-      "batcher_messages_size"
+      ~name:"Batcher messages size in batches"
+      ~help:"batcher_messages_size"
       Int.to_float
 
   let set_batches_size =
-    set_gauge "Batcher batches sent" "batcher_batches_size" Int.to_float
+    set_gauge
+      ~help:"Batcher batches sent"
+      ~name:"batcher_batches_size"
+      Int.to_float
 
   let set_last_batch_level =
-    set_gauge "Last batch level" "batcher_last_batch_level" Int32.to_float
+    set_gauge
+      ~help:"Last batch level"
+      ~name:"batcher_last_batch_level"
+      Int32.to_float
 
   let set_last_batch_time =
-    set_gauge "Last batch time" "batcher_last_batch_time" Ptime.to_float_s
+    set_gauge
+      ~help:"Last batch time"
+      ~name:"batcher_last_batch_time"
+      Ptime.to_float_s
 end
 
 module DAL_batcher = struct
   let set_dal_batcher_queue_length =
     set_gauge
-      "Number of messages waiting for publication on the DAL"
-      "dal_batcher_queue_length"
+      ~help:"Number of messages waiting for publication on the DAL"
+      ~name:"dal_batcher_queue_length"
       Int.to_float
 
   let set_dal_injections_queue_length =
     set_gauge
-      "Number of recently published DAL slots, who have not yet been forgotten"
-      "dal_injections_queue_length"
+      ~help:
+        "Number of recently published DAL slots, who have not yet been \
+         forgotten"
+      ~name:"dal_injections_queue_length"
       Int.to_float
 end
 
 module Performance = struct
-  let virtual_ = v_gauge ~help:"Size Memory Stats" "performance_virtual"
+  let set_virtual =
+    set_gauge ~help:"Size Memory Stats" ~name:"performance_virtual" Fun.id
 
-  let resident = v_gauge ~help:"Resident Memory Stats" "performance_resident"
+  let set_resident =
+    set_gauge ~help:"Resident Memory Stats" ~name:"performance_resident" Fun.id
 
-  let memp = v_gauge ~help:"Memory Percentage" "performance_mem_percentage"
+  let set_memp =
+    set_gauge
+      ~help:"Memory Percentage"
+      ~name:"performance_mem_percentage"
+      Fun.id
 
-  let cpu = v_gauge ~help:"CPU Percentage" "performance_cpu_percentage"
+  let set_cpu =
+    set_gauge ~help:"CPU Percentage" ~name:"performance_cpu_percentage" Fun.id
 
   let get_ps pid =
     Lwt.catch
@@ -393,10 +433,10 @@ module Performance = struct
     Option.iter
       (fun (cpu_percent, mem_percent, virt, res) ->
         (* ps results are in kB, we show them as GB *)
-        Gauge.set virtual_ (float virt /. (1024. *. 1024.)) ;
-        Gauge.set resident (float res /. (1024. *. 1024.)) ;
-        Gauge.set cpu cpu_percent ;
-        Gauge.set memp mem_percent)
+        set_virtual (float virt /. (1024. *. 1024.)) ;
+        set_resident (float res /. (1024. *. 1024.)) ;
+        set_cpu cpu_percent ;
+        set_memp mem_percent)
       stats
 
   let directory_size path =
@@ -414,15 +454,23 @@ module Performance = struct
         | h :: _ -> Int64.of_string_opt h)
       (function _exn -> Lwt.return None)
 
-  let storage = v_gauge ~help:"Storage Disk Usage" "performance_storage"
+  (* du results are in kB, we show them as GB *)
+  let kB_as_GB s = Int64.to_float s /. (1024. *. 1024.)
 
-  let context = v_gauge ~help:"Context Disk Usage" "performance_context"
+  let set_storage =
+    set_gauge ~help:"Storage Disk Usage" ~name:"performance_storage" kB_as_GB
 
-  let logs = v_gauge ~help:"Logs Disk Usage" "performance_logs"
+  let set_context =
+    set_gauge ~help:"Context Disk Usage" ~name:"performance_context" kB_as_GB
 
-  let data = v_gauge ~help:"Data Disk Usage" "performance_data"
+  let set_logs =
+    set_gauge ~help:"Logs Disk Usage" ~name:"performance_logs" kB_as_GB
 
-  let wasm = v_gauge ~help:"Wasm Disk Usage" "performance_wasm"
+  let set_data =
+    set_gauge ~help:"Data Disk Usage" ~name:"performance_data" kB_as_GB
+
+  let set_wasm =
+    set_gauge ~help:"Wasm Disk Usage" ~name:"performance_wasm" kB_as_GB
 
   let set_disk_usage_stats data_dir =
     let open Lwt_syntax in
@@ -441,21 +489,24 @@ module Performance = struct
         0L
         [storage_size; context_size; daily_logs_size; preimages_size]
     in
-    (* du results are in kB, we show them as GB *)
-    let aux gauge s =
-      Gauge.set gauge @@ (Int64.to_float s /. (1024. *. 1024.))
-    in
-    Option.iter (aux storage) storage_size ;
-    Option.iter (aux context) context_size ;
-    Option.iter (aux logs) daily_logs_size ;
-    Option.iter (aux wasm) preimages_size ;
-    aux data total_size ;
+    Option.iter set_storage storage_size ;
+    Option.iter set_context context_size ;
+    Option.iter set_logs daily_logs_size ;
+    Option.iter set_wasm preimages_size ;
+    set_data total_size ;
     return_unit
 
-  let file_descriptors =
-    v_gauge ~help:"Open file descriptors" "performance_file_descriptors"
+  let set_file_descriptors =
+    set_gauge
+      ~help:"Open file descriptors"
+      ~name:"performance_file_descriptors"
+      Float.of_int
 
-  let connections = v_gauge ~help:"Open connections" "performance_connections"
+  let set_connections =
+    set_gauge
+      ~help:"Open connections"
+      ~name:"performance_connections"
+      Float.of_int
 
   let get_file_descriptors pid =
     Lwt.catch
@@ -489,8 +540,8 @@ module Performance = struct
     let+ r = get_file_descriptors pid in
     Option.iter
       (fun (fd, conn) ->
-        Gauge.set file_descriptors @@ Float.of_int fd ;
-        Gauge.set connections @@ Float.of_int conn)
+        set_file_descriptors fd ;
+        set_connections conn)
       r
 
   let set_stats data_dir =
