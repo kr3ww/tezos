@@ -331,6 +331,7 @@ pub struct EvmHandler<'a, Host: Runtime> {
 }
 
 #[allow(clippy::too_many_arguments)]
+#[allow(dead_code)]
 fn trace<Host: Runtime>(
     host: &mut Host,
     tracer_input: &Option<TracerInput>,
@@ -771,13 +772,13 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
             // level. At the end of each step if the kernel takes more than the
             // allocated ticks the transaction is marked as failed.
             let opcode = runtime.machine().inspect().map(|p| p.0);
-            let program_counter = runtime.machine().trace_position();
-            let gas_remaining = self.gas_remaining();
-            let return_value = runtime.machine().return_value();
-            let depth = self.transaction_data.len();
-            let stack = runtime.machine().stack().data().to_owned();
-            let memory = runtime.machine().memory().data()[..].to_vec();
-            let storage = self.storage_state.clone();
+            // let program_counter = runtime.machine().trace_position();
+            // let gas_remaining = self.gas_remaining();
+            // let return_value = runtime.machine().return_value();
+            // let depth = self.transaction_data.len();
+            // let stack = runtime.machine().stack().data().to_owned();
+            // let memory = runtime.machine().memory().data()[..].to_vec();
+            // let storage = self.storage_state.clone();
 
             #[cfg(feature = "benchmark-opcodes")]
             if let Some(opcode) = opcode {
@@ -803,20 +804,20 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
                 benchmarks::end_opcode_section(self.host, gas_cost, &step_result);
             };
 
-            trace(
-                self.host,
-                &self.tracer,
-                return_value,
-                program_counter,
-                opcode,
-                gas_remaining,
-                gas_cost,
-                depth,
-                &step_result,
-                stack,
-                memory,
-                storage,
-            )?;
+            // trace(
+            //     self.host,
+            //     &self.tracer,
+            //     return_value,
+            //     program_counter,
+            //     opcode,
+            //     gas_remaining,
+            //     gas_cost,
+            //     depth,
+            //     &step_result,
+            //     stack,
+            //     memory,
+            //     storage,
+            // )?;
 
             match step_result {
                 Ok(()) => (),
