@@ -138,12 +138,6 @@ module Node_metrics_command = struct
   let dump_metrics () =
     let open Prometheus in
     let open Lwt_syntax in
-    let metric_type_to_string = function
-      | Counter -> "Counter"
-      | Gauge -> "Gauge"
-      | Summary -> "Summary"
-      | Histogram -> "Histogram"
-    in
     let pp_label_names fmt =
       Format.pp_print_list
         ~pp_sep:(fun fmt () -> Format.fprintf fmt ";")

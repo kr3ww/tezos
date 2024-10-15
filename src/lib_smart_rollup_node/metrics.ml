@@ -106,12 +106,6 @@ let metrics_serve metrics_addr =
       return_unit
   | None -> return_unit
 
-let metric_type_to_string = function
-  | Counter -> "Counter"
-  | Gauge -> "Gauge"
-  | Summary -> "Summary"
-  | Histogram -> "Histogram"
-
 let pp_label_names fmt =
   Format.pp_print_list
     ~pp_sep:(fun fmt () -> Format.fprintf fmt ";")

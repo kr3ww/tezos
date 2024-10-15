@@ -12,6 +12,8 @@
 
 type metric_type = Counter | Gauge | Summary | Histogram
 
+val metric_type_to_string : metric_type -> string
+
 (** A string that meets some additional requirements. *)
 module type NAME = sig
   type t = private string
@@ -172,15 +174,15 @@ module Gauge : sig
 
   val inc_one : t -> unit
 
-  (** [inc t v] increases the current value of the guage by [v]. *)
+  (** [inc t v] increases the current value of the gauge by [v]. *)
   val inc : t -> float -> unit
 
   val dec_one : t -> unit
 
-  (** [dec t v] decreases the current value of the guage by [v]. *)
+  (** [dec t v] decreases the current value of the gauge by [v]. *)
   val dec : t -> float -> unit
 
-  (** [set t v] sets the current value of the guage to [v]. *)
+  (** [set t v] sets the current value of the gauge to [v]. *)
   val set : t -> float -> unit
 
   (** [track_inprogress t f] increases the value of the gauge by one while [f ()] is running. *)

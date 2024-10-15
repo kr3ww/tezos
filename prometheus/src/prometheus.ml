@@ -54,6 +54,12 @@ end
 
 type metric_type = Counter | Gauge | Summary | Histogram
 
+let metric_type_to_string = function
+  | Counter -> "Counter"
+  | Gauge -> "Gauge"
+  | Summary -> "Summary"
+  | Histogram -> "Histogram"
+
 module LabelSet = struct
   type t = string list
 

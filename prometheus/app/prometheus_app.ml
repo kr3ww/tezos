@@ -14,11 +14,8 @@ module TextFormat_0_0_4 = struct
     | "\"" -> "\\\""
     | x -> failf "Unexpected match %S" x
 
-  let output_metric_type f = function
-    | Counter -> Fmt.string f "counter"
-    | Gauge -> Fmt.string f "gauge"
-    | Summary -> Fmt.string f "summary"
-    | Histogram -> Fmt.string f "histogram"
+  let output_metric_type f metric_type =
+    Fmt.string f (metric_type_to_string metric_type)
 
   let output_unquoted f s =
     Fmt.string f @@ Re.replace re_unquoted_escapes ~f:quote s
