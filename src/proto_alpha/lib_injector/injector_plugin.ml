@@ -154,6 +154,12 @@ module Proto_client = struct
     match op_result with
     | Preattestation_result _ -> Successful
     | Attestation_result _ -> Successful
+    | Attestation_aggregate_result _ ->
+        Unsuccessful
+          (Failed
+             Environment.(
+               wrap_tztrace @@ Error_monad.trace_of_error
+               @@ Validate_errors.Consensus.(Aggregate_disabled)))
     | Seed_nonce_revelation_result _ -> Successful
     | Vdf_revelation_result _ -> Successful
     | Double_attestation_evidence_result _ -> Successful
