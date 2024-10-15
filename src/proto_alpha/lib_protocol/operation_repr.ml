@@ -1177,6 +1177,58 @@ module Encoding = struct
                        ]))
                (varopt "signature" Signature.encoding)))
 
+  let consensus_aggregate_encoding =
+    let open Data_encoding in
+    conv
+      (fun ({level; round; block_payload_hash} : consensus_aggregate_content) ->
+        (level, round, block_payload_hash))
+      (fun (level, round, block_payload_hash) : consensus_aggregate_content ->
+        {level; round; block_payload_hash})
+      (obj3
+         (req "level" Raw_level_repr.encoding)
+         (req "round" Round_repr.encoding)
+         (req "block_payload_hash" Block_payload_hash.encoding))
+
+  let attestation_aggregate_encoding =
+    obj2
+      (req "proposal" consensus_aggregate_encoding)
+      (req
+         "committee"
+         (list (tup2 Slot_repr.encoding (option dal_content_encoding))))
+
+  let attestation_aggregate_encoding_proj
+      (Attestation_aggregate {proposal; committee}) =
+    ( proposal,
+      (List.map (fun (slot, dal_content) ->
+           ( slot,
+             Option.bind dal_content (fun dal_content ->
+                 Some dal_content.attestation) )))
+        committee )
+
+  let attestation_aggregate_encoding_inj (proposal, committee) =
+    let committee =
+      List.map
+        (fun (slot, dal_attestation_opt) ->
+          ( slot,
+            Option.bind dal_attestation_opt (fun dal_attestation ->
+                Some {attestation = dal_attestation}) ))
+        committee
+    in
+    Attestation_aggregate {proposal; committee}
+
+  let attestation_aggregate_case =
+    Case
+      {
+        tag = 24;
+        name = "attestation_aggregate";
+        encoding = attestation_aggregate_encoding;
+        select =
+          (function
+          | Contents (Attestation_aggregate _ as op) -> Some op | _ -> None);
+        proj = attestation_aggregate_encoding_proj;
+        inj = attestation_aggregate_encoding_inj;
+      }
+
   let seed_nonce_revelation_case =
     Case
       {
@@ -1484,6 +1536,7 @@ module Encoding = struct
     [
       PCase preattestation_case;
       PCase attestation_case;
+      PCase attestation_aggregate_case;
       PCase attestation_with_dal_case;
       PCase double_preattestation_evidence_case;
       PCase double_attestation_evidence_case;
