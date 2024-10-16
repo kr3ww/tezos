@@ -887,6 +887,12 @@ type 'kind contents_result =
       consensus_power : int;
     }
       -> Kind.attestation contents_result
+  | Attestation_aggregate_result : {
+      balance_updates : Receipt.balance_updates;
+      committee : Consensus_key.t list;
+      consensus_power : int;
+    }
+      -> Kind.attestation_aggregate contents_result
   | Seed_nonce_revelation_result :
       Receipt.balance_updates
       -> Kind.seed_nonce_revelation contents_result
@@ -1372,6 +1378,7 @@ module Encoding = struct
                        {op with operation_result = Failed (kind, errs)}))
           | Contents_result (Preattestation_result _) -> None
           | Contents_result (Attestation_result _) -> None
+          | Contents_result (Attestation_aggregate_result _) -> None
           | Contents_result Ballot_result -> None
           | Contents_result (Seed_nonce_revelation_result _) -> None
           | Contents_result (Vdf_revelation_result _) -> None
@@ -1827,6 +1834,8 @@ let kind_equal :
   | Attestation _, _ -> None
   | Preattestation _, Preattestation_result _ -> Some Eq
   | Preattestation _, _ -> None
+  | Attestation_aggregate _, Attestation_aggregate_result _ -> Some Eq
+  | Attestation_aggregate _, _ -> None
   | Seed_nonce_revelation _, Seed_nonce_revelation_result _ -> Some Eq
   | Seed_nonce_revelation _, _ -> None
   | Vdf_revelation _, Vdf_revelation_result _ -> Some Eq
