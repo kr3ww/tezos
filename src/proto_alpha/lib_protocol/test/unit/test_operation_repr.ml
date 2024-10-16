@@ -49,7 +49,6 @@ module Test_operation_repr = struct
           operation = Obj.magic 0;
           gas_limit = Obj.magic 0;
           storage_limit = Obj.magic 0;
-          counter = Obj.magic 0;
           source = Obj.magic 0;
         }
     in
@@ -67,7 +66,6 @@ module Test_operation_repr = struct
           operation = Obj.magic 0;
           gas_limit = Obj.magic 0;
           storage_limit = Obj.magic 0;
-          counter = Obj.magic 0;
           source = Obj.magic 0;
         }
     in
@@ -78,7 +76,6 @@ module Test_operation_repr = struct
           operation = Obj.magic 0;
           gas_limit = Obj.magic 0;
           storage_limit = Obj.magic 0;
-          counter = Obj.magic 0;
           source = Obj.magic 0;
         }
     in

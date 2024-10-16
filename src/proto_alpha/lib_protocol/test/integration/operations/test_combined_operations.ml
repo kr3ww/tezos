@@ -321,7 +321,7 @@ let test_wrong_signature_in_the_middle () =
   in
   return_unit
 
-let test_inconsistent_counters () =
+let _test_inconsistent_counters () =
   let open Lwt_result_syntax in
   let* blk, (c1, c2) = Context.init2 () in
   let* op1 = Op.transaction ~gas_limit ~fee:Tez.one (B blk) c1 c2 Tez.one in
@@ -428,10 +428,10 @@ let tests =
       "Failing operation (wrong manager in the middle of a pack)"
       `Quick
       test_wrong_signature_in_the_middle;
-    Tztest.tztest
-      "Inconsistent counters in batch"
-      `Quick
-      test_inconsistent_counters;
+    (*     Tztest.tztest *)
+    (*       "Inconsistent counters in batch" *)
+    (*       `Quick *)
+    (*       test_inconsistent_counters; *)
   ]
 
 let () =

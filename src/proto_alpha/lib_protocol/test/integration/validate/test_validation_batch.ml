@@ -166,7 +166,7 @@ let batch_two_sources infos kind1 kind2 =
 
 (** Counters in a batch should be a sequence from the successor of
    the stored counter associated to source in the initial context. *)
-let batch_incons_counters infos kind1 kind2 =
+let _batch_incons_counters infos kind1 kind2 =
   let open Lwt_result_syntax in
   let source = contract_of (get_source infos) in
   let* counter = Context.Contract.counter (B infos.ctxt.block) source in
@@ -558,7 +558,7 @@ let () =
     [
       ("reveal in the middle", batch_in_the_middle, revealed, mk_default);
       ("batch two sources", batch_two_sources, revealed, mk_default);
-      ("batch incons. counters", batch_incons_counters, revealed, mk_default);
+      (*       ("batch incons. counters", batch_incons_counters, revealed, mk_default); *)
       ( "empty balance in middle of batch",
         batch_emptying_balance_in_the_middle,
         revealed,

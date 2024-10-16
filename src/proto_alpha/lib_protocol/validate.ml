@@ -1843,13 +1843,13 @@ module Manager = struct
           (Inconsistent_sources {expected_source; source}))
       expected_source
 
-  let check_counter ~previous_counter ~counter ~source =
-    Option.iter_e
-      (fun previous_counter ->
-        error_unless
-          Manager_counter.(succ previous_counter = counter)
-          (Inconsistent_counters {source; previous_counter; counter}))
-      previous_counter
+  (*   let check_counter ~previous_counter ~counter ~source = *)
+  (*     Option.iter_e *)
+  (*       (fun previous_counter -> *)
+  (*         error_unless *)
+  (*           Manager_counter.(succ previous_counter = counter) *)
+  (*           (Inconsistent_counters {source; previous_counter; counter})) *)
+  (*       previous_counter *)
 
   (** Used in [check_consistency] below. *)
   type consistency_state = {
@@ -1898,14 +1898,14 @@ module Manager = struct
   let check_consistency batch =
     let open Result_syntax in
     let initial_state = {source = None; previous_counter = None} in
-    let check_elt {source = expected_source; previous_counter}
-        (Elt (Manager_operation {source; counter; operation; _})) =
+    let check_elt {source = expected_source; previous_counter = _}
+        (Elt (Manager_operation {source; operation; _})) =
       (* Checks an individual operation of the batch. Relies on the
          given {!consistency_state} (see the type definition for
          invariants), and returns the appropriate {!consistency_state}
          for the next operation in the batch. *)
       let* () = check_source ~expected_source ~source in
-      let* () = check_counter ~previous_counter ~counter ~source in
+      (*       let* () = check_counter ~previous_counter ~counter ~source in *)
       let* () =
         match operation with
         | Reveal _ -> (
@@ -1920,7 +1920,7 @@ module Manager = struct
             | Some _ -> tzfail Incorrect_reveal_position)
         | _ -> return_unit
       in
-      return {source = Some source; previous_counter = Some counter}
+      return {source = Some source; previous_counter = None}
     in
     batch_fold_left_e ~f:check_elt ~init:initial_state ~batch
 
@@ -1946,14 +1946,14 @@ module Manager = struct
       (contents_list : kind Kind.manager contents_list) =
     let open Lwt_result_syntax in
     let*? (_ : consistency_state) = check_consistency contents_list in
-    let source, first_counter =
+    let source (* ,first_counter *) =
       match contents_list with
-      | Single (Manager_operation {source; counter; _})
-      | Cons (Manager_operation {source; counter; _}, _) ->
-          (source, counter)
+      | Single (Manager_operation {source; _})
+      | Cons (Manager_operation {source; _}, _) ->
+          source (* , counter *)
     in
     let* balance = Contract.check_allocated_and_get_balance vi.ctxt source in
-    let* () = Contract.check_counter_increment vi.ctxt source first_counter in
+    (*     let* () = Contract.check_counter_increment vi.ctxt source first_counter in *)
     let revealed_key =
       match contents_list with
       | Single (Manager_operation {operation = Reveal pk; _})
@@ -2052,14 +2052,7 @@ module Manager = struct
       (contents : kind Kind.manager contents) remaining_gas vi =
     let open Result_syntax in
     let (Manager_operation
-          {
-            source;
-            fee = _;
-            counter = _;
-            operation;
-            gas_limit = _;
-            storage_limit = _;
-          }) =
+          {source; fee = _; operation; gas_limit = _; storage_limit = _}) =
       contents
     in
     match operation with
@@ -2107,7 +2100,7 @@ module Manager = struct
       remaining_block_gas =
     let open Lwt_result_syntax in
     let (Manager_operation
-          {source; fee; counter = _; operation = _; gas_limit; storage_limit}) =
+          {source; fee; operation = _; gas_limit; storage_limit}) =
       contents
     in
     let*? () = check_gas_limit vi ~gas_limit in

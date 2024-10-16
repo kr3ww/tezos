@@ -13,7 +13,6 @@ This sequence of operations was run:
   Manager signed operations:
     From: [PUBLIC_KEY_HASH]
     Fee to the baker: ꜩ0.000455
-    Expected counter: 1
     Gas limit: 713
     Storage limit: 431 bytes
     Balance updates:
@@ -73,7 +72,6 @@ This sequence of operations was run:
   Manager signed operations:
     From: [PUBLIC_KEY_HASH]
     Fee to the baker: ꜩ0.00049
-    Expected counter: 2
     Gas limit: 1957
     Storage limit: 86 bytes
     Balance updates:
@@ -97,7 +95,7 @@ This sequence of operations was run:
           Amount: ꜩ0.000001
           From: [CONTRACT_HASH]
           To: [PUBLIC_KEY_HASH]
-          Parameter: (Ticket 0x017c8454eff9ad796cd8baba365d2592ad1b60efb100 string "Ticket" 1)
+          Parameter: (Ticket 0x0107545933bc00068d5c52b44c583988442ec0cb3700 string "Ticket" 1)
           This transaction was successfully applied
           Consumed gas: 100.398
           Balance updates:

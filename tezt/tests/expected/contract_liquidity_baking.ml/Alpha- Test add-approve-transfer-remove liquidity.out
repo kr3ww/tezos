@@ -14,16 +14,15 @@ Node is bootstrapped.
 Estimated gas: 2375.517 units (will add 100 for safety)
 Estimated storage: 71 bytes added (will add 20 for safety)
 Operation successfully injected in the node.
-Operation hash is 'opNV92qwY7YfY6exkBrJqnJyotKXFbxHdXEk7xNQFNsPRQ7TEjF'
+Operation hash is 'ooYT3zekdcC1b5VAcLDki4GDsGvFYBNhcKedobVPYbxx7maabfy'
 NOT waiting for the operation to be included.
 Use command
-  octez-client wait for opNV92qwY7YfY6exkBrJqnJyotKXFbxHdXEk7xNQFNsPRQ7TEjF to be included --confirmations 1 --branch BLockGenesisGenesisGenesisGenesisGenesisCCCCCeZiLHU
+  octez-client wait for ooYT3zekdcC1b5VAcLDki4GDsGvFYBNhcKedobVPYbxx7maabfy to be included --confirmations 1 --branch BLockGenesisGenesisGenesisGenesisGenesisCCCCCeZiLHU
 and/or an external block explorer to make sure that it has been included.
 This sequence of operations was run:
   Manager signed operations:
     From: tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx
     Fee to the baker: ꜩ0.00056
-    Expected counter: 1
     Gas limit: 2476
     Storage limit: 91 bytes
     Balance updates:
@@ -53,16 +52,15 @@ Node is bootstrapped.
 Estimated gas: 2377.220 units (will add 100 for safety)
 Estimated storage: 71 bytes added (will add 20 for safety)
 Operation successfully injected in the node.
-Operation hash is 'op968yui6vHCCztECXMB24FEWbMUHed9jQkXbhL5WGM8wXJw96Q'
+Operation hash is 'onwVR9PRxuUNGQFu2SuKVxXdzB4NT6JCs9kWZuqPM3UMB2wKpGj'
 NOT waiting for the operation to be included.
 Use command
-  octez-client wait for op968yui6vHCCztECXMB24FEWbMUHed9jQkXbhL5WGM8wXJw96Q to be included --confirmations 1 --branch BLockGenesisGenesisGenesisGenesisGenesisCCCCCeZiLHU
+  octez-client wait for onwVR9PRxuUNGQFu2SuKVxXdzB4NT6JCs9kWZuqPM3UMB2wKpGj to be included --confirmations 1 --branch BLockGenesisGenesisGenesisGenesisGenesisCCCCCeZiLHU
 and/or an external block explorer to make sure that it has been included.
 This sequence of operations was run:
   Manager signed operations:
     From: tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx
     Fee to the baker: ꜩ0.000558
-    Expected counter: 2
     Gas limit: 2478
     Storage limit: 91 bytes
     Balance updates:
@@ -93,16 +91,15 @@ Node is bootstrapped.
 Estimated gas: 2377.220 units (will add 100 for safety)
 Estimated storage: 71 bytes added (will add 20 for safety)
 Operation successfully injected in the node.
-Operation hash is 'op8vSFsuf9xDtpELfAXrAD31oBWvx4kvW2QWoEBUKqsiADKYgZB'
+Operation hash is 'oo7DJARzWy9uwjAKYQvkMsDduizE7xFBfuKL4wvmSEKcfGTFgf8'
 NOT waiting for the operation to be included.
 Use command
-  octez-client wait for op8vSFsuf9xDtpELfAXrAD31oBWvx4kvW2QWoEBUKqsiADKYgZB to be included --confirmations 1 --branch BLockGenesisGenesisGenesisGenesisGenesisCCCCCeZiLHU
+  octez-client wait for oo7DJARzWy9uwjAKYQvkMsDduizE7xFBfuKL4wvmSEKcfGTFgf8 to be included --confirmations 1 --branch BLockGenesisGenesisGenesisGenesisGenesisCCCCCeZiLHU
 and/or an external block explorer to make sure that it has been included.
 This sequence of operations was run:
   Manager signed operations:
     From: tz1gjaF81ZRRvdzjobyfVNsAeSC6PScjfQwN
     Fee to the baker: ꜩ0.000558
-    Expected counter: 1
     Gas limit: 2478
     Storage limit: 91 bytes
     Balance updates:
@@ -133,16 +130,15 @@ Node is bootstrapped.
 Estimated gas: 2377.220 units (will add 100 for safety)
 Estimated storage: 71 bytes added (will add 20 for safety)
 Operation successfully injected in the node.
-Operation hash is 'opG2xrHRo7XfsfQ6ury6ArfyEJ7SbyhGtpuMS5nTuqjV78pJbh8'
+Operation hash is 'onnHLRzfE8zTpEKScKemAPsaKocNzCciidzb1E98V8uix6Qw1um'
 NOT waiting for the operation to be included.
 Use command
-  octez-client wait for opG2xrHRo7XfsfQ6ury6ArfyEJ7SbyhGtpuMS5nTuqjV78pJbh8 to be included --confirmations 1 --branch BLockGenesisGenesisGenesisGenesisGenesisCCCCCeZiLHU
+  octez-client wait for onnHLRzfE8zTpEKScKemAPsaKocNzCciidzb1E98V8uix6Qw1um to be included --confirmations 1 --branch BLockGenesisGenesisGenesisGenesisGenesisCCCCCeZiLHU
 and/or an external block explorer to make sure that it has been included.
 This sequence of operations was run:
   Manager signed operations:
     From: tz1faswCTDciRzE4oJ9jn2Vm2dvjeyA9fUzU
     Fee to the baker: ꜩ0.000558
-    Expected counter: 1
     Gas limit: 2478
     Storage limit: 91 bytes
     Balance updates:
@@ -173,16 +169,15 @@ Node is bootstrapped.
 Estimated gas: 9497.488 units (will add 100 for safety)
 Estimated storage: 147 bytes added (will add 20 for safety)
 Operation successfully injected in the node.
-Operation hash is 'onsvTjspvs6n3R9fbuQ1ZDvzEibrTJyZaxvrn4hwAEz135CrT5k'
+Operation hash is 'op8nVUvyq9VWwCS7gv83Yo8my3NNXXLSG7hiZx3DgnP9nukdcbq'
 NOT waiting for the operation to be included.
 Use command
-  octez-client wait for onsvTjspvs6n3R9fbuQ1ZDvzEibrTJyZaxvrn4hwAEz135CrT5k to be included --confirmations 1 --branch BLockGenesisGenesisGenesisGenesisGenesisCCCCCeZiLHU
+  octez-client wait for op8nVUvyq9VWwCS7gv83Yo8my3NNXXLSG7hiZx3DgnP9nukdcbq to be included --confirmations 1 --branch BLockGenesisGenesisGenesisGenesisGenesisCCCCCeZiLHU
 and/or an external block explorer to make sure that it has been included.
 This sequence of operations was run:
   Manager signed operations:
     From: tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx
     Fee to the baker: ꜩ0.001315
-    Expected counter: 3
     Gas limit: 9598
     Storage limit: 167 bytes
     Balance updates:
@@ -255,16 +250,15 @@ Node is bootstrapped.
 Estimated gas: 2376.999 units (will add 100 for safety)
 Estimated storage: 68 bytes added (will add 20 for safety)
 Operation successfully injected in the node.
-Operation hash is 'ootV3zW3k66DvpHiUBoAVhb5dvGaFXD1vFcjNiHvLTJhpSTvk41'
+Operation hash is 'oosAf7bSr9LV2oopGQXfDTL28Xq7r1E8royQPfZ99UVmYPtP5he'
 NOT waiting for the operation to be included.
 Use command
-  octez-client wait for ootV3zW3k66DvpHiUBoAVhb5dvGaFXD1vFcjNiHvLTJhpSTvk41 to be included --confirmations 1 --branch BLockGenesisGenesisGenesisGenesisGenesisCCCCCeZiLHU
+  octez-client wait for oosAf7bSr9LV2oopGQXfDTL28Xq7r1E8royQPfZ99UVmYPtP5he to be included --confirmations 1 --branch BLockGenesisGenesisGenesisGenesisGenesisCCCCCeZiLHU
 and/or an external block explorer to make sure that it has been included.
 This sequence of operations was run:
   Manager signed operations:
     From: tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx
     Fee to the baker: ꜩ0.000555
-    Expected counter: 4
     Gas limit: 2477
     Storage limit: 88 bytes
     Balance updates:
@@ -295,16 +289,15 @@ Node is bootstrapped.
 Estimated gas: 3741.852 units (will add 100 for safety)
 Estimated storage: no bytes added
 Operation successfully injected in the node.
-Operation hash is 'oo8sACXKDiJJ27gt8kko7jDvywwUS3oLr8ZVEPJ2Kz8HtkQMBya'
+Operation hash is 'oostJkdmFJ3myZUkcEMrCh4FcJm577c3jeZ1frr5uyeZJebtmjt'
 NOT waiting for the operation to be included.
 Use command
-  octez-client wait for oo8sACXKDiJJ27gt8kko7jDvywwUS3oLr8ZVEPJ2Kz8HtkQMBya to be included --confirmations 1 --branch BLockGenesisGenesisGenesisGenesisGenesisCCCCCeZiLHU
+  octez-client wait for oostJkdmFJ3myZUkcEMrCh4FcJm577c3jeZ1frr5uyeZJebtmjt to be included --confirmations 1 --branch BLockGenesisGenesisGenesisGenesisGenesisCCCCCeZiLHU
 and/or an external block explorer to make sure that it has been included.
 This sequence of operations was run:
   Manager signed operations:
     From: tz1gjaF81ZRRvdzjobyfVNsAeSC6PScjfQwN
     Fee to the baker: ꜩ0.000742
-    Expected counter: 2
     Gas limit: 3842
     Storage limit: 0 bytes
     Balance updates:
@@ -335,16 +328,15 @@ Node is bootstrapped.
 Estimated gas: 9102.578 units (will add 100 for safety)
 Estimated storage: 67 bytes added (will add 20 for safety)
 Operation successfully injected in the node.
-Operation hash is 'oocZ2DJUHkYB3mFFwk3enBtC39BKNEu6pvyLC7dwnsa6NiDUbJA'
+Operation hash is 'oosE3Es4pyoXLeJ53MvvvGCpvrm5J4geX8rEaZjmymVB9Xi54qZ'
 NOT waiting for the operation to be included.
 Use command
-  octez-client wait for oocZ2DJUHkYB3mFFwk3enBtC39BKNEu6pvyLC7dwnsa6NiDUbJA to be included --confirmations 1 --branch BLockGenesisGenesisGenesisGenesisGenesisCCCCCeZiLHU
+  octez-client wait for oosE3Es4pyoXLeJ53MvvvGCpvrm5J4geX8rEaZjmymVB9Xi54qZ to be included --confirmations 1 --branch BLockGenesisGenesisGenesisGenesisGenesisCCCCCeZiLHU
 and/or an external block explorer to make sure that it has been included.
 This sequence of operations was run:
   Manager signed operations:
     From: tz1gjaF81ZRRvdzjobyfVNsAeSC6PScjfQwN
     Fee to the baker: ꜩ0.001273
-    Expected counter: 3
     Gas limit: 9203
     Storage limit: 87 bytes
     Balance updates:

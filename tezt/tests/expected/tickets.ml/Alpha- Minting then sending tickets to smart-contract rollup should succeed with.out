@@ -13,7 +13,6 @@ This sequence of operations was run:
   Manager signed operations:
     From: [PUBLIC_KEY_HASH]
     Fee to the baker: ꜩ0.000584
-    Expected counter: 3
     Gas limit: 2884
     Storage limit: 152 bytes
     Balance updates:
@@ -37,8 +36,8 @@ This sequence of operations was run:
           Amount: ꜩ0
           From: [CONTRACT_HASH]
           To: [SMART_ROLLUP_HASH]
-          Parameter: { Ticket 0x01f6719dc3bd86b5c531d6551553c467a31a54717800 string "Ticket2" 1 ;
-                       Ticket 0x01f6719dc3bd86b5c531d6551553c467a31a54717800 string "Ticket" 1 }
+          Parameter: { Ticket 0x012d7b5e1f3675612e48913123ad02131475da2e7c00 string "Ticket2" 1 ;
+                       Ticket 0x012d7b5e1f3675612e48913123ad02131475da2e7c00 string "Ticket" 1 }
           This transaction was successfully applied
           Consumed gas: 109.950
           Ticket updates:

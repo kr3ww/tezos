@@ -147,7 +147,7 @@ let high_counter_diagnostic (infos : infos) op =
   in
   validate_ko_diagnostic infos op expect_failure
 
-let test_high_counter infos kind =
+let _test_high_counter infos kind =
   let open Lwt_result_syntax in
   let* op =
     select_op
@@ -181,7 +181,7 @@ let low_counter_diagnostic (infos : infos) op =
   in
   validate_ko_diagnostic infos op expect_failure
 
-let test_low_counter infos kind =
+let _test_low_counter infos kind =
   let open Lwt_result_syntax in
   let* current_counter =
     Context.Contract.counter
@@ -584,8 +584,8 @@ let () =
       ("gas limit too low", test_low_gas_limit, gas_consum, mk_default);
       ("gas limit too high", test_high_gas_limit, all, mk_default);
       ("storage limit too high", test_high_storage_limit, all, mk_default);
-      ("counter too high", test_high_counter, all, mk_default);
-      ("counter too low", test_low_counter, all, mk_default);
+      (*       ("counter too high", test_high_counter, all, mk_default); *)
+      (*       ("counter too low", test_low_counter, all, mk_default); *)
       ("unallocated source", test_not_allocated, all, mk_default);
       ("unrevealed source", test_unrevealed_key, revealed, mk_reveal);
       ("balance too low for fee payment", test_high_fee, all, mk_default);

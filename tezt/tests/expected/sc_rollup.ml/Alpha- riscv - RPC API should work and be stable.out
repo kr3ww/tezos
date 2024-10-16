@@ -13,7 +13,6 @@ This sequence of operations was run:
   Manager signed operations:
     From: [PUBLIC_KEY_HASH]
     Fee to the baker: ꜩ0.000545
-    Expected counter: 1
     Gas limit: 2034
     Storage limit: 6572 bytes
     Balance updates:
@@ -56,26 +55,26 @@ Hello World
 I am [SMART_ROLLUP_HASH]
 RollupMetadata {
     raw_rollup_address: [
-        8,
-        241,
-        33,
-        232,
-        82,
-        169,
-        136,
-        39,
-        28,
-        200,
-        51,
-        137,
-        46,
-        122,
+        55,
+        105,
         21,
-        52,
-        142,
-        137,
-        42,
-        171,
+        87,
+        168,
+        218,
+        10,
+        67,
+        181,
+        235,
+        235,
+        246,
+        43,
+        117,
+        79,
+        190,
+        209,
+        206,
+        122,
+        179,
     ],
     origination_level: 2,
 }
@@ -1074,4 +1073,8 @@ GET http://[HOST]:[PORT]/global/tezos_head
 GET http://[HOST]:[PORT]/global/tezos_level
 200 OK
 18
+
+Internal(
+    StartOfLevel,
+)
 

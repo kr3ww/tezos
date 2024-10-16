@@ -97,7 +97,6 @@ module Proto_client = struct
           source = Signature.Public_key_hash.zero;
           operation;
           fee = Tez.zero;
-          counter = Manager_counter.Internal_for_tests.of_int 0;
           gas_limit = Gas.Arith.zero;
           storage_limit = Z.zero;
         }
@@ -125,7 +124,6 @@ module Proto_client = struct
           source = Signature.Public_key_hash.zero;
           operation = dummy_operation;
           fee = Tez.of_mutez_exn 3_000_000L;
-          counter = Manager_counter.Internal_for_tests.of_int 500_000;
           gas_limit = Gas.Arith.integral_of_int_exn 500_000;
           storage_limit = Z.of_int 500_000;
         }

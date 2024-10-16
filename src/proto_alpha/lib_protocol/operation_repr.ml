@@ -288,7 +288,7 @@ and _ contents =
   | Manager_operation : {
       source : Signature.public_key_hash;
       fee : Tez_repr.t;
-      counter : Manager_counter_repr.t;
+      (* counter : Manager_counter_repr.t; *)
       operation : 'kind manager_operation;
       gas_limit : Gas_limit_repr.Arith.integral;
       storage_limit : Z.t;
@@ -1343,13 +1343,12 @@ module Encoding = struct
       (req "storage_limit" (check_size 10 n))
 
   let extract : type kind. kind Kind.manager contents -> _ = function
-    | Manager_operation
-        {source; fee; counter; gas_limit; storage_limit; operation = _} ->
-        (source, fee, counter, gas_limit, storage_limit)
+    | Manager_operation {source; fee; gas_limit; storage_limit; operation = _}
+      ->
+        (source, fee, Manager_counter_repr.init, gas_limit, storage_limit)
 
-  let rebuild (source, fee, counter, gas_limit, storage_limit) operation =
-    Manager_operation
-      {source; fee; counter; gas_limit; storage_limit; operation}
+  let rebuild (source, fee, _counter, gas_limit, storage_limit) operation =
+    Manager_operation {source; fee; gas_limit; storage_limit; operation}
 
   let make_manager_case tag (type kind)
       (Manager_operations.MCase mcase : kind Manager_operations.case) =

@@ -13,7 +13,6 @@ This sequence of operations was run:
   Manager signed operations:
     From: [PUBLIC_KEY_HASH]
     Fee to the baker: ꜩ0.000545
-    Expected counter: 1
     Gas limit: 2034
     Storage limit: 6572 bytes
     Balance updates:
@@ -56,7 +55,6 @@ This sequence of operations was run:
   Manager signed operations:
     From: [PUBLIC_KEY_HASH]
     Fee to the baker: ꜩ0.000271
-    Expected counter: 1
     Gas limit: 271
     Storage limit: 0 bytes
     Balance updates:
@@ -73,26 +71,26 @@ Hello World
 I am [SMART_ROLLUP_HASH]
 RollupMetadata {
     raw_rollup_address: [
-        229,
-        76,
-        84,
-        7,
-        95,
-        137,
-        54,
-        133,
-        253,
-        114,
-        167,
-        75,
-        67,
-        174,
-        45,
+        154,
+        230,
+        201,
+        175,
+        29,
+        223,
         71,
-        226,
-        100,
-        66,
-        116,
+        103,
+        99,
+        87,
+        142,
+        82,
+        208,
+        56,
+        57,
+        230,
+        149,
+        55,
+        141,
+        145,
     ],
     origination_level: 2,
 }
@@ -130,7 +128,7 @@ GET http://[HOST]:[PORT]/global/block/head/state_hash
 
 GET http://[HOST]:[PORT]/global/block/head/total_ticks
 200 OK
-"967807"
+"967936"
 
 GET http://[HOST]:[PORT]/global/block/head/state_hash
 200 OK
@@ -138,7 +136,7 @@ GET http://[HOST]:[PORT]/global/block/head/state_hash
 
 GET http://[HOST]:[PORT]/global/block/head/total_ticks
 200 OK
-"967807"
+"967936"
 
 
 ./octez-client --wait none send smart rollup message '["2 8 + value"]' from bootstrap2
@@ -155,7 +153,6 @@ This sequence of operations was run:
   Manager signed operations:
     From: [PUBLIC_KEY_HASH]
     Fee to the baker: ꜩ0.000271
-    Expected counter: 2
     Gas limit: 271
     Storage limit: 0 bytes
     Balance updates:
@@ -197,7 +194,7 @@ GET http://[HOST]:[PORT]/global/block/head/state_hash
 
 GET http://[HOST]:[PORT]/global/block/head/total_ticks
 200 OK
-"1000231"
+"1000360"
 
 GET http://[HOST]:[PORT]/global/block/head/state_hash
 200 OK
@@ -205,7 +202,7 @@ GET http://[HOST]:[PORT]/global/block/head/state_hash
 
 GET http://[HOST]:[PORT]/global/block/head/total_ticks
 200 OK
-"1000231"
+"1000360"
 
 
 ./octez-client --wait none send smart rollup message '["3 10 + value"]' from bootstrap2
@@ -222,7 +219,6 @@ This sequence of operations was run:
   Manager signed operations:
     From: [PUBLIC_KEY_HASH]
     Fee to the baker: ꜩ0.000272
-    Expected counter: 3
     Gas limit: 271
     Storage limit: 0 bytes
     Balance updates:
@@ -265,7 +261,7 @@ GET http://[HOST]:[PORT]/global/block/head/state_hash
 
 GET http://[HOST]:[PORT]/global/block/head/total_ticks
 200 OK
-"1033788"
+"1033917"
 
 GET http://[HOST]:[PORT]/global/block/head/state_hash
 200 OK
@@ -273,7 +269,7 @@ GET http://[HOST]:[PORT]/global/block/head/state_hash
 
 GET http://[HOST]:[PORT]/global/block/head/total_ticks
 200 OK
-"1033788"
+"1033917"
 
 
 ./octez-client --wait none send smart rollup message '["4 12 + value"]' from bootstrap2
@@ -290,7 +286,6 @@ This sequence of operations was run:
   Manager signed operations:
     From: [PUBLIC_KEY_HASH]
     Fee to the baker: ꜩ0.000272
-    Expected counter: 4
     Gas limit: 271
     Storage limit: 0 bytes
     Balance updates:
@@ -333,7 +328,7 @@ GET http://[HOST]:[PORT]/global/block/head/state_hash
 
 GET http://[HOST]:[PORT]/global/block/head/total_ticks
 200 OK
-"1067345"
+"1067474"
 
 GET http://[HOST]:[PORT]/global/block/head/state_hash
 200 OK
@@ -341,7 +336,7 @@ GET http://[HOST]:[PORT]/global/block/head/state_hash
 
 GET http://[HOST]:[PORT]/global/block/head/total_ticks
 200 OK
-"1067345"
+"1067474"
 
 
 ./octez-client --wait none send smart rollup message '["5 14 + value"]' from bootstrap2
@@ -358,7 +353,6 @@ This sequence of operations was run:
   Manager signed operations:
     From: [PUBLIC_KEY_HASH]
     Fee to the baker: ꜩ0.000272
-    Expected counter: 5
     Gas limit: 271
     Storage limit: 0 bytes
     Balance updates:
@@ -401,7 +395,7 @@ GET http://[HOST]:[PORT]/global/block/head/state_hash
 
 GET http://[HOST]:[PORT]/global/block/head/total_ticks
 200 OK
-"1100902"
+"1101031"
 
 GET http://[HOST]:[PORT]/global/block/head/state_hash
 200 OK
@@ -409,7 +403,7 @@ GET http://[HOST]:[PORT]/global/block/head/state_hash
 
 GET http://[HOST]:[PORT]/global/block/head/total_ticks
 200 OK
-"1100902"
+"1101031"
 
 
 ./octez-client --wait none send smart rollup message '["6 16 + value"]' from bootstrap2
@@ -426,7 +420,6 @@ This sequence of operations was run:
   Manager signed operations:
     From: [PUBLIC_KEY_HASH]
     Fee to the baker: ꜩ0.000272
-    Expected counter: 6
     Gas limit: 271
     Storage limit: 0 bytes
     Balance updates:
@@ -469,7 +462,7 @@ GET http://[HOST]:[PORT]/global/block/head/state_hash
 
 GET http://[HOST]:[PORT]/global/block/head/total_ticks
 200 OK
-"1134459"
+"1134588"
 
 GET http://[HOST]:[PORT]/global/block/head/state_hash
 200 OK
@@ -477,7 +470,7 @@ GET http://[HOST]:[PORT]/global/block/head/state_hash
 
 GET http://[HOST]:[PORT]/global/block/head/total_ticks
 200 OK
-"1134459"
+"1134588"
 
 
 ./octez-client --wait none send smart rollup message '["7 18 + value"]' from bootstrap2
@@ -494,7 +487,6 @@ This sequence of operations was run:
   Manager signed operations:
     From: [PUBLIC_KEY_HASH]
     Fee to the baker: ꜩ0.000272
-    Expected counter: 7
     Gas limit: 271
     Storage limit: 0 bytes
     Balance updates:
@@ -537,7 +529,7 @@ GET http://[HOST]:[PORT]/global/block/head/state_hash
 
 GET http://[HOST]:[PORT]/global/block/head/total_ticks
 200 OK
-"1168016"
+"1168145"
 
 GET http://[HOST]:[PORT]/global/block/head/state_hash
 200 OK
@@ -545,7 +537,7 @@ GET http://[HOST]:[PORT]/global/block/head/state_hash
 
 GET http://[HOST]:[PORT]/global/block/head/total_ticks
 200 OK
-"1168016"
+"1168145"
 
 
 ./octez-client --wait none send smart rollup message '["8 20 + value"]' from bootstrap2
@@ -562,7 +554,6 @@ This sequence of operations was run:
   Manager signed operations:
     From: [PUBLIC_KEY_HASH]
     Fee to the baker: ꜩ0.000272
-    Expected counter: 8
     Gas limit: 271
     Storage limit: 0 bytes
     Balance updates:
@@ -605,7 +596,7 @@ GET http://[HOST]:[PORT]/global/block/head/state_hash
 
 GET http://[HOST]:[PORT]/global/block/head/total_ticks
 200 OK
-"1201573"
+"1201702"
 
 GET http://[HOST]:[PORT]/global/block/head/state_hash
 200 OK
@@ -613,7 +604,7 @@ GET http://[HOST]:[PORT]/global/block/head/state_hash
 
 GET http://[HOST]:[PORT]/global/block/head/total_ticks
 200 OK
-"1201573"
+"1201702"
 
 
 ./octez-client --wait none send smart rollup message '["9 22 + value"]' from bootstrap2
@@ -630,7 +621,6 @@ This sequence of operations was run:
   Manager signed operations:
     From: [PUBLIC_KEY_HASH]
     Fee to the baker: ꜩ0.000272
-    Expected counter: 9
     Gas limit: 271
     Storage limit: 0 bytes
     Balance updates:
@@ -673,7 +663,7 @@ GET http://[HOST]:[PORT]/global/block/head/state_hash
 
 GET http://[HOST]:[PORT]/global/block/head/total_ticks
 200 OK
-"1235130"
+"1235259"
 
 GET http://[HOST]:[PORT]/global/block/head/state_hash
 200 OK
@@ -681,7 +671,7 @@ GET http://[HOST]:[PORT]/global/block/head/state_hash
 
 GET http://[HOST]:[PORT]/global/block/head/total_ticks
 200 OK
-"1235130"
+"1235259"
 
 
 ./octez-client --wait none send smart rollup message '["10 24 + value"]' from bootstrap2
@@ -698,7 +688,6 @@ This sequence of operations was run:
   Manager signed operations:
     From: [PUBLIC_KEY_HASH]
     Fee to the baker: ꜩ0.000273
-    Expected counter: 10
     Gas limit: 271
     Storage limit: 0 bytes
     Balance updates:
@@ -742,5 +731,5 @@ GET http://[HOST]:[PORT]/global/block/head/state_hash
 
 GET http://[HOST]:[PORT]/global/block/head/total_ticks
 200 OK
-"1269820"
+"1269949"
 

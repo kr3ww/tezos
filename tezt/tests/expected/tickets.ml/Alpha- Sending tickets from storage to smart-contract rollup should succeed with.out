@@ -13,7 +13,6 @@ This sequence of operations was run:
   Manager signed operations:
     From: [PUBLIC_KEY_HASH]
     Fee to the baker: ꜩ0.000494
-    Expected counter: 3
     Gas limit: 2322
     Storage limit: 257 bytes
     Balance updates:
@@ -26,8 +25,8 @@ This sequence of operations was run:
       Entrypoint: mint
       This transaction was successfully applied
       Updated storage:
-        { Ticket 0x017a22a4e42f88383dbb327d548e263b53f4f3b91100 string "Ticket2" 1 ;
-          Ticket 0x017a22a4e42f88383dbb327d548e263b53f4f3b91100 string "Ticket" 1 }
+        { Ticket 0x0199d0cfb6db351799ad98e1684c11b363a3091d7700 string "Ticket2" 1 ;
+          Ticket 0x0199d0cfb6db351799ad98e1684c11b363a3091d7700 string "Ticket" 1 }
       Storage size: 325 bytes
       Paid storage size diff: 237 bytes
       Consumed gas: 2221.584
@@ -37,12 +36,12 @@ This sequence of operations was run:
       Ticket updates:
         Ticketer: [CONTRACT_HASH]
         Content type: string
-        Content: "Ticket2"
+        Content: "Ticket"
         Account updates:
           [CONTRACT_HASH] ... +1
         Ticketer: [CONTRACT_HASH]
         Content type: string
-        Content: "Ticket"
+        Content: "Ticket2"
         Account updates:
           [CONTRACT_HASH] ... +1
 
@@ -61,7 +60,6 @@ This sequence of operations was run:
   Manager signed operations:
     From: [PUBLIC_KEY_HASH]
     Fee to the baker: ꜩ0.000624
-    Expected counter: 4
     Gas limit: 3242
     Storage limit: 0 bytes
     Balance updates:
@@ -80,12 +78,12 @@ This sequence of operations was run:
       Ticket updates:
         Ticketer: [CONTRACT_HASH]
         Content type: string
-        Content: "Ticket2"
+        Content: "Ticket"
         Account updates:
           [CONTRACT_HASH] ... -1
         Ticketer: [CONTRACT_HASH]
         Content type: string
-        Content: "Ticket"
+        Content: "Ticket2"
         Account updates:
           [CONTRACT_HASH] ... -1
       Internal operations:
@@ -93,19 +91,19 @@ This sequence of operations was run:
           Amount: ꜩ0
           From: [CONTRACT_HASH]
           To: [SMART_ROLLUP_HASH]
-          Parameter: { Ticket 0x017a22a4e42f88383dbb327d548e263b53f4f3b91100 string "Ticket2" 1 ;
-                       Ticket 0x017a22a4e42f88383dbb327d548e263b53f4f3b91100 string "Ticket" 1 }
+          Parameter: { Ticket 0x0199d0cfb6db351799ad98e1684c11b363a3091d7700 string "Ticket2" 1 ;
+                       Ticket 0x0199d0cfb6db351799ad98e1684c11b363a3091d7700 string "Ticket" 1 }
           This transaction was successfully applied
           Consumed gas: 109.950
           Ticket updates:
             Ticketer: [CONTRACT_HASH]
             Content type: string
-            Content: "Ticket2"
+            Content: "Ticket"
             Account updates:
               [SMART_ROLLUP_HASH] ... +1
             Ticketer: [CONTRACT_HASH]
             Content type: string
-            Content: "Ticket"
+            Content: "Ticket2"
             Account updates:
               [SMART_ROLLUP_HASH] ... +1
 

@@ -13,7 +13,6 @@ This sequence of operations was run:
   Manager signed operations:
     From: [PUBLIC_KEY_HASH]
     Fee to the baker: ꜩ0.000443
-    Expected counter: 1
     Gas limit: 711
     Storage limit: 418 bytes
     Balance updates:
@@ -70,7 +69,6 @@ This sequence of operations was run:
   Manager signed operations:
     From: [PUBLIC_KEY_HASH]
     Fee to the baker: ꜩ0.000454
-    Expected counter: 1
     Gas limit: 1852
     Storage limit: 133 bytes
     Balance updates:
@@ -84,7 +82,7 @@ This sequence of operations was run:
       Parameter: (Pair 1 "A")
       This transaction was successfully applied
       Updated storage:
-        { Ticket 0x01435e1f410af86271d7c8c3c98a8708157a45269200 string "A" 1 }
+        { Ticket 0x01b7eb548162a6d8e9c7435e8f51455cbdc3e627c800 string "A" 1 }
       Storage size: 188 bytes
       Paid storage size diff: 113 bytes
       Consumed gas: 1752.012
@@ -113,7 +111,6 @@ This sequence of operations was run:
   Manager signed operations:
     From: [PUBLIC_KEY_HASH]
     Fee to the baker: ꜩ0.000466
-    Expected counter: 2
     Gas limit: 2042
     Storage limit: 0 bytes
     Balance updates:
@@ -150,7 +147,6 @@ This sequence of operations was run:
   Manager signed operations:
     From: [PUBLIC_KEY_HASH]
     Fee to the baker: ꜩ0.000453
-    Expected counter: 3
     Gas limit: 1852
     Storage limit: 0 bytes
     Balance updates:
@@ -164,7 +160,7 @@ This sequence of operations was run:
       Parameter: (Pair 1 "B")
       This transaction was successfully applied
       Updated storage:
-        { Ticket 0x01435e1f410af86271d7c8c3c98a8708157a45269200 string "B" 1 }
+        { Ticket 0x01b7eb548162a6d8e9c7435e8f51455cbdc3e627c800 string "B" 1 }
       Storage size: 188 bytes
       Consumed gas: 1751.978
       Ticket updates:
@@ -189,7 +185,6 @@ This sequence of operations was run:
   Manager signed operations:
     From: [PUBLIC_KEY_HASH]
     Fee to the baker: ꜩ0.000522
-    Expected counter: 4
     Gas limit: 2534
     Storage limit: 133 bytes
     Balance updates:
@@ -203,8 +198,8 @@ This sequence of operations was run:
       Parameter: (Pair 1 "C")
       This transaction was successfully applied
       Updated storage:
-        { Ticket 0x01435e1f410af86271d7c8c3c98a8708157a45269200 string "C" 1 ;
-          Ticket 0x01435e1f410af86271d7c8c3c98a8708157a45269200 string "B" 1 }
+        { Ticket 0x01b7eb548162a6d8e9c7435e8f51455cbdc3e627c800 string "C" 1 ;
+          Ticket 0x01b7eb548162a6d8e9c7435e8f51455cbdc3e627c800 string "B" 1 }
       Storage size: 235 bytes
       Paid storage size diff: 113 bytes
       Consumed gas: 2434.067

@@ -127,7 +127,6 @@ module Take_fees_benchmark = struct
                fee = Limit.known Tez.one;
                gas_limit = Limit.known (Gas.Arith.integral_exn (Z.of_int 2000));
                storage_limit = Limit.known (Z.of_int 10);
-               counter = Some (Manager_counter.Internal_for_tests.of_int 0);
                operation = transaction;
              }
          in

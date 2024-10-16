@@ -1747,7 +1747,15 @@ module Revamped = struct
     in
 
     log_step 12 "Check mempool after flush." ;
-    check_mempool ~branch_refused:[oph5] client1
+    if Protocol.(number protocol <= 021) then
+      check_mempool ~branch_refused:[oph5] client1
+    else
+      (* [Experimental] Without counters, there is no replace-by-fees
+         guarantee. oph5 was still branch_delayed until now because of
+         the full mempool, but now that the other operations have been
+         baked into a block, there is nothing preventing oph5 from
+         being validated. *)
+      check_mempool ~validated:[oph5] client1
 
   let test_full_mempool_and_replace_same_manager =
     Protocol.register_test

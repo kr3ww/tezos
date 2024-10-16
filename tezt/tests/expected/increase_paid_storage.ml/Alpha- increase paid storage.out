@@ -2,16 +2,15 @@ Node is bootstrapped.
 Estimated gas: 168.648 units (will add 0 for safety)
 Estimated storage: no bytes added
 Operation successfully injected in the node.
-Operation hash is 'oo4vECCgpTowVrRRSPwYcBM3FpkyvitMqVvpHonrjNstrqgR9yU'
+Operation hash is 'oo6r1yXhDhJHE1LYPBpJrWbsECVD47LJzYMDRgYLkqNTY5gqWnu'
 NOT waiting for the operation to be included.
 Use command
-  octez-client wait for oo4vECCgpTowVrRRSPwYcBM3FpkyvitMqVvpHonrjNstrqgR9yU to be included --confirmations 1 --branch BLockGenesisGenesisGenesisGenesisGenesisf79b5d1CoW2
+  octez-client wait for oo6r1yXhDhJHE1LYPBpJrWbsECVD47LJzYMDRgYLkqNTY5gqWnu to be included --confirmations 1 --branch BLockGenesisGenesisGenesisGenesisGenesisf79b5d1CoW2
 and/or an external block explorer to make sure that it has been included.
 This sequence of operations was run:
   Manager signed operations:
     From: tz1gjaF81ZRRvdzjobyfVNsAeSC6PScjfQwN
     Fee to the baker: ꜩ0.000265
-    Expected counter: 1
     Gas limit: 169
     Storage limit: 0 bytes
     Balance updates:
@@ -20,7 +19,7 @@ This sequence of operations was run:
     Increase paid storage:
       Increased size: 1000 bytes
       From: tz1gjaF81ZRRvdzjobyfVNsAeSC6PScjfQwN
-      To: KT1QmpjYa3WKEtp27inFsS66PS1UyBuvQ2TW
+      To: KT1LrgMCA9wJtQkN64sWZv4Ntm2ieSsURk3T
       This paid storage increase was successfully applied
       Balance updates:
         tz1gjaF81ZRRvdzjobyfVNsAeSC6PScjfQwN ... -ꜩ0.25
