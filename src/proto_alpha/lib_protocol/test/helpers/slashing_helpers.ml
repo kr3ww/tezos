@@ -39,6 +39,7 @@ module Misbehaviour_repr = struct
           (consensus_content, Double_preattesting)
       | Single (Attestation {consensus_content; _}) ->
           (consensus_content, Double_attesting)
+      | Single (Attestation_aggregate _) -> assert false
     in
     let level =
       Protocol.Alpha_context.Raw_level.Internal_for_tests.to_repr level

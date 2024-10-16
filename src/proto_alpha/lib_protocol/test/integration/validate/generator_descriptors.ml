@@ -804,6 +804,7 @@ let op_kind_of_packed_operation op =
   match contents with
   | Single (Preattestation _) -> KPreattestation
   | Single (Attestation _) -> KAttestation
+  | Single (Attestation_aggregate _) -> assert false
   | Single (Seed_nonce_revelation _) -> KNonce
   | Single (Vdf_revelation _) -> KVdf
   | Single (Double_attestation_evidence _) -> KDbl_consensus
