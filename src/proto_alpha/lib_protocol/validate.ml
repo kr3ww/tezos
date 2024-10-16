@@ -810,6 +810,8 @@ module Consensus = struct
     in
     {vs with consensus_state = {vs.consensus_state with attestations_seen}}
 
+  let add_aggregate _ _ _ = assert false
+
   let may_update_attestation_power vi block_state voting_power =
     match vi.mode with
     | Mempool -> (* The block_state is not relevant. *) block_state
@@ -834,6 +836,8 @@ module Consensus = struct
         vs.consensus_state.attestations_seen
     in
     {vs with consensus_state = {vs.consensus_state with attestations_seen}}
+
+  let remove_aggregate _ _ = assert false
 
   (** In Construction mode, check that the preattestation has the same
       round as any previously validated preattestations.
@@ -899,6 +903,17 @@ module Consensus = struct
     let block_state = may_update_attestation_power info block_state power in
     let operation_state = add_attestation operation_state oph operation in
     return {info; operation_state; block_state}
+
+  let validate_aggregate info operation_state block_state =
+    let open Lwt_result_syntax in
+    match info.mode with
+    (* Aggregates are built at baking time and shouldn't be broadcasted between
+       mempools. *)
+    | Mempool -> tzfail Validate_errors.Consensus.Aggregate_in_mempool
+    | Application _ | Partial_validation _ | Construction _ ->
+        if Constants.aggregate_attestation info.ctxt then
+          return {info; operation_state; block_state}
+        else tzfail Validate_errors.Consensus.Aggregate_disabled
 end
 
 (** {2 Validation of voting operations}
@@ -1301,13 +1316,15 @@ module Anonymous = struct
       (op1 : kind Kind.consensus Operation.t)
       (op2 : kind Kind.consensus Operation.t) =
     let open Lwt_result_syntax in
-    let e1, e2, kind =
+    let* e1, e2, kind =
       match (op1.protocol_data.contents, op2.protocol_data.contents) with
       | Single (Preattestation e1), Single (Preattestation e2) ->
-          (e1, e2, Misbehaviour.Double_preattesting)
+          return (e1, e2, Misbehaviour.Double_preattesting)
       | ( Single (Attestation {consensus_content = e1; dal_content = _}),
           Single (Attestation {consensus_content = e2; dal_content = _}) ) ->
-          (e1, e2, Double_attesting)
+          return (e1, e2, Misbehaviour.Double_attesting)
+      | Single (Attestation_aggregate _), Single (Attestation_aggregate _) ->
+          tzfail Validate_errors.Consensus.Aggregate_disabled
     in
     let op1_hash = Operation.hash op1 in
     let op2_hash = Operation.hash op2 in
@@ -1393,6 +1410,7 @@ module Anonymous = struct
       | Single (Preattestation cc) -> (cc, Misbehaviour.Double_preattesting)
       | Single (Attestation {consensus_content; dal_content = _}) ->
           (consensus_content, Double_attesting)
+      | Single (Attestation_aggregate _) -> assert false
     in
     (level, round, slot, kind)
 
@@ -2497,6 +2515,8 @@ let check_operation ?(check_signature = true) info (type kind)
         Consensus.check_attestation info ~check_signature operation
       in
       return_unit
+  | Single (Attestation_aggregate _) ->
+      tzfail Validate_errors.Consensus.Aggregate_disabled
   | Single (Proposals _) ->
       Voting.check_proposals info ~check_signature operation
   | Single (Ballot _) -> Voting.check_ballot info ~check_signature operation
@@ -2552,6 +2572,7 @@ let check_operation_conflict (type kind) operation_conflict_state oph
         operation_conflict_state
         oph
         operation
+  | Single (Attestation_aggregate _) -> assert false
   | Single (Proposals _) ->
       Voting.check_proposals_conflict operation_conflict_state oph operation
   | Single (Ballot _) ->
@@ -2607,6 +2628,8 @@ let add_valid_operation operation_conflict_state oph (type kind)
       Consensus.add_preattestation operation_conflict_state oph operation
   | Single (Attestation _) ->
       Consensus.add_attestation operation_conflict_state oph operation
+  | Single (Attestation_aggregate _) ->
+      Consensus.add_aggregate operation_conflict_state oph operation
   | Single (Proposals _) ->
       Voting.add_proposals operation_conflict_state oph operation
   | Single (Ballot _) ->
@@ -2650,6 +2673,8 @@ let remove_operation operation_conflict_state (type kind)
       Consensus.remove_preattestation operation_conflict_state operation
   | Single (Attestation _) ->
       Consensus.remove_attestation operation_conflict_state operation
+  | Single (Attestation_aggregate _) ->
+      Consensus.remove_aggregate operation_conflict_state operation
   | Single (Proposals _) ->
       Voting.remove_proposals operation_conflict_state operation
   | Single (Ballot _) -> Voting.remove_ballot operation_conflict_state operation
@@ -2746,6 +2771,8 @@ let validate_operation ?(check_signature = true)
             block_state
             oph
             operation
+      | Single (Attestation_aggregate _) ->
+          Consensus.validate_aggregate info operation_state block_state
       | Single (Proposals _) ->
           let open Voting in
           let* () = check_proposals info ~check_signature operation in

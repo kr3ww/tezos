@@ -79,6 +79,8 @@ module Consensus : sig
         kind : consensus_operation_kind;
         conflict : operation_conflict;
       }
+    | Aggregate_disabled
+    | Aggregate_in_mempool
 end
 
 (** Errors that may arise while validating a voting operation. *)

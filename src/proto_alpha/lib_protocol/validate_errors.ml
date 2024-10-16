@@ -121,6 +121,8 @@ module Consensus = struct
         conflict : operation_conflict;
       }
     | Consensus_operation_not_allowed
+    | Aggregate_disabled
+    | Aggregate_in_mempool
 
   let () =
     register_error_kind
@@ -346,7 +348,26 @@ module Consensus = struct
         Format.fprintf ppf "Validation of consensus operation if forbidden ")
       Data_encoding.empty
       (function Consensus_operation_not_allowed -> Some () | _ -> None)
-      (fun () -> Consensus_operation_not_allowed)
+      (fun () -> Consensus_operation_not_allowed) ;
+    register_error_kind
+      `Permanent
+      ~id:"validate.aggregate_in_mempool"
+      ~title:"Aggregate operations are not allowed in mempool"
+      ~description:"Aggregate operations are invalid in Mempool mode"
+      ~pp:(fun ppf () ->
+        Format.fprintf ppf "Aggregate operations are invalid in Mempool mode")
+      Data_encoding.empty
+      (function Aggregate_in_mempool -> Some () | _ -> None)
+      (fun () -> Aggregate_in_mempool) ;
+    register_error_kind
+      `Permanent
+      ~id:"validate.aggregate_disabled"
+      ~title:"Aggregate operations are disabled"
+      ~description:"Aggregate operations are disabled"
+      ~pp:(fun ppf () -> Format.fprintf ppf "Aggregate operations are disabled")
+      Data_encoding.empty
+      (function Aggregate_disabled -> Some () | _ -> None)
+      (fun () -> Aggregate_disabled)
 end
 
 module Voting = struct
