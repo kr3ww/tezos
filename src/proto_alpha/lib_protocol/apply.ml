@@ -49,6 +49,8 @@ type error +=
   | Stake_modification_with_no_delegate_set
   | Invalid_nonzero_transaction_amount of Tez.t
   | Invalid_staking_parameters_sender
+  | Double_attesting_with_aggregate_unimplemented
+  | Aggregate_application_unimplemented
 
 let () =
   let description =
@@ -299,7 +301,31 @@ let () =
     ~pp:(fun ppf () -> Format.fprintf ppf "Invalid staking parameters sender")
     Data_encoding.empty
     (function Invalid_staking_parameters_sender -> Some () | _ -> None)
-    (fun () -> Invalid_staking_parameters_sender)
+    (fun () -> Invalid_staking_parameters_sender) ;
+  register_error_kind
+    `Permanent
+    ~id:"operations.double_attesting_with_aggregate"
+    ~title:"Double attesting with aggregate operation"
+    ~description:
+      "Double attesting proof with aggregate operations is not yet implemented"
+    ~pp:(fun ppf () ->
+      Format.fprintf
+        ppf
+        "Double attesting proof contains an aggregate operation")
+    Data_encoding.empty
+    (function
+      | Double_attesting_with_aggregate_unimplemented -> Some () | _ -> None)
+    (fun () -> Double_attesting_with_aggregate_unimplemented) ;
+  register_error_kind
+    `Permanent
+    ~id:"operations.aggregation_application"
+    ~title:"Aggregate application unimplemented"
+    ~description:"Aggregate operations application is not yet implemented"
+    ~pp:(fun ppf () ->
+      Format.fprintf ppf "Aggregate operation can't be applied")
+    Data_encoding.empty
+    (function Aggregate_application_unimplemented -> Some () | _ -> None)
+    (fun () -> Aggregate_application_unimplemented)
 
 open Apply_results
 open Apply_operation_result
@@ -2197,6 +2223,7 @@ let record_operation (type kind) ctxt hash (operation : kind operation) :
   match operation.protocol_data.contents with
   | Single (Preattestation _) -> ctxt
   | Single (Attestation _) -> ctxt
+  | Single (Attestation_aggregate _) -> ctxt
   | Single
       ( Failing_noop _ | Proposals _ | Ballot _ | Seed_nonce_revelation _
       | Vdf_revelation _ | Double_attestation_evidence _
@@ -2353,6 +2380,7 @@ let punish_delegate ctxt ~operation_hash delegate level misbehaviour mk_result
     ~payload_producer =
   let open Lwt_result_syntax in
   let rewarded = payload_producer.Consensus_key.delegate in
+  let* content_result = mk_result (Some delegate) [] in
   let+ ctxt =
     Delegate.punish_double_signing
       ctxt
@@ -2362,7 +2390,7 @@ let punish_delegate ctxt ~operation_hash delegate level misbehaviour mk_result
       level
       ~rewarded
   in
-  (ctxt, Single_result (mk_result (Some delegate) []))
+  (ctxt, Single_result content_result)
 
 let punish_double_attestation_or_preattestation (type kind) ctxt ~operation_hash
     ~(op1 : kind Kind.consensus Operation.t) ~payload_producer :
@@ -2372,20 +2400,30 @@ let punish_double_attestation_or_preattestation (type kind) ctxt ~operation_hash
     Lwt.t =
   let open Lwt_result_syntax in
   let mk_result forbidden_delegate (balance_updates : Receipt.balance_updates) :
-      kind Kind.double_consensus_operation_evidence contents_result =
+      ( kind Kind.double_consensus_operation_evidence contents_result,
+        error trace )
+      result
+      Lwt.t =
     match op1.protocol_data.contents with
     | Single (Preattestation _) ->
-        Double_preattestation_evidence_result
-          {forbidden_delegate; balance_updates}
+        return
+          (Double_preattestation_evidence_result
+             {forbidden_delegate; balance_updates})
     | Single (Attestation _) ->
-        Double_attestation_evidence_result {forbidden_delegate; balance_updates}
+        return
+          (Double_attestation_evidence_result
+             {forbidden_delegate; balance_updates})
+    | Single (Attestation_aggregate _) ->
+        tzfail Double_attesting_with_aggregate_unimplemented
   in
-  let {slot; level = raw_level; round; block_payload_hash = _}, kind =
+  let* {slot; level = raw_level; round; block_payload_hash = _}, kind =
     match op1.protocol_data.contents with
     | Single (Preattestation consensus_content) ->
-        (consensus_content, Misbehaviour.Double_preattesting)
+        return (consensus_content, Misbehaviour.Double_preattesting)
     | Single (Attestation {consensus_content; dal_content = _}) ->
-        (consensus_content, Misbehaviour.Double_attesting)
+        return (consensus_content, Misbehaviour.Double_attesting)
+    | Single (Attestation_aggregate _) ->
+        tzfail Double_attesting_with_aggregate_unimplemented
   in
   let level = Level.from_raw ctxt raw_level in
   let* ctxt, consensus_pk1 = Stake_distribution.slot_owner ctxt level slot in
@@ -2416,7 +2454,8 @@ let punish_double_baking ctxt ~operation_hash (bh1 : Block_header.t)
     {level = raw_level; round = round1; kind = Double_baking}
     ~payload_producer
     (fun forbidden_delegate balance_updates ->
-      Double_baking_evidence_result {forbidden_delegate; balance_updates})
+      return
+        (Double_baking_evidence_result {forbidden_delegate; balance_updates}))
 
 let apply_contents_list (type kind) ctxt chain_id (mode : mode)
     ~payload_producer ~operation ~operation_hash
@@ -2433,6 +2472,13 @@ let apply_contents_list (type kind) ctxt chain_id (mode : mode)
       record_preattestation ctxt mode consensus_content
   | Single (Attestation {consensus_content; dal_content}) ->
       record_attestation ctxt mode consensus_content dal_content
+  | Single (Attestation_aggregate _) ->
+      let*? () =
+        error_unless
+          (Constants.aggregate_attestation ctxt)
+          Validate_errors.Consensus.(Aggregate_disabled)
+      in
+      tzfail Aggregate_application_unimplemented
   | Single (Seed_nonce_revelation {level; nonce}) ->
       let level = Level.from_raw ctxt level in
       let* ctxt = Nonce.reveal ctxt level nonce in
