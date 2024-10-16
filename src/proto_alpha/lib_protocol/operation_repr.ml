@@ -32,13 +32,20 @@ module Kind = struct
 
   type attestation_consensus_kind = Attestation_consensus_kind
 
+  type attestation_aggregate_consensus_kind =
+    | Attestation_aggregate_consensus_kind
+
   type 'a consensus =
     | Preattestation_kind : preattestation_consensus_kind consensus
     | Attestation_kind : attestation_consensus_kind consensus
+    | Attestation_aggregate_kind
+        : attestation_aggregate_consensus_kind consensus
 
   type preattestation = preattestation_consensus_kind consensus
 
   type attestation = attestation_consensus_kind consensus
+
+  type attestation_aggregate = attestation_aggregate_consensus_kind consensus
 
   type seed_nonce_revelation = Seed_nonce_revelation_kind
 
@@ -139,6 +146,13 @@ end
 type 'a consensus_operation_type =
   | Attestation : Kind.attestation consensus_operation_type
   | Preattestation : Kind.preattestation consensus_operation_type
+  | Attestation_aggregate : Kind.attestation_aggregate consensus_operation_type
+
+type consensus_aggregate_content = {
+  level : Raw_level_repr.t;
+  round : Round_repr.t;
+  block_payload_hash : Block_payload_hash.t;
+}
 
 type consensus_content = {
   slot : Slot_repr.t;
@@ -236,6 +250,11 @@ and _ contents =
       dal_content : dal_content option;
     }
       -> Kind.attestation contents
+  | Attestation_aggregate : {
+      proposal : consensus_aggregate_content;
+      committee : (Slot_repr.t * dal_content option) list;
+    }
+      -> Kind.attestation_aggregate contents
   | Seed_nonce_revelation : {
       level : Raw_level_repr.t;
       nonce : Seed_repr.nonce;
@@ -1830,6 +1849,7 @@ let acceptable_pass (op : packed_operation) =
   | Single (Failing_noop _) -> None
   | Single (Preattestation _) -> Some consensus_pass
   | Single (Attestation _) -> Some consensus_pass
+  | Single (Attestation_aggregate _) -> Some consensus_pass
   | Single (Proposals _) -> Some voting_pass
   | Single (Ballot _) -> Some voting_pass
   | Single (Seed_nonce_revelation _) -> Some anonymous_pass
@@ -1925,7 +1945,8 @@ let check_signature (type kind) key chain_id (op : kind operation) =
             ( Failing_noop _ | Proposals _ | Ballot _ | Seed_nonce_revelation _
             | Vdf_revelation _ | Double_attestation_evidence _
             | Double_preattestation_evidence _ | Double_baking_evidence _
-            | Activate_account _ | Drain_delegate _ | Manager_operation _ ) ->
+            | Activate_account _ | Drain_delegate _ | Manager_operation _
+            | Attestation_aggregate _ ) ->
             Generic_operation
         | Cons (Manager_operation _, _ops) -> Generic_operation
       in
@@ -2005,6 +2026,8 @@ let equal_contents_kind : type a b. a contents -> b contents -> (a, b) eq option
   | Preattestation _, _ -> None
   | Attestation _, Attestation _ -> Some Eq
   | Attestation _, _ -> None
+  | Attestation_aggregate _, Attestation_aggregate _ -> Some Eq
+  | Attestation_aggregate _, _ -> None
   | Seed_nonce_revelation _, Seed_nonce_revelation _ -> Some Eq
   | Seed_nonce_revelation _, _ -> None
   | Vdf_revelation _, Vdf_revelation _ -> Some Eq
@@ -2235,6 +2258,7 @@ let consensus_infos_and_hash_from_block_header (bh : Block_header_repr.t) =
 type _ weight =
   | Weight_attestation : attestation_infos -> consensus_pass_type weight
   | Weight_preattestation : preattestation_infos -> consensus_pass_type weight
+  | Weight_attestation_aggregate : consensus_pass_type weight
   | Weight_proposals :
       int32 * Signature.Public_key_hash.t
       -> voting_pass_type weight
@@ -2333,6 +2357,8 @@ let weight_of : packed_operation -> operation_weight =
         ( Consensus,
           Weight_attestation
             (attestation_infos_from_content consensus_content dal_content) )
+  | Single (Attestation_aggregate _) ->
+      W (Consensus, Weight_attestation_aggregate)
   | Single (Proposals {period; source; _}) ->
       W (Voting, Weight_proposals (period, source))
   | Single (Ballot {period; source; _}) ->
@@ -2462,6 +2488,8 @@ let compare_attestation_infos
    compared by {!compare_dal_attestation}. *)
 let compare_consensus_weight w1 w2 =
   match (w1, w2) with
+  | Weight_attestation_aggregate, _ | _, Weight_attestation_aggregate ->
+      assert false
   | Weight_attestation infos1, Weight_attestation infos2 ->
       compare_attestation_infos infos1 infos2
   | Weight_preattestation infos1, Weight_preattestation infos2 ->

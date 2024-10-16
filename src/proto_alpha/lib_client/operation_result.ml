@@ -1024,6 +1024,23 @@ let pp_contents_and_result :
           Consensus_key.pp
           {delegate; consensus_pkh = consensus_key}
           consensus_power
+    | ( Attestation_aggregate {proposal = {level; _}; _},
+        Attestation_aggregate_result
+          {balance_updates; committee; consensus_power} ) ->
+        Format.fprintf
+          ppf
+          "@[<v 2>Attestation_aggregate:@,\
+           Level: %a@,\
+           Balance updates:%a@,\
+           Delegates: %a@,\
+           Consensus Power: %d@]"
+          Raw_level.pp
+          level
+          pp_balance_updates
+          balance_updates
+          (Format.pp_print_list Consensus_key.pp)
+          committee
+          consensus_power
     | ( Double_attestation_evidence {op1; op2},
         Double_attestation_evidence_result {forbidden_delegate; balance_updates}
       ) ->

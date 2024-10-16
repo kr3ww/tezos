@@ -30,6 +30,7 @@
     Defines kinds of operations that can be performed on chain:
     - preattestation
     - attestation
+    - attestation_aggregate
     - double baking evidence
     - double preattestation evidence
     - double attestation evidence
@@ -66,13 +67,20 @@ module Kind : sig
 
   type attestation_consensus_kind = Attestation_consensus_kind
 
+  type attestation_aggregate_consensus_kind =
+    | Attestation_aggregate_consensus_kind
+
   type 'a consensus =
     | Preattestation_kind : preattestation_consensus_kind consensus
     | Attestation_kind : attestation_consensus_kind consensus
+    | Attestation_aggregate_kind
+        : attestation_aggregate_consensus_kind consensus
 
   type preattestation = preattestation_consensus_kind consensus
 
   type attestation = attestation_consensus_kind consensus
+
+  type attestation_aggregate = attestation_aggregate_consensus_kind consensus
 
   type seed_nonce_revelation = Seed_nonce_revelation_kind
 
@@ -173,6 +181,13 @@ end
 type 'a consensus_operation_type =
   | Attestation : Kind.attestation consensus_operation_type
   | Preattestation : Kind.preattestation consensus_operation_type
+  | Attestation_aggregate : Kind.attestation_aggregate consensus_operation_type
+
+type consensus_aggregate_content = {
+  level : Raw_level_repr.t;
+  round : Round_repr.t;
+  block_payload_hash : Block_payload_hash.t;
+}
 
 type consensus_content = {
   slot : Slot_repr.t;
@@ -248,6 +263,12 @@ and _ contents =
       dal_content : dal_content option;
     }
       -> Kind.attestation contents
+  (* Aggregate of attestation.*)
+  | Attestation_aggregate : {
+      proposal : consensus_aggregate_content;
+      committee : (Slot_repr.t * dal_content option) list;
+    }
+      -> Kind.attestation_aggregate contents
   (* Seed_nonce_revelation: Nonces are created by bakers and are
      combined to create pseudo-random seeds. Bakers are urged to reveal their
      nonces after a given number of cycles to keep their block rewards
