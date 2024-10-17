@@ -43,6 +43,8 @@ module Cli : sig
   type action =
     | Write  (** Write the CI configuration *)
     | List_pipelines  (** List registered pipelines. *)
+    | Sync_schedules  (** Synchronize scheduled pipelines. *)
+    | Sync_schedules_dry_run  (** Dry run of {!Sync_schedules}. *)
 
   (** Type of the command-line configuration for the generator binary. *)
   type config = {
@@ -100,6 +102,22 @@ module Pipeline : sig
     Gitlab_ci.If.t ->
     unit
 
+  (** Register a scheduled pipeline.
+
+      [register ~description ?variables name rule] will register a
+      scheduled pipeline [name]. TODO: describe [cron].
+
+      See {!register} for [variables], [auto_cancel], [description] and [jobs]. *)
+  val register_scheduled :
+    ?variables:Gitlab_ci.Types.variables ->
+    ?auto_cancel:Gitlab_ci.Types.auto_cancel ->
+    ?ref_:string ->
+    description:string ->
+    cron:string ->
+    jobs:tezos_job list ->
+    string ->
+    unit
+
   (** A child pipeline.
 
       See {!register_child} and {!trigger_job} for more information. *)
@@ -153,6 +171,27 @@ module Pipeline : sig
 
   (** Pretty prints the set of registered pipelines. *)
   val list_pipelines : unit -> unit
+
+  (** Synchronized registered scheduled pipelines with a GitLab Project.
+
+      Synchronizes the scheduled pipelines registered with
+      {!register_scheduled} with the GitLab project specified through
+      the environment variable [CI_PROJECT_PATH] (which should be a
+      string on the form NAMESPACE/PROJECT).
+
+      This requires setting a GitLab access token in the environment
+      variable [PRIVATE_TOKEN].
+
+      TODO: improve this string:
+
+      Note that this will {e remove} all scheduled pipelines for the
+      user associated to the token which is not registered through
+      {!register_scheduled}. Set [dry_run] to [true] (default is
+      [false]) to check print the changes that would be done instead
+      of actually doing them. Registered, scheduled pipelines that are
+      not in the yet set in the project will be added. If a schedule
+      exist, it will be synchronized with the local settings. *)
+  val sync_schedules : ?dry_run:bool -> unit -> unit
 end
 
 (** A facility for registering images for [image:] keywords.

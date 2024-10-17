@@ -32,5 +32,15 @@ let _ci_bin_main =
     ~opam:""
     ~path:"ci/bin"
     ~bisect_ppx:No
-    ~deps:[ci_lib_gitlab_ci_main |> open_ ~m:"Base"; yaml; unix; tezt_core_lib]
+    ~deps:
+      [
+        ci_lib_gitlab_ci_main |> open_ ~m:"Base";
+        yaml;
+        unix;
+        tezt_core_lib;
+        lwt;
+        lwt_unix;
+        cohttp;
+        Product_cohttp.cohttp_lwt_unix;
+      ]
     ~release_status:Unreleased

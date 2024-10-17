@@ -62,15 +62,15 @@ workflow:
     variables:
       PIPELINE_TYPE: non_release_tag_test
     when: always
-  - if: $CI_PIPELINE_SOURCE == "schedule" && $TZ_SCHEDULE_KIND == "EXTENDED_TESTS"
+  - if: $CI_PIPELINE_SOURCE == "schedule" && $TZ_SCHEDULE_KIND == "schedule_extended_test"
     variables:
       PIPELINE_TYPE: schedule_extended_test
     when: always
-  - if: $CI_PIPELINE_SOURCE == "schedule" && $TZ_SCHEDULE_KIND == "EXTENDED_RPC_TESTS"
+  - if: $CI_PIPELINE_SOURCE == "schedule" && $TZ_SCHEDULE_KIND == "schedule_extended_rpc_test"
     variables:
       PIPELINE_TYPE: schedule_extended_rpc_test
     when: always
-  - if: $CI_PIPELINE_SOURCE == "schedule" && $TZ_SCHEDULE_KIND == "EXTENDED_VALIDATION_TESTS"
+  - if: $CI_PIPELINE_SOURCE == "schedule" && $TZ_SCHEDULE_KIND == "schedule_extended_validation_test"
     variables:
       PIPELINE_TYPE: schedule_extended_validation_test
     when: always
@@ -162,13 +162,13 @@ include:
     when: always
 - local: .gitlab/ci/pipelines/schedule_extended_test.yml
   rules:
-  - if: $CI_PIPELINE_SOURCE == "schedule" && $TZ_SCHEDULE_KIND == "EXTENDED_TESTS"
+  - if: $CI_PIPELINE_SOURCE == "schedule" && $TZ_SCHEDULE_KIND == "schedule_extended_test"
     when: always
 - local: .gitlab/ci/pipelines/schedule_extended_rpc_test.yml
   rules:
-  - if: $CI_PIPELINE_SOURCE == "schedule" && $TZ_SCHEDULE_KIND == "EXTENDED_RPC_TESTS"
+  - if: $CI_PIPELINE_SOURCE == "schedule" && $TZ_SCHEDULE_KIND == "schedule_extended_rpc_test"
     when: always
 - local: .gitlab/ci/pipelines/schedule_extended_validation_test.yml
   rules:
-  - if: $CI_PIPELINE_SOURCE == "schedule" && $TZ_SCHEDULE_KIND == "EXTENDED_VALIDATION_TESTS"
+  - if: $CI_PIPELINE_SOURCE == "schedule" && $TZ_SCHEDULE_KIND == "schedule_extended_validation_test"
     when: always

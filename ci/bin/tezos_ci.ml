@@ -3,7 +3,11 @@ open Gitlab_ci.Util
 let failwith fmt = Format.kasprintf (fun s -> failwith s) fmt
 
 module Cli = struct
-  type action = Write | List_pipelines
+  type action =
+    | Write
+    | List_pipelines
+    | Sync_schedules
+    | Sync_schedules_dry_run
 
   type config = {
     mutable verbose : bool;
@@ -23,6 +27,8 @@ module Cli = struct
   let verbose fmt =
     Format.kasprintf (if config.verbose then print_endline else fun _ -> ()) fmt
 
+  let info fmt = Format.kasprintf print_endline fmt
+
   let has_error = ref false
 
   let error fmt =
@@ -31,8 +37,6 @@ module Cli = struct
         has_error := true ;
         prerr_endline s)
       fmt
-
-  let info fmt = Format.kasprintf print_endline fmt
 
   let init () =
     let speclist =
@@ -51,6 +55,12 @@ module Cli = struct
           ( "--list-pipelines",
             Arg.Unit (fun () -> config.action <- List_pipelines),
             " List registered pipelines." );
+          ( "--sync-schedules",
+            Arg.Unit (fun () -> config.action <- Sync_schedules),
+            " Synchronize scheduled pipelines with GitLab settings." );
+          ( "--sync-schedules-dry-run",
+            Arg.Unit (fun () -> config.action <- Sync_schedules_dry_run),
+            " Dry-run scheduled pipeline synchronization." );
         ]
     in
     Arg.parse
@@ -139,6 +149,16 @@ module Pipeline = struct
     jobs : tezos_job list;
   }
 
+  type scheduled_pipeline = {
+    name : string;
+    description : string;
+    variables : Gitlab_ci.Types.variables option;
+    auto_cancel : Gitlab_ci.Types.auto_cancel option;
+    jobs : tezos_job list;
+    cron : string;
+    ref_ : string;
+  }
+
   type child_pipeline = {
     name : string;
     description : string;
@@ -146,25 +166,39 @@ module Pipeline = struct
     jobs : tezos_job list;
   }
 
-  type t = Pipeline of pipeline | Child_pipeline of child_pipeline
+  type t =
+    | Pipeline of pipeline
+    | Scheduled_pipeline of scheduled_pipeline
+    | Child_pipeline of child_pipeline
 
   let pipelines : t list ref = ref []
 
-  let name = function Pipeline {name; _} | Child_pipeline {name; _} -> name
+  let name = function
+    | Pipeline {name; _}
+    | Scheduled_pipeline {name; _}
+    | Child_pipeline {name; _} ->
+        name
 
   let description = function
-    | Pipeline {description; _} | Child_pipeline {description; _} -> description
+    | Pipeline {description; _}
+    | Scheduled_pipeline {description; _}
+    | Child_pipeline {description; _} ->
+        description
 
   let jobs = function
     | Child_pipeline {jobs; _} -> jobs
+    | Scheduled_pipeline {jobs; _} -> jobs
     | Pipeline {jobs; _} -> jobs
 
   let set_jobs jobs = function
     | Child_pipeline pl -> Child_pipeline {pl with jobs}
+    | Scheduled_pipeline pl -> Scheduled_pipeline {pl with jobs}
     | Pipeline pl -> Pipeline {pl with jobs}
 
   let path : name:string -> string =
    fun ~name -> sf ".gitlab/ci/pipelines/%s.yml" name
+
+  let schedule_pipeline_discriminator = "TZ_SCHEDULE_KIND"
 
   let register_raw pipeline =
     if List.exists (fun pipeline' -> name pipeline = name pipeline') !pipelines
@@ -177,6 +211,12 @@ module Pipeline = struct
   let register ?variables ?auto_cancel ~description ~jobs name if_ =
     register_raw
       (Pipeline {variables; if_; name; jobs; auto_cancel; description})
+
+  let register_scheduled ?variables ?auto_cancel ?(ref_ = "master") ~description
+      ~cron ~jobs name =
+    register_raw
+      (Scheduled_pipeline
+         {variables; name; jobs; auto_cancel; description; cron; ref_})
 
   let register_child ?auto_cancel ~description ~jobs name =
     let child_pipeline = {name; jobs; auto_cancel; description} in
@@ -340,31 +380,29 @@ module Pipeline = struct
      rules and includes. Used by the function [write]. *)
   let workflow_includes () :
       Gitlab_ci.Types.workflow * Gitlab_ci.Types.include_ list =
-    let workflow_rule_of_pipeline = function
-      | {name; if_; variables; auto_cancel; _} ->
-          (* Add [PIPELINE_TYPE] to the variables of the workflow
-             rules, so that it can be added to the pipeline [name] *)
-          let variables =
-            ("PIPELINE_TYPE", name) :: Option.value ~default:[] variables
-          in
-          workflow_rule ?auto_cancel ~if_ ~variables ~when_:Always ()
-    in
-    let include_of_pipeline = function
-      | {name; if_; _} ->
-          (* Note that variables associated to the pipeline are not
-             set in the include rule, they are set in the workflow
-             rule *)
-          let rule = include_rule ~if_ ~when_:Always () in
-          Gitlab_ci.Types.{local = path ~name; rules = [rule]}
-    in
-    let pipelines =
-      all ()
-      |> List.filter_map (function
-             | Pipeline pipeline -> Some pipeline
-             | Child_pipeline _ -> None)
+    let pipelines = all () in
+    let scheduled_if name =
+      Gitlab_ci.If.(
+        Rules.scheduled && var schedule_pipeline_discriminator == str name)
     in
     let workflow =
-      let rules = List.map workflow_rule_of_pipeline pipelines in
+      let rules =
+        (* Add [PIPELINE_TYPE] to the variables of the workflow
+           rules, so that it can be added to the pipeline [name] *)
+        Fun.flip List.filter_map pipelines @@ function
+        | Pipeline {name; if_; variables; auto_cancel; _} ->
+            let variables =
+              ("PIPELINE_TYPE", name) :: Option.value ~default:[] variables
+            in
+            Some (workflow_rule ?auto_cancel ~if_ ~variables ~when_:Always ())
+        | Scheduled_pipeline {name; variables; auto_cancel; _} ->
+            let variables =
+              ("PIPELINE_TYPE", name) :: Option.value ~default:[] variables
+            in
+            let if_ = scheduled_if name in
+            Some (workflow_rule ?auto_cancel ~if_ ~variables ~when_:Always ())
+        | Child_pipeline _ -> None
+      in
       Gitlab_ci.Types.
         {
           rules;
@@ -372,7 +410,20 @@ module Pipeline = struct
           auto_cancel = None;
         }
     in
-    let includes = List.map include_of_pipeline pipelines in
+    let includes =
+      (* Note that variables associated to the pipeline are not
+         set in the include rule, they are set in the workflow
+         rule *)
+      Fun.flip List.filter_map pipelines @@ function
+      | Pipeline {name; if_; _} ->
+          let rule = include_rule ~if_ ~when_:Always () in
+          Some Gitlab_ci.Types.{local = path ~name; rules = [rule]}
+      | Scheduled_pipeline {name; _} ->
+          let if_ = scheduled_if name in
+          let rule = include_rule ~if_ ~when_:Always () in
+          Some Gitlab_ci.Types.{local = path ~name; rules = [rule]}
+      | Child_pipeline _ -> None
+    in
     (workflow, includes)
 
   let write ?default ?variables ~filename () =
@@ -414,6 +465,7 @@ module Pipeline = struct
       let prepend_config =
         (match pipeline with
         | Pipeline _ -> []
+        | Scheduled_pipeline _ -> []
         | Child_pipeline _ ->
             Gitlab_ci.Types.
               [
@@ -480,6 +532,249 @@ module Pipeline = struct
       printf "@,@[<2>  %a@]@,@," pp_print_text (description pipeline) ) ;
     close_box () ;
     print_flush ()
+
+  module Schedule : sig
+    type schedule = {
+      id : int;
+      description : string;
+      (* Always in UTC. *)
+      cron : string;
+      ref_ : string;
+      owner : string;
+    }
+
+    val me : token:string -> string Lwt.t
+
+    val get : project:string -> token:string -> schedule list Lwt.t
+
+    val delete : project:string -> token:string -> schedule -> unit Lwt.t
+
+    val create :
+      project:string ->
+      token:string ->
+      cron:string ->
+      description:string ->
+      ref_:string ->
+      variables:(string * string) list ->
+      schedule Lwt.t
+  end = struct
+    open Lwt.Syntax
+
+    let return = Lwt.return
+
+    let unit = Lwt.return_unit
+
+    type verb = GET | POST | DELETE
+
+    let show_verb = function
+      | GET -> "GET"
+      | POST -> "POST"
+      | DELETE -> "DELETE"
+
+    let cohttp_of_verb : verb -> Cohttp.Code.meth = function
+      | GET -> `GET
+      | POST -> `POST
+      | DELETE -> `DELETE
+
+    type data = Form of (string * string list) list
+
+    type 'a response = {body : 'a; code : int; headers : (string * string) list}
+
+    let call_raw ?(extra_headers = []) ?data verb uri =
+      Cli.verbose "%s %s" (show_verb verb) (Uri.to_string uri) ;
+      let headers =
+        match data with
+        | Some (Form _) -> [("Content-Type", "multipart/form-data")]
+        | None -> []
+      in
+      let headers = headers @ extra_headers in
+      let* response, response_body =
+        Cohttp_lwt_unix.Client.call
+          ~headers:(Cohttp.Header.of_list headers)
+          ?body:
+            (Option.map
+               (function Form form -> Cohttp_lwt.Body.of_form form)
+               data)
+          (cohttp_of_verb verb)
+          uri
+      in
+      Cli.verbose
+        "RPC response: %s"
+        (Cohttp.Code.string_of_status response.status) ;
+      let* body = Cohttp_lwt.Body.to_string response_body in
+      Cli.verbose "%s" body ;
+      let headers = Cohttp.Header.to_list (Cohttp.Response.headers response) in
+      return {body; code = Cohttp.Code.code_of_status response.status; headers}
+
+    let check_status_code verb uri code =
+      if not (Cohttp.Code.is_success code) then
+        failwith
+          "%s %s returned %s"
+          (show_verb verb)
+          (Uri.to_string uri)
+          (Cohttp.Code.string_of_status (Cohttp.Code.status_of_code code))
+
+    let call ?extra_headers ?data verb uri =
+      let* response =
+        let* response = call_raw ?extra_headers ?data verb uri in
+        match JSON.parse ~origin:"RPC response" response.body with
+        | exception (JSON.Error _ as exn) -> raise exn
+        | body -> return {response with body}
+      in
+      check_status_code verb uri response.code ;
+      return response.body
+
+    (* ** *)
+
+    let mk_uri fmt =
+      Format.kasprintf (fun s -> "https://gitlab.com" ^ s |> Uri.of_string) fmt
+
+    let me ~token =
+      let* json =
+        call ~extra_headers:[("PRIVATE-TOKEN", token)] GET
+        @@ mk_uri "/api/v4/user"
+      in
+      return JSON.(json |-> "username" |> as_string)
+
+    type schedule = {
+      id : int;
+      description : string;
+      cron : string;
+      ref_ : string;
+      owner : string;
+    }
+
+    let schedule_of_json json =
+      JSON.
+        {
+          id = json |-> "id" |> as_int;
+          description = json |-> "description" |> as_string;
+          ref_ = json |-> "ref" |> as_string;
+          cron = json |-> "cron" |> as_string;
+          owner = json |-> "owner" |-> "username" |> as_string;
+        }
+
+    let get ~project ~token =
+      let* json =
+        call ~extra_headers:[("PRIVATE-TOKEN", token)] GET
+        @@ mk_uri
+             "/api/v4/projects/%s/pipeline_schedules"
+             (Uri.pct_encode project)
+      in
+      return JSON.(json |> as_list |> List.map schedule_of_json)
+
+    let delete ~project ~token schedule =
+      let uri =
+        mk_uri
+          "/api/v4/projects/%s/pipeline_schedules/%d"
+          (Uri.pct_encode project)
+          schedule.id
+      in
+      let* response =
+        call_raw ~extra_headers:[("PRIVATE-TOKEN", token)] DELETE uri
+      in
+      check_status_code DELETE uri response.code ;
+      unit
+
+    let create_variable ~project ~token schedule ~key ~value =
+      let* (_json : JSON.t) =
+        let data = Form [("key", [key]); ("value", [value])] in
+        call ~extra_headers:[("PRIVATE-TOKEN", token)] POST ~data
+        @@ mk_uri
+             "/api/v4/projects/%s/pipeline_schedules/%d/variables"
+             (Uri.pct_encode project)
+             schedule.id
+      in
+      unit
+
+    let create ~project ~token ~cron ~description ~ref_ ~variables =
+      let* json =
+        let data =
+          Form
+            [
+              ("description", [description]);
+              ("ref", [ref_]);
+              ("cron", [cron]);
+              ("cron_timezone", ["UTC"]);
+              ("active", ["true"]);
+            ]
+        in
+        call ~extra_headers:[("PRIVATE-TOKEN", token)] POST ~data
+        @@ mk_uri
+             "/api/v4/projects/%s/pipeline_schedules"
+             (Uri.pct_encode project)
+      in
+      let schedule = schedule_of_json json in
+      let* () =
+        Fun.flip Lwt_list.iter_s variables @@ fun (key, value) ->
+        create_variable ~project ~token schedule ~key ~value
+      in
+      return (json |> schedule_of_json)
+  end
+
+  let sync_schedules ?(dry_run = false) () =
+    Lwt_main.run
+    @@
+    let project =
+      match Sys.getenv_opt "CI_PROJECT_PATH" with
+      | None -> failwith "Please set CI_PROJECT_PATH to use --sync-schedules"
+      | Some v -> v
+    in
+    let token =
+      match Sys.getenv_opt "PRIVATE_TOKEN" with
+      | None -> failwith "Please set PRIVATE_TOKEN to use --sync-schedules"
+      | Some v -> v
+    in
+    let open Lwt.Syntax in
+    let unit = Lwt.return_unit in
+    let* remote_pipelines =
+      let* me = Schedule.me ~token in
+      let* pipelines = Schedule.get ~project ~token in
+      let pipelines =
+        List.filter
+          (fun ({owner; _} : Schedule.schedule) -> String.equal owner me)
+          pipelines
+      in
+      Lwt.return pipelines
+    in
+    let local_pipelines =
+      List.filter_map
+        (function Scheduled_pipeline p -> Some p | _ -> None)
+        (all ())
+    in
+    let* () =
+      Fun.flip Lwt_list.iter_s remote_pipelines
+      @@ fun (remote_pipeline : Schedule.schedule) ->
+      (* remove this pipeline *)
+      Cli.info "Removing scheduled pipeline '%s'." remote_pipeline.description ;
+      let* () =
+        if not dry_run then Schedule.delete ~project ~token remote_pipeline
+        else unit
+      in
+      Lwt.return_unit
+    in
+    (* For each pipeline registered in CIAO that was not synchronized above: *)
+    let* () =
+      Fun.flip Lwt_list.iter_s local_pipelines @@ fun local_pipeline ->
+      Cli.info "Adding scheduled pipeline '%s'." local_pipeline.name ;
+      let* () =
+        if not dry_run then
+          let* _scheduled =
+            Schedule.create
+              ~project
+              ~token
+              ~cron:local_pipeline.cron
+              ~ref_:local_pipeline.ref_
+              ~description:local_pipeline.name
+              ~variables:
+                [(schedule_pipeline_discriminator, local_pipeline.name)]
+          in
+          unit
+        else unit
+      in
+      unit
+    in
+    unit
 end
 
 module Image = struct

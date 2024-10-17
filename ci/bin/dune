@@ -7,7 +7,11 @@
   gitlab_ci
   yaml
   unix
-  tezt.core)
+  tezt.core
+  lwt
+  lwt.unix
+  cohttp
+  octez-libs.cohttp-lwt-unix)
  (flags
   (:standard)
   -open Gitlab_ci.Base))

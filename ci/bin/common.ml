@@ -1200,6 +1200,20 @@ let job_datadog_pipeline_trace : tezos_job =
        pipeline_type:$PIPELINE_TYPE";
     ]
 
+(* This job synchronizes the scheduled pipelines registered in CIAO
+   with those registered in the [tezos/tezos] GitLab project.*)
+let job_ciao_sync_schedules ?(dry_run = false) ~stage () =
+  job
+    ~__POS__
+    ~name:"ciao:sync-schedules"
+    ~image:Images.CI.build
+    ~stage:Stages.sanity
+    ~before_script:(before_script ~take_ownership:true ~eval_opam:true [])
+    [
+      ("make --silent -C ci "
+      ^ if not dry_run then "sync-schedules" else "sync-schedules-dry-run");
+    ]
+
 module Tezt = struct
   (** Create a tezt job.
 

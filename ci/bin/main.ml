@@ -259,10 +259,9 @@ let () =
    with [with_interruptible]. *)
 let () =
   let open Pipeline in
-  let open Rules in
-  register
+  register_scheduled
     "schedule_extended_test"
-    schedule_extended_tests
+    ~cron:"0 4 * * *"
     ~jobs:
       (Code_verification.jobs Schedule_extended_test
       |> List.map (with_interruptible false))
@@ -273,9 +272,9 @@ let () =
        pipelines run only subset of all jobs depending on files modified by \
        the MR. This \"safety net\"-pipeline ensures that all jobs run at least \
        daily." ;
-  register
+  register_scheduled
     "schedule_extended_rpc_test"
-    schedule_extended_rpc_tests
+    ~cron:"0 10 * * 2"
     ~jobs:
       (Custom_extended_test_pipeline.jobs |> List.map (with_interruptible false))
     ~description:
@@ -283,9 +282,9 @@ let () =
        'master'.\n\n\
        This scheduled pipeline exercices the full tezt tests suites, but with \
        Octez nodes configured to use external RPC servers." ;
-  register
+  register_scheduled
     "schedule_extended_validation_test"
-    schedule_extended_validation_tests
+    ~cron:"0 10 * * 3"
     ~jobs:
       (Custom_extended_test_pipeline.jobs |> List.map (with_interruptible false))
     ~description:
@@ -305,3 +304,5 @@ let () =
       Pipeline.write ~default ~variables ~filename () ;
       Tezos_ci.check_files ~remove_extra_files:Cli.config.remove_extra_files ()
   | List_pipelines -> Pipeline.list_pipelines ()
+  | Sync_schedules -> Pipeline.sync_schedules ()
+  | Sync_schedules_dry_run -> Pipeline.sync_schedules ~dry_run:true ()

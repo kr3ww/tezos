@@ -139,6 +139,7 @@ let jobs =
     job_docker_arm64_experimental;
     (* Stage: sanity *)
     job_datadog_pipeline_trace;
+    job_ciao_sync_schedules;
     (* Stage: test_coverage *)
     job_unified_coverage_default;
   ]
