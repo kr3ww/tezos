@@ -5,7 +5,10 @@
 // TODO: RV-271 Allow unused code until functionality is exposed to the OCaml bindings.
 #![allow(dead_code)]
 
-use super::merkle::MerkleTree;
+use arbitrary_int::u2;
+use itertools::Itertools;
+
+use super::{merkle::MerkleTree, tree::TreeIterator};
 use crate::state_backend::hash::Hash;
 
 /// Assume the proof is for transitioning from state A to state B.
@@ -15,8 +18,19 @@ use crate::state_backend::hash::Hash;
 pub struct Proof {
     /// State of the final state B
     final_state_hash: Hash,
-    /// Merkle tree structure of the proof
-    root: MerkleProof,
+    /// Partial merkle tree structure of the proof
+    partial_tree: MerkleProof,
+}
+
+impl Proof {
+    /// Create a proof from a partial Merkle tree and the final state hash.
+    /// The initial state hash is the root hash of the partial Merkle tree so it is not included separately.
+    pub fn new(proof: MerkleProof, final_state_hash: Hash) -> Self {
+        Self {
+            final_state_hash,
+            partial_tree: proof,
+        }
+    }
 }
 
 /// Merkle proof tree structure.
@@ -30,6 +44,7 @@ pub struct Proof {
 /// The structure of the full [`MerkleTree`] is known statically (since it represents the whole state of the PVM)
 /// so the number of children of a node and the sizes of the leaves
 /// do not need to be stored in either the proof or its encoding.
+#[derive(Clone)]
 pub enum MerkleProof {
     /// A node which holds an amount of child nodes.
     /// Hash not needed since it can be reconstructed from the children.
@@ -50,5 +65,272 @@ impl From<MerkleTree> for MerkleProof {
     /// TODO: RV-240
     fn from(_tree: MerkleTree) -> Self {
         todo!("Not implemented")
+    }
+}
+
+impl MerkleProof {
+    /// Return a 2-bit tag for the variant of the node in the proof.
+    pub fn to_raw_tag(&self) -> u2 {
+        match self {
+            MerkleProof::Node(_) => u2::new(0b00),
+            MerkleProof::Blind(_) => u2::new(0b10),
+            MerkleProof::Read(_) => u2::new(0b11),
+        }
+    }
+}
+
+fn serialise_raw_tags(raw_tags: impl Iterator<Item = u2>) -> Vec<u8> {
+    // Tag serialisation to bytes depends on the number of bits required to hold a raw tag
+    // Here, a raw tag is 2 bits wide, hence we use 8 / 2 = 4 chunks
+    raw_tags
+        .chunks(4)
+        .into_iter()
+        .map(|chunk| {
+            chunk.zip([6, 4, 2, 0]).fold(0, |acc: u8, (tag, offset)| {
+                let bits = tag.value() << offset;
+                acc | bits
+            })
+        })
+        .collect()
+}
+
+fn iter_raw_tags(proof: &MerkleProof) -> impl Iterator<Item = u2> + '_ {
+    TreeIterator::new(proof).map(|subtree| subtree.to_raw_tag())
+}
+
+fn serialise_proof_values(proof: &MerkleProof) -> impl Iterator<Item = u8> + '_ {
+    TreeIterator::new(proof)
+        .flat_map(move |subtree| match subtree {
+            MerkleProof::Read(vec) => vec,
+            MerkleProof::Blind(hash) => hash.as_ref(),
+            MerkleProof::Node(_) => &[],
+        })
+        .copied()
+}
+
+/// Serialise a merkle proof to an array of bytes
+/// In the encoding, lengths are not necessary, but tags are,
+/// since the tags depend on runtime information and events
+pub fn serialise_proof(proof: &Proof) -> impl Iterator<Item = u8> + '_ {
+    // Here we collect the `iter_raw_tags` iterator to be able to chunkify it and transform it
+    // by compressing the `u2` tags to a byte-array, fully utilising the bytes capacity.
+    let final_hash_encoding = proof.final_state_hash.as_ref().iter().copied();
+    let tags_encoding = serialise_raw_tags(iter_raw_tags(&proof.partial_tree)).into_iter();
+    let nodes_encoding = serialise_proof_values(&proof.partial_tree);
+
+    final_hash_encoding
+        .chain(tags_encoding)
+        .chain(nodes_encoding)
+}
+
+#[cfg(test)]
+mod tests {
+    use proptest::proptest;
+
+    use super::{serialise_proof, MerkleProof};
+    use crate::{
+        state_backend::proof_backend::proof::Proof,
+        storage::{Hash, DIGEST_SIZE},
+    };
+
+    struct SerialisationBound {
+        nodes_count: u64,
+        content_size: u64,
+    }
+
+    impl SerialisationBound {
+        fn node_combine(children: Vec<SerialisationBound>) -> SerialisationBound {
+            children
+                .into_iter()
+                // The base fold value has node count 1 to account for the node combining the children
+                .fold(
+                    SerialisationBound {
+                        nodes_count: 1,
+                        content_size: 0,
+                    },
+                    |a, b| SerialisationBound {
+                        nodes_count: a.nodes_count + b.nodes_count,
+                        content_size: a.content_size + b.content_size,
+                    },
+                )
+        }
+
+        fn expected_serialisation_length(&self) -> usize {
+            let hashes_size = 2 * DIGEST_SIZE as u64;
+            let tags_size = self.nodes_count / 4 + (self.nodes_count % 4 != 0) as u64;
+            (hashes_size + tags_size + self.content_size) as usize
+        }
+
+        fn from_merkle_leaf(leaf: &MerkleProof) -> Self {
+            match leaf {
+                MerkleProof::Node(_) => panic!("Expected a merkle proof leaf"),
+                MerkleProof::Blind(hash) => Self {
+                    nodes_count: 1,
+                    content_size: hash.as_ref().len() as u64,
+                },
+                MerkleProof::Read(vec) => Self {
+                    nodes_count: 1,
+                    content_size: vec.len() as u64,
+                },
+            }
+        }
+    }
+
+    fn generate_rand_leaf() -> MerkleProof {
+        let leaf_type: u8 = rand::random::<u8>() % 2 + 2;
+        let length: usize = rand::random::<usize>() % 100 + 1;
+
+        let raw_array: Vec<u8> = (0..length).into_iter().map(|_| rand::random()).collect();
+        let blind_hash: Hash = Hash::blake2b_hash_bytes(&raw_array).unwrap();
+
+        match leaf_type {
+            0b11 => MerkleProof::Read(raw_array),
+            0b10 => MerkleProof::Blind(blind_hash),
+            _ => unreachable!(),
+        }
+    }
+
+    fn check_serialisation(tree: MerkleProof, tree_correct_bytes: &[u8]) {
+        let final_state_hash = Hash::blake2b_hash_bytes(&rand::random::<[u8; 10]>()).unwrap();
+        let proof = Proof::new(tree, final_state_hash);
+
+        let ser_bytes: Vec<u8> = serialise_proof(&proof).collect();
+        assert_eq!(
+            ser_bytes.as_slice(),
+            &[final_state_hash.as_ref(), tree_correct_bytes].concat()
+        );
+    }
+
+    #[test]
+    fn serialise_leaf_trees() {
+        let raw_array: [u8; 10] = rand::random();
+
+        let rleaf = MerkleProof::Read(raw_array.to_vec());
+        check_serialisation(rleaf, &[&[0b11 << 6], raw_array.as_slice()].concat());
+
+        let hash = Hash::blake2b_hash_bytes(&raw_array).unwrap();
+        check_serialisation(
+            MerkleProof::Blind(hash),
+            &[&[0b10 << 6], hash.as_ref()].concat(),
+        );
+    }
+
+    #[test]
+    fn serialise_1_level() {
+        let h1 = Hash::blake2b_hash_bytes(&[1, 2, 3]).unwrap();
+        let h2 = Hash::blake2b_hash_bytes(&[20, 30, 1, 5, 6]).unwrap();
+
+        let n1 = MerkleProof::Read(vec![12, 15, 30, 40]);
+        let n2 = MerkleProof::Blind(h1);
+        let n3 = MerkleProof::Blind(h2);
+        let n4 = MerkleProof::Read(vec![123, 234, 42, 1, 2, 3]);
+
+        let root = MerkleProof::Node(vec![n1.clone()]);
+        check_serialisation(root, &[0b00 << 6 | 0b11 << 4, 12, 15, 30, 40]);
+
+        let root = MerkleProof::Node(vec![n1.clone(), n2.clone()]);
+        check_serialisation(
+            root,
+            &[
+                [0b00 << 6 | 0b10 << 4 | 0b11 << 2].as_slice(),
+                h1.as_ref(),
+                [12, 15, 30, 40].as_slice(),
+            ]
+            .concat(),
+        );
+
+        let root = MerkleProof::Node(vec![n1.clone(), n2.clone(), n3.clone()]);
+        check_serialisation(
+            root,
+            &[
+                [0b00 << 6 | 0b10 << 4 | 0b10 << 2 | 0b11].as_slice(),
+                h2.as_ref(),
+                h1.as_ref(),
+                [12, 15, 30, 40].as_slice(),
+            ]
+            .concat(),
+        );
+
+        let root = MerkleProof::Node(vec![n4.clone(), n3.clone(), n2.clone(), n1.clone()]);
+        check_serialisation(
+            root,
+            &[
+                &[0b00 << 6 | 0b11 << 4 | 0b10 << 2 | 0b10, 0b11 << 6].as_slice(),
+                [12, 15, 30, 40].as_slice(),
+                h1.as_ref(),
+                h2.as_ref(),
+                [123, 234, 42, 1, 2, 3].as_slice(),
+            ]
+            .concat(),
+        )
+    }
+
+    fn check_bounds(tree: MerkleProof, bound: &SerialisationBound) {
+        let final_state_hash = Hash::blake2b_hash_bytes(&rand::random::<[u8; 10]>()).unwrap();
+        let proof = Proof::new(tree, final_state_hash);
+
+        let serialisation: Vec<_> = super::serialise_proof(&proof).collect();
+        assert!(serialisation.len() <= bound.expected_serialisation_length());
+    }
+
+    #[test]
+    fn bounds_1_level() {
+        for i in 1..20 {
+            let children: Vec<_> = (0..i).into_iter().map(|_| generate_rand_leaf()).collect();
+            let bounds = children
+                .iter()
+                .map(|node| SerialisationBound::from_merkle_leaf(node))
+                .collect();
+
+            let root = MerkleProof::Node(children);
+            let bound = SerialisationBound::node_combine(bounds);
+
+            check_bounds(root, &bound);
+        }
+    }
+
+    #[test]
+    fn bounds_n_levels() {
+        proptest!(|(total_length in 100..300)| {
+            let mut nodes: Vec<_> = (0..total_length).into_iter().map(|_| {
+                let leaf = generate_rand_leaf();
+                let bound = SerialisationBound::from_merkle_leaf(&leaf);
+                (leaf, bound)
+            }).collect();
+
+            while nodes.len() > 1 {
+                let mut new_nodes = vec![];
+                let mut iter = nodes.into_iter();
+
+                let mut nothing_taken = false;
+                while !nothing_taken {
+                    // number of children of a node is between 2 and 10.
+                    let nr_children = rand::random::<usize>() % 8 + 2;
+
+                    let mut new_children = vec![];
+                    let mut new_bounds = vec![];
+                    for _ in 0..nr_children {
+                        if let Some((child, bound)) = iter.next() {
+                            new_children.push(child);
+                            new_bounds.push(bound);
+                        }
+                    }
+
+                    nothing_taken = new_bounds.is_empty();
+
+                    if !nothing_taken {
+                        let node = MerkleProof::Node(new_children);
+                        let bound = SerialisationBound::node_combine(new_bounds);
+
+                        new_nodes.push((node, bound));
+                    }
+                }
+
+                nodes = new_nodes;
+            }
+
+            let (root, bound) = &nodes[0];
+            check_bounds(root.clone(), bound);
+        });
     }
 }
