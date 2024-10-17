@@ -282,8 +282,8 @@ let replay_one_block strict repeat stats_output main_chain_store
     Result.of_option ~error:(TzTrace.make Cannot_replay_orphan) predecessor_opt
   in
   let*! _, savepoint_level = Store.Chain.savepoint main_chain_store in
-  if Store.Block.level block <= savepoint_level then
-    tzfail Cannot_replay_below_savepoint
+  let level = Store.Block.level block in
+  if level <= savepoint_level then tzfail Cannot_replay_below_savepoint
   else
     let* protocol = Store.Block.protocol_hash main_chain_store block in
     let* (module Proto) = Registered_protocol.get_result protocol in
