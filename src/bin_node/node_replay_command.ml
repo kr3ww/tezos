@@ -420,12 +420,16 @@ let replay_one_block strict repeat stats_output main_chain_store
                     of_bytes_exn Proto.operation_receipt_encoding metadata_bytes
                   )
             in
-            let exp_json_opt, got_json_opt =
+            let*! exp_json_opt, got_json_opt =
               match (exp_m, got_m) with
-              | Too_large_metadata, Metadata b -> (None, Some (to_json b))
-              | Metadata b, Too_large_metadata -> (Some (to_json b), None)
-              | Too_large_metadata, Too_large_metadata -> (None, None)
-              | Metadata b, Metadata b' -> (Some (to_json b), Some (to_json b'))
+              | Too_large_metadata, Metadata b ->
+                  Lwt.return (None, Some (to_json b))
+              | Metadata b, Too_large_metadata ->
+                  Lwt.return (Some (to_json b), None)
+              | Too_large_metadata, Too_large_metadata -> Lwt.return (None, None)
+              | Metadata expected_bytes, Metadata got_bytes ->
+                  Lwt.return
+                    (Some (to_json expected_bytes), Some (to_json got_bytes))
             in
             let*! () =
               Event.(strict_emit ~strict inconsistent_operation_receipt)
