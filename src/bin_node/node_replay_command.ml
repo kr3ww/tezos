@@ -220,6 +220,76 @@ let receipts_foldi_2 ~when_different_lengths l r acc
   in
   aux acc l r 0 0
 
+let json_diff ~(expected : Data_encoding.json) ~(got : Data_encoding.json) :
+    Data_encoding.json option =
+  let build_diff path ~expected ~got =
+    `O [(path, `O [("expected", expected); ("got", got)])]
+  in
+  let rec diff_list_constr pos ~expected ~got : Data_encoding.json option list =
+    match (expected, got) with
+    | ex :: ex_t, g :: g_t ->
+        diff (string_of_int pos) ~expected:ex ~got:g
+        :: diff_list_constr (pos + 1) ~expected:ex_t ~got:g_t
+    | _ :: _, [] ->
+        [
+          Some
+            (build_diff (string_of_int pos) ~expected:(`A expected) ~got:`Null);
+        ]
+    | [], _ :: _ ->
+        [Some (build_diff (string_of_int pos) ~expected:`Null ~got:(`A got))]
+    | [], [] -> []
+  and diff_list ~expected ~got : Data_encoding.json option =
+    match List.filter_map Fun.id @@ diff_list_constr 0 ~expected ~got with
+    | [] -> None
+    | res -> Some (`A res)
+  and diff path ~(expected : Data_encoding.json) ~(got : Data_encoding.json) =
+    match (expected, got) with
+    | a, b when a = b -> None
+    | `String _, _ | `Bool _, _ | `Float _, _ | `Null, _ ->
+        Some (build_diff path ~expected ~got)
+    | `A expected, `A got -> diff_list ~expected ~got
+    | `A _, _ -> Some (build_diff path ~expected ~got)
+    | `O expected, `O got -> (
+        let got_keys = List.rev_map fst got in
+        let common_expected, missing_expected =
+          List.partition
+            (fun (k, _) -> List.mem ~equal:( = ) k got_keys)
+            expected
+        in
+        let common_keys = List.map fst common_expected in
+        let common_got, missing_got =
+          List.partition (fun (k, _) -> List.mem ~equal:( = ) k common_keys) got
+        in
+        let assoc = List.assoc ~equal:( = ) in
+        let common_diff =
+          List.filter_map
+            (fun k ->
+              let expected = assoc k common_expected in
+              let got = assoc k common_got in
+              match (expected, got) with
+              | Some expected, Some got -> diff (path ^ "." ^ k) ~expected ~got
+              | _, _ -> assert false)
+            common_keys
+        in
+        let missing_expected_diff =
+          List.map
+            (fun (k, expected) ->
+              build_diff (path ^ "." ^ k) ~expected ~got:`Null)
+            missing_expected
+        in
+        let missing_got_diff =
+          List.map
+            (fun (k, got) -> build_diff (path ^ "." ^ k) ~expected:`Null ~got)
+            missing_got
+        in
+        match common_diff @ missing_expected_diff @ missing_got_diff with
+        | [] -> None
+        | [d] -> Some d
+        | full_diff -> Some (`O [(path, `A full_diff)]))
+    | `O _, _ -> Some (build_diff path ~expected ~got)
+  in
+  diff "" ~expected ~got
+
 let stats_print ~stats_output ~block ~block_hash ~block_level ~cycle_change
     ~valid_context_hash ~valid_receipt ~timings =
   Option.iter_s
@@ -255,7 +325,7 @@ let stats_print ~stats_output ~block ~block_hash ~block_level ~cycle_change
       Lwt_io.flush stats_output)
     stats_output
 
-let replay_one_block strict repeat stats_output main_chain_store
+let replay_one_block strict repeat ?diff_hook stats_output main_chain_store
     validator_process block previous_lpbl =
   let open Lwt_result_syntax in
   let block_name = block in
@@ -428,9 +498,17 @@ let replay_one_block strict repeat stats_output main_chain_store
                   Lwt.return (Some (to_json b), None)
               | Too_large_metadata, Too_large_metadata -> Lwt.return (None, None)
               | Metadata expected_bytes, Metadata got_bytes ->
-                  Lwt.return
-                    (Some (to_json expected_bytes), Some (to_json got_bytes))
+                  let expected_json = to_json expected_bytes in
+                  let got_json = to_json got_bytes in
+                  let*! () =
+                    match diff_hook with
+                    | None -> Lwt.return_unit
+                    | Some diff_hook ->
+                        diff_hook ~level ~op_number:j ~expected_json ~got_json
+                  in
+                  Lwt.return (Some expected_json, Some got_json)
             in
+
             let*! () =
               Event.(strict_emit ~strict inconsistent_operation_receipt)
                 ((i, j), exp_mh, exp_json_opt, got_mh, got_json_opt)
