@@ -290,6 +290,40 @@ let json_diff ~(expected : Data_encoding.json) ~(got : Data_encoding.json) :
   in
   diff "" ~expected ~got
 
+let diff_dump ~level ~(pass : int) ~(op_number : int)
+    ~(expected_json : Data_encoding.json) ~(got_json : Data_encoding.json) :
+    unit Lwt.t =
+  let open Lwt_syntax in
+  let print ext (data : Data_encoding.json) =
+    let file = "/tmp/" ^ Int32.to_string level ^ ext in
+    Format.printf "OUTPUT op %d diff in %s@." op_number file ;
+    let* output_file =
+      Lwt_io.(
+        open_file
+          file
+          ~flags:[O_WRONLY; O_APPEND; O_CREAT; O_CLOEXEC]
+          ~perm:0o644
+          ~mode:output)
+    in
+    let* () =
+      Lwt_io.write_line output_file (Data_encoding.Json.to_string data)
+    in
+    let* () = Lwt_io.flush output_file in
+    Lwt_io.close output_file
+  in
+  match json_diff ~expected:expected_json ~got:got_json with
+  | Some diffed ->
+      print
+        ".op.diff"
+        (`O
+          [
+            ("level", `Float (Int32.to_float level));
+            ("pass", `Float (float_of_int pass));
+            ("op", `Float (float_of_int op_number));
+            ("diff", diffed);
+          ])
+  | None -> Lwt.return_unit
+
 let stats_print ~stats_output ~block ~block_hash ~block_level ~cycle_change
     ~valid_context_hash ~valid_receipt ~timings =
   Option.iter_s
