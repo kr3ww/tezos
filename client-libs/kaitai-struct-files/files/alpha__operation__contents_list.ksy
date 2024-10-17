@@ -131,6 +131,9 @@ types:
     - id: attestation
       type: attestation
       if: (alpha__operation__alpha__contents_tag == alpha__operation__alpha__contents_tag::attestation)
+    - id: attestation_aggregate
+      type: attestation_aggregate
+      if: (alpha__operation__alpha__contents_tag == alpha__operation__alpha__contents_tag::attestation_aggregate)
     - id: attestation_with_dal
       type: attestation_with_dal
       if: (alpha__operation__alpha__contents_tag == alpha__operation__alpha__contents_tag::attestation_with_dal)
@@ -270,6 +273,12 @@ types:
       type: s4be
     - id: block_payload_hash
       size: 32
+  attestation_aggregate:
+    seq:
+    - id: proposal
+      type: proposal
+    - id: committee
+      type: committee_0
   attestation_with_dal:
     seq:
     - id: slot
@@ -359,6 +368,34 @@ types:
       size: 32
     - id: number_of_ticks
       type: s8be
+  committee:
+    seq:
+    - id: committee_entries
+      type: committee_entries
+      repeat: eos
+  committee_0:
+    seq:
+    - id: len_committee
+      type: u4be
+      valid:
+        max: 1073741823
+    - id: committee
+      type: committee
+      size: len_committee
+  committee_elt_field1:
+    seq:
+    - id: committee_elt_field1_tag
+      type: u1
+      enum: committee_elt_field1_tag
+    - id: some
+      type: z
+      if: (committee_elt_field1_tag == committee_elt_field1_tag::some)
+  committee_entries:
+    seq:
+    - id: committee_elt_field0
+      type: u2be
+    - id: committee_elt_field1
+      type: committee_elt_field1
   dal__page__proof:
     seq:
     - id: dal_page_id
@@ -906,6 +943,14 @@ types:
     - id: input_proof
       type: input_proof
       if: (input_proof_tag == bool::true)
+  proposal:
+    seq:
+    - id: level
+      type: s4be
+    - id: round
+      type: s4be
+    - id: block_payload_hash
+      size: 32
   proposals:
     seq:
     - id: proposals_entries
@@ -1877,6 +1922,7 @@ enums:
     20: preattestation
     21: attestation
     23: attestation_with_dal
+    24: attestation_aggregate
     107: reveal
     108: transaction
     109: origination
@@ -1915,6 +1961,9 @@ enums:
     0: public
     1: private
     2: fee
+  committee_elt_field1_tag:
+    0: none
+    1: some
   input_proof_tag:
     0: inbox__proof
     1: reveal__proof
