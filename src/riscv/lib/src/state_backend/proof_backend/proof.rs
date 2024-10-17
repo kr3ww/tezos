@@ -16,7 +16,7 @@ pub struct Proof {
     /// State of the final state B
     final_state_hash: Hash,
     /// Merkle tree structure of the proof
-    proof: MerkleProof,
+    root: MerkleProof,
 }
 
 /// Merkle proof tree structure.
