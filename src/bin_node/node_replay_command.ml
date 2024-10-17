@@ -359,7 +359,7 @@ let stats_print ~stats_output ~block ~block_hash ~block_level ~cycle_change
       Lwt_io.flush stats_output)
     stats_output
 
-let replay_one_block strict repeat ?diff_hook stats_output main_chain_store
+let replay_one_block strict repeat ~diff_hook stats_output main_chain_store
     validator_process block previous_lpbl =
   let open Lwt_result_syntax in
   let block_name = block in
@@ -538,11 +538,15 @@ let replay_one_block strict repeat ?diff_hook stats_output main_chain_store
                     match diff_hook with
                     | None -> Lwt.return_unit
                     | Some diff_hook ->
-                        diff_hook ~level ~op_number:j ~expected_json ~got_json
+                        diff_hook
+                          ~level
+                          ~pass:i
+                          ~op_number:j
+                          ~expected_json
+                          ~got_json
                   in
                   Lwt.return (Some expected_json, Some got_json)
             in
-
             let*! () =
               Event.(strict_emit ~strict inconsistent_operation_receipt)
                 ((i, j), exp_mh, exp_json_opt, got_mh, got_json_opt)
@@ -583,8 +587,9 @@ let replay_one_block strict repeat ?diff_hook stats_output main_chain_store
     in
     return_some lpbl
 
-let replay ~internal_events ~singleprocess ~strict ~repeat ~stats_output
-    ~operation_metadata_size_limit (config : Config_file.t) blocks =
+let replay ~internal_events ~singleprocess ~strict ~repeat ~diff_hook
+    ~stats_output ~operation_metadata_size_limit (config : Config_file.t) blocks
+    =
   let open Lwt_result_syntax in
   let store_root = Data_version.store_dir config.data_dir in
   let context_root = Data_version.context_dir config.data_dir in
@@ -677,6 +682,7 @@ let replay ~internal_events ~singleprocess ~strict ~repeat ~stats_output
                 replay_one_block
                   strict
                   repeat
+                  ~diff_hook
                   stats_output_chan
                   main_chain_store
                   validator_process
@@ -688,6 +694,7 @@ let replay ~internal_events ~singleprocess ~strict ~repeat ~stats_output
                   replay_one_block
                     strict
                     repeat
+                    ~diff_hook
                     stats_output_chan
                     main_chain_store
                     validator_process
@@ -699,6 +706,7 @@ let replay ~internal_events ~singleprocess ~strict ~repeat ~stats_output
                       replay_one_block
                         strict
                         repeat
+                        ~diff_hook
                         stats_output_chan
                         main_chain_store
                         validator_process
@@ -722,7 +730,7 @@ let replay ~internal_events ~singleprocess ~strict ~repeat ~stats_output
       let*! () = Block_validator_process.close validator_process in
       Store.close_store store)
 
-let run ?verbosity ~singleprocess ~strict ~repeat ~stats_output
+let run ?verbosity ~singleprocess ~strict ~repeat ~diff_hook ~stats_output
     ~operation_metadata_size_limit (config : Config_file.t) blocks =
   let open Lwt_result_syntax in
   let* () =
@@ -772,6 +780,7 @@ let run ?verbosity ~singleprocess ~strict ~repeat ~stats_output
                ~singleprocess
                ~strict
                ~repeat
+               ~diff_hook
                ~stats_output
                ~operation_metadata_size_limit
                config
@@ -791,8 +800,8 @@ let check_data_dir dir =
          msg = Some (Format.sprintf "directory '%s' does not exists" dir);
        })
 
-let process verbosity singleprocess strict repeat blocks stats_output data_dir
-    config_file operation_metadata_size_limit =
+let process verbosity singleprocess strict repeat blocks diff_hook stats_output
+    data_dir config_file operation_metadata_size_limit =
   let verbosity =
     let open Internal_event in
     match verbosity with [] -> None | [_] -> Some Info | _ -> Some Debug
@@ -813,12 +822,14 @@ let process verbosity singleprocess strict repeat blocks stats_output data_dir
           config.shell.block_validator_limits.operation_metadata_size_limit
     in
     let* () = check_data_dir config.data_dir in
+    let diff_hook = if diff_hook then Some diff_dump else None in
     let repeat = match repeat with Some i -> i | None -> 1 in
     run
       ?verbosity
       ~singleprocess
       ~strict
       ~repeat
+      ~diff_hook
       ~stats_output
       ~operation_metadata_size_limit
       config
@@ -926,11 +937,23 @@ module Term = struct
       & opt (some string) None
       & info ~docs:Shared_arg.Manpage.misc_section ~doc ["stats-output"])
 
+  let diff_hook =
+    let open Cmdliner in
+    let doc =
+      "A hook will be applied on expected and computed metadata when they \
+       differ. Current hook is dumping a Json description of the diffs in \
+       files in /tmp/<block-number>.op.diff"
+    in
+    Arg.(
+      value & flag
+      & info ~docs:Shared_arg.Manpage.misc_section ~doc ["diff-hook"])
+
   let term =
     Cmdliner.Term.(
       ret
         (const process $ verbosity $ singleprocess $ strict $ repeat $ blocks
-       $ stats_output $ Shared_arg.Term.data_dir $ Shared_arg.Term.config_file
+       $ diff_hook $ stats_output $ Shared_arg.Term.data_dir
+       $ Shared_arg.Term.config_file
        $ Shared_arg.Term.operation_metadata_size_limit))
 end
 
