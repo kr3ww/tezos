@@ -15,80 +15,88 @@ use ethers::signers::LocalWallet;
 use ethers::signers::Signer;
 use ethers::types::{TransactionRequest, H160};
 use ethers::utils::rlp::{Decodable, Rlp, RlpStream};
-use futures::lock::Mutex;
+use tokio::sync::mpsc;
 use tokio::sync::oneshot;
-use tokio::time::interval;
 use tokio::time::Instant;
 use url::Url;
 
 use crate::error::BundlerError;
 
-#[derive(Clone)]
+// let (pending_tx, pending_rx) = mpsc::unbounded_channel();
+
+//#[derive(Clone)]
 pub struct BundlerClient {
     client: SignerMiddleware<Provider<Http>, Wallet<SigningKey>>,
     address: H160,
     mpk: G1Affine,
     wallet: LocalWallet,
-    pending: Arc<
-        Mutex<
-            Vec<(
-                Vec<u8>,
-                oneshot::Sender<Result<[u8; 32], BundlerError<Provider<Http>, Wallet<SigningKey>>>>,
-            )>,
-        >,
-    >,
+    pending_tx: mpsc::UnboundedSender<(Vec<u8>, oneshot::Sender<[u8; 32]>)>, /*pending: Arc<
+                                                                                 Mutex<
+                                                                                     Vec<(
+                                                                                         Vec<u8>,
+                                                                                         oneshot::Sender<Result<[u8; 32], BundlerError<Provider<Http>, Wallet<SigningKey>>>>,
+                                                                                     )>,
+                                                                                 >,
+                                                                             >,*/
 }
 
 impl BundlerClient {
-    pub fn new(sequencer_url: Url, address: H160, mpk: &G1Affine, wallet: LocalWallet) -> Self {
+    pub fn new(
+        sequencer_url: Url,
+        address: H160,
+        mpk: &G1Affine,
+        wallet: LocalWallet,
+        pending_tx: mpsc::UnboundedSender<(Vec<u8>, oneshot::Sender<[u8; 32]>)>,
+    ) -> Self {
         let provider = Provider::new(Http::new(sequencer_url));
         let client = SignerMiddleware::new(provider, wallet.clone());
-        let pending = Arc::new(Mutex::new(vec![]));
-
+        //let pending = Arc::new(Mutex::new(vec![]));
         Self {
             client,
             address,
             mpk: *mpk,
             wallet,
-            pending,
+            pending_tx, //pending,
         }
     }
 
-    pub fn start_bundler_service(self: Arc<Self>) {
-        let pending_clone = Arc::clone(&self.pending);
+    pub fn start_bundler_service(
+        self: Arc<Self>,
+        mut pending_rx: mpsc::UnboundedReceiver<(Vec<u8>, oneshot::Sender<[u8; 32]>)>,
+    ) {
+        //let pending_clone = Arc::clone(&self.pending);
 
         tokio::spawn(async move {
+            let mut batch = Vec::new();
+            let mut interval = tokio::time::interval(Duration::from_millis(100));
             loop {
-                tokio::time::sleep(Duration::from_millis(1000)).await;
+                // select with either duration ended (and then broadcast result), or push data to pending vector
+                tokio::select! {
+                    _ = interval.tick() => {
+                        if !batch.is_empty() {
+                            println!("Batch size: {:?}", batch.len());
 
-                let batch = {
-                    let mut pending_lock = pending_clone.lock().await;
-                    if pending_lock.is_empty() {
-                        println!("Empty batch");
-                        continue;
-                    }
-                    let batch = std::mem::take(&mut *pending_lock);
-                    std::mem::drop(pending_lock);
-                    batch
-                };
+                            let batch_content = std::mem::take(&mut batch);
+                            let (a_batch, senders): (
+                                Vec<Vec<u8>>,
+                                Vec<
+                                    oneshot::Sender<
+                                        [u8; 32],
+                                    >,
+                                >,
+                            ) = batch_content.into_iter().unzip();
 
-                println!("Batch size: {:?}", batch.len());
+                            // Use the cloned `Arc<Self>` inside the async task
+                            let results = self.bundle_raw_transactions(a_batch).await;
 
-                if !batch.is_empty() {
-                    let (a_batch, senders): (
-                        Vec<Vec<u8>>,
-                        Vec<
-                            oneshot::Sender<
-                                Result<[u8; 32], BundlerError<Provider<Http>, Wallet<SigningKey>>>,
-                            >,
-                        >,
-                    ) = batch.into_iter().unzip();
+                            for (hash, sender) in results.into_iter().zip(senders) {
+                                let _ = sender.send(hash);
+                            }
+                        }
+                    },
+                    Some(transaction) = pending_rx.recv() => {
+                        batch.push(transaction);
 
-                    // Use the cloned `Arc<Self>` inside the async task
-                    let results = self.bundle_raw_transactions(a_batch).await;
-
-                    for (hash, sender) in results.into_iter().zip(senders) {
-                        let _ = sender.send(Ok(hash));
                     }
                 }
             }
@@ -97,21 +105,17 @@ impl BundlerClient {
 
     pub async fn bundle_raw_transaction_batch_mode(
         &self,
+        //pending_tx: &mut mpsc::Sender<(Vec<u8>, Arc<oneshot::Sender<[u8; 32]>>)>,
         raw_transaction: &[u8],
     ) -> Result<[u8; 32], BundlerError<Provider<Http>, Wallet<SigningKey>>> {
         let (sender, receiver) = oneshot::channel();
 
-        {
-            let mut pending_lock = self.pending.lock().await;
-
-            println!("List_len before push: {:?}", pending_lock.len());
-            pending_lock.push((raw_transaction.to_vec(), sender));
-            println!("List_len after push: {:?}", pending_lock.len());
-            std::mem::drop(pending_lock);
-        }
+        let _ = self
+            .pending_tx
+            .send((raw_transaction.to_vec(), sender));
 
         // Wait for the result
-        receiver.await.expect("Batch processor dropped")
+        Ok(receiver.await.expect("Batch processor dropped"))
     }
 
     pub async fn bundle_raw_transactions(

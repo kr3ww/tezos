@@ -283,7 +283,7 @@ impl SequencerRunner {
                 println!("Time elapsed: {:?}", time_elapsed);
                 println!("Time spent for crypto: {:?}", *time_for_crypto);
 
-                    if let Err(_) = self.tx_blueprints.send(Preblock(output_proposal)) {
+                    if self.tx_blueprints.send(Preblock(output_proposal)).is_err() {
                         warn!("Cannot broadcast blueprint: is the sequencer shutting down?")
                     };
 

@@ -4,6 +4,7 @@ use dsn_bundler::{client::BundlerClient, rpc::BundlerRpc};
 use ethers::{signers::LocalWallet, types::H160};
 use futures::future::try_join_all;
 use hex::FromHex;
+use tokio::sync::mpsc;
 use tracing::info;
 use url::Url;
 
@@ -68,17 +69,19 @@ pub async fn run(
 
     info!("Using {:?} as Ethereum account", ethereum_address);
 
+    let (pending_tx, pending_rx) = mpsc::unbounded_channel();
     let client = Arc::new(BundlerClient::new(
         sequencer_url,
         ethereum_address,
         &mpk,
         wallet,
+        pending_tx,
     ));
     let bundler_client_clone_1 = Arc::clone(&client);
     let bundler_client_clone_2 = Arc::clone(&client);
     let mut rpc = BundlerRpc::new(rpc_address, shutdown.subscribe(), bundler_client_clone_1);
 
-    bundler_client_clone_2.start_bundler_service();
+    bundler_client_clone_2.start_bundler_service(pending_rx);
 
     let rpc_handle = tokio::spawn(async move { rpc.run().await });
     let shutdown_handle = tokio::spawn(async move { shutdown.run().await });
