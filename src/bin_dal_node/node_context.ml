@@ -241,6 +241,14 @@ module P2P = struct
         state.mesh
         []
 
+    let get_mesh {gs_worker; _} =
+      let state = Gossipsub.Worker.state gs_worker in
+      Gossipsub.Worker.GS.Topic.Map.fold
+        (fun topic peers acc ->
+          (topic, Gossipsub.Worker.GS.Peer.Set.elements peers) :: acc)
+        state.mesh
+        []
+
     let get_topics_peers ~subscribed ctx =
       let open Gossipsub.Worker in
       let state = state ctx.gs_worker in

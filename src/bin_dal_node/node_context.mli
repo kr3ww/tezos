@@ -259,6 +259,10 @@ module P2P : sig
     (** [get_topics t] returns the list of topics the node is subscribed to. *)
     val get_topics : t -> Types.Topic.t list
 
+    (** [get_mesh t] returns the mesh of each topic the node is subscribed
+        to. *)
+    val get_mesh : t -> (Types.Topic.t * Types.Peer.t list) list
+
     (** [get_topics_peers ~subscribed t] returns an association list between
         the topics of connected peers and the connected peers subscribed to that
         topic, when [subscribed = false]. When [subscribed = true], then the

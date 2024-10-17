@@ -491,6 +491,27 @@ module P2P = struct
         ~output:(Data_encoding.list Topic.encoding)
         (open_root / "topics")
 
+    let get_mesh :
+        < meth : [`GET]
+        ; input : unit
+        ; output : (Types.Topic.t * Types.Peer.t list) list
+        ; prefix : unit
+        ; params : unit
+        ; query : unit >
+        service =
+      Tezos_rpc.Service.get_service
+        ~description:
+          "Get the topics set this node is currently subscribed to alongside \
+           the peers with full connections in these topics (a.k.a. mesh)."
+        ~query:Tezos_rpc.Query.empty
+        ~output:
+          Data_encoding.(
+            list
+              (obj2
+                 (req "topic" Types.Topic.encoding)
+                 (req "peers" (list Types.Peer.encoding))))
+        (open_root / "mesh")
+
     let get_topics_peers :
         < meth : [`GET]
         ; input : unit

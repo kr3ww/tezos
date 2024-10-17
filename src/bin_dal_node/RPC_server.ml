@@ -349,6 +349,10 @@ module P2P = struct
       let open Lwt_result_syntax in
       return @@ Node_context.P2P.Gossipsub.get_topics ctxt
 
+    let get_mesh ctxt () () =
+      let open Lwt_result_syntax in
+      return @@ Node_context.P2P.Gossipsub.get_mesh ctxt
+
     let get_topics_peers ctxt q () =
       let open Lwt_result_syntax in
       return
@@ -467,6 +471,10 @@ let register :
        Tezos_rpc.Directory.register0
        Services.P2P.Gossipsub.get_topics_peers
        (P2P.Gossipsub.get_topics_peers ctxt)
+  |> add_service
+       Tezos_rpc.Directory.register0
+       Services.P2P.Gossipsub.get_mesh
+       (P2P.Gossipsub.get_mesh ctxt)
   |> add_service
        Tezos_rpc.Directory.register0
        Services.P2P.Gossipsub.get_slot_indexes_peers
