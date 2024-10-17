@@ -59,7 +59,7 @@ impl StorageBackend for InMemoryStorageBackend {
         Ok(Self {
             record: VecDeque::new(),
             record_set: HashSet::new(),
-            max_size: max_size,
+            max_size,
         })
     }
 
@@ -113,7 +113,7 @@ impl StopList for TransactionHashStopList<InMemoryStorageBackend> {
             if self.storage_backend.is_full().unwrap_or(false) {
                 let _ = self.storage_backend.evict();
             }
-            self.storage_backend.insert(value.clone())?;
+            self.storage_backend.insert(value)?;
         }
         Ok(())
     }
