@@ -13,6 +13,7 @@ use evm_execution::precompiles::{precompile_set, PrecompileBTreeMap};
 use evm_execution::{run_transaction, Config, EthereumError};
 
 use tezos_ethereum::block::{BlockConstants, BlockFees};
+use tezos_evm_runtime::runtime::MockKernelHost;
 
 use hex_literal::hex;
 use primitive_types::{H160, H256, U256};
@@ -85,15 +86,18 @@ fn read_testsuite(path: &Path) -> Result<TestSuite, TestError> {
     serde_json::from_reader(&*json_reader).map_err(TestError::from)
 }
 
-fn prepare_host() -> EvalHost {
+fn prepare_host(host: &mut MockKernelHost) -> EvalHost {
     let execution_buffer = Vec::new();
     let buffer = RefCell::new(execution_buffer);
-    EvalHost::default_with_buffer(buffer)
+    EvalHost::default_with_buffer(buffer, host)
 }
 
-fn prepare_host_with_buffer(execution_buffer: Vec<u8>) -> EvalHost {
+fn prepare_host_with_buffer(
+    execution_buffer: Vec<u8>,
+    host: &mut MockKernelHost,
+) -> EvalHost {
     let buffer = RefCell::new(execution_buffer);
-    EvalHost::default_with_buffer(buffer)
+    EvalHost::default_with_buffer(buffer, host)
 }
 
 fn prepare_filler_source(
@@ -182,10 +186,10 @@ fn initialize_env(unit: &TestUnit) -> Result<Env, TestError> {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn execute_transaction(
-    host: &mut EvalHost,
+fn execute_transaction<'a>(
+    host: &mut EvalHost<'a>,
     evm_account_storage: &mut EthereumAccountStorage,
-    precompiles: &PrecompileBTreeMap<EvalHost>,
+    precompiles: &PrecompileBTreeMap<EvalHost<'a>>,
     config: &Config,
     unit: &TestUnit,
     env: &mut Env,
@@ -315,7 +319,8 @@ pub fn run_test(
     skip_data: &SkipData,
 ) -> Result<(), TestError> {
     let suit = read_testsuite(path)?;
-    let mut host = prepare_host();
+    let mut host = MockKernelHost::default();
+    let mut host = prepare_host(&mut host);
 
     for (name, unit) in suit.0.into_iter() {
         if output.log {
@@ -361,7 +366,7 @@ pub fn run_test(
                     }
                     continue;
                 }
-                host = prepare_host_with_buffer(host.buffer.take());
+                host = prepare_host_with_buffer(host.buffer.take(), host.host);
                 initialize_accounts(&mut host, &unit);
                 let data_label = info.labels.get(&data);
                 if let Some(data_label) = data_label {
