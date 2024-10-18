@@ -1197,8 +1197,9 @@ let job_datadog_pipeline_trace : tezos_job =
     ~stage:Stages.sanity
     [
       "CI_MERGE_REQUEST_IID=${CI_MERGE_REQUEST_IID:-none}";
+      "LINK=\"[!$CI_MERGE_REQUEST_IID](https://gitlab.com/tezos/tezos/-/merge_requests/$CI_MERGE_REQUEST_IID)\"";
       "DATADOG_SITE=datadoghq.eu datadog-ci tag --level pipeline --tags \
-       pipeline_type:$PIPELINE_TYPE --tags mr_number:$CI_MERGE_REQUEST_IID";
+       pipeline_type:$PIPELINE_TYPE --tags mr_number:$LINK";
     ]
 
 (* Manual job that builds the Grafazos dashboards *)
