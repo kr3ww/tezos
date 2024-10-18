@@ -614,6 +614,7 @@ mod tests {
     use tezos_ethereum::tx_common::EthereumTransactionCommon;
     use tezos_evm_runtime::runtime::MockKernelHost;
     use tezos_evm_runtime::runtime::Runtime;
+    use tezos_evm_runtime::safe_storage::{TMP_WORLD_STATE_PATH, WORLD_STATE_PATH};
     use tezos_smart_rollup_encoding::timestamp::Timestamp;
     use tezos_smart_rollup_host::runtime::Runtime as SdkRuntime;
 
@@ -793,7 +794,7 @@ mod tests {
     }
 
     fn produce_block_with_several_valid_txs<Host: Runtime>(
-        host: &mut Host,
+        host: &mut SafeStorage<&mut Host>,
         evm_account_storage: &mut EthereumAccountStorage,
     ) {
         let tx_hash_0 = [0; TRANSACTION_HASH_SIZE];
@@ -810,18 +811,27 @@ mod tests {
             },
         ];
 
-        store_blueprints(host, vec![blueprint(transactions)]);
+        store_blueprints(host.host, vec![blueprint(transactions)]);
 
         let sender = dummy_eth_caller();
+        assert!(host
+            .host
+            .store_has(&TMP_WORLD_STATE_PATH)
+            .unwrap()
+            .is_none());
+        if host.host.store_has(&WORLD_STATE_PATH).unwrap().is_some() {
+            host.start().unwrap()
+        };
         set_balance(
             host,
             evm_account_storage,
             &sender,
             U256::from(10000000000000000000u64),
         );
+        host.promote().unwrap();
 
         produce(
-            host,
+            host.host,
             DUMMY_CHAIN_ID,
             dummy_block_fees(),
             &mut Configuration::default(),
@@ -844,11 +854,13 @@ mod tests {
     // Test if the invalid transactions are producing receipts
     fn test_invalid_transactions_receipt_status() {
         let mut host = MockKernelHost::default();
+        let mut host = SafeStorage { host: &mut host };
         crate::storage::store_minimum_base_fee_per_gas(
             &mut host,
             DUMMY_BASE_FEE_PER_GAS.into(),
         )
         .unwrap();
+        host.promote().unwrap();
 
         let tx_hash = [0; TRANSACTION_HASH_SIZE];
 
@@ -858,18 +870,20 @@ mod tests {
         };
 
         let transactions: Vec<Transaction> = vec![invalid_tx];
-        store_blueprints(&mut host, vec![blueprint(transactions)]);
+        store_blueprints(host.host, vec![blueprint(transactions)]);
 
         let mut evm_account_storage = init_account_storage().unwrap();
         let sender = dummy_eth_caller();
+        host.start().unwrap();
         set_balance(
             &mut host,
             &mut evm_account_storage,
             &sender,
             U256::from(30000u64),
         );
+        host.promote().unwrap();
         produce(
-            &mut host,
+            host.host,
             DUMMY_CHAIN_ID,
             dummy_block_fees(),
             &mut Configuration::default(),
@@ -878,21 +892,25 @@ mod tests {
         )
         .expect("The block production failed.");
 
+        host.start().unwrap();
         assert!(
             read_transaction_receipt_status(&mut host, &tx_hash).is_err(),
             "Invalid transaction should not have a receipt"
         );
+        host.revert().unwrap();
     }
 
     #[test]
     // Test if a valid transaction is producing a receipt with a success status
     fn test_valid_transactions_receipt_status() {
         let mut host = MockKernelHost::default();
+        let mut host = SafeStorage { host: &mut host };
         crate::storage::store_minimum_base_fee_per_gas(
             &mut host,
             DUMMY_BASE_FEE_PER_GAS.into(),
         )
         .unwrap();
+        host.promote().unwrap();
 
         let tx_hash = [0; TRANSACTION_HASH_SIZE];
 
@@ -902,19 +920,21 @@ mod tests {
         };
 
         let transactions: Vec<Transaction> = vec![valid_tx];
-        store_blueprints(&mut host, vec![blueprint(transactions)]);
+        store_blueprints(host.host, vec![blueprint(transactions)]);
 
         let sender = dummy_eth_caller();
         let mut evm_account_storage = init_account_storage().unwrap();
+        host.start().unwrap();
         set_balance(
             &mut host,
             &mut evm_account_storage,
             &sender,
             U256::from(1_000_000_000_000_000_000u64),
         );
+        host.promote().unwrap();
 
         produce(
-            &mut host,
+            host.host,
             DUMMY_CHAIN_ID,
             dummy_block_fees(),
             &mut Configuration::default(),
@@ -923,8 +943,10 @@ mod tests {
         )
         .expect("The block production failed.");
 
+        host.start().unwrap();
         let status = read_transaction_receipt_status(&mut host, &tx_hash)
             .expect("Should have found receipt");
+        host.revert().unwrap();
         assert_eq!(TransactionStatus::Success, status);
     }
 
@@ -932,11 +954,13 @@ mod tests {
     // Test if a valid transaction is producing a receipt with a contract address
     fn test_valid_transactions_receipt_contract_address() {
         let mut host = MockKernelHost::default();
+        let mut host = SafeStorage { host: &mut host };
         crate::storage::store_minimum_base_fee_per_gas(
             &mut host,
             DUMMY_BASE_FEE_PER_GAS.into(),
         )
         .unwrap();
+        host.promote().unwrap();
 
         let tx_hash = [0; TRANSACTION_HASH_SIZE];
         let tx = dummy_eth_transaction_deploy();
@@ -950,19 +974,21 @@ mod tests {
         };
 
         let transactions: Vec<Transaction> = vec![valid_tx];
-        store_blueprints(&mut host, vec![blueprint(transactions)]);
+        store_blueprints(host.host, vec![blueprint(transactions)]);
 
         let sender = H160::from_str("af1276cbb260bb13deddb4209ae99ae6e497f446").unwrap();
         let mut evm_account_storage = init_account_storage().unwrap();
+        host.start().unwrap();
         set_balance(
             &mut host,
             &mut evm_account_storage,
             &sender,
             U256::from(5000000000000000u64),
         );
+        host.promote().unwrap();
 
         produce(
-            &mut host,
+            host.host,
             DUMMY_CHAIN_ID,
             dummy_block_fees(),
             &mut Configuration::default(),
@@ -970,8 +996,10 @@ mod tests {
             None,
         )
         .expect("The block production failed.");
+        host.start().unwrap();
         let receipt = read_transaction_receipt(&mut host, &tx_hash)
             .expect("should have found receipt");
+        host.revert().unwrap();
         assert_eq!(TransactionStatus::Success, receipt.status);
         assert_eq!(
             H160::from_str("af1276cbb260bb13deddb4209ae99ae6e497f446").unwrap(),
@@ -987,20 +1015,24 @@ mod tests {
     // Test if several valid transactions can be performed
     fn test_several_valid_transactions() {
         let mut host = MockKernelHost::default();
+        let mut host = SafeStorage { host: &mut host };
         crate::storage::store_minimum_base_fee_per_gas(
             &mut host,
             DUMMY_BASE_FEE_PER_GAS.into(),
         )
         .unwrap();
+        host.promote().unwrap();
 
         let mut evm_account_storage = init_account_storage().unwrap();
 
         produce_block_with_several_valid_txs(&mut host, &mut evm_account_storage);
 
+        host.start().unwrap();
         let dest_address =
             H160::from_str("423163e58aabec5daa3dd1130b759d24bef0f6ea").unwrap();
         let dest_balance =
             get_balance(&mut host, &mut evm_account_storage, &dest_address);
+        host.revert().unwrap();
 
         assert_eq!(dest_balance, U256::from(1000000000u64))
     }
@@ -1009,11 +1041,13 @@ mod tests {
     // Test if several valid proposals can produce valid blocks
     fn test_several_valid_proposals() {
         let mut host = MockKernelHost::default();
+        let mut host = SafeStorage { host: &mut host };
         crate::storage::store_minimum_base_fee_per_gas(
             &mut host,
             DUMMY_BASE_FEE_PER_GAS.into(),
         )
         .unwrap();
+        host.promote().unwrap();
 
         let tx_hash_0 = [0; TRANSACTION_HASH_SIZE];
         let tx_hash_1 = [1; TRANSACTION_HASH_SIZE];
@@ -1029,21 +1063,23 @@ mod tests {
         }];
 
         store_blueprints(
-            &mut host,
+            host.host,
             vec![blueprint(transaction_0), blueprint(transaction_1)],
         );
 
         let sender = dummy_eth_caller();
         let mut evm_account_storage = init_account_storage().unwrap();
+        host.start().unwrap();
         set_balance(
             &mut host,
             &mut evm_account_storage,
             &sender,
             U256::from(10000000000000000000u64),
         );
+        host.promote().unwrap();
 
         produce(
-            &mut host,
+            host.host,
             DUMMY_CHAIN_ID,
             dummy_block_fees(),
             &mut Configuration::default(),
@@ -1052,10 +1088,12 @@ mod tests {
         )
         .expect("The block production failed.");
 
+        host.start().unwrap();
         let dest_address =
             H160::from_str("423163e58aabec5daa3dd1130b759d24bef0f6ea").unwrap();
         let dest_balance =
             get_balance(&mut host, &mut evm_account_storage, &dest_address);
+        host.revert().unwrap();
 
         assert_eq!(dest_balance, U256::from(1000000000u64))
     }
@@ -1064,9 +1102,11 @@ mod tests {
     // Test transfers gas consumption consistency
     fn test_cumulative_transfers_gas_consumption() {
         let mut host = MockKernelHost::default();
+        let mut host = SafeStorage { host: &mut host };
 
         let base_gas = U256::from(21000);
         crate::storage::store_minimum_base_fee_per_gas(&mut host, base_gas).unwrap();
+        host.promote().unwrap();
         let dummy_block_fees = dummy_block_fees();
         let gas_for_fees = crate::fees::gas_for_fees(
             dummy_block_fees.da_fee_per_byte(),
@@ -1090,19 +1130,21 @@ mod tests {
             },
         ];
 
-        store_blueprints(&mut host, vec![blueprint(transactions)]);
+        store_blueprints(host.host, vec![blueprint(transactions)]);
 
         let sender = dummy_eth_caller();
         let mut evm_account_storage = init_account_storage().unwrap();
+        host.start().unwrap();
         set_balance(
             &mut host,
             &mut evm_account_storage,
             &sender,
             U256::from(10000000000000000000u64),
         );
+        host.promote().unwrap();
 
         produce(
-            &mut host,
+            host.host,
             DUMMY_CHAIN_ID,
             dummy_block_fees,
             &mut Configuration::default(),
@@ -1110,10 +1152,12 @@ mod tests {
             None,
         )
         .expect("The block production failed.");
+        host.start().unwrap();
         let receipt0 = read_transaction_receipt(&mut host, &tx_hash_0)
             .expect("should have found receipt");
         let receipt1 = read_transaction_receipt(&mut host, &tx_hash_1)
             .expect("should have found receipt");
+        host.revert().unwrap();
 
         assert_eq!(receipt0.cumulative_gas_used, base_gas + gas_for_fees);
         assert_eq!(
@@ -1127,23 +1171,28 @@ mod tests {
     // a block production
     fn test_read_storage_current_block_after_block_production_with_filled_queue() {
         let mut host = MockKernelHost::default();
+        let mut host = SafeStorage { host: &mut host };
 
         let mut evm_account_storage = init_account_storage().unwrap();
 
         produce_block_with_several_valid_txs(&mut host, &mut evm_account_storage);
 
+        host.start().unwrap();
         assert_current_block_reading_validity(&mut host);
+        host.revert().unwrap();
     }
 
     #[test]
     // Test that the same transaction can not be replayed twice
     fn test_replay_attack() {
         let mut host = MockKernelHost::default();
+        let mut host = SafeStorage { host: &mut host };
         crate::storage::store_minimum_base_fee_per_gas(
             &mut host,
             DUMMY_BASE_FEE_PER_GAS.into(),
         )
         .unwrap();
+        host.promote().unwrap();
 
         let tx = Transaction {
             tx_hash: [0; TRANSACTION_HASH_SIZE],
@@ -1152,10 +1201,11 @@ mod tests {
 
         let transactions = vec![tx.clone(), tx];
         store_blueprints(
-            &mut host,
+            host.host,
             vec![blueprint(transactions.clone()), blueprint(transactions)],
         );
 
+        host.start().unwrap();
         let sender = dummy_eth_caller();
         let initial_sender_balance = U256::from(10000000000000000000u64);
         let mut evm_account_storage = init_account_storage().unwrap();
@@ -1165,9 +1215,10 @@ mod tests {
             &sender,
             initial_sender_balance,
         );
+        host.promote().unwrap();
 
         produce(
-            &mut host,
+            host.host,
             DUMMY_CHAIN_ID,
             dummy_block_fees(),
             &mut Configuration::default(),
@@ -1176,11 +1227,13 @@ mod tests {
         )
         .expect("The block production failed.");
 
+        host.start().unwrap();
         let dest_address =
             H160::from_str("423163e58aabec5daa3dd1130b759d24bef0f6ea").unwrap();
         let sender_balance = get_balance(&mut host, &mut evm_account_storage, &sender);
         let dest_balance =
             get_balance(&mut host, &mut evm_account_storage, &dest_address);
+        host.revert().unwrap();
 
         let expected_dest_balance = U256::from(500000000u64);
         let expected_gas = 21000;
@@ -1199,17 +1252,20 @@ mod tests {
     #[test]
     fn test_blocks_are_indexed() {
         let mut host = MockKernelHost::default();
+        let mut host = SafeStorage { host: &mut host };
         crate::storage::store_minimum_base_fee_per_gas(
             &mut host,
             DUMMY_BASE_FEE_PER_GAS.into(),
         )
         .unwrap();
+        host.promote().unwrap();
 
         let blocks_index =
             block_storage::internal_for_tests::init_blocks_index().unwrap();
 
-        store_blueprints(&mut host, vec![blueprint(vec![])]);
+        store_blueprints(host.host, vec![blueprint(vec![])]);
 
+        host.start().unwrap();
         let number_of_blocks_indexed = blocks_index.length(&host).unwrap();
         let sender = dummy_eth_caller();
         let mut evm_account_storage = init_account_storage().unwrap();
@@ -1219,8 +1275,9 @@ mod tests {
             &sender,
             U256::from(10000000000000000000u64),
         );
+        host.promote().unwrap();
         produce(
-            &mut host,
+            host.host,
             DUMMY_CHAIN_ID,
             dummy_block_fees(),
             &mut Configuration::default(),
@@ -1229,6 +1286,7 @@ mod tests {
         )
         .expect("The block production failed.");
 
+        host.start().unwrap();
         let new_number_of_blocks_indexed = blocks_index.length(&host).unwrap();
 
         let current_block_hash = block_storage::read_current(&mut host)
@@ -1243,12 +1301,15 @@ mod tests {
             Ok(current_block_hash),
             blocks_index.get_value(&host, new_number_of_blocks_indexed - 1)
         );
+        host.revert().unwrap();
     }
 
-    fn first_block<MockHost: Runtime>(host: &mut MockHost) -> BlockConstants {
-        let timestamp = current_timestamp(host);
+    fn first_block<MockHost: Runtime>(
+        host: &mut SafeStorage<&mut MockHost>,
+    ) -> BlockConstants {
+        let timestamp = current_timestamp(host.host);
         let timestamp = U256::from(timestamp.as_u64());
-        let chain_id = retrieve_chain_id(host);
+        let chain_id = retrieve_chain_id(host.host);
         let block_fees = retrieve_block_fees(host);
         assert!(chain_id.is_ok(), "chain_id should be defined");
         assert!(block_fees.is_ok(), "block fees should be defined");
@@ -1265,6 +1326,7 @@ mod tests {
     fn test_stop_computation() {
         // init host
         let mut host = MockKernelHost::default();
+        let mut host = SafeStorage { host: &mut host };
 
         let block_constants = first_block(&mut host);
         let precompiles = precompiles::precompile_set(false);
@@ -1343,6 +1405,7 @@ mod tests {
     #[test]
     fn invalid_transaction_should_bump_nonce() {
         let mut host = MockKernelHost::default();
+        let mut host = SafeStorage { host: &mut host };
 
         let mut evm_account_storage = init_account_storage().unwrap();
 
@@ -1369,11 +1432,11 @@ mod tests {
             tx_hash,
             content: Ethereum(tx),
         };
-        store_blueprints(&mut host, vec![blueprint(vec![transaction])]);
+        store_blueprints(host.host, vec![blueprint(vec![transaction])]);
 
         // Apply the transaction
         produce(
-            &mut host,
+            host.host,
             DUMMY_CHAIN_ID,
             dummy_block_fees(),
             &mut Configuration::default(),
@@ -1428,13 +1491,16 @@ mod tests {
             None,
         )
         .expect("Empty block should have been produced");
+        let mut host = SafeStorage { host: &mut host };
+        host.start().unwrap();
         check_current_block_number(&mut host, 0);
+        host.revert().unwrap();
 
         // second block
         let blueprint = almost_empty_blueprint();
-        store_inbox_blueprint(&mut host, blueprint).expect("Should store a blueprint");
+        store_inbox_blueprint(host.host, blueprint).expect("Should store a blueprint");
         produce(
-            &mut host,
+            host.host,
             DUMMY_CHAIN_ID,
             dummy_block_fees(),
             &mut Configuration::default(),
@@ -1442,13 +1508,15 @@ mod tests {
             None,
         )
         .expect("Empty block should have been produced");
+        host.start().unwrap();
         check_current_block_number(&mut host, 1);
+        host.revert().unwrap();
 
         // third block
         let blueprint = almost_empty_blueprint();
-        store_inbox_blueprint(&mut host, blueprint).expect("Should store a blueprint");
+        store_inbox_blueprint(host.host, blueprint).expect("Should store a blueprint");
         produce(
-            &mut host,
+            host.host,
             DUMMY_CHAIN_ID,
             dummy_block_fees(),
             &mut Configuration::default(),
@@ -1456,7 +1524,9 @@ mod tests {
             None,
         )
         .expect("Empty block should have been produced");
+        host.start().unwrap();
         check_current_block_number(&mut host, 2);
+        host.revert().unwrap();
     }
 
     fn hash_from_nonce(nonce: u64) -> TransactionHash {
@@ -1528,6 +1598,7 @@ mod tests {
     fn test_reboot_many_tx_one_proposal() {
         // init host
         let mut host = MockKernelHost::default();
+        let mut host = SafeStorage { host: &mut host };
         crate::storage::store_minimum_base_fee_per_gas(
             &mut host,
             DUMMY_BASE_FEE_PER_GAS.into(),
@@ -1550,6 +1621,7 @@ mod tests {
             &sender,
             sender_initial_balance,
         );
+        host.promote().unwrap();
 
         // These transactions are generated with the loop.sol contract, which are:
         // - create the contract
@@ -1575,9 +1647,9 @@ mod tests {
             wrap_transaction(2, loop_4600_tx),
         ];
 
-        store_blueprints(&mut host, vec![blueprint(proposals)]);
+        store_blueprints(host.host, vec![blueprint(proposals)]);
 
-        host.reboot_left().expect("should be some reboot left");
+        host.host.reboot_left().expect("should be some reboot left");
 
         // Set the tick limit to 11bn ticks - 2bn, which is the old limit minus the safety margin.
         let limits = Limits {
@@ -1591,7 +1663,7 @@ mod tests {
         };
 
         let computation_result = produce(
-            &mut host,
+            host.host,
             DUMMY_CHAIN_ID,
             dummy_block_fees(),
             &mut configuration,
@@ -1600,11 +1672,13 @@ mod tests {
         )
         .expect("Should have produced");
 
+        host.start().unwrap();
         // test no new block
         assert!(
             block_storage::read_current_number(&host).is_err(),
             "Should not have found current block number"
         );
+        host.revert().unwrap();
 
         // test reboot is set
         matches!(computation_result, ComputationResult::RebootNeeded);
@@ -1614,6 +1688,7 @@ mod tests {
     fn test_reboot_many_tx_many_proposal() {
         // init host
         let mut host = MockKernelHost::default();
+        let mut host = SafeStorage { host: &mut host };
 
         crate::storage::store_minimum_base_fee_per_gas(
             &mut host,
@@ -1636,6 +1711,7 @@ mod tests {
             &sender,
             sender_initial_balance,
         );
+        host.promote().unwrap();
 
         // These transactions are generated with the loop.sol contract, which are:
         // - create the contract
@@ -1663,7 +1739,7 @@ mod tests {
             ]),
         ];
 
-        store_blueprints(&mut host, proposals);
+        store_blueprints(host.host, proposals);
 
         // Set the tick limit to 11bn ticks - 2bn, which is the old limit minus the safety margin.
         let limits = Limits {
@@ -1676,7 +1752,7 @@ mod tests {
             ..Configuration::default()
         };
         let computation_result = produce(
-            &mut host,
+            host.host,
             DUMMY_CHAIN_ID,
             dummy_block_fees(),
             &mut configuration,
@@ -1697,8 +1773,7 @@ mod tests {
         matches!(computation_result, ComputationResult::RebootNeeded);
 
         // The block is in progress, therefore it is in the safe storage.
-        let safe_host = SafeStorage { host: &mut host };
-        let bip = read_block_in_progress(&safe_host)
+        let bip = read_block_in_progress(&mut host)
             .expect("Should be able to read the block in progress")
             .expect("The reboot context should have a block in progress");
 
@@ -1708,7 +1783,7 @@ mod tests {
         );
 
         let _next_blueprint =
-            read_next_blueprint(&mut host, &mut Configuration::default())
+            read_next_blueprint(host.host, &mut Configuration::default())
                 .expect("The next blueprint should be available");
     }
 
@@ -1726,6 +1801,7 @@ mod tests {
 
         // init host
         let mut host = MockKernelHost::default();
+        let mut host = SafeStorage { host: &mut host };
         // ensure we're using the default block fees to test.
         let block_fees = crate::retrieve_block_fees(&mut host).unwrap();
 
@@ -1755,7 +1831,7 @@ mod tests {
 
         let transactions: Vec<Transaction> = vec![tx];
 
-        store_blueprints(&mut host, vec![blueprint(transactions)]);
+        store_blueprints(host.host, vec![blueprint(transactions)]);
 
         let sender = H160::from_str("05f32b3cc3888453ff71b01135b34ff8e41263f2").unwrap();
         let mut evm_account_storage = init_account_storage().unwrap();
@@ -1765,9 +1841,10 @@ mod tests {
             &sender,
             U256::from(1_000_000_000_000_000_000u64),
         );
+        host.promote().unwrap();
 
         produce(
-            &mut host,
+            host.host,
             DUMMY_CHAIN_ID,
             block_fees,
             &mut Configuration::default(),
@@ -1780,8 +1857,10 @@ mod tests {
         let expected_created_contract =
             H160::from_str("0xcA11bde05977b3631167028862bE2a173976CA11").unwrap();
 
+        host.start().unwrap();
         let receipt = read_transaction_receipt(&mut host, &tx_hash)
             .expect("Should have found receipt");
+        host.revert().unwrap();
         assert_eq!(TransactionStatus::Success, receipt.status);
         assert_eq!(Some(expected_created_contract), receipt.contract_address);
     }
@@ -1790,6 +1869,7 @@ mod tests {
     fn test_non_retriable_transaction_are_marked_as_failed() {
         // init host
         let mut host = MockKernelHost::default();
+        let mut host = SafeStorage { host: &mut host };
         crate::storage::store_minimum_base_fee_per_gas(
             &mut host,
             DUMMY_BASE_FEE_PER_GAS.into(),
@@ -1806,6 +1886,7 @@ mod tests {
             &sender,
             sender_initial_balance,
         );
+        host.promote().unwrap();
 
         // These transactions are generated with the loop.sol contract, which are:
         // - create the contract
@@ -1825,7 +1906,7 @@ mod tests {
 
         let proposals_first_reboot = vec![wrap_transaction(0, create_transaction)];
 
-        store_inbox_blueprint(&mut host, blueprint(proposals_first_reboot)).unwrap();
+        store_inbox_blueprint(host.host, blueprint(proposals_first_reboot)).unwrap();
 
         // Set the tick limit to 11bn ticks - 2bn, which is the old limit minus the safety margin.
         let limits = Limits {
@@ -1838,12 +1919,14 @@ mod tests {
             ..Configuration::default()
         };
         // sanity check: no current block
+        host.start().unwrap();
         assert!(
             block_storage::read_current_number(&host).is_err(),
             "Should not have found current block number"
         );
+        host.revert().unwrap();
         produce(
-            &mut host,
+            host.host,
             DUMMY_CHAIN_ID,
             dummy_block_fees(),
             &mut configuration,
@@ -1852,19 +1935,21 @@ mod tests {
         )
         .expect("Should have produced");
 
+        host.start().unwrap();
         assert!(
             block_storage::read_current_number(&host).is_ok(),
             "Should have found a block"
         );
+        host.revert().unwrap();
 
         // We start a new proposal, calling produce again simulates a reboot.
 
         let proposals_second_reboot = vec![wrap_transaction(2, loop_5800_tx)];
 
-        store_inbox_blueprint(&mut host, blueprint(proposals_second_reboot)).unwrap();
+        store_inbox_blueprint(host.host, blueprint(proposals_second_reboot)).unwrap();
 
         produce(
-            &mut host,
+            host.host,
             DUMMY_CHAIN_ID,
             dummy_block_fees(),
             &mut configuration,
@@ -1873,6 +1958,7 @@ mod tests {
         )
         .expect("Should have produced");
 
+        host.start().unwrap();
         let block =
             block_storage::read_current(&mut host).expect("Should have found a block");
         let failed_loop_hash = block
@@ -1882,6 +1968,7 @@ mod tests {
         let failed_loop_status =
             storage::read_transaction_receipt_status(&mut host, failed_loop_hash)
                 .expect("There should have been a receipt");
+        host.revert().unwrap();
 
         assert_eq!(
             failed_loop_status,
@@ -1913,6 +2000,7 @@ mod tests {
     // Test if a valid transaction is producing a receipt with a success status
     fn test_type_propagation() {
         let mut host = MockKernelHost::default();
+        let mut host = SafeStorage { host: &mut host };
         crate::storage::store_minimum_base_fee_per_gas(
             &mut host,
             DUMMY_BASE_FEE_PER_GAS.into(),
@@ -1940,7 +2028,7 @@ mod tests {
 
         let transactions: Vec<Transaction> =
             vec![valid_tx, valid_tx_eip1559, valid_tx_eip2930];
-        store_blueprints(&mut host, vec![blueprint(transactions)]);
+        store_blueprints(host.host, vec![blueprint(transactions)]);
 
         let sender = dummy_eth_caller();
         let mut evm_account_storage = init_account_storage().unwrap();
@@ -1950,9 +2038,10 @@ mod tests {
             &sender,
             U256::from(1_000_000_000_000_000_000u64),
         );
+        host.promote().unwrap();
 
         produce(
-            &mut host,
+            host.host,
             DUMMY_CHAIN_ID,
             dummy_block_fees(),
             &mut Configuration::default(),
@@ -1961,6 +2050,7 @@ mod tests {
         )
         .expect("The block production failed.");
 
+        host.start().unwrap();
         let receipt = read_transaction_receipt(&mut host, &tx_hash)
             .expect("Should have found receipt");
         assert_eq!(receipt.type_, TransactionType::Legacy);
@@ -1972,5 +2062,6 @@ mod tests {
         let receipt_eip2930 = read_transaction_receipt(&mut host, &tx_hash_eip2930)
             .expect("Should have found receipt");
         assert_eq!(receipt_eip2930.type_, TransactionType::Eip2930);
+        host.revert().unwrap();
     }
 }

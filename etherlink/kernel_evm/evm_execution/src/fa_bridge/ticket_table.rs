@@ -84,7 +84,7 @@ impl TicketTable for EthereumAccount {
 
 #[cfg(test)]
 mod tests {
-    use tezos_evm_runtime::runtime::MockKernelHost;
+    use tezos_evm_runtime::{runtime::MockKernelHost, safe_storage::SafeStorage};
     use tezos_smart_rollup_host::path::RefPath;
     use tezos_storage::read_u256_le_default;
 
@@ -95,6 +95,7 @@ mod tests {
     #[test]
     fn ticket_table_balance_add_succeeds() {
         let mut host = MockKernelHost::default();
+        let mut host = SafeStorage { host: &mut host };
 
         let mut account = EthereumAccount::from_address(&SYSTEM_ACCOUNT_ADDRESS).unwrap();
 
@@ -122,6 +123,7 @@ mod tests {
     #[test]
     fn ticket_table_balance_add_overflows() {
         let mut host = MockKernelHost::default();
+        let mut host = SafeStorage { host: &mut host };
 
         let mut account = EthereumAccount::from_address(&SYSTEM_ACCOUNT_ADDRESS).unwrap();
 

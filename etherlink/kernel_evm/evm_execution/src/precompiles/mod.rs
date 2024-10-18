@@ -264,18 +264,20 @@ mod test_helpers {
     use crate::NATIVE_TOKEN_TICKETER_PATH;
     use evm::Config;
     use evm::Transfer;
-    use host::runtime::Runtime;
     use primitive_types::{H160, U256};
     use tezos_ethereum::block::BlockConstants;
     use tezos_ethereum::block::BlockFees;
-    use tezos_evm_runtime::runtime::MockKernelHost;
+    use tezos_evm_runtime::{
+        runtime::{MockKernelHost, Runtime},
+        safe_storage::SafeStorage,
+    };
 
     use super::precompile_set;
     const DUMMY_ALLOCATED_TICKS: u64 = 100_000_000;
     pub const DUMMY_TICKETER: &str = "KT1TxqZ8QtKvLu3V3JH7Gx58n7Co8pgtpQU5";
 
     pub fn set_balance(
-        host: &mut MockKernelHost,
+        host: &mut impl Runtime,
         evm_account_storage: &mut EthereumAccountStorage,
         address: &H160,
         balance: U256,
@@ -304,6 +306,9 @@ mod test_helpers {
     ) -> Result<ExecutionOutcome, EthereumError> {
         let caller = H160::from_low_u64_be(118u64);
         let mut mock_runtime = MockKernelHost::default();
+        let mut mock_runtime = SafeStorage {
+            host: &mut mock_runtime,
+        };
         let block_fees = BlockFees::new(
             U256::from(21000),
             U256::from(21000),
@@ -317,7 +322,7 @@ mod test_helpers {
             H160::zero(),
         );
         let mut evm_account_storage = init_evm_account_storage().unwrap();
-        let precompiles = precompile_set::<MockKernelHost>(false);
+        let precompiles = precompile_set(false);
         let config = Config::shanghai();
         let gas_price = U256::from(21000);
 
@@ -361,7 +366,7 @@ mod test_helpers {
         )
     }
 
-    fn set_ticketer(host: &mut MockKernelHost, address: &str) {
+    fn set_ticketer(host: &mut impl Runtime, address: &str) {
         host.store_write(&NATIVE_TOKEN_TICKETER_PATH, address.as_bytes(), 0)
             .unwrap();
     }

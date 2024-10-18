@@ -614,7 +614,7 @@ mod tests {
         assert!(blueprint.0.is_none());
 
         // Next number should be 0, as we didn't read one
-        let number = read_next_blueprint_number(&host)
+        let number = read_next_blueprint_number(&mut host)
             .expect("Should be able to read next blueprint number");
         assert!(number.is_zero());
 

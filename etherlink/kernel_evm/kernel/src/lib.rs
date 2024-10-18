@@ -527,6 +527,7 @@ mod tests {
     fn test_reboot_during_block_production() {
         // init host
         let mut host = MockKernelHost::default();
+        let mut host = SafeStorage { host: &mut host };
 
         crate::storage::store_minimum_base_fee_per_gas(
             &mut host,
@@ -550,6 +551,7 @@ mod tests {
             &sender,
             sender_initial_balance,
         );
+        host.promote().unwrap();
 
         // These transactions are generated with the loop.sol contract, which are:
         // - create the contract
@@ -578,7 +580,7 @@ mod tests {
         ];
         // Store blueprints
         for (i, blueprint) in proposals.into_iter().enumerate() {
-            store_inbox_blueprint_by_number(&mut host, blueprint, U256::from(i))
+            store_inbox_blueprint_by_number(host.host, blueprint, U256::from(i))
                 .expect("Should have stored blueprint");
         }
         // the upgrade mechanism should not start otherwise it will fail
@@ -586,7 +588,7 @@ mod tests {
             preimage_hash: [0u8; PREIMAGE_HASH_SIZE],
             activation_timestamp: Timestamp::from(1_000_000i64),
         };
-        crate::upgrade::store_kernel_upgrade(&mut host, &broken_kernel_upgrade)
+        crate::upgrade::store_kernel_upgrade(host.host, &broken_kernel_upgrade)
             .expect("Should be able to store kernel upgrade");
 
         let block_fees = dummy_block_fees();
@@ -604,7 +606,7 @@ mod tests {
 
         // If the upgrade is started, it should raise an error
         let computation_result = crate::block::produce(
-            &mut host,
+            host.host,
             DUMMY_CHAIN_ID,
             block_fees,
             &mut configuration,
@@ -614,12 +616,14 @@ mod tests {
         .expect("Should have produced");
 
         // test there is a new block
+        host.start().unwrap();
         assert_eq!(
             block_storage::read_current_number(&host)
                 .expect("should have found a block number"),
             U256::zero(),
             "There should have been a block registered"
         );
+        host.revert().unwrap();
 
         // test reboot is set
         matches!(
@@ -632,6 +636,7 @@ mod tests {
     fn load_block_fees_new() {
         // Arrange
         let mut host = MockKernelHost::default();
+        let mut host = SafeStorage { host: &mut host };
 
         // Act
         let result = crate::retrieve_block_fees(&mut host);
@@ -654,6 +659,7 @@ mod tests {
 
         // Arrange
         let mut host = MockKernelHost::default();
+        let mut host = SafeStorage { host: &mut host };
 
         let min_base_fee = U256::from(17);
         let curr_base_fee = U256::from(20);
@@ -686,12 +692,14 @@ mod tests {
                 b"KT1DWVsu4Jtu2ficZ1qtNheGPunm5YVniegT",
             )
             .unwrap();
-        store_chain_id(&mut safe_storage, DUMMY_CHAIN_ID).unwrap();
+        safe_storage.promote().unwrap();
+        store_chain_id(safe_storage.host, DUMMY_CHAIN_ID).unwrap();
 
         // run level in order to initialize outbox counter (by SOL message)
         let level = safe_storage.host.host.run_level(|_| ());
 
         // provision sender account
+        safe_storage.start().unwrap();
         let sender = H160::from_str("af1276cbb260bb13deddb4209ae99ae6e497f446").unwrap();
         let sender_initial_balance = U256::from(10000000000000000000u64);
         let mut evm_account_storage = account_storage::init_account_storage().unwrap();
@@ -701,6 +709,7 @@ mod tests {
             &sender,
             sender_initial_balance,
         );
+        safe_storage.promote().unwrap();
 
         // cast calldata "withdraw_base58(string)" "tz1RjtZUVeLhADFHDL8UwDZA6vjWWhojpu5w":
         let data = hex::decode(
@@ -757,12 +766,14 @@ mod tests {
         safe_storage.host.host.add_external(message);
 
         // run kernel twice to get to the stage with block creation:
-        main(&mut safe_storage).expect("Kernel error");
-        main(&mut safe_storage).expect("Kernel error");
+        main(safe_storage.host).expect("Kernel error");
+        main(safe_storage.host).expect("Kernel error");
 
         // verify outbox is not empty
+        safe_storage.start().unwrap();
         let outbox = safe_storage.host.host.outbox_at(level + 1);
         assert!(!outbox.is_empty());
+        safe_storage.revert().unwrap();
 
         // check message contents:
         let message_bytes = &outbox[0];
@@ -799,13 +810,10 @@ mod tests {
     fn send_fa_deposit(enable_fa_bridge: bool) -> Option<TransactionStatus> {
         // init host
         let mut mock_host = MockKernelHost::default();
-        let mut safe_storage = SafeStorage {
-            host: &mut mock_host,
-        };
 
         // enable FA bridge feature
         if enable_fa_bridge {
-            safe_storage
+            mock_host
                 .store_write_all(&ENABLE_FA_BRIDGE, &[1u8])
                 .unwrap();
         }
@@ -843,12 +851,12 @@ mod tests {
             "KT1TxqZ8QtKvLu3V3JH7Gx58n7Co8pgtpQU5",
             "tz1P2Po7YM526ughEsRbY4oR9zaUPDZjxFrb",
         );
-        safe_storage.host.host.add_transfer(payload, &metadata);
+        mock_host.host.add_transfer(payload, &metadata);
 
         // run kernel
-        main(&mut safe_storage).expect("Kernel error");
+        main(&mut mock_host).expect("Kernel error");
         // QUESTION: looks like to get to the stage with block creation we need to call main twice (maybe check blueprint instead?) [1]
-        main(&mut safe_storage).expect("Kernel error");
+        main(&mut mock_host).expect("Kernel error");
 
         // reconstruct ticket
         let ticket = FA2_1Ticket::new(
@@ -870,7 +878,7 @@ mod tests {
         let deposit = FaDeposit {
             amount: 42.into(),
             proxy: Some(H160([2u8; 20])),
-            inbox_level: safe_storage.host.host.level(), // level not yet advanced
+            inbox_level: mock_host.host.level(), // level not yet advanced
             inbox_msg_id: 2,
             receiver: H160([1u8; 20]),
             ticket_hash: ticket_hash(&ticket).unwrap(),
@@ -879,7 +887,13 @@ mod tests {
         let tx_hash = deposit.hash(&[0u8; 20]);
 
         // read transaction receipt
-        read_transaction_receipt_status(&mut safe_storage, &tx_hash.0).ok()
+        let mut safe_storage = SafeStorage {
+            host: &mut mock_host,
+        };
+        safe_storage.start().unwrap();
+        let res = read_transaction_receipt_status(&mut safe_storage, &tx_hash.0).ok();
+        safe_storage.revert().unwrap();
+        res
     }
 
     #[test]
@@ -895,24 +909,24 @@ mod tests {
     fn send_fa_withdrawal(enable_fa_bridge: bool) -> Vec<Vec<u8>> {
         // init host
         let mut mock_host = MockKernelHost::default();
-        let mut safe_storage = SafeStorage {
-            host: &mut mock_host,
-        };
 
         // enable FA bridge feature
         if enable_fa_bridge {
-            safe_storage
+            mock_host
                 .store_write_all(&ENABLE_FA_BRIDGE, &[1u8])
                 .unwrap();
         }
 
         // run level in order to initialize outbox counter (by SOL message)
-        let level = safe_storage.host.host.run_level(|_| ());
+        let level = mock_host.host.run_level(|_| ());
 
         // provision sender account
         let sender = H160::from_str("af1276cbb260bb13deddb4209ae99ae6e497f446").unwrap();
         let sender_initial_balance = U256::from(10000000000000000000u64);
         let mut evm_account_storage = account_storage::init_account_storage().unwrap();
+        let mut safe_storage = SafeStorage {
+            host: &mut mock_host,
+        };
         set_balance(
             &mut safe_storage,
             &mut evm_account_storage,
@@ -933,6 +947,7 @@ mod tests {
             &sender,
             amount,
         );
+        safe_storage.promote().unwrap();
 
         // construct withdraw calldata
         let (ticketer, content) = ticket_id(&ticket);
@@ -992,9 +1007,9 @@ mod tests {
         safe_storage.host.host.add_external(message);
 
         // run kernel
-        main(&mut safe_storage).expect("Kernel error");
+        main(safe_storage.host).expect("Kernel error");
         // QUESTION: looks like to get to the stage with block creation we need to call main twice (maybe check blueprint instead?) [2]
-        main(&mut safe_storage).expect("Kernel error");
+        main(safe_storage.host).expect("Kernel error");
 
         safe_storage.host.host.outbox_at(level + 1)
     }

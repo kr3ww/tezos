@@ -167,7 +167,10 @@ mod test {
     use super::*;
     use proptest::prelude::*;
     use std::collections::VecDeque;
-    use tezos_evm_runtime::runtime::{MockKernelHost, Runtime};
+    use tezos_evm_runtime::{
+        runtime::{MockKernelHost, Runtime},
+        safe_storage::SafeStorage,
+    };
 
     proptest! {
         #[test]
@@ -198,6 +201,7 @@ mod test {
     #[test]
     fn gas_price_responds_to_load() {
         let mut host = MockKernelHost::default();
+        let mut host = SafeStorage { host: &mut host };
         let timestamp = 0_i64;
         let mut block_fees = BlockFees::new(U256::zero(), U256::zero(), U256::zero());
 

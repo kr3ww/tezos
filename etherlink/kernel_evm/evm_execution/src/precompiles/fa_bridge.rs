@@ -160,7 +160,10 @@ mod tests {
     use alloy_sol_types::SolCall;
     use evm::{Config, ExitError};
     use primitive_types::{H160, U256};
-    use tezos_evm_runtime::runtime::MockKernelHost;
+    use tezos_evm_runtime::{
+        runtime::{MockKernelHost, Runtime},
+        safe_storage::SafeStorage,
+    };
 
     use crate::{
         account_storage::{init_account_storage, EthereumAccountStorage},
@@ -178,7 +181,7 @@ mod tests {
     };
 
     fn execute_precompile(
-        host: &mut MockKernelHost,
+        host: &mut impl Runtime,
         evm_account_storage: &mut EthereumAccountStorage,
         caller: H160,
         value: Option<U256>,
@@ -190,7 +193,7 @@ mod tests {
         let config = Config::shanghai();
         let callee = FA_BRIDGE_PRECOMPILE_ADDRESS;
 
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(true);
+        let precompiles = precompiles::precompile_set(true);
 
         let mut handler = EvmHandler::new(
             host,
@@ -213,6 +216,9 @@ mod tests {
     #[test]
     fn fa_bridge_precompile_fails_due_to_bad_selector() {
         let mut mock_runtime = MockKernelHost::default();
+        let mut mock_runtime = SafeStorage {
+            host: &mut mock_runtime,
+        };
         let mut evm_account_storage = init_account_storage().unwrap();
 
         let outcome = execute_precompile(
@@ -233,6 +239,9 @@ mod tests {
     #[test]
     fn fa_bridge_precompile_fails_due_to_low_gas_limit() {
         let mut mock_runtime = MockKernelHost::default();
+        let mut mock_runtime = SafeStorage {
+            host: &mut mock_runtime,
+        };
         let mut evm_account_storage = init_account_storage().unwrap();
 
         let outcome = execute_precompile(
@@ -254,6 +263,9 @@ mod tests {
     #[test]
     fn fa_bridge_precompile_fails_due_to_non_zero_value() {
         let mut mock_runtime = MockKernelHost::default();
+        let mut mock_runtime = SafeStorage {
+            host: &mut mock_runtime,
+        };
         let mut evm_account_storage = init_account_storage().unwrap();
 
         let caller = H160::from_low_u64_be(1);
@@ -282,6 +294,9 @@ mod tests {
     #[test]
     fn fa_bridge_precompile_fails_due_to_static_call() {
         let mut mock_runtime = MockKernelHost::default();
+        let mut mock_runtime = SafeStorage {
+            host: &mut mock_runtime,
+        };
         let mut evm_account_storage = init_account_storage().unwrap();
 
         let caller = H160::from_low_u64_be(1);
@@ -303,6 +318,9 @@ mod tests {
     #[test]
     fn fa_bridge_precompile_fails_due_to_delegate_call() {
         let mut mock_runtime = MockKernelHost::default();
+        let mut mock_runtime = SafeStorage {
+            host: &mut mock_runtime,
+        };
         let mut evm_account_storage = init_account_storage().unwrap();
 
         let caller = H160::from_low_u64_be(1);
@@ -310,7 +328,7 @@ mod tests {
         let block = dummy_first_block();
         let config = Config::shanghai();
 
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(true);
+        let precompiles = precompiles::precompile_set(true);
 
         let mut handler = EvmHandler::new(
             &mut mock_runtime,
@@ -345,6 +363,9 @@ mod tests {
     #[test]
     fn fa_bridge_precompile_fails_due_to_invalid_input() {
         let mut mock_runtime = MockKernelHost::default();
+        let mut mock_runtime = SafeStorage {
+            host: &mut mock_runtime,
+        };
         let mut evm_account_storage = init_account_storage().unwrap();
 
         let outcome = execute_precompile(
@@ -365,6 +386,9 @@ mod tests {
     #[test]
     fn fa_bridge_precompile_succeeds_without_l2_proxy_contract() {
         let mut mock_runtime = MockKernelHost::default();
+        let mut mock_runtime = SafeStorage {
+            host: &mut mock_runtime,
+        };
         let mut evm_account_storage = init_account_storage().unwrap();
 
         let ticket_owner = H160::from_low_u64_be(1);

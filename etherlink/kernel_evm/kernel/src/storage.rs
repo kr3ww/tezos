@@ -956,12 +956,13 @@ pub fn read_delayed_transaction_bridge<Host: Runtime>(
 
 #[cfg(test)]
 mod tests {
-    use tezos_evm_runtime::runtime::MockKernelHost;
+    use tezos_evm_runtime::{runtime::MockKernelHost, safe_storage::SafeStorage};
 
     #[test]
     fn update_burned_fees() {
         // Arrange
         let mut host = MockKernelHost::default();
+        let mut host = SafeStorage { host: &mut host };
 
         let fst = 17.into();
         let snd = 19.into();

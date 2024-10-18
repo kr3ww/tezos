@@ -449,6 +449,7 @@ mod test {
     use tezos_ethereum::tx_common::EthereumTransactionCommon;
     use tezos_evm_runtime::runtime::MockKernelHost;
     use tezos_evm_runtime::runtime::Runtime;
+    use tezos_evm_runtime::safe_storage::SafeStorage;
 
     // The compiled initialization code for the Ethereum demo contract given
     // as an example in kernel_evm/solidity_examples/storage.sol
@@ -474,7 +475,7 @@ mod test {
     const DUMMY_ALLOCATED_TICKS: u64 = 1_000_000_000;
 
     fn set_balance(
-        host: &mut MockKernelHost,
+        host: &mut impl Runtime,
         evm_account_storage: &mut EthereumAccountStorage,
         address: &H160,
         balance: U256,
@@ -495,7 +496,7 @@ mod test {
     }
 
     fn set_storage(
-        host: &mut MockKernelHost,
+        host: &mut impl Runtime,
         evm_account_storage: &mut EthereumAccountStorage,
         address: &H160,
         index: &H256,
@@ -508,7 +509,7 @@ mod test {
     }
 
     fn get_storage(
-        host: &mut MockKernelHost,
+        host: &mut impl Runtime,
         evm_account_storage: &mut EthereumAccountStorage,
         address: &H160,
         index: &H256,
@@ -520,7 +521,7 @@ mod test {
     }
 
     fn get_balance(
-        host: &mut MockKernelHost,
+        host: &mut impl Runtime,
         evm_account_storage: &mut EthereumAccountStorage,
         address: &H160,
     ) -> U256 {
@@ -543,7 +544,7 @@ mod test {
     }
 
     fn get_code(
-        host: &mut MockKernelHost,
+        host: &mut impl Runtime,
         evm_account_storage: &mut EthereumAccountStorage,
         address: &H160,
     ) -> Vec<u8> {
@@ -564,7 +565,7 @@ mod test {
     }
 
     fn get_nonce(
-        host: &mut MockKernelHost,
+        host: &mut impl Runtime,
         evm_account_storage: &mut EthereumAccountStorage,
         address: &H160,
     ) -> u64 {
@@ -592,8 +593,11 @@ mod test {
     #[test]
     fn transfer_without_sufficient_funds_fails() {
         let mut mock_runtime = MockKernelHost::default();
+        let mut mock_runtime = SafeStorage {
+            host: &mut mock_runtime,
+        };
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let precompiles = precompiles::precompile_set(false);
         let mut evm_account_storage = init_evm_account_storage().unwrap();
 
         let callee = H160::from_low_u64_be(234213);
@@ -657,8 +661,11 @@ mod test {
     #[test]
     fn transfer_funds_with_sufficient_balance() {
         let mut mock_runtime = MockKernelHost::default();
+        let mut mock_runtime = SafeStorage {
+            host: &mut mock_runtime,
+        };
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let precompiles = precompiles::precompile_set(false);
         let mut evm_account_storage = init_evm_account_storage().unwrap();
 
         let callee = H160::from_low_u64_be(82193);
@@ -723,8 +730,11 @@ mod test {
     #[test]
     fn create_contract_fails_with_insufficient_funds() {
         let mut mock_runtime = MockKernelHost::default();
+        let mut mock_runtime = SafeStorage {
+            host: &mut mock_runtime,
+        };
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let precompiles = precompiles::precompile_set(false);
         let mut evm_account_storage = init_evm_account_storage().unwrap();
 
         let callee = None;
@@ -777,8 +787,11 @@ mod test {
     #[test]
     fn create_contract_succeeds_with_valid_initialization() {
         let mut mock_runtime = MockKernelHost::default();
+        let mut mock_runtime = SafeStorage {
+            host: &mut mock_runtime,
+        };
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let precompiles = precompiles::precompile_set(false);
         let mut evm_account_storage = init_evm_account_storage().unwrap();
 
         let callee = None;
@@ -938,8 +951,11 @@ mod test {
     #[test]
     fn create_contract_erc20_succeeds() {
         let mut mock_runtime = MockKernelHost::default();
+        let mut mock_runtime = SafeStorage {
+            host: &mut mock_runtime,
+        };
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let precompiles = precompiles::precompile_set(false);
         let mut evm_account_storage = init_evm_account_storage().unwrap();
 
         let callee = None;
@@ -994,8 +1010,11 @@ mod test {
     #[test]
     fn create_contract_fails_when_initialization_fails() {
         let mut mock_runtime = MockKernelHost::default();
+        let mut mock_runtime = SafeStorage {
+            host: &mut mock_runtime,
+        };
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let precompiles = precompiles::precompile_set(false);
         let mut evm_account_storage = init_evm_account_storage().unwrap();
 
         let callee = None;
@@ -1052,8 +1071,11 @@ mod test {
     fn call_non_existing_contract() {
         // Arange
         let mut mock_runtime = MockKernelHost::default();
+        let mut mock_runtime = SafeStorage {
+            host: &mut mock_runtime,
+        };
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let precompiles = precompiles::precompile_set(false);
         let mut evm_account_storage = init_evm_account_storage().unwrap();
         let target = H160::from_low_u64_be(117u64);
         let caller = H160::from_low_u64_be(118u64);
@@ -1189,8 +1211,11 @@ mod test {
     fn call_simple_return_contract() {
         // Arrange
         let mut mock_runtime = MockKernelHost::default();
+        let mut mock_runtime = SafeStorage {
+            host: &mut mock_runtime,
+        };
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let precompiles = precompiles::precompile_set(false);
         let mut evm_account_storage = init_evm_account_storage().unwrap();
         let target = H160::from_low_u64_be(117u64);
         let caller = H160::from_low_u64_be(118u64);
@@ -1251,8 +1276,11 @@ mod test {
     fn call_simple_revert_contract() {
         // Arrange
         let mut mock_runtime = MockKernelHost::default();
+        let mut mock_runtime = SafeStorage {
+            host: &mut mock_runtime,
+        };
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let precompiles = precompiles::precompile_set(false);
         let mut evm_account_storage = init_evm_account_storage().unwrap();
         let target = H160::from_low_u64_be(117u64);
         let caller = H160::from_low_u64_be(118u64);
@@ -1320,8 +1348,11 @@ mod test {
     fn call_contract_with_invalid_opcode() {
         // Arrange
         let mut mock_runtime = MockKernelHost::default();
+        let mut mock_runtime = SafeStorage {
+            host: &mut mock_runtime,
+        };
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let precompiles = precompiles::precompile_set(false);
         let mut evm_account_storage = init_evm_account_storage().unwrap();
         let target = H160::from_low_u64_be(117u64);
         let caller = H160::from_low_u64_be(118u64);
@@ -1372,8 +1403,11 @@ mod test {
     #[test]
     fn no_transfer_when_contract_call_fails() {
         let mut mock_runtime = MockKernelHost::default();
+        let mut mock_runtime = SafeStorage {
+            host: &mut mock_runtime,
+        };
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let precompiles = precompiles::precompile_set(false);
         let mut evm_account_storage = init_evm_account_storage().unwrap();
         let caller = H160::from_low_u64_be(118_u64);
         let gas_price = U256::from(21000);
@@ -1437,8 +1471,11 @@ mod test {
     fn call_precompiled_contract() {
         // Arrange
         let mut mock_runtime = MockKernelHost::default();
+        let mut mock_runtime = SafeStorage {
+            host: &mut mock_runtime,
+        };
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let precompiles = precompiles::precompile_set(false);
         let target = H160::from_low_u64_be(4u64); // identity contract
         let mut evm_account_storage = init_evm_account_storage().unwrap();
         let caller = H160::from_low_u64_be(118u64);
@@ -1492,8 +1529,11 @@ mod test {
     fn call_ecrecover() {
         // Arrange
         let mut mock_runtime = MockKernelHost::default();
+        let mut mock_runtime = SafeStorage {
+            host: &mut mock_runtime,
+        };
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let precompiles = precompiles::precompile_set(false);
         // example from https://www.evm.codes/precompiled?fork=shanghai
         let data_str = "456e9aea5e197a1f1af7a3e85a3212fa4049a3ba34c2289b4c860fc0b0c64ef3000000000000000000000000000000000000000000000000000000000000001c9242685bf161793cc25603c231bc2f568eb630ea16aa137d2664ac80388256084f8ae3bd7535248d0bd448298cc2e2071e56992d0774dc340c368ae950852ada";
         let data = hex::decode(data_str)
@@ -1554,8 +1594,11 @@ mod test {
     fn create_and_call_contract() {
         // Arrange
         let mut mock_runtime = MockKernelHost::default();
+        let mut mock_runtime = SafeStorage {
+            host: &mut mock_runtime,
+        };
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let precompiles = precompiles::precompile_set(false);
         let mut evm_account_storage = init_evm_account_storage().unwrap();
         let target = H160::from_low_u64_be(117u64);
         let caller = H160::from_low_u64_be(118u64);
@@ -1656,8 +1699,11 @@ mod test {
     #[test]
     fn static_calls_cannot_update_storage() {
         let mut mock_runtime = MockKernelHost::default();
+        let mut mock_runtime = SafeStorage {
+            host: &mut mock_runtime,
+        };
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let precompiles = precompiles::precompile_set(false);
         let mut evm_account_storage = init_evm_account_storage().unwrap();
         let target = H160::from_low_u64_be(117_u64);
         let caller = H160::from_low_u64_be(118_u64);
@@ -1750,8 +1796,11 @@ mod test {
     #[test]
     fn static_calls_fail_when_logging() {
         let mut mock_runtime = MockKernelHost::default();
+        let mut mock_runtime = SafeStorage {
+            host: &mut mock_runtime,
+        };
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let precompiles = precompiles::precompile_set(false);
         let mut evm_account_storage = init_evm_account_storage().unwrap();
         let target = H160::from_low_u64_be(117_u64);
         let caller = H160::from_low_u64_be(118_u64);
@@ -1844,8 +1893,11 @@ mod test {
     #[test]
     fn logs_get_written_to_output() {
         let mut mock_runtime = MockKernelHost::default();
+        let mut mock_runtime = SafeStorage {
+            host: &mut mock_runtime,
+        };
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let precompiles = precompiles::precompile_set(false);
         let mut evm_account_storage = init_evm_account_storage().unwrap();
         let target = H160::from_low_u64_be(117_u64);
         let caller = H160::from_low_u64_be(118_u64);
@@ -1965,8 +2017,11 @@ mod test {
     #[test]
     fn no_logs_when_contract_reverts() {
         let mut mock_runtime = MockKernelHost::default();
+        let mut mock_runtime = SafeStorage {
+            host: &mut mock_runtime,
+        };
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let precompiles = precompiles::precompile_set(false);
         let mut evm_account_storage = init_evm_account_storage().unwrap();
         let target = H160::from_low_u64_be(117_u64);
         let caller = H160::from_low_u64_be(118_u64);
@@ -2071,8 +2126,11 @@ mod test {
     #[test]
     fn contract_selfdestruct_deletes_contract() {
         let mut mock_runtime = MockKernelHost::default();
+        let mut mock_runtime = SafeStorage {
+            host: &mut mock_runtime,
+        };
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let precompiles = precompiles::precompile_set(false);
         let mut evm_account_storage = init_evm_account_storage().unwrap();
         let target = H160::from_low_u64_be(42_u64);
         let caller = H160::from_low_u64_be(115_u64);
@@ -2181,8 +2239,11 @@ mod test {
     #[test]
     fn selfdestruct_is_ignored_when_call_fails() {
         let mut mock_runtime = MockKernelHost::default();
+        let mut mock_runtime = SafeStorage {
+            host: &mut mock_runtime,
+        };
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let precompiles = precompiles::precompile_set(false);
         let mut evm_account_storage = init_evm_account_storage().unwrap();
         let target = H160::from_low_u64_be(42_u64);
         let caller = H160::from_low_u64_be(115_u64);
@@ -2300,6 +2361,9 @@ mod test {
     fn test_chain_id() {
         // Arrange
         let mut mock_runtime = MockKernelHost::default();
+        let mut mock_runtime = SafeStorage {
+            host: &mut mock_runtime,
+        };
         let chain_id = U256::from(42);
         let mut chain_id_bytes = [0u8; 32];
         chain_id.to_big_endian(&mut chain_id_bytes);
@@ -2315,7 +2379,7 @@ mod test {
             u64::MAX,
             H160::zero(),
         );
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let precompiles = precompiles::precompile_set(false);
         let mut evm_account_storage = init_evm_account_storage().unwrap();
         let target = H160::from_low_u64_be(117u64);
         let caller = H160::from_low_u64_be(118u64);
@@ -2385,6 +2449,9 @@ mod test {
     fn test_base_fee_per_gas() {
         // Arrange
         let mut mock_runtime = MockKernelHost::default();
+        let mut mock_runtime = SafeStorage {
+            host: &mut mock_runtime,
+        };
         let base_fee_per_gas = U256::from(23000);
         let mut base_fee_per_gas_bytes = [0u8; 32];
         base_fee_per_gas.to_big_endian(&mut base_fee_per_gas_bytes);
@@ -2400,7 +2467,7 @@ mod test {
             u64::MAX,
             H160::zero(),
         );
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let precompiles = precompiles::precompile_set(false);
         let mut evm_account_storage = init_evm_account_storage().unwrap();
         let target = H160::from_low_u64_be(117u64);
         let caller = H160::from_low_u64_be(118u64);
@@ -2491,8 +2558,11 @@ mod test {
     #[test]
     fn evm_should_fail_gracefully_when_balance_overflow_occurs() {
         let mut mock_runtime = MockKernelHost::default();
+        let mut mock_runtime = SafeStorage {
+            host: &mut mock_runtime,
+        };
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let precompiles = precompiles::precompile_set(false);
         let mut evm_account_storage = init_evm_account_storage().unwrap();
         let caller = H160::from_low_u64_be(523);
         let target = H160::from_low_u64_be(210);
@@ -2539,8 +2609,11 @@ mod test {
     #[test]
     fn create_contract_gas_cost() {
         let mut mock_runtime = MockKernelHost::default();
+        let mut mock_runtime = SafeStorage {
+            host: &mut mock_runtime,
+        };
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let precompiles = precompiles::precompile_set(false);
         let mut evm_account_storage = init_evm_account_storage().unwrap();
 
         let callee = None;
@@ -2598,8 +2671,11 @@ mod test {
     #[test]
     fn create_contract_fail_gas_cost() {
         let mut mock_runtime = MockKernelHost::default();
+        let mut mock_runtime = SafeStorage {
+            host: &mut mock_runtime,
+        };
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let precompiles = precompiles::precompile_set(false);
         let mut evm_account_storage = init_evm_account_storage().unwrap();
 
         let callee = None;
@@ -2656,6 +2732,9 @@ mod test {
     fn test_transaction_data_cost() {
         // Arrange
         let mut mock_runtime = MockKernelHost::default();
+        let mut mock_runtime = SafeStorage {
+            host: &mut mock_runtime,
+        };
         let base_fee_per_gas = U256::from(23000);
         let block_fees = BlockFees::new(
             U256::one(),
@@ -2669,7 +2748,7 @@ mod test {
             u64::MAX,
             H160::zero(),
         );
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let precompiles = precompiles::precompile_set(false);
         let mut evm_account_storage = init_evm_account_storage().unwrap();
         let target = H160::from_low_u64_be(117u64);
         let caller = H160::from_low_u64_be(118u64);
@@ -2726,6 +2805,9 @@ mod test {
     fn test_transaction_data_cost_non_zero() {
         // Arrange
         let mut mock_runtime = MockKernelHost::default();
+        let mut mock_runtime = SafeStorage {
+            host: &mut mock_runtime,
+        };
         let base_fee_per_gas = U256::from(23000);
         let block_fees = BlockFees::new(
             U256::one(),
@@ -2739,7 +2821,7 @@ mod test {
             u64::MAX,
             H160::zero(),
         );
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let precompiles = precompiles::precompile_set(false);
         let mut evm_account_storage = init_evm_account_storage().unwrap();
         let target = H160::from_low_u64_be(117u64);
         let caller = H160::from_low_u64_be(118u64);
@@ -2814,8 +2896,11 @@ mod test {
     ) -> Result<Option<ExecutionOutcome>, EthereumError> {
         // Arrange
         let mut mock_runtime = MockKernelHost::default();
+        let mut mock_runtime = SafeStorage {
+            host: &mut mock_runtime,
+        };
         let block = first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let precompiles = precompiles::precompile_set(false);
         let mut evm_account_storage = init_evm_account_storage().unwrap();
         let caller = H160::from_low_u64_be(118u64);
         let gas_price = U256::from(1356);
@@ -2894,8 +2979,11 @@ mod test {
     #[test]
     fn test_create_to_address_with_code_returns_error() {
         let mut mock_runtime = MockKernelHost::default();
+        let mut mock_runtime = SafeStorage {
+            host: &mut mock_runtime,
+        };
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let precompiles = precompiles::precompile_set(false);
         let mut evm_account_storage = init_evm_account_storage().unwrap();
 
         let caller =
@@ -2967,8 +3055,11 @@ mod test {
     #[test]
     fn test_caller_nonce_after_create() {
         let mut mock_runtime = MockKernelHost::default();
+        let mut mock_runtime = SafeStorage {
+            host: &mut mock_runtime,
+        };
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let precompiles = precompiles::precompile_set(false);
         let mut evm_account_storage = init_evm_account_storage().unwrap();
 
         let caller =
@@ -3067,8 +3158,11 @@ mod test {
     #[test]
     fn test_caller_nonce_after_create_collision() {
         let mut mock_runtime = MockKernelHost::default();
+        let mut mock_runtime = SafeStorage {
+            host: &mut mock_runtime,
+        };
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let precompiles = precompiles::precompile_set(false);
         let mut evm_account_storage = init_evm_account_storage().unwrap();
 
         let caller =
@@ -3175,8 +3269,11 @@ mod test {
     #[test]
     fn test_create_to_address_with_non_zero_nonce_returns_error() {
         let mut mock_runtime = MockKernelHost::default();
+        let mut mock_runtime = SafeStorage {
+            host: &mut mock_runtime,
+        };
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let precompiles = precompiles::precompile_set(false);
         let mut evm_account_storage = init_evm_account_storage().unwrap();
 
         let caller =
@@ -3240,8 +3337,9 @@ mod test {
     #[test]
     fn created_contract_start_at_nonce_one() {
         let mut host = MockKernelHost::default();
+        let mut host = SafeStorage { host: &mut host };
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let precompiles = precompiles::precompile_set(false);
         let mut evm_account_storage = init_evm_account_storage().unwrap();
 
         let callee = None;
@@ -3285,8 +3383,9 @@ mod test {
     #[test]
     fn call_contract_create_contract_with_insufficient_funds() {
         let mut host = MockKernelHost::default();
+        let mut host = SafeStorage { host: &mut host };
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let precompiles = precompiles::precompile_set(false);
         let mut evm_account_storage = init_evm_account_storage().unwrap();
 
         let callee = H160::from_str("095e7baea6a6c7c4c2dfeb977efac326af552d87").unwrap();
@@ -3350,8 +3449,9 @@ mod test {
     #[test]
     fn nested_create_check_nonce_start_at_one() {
         let mut host = MockKernelHost::default();
+        let mut host = SafeStorage { host: &mut host };
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let precompiles = precompiles::precompile_set(false);
         let mut evm_account_storage = init_evm_account_storage().unwrap();
 
         let caller = H160::from_str("a94f5374fce5edbc8e2a8697c15331677e6ebf0b").unwrap();
@@ -3463,17 +3563,16 @@ mod test {
     }
 
     fn out_of_tick_scenario(
+        host: &mut impl Runtime,
         retriable: bool,
     ) -> (
-        MockKernelHost,
         Result<Option<ExecutionOutcome>, EthereumError>,
         EthereumAccount,
         U256,
         u64,
     ) {
-        let mut host = MockKernelHost::default();
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let precompiles = precompiles::precompile_set(false);
         let mut evm_account_storage = init_evm_account_storage().unwrap();
         let callee = None;
         let caller = H160::from_low_u64_be(117);
@@ -3490,19 +3589,14 @@ mod test {
         let initial_balance = gas_price
             .saturating_mul(gas_limit.into())
             .saturating_mul(U256::from(2));
-        set_balance(
-            &mut host,
-            &mut evm_account_storage,
-            &caller,
-            initial_balance,
-        );
+        set_balance(host, &mut evm_account_storage, &caller, initial_balance);
 
         let path = account_path(&caller).unwrap();
-        let account = evm_account_storage.get_or_create(&host, &path).unwrap();
-        let initial_caller_nonce = account.nonce(&host).unwrap();
+        let account = evm_account_storage.get_or_create(host, &path).unwrap();
+        let initial_caller_nonce = account.nonce(host).unwrap();
 
         let result = run_transaction(
-            &mut host,
+            host,
             &block,
             &mut evm_account_storage,
             &precompiles,
@@ -3520,13 +3614,15 @@ mod test {
             None,
         );
 
-        (host, result, account, initial_balance, initial_caller_nonce)
+        (result, account, initial_balance, initial_caller_nonce)
     }
 
     #[test]
     fn transaction_has_no_impact_if_retriable() {
-        let (host, result, caller, initial_caller_balance, initial_caller_nonce) =
-            out_of_tick_scenario(true);
+        let mut host = MockKernelHost::default();
+        let mut host = SafeStorage { host: &mut host };
+        let (result, caller, initial_caller_balance, initial_caller_nonce) =
+            out_of_tick_scenario(&mut host, true);
         let caller_balance = caller.balance(&host).unwrap();
         let caller_nonce = caller.nonce(&host).unwrap();
 
@@ -3547,8 +3643,10 @@ mod test {
 
     #[test]
     fn non_retriable_transaction_pays_for_exhausted_ticks() {
-        let (host, result, caller, initial_caller_balance, initial_caller_nonce) =
-            out_of_tick_scenario(false);
+        let mut host = MockKernelHost::default();
+        let mut host = SafeStorage { host: &mut host };
+        let (result, caller, initial_caller_balance, initial_caller_nonce) =
+            out_of_tick_scenario(&mut host, false);
         let caller_balance = caller.balance(&host).unwrap();
         let caller_nonce = caller.nonce(&host).unwrap();
 
@@ -3576,8 +3674,9 @@ mod test {
     #[ignore]
     fn multiple_call_all_the_way_to_1024() {
         let mut host = MockKernelHost::default();
+        let mut host = SafeStorage { host: &mut host };
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let precompiles = precompiles::precompile_set(false);
         let mut evm_account_storage = init_evm_account_storage().unwrap();
 
         let caller = H160::from_str("a94f5374fce5edbc8e2a8697c15331677e6ebf0b").unwrap();
@@ -3663,8 +3762,9 @@ mod test {
     #[test]
     fn multiple_call_fails_right_after_1024() {
         let mut host = MockKernelHost::default();
+        let mut host = SafeStorage { host: &mut host };
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let precompiles = precompiles::precompile_set(false);
         let mut evm_account_storage = init_evm_account_storage().unwrap();
 
         let caller = H160::from_str("a94f5374fce5edbc8e2a8697c15331677e6ebf0b").unwrap();
@@ -3748,8 +3848,9 @@ mod test {
     #[ignore]
     fn call_too_deep_not_revert() {
         let mut host = MockKernelHost::default();
+        let mut host = SafeStorage { host: &mut host };
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let precompiles = precompiles::precompile_set(false);
         let mut evm_account_storage = init_evm_account_storage().unwrap();
 
         let caller = H160::from_str("a94f5374fce5edbc8e2a8697c15331677e6ebf0b").unwrap();
@@ -3799,8 +3900,9 @@ mod test {
         // The test was a bit tweaked so that the called contract transfer 1 WEI to the called contract.
 
         let mut host = MockKernelHost::default();
+        let mut host = SafeStorage { host: &mut host };
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let precompiles = precompiles::precompile_set(false);
         let mut evm_account_storage = init_evm_account_storage().unwrap();
 
         let address_1 =
@@ -3904,8 +4006,9 @@ mod test {
         // with the second data.
 
         let mut host = MockKernelHost::default();
+        let mut host = SafeStorage { host: &mut host };
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let precompiles = precompiles::precompile_set(false);
         let mut evm_account_storage = init_evm_account_storage().unwrap();
 
         let address_1 =
@@ -3981,8 +4084,9 @@ mod test {
     #[test]
     fn nonce_bump_before_tx() {
         let mut host = MockKernelHost::default();
+        let mut host = SafeStorage { host: &mut host };
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let precompiles = precompiles::precompile_set(false);
         let mut evm_account_storage = init_evm_account_storage().unwrap();
 
         let caller = H160::from_str("a94f5374fce5edbc8e2a8697c15331677e6ebf0b").unwrap();
