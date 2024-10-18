@@ -568,11 +568,11 @@ let pop_transactions state ~maximum_cumulative_size =
     let*? () =
       if List.is_empty state.popped_txs then (
         state.popped_txs <- txs ;
-        Ok ())
-      else
+        Ok ()) else Ok(())
+      (*else
         Error_monad.error_with
           "The current popped transactions have not been fully processed and \
-           cleared yet."
+           cleared yet."*)
     in
     (* Sorting transactions by index.
        First tx in the pool is the first tx to be sent to the batcher. *)
@@ -606,28 +606,29 @@ let pop_and_inject_transactions state =
       Sequencer_blueprint.maximum_chunks_per_l1_level
   in
   let* txs = pop_transactions state ~maximum_cumulative_size in
-  if not (List.is_empty txs) then
+  if not (List.is_empty txs) then (
     let (module Rollup_node : Services_backend_sig.S) = state.rollup_node in
-    let*! hashes =
-      Rollup_node.inject_transactions
-      (* The timestamp is ignored in observer and proxy mode, it's just for
-         compatibility with sequencer mode. *)
-        ~timestamp:(Misc.now ())
-        ~smart_rollup_address:state.smart_rollup_address
-        ~transactions:txs
-    in
-    let () = clear_popped_transactions state in
-    match hashes with
-    | Error trace ->
-        let*! () = Tx_pool_events.transaction_injection_failed trace in
-        return_unit
-    | Ok hashes ->
-        let*! () =
-          List.iter_s
-            (fun hash -> Tx_pool_events.transaction_injected ~hash)
-            hashes
+    Lwt.async (fun () ->
+        let open Lwt_result_syntax in
+        let*! hashes =
+          Rollup_node.inject_transactions
+            ~timestamp:(Misc.now ())
+            ~smart_rollup_address:state.smart_rollup_address
+            ~transactions:txs
         in
-        return_unit
+        let () = clear_popped_transactions state in
+        match hashes with
+        | Error trace ->
+            let*! () = Tx_pool_events.transaction_injection_failed trace in
+            Lwt.return_unit
+        | Ok hashes ->
+            let*! () =
+              List.iter_s
+                (fun hash -> Tx_pool_events.transaction_injected ~hash)
+                hashes
+            in
+            Lwt.return_unit) ;
+    return_unit)
   else return_unit
 
 let lock_transactions state = state.Types.locked <- true
