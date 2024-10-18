@@ -7652,7 +7652,7 @@ let test_threshold_ecnryption_benchmark =
 
   let send_many_transactions _i (wallet : Cast.wallet) =
     repeat transaction_per_sender (fun () ->
-        let _ =
+        let* _ =
           Eth_cli.transaction_send
             ~source_private_key:wallet.private_key
             ~to_public_key:Eth_account.bootstrap_accounts.(1).address
@@ -7662,7 +7662,7 @@ let test_threshold_ecnryption_benchmark =
             ()
         in
 
-        let* () = Lwt_unix.sleep 0.1 in
+        let* () = Lwt_unix.sleep 0.5 in
 
         unit)
   in
@@ -7670,6 +7670,8 @@ let test_threshold_ecnryption_benchmark =
   let* () = Lwt_io.printf "starting issuing transactions@." in
 
   let* () = run_experiment number_of_senders wallets send_many_transactions in
+
+  (* let* () = Lwt_unix.sleep 100. in *)
 
   (* let* () = run_experiment 10 wallets send_many_transactions in
      let* () = run_experiment 15 wallets send_many_transactions in

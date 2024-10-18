@@ -10,6 +10,7 @@ use dsn_rpc::errors::RpcError;
 use dsn_rpc::handlers::Resp;
 use dsn_rpc::jsonrpc::{handle_jsonrpc_request, JsonRpcRequest};
 use dsn_rpc::router::Router;
+use ethers::utils::rlp::{Decodable, Rlp};
 use futures::FutureExt;
 use hyper::body::Incoming;
 use hyper::{Method, Request};
@@ -72,7 +73,7 @@ async fn handle_eth_jsonrpc_request(
     match req.method.as_str() {
         "eth_sendRawTransaction" => {
             let tx = req.params().one::<HexString>()?;
-            println!("Sending tx: {:?}", tx);
+            println!("Sending tx: {:?}", ethers::types::Transaction::decode(&Rlp::new(&tx.0)));
             let tx_hash = client
                 .bundle_raw_transaction_batch_mode(&tx.0)
                 .await

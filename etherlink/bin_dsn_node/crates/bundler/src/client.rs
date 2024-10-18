@@ -13,6 +13,7 @@ use ethers::prelude::Wallet;
 use ethers::providers::{Middleware, Provider};
 use ethers::signers::LocalWallet;
 use ethers::signers::Signer;
+use ethers::types::transaction;
 use ethers::types::{TransactionRequest, H160};
 use ethers::utils::rlp::{Decodable, Rlp, RlpStream};
 use tokio::sync::mpsc;
@@ -76,6 +77,7 @@ impl BundlerClient {
                         if !batch.is_empty() {
                             println!("Batch size: {:?}", batch.len());
 
+                            let now = Instant::now();
                             let batch_content = std::mem::take(&mut batch);
                             let (a_batch, senders): (
                                 Vec<Vec<u8>>,
@@ -85,16 +87,25 @@ impl BundlerClient {
                                     >,
                                 >,
                             ) = batch_content.into_iter().unzip();
+                            println!("Batch size after: {:?}, elapsed = {:?}", batch.len(), now.elapsed());
+                            
 
-                            // Use the cloned `Arc<Self>` inside the async task
-                            let results = self.bundle_raw_transactions(a_batch).await;
-
-                            for (hash, sender) in results.into_iter().zip(senders) {
-                                let _ = sender.send(hash);
-                            }
+                            let self_clone = Arc::clone(&self);
+                            tokio::spawn(async move {
+                                // Use the cloned `Arc<Self>` inside the async task
+                                let results = self_clone.bundle_raw_transactions(a_batch).await;
+                            
+                                for (hash, sender) in results.into_iter().zip(senders) {
+                                    let _ = sender.send(hash);
+                                }
+                            });
+                            
+                            
                         }
                     },
                     Some(transaction) = pending_rx.recv() => {
+                        let tx: Vec<u8> = transaction.0.clone();
+                        println!("Pushing tx: {:?}", ethers::types::Transaction::decode(&Rlp::new(&tx)));
                         batch.push(transaction);
 
                     }

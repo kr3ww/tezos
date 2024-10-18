@@ -18,6 +18,14 @@ module Event = struct
       ~level:Notice
       ()
 
+  let redirected_tx =
+    declare_0
+      ~section
+      ~name:"evm_events_follower_redirected_tx"
+      ~msg:"observer redirected_tx"
+      ~level:Notice
+      ()
+
   let unreadable_event =
     declare_2
       ~section
@@ -163,6 +171,8 @@ module Event = struct
 end
 
 let started = Internal_event.Simple.emit Event.started
+
+let redirected_tx = Internal_event.Simple.emit Event.redirected_tx
 
 let shutdown = Internal_event.Simple.emit Event.shutdown
 
