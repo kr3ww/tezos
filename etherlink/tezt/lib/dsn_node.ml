@@ -28,7 +28,7 @@ end
 include Daemon.Make (Parameters)
 
 let bundler ?runner ?(rpc_addr = Constant.default_host)
-    ?(rpc_port = Port.fresh ()) ~endpoint () =
+    ?(rpc_port = Port.fresh ()) ?(enable_batch_mode = false) ~endpoint () =
   let server_addr = Format.asprintf "%s:%d" rpc_addr rpc_port in
   let* wallets = Cast.gen_wallets ~number:1 () in
   let wallet = List.nth wallets 0 in
@@ -47,6 +47,7 @@ let bundler ?runner ?(rpc_addr = Constant.default_host)
       "--master-public-key";
       "150,68,214,90,4,223,13,190,216,236,19,224,77,174,100,235,183,84,56,196,19,108,163,112,237,115,202,20,66,149,65,192,34,51,76,247,193,242,50,232,191,92,37,72,5,105,9,195";
     ]
+    @ if enable_batch_mode then ["--enable-batch-mode"] else []
   in
   let persistent_state =
     Parameters.

@@ -129,13 +129,17 @@ let run_new_rpc_endpoint evm_node =
   let* () = Evm_node.run rpc_node in
   return rpc_node
 
-let run_new_observer_node ?(patch_config = Fun.id) ~sc_rollup_node evm_node =
+let run_new_observer_node ?(patch_config = Fun.id) ?(enable_batch_mode = false)
+    ~sc_rollup_node evm_node =
   let preimages_dir = Evm_node.preimages_dir evm_node in
   let initial_kernel = Evm_node.initial_kernel evm_node in
   let* observer_mode =
     if Evm_node.supports_threshold_encryption evm_node then
       let* bundler =
-        Dsn_node.bundler ~endpoint:(Evm_node.endpoint evm_node) ()
+        Dsn_node.bundler
+          ~endpoint:(Evm_node.endpoint evm_node)
+          ~enable_batch_mode
+          ()
       in
       let* () = Dsn_node.start bundler in
       return

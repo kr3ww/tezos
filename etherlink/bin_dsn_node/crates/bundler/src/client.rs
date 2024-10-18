@@ -39,6 +39,7 @@ pub struct BundlerClient {
                                                                                      )>,
                                                                                  >,
                                                                              >,*/
+    enable_batch_mode: bool,
 }
 
 impl BundlerClient {
@@ -48,16 +49,19 @@ impl BundlerClient {
         mpk: &G1Affine,
         wallet: LocalWallet,
         pending_tx: mpsc::UnboundedSender<(Vec<u8>, oneshot::Sender<[u8; 32]>)>,
+        enable_batch_mode: bool,
     ) -> Self {
         let provider = Provider::new(Http::new(sequencer_url));
         let client = SignerMiddleware::new(provider, wallet.clone());
         //let pending = Arc::new(Mutex::new(vec![]));
+        println!("BUNDLE MODE: {:?}", enable_batch_mode);
         Self {
             client,
             address,
             mpk: *mpk,
             wallet,
             pending_tx, //pending,
+            enable_batch_mode,
         }
     }
 
@@ -88,19 +92,19 @@ impl BundlerClient {
                                 >,
                             ) = batch_content.into_iter().unzip();
                             println!("Batch size after: {:?}, elapsed = {:?}", batch.len(), now.elapsed());
-                            
+
 
                             let self_clone = Arc::clone(&self);
                             tokio::spawn(async move {
                                 // Use the cloned `Arc<Self>` inside the async task
                                 let results = self_clone.bundle_raw_transactions(a_batch).await;
-                            
+
                                 for (hash, sender) in results.into_iter().zip(senders) {
                                     let _ = sender.send(hash);
                                 }
                             });
-                            
-                            
+
+
                         }
                     },
                     Some(transaction) = pending_rx.recv() => {
@@ -121,9 +125,7 @@ impl BundlerClient {
     ) -> Result<[u8; 32], BundlerError<Provider<Http>, Wallet<SigningKey>>> {
         let (sender, receiver) = oneshot::channel();
 
-        let _ = self
-            .pending_tx
-            .send((raw_transaction.to_vec(), sender));
+        let _ = self.pending_tx.send((raw_transaction.to_vec(), sender));
 
         // Wait for the result
         Ok(receiver.await.expect("Batch processor dropped"))
@@ -178,7 +180,7 @@ impl BundlerClient {
         Ok(res.tx_hash().0)
     }
 
-    pub async fn bundle_raw_transaction(
+    pub async fn bundle_raw_transaction_single_mode(
         &self,
         raw_transaction: &[u8],
     ) -> Result<[u8; 32], BundlerError<Provider<Http>, Wallet<SigningKey>>> {
@@ -225,5 +227,20 @@ impl BundlerClient {
         );
 
         Ok(res.tx_hash().0)
+    }
+
+    pub async fn run_transaction(
+        &self,
+        raw_transaction: &[u8],
+    ) -> Result<[u8; 32], BundlerError<Provider<Http>, Wallet<SigningKey>>> {
+        if self.enable_batch_mode {
+            println!("Batch mode enabled");
+            self.bundle_raw_transaction_batch_mode(raw_transaction)
+                .await
+        } else {
+            println!("Batch mode disabled");
+            self.bundle_raw_transaction_single_mode(raw_transaction)
+                .await
+        }
     }
 }

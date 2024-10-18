@@ -6720,10 +6720,10 @@ let test_threshold_ecnryption_benchmark =
   assert all_wallets_funded ;
   let* () = Lwt_io.printf "all wallets funded@." in
 
-  let make_observer () =
+  let make_observer ?enable_batch_mode () =
     let* rpc_node = run_new_rpc_endpoint sequencer_node in
     let* observer_node, bundler =
-      run_new_observer_node ~sc_rollup_node rpc_node
+      run_new_observer_node ~sc_rollup_node ?enable_batch_mode rpc_node
     in
 
     let* _ = Evm_node.wait_for_blueprint_applied observer_node 2
@@ -6734,6 +6734,8 @@ let test_threshold_ecnryption_benchmark =
   let* observers =
     Lwt.all (List.init number_of_senders (fun _ -> make_observer ()))
   in
+
+  let* bundler_observer, _ = make_observer ~enable_batch_mode:true () in
 
   let* () = Lwt_io.printf "spawned observers@." in
   let* () = Lwt_unix.sleep 10. in
@@ -6780,7 +6782,7 @@ let test_threshold_ecnryption_benchmark =
             ~source_private_key:wallet.private_key
             ~to_public_key:Eth_account.bootstrap_accounts.(1).address
             ~value:Wei.one
-            ~endpoint:(Evm_node.endpoint observer_node)
+            ~endpoint:(Evm_node.endpoint bundler_observer)
               (* (Evm_node.endpoint (List.map fst observers |> Array.of_list).(i)) *)
             ()
         in

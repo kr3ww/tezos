@@ -12,6 +12,7 @@ val bundler :
   ?runner:Runner.t ->
   ?rpc_addr:string ->
   ?rpc_port:int ->
+  ?enable_batch_mode:bool ->
   endpoint:string ->
   unit ->
   t Lwt.t

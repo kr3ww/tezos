@@ -44,6 +44,7 @@ val run_new_rpc_endpoint : Evm_node.t -> Evm_node.t Lwt.t
    the setup. *)
 val run_new_observer_node :
   ?patch_config:(Tezt_wrapper.JSON.t -> Tezt_wrapper.JSON.t) ->
+  ?enable_batch_mode:bool ->
   sc_rollup_node:Sc_rollup_node.t ->
   Evm_node.t ->
   (Evm_node.t * Dsn_node.t option) Lwt.t

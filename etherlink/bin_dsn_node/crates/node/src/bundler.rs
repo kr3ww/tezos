@@ -26,6 +26,8 @@ pub struct Args {
     /// Master public key for threshold encryption
     #[arg(short, long, value_parser, value_delimiter = ',')]
     master_public_key: Vec<u8>,
+    #[arg(short, long)]
+    enable_batch_mode: bool,
 }
 
 fn hex_to_bytes(hex_str: &str) -> Result<Vec<u8>, hex::FromHexError> {
@@ -43,6 +45,7 @@ pub async fn run(
         ethereum_address,
         ethereum_private_key,
         master_public_key,
+        enable_batch_mode,
     }: Args,
 ) {
     info!("Starting DSN node in Bundler mode");
@@ -76,6 +79,7 @@ pub async fn run(
         &mpk,
         wallet,
         pending_tx,
+        enable_batch_mode,
     ));
     let bundler_client_clone_1 = Arc::clone(&client);
     let bundler_client_clone_2 = Arc::clone(&client);
