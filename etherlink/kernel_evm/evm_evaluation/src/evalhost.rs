@@ -20,21 +20,23 @@ use tezos_smart_rollup_host::{
 
 use tezos_smart_rollup_core::PREIMAGE_HASH_SIZE;
 
-pub struct EvalHost {
-    pub host: MockKernelHost,
+pub struct EvalHost<'a> {
+    pub host: &'a mut MockKernelHost,
     pub buffer: RefCell<Vec<u8>>,
 }
 
-impl EvalHost {
+impl<'a> EvalHost<'a> {
     /// Create a new instance of the `MockHost`, additionally provide the buffer
     /// where the logs will be outputed.
-    pub fn default_with_buffer(buffer: RefCell<Vec<u8>>) -> Self {
-        let host = MockKernelHost::default();
+    pub fn default_with_buffer(
+        buffer: RefCell<Vec<u8>>,
+        host: &'a mut MockKernelHost,
+    ) -> Self {
         Self { host, buffer }
     }
 }
 
-impl SdkRuntime for EvalHost {
+impl<'a> SdkRuntime for EvalHost<'a> {
     #[inline(always)]
     fn write_output(&mut self, from: &[u8]) -> Result<(), RuntimeError> {
         self.host.write_output(from)
@@ -202,7 +204,7 @@ impl SdkRuntime for EvalHost {
     }
 }
 
-impl InternalRuntime for EvalHost {
+impl<'a> InternalRuntime for EvalHost<'a> {
     fn __internal_store_get_hash<T: tezos_smart_rollup_host::path::Path>(
         &mut self,
         path: &T,
@@ -211,7 +213,7 @@ impl InternalRuntime for EvalHost {
     }
 }
 
-impl ExtendedRuntime for EvalHost {
+impl<'a> ExtendedRuntime for EvalHost<'a> {
     fn store_get_hash<T: tezos_smart_rollup_host::path::Path>(
         &mut self,
         path: &T,
@@ -220,13 +222,13 @@ impl ExtendedRuntime for EvalHost {
     }
 }
 
-impl Verbosity for EvalHost {
+impl<'a> Verbosity for EvalHost<'a> {
     fn verbosity(&self) -> tezos_evm_logging::Level {
         self.host.verbosity()
     }
 }
 
-impl WithGas for EvalHost {
+impl<'a> WithGas for EvalHost<'a> {
     // This is a blank implementation on purpose, as this is not useful for the
     // evaluation
     fn add_execution_gas(&mut self, _gas: u64) {}
