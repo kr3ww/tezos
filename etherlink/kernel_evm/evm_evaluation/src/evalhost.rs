@@ -13,7 +13,7 @@ use tezos_smart_rollup_host::{
     dal_parameters::RollupDalParameters,
     input::Message,
     metadata::RollupMetadata,
-    path::Path,
+    path::{concat, OwnedPath, Path, RefPath},
     runtime::{Runtime as SdkRuntime, RuntimeError, ValueType},
 };
 
@@ -35,10 +35,16 @@ impl<'a> EvalHost<'a> {
     }
 }
 
+const WORLD_STATE_PATH: RefPath = RefPath::assert_from(b"/evm/world_state");
+
+fn world_state_path(p: &impl Path) -> Result<OwnedPath, RuntimeError> {
+    concat(&WORLD_STATE_PATH, p).map_err(|_| RuntimeError::PathNotFound)
+}
+
 impl<'a> SdkRuntime for EvalHost<'a> {
     #[inline(always)]
     fn write_output(&mut self, from: &[u8]) -> Result<(), RuntimeError> {
-        self.host.write_output(from)
+        self.host.host.write_output(from)
     }
 
     #[inline(always)]
@@ -51,12 +57,13 @@ impl<'a> SdkRuntime for EvalHost<'a> {
 
     #[inline(always)]
     fn read_input(&mut self) -> Result<Option<Message>, RuntimeError> {
-        self.host.read_input()
+        self.host.host.read_input()
     }
 
     #[inline(always)]
     fn store_has<T: Path>(&self, path: &T) -> Result<Option<ValueType>, RuntimeError> {
-        self.host.store_has(path)
+        let path = world_state_path(path)?;
+        self.host.store_has(&path)
     }
 
     #[inline(always)]
@@ -66,7 +73,8 @@ impl<'a> SdkRuntime for EvalHost<'a> {
         from_offset: usize,
         max_bytes: usize,
     ) -> Result<Vec<u8>, RuntimeError> {
-        self.host.store_read(path, from_offset, max_bytes)
+        let path = world_state_path(path)?;
+        self.host.store_read(&path, from_offset, max_bytes)
     }
 
     #[inline(always)]
@@ -76,12 +84,14 @@ impl<'a> SdkRuntime for EvalHost<'a> {
         from_offset: usize,
         buffer: &mut [u8],
     ) -> Result<usize, RuntimeError> {
-        self.host.store_read_slice(path, from_offset, buffer)
+        let path = world_state_path(path)?;
+        self.host.store_read_slice(&path, from_offset, buffer)
     }
 
     #[inline(always)]
     fn store_read_all(&self, path: &impl Path) -> Result<Vec<u8>, RuntimeError> {
-        self.host.store_read_all(path)
+        let path = world_state_path(path)?;
+        self.host.store_read_all(&path)
     }
 
     #[inline(always)]
@@ -91,7 +101,8 @@ impl<'a> SdkRuntime for EvalHost<'a> {
         src: &[u8],
         at_offset: usize,
     ) -> Result<(), RuntimeError> {
-        self.host.store_write(path, src, at_offset)
+        let path = world_state_path(path)?;
+        self.host.store_write(&path, src, at_offset)
     }
 
     #[inline(always)]
@@ -100,22 +111,26 @@ impl<'a> SdkRuntime for EvalHost<'a> {
         path: &T,
         src: &[u8],
     ) -> Result<(), RuntimeError> {
-        self.host.store_write_all(path, src)
+        let path = world_state_path(path)?;
+        self.host.store_write_all(&path, src)
     }
 
     #[inline(always)]
     fn store_delete<T: Path>(&mut self, path: &T) -> Result<(), RuntimeError> {
-        self.host.store_delete(path)
+        let path = world_state_path(path)?;
+        self.host.store_delete(&path)
     }
 
     #[inline(always)]
     fn store_delete_value<T: Path>(&mut self, path: &T) -> Result<(), RuntimeError> {
-        self.host.store_delete_value(path)
+        let path = world_state_path(path)?;
+        self.host.store_delete_value(&path)
     }
 
     #[inline(always)]
     fn store_count_subkeys<T: Path>(&self, prefix: &T) -> Result<u64, RuntimeError> {
-        self.host.store_count_subkeys(prefix)
+        let prefix = world_state_path(prefix)?;
+        self.host.store_count_subkeys(&prefix)
     }
 
     #[inline(always)]
@@ -124,7 +139,9 @@ impl<'a> SdkRuntime for EvalHost<'a> {
         from_path: &impl Path,
         to_path: &impl Path,
     ) -> Result<(), RuntimeError> {
-        self.host.store_move(from_path, to_path)
+        let from_path = world_state_path(from_path)?;
+        let to_path = world_state_path(to_path)?;
+        self.host.store_move(&from_path, &to_path)
     }
 
     #[inline(always)]
@@ -133,7 +150,9 @@ impl<'a> SdkRuntime for EvalHost<'a> {
         from_path: &impl Path,
         to_path: &impl Path,
     ) -> Result<(), RuntimeError> {
-        self.host.store_copy(from_path, to_path)
+        let from_path = world_state_path(from_path)?;
+        let to_path = world_state_path(to_path)?;
+        self.host.store_copy(&from_path, &to_path)
     }
 
     #[inline(always)]
@@ -147,7 +166,8 @@ impl<'a> SdkRuntime for EvalHost<'a> {
 
     #[inline(always)]
     fn store_value_size(&self, path: &impl Path) -> Result<usize, RuntimeError> {
-        self.host.store_value_size(path)
+        let path = world_state_path(path)?;
+        self.host.store_value_size(&path)
     }
 
     #[inline(always)]
@@ -213,11 +233,12 @@ impl<'a> InternalRuntime for EvalHost<'a> {
 }
 
 impl<'a> ExtendedRuntime for EvalHost<'a> {
-    fn store_get_hash<T: tezos_smart_rollup_host::path::Path>(
+    fn store_get_hash<P: Path>(
         &mut self,
-        path: &T,
+        path: &P,
     ) -> Result<Vec<u8>, tezos_smart_rollup_host::runtime::RuntimeError> {
-        self.host.store_get_hash(path)
+        let path = world_state_path(path)?;
+        self.host.store_get_hash(&path)
     }
 }
 
