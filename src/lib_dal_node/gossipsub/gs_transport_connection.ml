@@ -88,6 +88,84 @@ module Events = struct
       ("message", Transport_layer_interface.p2p_message_encoding)
 end
 
+module View = struct
+  module LRU =
+    Aches.Vache.Map (Aches.Vache.LRU_Precise) (Aches.Vache.Strong)
+      (P2p_point.Id)
+  module P2p_point_id_set = Set.Make (P2p_point.Id)
+
+  (* From this view we will be able to extract metrics. *)
+  type data = {
+    connection_started : Ptime.t option;
+    connection_ended : Ptime.t option;
+    advertisement_counter : int;
+    known_valid : bool;
+    advertisers : P2p_point_id_set.t;
+  }
+
+  (* Using an LRU ensures this view will be bounded. *)
+  type t = {advertised : data LRU.t}
+
+  let create ?(lru_size = 1_000) () = {advertised = LRU.create lru_size}
+
+  let on_advertised_peer t ~from ~peer =
+    let record =
+      match LRU.find_opt t.advertised peer with
+      | None ->
+          {
+            connection_started = None;
+            connection_ended = None;
+            advertisement_counter = 1;
+            known_valid = false;
+            advertisers = P2p_point_id_set.singleton from;
+          }
+      | Some record ->
+          {
+            record with
+            advertisement_counter = record.advertisement_counter + 1;
+            advertisers = P2p_point_id_set.add from record.advertisers;
+          }
+    in
+    LRU.replace t.advertised peer record
+
+  let on_connected t peer =
+    let record =
+      match LRU.find_opt t.advertised peer with
+      | None ->
+          (* This may happen if we connect to a peer proactively that
+             was not advertised by the bootstrap peer. *)
+          {
+            connection_started = Some (Ptime_clock.now ());
+            connection_ended = None;
+            advertisement_counter = 0;
+            known_valid = true;
+            advertisers = P2p_point_id_set.empty;
+          }
+          (* Could be possible if we connect to a peer not advertised *)
+      | Some record -> {record with known_valid = true}
+    in
+    LRU.replace t.advertised peer record
+
+  let on_disconnection t peer =
+    let record =
+      match LRU.find_opt t.advertised peer with
+      | None ->
+          (* This is weird, maybe we should warn there is a broken
+             invariant. We will the record to make this behaviour
+             easily observable. *)
+          {
+            connection_started = None;
+            connection_ended = Some (Ptime_clock.now ());
+            advertisement_counter = 0;
+            known_valid = false;
+            advertisers = P2p_point_id_set.empty;
+          }
+      | Some record ->
+          {record with connection_ended = Some (Ptime_clock.now ())}
+    in
+    LRU.replace t.advertised peer record
+end
+
 (** This module implements a cache of alternative peers (aka PX peers), that is,
     peers we are not (yet) connected to, advertised by P2P neighbors within
     Prune messages.
@@ -150,8 +228,8 @@ end = struct
 
   let create ?(size = 2048) () = Table.create size
 
-  let insert table ~origin ~px_peer point =
-    Table.replace table {px_peer; origin} point
+  let insert cache ~origin ~px_peer point =
+    Table.replace cache {px_peer; origin} point
 
   let drop table ~origin ~px_peer = Table.remove table {origin; px_peer}
 
