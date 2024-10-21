@@ -97,11 +97,15 @@ impl BundlerClient {
                             let self_clone = Arc::clone(&self);
                             tokio::spawn(async move {
                                 // Use the cloned `Arc<Self>` inside the async task
+                                println!("Starting to bundle raw transactions.");
                                 let results = self_clone.bundle_raw_transactions(a_batch).await;
 
                                 for (hash, sender) in results.into_iter().zip(senders) {
-                                    let _ = sender.send(hash);
+                                    if let Err(_) = sender.send(hash) {
+                                        println!("Failed to send result back through oneshot channel.");
+                                    }
                                 }
+                                println!("Finished processing batch.");
                             });
 
 
@@ -123,12 +127,12 @@ impl BundlerClient {
         //pending_tx: &mut mpsc::Sender<(Vec<u8>, Arc<oneshot::Sender<[u8; 32]>>)>,
         raw_transaction: &[u8],
     ) -> Result<[u8; 32], BundlerError<Provider<Http>, Wallet<SigningKey>>> {
-        let (sender, receiver) = oneshot::channel();
+        let (sender, mut receiver) = oneshot::channel();
 
         let _ = self.pending_tx.send((raw_transaction.to_vec(), sender));
 
         // Wait for the result
-        Ok(receiver.await.expect("Batch processor dropped"))
+        Ok(receiver.try_recv().expect("Batch processor dropped"))
     }
 
     pub async fn bundle_raw_transactions(
