@@ -1215,6 +1215,7 @@ let job_docker_image_inspect image image_name : tezos_job =
       Printf.sprintf "echo \"Inspecting %s image\"" image_name;
       "echo $PATH";
       "which datadog-ci";
+      "ls -alh /usr/local/bin";
     ]
 
 let images_list =

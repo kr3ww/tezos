@@ -38,6 +38,7 @@ docker_image_runtime_dummy:
   - echo "Inspecting runtime image"
   - echo $PATH
   - which datadog-ci
+  - ls -alh /usr/local/bin
 
 docker_image_prebuild_dummy:
   image: ${ci_image_name}/prebuild:${ci_image_tag}
@@ -52,6 +53,7 @@ docker_image_prebuild_dummy:
   - echo "Inspecting prebuild image"
   - echo $PATH
   - which datadog-ci
+  - ls -alh /usr/local/bin
 
 docker_image_build_dummy:
   image: ${ci_image_name}/build:${ci_image_tag}
@@ -66,6 +68,7 @@ docker_image_build_dummy:
   - echo "Inspecting build image"
   - echo $PATH
   - which datadog-ci
+  - ls -alh /usr/local/bin
 
 docker_image_test_dummy:
   image: ${ci_image_name}/test:${ci_image_tag}
@@ -80,6 +83,7 @@ docker_image_test_dummy:
   - echo "Inspecting test image"
   - echo $PATH
   - which datadog-ci
+  - ls -alh /usr/local/bin
 
 docker_image_e2etest_dummy:
   image: ${ci_image_name}/e2etest:${ci_image_tag}
@@ -94,6 +98,7 @@ docker_image_e2etest_dummy:
   - echo "Inspecting e2etest image"
   - echo $PATH
   - which datadog-ci
+  - ls -alh /usr/local/bin
 
 docker_image_alpine_dummy:
   image: alpine:3.20
@@ -107,6 +112,7 @@ docker_image_alpine_dummy:
   - echo "Inspecting alpine image"
   - echo $PATH
   - which datadog-ci
+  - ls -alh /usr/local/bin
 
 docker_image_ci_release_dummy:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-release:v1.6.0
@@ -120,3 +126,4 @@ docker_image_ci_release_dummy:
   - echo "Inspecting ci_release image"
   - echo $PATH
   - which datadog-ci
+  - ls -alh /usr/local/bin
