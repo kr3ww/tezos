@@ -6654,6 +6654,7 @@ let run_experiment n_wallets wallets send_many_transactions =
     Lwt_list.iteri_p
       (fun i (wallet : Cast.wallet) ->
         let* _ = send_many_transactions i wallet in
+        let* () = Lwt_io.printf "next round i=%d for wallet %s\n@." i (wallet.address) in
         return ())
       wallets
   in
@@ -6735,7 +6736,7 @@ let test_threshold_ecnryption_benchmark =
     Lwt.all (List.init number_of_senders (fun _ -> make_observer ()))
   in
 
-  let* bundler_observer, _ = make_observer ~enable_batch_mode:true () in
+  let* bundler_observer, bundler = make_observer ~enable_batch_mode:true () in
 
   let* () = Lwt_io.printf "spawned observers@." in
   let* () = Lwt_unix.sleep 10. in
@@ -6757,7 +6758,7 @@ let test_threshold_ecnryption_benchmark =
   let* () =
     if is_running_threshold_encryption then
       Lwt_list.iter_s
-        (fun (_observer, bundler) ->
+        (fun (_observer, _bundler) ->
           let* _ =
             Eth_cli.transaction_send
               ~source_private_key:Eth_account.bootstrap_accounts.(2).private_key
@@ -6786,6 +6787,7 @@ let test_threshold_ecnryption_benchmark =
               (* (Evm_node.endpoint (List.map fst observers |> Array.of_list).(i)) *)
             ()
         in
+        let* () = Lwt_io.printf "next round for wallet %s\n@." (wallet.address) in
 
         let* () = Lwt_unix.sleep 0.5 in
 

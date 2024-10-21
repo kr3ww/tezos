@@ -132,7 +132,7 @@ impl BundlerClient {
         let _ = self.pending_tx.send((raw_transaction.to_vec(), sender));
 
         // Wait for the result
-        Ok(receiver.try_recv().expect("Batch processor dropped"))
+        Ok(receiver.blocking_recv().expect("Batch processor dropped"))
     }
 
     pub async fn bundle_raw_transactions(
