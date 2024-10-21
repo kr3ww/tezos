@@ -4404,6 +4404,8 @@ module Kind : sig
 
   type ballot = Ballot_kind
 
+  type nothing = Nothing_kind
+
   type reveal = Reveal_kind
 
   type transaction = Transaction_kind
@@ -4454,6 +4456,7 @@ module Kind : sig
   type zk_rollup_update = Zk_rollup_update_kind
 
   type 'a manager =
+    | Nothing_manager_kind : nothing manager
     | Reveal_manager_kind : reveal manager
     | Transaction_manager_kind : transaction manager
     | Origination_manager_kind : origination manager
@@ -4584,6 +4587,7 @@ and _ contents =
       -> 'kind Kind.manager contents
 
 and _ manager_operation =
+  | Nothing: Kind.nothing manager_operation
   | Reveal : public_key -> Kind.reveal manager_operation
   | Transaction : {
       amount : Tez.t;
@@ -4814,6 +4818,8 @@ module Operation : sig
 
     val failing_noop_case : Kind.failing_noop case
 
+    val nothing_case : Kind.nothing Kind.manager case
+
     val reveal_case : Kind.reveal Kind.manager case
 
     val transaction_case : Kind.transaction Kind.manager case
@@ -4874,6 +4880,8 @@ module Operation : sig
             inj : 'a -> 'kind manager_operation;
           }
             -> 'kind case
+      
+      val nothing_case : Kind.nothing case
 
       val reveal_case : Kind.reveal case
 

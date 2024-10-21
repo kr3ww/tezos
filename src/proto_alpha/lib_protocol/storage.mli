@@ -1063,3 +1063,8 @@ module Legacy : sig
       with type value = Block_hash.t * Block_payload_hash.t
        and type t := Raw_context.t
 end
+
+(* module Onboard_counter :
+  Single_data_storage 
+    with type t := Raw_context.t 
+      and type value = int64 *)

@@ -196,6 +196,12 @@ let pp_manager_operation_content (type kind) source ppf
             "@,Delegate: %a"
             Signature.Public_key_hash.pp
             delegate)
+  | Nothing ->
+      Format.fprintf
+        ppf
+        "No operation:@,From: %a"
+        Contract.pp
+        source
   | Reveal key ->
       Format.fprintf
         ppf
@@ -813,6 +819,7 @@ let pp_manager_operation_contents_result ppf op_result =
   let manager_operation_name (type kind)
       (result : kind successful_manager_operation_result) =
     match result with
+    | Nothing_result _ -> "no operation"
     | Reveal_result _ -> "revelation"
     | Transaction_result _ -> "transaction"
     | Origination_result _ -> "origination"
@@ -840,6 +847,7 @@ let pp_manager_operation_contents_result ppf op_result =
   let pp_manager_operation_contents_result (type kind) ppf
       (result : kind successful_manager_operation_result) =
     match result with
+    | Nothing_result {consumed_gas} -> pp_consumed_gas ppf consumed_gas
     | Reveal_result {consumed_gas} -> pp_consumed_gas ppf consumed_gas
     | Delegation_result {consumed_gas; balance_updates} ->
         pp_consumed_gas ppf consumed_gas ;

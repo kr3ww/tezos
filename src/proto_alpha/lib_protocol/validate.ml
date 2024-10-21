@@ -2063,6 +2063,7 @@ module Manager = struct
       contents
     in
     match operation with
+    | Nothing -> return_unit
     | Reveal pk -> Contract.check_public_key pk source
     | Transaction {parameters; _} ->
         let* (_ : Gas.Arith.fp) =

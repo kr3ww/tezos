@@ -339,6 +339,7 @@ let estimated_gas_single (type kind)
             | Transaction_to_sc_rollup_result {consumed_gas; _}
             | Transaction_to_zk_rollup_result {consumed_gas; _} )
         | Origination_result {consumed_gas; _}
+        | Nothing_result {consumed_gas}
         | Reveal_result {consumed_gas}
         | Delegation_result {consumed_gas; _}
         | Register_global_constant_result {consumed_gas; _}
@@ -419,7 +420,7 @@ let estimated_storage_single (type kind) ~origination_size
         | Sc_rollup_originate_result {size; _} -> Ok size
         | Zk_rollup_origination_result {storage_size; _} -> Ok storage_size
         | Transaction_result (Transaction_to_sc_rollup_result _)
-        | Reveal_result _ | Delegation_result _ | Set_deposits_limit_result _
+        | Nothing_result _ | Reveal_result _ | Delegation_result _ | Set_deposits_limit_result _
         | Increase_paid_storage_result _ | Dal_publish_commitment_result _
         | Sc_rollup_add_messages_result _
         (* The following Sc_rollup operations have zero storage cost because we
@@ -500,7 +501,7 @@ let originated_contracts_single (type kind)
         | Transaction_result
             ( Transaction_to_sc_rollup_result _
             | Transaction_to_zk_rollup_result _ )
-        | Register_global_constant_result _ | Reveal_result _
+        | Register_global_constant_result _ | Nothing_result _ | Reveal_result _
         | Delegation_result _ | Set_deposits_limit_result _
         | Update_consensus_key_result _ | Increase_paid_storage_result _
         | Transfer_ticket_result _ | Dal_publish_commitment_result _
@@ -866,7 +867,7 @@ let may_patch_limits (type kind) (cctxt : #Protocol_client_context.full)
                   let default_safety_guard =
                     match c.operation with
                     | Transaction {destination = Implicit _; _}
-                    | Reveal _ | Delegation _ | Set_deposits_limit _
+                    | Nothing | Reveal _ | Delegation _ | Set_deposits_limit _
                     | Increase_paid_storage _ ->
                         Gas.Arith.zero
                     | _ -> default_safety_guard

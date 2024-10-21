@@ -95,6 +95,8 @@ module Kind : sig
 
   type ballot = Ballot_kind
 
+  type nothing = Nothing_kind
+
   type reveal = Reveal_kind
 
   type transaction = Transaction_kind
@@ -145,6 +147,7 @@ module Kind : sig
   type zk_rollup_update = Zk_rollup_update_kind
 
   type 'a manager =
+    | Nothing_manager_kind : nothing manager
     | Reveal_manager_kind : reveal manager
     | Transaction_manager_kind : transaction manager
     | Origination_manager_kind : origination manager
@@ -341,6 +344,8 @@ and _ contents =
 (** A [manager_operation] describes management and interactions
     between contracts (whether implicit or smart). *)
 and _ manager_operation =
+  (* [Nothing] no operation. *)
+  | Nothing : Kind.nothing manager_operation
   (* [Reveal] for the revelation of a public key, a one-time
      prerequisite to any signed operation, in order to be able to
      check the sender’s signature. *)
@@ -684,6 +689,8 @@ module Encoding : sig
 
   val failing_noop_case : Kind.failing_noop case
 
+  val nothing_case : Kind.nothing Kind.manager case
+
   val reveal_case : Kind.reveal Kind.manager case
 
   val transaction_case : Kind.transaction Kind.manager case
@@ -742,6 +749,8 @@ module Encoding : sig
           inj : 'a -> 'kind manager_operation;
         }
           -> 'kind case
+
+    val nothing_case : Kind.nothing case
 
     val reveal_case : Kind.reveal case
 

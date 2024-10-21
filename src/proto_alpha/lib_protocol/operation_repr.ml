@@ -63,6 +63,12 @@ module Kind = struct
 
   type reveal = Reveal_kind
 
+  type nothing = Nothing_kind
+
+  (* type increment_onboard_counter = Increment_counter_kind
+
+  type get_onboard_counter = Get_counter_kind *)
+
   type transaction = Transaction_kind
 
   type origination = Origination_kind
@@ -111,6 +117,7 @@ module Kind = struct
   type zk_rollup_update = Zk_rollup_update_kind
 
   type 'a manager =
+    | Nothing_manager_kind : nothing manager
     | Reveal_manager_kind : reveal manager
     | Transaction_manager_kind : transaction manager
     | Origination_manager_kind : origination manager
@@ -296,6 +303,7 @@ and _ contents =
       -> 'kind Kind.manager contents
 
 and _ manager_operation =
+  | Nothing : Kind.nothing manager_operation
   | Reveal : Signature.Public_key.t -> Kind.reveal manager_operation
   | Transaction : {
       amount : Tez_repr.t;
@@ -402,6 +410,7 @@ and _ manager_operation =
 
 let manager_kind : type kind. kind manager_operation -> kind Kind.manager =
   function
+  | Nothing -> Kind.Nothing_manager_kind
   | Reveal _ -> Kind.Reveal_manager_kind
   | Transaction _ -> Kind.Transaction_manager_kind
   | Origination _ -> Kind.Origination_manager_kind
@@ -581,6 +590,17 @@ module Encoding = struct
           inj : 'a -> 'kind manager_operation;
         }
           -> 'kind case
+    
+    let nothing_case =
+      MCase
+        {
+          tag = 10;
+          name = "none";
+          encoding = empty;
+          select = (function Manager (Nothing as op) -> Some op | _ -> None);
+          proj = (function Nothing -> ());
+          inj = (fun () -> Nothing);
+        }
 
     let reveal_case =
       MCase
@@ -1372,6 +1392,7 @@ module Encoding = struct
         inj = (fun (op, contents) -> rebuild op (mcase.inj contents));
       }
 
+  let nothing_case = make_manager_case 106 Manager_operations.nothing_case
   let reveal_case = make_manager_case 107 Manager_operations.reveal_case
 
   let transaction_case =
@@ -1474,6 +1495,7 @@ module Encoding = struct
       PCase activate_account_case;
       PCase proposals_case;
       PCase ballot_case;
+      PCase nothing_case;
       PCase reveal_case;
       PCase transaction_case;
       PCase origination_case;
@@ -1844,6 +1866,8 @@ let equal_manager_operation_kind :
     type a b. a manager_operation -> b manager_operation -> (a, b) eq option =
  fun op1 op2 ->
   match (op1, op2) with
+  | Nothing, Nothing -> Some Eq
+  | Nothing, _ -> None
   | Reveal _, Reveal _ -> Some Eq
   | Reveal _, _ -> None
   | Transaction _, Transaction _ -> Some Eq

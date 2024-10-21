@@ -2292,3 +2292,10 @@ module Legacy = struct
       end)
       (Tenderbake.Branch)
 end
+
+(* module Onboard_counter =
+  Make_single_data_storage (Registered) (Raw_context)
+    (struct
+      let name = ["onboard_counter"]
+    end)
+    (Encoding.Z) *)

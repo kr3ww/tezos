@@ -208,6 +208,38 @@ let transfer (cctxt : #full) ~chain ~block ?confirmations ?dry_run
     ?replace_by_fees
     ()
 
+let nothing cctxt ~chain ~block ?confirmations ?dry_run ?verbose_signing ?branch
+  ~source ~src_pk ~src_sk ?fee ~fee_parameter () =
+  let open Lwt_result_syntax in
+  let contents = Annotated_manager_operation.Single_manager 
+      (Injection.prepare_manager_operation
+      ~fee:(Limit.of_option fee)
+      ~gas_limit:(Limit.of_option None)
+      ~storage_limit:(Limit.of_option (Some Z.zero))
+      Nothing) 
+  in
+  let* oph, _, op, result =
+    Injection.inject_manager_operation
+      cctxt
+      ~chain
+      ~block
+      ?confirmations
+      ?dry_run
+      ?verbose_signing
+      ?branch
+      ~source
+      ~fee:(Limit.of_option fee)
+      ~gas_limit:Limit.unknown
+      ~storage_limit:Limit.unknown
+      ~src_pk
+      ~src_sk
+      ~fee_parameter
+      contents
+  in
+  match Apply_results.pack_contents_list op result with
+  | Apply_results.Single_and_result ((Manager_operation _ as op), result) ->
+      return (oph, op, result)
+
 let build_reveal_operation ?fee ?gas_limit ?storage_limit pk =
   let operation = Reveal pk in
   Injection.prepare_manager_operation

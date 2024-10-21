@@ -421,6 +421,11 @@ module Contract = struct
   end
 end
 
+(* module Onboard_counter = struct
+  let increment = Onboard_counter_storage.increment
+  let get = Onboard_counter_storage.get
+end *)
+
 module Global_constants_storage = Global_constants_storage
 
 module Big_map = struct
