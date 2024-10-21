@@ -44,6 +44,8 @@ module Stages = struct
   (* All automatic image creation is done in the stage [images]. *)
   let images = Stage.register "images"
 
+  let image_inspection = Stage.register "image_inspection"
+
   let sanity = Stage.register "sanity"
 
   let build = Stage.register "build"
@@ -1200,6 +1202,31 @@ let job_datadog_pipeline_trace : tezos_job =
       "DATADOG_SITE=datadoghq.eu datadog-ci tag --level pipeline --tags \
        pipeline_type:$PIPELINE_TYPE --tags mr_number:$CI_MERGE_REQUEST_IID";
     ]
+
+(* Dummy job to inspect CI images *)
+let job_docker_image_inspect image image_name : tezos_job =
+  job
+    ~__POS__
+    ~allow_failure:Yes
+    ~name:("docker_image_" ^ image_name ^ "_dummy")
+    ~image
+    ~stage:Stages.image_inspection
+    [
+      Printf.sprintf "echo \"Inspecting %s image\"" image_name;
+      "echo $PATH";
+      "which datadog-ci";
+    ]
+
+let images_list =
+  let open Images in
+  [("runtime", CI.runtime); ("prebuild", CI.prebuild)]
+
+let inspect_images =
+  List.map
+    (fun (image_name, image) -> job_docker_image_inspect image image_name)
+    images_list
+
+(* let inspect_images = *)
 
 (* Manual job that builds the Grafazos dashboards *)
 let job_build_grafazos : tezos_job =
