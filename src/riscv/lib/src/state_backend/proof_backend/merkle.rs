@@ -6,9 +6,9 @@
 
 #![allow(dead_code)]
 
-use crate::state_backend::hash::{Hash, HashError, DIGEST_SIZE};
+use crate::state_backend::hash::{Hash, HashError, RootHashable, DIGEST_SIZE};
 
-/// A variable-width Merkle tree with optional `AccessInfo` metadata for leaves.
+/// A variable-width Merkle tree with optional [`AccessInfo`] metadata for leaves.
 /// Values of this type are produced by the proof-generating backend to capture
 /// a snapshot of the machine state along with access information for leaves
 /// which hold data that was used in a particular evaluation step.
@@ -16,15 +16,6 @@ use crate::state_backend::hash::{Hash, HashError, DIGEST_SIZE};
 pub enum MerkleTree {
     Leaf(Hash, AccessInfo, Vec<u8>),
     Node(Hash, Vec<Self>),
-}
-
-/// Type of access associated with leaves in a `MerkleTree`.
-#[derive(Debug)]
-pub enum AccessInfo {
-    NoAccess,
-    Read,
-    Write,
-    ReadWrite,
 }
 
 impl MerkleTree {
@@ -68,12 +59,85 @@ impl MerkleTree {
     }
 }
 
+/// Type of access associated with leaves in a [`MerkleTree`].
+#[derive(Debug)]
+pub enum AccessInfo {
+    NoAccess,
+    Read,
+    Write,
+    ReadWrite,
+}
+
+impl AccessInfo {
+    pub fn from_bools(read: bool, write: bool) -> Self {
+        match (read, write) {
+            (false, false) => AccessInfo::NoAccess,
+            (true, false) => AccessInfo::Read,
+            (false, true) => AccessInfo::Write,
+            (true, true) => AccessInfo::ReadWrite,
+        }
+    }
+}
+
+impl RootHashable for MerkleTree {
+    fn hash(&self) -> Result<Hash, HashError> {
+        Ok(self.root_hash())
+    }
+}
+
 // TODO: RV-237 Ensure consistency between `RootHashable` and `Merkleisable`
 // implementations
 pub trait Merkleisable {
     /// Build the Merkle tree described by the layouat of the data.
     fn to_merkle_tree(&self) -> Result<MerkleTree, HashError>;
 }
+
+impl<T: Merkleisable> Merkleisable for [T] {
+    fn to_merkle_tree(&self) -> Result<MerkleTree, HashError> {
+        let mut children = Vec::with_capacity(self.len());
+
+        self.iter().try_for_each(|e| {
+            children.push(e.to_merkle_tree()?);
+            Ok::<(), HashError>(())
+        })?;
+
+        Ok(MerkleTree::Node(children.hash()?, children))
+    }
+}
+
+impl<T: Merkleisable> Merkleisable for Vec<T> {
+    fn to_merkle_tree(&self) -> Result<MerkleTree, HashError> {
+        let values: &[T] = self.as_ref();
+        values.to_merkle_tree()
+    }
+}
+
+impl<T: Merkleisable, const N: usize> Merkleisable for [T; N] {
+    fn to_merkle_tree(&self) -> Result<MerkleTree, HashError> {
+        self.as_ref().to_merkle_tree()
+    }
+}
+
+macro_rules! impl_merkleisable_for_tuple {
+    ($($name:ident),*) => {
+        impl<$($name: Merkleisable),*> Merkleisable for ($($name,)*) {
+            fn to_merkle_tree(&self) -> Result<MerkleTree, HashError> {
+                #[allow(non_snake_case)]
+                let ($($name,)*) = self;
+                let children: Result<Vec<MerkleTree>, HashError> = [$($name.to_merkle_tree(),)*].into_iter().collect();
+                let children = children?;
+                Ok(MerkleTree::Node(children.hash()?, children))
+
+            }
+        }
+    }
+}
+
+impl_merkleisable_for_tuple!(A, B);
+impl_merkleisable_for_tuple!(A, B, C);
+impl_merkleisable_for_tuple!(A, B, C, D);
+impl_merkleisable_for_tuple!(A, B, C, D, E);
+impl_merkleisable_for_tuple!(A, B, C, D, E, F);
 
 #[cfg(test)]
 mod tests {
@@ -92,12 +156,9 @@ mod tests {
         }
     }
 
-    impl<A: Merkleisable, B: Merkleisable> Merkleisable for (A, B) {
-        fn to_merkle_tree(&self) -> Result<MerkleTree, HashError> {
-            let left = self.0.to_merkle_tree()?;
-            let right = self.1.to_merkle_tree()?;
-            let hash = RootHashable::hash(&(left.root_hash(), right.root_hash()))?;
-            Ok(MerkleTree::Node(hash, vec![left, right]))
+    impl RootHashable for &Vec<u8> {
+        fn hash(&self) -> Result<Hash, HashError> {
+            Hash::blake2b_hash_bytes(self)
         }
     }
 
@@ -108,10 +169,12 @@ mod tests {
             prop::collection::vec(0u8..255, 0..100),
             6)
         )| {
-            let tree = ((&leaves[0], (&leaves[1], &leaves[2])), ((&leaves[3], &leaves[4]), &leaves[5]))
+            let state = ((&leaves[0], (&leaves[1], &leaves[2])), ((&leaves[3], &leaves[4]), &leaves[5]));
+            let tree = state
                 .to_merkle_tree()
                 .expect("Error building Merkle tree");
-            assert!(tree.check_root_hash())
+            assert!(tree.check_root_hash());
+            assert!(tree.root_hash() == state.hash()?);
         });
     }
 }
