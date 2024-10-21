@@ -134,3 +134,18 @@ docker_image_ci_release_inspect:
   - echo $PATH
   - ls -alh /usr/local/bin
   - which datadog-ci
+
+docker_image_gcp_registry_ci-docker_inspect:
+  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
+  stage: image_inspection
+  tags:
+  - gcp
+  dependencies: []
+  allow_failure: true
+  timeout: 60 minutes
+  interruptible: false
+  script:
+  - echo "Inspecting gcp_registry_ci-docker image"
+  - echo $PATH
+  - ls -alh /usr/local/bin
+  - which datadog-ci

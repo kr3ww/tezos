@@ -1230,6 +1230,7 @@ let images_list =
     (* others *)
     ("alpine", alpine);
     ("ci_release", ci_release);
+    ("gcp_registry_ci-docker", docker);
   ]
 
 let inspect_images =
