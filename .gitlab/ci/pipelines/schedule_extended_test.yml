@@ -38,8 +38,8 @@ docker_image_runtime_inspect:
   script:
   - echo "Inspecting runtime image"
   - echo $PATH
-  - which datadog-ci
   - ls -alh /usr/local/bin
+  - which datadog-ci
 
 docker_image_prebuild_inspect:
   image: ${ci_image_name}/prebuild:${ci_image_tag}
@@ -54,8 +54,8 @@ docker_image_prebuild_inspect:
   script:
   - echo "Inspecting prebuild image"
   - echo $PATH
-  - which datadog-ci
   - ls -alh /usr/local/bin
+  - which datadog-ci
 
 docker_image_build_inspect:
   image: ${ci_image_name}/build:${ci_image_tag}
@@ -70,8 +70,8 @@ docker_image_build_inspect:
   script:
   - echo "Inspecting build image"
   - echo $PATH
-  - which datadog-ci
   - ls -alh /usr/local/bin
+  - which datadog-ci
 
 docker_image_test_inspect:
   image: ${ci_image_name}/test:${ci_image_tag}
@@ -86,8 +86,8 @@ docker_image_test_inspect:
   script:
   - echo "Inspecting test image"
   - echo $PATH
-  - which datadog-ci
   - ls -alh /usr/local/bin
+  - which datadog-ci
 
 docker_image_e2etest_inspect:
   image: ${ci_image_name}/e2etest:${ci_image_tag}
@@ -102,8 +102,8 @@ docker_image_e2etest_inspect:
   script:
   - echo "Inspecting e2etest image"
   - echo $PATH
-  - which datadog-ci
   - ls -alh /usr/local/bin
+  - which datadog-ci
 
 docker_image_alpine_inspect:
   image: alpine:3.20
@@ -117,8 +117,8 @@ docker_image_alpine_inspect:
   script:
   - echo "Inspecting alpine image"
   - echo $PATH
-  - which datadog-ci
   - ls -alh /usr/local/bin
+  - which datadog-ci
 
 docker_image_ci_release_inspect:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-release:v1.6.0
@@ -132,5 +132,5 @@ docker_image_ci_release_inspect:
   script:
   - echo "Inspecting ci_release image"
   - echo $PATH
-  - which datadog-ci
   - ls -alh /usr/local/bin
+  - which datadog-ci
