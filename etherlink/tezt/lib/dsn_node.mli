@@ -14,7 +14,7 @@ val bundler :
   ?rpc_port:int ->
   endpoint:string ->
   unit ->
-  t
+  t Lwt.t
 
 (** Create a sequencer sidecar instance. *)
 val sequencer :
@@ -22,6 +22,10 @@ val sequencer :
 
 (** Returns the endpoint exposed by the DSN node. *)
 val endpoint : t -> string
+
+val bundler_private_key : t -> string
+
+val bundler_address : t -> string
 
 (** Starts the given instance of the dsn node. *)
 val start : t -> unit Lwt.t

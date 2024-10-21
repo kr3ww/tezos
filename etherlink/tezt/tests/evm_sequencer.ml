@@ -2429,7 +2429,7 @@ let test_observer_applies_blueprint_from_rpc_node =
   let timeout = tbb *. float_of_int levels_to_wait *. 2. in
 
   let* rpc_node = run_new_rpc_endpoint sequencer_node in
-  let* observer_node = run_new_observer_node ~sc_rollup_node rpc_node in
+  let* observer_node, _ = run_new_observer_node ~sc_rollup_node rpc_node in
 
   let* _ =
     Evm_node.wait_for_blueprint_applied ~timeout observer_node levels_to_wait
@@ -7526,12 +7526,19 @@ let test_produce_block_with_no_delayed_transactions =
 let test_threshold_ecnryption_benchmark =
   let tags = ["evm"; "threshold"; "encryption"; "benchmark"] in
   let title = "Threshold encryption benchmark" in
-  let tbb = 0.5 in
+  let tbb = 0.1 in
   register_all (* ~bootstrap_accounts:Eth_account.lots_of_address *)
     ~time_between_blocks:(Time_between_blocks tbb)
     ~tags
     ~title
-  @@ fun {sequencer = sequencer_node; observer = observer_node; _} _protocol ->
+    ~additional_uses:[Constant.octez_dsn_node]
+  @@ fun {
+           sequencer = sequencer_node;
+           observer = observer_node;
+           sc_rollup_node;
+           _;
+         }
+             _protocol ->
   let endpoint = Evm_node.endpoint sequencer_node in
   (* Ensure the sequencer has produced the block. *)
   let* () =
@@ -7572,26 +7579,79 @@ let test_threshold_ecnryption_benchmark =
   in
 
   assert all_wallets_funded ;
+  let* () = Lwt_io.printf "all wallets funded@." in
 
-  let send_many_transactions (wallet : Cast.wallet) =
+  let make_observer () =
+    let* rpc_node = run_new_rpc_endpoint sequencer_node in
+    let* observer_node, bundler =
+      run_new_observer_node ~sc_rollup_node rpc_node
+    in
+
+    let* _ = Evm_node.wait_for_blueprint_applied observer_node 2
+    and* _ = Evm_node.wait_for_blueprint_applied sequencer_node 2 in
+    return (observer_node, bundler)
+  in
+
+  let* observers =
+    Lwt.all (List.init number_of_senders (fun _ -> make_observer ()))
+  in
+
+  let* () = Lwt_io.printf "spawned observers@." in
+
+  (* fund bundlers *)
+  let is_running_threshold_encryption =
+    match Evm_node.mode sequencer_node with
+    | Threshold_encryption_sequencer _ -> true
+    | _ -> false
+  in
+
+  let* () =
+    if is_running_threshold_encryption then
+      Lwt_list.iter_s
+        (fun (_observer, bundler) ->
+          let* _ =
+            Eth_cli.transaction_send
+              ~source_private_key:Eth_account.bootstrap_accounts.(2).private_key
+              ~to_public_key:(Dsn_node.bundler_address @@ Option.get @@ bundler)
+              ~value:(Wei.of_tez (Tez.of_int 1))
+              ~gas_limit:(Z.of_string_base 10 "30000000")
+              ~endpoint:(Evm_node.endpoint sequencer_node)
+                (*Evm_node.endpoint observer*)
+              ()
+          in
+          unit)
+        observers
+    else return ()
+  in
+
+  let* () = Lwt_io.printf "funded bundlers@." in
+
+  let send_many_transactions i (wallet : Cast.wallet) =
     repeat transaction_per_sender (fun () ->
         let* _ =
           Eth_cli.transaction_send
             ~source_private_key:wallet.private_key
             ~to_public_key:Eth_account.bootstrap_accounts.(1).address
             ~value:Wei.one
-            ~endpoint:(Evm_node.endpoint observer_node)
+            ~endpoint:
+              (Evm_node.endpoint (List.map fst observers |> Array.of_list).(i))
             ()
         in
         unit)
   in
 
+  let* () = Lwt_io.printf "starting issuing transactions@." in
+
   (* let time_before = Unix.gettimeofday () in *)
   let* _ =
-    Lwt_list.iter_p
-      (fun (wallet : Cast.wallet) ->
+    Lwt_list.iteri_p
+      (fun i (wallet : Cast.wallet) ->
         let time_before = Unix.gettimeofday () in
-        let* _ = send_many_transactions wallet in
+        let* () = Lwt_io.printf "before send_many_transactions@." in
+
+        let* _ = send_many_transactions i wallet in
+        let* () = Lwt_io.printf "after send_many_transactions@." in
+
         let time_after = Unix.gettimeofday () in
         let* _ =
           Lwt_io.printf "Elapsed time is: %f@.\n" (time_after -. time_before)
@@ -7599,6 +7659,7 @@ let test_threshold_ecnryption_benchmark =
         Lwt.return_unit)
       wallets
   in
+  let* () = Lwt_io.printf "done@." in
 
   (* let time_after = Unix.gettimeofday () in
 

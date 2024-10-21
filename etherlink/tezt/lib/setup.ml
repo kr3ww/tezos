@@ -144,32 +144,37 @@ let run_new_observer_node ?(finalized_view = false) ?(patch_config = Fun.id)
   in
   let* observer_mode =
     if Evm_node.supports_threshold_encryption evm_node then
-      let bundler =
+      let* bundler =
         Dsn_node.bundler ~endpoint:(Evm_node.endpoint evm_node) ()
       in
       let* () = Dsn_node.start bundler in
       return
-        (Evm_node.Threshold_encryption_observer
-           {
-             initial_kernel;
-             preimages_dir;
-             rollup_node_endpoint = Sc_rollup_node.endpoint sc_rollup_node;
-             bundler_node_endpoint = Dsn_node.endpoint bundler;
-           })
+        ( Evm_node.Threshold_encryption_observer
+            {
+              initial_kernel;
+              preimages_dir;
+              rollup_node_endpoint = Sc_rollup_node.endpoint sc_rollup_node;
+              bundler_node_endpoint = Dsn_node.endpoint bundler;
+            },
+          Some bundler )
     else
       return
-        (Evm_node.Observer
-           {
-             initial_kernel;
-             preimages_dir = Some preimages_dir;
-             private_rpc_port = Some (Port.fresh ());
-             rollup_node_endpoint = Sc_rollup_node.endpoint sc_rollup_node;
-           })
+        ( Evm_node.Observer
+            {
+              initial_kernel;
+              preimages_dir;
+              private_rpc_port = Some (Port.fresh ());
+              rollup_node_endpoint = Sc_rollup_node.endpoint sc_rollup_node;
+            },
+          None )
   in
   let* observer =
-    Evm_node.init ~patch_config ~mode:observer_mode (Evm_node.endpoint evm_node)
+    Evm_node.init
+      ~patch_config
+      ~mode:(fst observer_mode)
+      (Evm_node.endpoint evm_node)
   in
-  return observer
+  return (observer, snd observer_mode)
 
 let setup_sequencer ?next_wasm_runtime ?block_storage_sqlite3
     ?sequencer_rpc_port ?sequencer_private_rpc_port ~mainnet_compat
@@ -327,28 +332,35 @@ let setup_sequencer ?next_wasm_runtime ?block_storage_sqlite3
       ~mode:sequencer_mode
       (Sc_rollup_node.endpoint sc_rollup_node)
   in
-  (* Fund bundler account *)
-  let* receipt =
-    Eth_cli.transaction_send
-      ~source_private_key:Eth_account.bootstrap_accounts.(0).private_key
-      ~to_public_key:"0x93a831bb4d09873b2dc49eccfe74dd63b16ddd7c"
-      ~value:(Wei.of_string "50053766000000000")
-      ~gas_limit:(Z.of_string_base 10 "30000000")
-      ~endpoint:(Evm_node.endpoint sequencer)
-      ()
-  in
-  let* () = Lwt_io.printf "\nReceipt %s\n@." receipt in
-  let* bundler_balance =
-    Eth_cli.balance
-      ~account:"93a831bb4d09873b2dc49eccfe74dd63b16ddd7c"
-      ~endpoint:(Evm_node.endpoint sequencer)
-  in
-  let* () =
-    Lwt_io.printf "\nBundler balance %s Wei\n@." (Wei.to_string bundler_balance)
-  in
-  let* observer =
+  let* observer, bundler =
     run_new_observer_node ~patch_config ~sc_rollup_node sequencer
   in
+  let* () =
+    match bundler with
+    | Some bundler ->
+        (* Fund bundler account *)
+        let* receipt =
+          Eth_cli.transaction_send
+            ~source_private_key:Eth_account.bootstrap_accounts.(0).private_key
+            ~to_public_key:(Dsn_node.bundler_address bundler)
+            ~value:(Wei.of_tez (Tez.of_int 1))
+            ~gas_limit:(Z.of_string_base 10 "30000000")
+            ~endpoint:(Evm_node.endpoint sequencer)
+            ()
+        in
+        let* () = Lwt_io.printf "\nReceipt %s\n@." receipt in
+        let* bundler_balance =
+          Eth_cli.balance
+            ~account:(Dsn_node.bundler_address bundler)
+            ~endpoint:(Evm_node.endpoint sequencer)
+        in
+
+        Lwt_io.printf
+          "\nBundler balance %s Wei\n@."
+          (Wei.to_string bundler_balance)
+    | None -> return ()
+  in
+
   let* proxy =
     Evm_node.init
       ~patch_config

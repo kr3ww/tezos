@@ -48,7 +48,7 @@ val run_new_observer_node :
   ?patch_config:(Tezt_wrapper.JSON.t -> Tezt_wrapper.JSON.t) ->
   sc_rollup_node:Sc_rollup_node.t ->
   Evm_node.t ->
-  Evm_node.t Lwt.t
+  (Evm_node.t * Dsn_node.t option) Lwt.t
 
 (** [register_test] setups the full sequencer environment for the
     tests and starts the test. For each of the parameters, please refer to
