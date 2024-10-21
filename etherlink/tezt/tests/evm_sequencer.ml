@@ -3838,7 +3838,7 @@ let test_sequencer_diverge =
   let* () = Evm_node.run sequencer_bis in
 
   (* We start a new observer for the new sequencer and wait for it to catch-up *)
-  let* observer_bis = run_new_observer_node ~sc_rollup_node sequencer_bis in
+  let* observer_bis, _ = run_new_observer_node ~sc_rollup_node sequencer_bis in
   let* () = Evm_node.wait_for_blueprint_applied observer_bis 4 in
 
   (* When run in the CI the shutdown event are sometimes handled after the
@@ -4817,7 +4817,7 @@ let test_overwrite_simulation_tick_limit =
          OutOfTick error *)
       500_000_000L
   @@ fun {sequencer; sc_rollup_node; _} _protocol ->
-  let* observer =
+  let* observer, _ =
     run_new_observer_node
       ~sc_rollup_node
       ~patch_config:
@@ -6103,7 +6103,7 @@ let test_finalized_view =
       ~mode:Proxy
       (Sc_rollup_node.endpoint sc_rollup_node)
   in
-  let* finalized_observer =
+  let* finalized_observer, _ =
     run_new_observer_node
       ~patch_config:
         JSON.(
