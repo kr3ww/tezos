@@ -1208,7 +1208,7 @@ let job_docker_image_inspect image image_name : tezos_job =
   job
     ~__POS__
     ~allow_failure:Yes
-    ~name:("docker_image_" ^ image_name ^ "_dummy")
+    ~name:("docker_image_" ^ image_name ^ "_inspect")
     ~image
     ~stage:Stages.image_inspection
     [

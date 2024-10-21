@@ -25,7 +25,7 @@ oc.docker:ci:amd64:
     reports:
       dotenv: ci_image_tag.env
 
-docker_image_runtime_dummy:
+docker_image_runtime_inspect:
   image: ${ci_image_name}/runtime:${ci_image_tag}
   stage: image_inspection
   tags:
@@ -41,7 +41,7 @@ docker_image_runtime_dummy:
   - which datadog-ci
   - ls -alh /usr/local/bin
 
-docker_image_prebuild_dummy:
+docker_image_prebuild_inspect:
   image: ${ci_image_name}/prebuild:${ci_image_tag}
   stage: image_inspection
   tags:
@@ -57,7 +57,7 @@ docker_image_prebuild_dummy:
   - which datadog-ci
   - ls -alh /usr/local/bin
 
-docker_image_build_dummy:
+docker_image_build_inspect:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: image_inspection
   tags:
@@ -73,7 +73,7 @@ docker_image_build_dummy:
   - which datadog-ci
   - ls -alh /usr/local/bin
 
-docker_image_test_dummy:
+docker_image_test_inspect:
   image: ${ci_image_name}/test:${ci_image_tag}
   stage: image_inspection
   tags:
@@ -89,7 +89,7 @@ docker_image_test_dummy:
   - which datadog-ci
   - ls -alh /usr/local/bin
 
-docker_image_e2etest_dummy:
+docker_image_e2etest_inspect:
   image: ${ci_image_name}/e2etest:${ci_image_tag}
   stage: image_inspection
   tags:
@@ -105,7 +105,7 @@ docker_image_e2etest_dummy:
   - which datadog-ci
   - ls -alh /usr/local/bin
 
-docker_image_alpine_dummy:
+docker_image_alpine_inspect:
   image: alpine:3.20
   stage: image_inspection
   tags:
@@ -120,7 +120,7 @@ docker_image_alpine_dummy:
   - which datadog-ci
   - ls -alh /usr/local/bin
 
-docker_image_ci_release_dummy:
+docker_image_ci_release_inspect:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-release:v1.6.0
   stage: image_inspection
   tags:
