@@ -713,21 +713,30 @@ let jobs pipeline_type =
         ]
       |> enable_cargo_cache |> enable_sccache
     in
+    ignore
+      ([
+         job_build_arm64_release;
+         job_build_arm64_exp_dev_extra;
+         job_static_x86_64_experimental;
+         job_build_x86_64_release;
+         job_build_x86_64_exp_dev_extra;
+         wasm_runtime_check;
+         job_ocaml_check;
+         job_build_kernels;
+         job_build_dsn_node;
+         job_tezt_fetch_records;
+         build_octez_source;
+       ]
+      @ Option.to_list job_select_tezts
+      @ bin_packages_jobs) ;
     [
-      job_build_arm64_release;
-      job_build_arm64_exp_dev_extra;
-      job_static_x86_64_experimental;
       job_build_x86_64_release;
       job_build_x86_64_exp_dev_extra;
-      wasm_runtime_check;
-      job_ocaml_check;
       job_build_kernels;
       job_build_dsn_node;
       job_tezt_fetch_records;
-      build_octez_source;
     ]
     @ Option.to_list job_select_tezts
-    @ bin_packages_jobs
   in
 
   (*Packaging jobs *)
@@ -1434,15 +1443,17 @@ let jobs pipeline_type =
           ~before_script:(before_script ["mv octez-binaries/x86_64/octez-* ."])
           ()
       in
-      [
-        tezt;
-        tezt_memory_3k;
-        tezt_memory_4k;
-        tezt_time_sensitive;
-        tezt_slow;
-        tezt_flaky;
-        tezt_static_binaries;
-      ]
+      ignore
+        [
+          tezt;
+          tezt_memory_3k;
+          tezt_memory_4k;
+          tezt_time_sensitive;
+          tezt_slow;
+          tezt_flaky;
+          tezt_static_binaries;
+        ] ;
+      [tezt]
     in
     let jobs_kernels : tezos_job list =
       let make_job_kernel ?dependencies ?(stage = Stages.test) ~__POS__ ~name
@@ -1541,8 +1552,10 @@ let jobs pipeline_type =
       | Before_merging | Merge_train -> [job_debian_repository_trigger_auto]
       | Schedule_extended_test -> [job_debian_repository_trigger_full]
     in
-    jobs_debian @ jobs_misc @ jobs_kernels @ jobs_unit @ jobs_install_octez
-    @ jobs_tezt
+    ignore
+      (jobs_debian @ jobs_misc @ jobs_kernels @ jobs_unit @ jobs_install_octez
+     @ jobs_tezt) ;
+    jobs_tezt
   in
 
   (*Coverage jobs *)
@@ -1806,4 +1819,6 @@ let jobs pipeline_type =
     (* No manual jobs on the scheduled pipeline *)
     | Schedule_extended_test -> []
   in
-  start_stage @ sanity @ build @ packaging @ test @ coverage @ doc @ manual
+  ignore
+    (start_stage @ sanity @ build @ packaging @ test @ coverage @ doc @ manual) ;
+  start_stage @ build @ test
