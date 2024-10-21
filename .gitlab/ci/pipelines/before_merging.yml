@@ -52,3 +52,71 @@ docker_image_prebuild_dummy:
   - echo "Inspecting prebuild image"
   - echo $PATH
   - which datadog-ci
+
+docker_image_build_dummy:
+  image: ${ci_image_name}/build:${ci_image_tag}
+  stage: image_inspection
+  tags:
+  - gcp
+  dependencies:
+  - oc.docker:ci:amd64
+  allow_failure: true
+  timeout: 60 minutes
+  script:
+  - echo "Inspecting build image"
+  - echo $PATH
+  - which datadog-ci
+
+docker_image_test_dummy:
+  image: ${ci_image_name}/test:${ci_image_tag}
+  stage: image_inspection
+  tags:
+  - gcp
+  dependencies:
+  - oc.docker:ci:amd64
+  allow_failure: true
+  timeout: 60 minutes
+  script:
+  - echo "Inspecting test image"
+  - echo $PATH
+  - which datadog-ci
+
+docker_image_e2etest_dummy:
+  image: ${ci_image_name}/e2etest:${ci_image_tag}
+  stage: image_inspection
+  tags:
+  - gcp
+  dependencies:
+  - oc.docker:ci:amd64
+  allow_failure: true
+  timeout: 60 minutes
+  script:
+  - echo "Inspecting e2etest image"
+  - echo $PATH
+  - which datadog-ci
+
+docker_image_alpine_dummy:
+  image: alpine:3.20
+  stage: image_inspection
+  tags:
+  - gcp
+  dependencies: []
+  allow_failure: true
+  timeout: 60 minutes
+  script:
+  - echo "Inspecting alpine image"
+  - echo $PATH
+  - which datadog-ci
+
+docker_image_ci_release_dummy:
+  image: ${GCP_REGISTRY}/tezos/docker-images/ci-release:v1.6.0
+  stage: image_inspection
+  tags:
+  - gcp
+  dependencies: []
+  allow_failure: true
+  timeout: 60 minutes
+  script:
+  - echo "Inspecting ci_release image"
+  - echo $PATH
+  - which datadog-ci

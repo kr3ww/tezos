@@ -1219,7 +1219,17 @@ let job_docker_image_inspect image image_name : tezos_job =
 
 let images_list =
   let open Images in
-  [("runtime", CI.runtime); ("prebuild", CI.prebuild)]
+  [
+    (* CI *)
+    ("runtime", CI.runtime);
+    ("prebuild", CI.prebuild);
+    ("build", CI.build);
+    ("test", CI.test);
+    ("e2etest", CI.e2etest);
+    (* others *)
+    ("alpine", alpine);
+    ("ci_release", ci_release);
+  ]
 
 let inspect_images =
   List.map
