@@ -1231,6 +1231,7 @@ let images_list =
     ("alpine", alpine);
     ("ci_release", ci_release);
     ("gcp_registry_ci-docker", docker);
+    ("rust_toolchain", rust_toolchain);
   ]
 
 let inspect_images =

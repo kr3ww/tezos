@@ -25,6 +25,25 @@ oc.docker:ci:amd64:
     reports:
       dotenv: ci_image_tag.env
 
+oc.docker:rust-toolchain:amd64:
+  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
+  stage: images
+  tags:
+  - gcp
+  dependencies: []
+  timeout: 60 minutes
+  before_script: []
+  script:
+  - ./scripts/ci/docker_rust_toolchain_build.sh
+  services:
+  - docker:${DOCKER_VERSION}-dind
+  variables:
+    DOCKER_VERSION: 24.0.7
+    CI_DOCKER_HUB: "false"
+  artifacts:
+    reports:
+      dotenv: rust_toolchain_image_tag.env
+
 docker_image_runtime_inspect:
   image: ${ci_image_name}/runtime:${ci_image_tag}
   stage: image_inspection
@@ -138,6 +157,21 @@ docker_image_gcp_registry_ci-docker_inspect:
   timeout: 60 minutes
   script:
   - echo "Inspecting gcp_registry_ci-docker image"
+  - echo $PATH
+  - ls -alh /usr/local/bin
+  - which datadog-ci
+
+docker_image_rust_toolchain_inspect:
+  image: ${rust_toolchain_image_name}:${rust_toolchain_image_tag}
+  stage: image_inspection
+  tags:
+  - gcp
+  dependencies:
+  - oc.docker:rust-toolchain:amd64
+  allow_failure: true
+  timeout: 60 minutes
+  script:
+  - echo "Inspecting rust_toolchain image"
   - echo $PATH
   - ls -alh /usr/local/bin
   - which datadog-ci
