@@ -1,8 +1,9 @@
 use std::net::SocketAddr;
 
 use dsn_bundler::{client::BundlerClient, rpc::BundlerRpc};
-use ethers::{signers::LocalWallet, types::H160, utils::keccak256};
+use ethers::{signers::LocalWallet, types::H160};
 use futures::future::try_join_all;
+use hex::FromHex;
 use tracing::info;
 use url::Url;
 
@@ -18,7 +19,7 @@ pub struct Args {
     #[arg(short, long)]
     sequencer_url: Url,
     #[arg(short, long)]
-    ethereum_public_key: String,
+    ethereum_address: String,
     #[arg(short, long)]
     ethereum_private_key: String,
     /// Master public key for threshold encryption
@@ -26,11 +27,19 @@ pub struct Args {
     master_public_key: Vec<u8>,
 }
 
+fn hex_to_bytes(hex_str: &str) -> Result<Vec<u8>, hex::FromHexError> {
+    // Remove the "0x" prefix if it exists
+    let stripped = hex_str.trim_start_matches("0x");
+    
+    // Convert the hex string to bytes
+    Vec::from_hex(stripped)
+}
+
 pub async fn run(
     Args {
         rpc_address,
         sequencer_url,
-        ethereum_public_key,
+        ethereum_address,
         ethereum_private_key,
         master_public_key,
     }: Args,
@@ -49,19 +58,7 @@ pub async fn run(
     // Create a wallet from the private key
     let wallet: LocalWallet = ethereum_private_key.parse::<LocalWallet>().unwrap(); // TODO proper error handling
 
-    let ethereum_public_key =
-        if ethereum_public_key.starts_with("0x") || ethereum_public_key.starts_with("0X") {
-            &ethereum_public_key[2..] // Skip the "0x" prefix
-        } else {
-            &ethereum_public_key
-        };
-
-    let ethereum_public_key = hex::decode(ethereum_public_key).expect("Invalid hex string");
-
-    let last_20_bytes: [u8; 20] = keccak256(ethereum_public_key)[32 - 20..]
-        .try_into()
-        .unwrap();
-    let ethereum_address = H160(last_20_bytes);
+    let ethereum_address = H160(hex_to_bytes(&ethereum_address).unwrap().as_slice().try_into().unwrap());
 
     info!("Using {:?} as Ethereum account", ethereum_address);
 
