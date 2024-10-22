@@ -257,6 +257,16 @@ impl<R: SdkRuntime<true>, Host: BorrowMut<R> + Borrow<R>, Internal: InternalRunt
         // need to modify the WASM Runtime.
         unimplemented!()
     }
+
+    #[inline(always)]
+    fn to_absolute_ref(&self) -> &impl SdkRuntime<true> {
+        self
+    }
+
+    #[inline(always)]
+    fn to_absolute_mut(&mut self) -> &mut impl SdkRuntime<true> {
+        self
+    }
 }
 
 impl<R: SdkRuntime<true>, Host: Borrow<R> + BorrowMut<R>, Internal: InternalRuntime>

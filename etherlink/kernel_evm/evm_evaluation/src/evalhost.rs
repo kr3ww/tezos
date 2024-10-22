@@ -230,6 +230,16 @@ impl<'a> SdkRuntime<true> for EvalHost<'a> {
     fn runtime_version(&self) -> Result<String, RuntimeError> {
         self.host.runtime_version()
     }
+
+    #[inline(always)]
+    fn to_absolute_ref(&self) -> &impl SdkRuntime<true> {
+        self.host
+    }
+
+    #[inline(always)]
+    fn to_absolute_mut(&mut self) -> &mut impl SdkRuntime<true> {
+        self.host
+    }
 }
 
 impl<'a> InternalRuntime for EvalHost<'a> {

@@ -242,6 +242,12 @@ pub trait Runtime<const IS_ABSOLUTE: bool> {
     /// The runtime_version the kernel is using.
     #[cfg(feature = "alloc")]
     fn runtime_version(&self) -> Result<String, RuntimeError>;
+
+    /// Explicit conversion to a runtime working on absolute paths
+    fn to_absolute_ref<'a> (&'a self) -> &'a impl Runtime<true>;
+
+    /// Explicit conversion to a mutable runtime working on absolute paths
+    fn to_absolute_mut<'a> (&'a mut self) -> &'a mut impl Runtime<true>;
 }
 
 const REBOOT_PATH: RefPath<true> = RefPath::assert_from(b"/kernel/env/reboot");
@@ -722,6 +728,9 @@ where
         let version = unsafe { alloc::string::String::from_utf8_unchecked(bytes) };
         Ok(version)
     }
+
+    fn to_absolute_ref<'a>(&'a self) -> &'a  impl Runtime<true> {self}
+    fn to_absolute_mut<'a>(&'a mut self) -> &'a mut impl Runtime<true> {self}
 }
 
 #[cfg(feature = "alloc")]

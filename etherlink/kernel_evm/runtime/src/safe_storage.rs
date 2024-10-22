@@ -238,6 +238,16 @@ impl<Host: Runtime<true>> SdkRuntime<true> for SafeStorage<&mut Host> {
     fn runtime_version(&self) -> Result<String, RuntimeError> {
         self.host.runtime_version()
     }
+
+    #[inline(always)]
+    fn to_absolute_ref(&self) -> &impl SdkRuntime<true> {
+        self.host
+    }
+
+    #[inline(always)]
+    fn to_absolute_mut(&mut self) -> &mut impl SdkRuntime<true> {
+        self.host
+    }
 }
 
 impl<Host: Runtime<true>> Verbosity for SafeStorage<&mut Host> {
