@@ -158,6 +158,9 @@ module Refutation = struct
     | TheirTurn -> 1.
     | Timeout -> -1.
 
+  let set_operator_loser =
+    set_gauge "operator loses the game" "operator_lose_game" Bool.to_float
+
   let set_number_of_conflict =
     set_gauge "Number of conflicts" "number_of_conflicts" Int.to_float
 

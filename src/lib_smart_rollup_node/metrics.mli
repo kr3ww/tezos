@@ -46,6 +46,9 @@ val print_csv_metrics :
 module Refutation : sig
   type state = OurTurn | TheirTurn | Timeout
 
+  (** Set if the operator loses the game for this rollup node *)
+  val set_operator_loser : bool -> unit
+
   (** Set the number of current conflict for this rollup node *)
   val set_number_of_conflict : int -> unit
 

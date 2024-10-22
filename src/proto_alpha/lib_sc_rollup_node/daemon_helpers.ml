@@ -219,6 +219,7 @@ let process_included_l1_operation (type kind) ~catching_up
             | Conflict_resolved -> Sc_rollup_node_errors.Conflict_resolved
             | Timeout -> Timeout
           in
+          Metrics.wrap (fun () -> Metrics.Refutation.set_operator_loser true) ;
           tzfail (Sc_rollup_node_errors.Lost_game result)
       | Loser _ ->
           (* Other player lost *)
