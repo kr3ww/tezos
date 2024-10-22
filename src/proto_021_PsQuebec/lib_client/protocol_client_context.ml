@@ -25,6 +25,8 @@
 
 module Alpha_block_services =
   Block_services.Make (Lifted_protocol) (Lifted_protocol)
+module Signature = Signature.V1
+module Client_keys = Client_keys_v1
 
 (** Client RPC context *)
 class type rpc_context = object

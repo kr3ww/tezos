@@ -251,7 +251,7 @@ let preapply (type t) (cctxt : #Protocol_client_context.full) ~chain ~block
         let watermark =
           match contents with
           (* TODO-TB sign endorsement? *)
-          | _ -> Signature.Generic_operation
+          | _ -> Environment.Signature.Generic_operation
         in
         let*! () =
           if verbose_signing then
@@ -260,7 +260,7 @@ let preapply (type t) (cctxt : #Protocol_client_context.full) ~chain ~block
               (print_for_verbose_signing ~watermark ~bytes ~branch ~contents)
           else Lwt.return_unit
         in
-        let* signature = Client_keys.sign cctxt ~watermark src_sk bytes in
+        let* signature = Client_keys.V1.sign cctxt ~watermark src_sk bytes in
         return_some signature
   in
   let op : _ Operation.t =
