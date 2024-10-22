@@ -64,6 +64,8 @@ module Stages = struct
 
   let prepare_release = Stage.register "prepare_release"
 
+  (* BB why publish_release_gitlab and publish_package_gitlab? *)
+  (* BB furthermore, maybe only publish_release would be useful? *)
   let publish_release_gitlab = Stage.register "publish_release_gitlab"
 
   let publish_release = Stage.register "publish_release"
@@ -1203,7 +1205,7 @@ let job_datadog_pipeline_trace : tezos_job =
        pipeline_type:$PIPELINE_TYPE --tags mr_number:$CI_MERGE_REQUEST_IID";
     ]
 
-(* Dummy job to inspect CI images *)
+(* Job to inspect CI images *)
 let job_docker_image_inspect image image_name : tezos_job =
   job
     ~__POS__
@@ -1230,8 +1232,9 @@ let images_list =
     (* others *)
     ("alpine", alpine);
     ("ci_release", ci_release);
-    ("gcp_registry_ci-docker", docker);
     ("rust_toolchain", rust_toolchain);
+    (* base image: tezos/docker-images/ci-docker *)
+    ("gcp_registry_ci-docker", docker);
   ]
 
 let inspect_images =
