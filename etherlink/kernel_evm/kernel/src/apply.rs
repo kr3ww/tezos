@@ -370,7 +370,6 @@ fn apply_ethereum_transaction_common<Host: Runtime>(
         }
     };
 
-
     let (gas_used, estimated_ticks_used, out_of_ticks) = match &execution_outcome {
         Some(execution_outcome) => {
             log!(
@@ -398,7 +397,6 @@ fn apply_ethereum_transaction_common<Host: Runtime>(
         }
     };
 
-
     let transaction_result = TransactionResult {
         caller,
         execution_outcome,
@@ -406,7 +404,6 @@ fn apply_ethereum_transaction_common<Host: Runtime>(
         estimated_ticks_used,
     };
 
-    
     if out_of_ticks && retriable {
         Ok(ExecutionResult::Retriable(transaction_result))
     } else {
