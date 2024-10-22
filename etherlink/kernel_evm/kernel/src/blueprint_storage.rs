@@ -26,12 +26,14 @@ use tezos_smart_rollup_core::MAX_INPUT_MESSAGE_SIZE;
 use tezos_smart_rollup_host::path::*;
 use tezos_smart_rollup_host::runtime::RuntimeError;
 use tezos_storage::{
-    error::Error as GenStorageError, read_rlp, store_read_slice, store_rlp,
+    error::Error as GenStorageError, read_rlp, store_read_slice, store_rlp, write_u256_le,
 };
 
 pub const EVM_BLUEPRINTS: RefPath = RefPath::assert_from(b"/evm/blueprints");
 
 const EVM_BLUEPRINT_NB_CHUNKS: RefPath = RefPath::assert_from(b"/nb_chunks");
+
+const NEXT_BLUEPRINT_NUMBER: RefPath = RefPath::assert_from(b"/evm/blueprints/next");
 
 /// The store representation of a blueprint.
 /// It's designed to support storing sequencer blueprints,
@@ -173,6 +175,13 @@ pub fn read_next_blueprint_number<Host: Runtime>(host: &Host) -> anyhow::Result<
         },
         Ok(block_number) => Ok(block_number.saturating_add(U256::one())),
     }
+}
+
+pub fn store_next_blueprint_number<Host: Runtime>(
+    host: &mut Host,
+    number: U256,
+) -> anyhow::Result<()> {
+    Ok(write_u256_le(host, &NEXT_BLUEPRINT_NUMBER, number)?)
 }
 
 // Used to store a blueprint made out of forced delayed transactions.
