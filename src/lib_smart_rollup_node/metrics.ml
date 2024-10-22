@@ -188,6 +188,18 @@ module Info = struct
     in
     ()
 
+  let lcc_l1_hash =
+    let help = "Last cemented commitment hash on l1" in
+    v_label_counter ~help ~label_name:"lcc_hash_l1" "lcc_hash_l1"
+
+  let lcc_local_hash =
+    let help = "Last cemented commitment hash locally" in
+    v_label_counter ~help ~label_name:"lcc_hash_local" "lcc_hash_local"
+
+  let set_lcc_hash_l1 lcc = ignore @@ lcc_l1_hash lcc
+
+  let set_lcc_hash_local lcc = ignore @@ lcc_local_hash lcc
+
   let set_lcc_level_l1 =
     set_gauge
       "Last cemented commitment level on L1"

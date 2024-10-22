@@ -545,10 +545,16 @@ let set_lcc node_ctxt lcc =
   let open Lwt_result_syntax in
   let lcc_l1 = Reference.get node_ctxt.lcc in
   let* () = Store.State.LCC.set node_ctxt.store (lcc.commitment, lcc.level) in
+  let lcc_hash =
+    Octez_smart_rollup.Commitment.Hash.to_b58check lcc.commitment
+  in
   Metrics.Info.set_lcc_level_local lcc.level ;
+  Metrics.Info.set_lcc_hash_local lcc_hash ;
+
   if lcc.level > lcc_l1.level then (
     Reference.set node_ctxt.lcc lcc ;
-    Metrics.Info.set_lcc_level_l1 lcc.level) ;
+    Metrics.Info.set_lcc_level_l1 lcc.level ;
+    Metrics.Info.set_lcc_hash_l1 lcc_hash) ;
   let*! () =
     Commitment_event.last_cemented_commitment_updated lcc.commitment lcc.level
   in

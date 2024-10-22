@@ -854,7 +854,11 @@ let run ~data_dir ~irmin_cache_size ?log_kernel_debug_file
       cctxt
       configuration.sc_rollup_address
   in
+  let lcc_hash =
+    Octez_smart_rollup.Commitment.Hash.to_b58check lcc.commitment
+  in
   Metrics.Info.set_lcc_level_l1 lcc.level ;
+  Metrics.Info.set_lcc_hash_l1 lcc_hash ;
   Option.iter
     (fun Commitment.{inbox_level = l; _} -> Metrics.Info.set_lpc_level_l1 l)
     lpc ;

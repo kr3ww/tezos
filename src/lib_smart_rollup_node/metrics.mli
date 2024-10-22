@@ -58,6 +58,12 @@ module Info : sig
   (** Set the last cemented commitment level seen on the network *)
   val set_lcc_level_l1 : int32 -> unit
 
+  (** Set the last cemented commitment hash available locally *)
+  val set_lcc_hash_local : string -> unit
+
+  (** Set the last cemented commitment hash seen on the network *)
+  val set_lcc_hash_l1 : string -> unit
+
   (** Set the last published commitment level available locally *)
   val set_lpc_level_local : int32 -> unit
 
