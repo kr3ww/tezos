@@ -98,14 +98,15 @@ impl BundlerClient {
                             tokio::spawn(async move {
                                 // Use the cloned `Arc<Self>` inside the async task
                                 println!("Starting to bundle raw transactions.");
-                                let results = self_clone.bundle_raw_transactions(a_batch).await;
-
-                                for (hash, sender) in results.into_iter().zip(senders) {
-                                    if let Err(_) = sender.send(hash) {
-                                        println!("Failed to send result back through oneshot channel.");
+                                if let Ok(hash) = self_clone.bundle_raw_transactions(a_batch).await {
+                                    for sender in senders {
+                                        if let Err(_) = sender.send(hash) {
+                                            println!("Failed to send result {:?} back through oneshot channel.", hash);
+                                        }
                                     }
+                                } else {
+                                    println!("Failed to bundle transactions");
                                 }
-                                println!("Finished processing batch.");
                             });
 
 
@@ -127,12 +128,15 @@ impl BundlerClient {
         //pending_tx: &mut mpsc::Sender<(Vec<u8>, Arc<oneshot::Sender<[u8; 32]>>)>,
         raw_transaction: &[u8],
     ) -> Result<[u8; 32], BundlerError<Provider<Http>, Wallet<SigningKey>>> {
-        let (sender, mut receiver) = oneshot::channel();
+        let (sender, receiver) = oneshot::channel();
 
-        let _ = self.pending_tx.send((raw_transaction.to_vec(), sender));
+        let _ = self
+            .pending_tx
+            .send((raw_transaction.to_vec(), sender))
+            .expect("Sending tx to queue failed");
 
         // Wait for the result
-        Ok(receiver.blocking_recv().expect("Batch processor dropped"))
+        Ok(receiver.await.expect("Batch processor dropped"))
     }
 
     pub async fn bundle_raw_transactions(
