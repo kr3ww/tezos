@@ -130,8 +130,7 @@ impl From<OwnedPath<false>> for EthereumAccount {
 }
 
 /// Path where Ethereum accounts are stored
-pub const EVM_ACCOUNTS_PATH: RefPath<true> =
-    RefPath::assert_from(b"/evm/world_state/eth_accounts");
+pub const EVM_ACCOUNTS_PATH: RefPath<false> = RefPath::assert_from(b"/eth_accounts");
 
 /// Path where an account nonce is stored. This should be prefixed with the path to
 /// where the account is stored for the world state or for the current transaction.

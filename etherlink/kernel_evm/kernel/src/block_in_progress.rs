@@ -319,9 +319,9 @@ impl BlockInProgress {
         }
     }
 
-    const RECEIPTS: RefPath<'static, true> = RefPath::assert_from(b"/evm/world_state/__receipts");
-    const RECEIPTS_PREVIOUS_ROOT: RefPath<'static, true> =
-        RefPath::assert_from(b"/evm/world_state/__receipts/previous_root");
+    const RECEIPTS: RefPath<'static, false> = RefPath::assert_from(b"/__receipts");
+    const RECEIPTS_PREVIOUS_ROOT: RefPath<'static, false> =
+        RefPath::assert_from(b"/__receipts/previous_root");
 
     fn receipts_root(
         &self,
@@ -343,9 +343,9 @@ impl BlockInProgress {
         }
     }
 
-    const OBJECTS: RefPath<'static, true> = RefPath::assert_from(b"/evm/world_state/__objects");
-    const OBJECTS_PREVIOUS_ROOT: RefPath<'static, true> =
-        RefPath::assert_from(b"/evm/world_state/__objects/previous_root");
+    const OBJECTS: RefPath<'static, false> = RefPath::assert_from(b"/__objects");
+    const OBJECTS_PREVIOUS_ROOT: RefPath<'static, false> =
+        RefPath::assert_from(b"/__objects/previous_root");
 
     fn transactions_root(
         &self,

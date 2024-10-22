@@ -66,16 +66,20 @@ mod tests {
         };
 
         let mut account = EthereumAccount::from_address(&SYSTEM_ACCOUNT_ADDRESS).unwrap();
-        let path = b"/evm/world_state/eth_accounts/0000000000000000000000000000000000000000/withdrawal_counter";
+        let path =
+            b"/eth_accounts/0000000000000000000000000000000000000000/withdrawal_counter";
 
         let id = account
             .withdrawal_counter_get_and_increment(&mut mock_host)
             .unwrap();
         assert_eq!(U256::zero(), id);
 
-        let next_id =
-            read_u256_le_default(&mock_host, &RefPath::assert_from(path), U256::zero())
-                .unwrap();
+        let next_id = read_u256_le_default(
+            &mock_host,
+            &RefPath::<false>::assert_from(path),
+            U256::zero(),
+        )
+        .unwrap();
         assert_eq!(U256::one(), next_id);
 
         let id = account
@@ -83,9 +87,12 @@ mod tests {
             .unwrap();
         assert_eq!(U256::one(), id);
 
-        let next_id =
-            read_u256_le_default(&mock_host, &RefPath::assert_from(path), U256::zero())
-                .unwrap();
+        let next_id = read_u256_le_default(
+            &mock_host,
+            &RefPath::<false>::assert_from(path),
+            U256::zero(),
+        )
+        .unwrap();
         assert_eq!(U256::from(2), next_id);
     }
 }
