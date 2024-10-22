@@ -419,8 +419,7 @@ where
         Ok(None)
     }
 }
-pub const NATIVE_TOKEN_TICKETER_PATH: RefPath<true> =
-    RefPath::assert_from(b"/evm/world_state/ticketer");
+pub const NATIVE_TOKEN_TICKETER_PATH: RefPath<false> = RefPath::assert_from(b"/ticketer");
 
 /// Reads the ticketer address set by the installer, if any, encoded in b58.
 pub fn read_ticketer(host: &impl Runtime<false>) -> Option<ContractKt1Hash> {

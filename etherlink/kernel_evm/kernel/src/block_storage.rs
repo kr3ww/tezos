@@ -24,15 +24,14 @@ use crate::storage::EVM_TRANSACTIONS_RECEIPTS;
 mod path {
     use super::*;
 
-    pub const PATH: RefPath<true> = RefPath::assert_from(b"/evm/world_state/blocks");
+    pub const PATH: RefPath<false> = RefPath::assert_from(b"/blocks");
 
-    pub const CURRENT_NUMBER: RefPath<true> =
-        RefPath::assert_from(b"/evm/world_state/blocks/current/number");
-    pub const CURRENT_HASH: RefPath<true> =
-        RefPath::assert_from(b"/evm/world_state/blocks/current/hash");
+    pub const CURRENT_NUMBER: RefPath<false> =
+        RefPath::assert_from(b"/blocks/current/number");
+    pub const CURRENT_HASH: RefPath<false> =
+        RefPath::assert_from(b"/blocks/current/hash");
 
-    pub const INDEXES: RefPath<true> =
-        RefPath::assert_from(b"/evm/world_state/indexes/blocks");
+    pub const INDEXES: RefPath<false> = RefPath::assert_from(b"/indexes/blocks");
 
     /// Path to the block in the storage. The path to the block is
     /// indexed by its hash.

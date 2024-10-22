@@ -110,12 +110,15 @@ mod tests {
             .unwrap();
 
         let path = b"\
-            /evm/world_state/eth_accounts/0000000000000000000000000000000000000000/ticket_table\
+            /eth_accounts/0000000000000000000000000000000000000000/ticket_table\
             /0101010101010101010101010101010101010101010101010101010101010101\
             /0202020202020202020202020202020202020202";
-        let balance =
-            read_u256_le_default(&host, &RefPath::assert_from(path), U256::zero())
-                .unwrap();
+        let balance = read_u256_le_default(
+            &host,
+            &RefPath::<false>::assert_from(path),
+            U256::zero(),
+        )
+        .unwrap();
 
         assert_eq!(U256::from(84), balance);
     }
@@ -140,12 +143,15 @@ mod tests {
         assert!(!res);
 
         let path = b"\
-            /evm/world_state/eth_accounts/0000000000000000000000000000000000000000/ticket_table\
+            /eth_accounts/0000000000000000000000000000000000000000/ticket_table\
             /0101010101010101010101010101010101010101010101010101010101010101\
             /0202020202020202020202020202020202020202";
-        let balance =
-            read_u256_le_default(&host, &RefPath::assert_from(path), U256::zero())
-                .unwrap();
+        let balance = read_u256_le_default(
+            &host,
+            &RefPath::<false>::assert_from(path),
+            U256::zero(),
+        )
+        .unwrap();
 
         assert_eq!(U256::MAX, balance);
     }

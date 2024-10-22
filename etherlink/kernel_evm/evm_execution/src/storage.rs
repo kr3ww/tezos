@@ -180,10 +180,9 @@ pub mod blocks {
 
     fn to_block_hash_path(
         block_number: U256,
-    ) -> Result<OwnedPath<true>, EvmBlockStorageError> {
-        let path: Vec<u8> =
-            format!("/evm/world_state/indexes/blocks/{}", block_number).into();
-        let owned_path = OwnedPath::try_from(path)?;
+    ) -> Result<OwnedPath<false>, EvmBlockStorageError> {
+        let path: Vec<u8> = format!("/indexes/blocks/{}", block_number).into();
+        let owned_path = OwnedPath::<false>::try_from(path)?;
         Ok(owned_path)
     }
 

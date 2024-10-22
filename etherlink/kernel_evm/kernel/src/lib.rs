@@ -662,8 +662,7 @@ mod tests {
 
     #[test]
     fn load_min_block_fees() {
-        let min_path =
-            RefPath::assert_from(b"/evm/world_state/fees/minimum_base_fee_per_gas");
+        let min_path = RefPath::<false>::assert_from(b"/fees/minimum_base_fee_per_gas");
 
         // Arrange
         let mut host = MockKernelHost::default();
