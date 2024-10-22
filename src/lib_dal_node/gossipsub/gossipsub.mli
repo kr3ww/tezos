@@ -37,7 +37,7 @@ module Worker : sig
       with type GS.Topic.t = Types.Topic.t
        and type GS.Message_id.t = Types.Message_id.t
        and type GS.Message.t = Types.Message.t
-       and type GS.Peer.t = Types.Peer.t
+       and type GS.Peer.t = Transport_layer_interface.px_peer
        and type GS.Span.t = Types.Span.t
        and type GS.Time.t = Types.Time.t
        and type 'a Monad.t = 'a Lwt.t
@@ -50,7 +50,7 @@ module Worker : sig
       with type GS.Topic.t = Types.Topic.t
        and type GS.Message_id.t = Types.Message_id.t
        and type GS.Message.t = Types.Message.t
-       and type GS.Peer.t = Types.Peer.t
+       and type GS.Peer.t = Transport_layer_interface.px_peer
        and type GS.Span.t = Types.Span.t
        and type GS.Time.t = Types.Time.t
        and type Point.t = Types.Point.t
