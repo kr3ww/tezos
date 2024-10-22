@@ -26,7 +26,8 @@ use tezos_smart_rollup_core::MAX_INPUT_MESSAGE_SIZE;
 use tezos_smart_rollup_host::path::*;
 use tezos_smart_rollup_host::runtime::RuntimeError;
 use tezos_storage::{
-    error::Error as GenStorageError, read_rlp, store_read_slice, store_rlp, write_u256_le,
+    error::Error as GenStorageError, read_rlp, read_u256_le, store_read_slice, store_rlp,
+    write_u256_le,
 };
 
 pub const EVM_BLUEPRINTS: RefPath = RefPath::assert_from(b"/evm/blueprints");
@@ -164,16 +165,10 @@ pub fn store_inbox_blueprint<Host: Runtime>(
     Ok(store_inbox_blueprint_by_number(host, blueprint, number)?)
 }
 
-#[inline(always)]
 pub fn read_next_blueprint_number<Host: Runtime>(host: &Host) -> anyhow::Result<U256> {
-    match block_storage::read_current_number(host) {
-        Err(err) => match err.downcast_ref() {
-            Some(GenStorageError::Runtime(RuntimeError::PathNotFound)) => {
-                Ok(U256::zero())
-            }
-            _ => Err(err),
-        },
-        Ok(block_number) => Ok(block_number.saturating_add(U256::one())),
+    match read_u256_le(host, &NEXT_BLUEPRINT_NUMBER) {
+        Err(GenStorageError::Runtime(RuntimeError::PathNotFound)) => Ok(U256::zero()),
+        res => Ok(res?),
     }
 }
 
