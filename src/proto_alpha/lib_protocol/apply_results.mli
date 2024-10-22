@@ -139,10 +139,6 @@ and _ successful_manager_operation_result =
       consumed_gas : Gas.Arith.fp;
     }
       -> Kind.get_onboard_counter successful_manager_operation_result
-  | Nothing_result : {
-      consumed_gas : Gas.Arith.fp;
-    }
-      -> Kind.nothing successful_manager_operation_result
   | Reveal_result : {
       consumed_gas : Gas.Arith.fp;
     }

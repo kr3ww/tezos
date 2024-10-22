@@ -208,12 +208,6 @@ let pp_manager_operation_content (type kind) source ppf
       "Get onboard counter:@,Contract: %a" 
       Contract.pp 
       source 
-  | Nothing ->
-      Format.fprintf
-        ppf
-        "No operation:@,From: %a"
-        Contract.pp
-        source
   | Reveal key ->
       Format.fprintf
         ppf
@@ -838,7 +832,6 @@ let pp_manager_operation_contents_result ppf op_result =
     match result with
     | Increment_onboard_counter_result _ -> "onboarding counter increment"
     | Get_onboard_counter_result _ -> "onboarding counter retrieval"
-    | Nothing_result _ -> "no operation"
     | Reveal_result _ -> "revelation"
     | Transaction_result _ -> "transaction"
     | Origination_result _ -> "origination"
@@ -868,7 +861,6 @@ let pp_manager_operation_contents_result ppf op_result =
     match result with
     | Increment_onboard_counter_result {consumed_gas} -> pp_consumed_gas ppf consumed_gas
     | Get_onboard_counter_result _ as op -> pp_onboard_counter_result ppf op
-    | Nothing_result {consumed_gas} -> pp_consumed_gas ppf consumed_gas
     | Reveal_result {consumed_gas} -> pp_consumed_gas ppf consumed_gas
     | Delegation_result {consumed_gas; balance_updates} ->
         pp_consumed_gas ppf consumed_gas ;

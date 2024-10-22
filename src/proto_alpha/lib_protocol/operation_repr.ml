@@ -63,8 +63,6 @@ module Kind = struct
 
   type reveal = Reveal_kind
 
-  type nothing = Nothing_kind
-
   type increment_onboard_counter = Increment_onboard_counter_kind
 
   type get_onboard_counter = Get_onboard_counter_kind
@@ -119,7 +117,6 @@ module Kind = struct
   type 'a manager =
     | Increment_onboard_counter_manager_kind : increment_onboard_counter manager
     | Get_onboard_counter_manager_kind : get_onboard_counter manager
-    | Nothing_manager_kind : nothing manager
     | Reveal_manager_kind : reveal manager
     | Transaction_manager_kind : transaction manager
     | Origination_manager_kind : origination manager
@@ -307,7 +304,6 @@ and _ contents =
 and _ manager_operation =
   | Increment_onboard_counter : Kind.increment_onboard_counter manager_operation
   | Get_onboard_counter : Kind.get_onboard_counter manager_operation
-  | Nothing : Kind.nothing manager_operation
   | Reveal : Signature.Public_key.t -> Kind.reveal manager_operation
   | Transaction : {
       amount : Tez_repr.t;
@@ -416,7 +412,6 @@ let manager_kind : type kind. kind manager_operation -> kind Kind.manager =
   function
   | Increment_onboard_counter -> Kind.Increment_onboard_counter_manager_kind
   | Get_onboard_counter -> Kind.Get_onboard_counter_manager_kind
-  | Nothing -> Kind.Nothing_manager_kind
   | Reveal _ -> Kind.Reveal_manager_kind
   | Transaction _ -> Kind.Transaction_manager_kind
   | Origination _ -> Kind.Origination_manager_kind
@@ -619,17 +614,6 @@ module Encoding = struct
             (function Manager (Get_onboard_counter as op) -> Some op | _ -> None);
           proj = (function Get_onboard_counter -> ());
           inj = (fun () -> Get_onboard_counter);
-        }
-      
-    let nothing_case =
-      MCase
-        {
-          tag = 10;
-          name = "none";
-          encoding = empty;
-          select = (function Manager (Nothing as op) -> Some op | _ -> None);
-          proj = (function Nothing -> ());
-          inj = (fun () -> Nothing);
         }
 
     let reveal_case =
@@ -1428,7 +1412,6 @@ module Encoding = struct
   let get_onboard_counter_case =
     make_manager_case 105 Manager_operations.get_onboard_counter_case
   
-  let nothing_case = make_manager_case 106 Manager_operations.nothing_case
   let reveal_case = make_manager_case 107 Manager_operations.reveal_case
 
   let transaction_case =
@@ -1533,7 +1516,6 @@ module Encoding = struct
       PCase ballot_case;
       PCase increment_onboard_counter_case;
       PCase get_onboard_counter_case;
-      PCase nothing_case;
       PCase reveal_case;
       PCase transaction_case;
       PCase origination_case;
@@ -1908,8 +1890,6 @@ let equal_manager_operation_kind :
   | Increment_onboard_counter, _ -> None
   | Get_onboard_counter, Get_onboard_counter -> Some Eq
   | Get_onboard_counter, _ -> None
-  | Nothing, Nothing -> Some Eq
-  | Nothing, _ -> None
   | Reveal _, Reveal _ -> Some Eq
   | Reveal _, _ -> None
   | Transaction _, Transaction _ -> Some Eq

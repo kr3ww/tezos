@@ -2318,34 +2318,6 @@ let commands_rw () =
         return_unit);
     command
       ~group
-      ~desc:"No operation."
-      (args4 fee_arg dry_run_switch verbose_signing_switch fee_parameter_args)
-      (prefixes ["nothing"]
-      @@ Client_keys.Public_key_hash.source_param
-           ~name:"src"
-           ~desc:"name of the source contract"
-      @@ stop)
-      (fun (fee, dry_run, verbose_signing, fee_parameter) source cctxt ->
-        let open Lwt_result_syntax in
-        let* _, src_pk, src_sk = Client_keys.get_key cctxt source in
-        let* _res =
-          nothing
-            cctxt
-            ~dry_run
-            ~verbose_signing
-            ~chain:cctxt#chain
-            ~block:cctxt#block
-            ?confirmations:cctxt#confirmations
-            ~source
-            ?fee
-            ~src_pk
-            ~src_sk
-            ~fee_parameter
-            ()
-        in
-        return_unit);
-    command
-      ~group
       ~desc:"Reveal the public key of the contract manager."
       (args4 fee_arg dry_run_switch verbose_signing_switch fee_parameter_args)
       (prefixes ["reveal"; "key"; "for"]

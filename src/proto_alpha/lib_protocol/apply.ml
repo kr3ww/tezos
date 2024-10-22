@@ -1013,13 +1013,6 @@ let apply_manager_operation :
       Script.Always
     in
     match operation with
-    | Nothing ->
-        return
-          ( ctxt,
-            (Nothing_result
-               {consumed_gas = Gas.consumed ~since:ctxt_before_op ~until:ctxt}
-              : kind successful_manager_operation_result),
-            [] )
     | Increment_onboard_counter ->
         let* ctxt = Onboard_counter.increment_onboard_counter ctxt in
         return
@@ -1778,7 +1771,7 @@ let burn_manager_storage_fees :
             ~payer
         in
         (ctxt, storage_limit, Origination_result origination_result)
-    | Reveal_result _ | Delegation_result _ | Nothing_result _ | Increment_onboard_counter_result _ | Get_onboard_counter_result _ ->
+    | Reveal_result _ | Delegation_result _ | Increment_onboard_counter_result _ | Get_onboard_counter_result _ ->
         return (ctxt, storage_limit, smopr)
     | Register_global_constant_result payload ->
         let consumed = payload.size_of_constant in

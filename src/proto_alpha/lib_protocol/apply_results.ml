@@ -43,10 +43,6 @@ type _ successful_manager_operation_result =
   | Get_onboard_counter_result :
       {counter : Z.t ; consumed_gas : Gas.Arith.fp}
       -> Kind.get_onboard_counter successful_manager_operation_result
-  | Nothing_result : {
-    consumed_gas : Gas.Arith.fp;
-    }
-      -> Kind.nothing successful_manager_operation_result
   | Reveal_result : {
       consumed_gas : Gas.Arith.fp;
     }
@@ -301,19 +297,6 @@ module Manager_result = struct
         (consumed_gas, counter))
       ~inj:(fun (consumed_gas, counter) ->
         Get_onboard_counter_result {consumed_gas; counter})
-
-  let nothing_case = 
-    make 
-      ~op_case:Operation.Encoding.Manager_operations.nothing_case
-      ~encoding:
-        Data_encoding.(
-        obj1 (dft "consumed_milligas" Gas.Arith.n_fp_encoding Gas.Arith.zero))
-      ~select:(function
-        | Successful_manager_result (Nothing_result _ as op) -> Some op
-        | _ -> None)
-      ~kind:Kind.Nothing_manager_kind
-      ~proj:(function Nothing_result {consumed_gas} -> consumed_gas)
-      ~inj:(fun consumed_gas -> Nothing_result {consumed_gas})
 
   let reveal_case =
     make
@@ -920,7 +903,6 @@ let successful_manager_operation_result_encoding :
        [
          make Manager_result.increment_onboard_counter_case;
          make Manager_result.get_onboard_counter_case;
-         make Manager_result.nothing_case;
          make Manager_result.reveal_case;
          make Manager_result.transaction_case;
          make Manager_result.origination_case;
@@ -1006,8 +988,6 @@ let equal_manager_kind :
     ->
       Some Eq
   | Kind.Get_onboard_counter_manager_kind, _ -> None
-  | Kind.Nothing_manager_kind, Kind.Nothing_manager_kind -> Some Eq
-  | Kind.Nothing_manager_kind, _ -> None
   | Kind.Reveal_manager_kind, Kind.Reveal_manager_kind -> Some Eq
   | Kind.Reveal_manager_kind, _ -> None
   | Kind.Transaction_manager_kind, Kind.Transaction_manager_kind -> Some Eq
@@ -1488,15 +1468,6 @@ module Encoding = struct
           ->
             Some (op, res)
         | _ -> None)
-  let nothing_case =
-    make_manager_case
-      Operation.Encoding.nothing_case
-      Manager_result.nothing_case
-      (function
-        | Contents_and_result
-            ((Manager_operation {operation = Nothing; _} as op), res) ->
-            Some (op, res)
-        | _ -> None)
   let reveal_case =
     make_manager_case
       Operation.Encoding.reveal_case
@@ -1739,7 +1710,6 @@ let common_cases =
     drain_delegate_case;
     increment_onboard_counter_case;
     get_onboard_counter_case;
-    nothing_case;
     reveal_case;
     transaction_case;
     origination_case;
@@ -1968,15 +1938,6 @@ let kind_equal :
   | Manager_operation {operation = Get_onboard_counter; _}, Manager_operation_result {operation_result = Failed (Alpha_context.Kind.Get_onboard_counter_manager_kind, _); _} ->
       Some Eq
   | Manager_operation {operation = Get_onboard_counter; _}, _ -> None
-  | Manager_operation {operation = Nothing; _}, Manager_operation_result {operation_result = Applied Nothing_result _; _} ->
-      Some Eq
-  | Manager_operation {operation = Nothing; _}, Manager_operation_result {operation_result = Backtracked (Nothing_result _, _); _} ->
-      Some Eq
-  | Manager_operation {operation = Nothing; _}, Manager_operation_result {operation_result = Skipped Alpha_context.Kind.Nothing_manager_kind; _} ->
-      Some Eq
-  | Manager_operation {operation = Nothing; _}, Manager_operation_result {operation_result = Failed (Alpha_context.Kind.Nothing_manager_kind, _); _} ->
-      Some Eq
-  | Manager_operation {operation = Nothing; _}, _ -> None
   | ( Manager_operation {operation = Reveal _; _},
       Manager_operation_result {operation_result = Applied (Reveal_result _); _}
     ) ->

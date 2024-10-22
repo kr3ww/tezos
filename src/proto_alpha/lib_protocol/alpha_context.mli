@@ -4413,8 +4413,6 @@ module Kind : sig
 
   type get_onboard_counter = Get_onboard_counter_kind
 
-  type nothing = Nothing_kind
-
   type reveal = Reveal_kind
 
   type transaction = Transaction_kind
@@ -4467,7 +4465,6 @@ module Kind : sig
   type 'a manager =
     | Increment_onboard_counter_manager_kind : increment_onboard_counter manager
     | Get_onboard_counter_manager_kind : get_onboard_counter manager
-    | Nothing_manager_kind : nothing manager
     | Reveal_manager_kind : reveal manager
     | Transaction_manager_kind : transaction manager
     | Origination_manager_kind : origination manager
@@ -4600,7 +4597,6 @@ and _ contents =
 and _ manager_operation =
   | Increment_onboard_counter : Kind.increment_onboard_counter manager_operation
   | Get_onboard_counter : Kind.get_onboard_counter manager_operation
-  | Nothing: Kind.nothing manager_operation
   | Reveal : public_key -> Kind.reveal manager_operation
   | Transaction : {
       amount : Tez.t;
@@ -4835,8 +4831,6 @@ module Operation : sig
 
     val get_onboard_counter_case : Kind.get_onboard_counter Kind.manager case
 
-    val nothing_case : Kind.nothing Kind.manager case
-
     val reveal_case : Kind.reveal Kind.manager case
 
     val transaction_case : Kind.transaction Kind.manager case
@@ -4901,8 +4895,6 @@ module Operation : sig
       val increment_onboard_counter_case : Kind.increment_onboard_counter case
 
       val get_onboard_counter_case : Kind.get_onboard_counter case
-
-      val nothing_case : Kind.nothing case
 
       val reveal_case : Kind.reveal case
 
