@@ -26,6 +26,7 @@
 open Protocol
 open Alpha_context
 open Baking_state
+open Protocol_client_context
 module Events = Baking_events.Actions
 
 module Profiler = (val Profiler.wrap Baking_profiler.baker_profiler)
@@ -533,7 +534,12 @@ let may_get_dal_content state consensus_vote =
              Lwt.return (`RPC_result tz_res));
           ]
       in
-      process_dal_rpc_result state pkh level round res
+      process_dal_rpc_result
+        state
+        (Tezos_crypto.Signature.V_latest.Of_V1.public_key_hash pkh)
+        level
+        round
+        res
 
 let is_authorized (global_state : global_state) highwatermarks consensus_vote =
   let {delegate = consensus_key, _; vote_consensus_content; _} =

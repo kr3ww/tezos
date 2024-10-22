@@ -713,9 +713,9 @@ module Conflict_map = struct
      outcome of the {!conflict_handler}, so
      [fee_needed_to_replace_by_fee] will always return [None] when
      they are involved anyway. *)
-  type t = packed_operation Signature.Public_key_hash.Map.t
+  type t = packed_operation Environment.Signature.Public_key_hash.Map.t
 
-  let empty = Signature.Public_key_hash.Map.empty
+  let empty = Environment.Signature.Public_key_hash.Map.empty
 
   (* Remove all the [replacements] from the state, then add
      [new_operation]. Non-manager operations are ignored.
@@ -729,21 +729,28 @@ module Conflict_map = struct
         (fun conflict_map op ->
           match find_manager op with
           | Some manager ->
-              Signature.Public_key_hash.Map.remove manager conflict_map
+              Environment.Signature.Public_key_hash.Map.remove
+                manager
+                conflict_map
           | None -> (* Non-manager operation: ignore it. *) conflict_map)
         conflict_map
         replacements
     in
     match find_manager new_operation with
     | Some manager ->
-        Signature.Public_key_hash.Map.add manager new_operation conflict_map
+        Environment.Signature.Public_key_hash.Map.add
+          manager
+          new_operation
+          conflict_map
     | None -> (* Non-manager operation: ignore it. *) conflict_map
 
   let fee_needed_to_replace_by_fee config ~candidate_op ~conflict_map =
     match find_manager candidate_op with
     | None -> (* Non-manager operation. *) None
     | Some manager -> (
-        match Signature.Public_key_hash.Map.find manager conflict_map with
+        match
+          Environment.Signature.Public_key_hash.Map.find manager conflict_map
+        with
         | None ->
             (* This can only happen when the pre-existing conflicting
                operation is a [Drain_delegate], which cannot be replaced by a
@@ -798,6 +805,9 @@ let sources_from_operation ctxt
     ({shell = _; protocol_data = Operation_data {contents; _}} : Main.operation)
     =
   let open Lwt_syntax in
+  let map_pkh_env =
+    List.map Tezos_crypto__.Signature_v2.Of_V1.public_key_hash
+  in
   match contents with
   | Single (Failing_noop _) -> return_nil
   | Single (Preattestation consensus_content)
@@ -808,7 +818,7 @@ let sources_from_operation ctxt
       in
       match slot_owner with
       | Ok (_ctxt, {delegate; consensus_pkh; consensus_pk = _}) ->
-          return [delegate; consensus_pkh]
+          return @@ map_pkh_env [delegate; consensus_pkh]
       | Error _ -> return_nil)
   | Single (Seed_nonce_revelation _)
   | Single (Double_preattestation_evidence _)
@@ -818,10 +828,10 @@ let sources_from_operation ctxt
   | Single (Vdf_revelation _) ->
       return_nil
   | Single (Proposals {source; _}) | Single (Ballot {source; _}) ->
-      return [source]
-  | Single (Drain_delegate {delegate; _}) -> return [delegate]
-  | Single (Manager_operation {source; _}) -> return [source]
-  | Cons (Manager_operation {source; _}, _) -> return [source]
+      return @@ map_pkh_env [source]
+  | Single (Drain_delegate {delegate; _}) -> return @@ map_pkh_env [delegate]
+  | Single (Manager_operation {source; _}) -> return @@ map_pkh_env [source]
+  | Cons (Manager_operation {source; _}, _) -> return @@ map_pkh_env [source]
 
 module Internal_for_tests = struct
   let default_config_with_clock_drift clock_drift =

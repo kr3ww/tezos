@@ -60,7 +60,7 @@ let forge_faked_protocol_data ?(payload_hash = Block_payload_hash.zero)
               adaptive_issuance_vote;
             };
         };
-      signature = Signature.zero;
+      signature = Environment.Signature.zero;
     }
 
 let convert_operation (op : packed_operation) : Tezos_base.Operation.t =
@@ -505,7 +505,7 @@ let forge (cctxt : #Protocol_client_context.full) ~chain_id
   let unsigned_block_header =
     {
       Block_header.shell = shell_header;
-      protocol_data = {contents; signature = Signature.zero};
+      protocol_data = {contents; signature = Environment.Signature.zero};
     }
   in
   return {unsigned_block_header; operations}

@@ -26,6 +26,7 @@
 open Protocol
 open Alpha_context
 open Operation_pool
+open Protocol_client_context
 module Events = Baking_events.Selection
 
 let quota = Main.validation_passes

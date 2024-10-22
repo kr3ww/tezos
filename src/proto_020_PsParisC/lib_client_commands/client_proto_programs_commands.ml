@@ -25,6 +25,7 @@
 (*****************************************************************************)
 
 open Protocol
+open Protocol_client_context
 
 let group =
   {
@@ -123,7 +124,7 @@ let commands () =
   in
   let signature_parameter =
     parameter (fun (cctxt : #Client_context.full) s ->
-        match Signature.of_b58check_opt s with
+        match Environment.Signature.of_b58check_opt s with
         | Some s -> Lwt_result_syntax.return s
         | None -> cctxt#error "Not given a valid signature")
   in
@@ -1059,7 +1060,7 @@ let commands () =
            signature
            (cctxt : #Protocol_client_context.full) ->
         let open Lwt_result_syntax in
-        let* check = Client_keys.check key_locator signature bytes in
+        let* check = Client_keys_v1.check key_locator signature bytes in
         if check then
           if quiet then return_unit
           else

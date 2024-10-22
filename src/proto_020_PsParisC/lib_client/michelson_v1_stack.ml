@@ -26,6 +26,7 @@
 open Tezos_micheline
 open Protocol
 open Alpha_context
+open Protocol_client_context
 
 type localized_node = {
   parser_loc : Micheline_parser.location option;
@@ -409,7 +410,7 @@ type unit_test_optional = {
   now : Script_timestamp.t option;
   level : Script_int.n Script_int.num option;
   sender : Contract.t option;
-  source : Signature.public_key_hash option;
+  source : Environment.Signature.public_key_hash option;
   chain_id : Chain_id.t option;
   self : Contract_hash.t option;
   parameter : Script.expr option;
@@ -480,7 +481,9 @@ let parse_key_hash node ~error =
       record_trace_eval error @@ Signature.Public_key_hash.of_b58check s
   | Bytes (_loc, b) ->
       value_fe_err ~error
-      @@ Data_encoding.Binary.of_bytes_opt Signature.Public_key_hash.encoding b
+      @@ Data_encoding.Binary.of_bytes_opt
+           Environment.Signature.Public_key_hash.encoding
+           b
   | _ -> Result_syntax.tzfail @@ error ()
 
 let parse_address node ~error =
