@@ -54,3 +54,7 @@ module Compare : sig
 end
 
 val convert_from_o_to_p : t -> t
+
+module Internal_for_tests : sig
+  val equal : t -> t -> bool
+end

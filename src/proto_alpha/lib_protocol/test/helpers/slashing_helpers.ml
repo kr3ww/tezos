@@ -5,6 +5,10 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+let pp_percentage fmt p =
+  let q = Protocol.Percentage.to_q p in
+  Format.fprintf fmt "%.2f%% (%a)" (Q.to_float q) Q.pp_print q
+
 module Misbehaviour_repr = struct
   open Protocol.Misbehaviour_repr
 
@@ -184,9 +188,7 @@ let apply_slashing_account all_denunciations_to_apply
         slashed_pct
         frozen_deposits
     in
-    let slashed_pct_q = Protocol.Percentage.to_q slashed_pct in
-    let slashed_pct = Q.(100 // 1 * slashed_pct_q |> to_int) in
-    Log.info "Slashed %d%% of frozen deposits@." slashed_pct ;
+    Log.info "Slashed %a of frozen deposits@." pp_percentage slashed_pct ;
     let unstaked_frozen, slashed_unstaked =
       Unstaked_frozen.slash
         state.constants

@@ -73,3 +73,7 @@ let p100 = one_hundred_percent
 module Compare = struct
   include Compare.Int
 end
+
+module Internal_for_tests = struct
+  let equal = Compare.equal
+end
