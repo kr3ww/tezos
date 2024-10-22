@@ -37,6 +37,12 @@ type successful_origination_result =
   Apply_internal_results.successful_origination_result
 
 type _ successful_manager_operation_result =
+  | Increment_onboard_counter_result :
+      { consumed_gas : Gas.Arith.fp }
+      -> Kind.increment_onboard_counter successful_manager_operation_result
+  | Get_onboard_counter_result :
+      {counter : Z.t ; consumed_gas : Gas.Arith.fp}
+      -> Kind.get_onboard_counter successful_manager_operation_result
   | Nothing_result : {
     consumed_gas : Gas.Arith.fp;
     }
@@ -45,15 +51,6 @@ type _ successful_manager_operation_result =
       consumed_gas : Gas.Arith.fp;
     }
       -> Kind.reveal successful_manager_operation_result
-  (* | Increment_onboard_counter_result : {
-      consumed_gas : Gas.Arith.fp;
-    }
-      -> Kind.increment_onboard_counter successful_manager_operation_result
-  | Get_counter_result : {
-      consumed_gas : Gas.Arith.fp;
-      counter : int;
-    }
-      -> Kind.get_onboard_counter successful_manager_operation_result *)
   | Transaction_result :
       successful_transaction_result
       -> Kind.transaction successful_manager_operation_result
@@ -271,6 +268,39 @@ module Manager_result = struct
            ]
     in
     MCase {op_case; encoding; kind; select; proj; inj; t}
+
+  let increment_onboard_counter_case =
+    make
+      ~op_case:Operation.Encoding.Manager_operations.increment_onboard_counter_case
+      ~encoding:
+        Data_encoding.(
+          obj1 (dft "consumed_milligas" Gas.Arith.n_fp_encoding Gas.Arith.zero))
+      ~select:(function
+        | Successful_manager_result (Increment_onboard_counter_result _ as op) ->
+            Some op
+        | _ -> None)
+      ~kind:Kind.Increment_onboard_counter_manager_kind
+      ~proj:(function Increment_onboard_counter_result {consumed_gas} ->
+        consumed_gas)
+      ~inj:(fun consumed_gas -> Increment_onboard_counter_result {consumed_gas})
+  
+  let get_onboard_counter_case =
+    make
+      ~op_case:Operation.Encoding.Manager_operations.get_onboard_counter_case
+      ~encoding:
+        Data_encoding.(
+          obj2
+            (dft "consumed_milligas" Gas.Arith.n_fp_encoding Gas.Arith.zero)
+            (dft "counter" z Z.zero))
+      ~select:(function
+        | Successful_manager_result (Get_onboard_counter_result _ as op) ->
+            Some op
+        | _ -> None)
+      ~kind:Kind.Get_onboard_counter_manager_kind
+      ~proj:(function Get_onboard_counter_result {consumed_gas; counter } ->
+        (consumed_gas, counter))
+      ~inj:(fun (consumed_gas, counter) ->
+        Get_onboard_counter_result {consumed_gas; counter})
 
   let nothing_case = 
     make 
@@ -888,6 +918,8 @@ let successful_manager_operation_result_encoding :
   def "operation.alpha.successful_manager_operation_result"
   @@ union
        [
+         make Manager_result.increment_onboard_counter_case;
+         make Manager_result.get_onboard_counter_case;
          make Manager_result.nothing_case;
          make Manager_result.reveal_case;
          make Manager_result.transaction_case;
@@ -966,6 +998,14 @@ let equal_manager_kind :
     type a b. a Kind.manager -> b Kind.manager -> (a, b) eq option =
  fun ka kb ->
   match (ka, kb) with
+  | Kind.Increment_onboard_counter_manager_kind, Kind.Increment_onboard_counter_manager_kind
+    ->
+      Some Eq
+  | Kind.Increment_onboard_counter_manager_kind, _ -> None
+  | Kind.Get_onboard_counter_manager_kind, Kind.Get_onboard_counter_manager_kind
+    ->
+      Some Eq
+  | Kind.Get_onboard_counter_manager_kind, _ -> None
   | Kind.Nothing_manager_kind, Kind.Nothing_manager_kind -> Some Eq
   | Kind.Nothing_manager_kind, _ -> None
   | Kind.Reveal_manager_kind, Kind.Reveal_manager_kind -> Some Eq
@@ -1428,7 +1468,26 @@ module Encoding = struct
                 internal_operation_results = rs;
               });
       }
-  
+  let increment_onboard_counter_case =
+    make_manager_case
+      Operation.Encoding.increment_onboard_counter_case
+      Manager_result.increment_onboard_counter_case
+      (function
+        | Contents_and_result
+            ((Manager_operation {operation = Increment_onboard_counter; _} as op), res)
+          ->
+            Some (op, res)
+        | _ -> None)
+  let get_onboard_counter_case =
+    make_manager_case
+      Operation.Encoding.get_onboard_counter_case
+      Manager_result.get_onboard_counter_case
+      (function
+        | Contents_and_result
+            ((Manager_operation {operation = Get_onboard_counter; _} as op), res)
+          ->
+            Some (op, res)
+        | _ -> None)
   let nothing_case =
     make_manager_case
       Operation.Encoding.nothing_case
@@ -1678,6 +1737,8 @@ let common_cases =
     proposals_case;
     ballot_case;
     drain_delegate_case;
+    increment_onboard_counter_case;
+    get_onboard_counter_case;
     nothing_case;
     reveal_case;
     transaction_case;
@@ -1889,6 +1950,24 @@ let kind_equal :
   | Failing_noop _, _ ->
       (* the Failing_noop operation always fails and can't have result *)
       None
+  | Manager_operation {operation = Increment_onboard_counter; _}, Manager_operation_result {operation_result = Applied Increment_onboard_counter_result _; _} ->
+      Some Eq
+  | Manager_operation {operation = Increment_onboard_counter; _}, Manager_operation_result {operation_result = Backtracked (Increment_onboard_counter_result _, _); _} ->
+      Some Eq
+  | Manager_operation {operation = Increment_onboard_counter; _}, Manager_operation_result {operation_result = Skipped Alpha_context.Kind.Increment_onboard_counter_manager_kind; _} ->
+      Some Eq
+  | Manager_operation {operation = Increment_onboard_counter; _}, Manager_operation_result {operation_result = Failed (Alpha_context.Kind.Increment_onboard_counter_manager_kind, _); _} ->
+      Some Eq
+  | Manager_operation {operation = Increment_onboard_counter; _}, _ -> None
+  | Manager_operation {operation = Get_onboard_counter; _}, Manager_operation_result {operation_result = Applied (Get_onboard_counter_result _); _} ->
+      Some Eq
+  | Manager_operation {operation = Get_onboard_counter; _}, Manager_operation_result {operation_result = Backtracked (Get_onboard_counter_result _, _); _} ->
+      Some Eq
+  | Manager_operation {operation = Get_onboard_counter; _}, Manager_operation_result {operation_result = Skipped Alpha_context.Kind.Get_onboard_counter_manager_kind; _} ->
+      Some Eq
+  | Manager_operation {operation = Get_onboard_counter; _}, Manager_operation_result {operation_result = Failed (Alpha_context.Kind.Get_onboard_counter_manager_kind, _); _} ->
+      Some Eq
+  | Manager_operation {operation = Get_onboard_counter; _}, _ -> None
   | Manager_operation {operation = Nothing; _}, Manager_operation_result {operation_result = Applied Nothing_result _; _} ->
       Some Eq
   | Manager_operation {operation = Nothing; _}, Manager_operation_result {operation_result = Backtracked (Nothing_result _, _); _} ->

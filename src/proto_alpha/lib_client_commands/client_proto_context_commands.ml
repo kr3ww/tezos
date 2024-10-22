@@ -2262,6 +2262,62 @@ let commands_rw () =
             successor_level ));
     command
       ~group
+      ~desc:"Increment the onboard counter."
+      (args4 fee_arg dry_run_switch verbose_signing_switch fee_parameter_args)
+      (prefixes ["increment"; "onboard"; "counter"]
+      @@ Client_keys.Public_key_hash.source_param
+            ~name:"src"
+            ~desc:"name of the source contract"
+      @@ stop)
+      (fun (fee, dry_run, verbose_signing, fee_parameter) source cctxt ->
+        let open Lwt_result_syntax in
+        let* _, src_pk, src_sk = Client_keys.get_key cctxt source in
+        let* _res =
+          increment_onboard_counter
+            cctxt
+            ~dry_run
+            ~verbose_signing
+            ~chain:cctxt#chain
+            ~block:cctxt#block
+            ?confirmations:cctxt#confirmations
+            ~source
+            ?fee
+            ~src_pk
+            ~src_sk
+            ~fee_parameter
+            ()
+        in
+        return_unit);
+    command
+      ~group
+      ~desc:"Get the onboard counter value."
+      (args4 fee_arg dry_run_switch verbose_signing_switch fee_parameter_args)
+      (prefixes ["get"; "onboard"; "counter"]
+      @@ Client_keys.Public_key_hash.source_param
+            ~name:"src"
+            ~desc:"name of the source contract"
+      @@ stop)
+      (fun (fee, dry_run, verbose_signing, fee_parameter) source cctxt ->
+        let open Lwt_result_syntax in
+        let* _, src_pk, src_sk = Client_keys.get_key cctxt source in
+        let* _res =
+          get_onboard_counter
+            cctxt
+            ~dry_run
+            ~verbose_signing
+            ~chain:cctxt#chain
+            ~block:cctxt#block
+            ?confirmations:cctxt#confirmations
+            ~source
+            ?fee
+            ~src_pk
+            ~src_sk
+            ~fee_parameter
+            ()
+        in
+        return_unit);
+    command
+      ~group
       ~desc:"No operation."
       (args4 fee_arg dry_run_switch verbose_signing_switch fee_parameter_args)
       (prefixes ["nothing"]

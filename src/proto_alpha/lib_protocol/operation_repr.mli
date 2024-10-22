@@ -95,6 +95,10 @@ module Kind : sig
 
   type ballot = Ballot_kind
 
+  type increment_onboard_counter = Increment_onboard_counter_kind
+
+  type get_onboard_counter = Get_onboard_counter_kind
+
   type nothing = Nothing_kind
 
   type reveal = Reveal_kind
@@ -147,6 +151,8 @@ module Kind : sig
   type zk_rollup_update = Zk_rollup_update_kind
 
   type 'a manager =
+    | Increment_onboard_counter_manager_kind : increment_onboard_counter manager
+    | Get_onboard_counter_manager_kind : get_onboard_counter manager
     | Nothing_manager_kind : nothing manager
     | Reveal_manager_kind : reveal manager
     | Transaction_manager_kind : transaction manager
@@ -344,6 +350,12 @@ and _ contents =
 (** A [manager_operation] describes management and interactions
     between contracts (whether implicit or smart). *)
 and _ manager_operation =
+  (* [Increment_onboard_counter] increments the global onboarding counter.
+  If not initialised, it initialises it and sets it to 1. *)
+  | Increment_onboard_counter : Kind.increment_onboard_counter manager_operation
+  (* [Get_onboard_counter] returns the current value of the global onboarding
+  counter. *)
+  | Get_onboard_counter : Kind.get_onboard_counter manager_operation
   (* [Nothing] no operation. *)
   | Nothing : Kind.nothing manager_operation
   (* [Reveal] for the revelation of a public key, a one-time
@@ -689,6 +701,10 @@ module Encoding : sig
 
   val failing_noop_case : Kind.failing_noop case
 
+  val increment_onboard_counter_case : Kind.increment_onboard_counter Kind.manager case
+
+  val get_onboard_counter_case : Kind.get_onboard_counter Kind.manager case
+
   val nothing_case : Kind.nothing Kind.manager case
 
   val reveal_case : Kind.reveal Kind.manager case
@@ -750,6 +766,10 @@ module Encoding : sig
         }
           -> 'kind case
 
+    val increment_onboard_counter_case : Kind.increment_onboard_counter case
+
+    val get_onboard_counter_case : Kind.get_onboard_counter case
+    
     val nothing_case : Kind.nothing case
 
     val reveal_case : Kind.reveal case

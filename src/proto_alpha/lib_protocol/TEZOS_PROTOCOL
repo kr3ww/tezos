@@ -147,6 +147,7 @@
         "Level_storage",
         "Nonce_storage",
         "Seed_storage",
+        "Onboard_counter_storage",
         "Contract_manager_storage",
         "Delegate_activation_storage",
         "Sapling_storage_costs_generated",

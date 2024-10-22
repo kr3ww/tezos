@@ -65,9 +65,9 @@ module Kind = struct
 
   type nothing = Nothing_kind
 
-  (* type increment_onboard_counter = Increment_counter_kind
+  type increment_onboard_counter = Increment_onboard_counter_kind
 
-  type get_onboard_counter = Get_counter_kind *)
+  type get_onboard_counter = Get_onboard_counter_kind
 
   type transaction = Transaction_kind
 
@@ -117,6 +117,8 @@ module Kind = struct
   type zk_rollup_update = Zk_rollup_update_kind
 
   type 'a manager =
+    | Increment_onboard_counter_manager_kind : increment_onboard_counter manager
+    | Get_onboard_counter_manager_kind : get_onboard_counter manager
     | Nothing_manager_kind : nothing manager
     | Reveal_manager_kind : reveal manager
     | Transaction_manager_kind : transaction manager
@@ -303,6 +305,8 @@ and _ contents =
       -> 'kind Kind.manager contents
 
 and _ manager_operation =
+  | Increment_onboard_counter : Kind.increment_onboard_counter manager_operation
+  | Get_onboard_counter : Kind.get_onboard_counter manager_operation
   | Nothing : Kind.nothing manager_operation
   | Reveal : Signature.Public_key.t -> Kind.reveal manager_operation
   | Transaction : {
@@ -397,7 +401,7 @@ and _ manager_operation =
       nb_ops : int;
     }
       -> Kind.zk_rollup_origination manager_operation
-  | Zk_rollup_publish : {
+  | Zk_rollup_publish : { 
       zk_rollup : Zk_rollup_repr.t;
       ops : (Zk_rollup_operation_repr.t * Zk_rollup_ticket_repr.t option) list;
     }
@@ -410,6 +414,8 @@ and _ manager_operation =
 
 let manager_kind : type kind. kind manager_operation -> kind Kind.manager =
   function
+  | Increment_onboard_counter -> Kind.Increment_onboard_counter_manager_kind
+  | Get_onboard_counter -> Kind.Get_onboard_counter_manager_kind
   | Nothing -> Kind.Nothing_manager_kind
   | Reveal _ -> Kind.Reveal_manager_kind
   | Transaction _ -> Kind.Transaction_manager_kind
@@ -591,6 +597,30 @@ module Encoding = struct
         }
           -> 'kind case
     
+    let increment_onboard_counter_case = 
+      MCase
+        {
+          tag = 11;
+          name = "increment_onboard_counter";
+          encoding = empty;
+          select =
+            (function Manager (Increment_onboard_counter as op) -> Some op | _ -> None);
+          proj = (function Increment_onboard_counter -> ());
+          inj = (fun () -> Increment_onboard_counter);
+        }
+    
+    let get_onboard_counter_case =
+      MCase
+        {
+          tag = 12;
+          name = "get_onboard_counter";
+          encoding = empty;
+          select =
+            (function Manager (Get_onboard_counter as op) -> Some op | _ -> None);
+          proj = (function Get_onboard_counter -> ());
+          inj = (fun () -> Get_onboard_counter);
+        }
+      
     let nothing_case =
       MCase
         {
@@ -1392,6 +1422,12 @@ module Encoding = struct
         inj = (fun (op, contents) -> rebuild op (mcase.inj contents));
       }
 
+  let increment_onboard_counter_case =
+    make_manager_case 104 Manager_operations.increment_onboard_counter_case
+  
+  let get_onboard_counter_case =
+    make_manager_case 105 Manager_operations.get_onboard_counter_case
+  
   let nothing_case = make_manager_case 106 Manager_operations.nothing_case
   let reveal_case = make_manager_case 107 Manager_operations.reveal_case
 
@@ -1495,6 +1531,8 @@ module Encoding = struct
       PCase activate_account_case;
       PCase proposals_case;
       PCase ballot_case;
+      PCase increment_onboard_counter_case;
+      PCase get_onboard_counter_case;
       PCase nothing_case;
       PCase reveal_case;
       PCase transaction_case;
@@ -1866,6 +1904,10 @@ let equal_manager_operation_kind :
     type a b. a manager_operation -> b manager_operation -> (a, b) eq option =
  fun op1 op2 ->
   match (op1, op2) with
+  | Increment_onboard_counter, Increment_onboard_counter -> Some Eq
+  | Increment_onboard_counter, _ -> None
+  | Get_onboard_counter, Get_onboard_counter -> Some Eq
+  | Get_onboard_counter, _ -> None
   | Nothing, Nothing -> Some Eq
   | Nothing, _ -> None
   | Reveal _, Reveal _ -> Some Eq

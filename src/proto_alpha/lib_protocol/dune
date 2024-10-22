@@ -166,6 +166,7 @@
   Level_storage
   Nonce_storage
   Seed_storage
+  Onboard_counter_storage
   Contract_manager_storage
   Delegate_activation_storage
   Sapling_storage_costs_generated
@@ -463,6 +464,7 @@
   level_storage.ml level_storage.mli
   nonce_storage.ml nonce_storage.mli
   seed_storage.ml seed_storage.mli
+  onboard_counter_storage.ml onboard_counter_storage.mli
   contract_manager_storage.ml contract_manager_storage.mli
   delegate_activation_storage.ml delegate_activation_storage.mli
   sapling_storage_costs_generated.ml
@@ -762,6 +764,7 @@
   level_storage.ml level_storage.mli
   nonce_storage.ml nonce_storage.mli
   seed_storage.ml seed_storage.mli
+  onboard_counter_storage.ml onboard_counter_storage.mli
   contract_manager_storage.ml contract_manager_storage.mli
   delegate_activation_storage.ml delegate_activation_storage.mli
   sapling_storage_costs_generated.ml
@@ -1045,6 +1048,7 @@
   level_storage.ml level_storage.mli
   nonce_storage.ml nonce_storage.mli
   seed_storage.ml seed_storage.mli
+  onboard_counter_storage.ml onboard_counter_storage.mli
   contract_manager_storage.ml contract_manager_storage.mli
   delegate_activation_storage.ml delegate_activation_storage.mli
   sapling_storage_costs_generated.ml

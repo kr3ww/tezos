@@ -130,6 +130,15 @@ and successful_origination_result =
 
 (** Result of applying an external {!manager_operation_content}. *)
 and _ successful_manager_operation_result =
+  | Increment_onboard_counter_result : {
+      consumed_gas : Gas.Arith.fp;
+    }
+      -> Kind.increment_onboard_counter successful_manager_operation_result
+  | Get_onboard_counter_result : {
+      counter : Z.t;
+      consumed_gas : Gas.Arith.fp;
+    }
+      -> Kind.get_onboard_counter successful_manager_operation_result
   | Nothing_result : {
       consumed_gas : Gas.Arith.fp;
     }

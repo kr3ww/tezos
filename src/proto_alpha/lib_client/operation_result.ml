@@ -196,6 +196,18 @@ let pp_manager_operation_content (type kind) source ppf
             "@,Delegate: %a"
             Signature.Public_key_hash.pp
             delegate)
+  | Increment_onboard_counter ->
+      Format.fprintf
+        ppf 
+        "Increment onboard counter:@,Contract: %a" 
+        Contract.pp 
+        source
+  | Get_onboard_counter ->
+      Format.fprintf 
+      ppf 
+      "Get onboard counter:@,Contract: %a" 
+      Contract.pp 
+      source 
   | Nothing ->
       Format.fprintf
         ppf
@@ -614,6 +626,11 @@ let pp_origination_result ppf
   pp_consumed_gas ppf consumed_gas ;
   pp_balance_updates ppf balance_updates
 
+let pp_onboard_counter_result ppf = function
+  | Get_onboard_counter_result {counter; consumed_gas} ->
+      pp_consumed_gas ppf consumed_gas ;
+      Format.fprintf ppf "@,Counter: %a" Z.pp_print counter
+
 let pp_transaction_result ppf = function
   | Transaction_to_contract_result
       {
@@ -819,6 +836,8 @@ let pp_manager_operation_contents_result ppf op_result =
   let manager_operation_name (type kind)
       (result : kind successful_manager_operation_result) =
     match result with
+    | Increment_onboard_counter_result _ -> "onboarding counter increment"
+    | Get_onboard_counter_result _ -> "onboarding counter retrieval"
     | Nothing_result _ -> "no operation"
     | Reveal_result _ -> "revelation"
     | Transaction_result _ -> "transaction"
@@ -847,6 +866,8 @@ let pp_manager_operation_contents_result ppf op_result =
   let pp_manager_operation_contents_result (type kind) ppf
       (result : kind successful_manager_operation_result) =
     match result with
+    | Increment_onboard_counter_result {consumed_gas} -> pp_consumed_gas ppf consumed_gas
+    | Get_onboard_counter_result _ as op -> pp_onboard_counter_result ppf op
     | Nothing_result {consumed_gas} -> pp_consumed_gas ppf consumed_gas
     | Reveal_result {consumed_gas} -> pp_consumed_gas ppf consumed_gas
     | Delegation_result {consumed_gas; balance_updates} ->

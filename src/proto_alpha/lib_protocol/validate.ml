@@ -2063,6 +2063,8 @@ module Manager = struct
       contents
     in
     match operation with
+    | Increment_onboard_counter -> return_unit
+    | Get_onboard_counter -> return_unit
     | Nothing -> return_unit
     | Reveal pk -> Contract.check_public_key pk source
     | Transaction {parameters; _} ->

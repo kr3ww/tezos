@@ -383,6 +383,12 @@ module Destination = struct
   include Destination_storage
 end
 
+module Onboard_counter = struct
+  include Onboard_counter_storage
+  let increment_onboard_counter = Onboard_counter_storage.increment_onboard_counter
+  let get_onboard_counter = Onboard_counter_storage.get_onboard_counter
+end
+
 module Contract = struct
   include Contract_repr
   include Contract_storage

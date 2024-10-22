@@ -1064,7 +1064,7 @@ module Legacy : sig
        and type t := Raw_context.t
 end
 
-(* module Onboard_counter :
+module Onboard_counter :
   Single_data_storage 
     with type t := Raw_context.t 
-      and type value = int64 *)
+      and type value = Z.t
