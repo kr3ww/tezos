@@ -18,11 +18,11 @@ const LENGTH: RefPath<false> = RefPath::assert_from(b"/length");
 /// An indexable storage is a push-only mapping between increasing integers to
 /// bytes. It can serve as a replacement for the combination of the host
 /// functions `store_get_nth` and `store_list_size` that are unsafe.
-pub struct IndexableStorage {
+pub struct IndexableStorage<const IS_ABSOLUTE: bool> {
     /// An indexable storage is stored at a given path and consists of:
     /// - `/length`: the number of keys
     /// - `/<key>` where keys are from `0` to `length - 1`
-    pub path: OwnedPath<true>,
+    pub path: OwnedPath<IS_ABSOLUTE>,
 }
 
 #[derive(Error, Debug, Eq, PartialEq)]
@@ -57,16 +57,16 @@ impl From<GenStorageError> for IndexableStorageError {
     }
 }
 
-impl IndexableStorage {
-    pub fn new(path: &RefPath<'_, true>) -> Result<Self, StorageError> {
+impl<const IS_ABSOLUTE: bool> IndexableStorage<IS_ABSOLUTE> {
+    pub fn new(path: &RefPath<'_, IS_ABSOLUTE>) -> Result<Self, StorageError> {
         Ok(Self { path: path.into() })
     }
 
-    pub fn new_owned_path(path: OwnedPath<true>) -> Self {
+    pub fn new_owned_path(path: OwnedPath<IS_ABSOLUTE>) -> Self {
         Self { path }
     }
 
-    fn value_path(&self, index: u64) -> Result<OwnedPath<true>, PathError> {
+    fn value_path(&self, index: u64) -> Result<OwnedPath<IS_ABSOLUTE>, PathError> {
         let index_as_path: Vec<u8> = format!("/{}", index).into();
         // The key being an integer value, it will always be valid as a path,
         // `assert_from` cannot fail.
@@ -76,7 +76,7 @@ impl IndexableStorage {
 
     fn store_index(
         &self,
-        host: &mut impl Runtime,
+        host: &mut impl Runtime<IS_ABSOLUTE>,
         index: u64,
         value_repr: &[u8],
     ) -> Result<(), IndexableStorageError> {
@@ -85,9 +85,9 @@ impl IndexableStorage {
             .map_err(IndexableStorageError::from)
     }
 
-    fn get_length_and_increment<Host: Runtime>(
+    fn get_length_and_increment(
         &self,
-        host: &mut Host,
+        host: &mut impl Runtime<IS_ABSOLUTE>,
     ) -> Result<u64, IndexableStorageError> {
         let path = concat(&self.path, &LENGTH)?;
         let length = read_u64_le(host, &path).unwrap_or(0);
@@ -98,9 +98,9 @@ impl IndexableStorage {
     #[allow(dead_code)]
     /// `length` returns the number of keys in the storage. If `/length` does
     /// not exists, the storage is considered as empty and returns '0'.
-    pub fn length<Host: Runtime>(
+    pub fn length(
         &self,
-        host: &Host,
+        host: &impl Runtime<IS_ABSOLUTE>,
     ) -> Result<u64, IndexableStorageError> {
         let path = concat(&self.path, &LENGTH)?;
         match read_u64_le(host, &path) {
@@ -126,9 +126,9 @@ impl IndexableStorage {
 
     #[allow(dead_code)]
     /// Same as `get_value`, but doesn't check for bounds.
-    pub fn unsafe_get_value<Host: Runtime>(
+    pub fn unsafe_get_value(
         &self,
-        host: &Host,
+        host: &impl Runtime<IS_ABSOLUTE>,
         index: u64,
     ) -> Result<Vec<u8>, StorageError> {
         let key_path = self.value_path(index)?;
@@ -138,9 +138,9 @@ impl IndexableStorage {
     /// Returns the value a the given index. Fails if the index is greater or
     /// equal to the length.
     #[cfg(debug_assertions)]
-    pub fn get_value<Host: Runtime>(
+    pub fn get_value(
         &self,
-        host: &Host,
+        host: &impl Runtime<IS_ABSOLUTE>,
         index: u64,
     ) -> Result<Vec<u8>, IndexableStorageError> {
         let length = self.length(host)?;
@@ -152,9 +152,9 @@ impl IndexableStorage {
     }
 
     /// Push a value at index `length`, and increments the length.
-    pub fn push_value<Host: Runtime>(
+    pub fn push_value(
         &self,
-        host: &mut Host,
+        host: &mut impl Runtime<IS_ABSOLUTE>,
         value: &[u8],
     ) -> Result<(), IndexableStorageError> {
         let new_index = self.get_length_and_increment(host)?;

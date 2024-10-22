@@ -28,7 +28,7 @@ impl<Host> RelativeRuntime<Host> {
     }
 }
 
-impl<Host: Runtime> InternalRuntime for RelativeRuntime<&mut Host> {
+impl<Host: Runtime<true>> InternalRuntime for RelativeRuntime<&mut Host> {
     fn __internal_store_get_hash<P: Path<true>>(
         &mut self,
         path: &P,
@@ -37,18 +37,18 @@ impl<Host: Runtime> InternalRuntime for RelativeRuntime<&mut Host> {
     }
 }
 
-impl<Host: Runtime> ExtendedRuntime for RelativeRuntime<&mut Host> {
+impl<Host: Runtime<true>> ExtendedRuntime<true> for RelativeRuntime<&mut Host> {
     #[inline(always)]
-    fn store_get_hash<P: Path<true>>(
+    fn store_get_hash(
         &mut self,
-        path: &P,
+        path: &impl Path<true>,
     ) -> Result<Vec<u8>, RuntimeError> {
         let path = self.absolute_path(path)?;
         self.__internal_store_get_hash(&path)
     }
 }
 
-impl<Host: Runtime> SdkRuntime for RelativeRuntime<&mut Host> {
+impl<Host: Runtime<true>> SdkRuntime<true> for RelativeRuntime<&mut Host> {
     #[inline(always)]
     fn write_output(&mut self, from: &[u8]) -> Result<(), RuntimeError> {
         self.host.write_output(from)
@@ -236,7 +236,7 @@ impl<Host: Runtime> SdkRuntime for RelativeRuntime<&mut Host> {
     }
 }
 
-impl<Host: Runtime> Verbosity for RelativeRuntime<&mut Host> {
+impl<Host: Runtime<true>> Verbosity for RelativeRuntime<&mut Host> {
     fn verbosity(&self) -> tezos_evm_logging::Level {
         self.host.verbosity()
     }

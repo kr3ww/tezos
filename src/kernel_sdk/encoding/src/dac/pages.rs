@@ -320,7 +320,7 @@ impl<'a> V0SliceHashPage<'a> {
 
 /// Fetches a page of data from file `hash` into `buffer` using [Runtime::reveal_preimage].
 /// Returns a tuple of the raw page and remaining buffer.
-pub fn fetch_page_raw<'a, Host: Runtime>(
+pub fn fetch_page_raw<'a, Host: Runtime<true>>(
     host: &Host,
     hash: &[u8; PREIMAGE_HASH_SIZE],
     buffer: &'a mut [u8],
@@ -339,7 +339,7 @@ pub fn fetch_page_raw<'a, Host: Runtime>(
 /// however, to run into tick-limit issues while doing so, depending on what `save_content` does.
 ///
 /// Instead, it is recommended to use `DacCertificate::reveal_to_store` where possible.
-pub fn reveal_loop<Host: Runtime>(
+pub fn reveal_loop<Host: Runtime<true>>(
     host: &mut Host,
     level: usize,
     hash: &[u8; PREIMAGE_HASH_SIZE],

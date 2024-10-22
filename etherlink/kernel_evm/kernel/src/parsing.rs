@@ -607,7 +607,7 @@ impl<Mode: Parsable> InputResult<Mode> {
         }
     }
 
-    fn parse_fa_deposit<Host: Runtime>(
+    fn parse_fa_deposit<Host: Runtime<true>>(
         host: &mut Host,
         ticket: FA2_1Ticket,
         routing_info: MichelsonBytes,
@@ -635,7 +635,7 @@ impl<Mode: Parsable> InputResult<Mode> {
         }
     }
 
-    fn parse_deposit<Host: Runtime>(
+    fn parse_deposit<Host: Runtime<true>>(
         host: &mut Host,
         ticket: FA2_1Ticket,
         receiver: MichelsonBytes,
@@ -664,7 +664,7 @@ impl<Mode: Parsable> InputResult<Mode> {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn parse_internal_transfer<Host: Runtime>(
+    fn parse_internal_transfer<Host: Runtime<true>>(
         host: &mut Host,
         transfer: Transfer<RollupType>,
         smart_rollup_address: &[u8],
@@ -747,7 +747,7 @@ impl<Mode: Parsable> InputResult<Mode> {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn parse_internal<Host: Runtime>(
+    fn parse_internal<Host: Runtime<true>>(
         host: &mut Host,
         message: InternalInboxMessage<RollupType>,
         smart_rollup_address: &[u8],
@@ -775,7 +775,7 @@ impl<Mode: Parsable> InputResult<Mode> {
         }
     }
 
-    pub fn parse<Host: Runtime>(
+    pub fn parse<Host: Runtime<true>>(
         host: &mut Host,
         input: Message,
         smart_rollup_address: [u8; 20],

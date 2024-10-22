@@ -53,7 +53,7 @@ pub mod tracer {
         concat(&trace_tx_path, field).map_err(Error::PathError)
     }
 
-    pub fn store_trace_gas<Host: Runtime>(
+    pub fn store_trace_gas<Host: Runtime<true>>(
         host: &mut Host,
         gas: u64,
         hash: &Option<H256>,
@@ -63,7 +63,7 @@ pub mod tracer {
         Ok(())
     }
 
-    pub fn store_trace_failed<Host: Runtime>(
+    pub fn store_trace_failed<Host: Runtime<true>>(
         host: &mut Host,
         is_success: bool,
         hash: &Option<H256>,
@@ -74,7 +74,7 @@ pub mod tracer {
         Ok(())
     }
 
-    pub fn store_return_value<Host: Runtime>(
+    pub fn store_return_value<Host: Runtime<true>>(
         host: &mut Host,
         value: &[u8],
         hash: &Option<H256>,
@@ -85,7 +85,7 @@ pub mod tracer {
         Ok(())
     }
 
-    pub fn store_struct_log<Host: Runtime>(
+    pub fn store_struct_log<Host: Runtime<true>>(
         host: &mut Host,
         struct_log: StructLog,
         hash: &Option<H256>,
@@ -103,7 +103,7 @@ pub mod tracer {
 
     const CALL_TRACE: RefPath<false> = RefPath::assert_from(b"/call_trace");
 
-    pub fn store_call_trace<Host: Runtime>(
+    pub fn store_call_trace<Host: Runtime<true>>(
         host: &mut Host,
         call_trace: CallTrace,
         hash: &Option<H256>,
@@ -167,7 +167,7 @@ pub mod blocks {
 
     /// Get block hash by block number.
     pub fn get_block_hash(
-        host: &impl Runtime,
+        host: &impl Runtime<true>,
         block_number: U256,
     ) -> Result<H256, EvmBlockStorageError> {
         let block_path = to_block_hash_path(block_number)?;

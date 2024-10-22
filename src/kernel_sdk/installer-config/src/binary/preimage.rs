@@ -18,7 +18,7 @@ const MAX_DAC_LEVELS: usize = 4;
 /// This function will reveal the root hash by writing and storing the
 /// hash at the appropriate and intended path.
 pub fn reveal_root_hash_to_store(
-    host: &mut impl Runtime,
+    host: &mut impl Runtime<true>,
     root_hash: &[u8; PREIMAGE_HASH_SIZE],
     reveal_to: &impl Path<true>,
 ) -> Result<(), &'static str> {
@@ -37,7 +37,7 @@ pub fn reveal_root_hash_to_store(
 }
 
 /// Appends the content of the page path given.
-fn write_kernel_page<Host: Runtime>(
+fn write_kernel_page<Host: Runtime<true>>(
     reveal_to: &impl Path<true>,
 ) -> impl FnMut(&mut Host, V0SliceContentPage) -> Result<(), &'static str> + '_ {
     let mut kernel_size = 0;
@@ -48,7 +48,7 @@ fn write_kernel_page<Host: Runtime>(
     }
 }
 
-fn append_content<Host: Runtime>(
+fn append_content<Host: Runtime<true>>(
     host: &mut Host,
     kernel_size: usize,
     content: V0SliceContentPage,

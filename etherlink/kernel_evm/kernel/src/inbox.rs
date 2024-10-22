@@ -181,7 +181,7 @@ pub struct ProxyInboxContent {
     pub transactions: Vec<Transaction>,
 }
 
-pub fn read_input<Host: Runtime, Mode: Parsable>(
+pub fn read_input<Host: Runtime<true>, Mode: Parsable>(
     host: &mut Host,
     smart_rollup_address: [u8; 20],
     tezos_contracts: &TezosContracts,
@@ -215,19 +215,19 @@ where
     /// Abstracts the type used to store the inputs once handled
     type Inbox;
 
-    fn handle_input<Host: Runtime>(
+    fn handle_input<Host: Runtime<true>>(
         host: &mut Host,
         input: Self,
         inbox_content: &mut Self::Inbox,
     ) -> anyhow::Result<()>;
 
-    fn handle_deposit<Host: Runtime>(
+    fn handle_deposit<Host: Runtime<true>>(
         host: &mut Host,
         deposit: Deposit,
         inbox_content: &mut Self::Inbox,
     ) -> anyhow::Result<()>;
 
-    fn handle_fa_deposit<Host: Runtime>(
+    fn handle_fa_deposit<Host: Runtime<true>>(
         host: &mut Host,
         fa_deposit: FaDeposit,
         inbox_content: &mut Self::Inbox,
@@ -239,7 +239,7 @@ impl InputHandler for ProxyInput {
     // everything is doable in a single kernel_run.
     type Inbox = ProxyInboxContent;
 
-    fn handle_input<Host: Runtime>(
+    fn handle_input<Host: Runtime<true>>(
         host: &mut Host,
         input: Self,
         inbox_content: &mut Self::Inbox,
@@ -267,7 +267,7 @@ impl InputHandler for ProxyInput {
         Ok(())
     }
 
-    fn handle_deposit<Host: Runtime>(
+    fn handle_deposit<Host: Runtime<true>>(
         host: &mut Host,
         deposit: Deposit,
         inbox_content: &mut Self::Inbox,
@@ -279,7 +279,7 @@ impl InputHandler for ProxyInput {
     }
 
     #[cfg_attr(feature = "benchmark", inline(never))]
-    fn handle_fa_deposit<Host: Runtime>(
+    fn handle_fa_deposit<Host: Runtime<true>>(
         host: &mut Host,
         fa_deposit: FaDeposit,
         inbox_content: &mut Self::Inbox,
@@ -291,7 +291,7 @@ impl InputHandler for ProxyInput {
     }
 }
 
-fn handle_blueprint_chunk<Host: Runtime>(
+fn handle_blueprint_chunk<Host: Runtime<true>>(
     host: &mut Host,
     blueprint: UnsignedSequencerBlueprint,
 ) -> anyhow::Result<()> {
@@ -312,7 +312,7 @@ impl InputHandler for SequencerInput {
     // there is nothing to return in the end.
     type Inbox = DelayedInbox;
 
-    fn handle_input<Host: Runtime>(
+    fn handle_input<Host: Runtime<true>>(
         host: &mut Host,
         input: Self,
         delayed_inbox: &mut Self::Inbox,
@@ -369,7 +369,7 @@ impl InputHandler for SequencerInput {
         }
     }
 
-    fn handle_deposit<Host: Runtime>(
+    fn handle_deposit<Host: Runtime<true>>(
         host: &mut Host,
         deposit: Deposit,
         delayed_inbox: &mut Self::Inbox,
@@ -381,7 +381,7 @@ impl InputHandler for SequencerInput {
     }
 
     #[cfg_attr(feature = "benchmark", inline(never))]
-    fn handle_fa_deposit<Host: Runtime>(
+    fn handle_fa_deposit<Host: Runtime<true>>(
         host: &mut Host,
         fa_deposit: FaDeposit,
         delayed_inbox: &mut Self::Inbox,
@@ -393,7 +393,7 @@ impl InputHandler for SequencerInput {
     }
 }
 
-fn handle_transaction_chunk<Host: Runtime>(
+fn handle_transaction_chunk<Host: Runtime<true>>(
     host: &mut Host,
     tx_hash: TransactionHash,
     i: u16,
@@ -446,7 +446,7 @@ fn handle_transaction_chunk<Host: Runtime>(
     Ok(None)
 }
 
-fn handle_deposit<Host: Runtime>(
+fn handle_deposit<Host: Runtime<true>>(
     host: &mut Host,
     deposit: Deposit,
 ) -> Result<Transaction, Error> {
@@ -459,7 +459,7 @@ fn handle_deposit<Host: Runtime>(
 }
 
 #[cfg_attr(feature = "benchmark", inline(never))]
-fn handle_fa_deposit<Host: Runtime>(
+fn handle_fa_deposit<Host: Runtime<true>>(
     host: &mut Host,
     fa_deposit: FaDeposit,
 ) -> Result<Transaction, Error> {
@@ -471,7 +471,7 @@ fn handle_fa_deposit<Host: Runtime>(
     })
 }
 
-fn force_kernel_upgrade(host: &mut impl Runtime) -> anyhow::Result<()> {
+fn force_kernel_upgrade(host: &mut impl Runtime<true>) -> anyhow::Result<()> {
     match upgrade::read_kernel_upgrade(host)? {
         Some(kernel_upgrade) => {
             let current_timestamp = read_last_info_per_level_timestamp(host)?.i64();
@@ -489,7 +489,7 @@ fn force_kernel_upgrade(host: &mut impl Runtime) -> anyhow::Result<()> {
 }
 
 pub fn handle_input<Mode: Parsable + InputHandler>(
-    host: &mut impl Runtime,
+    host: &mut impl Runtime<true>,
     input: Input<Mode>,
     inbox_content: &mut Mode::Inbox,
 ) -> anyhow::Result<()> {
@@ -521,7 +521,7 @@ enum ReadStatus {
     Ongoing,
 }
 
-fn read_and_dispatch_input<Host: Runtime, Mode: Parsable + InputHandler>(
+fn read_and_dispatch_input<Host: Runtime<true>, Mode: Parsable + InputHandler>(
     host: &mut Host,
     smart_rollup_address: [u8; 20],
     tezos_contracts: &TezosContracts,
@@ -566,7 +566,7 @@ fn read_and_dispatch_input<Host: Runtime, Mode: Parsable + InputHandler>(
     }
 }
 
-pub fn read_proxy_inbox<Host: Runtime>(
+pub fn read_proxy_inbox<Host: Runtime<true>>(
     host: &mut Host,
     smart_rollup_address: [u8; 20],
     tezos_contracts: &TezosContracts,
@@ -630,7 +630,7 @@ pub enum StageOneStatus {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn read_sequencer_inbox<Host: Runtime>(
+pub fn read_sequencer_inbox<Host: Runtime<true>>(
     host: &mut Host,
     smart_rollup_address: [u8; 20],
     tezos_contracts: &TezosContracts,

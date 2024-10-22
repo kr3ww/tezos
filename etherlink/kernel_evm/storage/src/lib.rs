@@ -26,9 +26,9 @@ pub const WORD_SIZE: usize = 32usize;
 /// store the read slice in `buffer`.
 ///
 /// NB: Value is read starting 0.
-pub fn store_read_slice(
-    host: &impl Runtime,
-    path: &impl Path<true>,
+pub fn store_read_slice<const IS_ABSOLUTE: bool>(
+    host: &impl Runtime<IS_ABSOLUTE>,
+    path: &impl Path<IS_ABSOLUTE>,
     buffer: &mut [u8],
     expected_size: usize,
 ) -> Result<(), Error> {
@@ -52,7 +52,10 @@ pub fn path_from_h256(index: &H256) -> Result<OwnedPath<false>, Error> {
 /// Return a 32 bytes hash from storage at the given `path`.
 ///
 /// NB: The given bytes are interpreted in big endian order.
-pub fn read_h256_be(host: &impl Runtime, path: &impl Path<true>) -> anyhow::Result<H256> {
+pub fn read_h256_be<const IS_ABSOLUTE: bool>(
+    host: &impl Runtime<IS_ABSOLUTE>,
+    path: &impl Path<IS_ABSOLUTE>,
+) -> anyhow::Result<H256> {
     let mut buffer = [0_u8; WORD_SIZE];
     store_read_slice(host, path, &mut buffer, WORD_SIZE)?;
     Ok(H256::from_slice(&buffer))
@@ -62,9 +65,9 @@ pub fn read_h256_be(host: &impl Runtime, path: &impl Path<true>) -> anyhow::Resu
 /// If the path is not found, `default` is returned.
 ///
 /// NB: The given bytes are interpreted in big endian order.
-pub fn read_h256_be_default(
-    host: &impl Runtime,
-    path: &impl Path<true>,
+pub fn read_h256_be_default<const IS_ABSOLUTE: bool>(
+    host: &impl Runtime<IS_ABSOLUTE>,
+    path: &impl Path<IS_ABSOLUTE>,
     default: H256,
 ) -> Result<H256, Error> {
     match host.store_read_all(path) {
@@ -77,9 +80,9 @@ pub fn read_h256_be_default(
 /// Write a 32 bytes hash into storage at the given `path`.
 ///
 /// NB: The hash is stored in big endian order.
-pub fn write_h256_be(
-    host: &mut impl Runtime,
-    path: &impl Path<true>,
+pub fn write_h256_be<const IS_ABSOLUTE: bool>(
+    host: &mut impl Runtime<IS_ABSOLUTE>,
+    path: &impl Path<IS_ABSOLUTE>,
     hash: H256,
 ) -> anyhow::Result<()> {
     Ok(host.store_write_all(path, hash.as_bytes())?)
@@ -88,7 +91,10 @@ pub fn write_h256_be(
 /// Return an unsigned 32 bytes value from storage at the given `path`.
 ///
 /// NB: The given bytes are interpreted in little endian order.
-pub fn read_u256_le(host: &impl Runtime, path: &impl Path<true>) -> Result<U256, Error> {
+pub fn read_u256_le<const IS_ABSOLUTE: bool>(
+    host: &impl Runtime<IS_ABSOLUTE>,
+    path: &impl Path<IS_ABSOLUTE>,
+) -> Result<U256, Error> {
     let bytes = host.store_read_all(path)?;
     Ok(U256::from_little_endian(&bytes))
 }
@@ -97,9 +103,9 @@ pub fn read_u256_le(host: &impl Runtime, path: &impl Path<true>) -> Result<U256,
 /// If the path is not found, `default` is returned.
 ///
 /// NB: The given bytes are interpreted in little endian order.
-pub fn read_u256_le_default(
-    host: &impl Runtime,
-    path: &impl Path<true>,
+pub fn read_u256_le_default<const IS_ABSOLUTE: bool>(
+    host: &impl Runtime<IS_ABSOLUTE>,
+    path: &impl Path<IS_ABSOLUTE>,
     default: U256,
 ) -> Result<U256, Error> {
     match host.store_read_all(path) {
@@ -112,9 +118,9 @@ pub fn read_u256_le_default(
 /// Write an unsigned 32 bytes value into storage at the given `path`.
 ///
 /// NB: The value is stored in little endian order.
-pub fn write_u256_le(
-    host: &mut impl Runtime,
-    path: &impl Path<true>,
+pub fn write_u256_le<const IS_ABSOLUTE: bool>(
+    host: &mut impl Runtime<IS_ABSOLUTE>,
+    path: &impl Path<IS_ABSOLUTE>,
     value: U256,
 ) -> Result<(), Error> {
     let mut bytes: [u8; WORD_SIZE] = value.into();
@@ -125,7 +131,10 @@ pub fn write_u256_le(
 /// Return an unsigned 8 bytes value from storage at the given `path`.
 ///
 /// NB: The given bytes are interpreted in little endian order.
-pub fn read_u64_le(host: &impl SdkRuntime, path: &impl Path<true>) -> Result<u64, Error> {
+pub fn read_u64_le<const IS_ABSOLUTE: bool>(
+    host: &impl SdkRuntime<IS_ABSOLUTE>,
+    path: &impl Path<IS_ABSOLUTE>,
+) -> Result<u64, Error> {
     let mut bytes = [0; std::mem::size_of::<u64>()];
     host.store_read_slice(path, 0, bytes.as_mut_slice())?;
     Ok(u64::from_le_bytes(bytes))
@@ -135,9 +144,9 @@ pub fn read_u64_le(host: &impl SdkRuntime, path: &impl Path<true>) -> Result<u64
 /// If the path is not found, `default` is returned.
 ///
 /// NB: The given bytes are interpreted in little endian order.
-pub fn read_u64_le_default(
-    host: &impl Runtime,
-    path: &impl Path<true>,
+pub fn read_u64_le_default<const IS_ABSOLUTE: bool>(
+    host: &impl Runtime<IS_ABSOLUTE>,
+    path: &impl Path<IS_ABSOLUTE>,
     default: u64,
 ) -> Result<u64, Error> {
     match host.store_read_all(path) {
@@ -155,9 +164,9 @@ pub fn read_u64_le_default(
 /// Write an unsigned 8 bytes value into storage at the given `path`.
 ///
 /// NB: The value is stored in little endian order.
-pub fn write_u64_le(
-    host: &mut impl SdkRuntime,
-    path: &impl Path<true>,
+pub fn write_u64_le<const IS_ABSOLUTE: bool>(
+    host: &mut impl SdkRuntime<IS_ABSOLUTE>,
+    path: &impl Path<IS_ABSOLUTE>,
     value: u64,
 ) -> Result<(), Error> {
     host.store_write_all(path, value.to_le_bytes().as_slice())
@@ -166,10 +175,10 @@ pub fn write_u64_le(
 
 /// Store `src` (which must be encodable) as rlp bytes into storage
 /// at the given `path`.
-pub fn store_rlp(
+pub fn store_rlp<const IS_ABSOLUTE: bool>(
     src: &impl Encodable,
-    host: &mut impl Runtime,
-    path: &impl Path<true>,
+    host: &mut impl Runtime<IS_ABSOLUTE>,
+    path: &impl Path<IS_ABSOLUTE>,
 ) -> Result<(), Error> {
     host.store_write_all(path, &src.rlp_bytes())
         .map_err(Error::from)
@@ -177,9 +186,9 @@ pub fn store_rlp(
 
 /// Return a decodable value from storage as rlp bytes
 /// at the given `path`.
-pub fn read_rlp<T: Decodable>(
-    host: &impl Runtime,
-    path: &impl Path<true>,
+pub fn read_rlp<const IS_ABSOLUTE: bool, T: Decodable>(
+    host: &impl Runtime<IS_ABSOLUTE>,
+    path: &impl Path<IS_ABSOLUTE>,
 ) -> Result<T, Error> {
     let bytes = host.store_read_all(path)?;
     FromRlpBytes::from_rlp_bytes(&bytes).map_err(Error::from)
@@ -189,9 +198,9 @@ pub fn read_rlp<T: Decodable>(
 /// at the given `path`.
 ///
 /// If there is no data, `None` is returned.
-pub fn read_optional_rlp<T: Decodable>(
-    host: &impl Runtime,
-    path: &impl Path<true>,
+pub fn read_optional_rlp<const IS_ABSOLUTE: bool, T: Decodable>(
+    host: &impl Runtime<IS_ABSOLUTE>,
+    path: &impl Path<IS_ABSOLUTE>,
 ) -> Result<Option<T>, anyhow::Error> {
     if let Some(ValueType::Value) = host.store_has(path)? {
         let elt = read_rlp(host, path)?;
@@ -203,7 +212,7 @@ pub fn read_optional_rlp<T: Decodable>(
 
 /// Return a base58 contract address from storage at the given `path`.
 pub fn read_b58_kt1(
-    host: &impl Runtime,
+    host: &impl Runtime<true>,
     path: &impl Path<true>,
 ) -> Option<ContractKt1Hash> {
     let bytes = host.store_read_all(path).ok()?;

@@ -121,7 +121,7 @@ macro_rules! create_outcome_error {
 /// account storage transaction, and we can open one.
 #[allow(clippy::too_many_arguments)]
 #[cfg_attr(feature = "benchmark", inline(never))]
-pub fn execute_fa_deposit<'a, Host: Runtime>(
+pub fn execute_fa_deposit<'a, Host: Runtime<true>>(
     host: &'a mut Host,
     block: &'a BlockConstants,
     evm_account_storage: &'a mut EthereumAccountStorage,
@@ -192,7 +192,7 @@ pub fn execute_fa_deposit<'a, Host: Runtime>(
 /// another smart contract.
 ///
 /// We assume there is an open account storage transaction.
-pub fn execute_fa_withdrawal<Host: Runtime>(
+pub fn execute_fa_withdrawal<Host: Runtime<true>>(
     handler: &mut EvmHandler<Host>,
     caller: H160,
     withdrawal: FaWithdrawal,
@@ -236,7 +236,7 @@ pub fn execute_fa_withdrawal<Host: Runtime>(
 
 /// Updates ticket table according to the deposit and actual ticket owner.
 /// Assuming there is an open account storage transaction.
-fn inner_execute_deposit<Host: Runtime>(
+fn inner_execute_deposit<Host: Runtime<true>>(
     handler: &mut EvmHandler<Host>,
     ticket_owner: H160,
     deposit: &FaDeposit,
@@ -269,7 +269,7 @@ fn inner_execute_deposit<Host: Runtime>(
 
 /// Updates ticket ledger and outbox counter according to the withdrawal.
 /// Assuming there is an open account storage transaction.
-fn inner_execute_withdrawal<Host: Runtime>(
+fn inner_execute_withdrawal<Host: Runtime<true>>(
     handler: &mut EvmHandler<Host>,
     withdrawal: &FaWithdrawal,
 ) -> Result<CreateOutcome, EthereumError> {
@@ -303,7 +303,7 @@ fn inner_execute_withdrawal<Host: Runtime>(
 /// Invokes proxy (ERC wrapper) contract from within a deposit or
 /// withdrawal handling function.
 /// Assuming there is an open account storage transaction.
-fn inner_execute_proxy<Host: Runtime>(
+fn inner_execute_proxy<Host: Runtime<true>>(
     handler: &mut EvmHandler<Host>,
     caller: H160,
     proxy: H160,

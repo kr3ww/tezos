@@ -372,7 +372,7 @@ impl Evaluation {
     }
 
     /// Execute the simulation
-    pub fn run<Host: Runtime>(
+    pub fn run<Host: Runtime<true>>(
         &self,
         host: &mut Host,
         tracer_input: Option<TracerInput>,
@@ -505,7 +505,7 @@ impl TxValidation {
     // Run the transaction and ensure
     // - it won't fail with  out-of-ticks
     // - it won't fail due to not-enough gas fees to cover da fee
-    pub fn validate<Host: Runtime>(
+    pub fn validate<Host: Runtime<true>>(
         host: &mut Host,
         transaction: &EthereumTransactionCommon,
         caller: &H160,
@@ -611,7 +611,7 @@ impl TxValidation {
     }
 
     /// Execute the simulation
-    pub fn run<Host: Runtime>(
+    pub fn run<Host: Runtime<true>>(
         &self,
         host: &mut Host,
         enable_fa_withdrawals: bool,
@@ -738,7 +738,7 @@ impl Input {
     }
 }
 
-fn read_chunks<Host: Runtime>(
+fn read_chunks<Host: Runtime<true>>(
     host: &mut Host,
     num_chunks: u16,
 ) -> Result<Message, Error> {
@@ -758,14 +758,14 @@ fn read_chunks<Host: Runtime>(
     Ok(buffer.as_slice().try_into()?)
 }
 
-fn read_input<Host: Runtime>(host: &mut Host) -> Result<Input, Error> {
+fn read_input<Host: Runtime<true>>(host: &mut Host) -> Result<Input, Error> {
     match host.read_input()? {
         Some(input) => Ok(Input::parse(input.as_ref())),
         None => Ok(Input::Unparsable),
     }
 }
 
-fn parse_inbox<Host: Runtime>(host: &mut Host) -> Result<Message, Error> {
+fn parse_inbox<Host: Runtime<true>>(host: &mut Host) -> Result<Message, Error> {
     // we just received simulation tag
     // next message is either a simulation or the nb of chunks needed
     match read_input(host)? {
@@ -788,7 +788,7 @@ impl<T: Encodable + Decodable> VersionedEncoding for SimulationResult<T, String>
     }
 }
 
-pub fn start_simulation_mode<Host: Runtime>(
+pub fn start_simulation_mode<Host: Runtime<true>>(
     host: &mut Host,
     enable_fa_withdrawals: bool,
 ) -> Result<(), anyhow::Error> {
@@ -894,7 +894,7 @@ mod tests {
 
     fn create_contract<Host>(host: &mut Host) -> H160
     where
-        Host: Runtime,
+        Host: Runtime<true>,
     {
         let timestamp = current_timestamp(host);
         let timestamp = U256::from(timestamp.as_u64());

@@ -41,7 +41,7 @@ fn world_state_path(p: &impl Path<true>) -> Result<OwnedPath<true>, RuntimeError
     force_concat(&WORLD_STATE_PATH, p).map_err(|_| RuntimeError::PathNotFound)
 }
 
-impl<'a> SdkRuntime for EvalHost<'a> {
+impl<'a> SdkRuntime<true> for EvalHost<'a> {
     #[inline(always)]
     fn write_output(&mut self, from: &[u8]) -> Result<(), RuntimeError> {
         self.host.host.write_output(from)
@@ -241,10 +241,10 @@ impl<'a> InternalRuntime for EvalHost<'a> {
     }
 }
 
-impl<'a> ExtendedRuntime for EvalHost<'a> {
-    fn store_get_hash<P: Path<true>>(
+impl<'a> ExtendedRuntime<true> for EvalHost<'a> {
+    fn store_get_hash(
         &mut self,
-        path: &P,
+        path: &impl Path<true>,
     ) -> Result<Vec<u8>, tezos_smart_rollup_host::runtime::RuntimeError> {
         let path = world_state_path(path)?;
         self.host.store_get_hash(&path)

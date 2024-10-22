@@ -82,7 +82,7 @@ pub enum ValueType {
 /// - methods that take `&self` will not cause changes to the runtime state.
 /// - methods taking `&mut self` are expected to cause changes - either to *input*,
 ///   *output* or *durable storage*.
-pub trait Runtime {
+pub trait Runtime<const IS_ABSOLUTE: bool> {
     /// Write contents of the given slice to output.
     fn write_output(&mut self, from: &[u8]) -> Result<(), RuntimeError>;
 
@@ -99,11 +99,11 @@ pub trait Runtime {
     fn read_input(&mut self) -> Result<Option<Message>, RuntimeError>;
 
     /// Returns whether a given path exists in storage.
-    fn store_has<T: Path<true>>(&self, path: &T) -> Result<Option<ValueType>, RuntimeError>;
+    fn store_has<T: Path<IS_ABSOLUTE>>(&self, path: &T) -> Result<Option<ValueType>, RuntimeError>;
 
     /// Read up to `max_bytes` from the given path in storage, starting `from_offset`.
     #[cfg(feature = "alloc")]
-    fn store_read<T: Path<true>>(
+    fn store_read<T: Path<IS_ABSOLUTE>>(
         &self,
         path: &T,
         from_offset: usize,
@@ -117,7 +117,7 @@ pub trait Runtime {
     /// The total bytes read is returned.
     /// If the returned value `n` is `n < buffer.len()`, then only the first `n`
     /// bytes of the buffer will have been written too.
-    fn store_read_slice<T: Path<true>>(
+    fn store_read_slice<T: Path<IS_ABSOLUTE>>(
         &self,
         path: &T,
         from_offset: usize,
@@ -126,14 +126,14 @@ pub trait Runtime {
 
     /// Read an entire value from the given path in storage.
     #[cfg(feature = "alloc")]
-    fn store_read_all(&self, path: &impl Path<true>) -> Result<Vec<u8>, RuntimeError>;
+    fn store_read_all(&self, path: &impl Path<IS_ABSOLUTE>) -> Result<Vec<u8>, RuntimeError>;
 
     /// Write the bytes given by `src` to storage at `path`, starting `at_offset`.
     ///
     /// Contrary to `store_write_all`, this does not replace the value (if any)
     /// previously stored under `path`. This allows for splicing/patching values
     /// directly in storage, without having to read the entire value from disk.
-    fn store_write<T: Path<true>>(
+    fn store_write<T: Path<IS_ABSOLUTE>>(
         &mut self,
         path: &T,
         src: &[u8],
@@ -144,30 +144,30 @@ pub trait Runtime {
     ///
     /// Contrary to `store_write`, this replaces the value (if any) that
     /// was previously stored at `path`.
-    fn store_write_all<T: Path<true>>(
+    fn store_write_all<T: Path<IS_ABSOLUTE>>(
         &mut self,
         path: &T,
         src: &[u8],
     ) -> Result<(), RuntimeError>;
 
     /// Delete `path` from storage.
-    fn store_delete<T: Path<true>>(&mut self, path: &T) -> Result<(), RuntimeError>;
+    fn store_delete<T: Path<IS_ABSOLUTE>>(&mut self, path: &T) -> Result<(), RuntimeError>;
 
     /// Delete value under `path` from storage.
-    fn store_delete_value<T: Path<true>>(&mut self, path: &T) -> Result<(), RuntimeError>;
+    fn store_delete_value<T: Path<IS_ABSOLUTE>>(&mut self, path: &T) -> Result<(), RuntimeError>;
 
     /// Count the number of subkeys under `prefix`.
     ///
     /// See [SmartRollupCore::store_list_size].
-    fn store_count_subkeys<T: Path<true>>(&self, prefix: &T) -> Result<u64, RuntimeError>;
+    fn store_count_subkeys<T: Path<IS_ABSOLUTE>>(&self, prefix: &T) -> Result<u64, RuntimeError>;
 
     /// Move one part of durable storage to a different location
     ///
     /// See [SmartRollupCore::store_move].
     fn store_move(
         &mut self,
-        from_path: &impl Path<true>,
-        to_path: &impl Path<true>,
+        from_path: &impl Path<IS_ABSOLUTE>,
+        to_path: &impl Path<IS_ABSOLUTE>,
     ) -> Result<(), RuntimeError>;
 
     /// Copy one part of durable storage to a different location
@@ -175,8 +175,8 @@ pub trait Runtime {
     /// See [SmartRollupCore::store_copy].
     fn store_copy(
         &mut self,
-        from_path: &impl Path<true>,
-        to_path: &impl Path<true>,
+        from_path: &impl Path<IS_ABSOLUTE>,
+        to_path: &impl Path<IS_ABSOLUTE>,
     ) -> Result<(), RuntimeError>;
 
     /// Reveal pre-image from a hash of size `PREIMAGE_HASH_SIZE` in bytes.
@@ -204,7 +204,7 @@ pub trait Runtime {
     fn reveal_dal_parameters(&self) -> RollupDalParameters;
 
     /// Return the size of value stored at `path`
-    fn store_value_size(&self, path: &impl Path<true>) -> Result<usize, RuntimeError>;
+    fn store_value_size(&self, path: &impl Path<IS_ABSOLUTE>) -> Result<usize, RuntimeError>;
 
     /// Mark the kernel for reboot.
     ///
@@ -246,7 +246,7 @@ pub trait Runtime {
 
 const REBOOT_PATH: RefPath<true> = RefPath::assert_from(b"/kernel/env/reboot");
 
-impl<Host> Runtime for Host
+impl<Host> Runtime<true> for Host
 where
     Host: SmartRollupCore,
 {
@@ -725,8 +725,8 @@ where
 }
 
 #[cfg(feature = "alloc")]
-fn check_path_has_value<T: Path<true>>(
-    runtime: &impl Runtime,
+fn check_path_has_value<const IS_ABSOLUTE: bool, T: Path<IS_ABSOLUTE>>(
+    runtime: &impl Runtime<IS_ABSOLUTE>,
     path: &T,
 ) -> Result<(), RuntimeError> {
     if let Ok(Some(ValueType::Value | ValueType::ValueWithSubtree)) =
@@ -738,8 +738,8 @@ fn check_path_has_value<T: Path<true>>(
     }
 }
 
-fn check_path_exists<T: Path<true>>(
-    runtime: &impl Runtime,
+fn check_path_exists<const IS_ABSOLUTE: bool, T: Path<IS_ABSOLUTE>>(
+    runtime: &impl Runtime<IS_ABSOLUTE>,
     path: &T,
 ) -> Result<(), RuntimeError> {
     if let Ok(Some(_)) = runtime.store_has(path) {

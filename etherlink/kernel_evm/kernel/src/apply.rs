@@ -172,7 +172,7 @@ fn make_object_info(
     })
 }
 
-fn account<Host: Runtime>(
+fn account<Host: Runtime<true>>(
     host: &mut Host,
     caller: H160,
     evm_account_storage: &mut EthereumAccountStorage,
@@ -197,7 +197,7 @@ pub enum Validity {
 // TODO: https://gitlab.com/tezos/tezos/-/issues/6812
 //       arguably, effective_gas_price should be set on EthereumTransactionCommon
 //       directly - initialised when constructed.
-fn is_valid_ethereum_transaction_common<Host: Runtime>(
+fn is_valid_ethereum_transaction_common<Host: Runtime<true>>(
     host: &mut Host,
     evm_account_storage: &mut EthereumAccountStorage,
     transaction: &EthereumTransactionCommon,
@@ -296,7 +296,7 @@ pub struct TransactionResult {
 /// Technically incorrect: it is possible to do a call without sending any data,
 /// however it's done for benchmarking only, and benchmarking doesn't include
 /// such a scenario
-fn log_transaction_type<Host: Runtime>(host: &Host, to: Option<H160>, data: &[u8]) {
+fn log_transaction_type<Host: Runtime<true>>(host: &Host, to: Option<H160>, data: &[u8]) {
     if to.is_none() {
         log!(host, Benchmarking, "Transaction type: CREATE");
     } else if data.is_empty() {
@@ -307,7 +307,7 @@ fn log_transaction_type<Host: Runtime>(host: &Host, to: Option<H160>, data: &[u8
 }
 
 #[allow(clippy::too_many_arguments)]
-fn apply_ethereum_transaction_common<Host: Runtime>(
+fn apply_ethereum_transaction_common<Host: Runtime<true>>(
     host: &mut Host,
     block_constants: &BlockConstants,
     precompiles: &PrecompileBTreeMap<Host>,
@@ -398,7 +398,7 @@ fn apply_ethereum_transaction_common<Host: Runtime>(
     }
 }
 
-fn trace_deposit<Host: Runtime>(
+fn trace_deposit<Host: Runtime<true>>(
     host: &mut Host,
     amount: U256,
     receiver: Option<H160>,
@@ -430,7 +430,7 @@ fn trace_deposit<Host: Runtime>(
     }
 }
 
-fn apply_deposit<Host: Runtime>(
+fn apply_deposit<Host: Runtime<true>>(
     host: &mut Host,
     evm_account_storage: &mut EthereumAccountStorage,
     deposit: &Deposit,
@@ -458,7 +458,7 @@ fn apply_deposit<Host: Runtime>(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn apply_fa_deposit<Host: Runtime>(
+fn apply_fa_deposit<Host: Runtime<true>>(
     host: &mut Host,
     evm_account_storage: &mut EthereumAccountStorage,
     fa_deposit: &FaDeposit,
@@ -531,7 +531,7 @@ impl<T> From<Option<T>> for ExecutionResult<T> {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn handle_transaction_result<Host: Runtime>(
+pub fn handle_transaction_result<Host: Runtime<true>>(
     host: &mut Host,
     outbox_queue: &OutboxQueue<'_, impl Path<true>>,
     block_constants: &BlockConstants,
@@ -591,7 +591,7 @@ pub fn handle_transaction_result<Host: Runtime>(
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn apply_transaction<Host: Runtime>(
+pub fn apply_transaction<Host: Runtime<true>>(
     host: &mut Host,
     outbox_queue: &OutboxQueue<'_, impl Path<true>>,
     block_constants: &BlockConstants,
@@ -733,7 +733,7 @@ mod tests {
     }
 
     fn set_balance(
-        host: &mut impl Runtime,
+        host: &mut impl Runtime<true>,
         evm_account_storage: &mut EthereumAccountStorage,
         address: &H160,
         balance: U256,

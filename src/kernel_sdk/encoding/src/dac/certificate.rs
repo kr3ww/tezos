@@ -165,7 +165,7 @@ impl Certificate {
     /// If `reveal_to_store` returns an error, any content succesfully revealed
     /// up until the error occurred will remain in storage; use [Runtime::store_value_size] to
     /// determine the size of this value.
-    pub fn reveal_to_store<Host: Runtime>(
+    pub fn reveal_to_store<Host: Runtime<true>>(
         &self,
         host: &mut Host,
         path: &impl Path<true>,
@@ -233,7 +233,7 @@ impl Certificate {
 }
 
 fn fetch_page<'a>(
-    host: &impl Runtime,
+    host: &impl Runtime<true>,
     hash: &[u8; PREIMAGE_HASH_SIZE],
     buffer: &'a mut [u8],
 ) -> Result<(SlicePage<'a>, &'a mut [u8]), CertificateError> {

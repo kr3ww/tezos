@@ -177,7 +177,7 @@ impl Decodable for Deposit {
     }
 }
 
-pub fn execute_deposit<Host: Runtime>(
+pub fn execute_deposit<Host: Runtime<true>>(
     host: &mut Host,
     evm_account_storage: &mut EthereumAccountStorage,
     deposit: &Deposit,

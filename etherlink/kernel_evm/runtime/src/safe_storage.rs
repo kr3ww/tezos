@@ -32,7 +32,7 @@ pub struct SafeStorage<Runtime> {
     pub host: Runtime,
 }
 
-impl<Host: Runtime> InternalRuntime for SafeStorage<&mut Host> {
+impl<Host: Runtime<true>> InternalRuntime for SafeStorage<&mut Host> {
     fn __internal_store_get_hash<T: Path<true>>(
         &mut self,
         path: &T,
@@ -41,18 +41,18 @@ impl<Host: Runtime> InternalRuntime for SafeStorage<&mut Host> {
     }
 }
 
-impl<Host: Runtime> ExtendedRuntime for SafeStorage<&mut Host> {
+impl<Host: Runtime<true>> ExtendedRuntime<true> for SafeStorage<&mut Host> {
     #[inline(always)]
-    fn store_get_hash<P: Path<true>>(
+    fn store_get_hash(
         &mut self,
-        path: &P,
+        path: &impl Path<true>,
     ) -> Result<Vec<u8>, RuntimeError> {
         let path = safe_path(path)?;
         self.__internal_store_get_hash(&path)
     }
 }
 
-impl<Host: Runtime> SdkRuntime for SafeStorage<&mut Host> {
+impl<Host: Runtime<true>> SdkRuntime<true> for SafeStorage<&mut Host> {
     #[inline(always)]
     fn write_output(&mut self, from: &[u8]) -> Result<(), RuntimeError> {
         self.host.write_output(from)
@@ -240,13 +240,13 @@ impl<Host: Runtime> SdkRuntime for SafeStorage<&mut Host> {
     }
 }
 
-impl<Host: Runtime> Verbosity for SafeStorage<&mut Host> {
+impl<Host: Runtime<true>> Verbosity for SafeStorage<&mut Host> {
     fn verbosity(&self) -> tezos_evm_logging::Level {
         self.host.verbosity()
     }
 }
 
-impl<Host: Runtime> SafeStorage<&mut Host> {
+impl<'a, Host: Runtime<true>> SafeStorage<&'a mut Host> {
     pub fn start(&mut self) -> Result<(), RuntimeError> {
         self.host
             .store_copy(&WORLD_STATE_PATH, &TMP_WORLD_STATE_PATH)

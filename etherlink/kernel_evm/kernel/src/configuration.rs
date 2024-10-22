@@ -143,7 +143,7 @@ impl TezosContracts {
     }
 }
 
-fn fetch_tezos_contracts(host: &mut impl Runtime) -> TezosContracts {
+fn fetch_tezos_contracts(host: &mut impl Runtime<true>) -> TezosContracts {
     // 1. Fetch the kernel's ticketer, returns `None` if it is badly
     //    encoded or absent.
     let ticketer = read_ticketer(host);
@@ -169,7 +169,7 @@ fn fetch_tezos_contracts(host: &mut impl Runtime) -> TezosContracts {
     }
 }
 
-pub fn fetch_limits(host: &mut impl Runtime) -> Limits {
+pub fn fetch_limits(host: &mut impl Runtime<true>) -> Limits {
     let maximum_allowed_ticks =
         read_maximum_allowed_ticks(host).unwrap_or(MAX_ALLOWED_TICKS);
 
@@ -182,7 +182,9 @@ pub fn fetch_limits(host: &mut impl Runtime) -> Limits {
     }
 }
 
-fn fetch_dal_configuration<Host: Runtime>(host: &mut Host) -> Option<DalConfiguration> {
+fn fetch_dal_configuration<Host: Runtime<true>>(
+    host: &mut Host,
+) -> Option<DalConfiguration> {
     let enable_dal = enable_dal(host).unwrap_or(false);
     if enable_dal {
         let slot_indices: Vec<u8> = dal_slots(host).unwrap_or(None)?;
@@ -192,7 +194,7 @@ fn fetch_dal_configuration<Host: Runtime>(host: &mut Host) -> Option<DalConfigur
     }
 }
 
-pub fn fetch_configuration<Host: Runtime>(host: &mut Host) -> Configuration {
+pub fn fetch_configuration<Host: Runtime<true>>(host: &mut Host) -> Configuration {
     let tezos_contracts = fetch_tezos_contracts(host);
     let limits = fetch_limits(host);
     let sequencer = sequencer(host).unwrap_or_default();

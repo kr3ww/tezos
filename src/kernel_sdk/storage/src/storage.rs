@@ -13,20 +13,20 @@ use tezos_smart_rollup_host::runtime::Runtime;
 extern crate alloc;
 
 /// Failsafe storage interface
-pub struct Storage<T: From<OwnedPath<true>>> {
+pub struct Storage<const IS_ABSOLUTE: bool, T: From<OwnedPath<IS_ABSOLUTE>>> {
     prefix: String,
-    layers: Vec<Layer<T>>,
+    layers: Vec<Layer<IS_ABSOLUTE, T>>,
 }
 
-impl<T: From<OwnedPath<true>>> Storage<T> {
+impl<const IS_ABSOLUTE: bool, T: From<OwnedPath<IS_ABSOLUTE>>> Storage<IS_ABSOLUTE, T> {
     /// Create the initial storage
-    pub fn init(name: &impl Path<true>) -> Result<Self, StorageError> {
+    pub fn init(name: &impl Path<IS_ABSOLUTE>) -> Result<Self, StorageError> {
         let name_bytes = name.as_bytes().to_vec();
 
         Ok(Self {
             prefix: String::from_utf8(name_bytes)
                 .map_err(|_| StorageError::InvalidAccountsPath)?,
-            layers: vec![Layer::<T>::with_path(name)],
+            layers: vec![Layer::<IS_ABSOLUTE, T>::with_path(name)],
         })
     }
 
@@ -34,7 +34,7 @@ impl<T: From<OwnedPath<true>>> Storage<T> {
     /// state/transaction and id
     pub fn get(
         &self,
-        host: &impl Runtime,
+        host: &impl Runtime<IS_ABSOLUTE>,
         id: &impl Path<false>,
     ) -> Result<Option<T>, StorageError> {
         if let Some(top_layer) = self.layers.last() {
@@ -47,7 +47,7 @@ impl<T: From<OwnedPath<true>>> Storage<T> {
     /// Get immutable object in state before any transaction began
     pub fn get_original(
         &self,
-        host: &impl Runtime,
+        host: &impl Runtime<IS_ABSOLUTE>,
         id: &impl Path<false>,
     ) -> Result<Option<T>, StorageError> {
         if let Some(bottom_layer) = self.layers.first() {
@@ -60,7 +60,7 @@ impl<T: From<OwnedPath<true>>> Storage<T> {
     /// Create a new object as part of current storage state/transaction
     pub fn create_new(
         &mut self,
-        host: &mut impl Runtime,
+        host: &mut impl Runtime<IS_ABSOLUTE>,
         id: &impl Path<false>,
     ) -> Result<Option<T>, StorageError> {
         if let Some(top_layer) = self.layers.last_mut() {
@@ -72,7 +72,7 @@ impl<T: From<OwnedPath<true>>> Storage<T> {
 
     pub fn get_or_create(
         &self,
-        host: &impl Runtime,
+        host: &impl Runtime<IS_ABSOLUTE>,
         id: &impl Path<false>,
     ) -> Result<T, StorageError> {
         if let Some(top_layer) = self.layers.last() {
@@ -85,7 +85,7 @@ impl<T: From<OwnedPath<true>>> Storage<T> {
     /// Delete an object as part of current storage state/transaction
     pub fn delete(
         &mut self,
-        host: &mut impl Runtime,
+        host: &mut impl Runtime<IS_ABSOLUTE>,
         id: &impl Path<false>,
     ) -> Result<(), StorageError> {
         if let Some(top_layer) = self.layers.last_mut() {
@@ -98,7 +98,7 @@ impl<T: From<OwnedPath<true>>> Storage<T> {
     /// Begin a new transaction
     pub fn begin_transaction(
         &mut self,
-        host: &mut impl Runtime,
+        host: &mut impl Runtime<IS_ABSOLUTE>,
     ) -> Result<(), StorageError> {
         let new_layer_index = self.layers.len() + 1;
         if let Some(top) = self.layers.last() {
@@ -115,7 +115,7 @@ impl<T: From<OwnedPath<true>>> Storage<T> {
     /// Commit current storage state
     pub fn commit_transaction(
         &mut self,
-        host: &mut impl Runtime,
+        host: &mut impl Runtime<IS_ABSOLUTE>,
     ) -> Result<(), StorageError> {
         if self.layers.len() > 1 {
             if let (Some(top), Some(last)) = (self.layers.pop(), self.layers.last_mut()) {
@@ -131,7 +131,7 @@ impl<T: From<OwnedPath<true>>> Storage<T> {
     /// Abort current storage state
     pub fn rollback_transaction(
         &mut self,
-        host: &mut impl Runtime,
+        host: &mut impl Runtime<IS_ABSOLUTE>,
     ) -> Result<(), StorageError> {
         if self.layers.len() > 1 {
             if let Some(top) = self.layers.pop() {

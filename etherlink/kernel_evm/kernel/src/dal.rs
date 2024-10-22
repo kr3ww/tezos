@@ -22,7 +22,7 @@ enum ParsedInput {
 }
 
 // Import all the pages of a DAL slot and concatenate them.
-fn import_dal_slot<Host: Runtime>(
+fn import_dal_slot<Host: Runtime<true>>(
     host: &mut Host,
     params: &RollupDalParameters,
     published_level: u32,
@@ -68,7 +68,7 @@ fn rlp_length(data: &[u8]) -> Result<usize, DecoderError> {
     Result::Ok(header_len + value_len)
 }
 
-fn parse_unsigned_sequencer_blueprint<Host: Runtime>(
+fn parse_unsigned_sequencer_blueprint<Host: Runtime<true>>(
     host: &mut Host,
     bytes: &[u8],
 ) -> (Option<ParsedInput>, usize) {
@@ -84,7 +84,7 @@ fn parse_unsigned_sequencer_blueprint<Host: Runtime>(
     }
 }
 
-fn parse_input<Host: Runtime>(
+fn parse_input<Host: Runtime<true>>(
     host: &mut Host,
     bytes: &[u8],
 ) -> (Option<ParsedInput>, usize) {
@@ -111,7 +111,7 @@ fn parse_input<Host: Runtime>(
     }
 }
 
-fn parse_slot<Host: Runtime>(
+fn parse_slot<Host: Runtime<true>>(
     host: &mut Host,
     slot: &[u8],
 ) -> Vec<UnsignedSequencerBlueprint> {
@@ -148,7 +148,7 @@ fn parse_slot<Host: Runtime>(
     }
 }
 
-pub fn fetch_and_parse_sequencer_blueprint_from_dal<Host: Runtime>(
+pub fn fetch_and_parse_sequencer_blueprint_from_dal<Host: Runtime<true>>(
     host: &mut Host,
     params: &RollupDalParameters,
     slot_index: u8,

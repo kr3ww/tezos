@@ -178,12 +178,12 @@ impl Decodable for DelayedInboxItem {
 }
 
 impl DelayedInbox {
-    pub fn new<Host: Runtime>(host: &mut Host) -> Result<Self> {
+    pub fn new<Host: Runtime<true>>(host: &mut Host) -> Result<Self> {
         let linked_list = LinkedList::new(&DELAYED_INBOX_PATH, host)?;
         Ok(Self(linked_list))
     }
 
-    pub fn save_transaction<Host: Runtime>(
+    pub fn save_transaction<Host: Runtime<true>>(
         &mut self,
         host: &mut Host,
         tx: Transaction,
@@ -235,7 +235,7 @@ impl DelayedInbox {
         }
     }
 
-    pub fn find_transaction<Host: Runtime>(
+    pub fn find_transaction<Host: Runtime<true>>(
         &mut self,
         host: &mut Host,
         tx_hash: Hash,
@@ -258,7 +258,7 @@ impl DelayedInbox {
 
     // Returns the oldest tx in the delayed inbox (and its hash) if it
     // timed out
-    fn first_if_timed_out<Host: Runtime>(
+    fn first_if_timed_out<Host: Runtime<true>>(
         &mut self,
         host: &mut Host,
         now: Timestamp,
@@ -294,12 +294,12 @@ impl DelayedInbox {
     }
 
     #[cfg(test)]
-    pub fn is_empty<Host: Runtime>(&self, host: &mut Host) -> Result<bool> {
+    pub fn is_empty<Host: Runtime<true>>(&self, host: &mut Host) -> Result<bool> {
         let first = self.0.first_with_id(host)?;
         Ok(first.is_none())
     }
 
-    fn pop_first<Host: Runtime>(
+    fn pop_first<Host: Runtime<true>>(
         &mut self,
         host: &mut Host,
     ) -> Result<Option<Transaction>> {
@@ -316,7 +316,7 @@ impl DelayedInbox {
     }
 
     /// Returns whether the oldest tx in the delayed inbox has timed out.
-    pub fn first_has_timed_out<Host: Runtime>(
+    pub fn first_has_timed_out<Host: Runtime<true>>(
         &mut self,
         host: &mut Host,
     ) -> Result<bool> {
@@ -334,7 +334,7 @@ impl DelayedInbox {
     /// signal that we're done.
     /// Note that this function assumes we're on a "timeout" state,
     /// which should be checked before calling it.
-    pub fn next_delayed_inbox_blueprint<Host: Runtime>(
+    pub fn next_delayed_inbox_blueprint<Host: Runtime<true>>(
         &mut self,
         host: &mut Host,
     ) -> Result<Option<Vec<Transaction>>> {
@@ -358,7 +358,7 @@ impl DelayedInbox {
     /// a transaction is removed or not. The only property ensured by the
     /// function is that the transaction is not part of the delayed inbox
     /// after the call.
-    pub fn delete<Host: Runtime>(
+    pub fn delete<Host: Runtime<true>>(
         &mut self,
         host: &mut Host,
         tx_hash: Hash,

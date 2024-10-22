@@ -140,7 +140,7 @@ impl<'a, P: Path<true>> OutboxQueue<'a, P> {
     /// [`flush_queue`]: Self::flush_queue
     pub fn queue_message<Batch: AtomicBatch>(
         &self,
-        host: &mut impl Runtime,
+        host: &mut impl Runtime<true>,
         message: impl Into<OutboxMessageFull<Batch>>,
     ) -> Result<usize, RuntimeError> {
         let (start, len) = self.read_meta(host);
@@ -183,7 +183,7 @@ impl<'a, P: Path<true>> OutboxQueue<'a, P> {
     /// `flush_queue` twice, on the same *durable storage state*, then a single message could be
     /// executed twice - leading to double spending of an L2 account's funds on L1 - this would result
     /// later in some accounts being unable to execute otherwise valid withdrawals on L1.
-    pub fn flush_queue(&self, host: &mut impl Runtime) -> usize {
+    pub fn flush_queue(&self, host: &mut impl Runtime<true>) -> usize {
         // Consider: `store_read_extend(&mut Vec)`
         let mut num_flushed = 0;
         let (mut start, mut len) = self.read_meta(host);
@@ -235,7 +235,7 @@ impl<'a, P: Path<true>> OutboxQueue<'a, P> {
     }
 
     #[inline(always)]
-    fn read_meta(&self, host: &impl Runtime) -> (u32, u32) {
+    fn read_meta(&self, host: &impl Runtime<true>) -> (u32, u32) {
         const BUFF_SIZE: usize = 2 * core::mem::size_of::<u32>();
         let mut buffer = [0; BUFF_SIZE];
 
@@ -254,7 +254,7 @@ impl<'a, P: Path<true>> OutboxQueue<'a, P> {
     }
 
     #[inline(always)]
-    fn save_meta(&self, host: &mut impl Runtime, start: u32, len: u32) {
+    fn save_meta(&self, host: &mut impl Runtime<true>, start: u32, len: u32) {
         if len == 0 {
             // We only call this when we've just emptied the queue
             let _ = host.store_delete(self.root);

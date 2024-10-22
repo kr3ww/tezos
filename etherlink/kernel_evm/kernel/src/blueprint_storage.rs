@@ -119,7 +119,7 @@ fn blueprint_nb_chunks_path(
     concat(blueprint_path, &EVM_BLUEPRINT_NB_CHUNKS).map_err(StorageError::from)
 }
 
-fn read_blueprint_nb_chunks<Host: Runtime>(
+fn read_blueprint_nb_chunks<Host: Runtime<true>>(
     host: &Host,
     blueprint_path: &OwnedPath<true>,
 ) -> Result<u16, Error> {
@@ -129,7 +129,7 @@ fn read_blueprint_nb_chunks<Host: Runtime>(
     Ok(u16::from_le_bytes(buffer))
 }
 
-fn store_blueprint_nb_chunks<Host: Runtime>(
+fn store_blueprint_nb_chunks<Host: Runtime<true>>(
     host: &mut Host,
     blueprint_path: &OwnedPath<true>,
     nb_chunks: u16,
@@ -139,7 +139,7 @@ fn store_blueprint_nb_chunks<Host: Runtime>(
     host.store_write_all(&path, &bytes).map_err(Error::from)
 }
 
-pub fn store_sequencer_blueprint<Host: Runtime>(
+pub fn store_sequencer_blueprint<Host: Runtime<true>>(
     host: &mut Host,
     blueprint: UnsignedSequencerBlueprint,
 ) -> Result<(), Error> {
@@ -151,7 +151,7 @@ pub fn store_sequencer_blueprint<Host: Runtime>(
     store_rlp(&store_blueprint, host, &blueprint_chunk_path).map_err(Error::from)
 }
 
-pub fn store_inbox_blueprint_by_number<Host: Runtime>(
+pub fn store_inbox_blueprint_by_number<Host: Runtime<true>>(
     host: &mut Host,
     blueprint: Blueprint,
     number: U256,
@@ -163,7 +163,7 @@ pub fn store_inbox_blueprint_by_number<Host: Runtime>(
     store_rlp(&store_blueprint, host, &chunk_path).map_err(Error::from)
 }
 
-pub fn store_inbox_blueprint<Host: Runtime>(
+pub fn store_inbox_blueprint<Host: Runtime<true>>(
     host: &mut Host,
     blueprint: Blueprint,
 ) -> anyhow::Result<()> {
@@ -171,27 +171,29 @@ pub fn store_inbox_blueprint<Host: Runtime>(
     Ok(store_inbox_blueprint_by_number(host, blueprint, number)?)
 }
 
-pub fn read_next_blueprint_number<Host: Runtime>(host: &Host) -> anyhow::Result<U256> {
+pub fn read_next_blueprint_number<Host: Runtime<true>>(
+    host: &Host,
+) -> anyhow::Result<U256> {
     match read_u256_le(host, &NEXT_BLUEPRINT_NUMBER) {
         Err(GenStorageError::Runtime(RuntimeError::PathNotFound)) => Ok(U256::zero()),
         res => Ok(res?),
     }
 }
 
-pub fn store_next_blueprint_number<Host: Runtime>(
+pub fn store_next_blueprint_number<Host: Runtime<true>>(
     host: &mut Host,
     number: U256,
 ) -> anyhow::Result<()> {
     Ok(write_u256_le(host, &NEXT_BLUEPRINT_NUMBER, number)?)
 }
 
-pub fn read_last_block_timestamp<Host: Runtime>(
+pub fn read_last_block_timestamp<Host: Runtime<true>>(
     host: &Host,
 ) -> anyhow::Result<Timestamp> {
     Ok(read_timestamp_path(host, &LAST_BLOCK_TIMESTAMP)?)
 }
 
-pub fn store_last_block_timestamp<Host: Runtime>(
+pub fn store_last_block_timestamp<Host: Runtime<true>>(
     host: &mut Host,
     timestamp: &Timestamp,
 ) -> anyhow::Result<()> {
@@ -203,7 +205,7 @@ pub fn store_last_block_timestamp<Host: Runtime>(
 }
 
 // Used to store a blueprint made out of forced delayed transactions.
-pub fn store_immediate_blueprint<Host: Runtime>(
+pub fn store_immediate_blueprint<Host: Runtime<true>>(
     host: &mut Host,
     blueprint: Blueprint,
     number: U256,
@@ -239,7 +241,7 @@ pub enum BlueprintValidity {
     BlueprintTooLarge,
 }
 
-fn fetch_delayed_txs<Host: Runtime>(
+fn fetch_delayed_txs<Host: Runtime<true>>(
     host: &mut Host,
     blueprint_with_hashes: BlueprintWithDelayedHashes,
     delayed_inbox: &mut DelayedInbox,
@@ -295,7 +297,7 @@ fn fetch_delayed_txs<Host: Runtime>(
 // wish to refuse such blueprints.
 pub const DEFAULT_MAX_BLUEPRINT_LOOKAHEAD_IN_SECONDS: i64 = 300i64;
 
-fn parse_and_validate_blueprint<Host: Runtime>(
+fn parse_and_validate_blueprint<Host: Runtime<true>>(
     host: &mut Host,
     bytes: &[u8],
     delayed_inbox: &mut DelayedInbox,
@@ -370,7 +372,7 @@ fn parse_and_validate_blueprint<Host: Runtime>(
     }
 }
 
-fn invalidate_blueprint<Host: Runtime>(
+fn invalidate_blueprint<Host: Runtime<true>>(
     host: &mut Host,
     blueprint_path: &OwnedPath<true>,
     error: &BlueprintValidity,
@@ -386,7 +388,7 @@ fn invalidate_blueprint<Host: Runtime>(
     host.store_delete(blueprint_path)
 }
 
-fn read_all_chunks_and_validate<Host: Runtime>(
+fn read_all_chunks_and_validate<Host: Runtime<true>>(
     host: &mut Host,
     blueprint_path: &OwnedPath<true>,
     nb_chunks: u16,
@@ -450,7 +452,7 @@ fn read_all_chunks_and_validate<Host: Runtime>(
     }
 }
 
-pub fn read_next_blueprint<Host: Runtime>(
+pub fn read_next_blueprint<Host: Runtime<true>>(
     host: &mut Host,
     config: &mut Configuration,
 ) -> anyhow::Result<(Option<Blueprint>, usize)> {
@@ -495,12 +497,15 @@ pub fn read_next_blueprint<Host: Runtime>(
     }
 }
 
-pub fn drop_blueprint<Host: Runtime>(host: &mut Host, number: U256) -> Result<(), Error> {
+pub fn drop_blueprint<Host: Runtime<true>>(
+    host: &mut Host,
+    number: U256,
+) -> Result<(), Error> {
     let path = blueprint_path(number)?;
     host.store_delete(&path).map_err(Error::from)
 }
 
-pub fn clear_all_blueprint<Host: Runtime>(host: &mut Host) -> Result<(), Error> {
+pub fn clear_all_blueprint<Host: Runtime<true>>(host: &mut Host) -> Result<(), Error> {
     if host.store_has(&EVM_BLUEPRINTS)?.is_some() {
         Ok(host.store_delete(&EVM_BLUEPRINTS)?)
     } else {
