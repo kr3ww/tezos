@@ -9,7 +9,9 @@ use crate::apply::{
     apply_transaction, ExecutionInfo, ExecutionResult, WITHDRAWAL_OUTBOX_QUEUE,
 };
 use crate::block_storage;
-use crate::blueprint_storage::{drop_blueprint, read_next_blueprint};
+use crate::blueprint_storage::{
+    drop_blueprint, read_next_blueprint, store_next_blueprint_number,
+};
 use crate::configuration::ConfigurationMode;
 use crate::configuration::Limits;
 use crate::delayed_inbox::DelayedInbox;
@@ -363,6 +365,7 @@ fn promote_block<Host: Runtime>(
     safe_host.promote()?;
     safe_host.promote_trace()?;
     drop_blueprint(safe_host.host, number)?;
+    store_next_blueprint_number(safe_host.host, number.saturating_add(U256::one()))?;
 
     let number = block_storage::read_current_number(safe_host.host)?;
     let hash = block_storage::read_current_hash(safe_host.host)?;
