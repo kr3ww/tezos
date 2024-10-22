@@ -12,7 +12,7 @@ use tezos_storage::helpers::bytes_hash;
 use tezos_storage::{error::Error as GenStorageError, read_u64_le, write_u64_le};
 
 /// Path where Ethereum account's code are stored
-const EVM_CODES_PATH: RefPath<true> = RefPath::assert_from(b"/evm/world_state/eth_codes");
+const EVM_CODES_PATH: RefPath<false> = RefPath::assert_from(b"/eth_codes");
 
 /// Path to the number of accounts to use a particular code
 const REFERENCE_PATH: RefPath<false> = RefPath::assert_from(b"/ref_count");
