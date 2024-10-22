@@ -333,7 +333,7 @@ struct
   module Bls = Tezos_crypto.Signature.Bls
 
   module Signature = struct
-    include Tezos_crypto.Signature.V1
+    include Tezos_crypto.Signature.V2
 
     let check ?watermark pk s bytes =
       (check
