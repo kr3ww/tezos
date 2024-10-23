@@ -7,7 +7,7 @@ use std::{cell::RefCell, io::Write};
 use tezos_evm_logging::Verbosity;
 use tezos_evm_runtime::{
     internal_runtime::{ExtendedRuntime, InternalRuntime},
-    runtime::MockKernelHost,
+    runtime::{MockKernelHost, TracePath, TraceRuntime},
 };
 use tezos_smart_rollup_host::{
     dal_parameters::RollupDalParameters,
@@ -36,9 +36,15 @@ impl<'a> EvalHost<'a> {
 }
 
 const WORLD_STATE_PATH: RefPath<true> = RefPath::assert_from(b"/evm/world_state");
+const TRACE_PATH: RefPath<true> = RefPath::assert_from(b"/evm/trace");
 
 fn world_state_path(p: &impl Path<true>) -> Result<OwnedPath<true>, RuntimeError> {
     force_concat(&WORLD_STATE_PATH, p).map_err(|_| RuntimeError::PathNotFound)
+}
+
+fn trace_path(p: &TracePath) -> Result<OwnedPath<true>, RuntimeError> {
+    let TracePath(p) = p;
+    force_concat(&TRACE_PATH, p).map_err(|_| RuntimeError::PathNotFound)
 }
 
 impl<'a> SdkRuntime<true> for EvalHost<'a> {
@@ -264,5 +270,16 @@ impl<'a> ExtendedRuntime<true> for EvalHost<'a> {
 impl<'a> Verbosity for EvalHost<'a> {
     fn verbosity(&self) -> tezos_evm_logging::Level {
         self.host.verbosity()
+    }
+}
+
+impl<'a> TraceRuntime for EvalHost<'a> {
+    fn store_write_all_trace(
+        &mut self,
+        path: &TracePath,
+        src: &[u8],
+    ) -> Result<(), RuntimeError> {
+        let path = trace_path(path)?;
+        self.host.store_write_all(&path, src)
     }
 }

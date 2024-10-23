@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 use crate::internal_runtime::{ExtendedRuntime, InternalRuntime};
-use crate::runtime::Runtime;
+use crate::runtime::{Runtime, TracePath, TraceRuntime};
 use tezos_evm_logging::Verbosity;
 use tezos_smart_rollup_core::PREIMAGE_HASH_SIZE;
 use tezos_smart_rollup_host::dal_parameters::RollupDalParameters;
@@ -249,5 +249,15 @@ impl<Host: Runtime<true>> SdkRuntime<true> for RelativeRuntime<&mut Host> {
 impl<Host: Runtime<true>> Verbosity for RelativeRuntime<&mut Host> {
     fn verbosity(&self) -> tezos_evm_logging::Level {
         self.host.verbosity()
+    }
+}
+
+impl<Host: Runtime<true>> TraceRuntime for RelativeRuntime<&mut Host> {
+    fn store_write_all_trace(
+        &mut self,
+        path: &TracePath,
+        src: &[u8],
+    ) -> Result<(), RuntimeError> {
+        self.host.store_write_all_trace(path, src)
     }
 }

@@ -12,15 +12,13 @@ pub mod tracer {
     use primitive_types::H256;
     use tezos_evm_logging::log;
     use tezos_evm_logging::Level::Debug;
-    use tezos_evm_runtime::runtime::Runtime;
+    use tezos_evm_runtime::runtime::{Runtime, TracePath};
     use tezos_indexable_storage::{IndexableStorage, IndexableStorageError};
     use tezos_smart_rollup_host::path::*;
     use thiserror::Error;
 
     use crate::trace::CallTrace;
     use crate::trace::StructLog;
-
-    const EVM_TRACE: RefPath<true> = RefPath::assert_from(b"/evm/trace");
 
     const GAS: RefPath<false> = RefPath::assert_from(b"/gas");
     const FAILED: RefPath<false> = RefPath::assert_from(b"/failed");
@@ -40,17 +38,17 @@ pub mod tracer {
     pub fn trace_tx_path(
         hash: &Option<H256>,
         field: &RefPath<false>,
-    ) -> Result<OwnedPath<true>, Error> {
-        let trace_tx_path = match hash {
-            None => EVM_TRACE.into(),
+    ) -> Result<TracePath, Error> {
+        let path: OwnedPath<true> = match hash {
+            None => concat(&RefPath::assert_from(b""), field).map_err(Error::PathError),
             Some(hash) => {
                 let hash = hex::encode(hash);
                 let raw_tx_path: Vec<u8> = format!("/{}", &hash).into();
                 let tx_path = OwnedPath::try_from(raw_tx_path)?;
-                concat(&EVM_TRACE, &tx_path)?
+                concat(&tx_path, field).map_err(Error::PathError)
             }
-        };
-        concat(&trace_tx_path, field).map_err(Error::PathError)
+        }?;
+        Ok(TracePath(path))
     }
 
     pub fn store_trace_gas<Host: Runtime<true>>(
@@ -59,7 +57,7 @@ pub mod tracer {
         hash: &Option<H256>,
     ) -> Result<(), Error> {
         let path = trace_tx_path(hash, &GAS)?;
-        host.store_write_all(&path, gas.to_le_bytes().as_slice())?;
+        host.store_write_all_trace(&path, gas.to_le_bytes().as_slice())?;
         Ok(())
     }
 
@@ -69,7 +67,7 @@ pub mod tracer {
         hash: &Option<H256>,
     ) -> Result<(), Error> {
         let path = trace_tx_path(hash, &FAILED)?;
-        host.store_write_all(&path, &[u8::from(!is_success)])?;
+        host.store_write_all_trace(&path, &[u8::from(!is_success)])?;
         log!(host, Debug, "Store trace info: is_success {}", is_success);
         Ok(())
     }
@@ -80,7 +78,7 @@ pub mod tracer {
         hash: &Option<H256>,
     ) -> Result<(), Error> {
         let path = trace_tx_path(hash, &RETURN_VALUE)?;
-        host.store_write_all(&path, value)?;
+        host.store_write_all_trace(&path, value)?;
         log!(host, Debug, "Store trace info: value {:?}", value);
         Ok(())
     }
@@ -92,10 +90,10 @@ pub mod tracer {
     ) -> Result<(), Error> {
         let logs = rlp::encode(&struct_log);
 
-        let path = trace_tx_path(hash, &STRUCT_LOGS)?;
+        let TracePath(path) = trace_tx_path(hash, &STRUCT_LOGS)?;
         let struct_logs_storage = IndexableStorage::new_owned_path(path);
 
-        struct_logs_storage.push_value(host, &logs)?;
+        struct_logs_storage.push_value_trace(host, &logs)?;
         log!(host, Debug, "Store trace info: logs {:?}", logs);
 
         Ok(())
@@ -110,10 +108,10 @@ pub mod tracer {
     ) -> Result<(), Error> {
         let encoded_call_trace = rlp::encode(&call_trace);
 
-        let path = trace_tx_path(hash, &CALL_TRACE)?;
+        let TracePath(path) = trace_tx_path(hash, &CALL_TRACE)?;
         let call_trace_storage = IndexableStorage::new_owned_path(path);
 
-        call_trace_storage.push_value(host, &encoded_call_trace)?;
+        call_trace_storage.push_value_trace(host, &encoded_call_trace)?;
         log!(host, Debug, "Store call trace: {:?}", call_trace);
 
         Ok(())

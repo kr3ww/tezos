@@ -6,7 +6,7 @@
 // SPDX-License-Identifier: MIT
 
 use crate::internal_runtime::{ExtendedRuntime, InternalRuntime};
-use crate::runtime::Runtime;
+use crate::runtime::{Runtime, TracePath, TraceRuntime};
 use tezos_evm_logging::Verbosity;
 use tezos_smart_rollup_core::PREIMAGE_HASH_SIZE;
 use tezos_smart_rollup_host::dal_parameters::RollupDalParameters;
@@ -26,6 +26,11 @@ pub const TMP_TRACE_PATH: RefPath<true> = RefPath::assert_from(b"/tmp/evm/trace"
 
 pub fn safe_path<T: Path<true>>(path: &T) -> Result<OwnedPath<true>, RuntimeError> {
     force_concat(&TMP_PATH, path).map_err(|_| RuntimeError::PathNotFound)
+}
+
+pub fn safe_trace_path(path: &TracePath) -> Result<OwnedPath<true>, RuntimeError> {
+    let TracePath(path) = path;
+    force_concat(&TMP_TRACE_PATH, path).map_err(|_| RuntimeError::PathNotFound)
 }
 
 pub struct SafeStorage<Runtime> {
@@ -278,5 +283,16 @@ impl<'a, Host: Runtime<true>> SafeStorage<&'a mut Host> {
 
     pub fn revert(&mut self) -> Result<(), RuntimeError> {
         self.host.store_delete(&TMP_PATH)
+    }
+}
+
+impl<Host: Runtime<true>> TraceRuntime for SafeStorage<&mut Host> {
+    fn store_write_all_trace(
+        &mut self,
+        path: &TracePath,
+        src: &[u8],
+    ) -> Result<(), RuntimeError> {
+        let path = safe_trace_path(path)?;
+        self.host.store_write_all(&path, src)
     }
 }

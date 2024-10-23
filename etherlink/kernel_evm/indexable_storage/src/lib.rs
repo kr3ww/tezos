@@ -6,7 +6,7 @@
 use rlp::DecoderError;
 use tezos_evm_logging::log;
 use tezos_evm_logging::Level::Error;
-use tezos_evm_runtime::runtime::Runtime;
+use tezos_evm_runtime::runtime::{Runtime, TracePath, TraceRuntime};
 use tezos_smart_rollup_host::path::{concat, OwnedPath, PathError, RefPath};
 use tezos_smart_rollup_host::runtime::RuntimeError;
 use tezos_smart_rollup_storage::StorageError;
@@ -159,6 +159,28 @@ impl<const IS_ABSOLUTE: bool> IndexableStorage<IS_ABSOLUTE> {
     ) -> Result<(), IndexableStorageError> {
         let new_index = self.get_length_and_increment(host)?;
         self.store_index(host, new_index, value)
+    }
+}
+
+impl IndexableStorage<true> {
+    pub fn store_index_trace(
+        &self,
+        host: &mut impl TraceRuntime,
+        index: u64,
+        value_repr: &[u8],
+    ) -> Result<(), IndexableStorageError> {
+        let key_path = self.value_path(index)?;
+        host.store_write_all_trace(&TracePath(key_path), value_repr)
+            .map_err(IndexableStorageError::from)
+    }
+
+    pub fn push_value_trace(
+        &self,
+        host: &mut impl Runtime<true>,
+        value: &[u8],
+    ) -> Result<(), IndexableStorageError> {
+        let new_index = self.get_length_and_increment(host)?;
+        self.store_index_trace(host, new_index, value)
     }
 }
 

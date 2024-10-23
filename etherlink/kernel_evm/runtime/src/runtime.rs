@@ -24,13 +24,29 @@ use tezos_smart_rollup_host::{
     dal_parameters::RollupDalParameters,
     input::Message,
     metadata::RollupMetadata,
-    path::Path,
+    path::{force_concat, OwnedPath, Path, RefPath},
     runtime::{Runtime as SdkRuntime, RuntimeError, ValueType},
 };
 use tezos_smart_rollup_mock::MockHost;
 
+const TRACE_PATH: RefPath<true> = RefPath::assert_from(b"/evm/trace");
+pub struct TracePath(pub OwnedPath<true>);
+
+pub trait TraceRuntime {
+    // Same as store_write_all but path is implicitely prefixed by /evm/trace/
+    fn store_write_all_trace(
+        &mut self,
+        path: &TracePath,
+        src: &[u8],
+    ) -> Result<(), RuntimeError>;
+}
+
 pub trait Runtime<const IS_ABSOLUTE: bool>:
-    SdkRuntime<IS_ABSOLUTE> + InternalRuntime + ExtendedRuntime<IS_ABSOLUTE> + Verbosity
+    SdkRuntime<IS_ABSOLUTE>
+    + InternalRuntime
+    + ExtendedRuntime<IS_ABSOLUTE>
+    + Verbosity
+    + TraceRuntime
 {
 }
 
@@ -41,7 +57,8 @@ impl<
         T: SdkRuntime<IS_ABSOLUTE>
             + InternalRuntime
             + ExtendedRuntime<IS_ABSOLUTE>
-            + Verbosity,
+            + Verbosity
+            + TraceRuntime,
     > Runtime<IS_ABSOLUTE> for T
 {
 }
@@ -313,6 +330,21 @@ impl<R: SdkRuntime<true>, Host: BorrowMut<R> + Borrow<R>, Internal: InternalRunt
 {
     fn verbosity(&self) -> Level {
         self.logs_verbosity
+    }
+}
+
+impl<R: SdkRuntime<true>, Host: BorrowMut<R> + Borrow<R>, Internal: InternalRuntime>
+    TraceRuntime for KernelHost<R, Host, Internal>
+{
+    fn store_write_all_trace(
+        &mut self,
+        path: &TracePath,
+        src: &[u8],
+    ) -> Result<(), RuntimeError> {
+        let TracePath(path) = path;
+        let absolute_path =
+            force_concat(&TRACE_PATH, path).map_err(|_| RuntimeError::PathNotFound)?;
+        self.store_write_all(&absolute_path, src)
     }
 }
 
