@@ -17,7 +17,7 @@ use evm_execution::precompiles::SYSTEM_ACCOUNT_ADDRESS;
 use evm_execution::NATIVE_TOKEN_TICKETER_PATH;
 use primitive_types::U256;
 use tezos_evm_logging::{log, Level::*};
-use tezos_evm_runtime::runtime::Runtime;
+use tezos_evm_runtime::{runtime::Runtime, safe_storage::SafeStorage};
 use tezos_smart_rollup::storage::path::RefPath;
 use tezos_smart_rollup_host::path::OwnedPath;
 use tezos_smart_rollup_host::runtime::RuntimeError;
@@ -131,10 +131,12 @@ fn migrate_to<Host: Runtime<true>>(
             // might clean the zero account by accident, and the account
             // must always exist as the ticket table is stored in the
             // zero address.
+            let mut host = SafeStorage { host };
             let account_storage = init_account_storage()?;
             let account_path = account_path(&SYSTEM_ACCOUNT_ADDRESS)?;
-            let mut account = account_storage.get_or_create(host, &account_path)?;
-            account.increment_nonce(host)?;
+            let mut account = account_storage.get_or_create(&host, &account_path)?;
+            account.increment_nonce(&mut host)?;
+            host.promote()?;
             Ok(MigrationStatus::Done)
         }
     }
