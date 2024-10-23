@@ -30,6 +30,7 @@ open Alpha_context
 open Client_proto_context
 open Client_proto_contracts
 open Client_proto_rollups
+open Protocol_client_context
 open Client_keys
 open Client_proto_args
 

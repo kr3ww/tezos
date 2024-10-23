@@ -713,9 +713,9 @@ module Conflict_map = struct
      outcome of the {!conflict_handler}, so
      [fee_needed_to_replace_by_fee] will always return [None] when
      they are involved anyway. *)
-  type t = packed_operation Signature.Public_key_hash.Map.t
+  type t = packed_operation Environment.Signature.Public_key_hash.Map.t
 
-  let empty = Signature.Public_key_hash.Map.empty
+  let empty = Environment.Signature.Public_key_hash.Map.empty
 
   (* Remove all the [replacements] from the state, then add
      [new_operation]. Non-manager operations are ignored.

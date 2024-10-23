@@ -25,6 +25,7 @@
 
 open Protocol
 open Alpha_context
+open Protocol_client_context
 
 (** Inject a block.
 
@@ -90,7 +91,7 @@ val fetch_dal_config :
     GET /profiles/<pkh>/attested_levels/<level>/attestable_slots *)
 val get_attestable_slots :
   Tezos_rpc.Context.generic ->
-  public_key_hash ->
+  Signature.public_key_hash ->
   attested_level:int32 ->
   Tezos_dal_node_services.Types.attestable_slots tzresult Lwt.t
 

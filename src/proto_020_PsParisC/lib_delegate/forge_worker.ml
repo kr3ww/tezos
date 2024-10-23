@@ -8,6 +8,7 @@
 open Baking_state
 open Protocol
 open Alpha_context
+open Protocol_client_context
 
 module Events = struct
   include Baking_events.Forge_worker

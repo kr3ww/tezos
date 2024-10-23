@@ -25,6 +25,7 @@
 
 open Protocol
 open Alpha_context
+open Protocol_client_context
 
 type unsigned_block = {
   unsigned_block_header : Block_header.t;

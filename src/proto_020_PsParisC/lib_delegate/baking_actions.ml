@@ -26,6 +26,7 @@
 open Protocol
 open Alpha_context
 open Baking_state
+open Protocol_client_context
 module Events = Baking_events.Actions
 
 module Profiler = (val Profiler.wrap Baking_profiler.baker_profiler)

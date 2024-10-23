@@ -26,6 +26,7 @@
 open Protocol
 open Alpha_context
 open Baking_errors
+open Protocol_client_context
 
 module Profiler = (val Profiler.wrap Baking_profiler.baker_profiler)
 
