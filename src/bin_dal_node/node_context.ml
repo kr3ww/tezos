@@ -251,10 +251,7 @@ module P2P = struct
       let subscribed_topics = state.mesh in
       Topic.Map.fold
         (fun topic peers acc ->
-          let peers =
-            Peer.Set.elements peers
-            |> List.map (fun ({peer_id; _} : Types.Connection.t) -> peer_id)
-          in
+          let peers = Peer.Set.elements peers in
           if (not subscribed) || Topic.Map.mem topic subscribed_topics then
             (topic, peers) :: acc
           else acc)
@@ -288,10 +285,7 @@ module P2P = struct
       in
       IndexMap.fold
         (fun index peers acc ->
-          let peers =
-            Peer.Set.elements peers
-            |> List.map (fun ({peer_id; _} : Types.Connection.t) -> peer_id)
-          in
+          let peers = Peer.Set.elements peers in
           (index, peers) :: acc)
         res_map
         []
@@ -324,10 +318,7 @@ module P2P = struct
       in
       KeyHashMap.fold
         (fun pkh peers acc ->
-          let peers =
-            Peer.Set.elements peers
-            |> List.map (fun ({peer_id; _} : Types.Connection.t) -> peer_id)
-          in
+          let peers = Peer.Set.elements peers in
           (pkh, peers) :: acc)
         res_map
         []
@@ -335,27 +326,24 @@ module P2P = struct
     let get_connections ?(ignore_bootstrap_topics = false) {gs_worker; _} =
       let state = Gossipsub.Worker.state gs_worker in
       Gossipsub.Worker.GS.Introspection.Connections.fold
-        (fun Types.Connection.{peer_id; _}
-             {topics; direct; outbound; bootstrap}
-             acc ->
+        (fun peer {topics; direct; outbound; bootstrap} acc ->
           let topics =
             if bootstrap && ignore_bootstrap_topics then []
             else Gossipsub.Worker.GS.Topic.Set.elements topics
           in
-          (peer_id, Types.Gossipsub.{topics; direct; outbound; bootstrap})
-          :: acc)
+          (peer, Types.Gossipsub.{topics; direct; outbound; bootstrap}) :: acc)
         state.connections
         []
 
     let get_scores {gs_worker; _} =
       let state = Gossipsub.Worker.state gs_worker in
       Gossipsub.Worker.GS.Peer.Map.fold
-        (fun Types.Connection.{peer_id; _} score acc ->
+        (fun peer score acc ->
           let v =
             Gossipsub.Worker.GS.Score.value score
             |> Gossipsub.Worker.GS.Score.Introspection.to_float
           in
-          (peer_id, v) :: acc)
+          (peer, v) :: acc)
         state.scores
         []
 
@@ -365,8 +353,7 @@ module P2P = struct
         (fun topic peer_map acc ->
           let peers =
             Gossipsub.Worker.GS.Peer.Map.bindings peer_map
-            |> List.map (fun (({peer_id; _} : Types.Connection.t), value) ->
-                   (peer_id, value))
+            |> List.map (fun (peer, value) -> (peer, value))
           in
           (topic, peers) :: acc)
         state.backoff

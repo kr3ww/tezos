@@ -222,9 +222,8 @@ let event =
                 ( from_peer.peer_id,
                   topic,
                   backoff,
-                  px
-                  |> Seq.map (fun p -> p.Types.Connection.peer_id)
-                  |> List.of_seq )
+                  px |> Seq.map (fun p -> p.Types.Peer.peer_id) |> List.of_seq
+                )
           | IHave {topic; message_ids} ->
               emit ihave (from_peer.peer_id, topic, message_ids)
           | IWant {message_ids} -> emit iwant (from_peer.peer_id, message_ids)))

@@ -50,7 +50,7 @@ module P2p_message_V1 = struct
   let px_peer_encoding =
     let open Data_encoding in
     conv
-      (fun Types.Connection.{peer_id; connection_point = _; advertised_point} ->
+      (fun Types.Peer.{peer_id; connection_point = _; advertised_point} ->
         (advertised_point, peer_id))
       (fun (advertised_point, peer_id) ->
         {advertised_point; peer_id; connection_point = None})
@@ -161,8 +161,7 @@ module P2p_message_V1 = struct
           Types.Topic.pp
           topic
           (pp_list Types.Peer.pp)
-          (List.of_seq px
-          |> List.map (fun px_peer -> px_peer.Types.Connection.peer_id))
+          (List.of_seq px)
           Types.Span.pp
           backoff
     | IHave {topic; message_ids} ->

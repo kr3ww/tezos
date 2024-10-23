@@ -47,7 +47,7 @@ module Automaton_config :
   AUTOMATON_CONFIG
     with type Time.t = Types.Time.t
      and type Span.t = Types.Span.t
-     and type Subconfig.Peer.t = Types.Connection.t
+     and type Subconfig.Peer.t = Types.Peer.t
      and type Subconfig.Topic.t = Types.Topic.t
      and type Subconfig.Message_id.t = Types.Message_id.t
      and type Subconfig.Message.t = Types.Message.t = struct
@@ -55,7 +55,7 @@ module Automaton_config :
   module Time = Types.Time
 
   module Subconfig = struct
-    module Peer = Types.Connection
+    module Peer = Types.Peer
     module Topic = Types.Topic
 
     module Message_id = struct
@@ -88,7 +88,7 @@ module Worker_config :
     with type GS.Topic.t = Types.Topic.t
      and type GS.Message_id.t = Types.Message_id.t
      and type GS.Message.t = Types.Message.t
-     and type GS.Peer.t = Types.Connection.t
+     and type GS.Peer.t = Types.Peer.t
      and type GS.Span.t = Types.Span.t
      and type GS.Time.t = Types.Time.t
      and type 'a Monad.t = 'a Lwt.t

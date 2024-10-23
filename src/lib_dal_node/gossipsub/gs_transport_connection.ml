@@ -211,7 +211,7 @@ let new_connections_handler gs_worker p2p_layer peer_id conn =
 
      Add the ability to have direct peers. *)
   let direct = false in
-  let peer = Types.Connection.{peer_id; connection_point; advertised_point} in
+  let peer = Types.Peer.{peer_id; connection_point; advertised_point} in
   Worker.(
     New_connection {peer; direct; trusted; bootstrap} |> p2p_input gs_worker)
 
@@ -294,9 +294,7 @@ let try_connect p2p_layer ~px_peer ~origin:_ =
      This implementation will be hardened once we add the notion of "signed
      records" found, e.g., in Rust version, to check that the advertised
      (peer, point) pair alongside a timestamp are not faked. *)
-  let Types.Connection.{advertised_point; connection_point = _; peer_id} =
-    px_peer
-  in
+  let Types.Peer.{advertised_point; connection_point = _; peer_id} = px_peer in
   let* () =
     try_connect_point ~expected_peer_id:peer_id p2p_layer advertised_point
   in
@@ -379,7 +377,7 @@ let transport_layer_inputs_handler gs_worker p2p_layer =
     in
     let connection_point = Some (fst id_point, remote_socket_port) in
     let from_peer =
-      Types.Connection.{peer_id = from_peer; advertised_point; connection_point}
+      Types.Peer.{peer_id = from_peer; advertised_point; connection_point}
     in
     Worker.(In_message {from_peer; p2p_message = msg} |> p2p_input gs_worker) ;
     loop ()
