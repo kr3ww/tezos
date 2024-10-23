@@ -95,7 +95,7 @@ const META_SUFFIX: RefPath<false> = RefPath::assert_from(b"/meta");
 /// It is configured with a maximum queue size of 65536. If you flush the queue every
 /// tezos level, it will take roughly 2h45mins for a message to make its way through
 /// the queue, and be written to the outbox.
-pub const OUTBOX_QUEUE: OutboxQueue<'static, RefPath<true>> = OutboxQueue {
+pub const OUTBOX_QUEUE: OutboxQueue<'static, true, RefPath<true>> = OutboxQueue {
     root: &OUTBOX_QUEUE_ROOT,
     meta: None,
     max: u16::MAX as u32,
@@ -105,13 +105,15 @@ pub const OUTBOX_QUEUE: OutboxQueue<'static, RefPath<true>> = OutboxQueue {
 ///
 /// See [`OUTBOX_QUEUE`] for more information.
 #[derive(Debug)]
-pub struct OutboxQueue<'a, P: Path<true>> {
+pub struct OutboxQueue<'a, const IS_ABSOLUTE: bool, P: Path<IS_ABSOLUTE>> {
     root: &'a P,
-    meta: Option<OwnedPath<true>>,
+    meta: Option<OwnedPath<IS_ABSOLUTE>>,
     max: u32,
 }
 
-impl<'a, P: Path<true>> OutboxQueue<'a, P> {
+
+
+impl<'a, const IS_ABSOLUTE: bool, P: Path<IS_ABSOLUTE>> OutboxQueue<'a, IS_ABSOLUTE, P> {
     /// Setup the outbox queue to operate over non-default parameters.
     ///
     /// - `root` specifies the path in storage that the queue will be stored at.
@@ -140,7 +142,7 @@ impl<'a, P: Path<true>> OutboxQueue<'a, P> {
     /// [`flush_queue`]: Self::flush_queue
     pub fn queue_message<Batch: AtomicBatch>(
         &self,
-        host: &mut impl Runtime<true>,
+        host: &mut impl Runtime<IS_ABSOLUTE>,
         message: impl Into<OutboxMessageFull<Batch>>,
     ) -> Result<usize, RuntimeError> {
         let (start, len) = self.read_meta(host);
@@ -183,7 +185,7 @@ impl<'a, P: Path<true>> OutboxQueue<'a, P> {
     /// `flush_queue` twice, on the same *durable storage state*, then a single message could be
     /// executed twice - leading to double spending of an L2 account's funds on L1 - this would result
     /// later in some accounts being unable to execute otherwise valid withdrawals on L1.
-    pub fn flush_queue(&self, host: &mut impl Runtime<true>) -> usize {
+    pub fn flush_queue(&self, host: &mut impl Runtime<IS_ABSOLUTE>) -> usize {
         // Consider: `store_read_extend(&mut Vec)`
         let mut num_flushed = 0;
         let (mut start, mut len) = self.read_meta(host);
@@ -222,7 +224,7 @@ impl<'a, P: Path<true>> OutboxQueue<'a, P> {
     // if we had a 'path::append_hex_into' method, we could have an alloc free
     // version of this.
     // 'concat_into' would be useful also.
-    fn message_path(&self, idx: u32) -> OwnedPath<true> {
+    fn message_path(&self, idx: u32) -> OwnedPath<IS_ABSOLUTE> {
         let mut path = [b'/'; 1 + 2 * core::mem::size_of::<u32>()];
         let idx = idx.to_le_bytes();
 
@@ -235,14 +237,14 @@ impl<'a, P: Path<true>> OutboxQueue<'a, P> {
     }
 
     #[inline(always)]
-    fn read_meta(&self, host: &impl Runtime<true>) -> (u32, u32) {
+    fn read_meta(&self, host: &impl Runtime<IS_ABSOLUTE>) -> (u32, u32) {
         const BUFF_SIZE: usize = 2 * core::mem::size_of::<u32>();
         let mut buffer = [0; BUFF_SIZE];
 
         let result = if let Some(meta) = &self.meta {
             host.store_read_slice(meta, 0, buffer.as_mut_slice())
         } else {
-            host.store_read_slice(&OUTBOX_QUEUE_META, 0, buffer.as_mut_slice())
+            host.to_absolute_ref().store_read_slice(&OUTBOX_QUEUE_META, 0, buffer.as_mut_slice())
         };
 
         let Ok(BUFF_SIZE) = result else { return (0, 0) };
@@ -254,7 +256,7 @@ impl<'a, P: Path<true>> OutboxQueue<'a, P> {
     }
 
     #[inline(always)]
-    fn save_meta(&self, host: &mut impl Runtime<true>, start: u32, len: u32) {
+    fn save_meta(&self, host: &mut impl Runtime<IS_ABSOLUTE>, start: u32, len: u32) {
         if len == 0 {
             // We only call this when we've just emptied the queue
             let _ = host.store_delete(self.root);
@@ -269,7 +271,7 @@ impl<'a, P: Path<true>> OutboxQueue<'a, P> {
         if let Some(meta) = &self.meta {
             host.store_write(meta, buffer.as_slice(), 0).unwrap();
         } else {
-            host.store_write(&OUTBOX_QUEUE_META, buffer.as_slice(), 0)
+            host.to_absolute_mut().store_write(&OUTBOX_QUEUE_META, buffer.as_slice(), 0)
                 .unwrap();
         }
     }

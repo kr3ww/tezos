@@ -79,7 +79,7 @@ pub enum ComputationResult {
 #[allow(clippy::too_many_arguments)]
 fn compute<Host: Runtime<true>>(
     host: &mut Host,
-    outbox_queue: &OutboxQueue<'_, impl Path<true>>,
+    outbox_queue: &OutboxQueue<'_, true, impl Path<true>>,
     block_in_progress: &mut BlockInProgress,
     block_constants: &BlockConstants,
     precompiles: &PrecompileBTreeMap<Host>,
@@ -255,7 +255,7 @@ fn next_bip_from_blueprints<Host: Runtime<true>>(
 #[allow(clippy::too_many_arguments)]
 fn compute_bip<Host: Runtime<true>>(
     host: &mut Host,
-    outbox_queue: &OutboxQueue<'_, impl Path<true>>,
+    outbox_queue: &OutboxQueue<'_, true, impl Path<true>>,
     mut block_in_progress: BlockInProgress,
     current_block_number: &mut U256,
     current_block_parent_hash: &mut H256,
@@ -354,7 +354,7 @@ fn clean_delayed_transactions(
 
 fn promote_block<Host: Runtime<true>>(
     safe_host: &mut SafeStorage<&mut Host>,
-    outbox_queue: &OutboxQueue<'_, impl Path<true>>,
+    outbox_queue: &OutboxQueue<'_, true, impl Path<true>>,
     block_in_progress: bool,
     number: U256,
     config: &mut Configuration,

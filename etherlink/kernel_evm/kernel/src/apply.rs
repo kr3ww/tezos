@@ -533,7 +533,7 @@ impl<T> From<Option<T>> for ExecutionResult<T> {
 #[allow(clippy::too_many_arguments)]
 pub fn handle_transaction_result<Host: Runtime<true>>(
     host: &mut Host,
-    outbox_queue: &OutboxQueue<'_, impl Path<true>>,
+    outbox_queue: &OutboxQueue<'_, true, impl Path<true>>,
     block_constants: &BlockConstants,
     transaction: &Transaction,
     index: u32,
@@ -593,7 +593,7 @@ pub fn handle_transaction_result<Host: Runtime<true>>(
 #[allow(clippy::too_many_arguments)]
 pub fn apply_transaction<Host: Runtime<true>>(
     host: &mut Host,
-    outbox_queue: &OutboxQueue<'_, impl Path<true>>,
+    outbox_queue: &OutboxQueue<'_, true, impl Path<true>>,
     block_constants: &BlockConstants,
     precompiles: &PrecompileBTreeMap<Host>,
     transaction: &Transaction,
