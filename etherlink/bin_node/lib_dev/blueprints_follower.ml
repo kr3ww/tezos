@@ -59,8 +59,10 @@ let local_head_too_old ?remote_head ~evm_node_endpoint
 
 let quantity_succ (Qty x) = Qty Z.(succ x)
 
-let[@tailrec] rec go ?remote_head ~next_blueprint_number ~first_connection
-    params =
+let no_guard = Lwt_result_syntax.return_unit
+
+let[@tailrec] rec go next_blueprint_guard ?remote_head ~next_blueprint_number
+    ~first_connection params =
   let open Lwt_result_syntax in
   Metrics.start_bootstrapping () ;
   let* local_head_too_old, remote_head =
@@ -78,8 +80,9 @@ let[@tailrec] rec go ?remote_head ~next_blueprint_number ~first_connection
         ~evm_node_endpoint:params.evm_node_endpoint
         next_blueprint_number
     in
-    let* () = params.on_new_blueprint next_blueprint_number blueprint in
+    let* () = next_blueprint_guard in
     (go [@tailcall])
+      (params.on_new_blueprint next_blueprint_number blueprint)
       ~next_blueprint_number:(quantity_succ next_blueprint_number)
       ~remote_head
       ~first_connection
@@ -105,7 +108,11 @@ let[@tailrec] rec go ?remote_head ~next_blueprint_number ~first_connection
     | Ok blueprints_stream ->
         (stream_loop [@tailcall]) next_blueprint_number params blueprints_stream
     | Error _ ->
-        (go [@tailcall]) ~next_blueprint_number ~first_connection:false params
+        (go [@tailcall])
+          next_blueprint_guard
+          ~next_blueprint_number
+          ~first_connection:false
+          params
 
 and[@tailrec] stream_loop (Qty next_blueprint_number) params stream =
   let open Lwt_result_syntax in
@@ -128,6 +135,7 @@ and[@tailrec] stream_loop (Qty next_blueprint_number) params stream =
         stream
   | Ok None | Error [Timeout] ->
       (go [@tailcall])
+        no_guard
         ~next_blueprint_number:(Qty next_blueprint_number)
         ~first_connection:false
         params
@@ -136,6 +144,7 @@ and[@tailrec] stream_loop (Qty next_blueprint_number) params stream =
 let start ~time_between_blocks ~evm_node_endpoint ~next_blueprint_number
     on_new_blueprint =
   go
+    no_guard
     ~next_blueprint_number
     ~first_connection:true
     {time_between_blocks; evm_node_endpoint; on_new_blueprint}
