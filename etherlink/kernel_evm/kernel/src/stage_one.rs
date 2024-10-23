@@ -14,7 +14,6 @@ use crate::inbox::{ProxyInboxContent, StageOneStatus};
 use anyhow::Ok;
 use std::ops::Add;
 use tezos_crypto_rs::hash::ContractKt1Hash;
-use tezos_ethereum::block::L2Block;
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_smart_rollup_encoding::public_key::PublicKey;
@@ -63,11 +62,8 @@ fn fetch_delayed_transactions<Host: Runtime>(
             timed_out.len()
         );
 
-        let timestamp = match crate::block_storage::read_current(host) {
-            Result::Ok(L2Block {
-                timestamp: head_timestamp,
-                ..
-            }) => {
+        let timestamp = match crate::blueprint_storage::read_last_block_timestamp(host) {
+            Result::Ok(head_timestamp) => {
                 // Timestamp has to be at least equal or greater than previous timestamp.
                 // If it's not the case, we fallback and take the previous block timestamp.
                 std::cmp::max(timestamp, head_timestamp)

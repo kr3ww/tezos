@@ -10,7 +10,8 @@ use crate::apply::{
 };
 use crate::block_storage;
 use crate::blueprint_storage::{
-    drop_blueprint, read_next_blueprint, store_next_blueprint_number,
+    drop_blueprint, read_next_blueprint, store_last_block_timestamp,
+    store_next_blueprint_number,
 };
 use crate::configuration::ConfigurationMode;
 use crate::configuration::Limits;
@@ -359,6 +360,7 @@ fn promote_block<Host: Runtime>(
     config: &mut Configuration,
     delayed_txs: Vec<TransactionHash>,
 ) -> anyhow::Result<()> {
+    let current_timestamp = block_storage::read_current_timestamp(safe_host)?;
     if block_in_progress {
         storage::delete_block_in_progress(safe_host)?;
     }
@@ -366,6 +368,7 @@ fn promote_block<Host: Runtime>(
     safe_host.promote_trace()?;
     drop_blueprint(safe_host.host, number)?;
     store_next_blueprint_number(safe_host.host, number.saturating_add(U256::one()))?;
+    store_last_block_timestamp(safe_host.host, &current_timestamp)?;
 
     let number = block_storage::read_current_number(safe_host.host)?;
     let hash = block_storage::read_current_hash(safe_host.host)?;

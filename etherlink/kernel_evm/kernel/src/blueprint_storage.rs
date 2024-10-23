@@ -12,7 +12,9 @@ use crate::inbox::{Transaction, TransactionContent};
 use crate::sequencer_blueprint::{
     BlueprintWithDelayedHashes, UnsignedSequencerBlueprint,
 };
-use crate::storage::read_last_info_per_level_timestamp;
+use crate::storage::{
+    read_last_info_per_level_timestamp, read_timestamp_path, store_timestamp_path,
+};
 use crate::{delayed_inbox, DelayedInbox};
 use primitive_types::U256;
 use rlp::{Decodable, DecoderError, Encodable};
@@ -35,6 +37,9 @@ pub const EVM_BLUEPRINTS: RefPath = RefPath::assert_from(b"/evm/blueprints");
 const EVM_BLUEPRINT_NB_CHUNKS: RefPath = RefPath::assert_from(b"/nb_chunks");
 
 const NEXT_BLUEPRINT_NUMBER: RefPath = RefPath::assert_from(b"/evm/blueprints/next");
+
+const LAST_BLOCK_TIMESTAMP: RefPath =
+    RefPath::assert_from(b"/evm/blueprints/last_block_timestamp");
 
 /// The store representation of a blueprint.
 /// It's designed to support storing sequencer blueprints,
@@ -177,6 +182,23 @@ pub fn store_next_blueprint_number<Host: Runtime>(
     number: U256,
 ) -> anyhow::Result<()> {
     Ok(write_u256_le(host, &NEXT_BLUEPRINT_NUMBER, number)?)
+}
+
+pub fn read_last_block_timestamp<Host: Runtime>(
+    host: &Host,
+) -> anyhow::Result<Timestamp> {
+    Ok(read_timestamp_path(host, &LAST_BLOCK_TIMESTAMP)?)
+}
+
+pub fn store_last_block_timestamp<Host: Runtime>(
+    host: &mut Host,
+    timestamp: &Timestamp,
+) -> anyhow::Result<()> {
+    Ok(store_timestamp_path(
+        host,
+        &LAST_BLOCK_TIMESTAMP,
+        timestamp,
+    )?)
 }
 
 // Used to store a blueprint made out of forced delayed transactions.
