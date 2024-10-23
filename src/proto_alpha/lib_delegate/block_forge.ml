@@ -291,6 +291,20 @@ let apply_via_node ~chain_id ~faked_protocol_data ~timestamp
   let operations = List.map (List.map convert_operation) operations in
   return (shell_header, operations, payload_hash)
 
+let _create_aggregate ops =
+  let signatures =
+    List.filter_map
+      (fun op ->
+        let {shell = _; protocol_data = Operation_data data} = op in
+        match data.signature with
+        | Some (Bls sign) -> Some sign
+        | None | Some _ -> None)
+      ops
+  in
+  match Signature.Bls.aggregate_signature_opt signatures with
+  | None -> assert false
+  | Some signature -> (Bls signature : Signature.signature)
+
 (* [apply_with_context] is similar to [filter_with_context] but filters
    consensus operations only from an [ordered_pool] via
    {!Operation_selection.filter_consensus_operations_only}. *)
