@@ -183,13 +183,19 @@ end
 module Connection = struct
   type t = {
     peer_id : P2p_peer.Id.t;
-    point : P2p_point.Id.t;
-    advertised_port : int option;
+    connection_point : P2p_point.Id.t option;
+    advertised_point : P2p_point.Id.t;
   }
 
   module Cmp = struct
     type nonrec t = t
 
+    (* We only compare the peer id here. The reason is that it is safe to assume:
+
+       1. For connected peers, they can be identified by a unique IP address.
+
+       2. For not connected peers we want to advertise only one point.
+       This could be extended in the future. *)
     let compare p1 p2 = P2p_peer.Id.compare p1.peer_id p2.peer_id
   end
 
@@ -199,21 +205,26 @@ module Connection = struct
 
   let encoding =
     let open Data_encoding in
-    obj3
-      (req "peer_id" P2p_peer.Id.encoding)
-      (req "point" P2p_point.Id.encoding)
-      (req "advertised_port" (option int31))
+    conv
+      (fun {peer_id; connection_point; advertised_point} ->
+        (peer_id, connection_point, advertised_point))
+      (fun (peer_id, connection_point, advertised_point) ->
+        {peer_id; connection_point; advertised_point})
+      (obj3
+         (req "peer_id" P2p_peer.Id.encoding)
+         (req "point" (option P2p_point.Id.encoding))
+         (req "advertised_point" P2p_point.Id.encoding))
 
-  let pp fmt {peer_id; point; advertised_port} =
+  let pp fmt {peer_id; connection_point; advertised_point} =
     Format.fprintf
       fmt
-      "{peer_id=%a;@,point=%a;@,advertised_port=%a}"
+      "{peer_id=%a;@,point=%a;@,connection_point=%a}"
       P2p_peer.Id.pp
       peer_id
+      (Format.pp_print_option P2p_point.Id.pp)
+      connection_point
       P2p_point.Id.pp
-      point
-      (Format.pp_print_option Format.pp_print_int)
-      advertised_port
+      advertised_point
 end
 
 module Peer = struct

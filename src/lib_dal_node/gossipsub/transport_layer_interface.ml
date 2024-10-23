@@ -30,30 +30,30 @@ module Types = Tezos_dal_node_services.Types
 
    Version this type to ease future migrations. *)
 module P2p_message_V1 = struct
-  type px_peer = {point : P2p_point.Id.t; peer : P2p_peer.Id.t}
+  open Gs_interface.Worker_instance
 
-  type p2p_message =
-    | Graft of {topic : Types.Topic.t}
-    | Prune of {
-        topic : Types.Topic.t;
-        px : px_peer Seq.t;
-        backoff : Types.Span.t;
-      }
-    | IHave of {topic : Types.Topic.t; message_ids : Types.Message_id.t list}
-    | IWant of {message_ids : Types.Message_id.t list}
-    | Subscribe of {topic : Types.Topic.t}
-    | Unsubscribe of {topic : Types.Topic.t}
-    | Message_with_header of {
-        message : Types.Message.t;
-        topic : Types.Topic.t;
-        message_id : Types.Message_id.t;
-      }
+  (*
+     This encoding below aims to be compatible with the following encoding
+
+  type px_peer = {point : P2p_point.Id.t; peer : P2p_peer.Id.t}
 
   let px_peer_encoding =
     let open Data_encoding in
     conv
       (fun {point; peer} -> (point, peer))
       (fun (point, peer) -> {point; peer})
+      (obj2
+         (req "point" P2p_point.Id.encoding)
+         (req "peer" P2p_peer.Id.encoding))
+  *)
+
+  let px_peer_encoding =
+    let open Data_encoding in
+    conv
+      (fun Types.Connection.{peer_id; connection_point = _; advertised_point} ->
+        (advertised_point, peer_id))
+      (fun (advertised_point, peer_id) ->
+        {advertised_point; peer_id; connection_point = None})
       (obj2
          (req "point" P2p_point.Id.encoding)
          (req "peer" P2p_peer.Id.encoding))
@@ -161,7 +161,8 @@ module P2p_message_V1 = struct
           Types.Topic.pp
           topic
           (pp_list Types.Peer.pp)
-          (List.of_seq px |> List.map (fun px_peer -> px_peer.peer))
+          (List.of_seq px
+          |> List.map (fun px_peer -> px_peer.Types.Connection.peer_id))
           Types.Span.pp
           backoff
     | IHave {topic; message_ids} ->

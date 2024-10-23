@@ -32,7 +32,7 @@ module Worker_config :
     with type GS.Topic.t = Types.Topic.t
      and type GS.Message_id.t = Types.Message_id.t
      and type GS.Message.t = Types.Message.t
-     and type GS.Peer.t = Transport_layer_interface.px_peer
+     and type GS.Peer.t = Types.Connection.t
      and type GS.Span.t = Types.Span.t
      and type GS.Time.t = Types.Time.t
      and type 'a Monad.t = 'a Lwt.t
@@ -43,7 +43,7 @@ module Worker_instance :
     with type GS.Topic.t = Types.Topic.t
      and type GS.Message_id.t = Types.Message_id.t
      and type GS.Message.t = Types.Message.t
-     and type GS.Peer.t = Transport_layer_interface.px_peer
+     and type GS.Peer.t = Types.Connection.t
      and type GS.Span.t = Types.Span.t
      and type GS.Time.t = Types.Time.t
      and type 'a Monad.t = 'a Lwt.t

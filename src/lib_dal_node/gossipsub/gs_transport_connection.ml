@@ -181,8 +181,8 @@ end
     outbound to avoid possible love bombing attacks. The Rust version also
     implements a way to mitigate this risk, but not the Go implementation.
 *)
-let new_connections_handler gs_worker p2p_layer peer conn =
-  let P2p_connection.Info.{id_point = addr, port_opt; _} =
+let new_connections_handler gs_worker p2p_layer peer_id conn =
+  let P2p_connection.Info.{id_point = addr, port_opt; remote_socket_port; _} =
     P2p.connection_info p2p_layer conn
   in
   let Types.P2P.Metadata.Connection.{is_bootstrap_peer = bootstrap; _} =
@@ -195,12 +195,13 @@ let new_connections_handler gs_worker p2p_layer peer conn =
       ~none:true (* It doesn't matter in fake networks where pool is None *)
       ~some:(fun pool -> f pool arg)
   in
-  let point =
+  let advertised_point =
     match port_opt with
     | None -> (addr, 11732) (* FIXME: TODO *)
     | Some port -> (addr, port)
   in
-  let trusted_peer = fold_pool_opt P2p_pool.Peers.get_trusted peer in
+  let connection_point = Some (addr, remote_socket_port) in
+  let trusted_peer = fold_pool_opt P2p_pool.Peers.get_trusted peer_id in
   let trusted_point =
     Option.fold port_opt ~none:false ~some:(fun port ->
         fold_pool_opt P2p_pool.Points.get_trusted (addr, port))
@@ -210,45 +211,38 @@ let new_connections_handler gs_worker p2p_layer peer conn =
 
      Add the ability to have direct peers. *)
   let direct = false in
-  let peer = Transport_layer_interface.{point; peer} in
+  let peer = Types.Connection.{peer_id; connection_point; advertised_point} in
   Worker.(
     New_connection {peer; direct; trusted; bootstrap} |> p2p_input gs_worker)
 
 (** This handler forwards information about P2P disconnections to the Gossipsub
     worker. *)
-let disconnections_handler gs_worker point peer =
-  let peer = Transport_layer_interface.{point; peer} in
-  Worker.(Disconnection {peer} |> p2p_input gs_worker)
+let disconnections_handler gs_worker peer_id =
+  let open GS.Introspection in
+  (* When this callback is called, we only have the [peer_id] and not
+     the full [peer_id].
 
-(* This function translates a Worker p2p_message to the type of messages sent
-   via the P2P layer. The two types don't coincide because of Prune. *)
-let wrap_p2p_message _p2p_layer =
-  let module W = Worker in
-  let open Transport_layer_interface in
-  function
-  | W.Graft {topic} -> Graft {topic}
-  | W.Prune {topic; px; backoff} -> Prune {topic; px; backoff}
-  | W.IHave {topic; message_ids} -> IHave {topic; message_ids}
-  | W.IWant {message_ids} -> IWant {message_ids}
-  | W.Subscribe {topic} -> Subscribe {topic}
-  | W.Unsubscribe {topic} -> Unsubscribe {topic}
-  | W.Message_with_header {message; topic; message_id} ->
-      Message_with_header {message; topic; message_id}
+     It can be reconstructed in many ways:
 
-(* This function translates a message received via the P2P layer to a Worker
-   p2p_message. The two types don't coincide because of Prune. *)
-let unwrap_p2p_message _p2p_layer ~from_peer:_ =
-  let open Worker in
-  let module I = Transport_layer_interface in
-  function
-  | I.Graft {topic} -> Graft {topic}
-  | I.Prune {topic; px; backoff} -> Prune {topic; px; backoff}
-  | I.IHave {topic; message_ids} -> IHave {topic; message_ids}
-  | I.IWant {message_ids} -> IWant {message_ids}
-  | I.Subscribe {topic} -> Subscribe {topic}
-  | I.Unsubscribe {topic} -> Unsubscribe {topic}
-  | I.Message_with_header {message; topic; message_id} ->
-      Message_with_header {message; topic; message_id}
+     - We could do it via the octez-p2p
+
+     - We can find it in the automaton state (choosen option)
+
+     Last option does not have the good complexity but is simple enough.
+  *)
+  let view = Worker.state gs_worker in
+  let {connections; _} = view in
+  (* Complexity is wrong, but the number of connections should not be
+     too large, so it should be ok in practice. *)
+  let bindings = Connections.bindings connections in
+  let value =
+    List.find_opt
+      (fun (peer, _) -> P2p_peer.Id.equal peer.Types.Peer.peer_id peer_id)
+      bindings
+  in
+  match value with
+  | None -> (* Something is off, we should log something probably. *) ()
+  | Some (peer, _) -> Worker.(Disconnection {peer} |> p2p_input gs_worker)
 
 let try_connect_point ?expected_peer_id p2p_layer point =
   let open Lwt_syntax in
@@ -300,8 +294,12 @@ let try_connect p2p_layer ~px_peer ~origin:_ =
      This implementation will be hardened once we add the notion of "signed
      records" found, e.g., in Rust version, to check that the advertised
      (peer, point) pair alongside a timestamp are not faked. *)
-  let Transport_layer_interface.{point; peer} = px_peer in
-  let* () = try_connect_point ~expected_peer_id:peer p2p_layer point in
+  let Types.Connection.{advertised_point; connection_point = _; peer_id} =
+    px_peer
+  in
+  let* () =
+    try_connect_point ~expected_peer_id:peer_id p2p_layer advertised_point
+  in
   return_unit
 
 (** This handler pops and processes the items put by the worker in the p2p
@@ -319,7 +317,7 @@ let gs_worker_p2p_output_handler gs_worker p2p_layer =
     let* () =
       match p2p_output with
       | Worker.Out_message {to_peer; p2p_message} -> (
-          let conn = P2p.find_connection_by_peer_id p2p_layer to_peer.peer in
+          let conn = P2p.find_connection_by_peer_id p2p_layer to_peer.peer_id in
           match conn with
           | None ->
               (* This could happen when the peer is disconnected or the
@@ -329,23 +327,23 @@ let gs_worker_p2p_output_handler gs_worker p2p_layer =
                  Are there weird cases in which there is no connection
                  associated to the peer, but the peer is still registered as
                  connected on the GS side? *)
-              Events.(emit no_connection_for_peer to_peer.peer)
+              Events.(emit no_connection_for_peer to_peer.peer_id)
           | Some conn -> (
               let* (res : unit tzresult) =
-                let msg = wrap_p2p_message p2p_layer p2p_message in
                 let* () =
                   if log_sending_message p2p_message then
-                    Events.(emit send_p2p_message (to_peer.peer, msg))
+                    Events.(
+                      emit send_p2p_message (to_peer.peer_id, p2p_message))
                   else return_unit
                 in
-                P2p.send p2p_layer conn msg
+                P2p.send p2p_layer conn p2p_message
               in
               match res with
               | Ok () -> return_unit
               | Error err ->
-                  Events.(emit send_p2p_message_failed (to_peer.peer, err))))
+                  Events.(emit send_p2p_message_failed (to_peer.peer_id, err))))
       | Disconnect {peer} ->
-          P2p.find_connection_by_peer_id p2p_layer peer.peer
+          P2p.find_connection_by_peer_id p2p_layer peer.peer_id
           |> Option.iter_s
                (P2p.disconnect ~reason:"disconnected by Gossipsub" p2p_layer)
       | Connect {peer; origin} -> try_connect p2p_layer ~px_peer:peer ~origin
@@ -353,7 +351,7 @@ let gs_worker_p2p_output_handler gs_worker p2p_layer =
       | Forget _ -> return_unit
       | Kick {peer} ->
           P2p.pool p2p_layer
-          |> Option.iter_s (fun pool -> P2p_pool.Peers.ban pool peer.peer)
+          |> Option.iter_s (fun pool -> P2p_pool.Peers.ban pool peer.peer_id)
     in
     loop output_stream
   in
@@ -365,20 +363,25 @@ let transport_layer_inputs_handler gs_worker p2p_layer =
   let open Lwt_syntax in
   let rec loop () =
     let* conn, msg = P2p.recv_any p2p_layer in
-    let {P2p_connection.Info.peer_id = from_peer; id_point; _} =
+    let {
+      P2p_connection.Info.peer_id = from_peer;
+      id_point;
+      remote_socket_port;
+      _;
+    } =
       P2p.connection_info p2p_layer conn
     in
-    let point =
+    let advertised_point =
       match id_point with
       | addr, Some port -> (addr, port)
       | addr, None -> (addr, 11732)
       (* FIXME: find the port number or why it is NONE *)
     in
-    let from_peer = Transport_layer_interface.{peer = from_peer; point} in
-    Worker.(
-      In_message
-        {from_peer; p2p_message = unwrap_p2p_message p2p_layer ~from_peer msg}
-      |> p2p_input gs_worker) ;
+    let connection_point = Some (fst id_point, remote_socket_port) in
+    let from_peer =
+      Types.Connection.{peer_id = from_peer; advertised_point; connection_point}
+    in
+    Worker.(In_message {from_peer; p2p_message = msg} |> p2p_input gs_worker) ;
     loop ()
   in
   loop ()

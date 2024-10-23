@@ -26,12 +26,10 @@
 
 val limits :
   ( Types.Topic.t,
-    Transport_layer_interface.px_peer,
+    Types.Connection.t,
     Types.Message_id.t,
     Types.Span.t )
   Gossipsub_intf.limits
 
 val peer_filter_parameters :
-  ( Transport_layer_interface.px_peer,
-    Types.Message_id.t )
-  Gossipsub_intf.parameters
+  (Types.Connection.t, Types.Message_id.t) Gossipsub_intf.parameters

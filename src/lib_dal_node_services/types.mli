@@ -115,13 +115,9 @@ end
 module Connection : sig
   type t = {
     peer_id : P2p_peer.Id.t;
-    point : P2p_point.Id.t;
-    advertised_port : int option;
-        (* None is the default port and likely means not reachable.
-
-           It is important to make a distinction between the point and
-           the advertised port since the port of the connection should
-           not be forwarded to peers. *)
+    connection_point : P2p_point.Id.t option;
+        (* None when we are not connected to this point. *)
+    advertised_point : P2p_point.Id.t;
   }
 
   include PRINTABLE with type t := t
