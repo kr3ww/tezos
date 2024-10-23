@@ -34,7 +34,10 @@ use tezos_ethereum::block::BlockFees;
 use tezos_ethereum::transaction::TransactionHash;
 use tezos_evm_logging::{log, Level::*, Verbosity};
 use tezos_evm_runtime::runtime::Runtime;
-use tezos_evm_runtime::safe_storage::SafeStorage;
+use tezos_evm_runtime::{
+    relative_runtime::RelativeRuntime,
+    safe_storage::{SafeStorage, WORLD_STATE_PATH},
+};
 use tezos_smart_rollup::outbox::OutboxQueue;
 use tezos_smart_rollup_host::path::{Path, RefPath};
 use tick_model::estimate_remaining_ticks_for_transaction_execution;
@@ -231,8 +234,15 @@ fn next_bip_from_blueprints<Host: Runtime<true>>(
                     return Ok(BlueprintParsing::None);
                 }
             }
-            let gas_price = crate::gas_price::base_fee_per_gas(host, blueprint.timestamp);
-            crate::gas_price::store_new_base_fee_per_gas(host, gas_price, block_fees)?;
+            let mut host = RelativeRuntime {
+                root: &WORLD_STATE_PATH,
+                host,
+            };
+            let gas_price =
+                crate::gas_price::base_fee_per_gas(&host, blueprint.timestamp);
+            crate::gas_price::store_new_base_fee_per_gas(
+                &mut host, gas_price, block_fees,
+            )?;
 
             let bip = block_in_progress::BlockInProgress::from_blueprint(
                 blueprint,
@@ -370,23 +380,28 @@ fn promote_block<Host: Runtime<true>>(
     store_next_blueprint_number(safe_host.host, number.saturating_add(U256::one()))?;
     store_last_block_timestamp(safe_host.host, &current_timestamp)?;
 
-    let number = block_storage::read_current_number(safe_host.host)?;
-    let hash = block_storage::read_current_hash(safe_host.host)?;
+    let host: &mut Host = safe_host.host;
+    let mut relative_runtime = RelativeRuntime {
+        root: &WORLD_STATE_PATH,
+        host,
+    };
+    let number = block_storage::read_current_number(&relative_runtime)?;
+    let hash = block_storage::read_current_hash(&relative_runtime)?;
 
-    Event::BlueprintApplied { number, hash }.store(safe_host.host)?;
+    Event::BlueprintApplied { number, hash }.store(relative_runtime.host)?;
 
-    let written = outbox_queue.flush_queue(safe_host.host);
+    let written = outbox_queue.flush_queue(&mut relative_runtime);
     // Log to Info only if we flushed messages.
     let level = if written > 0 { Info } else { Debug };
     log!(
-        safe_host,
+        relative_runtime,
         level,
         "Flushed outbox queue messages ({} flushed)",
         written
     );
 
     if let ConfigurationMode::Sequencer { delayed_inbox, .. } = &mut config.mode {
-        clean_delayed_transactions(safe_host.host, delayed_inbox, delayed_txs)?;
+        clean_delayed_transactions(relative_runtime.host, delayed_inbox, delayed_txs)?;
     }
 
     Ok(())
@@ -408,12 +423,17 @@ pub fn produce<Host: Runtime<true>>(
     // in blocks is set to the pool address.
     let coinbase = sequencer_pool_address.unwrap_or_default();
 
+    let mut relative_host = RelativeRuntime {
+        root: &WORLD_STATE_PATH,
+        host,
+    };
+
     let (
         mut current_block_number,
         mut current_block_parent_hash,
         mut previous_receipts_root,
         mut previous_transactions_root,
-    ) = match block_storage::read_current(host) {
+    ) = match block_storage::read_current(&mut relative_host) {
         Ok(block) => (
             block.number + 1,
             block.hash,
@@ -427,9 +447,11 @@ pub fn produce<Host: Runtime<true>>(
     let mut tick_counter = TickCounter::new(0u64);
     let mut first_block_of_reboot = true;
 
-    let at_most_one_block = host.store_has(&AT_MOST_ONE_BLOCK)?.is_some();
+    let at_most_one_block = relative_host.host.store_has(&AT_MOST_ONE_BLOCK)?.is_some();
 
-    let mut safe_host = SafeStorage { host };
+    let mut safe_host = SafeStorage {
+        host: relative_host.host,
+    };
     let outbox_queue = OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX)?;
     let precompiles =
         precompiles::precompile_set::<SafeStorage<&mut Host>>(config.enable_fa_bridge);
