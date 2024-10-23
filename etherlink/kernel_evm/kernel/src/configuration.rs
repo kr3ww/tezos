@@ -13,7 +13,7 @@ use crate::{
 use evm_execution::read_ticketer;
 use tezos_crypto_rs::hash::ContractKt1Hash;
 use tezos_evm_logging::{log, Level::*};
-use tezos_evm_runtime::runtime::Runtime;
+use tezos_evm_runtime::{runtime::Runtime, safe_storage::SafeStorage};
 use tezos_smart_rollup_encoding::public_key::PublicKey;
 
 #[derive(Debug, Clone, Default)]
@@ -146,7 +146,9 @@ impl TezosContracts {
 fn fetch_tezos_contracts(host: &mut impl Runtime<true>) -> TezosContracts {
     // 1. Fetch the kernel's ticketer, returns `None` if it is badly
     //    encoded or absent.
-    let ticketer = read_ticketer(host);
+    let host = SafeStorage { host };
+    let ticketer = read_ticketer(&host);
+    let host = host.host;
     // 2. Fetch the kernel's administrator, returns `None` if it is badly
     //    encoded or absent.
     let admin = read_admin(host);
