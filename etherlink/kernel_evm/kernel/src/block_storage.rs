@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+use crate::Timestamp;
 use primitive_types::{H256, U256};
 use tezos_ethereum::block::L2Block;
 use tezos_ethereum::rlp_helpers::VersionedEncoding;
@@ -108,6 +109,11 @@ pub fn read_current(host: &mut impl Runtime) -> anyhow::Result<L2Block> {
     let bytes = &host.store_read_all(&block_path)?;
     let block_from_bytes = L2Block::from_bytes(bytes)?;
     Ok(block_from_bytes)
+}
+
+pub fn read_current_timestamp(host: &mut impl Runtime) -> anyhow::Result<Timestamp> {
+    let block = read_current(host)?;
+    Ok(block.timestamp)
 }
 
 pub fn garbage_collect_blocks(host: &mut impl Runtime) -> anyhow::Result<()> {
