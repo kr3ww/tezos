@@ -34,6 +34,12 @@ include
 
 include S.RAW_DATA with type t := t
 
+(** Sign using the BLS Augmented cryptographic scheme *)
+val sign_aug : ?watermark:watermark -> Bls12_381_signature.sk -> bytes -> t
+
+(** Sign a signature using the BLS Augmented cryptographic scheme *)
+val check_aug : ?watermark:watermark -> Public_key.t -> t -> bytes -> bool
+
 (** Module to access/expose the primitives of BLS12-381 *)
 module Primitive : sig
   module Fr : S.PRIME_FIELD with type t = Bls12_381.Fr.t
