@@ -330,9 +330,21 @@ let sign ?watermark sk msg =
   let msg =
     match watermark with None -> msg | Some prefix -> Bytes.cat prefix msg
   in
+  Bls12_381_signature.MinPk.Pop.sign sk msg
+
+let sign_aug ?watermark sk msg =
+  let msg =
+    match watermark with None -> msg | Some prefix -> Bytes.cat prefix msg
+  in
   Bls12_381_signature.MinPk.Aug.sign sk msg
 
 let check ?watermark pk signature msg =
+  let msg =
+    match watermark with None -> msg | Some prefix -> Bytes.cat prefix msg
+  in
+  Bls12_381_signature.MinPk.Pop.verify pk msg signature
+
+let check_aug ?watermark pk signature msg =
   let msg =
     match watermark with None -> msg | Some prefix -> Bytes.cat prefix msg
   in
