@@ -207,6 +207,8 @@ module MinPk : sig
         {{:https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-bls-signature-04#section-3.3.4}
         section 3.3.4}. *)
     val aggregate_verify : (pk * proof) list -> Bytes.t -> signature -> bool
+
+    val aggregate : pk list -> pk option
   end
 end
 

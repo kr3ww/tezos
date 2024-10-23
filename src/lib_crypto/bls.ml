@@ -394,3 +394,7 @@ module Primitive = struct
 
   let pairing_check = Bls12_381.Pairing.pairing_check
 end
+
+module Pop = struct
+  let aggregate_pks = Bls12_381_signature.MinPk.Pop.aggregate
+end

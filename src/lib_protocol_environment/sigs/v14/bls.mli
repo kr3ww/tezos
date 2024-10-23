@@ -38,3 +38,8 @@ module Primitive : sig
 
   val pairing_check : (G1.t * G2.t) list -> bool
 end
+
+module Pop : sig
+  val aggregate_pks :
+    (Public_key.t ) list -> Public_key.t option
+end

@@ -418,6 +418,15 @@ module MinPk = struct
             pks_with_pops
         in
         pop_checks && signature_check
+
+    let aggregate pks =
+      let pks_opts = List.map Bls12_381.G1.of_compressed_bytes_opt pks in
+      let pks_are_ok = List.for_all Option.is_some pks_opts in
+      if not pks_are_ok then None
+      else
+        let pks = List.map Option.get pks_opts in
+        let aggregated_pk = Bls12_381.G1.add_bulk pks in
+        Some (Bls12_381.G1.to_compressed_bytes aggregated_pk)
   end
 end
 
