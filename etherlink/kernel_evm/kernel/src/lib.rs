@@ -177,7 +177,7 @@ fn retrieve_chain_id(host: &mut impl Runtime<true>) -> Result<U256, Error> {
         }
     }
 }
-fn retrieve_block_fees(host: &mut impl Runtime<true>) -> Result<BlockFees, Error> {
+fn retrieve_block_fees(host: &mut impl Runtime<false>) -> Result<BlockFees, Error> {
     let minimum_base_fee_per_gas = read_minimum_base_fee_per_gas(host)
         .unwrap_or_else(|_| crate::fees::MINIMUM_BASE_FEE_PER_GAS.into());
 
@@ -439,7 +439,7 @@ mod tests {
         )
     }
 
-    fn set_balance<Host: Runtime<true>>(
+    fn set_balance<Host: Runtime<false>>(
         host: &mut Host,
         evm_account_storage: &mut EthereumAccountStorage,
         address: &H160,

@@ -162,7 +162,7 @@ impl<const IS_ABSOLUTE: bool> IndexableStorage<IS_ABSOLUTE> {
     }
 }
 
-impl IndexableStorage<true> {
+impl IndexableStorage<false> {
     pub fn store_index_trace(
         &self,
         host: &mut impl TraceRuntime,
@@ -176,7 +176,7 @@ impl IndexableStorage<true> {
 
     pub fn push_value_trace(
         &self,
-        host: &mut impl Runtime<true>,
+        host: &mut impl Runtime<false>,
         value: &[u8],
     ) -> Result<(), IndexableStorageError> {
         let new_index = self.get_length_and_increment(host)?;

@@ -46,18 +46,18 @@ impl<Host: Runtime<true>> InternalRuntime for SafeStorage<&mut Host> {
     }
 }
 
-impl<Host: Runtime<true>> ExtendedRuntime<true> for SafeStorage<&mut Host> {
+impl<Host: Runtime<true>> ExtendedRuntime<false> for SafeStorage<&mut Host> {
     #[inline(always)]
     fn store_get_hash(
         &mut self,
-        path: &impl Path<true>,
+        path: &impl Path<false>,
     ) -> Result<Vec<u8>, RuntimeError> {
         let path = safe_path(path)?;
         self.__internal_store_get_hash(&path)
     }
 }
 
-impl<Host: Runtime<true>> SdkRuntime<true> for SafeStorage<&mut Host> {
+impl<Host: Runtime<true>> SdkRuntime<false> for SafeStorage<&mut Host> {
     #[inline(always)]
     fn write_output(&mut self, from: &[u8]) -> Result<(), RuntimeError> {
         self.host.write_output(from)
@@ -74,7 +74,7 @@ impl<Host: Runtime<true>> SdkRuntime<true> for SafeStorage<&mut Host> {
     }
 
     #[inline(always)]
-    fn store_has<T: Path<true>>(
+    fn store_has<T: Path<false>>(
         &self,
         path: &T,
     ) -> Result<Option<ValueType>, RuntimeError> {
@@ -83,7 +83,7 @@ impl<Host: Runtime<true>> SdkRuntime<true> for SafeStorage<&mut Host> {
     }
 
     #[inline(always)]
-    fn store_read<T: Path<true>>(
+    fn store_read<T: Path<false>>(
         &self,
         path: &T,
         from_offset: usize,
@@ -94,7 +94,7 @@ impl<Host: Runtime<true>> SdkRuntime<true> for SafeStorage<&mut Host> {
     }
 
     #[inline(always)]
-    fn store_read_slice<T: Path<true>>(
+    fn store_read_slice<T: Path<false>>(
         &self,
         path: &T,
         from_offset: usize,
@@ -105,13 +105,13 @@ impl<Host: Runtime<true>> SdkRuntime<true> for SafeStorage<&mut Host> {
     }
 
     #[inline(always)]
-    fn store_read_all(&self, path: &impl Path<true>) -> Result<Vec<u8>, RuntimeError> {
+    fn store_read_all(&self, path: &impl Path<false>) -> Result<Vec<u8>, RuntimeError> {
         let path = safe_path(path)?;
         self.host.store_read_all(&path)
     }
 
     #[inline(always)]
-    fn store_write<T: Path<true>>(
+    fn store_write<T: Path<false>>(
         &mut self,
         path: &T,
         src: &[u8],
@@ -122,7 +122,7 @@ impl<Host: Runtime<true>> SdkRuntime<true> for SafeStorage<&mut Host> {
     }
 
     #[inline(always)]
-    fn store_write_all<T: Path<true>>(
+    fn store_write_all<T: Path<false>>(
         &mut self,
         path: &T,
         src: &[u8],
@@ -132,13 +132,13 @@ impl<Host: Runtime<true>> SdkRuntime<true> for SafeStorage<&mut Host> {
     }
 
     #[inline(always)]
-    fn store_delete<T: Path<true>>(&mut self, path: &T) -> Result<(), RuntimeError> {
+    fn store_delete<T: Path<false>>(&mut self, path: &T) -> Result<(), RuntimeError> {
         let path = safe_path(path)?;
         self.host.store_delete(&path)
     }
 
     #[inline(always)]
-    fn store_delete_value<T: Path<true>>(
+    fn store_delete_value<T: Path<false>>(
         &mut self,
         path: &T,
     ) -> Result<(), RuntimeError> {
@@ -147,7 +147,7 @@ impl<Host: Runtime<true>> SdkRuntime<true> for SafeStorage<&mut Host> {
     }
 
     #[inline(always)]
-    fn store_count_subkeys<T: Path<true>>(
+    fn store_count_subkeys<T: Path<false>>(
         &self,
         prefix: &T,
     ) -> Result<u64, RuntimeError> {
@@ -158,8 +158,8 @@ impl<Host: Runtime<true>> SdkRuntime<true> for SafeStorage<&mut Host> {
     #[inline(always)]
     fn store_move(
         &mut self,
-        from_path: &impl Path<true>,
-        to_path: &impl Path<true>,
+        from_path: &impl Path<false>,
+        to_path: &impl Path<false>,
     ) -> Result<(), RuntimeError> {
         let from_path = safe_path(from_path)?;
         let to_path = safe_path(to_path)?;
@@ -169,8 +169,8 @@ impl<Host: Runtime<true>> SdkRuntime<true> for SafeStorage<&mut Host> {
     #[inline(always)]
     fn store_copy(
         &mut self,
-        from_path: &impl Path<true>,
-        to_path: &impl Path<true>,
+        from_path: &impl Path<false>,
+        to_path: &impl Path<false>,
     ) -> Result<(), RuntimeError> {
         let from_path = safe_path(from_path)?;
         let to_path = safe_path(to_path)?;
@@ -187,7 +187,7 @@ impl<Host: Runtime<true>> SdkRuntime<true> for SafeStorage<&mut Host> {
     }
 
     #[inline(always)]
-    fn store_value_size(&self, path: &impl Path<true>) -> Result<usize, RuntimeError> {
+    fn store_value_size(&self, path: &impl Path<false>) -> Result<usize, RuntimeError> {
         let path = safe_path(path)?;
         self.host.store_value_size(&path)
     }

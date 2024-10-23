@@ -25,7 +25,7 @@ const ALPHA: F64 = softfloat::f64!(0.000_000_000_007);
 
 /// Register a completed block into the tick backlog
 pub fn register_block(
-    host: &mut impl Runtime<true>,
+    host: &mut impl Runtime<false>,
     bip: &BlockInProgress,
 ) -> anyhow::Result<()> {
     if bip.queue_length() > 0 {
@@ -41,7 +41,7 @@ pub fn register_block(
 
 /// Update the kernel-wide base fee per gas with a new value.
 pub fn store_new_base_fee_per_gas(
-    host: &mut impl Runtime<true>,
+    host: &mut impl Runtime<false>,
     gas_price: U256,
     constants: &mut BlockFees,
 ) -> anyhow::Result<()> {
@@ -51,7 +51,7 @@ pub fn store_new_base_fee_per_gas(
 }
 
 /// Retrieve *base fee per gas*, according to the current timestamp.
-pub fn base_fee_per_gas(host: &impl Runtime<true>, timestamp: Timestamp) -> U256 {
+pub fn base_fee_per_gas(host: &impl Runtime<false>, timestamp: Timestamp) -> U256 {
     let timestamp = timestamp.as_u64();
 
     let last_timestamp =
@@ -67,7 +67,7 @@ pub fn base_fee_per_gas(host: &impl Runtime<true>, timestamp: Timestamp) -> U256
 }
 
 fn backlog_with_time_elapsed(
-    host: &impl Runtime<true>,
+    host: &impl Runtime<false>,
     extra_ticks: u64,
     current_timestamp: u64,
     last_timestamp: u64,
@@ -83,7 +83,7 @@ fn backlog_with_time_elapsed(
 }
 
 fn update_tick_backlog(
-    host: &mut impl Runtime<true>,
+    host: &mut impl Runtime<false>,
     ticks_in_block: u64,
     timestamp: Timestamp,
 ) -> anyhow::Result<()> {
@@ -241,7 +241,7 @@ mod test {
         );
     }
 
-    fn load_gas_price(host: &mut impl Runtime<true>) -> (U256, U256) {
+    fn load_gas_price(host: &mut impl Runtime<false>) -> (U256, U256) {
         let bf = crate::retrieve_block_fees(host).unwrap();
 
         (bf.minimum_base_fee_per_gas(), bf.base_fee_per_gas())

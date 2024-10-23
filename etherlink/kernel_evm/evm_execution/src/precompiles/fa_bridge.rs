@@ -80,7 +80,7 @@ macro_rules! precompile_outcome_error {
 
 /// FA bridge precompile entrypoint.
 #[allow(unused)]
-pub fn fa_bridge_precompile<Host: Runtime<true>>(
+pub fn fa_bridge_precompile<Host: Runtime<false>>(
     handler: &mut EvmHandler<Host>,
     input: &[u8],
     context: &Context,
@@ -181,7 +181,7 @@ mod tests {
     };
 
     fn execute_precompile(
-        host: &mut impl Runtime<true>,
+        host: &mut impl Runtime<false>,
         evm_account_storage: &mut EthereumAccountStorage,
         caller: H160,
         value: Option<U256>,

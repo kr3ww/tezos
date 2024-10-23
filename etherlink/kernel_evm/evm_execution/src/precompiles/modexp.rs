@@ -75,7 +75,7 @@ fn modexp_mod_overflow_exit(reason: &'static str) -> PrecompileOutcome {
 // to be taken up by the next value
 const HEADER_LENGTH: usize = 96;
 
-pub fn modexp_precompile<Host: Runtime<true>>(
+pub fn modexp_precompile<Host: Runtime<false>>(
     handler: &mut EvmHandler<Host>,
     input: &[u8],
     _context: &Context,

@@ -167,7 +167,7 @@ impl FeeUpdates {
 
     pub fn apply(
         &self,
-        host: &mut impl Runtime<true>,
+        host: &mut impl Runtime<false>,
         accounts: &mut EthereumAccountStorage,
         caller: H160,
         sequencer_pool_address: Option<H160>,
@@ -513,7 +513,7 @@ mod tests {
     }
 
     fn get_balance(
-        host: &mut impl Runtime<true>,
+        host: &mut impl Runtime<false>,
         evm_account_storage: &mut EthereumAccountStorage,
         address: H160,
     ) -> U256 {
@@ -524,7 +524,7 @@ mod tests {
     }
 
     fn set_balance(
-        host: &mut impl Runtime<true>,
+        host: &mut impl Runtime<false>,
         evm_account_storage: &mut EthereumAccountStorage,
         address: H160,
         balance: U256,

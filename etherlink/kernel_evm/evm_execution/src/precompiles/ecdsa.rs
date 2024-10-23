@@ -52,7 +52,7 @@ fn erec_parse_inputs(input: &[u8]) -> ([u8; 32], [u8; 32], [u8; 64]) {
 }
 
 // Implementation of 0x01 ECDSA recover
-pub fn ecrecover_precompile<Host: Runtime<true>>(
+pub fn ecrecover_precompile<Host: Runtime<false>>(
     handler: &mut EvmHandler<Host>,
     input: &[u8],
     _context: &Context,

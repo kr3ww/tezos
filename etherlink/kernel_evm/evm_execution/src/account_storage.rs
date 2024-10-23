@@ -120,11 +120,11 @@ pub struct StorageEffect {
 /// an account. We don't currently require it, and so it's omitted.
 #[derive(Debug, PartialEq)]
 pub struct EthereumAccount {
-    path: OwnedPath<true>,
+    path: OwnedPath<false>,
 }
 
-impl From<OwnedPath<true>> for EthereumAccount {
-    fn from(path: OwnedPath<true>) -> Self {
+impl From<OwnedPath<false>> for EthereumAccount {
+    fn from(path: OwnedPath<false>) -> Self {
         Self { path }
     }
 }
@@ -195,7 +195,7 @@ impl EthereumAccount {
 
     /// Get the **nonce** for the Ethereum account. Default value is zero, so an account will
     /// _always_ have this **nonce**.
-    pub fn nonce(&self, host: &impl Runtime<true>) -> Result<u64, AccountStorageError> {
+    pub fn nonce(&self, host: &impl Runtime<false>) -> Result<u64, AccountStorageError> {
         let path = concat(&self.path, &NONCE_PATH)?;
         read_u64_le_default(host, &path, NONCE_DEFAULT_VALUE)
             .map_err(AccountStorageError::from)
@@ -206,7 +206,7 @@ impl EthereumAccount {
     /// integer.
     pub fn increment_nonce(
         &mut self,
-        host: &mut impl Runtime<true>,
+        host: &mut impl Runtime<false>,
     ) -> Result<(), AccountStorageError> {
         let path = concat(&self.path, &NONCE_PATH)?;
 
@@ -224,7 +224,7 @@ impl EthereumAccount {
 
     pub fn decrement_nonce(
         &mut self,
-        host: &mut impl Runtime<true>,
+        host: &mut impl Runtime<false>,
     ) -> Result<(), AccountStorageError> {
         let path = concat(&self.path, &NONCE_PATH)?;
 
@@ -240,7 +240,7 @@ impl EthereumAccount {
 
     pub fn set_nonce(
         &mut self,
-        host: &mut impl Runtime<true>,
+        host: &mut impl Runtime<false>,
         nonce: u64,
     ) -> Result<(), AccountStorageError> {
         let path = concat(&self.path, &NONCE_PATH)?;
@@ -254,7 +254,7 @@ impl EthereumAccount {
     /// Get the **balance** of an account in Wei held by the account.
     pub fn balance(
         &self,
-        host: &impl Runtime<true>,
+        host: &impl Runtime<false>,
     ) -> Result<U256, AccountStorageError> {
         let path = concat(&self.path, &BALANCE_PATH)?;
         read_u256_le_default(host, &path, BALANCE_DEFAULT_VALUE)
@@ -265,7 +265,7 @@ impl EthereumAccount {
     /// final amount exceeds the range of a a 256 bit unsigned integer.
     pub fn balance_add(
         &mut self,
-        host: &mut impl Runtime<true>,
+        host: &mut impl Runtime<false>,
         amount: U256,
     ) -> Result<(), AccountStorageError> {
         let path = concat(&self.path, &BALANCE_PATH)?;
@@ -289,7 +289,7 @@ impl EthereumAccount {
     /// ie the account held enough funds, the function returns `Ok(true)`.
     pub fn balance_remove(
         &mut self,
-        host: &mut impl Runtime<true>,
+        host: &mut impl Runtime<false>,
         amount: U256,
     ) -> Result<bool, AccountStorageError> {
         let path = concat(&self.path, &BALANCE_PATH)?;
@@ -311,7 +311,7 @@ impl EthereumAccount {
     /// Set the balance of an account to an amount in Wei
     pub fn set_balance(
         &mut self,
-        host: &mut impl Runtime<true>,
+        host: &mut impl Runtime<false>,
         new_balance: U256,
     ) -> Result<(), AccountStorageError> {
         let path = concat(&self.path, &BALANCE_PATH)?;
@@ -327,12 +327,15 @@ impl EthereumAccount {
     pub fn custom_path(
         &self,
         suffix: &impl Path<false>,
-    ) -> Result<OwnedPath<true>, AccountStorageError> {
+    ) -> Result<OwnedPath<false>, AccountStorageError> {
         concat(&self.path, suffix).map_err(AccountStorageError::from)
     }
 
     /// Get the path to an index in durable storage for an account.
-    fn storage_path(&self, index: &H256) -> Result<OwnedPath<true>, AccountStorageError> {
+    fn storage_path(
+        &self,
+        index: &H256,
+    ) -> Result<OwnedPath<false>, AccountStorageError> {
         let storage_path = concat(&self.path, &STORAGE_ROOT_PATH)?;
         let index_path = path_from_h256(index)?;
         concat(&storage_path, &index_path).map_err(AccountStorageError::from)
@@ -341,7 +344,7 @@ impl EthereumAccount {
     /// Clear the entire storage in durable storage for an account.
     pub fn clear_storage(
         &self,
-        host: &mut impl Runtime<true>,
+        host: &mut impl Runtime<false>,
     ) -> Result<(), AccountStorageError> {
         let storage_path = concat(&self.path, &STORAGE_ROOT_PATH)?;
         if host.store_has(&storage_path)?.is_some() {
@@ -354,7 +357,7 @@ impl EthereumAccount {
     /// Get the value stored in contract permanent storage at a given index for an account.
     pub fn get_storage(
         &self,
-        host: &impl Runtime<true>,
+        host: &impl Runtime<false>,
         index: &H256,
     ) -> Result<H256, AccountStorageError> {
         let path = self.storage_path(index)?;
@@ -367,7 +370,7 @@ impl EthereumAccount {
     /// non-default to default, et.c. This is for the purpose of calculating gas cost.
     pub fn set_storage_checked(
         &mut self,
-        host: &mut impl Runtime<true>,
+        host: &mut impl Runtime<false>,
         index: &H256,
         value: &H256,
     ) -> Result<StorageEffect, AccountStorageError> {
@@ -398,7 +401,7 @@ impl EthereumAccount {
     /// values being stored. This function does no tracking for the purpose of gas cost.
     pub fn set_storage(
         &mut self,
-        host: &mut impl Runtime<true>,
+        host: &mut impl Runtime<false>,
         index: &H256,
         value: &H256,
     ) -> Result<(), AccountStorageError> {
@@ -413,7 +416,7 @@ impl EthereumAccount {
     /// Find whether the account has any code associated with it.
     pub fn code_exists(
         &self,
-        host: &impl Runtime<true>,
+        host: &impl Runtime<false>,
     ) -> Result<bool, AccountStorageError> {
         let path = concat(&self.path, &CODE_HASH_PATH)?;
 
@@ -432,7 +435,7 @@ impl EthereumAccount {
     // to have all legacy contract uses the new code storage.
     pub fn code(
         &self,
-        host: &impl Runtime<true>,
+        host: &impl Runtime<false>,
     ) -> Result<Vec<u8>, AccountStorageError> {
         let path = concat(&self.path, &CODE_PATH)?;
 
@@ -453,7 +456,7 @@ impl EthereumAccount {
     /// stored when the code of a contract is set.
     pub fn code_hash(
         &self,
-        host: &impl Runtime<true>,
+        host: &impl Runtime<false>,
     ) -> Result<H256, AccountStorageError> {
         let path = concat(&self.path, &CODE_HASH_PATH)?;
         read_h256_be_default(host, &path, CODE_HASH_DEFAULT)
@@ -464,7 +467,7 @@ impl EthereumAccount {
     /// computed and stored when the code of a contract is set.
     pub fn code_size(
         &self,
-        host: &impl Runtime<true>,
+        host: &impl Runtime<false>,
     ) -> Result<U256, AccountStorageError> {
         let path = concat(&self.path, &CODE_PATH)?;
         // If we ever do the lazy migration of code for account
@@ -485,7 +488,7 @@ impl EthereumAccount {
     /// not before.
     pub fn set_code(
         &mut self,
-        host: &mut impl Runtime<true>,
+        host: &mut impl Runtime<false>,
         code: &[u8],
     ) -> Result<(), AccountStorageError> {
         if self.code_exists(host)? {
@@ -502,7 +505,7 @@ impl EthereumAccount {
     /// Delete all code associated with a contract. Also sets code length and size accordingly
     pub fn delete_code(
         &mut self,
-        host: &mut impl Runtime<true>,
+        host: &mut impl Runtime<false>,
     ) -> Result<(), AccountStorageError> {
         let code_hash_path = concat(&self.path, &CODE_HASH_PATH)?;
 
@@ -528,12 +531,12 @@ impl EthereumAccount {
 }
 
 /// The type of the storage API for accessing the Ethereum World State.
-pub type EthereumAccountStorage = Storage<true, EthereumAccount>;
+pub type EthereumAccountStorage = Storage<false, EthereumAccount>;
 
 /// Get the storage API for accessing the Ethereum World State and do transactions
 /// on it.
 pub fn init_account_storage() -> Result<EthereumAccountStorage, AccountStorageError> {
-    Storage::<true, EthereumAccount>::init(&EVM_ACCOUNTS_PATH)
+    Storage::<false, EthereumAccount>::init(&EVM_ACCOUNTS_PATH)
         .map_err(AccountStorageError::from)
 }
 

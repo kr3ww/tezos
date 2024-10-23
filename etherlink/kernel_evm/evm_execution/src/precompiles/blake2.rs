@@ -112,7 +112,7 @@ fn blake2f_output_for_wrong_input() -> EthereumError {
     })
 }
 
-fn blake2f_precompile_without_gas_draining<Host: Runtime<true>>(
+fn blake2f_precompile_without_gas_draining<Host: Runtime<false>>(
     handler: &mut EvmHandler<Host>,
     input: &[u8],
 ) -> Result<PrecompileOutcome, EthereumError> {
@@ -193,7 +193,7 @@ fn blake2f_precompile_without_gas_draining<Host: Runtime<true>>(
     })
 }
 
-pub fn blake2f_precompile<Host: Runtime<true>>(
+pub fn blake2f_precompile<Host: Runtime<false>>(
     handler: &mut EvmHandler<Host>,
     input: &[u8],
     _context: &Context,

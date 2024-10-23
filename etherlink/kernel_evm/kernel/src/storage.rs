@@ -181,14 +181,14 @@ const MAX_BLUEPRINT_LOOKAHEAD_IN_SECONDS: RefPath<true> =
 // Set by the node, contains the verbosity for the logs
 pub const VERBOSITY_PATH: RefPath<true> = RefPath::assert_from(b"/evm/logging_verbosity");
 
-pub fn receipt_path(receipt_hash: &TransactionHash) -> Result<OwnedPath<true>, Error> {
+pub fn receipt_path(receipt_hash: &TransactionHash) -> Result<OwnedPath<false>, Error> {
     let hash = hex::encode(receipt_hash);
     let raw_receipt_path: Vec<u8> = format!("/{}", &hash).into();
     let receipt_path = OwnedPath::try_from(raw_receipt_path)?;
     concat(&EVM_TRANSACTIONS_RECEIPTS, &receipt_path).map_err(Error::from)
 }
 
-pub fn object_path(object_hash: &TransactionHash) -> Result<OwnedPath<true>, Error> {
+pub fn object_path(object_hash: &TransactionHash) -> Result<OwnedPath<false>, Error> {
     let hash = hex::encode(object_hash);
     let raw_object_path: Vec<u8> = format!("/{}", &hash).into();
     let object_path = OwnedPath::try_from(raw_object_path)?;
@@ -208,7 +208,7 @@ pub fn store_simulation_result<Host: Runtime<true>, T: Decodable + Encodable>(
 // Never inlined when the kernel is compiled for benchmarks, to ensure the
 // function is visible in the profiling results.
 #[cfg_attr(feature = "benchmark", inline(never))]
-pub fn store_transaction_receipt<Host: Runtime<true>>(
+pub fn store_transaction_receipt<Host: Runtime<false>>(
     host: &mut Host,
     receipt: &TransactionReceipt,
 ) -> Result<u64, anyhow::Error> {
@@ -223,7 +223,7 @@ pub fn store_transaction_receipt<Host: Runtime<true>>(
 // Never inlined when the kernel is compiled for benchmarks, to ensure the
 // function is visible in the profiling results.
 #[cfg_attr(feature = "benchmark", inline(never))]
-pub fn store_transaction_object<Host: Runtime<true>>(
+pub fn store_transaction_object<Host: Runtime<false>>(
     host: &mut Host,
     object: &TransactionObject,
 ) -> Result<u64, anyhow::Error> {
@@ -459,42 +459,42 @@ pub fn read_chain_id<Host: Runtime<true>>(host: &Host) -> Result<U256, Error> {
     read_u256_le(host, &EVM_CHAIN_ID).map_err(Error::from)
 }
 
-pub fn store_base_fee_per_gas<Host: Runtime<true>>(
+pub fn store_base_fee_per_gas<Host: Runtime<false>>(
     host: &mut Host,
     base_fee_per_gas: U256,
 ) -> Result<(), Error> {
     write_u256_le(host, &EVM_BASE_FEE_PER_GAS, base_fee_per_gas).map_err(Error::from)
 }
 
-pub fn read_base_fee_per_gas<Host: Runtime<true>>(
+pub fn read_base_fee_per_gas<Host: Runtime<false>>(
     host: &mut Host,
 ) -> Result<U256, Error> {
     read_u256_le(host, &EVM_BASE_FEE_PER_GAS).map_err(Error::from)
 }
 
-pub fn read_minimum_base_fee_per_gas<Host: Runtime<true>>(
+pub fn read_minimum_base_fee_per_gas<Host: Runtime<false>>(
     host: &Host,
 ) -> Result<U256, Error> {
     read_u256_le(host, &EVM_MINIMUM_BASE_FEE_PER_GAS).map_err(Error::from)
 }
 
-pub fn read_tick_backlog(host: &impl Runtime<true>) -> Result<u64, Error> {
+pub fn read_tick_backlog(host: &impl Runtime<false>) -> Result<u64, Error> {
     read_u64_le(host, &TICK_BACKLOG_PATH).map_err(Error::from)
 }
 
 pub fn store_tick_backlog(
-    host: &mut impl Runtime<true>,
+    host: &mut impl Runtime<false>,
     value: u64,
 ) -> Result<(), Error> {
     write_u64_le(host, &TICK_BACKLOG_PATH, value).map_err(Error::from)
 }
 
-pub fn read_tick_backlog_timestamp(host: &impl Runtime<true>) -> Result<u64, Error> {
+pub fn read_tick_backlog_timestamp(host: &impl Runtime<false>) -> Result<u64, Error> {
     read_u64_le(host, &TICK_BACKLOG_TIMESTAMP_PATH).map_err(Error::from)
 }
 
 pub fn store_tick_backlog_timestamp(
-    host: &mut impl Runtime<true>,
+    host: &mut impl Runtime<false>,
     value: u64,
 ) -> Result<(), Error> {
     write_u64_le(host, &TICK_BACKLOG_TIMESTAMP_PATH, value)?;
@@ -502,7 +502,7 @@ pub fn store_tick_backlog_timestamp(
 }
 
 #[cfg(test)]
-pub fn store_minimum_base_fee_per_gas<Host: Runtime<true>>(
+pub fn store_minimum_base_fee_per_gas<Host: Runtime<false>>(
     host: &mut Host,
     price: U256,
 ) -> Result<(), Error> {
@@ -510,18 +510,18 @@ pub fn store_minimum_base_fee_per_gas<Host: Runtime<true>>(
 }
 
 pub fn store_da_fee(
-    host: &mut impl Runtime<true>,
+    host: &mut impl Runtime<false>,
     base_fee_per_gas: U256,
 ) -> Result<(), Error> {
     write_u256_le(host, &EVM_DA_FEE, base_fee_per_gas).map_err(Error::from)
 }
 
-pub fn read_da_fee(host: &impl Runtime<true>) -> Result<U256, Error> {
+pub fn read_da_fee(host: &impl Runtime<false>) -> Result<U256, Error> {
     read_u256_le(host, &EVM_DA_FEE).map_err(Error::from)
 }
 
 pub fn update_burned_fees(
-    host: &mut impl Runtime<true>,
+    host: &mut impl Runtime<false>,
     burned_fee: U256,
 ) -> Result<(), Error> {
     let path = &EVM_BURNED_FEES;
@@ -531,7 +531,7 @@ pub fn update_burned_fees(
 }
 
 #[cfg(test)]
-pub fn read_burned_fees(host: &mut impl Runtime<true>) -> U256 {
+pub fn read_burned_fees(host: &mut impl Runtime<false>) -> U256 {
     let path = &EVM_BURNED_FEES;
     read_u256_le(host, path).unwrap_or_else(|_| U256::zero())
 }
@@ -719,7 +719,7 @@ pub fn store_kernel_version<Host: Runtime<true>>(
 // Never inlined when the kernel is compiled for benchmarks, to ensure the
 // function is visible in the profiling results.
 #[cfg_attr(feature = "benchmark", inline(never))]
-pub fn store_block_in_progress<Host: Runtime<true>>(
+pub fn store_block_in_progress<Host: Runtime<false>>(
     host: &mut Host,
     bip: &BlockInProgress,
 ) -> anyhow::Result<()> {
@@ -739,7 +739,7 @@ pub fn store_block_in_progress<Host: Runtime<true>>(
 // Never inlined when the kernel is compiled for benchmarks, to ensure the
 // function is visible in the profiling results.
 #[cfg_attr(feature = "benchmark", inline(never))]
-pub fn read_block_in_progress<Host: Runtime<true>>(
+pub fn read_block_in_progress<Host: Runtime<false>>(
     host: &Host,
 ) -> anyhow::Result<Option<BlockInProgress>> {
     let path = OwnedPath::from(EVM_BLOCK_IN_PROGRESS);
@@ -762,7 +762,7 @@ pub fn read_block_in_progress<Host: Runtime<true>>(
     }
 }
 
-pub fn delete_block_in_progress<Host: Runtime<true>>(
+pub fn delete_block_in_progress<Host: Runtime<false>>(
     host: &mut Host,
 ) -> anyhow::Result<()> {
     host.store_delete(&EVM_BLOCK_IN_PROGRESS)
@@ -955,7 +955,7 @@ mod internal_for_tests {
     use tezos_ethereum::transaction::TransactionStatus;
 
     /// Reads status from the receipt in storage.
-    pub fn read_transaction_receipt_status<Host: Runtime<true>>(
+    pub fn read_transaction_receipt_status<Host: Runtime<false>>(
         host: &mut Host,
         tx_hash: &TransactionHash,
     ) -> Result<TransactionStatus, Error> {
@@ -964,7 +964,7 @@ mod internal_for_tests {
     }
 
     /// Reads a transaction receipt from storage.
-    pub fn read_transaction_receipt<Host: Runtime<true>>(
+    pub fn read_transaction_receipt<Host: Runtime<false>>(
         host: &mut Host,
         tx_hash: &TransactionHash,
     ) -> Result<TransactionReceipt, Error> {
