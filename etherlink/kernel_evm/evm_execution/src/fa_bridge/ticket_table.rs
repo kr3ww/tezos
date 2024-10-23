@@ -20,7 +20,7 @@ pub trait TicketTable {
     /// Increases ticket balance
     fn ticket_balance_add(
         &mut self,
-        host: &mut impl Runtime<true>,
+        host: &mut impl Runtime<false>,
         ticket_hash: &H256,
         address: &H160,
         amount: U256,
@@ -29,7 +29,7 @@ pub trait TicketTable {
     /// Decreases ticket balance
     fn ticket_balance_remove(
         &mut self,
-        host: &mut impl Runtime<true>,
+        host: &mut impl Runtime<false>,
         ticket_hash: &H256,
         address: &H160,
         amount: U256,
@@ -47,7 +47,7 @@ pub(crate) fn ticket_balance_path(
 impl TicketTable for EthereumAccount {
     fn ticket_balance_add(
         &mut self,
-        host: &mut impl Runtime<true>,
+        host: &mut impl Runtime<false>,
         ticket_hash: &H256,
         owner: &H160,
         amount: U256,
@@ -65,7 +65,7 @@ impl TicketTable for EthereumAccount {
 
     fn ticket_balance_remove(
         &mut self,
-        host: &mut impl Runtime<true>,
+        host: &mut impl Runtime<false>,
         ticket_hash: &H256,
         owner: &H160,
         amount: U256,

@@ -175,7 +175,7 @@ fn retrieve_chain_id(host: &mut impl Runtime<true>) -> Result<U256, Error> {
     }
 }
 
-fn retrieve_minimum_base_fee_per_gas<Host: Runtime<true>>(
+fn retrieve_minimum_base_fee_per_gas<Host: Runtime<false>>(
     host: &mut Host,
 ) -> Result<U256, Error> {
     match read_minimum_base_fee_per_gas(host) {
@@ -189,7 +189,7 @@ fn retrieve_minimum_base_fee_per_gas<Host: Runtime<true>>(
 }
 
 #[cfg(test)]
-fn retrieve_base_fee_per_gas<Host: Runtime<true>>(
+fn retrieve_base_fee_per_gas<Host: Runtime<false>>(
     host: &mut Host,
     minimum_base_fee_per_gas: U256,
 ) -> U256 {
@@ -206,7 +206,7 @@ fn retrieve_base_fee_per_gas<Host: Runtime<true>>(
     }
 }
 
-fn retrieve_da_fee<Host: Runtime<true>>(host: &mut Host) -> Result<U256, Error> {
+fn retrieve_da_fee<Host: Runtime<false>>(host: &mut Host) -> Result<U256, Error> {
     match read_da_fee(host) {
         Ok(da_fee) => Ok(da_fee),
         Err(_) => {
@@ -218,7 +218,7 @@ fn retrieve_da_fee<Host: Runtime<true>>(host: &mut Host) -> Result<U256, Error> 
 }
 
 #[cfg(test)]
-fn retrieve_block_fees<Host: Runtime<true>>(
+fn retrieve_block_fees<Host: Runtime<false>>(
     host: &mut Host,
 ) -> Result<tezos_ethereum::block::BlockFees, Error> {
     let minimum_base_fee_per_gas = retrieve_minimum_base_fee_per_gas(host)?;
@@ -461,7 +461,7 @@ mod tests {
         )
     }
 
-    fn set_balance<Host: Runtime<true>>(
+    fn set_balance<Host: Runtime<false>>(
         host: &mut Host,
         evm_account_storage: &mut EthereumAccountStorage,
         address: &H160,
