@@ -539,7 +539,7 @@ pub fn store_sequencer_pool_address(
 
 pub fn store_timestamp_path<Host: Runtime>(
     host: &mut Host,
-    path: &OwnedPath,
+    path: &impl Path,
     timestamp: &Timestamp,
 ) -> Result<(), Error> {
     host.store_write(path, &timestamp.i64().to_le_bytes(), 0)?;
@@ -595,13 +595,13 @@ pub fn store_last_info_per_level_timestamp<Host: Runtime>(
     host: &mut Host,
     timestamp: Timestamp,
 ) -> Result<(), Error> {
-    store_timestamp_path(host, &EVM_INFO_PER_LEVEL_TIMESTAMP.into(), &timestamp)?;
+    store_timestamp_path(host, &EVM_INFO_PER_LEVEL_TIMESTAMP, &timestamp)?;
     store_info_per_level_stats(host, timestamp)
 }
 
 pub fn read_timestamp_path<Host: Runtime>(
     host: &Host,
-    path: &OwnedPath,
+    path: &impl Path,
 ) -> Result<Timestamp, Error> {
     let mut buffer = [0u8; 8];
     store_read_slice(host, path, &mut buffer, 8)?;
@@ -612,7 +612,7 @@ pub fn read_timestamp_path<Host: Runtime>(
 pub fn read_last_info_per_level_timestamp<Host: Runtime>(
     host: &Host,
 ) -> Result<Timestamp, Error> {
-    read_timestamp_path(host, &EVM_INFO_PER_LEVEL_TIMESTAMP.into())
+    read_timestamp_path(host, &EVM_INFO_PER_LEVEL_TIMESTAMP)
 }
 
 pub fn read_admin<Host: Runtime>(host: &mut Host) -> Option<ContractKt1Hash> {
