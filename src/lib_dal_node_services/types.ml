@@ -180,6 +180,42 @@ module Message = struct
          (req "shard_proof" Cryptobox.shard_proof_encoding))
 end
 
+module Connection = struct
+  type t = {
+    peer_id : P2p_peer.Id.t;
+    point : P2p_point.Id.t;
+    advertised_port : int option;
+  }
+
+  module Cmp = struct
+    type nonrec t = t
+
+    let compare p1 p2 = P2p_peer.Id.compare p1.peer_id p2.peer_id
+  end
+
+  include Compare.Make (Cmp)
+  module Set = Set.Make (Cmp)
+  module Map = Map.Make (Cmp)
+
+  let encoding =
+    let open Data_encoding in
+    obj3
+      (req "peer_id" P2p_peer.Id.encoding)
+      (req "point" P2p_point.Id.encoding)
+      (req "advertised_port" (option int31))
+
+  let pp fmt {peer_id; point; advertised_port} =
+    Format.fprintf
+      fmt
+      "{peer_id=%a;@,point=%a;@,advertised_port=%a}"
+      P2p_peer.Id.pp
+      peer_id
+      P2p_point.Id.pp
+      point
+      (Format.pp_print_option Format.pp_print_int)
+      advertised_port
+end
+
 module Peer = struct
   type t = P2p_peer.Id.t
 
