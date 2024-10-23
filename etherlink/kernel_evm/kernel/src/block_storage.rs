@@ -36,7 +36,7 @@ mod path {
 
     /// Path to the block in the storage. The path to the block is
     /// indexed by its hash.
-    pub fn path(hash: H256) -> anyhow::Result<OwnedPath<true>> {
+    pub fn path(hash: H256) -> anyhow::Result<OwnedPath<false>> {
         let hash = hex::encode(hash);
         let raw_hash_path: Vec<u8> = format!("/{}", &hash).into();
         let hash_path = OwnedPath::try_from(raw_hash_path)?;
@@ -45,18 +45,18 @@ mod path {
 }
 
 fn store_current_number(
-    host: &mut impl Runtime<true>,
+    host: &mut impl Runtime<false>,
     number: U256,
 ) -> anyhow::Result<()> {
     Ok(write_u256_le(host, &path::CURRENT_NUMBER, number)?)
 }
 
-fn store_current_hash(host: &mut impl Runtime<true>, hash: H256) -> anyhow::Result<()> {
+fn store_current_hash(host: &mut impl Runtime<false>, hash: H256) -> anyhow::Result<()> {
     write_h256_be(host, &path::CURRENT_HASH, hash)
 }
 
 fn store_block(
-    host: &mut impl Runtime<true>,
+    host: &mut impl Runtime<false>,
     block: &L2Block,
     index_block: bool,
 ) -> anyhow::Result<()> {
@@ -72,7 +72,7 @@ fn store_block(
 }
 
 fn store_current_index_or_not(
-    host: &mut impl Runtime<true>,
+    host: &mut impl Runtime<false>,
     block: &L2Block,
     index_block: bool,
 ) -> anyhow::Result<()> {
@@ -92,28 +92,28 @@ fn store_current_index_or_not(
 }
 
 pub fn store_current(
-    host: &mut impl Runtime<true>,
+    host: &mut impl Runtime<false>,
     block: &L2Block,
 ) -> anyhow::Result<()> {
     store_current_index_or_not(host, block, true)
 }
 
 pub fn restore_current(
-    host: &mut impl Runtime<true>,
+    host: &mut impl Runtime<false>,
     block: &L2Block,
 ) -> anyhow::Result<()> {
     store_current_index_or_not(host, block, false)
 }
 
-pub fn read_current_number(host: &impl Runtime<true>) -> anyhow::Result<U256> {
+pub fn read_current_number(host: &impl Runtime<false>) -> anyhow::Result<U256> {
     Ok(read_u256_le(host, &path::CURRENT_NUMBER)?)
 }
 
-pub fn read_current_hash(host: &impl Runtime<true>) -> anyhow::Result<H256> {
+pub fn read_current_hash(host: &impl Runtime<false>) -> anyhow::Result<H256> {
     read_h256_be(host, &path::CURRENT_HASH)
 }
 
-pub fn read_current(host: &mut impl Runtime<true>) -> anyhow::Result<L2Block> {
+pub fn read_current(host: &mut impl Runtime<false>) -> anyhow::Result<L2Block> {
     let hash = read_current_hash(host)?;
     let block_path = path::path(hash)?;
     let bytes = &host.store_read_all(&block_path)?;
@@ -122,13 +122,13 @@ pub fn read_current(host: &mut impl Runtime<true>) -> anyhow::Result<L2Block> {
 }
 
 pub fn read_current_timestamp(
-    host: &mut impl Runtime<true>,
+    host: &mut impl Runtime<false>,
 ) -> anyhow::Result<Timestamp> {
     let block = read_current(host)?;
     Ok(block.timestamp)
 }
 
-pub fn garbage_collect_blocks(host: &mut impl Runtime<true>) -> anyhow::Result<()> {
+pub fn garbage_collect_blocks(host: &mut impl Runtime<false>) -> anyhow::Result<()> {
     log!(host, Debug, "Garbage collecting blocks.");
     if let Ok(block) = read_current(host) {
         // The kernel needs the current block to process the next one. Therefore
@@ -146,12 +146,12 @@ pub fn garbage_collect_blocks(host: &mut impl Runtime<true>) -> anyhow::Result<(
 pub mod internal_for_tests {
     use super::*;
 
-    pub fn init_blocks_index() -> anyhow::Result<IndexableStorage<true>> {
+    pub fn init_blocks_index() -> anyhow::Result<IndexableStorage<false>> {
         Ok(IndexableStorage::new(&path::INDEXES)?)
     }
 
     pub fn store_current_number(
-        host: &mut impl Runtime<true>,
+        host: &mut impl Runtime<false>,
         number: U256,
     ) -> anyhow::Result<()> {
         super::store_current_number(host, number)

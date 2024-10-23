@@ -59,7 +59,7 @@ const REENTRANCY_TESTER_BYTECODE: &[u8] =
 
 /// Create a smart contract in the storage with the mocked token code
 pub fn deploy_mock_wrapper(
-    host: &mut impl Runtime<true>,
+    host: &mut impl Runtime<false>,
     evm_account_storage: &mut EthereumAccountStorage,
     ticket: &FA2_1Ticket,
     caller: &H160,
@@ -102,7 +102,7 @@ pub fn deploy_mock_wrapper(
 
 /// Create a smart contract in the storage with the mocked token code
 pub fn deploy_reentrancy_tester(
-    host: &mut impl Runtime<true>,
+    host: &mut impl Runtime<false>,
     evm_account_storage: &mut EthereumAccountStorage,
     ticket: &FA2_1Ticket,
     caller: &H160,
@@ -149,7 +149,7 @@ pub fn deploy_reentrancy_tester(
 
 /// Execute FA deposit
 pub fn run_fa_deposit(
-    host: &mut impl Runtime<true>,
+    host: &mut impl Runtime<false>,
     evm_account_storage: &mut EthereumAccountStorage,
     deposit: &FaDeposit,
     caller: &H160,
@@ -198,7 +198,7 @@ pub fn dummy_fa_deposit(ticket: FA2_1Ticket, proxy: Option<H160>) -> FaDeposit {
 ///     }
 /// }
 pub fn get_storage_flag(
-    host: &impl Runtime<true>,
+    host: &impl Runtime<false>,
     evm_account_storage: &EthereumAccountStorage,
     proxy: H160,
 ) -> u32 {
@@ -232,7 +232,7 @@ pub fn dummy_block_constants() -> BlockConstants {
 
 /// Provision ticket balance for a specified account
 pub fn ticket_balance_add(
-    host: &mut impl Runtime<true>,
+    host: &mut impl Runtime<false>,
     evm_account_storage: &mut EthereumAccountStorage,
     ticket_hash: &H256,
     address: &H160,
@@ -248,7 +248,7 @@ pub fn ticket_balance_add(
 
 /// Get ticket balance for a specified account
 pub fn ticket_balance_get(
-    host: &impl Runtime<true>,
+    host: &impl Runtime<false>,
     evm_account_storage: &EthereumAccountStorage,
     ticket_hash: &H256,
     address: &H160,
@@ -266,7 +266,7 @@ pub fn ticket_balance_get(
 
 /// Get next withdrawal counter value
 pub fn withdrawal_counter_next(
-    host: &impl Runtime<true>,
+    host: &impl Runtime<false>,
     evm_account_storage: &EthereumAccountStorage,
 ) -> Option<U256> {
     let system = evm_account_storage
@@ -282,7 +282,7 @@ pub fn withdrawal_counter_next(
 
 /// Provision TEZ balance for a specified account
 pub fn set_balance(
-    host: &mut impl Runtime<true>,
+    host: &mut impl Runtime<false>,
     evm_account_storage: &mut EthereumAccountStorage,
     address: &H160,
     balance: U256,
@@ -381,7 +381,7 @@ pub fn dummy_fa_withdrawal(
 
 /// Execute FA withdrawal directly without going through the precompile
 pub fn fa_bridge_precompile_call_withdraw(
-    host: &mut impl Runtime<true>,
+    host: &mut impl Runtime<false>,
     evm_account_storage: &mut EthereumAccountStorage,
     withdrawal: FaWithdrawal,
     caller: H160,

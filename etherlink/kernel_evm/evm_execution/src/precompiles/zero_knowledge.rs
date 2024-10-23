@@ -60,7 +60,7 @@ fn read_point(input: &[u8], pos: usize) -> Result<bn::G1, EthereumError> {
     }
 }
 
-fn ecadd_precompile_without_gas_draining<Host: Runtime<true>>(
+fn ecadd_precompile_without_gas_draining<Host: Runtime<false>>(
     handler: &mut EvmHandler<Host>,
     input: &[u8],
 ) -> Result<PrecompileOutcome, EthereumError> {
@@ -103,7 +103,7 @@ fn ecadd_precompile_without_gas_draining<Host: Runtime<true>>(
     })
 }
 
-pub fn ecadd_precompile<Host: Runtime<true>>(
+pub fn ecadd_precompile<Host: Runtime<false>>(
     handler: &mut EvmHandler<Host>,
     input: &[u8],
     _context: &Context,
@@ -117,7 +117,7 @@ pub fn ecadd_precompile<Host: Runtime<true>>(
     )
 }
 
-fn ecmul_precompile_without_gas_draining<Host: Runtime<true>>(
+fn ecmul_precompile_without_gas_draining<Host: Runtime<false>>(
     handler: &mut EvmHandler<Host>,
     input: &[u8],
 ) -> Result<PrecompileOutcome, EthereumError> {
@@ -158,7 +158,7 @@ fn ecmul_precompile_without_gas_draining<Host: Runtime<true>>(
     })
 }
 
-pub fn ecmul_precompile<Host: Runtime<true>>(
+pub fn ecmul_precompile<Host: Runtime<false>>(
     handler: &mut EvmHandler<Host>,
     input: &[u8],
     _context: &Context,
@@ -172,7 +172,7 @@ pub fn ecmul_precompile<Host: Runtime<true>>(
     )
 }
 
-fn ecpairing_precompile_without_gas_draining<Host: Runtime<true>>(
+fn ecpairing_precompile_without_gas_draining<Host: Runtime<false>>(
     handler: &mut EvmHandler<Host>,
     input: &[u8],
 ) -> Result<PrecompileOutcome, EthereumError> {
@@ -281,7 +281,7 @@ fn ecpairing_precompile_without_gas_draining<Host: Runtime<true>>(
     })
 }
 
-pub fn ecpairing_precompile<Host: Runtime<true>>(
+pub fn ecpairing_precompile<Host: Runtime<false>>(
     handler: &mut EvmHandler<Host>,
     input: &[u8],
     _context: &Context,

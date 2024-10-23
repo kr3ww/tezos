@@ -92,7 +92,7 @@ fn prepare_message(
 }
 
 /// Implementation of Etherlink specific withdrawals precompiled contract.
-pub fn withdrawal_precompile<Host: Runtime<true>>(
+pub fn withdrawal_precompile<Host: Runtime<false>>(
     handler: &mut EvmHandler<Host>,
     input: &[u8],
     context: &Context,

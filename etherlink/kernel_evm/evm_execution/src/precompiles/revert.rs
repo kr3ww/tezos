@@ -12,7 +12,7 @@ use crate::{handler::EvmHandler, EthereumError};
 
 use super::PrecompileOutcome;
 
-pub fn revert_precompile<Host: Runtime<true>>(
+pub fn revert_precompile<Host: Runtime<false>>(
     _handler: &mut EvmHandler<Host>,
     _input: &[u8],
     _context: &Context,

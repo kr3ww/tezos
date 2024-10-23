@@ -286,7 +286,7 @@ impl BlockInProgress {
         self.delayed_txs.push(hash);
     }
 
-    pub fn register_valid_transaction<Host: Runtime<true>>(
+    pub fn register_valid_transaction<Host: Runtime<false>>(
         &mut self,
         transaction: &Transaction,
         object_info: TransactionObjectInfo,
@@ -347,9 +347,9 @@ impl BlockInProgress {
         self.add_ticks(tick_model::ticks_of_invalid_transaction(tx_data_size));
     }
 
-    fn safe_store_get_hash<Host: Runtime<true>>(
+    fn safe_store_get_hash<Host: Runtime<false>>(
         host: &mut Host,
-        path: &RefPath<true>,
+        path: &RefPath<false>,
     ) -> Result<Vec<u8>, anyhow::Error> {
         match host.store_get_hash(path) {
             Ok(hash) => Ok(hash),
@@ -364,7 +364,7 @@ impl BlockInProgress {
 
     fn receipts_root(
         &self,
-        host: &mut impl Runtime<true>,
+        host: &mut impl Runtime<false>,
         previous_receipts_root: Vec<u8>,
     ) -> anyhow::Result<Vec<u8>> {
         if self.valid_txs.is_empty() {
@@ -389,7 +389,7 @@ impl BlockInProgress {
 
     fn transactions_root(
         &self,
-        host: &mut impl Runtime<true>,
+        host: &mut impl Runtime<false>,
         previous_transactions_root: Vec<u8>,
     ) -> anyhow::Result<Vec<u8>> {
         if self.valid_txs.is_empty() {
@@ -411,7 +411,7 @@ impl BlockInProgress {
     }
 
     #[cfg_attr(feature = "benchmark", inline(never))]
-    pub fn finalize_and_store<Host: Runtime<true>>(
+    pub fn finalize_and_store<Host: Runtime<false>>(
         self,
         host: &mut Host,
         block_constants: &BlockConstants,
