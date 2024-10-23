@@ -210,10 +210,17 @@ struct
       match Ctxt.evm_node_endpoint with
       | Some evm_node_endpoint ->
           let methods = List.map send_raw_transaction_method messages in
+          (*    let formatted_messages = 
+    Format.asprintf "%a" 
+      (Format.pp_print_list Format.pp_print_text) methods 
+  in
+  let*! () =Lwt_io.printf "Messages2: %s\n@." formatted_messages in*)
+
+          let*! () = Lwt_io.printf "Keep_alive: %b\n@." Ctxt.keep_alive in
 
           let* response =
             call_service
-              ~keep_alive:Ctxt.keep_alive
+              ~keep_alive:true
               ~base:evm_node_endpoint
               (Services.dispatch_service ~path:Resto.Path.root)
               ()

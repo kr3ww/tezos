@@ -113,6 +113,11 @@ end) : Services_backend_sig.Backend = struct
          by the rollup node) used to track the message's injection in the batcher.
          We do not wish to follow the message's inclusion, and thus, ignore
          the resulted ids. *)
+      let formatted_messages = 
+    Format.asprintf "%a" 
+      (Format.pp_print_list Format.pp_print_text) messages 
+  in
+  let*! () =Lwt_io.printf "Messages: %s\n@." formatted_messages in
       let* _answer =
         call_service
           ~keep_alive:Base.keep_alive

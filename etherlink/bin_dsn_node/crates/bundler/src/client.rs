@@ -98,10 +98,12 @@ impl BundlerClient {
                             tokio::spawn(async move {
                                 // Use the cloned `Arc<Self>` inside the async task
                                 println!("Starting to bundle raw transactions.");
-                                if let Ok(hash) = self_clone.bundle_raw_transactions(a_batch).await {
+
+
+                                if let Ok(bundled_hash) = self_clone.bundle_raw_transactions(a_batch).await {
                                     for sender in senders {
-                                        if let Err(_) = sender.send(hash) {
-                                            println!("Failed to send result {:?} back through oneshot channel.", hash);
+                                        if let Err(_) = sender.send(bundled_hash) {
+                                            println!("Failed to send result {:?} back through oneshot channel.", bundled_hash);
                                         }
                                     }
                                 } else {
@@ -135,8 +137,9 @@ impl BundlerClient {
             .send((raw_transaction.to_vec(), sender))
             .expect("Sending tx to queue failed");
 
+        let res = receiver.await;
         // Wait for the result
-        Ok(receiver.await.expect("Batch processor dropped"))
+        Ok(res.expect("Batch processor dropped"))
     }
 
     pub async fn bundle_raw_transactions(

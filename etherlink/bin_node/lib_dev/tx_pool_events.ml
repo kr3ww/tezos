@@ -76,9 +76,10 @@ module Event = struct
     declare_1
       ~section
       ~name:"tx_pool_transaction_injection_failed"
-      ~msg:"Injection of transactions failed"
+      ~msg:"Injection of transactions failed : {trace}"
       ~level:Error
       ("trace", trace_encoding)
+      ~pp1:Error_monad.pp_print_trace
 
   let connection_lost =
     declare_0
