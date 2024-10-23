@@ -191,7 +191,7 @@ module DNS = struct
     let* output = list ~name_filter:domain ~zone () in
     (* Example of output
        NAME                               TYPE  TTL  DATA
-       saroupille.nl-dal.saroupille.com.  A     300  35.187.31.38
+       user.nl-dal.domain.com.  A     300  35.187.31.38
     *)
     match String.split_on_char '\n' (String.trim output) with
     | [_header; line] -> (
