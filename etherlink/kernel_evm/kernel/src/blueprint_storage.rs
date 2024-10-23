@@ -21,8 +21,8 @@ use rlp::{Decodable, DecoderError, Encodable};
 use sha3::{Digest, Keccak256};
 use tezos_ethereum::rlp_helpers;
 use tezos_ethereum::tx_common::EthereumTransactionCommon;
-use tezos_evm_logging::{log, Level::*};
-use tezos_evm_runtime::runtime::Runtime;
+use tezos_evm_logging::{log, Level::*, Verbosity};
+use tezos_evm_runtime::{runtime::Runtime, safe_storage::SafeStorage};
 use tezos_smart_rollup::types::Timestamp;
 use tezos_smart_rollup_core::MAX_INPUT_MESSAGE_SIZE;
 use tezos_smart_rollup_host::path::*;
@@ -309,7 +309,8 @@ fn parse_and_validate_blueprint<Host: Runtime<true>>(
     match rlp::decode::<BlueprintWithDelayedHashes>(bytes) {
         Err(e) => Ok((BlueprintValidity::DecoderError(e), bytes.len())),
         Ok(blueprint_with_hashes) => {
-            let head = block_storage::read_current(host);
+            let mut host = SafeStorage { host };
+            let head = block_storage::read_current(&mut host);
             let (head_hash, head_timestamp) = match head {
                 Ok(block) => (block.hash, block.timestamp),
                 Err(_) => (GENESIS_PARENT_HASH, Timestamp::from(0)),
@@ -340,7 +341,8 @@ fn parse_and_validate_blueprint<Host: Runtime<true>>(
             // timestamps.
             #[cfg(not(feature = "benchmark"))]
             {
-                let last_seen_l1_timestamp = read_last_info_per_level_timestamp(host)?;
+                let last_seen_l1_timestamp =
+                    read_last_info_per_level_timestamp(host.host)?;
                 let accepted_bound = Timestamp::from(
                     last_seen_l1_timestamp
                         .i64()
@@ -363,7 +365,7 @@ fn parse_and_validate_blueprint<Host: Runtime<true>>(
 
             // Fetch delayed transactions
             fetch_delayed_txs(
-                host,
+                host.host,
                 blueprint_with_hashes,
                 delayed_inbox,
                 current_blueprint_size,
