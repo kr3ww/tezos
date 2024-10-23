@@ -25,7 +25,7 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-let get_onboard_counter ctxt = 
+let get_onboard_counter ctxt =
   Storage.Onboard_counter.get ctxt
 
 let increment_onboard_counter ctxt =

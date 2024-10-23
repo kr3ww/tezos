@@ -397,7 +397,7 @@ and _ manager_operation =
       nb_ops : int;
     }
       -> Kind.zk_rollup_origination manager_operation
-  | Zk_rollup_publish : { 
+  | Zk_rollup_publish : {
       zk_rollup : Zk_rollup_repr.t;
       ops : (Zk_rollup_operation_repr.t * Zk_rollup_ticket_repr.t option) list;
     }

@@ -410,8 +410,10 @@ val transfer :
   tzresult
   Lwt.t
 
-(** Calls {!Injection.prepare_manager_operation}
-    with {!Alpha_context.Increment_onboard_counter} as operation. *)
+(** Calls {!Injection.inject_manager_operation}
+    with {!Annotated_manager_operation.Single_manager}
+    of an Alpha_context.increment_onboard_counter operation
+    as contents. *)
 val increment_onboard_counter :
   #Protocol_client_context.full ->
   chain:Shell_services.chain ->
@@ -428,8 +430,10 @@ val increment_onboard_counter :
   unit ->
   Kind.increment_onboard_counter Kind.manager Injection.result tzresult Lwt.t
 
-(** Calls {!Injection.prepare_manager_operation}
-  with {!Alpha_context.Increment_onboard_counter} as operation. *)
+(** Calls {!Injection.inject_manager_operation}
+    with {!Annotated_manager_operation.Single_manager}
+    of an Alpha_context.get_onboard_counter operation
+    as contents. *)
 val get_onboard_counter :
   #Protocol_client_context.full ->
   chain:Shell_services.chain ->

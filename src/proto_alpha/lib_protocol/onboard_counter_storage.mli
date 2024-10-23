@@ -23,7 +23,9 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+(** This module supplies methods for operating on the 'Onboard Counter' data structure.
+None require input other than the context. *)
+
 val get_onboard_counter : Raw_context.t -> Z.t tzresult Lwt.t
 
 val increment_onboard_counter : Raw_context.t -> Raw_context.t tzresult Lwt.t
-    
