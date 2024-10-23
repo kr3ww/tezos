@@ -729,21 +729,28 @@ module Conflict_map = struct
         (fun conflict_map op ->
           match find_manager op with
           | Some manager ->
-              Signature.Public_key_hash.Map.remove manager conflict_map
+              Environment.Signature.Public_key_hash.Map.remove
+                manager
+                conflict_map
           | None -> (* Non-manager operation: ignore it. *) conflict_map)
         conflict_map
         replacements
     in
     match find_manager new_operation with
     | Some manager ->
-        Signature.Public_key_hash.Map.add manager new_operation conflict_map
+        Environment.Signature.Public_key_hash.Map.add
+          manager
+          new_operation
+          conflict_map
     | None -> (* Non-manager operation: ignore it. *) conflict_map
 
   let fee_needed_to_replace_by_fee config ~candidate_op ~conflict_map =
     match find_manager candidate_op with
     | None -> (* Non-manager operation. *) None
     | Some manager -> (
-        match Signature.Public_key_hash.Map.find manager conflict_map with
+        match
+          Environment.Signature.Public_key_hash.Map.find manager conflict_map
+        with
         | None ->
             (* This can only happen when the pre-existing conflicting
                operation is a [Drain_delegate], which cannot be replaced by a

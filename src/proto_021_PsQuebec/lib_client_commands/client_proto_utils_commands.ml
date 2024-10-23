@@ -24,6 +24,7 @@
 (*****************************************************************************)
 
 open Client_proto_utils
+open Protocol_client_context
 
 let group = {Tezos_clic.name = "utilities"; title = "Utility Commands"}
 
@@ -94,7 +95,9 @@ let commands () =
             ()
         in
         let* signature = sign_message cctxt ~src_sk ~block ~message in
-        let*! () = cctxt#message "Signature: %a" Signature.pp signature in
+        let*! () =
+          cctxt#message "Signature: %a" Tezos_crypto.Signature.pp signature
+        in
         return_unit);
     command
       ~group

@@ -26,6 +26,7 @@
 open Protocol
 open Alpha_context
 open Apply_results
+open Protocol_client_context
 
 type 'kind preapply_result =
   Operation_hash.t * 'kind operation * 'kind operation_metadata

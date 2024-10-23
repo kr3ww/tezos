@@ -25,6 +25,7 @@
 (*****************************************************************************)
 
 open Protocol
+open Protocol_client_context
 open Alpha_context
 open Apply_results
 open Apply_operation_result
@@ -1066,7 +1067,7 @@ let pp_contents_and_result :
            Account: %a@,\
            Balance updates:@,\
           \  %a@]"
-          Signature.Ed25519.Public_key_hash.pp
+          Tezos_crypto.Signature.Ed25519.Public_key_hash.pp
           id
           pp_balance_updates
           bus

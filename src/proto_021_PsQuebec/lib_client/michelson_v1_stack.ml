@@ -26,6 +26,7 @@
 open Tezos_micheline
 open Protocol
 open Alpha_context
+open Protocol_client_context
 
 type localized_node = {
   parser_loc : Micheline_parser.location option;

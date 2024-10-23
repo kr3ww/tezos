@@ -30,8 +30,8 @@ open Alpha_context
 open Client_proto_context
 open Client_proto_contracts
 open Client_proto_rollups
-open Client_keys
 open Client_proto_args
+open Protocol_client_context
 
 let get_timelock_filename path prefix enc obj =
   let add_path r n = r ^ "/" ^ n in
@@ -564,8 +564,8 @@ let commands_ro () =
             let*! () = cctxt#message "none" in
             return_unit
         | Some delegate ->
-            let* mn = Public_key_hash.rev_find cctxt delegate in
-            let* m = Public_key_hash.to_source delegate in
+            let* mn = Client_keys.Public_key_hash.rev_find cctxt delegate in
+            let* m = Client_keys.Public_key_hash.to_source delegate in
             let*! () =
               cctxt#message
                 "%s (%s)"
@@ -1077,9 +1077,9 @@ let commands_network network () =
         command
           ~group
           ~desc:"Register and activate an Alphanet/Zeronet faucet account."
-          (args2 (Secret_key.force_switch ()) encrypted_switch)
+          (args2 (Client_keys.Secret_key.force_switch ()) encrypted_switch)
           (prefixes ["activate"; "account"]
-          @@ Secret_key.fresh_alias_param @@ prefixes ["with"]
+          @@ Client_keys.Secret_key.fresh_alias_param @@ prefixes ["with"]
           @@ Client_proto_args.json_encoded_param
                ~name:"activation_key"
                ~desc:
@@ -1089,7 +1089,7 @@ let commands_network network () =
           @@ stop)
           (fun (force, encrypted) name activation_key cctxt ->
             let open Lwt_result_syntax in
-            let* name = Secret_key.of_fresh cctxt force name in
+            let* name = Client_keys.Secret_key.of_fresh cctxt force name in
             let* _res =
               activate_account
                 cctxt
@@ -1110,7 +1110,7 @@ let commands_network network () =
           ~desc:"Activate a fundraiser account."
           (args1 dry_run_switch)
           (prefixes ["activate"; "fundraiser"; "account"]
-          @@ Public_key_hash.alias_param @@ prefixes ["with"]
+          @@ Client_keys.Public_key_hash.alias_param @@ prefixes ["with"]
           @@ param
                ~name:"code"
                (Tezos_clic.parameter (fun (cctxt : #Client_context.full) code ->
@@ -1153,7 +1153,7 @@ let commands_rw () =
       (prefixes ["set"; "delegate"; "for"]
       @@ Contract_alias.destination_param ~name:"src" ~desc:"source contract"
       @@ prefix "to"
-      @@ Public_key_hash.source_param
+      @@ Client_keys.Public_key_hash.source_param
            ~name:"dlgt"
            ~desc:"new delegate of the contract"
       @@ stop)
@@ -1978,7 +1978,7 @@ let commands_rw () =
       (prefix "stake"
       @@ tez_param ~name:"qty" ~desc:"amount staked from source"
       @@ prefix "for"
-      @@ Public_key_hash.source_param
+      @@ Client_keys.Public_key_hash.source_param
            ~name:"src"
            ~desc:"name of the source contract"
       @@ stop)
@@ -2054,7 +2054,7 @@ let commands_rw () =
            ~name:"qty"
            ~desc:"amount to unstake from source"
       @@ prefix "for"
-      @@ Public_key_hash.source_param
+      @@ Client_keys.Public_key_hash.source_param
            ~name:"src"
            ~desc:"name of the source contract"
       @@ stop)
@@ -2124,7 +2124,7 @@ let commands_rw () =
          successor_level_arg)
       (prefixes ["finalize"; "unstake"]
       @@ prefix "for"
-      @@ Public_key_hash.source_param
+      @@ Client_keys.Public_key_hash.source_param
            ~name:"src"
            ~desc:"name of the source contract"
       @@ stop)
@@ -2191,7 +2191,9 @@ let commands_rw () =
          replace_by_fees_arg
          successor_level_arg)
       (prefixes ["set"; "delegate"; "parameters"; "for"]
-      @@ Public_key_hash.source_param ~name:"src" ~desc:"name of the delegate"
+      @@ Client_keys.Public_key_hash.source_param
+           ~name:"src"
+           ~desc:"name of the delegate"
       @@ stop)
       (fun ( limit_of_staking_over_baking_millionth_opt,
              edge_of_baking_over_staking_billionth_opt,
@@ -2293,7 +2295,9 @@ let commands_rw () =
       ~desc:"Register the public key hash as a delegate."
       (args4 fee_arg dry_run_switch verbose_signing_switch fee_parameter_args)
       (prefixes ["register"; "key"]
-      @@ Public_key_hash.source_param ~name:"mgr" ~desc:"the delegate key"
+      @@ Client_keys.Public_key_hash.source_param
+           ~name:"mgr"
+           ~desc:"the delegate key"
       @@ prefixes ["as"; "delegate"]
       @@ stop)
       (fun (fee, dry_run, verbose_signing, fee_parameter) src_pkh cctxt ->
@@ -2327,9 +2331,13 @@ let commands_rw () =
       ~desc:"Register the public key hash as a delegate."
       (args4 fee_arg dry_run_switch verbose_signing_switch fee_parameter_args)
       (prefixes ["register"; "key"]
-      @@ Public_key_hash.source_param ~name:"mgr" ~desc:"the delegate key"
+      @@ Client_keys.Public_key_hash.source_param
+           ~name:"mgr"
+           ~desc:"the delegate key"
       @@ prefixes ["as"; "delegate"; "with"; "consensus"; "key"]
-      @@ Public_key.source_param ~name:"key" ~desc:"the consensus key"
+      @@ Client_keys.Public_key.source_param
+           ~name:"key"
+           ~desc:"the consensus key"
       @@ stop)
       (fun (fee, dry_run, verbose_signing, fee_parameter)
            src_pkh
@@ -2371,9 +2379,13 @@ let commands_rw () =
       ~desc:"Update the consensus key of a delegate."
       (args4 fee_arg dry_run_switch verbose_signing_switch fee_parameter_args)
       (prefixes ["set"; "consensus"; "key"; "for"]
-      @@ Public_key_hash.source_param ~name:"mgr" ~desc:"the delegate key"
+      @@ Client_keys.Public_key_hash.source_param
+           ~name:"mgr"
+           ~desc:"the delegate key"
       @@ prefixes ["to"]
-      @@ Public_key.source_param ~name:"key" ~desc:"the consensus key"
+      @@ Client_keys.Public_key.source_param
+           ~name:"key"
+           ~desc:"the consensus key"
       @@ stop)
       (fun (fee, dry_run, verbose_signing, fee_parameter)
            delegate_pkh
@@ -2408,9 +2420,13 @@ let commands_rw () =
       ~desc:"Drain all funds from a delegate."
       (args2 dry_run_switch verbose_signing_switch)
       (prefixes ["drain"; "delegate"]
-      @@ Public_key_hash.source_param ~name:"mgr" ~desc:"the delegate key"
+      @@ Client_keys.Public_key_hash.source_param
+           ~name:"mgr"
+           ~desc:"the delegate key"
       @@ prefixes ["to"]
-      @@ Public_key_hash.source_param ~name:"dest" ~desc:"the consensus key"
+      @@ Client_keys.Public_key_hash.source_param
+           ~name:"dest"
+           ~desc:"the consensus key"
       @@ stop)
       (fun (dry_run, verbose_signing) delegate_pkh consensus_pkh cctxt ->
         let open Lwt_result_syntax in
@@ -2436,11 +2452,15 @@ let commands_rw () =
       ~desc:"Drain all funds from a delegate."
       (args2 dry_run_switch verbose_signing_switch)
       (prefixes ["drain"; "delegate"]
-      @@ Public_key_hash.source_param ~name:"mgr" ~desc:"the delegate key"
+      @@ Client_keys.Public_key_hash.source_param
+           ~name:"mgr"
+           ~desc:"the delegate key"
       @@ prefixes ["to"]
-      @@ Public_key_hash.source_param ~name:"dest" ~desc:"the destination key"
+      @@ Client_keys.Public_key_hash.source_param
+           ~name:"dest"
+           ~desc:"the destination key"
       @@ prefixes ["with"]
-      @@ Public_key_hash.source_param
+      @@ Client_keys.Public_key_hash.source_param
            ~name:"consensus_key"
            ~desc:"the consensus key"
       @@ stop)
@@ -2900,7 +2920,7 @@ let commands_rw () =
       @@ prefix "by"
       @@ non_negative_z_param ~name:"amount" ~desc:"amount of increase in bytes"
       @@ prefixes ["bytes"; "from"]
-      @@ Public_key_hash.source_param
+      @@ Client_keys.Public_key_hash.source_param
            ~name:"payer"
            ~desc:"payer of the storage increase"
       @@ stop)

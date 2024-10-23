@@ -94,7 +94,8 @@ let mine ~proof_of_work_threshold shell builder =
           Alpha_context.Block_header.
             {
               shell;
-              protocol_data = {contents = block_0; signature = Signature.zero};
+              protocol_data =
+                {contents = block_0; signature = Environment.Signature.zero};
             }
       in
       let block_hash = Block_header.hash_raw block_header in

@@ -26,7 +26,6 @@
 
 open Protocol
 open Alpha_context
-open Protocol_client_context
 
 val entrypoint_parameter : (Entrypoint.t, full) Tezos_clic.parameter
 
