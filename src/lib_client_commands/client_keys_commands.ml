@@ -34,13 +34,15 @@ let group =
 let algo_param () =
   let open Lwt_result_syntax in
   Tezos_clic.parameter
-    ~autocomplete:(fun _ -> return ["ed25519"; "secp256k1"; "p256"; "bls"])
+    ~autocomplete:(fun _ ->
+      return ["ed25519"; "secp256k1"; "p256"; "bls"; "bls_pop"])
     (fun _ name ->
       match name with
       | "ed25519" -> return Signature.Ed25519
       | "secp256k1" -> return Signature.Secp256k1
       | "p256" -> return Signature.P256
       | "bls" -> return Signature.Bls
+      | "bls_pop" -> return Signature.Bls_pop
       | name ->
           failwith
             "Unknown signature algorithm (%s). Available: 'ed25519', \
@@ -52,7 +54,7 @@ let sig_algo_arg =
     ~doc:"use custom signature algorithm"
     ~long:"sig"
     ~short:'s'
-    ~placeholder:"ed25519|secp256k1|p256|bls"
+    ~placeholder:"ed25519|secp256k1|p256|bls|bls_pop"
     ~default:"ed25519"
     (algo_param ())
 

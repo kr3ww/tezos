@@ -877,7 +877,7 @@ module V0 = Make (struct
         Tezos_crypto.Signature.Public_key_hash.t -> Public_key_hash.t tzresult =
       let open Result_syntax in
       function
-      | Bls _ ->
+      | Bls _ | Bls_pop _ ->
           tzfail (Exn (Failure "BLS public key hash not supported by V0"))
       | Ed25519 k -> return (Ed25519 k : Public_key_hash.t)
       | Secp256k1 k -> return (Secp256k1 k : Public_key_hash.t)
@@ -888,6 +888,8 @@ module V0 = Make (struct
       let open Result_syntax in
       function
       | Bls _ -> tzfail (Exn (Failure "BLS public key not supported by V0"))
+      | Bls_pop _ ->
+          tzfail (Exn (Failure "BLS POP public key not supported by V0"))
       | Ed25519 k -> return (Ed25519 k : Public_key.t)
       | Secp256k1 k -> return (Secp256k1 k : Public_key.t)
       | P256 k -> return (P256 k : Public_key.t)
@@ -896,6 +898,8 @@ module V0 = Make (struct
       let open Result_syntax in
       function
       | Bls _ -> tzfail (Exn (Failure "BLS signature not supported by V0"))
+      | Bls_pop _ ->
+          tzfail (Exn (Failure "BLS POP signature not supported by V0"))
       | Ed25519 k -> return (Ed25519 k : t)
       | Secp256k1 k -> return (Secp256k1 k : t)
       | P256 k -> return (P256 k : t)
@@ -913,6 +917,8 @@ module V1 = Make (struct
         Tezos_crypto.Signature.Public_key_hash.t -> Public_key_hash.t tzresult =
       let open Result_syntax in
       function
+      | Bls_pop _ ->
+          tzfail (Exn (Failure "BLS POP public key hash not supported by V1"))
       | Bls k -> return (Bls k : Public_key_hash.t)
       | Ed25519 k -> return (Ed25519 k : Public_key_hash.t)
       | Secp256k1 k -> return (Secp256k1 k : Public_key_hash.t)
@@ -923,6 +929,8 @@ module V1 = Make (struct
       let open Result_syntax in
       function
       | Bls k -> return (Bls k : Public_key.t)
+      | Bls_pop _ ->
+          tzfail (Exn (Failure "BLS POP public key not supported by V1"))
       | Ed25519 k -> return (Ed25519 k : Public_key.t)
       | Secp256k1 k -> return (Secp256k1 k : Public_key.t)
       | P256 k -> return (P256 k : Public_key.t)
@@ -931,6 +939,8 @@ module V1 = Make (struct
       let open Result_syntax in
       function
       | Bls k -> return (Bls k : t)
+      | Bls_pop _ ->
+          tzfail (Exn (Failure "BLS POP signature not supported by V1"))
       | Ed25519 k -> return (Ed25519 k : t)
       | Secp256k1 k -> return (Secp256k1 k : t)
       | P256 k -> return (P256 k : t)

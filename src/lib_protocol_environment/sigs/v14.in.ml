@@ -87,6 +87,8 @@ module type T = sig
 
   module Bls : [%sig "v14/bls.mli"]
 
+  module Bls_pop : [%sig "v14/bls_pop.mli"]
+
   module Ed25519 : [%sig "v14/ed25519.mli"]
 
   module Secp256k1 : [%sig "v14/secp256k1.mli"]

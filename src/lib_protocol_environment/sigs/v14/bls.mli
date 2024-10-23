@@ -41,5 +41,5 @@ end
 
 module Pop : sig
   val aggregate_pks :
-    (Public_key.t ) list -> Public_key.t option
+    Public_key.t list -> Public_key.t option
 end

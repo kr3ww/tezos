@@ -384,6 +384,8 @@ module Prefix = struct
 
   let bls12_381_public_key_hash = "\006\161\166" (* tz4(36) *)
 
+  let bls12_381_pop_public_key_hash = "\006\161\169" (* tz5(36) *)
+
   let smart_rollup_address = "\006\124\117" (* sr1(36) *)
 
   (* 16 *)
@@ -451,14 +453,27 @@ module Prefix = struct
   (* 96 *)
   let bls12_381_signature = "\040\171\064\207" (* BLsig(142) *)
 
+  (* 96 *)
+  let bls12_381_pop_signature = "\009\054\155\082\153" (* BLsig(143) *)
+
   (* 48 *)
   let bls12_381_public_key = "\006\149\135\204" (* BLpk(76) *)
+
+  (* 48 *)
+  let bls12_381_pop_public_key = "\001\125\224\254\251" (* BLppk(77) *)
 
   (* 32 *)
   let bls12_381_secret_key = "\003\150\192\040" (* BLsk(54) *)
 
+  (* 32 *)
+  let bls12_381_pop_secret_key = "\208\035\037\024" (* BLpsk(55) *)
+
   (* 56 *)
   let bls12_381_encrypted_secret_key = "\002\005\030\053\025" (* BLesk(88) *)
+
+  (* 56 *)
+  let bls12_381_pop_encrypted_secret_key =
+    "\117\049\070\179\236" (* BLpesk(89) *)
 
   (* 48 *)
   let slot_header = "\002\116\180" (* sh(74) *)

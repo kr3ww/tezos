@@ -616,7 +616,7 @@ let signature_size_of_algo : Signature.algo -> int = function
   | Ed25519 -> Signature.Ed25519.size
   | Secp256k1 -> Signature.Secp256k1.size
   | P256 -> Signature.P256.size
-  | Bls ->
+  | Bls | Bls_pop ->
       (* BLS signatures in operations are encoded with 2 extra bytes: a [ff]
          prefix and a tag [03]. *)
       Signature.Bls.size + 2
@@ -1503,6 +1503,7 @@ let inject_manager_operation cctxt ~chain ~block ?successor_level ?branch
     | Secp256k1 _ -> Secp256k1
     | P256 _ -> P256
     | Bls _ -> Bls
+    | Bls_pop _ -> Bls_pop
   in
   match key with
   | None when not (has_reveal operations) -> (

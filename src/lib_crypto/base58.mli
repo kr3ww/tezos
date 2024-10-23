@@ -55,6 +55,8 @@ module Prefix : sig
 
   val bls12_381_public_key_hash : string
 
+  val bls12_381_pop_public_key_hash : string
+
   val smart_rollup_address : string
 
   val smart_rollup_commitment : string
@@ -95,6 +97,8 @@ module Prefix : sig
 
   val bls12_381_encrypted_secret_key : string
 
+  val bls12_381_pop_encrypted_secret_key : string
+
   val secp256k1_encrypted_scalar : string
 
   val generic_signature : string
@@ -116,6 +120,12 @@ module Prefix : sig
   val bls12_381_public_key : string
 
   val bls12_381_secret_key : string
+
+  val bls12_381_pop_signature : string
+
+  val bls12_381_pop_public_key : string
+
+  val bls12_381_pop_secret_key : string
 
   val slot_header : string
 end
