@@ -759,12 +759,16 @@ module Consensus = struct
             dal.attestation)
         dal_content
     in
+    let pk =
+      match consensus_key.consensus_pk with
+      | Bls pk -> (
+          match Bls.Pop.aggregate_pks [pk] with
+          | Some pk -> (Bls pk : public_key)
+          | None -> assert false)
+      | pk -> pk
+    in
     let*? () =
-      if check_signature then
-        Operation.check_signature
-          consensus_key.consensus_pk
-          vi.chain_id
-          operation
+      if check_signature then Operation.check_signature pk vi.chain_id operation
       else ok_unit
     in
     return voting_power
