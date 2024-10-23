@@ -11,6 +11,7 @@ use tezos_evm_logging::{
 };
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_indexable_storage::IndexableStorage;
+use tezos_smart_rollup::types::Timestamp;
 use tezos_smart_rollup_host::path::concat;
 use tezos_smart_rollup_host::path::OwnedPath;
 use tezos_smart_rollup_host::path::RefPath;
@@ -108,6 +109,11 @@ pub fn read_current(host: &mut impl Runtime) -> anyhow::Result<L2Block> {
     let bytes = &host.store_read_all(&block_path)?;
     let block_from_bytes = L2Block::from_bytes(bytes)?;
     Ok(block_from_bytes)
+}
+
+pub fn read_current_timestamp(host: &mut impl Runtime) -> anyhow::Result<Timestamp> {
+    let block = read_current(host)?;
+    Ok(block.timestamp)
 }
 
 pub fn garbage_collect_blocks(host: &mut impl Runtime) -> anyhow::Result<()> {

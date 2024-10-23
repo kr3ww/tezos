@@ -10,7 +10,8 @@ use crate::apply::{
 };
 use crate::block_storage;
 use crate::blueprint_storage::{
-    drop_blueprint, read_next_blueprint, store_next_blueprint_number,
+    drop_blueprint, read_next_blueprint, store_last_block_timestamp,
+    store_next_blueprint_number,
 };
 use crate::configuration::ConfigurationMode;
 use crate::configuration::Limits;
@@ -392,6 +393,7 @@ fn promote_block<Host: Runtime>(
     config: &mut Configuration,
     delayed_txs: Vec<TransactionHash>,
 ) -> anyhow::Result<()> {
+    let current_timestamp = block_storage::read_current_timestamp(safe_host)?;
     if block_in_progress {
         storage::delete_block_in_progress(safe_host)?;
     }
@@ -399,6 +401,7 @@ fn promote_block<Host: Runtime>(
     safe_host.promote_trace()?;
     drop_blueprint(safe_host.host, number)?;
     store_next_blueprint_number(safe_host.host, number.saturating_add(U256::one()))?;
+    store_last_block_timestamp(safe_host.host, &current_timestamp)?;
 
     let number = block_storage::read_current_number(safe_host.host)?;
     let hash = block_storage::read_current_hash(safe_host.host)?;
@@ -627,6 +630,7 @@ mod tests {
     use super::*;
     use crate::block_storage;
     use crate::blueprint::Blueprint;
+    use crate::blueprint_storage::read_last_block_timestamp;
     use crate::blueprint_storage::store_inbox_blueprint;
     use crate::blueprint_storage::store_inbox_blueprint_by_number;
     use crate::fees::DA_FEE_PER_BYTE;
@@ -636,7 +640,6 @@ mod tests {
     use crate::inbox::TransactionContent::Ethereum;
     use crate::inbox::TransactionContent::EthereumDelayed;
     use crate::storage::read_block_in_progress;
-    use crate::storage::read_last_info_per_level_timestamp;
     use crate::storage::{read_transaction_receipt, read_transaction_receipt_status};
     use crate::{retrieve_block_fees, retrieve_chain_id};
     use evm_execution::account_storage::{
@@ -1291,8 +1294,7 @@ mod tests {
     }
 
     fn first_block<MockHost: Runtime>(host: &mut MockHost) -> BlockConstants {
-        let timestamp =
-            read_last_info_per_level_timestamp(host).unwrap_or(Timestamp::from(0));
+        let timestamp = read_last_block_timestamp(host).unwrap_or(Timestamp::from(0));
         let timestamp = U256::from(timestamp.as_u64());
         let chain_id = retrieve_chain_id(host);
         let block_fees = retrieve_block_fees(host);
