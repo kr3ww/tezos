@@ -96,12 +96,57 @@ module View = struct
 
   (* From this view we will be able to extract observables. *)
   type data = {
-    connection_started : Ptime.t option;
-    connection_ended : Ptime.t option;
+    connection_started : Time.System.t option;
+    connection_ended : Time.System.t option;
     advertisement_counter : int;
     known_valid : bool;
     advertisers : Types.Peer.Set.t;
   }
+
+  let peer_set_encoding =
+    let open Data_encoding in
+    conv
+      Types.Peer.Set.elements
+      Types.Peer.Set.of_list
+      (list Types.Peer.encoding)
+
+  let data_encoding =
+    let open Data_encoding in
+    conv
+      (fun {
+             connection_started;
+             connection_ended;
+             advertisement_counter;
+             known_valid;
+             advertisers;
+           } ->
+        ( connection_started,
+          connection_ended,
+          advertisement_counter,
+          known_valid,
+          advertisers ))
+      (fun ( connection_started,
+             connection_ended,
+             advertisement_counter,
+             known_valid,
+             advertisers ) ->
+        {
+          connection_started;
+          connection_ended;
+          advertisement_counter;
+          known_valid;
+          advertisers;
+        })
+      (obj5
+         (req "connection_started" (option Time.System.encoding))
+         (req "connection_ended" (option Time.System.encoding))
+         (req "advertisement_counter" int31)
+         (req "known_valid" bool)
+         (req "advertisers" peer_set_encoding))
+
+  let encoding =
+    let open Data_encoding in
+    list (obj2 (req "peer" Types.Peer.encoding) (req "value" data_encoding))
 
   (* Using an LRU ensures this view will be bounded. *)
   type t = {advertised : data LRU.t}
@@ -164,7 +209,15 @@ module View = struct
           {record with connection_ended = Some (Ptime_clock.now ())}
     in
     LRU.replace t.advertised peer record
+
+  let view = create ()
+
+  let get () =
+    (* Sadly the [LRU] does not export a lazy iterator. *)
+    LRU.fold (fun peer data list -> (peer, data) :: list) view.advertised []
 end
+
+let view = View.view
 
 let peer_of_connection p2p_layer conn =
   let open Types.P2P.Metadata.Connection in
@@ -196,7 +249,7 @@ let peer_of_connection p2p_layer conn =
     outbound to avoid possible love bombing attacks. The Rust version also
     implements a way to mitigate this risk, but not the Go implementation.
 *)
-let new_connections_handler view gs_worker p2p_layer peer_id conn =
+let new_connections_handler gs_worker p2p_layer peer_id conn =
   let P2p_connection.Info.{id_point = addr, port_opt; _} =
     P2p.connection_info p2p_layer conn
   in
@@ -227,8 +280,7 @@ let new_connections_handler view gs_worker p2p_layer peer_id conn =
 
 (** This handler forwards information about P2P disconnections to the Gossipsub
     worker. *)
-let disconnections_handler view_state gs_worker peer_id =
-  let open GS.Introspection in
+let disconnections_handler gs_worker peer_id =
   (* When this callback is called, we only have the [peer_id] and not
      the [maybe_reachable_point].
 
@@ -240,11 +292,11 @@ let disconnections_handler view_state gs_worker peer_id =
 
      Last option does not have the good complexity but is simple enough.
   *)
-  let view = Worker.state gs_worker in
-  let {connections; _} = view in
+  let state = Worker.state gs_worker in
+  let GS.Introspection.{connections; _} = state in
   (* Complexity is wrong, but the number of connections should not be
      too large, so it should be ok in practice. *)
-  let bindings = Connections.bindings connections in
+  let bindings = GS.Introspection.Connections.bindings connections in
   let value =
     List.find_opt
       (fun (peer, _) -> P2p_peer.Id.equal peer.Types.Peer.peer_id peer_id)
@@ -253,7 +305,7 @@ let disconnections_handler view_state gs_worker peer_id =
   match value with
   | None -> (* Something is off, we should log something probably. *) ()
   | Some (peer, _) ->
-      View.on_disconnection view_state peer ;
+      View.on_disconnection view peer ;
       Worker.(Disconnection {peer} |> p2p_input gs_worker)
 
 let try_connect ?expected_peer_id p2p_layer point =
@@ -281,7 +333,7 @@ let try_connect ?expected_peer_id p2p_layer point =
 (** This handler pops and processes the items put by the worker in the p2p
     output stream. The out messages are sent to the corresponding peers and the
     directives to the P2P layer to connect or disconnect peers are handled. *)
-let gs_worker_p2p_output_handler view gs_worker p2p_layer =
+let gs_worker_p2p_output_handler gs_worker p2p_layer =
   let open Lwt_syntax in
   (* only log sending of GS control messages  *)
   let log_sending_message = function
@@ -405,18 +457,15 @@ let app_messages_handler gs_worker ~app_messages_callback =
 
 let activate gs_worker p2p_layer ~app_messages_callback =
   (* Register a handler to notify new P2P connections to GS. *)
-  let view = View.create () in
   let () =
-    new_connections_handler view gs_worker p2p_layer
+    new_connections_handler gs_worker p2p_layer
     |> P2p.on_new_connection p2p_layer
   in
   (* Register a handler to notify P2P disconnections to GS. *)
-  let () =
-    disconnections_handler view gs_worker |> P2p.on_disconnection p2p_layer
-  in
+  let () = disconnections_handler gs_worker |> P2p.on_disconnection p2p_layer in
   Lwt.join
     [
-      gs_worker_p2p_output_handler view gs_worker p2p_layer;
+      gs_worker_p2p_output_handler gs_worker p2p_layer;
       transport_layer_inputs_handler view gs_worker p2p_layer;
       app_messages_handler gs_worker ~app_messages_callback;
     ]

@@ -42,3 +42,17 @@ val activate :
   app_messages_callback:
     (Types.Message.t -> Types.Message_id.t -> unit tzresult Lwt.t) ->
   unit Lwt.t
+
+module View : sig
+  type data = {
+    connection_started : Ptime.t option;
+    connection_ended : Ptime.t option;
+    advertisement_counter : int;
+    known_valid : bool;
+    advertisers : Types.Peer.Set.t;
+  }
+
+  val encoding : (Types.Peer.t * data) list Data_encoding.t
+
+  val get : unit -> (Types.Peer.t * data) list
+end
