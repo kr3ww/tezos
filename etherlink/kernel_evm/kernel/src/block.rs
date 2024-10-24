@@ -454,6 +454,11 @@ pub fn produce<Host: Runtime<true>>(
     // in blocks is set to the pool address.
     let coinbase = sequencer_pool_address.unwrap_or_default();
 
+    let mut tick_counter = TickCounter::new(0u64);
+    let mut first_block_of_reboot = true;
+
+    let at_most_one_block = host.store_has(&AT_MOST_ONE_BLOCK)?.is_some();
+
     let mut relative_host = RelativeRuntime {
         root: &WORLD_STATE_PATH,
         host,
@@ -478,10 +483,6 @@ pub fn produce<Host: Runtime<true>>(
     };
     let mut evm_account_storage =
         init_account_storage().context("Failed to initialize EVM account storage")?;
-    let mut tick_counter = TickCounter::new(0u64);
-    let mut first_block_of_reboot = true;
-
-    let at_most_one_block = relative_host.host.store_has(&AT_MOST_ONE_BLOCK)?.is_some();
 
     let mut safe_host = SafeStorage {
         root: WORLD_STATE_PATH,
