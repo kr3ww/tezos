@@ -22,7 +22,7 @@ pub enum ConfigConversionError {
     #[error("Invalid reveal path: {0}")]
     PathError(PathError),
     #[error("Unable to convert set for {0} to reveal")]
-    SetToReveal(OwnedPath),
+    SetToReveal(OwnedPath<true>),
 }
 
 pub fn reveal_instr_hex(

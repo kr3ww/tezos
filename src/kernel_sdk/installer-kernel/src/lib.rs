@@ -33,11 +33,11 @@ use tezos_smart_rollup_installer_config::binary::{
 };
 
 // Path of currently running kernel.
-const KERNEL_BOOT_PATH: RefPath = RefPath::assert_from(b"/kernel/boot.wasm");
+const KERNEL_BOOT_PATH: RefPath<true> = RefPath::assert_from(b"/kernel/boot.wasm");
 
 // Installer kernel will copy to this path before execution of config.
 // This is done in order avoid rewriting kernel during config execution.
-const AUXILIARY_CONFIG_INTERPRETATION_PATH: RefPath =
+const AUXILIARY_CONFIG_INTERPRETATION_PATH: RefPath<true> =
     RefPath::assert_from(b"/__installer_kernel/auxiliary/kernel/boot.wasm");
 
 /// Installer.
@@ -72,7 +72,7 @@ fn panic(_info: &PanicInfo) -> ! {
 // TODO: provide a concrete example (see https://gitlab.com/tezos/tezos/-/issues/5855)
 pub fn install_kernel(
     host: &mut impl Runtime,
-    config_interpretation_path: RefPath,
+    config_interpretation_path: RefPath<true>,
 ) -> Result<(), &'static str> {
     if let Ok(config_program_size) =
         read_config_program_size(host, &config_interpretation_path)

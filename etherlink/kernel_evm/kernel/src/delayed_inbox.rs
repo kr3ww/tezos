@@ -24,14 +24,14 @@ use tezos_storage::read_u16_le_default;
 
 pub struct DelayedInbox(LinkedList<Hash, DelayedInboxItem>);
 
-pub const DELAYED_INBOX_PATH: RefPath = RefPath::assert_from(b"/evm/delayed-inbox");
+pub const DELAYED_INBOX_PATH: RefPath<true> = RefPath::assert_from(b"/evm/delayed-inbox");
 
 // Maximum number of transaction included in a blueprint when
 // forcing timed-out transactions from the delayed inbox.
 pub const DEFAULT_MAX_DELAYED_INBOX_BLUEPRINT_LENGTH: u16 = 1000;
 
 // Path to override the default value.
-pub const MAX_DELAYED_INBOX_BLUEPRINT_LENGTH_PATH: RefPath =
+pub const MAX_DELAYED_INBOX_BLUEPRINT_LENGTH_PATH: RefPath<true> =
     RefPath::assert_from(b"/evm/max_delayed_inbox_blueprint_length");
 
 // Tag that indicates the delayed transaction is a eth transaction.

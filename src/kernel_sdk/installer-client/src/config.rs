@@ -24,10 +24,10 @@ pub enum ConfigurationError {
 }
 
 // Path that we write the kernel to, before upgrading.
-const PREPARE_KERNEL_PATH: RefPath = RefPath::assert_from(b"/installer/kernel/boot.wasm");
+const PREPARE_KERNEL_PATH: RefPath<true> = RefPath::assert_from(b"/installer/kernel/boot.wasm");
 
 // Path of currently running kernel.
-const KERNEL_BOOT_PATH: RefPath = RefPath::assert_from(b"/kernel/boot.wasm");
+const KERNEL_BOOT_PATH: RefPath<true> = RefPath::assert_from(b"/kernel/boot.wasm");
 
 pub fn create_installer_config(
     root_hash: PreimageHash,

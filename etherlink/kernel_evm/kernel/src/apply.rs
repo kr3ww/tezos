@@ -498,10 +498,10 @@ fn apply_fa_deposit<Host: Runtime>(
     }))
 }
 
-pub const WITHDRAWAL_OUTBOX_QUEUE: RefPath =
+pub const WITHDRAWAL_OUTBOX_QUEUE: RefPath<true> =
     RefPath::assert_from(b"/evm/world_state/__outbox_queue");
 
-pub const WITHDRAWAL_OUTBOX_QUEUE_META: RefPath =
+pub const WITHDRAWAL_OUTBOX_QUEUE_META: RefPath<true> =
     RefPath::assert_from(b"/evm/world_state/__outbox_queue/meta");
 
 pub struct ExecutionInfo {
@@ -528,7 +528,7 @@ impl<T> From<Option<T>> for ExecutionResult<T> {
 #[allow(clippy::too_many_arguments)]
 pub fn handle_transaction_result<Host: Runtime>(
     host: &mut Host,
-    outbox_queue: &OutboxQueue<'_, impl Path>,
+    outbox_queue: &OutboxQueue<'_, impl Path<true>>,
     block_constants: &BlockConstants,
     transaction: &Transaction,
     index: u32,
@@ -588,7 +588,7 @@ pub fn handle_transaction_result<Host: Runtime>(
 #[allow(clippy::too_many_arguments)]
 pub fn apply_transaction<Host: Runtime>(
     host: &mut Host,
-    outbox_queue: &OutboxQueue<'_, impl Path>,
+    outbox_queue: &OutboxQueue<'_, impl Path<true>>,
     block_constants: &BlockConstants,
     precompiles: &PrecompileBTreeMap<Host>,
     transaction: &Transaction,

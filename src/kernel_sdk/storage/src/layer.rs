@@ -20,8 +20,8 @@ use core::marker::PhantomData;
 use tezos_smart_rollup_host::path::{concat, OwnedPath, Path};
 use tezos_smart_rollup_host::runtime::{Runtime, RuntimeError, ValueType};
 
-pub(crate) struct Layer<T: From<OwnedPath>> {
-    pub(crate) path: OwnedPath,
+pub(crate) struct Layer<T: From<OwnedPath<true>>> {
+    pub(crate) path: OwnedPath<true>,
     phantom: PhantomData<T>,
 }
 
@@ -31,7 +31,7 @@ fn has_subtree_res(v: Result<Option<ValueType>, RuntimeError>) -> bool {
     matches!(v, Ok(Some(Subtree | ValueWithSubtree)))
 }
 
-impl<T: From<OwnedPath>> Layer<T> {
+impl<T: From<OwnedPath<true>>> Layer<T> {
     /// Create layer for the path given.
     ///
     /// Create a new layer object with all account data stored under path given, ie,
@@ -39,7 +39,7 @@ impl<T: From<OwnedPath>> Layer<T> {
     /// contain all data for account with id "alpha".
     ///
     /// This function is used solely for creating the bottom layer of the storage.
-    pub(crate) fn with_path(name: &impl Path) -> Self {
+    pub(crate) fn with_path(name: &impl Path<true>) -> Self {
         Self {
             path: OwnedPath::from(name),
             phantom: PhantomData,
@@ -57,7 +57,7 @@ impl<T: From<OwnedPath>> Layer<T> {
     pub(crate) fn force_make_copy(
         &self,
         host: &mut impl Runtime,
-        name: &impl Path,
+        name: &impl Path<true>,
     ) -> Result<Self, StorageError> {
         let copy = Self {
             path: OwnedPath::from(name),
@@ -101,7 +101,7 @@ impl<T: From<OwnedPath>> Layer<T> {
     pub(crate) fn create_new(
         &mut self,
         host: &impl Runtime,
-        id: &impl Path,
+        id: &impl Path<false>,
     ) -> Result<Option<T>, StorageError> {
         let account_path = concat(&self.path, id)?;
 
@@ -119,7 +119,7 @@ impl<T: From<OwnedPath>> Layer<T> {
     pub(crate) fn get(
         &self,
         host: &impl Runtime,
-        id: &impl Path,
+        id: &impl Path<false>,
     ) -> Result<Option<T>, StorageError> {
         let account_path = concat(&self.path, id)?;
 
@@ -137,7 +137,7 @@ impl<T: From<OwnedPath>> Layer<T> {
     pub(crate) fn get_or_create(
         &self,
         _host: &impl Runtime,
-        id: &impl Path,
+        id: &impl Path<false>,
     ) -> Result<T, StorageError> {
         // We could get rid of the host parameter, but in the future, it would be nice
         // if we had the option of interacting with storage when creating an object.
@@ -152,7 +152,7 @@ impl<T: From<OwnedPath>> Layer<T> {
     pub(crate) fn delete(
         &mut self,
         host: &mut impl Runtime,
-        id: &impl Path,
+        id: &impl Path<false>,
     ) -> Result<(), StorageError> {
         let account_path = concat(&self.path, id)?;
 
