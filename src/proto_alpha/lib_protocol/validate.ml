@@ -904,16 +904,118 @@ module Consensus = struct
     let operation_state = add_attestation operation_state oph operation in
     return {info; operation_state; block_state}
 
-  let validate_aggregate info operation_state block_state =
+  let consensus_keys_of_committee info proposal committee =
+    let open Lwt_result_syntax in
+    let*? consensus_info =
+      Option.value_e
+        ~error:(trace_of_error Consensus_operation_not_allowed)
+        info.consensus_info
+    in
+    List.fold_left
+      (fun acc (slot, _) ->
+        let {level; round; block_payload_hash} : consensus_aggregate_content =
+          proposal
+        in
+        let consensus_content = {slot; level; round; block_payload_hash} in
+        let* consensus_key, _ =
+          check_block_attestation info consensus_info consensus_content
+        in
+        let* acc in
+        return (consensus_key.consensus_pk :: acc))
+      (return [])
+      committee
+
+  let attestation_of_aggregate operation : Kind.attestation operation =
+    let {shell; protocol_data = {contents; signature}} :
+        Kind.attestation_aggregate operation =
+      operation
+    in
+    let (Single (Attestation_aggregate {proposal; _})) = contents in
+    let {level; round; block_payload_hash} : consensus_aggregate_content =
+      proposal
+    in
+    let consensus_content =
+      {slot = Slot.zero; level; round; block_payload_hash}
+    in
+    let contents =
+      Single (Attestation {consensus_content; dal_content = None})
+    in
+    {shell; protocol_data = {contents; signature}}
+
+  let validate_attestation_aggregate info operation_state block_state oph
+      (operation : Kind.attestation_aggregate operation) =
     let open Lwt_result_syntax in
     match info.mode with
-    (* Aggregates are built at baking time and shouldn't be broadcasted between
-       mempools. *)
-    | Mempool -> tzfail Validate_errors.Consensus.Aggregate_in_mempool
+    | Mempool ->
+        (* Attestation_aggregates operations are built at baking time and
+           shouldn't be broadcasted between mempools. *)
+        tzfail Validate_errors.Consensus.Aggregate_in_mempool
     | Application _ | Partial_validation _ | Construction _ ->
-        if Constants.aggregate_attestation info.ctxt then
-          return {info; operation_state; block_state}
-        else tzfail Validate_errors.Consensus.Aggregate_disabled
+        (* Attestation_aggregates are currently under feature flag *)
+        if not (Constants.aggregate_attestation info.ctxt) then
+          tzfail Validate_errors.Consensus.Aggregate_disabled
+        else
+          let {shell; protocol_data = {contents; signature}} :
+              Kind.attestation_aggregate operation =
+            operation
+          in
+          let (Single (Attestation_aggregate {proposal; committee})) =
+            contents
+          in
+          let* consensus_keys =
+            consensus_keys_of_committee info proposal committee
+          in
+          (* Check for non-bls consensus keys *)
+          let* bls_pks =
+            List.map_ep
+              (fun (consensus_key : Signature.Public_key.t) ->
+                match consensus_key with
+                | Bls key -> return key
+                (* TODO : make an error Non_Bls_key_in_aggregate *)
+                | _ -> tzfail Validate_errors.Consensus.Aggregate_disabled)
+              consensus_keys
+          in
+          (* BLS signature check *)
+          let*? bls_pk_aggregate =
+            Option.value_e ~error:(trace_of_error Aggregate_disabled)
+            @@ Bls.Pop.aggregate_pks bls_pks
+          in
+          let* pk_aggregate = return (Bls bls_pk_aggregate : public_key) in
+          let {level; round; block_payload_hash} : consensus_aggregate_content =
+            proposal
+          in
+          let*? () =
+            Operation.check_signature
+              pk_aggregate
+              info.chain_id
+              (attestation_of_aggregate operation)
+          in
+          (* Attestations validation *)
+          let validation_state =
+            List.fold_left_es
+              (fun {info; operation_state; block_state} (slot, dal_content) ->
+                (* reconstruct an attestation operation, validate it and
+                   return the obtained validation state *)
+                let consensus_content =
+                  {slot; level; round; block_payload_hash}
+                in
+                let contents =
+                  Single (Attestation {consensus_content; dal_content})
+                in
+                let attestation : Kind.attestation operation =
+                  {shell; protocol_data = {contents; signature}}
+                in
+                validate_attestation
+                  ~check_signature:false
+                  info
+                  operation_state
+                  block_state
+                  oph
+                  attestation)
+              {info; operation_state; block_state}
+              committee
+          in
+          validation_state
 end
 
 (** {2 Validation of voting operations}
@@ -2772,7 +2874,12 @@ let validate_operation ?(check_signature = true)
             oph
             operation
       | Single (Attestation_aggregate _) ->
-          Consensus.validate_aggregate info operation_state block_state
+          Consensus.validate_attestation_aggregate
+            info
+            operation_state
+            block_state
+            oph
+            operation
       | Single (Proposals _) ->
           let open Voting in
           let* () = check_proposals info ~check_signature operation in
