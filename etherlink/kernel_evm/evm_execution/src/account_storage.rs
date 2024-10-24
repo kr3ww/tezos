@@ -120,44 +120,44 @@ pub struct StorageEffect {
 /// an account. We don't currently require it, and so it's omitted.
 #[derive(Debug, PartialEq)]
 pub struct EthereumAccount {
-    path: OwnedPath,
+    path: OwnedPath<true>,
 }
 
-impl From<OwnedPath> for EthereumAccount {
-    fn from(path: OwnedPath) -> Self {
+impl From<OwnedPath<true>> for EthereumAccount {
+    fn from(path: OwnedPath<true>) -> Self {
         Self { path }
     }
 }
 
 /// Path where Ethereum accounts are stored
-pub const EVM_ACCOUNTS_PATH: RefPath =
+pub const EVM_ACCOUNTS_PATH: RefPath<true> =
     RefPath::assert_from(b"/evm/world_state/eth_accounts");
 
 /// Path where an account nonce is stored. This should be prefixed with the path to
 /// where the account is stored for the world state or for the current transaction.
-const NONCE_PATH: RefPath = RefPath::assert_from(b"/nonce");
+const NONCE_PATH: RefPath<false> = RefPath::assert_from(b"/nonce");
 
 /// Path where an account balance, ether held, is stored. This should be prefixed with the path to
 /// where the account is stored for the world state or for the current transaction.
-const BALANCE_PATH: RefPath = RefPath::assert_from(b"/balance");
+const BALANCE_PATH: RefPath<false> = RefPath::assert_from(b"/balance");
 
 /// "Internal" accounts - accounts with contract code have a contract code hash.
 /// This value is computed when the code is stored and kept for future queries. This
 /// path should be prefixed with the path to
 /// where the account is stored for the world state or for the current transaction.
-const CODE_HASH_PATH: RefPath = RefPath::assert_from(b"/code.hash");
+const CODE_HASH_PATH: RefPath<false> = RefPath::assert_from(b"/code.hash");
 
 /// "Internal" accounts - accounts with contract code, have their code stored here.
 /// This
 /// path should be prefixed with the path to
 /// where the account is stored for the world state or for the current transaction.
-const CODE_PATH: RefPath = RefPath::assert_from(b"/code");
+const CODE_PATH: RefPath<false> = RefPath::assert_from(b"/code");
 
 /// The contracts of "internal" accounts have their own storage area. The account
 /// location prefixed to this path gives the root path (prefix) to where such storage
 /// values are kept. Each index in durable storage gives one complete path to one
 /// such 256 bit integer value in storage.
-const STORAGE_ROOT_PATH: RefPath = RefPath::assert_from(b"/storage");
+const STORAGE_ROOT_PATH: RefPath<false> = RefPath::assert_from(b"/storage");
 
 /// If a contract tries to read a value from storage and it has previously not written
 /// anything to this location or if it wrote the default value, then it gets this
@@ -182,7 +182,7 @@ const CODE_HASH_BYTES: [u8; WORD_SIZE] = Decoder::Hex
 pub const CODE_HASH_DEFAULT: H256 = H256(CODE_HASH_BYTES);
 
 /// Turn an Ethereum address - a H160 - into a valid path
-pub fn account_path(address: &H160) -> Result<OwnedPath, DurableStorageError> {
+pub fn account_path(address: &H160) -> Result<OwnedPath<false>, DurableStorageError> {
     let path_string = alloc::format!("/{}", hex::encode(address.to_fixed_bytes()));
     OwnedPath::try_from(path_string).map_err(DurableStorageError::from)
 }
@@ -323,13 +323,13 @@ impl EthereumAccount {
     /// Get the path to a custom account state section, can be used by precompiles
     pub fn custom_path(
         &self,
-        suffix: &impl Path,
-    ) -> Result<OwnedPath, AccountStorageError> {
+        suffix: &impl Path<false>,
+    ) -> Result<OwnedPath<true>, AccountStorageError> {
         concat(&self.path, suffix).map_err(AccountStorageError::from)
     }
 
     /// Get the path to an index in durable storage for an account.
-    fn storage_path(&self, index: &H256) -> Result<OwnedPath, AccountStorageError> {
+    fn storage_path(&self, index: &H256) -> Result<OwnedPath<true>, AccountStorageError> {
         let storage_path = concat(&self.path, &STORAGE_ROOT_PATH)?;
         let index_path = path_from_h256(index)?;
         concat(&storage_path, &index_path).map_err(AccountStorageError::from)

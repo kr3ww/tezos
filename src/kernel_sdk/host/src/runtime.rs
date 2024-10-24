@@ -99,11 +99,11 @@ pub trait Runtime {
     fn read_input(&mut self) -> Result<Option<Message>, RuntimeError>;
 
     /// Returns whether a given path exists in storage.
-    fn store_has<T: Path>(&self, path: &T) -> Result<Option<ValueType>, RuntimeError>;
+    fn store_has<T: Path<true>>(&self, path: &T) -> Result<Option<ValueType>, RuntimeError>;
 
     /// Read up to `max_bytes` from the given path in storage, starting `from_offset`.
     #[cfg(feature = "alloc")]
-    fn store_read<T: Path>(
+    fn store_read<T: Path<true>>(
         &self,
         path: &T,
         from_offset: usize,
@@ -117,7 +117,7 @@ pub trait Runtime {
     /// The total bytes read is returned.
     /// If the returned value `n` is `n < buffer.len()`, then only the first `n`
     /// bytes of the buffer will have been written too.
-    fn store_read_slice<T: Path>(
+    fn store_read_slice<T: Path<true>>(
         &self,
         path: &T,
         from_offset: usize,
@@ -126,14 +126,14 @@ pub trait Runtime {
 
     /// Read an entire value from the given path in storage.
     #[cfg(feature = "alloc")]
-    fn store_read_all(&self, path: &impl Path) -> Result<Vec<u8>, RuntimeError>;
+    fn store_read_all(&self, path: &impl Path<true>) -> Result<Vec<u8>, RuntimeError>;
 
     /// Write the bytes given by `src` to storage at `path`, starting `at_offset`.
     ///
     /// Contrary to `store_write_all`, this does not replace the value (if any)
     /// previously stored under `path`. This allows for splicing/patching values
     /// directly in storage, without having to read the entire value from disk.
-    fn store_write<T: Path>(
+    fn store_write<T: Path<true>>(
         &mut self,
         path: &T,
         src: &[u8],
@@ -144,30 +144,30 @@ pub trait Runtime {
     ///
     /// Contrary to `store_write`, this replaces the value (if any) that
     /// was previously stored at `path`.
-    fn store_write_all<T: Path>(
+    fn store_write_all<T: Path<true>>(
         &mut self,
         path: &T,
         src: &[u8],
     ) -> Result<(), RuntimeError>;
 
     /// Delete `path` from storage.
-    fn store_delete<T: Path>(&mut self, path: &T) -> Result<(), RuntimeError>;
+    fn store_delete<T: Path<true>>(&mut self, path: &T) -> Result<(), RuntimeError>;
 
     /// Delete value under `path` from storage.
-    fn store_delete_value<T: Path>(&mut self, path: &T) -> Result<(), RuntimeError>;
+    fn store_delete_value<T: Path<true>>(&mut self, path: &T) -> Result<(), RuntimeError>;
 
     /// Count the number of subkeys under `prefix`.
     ///
     /// See [SmartRollupCore::store_list_size].
-    fn store_count_subkeys<T: Path>(&self, prefix: &T) -> Result<u64, RuntimeError>;
+    fn store_count_subkeys<T: Path<true>>(&self, prefix: &T) -> Result<u64, RuntimeError>;
 
     /// Move one part of durable storage to a different location
     ///
     /// See [SmartRollupCore::store_move].
     fn store_move(
         &mut self,
-        from_path: &impl Path,
-        to_path: &impl Path,
+        from_path: &impl Path<true>,
+        to_path: &impl Path<true>,
     ) -> Result<(), RuntimeError>;
 
     /// Copy one part of durable storage to a different location
@@ -175,8 +175,8 @@ pub trait Runtime {
     /// See [SmartRollupCore::store_copy].
     fn store_copy(
         &mut self,
-        from_path: &impl Path,
-        to_path: &impl Path,
+        from_path: &impl Path<true>,
+        to_path: &impl Path<true>,
     ) -> Result<(), RuntimeError>;
 
     /// Reveal pre-image from a hash of size `PREIMAGE_HASH_SIZE` in bytes.
@@ -204,7 +204,7 @@ pub trait Runtime {
     fn reveal_dal_parameters(&self) -> RollupDalParameters;
 
     /// Return the size of value stored at `path`
-    fn store_value_size(&self, path: &impl Path) -> Result<usize, RuntimeError>;
+    fn store_value_size(&self, path: &impl Path<true>) -> Result<usize, RuntimeError>;
 
     /// Mark the kernel for reboot.
     ///
@@ -244,7 +244,7 @@ pub trait Runtime {
     fn runtime_version(&self) -> Result<String, RuntimeError>;
 }
 
-const REBOOT_PATH: RefPath = RefPath::assert_from(b"/kernel/env/reboot");
+const REBOOT_PATH: RefPath<true> = RefPath::assert_from(b"/kernel/env/reboot");
 
 impl<Host> Runtime for Host
 where
@@ -299,7 +299,7 @@ where
         Ok(Some(input))
     }
 
-    fn store_has<T: Path>(&self, path: &T) -> Result<Option<ValueType>, RuntimeError> {
+    fn store_has<T: Path<true>>(&self, path: &T) -> Result<Option<ValueType>, RuntimeError> {
         let result =
             unsafe { SmartRollupCore::store_has(self, path.as_ptr(), path.size()) };
 
@@ -317,7 +317,7 @@ where
     }
 
     #[cfg(feature = "alloc")]
-    fn store_read<T: Path>(
+    fn store_read<T: Path<true>>(
         &self,
         path: &T,
         from_offset: usize,
@@ -352,7 +352,7 @@ where
         Ok(buffer)
     }
 
-    fn store_read_slice<T: Path>(
+    fn store_read_slice<T: Path<true>>(
         &self,
         path: &T,
         from_offset: usize,
@@ -375,7 +375,7 @@ where
     }
 
     #[cfg(feature = "alloc")]
-    fn store_read_all(&self, path: &impl Path) -> Result<Vec<u8>, RuntimeError> {
+    fn store_read_all(&self, path: &impl Path<true>) -> Result<Vec<u8>, RuntimeError> {
         use tezos_smart_rollup_core::MAX_FILE_CHUNK_SIZE;
 
         let length = Runtime::store_value_size(self, path)?;
@@ -418,7 +418,7 @@ where
         Ok(buffer)
     }
 
-    fn store_write<T: Path>(
+    fn store_write<T: Path<true>>(
         &mut self,
         path: &T,
         mut src: &[u8],
@@ -461,7 +461,7 @@ where
         }
     }
 
-    fn store_write_all<T: Path>(
+    fn store_write_all<T: Path<true>>(
         &mut self,
         path: &T,
         value: &[u8],
@@ -483,7 +483,7 @@ where
         Runtime::store_write(self, path, value, 0)
     }
 
-    fn store_delete<T: Path>(&mut self, path: &T) -> Result<(), RuntimeError> {
+    fn store_delete<T: Path<true>>(&mut self, path: &T) -> Result<(), RuntimeError> {
         check_path_exists(self, path)?;
 
         let res =
@@ -494,7 +494,7 @@ where
         }
     }
 
-    fn store_delete_value<T: Path>(&mut self, path: &T) -> Result<(), RuntimeError> {
+    fn store_delete_value<T: Path<true>>(&mut self, path: &T) -> Result<(), RuntimeError> {
         let res = unsafe {
             SmartRollupCore::store_delete_value(self, path.as_ptr(), path.size())
         };
@@ -504,7 +504,7 @@ where
         }
     }
 
-    fn store_count_subkeys<T: Path>(&self, path: &T) -> Result<u64, RuntimeError> {
+    fn store_count_subkeys<T: Path<true>>(&self, path: &T) -> Result<u64, RuntimeError> {
         let count =
             unsafe { SmartRollupCore::store_list_size(self, path.as_ptr(), path.size()) };
 
@@ -517,8 +517,8 @@ where
 
     fn store_move(
         &mut self,
-        from_path: &impl Path,
-        to_path: &impl Path,
+        from_path: &impl Path<true>,
+        to_path: &impl Path<true>,
     ) -> Result<(), RuntimeError> {
         check_path_exists(self, from_path)?;
 
@@ -539,8 +539,8 @@ where
 
     fn store_copy(
         &mut self,
-        from_path: &impl Path,
-        to_path: &impl Path,
+        from_path: &impl Path<true>,
+        to_path: &impl Path<true>,
     ) -> Result<(), RuntimeError> {
         check_path_exists(self, from_path)?;
 
@@ -663,7 +663,7 @@ where
         }
     }
 
-    fn store_value_size(&self, path: &impl Path) -> Result<usize, RuntimeError> {
+    fn store_value_size(&self, path: &impl Path<true>) -> Result<usize, RuntimeError> {
         check_path_exists(self, path)?;
         let res = unsafe {
             SmartRollupCore::store_value_size(self, path.as_ptr(), path.size())
@@ -679,14 +679,14 @@ where
     }
 
     fn last_run_aborted(&self) -> Result<bool, RuntimeError> {
-        const PATH_STUCK_FLAG: RefPath =
+        const PATH_STUCK_FLAG: RefPath<true> =
             RefPath::assert_from_readonly(b"/readonly/kernel/env/stuck");
         let last_run_aborted = Runtime::store_has(self, &PATH_STUCK_FLAG)?.is_some();
         Ok(last_run_aborted)
     }
 
     fn upgrade_failed(&self) -> Result<bool, RuntimeError> {
-        const PATH_UPGRADE_ERROR_FLAG: RefPath =
+        const PATH_UPGRADE_ERROR_FLAG: RefPath<true> =
             RefPath::assert_from_readonly(b"/readonly/kernel/env/upgrade_error");
         let upgrade_failed =
             Runtime::store_has(self, &PATH_UPGRADE_ERROR_FLAG)?.is_some();
@@ -694,7 +694,7 @@ where
     }
 
     fn restart_forced(&self) -> Result<bool, RuntimeError> {
-        const PATH_TOO_MANY_REBOOT_FLAG: RefPath =
+        const PATH_TOO_MANY_REBOOT_FLAG: RefPath<true> =
             RefPath::assert_from_readonly(b"/readonly/kernel/env/too_many_reboot");
         let restart_forced =
             Runtime::store_has(self, &PATH_TOO_MANY_REBOOT_FLAG)?.is_some();
@@ -702,7 +702,7 @@ where
     }
 
     fn reboot_left(&self) -> Result<u32, RuntimeError> {
-        const PATH_REBOOT_COUNTER: RefPath =
+        const PATH_REBOOT_COUNTER: RefPath<true> =
             RefPath::assert_from_readonly(b"/readonly/kernel/env/reboot_counter");
         const SIZE: usize = core::mem::size_of::<i32>();
 
@@ -715,7 +715,7 @@ where
 
     #[cfg(feature = "alloc")]
     fn runtime_version(&self) -> Result<String, RuntimeError> {
-        const PATH_VERSION: RefPath =
+        const PATH_VERSION: RefPath<true> =
             RefPath::assert_from_readonly(b"/readonly/wasm_version");
         let bytes = Runtime::store_read(self, &PATH_VERSION, 0, 9)?;
         // SAFETY: This storage can only contains valid version string which are utf8 safe.
@@ -725,7 +725,7 @@ where
 }
 
 #[cfg(feature = "alloc")]
-fn check_path_has_value<T: Path>(
+fn check_path_has_value<T: Path<true>>(
     runtime: &impl Runtime,
     path: &T,
 ) -> Result<(), RuntimeError> {
@@ -738,7 +738,7 @@ fn check_path_has_value<T: Path>(
     }
 }
 
-fn check_path_exists<T: Path>(
+fn check_path_exists<T: Path<true>>(
     runtime: &impl Runtime,
     path: &T,
 ) -> Result<(), RuntimeError> {
@@ -855,7 +855,7 @@ mod tests {
     fn store_has_existing_return_true() {
         // Arrange
         let mut mock = MockSmartRollupCore::new();
-        let existing_path = RefPath::assert_from("/an/Existing/path".as_bytes());
+        let existing_path = RefPath::<true>::assert_from("/an/Existing/path".as_bytes());
 
         mock.expect_store_has()
             .withf(move |ptr, size| {
@@ -887,7 +887,7 @@ mod tests {
     fn store_has_not_existing_returns_false() {
         // Arrange
         let path_bytes = String::from("/does/not.exist").into_bytes();
-        let non_existent_path: OwnedPath = RefPath::assert_from(&path_bytes).into();
+        let non_existent_path: OwnedPath<true> = RefPath::assert_from(&path_bytes).into();
 
         let mock = mock_path_not_existing(path_bytes);
 
@@ -902,7 +902,7 @@ mod tests {
     fn store_read_max_bytes() {
         // Arrange
         const FRACTION: usize = 1;
-        const PATH: RefPath<'static> = RefPath::assert_from("/a/simple/path".as_bytes());
+        const PATH: RefPath<'static, true> = RefPath::assert_from("/a/simple/path".as_bytes());
         const OFFSET: usize = 5;
 
         let mut mock = mock_path_exists(PATH.as_bytes());
@@ -934,7 +934,7 @@ mod tests {
     fn store_read_lt_max_bytes() {
         // Arrange
         const FRACTION: usize = 5;
-        const PATH: RefPath<'static> = RefPath::assert_from("/a/simple/path".as_bytes());
+        const PATH: RefPath<'static, true> = RefPath::assert_from("/a/simple/path".as_bytes());
         const OFFSET: usize = 10;
 
         let mut mock = mock_path_exists(PATH.as_bytes());
@@ -966,7 +966,7 @@ mod tests {
     fn store_read_path_not_found() {
         // Arrange
         let bytes = "/a/2nd/PATH.which/doesnt/exist".as_bytes().to_vec();
-        let path: OwnedPath = RefPath::assert_from(&bytes).into();
+        let path: OwnedPath<true> = RefPath::assert_from(&bytes).into();
         let offset = 25;
 
         let mock = mock_path_not_existing(bytes);
@@ -984,7 +984,7 @@ mod tests {
 
         // The value read is formed of 3 chunks, two of the max chunk value and
         // the last one being less than the max size.
-        const PATH: RefPath<'static> = RefPath::assert_from("/a/simple/path".as_bytes());
+        const PATH: RefPath<'static, true> = RefPath::assert_from("/a/simple/path".as_bytes());
         const VALUE_FIRST_CHUNK: [u8; MAX_FILE_CHUNK_SIZE] = [b'a'; MAX_FILE_CHUNK_SIZE];
         const VALUE_SECOND_CHUNK: [u8; MAX_FILE_CHUNK_SIZE] = [b'b'; MAX_FILE_CHUNK_SIZE];
         const VALUE_LAST_CHUNK: [u8; MAX_FILE_CHUNK_SIZE / 2] =
@@ -1041,7 +1041,7 @@ mod tests {
     #[test]
     fn store_write_ok() {
         // Arrange
-        const PATH: RefPath<'static> = RefPath::assert_from("/a/simple/path".as_bytes());
+        const PATH: RefPath<'static, true> = RefPath::assert_from("/a/simple/path".as_bytes());
         const OUTPUT: &[u8] = "One two three four five".as_bytes();
         const OFFSET: usize = 12398;
 
@@ -1067,7 +1067,7 @@ mod tests {
     #[test]
     fn store_write_too_large() {
         // Arrange
-        const PATH: RefPath<'static> = RefPath::assert_from("/a/simple/path".as_bytes());
+        const PATH: RefPath<'static, true> = RefPath::assert_from("/a/simple/path".as_bytes());
         const OUTPUT: &[u8] = "once I saw a fish alive".as_bytes();
         const OFFSET: usize = 0;
 
@@ -1095,7 +1095,7 @@ mod tests {
 
     #[test]
     fn store_write_all() {
-        const PATH: RefPath<'static> = RefPath::assert_from("/a/simple/path".as_bytes());
+        const PATH: RefPath<'static, true> = RefPath::assert_from("/a/simple/path".as_bytes());
         const VALUE_FIRST_CHUNK: [u8; MAX_FILE_CHUNK_SIZE] = [b'a'; MAX_FILE_CHUNK_SIZE];
         const VALUE_SECOND_CHUNK: [u8; MAX_FILE_CHUNK_SIZE] = [b'b'; MAX_FILE_CHUNK_SIZE];
         const VALUE_LAST_CHUNK: [u8; MAX_FILE_CHUNK_SIZE / 2] =
@@ -1171,7 +1171,7 @@ mod tests {
     #[test]
     fn store_delete() {
         // Arrange
-        const PATH: RefPath<'static> =
+        const PATH: RefPath<'static, true> =
             RefPath::assert_from("/a/2nd/PATH.which/does/exist".as_bytes());
 
         let mut mock = mock_path_exists(PATH.as_bytes());
@@ -1194,7 +1194,7 @@ mod tests {
     fn store_delete_path_not_found() {
         // Arrange
         let bytes = String::from("/a/2nd/PATH.which/doesnt/exist").into_bytes();
-        let path: OwnedPath = RefPath::assert_from(&bytes).into();
+        let path: OwnedPath<true> = RefPath::assert_from(&bytes).into();
 
         let mut mock = mock_path_not_existing(bytes);
 
@@ -1208,10 +1208,10 @@ mod tests {
     #[test]
     fn store_delete_value() {
         // Arrange
-        const PATH: RefPath<'static> =
+        const PATH: RefPath<'static, true> =
             RefPath::assert_from("/a/PATH.which/does/exist".as_bytes());
 
-        const REMAINING_PATH: RefPath<'static> =
+        const REMAINING_PATH: RefPath<'static, true> =
             RefPath::assert_from("/a/PATH.which/does/exist/and/survived".as_bytes());
 
         let mut mock = mock_path_exists(PATH.as_bytes());
@@ -1241,7 +1241,7 @@ mod tests {
     #[test]
     fn store_count_subkeys() {
         // Arrange
-        const PATH: RefPath<'static> =
+        const PATH: RefPath<'static, true> =
             RefPath::assert_from("/prefix/of/other/keys".as_bytes());
 
         let subkey_count = 14;
@@ -1292,7 +1292,7 @@ mod tests {
     #[test]
     fn store_value_size() {
         let mut mock = MockSmartRollupCore::new();
-        const PATH: RefPath<'static> = RefPath::assert_from(b"/prefix/of/other/paths");
+        const PATH: RefPath<'static, true> = RefPath::assert_from(b"/prefix/of/other/paths");
         let size = 256_usize;
         mock.expect_store_has()
             .return_const(tezos_smart_rollup_core::VALUE_TYPE_VALUE);
@@ -1305,7 +1305,7 @@ mod tests {
     #[test]
     fn store_value_size_path_not_found() {
         let mut mock = MockSmartRollupCore::new();
-        const PATH: RefPath<'static> = RefPath::assert_from(b"/prefix/of/other/paths");
+        const PATH: RefPath<'static, true> = RefPath::assert_from(b"/prefix/of/other/paths");
         mock.expect_store_has()
             .return_const(tezos_smart_rollup_core::VALUE_TYPE_NONE);
 

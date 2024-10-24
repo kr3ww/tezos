@@ -18,7 +18,7 @@ use tezos_evm_runtime::{internal_runtime::InternalHost, runtime::KernelHost};
 use tezos_smart_rollup_core::rollup_host::RollupHost;
 use tezos_smart_rollup_host::{path::RefPath, runtime::Runtime};
 
-const DELAYED_INPUT_PATH: RefPath = RefPath::assert_from(b"/__delayed_input");
+const DELAYED_INPUT_PATH: RefPath<true> = RefPath::assert_from(b"/__delayed_input");
 
 #[allow(dead_code)]
 #[no_mangle]

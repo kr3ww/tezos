@@ -79,7 +79,7 @@ pub enum ComputationResult {
 #[allow(clippy::too_many_arguments)]
 fn compute<Host: Runtime>(
     host: &mut Host,
-    outbox_queue: &OutboxQueue<'_, impl Path>,
+    outbox_queue: &OutboxQueue<'_, impl Path<true>>,
     block_in_progress: &mut BlockInProgress,
     block_constants: &BlockConstants,
     precompiles: &PrecompileBTreeMap<Host>,
@@ -255,7 +255,7 @@ fn next_bip_from_blueprints<Host: Runtime>(
 #[allow(clippy::too_many_arguments)]
 fn compute_bip<Host: Runtime>(
     host: &mut Host,
-    outbox_queue: &OutboxQueue<'_, impl Path>,
+    outbox_queue: &OutboxQueue<'_, impl Path<true>>,
     mut block_in_progress: BlockInProgress,
     current_block_number: &mut U256,
     current_block_parent_hash: &mut H256,
@@ -354,7 +354,7 @@ fn clean_delayed_transactions(
 
 fn promote_block<Host: Runtime>(
     safe_host: &mut SafeStorage<&mut Host>,
-    outbox_queue: &OutboxQueue<'_, impl Path>,
+    outbox_queue: &OutboxQueue<'_, impl Path<true>>,
     block_in_progress: bool,
     number: U256,
     config: &mut Configuration,
@@ -392,7 +392,7 @@ fn promote_block<Host: Runtime>(
     Ok(())
 }
 
-const AT_MOST_ONE_BLOCK: RefPath = RefPath::assert_from(b"/__at_most_one_block");
+const AT_MOST_ONE_BLOCK: RefPath<true> = RefPath::assert_from(b"/__at_most_one_block");
 
 pub fn produce<Host: Runtime>(
     host: &mut Host,

@@ -168,7 +168,7 @@ impl Certificate {
     pub fn reveal_to_store<Host: Runtime>(
         &self,
         host: &mut Host,
-        path: &impl Path,
+        path: &impl Path<true>,
     ) -> Result<usize, CertificateError> {
         const MAX_TOP_LEVEL_HASHES: usize = 20;
 

@@ -70,118 +70,125 @@ impl StorageVersion {
 
 pub const STORAGE_VERSION: StorageVersion = StorageVersion::V19;
 
-pub const PRIVATE_FLAG_PATH: RefPath = RefPath::assert_from(b"/evm/remove_whitelist");
+pub const PRIVATE_FLAG_PATH: RefPath<true> =
+    RefPath::assert_from(b"/evm/remove_whitelist");
 
-pub const STORAGE_VERSION_PATH: RefPath = RefPath::assert_from(b"/evm/storage_version");
+pub const STORAGE_VERSION_PATH: RefPath<true> =
+    RefPath::assert_from(b"/evm/storage_version");
 
-const KERNEL_VERSION_PATH: RefPath = RefPath::assert_from(b"/evm/kernel_version");
+const KERNEL_VERSION_PATH: RefPath<true> = RefPath::assert_from(b"/evm/kernel_version");
 
-pub const ADMIN: RefPath = RefPath::assert_from(b"/evm/admin");
-pub const SEQUENCER_GOVERNANCE: RefPath =
+pub const ADMIN: RefPath<true> = RefPath::assert_from(b"/evm/admin");
+pub const SEQUENCER_GOVERNANCE: RefPath<true> =
     RefPath::assert_from(b"/evm/sequencer_governance");
-pub const KERNEL_GOVERNANCE: RefPath = RefPath::assert_from(b"/evm/kernel_governance");
-pub const KERNEL_SECURITY_GOVERNANCE: RefPath =
+pub const KERNEL_GOVERNANCE: RefPath<true> =
+    RefPath::assert_from(b"/evm/kernel_governance");
+pub const KERNEL_SECURITY_GOVERNANCE: RefPath<true> =
     RefPath::assert_from(b"/evm/kernel_security_governance");
-pub const DELAYED_BRIDGE: RefPath = RefPath::assert_from(b"/evm/delayed_bridge");
+pub const DELAYED_BRIDGE: RefPath<true> = RefPath::assert_from(b"/evm/delayed_bridge");
 
-pub const MAXIMUM_ALLOWED_TICKS: RefPath =
+pub const MAXIMUM_ALLOWED_TICKS: RefPath<true> =
     RefPath::assert_from(b"/evm/maximum_allowed_ticks");
 
-pub const MAXIMUM_GAS_PER_TRANSACTION: RefPath =
+pub const MAXIMUM_GAS_PER_TRANSACTION: RefPath<true> =
     RefPath::assert_from(b"/evm/maximum_gas_per_transaction");
 
 // Path to the block in progress, used between reboots
-const EVM_BLOCK_IN_PROGRESS: RefPath =
+const EVM_BLOCK_IN_PROGRESS: RefPath<true> =
     RefPath::assert_from(b"/evm/world_state/blocks/in_progress");
 
-const EVENTS: RefPath = RefPath::assert_from(b"/evm/events");
+const EVENTS: RefPath<true> = RefPath::assert_from(b"/evm/events");
 
-pub const EVM_TRANSACTIONS_RECEIPTS: RefPath =
+pub const EVM_TRANSACTIONS_RECEIPTS: RefPath<true> =
     RefPath::assert_from(b"/evm/world_state/transactions_receipts");
 
-pub const EVM_TRANSACTIONS_OBJECTS: RefPath =
+pub const EVM_TRANSACTIONS_OBJECTS: RefPath<true> =
     RefPath::assert_from(b"/evm/world_state/transactions_objects");
 
-const EVM_CHAIN_ID: RefPath = RefPath::assert_from(b"/evm/chain_id");
+const EVM_CHAIN_ID: RefPath<true> = RefPath::assert_from(b"/evm/chain_id");
 
-pub const EVM_BASE_FEE_PER_GAS: RefPath =
+pub const EVM_BASE_FEE_PER_GAS: RefPath<true> =
     RefPath::assert_from(b"/evm/world_state/fees/base_fee_per_gas");
-const EVM_MINIMUM_BASE_FEE_PER_GAS: RefPath =
+const EVM_MINIMUM_BASE_FEE_PER_GAS: RefPath<true> =
     RefPath::assert_from(b"/evm/world_state/fees/minimum_base_fee_per_gas");
-const EVM_DA_FEE: RefPath =
+const EVM_DA_FEE: RefPath<true> =
     RefPath::assert_from(b"/evm/world_state/fees/da_fee_per_byte");
-const TICK_BACKLOG_PATH: RefPath = RefPath::assert_from(b"/evm/world_state/fees/backlog");
-const TICK_BACKLOG_TIMESTAMP_PATH: RefPath =
+const TICK_BACKLOG_PATH: RefPath<true> =
+    RefPath::assert_from(b"/evm/world_state/fees/backlog");
+const TICK_BACKLOG_TIMESTAMP_PATH: RefPath<true> =
     RefPath::assert_from(b"/evm/world_state/fees/last_timestamp");
 
 /// The sequencer pool is the designated account that the data-availability fees are sent to.
 ///
 /// This may be updated by the governance mechanism over time. If it is not set, the data-availability
 /// fees are instead burned.
-pub const SEQUENCER_POOL_PATH: RefPath =
+pub const SEQUENCER_POOL_PATH: RefPath<true> =
     RefPath::assert_from(b"/evm/sequencer_pool_address");
 
 /// Path to the last L1 level seen.
-const EVM_L1_LEVEL: RefPath = RefPath::assert_from(b"/evm/l1_level");
+const EVM_L1_LEVEL: RefPath<true> = RefPath::assert_from(b"/evm/l1_level");
 
-const EVM_BURNED_FEES: RefPath = RefPath::assert_from(b"/evm/world_state/fees/burned");
+const EVM_BURNED_FEES: RefPath<true> =
+    RefPath::assert_from(b"/evm/world_state/fees/burned");
 
 /// Path to the last info per level timestamp seen.
-const EVM_INFO_PER_LEVEL_TIMESTAMP: RefPath =
+const EVM_INFO_PER_LEVEL_TIMESTAMP: RefPath<true> =
     RefPath::assert_from(b"/evm/info_per_level/timestamp");
 /// Path to the number of timestamps read, use to compute the average block time.
-const EVM_INFO_PER_LEVEL_STATS_NUMBERS: RefPath =
+const EVM_INFO_PER_LEVEL_STATS_NUMBERS: RefPath<true> =
     RefPath::assert_from(b"/evm/info_per_level/stats/numbers");
 /// Path to the sum of distance between blocks, used to compute the average block time.
-const EVM_INFO_PER_LEVEL_STATS_TOTAL: RefPath =
+const EVM_INFO_PER_LEVEL_STATS_TOTAL: RefPath<true> =
     RefPath::assert_from(b"/evm/info_per_level/stats/total");
 
-pub const SIMULATION_RESULT: RefPath = RefPath::assert_from(b"/evm/simulation_result");
+pub const SIMULATION_RESULT: RefPath<true> =
+    RefPath::assert_from(b"/evm/simulation_result");
 
 // Path to the number of seconds until delayed txs are timed out.
-const EVM_DELAYED_INBOX_TIMEOUT: RefPath =
+const EVM_DELAYED_INBOX_TIMEOUT: RefPath<true> =
     RefPath::assert_from(b"/evm/delayed_inbox_timeout");
 
 // Path to the number of l1 levels that need to pass for a
 // delayed tx to be timed out.
-const EVM_DELAYED_INBOX_MIN_LEVELS: RefPath =
+const EVM_DELAYED_INBOX_MIN_LEVELS: RefPath<true> =
     RefPath::assert_from(b"/evm/delayed_inbox_min_levels");
 
 // Path to the tz1 administrating the sequencer. If there is nothing
 // at this path, the kernel is in proxy mode.
-pub const SEQUENCER: RefPath = RefPath::assert_from(b"/evm/sequencer");
+pub const SEQUENCER: RefPath<true> = RefPath::assert_from(b"/evm/sequencer");
 
 // Path to the DAL feature flag. If there is nothing at this path, DAL
 // is not used.
-pub const ENABLE_DAL: RefPath = RefPath::assert_from(b"/evm/feature_flags/enable_dal");
+pub const ENABLE_DAL: RefPath<true> =
+    RefPath::assert_from(b"/evm/feature_flags/enable_dal");
 
 // Path to the DAL slot indices to use.
-pub const DAL_SLOTS: RefPath = RefPath::assert_from(b"/evm/dal_slots");
+pub const DAL_SLOTS: RefPath<true> = RefPath::assert_from(b"/evm/dal_slots");
 
 // Path where the input for the tracer is stored by the sequencer.
-const TRACER_INPUT: RefPath = RefPath::assert_from(b"/evm/trace/input");
+const TRACER_INPUT: RefPath<true> = RefPath::assert_from(b"/evm/trace/input");
 
 // If this path contains a value, the fa bridge is enabled in the kernel.
-pub const ENABLE_FA_BRIDGE: RefPath =
+pub const ENABLE_FA_BRIDGE: RefPath<true> =
     RefPath::assert_from(b"/evm/feature_flags/enable_fa_bridge");
 
 // If the flag is set, the kernel consider that this is local evm node execution.
-const EVM_NODE_FLAG: RefPath = RefPath::assert_from(b"/__evm_node");
+const EVM_NODE_FLAG: RefPath<true> = RefPath::assert_from(b"/__evm_node");
 
-const MAX_BLUEPRINT_LOOKAHEAD_IN_SECONDS: RefPath =
+const MAX_BLUEPRINT_LOOKAHEAD_IN_SECONDS: RefPath<true> =
     RefPath::assert_from(b"/evm/max_blueprint_lookahead_in_seconds");
 
 // Set by the node, contains the verbosity for the logs
-pub const VERBOSITY_PATH: RefPath = RefPath::assert_from(b"/evm/logging_verbosity");
+pub const VERBOSITY_PATH: RefPath<true> = RefPath::assert_from(b"/evm/logging_verbosity");
 
-pub fn receipt_path(receipt_hash: &TransactionHash) -> Result<OwnedPath, Error> {
+pub fn receipt_path(receipt_hash: &TransactionHash) -> Result<OwnedPath<true>, Error> {
     let hash = hex::encode(receipt_hash);
     let raw_receipt_path: Vec<u8> = format!("/{}", &hash).into();
     let receipt_path = OwnedPath::try_from(raw_receipt_path)?;
     concat(&EVM_TRANSACTIONS_RECEIPTS, &receipt_path).map_err(Error::from)
 }
 
-pub fn object_path(object_hash: &TransactionHash) -> Result<OwnedPath, Error> {
+pub fn object_path(object_hash: &TransactionHash) -> Result<OwnedPath<true>, Error> {
     let hash = hex::encode(object_hash);
     let raw_object_path: Vec<u8> = format!("/{}", &hash).into();
     let object_path = OwnedPath::try_from(raw_object_path)?;
@@ -232,11 +239,15 @@ pub fn store_transaction_object<Host: Runtime>(
     Ok(encoded.len().try_into()?)
 }
 
-const CHUNKED_TRANSACTIONS: RefPath = RefPath::assert_from(b"/chunked_transactions");
-const CHUNKED_TRANSACTION_NUM_CHUNKS: RefPath = RefPath::assert_from(b"/num_chunks");
-const CHUNKED_HASHES: RefPath = RefPath::assert_from(b"/chunk_hashes");
+const CHUNKED_TRANSACTIONS: RefPath<true> =
+    RefPath::assert_from(b"/chunked_transactions");
+const CHUNKED_TRANSACTION_NUM_CHUNKS: RefPath<false> =
+    RefPath::assert_from(b"/num_chunks");
+const CHUNKED_HASHES: RefPath<false> = RefPath::assert_from(b"/chunk_hashes");
 
-pub fn chunked_transaction_path(tx_hash: &TransactionHash) -> Result<OwnedPath, Error> {
+pub fn chunked_transaction_path(
+    tx_hash: &TransactionHash,
+) -> Result<OwnedPath<true>, Error> {
     let hash = hex::encode(tx_hash);
     let raw_chunked_transaction_path: Vec<u8> = format!("/{}", hash).into();
     let chunked_transaction_path = OwnedPath::try_from(raw_chunked_transaction_path)?;
@@ -244,15 +255,15 @@ pub fn chunked_transaction_path(tx_hash: &TransactionHash) -> Result<OwnedPath, 
 }
 
 fn chunked_transaction_num_chunks_path(
-    chunked_transaction_path: &OwnedPath,
-) -> Result<OwnedPath, Error> {
+    chunked_transaction_path: &OwnedPath<true>,
+) -> Result<OwnedPath<true>, Error> {
     concat(chunked_transaction_path, &CHUNKED_TRANSACTION_NUM_CHUNKS).map_err(Error::from)
 }
 
 pub fn chunked_hash_transaction_path(
     chunked_hash: &[u8],
-    chunked_transaction_path: &OwnedPath,
-) -> Result<OwnedPath, Error> {
+    chunked_transaction_path: &OwnedPath<true>,
+) -> Result<OwnedPath<true>, Error> {
     let hash = hex::encode(chunked_hash);
     let raw_chunked_hash_key: Vec<u8> = format!("/{}", hash).into();
     let chunked_hash_key = OwnedPath::try_from(raw_chunked_hash_key)?;
@@ -261,9 +272,9 @@ pub fn chunked_hash_transaction_path(
 }
 
 pub fn transaction_chunk_path(
-    chunked_transaction_path: &OwnedPath,
+    chunked_transaction_path: &OwnedPath<true>,
     i: u16,
-) -> Result<OwnedPath, Error> {
+) -> Result<OwnedPath<true>, Error> {
     let raw_i_path: Vec<u8> = format!("/{}", i).into();
     let i_path = OwnedPath::try_from(raw_i_path)?;
     concat(chunked_transaction_path, &i_path).map_err(Error::from)
@@ -271,7 +282,7 @@ pub fn transaction_chunk_path(
 
 fn is_transaction_complete<Host: Runtime>(
     host: &mut Host,
-    chunked_transaction_path: &OwnedPath,
+    chunked_transaction_path: &OwnedPath<true>,
     num_chunks: u16,
 ) -> Result<bool, Error> {
     let n_subkeys = host.store_count_subkeys(chunked_transaction_path)? as u16;
@@ -281,7 +292,7 @@ fn is_transaction_complete<Host: Runtime>(
 
 fn chunked_transaction_num_chunks_by_path<Host: Runtime>(
     host: &mut Host,
-    chunked_transaction_path: &OwnedPath,
+    chunked_transaction_path: &OwnedPath<true>,
 ) -> Result<u16, Error> {
     let chunked_transaction_num_chunks_path =
         chunked_transaction_num_chunks_path(chunked_transaction_path)?;
@@ -300,7 +311,7 @@ pub fn chunked_transaction_num_chunks<Host: Runtime>(
 
 fn store_transaction_chunk_data<Host: Runtime>(
     host: &mut Host,
-    transaction_chunk_path: &OwnedPath,
+    transaction_chunk_path: &OwnedPath<true>,
     data: Vec<u8>,
 ) -> Result<(), Error> {
     match host.store_has(transaction_chunk_path)? {
@@ -321,7 +332,7 @@ fn store_transaction_chunk_data<Host: Runtime>(
 
 pub fn read_transaction_chunk_data<Host: Runtime>(
     host: &mut Host,
-    transaction_chunk_path: &OwnedPath,
+    transaction_chunk_path: &OwnedPath<true>,
 ) -> Result<Vec<u8>, Error> {
     let data_size = host.store_value_size(transaction_chunk_path)?;
 
@@ -342,7 +353,7 @@ pub fn read_transaction_chunk_data<Host: Runtime>(
 
 fn get_full_transaction<Host: Runtime>(
     host: &mut Host,
-    chunked_transaction_path: &OwnedPath,
+    chunked_transaction_path: &OwnedPath<true>,
     num_chunks: u16,
 ) -> Result<Vec<u8>, Error> {
     let mut buffer = Vec::new();
@@ -356,7 +367,7 @@ fn get_full_transaction<Host: Runtime>(
 
 pub fn remove_chunked_transaction_by_path<Host: Runtime>(
     host: &mut Host,
-    path: &OwnedPath,
+    path: &OwnedPath<true>,
 ) -> Result<(), Error> {
     host.store_delete(path).map_err(Error::from)
 }
@@ -539,7 +550,7 @@ pub fn store_sequencer_pool_address(
 
 pub fn store_timestamp_path<Host: Runtime>(
     host: &mut Host,
-    path: &impl Path,
+    path: &impl Path<true>,
     timestamp: &Timestamp,
 ) -> Result<(), Error> {
     host.store_write(path, &timestamp.i64().to_le_bytes(), 0)?;
@@ -601,7 +612,7 @@ pub fn store_last_info_per_level_timestamp<Host: Runtime>(
 
 pub fn read_timestamp_path<Host: Runtime>(
     host: &Host,
-    path: &impl Path,
+    path: &impl Path<true>,
 ) -> Result<Timestamp, Error> {
     let mut buffer = [0u8; 8];
     store_read_slice(host, path, &mut buffer, 8)?;

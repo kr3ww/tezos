@@ -67,16 +67,16 @@ fn bounded_u8_size(max: usize) -> impl FnMut(NomInput) -> NomResult<u8> {
     }
 }
 
-fn nom_read_ref_path(input: &[u8]) -> NomResult<RefPath> {
+fn nom_read_ref_path(input: &[u8]) -> NomResult<RefPath<true>> {
     map_res(
         complete(nom::multi::length_data(bounded_u8_size(PATH_MAX_SIZE))),
-        |bytes| Ok::<RefPath<'_>, NomError<'_>>(RefPath::assert_from(bytes)),
+        |bytes| Ok::<RefPath<'_, true>, NomError<'_>>(RefPath::assert_from(bytes)),
     )(input)
 }
 
 pub fn read_size(
     host: &impl Runtime,
-    path: &impl Path,
+    path: &impl Path<true>,
     offset: &mut usize,
 ) -> Result<u32, &'static str> {
     let mut size_buffer = [0; 4];
@@ -104,7 +104,7 @@ impl<'a> NomReader<'a> for RefBytes<'a> {
     }
 }
 
-impl<'a> NomReader<'a> for RevealInstruction<RefPath<'a>, RefBytes<'a>> {
+impl<'a> NomReader<'a> for RevealInstruction<RefPath<'a, true>, RefBytes<'a>> {
     fn nom_read(bytes: &'a [u8]) -> NomResult<Self> {
         map(
             nom::sequence::tuple((
@@ -116,7 +116,7 @@ impl<'a> NomReader<'a> for RevealInstruction<RefPath<'a>, RefBytes<'a>> {
     }
 }
 
-impl<'a> NomReader<'a> for MoveInstruction<RefPath<'a>> {
+impl<'a> NomReader<'a> for MoveInstruction<RefPath<'a, true>> {
     fn nom_read(bytes: &'a [u8]) -> NomResult<Self> {
         map(
             tuple((nom_read_ref_path, nom_read_ref_path)),
@@ -125,7 +125,7 @@ impl<'a> NomReader<'a> for MoveInstruction<RefPath<'a>> {
     }
 }
 
-impl<'a> NomReader<'a> for SetInstruction<RefPath<'a>, RefBytes<'a>> {
+impl<'a> NomReader<'a> for SetInstruction<RefPath<'a, true>, RefBytes<'a>> {
     fn nom_read(bytes: &'a [u8]) -> NomResult<Self> {
         map(
             nom::sequence::tuple((
@@ -137,20 +137,20 @@ impl<'a> NomReader<'a> for SetInstruction<RefPath<'a>, RefBytes<'a>> {
     }
 }
 
-impl<'a> NomReader<'a> for ConfigInstruction<RefPath<'a>, RefBytes<'a>> {
+impl<'a> NomReader<'a> for ConfigInstruction<RefPath<'a, true>, RefBytes<'a>> {
     fn nom_read(bytes: &'a [u8]) -> NomResult<Self> {
         let (input, tag) = nom::number::complete::u8(bytes)?;
         let (input, variant) = match tag {
             0 => (map(
-                <RevealInstruction<RefPath<'a>, RefBytes<'a>> as NomReader>::nom_read,
+                <RevealInstruction<RefPath<'a, true>, RefBytes<'a>> as NomReader>::nom_read,
                 ConfigInstruction::Reveal,
             ))(input)?,
             1 => (map(
-                <MoveInstruction<RefPath<'a>> as NomReader>::nom_read,
+                <MoveInstruction<RefPath<'a, true>> as NomReader>::nom_read,
                 ConfigInstruction::Move,
             ))(input)?,
             2 => (map(
-                <SetInstruction<RefPath<'a>, RefBytes<'a>> as NomReader>::nom_read,
+                <SetInstruction<RefPath<'a, true>, RefBytes<'a>> as NomReader>::nom_read,
                 ConfigInstruction::Set,
             ))(input)?,
             _ => {

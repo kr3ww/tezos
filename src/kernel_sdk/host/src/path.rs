@@ -22,7 +22,7 @@ const DURABLE_STORAGE_PREFIX_INNER: &[u8] = b"/durable";
 
 /// The *wasm-encoded* binary blob of either the currently running kernel, or the next
 /// kernel to be rebooted into.
-pub const PATH_KERNEL_BOOT: RefPath = RefPath::assert_from(b"/kernel/boot.wasm");
+pub const PATH_KERNEL_BOOT: RefPath<true> = RefPath::assert_from(b"/kernel/boot.wasm");
 
 /// Marker trait for methods on types representing *path-encodings*.
 ///
@@ -41,7 +41,7 @@ pub const PATH_KERNEL_BOOT: RefPath = RefPath::assert_from(b"/kernel/boot.wasm")
 /// `T: impl Path` being correctly path-encoded.
 ///
 /// [`Runtime`]: crate::runtime::Runtime
-pub unsafe trait Path: core::fmt::Debug + core::fmt::Display {
+pub unsafe trait Path<const IS_ABSOLUTE: bool>: core::fmt::Debug + core::fmt::Display {
     /// Returns a read-only reference to the underlying path-encoded byte-slice.
     fn as_bytes(&self) -> &[u8];
 
@@ -120,11 +120,11 @@ impl core::fmt::Display for PathError {
 ///
 /// Otherwise, you can use [OwnedPath].
 #[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord)]
-pub struct RefPath<'a> {
+pub struct RefPath<'a, const IS_ABSOLUTE: bool> {
     inner: &'a str,
 }
 
-impl<'a> RefPath<'a> {
+impl<'a, const IS_ABSOLUTE: bool> RefPath<'a, IS_ABSOLUTE> {
     /// Constructs a [`RefPath`] from a byte slice.
     ///
     /// # Panics
@@ -150,7 +150,7 @@ impl<'a> RefPath<'a> {
     /// # use tezos_smart_rollup_host::path::RefPath;
     /// let path = RefPath::assert_from("!&(*(".as_bytes());
     /// ```
-    pub const fn assert_from(path: &[u8]) -> RefPath {
+    pub const fn assert_from(path: &'a[u8]) -> Self {
         assert_ok(validate_path(path));
 
         RefPath {
@@ -162,7 +162,7 @@ impl<'a> RefPath<'a> {
     /// is writable, i.e. not prefixed with `/readonly`. This function
     /// is to be used only internally to create [`RefPath`] for the
     /// `readonly` part of the storage. See `runtime.rs` for example.
-    pub(crate) const fn assert_from_readonly(path: &[u8]) -> RefPath {
+    pub(crate) const fn assert_from_readonly(path: &'a [u8]) -> Self {
         assert_ok(validate_path_internal(path));
 
         RefPath {
@@ -171,13 +171,13 @@ impl<'a> RefPath<'a> {
     }
 }
 
-impl core::fmt::Display for RefPath<'_> {
+impl<const IS_ABSOLUTE: bool> core::fmt::Display for RefPath<'_, IS_ABSOLUTE> {
     fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
         self.inner.fmt(f)
     }
 }
 
-unsafe impl Path for RefPath<'_> {
+unsafe impl<const IS_ABSOLUTE: bool> Path<IS_ABSOLUTE> for RefPath<'_, IS_ABSOLUTE> {
     fn as_bytes(&self) -> &[u8] {
         self.inner.as_bytes()
     }
@@ -254,18 +254,18 @@ const fn validate_path(path: &[u8]) -> Result<(), PathError> {
     }
 }
 
-impl<'a> TryFrom<&'a str> for RefPath<'a> {
+impl<'a, const IS_ABSOLUTE: bool> TryFrom<&'a str> for RefPath<'a, IS_ABSOLUTE> {
     type Error = PathError;
 
-    fn try_from(slice: &'a str) -> Result<RefPath, Self::Error> {
+    fn try_from(slice: &'a str) -> Result<Self, Self::Error> {
         Self::try_from(slice.as_bytes())
     }
 }
 
-impl<'a> TryFrom<&'a [u8]> for RefPath<'a> {
+impl<'a, const IS_ABSOLUTE: bool> TryFrom<&'a [u8]> for RefPath<'a, IS_ABSOLUTE> {
     type Error = PathError;
 
-    fn try_from(slice: &'a [u8]) -> Result<RefPath, PathError> {
+    fn try_from(slice: &'a [u8]) -> Result<Self, PathError> {
         validate_path(slice)?;
 
         // SAFETY: we've validated that every byte is either alphanumeric or SEPARATOR
@@ -291,11 +291,11 @@ mod owned {
     /// Useful when a new path is being constructed at runtime, which is not a sub-path of an
     /// already existing path (in which case you may use [RefPath]).
     #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-    pub struct OwnedPath {
+    pub struct OwnedPath<const IS_ABSOLUTE: bool> {
         inner: String,
     }
 
-    impl OwnedPath {
+    impl<const IS_ABSOLUTE: bool> OwnedPath<IS_ABSOLUTE> {
         /// Constructs an [`OwnedPath`] from an arbitrary sequence of bytes.
         ///
         /// # Safety
@@ -308,21 +308,20 @@ mod owned {
         }
     }
 
-    unsafe impl Path for OwnedPath {
+    unsafe impl<const IS_ABSOLUTE: bool> Path<IS_ABSOLUTE> for OwnedPath<IS_ABSOLUTE> {
         fn as_bytes(&self) -> &[u8] {
             self.inner.as_bytes()
         }
     }
 
-    impl<'a> From<RefPath<'a>> for OwnedPath {
-        fn from(path: RefPath<'a>) -> Self {
+    impl<'a, const IS_ABSOLUTE : bool> From<RefPath<'a, IS_ABSOLUTE>> for OwnedPath<IS_ABSOLUTE> {
+        fn from(path: RefPath<'a, IS_ABSOLUTE>) -> Self {
             Self {
                 inner: path.inner.to_string(),
             }
         }
     }
-
-    impl<P: Path> From<&P> for OwnedPath {
+    impl<const IS_ABSOLUTE: bool, P: Path<IS_ABSOLUTE>> From<&P> for OwnedPath<IS_ABSOLUTE> {
         fn from(path: &P) -> Self {
             let path_bytes = path.as_bytes().to_vec();
 
@@ -334,13 +333,13 @@ mod owned {
         }
     }
 
-    impl<'a> From<&'a OwnedPath> for RefPath<'a> {
-        fn from(path: &'a OwnedPath) -> Self {
+    impl<'a, const IS_ABSOLUTE: bool> From<&'a OwnedPath<IS_ABSOLUTE>> for RefPath<'a, IS_ABSOLUTE> {
+        fn from(path: &'a OwnedPath<IS_ABSOLUTE>) -> Self {
             Self { inner: &path.inner }
         }
     }
 
-    impl TryFrom<String> for OwnedPath {
+    impl<const IS_ABSOLUTE : bool> TryFrom<String> for OwnedPath<IS_ABSOLUTE> {
         type Error = PathError;
 
         fn try_from(inner: String) -> Result<Self, Self::Error> {
@@ -350,10 +349,10 @@ mod owned {
         }
     }
 
-    impl TryFrom<Vec<u8>> for OwnedPath {
+    impl<const IS_ABSOLUTE : bool> TryFrom<Vec<u8>> for OwnedPath<IS_ABSOLUTE> {
         type Error = PathError;
 
-        fn try_from(bytes: Vec<u8>) -> Result<OwnedPath, PathError> {
+        fn try_from(bytes: Vec<u8>) -> Result<Self, PathError> {
             validate_path(&bytes)?;
 
             // SAFETY: we've validated that every byte is either alphanumeric or SEPARATOR
@@ -363,7 +362,7 @@ mod owned {
         }
     }
 
-    impl core::fmt::Display for OwnedPath {
+    impl<const IS_ABSOLUTE : bool> core::fmt::Display for OwnedPath<IS_ABSOLUTE> {
         fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
             self.inner.fmt(f)
         }
@@ -372,10 +371,10 @@ mod owned {
     /// Given a prefix and a suffix create a new path that concatenates the two.
     ///
     /// Returns error in case the resulting path is too long.
-    pub fn concat(
-        prefix: &impl Path,
-        suffix: &impl Path,
-    ) -> Result<OwnedPath, PathError> {
+    pub fn concat<const IS_ABSOLUTE: bool>(
+        prefix: &impl Path<IS_ABSOLUTE>,
+        suffix: &impl Path<false>,
+    ) -> Result<OwnedPath<IS_ABSOLUTE>, PathError> {
         let mut bytes = Vec::with_capacity(prefix.size() + suffix.size());
 
         bytes.extend_from_slice(prefix.as_bytes());
@@ -392,7 +391,29 @@ mod owned {
         }
     }
 
-    impl<'a> BinWriter for RefPath<'a> {
+    /// Same as concat but suffix is allowed to be an absolute path.
+    /// This is useful to backup an absolute path in /tmp/<same_path>
+    pub fn force_concat<const IS_ABSOLUTE: bool>(
+        prefix: &impl Path<IS_ABSOLUTE>,
+        suffix: &impl Path<true>,
+    ) -> Result<OwnedPath<IS_ABSOLUTE>, PathError> {
+        let mut bytes = Vec::with_capacity(prefix.size() + suffix.size());
+
+        bytes.extend_from_slice(prefix.as_bytes());
+        bytes.extend_from_slice(suffix.as_bytes());
+
+        if bytes.len() <= PATH_MAX_SIZE {
+            // Since both prefix and suffix are paths, we can assume they only
+            // contain valid characters and start with '/', ie bytes contain
+            // a valid path as well. Also knowing that bytes contains valid
+            // number of bytes, we can use the unsafe, faster call below.
+            Ok(unsafe { OwnedPath::from_bytes_unchecked(bytes) })
+        } else {
+            Err(PathError::PathTooLong)
+        }
+    }
+
+    impl<'a, const IS_ABSOLUTE: bool> BinWriter for RefPath<'a, IS_ABSOLUTE> {
         fn bin_write(&self, output: &mut Vec<u8>) -> BinResult {
             let data = self.inner;
             put_bytes(data.as_bytes(), output);

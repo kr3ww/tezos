@@ -32,13 +32,14 @@ use tezos_storage::{
     write_u256_le,
 };
 
-pub const EVM_BLUEPRINTS: RefPath = RefPath::assert_from(b"/evm/blueprints");
+pub const EVM_BLUEPRINTS: RefPath<true> = RefPath::assert_from(b"/evm/blueprints");
 
-const EVM_BLUEPRINT_NB_CHUNKS: RefPath = RefPath::assert_from(b"/nb_chunks");
+const EVM_BLUEPRINT_NB_CHUNKS: RefPath<false> = RefPath::assert_from(b"/nb_chunks");
 
-const NEXT_BLUEPRINT_NUMBER: RefPath = RefPath::assert_from(b"/evm/blueprints/next");
+const NEXT_BLUEPRINT_NUMBER: RefPath<true> =
+    RefPath::assert_from(b"/evm/blueprints/next");
 
-const LAST_BLOCK_TIMESTAMP: RefPath =
+const LAST_BLOCK_TIMESTAMP: RefPath<true> =
     RefPath::assert_from(b"/evm/blueprints/last_block_timestamp");
 
 /// The store representation of a blueprint.
@@ -95,7 +96,7 @@ impl Decodable for StoreBlueprint {
     }
 }
 
-pub fn blueprint_path(number: U256) -> Result<OwnedPath, StorageError> {
+pub fn blueprint_path(number: U256) -> Result<OwnedPath<true>, StorageError> {
     let number_as_path: Vec<u8> = format!("/{}", number).into();
     // The key being an integer value, it will always be valid as a path,
     // `assert_from` cannot fail.
@@ -104,23 +105,23 @@ pub fn blueprint_path(number: U256) -> Result<OwnedPath, StorageError> {
 }
 
 fn blueprint_chunk_path(
-    blueprint_path: &OwnedPath,
+    blueprint_path: &OwnedPath<true>,
     chunk_index: u16,
-) -> Result<OwnedPath, StorageError> {
+) -> Result<OwnedPath<true>, StorageError> {
     let chunk_index_as_path: Vec<u8> = format!("/{}", chunk_index).into();
     let chunk_index_subkey = RefPath::assert_from(&chunk_index_as_path);
     concat(blueprint_path, &chunk_index_subkey).map_err(StorageError::from)
 }
 
 fn blueprint_nb_chunks_path(
-    blueprint_path: &OwnedPath,
-) -> Result<OwnedPath, StorageError> {
+    blueprint_path: &OwnedPath<true>,
+) -> Result<OwnedPath<true>, StorageError> {
     concat(blueprint_path, &EVM_BLUEPRINT_NB_CHUNKS).map_err(StorageError::from)
 }
 
 fn read_blueprint_nb_chunks<Host: Runtime>(
     host: &Host,
-    blueprint_path: &OwnedPath,
+    blueprint_path: &OwnedPath<true>,
 ) -> Result<u16, Error> {
     let path = blueprint_nb_chunks_path(blueprint_path)?;
     let mut buffer = [0u8; 2];
@@ -130,7 +131,7 @@ fn read_blueprint_nb_chunks<Host: Runtime>(
 
 fn store_blueprint_nb_chunks<Host: Runtime>(
     host: &mut Host,
-    blueprint_path: &OwnedPath,
+    blueprint_path: &OwnedPath<true>,
     nb_chunks: u16,
 ) -> Result<(), Error> {
     let path = blueprint_nb_chunks_path(blueprint_path)?;
@@ -371,7 +372,7 @@ fn parse_and_validate_blueprint<Host: Runtime>(
 
 fn invalidate_blueprint<Host: Runtime>(
     host: &mut Host,
-    blueprint_path: &OwnedPath,
+    blueprint_path: &OwnedPath<true>,
     error: &BlueprintValidity,
 ) -> Result<(), RuntimeError> {
     log!(
@@ -387,7 +388,7 @@ fn invalidate_blueprint<Host: Runtime>(
 
 fn read_all_chunks_and_validate<Host: Runtime>(
     host: &mut Host,
-    blueprint_path: &OwnedPath,
+    blueprint_path: &OwnedPath<true>,
     nb_chunks: u16,
     config: &mut Configuration,
 ) -> anyhow::Result<(Option<Blueprint>, usize)> {

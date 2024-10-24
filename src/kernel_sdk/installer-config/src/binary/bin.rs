@@ -28,7 +28,7 @@ fn put_le_size(size: usize, out: &mut Vec<u8>) -> BinResult {
 }
 
 /// Encode RefPath as a bytes with prepended path size
-fn path_dynamic(p: &impl Path, output: &mut Vec<u8>) -> BinResult {
+fn path_dynamic(p: &impl Path<true>, output: &mut Vec<u8>) -> BinResult {
     let data = p.as_bytes();
     // We can cast it to u8 as path length doesn't exceed 250
     let size = data.len() as u8;
@@ -49,7 +49,7 @@ impl<'a> BinWriter for RefBytes<'a> {
     }
 }
 
-impl<P: Path> BinWriter for MoveInstruction<P> {
+impl<P: Path<true>> BinWriter for MoveInstruction<P> {
     fn bin_write(&self, out: &mut Vec<u8>) -> tezos_data_encoding::enc::BinResult {
         (|data: &Self, out: &mut Vec<u8>| {
             tezos_data_encoding::enc::field("MoveInstruction::from", path_dynamic)(
@@ -63,7 +63,7 @@ impl<P: Path> BinWriter for MoveInstruction<P> {
     }
 }
 
-impl<P: Path, B: AsRef<[u8]>> BinWriter for RevealInstruction<P, B> {
+impl<P: Path<true>, B: AsRef<[u8]>> BinWriter for RevealInstruction<P, B> {
     fn bin_write(&self, out: &mut Vec<u8>) -> tezos_data_encoding::enc::BinResult {
         (|data: &Self, out: &mut Vec<u8>| {
             field("RevealInstruction::hash", bytes_dynamic)(&data.hash, out)?;
@@ -73,7 +73,7 @@ impl<P: Path, B: AsRef<[u8]>> BinWriter for RevealInstruction<P, B> {
     }
 }
 
-impl<P: Path, B: AsRef<[u8]>> BinWriter for SetInstruction<P, B> {
+impl<P: Path<true>, B: AsRef<[u8]>> BinWriter for SetInstruction<P, B> {
     fn bin_write(&self, out: &mut Vec<u8>) -> tezos_data_encoding::enc::BinResult {
         (|data: &Self, out: &mut Vec<u8>| {
             field("SetInstruction::value", bytes_dynamic)(&data.value, out)?;
@@ -83,7 +83,7 @@ impl<P: Path, B: AsRef<[u8]>> BinWriter for SetInstruction<P, B> {
     }
 }
 
-impl<P: Path, B: AsRef<[u8]>> BinWriter for ConfigInstruction<P, B> {
+impl<P: Path<true>, B: AsRef<[u8]>> BinWriter for ConfigInstruction<P, B> {
     fn bin_write(&self, out: &mut Vec<u8>) -> tezos_data_encoding::enc::BinResult {
         use tezos_data_encoding::enc::{u8, variant_with_field};
         match self {

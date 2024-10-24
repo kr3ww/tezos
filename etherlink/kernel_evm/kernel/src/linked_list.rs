@@ -22,7 +22,7 @@ where
     Elt: Encodable + Decodable + Clone,
 {
     /// Absolute path to queue
-    path: OwnedPath,
+    path: OwnedPath<true>,
     /// None indicates an empty list
     pointers: Option<LinkedListPointer<Id, Elt>>,
     _type: PhantomData<(Id, Elt)>,
@@ -50,7 +50,7 @@ struct Pointer<Id, Elt> {
 fn decode_path(
     it: &mut RlpIterator,
     field_name: &'static str,
-) -> Result<OwnedPath, rlp::DecoderError> {
+) -> Result<OwnedPath<true>, rlp::DecoderError> {
     let path: Vec<u8> = decode_field(&next(it)?, field_name)?;
     OwnedPath::try_from(path).map_err(|_| DecoderError::Custom("not a path"))
 }
@@ -150,7 +150,7 @@ where
 impl<Id: Decodable + Encodable + AsRef<[u8]>, Elt: Encodable + Decodable>
     Pointer<Id, Elt>
 {
-    fn pointer_path(id: &Id, prefix: &impl Path) -> Result<OwnedPath> {
+    fn pointer_path(id: &Id, prefix: &impl Path<true>) -> Result<OwnedPath<true>> {
         let path = hex::encode(id);
         let path: Vec<u8> = format!("/{}/pointer", path).into();
         let path = OwnedPath::try_from(path)?;
@@ -161,12 +161,12 @@ impl<Id: Decodable + Encodable + AsRef<[u8]>, Elt: Encodable + Decodable>
     /// Path to the pointer
     ///
     /// This path is used when you want to read a pointer or to remove it.
-    fn path(&self, prefix: &impl Path) -> Result<OwnedPath> {
+    fn path(&self, prefix: &impl Path<true>) -> Result<OwnedPath<true>> {
         Self::pointer_path(&self.id, prefix)
     }
 
     /// Path to the data held by the pointer.
-    fn data_path(&self, prefix: &impl Path) -> Result<OwnedPath> {
+    fn data_path(&self, prefix: &impl Path<true>) -> Result<OwnedPath<true>> {
         let path = hex::encode(&self.id);
         let path: Vec<u8> = format!("/{}/data", path).into();
         let path = OwnedPath::try_from(path)?;
@@ -177,25 +177,29 @@ impl<Id: Decodable + Encodable + AsRef<[u8]>, Elt: Encodable + Decodable>
     fn save_data(
         &self,
         host: &mut impl Runtime,
-        prefix: &impl Path,
+        prefix: &impl Path<true>,
         data: &Elt,
     ) -> Result<()> {
         let path = self.data_path(prefix)?;
         store_rlp(data, host, &path).context("cannot save the pointer's data")
     }
 
-    fn get_data(&self, host: &impl Runtime, prefix: &impl Path) -> Result<Elt> {
+    fn get_data(&self, host: &impl Runtime, prefix: &impl Path<true>) -> Result<Elt> {
         let path = self.data_path(prefix)?;
         read_rlp(host, &path).context("cannot read the pointer's data")
     }
 
     /// Load the pointer from the durable storage
-    fn read(host: &impl Runtime, prefix: &impl Path, id: &Id) -> Result<Option<Self>> {
+    fn read(
+        host: &impl Runtime,
+        prefix: &impl Path<true>,
+        id: &Id,
+    ) -> Result<Option<Self>> {
         read_optional_rlp(host, &Self::pointer_path(id, prefix)?)
     }
 
     /// Save the pointer in the durable storage
-    fn save(&self, host: &mut impl Runtime, prefix: &impl Path) -> Result<()> {
+    fn save(&self, host: &mut impl Runtime, prefix: &impl Path<true>) -> Result<()> {
         store_rlp(self, host, &self.path(prefix)?)
             .context("cannot save pointer to storage")
     }
@@ -204,7 +208,7 @@ impl<Id: Decodable + Encodable + AsRef<[u8]>, Elt: Encodable + Decodable>
     fn remove_with_data(
         &self,
         host: &mut impl Runtime,
-        prefix: &impl Path,
+        prefix: &impl Path<true>,
     ) -> Result<()> {
         let path = hex::encode(&self.id);
         let path: Vec<u8> = format!("/{}", path).into();
@@ -224,7 +228,7 @@ where
     /// Load a list from the storage.
     /// If the list does not exist, a new empty list is created.
     /// Otherwise the existing list is read from the storage.
-    pub fn new(path: &impl Path, host: &impl Runtime) -> Result<Self> {
+    pub fn new(path: &impl Path<true>, host: &impl Runtime) -> Result<Self> {
         let list = Self::read(host, path)?.unwrap_or(Self {
             path: path.into(),
             pointers: None,
@@ -234,7 +238,7 @@ where
     }
 
     /// Path to the metadata that defines the list.
-    fn metadata_path(root: &impl Path) -> Result<OwnedPath> {
+    fn metadata_path(root: &impl Path<true>) -> Result<OwnedPath<true>> {
         let meta_path: Vec<u8> = "/meta".into();
         let meta_path = OwnedPath::try_from(meta_path)?;
         let path = concat(root, &meta_path)?;
@@ -250,7 +254,7 @@ where
     }
 
     /// Load the LinkedList from the durable storage.
-    fn read(host: &impl Runtime, path: &impl Path) -> Result<Option<Self>> {
+    fn read(host: &impl Runtime, path: &impl Path<true>) -> Result<Option<Self>> {
         let path = Self::metadata_path(path)?;
         read_optional_rlp(host, &path)
     }
@@ -539,7 +543,7 @@ mod tests {
 
     fn traverse_f(
         host: &MockKernelHost,
-        list_path: &OwnedPath,
+        list_path: &OwnedPath<true>,
         pointer: Pointer<Hash, u8>,
         f: &dyn Fn(&Pointer<Hash, u8>) -> Option<Hash>,
     ) -> (Pointer<Hash, u8>, usize) {

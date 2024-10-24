@@ -419,7 +419,7 @@ where
         Ok(None)
     }
 }
-pub const NATIVE_TOKEN_TICKETER_PATH: RefPath =
+pub const NATIVE_TOKEN_TICKETER_PATH: RefPath<true> =
     RefPath::assert_from(b"/evm/world_state/ticketer");
 
 /// Reads the ticketer address set by the installer, if any, encoded in b58.

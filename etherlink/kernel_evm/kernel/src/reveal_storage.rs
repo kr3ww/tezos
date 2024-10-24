@@ -17,11 +17,11 @@ use tezos_smart_rollup_host::runtime::ValueType;
 /// chain into a new deployment. It is not tick-safe, and should obviously not be used in a
 /// production setup.
 
-const CONFIG_PATH: RefPath = RefPath::assert_from(b"/__tmp/reveal_config");
+const CONFIG_PATH: RefPath<true> = RefPath::assert_from(b"/__tmp/reveal_config");
 
 #[derive(Debug)]
 struct Set {
-    to: OwnedPath,
+    to: OwnedPath<true>,
     value: Vec<u8>,
 }
 
@@ -36,8 +36,8 @@ impl Decodable for Set {
 
         let mut it = decoder.iter();
         let to: Vec<u8> = decode_field(&next(&mut it)?, "to")?;
-        let to: RefPath = RefPath::assert_from(&to);
-        let to: OwnedPath = to.into();
+        let to: RefPath<true> = RefPath::assert_from(&to);
+        let to: OwnedPath<true> = to.into();
         let value: Vec<u8> = decode_field(&next(&mut it)?, "value")?;
 
         Ok(Self { to, value })

@@ -34,9 +34,10 @@ use tezos_smart_rollup_host::path::RefPath;
 use tezos_smart_rollup_installer_config::binary::promote::upgrade_reveal_flow;
 use tezos_storage::read_optional_rlp;
 
-const KERNEL_UPGRADE: RefPath = RefPath::assert_from(b"/evm/kernel_upgrade");
-pub const KERNEL_ROOT_HASH: RefPath = RefPath::assert_from(b"/evm/kernel_root_hash");
-const SEQUENCER_UPGRADE: RefPath = RefPath::assert_from(b"/evm/sequencer_upgrade");
+const KERNEL_UPGRADE: RefPath<true> = RefPath::assert_from(b"/evm/kernel_upgrade");
+pub const KERNEL_ROOT_HASH: RefPath<true> =
+    RefPath::assert_from(b"/evm/kernel_root_hash");
+const SEQUENCER_UPGRADE: RefPath<true> = RefPath::assert_from(b"/evm/sequencer_upgrade");
 
 #[derive(Debug, PartialEq, Clone)]
 pub struct KernelUpgrade {
@@ -99,7 +100,7 @@ pub fn store_kernel_upgrade<Host: Runtime>(
 
 fn read_kernel_upgrade_at(
     host: &impl Runtime,
-    path: &impl Path,
+    path: &impl Path<true>,
 ) -> anyhow::Result<Option<KernelUpgrade>> {
     read_optional_rlp(host, path).context("Failed to decode kernel upgrade")
 }

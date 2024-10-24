@@ -28,7 +28,7 @@ use tezos_ethereum::Bloom;
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_smart_rollup_encoding::timestamp::Timestamp;
-use tezos_smart_rollup_host::path::{concat, RefPath};
+use tezos_smart_rollup_host::path::{force_concat, RefPath};
 
 #[derive(Debug, PartialEq, Clone)]
 /// Container for all data needed during block computation
@@ -311,7 +311,7 @@ impl BlockInProgress {
 
     fn safe_store_get_hash<Host: Runtime>(
         host: &mut Host,
-        path: &RefPath,
+        path: &RefPath<true>,
     ) -> Result<Vec<u8>, anyhow::Error> {
         match host.store_get_hash(path) {
             Ok(hash) => Ok(hash),
@@ -319,8 +319,8 @@ impl BlockInProgress {
         }
     }
 
-    const RECEIPTS: RefPath<'static> = RefPath::assert_from(b"/evm/world_state/__receipts");
-    const RECEIPTS_PREVIOUS_ROOT: RefPath<'static> =
+    const RECEIPTS: RefPath<'static, true> = RefPath::assert_from(b"/evm/world_state/__receipts");
+    const RECEIPTS_PREVIOUS_ROOT: RefPath<'static, true> =
         RefPath::assert_from(b"/evm/world_state/__receipts/previous_root");
 
     fn receipts_root(
@@ -333,7 +333,7 @@ impl BlockInProgress {
         } else {
             for hash in &self.valid_txs {
                 let receipt_path = receipt_path(hash)?;
-                let new_receipt_path = concat(&Self::RECEIPTS, &receipt_path)?;
+                let new_receipt_path = force_concat(&Self::RECEIPTS, &receipt_path)?;
                 host.store_copy(&receipt_path, &new_receipt_path)?;
             }
             host.store_write_all(&Self::RECEIPTS_PREVIOUS_ROOT, &previous_receipts_root)?;
@@ -343,8 +343,8 @@ impl BlockInProgress {
         }
     }
 
-    const OBJECTS: RefPath<'static> = RefPath::assert_from(b"/evm/world_state/__objects");
-    const OBJECTS_PREVIOUS_ROOT: RefPath<'static> =
+    const OBJECTS: RefPath<'static, true> = RefPath::assert_from(b"/evm/world_state/__objects");
+    const OBJECTS_PREVIOUS_ROOT: RefPath<'static, true> =
         RefPath::assert_from(b"/evm/world_state/__objects/previous_root");
 
     fn transactions_root(
@@ -357,7 +357,7 @@ impl BlockInProgress {
         } else {
             for hash in &self.valid_txs {
                 let object_path = object_path(hash)?;
-                let new_object_path = concat(&Self::OBJECTS, &object_path)?;
+                let new_object_path = force_concat(&Self::OBJECTS, &object_path)?;
                 host.store_copy(&object_path, &new_object_path)?;
             }
             host.store_write_all(

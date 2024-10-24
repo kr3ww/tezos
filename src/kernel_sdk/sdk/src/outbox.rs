@@ -84,9 +84,9 @@ use tezos_smart_rollup_host::{
 
 use alloc::vec::Vec;
 
-const OUTBOX_QUEUE_ROOT: RefPath = RefPath::assert_from(b"/__sdk/outbox");
-const OUTBOX_QUEUE_META: RefPath = RefPath::assert_from(b"/__sdk/outbox/meta");
-const META_SUFFIX: RefPath = RefPath::assert_from(b"/meta");
+const OUTBOX_QUEUE_ROOT: RefPath<true> = RefPath::assert_from(b"/__sdk/outbox");
+const OUTBOX_QUEUE_META: RefPath<true> = RefPath::assert_from(b"/__sdk/outbox/meta");
+const META_SUFFIX: RefPath<false> = RefPath::assert_from(b"/meta");
 
 /// The default outbox queue.
 ///
@@ -95,7 +95,7 @@ const META_SUFFIX: RefPath = RefPath::assert_from(b"/meta");
 /// It is configured with a maximum queue size of 65536. If you flush the queue every
 /// tezos level, it will take roughly 2h45mins for a message to make its way through
 /// the queue, and be written to the outbox.
-pub const OUTBOX_QUEUE: OutboxQueue<'static, RefPath> = OutboxQueue {
+pub const OUTBOX_QUEUE: OutboxQueue<'static, RefPath<true>> = OutboxQueue {
     root: &OUTBOX_QUEUE_ROOT,
     meta: None,
     max: u16::MAX as u32,
@@ -105,13 +105,13 @@ pub const OUTBOX_QUEUE: OutboxQueue<'static, RefPath> = OutboxQueue {
 ///
 /// See [`OUTBOX_QUEUE`] for more information.
 #[derive(Debug)]
-pub struct OutboxQueue<'a, P: Path> {
+pub struct OutboxQueue<'a, P: Path<true>> {
     root: &'a P,
-    meta: Option<OwnedPath>,
+    meta: Option<OwnedPath<true>>,
     max: u32,
 }
 
-impl<'a, P: Path> OutboxQueue<'a, P> {
+impl<'a, P: Path<true>> OutboxQueue<'a, P> {
     /// Setup the outbox queue to operate over non-default parameters.
     ///
     /// - `root` specifies the path in storage that the queue will be stored at.
@@ -222,7 +222,7 @@ impl<'a, P: Path> OutboxQueue<'a, P> {
     // if we had a 'path::append_hex_into' method, we could have an alloc free
     // version of this.
     // 'concat_into' would be useful also.
-    fn message_path(&self, idx: u32) -> OwnedPath {
+    fn message_path(&self, idx: u32) -> OwnedPath<true> {
         let mut path = [b'/'; 1 + 2 * core::mem::size_of::<u32>()];
         let idx = idx.to_le_bytes();
 
@@ -340,7 +340,7 @@ mod test {
     #[test]
     fn push_overflow_then_flush() {
         let mut host = MockHost::default();
-        let root = RefPath::assert_from(b"/hello");
+        let root = RefPath::<true>::assert_from(b"/hello");
         let queue = OutboxQueue::new(&root, 15).unwrap();
 
         let start = u32::MAX - 12;

@@ -13,18 +13,19 @@ use tezos_smart_rollup_host::dal_parameters::RollupDalParameters;
 use tezos_smart_rollup_host::{
     input::Message,
     metadata::RollupMetadata,
-    path::{concat, OwnedPath, Path, RefPath},
+    path::{force_concat, OwnedPath, Path, RefPath},
     runtime::{Runtime as SdkRuntime, RuntimeError, ValueType},
 };
 
-pub const TMP_PATH: RefPath = RefPath::assert_from(b"/tmp");
-pub const WORLD_STATE_PATH: RefPath = RefPath::assert_from(b"/evm/world_state");
-pub const TMP_WORLD_STATE_PATH: RefPath = RefPath::assert_from(b"/tmp/evm/world_state");
-pub const TRACE_PATH: RefPath = RefPath::assert_from(b"/evm/trace");
-pub const TMP_TRACE_PATH: RefPath = RefPath::assert_from(b"/tmp/evm/trace");
+pub const TMP_PATH: RefPath<true> = RefPath::assert_from(b"/tmp");
+pub const WORLD_STATE_PATH: RefPath<true> = RefPath::assert_from(b"/evm/world_state");
+pub const TMP_WORLD_STATE_PATH: RefPath<true> =
+    RefPath::assert_from(b"/tmp/evm/world_state");
+pub const TRACE_PATH: RefPath<true> = RefPath::assert_from(b"/evm/trace");
+pub const TMP_TRACE_PATH: RefPath<true> = RefPath::assert_from(b"/tmp/evm/trace");
 
-pub fn safe_path<T: Path>(path: &T) -> Result<OwnedPath, RuntimeError> {
-    concat(&TMP_PATH, path).map_err(|_| RuntimeError::PathNotFound)
+pub fn safe_path<T: Path<true>>(path: &T) -> Result<OwnedPath<true>, RuntimeError> {
+    force_concat(&TMP_PATH, path).map_err(|_| RuntimeError::PathNotFound)
 }
 
 pub struct SafeStorage<Runtime> {
@@ -32,7 +33,7 @@ pub struct SafeStorage<Runtime> {
 }
 
 impl<Host: Runtime> InternalRuntime for SafeStorage<&mut Host> {
-    fn __internal_store_get_hash<T: Path>(
+    fn __internal_store_get_hash<T: Path<true>>(
         &mut self,
         path: &T,
     ) -> Result<Vec<u8>, RuntimeError> {
@@ -42,7 +43,10 @@ impl<Host: Runtime> InternalRuntime for SafeStorage<&mut Host> {
 
 impl<Host: Runtime> ExtendedRuntime for SafeStorage<&mut Host> {
     #[inline(always)]
-    fn store_get_hash<P: Path>(&mut self, path: &P) -> Result<Vec<u8>, RuntimeError> {
+    fn store_get_hash<P: Path<true>>(
+        &mut self,
+        path: &P,
+    ) -> Result<Vec<u8>, RuntimeError> {
         let path = safe_path(path)?;
         self.__internal_store_get_hash(&path)
     }
@@ -65,13 +69,16 @@ impl<Host: Runtime> SdkRuntime for SafeStorage<&mut Host> {
     }
 
     #[inline(always)]
-    fn store_has<T: Path>(&self, path: &T) -> Result<Option<ValueType>, RuntimeError> {
+    fn store_has<T: Path<true>>(
+        &self,
+        path: &T,
+    ) -> Result<Option<ValueType>, RuntimeError> {
         let path = safe_path(path)?;
         self.host.store_has(&path)
     }
 
     #[inline(always)]
-    fn store_read<T: Path>(
+    fn store_read<T: Path<true>>(
         &self,
         path: &T,
         from_offset: usize,
@@ -82,7 +89,7 @@ impl<Host: Runtime> SdkRuntime for SafeStorage<&mut Host> {
     }
 
     #[inline(always)]
-    fn store_read_slice<T: Path>(
+    fn store_read_slice<T: Path<true>>(
         &self,
         path: &T,
         from_offset: usize,
@@ -93,13 +100,13 @@ impl<Host: Runtime> SdkRuntime for SafeStorage<&mut Host> {
     }
 
     #[inline(always)]
-    fn store_read_all(&self, path: &impl Path) -> Result<Vec<u8>, RuntimeError> {
+    fn store_read_all(&self, path: &impl Path<true>) -> Result<Vec<u8>, RuntimeError> {
         let path = safe_path(path)?;
         self.host.store_read_all(&path)
     }
 
     #[inline(always)]
-    fn store_write<T: Path>(
+    fn store_write<T: Path<true>>(
         &mut self,
         path: &T,
         src: &[u8],
@@ -110,7 +117,7 @@ impl<Host: Runtime> SdkRuntime for SafeStorage<&mut Host> {
     }
 
     #[inline(always)]
-    fn store_write_all<T: Path>(
+    fn store_write_all<T: Path<true>>(
         &mut self,
         path: &T,
         src: &[u8],
@@ -120,19 +127,25 @@ impl<Host: Runtime> SdkRuntime for SafeStorage<&mut Host> {
     }
 
     #[inline(always)]
-    fn store_delete<T: Path>(&mut self, path: &T) -> Result<(), RuntimeError> {
+    fn store_delete<T: Path<true>>(&mut self, path: &T) -> Result<(), RuntimeError> {
         let path = safe_path(path)?;
         self.host.store_delete(&path)
     }
 
     #[inline(always)]
-    fn store_delete_value<T: Path>(&mut self, path: &T) -> Result<(), RuntimeError> {
+    fn store_delete_value<T: Path<true>>(
+        &mut self,
+        path: &T,
+    ) -> Result<(), RuntimeError> {
         let path = safe_path(path)?;
         self.host.store_delete_value(&path)
     }
 
     #[inline(always)]
-    fn store_count_subkeys<T: Path>(&self, prefix: &T) -> Result<u64, RuntimeError> {
+    fn store_count_subkeys<T: Path<true>>(
+        &self,
+        prefix: &T,
+    ) -> Result<u64, RuntimeError> {
         let prefix = safe_path(prefix)?;
         self.host.store_count_subkeys(&prefix)
     }
@@ -140,8 +153,8 @@ impl<Host: Runtime> SdkRuntime for SafeStorage<&mut Host> {
     #[inline(always)]
     fn store_move(
         &mut self,
-        from_path: &impl Path,
-        to_path: &impl Path,
+        from_path: &impl Path<true>,
+        to_path: &impl Path<true>,
     ) -> Result<(), RuntimeError> {
         let from_path = safe_path(from_path)?;
         let to_path = safe_path(to_path)?;
@@ -151,8 +164,8 @@ impl<Host: Runtime> SdkRuntime for SafeStorage<&mut Host> {
     #[inline(always)]
     fn store_copy(
         &mut self,
-        from_path: &impl Path,
-        to_path: &impl Path,
+        from_path: &impl Path<true>,
+        to_path: &impl Path<true>,
     ) -> Result<(), RuntimeError> {
         let from_path = safe_path(from_path)?;
         let to_path = safe_path(to_path)?;
@@ -169,7 +182,7 @@ impl<Host: Runtime> SdkRuntime for SafeStorage<&mut Host> {
     }
 
     #[inline(always)]
-    fn store_value_size(&self, path: &impl Path) -> Result<usize, RuntimeError> {
+    fn store_value_size(&self, path: &impl Path<true>) -> Result<usize, RuntimeError> {
         let path = safe_path(path)?;
         self.host.store_value_size(&path)
     }

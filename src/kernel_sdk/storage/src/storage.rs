@@ -13,14 +13,14 @@ use tezos_smart_rollup_host::runtime::Runtime;
 extern crate alloc;
 
 /// Failsafe storage interface
-pub struct Storage<T: From<OwnedPath>> {
+pub struct Storage<T: From<OwnedPath<true>>> {
     prefix: String,
     layers: Vec<Layer<T>>,
 }
 
-impl<T: From<OwnedPath>> Storage<T> {
+impl<T: From<OwnedPath<true>>> Storage<T> {
     /// Create the initial storage
-    pub fn init(name: &impl Path) -> Result<Self, StorageError> {
+    pub fn init(name: &impl Path<true>) -> Result<Self, StorageError> {
         let name_bytes = name.as_bytes().to_vec();
 
         Ok(Self {
@@ -35,7 +35,7 @@ impl<T: From<OwnedPath>> Storage<T> {
     pub fn get(
         &self,
         host: &impl Runtime,
-        id: &impl Path,
+        id: &impl Path<false>,
     ) -> Result<Option<T>, StorageError> {
         if let Some(top_layer) = self.layers.last() {
             Ok(top_layer.get(host, id)?)
@@ -48,7 +48,7 @@ impl<T: From<OwnedPath>> Storage<T> {
     pub fn get_original(
         &self,
         host: &impl Runtime,
-        id: &impl Path,
+        id: &impl Path<false>,
     ) -> Result<Option<T>, StorageError> {
         if let Some(bottom_layer) = self.layers.first() {
             Ok(bottom_layer.get(host, id)?)
@@ -61,7 +61,7 @@ impl<T: From<OwnedPath>> Storage<T> {
     pub fn create_new(
         &mut self,
         host: &mut impl Runtime,
-        id: &impl Path,
+        id: &impl Path<false>,
     ) -> Result<Option<T>, StorageError> {
         if let Some(top_layer) = self.layers.last_mut() {
             Ok(top_layer.create_new(host, id)?)
@@ -73,7 +73,7 @@ impl<T: From<OwnedPath>> Storage<T> {
     pub fn get_or_create(
         &self,
         host: &impl Runtime,
-        id: &impl Path,
+        id: &impl Path<false>,
     ) -> Result<T, StorageError> {
         if let Some(top_layer) = self.layers.last() {
             Ok(top_layer.get_or_create(host, id)?)
@@ -86,7 +86,7 @@ impl<T: From<OwnedPath>> Storage<T> {
     pub fn delete(
         &mut self,
         host: &mut impl Runtime,
-        id: &impl Path,
+        id: &impl Path<false>,
     ) -> Result<(), StorageError> {
         if let Some(top_layer) = self.layers.last_mut() {
             top_layer.delete(host, id)
@@ -162,35 +162,35 @@ mod test {
 
     #[derive(PartialEq, Debug)]
     struct TestAccount {
-        path: OwnedPath,
+        path: OwnedPath<true>,
     }
 
-    const VALUE_A_PATH: RefPath = RefPath::assert_from(b"/a");
-    const VALUE_B_PATH: RefPath = RefPath::assert_from(b"/b");
+    const VALUE_A_PATH: RefPath<true> = RefPath::assert_from(b"/a");
+    const VALUE_B_PATH: RefPath<true> = RefPath::assert_from(b"/b");
 
     impl TestAccount {
-        pub fn set_a(&mut self, host: &mut impl Runtime, v: &str) {
+        pub fn set_a(&mut self, host: &mut impl Runtime<true>, v: &str) {
             let value_path = concat(&self.path, &VALUE_A_PATH)
                 .expect("The account should have a path for a");
             host.store_write(&value_path, v.as_bytes(), 0)
                 .expect("Cannot set value for b")
         }
 
-        pub fn set_b(&mut self, host: &mut impl Runtime, v: &str) {
+        pub fn set_b(&mut self, host: &mut impl Runtime<true>, v: &str) {
             let value_path = concat(&self.path, &VALUE_B_PATH)
                 .expect("The account should have a path for b");
             host.store_write(&value_path, v.as_bytes(), 0)
                 .expect("Cannot set value for b")
         }
 
-        pub fn get_a(&self, host: &impl Runtime) -> Vec<u8> {
+        pub fn get_a(&self, host: &impl Runtime<true>) -> Vec<u8> {
             let value_path = concat(&self.path, &VALUE_A_PATH)
                 .expect("The account should have a path for a");
             host.store_read(&value_path, 0, 1024)
                 .expect("No value for a")
         }
 
-        pub fn get_b(&self, host: &impl Runtime) -> Vec<u8> {
+        pub fn get_b(&self, host: &impl Runtime<true>) -> Vec<u8> {
             let value_path = concat(&self.path, &VALUE_B_PATH)
                 .expect("The account should have a path for b");
             host.store_read(&value_path, 0, 1024)
@@ -198,13 +198,13 @@ mod test {
         }
     }
 
-    impl From<OwnedPath> for TestAccount {
-        fn from(path: OwnedPath) -> Self {
+    impl From<OwnedPath<true>> for TestAccount {
+        fn from(path: OwnedPath<true>) -> Self {
             Self { path }
         }
     }
 
-    const ACCOUNTS_PATH: RefPath = RefPath::assert_from(b"/accounts");
+    const ACCOUNTS_PATH: RefPath<true> = RefPath::assert_from(b"/accounts");
 
     #[test]
     fn test_commit() {

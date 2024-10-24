@@ -12,15 +12,15 @@ use tezos_storage::helpers::bytes_hash;
 use tezos_storage::{error::Error as GenStorageError, read_u64_le, write_u64_le};
 
 /// Path where Ethereum account's code are stored
-const EVM_CODES_PATH: RefPath = RefPath::assert_from(b"/evm/world_state/eth_codes");
+const EVM_CODES_PATH: RefPath<true> = RefPath::assert_from(b"/evm/world_state/eth_codes");
 
 /// Path to the number of accounts to use a particular code
-const REFERENCE_PATH: RefPath = RefPath::assert_from(b"/ref_count");
+const REFERENCE_PATH: RefPath<false> = RefPath::assert_from(b"/ref_count");
 
 /// Path to the code
-const CODE_PATH: RefPath = RefPath::assert_from(b"/code");
+const CODE_PATH: RefPath<false> = RefPath::assert_from(b"/code");
 
-fn code_hash_path(code_hash: &H256) -> Result<OwnedPath, GenStorageError> {
+fn code_hash_path(code_hash: &H256) -> Result<OwnedPath<false>, GenStorageError> {
     let code_hash_hex = hex::encode(code_hash);
     let code_hash_path_string = format!("/{}", code_hash_hex);
     OwnedPath::try_from(code_hash_path_string).map_err(Into::into)
@@ -28,11 +28,11 @@ fn code_hash_path(code_hash: &H256) -> Result<OwnedPath, GenStorageError> {
 
 #[derive(Debug, PartialEq)]
 pub struct CodeStorage {
-    path: OwnedPath,
+    path: OwnedPath<true>,
 }
 
-impl From<OwnedPath> for CodeStorage {
-    fn from(path: OwnedPath) -> Self {
+impl From<OwnedPath<true>> for CodeStorage {
+    fn from(path: OwnedPath<true>) -> Self {
         Self { path }
     }
 }

@@ -19,7 +19,8 @@ use tezos_storage::{read_u256_le_default, write_u256_le};
 use crate::account_storage::{AccountStorageError, EthereumAccount};
 
 /// Path where withdrawal counter is stored (relative to account)
-pub const WITHDRAWAL_COUNTER_PATH: RefPath = RefPath::assert_from(b"/withdrawal_counter");
+pub const WITHDRAWAL_COUNTER_PATH: RefPath<false> =
+    RefPath::assert_from(b"/withdrawal_counter");
 
 pub trait WithdrawalCounter {
     /// Returns current withdrawal ID from the storage (or 0 if it's not initialized)

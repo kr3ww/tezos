@@ -14,7 +14,7 @@ use tezos_smart_rollup_host::path::{concat, OwnedPath, RefPath};
 use tezos_storage::{path_from_h256, read_u256_le_default, write_u256_le};
 
 /// Path where global ticket table is stored
-const TICKET_TABLE_PATH: RefPath = RefPath::assert_from(b"/ticket_table");
+const TICKET_TABLE_PATH: RefPath<false> = RefPath::assert_from(b"/ticket_table");
 
 pub trait TicketTable {
     /// Increases ticket balance
@@ -39,7 +39,7 @@ pub trait TicketTable {
 pub(crate) fn ticket_balance_path(
     ticket_hash: &H256,
     address: &H160,
-) -> Result<OwnedPath, AccountStorageError> {
+) -> Result<OwnedPath<false>, AccountStorageError> {
     let suffix = concat(&path_from_h256(ticket_hash)?, &account_path(address)?)?;
     concat(&TICKET_TABLE_PATH, &suffix).map_err(Into::into)
 }

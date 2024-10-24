@@ -20,7 +20,7 @@ extern "C" {
 }
 
 pub trait InternalRuntime {
-    fn __internal_store_get_hash<T: Path>(
+    fn __internal_store_get_hash<T: Path<true>>(
         &mut self,
         path: &T,
     ) -> Result<Vec<u8>, RuntimeError>;
@@ -31,13 +31,16 @@ pub trait InternalRuntime {
 // The path is optional to be able to get the hash
 // of the root directory.
 pub trait ExtendedRuntime {
-    fn store_get_hash<T: Path>(&mut self, path: &T) -> Result<Vec<u8>, RuntimeError>;
+    fn store_get_hash<T: Path<true>>(
+        &mut self,
+        path: &T,
+    ) -> Result<Vec<u8>, RuntimeError>;
 }
 
 pub struct InternalHost();
 
 impl InternalRuntime for InternalHost {
-    fn __internal_store_get_hash<T: Path>(
+    fn __internal_store_get_hash<T: Path<true>>(
         &mut self,
         path: &T,
     ) -> Result<Vec<u8>, RuntimeError> {

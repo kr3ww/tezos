@@ -50,7 +50,7 @@ pub enum ConfigInstruction<Path, Bytes> {
     Set(SetInstruction<Path, Bytes>),
 }
 
-pub type RefConfigInstruction<'a> = ConfigInstruction<RefPath<'a>, RefBytes<'a>>;
+pub type RefConfigInstruction<'a> = ConfigInstruction<RefPath<'a, true>, RefBytes<'a>>;
 
 #[cfg(feature = "alloc")]
 pub mod owned {
@@ -73,7 +73,7 @@ pub mod owned {
         }
     }
 
-    pub type OwnedConfigInstruction = ConfigInstruction<OwnedPath, OwnedBytes>;
+    pub type OwnedConfigInstruction = ConfigInstruction<OwnedPath<true>, OwnedBytes>;
 
     #[derive(Debug, PartialEq, Eq)]
     pub struct OwnedConfigProgram(pub Vec<OwnedConfigInstruction>);
@@ -96,18 +96,18 @@ pub mod owned {
     }
 
     impl OwnedConfigInstruction {
-        pub fn reveal_instr(hash: PreimageHash, to: OwnedPath) -> Self {
+        pub fn reveal_instr(hash: PreimageHash, to: OwnedPath<true>) -> Self {
             OwnedConfigInstruction::Reveal(RevealInstruction {
                 hash: OwnedBytes(hash.into()),
                 to,
             })
         }
 
-        pub fn move_instr(from: OwnedPath, to: OwnedPath) -> Self {
+        pub fn move_instr(from: OwnedPath<true>, to: OwnedPath<true>) -> Self {
             OwnedConfigInstruction::Move(MoveInstruction { from, to })
         }
 
-        pub fn set_instr(value: OwnedBytes, to: OwnedPath) -> Self {
+        pub fn set_instr(value: OwnedBytes, to: OwnedPath<true>) -> Self {
             OwnedConfigInstruction::Set(SetInstruction { value, to })
         }
     }
@@ -148,7 +148,7 @@ pub mod evaluation {
     ///     config.evaluate(host)
     /// }
     /// ```
-    pub fn eval_config_instr<Path: HostPath, Bytes: AsRef<[u8]>>(
+    pub fn eval_config_instr<Path: HostPath<true>, Bytes: AsRef<[u8]>>(
         host: &mut impl Runtime,
         config_instr: &ConfigInstruction<Path, Bytes>,
     ) -> Result<(), &'static str> {
@@ -181,7 +181,7 @@ pub mod promote {
         KERNEL_BOOT_PATH,
     };
 
-    const TMP_REVEAL_PATH: RefPath = RefPath::assert_from(b"/__sdk/installer/reveal");
+    const TMP_REVEAL_PATH: RefPath<true> = RefPath::assert_from(b"/__sdk/installer/reveal");
 
     pub fn upgrade_reveal_flow(
         root_hash: [u8; PREIMAGE_HASH_SIZE],

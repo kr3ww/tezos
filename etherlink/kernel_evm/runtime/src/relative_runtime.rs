@@ -10,23 +10,26 @@ use tezos_smart_rollup_host::dal_parameters::RollupDalParameters;
 use tezos_smart_rollup_host::{
     input::Message,
     metadata::RollupMetadata,
-    path::{concat, OwnedPath, Path, RefPath},
+    path::{force_concat, OwnedPath, Path, RefPath},
     runtime::{Runtime as SdkRuntime, RuntimeError, ValueType},
 };
 
 pub struct RelativeRuntime<Host> {
-    pub root: &'static RefPath<'static>,
+    pub root: &'static RefPath<'static, true>,
     pub host: Host,
 }
 
 impl<Host> RelativeRuntime<Host> {
-    pub fn absolute_path(&self, path: &impl Path) -> Result<OwnedPath, RuntimeError> {
-        concat(self.root, path).map_err(|_| RuntimeError::PathNotFound)
+    pub fn absolute_path(
+        &self,
+        path: &impl Path<true>,
+    ) -> Result<OwnedPath<true>, RuntimeError> {
+        force_concat(self.root, path).map_err(|_| RuntimeError::PathNotFound)
     }
 }
 
 impl<Host: Runtime> InternalRuntime for RelativeRuntime<&mut Host> {
-    fn __internal_store_get_hash<P: Path>(
+    fn __internal_store_get_hash<P: Path<true>>(
         &mut self,
         path: &P,
     ) -> Result<Vec<u8>, RuntimeError> {
@@ -36,7 +39,10 @@ impl<Host: Runtime> InternalRuntime for RelativeRuntime<&mut Host> {
 
 impl<Host: Runtime> ExtendedRuntime for RelativeRuntime<&mut Host> {
     #[inline(always)]
-    fn store_get_hash<P: Path>(&mut self, path: &P) -> Result<Vec<u8>, RuntimeError> {
+    fn store_get_hash<P: Path<true>>(
+        &mut self,
+        path: &P,
+    ) -> Result<Vec<u8>, RuntimeError> {
         let path = self.absolute_path(path)?;
         self.__internal_store_get_hash(&path)
     }
@@ -59,13 +65,16 @@ impl<Host: Runtime> SdkRuntime for RelativeRuntime<&mut Host> {
     }
 
     #[inline(always)]
-    fn store_has<P: Path>(&self, path: &P) -> Result<Option<ValueType>, RuntimeError> {
+    fn store_has<P: Path<true>>(
+        &self,
+        path: &P,
+    ) -> Result<Option<ValueType>, RuntimeError> {
         let path = self.absolute_path(path)?;
         self.host.store_has(&path)
     }
 
     #[inline(always)]
-    fn store_read<P: Path>(
+    fn store_read<P: Path<true>>(
         &self,
         path: &P,
         from_offset: usize,
@@ -76,7 +85,7 @@ impl<Host: Runtime> SdkRuntime for RelativeRuntime<&mut Host> {
     }
 
     #[inline(always)]
-    fn store_read_slice<P: Path>(
+    fn store_read_slice<P: Path<true>>(
         &self,
         path: &P,
         from_offset: usize,
@@ -87,13 +96,13 @@ impl<Host: Runtime> SdkRuntime for RelativeRuntime<&mut Host> {
     }
 
     #[inline(always)]
-    fn store_read_all(&self, path: &impl Path) -> Result<Vec<u8>, RuntimeError> {
+    fn store_read_all(&self, path: &impl Path<true>) -> Result<Vec<u8>, RuntimeError> {
         let path = self.absolute_path(path)?;
         self.host.store_read_all(&path)
     }
 
     #[inline(always)]
-    fn store_write<P: Path>(
+    fn store_write<P: Path<true>>(
         &mut self,
         path: &P,
         src: &[u8],
@@ -104,7 +113,7 @@ impl<Host: Runtime> SdkRuntime for RelativeRuntime<&mut Host> {
     }
 
     #[inline(always)]
-    fn store_write_all<P: Path>(
+    fn store_write_all<P: Path<true>>(
         &mut self,
         path: &P,
         src: &[u8],
@@ -114,19 +123,25 @@ impl<Host: Runtime> SdkRuntime for RelativeRuntime<&mut Host> {
     }
 
     #[inline(always)]
-    fn store_delete<P: Path>(&mut self, path: &P) -> Result<(), RuntimeError> {
+    fn store_delete<P: Path<true>>(&mut self, path: &P) -> Result<(), RuntimeError> {
         let path = self.absolute_path(path)?;
         self.host.store_delete(&path)
     }
 
     #[inline(always)]
-    fn store_delete_value<P: Path>(&mut self, path: &P) -> Result<(), RuntimeError> {
+    fn store_delete_value<P: Path<true>>(
+        &mut self,
+        path: &P,
+    ) -> Result<(), RuntimeError> {
         let path = self.absolute_path(path)?;
         self.host.store_delete_value(&path)
     }
 
     #[inline(always)]
-    fn store_count_subkeys<P: Path>(&self, prefix: &P) -> Result<u64, RuntimeError> {
+    fn store_count_subkeys<P: Path<true>>(
+        &self,
+        prefix: &P,
+    ) -> Result<u64, RuntimeError> {
         let prefix = self.absolute_path(prefix)?;
         self.host.store_count_subkeys(&prefix)
     }
@@ -134,8 +149,8 @@ impl<Host: Runtime> SdkRuntime for RelativeRuntime<&mut Host> {
     #[inline(always)]
     fn store_move(
         &mut self,
-        from_path: &impl Path,
-        to_path: &impl Path,
+        from_path: &impl Path<true>,
+        to_path: &impl Path<true>,
     ) -> Result<(), RuntimeError> {
         let from_path = self.absolute_path(from_path)?;
         let to_path = self.absolute_path(to_path)?;
@@ -145,8 +160,8 @@ impl<Host: Runtime> SdkRuntime for RelativeRuntime<&mut Host> {
     #[inline(always)]
     fn store_copy(
         &mut self,
-        from_path: &impl Path,
-        to_path: &impl Path,
+        from_path: &impl Path<true>,
+        to_path: &impl Path<true>,
     ) -> Result<(), RuntimeError> {
         let from_path = self.absolute_path(from_path)?;
         let to_path = self.absolute_path(to_path)?;
@@ -163,7 +178,7 @@ impl<Host: Runtime> SdkRuntime for RelativeRuntime<&mut Host> {
     }
 
     #[inline(always)]
-    fn store_value_size(&self, path: &impl Path) -> Result<usize, RuntimeError> {
+    fn store_value_size(&self, path: &impl Path<true>) -> Result<usize, RuntimeError> {
         let path = self.absolute_path(path)?;
         self.host.store_value_size(&path)
     }

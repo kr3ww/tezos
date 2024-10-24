@@ -26,7 +26,7 @@ pub use crate::metadata::METADATA_SIZE;
 use path::RefPath;
 
 /// Boot path for kernels
-pub const KERNEL_BOOT_PATH: RefPath = RefPath::assert_from(b"/kernel/boot.wasm");
+pub const KERNEL_BOOT_PATH: RefPath<true> = RefPath::assert_from(b"/kernel/boot.wasm");
 
 /// Defines the errors possibly returned by an host functions.
 #[repr(i32)]
