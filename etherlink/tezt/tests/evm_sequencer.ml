@@ -6654,7 +6654,9 @@ let run_experiment n_wallets wallets send_many_transactions =
     Lwt_list.iteri_p
       (fun i (wallet : Cast.wallet) ->
         let* _ = send_many_transactions i wallet in
-        let* () = Lwt_io.printf "next round i=%d for wallet %s\n@." i (wallet.address) in
+        let* () =
+          Lwt_io.printf "next round i=%d for wallet %s\n@." i wallet.address
+        in
         return ())
       wallets
   in
@@ -6687,7 +6689,7 @@ let test_threshold_ecnryption_benchmark =
   let* () = Evm_node.wait_for_blueprint_applied ~timeout:50.0 observer_node 1 in
 
   let number_of_senders = 5 in
-  let transaction_per_sender = 5 in
+  let transaction_per_sender = 120 in
 
   let* wallets = Cast.gen_wallets ~number:number_of_senders () in
 
@@ -6732,11 +6734,12 @@ let test_threshold_ecnryption_benchmark =
     return (observer_node, bundler)
   in
 
-  let* observers =
-    Lwt.all (List.init number_of_senders (fun _ -> make_observer ()))
-  in
+  (* let* observers =
+       Lwt.all (List.init number_of_senders (fun _ -> make_observer ()))
+     in *)
+  let observers = List.init number_of_senders (fun _ -> (0, 0)) in
 
-  let* bundler_observer, bundler = make_observer ~enable_batch_mode:true () in
+  let* _bundler_observer, bundler = make_observer ~enable_batch_mode:true () in
 
   let* () = Lwt_io.printf "spawned observers@." in
   let* () = Lwt_unix.sleep 10. in
@@ -6783,11 +6786,11 @@ let test_threshold_ecnryption_benchmark =
             ~source_private_key:wallet.private_key
             ~to_public_key:Eth_account.bootstrap_accounts.(1).address
             ~value:Wei.one
-            ~endpoint:(Evm_node.endpoint bundler_observer)
+            ~endpoint:(Evm_node.endpoint observer_node)
               (* (Evm_node.endpoint (List.map fst observers |> Array.of_list).(i)) *)
             ()
         in
-        let* () = Lwt_io.printf "next round for wallet %s\n@." (wallet.address) in
+        let* () = Lwt_io.printf "next round for wallet %s\n@." wallet.address in
 
         let* () = Lwt_unix.sleep 0.5 in
 
@@ -6798,7 +6801,7 @@ let test_threshold_ecnryption_benchmark =
 
   let* () = run_experiment number_of_senders wallets send_many_transactions in
 
-  (* let* () = Lwt_unix.sleep 100. in *)
+  let* () = Lwt_unix.sleep 100. in
 
   (* let* () = run_experiment 10 wallets send_many_transactions in
      let* () = run_experiment 15 wallets send_many_transactions in
