@@ -7,6 +7,7 @@ use crate::storage::binary;
 
 use super::{
     hash::{self, Hash, HashError, HashWriter, RootHashable},
+    proof_backend::Traverse,
     AllocatedOf, Array, Atom, Elem, ManagerBase, ManagerClone, ManagerDeserialise, ManagerRead,
     ManagerReadWrite, ManagerSerialise, ManagerWrite, Ref,
 };
@@ -109,6 +110,23 @@ impl<E: Copy, M: ManagerClone> Clone for Cell<E, M> {
 impl<E, M: ManagerRead> AsRef<E> for Cell<E, M> {
     fn as_ref(&self) -> &E {
         M::region_ref(&self.region.region, 0)
+    }
+}
+
+impl<'a, E: 'static, M: ManagerBase> Traverse<'a> for Cell<E, M> {
+    type P = M;
+
+    type Output<N: ManagerBase> = Cell<E, N>;
+
+    fn traverse<B: ManagerBase, F: super::proof_backend::ManagerTransMut<'a, Self::P, B>>(
+        self,
+        mut f: F,
+    ) -> Self::Output<B> {
+        let mut region: M::Region<E, 1> = self.region.region;
+        let new_region: B::Region<E, 1> = f.apply_region(&mut region);
+        Cell {
+            region: Cells { region: new_region },
+        }
     }
 }
 
@@ -320,6 +338,21 @@ impl<E: Copy, const LEN: usize, M: ManagerClone> Clone for Cells<E, LEN, M> {
         Self {
             region: M::clone_region(&self.region),
         }
+    }
+}
+
+impl<'a, E: 'static, const LEN: usize, M: ManagerBase> Traverse<'a> for Cells<E, LEN, M> {
+    type P = M;
+
+    type Output<N: ManagerBase> = Cells<E, LEN, N>;
+
+    fn traverse<B: ManagerBase, F: super::proof_backend::ManagerTransMut<'a, Self::P, B>>(
+        self,
+        mut f: F,
+    ) -> Self::Output<B> {
+        let mut region: M::Region<E, LEN> = self.region;
+        let new_region: B::Region<E, LEN> = f.apply_region(&mut region);
+        Cells { region: new_region }
     }
 }
 

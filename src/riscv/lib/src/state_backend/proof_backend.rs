@@ -11,7 +11,10 @@
 //! The structure of the Merkle tree is informed by the layout of the state, by
 //! implementing [`merkle::Merkleisable`] for each of its components.
 
-use super::{ManagerBase, ManagerRead, ManagerReadWrite, ManagerSerialise, ManagerWrite};
+use super::{
+    owned_backend::Owned, ManagerBase, ManagerRead, ManagerReadWrite, ManagerSerialise,
+    ManagerWrite,
+};
 use merkle::AccessInfo;
 use std::{
     cell::{Cell, RefCell},
@@ -37,6 +40,14 @@ pub struct ProofRegion<'a, M: ManagerBase, E: 'static, const LEN: usize> {
 impl<'a, M: ManagerBase, E: 'static, const LEN: usize> ProofRegion<'a, M, E, LEN> {
     pub fn get_access_info(&self) -> AccessInfo {
         AccessInfo::from_bools(self.read.get(), self.write.get())
+    }
+
+    pub fn from_source_region(source: &'a mut M::Region<E, LEN>) -> Self {
+        Self {
+            source,
+            read: Cell::new(false),
+            write: Cell::new(false),
+        }
     }
 }
 
@@ -215,4 +226,43 @@ impl<'a, M: ManagerSerialise> ManagerSerialise for ProofGen<'a, M> {
     ) -> Result<S::Ok, S::Error> {
         M::serialise_dyn_region(region.source, serializer)
     }
+}
+
+pub trait ManagerTransMut<'a, A: ManagerBase, B: ManagerBase> {
+    fn apply_region<E, const LEN: usize>(
+        &'a mut self,
+        region: &'a mut A::Region<E, LEN>,
+    ) -> B::Region<E, LEN>;
+
+    fn apply_dyn_region<const LEN: usize>(
+        &mut self,
+        region: &mut A::DynRegion<LEN>,
+    ) -> B::DynRegion<LEN>;
+}
+
+pub struct NatTransMut;
+
+impl<'a> ManagerTransMut<'a, Owned, ProofGen<'a, Owned>> for NatTransMut {
+    fn apply_region<E, const LEN: usize>(
+        &mut self,
+        region: &'a mut <Owned as ManagerBase>::Region<E, LEN>,
+    ) -> <ProofGen<'a, Owned> as ManagerBase>::Region<E, LEN> {
+        let a = ProofRegion::from_source_region(region);
+        a as <ProofGen<'a, Owned> as ManagerBase>::Region<E, LEN>
+    }
+
+    fn apply_dyn_region<const LEN: usize>(
+        &mut self,
+        region: &mut <Owned as ManagerBase>::DynRegion<LEN>,
+    ) -> <ProofGen<'a, Owned> as ManagerBase>::DynRegion<LEN> {
+        todo!()
+    }
+}
+
+pub trait Traverse<'a> {
+    type P: ManagerBase;
+
+    type Output<M: ManagerBase>: Traverse<'a>;
+
+    fn traverse<B: ManagerBase, F: ManagerTransMut<'a, Self::P, B>>(self, f: F) -> Self::Output<B>;
 }
