@@ -2062,6 +2062,7 @@ module Manager = struct
           }) =
       contents
     in
+    Logging.log Info "NS: validate check_kind_specific_content";
     match operation with
     | Increment_onboard_counter -> return_unit
     | Get_onboard_counter -> return_unit

@@ -1012,6 +1012,7 @@ let apply_manager_operation :
          the arguments. *)
       Script.Always
     in
+    Logging.log Info "\n NS: Applying manager operation \n" ;
     match operation with
     | Increment_onboard_counter ->
         let* ctxt = Onboard_counter.increment_onboard_counter ctxt in

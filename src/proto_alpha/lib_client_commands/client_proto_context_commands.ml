@@ -2272,6 +2272,7 @@ let commands_rw () =
       (fun (fee, dry_run, verbose_signing, fee_parameter) source cctxt ->
         let open Lwt_result_syntax in
         let* _, src_pk, src_sk = Client_keys.get_key cctxt source in
+        Format.printf "NS: command initiated for increment.";
         let* _res =
           increment_onboard_counter
             cctxt
@@ -2300,6 +2301,7 @@ let commands_rw () =
       (fun (fee, dry_run, verbose_signing, fee_parameter) source cctxt ->
         let open Lwt_result_syntax in
         let* _, src_pk, src_sk = Client_keys.get_key cctxt source in
+        Format.printf "command initiated for get.";
         let* _res =
           get_onboard_counter
             cctxt

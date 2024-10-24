@@ -26,12 +26,18 @@
 (*****************************************************************************)
 
 let get_onboard_counter ctxt =
+  Logging.log Info "\n NS: Getting onboard counter. \n" ;
   Storage.Onboard_counter.get ctxt
 
 let increment_onboard_counter ctxt =
   let open Lwt_result_syntax in
+  Logging.log Info "\n NS: Incrementing onboard counter. \n" ;
   let*! exists = Storage.Onboard_counter.mem ctxt in
   match exists with
   | true -> let* prev_val = Storage.Onboard_counter.get ctxt in
             Storage.Onboard_counter.update ctxt (Z.add prev_val Z.one)
   | false -> Storage.Onboard_counter.init ctxt Z.one
+
+let init_onboard_counter ctxt =
+  Logging.log Info "\n NS: Initializing onboard counter. \n" ;
+  Storage.Onboard_counter.init ctxt Z.zero

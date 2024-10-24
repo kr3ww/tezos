@@ -1692,6 +1692,7 @@ end
 module Onboard_counter : sig
   val increment_onboard_counter : context -> context tzresult Lwt.t
   val get_onboard_counter : context -> Z.t tzresult Lwt.t
+  val init_onboard_counter : context -> context tzresult Lwt.t
 end
 
 (** This module re-exports definitions from {!Contract_repr} and

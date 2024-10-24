@@ -211,6 +211,7 @@ let transfer (cctxt : #full) ~chain ~block ?confirmations ?dry_run
 let increment_onboard_counter cctxt ~chain ~block ?confirmations ?dry_run ?verbose_signing ?branch
   ~source ~src_pk ~src_sk ?fee ~fee_parameter () =
   let open Lwt_result_syntax in
+  Format.printf "NS: Client proto context: printing onboard counter. \n";
   let contents = Annotated_manager_operation.Single_manager 
       (Injection.prepare_manager_operation
       ~fee:(Limit.of_option fee)
@@ -243,6 +244,7 @@ let increment_onboard_counter cctxt ~chain ~block ?confirmations ?dry_run ?verbo
 let get_onboard_counter cctxt ~chain ~block ?confirmations ?dry_run ?verbose_signing ?branch
   ~source ~src_pk ~src_sk ?fee ~fee_parameter () =
   let open Lwt_result_syntax in
+  Format.printf "NS: Client proto context: getting onboard counter. \n";
   let contents = Annotated_manager_operation.Single_manager 
       (Injection.prepare_manager_operation
       ~fee:(Limit.of_option fee)

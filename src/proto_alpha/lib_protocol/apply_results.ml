@@ -266,6 +266,7 @@ module Manager_result = struct
     MCase {op_case; encoding; kind; select; proj; inj; t}
 
   let increment_onboard_counter_case =
+    Logging.log Info "NS: Apply results: Increment onboard counter case line 269. \n" ;
     make
       ~op_case:Operation.Encoding.Manager_operations.increment_onboard_counter_case
       ~encoding:
@@ -281,6 +282,7 @@ module Manager_result = struct
       ~inj:(fun consumed_gas -> Increment_onboard_counter_result {consumed_gas})
   
   let get_onboard_counter_case =
+    Logging.log Info "\n NS: Apply results: Get onboard counter case line 285. \n" ;
     make
       ~op_case:Operation.Encoding.Manager_operations.get_onboard_counter_case
       ~encoding:
@@ -883,6 +885,7 @@ end
 
 let successful_manager_operation_result_encoding :
     packed_successful_manager_operation_result Data_encoding.t =
+  Logging.log Info "NS: Apply results: successful_manager_operation_result_encoding. \n" ;
   let make (type kind)
       (Manager_result.MCase res_case : kind Manager_result.case) =
     let (Operation.Encoding.Manager_operations.MCase op_case) =
@@ -978,6 +981,7 @@ type ('a, 'b) eq = Eq : ('a, 'a) eq
 
 let equal_manager_kind :
     type a b. a Kind.manager -> b Kind.manager -> (a, b) eq option =
+  Logging.log Info "NS: Apply results: equal_manager_kind. \n" ;
  fun ka kb ->
   match (ka, kb) with
   | Kind.Increment_onboard_counter_manager_kind, Kind.Increment_onboard_counter_manager_kind
@@ -1449,6 +1453,7 @@ module Encoding = struct
               });
       }
   let increment_onboard_counter_case =
+    Logging.log Info "NS: Apply results: increment_onboard_counter_case. line 1456 \n" ;
     make_manager_case
       Operation.Encoding.increment_onboard_counter_case
       Manager_result.increment_onboard_counter_case
@@ -1459,6 +1464,7 @@ module Encoding = struct
             Some (op, res)
         | _ -> None)
   let get_onboard_counter_case =
+    Logging.log Info "NS: Apply results: get_onboard_counter_case. line 1467 \n" ;
     make_manager_case
       Operation.Encoding.get_onboard_counter_case
       Manager_result.get_onboard_counter_case
@@ -1699,6 +1705,7 @@ module Encoding = struct
 end
 
 let common_cases =
+  Logging.log Info "NS: Apply results: common_cases. \n" ;
   let open Encoding in
   [
     seed_nonce_revelation_case;
@@ -1891,6 +1898,7 @@ let operation_metadata_encoding =
 let kind_equal :
     type kind kind2.
     kind contents -> kind2 contents_result -> (kind, kind2) eq option =
+  Logging.log Info "NS: Apply results: kind_equal. \n" ;
  fun op res ->
   match (op, res) with
   | Attestation _, Attestation_result _ -> Some Eq

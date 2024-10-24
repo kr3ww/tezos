@@ -409,6 +409,7 @@ and _ manager_operation =
       -> Kind.zk_rollup_update manager_operation
 
 let manager_kind : type kind. kind manager_operation -> kind Kind.manager =
+  Logging.log Info "NS: operation repr: manager_kind called line 412 \n";
   function
   | Increment_onboard_counter -> Kind.Increment_onboard_counter_manager_kind
   | Get_onboard_counter -> Kind.Get_onboard_counter_manager_kind
@@ -592,7 +593,8 @@ module Encoding = struct
         }
           -> 'kind case
     
-    let increment_onboard_counter_case = 
+    let increment_onboard_counter_case =
+      Logging.log Info "NS: operation repr: increment_onboard_counter_case called line 597 \n"; 
       MCase
         {
           tag = 11;
@@ -605,6 +607,7 @@ module Encoding = struct
         }
     
     let get_onboard_counter_case =
+      Logging.log Info "NS: operation repr: get_onboard_counter_case called line 610 \n"; 
       MCase
         {
           tag = 12;
@@ -1407,9 +1410,11 @@ module Encoding = struct
       }
 
   let increment_onboard_counter_case =
+    Logging.log Info "NS: operation repr: increment_onboard_counter_case called line 1413 \n";
     make_manager_case 104 Manager_operations.increment_onboard_counter_case
   
   let get_onboard_counter_case =
+    Logging.log Info "NS: operation repr: get_onboard_counter_case called line 1417 \n";
     make_manager_case 105 Manager_operations.get_onboard_counter_case
   
   let reveal_case = make_manager_case 107 Manager_operations.reveal_case
@@ -1502,6 +1507,7 @@ module Encoding = struct
   type packed_case = PCase : 'b case -> packed_case
 
   let contents_cases =
+    Logging.log Info "NS: operation repr: contents_cases called line 1510 \n";
     [
       PCase preattestation_case;
       PCase attestation_case;
@@ -1884,6 +1890,7 @@ type ('a, 'b) eq = Eq : ('a, 'a) eq
 
 let equal_manager_operation_kind :
     type a b. a manager_operation -> b manager_operation -> (a, b) eq option =
+  Logging.log Info "NS: operation repr: equal_manager_operation_kind called line 1893 \n"; 
  fun op1 op2 ->
   match (op1, op2) with
   | Increment_onboard_counter, Increment_onboard_counter -> Some Eq

@@ -200,8 +200,7 @@ struct
       | Error
       | Fatal
 
-    let logging_function = ref None
-
+    let logging_function = ref (Some (fun _ s -> Printf.printf "%s" s))
     let name_colon_space = Param.name ^ ": "
 
     let null_formatter = Format.make_formatter (fun _ _ _ -> ()) (fun () -> ())

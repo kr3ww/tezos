@@ -333,6 +333,7 @@ let estimated_gas_single (type kind)
   let consumed_gas (type kind) (result : kind manager_operation_result) =
     match result with
     | Applied res | Backtracked (res, _) -> (
+        Format.printf  "NS: injection - Calculating consumed gas. \n";
         match res with
         | Transaction_result
             ( Transaction_to_contract_result {consumed_gas; _}
@@ -396,6 +397,7 @@ let estimated_storage_single (type kind) ~origination_size
     (Manager_operation_result {operation_result; internal_operation_results; _} :
       kind Kind.manager contents_result) =
   let open Result_syntax in
+  Format.printf "NS: Injection - Calculating estimated storage. \n";
   let storage_size_diff (type kind) (result : kind manager_operation_result) =
     match result with
     | Applied res | Backtracked (res, _) -> (
@@ -878,6 +880,7 @@ let may_patch_limits (type kind) (cctxt : #Protocol_client_context.full)
                   let safety_guard =
                     Option.value safety_guard ~default:default_safety_guard
                   in
+                  Format.printf  "NS: Injection: default safety guard. \n";
                   let*! () =
                     cctxt#message
                       "Estimated gas: %a units (will add %a for safety)"
