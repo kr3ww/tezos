@@ -391,28 +391,6 @@ mod owned {
         }
     }
 
-    /// Same as concat but suffix is allowed to be an absolute path.
-    /// This is useful to backup an absolute path in /tmp/<same_path>
-    pub fn force_concat<const IS_ABSOLUTE: bool>(
-        prefix: &impl Path<IS_ABSOLUTE>,
-        suffix: &impl Path<true>,
-    ) -> Result<OwnedPath<IS_ABSOLUTE>, PathError> {
-        let mut bytes = Vec::with_capacity(prefix.size() + suffix.size());
-
-        bytes.extend_from_slice(prefix.as_bytes());
-        bytes.extend_from_slice(suffix.as_bytes());
-
-        if bytes.len() <= PATH_MAX_SIZE {
-            // Since both prefix and suffix are paths, we can assume they only
-            // contain valid characters and start with '/', ie bytes contain
-            // a valid path as well. Also knowing that bytes contains valid
-            // number of bytes, we can use the unsafe, faster call below.
-            Ok(unsafe { OwnedPath::from_bytes_unchecked(bytes) })
-        } else {
-            Err(PathError::PathTooLong)
-        }
-    }
-
     impl<'a, const IS_ABSOLUTE: bool> BinWriter for RefPath<'a, IS_ABSOLUTE> {
         fn bin_write(&self, output: &mut Vec<u8>) -> BinResult {
             let data = self.inner;
