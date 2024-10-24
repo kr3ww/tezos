@@ -137,6 +137,8 @@ module Peer : sig
   module Set : Set.S with type elt = t
 
   module Map : Map.S with type key = t
+
+  val hash : t -> int
 end
 
 (** A point is made of an IP address and a port. Only the worker knows about

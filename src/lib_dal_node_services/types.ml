@@ -216,6 +216,8 @@ module Peer = struct
       peer_id
       P2p_point.Id.pp
       maybe_reachable_point
+
+  let hash = Stdlib.Hashtbl.hash
 end
 
 module Point = struct
