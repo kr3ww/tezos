@@ -88,6 +88,84 @@ module Events = struct
       ("message", Transport_layer_interface.p2p_message_encoding)
 end
 
+module View = struct
+  [@@@warning "-32"]
+
+  module LRU =
+    Aches.Vache.Map (Aches.Vache.LRU_Precise) (Aches.Vache.Strong) (Types.Peer)
+
+  (* From this view we will be able to extract observables. *)
+  type data = {
+    connection_started : Ptime.t option;
+    connection_ended : Ptime.t option;
+    advertisement_counter : int;
+    known_valid : bool;
+    advertisers : Types.Peer.Set.t;
+  }
+
+  (* Using an LRU ensures this view will be bounded. *)
+  type t = {advertised : data LRU.t}
+
+  let create ?(lru_size = 1_000) () = {advertised = LRU.create lru_size}
+
+  let on_advertised_peer t ~from ~peer =
+    let record =
+      match LRU.find_opt t.advertised peer with
+      | None ->
+          {
+            connection_started = None;
+            connection_ended = None;
+            advertisement_counter = 1;
+            known_valid = false;
+            advertisers = Types.Peer.Set.singleton from;
+          }
+      | Some record ->
+          {
+            record with
+            advertisement_counter = record.advertisement_counter + 1;
+            advertisers = Types.Peer.Set.add from record.advertisers;
+          }
+    in
+    LRU.replace t.advertised peer record
+
+  let on_connected t peer =
+    let record =
+      match LRU.find_opt t.advertised peer with
+      | None ->
+          (* This may happen if we connect to a peer proactively that
+             was not advertised by the bootstrap peer. *)
+          {
+            connection_started = Some (Ptime_clock.now ());
+            connection_ended = None;
+            advertisement_counter = 0;
+            known_valid = true;
+            advertisers = Types.Peer.Set.empty;
+          }
+          (* Could be possible if we connect to a peer not advertised *)
+      | Some record -> {record with known_valid = true}
+    in
+    LRU.replace t.advertised peer record
+
+  let on_disconnection t peer =
+    let record =
+      match LRU.find_opt t.advertised peer with
+      | None ->
+          (* This is weird, maybe we should warn there is a broken
+             invariant. We can still construct a record to make this
+             behaviour easily observable. *)
+          {
+            connection_started = None;
+            connection_ended = Some (Ptime_clock.now ());
+            advertisement_counter = 0;
+            known_valid = false;
+            advertisers = Types.Peer.Set.empty;
+          }
+      | Some record ->
+          {record with connection_ended = Some (Ptime_clock.now ())}
+    in
+    LRU.replace t.advertised peer record
+end
+
 let peer_of_connection p2p_layer conn =
   let open Types.P2P.Metadata.Connection in
   let {P2p_connection.Info.peer_id; id_point; remote_metadata; _} =
