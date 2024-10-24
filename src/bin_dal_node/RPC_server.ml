@@ -452,6 +452,9 @@ module P2P = struct
 
   let patch_peer ctxt peer () acl = Node_context.P2P.patch_peer ctxt peer acl
 
+  let discovery _ctxt () () =
+    Lwt.return_ok (Gossipsub.Transport_layer.discovery ())
+
   module Gossipsub = struct
     let get_topics ctxt () () =
       let open Lwt_result_syntax in
@@ -647,6 +650,10 @@ let register :
        Tezos_rpc.Directory.register0
        Services.health
        (Health.get_health ctxt)
+  |> add_service
+       Tezos_rpc.Directory.register0
+       Services.P2P.discovery
+       (P2P.discovery ctxt)
 
 let register_plugin node_ctxt =
   let open Lwt_syntax in

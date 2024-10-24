@@ -91,65 +91,12 @@ end
 module View = struct
   [@@@warning "-32"]
 
+  open Types.Peer_discovery
   module LRU =
     Aches.Vache.Map (Aches.Vache.LRU_Precise) (Aches.Vache.Strong) (Types.Peer)
 
-  (* From this view we will be able to extract observables. *)
-  type data = {
-    connection_started : Time.System.t option;
-    connection_ended : Time.System.t option;
-    advertisement_counter : int;
-    known_valid : bool;
-    advertisers : Types.Peer.Set.t;
-  }
-
-  let peer_set_encoding =
-    let open Data_encoding in
-    conv
-      Types.Peer.Set.elements
-      Types.Peer.Set.of_list
-      (list Types.Peer.encoding)
-
-  let data_encoding =
-    let open Data_encoding in
-    conv
-      (fun {
-             connection_started;
-             connection_ended;
-             advertisement_counter;
-             known_valid;
-             advertisers;
-           } ->
-        ( connection_started,
-          connection_ended,
-          advertisement_counter,
-          known_valid,
-          advertisers ))
-      (fun ( connection_started,
-             connection_ended,
-             advertisement_counter,
-             known_valid,
-             advertisers ) ->
-        {
-          connection_started;
-          connection_ended;
-          advertisement_counter;
-          known_valid;
-          advertisers;
-        })
-      (obj5
-         (req "connection_started" (option Time.System.encoding))
-         (req "connection_ended" (option Time.System.encoding))
-         (req "advertisement_counter" int31)
-         (req "known_valid" bool)
-         (req "advertisers" peer_set_encoding))
-
-  let encoding =
-    let open Data_encoding in
-    list (obj2 (req "peer" Types.Peer.encoding) (req "value" data_encoding))
-
   (* Using an LRU ensures this view will be bounded. *)
-  type t = {advertised : data LRU.t}
+  type t = {advertised : Types.Peer_discovery.t LRU.t}
 
   let create ?(lru_size = 1_000) () = {advertised = LRU.create lru_size}
 
@@ -218,6 +165,8 @@ module View = struct
 end
 
 let view = View.view
+
+let get_view () = View.get ()
 
 let peer_of_connection p2p_layer conn =
   let open Types.P2P.Metadata.Connection in

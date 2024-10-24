@@ -180,6 +180,9 @@ module Transport_layer : sig
     P2p_peer.Id.t ->
     [`Ban | `Open | `Trust] option ->
     Types.P2P.Peer.Info.t option tzresult Lwt.t
+
+  (* TODO *)
+  val discovery : unit -> (Types.Peer.t * Types.Peer_discovery.t) list
 end
 
 (** This module implements the list of hooks that allow interconnecting the

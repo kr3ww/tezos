@@ -225,6 +225,8 @@ module Transport_layer = struct
         @@ Option.map
              (P2p_pool.Peers.info_of_peer_info pool)
              (P2p_pool.Peers.info pool peer)
+
+  let discovery () = Gs_transport_connection.get_view ()
 end
 
 module Transport_layer_hooks = Gs_transport_connection
