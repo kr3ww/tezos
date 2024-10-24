@@ -264,6 +264,7 @@ let parse_options () =
   in
   Tezos_clic.dispatch commands () remaining_args
 
+(* TESTING *)
 let handle_error = function
   | Ok _ -> ()
   | Error [Tezos_clic.Version] ->
