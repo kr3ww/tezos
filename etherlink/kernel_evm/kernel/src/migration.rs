@@ -66,7 +66,7 @@ pub fn allow_path_not_found(res: Result<(), RuntimeError>) -> Result<(), Runtime
     }
 }
 
-const TMP_NEXT_BLUEPRINT_PATH: RefPath =
+const TMP_NEXT_BLUEPRINT_PATH: RefPath<true> =
     RefPath::assert_from(b"/__tmp_next_blueprint_path");
 
 fn migrate_to<Host: Runtime>(
@@ -212,7 +212,7 @@ fn migrate_to<Host: Runtime>(
             Ok(MigrationStatus::Done)
         }
         StorageVersion::V24 => {
-            const EVM_BASE_FEE_PER_GAS: RefPath =
+            const EVM_BASE_FEE_PER_GAS: RefPath<true> =
                 RefPath::assert_from(b"/evm/world_state/fees/base_fee_per_gas");
             host.store_delete(&EVM_BASE_FEE_PER_GAS)?;
             Ok(MigrationStatus::Done)

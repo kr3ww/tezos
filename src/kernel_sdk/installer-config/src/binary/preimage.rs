@@ -20,7 +20,7 @@ const MAX_DAC_LEVELS: usize = 4;
 pub fn reveal_root_hash_to_store(
     host: &mut impl Runtime,
     root_hash: &[u8; PREIMAGE_HASH_SIZE],
-    reveal_to: &impl Path,
+    reveal_to: &impl Path<true>,
 ) -> Result<(), &'static str> {
     let mut reveal_buffer = [0; MAX_PAGE_SIZE * MAX_DAC_LEVELS];
 
@@ -38,7 +38,7 @@ pub fn reveal_root_hash_to_store(
 
 /// Appends the content of the page path given.
 fn write_kernel_page<Host: Runtime>(
-    reveal_to: &impl Path,
+    reveal_to: &impl Path<true>,
 ) -> impl FnMut(&mut Host, V0SliceContentPage) -> Result<(), &'static str> + '_ {
     let mut kernel_size = 0;
     move |host, page| {
@@ -52,7 +52,7 @@ fn append_content<Host: Runtime>(
     host: &mut Host,
     kernel_size: usize,
     content: V0SliceContentPage,
-    reveal_to: &impl Path,
+    reveal_to: &impl Path<true>,
 ) -> Result<usize, &'static str> {
     let content = content.as_ref();
 
@@ -69,7 +69,7 @@ mod test {
     use tezos_smart_rollup_host::{path::RefPath, runtime::Runtime};
     use tezos_smart_rollup_mock::MockHost;
 
-    const TMP_REVEAL_PATH: RefPath = RefPath::assert_from(b"/__sdk/installer/reveal");
+    const TMP_REVEAL_PATH: RefPath<true> = RefPath::assert_from(b"/__sdk/installer/reveal");
 
     fn preliminary_upgrade(host: &mut MockHost) -> (PreimageHash, Vec<u8>) {
         let kernel = [1_u8; 1000];

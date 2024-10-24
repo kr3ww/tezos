@@ -10,7 +10,7 @@ use tezos_smart_rollup_installer_config::binary::read_size;
 
 pub fn read_config_program_size(
     host: &impl Runtime,
-    config_interpretation_path: &RefPath,
+    config_interpretation_path: &RefPath<true>,
 ) -> Result<u32, &'static str> {
     let kernel_size = host
         .store_value_size(config_interpretation_path)
@@ -26,7 +26,7 @@ pub fn read_config_program_size(
 
 pub fn read_instruction_bytes(
     host: &impl Runtime,
-    path: &impl Path,
+    path: &impl Path<true>,
     offset: &mut usize,
     mut buffer: &mut [u8],
 ) -> Result<(), &'static str> {

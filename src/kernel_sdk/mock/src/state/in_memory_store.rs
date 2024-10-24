@@ -129,7 +129,7 @@ impl InMemoryStore {
 }
 
 fn validate_path(s: &[u8]) -> Result<String, Error> {
-    match RefPath::try_from(s) {
+    match RefPath::<true>::try_from(s) {
         Err(PathError::PathTooLong) => Err(Error::StoreKeyTooLarge),
         Err(_) => Err(Error::StoreInvalidKey),
         Ok(_) => {
@@ -152,7 +152,7 @@ fn validate_path_maybe_readonly(s: &[u8]) -> Result<String, Error> {
     } else {
         s
     };
-    match RefPath::try_from(to_check) {
+    match RefPath::<true>::try_from(to_check) {
         Err(PathError::PathTooLong) => Err(Error::StoreKeyTooLarge),
         Err(_) => Err(Error::StoreInvalidKey),
         Ok(_) => {
