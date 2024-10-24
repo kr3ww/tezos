@@ -196,7 +196,7 @@ let peer_of_connection p2p_layer conn =
     outbound to avoid possible love bombing attacks. The Rust version also
     implements a way to mitigate this risk, but not the Go implementation.
 *)
-let new_connections_handler gs_worker p2p_layer peer_id conn =
+let new_connections_handler view gs_worker p2p_layer peer_id conn =
   let P2p_connection.Info.{id_point = addr, port_opt; _} =
     P2p.connection_info p2p_layer conn
   in
@@ -221,12 +221,13 @@ let new_connections_handler gs_worker p2p_layer peer_id conn =
      Add the ability to have direct peers. *)
   let direct = false in
   let peer = peer_of_connection p2p_layer conn in
+  View.on_connected view peer ;
   Worker.(
     New_connection {peer; direct; trusted; bootstrap} |> p2p_input gs_worker)
 
 (** This handler forwards information about P2P disconnections to the Gossipsub
     worker. *)
-let disconnections_handler gs_worker peer_id =
+let disconnections_handler view_state gs_worker peer_id =
   let open GS.Introspection in
   (* When this callback is called, we only have the [peer_id] and not
      the [maybe_reachable_point].
@@ -251,7 +252,9 @@ let disconnections_handler gs_worker peer_id =
   in
   match value with
   | None -> (* Something is off, we should log something probably. *) ()
-  | Some (peer, _) -> Worker.(Disconnection {peer} |> p2p_input gs_worker)
+  | Some (peer, _) ->
+      View.on_disconnection view_state peer ;
+      Worker.(Disconnection {peer} |> p2p_input gs_worker)
 
 let try_connect ?expected_peer_id p2p_layer point =
   let open Lwt_syntax in
@@ -278,7 +281,7 @@ let try_connect ?expected_peer_id p2p_layer point =
 (** This handler pops and processes the items put by the worker in the p2p
     output stream. The out messages are sent to the corresponding peers and the
     directives to the P2P layer to connect or disconnect peers are handled. *)
-let gs_worker_p2p_output_handler gs_worker p2p_layer =
+let gs_worker_p2p_output_handler view gs_worker p2p_layer =
   let open Lwt_syntax in
   (* only log sending of GS control messages  *)
   let log_sending_message = function
@@ -302,6 +305,38 @@ let gs_worker_p2p_output_handler gs_worker p2p_layer =
                  connected on the GS side? *)
               Events.(emit no_connection_for_peer to_peer.peer_id)
           | Some conn -> (
+              (match p2p_message with
+              | Prune {px; _} -> (
+                  match P2p.connect_handler p2p_layer with
+                  | None ->
+                      (* Not supposed to happen but let's be defensive and do not fail. *)
+                      ()
+                  | Some connect_handler ->
+                      let config = P2p_connect_handler.config connect_handler in
+                      let peer_id = config.identity.peer_id in
+                      let Types.P2P.Metadata.Connection.
+                            {advertised_net_addr; advertised_net_port; _} =
+                        P2p.connection_local_metadata p2p_layer conn
+                      in
+                      (* The default value for the address seems a bit off but should not be an issue in practice. *)
+                      let maybe_reachable_point =
+                        ( Option.value
+                            ~default:
+                              Transport_layer_default_parameters.P2p_config
+                              .listening_addr
+                            advertised_net_addr,
+                          Option.value
+                            ~default:
+                              Transport_layer_default_parameters.P2p_config
+                              .listening_port
+                            advertised_net_port )
+                      in
+                      let self = Types.Peer.{peer_id; maybe_reachable_point} in
+                      Seq.iter
+                        (fun peer ->
+                          View.on_advertised_peer view ~from:self ~peer)
+                        px)
+              | _ -> ()) ;
               let* (res : unit tzresult) =
                 let* () =
                   if log_sending_message p2p_message then
@@ -334,11 +369,17 @@ let gs_worker_p2p_output_handler gs_worker p2p_layer =
 
 (** This handler forwards p2p messages received via Octez p2p to the Gossipsub
     worker. *)
-let transport_layer_inputs_handler gs_worker p2p_layer =
+let transport_layer_inputs_handler view gs_worker p2p_layer =
   let open Lwt_syntax in
   let rec loop () =
     let* conn, p2p_message = P2p.recv_any p2p_layer in
     let from_peer = peer_of_connection p2p_layer conn in
+    (match p2p_message with
+    | Prune {px; _} ->
+        Seq.iter
+          (fun peer -> View.on_advertised_peer view ~from:from_peer ~peer)
+          px
+    | _ -> ()) ;
     Worker.(In_message {from_peer; p2p_message} |> p2p_input gs_worker) ;
     loop ()
   in
@@ -364,15 +405,18 @@ let app_messages_handler gs_worker ~app_messages_callback =
 
 let activate gs_worker p2p_layer ~app_messages_callback =
   (* Register a handler to notify new P2P connections to GS. *)
+  let view = View.create () in
   let () =
-    new_connections_handler gs_worker p2p_layer
+    new_connections_handler view gs_worker p2p_layer
     |> P2p.on_new_connection p2p_layer
   in
   (* Register a handler to notify P2P disconnections to GS. *)
-  let () = disconnections_handler gs_worker |> P2p.on_disconnection p2p_layer in
+  let () =
+    disconnections_handler view gs_worker |> P2p.on_disconnection p2p_layer
+  in
   Lwt.join
     [
-      gs_worker_p2p_output_handler gs_worker p2p_layer;
-      transport_layer_inputs_handler gs_worker p2p_layer;
+      gs_worker_p2p_output_handler view gs_worker p2p_layer;
+      transport_layer_inputs_handler view gs_worker p2p_layer;
       app_messages_handler gs_worker ~app_messages_callback;
     ]
