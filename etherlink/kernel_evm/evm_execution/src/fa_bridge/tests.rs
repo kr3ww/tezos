@@ -493,7 +493,6 @@ fn fa_deposit_cannot_call_fa_withdrawal_precompile() {
     let mut mock_runtime = MockKernelHost::default();
     let mut mock_runtime = SafeStorage {
         host: &mut mock_runtime,
-        root: WORLD_STATE_PATH,
     };
     let mut evm_account_storage = init_account_storage().unwrap();
 
