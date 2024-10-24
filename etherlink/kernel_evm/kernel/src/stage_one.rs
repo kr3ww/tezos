@@ -174,7 +174,10 @@ mod tests {
     use rlp::Encodable;
     use tezos_crypto_rs::hash::{HashTrait, SecretKeyEd25519, UnknownSignature};
     use tezos_data_encoding::types::Bytes;
-    use tezos_evm_runtime::{runtime::MockKernelHost, safe_storage::SafeStorage};
+    use tezos_evm_runtime::{
+        runtime::MockKernelHost,
+        safe_storage::{SafeStorage, WORLD_STATE_PATH},
+    };
     use tezos_smart_rollup::{
         michelson::{
             ticket::FA2_1Ticket, MichelsonBytes, MichelsonOption, MichelsonOr,
@@ -527,7 +530,10 @@ mod tests {
         };
 
         // The dummy chunk in the inbox is registered at block 10
-        let mut host = SafeStorage { host: &mut host };
+        let mut host = SafeStorage {
+            host: &mut host,
+            root: WORLD_STATE_PATH,
+        };
         store_current_number(&mut host, U256::from(9)).unwrap();
         if read_next_blueprint(host.host, &mut conf)
             .expect("Blueprint reading shouldn't fail")

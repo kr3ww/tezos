@@ -162,7 +162,7 @@ mod tests {
     use primitive_types::{H160, U256};
     use tezos_evm_runtime::{
         runtime::{MockKernelHost, Runtime},
-        safe_storage::SafeStorage,
+        safe_storage::{SafeStorage, WORLD_STATE_PATH},
     };
 
     use crate::{
@@ -218,6 +218,7 @@ mod tests {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
+            root: WORLD_STATE_PATH,
         };
         let mut evm_account_storage = init_account_storage().unwrap();
 
@@ -241,6 +242,7 @@ mod tests {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
+            root: WORLD_STATE_PATH,
         };
         let mut evm_account_storage = init_account_storage().unwrap();
 
@@ -265,6 +267,7 @@ mod tests {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
+            root: WORLD_STATE_PATH,
         };
         let mut evm_account_storage = init_account_storage().unwrap();
 
@@ -296,6 +299,7 @@ mod tests {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
+            root: WORLD_STATE_PATH,
         };
         let mut evm_account_storage = init_account_storage().unwrap();
 
@@ -320,6 +324,7 @@ mod tests {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
+            root: WORLD_STATE_PATH,
         };
         let mut evm_account_storage = init_account_storage().unwrap();
 
@@ -365,6 +370,7 @@ mod tests {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
+            root: WORLD_STATE_PATH,
         };
         let mut evm_account_storage = init_account_storage().unwrap();
 
@@ -388,6 +394,7 @@ mod tests {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
+            root: WORLD_STATE_PATH,
         };
         let mut evm_account_storage = init_account_storage().unwrap();
 

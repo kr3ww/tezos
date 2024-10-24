@@ -269,7 +269,7 @@ mod test_helpers {
     use tezos_ethereum::block::BlockFees;
     use tezos_evm_runtime::{
         runtime::{MockKernelHost, Runtime},
-        safe_storage::SafeStorage,
+        safe_storage::{SafeStorage, WORLD_STATE_PATH},
     };
 
     use super::precompile_set;
@@ -308,6 +308,7 @@ mod test_helpers {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
+            root: WORLD_STATE_PATH,
         };
         let block_fees = BlockFees::new(
             U256::from(21000),

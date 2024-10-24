@@ -708,7 +708,7 @@ mod tests {
     };
     use tezos_evm_runtime::{
         runtime::{MockKernelHost, Runtime},
-        safe_storage::SafeStorage,
+        safe_storage::{SafeStorage, WORLD_STATE_PATH},
     };
     use tezos_smart_rollup_encoding::timestamp::Timestamp;
 
@@ -797,7 +797,10 @@ mod tests {
     #[test]
     fn test_tx_is_valid() {
         let mut host = MockKernelHost::default();
-        let mut host = SafeStorage { host: &mut host };
+        let mut host = SafeStorage {
+            host: &mut host,
+            root: WORLD_STATE_PATH,
+        };
         let mut evm_account_storage =
             evm_execution::account_storage::init_account_storage().unwrap();
         let block_constants = mock_block_constants();
@@ -831,7 +834,10 @@ mod tests {
     #[test]
     fn test_tx_is_invalid_cannot_prepay() {
         let mut host = MockKernelHost::default();
-        let mut host = SafeStorage { host: &mut host };
+        let mut host = SafeStorage {
+            host: &mut host,
+            root: WORLD_STATE_PATH,
+        };
         let mut evm_account_storage =
             evm_execution::account_storage::init_account_storage().unwrap();
         let block_constants = mock_block_constants();
@@ -867,7 +873,10 @@ mod tests {
     #[test]
     fn test_tx_is_invalid_signature() {
         let mut host = MockKernelHost::default();
-        let mut host = SafeStorage { host: &mut host };
+        let mut host = SafeStorage {
+            host: &mut host,
+            root: WORLD_STATE_PATH,
+        };
         let mut evm_account_storage =
             evm_execution::account_storage::init_account_storage().unwrap();
         let block_constants = mock_block_constants();
@@ -903,7 +912,10 @@ mod tests {
     #[test]
     fn test_tx_is_invalid_wrong_nonce() {
         let mut host = MockKernelHost::default();
-        let mut host = SafeStorage { host: &mut host };
+        let mut host = SafeStorage {
+            host: &mut host,
+            root: WORLD_STATE_PATH,
+        };
         let mut evm_account_storage =
             evm_execution::account_storage::init_account_storage().unwrap();
         let block_constants = mock_block_constants();
@@ -941,7 +953,10 @@ mod tests {
     #[test]
     fn test_tx_is_invalid_wrong_chain_id() {
         let mut host = MockKernelHost::default();
-        let mut host = SafeStorage { host: &mut host };
+        let mut host = SafeStorage {
+            host: &mut host,
+            root: WORLD_STATE_PATH,
+        };
         let mut evm_account_storage =
             evm_execution::account_storage::init_account_storage().unwrap();
         let block_constants = mock_block_constants();
@@ -977,7 +992,10 @@ mod tests {
     #[test]
     fn test_tx_is_invalid_max_fee_less_than_base_fee() {
         let mut host = MockKernelHost::default();
-        let mut host = SafeStorage { host: &mut host };
+        let mut host = SafeStorage {
+            host: &mut host,
+            root: WORLD_STATE_PATH,
+        };
         let mut evm_account_storage =
             evm_execution::account_storage::init_account_storage().unwrap();
         let block_constants = mock_block_constants();
@@ -1013,7 +1031,10 @@ mod tests {
     #[test]
     fn test_tx_invalid_not_enough_gas_for_fee() {
         let mut host = MockKernelHost::default();
-        let mut host = SafeStorage { host: &mut host };
+        let mut host = SafeStorage {
+            host: &mut host,
+            root: WORLD_STATE_PATH,
+        };
         let mut evm_account_storage =
             evm_execution::account_storage::init_account_storage().unwrap();
         let block_constants = mock_block_constants();

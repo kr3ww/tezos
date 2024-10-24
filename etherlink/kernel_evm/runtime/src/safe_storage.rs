@@ -34,6 +34,7 @@ pub fn safe_trace_path(path: &TracePath) -> Result<OwnedPath<true>, RuntimeError
 }
 
 pub struct SafeStorage<Runtime> {
+    pub root: RefPath<'static, true>,
     pub host: Runtime,
 }
 
@@ -263,13 +264,11 @@ impl<Host: Runtime<true>> Verbosity for SafeStorage<&mut Host> {
 
 impl<'a, Host: Runtime<true>> SafeStorage<&'a mut Host> {
     pub fn start(&mut self) -> Result<(), RuntimeError> {
-        self.host
-            .store_copy(&WORLD_STATE_PATH, &TMP_WORLD_STATE_PATH)
+        self.host.store_copy(&self.root, &TMP_WORLD_STATE_PATH)
     }
 
     pub fn promote(&mut self) -> Result<(), RuntimeError> {
-        self.host
-            .store_move(&TMP_WORLD_STATE_PATH, &WORLD_STATE_PATH)
+        self.host.store_move(&TMP_WORLD_STATE_PATH, &self.root)
     }
 
     // Only used in tracing mode, so that the trace doesn't polute the world

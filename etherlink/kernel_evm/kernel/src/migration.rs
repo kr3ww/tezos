@@ -136,7 +136,10 @@ fn migrate_to<Host: Runtime<true>>(
             // might clean the zero account by accident, and the account
             // must always exist as the ticket table is stored in the
             // zero address.
-            let mut host = SafeStorage { host };
+            let mut host = SafeStorage {
+                host,
+                root: WORLD_STATE_PATH,
+            };
             let account_storage = init_account_storage()?;
             let account_path = account_path(&SYSTEM_ACCOUNT_ADDRESS)?;
             let mut account = account_storage.get_or_create(&host, &account_path)?;

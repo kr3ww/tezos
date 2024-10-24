@@ -2620,7 +2620,10 @@ mod test {
     use std::str::FromStr;
     use std::vec;
     use tezos_ethereum::block::BlockFees;
-    use tezos_evm_runtime::{runtime::MockKernelHost, safe_storage::SafeStorage};
+    use tezos_evm_runtime::{
+        runtime::MockKernelHost,
+        safe_storage::{SafeStorage, WORLD_STATE_PATH},
+    };
 
     const DUMMY_ALLOCATED_TICKS: u64 = 1_000_000_000;
 
@@ -2704,6 +2707,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
+            root: WORLD_STATE_PATH,
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -2750,6 +2754,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
+            root: WORLD_STATE_PATH,
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -2795,6 +2800,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
+            root: WORLD_STATE_PATH,
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -2844,6 +2850,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
+            root: WORLD_STATE_PATH,
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -2912,6 +2919,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
+            root: WORLD_STATE_PATH,
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -3009,6 +3017,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
+            root: WORLD_STATE_PATH,
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -3107,6 +3116,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
+            root: WORLD_STATE_PATH,
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -3203,6 +3213,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
+            root: WORLD_STATE_PATH,
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -3278,6 +3289,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
+            root: WORLD_STATE_PATH,
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -3338,6 +3350,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
+            root: WORLD_STATE_PATH,
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -3407,6 +3420,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
+            root: WORLD_STATE_PATH,
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -3473,6 +3487,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
+            root: WORLD_STATE_PATH,
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -3538,6 +3553,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
+            root: WORLD_STATE_PATH,
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -3612,6 +3628,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
+            root: WORLD_STATE_PATH,
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -3643,6 +3660,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
+            root: WORLD_STATE_PATH,
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -3707,6 +3725,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
+            root: WORLD_STATE_PATH,
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -3762,6 +3781,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
+            root: WORLD_STATE_PATH,
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -3833,6 +3853,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
+            root: WORLD_STATE_PATH,
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -3905,6 +3926,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
+            root: WORLD_STATE_PATH,
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -3951,6 +3973,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
+            root: WORLD_STATE_PATH,
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -4030,6 +4053,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
+            root: WORLD_STATE_PATH,
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -4062,6 +4086,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
+            root: WORLD_STATE_PATH,
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -4109,6 +4134,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
+            root: WORLD_STATE_PATH,
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -4195,6 +4221,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
+            root: WORLD_STATE_PATH,
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -4298,6 +4325,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
+            root: WORLD_STATE_PATH,
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -4367,6 +4395,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
+            root: WORLD_STATE_PATH,
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -4442,7 +4471,10 @@ mod test {
     #[test]
     fn precompile_failure_are_not_fatal() {
         let mut host = MockKernelHost::default();
-        let mut host = SafeStorage { host: &mut host };
+        let mut host = SafeStorage {
+            host: &mut host,
+            root: WORLD_STATE_PATH,
+        };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
         let mut evm_account_storage = init_account_storage().unwrap();
@@ -4504,6 +4536,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
+            root: WORLD_STATE_PATH,
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -4589,6 +4622,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
+            root: WORLD_STATE_PATH,
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -4632,6 +4666,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
+            root: WORLD_STATE_PATH,
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -4677,6 +4712,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
+            root: WORLD_STATE_PATH,
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -4758,6 +4794,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
+            root: WORLD_STATE_PATH,
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -4833,6 +4870,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
+            root: WORLD_STATE_PATH,
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);

@@ -311,7 +311,10 @@ mod tests {
     use evm::ExitSucceed;
     use evm_execution::account_storage::{account_path, EthereumAccountStorage};
     use primitive_types::{H160, U256};
-    use tezos_evm_runtime::{runtime::MockKernelHost, safe_storage::SafeStorage};
+    use tezos_evm_runtime::{
+        runtime::MockKernelHost,
+        safe_storage::{SafeStorage, WORLD_STATE_PATH},
+    };
 
     use proptest::prelude::*;
 
@@ -363,7 +366,10 @@ mod tests {
     fn apply_updates_balances_no_sequencer() {
         // Arrange
         let mut host = MockKernelHost::default();
-        let mut host = SafeStorage { host: &mut host };
+        let mut host = SafeStorage {
+            host: &mut host,
+            root: WORLD_STATE_PATH,
+        };
         let mut evm_account_storage =
             evm_execution::account_storage::init_account_storage().unwrap();
 
@@ -401,7 +407,10 @@ mod tests {
     fn apply_updates_balances_with_sequencer() {
         // Arrange
         let mut host = MockKernelHost::default();
-        let mut host = SafeStorage { host: &mut host };
+        let mut host = SafeStorage {
+            host: &mut host,
+            root: WORLD_STATE_PATH,
+        };
         let sequencer_address =
             address_from_str("0123456789ABCDEF0123456789ABCDEF01234567");
 
@@ -459,7 +468,10 @@ mod tests {
     fn apply_fails_user_charge_too_large() {
         // Arrange
         let mut host = MockKernelHost::default();
-        let mut host = SafeStorage { host: &mut host };
+        let mut host = SafeStorage {
+            host: &mut host,
+            root: WORLD_STATE_PATH,
+        };
         let mut evm_account_storage =
             evm_execution::account_storage::init_account_storage().unwrap();
 

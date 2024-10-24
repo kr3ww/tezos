@@ -521,7 +521,10 @@ impl TxValidation {
     ) -> Result<SimulationResult<ValidationResult, String>, anyhow::Error> {
         let chain_id = retrieve_chain_id(host)?;
         let coinbase = read_sequencer_pool_address(host).unwrap_or_default();
-        let mut host = SafeStorage { host };
+        let mut host = SafeStorage {
+            host,
+            root: WORLD_STATE_PATH,
+        };
         let block_fees = retrieve_block_fees(&mut host)?;
 
         let current_constants = match block_storage::read_current(&mut host) {
@@ -810,7 +813,10 @@ pub fn start_simulation_mode<Host: Runtime<true>>(
             storage::store_simulation_result(host, outcome)
         }
         Message::TxValidation(tx_validation) => {
-            let mut host = SafeStorage { host };
+            let mut host = SafeStorage {
+                host,
+                root: WORLD_STATE_PATH,
+            };
             host.start()?;
             let outcome = tx_validation.run(&mut host, enable_fa_withdrawals)?;
             storage::store_simulation_result(host.host, outcome)
@@ -965,7 +971,10 @@ mod tests {
     fn simulation_result() {
         // setup
         let mut host = MockKernelHost::default();
-        let mut host = SafeStorage { host: &mut host };
+        let mut host = SafeStorage {
+            host: &mut host,
+            root: WORLD_STATE_PATH,
+        };
         let new_address = create_contract(&mut host);
         host.promote().unwrap();
 
@@ -1025,7 +1034,10 @@ mod tests {
     fn evaluation_result_no_gas() {
         // setup
         let mut host = MockKernelHost::default();
-        let mut host = SafeStorage { host: &mut host };
+        let mut host = SafeStorage {
+            host: &mut host,
+            root: WORLD_STATE_PATH,
+        };
         let new_address = create_contract(&mut host);
         host.promote().unwrap();
 
@@ -1095,7 +1107,10 @@ mod tests {
     fn parse_simulation2() {
         // setup
         let mut host = MockKernelHost::default();
-        let mut host = SafeStorage { host: &mut host };
+        let mut host = SafeStorage {
+            host: &mut host,
+            root: WORLD_STATE_PATH,
+        };
         let new_address = create_contract(&mut host);
 
         let to = Some(new_address);
@@ -1226,7 +1241,10 @@ mod tests {
     #[test]
     fn test_tx_validation_gas_price() {
         let mut host = MockKernelHost::default();
-        let mut host = SafeStorage { host: &mut host };
+        let mut host = SafeStorage {
+            host: &mut host,
+            root: WORLD_STATE_PATH,
+        };
         let block_fees = crate::retrieve_block_fees(&mut host).unwrap();
         let gas_price = U256::one();
         let tx_data = vec![];
@@ -1286,7 +1304,10 @@ mod tests {
     #[test]
     fn test_tx_validation_da_fees_not_covered() {
         let mut host = MockKernelHost::default();
-        let mut host = SafeStorage { host: &mut host };
+        let mut host = SafeStorage {
+            host: &mut host,
+            root: WORLD_STATE_PATH,
+        };
         let block_fees = crate::retrieve_block_fees(&mut host).unwrap();
 
         let transaction = EthereumTransactionCommon::new(
