@@ -13,7 +13,7 @@ use tezos_smart_rollup_host::{
     dal_parameters::RollupDalParameters,
     input::Message,
     metadata::RollupMetadata,
-    path::{force_concat, OwnedPath, Path, RefPath},
+    path::{concat, OwnedPath, Path, RefPath},
     runtime::{Runtime as SdkRuntime, RuntimeError, ValueType},
 };
 
@@ -38,13 +38,13 @@ impl<'a> EvalHost<'a> {
 const WORLD_STATE_PATH: RefPath<true> = RefPath::assert_from(b"/evm/world_state");
 const TRACE_PATH: RefPath<true> = RefPath::assert_from(b"/evm/trace");
 
-fn world_state_path(p: &impl Path<true>) -> Result<OwnedPath<true>, RuntimeError> {
-    force_concat(&WORLD_STATE_PATH, p).map_err(|_| RuntimeError::PathNotFound)
+fn world_state_path(p: &impl Path<false>) -> Result<OwnedPath<true>, RuntimeError> {
+    concat(&WORLD_STATE_PATH, p).map_err(|_| RuntimeError::PathNotFound)
 }
 
 fn trace_path(p: &TracePath) -> Result<OwnedPath<true>, RuntimeError> {
     let TracePath(p) = p;
-    force_concat(&TRACE_PATH, p).map_err(|_| RuntimeError::PathNotFound)
+    concat(&TRACE_PATH, p).map_err(|_| RuntimeError::PathNotFound)
 }
 
 impl<'a> SdkRuntime<false> for EvalHost<'a> {

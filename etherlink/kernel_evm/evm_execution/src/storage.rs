@@ -39,8 +39,8 @@ pub mod tracer {
         hash: &Option<H256>,
         field: &RefPath<false>,
     ) -> Result<TracePath, Error> {
-        let path: OwnedPath<true> = match hash {
-            None => concat(&RefPath::assert_from(b""), field).map_err(Error::PathError),
+        let path: OwnedPath<false> = match hash {
+            None => Ok(field.into()),
             Some(hash) => {
                 let hash = hex::encode(hash);
                 let raw_tx_path: Vec<u8> = format!("/{}", &hash).into();

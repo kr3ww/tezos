@@ -17,8 +17,11 @@ use evm_execution::precompiles::SYSTEM_ACCOUNT_ADDRESS;
 use evm_execution::NATIVE_TOKEN_TICKETER_PATH;
 use primitive_types::U256;
 use tezos_evm_logging::{log, Level::*};
-use tezos_evm_runtime::{runtime::Runtime, safe_storage::SafeStorage};
-use tezos_smart_rollup::storage::path::RefPath;
+use tezos_evm_runtime::{
+    runtime::Runtime,
+    safe_storage::{SafeStorage, WORLD_STATE_PATH},
+};
+use tezos_smart_rollup::storage::path::{concat, RefPath};
 use tezos_smart_rollup_host::path::OwnedPath;
 use tezos_smart_rollup_host::runtime::RuntimeError;
 
@@ -63,7 +66,9 @@ fn migrate_to<Host: Runtime<true>>(
         StorageVersion::V12 => {
             let legacy_ticketer_path = RefPath::assert_from(b"/evm/ticketer");
             if host.store_has(&legacy_ticketer_path)?.is_some() {
-                host.store_move(&legacy_ticketer_path, &NATIVE_TOKEN_TICKETER_PATH)?;
+                let native_token_ticketer_path =
+                    concat(&WORLD_STATE_PATH, &NATIVE_TOKEN_TICKETER_PATH)?;
+                host.store_move(&legacy_ticketer_path, &native_token_ticketer_path)?;
             }
 
             Ok(MigrationStatus::Done)

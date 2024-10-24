@@ -24,13 +24,13 @@ use tezos_smart_rollup_host::{
     dal_parameters::RollupDalParameters,
     input::Message,
     metadata::RollupMetadata,
-    path::{force_concat, OwnedPath, Path, RefPath},
+    path::{concat, OwnedPath, Path, RefPath},
     runtime::{Runtime as SdkRuntime, RuntimeError, ValueType},
 };
 use tezos_smart_rollup_mock::MockHost;
 
 const TRACE_PATH: RefPath<true> = RefPath::assert_from(b"/evm/trace");
-pub struct TracePath(pub OwnedPath<true>);
+pub struct TracePath(pub OwnedPath<false>);
 
 pub trait TraceRuntime {
     // Same as store_write_all but path is implicitely prefixed by /evm/trace/
@@ -343,7 +343,7 @@ impl<R: SdkRuntime<true>, Host: BorrowMut<R> + Borrow<R>, Internal: InternalRunt
     ) -> Result<(), RuntimeError> {
         let TracePath(path) = path;
         let absolute_path =
-            force_concat(&TRACE_PATH, path).map_err(|_| RuntimeError::PathNotFound)?;
+            concat(&TRACE_PATH, path).map_err(|_| RuntimeError::PathNotFound)?;
         self.store_write_all(&absolute_path, src)
     }
 }

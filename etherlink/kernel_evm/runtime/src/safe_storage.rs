@@ -13,7 +13,7 @@ use tezos_smart_rollup_host::dal_parameters::RollupDalParameters;
 use tezos_smart_rollup_host::{
     input::Message,
     metadata::RollupMetadata,
-    path::{force_concat, OwnedPath, Path, RefPath},
+    path::{concat, OwnedPath, Path, RefPath},
     runtime::{Runtime as SdkRuntime, RuntimeError, ValueType},
 };
 
@@ -24,13 +24,13 @@ pub const TMP_WORLD_STATE_PATH: RefPath<true> =
 pub const TRACE_PATH: RefPath<true> = RefPath::assert_from(b"/evm/trace");
 pub const TMP_TRACE_PATH: RefPath<true> = RefPath::assert_from(b"/tmp/evm/trace");
 
-pub fn safe_path<T: Path<true>>(path: &T) -> Result<OwnedPath<true>, RuntimeError> {
-    force_concat(&TMP_PATH, path).map_err(|_| RuntimeError::PathNotFound)
+pub fn safe_path(path: &impl Path<false>) -> Result<OwnedPath<true>, RuntimeError> {
+    concat(&TMP_WORLD_STATE_PATH, path).map_err(|_| RuntimeError::PathNotFound)
 }
 
 pub fn safe_trace_path(path: &TracePath) -> Result<OwnedPath<true>, RuntimeError> {
     let TracePath(path) = path;
-    force_concat(&TMP_TRACE_PATH, path).map_err(|_| RuntimeError::PathNotFound)
+    concat(&TMP_TRACE_PATH, path).map_err(|_| RuntimeError::PathNotFound)
 }
 
 pub struct SafeStorage<Runtime> {
