@@ -4,7 +4,6 @@
 //
 // SPDX-License-Identifier: MIT
 
-use crate::block_storage;
 use crate::error::Error;
 use crate::error::StorageError;
 use crate::error::UpgradeProcessError;
@@ -111,7 +110,9 @@ fn migrate_to<Host: Runtime<true>>(
             //
             // We need only the former.
 
-            let current_number = block_storage::read_current_number(host)?;
+            let current_number_path: RefPath<true> =
+                RefPath::assert_from(b"/evm/world_state/blocks/current/number");
+            let current_number = tezos_storage::read_u256_le(host, &current_number_path)?;
             let to_clean = U256::min(
                 current_number + 1,
                 evm_execution::storage::blocks::BLOCKS_STORED.into(),
