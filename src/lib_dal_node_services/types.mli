@@ -373,7 +373,19 @@ module Health : sig
 
   type t = {status : status; checks : (string * status) list}
 
-  val encoding : t Data_encoding.t
+  include ENCODABLE with type t := t
 
-  val pp : Format.formatter -> t -> unit
+  include PRINTABLE with type t := t
+end
+
+module Peer_discovery : sig
+  type t = {
+    connection_started : Time.t option;
+    connection_ended : Time.t option;
+    advertisement_counter : int;
+    known_valid : bool;
+    advertisers : Peer.Set.t;
+  }
+
+  include ENCODABLE with type t := t
 end

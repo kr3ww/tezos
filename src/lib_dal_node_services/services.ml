@@ -308,6 +308,25 @@ module P2P = struct
       ~output:Data_encoding.unit
       (open_root / "connect")
 
+  let discovery :
+      < meth : [`GET]
+      ; input : unit
+      ; output : (Types.Peer.t * Types.Peer_discovery.t) list
+      ; prefix : unit
+      ; params : unit
+      ; query : unit >
+      service =
+    let output =
+      let open Data_encoding in
+      list
+        (obj2 (req "peer" Peer.encoding) (req "value" Peer_discovery.encoding))
+    in
+    Tezos_rpc.Service.get_service
+      ~description:"Discovery data"
+      ~query:Resto.Query.empty
+      ~output
+      (open_root / "discovery")
+
   module Points = struct
     let open_root = open_root / "points"
 

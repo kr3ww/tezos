@@ -201,6 +201,15 @@ module P2P : sig
     ; query : < timeout : Ptime.Span.t option > >
     service
 
+  val discovery :
+    < meth : [`GET]
+    ; input : unit
+    ; output : (Types.Peer.t * Types.Peer_discovery.t) list
+    ; prefix : unit
+    ; params : unit
+    ; query : unit >
+    service
+
   module Points : sig
     val delete_disconnect_point :
       < meth : [`DELETE]

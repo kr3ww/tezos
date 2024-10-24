@@ -715,3 +715,51 @@ module Health = struct
            Format.fprintf fmt "(%s: %a)" name pp_status status))
       checks
 end
+
+module Peer_discovery = struct
+  type t = {
+    connection_started : Time.t option;
+    connection_ended : Time.t option;
+    advertisement_counter : int;
+    known_valid : bool;
+    advertisers : Peer.Set.t;
+  }
+
+  let peer_set_encoding =
+    let open Data_encoding in
+    conv Peer.Set.elements Peer.Set.of_list (list Peer.encoding)
+
+  let encoding =
+    let open Data_encoding in
+    conv
+      (fun {
+             connection_started;
+             connection_ended;
+             advertisement_counter;
+             known_valid;
+             advertisers;
+           } ->
+        ( connection_started,
+          connection_ended,
+          advertisement_counter,
+          known_valid,
+          advertisers ))
+      (fun ( connection_started,
+             connection_ended,
+             advertisement_counter,
+             known_valid,
+             advertisers ) ->
+        {
+          connection_started;
+          connection_ended;
+          advertisement_counter;
+          known_valid;
+          advertisers;
+        })
+      (obj5
+         (req "connection_started" (option Time.encoding))
+         (req "connection_ended" (option Time.encoding))
+         (req "advertisement_counter" int31)
+         (req "known_valid" bool)
+         (req "advertisers" peer_set_encoding))
+end
