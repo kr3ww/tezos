@@ -32,7 +32,7 @@ use tezos_crypto_rs::hash::ContractKt1Hash;
 use tezos_ethereum::block::BlockFees;
 use tezos_evm_logging::{log, Level::*, Verbosity};
 use tezos_evm_runtime::runtime::{KernelHost, Runtime};
-use tezos_evm_runtime::safe_storage::WORLD_STATE_PATH;
+use tezos_evm_runtime::safe_storage::{SafeStorage, WORLD_STATE_PATH};
 use tezos_smart_rollup::entrypoint;
 use tezos_smart_rollup::michelson::MichelsonUnit;
 use tezos_smart_rollup::outbox::{
@@ -278,15 +278,16 @@ pub fn main(host: &mut impl Runtime<true>) -> Result<(), anyhow::Error> {
         return Ok(());
     };
 
-    let block_fees = retrieve_block_fees(host)?;
-    let trace_input = read_tracer_input(host)?;
+    let mut host = SafeStorage { host };
+    let block_fees = retrieve_block_fees(&mut host)?;
+    let trace_input = read_tracer_input(host.host)?;
 
     // Start processing blueprints
     #[cfg(not(feature = "benchmark-bypass-stage2"))]
     {
         log!(host, Debug, "Entering stage two.");
         if let block::ComputationResult::RebootNeeded = block::produce(
-            host,
+            host.host,
             chain_id,
             block_fees,
             &mut configuration,
@@ -295,7 +296,7 @@ pub fn main(host: &mut impl Runtime<true>) -> Result<(), anyhow::Error> {
         )
         .context("Failed during stage 2")?
         {
-            host.mark_for_reboot()?;
+            host.host.mark_for_reboot()?;
         }
     }
 
