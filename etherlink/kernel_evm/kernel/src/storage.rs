@@ -481,7 +481,6 @@ pub fn read_all_chain_ids<Host: Runtime<true>>(host: &Host) -> Result<Vec<U256>,
 }
 
 #[cfg(test)]
-#[allow(dead_code)]
 pub fn store_all_chain_ids<Host: Runtime<true>>(
     host: &mut Host,
     chain_ids: Vec<U256>,
