@@ -6935,7 +6935,11 @@ let dal_crypto_benchmark () =
     ~uses_node:false
     ~uses_client:false
     ~uses_admin_client:false
-    ~tags:["dal"; "benchmark"; "crypto"; Tag.slow; team]
+      (* https://gitlab.com/tezos/tezos/-/issues/7578
+
+         The way the Profiler is used does not work anymore making the
+         test fails with a "bad file descriptor" error. *)
+    ~tags:["dal"; "benchmark"; "crypto"; Tag.slow; team; Tag.ci_disabled]
   @@ fun () ->
   let open Dal.Cryptobox in
   let driver = Tezos_base_unix.Simple_profiler.auto_write_to_txt_file in
