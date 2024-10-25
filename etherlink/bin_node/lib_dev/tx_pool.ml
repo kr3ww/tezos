@@ -618,8 +618,8 @@ let pop_and_inject_transactions state =
         in
         let () = clear_popped_transactions state in
         match hashes with
-        | Error trace ->
-            let*! () = Tx_pool_events.transaction_injection_failed trace in
+        | Error _trace ->
+            (*let*! () = Tx_pool_events.transaction_injection_failed trace in*)
             Lwt.return_unit
         | Ok hashes ->
             let*! () =

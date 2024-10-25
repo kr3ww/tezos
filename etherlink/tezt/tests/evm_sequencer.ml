@@ -6654,7 +6654,9 @@ let run_experiment n_wallets wallets send_many_transactions =
     Lwt_list.iteri_p
       (fun i (wallet : Cast.wallet) ->
         let* _ = send_many_transactions i wallet in
-        let* () = Lwt_io.printf "next round i=%d for wallet %s\n@." i (wallet.address) in
+        let* () =
+          Lwt_io.printf "next round i=%d for wallet %s\n@." i wallet.address
+        in
         return ())
       wallets
   in
@@ -6686,8 +6688,8 @@ let test_threshold_ecnryption_benchmark =
   (* Ensure the observer node has a correctly initialized local state. *)
   let* () = Evm_node.wait_for_blueprint_applied ~timeout:50.0 observer_node 1 in
 
-  let number_of_senders = 5 in
-  let transaction_per_sender = 5 in
+  let number_of_senders = 50 in
+  let transaction_per_sender = 100 in
 
   let* wallets = Cast.gen_wallets ~number:number_of_senders () in
 
@@ -6733,7 +6735,7 @@ let test_threshold_ecnryption_benchmark =
   in
 
   let* observers =
-    Lwt.all (List.init number_of_senders (fun _ -> make_observer ()))
+    Lwt.all (List.init 1 (fun _ -> make_observer ()))
   in
 
   let* bundler_observer, bundler = make_observer ~enable_batch_mode:true () in
@@ -6776,6 +6778,8 @@ let test_threshold_ecnryption_benchmark =
 
   let* () = Lwt_io.printf "funded bundlers@." in
 
+  let count = ref 0 in
+
   let send_many_transactions _i (wallet : Cast.wallet) =
     repeat transaction_per_sender (fun () ->
         let* _ =
@@ -6787,9 +6791,12 @@ let test_threshold_ecnryption_benchmark =
               (* (Evm_node.endpoint (List.map fst observers |> Array.of_list).(i)) *)
             ()
         in
-        let* () = Lwt_io.printf "next round for wallet %s\n@." (wallet.address) in
+        count := !count + 1 ;
 
-        let* () = Lwt_unix.sleep 0.5 in
+        let* () = Lwt_io.printf "Count is now %d\n@." !count in
+        let* () = Lwt_io.printf "next round for wallet %s\n@." wallet.address in
+
+        (* let* () = Lwt_unix.sleep 0.5 in *)
 
         unit)
   in
@@ -6798,6 +6805,9 @@ let test_threshold_ecnryption_benchmark =
 
   let* () = run_experiment number_of_senders wallets send_many_transactions in
 
+  let* () = Lwt_io.printf "Final count is %d\n@." !count in
+  let* () = Lwt_unix.sleep 500. in
+  
   (* let* () = Lwt_unix.sleep 100. in *)
 
   (* let* () = run_experiment 10 wallets send_many_transactions in

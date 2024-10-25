@@ -263,7 +263,7 @@ impl SequencerRunner {
 
 
 
-                   let proposal= if attested_blueprint_dsh_list.clone().iter().any(|x| x.is_none()) {
+                   let proposal:Proposal= if attested_blueprint_dsh_list.clone().iter().any(|x| x.is_none()) {
                         proposal
                     } else {
                         let attested_blueprint:Vec<AttestedBlueprint> = attested_blueprint_dsh_list.iter().map(|e| e.clone().unwrap().0).collect();
@@ -272,12 +272,17 @@ impl SequencerRunner {
 
                         let sequencer_blueprint = SequencerBlueprint::new(&proposal, attested_blueprint, dshs).unwrap();
 
+                        println!("Sending output proposal {:?}", sequencer_blueprint.clone());
+                       
                          sequencer_blueprint.get_output_proposal(&proposal)
                     };
 
                     proposal
 
                 };
+
+                let hexes: Vec<String> = output_proposal.transactions.clone().iter().map(|e| hex::encode(e.0.clone())).collect();
+                println!("Transactions in decrypted seq {:?}", hexes);
                 let time_elapsed = Instant::now() - now;
 
                 println!("Time elapsed: {:?}", time_elapsed);

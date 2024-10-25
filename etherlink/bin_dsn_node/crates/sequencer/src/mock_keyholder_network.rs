@@ -2,7 +2,7 @@ use std::{str::FromStr, time::Duration};
 
 use dsn_core::types::Proposal;
 use dsn_types::{attested_blueprint::AttestedBlueprint, signature::Signature};
-use ethers::types::H160;
+use ethers::{abi::Log, types::H160, utils::hex};
 use libsecp256k1::SecretKey;
 use rlp::{DecoderError, Rlp};
 use sha3::{Digest, Keccak256};
@@ -23,11 +23,13 @@ pub struct MockKeyholder {
 impl MockKeyholder {
     pub async fn provide_decryption_share(&self, proposal: &Proposal) -> Option<AttestedBlueprint> {
         //sleep(Duration::from_millis(self.network_delay)).await;
+        let hexes: Vec<String> = proposal.transactions.clone().iter().map(|e| hex::encode(e.0.clone())).collect();
+        println!("Transactions in proposal KH {:?}", hexes);
 
         let mut decryption_shares = vec![];
         for tx in &proposal.transactions {
             if let Ok(transaction) = EthereumTransactionCommon::try_from(tx.0.as_slice()) {
-                let from = transaction.to.unwrap();
+                let from: H160 = transaction.to.unwrap();
                 /*if !from.eq(&H160::from_str("0x93a831bb4d09873b2dc49eccfe74dd63b16ddd7c").unwrap())
                 {
                     println!("not to bundler");

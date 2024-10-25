@@ -42,6 +42,8 @@ pub struct BundlerClient {
     enable_batch_mode: bool,
 }
 
+
+
 impl BundlerClient {
     pub fn new(
         sequencer_url: Url,
@@ -65,15 +67,41 @@ impl BundlerClient {
         }
     }
 
+    async fn process_batch(batch: &mut Vec<(Vec<u8>, oneshot::Sender<[u8; 32]>)>, self_clone: Arc<Self>) {
+        println!("Batch size: {:?}", batch.len());
+    
+        let now = Instant::now();
+        let batch_content = std::mem::take(batch);
+        let (a_batch, senders): (
+            Vec<Vec<u8>>,
+            Vec<oneshot::Sender<[u8; 32]>>,
+        ) = batch_content.into_iter().unzip();
+        println!("Batch size after: {:?}, elapsed = {:?}", batch.len(), now.elapsed());
+    
+        tokio::spawn(async move {
+            println!("Starting to bundle raw transactions.");
+            if let Ok(bundled_hash) = self_clone.bundle_raw_transactions(a_batch.clone()).await {
+                for sender in senders {
+                    if sender.send(bundled_hash).is_err() {
+                        println!("Failed to send result {:?} back through oneshot channel.", bundled_hash);
+                    }
+                }
+            } else {
+                println!("Failed to bundle transactions");
+            }
+        });
+    }
+
     pub fn start_bundler_service(
         self: Arc<Self>,
         mut pending_rx: mpsc::UnboundedReceiver<(Vec<u8>, oneshot::Sender<[u8; 32]>)>,
     ) {
         //let pending_clone = Arc::clone(&self.pending);
+        const MAX_BATCH_SIZE: usize = 10; // Adjust the batch size as needed
 
         tokio::spawn(async move {
             let mut batch = Vec::new();
-            let mut interval = tokio::time::interval(Duration::from_millis(100));
+            let mut interval = tokio::time::interval(Duration::from_millis(5));
             loop {
                 // select with either duration ended (and then broadcast result), or push data to pending vector
                 tokio::select! {
@@ -81,35 +109,7 @@ impl BundlerClient {
                         if !batch.is_empty() {
                             println!("Batch size: {:?}", batch.len());
 
-                            let now = Instant::now();
-                            let batch_content = std::mem::take(&mut batch);
-                            let (a_batch, senders): (
-                                Vec<Vec<u8>>,
-                                Vec<
-                                    oneshot::Sender<
-                                        [u8; 32],
-                                    >,
-                                >,
-                            ) = batch_content.into_iter().unzip();
-                            println!("Batch size after: {:?}, elapsed = {:?}", batch.len(), now.elapsed());
-
-
-                            let self_clone = Arc::clone(&self);
-                            tokio::spawn(async move {
-                                // Use the cloned `Arc<Self>` inside the async task
-                                println!("Starting to bundle raw transactions.");
-
-
-                                if let Ok(bundled_hash) = self_clone.bundle_raw_transactions(a_batch).await {
-                                    for sender in senders {
-                                        if let Err(_) = sender.send(bundled_hash) {
-                                            println!("Failed to send result {:?} back through oneshot channel.", bundled_hash);
-                                        }
-                                    }
-                                } else {
-                                    println!("Failed to bundle transactions");
-                                }
-                            });
+                            Self::process_batch(&mut batch, Arc::clone(&self)).await;
 
 
                         }
@@ -118,6 +118,9 @@ impl BundlerClient {
                         let tx: Vec<u8> = transaction.0.clone();
                         println!("Pushing tx: {:?}", ethers::types::Transaction::decode(&Rlp::new(&tx)));
                         batch.push(transaction);
+                        if batch.len() >= MAX_BATCH_SIZE {
+                            Self::process_batch(&mut batch, Arc::clone(&self)).await;
+                        }
 
                     }
                 }
@@ -130,6 +133,9 @@ impl BundlerClient {
         //pending_tx: &mut mpsc::Sender<(Vec<u8>, Arc<oneshot::Sender<[u8; 32]>>)>,
         raw_transaction: &[u8],
     ) -> Result<[u8; 32], BundlerError<Provider<Http>, Wallet<SigningKey>>> {
+        if self.enable_batch_mode {
+            println!("HOY!");
+       }
         let (sender, receiver) = oneshot::channel();
 
         let _ = self
@@ -138,8 +144,13 @@ impl BundlerClient {
             .expect("Sending tx to queue failed");
 
         let res = receiver.await;
+        if self.enable_batch_mode {
+             println!("HEY!");
+        }
         // Wait for the result
         Ok(res.expect("Batch processor dropped"))
+        //let res = [0u8; 32];
+        //Ok(res)
     }
 
     pub async fn bundle_raw_transactions(
@@ -151,13 +162,12 @@ impl BundlerClient {
         // Bundler runner will make sure the encrypted transaction is applied and re-send it
         // in case there's a problem with nonce or others.
 
-        println!("got tx {:?}", raw_transaction);
         // TODO sanity checks on tx contents?
         // let tx = ethers::types::Transaction::decode(&Rlp::new(raw_transaction))?;
 
         // For now we produce bundles containing only one transaction
         let encrypted_payload = threshold_encryption::encrypted_payload::EncryptedPayload::encrypt(
-            raw_transaction,
+            raw_transaction.clone(),
             &self.mpk,
         )?;
 
@@ -181,10 +191,12 @@ impl BundlerClient {
         //const EIP1559_TX_ID: u8 = 2;
         //signed_tx_bytes.insert(0, EIP1559_TX_ID);
         //println!("encrypted tx {:?} in {:?} secs", signed_tx_bytes.clone(), now.elapsed());
-        let res = self.client.send_raw_transaction(signed_tx_bytes).await?;
+        let res = self.client.send_raw_transaction(signed_tx_bytes.clone()).await?;
+        let hexes: Vec<String> = raw_transaction.clone().iter().map(|e| hex::encode(e.clone())).collect();
         println!(
-            "encrypted tx {:?} in {:?}",
-            encrypted_payload.clone(),
+            "got bundle {:?} encrypted payload hex {} in {:?}",
+            hexes,
+            hex::encode(signed_tx_bytes.clone()),
             now.elapsed()
         );
 
@@ -200,7 +212,6 @@ impl BundlerClient {
         // Bundler runner will make sure the encrypted transaction is applied and re-send it
         // in case there's a problem with nonce or others.
 
-        println!("got tx {:?}", raw_transaction);
         // TODO sanity checks on tx contents?
         let tx = ethers::types::Transaction::decode(&Rlp::new(raw_transaction))?;
 
@@ -232,7 +243,8 @@ impl BundlerClient {
         //println!("encrypted tx {:?} in {:?} secs", signed_tx_bytes.clone(), now.elapsed());
         let res = self.client.send_raw_transaction(signed_tx_bytes).await?;
         println!(
-            "encrypted tx {:?} in {:?}",
+            "got tx {:?} encrypted tx {:?} in {:?}",
+            hex::encode(raw_transaction),
             encrypted_payload.clone(),
             now.elapsed()
         );
@@ -245,9 +257,14 @@ impl BundlerClient {
         raw_transaction: &[u8],
     ) -> Result<[u8; 32], BundlerError<Provider<Http>, Wallet<SigningKey>>> {
         if self.enable_batch_mode {
+            println!("HAY!");
+       }
+        if self.enable_batch_mode {
             println!("Batch mode enabled");
-            self.bundle_raw_transaction_batch_mode(raw_transaction)
-                .await
+            let res = self.bundle_raw_transaction_batch_mode(raw_transaction)
+                .await;
+            println!("res={:?}", res);
+            res
         } else {
             println!("Batch mode disabled");
             self.bundle_raw_transaction_single_mode(raw_transaction)

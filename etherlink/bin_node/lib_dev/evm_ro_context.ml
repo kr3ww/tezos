@@ -189,7 +189,9 @@ struct
       let message =
         Hex.of_string txn |> Hex.show |> Ethereum_types.hex_of_string
       in
-      Lwt.dont_wait (fun () -> Evm_events_follower_events.redirected_tx ()) (fun _ -> ());
+      Lwt.dont_wait
+        (fun () -> Evm_events_follower_events.redirected_tx ())
+        (fun _ -> ()) ;
       Printf.eprintf
         "Observer redirecting %s\n@."
         (match message with Ethereum_types.Hex tx -> tx) ;
@@ -210,22 +212,37 @@ struct
       match Ctxt.evm_node_endpoint with
       | Some evm_node_endpoint ->
           let methods = List.map send_raw_transaction_method messages in
-          (*    let formatted_messages = 
-    Format.asprintf "%a" 
-      (Format.pp_print_list Format.pp_print_text) methods 
-  in
-  let*! () =Lwt_io.printf "Messages2: %s\n@." formatted_messages in*)
+          let formatted_messages =
+            Format.asprintf
+              "%a"
+              (Format.pp_print_list Data_encoding.Json.pp)
+              (List.map
+                 (Data_encoding.Json.construct
+                    Rpc_encodings.JSONRPC.request_encoding)
+                 methods)
+          in
+          let rd = Random.int64 Int64.max_int in
+          let*! () = Lwt_io.printf "Messages2-%Ld: %s\n@." rd formatted_messages in
 
-          let*! () = Lwt_io.printf "Keep_alive: %b\n@." Ctxt.keep_alive in
-
-          let* response =
+          let*! response =
             call_service
-              ~keep_alive:true
+              ~keep_alive:Ctxt.keep_alive
               ~base:evm_node_endpoint
               (Services.dispatch_service ~path:Resto.Path.root)
               ()
               ()
               (Batch methods)
+          in
+          let* response =
+            match response with
+            | Ok resp -> Lwt.return (Ok resp)
+            | Error (err : Error_monad.tztrace) as e ->
+                let*! () =
+                  Lwt_io.printf
+                    "Messages2-%Ld error: %s\n@." rd
+                    (Format.asprintf "%a" Error_monad.pp_print_trace err)
+                in
+                Lwt.return e
           in
 
           let* () = check_batched_response response in

@@ -82,6 +82,17 @@ let loop_on_preblocks_stream preblocks_stream time_between_blocks =
           in
           let*! () =
             Lwt_io.printf
+              "produced block with %d proposal = %s\n@."
+              _n_tx
+              (Format.asprintf
+                 "%a"
+                 Data_encoding.Json.pp
+                 (Data_encoding.Json.construct
+                    Threshold_encryption_types.preblock_encoding
+                    preblock))
+          in
+          let*! () =
+            Lwt_io.printf
               "%f secs elapsed since unlock_next_proposal\n"
               (Sys.time () -. !time)
           in
