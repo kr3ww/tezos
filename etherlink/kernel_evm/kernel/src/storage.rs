@@ -464,6 +464,13 @@ impl Decodable for ChainIds {
     }
 }
 
+impl Encodable for ChainIds {
+    fn rlp_append(&self, stream: &mut rlp::RlpStream) {
+        let ChainIds(chain_ids) = self;
+        stream.append_list(chain_ids);
+    }
+}
+
 #[allow(dead_code)]
 pub fn read_all_chain_ids<Host: Runtime<true>>(host: &Host) -> Result<Vec<U256>, Error> {
     if let Ok(ChainIds(chain_ids)) = read_rlp(host, &EVM_CHAIN_IDS) {
@@ -472,6 +479,16 @@ pub fn read_all_chain_ids<Host: Runtime<true>>(host: &Host) -> Result<Vec<U256>,
         let chain_id = read_chain_id(host).unwrap_or(U256::one());
         Ok(vec![chain_id])
     }
+}
+
+#[cfg(test)]
+#[allow(dead_code)]
+pub fn store_all_chain_ids<Host: Runtime<true>>(
+    host: &mut Host,
+    chain_ids: Vec<U256>,
+) -> Result<(), Error> {
+    tezos_storage::store_rlp(&ChainIds(chain_ids), host, &EVM_CHAIN_IDS)
+        .map_err(Error::from)
 }
 
 pub fn read_minimum_base_fee_per_gas<Host: Runtime<false>>(
