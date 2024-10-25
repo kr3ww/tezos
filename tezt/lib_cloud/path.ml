@@ -22,9 +22,15 @@ let terraform_vm = terraform // "vm"
 let dockerfile ~alias =
   project // "dockerfiles" // Format.asprintf "%s.Dockerfile" alias
 
-let zcash_params = "_opam" // "share" // "zcash-params"
+let zcash_params =
+  Option.value
+    ~default:("_opam" // "share" // "zcash-params")
+    (Sys.getenv_opt "ZCASH_PARAMS_PATH")
 
-let dal_trusted_setup = "_opam" // "share" // "dal-trusted-setup"
+let dal_trusted_setup =
+  Option.value
+    ~default:("_opam" // "share" // "dal-trusted-setup")
+    (Sys.getenv_opt "DAL_TRUSTED_SETUP_PATH")
 
 let default_binaries_path () = Filename.get_temp_dir_name () // "tezt-runners"
 
