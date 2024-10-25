@@ -26,12 +26,15 @@ pub const TRACE_PATH: RefPath<true> = RefPath::assert_from(b"/evm/trace");
 pub const TMP_TRACE_PATH: RefPath<true> = RefPath::assert_from(b"/tmp/evm/trace");
 
 pub fn safe_path(path: &impl Path<false>) -> Result<OwnedPath<true>, RuntimeError> {
-    concat(&TMP_WORLD_STATE_PATH, path).map_err(|_| RuntimeError::PathNotFound)
+    concat(&TMP_WORLD_STATE_PATH, path).map_err(|_| {
+        RuntimeError::PathNotFound(format!("{} + {}", TMP_WORLD_STATE_PATH, path))
+    })
 }
 
 pub fn safe_trace_path(path: &TracePath) -> Result<OwnedPath<true>, RuntimeError> {
     let TracePath(path) = path;
-    concat(&TMP_TRACE_PATH, path).map_err(|_| RuntimeError::PathNotFound)
+    concat(&TMP_TRACE_PATH, path)
+        .map_err(|_| RuntimeError::PathNotFound(format!("{} + {}", TMP_TRACE_PATH, path)))
 }
 
 pub struct SafeStorage<Runtime> {

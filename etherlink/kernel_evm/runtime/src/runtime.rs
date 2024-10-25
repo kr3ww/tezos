@@ -375,8 +375,9 @@ impl<R: SdkRuntime<true>, Host: BorrowMut<R> + Borrow<R>, Internal: InternalRunt
         src: &[u8],
     ) -> Result<(), RuntimeError> {
         let TracePath(path) = path;
-        let absolute_path =
-            concat(&TRACE_PATH, path).map_err(|_| RuntimeError::PathNotFound)?;
+        let absolute_path = concat(&TRACE_PATH, path).map_err(|_| {
+            RuntimeError::PathNotFound(format!("{}+{}", TRACE_PATH, path))
+        })?;
         self.store_write_all(&absolute_path, src)
     }
 }
