@@ -273,6 +273,9 @@ let get_onboard_counter cctxt ~chain ~block ?confirmations ?dry_run ?verbose_sig
   match Apply_results.pack_contents_list op result with
   | Apply_results.Single_and_result ((Manager_operation _ as op), result) ->
       return (oph, op, result)
+  
+let get_rpc_onboard_counter (rpc : #rpc_context) ~chain ~block  =
+  Alpha_services.Onboard_counter.get_onboard_counter rpc (chain, block)
 
 let build_reveal_operation ?fee ?gas_limit ?storage_limit pk =
   let operation = Reveal pk in

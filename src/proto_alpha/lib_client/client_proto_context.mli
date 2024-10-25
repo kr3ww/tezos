@@ -450,6 +450,15 @@ val get_onboard_counter :
   unit ->
   Kind.get_onboard_counter Kind.manager Injection.result tzresult Lwt.t
 
+
+(** Calls {!Tezos_protocol_alpha.Protocol.Alpha_context.Onboard_counter.get_rpc_onboard_counter}. *)
+val get_rpc_onboard_counter :
+  #Protocol_client_context.rpc_context ->
+  chain:Shell_services.chain ->
+  block:Shell_services.block ->
+  Z.t tzresult Lwt.t
+
+
 (** Calls {!Injection.prepare_manager_operation} with [Reveal pk] as [operation] *)
 val build_reveal_operation :
   ?fee:Tez.t ->

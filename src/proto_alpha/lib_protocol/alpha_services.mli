@@ -88,4 +88,8 @@ module Denunciations : sig
     (public_key_hash * Denunciations_repr.item) list shell_tzresult Lwt.t
 end
 
+module Onboard_counter : sig
+  val get_onboard_counter : 'a #RPC_context.simple -> 'a -> Z.t shell_tzresult Lwt.t
+end
+
 val register : unit -> unit

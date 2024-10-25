@@ -385,8 +385,11 @@ end
 
 module Onboard_counter = struct
   include Onboard_counter_storage
+
   let increment_onboard_counter = Onboard_counter_storage.increment_onboard_counter
+
   let get_onboard_counter = Onboard_counter_storage.get_onboard_counter
+
   let init_onboard_counter = Onboard_counter_storage.init_onboard_counter
 end
 

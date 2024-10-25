@@ -2320,6 +2320,20 @@ let commands_rw () =
         return_unit);
     command
       ~group
+      ~desc:"Get value of onboard counter via rpc call."
+      no_options
+      (prefixes ["get"; "rpc"; "counter"] @@ stop)
+      (fun () (cctxt : Protocol_client_context.full) ->
+        let open Lwt_result_syntax in
+        let* value =
+          get_rpc_onboard_counter cctxt ~chain:cctxt#chain ~block:cctxt#block
+        in
+        let*! () =
+          cctxt#answer "Value of the mock counter: %a" Z.pp_print value
+        in
+        return_unit);
+    command
+      ~group
       ~desc:"Reveal the public key of the contract manager."
       (args4 fee_arg dry_run_switch verbose_signing_switch fee_parameter_args)
       (prefixes ["reveal"; "key"; "for"]

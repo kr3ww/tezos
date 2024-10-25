@@ -267,6 +267,26 @@ module Denunciations = struct
     RPC_context.make_call0 S.denunciations ctxt block () ()
 end
 
+module Onboard_counter = struct
+  module S = struct
+    let onboard_counter = RPC_service.get_service
+        ~description:"Get the onboard counter"
+        ~query:RPC_query.empty
+        ~output:Data_encoding.z
+        RPC_path.(custom_root / "context" / "onboard_counter")
+  end
+
+  let register () = 
+    let open Services_registration in
+    let open Lwt_result_syntax in
+    register0 ~chunked:false S.onboard_counter (fun ctxt () () ->
+      let* counter = Onboard_counter.get_onboard_counter ctxt in
+      return counter)
+
+  let get_onboard_counter ctxt block = 
+    RPC_context.make_call0 S.onboard_counter ctxt block () ()
+end 
+
 let register () =
   Constants.register () ;
   Nonce.register () ;
@@ -275,4 +295,5 @@ let register () =
   Liquidity_baking.register () ;
   Cache.register () ;
   Adaptive_issuance.register () ;
-  Denunciations.register ()
+  Denunciations.register () ;
+  Onboard_counter.register ()
