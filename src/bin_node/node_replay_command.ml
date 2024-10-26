@@ -220,6 +220,110 @@ let receipts_foldi_2 ~when_different_lengths l r acc
   in
   aux acc l r 0 0
 
+let json_diff ~(expected : Data_encoding.json) ~(got : Data_encoding.json) :
+    Data_encoding.json option =
+  let build_diff path ~expected ~got =
+    `O [(path, `O [("expected", expected); ("got", got)])]
+  in
+  let rec diff_list_constr pos ~expected ~got : Data_encoding.json option list =
+    match (expected, got) with
+    | ex :: ex_t, g :: g_t ->
+        diff (string_of_int pos) ~expected:ex ~got:g
+        :: diff_list_constr (pos + 1) ~expected:ex_t ~got:g_t
+    | _ :: _, [] ->
+        [
+          Some
+            (build_diff (string_of_int pos) ~expected:(`A expected) ~got:`Null);
+        ]
+    | [], _ :: _ ->
+        [Some (build_diff (string_of_int pos) ~expected:`Null ~got:(`A got))]
+    | [], [] -> []
+  and diff_list ~expected ~got : Data_encoding.json option =
+    match List.filter_map Fun.id @@ diff_list_constr 0 ~expected ~got with
+    | [] -> None
+    | res -> Some (`A res)
+  and diff path ~(expected : Data_encoding.json) ~(got : Data_encoding.json) =
+    match (expected, got) with
+    | a, b when a = b -> None
+    | `String _, _ | `Bool _, _ | `Float _, _ | `Null, _ ->
+        Some (build_diff path ~expected ~got)
+    | `A expected, `A got -> diff_list ~expected ~got
+    | `A _, _ -> Some (build_diff path ~expected ~got)
+    | `O expected, `O got -> (
+        let got_keys = List.rev_map fst got in
+        let common_expected, missing_expected =
+          List.partition
+            (fun (k, _) -> List.mem ~equal:( = ) k got_keys)
+            expected
+        in
+        let common_keys = List.map fst common_expected in
+        let common_got, missing_got =
+          List.partition (fun (k, _) -> List.mem ~equal:( = ) k common_keys) got
+        in
+        let assoc = List.assoc ~equal:( = ) in
+        let common_diff =
+          List.filter_map
+            (fun k ->
+              let expected = assoc k common_expected in
+              let got = assoc k common_got in
+              match (expected, got) with
+              | Some expected, Some got -> diff (path ^ "." ^ k) ~expected ~got
+              | _, _ -> assert false)
+            common_keys
+        in
+        let missing_expected_diff =
+          List.map
+            (fun (k, expected) ->
+              build_diff (path ^ "." ^ k) ~expected ~got:`Null)
+            missing_expected
+        in
+        let missing_got_diff =
+          List.map
+            (fun (k, got) -> build_diff (path ^ "." ^ k) ~expected:`Null ~got)
+            missing_got
+        in
+        match common_diff @ missing_expected_diff @ missing_got_diff with
+        | [] -> None
+        | [d] -> Some d
+        | full_diff -> Some (`O [(path, `A full_diff)]))
+    | `O _, _ -> Some (build_diff path ~expected ~got)
+  in
+  diff "" ~expected ~got
+
+let diff_dump ~level ~(pass : int) ~(op_number : int)
+    ~(expected_json : Data_encoding.json) ~(got_json : Data_encoding.json) :
+    unit Lwt.t =
+  let open Lwt_syntax in
+  let print ext (data : Data_encoding.json) =
+    let file = "/tmp/" ^ Int32.to_string level ^ ext in
+    Format.printf "OUTPUT op %d diff in %s@." op_number file ;
+    let* output_file =
+      Lwt_io.(
+        open_file
+          file
+          ~flags:[O_WRONLY; O_APPEND; O_CREAT; O_CLOEXEC]
+          ~perm:0o644
+          ~mode:output)
+    in
+    let* () =
+      Lwt_io.write_line output_file (Data_encoding.Json.to_string data)
+    in
+    let* () = Lwt_io.flush output_file in
+    Lwt_io.close output_file
+  in
+  match json_diff ~expected:expected_json ~got:got_json with
+  | Some diffed ->
+      print
+        ".op.diff"
+        (`O
+          [
+            ("level", `Float (Int32.to_float level));
+            ("pass", `Float (float_of_int pass));
+            ("op", `Float (float_of_int op_number));
+            ("diff", diffed);
+          ])
+  | None -> Lwt.return_unit
+
 let stats_print ~stats_output ~block ~block_hash ~block_level ~cycle_change
     ~valid_context_hash ~valid_receipt ~timings =
   Option.iter_s
@@ -255,7 +359,7 @@ let stats_print ~stats_output ~block ~block_hash ~block_level ~cycle_change
       Lwt_io.flush stats_output)
     stats_output
 
-let replay_one_block strict repeat stats_output main_chain_store
+let replay_one_block strict repeat ~diff_hook stats_output main_chain_store
     validator_process block previous_lpbl =
   let open Lwt_result_syntax in
   let block_name = block in
@@ -282,8 +386,8 @@ let replay_one_block strict repeat stats_output main_chain_store
     Result.of_option ~error:(TzTrace.make Cannot_replay_orphan) predecessor_opt
   in
   let*! _, savepoint_level = Store.Chain.savepoint main_chain_store in
-  if Store.Block.level block <= savepoint_level then
-    tzfail Cannot_replay_below_savepoint
+  let level = Store.Block.level block in
+  if level <= savepoint_level then tzfail Cannot_replay_below_savepoint
   else
     let* protocol = Store.Block.protocol_hash main_chain_store block in
     let* (module Proto) = Registered_protocol.get_result protocol in
@@ -420,12 +524,28 @@ let replay_one_block strict repeat stats_output main_chain_store
                     of_bytes_exn Proto.operation_receipt_encoding metadata_bytes
                   )
             in
-            let exp_json_opt, got_json_opt =
+            let*! exp_json_opt, got_json_opt =
               match (exp_m, got_m) with
-              | Too_large_metadata, Metadata b -> (None, Some (to_json b))
-              | Metadata b, Too_large_metadata -> (Some (to_json b), None)
-              | Too_large_metadata, Too_large_metadata -> (None, None)
-              | Metadata b, Metadata b' -> (Some (to_json b), Some (to_json b'))
+              | Too_large_metadata, Metadata b ->
+                  Lwt.return (None, Some (to_json b))
+              | Metadata b, Too_large_metadata ->
+                  Lwt.return (Some (to_json b), None)
+              | Too_large_metadata, Too_large_metadata -> Lwt.return (None, None)
+              | Metadata expected_bytes, Metadata got_bytes ->
+                  let expected_json = to_json expected_bytes in
+                  let got_json = to_json got_bytes in
+                  let*! () =
+                    match diff_hook with
+                    | None -> Lwt.return_unit
+                    | Some diff_hook ->
+                        diff_hook
+                          ~level
+                          ~pass:i
+                          ~op_number:j
+                          ~expected_json
+                          ~got_json
+                  in
+                  Lwt.return (Some expected_json, Some got_json)
             in
             let*! () =
               Event.(strict_emit ~strict inconsistent_operation_receipt)
@@ -467,8 +587,9 @@ let replay_one_block strict repeat stats_output main_chain_store
     in
     return_some lpbl
 
-let replay ~internal_events ~singleprocess ~strict ~repeat ~stats_output
-    ~operation_metadata_size_limit (config : Config_file.t) blocks =
+let replay ~internal_events ~singleprocess ~strict ~repeat ~diff_hook
+    ~stats_output ~operation_metadata_size_limit (config : Config_file.t) blocks
+    =
   let open Lwt_result_syntax in
   let store_root = Data_version.store_dir config.data_dir in
   let context_root = Data_version.context_dir config.data_dir in
@@ -561,6 +682,7 @@ let replay ~internal_events ~singleprocess ~strict ~repeat ~stats_output
                 replay_one_block
                   strict
                   repeat
+                  ~diff_hook
                   stats_output_chan
                   main_chain_store
                   validator_process
@@ -572,6 +694,7 @@ let replay ~internal_events ~singleprocess ~strict ~repeat ~stats_output
                   replay_one_block
                     strict
                     repeat
+                    ~diff_hook
                     stats_output_chan
                     main_chain_store
                     validator_process
@@ -583,6 +706,7 @@ let replay ~internal_events ~singleprocess ~strict ~repeat ~stats_output
                       replay_one_block
                         strict
                         repeat
+                        ~diff_hook
                         stats_output_chan
                         main_chain_store
                         validator_process
@@ -606,7 +730,7 @@ let replay ~internal_events ~singleprocess ~strict ~repeat ~stats_output
       let*! () = Block_validator_process.close validator_process in
       Store.close_store store)
 
-let run ?verbosity ~singleprocess ~strict ~repeat ~stats_output
+let run ?verbosity ~singleprocess ~strict ~repeat ~diff_hook ~stats_output
     ~operation_metadata_size_limit (config : Config_file.t) blocks =
   let open Lwt_result_syntax in
   let* () =
@@ -656,6 +780,7 @@ let run ?verbosity ~singleprocess ~strict ~repeat ~stats_output
                ~singleprocess
                ~strict
                ~repeat
+               ~diff_hook
                ~stats_output
                ~operation_metadata_size_limit
                config
@@ -675,8 +800,8 @@ let check_data_dir dir =
          msg = Some (Format.sprintf "directory '%s' does not exists" dir);
        })
 
-let process verbosity singleprocess strict repeat blocks stats_output data_dir
-    config_file operation_metadata_size_limit =
+let process verbosity singleprocess strict repeat blocks diff_hook stats_output
+    data_dir config_file operation_metadata_size_limit =
   let verbosity =
     let open Internal_event in
     match verbosity with [] -> None | [_] -> Some Info | _ -> Some Debug
@@ -697,12 +822,14 @@ let process verbosity singleprocess strict repeat blocks stats_output data_dir
           config.shell.block_validator_limits.operation_metadata_size_limit
     in
     let* () = check_data_dir config.data_dir in
+    let diff_hook = if diff_hook then Some diff_dump else None in
     let repeat = match repeat with Some i -> i | None -> 1 in
     run
       ?verbosity
       ~singleprocess
       ~strict
       ~repeat
+      ~diff_hook
       ~stats_output
       ~operation_metadata_size_limit
       config
@@ -810,11 +937,23 @@ module Term = struct
       & opt (some string) None
       & info ~docs:Shared_arg.Manpage.misc_section ~doc ["stats-output"])
 
+  let diff_hook =
+    let open Cmdliner in
+    let doc =
+      "A hook will be applied on expected and computed metadata when they \
+       differ. Current hook is dumping a Json description of the diffs in \
+       files in /tmp/<block-number>.op.diff"
+    in
+    Arg.(
+      value & flag
+      & info ~docs:Shared_arg.Manpage.misc_section ~doc ["diff-hook"])
+
   let term =
     Cmdliner.Term.(
       ret
         (const process $ verbosity $ singleprocess $ strict $ repeat $ blocks
-       $ stats_output $ Shared_arg.Term.data_dir $ Shared_arg.Term.config_file
+       $ diff_hook $ stats_output $ Shared_arg.Term.data_dir
+       $ Shared_arg.Term.config_file
        $ Shared_arg.Term.operation_metadata_size_limit))
 end
 
