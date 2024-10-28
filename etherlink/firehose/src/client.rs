@@ -191,6 +191,7 @@ impl Client {
             .await?
             .confirmations(DEFAULT_CONFIRMATIONS)
             .await?;
+   
 
         receipt.ok_or_else(|| anyhow::anyhow!("failed to gather receipt"))
     }

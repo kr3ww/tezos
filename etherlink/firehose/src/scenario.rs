@@ -9,6 +9,7 @@ use ethers::prelude::*;
 use futures::stream::FuturesUnordered;
 use futures::StreamExt;
 use tokio::time::Instant;
+use tokio::time::Duration;
 
 use std::future::Future;
 use std::pin::Pin;
@@ -16,6 +17,40 @@ use std::pin::Pin;
 use crate::client::Client;
 use crate::config::Config;
 use crate::contracts::ERC20;
+
+
+/// Converts a vector of Durations to a vector of f64 seconds.
+fn durations_to_f64(durations: &[Duration]) -> Vec<f64> {
+    durations.iter().map(|d| d.as_secs_f64()).collect()
+}
+
+/// Computes the mean of a vector of f64 values.
+fn mean(data: &[f64]) -> f64 {
+    let sum: f64 = data.iter().sum();
+    sum / data.len() as f64
+}
+
+/// Computes the standard deviation of a vector of f64 values.
+fn stddev(data: &[f64], mean: f64) -> f64 {
+    let variance: f64 = data.iter().map(|value| (value - mean).powi(2)).sum::<f64>() / data.len() as f64;
+    variance.sqrt()
+}
+
+/// Computes the p95 (95th percentile) of a sorted vector of f64 values.
+fn percentile(data: &mut [f64], percentile: f64) -> f64 {
+    data.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    let index = ((percentile / 100.0) * (data.len() as f64)).ceil() as usize - 1;
+    data[index]
+}
+
+/// Calculates mean, standard deviation, and p95 for a vector of Durations.
+fn calculate_statistics(durations: &[Duration]) -> (f64, f64, f64) {
+    let mut data = durations_to_f64(durations);
+    let mean_value = mean(&data);
+    let stddev_value = stddev(&data, mean_value);
+    let p95_value = percentile(&mut data, 95.0);
+    (mean_value, stddev_value, p95_value)
+}
 
 pub struct Setup<'a> {
     client: &'a Client,
@@ -105,7 +140,7 @@ impl<'a> Setup<'a> {
                 Box<
                     dyn Future<
                         Output = std::result::Result<
-                            (TransactionReceipt, LocalWallet),
+                            (TransactionReceipt, LocalWallet, Duration),
                             LocalWallet,
                         >,
                     >,
@@ -118,14 +153,15 @@ impl<'a> Setup<'a> {
                 let task = Box::pin(async move {
                     let size = payload_size;
                     let mut vec: Vec<u8> = Vec::with_capacity(size);
+                    let now = Instant::now();
                     vec.resize(size, 1);
                     let payload = Some(Bytes::from(vec));
                     let receipt = self
                         .client
                         .send(&$worker, Some(to), Some(U256::one()), payload, get_nonce)
                         .await
-                        .map_err(|_| $worker.clone())?;
-                    Ok((receipt, $worker))
+                        .map_err(|e| { $worker.clone() })?;
+                    Ok((receipt, $worker, now.elapsed()))
                 });
                 tasks.push(task);
             };
@@ -135,26 +171,40 @@ impl<'a> Setup<'a> {
             queue_transfer!(worker);
         }
 
-        let mut total_failed = 0;
+        let mut total_failed = 0 as f32;
         let mut total_transfers = 0 as f32;
         let start_time = Instant::now();
-        let mut gas_price = None;
+        //let mut gas_price = None;
+        let mut min_latency = Duration::from_secs(100000);
+        let mut max_latency = Duration::from_secs(0);
+        let mut latency = Duration::from_secs(0);
+        let mut latencies = vec![];
 
         while let Some(result) = tasks.next().await {
             let worker = match result {
-                Ok((receipt, worker)) => {
-                    gas_price = receipt.effective_gas_price;
+                Ok((receipt, worker, elapsed)) => {
+                    //gas_price = receipt.effective_gas_price;
+                    latency = elapsed;
                     worker
                 }
                 Err(worker) => {
-                    total_failed += 1;
+                    total_failed += 1.0;
                     worker
                 }
             };
             total_transfers += 1.0;
-            let tps = total_transfers / Instant::now().duration_since(start_time).as_secs_f32();
+            let tps = (total_transfers-total_failed) / Instant::now().duration_since(start_time).as_secs_f32();
 
-            print!("\rTPS {tps}\t\tfailed {total_failed}/{total_transfers} total | gas_price: {gas_price:?}\t\t\t");
+            if latency < min_latency {
+                min_latency = latency;
+            }
+            if max_latency < latency {
+                max_latency = latency;
+            }
+            latencies.push(latency);
+            let percent = total_failed/total_transfers * 100.;
+            let (mean, stddev, p95) = calculate_statistics(&latencies);
+            print!("\rTPS {tps}\t\tfailed {total_failed}/{total_transfers} total ({percent}%) | tx latency ({latency:?}, max:{max_latency:?}, min:{min_latency:?}, mean:{mean:.2}s, stddev:{stddev:.2}s, p95:{p95:.2}s)\t\t\t");
 
             queue_transfer!(worker);
         }
@@ -204,7 +254,7 @@ impl<'a> Setup<'a> {
             queue_transfer!(worker);
         }
 
-        let mut total_failed = 0;
+        let mut total_failed = 0 as f32;
         let mut total_transfers = 0 as f32;
         let start_time = Instant::now();
         let mut gas_price = None;
@@ -216,7 +266,7 @@ impl<'a> Setup<'a> {
                     worker
                 }
                 Err(worker) => {
-                    total_failed += 1;
+                    total_failed += 1.0;
                     worker
                 }
             };
