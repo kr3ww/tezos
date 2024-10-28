@@ -1062,7 +1062,7 @@ let patch_config ?(may_override_network = false) ?(emit = Event.emit)
                of our peers. To avoid the lack of connections when x is
                1, we define the minimum to 1 manually. (x/4) is enough
                if the `synchronisation-threshold` is not set. *)
-            ( Some (max (x / 4) 2),
+            ( Some (min 4 x),
               Some (if x = 1 then x else x / 2),
               Some x,
               Some (3 * x / 2),
