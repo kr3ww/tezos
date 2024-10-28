@@ -1391,19 +1391,25 @@ module Shared = struct
     in
     loop init
 
+  let depth_blocks_from_key_size (key, size) =
+    let depth = List.length key in
+    let blocks = (size + 4095) / 4096 in
+    (depth, blocks)
+
   let stats_keys data_info =
     let depths_tbl = Stdlib.Hashtbl.create 101 in
     let blocks_tbl = Stdlib.Hashtbl.create 101 in
+    let depth_block_matrix = Stdlib.Hashtbl.create 101 in
     let nkeys =
       let incr tbl key =
         let n = Option.value ~default:0 @@ Stdlib.Hashtbl.find_opt tbl key in
         Stdlib.Hashtbl.replace tbl key (n + 1)
       in
       fold_tree data_info 0 (fun nkeys (key, size) ->
-          let depth = List.length key in
+          let depth, blocks = depth_blocks_from_key_size (key, size) in
           incr depths_tbl depth ;
-          let blocks = (size + 4095) / 4096 in
           incr blocks_tbl blocks ;
+          incr depth_block_matrix (depth, blocks) ;
           nkeys + 1)
     in
     Format.eprintf "Got %d keys@." nkeys ;
@@ -1411,48 +1417,203 @@ module Shared = struct
       List.sort (fun (k1, _) (k2, _) -> Int.compare k1 k2)
       @@ List.of_seq @@ Stdlib.Hashtbl.to_seq tbl
     in
+    let matrix_to_sorted_list tbl =
+      List.sort (fun ((d1, b1), _) ((d2, b2), _) ->
+          let e = Int.compare d1 d2 in
+          if e = 0 then Int.compare b1 b2 else e)
+      @@ List.of_seq @@ Stdlib.Hashtbl.to_seq tbl
+    in
     List.iter (fun (depth, n) -> Format.eprintf "Depth %d: %d@." depth n)
     @@ to_sorted_list depths_tbl ;
     List.iter (fun (blocks, n) -> Format.eprintf "Blocks %d: %d@." blocks n)
     @@ to_sorted_list blocks_tbl ;
-    nkeys
+    List.iter (fun ((d, b), n) ->
+        Format.eprintf "(Depth,Blocks) (%d,%d): %d@." d b n)
+    @@ matrix_to_sorted_list depth_block_matrix ;
+    (nkeys, depth_block_matrix)
+
+  (* Determine which sections of the key tiling should be fully taken for benchmarks.
+     Some sections have very few samples, and should be included in a full run
+     to cover the most values possible.
+     The idea is the following: each section is equally as important as any other.
+     So from each section, we should take nsamples/nsections keys. Any section with less
+     keys must be taken as a whole, then we try again with the new threshold nsamples/nsections
+     after we removed these sections. We loop until all remaining sections have more keys
+     than the threshold, in which case these remaining sections will be subject to random sampling. *)
+  let find_rare_sections ?key_filter db_matrix nsamples =
+    let key_filter = Option.value ~default:(fun _ -> true) key_filter in
+    let nsections =
+      Stdlib.Hashtbl.fold
+        (fun k _ acc -> if key_filter k then acc + 1 else acc)
+        db_matrix
+        0
+    in
+    let rec aux remaining_samples_from_normal n_rare_sections =
+      (* The threshold increases with each iteration *)
+      let threshold =
+        if nsections = n_rare_sections then Int.max_int
+        else remaining_samples_from_normal / (nsections - n_rare_sections)
+      in
+      let (normal, n_normal), (rare, n_rare), (filtered_out, n_filtered_out) =
+        Stdlib.Hashtbl.fold
+          (fun k
+               n
+               ( (acc_normal, acc_n_normal),
+                 (acc_rare, acc_n_rare),
+                 (acc_filtered_out, acc_n_filtered_out) ) ->
+            if not (key_filter k) then
+              ( (acc_normal, acc_n_normal),
+                (acc_rare, acc_n_rare),
+                (k :: acc_filtered_out, n + acc_n_filtered_out) )
+            else if n <= threshold then
+              ( (acc_normal, acc_n_normal),
+                (k :: acc_rare, n + acc_n_rare),
+                (acc_filtered_out, acc_n_filtered_out) )
+            else
+              ( (k :: acc_normal, n + acc_n_normal),
+                (acc_rare, acc_n_rare),
+                (acc_filtered_out, acc_n_filtered_out) ))
+          db_matrix
+          (([], 0), ([], 0), ([], 0))
+      in
+      let new_n_rare_sections = List.length rare in
+      if n_rare_sections = new_n_rare_sections then (
+        (* Equal iff the total number of keys is equal to nsamples *)
+        assert (n_rare <= nsamples) ;
+        (* Intermediate value theorem or something idk
+           proof by intuition *)
+        if n_rare + n_normal > nsamples then
+          assert (List.length normal > 0 && n_rare < nsamples)
+        else assert (List.length normal = 0 && n_normal = 0) ;
+        (* By construction *)
+        assert (n_normal >= threshold * List.length normal) ;
+        assert (n_rare <= threshold * List.length rare) ;
+        Format.eprintf
+          "Filtered %d sections with %d keys.@.Got %d normal keys and %d rare \
+           keys after filtering (%d samples from %d total keys. Final \
+           threshold: %d).@."
+          (List.length filtered_out)
+          n_filtered_out
+          n_normal
+          n_rare
+          nsamples
+          (n_normal + n_rare) (* filtered keys *)
+          threshold ;
+        Format.eprintf
+          "Normal sections: %a"
+          Format.(
+            pp_print_list
+              ~pp_sep:(fun fmt () -> pp_print_string fmt " ; ")
+              (fun fmt (a, b) -> Format.fprintf fmt "(%d,%d)" a b))
+          normal ;
+        Format.eprintf
+          "Rare sections: %a"
+          Format.(
+            pp_print_list
+              ~pp_sep:(fun fmt () -> pp_print_string fmt " ; ")
+              (fun fmt (a, b) -> Format.fprintf fmt "(%d,%d)" a b))
+          rare ;
+        Format.eprintf
+          "Filtered sections: %a"
+          Format.(
+            pp_print_list
+              ~pp_sep:(fun fmt () -> pp_print_string fmt " ; ")
+              (fun fmt (a, b) -> Format.fprintf fmt "(%d,%d)" a b))
+          filtered_out ;
+        ((normal, n_normal), (rare, n_rare), (filtered_out, n_filtered_out)))
+      else aux n_normal new_n_rare_sections
+    in
+    aux nsamples 0
+
+  let get_k_distinct_elements_from_list ~rng_state k list =
+    let n = List.length list in
+    if k > n then (list, [])
+    else
+      (* Fisher-Yates shuffle *)
+      let array = Array.of_list list in
+      let swap array i j =
+        let tmp = array.(i) in
+        array.(i) <- array.(j) ;
+        array.(j) <- tmp
+      in
+      (* Interrupt early: the k first elements of the permutation are the chosen random elements.
+         It is not necessary to compute the whole permutation.
+         In the case i = k = n, j = i and the last step is a [swap n n] (noop). *)
+      for i = 0 to k - 1 do
+        let j = i + Random.State.int rng_state (n - i) in
+        swap array i j
+      done ;
+      ( Array.sub array 0 k |> Array.to_list,
+        Array.sub array k (n - k) |> Array.to_list )
+
+  let trim_list ~rng_state max_lenght list =
+    if List.length list <= max_lenght then (list, [])
+    else get_k_distinct_elements_from_list ~rng_state max_lenght list
 
   (* We have 100_000_000+ files in a recent context and it is impossible
-     to carry the all in memory. Therefore we get 1_000_000+ random keys from
-     the context for the benchmark.
+     to carry the all in memory. Therefore we only get the necessary keys.
 
-     Most of the files are at the directory depth 4, 5 and 6 and smaller than
-     4096 bytes. To infer the coefficients of the directory depth and the file
-     size, the file selection is biased: the files in the directory depth less
-     than 4 or the files bigger than 4096 are always selected. These special files
-     are rare: only about 34_000 are found in today's context.
+     The keys are segmented in different parts, depending on their depth and
+     the number of blocks of memory they have.
   *)
-  let sample_keys ~rng_state nsamples data_info =
-    let nkeys = stats_keys data_info in
-
-    let normals, rares =
-      let normals, rares =
-        fold_tree data_info ([], []) (fun (acc_normal, acc_rares) (key, size) ->
-            let depth = List.length key in
-            if
-              size > 4096 (* Big files are rare, so we keep all of them. *)
-              || size = 0 (* Empty files (!) are rare, so we keep all of them *)
-              || depth
-                 <= 3 (* Shallow files are rare, so we keep all of them. *)
-              || depth
-                 >= 7 (* Very deep files are rare, so we keep all of them *)
-            then (acc_normal, (key, size) :: acc_rares)
-            else if Random.State.int rng_state nkeys < nsamples then
-              ((key, size) :: acc_normal, acc_rares)
-            else (acc_normal, acc_rares))
-      in
-      (normals, rares)
+  let sample_keys ~rng_state ?key_filter nsamples nfiller data_info =
+    let nkeys, db_matrix = stats_keys data_info in
+    assert (nkeys > nsamples + nfiller) ;
+    let (normal, n_normal), (rare, n_rare), (filtered_out, n_filtered_out) =
+      find_rare_sections ?key_filter db_matrix nsamples
+    in
+    assert (nkeys = n_normal + n_rare + n_filtered_out) ;
+    (* Usually either 0 or nfiller *)
+    let filler_from_normal = max (nfiller - n_filtered_out) 0 in
+    (* This matrix for the normal keys contains a pair
+       (remaining samples to select, remaining samples in the section).
+       Every time we encounter a key in this section, we select it with probability
+       (remaining samples to select/remaining samples in the section)
+       if selected, the first counter decreases. The second always decreases.
+       This is a way to select randomly k keys from n, without ever having a full list
+       of all the keys (too memory hungry) *)
+    let sampling_matrix = Stdlib.Hashtbl.create 101 in
+    List.iter
+      (fun k ->
+        let n = Stdlib.Hashtbl.find db_matrix k in
+        let section_samples = ((nsamples - n_rare) / List.length normal) + 1 in
+        Stdlib.Hashtbl.replace sampling_matrix k (section_samples, n))
+      normal ;
+    let equal (a, b) (c, d) = a = c && b = d in
+    let benchmark_keys, filler_keys =
+      fold_tree data_info ([], []) (fun (acc_bench, acc_filler) (key, size) ->
+          let k = depth_blocks_from_key_size (key, size) in
+          if List.mem ~equal k rare then ((key, size) :: acc_bench, acc_filler)
+          else if List.mem ~equal k normal then (
+            let remaining_to_select, remaining_samples =
+              Stdlib.Hashtbl.find sampling_matrix k
+            in
+            let r, remaining_to_select =
+              if
+                Random.State.int rng_state remaining_to_select
+                < remaining_samples
+              then
+                (((key, size) :: acc_bench, acc_filler), remaining_to_select - 1)
+              else if
+                Random.State.int rng_state filler_from_normal
+                < n_normal - nsamples + n_rare
+              then ((acc_bench, (key, size) :: acc_filler), remaining_to_select)
+              else ((acc_bench, acc_filler), remaining_to_select)
+            in
+            Stdlib.Hashtbl.replace
+              sampling_matrix
+              k
+              (remaining_to_select, remaining_samples - 1) ;
+            r)
+          else if List.mem ~equal k filtered_out then
+            (acc_bench, (key, size) :: acc_filler)
+          else (acc_bench, acc_filler))
     in
     Format.eprintf
-      "Got %d normal keys and %d rare keys after filtering@."
-      (List.length normals)
-      (List.length rares) ;
-    (normals, rares)
+      "Got %d benchmark keys and %d filler keys after sampling@."
+      (List.length benchmark_keys)
+      (List.length filler_keys) ;
+    (benchmark_keys, filler_keys)
 
   (* There is about 300 keys that fulfill this condition - enough for benchmarking *)
   let find_shortest_depth_keys rare_keys =
@@ -1494,37 +1655,14 @@ module Shared = struct
         fun () -> Generator.Already_computed {workload; measures = nsecs_list})
       samples
 
-  let get_k_distinct_elements_from_list ~rng_state k list =
-    let n = List.length list in
-    if k > n then (list, [])
-    else
-      (* Fisher-Yates shuffle *)
-      let array = Array.of_list list in
-      let swap array i j =
-        let tmp = array.(i) in
-        array.(i) <- array.(j) ;
-        array.(j) <- tmp
-      in
-      (* Interrupt early: the k first elements of the permutation are the chosen random elements.
-         It is not necessary to compute the whole permutation.
-         In the case i = k = n, j = i and the last step is a [swap n n] (noop). *)
-      for i = 0 to k - 1 do
-        let j = i + Random.State.int rng_state (n - i) in
-        swap array i j
-      done ;
-      ( Array.sub array 0 k |> Array.to_list,
-        Array.sub array k (n - k) |> Array.to_list )
-
-  let trim_list ~rng_state max_lenght list =
-    if List.length list <= max_lenght then (list, [])
-    else get_k_distinct_elements_from_list ~rng_state max_lenght list
-
   (* Select the keys that will be used for benchmarking, depending on the [kind] of the benchmark *)
   let get_keys_for_benchmarking ~kind ~rng_state ~num_keys data_info =
     (* We sample keys in the context, since we cannot keep them in memory all at once *)
     (* Note that [sample_keys] does not return the exact number of requested keys.
-       For our purpose (1 million keys), this is approximation is sufficient. *)
-    let normal_keys, rare_keys = sample_keys ~rng_state 1_000_000 data_info in
+       For our purpose (1 million keys), this approximation is sufficient. *)
+    let benchmark_keys, filler_keys =
+      sample_keys ~rng_state 1_000_000 data_info
+    in
     match kind with
     | All_keys ->
         (* Assert we don't sample all the keys we retrieve: we keep some keys to fill the cache *)
@@ -1672,6 +1810,7 @@ module Read_bench = struct
       config.memory_available
     @@ fun ~restrict_memory ~keys_for_benchmarks ->
     let open Lwt_syntax in
+    (* TODO: check for env variable for LRU = 0 *)
     let* context, index =
       Io_helpers.load_context_from_disk_lwt context_dir context_hash
     in
