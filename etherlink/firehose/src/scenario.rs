@@ -12,6 +12,7 @@ use tokio::time::Instant;
 
 use std::future::Future;
 use std::pin::Pin;
+use std::time::Duration;
 
 use crate::client::Client;
 use crate::config::Config;
@@ -105,7 +106,7 @@ impl<'a> Setup<'a> {
                 Box<
                     dyn Future<
                         Output = std::result::Result<
-                            (TransactionReceipt, LocalWallet),
+                            ((TransactionReceipt, Duration), LocalWallet),
                             LocalWallet,
                         >,
                     >,
@@ -139,11 +140,15 @@ impl<'a> Setup<'a> {
         let mut total_transfers = 0 as f32;
         let start_time = Instant::now();
         let mut gas_price = None;
+        let mut total_latency = Duration::ZERO;
+        let mut total_returned = 0;
 
         while let Some(result) = tasks.next().await {
             let worker = match result {
                 Ok((receipt, worker)) => {
-                    gas_price = receipt.effective_gas_price;
+                    gas_price = receipt.0.effective_gas_price;
+                    total_latency += receipt.1;
+                    total_returned += 1;
                     worker
                 }
                 Err(worker) => {
@@ -153,8 +158,13 @@ impl<'a> Setup<'a> {
             };
             total_transfers += 1.0;
             let tps = total_transfers / Instant::now().duration_since(start_time).as_secs_f32();
+            let latency = if total_returned == 0 {
+                Duration::ZERO
+            } else {
+                total_latency / total_returned
+            };
 
-            print!("\rTPS {tps}\t\tfailed {total_failed}/{total_transfers} total | gas_price: {gas_price:?}\t\t\t");
+            print!("\rTPS {tps}\t\tfailed {total_failed}/{total_transfers} total | gas_price: {gas_price:?} | average latency: {latency:?}\t\t\t");
 
             queue_transfer!(worker);
         }
@@ -179,7 +189,7 @@ impl<'a> Setup<'a> {
                 Box<
                     dyn Future<
                         Output = std::result::Result<
-                            (TransactionReceipt, LocalWallet),
+                            ((TransactionReceipt, Duration), LocalWallet),
                             LocalWallet,
                         >,
                     >,
@@ -208,11 +218,15 @@ impl<'a> Setup<'a> {
         let mut total_transfers = 0 as f32;
         let start_time = Instant::now();
         let mut gas_price = None;
+        let mut total_latency = Duration::ZERO;
+        let mut total_returned = 0;
 
         while let Some(result) = tasks.next().await {
             let worker = match result {
                 Ok((receipt, worker)) => {
-                    gas_price = receipt.effective_gas_price;
+                    gas_price = receipt.0.effective_gas_price;
+                    total_latency += receipt.1;
+                    total_returned += 1;
                     worker
                 }
                 Err(worker) => {
@@ -222,8 +236,13 @@ impl<'a> Setup<'a> {
             };
             total_transfers += 1.0;
             let tps = total_transfers / Instant::now().duration_since(start_time).as_secs_f32();
+            let latency = if total_returned == 0 {
+                Duration::ZERO
+            } else {
+                total_latency / total_returned
+            };
 
-            print!("\rTPS {tps}\t\tfailed {total_failed}/{total_transfers} total | gas_price: {gas_price:?}\t\t\t");
+            print!("\rTPS {tps}\t\tfailed {total_failed}/{total_transfers} total | gas_price: {gas_price:?} | average latency: {latency:?}\t\t\t");
 
             queue_transfer!(worker);
         }
@@ -271,6 +290,7 @@ impl<'a> Setup<'a> {
             .await?;
 
         let address = receipt
+            .0
             .contract_address
             .expect("Contract should have been created");
 
@@ -292,7 +312,7 @@ impl<'a> Setup<'a> {
 
         println!(
             "Transferred {amount} ERC20 tokens to {to:?} | hash: {:?}",
-            receipt.transaction_hash
+            receipt.0.transaction_hash
         );
         Ok(())
     }
@@ -320,7 +340,7 @@ impl<'a> Setup<'a> {
         println!(
             "Minted {amount} ERC20 to {:?}, new balance {balance:?} | hash: {:?}",
             account.address(),
-            receipt.transaction_hash
+            receipt.0.transaction_hash
         );
 
         Ok(())
@@ -331,7 +351,7 @@ impl<'a> Setup<'a> {
         account: &LocalWallet,
         amount: U256,
         to: H160,
-    ) -> Result<TransactionReceipt> {
+    ) -> Result<(TransactionReceipt, Duration)> {
         let Some(contract_address) = self.erc20 else {
             anyhow::bail!("ERC20 contract not deployed");
         };
