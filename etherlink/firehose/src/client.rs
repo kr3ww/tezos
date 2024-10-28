@@ -13,6 +13,7 @@ use ethers::providers::{Http, Middleware, Provider};
 use ethers::types::transaction::eip2718::TypedTransaction;
 use ethers::types::U256;
 use futures::Future;
+use tokio::time::Instant;
 use tokio::try_join;
 
 use std::sync::Arc;
@@ -87,7 +88,7 @@ impl Client {
             .await?;
         println!(
             "{to} funded with {amount} | hash: {:?}",
-            receipt.transaction_hash
+            receipt.0.transaction_hash
         );
         Ok(())
     }
@@ -98,7 +99,7 @@ impl Client {
         to: H160,
         amount: U256,
         get_nonce: impl Fn(H160) -> T,
-    ) -> Result<TransactionReceipt> {
+    ) -> Result<(TransactionReceipt, Duration)> {
         self.send(from_wallet, Some(to), Some(amount), None, get_nonce)
             .await
     }
@@ -157,7 +158,7 @@ impl Client {
         value: Option<U256>,
         data: Option<Bytes>,
         get_nonce: impl Fn(H160) -> T,
-    ) -> Result<TransactionReceipt> {
+    ) -> Result<(TransactionReceipt, Duration)> {
         let from = from_wallet.address();
 
         let (gas_price, nonce) = try_join!(self.gas_price(), get_nonce(from))?;
@@ -185,6 +186,8 @@ impl Client {
         let sig = from_wallet.sign_transaction_sync(&tx)?;
         let raw_tx = tx.rlp_signed(&sig);
 
+        let now = Instant::now();
+
         let receipt = self
             .client
             .send_raw_transaction(raw_tx)
@@ -192,7 +195,14 @@ impl Client {
             .confirmations(DEFAULT_CONFIRMATIONS)
             .await?;
 
-        receipt.ok_or_else(|| anyhow::anyhow!("failed to gather receipt"))
+        let elapsed_time = now.elapsed();
+
+        // log::info!("Latency: {:?}", elapsed_time);
+
+        match receipt {
+            Some(receipt) => Ok((receipt, elapsed_time)),
+            _ => Err(anyhow::anyhow!("failed to gather receipt")),
+        }
     }
 
     pub async fn call(
