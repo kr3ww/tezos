@@ -242,7 +242,7 @@ let preapply (type t) (cctxt : #Protocol_client_context.full) ~chain ~block
   let* _chain_id, branch = get_branch cctxt ~chain ~block branch in
   let bytes =
     Data_encoding.Binary.to_bytes_exn
-      Operation.unsigned_encoding
+      Operation.signature_payload_encoding
       ({branch}, Contents_list contents)
   in
   let* signature =

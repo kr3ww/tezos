@@ -32,9 +32,8 @@ let to_json_and_bytes branch message =
     ( Environment.Operation.{branch},
       Contents_list (Single (Failing_noop message)) )
   in
-  let encoding = Operation.unsigned_encoding in
-  ( Data_encoding.Json.construct encoding op,
-    Data_encoding.Binary.to_bytes_exn encoding op )
+  ( Data_encoding.Json.construct Operation.unsigned_encoding op,
+    Data_encoding.Binary.to_bytes_exn Operation.signature_payload_encoding op )
 
 let sign_message (cctxt : #full) ~src_sk ~block ~message =
   let open Lwt_result_syntax in

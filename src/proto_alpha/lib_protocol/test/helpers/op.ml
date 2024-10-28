@@ -35,7 +35,7 @@ let pack_operation ctxt signature contents =
 let raw_sign ?(watermark = Signature.Generic_operation) sk branch contents =
   let unsigned =
     Data_encoding.Binary.to_bytes_exn
-      Operation.unsigned_encoding
+      Operation.signature_payload_encoding
       ({branch}, contents)
   in
   Signature.sign ~watermark sk unsigned

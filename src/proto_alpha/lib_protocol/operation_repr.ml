@@ -1897,7 +1897,7 @@ let () =
 let serialize_unsigned_operation (type kind)
     ({shell; protocol_data} : kind operation) : bytes =
   Data_encoding.Binary.to_bytes_exn
-    Encoding.unsigned_operation_encoding
+    operation_signature_payload_encoding
     (shell, Contents_list protocol_data.contents)
 
 let unsigned_operation_length (type kind)

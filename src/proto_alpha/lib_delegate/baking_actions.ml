@@ -655,7 +655,7 @@ let forge_and_sign_consensus_vote global_state ~branch unsigned_consensus_vote :
   let unsigned_operation = (shell, Contents_list contents) in
   let unsigned_operation_bytes =
     Data_encoding.Binary.to_bytes_exn
-      Operation.unsigned_encoding
+      Operation.signature_payload_encoding
       unsigned_operation
   in
   let sk_uri = ck.secret_key_uri in

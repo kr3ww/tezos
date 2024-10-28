@@ -1461,7 +1461,7 @@ let op_is_signed_by ~public_key (op_hash : Operation_hash.t)
       | Some signature ->
           let unsigned_operation_bytes =
             Data_encoding.Binary.to_bytes_exn
-              Protocol.Alpha_context.Operation.unsigned_encoding
+              Protocol.Alpha_context.Operation.signature_payload_encoding
               (op.shell, Contents_list d.contents)
           in
           return
