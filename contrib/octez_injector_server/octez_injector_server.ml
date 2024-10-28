@@ -102,7 +102,7 @@ let commands () = [Config_init.command; run_command]
 
 let select_commands _ _ =
   let open Lwt_result_syntax in
-  return (commands ())
+  return (None, commands ())
 
 module Daemon_config = struct
   type t = unit

@@ -655,7 +655,8 @@ let sc_rollup_commands () =
   ]
   @ Repair.commands
 
-let select_commands _ctxt _ = Lwt_result_syntax.return (sc_rollup_commands ())
+let select_commands _ctxt _ =
+  Lwt_result_syntax.return (None, sc_rollup_commands ())
 
 let global_options () =
   let open Client_config in
