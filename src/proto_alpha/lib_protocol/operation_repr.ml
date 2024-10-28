@@ -1051,6 +1051,12 @@ module Encoding = struct
       (req "round" Round_repr.encoding)
       (req "block_payload_hash" Block_payload_hash.encoding)
 
+  let consensus_aggregate_encoding =
+    obj3
+      (req "level" Raw_level_repr.encoding)
+      (req "round" Round_repr.encoding)
+      (req "block_payload_hash" Block_payload_hash.encoding)
+
   let dal_content_encoding =
     obj1 (req "dal_attestation" Dal_attestation_repr.encoding)
 
@@ -1684,6 +1690,106 @@ module Encoding = struct
          (obj1 (req "contents" contents_list_encoding))
 end
 
+module Signature_payload_encoding = struct
+  open Data_encoding
+  open Encoding
+
+  let attestation_signature_payload_case =
+    Case
+      {
+        tag = 31;
+        name = "attestation_signature_payload";
+        encoding =
+          merge_objs
+            consensus_aggregate_encoding
+            (obj1 (req "dal" (option dal_content_encoding)));
+        select =
+          (function Contents (Attestation _ as op) -> Some op | _ -> None);
+        proj =
+          (fun (Attestation {consensus_content; dal_content}) ->
+            ( ( consensus_content.level,
+                consensus_content.round,
+                consensus_content.block_payload_hash ),
+              Option.map
+                (fun dal_content -> dal_content.attestation)
+                dal_content ));
+        inj =
+          (fun ((level, round, block_payload_hash), dal_content) ->
+            Attestation
+              {
+                consensus_content =
+                  {slot = Slot_repr.zero; level; round; block_payload_hash};
+                dal_content =
+                  Option.map (fun attestation -> {attestation}) dal_content;
+              });
+      }
+
+  let contents_signature_payload_cases =
+    [
+      PCase preattestation_case;
+      PCase attestation_signature_payload_case;
+      PCase attestation_with_dal_case;
+      PCase double_preattestation_evidence_case;
+      PCase double_attestation_evidence_case;
+      PCase seed_nonce_revelation_case;
+      PCase vdf_revelation_case;
+      PCase double_baking_evidence_case;
+      PCase activate_account_case;
+      PCase proposals_case;
+      PCase ballot_case;
+      PCase reveal_case;
+      PCase transaction_case;
+      PCase origination_case;
+      PCase delegation_case;
+      PCase set_deposits_limit_case;
+      PCase increase_paid_storage_case;
+      PCase update_consensus_key_case;
+      PCase drain_delegate_case;
+      PCase failing_noop_case;
+      PCase register_global_constant_case;
+      PCase transfer_ticket_case;
+      PCase dal_publish_commitment_case;
+      PCase sc_rollup_originate_case;
+      PCase sc_rollup_add_messages_case;
+      PCase sc_rollup_cement_case;
+      PCase sc_rollup_publish_case;
+      PCase sc_rollup_refute_case;
+      PCase sc_rollup_timeout_case;
+      PCase sc_rollup_execute_outbox_message_case;
+      PCase sc_rollup_recover_bond_case;
+      PCase zk_rollup_origination_case;
+      PCase zk_rollup_publish_case;
+      PCase zk_rollup_update_case;
+    ]
+
+  let contents_signature_payload_encoding =
+    let open Encoding in
+    let make (PCase (Case {tag; name; encoding; select; proj; inj})) =
+      assert (not @@ reserved_tag tag) ;
+      case
+        (Tag tag)
+        name
+        encoding
+        (fun o -> match select o with None -> None | Some o -> Some (proj o))
+        (fun x -> Contents (inj x))
+    in
+    def "operation.alpha.contents_signature_payload"
+    @@ union (List.map make contents_signature_payload_cases)
+
+  let contents_list_signature_payload_encoding =
+    conv_with_guard
+      to_list
+      of_list_internal
+      (Variable.list contents_signature_payload_encoding)
+
+  let unsigned_operation_signature_payload_encoding =
+    let open Data_encoding in
+    def "operation.alpha.unsigned_operation_signature_payload"
+    @@ merge_objs
+         Operation.shell_header_encoding
+         (obj1 (req "contents" contents_list_signature_payload_encoding))
+end
+
 let encoding = Encoding.operation_encoding
 
 let contents_encoding = Encoding.contents_encoding
@@ -1693,6 +1799,9 @@ let contents_list_encoding = Encoding.contents_list_encoding
 let protocol_data_encoding = Encoding.protocol_data_encoding
 
 let unsigned_operation_encoding = Encoding.unsigned_operation_encoding
+
+let operation_signature_payload_encoding =
+  Signature_payload_encoding.unsigned_operation_signature_payload_encoding
 
 let raw ({shell; protocol_data} : _ operation) =
   let proto =
@@ -1788,7 +1897,7 @@ let () =
 let serialize_unsigned_operation (type kind)
     ({shell; protocol_data} : kind operation) : bytes =
   Data_encoding.Binary.to_bytes_exn
-    unsigned_operation_encoding
+    Encoding.unsigned_operation_encoding
     (shell, Contents_list protocol_data.contents)
 
 let unsigned_operation_length (type kind)

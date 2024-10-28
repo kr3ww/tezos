@@ -4751,6 +4751,9 @@ module Operation : sig
   val unsigned_encoding :
     (Operation.shell_header * packed_contents_list) Data_encoding.t
 
+  val signature_payload_encoding :
+    (Operation.shell_header * packed_contents_list) Data_encoding.t
+
   type raw = Operation.t = {shell : Operation.shell_header; proto : bytes}
 
   val raw_encoding : raw Data_encoding.t

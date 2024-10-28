@@ -198,6 +198,8 @@ module Operation = struct
 
   let unsigned_encoding = unsigned_operation_encoding
 
+  let signature_payload_encoding = operation_signature_payload_encoding
+
   include Operation_repr
 end
 
