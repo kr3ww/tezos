@@ -4632,6 +4632,15 @@ documentation:linkcheck:
   - make -C docs redirectcheck
   - make -C docs linkcheck
 
+trigger:debian_ocaml4_octez:
+  stage: manual
+  rules:
+  - when: manual
+    allow_failure: true
+  needs: []
+  trigger:
+    include: .gitlab/ci/pipelines/debian_ocaml4_octez.yml
+
 trigger:debian_repository_partial:
   stage: manual
   rules:
