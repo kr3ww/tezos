@@ -314,7 +314,7 @@
  (action
   (write-file
    %{targets}
-   "\nlet hash = Tezos_crypto.Hashed.Protocol_hash.of_b58check_exn \"PsQuebecnLByd3JwTiGadoG4nGWi3HYiLXUjkibeFV8dCFeVMUg\"\nlet name = Tezos_protocol_environment_021_PsQuebec.Name.name\ninclude Tezos_raw_protocol_021_PsQuebec\ninclude Tezos_raw_protocol_021_PsQuebec.Main\n")))
+   "\nlet hash = Tezos_crypto.Hashed.Protocol_hash.of_b58check_exn \"PsQEna427TJJ2dYatjWS12qKihty5huvBDmNHNAgCeTzWCpF673\"\nlet name = Tezos_protocol_environment_021_PsQuebec.Name.name\ninclude Tezos_raw_protocol_021_PsQuebec\ninclude Tezos_raw_protocol_021_PsQuebec.Main\n")))
 
 (rule
  (targets tezos_protocol_021_PsQuebec.ml)
@@ -589,7 +589,7 @@
   alpha_services.ml alpha_services.mli
   main.ml main.mli
   (:src_dir TEZOS_PROTOCOL))
- (action (run %{bin:octez-protocol-compiler} -warn-error +a .)))
+ (action (run %{bin:octez-protocol-compiler} -no-hash-check -warn-error +a .)))
 
 (library
  (name tezos_protocol_021_PsQuebec_lifted)
