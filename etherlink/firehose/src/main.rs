@@ -105,6 +105,7 @@ async fn main() -> Result<()> {
     } else {
         Config::config_path().await?
     };
+    println!("cfg path {config_path:?}");
 
     match cli.command {
         Commands::Configure {
