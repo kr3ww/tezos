@@ -7,6 +7,8 @@
 //! All the traversals implemented in this module should be the same to maintain consistency,
 //! which is required for serialisation / deserialisation
 
+use itertools::Itertools;
+
 /// Wrapper type for tree-like structures to enable traversing them with an iterator.
 ///
 /// The traversal is DFS style (Depth first search)
@@ -66,5 +68,43 @@ impl<T: Clone> Clone for Tree<T> {
             Tree::Node(vec) => Tree::Node(vec.clone()),
             Tree::Leaf(data) => Tree::Leaf(data.clone()),
         }
+    }
+}
+
+pub enum ModifyResult<T, L> {
+    NodeContinue(Vec<T>),
+    LeafStop(L),
+}
+
+impl<A> Tree<A> {
+    pub fn modify_shape<B, E, M: FnMut(Tree<A>) -> Result<ModifyResult<Tree<A>, B>, E>>(
+        self,
+        modify: &mut M,
+    ) -> Result<Tree<B>, E> {
+        match modify(self)? {
+            ModifyResult::LeafStop(new_data) => Ok(Tree::Leaf(new_data)),
+            ModifyResult::NodeContinue(children) => Ok(Tree::Node(
+                children
+                    .into_iter()
+                    .rev()
+                    .map(|c| c.modify_shape(modify))
+                    .try_collect()?,
+            )),
+        }
+    }
+
+    /// Note: The traversal order should correspond with the one in [`Tree::modify_shape`] and [`TreeIteratorImpl`]
+    pub fn map<B, E, M: FnMut(A) -> Result<B, E>>(self, map: &mut M) -> Result<Tree<B>, E> {
+        let tree = match self {
+            Tree::Leaf(data) => Tree::Leaf(map(data)?),
+            Tree::Node(children) => Tree::Node(
+                children
+                    .into_iter()
+                    .rev()
+                    .map(|child| child.map(map))
+                    .try_collect()?,
+            ),
+        };
+        Ok(tree)
     }
 }
