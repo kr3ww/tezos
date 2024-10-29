@@ -308,8 +308,8 @@ let originate_sc_rollup ?keys ?hooks ?(burn_cap = Tez.(of_int 9999999))
 *)
 let setup_rollup ~kind ?hooks ?alias ?(mode = Sc_rollup_node.Operator)
     ?boot_sector ?(parameters_ty = "string") ?(src = Constant.bootstrap1.alias)
-    ?operator ?operators ?data_dir ?rollup_node_name ?whitelist ?sc_rollup
-    ?allow_degraded tezos_node tezos_client =
+    ?operator ?operators ?sub_rollup ?data_dir ?rollup_node_name ?whitelist
+    ?sc_rollup ?allow_degraded tezos_node tezos_client =
   let* sc_rollup =
     match sc_rollup with
     | Some sc_rollup ->
@@ -333,6 +333,7 @@ let setup_rollup ~kind ?hooks ?alias ?(mode = Sc_rollup_node.Operator)
       ?data_dir
       ~base_dir:(Client.base_dir tezos_client)
       ?default_operator:operator
+      ?sub_rollup
       ?operators
       ?name:rollup_node_name
       ?allow_degraded

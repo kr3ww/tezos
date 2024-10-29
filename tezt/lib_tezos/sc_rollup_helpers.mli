@@ -151,6 +151,7 @@ val setup_rollup :
   ?src:string ->
   ?operator:string ->
   ?operators:(Sc_rollup_node.purpose * string) list ->
+  ?sub_rollup:int ->
   ?data_dir:string ->
   ?rollup_node_name:string ->
   ?whitelist:string list ->

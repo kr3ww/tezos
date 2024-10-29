@@ -183,7 +183,7 @@ let test_l1_scenario ?supports ?regression ?hooks ~kind ?boot_sector
 let test_full_scenario ?supports ?regression ?hooks ~kind ?mode ?boot_sector
     ?commitment_period ?(parameters_ty = "string") ?challenge_window ?timeout
     ?rollup_node_name ?whitelist_enable ?whitelist ?operator ?operators
-    ?(uses = fun _protocol -> []) ?rpc_external ?allow_degraded
+    ?sub_rollup ?(uses = fun _protocol -> []) ?rpc_external ?allow_degraded
     ?kernel_debug_log {variant; tags; description} scenario =
   register_test
     ~kind
@@ -205,11 +205,6 @@ let test_full_scenario ?supports ?regression ?hooks ~kind ?mode ?boot_sector
       ~riscv_pvm_enable
       protocol
   in
-  let operator =
-    if Option.is_none operator && Option.is_none operators then
-      Some Constant.bootstrap1.alias
-    else operator
-  in
   let* rollup_node, sc_rollup =
     setup_rollup
       ~parameters_ty
@@ -222,6 +217,7 @@ let test_full_scenario ?supports ?regression ?hooks ~kind ?mode ?boot_sector
       ?operator
       ?operators
       ?allow_degraded
+      ?sub_rollup
       tezos_node
       tezos_client
   in
@@ -330,7 +326,7 @@ let test_rollup_node_configuration ~kind =
    A running rollup node can be asked the address of the rollup it is
    interacting with.
 *)
-let test_rollup_node_running ~kind =
+let test_rollup_node_running ?mode ?sub_rollup ~kind =
   test_full_scenario
     {
       variant = None;
@@ -338,6 +334,8 @@ let test_rollup_node_running ~kind =
       description = "the smart contract rollup node runs on correct address";
     }
     ~kind
+    ?mode
+    ?sub_rollup
   @@ fun _protocol rollup_node sc_rollup _tezos_node _tezos_client ->
   let* () = Sc_rollup_node.run rollup_node sc_rollup [] in
   let* sc_rollup_from_rpc =
@@ -5019,7 +5017,7 @@ let test_arg_boot_sector_file ~kind =
       ~msg:
         (rex
            "Computed genesis commitment hash .* is not equal to the rollup \
-            genesis commitment hash .* which commits state hash .*")
+            genesis commitment hash .* which commits sdddtate hash .*")
       rollup_node
   in
   (* Starts the rollup node with a valid boot sector. Asserts that the node
@@ -6662,6 +6660,10 @@ let register_protocol_independent () =
     test_rollup_node_advances_pvm_state protocols ~kind ~internal:false ;
     test_rollup_node_advances_pvm_state protocols ~kind ~internal:true
   in
+  let product_test kind =
+    test_rollup_node_running ~mode:Observer ~sub_rollup:0 ~kind protocols
+  in
+  product_test "wasm_wasm" ;
   with_kind "wasm_2_0_0" ;
   with_kind "arith" ;
   let kind = "wasm_2_0_0" in
