@@ -5,14 +5,13 @@
 // TODO: RV-271 Allow unused code until functionality is exposed to the OCaml bindings.
 #![allow(dead_code)]
 
-use arbitrary_int::u2;
 use itertools::Itertools;
 
 use super::{
     merkle::{AccessInfo, MerkleTree},
-    tree::{Tree, TreeIterator},
+    tree::{ModifyResult, Tree, TreeIterator},
 };
-use crate::state_backend::hash::Hash;
+use crate::{state_backend::hash::Hash, storage::DIGEST_SIZE};
 
 /// Assume the proof is for transitioning from state A to state B.
 /// The proof needs to be able to:
@@ -83,16 +82,75 @@ impl From<MerkleTree> for MerkleProof {
 
 impl MerkleProof {
     /// Return a 2-bit tag for the variant of the node in the proof.
-    pub fn to_raw_tag(&self) -> u2 {
+    pub fn to_raw_tag(&self) -> Tag {
         match self {
-            MerkleProof::Node(_) => u2::new(0b00),
-            MerkleProof::Leaf(MerkleProofLeaf::Blind(_)) => u2::new(0b10),
-            MerkleProof::Leaf(MerkleProofLeaf::Read(_)) => u2::new(0b11),
+            MerkleProof::Node(_) => Tag::Node,
+            MerkleProof::Leaf(MerkleProofLeaf::Blind(_)) => Tag::Leaf(LeafTag::Blind),
+            MerkleProof::Leaf(MerkleProofLeaf::Read(_)) => Tag::Leaf(LeafTag::Read),
         }
     }
 }
 
-fn serialise_raw_tags(raw_tags: impl Iterator<Item = u2>) -> Vec<u8> {
+#[derive(Clone, Copy, PartialEq)]
+pub enum Tag {
+    Node,
+    Leaf(LeafTag),
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum LeafTag {
+    Blind,
+    Read,
+}
+
+impl From<&MerkleProof> for Tag {
+    fn from(value: &MerkleProof) -> Self {
+        match value {
+            MerkleProof::Node(_) => Tag::Node,
+            MerkleProof::Leaf(MerkleProofLeaf::Blind(_)) => Tag::Leaf(LeafTag::Blind),
+            MerkleProof::Leaf(MerkleProofLeaf::Read(_)) => Tag::Leaf(LeafTag::Read),
+        }
+    }
+}
+
+impl TryFrom<u8> for Tag {
+    type Error = DeserialiseError;
+
+    fn try_from(value: u8) -> Result<Self, Self::Error> {
+        match value {
+            0b00 => Ok(Self::Node),
+            0b10 => Ok(Self::Leaf(LeafTag::Blind)),
+            0b11 => Ok(Self::Leaf(LeafTag::Read)),
+            _ => Err(DeserialiseError::InvalidTag),
+        }
+    }
+}
+
+impl From<Tag> for u8 {
+    fn from(value: Tag) -> Self {
+        match value {
+            Tag::Node => 0b00,
+            Tag::Leaf(leaf_tag) => match leaf_tag {
+                LeafTag::Blind => 0b10,
+                LeafTag::Read => 0b11,
+            },
+        }
+    }
+}
+
+impl From<LeafTag> for Tag {
+    fn from(value: LeafTag) -> Self {
+        Tag::Leaf(value)
+    }
+}
+
+impl Tag {
+    fn is_leaf(&self) -> bool {
+        self != &Tag::Node
+    }
+}
+
+fn serialise_raw_tags(raw_tags: impl Iterator<Item = Tag>) -> Vec<u8> {
     // Tag serialisation to bytes depends on the number of bits required to hold a raw tag
     // Here, a raw tag is 2 bits wide, hence we use 8 / 2 = 4 chunks
     raw_tags
@@ -100,17 +158,17 @@ fn serialise_raw_tags(raw_tags: impl Iterator<Item = u2>) -> Vec<u8> {
         .into_iter()
         .map(|chunk| {
             chunk.zip([6, 4, 2, 0]).fold(0, |acc: u8, (tag, offset)| {
-                let bits = tag.value() << offset;
+                let bits = u8::from(tag) << offset;
                 acc | bits
             })
         })
         .collect()
 }
 
-fn iter_raw_tags(proof: &MerkleProof) -> impl Iterator<Item = u2> + '_ {
+fn iter_raw_tags(proof: &MerkleProof) -> impl Iterator<Item = Tag> + '_ {
     TreeIterator::new(proof)
         .into_iter()
-        .map(|subtree| subtree.to_raw_tag())
+        .map(|subtree| subtree.into())
 }
 
 fn serialise_proof_values(proof: &MerkleProof) -> impl Iterator<Item = u8> + '_ {
@@ -129,7 +187,7 @@ fn serialise_proof_values(proof: &MerkleProof) -> impl Iterator<Item = u8> + '_ 
 /// since the tags depend on runtime information and events
 pub fn serialise_proof(proof: &Proof) -> impl Iterator<Item = u8> + '_ {
     // Here we collect the `iter_raw_tags` iterator to be able to chunkify it and transform it
-    // by compressing the `u2` tags to a byte-array, fully utilising the bytes capacity.
+    // by compressing the `Tag` tags to a byte-array, fully utilising the bytes capacity.
     let final_hash_encoding = proof.final_state_hash.as_ref().iter().copied();
     let tags_encoding = serialise_raw_tags(iter_raw_tags(&proof.partial_tree)).into_iter();
     let nodes_encoding = serialise_proof_values(&proof.partial_tree);
@@ -137,6 +195,116 @@ pub fn serialise_proof(proof: &Proof) -> impl Iterator<Item = u8> + '_ {
     final_hash_encoding
         .chain(tags_encoding)
         .chain(nodes_encoding)
+}
+
+pub enum DeserialiseError {
+    ExpectedLeaf,
+    ExpectedNode,
+    InvalidTag,
+    NotEnoughBytes,
+    TooManyBytes,
+}
+
+pub type Shape = Tree<usize>;
+
+impl Shape {
+    fn total_size(&self) -> usize {
+        match self {
+            Tree::Node(vec) => vec.iter().map(Shape::total_size).sum(),
+            Tree::Leaf(size) => *size,
+        }
+    }
+}
+
+fn deserialise_final_hash_encoding(
+    bytes: &mut impl Iterator<Item = u8>,
+) -> Result<Hash, DeserialiseError> {
+    let mut digest = [0; DIGEST_SIZE];
+    for b in digest.iter_mut() {
+        match bytes.next() {
+            None => return Err(DeserialiseError::NotEnoughBytes),
+            Some(byte) => *b = byte,
+        }
+    }
+    Ok(Hash::from(digest))
+}
+
+fn deserialise_merkle_proof_tags(
+    bytes: &mut impl Iterator<Item = u8>,
+    full_shape: Shape,
+) -> Result<Tree<(usize, LeafTag)>, DeserialiseError> {
+    let mut buffered_raw_tags = vec![];
+    let mut get_next_tag = || -> Result<Tag, DeserialiseError> {
+        if buffered_raw_tags.is_empty() {
+            let byte = bytes.next().ok_or(DeserialiseError::NotEnoughBytes)?;
+            buffered_raw_tags = [0, 2, 4, 6].map(|offset| (byte >> offset) | 0b11).to_vec();
+        }
+
+        debug_assert!(!buffered_raw_tags.is_empty());
+
+        let raw_tag = buffered_raw_tags.pop().unwrap();
+        Tag::try_from(raw_tag)
+    };
+
+    full_shape.modify_shape(&mut |subtree| {
+        let tag = get_next_tag()?;
+
+        match tag {
+            Tag::Leaf(leaf_tag) => match subtree {
+                Tree::Node(_) => Ok(ModifyResult::LeafStop((subtree.total_size(), leaf_tag))),
+                Tree::Leaf(size) => Ok(ModifyResult::LeafStop((size, leaf_tag))),
+            },
+            Tag::Node => match subtree {
+                Tree::Node(children) => Ok(ModifyResult::NodeContinue(children)),
+                Tree::Leaf(_) => Err(DeserialiseError::ExpectedLeaf),
+            },
+        }
+    })
+}
+
+fn deserialise_merkle_proof_values(
+    bytes: &mut impl Iterator<Item = u8>,
+    shape: Tree<(usize, LeafTag)>,
+) -> Result<MerkleProof, DeserialiseError> {
+    shape.map(&mut |(size, tag)| match tag {
+        LeafTag::Blind => {
+            let mut digest = [0; DIGEST_SIZE];
+            for b in digest.iter_mut() {
+                *b = bytes.next().ok_or(DeserialiseError::NotEnoughBytes)?;
+            }
+            Ok(MerkleProofLeaf::Blind(Hash::from(digest)))
+        }
+        LeafTag::Read => {
+            let mut data = Vec::with_capacity(size);
+            for _ in 0..size {
+                data.push(bytes.next().ok_or(DeserialiseError::NotEnoughBytes)?);
+            }
+            Ok(MerkleProofLeaf::Read(data))
+        }
+    })
+}
+
+fn deserialise_merkle_proof(
+    bytes: &mut impl Iterator<Item = u8>,
+    full_shape: Shape,
+) -> Result<MerkleProof, DeserialiseError> {
+    let proof_shape = deserialise_merkle_proof_tags(bytes, full_shape)?;
+    deserialise_merkle_proof_values(bytes, proof_shape)
+}
+
+pub fn deserialise_proof(
+    mut bytes: impl Iterator<Item = u8>,
+    full_shape: Shape,
+) -> Result<Proof, DeserialiseError> {
+    let final_hash = deserialise_final_hash_encoding(&mut bytes)?;
+    let merkle_proof = deserialise_merkle_proof(&mut bytes, full_shape)?;
+
+    // we expect the iterator to be fully consumed when deserialising a proof
+    if bytes.next().is_some() {
+        return Err(DeserialiseError::TooManyBytes);
+    }
+
+    Ok(Proof::new(merkle_proof, final_hash))
 }
 
 #[cfg(test)]
