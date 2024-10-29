@@ -266,6 +266,28 @@ let get_slot_shard :
       open_root / "levels" /: Tezos_rpc.Arg.int32 / "slots" /: Tezos_rpc.Arg.int
       / "shards" /: Tezos_rpc.Arg.int / "content")
 
+let get_slot_shard_with_proof :
+    < meth : [`GET]
+    ; input : unit
+    ; output :
+        Tezos_crypto_dal.Cryptobox.shard
+        * Tezos_crypto_dal.Cryptobox.shard_proof
+    ; prefix : unit
+    ; params : ((unit * level) * slot_index) * int
+    ; query : unit >
+    service =
+  Tezos_rpc.Service.get_service
+    ~description:"Fetch shard and its proof as bytes"
+    ~query:Tezos_rpc.Query.empty
+    ~output:
+      Data_encoding.(
+        obj2
+          (req "shard" Cryptobox.shard_encoding)
+          (req "proof" Cryptobox.shard_proof_encoding))
+    Tezos_rpc.Path.(
+      open_root / "levels" /: Tezos_rpc.Arg.int32 / "slots" /: Tezos_rpc.Arg.int
+      / "shards" /: Tezos_rpc.Arg.int / "content_and_proof")
+
 let version :
     < meth : [`GET]
     ; input : unit

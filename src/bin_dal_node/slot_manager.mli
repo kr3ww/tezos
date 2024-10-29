@@ -197,3 +197,15 @@ val get_slot_shard :
   Types.slot_id ->
   Types.shard_index ->
   (Cryptobox.shard, [Errors.other | Errors.not_found]) result Lwt.t
+
+(** [get_slot_shard_with_proof store slot_id shard_index] returns the shard at
+    index [shard_index] of the slot given by [slot_id], and its proof.
+*)
+val get_slot_shard_with_proof :
+  Store.t ->
+  Types.slot_id ->
+  Types.shard_index ->
+  ( Cryptobox.shard * Cryptobox.shard_proof,
+    [Errors.other | Errors.not_found] )
+  result
+  Lwt.t

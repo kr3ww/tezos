@@ -181,6 +181,17 @@ val get_slot_shard :
   ; query : unit >
   service
 
+(** Return the shard associated to the given index and its proof . *)
+val get_slot_shard_with_proof :
+  < meth : [`GET]
+  ; input : unit
+  ; output :
+      Tezos_crypto_dal.Cryptobox.shard * Tezos_crypto_dal.Cryptobox.shard_proof
+  ; prefix : unit
+  ; params : ((unit * Types.level) * Types.slot_index) * int
+  ; query : unit >
+  service
+
 val version :
   < meth : [`GET]
   ; input : unit

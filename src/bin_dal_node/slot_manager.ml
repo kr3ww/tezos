@@ -351,6 +351,25 @@ let get_slot_status ~slot_id node_store =
 let get_slot_shard (store : Store.t) (slot_id : Types.slot_id) shard_index =
   Store.Shards.read (Store.shards store) slot_id shard_index
 
+let get_slot_shard_with_proof (store : Store.t) (slot_id : Types.slot_id)
+    shard_index =
+  let open Lwt_result_syntax in
+  let* shard = Store.Shards.read (Store.shards store) slot_id shard_index in
+  let commitment_opt =
+    Store.Slot_id_cache.find_opt (Store.finalized_commitments store) slot_id
+  in
+  match commitment_opt with
+  | None -> Lwt.return (Error `Not_found)
+  | Some commitment -> (
+      let res =
+        Store.Commitment_indexed_cache.find_opt (Store.cache store) commitment
+      in
+      match res with
+      | None -> Lwt.return (Error `Not_found)
+      | Some (_slot, _shards, shard_proofs) ->
+          let proof = Array.get shard_proofs shard_index in
+          return (shard, proof))
+
 let get_slot_pages ~reconstruct_if_missing node_context slot_id =
   let open Lwt_result_syntax in
   let proto_parameters = Node_context.get_proto_parameters node_context in

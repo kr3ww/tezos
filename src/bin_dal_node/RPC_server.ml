@@ -259,6 +259,12 @@ module Slots_handlers = struct
         let slot_id : Types.slot_id = {slot_level; slot_index} in
         Slot_manager.get_slot_shard store slot_id shard_index)
 
+  let get_slot_shard_with_proof ctxt slot_level slot_index shard_index () () =
+    call_handler1 (fun () ->
+        let store = Node_context.get_store ctxt in
+        let slot_id : Types.slot_id = {slot_level; slot_index} in
+        Slot_manager.get_slot_shard_with_proof store slot_id shard_index)
+
   let get_slot_pages ctxt slot_level slot_index () () =
     call_handler1 (fun () ->
         let slot_id : Types.slot_id = {slot_level; slot_index} in
@@ -708,6 +714,10 @@ let register :
        Tezos_rpc.Directory.opt_register3
        Services.get_slot_shard
        (Slots_handlers.get_slot_shard ctxt)
+  |> add_service
+       Tezos_rpc.Directory.opt_register3
+       Services.get_slot_shard_with_proof
+       (Slots_handlers.get_slot_shard_with_proof ctxt)
   |> add_service
        Tezos_rpc.Directory.register0
        Services.health
