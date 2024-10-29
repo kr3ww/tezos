@@ -216,7 +216,7 @@ module Types = struct
     rollup_node : (module Services_backend_sig.S);
     smart_rollup_address : string;
     mutable pool : Pool.t;
-    mutable popped_txs : (Pool.transaction * Ptime.t) HMap.t;
+    mutable popped_txs : Pool.transaction list;
     popped_txs_lock : Lwt_mutex.t;
     mode : mode;
     tx_timeout_limit : int64;
@@ -582,16 +582,11 @@ let pop_transactions state ~maximum_cumulative_size =
     (* if List.is_empty state.popped_txs then *)
     let*! () = Lwt_mutex.lock state.popped_txs_lock in
     let () =
-      HMap.add_seq
-        state.popped_txs
-        (List.to_seq
-           (List.map
-              (fun tx ->
-                ( tx.Pool.transaction_object.hash,
-                  ( tx,
-                    Option.value ~default:Ptime.epoch
-                    @@ Ptime.of_float_s @@ Unix.gettimeofday () ) ))
-              txs))
+    if List.is_empty state.popped_txs then 
+      state.popped_txs <-
+
+          txs else ()
+
       (* ) else Ok(())*)
       (*else
         Error_monad.error_with
@@ -615,23 +610,9 @@ let pop_transactions state ~maximum_cumulative_size =
     return txs
 
 let clear_popped_transactions state =
-  let open Lwt.Syntax in
-  let now =
-    Option.value ~default:Ptime.epoch
-    @@ Ptime.of_float_s @@ Unix.gettimeofday ()
-  in
-  let d = ref 0.0 in
-  let to_delete =
-    HMap.fold
-      (fun k (_, t) acc ->
-        d := Ptime.Span.to_float_s (Ptime.diff now t) ;
-        if !d > 10.0 then k :: acc else k :: acc)
-      state.Types.popped_txs
-      []
-  in
-  let* () = Lwt_io.printf "d = %f\n@." !d in
+
   Lwt.return
-  @@ List.iter (fun h -> HMap.remove state.Types.popped_txs h) to_delete
+  @@  state.Types.popped_txs <- []
 
 (*let len = HMap.cardinal state.Types.popped_txs  in if len > 100 then state.Types.popped_txs <- HMap.empty else ()*)
 (*state.Types.popped_txs <- Lru.trim state.Types.popped_txs*)
@@ -668,7 +649,7 @@ let pop_and_inject_transactions state =
         (*let*! () =  match state.mode with Forward _ ->
           Lwt_unix.sleep 0.3   | _ ->Lwt.return_unit in*)
         let*! () =
-          Lwt_io.printf "size: %d\n@." (HMap.length state.popped_txs)
+          Lwt_io.printf "size: %d\n@." (List.length state.popped_txs)
         in
 
         let*! () = Lwt_io.printf "in pop and inj txs\n@." in
@@ -713,8 +694,9 @@ let size_info (state : Types.state) =
 
 let find state tx_hash =
   let res =
-    HMap.find state.Types.popped_txs tx_hash
-    |> Option.map (fun (tx, _) -> tx.Pool.transaction_object)
+    state.Types.popped_txs |> List.find (fun tx -> tx.Pool.transaction_object.hash = tx_hash)
+    |> Option.map (fun tx -> tx.Pool.transaction_object)
+
   in
   Option.either_f res (fun () -> Pool.find state.Types.pool tx_hash)
 
@@ -791,7 +773,7 @@ module Handlers = struct
           rollup_node;
           smart_rollup_address;
           pool = Pool.empty;
-          popped_txs = HMap.create 500;
+          popped_txs = [];
           popped_txs_lock = Lwt_mutex.create ();
           mode;
           tx_timeout_limit;
