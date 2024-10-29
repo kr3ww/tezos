@@ -204,20 +204,20 @@ type parameters = {
 module K = struct
   type t = Ethereum_types.hash
 
-  let compare (a : t) b =
-    match (a, b) with
-    | Hash (Hex h1), Ethereum_types.Hash (Hex h2) ->
-        if h1 = h2 then 0 else compare h1 h2
+  let hash (t : t) = Hashtbl.hash t
+
+  let equal (a : t) (b : t) = a = b
 end
 
-module HMap = Map.Make (K)
+module HMap = Hashtbl.Make (K)
 
 module Types = struct
   type state = {
     rollup_node : (module Services_backend_sig.S);
     smart_rollup_address : string;
     mutable pool : Pool.t;
-    mutable popped_txs : Pool.transaction list;
+    mutable popped_txs : (Pool.transaction * Ptime.t) HMap.t;
+    popped_txs_lock : Lwt_mutex.t;
     mode : mode;
     tx_timeout_limit : int64;
     tx_pool_addr_limit : int;
@@ -580,22 +580,25 @@ let pop_transactions state ~maximum_cumulative_size =
 
     (*if Lru.is_empty state.popped_txs then ( *)
     (* if List.is_empty state.popped_txs then *)
-    (* let data = state.popped_txs in *)
-
+    let*! () = Lwt_mutex.lock state.popped_txs_lock in
     let () =
-    if List.is_empty state.popped_txs then 
-      state.popped_txs <-
-        (*HMap.add_seq
-          (List.to_seq
-             (List.map (fun x -> (x.Pool.transaction_object.hash, x)) txs)) data*)
-
-          txs else ()
+      HMap.add_seq
+        state.popped_txs
+        (List.to_seq
+           (List.map
+              (fun tx ->
+                ( tx.Pool.transaction_object.hash,
+                  ( tx,
+                    Option.value ~default:Ptime.epoch
+                    @@ Ptime.of_float_s @@ Unix.gettimeofday () ) ))
+              txs))
       (* ) else Ok(())*)
       (*else
         Error_monad.error_with
           "The current popped transactions have not been fully processed and \
            cleared yet."*)
     in
+    Lwt_mutex.unlock state.popped_txs_lock ;
 
     let*! () = Lwt_io.printf "hey@.\n" in
     (* Sorting transactions by index.
@@ -611,7 +614,25 @@ let pop_transactions state ~maximum_cumulative_size =
     state.pool <- pool ;
     return txs
 
-let clear_popped_transactions (_state) = _state.Types.popped_txs <- []
+let clear_popped_transactions state =
+  let open Lwt.Syntax in
+  let now =
+    Option.value ~default:Ptime.epoch
+    @@ Ptime.of_float_s @@ Unix.gettimeofday ()
+  in
+  let d = ref 0.0 in
+  let to_delete =
+    HMap.fold
+      (fun k (_, t) acc ->
+        d := Ptime.Span.to_float_s (Ptime.diff now t) ;
+        if !d > 10.0 then k :: acc else k :: acc)
+      state.Types.popped_txs
+      []
+  in
+  let* () = Lwt_io.printf "d = %f\n@." !d in
+  Lwt.return
+  @@ List.iter (fun h -> HMap.remove state.Types.popped_txs h) to_delete
+
 (*let len = HMap.cardinal state.Types.popped_txs  in if len > 100 then state.Types.popped_txs <- HMap.empty else ()*)
 (*state.Types.popped_txs <- Lru.trim state.Types.popped_txs*)
 
@@ -634,6 +655,7 @@ let pop_and_inject_transactions state =
   let* txs = pop_transactions state ~maximum_cumulative_size in
   if not (List.is_empty txs) then (
     let (module Rollup_node : Services_backend_sig.S) = state.rollup_node in
+    Lwt_mutex.unlock state.popped_txs_lock ;
     Lwt.async (fun () ->
         let open Lwt_result_syntax in
         let*! hashes =
@@ -642,9 +664,21 @@ let pop_and_inject_transactions state =
             ~smart_rollup_address:state.smart_rollup_address
             ~transactions:txs
         in
+
         (*let*! () =  match state.mode with Forward _ ->
           Lwt_unix.sleep 0.3   | _ ->Lwt.return_unit in*)
-        let () = clear_popped_transactions state in
+        let*! () =
+          Lwt_io.printf "size: %d\n@." (HMap.length state.popped_txs)
+        in
+
+        let*! () = Lwt_io.printf "in pop and inj txs\n@." in
+        let*! () = Lwt_mutex.lock state.Types.popped_txs_lock in
+        let*! () = clear_popped_transactions state in
+        let*! () =
+          Lwt_io.printf "in pop and inj txs: after clear popped txs\n@."
+        in
+        Lwt_mutex.unlock state.Types.popped_txs_lock ;
+
         match hashes with
         | Error _trace ->
             (*let*! () = Tx_pool_events.transaction_injection_failed trace in*)
@@ -679,14 +713,9 @@ let size_info (state : Types.state) =
 
 let find state tx_hash =
   let res =
-    state.Types.popped_txs |> List.find (fun tx -> tx.Pool.transaction_object.hash = tx_hash)
-    |> Option.map (fun tx -> tx.Pool.transaction_object)
+    HMap.find state.Types.popped_txs tx_hash
+    |> Option.map (fun (tx, _) -> tx.Pool.transaction_object)
   in
-  (*let _ =
-    match res with
-    | Some _ -> state.popped_txs <- HMap.remove tx_hash state.popped_txs
-    | _ -> ()
-  in*)
   Option.either_f res (fun () -> Pool.find state.Types.pool tx_hash)
 
 module Handlers = struct
@@ -732,11 +761,15 @@ module Handlers = struct
     | Request.Find tx_hash ->
         protect @@ fun () ->
         let*! () = Lwt_io.printf "begin find" in
+        let*! () = Lwt_mutex.lock state.popped_txs_lock in
         let f = find state tx_hash in
+        Lwt_mutex.unlock state.popped_txs_lock ;
         let*! () = Lwt_io.printf "end find %b" (Option.is_some f) in
         return f
     | Request.Clear_popped_transactions ->
-        let () = clear_popped_transactions state in
+        let*! () = Lwt_mutex.lock state.popped_txs_lock in
+        let*! () = clear_popped_transactions state in
+        Lwt_mutex.unlock state.popped_txs_lock ;
         return_unit
 
   type launch_error = error trace
@@ -758,7 +791,8 @@ module Handlers = struct
           rollup_node;
           smart_rollup_address;
           pool = Pool.empty;
-          popped_txs = [];
+          popped_txs = HMap.create 500;
+          popped_txs_lock = Lwt_mutex.create ();
           mode;
           tx_timeout_limit;
           tx_pool_addr_limit;
