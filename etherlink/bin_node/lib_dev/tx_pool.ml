@@ -202,25 +202,22 @@ type parameters = {
 }
 
 module K = struct
-  type t = Evm_node_lib_dev_encoding.Ethereum_types.hash
+  type t = Ethereum_types.hash
 
-  let compare (a : t) b = compare a b
+  let compare (a : t) b =
+    match (a, b) with
+    | Hash (Hex h1), Ethereum_types.Hash (Hex h2) ->
+        if h1 = h2 then 0 else compare h1 h2
 end
 
-module V = struct
-  type t = Pool.transaction
-
-  let weight _ = 1
-end
-
-module Lru = Lru.F.Make (K) (V)
+module HMap = Map.Make (K)
 
 module Types = struct
   type state = {
     rollup_node : (module Services_backend_sig.S);
     smart_rollup_address : string;
     mutable pool : Pool.t;
-    mutable popped_txs : Lru.t;
+    mutable popped_txs : Pool.transaction HMap.t;
     mode : mode;
     tx_timeout_limit : int64;
     tx_pool_addr_limit : int;
@@ -578,24 +575,27 @@ let pop_transactions state ~maximum_cumulative_size =
              (txs, pool, !accumulated_size))
            ([], pool, 0)
     in
-    (* Store popped tx. *)
-    let*? () =
-      (*if Lru.is_empty state.popped_txs then ( *)
-      if List.is_empty txs then Ok ()
-      else (
-        List.iter
-          (fun (tx : Pool.transaction) ->
-            state.popped_txs <-
-              Lru.add tx.transaction_object.hash tx state.popped_txs)
-          txs ;
 
-        Ok ())
+    (* Store popped tx. *)
+
+    (*if Lru.is_empty state.popped_txs then ( *)
+    (* if List.is_empty state.popped_txs then *)
+    let data = state.popped_txs in
+
+    let () =
+      state.popped_txs <-
+        HMap.add_seq
+          (List.to_seq
+             (List.map (fun x -> (x.Pool.transaction_object.hash, x)) txs))
+          data
       (* ) else Ok(())*)
       (*else
         Error_monad.error_with
           "The current popped transactions have not been fully processed and \
            cleared yet."*)
     in
+
+    let*! () = Lwt_io.printf "hey@.\n" in
     (* Sorting transactions by index.
        First tx in the pool is the first tx to be sent to the batcher. *)
     let txs =
@@ -609,8 +609,9 @@ let pop_transactions state ~maximum_cumulative_size =
     state.pool <- pool ;
     return txs
 
-let clear_popped_transactions state =
-  state.Types.popped_txs <- Lru.trim state.Types.popped_txs
+let clear_popped_transactions _state = ()
+(*let len = HMap.cardinal state.Types.popped_txs  in if len > 100 then state.Types.popped_txs <- HMap.empty else ()*)
+(*state.Types.popped_txs <- Lru.trim state.Types.popped_txs*)
 
 (** [pop_and_inject_transactions state] pop transactions from the pool
     and forward them to the next node. In proxy mode the transaction
@@ -641,8 +642,10 @@ let pop_and_inject_transactions state =
         in
         (*let*! () =  match state.mode with Forward _ ->
           Lwt_unix.sleep 0.3   | _ ->Lwt.return_unit in*)
-        let*! () = Lwt_io.printf " Size %d@.\n" (Lru.size state.popped_txs) in
-        let () = clear_popped_transactions state in
+        let*! () =
+          Lwt_io.printf " Size %d@.\n" (HMap.cardinal state.popped_txs)
+        in
+        (* let () = clear_popped_transactions state in *)
         match hashes with
         | Error _trace ->
             (*let*! () = Tx_pool_events.transaction_injection_failed trace in*)
@@ -677,8 +680,13 @@ let size_info (state : Types.state) =
 
 let find state tx_hash =
   let res =
-    state.Types.popped_txs |> Lru.find tx_hash
+    state.Types.popped_txs |> HMap.find tx_hash
     |> Option.map (fun tx -> tx.Pool.transaction_object)
+  in
+  let _ =
+    match res with
+    | Some _ -> state.popped_txs <- HMap.remove tx_hash state.popped_txs
+    | _ -> ()
   in
   Option.either_f res (fun () -> Pool.find state.Types.pool tx_hash)
 
@@ -726,7 +734,7 @@ module Handlers = struct
         protect @@ fun () ->
         let*! () = Lwt_io.printf "begin find" in
         let f = find state tx_hash in
-        let*! () = Lwt_io.printf "end find" in
+        let*! () = Lwt_io.printf "end find %b" (Option.is_some f) in
         return f
     | Request.Clear_popped_transactions ->
         let () = clear_popped_transactions state in
@@ -751,7 +759,7 @@ module Handlers = struct
           rollup_node;
           smart_rollup_address;
           pool = Pool.empty;
-          popped_txs = Lru.empty 300;
+          popped_txs = HMap.empty;
           mode;
           tx_timeout_limit;
           tx_pool_addr_limit;

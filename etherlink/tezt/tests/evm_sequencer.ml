@@ -353,6 +353,10 @@ let test_etherlink_sandbox =
   let* bundler_observer, bundler = make_observer ~enable_batch_mode:true () in
   Log.info "Bundler Observer RPC endpoint: %s" Evm_node.(endpoint bundler_observer) ;
 
+
+  let* bundler_observer2, bundler2 = make_observer ~enable_batch_mode:true () in
+  Log.info "Bundler Observer RPC endpoint: %s" Evm_node.(endpoint bundler_observer2) ;
+
   let* () = Lwt_io.printf "spawned observers@." in
   let* () = Lwt_unix.sleep 10. in
 
@@ -378,6 +382,24 @@ let test_etherlink_sandbox =
             Eth_cli.transaction_send
               ~source_private_key:Eth_account.bootstrap_accounts.(2).private_key
               ~to_public_key:(Dsn_node.bundler_address @@ Option.get @@ bundler)
+              ~value:(Wei.of_tez (Tez.of_int 1))
+              ~gas_limit:(Z.of_string_base 10 "30000000")
+              ~endpoint:(Evm_node.endpoint sequencer)
+                (*Evm_node.endpoint observer*)
+              ()
+          in
+          unit)
+        observers
+    else return ()
+  in
+  let* () =
+    if is_running_threshold_encryption then
+      Lwt_list.iter_s
+        (fun (_observer, _bundler) ->
+          let* _ =
+            Eth_cli.transaction_send
+              ~source_private_key:Eth_account.bootstrap_accounts.(1).private_key
+              ~to_public_key:(Dsn_node.bundler_address @@ Option.get @@ bundler2)
               ~value:(Wei.of_tez (Tez.of_int 1))
               ~gas_limit:(Z.of_string_base 10 "30000000")
               ~endpoint:(Evm_node.endpoint sequencer)
