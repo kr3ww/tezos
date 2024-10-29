@@ -160,7 +160,7 @@ impl<'a> Setup<'a> {
                         .client
                         .send(&$worker, Some(to), Some(U256::one()), payload, get_nonce)
                         .await
-                        .map_err(|e| { println!("err: {e:?}"); $worker.clone() })?;
+                        .map_err(|e| { $worker.clone() })?;
                     Ok((receipt, $worker, now.elapsed()))
                 });
                 tasks.push(task);

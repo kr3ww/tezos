@@ -324,7 +324,7 @@ let test_etherlink_sandbox =
     ~title:"Etherlink sandbox for free"
     ~time_between_blocks:(Time_between_blocks tbb)
     ~kernel:Latest
-    ~threshold_encryption:true
+    ~threshold_encryption:false
   @@ fun {sc_rollup_node; client; sequencer; observer; _} _protocol ->
   let* _ = run_new_rpc_endpoint (*~rpc_port:8546*) sequencer in
   (*let* _ = run_new_rpc_endpoint ~rpc_port:8547 sequencer in

@@ -217,7 +217,7 @@ module Types = struct
     rollup_node : (module Services_backend_sig.S);
     smart_rollup_address : string;
     mutable pool : Pool.t;
-    mutable popped_txs : Pool.transaction HMap.t;
+    mutable popped_txs : Pool.transaction list;
     mode : mode;
     tx_timeout_limit : int64;
     tx_pool_addr_limit : int;
@@ -580,14 +580,16 @@ let pop_transactions state ~maximum_cumulative_size =
 
     (*if Lru.is_empty state.popped_txs then ( *)
     (* if List.is_empty state.popped_txs then *)
-    let data = state.popped_txs in
+    (* let data = state.popped_txs in *)
 
     let () =
+    if List.is_empty state.popped_txs then 
       state.popped_txs <-
-        HMap.add_seq
+        (*HMap.add_seq
           (List.to_seq
-             (List.map (fun x -> (x.Pool.transaction_object.hash, x)) txs))
-          data
+             (List.map (fun x -> (x.Pool.transaction_object.hash, x)) txs)) data*)
+
+          txs else ()
       (* ) else Ok(())*)
       (*else
         Error_monad.error_with
@@ -609,7 +611,7 @@ let pop_transactions state ~maximum_cumulative_size =
     state.pool <- pool ;
     return txs
 
-let clear_popped_transactions _state = ()
+let clear_popped_transactions (_state) = _state.Types.popped_txs <- []
 (*let len = HMap.cardinal state.Types.popped_txs  in if len > 100 then state.Types.popped_txs <- HMap.empty else ()*)
 (*state.Types.popped_txs <- Lru.trim state.Types.popped_txs*)
 
@@ -642,10 +644,7 @@ let pop_and_inject_transactions state =
         in
         (*let*! () =  match state.mode with Forward _ ->
           Lwt_unix.sleep 0.3   | _ ->Lwt.return_unit in*)
-        let*! () =
-          Lwt_io.printf " Size %d@.\n" (HMap.cardinal state.popped_txs)
-        in
-        (* let () = clear_popped_transactions state in *)
+        let () = clear_popped_transactions state in
         match hashes with
         | Error _trace ->
             (*let*! () = Tx_pool_events.transaction_injection_failed trace in*)
@@ -680,14 +679,14 @@ let size_info (state : Types.state) =
 
 let find state tx_hash =
   let res =
-    state.Types.popped_txs |> HMap.find tx_hash
+    state.Types.popped_txs |> List.find (fun tx -> tx.Pool.transaction_object.hash = tx_hash)
     |> Option.map (fun tx -> tx.Pool.transaction_object)
   in
-  let _ =
+  (*let _ =
     match res with
     | Some _ -> state.popped_txs <- HMap.remove tx_hash state.popped_txs
     | _ -> ()
-  in
+  in*)
   Option.either_f res (fun () -> Pool.find state.Types.pool tx_hash)
 
 module Handlers = struct
@@ -759,7 +758,7 @@ module Handlers = struct
           rollup_node;
           smart_rollup_address;
           pool = Pool.empty;
-          popped_txs = HMap.empty;
+          popped_txs = [];
           mode;
           tx_timeout_limit;
           tx_pool_addr_limit;
