@@ -24,7 +24,7 @@ open Tezos_ci
    - Partial: we run only a subset of the tests jobs
    - Full: we run the complete test matrix
 *)
-type repository_pipeline = Full | Partial | Release
+type repository_pipeline = Full | Partial | Release | OCaml4
 
 let cargo_home =
   (* Note:
