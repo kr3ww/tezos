@@ -39,10 +39,11 @@ val get_init_socket_path :
 module Daemon : functor (Event : EVENTS) -> sig
   val stop : 'a t -> unit Lwt.t
 
-  val run_process :
+  val run_process_with_sockets :
     'a t ->
     process_name:string ->
     ?socket_prefix:string ->
+    ?executable_name:string ->
     handshake:bytes ->
     unit ->
     'a t tzresult Lwt.t
