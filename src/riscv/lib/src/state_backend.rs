@@ -112,13 +112,6 @@ pub trait ManagerRead: ManagerBase {
         region: &Self::DynRegion<LEN>,
         address: usize,
     ) -> E;
-
-    /// Read elements from the region. `address` is in bytes.
-    fn dyn_region_read_all<E: Elem, const LEN: usize>(
-        region: &Self::DynRegion<LEN>,
-        address: usize,
-        values: &mut [E],
-    );
 }
 
 /// Manager with write capabilities
@@ -145,13 +138,6 @@ pub trait ManagerWrite: ManagerBase {
         region: &mut Self::DynRegion<LEN>,
         address: usize,
         value: E,
-    );
-
-    /// Update multiple elements in the region. `address` is in bytes.
-    fn dyn_region_write_all<E: Elem, const LEN: usize>(
-        region: &mut Self::DynRegion<LEN>,
-        address: usize,
-        values: &[E],
     );
 }
 
@@ -260,14 +246,6 @@ impl<M: ManagerRead> ManagerRead for Ref<'_, M> {
         address: usize,
     ) -> E {
         M::dyn_region_read(region, address)
-    }
-
-    fn dyn_region_read_all<E: Elem, const LEN: usize>(
-        region: &Self::DynRegion<LEN>,
-        address: usize,
-        values: &mut [E],
-    ) {
-        M::dyn_region_read_all(region, address, values)
     }
 }
 

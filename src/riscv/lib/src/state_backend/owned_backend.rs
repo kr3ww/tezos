@@ -87,26 +87,6 @@ impl ManagerRead for Owned {
             result
         }
     }
-
-    fn dyn_region_read_all<E: Elem, const LEN: usize>(
-        region: &Self::DynRegion<LEN>,
-        address: usize,
-        values: &mut [E],
-    ) {
-        assert!(address + mem::size_of_val(values) <= LEN);
-
-        unsafe {
-            region
-                .as_ptr()
-                .add(address)
-                .cast::<E>()
-                .copy_to(values.as_mut_ptr(), values.len());
-        }
-
-        for elem in values.iter_mut() {
-            elem.from_stored_in_place();
-        }
-    }
 }
 
 impl ManagerWrite for Owned {
@@ -148,23 +128,6 @@ impl ManagerWrite for Owned {
                 .add(address)
                 .cast::<E>()
                 .write_unaligned(value);
-        }
-    }
-
-    fn dyn_region_write_all<E: Elem, const LEN: usize>(
-        region: &mut Self::DynRegion<LEN>,
-        address: usize,
-        values: &[E],
-    ) {
-        assert!(address + mem::size_of_val(values) <= LEN);
-
-        unsafe {
-            let ptr = region.as_mut_ptr().add(address).cast::<E>();
-
-            for (i, mut value) in values.iter().copied().enumerate() {
-                value.to_stored_in_place();
-                ptr.add(i).write_unaligned(value)
-            }
         }
     }
 }

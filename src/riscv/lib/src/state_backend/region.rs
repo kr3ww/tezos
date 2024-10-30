@@ -351,15 +351,6 @@ impl<const LEN: usize, M: ManagerBase> DynCells<LEN, M> {
         M::dyn_region_read(&self.region, address)
     }
 
-    /// Read elements from the region. `address` is in bytes.
-    #[inline]
-    pub fn read_all<E: Elem>(&self, address: usize, values: &mut [E])
-    where
-        M: ManagerRead,
-    {
-        M::dyn_region_read_all(&self.region, address, values)
-    }
-
     /// Update an element in the region. `address` is in bytes.
     #[inline]
     pub fn write<E: Elem>(&mut self, address: usize, value: E)
@@ -367,15 +358,6 @@ impl<const LEN: usize, M: ManagerBase> DynCells<LEN, M> {
         M: ManagerWrite,
     {
         M::dyn_region_write(&mut self.region, address, value)
-    }
-
-    /// Update multiple elements in the region. `address` is in bytes.
-    #[inline]
-    pub fn write_all<E: Elem>(&mut self, address: usize, values: &[E])
-    where
-        M: ManagerWrite,
-    {
-        M::dyn_region_write_all(&mut self.region, address, values)
     }
 }
 
@@ -596,9 +578,9 @@ pub(crate) mod tests {
         assert_eq!(buffer, [37, 13]);
 
         // Writing to the entire region must convert properly to stored format.
-        region.write_all::<Flipper>(
+        region.write::<[Flipper; 4]>(
             0,
-            &[
+            [
                 Flipper { a: 11, b: 22 },
                 Flipper { a: 13, b: 24 },
                 Flipper { a: 15, b: 26 },
@@ -606,8 +588,7 @@ pub(crate) mod tests {
             ],
         );
 
-        let mut buff = [Flipper::default(); 4];
-        region.read_all::<Flipper>(0, &mut buff);
+        let buff = region.read::<[Flipper; 4]>(0);
         assert_eq!(
             buff,
             [

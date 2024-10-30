@@ -194,10 +194,7 @@ where
         // a physical address.
         let phys_dest_addr = machine.core.translate(arg_buffer_addr, AccessType::Store)?;
 
-        machine
-            .core
-            .bus
-            .write_all(phys_dest_addr, rollup_address.as_slice())?;
+        machine.core.bus.write(phys_dest_addr, *rollup_address)?;
 
         // [origination_level] should not wrap around and become negative.
         Ok(origination_level as u64)
@@ -245,8 +242,7 @@ where
     let msg_addr = machine.core.translate(arg_msg_addr, AccessType::Load)?;
     let sig_addr = machine.core.translate(arg_sig_addr, AccessType::Store)?;
 
-    let mut sk_bytes = [0u8; 32];
-    machine.core.bus.read_all(sk_addr, &mut sk_bytes)?;
+    let mut sk_bytes: [u8; 32] = machine.core.bus.read(sk_addr)?;
     let sk = SigningKey::try_from(sk_bytes.as_slice()).map_err(|_| SbiError::Failed)?;
     sk_bytes.fill(0);
 
@@ -255,7 +251,8 @@ where
 
     let sig = sk.sign(msg_bytes.as_slice());
     let sig_bytes: [u8; 64] = sig.to_bytes();
-    machine.core.bus.write_all(sig_addr, &sig_bytes)?;
+
+    machine.core.bus.write(sig_addr, sig_bytes)?;
 
     Ok(sig_bytes.len() as u64)
 }
@@ -279,11 +276,8 @@ where
     let sig_addr = machine.core.translate(arg_sig_addr, AccessType::Store)?;
     let msg_addr = machine.core.translate(arg_msg_addr, AccessType::Load)?;
 
-    let mut pk_bytes = [0u8; 32];
-    machine.core.bus.read_all(pk_addr, &mut pk_bytes)?;
-
-    let mut sig_bytes = [0u8; 64];
-    machine.core.bus.read_all(sig_addr, &mut sig_bytes)?;
+    let pk_bytes: [u8; 32] = machine.core.bus.read(pk_addr)?;
+    let sig_bytes: [u8; 64] = machine.core.bus.read(sig_addr)?;
 
     let mut msg_bytes = vec![0u8; arg_msg_len as usize];
     machine.core.bus.read_all(msg_addr, &mut msg_bytes)?;
@@ -315,8 +309,10 @@ where
     let mut msg_bytes = vec![0u8; arg_msg_len as usize];
     machine.core.bus.read_all(msg_addr, &mut msg_bytes)?;
 
-    let hash = tezos_crypto_rs::blake2b::digest_256(msg_bytes.as_slice());
-    machine.core.bus.write_all(out_addr, hash.as_slice())?;
+    let hash: [u8; 32] = tezos_crypto_rs::blake2b::digest_256(msg_bytes.as_slice())
+        .try_into()
+        .map_err(|_| SbiError::Failed)?;
+    machine.core.bus.write(out_addr, hash)?;
 
     Ok(hash.len() as u64)
 }

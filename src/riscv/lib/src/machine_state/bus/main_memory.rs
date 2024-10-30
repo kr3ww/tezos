@@ -62,25 +62,11 @@ pub trait MainMemoryLayout: backend::Layout {
         address: usize,
     ) -> E;
 
-    /// Read elements from the region. `address` is in bytes.
-    fn data_read_all<E: backend::Elem, M: backend::ManagerRead>(
-        data: &Self::Data<M>,
-        address: usize,
-        values: &mut [E],
-    );
-
     /// Update an element in the region. `address` is in bytes.
     fn data_write<E: backend::Elem, M: backend::ManagerWrite>(
         data: &mut Self::Data<M>,
         address: usize,
         value: E,
-    );
-
-    /// Update multiple elements in the region. `address` is in bytes.
-    fn data_write_all<E: backend::Elem, M: backend::ManagerWrite>(
-        data: &mut Self::Data<M>,
-        address: usize,
-        values: &[E],
     );
 
     /// Serialise main memory's dynamic region.
@@ -124,28 +110,12 @@ impl<const BYTES: usize> MainMemoryLayout for Sizes<BYTES> {
         data.read(address)
     }
 
-    fn data_read_all<E: backend::Elem, M: backend::ManagerRead>(
-        data: &Self::Data<M>,
-        address: usize,
-        values: &mut [E],
-    ) {
-        data.read_all(address, values);
-    }
-
     fn data_write<E: backend::Elem, M: backend::ManagerWrite>(
         data: &mut Self::Data<M>,
         address: usize,
         value: E,
     ) {
         data.write(address, value);
-    }
-
-    fn data_write_all<E: backend::Elem, M: backend::ManagerWrite>(
-        data: &mut Self::Data<M>,
-        address: usize,
-        values: &[E],
-    ) {
-        data.write_all(address, values);
     }
 
     fn serialise_data<M: ManagerSerialise, S: serde::Serializer>(
@@ -219,13 +189,16 @@ impl<E: backend::Elem, L: MainMemoryLayout, M: backend::ManagerRead> Addressable
         Ok(L::data_read(&self.data, addr as usize))
     }
 
-    #[inline(always)]
     fn read_all(&self, addr: super::Address, values: &mut [E]) -> Result<(), super::OutOfBounds> {
-        if addr as usize + mem::size_of_val(values) > L::BYTES {
+        let addr = addr as usize;
+
+        if addr + mem::size_of_val(values) > L::BYTES {
             return Err(super::OutOfBounds);
         }
 
-        L::data_read_all(&self.data, addr as usize, values);
+        for (i, value) in values.iter_mut().enumerate() {
+            *value = L::data_read(&self.data, addr + i * mem::size_of::<E>());
+        }
 
         Ok(())
     }
@@ -251,7 +224,9 @@ impl<E: backend::Elem, L: MainMemoryLayout, M: backend::ManagerWrite> Addressabl
             return Err(super::OutOfBounds);
         }
 
-        L::data_write_all(&mut self.data, addr, values);
+        for (i, value) in values.iter().enumerate() {
+            L::data_write(&mut self.data, addr + i * mem::size_of::<E>(), *value);
+        }
 
         Ok(())
     }
