@@ -362,6 +362,103 @@ let init_skip_list_cells_store node_store_dir =
 (* Required by the KVS store. *)
 let () = Value_size_hooks.set_number_of_slots number_of_slots
 
+(** [register ~title ~gen ~count ~f ~isolated ~on_completion ()]
+    registers a test named [title] that executes [f] on generated values
+    using [gen], up to [count] times until it returns [true].
+    After [count] iterations, returns the [on_completion] value. When
+    [isolated] is [true], runs the test in a child process to prevent
+    Unix errors like [EMFILE] ('Too many open files') from
+    interrupting the test suite. *)
+let register ~title ~gen ~count ~f ~isolated ~on_completion () =
+  let open Tezt_bam in
+  let open Lwt_result_syntax in
+  Test.register ~seed:Random ~__FILE__ ~title ~tags:[] @@ fun () ->
+  (* [seed] and [get_state] as found in [Tezt_bam.Runner.register] *)
+  let seed = Random.full_int Int.max_int in
+  let get_state =
+    let state = ref (Bam.Gen.Random.make [|seed|]) in
+    fun () ->
+      let left, right = Bam.Gen.Random.split !state in
+      state := left ;
+      right
+  in
+  let data_dir = Tezt.Temp.dir "data-dir" in
+  let rec loop n =
+    if n = 0 then return on_completion
+    else
+      let tree = Gen.run gen (get_state ()) in
+      let* res = f data_dir (Tree.root tree) in
+      if res then return true else loop (pred n)
+  in
+  if isolated then
+    match Lwt_unix.fork () with
+    | 0 -> (
+        let*! res = loop count in
+        match res with
+        | Ok true -> exit 0
+        | Ok false -> exit 1
+        | Error err ->
+            Format.eprintf "%a" Error_monad.pp_print_trace err ;
+            exit 2)
+    | pid -> (
+        let*! _pid, status = Lwt_unix.waitpid [] pid in
+        let () = Tezt.Temp.clean_up () in
+        match status with
+        | Unix.WEXITED 0 -> Lwt.return_unit
+        | Unix.WEXITED 1 ->
+            Test.fail
+              "Running the isolated test returned 'false', expected 'true'"
+        | Unix.WEXITED 2 -> Test.fail "Running the isolated test went wrong"
+        | _ -> Test.fail "Unexpected status for child process")
+  else
+    let*! res = loop count in
+    match res with
+    | Ok true -> Lwt.return_unit
+    | Ok false -> Test.fail "Running the test returned 'false', expected 'true'"
+    | Error err ->
+        Test.fail
+          "The following errors have been raised: %a"
+          Error_monad.pp_print_trace
+          err
+
+let too_many_open_files_test_kvs =
+  register
+    ~title:"too_many_open_files_test_kvs"
+    ~gen:(gen 1)
+    ~count:300
+    ~f:(fun data_dir {state = _; actions} ->
+      let open Lwt_result_syntax in
+      let* kvs_store = init_skip_list_cells_store data_dir in
+      Lwt.catch
+        (fun () ->
+          let* () = run_kvs kvs_store actions in
+          return_false)
+        (function
+          | Unix.Unix_error (Unix.EMFILE, _, _) -> return_true
+          | _ -> return_false))
+    ~isolated:true
+    ~on_completion:false
+    ()
+
+let too_many_open_files_test_sqlite =
+  register
+    ~title:"too_many_open_files_test_sqlite"
+    ~gen:(gen 1)
+    ~count:300
+    ~f:(fun data_dir {state = _; actions} ->
+      let open Lwt_result_syntax in
+      let* sql_store = Dal_store_sqlite3.init ~data_dir ~perm:`Read_write () in
+      Lwt.catch
+        (fun () ->
+          let* () = run_sqlite3 sql_store actions in
+          return_false)
+        (function
+          | Unix.Unix_error (Unix.EMFILE, _, _) -> return_true
+          | _ -> return_false))
+    ~isolated:false
+    ~on_completion:true
+    ()
+
 (* This test checks that the sqlite and the kvs backends exhibit the same behaviours.
    To do that, it generates lists of actions to be performed. After performing the
    list of actions, the test runs a handshake to verify that the stores are equivalent
