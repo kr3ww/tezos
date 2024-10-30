@@ -1033,7 +1033,7 @@ module Scripts = struct
 
   let default_from_context ctxt get =
     let open Lwt_result_syntax in
-    function None -> get ctxt | Some x -> return x
+    function None -> get ctxt | Some x -> return (ctxt, x)
 
   (* A convenience type for return values of [ensure_contracts_exist] below. *)
   type run_code_config = {
@@ -1192,7 +1192,7 @@ module Scripts = struct
             let+ ctxt, addr = originate_dummy_contract ctxt script balance in
             (ctxt, addr, balance)
         | Some addr ->
-            let+ bal =
+            let+ ctxt, bal =
               default_from_context
                 ctxt
                 (fun c -> Contract.get_balance c @@ Contract.Originated addr)
@@ -1414,7 +1414,7 @@ module Scripts = struct
         let* view_ty = script_entrypoint_type ctxt decoded_script entrypoint in
         let*? ty = View_helpers.extract_view_output_type entrypoint view_ty in
         let contract = Contract.Originated contract_hash in
-        let* balance = Contract.get_balance ctxt contract in
+        let* ctxt, balance = Contract.get_balance ctxt contract in
         let* ctxt, viewer_contract =
           Error_monad.trace View_helpers.View_callback_origination_failed
           @@ originate_dummy_contract
@@ -1504,7 +1504,7 @@ module Scripts = struct
         let* input_ty, output_ty =
           script_view_type ctxt contract_hash decoded_script view
         in
-        let* balance = Contract.get_balance ctxt contract in
+        let* ctxt, balance = Contract.get_balance ctxt contract in
         let ctxt, step_constants =
           compute_step_constants
             ctxt

@@ -25,11 +25,7 @@
 
 open Destination_repr
 
-let must_exist ctxt =
-  let open Lwt_result_syntax in
-  function
-  | Contract k ->
-      let+ () = Contract_storage.must_exist ctxt k in
-      ctxt
+let must_exist ctxt = function
+  | Contract k -> Contract_storage.must_exist ctxt k
   | Sc_rollup sc -> Sc_rollup_storage.must_exist ctxt sc
   | Zk_rollup zk -> Zk_rollup_storage.assert_exist ctxt zk

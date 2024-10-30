@@ -271,7 +271,7 @@ module Contract = struct
   let with_local_context = Indexed_context.with_local_context
 
   module Spendable_balance =
-    Indexed_context.Make_map
+    Indexed_context.Make_carbonated_map_with_local_context
       (Registered)
       (struct
         let name = ["balance"]

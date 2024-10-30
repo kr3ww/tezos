@@ -55,11 +55,13 @@ type error +=
 
 (** [allocated ctxt contract] returns [true] if and only if the
    contract is stored in {!Storage.Contract.Spendable_balance}. *)
-val allocated : Raw_context.t -> Contract_repr.t -> bool Lwt.t
+val allocated :
+  Raw_context.t -> Contract_repr.t -> (Raw_context.t * bool) tzresult Lwt.t
 
 (** [exists ctxt contract] returns [true] if and only if either the
    contract is implicit or it is (originated and) {!allocated}. *)
-val exists : Raw_context.t -> Contract_repr.t -> bool Lwt.t
+val exists :
+  Raw_context.t -> Contract_repr.t -> (Raw_context.t * bool) tzresult Lwt.t
 
 (** [must_exist ctxt contract] fails with the [Non_existing_contract] error if
     [exists ctxt contract] returns [false]. Even though this function is
@@ -69,13 +71,15 @@ val exists : Raw_context.t -> Contract_repr.t -> bool Lwt.t
     ([Micheclson_v1_gas.Cost_of.manager_operation]) is consumed. The second
     context is that of an activation operation, and in that case no gas needs to
     be consumed since that operation is not a manager operation. *)
-val must_exist : Raw_context.t -> Contract_repr.t -> unit tzresult Lwt.t
+val must_exist :
+  Raw_context.t -> Contract_repr.t -> Raw_context.t tzresult Lwt.t
 
 (** [must_be_allocated ctxt contract] fails when the contract is not
    allocated. It fails with [Non_existing_contract] if the contract is
    originated, and it fails with [Empty_implicit_contract] if the
    contract is implicit. *)
-val must_be_allocated : Raw_context.t -> Contract_repr.t -> unit tzresult Lwt.t
+val must_be_allocated :
+  Raw_context.t -> Contract_repr.t -> Raw_context.t tzresult Lwt.t
 
 val list : Raw_context.t -> Contract_repr.t list Lwt.t
 
@@ -91,7 +95,10 @@ val increment_counter :
 (** [get_balance ctxt contract] returns the balance of spendable tez owned by
     [contract] given raw context [ctxt]. This does not include the contract's
     frozen balances. *)
-val get_balance : Raw_context.t -> Contract_repr.t -> Tez_repr.t tzresult Lwt.t
+val get_balance :
+  Raw_context.t ->
+  Contract_repr.t ->
+  (Raw_context.t * Tez_repr.t) tzresult Lwt.t
 
 val get_balance_carbonated :
   Raw_context.t ->
@@ -107,7 +114,9 @@ val get_balance_carbonated :
     This function is a fusion of {!must_be_allocated} and
     {!get_balance} for Implicit contracts exclusively. *)
 val check_allocated_and_get_balance :
-  Raw_context.t -> Signature.public_key_hash -> Tez_repr.t tzresult Lwt.t
+  Raw_context.t ->
+  Signature.public_key_hash ->
+  (Raw_context.t * Tez_repr.t) tzresult Lwt.t
 
 val get_counter :
   Raw_context.t ->
@@ -188,7 +197,7 @@ val fresh_contract_from_current_nonce :
 val originated_from_current_nonce :
   since:Raw_context.t ->
   until:Raw_context.t ->
-  Contract_hash.t list tzresult Lwt.t
+  (Raw_context.t * Contract_hash.t list) tzresult Lwt.t
 
 val init : Raw_context.t -> Raw_context.t tzresult Lwt.t
 
@@ -212,7 +221,9 @@ val increase_paid_storage :
 (** [get_balance_and_frozen_bonds ctxt contract] returns the sum of the
     (spendable) balance and the frozen bonds associated to [contract]. *)
 val get_balance_and_frozen_bonds :
-  Raw_context.t -> Contract_repr.t -> Tez_repr.t tzresult Lwt.t
+  Raw_context.t ->
+  Contract_repr.t ->
+  (Raw_context.t * Tez_repr.t) tzresult Lwt.t
 
 (** This error is raised when [spend_bond_only_call_from_token] is called with
     an amount that is not equal to the deposit associated to the given contract

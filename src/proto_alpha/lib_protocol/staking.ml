@@ -297,14 +297,14 @@ let stake ctxt ~(amount : [`At_most of Tez_repr.t | `Exactly of Tez_repr.t])
         tez_amount
   in
   (* Get amount to transfer from liquid wrt mode *)
-  let* amount_from_liquid =
+  let* ctxt, amount_from_liquid =
     match amount with
-    | `Exactly _ -> return amount_from_liquid
+    | `Exactly _ -> return (ctxt, amount_from_liquid)
     | `At_most _ ->
-        let* spendable =
+        let* ctxt, spendable =
           Contract_storage.get_balance ctxt (Implicit delegate)
         in
-        return Tez_repr.(min amount_from_liquid spendable)
+        return (ctxt, Tez_repr.(min amount_from_liquid spendable))
   in
   (* Issue pseudotokens for delegators *)
   let* ctxt, stake_balance_updates2 =

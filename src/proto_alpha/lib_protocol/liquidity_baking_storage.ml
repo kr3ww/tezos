@@ -36,7 +36,7 @@ let get_toggle_ema ctxt =
 let on_cpmm_exists ctxt f =
   let open Lwt_result_syntax in
   let* cpmm_contract = get_cpmm_address ctxt in
-  let*! exists =
+  let* ctxt, exists =
     Contract_storage.exists ctxt (Contract_repr.Originated cpmm_contract)
   in
   match exists with

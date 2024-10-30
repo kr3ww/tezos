@@ -189,7 +189,7 @@ let first_bootstrap_account =
 
 let check_tzBTC ~typecheck current_level ctxt f =
   let open Lwt_result_syntax in
-  let*! exists =
+  let* ctxt, exists =
     Contract_storage.exists
       ctxt
       (Contract_repr.Originated mainnet_tzBTC_address)

@@ -94,27 +94,27 @@ let record_paid_storage_space ctxt contract_hash =
 let source_must_exist c src =
   match src with
   | `Contract src -> Contract_storage.must_exist c src
-  | _ -> return_unit
+  | _ -> return c
 
-let burn_storage_fees ?(origin = Receipt_repr.Block_application) c
+let burn_storage_fees ?(origin = Receipt_repr.Block_application) ctxt
     ~storage_limit ~payer consumed =
   let open Lwt_result_syntax in
   let remaining = Z.sub storage_limit consumed in
   if Compare.Z.(remaining < Z.zero) then tzfail Operation_quota_exceeded
   else
-    let cost_per_byte = Constants_storage.cost_per_byte c in
+    let cost_per_byte = Constants_storage.cost_per_byte ctxt in
     let*? to_burn = Tez_repr.(cost_per_byte *? Z.to_int64 consumed) in
     (* Burning the fees... *)
     if Tez_repr.(to_burn = Tez_repr.zero) then
       (* If the payer was deleted by transferring all its balance, and no space
          was used, burning zero would fail *)
-      return (c, remaining, [])
+      return (ctxt, remaining, [])
     else
       trace
         Cannot_pay_storage_fee
-        (let* () = source_must_exist c payer in
+        (let* ctxt = source_must_exist ctxt payer in
          let+ ctxt, balance_updates =
-           Token.transfer ~origin c payer `Storage_fees to_burn
+           Token.transfer ~origin ctxt payer `Storage_fees to_burn
          in
          (ctxt, remaining, balance_updates))
 
@@ -128,7 +128,7 @@ let burn_storage_increase_fees ?(origin = Receipt_repr.Block_application) c
     (* Burning the fees... *)
     trace
       Cannot_pay_storage_fee
-      (let* () = source_must_exist c payer in
+      (let* c = source_must_exist c payer in
        Token.transfer ~origin c payer `Storage_fees to_burn)
 
 let burn_origination_fees ?(origin = Receipt_repr.Block_application) c

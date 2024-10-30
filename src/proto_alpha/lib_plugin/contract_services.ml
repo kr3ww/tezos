@@ -390,7 +390,7 @@ let register () =
   let register_field_gen ~filter_contract ~wrap_result ~chunked s f =
     opt_register1 ~chunked s (fun ctxt contract () () ->
         filter_contract contract @@ fun filtered_contract ->
-        let*! exists = Contract.exists ctxt contract in
+        let* _, exists = Contract.exists ctxt contract in
         match exists with
         | true -> f ctxt filtered_contract |> wrap_result
         | false -> return_none)
@@ -398,7 +398,7 @@ let register () =
   let register_field_with_query_gen ~filter_contract ~wrap_result ~chunked s f =
     opt_register1 ~chunked s (fun ctxt contract query () ->
         filter_contract contract @@ fun filtered_contract ->
-        let*! exists = Contract.exists ctxt contract in
+        let* _, exists = Contract.exists ctxt contract in
         match exists with
         | true -> f ctxt filtered_contract query |> wrap_result
         | false -> return_none)
@@ -493,17 +493,22 @@ let register () =
         in
         List.rev rev_values
   in
-  register_field ~chunked:false S.balance Contract.get_balance ;
-  register_field ~chunked:false S.spendable Contract.get_balance ;
+  register_field ~chunked:false S.balance (fun ctxt contract ->
+      let* _, balance = Contract.get_balance ctxt contract in
+      return balance) ;
+  register_field ~chunked:false S.spendable (fun ctxt contract ->
+      let* _, balance = Contract.get_balance ctxt contract in
+      return balance) ;
   register_field ~chunked:false S.frozen_bonds Contract.get_frozen_bonds ;
-  register_field
-    ~chunked:false
-    S.balance_and_frozen_bonds
-    Contract.get_balance_and_frozen_bonds ;
+  register_field ~chunked:false S.balance_and_frozen_bonds (fun ctxt contract ->
+      let* _, balance = Contract.get_balance_and_frozen_bonds ctxt contract in
+      return balance) ;
   register_field
     ~chunked:false
     S.spendable_and_frozen_bonds
-    Contract.get_balance_and_frozen_bonds ;
+    (fun ctxt contract ->
+      let* _, balance = Contract.get_balance_and_frozen_bonds ctxt contract in
+      return balance) ;
   register_field
     ~chunked:false
     S.staked_balance
@@ -718,7 +723,7 @@ let register () =
     ~chunked:false
     S.info
     (fun ctxt contract {normalize_types} ->
-      let* balance = Contract.get_balance ctxt contract in
+      let* ctxt, balance = Contract.get_balance ctxt contract in
       let* delegate = Contract.Delegate.find ctxt contract in
       match contract with
       | Implicit manager ->

@@ -303,7 +303,9 @@ let test_total_stake ~user_is_delegate () =
       (List.sort Bond_id.compare [bond_id1; bond_id2])
   in
   (* Check that the stake of user contract is balance + two deposits. *)
-  let*@ stake = Contract.get_balance_and_frozen_bonds ctxt user_contract in
+  let*@ ctxt, stake =
+    Contract.get_balance_and_frozen_bonds ctxt user_contract
+  in
   let*@ frozen_bonds = Contract.get_frozen_bonds ctxt user_contract in
   let*@ ctxt, balance = Token.Internal_for_tests.balance ctxt user_account in
   let* () = Assert.equal_tez ~loc:__LOC__ (stake -! balance) frozen_bonds in
@@ -313,14 +315,18 @@ let test_total_stake ~user_is_delegate () =
   (* Punish for one deposit. *)
   let*@ ctxt, _ = Token.transfer ctxt deposit_account2 `Burned deposit_amount in
   (* Check that stake of contract is balance + deposit. *)
-  let*@ stake = Contract.get_balance_and_frozen_bonds ctxt user_contract in
+  let*@ ctxt, stake =
+    Contract.get_balance_and_frozen_bonds ctxt user_contract
+  in
   let*@ frozen_bonds = Contract.get_frozen_bonds ctxt user_contract in
   let* () = Assert.equal_tez ~loc:__LOC__ (stake -! balance) frozen_bonds in
   let* () = Assert.equal_tez ~loc:__LOC__ (stake -! balance) deposit_amount in
   (* Punish for the other deposit. *)
   let*@ ctxt, _ = Token.transfer ctxt deposit_account1 `Burned deposit_amount in
   (* Check that stake of contract is equal to balance. *)
-  let*@ stake = Contract.get_balance_and_frozen_bonds ctxt user_contract in
+  let*@ _ctxt, stake =
+    Contract.get_balance_and_frozen_bonds ctxt user_contract
+  in
   Assert.equal_tez ~loc:__LOC__ stake balance
 
 let check_delegated_balance_is ctxt ~loc delegate expected_balance =
@@ -454,7 +460,7 @@ let test_scenario scenario =
     (* Fetch staking balance before delegation *)
     let*@ staking_balance = Delegate.For_RPC.staking_balance ctxt delegate in
     (* Fetch user's initial balance before delegate. *)
-    let*@ user_balance =
+    let*@ ctxt, user_balance =
       Contract.get_balance_and_frozen_bonds ctxt user_contract
     in
     (* Let user delegate to "delegate". *)

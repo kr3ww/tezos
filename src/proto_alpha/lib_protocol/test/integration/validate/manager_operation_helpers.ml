@@ -1174,7 +1174,7 @@ let observe ~mode ~deallocated ctxt_pre ctxt_post op =
     in
     let*!@ res = Contract.must_be_allocated actxt contract in
     match res with
-    | Ok () ->
+    | Ok _ ->
         failwith
           "%a should have been deallocated@."
           Signature.Public_key_hash.pp

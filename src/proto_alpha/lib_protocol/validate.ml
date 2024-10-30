@@ -1635,10 +1635,10 @@ module Anonymous = struct
         (Signature.Public_key_hash.equal destination delegate)
         (Invalid_drain_delegate_noop delegate)
     in
-    let*! is_destination_allocated =
+    let* _, is_destination_allocated =
       Contract.allocated info.ctxt (Contract.Implicit destination)
     in
-    let* balance =
+    let* _, balance =
       Contract.get_balance info.ctxt (Contract.Implicit delegate)
     in
     let*? origination_burn =
@@ -1952,7 +1952,7 @@ module Manager = struct
       | Cons (Manager_operation {source; counter; _}, _) ->
           (source, counter)
     in
-    let* balance = Contract.check_allocated_and_get_balance vi.ctxt source in
+    let* _, balance = Contract.check_allocated_and_get_balance vi.ctxt source in
     let* () = Contract.check_counter_increment vi.ctxt source first_counter in
     let revealed_key =
       match contents_list with

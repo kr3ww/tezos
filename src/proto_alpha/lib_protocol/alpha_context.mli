@@ -1717,26 +1717,27 @@ module Contract : sig
 
   (** Functions related to contracts existence. *)
 
-  val exists : context -> t -> bool Lwt.t
+  val exists : context -> t -> (context * bool) tzresult Lwt.t
 
-  val must_exist : context -> t -> unit tzresult Lwt.t
+  val must_exist : context -> t -> context tzresult Lwt.t
 
-  val allocated : context -> t -> bool Lwt.t
+  val allocated : context -> t -> (context * bool) tzresult Lwt.t
 
-  val must_be_allocated : context -> t -> unit tzresult Lwt.t
+  val must_be_allocated : context -> t -> context tzresult Lwt.t
 
   val list : context -> t list Lwt.t
 
   (** Functions related to both implicit accounts and originated contracts. *)
 
   (** See {!Contract_storage.get_balance}. *)
-  val get_balance : context -> t -> Tez.t tzresult Lwt.t
+  val get_balance : context -> t -> (context * Tez.t) tzresult Lwt.t
 
   val get_balance_carbonated : context -> t -> (context * Tez.t) tzresult Lwt.t
 
   val get_frozen_bonds : context -> t -> Tez.t tzresult Lwt.t
 
-  val get_balance_and_frozen_bonds : context -> t -> Tez.t tzresult Lwt.t
+  val get_balance_and_frozen_bonds :
+    context -> t -> (context * Tez.t) tzresult Lwt.t
 
   (** Functions related to implicit accounts. *)
 
@@ -1769,7 +1770,7 @@ module Contract : sig
 
   (** See {!Contract_storage.check_allocated_and_get_balance}. *)
   val check_allocated_and_get_balance :
-    context -> public_key_hash -> Tez.t tzresult Lwt.t
+    context -> public_key_hash -> (context * Tez.t) tzresult Lwt.t
 
   (** See {!Contract_storage.simulate_spending}. *)
   val simulate_spending :
@@ -1803,7 +1804,9 @@ module Contract : sig
     context -> (context * Contract_hash.t) tzresult
 
   val originated_from_current_nonce :
-    since:context -> until:context -> Contract_hash.t list tzresult Lwt.t
+    since:context ->
+    until:context ->
+    (context * Contract_hash.t list) tzresult Lwt.t
 
   val update_script_storage :
     context ->

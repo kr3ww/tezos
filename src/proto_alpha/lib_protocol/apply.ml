@@ -355,7 +355,7 @@ let apply_transaction_to_implicit ~ctxt ~sender ~amount ~pkh ~before_operation =
   let*? () = error_when Tez.(amount = zero) (Empty_transaction contract) in
   (* If the implicit contract is not yet allocated at this point then
      the next transfer of tokens will allocate it. *)
-  let*! already_allocated = Contract.allocated ctxt contract in
+  let* ctxt, already_allocated = Contract.allocated ctxt contract in
   let* ctxt, balance_updates =
     Token.transfer ctxt (`Contract sender) (`Contract contract) amount
   in
@@ -475,7 +475,7 @@ let apply_finalize_unstake ~ctxt ~sender ~amount ~destination ~before_operation
   in
   let contract = Contract.Implicit sender in
   let*? ctxt = Gas.consume ctxt Adaptive_issuance_costs.find_delegate_cost in
-  let*! already_allocated = Contract.allocated ctxt contract in
+  let* ctxt, already_allocated = Contract.allocated ctxt contract in
   let* ctxt, balance_updates = Staking.finalize_unstake ctxt contract in
   let result =
     Transaction_to_contract_result
@@ -545,7 +545,7 @@ let apply_transaction_to_implicit_with_ticket ~sender ~destination ~ty ~ticket
     ~amount ~before_operation ctxt =
   let open Lwt_result_syntax in
   let destination = Contract.Implicit destination in
-  let*! already_allocated = Contract.allocated ctxt destination in
+  let* ctxt, already_allocated = Contract.allocated ctxt destination in
   let ex_token, ticket_amount =
     Ticket_scanner.ex_token_and_amount_of_ex_ticket
     @@ Ticket_scanner.Ex_ticket (ty, ticket)
@@ -599,7 +599,7 @@ let apply_transaction_to_smart_contract ~ctxt ~sender ~contract_hash ~amount
   in
   (* [Token.transfer], which is being called before, already loads this value into
      the Irmin cache, so no need to burn gas for it. *)
-  let* balance = Contract.get_balance ctxt contract in
+  let* ctxt, balance = Contract.get_balance ctxt contract in
   let now = Script_timestamp.now ctxt in
   let level =
     (Level.current ctxt).level |> Raw_level.to_int32 |> Script_int.of_int32
@@ -655,7 +655,7 @@ let apply_transaction_to_smart_contract ~ctxt ~sender ~contract_hash ~amount
   let* ctxt, new_size, contract_paid_storage_size_diff =
     Fees.record_paid_storage_space ctxt contract_hash
   in
-  let* originated_contracts =
+  let* ctxt, originated_contracts =
     Contract.originated_from_current_nonce ~since:before_operation ~until:ctxt
   in
   let*? ctxt =
@@ -1021,7 +1021,7 @@ let apply_manager_operation :
            case the manager has been emptied while collecting fees. This
            should be solved by forking out [validate_operation] from
            [apply_operation]. *)
-        let* () = Contract.must_be_allocated ctxt source_contract in
+        let* ctxt = Contract.must_be_allocated ctxt source_contract in
         (* TODO tezos/tezos#3070
 
            We have already asserted the consistency of the supplied public
@@ -2623,7 +2623,7 @@ let apply_liquidity_baking_subsidy ctxt ~per_block_vote =
         | Some (script, script_ir) -> (
             (* Token.transfer which is being called above already loads this
                value into the Irmin cache, so no need to burn gas for it. *)
-            let* balance =
+            let* ctxt, balance =
               Contract.get_balance ctxt liquidity_baking_cpmm_contract
             in
             let now = Script_timestamp.now ctxt in

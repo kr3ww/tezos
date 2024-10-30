@@ -79,7 +79,7 @@ module Contract = struct
     let*! is_registered = registered ctxt delegate in
     let*? () = error_unless is_registered (Unregistered_delegate delegate) in
     let* ctxt = Contract_delegate_storage.init ctxt contract delegate in
-    let* balance_and_frozen_bonds =
+    let* ctxt, balance_and_frozen_bonds =
       Contract_storage.get_balance_and_frozen_bonds ctxt contract
     in
     Stake_storage.add_delegated_stake ctxt delegate balance_and_frozen_bonds
@@ -116,48 +116,48 @@ module Contract = struct
       (function Empty_delegate_account c -> Some c | _ -> None)
       (fun c -> Empty_delegate_account c)
 
-  let set_self_delegate c delegate =
+  let set_self_delegate ctxt delegate =
     let open Lwt_result_syntax in
-    let*! is_registered = registered c delegate in
+    let*! is_registered = registered ctxt delegate in
     if is_registered then
       let* () =
-        let* is_inactive = Delegate_activation_storage.is_inactive c delegate in
+        let* is_inactive =
+          Delegate_activation_storage.is_inactive ctxt delegate
+        in
         fail_unless is_inactive Active_delegate
       in
-      Stake_storage.set_active c delegate
+      Stake_storage.set_active ctxt delegate
     else
       let contract = Contract_repr.Implicit delegate in
       let* pk =
         Contract_manager_storage.get_manager_key
-          c
+          ctxt
           ~error:(Unregistered_delegate delegate)
           delegate
       in
-      let* () =
-        let*! is_allocated = Contract_storage.allocated c contract in
-        fail_unless is_allocated (Empty_delegate_account delegate)
+      let* ctxt, is_allocated = Contract_storage.allocated ctxt contract in
+      let* () = fail_unless is_allocated (Empty_delegate_account delegate) in
+      let* ctxt, balance_and_frozen_bonds =
+        Contract_storage.get_balance_and_frozen_bonds ctxt contract
       in
-      let* balance_and_frozen_bonds =
-        Contract_storage.get_balance_and_frozen_bonds c contract
-      in
-      let* c =
+      let* ctxt =
         Stake_storage.remove_contract_delegated_stake
-          c
+          ctxt
           contract
           balance_and_frozen_bonds
       in
-      let* c = Contract_delegate_storage.set c contract delegate in
-      let* c =
+      let* ctxt = Contract_delegate_storage.set ctxt contract delegate in
+      let* ctxt =
         (* Initializes the full staking balance of [delegate]. *)
         Stake_storage.initialize_delegate
-          c
+          ctxt
           delegate
           ~delegated:balance_and_frozen_bonds
       in
-      let*! c = Storage.Delegates.add c delegate in
-      let* c = Delegate_consensus_key.init c delegate pk in
-      let* c = Stake_storage.set_active c delegate in
-      return c
+      let*! ctxt = Storage.Delegates.add ctxt delegate in
+      let* ctxt = Delegate_consensus_key.init ctxt delegate pk in
+      let* ctxt = Stake_storage.set_active ctxt delegate in
+      return ctxt
 
   type error +=
     | (* `Permanent *) No_deletion of Signature.Public_key_hash.t
@@ -191,17 +191,17 @@ module Contract = struct
       (function Current_delegate -> Some () | _ -> None)
       (fun () -> Current_delegate)
 
-  let set_delegate c contract delegate =
+  let set_delegate ctxt contract delegate =
     let open Lwt_result_syntax in
     let* () =
       match contract with
       | Contract_repr.Originated _ -> return_unit
       | Implicit pkh ->
-          let*! is_registered = registered c pkh in
+          let*! is_registered = registered ctxt pkh in
           fail_when is_registered (No_deletion pkh)
     in
     let* () =
-      let* current_delegate = Contract_delegate_storage.find c contract in
+      let* current_delegate = Contract_delegate_storage.find ctxt contract in
       match (delegate, current_delegate) with
       | None, None ->
           (* we don't fail in this case in order not to risk breaking
@@ -212,31 +212,34 @@ module Contract = struct
           tzfail Current_delegate
       | _ -> return_unit
     in
-    let* balance_and_frozen_bonds =
-      Contract_storage.get_balance_and_frozen_bonds c contract
+    let* ctxt, balance_and_frozen_bonds =
+      Contract_storage.get_balance_and_frozen_bonds ctxt contract
     in
-    let* c =
+    let* ctxt =
       Stake_storage.remove_contract_delegated_stake
-        c
+        ctxt
         contract
         balance_and_frozen_bonds
     in
     match delegate with
     | None ->
-        let* c = Contract_delegate_storage.delete c contract in
-        return c
+        let* ctxt = Contract_delegate_storage.delete ctxt contract in
+        return ctxt
     | Some delegate ->
         let* () =
-          let*! is_delegate_registered = registered c delegate in
+          let*! is_delegate_registered = registered ctxt delegate in
           fail_when
             (not is_delegate_registered)
             (Unregistered_delegate delegate)
         in
-        let* c = Contract_delegate_storage.set c contract delegate in
-        let* c =
-          Stake_storage.add_delegated_stake c delegate balance_and_frozen_bonds
+        let* ctxt = Contract_delegate_storage.set ctxt contract delegate in
+        let* ctxt =
+          Stake_storage.add_delegated_stake
+            ctxt
+            delegate
+            balance_and_frozen_bonds
         in
-        return c
+        return ctxt
 
   let set c contract delegate =
     match (delegate, contract) with
@@ -309,7 +312,7 @@ let spendable_balance ctxt delegate =
 let drain ctxt ~delegate ~destination =
   let open Lwt_result_syntax in
   let destination_contract = Contract_repr.Implicit destination in
-  let*! is_destination_allocated =
+  let* ctxt, is_destination_allocated =
     Contract_storage.allocated ctxt destination_contract
   in
   let delegate_contract = Contract_repr.Implicit delegate in
@@ -321,7 +324,7 @@ let drain ctxt ~delegate ~destination =
         ~payer:(`Contract delegate_contract)
     else return (ctxt, Z.zero, [])
   in
-  let* manager_balance = spendable_balance ctxt delegate in
+  let* ctxt, manager_balance = spendable_balance ctxt delegate in
   let*? one_percent = Tez_repr.(manager_balance /? 100L) in
   let fees = Tez_repr.(max one one_percent) in
   let*? transferred = Tez_repr.(manager_balance -? fees) in
@@ -378,7 +381,7 @@ module For_RPC = struct
     in
     let*? all_frozen = Tez_repr.(own_frozen_deposits +? unstaked_frozen) in
     let delegate_contract = Contract_repr.Implicit delegate in
-    let* balance_and_frozen_bonds =
+    let* _ctxt, balance_and_frozen_bonds =
       Contract_storage.get_balance_and_frozen_bonds ctxt delegate_contract
     in
     let*? sum = Tez_repr.(all_frozen +? balance_and_frozen_bonds) in

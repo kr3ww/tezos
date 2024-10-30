@@ -423,7 +423,9 @@ let raw_originate c ~prepaid_bootstrap_storage
     (* Free space for bootstrap contracts *) contract ~script =
   let open Lwt_result_syntax in
   let contract = Contract_repr.Originated contract in
-  let* c = Storage.Contract.Spendable_balance.init c contract Tez_repr.zero in
+  let* c, _spendable_balance_size =
+    Storage.Contract.Spendable_balance.init c contract Tez_repr.zero
+  in
   let {Script_repr.code; storage}, lazy_storage_diff = script in
   let* c, code_size = Storage.Contract.Code.init c contract code in
   let* c, storage_size = Storage.Contract.Storage.init c contract storage in
@@ -448,7 +450,7 @@ let create_implicit c manager ~balance =
   let contract = Contract_repr.Implicit manager in
   let* counter = Storage.Contract.Global_counter.get c in
   let* c = Storage.Contract.Counter.init c contract counter in
-  let* c = Storage.Contract.Spendable_balance.init c contract balance in
+  let* c, _ = Storage.Contract.Spendable_balance.init c contract balance in
   Contract_manager_storage.init c contract (Manager_repr.Hash manager)
 
 let delete c contract =
@@ -483,21 +485,21 @@ let allocated c contract = Storage.Contract.Spendable_balance.mem c contract
 
 let exists c contract =
   match contract with
-  | Contract_repr.Implicit _ -> Lwt.return_true
+  | Contract_repr.Implicit _ -> Lwt_result_syntax.return (c, true)
   | Originated _ -> allocated c contract
 
 let must_exist c contract =
-  let open Lwt_syntax in
-  let* exists_contract = exists c contract in
+  let open Lwt_result_syntax in
+  let* c, exists_contract = exists c contract in
   match exists_contract with
-  | true -> return_unit
+  | true -> return c
   | false -> tzfail (Non_existing_contract contract)
 
 let must_be_allocated c contract =
-  let open Lwt_syntax in
-  let* is_allocated = allocated c contract in
+  let open Lwt_result_syntax in
+  let* c, is_allocated = allocated c contract in
   match is_allocated with
-  | true -> return_unit
+  | true -> return c
   | false -> (
       match contract with
       | Implicit pkh -> tzfail (Empty_implicit_contract pkh)
@@ -514,12 +516,16 @@ let originated_from_current_nonce ~since:ctxt_since ~until:ctxt_until =
   let open Lwt_result_syntax in
   let*? since = Raw_context.get_origination_nonce ctxt_since in
   let*? until = Raw_context.get_origination_nonce ctxt_until in
-  let*! result =
-    List.filter_s
-      (fun contract -> exists ctxt_until (Contract_repr.Originated contract))
+  let* c, rev_result =
+    List.fold_left_es
+      (fun (c, contract_acc) contract ->
+        let* c, b = exists c (Contract_repr.Originated contract) in
+        if b then return (c, contract :: contract_acc)
+        else return (c, contract_acc))
+      (ctxt_until, [])
       (Contract_repr.originated_contracts ~since ~until)
   in
-  return result
+  return (c, List.rev rev_result)
 
 let check_counter_increment c manager counter =
   let open Lwt_result_syntax in
@@ -586,15 +592,16 @@ let get_counter c manager =
 
 let get_balance c contract =
   let open Lwt_result_syntax in
-  let* balance_opt = Storage.Contract.Spendable_balance.find c contract in
+  let* ctxt, balance_opt = Storage.Contract.Spendable_balance.find c contract in
   match balance_opt with
   | None -> (
       match contract with
-      | Implicit _ -> return Tez_repr.zero
+      | Implicit _ -> return (ctxt, Tez_repr.zero)
       | Originated _ -> failwith "get_balance")
-  | Some v -> return v
+  | Some v -> return (ctxt, v)
 
-let get_balance_carbonated c contract =
+let get_balance_carbonated = get_balance
+(*
   (* Reading an int64 from /contracts/index/<hash>/balance *)
   let open Lwt_result_syntax in
   let*? c =
@@ -602,17 +609,17 @@ let get_balance_carbonated c contract =
       c
       (Storage_costs.read_access ~path_length:4 ~read_bytes:8)
   in
-  let* balance = get_balance c contract in
-  return (c, balance)
+  let* c, balance = get_balance c contract in
+  return (c, balance) *)
 
 let check_allocated_and_get_balance c pkh =
   let open Lwt_result_syntax in
-  let* balance_opt =
+  let* c, balance_opt =
     Storage.Contract.Spendable_balance.find c (Contract_repr.Implicit pkh)
   in
   match balance_opt with
   | None -> tzfail (Empty_implicit_contract pkh)
-  | Some balance -> return balance
+  | Some balance -> return (c, balance)
 
 let update_script_storage c contract_hash storage lazy_storage_diff =
   let open Lwt_result_syntax in
@@ -649,10 +656,12 @@ let check_emptiable c contract =
 
 let spend_only_call_from_token c contract amount =
   let open Lwt_result_syntax in
-  let* balance = Storage.Contract.Spendable_balance.find c contract in
+  let* c, balance = Storage.Contract.Spendable_balance.find c contract in
   let balance = Option.value balance ~default:Tez_repr.zero in
   let*? new_balance = spend_from_balance contract balance amount in
-  let* c = Storage.Contract.Spendable_balance.update c contract new_balance in
+  let* c, _ =
+    Storage.Contract.Spendable_balance.update c contract new_balance
+  in
   let* c = Stake_storage.remove_contract_delegated_stake c contract amount in
   let+ () =
     when_
@@ -666,7 +675,7 @@ let spend_only_call_from_token c contract amount =
    [Storage.Contract.Spendable_balance]. *)
 let credit_only_call_from_token c contract amount =
   let open Lwt_result_syntax in
-  let* balance_opt = Storage.Contract.Spendable_balance.find c contract in
+  let* c, balance_opt = Storage.Contract.Spendable_balance.find c contract in
   match balance_opt with
   | None -> (
       match contract with
@@ -674,7 +683,9 @@ let credit_only_call_from_token c contract amount =
       | Implicit manager -> create_implicit c manager ~balance:amount)
   | Some balance ->
       let*? balance = Tez_repr.(amount +? balance) in
-      let* c = Storage.Contract.Spendable_balance.update c contract balance in
+      let* c, _size_diff =
+        Storage.Contract.Spendable_balance.update c contract balance
+      in
       Stake_storage.add_contract_delegated_stake c contract amount
 
 let init c =
@@ -721,9 +732,10 @@ let get_frozen_bonds ctxt contract =
 
 let get_balance_and_frozen_bonds ctxt contract =
   let open Lwt_result_syntax in
-  let* balance = Storage.Contract.Spendable_balance.get ctxt contract in
+  let* ctxt, balance = Storage.Contract.Spendable_balance.get ctxt contract in
   let* total_bonds = get_frozen_bonds ctxt contract in
-  Lwt.return Tez_repr.(balance +? total_bonds)
+  let*? total_tez = Tez_repr.(balance +? total_bonds) in
+  return (ctxt, total_tez)
 
 let bond_allocated ctxt contract bond_id =
   Storage.Contract.Frozen_bonds.mem (ctxt, contract) bond_id
@@ -828,7 +840,7 @@ let ensure_deallocated_if_empty ctxt contract =
   | Contract_repr.Originated _ ->
       return ctxt (* Never delete originated contracts *)
   | Implicit _ -> (
-      let* balance_opt =
+      let* ctxt, balance_opt =
         Storage.Contract.Spendable_balance.find ctxt contract
       in
       match balance_opt with
@@ -922,7 +934,7 @@ module For_RPC = struct
 
   let get_full_balance ctxt contract =
     let open Lwt_result_syntax in
-    let* balance_n_frozen = get_balance_and_frozen_bonds ctxt contract in
+    let* ctxt, balance_n_frozen = get_balance_and_frozen_bonds ctxt contract in
     let* s = get_staked_balance ctxt contract in
     let staked = Option.value ~default:Tez_repr.zero s in
     let* us = get_unstaked_balance ctxt contract in

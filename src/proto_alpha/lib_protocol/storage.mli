@@ -116,7 +116,7 @@ module Contract : sig
      tez) are only allowed for originated contracts, not for implicit
      ones. *)
   module Spendable_balance :
-    Indexed_data_storage_with_local_context
+    Non_iterable_indexed_carbonated_data_storage_with_local_context
       with type key = Contract_repr.t
        and type value = Tez_repr.t
        and type t := Raw_context.t

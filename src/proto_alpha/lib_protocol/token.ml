@@ -252,9 +252,7 @@ module Internal_for_tests = struct
   let allocated ctxt stored =
     let open Lwt_result_syntax in
     match stored with
-    | `Contract contract ->
-        let*! allocated = Contract_storage.allocated ctxt contract in
-        return (ctxt, allocated)
+    | `Contract contract -> Contract_storage.allocated ctxt contract
     | `Collected_commitments bpkh ->
         let*! allocated = Commitment_storage.exists ctxt bpkh in
         return (ctxt, allocated)
@@ -273,9 +271,7 @@ module Internal_for_tests = struct
     let open Lwt_result_syntax in
     match stored with
     | (`Collected_commitments _ | `Block_fees) as stored -> balance ctxt stored
-    | `Contract contract ->
-        let+ balance = Contract_storage.get_balance ctxt contract in
-        (ctxt, balance)
+    | `Contract contract -> Contract_storage.get_balance ctxt contract
     | `Frozen_bonds (contract, bond_id) ->
         let+ ctxt, balance_opt =
           Contract_storage.find_bond ctxt contract bond_id
