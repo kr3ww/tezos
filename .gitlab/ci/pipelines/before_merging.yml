@@ -4919,14 +4919,14 @@ trigger:rpm_repository_partial:
   trigger:
     include: .gitlab/ci/pipelines/rpm_repository_partial.yml
 
-trigger:debian_ocaml4_octez:
+trigger:ocaml4_manual:
   stage: manual
   rules:
     - when: manual
       allow_failure: true
   needs: []
   trigger:
-    include: .gitlab/ci/pipelines/debian_ocaml4_octez.yml
+    include: .gitlab/ci/pipelines/ocaml4_manual.yml
 
 trigger:debian_repository_partial:
   stage: manual

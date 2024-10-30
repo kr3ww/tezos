@@ -1,1 +1,0 @@
-../../../install_build_deps.rust.sh

@@ -67,6 +67,8 @@ WORKDIR /root/tezos
 RUN DAL_TRUSTED_SETUP="/root/tezos/dal-trusted-setup" \
     scripts/install_dal_trusted_setup.sh
 
+RUN pwd
+
 #hadolint ignore=SC2154, SC1091
 RUN . ./scripts/version.sh && \
     eval $(opam env) && \
