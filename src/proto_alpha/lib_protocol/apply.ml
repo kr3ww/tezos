@@ -1652,6 +1652,7 @@ let burn_transaction_storage_fees ctxt trr ~storage_limit ~payer =
   match trr with
   | Transaction_to_contract_result payload ->
       let consumed = payload.paid_storage_size_diff in
+      let ctxt_before = ctxt in
       let* ctxt, storage_limit, storage_bus =
         Fees.burn_storage_fees ctxt ~storage_limit ~payer consumed
       in
@@ -1660,6 +1661,8 @@ let burn_transaction_storage_fees ctxt trr ~storage_limit ~payer =
           Fees.burn_origination_fees ctxt ~storage_limit ~payer
         else return (ctxt, storage_limit, [])
       in
+      let ctxt_after = ctxt in
+      let gas_fees_burn = Gas.consumed ~since:ctxt_before ~until:ctxt_after in
       let balance_updates =
         storage_bus @ payload.balance_updates @ origination_bus
       in
@@ -1673,7 +1676,7 @@ let burn_transaction_storage_fees ctxt trr ~storage_limit ~payer =
               balance_updates;
               ticket_receipt = payload.ticket_receipt;
               originated_contracts = payload.originated_contracts;
-              consumed_gas = payload.consumed_gas;
+              consumed_gas = Gas.Arith.add gas_fees_burn payload.consumed_gas;
               storage_size = payload.storage_size;
               paid_storage_size_diff = payload.paid_storage_size_diff;
               allocated_destination_contract =
@@ -1682,14 +1685,22 @@ let burn_transaction_storage_fees ctxt trr ~storage_limit ~payer =
   | Transaction_to_sc_rollup_result _ -> return (ctxt, storage_limit, trr)
   | Transaction_to_zk_rollup_result payload ->
       let consumed = payload.paid_storage_size_diff in
+      let ctxt_before = ctxt in
       let* ctxt, storage_limit, storage_bus =
         Fees.burn_storage_fees ctxt ~storage_limit ~payer consumed
       in
+      let ctxt_after = ctxt in
+      let gas_fees_burn = Gas.consumed ~since:ctxt_before ~until:ctxt_after in
       let balance_updates = storage_bus @ payload.balance_updates in
       return
         ( ctxt,
           storage_limit,
-          Transaction_to_zk_rollup_result {payload with balance_updates} )
+          Transaction_to_zk_rollup_result
+            {
+              payload with
+              balance_updates;
+              consumed_gas = Gas.Arith.add gas_fees_burn payload.consumed_gas;
+            } )
 
 let burn_origination_storage_fees ctxt
     {
@@ -1702,12 +1713,15 @@ let burn_origination_storage_fees ctxt
     } ~storage_limit ~payer =
   let open Lwt_result_syntax in
   let consumed = paid_storage_size_diff in
+  let ctxt_before = ctxt in
   let* ctxt, storage_limit, storage_bus =
     Fees.burn_storage_fees ctxt ~storage_limit ~payer consumed
   in
   let* ctxt, storage_limit, origination_bus =
     Fees.burn_origination_fees ctxt ~storage_limit ~payer
   in
+  let ctxt_after = ctxt in
+  let gas_fees_burn = Gas.consumed ~since:ctxt_before ~until:ctxt_after in
   let balance_updates = storage_bus @ origination_bus @ balance_updates in
   return
     ( ctxt,
@@ -1716,7 +1730,7 @@ let burn_origination_storage_fees ctxt
         lazy_storage_diff;
         balance_updates;
         originated_contracts;
-        consumed_gas;
+        consumed_gas = Gas.Arith.add gas_fees_burn consumed_gas;
         storage_size;
         paid_storage_size_diff;
       } )
@@ -1759,16 +1773,19 @@ let burn_manager_storage_fees :
         return (ctxt, storage_limit, smopr)
     | Register_global_constant_result payload ->
         let consumed = payload.size_of_constant in
+        let ctxt_before = ctxt in
         let+ ctxt, storage_limit, storage_bus =
           Fees.burn_storage_fees ctxt ~storage_limit ~payer consumed
         in
+        let ctxt_after = ctxt in
+        let gas_fees_burn = Gas.consumed ~since:ctxt_before ~until:ctxt_after in
         let balance_updates = storage_bus @ payload.balance_updates in
         ( ctxt,
           storage_limit,
           Register_global_constant_result
             {
               balance_updates;
-              consumed_gas = payload.consumed_gas;
+              consumed_gas = Gas.Arith.add gas_fees_burn payload.consumed_gas;
               size_of_constant = payload.size_of_constant;
               global_address = payload.global_address;
             } )
@@ -1777,15 +1794,24 @@ let burn_manager_storage_fees :
     | Increase_paid_storage_result _ -> return (ctxt, storage_limit, smopr)
     | Transfer_ticket_result payload ->
         let consumed = payload.paid_storage_size_diff in
+        let ctxt_before = ctxt in
         let+ ctxt, storage_limit, storage_bus =
           Fees.burn_storage_fees ctxt ~storage_limit ~payer consumed
         in
+        let ctxt_after = ctxt in
+        let gas_fees_burn = Gas.consumed ~since:ctxt_before ~until:ctxt_after in
         let balance_updates = payload.balance_updates @ storage_bus in
         ( ctxt,
           storage_limit,
-          Transfer_ticket_result {payload with balance_updates} )
+          Transfer_ticket_result
+            {
+              payload with
+              balance_updates;
+              consumed_gas = Gas.Arith.add gas_fees_burn payload.consumed_gas;
+            } )
     | Dal_publish_commitment_result _ -> return (ctxt, storage_limit, smopr)
     | Sc_rollup_originate_result payload ->
+        let ctxt_before = ctxt in
         let+ ctxt, storage_limit, balance_updates =
           Fees.burn_sc_rollup_origination_fees
             ctxt
@@ -1793,8 +1819,15 @@ let burn_manager_storage_fees :
             ~payer
             payload.size
         in
+        let ctxt_after = ctxt in
+        let gas_fees_burn = Gas.consumed ~since:ctxt_before ~until:ctxt_after in
         let result =
-          Sc_rollup_originate_result {payload with balance_updates}
+          Sc_rollup_originate_result
+            {
+              payload with
+              balance_updates;
+              consumed_gas = Gas.Arith.add gas_fees_burn payload.consumed_gas;
+            }
         in
         (ctxt, storage_limit, result)
     | Sc_rollup_add_messages_result _ -> return (ctxt, storage_limit, smopr)
@@ -1805,16 +1838,24 @@ let burn_manager_storage_fees :
     | Sc_rollup_execute_outbox_message_result
         ({paid_storage_size_diff; balance_updates; _} as payload) ->
         let consumed = paid_storage_size_diff in
+        let ctxt_before = ctxt in
         let+ ctxt, storage_limit, storage_bus =
           Fees.burn_storage_fees ctxt ~storage_limit ~payer consumed
         in
+        let ctxt_after = ctxt in
+        let gas_fees_burn = Gas.consumed ~since:ctxt_before ~until:ctxt_after in
         let balance_updates = storage_bus @ balance_updates in
         ( ctxt,
           storage_limit,
-          Sc_rollup_execute_outbox_message_result {payload with balance_updates}
-        )
+          Sc_rollup_execute_outbox_message_result
+            {
+              payload with
+              balance_updates;
+              consumed_gas = Gas.Arith.add gas_fees_burn payload.consumed_gas;
+            } )
     | Sc_rollup_recover_bond_result _ -> return (ctxt, storage_limit, smopr)
     | Zk_rollup_origination_result payload ->
+        let ctxt_before = ctxt in
         let* ctxt, storage_limit, balance_updates =
           Fees.burn_zk_rollup_origination_fees
             ctxt
@@ -1822,29 +1863,52 @@ let burn_manager_storage_fees :
             ~payer
             payload.storage_size
         in
+        let ctxt_after = ctxt in
+        let gas_fees_burn = Gas.consumed ~since:ctxt_before ~until:ctxt_after in
         let result =
-          Zk_rollup_origination_result {payload with balance_updates}
+          Zk_rollup_origination_result
+            {
+              payload with
+              balance_updates;
+              consumed_gas = Gas.Arith.add gas_fees_burn payload.consumed_gas;
+            }
         in
         return (ctxt, storage_limit, result)
     | Zk_rollup_publish_result payload ->
         let consumed = payload.paid_storage_size_diff in
+        let ctxt_before = ctxt in
         let+ ctxt, storage_limit, storage_bus =
           Fees.burn_storage_fees ctxt ~storage_limit ~payer consumed
         in
+        let ctxt_after = ctxt in
+        let gas_fees_burn = Gas.consumed ~since:ctxt_before ~until:ctxt_after in
         let balance_updates = storage_bus @ payload.balance_updates in
         ( ctxt,
           storage_limit,
-          Zk_rollup_publish_result {payload with balance_updates} )
+          Zk_rollup_publish_result
+            {
+              payload with
+              balance_updates;
+              consumed_gas = Gas.Arith.add gas_fees_burn payload.consumed_gas;
+            } )
     | Zk_rollup_update_result
         ({paid_storage_size_diff; balance_updates; _} as payload) ->
         let consumed = paid_storage_size_diff in
+        let ctxt_before = ctxt in
         let+ ctxt, storage_limit, storage_bus =
           Fees.burn_storage_fees ctxt ~storage_limit ~payer consumed
         in
+        let ctxt_after = ctxt in
+        let gas_fees_burn = Gas.consumed ~since:ctxt_before ~until:ctxt_after in
         let balance_updates = storage_bus @ balance_updates in
         ( ctxt,
           storage_limit,
-          Zk_rollup_update_result {payload with balance_updates} )
+          Zk_rollup_update_result
+            {
+              payload with
+              balance_updates;
+              consumed_gas = Gas.Arith.add gas_fees_burn payload.consumed_gas;
+            } )
 
 (** [burn_internal_storage_fees ctxt smopr storage_limit payer] burns the
     storage fees associated to an internal operation result [smopr].
@@ -1893,8 +1957,6 @@ let apply_manager_contents (type kind) ctxt chain_id ~consume_gas_for_sig_check
   let (Manager_operation {source; operation; gas_limit; storage_limit; _}) =
     op
   in
-  (* We do not expose the internal scaling to the users. Instead, we multiply
-       the specified gas limit by the internal scaling. *)
   let ctxt = Gas.set_limit ctxt gas_limit in
   let*! result =
     apply_manager_operation
@@ -2591,7 +2653,10 @@ let apply_liquidity_baking_subsidy ctxt ~per_block_vote =
            actual usage here in Granada. Gas consumed is reported in
            the Transaction receipt, but not counted towards the block
            limit. The gas limit is reset to unlimited at the end of
-           this function.*)
+           this function. *)
+        (* Note: this limit can technically be anything above the actual gas cost
+           (it can even be above the operation limit since this is checked at Validate (which LB does not need),
+           and above the block limit since it is never actually consumed in the block) *)
         Gas.set_limit
           ctxt
           (Gas.Arith.integral_exn
