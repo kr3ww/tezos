@@ -1776,7 +1776,7 @@ let jobs pipeline_type =
         ~rules:(make_rules ~manual:Yes ())
         ~dependencies:(Dependent [])
         ~stage:Stages.manual
-        Debian_repository.child_pipeline_ocaml4
+        Ocaml4_build.child_pipeline_ocaml4
     in
     let job_debian_repository_trigger_partial : tezos_job =
       (* Same as [job_debian_repository_trigger_auto] but manual,
