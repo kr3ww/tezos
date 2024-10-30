@@ -1434,6 +1434,63 @@ module Make_indexed_subcontext (C : Raw_context.T) (I : INDEX) :
         (register_named_subcontext description N.name)
         V.encoding
   end
+
+  module Make_carbonated_map_with_local_context
+      (R : REGISTER)
+      (N : NAME)
+      (V : VALUE) :
+    Non_iterable_indexed_carbonated_data_storage_with_local_context
+      with type t = t
+       and type key = key
+       and type value = V.t
+       and type local_context = local_context = struct
+    include Make_carbonated_map (R) (N) (V)
+    include Make_encoder (V)
+
+    type nonrec local_context = local_context
+
+    module Local = struct
+      type context = Raw_context.Local_context.t
+
+      let mem local = Raw_context.Local_context.mem local N.name
+
+      let get local =
+        let open Lwt_result_syntax in
+        let* r = Raw_context.Local_context.get local N.name in
+        let key () = Raw_context.Local_context.absolute_key local N.name in
+        let*? v = of_bytes ~key r in
+        return v
+
+      let find local =
+        let open Lwt_result_syntax in
+        let*! bytes_opt = Raw_context.Local_context.find local N.name in
+        match bytes_opt with
+        | None -> return_none
+        | Some b ->
+            let key () = Raw_context.Local_context.absolute_key local N.name in
+            let*? v = of_bytes ~key b in
+            return_some v
+
+      let init local v =
+        Raw_context.Local_context.init local N.name (to_bytes v)
+
+      let update local v =
+        Raw_context.Local_context.update local N.name (to_bytes v)
+
+      let add local v = Raw_context.Local_context.add local N.name (to_bytes v)
+
+      let add_or_remove local vo =
+        Raw_context.Local_context.add_or_remove
+          local
+          N.name
+          (Option.map to_bytes vo)
+
+      let remove_existing local =
+        Raw_context.Local_context.remove_existing local N.name
+
+      let remove local = Raw_context.Local_context.remove local N.name
+    end
+  end
 end
 
 module type WRAPPER = sig
