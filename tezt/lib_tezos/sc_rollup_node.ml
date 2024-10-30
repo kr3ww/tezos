@@ -120,7 +120,7 @@ let make_argument = function
   | Rpc_port port -> ["--rpc-port"; string_of_int port]
   | Log_kernel_debug -> ["--log-kernel-debug"]
   | Log_kernel_debug_file file -> ["--log-kernel-debug-file"; file]
-  | Metrics_addr addr -> ["--metrics-addr"; addr]
+  | Metrics_addr _addr -> []
   | Injector_attempts n -> ["--injector-attempts"; string_of_int n]
   | Boot_sector_file file -> ["--boot-sector-file"; file]
   | Dac_observer dac_node -> ["--dac-observer"; Dac_node.endpoint dac_node]
