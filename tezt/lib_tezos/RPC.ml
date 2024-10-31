@@ -1512,6 +1512,19 @@ let get_chain_block_context_delegate_balance ?(chain = "main") ?(block = "head")
     ["chains"; chain; "blocks"; block; "context"; "delegates"; pkh; "balance"]
     Decode.mutez
 
+let get_chain_block_context_delegate_baking_power ?protocol ?(chain = "main")
+    ?(block = "head") pkh =
+  let rpc_name =
+    match protocol with
+    | Some protocol when Protocol.(number protocol <= number ParisC) ->
+        "current_baking_power"
+    | _ -> "baking_power"
+  in
+  make
+    GET
+    ["chains"; chain; "blocks"; block; "context"; "delegates"; pkh; rpc_name]
+    JSON.as_int
+
 let get_chain_block_context_delegate_voting_info ?(chain = "main")
     ?(block = "head") pkh =
   make

@@ -1171,6 +1171,9 @@ val get_chain_block_context_delegate_balance :
 val get_chain_block_context_delegate_staking_balance :
   ?chain:string -> ?block:string -> string -> Tez.t t
 
+val get_chain_block_context_delegate_baking_power :
+  ?protocol:Protocol.t -> ?chain:string -> ?block:string -> string -> int t
+
 (** RPC: [GET /chains/<chain>/blocks/<block>/context/delegates/<pkh>/voting_info]
 
     [chain] defaults to ["main"].

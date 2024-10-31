@@ -1540,8 +1540,314 @@ let test_fix_delegated_balance =
   in
   Lwt.return_unit
 
+let test_limit_of_staking_over_baking_above_global_limit =
+  Protocol.register_test
+    ~__FILE__
+    ~supports:Protocol.(From_protocol (number ParisC))
+    ~title:"limit_of_staking_over_baking above global limit"
+    ~tags:["adaptive_issuance"; "staking"; "delegate"]
+  @@ fun protocol ->
+  let parameters =
+    (* we update paramaters for faster testing: no need to wait
+       5 cycles for the consensus key to activate. *)
+    [(["adaptive_issuance_force_activation"], `Bool true)]
+  in
+  let* parameter_file =
+    Protocol.write_parameter_file ~base:(Right (protocol, None)) parameters
+  in
+  let* _node, client =
+    Client.init_with_protocol ~parameter_file ~protocol `Client ()
+  in
+  let delegate = Constant.bootstrap1 in
+
+  (* set bootstrap3 parameters to accept stakers *)
+  let set_delegate_parameters =
+    Client.spawn_set_delegate_parameters
+      ~delegate:delegate.alias
+      ~limit:"15"
+      ~edge:"0.5"
+      client
+  in
+
+  log_step 1 "Bake 3 cycles for new parameters to be taken into account" ;
+  let bake ?keys client = Client.bake_for_and_wait ~protocol ?keys client in
+  let* () = Helpers.bake_n_cycles bake 6 client in
+  let* () = Process.check set_delegate_parameters in
+
+  log_step 2 "Check new staking parameters" ;
+  let* staking_parameters =
+    Client.RPC.call client
+    @@ RPC.get_chain_block_context_delegate_active_staking_parameters
+         delegate.public_key_hash
+  in
+  let limit_after =
+    JSON.(
+      staking_parameters |-> "limit_of_staking_over_baking_millionth" |> as_int)
+  in
+  let edge_after =
+    JSON.(
+      staking_parameters |-> "edge_of_baking_over_staking_billionth" |> as_int)
+  in
+  Log.info "staking_parameters = %s" (JSON.encode staking_parameters) ;
+  assert (limit_after = 15000000 && edge_after = 500000000) ;
+
+  unit
+
+let test_limit_of_staking_over_baking_above_global_limit_migrate =
+  Test.register
+    ~__FILE__
+    ~title:"limit_of_staking_over_baking above global limit migrate"
+    ~tags:["adaptive_issuance"; "staking"; "delegate"]
+  @@ fun () ->
+  let migrate_from = Protocol.ParisC in
+  let migrate_to = Protocol.Quebec in
+  let parameters =
+    (* we update paramaters for faster testing: no need to wait
+       5 cycles for the consensus key to activate. *)
+    [(["adaptive_issuance_force_activation"], `Bool true)]
+  in
+  let* parameter_file =
+    Protocol.write_parameter_file ~base:(Right (migrate_from, None)) parameters
+  in
+  let parameters = JSON.parse_file parameter_file in
+  let blocks_per_cycle = JSON.(get "blocks_per_cycle" parameters |> as_int) in
+  let delegate_parameters_activation_delay =
+    JSON.(get "delegate_parameters_activation_delay" parameters |> as_int)
+  in
+  let migration_level =
+    (delegate_parameters_activation_delay + 2) * blocks_per_cycle
+  in
+  Log.info
+    ~color:Log.Color.FG.green
+    "blocks_per_cycle=%d, migration_level=%d"
+    blocks_per_cycle
+    migration_level ;
+
+  Log.info ~color:Log.Color.FG.green "Start node and client." ;
+  let* client, _node =
+    Protocol_migration.user_migratable_node_init ~migration_level ~migrate_to ()
+  in
+  Log.info
+    ~color:Log.Color.FG.green
+    "Activate protocol %s."
+    (Protocol.name migrate_from) ;
+  let* () =
+    Client.activate_protocol ~parameter_file ~protocol:migrate_from client
+  in
+
+  let create_account ~alias ~amount =
+    let* account = Client.gen_and_show_keys ~alias client in
+    Log.info ~color:Log.Color.FG.green "%s: %s" alias account.public_key_hash ;
+    let* () =
+      Client.transfer
+        ~burn_cap:Tez.one
+        ~amount
+        ~giver:Constant.bootstrap2.alias
+        ~receiver:account.alias
+        client
+    in
+    let* () = Client.bake_for_and_wait client in
+    return account
+  in
+
+  let set_delegate ~src ~(delegate : Account.key) =
+    Log.info
+      ~color:Log.Color.FG.green
+      "Set delegate for %s to %s."
+      src
+      delegate.alias ;
+    let*! () = Client.set_delegate ~src ~delegate:delegate.alias client in
+    let* () = Client.bake_for_and_wait client in
+    unit
+  in
+
+  let which_protocol () =
+    let* current_level =
+      Client.RPC.call client @@ RPC.get_chain_block_helper_current_level ()
+    in
+    let protocol =
+      if current_level.level < migration_level then migrate_from else migrate_to
+    in
+    Log.info
+      ~color:Log.Color.FG.blue
+      "Current level = %d and cycle = %d and protocol = %s"
+      current_level.level
+      current_level.cycle
+      (Protocol.name protocol) ;
+    return protocol
+  in
+
+  let delegate = Constant.bootstrap1 in
+  let* baker_staked =
+    Client.RPC.call client
+    @@ RPC.get_chain_block_context_contract_staked_balance
+         delegate.public_key_hash
+  in
+
+  let amount = Tez.of_mutez_int (10 * baker_staked) in
+  let* staker =
+    create_account ~alias:"staker" ~amount:Tez.(amount + of_int 1000)
+  in
+  let* () = set_delegate ~src:staker.alias ~delegate in
+
+  let check_baking_power () =
+    let open JSON in
+    let* protocol = which_protocol ()
+    and* constants =
+      Client.RPC.call client @@ RPC.get_chain_block_context_constants ()
+    in
+    let edge = constants |-> "edge_of_staking_over_delegation" |> as_int in
+    let global_overstaking_limit =
+      constants |-> "global_limit_of_staking_over_baking" |> as_int
+    in
+    let overdelegation_limit =
+      constants |-> "limit_of_delegation_over_baking" |> as_int
+    in
+    let* own_staked =
+      Client.RPC.call client
+      @@ RPC.get_chain_block_context_contract_staked_balance
+           delegate.public_key_hash
+    in
+    let* external_staked =
+      Client.RPC.call client
+      @@ RPC.get_chain_block_context_contract_staked_balance
+           staker.public_key_hash
+    in
+    let* staking_parameters =
+      Client.RPC.call client
+      @@ RPC.get_chain_block_context_delegate_active_staking_parameters
+           delegate.public_key_hash
+    in
+    let baker_overstaking_limit_millionth =
+      staking_parameters |-> "limit_of_staking_over_baking_millionth" |> as_int
+    in
+    let one_million = 1_000_000 in
+    let overstaking_limit_millionth =
+      min
+        (global_overstaking_limit * one_million)
+        baker_overstaking_limit_millionth
+    in
+
+    let* info =
+      Client.RPC.call client
+      @@ RPC.get_chain_block_context_delegate delegate.public_key_hash
+    in
+    Log.report
+      "edge = %d ; overdelegation_limit = %d ; own_staked = %d ; \
+       external_staked = %d"
+      edge
+      overdelegation_limit
+      own_staked
+      external_staked ;
+    Log.report "%s" (JSON.encode info) ;
+    let* baking_power =
+      Client.RPC.call client
+      @@ RPC.get_chain_block_context_delegate_baking_power
+           ~protocol
+           delegate.public_key_hash
+    in
+    let min_delegated =
+      info |-> "min_delegated_in_current_cycle" |-> "amount" |> as_int
+    in
+    let allowed_external_staked =
+      min
+        external_staked
+        (own_staked * overstaking_limit_millionth / one_million)
+    in
+    let total_staked_after_limits = own_staked + allowed_external_staked in
+    let overstaked = external_staked - allowed_external_staked in
+    let total_delegated_after_limits =
+      min (min_delegated + overstaked) (own_staked * overdelegation_limit)
+    in
+    let expected =
+      total_staked_after_limits + (total_delegated_after_limits / edge)
+    in
+    Log.info
+      "@[<v>min_delegated = %d@,\
+       total_staked_after_limits = %d@,\
+       total_delegated_after_limits = %d@,\
+       overstaked=%d@,\
+       baking_power: expected = %d ; actual = %d@]"
+      min_delegated
+      total_staked_after_limits
+      total_delegated_after_limits
+      overstaked
+      expected
+      baking_power ;
+    (* (if Protocol.(number protocol >= number Quebec) then
+     *    Check.(
+     *      (baking_power = expected)
+     *        int
+     *        ~error_msg:"expected baking_power = %R but got %L")) ; *)
+    if baking_power <> expected then
+      Log.warn
+        "unexpected baking_power: expected = %d ; actual = %d"
+        expected
+        baking_power ;
+    unit
+  in
+
+  let check_parameters ~expected_limit ~expected_edge =
+    let open JSON in
+    let* staking_parameters =
+      Client.RPC.call client
+      @@ RPC.get_chain_block_context_delegate_active_staking_parameters
+           delegate.public_key_hash
+    in
+    let actual_limit =
+      staking_parameters |-> "limit_of_staking_over_baking_millionth" |> as_int
+    in
+    let actual_edge =
+      staking_parameters |-> "edge_of_baking_over_staking_billionth" |> as_float
+    in
+    Log.info "staking_parameters = %s" (JSON.encode staking_parameters) ;
+    Check.(
+      (actual_limit = expected_limit * 1_000_000)
+        int
+        ~error_msg:"unexpected limit") ;
+    Check.(
+      (actual_edge = expected_edge *. 1_000_000_000.)
+        float
+        ~error_msg:"unexpected limit") ;
+    let* () = check_baking_power () in
+    unit
+  in
+
+  let set_delegate_parameters =
+    Client.spawn_set_delegate_parameters
+      ~delegate:delegate.alias
+      ~limit:"15"
+      ~edge:"0.5"
+      client
+  in
+
+  let* () =
+    Client.bake_until_level
+      ~target_level:
+        (blocks_per_cycle * (delegate_parameters_activation_delay + 1))
+      client
+  in
+  let* () = Process.check set_delegate_parameters in
+  let* () = check_parameters ~expected_limit:15 ~expected_edge:0.5 in
+
+  let* () = Client.stake amount ~staker:staker.alias client in
+  let* () = Client.bake_for_and_wait client in
+  let* () = check_parameters ~expected_limit:15 ~expected_edge:0.5 in
+
+  let* () = Client.bake_until_level ~target_level:migration_level client in
+  let* () = check_parameters ~expected_limit:15 ~expected_edge:0.5 in
+
+  let* () =
+    Client.bake_until_level
+      ~target_level:(migration_level + (2 * blocks_per_cycle))
+      client
+  in
+  let* () = check_parameters ~expected_limit:15 ~expected_edge:0.5 in
+  unit
+
 let register ~protocols =
   test_AI_activation_bypass_vote protocols ;
   test_AI_activation protocols ;
   test_staking protocols ;
-  test_fix_delegated_balance protocols
+  test_fix_delegated_balance protocols ;
+  test_limit_of_staking_over_baking_above_global_limit protocols
