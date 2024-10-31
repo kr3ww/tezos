@@ -24,6 +24,42 @@ pub struct Setup<'a> {
     erc20: Option<H160>,
 }
 
+
+/// Converts a vector of Durations to a vector of f64 seconds.
+fn durations_to_f64(durations: &[Duration]) -> Vec<f64> {
+    durations.iter().map(|d| d.as_secs_f64()).collect()
+}
+
+/// Computes the mean of a vector of f64 values.
+fn mean(data: &[f64]) -> f64 {
+    let sum: f64 = data.iter().sum();
+    sum / data.len() as f64
+}
+
+/// Computes the standard deviation of a vector of f64 values.
+fn stddev(data: &[f64], mean: f64) -> f64 {
+    let variance: f64 =
+        data.iter().map(|value| (value - mean).powi(2)).sum::<f64>() / data.len() as f64;
+    variance.sqrt()
+}
+
+/// Computes the p95 (95th percentile) of a sorted vector of f64 values.
+fn percentile(data: &mut [f64], percentile: f64) -> f64 {
+    data.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    let index = ((percentile / 100.0) * (data.len() as f64)).ceil() as usize - 1;
+    data[index]
+}
+
+/// Calculates mean, standard deviation, and p95 for a vector of Durations.
+fn calculate_statistics(durations: &[Duration]) -> (f64, f64, f64) {
+    let mut data = durations_to_f64(durations);
+    let mean_value = mean(&data);
+    let stddev_value = stddev(&data, mean_value);
+    let p95_value = percentile(&mut data, 95.0);
+    (mean_value, stddev_value, p95_value)
+}
+
+
 impl<'a> Setup<'a> {
     pub fn new(config: &'a Config, client: &'a Client, workers: usize) -> Result<Self> {
         if config.workers().len() < workers {
@@ -106,7 +142,7 @@ impl<'a> Setup<'a> {
                 Box<
                     dyn Future<
                         Output = std::result::Result<
-                            ((TransactionReceipt, Duration), LocalWallet),
+                            ((TransactionReceipt, Duration), LocalWallet, Duration),
                             LocalWallet,
                         >,
                     >,
@@ -120,13 +156,14 @@ impl<'a> Setup<'a> {
                     let size = payload_size;
                     let mut vec: Vec<u8> = Vec::with_capacity(size);
                     vec.resize(size, 1);
+                    let now = Instant::now();
                     let payload = Some(Bytes::from(vec));
                     let receipt = self
                         .client
                         .send(&$worker, Some(to), Some(U256::one()), payload, get_nonce)
                         .await
                         .map_err(|_| $worker.clone())?;
-                    Ok((receipt, $worker))
+                    Ok((receipt, $worker, now.elapsed()))
                 });
                 tasks.push(task);
             };
@@ -136,35 +173,60 @@ impl<'a> Setup<'a> {
             queue_transfer!(worker);
         }
 
-        let mut total_failed = 0;
+        let mut total_failed = 0 as f32;
         let mut total_transfers = 0 as f32;
         let start_time = Instant::now();
         let mut gas_price = None;
         let mut total_latency = Duration::ZERO;
-        let mut total_returned = 0;
+        let mut total_returned = 0 as f32;
+
+           //let mut gas_price = None;
+           let start_time = Instant::now();
+           let mut min_latency = Duration::from_secs(100000);
+           let mut max_latency = Duration::from_secs(0);
+           let mut latency = Duration::from_secs(0);
+           let mut latencies = vec![];
+           let mut failed = false;
+   
 
         while let Some(result) = tasks.next().await {
             let worker = match result {
-                Ok((receipt, worker)) => {
+                Ok((receipt, worker, _elapsed)) => {
                     gas_price = receipt.0.effective_gas_price;
+                    latency = receipt.1;
                     total_latency += receipt.1;
-                    total_returned += 1;
+                    total_returned += 1.;
+                    //latency = elapsed;
+                    failed = false;
                     worker
                 }
                 Err(worker) => {
-                    total_failed += 1;
+                    total_failed += 1.;
+                    failed = true;
                     worker
                 }
             };
             total_transfers += 1.0;
-            let tps = total_transfers / Instant::now().duration_since(start_time).as_secs_f32();
-            let latency = if total_returned == 0 {
-                Duration::ZERO
+     
+            let tps = (total_transfers - total_failed)
+                / Instant::now().duration_since(start_time).as_secs_f32();
+            if !failed {
+                if latency < min_latency {
+                    min_latency = latency;
+                }
+                if max_latency < latency {
+                    max_latency = latency;
+                }
+                latencies.push(latency);
+            }
+            let percent = total_failed / total_transfers * 100.;
+            let (mean, stddev, p95) = if latencies.len() != 0 {
+                calculate_statistics(&latencies)
             } else {
-                total_latency / total_returned
+                (0.0, 0.0, 0.0)
             };
+            print!("\rTPS {tps}\t\tfailed {total_failed}/{total_transfers} total ({percent}%) | tx latency ({latency:?}, max:{max_latency:?}, min:{min_latency:?}, mean:{mean:.2}s, stddev:{stddev:.2}s, p95:{p95:.2}s)\t\t\t");
 
-            print!("\rTPS {tps}\t\tfailed {total_failed}/{total_transfers} total | gas_price: {gas_price:?} | average latency: {latency:?}\t\t\t");
 
             queue_transfer!(worker);
         }
