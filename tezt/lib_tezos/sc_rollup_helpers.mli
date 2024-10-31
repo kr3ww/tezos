@@ -27,6 +27,15 @@
 
 (** Helpers built upon the Sc_rollup_node and Sc_rollup_client *)
 
+(** Product rollup needs a rollup node that will publish commitment 
+    and sub rollups that will produces commitment and give its to the 
+    rollup above *)
+type product_rollup = {
+  rollup : string;
+  rollup_node : Sc_rollup_node.t;
+  sub_rollup_node : Sc_rollup_node.t list;
+}
+
 (** Hooks that handles hashes specific to smart rollups. *)
 val hooks : Tezt.Process.hooks
 
@@ -160,6 +169,25 @@ val setup_rollup :
   Node.t ->
   Client.t ->
   (Sc_rollup_node.t * string) Lwt.t
+
+val setup_product_rollup :
+  kind:string ->
+  ?hooks:Process_hooks.t ->
+  ?alias:string ->
+  ?mode:Sc_rollup_node.mode ->
+  ?boot_sector:string ->
+  ?parameters_ty:string ->
+  ?src:string ->
+  ?operator:string ->
+  ?operators:(Sc_rollup_node.purpose * string) list ->
+  ?data_dir:string ->
+  ?rollup_node_name:string ->
+  ?whitelist:string list ->
+  ?sc_rollup:string ->
+  ?allow_degraded:bool ->
+  Node.t ->
+  Client.t ->
+  product_rollup Lwt.t
 
 val originate_forward_smart_contract :
   ?src:string -> Client.t -> Protocol.t -> string Lwt.t

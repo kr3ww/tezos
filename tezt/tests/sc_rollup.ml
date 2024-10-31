@@ -205,6 +205,11 @@ let test_full_scenario ?supports ?regression ?hooks ~kind ?mode ?boot_sector
       ~riscv_pvm_enable
       protocol
   in
+  let operator =
+    match (operator, operators) with
+    | None, None -> Some Constant.bootstrap1.alias
+    | _ -> operator
+  in
   let* rollup_node, sc_rollup =
     setup_rollup
       ~parameters_ty
@@ -230,6 +235,64 @@ let test_full_scenario ?supports ?regression ?hooks ~kind ?mode ?boot_sector
           Regression.capture
             (Tezos_regression.replace_variables (JSON.as_string value))) ;
   scenario protocol rollup_node sc_rollup tezos_node tezos_client
+
+let test_product_scenario ?supports ?regression ?hooks ~kind ?mode ?boot_sector
+    ?commitment_period ?(parameters_ty = "string") ?challenge_window ?timeout
+    ?rollup_node_name ?whitelist_enable ?whitelist ?operator ?operators
+    ?(uses = fun _protocol -> []) ?rpc_external ?allow_degraded
+    ?kernel_debug_log {variant; tags; description} scenario =
+  register_test
+    ~kind
+    ?supports
+    ?regression
+    ~__FILE__
+    ~tags
+    ~uses:(fun protocol -> Constant.octez_smart_rollup_node :: uses protocol)
+    ~title:(format_title_scenario kind {variant; tags; description})
+  @@ fun protocol ->
+  let riscv_pvm_enable = kind = "riscv" in
+  let* tezos_node, tezos_client =
+    setup_l1
+      ?rpc_external
+      ?commitment_period
+      ?challenge_window
+      ?timeout
+      ?whitelist_enable
+      ~riscv_pvm_enable
+      protocol
+  in
+  let operator =
+    match (operator, operators, mode) with
+    | None, None, Some Sc_rollup_node.Operator | None, None, None ->
+        Some Constant.bootstrap1.alias
+    | _ -> operator
+  in
+  let* product_rollup =
+    setup_product_rollup
+      ~parameters_ty
+      ~kind
+      ?hooks
+      ?mode
+      ?boot_sector
+      ?rollup_node_name
+      ?whitelist
+      ?operator
+      ?operators
+      ?allow_degraded
+      tezos_node
+      tezos_client
+  in
+  if
+    Option.value ~default:false regression
+    && Option.value ~default:false kernel_debug_log
+  then
+    Sc_rollup_node.on_event
+      product_rollup.rollup_node
+      (fun Sc_rollup_node.{name; value; _} ->
+        if name = "kernel_debug.v0" then
+          Regression.capture
+            (Tezos_regression.replace_variables (JSON.as_string value))) ;
+  scenario protocol product_rollup tezos_node tezos_client
 
 (*
 
@@ -337,6 +400,48 @@ let test_rollup_node_running ?mode ?sub_rollup ~kind =
     ?mode
     ?sub_rollup
   @@ fun _protocol rollup_node sc_rollup _tezos_node _tezos_client ->
+  let* () = Sc_rollup_node.run rollup_node sc_rollup [] in
+  let* sc_rollup_from_rpc =
+    Sc_rollup_node.RPC.call ~rpc_hooks rollup_node
+    @@ Sc_rollup_rpc.get_global_smart_rollup_address ()
+  in
+  if sc_rollup_from_rpc <> sc_rollup then
+    failwith
+      (Printf.sprintf
+         "Expecting %s, got %s when we query the sc rollup node RPC address"
+         sc_rollup
+         sc_rollup_from_rpc)
+  else
+    let metrics_addr, metrics_port = Sc_rollup_node.metrics rollup_node in
+    let url =
+      "http://" ^ metrics_addr ^ ":" ^ string_of_int metrics_port ^ "/metrics"
+    in
+    let*! metrics = Curl.get_raw url in
+    let regexp = Str.regexp "\\(# *HELP.*\n.*# *TYPE.*\n.*\\)+" in
+    if not (Str.string_match regexp metrics 0) then
+      Test.fail "Unable to read metrics"
+    else unit
+
+let test_product_rollup_running ~kind =
+  test_product_scenario
+    {
+      variant = None;
+      tags = ["running"; kind];
+      description = "the smart contract rollup node runs on correct address";
+    }
+    ~kind
+  @@ fun _protocol product_rollup _tezos_node _tezos_client ->
+  (* Start sub rollup node *)
+  let* () =
+    List.fold_left
+      (fun acc sub_rollup_node ->
+        let* () = acc in
+        Sc_rollup_node.run sub_rollup_node product_rollup.rollup [])
+      Lwt.return_unit
+      product_rollup.sub_rollup_node
+  in
+  let sc_rollup = product_rollup.rollup in
+  let rollup_node = product_rollup.rollup_node in
   let* () = Sc_rollup_node.run rollup_node sc_rollup [] in
   let* sc_rollup_from_rpc =
     Sc_rollup_node.RPC.call ~rpc_hooks rollup_node
@@ -6660,9 +6765,7 @@ let register_protocol_independent () =
     test_rollup_node_advances_pvm_state protocols ~kind ~internal:false ;
     test_rollup_node_advances_pvm_state protocols ~kind ~internal:true
   in
-  let product_test kind =
-    test_rollup_node_running ~mode:Observer ~sub_rollup:0 ~kind protocols
-  in
+  let product_test kind = test_product_rollup_running ~kind protocols in
   product_test "wasm_wasm" ;
   with_kind "wasm_2_0_0" ;
   with_kind "arith" ;

@@ -25,6 +25,12 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+type product_rollup = {
+  rollup : string;
+  rollup_node : Sc_rollup_node.t;
+  sub_rollup_node : Sc_rollup_node.t list;
+}
+
 (** Helpers built upon the Sc_rollup_node and Sc_rollup_client *)
 
 (*
@@ -339,6 +345,68 @@ let setup_rollup ~kind ?hooks ?alias ?(mode = Sc_rollup_node.Operator)
       ?allow_degraded
   in
   return (sc_rollup_node, sc_rollup)
+
+let setup_product_rollup ~kind ?hooks ?alias ?(mode = Sc_rollup_node.Operator)
+    ?boot_sector ?(parameters_ty = "string") ?(src = Constant.bootstrap1.alias)
+    ?operator ?operators ?data_dir ?rollup_node_name ?whitelist ?sc_rollup
+    ?allow_degraded tezos_node tezos_client =
+  let* sc_rollup =
+    match sc_rollup with
+    | Some sc_rollup ->
+        let* () = Client.bake_for_and_wait tezos_client in
+        return sc_rollup
+    | None ->
+        originate_sc_rollup
+          ?hooks
+          ~kind
+          ?boot_sector
+          ~parameters_ty
+          ?alias
+          ?whitelist
+          ~src
+          tezos_client
+  in
+  let sub_sr_node_0 =
+    Sc_rollup_node.create
+      Observer
+      tezos_node
+      ?data_dir
+      ~base_dir:(Client.base_dir tezos_client)
+      ?default_operator:operator
+      ~sub_rollup:0
+      ?operators
+      ?name:rollup_node_name
+      ?allow_degraded
+  in
+  let sub_sr_node_1 =
+    Sc_rollup_node.create
+      Observer
+      tezos_node
+      ?data_dir
+      ~base_dir:(Client.base_dir tezos_client)
+      ?default_operator:operator
+      ~sub_rollup:0
+      ?operators
+      ?name:rollup_node_name
+      ?allow_degraded
+  in
+  let sc_rollup_node =
+    Sc_rollup_node.create
+      mode
+      tezos_node
+      ?data_dir
+      ~base_dir:(Client.base_dir tezos_client)
+      ?default_operator:operator
+      ?operators
+      ?name:rollup_node_name
+      ?allow_degraded
+  in
+  return
+    {
+      rollup = sc_rollup;
+      rollup_node = sc_rollup_node;
+      sub_rollup_node = [sub_sr_node_0; sub_sr_node_1];
+    }
 
 let originate_forward_smart_contract ?(src = Constant.bootstrap1.alias) client
     protocol =
