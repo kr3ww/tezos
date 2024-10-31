@@ -971,8 +971,7 @@ module Consensus = struct
               (fun (consensus_key : Signature.Public_key.t) ->
                 match consensus_key with
                 | Bls key -> return key
-                (* TODO : make an error Non_Bls_key_in_aggregate *)
-                | _ -> tzfail Validate_errors.Consensus.Aggregate_disabled)
+                | _ -> tzfail Validate_errors.Consensus.Non_BLS_key_in_aggregate)
               consensus_keys
           in
           (* BLS signature check *)

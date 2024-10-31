@@ -81,6 +81,7 @@ module Consensus : sig
       }
     | Aggregate_disabled
     | Aggregate_in_mempool
+    | Non_BLS_key_in_aggregate
 end
 
 (** Errors that may arise while validating a voting operation. *)

@@ -123,6 +123,7 @@ module Consensus = struct
     | Consensus_operation_not_allowed
     | Aggregate_disabled
     | Aggregate_in_mempool
+    | Non_BLS_key_in_aggregate
 
   let () =
     register_error_kind
@@ -367,7 +368,19 @@ module Consensus = struct
       ~pp:(fun ppf () -> Format.fprintf ppf "Aggregate operations are disabled")
       Data_encoding.empty
       (function Aggregate_disabled -> Some () | _ -> None)
-      (fun () -> Aggregate_disabled)
+      (fun () -> Aggregate_disabled) ;
+    register_error_kind
+      `Permanent
+      ~id:"validate.non_bls_key_in_aggregate"
+      ~title:"Non BLS public key in aggregate"
+      ~description:"Aggregate committee member must have a BLS consensus key"
+      ~pp:(fun ppf () ->
+        Format.fprintf
+          ppf
+          "Aggregate committee member must have a BLS consensus key")
+      Data_encoding.empty
+      (function Non_BLS_key_in_aggregate -> Some () | _ -> None)
+      (fun () -> Non_BLS_key_in_aggregate)
 end
 
 module Voting = struct
