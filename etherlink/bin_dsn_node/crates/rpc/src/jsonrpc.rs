@@ -137,7 +137,10 @@ async fn handle_jsonrpc_request_inner<
     //jsonrpc_req_id.map(|id| jsonrpsee_types::Response::new(jsonrpc_payload, id.into()))
     match jsonrpc_req_id {
         Some(id) => Some(jsonrpsee_types::Response::new(jsonrpc_payload, id.into())),
-        None => Some(jsonrpsee_types::Response::new(jsonrpc_payload, jsonrpsee_types::Id::Null))
+        None => Some(jsonrpsee_types::Response::new(
+            jsonrpc_payload,
+            jsonrpsee_types::Id::Null,
+        )),
     }
 }
 

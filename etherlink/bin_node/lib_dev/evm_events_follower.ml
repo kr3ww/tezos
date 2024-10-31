@@ -101,10 +101,10 @@ let on_new_head
         let level_expected = Int32.succ last_known_l1_block in
         if Int32.equal rollup_block_lvl level_expected then `Process
         else if Compare.Int32.(rollup_block_lvl < level_expected) then `Ignore
-        else
-          `Exit
+        else `Ignore
+          (*`Exit
             (Node_error.Out_of_sync
-               {level_received = rollup_block_lvl; level_expected})
+               {level_received = rollup_block_lvl; level_expected})*)
   in
 
   match needs_processing with
