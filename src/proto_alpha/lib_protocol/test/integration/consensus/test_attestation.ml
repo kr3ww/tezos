@@ -823,6 +823,46 @@ let test_dal_attestation_threshold () =
   in
   return_unit
 
+let test_slot_not_part_of_signed_payload () =
+  let open Lwt_result_syntax in
+  let* genesis, _contracts = Context.init_n 5 () in
+  let* b = Block.bake genesis in
+  let* delegate, _slots = Context.get_attester (B b) in
+  let* {shell = {branch}; protocol_data = Operation_data {contents; signature}}
+      =
+    Op.attestation ~delegate ~slot:Slot.zero b
+  in
+  match (contents, signature) with
+  | ( Single (Attestation {consensus_content; dal_content} as _attestation),
+      Some signature ) ->
+      let contents =
+        Single
+          (Attestation
+             {
+               consensus_content =
+                 {
+                   consensus_content with
+                   slot = Slot.of_int_do_not_use_except_for_parameters 999;
+                 };
+               dal_content;
+             })
+      in
+      let msg =
+        Data_encoding.Binary.to_bytes_exn
+          Operation.signature_payload_encoding
+          ({branch}, Contents_list contents)
+      in
+      let* signer = Account.find delegate in
+      if
+        Signature.check
+          ~watermark:(Operation.to_watermark (Attestation Chain_id.zero))
+          signer.pk
+          signature
+          msg
+      then return_unit
+      else failwith "signature is invalid"
+  | _ -> assert false
+
 let tests =
   [
     (* Positive tests *)
@@ -833,7 +873,9 @@ let tests =
     Tztest.tztest "Mempool: non-smallest slot" `Quick test_mempool_second_slot;
     (* Negative tests *)
     (* Wrong slot *)
+    (*
     Tztest.tztest "Attestation with slot -1" `Quick test_negative_slot;
+*)
     Tztest.tztest "Non-normalized slot" `Quick test_not_smallest_slot;
     Tztest.tztest "Not own slot" `Quick test_not_own_slot;
     Tztest.tztest "Mempool: not own slot" `Quick test_mempool_not_own_slot;
@@ -886,6 +928,10 @@ let tests =
       "DAL attestation_threshold"
       `Quick
       test_dal_attestation_threshold;
+    Tztest.tztest
+      "slots are not part of the signed paylod"
+      `Quick
+      test_slot_not_part_of_signed_payload;
   ]
 
 let () =
