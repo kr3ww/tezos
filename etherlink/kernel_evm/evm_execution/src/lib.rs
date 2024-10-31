@@ -301,20 +301,14 @@ where
     {
         let (result, base_call_type) = if let Some(address) = address {
             (
-                handler.call_contract(
-                    caller,
-                    address,
-                    Some(value),
-                    call_data,
-                    gas_limit,
-                    false,
-                ),
+                handler
+                    .call_contract(caller, address, value, call_data, gas_limit, false),
                 "CALL",
             )
         } else {
             // This is a create-contract transaction
             (
-                handler.create_contract(caller, Some(value), call_data, gas_limit),
+                handler.create_contract(caller, value, call_data, gas_limit),
                 "CREATE",
             )
         };

@@ -96,7 +96,7 @@ pub trait PrecompileSet<Host: Runtime> {
         input: &[u8],
         context: &Context,
         is_static: bool,
-        transfer: Option<Transfer>,
+        transfer: Transfer,
     ) -> Option<Result<PrecompileOutcome, EthereumError>>;
 
     /// Check if there is a precompiled contract at the given address.
@@ -114,7 +114,7 @@ impl<Host: Runtime> PrecompileSet<Host> for PrecompileBTreeMap<Host> {
         input: &[u8],
         context: &Context,
         is_static: bool,
-        transfer: Option<Transfer>,
+        transfer: Transfer,
     ) -> Option<Result<PrecompileOutcome, EthereumError>>
     where
         Host: Runtime,
@@ -322,7 +322,7 @@ mod test_helpers {
     pub fn execute_precompiled(
         address: H160,
         input: &[u8],
-        transfer: Option<Transfer>,
+        transfer: Transfer,
         gas_limit: Option<u64>,
         is_static: bool,
     ) -> Result<ExecutionOutcome, EthereumError> {
@@ -347,12 +347,12 @@ mod test_helpers {
 
         set_ticketer(&mut mock_runtime, DUMMY_TICKETER);
 
-        if let Some(Transfer { source, value, .. }) = transfer {
+        if transfer.value != U256::zero() {
             set_balance(
                 &mut mock_runtime,
                 &mut evm_account_storage,
-                &source,
-                value
+                &transfer.source,
+                transfer.value
                     + gas_limit
                         .map(U256::from)
                         .unwrap_or_default()
@@ -373,12 +373,10 @@ mod test_helpers {
             None,
         );
 
-        let value = transfer.map(|t| t.value);
-
         handler.call_contract(
             caller,
             address,
-            value,
+            transfer.value,
             input.to_vec(),
             gas_limit,
             is_static,

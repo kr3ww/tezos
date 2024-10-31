@@ -1166,7 +1166,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
     pub(crate) fn execute_call(
         &mut self,
         address: H160,
-        transfer: Option<Transfer>,
+        transfer: Transfer,
         input: Vec<u8>,
         transaction_context: TransactionContext,
     ) -> Result<CreateOutcome, EthereumError> {
@@ -1179,7 +1179,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
             stack_depth
         );
 
-        if let Some(ref transfer) = transfer {
+        if transfer.value != U256::zero() {
             match self.execute_transfer(
                 transfer.source,
                 transfer.target,
@@ -1191,6 +1191,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
                 TransferExitReason::Returned => (), // Otherwise result is ok and we do nothing and continue
             }
         }
+
         #[cfg(feature = "benchmark-opcodes")]
         benchmarks::start_precompile_section(self.host, address, &input);
 
@@ -1247,7 +1248,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
         &mut self,
         caller: H160,
         callee: H160,
-        value: Option<U256>,
+        value: U256,
         input: Vec<u8>,
         gas_limit: Option<u64>,
         is_static: bool,
@@ -1277,13 +1278,13 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
 
         let result = self.execute_call(
             callee,
-            value.map(|value| Transfer {
+            Transfer {
                 source: caller,
                 target: callee,
                 value,
-            }),
+            },
             input,
-            TransactionContext::new(caller, callee, value.unwrap_or_default()),
+            TransactionContext::new(caller, callee, value),
         );
 
         self.end_initial_transaction(result)
@@ -1293,7 +1294,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
     pub fn create_contract(
         &mut self,
         caller: H160,
-        value: Option<U256>,
+        value: U256,
         input: Vec<u8>,
         gas_limit: Option<u64>,
     ) -> Result<ExecutionOutcome, EthereumError> {
@@ -1323,8 +1324,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
             )));
         }
 
-        let result =
-            self.execute_create(caller, value.unwrap_or_default(), input, address);
+        let result = self.execute_create(caller, value, input, address);
 
         self.end_initial_transaction(result)
     }
@@ -2520,7 +2520,14 @@ impl<'a, Host: Runtime> Handler for EvmHandler<'a, Host> {
                 let gas_before = self.gas_used();
                 let result = self.execute_call(
                     code_address,
-                    transfer,
+                    match transfer {
+                        Some(transfer) => transfer,
+                        None => Transfer {
+                            source: transaction_context.context.caller,
+                            target: transaction_context.context.address,
+                            value: U256::zero(),
+                        },
+                    },
                     input.clone(),
                     transaction_context,
                 );
@@ -2886,7 +2893,11 @@ mod test {
         let address = H160::from_low_u64_be(213_u64);
         let input = vec![0_u8];
         let transaction_context = TransactionContext::new(caller, address, U256::zero());
-        let transfer: Option<Transfer> = None;
+        let transfer = Transfer {
+            source: caller,
+            target: address,
+            value: U256::zero(),
+        };
         let code: Vec<u8> = vec![
             Opcode::ORIGIN.as_u8(), // Push the 32(!) byte origin on to stack (this is "the value")
             Opcode::PUSH1.as_u8(), // Push a zero valued word onto stack (this is "the address")
@@ -2948,7 +2959,11 @@ mod test {
         let address = H160::from_low_u64_be(213_u64);
         let input = vec![0_u8];
         let transaction_context = TransactionContext::new(caller, address, U256::zero());
-        let transfer: Option<Transfer> = None;
+        let transfer = Transfer {
+            source: caller,
+            target: address,
+            value: U256::zero(),
+        };
         let code: Vec<u8> = vec![
             Opcode::PUSH32.as_u8(), // Push a 32 byte word onto stack (this is "the value")
             0xFF_u8,
@@ -3045,7 +3060,11 @@ mod test {
 
         let address = H160::from_low_u64_be(118);
         let transaction_context = TransactionContext::new(caller, address, U256::zero());
-        let transfer: Option<Transfer> = None;
+        let transfer = Transfer {
+            source: caller,
+            target: address,
+            value: U256::zero(),
+        };
         let code: Vec<u8> = vec![
             // get input data, subtract one and prepare as argument to nested call
             Opcode::PUSH1.as_u8(),
