@@ -309,7 +309,7 @@ let get_contracts (module P : Sigs.PROTOCOL) ?dump_contracts context
         in
         try
           let address = P.Contract.contract_address contract in
-          let* balance = P.Contract.balance ctxt contract in
+          let* _, balance = P.Contract.balance ctxt contract in
           let* frozen_bonds = P.Contract.frozen_bonds ctxt contract in
           let* staked_balance_opt =
             P.Contract.get_staked_balance ctxt contract

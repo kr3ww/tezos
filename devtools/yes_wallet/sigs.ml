@@ -95,7 +95,7 @@ module type PROTOCOL = sig
 
     val fold : context -> init:'a -> f:('a -> contract -> 'a Lwt.t) -> 'a Lwt.t
 
-    val balance : context -> contract -> Tez.t tzresult Lwt.t
+    val balance : context -> contract -> (context * Tez.t) tzresult Lwt.t
 
     val frozen_bonds : context -> contract -> Tez.t tzresult Lwt.t
 

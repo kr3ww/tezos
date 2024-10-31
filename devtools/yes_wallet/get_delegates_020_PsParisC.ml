@@ -57,7 +57,10 @@ module Get_delegates = struct
       let* l = list context in
       Lwt_list.fold_left_s f init l
 
-    let balance ctxt t = get_balance ctxt t |> Lwt.map Environment.wrap_tzresult
+    let balance ctxt t =
+      let open Lwt_result_syntax in
+      let* balance = get_balance ctxt t |> Lwt.map Environment.wrap_tzresult in
+      return (ctxt, balance)
 
     let frozen_bonds ctxt t =
       get_frozen_bonds ctxt t |> Lwt.map Environment.wrap_tzresult
