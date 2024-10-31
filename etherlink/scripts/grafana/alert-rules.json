@@ -410,7 +410,193 @@
           "notification_settings": {
             "receiver": "${receiver}"
           }
-        }
+        },
+        {
+         "uid": "be1n66re1rv9cd",
+         "title": "Missing cements",
+         "condition": "Condition",
+         "data": [
+           {
+             "refId": "lcc",
+             "relativeTimeRange": {
+               "from": 600,
+               "to": 0
+             },
+             "datasourceUid": "${datasourceUid}",
+             "model": {
+               "editorMode": "code",
+               "expr": "octez_sc_rollup_node_lcc_level_l1{instance=\"${instance}\"}",
+               "instant": true,
+               "intervalMs": 1000,
+               "legendFormat": "__auto",
+               "maxDataPoints": 43200,
+               "range": false,
+               "refId": "lcc"
+             }
+           },
+           {
+             "refId": "lpc",
+             "relativeTimeRange": {
+               "from": 600,
+               "to": 0
+             },
+             "datasourceUid": "${datasourceUid}",
+             "model": {
+               "datasource": {
+                 "type": "prometheus",
+                 "uid": "${datasourceUid}"
+               },
+               "editorMode": "code",
+               "expr": "octez_sc_rollup_node_lpc_level_l1{instance=\"${instance}\"}",
+               "instant": true,
+               "intervalMs": 1000,
+               "legendFormat": "__auto",
+               "maxDataPoints": 43200,
+               "range": false,
+               "refId": "lpc"
+             }
+           },
+           {
+             "refId": "window",
+             "relativeTimeRange": {
+               "from": 600,
+               "to": 0
+             },
+             "datasourceUid": "${datasourceUid}",
+             "model": {
+               "datasource": {
+                 "type": "prometheus",
+                 "uid": "${datasourceUid}"
+               },
+               "editorMode": "code",
+               "expr": "octez_sc_rollup_node_challenge_window{instance=\"${instance}\"}",
+               "instant": true,
+               "intervalMs": 1000,
+               "legendFormat": "__auto",
+               "maxDataPoints": 43200,
+               "range": false,
+               "refId": "window"
+             }
+           },
+           {
+             "refId": "period",
+             "relativeTimeRange": {
+               "from": 600,
+               "to": 0
+             },
+             "datasourceUid": "${datasourceUid}",
+             "model": {
+               "datasource": {
+                 "type": "prometheus",
+                 "uid": "${datasourceUid}"
+               },
+               "editorMode": "code",
+               "exemplar": false,
+               "expr": "octez_sc_rollup_node_commitment_period{instance=\"${instance}\"}",
+               "format": "time_series",
+               "instant": true,
+               "intervalMs": 1000,
+               "legendFormat": "__auto",
+               "maxDataPoints": 43200,
+               "range": false,
+               "refId": "period"
+             }
+           },
+           {
+             "refId": "missing",
+             "relativeTimeRange": {
+               "from": 600,
+               "to": 0
+             },
+             "datasourceUid": "__expr__",
+             "model": {
+               "conditions": [
+                 {
+                   "evaluator": {
+                     "params": [
+                       0,
+                       0
+                     ],
+                     "type": "gt"
+                   },
+                   "operator": {
+                     "type": "and"
+                   },
+                   "query": {
+                     "params": []
+                   },
+                   "reducer": {
+                     "params": [],
+                     "type": "avg"
+                   },
+                   "type": "query"
+                 }
+               ],
+               "datasource": {
+                 "name": "Expression",
+                 "type": "__expr__",
+                 "uid": "__expr__"
+               },
+               "expression": "floor(($lpc - $lcc - $window) / $period)",
+               "intervalMs": 1000,
+               "maxDataPoints": 43200,
+               "refId": "missing",
+               "type": "math"
+             }
+           },
+           {
+             "refId": "Condition",
+             "relativeTimeRange": {
+               "from": 0,
+               "to": 0
+             },
+             "datasourceUid": "__expr__",
+             "model": {
+               "conditions": [
+                 {
+                   "evaluator": {
+                     "params": [
+                       0,
+                       0
+                     ],
+                     "type": "gt"
+                   },
+                   "operator": {
+                     "type": "and"
+                   },
+                   "query": {
+                     "params": []
+                   },
+                   "reducer": {
+                     "params": [],
+                     "type": "avg"
+                   },
+                   "type": "query"
+                 }
+               ],
+               "datasource": {
+                 "name": "Expression",
+                 "type": "__expr__",
+                 "uid": "__expr__"
+               },
+               "expression": "missing",
+               "intervalMs": 1000,
+               "maxDataPoints": 43200,
+               "refId": "Condition",
+               "type": "threshold"
+             }
+           }
+         ],
+         "noDataState": "NoData",
+         "execErrState": "Error",
+         "for": "0s",
+         "annotations": {},
+         "labels": {},
+         "isPaused": false,
+         "notification_settings": {
+           "receiver": "${receiver}"
+         }
+       }       
       ]
     }
   ]
