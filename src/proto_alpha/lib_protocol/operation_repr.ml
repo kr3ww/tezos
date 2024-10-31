@@ -1183,18 +1183,6 @@ module Encoding = struct
                        ]))
                (varopt "signature" Signature.encoding)))
 
-  let consensus_aggregate_encoding =
-    let open Data_encoding in
-    conv
-      (fun ({level; round; block_payload_hash} : consensus_aggregate_content) ->
-        (level, round, block_payload_hash))
-      (fun (level, round, block_payload_hash) : consensus_aggregate_content ->
-        {level; round; block_payload_hash})
-      (obj3
-         (req "level" Raw_level_repr.encoding)
-         (req "round" Round_repr.encoding)
-         (req "block_payload_hash" Block_payload_hash.encoding))
-
   let attestation_aggregate_encoding =
     obj2
       (req "proposal" consensus_aggregate_encoding)
@@ -1204,14 +1192,16 @@ module Encoding = struct
 
   let attestation_aggregate_encoding_proj
       (Attestation_aggregate {proposal; committee}) =
-    ( proposal,
+    ( (proposal.level, proposal.round, proposal.block_payload_hash),
       (List.map (fun (slot, dal_content) ->
            ( slot,
              Option.bind dal_content (fun dal_content ->
                  Some dal_content.attestation) )))
         committee )
 
-  let attestation_aggregate_encoding_inj (proposal, committee) =
+  let attestation_aggregate_encoding_inj
+      ((level, round, block_payload_hash), committee) =
+    let proposal = {level; round; block_payload_hash} in
     let committee =
       List.map
         (fun (slot, dal_attestation_opt) ->
