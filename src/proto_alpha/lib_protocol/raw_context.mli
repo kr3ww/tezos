@@ -157,18 +157,6 @@ val get_collected_fees : t -> Tez_repr.t
     the block. *)
 val consume_gas_limit_in_block : t -> 'a Gas_limit_repr.Arith.t -> t tzresult
 
-val set_gas_limit : t -> 'a Gas_limit_repr.Arith.t -> t
-
-val set_gas_unlimited : t -> t
-
-val gas_level : t -> Gas_limit_repr.t
-
-val gas_consumed : since:t -> until:t -> Gas_limit_repr.Arith.fp
-
-val remaining_operation_gas : t -> Gas_limit_repr.Arith.fp
-
-val update_remaining_operation_gas : t -> Gas_limit_repr.Arith.fp -> t
-
 val block_gas_level : t -> Gas_limit_repr.Arith.fp
 
 val update_remaining_block_gas : t -> Gas_limit_repr.Arith.fp -> t
