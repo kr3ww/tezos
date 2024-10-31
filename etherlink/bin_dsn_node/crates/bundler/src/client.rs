@@ -30,7 +30,7 @@ fn assert_all_elements_distinct<T: Eq + std::hash::Hash>(vec: &Vec<T>) {
 }
 
 
-const MAX_BATCH_SIZE : usize = 50;
+const MAX_BATCH_SIZE : usize = 70;
 
 //#[derive(Clone)]
 pub struct BundlerClient {
@@ -73,12 +73,12 @@ impl BundlerClient {
    
         tokio::spawn(async move {
             let mut batch: Vec<(Vec<u8>, tokio::sync::oneshot::Sender<[u8; 32]>)> = Vec::new();
-            let mut interval = tokio::time::interval(Duration::from_millis(300));
+            let mut interval = tokio::time::interval(Duration::from_millis(100));
             loop {
                 // select with either duration ended (and then broadcast result), or push data to pending vector
                 tokio::select! {
                     _ = interval.tick() => {
-                        if !batch.is_empty() {
+                        if batch.len() >= MAX_BATCH_SIZE || batch.len() == 1 {
                             println!("Batch size: {:?}", batch.len());
 
                             let mut unique_elements = HashSet::new();
@@ -133,7 +133,7 @@ impl BundlerClient {
                         let tx: Vec<u8> = transaction.0.clone();
                         println!("Pushing tx: {:?}", ethers::types::Transaction::decode(&Rlp::new(&tx)));
                         batch.push(transaction);
-                        if batch.len() >= MAX_BATCH_SIZE {
+                        /*if batch.len() >= MAX_BATCH_SIZE || batch.len() == 1 {
                             let mut unique_elements = HashSet::new();
                             let mut batch_content = Vec::new();
                             let mut remaining_batch = Vec::new();
@@ -178,7 +178,7 @@ impl BundlerClient {
                                     println!("Failed to bundle transactions");
                                 }
                             });
-                        }
+                        }*/
 
                     }
                 }

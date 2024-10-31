@@ -21,7 +21,7 @@ use std::time::Duration;
 use crate::config::Config;
 
 const DEFAULT_POLL_INTERVAL: Duration = Duration::from_millis(250);
-const DEFAULT_CONFIRMATIONS: usize = 0;
+const DEFAULT_CONFIRMATIONS: usize = 1;
 
 /// Client for etherlink RPCs
 #[derive(Debug)]
@@ -34,7 +34,7 @@ pub struct Client {
 impl Client {
     pub async fn new(config: &Config) -> Result<Self> {
         let provider: Provider<RetryClient<Http>> =
-            Provider::<RetryClient<Http>>::new_client(config.endpoint(), 4, 1)?
+            Provider::<RetryClient<Http>>::new_client(config.endpoint(), 5000, 1)?
                 .interval(DEFAULT_POLL_INTERVAL);
 
         let chain_id = provider.get_chainid().await?.as_u64();
@@ -191,7 +191,6 @@ impl Client {
             .await?
             .confirmations(DEFAULT_CONFIRMATIONS)
             .await?;
-   
 
         receipt.ok_or_else(|| anyhow::anyhow!("failed to gather receipt"))
     }

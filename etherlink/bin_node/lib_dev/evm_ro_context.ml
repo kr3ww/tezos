@@ -224,9 +224,10 @@ struct
           let rd = Random.int64 Int64.max_int in
           let*! () = Lwt_io.printf "Messages2-%Ld: %s\n@." rd formatted_messages in
 
+          let _ = Ctxt.keep_alive in
           let*! response =
             call_service
-              ~keep_alive:Ctxt.keep_alive
+              ~keep_alive:true
               ~base:evm_node_endpoint
               (Services.dispatch_service ~path:Resto.Path.root)
               ()

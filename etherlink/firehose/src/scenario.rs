@@ -8,8 +8,8 @@ use anyhow::Result;
 use ethers::prelude::*;
 use futures::stream::FuturesUnordered;
 use futures::StreamExt;
-use tokio::time::Instant;
 use tokio::time::Duration;
+use tokio::time::Instant;
 
 use std::future::Future;
 use std::pin::Pin;
@@ -17,7 +17,6 @@ use std::pin::Pin;
 use crate::client::Client;
 use crate::config::Config;
 use crate::contracts::ERC20;
-
 
 /// Converts a vector of Durations to a vector of f64 seconds.
 fn durations_to_f64(durations: &[Duration]) -> Vec<f64> {
@@ -32,7 +31,8 @@ fn mean(data: &[f64]) -> f64 {
 
 /// Computes the standard deviation of a vector of f64 values.
 fn stddev(data: &[f64], mean: f64) -> f64 {
-    let variance: f64 = data.iter().map(|value| (value - mean).powi(2)).sum::<f64>() / data.len() as f64;
+    let variance: f64 =
+        data.iter().map(|value| (value - mean).powi(2)).sum::<f64>() / data.len() as f64;
     variance.sqrt()
 }
 
@@ -160,7 +160,7 @@ impl<'a> Setup<'a> {
                         .client
                         .send(&$worker, Some(to), Some(U256::one()), payload, get_nonce)
                         .await
-                        .map_err(|e| { println!("err: {e:?}"); $worker.clone() })?;
+                        .map_err(|e| {println!("{e:?}"); $worker.clone()})?;
                     Ok((receipt, $worker, now.elapsed()))
                 });
                 tasks.push(task);
@@ -179,31 +179,40 @@ impl<'a> Setup<'a> {
         let mut max_latency = Duration::from_secs(0);
         let mut latency = Duration::from_secs(0);
         let mut latencies = vec![];
+        let mut failed = false;
 
         while let Some(result) = tasks.next().await {
             let worker = match result {
                 Ok((receipt, worker, elapsed)) => {
                     //gas_price = receipt.effective_gas_price;
                     latency = elapsed;
+                    failed = false;
                     worker
                 }
                 Err(worker) => {
                     total_failed += 1.0;
+                    failed = true;
                     worker
                 }
             };
             total_transfers += 1.0;
-            let tps = (total_transfers-total_failed) / Instant::now().duration_since(start_time).as_secs_f32();
-
-            if latency < min_latency {
-                min_latency = latency;
+            let tps = (total_transfers - total_failed)
+                / Instant::now().duration_since(start_time).as_secs_f32();
+            if !failed {
+                if latency < min_latency {
+                    min_latency = latency;
+                }
+                if max_latency < latency {
+                    max_latency = latency;
+                }
+                latencies.push(latency);
             }
-            if max_latency < latency {
-                max_latency = latency;
-            }
-            latencies.push(latency);
-            let percent = total_failed/total_transfers * 100.;
-            let (mean, stddev, p95) = calculate_statistics(&latencies);
+            let percent = total_failed / total_transfers * 100.;
+            let (mean, stddev, p95) = if latencies.len() != 0 {
+                calculate_statistics(&latencies)
+            } else {
+                (0.0, 0.0, 0.0)
+            };
             print!("\rTPS {tps}\t\tfailed {total_failed}/{total_transfers} total ({percent}%) | tx latency ({latency:?}, max:{max_latency:?}, min:{min_latency:?}, mean:{mean:.2}s, stddev:{stddev:.2}s, p95:{p95:.2}s)\t\t\t");
 
             queue_transfer!(worker);

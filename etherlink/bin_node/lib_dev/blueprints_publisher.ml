@@ -153,7 +153,7 @@ module Worker = struct
     in
     match rollup_is_lagging_behind self with
     | No_lag | Needs_republish -> return_unit
-    | Needs_lock -> Tx_pool.lock_transactions ()
+    | Needs_lock -> (let*! ()=Lwt_io.printf "locking tx pool\n@." in Tx_pool.lock_transactions ())
 
   let catch_up worker =
     let open Lwt_result_syntax in
@@ -295,7 +295,7 @@ module Handlers = struct
             Worker.decrement_cooldown self ;
             (* If there is no lag or the worker just needs to republish we
                unlock the transaction pool in case it was locked. *)
-            Tx_pool.unlock_transactions ())
+  let*! () = Lwt_io.printf "unlocking tx pool\n@." in Tx_pool.unlock_transactions ())
 
   let on_completion (type a err) _self (_r : (a, err) Request.t) (_res : a) _st
       =

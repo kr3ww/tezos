@@ -76,6 +76,7 @@ let produce_block ~sequencer_key ~cctxt ~smart_rollup_address preblock =
         } =
     preblock
   in
+  let start = Unix.gettimeofday () in
   let n = List.length transactions + List.length delayed_transactions in
   let transactions =
     List.map Threshold_encryption_types.Transaction.to_string transactions
@@ -112,6 +113,7 @@ let produce_block ~sequencer_key ~cctxt ~smart_rollup_address preblock =
       hashes
   in
   let* () = Tx_pool.clear_popped_transactions () in
+  let*! () = Lwt_io.printf "produce_block %f s" (Unix.gettimeofday () -. start) in
   return n
 
 module Handlers = struct

@@ -17,6 +17,19 @@ impl Serialize for HexString {
     }
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct HexString2(pub Vec<u8>);
+
+impl Serialize for HexString2 {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        let hex = format!("[hi]");
+        serializer.serialize_str(&hex)
+    }
+}
+
 impl<'de> Deserialize<'de> for HexString {
     fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
     where

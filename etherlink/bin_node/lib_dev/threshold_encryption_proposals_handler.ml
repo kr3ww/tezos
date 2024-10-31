@@ -175,7 +175,7 @@ let take_delayed_transactions maximum_number_of_chunks =
   in
   return (delayed_transactions, remaining_cumulative_size)
 
-let should_submit_proposal (state : Types.state) timestamp =
+let _should_submit_proposal (state : Types.state) timestamp =
   match (state.time_between_blocks, state.last_proposed_timestamp) with
   | Nothing, _ | _, None -> true
   | Time_between_blocks time_between_blocks, Some last_proposal_timestamp ->
@@ -202,7 +202,6 @@ let produce_proposal ~(head_info : Evm_context.head) ~transactions
 
 let submit_proposal (state : Types.state) timestamp =
   let open Lwt_result_syntax in
-  let now = Sys.time () in
   let*! () =
     Threshold_encryption_proposals_handler_events
     .received_proposal_submission_request
@@ -248,8 +247,8 @@ let submit_proposal (state : Types.state) timestamp =
             Tx_pool.pop_transactions
               ~maximum_cumulative_size:remaining_cumulative_size
         in
-        let n = List.length transactions + List.length delayed_transactions in
-        if should_submit_proposal state timestamp || n > 0 then
+        let _n = List.length transactions + List.length delayed_transactions in
+        if _should_submit_proposal state timestamp || _n > 0 then
           return_some
             (produce_proposal
                ~head_info
@@ -262,6 +261,7 @@ let submit_proposal (state : Types.state) timestamp =
     | Some proposal ->
         (* TODO: https://gitlab.com/tezos/tezos/-/issues/7189
            Handle reconnections, timeouts and stream closed on server side. *)
+           let now = Unix.gettimeofday () in
         let* () =
           Threshold_encryption_services.submit_proposal
             ~keep_alive:state.keep_alive
@@ -270,8 +270,9 @@ let submit_proposal (state : Types.state) timestamp =
         in
         let*! () =
           Lwt_io.printf
-            "submit proposal with %d txs\n"
+            "submit proposal with %d txs elapsed = %f\n"
             (List.length proposal.transactions)
+            (Unix.gettimeofday () -. now)
         in
         let*! () =
           Tezos_base.TzPervasives.List.iter_s

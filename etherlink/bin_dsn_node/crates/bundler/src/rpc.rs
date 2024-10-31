@@ -5,7 +5,7 @@
 use std::net::SocketAddr;
 use std::sync::Arc;
 
-use dsn_core::hex_string::HexString;
+use dsn_core::hex_string::{HexString, HexString2};
 use dsn_rpc::errors::RpcError;
 use dsn_rpc::handlers::Resp;
 use dsn_rpc::jsonrpc::{handle_jsonrpc_request, JsonRpcRequest};
@@ -77,6 +77,7 @@ async fn handle_eth_jsonrpc_request(
                 "Sending tx: {:?}",
                 ethers::types::Transaction::decode(&Rlp::new(&tx.0))
             );
+            //let tx = ethers::types::Transaction::decode(&Rlp::new(&tx.0)).unwrap();
             let _tx_hash = client.run_transaction(&tx.0).await.map_err(|e| {
                 warn!("Bundler failed with {}", e);
                 ErrorObjectOwned::from(ErrorCode::InternalError)
@@ -86,7 +87,7 @@ async fn handle_eth_jsonrpc_request(
 
             // Compute the transaction hash
             let tx_hash: ethers::types::H256 = transaction.hash();
-            println!("About to return {}", hex::encode(tx_hash));
+            println!("About to return {}, {:?}", hex::encode(tx_hash), HexString2(tx_hash.0.to_vec()));
             Ok(HexString(tx_hash.0.to_vec()))
         }
         method => {

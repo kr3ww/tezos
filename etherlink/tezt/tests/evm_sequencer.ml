@@ -318,12 +318,15 @@ module Protocol = struct
 end
 
 let test_etherlink_sandbox =
-  let tbb = 6. in
+  let tbb = 3. in
   register_test
     ~tags:["evm"; "sandbox"]
     ~title:"Etherlink sandbox for free"
     ~time_between_blocks:(Time_between_blocks tbb)
     ~kernel:Latest
+    ~max_blueprints_ahead:10_000
+    ~max_blueprints_lag:50_000
+    ~max_blueprints_catchup:10_000
     ~threshold_encryption:true
   @@ fun {sc_rollup_node; client; sequencer; observer; _} _protocol ->
   let* _ = run_new_rpc_endpoint (*~rpc_port:8546*) sequencer in

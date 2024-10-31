@@ -621,7 +621,7 @@ let clear_popped_transactions state =
     HMap.fold
       (fun t _ acc ->
         d := Ptime.Span.to_float_s (Ptime.diff now t) ;
-        if !d > 50.0 then t :: acc else acc)
+        if !d > 120.0 then t :: acc else acc)
       state.Types.popped_txs
       []
   in
@@ -667,13 +667,13 @@ let pop_and_inject_transactions state =
           Lwt_io.printf "size: %d\n@." (HMap.length state.popped_txs)
         in
 
-        let*! () = Lwt_io.printf "in pop and inj txs\n@." in
+        (*let*! () = Lwt_io.printf "in pop and inj txs\n@." in
         let*! () = Lwt_mutex.lock state.Types.popped_txs_lock in
         let*! () = clear_popped_transactions state in
         let*! () =
           Lwt_io.printf "in pop and inj txs: after clear popped txs\n@."
         in
-        Lwt_mutex.unlock state.Types.popped_txs_lock ;
+        Lwt_mutex.unlock state.Types.popped_txs_lock ;*)
 
         match hashes with
         | Error _trace ->
