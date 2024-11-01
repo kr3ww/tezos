@@ -29,7 +29,7 @@ pub enum AccessInfo {
 
 impl MerkleTree {
     /// Get the root hash of a Merkle tree
-    fn root_hash(&self) -> Hash {
+    pub(super) fn root_hash(&self) -> Hash {
         match self {
             Self::Node(hash, _) => *hash,
             Self::Leaf(hash, _, _) => *hash,

@@ -7,34 +7,64 @@
 //! All the traversals implemented in this module should be the same to maintain consistency,
 //! which is required for serialisation / deserialisation
 
-use super::proof::MerkleProof;
+/// Wrapper type for tree-like structures to enable traversing them with an iterator.
+///
+/// The traversal is DFS style (Depth first search)
+pub struct TreeIterator<'a, A> {
+    root: &'a Tree<A>,
+}
+
+impl<'a, A> TreeIterator<'a, A> {
+    /// Create a [`TreeIterator`] by specifying the root of the tree.
+    pub fn new(root: &'a Tree<A>) -> Self {
+        Self { root }
+    }
+}
+
+impl<'a, A> IntoIterator for TreeIterator<'a, A> {
+    type Item = &'a Tree<A>;
+
+    type IntoIter = TreeIteratorImpl<'a, A>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        TreeIteratorImpl {
+            stack: Vec::from([self.root]),
+        }
+    }
+}
 
 /// Helper struct to facilitate the implementation of the iterator.
 ///
 /// This struct holds the intermediary states between successive [`Iterator::next()`] calls.
-pub struct TreeIterator<'a> {
-    stack: Vec<&'a MerkleProof>,
-}
-
-impl<'a> TreeIterator<'a> {
-    /// Create a [`TreeIterator`] by specifying the root of the tree.
-    pub fn new(root: &'a MerkleProof) -> Self {
-        Self { stack: vec![root] }
-    }
+pub struct TreeIteratorImpl<'a, A> {
+    stack: Vec<&'a Tree<A>>,
 }
 
 /// Traverse the given [`self`] tree in a DFS order.
-impl<'a> Iterator for TreeIterator<'a> {
-    type Item = &'a MerkleProof;
+impl<'a, A> Iterator for TreeIteratorImpl<'a, A> {
+    type Item = &'a Tree<A>;
 
     fn next(&mut self) -> Option<Self::Item> {
         // If stack is empty, then we finished iterating through the merkle proof tree
         let node = self.stack.pop()?;
-
-        if let MerkleProof::Node(children) = node {
+        if let Tree::Node(children) = node {
             self.stack.extend(children);
         }
 
         Some(node)
+    }
+}
+
+pub enum Tree<T> {
+    Node(Vec<Self>),
+    Leaf(T),
+}
+
+impl<T: Clone> Clone for Tree<T> {
+    fn clone(&self) -> Self {
+        match self {
+            Tree::Node(vec) => Tree::Node(vec.clone()),
+            Tree::Leaf(data) => Tree::Leaf(data.clone()),
+        }
     }
 }

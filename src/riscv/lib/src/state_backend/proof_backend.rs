@@ -4,4 +4,4 @@
 
 pub mod merkle;
 pub mod proof;
-mod tree;
+pub mod tree;

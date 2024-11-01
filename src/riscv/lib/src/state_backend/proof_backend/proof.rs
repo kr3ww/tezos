@@ -8,7 +8,10 @@
 use arbitrary_int::u2;
 use itertools::Itertools;
 
-use super::{merkle::MerkleTree, tree::TreeIterator};
+use super::{
+    merkle::MerkleTree,
+    tree::{Tree, TreeIterator},
+};
 use crate::state_backend::hash::Hash;
 
 /// Assume the proof is for transitioning from state A to state B.
@@ -44,11 +47,12 @@ impl Proof {
 /// The structure of the full [`MerkleTree`] is known statically (since it represents the whole state of the PVM)
 /// so the number of children of a node and the sizes of the leaves
 /// do not need to be stored in either the proof or its encoding.
+pub type MerkleProof = Tree<MerkleProofLeaf>;
+
+/// Type used to describe the leaves of a [`MerkleProof`].
+/// For more details see the documentation of [`MerkleProof`].
 #[derive(Clone)]
-pub enum MerkleProof {
-    /// A node which holds an amount of child nodes.
-    /// Hash not needed since it can be reconstructed from the children.
-    Node(Vec<Self>),
+pub enum MerkleProofLeaf {
     /// A leaf that is not read. It may be written.
     /// Contains the hash of the contents from initial state.
     ///
@@ -73,8 +77,8 @@ impl MerkleProof {
     pub fn to_raw_tag(&self) -> u2 {
         match self {
             MerkleProof::Node(_) => u2::new(0b00),
-            MerkleProof::Blind(_) => u2::new(0b10),
-            MerkleProof::Read(_) => u2::new(0b11),
+            MerkleProof::Leaf(MerkleProofLeaf::Blind(_)) => u2::new(0b10),
+            MerkleProof::Leaf(MerkleProofLeaf::Read(_)) => u2::new(0b11),
         }
     }
 }
@@ -95,14 +99,17 @@ fn serialise_raw_tags(raw_tags: impl Iterator<Item = u2>) -> Vec<u8> {
 }
 
 fn iter_raw_tags(proof: &MerkleProof) -> impl Iterator<Item = u2> + '_ {
-    TreeIterator::new(proof).map(|subtree| subtree.to_raw_tag())
+    TreeIterator::new(proof)
+        .into_iter()
+        .map(|subtree| subtree.to_raw_tag())
 }
 
 fn serialise_proof_values(proof: &MerkleProof) -> impl Iterator<Item = u8> + '_ {
     TreeIterator::new(proof)
+        .into_iter()
         .flat_map(move |subtree| match subtree {
-            MerkleProof::Read(vec) => vec,
-            MerkleProof::Blind(hash) => hash.as_ref(),
+            MerkleProof::Leaf(MerkleProofLeaf::Read(vec)) => vec,
+            MerkleProof::Leaf(MerkleProofLeaf::Blind(hash)) => hash.as_ref(),
             MerkleProof::Node(_) => &[],
         })
         .copied()
@@ -127,7 +134,7 @@ pub fn serialise_proof(proof: &Proof) -> impl Iterator<Item = u8> + '_ {
 mod tests {
     use proptest::proptest;
 
-    use super::{serialise_proof, MerkleProof};
+    use super::{serialise_proof, MerkleProof, MerkleProofLeaf};
     use crate::{
         state_backend::proof_backend::proof::Proof,
         storage::{Hash, DIGEST_SIZE},
@@ -164,13 +171,13 @@ mod tests {
         fn from_merkle_leaf(leaf: &MerkleProof) -> Self {
             match leaf {
                 MerkleProof::Node(_) => panic!("Expected a merkle proof leaf"),
-                MerkleProof::Blind(hash) => Self {
+                MerkleProof::Leaf(MerkleProofLeaf::Blind(hash)) => Self {
                     nodes_count: 1,
                     content_size: hash.as_ref().len() as u64,
                 },
-                MerkleProof::Read(vec) => Self {
+                MerkleProof::Leaf(MerkleProofLeaf::Read(data)) => Self {
                     nodes_count: 1,
-                    content_size: vec.len() as u64,
+                    content_size: data.len() as u64,
                 },
             }
         }
@@ -184,8 +191,8 @@ mod tests {
         let blind_hash: Hash = Hash::blake2b_hash_bytes(&raw_array).unwrap();
 
         match leaf_type {
-            0b11 => MerkleProof::Read(raw_array),
-            0b10 => MerkleProof::Blind(blind_hash),
+            0b11 => MerkleProof::Leaf(MerkleProofLeaf::Read(raw_array)),
+            0b10 => MerkleProof::Leaf(MerkleProofLeaf::Blind(blind_hash)),
             _ => unreachable!(),
         }
     }
@@ -205,12 +212,15 @@ mod tests {
     fn serialise_leaf_trees() {
         let raw_array: [u8; 10] = rand::random();
 
-        let rleaf = MerkleProof::Read(raw_array.to_vec());
-        check_serialisation(rleaf, &[&[0b11 << 6], raw_array.as_slice()].concat());
+        let rleaf = MerkleProofLeaf::Read(raw_array.to_vec());
+        check_serialisation(
+            MerkleProof::Leaf(rleaf),
+            &[&[0b11 << 6], raw_array.as_slice()].concat(),
+        );
 
         let hash = Hash::blake2b_hash_bytes(&raw_array).unwrap();
         check_serialisation(
-            MerkleProof::Blind(hash),
+            MerkleProof::Leaf(MerkleProofLeaf::Blind(hash)),
             &[&[0b10 << 6], hash.as_ref()].concat(),
         );
     }
@@ -220,10 +230,10 @@ mod tests {
         let h1 = Hash::blake2b_hash_bytes(&[1, 2, 3]).unwrap();
         let h2 = Hash::blake2b_hash_bytes(&[20, 30, 1, 5, 6]).unwrap();
 
-        let n1 = MerkleProof::Read(vec![12, 15, 30, 40]);
-        let n2 = MerkleProof::Blind(h1);
-        let n3 = MerkleProof::Blind(h2);
-        let n4 = MerkleProof::Read(vec![123, 234, 42, 1, 2, 3]);
+        let n1 = MerkleProof::Leaf(MerkleProofLeaf::Read(vec![12, 15, 30, 40]));
+        let n2 = MerkleProof::Leaf(MerkleProofLeaf::Blind(h1));
+        let n3 = MerkleProof::Leaf(MerkleProofLeaf::Blind(h2));
+        let n4 = MerkleProof::Leaf(MerkleProofLeaf::Read(vec![123, 234, 42, 1, 2, 3]));
 
         let root = MerkleProof::Node(vec![n1.clone()]);
         check_serialisation(root, &[0b00 << 6 | 0b11 << 4, 12, 15, 30, 40]);
@@ -232,9 +242,9 @@ mod tests {
         check_serialisation(
             root,
             &[
-                [0b00 << 6 | 0b10 << 4 | 0b11 << 2].as_slice(),
+                &[0b00 << 6 | 0b10 << 4 | 0b11 << 2],
                 h1.as_ref(),
-                [12, 15, 30, 40].as_slice(),
+                &[12, 15, 30, 40],
             ]
             .concat(),
         );
@@ -243,10 +253,10 @@ mod tests {
         check_serialisation(
             root,
             &[
-                [0b00 << 6 | 0b10 << 4 | 0b10 << 2 | 0b11].as_slice(),
+                &[0b00 << 6 | 0b10 << 4 | 0b10 << 2 | 0b11],
                 h2.as_ref(),
                 h1.as_ref(),
-                [12, 15, 30, 40].as_slice(),
+                &[12, 15, 30, 40],
             ]
             .concat(),
         );
@@ -255,11 +265,11 @@ mod tests {
         check_serialisation(
             root,
             &[
-                &[0b00 << 6 | 0b11 << 4 | 0b10 << 2 | 0b10, 0b11 << 6].as_slice(),
-                [12, 15, 30, 40].as_slice(),
+                &[0b00 << 6 | 0b11 << 4 | 0b10 << 2 | 0b10, 0b11 << 6],
+                [12, 15, 30, 40].as_ref(),
                 h1.as_ref(),
                 h2.as_ref(),
-                [123, 234, 42, 1, 2, 3].as_slice(),
+                &[123, 234, 42, 1, 2, 3],
             ]
             .concat(),
         )
