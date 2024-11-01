@@ -9,7 +9,7 @@ use arbitrary_int::u2;
 use itertools::Itertools;
 
 use super::{
-    merkle::MerkleTree,
+    merkle::{AccessInfo, MerkleTree},
     tree::{Tree, TreeIterator},
 };
 use crate::state_backend::hash::Hash;
@@ -66,9 +66,18 @@ pub enum MerkleProofLeaf {
 
 impl From<MerkleTree> for MerkleProof {
     /// Transform a [`MerkleTree`] to a [`MerkleProof`]
-    /// TODO: RV-240
-    fn from(_tree: MerkleTree) -> Self {
-        todo!("Not implemented")
+    fn from(tree: MerkleTree) -> Self {
+        match tree {
+            MerkleTree::Leaf(hash, access_info, vec) => match access_info {
+                AccessInfo::NoAccess => Tree::Leaf(MerkleProofLeaf::Blind(hash)),
+                AccessInfo::Write => Tree::Leaf(MerkleProofLeaf::Blind(hash)),
+                AccessInfo::Read => Tree::Leaf(MerkleProofLeaf::Read(vec)),
+                AccessInfo::ReadWrite => Tree::Leaf(MerkleProofLeaf::Read(vec)),
+            },
+            MerkleTree::Node(_, vec) => {
+                Tree::Node(vec.into_iter().map(MerkleProof::from).collect())
+            }
+        }
     }
 }
 
