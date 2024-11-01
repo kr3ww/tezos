@@ -24,7 +24,6 @@ pub struct Setup<'a> {
     erc20: Option<H160>,
 }
 
-
 /// Converts a vector of Durations to a vector of f64 seconds.
 fn durations_to_f64(durations: &[Duration]) -> Vec<f64> {
     durations.iter().map(|d| d.as_secs_f64()).collect()
@@ -58,7 +57,6 @@ fn calculate_statistics(durations: &[Duration]) -> (f64, f64, f64) {
     let p95_value = percentile(&mut data, 95.0);
     (mean_value, stddev_value, p95_value)
 }
-
 
 impl<'a> Setup<'a> {
     pub fn new(config: &'a Config, client: &'a Client, workers: usize) -> Result<Self> {
@@ -180,14 +178,13 @@ impl<'a> Setup<'a> {
         let mut total_latency = Duration::ZERO;
         let mut total_returned = 0 as f32;
 
-           //let mut gas_price = None;
-           let start_time = Instant::now();
-           let mut min_latency = Duration::from_secs(100000);
-           let mut max_latency = Duration::from_secs(0);
-           let mut latency = Duration::from_secs(0);
-           let mut latencies = vec![];
-           let mut failed = false;
-   
+        //let mut gas_price = None;
+        let start_time = Instant::now();
+        let mut min_latency = Duration::from_secs(100000);
+        let mut max_latency = Duration::from_secs(0);
+        let mut latency = Duration::from_secs(0);
+        let mut latencies = vec![];
+        let mut failed = false;
 
         while let Some(result) = tasks.next().await {
             let worker = match result {
@@ -207,7 +204,7 @@ impl<'a> Setup<'a> {
                 }
             };
             total_transfers += 1.0;
-     
+
             let tps = (total_transfers - total_failed)
                 / Instant::now().duration_since(start_time).as_secs_f32();
             if !failed {
@@ -226,7 +223,6 @@ impl<'a> Setup<'a> {
                 (0.0, 0.0, 0.0)
             };
             print!("\rTPS {tps}\t\tfailed {total_failed}/{total_transfers} total ({percent}%) | tx latency ({latency:?}, max:{max_latency:?}, min:{min_latency:?}, mean:{mean:.2}s, stddev:{stddev:.2}s, p95:{p95:.2}s)\t\t\t");
-
 
             queue_transfer!(worker);
         }
