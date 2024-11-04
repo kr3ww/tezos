@@ -8,7 +8,7 @@
 use crate::extensions::WithGas;
 use crate::internal_runtime::{ExtendedRuntime, InternalRuntime};
 use crate::runtime::{Runtime, TracePath, TraceRuntime};
-use tezos_evm_logging::Verbosity;
+use tezos_evm_logging::{log, Level::Debug, Verbosity};
 use tezos_smart_rollup_core::PREIMAGE_HASH_SIZE;
 use tezos_smart_rollup_host::dal_parameters::RollupDalParameters;
 use tezos_smart_rollup_host::{
@@ -258,6 +258,7 @@ impl<Host: Runtime<true>> Verbosity for SafeStorage<&mut Host> {
 
 impl<'a, Host: Runtime<true>> SafeStorage<&'a mut Host> {
     pub fn start(&mut self) -> Result<(), RuntimeError> {
+        log!(self, Debug, "Safe Storage: Start");
         match self.host.store_copy(&self.root, &TMP_WORLD_STATE_PATH) {
             // PathNotFound error means that self.root is empty, the
             // first write under TMP_WORLD_STATE_PATH will create it.
@@ -267,12 +268,14 @@ impl<'a, Host: Runtime<true>> SafeStorage<&'a mut Host> {
     }
 
     pub fn promote(&mut self) -> Result<(), RuntimeError> {
+        log!(self, Debug, "Safe Storage: Promote");
         self.host.store_move(&TMP_WORLD_STATE_PATH, &self.root)
     }
 
     // Only used in tracing mode, so that the trace doesn't polute the world
     // state but is still promoted at the end and accessible from the node.
     pub fn promote_trace(&mut self) -> Result<(), RuntimeError> {
+        log!(self, Debug, "Safe Storage: Promote trace");
         if let Ok(Some(_)) = self.host.store_has(&TMP_TRACE_PATH) {
             self.host.store_move(&TMP_TRACE_PATH, &TRACE_PATH)?
         }
@@ -280,6 +283,7 @@ impl<'a, Host: Runtime<true>> SafeStorage<&'a mut Host> {
     }
 
     pub fn revert(&mut self) -> Result<(), RuntimeError> {
+        log!(self, Debug, "Safe Storage: Revert");
         self.host.store_delete(&TMP_PATH)
     }
 }
