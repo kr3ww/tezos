@@ -12,6 +12,12 @@ let liquidity_baking_vote_to_string = function
   | On -> "on"
   | Pass -> "pass"
 
+let liquidity_baking_vote_of_string_opt = function
+  | "off" -> Some Off
+  | "on" -> Some On
+  | "pass" -> Some Pass
+  | _ -> None
+
 module Parameters = struct
   type persistent_state = {
     delegates : string list;
@@ -20,6 +26,7 @@ module Parameters = struct
     node_data_dir : string;
     node_rpc_endpoint : Endpoint.t;
     mutable pending_ready : unit option Lwt.u list;
+    votefile : string option;
     remote_mode : bool;
     liquidity_baking_toggle_vote : liquidity_baking_vote option;
   }
@@ -45,8 +52,23 @@ let set_ready agnostic_baker =
   | Running status -> status.session_state.ready <- true) ;
   trigger_ready agnostic_baker (Some ())
 
+let liquidity_baking_votefile ?path vote =
+  let votefile =
+    Option.value
+      path
+      ~default:(Temp.file "liquidity_baking_toggle_votefile.json")
+  in
+  JSON.encode_to_file_u
+    votefile
+    (`O
+      [
+        ( "liquidity_baking_toggle_vote",
+          `String (liquidity_baking_vote_to_string vote) );
+      ]) ;
+  votefile
+
 let create_from_uris ?runner ?(path = Uses.path Constant.octez_agnostic_baker)
-    ?name ?color ?event_pipe ?(delegates = []) ?(remote_mode = false)
+    ?name ?color ?event_pipe ?(delegates = []) ?votefile ?(remote_mode = false)
     ?(liquidity_baking_toggle_vote = Some Pass) ~base_dir ~node_data_dir
     ~node_rpc_endpoint () =
   let agnostic_baker =
@@ -63,6 +85,7 @@ let create_from_uris ?runner ?(path = Uses.path Constant.octez_agnostic_baker)
         node_data_dir;
         node_rpc_endpoint;
         pending_ready = [];
+        votefile;
         remote_mode;
         liquidity_baking_toggle_vote;
       }
@@ -72,7 +95,7 @@ let create_from_uris ?runner ?(path = Uses.path Constant.octez_agnostic_baker)
 let handle_event node ({name; _} : event) =
   match name with "starting_daemon.v0" -> set_ready node | _ -> ()
 
-let create ?runner ?path ?name ?color ?event_pipe ?(delegates = [])
+let create ?runner ?path ?name ?color ?event_pipe ?(delegates = []) ?votefile
     ?(remote_mode = false) ?(liquidity_baking_toggle_vote = Some Pass) node
     client =
   let agnostic_baker =
@@ -82,6 +105,7 @@ let create ?runner ?path ?name ?color ?event_pipe ?(delegates = [])
       ?name
       ?color
       ?event_pipe
+      ?votefile
       ~delegates
       ~remote_mode
       ~liquidity_baking_toggle_vote
@@ -105,6 +129,12 @@ let run ?event_level ?event_sections_levels (agnostic_baker : t) =
   let node_addr =
     Endpoint.as_string agnostic_baker.persistent_state.node_rpc_endpoint
   in
+  let votefile =
+    Cli_arg.optional_arg
+      "votefile"
+      Fun.id
+      agnostic_baker.persistent_state.votefile
+  in
   let run_args =
     if agnostic_baker.persistent_state.remote_mode then ["remotely"]
     else ["with"; "local"; "node"; node_data_dir]
@@ -117,7 +147,7 @@ let run ?event_level ?event_sections_levels (agnostic_baker : t) =
   in
   let arguments =
     ["--"; "--endpoint"; node_addr; "--base-dir"; base_dir; "run"]
-    @ run_args @ delegates @ liquidity_baking_toggle_vote
+    @ run_args @ delegates @ liquidity_baking_toggle_vote @ votefile
   in
 
   let on_terminate _ =
