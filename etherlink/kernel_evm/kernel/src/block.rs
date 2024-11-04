@@ -1718,6 +1718,90 @@ mod tests {
         check_current_block_number_on_all_chains(&mut host, &chain_ids, 2);
     }
 
+    fn set_account_balance(
+        host: &mut impl Runtime<true>,
+        account: &H160,
+        chain_id: &U256,
+    ) {
+        let mut host = SafeStorage {
+            host,
+            root: world_state(chain_id).unwrap(),
+        };
+        host.start().unwrap();
+        store_block_fees(&mut host, &dummy_block_fees()).unwrap();
+        let mut evm_account_storage = init_account_storage().unwrap();
+        set_balance(
+            &mut host,
+            &mut evm_account_storage,
+            account,
+            U256::from(10000000000000000000u64),
+        );
+        host.promote().unwrap()
+    }
+
+    fn chech_receipt_status_on_all_chains(
+        host: &mut impl Runtime<true>,
+        chain_ids: &[U256],
+        tx_hashes: &Vec<[u8; TRANSACTION_HASH_SIZE]>,
+    ) {
+        for (chain_id, tx_hash) in chain_ids.iter().zip(tx_hashes) {
+            let mut host = SafeStorage {
+                host: &mut *host,
+                root: world_state(chain_id).unwrap(),
+            };
+            host.start().unwrap();
+            let receipt = read_transaction_receipt(&mut host, tx_hash)
+                .expect("Should have found receipt");
+            host.revert().unwrap();
+            assert_eq!(TransactionStatus::Success, receipt.status);
+        }
+    }
+
+    #[test]
+    fn test_non_empty_blocks_with_two_chains() {
+        let mut host = MockKernelHost::default();
+
+        let chain_id_1: U256 = 4242.into();
+        let chain_id_2: U256 = 1337.into();
+        let chain_ids = vec![chain_id_1, chain_id_2];
+
+        store_all_chain_ids(&mut host, chain_ids.clone()).unwrap();
+
+        //provision sender accounts on both chains
+        let sender = dummy_eth_caller();
+        set_account_balance(&mut host, &sender, &chain_id_1);
+        set_account_balance(&mut host, &sender, &chain_id_2);
+
+        for block_number in [0, 1, 2] {
+            let tx_hash_1 = [0; TRANSACTION_HASH_SIZE];
+            let tx_1 = Transaction {
+                tx_hash: tx_hash_1,
+                content: TransactionContent::Ethereum(dummy_eth_transaction_zero(
+                    chain_id_1,
+                )),
+            };
+            let tx_hash_2 = [1; TRANSACTION_HASH_SIZE];
+            let tx_2 = Transaction {
+                tx_hash: tx_hash_2,
+                content: TransactionContent::Ethereum(dummy_eth_transaction_zero(
+                    chain_id_2,
+                )),
+            };
+            let transactions = vec![tx_1, tx_2];
+            let bp = blueprint(&host, transactions);
+            store_inbox_blueprint(&mut host, bp).expect("Should store a blueprint");
+            produce(&mut host, &mut Configuration::default(), None, None)
+                .expect("Empty block should have been produced");
+            // pretty_assertions::assert_str_eq!(format!("{:?}", host.host), "");
+            check_current_block_number_on_all_chains(&mut host, &chain_ids, block_number);
+            chech_receipt_status_on_all_chains(
+                &mut host,
+                &chain_ids,
+                &vec![tx_hash_1, tx_hash_2],
+            );
+        }
+    }
+
     fn hash_from_nonce(nonce: u64) -> TransactionHash {
         let nonce = u64::to_le_bytes(nonce);
         let mut hash = [0; 32];
