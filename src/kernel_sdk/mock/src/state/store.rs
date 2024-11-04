@@ -34,8 +34,8 @@ pub(crate) const VALUE_NAME: &str = "@";
 
 impl Node {
     fn print(&self, prefix: &str, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        if let Some(v) = &self.value {
-            writeln!(f, "{} {}", prefix, hex::encode(v.as_ref()))?;
+        if let Some(_) = &self.value {
+            writeln!(f, "{}", prefix)?;
         }
 
         let mut keys: Vec<_> = self.inner.iter().collect();
