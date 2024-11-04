@@ -18,10 +18,16 @@ pub(crate) struct Store {
     inbox: HashMap<u32, Vec<Vec<u8>>>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Clone, PartialEq, Eq, Default)]
 pub(crate) struct Node {
     pub(crate) value: Option<Rc<Vec<u8>>>,
     pub(crate) inner: Rc<HashMap<String, Rc<Self>>>,
+}
+
+impl std::fmt::Debug for Node {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.print("", f)
+    }
 }
 
 pub(crate) const VALUE_NAME: &str = "@";
