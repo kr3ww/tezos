@@ -231,6 +231,12 @@ fn compute<Host: Runtime<false>>(
                 object_info,
                 estimated_ticks_used,
             }) => {
+                log!(
+                    host,
+                    Debug,
+                    "Applied a valid transaction for chain {}",
+                    block_constants.chain_id
+                );
                 if transaction.is_delayed() {
                     block_in_progress.register_delayed_transaction(transaction.tx_hash);
                 }
@@ -264,6 +270,12 @@ fn compute<Host: Runtime<false>>(
                 return Ok(BlockComputationResult::RebootNeeded);
             }
             ExecutionResult::Invalid => {
+                log!(
+                    host,
+                    Debug,
+                    "Applied an invalid transaction for chain {}",
+                    block_constants.chain_id
+                );
                 on_invalid_transaction(host, &transaction, block_in_progress, data_size)
             }
         };

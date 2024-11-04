@@ -213,12 +213,14 @@ fn is_valid_ethereum_transaction_common<Host: Runtime<false>>(
         && Some(block_constant.chain_id) != transaction.chain_id
     {
         log!(host, Benchmarking, "Transaction status: ERROR_CHAINID");
+        log!(host, Debug, "Transaction status: ERROR_CHAINID");
         return Ok(Validity::InvalidChainId);
     }
 
     // ensure that the user was willing to at least pay the base fee
     if transaction.max_fee_per_gas < block_constant.base_fee_per_gas() {
         log!(host, Benchmarking, "Transaction status: ERROR_MAX_BASE_FEE");
+        log!(host, Debug, "Transaction status: ERROR_MAX_BASE_FEE. Transaction max fee per gas is {}, base fee per gas is {}", transaction.max_fee_per_gas, block_constant.base_fee_per_gas());
         return Ok(Validity::InvalidMaxBaseFee);
     }
 
@@ -227,6 +229,7 @@ fn is_valid_ethereum_transaction_common<Host: Runtime<false>>(
         Ok(caller) => caller,
         Err(_err) => {
             log!(host, Benchmarking, "Transaction status: ERROR_SIGNATURE.");
+            log!(host, Debug, "Transaction status: ERROR_SIGNATURE.");
             // Transaction with undefined caller are ignored, i.e. the caller
             // could not be derived from the signature.
             return Ok(Validity::InvalidSignature);
@@ -247,6 +250,7 @@ fn is_valid_ethereum_transaction_common<Host: Runtime<false>>(
     // The transaction nonce is valid.
     if nonce != transaction.nonce {
         log!(host, Benchmarking, "Transaction status: ERROR_NONCE.");
+        log!(host, Debug, "Transaction status: ERROR_NONCE.");
         return Ok(Validity::InvalidNonce);
     };
 
@@ -258,12 +262,21 @@ fn is_valid_ethereum_transaction_common<Host: Runtime<false>>(
 
     if balance < cost || balance < max_fee {
         log!(host, Benchmarking, "Transaction status: ERROR_PRE_PAY.");
+        log!(
+            host,
+            Debug,
+            "Transaction status: ERROR_PRE_PAY, balance:{}, cost: {}, max_fee: {}.",
+            balance,
+            cost,
+            max_fee
+        );
         return Ok(Validity::InvalidPrePay);
     }
 
     // The sender does not have code, see EIP3607.
     if code_exists {
         log!(host, Benchmarking, "Transaction status: ERROR_CODE.");
+        log!(host, Debug, "Transaction status: ERROR_CODE.");
         return Ok(Validity::InvalidCode);
     }
 
@@ -272,6 +285,7 @@ fn is_valid_ethereum_transaction_common<Host: Runtime<false>>(
         tx_execution_gas_limit(transaction, &block_constant.block_fees, is_delayed)
     else {
         log!(host, Benchmarking, "Transaction status: ERROR_GAS_FEE.");
+        log!(host, Debug, "Transaction status: ERROR_GAS_FEE.");
         return Ok(Validity::InvalidNotEnoughGasForFees);
     };
 
