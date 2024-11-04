@@ -439,16 +439,15 @@ impl BlockInProgress {
 
     #[cfg_attr(feature = "benchmark", inline(never))]
     pub fn finalize_and_store<Host: Runtime<false>>(
-        self,
+        &mut self,
         host: &mut Host,
         block_constants: &BlockConstants,
-        previous_receipts_root: Vec<u8>,
-        previous_transactions_root: Vec<u8>,
     ) -> Result<L2Block, anyhow::Error> {
         let state_root = Self::safe_store_get_hash(host, &EVM_ACCOUNTS_PATH)?;
-        let receipts_root = self.receipts_root(host, previous_receipts_root)?;
+        let receipts_root =
+            self.receipts_root(host, self.previous_receipts_root.clone())?;
         let transactions_root =
-            self.transactions_root(host, previous_transactions_root)?;
+            self.transactions_root(host, self.previous_transactions_root.clone())?;
         let base_fee_per_gas = base_fee_per_gas(
             host,
             self.timestamp,
@@ -456,7 +455,7 @@ impl BlockInProgress {
         );
         let new_block = L2Block::new(
             self.number,
-            self.valid_txs,
+            self.valid_txs.to_vec(),
             self.timestamp,
             self.parent_hash,
             self.logs_bloom,

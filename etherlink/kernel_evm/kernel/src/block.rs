@@ -351,12 +351,7 @@ fn compute_bip<Host: Runtime<false>>(
             *tick_counter =
                 TickCounter::finalize(block_in_progress.estimated_ticks_in_run);
             let new_block = block_in_progress
-                .finalize_and_store(
-                    host,
-                    &constants,
-                    previous_receipts_root.clone(),
-                    previous_transactions_root.clone(),
-                )
+                .finalize_and_store(host, &constants)
                 .context("Failed to finalize the block in progress")?;
             *current_block_number = new_block.number + 1;
             *current_block_parent_hash = new_block.hash;
