@@ -633,6 +633,8 @@ struct
 
   let set_gas_unlimited t : t_with_gas = (t, Gas.Gas_unaccounted)
 
+  let consume = Gas.consume
+
   let consume_gas (t, gas) cost : t_with_gas tzresult =
     let open Result_syntax in
     let* new_gas = Gas.consume gas cost in
@@ -648,12 +650,27 @@ struct
     | Limited {remaining = before}, Limited {remaining = after} ->
         Gas_limit_repr.Arith.sub before after
     | _, _ -> Gas_limit_repr.Arith.zero
+
+  let apply_gasless_s (c, g) f =
+    let open Lwt_syntax in
+    let* c = f c in
+    return (c, g)
+
+  let apply_gasless_e (c, g) f =
+    let open Result_syntax in
+    let* c = f c in
+    return (c, g)
+
+  let apply_gasless_es (c, g) f =
+    let open Lwt_result_syntax in
+    let* c = f c in
+    return (c, g)
 end
 
 module type T_with_gas = sig
   include T
 
-  type t_with_gas
+  type t_with_gas = t carbonated
 
   val with_gas : t -> gas -> t_with_gas
 
@@ -667,9 +684,9 @@ module type T_with_gas = sig
   (** Check if consume_gas will fail *)
   val check_enough_gas : t_with_gas -> Gas_limit_repr.cost -> unit tzresult
 
-  (** Internally used in {!Storage_functors} to escape from a
-     view. Overwrites [T.project]. *)
-  val project : t_with_gas -> root
+  (* (\** Internally used in {!Storage_functors} to escape from a
+   *    view. Overwrites [T.project]. *\)
+   * val project : t_with_gas -> root *)
 
   (* (\**
    *    [with_local_context ctxt key f] runs function [f] over the local

@@ -420,8 +420,6 @@ struct
       V.encoding
 end
 
-type 'a carbonated = 'a Raw_context_intf.carbonated
-
 (* Internal-use-only version of {!Make_indexed_carbonated_data_storage} to
    expose fold_keys_unaccounted *)
 module Make_indexed_carbonated_data_storage_INTERNAL
@@ -435,24 +433,7 @@ module Make_indexed_carbonated_data_storage_INTERNAL
   module G = struct
     include Raw_context_intf.With_gas (C)
 
-    let consume = Raw_context_intf.Gas.consume
-
     let project (c, g) = (C.project c, g)
-
-    let apply_gasless_s (c, g) f =
-      let open Lwt_syntax in
-      let* c = f c in
-      return (c, g)
-
-    let apply_gasless_e (c, g) f =
-      let open Result_syntax in
-      let* c = f c in
-      return (c, g)
-
-    let apply_gasless_es (c, g) f =
-      let open Lwt_result_syntax in
-      let* c = f c in
-      return (c, g)
   end
 
   type t = G.t_with_gas
@@ -1284,26 +1265,9 @@ module Make_indexed_subcontext (C : Raw_context.T) (I : INDEX) :
     module G = struct
       include Raw_context_intf.With_gas (Raw_context)
 
-      let consume = Raw_context_intf.Gas.consume
-
       let project (c, g) = (Raw_context.project c, g)
 
       let project_c (c, g) = (C.project c, g)
-
-      let apply_gasless_s (c, g) f =
-        let open Lwt_syntax in
-        let* c = f c in
-        return (c, g)
-
-      let apply_gasless_e (c, g) f =
-        let open Result_syntax in
-        let* c = f c in
-        return (c, g)
-
-      let apply_gasless_es (c, g) f =
-        let open Lwt_result_syntax in
-        let* c = f c in
-        return (c, g)
 
       let pack (c, g) i = (pack c i, g)
 

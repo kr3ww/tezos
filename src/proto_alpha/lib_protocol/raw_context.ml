@@ -2261,3 +2261,16 @@ end = struct
 
   let length local i = Tree.length (tree local) i
 end
+
+type 'a carbonated = 'a Raw_context_intf.carbonated
+
+include Raw_context_intf.With_gas (struct
+  type nonrec t = t
+end)
+
+module type T_with_gas =
+  Raw_context_intf.T_with_gas
+    with type root := root
+     and type key := key
+     and type value := value
+     and type tree := tree

@@ -1,3 +1,5 @@
+(*
+
 include Raw_context
 
 type gas = Raw_context_intf.gas
@@ -63,3 +65,5 @@ module type T =
  *         if local.unlimited_operation_gas then return local
  *         else tzfail Operation_quota_exceeded
  * end *)
+
+ *)

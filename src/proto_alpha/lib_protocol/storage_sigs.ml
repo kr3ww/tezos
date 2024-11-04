@@ -130,7 +130,9 @@ module type Non_iterable_indexed_data_storage = sig
   val remove : context -> key -> Raw_context.t Lwt.t
 end
 
-type carbonated_root = Raw_context.t Raw_context_intf.carbonated
+type 'a carbonated = 'a Raw_context_intf.carbonated
+
+type carbonated_root = Raw_context.t carbonated
 
 (** Variant of {!Non_iterable_indexed_data_storage} with gas accounting. *)
 module type Non_iterable_indexed_carbonated_data_storage = sig
