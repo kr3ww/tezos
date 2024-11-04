@@ -32,6 +32,7 @@ use evm_execution::precompiles;
 use evm_execution::precompiles::PrecompileBTreeMap;
 use evm_execution::trace::TracerInput;
 use primitive_types::{H160, H256, U256};
+use tezos_ethereum::block::L2Block;
 use tezos_ethereum::eth_gen::OwnedHash;
 use tezos_ethereum::transaction::TransactionHash;
 use tezos_evm_logging::{log, Level::*, Verbosity};
@@ -64,6 +65,41 @@ impl TickCounter {
         Self {
             c: consumed_ticks + tick_model::constants::FINALIZE_UPPER_BOUND,
         }
+    }
+}
+
+#[derive(PartialEq, Debug)]
+pub struct BlockInfo {
+    current_block_number: U256,
+    previous_block_hash: H256,
+    previous_receipts_root: OwnedHash,
+    previous_transactions_root: OwnedHash,
+}
+
+impl From<L2Block> for BlockInfo {
+    fn from(previous_block: L2Block) -> Self {
+        Self {
+            current_block_number: previous_block.number + 1,
+            previous_block_hash: previous_block.hash,
+            previous_receipts_root: previous_block.receipts_root,
+            previous_transactions_root: previous_block.transactions_root,
+        }
+    }
+}
+
+fn init_block_info(host: &mut impl Runtime<true>) -> BlockInfo {
+    let mut relative_host = RelativeRuntime {
+        root: &WORLD_STATE_PATH,
+        host,
+    };
+    match block_storage::read_current(&mut relative_host) {
+        Ok(block) => block.into(),
+        Err(_) => BlockInfo {
+            current_block_number: U256::zero(),
+            previous_block_hash: GENESIS_PARENT_HASH,
+            previous_receipts_root: vec![0; 32],
+            previous_transactions_root: vec![0; 32],
+        },
     }
 }
 
@@ -238,17 +274,13 @@ enum BlueprintParsing {
 }
 
 #[cfg_attr(feature = "benchmark", inline(never))]
-#[allow(clippy::too_many_arguments)]
 fn next_bip_from_blueprints<Host: Runtime<true>>(
     host: &mut Host,
-    current_block_number: U256,
-    current_block_parent_hash: H256,
+    block_info: &BlockInfo,
     tick_counter: &TickCounter,
     config: &mut Configuration,
     kernel_upgrade: &Option<KernelUpgrade>,
     minimum_base_fee_per_gas: U256,
-    receipts_root: &OwnedHash,
-    transactions_root: &OwnedHash,
 ) -> Result<BlueprintParsing, anyhow::Error> {
     let (blueprint, size) = read_next_blueprint(host, config)?;
     log!(host, Benchmarking, "Size of blueprint: {}", size);
@@ -274,12 +306,12 @@ fn next_bip_from_blueprints<Host: Runtime<true>>(
 
             let bip = block_in_progress::BlockInProgress::from_blueprint(
                 blueprint,
-                current_block_number,
-                current_block_parent_hash,
+                block_info.current_block_number,
+                block_info.previous_block_hash,
                 tick_counter.c,
                 gas_price,
-                receipts_root,
-                transactions_root,
+                &block_info.previous_receipts_root,
+                &block_info.previous_transactions_root,
             );
 
             tezos_evm_logging::log!(
@@ -298,10 +330,7 @@ fn compute_bip<Host: Runtime<false>>(
     host: &mut Host,
     outbox_queue: &OutboxQueue<'_, false, impl Path<false>>,
     mut block_in_progress: BlockInProgress,
-    current_block_number: &mut U256,
-    current_block_parent_hash: &mut H256,
-    previous_receipts_root: &mut Vec<u8>,
-    previous_transactions_root: &mut Vec<u8>,
+    block_info: &mut BlockInfo,
     precompiles: &PrecompileBTreeMap<Host>,
     evm_account_storage: &mut EthereumAccountStorage,
     tick_counter: &mut TickCounter,
@@ -340,7 +369,7 @@ fn compute_bip<Host: Runtime<false>>(
                 host,
                 Benchmarking,
                 "Ask for reboot. Estimated ticks: {}",
-                &block_in_progress.estimated_ticks_in_run
+                block_in_progress.estimated_ticks_in_run
             );
             storage::store_block_in_progress(host, &block_in_progress)?;
         }
@@ -353,10 +382,10 @@ fn compute_bip<Host: Runtime<false>>(
             let new_block = block_in_progress
                 .finalize_and_store(host, &constants)
                 .context("Failed to finalize the block in progress")?;
-            *current_block_number = new_block.number + 1;
-            *current_block_parent_hash = new_block.hash;
-            *previous_receipts_root = new_block.receipts_root;
-            *previous_transactions_root = new_block.transactions_root;
+            block_info.current_block_number = new_block.number + 1;
+            block_info.previous_block_hash = new_block.hash;
+            block_info.previous_receipts_root = new_block.receipts_root;
+            block_info.previous_transactions_root = new_block.transactions_root;
 
             *first_block_of_reboot = false;
         }
@@ -467,19 +496,9 @@ pub fn produce<Host: Runtime<true>>(
         crate::retrieve_minimum_base_fee_per_gas(&mut relative_host)?;
     let da_fee_per_byte = crate::retrieve_da_fee(&mut relative_host)?;
 
-    let (
-        mut current_block_number,
-        mut current_block_parent_hash,
-        mut previous_receipts_root,
-        mut previous_transactions_root,
-    ) = match block_storage::read_current(&mut relative_host) {
-        Ok(block) => (
-            block.number + 1,
-            block.hash,
-            block.receipts_root,
-            block.transactions_root,
-        ),
-        Err(_) => (U256::zero(), GENESIS_PARENT_HASH, vec![0; 32], vec![0; 32]),
+    let mut block_info = match block_storage::read_current(&mut relative_host) {
+        Ok(block) => block.into(),
+        Err(_) => init_block_info(relative_host.host),
     };
     let mut evm_account_storage =
         init_account_storage().context("Failed to initialize EVM account storage")?;
@@ -505,10 +524,7 @@ pub fn produce<Host: Runtime<true>>(
                 &mut safe_host,
                 &outbox_queue,
                 block_in_progress,
-                &mut current_block_number,
-                &mut current_block_parent_hash,
-                &mut previous_receipts_root,
-                &mut previous_transactions_root,
+                &mut block_info,
                 &precompiles,
                 &mut evm_account_storage,
                 &mut tick_counter,
@@ -562,14 +578,11 @@ pub fn produce<Host: Runtime<true>>(
     {
         let block_in_progress = match next_bip_from_blueprints(
             safe_host.host,
-            current_block_number,
-            current_block_parent_hash,
+            &block_info,
             &tick_counter,
             config,
             &kernel_upgrade,
             minimum_base_fee_per_gas,
-            &previous_receipts_root,
-            &previous_transactions_root,
         )? {
             BlueprintParsing::Next(bip) => bip,
             BlueprintParsing::None => {
@@ -586,16 +599,13 @@ pub fn produce<Host: Runtime<true>>(
         // to revert if the block fails.
         safe_host.start()?;
 
-        let processed_blueprint = current_block_number;
+        let processed_blueprint = block_info.current_block_number;
 
         match compute_bip(
             &mut safe_host,
             &outbox_queue,
             *block_in_progress,
-            &mut current_block_number,
-            &mut current_block_parent_hash,
-            &mut previous_receipts_root,
-            &mut previous_transactions_root,
+            &mut block_info,
             &precompiles,
             &mut evm_account_storage,
             &mut tick_counter,
