@@ -677,7 +677,8 @@ pub fn read_proxy_inbox<Host: Runtime<true>>(
     tezos_contracts: &TezosContracts,
     enable_fa_bridge: bool,
     garbage_collect_blocks: bool,
-) -> Result<Option<ProxyInboxContent>, anyhow::Error> {
+    timestamp: Timestamp,
+) -> Result<Option<Blueprint>, anyhow::Error> {
     let mut res = ProxyInboxContent::new();
     // The mutable variable is used to retrieve the information of whether the
     // inbox was empty or not. As we consume all the inbox in one go, if the
@@ -709,7 +710,9 @@ pub fn read_proxy_inbox<Host: Runtime<true>>(
                 )
             }
             Ok(ReadStatus::Ongoing) => (),
-            Ok(ReadStatus::FinishedRead) => return Ok(Some(res)),
+            Ok(ReadStatus::FinishedRead) => {
+                return Ok(Some(res.blueprint(host, timestamp)?))
+            }
             Ok(ReadStatus::FinishedIgnore) => return Ok(None),
         }
     }
@@ -953,20 +956,12 @@ mod tests {
         (data, tx)
     }
 
-    fn assert_inbox_content_transactions(
-        host: &impl Runtime<true>,
-        mut inbox_content: ProxyInboxContent,
+    fn assert_blueprint_transactions(
+        _host: &impl Runtime<true>,
+        blueprint: Blueprint,
         expected_transactions: Vec<Transaction>,
     ) {
-        let fake_timestamp: Timestamp = 0.into();
-        let bp = inbox_content.blueprint(host, fake_timestamp).unwrap();
-        assert_eq!(
-            bp,
-            Blueprint {
-                transactions: expected_transactions,
-                timestamp: fake_timestamp
-            }
-        )
+        assert_eq!(blueprint.transactions, expected_transactions)
     }
 
     #[test]
@@ -992,6 +987,7 @@ mod tests {
             &TezosContracts::default(),
             false,
             false,
+            0.into(),
         )
         .unwrap()
         .unwrap();
@@ -999,7 +995,7 @@ mod tests {
             tx_hash,
             content: Ethereum(tx),
         }];
-        assert_inbox_content_transactions(&host, inbox_content, expected_transactions);
+        assert_blueprint_transactions(&host, inbox_content, expected_transactions);
     }
 
     #[test]
@@ -1024,6 +1020,7 @@ mod tests {
             &TezosContracts::default(),
             false,
             false,
+            0.into(),
         )
         .unwrap()
         .unwrap();
@@ -1031,7 +1028,7 @@ mod tests {
             tx_hash,
             content: Ethereum(tx),
         }];
-        assert_inbox_content_transactions(&host, inbox_content, expected_transactions);
+        assert_blueprint_transactions(&host, inbox_content, expected_transactions);
     }
 
     #[test]
@@ -1080,6 +1077,7 @@ mod tests {
             },
             false,
             false,
+            0.into(),
         )
         .unwrap()
         .unwrap();
@@ -1126,6 +1124,7 @@ mod tests {
             &TezosContracts::default(),
             false,
             false,
+            0.into(),
         )
         .unwrap();
 
@@ -1177,6 +1176,7 @@ mod tests {
             &TezosContracts::default(),
             false,
             false,
+            0.into(),
         )
         .unwrap();
 
@@ -1216,6 +1216,7 @@ mod tests {
             &TezosContracts::default(),
             false,
             false,
+            0.into(),
         )
         .unwrap();
 
@@ -1273,10 +1274,11 @@ mod tests {
             &TezosContracts::default(),
             false,
             false,
+            0.into(),
         )
         .unwrap()
         .unwrap();
-        assert!(inbox_content.is_empty());
+        assert_blueprint_transactions(&host, inbox_content, vec![]);
 
         // On the next level, try to re-give the chunks, but this time in full:
         for input in inputs {
@@ -1289,6 +1291,7 @@ mod tests {
             &TezosContracts::default(),
             false,
             false,
+            0.into(),
         )
         .unwrap()
         .unwrap();
@@ -1297,7 +1300,7 @@ mod tests {
             tx_hash,
             content: Ethereum(tx),
         }];
-        assert_inbox_content_transactions(&host, inbox_content, expected_transactions);
+        assert_blueprint_transactions(&host, inbox_content, expected_transactions);
     }
 
     #[test]
@@ -1352,6 +1355,7 @@ mod tests {
             &TezosContracts::default(),
             false,
             false,
+            0.into(),
         )
         .unwrap()
         .unwrap();
@@ -1359,7 +1363,7 @@ mod tests {
             tx_hash,
             content: Ethereum(tx),
         }];
-        assert_inbox_content_transactions(&host, inbox_content, expected_transactions);
+        assert_blueprint_transactions(&host, inbox_content, expected_transactions);
     }
 
     #[test]
@@ -1376,6 +1380,7 @@ mod tests {
             &TezosContracts::default(),
             false,
             false,
+            0.into(),
         )
         .unwrap();
         assert!(inbox_content.is_some());
@@ -1387,6 +1392,7 @@ mod tests {
             &TezosContracts::default(),
             false,
             false,
+            0.into(),
         )
         .unwrap();
         assert!(inbox_content.is_none());

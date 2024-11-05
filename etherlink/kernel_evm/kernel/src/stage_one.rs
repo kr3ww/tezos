@@ -29,15 +29,16 @@ pub fn fetch_proxy_blueprints<Host: Runtime<true>>(
     garbage_collect_blocks: bool,
 ) -> Result<StageOneStatus, anyhow::Error> {
     let timestamp = current_timestamp(host);
-    if let Some(mut inbox_content) = read_proxy_inbox(
+    if let Some(blueprint) = read_proxy_inbox(
         host,
         smart_rollup_address,
         tezos_contracts,
         enable_fa_bridge,
         garbage_collect_blocks,
+        timestamp,
     )? {
         // Store the blueprint.
-        store_inbox_blueprint(host, inbox_content.blueprint(host, timestamp)?)?;
+        store_inbox_blueprint(host, blueprint)?;
         Ok(StageOneStatus::Reboot)
     } else {
         Ok(StageOneStatus::Done)
@@ -541,12 +542,13 @@ mod tests {
             &conf.tezos_contracts,
             false,
             false,
+            0.into(),
         )
         .unwrap()
         {
             None => panic!("There should be an InboxContent"),
             Some(inbox_content) => assert!(
-                inbox_content.is_empty(),
+                inbox_content.transactions.is_empty(),
                 "The proxy shouldn't have read any transaction"
             ),
         };
