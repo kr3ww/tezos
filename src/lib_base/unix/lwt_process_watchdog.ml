@@ -41,7 +41,8 @@ module type EVENTS = sig
 
   val cannot_start_process : string t
 
-  val waiting_for_process_restart : float t
+  val waiting_for_process_restart :
+    (float * float * float option) Internal_event.Simple.t
 end
 
 module MakeEvent (N : NAME) : EVENTS = struct
@@ -131,12 +132,22 @@ module MakeEvent (N : NAME) : EVENTS = struct
 
   let waiting_for_process_restart =
     let open Internal_event.Simple in
-    declare_1
+    declare_3
       ~section
       ~name:(Format.sprintf "waiting_for_%s_restart" component_base_name)
       ~level:Error
-      ~msg:(Format.sprintf "restarting %s in {sleep} seconds" component_name)
+      ~msg:
+        (Format.sprintf
+           "restarting %s in {sleep} seconds (inc. by x{coeff}, max {max})"
+           component_name)
       ("sleep", Data_encoding.float)
+      ("coeff", Data_encoding.float)
+      ~pp3:(fun fmt max ->
+        let max =
+          match max with None -> "None" | Some v -> Format.sprintf "%g s" v
+        in
+        Format.fprintf fmt "%s" max)
+      ("max", Data_encoding.(option float))
 end
 
 (* State of the worker. *)

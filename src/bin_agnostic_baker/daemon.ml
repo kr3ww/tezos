@@ -37,7 +37,8 @@ module type BAKER = sig
 
     val cannot_start_process : string Agnostic_baker_events.t
 
-    val waiting_for_process_restart : float Agnostic_baker_events.t
+    val waiting_for_process_restart :
+      (float * float * float option) Agnostic_baker_events.t
   end
 
   val baker_path : ?user_path:string -> Protocol_hash.t -> string

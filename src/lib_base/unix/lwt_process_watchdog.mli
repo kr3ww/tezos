@@ -24,7 +24,8 @@ module type EVENTS = sig
 
   val cannot_start_process : string t
 
-  val waiting_for_process_restart : float t
+  val waiting_for_process_restart :
+    (float * float * float option) Internal_event.Simple.t
 end
 
 module MakeEvent : functor (N : NAME) -> EVENTS
