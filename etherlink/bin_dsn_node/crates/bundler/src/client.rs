@@ -84,7 +84,7 @@ impl BundlerClient {
 
         tokio::spawn(async move {
             let mut batch: Vec<(Vec<u8>, tokio::sync::oneshot::Sender<[u8; 32]>)> = Vec::new();
-            let mut interval = tokio::time::interval(Duration::from_millis(300));
+            let mut interval = tokio::time::interval(Duration::from_millis(180));
             loop {
                 // select with either duration ended (and then broadcast result), or push data to pending vector
                 tokio::select! {
