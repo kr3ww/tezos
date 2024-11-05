@@ -663,6 +663,7 @@ mod tests {
     use crate::current_timestamp;
     use crate::fees::DA_FEE_PER_BYTE;
     use crate::fees::MINIMUM_BASE_FEE_PER_GAS;
+    use crate::inbox::ProxyInboxContent;
     use crate::inbox::Transaction;
     use crate::inbox::TransactionContent;
     use crate::inbox::TransactionContent::Ethereum;
@@ -686,14 +687,12 @@ mod tests {
     use tezos_smart_rollup_encoding::timestamp::Timestamp;
     use tezos_smart_rollup_host::runtime::Runtime as SdkRuntime;
 
-    fn blueprint(
-        _host: &impl Runtime<true>,
-        transactions: Vec<Transaction>,
-    ) -> Blueprint {
-        Blueprint {
-            transactions,
-            timestamp: Timestamp::from(0i64),
+    fn blueprint(host: &impl Runtime<true>, transactions: Vec<Transaction>) -> Blueprint {
+        let mut res = ProxyInboxContent::new();
+        for tx in transactions {
+            res.add_tx(tx);
         }
+        res.blueprint(host, Timestamp::from(0i64)).unwrap()
     }
 
     fn address_from_str(s: &str) -> Option<H160> {

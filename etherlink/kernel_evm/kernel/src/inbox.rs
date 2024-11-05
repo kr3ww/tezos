@@ -5,6 +5,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+use crate::blueprint::Blueprint;
 use crate::blueprint_storage::store_sequencer_blueprint;
 use crate::bridge::Deposit;
 use crate::configuration::{fetch_limits, DalConfiguration, TezosContracts};
@@ -43,6 +44,7 @@ use tezos_ethereum::transaction::{
 use tezos_ethereum::tx_common::EthereumTransactionCommon;
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::{relative_runtime::RelativeRuntime, runtime::Runtime};
+use tezos_smart_rollup::types::Timestamp;
 use tezos_smart_rollup_encoding::public_key::PublicKey;
 
 #[allow(clippy::large_enum_variant)]
@@ -211,8 +213,33 @@ pub struct ProxyInboxContent {
 }
 
 impl ProxyInboxContent {
+    pub fn new() -> Self {
+        Self {
+            transactions: vec![],
+        }
+    }
+
     pub fn add_tx(&mut self, tx: Transaction) {
         self.transactions.push(tx)
+    }
+
+    pub fn len(&self) -> usize {
+        self.transactions.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.transactions.is_empty()
+    }
+
+    pub fn blueprint<Host: Runtime<true>>(
+        self,
+        _host: &Host,
+        timestamp: Timestamp,
+    ) -> anyhow::Result<Blueprint> {
+        Ok(Blueprint {
+            transactions: self.transactions,
+            timestamp,
+        })
     }
 }
 

@@ -8,7 +8,7 @@ use crate::block_storage;
 use crate::blueprint::Blueprint;
 use crate::configuration::{Configuration, ConfigurationMode};
 use crate::error::{Error, StorageError};
-use crate::inbox::{Transaction, TransactionContent};
+use crate::inbox::{ProxyInboxContent, Transaction, TransactionContent};
 use crate::sequencer_blueprint::{
     BlueprintWithDelayedHashes, UnsignedSequencerBlueprint,
 };
@@ -250,7 +250,7 @@ fn fetch_delayed_txs<Host: Runtime<true>>(
     delayed_inbox: &mut DelayedInbox,
     current_blueprint_size: usize,
 ) -> anyhow::Result<(BlueprintValidity, usize)> {
-    let mut delayed_txs = vec![];
+    let mut delayed_txs = ProxyInboxContent::new();
     let mut total_size = current_blueprint_size;
     for tx_hash in blueprint_with_hashes.delayed_hashes {
         let tx = delayed_inbox.find_transaction(host, tx_hash)?;
@@ -262,35 +262,27 @@ fn fetch_delayed_txs<Host: Runtime<true>>(
             return Ok((BlueprintValidity::BlueprintTooLarge, total_size));
         }
         match tx {
-            Some(tx) => delayed_txs.push(tx.0),
+            Some(tx) => {
+                delayed_txs.add_tx(tx.0);
+            }
             None => {
                 return Ok((BlueprintValidity::DelayedHashMissing(tx_hash), total_size))
             }
         }
     }
 
-    let transactions_with_hashes = blueprint_with_hashes
-        .transactions
-        .into_iter()
-        .map(|tx_common| {
-            let tx_hash = Keccak256::digest(&tx_common).into();
-            let tx_common = EthereumTransactionCommon::from_bytes(&tx_common)?;
+    for tx_common in blueprint_with_hashes.transactions {
+        let tx_hash = Keccak256::digest(&tx_common).into();
+        let tx_common = EthereumTransactionCommon::from_bytes(&tx_common)?;
+        let transaction = Transaction {
+            tx_hash,
+            content: TransactionContent::Ethereum(tx_common),
+        };
+        delayed_txs.add_tx(transaction);
+    }
+    let blueprint = delayed_txs.blueprint(host, blueprint_with_hashes.timestamp)?;
 
-            Ok(Transaction {
-                tx_hash,
-                content: TransactionContent::Ethereum(tx_common),
-            })
-        })
-        .collect::<anyhow::Result<Vec<Transaction>>>()?;
-
-    delayed_txs.extend(transactions_with_hashes);
-    Ok((
-        BlueprintValidity::Valid(Blueprint {
-            transactions: delayed_txs,
-            timestamp: blueprint_with_hashes.timestamp,
-        }),
-        total_size,
-    ))
+    Ok((BlueprintValidity::Valid(blueprint), total_size))
 }
 
 // Default value is 5 minutes. The rationale for 5 minutes is that we have

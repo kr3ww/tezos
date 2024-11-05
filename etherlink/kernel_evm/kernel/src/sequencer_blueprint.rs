@@ -150,7 +150,7 @@ impl Decodable for SequencerBlueprint {
 #[cfg(test)]
 mod tests {
     use super::{SequencerBlueprint, UnsignedSequencerBlueprint};
-    use crate::blueprint::Blueprint;
+    use crate::inbox::ProxyInboxContent;
     use crate::inbox::Transaction;
     use crate::inbox::TransactionContent::Ethereum;
     use primitive_types::{H160, U256};
@@ -160,6 +160,8 @@ mod tests {
     use tezos_ethereum::{
         transaction::TRANSACTION_HASH_SIZE, tx_common::EthereumTransactionCommon,
     };
+    use tezos_evm_runtime::runtime::MockKernelHost;
+    use tezos_evm_runtime::runtime::Runtime;
     use tezos_smart_rollup_encoding::timestamp::Timestamp;
 
     fn sequencer_blueprint_roundtrip(v: SequencerBlueprint) {
@@ -197,13 +199,14 @@ mod tests {
         }
     }
 
-    fn dummy_blueprint() -> SequencerBlueprint {
+    fn dummy_blueprint<Host: Runtime<true>>(host: &mut Host) -> SequencerBlueprint {
         let transactions = vec![dummy_transaction(0), dummy_transaction(1)];
         let timestamp = Timestamp::from(42);
-        let blueprint = Blueprint {
-            timestamp,
-            transactions,
-        };
+        let mut res = ProxyInboxContent::new();
+        for tx in transactions {
+            res.add_tx(tx)
+        }
+        let blueprint = res.blueprint(host, timestamp).unwrap();
         let chunk = rlp::Encodable::rlp_bytes(&blueprint);
         let signature = UnknownSignature::from_base58_check(
             "sigdGBG68q2vskMuac4AzyNb1xCJTfuU8MiMbQtmZLUCYydYrtTd5Lessn1EFLTDJzjXoYxRasZxXbx6tHnirbEJtikcMHt3"
@@ -222,7 +225,8 @@ mod tests {
 
     #[test]
     fn roundtrip_rlp() {
-        let v = dummy_blueprint();
+        let mut host = MockKernelHost::default();
+        let v = dummy_blueprint(&mut host);
         sequencer_blueprint_roundtrip(v);
     }
 }

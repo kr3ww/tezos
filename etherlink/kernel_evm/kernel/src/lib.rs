@@ -411,7 +411,7 @@ mod tests {
     };
     use crate::{
         blueprint::Blueprint,
-        inbox::{Transaction, TransactionContent},
+        inbox::{ProxyInboxContent, Transaction, TransactionContent},
         upgrade::KernelUpgrade,
     };
     use evm_execution::account_storage::{self, EthereumAccountStorage};
@@ -499,11 +499,15 @@ mod tests {
         }
     }
 
-    fn blueprint(transactions: Vec<Transaction>) -> Blueprint {
-        Blueprint {
-            transactions,
-            timestamp: Timestamp::from(0i64),
+    fn blueprint<Host: Runtime<true>>(
+        host: &mut Host,
+        transactions: Vec<Transaction>,
+    ) -> Blueprint {
+        let mut res = ProxyInboxContent::new();
+        for tx in transactions {
+            res.add_tx(tx)
         }
+        res.blueprint(host, Timestamp::from(0i64)).unwrap()
     }
 
     const CREATE_LOOP_DATA: &str = "608060405234801561001057600080fd5b506101d0806100206000396000f3fe608060405234801561001057600080fd5b506004361061002b5760003560e01c80630b7d796e14610030575b600080fd5b61004a600480360381019061004591906100c2565b61004c565b005b60005b81811015610083576001600080828254610069919061011e565b92505081905550808061007b90610152565b91505061004f565b5050565b600080fd5b6000819050919050565b61009f8161008c565b81146100aa57600080fd5b50565b6000813590506100bc81610096565b92915050565b6000602082840312156100d8576100d7610087565b5b60006100e6848285016100ad565b91505092915050565b7f4e487b7100000000000000000000000000000000000000000000000000000000600052601160045260246000fd5b60006101298261008c565b91506101348361008c565b925082820190508082111561014c5761014b6100ef565b5b92915050565b600061015d8261008c565b91507fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff820361018f5761018e6100ef565b5b60018201905091905056fea26469706673582212200cd6584173dbec22eba4ce6cc7cc4e702e00e018d340f84fc0ff197faf980ad264736f6c63430008150033";
@@ -605,11 +609,14 @@ mod tests {
         );
 
         let proposals = vec![
-            blueprint(vec![wrap_transaction(0, create_transaction)]),
-            blueprint(vec![
-                wrap_transaction(1, loop_1200_tx),
-                wrap_transaction(2, loop_4600_tx),
-            ]),
+            blueprint(host.host, vec![wrap_transaction(0, create_transaction)]),
+            blueprint(
+                host.host,
+                vec![
+                    wrap_transaction(1, loop_1200_tx),
+                    wrap_transaction(2, loop_4600_tx),
+                ],
+            ),
         ];
         // Store blueprints
         for (i, blueprint) in proposals.into_iter().enumerate() {

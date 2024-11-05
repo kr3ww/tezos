@@ -2,10 +2,11 @@
 // SPDX-FileCopyrightText: 2024 Trilitech <contact@trili.tech>
 
 use crate::{
+    blueprint::Blueprint,
     bridge::Deposit,
     current_timestamp,
     event::Event,
-    inbox::{Transaction, TransactionContent},
+    inbox::{ProxyInboxContent, Transaction, TransactionContent},
     linked_list::LinkedList,
     storage,
 };
@@ -342,15 +343,16 @@ impl DelayedInbox {
     pub fn next_delayed_inbox_blueprint<Host: Runtime<true>>(
         &mut self,
         host: &mut Host,
-    ) -> Result<Option<Vec<Transaction>>> {
+        timestamp: Timestamp,
+    ) -> Result<Option<Blueprint>> {
         let max_delayed_inbox_blueprint_length = read_u16_le_default(
             host,
             &MAX_DELAYED_INBOX_BLUEPRINT_LENGTH_PATH,
             DEFAULT_MAX_DELAYED_INBOX_BLUEPRINT_LENGTH,
         )?;
-        let mut popped: Vec<Transaction> = vec![];
+        let mut popped = ProxyInboxContent::new();
         while let Some(tx) = self.pop_first(host)? {
-            popped.push(tx);
+            popped.add_tx(tx);
             // Check if the number of transactions has reached the limit per
             // blueprint
             if popped.len() as u16 >= max_delayed_inbox_blueprint_length {
@@ -360,7 +362,7 @@ impl DelayedInbox {
         Ok(if popped.is_empty() {
             None
         } else {
-            Some(popped)
+            Some(popped.blueprint(host, timestamp)?)
         })
     }
 

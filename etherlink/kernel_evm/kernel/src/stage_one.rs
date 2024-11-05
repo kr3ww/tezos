@@ -58,12 +58,14 @@ fn fetch_delayed_transactions<Host: Runtime<true>>(
     // Accumulator of how many blueprints we fetched
     let mut offset: u32 = 0;
 
-    while let Some(timed_out) = delayed_inbox.next_delayed_inbox_blueprint(host)? {
+    while let Some(blueprint) =
+        delayed_inbox.next_delayed_inbox_blueprint(host, timestamp)?
+    {
         log!(
             host,
             Info,
             "Creating blueprint from timed out delayed transactions of length {}",
-            timed_out.len()
+            blueprint.transactions.len()
         );
 
         let timestamp = match crate::blueprint_storage::read_last_block_timestamp(host) {
@@ -82,14 +84,14 @@ fn fetch_delayed_transactions<Host: Runtime<true>>(
 
         let level = base.add(offset);
         Event::FlushDelayedInbox {
-            transactions: &timed_out,
+            transactions: &blueprint.transactions,
             timestamp,
             level,
         }
         .store(host)?;
         // Create a new blueprint with the timed out transactions
         let blueprint = Blueprint {
-            transactions: timed_out,
+            transactions: blueprint.transactions,
             timestamp,
         };
         // Store the blueprint.
