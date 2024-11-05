@@ -30,10 +30,12 @@ Snapshots commands:
     --uncompressed: Produce an uncompressed snapshot.
   
   snapshot import <snapshot_file> [--data-dir <data-dir>] [-f --force]
+      [--no-check]
     Import a snapshot of the EVM node.
     <snapshot_file>: Snapshot archive file
     --data-dir <data-dir>: The path to the EVM node data directory
     -f --force: Allow importing snapshot in already populated data dir (previous contents is removed first, even if the snapshot is corrupted)
+    --no-check: Don't check integrity of the snapshot after import.
 
 Miscellaneous commands:
 

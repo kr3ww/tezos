@@ -45,11 +45,16 @@ val export :
   unit ->
   string tzresult Lwt.t
 
-(** [import ~force ~data_dir ~snapshot_file] imports the snapshot at
-    path [snapshot_file] into the data directory [data_dir]. Import will fail
-    if [data_dir] is already populated unless [force] is set to [true]. *)
+(** [import ~force ~no_check ~data_dir ~snapshot_file] imports the snapshot at
+    path [snapshot_file] into the data directory [data_dir]. Import will fail if
+    [data_dir] is already populated unless [force] is set to [true]. If
+    [no_check] is [true], we don't do any integrity checks after import. *)
 val import :
-  force:bool -> data_dir:string -> snapshot_file:string -> unit tzresult Lwt.t
+  force:bool ->
+  no_check:bool ->
+  data_dir:string ->
+  snapshot_file:string ->
+  unit tzresult Lwt.t
 
 (** [info ~snapshot_file] returns information that can be used to inspect the
     snapshot file. *)
