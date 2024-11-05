@@ -285,11 +285,13 @@ module Daemon (Event : EVENTS) = struct
     t.server <- Some process ;
     return t
 
-  (* [run_with_backoff ~backoff f] evaluates [f]. If [f] fails, the
-     error is caught, printed as an error event, and [f] is re-evaluated
-     after a [backoff] delay. The delay increases at each failing
-     try. *)
-  let rec run_with_backoff ~backoff ~f =
+  (* [run_with_backoff ?backoff_coeff ?max_backoff ~backoff f]
+     evaluates [f]. If [f] fails, the error is caught, printed as an
+     error event, and [f] is re-evaluated after a [backoff] delay. The
+     delay increases, by [backoff_coeff] (default 1.2), at each
+     failing try. It cannot exceed the [max_backoff] if set (no limit
+     set by default). *)
+  let rec run_with_backoff ?(backoff_coeff = 1.2) ?max_backoff ~backoff ~f () =
     let open Lwt_result_syntax in
     let timestamp, sleep = backoff in
     let now = Time.System.now () in
@@ -305,11 +307,19 @@ module Daemon (Event : EVENTS) = struct
                     cannot_start_process
                     (Format.asprintf "%a" pp_print_trace errs))
               in
-              run_with_backoff ~backoff:(Time.System.now (), sleep *. 1.2) ~f)
+              let next_backoff_duration =
+                match max_backoff with
+                | Some max_backoff -> min (sleep *. backoff_coeff) max_backoff
+                | None -> sleep *. backoff_coeff
+              in
+              run_with_backoff
+                ~backoff:(Time.System.now (), next_backoff_duration)
+                ~f
+                ())
     else
       let*! () = Event.(emit waiting_for_process_restart sleep) in
       let*! () = Lwt_unix.sleep sleep in
-      run_with_backoff ~backoff:(timestamp, sleep) ~f
+      run_with_backoff ~backoff:(timestamp, sleep) ~f ()
 
   (* [watch_dog ~start_new_server] make sure that the RPC process is restarted as soon as it
      dies. *)
@@ -322,6 +332,7 @@ module Daemon (Event : EVENTS) = struct
             run_with_backoff
               ~backoff:(Time.System.epoch, 0.5)
               ~f:start_new_server
+              ()
           in
           loop new_server
       | Some process -> (
@@ -351,6 +362,7 @@ module Daemon (Event : EVENTS) = struct
                 run_with_backoff
                   ~backoff:(Time.System.epoch, 0.5)
                   ~f:start_new_server
+                  ()
               in
               loop new_server)
     in
