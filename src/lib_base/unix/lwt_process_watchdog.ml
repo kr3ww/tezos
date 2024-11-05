@@ -291,35 +291,77 @@ module Daemon (Event : EVENTS) = struct
      delay increases, by [backoff_coeff] (default 1.2), at each
      failing try. It cannot exceed the [max_backoff] if set (no limit
      set by default). *)
-  let rec run_with_backoff ?(backoff_coeff = 1.2) ?max_backoff ~backoff ~f () =
+  let rec run_with_backoff ?(backoff_coeff = 1.2) ?max_backoff
+      ~wait_process_init ~backoff ~f () =
     let open Lwt_result_syntax in
     let timestamp, sleep = backoff in
     let now = Time.System.now () in
     let diff = Ptime.diff now timestamp in
     if Ptime.Span.to_float_s diff > sleep then
-      protect
-        (fun () -> f ())
-        ~on_error:(function
-          | errs ->
-              let*! () =
-                Event.(
-                  emit
-                    cannot_start_process
-                    (Format.asprintf "%a" pp_print_trace errs))
-              in
-              let next_backoff_duration =
-                match max_backoff with
-                | Some max_backoff -> min (sleep *. backoff_coeff) max_backoff
-                | None -> sleep *. backoff_coeff
-              in
-              run_with_backoff
-                ~backoff:(Time.System.now (), next_backoff_duration)
-                ~f
-                ())
+      let backoff =
+        let next_backoff_duration =
+          match max_backoff with
+          | Some max_backoff -> min (sleep *. backoff_coeff) max_backoff
+          | None -> sleep *. backoff_coeff
+        in
+        (Time.System.now (), next_backoff_duration)
+      in
+      let* (res : 'a t) =
+        protect
+          (fun () -> f ())
+          ~on_error:(function
+            | errs ->
+                let*! () =
+                  Event.(
+                    emit
+                      cannot_start_process
+                      (Format.asprintf "%a" pp_print_trace errs))
+                in
+                run_with_backoff
+                  ~backoff_coeff
+                  ?max_backoff
+                  ~wait_process_init
+                  ~backoff
+                  ~f
+                  ())
+      in
+      (* We wait for the process init timeout to try to catch faulty
+         process spawns. *)
+      let wait_process_init_promise =
+        let*! () = Lwt_unix.sleep wait_process_init in
+        Lwt.return `Sleep
+      in
+      let status_promise =
+        match res.server with
+        | None -> assert false
+        | Some p ->
+            let*! (_status : Unix.process_status) = p#status in
+            Lwt.return `Exited
+      in
+      let*! p = Lwt.pick [status_promise; wait_process_init_promise] in
+      match p with
+      | `Sleep -> failwith "Cannot start process"
+      | `Exited ->
+          run_with_backoff
+            ~backoff_coeff
+            ?max_backoff
+            ~wait_process_init
+            ~backoff
+            ~f
+            ()
     else
-      let*! () = Event.(emit waiting_for_process_restart sleep) in
+      let*! () =
+        Event.(
+          emit waiting_for_process_restart (sleep, backoff_coeff, max_backoff))
+      in
       let*! () = Lwt_unix.sleep sleep in
-      run_with_backoff ~backoff:(timestamp, sleep) ~f ()
+      run_with_backoff
+        ~backoff_coeff
+        ?max_backoff
+        ~wait_process_init
+        ~backoff:(timestamp, sleep)
+        ~f
+        ()
 
   (* [watch_dog ~start_new_server] make sure that the RPC process is restarted as soon as it
      dies. *)
@@ -330,6 +372,7 @@ module Daemon (Event : EVENTS) = struct
       | None ->
           let* new_server =
             run_with_backoff
+              ~wait_process_init:t.wait_process_init
               ~backoff:(Time.System.epoch, 0.5)
               ~f:start_new_server
               ()
@@ -360,6 +403,7 @@ module Daemon (Event : EVENTS) = struct
               in
               let* new_server =
                 run_with_backoff
+                  ~wait_process_init:t.wait_process_init
                   ~backoff:(Time.System.epoch, 0.5)
                   ~f:start_new_server
                   ()
