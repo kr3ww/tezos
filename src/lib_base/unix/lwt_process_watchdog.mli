@@ -31,9 +31,26 @@ module MakeEvent : functor (N : NAME) -> EVENTS
 
 type 'a t
 
-(** [create ~parameters ~parameters_encoding] creates a watchdog
-    state, ready to be passed to the [Daemon] runner. *)
-val create : parameters:'a -> parameters_encoding:'a encoding -> 'a t
+(** [create ?wait_process_init ~parameters ~parameters_encoding ()]
+    creates a watchdog state, ready to be passed to the [Daemon]
+    runner.
+
+    [wait_process_init] can be passed to introduce a delay after wich
+    the processus is assumed to be started, to help making sure the
+    process is up an running. In addition to that, if the process
+    arguments are wrong, the process spawn may fail almost instantly
+    resulting in an infinite faulty respawn, due to the watchdog. To
+    avoid this, on the first process spawn, we will wait
+    [wait_process_init] seconds before assuming the process is
+    actually running. If the process dies before that timeout, the
+    process won't be restarted automatically. By default, no such
+    timeout is activated (=0). *)
+val create :
+  ?wait_process_init:float ->
+  parameters:'a ->
+  parameters_encoding:'a encoding ->
+  unit ->
+  'a t
 
 val get_init_socket_path :
   socket_dir:string -> ?socket_prefix:string -> pid:int -> unit -> string

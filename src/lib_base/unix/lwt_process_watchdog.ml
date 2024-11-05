@@ -152,11 +152,28 @@ type 'a t = {
   parameters : 'a;
   (* The parameters encoding associated to the above field. *)
   parameters_encoding : 'a Data_encoding.t;
+  (* Delay after which the process is expected to be ready and
+     running. *)
+  wait_process_init : float;
 }
 
-let create ~parameters ~parameters_encoding =
+(* By default, we are not waiting before checking the process
+   status. When process spawn is slow, this may lead to unexpected
+   behaviour where the process is actually not well initialized. Note
+   that waiting such a duration slows down the process spawn. *)
+let default_wait_process_init = 0.
+
+let create ?(wait_process_init = default_wait_process_init) ~parameters
+    ~parameters_encoding () =
   let stop, stopper = Lwt.wait () in
-  {server = None; stop; stopper; parameters; parameters_encoding}
+  {
+    server = None;
+    stop;
+    stopper;
+    parameters;
+    parameters_encoding;
+    wait_process_init;
+  }
 
 (** [get_init_socket_path ~socket_dir ?socket_prefix ~pid ()]
     generates the socket path in which the socket will be created. The
@@ -194,9 +211,23 @@ module Daemon (Event : EVENTS) = struct
         ~stderr:`Keep
         (binary_path, arguments)
     in
-    let*! () = Event.(emit process_started) process#pid in
-    t.server <- Some process ;
-    return t
+    let wait_init =
+      let*! () = Lwt_unix.sleep t.wait_process_init in
+      Lwt.return `Wait_init
+    in
+    let wait_pid =
+      let*! retcode, _ = Lwt_unix.waitpid [] process#pid in
+      Lwt.return (`Wait_pid retcode)
+    in
+    let*! res = Lwt.pick [wait_pid; wait_init] in
+    (* Depending on the first promise to resolve, we fail or consider
+       the process as running. *)
+    match res with
+    | `Wait_pid retcode -> Stdlib.exit retcode
+    | `Wait_init ->
+        let*! () = Event.(emit process_started) process#pid in
+        t.server <- Some process ;
+        return t
 
   let run_process_with_sockets t ~process_name ?socket_prefix ?executable_name
       ~handshake () =

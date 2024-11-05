@@ -30,6 +30,7 @@ let create ~comm_socket_path (config : Config_file.t) node_version events_config
   Lwt_process_watchdog.create
     ~parameters
     ~parameters_encoding:Parameters.parameters_encoding
+    ()
 
 let rpc_process_socket_magic = Bytes.of_string "TEZOS_RPC_SERVER_MAGIC_0"
 
