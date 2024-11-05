@@ -857,6 +857,8 @@ mod tests {
                 .unwrap();
         }
 
+        store_chain_id(&mut mock_host, 1.into()).unwrap();
+
         // init rollup parameters (legacy optimized forge)
         // type:
         //   (or
@@ -949,6 +951,7 @@ mod tests {
     fn send_fa_withdrawal(enable_fa_bridge: bool) -> Vec<Vec<u8>> {
         // init host
         let mut mock_host = MockKernelHost::default();
+        store_chain_id(&mut mock_host, 1337.into()).unwrap();
 
         // enable FA bridge feature
         if enable_fa_bridge {

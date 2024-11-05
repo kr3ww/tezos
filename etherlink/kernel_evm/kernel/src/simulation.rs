@@ -654,7 +654,7 @@ mod tests {
     use tezos_ethereum::{block::BlockConstants, tx_signature::TxSignature};
     use tezos_evm_runtime::{runtime::MockKernelHost, safe_storage::SafeStorage};
 
-    use crate::{current_timestamp, retrieve_block_fees, retrieve_chain_id};
+    use crate::{current_timestamp, retrieve_block_fees};
 
     use super::*;
 

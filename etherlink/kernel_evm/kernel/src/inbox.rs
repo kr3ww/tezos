@@ -938,6 +938,7 @@ mod tests {
 
         let tx_bytes = &hex::decode("f86d80843b9aca00825208940b52d4d3be5d18a7ab5e4476a2f5382bbf2b38d888016345785d8a000080820a95a0d9ef1298c18c88604e3f08e14907a17dfa81b1dc6b37948abe189d8db5cb8a43a06fc7040a71d71d3cb74bd05ead7046b10668ad255da60391c017eea31555f156").unwrap();
         let tx = EthereumTransactionCommon::from_bytes(tx_bytes).unwrap();
+        store_chain_id(&mut host, tx.chain_id.unwrap()).unwrap();
         let tx_hash = Keccak256::digest(tx_bytes).into();
         let input =
             Input::ModeSpecific(ProxyInput::SimpleTransaction(Box::new(Transaction {
@@ -970,6 +971,7 @@ mod tests {
         let mut host = MockKernelHost::with_address(address);
 
         let (data, tx) = large_transaction();
+        store_chain_id(&mut host, tx.chain_id.unwrap()).unwrap();
         let tx_hash: [u8; TRANSACTION_HASH_SIZE] = Keccak256::digest(data.clone()).into();
 
         let inputs = make_chunked_transactions(tx_hash, data);
@@ -1211,6 +1213,7 @@ mod tests {
         let mut host = MockKernelHost::default();
 
         let (data, tx) = large_transaction();
+        store_chain_id(&mut host, tx.chain_id.unwrap()).unwrap();
         let tx_hash: [u8; TRANSACTION_HASH_SIZE] = Keccak256::digest(data.clone()).into();
 
         let inputs = make_chunked_transactions(tx_hash, data);
@@ -1278,6 +1281,7 @@ mod tests {
         fc7040a71d71d3cb74bd05ead7046b10668ad255da60391c017eea31555f156").unwrap();
         let tx_hash = Keccak256::digest(tx_bytes).into();
         let tx = EthereumTransactionCommon::from_bytes(tx_bytes).unwrap();
+        store_chain_id(&mut host, tx.chain_id.unwrap()).unwrap();
 
         let input =
             Input::ModeSpecific(ProxyInput::SimpleTransaction(Box::new(Transaction {

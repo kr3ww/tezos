@@ -186,6 +186,7 @@ mod tests {
             UnsignedDalSlotSignals,
         },
         parsing::DAL_SLOT_IMPORT_SIGNAL_TAG,
+        storage::store_chain_id,
     };
     use primitive_types::U256;
     use rlp::Encodable;
@@ -382,8 +383,9 @@ mod tests {
     #[test]
     fn test_parsing_proxy_transaction() {
         let mut host = MockKernelHost::default();
-        host.host
-            .add_external(Bytes::from(hex::decode(DUMMY_TRANSACTION).unwrap()));
+        store_chain_id(&mut host, 1337.into()).unwrap();
+        let tx = hex::decode(DUMMY_TRANSACTION).unwrap();
+        host.host.add_external(Bytes::from(tx));
         let mut conf = dummy_proxy_configuration();
         fetch_blueprints(&mut host, DEFAULT_SR_ADDRESS, &mut conf).expect("fetch failed");
 
@@ -399,6 +401,7 @@ mod tests {
     #[test]
     fn test_parsing_proxy_chunked_transaction() {
         let mut host = MockKernelHost::default();
+        store_chain_id(&mut host, 1337.into()).unwrap();
         host.host
             .add_external(Bytes::from(hex::decode(DUMMY_NEW_CHUNKED_TX).unwrap()));
         host.host
