@@ -54,6 +54,20 @@ pub enum TransactionContent {
     FaDeposit(FaDeposit),
 }
 
+impl TransactionContent {
+    pub fn chain_id(&self) -> U256 {
+        let default_chain_id = U256::one();
+        match self {
+            TransactionContent::Ethereum(eth) => eth.chain_id.unwrap_or(default_chain_id),
+            TransactionContent::EthereumDelayed(eth) => {
+                eth.chain_id.unwrap_or(default_chain_id)
+            }
+            TransactionContent::Deposit(_) => default_chain_id,
+            TransactionContent::FaDeposit(_) => default_chain_id,
+        }
+    }
+}
+
 const ETHEREUM_TX_TAG: u8 = 1;
 const DEPOSIT_TX_TAG: u8 = 2;
 const ETHEREUM_DELAYED_TX_TAG: u8 = 3;
