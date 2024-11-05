@@ -218,8 +218,8 @@ impl SequencerRunner {
                     // debug!("Received proposal {proposal:?}");
 
                     let now = Instant::now();
-                     let time_for_crypto  = Arc::new(Mutex::new(Duration::from_millis(0)));
-                    let output_proposal:Proposal = if proposal.current_blueprint_number == 1 {
+                    let time_for_crypto  = Arc::new(Mutex::new(Duration::from_millis(0)));
+                    let output_proposal:Proposal = if proposal.current_blueprint_number == 1 || proposal.transactions.is_empty() {
                         proposal
                     }
 
@@ -283,14 +283,18 @@ impl SequencerRunner {
                 println!("Time elapsed: {:?}", time_elapsed);
                 println!("Time spent for crypto: {:?}", *time_for_crypto);
 
-                    if self.tx_blueprints.send(Preblock(output_proposal)).is_err() {
-                        warn!("Cannot broadcast blueprint: is the sequencer shutting down?")
-                    };
+                let duration = Duration::checked_sub (Duration::from_millis(150),time_elapsed).unwrap_or_default()+*time_for_crypto.lock().await;
+                println!("Sleep Duration: {:?}", duration);
+                tokio::time::sleep(duration).await;
+                // tokio::time::sleep( Duration::checked_sub  (Duration::from_millis(150),time_elapsed).unwrap_or_default()+*time_for_crypto.lock().await).await;
+                let time_elapsed = Instant::now() - now;
 
-                    tokio::time::sleep( Duration::checked_sub  (Duration::from_millis(300),time_elapsed).unwrap_or_default()+*time_for_crypto.lock().await).await;
-                    let time_elapsed = Instant::now() - now;
+                println!("Time elapsed in run_inner: {:?}", time_elapsed);
 
-                    println!("Time elapsed in run_inner: {:?}", time_elapsed);
+                if self.tx_blueprints.send(Preblock(output_proposal)).is_err() {
+                    warn!("Cannot broadcast blueprint: is the sequencer shutting down?")
+                };
+
                 },
                 _ = self.rx_shutdown.recv() => {
                     return Ok(())

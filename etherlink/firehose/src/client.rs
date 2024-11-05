@@ -197,7 +197,7 @@ impl Client {
 
         let elapsed_time = now.elapsed();
 
-        // log::info!("Latency: {:?}", elapsed_time);
+        // println!("Latency: {:?}", elapsed_time);
 
         match receipt {
             Some(receipt) => Ok((receipt, elapsed_time)),

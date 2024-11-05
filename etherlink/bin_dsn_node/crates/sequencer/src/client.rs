@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 use dsn_core::types::{Preblock, Proposal};
+use futures::TryFutureExt;
 use tokio::sync::{broadcast, mpsc};
 
 use crate::{error::SequencerError, sequencer_blueprint::SequencerBlueprint};
@@ -25,6 +26,7 @@ impl SequencerClient {
     }
 
     pub async fn submit_proposal(&self, proposal: Proposal) -> Result<(), SequencerError> {
+        println!("Submit proposal: {:?}", proposal.current_blueprint_number);
         self.tx_proposals
             .send(proposal.clone())
             .await
@@ -32,7 +34,11 @@ impl SequencerClient {
     }
 
     pub async fn blueprint_streams(&self) -> broadcast::Receiver<Preblock> {
-        self.rx_blueprints.resubscribe()
+        let mut resp = self.rx_blueprints.resubscribe();
+        // if let Ok(preblock) = resp.recv().await {
+        //     println!("Recv proposal: {:?}", preblock.0.current_blueprint_number);
+        // }
+        resp
     }
 }
 
