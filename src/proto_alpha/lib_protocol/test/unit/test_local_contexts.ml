@@ -89,6 +89,14 @@ module C =
     end)
     (Value)
 
+module C_Carbonated =
+  Indexed_context.Make_carbonated_map_with_local_context
+    (Registered)
+    (struct
+      let name = ["name_carbonated"]
+    end)
+    (Value)
+
 let eq_context ctxt1 ctxt2 =
   let open Lwt_result_wrap_syntax in
   let hash ctxt =
@@ -131,12 +139,56 @@ let test_local_remove_existing () =
   let*@ ctxt2 = C.remove_existing ctxt subdir in
   eq_context ctxt1 ctxt2
 
+let test_local_remove_existing_carbonated () =
+  let open Lwt_result_wrap_syntax in
+  let* ctxt = create () in
+  (* let ctxt =
+     Raw_context.(
+       set_gas_limit ctxt (constants ctxt).hard_gas_limit_per_operation)
+      in *)
+  let ctxt = Raw_context.set_gas_unlimited ctxt in
+  let subdir = "foo" in
+  let value = Bytes.of_string "ABCDE" in
+  (* init *)
+  let*@ ctxt1 =
+    write_with_local ctxt subdir (fun local ->
+        C_Carbonated.Local.init local value)
+  in
+  let*@ ctxt2, _ = C_Carbonated.init ctxt subdir value in
+
+  Format.eprintf
+    "%a %a@."
+    Gas_limit_repr.pp
+    (Raw_context.gas_level ctxt1)
+    Gas_limit_repr.pp
+    (Raw_context.gas_level ctxt2) ;
+  let* () = eq_context ctxt1 ctxt2 in
+  let ctxt = ctxt2 in
+  (* remove_existing *)
+  let*@ ctxt1 =
+    write_with_local ctxt subdir C_Carbonated.Local.remove_existing
+  in
+  let*@ ctxt2, _ = C_Carbonated.remove_existing ctxt subdir in
+
+  Format.eprintf
+    "%a %a@."
+    Gas_limit_repr.pp
+    (Raw_context.gas_level ctxt1)
+    Gas_limit_repr.pp
+    (Raw_context.gas_level ctxt2) ;
+  eq_context ctxt1 ctxt2
+
 let tests =
   [
     Tztest.tztest
       "Local.remove_existing: check whether local access has the same behavior"
       `Quick
       test_local_remove_existing;
+    Tztest.tztest
+      "Local.remove_existing: check whether local access has the same behavior \
+       in a carbonated storage"
+      `Quick
+      test_local_remove_existing_carbonated;
   ]
 
 let () =

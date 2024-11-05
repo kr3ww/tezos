@@ -242,8 +242,11 @@ let default_low_gas_limit op pkh =
       (Michelson_v1_gas.Cost_of.Interpreter.algo_of_public_key_hash pkh)
       op
   in
+  let burn_fees_gas = Gas.Arith.integral_of_int_exn 300_000 in
   let total_cost =
-    Gas.(Michelson_v1_gas.Cost_of.manager_operation +@ check_sig_gas)
+    Gas.(
+      Michelson_v1_gas.Cost_of.manager_operation +@ check_sig_gas
+      +@ cost_of_gas burn_fees_gas)
   in
   (* Some tests need milligas precision to distinguish failures in
      validation from failures in application but limits in the
@@ -253,7 +256,7 @@ let default_low_gas_limit op pkh =
 
 let default_high_gas_limit =
   Gas.Arith.integral_of_int_exn
-    (49_000 + Michelson_v1_gas.Internal_for_tests.int_cost_of_manager_operation)
+    (99_900 + Michelson_v1_gas.Internal_for_tests.int_cost_of_manager_operation)
 
 let resolve_gas_limit ?(force_reveal = false) ctxt op source gas_limit =
   let open Lwt_result_syntax in
@@ -270,7 +273,10 @@ let resolve_gas_limit ?(force_reveal = false) ctxt op source gas_limit =
          corresponding to the manager_operation constant (Low) + the cost of the
          signature checking. The second op should only have Low as gas_limit *)
       let op_gas : Gas.Arith.integral =
-        Obj.magic Michelson_v1_gas.Cost_of.manager_operation
+        Gas.Arith.(
+          add
+            (integral_of_int_exn 300_000)
+            (Obj.magic Michelson_v1_gas.Cost_of.manager_operation))
       in
       return (op_gas, Some (default_low_gas_limit op pkh))
   | Low -> return (default_low_gas_limit op pkh, None)

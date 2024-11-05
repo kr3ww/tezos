@@ -115,7 +115,7 @@ val preattestation :
 type gas_limit =
   | Max  (** Max corresponds to the [max_gas_limit_per_operation] constant. *)
   | High
-      (** High corresponds to [50_000] gas unit which should cover a
+      (** High corresponds to [100_000] gas unit which should cover a
       majority of use-cases. This is the default used when forging
       manager operations. *)
   | Low  (** Low corresponds to the gas entry cost of a manager operation *)

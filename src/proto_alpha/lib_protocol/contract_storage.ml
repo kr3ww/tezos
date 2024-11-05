@@ -467,10 +467,10 @@ let delete c contract =
          do not exist). An implicit contract deletion should not cost
          extra gas. *)
       let* c = Contract_delegate_storage.unlink c contract in
+      let* c, _ =
+        Storage.Contract.Spendable_balance.remove_existing c contract
+      in
       let update local =
-        let* local =
-          Storage.Contract.Spendable_balance.Local.remove_existing local
-        in
         let* local = Storage.Contract.Manager.Local.remove_existing local in
         Storage.Contract.Counter.Local.remove_existing local
       in
