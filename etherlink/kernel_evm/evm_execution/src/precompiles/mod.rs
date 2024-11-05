@@ -332,7 +332,7 @@ mod test_helpers {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let block_fees = BlockFees::new(
             U256::from(21000),

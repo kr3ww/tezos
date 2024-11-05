@@ -280,7 +280,7 @@ mod tests {
         let mut host = MockKernelHost::default();
         let mut host = SafeStorage {
             host: &mut host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let mut evm_account_storage = init_account_storage().unwrap();
 
@@ -311,7 +311,7 @@ mod tests {
         let mut host = MockKernelHost::default();
         let mut host = SafeStorage {
             host: &mut host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let mut evm_account_storage = init_account_storage().unwrap();
 

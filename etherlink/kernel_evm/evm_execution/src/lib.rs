@@ -594,7 +594,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -663,7 +663,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -733,7 +733,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -791,7 +791,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -956,7 +956,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -1016,7 +1016,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -1078,7 +1078,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -1219,7 +1219,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -1285,7 +1285,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -1358,7 +1358,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -1414,7 +1414,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -1483,7 +1483,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -1542,7 +1542,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -1608,7 +1608,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -1714,7 +1714,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -1812,7 +1812,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -1910,7 +1910,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -2035,7 +2035,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -2145,7 +2145,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -2259,7 +2259,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -2382,7 +2382,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let chain_id = U256::from(42);
         let mut chain_id_bytes = [0u8; 32];
@@ -2471,7 +2471,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let base_fee_per_gas = U256::from(23000);
         let mut base_fee_per_gas_bytes = [0u8; 32];
@@ -2581,7 +2581,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -2633,7 +2633,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -2696,7 +2696,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -2758,7 +2758,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let base_fee_per_gas = U256::from(23000);
         let block_fees = BlockFees::new(
@@ -2832,7 +2832,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let base_fee_per_gas = U256::from(23000);
         let block_fees = BlockFees::new(
@@ -2924,7 +2924,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let block = first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -3008,7 +3008,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -3085,7 +3085,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -3189,7 +3189,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -3301,7 +3301,7 @@ mod test {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -3370,7 +3370,7 @@ mod test {
         let mut host = MockKernelHost::default();
         let mut host = SafeStorage {
             host: &mut host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -3419,7 +3419,7 @@ mod test {
         let mut host = MockKernelHost::default();
         let mut host = SafeStorage {
             host: &mut host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -3488,7 +3488,7 @@ mod test {
         let mut host = MockKernelHost::default();
         let mut host = SafeStorage {
             host: &mut host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -3662,7 +3662,7 @@ mod test {
         let mut host = MockKernelHost::default();
         let mut host = SafeStorage {
             host: &mut host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let (result, caller, initial_caller_balance, initial_caller_nonce) =
             out_of_tick_scenario(&mut host, true);
@@ -3689,7 +3689,7 @@ mod test {
         let mut host = MockKernelHost::default();
         let mut host = SafeStorage {
             host: &mut host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let (result, caller, initial_caller_balance, initial_caller_nonce) =
             out_of_tick_scenario(&mut host, false);
@@ -3722,7 +3722,7 @@ mod test {
         let mut host = MockKernelHost::default();
         let mut host = SafeStorage {
             host: &mut host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -3813,7 +3813,7 @@ mod test {
         let mut host = MockKernelHost::default();
         let mut host = SafeStorage {
             host: &mut host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -3902,7 +3902,7 @@ mod test {
         let mut host = MockKernelHost::default();
         let mut host = SafeStorage {
             host: &mut host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -3957,7 +3957,7 @@ mod test {
         let mut host = MockKernelHost::default();
         let mut host = SafeStorage {
             host: &mut host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -4066,7 +4066,7 @@ mod test {
         let mut host = MockKernelHost::default();
         let mut host = SafeStorage {
             host: &mut host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);
@@ -4147,7 +4147,7 @@ mod test {
         let mut host = MockKernelHost::default();
         let mut host = SafeStorage {
             host: &mut host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set(false);

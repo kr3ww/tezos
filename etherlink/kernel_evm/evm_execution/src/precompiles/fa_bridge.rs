@@ -226,7 +226,7 @@ mod tests {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let mut evm_account_storage = init_account_storage().unwrap();
 
@@ -251,7 +251,7 @@ mod tests {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let mut evm_account_storage = init_account_storage().unwrap();
 
@@ -277,7 +277,7 @@ mod tests {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let mut evm_account_storage = init_account_storage().unwrap();
 
@@ -310,7 +310,7 @@ mod tests {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let mut evm_account_storage = init_account_storage().unwrap();
 
@@ -336,7 +336,7 @@ mod tests {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let mut evm_account_storage = init_account_storage().unwrap();
 
@@ -382,7 +382,7 @@ mod tests {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let mut evm_account_storage = init_account_storage().unwrap();
 
@@ -407,7 +407,7 @@ mod tests {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let mut evm_account_storage = init_account_storage().unwrap();
 
@@ -479,7 +479,7 @@ mod tests {
         let mut mock_runtime = MockKernelHost::default();
         let mut mock_runtime = SafeStorage {
             host: &mut mock_runtime,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let mut evm_account_storage = init_account_storage().unwrap();
 

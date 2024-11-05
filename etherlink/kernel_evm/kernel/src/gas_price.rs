@@ -191,7 +191,7 @@ mod test {
         let mut host = MockKernelHost::default();
         let mut host = SafeStorage {
             host: &mut host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let timestamp = 0_i64;
         let block_fees = crate::retrieve_block_fees(&mut host).unwrap();

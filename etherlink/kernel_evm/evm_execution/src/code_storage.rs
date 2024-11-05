@@ -159,7 +159,7 @@ mod test {
         let mut host = MockKernelHost::default();
         let mut host = SafeStorage {
             host: &mut host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let empty_code: Vec<u8> = vec![];
         let empty_code_hash: H256 = account_storage::CODE_HASH_DEFAULT;
@@ -175,7 +175,7 @@ mod test {
         let mut host = MockKernelHost::default();
         let mut host = SafeStorage {
             host: &mut host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let code: Vec<u8> = (0..100).collect();
         let code_hash =
@@ -189,7 +189,7 @@ mod test {
         let mut host = MockKernelHost::default();
         let mut host = SafeStorage {
             host: &mut host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let code: Vec<u8> = (0..100).collect();
         let code_hash =
@@ -221,7 +221,7 @@ mod test {
         let mut host = MockKernelHost::default();
         let mut host = SafeStorage {
             host: &mut host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let code_hash: H256 = account_storage::CODE_HASH_DEFAULT;
 

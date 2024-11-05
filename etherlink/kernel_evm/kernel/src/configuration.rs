@@ -153,7 +153,7 @@ fn fetch_tezos_contracts(host: &mut impl Runtime<true>) -> TezosContracts {
     //    encoded or absent.
     let host = SafeStorage {
         host,
-        root: WORLD_STATE_PATH,
+        root: WORLD_STATE_PATH.into(),
     };
     let ticketer = read_ticketer(&host);
     let host = host.host;

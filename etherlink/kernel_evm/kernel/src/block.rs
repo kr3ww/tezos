@@ -515,7 +515,7 @@ pub fn produce<Host: Runtime<true>>(
         // TODO: avoid recomputing precompiles at each loop iteration
         let precompiles = precompiles::precompile_set(config.enable_fa_bridge);
         let mut safe_host = SafeStorage {
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
             host: &mut *host,
         };
         match storage::read_block_in_progress(&safe_host)? {
@@ -599,7 +599,7 @@ pub fn produce<Host: Runtime<true>>(
             // We are going to execute a new block, we copy the storage to allow
             // to revert if the block fails.
             let mut safe_host = SafeStorage {
-                root: WORLD_STATE_PATH,
+                root: WORLD_STATE_PATH.into(),
                 host: &mut *host,
             };
             safe_host.start()?;
@@ -952,7 +952,7 @@ mod tests {
         let mut host = MockKernelHost::default();
         let mut host = SafeStorage {
             host: &mut host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         crate::storage::store_minimum_base_fee_per_gas(
             &mut host,
@@ -1000,7 +1000,7 @@ mod tests {
         let mut host = MockKernelHost::default();
         let mut host = SafeStorage {
             host: &mut host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         crate::storage::store_minimum_base_fee_per_gas(
             &mut host,
@@ -1048,7 +1048,7 @@ mod tests {
         let mut host = MockKernelHost::default();
         let mut host = SafeStorage {
             host: &mut host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         crate::storage::store_minimum_base_fee_per_gas(
             &mut host,
@@ -1107,7 +1107,7 @@ mod tests {
         let mut host = MockKernelHost::default();
         let mut host = SafeStorage {
             host: &mut host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         crate::storage::store_minimum_base_fee_per_gas(
             &mut host,
@@ -1136,7 +1136,7 @@ mod tests {
         let mut host = MockKernelHost::default();
         let mut host = SafeStorage {
             host: &mut host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         crate::storage::store_minimum_base_fee_per_gas(
             &mut host,
@@ -1198,7 +1198,7 @@ mod tests {
         let mut host = MockKernelHost::default();
         let mut host = SafeStorage {
             host: &mut host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
 
         let base_gas = U256::from(21000);
@@ -1265,7 +1265,7 @@ mod tests {
         let mut host = MockKernelHost::default();
         let mut host = SafeStorage {
             host: &mut host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
 
         let mut evm_account_storage = init_account_storage().unwrap();
@@ -1283,7 +1283,7 @@ mod tests {
         let mut host = MockKernelHost::default();
         let mut host = SafeStorage {
             host: &mut host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         crate::storage::store_minimum_base_fee_per_gas(
             &mut host,
@@ -1342,7 +1342,7 @@ mod tests {
         let mut host = MockKernelHost::default();
         let mut host = SafeStorage {
             host: &mut host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         crate::storage::store_minimum_base_fee_per_gas(
             &mut host,
@@ -1414,7 +1414,7 @@ mod tests {
         let mut host = MockKernelHost::default();
         let mut host = SafeStorage {
             host: &mut host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
 
         let block_constants = first_block(&mut host);
@@ -1507,7 +1507,7 @@ mod tests {
         let mut host = MockKernelHost::default();
         let mut host = SafeStorage {
             host: &mut host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
 
         let mut evm_account_storage = init_account_storage().unwrap();
@@ -1578,7 +1578,7 @@ mod tests {
         let mut host = MockKernelHost::default();
         let mut host = SafeStorage {
             host: &mut host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         store_block_fees(&mut host, &dummy_block_fees()).unwrap();
         host.promote().unwrap();
@@ -1682,7 +1682,7 @@ mod tests {
         let mut host = MockKernelHost::default();
         let mut host = SafeStorage {
             host: &mut host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         crate::storage::store_minimum_base_fee_per_gas(
             &mut host,
@@ -1770,7 +1770,7 @@ mod tests {
         let mut host = MockKernelHost::default();
         let mut host = SafeStorage {
             host: &mut host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
 
         crate::storage::store_minimum_base_fee_per_gas(
@@ -1888,7 +1888,7 @@ mod tests {
         let mut host = MockKernelHost::default();
         let mut host = SafeStorage {
             host: &mut host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
 
         // see
@@ -1951,7 +1951,7 @@ mod tests {
         let mut host = MockKernelHost::default();
         let mut host = SafeStorage {
             host: &mut host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         crate::storage::store_minimum_base_fee_per_gas(
             &mut host,
@@ -2072,7 +2072,7 @@ mod tests {
         let mut host = MockKernelHost::default();
         let mut host = SafeStorage {
             host: &mut host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         crate::storage::store_minimum_base_fee_per_gas(
             &mut host,

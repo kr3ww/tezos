@@ -305,7 +305,7 @@ fn parse_and_validate_blueprint<Host: Runtime<true>>(
         Err(e) => Ok((BlueprintValidity::DecoderError(e), bytes.len())),
         Ok(blueprint_with_hashes) => {
             let mut host = SafeStorage {
-                root: WORLD_STATE_PATH,
+                root: WORLD_STATE_PATH.into(),
                 host,
             };
             let head = block_storage::read_current(&mut host);

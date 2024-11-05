@@ -584,7 +584,7 @@ mod tests {
         // The dummy chunk in the inbox is registered at block 10
         let mut host = SafeStorage {
             host: &mut host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         store_current_number(&mut host, U256::from(9)).unwrap();
         if read_next_blueprint(host.host, &mut conf)

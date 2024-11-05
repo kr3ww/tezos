@@ -66,7 +66,7 @@ mod tests {
         let mut mock_host = MockKernelHost::default();
         let mut mock_host = SafeStorage {
             host: &mut mock_host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
 
         let mut account = EthereumAccount::from_address(&SYSTEM_ACCOUNT_ADDRESS).unwrap();

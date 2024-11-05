@@ -792,7 +792,7 @@ mod tests {
         let mut host = MockKernelHost::default();
         let mut host = SafeStorage {
             host: &mut host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let new_address = create_contract(&mut host);
         host.promote().unwrap();
@@ -855,7 +855,7 @@ mod tests {
         let mut host = MockKernelHost::default();
         let mut host = SafeStorage {
             host: &mut host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let new_address = create_contract(&mut host);
         host.promote().unwrap();
@@ -928,7 +928,7 @@ mod tests {
         let mut host = MockKernelHost::default();
         let mut host = SafeStorage {
             host: &mut host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let new_address = create_contract(&mut host);
 

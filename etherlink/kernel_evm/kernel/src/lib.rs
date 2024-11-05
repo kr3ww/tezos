@@ -306,7 +306,7 @@ pub fn main(host: &mut impl Runtime<true>) -> Result<(), anyhow::Error> {
 
     let host = SafeStorage {
         host,
-        root: WORLD_STATE_PATH,
+        root: WORLD_STATE_PATH.into(),
     };
     let trace_input = read_tracer_input(host.host)?;
 
@@ -558,7 +558,7 @@ mod tests {
         let mut host = MockKernelHost::default();
         let mut host = SafeStorage {
             host: &mut host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
 
         let block_fees = dummy_block_fees();
@@ -667,7 +667,7 @@ mod tests {
         let mut host = MockKernelHost::default();
         let mut host = SafeStorage {
             host: &mut host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
 
         // Act
@@ -692,7 +692,7 @@ mod tests {
         let mut host = MockKernelHost::default();
         let mut host = SafeStorage {
             host: &mut host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
 
         let min_base_fee = U256::from(17);
@@ -715,7 +715,7 @@ mod tests {
         let mut host = MockKernelHost::default();
         let mut safe_storage = SafeStorage {
             host: &mut host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         safe_storage
             .store_write_all(
@@ -922,7 +922,7 @@ mod tests {
         // read transaction receipt
         let mut safe_storage = SafeStorage {
             host: &mut mock_host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         safe_storage.start().unwrap();
         let res = read_transaction_receipt_status(&mut safe_storage, &tx_hash.0).ok();
@@ -961,7 +961,7 @@ mod tests {
         let mut evm_account_storage = account_storage::init_account_storage().unwrap();
         let mut safe_storage = SafeStorage {
             host: &mut mock_host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         set_balance(
             &mut safe_storage,

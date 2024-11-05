@@ -35,7 +35,7 @@ pub fn safe_trace_path(path: &TracePath) -> Result<OwnedPath<true>, RuntimeError
 }
 
 pub struct SafeStorage<Runtime> {
-    pub root: RefPath<'static, true>,
+    pub root: OwnedPath<true>,
     pub host: Runtime,
 }
 

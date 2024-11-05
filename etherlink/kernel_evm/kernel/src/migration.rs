@@ -155,7 +155,7 @@ fn migrate_to<Host: Runtime<true>>(
             // zero address.
             let mut host = SafeStorage {
                 host,
-                root: WORLD_STATE_PATH,
+                root: WORLD_STATE_PATH.into(),
             };
             let account_storage = init_account_storage()?;
             let account_path = account_path(&SYSTEM_ACCOUNT_ADDRESS)?;
@@ -167,7 +167,7 @@ fn migrate_to<Host: Runtime<true>>(
         StorageVersion::V20 => {
             let mut host = SafeStorage {
                 host,
-                root: WORLD_STATE_PATH,
+                root: WORLD_STATE_PATH.into(),
             };
             let account_storage = init_account_storage()?;
             let mut withdrawal_precompiled = account_storage

@@ -584,7 +584,7 @@ mod test {
         let mut host = MockKernelHost::default();
         let mut host = SafeStorage {
             host: &mut host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let mut storage =
             init_account_storage().expect("Could not create EVM accounts storage API");
@@ -624,7 +624,7 @@ mod test {
         let mut host = MockKernelHost::default();
         let mut host = SafeStorage {
             host: &mut host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let mut storage =
             init_account_storage().expect("Could not create EVM accounts storage API");
@@ -666,7 +666,7 @@ mod test {
         let mut host = MockKernelHost::default();
         let mut host = SafeStorage {
             host: &mut host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let mut storage =
             init_account_storage().expect("Could not create EVM accounts storage API");
@@ -714,7 +714,7 @@ mod test {
         let mut host = MockKernelHost::default();
         let mut host = SafeStorage {
             host: &mut host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let mut storage =
             init_account_storage().expect("Could not create EVM accounts storage API");
@@ -762,7 +762,7 @@ mod test {
         let mut host = MockKernelHost::default();
         let mut host = SafeStorage {
             host: &mut host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let mut storage =
             init_account_storage().expect("Could not create EVM accounts storage API");
@@ -808,7 +808,7 @@ mod test {
         let mut host = MockKernelHost::default();
         let mut host = SafeStorage {
             host: &mut host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let mut storage =
             init_account_storage().expect("Could not create EVM accounts storage API");
@@ -839,7 +839,7 @@ mod test {
         let mut host = MockKernelHost::default();
         let mut host = SafeStorage {
             host: &mut host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let mut storage =
             init_account_storage().expect("Could not create EVM accounts storage API");
@@ -884,7 +884,7 @@ mod test {
         let mut host = MockKernelHost::default();
         let mut host = SafeStorage {
             host: &mut host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let mut storage =
             init_account_storage().expect("Could not create EVM accounts storage API");
@@ -969,7 +969,7 @@ mod test {
         let mut host = MockKernelHost::default();
         let mut host = SafeStorage {
             host: &mut host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let mut storage =
             init_account_storage().expect("Could not create EVM accounts storage API");
@@ -1021,7 +1021,7 @@ mod test {
         let mut host = MockKernelHost::default();
         let mut host = SafeStorage {
             host: &mut host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let mut storage =
             init_account_storage().expect("Could not create EVM accounts storage API");
@@ -1085,7 +1085,7 @@ mod test {
         let mut host = MockKernelHost::default();
         let mut host = SafeStorage {
             host: &mut host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let mut storage =
             init_account_storage().expect("Could not create EVM accounts storage API");
@@ -1141,7 +1141,7 @@ mod test {
         let mut host = MockKernelHost::default();
         let mut host = SafeStorage {
             host: &mut host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let mut storage =
             init_account_storage().expect("Could not create EVM accounts storage API");
@@ -1199,7 +1199,7 @@ mod test {
         let mut host = MockKernelHost::default();
         let mut host = SafeStorage {
             host: &mut host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let mut storage =
             init_account_storage().expect("Could not create EVM accounts storage API");
@@ -1252,7 +1252,7 @@ mod test {
         let mut host = MockKernelHost::default();
         let mut host = SafeStorage {
             host: &mut host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let path = RefPath::assert_from(b"/value");
         assert_eq!(
@@ -1285,7 +1285,7 @@ mod test {
         let mut host = MockKernelHost::default();
         let mut host = SafeStorage {
             host: &mut host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let path = RefPath::assert_from(b"/value");
 
@@ -1304,7 +1304,7 @@ mod test {
         let mut host = MockKernelHost::default();
         let mut host = SafeStorage {
             host: &mut host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let mut storage =
             init_account_storage().expect("Could not create EVM accounts storage API");
@@ -1375,7 +1375,7 @@ mod test {
         let mut host = MockKernelHost::default();
         let mut host = SafeStorage {
             host: &mut host,
-            root: WORLD_STATE_PATH,
+            root: WORLD_STATE_PATH.into(),
         };
         let mut storage =
             init_account_storage().expect("Could not create EVM accounts storage API");
