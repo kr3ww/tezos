@@ -210,6 +210,12 @@ pub struct ProxyInboxContent {
     pub transactions: Vec<Transaction>,
 }
 
+impl ProxyInboxContent {
+    pub fn add_tx(&mut self, tx: Transaction) {
+        self.transactions.push(tx)
+    }
+}
+
 pub fn read_input<Host: Runtime<true>, Mode: Parsable>(
     host: &mut Host,
     smart_rollup_address: [u8; 20],
@@ -274,7 +280,7 @@ impl InputHandler for ProxyInput {
         inbox_content: &mut Self::Inbox,
     ) -> anyhow::Result<()> {
         match input {
-            Self::SimpleTransaction(tx) => inbox_content.transactions.push(*tx),
+            Self::SimpleTransaction(tx) => inbox_content.add_tx(*tx),
             Self::NewChunkedTransaction {
                 tx_hash,
                 num_chunks,
@@ -289,7 +295,7 @@ impl InputHandler for ProxyInput {
                 if let Some(tx) =
                     handle_transaction_chunk(host, tx_hash, i, chunk_hash, data)?
                 {
-                    inbox_content.transactions.push(tx)
+                    inbox_content.add_tx(tx)
                 }
             }
         }
@@ -301,9 +307,7 @@ impl InputHandler for ProxyInput {
         deposit: Deposit,
         inbox_content: &mut Self::Inbox,
     ) -> anyhow::Result<()> {
-        inbox_content
-            .transactions
-            .push(handle_deposit(host, deposit)?);
+        inbox_content.add_tx(handle_deposit(host, deposit)?);
         Ok(())
     }
 
@@ -313,9 +317,7 @@ impl InputHandler for ProxyInput {
         fa_deposit: FaDeposit,
         inbox_content: &mut Self::Inbox,
     ) -> anyhow::Result<()> {
-        inbox_content
-            .transactions
-            .push(handle_fa_deposit(host, fa_deposit)?);
+        inbox_content.add_tx(handle_fa_deposit(host, fa_deposit)?);
         Ok(())
     }
 }
