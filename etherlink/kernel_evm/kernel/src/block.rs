@@ -498,6 +498,7 @@ pub fn produce<Host: Runtime<true>>(
         crate::retrieve_minimum_base_fee_per_gas(&mut relative_host)?;
     let da_fee_per_byte = crate::retrieve_da_fee(&mut relative_host)?;
 
+    let host = relative_host.host;
     let mut evm_account_storage =
         init_account_storage().context("Failed to initialize EVM account storage")?;
 
@@ -506,18 +507,17 @@ pub fn produce<Host: Runtime<true>>(
         &WITHDRAWAL_OUTBOX_QUEUE_META,
         u32::MAX,
     )?;
-    let precompiles =
-        precompiles::precompile_set::<SafeStorage<&mut Host>>(config.enable_fa_bridge);
 
     let mut block_infos = vec![];
     // Check if there's a BIP in storage to resume its execution
 
-    let mut safe_host = SafeStorage {
-        root: WORLD_STATE_PATH,
-        host: relative_host.host,
-    };
-
-    for chain_id in storage::read_all_chain_ids(safe_host.host)? {
+    for chain_id in storage::read_all_chain_ids(host)? {
+        // TODO: avoid recomputing precompiles at each loop iteration
+        let precompiles = precompiles::precompile_set(config.enable_fa_bridge);
+        let mut safe_host = SafeStorage {
+            root: WORLD_STATE_PATH,
+            host: &mut *host,
+        };
         match storage::read_block_in_progress(&safe_host)? {
             None => {
                 block_infos.push((chain_id, init_block_info(safe_host.host)));
@@ -573,14 +573,12 @@ pub fn produce<Host: Runtime<true>>(
             }
         }
     }
-    // Using `safe_host.host` allows to escape from the failsafe storage, which is necessary
-    // because the sequencer pool address is located outside of `/evm/world_state`.
-    upgrade::possible_sequencer_upgrade(safe_host.host)?;
+    upgrade::possible_sequencer_upgrade(host)?;
 
     // Execute at most one stored blueprint
     {
         let blocks_in_progress = match next_bips_from_blueprints(
-            safe_host.host,
+            host,
             &block_infos,
             &tick_counter,
             config,
@@ -589,20 +587,21 @@ pub fn produce<Host: Runtime<true>>(
         )? {
             BlueprintParsing::Next(bips) => bips,
             BlueprintParsing::None => {
-                log!(
-                    safe_host,
-                    Benchmarking,
-                    "Estimated ticks: {}",
-                    tick_counter.c
-                );
+                log!(host, Benchmarking, "Estimated ticks: {}", tick_counter.c);
                 return Ok(ComputationResult::Finished);
             }
         };
         let mut bips_and_infos: Vec<(&mut (U256, BlockInfo), BlockInProgress)> =
             (block_infos).iter_mut().zip(blocks_in_progress).collect();
         for ((chain_id, block_info), block_in_progress) in bips_and_infos.iter_mut() {
+            // TODO: avoid recomputing precompiles at each loop iteration
+            let precompiles = precompiles::precompile_set(config.enable_fa_bridge);
             // We are going to execute a new block, we copy the storage to allow
             // to revert if the block fails.
+            let mut safe_host = SafeStorage {
+                root: WORLD_STATE_PATH,
+                host: &mut *host,
+            };
             safe_host.start()?;
 
             let processed_blueprint = block_info.current_block_number;
