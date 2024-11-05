@@ -686,7 +686,10 @@ mod tests {
     use tezos_smart_rollup_encoding::timestamp::Timestamp;
     use tezos_smart_rollup_host::runtime::Runtime as SdkRuntime;
 
-    fn blueprint(transactions: Vec<Transaction>) -> Blueprint {
+    fn blueprint(
+        _host: &impl Runtime<true>,
+        transactions: Vec<Transaction>,
+    ) -> Blueprint {
         Blueprint {
             transactions,
             timestamp: Timestamp::from(0i64),
@@ -894,7 +897,8 @@ mod tests {
             },
         ];
 
-        store_blueprints(host.host, vec![blueprint(transactions)]);
+        let blueprint = blueprint(host.host, transactions);
+        store_blueprints(host.host, vec![blueprint]);
 
         let sender = dummy_eth_caller();
         assert!(host
@@ -956,7 +960,8 @@ mod tests {
         };
 
         let transactions: Vec<Transaction> = vec![invalid_tx];
-        store_blueprints(host.host, vec![blueprint(transactions)]);
+        let blueprint = blueprint(host.host, transactions);
+        store_blueprints(host.host, vec![blueprint]);
 
         let mut evm_account_storage = init_account_storage().unwrap();
         let sender = dummy_eth_caller();
@@ -1009,7 +1014,8 @@ mod tests {
         };
 
         let transactions: Vec<Transaction> = vec![valid_tx];
-        store_blueprints(host.host, vec![blueprint(transactions)]);
+        let blueprint = blueprint(host.host, transactions);
+        store_blueprints(host.host, vec![blueprint]);
 
         let sender = dummy_eth_caller();
         let mut evm_account_storage = init_account_storage().unwrap();
@@ -1066,7 +1072,8 @@ mod tests {
         };
 
         let transactions: Vec<Transaction> = vec![valid_tx];
-        store_blueprints(host.host, vec![blueprint(transactions)]);
+        let blueprint = blueprint(host.host, transactions);
+        store_blueprints(host.host, vec![blueprint]);
 
         let sender = H160::from_str("af1276cbb260bb13deddb4209ae99ae6e497f446").unwrap();
         let mut evm_account_storage = init_account_storage().unwrap();
@@ -1160,10 +1167,10 @@ mod tests {
             content: Ethereum(dummy_eth_transaction_one()),
         }];
 
-        store_blueprints(
-            host.host,
-            vec![blueprint(transaction_0), blueprint(transaction_1)],
-        );
+        let blueprint_0 = blueprint(host.host, transaction_0);
+        let blueprint_1 = blueprint(host.host, transaction_1);
+
+        store_blueprints(host.host, vec![blueprint_0, blueprint_1]);
 
         let sender = dummy_eth_caller();
         let mut evm_account_storage = init_account_storage().unwrap();
@@ -1241,7 +1248,8 @@ mod tests {
             },
         ];
 
-        store_blueprints(host.host, vec![blueprint(transactions)]);
+        let blueprint = blueprint(host.host, transactions);
+        store_blueprints(host.host, vec![blueprint]);
 
         let sender = dummy_eth_caller();
         let mut evm_account_storage = init_account_storage().unwrap();
@@ -1317,10 +1325,9 @@ mod tests {
         };
 
         let transactions = vec![tx.clone(), tx];
-        store_blueprints(
-            host.host,
-            vec![blueprint(transactions.clone()), blueprint(transactions)],
-        );
+        let blueprint_0 = blueprint(host.host, transactions.clone());
+        let blueprint_1 = blueprint(host.host, transactions);
+        store_blueprints(host.host, vec![blueprint_0, blueprint_1]);
 
         host.start().unwrap();
         let sender = dummy_eth_caller();
@@ -1380,7 +1387,8 @@ mod tests {
         let blocks_index =
             block_storage::internal_for_tests::init_blocks_index().unwrap();
 
-        store_blueprints(host.host, vec![blueprint(vec![])]);
+        let blueprint = blueprint(host.host, vec![]);
+        store_blueprints(host.host, vec![blueprint]);
 
         host.start().unwrap();
         let number_of_blocks_indexed = blocks_index.length(&host).unwrap();
@@ -1566,7 +1574,8 @@ mod tests {
             tx_hash,
             content: Ethereum(tx),
         };
-        store_blueprints(host.host, vec![blueprint(vec![transaction])]);
+        let blueprint = blueprint(host.host, vec![transaction]);
+        store_blueprints(host.host, vec![blueprint]);
 
         // Apply the transaction
         store_block_fees(&mut host, &dummy_block_fees()).unwrap();
@@ -1589,7 +1598,7 @@ mod tests {
     }
 
     /// A blueprint that should produce 1 block with an invalid transaction
-    fn almost_empty_blueprint() -> Blueprint {
+    fn almost_empty_blueprint<Host: Runtime<true>>(host: &mut Host) -> Blueprint {
         let tx_hash = [0; TRANSACTION_HASH_SIZE];
 
         // transaction should be invalid
@@ -1600,7 +1609,7 @@ mod tests {
 
         let transactions = vec![tx];
 
-        blueprint(transactions)
+        blueprint(host, transactions)
     }
 
     fn check_current_block_number<Host: Runtime<false>>(host: &mut Host, nb: usize) {
@@ -1620,7 +1629,7 @@ mod tests {
         host.promote().unwrap();
 
         // first block should be 0
-        let blueprint = almost_empty_blueprint();
+        let blueprint = almost_empty_blueprint(host.host);
         store_inbox_blueprint(host.host, blueprint).expect("Should store a blueprint");
         produce(
             host.host,
@@ -1635,7 +1644,7 @@ mod tests {
         host.revert().unwrap();
 
         // second block
-        let blueprint = almost_empty_blueprint();
+        let blueprint = almost_empty_blueprint(host.host);
         store_inbox_blueprint(host.host, blueprint).expect("Should store a blueprint");
         produce(
             host.host,
@@ -1650,7 +1659,7 @@ mod tests {
         host.revert().unwrap();
 
         // third block
-        let blueprint = almost_empty_blueprint();
+        let blueprint = almost_empty_blueprint(host.host);
         store_inbox_blueprint(host.host, blueprint).expect("Should store a blueprint");
         produce(
             host.host,
@@ -1787,7 +1796,8 @@ mod tests {
             wrap_transaction(2, loop_4600_tx),
         ];
 
-        store_blueprints(host.host, vec![blueprint(proposals)]);
+        let blueprint = blueprint(host.host, proposals);
+        store_blueprints(host.host, vec![blueprint]);
 
         host.host.reboot_left().expect("should be some reboot left");
 
@@ -1870,11 +1880,14 @@ mod tests {
         );
 
         let proposals = vec![
-            blueprint(vec![wrap_transaction(0, create_transaction)]),
-            blueprint(vec![
-                wrap_transaction(1, loop_1200_tx),
-                wrap_transaction(2, loop_4600_tx),
-            ]),
+            blueprint(host.host, vec![wrap_transaction(0, create_transaction)]),
+            blueprint(
+                host.host,
+                vec![
+                    wrap_transaction(1, loop_1200_tx),
+                    wrap_transaction(2, loop_4600_tx),
+                ],
+            ),
         ];
 
         store_blueprints(host.host, proposals);
@@ -1970,7 +1983,8 @@ mod tests {
 
         let transactions: Vec<Transaction> = vec![tx];
 
-        store_blueprints(host.host, vec![blueprint(transactions)]);
+        let blueprint = blueprint(host.host, transactions);
+        store_blueprints(host.host, vec![blueprint]);
 
         let sender = H160::from_str("05f32b3cc3888453ff71b01135b34ff8e41263f2").unwrap();
         let mut evm_account_storage = init_account_storage().unwrap();
@@ -2048,7 +2062,8 @@ mod tests {
 
         let proposals_first_reboot = vec![wrap_transaction(0, create_transaction)];
 
-        store_inbox_blueprint(host.host, blueprint(proposals_first_reboot)).unwrap();
+        let blueprint_0 = blueprint(host.host, proposals_first_reboot);
+        store_inbox_blueprint(host.host, blueprint_0).unwrap();
 
         // Set the tick limit to 11bn ticks - 2bn, which is the old limit minus the safety margin.
         let limits = Limits {
@@ -2081,7 +2096,8 @@ mod tests {
 
         let proposals_second_reboot = vec![wrap_transaction(2, loop_5800_tx)];
 
-        store_inbox_blueprint(host.host, blueprint(proposals_second_reboot)).unwrap();
+        let blueprint_1 = blueprint(host.host, proposals_second_reboot);
+        store_inbox_blueprint(host.host, blueprint_1).unwrap();
 
         produce(host.host, DUMMY_CHAIN_ID, &mut configuration, None, None)
             .expect("Should have produced");
@@ -2159,7 +2175,8 @@ mod tests {
 
         let transactions: Vec<Transaction> =
             vec![valid_tx, valid_tx_eip1559, valid_tx_eip2930];
-        store_blueprints(host.host, vec![blueprint(transactions)]);
+        let blueprint = blueprint(host.host, transactions);
+        store_blueprints(host.host, vec![blueprint]);
 
         let sender = dummy_eth_caller();
         let mut evm_account_storage = init_account_storage().unwrap();
