@@ -82,7 +82,7 @@ async fn handle_eth_jsonrpc_request(
                 warn!("Bundler failed with {}", e);
                 ErrorObjectOwned::from(ErrorCode::InternalError)
             })?;
-            println!("About to return {:?}", tx_hash);
+            // println!("About to return {:?}", tx_hash);
             //Ok(HexString(tx_hash.to_vec()))
             Ok(HexString(transaction.hash().0.to_vec()))
         }

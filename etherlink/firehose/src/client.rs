@@ -35,7 +35,7 @@ pub struct Client {
 impl Client {
     pub async fn new(config: &Config) -> Result<Self> {
         let provider: Provider<RetryClient<Http>> =
-            Provider::<RetryClient<Http>>::new_client(config.endpoint(), 20, 10)?
+            Provider::<RetryClient<Http>>::new_client(config.endpoint(), 40, 10)?
                 .interval(DEFAULT_POLL_INTERVAL);
 
         let chain_id = provider.get_chainid().await?.as_u64();

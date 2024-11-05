@@ -120,7 +120,7 @@ impl BundlerClient {
                             let self_clone = Arc::clone(&self);
                             tokio::spawn(async move {
                                 // Use the cloned `Arc<Self>` inside the async task
-                                println!("Starting to bundle raw transactions.");
+                                // println!("Starting to bundle raw transactions.");
                                 if let Ok(hash) = self_clone.bundle_raw_transactions(a_batch).await {
                                     for sender in senders {
                                         if let Err(_) = sender.send(hash) {
@@ -165,7 +165,7 @@ impl BundlerClient {
 
                             let self_clone = self.clone();
                             tokio::spawn(async move {
-                                println!("Starting to bundle raw transactions.");
+                                // println!("Starting to bundle raw transactions.");
                                 if let Ok(bundled_hash) = self_clone.bundle_raw_transactions(a_batch.clone()).await {
                                     for sender in senders {
                                         if sender.send(bundled_hash).is_err() {
@@ -214,7 +214,7 @@ impl BundlerClient {
         // Bundler runner will make sure the encrypted transaction is applied and re-send it
         // in case there's a problem with nonce or others.
 
-        println!("got tx {:?}", raw_transaction);
+        // println!("got tx {:?}", raw_transaction);
         // TODO sanity checks on tx contents?
         // let tx = ethers::types::Transaction::decode(&Rlp::new(raw_transaction))?;
 
@@ -263,7 +263,7 @@ impl BundlerClient {
         // Bundler runner will make sure the encrypted transaction is applied and re-send it
         // in case there's a problem with nonce or others.
 
-        println!("got tx {:?}", raw_transaction);
+        // println!("got tx {:?}", raw_transaction);
         // TODO sanity checks on tx contents?
         let tx = ethers::types::Transaction::decode(&Rlp::new(raw_transaction))?;
 

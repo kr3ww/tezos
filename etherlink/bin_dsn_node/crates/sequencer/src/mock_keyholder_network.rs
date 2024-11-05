@@ -38,7 +38,7 @@ impl MockKeyholder {
                     return None;
                 }
                 let rlp = Rlp::new(&transaction.data);
-                println!("tx data = {:?}\n", transaction.data);
+                // println!("tx data = {:?}\n", transaction.data);
                 let encrypted_payload_result: Result<EncryptedPayload, DecoderError> = rlp.as_val();
                 if let Ok(encrypted_payload) = encrypted_payload_result {
                     // println!("tx data parsed correctly!!!!!!\n");
