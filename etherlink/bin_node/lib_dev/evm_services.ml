@@ -16,7 +16,7 @@ let get_smart_rollup_address_service =
     ~output:Tezos_crypto.Hashed.Smart_rollup_address.encoding
     Path.(evm_services_root / "smart_rollup_address")
 
-let get_time_between_blocks =
+let get_time_between_blocks_service =
   Service.get_service
     ~description:"Get the maximum time between two blocks"
     ~query:Query.empty
@@ -41,8 +41,7 @@ let blueprint_watcher_service =
     ~output:Blueprint_types.with_events_encoding
     Path.(evm_services_root / "blueprints")
 
-let create_blueprint_watcher_service get_next_blueprint_number find_blueprint
-    from_level =
+let blueprint_watcher get_next_blueprint_number find_blueprint from_level =
   let open Lwt_syntax in
   let blueprint_stream, stopper = Blueprints_watcher.create_stream () in
   let shutdown () = Lwt_watcher.shutdown stopper in
@@ -70,6 +69,14 @@ let create_blueprint_watcher_service get_next_blueprint_number find_blueprint
               "Something went wrong when trying to fetch a blueprint")
       else Lwt_stream.get blueprint_stream
   in
+  return (next, shutdown)
+
+let create_blueprint_watcher_service get_next_blueprint_number find_blueprint
+    from_level =
+  let open Lwt_syntax in
+  let* next, shutdown =
+    blueprint_watcher get_next_blueprint_number find_blueprint from_level
+  in
   Tezos_rpc.Answer.return_stream {next; shutdown}
 
 let register_get_smart_rollup_address_service smart_rollup_address dir =
@@ -78,7 +85,7 @@ let register_get_smart_rollup_address_service smart_rollup_address dir =
       return_ok smart_rollup_address)
 
 let register_get_time_between_block_service time_between_block dir =
-  Directory.register0 dir get_time_between_blocks (fun () () ->
+  Directory.register0 dir get_time_between_blocks_service (fun () () ->
       let open Lwt_result_syntax in
       return time_between_block)
 
@@ -119,7 +126,7 @@ let get_time_between_blocks ?fallback ~evm_node_endpoint () =
     Tezos_rpc_http_client_unix.RPC_client_unix.call_service
       [Media_type.octet_stream]
       ~base:evm_node_endpoint
-      get_time_between_blocks
+      get_time_between_blocks_service
       ()
       ()
       ()
@@ -157,3 +164,49 @@ let monitor_blueprints ~evm_node_endpoint Ethereum_types.(Qty level) =
       ()
   in
   return stream
+
+(** Routes for use in a {!Dream} server. *)
+module Dream = struct
+  let get_smart_rollup_address_route smart_rollup_address =
+    Router.make_route "/smart_rollup_address" get_smart_rollup_address_service
+    @@ fun _request () -> Lwt.return smart_rollup_address
+
+  let get_time_between_block_route time_between_block =
+    Router.make_route "/time_between_blocks" get_time_between_blocks_service
+    @@ fun _request () -> Lwt.return time_between_block
+
+  let get_blueprint_service_route find_blueprint =
+    Router.make_opt_tz_route "/blueprint/:level" get_blueprint_service
+    @@ fun request () ->
+    let level = Dream.param request "level" in
+    let number = Ethereum_types.Qty (Z.of_string level) in
+    find_blueprint number
+
+  let blueprint_watcher_route find_blueprint get_next_blueprint_number =
+    Router.make_stream_route "/blueprints" blueprint_watcher_service
+    @@ fun request () ->
+    let open Lwt_syntax in
+    let from_level =
+      Dream.query request "from_level"
+      |> Option.map Int64.of_string |> Option.value ~default:0L
+    in
+    let* next, stopper =
+      blueprint_watcher get_next_blueprint_number find_blueprint from_level
+    in
+    let stream = Lwt_stream.from next in
+    return (stream, stopper)
+
+  let routes get_next_blueprint_number find_blueprint smart_rollup_address
+      time_between_blocks =
+    [
+      Dream.scope
+        "/evm"
+        []
+        [
+          get_smart_rollup_address_route smart_rollup_address;
+          get_time_between_block_route time_between_blocks;
+          get_blueprint_service_route find_blueprint;
+          blueprint_watcher_route find_blueprint get_next_blueprint_number;
+        ];
+    ]
+end

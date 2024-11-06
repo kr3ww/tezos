@@ -35,3 +35,13 @@ val monitor_blueprints :
   evm_node_endpoint:Uri.t ->
   Ethereum_types.quantity ->
   Blueprint_types.with_events Lwt_stream.t tzresult Lwt.t
+
+module Dream : sig
+  val routes :
+    (unit -> Ethereum_types.quantity Lwt.t) ->
+    (Ethereum_types.quantity ->
+    Blueprint_types.with_events option tzresult Lwt.t) ->
+    Tezos_crypto.Hashed.Smart_rollup_address.t ->
+    Configuration.time_between_blocks ->
+    Dream.route list
+end

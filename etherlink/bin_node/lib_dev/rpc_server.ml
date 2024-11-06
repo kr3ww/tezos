@@ -125,3 +125,76 @@ let start_private_server ?(block_production = `Disabled) config ctxt =
       in
       return finalizer
   | None -> return (fun () -> Lwt_syntax.return_unit)
+
+module Dream = struct
+  let start_server rpc routes =
+    let open Lwt_result_syntax in
+    let Configuration.{port; addr; cors_origins = _; cors_headers = _; _} =
+      rpc
+    in
+    let stop, resolve_stop = Lwt.wait () in
+    let shutdown () =
+      Lwt.wakeup_later resolve_stop () ;
+      Lwt.return_unit
+    in
+    Lwt.dont_wait
+      (fun () ->
+        Dream.set_log_level "" `Debug ;
+        Dream.serve
+          ~interface:addr
+          ~port
+          ~stop
+          (Dream.logger (Dream.router routes)))
+      (fun exn ->
+        Format.eprintf "Dream server error: %s@." (Printexc.to_string exn)) ;
+    return shutdown
+
+  let start_public_server ?delegate_health_check_to ?evm_services
+      (config : Configuration.t) ctxt =
+    let open Lwt_result_syntax in
+    let evm_services_routes =
+      match evm_services with
+      | None -> []
+      | Some impl ->
+          Evm_services.Dream.routes
+            impl.next_blueprint_number
+            impl.find_blueprint
+            impl.smart_rollup_address
+            impl.time_between_blocks
+    in
+    let routes =
+      Services.Dream.public_routes
+        ?delegate_health_check_to
+        config.public_rpc
+        config
+        ctxt
+      @ evm_services_routes
+    in
+    let* finalizer = start_server config.public_rpc routes in
+    let*! () =
+      Events.is_ready
+        ~rpc_addr:config.public_rpc.addr
+        ~rpc_port:config.public_rpc.port
+    in
+    return finalizer
+
+  let start_private_server ?(block_production = `Disabled) config ctxt =
+    let open Lwt_result_syntax in
+    match config.Configuration.private_rpc with
+    | Some private_rpc ->
+        let routes =
+          Services.Dream.private_routes
+            private_rpc
+            ~block_production
+            config
+            ctxt
+        in
+        let* finalizer = start_server private_rpc routes in
+        let*! () =
+          Events.private_server_is_ready
+            ~rpc_addr:private_rpc.addr
+            ~rpc_port:private_rpc.port
+        in
+        return finalizer
+    | None -> return (fun () -> Lwt_syntax.return_unit)
+end

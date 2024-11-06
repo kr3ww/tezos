@@ -46,3 +46,19 @@ val start_public_server :
   Configuration.t ->
   (module Services_backend_sig.S) * 'a ->
   finalizer tzresult Lwt.t
+
+(** RPC server which uses Dream/httpun instead of Resto/Cohttp. *)
+module Dream : sig
+  val start_public_server :
+    ?delegate_health_check_to:Uri.t ->
+    ?evm_services:evm_services_methods ->
+    Configuration.t ->
+    (module Services_backend_sig.S) * 'a ->
+    finalizer tzresult Lwt.t
+
+  val start_private_server :
+    ?block_production:block_production ->
+    Configuration.t ->
+    (module Services_backend_sig.S) * 'a ->
+    finalizer tzresult Lwt.t
+end
