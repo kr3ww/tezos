@@ -1,5 +1,17 @@
 version: "3"
 services:
+  octez-init:
+    image: tezos/tezos-bare:latest
+    container_name: tezos_node_init
+    volumes:
+      - node_data:/var/run/tezos/node  # Bind mount to persist node data
+    entrypoint: >
+      sh -c "
+        octez-node config init --data-dir /var/run/tezos/node/data --network $NETWORK_NAME --rpc-addr 127.0.0.1 --history-mode $HISTORY_MODE &&
+        octez-node snapshot import -d /var/run/tezos/node/data /snapshot
+      "
+    restart: no
+
   octez-node:
     container_name: octez-node-parisc
     image: tezos/tezos:latest
