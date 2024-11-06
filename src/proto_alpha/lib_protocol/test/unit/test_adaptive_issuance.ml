@@ -41,14 +41,14 @@ let test_reward_coefficient () =
     Delegate.Rewards.For_RPC.(
       reward_from_constants csts ~reward_kind:Baking_reward_fixed_portion)
   in
-  let*?@ default_times_4 =
+  let*?@ default_times_42 =
     Delegate.Rewards.For_RPC.(
       reward_from_constants
-        ~coeff:(Q.of_int 4)
+        ~coeff:(Q.of_int 42)
         csts
         ~reward_kind:Baking_reward_fixed_portion)
   in
-  Assert.equal_tez ~loc:__LOC__ Tez_helpers.(default *! 4L) default_times_4
+  Assert.equal_tez ~loc:__LOC__ Tez_helpers.(default *! 42L) default_times_42
 
 let test_reward_coeff_ratio () =
   let open Delegate.Rewards.Internal_for_tests in
