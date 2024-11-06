@@ -36,31 +36,46 @@ module Prometheus = struct
         (maker :
           namespace:string ->
           subsystem:string ->
-          label_name:string ->
+          label_names:string list ->
           help:string ->
           string ->
-          'a) help suffix =
+          'family) help suffix =
       let ht = Stdlib.Hashtbl.create 0 in
       fun ~namespace ~subsystem ->
         let k = (namespace, subsystem) in
         match Stdlib.Hashtbl.find_opt ht k with
-        | Some metric -> metric
+        | Some family -> family
         | None ->
-            let metric =
-              maker ~namespace ~subsystem ~label_name:"id" ~help suffix
+            let family =
+              maker
+                ~namespace
+                ~subsystem
+                ~label_names:["id"; "stack"]
+                ~help
+                suffix
             in
-            Stdlib.Hashtbl.add ht k metric ;
-            metric
+            Stdlib.Hashtbl.add ht k family ;
+            family
 
     let counter =
-      let maker ~namespace ~subsystem ~label_name ~help name =
-        Prometheus.Counter.v_label ~namespace ~subsystem ~label_name ~help name
+      let maker ~namespace ~subsystem ~label_names ~help name =
+        Prometheus.Counter.v_labels
+          ~namespace
+          ~subsystem
+          ~label_names
+          ~help
+          name
       in
       metric maker "Number of times a function is called" "count"
 
     let summary =
-      let maker ~namespace ~subsystem ~label_name ~help name =
-        Prometheus.Summary.v_label ~namespace ~subsystem ~label_name ~help name
+      let maker ~namespace ~subsystem ~label_names ~help name =
+        Prometheus.Summary.v_labels
+          ~namespace
+          ~subsystem
+          ~label_names
+          ~help
+          name
       in
       metric
         maker
@@ -70,42 +85,44 @@ module Prometheus = struct
     (** Because prometheus can't handle high cardinality in metrics names,
         we treat only those who are specifically marked for the prometheus backend.
         Returns a boolean that indicate if the entry has been registered or not. *)
-    let output_entry subsystem (id, metadata) n d =
+    let output_entry subsystem stack (id, metadata) n d =
       let namespace = "profiling" in
       match Stdlib.List.assoc_opt "prometheus" metadata with
       | None -> false
       | Some id' ->
           let id = if id' = "" then id else id' in
-          if d.wall = 0. then
-            Prometheus.Counter.inc
-              (counter ~namespace ~subsystem id)
-              (Float.of_int n)
-          else
-            Prometheus.Summary.observe
-              (summary ~namespace ~subsystem id)
-              ~n:(Float.of_int n)
-              d.wall ;
+          let stack = "[" ^ String.concat ";" stack ^ "]" in
+          (if d.wall = 0. then
+             let counter = counter ~namespace ~subsystem in
+             let counter = Prometheus.Counter.labels counter [id; stack] in
+             Prometheus.Counter.inc counter (Float.of_int n)
+           else
+             let summary = summary ~namespace ~subsystem in
+             let summary = Prometheus.Summary.labels summary [id; stack] in
+             Prometheus.Summary.observe summary ~n:(Float.of_int n) d.wall) ;
           true
 
     let output_report =
       let output t r =
-        let rec output {recorded; aggregated} =
+        let rec output stack {recorded; aggregated} =
           (* For each node in both [aggregated] and [recorded] lists,
              we only output the children nodes if the parent has been marked for
              promotheus backend. This is similar to verbosity filtering where a child is
              only recorded if the parent is. *)
           IdMap.iter
             (fun id {count = n; total = Span d; node_verbosity = _; children} ->
-              if output_entry t.name id n d then
-                output {recorded = []; aggregated = children})
+              if output_entry t.name stack id n d then
+                output (fst id :: stack) {recorded = []; aggregated = children})
             aggregated ;
           List.iter
             (fun ( id,
                    {start = _; duration = Span d; contents; item_verbosity = _}
-                 ) -> if output_entry t.name id 1 d then output contents)
+                 ) ->
+              if output_entry t.name stack id 1 d then
+                output (fst id :: stack) contents)
             recorded
         in
-        output r
+        output [] r
       in
       Some output
   end)
