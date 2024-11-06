@@ -669,8 +669,62 @@ let copy_source =
   in
   Command.of_fifo commands
 
+let test_invocation_headers =
+  let open Command.FIFO in
+  let commands =
+    empty
+    |> Command.register
+         (Command.create
+            ~desc:(fun state ->
+              Log.printfln
+                "Replace test invocation headers that mentions protocol source" ;
+              state)
+            (fun state ->
+              let files =
+                Utils.File.find
+                  ~error:(error ~__LOC__ state)
+                  ~dir:(State.Target.Dir.Absolute.get_src_proto state)
+                  ~opts:"-type f -path \\*/test/\\*.ml"
+              in
+              let regex =
+                Re.(
+                  compile
+                    (seq
+                       [
+                         str "Invocation:";
+                         group (rep notnl);
+                         str (State.Source.Dir.Relative.get_src_proto state);
+                         group (rep notnl);
+                       ]))
+              in
+              let f gp =
+                match (Re.Group.get_opt gp 1, Re.Group.get_opt gp 2) with
+                | None, _ | _, None ->
+                    Log.error "Group not found in protocol test headers" ;
+                    State.exit ~__LOC__ state
+                | Some prefix, Some suffix ->
+                    Format.asprintf
+                      "Invocation:%s%s%s"
+                      prefix
+                      (State.Target.Dir.Relative.get_src_proto state)
+                      suffix
+              in
+              let replacements =
+                Utils.File.Content.replace_f_all ~regex ~f files
+              in
+              if replacements = 0 then
+                Log.warning
+                  "No modifications in protocol test headers has been done." ;
+              state))
+    |> Command.register
+         (Command.Git.commit ~__LOC__ ~no_verify:() (fun _state ->
+              "tests: fix test invocation headers"))
+  in
+  Command.of_fifo commands
+
 let update_protocol_tests =
-  let commands = Command.FIFO.empty in
+  let open Command.FIFO in
+  let commands = empty |> Command.register test_invocation_headers in
   (* TODO *) Command.of_fifo commands
 
 let update_source =
