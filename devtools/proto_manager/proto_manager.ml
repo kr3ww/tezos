@@ -722,9 +722,61 @@ let test_invocation_headers =
   in
   Command.of_fifo commands
 
+let test_registration =
+  let open Command.FIFO in
+  let commands =
+    empty
+    |> Command.register
+         (Command.create
+            ~desc:(fun state ->
+              Log.printfln
+                "Replace all occurrences of [%s] with [%s] in %s"
+                (State.Source.get_constructor state)
+                (State.Target.get_constructor state)
+                (State.Target.Dir.Relative.get_src_proto state) ;
+              state)
+            (fun state ->
+              let files =
+                Utils.File.find
+                  ~error:(error ~__LOC__ state)
+                  ~dir:(State.Target.Dir.Absolute.get_src_proto state)
+                  ~opts:"-type f"
+              in
+              let regex =
+                Re.(
+                  compile
+                    (seq
+                       [
+                         str
+                           (Format.asprintf
+                              "[%s]"
+                              (State.Source.get_constructor state));
+                       ]))
+              in
+              let by =
+                Format.asprintf "[%s]" (State.Target.get_constructor state)
+              in
+              let replacements =
+                Utils.File.Content.replace_string_all ~regex ~by files
+              in
+              if replacements = 0 then
+                Log.warning
+                  "No modifications in protocol tests registrations has been \
+                   done." ;
+              state))
+    |> Command.register
+         (Command.Git.commit ~__LOC__ ~no_verify:() (fun _state ->
+              "tests: fix tests registrations"))
+  in
+  Command.of_fifo commands
+
 let update_protocol_tests =
   let open Command.FIFO in
-  let commands = empty |> Command.register test_invocation_headers in
+  let commands =
+    empty
+    |> Command.register test_invocation_headers
+    |> Command.register test_registration
+  in
   (* TODO *) Command.of_fifo commands
 
 let update_source =
