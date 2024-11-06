@@ -388,6 +388,65 @@ let apply_with_context ~chain_id ~faked_protocol_data ~user_activated_upgrades
     let operations = List.map (List.map convert_operation) operations in
     return (shell_header, operations, payload_hash)
 
+(*TODO : export this in the Signature.Bls module so I'm not bothered with
+  lists and type option *)
+let bls_add signature1 signature2 =
+  match Signature.Bls.aggregate_signature_opt [signature1; signature2] with
+  | Some signature -> signature
+  | None -> assert false
+
+let aggregate_attestations consensus_operations =
+  let open Operation_pool in
+  let aggregate, remaining_consensus_operations =
+    Prioritized_operation_set.fold
+      (fun operation (attestation_aggregate, non_bls_attestations) ->
+        let {shell; protocol_data} = Prioritized_operation.packed operation in
+        match protocol_data with
+        | Operation_data
+            {
+              contents = Single (Attestation {consensus_content; dal_content});
+              signature = Some signature;
+            } -> (
+            let {slot; level; round; block_payload_hash} = consensus_content in
+            match (signature, attestation_aggregate) with
+            | Bls signature, None ->
+                let proposal = {level; round; block_payload_hash} in
+                let committee = [(slot, dal_content)] in
+                ( Some (shell, proposal, committee, signature),
+                  non_bls_attestations )
+            | ( Bls signature,
+                Some (shell, proposal, committee, signature_aggregate) ) ->
+                let committee = (slot, dal_content) :: committee in
+                let signature = bls_add signature signature_aggregate in
+                ( Some (shell, proposal, committee, signature),
+                  non_bls_attestations )
+            | _, _ (* Non BLS attestation *) ->
+                let non_bls_attestations =
+                  Prioritized_operation_set.add operation non_bls_attestations
+                in
+                (attestation_aggregate, non_bls_attestations))
+        | _ (* not an Attestation *) ->
+            let non_bls_attestations =
+              Prioritized_operation_set.add operation non_bls_attestations
+            in
+            (attestation_aggregate, non_bls_attestations))
+      consensus_operations
+      (None, Prioritized_operation_set.empty)
+  in
+  match aggregate with
+  | Some (shell, proposal, committee, signature) ->
+      let contents = Single (Attestation_aggregate {proposal; committee}) in
+      let protocol_data = {contents; signature = Some (Bls signature)} in
+      let packed_operation =
+        {shell; protocol_data = Operation_data protocol_data}
+      in
+      Prioritized_operation_set.add
+        (Prioritized_operation.extern ~priority:1 packed_operation)
+        remaining_consensus_operations
+  | None ->
+      (* No BLS attestations were found in consensus_operations *)
+      consensus_operations
+
 (* [forge] a new [unsigned_block] in accordance with [simulation_kind] and
    [simulation_mode] *)
 let forge (cctxt : #Protocol_client_context.full) ~chain_id
@@ -409,7 +468,15 @@ let forge (cctxt : #Protocol_client_context.full) ~chain_id
             ~live_blocks:pred_live_blocks
             operation_pool
         in
-        Filter filtered_pool
+        if constants.aggregate_attestation then
+          let filtered_pool_with_aggregate_consensus =
+            {
+              filtered_pool with
+              consensus = aggregate_attestations filtered_pool.consensus;
+            }
+          in
+          Filter filtered_pool_with_aggregate_consensus
+        else Filter filtered_pool
     | Apply _ as x -> x
   in
   let* shell_header, operations, payload_hash =
