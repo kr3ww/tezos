@@ -1,0 +1,174 @@
+(*****************************************************************************)
+(*                                                                           *)
+(* SPDX-License-Identifier: MIT                                              *)
+(* Copyright (c) 2024 Functori <contact@functori.com>                        *)
+(* Copyright (c) 2024 Nomadic Labs <contact@nomadic-labs.com>                *)
+(*                                                                           *)
+(*****************************************************************************)
+
+open Tezos_rpc
+
+type media = [`Json | `Octets]
+
+let default_media = `Json
+
+let application_octet_stream = "application/octet-stream"
+
+type accept_media = {media : [media | `Any]; q : float}
+
+let parse_media_header s =
+  match String.split_on_char ';' s with
+  | [] -> None
+  | accept :: q -> (
+      try
+        let media =
+          match String.lowercase_ascii accept with
+          | "application/json" -> `Json
+          | "application/octet-stream" -> `Octets
+          | "application/*" | "*/*" | "*" -> `Any
+          | _ -> raise Not_found
+        in
+        let q =
+          match q with
+          | [] -> 1.0
+          | q :: _ -> Scanf.sscanf q "q=%f" (fun f -> f)
+        in
+        Some {media; q}
+      with Not_found -> None)
+
+let media header_name request =
+  let medias = Dream.headers request header_name in
+  let medias =
+    List.fold_left
+      (fun acc h -> List.rev_append (String.split_on_char ',' h) acc)
+      []
+      medias
+    |> List.rev
+  in
+  let parsed =
+    List.filter_map parse_media_header medias
+    |> List.stable_sort (fun a1 a2 -> Compare.Float.compare a2.q a1.q)
+  in
+  match parsed with
+  | [] | {media = `Any; _} :: _ -> default_media
+  | {media = #media as m; _} :: _ -> m
+
+let accept_media = media "accept"
+
+let content_media = media "content-type"
+
+let encode media encoding =
+  match media with
+  | `Json ->
+      fun v ->
+        Data_encoding.Json.construct encoding v |> Ezjsonm.value_to_string
+  | `Octets ->
+      Data_encoding.Binary.to_string_exn (Data_encoding.dynamic_size encoding)
+
+let decode media encoding =
+  match media with
+  | `Json ->
+      fun s ->
+        Ezjsonm.value_from_string s |> Data_encoding.Json.destruct encoding
+  | `Octets ->
+      Data_encoding.Binary.of_string_exn (Data_encoding.dynamic_size encoding)
+
+let content_header = function
+  | `Json -> Dream.application_json
+  | `Octets -> application_octet_stream
+
+let respond ?status ?code ?headers media v =
+  let open Lwt_syntax in
+  let* response = Dream.respond ?status ?code ?headers v in
+  Dream.set_header response "Content-type" (content_header media) ;
+  return response
+
+let make_gen_route :
+    type i.
+    string ->
+    ([< Resto.meth], 'a, 'b, 'c, i, 'd, 'e) Service.raw ->
+    (Dream.request -> i -> Dream.response Lwt.t) ->
+    Dream.route =
+ fun path service handler ->
+  let f =
+    match Service.meth service with
+    | `PUT -> Dream.put
+    | `GET -> Dream.get
+    | `DELETE -> Dream.delete
+    | `POST -> Dream.post
+    | `PATCH -> Dream.patch
+  in
+  let input_encoding = Service.input_encoding service in
+  f path @@ fun request ->
+  let open Lwt_syntax in
+  match input_encoding with
+  | No_input -> handler request ()
+  | Input input_encoding ->
+      let* body = Dream.body request in
+      let media = content_media request in
+      let input = decode media input_encoding body in
+      handler request input
+
+let make_route path service handler =
+  make_gen_route path service @@ fun request input ->
+  let open Lwt_syntax in
+  let output_encoding = Service.output_encoding service in
+  let* output = handler request input in
+  let media = accept_media request in
+  respond media (encode media output_encoding output)
+
+let make_tz_route path service handler =
+  make_gen_route path service @@ fun request input ->
+  let open Lwt_syntax in
+  let* output = handler request input in
+  let media = accept_media request in
+  match output with
+  | Ok output ->
+      let output_encoding = Service.output_encoding service in
+      respond media (encode media output_encoding output)
+  | Error e ->
+      respond
+        ~status:`Internal_Server_Error
+        media
+        (encode media trace_encoding e)
+
+let make_opt_tz_route path service handler =
+  make_gen_route path service @@ fun request input ->
+  let open Lwt_syntax in
+  let* output = handler request input in
+  let media = accept_media request in
+  match output with
+  | Ok (Some output) ->
+      let output_encoding = Service.output_encoding service in
+      respond media (encode media output_encoding output)
+  | Ok None ->
+      respond
+        ~status:`Not_Found
+        media
+        (encode
+           media
+           Data_encoding.string
+           (Dream.target request ^ " not found on server"))
+  | Error e ->
+      respond
+        ~status:`Internal_Server_Error
+        media
+        (encode media trace_encoding e)
+
+let make_stream_route path service handler =
+  make_gen_route path service @@ fun request input ->
+  let open Lwt_syntax in
+  let output_encoding = Service.output_encoding service in
+  let media = accept_media request in
+  Dream.stream ~headers:[("Content-Type", content_header media)]
+  @@ fun response_stream ->
+  let* stream, shutdown = handler request input in
+  let* () =
+    Lwt_stream.iter_s
+      (fun output ->
+        let chunk = encode media output_encoding output in
+        Dream.write response_stream chunk)
+      stream
+  in
+  shutdown () ;
+  return_unit
