@@ -21,7 +21,8 @@ include Product (struct
   let source = ["etherlink"; "src"]
 end)
 
-let tezt ?(deps = []) = tezt ~deps:(octez_rust_deps :: bls12_381_archive :: deps)
+let tezt ?(deps = []) =
+  tezt ~deps:(Base.octez_rust_deps :: Base.bls12_381_archive :: deps)
 
 let tezt_etherlink =
   private_lib
@@ -33,10 +34,10 @@ let tezt_etherlink =
       [
         tezt_wrapper |> open_ |> open_ ~m:"Base";
         tezt_performance_regression |> open_;
-        octez_crypto;
+        Base.octez_crypto;
         tezt_tezos |> open_ |> open_ ~m:"Runnable.Syntax";
         tezt_cloud |> open_;
-        octez_test_helpers |> open_;
+        Base.octez_test_helpers |> open_;
       ]
     ~release_status:Unreleased
 
@@ -49,8 +50,8 @@ let _tezt_tests_cloud =
     ~bisect_ppx:No
     ~deps:
       [
-        bls12_381_archive;
-        octez_test_helpers |> open_;
+        Base.bls12_381_archive;
+        Base.octez_test_helpers |> open_;
         tezt_wrapper |> open_ |> open_ ~m:"Base";
         tezt_tezos |> open_ |> open_ ~m:"Runnable.Syntax";
         tezt_cloud |> open_;
@@ -76,12 +77,12 @@ let evm_node_config =
     ~synopsis:"Configuration for the EVM node"
     ~deps:
       [
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_base_unix;
-        octez_client_base |> open_;
-        octez_rpc_http |> open_;
-        octez_rpc_http_server;
-        octez_stdlib_unix |> open_;
+        Base.octez_base |> open_ ~m:"TzPervasives";
+        Base.octez_base_unix;
+        Base.octez_client_base |> open_;
+        Base.octez_rpc_http |> open_;
+        Base.octez_rpc_http_server;
+        Base.octez_stdlib_unix |> open_;
       ]
 
 let wasm_runtime_callbacks =
@@ -93,8 +94,8 @@ let wasm_runtime_callbacks =
        functions of the WASM runtime"
     ~deps:
       [
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_base_unix;
+        Base.octez_base |> open_ ~m:"TzPervasives";
+        Base.octez_base_unix;
         octez_layer2_irmin_context |> open_;
         Product_cohttp.cohttp_lwt_unix;
       ]
@@ -108,10 +109,10 @@ let _wasm_runtime_callbacks_tests =
     ~with_macos_security_framework:true
     ~deps:
       [
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_base_unix;
-        octez_base_test_helpers |> open_;
-        octez_test_helpers |> open_;
+        Base.octez_base |> open_ ~m:"TzPervasives";
+        Base.octez_base_unix;
+        Base.octez_base_test_helpers |> open_;
+        Base.octez_test_helpers |> open_;
         qcheck_alcotest;
         alcotezt;
         tezt_wrapper |> open_ |> open_ ~m:"Base";
@@ -128,7 +129,7 @@ let wasm_runtime =
     ~deps:
       [
         octez_layer2_irmin_context |> open_;
-        octez_rust_deps;
+        Base.octez_rust_deps;
         wasm_runtime_callbacks;
       ]
     ~flags:
@@ -142,7 +143,7 @@ let evm_node_migrations =
     "evm_node_migrations"
     ~path:"etherlink/bin_node/migrations"
     ~synopsis:"SQL migrations for the EVM node store"
-    ~deps:[octez_base |> open_ ~m:"TzPervasives"; caqti_lwt; crunch; re]
+    ~deps:[Base.octez_base |> open_ ~m:"TzPervasives"; caqti_lwt; crunch; re]
     ~dune:
       Dune.
         [
@@ -173,7 +174,7 @@ let evm_node_kernels =
     "evm_node_kernels"
     ~path:"etherlink/bin_node/kernels"
     ~synopsis:"Collections of embedded kernels binaries"
-    ~deps:[octez_base |> open_ ~m:"TzPervasives"; caqti_lwt; crunch; re]
+    ~deps:[Base.octez_base |> open_ ~m:"TzPervasives"; caqti_lwt; crunch; re]
     ~dune:
       Dune.
         [
@@ -208,7 +209,7 @@ let evm_node_lib_dev_encoding =
        version]"
     ~deps:
       [
-        octez_base |> open_ ~m:"TzPervasives";
+        Base.octez_base |> open_ ~m:"TzPervasives";
         octez_scoru_wasm_debugger_plugin;
         re;
       ]
@@ -222,24 +223,24 @@ let evm_node_lib_dev =
        rollup [dev version]"
     ~deps:
       [
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_rpc_http |> open_;
-        octez_rpc_http_server;
-        octez_workers |> open_;
-        octez_rpc_http_client_unix;
-        octez_version_value;
-        octez_stdlib_unix |> open_;
+        Base.octez_base |> open_ ~m:"TzPervasives";
+        Base.octez_rpc_http |> open_;
+        Base.octez_rpc_http_server;
+        Base.octez_workers |> open_;
+        Base.octez_rpc_http_client_unix;
+        Base.octez_version_value;
+        Base.octez_stdlib_unix |> open_;
         evm_node_lib_dev_encoding |> open_;
         lwt_watcher;
         lwt_exit;
-        octez_sqlite |> open_;
-        octez_client_base |> open_;
+        Base.octez_sqlite |> open_;
+        Base.octez_client_base |> open_;
         evm_node_config |> open_;
-        octez_context_sigs;
-        octez_context_disk;
-        octez_context_encoding;
-        octez_scoru_wasm;
-        octez_scoru_wasm_helpers |> open_;
+        Base.octez_context_sigs;
+        Base.octez_context_disk;
+        Base.octez_context_encoding;
+        Base.octez_scoru_wasm;
+        Base.octez_scoru_wasm_helpers |> open_;
         octez_scoru_wasm_debugger_lib |> open_;
         octez_layer2_store |> open_;
         octez_layer2_irmin_context |> open_;
@@ -261,10 +262,10 @@ let _octez_evm_node_tests =
     ~with_macos_security_framework:true
     ~deps:
       [
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_base_unix;
-        octez_base_test_helpers |> open_;
-        octez_test_helpers |> open_;
+        Base.octez_base |> open_ ~m:"TzPervasives";
+        Base.octez_base_unix;
+        Base.octez_base_test_helpers |> open_;
+        Base.octez_test_helpers |> open_;
         qcheck_alcotest;
         alcotezt;
         evm_node_lib_dev;
@@ -289,7 +290,7 @@ let _tezt_etherlink =
     ~synopsis:"Tezt integration tests for Etherlink"
     ~deps:
       [
-        octez_test_helpers |> open_;
+        Base.octez_test_helpers |> open_;
         tezt_wrapper |> open_ |> open_ ~m:"Base";
         tezt_tezos |> open_ |> open_ ~m:"Runnable.Syntax";
         tezt_etherlink |> open_;
@@ -315,18 +316,18 @@ let _evm_node =
     ~with_macos_security_framework:true
     ~deps:
       [
-        octez_rust_deps;
-        bls12_381_archive;
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_base_unix;
-        octez_stdlib_unix |> open_;
-        octez_clic;
-        octez_rpc_http |> open_;
-        octez_rpc_http_server;
-        octez_version_value;
-        octez_client_base |> open_;
+        Base.octez_rust_deps;
+        Base.bls12_381_archive;
+        Base.octez_base |> open_ ~m:"TzPervasives";
+        Base.octez_base_unix;
+        Base.octez_stdlib_unix |> open_;
+        Base.octez_clic;
+        Base.octez_rpc_http |> open_;
+        Base.octez_rpc_http_server;
+        Base.octez_version_value;
+        Base.octez_client_base |> open_;
         octez_client_base_unix |> open_;
-        octez_sqlite |> open_;
+        Base.octez_sqlite |> open_;
         evm_node_lib_dev;
         evm_node_config |> open_;
       ]
@@ -342,8 +343,8 @@ let _tezt_testnet_scenarios =
     ~static:false
     ~deps:
       [
-        bls12_381_archive;
-        octez_test_helpers |> open_;
+        Base.bls12_381_archive;
+        Base.octez_test_helpers |> open_;
         tezt_wrapper |> open_ |> open_ ~m:"Base";
         tezt_tezos |> open_ |> open_ ~m:"Runnable.Syntax";
         tezt_etherlink |> open_;
@@ -360,16 +361,16 @@ let _etherlink_governance_observer =
        informations"
     ~deps:
       [
-        bls12_381_archive;
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_base_unix;
-        octez_version_value;
-        octez_clic;
+        Base.bls12_381_archive;
+        Base.octez_base |> open_ ~m:"TzPervasives";
+        Base.octez_base_unix;
+        Base.octez_version_value;
+        Base.octez_clic;
         prometheus_app;
         cohttp_lwt_unix;
         cohttp_lwt;
-        octez_rpc_http |> open_;
-        octez_rpc_http_client_unix;
+        Base.octez_rpc_http |> open_;
+        Base.octez_rpc_http_client_unix;
       ]
     ~release_status:Experimental
     ~bisect_ppx:Yes

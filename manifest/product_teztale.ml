@@ -22,7 +22,7 @@ let teztale_library_base =
     "lib_teztale_base"
     ~path:"teztale/lib_teztale_base"
     ~opam:""
-    ~deps:[octez_base |> open_ |> open_ ~m:"TzPervasives"; lwt_unix]
+    ~deps:[Base.octez_base |> open_ |> open_ ~m:"TzPervasives"; lwt_unix]
 
 let teztale_server_library =
   private_lib
@@ -32,7 +32,7 @@ let teztale_server_library =
     ~deps:
       [
         prometheus_app;
-        octez_base |> open_ |> open_ ~m:"TzPervasives";
+        Base.octez_base |> open_ |> open_ ~m:"TzPervasives";
         lwt_unix;
         teztale_library_base |> open_;
       ]
@@ -52,7 +52,7 @@ let _teztale_server =
       ]
     ~deps:
       [
-        bls12_381_archive;
+        Base.bls12_381_archive;
         aches;
         caqti_postgresql;
         caqti_sqlite;
@@ -60,7 +60,7 @@ let _teztale_server =
         Product_cohttp.cohttp_lwt_unix;
         ezgzip;
         safepass;
-        octez_version_value;
+        Base.octez_version_value;
         teztale_library_base |> open_;
         teztale_server_library |> open_;
         cmdliner;
@@ -164,16 +164,16 @@ let _teztale_archiver =
       ]
     ~deps:
       ([
-         octez_rust_deps (* for rustzcash *);
-         bls12_381_archive;
-         octez_base |> open_ ~m:"TzPervasives";
-         octez_stdlib_unix |> open_;
-         octez_shell_services |> open_;
-         octez_client_base |> open_;
+         Base.octez_rust_deps (* for rustzcash *);
+         Base.bls12_381_archive;
+         Base.octez_base |> open_ ~m:"TzPervasives";
+         Base.octez_stdlib_unix |> open_;
+         Base.octez_shell_services |> open_;
+         Base.octez_client_base |> open_;
          octez_client_base_unix |> open_;
-         octez_rpc_http_client_unix |> open_;
-         octez_rpc_http |> open_;
-         octez_version_value;
+         Base.octez_rpc_http_client_unix |> open_;
+         Base.octez_rpc_http |> open_;
+         Base.octez_version_value;
          tls_lwt
          (* tls-lwt is depopt of conduit-lwt-unix, but we need conduit-lwt-unix
             to be compiled with it in teztale *);

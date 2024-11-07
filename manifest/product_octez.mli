@@ -9,35 +9,61 @@
 
 val alcotezt : Manifest.target
 
-val bls12_381_archive : Manifest.target
+module Base : sig
+  val lazy_containers : Manifest.target
 
-val bls12_381 : Manifest.target
+  val bls12_381_archive : Manifest.target
 
-val lazy_containers : Manifest.target
+  val bls12_381 : Manifest.target
 
-val octez_base : Manifest.target
+  val octez_base : Manifest.target
 
-val octez_base_test_helpers : Manifest.target
+  val octez_base_test_helpers : Manifest.target
 
-val octez_base_unix : Manifest.target
+  val octez_base_unix : Manifest.target
 
-val octez_clic : Manifest.target
+  val octez_clic : Manifest.target
 
-val octez_client_base : Manifest.target
+  val octez_crypto : Manifest.target
+
+  val octez_event_logging : Manifest.target
+
+  val octez_rust_deps : Manifest.target
+
+  val octez_stdlib_unix : Manifest.target
+
+  val octez_version_value : Manifest.target
+
+  val octez_test_helpers : Manifest.target
+
+  val octez_context_disk : Manifest.target
+
+  val octez_context_encoding : Manifest.target
+
+  val octez_context_sigs : Manifest.target
+
+  val octez_scoru_wasm : Manifest.target
+
+  val octez_scoru_wasm_helpers : Manifest.target
+
+  val octez_sqlite : Manifest.target
+
+  val octez_rpc_http_client_unix : Manifest.target
+
+  val octez_rpc_http : Manifest.target
+
+  val octez_rpc_http_server : Manifest.target
+
+  val octez_shell_services : Manifest.target
+
+  val octez_workers : Manifest.target
+
+  val octez_client_base : Manifest.target
+end
 
 val octez_client_base_unix : Manifest.target
 
-val octez_context_disk : Manifest.target
-
-val octez_context_encoding : Manifest.target
-
-val octez_context_sigs : Manifest.target
-
-val octez_crypto : Manifest.target
-
 val octez_dal_node_services : Manifest.target
-
-val octez_event_logging : Manifest.target
 
 val octez_layer2_store : Manifest.target
 
@@ -45,39 +71,15 @@ val octez_layer2_irmin_context : Manifest.target
 
 val octez_layer2_riscv_context : Manifest.target
 
-val octez_sqlite : Manifest.target
-
-val octez_rpc_http_client_unix : Manifest.target
-
-val octez_rpc_http : Manifest.target
-
-val octez_rpc_http_server : Manifest.target
-
-val octez_rust_deps : Manifest.target
-
 val octez_scoru_wasm_debugger_lib : Manifest.target
 
 val octez_scoru_wasm_debugger_plugin : Manifest.target
-
-val octez_scoru_wasm_helpers : Manifest.target
-
-val octez_scoru_wasm : Manifest.target
-
-val octez_shell_services : Manifest.target
 
 val octez_signer_services : Manifest.target
 
 val octez_smart_rollup_lib : Manifest.target
 
 val octez_smart_rollup_node_store_lib : Manifest.target
-
-val octez_stdlib_unix : Manifest.target
-
-val octez_test_helpers : Manifest.target
-
-val octez_version_value : Manifest.target
-
-val octez_workers : Manifest.target
 
 val registered_octez_l2_libs : Manifest.Sub_lib.container
 

@@ -71,20 +71,20 @@ let _octez_codec_kaitai =
     ~with_macos_security_framework:true
     ~deps:
       ([
-         octez_rust_deps (* for rustzcash *);
-         bls12_381_archive;
+         Base.octez_rust_deps (* for rustzcash *);
+         Base.bls12_381_archive;
          data_encoding |> open_;
          kaitai_of_data_encoding;
          kaitai;
-         octez_base |> open_ ~m:"TzPervasives";
-         octez_base_unix;
+         Base.octez_base |> open_ ~m:"TzPervasives";
+         Base.octez_base_unix;
          octez_client_base_unix |> open_;
-         octez_client_base |> open_;
-         octez_clic;
-         octez_stdlib_unix |> open_;
-         octez_event_logging |> open_;
+         Base.octez_client_base |> open_;
+         Base.octez_clic;
+         Base.octez_stdlib_unix |> open_;
+         Base.octez_event_logging |> open_;
          octez_signer_services;
-         octez_version_value;
+         Base.octez_version_value;
        ]
       @ Protocol.all_optionally
       @@ [

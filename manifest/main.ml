@@ -93,19 +93,19 @@ let () =
   end) in
   let tezt_exe_deps =
     [
-      octez_test_helpers |> open_;
+      Base.octez_test_helpers |> open_;
       tezt_wrapper |> open_ |> open_ ~m:"Base";
       str;
-      octez_rust_deps;
-      bls12_381_archive;
-      bls12_381;
+      Base.octez_rust_deps;
+      Base.bls12_381_archive;
+      Base.bls12_381;
       tezt_tezos |> open_ |> open_ ~m:"Runnable.Syntax";
       Octez.tezt_riscv_sandbox;
       tezt_tx_kernel;
       Data_encoding.data_encoding;
-      octez_base;
-      octez_base_unix;
-      octez_stdlib_unix;
+      Base.octez_base;
+      Base.octez_base_unix;
+      Base.octez_stdlib_unix;
       Protocol.(main alpha);
     ]
   in
