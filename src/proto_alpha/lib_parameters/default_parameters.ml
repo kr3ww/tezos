@@ -446,6 +446,7 @@ let constants_sandbox =
     consensus_threshold_size = 0;
     limit_of_delegation_over_baking = 19;
     max_operations_time_to_live = 8;
+    aggregate_attestation = true;
     allow_tz4_delegate_enable = true;
   }
 
