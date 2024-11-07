@@ -65,25 +65,6 @@ let final_protocol_versions =
   in
   loop String_set.empty
 
-(* Fork of https://github.com/essdotteedot/distributed, used for plonk.
-   uwt has been removed. The directories examples and tests have been dropped.
-*)
-let distributed_internal =
-  public_lib
-    "octez-distributed-internal"
-    ~internal_name:"distributed"
-    ~path:"src/lib_distributed_internal/src"
-    ~synopsis:"Fork of distributed. Use for Octez only"
-    ~deps:[unix]
-
-let distributed_internal_lwt =
-  public_lib
-    "octez-distributed-lwt-internal"
-    ~internal_name:"distributed_lwt"
-    ~path:"src/lib_distributed_internal/lwt"
-    ~synopsis:"Fork of distributed-lwt. Use for Octez only"
-    ~deps:[unix; distributed_internal; lwt; lwt_unix; logs_lwt]
-
 (* The main module [Octez_alcotest] is [open_] so that one can replace
    the [alcotest] dependency with [alcotezt] and it just works.
    If we use [~internal_name:"alcotest"] here, it would also work,
@@ -215,2158 +196,3600 @@ let qcheck_tezt =
     ~synopsis:"Wrapper to register QCheck tests as Tezt tests"
     ~deps:[tezt_core_lib; qcheck_core]
 
-let octez_test_helpers =
-  octez_lib
-    "test-helpers"
-    ~path:"src/lib_test"
-    ~internal_name:"tezos_test_helpers"
-    ~deps:[uri; fmt; qcheck_alcotest; lwt; pure_splitmix; data_encoding]
-    ~linkall:true
-    ~release_status:Released
+module Base = struct
+  let _path = "src/base"
 
-let octez_expect_helper =
-  octez_lib
-    "expect-helper"
-    ~internal_name:"tezos_expect_helper"
-    ~path:"src/lib_expect_helper"
+  (* Fork of https://github.com/essdotteedot/distributed, used for plonk.
+     uwt has been removed. The directories examples and tests have been dropped.
+  *)
+  let distributed_internal =
+    public_lib
+      "octez-distributed-internal"
+      ~internal_name:"distributed"
+      ~path:"src/lib_distributed_internal/src"
+      ~synopsis:"Fork of distributed. Use for Octez only"
+      ~deps:[unix]
 
-let _octez_expect_helper_test =
-  private_lib
-    "tezos_expect_helper_test"
-    ~opam:"octez-libs"
-    ~path:"src/lib_expect_helper/test"
-    ~deps:[octez_expect_helper]
-    ~inline_tests:ppx_expect
+  let distributed_internal_lwt =
+    public_lib
+      "octez-distributed-lwt-internal"
+      ~internal_name:"distributed_lwt"
+      ~path:"src/lib_distributed_internal/lwt"
+      ~synopsis:"Fork of distributed-lwt. Use for Octez only"
+      ~deps:[unix; distributed_internal; lwt; lwt_unix; logs_lwt]
 
-let octez_stdlib =
-  octez_lib
-    "stdlib"
-    ~internal_name:"tezos_stdlib"
-    ~path:"src/lib_stdlib"
-    ~synopsis:"Yet-another local-extension of the OCaml standard library"
-    ~deps:[hex; zarith; lwt; aches]
-    ~inline_tests:ppx_expect
-    ~foreign_stubs:
-      {language = C; flags = []; names = ["tzBytes_c"]; include_dirs = []}
+  let octez_test_helpers =
+    octez_lib
+      "test-helpers"
+      ~path:"src/lib_test"
+      ~internal_name:"tezos_test_helpers"
+      ~deps:[uri; fmt; qcheck_alcotest; lwt; pure_splitmix; data_encoding]
+      ~linkall:true
+      ~release_status:Released
 
-let _octez_stdlib_tests =
-  tezt
-    [
-      "test_bits";
-      "test_tzList";
-      "test_bounded_heap";
-      "test_tzString";
-      "test_fallbackArray";
-      "test_functionalArray";
-      "test_hash_queue";
-      "test_tzBytes";
-      "test_arrays";
-    ]
-    ~path:"src/lib_stdlib/test"
-    ~with_macos_security_framework:true
-    ~opam:"octez-libs"
-    ~deps:
+  let octez_expect_helper =
+    octez_lib
+      "expect-helper"
+      ~internal_name:"tezos_expect_helper"
+      ~path:"src/lib_expect_helper"
+
+  let _octez_expect_helper_test =
+    private_lib
+      "tezos_expect_helper_test"
+      ~opam:"octez-libs"
+      ~path:"src/lib_expect_helper/test"
+      ~deps:[octez_expect_helper]
+      ~inline_tests:ppx_expect
+
+  let octez_stdlib =
+    octez_lib
+      "stdlib"
+      ~internal_name:"tezos_stdlib"
+      ~path:"src/lib_stdlib"
+      ~synopsis:"Yet-another local-extension of the OCaml standard library"
+      ~deps:[hex; zarith; lwt; aches]
+      ~inline_tests:ppx_expect
+      ~foreign_stubs:
+        {language = C; flags = []; names = ["tzBytes_c"]; include_dirs = []}
+
+  let _octez_stdlib_tests =
+    tezt
       [
-        octez_stdlib |> open_;
-        alcotezt;
-        bigstring;
-        octez_test_helpers |> open_;
-        qcheck_alcotest;
+        "test_bits";
+        "test_tzList";
+        "test_bounded_heap";
+        "test_tzString";
+        "test_fallbackArray";
+        "test_functionalArray";
+        "test_hash_queue";
+        "test_tzBytes";
+        "test_arrays";
       ]
-
-let _octez_stdlib_test_unix =
-  tezt
-    [
-      "test_lwt_pipe";
-      "test_circular_buffer";
-      "test_circular_buffer_fuzzy";
-      "test_hash_queue_lwt";
-      "test_lwt_utils";
-    ]
-    ~path:"src/lib_stdlib/test-unix"
-    ~opam:"octez-libs"
-    ~deps:
-      [
-        octez_stdlib |> open_;
-        alcotezt;
-        bigstring;
-        lwt_unix;
-        octez_test_helpers |> open_;
-        qcheck_alcotest;
-      ]
-
-let octez_lwt_result_stdlib_bare_functor_outputs =
-  octez_lib
-    "lwt-result-stdlib.bare.functor-outputs"
-    ~path:"src/lib_lwt_result_stdlib/bare/functor_outputs"
-    ~internal_name:"bare_functor_outputs"
-    ~deps:[lwt]
-
-let octez_lwt_result_stdlib_bare_sigs =
-  octez_lib
-    "lwt-result-stdlib.bare.sigs"
-    ~path:"src/lib_lwt_result_stdlib/bare/sigs"
-    ~internal_name:"bare_sigs"
-    ~deps:[seqes; lwt; octez_lwt_result_stdlib_bare_functor_outputs]
-
-let octez_lwt_result_stdlib_bare_structs =
-  octez_lib
-    "lwt-result-stdlib.bare.structs"
-    ~path:"src/lib_lwt_result_stdlib/bare/structs"
-    ~internal_name:"bare_structs"
-    ~deps:[seqes; lwt; octez_lwt_result_stdlib_bare_sigs]
-
-let octez_lwt_result_stdlib_traced_functor_outputs =
-  octez_lib
-    "lwt-result-stdlib.traced.functor-outputs"
-    ~path:"src/lib_lwt_result_stdlib/traced/functor_outputs"
-    ~internal_name:"traced_functor_outputs"
-    ~deps:[lwt; octez_lwt_result_stdlib_bare_sigs]
-
-let octez_lwt_result_stdlib_traced_sigs =
-  octez_lib
-    "lwt-result-stdlib.traced.sigs"
-    ~path:"src/lib_lwt_result_stdlib/traced/sigs"
-    ~internal_name:"traced_sigs"
-    ~deps:
-      [
-        lwt;
-        octez_lwt_result_stdlib_bare_sigs;
-        octez_lwt_result_stdlib_bare_structs;
-        octez_lwt_result_stdlib_traced_functor_outputs;
-      ]
-
-let octez_lwt_result_stdlib_traced_structs =
-  octez_lib
-    "lwt-result-stdlib.traced.structs"
-    ~path:"src/lib_lwt_result_stdlib/traced/structs"
-    ~internal_name:"traced_structs"
-    ~deps:
-      [
-        lwt;
-        octez_lwt_result_stdlib_traced_sigs;
-        octez_lwt_result_stdlib_bare_structs;
-      ]
-
-let octez_lwt_result_stdlib =
-  octez_lib
-    "lwt-result-stdlib"
-    ~path:"src/lib_lwt_result_stdlib"
-    ~internal_name:"tezos_lwt_result_stdlib"
-    ~synopsis:"error-aware stdlib replacement"
-    ~documentation:
-      Dune.
+      ~path:"src/lib_stdlib/test"
+      ~with_macos_security_framework:true
+      ~opam:"octez-libs"
+      ~deps:
         [
-          [S "package"; S "octez-libs"];
-          [S "mld_files"; S "tezos_lwt_result_stdlib"];
-        ]
-    ~deps:
-      [
-        lwt;
-        octez_lwt_result_stdlib_bare_sigs;
-        octez_lwt_result_stdlib_bare_structs;
-        octez_lwt_result_stdlib_traced_sigs;
-        octez_lwt_result_stdlib_traced_structs;
-      ]
-
-let octez_lwt_result_stdlib_examples_traces =
-  octez_lib
-    "lwt-result-stdlib.examples.traces"
-    ~path:"src/lib_lwt_result_stdlib/examples/traces"
-    ~internal_name:"traces"
-    ~deps:
-      [
-        lwt;
-        octez_lwt_result_stdlib_bare_structs;
-        octez_lwt_result_stdlib_traced_sigs;
-      ]
-
-let _octez_lwt_result_stdlib_tests =
-  tezt
-    [
-      "support";
-      "traits_tiered";
-      "test_hashtbl";
-      "test_list_basic";
-      "test_list_basic_lwt";
-      "test_seq_basic";
-      "test_fuzzing_lib";
-      "test_fuzzing_list_against_stdlib";
-      "test_fuzzing_option_against_stdlib";
-      "test_fuzzing_set_against_stdlib";
-      "test_fuzzing_map_against_stdlib";
-    ]
-    ~path:"src/lib_lwt_result_stdlib/test"
-    ~opam:"octez-libs"
-    ~deps:
-      [
-        octez_lwt_result_stdlib |> open_;
-        octez_lwt_result_stdlib_examples_traces;
-        lwt_unix;
-        alcotezt;
-        qcheck_alcotest;
-        octez_test_helpers |> open_;
-      ]
-    ~dune_with_test:Only_on_64_arch
-
-let octez_error_monad =
-  octez_lib
-    "error-monad"
-    ~internal_name:"tezos_error_monad"
-    ~path:"src/lib_error_monad"
-    ~synopsis:"Error monad"
-    ~deps:
-      [
-        octez_stdlib |> open_;
-        data_encoding |> open_;
-        lwt_canceler;
-        lwt;
-        octez_lwt_result_stdlib;
-      ]
-    ~conflicts:[external_lib "result" V.(less_than "1.5")]
-
-let octez_error_monad_legacy =
-  octez_lib
-    "error-monad-legacy"
-    ~internal_name:"tezos_error_monad_legacy"
-    ~path:"src/lib_error_monad_legacy"
-    ~synopsis:"Error monad (legacy)"
-    ~deps:[lwt; octez_error_monad]
-    ~conflicts:[external_lib "result" V.(less_than "1.5")]
-
-let octez_hacl =
-  octez_lib
-    "hacl"
-    ~internal_name:"tezos_hacl"
-    ~path:"src/lib_hacl"
-    ~synopsis:"Thin layer around hacl-star"
-    ~deps:[hacl_star; hacl_star_raw]
-    ~conflicts:[Conflicts.hacl_x25519]
-
-let _octez_hacl_tests =
-  tezt
-    [
-      "test_prop_signature_pk";
-      "test_hacl";
-      "test_prop_hacl_hash";
-      "test";
-      "vectors_p256";
-      "vectors_ed25519";
-    ]
-    ~path:"src/lib_hacl/test"
-    ~opam:"octez-libs"
-    ~deps:
-      [
-        octez_stdlib |> open_;
-        octez_error_monad |> open_ ~m:"TzLwtreslib";
-        octez_lwt_result_stdlib |> open_;
-        zarith;
-        data_encoding |> open_;
-        octez_hacl |> open_;
-        qcheck_alcotest;
-        alcotezt;
-        octez_test_helpers |> open_;
-      ]
-
-let _octez_error_monad_tests =
-  tezt
-    ["test_registration"; "test_splitted_error_encoding"]
-    ~path:"src/lib_error_monad/test"
-    ~with_macos_security_framework:true
-    ~opam:"octez-libs"
-    ~deps:[octez_error_monad |> open_; data_encoding; alcotezt]
-
-let octez_rpc =
-  octez_lib
-    "rpc"
-    ~internal_name:"tezos_rpc"
-    ~path:"src/lib_rpc"
-    ~synopsis:
-      "Library of auto-documented RPCs (service and hierarchy descriptions)"
-    ~deps:
-      [
-        data_encoding |> open_;
-        octez_error_monad |> open_;
-        resto;
-        resto_directory;
-        uri;
-      ]
-
-let octez_rustzcash_deps =
-  public_lib
-    "octez-rustzcash-deps"
-    ~path:"src/rustzcash_deps"
-    ~synopsis:"Octez Rustzcash Dependencies"
-    ~foreign_archives:["octez_rustzcash_deps"]
-    ~dune:
-      Dune.
-        [
-          [
-            S "dirs";
-            S ":standard";
-            (* We need this stanza to ensure .cargo can be used as a
-               dependency via source_tree. *)
-            S ".cargo";
-            (* Do not track Cargo output directory. *)
-            [S "not"; S "target"];
-          ];
-          [
-            S "rule";
-            [
-              S "targets";
-              S "liboctez_rustzcash_deps.a";
-              S "dlloctez_rustzcash_deps.so";
-            ];
-            [
-              S "deps";
-              [S "file"; S "build.sh"];
-              [S "file"; S "Cargo.toml"];
-              [S "file"; S "Cargo.lock"];
-              [S "file"; S "../../rust-toolchain"];
-              [S "source_tree"; S ".cargo"];
-              [S "source_tree"; S "bin"];
-              [S "source_tree"; S "include"];
-              [S "source_tree"; S "src"];
-            ];
-            [S "action"; [S "no-infer"; [S "bash"; S "./build.sh"]]];
-          ];
+          octez_stdlib |> open_;
+          alcotezt;
+          bigstring;
+          octez_test_helpers |> open_;
+          qcheck_alcotest;
         ]
 
-let octez_rust_deps =
-  public_lib
-    "octez-rust-deps"
-    ~path:"src/rust_deps"
-    ~synopsis:"Octez Rust Dependencies"
-    ~foreign_archives:["octez_rust_deps"]
-    ~dune:
-      Dune.
-        [
-          [
-            S "dirs";
-            S ":standard";
-            (* We need this stanza to ensure .cargo can be used as a
-               dependency via source_tree. *)
-            S ".cargo";
-            (* Do not track Cargo output directory. *)
-            [S "not"; S "target"];
-          ];
-          [
-            S "rule";
-            [
-              S "targets";
-              S "liboctez_rust_deps.a";
-              S "dlloctez_rust_deps.so";
-              S "wasmer.h";
-              S "wasm.h";
-            ];
-            [
-              S "deps";
-              [S "file"; S "build.sh"];
-              [S "file"; S "Cargo.toml"];
-              [S "file"; S "Cargo.lock"];
-              [S "file"; S "../../rust-toolchain"];
-              [S "source_tree"; S ".cargo"];
-              [S "source_tree"; S "../rustzcash_deps"];
-              [S "source_tree"; S "wasmer-3.3.0"];
-              [S "source_tree"; S "src"];
-              [S "source_tree"; S "../riscv"];
-              [S "source_tree"; S "../kernel_sdk"];
-              [S "file"; S "../../src/lib_wasm_runtime/Cargo.toml"];
-              [S "file"; S "../../src/lib_wasm_runtime/build.rs"];
-              [S "glob_files_rec"; S "../../src/lib_wasm_runtime/src/**.rs"];
-            ];
-            [S "action"; [S "no-infer"; [S "bash"; S "./build.sh"]]];
-          ];
-        ]
-
-let bls12_381_archive =
-  public_lib
-    "bls12-381.archive"
-    ~modules:["archive"]
-    ~path:"src/lib_bls12_381"
-    ~foreign_archives:["blst"]
-    ~dune:
-      Dune.
-        [
-          [
-            S "rule";
-            [S "target"; S "archive.ml"];
-            [S "action"; [S "run"; S "touch"; S "archive.ml"]];
-          ];
-        ]
-
-let bls12_381 =
-  public_lib
-    "bls12-381"
-    ~path:"src/lib_bls12_381"
-    ~available:(N_ary_and [No_32; No_ppc; No_s390x])
-    ~synopsis:
-      "Implementation of the BLS12-381 curve (wrapper for the Blst library)"
-    ~modules:
+  let _octez_stdlib_test_unix =
+    tezt
       [
-        "bls12_381";
-        "ff_sig";
-        "fr";
-        "fq12";
-        "g1";
-        "g2";
-        "gt";
-        "pairing";
-        "fq";
-        "fq2";
+        "test_lwt_pipe";
+        "test_circular_buffer";
+        "test_circular_buffer_fuzzy";
+        "test_hash_queue_lwt";
+        "test_lwt_utils";
       ]
-    ~private_modules:["fq"; "fq2"]
-    ~linkall:true
-    ~c_library_flags:["-Wall"; "-Wextra"; ":standard"; "-lpthread"]
-    ~deps:[integers; zarith; hex]
-    ~foreign_stubs:
-      {
-        language = C;
-        flags =
-          [
-            S "-Wall";
-            S "-Wextra";
-            S ":standard";
-            [S ":include"; S "c_flags_blst.sexp"];
-          ];
-        include_dirs = [];
-        names = ["blst_wrapper"; "blst_bindings_stubs"];
-      }
-    ~dune:
-      Dune.
+      ~path:"src/lib_stdlib/test-unix"
+      ~opam:"octez-libs"
+      ~deps:
         [
-          [S "copy_files"; S "libblst/bindings/blst.h"];
-          [S "copy_files"; S "libblst/bindings/blst_extended.h"];
-          [S "copy_files"; S "libblst/bindings/blst_aux.h"];
-          [S "data_only_dirs"; S "libblst"];
+          octez_stdlib |> open_;
+          alcotezt;
+          bigstring;
+          lwt_unix;
+          octez_test_helpers |> open_;
+          qcheck_alcotest;
+        ]
+
+  let octez_lwt_result_stdlib_bare_functor_outputs =
+    octez_lib
+      "lwt-result-stdlib.bare.functor-outputs"
+      ~path:"src/lib_lwt_result_stdlib/bare/functor_outputs"
+      ~internal_name:"bare_functor_outputs"
+      ~deps:[lwt]
+
+  let octez_lwt_result_stdlib_bare_sigs =
+    octez_lib
+      "lwt-result-stdlib.bare.sigs"
+      ~path:"src/lib_lwt_result_stdlib/bare/sigs"
+      ~internal_name:"bare_sigs"
+      ~deps:[seqes; lwt; octez_lwt_result_stdlib_bare_functor_outputs]
+
+  let octez_lwt_result_stdlib_bare_structs =
+    octez_lib
+      "lwt-result-stdlib.bare.structs"
+      ~path:"src/lib_lwt_result_stdlib/bare/structs"
+      ~internal_name:"bare_structs"
+      ~deps:[seqes; lwt; octez_lwt_result_stdlib_bare_sigs]
+
+  let octez_lwt_result_stdlib_traced_functor_outputs =
+    octez_lib
+      "lwt-result-stdlib.traced.functor-outputs"
+      ~path:"src/lib_lwt_result_stdlib/traced/functor_outputs"
+      ~internal_name:"traced_functor_outputs"
+      ~deps:[lwt; octez_lwt_result_stdlib_bare_sigs]
+
+  let octez_lwt_result_stdlib_traced_sigs =
+    octez_lib
+      "lwt-result-stdlib.traced.sigs"
+      ~path:"src/lib_lwt_result_stdlib/traced/sigs"
+      ~internal_name:"traced_sigs"
+      ~deps:
+        [
+          lwt;
+          octez_lwt_result_stdlib_bare_sigs;
+          octez_lwt_result_stdlib_bare_structs;
+          octez_lwt_result_stdlib_traced_functor_outputs;
+        ]
+
+  let octez_lwt_result_stdlib_traced_structs =
+    octez_lib
+      "lwt-result-stdlib.traced.structs"
+      ~path:"src/lib_lwt_result_stdlib/traced/structs"
+      ~internal_name:"traced_structs"
+      ~deps:
+        [
+          lwt;
+          octez_lwt_result_stdlib_traced_sigs;
+          octez_lwt_result_stdlib_bare_structs;
+        ]
+
+  let octez_lwt_result_stdlib =
+    octez_lib
+      "lwt-result-stdlib"
+      ~path:"src/lib_lwt_result_stdlib"
+      ~internal_name:"tezos_lwt_result_stdlib"
+      ~synopsis:"error-aware stdlib replacement"
+      ~documentation:
+        Dune.
           [
-            S "rule";
+            [S "package"; S "octez-libs"];
+            [S "mld_files"; S "tezos_lwt_result_stdlib"];
+          ]
+      ~deps:
+        [
+          lwt;
+          octez_lwt_result_stdlib_bare_sigs;
+          octez_lwt_result_stdlib_bare_structs;
+          octez_lwt_result_stdlib_traced_sigs;
+          octez_lwt_result_stdlib_traced_structs;
+        ]
+
+  let octez_lwt_result_stdlib_examples_traces =
+    octez_lib
+      "lwt-result-stdlib.examples.traces"
+      ~path:"src/lib_lwt_result_stdlib/examples/traces"
+      ~internal_name:"traces"
+      ~deps:
+        [
+          lwt;
+          octez_lwt_result_stdlib_bare_structs;
+          octez_lwt_result_stdlib_traced_sigs;
+        ]
+
+  let _octez_lwt_result_stdlib_tests =
+    tezt
+      [
+        "support";
+        "traits_tiered";
+        "test_hashtbl";
+        "test_list_basic";
+        "test_list_basic_lwt";
+        "test_seq_basic";
+        "test_fuzzing_lib";
+        "test_fuzzing_list_against_stdlib";
+        "test_fuzzing_option_against_stdlib";
+        "test_fuzzing_set_against_stdlib";
+        "test_fuzzing_map_against_stdlib";
+      ]
+      ~path:"src/lib_lwt_result_stdlib/test"
+      ~opam:"octez-libs"
+      ~deps:
+        [
+          octez_lwt_result_stdlib |> open_;
+          octez_lwt_result_stdlib_examples_traces;
+          lwt_unix;
+          alcotezt;
+          qcheck_alcotest;
+          octez_test_helpers |> open_;
+        ]
+      ~dune_with_test:Only_on_64_arch
+
+  let octez_error_monad =
+    octez_lib
+      "error-monad"
+      ~internal_name:"tezos_error_monad"
+      ~path:"src/lib_error_monad"
+      ~synopsis:"Error monad"
+      ~deps:
+        [
+          octez_stdlib |> open_;
+          data_encoding |> open_;
+          lwt_canceler;
+          lwt;
+          octez_lwt_result_stdlib;
+        ]
+      ~conflicts:[external_lib "result" V.(less_than "1.5")]
+
+  let octez_error_monad_legacy =
+    octez_lib
+      "error-monad-legacy"
+      ~internal_name:"tezos_error_monad_legacy"
+      ~path:"src/lib_error_monad_legacy"
+      ~synopsis:"Error monad (legacy)"
+      ~deps:[lwt; octez_error_monad]
+      ~conflicts:[external_lib "result" V.(less_than "1.5")]
+
+  let octez_hacl =
+    octez_lib
+      "hacl"
+      ~internal_name:"tezos_hacl"
+      ~path:"src/lib_hacl"
+      ~synopsis:"Thin layer around hacl-star"
+      ~deps:[hacl_star; hacl_star_raw]
+      ~conflicts:[Conflicts.hacl_x25519]
+
+  let _octez_hacl_tests =
+    tezt
+      [
+        "test_prop_signature_pk";
+        "test_hacl";
+        "test_prop_hacl_hash";
+        "test";
+        "vectors_p256";
+        "vectors_ed25519";
+      ]
+      ~path:"src/lib_hacl/test"
+      ~opam:"octez-libs"
+      ~deps:
+        [
+          octez_stdlib |> open_;
+          octez_error_monad |> open_ ~m:"TzLwtreslib";
+          octez_lwt_result_stdlib |> open_;
+          zarith;
+          data_encoding |> open_;
+          octez_hacl |> open_;
+          qcheck_alcotest;
+          alcotezt;
+          octez_test_helpers |> open_;
+        ]
+
+  let _octez_error_monad_tests =
+    tezt
+      ["test_registration"; "test_splitted_error_encoding"]
+      ~path:"src/lib_error_monad/test"
+      ~with_macos_security_framework:true
+      ~opam:"octez-libs"
+      ~deps:[octez_error_monad |> open_; data_encoding; alcotezt]
+
+  let octez_rpc =
+    octez_lib
+      "rpc"
+      ~internal_name:"tezos_rpc"
+      ~path:"src/lib_rpc"
+      ~synopsis:
+        "Library of auto-documented RPCs (service and hierarchy descriptions)"
+      ~deps:
+        [
+          data_encoding |> open_;
+          octez_error_monad |> open_;
+          resto;
+          resto_directory;
+          uri;
+        ]
+
+  let octez_rustzcash_deps =
+    public_lib
+      "octez-rustzcash-deps"
+      ~path:"src/rustzcash_deps"
+      ~synopsis:"Octez Rustzcash Dependencies"
+      ~foreign_archives:["octez_rustzcash_deps"]
+      ~dune:
+        Dune.
+          [
             [
-              S "deps";
-              [S "source_tree"; S "libblst"];
-              S "build_blst.sh";
-              S "blst_extended.c";
-              S "blst_extended.h";
+              S "dirs";
+              S ":standard";
+              (* We need this stanza to ensure .cargo can be used as a
+                 dependency via source_tree. *)
+              S ".cargo";
+              (* Do not track Cargo output directory. *)
+              [S "not"; S "target"];
             ];
-            [S "targets"; S "libblst.a"; S "dllblst.so"; S "c_flags_blst.sexp"];
             [
-              S "action";
+              S "rule";
               [
-                S "no-infer";
+                S "targets";
+                S "liboctez_rustzcash_deps.a";
+                S "dlloctez_rustzcash_deps.so";
+              ];
+              [
+                S "deps";
+                [S "file"; S "build.sh"];
+                [S "file"; S "Cargo.toml"];
+                [S "file"; S "Cargo.lock"];
+                [S "file"; S "../../rust-toolchain"];
+                [S "source_tree"; S ".cargo"];
+                [S "source_tree"; S "bin"];
+                [S "source_tree"; S "include"];
+                [S "source_tree"; S "src"];
+              ];
+              [S "action"; [S "no-infer"; [S "bash"; S "./build.sh"]]];
+            ];
+          ]
+
+  let octez_rust_deps =
+    public_lib
+      "octez-rust-deps"
+      ~path:"src/rust_deps"
+      ~synopsis:"Octez Rust Dependencies"
+      ~foreign_archives:["octez_rust_deps"]
+      ~dune:
+        Dune.
+          [
+            [
+              S "dirs";
+              S ":standard";
+              (* We need this stanza to ensure .cargo can be used as a
+                 dependency via source_tree. *)
+              S ".cargo";
+              (* Do not track Cargo output directory. *)
+              [S "not"; S "target"];
+            ];
+            [
+              S "rule";
+              [
+                S "targets";
+                S "liboctez_rust_deps.a";
+                S "dlloctez_rust_deps.so";
+                S "wasmer.h";
+                S "wasm.h";
+              ];
+              [
+                S "deps";
+                [S "file"; S "build.sh"];
+                [S "file"; S "Cargo.toml"];
+                [S "file"; S "Cargo.lock"];
+                [S "file"; S "../../rust-toolchain"];
+                [S "source_tree"; S ".cargo"];
+                [S "source_tree"; S "../rustzcash_deps"];
+                [S "source_tree"; S "wasmer-3.3.0"];
+                [S "source_tree"; S "src"];
+                [S "source_tree"; S "../riscv"];
+                [S "source_tree"; S "../kernel_sdk"];
+                [S "file"; S "../../src/lib_wasm_runtime/Cargo.toml"];
+                [S "file"; S "../../src/lib_wasm_runtime/build.rs"];
+                [S "glob_files_rec"; S "../../src/lib_wasm_runtime/src/**.rs"];
+              ];
+              [S "action"; [S "no-infer"; [S "bash"; S "./build.sh"]]];
+            ];
+          ]
+
+  let bls12_381_archive =
+    public_lib
+      "bls12-381.archive"
+      ~modules:["archive"]
+      ~path:"src/lib_bls12_381"
+      ~foreign_archives:["blst"]
+      ~dune:
+        Dune.
+          [
+            [
+              S "rule";
+              [S "target"; S "archive.ml"];
+              [S "action"; [S "run"; S "touch"; S "archive.ml"]];
+            ];
+          ]
+
+  let bls12_381 =
+    public_lib
+      "bls12-381"
+      ~path:"src/lib_bls12_381"
+      ~available:(N_ary_and [No_32; No_ppc; No_s390x])
+      ~synopsis:
+        "Implementation of the BLS12-381 curve (wrapper for the Blst library)"
+      ~modules:
+        [
+          "bls12_381";
+          "ff_sig";
+          "fr";
+          "fq12";
+          "g1";
+          "g2";
+          "gt";
+          "pairing";
+          "fq";
+          "fq2";
+        ]
+      ~private_modules:["fq"; "fq2"]
+      ~linkall:true
+      ~c_library_flags:["-Wall"; "-Wextra"; ":standard"; "-lpthread"]
+      ~deps:[integers; zarith; hex]
+      ~foreign_stubs:
+        {
+          language = C;
+          flags =
+            [
+              S "-Wall";
+              S "-Wextra";
+              S ":standard";
+              [S ":include"; S "c_flags_blst.sexp"];
+            ];
+          include_dirs = [];
+          names = ["blst_wrapper"; "blst_bindings_stubs"];
+        }
+      ~dune:
+        Dune.
+          [
+            [S "copy_files"; S "libblst/bindings/blst.h"];
+            [S "copy_files"; S "libblst/bindings/blst_extended.h"];
+            [S "copy_files"; S "libblst/bindings/blst_aux.h"];
+            [S "data_only_dirs"; S "libblst"];
+            [
+              S "rule";
+              [
+                S "deps";
+                [S "source_tree"; S "libblst"];
+                S "build_blst.sh";
+                S "blst_extended.c";
+                S "blst_extended.h";
+              ];
+              [
+                S "targets"; S "libblst.a"; S "dllblst.so"; S "c_flags_blst.sexp";
+              ];
+              [
+                S "action";
                 [
-                  S "progn";
+                  S "no-infer";
                   [
-                    S "run";
-                    S "cp";
-                    S "blst_extended.c";
-                    S "libblst/src/blst_extended.c";
-                  ];
-                  [
-                    S "run";
-                    S "cp";
-                    S "blst_extended.h";
-                    S "libblst/bindings/blst_extended.h";
-                  ];
-                  [S "run"; S "sh"; S "build_blst.sh"];
-                  [S "run"; S "cp"; S "libblst/libblst.a"; S "libblst.a"];
-                  [
-                    S "ignore-stderr";
+                    S "progn";
                     [
-                      S "with-accepted-exit-codes";
-                      [S "or"; S "0"; S "1"];
-                      [S "run"; S "cp"; S "libblst/libblst.so"; S "dllblst.so"];
+                      S "run";
+                      S "cp";
+                      S "blst_extended.c";
+                      S "libblst/src/blst_extended.c";
                     ];
-                  ];
-                  [
-                    S "ignore-stderr";
                     [
-                      S "with-accepted-exit-codes";
-                      [S "or"; S "0"; S "1"];
+                      S "run";
+                      S "cp";
+                      S "blst_extended.h";
+                      S "libblst/bindings/blst_extended.h";
+                    ];
+                    [S "run"; S "sh"; S "build_blst.sh"];
+                    [S "run"; S "cp"; S "libblst/libblst.a"; S "libblst.a"];
+                    [
+                      S "ignore-stderr";
                       [
-                        S "run";
-                        S "cp";
-                        S "libblst/libblst.dylib";
-                        S "dllblst.so";
+                        S "with-accepted-exit-codes";
+                        [S "or"; S "0"; S "1"];
+                        [
+                          S "run"; S "cp"; S "libblst/libblst.so"; S "dllblst.so";
+                        ];
+                      ];
+                    ];
+                    [
+                      S "ignore-stderr";
+                      [
+                        S "with-accepted-exit-codes";
+                        [S "or"; S "0"; S "1"];
+                        [
+                          S "run";
+                          S "cp";
+                          S "libblst/libblst.dylib";
+                          S "dllblst.so";
+                        ];
                       ];
                     ];
                   ];
                 ];
               ];
             ];
-          ];
-          [
-            S "install";
             [
-              S "files";
-              S "libblst/bindings/blst.h";
-              S "libblst/bindings/blst_aux.h";
-              S "blst_extended.h";
-              S "blst_misc.h";
-              S "caml_bls12_381_stubs.h";
-            ];
-            [S "section"; S "lib"];
-            [S "package"; S "bls12-381"];
-          ];
-        ]
-
-let tezt ?(deps = []) = tezt ~deps:(bls12_381_archive :: deps)
-
-let _bls12_381_tests =
-  tezt
-    [
-      "test_fr";
-      "test_g1";
-      "test_g2";
-      "test_pairing";
-      "test_hash_to_curve";
-      "test_random_state";
-      "test_fq12";
-      "test_gt";
-      "utils";
-      "ff_pbt";
-      "test_ec_make";
-    ]
-    ~path:"src/lib_bls12_381/test"
-    ~opam:"bls12-381"
-    ~deps:[alcotezt; qcheck_alcotest; bls12_381]
-    ~dep_globs_rec:["test_vectors/*"]
-
-let _octez_bls12_381_utils =
-  let names =
-    [
-      "generate_pairing_vectors";
-      "generate_miller_loop_vectors";
-      "generate_final_exponentiation_vectors";
-      "generate_g1_test_vectors";
-      "generate_g2_test_vectors";
-      "generate_fr_test_vectors";
-      "generate_hash_to_curve_vectors";
-    ]
-  in
-  private_exes
-    names
-    ~path:"src/lib_bls12_381/utils"
-    ~opam:"bls12-381"
-    ~bisect_ppx:No
-    ~modules:names
-    ~deps:[hex; bls12_381_archive; bls12_381]
-
-let octez_bls12_381_signature =
-  octez_lib
-    "bls12-381-signature"
-    ~path:"src/lib_bls12_381_signature"
-    ~internal_name:"bls12_381_signature"
-    ~deps:[bls12_381]
-    ~modules:["bls12_381_signature"]
-    ~foreign_stubs:
-      {
-        language = C;
-        flags = [S "-Wall"; S "-Wextra"; S ":standard"];
-        include_dirs = [];
-        names = ["blst_bindings_stubs"];
-      }
-    ~c_library_flags:["-Wall"; "-Wextra"; ":standard"; "-lpthread"]
-    ~linkall:true
-
-(* TODO: dep_globs aren't added to the rules for JS tests *)
-let _octez_bls12_381_signature_tests =
-  tezt
-    ["test_aggregated_signature"; "test_signature"; "utils"]
-    ~path:"src/lib_bls12_381_signature/test"
-    ~opam:"octez-libs"
-      (* TODO: https://gitlab.com/tezos/tezos/-/issues/5377
-         This test is affected by the [FinalizationRegistry] hangs in JS,
-         so although JS compatible, we only test in [Native] mode *)
-    ~modes:[Native]
-    ~deps:[bls12_381; octez_bls12_381_signature; alcotezt]
-    ~dep_globs_rec:["test_vectors/*"]
-(* See above *)
-
-let octez_event_logging =
-  octez_lib
-    "event-logging"
-    ~internal_name:"tezos_event_logging"
-    ~path:"src/lib_event_logging"
-    ~synopsis:"Octez event logging library"
-    ~deps:
-      [
-        octez_stdlib |> open_;
-        data_encoding |> open_;
-        octez_error_monad |> open_ |> open_ ~m:"TzLwtreslib";
-        octez_lwt_result_stdlib;
-        uri;
-      ]
-
-let octez_event_logging_test_helpers =
-  octez_lib
-    "event-logging-test-helpers"
-    ~internal_name:"tezos_event_logging_test_helpers"
-    ~path:"src/lib_event_logging/test_helpers"
-    ~synopsis:"Test helpers for the event logging library"
-    ~deps:
-      [
-        octez_stdlib;
-        octez_lwt_result_stdlib |> open_;
-        data_encoding;
-        octez_error_monad |> open_ |> open_ ~m:"TzLwtreslib";
-        octez_event_logging |> open_;
-        octez_test_helpers |> open_;
-        tezt_core_lib |> open_;
-        alcotezt;
-      ]
-    ~linkall:true
-    ~bisect_ppx:No
-
-let octez_crypto =
-  octez_lib
-    "crypto"
-    ~internal_name:"tezos_crypto"
-    ~path:"src/lib_crypto"
-    ~synopsis:"Library with all the cryptographic primitives used by Tezos"
-    ~deps:
-      [
-        octez_stdlib |> open_;
-        data_encoding |> open_;
-        octez_lwt_result_stdlib;
-        lwt;
-        octez_hacl;
-        secp256k1_internal;
-        octez_error_monad |> open_ |> open_ ~m:"TzLwtreslib";
-        octez_rpc;
-        aches;
-        zarith;
-        bls12_381;
-        octez_bls12_381_signature;
-        octez_event_logging;
-      ]
-
-let _octez_crypto_tests =
-  tezt
-    [
-      "test_run";
-      "test_prop_signature";
-      "roundtrips";
-      "key_encoding_vectors";
-      "test_base58";
-      "test_blake2b";
-      "test_crypto_box";
-      "test_deterministic_nonce";
-      "test_merkle";
-      "test_signature";
-      "test_signature_encodings";
-      "test_timelock_legacy";
-      "test_timelock";
-      "test_context_hash";
-      "vectors_secp256k1_keccak256";
-    ]
-    ~path:"src/lib_crypto/test"
-    ~opam:"octez-libs"
-    ~deps:
-      [
-        octez_stdlib |> open_;
-        octez_crypto |> open_;
-        octez_error_monad |> open_ ~m:"TzLwtreslib";
-        zarith;
-        octez_hacl;
-        data_encoding |> open_;
-        alcotezt;
-        qcheck_alcotest;
-        octez_test_helpers |> open_;
-      ]
-
-let _octez_crypto_tests_unix =
-  tezt
-    ["test_crypto_box"]
-    ~path:"src/lib_crypto/test-unix"
-    ~opam:"octez-libs"
-    ~deps:
-      [
-        octez_stdlib |> open_;
-        octez_crypto |> open_;
-        octez_error_monad |> open_ ~m:"TzLwtreslib";
-        zarith;
-        octez_hacl;
-        data_encoding |> open_;
-        alcotezt;
-        lwt_unix;
-        qcheck_alcotest;
-        octez_test_helpers |> open_;
-      ]
-
-let octez_bls12_381_hash =
-  octez_lib
-    "bls12-381-hash"
-    ~path:"src/lib_bls12_381_hash"
-    ~internal_name:"bls12_381_hash"
-    ~c_library_flags:["-Wall"; "-Wextra"; ":standard"; "-lpthread"]
-    ~deps:[bls12_381]
-    ~foreign_stubs:
-      {
-        language = C;
-        flags = [];
-        include_dirs = [];
-        names =
-          [
-            "caml_rescue_stubs";
-            "caml_anemoi_stubs";
-            "caml_poseidon_stubs";
-            "caml_griffin_stubs";
-            "rescue";
-            "anemoi";
-            "poseidon";
-            "griffin";
-          ];
-      }
-    ~linkall:true
-
-let _octez_bls12_381_hash_tests =
-  tezt
-    ["test_poseidon"; "test_rescue"; "test_anemoi"; "test_griffin"; "test_jive"]
-    ~path:"src/lib_bls12_381_hash/test"
-    ~opam:"octez-libs"
-    ~deps:[alcotezt; bls12_381; octez_bls12_381_hash]
-    ~flags:(Flags.standard ~disable_warnings:[3] ())
-
-let octez_mec =
-  octez_lib
-    "mec"
-    ~path:"src/lib_mec"
-    ~internal_name:"mec"
-    ~deps:[alcotest; bls12_381; bigarray_compat; eqaf]
-
-let _octez_mec_tests =
-  tezt
-    [
-      "ark_poseidon128";
-      "ark_pobls";
-      "mds_pobls";
-      "mds_poseidon128";
-      "poseidon128_linear_trick_expected_output";
-      "test_vector_pedersen_hash";
-      "test_neptunus";
-      "test_orchard";
-      "test_pedersen_hash";
-      "test_poseidon128";
-      "test_poseidon252";
-      "test_sinsemilla";
-      "test_babyjubjub";
-      "test_babyjubjub_reduced";
-      "test_bandersnatch_affine_montgomery";
-      "test_bandersnatch_affine_weierstrass";
-      "test_bandersnatch_affine_edwards";
-      (* FIXME: test_bandersnatch_all has been removed from the repository, see
-         https://gitlab.com/tezos/tezos/-/issues/5147 *)
-      "test_bls12_381_affine";
-      "test_bls12_381_projective";
-      "test_bn254_affine";
-      "test_bn254_jacobian";
-      "test_bn254_projective";
-      "test_curve25519_affine_edwards";
-      "test_curve25519_conversions_between_forms";
-      "test_curve25519_montgomery";
-      "test_curve448";
-      "test_ec_functor";
-      "test_iso_pallas_affine";
-      "test_jubjub";
-      "test_jubjub_conversions_between_forms";
-      "test_jubjub_weierstrass";
-      "test_pallas_affine";
-      "test_pallas_jacobian";
-      "test_pallas_projective";
-      "test_secp256k1_affine";
-      "test_secp256k1_jacobian";
-      "test_secp256k1_projective";
-      "test_secp256r1_affine";
-      "test_secp256r1_jacobian";
-      "test_secp256r1_projective";
-      "test_tweedledee_affine";
-      "test_tweedledee_jacobian";
-      "test_tweedledee_projective";
-      "test_tweedledum_affine";
-      "test_tweedledum_jacobian";
-      "test_tweedledum_projective";
-      "test_vesta_affine";
-      "test_vesta_jacobian";
-      "test_vesta_projective";
-      "test_digestif";
-      "test_linear_trick";
-      "test_marvellous";
-      "test_redjubjub";
-      "test_find_group_hash";
-      "test_iterator";
-    ]
-    ~path:"src/lib_mec/test"
-    ~opam:"octez-libs"
-    ~deps:[alcotezt; octez_mec |> open_]
-
-let octez_polynomial =
-  octez_lib
-    "polynomial"
-    ~path:"src/lib_polynomial"
-    ~internal_name:"polynomial"
-    ~synopsis:"Polynomials over finite fields"
-    ~deps:[bls12_381; zarith]
-
-let _octez_polynomial_tests =
-  tezt
-    ["test_with_finite_field"; "test_utils"; "polynomial_pbt"]
-    ~path:"src/lib_polynomial/test"
-    ~opam:"octez-libs"
-    ~deps:[bls12_381; octez_mec; alcotezt; octez_polynomial]
-
-let octez_bls12_381_polynomial =
-  octez_lib
-    "bls12-381-polynomial"
-    ~internal_name:"octez_bls12_381_polynomial"
-    ~path:"src/lib_bls12_381_polynomial"
-    ~synopsis:
-      "Polynomials over BLS12-381 finite field - Temporary vendored version of \
-       Octez"
-    ~c_library_flags:["-Wall"; "-Wextra"; ":standard"]
-    ~preprocess:(pps ppx_repr)
-    ~deps:[bls12_381; ppx_repr; bigstringaf]
-    ~foreign_stubs:
-      {
-        language = C;
-        flags = [];
-        include_dirs = [];
-        names =
-          [
-            "caml_bls12_381_polynomial_polynomial_stubs";
-            "caml_bls12_381_polynomial_srs_stubs";
-            "caml_bls12_381_polynomial_ec_array_stubs";
-            "caml_bls12_381_polynomial_fft_stubs";
-            "bls12_381_polynomial_polynomial";
-            "bls12_381_polynomial_fft";
-          ];
-      }
-
-let _octez_bls12_381_polynomial_tests =
-  tezt
-    [
-      "test_main";
-      "helpers";
-      "test_coefficients";
-      "test_domains";
-      "test_evaluations";
-      "test_pbt";
-      "test_polynomial";
-      "test_srs";
-    ]
-    ~path:"src/lib_bls12_381_polynomial/test"
-    ~opam:"octez-libs"
-    ~deps:
-      [
-        alcotezt;
-        qcheck_alcotest;
-        octez_polynomial;
-        bls12_381;
-        octez_bls12_381_polynomial;
-      ]
-    ~dep_files:["srs_zcash_g1_5"]
-
-let octez_srs_extraction =
-  octez_lib
-    "srs-extraction"
-    ~internal_name:"octez_srs_extraction"
-    ~path:"src/lib_srs_extraction"
-    ~modules:["libsrs"]
-    ~bisect_ppx:No
-    ~deps:[bls12_381; octez_bls12_381_polynomial |> open_]
-
-let _octez_srs_extraction_main =
-  private_exe
-    "srs_extraction_main"
-    ~path:"src/lib_srs_extraction"
-    ~opam:"octez-libs"
-    ~modules:["srs_extraction_main"]
-    ~bisect_ppx:No
-    ~deps:
-      [
-        bls12_381_archive;
-        octez_srs_extraction |> open_;
-        cmdliner;
-        unix;
-        bls12_381;
-        octez_bls12_381_polynomial |> open_;
-      ]
-
-let _octez_srs_extraction_tests =
-  tezt
-    ["test_main"]
-    ~path:"src/lib_srs_extraction/test"
-    ~opam:"octez-libs"
-    ~deps:[octez_srs_extraction |> open_; alcotezt]
-    ~dep_files:["phase1radix2m5"]
-    ~dune:
-      Dune.(
-        let extract curve srs_file =
-          let generated_srs_file = srs_file ^ ".generated" in
-          [
-            S "rule";
-            [S "alias"; S "runtest"];
-            [S "package"; S "octez-libs"];
-            [S "deps"; S srs_file; S "phase1radix2m5"];
-            [
-              S "action";
+              S "install";
               [
-                S "progn";
-                [
-                  S "run";
-                  S "%{exe:../srs_extraction_main.exe}";
-                  S "extract";
-                  S "zcash";
-                  S curve;
-                  S "phase1radix2m5";
-                  S "-o";
-                  S generated_srs_file;
-                ];
-                [S "diff"; S generated_srs_file; S srs_file];
+                S "files";
+                S "libblst/bindings/blst.h";
+                S "libblst/bindings/blst_aux.h";
+                S "blst_extended.h";
+                S "blst_misc.h";
+                S "caml_bls12_381_stubs.h";
               ];
+              [S "section"; S "lib"];
+              [S "package"; S "bls12-381"];
             ];
           ]
-        in
+
+  let tezt ?(deps = []) = tezt ~deps:(bls12_381_archive :: deps)
+
+  let _bls12_381_tests =
+    tezt
+      [
+        "test_fr";
+        "test_g1";
+        "test_g2";
+        "test_pairing";
+        "test_hash_to_curve";
+        "test_random_state";
+        "test_fq12";
+        "test_gt";
+        "utils";
+        "ff_pbt";
+        "test_ec_make";
+      ]
+      ~path:"src/lib_bls12_381/test"
+      ~opam:"bls12-381"
+      ~deps:[alcotezt; qcheck_alcotest; bls12_381]
+      ~dep_globs_rec:["test_vectors/*"]
+
+  let _octez_bls12_381_utils =
+    let names =
+      [
+        "generate_pairing_vectors";
+        "generate_miller_loop_vectors";
+        "generate_final_exponentiation_vectors";
+        "generate_g1_test_vectors";
+        "generate_g2_test_vectors";
+        "generate_fr_test_vectors";
+        "generate_hash_to_curve_vectors";
+      ]
+    in
+    private_exes
+      names
+      ~path:"src/lib_bls12_381/utils"
+      ~opam:"bls12-381"
+      ~bisect_ppx:No
+      ~modules:names
+      ~deps:[hex; bls12_381_archive; bls12_381]
+
+  let octez_bls12_381_signature =
+    octez_lib
+      "bls12-381-signature"
+      ~path:"src/lib_bls12_381_signature"
+      ~internal_name:"bls12_381_signature"
+      ~deps:[bls12_381]
+      ~modules:["bls12_381_signature"]
+      ~foreign_stubs:
+        {
+          language = C;
+          flags = [S "-Wall"; S "-Wextra"; S ":standard"];
+          include_dirs = [];
+          names = ["blst_bindings_stubs"];
+        }
+      ~c_library_flags:["-Wall"; "-Wextra"; ":standard"; "-lpthread"]
+      ~linkall:true
+
+  (* TODO: dep_globs aren't added to the rules for JS tests *)
+  let _octez_bls12_381_signature_tests =
+    tezt
+      ["test_aggregated_signature"; "test_signature"; "utils"]
+      ~path:"src/lib_bls12_381_signature/test"
+      ~opam:"octez-libs"
+        (* TODO: https://gitlab.com/tezos/tezos/-/issues/5377
+           This test is affected by the [FinalizationRegistry] hangs in JS,
+           so although JS compatible, we only test in [Native] mode *)
+      ~modes:[Native]
+      ~deps:[bls12_381; octez_bls12_381_signature; alcotezt]
+      ~dep_globs_rec:["test_vectors/*"]
+  (* See above *)
+
+  let octez_event_logging =
+    octez_lib
+      "event-logging"
+      ~internal_name:"tezos_event_logging"
+      ~path:"src/lib_event_logging"
+      ~synopsis:"Octez event logging library"
+      ~deps:
         [
-          extract "g1" "srs_zcash_g1_5";
-          extract "g2" "srs_zcash_g2_5";
-          alias_rule
-            "runtest"
-            ~package:"octez-libs"
-            ~deps:["srs_zcash_g1_5"; "srs_zcash_g2_5"]
-            ~action:
-              (run
-                 "../srs_extraction_main.exe"
-                 ["check"; "srs_zcash_g1_5"; "srs_zcash_g2_5"]);
-          alias_rule
-            "runtest"
-            ~package:"octez-libs"
-            ~deps:["srs_filecoin_g1_6"; "srs_filecoin_g2_6"]
-            ~action:
-              (run
-                 "../srs_extraction_main.exe"
-                 ["check"; "srs_filecoin_g1_6"; "srs_filecoin_g2_6"]);
-        ])
-
-let octez_kzg =
-  octez_lib
-    "kzg"
-    ~path:"src/lib_kzg"
-    ~synopsis:"Toolbox for KZG polynomial commitment"
-    ~deps:
-      [
-        repr;
-        data_encoding |> open_;
-        octez_bls12_381_polynomial |> open_;
-        octez_crypto;
-      ]
-    ~preprocess:(pps ppx_repr)
-
-let octez_plompiler =
-  octez_lib
-    "plompiler"
-    ~internal_name:"plompiler"
-    ~path:"src/lib_plompiler"
-    ~deps:
-      [
-        stdint;
-        hacl_star;
-        octez_bls12_381_hash;
-        octez_polynomial;
-        octez_mec;
-        octez_kzg;
-      ]
-    ~preprocess:(staged_pps [ppx_repr; ppx_deriving_show])
-
-(* Deactivating z3 tests. z3 is not installed in the CI *)
-(* ~dune: *)
-(*   Dune. *)
-(*     [ *)
-(*       alias_rule *)
-(*         "runtest" *)
-(*         ~deps_dune:[S "z3/run_z3_tests.sh"; [S "glob_files"; S "z3/*.z3"]] *)
-(*         ~action:[S "chdir"; S "z3"; [S "run"; S "sh"; S "run_z3_tests.sh"]]; *)
-(*     ] *)
-
-(* Tests of this form are run in multiple PlonK-related packages. *)
-let make_plonk_runtest_invocation ~package =
-  Dune.
-    [
-      alias_rule
-        "runtest"
-        ~package
-        ~action:
-          (G
-             [
-               setenv
-                 "RANDOM_SEED"
-                 "42"
-                 (progn
-                    [
-                      run_exe "main" ["-q"];
-                      [S "diff?"; S "test-quick.expected"; S "test.output"];
-                    ]);
-             ])
-        ~enabled_if:not_in_ci;
-      alias_rule "runtest_slow" ~package ~action:(run_exe "main" []);
-      alias_rule
-        "runtest_slow_with_regression"
-        ~package
-        ~action:
-          (G
-             [
-               setenv
-                 "RANDOM_SEED"
-                 "42"
-                 (progn
-                    [
-                      run_exe "main" [];
-                      [S "diff?"; S "test-slow.expected"; S "test.output"];
-                    ]);
-             ]);
-    ]
-
-let octez_plonk =
-  octez_lib
-    "plonk"
-    ~path:"src/lib_plonk"
-    ~synopsis:"Plonk zero-knowledge proving system"
-    ~deps:[octez_kzg; octez_plompiler |> open_; str]
-    ~preprocess:(pps ppx_repr)
-
-let octez_plonk_aggregation =
-  octez_lib
-    "plonk.aggregation"
-    ~path:"src/lib_aplonk/plonk-aggregation"
-    ~internal_name:"aggregation"
-    ~preprocess:(pps ppx_repr)
-    ~deps:[octez_plonk; octez_bls12_381_polynomial |> open_]
-
-let octez_aplonk =
-  octez_lib
-    "aplonk"
-    ~internal_name:"aplonk"
-    ~path:"src/lib_aplonk"
-    ~preprocess:(pps ppx_repr)
-    ~deps:[octez_plonk_aggregation]
-
-let octez_plonk_distribution =
-  octez_lib
-    "plonk.distribution"
-    ~internal_name:"distribution"
-    ~path:"src/lib_distributed_plonk/distribution"
-    ~deps:[octez_plonk; octez_plonk_aggregation]
-    ~preprocess:(pps ppx_repr)
-
-let octez_plonk_communication =
-  octez_lib
-    "plonk.communication"
-    ~internal_name:"communication"
-    ~path:"src/lib_distributed_plonk/communication"
-    ~deps:[logs; distributed_internal_lwt; octez_plonk_distribution |> open_]
-    ~preprocess:(pps ppx_repr)
-
-let octez_plonk_test_helpers =
-  octez_lib
-    "plonk.plonk-test"
-    ~path:"src/lib_plonk/test"
-    ~internal_name:"plonk_test"
-    ~deps:[octez_plonk; octez_plonk_aggregation; octez_plonk_distribution]
-    ~modules:["helpers"; "cases"]
-    ~preprocess:(pps ppx_repr)
-    ~dune:(make_plonk_runtest_invocation ~package:"octez-libs")
-
-let _octez_plonk_test_helpers_main =
-  private_exe
-    "main"
-    ~path:"src/lib_plonk/test"
-    ~opam:"octez-libs"
-    ~modules:
-      [
-        "main";
-        "test_circuit";
-        "test_cq";
-        "test_evaluations";
-        "test_main_protocol";
-        "test_pack";
-        "test_permutations";
-        "test_plookup";
-        "test_polynomial_commitment";
-        "test_polynomial_protocol";
-        "test_range_checks";
-        "test_utils";
-      ]
-    ~bisect_ppx:No
-    ~deps:
-      [
-        bls12_381_archive;
-        octez_plonk_test_helpers;
-        qcheck_alcotest;
-        octez_bls12_381_polynomial |> open_;
-      ]
-
-let _octez_plonk_distribution_test =
-  private_exe
-    "main"
-    ~path:"src/lib_distributed_plonk/distribution/test"
-    ~opam:"octez-libs"
-    ~deps:[bls12_381_archive; octez_plonk_aggregation; octez_plonk_test_helpers]
-    ~modules:["main"; "test_polynomial_commitment"]
-    ~dune:(make_plonk_runtest_invocation ~package:"octez-libs")
-
-let _octez_plonk_test_helpers_bench =
-  private_exe
-    "bench"
-    ~path:"src/lib_plonk/test"
-    ~opam:"octez-libs"
-    ~modules:["bench"]
-    ~bisect_ppx:No
-    ~deps:[bls12_381_archive; octez_plonk_test_helpers]
-
-let _octez_plonk_test_plompiler_afl =
-  private_exe
-    "afl"
-    ~path:"src/lib_plonk/test_plompiler"
-    ~opam:"octez-libs"
-    ~modules:["afl"]
-    ~bisect_ppx:No
-    ~deps:[bls12_381_archive; octez_plompiler; octez_plonk; bls12_381]
-
-let _octez_plonk_test_plompiler_main =
-  private_exe
-    "main"
-    ~path:"src/lib_plonk/test_plompiler"
-    ~opam:"octez-libs"
-    ~modules:
-      [
-        "bench_poseidon";
-        "benchmark";
-        "main";
-        "test_anemoi";
-        "test_blake";
-        "test_sha2";
-        "test_core";
-        "test_edwards";
-        "test_encoding";
-        "test_enum";
-        "test_input_com";
-        "test_linear_algebra";
-        "test_lookup";
-        "test_merkle";
-        "test_merkle_narity";
-        "test_mod_arith";
-        "test_optimizer";
-        "test_poseidon";
-        "test_range_checks";
-        "test_schnorr";
-        "test_ed25519";
-        "test_edwards25519";
-        "test_serialization";
-        "test_weierstrass";
-        "test_utils";
-      ]
-    ~bisect_ppx:No
-    ~deps:[bls12_381_archive; octez_plonk_test_helpers]
-    ~dune:(make_plonk_runtest_invocation ~package:"octez-libs")
-
-let octez_distributed_plonk =
-  octez_lib
-    "distributed-plonk"
-    ~internal_name:"distributed_plonk"
-    ~path:"src/lib_distributed_plonk"
-    ~deps:
-      [
-        octez_aplonk;
-        octez_plonk_communication;
-        octez_plonk |> open_;
-        octez_plonk_test_helpers;
-      ]
-    ~modules:
-      [
-        "distributed_prover";
-        "filenames";
-        "master_runner";
-        "distribution_helpers";
-        "worker";
-      ]
-    ~preprocess:(pps ppx_repr)
-    ~bisect_ppx:Yes
-
-let _octez_distributed_plonk_test_main =
-  test
-    "test_distribution"
-    (* This test is disabled in the CI since the test is flaky and
-       development of distributed plonk is on hiatus. As the
-       dependencies of distributed plonk have significant load-time,
-       we do not integrate it in the main tezt entrypoint using the
-       [tezt] function. *)
-    ~enabled_if:not_in_ci
-    ~opam:"octez-libs"
-    ~path:"src/lib_distributed_plonk/test"
-    ~deps:
-      [
-        bls12_381_archive;
-        octez_distributed_plonk;
-        octez_plonk;
-        octez_plonk_aggregation;
-        octez_plonk_distribution;
-        octez_aplonk;
-        octez_plonk_test_helpers;
-        octez_test_helpers |> open_;
-        tezt_lib |> open_ |> open_ ~m:"Base";
-      ]
-
-let _octez_distributed_plonk_worker_runner =
-  private_exe
-    "worker_runner"
-    ~path:"src/lib_distributed_plonk"
-    ~opam:"octez-libs"
-    ~bisect_ppx:No
-    ~deps:[bls12_381_archive; octez_distributed_plonk; octez_plonk_distribution]
-    ~modules:["worker_runner"]
-
-let _octez_aplonk_test_main =
-  private_exe
-    "main"
-    ~path:"src/lib_aplonk/test"
-    ~opam:"octez-libs"
-    ~deps:[bls12_381_archive; octez_plonk_test_helpers; octez_aplonk]
-    ~modules:["main"; "test_aplonk"; "test_main_protocol"]
-    ~dune:(make_plonk_runtest_invocation ~package:"octez-libs")
-
-let _octez_distributed_plonk_executable =
-  private_exe
-    "distribution"
-    ~path:"src/lib_distributed_plonk"
-    ~opam:"octez-libs"
-    ~bisect_ppx:No
-    ~deps:[bls12_381_archive; octez_distributed_plonk |> open_]
-    ~modules:["distribution"]
-
-let _octez_distributed_plonk_executable_meta =
-  private_exe
-    "distribution_meta"
-    ~path:"src/lib_distributed_plonk"
-    ~opam:"octez-libs"
-    ~bisect_ppx:No
-    ~deps:[bls12_381_archive; octez_distributed_plonk |> open_]
-    ~modules:["distribution_meta"]
-
-let _octez_aplonk_test_helpers_bench =
-  private_exe
-    "bench"
-    ~path:"src/lib_aplonk/test"
-    ~opam:"octez-libs"
-    ~modules:["bench"]
-    ~bisect_ppx:No
-    ~deps:[bls12_381_archive; octez_plonk_test_helpers; octez_aplonk]
-
-let octez_epoxy_tx =
-  octez_lib
-    "epoxy-tx"
-    ~path:"src/lib_epoxy_tx"
-    ~internal_name:"epoxy_tx"
-    ~deps:[octez_plompiler; hex; stdint; octez_plonk; octez_mec]
-
-let _octez_epoxy_tx_tests =
-  private_exe
-    "main"
-    ~path:"src/lib_epoxy_tx/test"
-    ~opam:"octez-libs"
-    ~deps:
-      [
-        bls12_381_archive; octez_epoxy_tx; octez_plonk_test_helpers; octez_aplonk;
-      ]
-    ~dune:(make_plonk_runtest_invocation ~package:"octez-libs")
-
-let octez_stdlib_unix =
-  octez_lib
-    "stdlib-unix"
-    ~internal_name:"tezos_stdlib_unix"
-    ~path:"src/lib_stdlib_unix"
-    ~synopsis:
-      "Yet-another local-extension of the OCaml standard library \
-       (unix-specific fragment)"
-    ~deps:
-      [
-        unix;
-        octez_error_monad |> open_ |> open_ ~m:"TzLwtreslib";
-        octez_lwt_result_stdlib;
-        octez_event_logging |> open_;
-        octez_stdlib |> open_;
-        data_encoding |> open_;
-        aches_lwt;
-        lwt_unix;
-        ipaddr_unix;
-        re;
-        ezjsonm;
-        ptime;
-        ptime_clock_os;
-        mtime;
-        mtime_clock_os;
-        conf_libev;
-        uri;
-        progress;
-        camlp_streams;
-      ]
-
-let _octez_stdlib_unix_test =
-  tezt
-    [
-      "test_key_value_store";
-      "test_key_value_store_fuzzy";
-      "test_log_config_rules";
-    ]
-    ~path:"src/lib_stdlib_unix/test/"
-    ~opam:"octez-libs"
-    ~preprocess:(ppses [ppx_hash; bam_ppx])
-    ~deps:
-      [
-        octez_error_monad |> open_ |> open_ ~m:"TzLwtreslib";
-        octez_stdlib_unix |> open_;
-        octez_event_logging |> open_;
-        octez_test_helpers |> open_;
-        qcheck_alcotest;
-        alcotezt;
-        tezt_bam;
-      ]
-
-let octez_dal_config =
-  octez_lib
-    "crypto-dal.dal-config"
-    ~internal_name:"tezos_crypto_dal_octez_dal_config"
-    ~path:"src/lib_crypto_dal/dal_config"
-    ~deps:[data_encoding |> open_]
-
-let octez_crypto_dal =
-  octez_lib
-    "crypto-dal"
-    ~internal_name:"tezos_crypto_dal"
-    ~path:"src/lib_crypto_dal"
-    ~synopsis:"DAL cryptographic primitives"
-    ~deps:
-      [
-        octez_stdlib |> open_;
-        octez_stdlib_unix |> open_;
-        octez_error_monad |> open_;
-        data_encoding |> open_;
-        octez_dal_config |> open_;
-        octez_bls12_381_polynomial;
-        lwt_unix;
-        octez_kzg;
-      ]
-
-let _octez_crypto_dal_tests =
-  tezt
-    ["test_dal_cryptobox"]
-    ~path:"src/lib_crypto_dal/test"
-    ~opam:"octez-libs"
-    ~dep_files:["srs_zcash_g1_5"; "srs_zcash_g2_5"]
-    ~deps:
-      [
-        octez_stdlib |> open_;
-        octez_crypto_dal |> open_;
-        octez_dal_config |> open_;
-        octez_error_monad |> open_;
-        data_encoding |> open_;
-        alcotezt;
-        qcheck_alcotest;
-        octez_bls12_381_polynomial;
-        octez_test_helpers;
-      ]
-
-let ppx_irmin =
-  octez_internal_lib
-    "ppx_irmin"
-    ~path:"irmin/lib_ppx_irmin"
-    ~deps:[ppx_repr_lib]
-    ~ppx_kind:Ppx_deriver
-
-let ppx_irmin_internal_lib =
-  octez_internal_lib
-    "ppx_irmin.internal_lib"
-    ~path:"irmin/lib_ppx_irmin/internal"
-    ~modules:["ppx_irmin_internal_lib"]
-    ~deps:[logs]
-
-let ppx_irmin_internal =
-  octez_internal_lib
-    "ppx_irmin.internal"
-    ~path:"irmin/lib_ppx_irmin/internal"
-    ~modules:["ppx_irmin_internal"]
-    ~deps:[ppxlib; ppx_irmin_internal_lib; ppx_irmin]
-    ~ppx_kind:Ppx_rewriter
-    ~ppx_runtime_libraries:[logs; ppx_irmin_internal_lib]
-    ~preprocess:(pps ppxlib_metaquot)
-
-let irmin_data =
-  octez_internal_lib
-    "irmin.data"
-    ~path:"irmin/lib_irmin/data"
-    ~deps:[bigstringaf; fmt]
-
-let irmin =
-  octez_internal_lib
-    "irmin"
-    ~path:"irmin/lib_irmin"
-    ~deps:
-      [
-        irmin_data;
-        astring;
-        bheap;
-        digestif;
-        fmt;
-        jsonm;
-        logs;
-        logs_fmt;
-        lwt;
-        mtime;
-        ocamlgraph;
-        uri;
-        uutf;
-        re_export repr;
-      ]
-    ~preprocess:(pps ~args:["--"; "--lib"; "Type"] ppx_irmin_internal)
-
-let irmin_mem =
-  octez_internal_lib
-    "irmin.mem"
-    ~path:"irmin/lib_irmin/mem"
-    ~deps:[irmin; logs; lwt]
-    ~preprocess:(pps ppx_irmin_internal)
-    ~flags:(Flags.standard ~disable_warnings:[68] ())
-
-let irmin_pack =
-  octez_internal_lib
-    "irmin_pack"
-    ~path:"irmin/lib_irmin_pack"
-    ~deps:[fmt; irmin; irmin_data; logs; lwt; optint]
-    ~preprocess:(pps ppx_irmin_internal)
-    ~flags:(Flags.standard ~disable_warnings:[66] ())
-
-let irmin_pack_mem =
-  octez_internal_lib
-    "irmin_pack.mem"
-    ~path:"irmin/lib_irmin_pack/mem"
-    ~deps:[irmin_pack; irmin_mem]
-    ~preprocess:(pps ppx_irmin_internal)
-
-let irmin_pack_unix =
-  octez_internal_lib
-    "irmin_pack.unix"
-    ~path:"irmin/lib_irmin_pack/unix"
-    ~deps:
-      [
-        fmt;
-        index;
-        index_unix;
-        irmin;
-        irmin_pack;
-        logs;
-        lwt;
-        lwt_unix;
-        mtime;
-        cmdliner;
-        optint;
-        checkseum;
-        checkseum_ocaml;
-        rusage;
-      ]
-    ~preprocess:(pps ppx_irmin_internal)
-    ~flags:(Flags.standard ~disable_warnings:[66; 68] ())
-
-let irmin_tezos =
-  octez_internal_lib
-    "irmin_tezos"
-    ~path:"irmin/lib_irmin_tezos"
-    ~deps:[fmt; zarith; digestif; irmin; irmin_pack; irmin_pack_unix]
-    ~preprocess:(pps ppx_irmin_internal)
-
-let irmin_test_helpers =
-  octez_internal_lib
-    "irmin_test_helpers"
-    ~path:"irmin/test/helpers"
-    ~deps:
-      [alcotezt; astring; fmt; irmin; jsonm; logs; lwt; mtime; mtime_clock_os]
-    ~preprocess:(pps ppx_irmin_internal)
-    ~flags:(Flags.standard ~disable_warnings:[66; 68] ())
-
-let octez_clic =
-  octez_lib
-    "clic"
-    ~internal_name:"tezos_clic"
-    ~path:"src/lib_clic"
-    ~deps:
-      [
-        octez_stdlib |> open_;
-        lwt;
-        re;
-        octez_error_monad |> open_ |> open_ ~m:"TzLwtreslib";
-        octez_lwt_result_stdlib;
-      ]
-
-let octez_clic_unix =
-  octez_lib
-    "clic.unix"
-    ~internal_name:"tezos_clic_unix"
-    ~path:"src/lib_clic/unix"
-    ~deps:
-      [
-        octez_stdlib |> open_;
-        octez_clic |> open_;
-        octez_stdlib_unix;
-        octez_error_monad |> open_ |> open_ ~m:"TzLwtreslib";
-        octez_lwt_result_stdlib;
-      ]
-
-let _octez_clic_tests =
-  tezt
-    ["test_clic"]
-    ~path:"src/lib_clic/test"
-    ~opam:"octez-libs"
-    ~deps:[octez_stdlib |> open_; octez_clic |> open_; lwt_unix; alcotezt]
-
-let _octez_clic_example =
-  private_exe
-    "clic_example"
-    ~path:"src/lib_clic/examples"
-    ~opam:""
-    ~deps:[octez_clic; lwt_unix]
-    ~bisect_ppx:No
-    ~static:false
-
-let octez_micheline =
-  octez_lib
-    "micheline"
-    ~internal_name:"tezos_micheline"
-    ~path:"src/lib_micheline"
-    ~synopsis:"Internal AST and parser for the Michelson language"
-    ~deps:
-      [
-        uutf;
-        zarith;
-        octez_stdlib |> open_;
-        octez_error_monad |> open_;
-        data_encoding |> open_;
-      ]
-    ~inline_tests:ppx_expect
-
-let _octez_micheline_tests =
-  private_lib
-    "test_parser"
-    ~path:"src/lib_micheline/test"
-    ~opam:"octez-libs"
-    ~inline_tests:ppx_expect
-    ~modules:["test_parser"]
-    ~deps:[octez_micheline |> open_]
-
-let _octez_micheline_tests =
-  private_lib
-    "test_diff"
-    ~path:"src/lib_micheline/test"
-    ~opam:"octez-libs"
-    ~inline_tests:ppx_expect
-    ~modules:["test_diff"]
-    ~deps:[octez_micheline |> open_]
-
-let octez_version_parser =
-  octez_lib
-    "version.parser"
-    ~internal_name:"tezos_version_parser"
-    ~path:"src/lib_version/parser"
-    ~dune:Dune.[ocamllex "tezos_version_parser"]
-    ~preprocess:(pps ppx_deriving_show)
-
-let octez_version =
-  octez_lib
-    "version"
-    ~internal_name:"tezos_version"
-    ~path:"src/lib_version"
-    ~synopsis:"Version information generated from Git"
-    ~deps:
-      [
-        data_encoding;
-        octez_error_monad |> open_ |> open_ ~m:"TzLwtreslib";
-        octez_version_parser;
-      ]
-
-let octez_version_value =
-  public_lib
-    "octez-version.value"
-    ~internal_name:"tezos_version_value"
-    ~path:"src/lib_version/value/"
-    ~synopsis:"Tezos: version value generated from Git"
-    ~deps:[octez_version; octez_version_parser]
-      (* We want generated_git_info.cmi to be compiled with -opaque so
-         that a change in the implementation doesn't force rebuilding all
-         the reverse dependencies. *)
-    ~flags:(Flags.standard ~opaque:true ())
-    ~dune:
-      Dune.
-        [
-          (* Ensures the hash updates whenever a source file is modified. *)
-          targets_rule
-            ["generated_git_info.ml"]
-            ~deps:[[S "universe"]]
-            ~action:[S "run"; S "../exe/get_git_info.exe"];
+          octez_stdlib |> open_;
+          data_encoding |> open_;
+          octez_error_monad |> open_ |> open_ ~m:"TzLwtreslib";
+          octez_lwt_result_stdlib;
+          uri;
         ]
 
-let _octez_version_get_git_info =
-  private_exe
-    "get_git_info"
-    ~path:"src/lib_version/exe"
-    ~opam:"octez-version"
-    ~deps:[bls12_381_archive; dune_configurator; octez_version_parser]
-    ~modules:["get_git_info"]
-    ~bisect_ppx:No
+  let octez_event_logging_test_helpers =
+    octez_lib
+      "event-logging-test-helpers"
+      ~internal_name:"tezos_event_logging_test_helpers"
+      ~path:"src/lib_event_logging/test_helpers"
+      ~synopsis:"Test helpers for the event logging library"
+      ~deps:
+        [
+          octez_stdlib;
+          octez_lwt_result_stdlib |> open_;
+          data_encoding;
+          octez_error_monad |> open_ |> open_ ~m:"TzLwtreslib";
+          octez_event_logging |> open_;
+          octez_test_helpers |> open_;
+          tezt_core_lib |> open_;
+          alcotezt;
+        ]
+      ~linkall:true
+      ~bisect_ppx:No
 
-let octez_print_version =
-  public_lib
-    "octez-version.print"
-    ~path:"src/lib_version/print"
-    ~deps:[octez_version |> open_; octez_version_value |> open_]
+  let octez_crypto =
+    octez_lib
+      "crypto"
+      ~internal_name:"tezos_crypto"
+      ~path:"src/lib_crypto"
+      ~synopsis:"Library with all the cryptographic primitives used by Tezos"
+      ~deps:
+        [
+          octez_stdlib |> open_;
+          data_encoding |> open_;
+          octez_lwt_result_stdlib;
+          lwt;
+          octez_hacl;
+          secp256k1_internal;
+          octez_error_monad |> open_ |> open_ ~m:"TzLwtreslib";
+          octez_rpc;
+          aches;
+          zarith;
+          bls12_381;
+          octez_bls12_381_signature;
+          octez_event_logging;
+        ]
 
-let _octez_print_version_exe =
-  public_exe
-    "octez-version"
-    ~internal_name:"octez_print_version"
-    ~path:"src/lib_version/exe"
-    ~opam:"octez-version"
-    ~deps:[octez_version_value |> open_; octez_print_version |> open_]
-    ~modules:["octez_print_version"]
-    ~bisect_ppx:No
-
-let octez_base =
-  octez_lib
-    "base"
-    ~internal_name:"tezos_base"
-    ~path:"src/lib_base"
-    ~synopsis:"Meta-package and pervasive type definitions for Tezos"
-    ~deps:
+  let _octez_crypto_tests =
+    tezt
       [
-        octez_version;
-        octez_stdlib |> open_;
-        octez_crypto;
-        data_encoding |> open_;
-        octez_error_monad_legacy |> open_;
-        octez_error_monad |> open_ |> open_ ~m:"TzLwtreslib";
-        octez_rpc;
-        octez_micheline |> open_;
-        octez_event_logging |> open_;
-        ptime;
-        ptime_clock_os;
-        mtime;
-        ezjsonm;
-        lwt;
-        ipaddr;
-        uri;
+        "test_run";
+        "test_prop_signature";
+        "roundtrips";
+        "key_encoding_vectors";
+        "test_base58";
+        "test_blake2b";
+        "test_crypto_box";
+        "test_deterministic_nonce";
+        "test_merkle";
+        "test_signature";
+        "test_signature_encodings";
+        "test_timelock_legacy";
+        "test_timelock";
+        "test_context_hash";
+        "vectors_secp256k1_keccak256";
       ]
-    ~documentation:[Dune.[S "package"; S "octez-libs"]]
-    ~dune:Dune.[ocamllex "point_parser"]
-    ~ocaml:
-      V.(
-        (* TODO: https://gitlab.com/tezos/tezos/-/issues/6112
-           Should be in sync with scripts/version.sh *)
-        at_least "4.14.1" && less_than "4.15")
-    ~license:"Apache-2.0"
+      ~path:"src/lib_crypto/test"
+      ~opam:"octez-libs"
+      ~deps:
+        [
+          octez_stdlib |> open_;
+          octez_crypto |> open_;
+          octez_error_monad |> open_ ~m:"TzLwtreslib";
+          zarith;
+          octez_hacl;
+          data_encoding |> open_;
+          alcotezt;
+          qcheck_alcotest;
+          octez_test_helpers |> open_;
+        ]
 
-let octez_base_unix =
-  octez_lib
-    "base.unix"
-    ~internal_name:"tezos_base_unix"
-    ~path:"src/lib_base/unix"
-    ~deps:
+  let _octez_crypto_tests_unix =
+    tezt
+      ["test_crypto_box"]
+      ~path:"src/lib_crypto/test-unix"
+      ~opam:"octez-libs"
+      ~deps:
+        [
+          octez_stdlib |> open_;
+          octez_crypto |> open_;
+          octez_error_monad |> open_ ~m:"TzLwtreslib";
+          zarith;
+          octez_hacl;
+          data_encoding |> open_;
+          alcotezt;
+          lwt_unix;
+          qcheck_alcotest;
+          octez_test_helpers |> open_;
+        ]
+
+  let octez_bls12_381_hash =
+    octez_lib
+      "bls12-381-hash"
+      ~path:"src/lib_bls12_381_hash"
+      ~internal_name:"bls12_381_hash"
+      ~c_library_flags:["-Wall"; "-Wextra"; ":standard"; "-lpthread"]
+      ~deps:[bls12_381]
+      ~foreign_stubs:
+        {
+          language = C;
+          flags = [];
+          include_dirs = [];
+          names =
+            [
+              "caml_rescue_stubs";
+              "caml_anemoi_stubs";
+              "caml_poseidon_stubs";
+              "caml_griffin_stubs";
+              "rescue";
+              "anemoi";
+              "poseidon";
+              "griffin";
+            ];
+        }
+      ~linkall:true
+
+  let _octez_bls12_381_hash_tests =
+    tezt
       [
-        octez_error_monad |> open_;
-        octez_crypto;
-        octez_base |> open_ |> open_ ~m:"TzPervasives";
-        octez_hacl;
-        octez_stdlib |> open_;
-        octez_stdlib_unix |> open_;
-        data_encoding |> open_;
-        uri;
-        octez_event_logging |> open_;
-        lwt_exit;
+        "test_poseidon";
+        "test_rescue";
+        "test_anemoi";
+        "test_griffin";
+        "test_jive";
       ]
-    ~inline_tests:ppx_expect
-    ~inline_tests_libraries:[bls12_381_archive]
-    ~inline_tests_link_flags:["-cclib"; "-lblst"]
+      ~path:"src/lib_bls12_381_hash/test"
+      ~opam:"octez-libs"
+      ~deps:[alcotezt; bls12_381; octez_bls12_381_hash]
+      ~flags:(Flags.standard ~disable_warnings:[3] ())
 
-let octez_base_p2p_identity_file =
-  octez_lib
-    "base.p2p-identity-file"
-    ~internal_name:"tezos_base_p2p_identity_file"
-    ~path:"src/lib_base/p2p_identity_file"
-    ~deps:[octez_base |> open_ ~m:"TzPervasives"; octez_stdlib_unix |> open_]
+  let octez_mec =
+    octez_lib
+      "mec"
+      ~path:"src/lib_mec"
+      ~internal_name:"mec"
+      ~deps:[alcotest; bls12_381; bigarray_compat; eqaf]
 
-let _octez_base_tests =
-  tezt
-    [
-      "test_bounded";
-      "test_time";
-      "test_protocol";
-      "test_p2p_addr";
-      "test_sized";
-      "test_skip_list";
-    ]
-    ~path:"src/lib_base/test"
-    ~opam:"octez-libs"
-    ~deps:
+  let _octez_mec_tests =
+    tezt
       [
-        octez_base |> open_;
-        octez_error_monad |> open_;
-        data_encoding;
-        octez_test_helpers |> open_;
-        qcheck_tezt;
-        qcheck_alcotest;
-        alcotezt;
+        "ark_poseidon128";
+        "ark_pobls";
+        "mds_pobls";
+        "mds_poseidon128";
+        "poseidon128_linear_trick_expected_output";
+        "test_vector_pedersen_hash";
+        "test_neptunus";
+        "test_orchard";
+        "test_pedersen_hash";
+        "test_poseidon128";
+        "test_poseidon252";
+        "test_sinsemilla";
+        "test_babyjubjub";
+        "test_babyjubjub_reduced";
+        "test_bandersnatch_affine_montgomery";
+        "test_bandersnatch_affine_weierstrass";
+        "test_bandersnatch_affine_edwards";
+        (* FIXME: test_bandersnatch_all has been removed from the repository, see
+           https://gitlab.com/tezos/tezos/-/issues/5147 *)
+        "test_bls12_381_affine";
+        "test_bls12_381_projective";
+        "test_bn254_affine";
+        "test_bn254_jacobian";
+        "test_bn254_projective";
+        "test_curve25519_affine_edwards";
+        "test_curve25519_conversions_between_forms";
+        "test_curve25519_montgomery";
+        "test_curve448";
+        "test_ec_functor";
+        "test_iso_pallas_affine";
+        "test_jubjub";
+        "test_jubjub_conversions_between_forms";
+        "test_jubjub_weierstrass";
+        "test_pallas_affine";
+        "test_pallas_jacobian";
+        "test_pallas_projective";
+        "test_secp256k1_affine";
+        "test_secp256k1_jacobian";
+        "test_secp256k1_projective";
+        "test_secp256r1_affine";
+        "test_secp256r1_jacobian";
+        "test_secp256r1_projective";
+        "test_tweedledee_affine";
+        "test_tweedledee_jacobian";
+        "test_tweedledee_projective";
+        "test_tweedledum_affine";
+        "test_tweedledum_jacobian";
+        "test_tweedledum_projective";
+        "test_vesta_affine";
+        "test_vesta_jacobian";
+        "test_vesta_projective";
+        "test_digestif";
+        "test_linear_trick";
+        "test_marvellous";
+        "test_redjubjub";
+        "test_find_group_hash";
+        "test_iterator";
       ]
-    ~dep_files:
+      ~path:"src/lib_mec/test"
+      ~opam:"octez-libs"
+      ~deps:[alcotezt; octez_mec |> open_]
+
+  let octez_polynomial =
+    octez_lib
+      "polynomial"
+      ~path:"src/lib_polynomial"
+      ~internal_name:"polynomial"
+      ~synopsis:"Polynomials over finite fields"
+      ~deps:[bls12_381; zarith]
+
+  let _octez_polynomial_tests =
+    tezt
+      ["test_with_finite_field"; "test_utils"; "polynomial_pbt"]
+      ~path:"src/lib_polynomial/test"
+      ~opam:"octez-libs"
+      ~deps:[bls12_381; octez_mec; alcotezt; octez_polynomial]
+
+  let octez_bls12_381_polynomial =
+    octez_lib
+      "bls12-381-polynomial"
+      ~internal_name:"octez_bls12_381_polynomial"
+      ~path:"src/lib_bls12_381_polynomial"
+      ~synopsis:
+        "Polynomials over BLS12-381 finite field - Temporary vendored version \
+         of Octez"
+      ~c_library_flags:["-Wall"; "-Wextra"; ":standard"]
+      ~preprocess:(pps ppx_repr)
+      ~deps:[bls12_381; ppx_repr; bigstringaf]
+      ~foreign_stubs:
+        {
+          language = C;
+          flags = [];
+          include_dirs = [];
+          names =
+            [
+              "caml_bls12_381_polynomial_polynomial_stubs";
+              "caml_bls12_381_polynomial_srs_stubs";
+              "caml_bls12_381_polynomial_ec_array_stubs";
+              "caml_bls12_381_polynomial_fft_stubs";
+              "bls12_381_polynomial_polynomial";
+              "bls12_381_polynomial_fft";
+            ];
+        }
+
+  let _octez_bls12_381_polynomial_tests =
+    tezt
       [
-        (* Note: those files are only actually needed by test_p2p_addr. *)
-        "points.ok";
-        "points.ko";
+        "test_main";
+        "helpers";
+        "test_coefficients";
+        "test_domains";
+        "test_evaluations";
+        "test_pbt";
+        "test_polynomial";
+        "test_srs";
       ]
+      ~path:"src/lib_bls12_381_polynomial/test"
+      ~opam:"octez-libs"
+      ~deps:
+        [
+          alcotezt;
+          qcheck_alcotest;
+          octez_polynomial;
+          bls12_381;
+          octez_bls12_381_polynomial;
+        ]
+      ~dep_files:["srs_zcash_g1_5"]
 
-let _octez_base_unix_tests =
-  tezt
-    ["test_unix_error"; "test_syslog"; "test_simple_profiler"]
-    ~path:"src/lib_base/unix/test"
-    ~with_macos_security_framework:true
-    ~opam:"octez-libs"
-    ~modes:[Native]
-    ~deps:
+  let octez_srs_extraction =
+    octez_lib
+      "srs-extraction"
+      ~internal_name:"octez_srs_extraction"
+      ~path:"src/lib_srs_extraction"
+      ~modules:["libsrs"]
+      ~bisect_ppx:No
+      ~deps:[bls12_381; octez_bls12_381_polynomial |> open_]
+
+  let _octez_srs_extraction_main =
+    private_exe
+      "srs_extraction_main"
+      ~path:"src/lib_srs_extraction"
+      ~opam:"octez-libs"
+      ~modules:["srs_extraction_main"]
+      ~bisect_ppx:No
+      ~deps:
+        [
+          bls12_381_archive;
+          octez_srs_extraction |> open_;
+          cmdliner;
+          unix;
+          bls12_381;
+          octez_bls12_381_polynomial |> open_;
+        ]
+
+  let _octez_srs_extraction_tests =
+    tezt
+      ["test_main"]
+      ~path:"src/lib_srs_extraction/test"
+      ~opam:"octez-libs"
+      ~deps:[octez_srs_extraction |> open_; alcotezt]
+      ~dep_files:["phase1radix2m5"]
+      ~dune:
+        Dune.(
+          let extract curve srs_file =
+            let generated_srs_file = srs_file ^ ".generated" in
+            [
+              S "rule";
+              [S "alias"; S "runtest"];
+              [S "package"; S "octez-libs"];
+              [S "deps"; S srs_file; S "phase1radix2m5"];
+              [
+                S "action";
+                [
+                  S "progn";
+                  [
+                    S "run";
+                    S "%{exe:../srs_extraction_main.exe}";
+                    S "extract";
+                    S "zcash";
+                    S curve;
+                    S "phase1radix2m5";
+                    S "-o";
+                    S generated_srs_file;
+                  ];
+                  [S "diff"; S generated_srs_file; S srs_file];
+                ];
+              ];
+            ]
+          in
+          [
+            extract "g1" "srs_zcash_g1_5";
+            extract "g2" "srs_zcash_g2_5";
+            alias_rule
+              "runtest"
+              ~package:"octez-libs"
+              ~deps:["srs_zcash_g1_5"; "srs_zcash_g2_5"]
+              ~action:
+                (run
+                   "../srs_extraction_main.exe"
+                   ["check"; "srs_zcash_g1_5"; "srs_zcash_g2_5"]);
+            alias_rule
+              "runtest"
+              ~package:"octez-libs"
+              ~deps:["srs_filecoin_g1_6"; "srs_filecoin_g2_6"]
+              ~action:
+                (run
+                   "../srs_extraction_main.exe"
+                   ["check"; "srs_filecoin_g1_6"; "srs_filecoin_g2_6"]);
+          ])
+
+  let octez_kzg =
+    octez_lib
+      "kzg"
+      ~path:"src/lib_kzg"
+      ~synopsis:"Toolbox for KZG polynomial commitment"
+      ~deps:
+        [
+          repr;
+          data_encoding |> open_;
+          octez_bls12_381_polynomial |> open_;
+          octez_crypto;
+        ]
+      ~preprocess:(pps ppx_repr)
+
+  let octez_plompiler =
+    octez_lib
+      "plompiler"
+      ~internal_name:"plompiler"
+      ~path:"src/lib_plompiler"
+      ~deps:
+        [
+          stdint;
+          hacl_star;
+          octez_bls12_381_hash;
+          octez_polynomial;
+          octez_mec;
+          octez_kzg;
+        ]
+      ~preprocess:(staged_pps [ppx_repr; ppx_deriving_show])
+
+  (* Deactivating z3 tests. z3 is not installed in the CI *)
+  (* ~dune: *)
+  (*   Dune. *)
+  (*     [ *)
+  (*       alias_rule *)
+  (*         "runtest" *)
+  (*         ~deps_dune:[S "z3/run_z3_tests.sh"; [S "glob_files"; S "z3/*.z3"]] *)
+  (*         ~action:[S "chdir"; S "z3"; [S "run"; S "sh"; S "run_z3_tests.sh"]]; *)
+  (*     ] *)
+
+  (* Tests of this form are run in multiple PlonK-related packages. *)
+  let make_plonk_runtest_invocation ~package =
+    Dune.
       [
-        octez_base |> open_;
-        octez_base_unix |> open_;
-        octez_stdlib_unix |> open_;
-        octez_error_monad |> open_;
-        data_encoding;
-        octez_test_helpers |> open_;
-        qcheck_alcotest;
-        alcotezt;
-        tezt_lib;
-      ]
-
-let octez_base_test_helpers =
-  octez_lib
-    "base-test-helpers"
-    ~internal_name:"tezos_base_test_helpers"
-    ~path:"src/lib_base/test_helpers"
-    ~synopsis:"Octez base test helpers"
-    ~deps:
-      [
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_base_unix;
-        octez_stdlib_unix;
-        octez_event_logging_test_helpers;
-        octez_test_helpers |> open_;
-        alcotezt;
-        qcheck_alcotest;
-        tezt_core_lib;
-      ]
-    ~linkall:true
-    ~bisect_ppx:No
-    ~release_status:Released
-
-let ppx_profiler =
-  octez_lib
-    "ppx_profiler"
-    ~path:"src/lib_ppx_profiler"
-    ~deps:[ppxlib]
-    ~ppx_kind:Ppx_rewriter
-    ~ppx_runtime_libraries:[logs]
-    ~preprocess:(pps ppxlib_metaquot)
-
-let ppx_profiler =
-  make_ppx ~env_var:"TEZOS_PPX_PROFILER" ~preprocess:ppx_profiler
-
-let ppx_brassaia =
-  octez_lib
-    "ppx_brassaia"
-    ~path:"brassaia/lib_ppx_brassaia"
-    ~deps:[ppx_repr_lib]
-    ~ppx_kind:Ppx_deriver
-
-let ppx_brassaia_internal_lib =
-  octez_lib
-    "ppx_brassaia.internal_lib"
-    ~path:"brassaia/lib_ppx_brassaia/internal"
-    ~modules:["ppx_brassaia_internal_lib"]
-    ~deps:[logs]
-
-let ppx_brassaia_internal =
-  octez_lib
-    "ppx_brassaia.internal"
-    ~path:"brassaia/lib_ppx_brassaia/internal"
-    ~modules:["ppx_brassaia_internal"]
-    ~deps:[ppxlib; ppx_brassaia_internal_lib; ppx_brassaia]
-    ~ppx_kind:Ppx_rewriter
-    ~ppx_runtime_libraries:[logs; ppx_brassaia_internal_lib]
-    ~preprocess:(pps ppxlib_metaquot)
-
-let brassaia_data =
-  octez_lib
-    "brassaia.data"
-    ~path:"brassaia/lib_brassaia/data"
-    ~deps:[bigstringaf; fmt]
-
-let brassaia =
-  octez_lib
-    "brassaia"
-    ~path:"brassaia/lib_brassaia"
-    ~deps:
-      [
-        octez_event_logging |> open_;
-        data_encoding;
-        brassaia_data;
-        astring;
-        bheap;
-        digestif;
-        fmt;
-        jsonm;
-        logs;
-        logs_fmt;
-        lwt;
-        mtime;
-        ocamlgraph;
-        uri;
-        uutf;
-        re_export repr;
-      ]
-    ~preprocess:(pps ~args:["--"; "--lib"; "Type"] ppx_brassaia_internal)
-
-let brassaia_mem =
-  octez_lib
-    "brassaia.mem"
-    ~path:"brassaia/lib_brassaia/mem"
-    ~deps:[brassaia; logs; lwt]
-    ~preprocess:(pps ppx_brassaia_internal)
-    ~flags:(Flags.standard ~disable_warnings:[68] ())
-
-let brassaia_pack =
-  octez_lib
-    "brassaia_pack"
-    ~path:"brassaia/lib_brassaia_pack"
-    ~deps:
-      [
-        octez_event_logging |> open_;
-        data_encoding;
-        fmt;
-        brassaia;
-        brassaia_data;
-        logs;
-        lwt;
-        optint;
-      ]
-    ~preprocess:(pps ppx_brassaia_internal)
-    ~flags:(Flags.standard ~disable_warnings:[66] ())
-
-let brassaia_pack_mem =
-  octez_lib
-    "brassaia_pack.mem"
-    ~path:"brassaia/lib_brassaia_pack/mem"
-    ~deps:[brassaia_pack; brassaia_mem; brassaia]
-    ~preprocess:(pps ppx_brassaia_internal)
-
-let brassaia_index =
-  octez_lib
-    "brassaia.index"
-    ~path:"brassaia/index/src/"
-    ~deps:[optint; mtime; fmt; rusage; lwt; progress; cmdliner; repr; lru]
-    ~preprocess:(pps ppx_repr)
-    ~flags:(Flags.standard ~disable_warnings:[66; 68] ())
-
-let brassaia_index_unix =
-  octez_lib
-    "brassaia.index.unix"
-    ~path:"brassaia/index/src/unix"
-    ~deps:[optint; mtime; rusage; lwt; lwt_unix; index; semaphore_compat]
-    ~flags:(Flags.standard ~disable_warnings:[66; 68] ())
-    ~foreign_stubs:
-      {language = C; flags = []; include_dirs = []; names = ["pread"; "pwrite"]}
-
-let brassaia_pack_unix =
-  octez_lib
-    "brassaia_pack.unix"
-    ~path:"brassaia/lib_brassaia_pack/unix"
-    ~deps:
-      [
-        octez_event_logging |> open_;
-        fmt;
-        brassaia_index;
-        brassaia_index_unix;
-        brassaia;
-        brassaia_pack;
-        logs;
-        lwt;
-        lwt_unix;
-        mtime;
-        cmdliner;
-        optint;
-        checkseum;
-        checkseum_ocaml;
-        rusage;
-      ]
-    ~preprocess:(pps ppx_brassaia_internal)
-    ~flags:(Flags.standard ~disable_warnings:[66; 68] ())
-
-let brassaia_tezos =
-  octez_lib
-    "brassaia_tezos"
-    ~path:"brassaia/lib_brassaia_tezos"
-    ~deps:[fmt; zarith; digestif; brassaia; brassaia_pack; brassaia_pack_unix]
-    ~preprocess:(pps ppx_brassaia_internal)
-
-let brassaia_test_helpers =
-  octez_lib
-    "brassaia_test_helpers"
-    ~path:"brassaia/test/helpers"
-    ~deps:
-      [
-        alcotezt; astring; fmt; brassaia; jsonm; logs; lwt; mtime; mtime_clock_os;
-      ]
-    ~preprocess:(pps ppx_brassaia_internal)
-    ~flags:(Flags.standard ~disable_warnings:[66; 68] ())
-
-let octez_context_sigs =
-  octez_lib
-    "context.sigs"
-    ~internal_name:"tezos_context_sigs"
-    ~path:"src/lib_context/sigs"
-    ~deps:[octez_base |> open_ ~m:"TzPervasives"; octez_stdlib |> open_]
-
-let tree_encoding =
-  octez_lib
-    "tree-encoding"
-    ~internal_name:"tezos_tree_encoding"
-    ~path:"src/lib_tree_encoding"
-    ~synopsis:
-      "A general-purpose library to encode arbitrary data in Merkle trees"
-    ~deps:
-      [
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_context_sigs;
-        octez_lwt_result_stdlib;
-        data_encoding;
-      ]
-
-let lazy_containers =
-  octez_lib
-    "lazy-containers"
-    ~internal_name:"tezos_lazy_containers"
-    ~path:"src/lib_lazy_containers"
-    ~synopsis:
-      "A collection of lazy containers whose contents is fetched from \
-       arbitrary backend on-demand"
-    ~deps:[zarith; tree_encoding]
-
-let _lazy_containers_tests =
-  tezt
-    ["chunked_byte_vector_tests"; "lazy_vector_tests"]
-    ~path:"src/lib_lazy_containers/test"
-    ~opam:"tezos-lazy-containers-tests"
-    ~synopsis:"Various tests for the lazy containers library"
-    ~deps:
-      [
-        lazy_containers |> open_;
-        qcheck_core;
-        qcheck_alcotest;
-        lwt_unix;
-        alcotezt;
-      ]
-
-let octez_webassembly_interpreter =
-  octez_lib
-    "webassembly-interpreter"
-    ~internal_name:"tezos_webassembly_interpreter"
-    ~path:"src/lib_webassembly"
-    ~dune:Dune.[[S "include_subdirs"; S "unqualified"]]
-    ~deps:
-      [
-        octez_lwt_result_stdlib;
-        octez_stdlib;
-        octez_error_monad;
-        zarith;
-        lazy_containers |> open_;
-      ]
-    ~preprocess:(pps ppx_deriving_show)
-
-let octez_webassembly_interpreter_extra =
-  octez_l2_lib
-    "webassembly-interpreter-extra"
-    ~internal_name:"tezos_webassembly_interpreter_extra"
-    ~path:"src/lib_webassembly/extra"
-    ~license:"Apache-2.0"
-    ~extra_authors:["WebAssembly Authors"]
-    ~synopsis:"Additional modules from the WebAssembly REPL used in testing"
-    ~dune:
-      Dune.[[S "include_subdirs"; S "unqualified"]; [S "include"; S "dune.inc"]]
-    ~deps:
-      [
-        octez_webassembly_interpreter |> open_;
-        lwt_unix;
-        lazy_containers |> open_;
-      ]
-
-let _octez_webassembly_repl =
-  private_exe
-    "main"
-    ~path:"src/lib_webassembly/bin"
-    ~opam:""
-    ~dune:Dune.[[S "include"; S "dune.inc"]]
-    ~deps:
-      [
-        bls12_381_archive;
-        octez_webassembly_interpreter |> open_;
-        octez_webassembly_interpreter_extra |> open_;
-        lwt_unix;
-        tree_encoding |> open_;
-        lazy_containers |> open_;
-      ]
-
-let _octez_webassembly_test =
-  tezt
-    ["smallint"]
-    ~path:"src/lib_webassembly/tests"
-    ~opam:"octez-l2-libs"
-    ~dune:Dune.[[S "include_subdirs"; S "no"]]
-    ~deps:[octez_webassembly_interpreter |> open_; alcotezt]
-
-let _octez_evm_node_print_version_exe =
-  public_exe
-    "octez-evm-node-version"
-    ~internal_name:"octez_evm_node_print_version"
-    ~path:"src/lib_version/exe"
-    ~opam:"octez-version"
-    ~deps:
-      [
-        bls12_381_archive;
-        octez_version_value |> open_;
-        octez_version |> open_;
-        octez_base_unix;
-        octez_print_version |> open_;
-      ]
-    ~modules:["octez_evm_node_print_version"]
-    ~bisect_ppx:No
-
-let _octez_version_tests =
-  tezt
-    ["test_parser"; "test_octez_node_version"]
-    ~path:"src/lib_version/test"
-    ~opam:"octez-libs"
-    ~deps:[octez_version |> open_; octez_version_parser; qcheck_tezt]
-
-let octez_p2p_services =
-  octez_lib
-    "tezos-p2p-services"
-    ~path:"src/lib_p2p_services"
-    ~synopsis:"Descriptions of RPCs exported by [tezos-p2p]"
-    ~deps:[octez_base |> open_ ~m:"TzPervasives"; octez_rpc]
-    ~linkall:true
-
-let octez_workers =
-  octez_lib
-    "tezos-workers"
-    ~path:"src/lib_workers"
-    ~synopsis:"Worker library"
-    ~documentation:
-      Dune.[[S "package"; S "octez-libs"]; [S "mld_files"; S "tezos_workers"]]
-    ~deps:
-      [
-        octez_base |> open_ ~m:"TzPervasives" |> open_;
-        octez_stdlib_unix |> open_;
+        alias_rule
+          "runtest"
+          ~package
+          ~action:
+            (G
+               [
+                 setenv
+                   "RANDOM_SEED"
+                   "42"
+                   (progn
+                      [
+                        run_exe "main" ["-q"];
+                        [S "diff?"; S "test-quick.expected"; S "test.output"];
+                      ]);
+               ])
+          ~enabled_if:not_in_ci;
+        alias_rule "runtest_slow" ~package ~action:(run_exe "main" []);
+        alias_rule
+          "runtest_slow_with_regression"
+          ~package
+          ~action:
+            (G
+               [
+                 setenv
+                   "RANDOM_SEED"
+                   "42"
+                   (progn
+                      [
+                        run_exe "main" [];
+                        [S "diff?"; S "test-slow.expected"; S "test.output"];
+                      ]);
+               ]);
       ]
 
-let _octez_workers_tests =
-  tezt
-    ["mocked_worker"; "test_workers_unit"]
-    ~path:"src/lib_workers/test"
-    ~opam:"octez-libs"
-    ~deps:
-      [
-        octez_stdlib |> open_;
-        octez_stdlib_unix |> open_;
-        octez_base |> open_ |> open_ ~m:"TzPervasives"
-        |> open_ ~m:"Worker_types";
-        octez_workers |> open_;
-        octez_test_helpers |> open_;
-        octez_base_test_helpers |> open_;
-        alcotezt;
-      ]
+  let octez_plonk =
+    octez_lib
+      "plonk"
+      ~path:"src/lib_plonk"
+      ~synopsis:"Plonk zero-knowledge proving system"
+      ~deps:[octez_kzg; octez_plompiler |> open_; str]
+      ~preprocess:(pps ppx_repr)
 
-let octez_merkle_proof_encoding =
-  octez_lib
-    "tezos-context.merkle_proof_encoding"
-    ~path:"src/lib_context/merkle_proof_encoding"
-    ~deps:
-      [
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_stdlib |> open_;
-        octez_context_sigs;
-      ]
+  let octez_plonk_aggregation =
+    octez_lib
+      "plonk.aggregation"
+      ~path:"src/lib_aplonk/plonk-aggregation"
+      ~internal_name:"aggregation"
+      ~preprocess:(pps ppx_repr)
+      ~deps:[octez_plonk; octez_bls12_381_polynomial |> open_]
 
-let octez_brassaia_merkle_proof_encoding =
-  octez_lib
-    "tezos-context-brassaia.merkle_proof_encoding"
-    ~path:"src/lib_context_brassaia/merkle_proof_encoding"
-    ~deps:
-      [
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_stdlib |> open_;
-        octez_context_sigs;
-      ]
+  let octez_aplonk =
+    octez_lib
+      "aplonk"
+      ~internal_name:"aplonk"
+      ~path:"src/lib_aplonk"
+      ~preprocess:(pps ppx_repr)
+      ~deps:[octez_plonk_aggregation]
 
-let octez_shell_services =
-  octez_shell_lib
-    "shell-services"
-    ~internal_name:"tezos_shell_services"
-    ~path:"src/lib_shell_services"
-    ~synopsis:"Descriptions of RPCs exported by [tezos-shell]"
-    ~deps:
-      [
-        octez_base |> open_ ~m:"TzPervasives" |> open_;
-        octez_rpc;
-        octez_p2p_services |> open_;
-        octez_version |> open_;
-        octez_context_sigs;
-        octez_merkle_proof_encoding;
-        octez_dal_config |> open_;
-      ]
-    ~linkall:true
+  let octez_plonk_distribution =
+    octez_lib
+      "plonk.distribution"
+      ~internal_name:"distribution"
+      ~path:"src/lib_distributed_plonk/distribution"
+      ~deps:[octez_plonk; octez_plonk_aggregation]
+      ~preprocess:(pps ppx_repr)
 
-let _octez_shell_services_tests =
-  tezt
-    ["test_block_services"]
-    ~path:"src/lib_shell_services/test"
-    ~opam:"octez-shell-libs"
-    ~deps:
-      [
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_shell_services |> open_;
-        octez_test_helpers;
-      ]
+  let octez_plonk_communication =
+    octez_lib
+      "plonk.communication"
+      ~internal_name:"communication"
+      ~path:"src/lib_distributed_plonk/communication"
+      ~deps:[logs; distributed_internal_lwt; octez_plonk_distribution |> open_]
+      ~preprocess:(pps ppx_repr)
 
-let octez_p2p =
-  octez_shell_lib
-    "p2p"
-    ~internal_name:"tezos_p2p"
-    ~path:"src/lib_p2p"
-    ~synopsis:"Library for a pool of P2P connections"
-    ~deps:
+  let octez_plonk_test_helpers =
+    octez_lib
+      "plonk.plonk-test"
+      ~path:"src/lib_plonk/test"
+      ~internal_name:"plonk_test"
+      ~deps:[octez_plonk; octez_plonk_aggregation; octez_plonk_distribution]
+      ~modules:["helpers"; "cases"]
+      ~preprocess:(pps ppx_repr)
+      ~dune:(make_plonk_runtest_invocation ~package:"octez-libs")
+
+  let _octez_plonk_test_helpers_main =
+    private_exe
+      "main"
+      ~path:"src/lib_plonk/test"
+      ~opam:"octez-libs"
+      ~modules:
+        [
+          "main";
+          "test_circuit";
+          "test_cq";
+          "test_evaluations";
+          "test_main_protocol";
+          "test_pack";
+          "test_permutations";
+          "test_plookup";
+          "test_polynomial_commitment";
+          "test_polynomial_protocol";
+          "test_range_checks";
+          "test_utils";
+        ]
+      ~bisect_ppx:No
+      ~deps:
+        [
+          bls12_381_archive;
+          octez_plonk_test_helpers;
+          qcheck_alcotest;
+          octez_bls12_381_polynomial |> open_;
+        ]
+
+  let _octez_plonk_distribution_test =
+    private_exe
+      "main"
+      ~path:"src/lib_distributed_plonk/distribution/test"
+      ~opam:"octez-libs"
+      ~deps:
+        [bls12_381_archive; octez_plonk_aggregation; octez_plonk_test_helpers]
+      ~modules:["main"; "test_polynomial_commitment"]
+      ~dune:(make_plonk_runtest_invocation ~package:"octez-libs")
+
+  let _octez_plonk_test_helpers_bench =
+    private_exe
+      "bench"
+      ~path:"src/lib_plonk/test"
+      ~opam:"octez-libs"
+      ~modules:["bench"]
+      ~bisect_ppx:No
+      ~deps:[bls12_381_archive; octez_plonk_test_helpers]
+
+  let _octez_plonk_test_plompiler_afl =
+    private_exe
+      "afl"
+      ~path:"src/lib_plonk/test_plompiler"
+      ~opam:"octez-libs"
+      ~modules:["afl"]
+      ~bisect_ppx:No
+      ~deps:[bls12_381_archive; octez_plompiler; octez_plonk; bls12_381]
+
+  let _octez_plonk_test_plompiler_main =
+    private_exe
+      "main"
+      ~path:"src/lib_plonk/test_plompiler"
+      ~opam:"octez-libs"
+      ~modules:
+        [
+          "bench_poseidon";
+          "benchmark";
+          "main";
+          "test_anemoi";
+          "test_blake";
+          "test_sha2";
+          "test_core";
+          "test_edwards";
+          "test_encoding";
+          "test_enum";
+          "test_input_com";
+          "test_linear_algebra";
+          "test_lookup";
+          "test_merkle";
+          "test_merkle_narity";
+          "test_mod_arith";
+          "test_optimizer";
+          "test_poseidon";
+          "test_range_checks";
+          "test_schnorr";
+          "test_ed25519";
+          "test_edwards25519";
+          "test_serialization";
+          "test_weierstrass";
+          "test_utils";
+        ]
+      ~bisect_ppx:No
+      ~deps:[bls12_381_archive; octez_plonk_test_helpers]
+      ~dune:(make_plonk_runtest_invocation ~package:"octez-libs")
+
+  let octez_distributed_plonk =
+    octez_lib
+      "distributed-plonk"
+      ~internal_name:"distributed_plonk"
+      ~path:"src/lib_distributed_plonk"
+      ~deps:
+        [
+          octez_aplonk;
+          octez_plonk_communication;
+          octez_plonk |> open_;
+          octez_plonk_test_helpers;
+        ]
+      ~modules:
+        [
+          "distributed_prover";
+          "filenames";
+          "master_runner";
+          "distribution_helpers";
+          "worker";
+        ]
+      ~preprocess:(pps ppx_repr)
+      ~bisect_ppx:Yes
+
+  let _octez_distributed_plonk_test_main =
+    test
+      "test_distribution"
+      (* This test is disabled in the CI since the test is flaky and
+         development of distributed plonk is on hiatus. As the
+         dependencies of distributed plonk have significant load-time,
+         we do not integrate it in the main tezt entrypoint using the
+         [tezt] function. *)
+      ~enabled_if:not_in_ci
+      ~opam:"octez-libs"
+      ~path:"src/lib_distributed_plonk/test"
+      ~deps:
+        [
+          bls12_381_archive;
+          octez_distributed_plonk;
+          octez_plonk;
+          octez_plonk_aggregation;
+          octez_plonk_distribution;
+          octez_aplonk;
+          octez_plonk_test_helpers;
+          octez_test_helpers |> open_;
+          tezt_lib |> open_ |> open_ ~m:"Base";
+        ]
+
+  let _octez_distributed_plonk_worker_runner =
+    private_exe
+      "worker_runner"
+      ~path:"src/lib_distributed_plonk"
+      ~opam:"octez-libs"
+      ~bisect_ppx:No
+      ~deps:
+        [bls12_381_archive; octez_distributed_plonk; octez_plonk_distribution]
+      ~modules:["worker_runner"]
+
+  let _octez_aplonk_test_main =
+    private_exe
+      "main"
+      ~path:"src/lib_aplonk/test"
+      ~opam:"octez-libs"
+      ~deps:[bls12_381_archive; octez_plonk_test_helpers; octez_aplonk]
+      ~modules:["main"; "test_aplonk"; "test_main_protocol"]
+      ~dune:(make_plonk_runtest_invocation ~package:"octez-libs")
+
+  let _octez_distributed_plonk_executable =
+    private_exe
+      "distribution"
+      ~path:"src/lib_distributed_plonk"
+      ~opam:"octez-libs"
+      ~bisect_ppx:No
+      ~deps:[bls12_381_archive; octez_distributed_plonk |> open_]
+      ~modules:["distribution"]
+
+  let _octez_distributed_plonk_executable_meta =
+    private_exe
+      "distribution_meta"
+      ~path:"src/lib_distributed_plonk"
+      ~opam:"octez-libs"
+      ~bisect_ppx:No
+      ~deps:[bls12_381_archive; octez_distributed_plonk |> open_]
+      ~modules:["distribution_meta"]
+
+  let _octez_aplonk_test_helpers_bench =
+    private_exe
+      "bench"
+      ~path:"src/lib_aplonk/test"
+      ~opam:"octez-libs"
+      ~modules:["bench"]
+      ~bisect_ppx:No
+      ~deps:[bls12_381_archive; octez_plonk_test_helpers; octez_aplonk]
+
+  let octez_epoxy_tx =
+    octez_lib
+      "epoxy-tx"
+      ~path:"src/lib_epoxy_tx"
+      ~internal_name:"epoxy_tx"
+      ~deps:[octez_plompiler; hex; stdint; octez_plonk; octez_mec]
+
+  let _octez_epoxy_tx_tests =
+    private_exe
+      "main"
+      ~path:"src/lib_epoxy_tx/test"
+      ~opam:"octez-libs"
+      ~deps:
+        [
+          bls12_381_archive;
+          octez_epoxy_tx;
+          octez_plonk_test_helpers;
+          octez_aplonk;
+        ]
+      ~dune:(make_plonk_runtest_invocation ~package:"octez-libs")
+
+  let octez_stdlib_unix =
+    octez_lib
+      "stdlib-unix"
+      ~internal_name:"tezos_stdlib_unix"
+      ~path:"src/lib_stdlib_unix"
+      ~synopsis:
+        "Yet-another local-extension of the OCaml standard library \
+         (unix-specific fragment)"
+      ~deps:
+        [
+          unix;
+          octez_error_monad |> open_ |> open_ ~m:"TzLwtreslib";
+          octez_lwt_result_stdlib;
+          octez_event_logging |> open_;
+          octez_stdlib |> open_;
+          data_encoding |> open_;
+          aches_lwt;
+          lwt_unix;
+          ipaddr_unix;
+          re;
+          ezjsonm;
+          ptime;
+          ptime_clock_os;
+          mtime;
+          mtime_clock_os;
+          conf_libev;
+          uri;
+          progress;
+          camlp_streams;
+        ]
+
+  let _octez_stdlib_unix_test =
+    tezt
       [
-        lwt_watcher;
-        lwt_canceler;
-        ringo;
-        aches;
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_base_unix |> open_;
-        octez_stdlib_unix |> open_;
-        octez_stdlib |> open_;
-        octez_p2p_services |> open_;
-        octez_version;
-        prometheus;
-        octez_base_p2p_identity_file |> open_;
+        "test_key_value_store";
+        "test_key_value_store_fuzzy";
+        "test_log_config_rules";
       ]
+      ~path:"src/lib_stdlib_unix/test/"
+      ~opam:"octez-libs"
+      ~preprocess:(ppses [ppx_hash; bam_ppx])
+      ~deps:
+        [
+          octez_error_monad |> open_ |> open_ ~m:"TzLwtreslib";
+          octez_stdlib_unix |> open_;
+          octez_event_logging |> open_;
+          octez_test_helpers |> open_;
+          qcheck_alcotest;
+          alcotezt;
+          tezt_bam;
+        ]
+
+  let ppx_irmin =
+    octez_internal_lib
+      "ppx_irmin"
+      ~path:"irmin/lib_ppx_irmin"
+      ~deps:[ppx_repr_lib]
+      ~ppx_kind:Ppx_deriver
+
+  let ppx_irmin_internal_lib =
+    octez_internal_lib
+      "ppx_irmin.internal_lib"
+      ~path:"irmin/lib_ppx_irmin/internal"
+      ~modules:["ppx_irmin_internal_lib"]
+      ~deps:[logs]
+
+  let ppx_irmin_internal =
+    octez_internal_lib
+      "ppx_irmin.internal"
+      ~path:"irmin/lib_ppx_irmin/internal"
+      ~modules:["ppx_irmin_internal"]
+      ~deps:[ppxlib; ppx_irmin_internal_lib; ppx_irmin]
+      ~ppx_kind:Ppx_rewriter
+      ~ppx_runtime_libraries:[logs; ppx_irmin_internal_lib]
+      ~preprocess:(pps ppxlib_metaquot)
+
+  let irmin_data =
+    octez_internal_lib
+      "irmin.data"
+      ~path:"irmin/lib_irmin/data"
+      ~deps:[bigstringaf; fmt]
+
+  let irmin =
+    octez_internal_lib
+      "irmin"
+      ~path:"irmin/lib_irmin"
+      ~deps:
+        [
+          irmin_data;
+          astring;
+          bheap;
+          digestif;
+          fmt;
+          jsonm;
+          logs;
+          logs_fmt;
+          lwt;
+          mtime;
+          ocamlgraph;
+          uri;
+          uutf;
+          re_export repr;
+        ]
+      ~preprocess:(pps ~args:["--"; "--lib"; "Type"] ppx_irmin_internal)
+
+  let irmin_mem =
+    octez_internal_lib
+      "irmin.mem"
+      ~path:"irmin/lib_irmin/mem"
+      ~deps:[irmin; logs; lwt]
+      ~preprocess:(pps ppx_irmin_internal)
+      ~flags:(Flags.standard ~disable_warnings:[68] ())
+
+  let irmin_pack =
+    octez_internal_lib
+      "irmin_pack"
+      ~path:"irmin/lib_irmin_pack"
+      ~deps:[fmt; irmin; irmin_data; logs; lwt; optint]
+      ~preprocess:(pps ppx_irmin_internal)
+      ~flags:(Flags.standard ~disable_warnings:[66] ())
+
+  let irmin_pack_mem =
+    octez_internal_lib
+      "irmin_pack.mem"
+      ~path:"irmin/lib_irmin_pack/mem"
+      ~deps:[irmin_pack; irmin_mem]
+      ~preprocess:(pps ppx_irmin_internal)
+
+  let irmin_pack_unix =
+    octez_internal_lib
+      "irmin_pack.unix"
+      ~path:"irmin/lib_irmin_pack/unix"
+      ~deps:
+        [
+          fmt;
+          index;
+          index_unix;
+          irmin;
+          irmin_pack;
+          logs;
+          lwt;
+          lwt_unix;
+          mtime;
+          cmdliner;
+          optint;
+          checkseum;
+          checkseum_ocaml;
+          rusage;
+        ]
+      ~preprocess:(pps ppx_irmin_internal)
+      ~flags:(Flags.standard ~disable_warnings:[66; 68] ())
+
+  let irmin_tezos =
+    octez_internal_lib
+      "irmin_tezos"
+      ~path:"irmin/lib_irmin_tezos"
+      ~deps:[fmt; zarith; digestif; irmin; irmin_pack; irmin_pack_unix]
+      ~preprocess:(pps ppx_irmin_internal)
+
+  let irmin_test_helpers =
+    octez_internal_lib
+      "irmin_test_helpers"
+      ~path:"irmin/test/helpers"
+      ~deps:
+        [alcotezt; astring; fmt; irmin; jsonm; logs; lwt; mtime; mtime_clock_os]
+      ~preprocess:(pps ppx_irmin_internal)
+      ~flags:(Flags.standard ~disable_warnings:[66; 68] ())
+
+  let octez_clic =
+    octez_lib
+      "clic"
+      ~internal_name:"tezos_clic"
+      ~path:"src/lib_clic"
+      ~deps:
+        [
+          octez_stdlib |> open_;
+          lwt;
+          re;
+          octez_error_monad |> open_ |> open_ ~m:"TzLwtreslib";
+          octez_lwt_result_stdlib;
+        ]
+
+  let octez_clic_unix =
+    octez_lib
+      "clic.unix"
+      ~internal_name:"tezos_clic_unix"
+      ~path:"src/lib_clic/unix"
+      ~deps:
+        [
+          octez_stdlib |> open_;
+          octez_clic |> open_;
+          octez_stdlib_unix;
+          octez_error_monad |> open_ |> open_ ~m:"TzLwtreslib";
+          octez_lwt_result_stdlib;
+        ]
+
+  let _octez_clic_tests =
+    tezt
+      ["test_clic"]
+      ~path:"src/lib_clic/test"
+      ~opam:"octez-libs"
+      ~deps:[octez_stdlib |> open_; octez_clic |> open_; lwt_unix; alcotezt]
+
+  let _octez_clic_example =
+    private_exe
+      "clic_example"
+      ~path:"src/lib_clic/examples"
+      ~opam:""
+      ~deps:[octez_clic; lwt_unix]
+      ~bisect_ppx:No
+      ~static:false
+
+  let octez_micheline =
+    octez_lib
+      "micheline"
+      ~internal_name:"tezos_micheline"
+      ~path:"src/lib_micheline"
+      ~synopsis:"Internal AST and parser for the Michelson language"
+      ~deps:
+        [
+          uutf;
+          zarith;
+          octez_stdlib |> open_;
+          octez_error_monad |> open_;
+          data_encoding |> open_;
+        ]
+      ~inline_tests:ppx_expect
+
+  let _octez_micheline_tests =
+    private_lib
+      "test_parser"
+      ~path:"src/lib_micheline/test"
+      ~opam:"octez-libs"
+      ~inline_tests:ppx_expect
+      ~modules:["test_parser"]
+      ~deps:[octez_micheline |> open_]
+
+  let _octez_micheline_tests =
+    private_lib
+      "test_diff"
+      ~path:"src/lib_micheline/test"
+      ~opam:"octez-libs"
+      ~inline_tests:ppx_expect
+      ~modules:["test_diff"]
+      ~deps:[octez_micheline |> open_]
+
+  let octez_version_parser =
+    octez_lib
+      "version.parser"
+      ~internal_name:"tezos_version_parser"
+      ~path:"src/lib_version/parser"
+      ~dune:Dune.[ocamllex "tezos_version_parser"]
+      ~preprocess:(pps ppx_deriving_show)
+
+  let octez_version =
+    octez_lib
+      "version"
+      ~internal_name:"tezos_version"
+      ~path:"src/lib_version"
+      ~synopsis:"Version information generated from Git"
+      ~deps:
+        [
+          data_encoding;
+          octez_error_monad |> open_ |> open_ ~m:"TzLwtreslib";
+          octez_version_parser;
+        ]
+
+  let octez_version_value =
+    public_lib
+      "octez-version.value"
+      ~internal_name:"tezos_version_value"
+      ~path:"src/lib_version/value/"
+      ~synopsis:"Tezos: version value generated from Git"
+      ~deps:[octez_version; octez_version_parser]
+        (* We want generated_git_info.cmi to be compiled with -opaque so
+           that a change in the implementation doesn't force rebuilding all
+           the reverse dependencies. *)
+      ~flags:(Flags.standard ~opaque:true ())
+      ~dune:
+        Dune.
+          [
+            (* Ensures the hash updates whenever a source file is modified. *)
+            targets_rule
+              ["generated_git_info.ml"]
+              ~deps:[[S "universe"]]
+              ~action:[S "run"; S "../exe/get_git_info.exe"];
+          ]
+
+  let _octez_version_get_git_info =
+    private_exe
+      "get_git_info"
+      ~path:"src/lib_version/exe"
+      ~opam:"octez-version"
+      ~deps:[bls12_381_archive; dune_configurator; octez_version_parser]
+      ~modules:["get_git_info"]
+      ~bisect_ppx:No
+
+  let octez_print_version =
+    public_lib
+      "octez-version.print"
+      ~path:"src/lib_version/print"
+      ~deps:[octez_version |> open_; octez_version_value |> open_]
+
+  let _octez_print_version_exe =
+    public_exe
+      "octez-version"
+      ~internal_name:"octez_print_version"
+      ~path:"src/lib_version/exe"
+      ~opam:"octez-version"
+      ~deps:[octez_version_value |> open_; octez_print_version |> open_]
+      ~modules:["octez_print_version"]
+      ~bisect_ppx:No
+
+  let octez_base =
+    octez_lib
+      "base"
+      ~internal_name:"tezos_base"
+      ~path:"src/lib_base"
+      ~synopsis:"Meta-package and pervasive type definitions for Tezos"
+      ~deps:
+        [
+          octez_version;
+          octez_stdlib |> open_;
+          octez_crypto;
+          data_encoding |> open_;
+          octez_error_monad_legacy |> open_;
+          octez_error_monad |> open_ |> open_ ~m:"TzLwtreslib";
+          octez_rpc;
+          octez_micheline |> open_;
+          octez_event_logging |> open_;
+          ptime;
+          ptime_clock_os;
+          mtime;
+          ezjsonm;
+          lwt;
+          ipaddr;
+          uri;
+        ]
+      ~documentation:[Dune.[S "package"; S "octez-libs"]]
+      ~dune:Dune.[ocamllex "point_parser"]
+      ~ocaml:
+        V.(
+          (* TODO: https://gitlab.com/tezos/tezos/-/issues/6112
+             Should be in sync with scripts/version.sh *)
+          at_least "4.14.1" && less_than "4.15")
+      ~license:"Apache-2.0"
+
+  let octez_base_unix =
+    octez_lib
+      "base.unix"
+      ~internal_name:"tezos_base_unix"
+      ~path:"src/lib_base/unix"
+      ~deps:
+        [
+          octez_error_monad |> open_;
+          octez_crypto;
+          octez_base |> open_ |> open_ ~m:"TzPervasives";
+          octez_hacl;
+          octez_stdlib |> open_;
+          octez_stdlib_unix |> open_;
+          data_encoding |> open_;
+          uri;
+          octez_event_logging |> open_;
+          lwt_exit;
+        ]
+      ~inline_tests:ppx_expect
+      ~inline_tests_libraries:[bls12_381_archive]
+      ~inline_tests_link_flags:["-cclib"; "-lblst"]
+
+  let octez_base_p2p_identity_file =
+    octez_lib
+      "base.p2p-identity-file"
+      ~internal_name:"tezos_base_p2p_identity_file"
+      ~path:"src/lib_base/p2p_identity_file"
+      ~deps:[octez_base |> open_ ~m:"TzPervasives"; octez_stdlib_unix |> open_]
+
+  let _octez_base_tests =
+    tezt
+      [
+        "test_bounded";
+        "test_time";
+        "test_protocol";
+        "test_p2p_addr";
+        "test_sized";
+        "test_skip_list";
+      ]
+      ~path:"src/lib_base/test"
+      ~opam:"octez-libs"
+      ~deps:
+        [
+          octez_base |> open_;
+          octez_error_monad |> open_;
+          data_encoding;
+          octez_test_helpers |> open_;
+          qcheck_tezt;
+          qcheck_alcotest;
+          alcotezt;
+        ]
+      ~dep_files:
+        [
+          (* Note: those files are only actually needed by test_p2p_addr. *)
+          "points.ok";
+          "points.ko";
+        ]
+
+  let _octez_base_unix_tests =
+    tezt
+      ["test_unix_error"; "test_syslog"; "test_simple_profiler"]
+      ~path:"src/lib_base/unix/test"
+      ~with_macos_security_framework:true
+      ~opam:"octez-libs"
+      ~modes:[Native]
+      ~deps:
+        [
+          octez_base |> open_;
+          octez_base_unix |> open_;
+          octez_stdlib_unix |> open_;
+          octez_error_monad |> open_;
+          data_encoding;
+          octez_test_helpers |> open_;
+          qcheck_alcotest;
+          alcotezt;
+          tezt_lib;
+        ]
+
+  let octez_base_test_helpers =
+    octez_lib
+      "base-test-helpers"
+      ~internal_name:"tezos_base_test_helpers"
+      ~path:"src/lib_base/test_helpers"
+      ~synopsis:"Octez base test helpers"
+      ~deps:
+        [
+          octez_base |> open_ ~m:"TzPervasives";
+          octez_base_unix;
+          octez_stdlib_unix;
+          octez_event_logging_test_helpers;
+          octez_test_helpers |> open_;
+          alcotezt;
+          qcheck_alcotest;
+          tezt_core_lib;
+        ]
+      ~linkall:true
+      ~bisect_ppx:No
+      ~release_status:Released
+
+  let _octez_evm_node_print_version_exe =
+    public_exe
+      "octez-evm-node-version"
+      ~internal_name:"octez_evm_node_print_version"
+      ~path:"src/lib_version/exe"
+      ~opam:"octez-version"
+      ~deps:
+        [
+          bls12_381_archive;
+          octez_version_value |> open_;
+          octez_version |> open_;
+          octez_base_unix;
+          octez_print_version |> open_;
+        ]
+      ~modules:["octez_evm_node_print_version"]
+      ~bisect_ppx:No
+
+  let _octez_version_tests =
+    tezt
+      ["test_parser"; "test_octez_node_version"]
+      ~path:"src/lib_version/test"
+      ~opam:"octez-libs"
+      ~deps:[octez_version |> open_; octez_version_parser; qcheck_tezt]
+
+  let ppx_profiler =
+    octez_lib
+      "ppx_profiler"
+      ~path:"src/lib_ppx_profiler"
+      ~deps:[ppxlib]
+      ~ppx_kind:Ppx_rewriter
+      ~ppx_runtime_libraries:[logs]
+      ~preprocess:(pps ppxlib_metaquot)
+
+  let octez_context_sigs =
+    octez_lib
+      "context.sigs"
+      ~internal_name:"tezos_context_sigs"
+      ~path:"src/lib_context/sigs"
+      ~deps:[octez_base |> open_ ~m:"TzPervasives"; octez_stdlib |> open_]
+
+  let octez_merkle_proof_encoding =
+    octez_lib
+      "tezos-context.merkle_proof_encoding"
+      ~path:"src/lib_context/merkle_proof_encoding"
+      ~deps:
+        [
+          octez_base |> open_ ~m:"TzPervasives";
+          octez_stdlib |> open_;
+          octez_context_sigs;
+        ]
+
+  let octez_context_encoding =
+    octez_lib
+      "tezos-context.encoding"
+      ~path:"src/lib_context/encoding"
+      ~deps:
+        [
+          octez_base |> open_ ~m:"TzPervasives";
+          octez_stdlib |> open_;
+          irmin;
+          irmin_pack;
+        ]
+      ~conflicts:[Conflicts.checkseum]
+
+  let octez_context_helpers =
+    octez_lib
+      "tezos-context.helpers"
+      ~path:"src/lib_context/helpers"
+      ~deps:
+        [
+          octez_base |> open_ ~m:"TzPervasives";
+          octez_stdlib |> open_;
+          octez_context_encoding;
+          octez_context_sigs;
+          octez_merkle_proof_encoding;
+          irmin;
+          irmin_pack;
+        ]
+      ~conflicts:[Conflicts.checkseum]
+
+  let ppx_profiler =
+    make_ppx ~env_var:"TEZOS_PPX_PROFILER" ~preprocess:ppx_profiler
+
+  let ppx_brassaia =
+    octez_lib
+      "ppx_brassaia"
+      ~path:"brassaia/lib_ppx_brassaia"
+      ~deps:[ppx_repr_lib]
+      ~ppx_kind:Ppx_deriver
+
+  let ppx_brassaia_internal_lib =
+    octez_lib
+      "ppx_brassaia.internal_lib"
+      ~path:"brassaia/lib_ppx_brassaia/internal"
+      ~modules:["ppx_brassaia_internal_lib"]
+      ~deps:[logs]
+
+  let ppx_brassaia_internal =
+    octez_lib
+      "ppx_brassaia.internal"
+      ~path:"brassaia/lib_ppx_brassaia/internal"
+      ~modules:["ppx_brassaia_internal"]
+      ~deps:[ppxlib; ppx_brassaia_internal_lib; ppx_brassaia]
+      ~ppx_kind:Ppx_rewriter
+      ~ppx_runtime_libraries:[logs; ppx_brassaia_internal_lib]
+      ~preprocess:(pps ppxlib_metaquot)
+
+  let brassaia_data =
+    octez_lib
+      "brassaia.data"
+      ~path:"brassaia/lib_brassaia/data"
+      ~deps:[bigstringaf; fmt]
+
+  let brassaia =
+    octez_lib
+      "brassaia"
+      ~path:"brassaia/lib_brassaia"
+      ~deps:
+        [
+          octez_event_logging |> open_;
+          data_encoding;
+          brassaia_data;
+          astring;
+          bheap;
+          digestif;
+          fmt;
+          jsonm;
+          logs;
+          logs_fmt;
+          lwt;
+          mtime;
+          ocamlgraph;
+          uri;
+          uutf;
+          re_export repr;
+        ]
+      ~preprocess:(pps ~args:["--"; "--lib"; "Type"] ppx_brassaia_internal)
+
+  let brassaia_mem =
+    octez_lib
+      "brassaia.mem"
+      ~path:"brassaia/lib_brassaia/mem"
+      ~deps:[brassaia; logs; lwt]
+      ~preprocess:(pps ppx_brassaia_internal)
+      ~flags:(Flags.standard ~disable_warnings:[68] ())
+
+  let brassaia_pack =
+    octez_lib
+      "brassaia_pack"
+      ~path:"brassaia/lib_brassaia_pack"
+      ~deps:
+        [
+          octez_event_logging |> open_;
+          data_encoding;
+          fmt;
+          brassaia;
+          brassaia_data;
+          logs;
+          lwt;
+          optint;
+        ]
+      ~preprocess:(pps ppx_brassaia_internal)
+      ~flags:(Flags.standard ~disable_warnings:[66] ())
+
+  let brassaia_pack_mem =
+    octez_lib
+      "brassaia_pack.mem"
+      ~path:"brassaia/lib_brassaia_pack/mem"
+      ~deps:[brassaia_pack; brassaia_mem; brassaia]
+      ~preprocess:(pps ppx_brassaia_internal)
+
+  let brassaia_index =
+    octez_lib
+      "brassaia.index"
+      ~path:"brassaia/index/src/"
+      ~deps:[optint; mtime; fmt; rusage; lwt; progress; cmdliner; repr; lru]
+      ~preprocess:(pps ppx_repr)
+      ~flags:(Flags.standard ~disable_warnings:[66; 68] ())
+
+  let brassaia_index_unix =
+    octez_lib
+      "brassaia.index.unix"
+      ~path:"brassaia/index/src/unix"
+      ~deps:[optint; mtime; rusage; lwt; lwt_unix; index; semaphore_compat]
+      ~flags:(Flags.standard ~disable_warnings:[66; 68] ())
+      ~foreign_stubs:
+        {
+          language = C;
+          flags = [];
+          include_dirs = [];
+          names = ["pread"; "pwrite"];
+        }
+
+  let brassaia_pack_unix =
+    octez_lib
+      "brassaia_pack.unix"
+      ~path:"brassaia/lib_brassaia_pack/unix"
+      ~deps:
+        [
+          octez_event_logging |> open_;
+          fmt;
+          brassaia_index;
+          brassaia_index_unix;
+          brassaia;
+          brassaia_pack;
+          logs;
+          lwt;
+          lwt_unix;
+          mtime;
+          cmdliner;
+          optint;
+          checkseum;
+          checkseum_ocaml;
+          rusage;
+        ]
+      ~preprocess:(pps ppx_brassaia_internal)
+      ~flags:(Flags.standard ~disable_warnings:[66; 68] ())
+
+  let brassaia_tezos =
+    octez_lib
+      "brassaia_tezos"
+      ~path:"brassaia/lib_brassaia_tezos"
+      ~deps:[fmt; zarith; digestif; brassaia; brassaia_pack; brassaia_pack_unix]
+      ~preprocess:(pps ppx_brassaia_internal)
+
+  let brassaia_test_helpers =
+    octez_lib
+      "brassaia_test_helpers"
+      ~path:"brassaia/test/helpers"
+      ~deps:
+        [
+          alcotezt;
+          astring;
+          fmt;
+          brassaia;
+          jsonm;
+          logs;
+          lwt;
+          mtime;
+          mtime_clock_os;
+        ]
+      ~preprocess:(pps ppx_brassaia_internal)
+      ~flags:(Flags.standard ~disable_warnings:[66; 68] ())
+
+  let octez_context_brassaia_encoding =
+    octez_lib
+      "tezos-context-brassaia.encoding"
+      ~path:"src/lib_context_brassaia/encoding"
+      ~deps:
+        [
+          octez_base |> open_ ~m:"TzPervasives";
+          octez_stdlib |> open_;
+          brassaia;
+          brassaia_pack;
+        ]
+      ~conflicts:[Conflicts.checkseum]
+
+  let octez_brassaia_merkle_proof_encoding =
+    octez_lib
+      "tezos-context-brassaia.merkle_proof_encoding"
+      ~path:"src/lib_context_brassaia/merkle_proof_encoding"
+      ~deps:
+        [
+          octez_base |> open_ ~m:"TzPervasives";
+          octez_stdlib |> open_;
+          octez_context_sigs;
+        ]
+
+  let octez_context_brassaia_helpers =
+    octez_lib
+      "tezos-context-brassaia.helpers"
+      ~path:"src/lib_context_brassaia/helpers"
+      ~deps:
+        [
+          octez_base |> open_ ~m:"TzPervasives";
+          octez_stdlib |> open_;
+          octez_context_brassaia_encoding;
+          octez_context_sigs;
+          octez_brassaia_merkle_proof_encoding;
+          brassaia;
+          brassaia_pack;
+        ]
+      ~conflicts:[Conflicts.checkseum]
+
+  (* Should not be used directly in most cases, use context_ops abstraction instead *)
+  let octez_context_brassaia_memory =
+    octez_lib
+      "tezos-context-brassaia.memory"
+      ~path:"src/lib_context_brassaia/memory"
+      ~deps:
+        [
+          octez_base |> open_ ~m:"TzPervasives";
+          octez_stdlib |> open_;
+          brassaia_pack;
+          brassaia_pack_mem;
+          octez_context_sigs;
+          octez_context_brassaia_encoding;
+          octez_context_brassaia_helpers;
+        ]
+      ~conflicts:[Conflicts.checkseum]
+
+  let _brassaia_data_tests =
+    tezt
+      ["test"; "import"; "test_fixed_size_string_set"]
+      ~path:"brassaia/test/brassaia/data"
+      ~opam:"tezos_internal_brassaia_tests"
+      ~synopsis:"Tezos internal brassaia tests"
+      ~deps:
+        [
+          octez_base |> open_ ~m:"TzPervasives";
+          octez_base_unix;
+          alcotezt;
+          brassaia_test_helpers;
+          octez_stdlib_unix |> open_;
+          octez_test_helpers |> open_;
+          tezt_lib |> open_ |> open_ ~m:"Base";
+        ]
+
+  (* Should not be used directly in most cases, use context_ops abstraction instead *)
+  let octez_context_memory =
+    octez_lib
+      "tezos-context.memory"
+      ~path:"src/lib_context/memory"
+      ~deps:
+        [
+          octez_base |> open_ ~m:"TzPervasives";
+          octez_stdlib |> open_;
+          irmin_pack;
+          irmin_pack_mem;
+          brassaia_pack;
+          brassaia_pack_mem;
+          octez_context_sigs;
+          octez_context_encoding;
+          octez_context_helpers;
+        ]
+      ~conflicts:[Conflicts.checkseum]
+
+  let octez_context_disk =
+    octez_lib
+      "tezos-context.disk"
+      ~path:"src/lib_context/disk"
+      ~deps:
+        [
+          octez_base |> open_ ~m:"TzPervasives";
+          bigstringaf;
+          fmt;
+          irmin;
+          irmin_pack;
+          irmin_pack_unix;
+          logs_fmt;
+          octez_stdlib_unix |> open_;
+          octez_stdlib |> open_;
+          octez_context_sigs;
+          octez_context_helpers;
+          octez_context_encoding;
+          octez_context_memory;
+        ]
+      ~conflicts:[Conflicts.checkseum]
+
+  let _octez_context_tests =
+    tezt
+      ["test_context"; "test_merkle_proof"; "tezt_main"]
+      ~path:"src/lib_context/test"
+      ~opam:"octez-libs"
+      ~deps:
+        [
+          octez_base |> open_ ~m:"TzPervasives";
+          octez_base_unix;
+          octez_context_sigs;
+          octez_context_disk;
+          octez_context_memory;
+          octez_context_encoding;
+          octez_stdlib_unix |> open_;
+          octez_test_helpers |> open_;
+          tezt_lib |> open_ |> open_ ~m:"Base";
+          qcheck_alcotest;
+          alcotezt;
+        ]
+
+  let _octez_context_memory_tests =
+    tezt
+      ["test"]
+      ~path:"src/lib_context/memory/test"
+      ~opam:"octez-libs"
+      ~deps:
+        [
+          octez_base |> open_ ~m:"TzPervasives";
+          octez_base_unix;
+          octez_context_disk;
+          octez_context_memory;
+          octez_stdlib_unix |> open_;
+          alcotezt;
+        ]
+
+  let octez_dal_config =
+    octez_lib
+      "crypto-dal.dal-config"
+      ~internal_name:"tezos_crypto_dal_octez_dal_config"
+      ~path:"src/lib_crypto_dal/dal_config"
+      ~deps:[data_encoding |> open_]
+
+  let octez_crypto_dal =
+    octez_lib
+      "crypto-dal"
+      ~internal_name:"tezos_crypto_dal"
+      ~path:"src/lib_crypto_dal"
+      ~synopsis:"DAL cryptographic primitives"
+      ~deps:
+        [
+          octez_stdlib |> open_;
+          octez_stdlib_unix |> open_;
+          octez_error_monad |> open_;
+          data_encoding |> open_;
+          octez_dal_config |> open_;
+          octez_bls12_381_polynomial;
+          lwt_unix;
+          octez_kzg;
+        ]
+
+  let _octez_crypto_dal_tests =
+    tezt
+      ["test_dal_cryptobox"]
+      ~path:"src/lib_crypto_dal/test"
+      ~opam:"octez-libs"
+      ~dep_files:["srs_zcash_g1_5"; "srs_zcash_g2_5"]
+      ~deps:
+        [
+          octez_stdlib |> open_;
+          octez_crypto_dal |> open_;
+          octez_dal_config |> open_;
+          octez_error_monad |> open_;
+          data_encoding |> open_;
+          alcotezt;
+          qcheck_alcotest;
+          octez_bls12_381_polynomial;
+          octez_test_helpers;
+        ]
+
+  let tree_encoding =
+    octez_lib
+      "tree-encoding"
+      ~internal_name:"tezos_tree_encoding"
+      ~path:"src/lib_tree_encoding"
+      ~synopsis:
+        "A general-purpose library to encode arbitrary data in Merkle trees"
+      ~deps:
+        [
+          octez_base |> open_ ~m:"TzPervasives";
+          octez_context_sigs;
+          octez_lwt_result_stdlib;
+          data_encoding;
+        ]
+
+  let lazy_containers =
+    octez_lib
+      "lazy-containers"
+      ~internal_name:"tezos_lazy_containers"
+      ~path:"src/lib_lazy_containers"
+      ~synopsis:
+        "A collection of lazy containers whose contents is fetched from \
+         arbitrary backend on-demand"
+      ~deps:[zarith; tree_encoding]
+
+  let _lazy_containers_tests =
+    tezt
+      ["chunked_byte_vector_tests"; "lazy_vector_tests"]
+      ~path:"src/lib_lazy_containers/test"
+      ~opam:"tezos-lazy-containers-tests"
+      ~synopsis:"Various tests for the lazy containers library"
+      ~deps:
+        [
+          lazy_containers |> open_;
+          qcheck_core;
+          qcheck_alcotest;
+          lwt_unix;
+          alcotezt;
+        ]
+
+  let octez_webassembly_interpreter =
+    octez_lib
+      "webassembly-interpreter"
+      ~internal_name:"tezos_webassembly_interpreter"
+      ~path:"src/lib_webassembly"
+      ~dune:Dune.[[S "include_subdirs"; S "unqualified"]]
+      ~deps:
+        [
+          octez_lwt_result_stdlib;
+          octez_stdlib;
+          octez_error_monad;
+          zarith;
+          lazy_containers |> open_;
+        ]
+      ~preprocess:(pps ppx_deriving_show)
+
+  let octez_webassembly_interpreter_extra =
+    octez_l2_lib
+      "webassembly-interpreter-extra"
+      ~internal_name:"tezos_webassembly_interpreter_extra"
+      ~path:"src/lib_webassembly/extra"
+      ~license:"Apache-2.0"
+      ~extra_authors:["WebAssembly Authors"]
+      ~synopsis:"Additional modules from the WebAssembly REPL used in testing"
+      ~dune:
+        Dune.
+          [[S "include_subdirs"; S "unqualified"]; [S "include"; S "dune.inc"]]
+      ~deps:
+        [
+          octez_webassembly_interpreter |> open_;
+          lwt_unix;
+          lazy_containers |> open_;
+        ]
+
+  let _octez_webassembly_repl =
+    private_exe
+      "main"
+      ~path:"src/lib_webassembly/bin"
+      ~opam:""
+      ~dune:Dune.[[S "include"; S "dune.inc"]]
+      ~deps:
+        [
+          bls12_381_archive;
+          octez_webassembly_interpreter |> open_;
+          octez_webassembly_interpreter_extra |> open_;
+          lwt_unix;
+          tree_encoding |> open_;
+          lazy_containers |> open_;
+        ]
+
+  let _octez_webassembly_test =
+    tezt
+      ["smallint"]
+      ~path:"src/lib_webassembly/tests"
+      ~opam:"octez-l2-libs"
+      ~dune:Dune.[[S "include_subdirs"; S "no"]]
+      ~deps:[octez_webassembly_interpreter |> open_; alcotezt]
+
+  let octez_wasmer =
+    octez_l2_lib
+      "wasmer"
+      ~internal_name:"tezos_wasmer"
+      ~path:"src/lib_wasmer"
+      ~synopsis:"Wasmer bindings for SCORU WASM"
+      ~deps:[ctypes; ctypes_foreign; lwt; lwt_unix]
+      ~dep_globs_rec:["../rust_deps/wasmer-3.3.0/*"]
+      ~preprocess:(pps ppx_deriving_show)
+      ~flags:(Flags.standard ~disable_warnings:[9; 27] ())
+      ~ctypes:
+        Ctypes.
+          {
+            external_library_name = "octez_rust_deps";
+            include_header = "wasmer.h";
+            extra_search_dir = "../rust_deps";
+            type_description = {instance = "Types"; functor_ = "Api_types_desc"};
+            function_description =
+              {instance = "Functions"; functor_ = "Api_funcs_desc"};
+            generated_types = "Api_types";
+            generated_entry_point = "Api";
+            c_flags = ["-Wno-incompatible-pointer-types"];
+            c_library_flags = [];
+            deps = ["../rust_deps/wasmer.h"; "../rust_deps/wasm.h"];
+          }
+
+  let _octez_wasmer_test =
+    tezt
+      ["test_wasmer"]
+      ~path:"src/lib_wasmer/test"
+      ~opam:"octez-l2-libs"
+      ~deps:[octez_rust_deps; octez_wasmer; alcotezt]
+
+  let octez_scoru_wasm =
+    octez_lib
+      "scoru-wasm"
+      ~internal_name:"tezos_scoru_wasm"
+      ~path:"src/lib_scoru_wasm"
+      ~deps:
+        [
+          octez_base |> open_ ~m:"TzPervasives";
+          tree_encoding;
+          lazy_containers;
+          octez_webassembly_interpreter;
+          octez_context_sigs;
+          octez_context_memory;
+          octez_lwt_result_stdlib;
+          data_encoding;
+        ]
+
+  let octez_scoru_wasm_fast =
+    octez_l2_lib
+      "scoru-wasm-fast"
+      ~internal_name:"tezos_scoru_wasm_fast"
+      ~path:"src/lib_scoru_wasm/fast"
+      ~synopsis:"WASM functionality for SCORU Fast Execution"
+      ~deps:
+        [
+          octez_base |> open_ ~m:"TzPervasives";
+          tree_encoding;
+          octez_webassembly_interpreter;
+          lazy_containers;
+          octez_scoru_wasm;
+          octez_wasmer;
+        ]
+
+  let _tree_encoding_tests =
+    tezt
+      ["test_proofs"; "test_encoding"]
+      ~path:"src/lib_tree_encoding/test"
+      ~opam:"tezos-tree-encoding-test"
+      ~synopsis:"Tests for the tree encoding library"
+      ~deps:
+        [
+          octez_base |> open_ ~m:"TzPervasives";
+          tree_encoding;
+          octez_base_unix;
+          octez_context_disk;
+          octez_base_test_helpers |> open_;
+          octez_test_helpers |> open_;
+          octez_webassembly_interpreter;
+          qcheck_alcotest;
+          alcotezt;
+        ]
+
+  let octez_scoru_wasm_helpers =
+    octez_l2_lib
+      "scoru-wasm-helpers"
+      ~internal_name:"tezos_scoru_wasm_helpers"
+      ~path:"src/lib_scoru_wasm/helpers"
+      ~synopsis:"Helpers for the smart rollup wasm functionality and debugger"
+      ~deps:
+        [
+          octez_base |> open_ ~m:"TzPervasives";
+          tree_encoding;
+          octez_base_unix;
+          octez_scoru_wasm;
+          octez_scoru_wasm_fast;
+          octez_webassembly_interpreter_extra |> open_;
+        ]
+      ~preprocess:(staged_pps [ppx_import; ppx_deriving_show])
+
+  let octez_scoru_wasm_durable_snapshot =
+    octez_l2_lib
+      "scoru_wasm_durable_snapshot"
+      ~internal_name:"tezos_scoru_wasm_durable_snapshot"
+      ~path:"src/lib_scoru_wasm/test/durable_snapshot"
+      ~synopsis:"Durable storage reference implementation"
+      ~deps:
+        [
+          octez_base |> open_ ~m:"TzPervasives";
+          tree_encoding;
+          octez_webassembly_interpreter_extra |> open_;
+        ]
+      ~preprocess:(staged_pps [ppx_import; ppx_deriving_show])
+
+  let octez_scoru_wasm_tests_helpers =
+    octez_l2_lib
+      "scoru_wasm_test_helpers"
+      ~internal_name:"tezos_scoru_wasm_test_helpers"
+      ~path:"src/lib_scoru_wasm/test/helpers"
+      ~synopsis:"Helpers for test of the smart rollup wasm functionality"
+      ~deps:
+        [
+          octez_base |> open_ ~m:"TzPervasives";
+          tree_encoding;
+          octez_base_unix;
+          octez_base_test_helpers |> open_;
+          octez_test_helpers;
+          octez_scoru_wasm;
+          octez_scoru_wasm_durable_snapshot;
+          octez_scoru_wasm_fast;
+          octez_scoru_wasm_helpers;
+          qcheck_alcotest;
+          alcotezt;
+          octez_webassembly_interpreter_extra |> open_;
+        ]
+      ~preprocess:(staged_pps [ppx_import; ppx_deriving_show])
+
+  let _octez_scoru_wasm_tests =
+    tezt
+      [
+        "test_ast_generators";
+        "test_debug";
+        (* TODO: https://gitlab.com/tezos/tezos/-/issues/5028
+           Beware: there is a weird test failure when
+           Durable snapshot test doesn't go first *)
+        "test_durable_shapshot";
+        "test_durable_storage";
+        "test_fixed_nb_ticks";
+        "test_get_set";
+        "test_hash_consistency";
+        "test_host_functions_ticks";
+        "test_init";
+        "test_input";
+        "test_output";
+        "test_parser_encoding";
+        "test_protocol_migration";
+        "test_reveal";
+        "test_wasm_encoding";
+        "test_wasm_pvm_encodings";
+        "test_wasm_pvm";
+        "test_wasm_vm";
+        "test_crypto";
+      ]
+      ~path:"src/lib_scoru_wasm/test"
+      ~opam:"octez-l2-libs"
+      ~deps:
+        [
+          octez_rust_deps;
+          octez_base |> open_ ~m:"TzPervasives";
+          tree_encoding;
+          octez_base_unix;
+          octez_base_test_helpers |> open_;
+          octez_test_helpers |> open_;
+          octez_scoru_wasm;
+          qcheck_alcotest;
+          alcotezt;
+          octez_scoru_wasm_helpers |> open_;
+          octez_scoru_wasm_tests_helpers |> open_;
+          octez_webassembly_interpreter_extra |> open_;
+        ]
+      ~preprocess:(staged_pps [ppx_import; ppx_deriving_show])
+
+  let octez_scoru_wasm_benchmark =
+    octez_l2_lib
+      "smart_rollup_wasm_benchmark_lib"
+      ~internal_name:"octez_smart_rollup_wasm_benchmark_lib"
+      ~path:"src/lib_scoru_wasm/bench"
+      ~synopsis:"Smart Rollup WASM benchmark library"
+      ~deps:
+        [
+          bls12_381_archive;
+          octez_base |> open_ ~m:"TzPervasives";
+          tezt_lib;
+          octez_webassembly_interpreter;
+          octez_scoru_wasm;
+          octez_scoru_wasm_helpers;
+          lwt_unix;
+        ]
+      ~preprocess:(pps ppx_deriving_show)
+
+  let _octez_scoru_wasm_fast_tests =
+    tezt
+      [
+        "gen";
+        "partial_memory";
+        "qcheck_helpers";
+        "test_fast_cache";
+        "test_fast";
+        "test_memory_access";
+      ]
+      ~path:"src/lib_scoru_wasm/fast/test"
+      ~opam:"octez-l2-libs"
+      ~deps:
+        [
+          octez_rust_deps;
+          octez_base |> open_ ~m:"TzPervasives";
+          tree_encoding;
+          octez_base_unix;
+          octez_base_test_helpers |> open_;
+          octez_scoru_wasm_helpers |> open_;
+          octez_scoru_wasm_tests_helpers |> open_;
+          octez_test_helpers |> open_;
+          octez_scoru_wasm;
+          octez_scoru_wasm_fast;
+          qcheck_alcotest;
+          alcotezt;
+        ]
+      ~preprocess:(staged_pps [ppx_import; ppx_deriving_show])
+
+  let _octez_scoru_wasm_benchmark_exe =
+    private_exe
+      "octez_smart_rollup_wasm_benchmark"
+      ~path:"src/lib_scoru_wasm/bench/executable"
+      ~opam:"octez-l2-libs"
+      ~preprocess:(pps ppx_deriving_show)
+      ~deps:
+        [
+          octez_rust_deps;
+          bls12_381_archive;
+          octez_base |> open_ ~m:"TzPervasives";
+          octez_scoru_wasm_benchmark;
+        ]
+
+  (* This binding assumes that librustzcash.a is installed in the system default
+     directories or in: $OPAM_SWITCH_PREFIX/lib
+
+     Tests are disabled in the .opam because the tests require zcash parameter files. *)
+  let octez_sapling =
+    octez_lib
+      "tezos-sapling"
+      ~path:"src/lib_sapling"
+      ~deps:
+        [
+          conf_rust;
+          integers;
+          ctypes;
+          data_encoding;
+          octez_stdlib |> open_;
+          octez_crypto;
+          octez_error_monad |> open_ |> open_ ~m:"TzLwtreslib";
+          tezos_sapling_parameters;
+          octez_lwt_result_stdlib;
+        ]
+      ~dep_globs_rec:["../rustzcash_deps/*"]
+      ~foreign_stubs:
+        {
+          language = C;
+          flags = [S ":standard"];
+          include_dirs = ["../rustzcash_deps/include"];
+          names = ["rustzcash_ctypes_c_stubs"];
+        }
+      ~c_library_flags:["-lpthread"]
+      ~dune:
+        Dune.
+          [
+            [S "copy_files"; S "bindings/rustzcash_ctypes_bindings.ml"];
+            [
+              S "rule";
+              [
+                S "targets";
+                S "rustzcash_ctypes_stubs.ml";
+                S "rustzcash_ctypes_c_stubs.c";
+              ];
+              [S "deps"; [S ":gen"; S "./bindings/rustzcash_ctypes_gen.exe"]];
+              [S "action"; run "%{gen}" ["%{targets}"]];
+            ];
+          ]
+
+  let _octez_sapling_tests =
+    tezt
+      [
+        "test_rustzcash";
+        "test_keys";
+        "test_merkle";
+        "test_roots";
+        "test_sapling";
+        "keys";
+        "example";
+      ]
+      ~path:"src/lib_sapling/test"
+      ~with_macos_security_framework:true
+      ~opam:"octez-libs"
+      ~dep_files:["vectors.csv"; "vectors-zip32.csv"]
+      ~deps:
+        [
+          octez_rustzcash_deps;
+          octez_sapling |> open_;
+          octez_crypto;
+          str;
+          octez_base;
+          octez_base_unix;
+          octez_stdlib |> open_;
+          octez_stdlib_unix;
+          data_encoding |> open_;
+          octez_base_test_helpers |> open_;
+          alcotezt;
+        ]
+      ~dune_with_test:Never
+
+  let _octez_sapling_ctypes_gen =
+    private_exes
+      ["rustzcash_ctypes_gen"]
+      ~path:"src/lib_sapling/bindings"
+      ~opam:"octez-libs"
+      ~bisect_ppx:No
+      ~deps:[ctypes_stubs; ctypes]
+      ~modules:["rustzcash_ctypes_gen"; "rustzcash_ctypes_bindings"]
+
+  let tezos_protocol_environment_sigs_internals =
+    octez_proto_lib
+      "protocol-environment.sigs-internals"
+      ~internal_name:"tezos_protocol_environment_sigs_internals"
+      ~path:"src/lib_protocol_environment/sigs-internals"
+
+  let tezos_protocol_environment_sigs =
+    octez_proto_lib
+      "protocol-environment.sigs"
+      ~internal_name:"tezos_protocol_environment_sigs"
+      ~path:"src/lib_protocol_environment/sigs"
+      ~deps:[tezos_protocol_environment_sigs_internals]
+      ~flags:(Flags.standard ~nopervasives:true ~nostdlib:true ())
+      ~dune:
+        (let gen n =
+           Dune.(
+             targets_rule
+               [sf "v%d.ml" n]
+               ~deps:
+                 [
+                   Dune.(S (sf "v%d.in.ml" n));
+                   Dune.(H [[S "glob_files"; S (sf "v%n/*.mli" n)]]);
+                 ]
+               ~mode:Promote
+               ~action:
+                 [
+                   S "with-stdout-to";
+                   S "%{targets}";
+                   [
+                     S "run";
+                     S "%{dep:../ppinclude/ppinclude.exe}";
+                     S (sf "v%d.in.ml" n);
+                   ];
+                 ])
+         in
+         let latest_environment_number = 14 in
+         List.init (latest_environment_number + 1) gen |> Dune.of_list)
+
+  let octez_protocol_environment_structs =
+    octez_proto_lib
+      "protocol-environment.structs"
+      ~internal_name:"tezos_protocol_environment_structs"
+      ~path:"src/lib_protocol_environment/structs"
+      ~deps:
+        [
+          octez_stdlib;
+          octez_crypto;
+          octez_lwt_result_stdlib;
+          octez_scoru_wasm;
+          data_encoding;
+          bls12_381;
+          octez_plonk |> open_;
+        ]
+
+  let octez_protocol_environment =
+    let (PPX {preprocess; preprocessor_deps}) = ppx_profiler in
+    octez_proto_lib
+      "protocol-environment"
+      ~internal_name:"tezos_protocol_environment"
+      ~path:"src/lib_protocol_environment"
+      ~documentation:[Dune.[S "package"; S "octez-proto-libs"]]
+      ~preprocess
+      ~preprocessor_deps
+      ~deps:
+        [
+          zarith;
+          bls12_381;
+          octez_plonk |> open_;
+          octez_crypto_dal;
+          vdf;
+          aches;
+          aches_lwt;
+          octez_base |> open_ ~m:"TzPervasives";
+          octez_sapling;
+          tezos_protocol_environment_sigs;
+          octez_protocol_environment_structs;
+          octez_micheline |> open_;
+          octez_context_memory;
+          octez_context_brassaia_memory;
+          octez_scoru_wasm;
+          octez_event_logging;
+        ]
+
+  let _octez_protocol_environment_tests =
+    tezt
+      [
+        "test_mem_context";
+        "test_mem_context_array_theory";
+        "test_mem_context_common";
+        "test_cache";
+        "test_data_encoding";
+      ]
+      ~path:"src/lib_protocol_environment/test"
+      ~opam:"octez-proto-libs"
+      ~deps:
+        [
+          octez_base |> open_ ~m:"TzPervasives";
+          octez_base_unix;
+          octez_protocol_environment |> open_;
+          alcotezt;
+          octez_test_helpers |> open_;
+          qcheck_alcotest;
+          lwt_unix;
+        ]
+
+  let octez_context_ops =
+    let octez_context_brassaia_disk =
+      octez_lib
+        "tezos-context-brassaia.disk"
+        ~path:"src/lib_context_brassaia/disk"
+        ~deps:
+          [
+            octez_base |> open_ ~m:"TzPervasives";
+            bigstringaf;
+            fmt;
+            brassaia;
+            brassaia_pack;
+            brassaia_pack_unix;
+            logs_fmt;
+            octez_stdlib_unix |> open_;
+            octez_stdlib |> open_;
+            octez_context_sigs;
+            octez_context_brassaia_helpers;
+            octez_context_brassaia_encoding;
+            octez_context_brassaia_memory |> open_;
+          ]
+        ~conflicts:[Conflicts.checkseum]
+    in
+    let octez_context_brassaia =
+      (* Should not be used directly in most cases, use context_ops abstraction instead *)
+      octez_lib
+        "tezos-context-brassaia"
+        ~path:"src/lib_context_brassaia"
+        ~synopsis:"On-disk context abstraction for [octez-node] (brassaia)"
+        ~deps:[octez_context_brassaia_disk; octez_context_brassaia_memory]
+    in
+    let octez_brassaia_context =
+      octez_shell_lib
+        "brassaia-context"
+        ~internal_name:"tezos_brassaia_context"
+        ~path:"src/lib_protocol_environment/brassaia_context"
+        ~deps:
+          [
+            octez_base |> open_ ~m:"TzPervasives";
+            octez_protocol_environment;
+            octez_context_brassaia;
+          ]
+    in
+    let octez_context =
+      octez_lib
+        "tezos-context"
+        ~path:"src/lib_context"
+        ~synopsis:"On-disk context abstraction for [octez-node]"
+        ~deps:[octez_context_disk; octez_context_memory]
+    in
+    (* in general this library should not be used directly, context_ops should be
+       used instead *)
+    let octez_shell_context =
+      octez_shell_lib
+        "shell-context"
+        ~internal_name:"tezos_shell_context"
+        ~path:"src/lib_protocol_environment/shell_context"
+        ~deps:
+          [
+            octez_base |> open_ ~m:"TzPervasives";
+            octez_protocol_environment;
+            octez_context;
+          ]
+    in
+    let octez_duo_context_lib =
+      let (PPX {preprocess; preprocessor_deps}) = ppx_profiler in
+      octez_shell_lib
+        "duo-context-lib"
+        ~internal_name:"tezos_duo_context_lib"
+        ~path:"src/lib_protocol_environment/duo_context_lib"
+        ~preprocess
+        ~preprocessor_deps
+        ~deps:
+          [
+            octez_base |> open_ ~m:"TzPervasives";
+            octez_protocol_environment;
+            octez_context_brassaia;
+            octez_context;
+          ]
+    in
+    let (PPX {preprocess; preprocessor_deps}) = ppx_profiler in
+    octez_shell_lib
+      "context-ops"
+      ~internal_name:"tezos_context_ops"
+      ~path:"src/lib_protocol_environment/context_ops"
+      ~synopsis:"Backend-agnostic operations on contexts"
+      ~preprocess
+      ~preprocessor_deps
+      ~deps:
+        [
+          octez_base |> open_ ~m:"TzPervasives";
+          octez_error_monad |> open_;
+          octez_protocol_environment;
+          octez_context |> open_;
+          octez_context_brassaia |> open_;
+          octez_shell_context |> open_;
+          octez_brassaia_context |> open_;
+          octez_duo_context_lib |> open_;
+        ]
+
+  let _octez_protocol_shell_context_tests =
+    tezt
+      ["test_proxy_context"]
+      ~path:"src/lib_protocol_environment/test_shell_context"
+      ~opam:"octez-shell-libs"
+      ~deps:
+        [
+          octez_context_ops;
+          alcotezt;
+          octez_test_helpers |> open_;
+          octez_base |> open_ ~m:"TzPervasives";
+          octez_protocol_environment |> open_;
+        ]
+
+  let _ppinclude =
+    private_exe
+      "ppinclude"
+      ~path:"src/lib_protocol_environment/ppinclude"
+      ~opam:"octez-libs"
+      ~bisect_ppx:No
+      ~deps:[compiler_libs_common]
+
+  let octez_sqlite =
+    octez_l2_lib
+      "sqlite"
+      ~internal_name:"octez_sqlite"
+      ~path:"src/lib_sqlite"
+      ~synopsis:"SQLite wrappers and helpers"
+      ~deps:
+        [
+          octez_error_monad |> open_ |> open_ ~m:"TzLwtreslib"
+          |> open_ ~m:"Error_monad";
+          caqti;
+          caqti_lwt;
+          caqti_lwt_unix;
+          caqti_sqlite;
+        ]
+      ~linkall:true
+      ~conflicts:[Conflicts.checkseum]
+
+  let octez_rpc_http =
+    octez_lib
+      "rpc-http"
+      ~internal_name:"tezos-rpc-http"
+      ~path:"src/lib_rpc_http"
+      ~synopsis:"Library of auto-documented RPCs (http server and client)"
+      ~deps:
+        [octez_base |> open_ ~m:"TzPervasives"; octez_rpc; resto_cohttp; uri]
+      ~modules:["RPC_client_errors"; "media_type"]
+
+  let octez_rpc_http_client =
+    let (PPX {preprocess; preprocessor_deps}) = ppx_profiler in
+    octez_lib
+      "rpc-http-client"
+      ~internal_name:"tezos-rpc-http-client"
+      ~path:"src/lib_rpc_http"
+      ~synopsis:"Library of auto-documented RPCs (http client)"
+      ~preprocess
+      ~preprocessor_deps
+      ~deps:
+        [
+          octez_base |> open_ ~m:"TzPervasives";
+          resto_cohttp_client;
+          octez_rpc;
+          octez_rpc_http |> open_;
+        ]
+      ~modules:["RPC_client"; "RPC_profiler"]
+
+  let octez_rpc_http_client_unix =
+    octez_lib
+      "rpc-http-client-unix"
+      ~internal_name:"tezos_rpc_http_client_unix"
+      ~path:"src/lib_rpc_http"
+      ~synopsis:"Unix implementation of the RPC client"
+      ~deps:
+        [
+          octez_stdlib_unix;
+          octez_base |> open_ ~m:"TzPervasives";
+          cohttp_lwt_unix;
+          resto_cohttp_client;
+          octez_rpc;
+          octez_rpc_http_client |> open_;
+        ]
+      ~modules:["RPC_client_unix"]
+
+  let octez_rpc_http_server =
+    octez_lib
+      "rpc-http-server"
+      ~internal_name:"tezos_rpc_http_server"
+      ~path:"src/lib_rpc_http"
+      ~synopsis:"Library of auto-documented RPCs (http server)"
+      ~deps:
+        [
+          octez_base |> open_ ~m:"TzPervasives";
+          octez_stdlib_unix |> open_;
+          cohttp_lwt_unix;
+          resto_cohttp_server;
+          resto_acl;
+          octez_rpc;
+          octez_rpc_http |> open_;
+        ]
+      ~modules:["RPC_server"; "RPC_middleware"]
+
+  let _octez_rpc_http_server_tests =
+    tezt
+      ["test_rpc_http"]
+      ~path:"src/lib_rpc_http/test"
+      ~opam:"octez-libs"
+      ~deps:
+        [
+          octez_base |> open_ ~m:"TzPervasives";
+          octez_base_unix;
+          octez_stdlib |> open_;
+          octez_stdlib_unix;
+          octez_test_helpers |> open_;
+          octez_base_test_helpers |> open_;
+          octez_rpc_http_server |> open_;
+          qcheck_alcotest;
+          alcotezt;
+        ]
+
+  let octez_p2p_services =
+    octez_lib
+      "tezos-p2p-services"
+      ~path:"src/lib_p2p_services"
+      ~synopsis:"Descriptions of RPCs exported by [tezos-p2p]"
+      ~deps:[octez_base |> open_ ~m:"TzPervasives"; octez_rpc]
+      ~linkall:true
+
+  let octez_workers =
+    octez_lib
+      "tezos-workers"
+      ~path:"src/lib_workers"
+      ~synopsis:"Worker library"
+      ~documentation:
+        Dune.[[S "package"; S "octez-libs"]; [S "mld_files"; S "tezos_workers"]]
+      ~deps:
+        [
+          octez_base |> open_ ~m:"TzPervasives" |> open_;
+          octez_stdlib_unix |> open_;
+        ]
+
+  let _octez_workers_tests =
+    tezt
+      ["mocked_worker"; "test_workers_unit"]
+      ~path:"src/lib_workers/test"
+      ~opam:"octez-libs"
+      ~deps:
+        [
+          octez_stdlib |> open_;
+          octez_stdlib_unix |> open_;
+          octez_base |> open_ |> open_ ~m:"TzPervasives"
+          |> open_ ~m:"Worker_types";
+          octez_workers |> open_;
+          octez_test_helpers |> open_;
+          octez_base_test_helpers |> open_;
+          alcotezt;
+        ]
+
+  let octez_shell_services =
+    octez_shell_lib
+      "shell-services"
+      ~internal_name:"tezos_shell_services"
+      ~path:"src/lib_shell_services"
+      ~synopsis:"Descriptions of RPCs exported by [tezos-shell]"
+      ~deps:
+        [
+          octez_base |> open_ ~m:"TzPervasives" |> open_;
+          octez_rpc;
+          octez_p2p_services |> open_;
+          octez_version |> open_;
+          octez_context_sigs;
+          octez_merkle_proof_encoding;
+          octez_dal_config |> open_;
+        ]
+      ~linkall:true
+
+  let _octez_shell_services_tests =
+    tezt
+      ["test_block_services"]
+      ~path:"src/lib_shell_services/test"
+      ~opam:"octez-shell-libs"
+      ~deps:
+        [
+          octez_base |> open_ ~m:"TzPervasives";
+          octez_shell_services |> open_;
+          octez_test_helpers;
+        ]
+
+  let octez_p2p =
+    octez_shell_lib
+      "p2p"
+      ~internal_name:"tezos_p2p"
+      ~path:"src/lib_p2p"
+      ~synopsis:"Library for a pool of P2P connections"
+      ~deps:
+        [
+          lwt_watcher;
+          lwt_canceler;
+          ringo;
+          aches;
+          octez_base |> open_ ~m:"TzPervasives";
+          octez_base_unix |> open_;
+          octez_stdlib_unix |> open_;
+          octez_stdlib |> open_;
+          octez_p2p_services |> open_;
+          octez_version;
+          prometheus;
+          octez_base_p2p_identity_file |> open_;
+        ]
+
+  let octez_p2p_test_common =
+    octez_shell_lib
+      "p2p_test_common"
+      ~internal_name:"tezos_p2p_test_common"
+      ~path:"src/lib_p2p/test/common"
+      ~deps:
+        [
+          tezt_lib |> open_ |> open_ ~m:"Base";
+          octez_base |> open_ ~m:"TzPervasives";
+          octez_base_unix |> open_;
+          octez_stdlib_unix |> open_;
+          octez_stdlib |> open_;
+          octez_p2p |> open_;
+          octez_p2p_services |> open_;
+        ]
+
+  let _octez_p2p_tezt =
+    tezt
+      [
+        "test_p2p_fd";
+        "test_p2p_socket";
+        "test_p2p_conn";
+        "test_p2p_node";
+        "test_p2p_pool";
+      ]
+      ~path:"src/lib_p2p/tezt"
+      ~opam:"octez-shell-libs"
+      ~deps:
+        [
+          octez_base |> open_ ~m:"TzPervasives";
+          octez_base_unix;
+          octez_stdlib_unix |> open_;
+          octez_stdlib |> open_;
+          octez_p2p |> open_;
+          octez_p2p_services |> open_;
+          octez_test_helpers |> open_;
+          octez_base_test_helpers |> open_;
+          octez_event_logging_test_helpers |> open_;
+          octez_p2p_test_common |> open_;
+        ]
+
+  let octez_client_base =
+    octez_shell_lib
+      "client-base"
+      ~internal_name:"tezos_client_base"
+      ~path:"src/lib_client_base"
+      ~synopsis:"Tezos: common helpers for `octez-client`"
+      ~deps:
+        [
+          octez_base |> open_ ~m:"TzPervasives";
+          octez_clic;
+          octez_rpc;
+          octez_shell_services |> open_;
+          octez_sapling;
+          uri;
+        ]
+      ~modules:[":standard"; "bip39_english"]
+      ~linkall:true
+      ~dune:
+        Dune.
+          [
+            targets_rule
+              ["bip39_english.ml"]
+              ~deps:
+                [
+                  [S ":exe"; S "gen/bip39_generator.exe"];
+                  S "gen/bip39_english.txt";
+                ]
+              ~action:[S "run"; S "%{exe}"; S "%{targets}"];
+          ]
+
+  let _octez_client_base_tests =
+    tezt
+      ["bip39_tests"; "pbkdf_tests"]
+      ~path:"src/lib_client_base/test"
+      ~opam:"octez-shell-libs"
+      ~with_macos_security_framework:true
+      ~deps:
+        [octez_rustzcash_deps; octez_base; octez_client_base |> open_; alcotezt]
+
+  let _bip39_generator =
+    private_exe
+      "bip39_generator"
+      ~path:"src/lib_client_base/gen"
+      ~opam:"octez-shell-libs"
+      ~bisect_ppx:No
+
+  let octez_openapi =
+    public_lib
+      "tezos-openapi"
+      ~path:"src/lib_openapi"
+      ~synopsis:
+        "Tezos: a library for querying RPCs and converting into the OpenAPI \
+         format"
+      ~deps:[ezjsonm; json_data_encoding; tezt_json_lib]
+
+  let _rpc_openapi =
+    private_exe
+      "rpc_openapi"
+      ~path:"src/bin_openapi"
+      ~opam:""
+      ~deps:[octez_openapi]
+
+  let octez_benchmark =
+    public_lib
+      "tezos-benchmark"
+      ~path:"src/lib_benchmark"
+      ~synopsis:
+        "Tezos: library for writing benchmarks and performing simple parameter \
+         inference"
+      ~foreign_stubs:
+        {
+          language = C;
+          flags = [S ":standard"];
+          include_dirs = [];
+          names = ["snoop_stubs"];
+        }
+      ~private_modules:["builtin_models"; "builtin_benchmarks"]
+      ~deps:
+        [
+          str;
+          octez_base |> open_ ~m:"TzPervasives";
+          octez_stdlib_unix |> open_;
+          octez_crypto;
+          octez_micheline;
+          octez_clic;
+          data_encoding;
+          prbnmcn_linalg;
+          prbnmcn_stats;
+          pringo;
+          pyml;
+          ocamlgraph;
+          opam_only "hashcons" V.True;
+        ]
+      ~inline_tests:ppx_expect
+      ~inline_tests_deps:[S "%{workspace_root}/.ocamlformat"]
+      ~inline_tests_libraries:[bls12_381_archive]
+      ~inline_tests_link_flags:["-cclib"; "-lblst"]
+        (* We disable tests for this package as they require Python, which is not
+             installed in the image of the opam jobs. *)
+      ~opam_with_test:Never
+
+  let octez_benchmark_examples =
+    public_lib
+      "tezos-benchmark-examples"
+      ~path:"src/lib_benchmark/example"
+      ~synopsis:"Tezos: examples for lib-benchmarks"
+      ~deps:
+        [
+          octez_base |> open_ ~m:"TzPervasives";
+          octez_stdlib_unix;
+          octez_crypto;
+          octez_benchmark;
+        ]
+
+  let _octez_benchmark_tests =
+    tezt
+      [
+        "test";
+        "test_sparse_vec";
+        "test_costlang";
+        "test_model";
+        "test_probe";
+        "test_measure";
+        "test_benchmark_helpers";
+      ]
+      ~path:"src/lib_benchmark/test"
+      ~opam:"tezos-benchmark-tests"
+      ~synopsis:"Tezos: tests for lib-benchmarks"
+      ~deps:
+        [
+          alcotezt;
+          octez_base |> open_ ~m:"TzPervasives";
+          octez_base_unix;
+          octez_stdlib_unix;
+          octez_micheline;
+          octez_crypto;
+          octez_benchmark;
+          octez_benchmark_examples;
+        ]
+
+  (* unused lib? *)
+  let octez_micheline_rewriting =
+    public_lib
+      "tezos-micheline-rewriting"
+      ~path:"src/lib_benchmark/lib_micheline_rewriting"
+      ~synopsis:"Tezos: library for rewriting Micheline expressions"
+      ~deps:
+        [
+          zarith;
+          octez_stdlib |> open_;
+          octez_crypto;
+          octez_error_monad |> open_;
+          octez_micheline |> open_;
+        ]
+
+  let octez_signer_services =
+    octez_shell_lib
+      "signer-services"
+      ~internal_name:"tezos_signer_services"
+      ~path:"src/lib_signer_services"
+      ~synopsis:"Tezos: descriptions of RPCs exported by `tezos-signer`"
+      ~deps:
+        [
+          octez_base |> open_ ~m:"TzPervasives";
+          octez_rpc;
+          octez_client_base |> open_;
+        ]
+      ~linkall:true
+
+  let octez_signer_backends =
+    octez_shell_lib
+      "signer-backends"
+      ~internal_name:"tezos_signer_backends"
+      ~path:"src/lib_signer_backends"
+      ~synopsis:"Tezos: remote-signature backends for `octez-client`"
+      ~deps:
+        [
+          octez_base |> open_ ~m:"TzPervasives";
+          octez_stdlib |> open_;
+          octez_client_base |> open_;
+          octez_rpc_http |> open_;
+          octez_rpc_http_client |> open_;
+          octez_signer_services |> open_;
+          octez_shell_services |> open_;
+          uri;
+        ]
+
+  let _octez_signer_backends_tests =
+    tezt
+      ["test_encrypted"]
+      ~path:"src/lib_signer_backends/test"
+      ~opam:"octez-shell-libs"
+      ~with_macos_security_framework:true
+      ~deps:
+        [
+          octez_rustzcash_deps;
+          octez_base;
+          octez_base_unix;
+          octez_stdlib |> open_;
+          octez_error_monad |> open_ |> open_ ~m:"TzLwtreslib";
+          octez_crypto;
+          octez_client_base |> open_;
+          octez_signer_backends |> open_;
+          alcotezt;
+          uri;
+        ]
+
+  let octez_signer_backends_unix =
+    octez_shell_lib
+      "signer-backends.unix"
+      ~internal_name:"tezos_signer_backends_unix"
+      ~path:"src/lib_signer_backends/unix"
+      ~deps:
+        [
+          ocplib_endian_bigstring;
+          fmt;
+          octez_base |> open_ ~m:"TzPervasives";
+          octez_base_unix;
+          octez_clic;
+          octez_stdlib_unix |> open_;
+          octez_stdlib |> open_;
+          octez_client_base |> open_;
+          octez_rpc_http |> open_;
+          octez_rpc_http_client |> open_;
+          octez_rpc_http_client_unix |> open_;
+          octez_signer_services |> open_;
+          octez_signer_backends |> open_;
+          octez_shell_services |> open_;
+          uri;
+          select
+            ~package:ledgerwallet_tezos
+            ~source_if_present:"ledger.available.ml"
+            ~source_if_absent:"ledger.none.ml"
+            ~target:"ledger.ml";
+        ]
+
+  let _octez_signer_backends_unix_tests =
+    tezt
+      ["test_crouching"]
+      ~path:"src/lib_signer_backends/unix/test"
+      ~opam:"octez-shell-libs"
+      ~with_macos_security_framework:true
+      ~deps:
+        [
+          octez_rustzcash_deps;
+          octez_error_monad |> open_;
+          octez_stdlib |> open_;
+          octez_crypto;
+          octez_client_base |> open_;
+          octez_signer_backends_unix |> open_;
+          alcotezt;
+        ]
+
+  let octez_client_commands =
+    octez_shell_lib
+      "client-commands"
+      ~internal_name:"tezos_client_commands"
+      ~path:"src/lib_client_commands"
+      ~synopsis:"Tezos: protocol agnostic commands for `octez-client`"
+      ~deps:
+        [
+          octez_base |> open_ ~m:"TzPervasives";
+          octez_rpc;
+          octez_clic;
+          octez_clic_unix |> open_;
+          octez_client_base |> open_;
+          octez_shell_services |> open_;
+          octez_p2p_services |> open_;
+          octez_stdlib_unix;
+          octez_base_unix |> open_;
+          octez_signer_backends;
+          data_encoding |> open_;
+          uri;
+        ]
+      ~linkall:true
+
+  let octez_mockup_registration =
+    octez_shell_lib
+      "mockup-registration"
+      ~internal_name:"tezos_mockup_registration"
+      ~path:"src/lib_mockup"
+      ~synopsis:"Tezos: protocol registration for the mockup mode"
+      ~deps:
+        [
+          octez_base |> open_ ~m:"TzPervasives";
+          octez_client_base;
+          octez_shell_services;
+          octez_protocol_environment;
+          uri;
+        ]
+      ~modules:["registration"; "registration_intf"; "mockup_args"]
+
+  let octez_mockup_proxy =
+    octez_shell_lib
+      "mockup-proxy"
+      ~internal_name:"tezos_mockup_proxy"
+      ~path:"src/lib_mockup_proxy"
+      ~synopsis:"Tezos: local RPCs"
+      ~deps:
+        [
+          octez_base |> open_ ~m:"TzPervasives";
+          octez_client_base;
+          octez_protocol_environment;
+          octez_rpc_http;
+          resto_cohttp_self_serving_client;
+          octez_rpc_http_client;
+          octez_shell_services;
+          uri;
+        ]
+
+  (* Depends on tezos_p2p to register the relevant RPCs. *)
+  let octez_mockup =
+    octez_shell_lib
+      "mockup"
+      ~internal_name:"tezos_mockup"
+      ~path:"src/lib_mockup"
+      ~synopsis:"Tezos: library of auto-documented RPCs (mockup mode)"
+      ~deps:
+        [
+          octez_base |> open_ ~m:"TzPervasives";
+          octez_base_unix;
+          octez_client_base;
+          octez_mockup_proxy;
+          resto_cohttp_self_serving_client;
+          octez_rpc;
+          octez_p2p_services;
+          octez_p2p;
+          octez_protocol_environment;
+          octez_stdlib_unix;
+          octez_rpc_http;
+          octez_rpc_http_client;
+          octez_mockup_registration |> open_;
+        ]
+      ~modules:
+        [
+          "files";
+          "local_services";
+          "persistence";
+          "persistence_intf";
+          "RPC_client";
+          "migration";
+        ]
+
+  let octez_mockup_commands =
+    octez_shell_lib
+      "mockup-commands"
+      ~internal_name:"tezos_mockup_commands"
+      ~path:"src/lib_mockup"
+      ~synopsis:"Tezos: library of auto-documented RPCs (commands)"
+      ~deps:
+        [
+          octez_base |> open_ ~m:"TzPervasives";
+          octez_clic;
+          octez_client_commands;
+          octez_client_base;
+          octez_mockup |> open_;
+          octez_mockup_registration |> open_;
+        ]
+      ~modules:["mockup_wallet"; "mockup_commands"]
+
+  let _octez_mockup_tests =
+    tezt
+      ["test_mockup_args"; "test_fuzzing_mockup_args"; "test_persistence"]
+      ~path:"src/lib_mockup/test"
+      ~opam:"octez-shell-libs"
+      ~with_macos_security_framework:true
+      ~deps:
+        [
+          octez_rustzcash_deps;
+          octez_base |> open_ ~m:"TzPervasives";
+          octez_base_test_helpers |> open_;
+          octez_test_helpers |> open_;
+          octez_rpc;
+          octez_mockup;
+          octez_mockup_registration;
+          octez_client_base;
+          qcheck_alcotest;
+          alcotezt;
+        ]
+
+  let octez_proxy =
+    octez_shell_lib
+      "proxy"
+      ~internal_name:"tezos_proxy"
+      ~path:"src/lib_proxy"
+      ~synopsis:"Tezos: proxy"
+      ~deps:
+        [
+          aches;
+          aches_lwt;
+          octez_base |> open_ ~m:"TzPervasives";
+          octez_clic;
+          octez_client_base;
+          octez_protocol_environment;
+          octez_rpc;
+          octez_shell_services;
+          uri;
+        ]
+
+  let octez_proxy_rpc =
+    octez_shell_lib
+      "proxy.rpc"
+      ~internal_name:"tezos_proxy_rpc"
+      ~path:"src/lib_proxy/rpc"
+      ~deps:
+        [
+          octez_base |> open_ ~m:"TzPervasives";
+          octez_client_base;
+          octez_mockup_proxy;
+          octez_rpc;
+          octez_proxy;
+          uri;
+        ]
+
+  let octez_proxy_test_helpers_shell_services =
+    private_lib
+      "tezos_proxy_test_helpers_shell_services"
+      ~path:"src/lib_proxy/test_helpers/shell_services"
+      ~opam:""
+      ~deps:
+        [
+          octez_base |> open_ ~m:"TzPervasives";
+          octez_shell_services;
+          octez_test_helpers |> open_;
+          qcheck_core;
+          octez_context_memory;
+          lwt_unix;
+          alcotezt;
+        ]
+      ~bisect_ppx:No
+      ~linkall:true
+      ~release_status:Released
+
+  let _octez_shell_service_test_helpers_tests =
+    tezt
+      ["test_block_services"]
+      ~path:"src/lib_proxy/test_helpers/shell_services/test"
+      ~opam:"octez-shell-libs"
+      ~deps:
+        [
+          octez_base |> open_ ~m:"TzPervasives";
+          octez_base_unix;
+          octez_test_helpers |> open_;
+          octez_shell_services;
+          octez_proxy_test_helpers_shell_services;
+          qcheck_alcotest;
+          alcotezt;
+        ]
+
+  let _octez_proxy_tests =
+    tezt
+      [
+        "test_proxy";
+        "test_fuzzing_proxy_getter";
+        "test_light";
+        "test_fuzzing_light";
+        "light_lib";
+      ]
+      ~path:"src/lib_proxy/test"
+      ~with_macos_security_framework:true
+      ~opam:"octez-shell-libs"
+      ~deps:
+        [
+          octez_rustzcash_deps;
+          octez_base |> open_ ~m:"TzPervasives";
+          octez_base_unix;
+          octez_stdlib_unix;
+          octez_proxy;
+          octez_base_test_helpers |> open_;
+          octez_test_helpers |> open_;
+          octez_proxy_test_helpers_shell_services;
+          qcheck_alcotest;
+          alcotezt;
+          uri;
+        ]
+
+  let octez_client_base_unix =
+    octez_shell_lib
+      "client-base-unix"
+      ~internal_name:"tezos_client_base_unix"
+      ~path:"src/lib_client_base_unix"
+      ~synopsis:
+        "Tezos: common helpers for `octez-client` (unix-specific fragment)"
+      ~deps:
+        [
+          octez_base |> open_ ~m:"TzPervasives";
+          octez_base_unix;
+          octez_clic;
+          octez_rpc;
+          octez_rpc_http |> open_;
+          octez_rpc_http_client_unix |> open_;
+          octez_shell_services |> open_;
+          octez_stdlib_unix |> open_;
+          octez_client_base |> open_;
+          octez_client_commands |> open_;
+          octez_mockup;
+          octez_mockup_registration;
+          octez_mockup_commands |> open_;
+          octez_proxy;
+          octez_proxy_rpc;
+          octez_signer_backends_unix;
+          octez_version_value;
+          lwt_exit;
+          uri;
+        ]
+      ~linkall:true
+
+  let _octez_client_base_unix_tests =
+    tezt
+      ["test_mockup_wallet"]
+      ~path:"src/lib_client_base_unix/test"
+      ~opam:"octez-shell-libs"
+      ~with_macos_security_framework:true
+      ~deps:
+        [
+          octez_rustzcash_deps;
+          octez_base |> open_ ~m:"TzPervasives";
+          octez_mockup_commands;
+          octez_client_base_unix;
+          octez_base_test_helpers |> open_;
+          alcotezt;
+        ]
+end
+
+let tezt = Base.tezt
 
 let tezt_performance_regression =
   public_lib
@@ -2404,54 +3827,13 @@ let tezt_tezos =
         tezt_performance_regression |> open_;
         uri;
         hex;
-        octez_crypto_dal;
-        octez_base;
-        octez_base_unix;
+        Base.octez_crypto_dal;
+        Base.octez_base;
+        Base.octez_base_unix;
         cohttp_lwt_unix;
       ]
     ~cram:true
     ~release_status:Released
-
-let octez_p2p_test_common =
-  octez_shell_lib
-    "p2p_test_common"
-    ~internal_name:"tezos_p2p_test_common"
-    ~path:"src/lib_p2p/test/common"
-    ~deps:
-      [
-        tezt_lib |> open_ |> open_ ~m:"Base";
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_base_unix |> open_;
-        octez_stdlib_unix |> open_;
-        octez_stdlib |> open_;
-        octez_p2p |> open_;
-        octez_p2p_services |> open_;
-      ]
-
-let _octez_p2p_tezt =
-  tezt
-    [
-      "test_p2p_fd";
-      "test_p2p_socket";
-      "test_p2p_conn";
-      "test_p2p_node";
-      "test_p2p_pool";
-    ]
-    ~path:"src/lib_p2p/tezt"
-    ~opam:"octez-shell-libs"
-    ~deps:
-      [
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_base_unix;
-        octez_stdlib_unix |> open_;
-        octez_stdlib |> open_;
-        octez_p2p |> open_;
-        octez_p2p_services |> open_;
-        octez_test_helpers |> open_;
-        octez_base_test_helpers |> open_;
-        octez_event_logging_test_helpers |> open_;
-        octez_p2p_test_common |> open_;
-      ]
 
 let _octez_p2p_tests =
   tests
@@ -2471,17 +3853,17 @@ let _octez_p2p_tests =
     ~locks:"/locks/p2p"
     ~deps:
       [
-        bls12_381_archive;
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_base_unix;
-        octez_stdlib_unix |> open_;
-        octez_stdlib |> open_;
-        octez_p2p |> open_;
-        octez_test_helpers |> open_;
-        octez_base_test_helpers |> open_;
-        octez_event_logging_test_helpers |> open_;
-        octez_p2p_test_common |> open_;
-        octez_p2p_services |> open_;
+        Base.bls12_381_archive;
+        Base.octez_base |> open_ ~m:"TzPervasives";
+        Base.octez_base_unix;
+        Base.octez_stdlib_unix |> open_;
+        Base.octez_stdlib |> open_;
+        Base.octez_p2p |> open_;
+        Base.octez_test_helpers |> open_;
+        Base.octez_base_test_helpers |> open_;
+        Base.octez_event_logging_test_helpers |> open_;
+        Base.octez_p2p_test_common |> open_;
+        Base.octez_p2p_services |> open_;
         tezt_tezos;
         tezt_lib;
         alcotezt;
@@ -2504,12 +3886,12 @@ let octez_gossipsub =
         ringo;
         aches;
         fmt;
-        octez_error_monad |> open_ |> open_ ~m:"TzLwtreslib";
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_base_unix |> open_;
-        octez_stdlib_unix |> open_;
-        octez_stdlib |> open_;
-        octez_version;
+        Base.octez_error_monad |> open_ |> open_ ~m:"TzLwtreslib";
+        Base.octez_base |> open_ ~m:"TzPervasives";
+        Base.octez_base_unix |> open_;
+        Base.octez_stdlib_unix |> open_;
+        Base.octez_stdlib |> open_;
+        Base.octez_version;
       ]
 
 let _octez_gossipsub_test =
@@ -2529,248 +3911,12 @@ let _octez_gossipsub_test =
     ~deps:
       [
         fmt;
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_base_unix;
+        Base.octez_base |> open_ ~m:"TzPervasives";
+        Base.octez_base_unix;
         octez_gossipsub |> open_;
         tezt_lib;
         qcheck_core;
-        octez_test_helpers |> open_;
-      ]
-
-let octez_wasmer =
-  octez_l2_lib
-    "wasmer"
-    ~internal_name:"tezos_wasmer"
-    ~path:"src/lib_wasmer"
-    ~synopsis:"Wasmer bindings for SCORU WASM"
-    ~deps:[ctypes; ctypes_foreign; lwt; lwt_unix]
-    ~dep_globs_rec:["../rust_deps/wasmer-3.3.0/*"]
-    ~preprocess:(pps ppx_deriving_show)
-    ~flags:(Flags.standard ~disable_warnings:[9; 27] ())
-    ~ctypes:
-      Ctypes.
-        {
-          external_library_name = "octez_rust_deps";
-          include_header = "wasmer.h";
-          extra_search_dir = "../rust_deps";
-          type_description = {instance = "Types"; functor_ = "Api_types_desc"};
-          function_description =
-            {instance = "Functions"; functor_ = "Api_funcs_desc"};
-          generated_types = "Api_types";
-          generated_entry_point = "Api";
-          c_flags = ["-Wno-incompatible-pointer-types"];
-          c_library_flags = [];
-          deps = ["../rust_deps/wasmer.h"; "../rust_deps/wasm.h"];
-        }
-
-let _octez_wasmer_test =
-  tezt
-    ["test_wasmer"]
-    ~path:"src/lib_wasmer/test"
-    ~opam:"octez-l2-libs"
-    ~deps:[octez_rust_deps; octez_wasmer; alcotezt]
-
-let octez_context_encoding =
-  octez_lib
-    "tezos-context.encoding"
-    ~path:"src/lib_context/encoding"
-    ~deps:
-      [
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_stdlib |> open_;
-        irmin;
-        irmin_pack;
-      ]
-    ~conflicts:[Conflicts.checkseum]
-
-let octez_context_brassaia_encoding =
-  octez_lib
-    "tezos-context-brassaia.encoding"
-    ~path:"src/lib_context_brassaia/encoding"
-    ~deps:
-      [
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_stdlib |> open_;
-        brassaia;
-        brassaia_pack;
-      ]
-    ~conflicts:[Conflicts.checkseum]
-
-let octez_context_helpers =
-  octez_lib
-    "tezos-context.helpers"
-    ~path:"src/lib_context/helpers"
-    ~deps:
-      [
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_stdlib |> open_;
-        octez_context_encoding;
-        octez_context_sigs;
-        octez_merkle_proof_encoding;
-        irmin;
-        irmin_pack;
-      ]
-    ~conflicts:[Conflicts.checkseum]
-
-let octez_context_brassaia_helpers =
-  octez_lib
-    "tezos-context-brassaia.helpers"
-    ~path:"src/lib_context_brassaia/helpers"
-    ~deps:
-      [
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_stdlib |> open_;
-        octez_context_brassaia_encoding;
-        octez_context_sigs;
-        octez_brassaia_merkle_proof_encoding;
-        brassaia;
-        brassaia_pack;
-      ]
-    ~conflicts:[Conflicts.checkseum]
-
-(* Should not be used directly in most cases, use context_ops abstraction instead *)
-let octez_context_memory =
-  octez_lib
-    "tezos-context.memory"
-    ~path:"src/lib_context/memory"
-    ~deps:
-      [
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_stdlib |> open_;
-        irmin_pack;
-        irmin_pack_mem;
-        brassaia_pack;
-        brassaia_pack_mem;
-        octez_context_sigs;
-        octez_context_encoding;
-        octez_context_helpers;
-      ]
-    ~conflicts:[Conflicts.checkseum]
-
-(* Should not be used directly in most cases, use context_ops abstraction instead *)
-let octez_context_brassaia_memory =
-  octez_lib
-    "tezos-context-brassaia.memory"
-    ~path:"src/lib_context_brassaia/memory"
-    ~deps:
-      [
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_stdlib |> open_;
-        brassaia_pack;
-        brassaia_pack_mem;
-        octez_context_sigs;
-        octez_context_brassaia_encoding;
-        octez_context_brassaia_helpers;
-      ]
-    ~conflicts:[Conflicts.checkseum]
-
-let octez_scoru_wasm =
-  octez_lib
-    "scoru-wasm"
-    ~internal_name:"tezos_scoru_wasm"
-    ~path:"src/lib_scoru_wasm"
-    ~deps:
-      [
-        octez_base |> open_ ~m:"TzPervasives";
-        tree_encoding;
-        lazy_containers;
-        octez_webassembly_interpreter;
-        octez_context_sigs;
-        octez_context_memory;
-        octez_lwt_result_stdlib;
-        data_encoding;
-      ]
-
-let octez_scoru_wasm_fast =
-  octez_l2_lib
-    "scoru-wasm-fast"
-    ~internal_name:"tezos_scoru_wasm_fast"
-    ~path:"src/lib_scoru_wasm/fast"
-    ~synopsis:"WASM functionality for SCORU Fast Execution"
-    ~deps:
-      [
-        octez_base |> open_ ~m:"TzPervasives";
-        tree_encoding;
-        octez_webassembly_interpreter;
-        lazy_containers;
-        octez_scoru_wasm;
-        octez_wasmer;
-      ]
-
-let octez_context_disk =
-  octez_lib
-    "tezos-context.disk"
-    ~path:"src/lib_context/disk"
-    ~deps:
-      [
-        octez_base |> open_ ~m:"TzPervasives";
-        bigstringaf;
-        fmt;
-        irmin;
-        irmin_pack;
-        irmin_pack_unix;
-        logs_fmt;
-        octez_stdlib_unix |> open_;
-        octez_stdlib |> open_;
-        octez_context_sigs;
-        octez_context_helpers;
-        octez_context_encoding;
-        octez_context_memory;
-      ]
-    ~conflicts:[Conflicts.checkseum]
-
-let _tree_encoding_tests =
-  tezt
-    ["test_proofs"; "test_encoding"]
-    ~path:"src/lib_tree_encoding/test"
-    ~opam:"tezos-tree-encoding-test"
-    ~synopsis:"Tests for the tree encoding library"
-    ~deps:
-      [
-        octez_base |> open_ ~m:"TzPervasives";
-        tree_encoding;
-        octez_base_unix;
-        octez_context_disk;
-        octez_base_test_helpers |> open_;
-        octez_test_helpers |> open_;
-        octez_webassembly_interpreter;
-        qcheck_alcotest;
-        alcotezt;
-      ]
-
-let _octez_context_tests =
-  tezt
-    ["test_context"; "test_merkle_proof"; "tezt_main"]
-    ~path:"src/lib_context/test"
-    ~opam:"octez-libs"
-    ~deps:
-      [
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_base_unix;
-        octez_context_sigs;
-        octez_context_disk;
-        octez_context_memory;
-        octez_context_encoding;
-        octez_stdlib_unix |> open_;
-        octez_test_helpers |> open_;
-        tezt_lib |> open_ |> open_ ~m:"Base";
-        qcheck_alcotest;
-        alcotezt;
-      ]
-
-let _octez_context_memory_tests =
-  tezt
-    ["test"]
-    ~path:"src/lib_context/memory/test"
-    ~opam:"octez-libs"
-    ~deps:
-      [
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_base_unix;
-        octez_context_disk;
-        octez_context_memory;
-        octez_stdlib_unix |> open_;
-        alcotezt;
+        Base.octez_test_helpers |> open_;
       ]
 
 let _irmin_tests =
@@ -2781,12 +3927,12 @@ let _irmin_tests =
     ~synopsis:"Tezos internal irmin tests"
     ~deps:
       [
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_base_unix;
-        irmin_test_helpers;
-        octez_context_disk;
-        octez_stdlib_unix |> open_;
-        octez_test_helpers |> open_;
+        Base.octez_base |> open_ ~m:"TzPervasives";
+        Base.octez_base_unix;
+        Base.irmin_test_helpers;
+        Base.octez_context_disk;
+        Base.octez_stdlib_unix |> open_;
+        Base.octez_test_helpers |> open_;
         tezt_lib |> open_ |> open_ ~m:"Base";
       ]
 
@@ -2798,29 +3944,12 @@ let _irmin_data_tests =
     ~synopsis:"Tezos internal irmin tests"
     ~deps:
       [
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_base_unix;
+        Base.octez_base |> open_ ~m:"TzPervasives";
+        Base.octez_base_unix;
         alcotezt;
-        irmin_test_helpers;
-        octez_stdlib_unix |> open_;
-        octez_test_helpers |> open_;
-        tezt_lib |> open_ |> open_ ~m:"Base";
-      ]
-
-let _brassaia_data_tests =
-  tezt
-    ["test"; "import"; "test_fixed_size_string_set"]
-    ~path:"brassaia/test/brassaia/data"
-    ~opam:"tezos_internal_brassaia_tests"
-    ~synopsis:"Tezos internal brassaia tests"
-    ~deps:
-      [
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_base_unix;
-        alcotezt;
-        brassaia_test_helpers;
-        octez_stdlib_unix |> open_;
-        octez_test_helpers |> open_;
+        Base.irmin_test_helpers;
+        Base.octez_stdlib_unix |> open_;
+        Base.octez_test_helpers |> open_;
         tezt_lib |> open_ |> open_ ~m:"Base";
       ]
 
@@ -2832,16 +3961,16 @@ let _irmin_generic_key_tests =
     ~synopsis:"Tezos internal irmin tests"
     ~deps:
       [
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_base_unix;
-        irmin_test_helpers;
-        irmin_mem;
+        Base.octez_base |> open_ ~m:"TzPervasives";
+        Base.octez_base_unix;
+        Base.irmin_test_helpers;
+        Base.irmin_mem;
         vector;
-        octez_stdlib_unix |> open_;
-        octez_test_helpers |> open_;
+        Base.octez_stdlib_unix |> open_;
+        Base.octez_test_helpers |> open_;
         tezt_lib |> open_ |> open_ ~m:"Base";
       ]
-    ~preprocess:(pps ppx_irmin_internal)
+    ~preprocess:(pps Base.ppx_irmin_internal)
 
 let _brassaia_generic_key_tests =
   tezt
@@ -2851,16 +3980,16 @@ let _brassaia_generic_key_tests =
     ~synopsis:"Tezos internal brassaia tests"
     ~deps:
       [
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_base_unix;
-        brassaia_test_helpers;
-        brassaia_mem;
+        Base.octez_base |> open_ ~m:"TzPervasives";
+        Base.octez_base_unix;
+        Base.brassaia_test_helpers;
+        Base.brassaia_mem;
         vector;
-        octez_stdlib_unix |> open_;
-        octez_test_helpers |> open_;
+        Base.octez_stdlib_unix |> open_;
+        Base.octez_test_helpers |> open_;
         tezt_lib |> open_ |> open_ ~m:"Base";
       ]
-    ~preprocess:(pps ppx_brassaia_internal)
+    ~preprocess:(pps Base.ppx_brassaia_internal)
 
 let _irmin_tests =
   tezt
@@ -2870,16 +3999,16 @@ let _irmin_tests =
     ~synopsis:"Tezos internal irmin tests"
     ~deps:
       [
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_base_unix;
-        irmin_test_helpers |> open_;
-        irmin_mem;
+        Base.octez_base |> open_ ~m:"TzPervasives";
+        Base.octez_base_unix;
+        Base.irmin_test_helpers |> open_;
+        Base.irmin_mem;
         alcotezt;
-        octez_stdlib_unix |> open_;
-        octez_test_helpers |> open_;
+        Base.octez_stdlib_unix |> open_;
+        Base.octez_test_helpers |> open_;
         tezt_lib |> open_ |> open_ ~m:"Base";
       ]
-    ~preprocess:(pps ppx_irmin_internal)
+    ~preprocess:(pps Base.ppx_irmin_internal)
 
 let _brassaia_tests =
   tezt
@@ -2889,16 +4018,16 @@ let _brassaia_tests =
     ~synopsis:"Tezos internal brassaia tests"
     ~deps:
       [
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_base_unix;
-        brassaia_test_helpers |> open_;
-        brassaia_mem;
+        Base.octez_base |> open_ ~m:"TzPervasives";
+        Base.octez_base_unix;
+        Base.brassaia_test_helpers |> open_;
+        Base.brassaia_mem;
         alcotezt;
-        octez_stdlib_unix |> open_;
-        octez_test_helpers |> open_;
+        Base.octez_stdlib_unix |> open_;
+        Base.octez_test_helpers |> open_;
         tezt_lib |> open_ |> open_ ~m:"Base";
       ]
-    ~preprocess:(pps ppx_brassaia_internal)
+    ~preprocess:(pps Base.ppx_brassaia_internal)
 
 let _irmin_mem_tests =
   tezt
@@ -2908,9 +4037,9 @@ let _irmin_mem_tests =
     ~synopsis:"Tezos internal irmin tests"
     ~deps:
       [
-        octez_context_memory;
-        irmin_test_helpers;
-        octez_test_helpers |> open_;
+        Base.octez_context_memory;
+        Base.irmin_test_helpers;
+        Base.octez_test_helpers |> open_;
         tezt_lib |> open_ |> open_ ~m:"Base";
       ]
 
@@ -2922,9 +4051,9 @@ let _brassaia_mem_tests =
     ~synopsis:"Tezos internal brassaia tests"
     ~deps:
       [
-        octez_context_brassaia_memory;
-        brassaia_test_helpers;
-        octez_test_helpers |> open_;
+        Base.octez_context_brassaia_memory;
+        Base.brassaia_test_helpers;
+        Base.octez_test_helpers |> open_;
         tezt_lib |> open_ |> open_ ~m:"Base";
       ]
 
@@ -2936,9 +4065,9 @@ let _irmin_tezos_tests =
     ~synopsis:"Tezos internal irmin tests"
     ~deps:
       [
-        irmin_test_helpers;
-        irmin_tezos;
-        octez_test_helpers |> open_;
+        Base.irmin_test_helpers;
+        Base.irmin_tezos;
+        Base.octez_test_helpers |> open_;
         tezt_lib |> open_ |> open_ ~m:"Base";
       ]
 
@@ -2950,9 +4079,9 @@ let _brassaia_tezos_tests =
     ~synopsis:"Tezos internal brassaia tests"
     ~deps:
       [
-        brassaia_test_helpers;
-        brassaia_tezos;
-        octez_test_helpers |> open_;
+        Base.brassaia_test_helpers;
+        Base.brassaia_tezos;
+        Base.octez_test_helpers |> open_;
         tezt_lib |> open_ |> open_ ~m:"Base";
       ]
 
@@ -2986,18 +4115,18 @@ let _irmin_pack_tests =
     ~synopsis:"Tezos internal irmin tests"
     ~deps:
       [
-        octez_context_memory;
-        irmin;
-        irmin_test_helpers |> open_;
-        irmin_pack;
-        irmin_pack_unix;
-        irmin_tezos;
-        octez_test_helpers |> open_;
+        Base.octez_context_memory;
+        Base.irmin;
+        Base.irmin_test_helpers |> open_;
+        Base.irmin_pack;
+        Base.irmin_pack_unix;
+        Base.irmin_tezos;
+        Base.octez_test_helpers |> open_;
         alcotezt;
         fpath;
         tezt_lib |> open_ |> open_ ~m:"Base";
       ]
-    ~preprocess:(pps ppx_irmin_internal)
+    ~preprocess:(pps Base.ppx_irmin_internal)
 
 let _brassaia_pack_tests =
   tezt
@@ -3029,308 +4158,18 @@ let _brassaia_pack_tests =
     ~synopsis:"Tezos internal brassaia tests"
     ~deps:
       [
-        octez_context_memory;
-        brassaia;
-        brassaia_test_helpers |> open_;
-        brassaia_pack;
-        brassaia_pack_unix;
-        brassaia_tezos;
-        octez_test_helpers |> open_;
+        Base.octez_context_memory;
+        Base.brassaia;
+        Base.brassaia_test_helpers |> open_;
+        Base.brassaia_pack;
+        Base.brassaia_pack_unix;
+        Base.brassaia_tezos;
+        Base.octez_test_helpers |> open_;
         alcotezt;
         fpath;
         tezt_lib |> open_ |> open_ ~m:"Base";
       ]
-    ~preprocess:(pps ppx_brassaia_internal)
-
-(* This binding assumes that librustzcash.a is installed in the system default
-   directories or in: $OPAM_SWITCH_PREFIX/lib
-
-   Tests are disabled in the .opam because the tests require zcash parameter files. *)
-let octez_sapling =
-  octez_lib
-    "tezos-sapling"
-    ~path:"src/lib_sapling"
-    ~deps:
-      [
-        conf_rust;
-        integers;
-        ctypes;
-        data_encoding;
-        octez_stdlib |> open_;
-        octez_crypto;
-        octez_error_monad |> open_ |> open_ ~m:"TzLwtreslib";
-        tezos_sapling_parameters;
-        octez_lwt_result_stdlib;
-      ]
-    ~dep_globs_rec:["../rustzcash_deps/*"]
-    ~foreign_stubs:
-      {
-        language = C;
-        flags = [S ":standard"];
-        include_dirs = ["../rustzcash_deps/include"];
-        names = ["rustzcash_ctypes_c_stubs"];
-      }
-    ~c_library_flags:["-lpthread"]
-    ~dune:
-      Dune.
-        [
-          [S "copy_files"; S "bindings/rustzcash_ctypes_bindings.ml"];
-          [
-            S "rule";
-            [
-              S "targets";
-              S "rustzcash_ctypes_stubs.ml";
-              S "rustzcash_ctypes_c_stubs.c";
-            ];
-            [S "deps"; [S ":gen"; S "./bindings/rustzcash_ctypes_gen.exe"]];
-            [S "action"; run "%{gen}" ["%{targets}"]];
-          ];
-        ]
-
-let _octez_sapling_tests =
-  tezt
-    [
-      "test_rustzcash";
-      "test_keys";
-      "test_merkle";
-      "test_roots";
-      "test_sapling";
-      "keys";
-      "example";
-    ]
-    ~path:"src/lib_sapling/test"
-    ~with_macos_security_framework:true
-    ~opam:"octez-libs"
-    ~dep_files:["vectors.csv"; "vectors-zip32.csv"]
-    ~deps:
-      [
-        octez_rustzcash_deps;
-        octez_sapling |> open_;
-        octez_crypto;
-        str;
-        octez_base;
-        octez_base_unix;
-        octez_stdlib |> open_;
-        octez_stdlib_unix;
-        data_encoding |> open_;
-        octez_base_test_helpers |> open_;
-        alcotezt;
-      ]
-    ~dune_with_test:Never
-
-let _octez_sapling_ctypes_gen =
-  private_exes
-    ["rustzcash_ctypes_gen"]
-    ~path:"src/lib_sapling/bindings"
-    ~opam:"octez-libs"
-    ~bisect_ppx:No
-    ~deps:[ctypes_stubs; ctypes]
-    ~modules:["rustzcash_ctypes_gen"; "rustzcash_ctypes_bindings"]
-
-let tezos_protocol_environment_sigs_internals =
-  octez_proto_lib
-    "protocol-environment.sigs-internals"
-    ~internal_name:"tezos_protocol_environment_sigs_internals"
-    ~path:"src/lib_protocol_environment/sigs-internals"
-
-let tezos_protocol_environment_sigs =
-  octez_proto_lib
-    "protocol-environment.sigs"
-    ~internal_name:"tezos_protocol_environment_sigs"
-    ~path:"src/lib_protocol_environment/sigs"
-    ~deps:[tezos_protocol_environment_sigs_internals]
-    ~flags:(Flags.standard ~nopervasives:true ~nostdlib:true ())
-    ~dune:
-      (let gen n =
-         Dune.(
-           targets_rule
-             [sf "v%d.ml" n]
-             ~deps:
-               [
-                 Dune.(S (sf "v%d.in.ml" n));
-                 Dune.(H [[S "glob_files"; S (sf "v%n/*.mli" n)]]);
-               ]
-             ~mode:Promote
-             ~action:
-               [
-                 S "with-stdout-to";
-                 S "%{targets}";
-                 [
-                   S "run";
-                   S "%{dep:../ppinclude/ppinclude.exe}";
-                   S (sf "v%d.in.ml" n);
-                 ];
-               ])
-       in
-       let latest_environment_number = 14 in
-       List.init (latest_environment_number + 1) gen |> Dune.of_list)
-
-let octez_protocol_environment_structs =
-  octez_proto_lib
-    "protocol-environment.structs"
-    ~internal_name:"tezos_protocol_environment_structs"
-    ~path:"src/lib_protocol_environment/structs"
-    ~deps:
-      [
-        octez_stdlib;
-        octez_crypto;
-        octez_lwt_result_stdlib;
-        octez_scoru_wasm;
-        data_encoding;
-        bls12_381;
-        octez_plonk |> open_;
-      ]
-
-let octez_protocol_environment =
-  let (PPX {preprocess; preprocessor_deps}) = ppx_profiler in
-  octez_proto_lib
-    "protocol-environment"
-    ~internal_name:"tezos_protocol_environment"
-    ~path:"src/lib_protocol_environment"
-    ~documentation:[Dune.[S "package"; S "octez-proto-libs"]]
-    ~preprocess
-    ~preprocessor_deps
-    ~deps:
-      [
-        zarith;
-        bls12_381;
-        octez_plonk |> open_;
-        octez_crypto_dal;
-        vdf;
-        aches;
-        aches_lwt;
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_sapling;
-        tezos_protocol_environment_sigs;
-        octez_protocol_environment_structs;
-        octez_micheline |> open_;
-        octez_context_memory;
-        octez_context_brassaia_memory;
-        octez_scoru_wasm;
-        octez_event_logging;
-      ]
-
-let _octez_protocol_environment_tests =
-  tezt
-    [
-      "test_mem_context";
-      "test_mem_context_array_theory";
-      "test_mem_context_common";
-      "test_cache";
-      "test_data_encoding";
-    ]
-    ~path:"src/lib_protocol_environment/test"
-    ~opam:"octez-proto-libs"
-    ~deps:
-      [
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_base_unix;
-        octez_protocol_environment |> open_;
-        alcotezt;
-        octez_test_helpers |> open_;
-        qcheck_alcotest;
-        lwt_unix;
-      ]
-
-let octez_context_ops =
-  let octez_context_brassaia_disk =
-    octez_lib
-      "tezos-context-brassaia.disk"
-      ~path:"src/lib_context_brassaia/disk"
-      ~deps:
-        [
-          octez_base |> open_ ~m:"TzPervasives";
-          bigstringaf;
-          fmt;
-          brassaia;
-          brassaia_pack;
-          brassaia_pack_unix;
-          logs_fmt;
-          octez_stdlib_unix |> open_;
-          octez_stdlib |> open_;
-          octez_context_sigs;
-          octez_context_brassaia_helpers;
-          octez_context_brassaia_encoding;
-          octez_context_brassaia_memory |> open_;
-        ]
-      ~conflicts:[Conflicts.checkseum]
-  in
-  let octez_context_brassaia =
-    (* Should not be used directly in most cases, use context_ops abstraction instead *)
-    octez_lib
-      "tezos-context-brassaia"
-      ~path:"src/lib_context_brassaia"
-      ~synopsis:"On-disk context abstraction for [octez-node] (brassaia)"
-      ~deps:[octez_context_brassaia_disk; octez_context_brassaia_memory]
-  in
-  let octez_brassaia_context =
-    octez_shell_lib
-      "brassaia-context"
-      ~internal_name:"tezos_brassaia_context"
-      ~path:"src/lib_protocol_environment/brassaia_context"
-      ~deps:
-        [
-          octez_base |> open_ ~m:"TzPervasives";
-          octez_protocol_environment;
-          octez_context_brassaia;
-        ]
-  in
-  let octez_context =
-    octez_lib
-      "tezos-context"
-      ~path:"src/lib_context"
-      ~synopsis:"On-disk context abstraction for [octez-node]"
-      ~deps:[octez_context_disk; octez_context_memory]
-  in
-  (* in general this library should not be used directly, context_ops should be
-     used instead *)
-  let octez_shell_context =
-    octez_shell_lib
-      "shell-context"
-      ~internal_name:"tezos_shell_context"
-      ~path:"src/lib_protocol_environment/shell_context"
-      ~deps:
-        [
-          octez_base |> open_ ~m:"TzPervasives";
-          octez_protocol_environment;
-          octez_context;
-        ]
-  in
-  let octez_duo_context_lib =
-    let (PPX {preprocess; preprocessor_deps}) = ppx_profiler in
-    octez_shell_lib
-      "duo-context-lib"
-      ~internal_name:"tezos_duo_context_lib"
-      ~path:"src/lib_protocol_environment/duo_context_lib"
-      ~preprocess
-      ~preprocessor_deps
-      ~deps:
-        [
-          octez_base |> open_ ~m:"TzPervasives";
-          octez_protocol_environment;
-          octez_context_brassaia;
-          octez_context;
-        ]
-  in
-  let (PPX {preprocess; preprocessor_deps}) = ppx_profiler in
-  octez_shell_lib
-    "context-ops"
-    ~internal_name:"tezos_context_ops"
-    ~path:"src/lib_protocol_environment/context_ops"
-    ~synopsis:"Backend-agnostic operations on contexts"
-    ~preprocess
-    ~preprocessor_deps
-    ~deps:
-      [
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_error_monad |> open_;
-        octez_protocol_environment;
-        octez_context |> open_;
-        octez_context_brassaia |> open_;
-        octez_shell_context |> open_;
-        octez_brassaia_context |> open_;
-        octez_duo_context_lib |> open_;
-      ]
+    ~preprocess:(pps Base.ppx_brassaia_internal)
 
 let _brassaia_tests =
   tezt
@@ -3340,27 +4179,13 @@ let _brassaia_tests =
     ~synopsis:"Tezos internal brassaia tests"
     ~deps:
       [
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_base_unix;
-        brassaia_test_helpers;
-        octez_context_ops;
-        octez_stdlib_unix |> open_;
-        octez_test_helpers |> open_;
+        Base.octez_base |> open_ ~m:"TzPervasives";
+        Base.octez_base_unix;
+        Base.brassaia_test_helpers;
+        Base.octez_context_ops;
+        Base.octez_stdlib_unix |> open_;
+        Base.octez_test_helpers |> open_;
         tezt_lib |> open_ |> open_ ~m:"Base";
-      ]
-
-let _octez_protocol_shell_context_tests =
-  tezt
-    ["test_proxy_context"]
-    ~path:"src/lib_protocol_environment/test_shell_context"
-    ~opam:"octez-shell-libs"
-    ~deps:
-      [
-        octez_context_ops;
-        alcotezt;
-        octez_test_helpers |> open_;
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_protocol_environment |> open_;
       ]
 
 let octez_protocol_compiler_registerer =
@@ -3369,7 +4194,10 @@ let octez_protocol_compiler_registerer =
     ~path:"src/lib_protocol_compiler/registerer"
     ~internal_name:"tezos_protocol_registerer"
     ~deps:
-      [octez_base |> open_ ~m:"TzPervasives"; tezos_protocol_environment_sigs]
+      [
+        Base.octez_base |> open_ ~m:"TzPervasives";
+        Base.tezos_protocol_environment_sigs;
+      ]
     ~flags:(Flags.standard ~opaque:true ())
 
 let octez_protocol_compiler_alternative_hashes =
@@ -3377,7 +4205,7 @@ let octez_protocol_compiler_alternative_hashes =
     "octez-protocol-compiler.alternative-hashes"
     ~path:"src/lib_protocol_compiler/hashes"
     ~internal_name:"octez_protocol_alternative_hashes"
-    ~deps:[octez_base |> open_ ~m:"TzPervasives"]
+    ~deps:[Base.octez_base |> open_ ~m:"TzPervasives"]
 
 let octez_protocol_compiler_compat =
   public_lib
@@ -3428,7 +4256,7 @@ let _octez_protocol_compiler_cmis_of_cma =
     "cmis_of_cma"
     ~path:"src/lib_protocol_compiler/bin"
     ~opam:"octez-protocol-compiler"
-    ~deps:[bls12_381_archive; octez_protocol_compiler_compat]
+    ~deps:[Base.bls12_381_archive; octez_protocol_compiler_compat]
     ~modules:["cmis_of_cma"]
 
 let octez_protocol_compiler_lib =
@@ -3438,17 +4266,17 @@ let octez_protocol_compiler_lib =
     ~synopsis:"Tezos: economic-protocol compiler"
     ~deps:
       [
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_base_unix |> open_;
-        tezos_protocol_environment_sigs;
-        octez_stdlib_unix |> open_;
+        Base.octez_base |> open_ ~m:"TzPervasives";
+        Base.octez_base_unix |> open_;
+        Base.tezos_protocol_environment_sigs;
+        Base.octez_stdlib_unix |> open_;
         octez_protocol_compiler_compat |> open_;
         octez_protocol_compiler_alternative_hashes |> open_;
         lwt_unix;
         ocplib_ocamlres;
         unix;
       ]
-    ~opam_only_deps:[octez_protocol_environment]
+    ~opam_only_deps:[Base.octez_protocol_environment]
     ~modules:
       [
         "Embedded_cmis_env";
@@ -3529,7 +4357,7 @@ let octez_protocol_compiler_native =
     ~path:"src/lib_protocol_compiler"
     ~deps:
       [
-        octez_base |> open_ ~m:"TzPervasives";
+        Base.octez_base |> open_ ~m:"TzPervasives";
         octez_protocol_compiler_lib |> open_;
         octez_protocol_compiler_compat |> open_;
         compiler_libs_optcomp;
@@ -3552,21 +4380,21 @@ let octez_protocol_updater =
     ~synopsis:"Economic-protocol dynamic loading for `octez-node`"
     ~deps:
       [
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_stdlib_unix |> open_;
-        octez_micheline |> open_;
-        octez_shell_services |> open_;
-        octez_protocol_environment;
+        Base.octez_base |> open_ ~m:"TzPervasives";
+        Base.octez_stdlib_unix |> open_;
+        Base.octez_micheline |> open_;
+        Base.octez_shell_services |> open_;
+        Base.octez_protocol_environment;
         octez_protocol_compiler_alternative_hashes;
         octez_protocol_compiler_registerer;
         octez_protocol_compiler_native;
-        octez_context_ops |> open_;
+        Base.octez_context_ops |> open_;
         lwt_exit;
         dynlink;
       ]
 
 let octez_validation =
-  let (PPX {preprocess; preprocessor_deps}) = ppx_profiler in
+  let (PPX {preprocess; preprocessor_deps}) = Base.ppx_profiler in
   octez_shell_lib
     "validation"
     ~internal_name:"tezos_validation"
@@ -3577,14 +4405,14 @@ let octez_validation =
     ~preprocessor_deps
     ~deps:
       [
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_crypto |> open_;
-        octez_rpc;
-        octez_context_ops |> open_;
-        octez_shell_services |> open_;
+        Base.octez_base |> open_ ~m:"TzPervasives";
+        Base.octez_crypto |> open_;
+        Base.octez_rpc;
+        Base.octez_context_ops |> open_;
+        Base.octez_shell_services |> open_;
         octez_protocol_updater |> open_;
-        octez_stdlib_unix |> open_;
-        octez_version_value;
+        Base.octez_stdlib_unix |> open_;
+        Base.octez_version_value;
       ]
 
 let octez_store_shared =
@@ -3594,10 +4422,10 @@ let octez_store_shared =
     ~path:"src/lib_store/shared"
     ~deps:
       [
-        octez_stdlib_unix |> open_;
-        octez_base |> open_ |> open_ ~m:"TzPervasives";
-        octez_crypto |> open_;
-        octez_shell_services |> open_;
+        Base.octez_stdlib_unix |> open_;
+        Base.octez_base |> open_ |> open_ ~m:"TzPervasives";
+        Base.octez_crypto |> open_;
+        Base.octez_shell_services |> open_;
         aches;
         aches_lwt;
         octez_validation |> open_;
@@ -3613,7 +4441,7 @@ let octez_store_shared =
       ]
 
 let octez_store_unix =
-  let (PPX {preprocess; preprocessor_deps}) = ppx_profiler in
+  let (PPX {preprocess; preprocessor_deps}) = Base.ppx_profiler in
   octez_shell_lib
     "store.unix"
     ~internal_name:"tezos_store_unix"
@@ -3622,18 +4450,18 @@ let octez_store_unix =
     ~preprocessor_deps
     ~deps:
       [
-        octez_shell_services |> open_;
-        octez_base |> open_ |> open_ ~m:"TzPervasives";
-        octez_version;
+        Base.octez_shell_services |> open_;
+        Base.octez_base |> open_ |> open_ ~m:"TzPervasives";
+        Base.octez_version;
         index;
         octez_store_shared |> open_;
-        octez_protocol_environment |> open_;
-        octez_context_ops |> open_;
+        Base.octez_protocol_environment |> open_;
+        Base.octez_context_ops |> open_;
         octez_validation |> open_;
         octez_protocol_updater |> open_;
-        octez_stdlib_unix |> open_;
-        octez_stdlib |> open_;
-        octez_crypto |> open_;
+        Base.octez_stdlib_unix |> open_;
+        Base.octez_stdlib |> open_;
+        Base.octez_crypto |> open_;
         lwt_watcher;
         aches;
         aches_lwt;
@@ -3663,13 +4491,13 @@ let octez_store_unix_reconstruction =
     ~path:"src/lib_store/unix"
     ~deps:
       [
-        octez_base |> open_ |> open_ ~m:"TzPervasives";
-        octez_stdlib_unix |> open_;
-        octez_crypto |> open_;
-        octez_shell_services |> open_;
+        Base.octez_base |> open_ |> open_ ~m:"TzPervasives";
+        Base.octez_stdlib_unix |> open_;
+        Base.octez_crypto |> open_;
+        Base.octez_shell_services |> open_;
         octez_protocol_updater |> open_;
         octez_validation |> open_;
-        octez_context_ops |> open_;
+        Base.octez_context_ops |> open_;
         octez_store_shared |> open_;
         octez_store_unix |> open_;
       ]
@@ -3682,11 +4510,11 @@ let octez_store_unix_snapshots =
     ~path:"src/lib_store/unix"
     ~deps:
       [
-        octez_base |> open_ |> open_ ~m:"TzPervasives";
-        octez_stdlib_unix |> open_;
-        octez_crypto |> open_;
-        octez_shell_services |> open_;
-        octez_context_ops |> open_;
+        Base.octez_base |> open_ |> open_ ~m:"TzPervasives";
+        Base.octez_stdlib_unix |> open_;
+        Base.octez_crypto |> open_;
+        Base.octez_shell_services |> open_;
+        Base.octez_context_ops |> open_;
         octez_validation |> open_;
         octez_store_shared |> open_;
         octez_store_unix |> open_;
@@ -3701,13 +4529,13 @@ let octez_store =
     ~synopsis:"Store for `octez-node`"
     ~deps:
       [
-        octez_base |> open_ |> open_ ~m:"TzPervasives";
-        octez_crypto |> open_;
-        octez_rpc;
+        Base.octez_base |> open_ |> open_ ~m:"TzPervasives";
+        Base.octez_crypto |> open_;
+        Base.octez_rpc;
         lwt_watcher;
-        octez_shell_services |> open_;
+        Base.octez_shell_services |> open_;
         octez_validation |> open_;
-        octez_context_ops |> open_;
+        Base.octez_context_ops |> open_;
         octez_store_shared |> open_;
       ]
     ~virtual_modules:["store"]
@@ -3727,19 +4555,19 @@ let _octez_store_mocked =
     ~path:"src/lib_store/mocked"
     ~deps:
       [
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_crypto |> open_;
-        octez_shell_services |> open_;
-        octez_context_ops |> open_;
+        Base.octez_base |> open_ ~m:"TzPervasives";
+        Base.octez_crypto |> open_;
+        Base.octez_shell_services |> open_;
+        Base.octez_context_ops |> open_;
         octez_validation |> open_;
-        octez_protocol_environment;
+        Base.octez_protocol_environment;
         octez_store_shared |> open_;
       ]
     ~private_modules:["block_store"; "protocol_store"; "stored_data"]
     ~implements:octez_store
 
 let octez_requester =
-  let (PPX {preprocess; preprocessor_deps}) = ppx_profiler in
+  let (PPX {preprocess; preprocessor_deps}) = Base.ppx_profiler in
   octez_shell_lib
     "requester"
     ~internal_name:"tezos_requester"
@@ -3748,9 +4576,9 @@ let octez_requester =
     ~preprocessor_deps
     ~deps:
       [
-        octez_shell_services |> open_;
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_stdlib_unix |> open_;
+        Base.octez_shell_services |> open_;
+        Base.octez_base |> open_ ~m:"TzPervasives";
+        Base.octez_stdlib_unix |> open_;
         lwt_watcher;
       ]
 
@@ -3762,19 +4590,19 @@ let octez_requester_tests =
     ~synopsis:"Requester tests"
     ~deps:
       [
-        octez_shell_services |> open_;
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_base_unix;
-        octez_test_helpers |> open_;
-        octez_base_test_helpers |> open_;
-        octez_stdlib |> open_;
-        octez_stdlib_unix;
+        Base.octez_shell_services |> open_;
+        Base.octez_base |> open_ ~m:"TzPervasives";
+        Base.octez_base_unix;
+        Base.octez_test_helpers |> open_;
+        Base.octez_base_test_helpers |> open_;
+        Base.octez_stdlib |> open_;
+        Base.octez_stdlib_unix;
         octez_requester |> open_;
         qcheck_tezt;
       ]
 
 let octez_shell =
-  let (PPX {preprocess; preprocessor_deps}) = ppx_profiler in
+  let (PPX {preprocess; preprocessor_deps}) = Base.ppx_profiler in
   octez_shell_lib
     "shell"
     ~internal_name:"tezos_shell"
@@ -3785,7 +4613,7 @@ let octez_shell =
       Dune.
         [[S "package"; S "octez-shell-libs"]; [S "mld_files"; S "octez_shell"]]
     ~inline_tests:ppx_expect
-    ~inline_tests_libraries:[octez_rustzcash_deps; bls12_381_archive]
+    ~inline_tests_libraries:[Base.octez_rustzcash_deps; Base.bls12_381_archive]
     ~inline_tests_link_flags:
       ["-cclib"; "-lblst"; "-cclib"; "-loctez_rustzcash_deps"]
     ~preprocess
@@ -3795,612 +4623,25 @@ let octez_shell =
         lwt_watcher;
         lwt_canceler;
         prometheus;
-        octez_base |> open_ ~m:"TzPervasives" |> open_;
-        octez_base_unix |> open_;
-        octez_rpc;
+        Base.octez_base |> open_ ~m:"TzPervasives" |> open_;
+        Base.octez_base_unix |> open_;
+        Base.octez_rpc;
         octez_store |> open_;
         octez_store_shared |> open_;
-        octez_protocol_environment |> open_;
-        octez_context_ops |> open_;
-        octez_p2p |> open_;
-        octez_stdlib_unix |> open_;
-        octez_shell_services |> open_;
-        octez_p2p_services |> open_;
+        Base.octez_protocol_environment |> open_;
+        Base.octez_context_ops |> open_;
+        Base.octez_p2p |> open_;
+        Base.octez_stdlib_unix |> open_;
+        Base.octez_shell_services |> open_;
+        Base.octez_p2p_services |> open_;
         octez_protocol_compiler_alternative_hashes;
         octez_protocol_updater |> open_;
         octez_requester |> open_;
-        octez_workers |> open_;
+        Base.octez_workers |> open_;
         octez_validation |> open_;
-        octez_version |> open_;
-        octez_dal_config |> open_;
+        Base.octez_version |> open_;
+        Base.octez_dal_config |> open_;
         lwt_exit;
-      ]
-
-let octez_rpc_http =
-  octez_lib
-    "rpc-http"
-    ~internal_name:"tezos-rpc-http"
-    ~path:"src/lib_rpc_http"
-    ~synopsis:"Library of auto-documented RPCs (http server and client)"
-    ~deps:[octez_base |> open_ ~m:"TzPervasives"; octez_rpc; resto_cohttp; uri]
-    ~modules:["RPC_client_errors"; "media_type"]
-
-let octez_rpc_http_client =
-  let (PPX {preprocess; preprocessor_deps}) = ppx_profiler in
-  octez_lib
-    "rpc-http-client"
-    ~internal_name:"tezos-rpc-http-client"
-    ~path:"src/lib_rpc_http"
-    ~synopsis:"Library of auto-documented RPCs (http client)"
-    ~preprocess
-    ~preprocessor_deps
-    ~deps:
-      [
-        octez_base |> open_ ~m:"TzPervasives";
-        resto_cohttp_client;
-        octez_rpc;
-        octez_rpc_http |> open_;
-      ]
-    ~modules:["RPC_client"; "RPC_profiler"]
-
-let octez_rpc_http_client_unix =
-  octez_lib
-    "rpc-http-client-unix"
-    ~internal_name:"tezos_rpc_http_client_unix"
-    ~path:"src/lib_rpc_http"
-    ~synopsis:"Unix implementation of the RPC client"
-    ~deps:
-      [
-        octez_stdlib_unix;
-        octez_base |> open_ ~m:"TzPervasives";
-        cohttp_lwt_unix;
-        resto_cohttp_client;
-        octez_rpc;
-        octez_rpc_http_client |> open_;
-      ]
-    ~modules:["RPC_client_unix"]
-
-let octez_rpc_http_server =
-  octez_lib
-    "rpc-http-server"
-    ~internal_name:"tezos_rpc_http_server"
-    ~path:"src/lib_rpc_http"
-    ~synopsis:"Library of auto-documented RPCs (http server)"
-    ~deps:
-      [
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_stdlib_unix |> open_;
-        cohttp_lwt_unix;
-        resto_cohttp_server;
-        resto_acl;
-        octez_rpc;
-        octez_rpc_http |> open_;
-      ]
-    ~modules:["RPC_server"; "RPC_middleware"]
-
-let _octez_rpc_http_server_tests =
-  tezt
-    ["test_rpc_http"]
-    ~path:"src/lib_rpc_http/test"
-    ~opam:"octez-libs"
-    ~deps:
-      [
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_base_unix;
-        octez_stdlib |> open_;
-        octez_stdlib_unix;
-        octez_test_helpers |> open_;
-        octez_base_test_helpers |> open_;
-        octez_rpc_http_server |> open_;
-        qcheck_alcotest;
-        alcotezt;
-      ]
-
-let octez_client_base =
-  octez_shell_lib
-    "client-base"
-    ~internal_name:"tezos_client_base"
-    ~path:"src/lib_client_base"
-    ~synopsis:"Tezos: common helpers for `octez-client`"
-    ~deps:
-      [
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_clic;
-        octez_rpc;
-        octez_shell_services |> open_;
-        octez_sapling;
-        uri;
-      ]
-    ~modules:[":standard"; "bip39_english"]
-    ~linkall:true
-    ~dune:
-      Dune.
-        [
-          targets_rule
-            ["bip39_english.ml"]
-            ~deps:
-              [
-                [S ":exe"; S "gen/bip39_generator.exe"];
-                S "gen/bip39_english.txt";
-              ]
-            ~action:[S "run"; S "%{exe}"; S "%{targets}"];
-        ]
-
-let _octez_client_base_tests =
-  tezt
-    ["bip39_tests"; "pbkdf_tests"]
-    ~path:"src/lib_client_base/test"
-    ~opam:"octez-shell-libs"
-    ~with_macos_security_framework:true
-    ~deps:
-      [octez_rustzcash_deps; octez_base; octez_client_base |> open_; alcotezt]
-
-let _bip39_generator =
-  private_exe
-    "bip39_generator"
-    ~path:"src/lib_client_base/gen"
-    ~opam:"octez-shell-libs"
-    ~bisect_ppx:No
-
-let octez_signer_services =
-  octez_shell_lib
-    "signer-services"
-    ~internal_name:"tezos_signer_services"
-    ~path:"src/lib_signer_services"
-    ~synopsis:"Tezos: descriptions of RPCs exported by `tezos-signer`"
-    ~deps:
-      [
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_rpc;
-        octez_client_base |> open_;
-      ]
-    ~linkall:true
-
-let octez_signer_backends =
-  octez_shell_lib
-    "signer-backends"
-    ~internal_name:"tezos_signer_backends"
-    ~path:"src/lib_signer_backends"
-    ~synopsis:"Tezos: remote-signature backends for `octez-client`"
-    ~deps:
-      [
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_stdlib |> open_;
-        octez_client_base |> open_;
-        octez_rpc_http |> open_;
-        octez_rpc_http_client |> open_;
-        octez_signer_services |> open_;
-        octez_shell_services |> open_;
-        uri;
-      ]
-
-let _octez_signer_backends_tests =
-  tezt
-    ["test_encrypted"]
-    ~path:"src/lib_signer_backends/test"
-    ~opam:"octez-shell-libs"
-    ~with_macos_security_framework:true
-    ~deps:
-      [
-        octez_rustzcash_deps;
-        octez_base;
-        octez_base_unix;
-        octez_stdlib |> open_;
-        octez_error_monad |> open_ |> open_ ~m:"TzLwtreslib";
-        octez_crypto;
-        octez_client_base |> open_;
-        octez_signer_backends |> open_;
-        alcotezt;
-        uri;
-      ]
-
-let octez_signer_backends_unix =
-  octez_shell_lib
-    "signer-backends.unix"
-    ~internal_name:"tezos_signer_backends_unix"
-    ~path:"src/lib_signer_backends/unix"
-    ~deps:
-      [
-        ocplib_endian_bigstring;
-        fmt;
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_base_unix;
-        octez_clic;
-        octez_stdlib_unix |> open_;
-        octez_stdlib |> open_;
-        octez_client_base |> open_;
-        octez_rpc_http |> open_;
-        octez_rpc_http_client |> open_;
-        octez_rpc_http_client_unix |> open_;
-        octez_signer_services |> open_;
-        octez_signer_backends |> open_;
-        octez_shell_services |> open_;
-        uri;
-        select
-          ~package:ledgerwallet_tezos
-          ~source_if_present:"ledger.available.ml"
-          ~source_if_absent:"ledger.none.ml"
-          ~target:"ledger.ml";
-      ]
-
-let _octez_signer_backends_unix_tests =
-  tezt
-    ["test_crouching"]
-    ~path:"src/lib_signer_backends/unix/test"
-    ~opam:"octez-shell-libs"
-    ~with_macos_security_framework:true
-    ~deps:
-      [
-        octez_rustzcash_deps;
-        octez_error_monad |> open_;
-        octez_stdlib |> open_;
-        octez_crypto;
-        octez_client_base |> open_;
-        octez_signer_backends_unix |> open_;
-        alcotezt;
-      ]
-
-let octez_client_commands =
-  octez_shell_lib
-    "client-commands"
-    ~internal_name:"tezos_client_commands"
-    ~path:"src/lib_client_commands"
-    ~synopsis:"Tezos: protocol agnostic commands for `octez-client`"
-    ~deps:
-      [
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_rpc;
-        octez_clic;
-        octez_clic_unix |> open_;
-        octez_client_base |> open_;
-        octez_shell_services |> open_;
-        octez_p2p_services |> open_;
-        octez_stdlib_unix;
-        octez_base_unix |> open_;
-        octez_signer_backends;
-        data_encoding |> open_;
-        uri;
-      ]
-    ~linkall:true
-
-let octez_mockup_registration =
-  octez_shell_lib
-    "mockup-registration"
-    ~internal_name:"tezos_mockup_registration"
-    ~path:"src/lib_mockup"
-    ~synopsis:"Tezos: protocol registration for the mockup mode"
-    ~deps:
-      [
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_client_base;
-        octez_shell_services;
-        octez_protocol_environment;
-        uri;
-      ]
-    ~modules:["registration"; "registration_intf"; "mockup_args"]
-
-let octez_mockup_proxy =
-  octez_shell_lib
-    "mockup-proxy"
-    ~internal_name:"tezos_mockup_proxy"
-    ~path:"src/lib_mockup_proxy"
-    ~synopsis:"Tezos: local RPCs"
-    ~deps:
-      [
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_client_base;
-        octez_protocol_environment;
-        octez_rpc_http;
-        resto_cohttp_self_serving_client;
-        octez_rpc_http_client;
-        octez_shell_services;
-        uri;
-      ]
-
-(* Depends on tezos_p2p to register the relevant RPCs. *)
-let octez_mockup =
-  octez_shell_lib
-    "mockup"
-    ~internal_name:"tezos_mockup"
-    ~path:"src/lib_mockup"
-    ~synopsis:"Tezos: library of auto-documented RPCs (mockup mode)"
-    ~deps:
-      [
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_base_unix;
-        octez_client_base;
-        octez_mockup_proxy;
-        resto_cohttp_self_serving_client;
-        octez_rpc;
-        octez_p2p_services;
-        octez_p2p;
-        octez_protocol_environment;
-        octez_stdlib_unix;
-        octez_rpc_http;
-        octez_rpc_http_client;
-        octez_mockup_registration |> open_;
-      ]
-    ~modules:
-      [
-        "files";
-        "local_services";
-        "persistence";
-        "persistence_intf";
-        "RPC_client";
-        "migration";
-      ]
-
-let octez_mockup_commands =
-  octez_shell_lib
-    "mockup-commands"
-    ~internal_name:"tezos_mockup_commands"
-    ~path:"src/lib_mockup"
-    ~synopsis:"Tezos: library of auto-documented RPCs (commands)"
-    ~deps:
-      [
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_clic;
-        octez_client_commands;
-        octez_client_base;
-        octez_mockup |> open_;
-        octez_mockup_registration |> open_;
-      ]
-    ~modules:["mockup_wallet"; "mockup_commands"]
-
-let _octez_mockup_tests =
-  tezt
-    ["test_mockup_args"; "test_fuzzing_mockup_args"; "test_persistence"]
-    ~path:"src/lib_mockup/test"
-    ~opam:"octez-shell-libs"
-    ~with_macos_security_framework:true
-    ~deps:
-      [
-        octez_rustzcash_deps;
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_base_test_helpers |> open_;
-        octez_test_helpers |> open_;
-        octez_rpc;
-        octez_mockup;
-        octez_mockup_registration;
-        octez_client_base;
-        qcheck_alcotest;
-        alcotezt;
-      ]
-
-let octez_proxy =
-  octez_shell_lib
-    "proxy"
-    ~internal_name:"tezos_proxy"
-    ~path:"src/lib_proxy"
-    ~synopsis:"Tezos: proxy"
-    ~deps:
-      [
-        aches;
-        aches_lwt;
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_clic;
-        octez_client_base;
-        octez_protocol_environment;
-        octez_rpc;
-        octez_shell_services;
-        uri;
-      ]
-
-let octez_proxy_rpc =
-  octez_shell_lib
-    "proxy.rpc"
-    ~internal_name:"tezos_proxy_rpc"
-    ~path:"src/lib_proxy/rpc"
-    ~deps:
-      [
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_client_base;
-        octez_mockup_proxy;
-        octez_rpc;
-        octez_proxy;
-        uri;
-      ]
-
-let octez_proxy_test_helpers_shell_services =
-  private_lib
-    "tezos_proxy_test_helpers_shell_services"
-    ~path:"src/lib_proxy/test_helpers/shell_services"
-    ~opam:""
-    ~deps:
-      [
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_shell_services;
-        octez_test_helpers |> open_;
-        qcheck_core;
-        octez_context_memory;
-        lwt_unix;
-        alcotezt;
-      ]
-    ~bisect_ppx:No
-    ~linkall:true
-    ~release_status:Released
-
-let _octez_shell_service_test_helpers_tests =
-  tezt
-    ["test_block_services"]
-    ~path:"src/lib_proxy/test_helpers/shell_services/test"
-    ~opam:"octez-shell-libs"
-    ~deps:
-      [
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_base_unix;
-        octez_test_helpers |> open_;
-        octez_shell_services;
-        octez_proxy_test_helpers_shell_services;
-        qcheck_alcotest;
-        alcotezt;
-      ]
-
-let _octez_proxy_tests =
-  tezt
-    [
-      "test_proxy";
-      "test_fuzzing_proxy_getter";
-      "test_light";
-      "test_fuzzing_light";
-      "light_lib";
-    ]
-    ~path:"src/lib_proxy/test"
-    ~with_macos_security_framework:true
-    ~opam:"octez-shell-libs"
-    ~deps:
-      [
-        octez_rustzcash_deps;
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_base_unix;
-        octez_stdlib_unix;
-        octez_proxy;
-        octez_base_test_helpers |> open_;
-        octez_test_helpers |> open_;
-        octez_proxy_test_helpers_shell_services;
-        qcheck_alcotest;
-        alcotezt;
-        uri;
-      ]
-
-let octez_client_base_unix =
-  octez_shell_lib
-    "client-base-unix"
-    ~internal_name:"tezos_client_base_unix"
-    ~path:"src/lib_client_base_unix"
-    ~synopsis:
-      "Tezos: common helpers for `octez-client` (unix-specific fragment)"
-    ~deps:
-      [
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_base_unix;
-        octez_clic;
-        octez_rpc;
-        octez_rpc_http |> open_;
-        octez_rpc_http_client_unix |> open_;
-        octez_shell_services |> open_;
-        octez_stdlib_unix |> open_;
-        octez_client_base |> open_;
-        octez_client_commands |> open_;
-        octez_mockup;
-        octez_mockup_registration;
-        octez_mockup_commands |> open_;
-        octez_proxy;
-        octez_proxy_rpc;
-        octez_signer_backends_unix;
-        octez_version_value;
-        lwt_exit;
-        uri;
-      ]
-    ~linkall:true
-
-let _octez_client_base_unix_tests =
-  tezt
-    ["test_mockup_wallet"]
-    ~path:"src/lib_client_base_unix/test"
-    ~opam:"octez-shell-libs"
-    ~with_macos_security_framework:true
-    ~deps:
-      [
-        octez_rustzcash_deps;
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_mockup_commands;
-        octez_client_base_unix;
-        octez_base_test_helpers |> open_;
-        alcotezt;
-      ]
-
-let octez_benchmark =
-  public_lib
-    "tezos-benchmark"
-    ~path:"src/lib_benchmark"
-    ~synopsis:
-      "Tezos: library for writing benchmarks and performing simple parameter \
-       inference"
-    ~foreign_stubs:
-      {
-        language = C;
-        flags = [S ":standard"];
-        include_dirs = [];
-        names = ["snoop_stubs"];
-      }
-    ~private_modules:["builtin_models"; "builtin_benchmarks"]
-    ~deps:
-      [
-        str;
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_stdlib_unix |> open_;
-        octez_crypto;
-        octez_micheline;
-        octez_clic;
-        data_encoding;
-        prbnmcn_linalg;
-        prbnmcn_stats;
-        pringo;
-        pyml;
-        ocamlgraph;
-        opam_only "hashcons" V.True;
-      ]
-    ~inline_tests:ppx_expect
-    ~inline_tests_deps:[S "%{workspace_root}/.ocamlformat"]
-    ~inline_tests_libraries:[bls12_381_archive]
-    ~inline_tests_link_flags:["-cclib"; "-lblst"]
-      (* We disable tests for this package as they require Python, which is not
-           installed in the image of the opam jobs. *)
-    ~opam_with_test:Never
-
-let octez_benchmark_examples =
-  public_lib
-    "tezos-benchmark-examples"
-    ~path:"src/lib_benchmark/example"
-    ~synopsis:"Tezos: examples for lib-benchmarks"
-    ~deps:
-      [
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_stdlib_unix;
-        octez_crypto;
-        octez_benchmark;
-      ]
-
-let _octez_benchmark_tests =
-  tezt
-    [
-      "test";
-      "test_sparse_vec";
-      "test_costlang";
-      "test_model";
-      "test_probe";
-      "test_measure";
-      "test_benchmark_helpers";
-    ]
-    ~path:"src/lib_benchmark/test"
-    ~opam:"tezos-benchmark-tests"
-    ~synopsis:"Tezos: tests for lib-benchmarks"
-    ~deps:
-      [
-        alcotezt;
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_base_unix;
-        octez_stdlib_unix;
-        octez_micheline;
-        octez_crypto;
-        octez_benchmark;
-        octez_benchmark_examples;
-      ]
-
-(* unused lib? *)
-let octez_micheline_rewriting =
-  public_lib
-    "tezos-micheline-rewriting"
-    ~path:"src/lib_benchmark/lib_micheline_rewriting"
-    ~synopsis:"Tezos: library for rewriting Micheline expressions"
-    ~deps:
-      [
-        zarith;
-        octez_stdlib |> open_;
-        octez_crypto;
-        octez_error_monad |> open_;
-        octez_micheline |> open_;
       ]
 
 let octez_shell_benchmarks =
@@ -4411,13 +4652,13 @@ let octez_shell_benchmarks =
     ~synopsis:"Tezos: shell benchmarks"
     ~deps:
       [
-        octez_stdlib |> open_;
-        octez_base |> open_ |> open_ ~m:"TzPervasives";
-        octez_error_monad |> open_;
-        octez_benchmark |> open_;
-        octez_crypto;
+        Base.octez_stdlib |> open_;
+        Base.octez_base |> open_ |> open_ ~m:"TzPervasives";
+        Base.octez_error_monad |> open_;
+        Base.octez_benchmark |> open_;
+        Base.octez_crypto;
         octez_store;
-        octez_micheline;
+        Base.octez_micheline;
       ]
     ~linkall:true
     ~foreign_stubs:
@@ -4430,8 +4671,8 @@ let octogram =
     ~synopsis:"An Ansible-inspired environment to run scenarios and experiments"
     ~deps:
       [
-        octez_shell_services |> open_;
-        octez_rpc_http_client_unix |> open_;
+        Base.octez_shell_services |> open_;
+        Base.octez_rpc_http_client_unix |> open_;
         tezt_lib |> open_ |> open_ ~m:"Base";
         tezt_tezos |> open_ |> open_ ~m:"Runnable.Syntax";
         jingoo;
@@ -4447,21 +4688,12 @@ let _octogram_bin =
     ~opam:"octogram"
     ~deps:
       [
-        bls12_381_archive;
+        Base.bls12_381_archive;
         tezt_lib |> open_ |> open_ ~m:"Base";
         tezt_tezos |> open_ |> open_ ~m:"Runnable.Syntax";
         octogram;
         yaml;
       ]
-
-let octez_openapi =
-  public_lib
-    "tezos-openapi"
-    ~path:"src/lib_openapi"
-    ~synopsis:
-      "Tezos: a library for querying RPCs and converting into the OpenAPI \
-       format"
-    ~deps:[ezjsonm; json_data_encoding; tezt_json_lib]
 
 let _octez_protocol_compiler_bin =
   public_exe
@@ -4471,7 +4703,11 @@ let _octez_protocol_compiler_bin =
     ~internal_name:"main_native"
     ~modes:[Native]
     ~deps:
-      [bls12_381_archive; octez_protocol_compiler_native; octez_version_value]
+      [
+        Base.bls12_381_archive;
+        octez_protocol_compiler_native;
+        Base.octez_version_value;
+      ]
     ~linkall:true
     ~modules:["Main_native"]
 
@@ -4483,9 +4719,9 @@ let octez_protocol_compiler_tezos_protocol_packer =
     ~internal_name:"main_packer"
     ~deps:
       [
-        bls12_381_archive;
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_stdlib_unix |> open_;
+        Base.bls12_381_archive;
+        Base.octez_base |> open_ ~m:"TzPervasives";
+        Base.octez_stdlib_unix |> open_;
         octez_protocol_compiler_lib |> open_;
       ]
     ~modules:["Main_packer"]
@@ -4499,10 +4735,10 @@ let _octez_embedded_protocol_packer =
     ~modes:[Native]
     ~deps:
       [
-        bls12_381_archive;
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_base_unix |> open_;
-        octez_stdlib_unix |> open_;
+        Base.bls12_381_archive;
+        Base.octez_base |> open_ ~m:"TzPervasives";
+        Base.octez_base_unix |> open_;
+        Base.octez_stdlib_unix |> open_;
       ]
     ~linkall:true
     ~modules:["Main_embedded_packer"]
@@ -4522,7 +4758,7 @@ let octez_riscv_pvm =
     "octez-riscv-pvm"
     ~path:"src/lib_riscv/pvm"
     ~synopsis:"RISC-V PVM"
-    ~deps:[octez_base |> open_ ~m:"TzPervasives"; octez_riscv_api]
+    ~deps:[Base.octez_base |> open_ ~m:"TzPervasives"; octez_riscv_api]
 
 let _octez_riscv_pvm_test =
   tezt
@@ -4532,10 +4768,10 @@ let _octez_riscv_pvm_test =
     ~synopsis:"Tests for RISC-V OCaml API"
     ~deps:
       [
-        octez_rust_deps;
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_stdlib_unix |> open_;
-        octez_base_test_helpers |> open_;
+        Base.octez_rust_deps;
+        Base.octez_base |> open_ ~m:"TzPervasives";
+        Base.octez_stdlib_unix |> open_;
+        Base.octez_base_test_helpers |> open_;
         alcotezt;
         octez_riscv_pvm;
       ]
@@ -4549,15 +4785,15 @@ let octez_layer2_store =
     ~deps:
       [
         index;
-        octez_base |> open_ ~m:"TzPervasives";
-        irmin_pack;
-        irmin_pack_unix;
-        irmin;
+        Base.octez_base |> open_ ~m:"TzPervasives";
+        Base.irmin_pack;
+        Base.irmin_pack_unix;
+        Base.irmin;
         aches_lwt;
-        octez_stdlib_unix |> open_;
-        octez_context_encoding;
-        octez_context_sigs;
-        octez_context_helpers;
+        Base.octez_stdlib_unix |> open_;
+        Base.octez_context_encoding;
+        Base.octez_context_sigs;
+        Base.octez_context_helpers;
         camlzip;
         tar;
         tar_unix;
@@ -4573,13 +4809,13 @@ let octez_layer2_irmin_context =
     ~synopsis:"Irmin context for the smart rollup PVMs"
     ~deps:
       [
-        octez_base |> open_ ~m:"TzPervasives";
-        irmin_pack;
-        irmin_pack_unix;
-        irmin;
-        octez_context_encoding;
-        octez_context_sigs;
-        octez_context_helpers;
+        Base.octez_base |> open_ ~m:"TzPervasives";
+        Base.irmin_pack;
+        Base.irmin_pack_unix;
+        Base.irmin;
+        Base.octez_context_encoding;
+        Base.octez_context_sigs;
+        Base.octez_context_helpers;
         octez_layer2_store |> open_;
       ]
     ~linkall:true
@@ -4593,31 +4829,13 @@ let octez_layer2_riscv_context =
     ~synopsis:"RiscV implementation of the context for Layer2"
     ~deps:
       [
-        octez_error_monad |> open_ |> open_ ~m:"TzLwtreslib"
+        Base.octez_error_monad |> open_ |> open_ ~m:"TzLwtreslib"
         |> open_ ~m:"Error_monad";
-        octez_lwt_result_stdlib |> open_;
+        Base.octez_lwt_result_stdlib |> open_;
         octez_layer2_store |> open_;
         octez_riscv_pvm;
       ]
     ~linkall:true
-
-let octez_sqlite =
-  octez_l2_lib
-    "sqlite"
-    ~internal_name:"octez_sqlite"
-    ~path:"src/lib_sqlite"
-    ~synopsis:"SQLite wrappers and helpers"
-    ~deps:
-      [
-        octez_error_monad |> open_ |> open_ ~m:"TzLwtreslib"
-        |> open_ ~m:"Error_monad";
-        caqti;
-        caqti_lwt;
-        caqti_lwt_unix;
-        caqti_sqlite;
-      ]
-    ~linkall:true
-    ~conflicts:[Conflicts.checkseum]
 
 let _octez_layer2_indexed_store_test =
   tezt
@@ -4626,8 +4844,8 @@ let _octez_layer2_indexed_store_test =
     ~opam:"octez-l2-libs"
     ~deps:
       [
-        octez_rust_deps;
-        octez_error_monad |> open_ |> open_ ~m:"TzLwtreslib";
+        Base.octez_rust_deps;
+        Base.octez_error_monad |> open_ |> open_ ~m:"TzLwtreslib";
         octez_layer2_store |> open_;
         qcheck_alcotest;
         alcotezt;
@@ -4642,9 +4860,9 @@ let octez_dal_node_services =
     ~synopsis:"Tezos: `tezos-dal-node` RPC services"
     ~deps:
       [
-        octez_base |> open_ ~m:"TzPervasives" |> open_;
-        octez_rpc;
-        octez_crypto_dal;
+        Base.octez_base |> open_ ~m:"TzPervasives" |> open_;
+        Base.octez_rpc;
+        Base.octez_crypto_dal;
       ]
     ~linkall:true
 
@@ -4653,7 +4871,7 @@ let octez_dal_node_migrations =
     "dal_node_migrations"
     ~path:"src/bin_dal_node/migrations"
     ~synopsis:"Tezos: SQL migrations for the DAL node store"
-    ~deps:[octez_base |> open_ ~m:"TzPervasives"; caqti_lwt; crunch; re]
+    ~deps:[Base.octez_base |> open_ ~m:"TzPervasives"; caqti_lwt; crunch; re]
     ~dune:
       Dune.
         [
@@ -4687,17 +4905,17 @@ let octez_dal_node_lib =
     ~synopsis:"Tezos: `tezos-dal-node` library"
     ~deps:
       [
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_base_unix;
+        Base.octez_base |> open_ ~m:"TzPervasives";
+        Base.octez_base_unix;
         octez_dal_node_services;
         octez_dal_node_migrations;
         octez_protocol_updater |> open_;
-        octez_rpc_http_client_unix;
-        octez_stdlib_unix |> open_;
-        octez_crypto_dal |> open_;
-        octez_p2p |> open_;
-        octez_p2p_services |> open_;
-        octez_sqlite |> open_;
+        Base.octez_rpc_http_client_unix;
+        Base.octez_stdlib_unix |> open_;
+        Base.octez_crypto_dal |> open_;
+        Base.octez_p2p |> open_;
+        Base.octez_p2p_services |> open_;
+        Base.octez_sqlite |> open_;
       ]
 
 let _octez_dal_node_lib_test =
@@ -4708,11 +4926,11 @@ let _octez_dal_node_lib_test =
     ~preprocess:(ppses [ppx_hash; bam_ppx])
     ~deps:
       [
-        octez_rustzcash_deps;
-        octez_stdlib |> open_;
-        octez_stdlib_unix |> open_;
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_error_monad |> open_ |> open_ ~m:"TzLwtreslib";
+        Base.octez_rustzcash_deps;
+        Base.octez_stdlib |> open_;
+        Base.octez_stdlib_unix |> open_;
+        Base.octez_base |> open_ ~m:"TzPervasives";
+        Base.octez_error_monad |> open_ |> open_ ~m:"TzLwtreslib";
         octez_dal_node_lib |> open_;
         tezt_bam;
       ]
@@ -4723,13 +4941,13 @@ let octez_dal_node_gossipsub_lib =
     ~path:"src/lib_dal_node/gossipsub"
     ~deps:
       [
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_crypto_dal |> open_;
+        Base.octez_base |> open_ ~m:"TzPervasives";
+        Base.octez_crypto_dal |> open_;
         octez_gossipsub |> open_;
-        octez_p2p |> open_;
-        octez_p2p_services |> open_;
+        Base.octez_p2p |> open_;
+        Base.octez_p2p_services |> open_;
         octez_dal_node_services |> open_;
-        octez_crypto |> open_;
+        Base.octez_crypto |> open_;
       ]
 
 let octez_node_config =
@@ -4739,13 +4957,13 @@ let octez_node_config =
     ~synopsis:"Octez: `octez-node-config` library"
     ~deps:
       [
-        octez_base |> open_ ~m:"TzPervasives" |> open_;
-        octez_base_unix |> open_;
-        octez_stdlib_unix |> open_;
-        octez_shell_services |> open_;
-        octez_rpc_http |> open_;
-        octez_rpc_http_server |> open_;
-        octez_context_ops |> open_;
+        Base.octez_base |> open_ ~m:"TzPervasives" |> open_;
+        Base.octez_base_unix |> open_;
+        Base.octez_stdlib_unix |> open_;
+        Base.octez_shell_services |> open_;
+        Base.octez_rpc_http |> open_;
+        Base.octez_rpc_http_server |> open_;
+        Base.octez_context_ops |> open_;
         octez_store |> open_;
         octez_validation |> open_;
       ]
@@ -4757,17 +4975,17 @@ let octez_rpc_process =
     ~synopsis:"Tezos: RPC process"
     ~deps:
       [
-        octez_base |> open_ ~m:"TzPervasives" |> open_;
+        Base.octez_base |> open_ ~m:"TzPervasives" |> open_;
         octez_shell |> open_;
-        octez_base_unix |> open_;
+        Base.octez_base_unix |> open_;
         octez_node_config |> open_;
         octez_protocol_updater |> open_;
-        octez_rpc_http |> open_;
-        octez_rpc_http_server |> open_;
-        octez_rpc_http_client_unix |> open_;
-        octez_rpc_http_client |> open_;
-        octez_shell_services;
-        octez_stdlib_unix |> open_;
+        Base.octez_rpc_http |> open_;
+        Base.octez_rpc_http_server |> open_;
+        Base.octez_rpc_http_client_unix |> open_;
+        Base.octez_rpc_http_client |> open_;
+        Base.octez_shell_services;
+        Base.octez_stdlib_unix |> open_;
         octez_store |> open_;
         octez_store_shared |> open_;
         lwt_unix;
@@ -4783,11 +5001,11 @@ let octez_crawler =
     ~synopsis:"Octez: library to crawl blocks of the L1 chain"
     ~deps:
       [
-        octez_base |> open_ ~m:"TzPervasives" |> open_;
-        octez_rpc_http |> open_;
-        octez_base_unix;
-        octez_stdlib_unix |> open_;
-        octez_client_base |> open_;
+        Base.octez_base |> open_ ~m:"TzPervasives" |> open_;
+        Base.octez_rpc_http |> open_;
+        Base.octez_base_unix;
+        Base.octez_stdlib_unix |> open_;
+        Base.octez_client_base |> open_;
         octez_shell;
       ]
 
@@ -4798,17 +5016,17 @@ let octez_injector_lib =
     ~synopsis:"Octez: library for building injectors"
     ~deps:
       [
-        octez_base |> open_ ~m:"TzPervasives" |> open_;
+        Base.octez_base |> open_ ~m:"TzPervasives" |> open_;
         logs_lwt;
-        octez_base_unix;
-        octez_stdlib_unix |> open_;
-        octez_crypto;
-        octez_micheline |> open_;
-        octez_client_base |> open_;
-        octez_workers |> open_;
+        Base.octez_base_unix;
+        Base.octez_stdlib_unix |> open_;
+        Base.octez_crypto;
+        Base.octez_micheline |> open_;
+        Base.octez_client_base |> open_;
+        Base.octez_workers |> open_;
         octez_shell;
         octez_crawler |> open_;
-        octez_signer_backends;
+        Base.octez_signer_backends;
       ]
 
 let octez_smart_rollup_lib =
@@ -4820,12 +5038,12 @@ let octez_smart_rollup_lib =
     ~documentation:[Dune.[S "package"; S "octez-l2-libs"]]
     ~deps:
       [
-        octez_base |> open_ ~m:"TzPervasives" |> open_;
-        octez_base_unix;
-        octez_stdlib_unix |> open_;
-        octez_crypto |> open_;
+        Base.octez_base |> open_ ~m:"TzPervasives" |> open_;
+        Base.octez_base_unix;
+        Base.octez_stdlib_unix |> open_;
+        Base.octez_crypto |> open_;
         octez_layer2_store |> open_;
-        octez_crypto_dal;
+        Base.octez_crypto_dal;
         yaml;
       ]
 
@@ -4834,7 +5052,7 @@ let rollup_node_sqlite_migrations =
     "rollup_node_sqlite_migrations"
     ~path:"src/lib_smart_rollup_node/migrations"
     ~synopsis:"SQL migrations for the Rollup node store"
-    ~deps:[octez_base |> open_ ~m:"TzPervasives"; caqti_lwt; crunch; re]
+    ~deps:[Base.octez_base |> open_ ~m:"TzPervasives"; caqti_lwt; crunch; re]
     ~dune:
       Dune.
         [
@@ -4884,12 +5102,12 @@ let octez_smart_rollup_node_store_lib =
     ~modules:octez_smart_rollup_node_store_lib_modules
     ~deps:
       [
-        octez_base |> open_ ~m:"TzPervasives" |> open_;
-        octez_base_unix;
-        octez_stdlib_unix |> open_;
+        Base.octez_base |> open_ ~m:"TzPervasives" |> open_;
+        Base.octez_base_unix;
+        Base.octez_stdlib_unix |> open_;
         octez_layer2_store |> open_;
         rollup_node_sqlite_migrations;
-        octez_sqlite |> open_;
+        Base.octez_sqlite |> open_;
         octez_smart_rollup_lib |> open_;
       ]
 
@@ -4902,185 +5120,25 @@ let octez_smart_rollup_node_lib =
     ~all_modules_except:octez_smart_rollup_node_store_lib_modules
     ~deps:
       [
-        octez_base |> open_ ~m:"TzPervasives" |> open_;
-        octez_base_unix;
-        octez_stdlib_unix |> open_;
-        octez_crypto |> open_;
-        octez_client_base |> open_;
-        octez_client_base_unix |> open_;
+        Base.octez_base |> open_ ~m:"TzPervasives" |> open_;
+        Base.octez_base_unix;
+        Base.octez_stdlib_unix |> open_;
+        Base.octez_crypto |> open_;
+        Base.octez_client_base |> open_;
+        Base.octez_client_base_unix |> open_;
         cohttp_lwt_unix;
-        octez_openapi;
+        Base.octez_openapi;
         octez_node_config;
         prometheus_app;
         octez_dal_node_lib |> open_;
         octez_injector_lib |> open_;
-        octez_version_value |> open_;
+        Base.octez_version_value |> open_;
         octez_layer2_store |> open_;
         octez_smart_rollup_node_store_lib |> open_;
         octez_crawler |> open_;
-        octez_workers |> open_;
+        Base.octez_workers |> open_;
         octez_smart_rollup_lib |> open_;
       ]
-
-let octez_scoru_wasm_helpers =
-  octez_l2_lib
-    "scoru-wasm-helpers"
-    ~internal_name:"tezos_scoru_wasm_helpers"
-    ~path:"src/lib_scoru_wasm/helpers"
-    ~synopsis:"Helpers for the smart rollup wasm functionality and debugger"
-    ~deps:
-      [
-        octez_base |> open_ ~m:"TzPervasives";
-        tree_encoding;
-        octez_base_unix;
-        octez_scoru_wasm;
-        octez_scoru_wasm_fast;
-        octez_webassembly_interpreter_extra |> open_;
-      ]
-    ~preprocess:(staged_pps [ppx_import; ppx_deriving_show])
-
-let octez_scoru_wasm_durable_snapshot =
-  octez_l2_lib
-    "scoru_wasm_durable_snapshot"
-    ~internal_name:"tezos_scoru_wasm_durable_snapshot"
-    ~path:"src/lib_scoru_wasm/test/durable_snapshot"
-    ~synopsis:"Durable storage reference implementation"
-    ~deps:
-      [
-        octez_base |> open_ ~m:"TzPervasives";
-        tree_encoding;
-        octez_webassembly_interpreter_extra |> open_;
-      ]
-    ~preprocess:(staged_pps [ppx_import; ppx_deriving_show])
-
-let octez_scoru_wasm_tests_helpers =
-  octez_l2_lib
-    "scoru_wasm_test_helpers"
-    ~internal_name:"tezos_scoru_wasm_test_helpers"
-    ~path:"src/lib_scoru_wasm/test/helpers"
-    ~synopsis:"Helpers for test of the smart rollup wasm functionality"
-    ~deps:
-      [
-        octez_base |> open_ ~m:"TzPervasives";
-        tree_encoding;
-        octez_base_unix;
-        octez_base_test_helpers |> open_;
-        octez_test_helpers;
-        octez_scoru_wasm;
-        octez_scoru_wasm_durable_snapshot;
-        octez_scoru_wasm_fast;
-        octez_scoru_wasm_helpers;
-        qcheck_alcotest;
-        alcotezt;
-        octez_webassembly_interpreter_extra |> open_;
-      ]
-    ~preprocess:(staged_pps [ppx_import; ppx_deriving_show])
-
-let octez_scoru_wasm_benchmark =
-  octez_l2_lib
-    "smart_rollup_wasm_benchmark_lib"
-    ~internal_name:"octez_smart_rollup_wasm_benchmark_lib"
-    ~path:"src/lib_scoru_wasm/bench"
-    ~synopsis:"Smart Rollup WASM benchmark library"
-    ~deps:
-      [
-        bls12_381_archive;
-        octez_base |> open_ ~m:"TzPervasives";
-        tezt_lib;
-        octez_webassembly_interpreter;
-        octez_scoru_wasm;
-        octez_scoru_wasm_helpers;
-        lwt_unix;
-      ]
-    ~preprocess:(pps ppx_deriving_show)
-
-let _octez_scoru_wasm_benchmark_exe =
-  private_exe
-    "octez_smart_rollup_wasm_benchmark"
-    ~path:"src/lib_scoru_wasm/bench/executable"
-    ~opam:"octez-l2-libs"
-    ~preprocess:(pps ppx_deriving_show)
-    ~deps:
-      [
-        octez_rust_deps;
-        bls12_381_archive;
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_scoru_wasm_benchmark;
-      ]
-
-let _octez_scoru_wasm_tests =
-  tezt
-    [
-      "test_ast_generators";
-      "test_debug";
-      (* TODO: https://gitlab.com/tezos/tezos/-/issues/5028
-         Beware: there is a weird test failure when
-         Durable snapshot test doesn't go first *)
-      "test_durable_shapshot";
-      "test_durable_storage";
-      "test_fixed_nb_ticks";
-      "test_get_set";
-      "test_hash_consistency";
-      "test_host_functions_ticks";
-      "test_init";
-      "test_input";
-      "test_output";
-      "test_parser_encoding";
-      "test_protocol_migration";
-      "test_reveal";
-      "test_wasm_encoding";
-      "test_wasm_pvm_encodings";
-      "test_wasm_pvm";
-      "test_wasm_vm";
-      "test_crypto";
-    ]
-    ~path:"src/lib_scoru_wasm/test"
-    ~opam:"octez-l2-libs"
-    ~deps:
-      [
-        octez_rust_deps;
-        octez_base |> open_ ~m:"TzPervasives";
-        tree_encoding;
-        octez_base_unix;
-        octez_base_test_helpers |> open_;
-        octez_test_helpers |> open_;
-        octez_scoru_wasm;
-        qcheck_alcotest;
-        alcotezt;
-        octez_scoru_wasm_helpers |> open_;
-        octez_scoru_wasm_tests_helpers |> open_;
-        octez_webassembly_interpreter_extra |> open_;
-      ]
-    ~preprocess:(staged_pps [ppx_import; ppx_deriving_show])
-
-let _octez_scoru_wasm_fast_tests =
-  tezt
-    [
-      "gen";
-      "partial_memory";
-      "qcheck_helpers";
-      "test_fast_cache";
-      "test_fast";
-      "test_memory_access";
-    ]
-    ~path:"src/lib_scoru_wasm/fast/test"
-    ~opam:"octez-l2-libs"
-    ~deps:
-      [
-        octez_rust_deps;
-        octez_base |> open_ ~m:"TzPervasives";
-        tree_encoding;
-        octez_base_unix;
-        octez_base_test_helpers |> open_;
-        octez_scoru_wasm_helpers |> open_;
-        octez_scoru_wasm_tests_helpers |> open_;
-        octez_test_helpers |> open_;
-        octez_scoru_wasm;
-        octez_scoru_wasm_fast;
-        qcheck_alcotest;
-        alcotezt;
-      ]
-    ~preprocess:(staged_pps [ppx_import; ppx_deriving_show])
 
 (* PROTOCOL PACKAGES *)
 
@@ -5412,13 +5470,13 @@ end = struct
           ~opam:(sf "tezos-protocol-%s-tests" name_dash)
           ~deps:
             [
-              octez_rustzcash_deps;
+              Base.octez_rustzcash_deps;
               alcotezt;
-              octez_base |> open_ ~m:"TzPervasives"
+              Base.octez_base |> open_ ~m:"TzPervasives"
               |> error_monad_module N.(number <= 018);
               main |> open_;
               test_helpers |> if_some |> open_;
-              octez_base_test_helpers |> open_;
+              Base.octez_base_test_helpers |> open_;
               parameters |> if_some |> open_;
               plugin |> if_some |> open_;
             ]
@@ -5431,13 +5489,13 @@ end = struct
           ~with_macos_security_framework:true
           ~deps:
             [
-              octez_rustzcash_deps;
+              Base.octez_rustzcash_deps;
               alcotezt;
-              octez_base |> open_ ~m:"TzPervasives"
+              Base.octez_base |> open_ ~m:"TzPervasives"
               |> error_monad_module N.(number <= 018);
               main |> open_;
               test_helpers |> if_some |> open_;
-              octez_base_test_helpers |> open_;
+              Base.octez_base_test_helpers |> open_;
             ]
       in
       let _integration_michelson =
@@ -5487,17 +5545,17 @@ end = struct
                ])
           ~deps:
             [
-              octez_rustzcash_deps;
+              Base.octez_rustzcash_deps;
               alcotezt;
-              octez_base |> open_ ~m:"TzPervasives"
+              Base.octez_base |> open_ ~m:"TzPervasives"
               |> error_monad_module N.(number <= 018);
               main |> open_;
               test_helpers |> if_some |> open_;
-              octez_base_test_helpers |> open_;
-              octez_client_base |> if_ N.(number <= 012);
+              Base.octez_base_test_helpers |> open_;
+              Base.octez_client_base |> if_ N.(number <= 012);
               client |> if_some |> open_;
-              octez_benchmark;
-              octez_micheline |> open_;
+              Base.octez_benchmark;
+              Base.octez_micheline |> open_;
               benchmark |> if_some |> open_;
               benchmark_type_inference |> if_some |> open_;
               plugin |> if_some |> open_;
@@ -5530,14 +5588,14 @@ end = struct
           ~dep_globs:(conditional_list [("contracts/*", N.(number >= 013))])
           ~deps:
             [
-              octez_rustzcash_deps;
+              Base.octez_rustzcash_deps;
               alcotezt;
-              octez_base |> open_ ~m:"TzPervasives"
+              Base.octez_base |> open_ ~m:"TzPervasives"
               |> error_monad_module N.(number <= 018);
               main |> open_;
               client |> if_some |> if_ N.(number >= 012) |> open_;
               test_helpers |> if_some |> open_;
-              octez_base_test_helpers |> open_;
+              Base.octez_base_test_helpers |> open_;
               plugin |> if_some |> open_;
             ]
       in
@@ -5562,16 +5620,16 @@ end = struct
           ~with_macos_security_framework:true
           ~deps:
             [
-              octez_rustzcash_deps;
+              Base.octez_rustzcash_deps;
               alcotezt |> if_ N.(number <= 018);
-              octez_base |> open_ ~m:"TzPervasives"
+              Base.octez_base |> open_ ~m:"TzPervasives"
               |> error_monad_module N.(number <= 018);
               main |> open_;
               qcheck_alcotest;
               client |> if_some |> open_;
-              octez_test_helpers |> open_;
+              Base.octez_test_helpers |> open_;
               test_helpers |> if_some |> open_;
-              octez_base_test_helpers |> open_;
+              Base.octez_base_test_helpers |> open_;
               parameters |> if_some |> if_ N.(number >= 019) |> open_;
               plugin |> if_some |> open_;
             ]
@@ -5604,17 +5662,17 @@ end = struct
           ~with_macos_security_framework:true
           ~deps:
             [
-              octez_rustzcash_deps;
+              Base.octez_rustzcash_deps;
               (if N.(number >= 015) then Some tezt_lib else None) |> if_some;
               alcotezt |> if_ N.(number <= 018);
-              octez_base |> open_ ~m:"TzPervasives"
+              Base.octez_base |> open_ ~m:"TzPervasives"
               |> error_monad_module N.(number <= 018);
               client |> if_some |> open_;
-              octez_client_base |> if_ N.(number <= 012);
+              Base.octez_client_base |> if_ N.(number <= 012);
               main |> open_;
               parameters |> if_some |> open_;
               test_helpers |> if_some |> open_;
-              octez_base_test_helpers |> open_;
+              Base.octez_base_test_helpers |> open_;
               plugin |> if_some |> open_;
             ]
           ~dep_globs:(if N.(number >= 015) then ["wasm_kernel/*.wasm"] else [])
@@ -5654,27 +5712,27 @@ end = struct
           ~with_macos_security_framework:true
           ~deps:
             [
-              octez_rustzcash_deps;
-              octez_base
+              Base.octez_rustzcash_deps;
+              Base.octez_base
               |> if_ N.(number <= 14)
               |> open_ ~m:"TzPervasives"
               |> error_monad_module N.(number <= 018);
-              octez_base |> if_ N.(number >= 15) |> open_ ~m:"TzPervasives";
-              octez_micheline |> open_;
+              Base.octez_base |> if_ N.(number >= 15) |> open_ ~m:"TzPervasives";
+              Base.octez_micheline |> open_;
               client |> if_some |> open_;
               main |> open_;
-              octez_merkle_proof_encoding;
-              octez_test_helpers |> open_;
+              Base.octez_merkle_proof_encoding;
+              Base.octez_test_helpers |> open_;
               test_helpers |> if_some |> open_;
               alcotezt;
               qcheck_alcotest;
-              octez_client_base |> if_ N.(number <= 012);
-              octez_benchmark;
+              Base.octez_client_base |> if_ N.(number <= 012);
+              Base.octez_benchmark;
               benchmark |> if_some |> open_;
               benchmark_type_inference |> if_some |> open_;
               octez_sc_rollup |> if_some |> if_ N.(number >= 016) |> open_;
-              octez_crypto_dal |> if_ N.(number >= 016) |> open_;
-              octez_base_test_helpers |> if_ N.(number >= 016) |> open_;
+              Base.octez_crypto_dal |> if_ N.(number >= 016) |> open_;
+              Base.octez_base_test_helpers |> if_ N.(number >= 016) |> open_;
               parameters |> if_some |> if_ N.(number >= 016) |> open_;
             ]
       in
@@ -5726,25 +5784,25 @@ end = struct
           ~with_macos_security_framework:true
           ~deps:
             [
-              octez_rust_deps;
-              octez_base |> open_ ~m:"TzPervasives"
+              Base.octez_rust_deps;
+              Base.octez_base |> open_ ~m:"TzPervasives"
               |> error_monad_module N.(number <= 018);
-              octez_base_test_helpers |> open_;
-              octez_micheline |> open_;
+              Base.octez_base_test_helpers |> open_;
+              Base.octez_micheline |> open_;
               client |> if_some |> open_;
-              octez_client_base;
+              Base.octez_client_base;
               parameters |> if_some |> open_if N.(number >= 016);
-              octez_protocol_environment;
-              octez_stdlib_unix;
+              Base.octez_protocol_environment;
+              Base.octez_stdlib_unix;
               main |> open_;
-              octez_test_helpers |> open_;
+              Base.octez_test_helpers |> open_;
               test_helpers |> if_some |> open_;
               alcotezt;
-              octez_scoru_wasm_helpers |> if_ N.(number >= 016) |> open_;
-              octez_stdlib |> if_ N.(number >= 013) |> open_;
-              octez_crypto_dal |> if_ N.(number >= 016) |> open_;
-              octez_scoru_wasm;
-              octez_webassembly_interpreter_extra
+              Base.octez_scoru_wasm_helpers |> if_ N.(number >= 016) |> open_;
+              Base.octez_stdlib |> if_ N.(number >= 013) |> open_;
+              Base.octez_crypto_dal |> if_ N.(number >= 016) |> open_;
+              Base.octez_scoru_wasm;
+              Base.octez_webassembly_interpreter_extra
               |> if_ N.(number >= 016)
               |> open_;
             ]
@@ -5767,14 +5825,14 @@ end = struct
               ~opam:(sf "tezos-protocol-%s-tests" name_dash)
               ~deps:
                 [
-                  octez_rustzcash_deps;
-                  octez_base |> open_ ~m:"TzPervasives";
+                  Base.octez_rustzcash_deps;
+                  Base.octez_base |> open_ ~m:"TzPervasives";
                   tezt_tezos |> open_;
                   main |> open_;
                   client |> if_some |> open_;
                   plugin |> if_some |> open_;
                   test_helpers |> if_some |> open_;
-                  octez_micheline |> open_;
+                  Base.octez_micheline |> open_;
                 ]
               ~dep_globs:["contracts/*.tz"; "expected/test_logging.ml/*.out"]
           in
@@ -5843,7 +5901,7 @@ end = struct
           ~path:(path // "lib_protocol")
           ~modules:[sf "Tezos_protocol_environment_%s" name_underscore]
           ~linkall:true
-          ~deps:[octez_protocol_environment]
+          ~deps:[Base.octez_protocol_environment]
           ~dune:
             Dune.
               [
@@ -5903,8 +5961,8 @@ include Tezos_protocol_environment.V%d.Make(Name)()
           ~flags:(Flags.standard ~nopervasives:true ~disable_warnings ())
           ~deps:
             [
-              octez_protocol_environment;
-              tezos_protocol_environment_sigs;
+              Base.octez_protocol_environment;
+              Base.tezos_protocol_environment_sigs;
               raw_protocol;
             ]
           ~dune:
@@ -5983,8 +6041,8 @@ module Protocol = Protocol
           ~flags:(Flags.standard ~nopervasives:true ~disable_warnings ())
           ~deps:
             [
-              octez_protocol_environment;
-              tezos_protocol_environment_sigs;
+              Base.octez_protocol_environment;
+              Base.tezos_protocol_environment_sigs;
               main |> open_;
             ]
           ~dune:
@@ -6030,7 +6088,11 @@ let hash = Protocol.hash
           ~bisect_ppx:No
           ~flags:(Flags.standard ~nopervasives:true ~disable_warnings ())
           ~opam_only_deps:[octez_protocol_compiler_tezos_protocol_packer]
-          ~deps:[octez_protocol_environment; tezos_protocol_environment_sigs]
+          ~deps:
+            [
+              Base.octez_protocol_environment;
+              Base.tezos_protocol_environment_sigs;
+            ]
           ~dune:
             Dune.
               [
@@ -6088,7 +6150,7 @@ let hash = Protocol.hash
                    removing the dependencies when releasing, both from .opam files
                    and dune files. *)
                 Auto_opam)
-          ~deps:[main; octez_protocol_updater; octez_protocol_environment]
+          ~deps:[main; octez_protocol_updater; Base.octez_protocol_environment]
           ~dune:
             Dune.
               [
@@ -6127,16 +6189,16 @@ let hash = Protocol.hash
         ~synopsis:"Tezos/Protocol: protocol specific library for `octez-client`"
         ~deps:
           [
-            octez_base |> open_ ~m:"TzPervasives"
+            Base.octez_base |> open_ ~m:"TzPervasives"
             |> open_ ~m:"TzPervasives.Error_monad";
-            octez_shell_services |> open_;
-            octez_client_base |> open_;
-            octez_protocol_environment;
+            Base.octez_shell_services |> open_;
+            Base.octez_client_base |> open_;
+            Base.octez_protocol_environment;
             main |> open_;
             lifted;
-            octez_client_commands |> open_;
-            octez_proxy;
-            octez_stdlib_unix;
+            Base.octez_client_commands |> open_;
+            Base.octez_proxy;
+            Base.octez_stdlib_unix;
           ]
         ~linkall:true
     in
@@ -6161,11 +6223,11 @@ let hash = Protocol.hash
         ~synopsis:"Tezos/Protocol: protocol specific library for `octez-client`"
         ~deps:
           [
-            octez_base |> open_ ~m:"TzPervasives"
+            Base.octez_base |> open_ ~m:"TzPervasives"
             |> open_ ~m:"TzPervasives.Error_monad";
-            octez_shell_services |> open_;
-            octez_client_base |> open_;
-            octez_client_commands |> open_;
+            Base.octez_shell_services |> open_;
+            Base.octez_client_base |> open_;
+            Base.octez_client_commands |> open_;
             main |> open_;
             lifted;
           ]
@@ -6231,8 +6293,8 @@ let hash = Protocol.hash
         ~all_modules_except:["gen"]
         ~deps:
           [
-            octez_base |> open_ ~m:"TzPervasives";
-            octez_protocol_environment;
+            Base.octez_base |> open_ ~m:"TzPervasives";
+            Base.octez_protocol_environment;
             main |> open_;
           ]
         ~linkall:true
@@ -6245,9 +6307,9 @@ let hash = Protocol.hash
         ~opam:(sf "tezos-protocol-%s" name_dash)
         ~deps:
           [
-            octez_rustzcash_deps;
-            bls12_381_archive;
-            octez_base |> open_ ~m:"TzPervasives";
+            Base.octez_rustzcash_deps;
+            Base.bls12_381_archive;
+            Base.octez_base |> open_ ~m:"TzPervasives";
             parameters |> open_;
             main |> if_ N.(number >= 012) |> open_;
           ]
@@ -6288,9 +6350,9 @@ let hash = Protocol.hash
         ~path:(path // "lib_sc_rollup")
         ~synopsis:
           "Protocol specific library of helpers for `tezos-smart-rollup`"
-        ~deps:[octez_base |> open_ ~m:"TzPervasives"; main |> open_]
+        ~deps:[Base.octez_base |> open_ ~m:"TzPervasives"; main |> open_]
         ~inline_tests:ppx_expect
-        ~inline_tests_libraries:[bls12_381_archive; octez_rust_deps]
+        ~inline_tests_libraries:[Base.bls12_381_archive; Base.octez_rust_deps]
         ~inline_tests_link_flags:
           ["-cclib"; "-lblst"; "-cclib"; "-loctez_rust_deps"]
         ~linkall:true
@@ -6306,7 +6368,7 @@ let hash = Protocol.hash
           [Dune.[S "package"; S (sf "octez-protocol-%s-libs" name_dash)]]
         ~deps:
           [
-            octez_base |> open_ ~m:"TzPervasives"
+            Base.octez_base |> open_ ~m:"TzPervasives"
             |> error_monad_module N.(number <= 018);
             main |> open_;
             octez_sc_rollup |> if_some |> if_ N.(number >= 016) |> open_;
@@ -6324,7 +6386,7 @@ let hash = Protocol.hash
         ~release_status:optional_library_release_status
         ~deps:
           [
-            octez_base |> open_ ~m:"TzPervasives"
+            Base.octez_base |> open_ ~m:"TzPervasives"
             |> error_monad_module N.(number <= 018);
             embedded |> open_;
             plugin |> open_;
@@ -6346,21 +6408,21 @@ let hash = Protocol.hash
         ~release_status:optional_library_release_status
         ~deps:
           [
-            octez_base |> open_ ~m:"TzPervasives"
+            Base.octez_base |> open_ ~m:"TzPervasives"
             |> error_monad_module N.(number <= 018);
-            octez_clic;
-            octez_shell_services |> open_;
-            octez_client_base |> open_;
+            Base.octez_clic;
+            Base.octez_shell_services |> open_;
+            Base.octez_client_base |> open_;
             main |> open_;
             lifted |> open_if N.(number >= 018);
-            octez_mockup_registration |> if_ N.(number >= 011);
-            octez_proxy |> if_ N.(number >= 011);
-            octez_signer_backends |> if_ N.(number >= 001);
+            Base.octez_mockup_registration |> if_ N.(number >= 011);
+            Base.octez_proxy |> if_ N.(number >= 011);
+            Base.octez_signer_backends |> if_ N.(number >= 001);
             plugin |> if_some |> open_if N.(number >= 008);
             parameters |> if_some |> if_ N.(number >= 011) |> open_;
-            octez_rpc;
-            octez_client_commands |> if_ N.(number == 000) |> open_;
-            octez_stdlib_unix |> if_ N.(number == 000);
+            Base.octez_rpc;
+            Base.octez_client_commands |> if_ N.(number == 000) |> open_;
+            Base.octez_stdlib_unix |> if_ N.(number == 000);
             octez_sc_rollup |> if_some |> if_ N.(number >= 016) |> open_;
             uri |> if_ N.(number >= 001);
           ]
@@ -6368,7 +6430,7 @@ let hash = Protocol.hash
         ?inline_tests:(if N.(number >= 009) then Some ppx_expect else None)
         ?inline_tests_libraries:
           (if N.(number >= 009) then
-             Some [bls12_381_archive; octez_rustzcash_deps]
+             Some [Base.bls12_381_archive; Base.octez_rustzcash_deps]
            else None)
         ?inline_tests_link_flags:
           (if N.(number >= 009) then
@@ -6383,26 +6445,26 @@ let hash = Protocol.hash
         ~path:(path // "lib_protocol/test/helpers")
         ~internal_name:(sf "tezos_%s_test_helpers" name_underscore)
         ~synopsis:"Protocol testing framework"
-        ~opam_only_deps:[octez_protocol_environment; parameters |> if_some]
+        ~opam_only_deps:[Base.octez_protocol_environment; parameters |> if_some]
         ~deps:
           [
             tezt_core_lib |> if_ N.(number >= 019) |> open_ |> open_ ~m:"Base";
             tezt_tezos |> if_ N.(number >= 019);
             tezt_lib |> if_ N.(number >= 019);
             qcheck_alcotest;
-            octez_test_helpers;
-            octez_base |> open_ ~m:"TzPervasives"
+            Base.octez_test_helpers;
+            Base.octez_base |> open_ ~m:"TzPervasives"
             |> error_monad_module N.(number <= 018);
-            octez_micheline |> open_;
-            octez_stdlib_unix |> open_;
+            Base.octez_micheline |> open_;
+            Base.octez_stdlib_unix |> open_;
             main |> open_;
             client |> if_some |> open_;
             parameters |> if_some |> open_;
-            octez_protocol_environment;
+            Base.octez_protocol_environment;
             plugin |> if_some |> open_;
-            octez_shell_services |> open_;
-            octez_plompiler |> if_ N.(number >= 015);
-            octez_crypto_dal |> if_ N.(number >= 016) |> open_;
+            Base.octez_shell_services |> open_;
+            Base.octez_plompiler |> if_ N.(number >= 015);
+            Base.octez_crypto_dal |> if_ N.(number >= 016) |> open_;
             octez_sc_rollup |> if_some |> if_ N.(number >= 018) |> open_;
           ]
     in
@@ -6422,16 +6484,16 @@ let hash = Protocol.hash
         ~opam:(sf "octez-protocol-%s-libs" name_dash)
         ~deps:
           [
-            octez_rustzcash_deps;
-            octez_base |> open_ ~m:"TzPervasives"
+            Base.octez_rustzcash_deps;
+            Base.octez_base |> open_ ~m:"TzPervasives"
             |> error_monad_module N.(number <= 018);
-            octez_base_test_helpers |> open_;
-            octez_base_unix |> if_ N.(number >= 013);
+            Base.octez_base_test_helpers |> open_;
+            Base.octez_base_unix |> if_ N.(number >= 013);
             alcotezt;
-            octez_test_helpers |> open_;
+            Base.octez_test_helpers |> open_;
             qcheck_alcotest;
-            octez_stdlib_unix;
-            octez_micheline |> open_;
+            Base.octez_stdlib_unix;
+            Base.octez_micheline |> open_;
             plugin |> open_;
             main |> open_ |> open_ ~m:"Protocol";
             parameters |> if_some |> open_;
@@ -6452,14 +6514,14 @@ let hash = Protocol.hash
         ~with_macos_security_framework:true
         ~deps:
           [
-            octez_rustzcash_deps;
-            octez_base |> open_ ~m:"TzPervasives"
+            Base.octez_rustzcash_deps;
+            Base.octez_base |> open_ ~m:"TzPervasives"
             |> error_monad_module N.(number <= 018);
-            octez_micheline |> open_;
+            Base.octez_micheline |> open_;
             client |> if_some |> open_;
             main |> open_;
-            octez_base_test_helpers |> open_;
-            octez_test_helpers |> open_;
+            Base.octez_base_test_helpers |> open_;
+            Base.octez_test_helpers |> open_;
             alcotezt;
             qcheck_alcotest;
           ]
@@ -6472,25 +6534,25 @@ let hash = Protocol.hash
         ~path:(path // "lib_client_commands")
         ~deps:
           [
-            octez_base
+            Base.octez_base
             |> if_ N.(number <= 14)
             |> open_ ~m:"TzPervasives"
             |> error_monad_module N.(number <= 018);
-            octez_base |> if_ N.(number >= 15) |> open_ ~m:"TzPervasives";
-            octez_clic;
+            Base.octez_base |> if_ N.(number >= 15) |> open_ ~m:"TzPervasives";
+            Base.octez_clic;
             main |> open_;
             parameters |> if_some |> if_ N.(number >= 013) |> open_;
-            octez_stdlib_unix |> open_;
-            octez_protocol_environment;
-            octez_shell_services |> open_;
-            octez_mockup |> if_ N.(number >= 011);
-            octez_mockup_registration |> if_ N.(number >= 011);
-            octez_mockup_commands |> if_ N.(number >= 011);
-            octez_client_base |> open_;
+            Base.octez_stdlib_unix |> open_;
+            Base.octez_protocol_environment;
+            Base.octez_shell_services |> open_;
+            Base.octez_mockup |> if_ N.(number >= 011);
+            Base.octez_mockup_registration |> if_ N.(number >= 011);
+            Base.octez_mockup_commands |> if_ N.(number >= 011);
+            Base.octez_client_base |> open_;
             client |> if_some |> open_;
-            octez_client_commands |> open_;
-            octez_rpc;
-            octez_client_base_unix |> if_ N.(number >= 009) |> open_;
+            Base.octez_client_commands |> open_;
+            Base.octez_rpc;
+            Base.octez_client_base_unix |> if_ N.(number >= 009) |> open_;
             plugin |> if_some |> if_ N.(number >= 008) |> open_;
             (* uri used by the stresstest command introduced in 011 *)
             uri |> if_ N.(number >= 011);
@@ -6507,13 +6569,13 @@ let hash = Protocol.hash
         ~path:(path // "lib_client_sapling")
         ~deps:
           [
-            octez_base |> open_ ~m:"TzPervasives"
+            Base.octez_base |> open_ ~m:"TzPervasives"
             |> error_monad_module N.(number <= 018);
-            octez_clic;
-            octez_crypto;
-            octez_stdlib_unix |> open_;
-            octez_client_base |> open_;
-            octez_signer_backends;
+            Base.octez_clic;
+            Base.octez_crypto;
+            Base.octez_stdlib_unix |> open_;
+            Base.octez_client_base |> open_;
+            Base.octez_signer_backends;
             client |> if_some |> open_;
             client_commands |> if_some |> open_;
             main |> open_;
@@ -6529,22 +6591,22 @@ let hash = Protocol.hash
         ~path:(path // "lib_client_commands")
         ~deps:
           [
-            octez_base
+            Base.octez_base
             |> if_ N.(number <= 14)
             |> open_ ~m:"TzPervasives"
             |> error_monad_module N.(number <= 018);
-            octez_base |> if_ N.(number >= 15) |> open_ ~m:"TzPervasives";
-            octez_clic;
+            Base.octez_base |> if_ N.(number >= 15) |> open_ ~m:"TzPervasives";
+            Base.octez_clic;
             main |> open_;
             parameters |> if_some |> if_ N.(number >= 013) |> open_;
-            octez_protocol_environment;
-            octez_shell_services |> open_;
-            octez_client_base |> open_;
+            Base.octez_protocol_environment;
+            Base.octez_shell_services |> open_;
+            Base.octez_client_base |> open_;
             client |> if_some |> open_;
-            octez_client_commands |> open_;
+            Base.octez_client_commands |> open_;
             client_commands |> if_some |> open_;
             client_sapling |> if_some |> if_ N.(number >= 011) |> open_;
-            octez_rpc;
+            Base.octez_rpc;
             plugin |> if_some |> if_ N.(number >= 008) |> open_;
           ]
         ~bisect_ppx:(if N.(number >= 008) then Yes else No)
@@ -6553,7 +6615,7 @@ let hash = Protocol.hash
     in
     let baking =
       only_if active @@ fun () ->
-      let (PPX {preprocess; preprocessor_deps}) = ppx_profiler in
+      let (PPX {preprocess; preprocessor_deps}) = Base.ppx_profiler in
       octez_protocol_lib
         "baking"
         ~internal_name:("tezos_baking_" ^ name_dash)
@@ -6566,28 +6628,29 @@ let hash = Protocol.hash
         ~preprocessor_deps
         ~deps:
           [
-            octez_base |> open_ ~m:"TzPervasives"
+            Base.octez_base |> open_ ~m:"TzPervasives"
             |> error_monad_module N.(number <= 018);
-            octez_clic;
-            octez_version_value;
+            Base.octez_clic;
+            Base.octez_version_value;
             main |> open_;
             lifted |> if_ N.(number >= 018) |> open_;
             plugin |> if_some |> open_;
-            octez_protocol_environment;
-            octez_shell_services |> open_;
+            Base.octez_protocol_environment;
+            Base.octez_shell_services |> open_;
             octez_node_config;
-            octez_client_base |> open_;
+            Base.octez_client_base |> open_;
             client |> if_some |> open_;
-            octez_client_commands |> open_;
-            octez_stdlib |> open_;
-            octez_stdlib_unix |> open_;
-            octez_context_memory |> if_ (N.(number >= 012) && N.(number <= 019));
-            octez_rpc_http_client_unix |> if_ N.(number >= 011);
-            octez_rpc_http_client |> if_ N.(number >= 011) |> open_;
-            octez_context_ops |> if_ N.(number >= 011) |> open_;
-            octez_rpc;
-            octez_rpc_http |> open_;
-            octez_crypto_dal |> open_;
+            Base.octez_client_commands |> open_;
+            Base.octez_stdlib |> open_;
+            Base.octez_stdlib_unix |> open_;
+            Base.octez_context_memory
+            |> if_ (N.(number >= 012) && N.(number <= 019));
+            Base.octez_rpc_http_client_unix |> if_ N.(number >= 011);
+            Base.octez_rpc_http_client |> if_ N.(number >= 011) |> open_;
+            Base.octez_context_ops |> if_ N.(number >= 011) |> open_;
+            Base.octez_rpc;
+            Base.octez_rpc_http |> open_;
+            Base.octez_crypto_dal |> open_;
             octez_dal_node_services |> if_ N.(number >= 017);
             lwt_canceler;
             lwt_exit;
@@ -6608,12 +6671,12 @@ let hash = Protocol.hash
         ~deps:
           [
             data_encoding |> open_;
-            octez_base |> open_ ~m:"TzPervasives"
+            Base.octez_base |> open_ ~m:"TzPervasives"
             |> error_monad_module N.(number <= 018)
             |> open_;
-            octez_base_unix;
+            Base.octez_base_unix;
             main |> open_;
-            octez_client_base |> open_;
+            Base.octez_client_base |> open_;
             client |> if_some |> open_;
           ]
         ~bisect_ppx:No
@@ -6628,12 +6691,12 @@ let hash = Protocol.hash
         ~opam:(sf "octez-protocol-%s-libs" name_dash)
         ~deps:
           [
-            octez_rustzcash_deps;
-            bls12_381_archive;
-            octez_base |> open_ ~m:"TzPervasives"
+            Base.octez_rustzcash_deps;
+            Base.bls12_381_archive;
+            Base.octez_base |> open_ ~m:"TzPervasives"
             |> error_monad_module N.(number <= 018)
             |> open_;
-            octez_client_base |> open_;
+            Base.octez_client_base |> open_;
             client |> if_some |> open_;
             main |> open_;
             tenderbrute |> if_some |> open_;
@@ -6651,18 +6714,18 @@ let hash = Protocol.hash
           ~path:(path // "lib_delegate/test/mockup_simulator")
           ~deps:
             [
-              octez_base |> open_ ~m:"TzPervasives"
+              Base.octez_base |> open_ ~m:"TzPervasives"
               |> error_monad_module N.(number <= 018);
               main |> open_ |> open_ ~m:"Protocol";
               client |> if_some |> open_;
-              octez_client_commands |> open_;
+              Base.octez_client_commands |> open_;
               baking |> open_;
-              octez_stdlib_unix |> open_;
-              octez_client_base_unix |> open_;
+              Base.octez_stdlib_unix |> open_;
+              Base.octez_client_base_unix |> open_;
               parameters |> if_some |> open_;
-              octez_mockup;
-              octez_mockup_proxy;
-              octez_mockup_commands;
+              Base.octez_mockup;
+              Base.octez_mockup_proxy;
+              Base.octez_mockup_commands;
               tenderbrute |> if_some |> if_ N.(number >= 013) |> open_;
               tezt_core_lib |> open_;
             ]
@@ -6675,22 +6738,22 @@ let hash = Protocol.hash
         ~opam:(sf "octez-protocol-%s-libs" name_dash)
         ~deps:
           [
-            octez_rustzcash_deps;
-            octez_base |> open_ ~m:"TzPervasives"
+            Base.octez_rustzcash_deps;
+            Base.octez_base |> open_ ~m:"TzPervasives"
             |> error_monad_module N.(number <= 018);
-            octez_protocol_environment |> if_ N.(number <= 011);
-            octez_test_helpers |> open_;
-            octez_micheline |> open_;
+            Base.octez_protocol_environment |> if_ N.(number <= 011);
+            Base.octez_test_helpers |> open_;
+            Base.octez_micheline |> open_;
             client |> if_some |> open_;
             main |> open_;
             test_helpers |> if_ N.(number <= 011) |> open_;
-            octez_base_test_helpers |> open_;
+            Base.octez_base_test_helpers |> open_;
             mockup_simulator |> if_some |> open_;
-            octez_client_base |> if_ N.(number <= 011);
+            Base.octez_client_base |> if_ N.(number <= 011);
             baking |> open_;
             parameters |> if_some |> if_ N.(number >= 012);
-            octez_crypto |> if_ N.(number >= 012);
-            octez_event_logging_test_helpers |> open_;
+            Base.octez_crypto |> if_ N.(number >= 012);
+            Base.octez_event_logging_test_helpers |> open_;
             uri;
           ]
     in
@@ -6703,18 +6766,18 @@ let hash = Protocol.hash
         ~synopsis:"Protocol-specific commands for baking"
         ~deps:
           [
-            octez_base |> open_ ~m:"TzPervasives"
+            Base.octez_base |> open_ ~m:"TzPervasives"
             |> error_monad_module N.(number <= 018);
             main |> open_;
             parameters |> if_some |> if_ N.(number >= 18) |> open_;
-            octez_stdlib_unix |> open_;
-            octez_protocol_environment;
-            octez_shell_services |> open_;
-            octez_client_base |> open_;
+            Base.octez_stdlib_unix |> open_;
+            Base.octez_protocol_environment;
+            Base.octez_shell_services |> open_;
+            Base.octez_client_base |> open_;
             client |> if_some |> open_;
-            octez_client_commands |> open_;
+            Base.octez_client_commands |> open_;
             baking |> if_some |> open_;
-            octez_rpc;
+            Base.octez_rpc;
             uri;
           ]
         ~linkall:true
@@ -6731,16 +6794,16 @@ let hash = Protocol.hash
         ~path:(path // "lib_delegate")
         ~deps:
           [
-            octez_base |> open_ ~m:"TzPervasives";
+            Base.octez_base |> open_ ~m:"TzPervasives";
             main |> open_;
-            octez_protocol_environment;
-            octez_shell_services |> open_;
-            octez_client_base |> open_;
+            Base.octez_protocol_environment;
+            Base.octez_shell_services |> open_;
+            Base.octez_client_base |> open_;
             client |> if_some |> open_;
-            octez_client_commands |> open_;
+            Base.octez_client_commands |> open_;
             baking |> if_some |> open_;
             baking_commands |> if_some |> open_;
-            octez_rpc;
+            Base.octez_rpc;
           ]
         ~linkall:true
         ~modules:
@@ -6760,17 +6823,17 @@ let hash = Protocol.hash
         ~with_macos_security_framework:true
         ~deps:
           [
-            octez_rustzcash_deps;
-            bls12_381_archive;
-            octez_base |> open_ ~m:"TzPervasives"
+            Base.octez_rustzcash_deps;
+            Base.bls12_381_archive;
+            Base.octez_base |> open_ ~m:"TzPervasives"
             |> error_monad_module N.(number <= 018);
-            octez_clic;
+            Base.octez_clic;
             main |> open_;
             client |> if_some |> open_;
-            octez_client_commands |> open_;
+            Base.octez_client_commands |> open_;
             baking_commands |> if_some |> open_;
-            octez_stdlib_unix |> open_;
-            octez_client_base_unix |> open_;
+            Base.octez_stdlib_unix |> open_;
+            Base.octez_client_base_unix |> open_;
           ]
     in
     let _baker = daemon "baker" in
@@ -6785,12 +6848,13 @@ let hash = Protocol.hash
         ~synopsis:"Protocol specific library for Layer 2 utils"
         ~deps:
           [
-            octez_base |> open_ ~m:"TzPervasives";
+            Base.octez_base |> open_ ~m:"TzPervasives";
             main |> open_;
             client |> if_some |> open_;
           ]
         ~inline_tests:ppx_expect
-        ~inline_tests_libraries:[bls12_381_archive; octez_rustzcash_deps]
+        ~inline_tests_libraries:
+          [Base.bls12_381_archive; Base.octez_rustzcash_deps]
         ~inline_tests_link_flags:
           ["-cclib"; "-lblst"; "-cclib"; "-loctez_rustzcash_deps"]
         ~linkall:true
@@ -6804,10 +6868,10 @@ let hash = Protocol.hash
         ~synopsis:"Protocol specific library for the Data availability Layer"
         ~deps:
           [
-            octez_base |> open_ ~m:"TzPervasives"
+            Base.octez_base |> open_ ~m:"TzPervasives"
             |> error_monad_module N.(number <= 018);
             octez_protocol_compiler_registerer |> open_;
-            octez_stdlib_unix |> open_;
+            Base.octez_stdlib_unix |> open_;
             octez_dal_node_lib |> open_;
             client |> if_some |> open_;
             plugin |> if_some |> open_;
@@ -6816,7 +6880,8 @@ let hash = Protocol.hash
             main |> open_;
           ]
         ~inline_tests:ppx_expect
-        ~inline_tests_libraries:[bls12_381_archive; octez_rustzcash_deps]
+        ~inline_tests_libraries:
+          [Base.bls12_381_archive; Base.octez_rustzcash_deps]
         ~inline_tests_link_flags:
           ["-cclib"; "-lblst"; "-cclib"; "-loctez_rustzcash_deps"]
         ~linkall:true
@@ -6830,12 +6895,12 @@ let hash = Protocol.hash
         ~with_macos_security_framework:true
         ~deps:
           [
-            octez_rustzcash_deps;
-            octez_base |> open_ ~m:"TzPervasives"
+            Base.octez_rustzcash_deps;
+            Base.octez_base |> open_ ~m:"TzPervasives"
             |> error_monad_module N.(number <= 018);
             dal |> if_some |> open_;
             main |> open_;
-            octez_base_test_helpers |> open_;
+            Base.octez_base_test_helpers |> open_;
             test_helpers |> if_some |> open_;
             alcotezt;
           ]
@@ -6850,11 +6915,11 @@ let hash = Protocol.hash
         ~opam:(sf "tezos-injector-%s" name_dash)
         ~deps:
           [
-            octez_base |> open_ ~m:"TzPervasives";
+            Base.octez_base |> open_ ~m:"TzPervasives";
             main |> open_;
             octez_injector_lib |> open_;
             client |> if_some |> open_;
-            octez_client_base |> open_;
+            Base.octez_client_base |> open_;
             plugin |> if_some |> open_;
           ]
         ~linkall:true
@@ -6868,13 +6933,13 @@ let hash = Protocol.hash
         ~synopsis:"Protocol specific library for `tezos-smart-rollup`"
         ~deps:
           [
-            octez_base |> open_ ~m:"TzPervasives";
+            Base.octez_base |> open_ ~m:"TzPervasives";
             main |> open_;
             octez_injector_lib |> open_;
             octez_smart_rollup_lib |> open_;
           ]
         ~inline_tests:ppx_expect
-        ~inline_tests_libraries:[bls12_381_archive; octez_rust_deps]
+        ~inline_tests_libraries:[Base.bls12_381_archive; Base.octez_rust_deps]
         ~inline_tests_link_flags:
           ["-cclib"; "-lblst"; "-cclib"; "-loctez_rust_deps"]
         ~linkall:true
@@ -6894,25 +6959,25 @@ let hash = Protocol.hash
         ~linkall:true
         ~deps:
           [
-            octez_base |> open_ |> open_ ~m:"TzPervasives"
+            Base.octez_base |> open_ |> open_ ~m:"TzPervasives"
             |> error_monad_module N.(number <= 018);
-            octez_stdlib_unix |> open_;
-            octez_client_base |> open_;
-            octez_client_base_unix |> open_;
+            Base.octez_stdlib_unix |> open_;
+            Base.octez_client_base |> open_;
+            Base.octez_client_base_unix |> open_;
             client |> if_some |> open_;
             dal |> if_some |> if_ N.(number >= 019) |> open_;
-            octez_context_encoding;
-            octez_context_helpers;
+            Base.octez_context_encoding;
+            Base.octez_context_helpers;
             main |> open_;
             plugin |> if_some |> open_;
             parameters |> if_some |> open_;
-            octez_rpc;
-            octez_rpc_http;
-            octez_rpc_http_server;
-            octez_workers |> open_;
+            Base.octez_rpc;
+            Base.octez_rpc_http;
+            Base.octez_rpc_http_server;
+            Base.octez_workers |> open_;
             octez_dal_node_services;
             octez_dal_node_lib |> open_;
-            octez_shell_services |> open_;
+            Base.octez_shell_services |> open_;
             octez_smart_rollup_lib |> open_;
             octez_sc_rollup |> if_some |> open_;
             octez_sc_rollup_layer2 |> if_some |> open_;
@@ -6921,20 +6986,20 @@ let hash = Protocol.hash
             octez_layer2_riscv_context |> open_;
             octez_layer2_irmin_context |> open_;
             octez_crawler |> open_;
-            tree_encoding;
+            Base.tree_encoding;
             data_encoding;
-            irmin_pack;
-            irmin_pack_unix;
-            irmin;
+            Base.irmin_pack;
+            Base.irmin_pack_unix;
+            Base.irmin;
             aches;
             aches_lwt;
             octez_injector_lib |> open_;
             octez_smart_rollup_node_lib |> open_;
-            octez_scoru_wasm;
-            octez_scoru_wasm_fast;
+            Base.octez_scoru_wasm;
+            Base.octez_scoru_wasm_fast;
             octez_riscv_pvm |> if_ N.(number >= 021);
-            octez_crypto_dal |> if_ N.(number >= 016) |> open_;
-            octez_version_value;
+            Base.octez_crypto_dal |> if_ N.(number >= 016) |> open_;
+            Base.octez_version_value;
           ]
         ~conflicts:[Conflicts.checkseum]
     in
@@ -6948,11 +7013,11 @@ let hash = Protocol.hash
         ~with_macos_security_framework:true
         ~deps:
           [
-            octez_rust_deps;
-            octez_base |> open_ ~m:"TzPervasives"
+            Base.octez_rust_deps;
+            Base.octez_base |> open_ ~m:"TzPervasives"
             |> error_monad_module N.(number <= 018);
             main |> open_;
-            octez_test_helpers |> open_;
+            Base.octez_test_helpers |> open_;
             octez_sc_rollup_layer2 |> if_some |> open_;
             octez_sc_rollup_node |> if_some |> open_;
             alcotezt;
@@ -6966,11 +7031,11 @@ let hash = Protocol.hash
         ~synopsis:"Tezos: type inference for partial Michelson expressions"
         ~deps:
           [
-            octez_stdlib |> open_;
-            octez_error_monad |> open_;
-            octez_crypto |> open_;
-            octez_micheline |> open_;
-            octez_micheline_rewriting |> open_;
+            Base.octez_stdlib |> open_;
+            Base.octez_error_monad |> open_;
+            Base.octez_crypto |> open_;
+            Base.octez_micheline |> open_;
+            Base.octez_micheline_rewriting |> open_;
             main |> open_;
             hashcons;
           ]
@@ -6984,13 +7049,13 @@ let hash = Protocol.hash
         ~with_macos_security_framework:true
         ~deps:
           [
-            octez_rustzcash_deps;
-            bls12_381_archive;
-            octez_micheline |> open_;
-            octez_micheline_rewriting;
+            Base.octez_rustzcash_deps;
+            Base.bls12_381_archive;
+            Base.octez_micheline |> open_;
+            Base.octez_micheline_rewriting;
             benchmark_type_inference |> if_some |> open_;
             main;
-            octez_error_monad;
+            Base.octez_error_monad;
             client |> if_some;
           ]
     in
@@ -7005,15 +7070,15 @@ let hash = Protocol.hash
            part)"
         ~deps:
           [
-            octez_stdlib |> open_;
-            octez_base |> open_ |> error_monad_module N.(number <= 018);
-            octez_error_monad |> open_;
-            octez_micheline |> open_;
-            octez_micheline_rewriting |> open_;
-            octez_benchmark |> open_;
+            Base.octez_stdlib |> open_;
+            Base.octez_base |> open_ |> error_monad_module N.(number <= 018);
+            Base.octez_error_monad |> open_;
+            Base.octez_micheline |> open_;
+            Base.octez_micheline_rewriting |> open_;
+            Base.octez_benchmark |> open_;
             benchmark_type_inference |> if_some |> open_;
             main |> open_;
-            octez_crypto;
+            Base.octez_crypto;
             parameters |> if_some;
             hashcons;
             test_helpers |> open_;
@@ -7041,17 +7106,17 @@ let hash = Protocol.hash
         ~opam:(sf "tezos-benchmark-%s" name_dash)
         ~deps:
           [
-            octez_rustzcash_deps;
-            bls12_381_archive;
-            octez_base |> error_monad_module N.(number <= 018);
-            octez_micheline |> open_;
-            octez_micheline_rewriting;
+            Base.octez_rustzcash_deps;
+            Base.bls12_381_archive;
+            Base.octez_base |> error_monad_module N.(number <= 018);
+            Base.octez_micheline |> open_;
+            Base.octez_micheline_rewriting;
             main |> open_;
-            octez_benchmark |> open_;
+            Base.octez_benchmark |> open_;
             benchmark_type_inference |> if_some |> open_;
             benchmark |> if_some |> open_;
             test_helpers |> open_;
-            octez_error_monad;
+            Base.octez_error_monad;
             prbnmcn_stats;
           ]
         ~alias:""
@@ -7077,24 +7142,24 @@ let hash = Protocol.hash
         ~deps:
           [
             str;
-            octez_stdlib |> open_;
-            octez_base |> open_ |> open_ ~m:"TzPervasives"
+            Base.octez_stdlib |> open_;
+            Base.octez_base |> open_ |> open_ ~m:"TzPervasives"
             |> error_monad_module N.(number <= 018);
-            octez_error_monad |> open_;
+            Base.octez_error_monad |> open_;
             parameters |> if_some |> open_;
-            lazy_containers |> open_;
-            octez_benchmark |> open_;
+            Base.lazy_containers |> open_;
+            Base.octez_benchmark |> open_;
             benchmark |> if_some |> open_;
             benchmark_type_inference |> if_some |> open_;
             main |> open_ |> open_ ~m:"Protocol";
-            octez_crypto;
+            Base.octez_crypto;
             octez_shell_benchmarks;
-            octez_micheline |> open_;
+            Base.octez_micheline |> open_;
             test_helpers |> open_;
-            octez_sapling;
+            Base.octez_sapling;
             client |> if_some |> open_;
             plugin |> if_some |> open_;
-            octez_protocol_environment;
+            Base.octez_protocol_environment;
           ]
         ~linkall:true
     in
@@ -7229,11 +7294,11 @@ let _octez_micheline_rewriting_tests =
     ~opam:"tezos-micheline-rewriting"
     ~deps:
       [
-        octez_rustzcash_deps;
-        octez_micheline |> open_;
-        octez_micheline_rewriting;
+        Base.octez_rustzcash_deps;
+        Base.octez_micheline |> open_;
+        Base.octez_micheline_rewriting;
         Protocol.(main alpha);
-        octez_error_monad;
+        Base.octez_error_monad;
         Protocol.(client_exn alpha);
       ]
 
@@ -7261,16 +7326,16 @@ let octez_store_tests =
     ~synopsis:"Store tests"
     ~deps:
       [
-        octez_rustzcash_deps;
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_crypto |> open_;
-        octez_context_ops |> open_;
+        Base.octez_rustzcash_deps;
+        Base.octez_base |> open_ ~m:"TzPervasives";
+        Base.octez_crypto |> open_;
+        Base.octez_context_ops |> open_;
         octez_store_shared |> open_;
         octez_store_unix |> open_;
         octez_store_unix_reconstruction |> open_;
         octez_store_unix_snapshots |> open_;
-        octez_shell_services |> open_;
-        octez_stdlib_unix |> open_;
+        Base.octez_shell_services |> open_;
+        Base.octez_stdlib_unix |> open_;
         octez_validation |> open_;
         octez_protocol_updater |> open_;
         Protocol.(embedded demo_noops);
@@ -7280,8 +7345,8 @@ let octez_store_tests =
         Protocol.(plugin_exn alpha) |> open_;
         alcotezt;
         tezt_lib;
-        octez_test_helpers |> open_;
-        octez_event_logging_test_helpers |> open_;
+        Base.octez_test_helpers |> open_;
+        Base.octez_event_logging_test_helpers |> open_;
       ]
 
 (* [_octez_bench_store_lib_tests_exe] is a bench for the store locator,
@@ -7294,7 +7359,7 @@ let _octez_bench_store_lib_tests_exe =
     ~opam:""
     ~deps:
       [
-        octez_base |> open_ ~m:"TzPervasives";
+        Base.octez_base |> open_ ~m:"TzPervasives";
         tezt_lib;
         alcotezt;
         octez_store_tests |> open_;
@@ -7315,7 +7380,7 @@ let _octez_slow_store_lib_tests_exe =
     ~opam:""
     ~deps:
       [
-        octez_base |> open_ ~m:"TzPervasives";
+        Base.octez_base |> open_ ~m:"TzPervasives";
         tezt_lib;
         alcotezt;
         octez_store_tests |> open_;
@@ -7348,25 +7413,25 @@ let _octez_shell_tests =
     ~synopsis:"Shell tests"
     ~deps:
       [
-        octez_rustzcash_deps;
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_base_test_helpers |> open_;
+        Base.octez_rustzcash_deps;
+        Base.octez_base |> open_ ~m:"TzPervasives";
+        Base.octez_base_test_helpers |> open_;
         octez_store |> open_;
         octez_store_shared |> open_;
-        octez_context_ops |> open_;
+        Base.octez_context_ops |> open_;
         octez_protocol_updater |> open_;
-        octez_p2p |> open_;
-        octez_p2p_services |> open_;
+        Base.octez_p2p |> open_;
+        Base.octez_p2p_services |> open_;
         octez_requester;
         octez_shell |> open_;
-        octez_shell_services |> open_;
+        Base.octez_shell_services |> open_;
         Protocol.(embedded demo_noops);
-        octez_stdlib_unix |> open_;
+        Base.octez_stdlib_unix |> open_;
         octez_validation |> open_;
-        octez_event_logging_test_helpers |> open_;
-        octez_test_helpers |> open_;
+        Base.octez_event_logging_test_helpers |> open_;
+        Base.octez_test_helpers |> open_;
         alcotezt;
-        octez_version_value;
+        Base.octez_version_value;
         octez_requester_tests |> open_;
       ]
 
@@ -7418,8 +7483,8 @@ let get_contracts_lib =
     ~opam:""
     ~deps:
       ([
-         octez_micheline |> open_;
-         octez_base |> open_ ~m:"TzPervasives";
+         Base.octez_micheline |> open_;
+         Base.octez_base |> open_ ~m:"TzPervasives";
          octez_store;
        ]
       @ List.flatten protocols)
@@ -7437,10 +7502,10 @@ let _get_contracts =
     ~opam:""
     ~deps:
       [
-        octez_rustzcash_deps;
-        bls12_381_archive;
-        octez_micheline |> open_;
-        octez_base |> open_ ~m:"TzPervasives";
+        Base.octez_rustzcash_deps;
+        Base.bls12_381_archive;
+        Base.octez_micheline |> open_;
+        Base.octez_base |> open_ ~m:"TzPervasives";
         get_contracts_lib |> open_;
       ]
     ~modules:["get_contracts"]
@@ -7456,10 +7521,10 @@ let _proto_context_du =
     ~opam:"internal-devtools_proto-context-du"
     ~deps:
       [
-        octez_rustzcash_deps;
-        bls12_381_archive;
-        octez_clic;
-        octez_base |> open_ ~m:"TzPervasives";
+        Base.octez_rustzcash_deps;
+        Base.bls12_381_archive;
+        Base.octez_clic;
+        Base.octez_base |> open_ ~m:"TzPervasives";
         octez_node_config;
         octez_store;
         Protocol.(main alpha);
@@ -7504,8 +7569,8 @@ let yes_wallet_lib =
     ~opam:""
     ~deps:
       ([
-         octez_base |> open_ ~m:"TzPervasives";
-         octez_base_unix;
+         Base.octez_base |> open_ ~m:"TzPervasives";
+         Base.octez_base_unix;
          lwt_unix;
          ezjsonm;
          octez_node_config;
@@ -7525,7 +7590,12 @@ let _yes_wallet =
     ~synopsis:
       "A script extracting delegates' keys from a context into a wallet."
     ~opam:""
-    ~deps:[octez_rustzcash_deps; bls12_381_archive; yes_wallet_lib |> open_]
+    ~deps:
+      [
+        Base.octez_rustzcash_deps;
+        Base.bls12_381_archive;
+        yes_wallet_lib |> open_;
+      ]
     ~modules:["yes_wallet"]
     ~bisect_ppx:No
 
@@ -7538,9 +7608,9 @@ let _yes_wallet_test =
     ~opam:""
     ~deps:
       [
-        bls12_381_archive;
-        octez_error_monad |> open_ ~m:"TzLwtreslib";
-        octez_crypto;
+        Base.bls12_381_archive;
+        Base.octez_error_monad |> open_ ~m:"TzLwtreslib";
+        Base.octez_crypto;
         zarith;
         data_encoding |> open_;
         lwt_unix;
@@ -7561,15 +7631,15 @@ let _testnet_experiment_tools =
     ~opam:""
     ~deps:
       [
-        octez_rustzcash_deps;
-        bls12_381_archive;
+        Base.octez_rustzcash_deps;
+        Base.bls12_381_archive;
         tezt_lib |> open_ |> open_ ~m:"Base";
         tezt_tezos;
-        octez_client_base_unix |> open_;
+        Base.octez_client_base_unix |> open_;
         octez_node_config;
-        octez_base |> open_ |> open_ ~m:"TzPervasives";
-        octez_base_unix;
-        octez_stdlib_unix |> open_;
+        Base.octez_base |> open_ |> open_ ~m:"TzPervasives";
+        Base.octez_base_unix;
+        Base.octez_stdlib_unix |> open_;
         Protocol.(client_exn alpha);
         Protocol.(main alpha);
         Protocol.(plugin alpha) |> if_some;
@@ -7636,14 +7706,14 @@ let simulation_scenario_lib =
     ~opam:""
     ~deps:
       ([
-         octez_stdlib_unix |> open_;
-         octez_base |> open_ |> open_ ~m:"TzPervasives";
-         octez_base_unix;
-         octez_client_base |> open_;
-         octez_client_base_unix |> open_;
+         Base.octez_stdlib_unix |> open_;
+         Base.octez_base |> open_ |> open_ ~m:"TzPervasives";
+         Base.octez_base_unix;
+         Base.octez_client_base |> open_;
+         Base.octez_client_base_unix |> open_;
          octez_store |> open_;
          octez_store_shared |> open_;
-         octez_context_ops |> open_;
+         Base.octez_context_ops |> open_;
        ]
       @ List.flatten proto_deps)
     ~modules:("sigs" :: proto_tools)
@@ -7661,18 +7731,18 @@ let _simulation_scenario =
     ~opam:""
     ~deps:
       [
-        octez_rustzcash_deps;
-        bls12_381_archive;
-        octez_stdlib_unix |> open_;
-        octez_base |> open_ |> open_ ~m:"TzPervasives";
-        octez_base_unix;
+        Base.octez_rustzcash_deps;
+        Base.bls12_381_archive;
+        Base.octez_stdlib_unix |> open_;
+        Base.octez_base |> open_ |> open_ ~m:"TzPervasives";
+        Base.octez_base_unix;
         octez_store |> open_;
-        octez_clic;
+        Base.octez_clic;
         octez_store_unix_snapshots |> open_;
         octez_store_shared |> open_;
         octez_node_config |> open_;
-        octez_client_base |> open_;
-        octez_client_base_unix |> open_;
+        Base.octez_client_base |> open_;
+        Base.octez_client_base_unix |> open_;
         simulation_scenario_lib |> open_;
       ]
     ~modules:["simulation_scenario"]
@@ -7689,13 +7759,13 @@ let _extract_data =
     ~opam:""
     ~deps:
       [
-        octez_rustzcash_deps;
-        bls12_381_archive;
-        octez_base |> open_ |> open_ ~m:"TzPervasives";
-        octez_base_unix;
+        Base.octez_rustzcash_deps;
+        Base.bls12_381_archive;
+        Base.octez_base |> open_ |> open_ ~m:"TzPervasives";
+        Base.octez_base_unix;
         octez_store |> open_;
-        octez_clic;
-        octez_client_base_unix |> open_;
+        Base.octez_clic;
+        Base.octez_client_base_unix |> open_;
       ]
     ~modules:["extract_data"]
     ~bisect_ppx:No
@@ -7712,14 +7782,14 @@ let _safety_checker =
     ~opam:""
     ~deps:
       [
-        octez_rustzcash_deps;
-        bls12_381_archive;
-        octez_base |> open_ |> open_ ~m:"TzPervasives";
+        Base.octez_rustzcash_deps;
+        Base.bls12_381_archive;
+        Base.octez_base |> open_ |> open_ ~m:"TzPervasives";
         octez_store |> open_;
-        octez_clic;
+        Base.octez_clic;
         octez_node_config |> open_;
-        octez_client_base |> open_;
-        octez_client_base_unix |> open_;
+        Base.octez_client_base |> open_;
+        Base.octez_client_base_unix |> open_;
       ]
     ~modules:["safety_checker"]
     ~bisect_ppx:No
@@ -7736,14 +7806,14 @@ let _get_teztale_data =
     ~opam:""
     ~deps:
       [
-        octez_rustzcash_deps;
-        bls12_381_archive;
-        octez_base |> open_ |> open_ ~m:"TzPervasives";
-        octez_clic;
+        Base.octez_rustzcash_deps;
+        Base.bls12_381_archive;
+        Base.octez_base |> open_ |> open_ ~m:"TzPervasives";
+        Base.octez_clic;
         caqti_lwt_unix;
         caqti_dynload;
-        octez_client_base |> open_;
-        octez_client_base_unix |> open_;
+        Base.octez_client_base |> open_;
+        Base.octez_client_base_unix |> open_;
       ]
     ~modules:["get_teztale_data"; "teztale_sql_queries"]
 
@@ -7781,17 +7851,9 @@ let tezt_tx_kernel =
         tezt_lib |> open_ |> open_ ~m:"Base";
         tezt_tezos |> open_ |> open_ ~m:"Runnable.Syntax";
         Protocol.(main alpha);
-        octez_crypto;
+        Base.octez_crypto;
       ]
     ~release_status:Unreleased
-
-let _ppinclude =
-  private_exe
-    "ppinclude"
-    ~path:"src/lib_protocol_environment/ppinclude"
-    ~opam:"octez-libs"
-    ~bisect_ppx:No
-    ~deps:[compiler_libs_common]
 
 let _octez_node =
   let protocol_deps =
@@ -7819,7 +7881,7 @@ let _octez_node =
     in
     List.map deps_for_protocol Protocol.all |> List.flatten
   in
-  let (PPX {preprocess; preprocessor_deps}) = ppx_profiler in
+  let (PPX {preprocess; preprocessor_deps}) = Base.ppx_profiler in
   public_exe
     "octez-node"
     ~path:"src/bin_node"
@@ -7831,25 +7893,25 @@ let _octez_node =
     ~preprocessor_deps
     ~deps:
       ([
-         octez_rustzcash_deps;
-         bls12_381_archive;
-         octez_base |> open_ ~m:"TzPervasives" |> open_;
-         octez_base_unix |> open_;
-         octez_version;
-         octez_version_value;
+         Base.octez_rustzcash_deps;
+         Base.bls12_381_archive;
+         Base.octez_base |> open_ ~m:"TzPervasives" |> open_;
+         Base.octez_base_unix |> open_;
+         Base.octez_version;
+         Base.octez_version_value;
          octez_node_config |> open_;
-         octez_stdlib_unix |> open_;
-         octez_shell_services |> open_;
-         octez_rpc_http |> open_;
-         octez_rpc_http_server |> open_;
+         Base.octez_stdlib_unix |> open_;
+         Base.octez_shell_services |> open_;
+         Base.octez_rpc_http |> open_;
+         Base.octez_rpc_http_server |> open_;
          octez_rpc_process |> open_;
-         octez_p2p |> open_;
+         Base.octez_p2p |> open_;
          octez_shell |> open_;
          octez_store |> open_;
          octez_store_unix_reconstruction |> open_;
          octez_store_unix_snapshots |> open_;
          octez_validation |> open_;
-         octez_workers |> open_;
+         Base.octez_workers |> open_;
          octez_protocol_updater |> open_;
          cmdliner;
          fmt_cli;
@@ -7858,7 +7920,7 @@ let _octez_node =
          prometheus_app_unix;
          lwt_exit;
          uri;
-         octez_base_p2p_identity_file |> open_;
+         Base.octez_base_p2p_identity_file |> open_;
        ]
       @ protocol_deps)
     ~linkall:true
@@ -7881,25 +7943,25 @@ let _octez_agnostic_baker =
     ~with_macos_security_framework:true
     ~deps:
       [
-        octez_rustzcash_deps;
-        bls12_381_archive;
+        Base.octez_rustzcash_deps;
+        Base.bls12_381_archive;
         data_encoding |> open_;
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_base_unix;
+        Base.octez_base |> open_ ~m:"TzPervasives";
+        Base.octez_base_unix;
         octez_validation |> open_;
-        octez_client_base_unix |> open_;
-        octez_client_base |> open_;
-        octez_rpc |> open_;
-        octez_rpc_http_client |> open_;
-        octez_rpc_http_client_unix |> open_;
-        octez_rpc_http |> open_;
+        Base.octez_client_base_unix |> open_;
+        Base.octez_client_base |> open_;
+        Base.octez_rpc |> open_;
+        Base.octez_rpc_http_client |> open_;
+        Base.octez_rpc_http_client_unix |> open_;
+        Base.octez_rpc_http |> open_;
         cohttp_lwt_unix;
         octez_node_config;
-        octez_clic;
-        octez_stdlib_unix |> open_;
-        octez_event_logging |> open_;
-        octez_signer_services;
-        octez_version_value;
+        Base.octez_clic;
+        Base.octez_stdlib_unix |> open_;
+        Base.octez_event_logging |> open_;
+        Base.octez_signer_services;
+        Base.octez_version_value;
       ]
     ~linkall:true
 
@@ -7935,20 +7997,20 @@ let _octez_client =
     ~release_status:Released
     ~deps:
       ([
-         octez_rustzcash_deps;
-         bls12_381_archive;
-         octez_base |> open_ ~m:"TzPervasives";
-         octez_base_unix;
-         octez_clic;
-         octez_rpc_http_client |> open_;
-         octez_stdlib_unix |> open_;
-         octez_shell_services |> open_;
-         octez_client_base |> open_;
-         octez_client_commands |> open_;
-         octez_mockup_commands |> open_;
-         octez_proxy;
-         octez_client_base_unix |> open_;
-         octez_signer_backends_unix;
+         Base.octez_rustzcash_deps;
+         Base.bls12_381_archive;
+         Base.octez_base |> open_ ~m:"TzPervasives";
+         Base.octez_base_unix;
+         Base.octez_clic;
+         Base.octez_rpc_http_client |> open_;
+         Base.octez_stdlib_unix |> open_;
+         Base.octez_shell_services |> open_;
+         Base.octez_client_base |> open_;
+         Base.octez_client_commands |> open_;
+         Base.octez_mockup_commands |> open_;
+         Base.octez_proxy;
+         Base.octez_client_base_unix |> open_;
+         Base.octez_signer_backends_unix;
          uri;
        ]
       @ protocol_deps)
@@ -7988,19 +8050,19 @@ let _octez_codec =
     ~with_macos_security_framework:true
     ~deps:
       ([
-         octez_rustzcash_deps;
-         bls12_381_archive;
+         Base.octez_rustzcash_deps;
+         Base.bls12_381_archive;
          data_encoding |> open_;
-         octez_base |> open_ ~m:"TzPervasives";
-         octez_base_unix;
-         octez_client_base_unix |> open_;
-         octez_client_base |> open_;
+         Base.octez_base |> open_ ~m:"TzPervasives";
+         Base.octez_base_unix;
+         Base.octez_client_base_unix |> open_;
+         Base.octez_client_base |> open_;
          octez_node_config;
-         octez_clic;
-         octez_stdlib_unix |> open_;
-         octez_event_logging |> open_;
-         octez_signer_services;
-         octez_version_value;
+         Base.octez_clic;
+         Base.octez_stdlib_unix |> open_;
+         Base.octez_event_logging |> open_;
+         Base.octez_signer_services;
+         Base.octez_version_value;
        ]
       @ Protocol.all_optionally
       @@ [
@@ -8024,20 +8086,20 @@ let _octez_snoop =
     ~with_macos_security_framework:true
     ~deps:
       [
-        octez_rustzcash_deps;
-        bls12_381_archive;
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_base_unix;
-        octez_stdlib_unix |> open_;
-        octez_clic;
-        octez_benchmark |> open_;
-        octez_benchmark_examples;
+        Base.octez_rustzcash_deps;
+        Base.bls12_381_archive;
+        Base.octez_base |> open_ ~m:"TzPervasives";
+        Base.octez_base_unix;
+        Base.octez_stdlib_unix |> open_;
+        Base.octez_clic;
+        Base.octez_benchmark |> open_;
+        Base.octez_benchmark_examples;
         octez_shell_benchmarks;
         Protocol.(benchmarks_proto_exn alpha);
         str;
         pyml;
         prbnmcn_stats;
-        octez_version_value;
+        Base.octez_version_value;
       ]
     ~linkall:true
     ~dune:
@@ -8059,15 +8121,15 @@ let _octez_injector_server =
     ~linkall:true
     ~deps:
       ([
-         octez_rustzcash_deps;
-         bls12_381_archive;
-         octez_base |> open_ ~m:"TzPervasives";
+         Base.octez_rustzcash_deps;
+         Base.bls12_381_archive;
+         Base.octez_base |> open_ ~m:"TzPervasives";
          octez_injector_lib |> open_;
-         octez_stdlib_unix |> open_;
-         octez_rpc_http_server |> open_;
-         octez_rpc_http |> open_;
-         octez_client_base |> open_;
-         octez_client_base_unix |> open_;
+         Base.octez_stdlib_unix |> open_;
+         Base.octez_rpc_http_server |> open_;
+         Base.octez_rpc_http |> open_;
+         Base.octez_client_base |> open_;
+         Base.octez_client_base_unix |> open_;
          data_encoding;
        ]
       (* No code from octez_injector_alpha is used, but it's imported in order to *)
@@ -8085,9 +8147,9 @@ let _RPC_toy =
     ~linkall:true
     ~deps:
       [
-        bls12_381_archive;
-        octez_stdlib_unix;
-        octez_base |> open_ ~m:"TzPervasives";
+        Base.bls12_381_archive;
+        Base.octez_stdlib_unix;
+        Base.octez_base |> open_ ~m:"TzPervasives";
         cohttp_lwt_unix;
       ]
 
@@ -8109,10 +8171,10 @@ let _tztop =
     ~profile:"octez-dev-deps"
     ~deps:
       [
-        bls12_381_archive;
+        Base.bls12_381_archive;
         (* The following deps come from the original dune file. *)
         octez_protocol_compiler_lib;
-        octez_base;
+        Base.octez_base;
         compiler_libs_toplevel;
         select
           ~package:utop
@@ -8131,29 +8193,22 @@ let _octez_signer =
     ~with_macos_security_framework:true
     ~deps:
       [
-        octez_rustzcash_deps;
-        bls12_381_archive;
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_base_unix;
-        octez_clic;
-        octez_client_base |> open_;
-        octez_client_base_unix |> open_;
-        octez_client_commands |> open_;
-        octez_signer_services |> open_;
-        octez_rpc_http |> open_;
-        octez_rpc_http_server |> open_;
-        octez_rpc_http_client_unix |> open_;
-        octez_stdlib_unix |> open_;
-        octez_stdlib |> open_;
-        octez_signer_backends_unix;
+        Base.octez_rustzcash_deps;
+        Base.bls12_381_archive;
+        Base.octez_base |> open_ ~m:"TzPervasives";
+        Base.octez_base_unix;
+        Base.octez_clic;
+        Base.octez_client_base |> open_;
+        Base.octez_client_base_unix |> open_;
+        Base.octez_client_commands |> open_;
+        Base.octez_signer_services |> open_;
+        Base.octez_rpc_http |> open_;
+        Base.octez_rpc_http_server |> open_;
+        Base.octez_rpc_http_client_unix |> open_;
+        Base.octez_stdlib_unix |> open_;
+        Base.octez_stdlib |> open_;
+        Base.octez_signer_backends_unix;
       ]
-
-let _rpc_openapi =
-  private_exe
-    "rpc_openapi"
-    ~path:"src/bin_openapi"
-    ~opam:""
-    ~deps:[octez_openapi]
 
 let _octez_tps_evaluation =
   public_exe
@@ -8164,9 +8219,9 @@ let _octez_tps_evaluation =
     ~with_macos_security_framework:true
     ~deps:
       [
-        octez_rustzcash_deps;
-        bls12_381_archive;
-        octez_base |> open_ ~m:"TzPervasives";
+        Base.octez_rustzcash_deps;
+        Base.bls12_381_archive;
+        Base.octez_base |> open_ ~m:"TzPervasives";
         caqti;
         caqti_dynload;
         caqti_lwt_unix;
@@ -8174,13 +8229,13 @@ let _octez_tps_evaluation =
         lwt;
         Protocol.(baking_exn alpha);
         Protocol.(client_commands_exn alpha);
-        octez_client_base_unix;
+        Base.octez_client_base_unix;
         Protocol.(main alpha);
         tezt_lib |> open_ |> open_ ~m:"Base";
         tezt_tezos |> open_;
         tezt_performance_regression |> open_;
         uri;
-        octez_test_helpers |> open_;
+        Base.octez_test_helpers |> open_;
       ]
     ~static:false
     ~dune:
@@ -8234,32 +8289,32 @@ let _octez_dal_node =
     ~with_macos_security_framework:true
     ~deps:
       ([
-         octez_rustzcash_deps;
-         bls12_381_archive;
-         octez_base |> open_ ~m:"TzPervasives";
-         octez_base_unix;
-         octez_version;
+         Base.octez_rustzcash_deps;
+         Base.bls12_381_archive;
+         Base.octez_base |> open_ ~m:"TzPervasives";
+         Base.octez_base_unix;
+         Base.octez_version;
          cmdliner;
-         octez_client_base |> open_;
-         octez_rpc_http |> open_;
-         octez_rpc_http_server;
+         Base.octez_client_base |> open_;
+         Base.octez_rpc_http |> open_;
+         Base.octez_rpc_http_server;
          octez_protocol_updater;
-         octez_rpc_http_client_unix;
-         octez_stdlib_unix |> open_;
-         octez_stdlib |> open_;
+         Base.octez_rpc_http_client_unix;
+         Base.octez_stdlib_unix |> open_;
+         Base.octez_stdlib |> open_;
          octez_dal_node_lib |> open_;
          octez_dal_node_services |> open_;
          octez_layer2_store |> open_;
-         octez_crypto_dal |> open_;
+         Base.octez_crypto_dal |> open_;
          octez_store_unix;
          octez_store_shared |> open_;
          octez_gossipsub |> open_;
          octez_dal_node_gossipsub_lib |> open_;
-         octez_p2p |> open_;
-         octez_p2p_services |> open_;
-         octez_crypto |> open_;
-         octez_base_p2p_identity_file |> open_;
-         octez_shell_services |> open_;
+         Base.octez_p2p |> open_;
+         Base.octez_p2p_services |> open_;
+         Base.octez_crypto |> open_;
+         Base.octez_base_p2p_identity_file |> open_;
+         Base.octez_shell_services |> open_;
          opentelemetry;
          opentelemetry_client_cohttp_lwt;
          prometheus_app;
@@ -8295,15 +8350,15 @@ let _octez_smart_rollup_node =
     ~with_macos_security_framework:true
     ~deps:
       ([
-         octez_rust_deps;
-         bls12_381_archive;
-         octez_base |> open_ |> open_ ~m:"TzPervasives"
+         Base.octez_rust_deps;
+         Base.bls12_381_archive;
+         Base.octez_base |> open_ |> open_ ~m:"TzPervasives"
          |> open_ ~m:"TzPervasives.Error_monad";
-         octez_clic;
-         octez_shell_services |> open_;
-         octez_client_base |> open_;
-         octez_client_base_unix |> open_;
-         octez_client_commands |> open_;
+         Base.octez_clic;
+         Base.octez_shell_services |> open_;
+         Base.octez_client_base |> open_;
+         Base.octez_client_base_unix |> open_;
+         Base.octez_client_commands |> open_;
          octez_smart_rollup_lib |> open_;
          octez_smart_rollup_node_lib |> open_;
        ]
@@ -8331,15 +8386,15 @@ let _octez_smart_rollup_node_lib_tests =
       ~opam:""
       ~deps:
         ([
-           octez_base |> open_ ~m:"TzPervasives"
+           Base.octez_base |> open_ ~m:"TzPervasives"
            |> open_ ~m:"TzPervasives.Error_monad";
-           octez_test_helpers |> open_;
+           Base.octez_test_helpers |> open_;
            qcheck_alcotest;
            qcheck_core;
            logs_lwt;
            alcotezt;
            tezt_lib;
-           octez_client_base_unix |> open_;
+           Base.octez_client_base_unix |> open_;
            octez_smart_rollup_lib |> open_;
            octez_smart_rollup_node_lib |> open_;
            octez_layer2_store |> open_;
@@ -8354,11 +8409,11 @@ let _octez_smart_rollup_node_lib_tests =
     ~with_macos_security_framework:true
     ~deps:
       [
-        octez_rust_deps;
-        octez_base |> open_ ~m:"TzPervasives"
+        Base.octez_rust_deps;
+        Base.octez_base |> open_ ~m:"TzPervasives"
         |> open_ ~m:"TzPervasives.Error_monad";
-        octez_stdlib_unix |> open_;
-        octez_test_helpers |> open_;
+        Base.octez_stdlib_unix |> open_;
+        Base.octez_test_helpers |> open_;
         octez_layer2_store |> open_;
         octez_layer2_irmin_context |> open_;
         octez_smart_rollup_lib |> open_;
@@ -8384,20 +8439,20 @@ let octez_scoru_wasm_debugger_lib =
     ~release_status:Released
     ~deps:
       [
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_clic;
-        tree_encoding;
-        octez_base_unix;
+        Base.octez_base |> open_ ~m:"TzPervasives";
+        Base.octez_clic;
+        Base.tree_encoding;
+        Base.octez_base_unix;
         (* The debugger always rely on proto_alpha, as such the client is always
            available. *)
         Protocol.(client_exn alpha);
         cohttp_lwt_unix;
-        octez_scoru_wasm;
-        octez_scoru_wasm_helpers |> open_;
+        Base.octez_scoru_wasm;
+        Base.octez_scoru_wasm_helpers |> open_;
         octez_smart_rollup_lib;
-        octez_webassembly_interpreter |> open_;
-        octez_webassembly_interpreter_extra |> open_;
-        octez_version_value;
+        Base.octez_webassembly_interpreter |> open_;
+        Base.octez_webassembly_interpreter_extra |> open_;
+        Base.octez_version_value;
         octez_scoru_wasm_debugger_plugin;
         dynlink;
         lambda_term;
@@ -8414,8 +8469,8 @@ let _octez_scoru_wasm_debugger =
     ~with_macos_security_framework:true
     ~deps:
       [
-        octez_rust_deps;
-        bls12_381_archive;
+        Base.octez_rust_deps;
+        Base.bls12_381_archive;
         octez_scoru_wasm_debugger_lib |> open_;
       ]
 
@@ -8427,11 +8482,11 @@ let _octez_scoru_wasm_regressions =
     ~synopsis:"WASM PVM regressions"
     ~deps:
       [
-        octez_rust_deps;
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_scoru_wasm |> open_;
-        octez_scoru_wasm_helpers;
-        octez_test_helpers;
+        Base.octez_rust_deps;
+        Base.octez_base |> open_ ~m:"TzPervasives";
+        Base.octez_scoru_wasm |> open_;
+        Base.octez_scoru_wasm_helpers;
+        Base.octez_test_helpers;
         Protocol.(main alpha);
         Protocol.(octez_sc_rollup alpha) |> if_some |> open_;
         Protocol.(parameters_exn alpha);
@@ -8468,21 +8523,21 @@ let _tezt_long_tests =
     ~with_macos_security_framework:true
     ~deps:
       [
-        octez_rustzcash_deps;
-        bls12_381_archive;
+        Base.octez_rustzcash_deps;
+        Base.bls12_381_archive;
         tezt_lib |> open_ |> open_ ~m:"Base";
         tezt_tezos |> open_ |> open_ ~m:"Runnable.Syntax";
         tezt_performance_regression |> open_;
-        octez_lwt_result_stdlib |> open_;
+        Base.octez_lwt_result_stdlib |> open_;
         Protocol.(test_helpers_exn alpha);
-        octez_micheline;
-        octez_openapi;
+        Base.octez_micheline;
+        Base.octez_openapi;
         Protocol.(main alpha);
         qcheck_core;
         tezos_time_measurement;
         data_encoding;
-        octez_event_logging |> open_;
-        octez_test_helpers |> open_;
+        Base.octez_event_logging |> open_;
+        Base.octez_test_helpers |> open_;
       ]
 
 let _tezt_manual_tests =
@@ -8494,9 +8549,9 @@ let _tezt_manual_tests =
     ~with_macos_security_framework:true
     ~deps:
       [
-        octez_rustzcash_deps;
-        bls12_381_archive;
-        octez_test_helpers |> open_;
+        Base.octez_rustzcash_deps;
+        Base.bls12_381_archive;
+        Base.octez_test_helpers |> open_;
         tezt_wrapper |> open_ |> open_ ~m:"Base";
         tezt_tezos |> open_;
         yes_wallet_lib;
@@ -8511,7 +8566,7 @@ let _tezt_remote_tests =
     ~with_macos_security_framework:true
     ~deps:
       [
-        bls12_381_archive;
+        Base.bls12_381_archive;
         tezt_lib |> open_ |> open_ ~m:"Base";
         tezt_tezos |> open_;
       ]
@@ -8525,7 +8580,7 @@ let _tezt_snoop =
     ~with_macos_security_framework:true
     ~deps:
       [
-        bls12_381_archive;
+        Base.bls12_381_archive;
         tezt_lib |> open_ |> open_ ~m:"Base";
         tezt_tezos |> open_;
       ]
@@ -8539,13 +8594,13 @@ let _tezt_vesting_contract_test =
     ~with_macos_security_framework:true
     ~deps:
       [
-        octez_rustzcash_deps;
-        bls12_381_archive;
+        Base.octez_rustzcash_deps;
+        Base.bls12_381_archive;
         tezt_lib |> open_ |> open_ ~m:"Base";
         tezt_tezos |> open_;
-        octez_stdlib;
-        octez_test_helpers;
-        octez_micheline;
+        Base.octez_stdlib;
+        Base.octez_test_helpers;
+        Base.octez_micheline;
         Protocol.(main alpha);
         ptime;
       ]
@@ -8560,13 +8615,13 @@ let _docs_doc_gen =
     ~release_status:Unreleased
     ~deps:
       ([
-         octez_rustzcash_deps;
-         bls12_381_archive;
-         octez_base |> open_ ~m:"TzPervasives";
-         octez_rpc;
-         octez_stdlib_unix |> open_;
+         Base.octez_rustzcash_deps;
+         Base.bls12_381_archive;
+         Base.octez_base |> open_ ~m:"TzPervasives";
+         Base.octez_rpc;
+         Base.octez_stdlib_unix |> open_;
          octez_shell |> open_;
-         octez_rpc_http_server;
+         Base.octez_rpc_http_server;
          octez_store |> open_;
          octez_protocol_updater |> open_;
          octez_node_config |> open_;
@@ -8586,10 +8641,10 @@ let _docs_doc_gen_errors =
     ~linkall:true
     ~deps:
       [
-        octez_rustzcash_deps;
-        bls12_381_archive;
-        octez_base |> open_;
-        octez_error_monad |> open_;
+        Base.octez_rustzcash_deps;
+        Base.bls12_381_archive;
+        Base.octez_base |> open_;
+        Base.octez_error_monad |> open_;
         data_encoding |> open_;
         Protocol.(client_exn alpha) |> open_;
       ]
