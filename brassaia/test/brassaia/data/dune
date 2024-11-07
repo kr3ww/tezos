@@ -2,7 +2,7 @@
 ; Edit file manifest/main.ml instead.
 
 (library
- (name brassaia_test_brassaia_data_tezt_lib)
+ (name src_base_brassaia_test_brassaia_data_tezt_lib)
  (instrumentation (backend bisect_ppx))
  (libraries
   tezt.core
@@ -31,7 +31,7 @@
  (name main)
  (instrumentation (backend bisect_ppx --bisect-sigterm))
  (libraries
-  brassaia_test_brassaia_data_tezt_lib
+  src_base_brassaia_test_brassaia_data_tezt_lib
   tezt)
  (modules main))
 

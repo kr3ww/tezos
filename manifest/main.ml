@@ -184,7 +184,7 @@ let () =
 
 (* Generate documentation index for [octez-libs] *)
 let () =
-  write "src/lib_base/index.mld" @@ fun fmt ->
+  write "src/base/lib_base/index.mld" @@ fun fmt ->
   let header =
     "{0 Octez-libs: Octez libraries}\n\n\
      This is a package containing some libraries used by the Octez project.\n\n\
@@ -204,7 +204,7 @@ let () =
 
 (* Generate documentation index for [octez-proto-libs] *)
 let () =
-  write "src/lib_protocol_environment/index.mld" @@ fun fmt ->
+  write "src/base/lib_protocol_environment/index.mld" @@ fun fmt ->
   let header =
     "{0 Octez-proto-libs: octez protocol libraries}\n\n\
      This is a package containing some libraries related to the Tezos \
