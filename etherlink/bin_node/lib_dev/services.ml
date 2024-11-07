@@ -212,6 +212,44 @@ let block_transaction_count block =
   | TxHash l -> List.length l
   | TxFull l -> List.length l
 
+let subscriptions :
+    ( Ethereum_types.Subscription.id,
+      Ethereum_types.Subscription.kind )
+    Stdlib.Hashtbl.t =
+  (* 10 seems like a reasonable since there is only four types
+     of subscription *)
+  Stdlib.Hashtbl.create 10
+
+let () = Random.self_init ()
+
+let encode_id bytes =
+  let id_hex = Hex.of_bytes bytes |> Hex.show in
+  (* Trim leading zeros *)
+  let id_trimmed = Str.global_replace (Str.regexp "^0+") "" id_hex in
+  if id_trimmed = "" then "0x0" else "0x" ^ id_trimmed
+
+let make_id ~id = Ethereum_types.Subscription.(Id (Hex id))
+
+(* [generate_id]'s implementation is inspired by geth's one.
+   See:
+   https://github.com/ethereum/go-ethereum/blob/master/rpc/subscription.go. *)
+let generate_id () =
+  let id = Bytes.make 16 '\000' in
+  Bytes.iteri (fun i _ -> Bytes.set_uint8 id i (Random.int 256)) id ;
+  encode_id id
+
+let eth_subscribe ~kind =
+  let id = make_id ~id:(generate_id ()) in
+  Stdlib.Hashtbl.add subscriptions id kind ;
+  (* TODO: Start sending data based on kind to the websocket. *)
+  id
+
+let eth_unsubscribe ~id =
+  Stdlib.Hashtbl.remove subscriptions id ;
+  (* TODO: To perfectly comply with standard specification, check
+     if the id isn't in the map, should we return false (?) *)
+  true
+
 let decode :
     type a. (module METHOD with type input = a) -> Data_encoding.json -> a =
  fun (module M) v -> Data_encoding.Json.destruct M.input_encoding v
@@ -730,6 +768,18 @@ let dispatch_request (rpc : Configuration.rpc) (config : Configuration.t)
             let f (((call, block), config) : Tracer_types.call_input) =
               let*! trace = Backend_rpc.trace_call call block config in
               process_trace_result trace
+            in
+            build_with_input ~f module_ parameters
+        | Subscribe.Method ->
+            let f (kind : Subscription.kind) =
+              let id = eth_subscribe ~kind in
+              rpc_ok id
+            in
+            build_with_input ~f module_ parameters
+        | Unsubscribe.Method ->
+            let f (id : Subscription.id) =
+              let status = eth_unsubscribe ~id in
+              rpc_ok status
             in
             build_with_input ~f module_ parameters
         | _ ->
