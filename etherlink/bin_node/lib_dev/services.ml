@@ -148,7 +148,7 @@ let health_check ?delegate_to dir =
    once. *)
 type 'a batched_request = Singleton of 'a | Batch of 'a list
 
-let request_encoding kind =
+let batch_encoding kind =
   Data_encoding.(
     union
       [
@@ -169,8 +169,15 @@ let request_encoding kind =
 let dispatch_service ~path =
   Service.post_service
     ~query:Query.empty
-    ~input:(request_encoding JSONRPC.request_encoding)
-    ~output:(request_encoding JSONRPC.response_encoding)
+    ~input:JSONRPC.request_encoding
+    ~output:JSONRPC.response_encoding
+    path
+
+let dispatch_batch_service ~path =
+  Service.post_service
+    ~query:Query.empty
+    ~input:(batch_encoding JSONRPC.request_encoding)
+    ~output:(batch_encoding JSONRPC.response_encoding)
     path
 
 let get_block_by_number ~full_transaction_object block_param
@@ -860,7 +867,7 @@ let dispatch_handler (rpc : Configuration.rpc) config ctx dispatch_request
 
 let generic_dispatch (rpc : Configuration.rpc) config ctx dir path
     dispatch_request =
-  Directory.register0 dir (dispatch_service ~path) (fun () input ->
+  Directory.register0 dir (dispatch_batch_service ~path) (fun () input ->
       dispatch_handler rpc config ctx dispatch_request input |> Lwt_result.ok)
 
 let dispatch_public (rpc : Configuration.rpc) config ctx dir =
@@ -903,7 +910,7 @@ let call (type input output)
     Rollup_services.call_service
       ~keep_alive
       ~base:evm_node_endpoint
-      (dispatch_service ~path:Resto.Path.root)
+      (dispatch_batch_service ~path:Resto.Path.root)
       ()
       ()
       (Singleton
@@ -944,26 +951,43 @@ module Dream = struct
   let jsonrpc_route path (rpc : Configuration.rpc) config ctx dispatch_request =
     Router.make_route
       path
-      (dispatch_service ~path:Path.root)
+      (dispatch_batch_service ~path:Path.root)
       (fun _request data ->
-        dispatch_handler rpc config ctx dispatch_request data)
+        dispatch_handler rpc config ctx (dispatch_request rpc) data)
+
+  let jsonrpc_websocket_route path rpc config ctx dispatch_request =
+    Router.make_websocket_route
+      path
+      (dispatch_service ~path:Path.root)
+      (fun request ->
+        let stream =
+          dispatch_request rpc config ctx request |> Lwt_stream.return_lwt
+        in
+        Lwt.return (stream, fun () -> ()))
 
   let public_routes ?delegate_health_check_to rpc config ctx =
     [
       version_route;
       configuration_route config;
       health_check_route ?delegate_to:delegate_health_check_to ();
-      jsonrpc_route "/" rpc config ctx (dispatch_request rpc);
+      jsonrpc_route "/" rpc config ctx dispatch_request;
+      jsonrpc_websocket_route "/ws" rpc config ctx dispatch_request;
     ]
 
   let private_routes rpc ~block_production config ctx =
     [
       version_route;
       jsonrpc_route
-        "private"
+        "/private"
         rpc
         config
         ctx
-        (dispatch_private_request rpc ~block_production);
+        (dispatch_private_request ~block_production);
+      jsonrpc_websocket_route
+        "/private/ws"
+        rpc
+        config
+        ctx
+        (dispatch_private_request ~block_production);
     ]
 end
