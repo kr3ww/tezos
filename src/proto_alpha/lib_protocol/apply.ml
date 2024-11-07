@@ -2341,6 +2341,54 @@ let record_attestation ctxt (mode : mode) (consensus : consensus_content)
       in
       return (ctxt, mk_attestation_result consensus_key 0 (* Fake power. *))
 
+let record_attestation_aggregate ctxt (mode : mode)
+    (_proposal : consensus_aggregate_content)
+    (committee : (Slot.t * dal_content option) list) :
+    (context * Kind.attestation_aggregate contents_result_list) tzresult Lwt.t =
+  let open Lwt_result_syntax in
+  match mode with
+  | Application _ | Full_construction _ ->
+      let slot_map = Consensus.allowed_attestations ctxt in
+      let*? ctxt, consensus_keys, consensus_power =
+        List.fold_left
+          (fun acc (slot, dal_content) ->
+            let open Result_syntax in
+            let* ctxt, consensus_keys, consensus_power = acc in
+            let* {delegate; consensus_pkh; _}, power, dal_power =
+              find_in_slot_map slot slot_map
+            in
+            let* ctxt =
+              Consensus.record_attestation ctxt ~initial_slot:slot ~power
+            in
+            let* ctxt =
+              Option.fold
+                ~none:(Result_syntax.return ctxt)
+                ~some:(fun dal ->
+                  Dal_apply.apply_attestation
+                    ctxt
+                    dal.attestation
+                    ~power:dal_power)
+                dal_content
+            in
+            let consensus_key = ({delegate; consensus_pkh} : Consensus_key.t) in
+            Result_syntax.return
+              (ctxt, consensus_key :: consensus_keys, power + consensus_power))
+          Result_syntax.(return (ctxt, [], 0))
+          committee
+      in
+      let result =
+        Single_result
+          (Attestation_aggregate_result
+             {balance_updates = []; committee = consensus_keys; consensus_power})
+      in
+      return (ctxt, result)
+  | Partial_construction _ ->
+      (* Aggregate are built at baking time and shouldn't be propagated
+         between mempools.*)
+      (* TODO : use a proper error :
+         Aggregate_application_in_partial_application_mode *)
+      tzfail Aggregate_application_unimplemented
+
 let apply_manager_contents_list ctxt ~payload_producer chain_id
     ~gas_cost_for_sig_check fees_updated_contents_list =
   let open Lwt_syntax in
@@ -2475,13 +2523,13 @@ let apply_contents_list (type kind) ctxt chain_id (mode : mode)
       record_preattestation ctxt mode consensus_content
   | Single (Attestation {consensus_content; dal_content}) ->
       record_attestation ctxt mode consensus_content dal_content
-  | Single (Attestation_aggregate _) ->
+  | Single (Attestation_aggregate {proposal; committee}) ->
       let*? () =
         error_unless
           (Constants.aggregate_attestation ctxt)
           Validate_errors.Consensus.(Aggregate_disabled)
       in
-      tzfail Aggregate_application_unimplemented
+      record_attestation_aggregate ctxt mode proposal committee
   | Single (Seed_nonce_revelation {level; nonce}) ->
       let level = Level.from_raw ctxt level in
       let* ctxt = Nonce.reveal ctxt level nonce in
