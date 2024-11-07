@@ -65,7 +65,7 @@ val make_opt_tz_route :
 
 (** [make_stream_route path service handler] builds a route which streams the
     response from a handler that constructs an {!Lwt_stream.t}. The output
-    stream is streamed as chunks in the response body.. *)
+    stream is streamed as chunks in the response body. *)
 val make_stream_route :
   string ->
   ( [< Resto.meth],
@@ -76,4 +76,20 @@ val make_stream_route :
     'output )
   Tezos_rpc.Service.t ->
   (Dream.request -> 'input -> ('output Lwt_stream.t * (unit -> unit)) Lwt.t) ->
+  Dream.route
+
+(** [make_websocket_route path service handler] builds a route which accepts
+    websocket connections. The server potentially reads inputs from this
+    websocket and writes a stream of output in response. Multiple streams can be
+    written and interlaced in the websocket response. *)
+val make_websocket_route :
+  string ->
+  ( [< Resto.meth],
+    'prefix,
+    'query,
+    'params,
+    'input,
+    'output )
+  Tezos_rpc.Service.t ->
+  ('input -> ('output Lwt_stream.t * (unit -> unit)) Lwt.t) ->
   Dream.route

@@ -86,7 +86,7 @@ let respond ?status ?code ?headers media v =
 let make_gen_route :
     type i.
     string ->
-    ([< Resto.meth], 'a, 'b, 'c, i, 'd, 'e) Service.raw ->
+    (_, _, _, _, i, _) Service.t ->
     (Dream.request -> i -> Dream.response Lwt.t) ->
     Dream.route =
  fun path service handler ->
@@ -172,3 +172,51 @@ let make_stream_route path service handler =
   in
   shutdown () ;
   return_unit
+
+let make_websocket_route (type input output) path
+    (service : (_, _, _, _, input, output) Service.t)
+    (handler : input -> (output Lwt_stream.t * (unit -> unit)) Lwt.t) =
+  let open Lwt_syntax in
+  let output_encoding = Service.output_encoding service in
+  Dream.get path @@ fun request ->
+  let input_media = content_media request in
+  let output_media = accept_media request in
+  let text_or_binary =
+    match output_media with `Json -> `Text | `Octets -> `Binary
+  in
+  Dream.websocket @@ fun websocket ->
+  let write_stream (stream, shutdown) =
+    let* () =
+      Lwt_stream.iter_s
+        (fun output ->
+          let output = encode output_media output_encoding output in
+          Dream.send ~text_or_binary websocket output)
+        stream
+    in
+    shutdown () ;
+    return_unit
+  in
+  let async_write_stream (stream, shutdown) =
+    Lwt.dont_wait
+      (fun () -> write_stream (stream, shutdown))
+      (fun exn ->
+        shutdown () ;
+        Dream.error @@ fun log ->
+        log "Websocket write exception: %s" (Printexc.to_string exn))
+  in
+  match Service.input_encoding service with
+  | No_input ->
+      let* stream = handler () in
+      write_stream stream
+  | Input input_encoding ->
+      let rec loop () =
+        let* message = Dream.receive websocket in
+        match message with
+        | None -> Dream.close_websocket websocket
+        | Some message ->
+            let input = decode input_media input_encoding message in
+            let* stream = handler input in
+            async_write_stream stream ;
+            loop ()
+      in
+      loop ()
