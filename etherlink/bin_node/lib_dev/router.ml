@@ -67,11 +67,29 @@ let encode media encoding =
 
 let decode media encoding =
   match media with
-  | `Json ->
+  | `Json -> (
       fun s ->
-        Ezjsonm.value_from_string s |> Data_encoding.Json.destruct encoding
+        match Ezjsonm.value_from_string_result s with
+        | Error err -> Error (Ezjsonm.read_error_description err)
+        | Ok json -> (
+            try Ok (Data_encoding.Json.destruct encoding json)
+            with exn ->
+              let err =
+                Format.asprintf
+                  "%a"
+                  (Data_encoding.Json.print_error ~print_unknown:(fun fmt exn ->
+                       Format.fprintf
+                         fmt
+                         "Unknown exception %s"
+                         (Printexc.exn_slot_name exn)))
+                  exn
+              in
+              Error err))
   | `Octets ->
-      Data_encoding.Binary.of_string_exn (Data_encoding.dynamic_size encoding)
+      fun s ->
+        Data_encoding.Binary.of_string (Data_encoding.dynamic_size encoding) s
+        |> Result.map_error
+             (Format.asprintf "%a" Data_encoding.Binary.pp_read_error)
 
 let content_header = function
   | `Json -> Dream.application_json
@@ -82,6 +100,14 @@ let respond ?status ?code ?headers media v =
   let* response = Dream.respond ?status ?code ?headers v in
   Dream.set_header response "Content-type" (content_header media) ;
   return response
+
+let respond_error ?status ?code ?headers media err =
+  respond
+    ?status
+    ?code
+    ?headers
+    media
+    (encode media (Rpc_encodings.JSONRPC.error_encoding Data_encoding.json) err)
 
 let make_gen_route :
     type i.
@@ -103,11 +129,13 @@ let make_gen_route :
   let open Lwt_syntax in
   match input_encoding with
   | No_input -> handler request ()
-  | Input input_encoding ->
+  | Input input_encoding -> (
       let* body = Dream.body request in
       let media = content_media request in
-      let input = decode media input_encoding body in
-      handler request input
+      let output_media = accept_media request in
+      match decode media input_encoding body with
+      | Error msg -> respond_error output_media (Rpc_errors.parse_error msg)
+      | Ok input -> handler request input)
 
 let make_route path service handler =
   make_gen_route path service @@ fun request input ->
@@ -173,6 +201,16 @@ let make_stream_route path service handler =
   shutdown () ;
   return_unit
 
+let send_error media websocket error =
+  let text_or_binary = match media with `Json -> `Text | `Octets -> `Binary in
+  Dream.send
+    ~text_or_binary
+    websocket
+    (encode
+       media
+       (Rpc_encodings.JSONRPC.error_encoding Data_encoding.json)
+       error)
+
 let make_websocket_route (type input output) path
     (service : (_, _, _, _, input, output) Service.t)
     (handler : input -> (output Lwt_stream.t * (unit -> unit)) Lwt.t) =
@@ -188,10 +226,16 @@ let make_websocket_route (type input output) path
   let write_stream (stream, shutdown) =
     let* () =
       Lwt_stream.iter_s
-        (fun output ->
-          let output = encode output_media output_encoding output in
-          Dream.send ~text_or_binary websocket output)
-        stream
+        (function
+          | Ok output ->
+              let output = encode output_media output_encoding output in
+              Dream.send ~text_or_binary websocket output
+          | Error exn ->
+              send_error
+                output_media
+                websocket
+                (Rpc_errors.internal_error (Printexc.exn_slot_name exn)))
+        (Lwt_stream.wrap_exn stream)
     in
     shutdown () ;
     return_unit
@@ -214,9 +258,15 @@ let make_websocket_route (type input output) path
         match message with
         | None -> Dream.close_websocket websocket
         | Some message ->
-            let input = decode input_media input_encoding message in
-            let* stream = handler input in
-            async_write_stream stream ;
+            let* () =
+              match decode input_media input_encoding message with
+              | Error msg ->
+                  send_error output_media websocket (Rpc_errors.parse_error msg)
+              | Ok input ->
+                  let* stream = handler input in
+                  async_write_stream stream ;
+                  return_unit
+            in
             loop ()
       in
       loop ()
