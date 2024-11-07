@@ -26,7 +26,7 @@ let publisher_shutdown =
     ()
 
 let blueprint_application =
-  declare_6
+  declare_7
     ~name:"blueprint_application"
     ~section
     ~msg:
@@ -39,6 +39,24 @@ let blueprint_application =
     ("timestamp", Time.Protocol.rfc_encoding)
     ("txs_nb", Data_encoding.int31)
     ("gas_used", Data_encoding.n)
+    ("gas_price", Data_encoding.n)
+    ("block_hash", Ethereum_types.block_hash_encoding)
+    ("process_time", Time.System.Span.encoding)
+
+let blueprint_application =
+  declare_7
+    ~name:"blueprint_application"
+    ~section
+    ~msg:
+      "Applied a blueprint for level {level} at {timestamp} containing \
+       {txs_nb} transactions for {gas_used} gas leading to creating block \
+       {block_hash} in {process_time}."
+    ~level:Notice
+    ("level", Data_encoding.n)
+    ("timestamp", Time.Protocol.rfc_encoding)
+    ("txs_nb", Data_encoding.int31)
+    ("gas_used", Data_encoding.n)
+    ("gas_price", Data_encoding.n)
     ("block_hash", Ethereum_types.block_hash_encoding)
     ("process_time", Time.System.Span.encoding)
 
@@ -152,6 +170,7 @@ let blueprint_applied block process_time =
       block.timestamp |> Qty.to_z |> Z.to_int64 |> Time.Protocol.of_seconds,
       count_txs block.transactions,
       Qty.to_z block.gasUsed,
+      Option.value ~default:Z.zero (Option.map Qty.to_z block.baseFeePerGas),
       block.hash,
       process_time )
 
