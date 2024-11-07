@@ -7,7 +7,9 @@
  (instrumentation (backend bisect_ppx))
  (libraries
   octez-libs.base
-  octez-libs.stdlib-unix)
+  octez-libs.stdlib-unix
+  eio
+  lwt_eio)
  (flags
   (:standard)
   -open Tezos_base.TzPervasives
