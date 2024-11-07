@@ -41,6 +41,9 @@ let cargo_home =
 module Stages = struct
   let start = Stage.register "start"
 
+  (* base images [ci-docker] and [ci-release] are created in the stage [base_images] *)
+  let base_images = Stage.register "base_images"
+
   (* All automatic image creation is done in the stage [images]. *)
   let images = Stage.register "images"
 
@@ -354,6 +357,8 @@ let changeset_base = Changeset.make [".gitlab/**/*"; ".gitlab-ci.yml"]
 
 let changeset_images = Changeset.make ["images/**/*"]
 
+let changeset_base_images = Changeset.make ["images_base/**/*"]
+
 (** Only if octez source code has changed *)
 let changeset_octez =
   let octez_source_content =
@@ -626,6 +631,7 @@ let job_docker_authenticated ?(skip_docker_initialization = false)
     ?ci_docker_hub ?artifacts ?(variables = []) ?rules ?dependencies
     ?image_dependencies ?arch ?tag ?allow_failure ?parallel ?retry ~__POS__
     ~stage ~name script : tezos_job =
+  (* BB should it be updated? *)
   let docker_version = "24.0.7" in
   job
     ?rules
