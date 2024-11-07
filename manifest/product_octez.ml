@@ -216,12 +216,34 @@ let qcheck_tezt =
     ~deps:[tezt_core_lib; qcheck_core]
 
 module Base = struct
-  let _path = "src/base"
+  let path = "src/base/"
+
+  let octez_lib ~path:p = octez_lib ~path:(path ^ p)
+
+  let octez_l2_lib ~path:p = octez_l2_lib ~path:(path ^ p)
+
+  let octez_shell_lib ~path:p = octez_shell_lib ~path:(path ^ p)
+
+  let octez_proto_lib ~path:p = octez_proto_lib ~path:(path ^ p)
+
+  let private_lib ~path:p = private_lib ~path:(path ^ p)
+
+  let public_lib ~path:p = public_lib ~path:(path ^ p)
+
+  let public_exe ~path:p = public_exe ~path:(path ^ p)
+
+  let private_exe ~path:p = private_exe ~path:(path ^ p)
+
+  let private_exes ~path:p = private_exes ~path:(path ^ p)
+
+  let test ~path:p = test ~path:(path ^ p)
+
+  let tezt ~path:p = tezt ~path:(path ^ p)
 
   let octez_test_helpers =
     octez_lib
       "test-helpers"
-      ~path:"src/lib_test"
+      ~path:"lib_test"
       ~internal_name:"tezos_test_helpers"
       ~deps:[uri; fmt; qcheck_alcotest; lwt; pure_splitmix; data_encoding]
       ~linkall:true
@@ -231,13 +253,13 @@ module Base = struct
     octez_lib
       "expect-helper"
       ~internal_name:"tezos_expect_helper"
-      ~path:"src/lib_expect_helper"
+      ~path:"lib_expect_helper"
 
   let _octez_expect_helper_test =
     private_lib
       "tezos_expect_helper_test"
       ~opam:"octez-libs"
-      ~path:"src/lib_expect_helper/test"
+      ~path:"lib_expect_helper/test"
       ~deps:[octez_expect_helper]
       ~inline_tests:ppx_expect
 
@@ -245,7 +267,7 @@ module Base = struct
     octez_lib
       "stdlib"
       ~internal_name:"tezos_stdlib"
-      ~path:"src/lib_stdlib"
+      ~path:"lib_stdlib"
       ~synopsis:"Yet-another local-extension of the OCaml standard library"
       ~deps:[hex; zarith; lwt; aches]
       ~inline_tests:ppx_expect
@@ -265,7 +287,7 @@ module Base = struct
         "test_tzBytes";
         "test_arrays";
       ]
-      ~path:"src/lib_stdlib/test"
+      ~path:"lib_stdlib/test"
       ~with_macos_security_framework:true
       ~opam:"octez-libs"
       ~deps:
@@ -286,7 +308,7 @@ module Base = struct
         "test_hash_queue_lwt";
         "test_lwt_utils";
       ]
-      ~path:"src/lib_stdlib/test-unix"
+      ~path:"lib_stdlib/test-unix"
       ~opam:"octez-libs"
       ~deps:
         [
@@ -301,35 +323,35 @@ module Base = struct
   let octez_lwt_result_stdlib_bare_functor_outputs =
     octez_lib
       "lwt-result-stdlib.bare.functor-outputs"
-      ~path:"src/lib_lwt_result_stdlib/bare/functor_outputs"
+      ~path:"lib_lwt_result_stdlib/bare/functor_outputs"
       ~internal_name:"bare_functor_outputs"
       ~deps:[lwt]
 
   let octez_lwt_result_stdlib_bare_sigs =
     octez_lib
       "lwt-result-stdlib.bare.sigs"
-      ~path:"src/lib_lwt_result_stdlib/bare/sigs"
+      ~path:"lib_lwt_result_stdlib/bare/sigs"
       ~internal_name:"bare_sigs"
       ~deps:[seqes; lwt; octez_lwt_result_stdlib_bare_functor_outputs]
 
   let octez_lwt_result_stdlib_bare_structs =
     octez_lib
       "lwt-result-stdlib.bare.structs"
-      ~path:"src/lib_lwt_result_stdlib/bare/structs"
+      ~path:"lib_lwt_result_stdlib/bare/structs"
       ~internal_name:"bare_structs"
       ~deps:[seqes; lwt; octez_lwt_result_stdlib_bare_sigs]
 
   let octez_lwt_result_stdlib_traced_functor_outputs =
     octez_lib
       "lwt-result-stdlib.traced.functor-outputs"
-      ~path:"src/lib_lwt_result_stdlib/traced/functor_outputs"
+      ~path:"lib_lwt_result_stdlib/traced/functor_outputs"
       ~internal_name:"traced_functor_outputs"
       ~deps:[lwt; octez_lwt_result_stdlib_bare_sigs]
 
   let octez_lwt_result_stdlib_traced_sigs =
     octez_lib
       "lwt-result-stdlib.traced.sigs"
-      ~path:"src/lib_lwt_result_stdlib/traced/sigs"
+      ~path:"lib_lwt_result_stdlib/traced/sigs"
       ~internal_name:"traced_sigs"
       ~deps:
         [
@@ -342,7 +364,7 @@ module Base = struct
   let octez_lwt_result_stdlib_traced_structs =
     octez_lib
       "lwt-result-stdlib.traced.structs"
-      ~path:"src/lib_lwt_result_stdlib/traced/structs"
+      ~path:"lib_lwt_result_stdlib/traced/structs"
       ~internal_name:"traced_structs"
       ~deps:
         [
@@ -354,7 +376,7 @@ module Base = struct
   let octez_lwt_result_stdlib =
     octez_lib
       "lwt-result-stdlib"
-      ~path:"src/lib_lwt_result_stdlib"
+      ~path:"lib_lwt_result_stdlib"
       ~internal_name:"tezos_lwt_result_stdlib"
       ~synopsis:"error-aware stdlib replacement"
       ~documentation:
@@ -375,7 +397,7 @@ module Base = struct
   let octez_lwt_result_stdlib_examples_traces =
     octez_lib
       "lwt-result-stdlib.examples.traces"
-      ~path:"src/lib_lwt_result_stdlib/examples/traces"
+      ~path:"lib_lwt_result_stdlib/examples/traces"
       ~internal_name:"traces"
       ~deps:
         [
@@ -399,7 +421,7 @@ module Base = struct
         "test_fuzzing_set_against_stdlib";
         "test_fuzzing_map_against_stdlib";
       ]
-      ~path:"src/lib_lwt_result_stdlib/test"
+      ~path:"lib_lwt_result_stdlib/test"
       ~opam:"octez-libs"
       ~deps:
         [
@@ -416,7 +438,7 @@ module Base = struct
     octez_lib
       "error-monad"
       ~internal_name:"tezos_error_monad"
-      ~path:"src/lib_error_monad"
+      ~path:"lib_error_monad"
       ~synopsis:"Error monad"
       ~deps:
         [
@@ -432,7 +454,7 @@ module Base = struct
     octez_lib
       "error-monad-legacy"
       ~internal_name:"tezos_error_monad_legacy"
-      ~path:"src/lib_error_monad_legacy"
+      ~path:"lib_error_monad_legacy"
       ~synopsis:"Error monad (legacy)"
       ~deps:[lwt; octez_error_monad]
       ~conflicts:[external_lib "result" V.(less_than "1.5")]
@@ -441,7 +463,7 @@ module Base = struct
     octez_lib
       "hacl"
       ~internal_name:"tezos_hacl"
-      ~path:"src/lib_hacl"
+      ~path:"lib_hacl"
       ~synopsis:"Thin layer around hacl-star"
       ~deps:[hacl_star; hacl_star_raw]
       ~conflicts:[Conflicts.hacl_x25519]
@@ -456,7 +478,7 @@ module Base = struct
         "vectors_p256";
         "vectors_ed25519";
       ]
-      ~path:"src/lib_hacl/test"
+      ~path:"lib_hacl/test"
       ~opam:"octez-libs"
       ~deps:
         [
@@ -474,7 +496,7 @@ module Base = struct
   let _octez_error_monad_tests =
     tezt
       ["test_registration"; "test_splitted_error_encoding"]
-      ~path:"src/lib_error_monad/test"
+      ~path:"lib_error_monad/test"
       ~with_macos_security_framework:true
       ~opam:"octez-libs"
       ~deps:[octez_error_monad |> open_; data_encoding; alcotezt]
@@ -483,7 +505,7 @@ module Base = struct
     octez_lib
       "rpc"
       ~internal_name:"tezos_rpc"
-      ~path:"src/lib_rpc"
+      ~path:"lib_rpc"
       ~synopsis:
         "Library of auto-documented RPCs (service and hierarchy descriptions)"
       ~deps:
@@ -498,7 +520,7 @@ module Base = struct
   let octez_rustzcash_deps =
     public_lib
       "octez-rustzcash-deps"
-      ~path:"src/rustzcash_deps"
+      ~path:"rustzcash_deps"
       ~synopsis:"Octez Rustzcash Dependencies"
       ~foreign_archives:["octez_rustzcash_deps"]
       ~dune:
@@ -525,7 +547,7 @@ module Base = struct
                 [S "file"; S "build.sh"];
                 [S "file"; S "Cargo.toml"];
                 [S "file"; S "Cargo.lock"];
-                [S "file"; S "../../rust-toolchain"];
+                [S "file"; S "../../../rust-toolchain"];
                 [S "source_tree"; S ".cargo"];
                 [S "source_tree"; S "bin"];
                 [S "source_tree"; S "include"];
@@ -538,7 +560,7 @@ module Base = struct
   let octez_rust_deps =
     public_lib
       "octez-rust-deps"
-      ~path:"src/rust_deps"
+      ~path:"rust_deps"
       ~synopsis:"Octez Rust Dependencies"
       ~foreign_archives:["octez_rust_deps"]
       ~dune:
@@ -567,16 +589,16 @@ module Base = struct
                 [S "file"; S "build.sh"];
                 [S "file"; S "Cargo.toml"];
                 [S "file"; S "Cargo.lock"];
-                [S "file"; S "../../rust-toolchain"];
+                [S "file"; S "../../../rust-toolchain"];
                 [S "source_tree"; S ".cargo"];
                 [S "source_tree"; S "../rustzcash_deps"];
                 [S "source_tree"; S "wasmer-3.3.0"];
-                [S "source_tree"; S "src"];
-                [S "source_tree"; S "../riscv"];
-                [S "source_tree"; S "../kernel_sdk"];
-                [S "file"; S "../../src/lib_wasm_runtime/Cargo.toml"];
-                [S "file"; S "../../src/lib_wasm_runtime/build.rs"];
-                [S "glob_files_rec"; S "../../src/lib_wasm_runtime/src/**.rs"];
+                [S "source_tree"; S "src/"];
+                [S "source_tree"; S "../../riscv"];
+                [S "source_tree"; S "../../kernel_sdk"];
+                [S "file"; S "../../lib_wasm_runtime/Cargo.toml"];
+                [S "file"; S "../../lib_wasm_runtime/build.rs"];
+                [S "glob_files_rec"; S "../../lib_wasm_runtime/src/**.rs"];
               ];
               [S "action"; [S "no-infer"; [S "bash"; S "./build.sh"]]];
             ];
@@ -586,7 +608,7 @@ module Base = struct
     public_lib
       "bls12-381.archive"
       ~modules:["archive"]
-      ~path:"src/lib_bls12_381"
+      ~path:"lib_bls12_381"
       ~foreign_archives:["blst"]
       ~dune:
         Dune.
@@ -601,7 +623,7 @@ module Base = struct
   let bls12_381 =
     public_lib
       "bls12-381"
-      ~path:"src/lib_bls12_381"
+      ~path:"lib_bls12_381"
       ~available:(N_ary_and [No_32; No_ppc; No_s390x])
       ~synopsis:
         "Implementation of the BLS12-381 curve (wrapper for the Blst library)"
@@ -733,7 +755,7 @@ module Base = struct
         "ff_pbt";
         "test_ec_make";
       ]
-      ~path:"src/lib_bls12_381/test"
+      ~path:"lib_bls12_381/test"
       ~opam:"bls12-381"
       ~deps:[alcotezt; qcheck_alcotest; bls12_381]
       ~dep_globs_rec:["test_vectors/*"]
@@ -752,7 +774,7 @@ module Base = struct
     in
     private_exes
       names
-      ~path:"src/lib_bls12_381/utils"
+      ~path:"lib_bls12_381/utils"
       ~opam:"bls12-381"
       ~bisect_ppx:No
       ~modules:names
@@ -761,7 +783,7 @@ module Base = struct
   let octez_bls12_381_signature =
     octez_lib
       "bls12-381-signature"
-      ~path:"src/lib_bls12_381_signature"
+      ~path:"lib_bls12_381_signature"
       ~internal_name:"bls12_381_signature"
       ~deps:[bls12_381]
       ~modules:["bls12_381_signature"]
@@ -779,7 +801,7 @@ module Base = struct
   let _octez_bls12_381_signature_tests =
     tezt
       ["test_aggregated_signature"; "test_signature"; "utils"]
-      ~path:"src/lib_bls12_381_signature/test"
+      ~path:"lib_bls12_381_signature/test"
       ~opam:"octez-libs"
         (* TODO: https://gitlab.com/tezos/tezos/-/issues/5377
            This test is affected by the [FinalizationRegistry] hangs in JS,
@@ -793,7 +815,7 @@ module Base = struct
     octez_lib
       "event-logging"
       ~internal_name:"tezos_event_logging"
-      ~path:"src/lib_event_logging"
+      ~path:"lib_event_logging"
       ~synopsis:"Octez event logging library"
       ~deps:
         [
@@ -808,7 +830,7 @@ module Base = struct
     octez_lib
       "event-logging-test-helpers"
       ~internal_name:"tezos_event_logging_test_helpers"
-      ~path:"src/lib_event_logging/test_helpers"
+      ~path:"lib_event_logging/test_helpers"
       ~synopsis:"Test helpers for the event logging library"
       ~deps:
         [
@@ -828,7 +850,7 @@ module Base = struct
     octez_lib
       "crypto"
       ~internal_name:"tezos_crypto"
-      ~path:"src/lib_crypto"
+      ~path:"lib_crypto"
       ~synopsis:"Library with all the cryptographic primitives used by Tezos"
       ~deps:
         [
@@ -866,7 +888,7 @@ module Base = struct
         "test_context_hash";
         "vectors_secp256k1_keccak256";
       ]
-      ~path:"src/lib_crypto/test"
+      ~path:"lib_crypto/test"
       ~opam:"octez-libs"
       ~deps:
         [
@@ -884,7 +906,7 @@ module Base = struct
   let _octez_crypto_tests_unix =
     tezt
       ["test_crypto_box"]
-      ~path:"src/lib_crypto/test-unix"
+      ~path:"lib_crypto/test-unix"
       ~opam:"octez-libs"
       ~deps:
         [
@@ -903,7 +925,7 @@ module Base = struct
   let octez_bls12_381_hash =
     octez_lib
       "bls12-381-hash"
-      ~path:"src/lib_bls12_381_hash"
+      ~path:"lib_bls12_381_hash"
       ~internal_name:"bls12_381_hash"
       ~c_library_flags:["-Wall"; "-Wextra"; ":standard"; "-lpthread"]
       ~deps:[bls12_381]
@@ -935,7 +957,7 @@ module Base = struct
         "test_griffin";
         "test_jive";
       ]
-      ~path:"src/lib_bls12_381_hash/test"
+      ~path:"lib_bls12_381_hash/test"
       ~opam:"octez-libs"
       ~deps:[alcotezt; bls12_381; octez_bls12_381_hash]
       ~flags:(Flags.standard ~disable_warnings:[3] ())
@@ -943,7 +965,7 @@ module Base = struct
   let octez_mec =
     octez_lib
       "mec"
-      ~path:"src/lib_mec"
+      ~path:"lib_mec"
       ~internal_name:"mec"
       ~deps:[alcotest; bls12_381; bigarray_compat; eqaf]
 
@@ -1008,14 +1030,14 @@ module Base = struct
         "test_find_group_hash";
         "test_iterator";
       ]
-      ~path:"src/lib_mec/test"
+      ~path:"lib_mec/test"
       ~opam:"octez-libs"
       ~deps:[alcotezt; octez_mec |> open_]
 
   let octez_polynomial =
     octez_lib
       "polynomial"
-      ~path:"src/lib_polynomial"
+      ~path:"lib_polynomial"
       ~internal_name:"polynomial"
       ~synopsis:"Polynomials over finite fields"
       ~deps:[bls12_381; zarith]
@@ -1023,7 +1045,7 @@ module Base = struct
   let _octez_polynomial_tests =
     tezt
       ["test_with_finite_field"; "test_utils"; "polynomial_pbt"]
-      ~path:"src/lib_polynomial/test"
+      ~path:"lib_polynomial/test"
       ~opam:"octez-libs"
       ~deps:[bls12_381; octez_mec; alcotezt; octez_polynomial]
 
@@ -1031,7 +1053,7 @@ module Base = struct
     octez_lib
       "bls12-381-polynomial"
       ~internal_name:"octez_bls12_381_polynomial"
-      ~path:"src/lib_bls12_381_polynomial"
+      ~path:"lib_bls12_381_polynomial"
       ~synopsis:
         "Polynomials over BLS12-381 finite field - Temporary vendored version \
          of Octez"
@@ -1066,7 +1088,7 @@ module Base = struct
         "test_polynomial";
         "test_srs";
       ]
-      ~path:"src/lib_bls12_381_polynomial/test"
+      ~path:"lib_bls12_381_polynomial/test"
       ~opam:"octez-libs"
       ~deps:
         [
@@ -1082,7 +1104,7 @@ module Base = struct
     octez_lib
       "srs-extraction"
       ~internal_name:"octez_srs_extraction"
-      ~path:"src/lib_srs_extraction"
+      ~path:"lib_srs_extraction"
       ~modules:["libsrs"]
       ~bisect_ppx:No
       ~deps:[bls12_381; octez_bls12_381_polynomial |> open_]
@@ -1090,7 +1112,7 @@ module Base = struct
   let _octez_srs_extraction_main =
     private_exe
       "srs_extraction_main"
-      ~path:"src/lib_srs_extraction"
+      ~path:"lib_srs_extraction"
       ~opam:"octez-libs"
       ~modules:["srs_extraction_main"]
       ~bisect_ppx:No
@@ -1107,7 +1129,7 @@ module Base = struct
   let _octez_srs_extraction_tests =
     tezt
       ["test_main"]
-      ~path:"src/lib_srs_extraction/test"
+      ~path:"lib_srs_extraction/test"
       ~opam:"octez-libs"
       ~deps:[octez_srs_extraction |> open_; alcotezt]
       ~dep_files:["phase1radix2m5"]
@@ -1163,7 +1185,7 @@ module Base = struct
   let octez_kzg =
     octez_lib
       "kzg"
-      ~path:"src/lib_kzg"
+      ~path:"lib_kzg"
       ~synopsis:"Toolbox for KZG polynomial commitment"
       ~deps:
         [
@@ -1178,7 +1200,7 @@ module Base = struct
     octez_lib
       "plompiler"
       ~internal_name:"plompiler"
-      ~path:"src/lib_plompiler"
+      ~path:"lib_plompiler"
       ~deps:
         [
           stdint;
@@ -1241,7 +1263,7 @@ module Base = struct
   let octez_plonk =
     octez_lib
       "plonk"
-      ~path:"src/lib_plonk"
+      ~path:"lib_plonk"
       ~synopsis:"Plonk zero-knowledge proving system"
       ~deps:[octez_kzg; octez_plompiler |> open_; str]
       ~preprocess:(pps ppx_repr)
@@ -1249,7 +1271,7 @@ module Base = struct
   let octez_plonk_aggregation =
     octez_lib
       "plonk.aggregation"
-      ~path:"src/lib_aplonk/plonk-aggregation"
+      ~path:"lib_aplonk/plonk-aggregation"
       ~internal_name:"aggregation"
       ~preprocess:(pps ppx_repr)
       ~deps:[octez_plonk; octez_bls12_381_polynomial |> open_]
@@ -1258,7 +1280,7 @@ module Base = struct
     octez_lib
       "aplonk"
       ~internal_name:"aplonk"
-      ~path:"src/lib_aplonk"
+      ~path:"lib_aplonk"
       ~preprocess:(pps ppx_repr)
       ~deps:[octez_plonk_aggregation]
 
@@ -1266,7 +1288,7 @@ module Base = struct
     octez_lib
       "plonk.distribution"
       ~internal_name:"distribution"
-      ~path:"src/lib_distributed_plonk/distribution"
+      ~path:"lib_distributed_plonk/distribution"
       ~deps:[octez_plonk; octez_plonk_aggregation]
       ~preprocess:(pps ppx_repr)
 
@@ -1274,14 +1296,14 @@ module Base = struct
     octez_lib
       "plonk.communication"
       ~internal_name:"communication"
-      ~path:"src/lib_distributed_plonk/communication"
+      ~path:"lib_distributed_plonk/communication"
       ~deps:[logs; distributed_internal_lwt; octez_plonk_distribution |> open_]
       ~preprocess:(pps ppx_repr)
 
   let octez_plonk_test_helpers =
     octez_lib
       "plonk.plonk-test"
-      ~path:"src/lib_plonk/test"
+      ~path:"lib_plonk/test"
       ~internal_name:"plonk_test"
       ~deps:[octez_plonk; octez_plonk_aggregation; octez_plonk_distribution]
       ~modules:["helpers"; "cases"]
@@ -1291,7 +1313,7 @@ module Base = struct
   let _octez_plonk_test_helpers_main =
     private_exe
       "main"
-      ~path:"src/lib_plonk/test"
+      ~path:"lib_plonk/test"
       ~opam:"octez-libs"
       ~modules:
         [
@@ -1320,7 +1342,7 @@ module Base = struct
   let _octez_plonk_distribution_test =
     private_exe
       "main"
-      ~path:"src/lib_distributed_plonk/distribution/test"
+      ~path:"lib_distributed_plonk/distribution/test"
       ~opam:"octez-libs"
       ~deps:
         [bls12_381_archive; octez_plonk_aggregation; octez_plonk_test_helpers]
@@ -1330,7 +1352,7 @@ module Base = struct
   let _octez_plonk_test_helpers_bench =
     private_exe
       "bench"
-      ~path:"src/lib_plonk/test"
+      ~path:"lib_plonk/test"
       ~opam:"octez-libs"
       ~modules:["bench"]
       ~bisect_ppx:No
@@ -1339,7 +1361,7 @@ module Base = struct
   let _octez_plonk_test_plompiler_afl =
     private_exe
       "afl"
-      ~path:"src/lib_plonk/test_plompiler"
+      ~path:"lib_plonk/test_plompiler"
       ~opam:"octez-libs"
       ~modules:["afl"]
       ~bisect_ppx:No
@@ -1348,7 +1370,7 @@ module Base = struct
   let _octez_plonk_test_plompiler_main =
     private_exe
       "main"
-      ~path:"src/lib_plonk/test_plompiler"
+      ~path:"lib_plonk/test_plompiler"
       ~opam:"octez-libs"
       ~modules:
         [
@@ -1386,7 +1408,7 @@ module Base = struct
     octez_lib
       "distributed-plonk"
       ~internal_name:"distributed_plonk"
-      ~path:"src/lib_distributed_plonk"
+      ~path:"lib_distributed_plonk"
       ~deps:
         [
           octez_aplonk;
@@ -1415,7 +1437,7 @@ module Base = struct
          [tezt] function. *)
       ~enabled_if:not_in_ci
       ~opam:"octez-libs"
-      ~path:"src/lib_distributed_plonk/test"
+      ~path:"lib_distributed_plonk/test"
       ~deps:
         [
           bls12_381_archive;
@@ -1432,7 +1454,7 @@ module Base = struct
   let _octez_distributed_plonk_worker_runner =
     private_exe
       "worker_runner"
-      ~path:"src/lib_distributed_plonk"
+      ~path:"lib_distributed_plonk"
       ~opam:"octez-libs"
       ~bisect_ppx:No
       ~deps:
@@ -1442,7 +1464,7 @@ module Base = struct
   let _octez_aplonk_test_main =
     private_exe
       "main"
-      ~path:"src/lib_aplonk/test"
+      ~path:"lib_aplonk/test"
       ~opam:"octez-libs"
       ~deps:[bls12_381_archive; octez_plonk_test_helpers; octez_aplonk]
       ~modules:["main"; "test_aplonk"; "test_main_protocol"]
@@ -1451,7 +1473,7 @@ module Base = struct
   let _octez_distributed_plonk_executable =
     private_exe
       "distribution"
-      ~path:"src/lib_distributed_plonk"
+      ~path:"lib_distributed_plonk"
       ~opam:"octez-libs"
       ~bisect_ppx:No
       ~deps:[bls12_381_archive; octez_distributed_plonk |> open_]
@@ -1460,7 +1482,7 @@ module Base = struct
   let _octez_distributed_plonk_executable_meta =
     private_exe
       "distribution_meta"
-      ~path:"src/lib_distributed_plonk"
+      ~path:"lib_distributed_plonk"
       ~opam:"octez-libs"
       ~bisect_ppx:No
       ~deps:[bls12_381_archive; octez_distributed_plonk |> open_]
@@ -1469,7 +1491,7 @@ module Base = struct
   let _octez_aplonk_test_helpers_bench =
     private_exe
       "bench"
-      ~path:"src/lib_aplonk/test"
+      ~path:"lib_aplonk/test"
       ~opam:"octez-libs"
       ~modules:["bench"]
       ~bisect_ppx:No
@@ -1478,14 +1500,14 @@ module Base = struct
   let octez_epoxy_tx =
     octez_lib
       "epoxy-tx"
-      ~path:"src/lib_epoxy_tx"
+      ~path:"lib_epoxy_tx"
       ~internal_name:"epoxy_tx"
       ~deps:[octez_plompiler; hex; stdint; octez_plonk; octez_mec]
 
   let _octez_epoxy_tx_tests =
     private_exe
       "main"
-      ~path:"src/lib_epoxy_tx/test"
+      ~path:"lib_epoxy_tx/test"
       ~opam:"octez-libs"
       ~deps:
         [
@@ -1500,7 +1522,7 @@ module Base = struct
     octez_lib
       "stdlib-unix"
       ~internal_name:"tezos_stdlib_unix"
-      ~path:"src/lib_stdlib_unix"
+      ~path:"lib_stdlib_unix"
       ~synopsis:
         "Yet-another local-extension of the OCaml standard library \
          (unix-specific fragment)"
@@ -1534,7 +1556,7 @@ module Base = struct
         "test_key_value_store_fuzzy";
         "test_log_config_rules";
       ]
-      ~path:"src/lib_stdlib_unix/test/"
+      ~path:"lib_stdlib_unix/test/"
       ~opam:"octez-libs"
       ~preprocess:(ppses [ppx_hash; bam_ppx])
       ~deps:
@@ -1668,7 +1690,7 @@ module Base = struct
     octez_lib
       "clic"
       ~internal_name:"tezos_clic"
-      ~path:"src/lib_clic"
+      ~path:"lib_clic"
       ~deps:
         [
           octez_stdlib |> open_;
@@ -1682,7 +1704,7 @@ module Base = struct
     octez_lib
       "clic.unix"
       ~internal_name:"tezos_clic_unix"
-      ~path:"src/lib_clic/unix"
+      ~path:"lib_clic/unix"
       ~deps:
         [
           octez_stdlib |> open_;
@@ -1695,14 +1717,14 @@ module Base = struct
   let _octez_clic_tests =
     tezt
       ["test_clic"]
-      ~path:"src/lib_clic/test"
+      ~path:"lib_clic/test"
       ~opam:"octez-libs"
       ~deps:[octez_stdlib |> open_; octez_clic |> open_; lwt_unix; alcotezt]
 
   let _octez_clic_example =
     private_exe
       "clic_example"
-      ~path:"src/lib_clic/examples"
+      ~path:"lib_clic/examples"
       ~opam:""
       ~deps:[octez_clic; lwt_unix]
       ~bisect_ppx:No
@@ -1712,7 +1734,7 @@ module Base = struct
     octez_lib
       "micheline"
       ~internal_name:"tezos_micheline"
-      ~path:"src/lib_micheline"
+      ~path:"lib_micheline"
       ~synopsis:"Internal AST and parser for the Michelson language"
       ~deps:
         [
@@ -1727,7 +1749,7 @@ module Base = struct
   let _octez_micheline_tests =
     private_lib
       "test_parser"
-      ~path:"src/lib_micheline/test"
+      ~path:"lib_micheline/test"
       ~opam:"octez-libs"
       ~inline_tests:ppx_expect
       ~modules:["test_parser"]
@@ -1736,7 +1758,7 @@ module Base = struct
   let _octez_micheline_tests =
     private_lib
       "test_diff"
-      ~path:"src/lib_micheline/test"
+      ~path:"lib_micheline/test"
       ~opam:"octez-libs"
       ~inline_tests:ppx_expect
       ~modules:["test_diff"]
@@ -1746,7 +1768,7 @@ module Base = struct
     octez_lib
       "version.parser"
       ~internal_name:"tezos_version_parser"
-      ~path:"src/lib_version/parser"
+      ~path:"lib_version/parser"
       ~dune:Dune.[ocamllex "tezos_version_parser"]
       ~preprocess:(pps ppx_deriving_show)
 
@@ -1754,7 +1776,7 @@ module Base = struct
     octez_lib
       "version"
       ~internal_name:"tezos_version"
-      ~path:"src/lib_version"
+      ~path:"lib_version"
       ~synopsis:"Version information generated from Git"
       ~deps:
         [
@@ -1767,7 +1789,7 @@ module Base = struct
     public_lib
       "octez-version.value"
       ~internal_name:"tezos_version_value"
-      ~path:"src/lib_version/value/"
+      ~path:"lib_version/value/"
       ~synopsis:"Tezos: version value generated from Git"
       ~deps:[octez_version; octez_version_parser]
         (* We want generated_git_info.cmi to be compiled with -opaque so
@@ -1787,7 +1809,7 @@ module Base = struct
   let _octez_version_get_git_info =
     private_exe
       "get_git_info"
-      ~path:"src/lib_version/exe"
+      ~path:"lib_version/exe"
       ~opam:"octez-version"
       ~deps:[bls12_381_archive; dune_configurator; octez_version_parser]
       ~modules:["get_git_info"]
@@ -1796,14 +1818,14 @@ module Base = struct
   let octez_print_version =
     public_lib
       "octez-version.print"
-      ~path:"src/lib_version/print"
+      ~path:"lib_version/print"
       ~deps:[octez_version |> open_; octez_version_value |> open_]
 
   let _octez_print_version_exe =
     public_exe
       "octez-version"
       ~internal_name:"octez_print_version"
-      ~path:"src/lib_version/exe"
+      ~path:"lib_version/exe"
       ~opam:"octez-version"
       ~deps:[octez_version_value |> open_; octez_print_version |> open_]
       ~modules:["octez_print_version"]
@@ -1813,7 +1835,7 @@ module Base = struct
     octez_lib
       "base"
       ~internal_name:"tezos_base"
-      ~path:"src/lib_base"
+      ~path:"lib_base"
       ~synopsis:"Meta-package and pervasive type definitions for Tezos"
       ~deps:
         [
@@ -1847,7 +1869,7 @@ module Base = struct
     octez_lib
       "base.unix"
       ~internal_name:"tezos_base_unix"
-      ~path:"src/lib_base/unix"
+      ~path:"lib_base/unix"
       ~deps:
         [
           octez_error_monad |> open_;
@@ -1869,7 +1891,7 @@ module Base = struct
     octez_lib
       "base.p2p-identity-file"
       ~internal_name:"tezos_base_p2p_identity_file"
-      ~path:"src/lib_base/p2p_identity_file"
+      ~path:"lib_base/p2p_identity_file"
       ~deps:[octez_base |> open_ ~m:"TzPervasives"; octez_stdlib_unix |> open_]
 
   let _octez_base_tests =
@@ -1882,7 +1904,7 @@ module Base = struct
         "test_sized";
         "test_skip_list";
       ]
-      ~path:"src/lib_base/test"
+      ~path:"lib_base/test"
       ~opam:"octez-libs"
       ~deps:
         [
@@ -1904,7 +1926,7 @@ module Base = struct
   let _octez_base_unix_tests =
     tezt
       ["test_unix_error"; "test_syslog"; "test_simple_profiler"]
-      ~path:"src/lib_base/unix/test"
+      ~path:"lib_base/unix/test"
       ~with_macos_security_framework:true
       ~opam:"octez-libs"
       ~modes:[Native]
@@ -1925,7 +1947,7 @@ module Base = struct
     octez_lib
       "base-test-helpers"
       ~internal_name:"tezos_base_test_helpers"
-      ~path:"src/lib_base/test_helpers"
+      ~path:"lib_base/test_helpers"
       ~synopsis:"Octez base test helpers"
       ~deps:
         [
@@ -1946,7 +1968,7 @@ module Base = struct
     public_exe
       "octez-evm-node-version"
       ~internal_name:"octez_evm_node_print_version"
-      ~path:"src/lib_version/exe"
+      ~path:"lib_version/exe"
       ~opam:"octez-version"
       ~deps:
         [
@@ -1962,14 +1984,14 @@ module Base = struct
   let _octez_version_tests =
     tezt
       ["test_parser"; "test_octez_node_version"]
-      ~path:"src/lib_version/test"
+      ~path:"lib_version/test"
       ~opam:"octez-libs"
       ~deps:[octez_version |> open_; octez_version_parser; qcheck_tezt]
 
   let ppx_profiler =
     octez_lib
       "ppx_profiler"
-      ~path:"src/lib_ppx_profiler"
+      ~path:"lib_ppx_profiler"
       ~deps:[ppxlib]
       ~ppx_kind:Ppx_rewriter
       ~ppx_runtime_libraries:[logs]
@@ -1979,13 +2001,13 @@ module Base = struct
     octez_lib
       "context.sigs"
       ~internal_name:"tezos_context_sigs"
-      ~path:"src/lib_context/sigs"
+      ~path:"lib_context/sigs"
       ~deps:[octez_base |> open_ ~m:"TzPervasives"; octez_stdlib |> open_]
 
   let octez_merkle_proof_encoding =
     octez_lib
       "tezos-context.merkle_proof_encoding"
-      ~path:"src/lib_context/merkle_proof_encoding"
+      ~path:"lib_context/merkle_proof_encoding"
       ~deps:
         [
           octez_base |> open_ ~m:"TzPervasives";
@@ -1996,7 +2018,7 @@ module Base = struct
   let octez_context_encoding =
     octez_lib
       "tezos-context.encoding"
-      ~path:"src/lib_context/encoding"
+      ~path:"lib_context/encoding"
       ~deps:
         [
           octez_base |> open_ ~m:"TzPervasives";
@@ -2009,7 +2031,7 @@ module Base = struct
   let octez_context_helpers =
     octez_lib
       "tezos-context.helpers"
-      ~path:"src/lib_context/helpers"
+      ~path:"lib_context/helpers"
       ~deps:
         [
           octez_base |> open_ ~m:"TzPervasives";
@@ -2189,7 +2211,7 @@ module Base = struct
   let octez_context_brassaia_encoding =
     octez_lib
       "tezos-context-brassaia.encoding"
-      ~path:"src/lib_context_brassaia/encoding"
+      ~path:"lib_context_brassaia/encoding"
       ~deps:
         [
           octez_base |> open_ ~m:"TzPervasives";
@@ -2202,7 +2224,7 @@ module Base = struct
   let octez_brassaia_merkle_proof_encoding =
     octez_lib
       "tezos-context-brassaia.merkle_proof_encoding"
-      ~path:"src/lib_context_brassaia/merkle_proof_encoding"
+      ~path:"lib_context_brassaia/merkle_proof_encoding"
       ~deps:
         [
           octez_base |> open_ ~m:"TzPervasives";
@@ -2213,7 +2235,7 @@ module Base = struct
   let octez_context_brassaia_helpers =
     octez_lib
       "tezos-context-brassaia.helpers"
-      ~path:"src/lib_context_brassaia/helpers"
+      ~path:"lib_context_brassaia/helpers"
       ~deps:
         [
           octez_base |> open_ ~m:"TzPervasives";
@@ -2230,7 +2252,7 @@ module Base = struct
   let octez_context_brassaia_memory =
     octez_lib
       "tezos-context-brassaia.memory"
-      ~path:"src/lib_context_brassaia/memory"
+      ~path:"lib_context_brassaia/memory"
       ~deps:
         [
           octez_base |> open_ ~m:"TzPervasives";
@@ -2264,7 +2286,7 @@ module Base = struct
   let octez_context_memory =
     octez_lib
       "tezos-context.memory"
-      ~path:"src/lib_context/memory"
+      ~path:"lib_context/memory"
       ~deps:
         [
           octez_base |> open_ ~m:"TzPervasives";
@@ -2282,7 +2304,7 @@ module Base = struct
   let octez_context_disk =
     octez_lib
       "tezos-context.disk"
-      ~path:"src/lib_context/disk"
+      ~path:"lib_context/disk"
       ~deps:
         [
           octez_base |> open_ ~m:"TzPervasives";
@@ -2304,7 +2326,7 @@ module Base = struct
   let _octez_context_tests =
     tezt
       ["test_context"; "test_merkle_proof"; "tezt_main"]
-      ~path:"src/lib_context/test"
+      ~path:"lib_context/test"
       ~opam:"octez-libs"
       ~deps:
         [
@@ -2324,7 +2346,7 @@ module Base = struct
   let _octez_context_memory_tests =
     tezt
       ["test"]
-      ~path:"src/lib_context/memory/test"
+      ~path:"lib_context/memory/test"
       ~opam:"octez-libs"
       ~deps:
         [
@@ -2340,14 +2362,14 @@ module Base = struct
     octez_lib
       "crypto-dal.dal-config"
       ~internal_name:"tezos_crypto_dal_octez_dal_config"
-      ~path:"src/lib_crypto_dal/dal_config"
+      ~path:"lib_crypto_dal/dal_config"
       ~deps:[data_encoding |> open_]
 
   let octez_crypto_dal =
     octez_lib
       "crypto-dal"
       ~internal_name:"tezos_crypto_dal"
-      ~path:"src/lib_crypto_dal"
+      ~path:"lib_crypto_dal"
       ~synopsis:"DAL cryptographic primitives"
       ~deps:
         [
@@ -2364,7 +2386,7 @@ module Base = struct
   let _octez_crypto_dal_tests =
     tezt
       ["test_dal_cryptobox"]
-      ~path:"src/lib_crypto_dal/test"
+      ~path:"lib_crypto_dal/test"
       ~opam:"octez-libs"
       ~dep_files:["srs_zcash_g1_5"; "srs_zcash_g2_5"]
       ~deps:
@@ -2384,7 +2406,7 @@ module Base = struct
     octez_lib
       "tree-encoding"
       ~internal_name:"tezos_tree_encoding"
-      ~path:"src/lib_tree_encoding"
+      ~path:"lib_tree_encoding"
       ~synopsis:
         "A general-purpose library to encode arbitrary data in Merkle trees"
       ~deps:
@@ -2399,7 +2421,7 @@ module Base = struct
     octez_lib
       "lazy-containers"
       ~internal_name:"tezos_lazy_containers"
-      ~path:"src/lib_lazy_containers"
+      ~path:"lib_lazy_containers"
       ~synopsis:
         "A collection of lazy containers whose contents is fetched from \
          arbitrary backend on-demand"
@@ -2408,7 +2430,7 @@ module Base = struct
   let _lazy_containers_tests =
     tezt
       ["chunked_byte_vector_tests"; "lazy_vector_tests"]
-      ~path:"src/lib_lazy_containers/test"
+      ~path:"lib_lazy_containers/test"
       ~opam:"tezos-lazy-containers-tests"
       ~synopsis:"Various tests for the lazy containers library"
       ~deps:
@@ -2424,7 +2446,7 @@ module Base = struct
     octez_lib
       "webassembly-interpreter"
       ~internal_name:"tezos_webassembly_interpreter"
-      ~path:"src/lib_webassembly"
+      ~path:"lib_webassembly"
       ~dune:Dune.[[S "include_subdirs"; S "unqualified"]]
       ~deps:
         [
@@ -2440,7 +2462,7 @@ module Base = struct
     octez_l2_lib
       "webassembly-interpreter-extra"
       ~internal_name:"tezos_webassembly_interpreter_extra"
-      ~path:"src/lib_webassembly/extra"
+      ~path:"lib_webassembly/extra"
       ~license:"Apache-2.0"
       ~extra_authors:["WebAssembly Authors"]
       ~synopsis:"Additional modules from the WebAssembly REPL used in testing"
@@ -2457,7 +2479,7 @@ module Base = struct
   let _octez_webassembly_repl =
     private_exe
       "main"
-      ~path:"src/lib_webassembly/bin"
+      ~path:"lib_webassembly/bin"
       ~opam:""
       ~dune:Dune.[[S "include"; S "dune.inc"]]
       ~deps:
@@ -2473,7 +2495,7 @@ module Base = struct
   let _octez_webassembly_test =
     tezt
       ["smallint"]
-      ~path:"src/lib_webassembly/tests"
+      ~path:"lib_webassembly/tests"
       ~opam:"octez-l2-libs"
       ~dune:Dune.[[S "include_subdirs"; S "no"]]
       ~deps:[octez_webassembly_interpreter |> open_; alcotezt]
@@ -2482,7 +2504,7 @@ module Base = struct
     octez_l2_lib
       "wasmer"
       ~internal_name:"tezos_wasmer"
-      ~path:"src/lib_wasmer"
+      ~path:"lib_wasmer"
       ~synopsis:"Wasmer bindings for SCORU WASM"
       ~deps:[ctypes; ctypes_foreign; lwt; lwt_unix]
       ~dep_globs_rec:["../rust_deps/wasmer-3.3.0/*"]
@@ -2507,7 +2529,7 @@ module Base = struct
   let _octez_wasmer_test =
     tezt
       ["test_wasmer"]
-      ~path:"src/lib_wasmer/test"
+      ~path:"lib_wasmer/test"
       ~opam:"octez-l2-libs"
       ~deps:[octez_rust_deps; octez_wasmer; alcotezt]
 
@@ -2515,7 +2537,7 @@ module Base = struct
     octez_lib
       "scoru-wasm"
       ~internal_name:"tezos_scoru_wasm"
-      ~path:"src/lib_scoru_wasm"
+      ~path:"lib_scoru_wasm"
       ~deps:
         [
           octez_base |> open_ ~m:"TzPervasives";
@@ -2532,7 +2554,7 @@ module Base = struct
     octez_l2_lib
       "scoru-wasm-fast"
       ~internal_name:"tezos_scoru_wasm_fast"
-      ~path:"src/lib_scoru_wasm/fast"
+      ~path:"lib_scoru_wasm/fast"
       ~synopsis:"WASM functionality for SCORU Fast Execution"
       ~deps:
         [
@@ -2547,7 +2569,7 @@ module Base = struct
   let _tree_encoding_tests =
     tezt
       ["test_proofs"; "test_encoding"]
-      ~path:"src/lib_tree_encoding/test"
+      ~path:"lib_tree_encoding/test"
       ~opam:"tezos-tree-encoding-test"
       ~synopsis:"Tests for the tree encoding library"
       ~deps:
@@ -2567,7 +2589,7 @@ module Base = struct
     octez_l2_lib
       "scoru-wasm-helpers"
       ~internal_name:"tezos_scoru_wasm_helpers"
-      ~path:"src/lib_scoru_wasm/helpers"
+      ~path:"lib_scoru_wasm/helpers"
       ~synopsis:"Helpers for the smart rollup wasm functionality and debugger"
       ~deps:
         [
@@ -2584,7 +2606,7 @@ module Base = struct
     octez_l2_lib
       "scoru_wasm_durable_snapshot"
       ~internal_name:"tezos_scoru_wasm_durable_snapshot"
-      ~path:"src/lib_scoru_wasm/test/durable_snapshot"
+      ~path:"lib_scoru_wasm/test/durable_snapshot"
       ~synopsis:"Durable storage reference implementation"
       ~deps:
         [
@@ -2598,7 +2620,7 @@ module Base = struct
     octez_l2_lib
       "scoru_wasm_test_helpers"
       ~internal_name:"tezos_scoru_wasm_test_helpers"
-      ~path:"src/lib_scoru_wasm/test/helpers"
+      ~path:"lib_scoru_wasm/test/helpers"
       ~synopsis:"Helpers for test of the smart rollup wasm functionality"
       ~deps:
         [
@@ -2643,7 +2665,7 @@ module Base = struct
         "test_wasm_vm";
         "test_crypto";
       ]
-      ~path:"src/lib_scoru_wasm/test"
+      ~path:"lib_scoru_wasm/test"
       ~opam:"octez-l2-libs"
       ~deps:
         [
@@ -2666,7 +2688,7 @@ module Base = struct
     octez_l2_lib
       "smart_rollup_wasm_benchmark_lib"
       ~internal_name:"octez_smart_rollup_wasm_benchmark_lib"
-      ~path:"src/lib_scoru_wasm/bench"
+      ~path:"lib_scoru_wasm/bench"
       ~synopsis:"Smart Rollup WASM benchmark library"
       ~deps:
         [
@@ -2690,7 +2712,7 @@ module Base = struct
         "test_fast";
         "test_memory_access";
       ]
-      ~path:"src/lib_scoru_wasm/fast/test"
+      ~path:"lib_scoru_wasm/fast/test"
       ~opam:"octez-l2-libs"
       ~deps:
         [
@@ -2712,7 +2734,7 @@ module Base = struct
   let _octez_scoru_wasm_benchmark_exe =
     private_exe
       "octez_smart_rollup_wasm_benchmark"
-      ~path:"src/lib_scoru_wasm/bench/executable"
+      ~path:"lib_scoru_wasm/bench/executable"
       ~opam:"octez-l2-libs"
       ~preprocess:(pps ppx_deriving_show)
       ~deps:
@@ -2730,7 +2752,7 @@ module Base = struct
   let octez_sapling =
     octez_lib
       "tezos-sapling"
-      ~path:"src/lib_sapling"
+      ~path:"lib_sapling"
       ~deps:
         [
           conf_rust;
@@ -2779,7 +2801,7 @@ module Base = struct
         "keys";
         "example";
       ]
-      ~path:"src/lib_sapling/test"
+      ~path:"lib_sapling/test"
       ~with_macos_security_framework:true
       ~opam:"octez-libs"
       ~dep_files:["vectors.csv"; "vectors-zip32.csv"]
@@ -2802,7 +2824,7 @@ module Base = struct
   let _octez_sapling_ctypes_gen =
     private_exes
       ["rustzcash_ctypes_gen"]
-      ~path:"src/lib_sapling/bindings"
+      ~path:"lib_sapling/bindings"
       ~opam:"octez-libs"
       ~bisect_ppx:No
       ~deps:[ctypes_stubs; ctypes]
@@ -2812,13 +2834,13 @@ module Base = struct
     octez_proto_lib
       "protocol-environment.sigs-internals"
       ~internal_name:"tezos_protocol_environment_sigs_internals"
-      ~path:"src/lib_protocol_environment/sigs-internals"
+      ~path:"lib_protocol_environment/sigs-internals"
 
   let tezos_protocol_environment_sigs =
     octez_proto_lib
       "protocol-environment.sigs"
       ~internal_name:"tezos_protocol_environment_sigs"
-      ~path:"src/lib_protocol_environment/sigs"
+      ~path:"lib_protocol_environment/sigs"
       ~deps:[tezos_protocol_environment_sigs_internals]
       ~flags:(Flags.standard ~nopervasives:true ~nostdlib:true ())
       ~dune:
@@ -2850,7 +2872,7 @@ module Base = struct
     octez_proto_lib
       "protocol-environment.structs"
       ~internal_name:"tezos_protocol_environment_structs"
-      ~path:"src/lib_protocol_environment/structs"
+      ~path:"lib_protocol_environment/structs"
       ~deps:
         [
           octez_stdlib;
@@ -2867,7 +2889,7 @@ module Base = struct
     octez_proto_lib
       "protocol-environment"
       ~internal_name:"tezos_protocol_environment"
-      ~path:"src/lib_protocol_environment"
+      ~path:"lib_protocol_environment"
       ~documentation:[Dune.[S "package"; S "octez-proto-libs"]]
       ~preprocess
       ~preprocessor_deps
@@ -2900,7 +2922,7 @@ module Base = struct
         "test_cache";
         "test_data_encoding";
       ]
-      ~path:"src/lib_protocol_environment/test"
+      ~path:"lib_protocol_environment/test"
       ~opam:"octez-proto-libs"
       ~deps:
         [
@@ -2917,7 +2939,7 @@ module Base = struct
     let octez_context_brassaia_disk =
       octez_lib
         "tezos-context-brassaia.disk"
-        ~path:"src/lib_context_brassaia/disk"
+        ~path:"lib_context_brassaia/disk"
         ~deps:
           [
             octez_base |> open_ ~m:"TzPervasives";
@@ -2940,7 +2962,7 @@ module Base = struct
       (* Should not be used directly in most cases, use context_ops abstraction instead *)
       octez_lib
         "tezos-context-brassaia"
-        ~path:"src/lib_context_brassaia"
+        ~path:"lib_context_brassaia"
         ~synopsis:"On-disk context abstraction for [octez-node] (brassaia)"
         ~deps:[octez_context_brassaia_disk; octez_context_brassaia_memory]
     in
@@ -2948,7 +2970,7 @@ module Base = struct
       octez_shell_lib
         "brassaia-context"
         ~internal_name:"tezos_brassaia_context"
-        ~path:"src/lib_protocol_environment/brassaia_context"
+        ~path:"lib_protocol_environment/brassaia_context"
         ~deps:
           [
             octez_base |> open_ ~m:"TzPervasives";
@@ -2959,7 +2981,7 @@ module Base = struct
     let octez_context =
       octez_lib
         "tezos-context"
-        ~path:"src/lib_context"
+        ~path:"lib_context"
         ~synopsis:"On-disk context abstraction for [octez-node]"
         ~deps:[octez_context_disk; octez_context_memory]
     in
@@ -2969,7 +2991,7 @@ module Base = struct
       octez_shell_lib
         "shell-context"
         ~internal_name:"tezos_shell_context"
-        ~path:"src/lib_protocol_environment/shell_context"
+        ~path:"lib_protocol_environment/shell_context"
         ~deps:
           [
             octez_base |> open_ ~m:"TzPervasives";
@@ -2982,7 +3004,7 @@ module Base = struct
       octez_shell_lib
         "duo-context-lib"
         ~internal_name:"tezos_duo_context_lib"
-        ~path:"src/lib_protocol_environment/duo_context_lib"
+        ~path:"lib_protocol_environment/duo_context_lib"
         ~preprocess
         ~preprocessor_deps
         ~deps:
@@ -2997,7 +3019,7 @@ module Base = struct
     octez_shell_lib
       "context-ops"
       ~internal_name:"tezos_context_ops"
-      ~path:"src/lib_protocol_environment/context_ops"
+      ~path:"lib_protocol_environment/context_ops"
       ~synopsis:"Backend-agnostic operations on contexts"
       ~preprocess
       ~preprocessor_deps
@@ -3016,7 +3038,7 @@ module Base = struct
   let _octez_protocol_shell_context_tests =
     tezt
       ["test_proxy_context"]
-      ~path:"src/lib_protocol_environment/test_shell_context"
+      ~path:"lib_protocol_environment/test_shell_context"
       ~opam:"octez-shell-libs"
       ~deps:
         [
@@ -3030,7 +3052,7 @@ module Base = struct
   let _ppinclude =
     private_exe
       "ppinclude"
-      ~path:"src/lib_protocol_environment/ppinclude"
+      ~path:"lib_protocol_environment/ppinclude"
       ~opam:"octez-libs"
       ~bisect_ppx:No
       ~deps:[compiler_libs_common]
@@ -3039,7 +3061,7 @@ module Base = struct
     octez_l2_lib
       "sqlite"
       ~internal_name:"octez_sqlite"
-      ~path:"src/lib_sqlite"
+      ~path:"lib_sqlite"
       ~synopsis:"SQLite wrappers and helpers"
       ~deps:
         [
@@ -3057,7 +3079,7 @@ module Base = struct
     octez_lib
       "rpc-http"
       ~internal_name:"tezos-rpc-http"
-      ~path:"src/lib_rpc_http"
+      ~path:"lib_rpc_http"
       ~synopsis:"Library of auto-documented RPCs (http server and client)"
       ~deps:
         [octez_base |> open_ ~m:"TzPervasives"; octez_rpc; resto_cohttp; uri]
@@ -3068,7 +3090,7 @@ module Base = struct
     octez_lib
       "rpc-http-client"
       ~internal_name:"tezos-rpc-http-client"
-      ~path:"src/lib_rpc_http"
+      ~path:"lib_rpc_http"
       ~synopsis:"Library of auto-documented RPCs (http client)"
       ~preprocess
       ~preprocessor_deps
@@ -3085,7 +3107,7 @@ module Base = struct
     octez_lib
       "rpc-http-client-unix"
       ~internal_name:"tezos_rpc_http_client_unix"
-      ~path:"src/lib_rpc_http"
+      ~path:"lib_rpc_http"
       ~synopsis:"Unix implementation of the RPC client"
       ~deps:
         [
@@ -3102,7 +3124,7 @@ module Base = struct
     octez_lib
       "rpc-http-server"
       ~internal_name:"tezos_rpc_http_server"
-      ~path:"src/lib_rpc_http"
+      ~path:"lib_rpc_http"
       ~synopsis:"Library of auto-documented RPCs (http server)"
       ~deps:
         [
@@ -3119,7 +3141,7 @@ module Base = struct
   let _octez_rpc_http_server_tests =
     tezt
       ["test_rpc_http"]
-      ~path:"src/lib_rpc_http/test"
+      ~path:"lib_rpc_http/test"
       ~opam:"octez-libs"
       ~deps:
         [
@@ -3137,7 +3159,7 @@ module Base = struct
   let octez_p2p_services =
     octez_lib
       "tezos-p2p-services"
-      ~path:"src/lib_p2p_services"
+      ~path:"lib_p2p_services"
       ~synopsis:"Descriptions of RPCs exported by [tezos-p2p]"
       ~deps:[octez_base |> open_ ~m:"TzPervasives"; octez_rpc]
       ~linkall:true
@@ -3145,7 +3167,7 @@ module Base = struct
   let octez_workers =
     octez_lib
       "tezos-workers"
-      ~path:"src/lib_workers"
+      ~path:"lib_workers"
       ~synopsis:"Worker library"
       ~documentation:
         Dune.[[S "package"; S "octez-libs"]; [S "mld_files"; S "tezos_workers"]]
@@ -3158,7 +3180,7 @@ module Base = struct
   let _octez_workers_tests =
     tezt
       ["mocked_worker"; "test_workers_unit"]
-      ~path:"src/lib_workers/test"
+      ~path:"lib_workers/test"
       ~opam:"octez-libs"
       ~deps:
         [
@@ -3176,7 +3198,7 @@ module Base = struct
     octez_shell_lib
       "shell-services"
       ~internal_name:"tezos_shell_services"
-      ~path:"src/lib_shell_services"
+      ~path:"lib_shell_services"
       ~synopsis:"Descriptions of RPCs exported by [tezos-shell]"
       ~deps:
         [
@@ -3193,7 +3215,7 @@ module Base = struct
   let _octez_shell_services_tests =
     tezt
       ["test_block_services"]
-      ~path:"src/lib_shell_services/test"
+      ~path:"lib_shell_services/test"
       ~opam:"octez-shell-libs"
       ~deps:
         [
@@ -3206,7 +3228,7 @@ module Base = struct
     octez_shell_lib
       "p2p"
       ~internal_name:"tezos_p2p"
-      ~path:"src/lib_p2p"
+      ~path:"lib_p2p"
       ~synopsis:"Library for a pool of P2P connections"
       ~deps:
         [
@@ -3228,7 +3250,7 @@ module Base = struct
     octez_shell_lib
       "p2p_test_common"
       ~internal_name:"tezos_p2p_test_common"
-      ~path:"src/lib_p2p/test/common"
+      ~path:"lib_p2p/test/common"
       ~deps:
         [
           tezt_lib |> open_ |> open_ ~m:"Base";
@@ -3249,7 +3271,7 @@ module Base = struct
         "test_p2p_node";
         "test_p2p_pool";
       ]
-      ~path:"src/lib_p2p/tezt"
+      ~path:"lib_p2p/tezt"
       ~opam:"octez-shell-libs"
       ~deps:
         [
@@ -3269,7 +3291,7 @@ module Base = struct
     octez_shell_lib
       "client-base"
       ~internal_name:"tezos_client_base"
-      ~path:"src/lib_client_base"
+      ~path:"lib_client_base"
       ~synopsis:"Tezos: common helpers for `octez-client`"
       ~deps:
         [
@@ -3298,7 +3320,7 @@ module Base = struct
   let _octez_client_base_tests =
     tezt
       ["bip39_tests"; "pbkdf_tests"]
-      ~path:"src/lib_client_base/test"
+      ~path:"lib_client_base/test"
       ~opam:"octez-shell-libs"
       ~with_macos_security_framework:true
       ~deps:
@@ -3307,12 +3329,12 @@ module Base = struct
   let _bip39_generator =
     private_exe
       "bip39_generator"
-      ~path:"src/lib_client_base/gen"
+      ~path:"lib_client_base/gen"
       ~opam:"octez-shell-libs"
       ~bisect_ppx:No
 end
 
-let tezt = Base.tezt
+let tezt ?(deps = []) = tezt ~deps:(Base.bls12_381_archive :: deps)
 
 let tezt_performance_regression =
   public_lib
@@ -3371,7 +3393,7 @@ let _octez_p2p_tests =
       "test_p2p_maintenance";
     ]
     ~bisect_ppx:With_sigterm
-    ~path:"src/lib_p2p/test"
+    ~path:"src/base/lib_p2p/test"
     ~opam:"octez-shell-libs"
     ~locks:"/locks/p2p"
     ~deps:
