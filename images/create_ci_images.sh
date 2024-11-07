@@ -104,6 +104,7 @@ tag_extra=""
 targetarch="amd64"
 layer_targets="$valid_layer_targets"
 
+# [-l] option for [getopt] is not POSIX compliant. MacOS users may want to use [gnu-getopt].
 options=$(getopt -o h \
   -l help,image-base:,tag-suffix:,tag-cache-suffix:,tag-extra:,targetarch:,layer-targets: -- "$@")
 eval set - "$options"
@@ -143,6 +144,7 @@ while true; do
     shift
     layer_targets="$1"
     for target in $layer_targets; do
+      # regex used seems not POSIX compatible. MacOS users may want to use [gnu-grep].
       if ! echo "$valid_layer_targets" | grep -q "\(^\|\s\+\)${target}\($\|\s\+\)"; then
         echo "Invalid layer target '$target'. Should be one of: $valid_layer_targets"
         exit 1
@@ -195,6 +197,7 @@ build() {
 
   # shellcheck disable=SC2046
   cd "${images_dir}/ci" &&
+    # [-h] option for [tar] is not POSIX compliant. MacOS users may want to use [gnu-tar].
     tar -cvh . |
     docker build --network host \
       --target="$f_LAYER_TARGET" \
