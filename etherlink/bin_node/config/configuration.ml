@@ -138,7 +138,7 @@ let default_experimental_features =
     overwrite_simulation_tick_limit = false;
     garbage_collector = None;
     next_wasm_runtime = false;
-    enable_websocket = false;
+    enable_websocket = true;
   }
 
 let default_data_dir = Filename.concat (Sys.getenv "HOME") ".octez-evm-node"
