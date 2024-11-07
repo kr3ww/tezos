@@ -1121,3 +1121,44 @@ let state_override_empty = AddressMap.empty
 
 let state_override_encoding =
   AddressMap.associative_array_encoding state_account_override_encoding
+
+module Subscription = struct
+  exception Unknown_subscription
+
+  type logs = {address : address; topics : hash list}
+
+  let logs_encoding =
+    let open Data_encoding in
+    conv
+      (fun {address; topics} -> (address, topics))
+      (fun (address, topics) -> {address; topics})
+      (obj2
+         (req "address" address_encoding)
+         (req "topics" (list hash_encoding)))
+
+  type kind = NewHeads | Logs of logs | NewPendingTransactions | Syncing
+
+  let kind_encoding =
+    let open Data_encoding in
+    conv
+      (function
+        | NewHeads -> ("newHeads", None)
+        | Logs logs -> ("logs", Some logs)
+        | NewPendingTransactions -> ("newPendingTransactions", None)
+        | Syncing -> ("syncing", None))
+      (function
+        | "newHeads", None -> NewHeads
+        | "logs", Some logs -> Logs logs
+        | "newPendingTransactions", None -> NewPendingTransactions
+        | "syncing", None -> Syncing
+        | _ -> raise Unknown_subscription)
+      (tup2 string (option logs_encoding))
+
+  type id = Id of hex [@@ocaml.unboxed]
+
+  let id_of_string s = Id (hex_of_string (String.lowercase_ascii s))
+
+  let id_to_string (Id a) = hex_to_string a
+
+  let id_encoding = Data_encoding.(conv id_to_string id_of_string string)
+end
