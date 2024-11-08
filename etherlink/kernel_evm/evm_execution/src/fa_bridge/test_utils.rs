@@ -13,7 +13,6 @@ use tezos_ethereum::{
     block::{BlockConstants, BlockFees},
     Log,
 };
-use tezos_evm_runtime::runtime::MockKernelHost;
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_smart_rollup_encoding::{
     contract::Contract,
@@ -60,7 +59,7 @@ const REENTRANCY_TESTER_BYTECODE: &[u8] =
 
 /// Create a smart contract in the storage with the mocked token code
 pub fn deploy_mock_wrapper(
-    host: &mut MockKernelHost,
+    host: &mut impl Runtime,
     evm_account_storage: &mut EthereumAccountStorage,
     ticket: &FA2_1Ticket,
     caller: &H160,
@@ -76,7 +75,7 @@ pub fn deploy_mock_wrapper(
     ));
 
     let block = dummy_block_constants();
-    let precompiles = precompile_set::<MockKernelHost>(false);
+    let precompiles = precompile_set(false);
 
     set_balance(host, evm_account_storage, caller, U256::from(1_000_000));
     run_transaction(
@@ -103,7 +102,7 @@ pub fn deploy_mock_wrapper(
 
 /// Create a smart contract in the storage with the mocked token code
 pub fn deploy_reentrancy_tester(
-    host: &mut MockKernelHost,
+    host: &mut impl Runtime,
     evm_account_storage: &mut EthereumAccountStorage,
     ticket: &FA2_1Ticket,
     caller: &H160,
@@ -123,7 +122,7 @@ pub fn deploy_reentrancy_tester(
     ));
 
     let block = dummy_block_constants();
-    let precompiles = precompile_set::<MockKernelHost>(false);
+    let precompiles = precompile_set(false);
 
     set_balance(host, evm_account_storage, caller, U256::from(1_000_000));
     run_transaction(
@@ -150,7 +149,7 @@ pub fn deploy_reentrancy_tester(
 
 /// Execute FA deposit
 pub fn run_fa_deposit(
-    host: &mut MockKernelHost,
+    host: &mut impl Runtime,
     evm_account_storage: &mut EthereumAccountStorage,
     deposit: &FaDeposit,
     caller: &H160,
@@ -158,7 +157,7 @@ pub fn run_fa_deposit(
     enable_fa_withdrawals: bool,
 ) -> ExecutionOutcome {
     let block = dummy_block_constants();
-    let precompiles = precompile_set::<MockKernelHost>(enable_fa_withdrawals);
+    let precompiles = precompile_set(enable_fa_withdrawals);
 
     execute_fa_deposit(
         host,
@@ -199,7 +198,7 @@ pub fn dummy_fa_deposit(ticket: FA2_1Ticket, proxy: Option<H160>) -> FaDeposit {
 ///     }
 /// }
 pub fn get_storage_flag(
-    host: &MockKernelHost,
+    host: &impl Runtime,
     evm_account_storage: &EthereumAccountStorage,
     proxy: H160,
 ) -> u32 {
@@ -382,13 +381,13 @@ pub fn dummy_fa_withdrawal(
 
 /// Execute FA withdrawal directly without going through the precompile
 pub fn fa_bridge_precompile_call_withdraw(
-    host: &mut MockKernelHost,
+    host: &mut impl Runtime,
     evm_account_storage: &mut EthereumAccountStorage,
     withdrawal: FaWithdrawal,
     caller: H160,
 ) -> ExecutionOutcome {
     let block = dummy_first_block();
-    let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+    let precompiles = precompiles::precompile_set(false);
     let config = Config::shanghai();
 
     let mut handler = EvmHandler::new(
