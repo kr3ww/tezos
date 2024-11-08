@@ -10,7 +10,7 @@ type tools = {
   get_block_hash : string -> Block_hash.t option Lwt.t;
 }
 
-(** [get_estimated_time_to_next_level get_chain_store] gets the estimated time 
+(** [get_estimated_time_to_next_level get_chain_store] gets the estimated time
     to the next level of the main chain, obtained with the [get_chain_store] *)
 let get_estimated_time_to_next_level get_chain_store =
   let open Lwt_option_syntax in

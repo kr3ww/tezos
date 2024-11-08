@@ -194,7 +194,7 @@ let () =
 
 (* Generate documentation index for [octez-shell-libs] *)
 let () =
-  write "src/lib_shell/index.mld" @@ fun fmt ->
+  write "src/layer1/lib_shell/index.mld" @@ fun fmt ->
   let header =
     "{0 Octez-shell-libs: octez shell libraries}\n\n\
      This is a package containing some libraries used by the shell of Octez.\n\n\

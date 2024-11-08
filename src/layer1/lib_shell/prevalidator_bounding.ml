@@ -101,7 +101,7 @@ module Make (Proto : Tezos_protocol_environment.PROTOCOL) :
   end)
 
   (** Internal overview of all the valid operations present in the mempool.
-      
+
       Structural invariants:
       - [opset] and [ophmap] contain the same operations.
       - [minop] is the minimum of [opset] (or [None] when [opset] is empty).

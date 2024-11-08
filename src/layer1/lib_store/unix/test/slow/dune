@@ -2,15 +2,16 @@
 ; Edit file manifest/main.ml instead.
 
 (executable
- (name bench)
+ (name test_slow)
  (instrumentation (backend bisect_ppx))
  (libraries
   octez-libs.base
   tezt
   octez-alcotezt
-  src_lib_store_unix_test_tezt_lib)
+  src_layer1_lib_store_unix_test_tezt_lib)
  (flags
   (:standard)
   -open Tezos_base.TzPervasives
   -open Octez_alcotezt
-  -open Src_lib_store_unix_test_tezt_lib))
+  -open Src_layer1_lib_store_unix_test_tezt_lib)
+ (modules test_slow))

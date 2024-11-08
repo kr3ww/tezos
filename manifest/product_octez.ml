@@ -4415,7 +4415,7 @@ let octez_validation =
   octez_shell_lib
     "validation"
     ~internal_name:"tezos_validation"
-    ~path:"src/lib_validation"
+    ~path:"src/layer1/lib_validation"
     ~synopsis:"Library for block validation"
     ~time_measurement_ppx:true
     ~preprocess
@@ -4436,7 +4436,7 @@ let octez_store_shared =
   octez_shell_lib
     "store.shared"
     ~internal_name:"tezos_store_shared"
-    ~path:"src/lib_store/shared"
+    ~path:"src/layer1/lib_store/shared"
     ~deps:
       [
         Base.octez_stdlib_unix |> open_;
@@ -4462,7 +4462,7 @@ let octez_store_unix =
   octez_shell_lib
     "store.unix"
     ~internal_name:"tezos_store_unix"
-    ~path:"src/lib_store/unix"
+    ~path:"src/layer1/lib_store/unix"
     ~preprocess
     ~preprocessor_deps
     ~deps:
@@ -4505,7 +4505,7 @@ let octez_store_unix_reconstruction =
   octez_shell_lib
     "store.unix-reconstruction"
     ~internal_name:"tezos_store_unix_reconstruction"
-    ~path:"src/lib_store/unix"
+    ~path:"src/layer1/lib_store/unix"
     ~deps:
       [
         Base.octez_base |> open_ |> open_ ~m:"TzPervasives";
@@ -4524,7 +4524,7 @@ let octez_store_unix_snapshots =
   octez_shell_lib
     "store.unix-snapshots"
     ~internal_name:"tezos_store_unix_snapshots"
-    ~path:"src/lib_store/unix"
+    ~path:"src/layer1/lib_store/unix"
     ~deps:
       [
         Base.octez_base |> open_ |> open_ ~m:"TzPervasives";
@@ -4542,7 +4542,7 @@ let octez_store =
   octez_shell_lib
     "store"
     ~internal_name:"tezos_store"
-    ~path:"src/lib_store"
+    ~path:"src/layer1/lib_store"
     ~synopsis:"Store for `octez-node`"
     ~deps:
       [
@@ -4562,14 +4562,14 @@ let _octez_store_real =
   octez_shell_lib
     "store.real"
     ~internal_name:"tezos_store_real"
-    ~path:"src/lib_store/real"
+    ~path:"src/layer1/lib_store/real"
     ~deps:[octez_store_unix |> open_]
     ~implements:octez_store
 
 let _octez_store_mocked =
   octez_shell_lib
     "mocked"
-    ~path:"src/lib_store/mocked"
+    ~path:"src/layer1/lib_store/mocked"
     ~deps:
       [
         Base.octez_base |> open_ ~m:"TzPervasives";
@@ -4588,7 +4588,7 @@ let octez_requester =
   octez_shell_lib
     "requester"
     ~internal_name:"tezos_requester"
-    ~path:"src/lib_requester"
+    ~path:"src/layer1/lib_requester"
     ~preprocess
     ~preprocessor_deps
     ~deps:
@@ -4602,7 +4602,7 @@ let octez_requester =
 let octez_requester_tests =
   tezt
     ["requester_impl"; "test_requester"; "test_fuzzing_requester"; "shared"]
-    ~path:"src/lib_requester/test"
+    ~path:"src/layer1/lib_requester/test"
     ~opam:"octez-requester-tests"
     ~synopsis:"Requester tests"
     ~deps:
@@ -4623,7 +4623,7 @@ let octez_shell =
   octez_shell_lib
     "shell"
     ~internal_name:"tezos_shell"
-    ~path:"src/lib_shell"
+    ~path:"src/layer1/lib_shell"
     ~synopsis:
       "Core of `octez-node` (gossip, validation scheduling, mempool, ...)"
     ~documentation:
@@ -4989,7 +4989,7 @@ let octez_crawler =
   public_lib
     "octez-crawler"
     ~internal_name:"octez_crawler"
-    ~path:"src/lib_crawler"
+    ~path:"src/layer1/lib_crawler"
     ~synopsis:"Octez: library to crawl blocks of the L1 chain"
     ~deps:
       [
@@ -5004,7 +5004,7 @@ let octez_crawler =
 let octez_injector_lib =
   public_lib
     "octez-injector"
-    ~path:"src/lib_injector"
+    ~path:"src/layer1/lib_injector"
     ~synopsis:"Octez: library for building injectors"
     ~deps:
       [
@@ -7312,7 +7312,7 @@ let octez_store_tests =
       "test_utils";
       "assert_lib";
     ]
-    ~path:"src/lib_store/unix/test"
+    ~path:"src/layer1/lib_store/unix/test"
     ~with_macos_security_framework:true
     ~opam:"octez-store-tests"
     ~synopsis:"Store tests"
@@ -7346,7 +7346,7 @@ let octez_store_tests =
 let _octez_bench_store_lib_tests_exe =
   private_exe
     "bench"
-    ~path:"src/lib_store/unix/test/bench"
+    ~path:"src/layer1/lib_store/unix/test/bench"
     ~synopsis:"Bench store lib tests"
     ~opam:""
     ~deps:
@@ -7366,7 +7366,7 @@ let _octez_bench_store_lib_tests_exe =
 let _octez_slow_store_lib_tests_exe =
   private_exe
     "test_slow"
-    ~path:"src/lib_store/unix/test/slow"
+    ~path:"src/layer1/lib_store/unix/test/slow"
     ~synopsis:"Slow store lib tests"
     ~modules:["test_slow"]
     ~opam:""
@@ -7399,7 +7399,7 @@ let _octez_shell_tests =
       "test_synchronisation_heuristic_fuzzy";
       "test_validator";
     ]
-    ~path:"src/lib_shell/test"
+    ~path:"src/layer1/lib_shell/test"
     ~with_macos_security_framework:true
     ~opam:"octez-shell-tests"
     ~synopsis:"Shell tests"
@@ -7848,10 +7848,18 @@ let tezt_tx_kernel =
     ~release_status:Unreleased
 
 module Layer1 = struct
+  let path = "src/layer1/"
+
+  let public_lib ~path:p = public_lib ~path:(path ^ p)
+
+  let public_exe ~path:p = public_exe ~path:(path ^ p)
+
+  let public_exes ~path:p = public_exes ~path:(path ^ p)
+
   let octez_rpc_process =
     public_lib
       "octez-rpc-process"
-      ~path:"src/lib_rpc_process"
+      ~path:"lib_rpc_process"
       ~synopsis:"Tezos: RPC process"
       ~deps:
         [
@@ -7904,7 +7912,7 @@ module Layer1 = struct
     let (PPX {preprocess; preprocessor_deps}) = Base.ppx_profiler in
     public_exe
       "octez-node"
-      ~path:"src/bin_node"
+      ~path:"bin_node"
       ~internal_name:"main"
       ~synopsis:"Tezos: `octez-node` binary"
       ~release_status:Released
@@ -7956,7 +7964,7 @@ module Layer1 = struct
   let _octez_agnostic_baker =
     public_exe
       "octez-agnostic-baker"
-      ~path:"src/bin_agnostic_baker"
+      ~path:"bin_agnostic_baker"
       ~internal_name:"main_agnostic_baker"
       ~synopsis:"Tezos: `octez-agnostic-baker` binary for baking"
       ~release_status:Unreleased
@@ -8011,7 +8019,7 @@ module Layer1 = struct
     in
     public_exes
       ["octez-client"; "octez-admin-client"]
-      ~path:"src/bin_client"
+      ~path:"bin_client"
       ~internal_names:["main_client"; "main_admin"]
       ~opam:"octez-client"
       ~synopsis:"Tezos: `octez-client` binary"
@@ -8064,7 +8072,7 @@ module Layer1 = struct
   let _octez_snoop =
     public_exe
       "octez-snoop"
-      ~path:"src/bin_snoop"
+      ~path:"bin_snoop"
       ~internal_name:"main_snoop"
       ~synopsis:"Tezos: `octez-snoop` binary"
       ~with_macos_security_framework:true
@@ -8097,7 +8105,7 @@ module Layer1 = struct
   let _octez_codec =
     public_exe
       "octez-codec"
-      ~path:"src/bin_codec"
+      ~path:"bin_codec"
       ~internal_name:"codec"
       ~synopsis:"Tezos: `octez-codec` binary to encode and decode values"
       ~release_status:Released
@@ -8134,7 +8142,7 @@ module Layer1 = struct
   let _octez_signer =
     public_exe
       "octez-signer"
-      ~path:"src/bin_signer"
+      ~path:"bin_signer"
       ~internal_name:"main_signer"
       ~synopsis:"Tezos: `octez-signer` binary"
       ~release_status:Released
