@@ -39,8 +39,6 @@ docker-buildx:
     - ./images_base/ci-docker/scripts/build.sh
 
 # https://docs.gitlab.com/ee/user/application_security/container_scanning/
-include:
-  - template: Jobs/Container-Scanning.gitlab-ci.yml
 
 container_scanning:
   stage: test
@@ -67,3 +65,6 @@ container_scanning:
     paths:
     - gl-container-scanning-report.json
     expire_in: 1 week
+# BB maybe works if placed below? (may need to have consistent registry URLs, ci $IMAGE_NAME above)
+include:
+  - template: Jobs/Container-Scanning.gitlab-ci.yml
