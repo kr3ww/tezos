@@ -5,7 +5,7 @@ workflow:
   name: '[$PIPELINE_TYPE] $CI_COMMIT_TITLE'
   rules:
   - if: $CI_PROJECT_NAMESPACE == "tezos" && $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH
-      == "ci-docker"
+      == "bruno@import-docker-images"
     variables:
       PIPELINE_TYPE: ci_docker_release
     when: always
@@ -116,7 +116,7 @@ include:
 - local: images_base/ci-docker/.gitlab-ci.yml
   rules:
   - if: $CI_PROJECT_NAMESPACE == "tezos" && $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH
-      == "ci-docker"
+      == "bruno@import-docker-images"
     when: always
 - local: .gitlab/ci/pipelines/before_merging.yml
   rules:
