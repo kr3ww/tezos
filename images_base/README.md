@@ -70,4 +70,4 @@ https://gitlab.com/tezos/tezos/container_registry
 	https://gitlab.com/tezos/tezos/-/commits/set-container-scanning-config-1?ref_type=heads
 	https://gitlab.com/tezos/tezos/-/commit/ee4e262c35c340d59554eda93da139ddc15e4667
 - try dummy job for external variable
--
+- image URLs: have the commit hash `CI_COMMIT_SHA` or `CI_COMMIT_SHORT_SHA`
