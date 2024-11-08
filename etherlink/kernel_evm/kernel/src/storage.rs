@@ -25,12 +25,12 @@ use tezos_smart_rollup_encoding::timestamp::Timestamp;
 use tezos_smart_rollup_host::path::*;
 use tezos_smart_rollup_host::runtime::ValueType;
 use tezos_storage::{
-    read_b58_kt1, read_u256_le, read_u64_le, store_read_slice, write_u256_le,
+    read_b58_kt1, read_rlp, read_u256_le, read_u64_le, store_read_slice, write_u256_le,
     write_u64_le,
 };
 
 use crate::error::Error;
-use rlp::{Decodable, Encodable, Rlp};
+use rlp::{Decodable, DecoderError, Encodable, Rlp};
 use tezos_ethereum::rlp_helpers::{FromRlpBytes, VersionedEncoding};
 use tezos_ethereum::transaction::{
     TransactionHash, TransactionObject, TransactionReceipt,
@@ -109,6 +109,7 @@ pub const EVM_TRANSACTIONS_OBJECTS: RefPath<false> =
     RefPath::assert_from(b"/transactions_objects");
 
 const EVM_CHAIN_ID: RefPath<true> = RefPath::assert_from(b"/evm/chain_id");
+const EVM_CHAIN_IDS: RefPath<true> = RefPath::assert_from(b"/evm/chain_ids");
 
 const EVM_MINIMUM_BASE_FEE_PER_GAS: RefPath<false> =
     RefPath::assert_from(b"/fees/minimum_base_fee_per_gas");
@@ -452,6 +453,25 @@ pub fn store_chain_id<Host: Runtime<true>>(
 
 pub fn read_chain_id<Host: Runtime<true>>(host: &Host) -> Result<U256, Error> {
     read_u256_le(host, &EVM_CHAIN_ID).map_err(Error::from)
+}
+
+struct ChainIds(Vec<U256>);
+
+impl Decodable for ChainIds {
+    fn decode(decoder: &rlp::Rlp) -> Result<Self, DecoderError> {
+        let chain_ids: Vec<U256> = decoder.as_list()?;
+        Ok(ChainIds(chain_ids))
+    }
+}
+
+#[allow(dead_code)]
+pub fn read_all_chain_ids<Host: Runtime<true>>(host: &Host) -> Result<Vec<U256>, Error> {
+    if let Ok(ChainIds(chain_ids)) = read_rlp(host, &EVM_CHAIN_IDS) {
+        Ok(chain_ids)
+    } else {
+        let chain_id = read_chain_id(host).unwrap_or(U256::one());
+        Ok(vec![chain_id])
+    }
 }
 
 pub fn read_minimum_base_fee_per_gas<Host: Runtime<false>>(
