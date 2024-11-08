@@ -13,3 +13,7 @@ else
   SANITIZED="${NOSLASH//[^a-zA-Z0-9\-]/}"
   export DOCKER_IMAGE_TAG="branch-${SANITIZED}"
 fi
+
+
+echo "end of [tag.sh]"
+echo "DOCKER_IMAGE_TAG=${DOCKER_IMAGE_TAG}"
