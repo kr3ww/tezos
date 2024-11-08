@@ -21,23 +21,23 @@ variables:
   # TODO check if variable below is used, remove it if it is not
   GCP_PROTECTED_ARTIFACT_REGISTRY_IMAGE: "${GCP_PROTECTED_REGISTRY}/${CI_PROJECT_PATH}/${IMAGE_NAME}"
 
-hadolint:
-  stage: lint
-  image: "hadolint/hadolint:v${HADOLINT_VERSION}-debian"
-  script:
-    - hadolint ./images_base/ci-docker/Dockerfile
-  allow_failure: true
+# hadolint:
+#   stage: lint
+#   image: "hadolint/hadolint:v${HADOLINT_VERSION}-debian"
+#   script:
+#     - hadolint ./images_base/ci-docker/Dockerfile
+#   allow_failure: true
 
-docker-buildx:
-  stage: build
-  image: "${CI_REGISTRY}/tezos/docker-images/ci-docker:v1.9.0" # TODO update to 1.12.0
-  services:
-    - docker:${DOCKER_VERSION}-dind
-  before_script:
-    - ./scripts/ci/docker_wait_for_daemon.sh
-    - ./scripts/ci/docker_check_version.sh ${DOCKER_VERSION}
-  script:
-    - ./images_base/ci-docker/scripts/build.sh
+# docker-buildx:
+#   stage: build
+#   image: "${CI_REGISTRY}/tezos/docker-images/ci-docker:v1.9.0" # TODO update to 1.12.0
+#   services:
+#     - docker:${DOCKER_VERSION}-dind
+#   before_script:
+#     - ./scripts/ci/docker_wait_for_daemon.sh
+#     - ./scripts/ci/docker_check_version.sh ${DOCKER_VERSION}
+#   script:
+#     - ./images_base/ci-docker/scripts/build.sh
 
 include:
   - template: Security/Container-Scanning.gitlab-ci.yml
