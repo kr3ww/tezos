@@ -42,7 +42,7 @@ const AUXILIARY_CONFIG_INTERPRETATION_PATH: RefPath<true> =
 
 /// Installer.
 #[cfg_attr(feature = "entrypoint", entrypoint::main)]
-pub fn installer<Host: Runtime>(host: &mut Host) {
+pub fn installer<Host: Runtime<true>>(host: &mut Host) {
     if let Err(e) = install_kernel(host, KERNEL_BOOT_PATH) {
         Runtime::write_debug(host, e)
     } else {
@@ -71,7 +71,7 @@ fn panic(_info: &PanicInfo) -> ! {
 ///       was written to.
 // TODO: provide a concrete example (see https://gitlab.com/tezos/tezos/-/issues/5855)
 pub fn install_kernel(
-    host: &mut impl Runtime,
+    host: &mut impl Runtime<true>,
     config_interpretation_path: RefPath<true>,
 ) -> Result<(), &'static str> {
     if let Ok(config_program_size) =

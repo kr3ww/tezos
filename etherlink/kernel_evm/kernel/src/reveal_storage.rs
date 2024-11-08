@@ -54,7 +54,7 @@ impl Decodable for Sets {
     }
 }
 
-pub fn is_revealed_storage(host: &impl Runtime) -> bool {
+pub fn is_revealed_storage(host: &impl Runtime<true>) -> bool {
     matches!(
         host.store_has(&CONFIG_PATH).unwrap_or_default(),
         Some(ValueType::Value)
@@ -62,7 +62,7 @@ pub fn is_revealed_storage(host: &impl Runtime) -> bool {
 }
 
 pub fn reveal_storage(
-    host: &mut impl Runtime,
+    host: &mut impl Runtime<true>,
     sequencer: Option<PublicKey>,
     admin: Option<ContractKt1Hash>,
 ) {

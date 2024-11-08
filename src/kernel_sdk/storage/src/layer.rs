@@ -20,8 +20,8 @@ use core::marker::PhantomData;
 use tezos_smart_rollup_host::path::{concat, OwnedPath, Path};
 use tezos_smart_rollup_host::runtime::{Runtime, RuntimeError, ValueType};
 
-pub(crate) struct Layer<T: From<OwnedPath<true>>> {
-    pub(crate) path: OwnedPath<true>,
+pub(crate) struct Layer<const IS_ABSOLUTE: bool, T: From<OwnedPath<IS_ABSOLUTE>>> {
+    pub(crate) path: OwnedPath<IS_ABSOLUTE>,
     phantom: PhantomData<T>,
 }
 
@@ -31,7 +31,7 @@ fn has_subtree_res(v: Result<Option<ValueType>, RuntimeError>) -> bool {
     matches!(v, Ok(Some(Subtree | ValueWithSubtree)))
 }
 
-impl<T: From<OwnedPath<true>>> Layer<T> {
+impl<const IS_ABSOLUTE: bool, T: From<OwnedPath<IS_ABSOLUTE>>> Layer<IS_ABSOLUTE, T> {
     /// Create layer for the path given.
     ///
     /// Create a new layer object with all account data stored under path given, ie,
@@ -39,7 +39,7 @@ impl<T: From<OwnedPath<true>>> Layer<T> {
     /// contain all data for account with id "alpha".
     ///
     /// This function is used solely for creating the bottom layer of the storage.
-    pub(crate) fn with_path(name: &impl Path<true>) -> Self {
+    pub(crate) fn with_path(name: &impl Path<IS_ABSOLUTE>) -> Self {
         Self {
             path: OwnedPath::from(name),
             phantom: PhantomData,
@@ -56,8 +56,8 @@ impl<T: From<OwnedPath<true>>> Layer<T> {
     /// responsability of the caller to do so.
     pub(crate) fn force_make_copy(
         &self,
-        host: &mut impl Runtime,
-        name: &impl Path<true>,
+        host: &mut impl Runtime<IS_ABSOLUTE>,
+        name: &impl Path<IS_ABSOLUTE>,
     ) -> Result<Self, StorageError> {
         let copy = Self {
             path: OwnedPath::from(name),
@@ -77,8 +77,8 @@ impl<T: From<OwnedPath<true>>> Layer<T> {
     /// [make_copy] function.
     pub(crate) fn consume(
         &mut self,
-        host: &mut impl Runtime,
-        layer: Layer<T>,
+        host: &mut impl Runtime<IS_ABSOLUTE>,
+        layer: Layer<IS_ABSOLUTE, T>,
     ) -> Result<(), StorageError> {
         if let Ok(Some(_)) = host.store_has(&layer.path) {
             // The layer we consume has content, so move it
@@ -100,7 +100,7 @@ impl<T: From<OwnedPath<true>>> Layer<T> {
     /// when the object does so.
     pub(crate) fn create_new(
         &mut self,
-        host: &impl Runtime,
+        host: &impl Runtime<IS_ABSOLUTE>,
         id: &impl Path<false>,
     ) -> Result<Option<T>, StorageError> {
         let account_path = concat(&self.path, id)?;
@@ -118,7 +118,7 @@ impl<T: From<OwnedPath<true>>> Layer<T> {
     /// that there is some data in durable storage for the object in this layer.
     pub(crate) fn get(
         &self,
-        host: &impl Runtime,
+        host: &impl Runtime<IS_ABSOLUTE>,
         id: &impl Path<false>,
     ) -> Result<Option<T>, StorageError> {
         let account_path = concat(&self.path, id)?;
@@ -136,7 +136,7 @@ impl<T: From<OwnedPath<true>>> Layer<T> {
     /// instead. (Use case).
     pub(crate) fn get_or_create(
         &self,
-        _host: &impl Runtime,
+        _host: &impl Runtime<IS_ABSOLUTE>,
         id: &impl Path<false>,
     ) -> Result<T, StorageError> {
         // We could get rid of the host parameter, but in the future, it would be nice
@@ -151,7 +151,7 @@ impl<T: From<OwnedPath<true>>> Layer<T> {
     /// storage.
     pub(crate) fn delete(
         &mut self,
-        host: &mut impl Runtime,
+        host: &mut impl Runtime<IS_ABSOLUTE>,
         id: &impl Path<false>,
     ) -> Result<(), StorageError> {
         let account_path = concat(&self.path, id)?;
@@ -163,7 +163,7 @@ impl<T: From<OwnedPath<true>>> Layer<T> {
     ///
     /// Discard the current/self layer. This is the same as cancelling the
     /// current transaction.
-    pub(crate) fn discard(self, host: &mut impl Runtime) -> Result<(), StorageError> {
+    pub(crate) fn discard(self, host: &mut impl Runtime<IS_ABSOLUTE>) -> Result<(), StorageError> {
         if let Ok(Some(_)) = host.store_has(&self.path) {
             host.store_delete(&self.path).map_err(StorageError::from)
         } else {

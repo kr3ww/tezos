@@ -33,15 +33,25 @@ use tezos_smart_rollup_mock::MockHost;
 // Set by the node, contains the verbosity for the logs
 pub const VERBOSITY_PATH: RefPath<true> = RefPath::assert_from(b"/evm/logging_verbosity");
 
-pub trait Runtime:
-    SdkRuntime + InternalRuntime + ExtendedRuntime + Verbosity + WithGas
+pub trait Runtime<const IS_ABSOLUTE: bool>:
+    SdkRuntime<IS_ABSOLUTE>
+    + InternalRuntime
+    + ExtendedRuntime<IS_ABSOLUTE>
+    + Verbosity
+    + WithGas
 {
 }
 
 // If a type implements the Runtime, InternalRuntime and ExtendedRuntime traits,
 // it also implements the kernel Runtime.
-impl<T: SdkRuntime + InternalRuntime + ExtendedRuntime + Verbosity + WithGas> Runtime
-    for T
+impl<
+        const IS_ABSOLUTE: bool,
+        T: SdkRuntime<IS_ABSOLUTE>
+            + InternalRuntime
+            + ExtendedRuntime<IS_ABSOLUTE>
+            + Verbosity
+            + WithGas,
+    > Runtime<IS_ABSOLUTE> for T
 {
 }
 
@@ -61,7 +71,7 @@ impl<T: SdkRuntime + InternalRuntime + ExtendedRuntime + Verbosity + WithGas> Ru
 //    However it is never used in the type itself, which will be rejected by the
 //    compiler. PhantomData associates `R` to the struct with no cost at
 //    runtime.
-pub struct KernelHost<R: SdkRuntime, Host: BorrowMut<R> + Borrow<R>, Internal> {
+pub struct KernelHost<R: SdkRuntime<true>, Host: BorrowMut<R> + Borrow<R>, Internal> {
     pub host: Host,
     pub internal: Internal,
     pub logs_verbosity: Level,
@@ -69,8 +79,8 @@ pub struct KernelHost<R: SdkRuntime, Host: BorrowMut<R> + Borrow<R>, Internal> {
     pub _pd: PhantomData<R>,
 }
 
-impl<R: SdkRuntime, Host: BorrowMut<R> + Borrow<R>, Internal: InternalRuntime> SdkRuntime
-    for KernelHost<R, Host, Internal>
+impl<R: SdkRuntime<true>, Host: BorrowMut<R> + Borrow<R>, Internal: InternalRuntime>
+    SdkRuntime<true> for KernelHost<R, Host, Internal>
 {
     #[inline(always)]
     fn write_output(&mut self, from: &[u8]) -> Result<(), RuntimeError> {
@@ -259,7 +269,7 @@ impl<R: SdkRuntime, Host: BorrowMut<R> + Borrow<R>, Internal: InternalRuntime> S
     }
 }
 
-impl<R: SdkRuntime, Host: Borrow<R> + BorrowMut<R>, Internal: InternalRuntime>
+impl<R: SdkRuntime<true>, Host: Borrow<R> + BorrowMut<R>, Internal: InternalRuntime>
     InternalRuntime for KernelHost<R, Host, Internal>
 {
     #[inline(always)]
@@ -271,19 +281,19 @@ impl<R: SdkRuntime, Host: Borrow<R> + BorrowMut<R>, Internal: InternalRuntime>
     }
 }
 
-impl<R: SdkRuntime, Host: BorrowMut<R> + Borrow<R>, Internal: InternalRuntime>
-    ExtendedRuntime for KernelHost<R, Host, Internal>
+impl<R: SdkRuntime<true>, Host: BorrowMut<R> + Borrow<R>, Internal: InternalRuntime>
+    ExtendedRuntime<true> for KernelHost<R, Host, Internal>
 {
     #[inline(always)]
-    fn store_get_hash<T: Path<true>>(
+    fn store_get_hash(
         &mut self,
-        path: &T,
+        path: &impl Path<true>,
     ) -> Result<Vec<u8>, RuntimeError> {
         self.__internal_store_get_hash(path)
     }
 }
 
-impl<R: SdkRuntime, Host: Borrow<R> + BorrowMut<R>, Internal>
+impl<R: SdkRuntime<true>, Host: Borrow<R> + BorrowMut<R>, Internal>
     KernelHost<R, Host, Internal>
 where
     for<'a> &'a mut Host: BorrowMut<R>,
@@ -299,15 +309,15 @@ where
     }
 }
 
-impl<R: SdkRuntime, Host: BorrowMut<R> + Borrow<R>, Internal: InternalRuntime> Verbosity
-    for KernelHost<R, Host, Internal>
+impl<R: SdkRuntime<true>, Host: BorrowMut<R> + Borrow<R>, Internal: InternalRuntime>
+    Verbosity for KernelHost<R, Host, Internal>
 {
     fn verbosity(&self) -> Level {
         self.logs_verbosity
     }
 }
 
-pub fn read_logs_verbosity<Host: tezos_smart_rollup_host::runtime::Runtime>(
+pub fn read_logs_verbosity<Host: tezos_smart_rollup_host::runtime::Runtime<true>>(
     host: &Host,
 ) -> Level {
     match host.store_read_all(&VERBOSITY_PATH) {
@@ -318,15 +328,17 @@ pub fn read_logs_verbosity<Host: tezos_smart_rollup_host::runtime::Runtime>(
     }
 }
 
-impl<R: SdkRuntime, Host: BorrowMut<R> + Borrow<R>, Internal: InternalRuntime> WithGas
-    for KernelHost<R, Host, Internal>
+impl<R: SdkRuntime<true>, Host: BorrowMut<R> + Borrow<R>, Internal: InternalRuntime>
+    WithGas for KernelHost<R, Host, Internal>
 {
     fn add_execution_gas(&mut self, gas: u64) {
         self.execution_gas_used += gas;
     }
 }
 
-impl<R: SdkRuntime, Host: BorrowMut<R> + Borrow<R>> KernelHost<R, Host, InternalHost> {
+impl<R: SdkRuntime<true>, Host: BorrowMut<R> + Borrow<R>>
+    KernelHost<R, Host, InternalHost>
+{
     pub fn init(host: Host) -> Self {
         let internal_storage = InternalHost();
         let logs_verbosity = read_logs_verbosity(host.borrow());

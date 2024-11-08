@@ -14,7 +14,7 @@ use tezos_evm_logging::Level::Debug;
 use tezos_evm_runtime::runtime::Runtime;
 
 // Implementation of 0x03 precompiled (sha256)
-pub fn sha256_precompile<Host: Runtime>(
+pub fn sha256_precompile<Host: Runtime<true>>(
     handler: &mut EvmHandler<Host>,
     input: &[u8],
     _context: &Context,
@@ -49,7 +49,7 @@ pub fn sha256_precompile<Host: Runtime>(
 }
 
 // Implementation of 0x04 precompiled (ripemd160)
-pub fn ripemd160_precompile<Host: Runtime>(
+pub fn ripemd160_precompile<Host: Runtime<true>>(
     handler: &mut EvmHandler<Host>,
     input: &[u8],
     _context: &Context,

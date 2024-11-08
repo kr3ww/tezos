@@ -23,7 +23,7 @@ const ALPHA: F64 = softfloat::f64!(0.000_000_000_007);
 
 /// Register a completed block into the tick backlog
 pub fn register_block(
-    host: &mut impl Runtime,
+    host: &mut impl Runtime<true>,
     bip: &BlockInProgress,
 ) -> anyhow::Result<()> {
     if bip.queue_length() > 0 {
@@ -37,7 +37,7 @@ pub fn register_block(
 
 /// Retrieve *base fee per gas*, according to the current timestamp.
 pub fn base_fee_per_gas(
-    host: &impl Runtime,
+    host: &impl Runtime<true>,
     timestamp: Timestamp,
     minimum_gas_price: U256,
 ) -> U256 {
@@ -53,7 +53,7 @@ pub fn base_fee_per_gas(
 }
 
 fn backlog_with_time_elapsed(
-    host: &impl Runtime,
+    host: &impl Runtime<true>,
     extra_ticks: u64,
     current_timestamp: u64,
     last_timestamp: u64,
@@ -69,7 +69,7 @@ fn backlog_with_time_elapsed(
 }
 
 fn update_tick_backlog(
-    host: &mut impl Runtime,
+    host: &mut impl Runtime<true>,
     ticks_in_block: u64,
     timestamp: Timestamp,
 ) -> anyhow::Result<()> {
@@ -242,7 +242,7 @@ mod test {
         );
     }
 
-    fn load_gas_price(host: &mut impl Runtime) -> (U256, U256) {
+    fn load_gas_price(host: &mut impl Runtime<true>) -> (U256, U256) {
         let bf = crate::retrieve_block_fees(host).unwrap();
 
         (bf.minimum_base_fee_per_gas(), bf.base_fee_per_gas())

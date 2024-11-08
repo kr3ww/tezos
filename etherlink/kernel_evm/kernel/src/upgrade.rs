@@ -80,7 +80,7 @@ impl Encodable for KernelUpgrade {
     }
 }
 
-pub fn store_kernel_upgrade<Host: Runtime>(
+pub fn store_kernel_upgrade<Host: Runtime<true>>(
     host: &mut Host,
     kernel_upgrade: &KernelUpgrade,
 ) -> anyhow::Result<()> {
@@ -99,19 +99,19 @@ pub fn store_kernel_upgrade<Host: Runtime>(
 }
 
 fn read_kernel_upgrade_at(
-    host: &impl Runtime,
+    host: &impl Runtime<true>,
     path: &impl Path<true>,
 ) -> anyhow::Result<Option<KernelUpgrade>> {
     read_optional_rlp(host, path).context("Failed to decode kernel upgrade")
 }
 
-pub fn read_kernel_upgrade<Host: Runtime>(
+pub fn read_kernel_upgrade<Host: Runtime<true>>(
     host: &Host,
 ) -> anyhow::Result<Option<KernelUpgrade>> {
     read_kernel_upgrade_at(host, &KERNEL_UPGRADE)
 }
 
-pub fn upgrade<Host: Runtime>(
+pub fn upgrade<Host: Runtime<true>>(
     host: &mut Host,
     root_hash: [u8; PREIMAGE_HASH_SIZE],
 ) -> anyhow::Result<()> {
@@ -187,7 +187,7 @@ impl Encodable for SequencerUpgrade {
     }
 }
 
-pub fn store_sequencer_upgrade<Host: Runtime>(
+pub fn store_sequencer_upgrade<Host: Runtime<true>>(
     host: &mut Host,
     sequencer_upgrade: SequencerUpgrade,
 ) -> anyhow::Result<()> {
@@ -205,19 +205,19 @@ pub fn store_sequencer_upgrade<Host: Runtime>(
         .context("Failed to store sequencer upgrade")
 }
 
-pub fn read_sequencer_upgrade<Host: Runtime>(
+pub fn read_sequencer_upgrade<Host: Runtime<true>>(
     host: &Host,
 ) -> anyhow::Result<Option<SequencerUpgrade>> {
     let path = OwnedPath::from(SEQUENCER_UPGRADE);
     read_optional_rlp(host, &path).context("Failed to decode sequencer upgrade")
 }
 
-fn delete_sequencer_upgrade<Host: Runtime>(host: &mut Host) -> anyhow::Result<()> {
+fn delete_sequencer_upgrade<Host: Runtime<true>>(host: &mut Host) -> anyhow::Result<()> {
     host.store_delete(&SEQUENCER_UPGRADE)
         .context("Failed to delete sequencer upgrade")
 }
 
-fn sequencer_upgrade<Host: Runtime>(
+fn sequencer_upgrade<Host: Runtime<true>>(
     host: &mut Host,
     pool_address: H160,
     sequencer: &PublicKey,
@@ -231,7 +231,9 @@ fn sequencer_upgrade<Host: Runtime>(
     Ok(())
 }
 
-pub fn possible_sequencer_upgrade<Host: Runtime>(host: &mut Host) -> anyhow::Result<()> {
+pub fn possible_sequencer_upgrade<Host: Runtime<true>>(
+    host: &mut Host,
+) -> anyhow::Result<()> {
     let upgrade = read_sequencer_upgrade(host)?;
     if let Some(upgrade) = upgrade {
         let ipl_timestamp = storage::read_last_info_per_level_timestamp(host)?;

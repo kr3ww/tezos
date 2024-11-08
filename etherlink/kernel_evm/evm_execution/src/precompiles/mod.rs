@@ -84,7 +84,7 @@ pub type PrecompileFn<Host> = fn(
 /// This is adapted from SputnikVM trait with same name. It has been
 /// modified to take the Host into account, so that precompiles can
 /// interact with log and durable storage and the rest of the kernel.
-pub trait PrecompileSet<Host: Runtime> {
+pub trait PrecompileSet<Host: Runtime<true>> {
     /// Execute a single contract call to a precompiled contract. Should
     /// return None (and have no effect), if there is no precompiled contract
     /// at the address given.
@@ -106,7 +106,7 @@ pub trait PrecompileSet<Host: Runtime> {
 /// One implementation for PrecompileSet above. Adapted from SputnikVM.
 pub type PrecompileBTreeMap<Host> = BTreeMap<H160, PrecompileFn<Host>>;
 
-impl<Host: Runtime> PrecompileSet<Host> for PrecompileBTreeMap<Host> {
+impl<Host: Runtime<true>> PrecompileSet<Host> for PrecompileBTreeMap<Host> {
     fn execute(
         &self,
         handler: &mut EvmHandler<Host>,
@@ -117,7 +117,7 @@ impl<Host: Runtime> PrecompileSet<Host> for PrecompileBTreeMap<Host> {
         transfer: Option<Transfer>,
     ) -> Option<Result<PrecompileOutcome, EthereumError>>
     where
-        Host: Runtime,
+        Host: Runtime<true>,
     {
         self.get(&address)
             .map(|precompile| (*precompile)(handler, input, context, is_static, transfer))
@@ -134,7 +134,7 @@ impl<Host: Runtime> PrecompileSet<Host> for PrecompileBTreeMap<Host> {
 type PrecompileWithoutGasDrainFn<Host> =
     fn(_: &mut EvmHandler<Host>, _: &[u8]) -> Result<PrecompileOutcome, EthereumError>;
 
-pub fn call_precompile_with_gas_draining<Host: Runtime>(
+pub fn call_precompile_with_gas_draining<Host: Runtime<true>>(
     handler: &mut EvmHandler<Host>,
     input: &[u8],
     precompile_contract_without_gas: PrecompileWithoutGasDrainFn<Host>,
@@ -162,7 +162,7 @@ pub const WITHDRAWAL_ADDRESS: H160 = H160([
     0xff, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1,
 ]);
 
-pub fn evm_precompile_set<Host: Runtime>() -> PrecompileBTreeMap<Host> {
+pub fn evm_precompile_set<Host: Runtime<true>>() -> PrecompileBTreeMap<Host> {
     BTreeMap::from([
         (
             H160::from_low_u64_be(1u64),
@@ -204,7 +204,7 @@ pub fn evm_precompile_set<Host: Runtime>() -> PrecompileBTreeMap<Host> {
 }
 
 /// Factory function for generating the precompileset that the EVM kernel uses.
-pub fn precompile_set<Host: Runtime>(
+pub fn precompile_set<Host: Runtime<true>>(
     enable_fa_withdrawals: bool,
 ) -> PrecompileBTreeMap<Host> {
     let mut precompiles = evm_precompile_set();
@@ -223,7 +223,7 @@ pub fn precompile_set<Host: Runtime>(
     precompiles
 }
 
-pub fn precompile_set_with_revert_withdrawals<Host: Runtime>(
+pub fn precompile_set_with_revert_withdrawals<Host: Runtime<true>>(
     enable_fa_withdrawals: bool,
 ) -> PrecompileBTreeMap<Host> {
     let mut precompiles = evm_precompile_set();
@@ -301,7 +301,7 @@ mod test_helpers {
     pub const DUMMY_TICKETER: &str = "KT1TxqZ8QtKvLu3V3JH7Gx58n7Co8pgtpQU5";
 
     pub fn set_balance(
-        host: &mut impl Runtime,
+        host: &mut impl Runtime<true>,
         evm_account_storage: &mut EthereumAccountStorage,
         address: &H160,
         balance: U256,
@@ -390,7 +390,7 @@ mod test_helpers {
         )
     }
 
-    fn set_ticketer(host: &mut impl Runtime, address: &str) {
+    fn set_ticketer(host: &mut impl Runtime<true>, address: &str) {
         host.store_write(&NATIVE_TOKEN_TICKETER_PATH, address.as_bytes(), 0)
             .unwrap();
     }

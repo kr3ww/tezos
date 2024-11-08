@@ -13,7 +13,7 @@ use tezos_evm_logging::Level::Debug;
 use tezos_evm_runtime::runtime::Runtime;
 
 // Implementation of 0x02 precompiled (identity)
-pub fn identity_precompile<Host: Runtime>(
+pub fn identity_precompile<Host: Runtime<true>>(
     handler: &mut EvmHandler<Host>,
     input: &[u8],
     _context: &Context,
