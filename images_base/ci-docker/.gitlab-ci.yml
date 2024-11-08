@@ -38,8 +38,9 @@ variables:
 #   script:
 #     - ./images_base/ci-docker/scripts/build.sh
 
+# https://docs.gitlab.com/ee/user/application_security/container_scanning/
 include:
-  - template: Security/Container-Scanning.gitlab-ci.yml
+  - template: Security/Container-Scanning.gitlab-ci.yml # Jobs/Container-Scanning.gitlab-ci.yml according to the doc
 
 container_scanning:
   stage: test
