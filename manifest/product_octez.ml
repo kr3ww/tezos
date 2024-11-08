@@ -4985,31 +4985,6 @@ let octez_node_config =
         octez_validation |> open_;
       ]
 
-let octez_rpc_process =
-  public_lib
-    "octez-rpc-process"
-    ~path:"src/lib_rpc_process"
-    ~synopsis:"Tezos: RPC process"
-    ~deps:
-      [
-        Base.octez_base |> open_ ~m:"TzPervasives" |> open_;
-        octez_shell |> open_;
-        Base.octez_base_unix |> open_;
-        octez_node_config |> open_;
-        octez_protocol_updater |> open_;
-        Base.octez_rpc_http |> open_;
-        Base.octez_rpc_http_server |> open_;
-        Base.octez_rpc_http_client_unix |> open_;
-        Base.octez_rpc_http_client |> open_;
-        Base.octez_shell_services;
-        Base.octez_stdlib_unix |> open_;
-        octez_store |> open_;
-        octez_store_shared |> open_;
-        lwt_unix;
-        lwt_exit;
-        prometheus_app;
-      ]
-
 let octez_crawler =
   public_lib
     "octez-crawler"
@@ -7872,260 +7847,317 @@ let tezt_tx_kernel =
       ]
     ~release_status:Unreleased
 
-let _octez_node =
-  let protocol_deps =
-    let deps_for_protocol protocol =
-      let is_optional =
-        match (Protocol.status protocol, Protocol.number protocol) with
-        | _, V 000 ->
-            (* The node always needs to be linked with this protocol for Mainnet. *)
-            false
-        | Active, V _ ->
-            (* Active protocols cannot be optional because of a bug
-               that results in inconsistent hashes. Once this bug is fixed,
-               this exception can be removed. *)
-            false
-        | (Frozen | Overridden | Not_mainnet), _ | Active, (Dev | Other) ->
-            (* Other protocols are optional. *)
-            true
-      in
-      let targets =
-        List.filter_map
-          Fun.id
-          [Protocol.embedded_opt protocol; Protocol.plugin_registerer protocol]
-      in
-      if is_optional then List.map optional targets else targets
-    in
-    List.map deps_for_protocol Protocol.all |> List.flatten
-  in
-  let (PPX {preprocess; preprocessor_deps}) = Base.ppx_profiler in
-  public_exe
-    "octez-node"
-    ~path:"src/bin_node"
-    ~internal_name:"main"
-    ~synopsis:"Tezos: `octez-node` binary"
-    ~release_status:Released
-    ~with_macos_security_framework:true
-    ~preprocess
-    ~preprocessor_deps
-    ~deps:
-      ([
-         Base.octez_rustzcash_deps;
-         Base.bls12_381_archive;
-         Base.octez_base |> open_ ~m:"TzPervasives" |> open_;
-         Base.octez_base_unix |> open_;
-         Base.octez_version;
-         Base.octez_version_value;
-         octez_node_config |> open_;
-         Base.octez_stdlib_unix |> open_;
-         Base.octez_shell_services |> open_;
-         Base.octez_rpc_http |> open_;
-         Base.octez_rpc_http_server |> open_;
-         octez_rpc_process |> open_;
-         Base.octez_p2p |> open_;
-         octez_shell |> open_;
-         octez_store |> open_;
-         octez_store_unix_reconstruction |> open_;
-         octez_store_unix_snapshots |> open_;
-         octez_validation |> open_;
-         Base.octez_workers |> open_;
-         octez_protocol_updater |> open_;
-         cmdliner;
-         fmt_cli;
-         fmt_tty;
-         tls_lwt;
-         prometheus_app_unix;
-         lwt_exit;
-         uri;
-         Base.octez_base_p2p_identity_file |> open_;
-       ]
-      @ protocol_deps)
-    ~linkall:true
-    ~dune:
-      Dune.
+module Layer1 = struct
+  let octez_rpc_process =
+    public_lib
+      "octez-rpc-process"
+      ~path:"src/lib_rpc_process"
+      ~synopsis:"Tezos: RPC process"
+      ~deps:
         [
-          install
-            [as_ "octez-sandboxed-node.sh" "octez-sandboxed-node.sh"]
-            ~package:"octez-node"
-            ~section:"bin";
+          Base.octez_base |> open_ ~m:"TzPervasives" |> open_;
+          octez_shell |> open_;
+          Base.octez_base_unix |> open_;
+          octez_node_config |> open_;
+          octez_protocol_updater |> open_;
+          Base.octez_rpc_http |> open_;
+          Base.octez_rpc_http_server |> open_;
+          Base.octez_rpc_http_client_unix |> open_;
+          Base.octez_rpc_http_client |> open_;
+          Base.octez_shell_services;
+          Base.octez_stdlib_unix |> open_;
+          octez_store |> open_;
+          octez_store_shared |> open_;
+          lwt_unix;
+          lwt_exit;
+          prometheus_app;
         ]
 
-let _octez_agnostic_baker =
-  public_exe
-    "octez-agnostic-baker"
-    ~path:"src/bin_agnostic_baker"
-    ~internal_name:"main_agnostic_baker"
-    ~synopsis:"Tezos: `octez-agnostic-baker` binary for baking"
-    ~release_status:Unreleased
-    ~with_macos_security_framework:true
-    ~deps:
-      [
-        Base.octez_rustzcash_deps;
-        Base.bls12_381_archive;
-        data_encoding |> open_;
-        Base.octez_base |> open_ ~m:"TzPervasives";
-        Base.octez_base_unix;
-        octez_validation |> open_;
-        Base.octez_client_base_unix |> open_;
-        Base.octez_client_base |> open_;
-        Base.octez_rpc |> open_;
-        Base.octez_rpc_http_client |> open_;
-        Base.octez_rpc_http_client_unix |> open_;
-        Base.octez_rpc_http |> open_;
-        cohttp_lwt_unix;
-        octez_node_config;
-        Base.octez_clic;
-        Base.octez_stdlib_unix |> open_;
-        Base.octez_event_logging |> open_;
-        Base.octez_signer_services;
-        Base.octez_version_value;
-      ]
-    ~linkall:true
-
-let _octez_client =
-  let protocol_deps =
-    let deps_for_protocol protocol =
-      let is_optional =
-        match (Protocol.status protocol, Protocol.number protocol) with
-        | Active, V _ -> false
-        | (Frozen | Overridden | Not_mainnet), _ | Active, (Dev | Other) -> true
-      in
-      let targets =
-        List.filter_map
-          Fun.id
-          [
-            (match Protocol.client_commands_registration protocol with
-            | None -> Protocol.client protocol
-            | x -> x);
-            Protocol.baking_commands_registration protocol;
-            Protocol.plugin protocol;
-          ]
-      in
-      if is_optional then List.map optional targets else targets
-    in
-    List.map deps_for_protocol Protocol.all |> List.flatten
-  in
-  public_exes
-    ["octez-client"; "octez-admin-client"]
-    ~path:"src/bin_client"
-    ~internal_names:["main_client"; "main_admin"]
-    ~opam:"octez-client"
-    ~synopsis:"Tezos: `octez-client` binary"
-    ~release_status:Released
-    ~deps:
-      ([
-         Base.octez_rustzcash_deps;
-         Base.bls12_381_archive;
-         Base.octez_base |> open_ ~m:"TzPervasives";
-         Base.octez_base_unix;
-         Base.octez_clic;
-         Base.octez_rpc_http_client |> open_;
-         Base.octez_stdlib_unix |> open_;
-         Base.octez_shell_services |> open_;
-         Base.octez_client_base |> open_;
-         Base.octez_client_commands |> open_;
-         Base.octez_mockup_commands |> open_;
-         Base.octez_proxy;
-         Base.octez_client_base_unix |> open_;
-         Base.octez_signer_backends_unix;
-         uri;
-       ]
-      @ protocol_deps)
-    ~linkall:true
-    ~with_macos_security_framework:true
-    ~dune:
-      Dune.
-        [
-          install
+  let _octez_node =
+    let protocol_deps =
+      let deps_for_protocol protocol =
+        let is_optional =
+          match (Protocol.status protocol, Protocol.number protocol) with
+          | _, V 000 ->
+              (* The node always needs to be linked with this protocol for Mainnet. *)
+              false
+          | Active, V _ ->
+              (* Active protocols cannot be optional because of a bug
+                 that results in inconsistent hashes. Once this bug is fixed,
+                 this exception can be removed. *)
+              false
+          | (Frozen | Overridden | Not_mainnet), _ | Active, (Dev | Other) ->
+              (* Other protocols are optional. *)
+              true
+        in
+        let targets =
+          List.filter_map
+            Fun.id
             [
-              as_
-                "octez-init-sandboxed-client.sh"
-                "octez-init-sandboxed-client.sh";
+              Protocol.embedded_opt protocol; Protocol.plugin_registerer protocol;
             ]
-            ~package:"octez-client"
-            ~section:"bin";
-          alias_rule
-            "runtest_compile_protocol"
-            ~deps_dune:[[S "source_tree"; S "test/proto_test_injection"]]
-            ~action:
-              [
-                S "run";
-                S "%{bin:octez-protocol-compiler}";
-                S "-no-hash-check";
-                H [S "-warn-error"; S "+a"];
-                S "test/proto_test_injection/";
-              ];
-        ]
+        in
+        if is_optional then List.map optional targets else targets
+      in
+      List.map deps_for_protocol Protocol.all |> List.flatten
+    in
+    let (PPX {preprocess; preprocessor_deps}) = Base.ppx_profiler in
+    public_exe
+      "octez-node"
+      ~path:"src/bin_node"
+      ~internal_name:"main"
+      ~synopsis:"Tezos: `octez-node` binary"
+      ~release_status:Released
+      ~with_macos_security_framework:true
+      ~preprocess
+      ~preprocessor_deps
+      ~deps:
+        ([
+           Base.octez_rustzcash_deps;
+           Base.bls12_381_archive;
+           Base.octez_base |> open_ ~m:"TzPervasives" |> open_;
+           Base.octez_base_unix |> open_;
+           Base.octez_version;
+           Base.octez_version_value;
+           octez_node_config |> open_;
+           Base.octez_stdlib_unix |> open_;
+           Base.octez_shell_services |> open_;
+           Base.octez_rpc_http |> open_;
+           Base.octez_rpc_http_server |> open_;
+           octez_rpc_process |> open_;
+           Base.octez_p2p |> open_;
+           octez_shell |> open_;
+           octez_store |> open_;
+           octez_store_unix_reconstruction |> open_;
+           octez_store_unix_snapshots |> open_;
+           octez_validation |> open_;
+           Base.octez_workers |> open_;
+           octez_protocol_updater |> open_;
+           cmdliner;
+           fmt_cli;
+           fmt_tty;
+           tls_lwt;
+           prometheus_app_unix;
+           lwt_exit;
+           uri;
+           Base.octez_base_p2p_identity_file |> open_;
+         ]
+        @ protocol_deps)
+      ~linkall:true
+      ~dune:
+        Dune.
+          [
+            install
+              [as_ "octez-sandboxed-node.sh" "octez-sandboxed-node.sh"]
+              ~package:"octez-node"
+              ~section:"bin";
+          ]
 
-let _octez_codec =
-  public_exe
-    "octez-codec"
-    ~path:"src/bin_codec"
-    ~internal_name:"codec"
-    ~synopsis:"Tezos: `octez-codec` binary to encode and decode values"
-    ~release_status:Released
-    ~with_macos_security_framework:true
-    ~deps:
-      ([
-         Base.octez_rustzcash_deps;
-         Base.bls12_381_archive;
-         data_encoding |> open_;
-         Base.octez_base |> open_ ~m:"TzPervasives";
-         Base.octez_base_unix;
-         Base.octez_client_base_unix |> open_;
-         Base.octez_client_base |> open_;
-         octez_node_config;
-         Base.octez_clic;
-         Base.octez_stdlib_unix |> open_;
-         Base.octez_event_logging |> open_;
-         Base.octez_signer_services;
-         Base.octez_version_value;
-       ]
-      @ Protocol.all_optionally
-      @@ [
-           (fun protocol ->
-             let link =
-               match Protocol.number protocol with
-               | Dev -> true
-               | V number -> number >= 005
-               | Other -> false
-             in
-             if link then Protocol.client protocol else None);
-         ])
-    ~linkall:true
-
-let _octez_snoop =
-  public_exe
-    "octez-snoop"
-    ~path:"src/bin_snoop"
-    ~internal_name:"main_snoop"
-    ~synopsis:"Tezos: `octez-snoop` binary"
-    ~with_macos_security_framework:true
-    ~deps:
-      [
-        Base.octez_rustzcash_deps;
-        Base.bls12_381_archive;
-        Base.octez_base |> open_ ~m:"TzPervasives";
-        Base.octez_base_unix;
-        Base.octez_stdlib_unix |> open_;
-        Base.octez_clic;
-        Base.octez_benchmark |> open_;
-        Base.octez_benchmark_examples;
-        octez_shell_benchmarks;
-        Protocol.(benchmarks_proto_exn alpha);
-        str;
-        pyml;
-        prbnmcn_stats;
-        Base.octez_version_value;
-      ]
-    ~linkall:true
-    ~dune:
-      Dune.
+  let _octez_agnostic_baker =
+    public_exe
+      "octez-agnostic-baker"
+      ~path:"src/bin_agnostic_baker"
+      ~internal_name:"main_agnostic_baker"
+      ~synopsis:"Tezos: `octez-agnostic-baker` binary for baking"
+      ~release_status:Unreleased
+      ~with_macos_security_framework:true
+      ~deps:
         [
-          S "cram"
-          :: G [S "deps" :: [S "main_snoop.exe"]]
-          :: [S "package" :: [S "octez-snoop"]];
+          Base.octez_rustzcash_deps;
+          Base.bls12_381_archive;
+          data_encoding |> open_;
+          Base.octez_base |> open_ ~m:"TzPervasives";
+          Base.octez_base_unix;
+          octez_validation |> open_;
+          Base.octez_client_base_unix |> open_;
+          Base.octez_client_base |> open_;
+          Base.octez_rpc |> open_;
+          Base.octez_rpc_http_client |> open_;
+          Base.octez_rpc_http_client_unix |> open_;
+          Base.octez_rpc_http |> open_;
+          cohttp_lwt_unix;
+          octez_node_config;
+          Base.octez_clic;
+          Base.octez_stdlib_unix |> open_;
+          Base.octez_event_logging |> open_;
+          Base.octez_signer_services;
+          Base.octez_version_value;
         ]
+      ~linkall:true
+
+  let _octez_client =
+    let protocol_deps =
+      let deps_for_protocol protocol =
+        let is_optional =
+          match (Protocol.status protocol, Protocol.number protocol) with
+          | Active, V _ -> false
+          | (Frozen | Overridden | Not_mainnet), _ | Active, (Dev | Other) ->
+              true
+        in
+        let targets =
+          List.filter_map
+            Fun.id
+            [
+              (match Protocol.client_commands_registration protocol with
+              | None -> Protocol.client protocol
+              | x -> x);
+              Protocol.baking_commands_registration protocol;
+              Protocol.plugin protocol;
+            ]
+        in
+        if is_optional then List.map optional targets else targets
+      in
+      List.map deps_for_protocol Protocol.all |> List.flatten
+    in
+    public_exes
+      ["octez-client"; "octez-admin-client"]
+      ~path:"src/bin_client"
+      ~internal_names:["main_client"; "main_admin"]
+      ~opam:"octez-client"
+      ~synopsis:"Tezos: `octez-client` binary"
+      ~release_status:Released
+      ~deps:
+        ([
+           Base.octez_rustzcash_deps;
+           Base.bls12_381_archive;
+           Base.octez_base |> open_ ~m:"TzPervasives";
+           Base.octez_base_unix;
+           Base.octez_clic;
+           Base.octez_rpc_http_client |> open_;
+           Base.octez_stdlib_unix |> open_;
+           Base.octez_shell_services |> open_;
+           Base.octez_client_base |> open_;
+           Base.octez_client_commands |> open_;
+           Base.octez_mockup_commands |> open_;
+           Base.octez_proxy;
+           Base.octez_client_base_unix |> open_;
+           Base.octez_signer_backends_unix;
+           uri;
+         ]
+        @ protocol_deps)
+      ~linkall:true
+      ~with_macos_security_framework:true
+      ~dune:
+        Dune.
+          [
+            install
+              [
+                as_
+                  "octez-init-sandboxed-client.sh"
+                  "octez-init-sandboxed-client.sh";
+              ]
+              ~package:"octez-client"
+              ~section:"bin";
+            alias_rule
+              "runtest_compile_protocol"
+              ~deps_dune:[[S "source_tree"; S "test/proto_test_injection"]]
+              ~action:
+                [
+                  S "run";
+                  S "%{bin:octez-protocol-compiler}";
+                  S "-no-hash-check";
+                  H [S "-warn-error"; S "+a"];
+                  S "test/proto_test_injection/";
+                ];
+          ]
+
+  let _octez_snoop =
+    public_exe
+      "octez-snoop"
+      ~path:"src/bin_snoop"
+      ~internal_name:"main_snoop"
+      ~synopsis:"Tezos: `octez-snoop` binary"
+      ~with_macos_security_framework:true
+      ~deps:
+        [
+          Base.octez_rustzcash_deps;
+          Base.bls12_381_archive;
+          Base.octez_base |> open_ ~m:"TzPervasives";
+          Base.octez_base_unix;
+          Base.octez_stdlib_unix |> open_;
+          Base.octez_clic;
+          Base.octez_benchmark |> open_;
+          Base.octez_benchmark_examples;
+          octez_shell_benchmarks;
+          Protocol.(benchmarks_proto_exn alpha);
+          str;
+          pyml;
+          prbnmcn_stats;
+          Base.octez_version_value;
+        ]
+      ~linkall:true
+      ~dune:
+        Dune.
+          [
+            S "cram"
+            :: G [S "deps" :: [S "main_snoop.exe"]]
+            :: [S "package" :: [S "octez-snoop"]];
+          ]
+
+  let _octez_codec =
+    public_exe
+      "octez-codec"
+      ~path:"src/bin_codec"
+      ~internal_name:"codec"
+      ~synopsis:"Tezos: `octez-codec` binary to encode and decode values"
+      ~release_status:Released
+      ~with_macos_security_framework:true
+      ~deps:
+        ([
+           Base.octez_rustzcash_deps;
+           Base.bls12_381_archive;
+           data_encoding |> open_;
+           Base.octez_base |> open_ ~m:"TzPervasives";
+           Base.octez_base_unix;
+           Base.octez_client_base_unix |> open_;
+           Base.octez_client_base |> open_;
+           octez_node_config;
+           Base.octez_clic;
+           Base.octez_stdlib_unix |> open_;
+           Base.octez_event_logging |> open_;
+           Base.octez_signer_services;
+           Base.octez_version_value;
+         ]
+        @ Protocol.all_optionally
+        @@ [
+             (fun protocol ->
+               let link =
+                 match Protocol.number protocol with
+                 | Dev -> true
+                 | V number -> number >= 005
+                 | Other -> false
+               in
+               if link then Protocol.client protocol else None);
+           ])
+      ~linkall:true
+
+  let _octez_signer =
+    public_exe
+      "octez-signer"
+      ~path:"src/bin_signer"
+      ~internal_name:"main_signer"
+      ~synopsis:"Tezos: `octez-signer` binary"
+      ~release_status:Released
+      ~with_macos_security_framework:true
+      ~deps:
+        [
+          Base.octez_rustzcash_deps;
+          Base.bls12_381_archive;
+          Base.octez_base |> open_ ~m:"TzPervasives";
+          Base.octez_base_unix;
+          Base.octez_clic;
+          Base.octez_client_base |> open_;
+          Base.octez_client_base_unix |> open_;
+          Base.octez_client_commands |> open_;
+          Base.octez_signer_services |> open_;
+          Base.octez_rpc_http |> open_;
+          Base.octez_rpc_http_server |> open_;
+          Base.octez_rpc_http_client_unix |> open_;
+          Base.octez_stdlib_unix |> open_;
+          Base.octez_stdlib |> open_;
+          Base.octez_signer_backends_unix;
+        ]
+end
 
 let _octez_injector_server =
   public_exe
@@ -8198,33 +8230,6 @@ let _tztop =
           ~source_if_present:"tztop.utop.ml"
           ~source_if_absent:"tztop.vanilla.ml"
           ~target:"tztop.ml";
-      ]
-
-let _octez_signer =
-  public_exe
-    "octez-signer"
-    ~path:"src/bin_signer"
-    ~internal_name:"main_signer"
-    ~synopsis:"Tezos: `octez-signer` binary"
-    ~release_status:Released
-    ~with_macos_security_framework:true
-    ~deps:
-      [
-        Base.octez_rustzcash_deps;
-        Base.bls12_381_archive;
-        Base.octez_base |> open_ ~m:"TzPervasives";
-        Base.octez_base_unix;
-        Base.octez_clic;
-        Base.octez_client_base |> open_;
-        Base.octez_client_base_unix |> open_;
-        Base.octez_client_commands |> open_;
-        Base.octez_signer_services |> open_;
-        Base.octez_rpc_http |> open_;
-        Base.octez_rpc_http_server |> open_;
-        Base.octez_rpc_http_client_unix |> open_;
-        Base.octez_stdlib_unix |> open_;
-        Base.octez_stdlib |> open_;
-        Base.octez_signer_backends_unix;
       ]
 
 let _octez_tps_evaluation =
