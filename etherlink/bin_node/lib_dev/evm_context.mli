@@ -184,3 +184,5 @@ module State : sig
   (** Path of EVM state store. *)
   val store_path : data_dir:string -> string
 end
+
+val head_watcher : Ethereum_types.block Lwt_watcher.input
