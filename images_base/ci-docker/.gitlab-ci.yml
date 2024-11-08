@@ -25,7 +25,7 @@ hadolint:
   image: "hadolint/hadolint:v${HADOLINT_VERSION}-debian"
   script:
     - ls -alh
-    - echo $pwd
+    - pwd
     - hadolint ./images_base/ci-docker/Dockerfile
     - hadolint Dockerfile
   allow_failure: true
