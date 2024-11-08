@@ -316,7 +316,7 @@ let setup_evm_kernel ?additional_config ?(setup_kernel_root_hash = true)
     ?tx_pool_timeout_limit ?tx_pool_addr_limit ?tx_pool_tx_per_addr_limit
     ?max_number_of_chunks ?(setup_mode = Setup_proxy)
     ?(force_install_kernel = true) ?whitelist ?maximum_allowed_ticks
-    ?restricted_rpcs ?(enable_dal = false) ?dal_slots protocol =
+    ?restricted_rpcs ?(enable_dal = false) ?dal_slots ?websockets protocol =
   let _, kernel_installee = Kernel.to_uses_and_tags kernel in
   let* node, client =
     setup_l1 ?commitment_period ?challenge_window ?timestamp protocol
@@ -449,6 +449,7 @@ let setup_evm_kernel ?additional_config ?(setup_kernel_root_hash = true)
             ~patch_config
             ~mode
             ?restricted_rpcs
+            ?websockets
             (Sc_rollup_node.endpoint sc_rollup_node)
         in
         return
@@ -497,6 +498,7 @@ let setup_evm_kernel ?additional_config ?(setup_kernel_root_hash = true)
             ~patch_config
             ~mode:sequencer_mode
             ?restricted_rpcs
+            ?websockets
             (Sc_rollup_node.endpoint sc_rollup_node)
         in
         let produce_block () = Rpc.produce_block sequencer in
@@ -506,6 +508,7 @@ let setup_evm_kernel ?additional_config ?(setup_kernel_root_hash = true)
             Evm_node.create
               ~data_dir:(Evm_node.data_dir sequencer)
               ~mode:(Rpc Evm_node.(mode sequencer))
+              ?websockets
               (Evm_node.endpoint sequencer)
           in
           let* () = Evm_node.run evm_node in
@@ -532,8 +535,8 @@ let register_test ~title ~tags ?(kernels = Kernel.all) ?additional_config ?admin
     ?(additional_uses = []) ?commitment_period ?challenge_window
     ?bootstrap_accounts ?whitelist ?da_fee_per_byte ?minimum_base_fee_per_gas
     ?rollup_operator_key ?maximum_allowed_ticks ?restricted_rpcs ~setup_mode
-    ~enable_dal ?(dal_slots = if enable_dal then Some [4] else None) f protocols
-    =
+    ~enable_dal ?(dal_slots = if enable_dal then Some [4] else None) ?websockets
+    f protocols =
   let extra_tag =
     match setup_mode with
     | Setup_proxy -> "proxy"
@@ -583,6 +586,7 @@ let register_test ~title ~tags ?(kernels = Kernel.all) ?additional_config ?admin
               ~setup_mode
               ~enable_dal
               ?dal_slots
+              ?websockets
               protocol
           in
           f ~protocol ~evm_setup)
@@ -592,7 +596,7 @@ let register_test ~title ~tags ?(kernels = Kernel.all) ?additional_config ?admin
 let register_proxy ~title ~tags ?kernels ?additional_uses ?additional_config
     ?admin ?commitment_period ?challenge_window ?bootstrap_accounts
     ?da_fee_per_byte ?minimum_base_fee_per_gas ?whitelist ?rollup_operator_key
-    ?maximum_allowed_ticks ?restricted_rpcs f protocols =
+    ?maximum_allowed_ticks ?restricted_rpcs ?websockets f protocols =
   let register ~enable_dal : unit =
     register_test
       ~title
@@ -610,6 +614,7 @@ let register_proxy ~title ~tags ?kernels ?additional_uses ?additional_config
       ?rollup_operator_key
       ?maximum_allowed_ticks
       ?restricted_rpcs
+      ?websockets
       f
       protocols
       ~enable_dal
@@ -623,7 +628,8 @@ let register_sequencer ?(return_sequencer = false) ~title ~tags ?kernels
     ?challenge_window ?bootstrap_accounts ?da_fee_per_byte
     ?minimum_base_fee_per_gas ?time_between_blocks ?whitelist
     ?rollup_operator_key ?maximum_allowed_ticks ?restricted_rpcs
-    ?max_blueprints_ahead ?(block_storage_sqlite3 = false) f protocols =
+    ?max_blueprints_ahead ?(block_storage_sqlite3 = false) ?websockets f
+    protocols =
   let register ~enable_dal : unit =
     register_test
       ~title
@@ -641,6 +647,7 @@ let register_sequencer ?(return_sequencer = false) ~title ~tags ?kernels
       ?rollup_operator_key
       ?maximum_allowed_ticks
       ?restricted_rpcs
+      ?websockets
       f
       protocols
       ~enable_dal
@@ -661,7 +668,8 @@ let register_both ~title ~tags ?kernels ?additional_uses ?additional_config
     ?admin ?commitment_period ?challenge_window ?bootstrap_accounts
     ?da_fee_per_byte ?minimum_base_fee_per_gas ?time_between_blocks ?whitelist
     ?rollup_operator_key ?maximum_allowed_ticks ?restricted_rpcs
-    ?max_blueprints_ahead ?block_storage_sqlite3 f protocols : unit =
+    ?max_blueprints_ahead ?block_storage_sqlite3 ?websockets f protocols : unit
+    =
   register_proxy
     ~title
     ~tags
@@ -678,6 +686,7 @@ let register_both ~title ~tags ?kernels ?additional_uses ?additional_config
     ?rollup_operator_key
     ?maximum_allowed_ticks
     ?restricted_rpcs
+    ?websockets
     f
     protocols ;
   register_sequencer
@@ -699,6 +708,7 @@ let register_both ~title ~tags ?kernels ?additional_uses ?additional_config
     ?restricted_rpcs
     ?max_blueprints_ahead
     ?block_storage_sqlite3
+    ?websockets
     f
     protocols
 
@@ -915,14 +925,7 @@ let test_rpc_getBlockByHash =
   assert (block = block') ;
   unit
 
-let test_rpc_getBlockReceipts =
-  register_both
-    ~time_between_blocks:Nothing
-    ~bootstrap_accounts:Eth_account.lots_of_address
-    ~tags:["evm"; "rpc"; "get_block_receipts"]
-    ~title:"RPC method eth_getBlockReceipts"
-    ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
-  @@ fun ~protocol:_ ~evm_setup:{evm_node; produce_block; _} ->
+let test_rpc_getBlockReceipts_aux ~evm_setup:{evm_node; produce_block; _} =
   let txs =
     read_tx_from_file ()
     |> List.filteri (fun i _ -> i < 5)
@@ -955,6 +958,15 @@ let test_rpc_getBlockReceipts =
   in
   assert (List.equal ( = ) txs expected_txs) ;
   unit
+
+let test_rpc_getBlockReceipts =
+  register_both
+    ~time_between_blocks:Nothing
+    ~bootstrap_accounts:Eth_account.lots_of_address
+    ~tags:["evm"; "rpc"; "get_block_receipts"]
+    ~title:"RPC method eth_getBlockReceipts"
+    ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
+  @@ fun ~protocol:_ ~evm_setup -> test_rpc_getBlockReceipts_aux ~evm_setup
 
 let test_rpc_getBlockBy_return_base_fee_per_gas_and_mix_hash =
   register_both
@@ -1108,6 +1120,63 @@ let test_rpc_eth_coinbase =
   @@ fun ~protocol:_ ~evm_setup:{evm_node; _} ->
   let*@ coinbase = Rpc.coinbase evm_node in
   (* If there's no sequencer pool address, coinbase returns 0x00..00. *)
+  Check.((coinbase = "0x0000000000000000000000000000000000000000") string)
+    ~error_msg:"eth_coinbase returned %L, expected %R" ;
+  unit
+
+let test_websocket_rpcs =
+  register_both
+    ~tags:["evm"; "rpc"; "websocket"]
+    ~title:"RPC methods over websocket"
+    ~time_between_blocks:Nothing
+    ~bootstrap_accounts:
+      ((Array.to_list Eth_account.bootstrap_accounts
+       |> List.map (fun a -> a.Eth_account.address))
+      @ Eth_account.lots_of_address)
+    ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
+    ~websockets:true
+  @@ fun ~protocol:_ ~evm_setup:({evm_node; produce_block; _} as evm_setup) ->
+  Log.info "getBalance" ;
+  let*@ balance =
+    Rpc.get_balance ~address:Eth_account.bootstrap_accounts.(0).address evm_node
+  in
+  Check.((balance = Helpers.default_bootstrap_account_balance) Wei.typ)
+    ~error_msg:
+      (sf
+         "Expected balance of %s should be %%R, but got %%L"
+         Eth_account.bootstrap_accounts.(0).address) ;
+  Log.info "getBlockByNumber" ;
+  let*@ block = Rpc.get_block_by_number ~block:"0" evm_node in
+  Check.((block.number = 0l) int32)
+    ~error_msg:"Unexpected block number, should be %%R, but got %%L" ;
+  Log.info "getBlockByHash" ;
+  let* block' = get_block_by_hash evm_setup block.hash in
+  assert (block = block') ;
+  Log.info "blockNumber" ;
+  let* () =
+    repeat 2 (fun () ->
+        let*@ _ = produce_block () in
+        unit)
+  in
+  let*@ block_number = Rpc.block_number evm_node in
+  Check.((block_number = 2l) int32)
+    ~error_msg:"Expected a block number of %R, but got %L" ;
+  Log.info "getBlockReceipts" ;
+  let* () = test_rpc_getBlockReceipts_aux ~evm_setup in
+  Log.info "getTransactionCount" ;
+  let*@ transaction_count =
+    Rpc.get_transaction_count
+      ~address:Eth_account.bootstrap_accounts.(0).address
+      evm_node
+  in
+  Check.((transaction_count = 0L) int64)
+    ~error_msg:"Expected a nonce of %R, but got %L" ;
+  Log.info "netVersion" ;
+  let*@ net_version = Rpc.net_version evm_node in
+  Check.((net_version = "1337") string)
+    ~error_msg:"Expected net_version is %R, but got %L" ;
+  Log.info "coinbase" ;
+  let*@ coinbase = Rpc.coinbase evm_node in
   Check.((coinbase = "0x0000000000000000000000000000000000000000") string)
     ~error_msg:"eth_coinbase returned %L, expected %R" ;
   unit
@@ -6538,7 +6607,8 @@ let register_evm_node ~protocols =
       "29a7000000000000000000000000000000000000000000000000000000000000"
     ~flag_expected:true
     protocols ;
-  test_proxy_ignore_block_param protocols
+  test_proxy_ignore_block_param protocols ;
+  test_websocket_rpcs protocols
 
 let protocols = Protocol.all
 
