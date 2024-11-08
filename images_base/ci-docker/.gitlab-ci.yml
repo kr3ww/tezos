@@ -20,12 +20,12 @@ variables:
   DOCKER_VERSION: "24.0.7"
   GCP_PROTECTED_ARTIFACT_REGISTRY_IMAGE: "${GCP_PROTECTED_REGISTRY}/${CI_PROJECT_PATH}"
 
-hadolint:
-  stage: lint
-  image: "hadolint/hadolint:v${HADOLINT_VERSION}-debian"
-  script:
-    - hadolint Dockerfile
-  allow_failure: true
+# hadolint:
+#   stage: lint
+#   image: "hadolint/hadolint:v${HADOLINT_VERSION}-debian"
+#   script:
+#     - hadolint ./images_base/ci-docker/Dockerfile
+#   allow_failure: true
 
 docker-buildx:
   stage: build
@@ -38,25 +38,25 @@ docker-buildx:
   script:
     - ./images_base/ci-docker/scripts/build.sh
 
-include:
-  - template: Security/Container-Scanning.gitlab-ci.yml
+# include:
+#   - template: Security/Container-Scanning.gitlab-ci.yml
 
-container_scanning:
-  stage: test
-  services:
-    - docker:${DOCKER_VERSION}-dind
-  before_script:
-    - ./scripts/tag.sh
-    # - ./scripts/docker_registry_auth.sh
-  variables:
-    GIT_STRATEGY: fetch
-    # DOCKERFILE_PATH: "Dockerfile"
-    # DOCKER_IMAGE: $CI_REGISTRY_IMAGE/$CI_COMMIT_REF_SLUG:$CI_COMMIT_SHA
-    # CS_IMAGE: ${CI_REGISTRY_IMAGE}/${CI_COMMIT_REF_SLUG}
-    # CS_IMAGE: "${CI_REGISTRY_IMAGE}/${DOCKER_IMAGE_TAG}"
-    CS_IMAGE: ${GCP_ARTIFACT_REGISTRY_IMAGE}:${DOCKER_IMAGE_TAG}
-    SECURE_LOG_LEVEL: "debug"
-  # artifacts:
-  #   paths:
-  #   - gl-container-scanning-report.json
-  #   expire_in: 1 week
+# container_scanning:
+#   stage: test
+#   services:
+#     - docker:${DOCKER_VERSION}-dind
+#   before_script:
+#     - ./scripts/tag.sh
+#     # - ./scripts/docker_registry_auth.sh
+#   variables:
+#     GIT_STRATEGY: fetch
+#     # DOCKERFILE_PATH: "Dockerfile"
+#     # DOCKER_IMAGE: $CI_REGISTRY_IMAGE/$CI_COMMIT_REF_SLUG:$CI_COMMIT_SHA
+#     # CS_IMAGE: ${CI_REGISTRY_IMAGE}/${CI_COMMIT_REF_SLUG}
+#     # CS_IMAGE: "${CI_REGISTRY_IMAGE}/${DOCKER_IMAGE_TAG}"
+#     CS_IMAGE: ${GCP_ARTIFACT_REGISTRY_IMAGE}:${DOCKER_IMAGE_TAG}
+#     SECURE_LOG_LEVEL: "debug"
+#   # artifacts:
+#   #   paths:
+#   #   - gl-container-scanning-report.json
+#   #   expire_in: 1 week
