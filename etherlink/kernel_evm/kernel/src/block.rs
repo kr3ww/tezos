@@ -289,9 +289,10 @@ fn next_bip_from_blueprints<Host: Runtime<true>>(
     let (blueprint, size) = read_next_blueprint(host, config)?;
     log!(host, Benchmarking, "Size of blueprint: {}", size);
     match blueprint {
-        Some(blueprint) => {
+        Some(mut blueprint) => {
+            let timestamp = blueprint.timestamp;
             if let Some(kernel_upgrade) = kernel_upgrade {
-                if blueprint.timestamp >= kernel_upgrade.activation_timestamp {
+                if timestamp >= kernel_upgrade.activation_timestamp {
                     upgrade::upgrade(host, kernel_upgrade.preimage_hash)?;
                     // We abort the call, as there is no blueprint to execute,
                     // the kernel will reboot.
@@ -304,12 +305,13 @@ fn next_bip_from_blueprints<Host: Runtime<true>>(
             };
             let gas_price = crate::gas_price::base_fee_per_gas(
                 &host,
-                blueprint.timestamp,
+                timestamp,
                 minimum_base_fee_per_gas,
             );
 
             let bip = block_in_progress::BlockInProgress::from_blueprint(
-                blueprint,
+                blueprint.chain_blueprints.remove(0),
+                timestamp,
                 block_info.current_block_number,
                 block_info.previous_block_hash,
                 tick_counter.c,
@@ -658,6 +660,7 @@ mod tests {
     use super::*;
     use crate::block_storage;
     use crate::blueprint::Blueprint;
+    use crate::blueprint_storage::read_next_blueprint;
     use crate::blueprint_storage::store_inbox_blueprint;
     use crate::blueprint_storage::store_inbox_blueprint_by_number;
     use crate::current_timestamp;

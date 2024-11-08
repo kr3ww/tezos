@@ -62,7 +62,11 @@ fn fetch_delayed_transactions<Host: Runtime<true>>(
             host,
             Info,
             "Creating blueprint from timed out delayed transactions of length {}",
-            blueprint.transactions.len()
+            blueprint
+                .chain_blueprints
+                .iter()
+                .map(|bp| bp.transactions.len())
+                .sum::<usize>()
         );
 
         let timestamp = match crate::blueprint_storage::read_last_block_timestamp(host) {
@@ -80,15 +84,20 @@ fn fetch_delayed_transactions<Host: Runtime<true>>(
         };
 
         let level = base.add(offset);
+        let txs: Vec<Vec<_>> = blueprint
+            .chain_blueprints
+            .iter()
+            .map(|bp| bp.transactions.clone())
+            .collect();
         Event::FlushDelayedInbox {
-            transactions: &blueprint.transactions,
+            transactions: &txs,
             timestamp,
             level,
         }
         .store(host)?;
         // Create a new blueprint with the timed out transactions
         let blueprint = Blueprint {
-            transactions: blueprint.transactions,
+            chain_blueprints: blueprint.chain_blueprints,
             timestamp,
         };
         // Store the blueprint.
@@ -390,7 +399,13 @@ mod tests {
             .expect("Blueprint reading shouldn't fail")
             .0
         {
-            Some(Blueprint { transactions, .. }) => assert!(transactions.len() == 1),
+            Some(Blueprint {
+                chain_blueprints, ..
+            }) => {
+                assert_eq!(chain_blueprints.len(), 1);
+                let transactions = &chain_blueprints.first().unwrap().transactions;
+                assert_eq!(transactions.len(), 1)
+            }
             _ => panic!("There should be a blueprint"),
         }
     }
@@ -412,7 +427,13 @@ mod tests {
             .expect("Blueprint reading shouldn't fail")
             .0
         {
-            Some(Blueprint { transactions, .. }) => assert!(transactions.len() == 1),
+            Some(Blueprint {
+                chain_blueprints, ..
+            }) => {
+                assert_eq!(chain_blueprints.len(), 1);
+                let transactions = &chain_blueprints.first().unwrap().transactions;
+                assert_eq!(transactions.len(), 1)
+            }
             _ => panic!("There should be a blueprint"),
         }
     }
@@ -547,10 +568,17 @@ mod tests {
         .unwrap()
         {
             None => panic!("There should be an InboxContent"),
-            Some(inbox_content) => assert!(
-                inbox_content.transactions.is_empty(),
-                "The proxy shouldn't have read any transaction"
-            ),
+            Some(Blueprint {
+                chain_blueprints, ..
+            }) => {
+                assert_eq!(chain_blueprints.len(), 1);
+                let transactions = &chain_blueprints.first().unwrap().transactions;
+                assert_eq!(
+                    transactions,
+                    &vec![],
+                    "The proxy shouldn't have read any transaction"
+                )
+            }
         };
 
         // The dummy chunk in the inbox is registered at block 10
@@ -662,12 +690,18 @@ mod tests {
         fetch_blueprints(&mut host, DEFAULT_SR_ADDRESS, &mut conf).expect("fetch failed");
 
         match read_next_blueprint(&mut host, &mut conf)
-            .expect("Blueprint reading shouldn't fail").0
+            .expect("Blueprint reading shouldn't fail")
+            .0
         {
             None => panic!("There should be a blueprint"),
-            Some(Blueprint { transactions, .. }) =>
+            Some(Blueprint {
+                chain_blueprints, ..
+            }) => {
+                assert_eq!(chain_blueprints.len(), 1);
+                let transactions = &chain_blueprints.first().unwrap().transactions;
                 assert_eq!(transactions.len(), 0,
-                           "The transaction from the delayed bridge entrypoint should have been rejected in proxy mode"),
+                           "The transaction from the delayed bridge entrypoint should have been rejected in proxy mode")
+            }
         }
     }
 
@@ -690,11 +724,17 @@ mod tests {
             .0
         {
             None => panic!("There should be a blueprint"),
-            Some(Blueprint { transactions, .. }) => assert_eq!(
-                transactions.len(),
-                1,
-                "The deposit should have been picked in the blueprint"
-            ),
+            Some(Blueprint {
+                chain_blueprints, ..
+            }) => {
+                assert_eq!(chain_blueprints.len(), 1);
+                let transactions = &chain_blueprints.first().unwrap().transactions;
+                assert_eq!(
+                    transactions.len(),
+                    1,
+                    "The deposit should have been picked in the blueprint"
+                )
+            }
         }
     }
 
@@ -719,11 +759,17 @@ mod tests {
             .0
         {
             None => panic!("There should be a blueprint"),
-            Some(Blueprint { transactions, .. }) => assert_eq!(
+            Some(Blueprint {
+                chain_blueprints, ..
+            }) => {
+                assert_eq!(chain_blueprints.len(), 1);
+                let transactions = &chain_blueprints.first().unwrap().transactions;
+                assert_eq!(
                 transactions.len(),
                 0,
                 "The deposit shouldn't have been picked in the blueprint as it is invalid"
-            ),
+                )
+            }
         }
     }
 

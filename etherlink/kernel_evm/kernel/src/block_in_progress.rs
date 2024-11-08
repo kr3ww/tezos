@@ -275,8 +275,10 @@ impl BlockInProgress {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn from_blueprint(
-        blueprint: crate::blueprint::Blueprint,
+        blueprint: crate::blueprint::ChainBlueprint,
+        timestamp: Timestamp,
         current_block_number: U256,
         parent_hash: H256,
         tick_counter: u64,
@@ -291,7 +293,7 @@ impl BlockInProgress {
             parent_hash,
             ring,
             tick_counter,
-            blueprint.timestamp,
+            timestamp,
             base_fee_per_gas,
             receipts_root,
             transactions_root,

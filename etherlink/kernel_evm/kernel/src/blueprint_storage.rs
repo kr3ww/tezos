@@ -441,7 +441,11 @@ fn read_all_chunks_and_validate<Host: Runtime<true>>(
                     host,
                     Benchmarking,
                     "Number of transactions in blueprint: {}",
-                    blueprint.transactions.len()
+                    blueprint
+                        .chain_blueprints
+                        .iter()
+                        .map(|bp| bp.transactions.len())
+                        .sum::<usize>()
                 );
                 Ok((Some(blueprint), size_with_delayed_transactions))
             } else {

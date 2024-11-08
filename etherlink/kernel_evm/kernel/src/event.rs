@@ -26,7 +26,7 @@ pub enum Event<'a> {
     },
     NewDelayedTransaction(Box<Transaction>),
     FlushDelayedInbox {
-        transactions: &'a Vec<Transaction>,
+        transactions: &'a Vec<Vec<Transaction>>,
         timestamp: Timestamp,
         level: U256,
     },
@@ -60,8 +60,10 @@ impl Encodable for Event<'_> {
                 level,
             } => {
                 stream.append(&FLUSH_DELAYED_INBOX);
-                stream.begin_list(3);
-                stream.append_list(transactions);
+                stream.begin_list(2 + transactions.len());
+                for l in transactions.iter() {
+                    stream.append_list(l);
+                }
                 append_timestamp(stream, *timestamp);
                 stream.append(level);
             }

@@ -5,7 +5,7 @@
 //
 // SPDX-License-Identifier: MIT
 
-use crate::blueprint::Blueprint;
+use crate::blueprint::{Blueprint, ChainBlueprint};
 use crate::blueprint_storage::store_sequencer_blueprint;
 use crate::bridge::Deposit;
 use crate::configuration::{fetch_limits, DalConfiguration, TezosContracts};
@@ -242,12 +242,13 @@ impl ProxyInboxContent {
         host: &Host,
         timestamp: Timestamp,
     ) -> anyhow::Result<Blueprint> {
-        let mut transactions = vec![];
+        let mut chain_blueprints = vec![];
 
         for chain_id in read_all_chain_ids(host)? {
-            let txs = self.transaction_table.remove(&chain_id).unwrap_or_default();
+            let transactions =
+                self.transaction_table.remove(&chain_id).unwrap_or_default();
             self.len -= transactions.len();
-            transactions.extend(txs);
+            chain_blueprints.push(ChainBlueprint { transactions })
         }
         if self.len > 0 {
             for chain_id in self.transaction_table.keys() {
@@ -260,7 +261,7 @@ impl ProxyInboxContent {
         }
 
         Ok(Blueprint {
-            transactions,
+            chain_blueprints,
             timestamp,
         })
     }
@@ -961,7 +962,12 @@ mod tests {
         blueprint: Blueprint,
         expected_transactions: Vec<Transaction>,
     ) {
-        assert_eq!(blueprint.transactions, expected_transactions)
+        assert_eq!(
+            blueprint.chain_blueprints,
+            vec![ChainBlueprint {
+                transactions: expected_transactions
+            }]
+        )
     }
 
     #[test]
@@ -1278,7 +1284,12 @@ mod tests {
         )
         .unwrap()
         .unwrap();
-        assert_blueprint_transactions(&host, inbox_content, vec![]);
+        assert_eq!(
+            inbox_content.chain_blueprints,
+            vec![ChainBlueprint {
+                transactions: vec![],
+            }]
+        );
 
         // On the next level, try to re-give the chunks, but this time in full:
         for input in inputs {

@@ -11,18 +11,37 @@ use tezos_ethereum::rlp_helpers::{self, append_timestamp, decode_timestamp};
 
 use tezos_smart_rollup_encoding::timestamp::Timestamp;
 
-/// The blueprint of a block is a list of transactions.
+/// A chain blueprint of a block is a list of transactions with a common chain id
+#[derive(PartialEq, Debug, Clone)]
+pub struct ChainBlueprint {
+    pub transactions: Vec<Transaction>,
+}
+
+/// A blueprint is a timestamped list of chain blueprints.
 #[derive(PartialEq, Debug, Clone)]
 pub struct Blueprint {
-    pub transactions: Vec<Transaction>,
+    pub chain_blueprints: Vec<ChainBlueprint>,
     pub timestamp: Timestamp,
+}
+
+impl Encodable for ChainBlueprint {
+    fn rlp_append(&self, stream: &mut rlp::RlpStream) {
+        stream.append_list(&self.transactions);
+    }
 }
 
 impl Encodable for Blueprint {
     fn rlp_append(&self, stream: &mut rlp::RlpStream) {
         stream.begin_list(2);
-        stream.append_list(&self.transactions);
+        stream.append_list(&self.chain_blueprints);
         append_timestamp(stream, self.timestamp);
+    }
+}
+
+impl Decodable for ChainBlueprint {
+    fn decode(decoder: &rlp::Rlp) -> Result<Self, DecoderError> {
+        let transactions = rlp_helpers::decode_list(decoder, "transactions")?;
+        Ok(Self { transactions })
     }
 }
 
@@ -36,12 +55,12 @@ impl Decodable for Blueprint {
         }
 
         let mut it = decoder.iter();
-        let transactions =
-            rlp_helpers::decode_list(&rlp_helpers::next(&mut it)?, "transactions")?;
+        let chain_blueprints =
+            rlp_helpers::decode_list(&rlp_helpers::next(&mut it)?, "chain_blueprints")?;
         let timestamp = decode_timestamp(&rlp_helpers::next(&mut it)?)?;
 
         Ok(Blueprint {
-            transactions,
+            chain_blueprints,
             timestamp,
         })
     }
@@ -88,7 +107,9 @@ mod tests {
     #[test]
     fn test_encode_blueprint() {
         let proposal = Blueprint {
-            transactions: vec![dummy_transaction(0), dummy_transaction(1)],
+            chain_blueprints: vec![ChainBlueprint {
+                transactions: vec![dummy_transaction(0), dummy_transaction(1)],
+            }],
             timestamp: Timestamp::from(0i64),
         };
         let encoded = proposal.rlp_bytes();
