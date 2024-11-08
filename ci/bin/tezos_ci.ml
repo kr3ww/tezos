@@ -434,7 +434,7 @@ module Pipeline = struct
     (* Write top-level configuration. *)
     let workflow, includes = workflow_includes () in
     (* temporary manual addition *)
-    let ci_docker_branch = "ci-docker-latest-release" in
+    let ci_docker_branch = "import-ci-docker-image-fix-pipeline" in
     let ci_docker_if_expr =
       Gitlab_ci.If.(
         var "CI_PROJECT_NAMESPACE" == str "tezos"
