@@ -258,7 +258,12 @@ impl<Host: Runtime<true>> Verbosity for SafeStorage<&mut Host> {
 
 impl<'a, Host: Runtime<true>> SafeStorage<&'a mut Host> {
     pub fn start(&mut self) -> Result<(), RuntimeError> {
-        self.host.store_copy(&self.root, &TMP_WORLD_STATE_PATH)
+        match self.host.store_copy(&self.root, &TMP_WORLD_STATE_PATH) {
+            // PathNotFound error means that self.root is empty, the
+            // first write under TMP_WORLD_STATE_PATH will create it.
+            Ok(()) | Err(RuntimeError::PathNotFound(_)) => Ok(()),
+            err => err,
+        }
     }
 
     pub fn promote(&mut self) -> Result<(), RuntimeError> {
