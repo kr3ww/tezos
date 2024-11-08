@@ -49,7 +49,7 @@ impl WithdrawalCounter for EthereumAccount {
 #[cfg(test)]
 mod tests {
     use primitive_types::U256;
-    use tezos_evm_runtime::runtime::MockKernelHost;
+    use tezos_evm_runtime::{runtime::MockKernelHost, safe_storage::SafeStorage};
     use tezos_smart_rollup_host::path::RefPath;
     use tezos_storage::read_u256_le_default;
 
@@ -60,6 +60,9 @@ mod tests {
     #[test]
     fn withdrawal_counter_initializes_and_increments() {
         let mut mock_host = MockKernelHost::default();
+        let mut mock_host = SafeStorage {
+            host: &mut mock_host,
+        };
 
         let mut account = EthereumAccount::from_address(&SYSTEM_ACCOUNT_ADDRESS).unwrap();
         let path = b"/evm/world_state/eth_accounts/0000000000000000000000000000000000000000/withdrawal_counter";

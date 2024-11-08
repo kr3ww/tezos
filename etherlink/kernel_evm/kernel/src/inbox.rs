@@ -1399,7 +1399,7 @@ mod tests {
 
         let path = blueprint_path(unsigned_blueprint.number).unwrap();
         // The blueprint was valid if it was stored in the storage.
-        host.host.store_has(&path).unwrap().is_some()
+        host.store_has(&path).unwrap().is_some()
     }
 
     #[test]

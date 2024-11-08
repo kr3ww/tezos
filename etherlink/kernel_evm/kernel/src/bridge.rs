@@ -223,7 +223,7 @@ mod tests {
     use evm_execution::account_storage::init_account_storage;
     use primitive_types::{H160, U256};
     use rlp::Decodable;
-    use tezos_evm_runtime::runtime::MockKernelHost;
+    use tezos_evm_runtime::{runtime::MockKernelHost, safe_storage::SafeStorage};
 
     use crate::{bridge::DEPOSIT_EVENT_TOPIC, CONFIG};
 
@@ -275,6 +275,7 @@ mod tests {
     #[test]
     fn deposit_execution_outcome_contains_event() {
         let mut host = MockKernelHost::default();
+        let mut host = SafeStorage { host: &mut host };
         let mut evm_account_storage = init_account_storage().unwrap();
 
         let deposit = dummy_deposit();
@@ -302,6 +303,7 @@ mod tests {
     #[test]
     fn deposit_execution_fails_due_to_balance_overflow() {
         let mut host = MockKernelHost::default();
+        let mut host = SafeStorage { host: &mut host };
         let mut evm_account_storage = init_account_storage().unwrap();
 
         let mut deposit = dummy_deposit();
