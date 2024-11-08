@@ -23,7 +23,7 @@ use crate::path::{Path, RefPath};
 #[cfg(not(feature = "alloc"))]
 use crate::path::{Path, RefPath};
 use crate::DAL_PARAMETERS_SIZE;
-use crate::{Error, METADATA_SIZE};
+use crate::{Error, RevealError, METADATA_SIZE};
 #[cfg(feature = "alloc")]
 use tezos_smart_rollup_core::smart_rollup_core::ReadInputMessageInfo;
 
@@ -41,6 +41,8 @@ pub enum RuntimeError {
     HostErr(Error),
     /// Failed parsing
     DecodingError,
+    /// Errors returned by the reveal functions
+    RevealErr(RevealError),
 }
 
 // TODO: use `core:error::Error` once `error_in_core` stabilised.
@@ -61,6 +63,7 @@ impl core::fmt::Display for RuntimeError {
             Self::StoreListIndexOutOfBounds => {
                 write!(f, "RuntimeError::StoreListIndexOutOfBounds")
             }
+            Self::RevealErr(e) => write!(f, "RuntimeError::RevealErr({:?})", e),
         }
     }
 }
@@ -573,9 +576,9 @@ where
                 buffer.len(),
             )
         };
-        match Error::wrap(res) {
+        match RevealError::wrap(res) {
             Ok(size) => Ok(size),
-            Err(e) => Err(RuntimeError::HostErr(e)),
+            Err(e) => Err(RuntimeError::RevealErr(e)),
         }
     }
 

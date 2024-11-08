@@ -23,6 +23,8 @@
   of `OutboxMessageTransaction` with potentially different parameter types.
 - Add `--keep-going` option to native cli, to control whether the kernel should exit once the inbox has been drained.
 - Implement the generic `reveal` host function in the `MockHost`, this allows in particular to use the DAL host functions in the mockup.
+- Implement proper error handling for `reveal` host functions, replacing panics with `RuntimeError::RevealError` type. 
+- Introduces `RevealError` with `UnsupportedRequest` and `UnexpectedErrorType` variants to handle reveal operation failures gracefully. 
 - Bump `tezos_crypto_rs`/`tezos_data_encoding` to `0.6.0` release.
 - Allow overriding of the `debug_log` sink when using `MockHost`.
 - Rename `testing` feature flag to `mock-core-trait` on `core` crate.

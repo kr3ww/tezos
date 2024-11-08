@@ -76,3 +76,6 @@ pub const ORIGINATION_LEVEL_LENGTH: usize = 4;
 
 /// Length of the combined metadata for a rollup.
 pub const METADATA_LENGTH: usize = ROLLUP_ADDRESS_LENGTH + ORIGINATION_LEVEL_LENGTH;
+
+/// The requested operation is not supported.
+pub const UNSUPPORTED_REQUEST: i32 = -12;
