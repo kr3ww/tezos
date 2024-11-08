@@ -200,7 +200,8 @@ struct
       | Error
       | Fatal
 
-    let logging_function = ref None
+    let logging_function =
+      ref (Some (function Debug -> print_endline | _ -> ignore))
 
     let name_colon_space = Param.name ^ ": "
 

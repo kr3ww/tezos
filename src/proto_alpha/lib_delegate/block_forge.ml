@@ -175,6 +175,11 @@ let filter_via_node ~chain_id ~fees_config ~hard_gas_limit_per_block
       ~hard_gas_limit_per_block
       operation_pool
   in
+  Format.eprintf
+    "@.filter_via_node. in filtered operations result,consensus_length = %d @."
+    (match filtered_operations with
+    | x :: _ -> List.length x
+    | _ -> assert false) ;
   let* shell_header, preapply_result =
     Node_rpc.preapply_block
       cctxt
@@ -198,6 +203,11 @@ let filter_via_node ~chain_id ~fees_config ~hard_gas_limit_per_block
       ~payload_round
       operation_hashes
   in
+  Format.eprintf
+    "@.filter_via_node. return with consensus_length = %d @."
+    (match filtered_operations with
+    | x :: _ -> List.length x
+    | _ -> assert false) ;
   return (shell_header, operations, payload_hash)
 
 (* [filter_with_context] filters operations using a local context via
@@ -259,6 +269,12 @@ let filter_with_context ~chain_id ~fees_config ~hard_gas_limit_per_block
         ~locked_round:None
     in
     let operations = List.map (List.map convert_operation) operations in
+    List.iter
+      (fun l ->
+        Format.eprintf
+          "@. operations length after convert = %d@."
+          (List.length l))
+      operations ;
     let payload_hash =
       let operation_hashes =
         Stdlib.List.tl operations |> List.flatten
@@ -447,6 +463,41 @@ let aggregate_attestations consensus_operations =
       (* No BLS attestations were found in consensus_operations *)
       consensus_operations
 
+let pp_prioritized_set fmt set =
+  Format.pp_print_list
+    (fun fmt op ->
+      let {shell = _; protocol_data} =
+        Operation_pool.Prioritized_operation.packed op
+      in
+      match protocol_data with
+      | Operation_data
+          {
+            contents = Single (Attestation_aggregate _);
+            signature = Some signature;
+          } ->
+          Format.fprintf fmt "aggregated with sig = %a" Signature.pp signature
+      | Operation_data
+          {contents = Single (Attestation _); signature = Some signature} ->
+          Format.fprintf fmt "attestation with sig = %a" Signature.pp signature
+      | _ -> ())
+    fmt
+    (Operation_pool.Prioritized_operation_set.elements set)
+
+let pp_prioritized_trace =
+  Format.pp_print_list (fun fmt op ->
+      let {shell = _; protocol_data} = op in
+      match protocol_data with
+      | Operation_data
+          {
+            contents = Single (Attestation_aggregate _);
+            signature = Some signature;
+          } ->
+          Format.fprintf fmt "aggregated with sig = %a" Signature.pp signature
+      | Operation_data
+          {contents = Single (Attestation _); signature = Some signature} ->
+          Format.fprintf fmt "attestation with sig = %a" Signature.pp signature
+      | _ -> ())
+
 (* [forge] a new [unsigned_block] in accordance with [simulation_kind] and
    [simulation_mode] *)
 let forge (cctxt : #Protocol_client_context.full) ~chain_id
@@ -468,16 +519,25 @@ let forge (cctxt : #Protocol_client_context.full) ~chain_id
             ~live_blocks:pred_live_blocks
             operation_pool
         in
-        if constants.aggregate_attestation then
+        if constants.aggregate_attestation then (
           let filtered_pool_with_aggregate_consensus =
             {
               filtered_pool with
               consensus = aggregate_attestations filtered_pool.consensus;
             }
           in
-          Filter filtered_pool_with_aggregate_consensus
+          Format.eprintf
+            "@.forge Filter with filtered_pool = %a @."
+            pp_prioritized_set
+            filtered_pool_with_aggregate_consensus.consensus ;
+          Filter filtered_pool_with_aggregate_consensus)
         else Filter filtered_pool
-    | Apply _ as x -> x
+    | Apply {ordered_pool; payload_hash = _} as x ->
+        Format.eprintf
+          "@.forge Apply with ordered_pool = %a @."
+          pp_prioritized_trace
+          ordered_pool.consensus ;
+        x
   in
   let* shell_header, operations, payload_hash =
     match (simulation_mode, simulation_kind) with
@@ -589,4 +649,7 @@ let forge (cctxt : #Protocol_client_context.full) ~chain_id
       protocol_data = {contents; signature = Signature.zero};
     }
   in
+  Format.eprintf
+    "@.forge.return with operations.consensus length = %d @."
+    (match operations with x :: _ -> List.length x | _ -> assert false) ;
   return {unsigned_block_header; operations}

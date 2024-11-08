@@ -2617,6 +2617,7 @@ let check_operation ?(check_signature = true) info (type kind)
       in
       return_unit
   | Single (Attestation_aggregate _) ->
+      Logging.log Debug "check_operation.Attestation_aggregate" ;
       tzfail Validate_errors.Consensus.Aggregate_disabled
   | Single (Proposals _) ->
       Voting.check_proposals info ~check_signature operation

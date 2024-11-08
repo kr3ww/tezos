@@ -281,6 +281,7 @@ let filter_operations_with_simulation initial_inc fees_config
       initial_inc
       (Prioritized_operation_set.operations consensus, consensus_quota)
   in
+  Format.eprintf "@. consensus length = %d @." (List.length consensus) ;
   let*! inc, votes =
     filter_valid_operations_up_to_quota
       inc
