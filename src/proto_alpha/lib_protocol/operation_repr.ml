@@ -1791,6 +1791,7 @@ module Signature_payload_encoding = struct
       PCase preattestation_case;
       PCase attestation_signature_payload_case;
       PCase attestation_with_dal_case;
+      PCase attestation_aggregate_case;
       PCase double_preattestation_evidence_case;
       PCase double_attestation_evidence_case;
       PCase seed_nonce_revelation_case;
