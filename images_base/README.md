@@ -14,3 +14,10 @@ Note that
 contains a third image,
 [ci-package](https://gitlab.com/tezos/docker-images/ci-package). This
 image appears unused in this repository's CI.
+
+
+## [ci-docker]
+
+- This image is created when a commit is pushed on ~~`ci-docker-latest-release`~~ `bruno@import-docker-image` branch.
+- This image can be retrieved with `docker image pull registry.gitlab.com/tezos/tezos/ci-docker:branch-brunoimport-docker-images`
+or `docker image pull us-central1-docker.pkg.dev/nl-gitlab-runner/registry/tezos/tezos/ci-docker:branch-brunoimport-docker-images` (next: `ci/base:ci-docker-latest-release`).
