@@ -40,7 +40,7 @@ variables:
 
 # https://docs.gitlab.com/ee/user/application_security/container_scanning/
 include:
-  - template: Security/Container-Scanning.gitlab-ci.yml # Jobs/Container-Scanning.gitlab-ci.yml according to the doc
+  - template: Jobs/Container-Scanning.gitlab-ci.yml
 
 container_scanning:
   stage: test
