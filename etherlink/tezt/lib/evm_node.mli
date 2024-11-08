@@ -140,8 +140,9 @@ val supports_threshold_encryption : t -> bool
     rollup_node_endpoint] creates an EVM node server.
 
     The server listens to requests at address [rpc_addr] and the port
-    [rpc_port]. [rpc_addr] defaults to [Constant.default_host] and a fresh port is
-    chosen if [rpc_port] is not set.
+    [rpc_port]. [rpc_addr] defaults to [Constant.default_host] and a fresh port
+    is chosen if [rpc_port] is not set. The EVM node starts a websocket server
+    for JSON-RPC communication if [websocket] is [true].
 
     The server communicates with a rollup-node and sets its endpoint via
     [rollup_node_endpoint].
@@ -157,6 +158,7 @@ val create :
   ?rpc_addr:string ->
   ?rpc_port:int ->
   ?restricted_rpcs:string ->
+  ?websockets:bool ->
   string ->
   t
 
@@ -259,6 +261,7 @@ val patch_config_with_experimental_feature :
   ?block_storage_sqlite3:bool ->
   ?next_wasm_runtime:bool ->
   ?garbage_collector:garbage_collector ->
+  ?enable_websocket:bool ->
   unit ->
   JSON.t ->
   JSON.t
@@ -276,6 +279,7 @@ val init :
   ?rpc_addr:string ->
   ?rpc_port:int ->
   ?restricted_rpcs:string ->
+  ?websockets:bool ->
   string ->
   t Lwt.t
 
@@ -378,7 +382,7 @@ val call_evm_rpc : ?private_:bool -> t -> request -> JSON.t Lwt.t
     to the [evm_node], for the given [requests].
     If [private_] is true, the requests are sent to the private RPC
     server. *)
-val batch_evm_rpc : ?private_:bool -> t -> request list -> JSON.t Lwt.t
+val batch_evm_rpc : ?private_:bool -> t -> request list -> JSON.t list Lwt.t
 
 (** [extract_result json] expects a JSON-RPC `result` and returns the value. *)
 val extract_result : JSON.t -> JSON.t

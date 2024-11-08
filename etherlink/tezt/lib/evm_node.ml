@@ -95,6 +95,11 @@ type mode =
 
 module Per_level_map = Map.Make (Int)
 
+type websockets = {
+  public : Websocket.t Lwt.t;
+  private_ : Websocket.t Lwt.t option;
+}
+
 module Parameters = struct
   type persistent_state = {
     arguments : string list;
@@ -113,9 +118,13 @@ module Parameters = struct
     endpoint : string;
     runner : Runner.t option;
     restricted_rpcs : string option;
+    websockets : bool;
   }
 
-  type session_state = {mutable ready : bool}
+  type session_state = {
+    mutable ready : bool;
+    mutable websockets : websockets option;
+  }
 
   let base_default_name = "evm_node"
 
@@ -174,6 +183,39 @@ let connection_arguments ?rpc_addr ?rpc_port ?runner () =
   in
   (["--rpc-port"; string_of_int rpc_port] @ rpc_addr_arg, rpc_host, rpc_port)
 
+let rpc_endpoint ?(local = false) ?(private_ = false) (evm_node : t) =
+  let addr, port, path =
+    let host =
+      if local then Constant.default_host
+      else Runner.address evm_node.persistent_state.runner
+    in
+    if private_ then
+      match evm_node.persistent_state.mode with
+      | Sequencer {private_rpc_port = Some private_rpc_port; _}
+      | Observer {private_rpc_port = Some private_rpc_port; _}
+      | Sandbox {private_rpc_port = Some private_rpc_port; _} ->
+          (host, private_rpc_port, "/private")
+      | Sequencer {private_rpc_port = None; _}
+      | Sandbox {private_rpc_port = None; _} ->
+          Test.fail "Sequencer doesn't have a private RPC server"
+      | Threshold_encryption_sequencer
+          {private_rpc_port = Some private_rpc_port; _} ->
+          (host, private_rpc_port, "/private")
+      | Threshold_encryption_sequencer {private_rpc_port = None; _} ->
+          Test.fail
+            "Threshold encryption sequencer doesn't have a private RPC server"
+      | Proxy -> Test.fail "Proxy doesn't have a private RPC server"
+      | Observer _ -> Test.fail "Observer doesn't have a private RPC server"
+      | Rpc _ -> Test.fail "Rpc node doesn't have a private RPC server"
+      | Threshold_encryption_observer _ ->
+          Test.fail
+            "Threshold encryption observer doesn't have a private RPC server"
+    else (host, evm_node.persistent_state.rpc_port, "")
+  in
+  Format.sprintf "http://%s:%d%s" addr port path
+
+let endpoint = rpc_endpoint ?local:None
+
 let trigger_ready sc_node value =
   let pending = sc_node.persistent_state.pending_ready in
   sc_node.persistent_state.pending_ready <- [] ;
@@ -221,8 +263,35 @@ let event_blueprint_finalized_name =
 
 let event_blueprint_applied_name = "blueprint_application.v0"
 
+let open_websockets evm_node =
+  match evm_node.status with
+  | Not_running -> failwith "Cannot open websockets, EVM node is down."
+  | Running status ->
+      Lwt.async @@ fun () ->
+      let public =
+        Websocket.connect
+          ~name:("ws_public_" ^ evm_node.name)
+          (endpoint evm_node ^ "/ws")
+      and private_ =
+        let endpoint =
+          try Some (endpoint ~private_:true evm_node ^ "/ws") with _ -> None
+        in
+        match endpoint with
+        | None -> None
+        | Some endpoint ->
+            let ws =
+              Websocket.connect ~name:("ws_private_" ^ evm_node.name) endpoint
+            in
+            Some ws
+      in
+      status.session_state.websockets <- Some {public; private_} ;
+      unit
+
 let handle_is_ready_event (evm_node : t) {name; value = _; timestamp = _} =
-  if name = event_ready_name then set_ready evm_node else ()
+  if name = event_ready_name then (
+    set_ready evm_node ;
+    if evm_node.persistent_state.websockets then open_websockets evm_node)
+  else ()
 
 let handle_blueprint_injected_event (evm_node : t) {name; value; timestamp = _}
     =
@@ -562,7 +631,8 @@ let wait_for_gc_finished ?gc_level ?head_level evm_node =
   | None, None -> Some (event_gc_level, event_gc_level)
 
 let create ?(path = Uses.path Constant.octez_evm_node) ?name ?runner
-    ?(mode = Proxy) ?data_dir ?rpc_addr ?rpc_port ?restricted_rpcs endpoint =
+    ?(mode = Proxy) ?data_dir ?rpc_addr ?rpc_port ?restricted_rpcs
+    ?(websockets = false) endpoint =
   let arguments, rpc_addr, rpc_port =
     connection_arguments ?rpc_addr ?rpc_port ?runner ()
   in
@@ -601,6 +671,7 @@ let create ?(path = Uses.path Constant.octez_evm_node) ?name ?runner
         endpoint;
         restricted_rpcs;
         runner;
+        websockets;
       }
   in
   on_event evm_node (handle_is_ready_event evm_node) ;
@@ -701,7 +772,7 @@ let run ?(wait = true) ?(extra_arguments = []) evm_node =
       ?runner:evm_node.persistent_state.runner
       ~event_level:`Debug
       evm_node
-      {ready = false}
+      {ready = false; websockets = None}
       (run_args evm_node @ extra_arguments)
       ~on_terminate
   in
@@ -986,39 +1057,6 @@ let spawn_init_config ?(extra_arguments = []) evm_node =
   spawn_command evm_node @@ ["init"; "config"] @ mode_args @ shared_args
   @ extra_arguments
 
-let rpc_endpoint ?(local = false) ?(private_ = false) (evm_node : t) =
-  let addr, port, path =
-    let host =
-      if local then Constant.default_host
-      else Runner.address evm_node.persistent_state.runner
-    in
-    if private_ then
-      match evm_node.persistent_state.mode with
-      | Sequencer {private_rpc_port = Some private_rpc_port; _}
-      | Observer {private_rpc_port = Some private_rpc_port; _}
-      | Sandbox {private_rpc_port = Some private_rpc_port; _} ->
-          (host, private_rpc_port, "/private")
-      | Sequencer {private_rpc_port = None; _}
-      | Sandbox {private_rpc_port = None; _} ->
-          Test.fail "Sequencer doesn't have a private RPC server"
-      | Threshold_encryption_sequencer
-          {private_rpc_port = Some private_rpc_port; _} ->
-          (host, private_rpc_port, "/private")
-      | Threshold_encryption_sequencer {private_rpc_port = None; _} ->
-          Test.fail
-            "Threshold encryption sequencer doesn't have a private RPC server"
-      | Proxy -> Test.fail "Proxy doesn't have a private RPC server"
-      | Observer _ -> Test.fail "Observer doesn't have a private RPC server"
-      | Rpc _ -> Test.fail "Rpc node doesn't have a private RPC server"
-      | Threshold_encryption_observer _ ->
-          Test.fail
-            "Threshold encryption observer doesn't have a private RPC server"
-    else (host, evm_node.persistent_state.rpc_port, "")
-  in
-  Format.sprintf "http://%s:%d%s" addr port path
-
-let endpoint = rpc_endpoint ?local:None
-
 type garbage_collector = {
   split_frequency_in_seconds : int;
   history_to_keep_in_seconds : int;
@@ -1027,7 +1065,8 @@ type garbage_collector = {
 let patch_config_with_experimental_feature
     ?(drop_duplicate_when_injection = false)
     ?(node_transaction_validation = false) ?(block_storage_sqlite3 = true)
-    ?(next_wasm_runtime = true) ?garbage_collector () =
+    ?(next_wasm_runtime = true) ?garbage_collector ?(enable_websocket = false)
+    () =
   let conditional_json_put ~name cond value_json json =
     if cond then
       JSON.put
@@ -1077,9 +1116,10 @@ let patch_config_with_experimental_feature
              ( "history_to_keep_in_seconds",
                `Float (Int.to_float history_to_keep_in_seconds) );
            ])
+  |> conditional_json_put enable_websocket ~name:"enable_websocket" (`Bool true)
 
 let init ?patch_config ?name ?runner ?mode ?data_dir ?rpc_addr ?rpc_port
-    ?restricted_rpcs rollup_node =
+    ?restricted_rpcs ?(websockets = false) rollup_node =
   let evm_node =
     create
       ?name
@@ -1089,9 +1129,16 @@ let init ?patch_config ?name ?runner ?mode ?data_dir ?rpc_addr ?rpc_port
       ?rpc_addr
       ?rpc_port
       ?restricted_rpcs
+      ~websockets
       rollup_node
   in
   let* () = Process.check @@ spawn_init_config evm_node in
+  let* () =
+    if websockets then
+      Config_file.update evm_node
+      @@ patch_config_with_experimental_feature ~enable_websocket:true ()
+    else unit
+  in
   let* () =
     match patch_config with
     | Some patch_config -> Config_file.update evm_node patch_config
@@ -1152,13 +1199,53 @@ let batch_requests requests =
 
 (* We keep both encoding (with a single object or an array of objects) and both
    function on purpose, to ensure both encoding are supported by the server. *)
-let call_evm_rpc ?(private_ = false) evm_node request =
+let call_evm_rpc_curl ~private_ evm_node request =
   let endpoint = endpoint ~private_ evm_node in
   Curl.post endpoint (build_request request) |> Runnable.run
 
-let batch_evm_rpc ?(private_ = false) evm_node requests =
+let call_evm_rpc_websocket ~private_ websockets request =
+  let ws =
+    match (private_, websockets.private_) with
+    | true, Some ws -> ws
+    | true, None -> failwith "No private websocket"
+    | false, _ -> websockets.public
+  in
+  let* ws in
+  Websocket.send_recv ws (build_request request)
+
+let call_evm_rpc ?(private_ = false) evm_node request =
+  Log.debug "call_rpc %s on %s" request.method_ evm_node.name ;
+  if not evm_node.persistent_state.websockets then
+    call_evm_rpc_curl ~private_ evm_node request
+  else
+    match evm_node.status with
+    | Not_running -> failwith "Cannot send websocket JSONRPC, EVM node is down."
+    | Running status -> (
+        match status.session_state.websockets with
+        | None -> assert false
+        | Some websockets -> call_evm_rpc_websocket ~private_ websockets request
+        )
+
+let batch_evm_rpc_curl ~private_ evm_node requests =
   let endpoint = endpoint ~private_ evm_node in
-  Curl.post endpoint (batch_requests requests) |> Runnable.run
+  let* json = Curl.post endpoint (batch_requests requests) |> Runnable.run in
+  return (JSON.as_list json)
+
+let batch_evm_rpc_websocket ~private_ websockets requests =
+  Lwt_list.map_s (call_evm_rpc_websocket ~private_ websockets) requests
+
+let batch_evm_rpc ?(private_ = false) evm_node requests =
+  if not evm_node.persistent_state.websockets then
+    batch_evm_rpc_curl ~private_ evm_node requests
+  else
+    match evm_node.status with
+    | Not_running ->
+        failwith "Cannot send websocket JSONRPCs, EVM node is down."
+    | Running status -> (
+        match status.session_state.websockets with
+        | None -> assert false
+        | Some websockets ->
+            batch_evm_rpc_websocket ~private_ websockets requests)
 
 let extract_result json = JSON.(json |-> "result")
 

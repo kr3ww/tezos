@@ -1066,7 +1066,7 @@ let test_rpc_getTransactionCountBatch =
             ~block:"latest";
         ]
     in
-    match JSON.as_list transaction_count with
+    match transaction_count with
     | [transaction_count] ->
         return JSON.(transaction_count |-> "result" |> as_int64)
     | _ -> Test.fail "Unexpected result from batching one request"
@@ -1088,7 +1088,7 @@ let test_rpc_batch =
     let* results =
       Evm_node.batch_evm_rpc evm_node [transaction_count; chain_id]
     in
-    match JSON.as_list results with
+    match results with
     | [transaction_count; chain_id] ->
         return
           ( JSON.(transaction_count |-> "result" |> as_int64),
@@ -1516,7 +1516,7 @@ let config_setup evm_setup =
   let* results =
     Evm_node.batch_evm_rpc evm_setup.evm_node [web3_clientVersion; chain_id]
   in
-  match JSON.as_list results with
+  match results with
   | [web3_clientVersion; chain_id] ->
       (* We don't need to return the web3_clientVersion because,
          it might change after the upgrade.

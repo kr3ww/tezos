@@ -296,7 +296,7 @@ let batch_n_transactions ~evm_node txs =
   in
   let* hashes = Evm_node.batch_evm_rpc evm_node requests in
   let hashes =
-    hashes |> JSON.as_list
+    hashes
     |> List.map (fun json -> Evm_node.extract_result json |> JSON.as_string)
   in
   return (requests, hashes)
