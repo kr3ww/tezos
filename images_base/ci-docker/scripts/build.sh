@@ -18,7 +18,7 @@ gcp="${GCP_ARTIFACT_REGISTRY_IMAGE}:${DOCKER_IMAGE_TAG}"
 # https://github.com/tonistiigi/binfmt/issues/75
 docker run --privileged --rm "tonistiigi/binfmt:qemu-v${BINFMT_VERSION}" --install all
 
-docker buildx create --use --name tezos || echo "Warning: Docker builder instance already exists"
+docker buildx create --use --name base || echo "Warning: Docker builder instance already exists"
 
 # Build and push to GitLab container registry and GCP Artifact Registry
 if [ "${CI_COMMIT_REF_PROTECTED:-false}" = false ]; then
