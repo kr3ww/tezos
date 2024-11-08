@@ -125,3 +125,46 @@ impl Error {
         self as i32
     }
 }
+
+/// Defines the errors possibly returned by Reveal functions
+#[repr(i32)]
+#[derive(Debug, Copy, Clone, Eq, PartialEq)]
+pub enum RevealError {
+    /// Request not supported
+    UnsupportedRequest = tezos_smart_rollup_core::UNSUPPORTED_REQUEST,
+    /// Non Reveal Errors: Host error codes wrapped as RevealError
+    UnexpectedErrorType(Error),
+}
+
+impl core::fmt::Display for RevealError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::UnsupportedRequest => write!(f, "UnsupportedRequest"),
+            Self::UnexpectedErrorType(error) => {
+                write!(f, "UnexpectedErrorType({})", error)
+            }
+        }
+    }
+}
+
+impl From<i32> for RevealError {
+    fn from(code: i32) -> Self {
+        match code {
+            tezos_smart_rollup_core::UNSUPPORTED_REQUEST => Self::UnsupportedRequest,
+            _ => Self::UnexpectedErrorType(code.into()),
+        }
+    }
+}
+
+impl RevealError {
+    /// Extracts the error from the returned value as a result.
+    //  If the code is not a reveal error, it is wrapped as an UnexpectedErrorType.
+    pub fn wrap(code: i32) -> Result<usize, Self> {
+        if code >= 0 {
+            // Casting to usize is safe, since we eluded the negative values
+            Ok(code as usize)
+        } else {
+            Err(code.into())
+        }
+    }
+}

@@ -4,6 +4,10 @@
 //
 // SPDX-License-Identifier: MIT
 
+//------------------------------------------------------------------------------
+// Error codes that can be returned by Host functions
+//------------------------------------------------------------------------------
+
 /// The maximum size of input that can be read in one go from a slot message.
 pub const MAX_INPUT_SLOT_DATA_CHUNK_SIZE: usize = 4096;
 
@@ -76,3 +80,10 @@ pub const ORIGINATION_LEVEL_LENGTH: usize = 4;
 
 /// Length of the combined metadata for a rollup.
 pub const METADATA_LENGTH: usize = ROLLUP_ADDRESS_LENGTH + ORIGINATION_LEVEL_LENGTH;
+
+//------------------------------------------------------------------------------
+// Reserved error codes 12..=16 for Reveal functions
+//------------------------------------------------------------------------------
+
+/// The requested operation is not supported.
+pub const UNSUPPORTED_REQUEST: i32 = -12;

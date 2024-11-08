@@ -162,7 +162,7 @@ pub(super) unsafe fn reveal_preimage(
     _destination_addr: *mut u8,
     _max_bytes: usize,
 ) -> i32 {
-    unimplemented!()
+    tezos_smart_rollup_constants::core::UNSUPPORTED_REQUEST
 }
 
 #[inline]
