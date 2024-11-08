@@ -60,7 +60,7 @@ container_scanning:
     #CS_IMAGE: ${GCP_ARTIFACT_REGISTRY_IMAGE}:${DOCKER_IMAGE_TAG} # NB: DOCKER_IMAGE_TAG empty in tezos/docker-images [container_scanning] jobs
     CS_IMAGE: "us-central1-docker.pkg.dev/nl-gitlab-runner/registry/tezos/tezos/ci-docker:branch-brunoimport-docker-images"
     SECURE_LOG_LEVEL: "debug"
-  script:
+  after_script:
     - echo "${GCP_ARTIFACT_REGISTRY_IMAGE}" > tmp ; cat tmp
     - echo "${DOCKER_IMAGE_TAG}" > tmp ; cat tmp
   # artifacts:
