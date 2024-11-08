@@ -70,7 +70,7 @@ impl Encodable for Event<'_> {
 }
 
 impl Event<'_> {
-    pub fn store<Host: Runtime>(&self, host: &mut Host) -> anyhow::Result<()> {
+    pub fn store<Host: Runtime<true>>(&self, host: &mut Host) -> anyhow::Result<()> {
         storage::store_event(host, self)
     }
 }

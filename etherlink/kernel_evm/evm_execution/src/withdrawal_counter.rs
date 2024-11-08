@@ -27,14 +27,14 @@ pub trait WithdrawalCounter {
     /// and increments & store the new value (will fail in case of overflow).
     fn withdrawal_counter_get_and_increment(
         &mut self,
-        host: &mut impl Runtime,
+        host: &mut impl Runtime<true>,
     ) -> Result<U256, AccountStorageError>;
 }
 
 impl WithdrawalCounter for EthereumAccount {
     fn withdrawal_counter_get_and_increment(
         &mut self,
-        host: &mut impl Runtime,
+        host: &mut impl Runtime<true>,
     ) -> Result<U256, AccountStorageError> {
         let path = self.custom_path(&WITHDRAWAL_COUNTER_PATH)?;
         let old_value = read_u256_le_default(host, &path, U256::zero())?;

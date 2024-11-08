@@ -30,10 +30,10 @@ pub trait InternalRuntime {
 // to the Runtime for the Kernel to use.
 // The path is optional to be able to get the hash
 // of the root directory.
-pub trait ExtendedRuntime {
-    fn store_get_hash<T: Path<true>>(
+pub trait ExtendedRuntime<const IS_ABSOLUTE: bool> {
+    fn store_get_hash(
         &mut self,
-        path: &T,
+        path: &impl Path<IS_ABSOLUTE>,
     ) -> Result<Vec<u8>, RuntimeError>;
 }
 

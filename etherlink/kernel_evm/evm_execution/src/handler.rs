@@ -236,7 +236,7 @@ mod benchmarks {
         *b"__wasm_debugger__::start_section(\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0)";
 
     #[inline(always)]
-    pub fn start_opcode_section<Host: Runtime>(host: &mut Host, opcode: &Opcode) {
+    pub fn start_opcode_section<Host: Runtime<true>>(host: &mut Host, opcode: &Opcode) {
         unsafe {
             START_OPCODE_SECTION_MSG[33] = opcode.as_u8();
             host.write_debug(core::str::from_utf8_unchecked(&START_OPCODE_SECTION_MSG));
@@ -244,7 +244,7 @@ mod benchmarks {
     }
 
     #[inline(always)]
-    pub fn start_precompile_section<Host: Runtime>(
+    pub fn start_precompile_section<Host: Runtime<true>>(
         host: &mut Host,
         address: H160,
         input: &Vec<u8>,
@@ -272,7 +272,7 @@ mod benchmarks {
         *b"__wasm_debugger__::end_section()";
 
     #[inline(always)]
-    pub fn end_opcode_section<Host: Runtime, T>(
+    pub fn end_opcode_section<Host: Runtime<true>, T>(
         host: &mut Host,
         gas: u64,
         step_result: &Result<(), Capture<ExitReason, T>>,
@@ -285,7 +285,7 @@ mod benchmarks {
     }
 
     #[inline(always)]
-    pub fn end_precompile_section<Host: Runtime>(host: &mut Host) {
+    pub fn end_precompile_section<Host: Runtime<true>>(host: &mut Host) {
         unsafe {
             host.write_debug(core::str::from_utf8_unchecked(&END_PRECOMPILE_SECTION_MSG));
         }
@@ -329,7 +329,7 @@ pub type LayerCache = HashMap<StorageKey, CacheStorageValue>;
 pub type StorageCache = HashMap<usize, LayerCache>;
 
 /// The implementation of the SputnikVM [Handler] trait
-pub struct EvmHandler<'a, Host: Runtime> {
+pub struct EvmHandler<'a, Host: Runtime<true>> {
     /// The host
     pub host: &'a mut Host,
     /// The ethereum accounts storage
@@ -369,7 +369,7 @@ pub struct EvmHandler<'a, Host: Runtime> {
     reentrancy_guard: ReentrancyGuard,
 }
 
-impl<'a, Host: Runtime> EvmHandler<'a, Host> {
+impl<'a, Host: Runtime<true>> EvmHandler<'a, Host> {
     /// Create a new handler to suit a new, initial EVM call context
     #[allow(clippy::too_many_arguments)]
     pub fn new(
@@ -2129,7 +2129,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
     }
 }
 
-fn update_cache<Host: Runtime>(
+fn update_cache<Host: Runtime<true>>(
     handler: &mut EvmHandler<'_, Host>,
     address: H160,
     index: H256,
@@ -2145,7 +2145,7 @@ fn update_cache<Host: Runtime>(
     }
 }
 
-fn find_storage_key<Host: Runtime>(
+fn find_storage_key<Host: Runtime<true>>(
     handler: &mut EvmHandler<'_, Host>,
     address: H160,
     index: H256,
@@ -2163,7 +2163,7 @@ fn find_storage_key<Host: Runtime>(
 
 /// Committing the storage cache means that the current layer changes
 /// are propagated to the previous one and the current layer is popped.
-fn commit_storage_cache<Host: Runtime>(
+fn commit_storage_cache<Host: Runtime<true>>(
     handler: &mut EvmHandler<'_, Host>,
     current_layer: usize,
 ) {
@@ -2177,7 +2177,7 @@ fn commit_storage_cache<Host: Runtime>(
     }
 }
 
-fn cached_storage_access<Host: Runtime>(
+fn cached_storage_access<Host: Runtime<true>>(
     handler: &mut EvmHandler<'_, Host>,
     address: H160,
     index: H256,
@@ -2209,7 +2209,7 @@ fn cached_storage_access<Host: Runtime>(
 }
 
 #[allow(unused_variables)]
-impl<'a, Host: Runtime> Handler for EvmHandler<'a, Host> {
+impl<'a, Host: Runtime<true>> Handler for EvmHandler<'a, Host> {
     type CreateInterrupt = Infallible;
     type CreateFeedback = Infallible;
     type CallInterrupt = Infallible;
@@ -2822,7 +2822,7 @@ mod test {
     const DUMMY_ALLOCATED_TICKS: u64 = 1_000_000_000;
 
     fn set_code(
-        handler: &mut EvmHandler<'_, impl Runtime>,
+        handler: &mut EvmHandler<'_, impl Runtime<true>>,
         address: &H160,
         code: Vec<u8>,
     ) {
@@ -2831,18 +2831,25 @@ mod test {
         account.set_code(handler.borrow_host(), &code).unwrap();
     }
 
-    fn set_nonce(handler: &mut EvmHandler<'_, impl Runtime>, address: &H160, nonce: u64) {
+    fn set_nonce(
+        handler: &mut EvmHandler<'_, impl Runtime<true>>,
+        address: &H160,
+        nonce: u64,
+    ) {
         let mut account = handler.get_or_create_account(*address).unwrap();
         account.set_nonce(handler.borrow_host(), nonce).unwrap()
     }
 
-    fn get_balance(handler: &mut EvmHandler<'_, impl Runtime>, address: &H160) -> U256 {
+    fn get_balance(
+        handler: &mut EvmHandler<'_, impl Runtime<true>>,
+        address: &H160,
+    ) -> U256 {
         let account = handler.get_or_create_account(*address).unwrap();
         account.balance(handler.borrow_host()).unwrap()
     }
 
     fn set_balance(
-        handler: &mut EvmHandler<'_, impl Runtime>,
+        handler: &mut EvmHandler<'_, impl Runtime<true>>,
         address: &H160,
         new_balance: U256,
     ) {
@@ -2866,7 +2873,7 @@ mod test {
     }
 
     fn get_durable_slot(
-        handler: &mut EvmHandler<'_, impl Runtime>,
+        handler: &mut EvmHandler<'_, impl Runtime<true>>,
         address: &H160,
         index: &H256,
     ) -> H256 {

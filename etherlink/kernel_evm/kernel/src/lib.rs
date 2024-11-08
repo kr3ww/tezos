@@ -87,7 +87,7 @@ const CONFIG: Config = Config {
 
 const KERNEL_VERSION: &str = env!("GIT_HASH");
 
-fn switch_to_public_rollup<Host: Runtime>(host: &mut Host) -> Result<(), Error> {
+fn switch_to_public_rollup(host: &mut impl Runtime<true>) -> Result<(), Error> {
     if let Some(ValueType::Value) = host.store_has(&PRIVATE_FLAG_PATH)? {
         log!(
             host,
@@ -107,7 +107,7 @@ fn switch_to_public_rollup<Host: Runtime>(host: &mut Host) -> Result<(), Error> 
     }
 }
 
-pub fn stage_zero<Host: Runtime>(host: &mut Host) -> Result<MigrationStatus, Error> {
+pub fn stage_zero(host: &mut impl Runtime<true>) -> Result<MigrationStatus, Error> {
     log!(host, Debug, "Entering stage zero.");
     init_storage_versioning(host)?;
     switch_to_public_rollup(host)?;
@@ -118,8 +118,8 @@ pub fn stage_zero<Host: Runtime>(host: &mut Host) -> Result<MigrationStatus, Err
 // Never inlined when the kernel is compiled for benchmarks, to ensure the
 // function is visible in the profiling results.
 #[cfg_attr(feature = "benchmark", inline(never))]
-pub fn stage_one<Host: Runtime>(
-    host: &mut Host,
+pub fn stage_one(
+    host: &mut impl Runtime<true>,
     smart_rollup_address: [u8; 20],
     configuration: &mut Configuration,
 ) -> Result<StageOneStatus, anyhow::Error> {
@@ -129,7 +129,7 @@ pub fn stage_one<Host: Runtime>(
     fetch_blueprints(host, smart_rollup_address, configuration)
 }
 
-fn set_kernel_version<Host: Runtime>(host: &mut Host) -> Result<(), Error> {
+fn set_kernel_version(host: &mut impl Runtime<true>) -> Result<(), Error> {
     match read_kernel_version(host) {
         Ok(kernel_version) => {
             if kernel_version != KERNEL_VERSION {
@@ -141,14 +141,14 @@ fn set_kernel_version<Host: Runtime>(host: &mut Host) -> Result<(), Error> {
     }
 }
 
-fn init_storage_versioning<Host: Runtime>(host: &mut Host) -> Result<(), Error> {
+fn init_storage_versioning(host: &mut impl Runtime<true>) -> Result<(), Error> {
     match host.store_read(&STORAGE_VERSION_PATH, 0, 0) {
         Ok(_) => Ok(()),
         Err(_) => store_storage_version(host, STORAGE_VERSION),
     }
 }
 
-fn retrieve_chain_id<Host: Runtime>(host: &mut Host) -> Result<U256, Error> {
+fn retrieve_chain_id(host: &mut impl Runtime<true>) -> Result<U256, Error> {
     match read_chain_id(host) {
         Ok(chain_id) => Ok(chain_id),
         Err(_) => {
@@ -159,7 +159,7 @@ fn retrieve_chain_id<Host: Runtime>(host: &mut Host) -> Result<U256, Error> {
     }
 }
 
-fn retrieve_minimum_base_fee_per_gas<Host: Runtime>(
+fn retrieve_minimum_base_fee_per_gas<Host: Runtime<true>>(
     host: &mut Host,
 ) -> Result<U256, Error> {
     match read_minimum_base_fee_per_gas(host) {
@@ -173,7 +173,7 @@ fn retrieve_minimum_base_fee_per_gas<Host: Runtime>(
 }
 
 #[cfg(test)]
-fn retrieve_base_fee_per_gas<Host: Runtime>(
+fn retrieve_base_fee_per_gas<Host: Runtime<true>>(
     host: &mut Host,
     minimum_base_fee_per_gas: U256,
 ) -> U256 {
@@ -190,7 +190,7 @@ fn retrieve_base_fee_per_gas<Host: Runtime>(
     }
 }
 
-fn retrieve_da_fee<Host: Runtime>(host: &mut Host) -> Result<U256, Error> {
+fn retrieve_da_fee<Host: Runtime<true>>(host: &mut Host) -> Result<U256, Error> {
     match read_da_fee(host) {
         Ok(da_fee) => Ok(da_fee),
         Err(_) => {
@@ -202,7 +202,7 @@ fn retrieve_da_fee<Host: Runtime>(host: &mut Host) -> Result<U256, Error> {
 }
 
 #[cfg(test)]
-fn retrieve_block_fees<Host: Runtime>(
+fn retrieve_block_fees<Host: Runtime<true>>(
     host: &mut Host,
 ) -> Result<tezos_ethereum::block::BlockFees, Error> {
     let minimum_base_fee_per_gas = retrieve_minimum_base_fee_per_gas(host)?;
@@ -217,7 +217,7 @@ fn retrieve_block_fees<Host: Runtime>(
     Ok(block_fees)
 }
 
-pub fn main<Host: Runtime>(host: &mut Host) -> Result<(), anyhow::Error> {
+pub fn main(host: &mut impl Runtime<true>) -> Result<(), anyhow::Error> {
     let chain_id = retrieve_chain_id(host).context("Failed to retrieve chain id")?;
 
     // We always start by doing the migration if needed.
@@ -318,7 +318,9 @@ pub fn main<Host: Runtime>(host: &mut Host) -> Result<(), anyhow::Error> {
 }
 
 #[entrypoint::main]
-pub fn kernel_loop<Host: tezos_smart_rollup_host::runtime::Runtime>(host: &mut Host) {
+pub fn kernel_loop<Host: tezos_smart_rollup_host::runtime::Runtime<true>>(
+    host: &mut Host,
+) {
     // In order to setup the temporary directory, we need to move something
     // from /evm to /tmp, so /evm must be non empty, this only happen
     // at the first run.
@@ -442,7 +444,7 @@ mod tests {
         )
     }
 
-    fn set_balance<Host: Runtime>(
+    fn set_balance<Host: Runtime<true>>(
         host: &mut Host,
         evm_account_storage: &mut EthereumAccountStorage,
         address: &H160,

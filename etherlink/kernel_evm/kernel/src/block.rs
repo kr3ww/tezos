@@ -77,7 +77,7 @@ pub enum ComputationResult {
     Finished,
 }
 
-fn on_invalid_transaction<Host: Runtime>(
+fn on_invalid_transaction<Host: Runtime<true>>(
     host: &mut Host,
     transaction: &Transaction,
     block_in_progress: &mut BlockInProgress,
@@ -97,7 +97,7 @@ fn on_invalid_transaction<Host: Runtime>(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn compute<Host: Runtime>(
+fn compute<Host: Runtime<true>>(
     host: &mut Host,
     outbox_queue: &OutboxQueue<'_, impl Path<true>>,
     block_in_progress: &mut BlockInProgress,
@@ -234,7 +234,7 @@ enum BlueprintParsing {
 }
 
 #[cfg_attr(feature = "benchmark", inline(never))]
-fn next_bip_from_blueprints<Host: Runtime>(
+fn next_bip_from_blueprints<Host: Runtime<true>>(
     host: &mut Host,
     current_block_number: U256,
     current_block_parent_hash: H256,
@@ -281,7 +281,7 @@ fn next_bip_from_blueprints<Host: Runtime>(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn compute_bip<Host: Runtime>(
+fn compute_bip<Host: Runtime<true>>(
     host: &mut Host,
     outbox_queue: &OutboxQueue<'_, impl Path<true>>,
     mut block_in_progress: BlockInProgress,
@@ -356,7 +356,7 @@ fn compute_bip<Host: Runtime>(
     Ok(result)
 }
 
-fn revert_block<Host: Runtime>(
+fn revert_block<Host: Runtime<true>>(
     safe_host: &mut SafeStorage<&mut Host>,
     block_in_progress: bool,
     number: U256,
@@ -376,7 +376,7 @@ fn revert_block<Host: Runtime>(
 }
 
 fn clean_delayed_transactions(
-    host: &mut impl Runtime,
+    host: &mut impl Runtime<true>,
     delayed_inbox: &mut DelayedInbox,
     delayed_txs: Vec<TransactionHash>,
 ) -> anyhow::Result<()> {
@@ -386,7 +386,7 @@ fn clean_delayed_transactions(
     Ok(())
 }
 
-fn promote_block<Host: Runtime>(
+fn promote_block<Host: Runtime<true>>(
     safe_host: &mut SafeStorage<&mut Host>,
     outbox_queue: &OutboxQueue<'_, impl Path<true>>,
     block_in_progress: bool,
@@ -428,7 +428,7 @@ fn promote_block<Host: Runtime>(
 
 const AT_MOST_ONE_BLOCK: RefPath<true> = RefPath::assert_from(b"/__at_most_one_block");
 
-pub fn produce<Host: Runtime>(
+pub fn produce<Host: Runtime<true>>(
     host: &mut Host,
     chain_id: U256,
     config: &mut Configuration,
@@ -675,7 +675,7 @@ mod tests {
         Some(H160::from_slice(data))
     }
 
-    fn set_balance<Host: Runtime>(
+    fn set_balance<Host: Runtime<true>>(
         host: &mut Host,
         evm_account_storage: &mut EthereumAccountStorage,
         address: &H160,
@@ -696,7 +696,7 @@ mod tests {
         }
     }
 
-    fn get_balance<Host: Runtime>(
+    fn get_balance<Host: Runtime<true>>(
         host: &mut Host,
         evm_account_storage: &mut EthereumAccountStorage,
         address: &H160,
@@ -831,14 +831,17 @@ mod tests {
         )
     }
 
-    fn store_blueprints<Host: Runtime>(host: &mut Host, blueprints: Vec<Blueprint>) {
+    fn store_blueprints<Host: Runtime<true>>(
+        host: &mut Host,
+        blueprints: Vec<Blueprint>,
+    ) {
         for (i, blueprint) in blueprints.into_iter().enumerate() {
             store_inbox_blueprint_by_number(host, blueprint, U256::from(i))
                 .expect("Should have stored blueprint");
         }
     }
 
-    fn store_block_fees<Host: Runtime>(
+    fn store_block_fees<Host: Runtime<true>>(
         host: &mut Host,
         block_fees: &BlockFees,
     ) -> anyhow::Result<()> {
@@ -850,7 +853,7 @@ mod tests {
         Ok(())
     }
 
-    fn produce_block_with_several_valid_txs<Host: Runtime>(
+    fn produce_block_with_several_valid_txs<Host: Runtime<true>>(
         host: &mut SafeStorage<&mut Host>,
         evm_account_storage: &mut EthereumAccountStorage,
     ) {
@@ -898,7 +901,7 @@ mod tests {
         .expect("The block production failed.");
     }
 
-    fn assert_current_block_reading_validity<Host: Runtime>(host: &mut Host) {
+    fn assert_current_block_reading_validity<Host: Runtime<true>>(host: &mut Host) {
         match block_storage::read_current(host) {
             Ok(_) => (),
             Err(e) => {
@@ -1368,7 +1371,7 @@ mod tests {
         host.revert().unwrap();
     }
 
-    fn first_block<MockHost: Runtime>(
+    fn first_block<MockHost: Runtime<true>>(
         host: &mut SafeStorage<&mut MockHost>,
     ) -> BlockConstants {
         let timestamp =
@@ -1543,7 +1546,7 @@ mod tests {
         blueprint(transactions)
     }
 
-    fn check_current_block_number<Host: Runtime>(host: &mut Host, nb: usize) {
+    fn check_current_block_number<Host: Runtime<true>>(host: &mut Host, nb: usize) {
         let current_nb = block_storage::read_current_number(host)
             .expect("Should have manage to check block number");
         assert_eq!(current_nb, U256::from(nb), "Incorrect block number");

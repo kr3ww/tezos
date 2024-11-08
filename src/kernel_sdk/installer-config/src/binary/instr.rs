@@ -79,7 +79,7 @@ pub mod owned {
     pub struct OwnedConfigProgram(pub Vec<OwnedConfigInstruction>);
 
     impl OwnedConfigProgram {
-        pub fn evaluate(&self, host: &mut impl Runtime) -> Result<(), &'static str> {
+        pub fn evaluate(&self, host: &mut impl Runtime<true>) -> Result<(), &'static str> {
             for instruction in self.0.iter() {
                 eval_config_instr(host, instruction)?
             }
@@ -149,7 +149,7 @@ pub mod evaluation {
     /// }
     /// ```
     pub fn eval_config_instr<Path: HostPath<true>, Bytes: AsRef<[u8]>>(
-        host: &mut impl Runtime,
+        host: &mut impl Runtime<true>,
         config_instr: &ConfigInstruction<Path, Bytes>,
     ) -> Result<(), &'static str> {
         match config_instr {

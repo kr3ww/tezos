@@ -44,19 +44,22 @@ impl CodeStorage {
         Ok(Self { path })
     }
 
-    fn exists(&self, host: &impl Runtime) -> Result<bool, GenStorageError> {
+    fn exists(&self, host: &impl Runtime<true>) -> Result<bool, GenStorageError> {
         let store_has_code = host.store_has(&self.path)?;
         Ok(store_has_code.is_some())
     }
 
-    fn get_ref_count(&self, host: &mut impl Runtime) -> Result<u64, GenStorageError> {
+    fn get_ref_count(
+        &self,
+        host: &mut impl Runtime<true>,
+    ) -> Result<u64, GenStorageError> {
         let reference_path = concat(&self.path, &REFERENCE_PATH)?;
         read_u64_le(host, &reference_path).or(Ok(0u64))
     }
 
     fn set_ref_count(
         &self,
-        host: &mut impl Runtime,
+        host: &mut impl Runtime<true>,
         number_ref: u64,
     ) -> Result<(), GenStorageError> {
         let reference_path = concat(&self.path, &REFERENCE_PATH)?;
@@ -66,7 +69,7 @@ impl CodeStorage {
 
     fn increment_code_usage(
         &self,
-        host: &mut impl Runtime,
+        host: &mut impl Runtime<true>,
     ) -> Result<(), GenStorageError> {
         let number_reference = self.get_ref_count(host)?;
         let number_reference = number_reference.saturating_add(1u64);
@@ -75,7 +78,7 @@ impl CodeStorage {
 
     fn decrement_code_usage(
         &self,
-        host: &mut impl Runtime,
+        host: &mut impl Runtime<true>,
     ) -> Result<u64, GenStorageError> {
         let number_reference = self.get_ref_count(host)?;
         let number_reference = number_reference.saturating_sub(1u64);
@@ -84,7 +87,7 @@ impl CodeStorage {
     }
 
     pub fn add(
-        host: &mut impl Runtime,
+        host: &mut impl Runtime<true>,
         bytecode: &[u8],
     ) -> Result<H256, GenStorageError> {
         let code_hash: H256 = bytes_hash(bytecode);
@@ -98,7 +101,7 @@ impl CodeStorage {
     }
 
     pub fn delete(
-        host: &mut impl Runtime,
+        host: &mut impl Runtime<true>,
         code_hash: &H256,
     ) -> Result<(), GenStorageError> {
         let code = Self::new(code_hash)?;
@@ -113,7 +116,7 @@ impl CodeStorage {
     }
 
     pub fn get_code(
-        host: &impl Runtime,
+        host: &impl Runtime<true>,
         code_hash: &H256,
     ) -> Result<Vec<u8>, GenStorageError> {
         let code = Self::new(code_hash)?;
@@ -126,7 +129,7 @@ impl CodeStorage {
     }
 
     pub fn code_size(
-        host: &impl Runtime,
+        host: &impl Runtime<true>,
         code_hash: &H256,
     ) -> Result<U256, GenStorageError> {
         let code = Self::new(code_hash)?;

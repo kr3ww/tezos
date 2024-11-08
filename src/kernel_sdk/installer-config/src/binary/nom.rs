@@ -75,7 +75,7 @@ fn nom_read_ref_path(input: &[u8]) -> NomResult<RefPath<true>> {
 }
 
 pub fn read_size(
-    host: &impl Runtime,
+    host: &impl Runtime<true>,
     path: &impl Path<true>,
     offset: &mut usize,
 ) -> Result<u32, &'static str> {

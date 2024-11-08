@@ -45,7 +45,7 @@ const MAINNET_CHAIN_ID: u64 = 42793;
 
 #[allow(dead_code)]
 fn is_etherlink_network(
-    host: &impl Runtime,
+    host: &impl Runtime<true>,
     expected_chain_id: u64,
 ) -> Result<bool, Error> {
     match read_chain_id(host) {
@@ -69,7 +69,7 @@ pub fn allow_path_not_found(res: Result<(), RuntimeError>) -> Result<(), Runtime
 const TMP_NEXT_BLUEPRINT_PATH: RefPath<true> =
     RefPath::assert_from(b"/__tmp_next_blueprint_path");
 
-fn migrate_to<Host: Runtime>(
+fn migrate_to<Host: Runtime<true>>(
     host: &mut Host,
     version: StorageVersion,
 ) -> anyhow::Result<MigrationStatus> {
@@ -239,7 +239,7 @@ fn migrate_to<Host: Runtime>(
 //     in an inconsistent storage.
 // /!\
 //
-fn migration<Host: Runtime>(host: &mut Host) -> anyhow::Result<MigrationStatus> {
+fn migration<Host: Runtime<true>>(host: &mut Host) -> anyhow::Result<MigrationStatus> {
     match read_storage_version(host)?.next() {
         Some(next_version) => {
             let status = migrate_to(host, next_version)?;
@@ -259,7 +259,7 @@ fn migration<Host: Runtime>(host: &mut Host) -> anyhow::Result<MigrationStatus> 
     }
 }
 
-pub fn storage_migration<Host: Runtime>(
+pub fn storage_migration<Host: Runtime<true>>(
     host: &mut Host,
 ) -> Result<MigrationStatus, Error> {
     let migration_result = migration(host);

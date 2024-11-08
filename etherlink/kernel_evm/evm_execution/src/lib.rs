@@ -134,7 +134,7 @@ pub enum EthereumError {
     Tracer(#[from] tracer::Error),
 }
 
-fn trace_outcome<Host: Runtime>(
+fn trace_outcome<Host: Runtime<true>>(
     handler: EvmHandler<Host>,
     is_success: bool,
     output: Option<&[u8]>,
@@ -150,7 +150,7 @@ fn trace_outcome<Host: Runtime>(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn call_trace_outcome<Host: Runtime>(
+fn call_trace_outcome<Host: Runtime<true>>(
     handler: EvmHandler<Host>,
     base_call_type: &str,
     call_data: Vec<u8>,
@@ -204,7 +204,7 @@ fn call_trace_outcome<Host: Runtime>(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn call_trace_error<Host: Runtime>(
+fn call_trace_error<Host: Runtime<true>>(
     handler: EvmHandler<Host>,
     base_call_type: &str,
     call_data: Vec<u8>,
@@ -266,7 +266,7 @@ pub fn run_transaction<'a, Host>(
     tracer: Option<TracerInput>,
 ) -> Result<Option<handler::ExecutionOutcome>, EthereumError>
 where
-    Host: Runtime,
+    Host: Runtime<true>,
 {
     fn do_refund(outcome: &handler::ExecutionOutcome, pay_for_gas: bool) -> bool {
         match outcome.result {
@@ -423,7 +423,7 @@ pub const NATIVE_TOKEN_TICKETER_PATH: RefPath<true> =
     RefPath::assert_from(b"/evm/world_state/ticketer");
 
 /// Reads the ticketer address set by the installer, if any, encoded in b58.
-pub fn read_ticketer(host: &impl Runtime) -> Option<ContractKt1Hash> {
+pub fn read_ticketer(host: &impl Runtime<true>) -> Option<ContractKt1Hash> {
     let ticketer = host.store_read_all(&NATIVE_TOKEN_TICKETER_PATH).ok()?;
 
     let kt1_b58 = String::from_utf8(ticketer.to_vec()).ok()?;
@@ -475,7 +475,7 @@ mod test {
     const DUMMY_ALLOCATED_TICKS: u64 = 1_000_000_000;
 
     fn set_balance(
-        host: &mut impl Runtime,
+        host: &mut impl Runtime<true>,
         evm_account_storage: &mut EthereumAccountStorage,
         address: &H160,
         balance: U256,
@@ -496,7 +496,7 @@ mod test {
     }
 
     fn set_storage(
-        host: &mut impl Runtime,
+        host: &mut impl Runtime<true>,
         evm_account_storage: &mut EthereumAccountStorage,
         address: &H160,
         index: &H256,
@@ -509,7 +509,7 @@ mod test {
     }
 
     fn get_storage(
-        host: &mut impl Runtime,
+        host: &mut impl Runtime<true>,
         evm_account_storage: &mut EthereumAccountStorage,
         address: &H160,
         index: &H256,
@@ -521,7 +521,7 @@ mod test {
     }
 
     fn get_balance(
-        host: &mut impl Runtime,
+        host: &mut impl Runtime<true>,
         evm_account_storage: &mut EthereumAccountStorage,
         address: &H160,
     ) -> U256 {
@@ -533,7 +533,7 @@ mod test {
 
     // Simple utility function to set some code for an account
     fn set_account_code(
-        host: &mut impl Runtime,
+        host: &mut impl Runtime<true>,
         evm_account_storage: &mut EthereumAccountStorage,
         address: &H160,
         code: &[u8],
@@ -544,7 +544,7 @@ mod test {
     }
 
     fn get_code(
-        host: &mut impl Runtime,
+        host: &mut impl Runtime<true>,
         evm_account_storage: &mut EthereumAccountStorage,
         address: &H160,
     ) -> Vec<u8> {
@@ -555,7 +555,7 @@ mod test {
     }
 
     fn bump_nonce(
-        host: &mut impl Runtime,
+        host: &mut impl Runtime<true>,
         evm_account_storage: &mut EthereumAccountStorage,
         address: &H160,
     ) {
@@ -565,7 +565,7 @@ mod test {
     }
 
     fn get_nonce(
-        host: &mut impl Runtime,
+        host: &mut impl Runtime<true>,
         evm_account_storage: &mut EthereumAccountStorage,
         address: &H160,
     ) -> u64 {
@@ -3563,7 +3563,7 @@ mod test {
     }
 
     fn out_of_tick_scenario(
-        host: &mut impl Runtime,
+        host: &mut impl Runtime<true>,
         retriable: bool,
     ) -> (
         Result<Option<ExecutionOutcome>, EthereumError>,
