@@ -19,6 +19,9 @@ use tokio::try_join;
 use std::sync::Arc;
 use std::time::Duration;
 
+use std::fs::OpenOptions;
+use std::io::prelude::*;
+
 use crate::config::Config;
 
 const DEFAULT_POLL_INTERVAL: Duration = Duration::from_millis(250);
@@ -30,12 +33,13 @@ pub struct Client {
     client: Arc<SignerMiddleware<Provider<RetryClient<Http>>, LocalWallet>>,
     pub(crate) controller: LocalWallet,
     chain_id: u64,
+    // file: std::fs::File,
 }
 
 impl Client {
     pub async fn new(config: &Config) -> Result<Self> {
         let provider: Provider<RetryClient<Http>> =
-            Provider::<RetryClient<Http>>::new_client(config.endpoint(), 40, 10)?
+            Provider::<RetryClient<Http>>::new_client(config.endpoint(), 10, 10)?
                 .interval(DEFAULT_POLL_INTERVAL);
 
         let chain_id = provider.get_chainid().await?.as_u64();
@@ -43,10 +47,17 @@ impl Client {
 
         let provider = provider.with_signer(controller.clone());
 
+        // let mut file = OpenOptions::new()
+        //     .write(true)
+        //     .append(true)
+        //     .open("../../latencies.txt")
+        //     .unwrap();
+
         Ok(Self {
             client: provider.into(),
             controller,
             chain_id,
+            // file,
         })
     }
 
@@ -188,12 +199,17 @@ impl Client {
 
         let now = Instant::now();
 
-        let receipt = self
-            .client
-            .send_raw_transaction(raw_tx)
-            .await?
-            .confirmations(DEFAULT_CONFIRMATIONS)
-            .await?;
+        let pending_tx: PendingTransaction<'_, RetryClient<Http>> =
+            self.client.send_raw_transaction(raw_tx).await?;
+
+        let receipt = pending_tx.confirmations(DEFAULT_CONFIRMATIONS).await?;
+
+        // let receipt = self
+        //     .client
+        //     .send_raw_transaction(raw_tx)
+        //     .await?
+        //     .confirmations(DEFAULT_CONFIRMATIONS)
+        //     .await?;
 
         let elapsed_time = now.elapsed();
 
@@ -201,7 +217,12 @@ impl Client {
 
         match receipt {
             Some(receipt) => Ok((receipt, elapsed_time)),
-            _ => Err(anyhow::anyhow!("failed to gather receipt")),
+            _ => {
+                // if let Err(e) = writeln!(&self.file, "Fail {:?}", elapsed_time) {
+                //     eprintln!("Couldn't write to file: {}", e);
+                // };
+                Err(anyhow::anyhow!("failed to gather receipt"))
+            }
         }
     }
 

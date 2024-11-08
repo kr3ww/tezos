@@ -32,7 +32,7 @@ fn assert_all_elements_distinct<T: Eq + std::hash::Hash>(vec: &Vec<T>) {
     );
 }
 
-const MAX_BATCH_SIZE: usize = 40;
+const MAX_BATCH_SIZE: usize = 100;
 
 // let (pending_tx, pending_rx) = mpsc::unbounded_channel();
 
@@ -137,7 +137,7 @@ impl BundlerClient {
                     },
                     Some(transaction) = pending_rx.recv() => {
                         let tx: Vec<u8> = transaction.0.clone();
-                        println!("Pushing tx: {:?}", ethers::types::Transaction::decode(&Rlp::new(&tx)));
+                        // println!("Pushing tx: {:?}", ethers::types::Transaction::decode(&Rlp::new(&tx)));
                         batch.push(transaction);
 
                         if batch.len() >= MAX_BATCH_SIZE {
@@ -245,11 +245,11 @@ impl BundlerClient {
         //signed_tx_bytes.insert(0, EIP1559_TX_ID);
         //println!("encrypted tx {:?} in {:?} secs", signed_tx_bytes.clone(), now.elapsed());
         let res = self.client.send_raw_transaction(signed_tx_bytes).await?;
-        println!(
-            "encrypted tx {:?} in {:?}",
-            encrypted_payload.clone(),
-            now.elapsed()
-        );
+        // println!(
+        //     "encrypted tx {:?} in {:?}",
+        //     encrypted_payload.clone(),
+        //     now.elapsed()
+        // );
 
         Ok(res.tx_hash().0)
     }
@@ -294,11 +294,11 @@ impl BundlerClient {
         //signed_tx_bytes.insert(0, EIP1559_TX_ID);
         //println!("encrypted tx {:?} in {:?} secs", signed_tx_bytes.clone(), now.elapsed());
         let res = self.client.send_raw_transaction(signed_tx_bytes).await?;
-        println!(
-            "encrypted tx {:?} in {:?}",
-            encrypted_payload.clone(),
-            now.elapsed()
-        );
+        // println!(
+        //     "encrypted tx {:?} in {:?}",
+        //     encrypted_payload.clone(),
+        //     now.elapsed()
+        // );
 
         Ok(res.tx_hash().0)
     }
@@ -308,11 +308,11 @@ impl BundlerClient {
         raw_transaction: &[u8],
     ) -> Result<[u8; 32], BundlerError<Provider<Http>, Wallet<SigningKey>>> {
         if self.enable_batch_mode {
-            println!("Batch mode enabled");
+            // println!("Batch mode enabled");
             self.bundle_raw_transaction_batch_mode(raw_transaction)
                 .await
         } else {
-            println!("Batch mode disabled");
+            // println!("Batch mode disabled");
             self.bundle_raw_transaction_single_mode(raw_transaction)
                 .await
         }

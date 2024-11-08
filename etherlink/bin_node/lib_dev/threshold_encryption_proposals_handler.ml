@@ -273,15 +273,15 @@ let submit_proposal (state : Types.state) timestamp =
             "submit proposal with %d txs\n"
             (List.length proposal.transactions)
         in
-        let*! () =
-          Tezos_base.TzPervasives.List.iter_s
-            (fun tx ->
-              Lwt_io.printf
-                "Got tx from proposal %s \n@."
-                (Hex.show @@ Hex.of_string
-                @@ Threshold_encryption_types.Transaction.to_string tx))
-            proposal.transactions
-        in
+        (* let*! () =
+             Tezos_base.TzPervasives.List.iter_s
+               (fun tx ->
+                 Lwt_io.printf
+                   "Got tx from proposal %s \n@."
+                   (Hex.show @@ Hex.of_string
+                   @@ Threshold_encryption_types.Transaction.to_string tx))
+               proposal.transactions
+           in *)
         let*! () = Lwt_io.printf "\n" in
         state.Types.locked <- true ;
         state.Types.last_proposed_timestamp <- Some timestamp ;

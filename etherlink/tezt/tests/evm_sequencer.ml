@@ -324,7 +324,7 @@ let test_etherlink_sandbox =
     ~title:"Etherlink sandbox for free"
     ~time_between_blocks:(Time_between_blocks tbb)
     ~kernel:Latest
-    ~threshold_encryption:true
+    ~threshold_encryption:false
     ~max_blueprints_ahead:10_000
   @@ fun {sc_rollup_node; client; sequencer; observer; _} _protocol ->
   let* _ = run_new_rpc_endpoint (*~rpc_port:8546*) sequencer in
@@ -336,9 +336,21 @@ let test_etherlink_sandbox =
   Log.info "Observer RPC endpoint: %s" Evm_node.(endpoint observer) ;
 
   let make_observer ?enable_batch_mode () =
-    let* rpc_node = run_new_rpc_endpoint sequencer in
+    (* let* rpc_node = run_new_rpc_endpoint sequencer in *)
+    let patch_config =
+      Evm_node.patch_config_with_experimental_feature
+        ~drop_duplicate_when_injection:true
+        ~node_transaction_validation:true
+        (* When adding new experimental feature please make sure it's a
+           good idea to activate it for all test or not. *)
+        ()
+    in
     let* observer_node, bundler =
-      run_new_observer_node ~sc_rollup_node ?enable_batch_mode rpc_node
+      run_new_observer_node
+        ~patch_config
+        ~sc_rollup_node
+        ?enable_batch_mode
+        sequencer
     in
 
     let* _ = Evm_node.wait_for_blueprint_applied observer_node 2
@@ -346,8 +358,7 @@ let test_etherlink_sandbox =
     return (observer_node, bundler)
   in
 
-  let* observers = Lwt.all (List.init 1 (fun _ -> make_observer ())) in
-
+  (* let* observers = Lwt.all (List.init 1 (fun _ -> make_observer ())) in *)
   let* bundler_observer, bundler = make_observer ~enable_batch_mode:true () in
   Log.info
     "Bundler Observer RPC endpoint: %s"
@@ -377,38 +388,38 @@ let test_etherlink_sandbox =
 
   let* () =
     if is_running_threshold_encryption then
-      Lwt_list.iter_s
-        (fun (_observer, _bundler) ->
-          let* _ =
-            Eth_cli.transaction_send
-              ~source_private_key:Eth_account.bootstrap_accounts.(2).private_key
-              ~to_public_key:(Dsn_node.bundler_address @@ Option.get @@ bundler)
-              ~value:(Wei.of_tez (Tez.of_int 1))
-              ~gas_limit:(Z.of_string_base 10 "30000000")
-              ~endpoint:(Evm_node.endpoint sequencer)
-                (*Evm_node.endpoint observer*)
-              ()
-          in
-          unit)
-        observers
+      (* Lwt_list.iter_s
+         (fun (_observer, _bundler) -> *)
+      let* _ =
+        Eth_cli.transaction_send
+          ~source_private_key:Eth_account.bootstrap_accounts.(2).private_key
+          ~to_public_key:(Dsn_node.bundler_address @@ Option.get @@ bundler)
+          ~value:(Wei.of_tez (Tez.of_int 1))
+          ~gas_limit:(Z.of_string_base 10 "30000000")
+          ~endpoint:(Evm_node.endpoint sequencer) (*Evm_node.endpoint observer*)
+          ()
+      in
+      unit
+      (* )
+         observers *)
     else return ()
   in
   let* () =
     if is_running_threshold_encryption then
-      Lwt_list.iter_s
-        (fun (_observer, _bundler) ->
-          let* _ =
-            Eth_cli.transaction_send
-              ~source_private_key:Eth_account.bootstrap_accounts.(1).private_key
-              ~to_public_key:(Dsn_node.bundler_address @@ Option.get @@ bundler2)
-              ~value:(Wei.of_tez (Tez.of_int 1))
-              ~gas_limit:(Z.of_string_base 10 "30000000")
-              ~endpoint:(Evm_node.endpoint sequencer)
-                (*Evm_node.endpoint observer*)
-              ()
-          in
-          unit)
-        observers
+      (* Lwt_list.iter_s
+         (fun (_observer, _bundler) -> *)
+      let* _ =
+        Eth_cli.transaction_send
+          ~source_private_key:Eth_account.bootstrap_accounts.(1).private_key
+          ~to_public_key:(Dsn_node.bundler_address @@ Option.get @@ bundler2)
+          ~value:(Wei.of_tez (Tez.of_int 1))
+          ~gas_limit:(Z.of_string_base 10 "30000000")
+          ~endpoint:(Evm_node.endpoint sequencer) (*Evm_node.endpoint observer*)
+          ()
+      in
+      unit
+      (* )
+         observers *)
     else return ()
   in
 
