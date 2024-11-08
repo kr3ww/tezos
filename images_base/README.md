@@ -69,3 +69,5 @@ https://gitlab.com/tezos/tezos/container_registry
 - clean-up top-level [.gitlab-ci.yml]: cf. diff in branch and commit linked below:
 	https://gitlab.com/tezos/tezos/-/commits/set-container-scanning-config-1?ref_type=heads
 	https://gitlab.com/tezos/tezos/-/commit/ee4e262c35c340d59554eda93da139ddc15e4667
+- try dummy job for external variable
+-
