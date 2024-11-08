@@ -21,6 +21,7 @@ let () = Tezos_ci.Cli.init ()
 let default = default ~interruptible:true ()
 
 (* Top-level [variables:] *)
+(* BB: may need to add some variables here when properly integrated in CIAO *)
 let variables : variables =
   [
     (* /!\ [GCP_PUBLIC_REGISTRY] contains the name of the PUBLIC
