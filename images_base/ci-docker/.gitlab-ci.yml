@@ -13,7 +13,7 @@ stages:
 variables:
   HADOLINT_VERSION: 2.10.0 # TODO update to 2.12.0 released on 2022-11-09
   BINFMT_VERSION: 6.2.0-26
-  IMAGE_NAME: "ci-docker:${CI_COMMIT_REF_SLUG}" # TODO should be ci/base after more integration work is done
+  IMAGE_NAME: "ci-docker" # TODO should be ci/base after more integration work is done
   GCP_ARTIFACT_REGISTRY_IMAGE: "${GCP_REGISTRY}/${CI_PROJECT_PATH}/${IMAGE_NAME}"
   CONTAINER_NAME: "registry.gitlab.com/${CI_PROJECT_PATH}/${CI_PROJECT_NAME}/${IMAGE_NAME}"
   # Version of the docker to use, docker daemon and client must have the same
