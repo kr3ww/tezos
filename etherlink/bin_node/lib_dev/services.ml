@@ -212,10 +212,14 @@ let block_transaction_count block =
   | TxHash l -> List.length l
   | TxFull l -> List.length l
 
+type 'kind sub_stream = {
+  kind : Ethereum_types.Subscription.kind;
+  stream : 'kind Lwt_stream.t;
+  stopper : Lwt_watcher.stopper;
+}
+
 let subscriptions :
-    ( Ethereum_types.Subscription.id,
-      Ethereum_types.Subscription.kind )
-    Stdlib.Hashtbl.t =
+    (Ethereum_types.Subscription.id, 'kind sub_stream) Stdlib.Hashtbl.t =
   (* 10 seems like a reasonable since there is only four types
      of subscription *)
   Stdlib.Hashtbl.create 10
@@ -240,8 +244,13 @@ let generate_id () =
 
 let eth_subscribe ~kind =
   let id = make_id ~id:(generate_id ()) in
-  Stdlib.Hashtbl.add subscriptions id kind ;
-  (* TODO: Start sending data based on kind to the websocket. *)
+  let stream, stopper =
+    match kind with
+    | Ethereum_types.Subscription.NewHeads ->
+        Lwt_watcher.create_stream Evm_context.head_watcher
+    | _ -> Stdlib.failwith "TODO_implement_all_kinds"
+  in
+  Stdlib.Hashtbl.add subscriptions id {kind; stream; stopper} ;
   id
 
 let eth_unsubscribe ~id =
