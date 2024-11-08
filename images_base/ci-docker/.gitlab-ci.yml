@@ -48,6 +48,8 @@ container_scanning:
     - docker:${DOCKER_VERSION}-dind
   before_script:
     - ./images_base/ci-docker/scripts/tag.sh
+    - echo "${DOCKER_IMAGE_TAG}"
+    - echo "${GCP_ARTIFACT_REGISTRY_IMAGE}"
     # - ./scripts/docker_registry_auth.sh
   variables:
     GIT_STRATEGY: fetch
