@@ -1161,4 +1161,13 @@ module Subscription = struct
   let id_to_string (Id a) = hex_to_string a
 
   let id_encoding = Data_encoding.(conv id_to_string id_of_string string)
+
+  type head = {subscription : id; result : block}
+
+  let head_encoding =
+    let open Data_encoding in
+    conv
+      (fun {subscription; result} -> (subscription, result))
+      (fun (subscription, result) -> {subscription; result})
+      (obj2 (req "subscription" id_encoding) (req "result" block_encoding))
 end

@@ -322,4 +322,8 @@ module Subscription : sig
   type id = Id of hex [@@ocaml.unboxed]
 
   val id_encoding : id Data_encoding.t
+
+  type head = {subscription : id; result : block}
+
+  val head_encoding : head Data_encoding.t
 end
