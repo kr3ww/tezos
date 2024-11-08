@@ -45,6 +45,7 @@ depends: [
   "dmap"
   "dune-configurator"
   "eio" { >= "5.8.0" }
+  "eio_main" { >= "1.1" }
   "eqaf"
   "ezgzip"
   "ezjsonm" { >= "1.3.0" }

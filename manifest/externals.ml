@@ -164,6 +164,8 @@ let lwt_watcher = external_lib "lwt-watcher" V.(exactly "0.2")
 
 let eio = external_lib "eio" V.(at_least "5.8.0")
 
+let eio_main = external_lib "eio_main" V.(at_least "1.1")
+
 let lwt_eio = external_lib "lwt_eio" V.(at_least "0.5.1")
 
 let magic_mime = external_lib "magic-mime" V.(at_least "1.3.1")
