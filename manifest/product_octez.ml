@@ -7870,6 +7870,12 @@ let tezt_tx_kernel =
     ~release_status:Unreleased
 
 module Layer1 = struct
+  let path = "src/layer1/"
+
+  let public_exe ~path:p = public_exe ~path:(path ^ p)
+
+  let public_exes ~path:p = public_exes ~path:(path ^ p)
+
   let _octez_node =
     let protocol_deps =
       let deps_for_protocol protocol =
@@ -7901,7 +7907,7 @@ module Layer1 = struct
     let (PPX {preprocess; preprocessor_deps}) = Base.ppx_profiler in
     public_exe
       "octez-node"
-      ~path:"src/bin_node"
+      ~path:"bin_node"
       ~internal_name:"main"
       ~synopsis:"Tezos: `octez-node` binary"
       ~release_status:Released
@@ -7953,7 +7959,7 @@ module Layer1 = struct
   let _octez_agnostic_baker =
     public_exe
       "octez-agnostic-baker"
-      ~path:"src/bin_agnostic_baker"
+      ~path:"bin_agnostic_baker"
       ~internal_name:"main_agnostic_baker"
       ~synopsis:"Tezos: `octez-agnostic-baker` binary for baking"
       ~release_status:Unreleased
@@ -8008,7 +8014,7 @@ module Layer1 = struct
     in
     public_exes
       ["octez-client"; "octez-admin-client"]
-      ~path:"src/bin_client"
+      ~path:"bin_client"
       ~internal_names:["main_client"; "main_admin"]
       ~opam:"octez-client"
       ~synopsis:"Tezos: `octez-client` binary"
@@ -8061,7 +8067,7 @@ module Layer1 = struct
   let _octez_snoop =
     public_exe
       "octez-snoop"
-      ~path:"src/bin_snoop"
+      ~path:"bin_snoop"
       ~internal_name:"main_snoop"
       ~synopsis:"Tezos: `octez-snoop` binary"
       ~with_macos_security_framework:true
@@ -8094,7 +8100,7 @@ module Layer1 = struct
   let _octez_codec =
     public_exe
       "octez-codec"
-      ~path:"src/bin_codec"
+      ~path:"bin_codec"
       ~internal_name:"codec"
       ~synopsis:"Tezos: `octez-codec` binary to encode and decode values"
       ~release_status:Released
@@ -8131,7 +8137,7 @@ module Layer1 = struct
   let _octez_signer =
     public_exe
       "octez-signer"
-      ~path:"src/bin_signer"
+      ~path:"bin_signer"
       ~internal_name:"main_signer"
       ~synopsis:"Tezos: `octez-signer` binary"
       ~release_status:Released
