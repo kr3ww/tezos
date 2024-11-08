@@ -263,8 +263,12 @@ fn compute<Host: Runtime<false>>(
         };
         is_first_transaction = false;
     }
+    let included_delayed_transactions = block_in_progress.delayed_txs.clone();
+    let _ = block_in_progress
+        .finalize_and_store(host, block_constants)
+        .context("Failed to finalize the block in progress")?;
     Ok(BlockComputationResult::Finished {
-        included_delayed_transactions: block_in_progress.delayed_txs.clone(),
+        included_delayed_transactions,
     })
 }
 
@@ -330,7 +334,6 @@ fn compute_bip<Host: Runtime<false>>(
     host: &mut Host,
     outbox_queue: &OutboxQueue<'_, false, impl Path<false>>,
     mut block_in_progress: BlockInProgress,
-    block_info: &mut BlockInfo,
     precompiles: &PrecompileBTreeMap<Host>,
     evm_account_storage: &mut EthereumAccountStorage,
     tick_counter: &mut TickCounter,
@@ -379,14 +382,6 @@ fn compute_bip<Host: Runtime<false>>(
             crate::gas_price::register_block(host, &block_in_progress)?;
             *tick_counter =
                 TickCounter::finalize(block_in_progress.estimated_ticks_in_run);
-            let new_block = block_in_progress
-                .finalize_and_store(host, &constants)
-                .context("Failed to finalize the block in progress")?;
-            block_info.current_block_number = new_block.number + 1;
-            block_info.previous_block_hash = new_block.hash;
-            block_info.previous_receipts_root = new_block.receipts_root;
-            block_info.previous_transactions_root = new_block.transactions_root;
-
             *first_block_of_reboot = false;
         }
     }
@@ -496,10 +491,6 @@ pub fn produce<Host: Runtime<true>>(
         crate::retrieve_minimum_base_fee_per_gas(&mut relative_host)?;
     let da_fee_per_byte = crate::retrieve_da_fee(&mut relative_host)?;
 
-    let mut block_info = match block_storage::read_current(&mut relative_host) {
-        Ok(block) => block.into(),
-        Err(_) => init_block_info(relative_host.host),
-    };
     let mut evm_account_storage =
         init_account_storage().context("Failed to initialize EVM account storage")?;
 
@@ -516,15 +507,14 @@ pub fn produce<Host: Runtime<true>>(
         precompiles::precompile_set::<SafeStorage<&mut Host>>(config.enable_fa_bridge);
 
     // Check if there's a BIP in storage to resume its execution
-    match storage::read_block_in_progress(&safe_host)? {
-        None => (),
+    let block_info = match storage::read_block_in_progress(&safe_host)? {
+        None => init_block_info(safe_host.host),
         Some(block_in_progress) => {
             let processed_blueprint = block_in_progress.number;
             match compute_bip(
                 &mut safe_host,
                 &outbox_queue,
                 block_in_progress,
-                &mut block_info,
                 &precompiles,
                 &mut evm_account_storage,
                 &mut tick_counter,
@@ -568,7 +558,7 @@ pub fn produce<Host: Runtime<true>>(
                 }
             }
         }
-    }
+    };
 
     // Using `safe_host.host` allows to escape from the failsafe storage, which is necessary
     // because the sequencer pool address is located outside of `/evm/world_state`.
@@ -605,7 +595,6 @@ pub fn produce<Host: Runtime<true>>(
             &mut safe_host,
             &outbox_queue,
             *block_in_progress,
-            &mut block_info,
             &precompiles,
             &mut evm_account_storage,
             &mut tick_counter,
