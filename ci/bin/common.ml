@@ -86,10 +86,11 @@ module Images_external = struct
      - [DOCKER_VERSION]
      For more info, see {{:https://docs.gitlab.com/ee/ci/docker/using_docker_build.html#use-docker-socket-binding}} here.
 
-     This image is defined in {{:https://gitlab.com/tezos/docker-images/ci-docker}tezos/docker-images/ci-docker}. *)
+     This image is defined in [images_base/ci-docker]. It is not strictly an external image. But we keep it defined as it is as a temporary shortcut. *)
   let docker =
     Image.mk_external
-      ~image_path:"${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0"
+      ~image_path:
+        "${GCP_REGISTRY}/tezos/tezos/ci-docker:branch-ci-docker-latest-release"
 
   (* Image used in initial pipeline job that sends to Datadog useful
      info for CI visibility.

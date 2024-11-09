@@ -9,7 +9,7 @@ stages:
 - publish_release_gitlab
 
 oc.docker:ci:amd64:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
+  image: ${GCP_REGISTRY}/tezos/tezos/ci-docker:branch-ci-docker-latest-release
   stage: images
   tags:
   - gcp
@@ -29,7 +29,7 @@ oc.docker:ci:amd64:
       dotenv: ci_image_tag.env
 
 oc.docker:ci:arm64:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
+  image: ${GCP_REGISTRY}/tezos/tezos/ci-docker:branch-ci-docker-latest-release
   stage: images
   tags:
   - gcp_arm64
@@ -140,7 +140,7 @@ oc.build:static-x86_64-linux-binaries:
     - octez-binaries/$ARCH/*
 
 oc.docker:amd64:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
+  image: ${GCP_REGISTRY}/tezos/tezos/ci-docker:branch-ci-docker-latest-release
   stage: build
   tags:
   - gcp
@@ -161,7 +161,7 @@ oc.docker:amd64:
     EXECUTABLE_FILES: script-inputs/octez-evm-node-executable
 
 oc.docker:arm64:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
+  image: ${GCP_REGISTRY}/tezos/tezos/ci-docker:branch-ci-docker-latest-release
   stage: build
   tags:
   - gcp_arm64
@@ -182,7 +182,7 @@ oc.docker:arm64:
     EXECUTABLE_FILES: script-inputs/octez-evm-node-executable
 
 docker:merge_manifests:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
+  image: ${GCP_REGISTRY}/tezos/tezos/ci-docker:branch-ci-docker-latest-release
   stage: prepare_release
   tags:
   - gcp

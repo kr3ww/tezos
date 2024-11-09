@@ -10,7 +10,7 @@ stages:
 - publish_package_gitlab
 
 oc.docker:ci:amd64:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
+  image: ${GCP_REGISTRY}/tezos/tezos/ci-docker:branch-ci-docker-latest-release
   stage: images
   tags:
   - gcp
@@ -30,7 +30,7 @@ oc.docker:ci:amd64:
       dotenv: ci_image_tag.env
 
 oc.docker:ci:arm64:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
+  image: ${GCP_REGISTRY}/tezos/tezos/ci-docker:branch-ci-docker-latest-release
   stage: images
   tags:
   - gcp_arm64
@@ -143,7 +143,7 @@ oc.build:static-arm64-linux-binaries:
     - octez-binaries/$ARCH/*
 
 oc.docker:amd64:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
+  image: ${GCP_REGISTRY}/tezos/tezos/ci-docker:branch-ci-docker-latest-release
   stage: build
   tags:
   - gcp
@@ -166,7 +166,7 @@ oc.docker:amd64:
     EXECUTABLE_FILES: script-inputs/released-executables script-inputs/experimental-executables
 
 oc.docker:arm64:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
+  image: ${GCP_REGISTRY}/tezos/tezos/ci-docker:branch-ci-docker-latest-release
   stage: build
   tags:
   - gcp_arm64
@@ -239,7 +239,7 @@ oc.build:rpm:amd64:
       - rockylinux:9.3
 
 docker:merge_manifests:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
+  image: ${GCP_REGISTRY}/tezos/tezos/ci-docker:branch-ci-docker-latest-release
   stage: prepare_release
   tags:
   - gcp
@@ -285,7 +285,7 @@ gitlab:publish:
   - ${CI_PROJECT_DIR}/scripts/ci/create_gitlab_package.sh
 
 oc.docker-build-debian-dependencies:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
+  image: ${GCP_REGISTRY}/tezos/tezos/ci-docker:branch-ci-docker-latest-release
   stage: images
   tags:
   - $TAGS
@@ -509,7 +509,7 @@ apt_repo_debian:
     PREFIX: next
 
 oc.docker-build-ubuntu-dependencies:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
+  image: ${GCP_REGISTRY}/tezos/tezos/ci-docker:branch-ci-docker-latest-release
   stage: images
   tags:
   - $TAGS

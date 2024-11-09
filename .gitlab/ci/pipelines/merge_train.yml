@@ -13,7 +13,7 @@ stages:
 - manual
 
 oc.docker:ci:amd64:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
+  image: ${GCP_REGISTRY}/tezos/tezos/ci-docker:branch-ci-docker-latest-release
   stage: images
   tags:
   - gcp
@@ -33,7 +33,7 @@ oc.docker:ci:amd64:
       dotenv: ci_image_tag.env
 
 oc.docker:client-libs-dependencies:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
+  image: ${GCP_REGISTRY}/tezos/tezos/ci-docker:branch-ci-docker-latest-release
   stage: images
   tags:
   - gcp
@@ -52,7 +52,7 @@ oc.docker:client-libs-dependencies:
       dotenv: client_libs_dependencies_image_tag.env
 
 oc.docker:jsonnet:amd64:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
+  image: ${GCP_REGISTRY}/tezos/tezos/ci-docker:branch-ci-docker-latest-release
   stage: images
   tags:
   - gcp
@@ -72,7 +72,7 @@ oc.docker:jsonnet:amd64:
       dotenv: jsonnet_image_tag.env
 
 oc.docker:rust-toolchain:amd64:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
+  image: ${GCP_REGISTRY}/tezos/tezos/ci-docker:branch-ci-docker-latest-release
   stage: images
   tags:
   - gcp
@@ -91,7 +91,7 @@ oc.docker:rust-toolchain:amd64:
       dotenv: rust_toolchain_image_tag.env
 
 oc.docker:ci:arm64:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
+  image: ${GCP_REGISTRY}/tezos/tezos/ci-docker:branch-ci-docker-latest-release
   stage: images
   tags:
   - gcp_arm64
@@ -4633,7 +4633,7 @@ documentation:linkcheck:
   - make -C docs linkcheck
 
 oc.docker:amd64:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
+  image: ${GCP_REGISTRY}/tezos/tezos/ci-docker:branch-ci-docker-latest-release
   stage: manual
   tags:
   - gcp
@@ -4661,7 +4661,7 @@ oc.docker:amd64:
     EXECUTABLE_FILES: script-inputs/released-executables script-inputs/experimental-executables
 
 oc.docker:arm64:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
+  image: ${GCP_REGISTRY}/tezos/tezos/ci-docker:branch-ci-docker-latest-release
   stage: manual
   tags:
   - gcp_arm64
@@ -4767,7 +4767,7 @@ oc.build:homebrew:
     CARGO_NET_OFFLINE: "false"
 
 oc.script.docker_verify_image_arm64:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
+  image: ${GCP_REGISTRY}/tezos/tezos/ci-docker:branch-ci-docker-latest-release
   stage: manual
   tags:
   - gcp
@@ -4789,7 +4789,7 @@ oc.script.docker_verify_image_arm64:
     IMAGE_ARCH_PREFIX: arm64_
 
 oc.script.docker_verify_image_amd64:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
+  image: ${GCP_REGISTRY}/tezos/tezos/ci-docker:branch-ci-docker-latest-release
   stage: manual
   tags:
   - gcp
