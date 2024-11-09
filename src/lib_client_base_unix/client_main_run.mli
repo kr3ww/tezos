@@ -87,6 +87,7 @@ end
 val register_default_signer :
   ?other_registrations:((module Client_config.Remote_params) -> unit) ->
   ?logger:RPC_client_unix.logger ->
+  ?rpc_ctx:#Tezos_rpc.Context.simple ->
   Client_context.io_wallet ->
   unit
 

@@ -83,7 +83,56 @@ module type M = sig
   val logger : RPC_client_unix.logger option
 end
 
-let register_default_signer ?other_registrations ?logger
+let artificial_delay =
+  lazy
+    (let v = Sys.getenv_opt "SIGN_DELAY" in
+     Option.bind v (fun s ->
+         match float_of_string_opt s with
+         | None ->
+             Format.eprintf
+               "Error while parsing signature artifical delay '%s': ignoring.@."
+               s ;
+             None
+         | Some d -> Some d))
+
+let sample_time ~f ~metric_updater =
+  let open Lwt_result_syntax in
+  let before = Time.System.now () in
+  let* res = f () in
+  let after = Time.System.now () in
+  let* () =
+    Ptime.diff after before |> Ptime.Span.to_float_s |> metric_updater
+  in
+  return res
+
+let wrap_signer_with_delay_and_metrics ctxt (module S : Client_keys.SIGNER) :
+    (module Client_keys.SIGNER) =
+  (module struct
+    include S
+
+    let sign ?watermark sk_uri b =
+      let open Lwt_result_syntax in
+      let* sign_result = S.sign ?watermark sk_uri b in
+      let*! () =
+        match Lazy.force artificial_delay with
+        | None -> Lwt.return_unit
+        | Some delay -> Lwt_unix.sleep delay
+      in
+      return sign_result
+
+    let sign =
+      match ctxt with
+      | None -> S.sign
+      | Some ctxt ->
+          fun ?watermark sk_uri b ->
+            sample_time
+              ~f:(fun () -> sign ?watermark sk_uri b)
+              ~metric_updater:
+                (let open Tezos_shell_services.Signer_metrics_services in
+                 update_duration ctxt ())
+  end)
+
+let register_default_signer ?other_registrations ?logger ?rpc_ctx
     (cctxt : Client_context.io_wallet) =
   let module Remote_params = struct
     let authenticate pkhs payload =
@@ -120,18 +169,23 @@ let register_default_signer ?other_registrations ?logger
   in
   let module Socket = Tezos_signer_backends_unix.Socket.Make (Remote_params) in
   Client_keys.register_signer
-    (module Tezos_signer_backends.Encrypted.Make (struct
-      let scheme = Tezos_signer_backends.Encrypted.scheme
+    (wrap_signer_with_delay_and_metrics
+       rpc_ctx
+       (module Tezos_signer_backends.Encrypted.Make (struct
+         let scheme = Tezos_signer_backends.Encrypted.scheme
 
-      let cctxt = cctxt
-    end)) ;
+         let cctxt = cctxt
+       end))) ;
   Client_keys.register_signer
     (module Tezos_signer_backends.Encrypted.Make (struct
       let scheme = Tezos_signer_backends.Encrypted.aggregate_scheme
 
       let cctxt = cctxt
     end)) ;
-  Client_keys.register_signer (module Tezos_signer_backends.Unencrypted) ;
+  Client_keys.register_signer
+    (wrap_signer_with_delay_and_metrics
+       rpc_ctx
+       (module Tezos_signer_backends.Unencrypted)) ;
   Client_keys.register_signer
     (module struct
       include Tezos_signer_backends.Unencrypted
@@ -139,7 +193,9 @@ let register_default_signer ?other_registrations ?logger
       let scheme = Tezos_signer_backends.Unencrypted.aggregate_scheme
     end) ;
   Client_keys.register_signer
-    (module Tezos_signer_backends_unix.Ledger.Signer_implementation) ;
+    (wrap_signer_with_delay_and_metrics
+       rpc_ctx
+       (module Tezos_signer_backends_unix.Ledger.Signer_implementation)) ;
   Client_keys.register_signer (module Socket.Unix) ;
   Client_keys.register_signer (module Socket.Tcp) ;
   Client_keys.register_signer (module Http) ;
@@ -164,7 +220,13 @@ let register_signer (module C : M) (cctxt : Client_context.io_wallet)
         | Some r -> Some (r parsed_config_file)
         | None -> None)
   in
-  register_default_signer ?other_registrations ~logger cctxt
+  let rpc_ctx =
+    (new Tezos_rpc_http_client_unix.RPC_client_unix.http_ctxt
+       rpc_config
+       (Media_type.Command_line.of_command_line rpc_config.media_type)
+      :> Tezos_rpc.Context.simple)
+  in
+  register_default_signer ?other_registrations ~logger ~rpc_ctx cctxt
 
 (** Warn the user if there are duplicate URIs in the sources (may or may
     not be a misconfiguration). *)
