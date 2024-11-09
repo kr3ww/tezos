@@ -39,8 +39,6 @@ variables:
 #   script:
 #     - ./images_base/ci-docker/scripts/build.sh
 
-include:
-  - template: Security/Container-Scanning.gitlab-ci.yml
 
 container_scanning:
   stage: test
@@ -66,3 +64,6 @@ container_scanning:
     paths:
     - gl-container-scanning-report.json
     expire_in: 1 week
+
+include:
+  - template: Security/Container-Scanning.gitlab-ci.yml
