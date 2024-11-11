@@ -1,8 +1,6 @@
-use std::{str::FromStr, time::Duration};
-
 use dsn_core::types::Proposal;
 use dsn_types::{attested_blueprint::AttestedBlueprint, signature::Signature};
-use ethers::types::H160;
+
 use libsecp256k1::SecretKey;
 use rlp::{DecoderError, Rlp};
 use sha3::{Digest, Keccak256};
@@ -11,7 +9,6 @@ use threshold_encryption::{
     decryption_share::DecryptionShare, encrypted_payload::EncryptedPayload,
     key_shares::SecretKeyShare,
 };
-use tokio::time::sleep;
 
 pub struct MockKeyholder {
     pub authority: u8,
@@ -27,27 +24,21 @@ impl MockKeyholder {
         let mut decryption_shares = vec![];
         for tx in &proposal.transactions {
             if let Ok(transaction) = EthereumTransactionCommon::try_from(tx.0.as_slice()) {
-                let from = transaction.to.unwrap();
-                /*if !from.eq(&H160::from_str("0x93a831bb4d09873b2dc49eccfe74dd63b16ddd7c").unwrap())
-                {
-                    println!("not to bundler");
-                    return None;
-                }*/
+                let _from = transaction.to.unwrap();
+
                 if transaction.data.is_empty() {
                     println!("empty tx data for tx {:?}", transaction);
                     return None;
                 }
                 let rlp = Rlp::new(&transaction.data);
-                // println!("tx data = {:?}\n", transaction.data);
+
                 let encrypted_payload_result: Result<EncryptedPayload, DecoderError> = rlp.as_val();
                 if let Ok(encrypted_payload) = encrypted_payload_result {
-                    // println!("tx data parsed correctly!!!!!!\n");
                     let uhw_result = encrypted_payload.ciphertext.verify_decode();
                     if let Ok(uhw) = uhw_result {
                         let decryption_share =
                             DecryptionShare::create(&uhw, &self.secret_key_share);
                         decryption_shares.push(decryption_share);
-                        // println!("decryption share produced correctly!!!!!!\n");
                     } else {
                         println!("DecryptionShare::create");
                         return None;
@@ -64,7 +55,6 @@ impl MockKeyholder {
         let mut content_to_sign: Vec<u8> = vec![];
         content_to_sign.extend_from_slice(&proposal.current_blueprint_number.to_le_bytes());
 
-        // println!("computed DSHs {:?}", decryption_shares);
         // TODO: compute and sign tx_ordering
         let decryption_shares_bytes: Vec<u8> = decryption_shares
             .clone()
