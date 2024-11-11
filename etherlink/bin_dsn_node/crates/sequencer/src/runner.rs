@@ -3,8 +3,9 @@
 // SPDX-License-Identifier: MITxw
 
 use std::ops::Mul;
-use std::{collections::BTreeMap, sync::Arc};
+use std::sync::Arc;
 
+<<<<<<< HEAD
 use blstrs::{G1Affine, G2Affine, G2Projective};
 use dsn_core::types::{DelayedTransactionHash, Proposal};
 use dsn_types::{
@@ -12,8 +13,14 @@ use dsn_types::{
     signature::{public_key_to_h160, Signature},
 };
 use ethers::{types::H160, utils::hex};
+=======
+use blstrs::{G1Affine, G2Affine};
+use dsn_core::types::{Preblock, Proposal};
+use dsn_types::attested_blueprint::AttestedBlueprint;
+use ethers::utils::hex;
+>>>>>>> 692ea10749 (cleanup dsn sidecar)
 use group::prime::PrimeCurveAffine;
-use libsecp256k1::{curve::Scalar, SecretKey};
+use libsecp256k1::SecretKey;
 use sha3::{Digest, Keccak256};
 use tezos_ethereum::{rlp_helpers::FromRlpBytes, tx_common::EthereumTransactionCommon};
 use threshold_encryption::{
@@ -26,7 +33,7 @@ use tokio::{
     sync::{broadcast, mpsc},
     time::Instant,
 };
-use tracing::{debug, error, info, warn};
+use tracing::{error, info, warn};
 
 use crate::{
     config::SequencerConfig, error::SequencerError, mock_keyholder_network::MockKeyholder,
@@ -61,7 +68,7 @@ pub async fn verify_attested_blueprint(
     signed_content.extend_from_slice(decryption_shares_bytes.as_slice());
     let digest: [u8; 32] = Keccak256::digest(signed_content).into();
     let public_key_result = attested_blueprint.signature.recover_pubkey(&digest);
-    if let Ok(public_key) = public_key_result {
+    if let Ok(_public_key) = public_key_result {
         // if let Some(public_keyshare) = keyholder_keyshare_map.get(&public_key_to_h160(&public_key))
         // {
         let mut dsh_list: Vec<DSH> = vec![];
@@ -77,28 +84,20 @@ pub async fn verify_attested_blueprint(
                         {
                             dsh_list.push(dsh);
                         } else {
-                            println!("NOOOOOOO 0");
                             return vec![];
                         }
                     } else {
-                        println!("NOOOOOOO 1");
                         return vec![];
                     }
                 } else {
-                    println!("NOOOOOOO 2");
                     return vec![];
                 }
             } else {
-                println!("NOOOOOOO 3");
                 return vec![];
             }
         }
         dsh_list
-        // } else {
-        //     vec![]
-        // }
     } else {
-        println!("NOOOOOOO 4");
         vec![]
     }
 }
@@ -107,7 +106,7 @@ pub struct SequencerRunner {
     rx_proposal: mpsc::Receiver<Proposal>,
     tx_blueprints: broadcast::Sender<Preblock>,
     rx_shutdown: broadcast::Receiver<()>,
-    config: SequencerConfig,
+    _config: SequencerConfig,
 }
 
 impl SequencerRunner {
@@ -115,13 +114,13 @@ impl SequencerRunner {
         rx_proposal: mpsc::Receiver<Proposal>,
         tx_blueprints: broadcast::Sender<Preblock>,
         rx_shutdown: broadcast::Receiver<()>,
-        config: SequencerConfig,
+        _config: SequencerConfig,
     ) -> Self {
         Self {
             rx_proposal,
             tx_blueprints,
             rx_shutdown,
-            config,
+            _config,
         }
     }
 
@@ -289,7 +288,6 @@ impl SequencerRunner {
                 println!("Time spent for crypto: {:?}", *time_for_crypto);
 
                 let duration = Duration::checked_sub (Duration::from_millis(150),time_elapsed).unwrap_or_default()+*time_for_crypto.lock().await;
-                // println!("Sleep Duration: {:?}", duration);
                 tokio::time::sleep(duration).await;
                 // tokio::time::sleep( Duration::checked_sub  (Duration::from_millis(150),time_elapsed).unwrap_or_default()+*time_for_crypto.lock().await).await;
                 let time_elapsed = Instant::now() - now;

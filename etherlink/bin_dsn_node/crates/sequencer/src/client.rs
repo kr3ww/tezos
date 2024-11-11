@@ -26,7 +26,6 @@ impl SequencerClient {
     }
 
     pub async fn submit_proposal(&self, proposal: Proposal) -> Result<(), SequencerError> {
-        // println!("Submit proposal: {:?}", proposal.current_blueprint_number);
         self.tx_proposals
             .send(proposal.clone())
             .await
@@ -35,9 +34,6 @@ impl SequencerClient {
 
     pub async fn blueprint_streams(&self) -> broadcast::Receiver<Preblock> {
         let resp = self.rx_blueprints.resubscribe();
-        // if let Ok(preblock) = resp.recv().await {
-        //     println!("Recv proposal: {:?}", preblock.0.current_blueprint_number);
-        // }
         resp
     }
 }
