@@ -319,19 +319,14 @@ end
 
 let test_etherlink_sandbox =
   let tbb = Cli.(get_float ~default:6. "tbb") in
-  register_test
+  register_all
     ~tags:["evm"; "sandbox"]
     ~title:"Etherlink sandbox for free"
     ~time_between_blocks:(Time_between_blocks tbb)
-    ~kernel:Latest
-    ~threshold_encryption:false
     ~max_blueprints_ahead:10_000
   @@ fun {sc_rollup_node; client; sequencer; observer; _} _protocol ->
-  let* _ = run_new_rpc_endpoint (*~rpc_port:8546*) sequencer in
+  let* _ = run_new_rpc_endpoint sequencer in
 
-  (*let* _ = run_new_rpc_endpoint ~rpc_port:8547 sequencer in
-    let* _ = run_new_rpc_endpoint ~rpc_port:8548 sequencer in
-    let* _ = run_new_rpc_endpoint ~rpc_port:8549 sequencer in*)
   Log.info "Sequencer RPC endpoint: %s" Evm_node.(endpoint sequencer) ;
   Log.info "Observer RPC endpoint: %s" Evm_node.(endpoint observer) ;
 
@@ -358,7 +353,6 @@ let test_etherlink_sandbox =
     return (observer_node, bundler)
   in
 
-  (* let* observers = Lwt.all (List.init 1 (fun _ -> make_observer ())) in *)
   let* bundler_observer, bundler = make_observer ~enable_batch_mode:true () in
   Log.info
     "Bundler Observer RPC endpoint: %s"
@@ -372,13 +366,6 @@ let test_etherlink_sandbox =
   let* () = Lwt_io.printf "spawned observers@." in
   let* () = Lwt_unix.sleep 10. in
 
-  (*let* () =
-      Lwt.join
-        (List.map
-           (fun n -> Evm_node.wait_for_blueprint_applied n 2)
-           (sequencer_node :: List.map fst observers))
-    in*)
-
   (* fund bundlers *)
   let is_running_threshold_encryption =
     match Evm_node.mode sequencer with
@@ -388,38 +375,30 @@ let test_etherlink_sandbox =
 
   let* () =
     if is_running_threshold_encryption then
-      (* Lwt_list.iter_s
-         (fun (_observer, _bundler) -> *)
       let* _ =
         Eth_cli.transaction_send
           ~source_private_key:Eth_account.bootstrap_accounts.(2).private_key
           ~to_public_key:(Dsn_node.bundler_address @@ Option.get @@ bundler)
           ~value:(Wei.of_tez (Tez.of_int 1))
           ~gas_limit:(Z.of_string_base 10 "30000000")
-          ~endpoint:(Evm_node.endpoint sequencer) (*Evm_node.endpoint observer*)
+          ~endpoint:(Evm_node.endpoint sequencer)
           ()
       in
       unit
-      (* )
-         observers *)
     else return ()
   in
   let* () =
     if is_running_threshold_encryption then
-      (* Lwt_list.iter_s
-         (fun (_observer, _bundler) -> *)
       let* _ =
         Eth_cli.transaction_send
           ~source_private_key:Eth_account.bootstrap_accounts.(1).private_key
           ~to_public_key:(Dsn_node.bundler_address @@ Option.get @@ bundler2)
           ~value:(Wei.of_tez (Tez.of_int 1))
           ~gas_limit:(Z.of_string_base 10 "30000000")
-          ~endpoint:(Evm_node.endpoint sequencer) (*Evm_node.endpoint observer*)
+          ~endpoint:(Evm_node.endpoint sequencer)
           ()
       in
       unit
-      (* )
-         observers *)
     else return ()
   in
 
@@ -6972,7 +6951,7 @@ let test_threshold_ecnryption_benchmark =
 
 let protocols = Protocol.all
 
-let () = test_etherlink_sandbox ~__FILE__ ~enable_dal:false [Alpha]
+let () = test_etherlink_sandbox [Alpha]
 
 let () =
   test_remove_sequencer protocols ;
