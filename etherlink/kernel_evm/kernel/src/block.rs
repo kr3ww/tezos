@@ -7,6 +7,7 @@
 
 use crate::apply::{
     apply_transaction, ExecutionInfo, ExecutionResult, Validity, WITHDRAWAL_OUTBOX_QUEUE,
+    WITHDRAWAL_OUTBOX_QUEUE_META,
 };
 use crate::block_storage;
 use crate::blueprint_storage::{
@@ -465,7 +466,11 @@ pub fn produce<Host: Runtime>(
     let at_most_one_block = host.store_has(&AT_MOST_ONE_BLOCK)?.is_some();
 
     let mut safe_host = SafeStorage { host };
-    let outbox_queue = OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX)?;
+    let outbox_queue = OutboxQueue::new(
+        &WITHDRAWAL_OUTBOX_QUEUE,
+        &WITHDRAWAL_OUTBOX_QUEUE_META,
+        u32::MAX,
+    )?;
     let precompiles =
         precompiles::precompile_set::<SafeStorage<&mut Host>>(config.enable_fa_bridge);
 
@@ -1421,7 +1426,12 @@ mod tests {
         // act
         let result = compute(
             &mut host,
-            &OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX).unwrap(),
+            &OutboxQueue::new(
+                &WITHDRAWAL_OUTBOX_QUEUE,
+                &WITHDRAWAL_OUTBOX_QUEUE_META,
+                u32::MAX,
+            )
+            .unwrap(),
             &mut block_in_progress,
             &block_constants,
             &precompiles,
