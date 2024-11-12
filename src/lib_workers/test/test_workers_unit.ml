@@ -254,8 +254,12 @@ let test_push_crashing_request () =
    the state raises an exception *)
 let test_cancel_worker () =
   let open Lwt_result_syntax in
+  Log.info ~color:Log.Color.FG.yellow "Testing canceled worker" ;
+
   let* w = create_queue "canceled_worker" in
+  Log.info ~color:Log.Color.FG.yellow "Testing canceled worker" ;
   let*! () = push_and_assert_history w [Box RqB] in
+  Log.info ~color:Log.Color.FG.yellow "Testing canceled worker" ;
   assert_status w "Running" ;
   let*! () = Worker.shutdown w in
   let state_not_available =
@@ -344,8 +348,10 @@ let tests_buffer =
   ("Buffer handling", [Tztest.tztest "Dropbox/Async" `Quick test_async_dropbox])
 
 let () =
+  Eio_main.run @@ fun env ->
+  Lwt_eio.with_event_loop ~clock:env#clock @@ fun _ ->
+  Lwt_eio.run_lwt @@ fun () ->
   Alcotest_lwt.run
     ~__FILE__
     "Workers"
     [tests_history; tests_status; tests_buffer]
-  |> Lwt_main.run

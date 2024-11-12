@@ -2276,6 +2276,7 @@ let octez_workers =
         octez_base |> open_ ~m:"TzPervasives" |> open_;
         octez_stdlib_unix |> open_;
         eio;
+        eio_main;
         lwt_eio;
       ]
 

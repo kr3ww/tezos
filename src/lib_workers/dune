@@ -9,6 +9,7 @@
   octez-libs.base
   octez-libs.stdlib-unix
   eio
+  eio_main
   lwt_eio)
  (flags
   (:standard)

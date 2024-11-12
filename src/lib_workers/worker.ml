@@ -57,78 +57,84 @@ module NoLwt = struct
     module Bounded = struct
       include Lwt_pipe.Bounded
 
-      type 'a t = 'a Eio.Stream.t
+      type 'a t = {mutable closed : bool; queue : 'a Eio.Stream.t}
 
-      let push t x = Eio.Stream.add t x
+      let push t x = Eio.Stream.add t.queue x
 
       let pop_all_now t =
         let rec pop acc =
-          if Eio.Stream.is_empty t then List.rev acc
-          else pop (Eio.Stream.take t :: acc)
+          if Eio.Stream.is_empty t.queue then List.rev acc
+          else pop (Eio.Stream.take t.queue :: acc)
         in
         pop []
 
       let pop_with_timeout _ (_ : 'a t) : 'a option = None
 
-      let pop t = Eio.Stream.take t
+      let pop t = Eio.Stream.take t.queue
 
       let peek_all_now (_ : 'a t) = assert false
 
-      let length t = Eio.Stream.length t
+      let length t = Eio.Stream.length t.queue
 
-      let close _t = ()
+      let close t = t.closed <- true
 
-      let is_closed _ = false
+      let is_closed s = s.closed
 
-      let create ~max_size ~compute_size:_ () = Eio.Stream.create max_size
+      let create ~max_size ~compute_size:_ () =
+        {closed = false; queue = Eio.Stream.create max_size}
     end
 
     module Unbounded = struct
       include Lwt_pipe.Unbounded
 
-      type 'a t = 'a Eio.Stream.t
+      type 'a t = {mutable closed : bool; queue : 'a Eio.Stream.t}
 
-      let push = Eio.Stream.add
+      let push t elt = Eio.Stream.add t.queue elt
 
       let pop_all_now t =
         let rec pop acc =
-          if Eio.Stream.is_empty t then List.rev acc
-          else pop (Eio.Stream.take t :: acc)
+          if Eio.Stream.is_empty t.queue then List.rev acc
+          else pop (Eio.Stream.take t.queue :: acc)
         in
         pop []
 
-      let pop_with_timeout _ _ = assert false
+      let pop t = Eio.Stream.take t.queue
 
-      let pop t = Eio.Stream.take t
+      let pop_with_timeout _ t = Some (pop t)
 
       let peek_all_now (_ : 'a t) = assert false
 
-      let length t = Eio.Stream.length t
+      let length t = Eio.Stream.length t.queue
 
-      let close _t = ()
+      let close t = t.closed <- true
 
-      let is_closed _ = false
+      let is_closed t = t.closed
 
-      let create () = Eio.Stream.create Int.max_int
+      let create () = {closed = false; queue = Eio.Stream.create Int.max_int}
     end
   end
 
   module Lwt_dropbox = struct
     include Lwt_dropbox
 
-    type 'a t = 'a Eio.Stream.t
+    type 'a t = {mutable closed : bool; queue : 'a Eio.Stream.t}
 
-    let peek _t = assert false
+    let peek t =
+      if Eio.Stream.is_empty t.queue then None
+      else
+        let elt = Eio.Stream.take t.queue in
+        Eio.Stream.add t.queue elt ;
+        Some elt
 
-    let put t x = Eio.Stream.add t x
+    let put t x = Eio.Stream.add t.queue x
 
-    let take t = Eio.Stream.take t
+    let take t = Eio.Stream.take t.queue
 
-    let take_with_timeout _ _ = assert false
+    let take_with_timeout _ t = Some (take t)
 
-    let close _t = ()
+    let close t = t.closed <- true
 
-    let create () = Eio.Stream.create 1
+    let create () = {closed = false; queue = Eio.Stream.create 1}
   end
 
   module Lwt_syntax = struct
@@ -157,21 +163,25 @@ module NoLwt = struct
     (* val protect_result : ?canceler:Lwt_canceler.t -> (unit -> 'a Lwt.t) ->
        ('a, exn) result Legacy*)
     let protect_result ?canceler:_ f = try Ok (f ()) with exn -> Error exn
-
-    let cancel_with_exceptions _ = ()
   end
 
   module Lwt_utils = struct
     include Lwt_utils
 
     let worker name ~on_event ~run ~cancel =
-      let on_event name f = Lwt_eio.run_lwt (fun () -> on_event name f) in
+      Legacy.return
+      @@
+      let on_event name f =
+        Printf.eprintf "on_event %s" name ;
+        Lwt_eio.Promise.await_lwt (on_event name f)
+      in
       let stop, stopper = Eio.Promise.create () in
       let fail e =
+        Printf.eprintf "fail %s" (Printexc.to_string e) ;
         on_event
           name
           (`Failed (Printf.sprintf "Exception: %s" (Printexc.to_string e))) ;
-        cancel ()
+        Lwt_eio.Promise.await_lwt (cancel ())
       in
       on_event name `Started ;
       (try run () with e -> fail e) ;
@@ -442,7 +452,7 @@ struct
   and 'kind t = {
     timeout : Time.System.Span.t option;
     parameters : Types.parameters;
-    mutable (* only for init *) worker : unit Lwt.t;
+    mutable (* only for init *) worker : unit Legacy.t;
     mutable (* only for init *) state : Types.state option;
     buffer : 'kind buffer;
     canceler : Lwt_canceler.t;
@@ -713,7 +723,7 @@ struct
     | Running t0 ->
         w.status <- Closing (t0, Time.System.now ()) ;
         close w ;
-        let () = Error_monad.cancel_with_exceptions w.canceler in
+        let* () = cancel_with_exceptions w.canceler in
         w.status <- Closed (t0, Time.System.now (), errs) ;
         let () = Lwt_eio.run_lwt (fun () -> Handlers.on_close w) in
         Nametbl.remove w.table.instances w.name ;
@@ -758,10 +768,10 @@ struct
                     w.current_request <- None ;
                     let status = Worker_types.{pushed; treated; completed} in
                     let*! () = Handlers.on_completion w request res status in
-                    let*! () =
-                      Worker_events.(emit request_no_errors)
-                        (current_request, status)
-                    in
+                    (* let*! () = *)
+                    (*   Worker_events.(emit request_no_errors) *)
+                    (*     (current_request, status) *)
+                    (* in *)
                     return_unit)
             | Some u -> (
                 (* [res] is a result. But the side effect [wakeup]
@@ -780,11 +790,11 @@ struct
                     let status = Worker_types.{pushed; treated; completed} in
                     w.current_request <- None ;
                     let* () = Handlers.on_completion w request res status in
-                    let* () =
-                      Worker_events.(emit request_no_errors)
-                        (current_request, status)
-                    in
 
+                    (* let* () = *)
+                    (*   Worker_events.(emit request_no_errors) *)
+                    (*     (current_request, status) *)
+                    (* in *)
                     Lwt.return (Ok ()))
           in
           match r with
@@ -805,7 +815,7 @@ struct
               match r with
               | Ok () -> loop ()
               | Error errs ->
-                  let* () = Worker_events.(emit crashed) errs in
+                  (* let* () = Worker_events.(emit crashed) errs in *)
                   close handlers w (Some errs)))
     in
     let r =
@@ -814,12 +824,12 @@ struct
     match r with
     | Ok () -> return_unit
     | Error Lwt.Canceled | Error Lwt_pipe.Closed | Error Lwt_dropbox.Closed ->
-        let () =
-          Lwt_eio.run_lwt (fun () -> Worker_events.(emit terminated) ())
-        in
+        (* let () = *)
+        (*   Lwt_eio.run_lwt (fun () -> Worker_events.(emit terminated) ()) *)
+        (* in *)
         close handlers w None
     | Error exn ->
-        let* () = Worker_events.(emit crashed) [Exn exn] in
+        (* let* () = Worker_events.(emit crashed) [Exn exn] in *)
         raise exn
 
   let launch :
@@ -849,7 +859,9 @@ struct
       let id_name =
         if name_s = "" then base_name else Format.asprintf "%s_%d" base_name id
       in
+
       let canceler = Lwt_canceler.create () in
+      Format.eprintf "Launching worker %s\n%!" id_name ;
       let buffer : kind buffer =
         match table.buffer_kind with
         | Queue -> Queue_buffer (Lwt_pipe.Unbounded.create ())
@@ -876,22 +888,29 @@ struct
           status = Launching (Time.System.now ());
         }
       in
+      Format.eprintf "Launching worker %s\n%!" id_name ;
       Nametbl.add table.instances name w ;
+      Format.eprintf "Launching worker %s\n%!" id_name ;
       let open Lwt_result_syntax in
-      let*! () =
+      Format.eprintf "Launching worker %s\n%!" id_name ;
+
+      let () =
+        Lwt_eio.Promise.await_lwt
+        @@
         if id_name = base_name then Worker_events.(emit started) ()
         else Worker_events.(emit started_for) name_s
       in
+      Format.eprintf "Launching worker %s\n%!" id_name ;
       let* state = Handlers.on_launch w name parameters in
       w.status <- Running (Time.System.now ()) ;
       w.state <- Some state ;
+      Format.eprintf "Launching worker %s\n%!" id_name ;
       w.worker <-
-        Lwt_eio.run_eio (fun () ->
-            Lwt_utils.worker
-              full_name
-              ~on_event:Internal_event.Lwt_worker_logger.on_event
-              ~run:(fun () -> worker_loop (module Handlers) w)
-              ~cancel:(fun () -> Error_monad.cancel_with_exceptions w.canceler)) ;
+        Lwt_utils.worker
+          full_name
+          ~on_event:Internal_event.Lwt_worker_logger.on_event
+          ~run:(fun () -> worker_loop (module Handlers) w)
+          ~cancel:(fun () -> cancel_with_exceptions w.canceler) ;
       Legacy.return (return w)
 
   let shutdown w =
@@ -900,8 +919,8 @@ struct
        worker ([w.worker]) resolves only once the ongoing request has resolved
        (if any) and some clean-up operations have completed. *)
     let open Lwt_syntax in
-    let* () = Worker_events.(emit triggering_shutdown) () in
-    let () = Error_monad.cancel_with_exceptions w.canceler in
+    (* let* () = Worker_events.(emit triggering_shutdown) () in *)
+    let* () = cancel_with_exceptions w.canceler in
     w.worker
 
   let state w =
