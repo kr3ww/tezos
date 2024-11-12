@@ -38,5 +38,7 @@ include:
 
 container_scanning:
   stage: start
+  tags:
+  - gcp
   variables:
     CS_IMAGE: registry.gitlab.com/tezos/tezos
