@@ -107,7 +107,10 @@ dummy_job:
   script:
   - echo "This job will never execute"
 
+
+# TODO indent 2 chars on the right for `- template` and `- local`
 include:
+- template: Jobs/Container-Scanning.gitlab-ci.yml
 - local: .gitlab/ci/pipelines/before_merging.yml
   rules:
   - if: $CI_PROJECT_NAMESPACE == "tezos" && $CI_PIPELINE_SOURCE == "merge_request_event"
