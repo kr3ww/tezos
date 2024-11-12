@@ -168,6 +168,20 @@ module type METHOD = sig
   type ('input, 'output) method_ += Method : (input, output) method_
 end
 
+type ('input, 'output) ws_method_ = ..
+
+module type WS_METHOD = sig
+  type input
+
+  val input_encoding : input Data_encoding.t
+
+  type output
+
+  val output_encoding : output Data_encoding.t
+
+  type ('input, 'output) ws_method_ += Websocket : (input, output) ws_method_
+end
+
 let encoding_with_optional_extended_block_param encoding =
   Evm_node_lib_dev_encoding.Helpers.encoding_with_optional_last_param
     encoding
@@ -906,6 +920,20 @@ module Unsubscribe = struct
   let method_ = "eth_unsubscribe"
 
   type ('input, 'output) method_ += Method : (input, output) method_
+end
+
+module WS_Block = struct
+  open Ethereum_types
+
+  type input = unit
+
+  let input_encoding = Data_encoding.unit
+
+  type output = block
+
+  let output_encoding = block_encoding
+
+  type ('input, 'output) ws_method_ += Websocket : (input, output) ws_method_
 end
 
 type map_result =
