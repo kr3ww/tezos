@@ -70,7 +70,7 @@ pub fn read_h256_be_opt<const IS_ABSOLUTE: bool>(
 ) -> Result<Option<H256>, Error> {
     match host.store_read_all(path) {
         Ok(bytes) if bytes.len() == WORD_SIZE => Ok(Some(H256::from_slice(&bytes))),
-        Ok(_) | Err(RuntimeError::PathNotFound(_)) => Ok(None),
+        Ok(_) | Err(RuntimeError::PathNotFound) => Ok(None),
         Err(err) => Err(err.into()),
     }
 }
@@ -123,7 +123,7 @@ pub fn read_u256_le_default<const IS_ABSOLUTE: bool>(
 ) -> Result<U256, Error> {
     match host.store_read_all(path) {
         Ok(bytes) if bytes.len() == WORD_SIZE => Ok(U256::from_little_endian(&bytes)),
-        Ok(_) | Err(RuntimeError::PathNotFound(_)) => Ok(default),
+        Ok(_) | Err(RuntimeError::PathNotFound) => Ok(default),
         Err(err) => Err(err.into()),
     }
 }
@@ -169,7 +169,7 @@ pub fn read_u64_le_default<const IS_ABSOLUTE: bool>(
                 .map_err(|_| Error::Runtime(RuntimeError::DecodingError))?;
             Ok(u64::from_le_bytes(bytes_array))
         }
-        Ok(_) | Err(RuntimeError::PathNotFound(_)) => Ok(default),
+        Ok(_) | Err(RuntimeError::PathNotFound) => Ok(default),
         Err(err) => Err(err.into()),
     }
 }
@@ -192,7 +192,7 @@ pub fn read_u16_le_default<const IS_ABSOLUTE: bool>(
                 .map_err(|_| Error::Runtime(RuntimeError::DecodingError))?;
             Ok(u16::from_le_bytes(bytes_array))
         }
-        Ok(_) | Err(RuntimeError::PathNotFound(_)) => Ok(default),
+        Ok(_) | Err(RuntimeError::PathNotFound) => Ok(default),
         Err(err) => Err(err.into()),
     }
 }
