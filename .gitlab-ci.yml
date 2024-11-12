@@ -183,3 +183,17 @@ include:
   rules:
   - if: $CI_PIPELINE_SOURCE == "schedule" && $TZ_SCHEDULE_KIND == "TEST_RELEASE"
     when: always
+
+
+
+container_scanning:
+  stage: start
+  tags: # didn't work
+  - gcp
+  services: # didn't work
+    - docker:${DOCKER_VERSION}-dind
+  variables:
+    CS_IMAGE: registry.gitlab.com/tezos/tezos
+    GIT_STRATEGY: fetch # didn't work
+  when: always # didn't work
+  dependencies: [] # didn't work
