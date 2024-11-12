@@ -1159,6 +1159,7 @@ name = "dsn-sequencer"
 version = "0.1.0"
 dependencies = [
  "blstrs",
+ "chrono",
  "dsn-core",
  "dsn-rpc",
  "dsn-types",

@@ -25,6 +25,7 @@ libsecp256k1.workspace = true
 ethers.workspace = true
 blstrs.workspace = true
 group.workspace = true
+chrono.workspace = true
 
 # Project
 dsn-core.workspace = true

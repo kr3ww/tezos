@@ -11,13 +11,13 @@ use crate::{error::SequencerError, sequencer_blueprint::SequencerBlueprint};
 #[derive(Debug)]
 pub struct SequencerClient {
     tx_proposals: mpsc::Sender<Proposal>,
-    rx_blueprints: broadcast::Receiver<Preblock>,
+    rx_blueprints: broadcast::Receiver<SequencerBlueprint>,
 }
 
 impl SequencerClient {
     pub fn new(
         tx_proposals: mpsc::Sender<Proposal>,
-        rx_blueprints: broadcast::Receiver<Preblock>,
+        rx_blueprints: broadcast::Receiver<SequencerBlueprint>,
     ) -> Self {
         Self {
             tx_proposals,
@@ -33,8 +33,8 @@ impl SequencerClient {
             .map_err(Into::into)
     }
 
-    pub async fn blueprint_streams(&self) -> broadcast::Receiver<Preblock> {
-        let mut resp = self.rx_blueprints.resubscribe();
+    pub async fn blueprint_streams(&self) -> broadcast::Receiver<SequencerBlueprint> {
+        let resp = self.rx_blueprints.resubscribe();
         // if let Ok(preblock) = resp.recv().await {
         //     println!("Recv proposal: {:?}", preblock.0.current_blueprint_number);
         // }

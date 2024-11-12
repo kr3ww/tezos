@@ -17,7 +17,7 @@ use crate::hex_string::HexString;
 // properly
 
 /// Transaction type: a list of bytes serialized in hex format.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Eq)]
 pub struct Transaction(#[serde(with = "hex")] pub Vec<u8>);
 
 /// Delayed transaction hash: A list of bytes serialized in hex format.
@@ -25,7 +25,7 @@ pub struct Transaction(#[serde(with = "hex")] pub Vec<u8>);
 pub struct DelayedTransactionHash(pub [u8; 32]);
 
 /// Etherlink block hash: A list of bytes serialized in hex format with '0x' prefix.
-#[derive(Debug, Clone, Serialize, PartialEq, Deserialize)]
+#[derive(Debug, Clone, Serialize, PartialEq, Deserialize, Eq)]
 pub struct BlockHash(pub HexString);
 
 /// Proposals received by the sequencer. It contains the
@@ -52,7 +52,7 @@ pub struct Proposal {
 }
 
 // Serializer for u64 to hex string with '0x' prefix.
-fn serialize_hex_to_u64<S>(value: &u64, serializer: S) -> Result<S::Ok, S::Error>
+pub fn serialize_hex_to_u64<S>(value: &u64, serializer: S) -> Result<S::Ok, S::Error>
 where
     S: Serializer,
 {
@@ -62,7 +62,7 @@ where
 }
 
 // Custom deserializer for strings (hex "0x1234" or base-10) to u64.
-fn deserialize_hex_to_u64<'de, D>(deserializer: D) -> Result<u64, D::Error>
+pub fn deserialize_hex_to_u64<'de, D>(deserializer: D) -> Result<u64, D::Error>
 where
     D: Deserializer<'de>,
 {
