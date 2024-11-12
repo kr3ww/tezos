@@ -87,6 +87,23 @@ module JSONRPC : sig
   val response_encoding : response Data_encoding.t
 end
 
+module Subscription : sig
+  val version : string
+
+  val method_ : string
+
+  type result = {
+    result : Data_encoding.json;
+    subscription : Ethereum_types.Subscription.id;
+  }
+
+  val result_encoding : result Data_encoding.t
+
+  type response = {params : result}
+
+  val response_encoding : response Data_encoding.t
+end
+
 (* Errors returned by the RPC server, to be embedded as data to the JSON-RPC
    error object. *)
 module Error : sig
