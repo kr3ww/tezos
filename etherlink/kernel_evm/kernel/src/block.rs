@@ -477,7 +477,7 @@ fn promote_block<Host: Runtime<true>>(
             store_last_block_timestamp(host, &current_timestamp)?;
             Ok(())
         }
-        Err(Error::Storage(StorageError::Runtime(PathNotFound(_)))) => {
+        Err(Error::Storage(StorageError::Runtime(PathNotFound))) => {
             // Blueprint has already been dropped, this means that a
             // block at this level has already been promoted for
             // another chain id so next blueprint number and last

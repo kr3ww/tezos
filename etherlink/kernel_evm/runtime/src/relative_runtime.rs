@@ -25,8 +25,7 @@ impl<Host> RelativeRuntime<Host> {
         &self,
         path: &impl Path<false>,
     ) -> Result<OwnedPath<true>, RuntimeError> {
-        concat(&self.root, path)
-            .map_err(|_| RuntimeError::PathNotFound(format!("{}+{}", self.root, path)))
+        concat(&self.root, path).map_err(|_| RuntimeError::PathNotFound)
     }
 }
 

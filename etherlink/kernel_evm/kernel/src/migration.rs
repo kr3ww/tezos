@@ -52,7 +52,7 @@ fn is_etherlink_network(
 ) -> Result<bool, Error> {
     match read_chain_id(host) {
         Ok(chain_id) => Ok(chain_id == expected_chain_id.into()),
-        Err(Error::Storage(StorageError::Runtime(RuntimeError::PathNotFound(_)))) => {
+        Err(Error::Storage(StorageError::Runtime(RuntimeError::PathNotFound))) => {
             Ok(false)
         }
         Err(err) => Err(err),
@@ -63,7 +63,7 @@ fn is_etherlink_network(
 pub fn allow_path_not_found(res: Result<(), RuntimeError>) -> Result<(), RuntimeError> {
     match res {
         Ok(()) => Ok(()),
-        Err(RuntimeError::PathNotFound(_)) => Ok(()),
+        Err(RuntimeError::PathNotFound) => Ok(()),
         Err(err) => Err(err),
     }
 }
