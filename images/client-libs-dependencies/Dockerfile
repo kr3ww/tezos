@@ -90,3 +90,4 @@ COPY --chown=tezos:tezos install_build_deps.js.sh /tmp/install_build_deps.js.sh
 COPY --chown=tezos:tezos package.json /home/tezos/package.json
 COPY --chown=tezos:tezos package-lock.json /home/tezos/package-lock.json
 RUN /tmp/install_build_deps.js.sh && rm -rf /tmp/install_build_deps.js.sh /home/tezos/package.json /home/tezos/package-lock.json
+# DUMMY
