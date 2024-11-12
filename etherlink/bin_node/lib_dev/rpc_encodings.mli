@@ -134,6 +134,20 @@ module type METHOD = sig
   type ('input, 'output) method_ += Method : (input, output) method_
 end
 
+type ('input, 'output) ws_method_ = ..
+
+module type WS_METHOD = sig
+  type input
+
+  val input_encoding : input Data_encoding.t
+
+  type output
+
+  val output_encoding : output Data_encoding.t
+
+  type ('input, 'output) ws_method_ += Websocket : (input, output) ws_method_
+end
+
 module Kernel_version : METHOD with type input = unit and type output = string
 
 module Kernel_root_hash :
@@ -333,6 +347,9 @@ module Subscribe :
 
 module Unsubscribe :
   METHOD with type input = Ethereum_types.Subscription.id and type output = bool
+
+module WS_Block :
+  WS_METHOD with type input = unit and type output = Ethereum_types.block
 
 type map_result =
   | Method :

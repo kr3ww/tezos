@@ -180,6 +180,13 @@ let dispatch_batch_service ~path =
     ~output:(batch_encoding JSONRPC.response_encoding)
     path
 
+let dispatch_service_ws ~path =
+  Service.post_service
+    ~query:Query.empty
+    ~input:Data_encoding.unit
+    ~output:(request_encoding Subscription.response_encoding)
+    path
+
 let get_block_by_number ~full_transaction_object block_param
     (module Rollup_node_rpc : Services_backend_sig.S) =
   let open Lwt_result_syntax in
@@ -242,6 +249,50 @@ let generate_id () =
   let id = Bytes.make 16 '\000' in
   Bytes.iteri (fun i _ -> Bytes.set_uint8 id i (Random.int 256)) id ;
   encode_id id
+
+let decode_ws :
+    type a. (module WS_METHOD with type input = a) -> Data_encoding.json -> a =
+ fun (module M) v -> Data_encoding.Json.destruct M.input_encoding v
+
+let encode_ws :
+    type a. (module WS_METHOD with type output = a) -> a -> Data_encoding.json =
+ fun (module M) v -> Data_encoding.Json.construct M.output_encoding v
+
+let build_ws :
+    type input output.
+    (module WS_METHOD with type input = input and type output = output) ->
+    f:(input option -> (output, Rpc_errors.t) Result.t tzresult Lwt.t) ->
+    Data_encoding.json option ->
+    JSONRPC.value Lwt.t =
+ fun (module Websocket) ~f parameters ->
+  let open Lwt_syntax in
+  Lwt.catch
+    (fun () ->
+      let decoded = Option.map (decode_ws (module Websocket)) parameters in
+      let+ v = f decoded in
+      match v with
+      | Error err ->
+          Error
+            (Rpc_errors.internal_error
+            @@ Format.asprintf "%a" pp_print_trace err)
+      | Ok value -> Result.map (encode_ws (module Websocket)) value)
+    (fun exn ->
+      Lwt.return_error @@ Rpc_errors.invalid_request @@ Printexc.to_string exn)
+
+(* example_ws just show how build_ws can be used in the websocket flow *)
+let example_ws (module Backend_rpc : Services_backend_sig.S) =
+  let open Lwt_result_syntax in
+  let f (_ : unit option) =
+    let* block =
+      get_block_by_number
+        ~full_transaction_object:false
+        Latest
+        (module Backend_rpc)
+    in
+    return (Ok block)
+  in
+  (* TODO: do something smart to give the proper id to build the response *)
+  build_ws (module WS_Block) ~f None
 
 let eth_subscribe ~kind =
   let id = make_id ~id:(generate_id ()) in
