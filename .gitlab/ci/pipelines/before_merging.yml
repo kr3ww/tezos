@@ -40,8 +40,9 @@ container_scanning:
   stage: start
   tags: # didn't work
   - gcp
-  services:
+  services: # didn't work
     - docker:${DOCKER_VERSION}-dind
   variables:
     CS_IMAGE: registry.gitlab.com/tezos/tezos
     GIT_STRATEGY: fetch # didn't work
+  when: always
