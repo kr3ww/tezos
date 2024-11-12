@@ -1,8 +1,8 @@
 # The release tag to be used (like 'latest', 'master', etc)
-ARG RELEASE_TAG
+#ARG RELEASE_TAG
 
 # Start from some release
-FROM tezos/tezos:$RELEASE_TAG
+FROM tezos/tezos:master
 
 # Set back the user for executing the following commands
 USER root

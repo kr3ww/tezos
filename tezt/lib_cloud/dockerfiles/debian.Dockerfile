@@ -35,7 +35,8 @@ RUN echo $SSH_PUBLIC_KEY >> /root/.ssh/authorized_keys
 # Copy zcash params from local machine to the remote one
 ARG ZCASH_PARAMS_PATH
 COPY $ZCASH_PARAMS_PATH /usr/local/share/zcash-params
-# Copy DAL trusted setup from local macine to the remote machine
+# Copy DAL trust
+ed setup from local macine to the remote machine
 ARG DAL_TRUSTED_SETUP_PATH
 COPY $DAL_TRUSTED_SETUP_PATH /usr/local/share/dal-trusted-setup
 # We run the ssh server but not as a daemon on the port 30000

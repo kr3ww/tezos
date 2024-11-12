@@ -34,6 +34,12 @@ let octez_admin_client = Uses.octez_admin_client
 
 let octez_node = Uses.octez_node
 
+let yes_wallet =
+  Uses.make
+    ~tag:"yes_wallet"
+    ~path:"./_build/default/devtools/yes_wallet/yes_wallet.exe"
+    ()
+
 let octez_codec = Uses.make ~tag:"codec" ~path:"./octez-codec" ()
 
 let octez_snoop = Uses.make ~tag:"snoop" ~path:"./octez-snoop" ()

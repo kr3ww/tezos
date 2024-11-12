@@ -47,6 +47,33 @@ module Node = struct
   end
 end
 
+module Yes_wallet = struct
+  type t = Y of string
+
+  module Agent = struct
+    let create ?(path = Uses.path Constant.yes_wallet) ?name:_ agent =
+      let* path = Agent.copy agent ~source:path in
+      Lwt.return (Y path)
+
+    let create_from_context node client (Y p) ~network agent =
+      let runner = Agent.runner agent in
+      Process.spawn
+        ?runner
+        p
+        [
+          "create";
+          "from";
+          "context";
+          Node.data_dir node;
+          "in";
+          Client.base_dir client;
+          "--network";
+          network;
+        ]
+      |> Process.check
+  end
+end
+
 module Dal_node = struct
   include Tezt_tezos.Dal_node
 
@@ -223,17 +250,18 @@ module Baker = struct
   include Baker
 
   module Agent = struct
-    let init ?name ~delegate ~protocol
+    let init ?env ?name ?delegates ~protocol
         ?(path = Uses.path (Protocol.baker protocol)) ~client dal_node
         ?dal_node_timeout_percentage node agent =
       let* path = Agent.copy agent ~source:path in
       let runner = Agent.runner agent in
       init
+        ?env
         ?name
         ~event_level:`Notice
         ?runner
         ~path
-        ~delegates:[delegate]
+        ?delegates
         ~protocol
         ~dal_node
         ?dal_node_timeout_percentage

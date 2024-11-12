@@ -1,4 +1,5 @@
-FROM manjarolinux/base:20241024 as raw
+# hadolint ignore=DL3007
+FROM cachyos/cachyos:latest AS raw
 
 SHELL ["/bin/bash", "-eo", "pipefail", "-c"]
 RUN pacman -Syu --noconfirm --needed \
@@ -6,16 +7,20 @@ RUN pacman -Syu --noconfirm --needed \
     # netbase \
     # python3 is not strictly needed but could be used to run an html server for example
     python3 \
-    # openssh is needed for sshd
+    # openssh is needed for sshd yes
     openssh \
     # Tezos dependencies
     gmp curl libev hidapi \
     # Necessary certificates for mirages dependencies
-    ca-certificates && \
+    ca-certificates \
+    # nginx is used as reverse proxy to balance the load between DAL nodes
+    nginx \
+    # utils necessary for l1 scenario
+    wget
     # Clean Pacman cache ; TODO remove all cache
-    yes | pacman -Scc --noconfirm && \
+RUN  pacman -Scc --noconfirm
     # This directory is necessary for running sshd
-    mkdir -p /run/sshd && \
+RUN    mkdir -p /run/sshd && \
     # A server ssh also requires a key. We generate one for all the main schemes
     mkdir -p /root/.ssh && \
     ssh-keygen -A

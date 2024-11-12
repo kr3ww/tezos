@@ -485,7 +485,11 @@ let init_proxy ?(proxy_files = []) deployement =
   in
   if Env.destroy then Deployement.terminate deployement else Lwt.return_unit
 
+let toplog (fmt : ('a, Format.formatter, unit, unit) format4) : 'a =
+  Log.info ~prefix:"TOP" ~color:Log.Color.FG.green fmt
+
 let register ?proxy_files ?vms ~__FILE__ ~title ~tags ?seed f =
+  toplog "HERE OK4" ;
   Test.register ~__FILE__ ~title ~tags ?seed @@ fun () ->
   let* () = Env.init () in
   let vms =

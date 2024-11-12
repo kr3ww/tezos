@@ -10,4 +10,5 @@ let () =
   Tezt_cloud.register ~tags:[Tag.cloud] ;
   Basic.register () ;
   Dal.register () ;
+  L1_block_time.register () ;
   Test.run ()

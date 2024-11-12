@@ -67,6 +67,7 @@ val on_event : t -> (event -> unit) -> unit
     The resulting promise is fulfilled as soon as the baker has been
     spawned. It continues running in the background. *)
 val run :
+  ?env:string String_map.t ->
   ?event_level:Daemon.Level.default_level ->
   ?event_sections_levels:(string * Daemon.Level.level) list ->
   t ->
@@ -123,7 +124,7 @@ val liquidity_baking_votefile : ?path:string -> liquidity_baking_vote -> string
     through the flags [--votefile] and [--liquidity-baking-toggle-vote]. If
     [--liquidity-baking-toggle-vote] is [None], then
     [--liquidity-baking-toggle-vote]
-    is not passed. If it is [Some x] then [--liquidity-baking-toggle-vote x] is
+    is not passed. If it is [Some x] thenenv  [--liquidity-baking-toggle-vote x] is
     passed. The default value is [Some Pass].
 
     [operations_pool], [force_apply_from_round], [state_recorder],
@@ -251,6 +252,7 @@ val create_from_uris :
     in order to determine the attestations it sends to the L1 node. A
     [--dal_node] argument is passed to specify the DAL node's endpoint. *)
 val init :
+  ?env:string String_map.t ->
   ?runner:Runner.t ->
   protocol:Protocol.t ->
   ?path:string ->
