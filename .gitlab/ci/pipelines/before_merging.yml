@@ -45,4 +45,5 @@ container_scanning:
   variables:
     CS_IMAGE: registry.gitlab.com/tezos/tezos
     GIT_STRATEGY: fetch # didn't work
-  when: always
+  when: always # didn't work
+  dependencies: []
