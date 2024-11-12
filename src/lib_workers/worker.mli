@@ -182,6 +182,9 @@ module type T = sig
       ('a, 'request_error) Request.t ->
       ('a, 'request_error message_error) result Lwt.t
 
+    val eio_push_request_and_wait :
+      'q t -> ('a, 'request_error) Request.t -> unit
+
     (** [push_request worker request] sends the [request] to the [worker]. The
         promise returned is [true] if the request was pushed successfuly or
         [false] if the worker queue is closed. If the buffer is a bounded queue

@@ -179,9 +179,11 @@ let get_history w =
   let history = Worker.state w in
   !history
 
+let print_list l = Format.sprintf "[%s]" (String.concat ", " l)
+
 (* General function to send requests
  * and build the expected history *)
-let push_multiple_requests w l =
+let _push_multiple_requests w l =
   let open Lwt_syntax in
   let history = ref [] in
   let* () =
@@ -192,13 +194,29 @@ let push_multiple_requests w l =
             let open Lwt_syntax in
             let* _ = Worker.Queue.push_request_and_wait w r in
             history := get_history w ;
+            Printf.printf "History: %s\n" (print_list !history) ;
             Lwt.return_unit)
           l)
-      (fun _ -> Lwt.return_unit)
+      (fun e ->
+        Printf.printf "Error: %s\n" (Printexc.to_string e) ;
+        Lwt.return_unit)
   in
   return !history
 
-let print_list l = Format.sprintf "[%s]" (String.concat ", " l)
+let push_multiple_requests w l =
+  let history = ref [] in
+  let () =
+    try
+      List.iter
+        (fun (Box r) ->
+          Worker.Queue.eio_push_request_and_wait w r ;
+          history := get_history w ;
+          Printf.printf "History: %s\n" (print_list !history))
+        l
+    with e -> Printf.printf "Error: %s\n" (Printexc.to_string e)
+  in
+  Printf.printf "History: %s\n" (print_list !history) ;
+  return !history
 
 let test_random_requests create_queue =
   let open QCheck2 in
@@ -217,7 +235,11 @@ let test_random_requests create_queue =
         | Error _ -> Lwt.return_nil)
       series
   in
-  let actual = Lwt_main.run actual_t in
+  let actual =
+    Eio_main.run @@ fun env ->
+    Lwt_eio.with_event_loop ~clock:env#clock @@ fun _ ->
+    Lwt_eio.run_lwt @@ fun () -> actual_t
+  in
   let expected = List.map build_expected_history series in
   let pp fmt l =
     Format.fprintf fmt "%s" (print_list @@ List.map print_list l)
@@ -254,12 +276,12 @@ let test_push_crashing_request () =
    the state raises an exception *)
 let test_cancel_worker () =
   let open Lwt_result_syntax in
-  Log.info ~color:Log.Color.FG.yellow "Testing canceled worker" ;
+  Log.info ~color:Log.Color.FG.yellow "Testing canceled worker 0" ;
 
   let* w = create_queue "canceled_worker" in
-  Log.info ~color:Log.Color.FG.yellow "Testing canceled worker" ;
+  Log.info ~color:Log.Color.FG.yellow "Testing canceled worker 1" ;
   let*! () = push_and_assert_history w [Box RqB] in
-  Log.info ~color:Log.Color.FG.yellow "Testing canceled worker" ;
+  Log.info ~color:Log.Color.FG.yellow "Testing canceled worker 2" ;
   assert_status w "Running" ;
   let*! () = Worker.shutdown w in
   let state_not_available =
