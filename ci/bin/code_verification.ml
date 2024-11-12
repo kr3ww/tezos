@@ -415,8 +415,14 @@ let jobs pipeline_type =
         ~dependencies
         ~image:Images.hadolint
         ~stage
-        ["hadolint build.Dockerfile"; "hadolint Dockerfile"]
+        [
+          "git status --porcelain=1 | grep -w 'Dockerfile' | cut -d ' ' -f3 > \
+           changed_dockerfiles.txt";
+          "while read -r LINE ; do; echo \"hadolint ${LINE}\"; hadolint $LINE; \
+           echo '';done <  changed_dockerfiles.txt";
+        ]
     in
+
     let job_oc_ocaml_fmt : tezos_job =
       job
         ~__POS__
