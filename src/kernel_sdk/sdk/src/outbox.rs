@@ -97,7 +97,7 @@ const META_SUFFIX: RefPath = RefPath::assert_from(b"/meta");
 /// the queue, and be written to the outbox.
 pub const OUTBOX_QUEUE: OutboxQueue<'static, RefPath> = OutboxQueue {
     root: &OUTBOX_QUEUE_ROOT,
-    meta: None,
+    meta: &OUTBOX_QUEUE_META,
     max: u16::MAX as u32,
 };
 
@@ -107,7 +107,7 @@ pub const OUTBOX_QUEUE: OutboxQueue<'static, RefPath> = OutboxQueue {
 #[derive(Debug)]
 pub struct OutboxQueue<'a, P: Path> {
     root: &'a P,
-    meta: Option<OwnedPath>,
+    meta: &'a P,
     max: u32,
 }
 
@@ -116,20 +116,26 @@ impl<'a, P: Path> OutboxQueue<'a, P> {
     ///
     /// - `root` specifies the path in storage that the queue will be stored at.
     /// - `max` allows you to specify a different maximum queue length to the default.
-    pub fn new(root: &'a P, max: u32) -> Result<Self, PathError> {
+    pub fn new(root: &'a P, meta: &'a P, max: u32) -> Result<Self, PathError> {
         // Ensure we have enough room for the hex-encoded u32 indexes
         if root.size() > PATH_MAX_SIZE - 2 * core::mem::size_of::<u32>() + 1 {
             return Err(PathError::PathTooLong);
         }
 
         // The meta suffix is less long than the index paths.
-        let meta = concat(root, &META_SUFFIX)?;
+        let meta_expected = concat(root, &META_SUFFIX)?;
 
+        if meta_expected == meta.into() {
         Ok(Self {
             root,
             max,
-            meta: Some(meta),
+            meta,
         })
+        } else {
+            // TODO: add a proper error to PathError for this case
+            Err(PathError::PathTooLong)
+        }
+
     }
 
     /// Queues a message into the outbox queue.
@@ -239,11 +245,8 @@ impl<'a, P: Path> OutboxQueue<'a, P> {
         const BUFF_SIZE: usize = 2 * core::mem::size_of::<u32>();
         let mut buffer = [0; BUFF_SIZE];
 
-        let result = if let Some(meta) = &self.meta {
-            host.store_read_slice(meta, 0, buffer.as_mut_slice())
-        } else {
-            host.store_read_slice(&OUTBOX_QUEUE_META, 0, buffer.as_mut_slice())
-        };
+        let result =
+            host.store_read_slice(self.meta, 0, buffer.as_mut_slice());
 
         let Ok(BUFF_SIZE) = result else { return (0, 0) };
 
@@ -266,12 +269,7 @@ impl<'a, P: Path> OutboxQueue<'a, P> {
 
         let buffer = [s0, s1, s2, s3, l0, l1, l2, l3];
 
-        if let Some(meta) = &self.meta {
-            host.store_write(meta, buffer.as_slice(), 0).unwrap();
-        } else {
-            host.store_write(&OUTBOX_QUEUE_META, buffer.as_slice(), 0)
-                .unwrap();
-        }
+        host.store_write(self.meta, buffer.as_slice(), 0).unwrap();
     }
 }
 

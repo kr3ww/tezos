@@ -501,6 +501,9 @@ fn apply_fa_deposit<Host: Runtime>(
 pub const WITHDRAWAL_OUTBOX_QUEUE: RefPath =
     RefPath::assert_from(b"/evm/world_state/__outbox_queue");
 
+pub const WITHDRAWAL_OUTBOX_QUEUE_META: RefPath =
+    RefPath::assert_from(b"/evm/world_state/__outbox_queue/meta");
+
 pub struct ExecutionInfo {
     pub receipt_info: TransactionReceiptInfo,
     pub object_info: TransactionObjectInfo,
