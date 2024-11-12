@@ -108,6 +108,7 @@ module Resto = struct
       Events.is_ready
         ~rpc_addr:config.public_rpc.addr
         ~rpc_port:config.public_rpc.port
+        ~websockets:false
     in
     return finalizer
 
@@ -123,6 +124,7 @@ module Resto = struct
           Events.private_server_is_ready
             ~rpc_addr:private_rpc.addr
             ~rpc_port:private_rpc.port
+            ~websockets:false
         in
         return finalizer
     | None -> return (fun () -> Lwt_syntax.return_unit)
@@ -177,6 +179,7 @@ module Dream = struct
       Events.is_ready
         ~rpc_addr:config.public_rpc.addr
         ~rpc_port:config.public_rpc.port
+        ~websockets:true
     in
     return finalizer
 
@@ -196,6 +199,7 @@ module Dream = struct
           Events.private_server_is_ready
             ~rpc_addr:private_rpc.addr
             ~rpc_port:private_rpc.port
+            ~websockets:true
         in
         return finalizer
     | None -> return (fun () -> Lwt_syntax.return_unit)

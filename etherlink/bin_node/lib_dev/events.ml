@@ -66,22 +66,30 @@ let catching_up_evm_event =
     ("to", Data_encoding.int32)
 
 let event_is_ready =
-  Internal_event.Simple.declare_2
+  Internal_event.Simple.declare_3
     ~section
     ~name:"is_ready"
-    ~msg:"the EVM node is listening to {addr}:{port}"
+    ~msg:"the EVM node is listening to {addr}:{port} {websockets}"
     ~level:Notice
     ("addr", Data_encoding.string)
     ("port", Data_encoding.uint16)
+    ("websockets", Data_encoding.bool)
+    ~pp3:(fun fmt b ->
+      (if b then Format.fprintf else Format.ifprintf) fmt "(websockets support)")
 
 let event_private_server_is_ready =
-  declare_2
+  declare_3
     ~section
     ~name:"private_server_is_ready"
-    ~msg:"the EVM node private RPC server is listening to {addr}:{port}"
+    ~msg:
+      "the EVM node private RPC server is listening to {addr}:{port} \
+       {websockets}"
     ~level:Notice
     ("addr", Data_encoding.string)
     ("port", Data_encoding.uint16)
+    ("websockets", Data_encoding.bool)
+    ~pp3:(fun fmt b ->
+      (if b then Format.fprintf else Format.ifprintf) fmt "(websockets support)")
 
 let event_shutdown_node =
   Internal_event.Simple.declare_1
@@ -239,10 +247,11 @@ let ignored_kernel_arg () = emit ignored_kernel_arg ()
 
 let catching_up_evm_event ~from ~to_ = emit catching_up_evm_event (from, to_)
 
-let is_ready ~rpc_addr ~rpc_port = emit event_is_ready (rpc_addr, rpc_port)
+let is_ready ~rpc_addr ~rpc_port ~websockets =
+  emit event_is_ready (rpc_addr, rpc_port, websockets)
 
-let private_server_is_ready ~rpc_addr ~rpc_port =
-  emit event_private_server_is_ready (rpc_addr, rpc_port)
+let private_server_is_ready ~rpc_addr ~rpc_port ~websockets =
+  emit event_private_server_is_ready (rpc_addr, rpc_port, websockets)
 
 let shutdown_rpc_server ~private_ =
   emit (event_shutdown_rpc_server ~private_) ()
