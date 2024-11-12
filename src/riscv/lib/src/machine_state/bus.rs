@@ -149,7 +149,6 @@ where
         }
     }
 
-    #[inline(always)]
     fn read_all(&self, addr: Address, values: &mut [E]) -> Result<(), OutOfBounds> {
         let end_addr = addr + mem::size_of_val(values).saturating_sub(1) as Address;
 
@@ -187,7 +186,6 @@ where
         }
     }
 
-    #[inline(always)]
     fn write_all(&mut self, addr: Address, values: &[E]) -> Result<(), OutOfBounds> {
         let end_addr = addr + mem::size_of_val(values).saturating_sub(1) as Address;
 
