@@ -65,11 +65,81 @@ let proposal_encoding =
        (req "timestamp" Time.Protocol.rfc_encoding)
        (req "current_blueprint_number" Ethereum_types.quantity_encoding))
 
+(* TODO better types *)
+type attested_blueprint = {
+  blueprint_index : Ethereum_types.quantity;
+  decryption_key_shares : bytes list;
+  signature : bytes;
+}
+
+let attested_blueprint_encoding =
+  let open Data_encoding in
+  conv
+    (fun {blueprint_index; decryption_key_shares; signature} ->
+      (blueprint_index, decryption_key_shares, signature))
+    (fun (blueprint_index, decryption_key_shares, signature) ->
+      {blueprint_index; decryption_key_shares; signature})
+    (obj3
+       (req "blueprint_index" Ethereum_types.quantity_encoding)
+       (req "decryption_key_shares" @@ list bytes)
+       (req "signature" bytes))
+
 (* https://gitlab.com/tezos/tezos/-/issues/7246
    Distinguish between proposal request and preblock timestamps. *)
-type preblock = proposal
+type preblock = {
+  transactions : Transaction.t list;
+  delayed_transaction_hashes : Ethereum_types.hash list;
+  previous_block_hash : Ethereum_types.block_hash;
+  timestamp : Time.Protocol.t;
+  (* TODO: Encoding is not consistent with the rust counterpart. *)
+  current_blueprint_number : Ethereum_types.quantity;
+  decrypted_transactions : Transaction.t list;
+  attested_blueprints : attested_blueprint list;
+}
 
-let preblock_encoding = proposal_encoding
+let preblock_encoding =
+  let open Data_encoding in
+  conv
+    (fun {
+           transactions;
+           delayed_transaction_hashes;
+           previous_block_hash;
+           timestamp;
+           current_blueprint_number;
+           decrypted_transactions;
+           attested_blueprints;
+         } ->
+      ( transactions,
+        delayed_transaction_hashes,
+        previous_block_hash,
+        timestamp,
+        current_blueprint_number,
+        decrypted_transactions,
+        attested_blueprints ))
+    (fun ( transactions,
+           delayed_transaction_hashes,
+           previous_block_hash,
+           timestamp,
+           current_blueprint_number,
+           decrypted_transactions,
+           attested_blueprints ) ->
+      {
+        transactions;
+        delayed_transaction_hashes;
+        previous_block_hash;
+        timestamp;
+        current_blueprint_number;
+        decrypted_transactions;
+        attested_blueprints;
+      })
+    (obj7
+       (req "transactions" @@ list Transaction.encoding)
+       (req "delayed_transaction_hashes" @@ list Ethereum_types.hash_encoding)
+       (req "previous_block_hash" Ethereum_types.block_hash_encoding)
+       (req "timestamp" Time.Protocol.rfc_encoding)
+       (req "current_blueprint_number" Ethereum_types.quantity_encoding)
+       (req "decrypted_transactions" @@ list Transaction.encoding)
+       (req "attested_blueprints" @@ list attested_blueprint_encoding))
 
 type proposal_submission_outcome =
   | Tx_pool_is_locked

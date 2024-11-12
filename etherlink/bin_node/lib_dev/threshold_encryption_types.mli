@@ -49,8 +49,23 @@ val proposal_encoding : proposal Data_encoding.t
 (* TODO: https://gitlab.com/tezos/tezos/-/issues/7199
    Avoid exposing this type equality. *)
 
+type attested_blueprint = {
+  blueprint_index : Ethereum_types.quantity;
+  decryption_key_shares : bytes list;
+  signature : bytes;
+}
+
 (** The type of a preblock. *)
-type preblock = proposal
+type preblock = {
+  transactions : Transaction.t list;
+  delayed_transaction_hashes : Ethereum_types.hash list;
+  previous_block_hash : Ethereum_types.block_hash;
+  timestamp : Time.Protocol.t;
+  (* TODO: Encoding is not consistent with the rust counterpart. *)
+  current_blueprint_number : Ethereum_types.quantity;
+  decrypted_transactions : Transaction.t list;
+  attested_blueprints : attested_blueprint list;
+}
 
 (** Encoding for preblocks. *)
 val preblock_encoding : preblock Data_encoding.t

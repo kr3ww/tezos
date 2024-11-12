@@ -153,6 +153,7 @@ let produce_block_with_transactions ~sequencer_key ~cctxt ~timestamp
       ~delayed_transactions:delayed_hashes
       ~parent_hash:head_info.current_block_hash
       ~number:head_info.next_blueprint_number
+      ()
   in
   let blueprint_payload =
     Sequencer_blueprint.create_inbox_payload

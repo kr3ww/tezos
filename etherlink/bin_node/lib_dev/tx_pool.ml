@@ -568,7 +568,8 @@ let pop_transactions state ~maximum_cumulative_size =
     let*? () =
       if List.is_empty state.popped_txs then (
         state.popped_txs <- txs ;
-        Ok ()) else Ok(())
+        Ok ())
+      else Ok ()
       (*else
         Error_monad.error_with
           "The current popped transactions have not been fully processed and \
