@@ -187,7 +187,7 @@ include:
 
 
 container_scanning:
-  stage: start
+  stage: .pre
   tags: # didn't work
   - gcp
   services: # didn't work
