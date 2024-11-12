@@ -11,7 +11,6 @@ use threshold_encryption::{
     decryption_share::DecryptionShare, encrypted_payload::EncryptedPayload,
     key_shares::SecretKeyShare,
 };
-use tokio::time::sleep;
 
 pub struct MockKeyholder {
     pub authority: u8,
@@ -21,7 +20,7 @@ pub struct MockKeyholder {
 }
 
 impl MockKeyholder {
-    pub async fn provide_decryption_share(&self, proposal: &Proposal) -> Option<AttestedBlueprint> {
+    pub async fn provide_decryption_share(&self, proposal: &Proposal) -> AttestedBlueprint {
         //sleep(Duration::from_millis(self.network_delay)).await;
 
         let mut decryption_shares = vec![];
@@ -35,7 +34,6 @@ impl MockKeyholder {
                 }*/
                 if transaction.data.is_empty() {
                     println!("empty tx data for tx {:?}", transaction);
-                    return None;
                 }
                 let rlp = Rlp::new(&transaction.data);
                 // println!("tx data = {:?}\n", transaction.data);
@@ -50,15 +48,15 @@ impl MockKeyholder {
                         // println!("decryption share produced correctly!!!!!!\n");
                     } else {
                         println!("DecryptionShare::create");
-                        return None;
+                        //return None;
                     }
                 } else {
                     println!("not an encrypted_payload_result");
-                    return None;
+                    //return None;
                 }
             } else {
                 println!("EthereumTransactionCommon");
-                return None;
+                //return None;
             }
         }
         let mut content_to_sign: Vec<u8> = vec![];
@@ -75,10 +73,10 @@ impl MockKeyholder {
         content_to_sign.extend_from_slice(decryption_shares_bytes.as_slice());
         let digest: [u8; 32] = Keccak256::digest(content_to_sign).into();
         let signature = Signature::create(&digest, &self.signing_key);
-        Some(AttestedBlueprint {
+        AttestedBlueprint {
             blueprint_index: proposal.current_blueprint_number,
             decryption_key_shares: decryption_shares,
             signature,
-        })
+        }
     }
 }

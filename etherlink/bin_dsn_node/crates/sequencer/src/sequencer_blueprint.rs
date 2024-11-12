@@ -1,5 +1,7 @@
 use std::vec;
 
+use chrono::Utc;
+use dsn_core::types::BlockHash;
 use dsn_core::types::{DelayedTransactionHash, Proposal, Transaction};
 use dsn_types::{
     attested_blueprint::AttestedBlueprint, signature::Signature,
@@ -13,12 +15,28 @@ use threshold_encryption::{
     encrypted_payload::EncryptedPayload,
 };
 
+use dsn_core::types::{deserialize_hex_to_u64, serialize_hex_to_u64};
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct SequencerBlueprint {
-    pub signatures: Vec<Signature>,
-    pub bundle_content_bytes: Vec<Vec<u8>>,
-    pub delayed_transaction_hashes: Vec<DelayedTransactionHash>,
+    pub transactions: Vec<Transaction>,
+
+    pub delayed_transaction_hashes: Vec<DelayedTransactionHash>, // TODO do we want to support encrypted transactions in delayed txs?
+
+    // pub previous_block_hash: BlockHash,
+    pub timestamp: chrono::DateTime<Utc>,
+
+    #[serde(
+        serialize_with = "serialize_hex_to_u64",
+        deserialize_with = "deserialize_hex_to_u64"
+    )]
+    pub current_blueprint_number: u64,
+
+    pub previous_block_hash: BlockHash,
+
     pub decrypted_transactions: Vec<Vec<u8>>,
+
+    pub attestations: Vec<AttestedBlueprint>,
 }
 
 impl SequencerBlueprint {
@@ -29,11 +47,6 @@ impl SequencerBlueprint {
     ) -> Option<Self> {
         // println!("hello from SequencerBlueprint::new");
         let mut bundles: Vec<Vec<u8>> = vec![];
-        let signatures: Vec<Signature> = attested_blueprints
-            .clone()
-            .into_iter()
-            .map(|bp| bp.signature)
-            .collect();
         // println!("got DSHs {:?}", dsh_list);
         if dsh_list.len() >= 5 {
             let mut decrypted_transactions: Vec<Vec<u8>> = vec![];
@@ -97,10 +110,13 @@ impl SequencerBlueprint {
                 }
             }
             Some(SequencerBlueprint {
-                signatures,
-                bundle_content_bytes: bundles,
+                transactions: proposal.transactions.clone(),
+                timestamp: proposal.timestamp,
+                current_blueprint_number: proposal.current_blueprint_number,
+                previous_block_hash: proposal.previous_block_hash.clone(),
                 delayed_transaction_hashes: proposal.delayed_transaction_hashes.clone(),
                 decrypted_transactions,
+                attestations: attested_blueprints,
             })
         } else {
             None

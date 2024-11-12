@@ -4,12 +4,13 @@
 
 use rlp::{Decodable, DecoderError, Encodable};
 
+use serde::{Deserialize, Serialize};
 use tezos_ethereum::rlp_helpers::next;
 use threshold_encryption::decryption_share::DecryptionShare;
 
 use crate::signature::Signature;
 
-#[derive(PartialEq, Eq, Debug, Clone)]
+#[derive(PartialEq, Eq, Debug, Clone, Serialize, Deserialize)]
 pub struct AttestedBlueprint {
     pub blueprint_index: u64,
     // Decryption_key_shares: Vec<keyShare>,

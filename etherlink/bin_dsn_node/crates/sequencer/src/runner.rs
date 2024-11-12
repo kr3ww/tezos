@@ -105,7 +105,7 @@ pub async fn verify_attested_blueprint(
 
 pub struct SequencerRunner {
     rx_proposal: mpsc::Receiver<Proposal>,
-    tx_blueprints: broadcast::Sender<Preblock>,
+    tx_blueprints: broadcast::Sender<SequencerBlueprint>,
     rx_shutdown: broadcast::Receiver<()>,
     config: SequencerConfig,
 }
@@ -113,7 +113,7 @@ pub struct SequencerRunner {
 impl SequencerRunner {
     pub fn new(
         rx_proposal: mpsc::Receiver<Proposal>,
-        tx_blueprints: broadcast::Sender<Preblock>,
+        tx_blueprints: broadcast::Sender<SequencerBlueprint>,
         rx_shutdown: broadcast::Receiver<()>,
         config: SequencerConfig,
     ) -> Self {
@@ -219,12 +219,13 @@ impl SequencerRunner {
 
                     let now = Instant::now();
                     let time_for_crypto  = Arc::new(Mutex::new(Duration::from_millis(0)));
-                    let output_proposal:Proposal = if proposal.current_blueprint_number == 1 || proposal.transactions.is_empty() {
-                        proposal
-                    }
+                    let output_proposal:SequencerBlueprint = {
+                    // if proposal.current_blueprint_number == 1 || proposal.transactions.is_empty() {
+                    //    proposal
+                   // }
 
 
-                    else {
+                   // else {
 
                     let attested_blueprint_task = mock_key_holder_list.iter().map(|keyholder|
                         {let time_for_crypto = Arc::clone(&time_for_crypto);
@@ -234,8 +235,8 @@ impl SequencerRunner {
                             async move {
 
                         match keyholder.provide_decryption_share(&proposal).await {
-                            None => None,
-                            Some(attested_blueprint) => {
+                           // None => None,
+                            attested_blueprint => {
                                 let now = Instant::now();
                                 let share_g1 =  G1Affine::from_compressed(&public_key_shares[keyholder.authority as usize]).unwrap();
 
@@ -263,20 +264,24 @@ impl SequencerRunner {
 
 
 
-                   let proposal= if attested_blueprint_dsh_list.clone().iter().any(|x| x.is_none()) {
-                        proposal
-                    } else {
+                   let proposal:SequencerBlueprint= {
+                   //if attested_blueprint_dsh_list.clone().iter().any(|x| x.is_none()) {
+                     //   proposal
+                    //} else {
                         let attested_blueprint:Vec<AttestedBlueprint> = attested_blueprint_dsh_list.iter().map(|e| e.clone().unwrap().0).collect();
 
                         let dshs :Vec<Vec<DSH>> = attested_blueprint_dsh_list.iter().map(|e| e.clone().unwrap().1).collect();
 
                         let sequencer_blueprint = SequencerBlueprint::new(&proposal, attested_blueprint, dshs).unwrap();
 
-                         sequencer_blueprint.get_output_proposal(&proposal)
-                    };
+
+                         sequencer_blueprint //.get_output_proposal(&proposal)
+                };
+                    //};
 
                     proposal
 
+               // };
                 };
                 let time_elapsed = Instant::now() - now;
 
@@ -291,7 +296,7 @@ impl SequencerRunner {
 
                 println!("Time elapsed in run_inner: {:?}", time_elapsed);
 
-                if self.tx_blueprints.send(Preblock(output_proposal)).is_err() {
+                if self.tx_blueprints.send(output_proposal).is_err() {
                     warn!("Cannot broadcast blueprint: is the sequencer shutting down?")
                 };
 

@@ -18,7 +18,7 @@ use ff::Field;
 use pairing_lib::group::prime::PrimeCurveAffine;
 use pairing_lib::{group::Group, MillerLoopResult, MultiMillerLoop};
 use rlp::{Decodable, DecoderError, Encodable};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_with::serde_as;
 use serde_with::Bytes;
 
@@ -36,7 +36,7 @@ pub type DSH = (u8, G1Affine);
 
 /// Partially deserialized decryption share
 #[serde_as]
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct DecryptionShare {
     /// Key holder ID as per DKG/SSS instantiation
     pub authority: u8,
