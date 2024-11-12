@@ -2,20 +2,18 @@
 ; Edit file manifest/main.ml instead.
 
 (library
- (name brassaia_test_brassaia_pack_tezt_lib)
+ (name src_base_brassaia_test_brassaia_generic_key_tezt_lib)
  (instrumentation (backend bisect_ppx))
  (libraries
   tezt.core
   bls12-381.archive
-  octez-libs.tezos-context.memory
-  octez-libs.brassaia
+  octez-libs.base
+  octez-libs.base.unix
   octez-libs.brassaia_test_helpers
-  octez-libs.brassaia_pack
-  octez-libs.brassaia_pack.unix
-  octez-libs.brassaia_tezos
+  octez-libs.brassaia.mem
+  vector
+  octez-libs.stdlib-unix
   octez-libs.test-helpers
-  octez-alcotezt
-  fpath
   tezt)
  (preprocess (pps octez-libs.ppx_brassaia.internal))
  (library_flags (:standard -linkall))
@@ -23,39 +21,18 @@
   (:standard)
   -open Tezt_core
   -open Tezt_core.Base
-  -open Brassaia_test_helpers
+  -open Tezos_base.TzPervasives
+  -open Tezos_stdlib_unix
   -open Tezos_test_helpers
-  -open Octez_alcotezt
   -open Tezt
   -open Tezt.Base)
- (modules
-  common
-  test
-  test_async
-  test_corrupted
-  test_dispatcher
-  test_existing_stores
-  test_flush_reload
-  test_gc
-  test_hashes
-  test_indexing_strategy
-  test_inode
-  test_lower
-  test_mapping
-  test_nearest_geq
-  test_pack
-  test_pack_version_bump
-  test_readonly
-  test_ranges
-  test_snapshot
-  test_tree
-  test_upgrade))
+ (modules test test_store_offset test_inlined_contents))
 
 (executable
  (name main)
  (instrumentation (backend bisect_ppx --bisect-sigterm))
  (libraries
-  brassaia_test_brassaia_pack_tezt_lib
+  src_base_brassaia_test_brassaia_generic_key_tezt_lib
   tezt)
  (modules main))
 
