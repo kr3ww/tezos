@@ -65,7 +65,7 @@ impl<const IS_ABSOLUTE: bool, T: From<OwnedPath<IS_ABSOLUTE>>> Layer<IS_ABSOLUTE
         };
 
         match host.store_copy(&self.path, &copy.path) {
-            Ok(()) | Err(RuntimeError::PathNotFound(_)) => Ok(copy),
+            Ok(()) | Err(RuntimeError::PathNotFound) => Ok(copy),
             Err(e) => Err(e.into()),
         }
     }

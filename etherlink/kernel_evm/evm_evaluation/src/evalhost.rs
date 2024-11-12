@@ -40,14 +40,12 @@ const WORLD_STATE_PATH: RefPath<true> = RefPath::assert_from(b"/evm/world_state"
 const TRACE_PATH: RefPath<true> = RefPath::assert_from(b"/evm/trace");
 
 fn world_state_path(p: &impl Path<false>) -> Result<OwnedPath<true>, RuntimeError> {
-    concat(&WORLD_STATE_PATH, p)
-        .map_err(|_| RuntimeError::PathNotFound(format!("{} + {}", WORLD_STATE_PATH, p)))
+    concat(&WORLD_STATE_PATH, p).map_err(|_| RuntimeError::PathNotFound)
 }
 
 fn trace_path(p: &TracePath) -> Result<OwnedPath<true>, RuntimeError> {
     let TracePath(p) = p;
-    concat(&TRACE_PATH, p)
-        .map_err(|_| RuntimeError::PathNotFound(format!("{} + {}", TRACE_PATH, p)))
+    concat(&TRACE_PATH, p).map_err(|_| RuntimeError::PathNotFound)
 }
 
 impl<'a> SdkRuntime<false> for EvalHost<'a> {
