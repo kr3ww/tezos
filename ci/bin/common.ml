@@ -425,7 +425,7 @@ let changeset_octez_docker_changes_or_master =
         ])
 
 let changeset_hadolint_docker_files =
-  Changeset.make ["build.Dockerfile"; "Dockerfile"]
+  Changeset.make ["**/*.Dockerfile"; "**/Dockerfile"]
 
 let changeset_debian_packages =
   Changeset.(

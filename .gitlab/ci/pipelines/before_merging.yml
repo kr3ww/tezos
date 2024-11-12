@@ -158,8 +158,8 @@ docker:hadolint:
   - gcp
   rules:
   - changes:
-    - Dockerfile
-    - build.Dockerfile
+    - '**/*.Dockerfile'
+    - '**/Dockerfile'
     when: on_success
   needs:
   - trigger
