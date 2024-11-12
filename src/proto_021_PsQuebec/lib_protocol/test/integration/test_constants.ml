@@ -246,10 +246,7 @@ let () =
 
 (** Test that the amount of the liquidity baking subsidy is 0 of the maximum reward. *)
 let () =
-  register_test
-    ~title:
-      "liquidity_baking_subsidy parameter is 0"
-  @@ fun () ->
+  register_test ~title:"liquidity_baking_subsidy parameter is 0" @@ fun () ->
   let open Lwt_result_wrap_syntax in
   let constants = Default_parameters.constants_mainnet in
   let expected_subsidy = Protocol.Alpha_context.Tez.zero in
