@@ -578,9 +578,9 @@ pub(crate) mod tests {
         assert_eq!(buffer, [37, 13]);
 
         // Writing to the entire region must convert properly to stored format.
-        region.write_all::<Flipper>(
+        region.write::<[Flipper; 4]>(
             0,
-            &[
+            [
                 Flipper { a: 11, b: 22 },
                 Flipper { a: 13, b: 24 },
                 Flipper { a: 15, b: 26 },
@@ -588,8 +588,7 @@ pub(crate) mod tests {
             ],
         );
 
-        let mut buff = [Flipper::default(); 4];
-        region.read_all::<Flipper>(0, &mut buff);
+        let buff = region.read::<[Flipper; 4]>(0);
         assert_eq!(
             buff,
             [

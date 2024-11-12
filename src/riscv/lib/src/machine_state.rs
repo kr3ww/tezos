@@ -1323,7 +1323,7 @@ mod tests {
                 .collect::<Vec<_>>()
                 .try_into()
                 .unwrap();
-            state.core.bus.write_all(start_ram, &instrs).unwrap();
+            state.core.bus.write(start_ram, instrs).unwrap();
 
             // Configure the machine in such a way that the first instruction will override the
             // second instruction. The second instruction behaves differently.
@@ -1402,7 +1402,7 @@ mod tests {
 
         // Generate the initial page table.
         let init_page_table = {
-            let mut root_pt = vec![0u8; 4096];
+            let mut root_pt = [0u8; 4096];
 
             // Generate the first page table entry which is used to loop back to the root page
             // table for addresses where vpn[2] = 0 or vpn[1] = 0. This effectively disables
@@ -1491,13 +1491,15 @@ mod tests {
         );
 
         // Instructions at [code0_addr].
-        let instrs0 = [
+        let instrs0: [u8; 8] = [
             0x00533423, // sd t0, 8(t1); change the root page table
             0x4505,     // c.li a0, 1;   "return" 1
         ]
         .into_iter()
         .flat_map(u32::to_le_bytes)
-        .collect::<Vec<_>>();
+        .collect::<Vec<_>>()
+        .try_into()
+        .expect("Should contain exactly 8 bytes");
         assert_eq!(
             parse_block(instrs0.as_slice()),
             [
@@ -1512,13 +1514,15 @@ mod tests {
         );
 
         // Instructions at [code1_addr].
-        let instrs1 = [
+        let instrs1: [u8; 8] = [
             0x00533423, // sd t0, 8(t1); change the root page table
             0x4509,     // c.li a0, 2;   "return" 2
         ]
         .into_iter()
         .flat_map(u32::to_le_bytes)
-        .collect::<Vec<_>>();
+        .collect::<Vec<_>>()
+        .try_into()
+        .expect("Should contain exactly 8 bytes");
         assert_eq!(
             parse_block(instrs1.as_slice()),
             [
@@ -1546,10 +1550,10 @@ mod tests {
             state
                 .core
                 .bus
-                .write_all(root_page_table_addr, &init_page_table)
+                .write(root_page_table_addr, init_page_table)
                 .unwrap();
-            state.core.bus.write_all(code0_addr, &instrs0).unwrap();
-            state.core.bus.write_all(code1_addr, &instrs1).unwrap();
+            state.core.bus.write(code0_addr, instrs0).unwrap();
+            state.core.bus.write(code1_addr, instrs1).unwrap();
 
             state.core.hart.pc.write(code_virt_addr);
 
