@@ -15,34 +15,31 @@ use tezos_smart_rollup::types::Timestamp;
 use crate::delayed_inbox::Hash;
 
 #[derive(Debug, Clone)]
-pub struct BlueprintWithDelayedHashes {
+pub struct ChainBlueprintWithDelayedHashes {
     pub parent_hash: H256,
     pub delayed_hashes: Vec<Hash>,
     // We are using `Vec<u8>` for the transaction instead of `EthereumTransactionCommon`
     // to avoid decoding then re-encoding to compute the hash.
     pub transactions: Vec<Vec<u8>>,
-    pub timestamp: Timestamp,
 }
 
-impl Encodable for BlueprintWithDelayedHashes {
+impl Encodable for ChainBlueprintWithDelayedHashes {
     fn rlp_append(&self, stream: &mut rlp::RlpStream) {
-        let BlueprintWithDelayedHashes {
+        let ChainBlueprintWithDelayedHashes {
             parent_hash,
             delayed_hashes,
             transactions,
-            timestamp,
         } = self;
-        stream.begin_list(4);
+        stream.begin_list(3);
         stream.append(parent_hash);
         stream.append_list(delayed_hashes);
         stream.append_list::<Vec<u8>, _>(transactions);
-        append_timestamp(stream, *timestamp);
     }
 }
 
-impl Decodable for BlueprintWithDelayedHashes {
+impl Decodable for ChainBlueprintWithDelayedHashes {
     fn decode(decoder: &rlp::Rlp) -> Result<Self, DecoderError> {
-        rlp_helpers::check_list(decoder, 4)?;
+        rlp_helpers::check_list(decoder, 3)?;
 
         let mut it = decoder.iter();
         let parent_hash =
@@ -51,12 +48,44 @@ impl Decodable for BlueprintWithDelayedHashes {
             rlp_helpers::decode_list(&rlp_helpers::next(&mut it)?, "delayed_hashes")?;
         let transactions =
             rlp_helpers::decode_list(&rlp_helpers::next(&mut it)?, "transactions")?;
-        let timestamp = decode_timestamp(&rlp_helpers::next(&mut it)?)?;
 
         Ok(Self {
             delayed_hashes,
             parent_hash,
             transactions,
+        })
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct BlueprintWithDelayedHashes {
+    pub chain_blueprints: Vec<ChainBlueprintWithDelayedHashes>,
+    pub timestamp: Timestamp,
+}
+
+impl Encodable for BlueprintWithDelayedHashes {
+    fn rlp_append(&self, stream: &mut rlp::RlpStream) {
+        let BlueprintWithDelayedHashes {
+            chain_blueprints,
+            timestamp,
+        } = self;
+        stream.begin_list(2);
+        stream.append_list(chain_blueprints);
+        append_timestamp(stream, *timestamp);
+    }
+}
+
+impl Decodable for BlueprintWithDelayedHashes {
+    fn decode(decoder: &rlp::Rlp) -> Result<Self, DecoderError> {
+        rlp_helpers::check_list(decoder, 2)?;
+
+        let mut it = decoder.iter();
+        let chain_blueprints =
+            rlp_helpers::decode_list(&rlp_helpers::next(&mut it)?, "chain_blueprints")?;
+        let timestamp = decode_timestamp(&rlp_helpers::next(&mut it)?)?;
+
+        Ok(Self {
+            chain_blueprints,
             timestamp,
         })
     }

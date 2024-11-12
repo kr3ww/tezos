@@ -5,12 +5,13 @@
 
 use crate::block::GENESIS_PARENT_HASH;
 use crate::block_storage;
-use crate::blueprint::Blueprint;
+use crate::blueprint::{Blueprint, ChainBlueprint};
 use crate::configuration::{Configuration, ConfigurationMode};
 use crate::error::{Error, StorageError};
-use crate::inbox::{ProxyInboxContent, Transaction, TransactionContent};
+use crate::inbox::{Transaction, TransactionContent};
 use crate::sequencer_blueprint::{
-    BlueprintWithDelayedHashes, UnsignedSequencerBlueprint,
+    BlueprintWithDelayedHashes, ChainBlueprintWithDelayedHashes,
+    UnsignedSequencerBlueprint,
 };
 use crate::storage::{
     read_last_info_per_level_timestamp, read_timestamp_path, store_timestamp_path,
@@ -234,7 +235,7 @@ const MAXIMUM_SIZE_OF_DELAYED_TRANSACTION: usize = MAX_INPUT_MESSAGE_SIZE;
 /// Only used for test, as all errors are handled in the same way
 #[cfg_attr(feature = "benchmark", allow(dead_code))]
 #[derive(Debug, PartialEq)]
-pub enum BlueprintValidity {
+pub enum BlueprintValidity<Blueprint> {
     Valid(Blueprint),
     InvalidParentHash,
     TimestampFromPast,
@@ -246,11 +247,11 @@ pub enum BlueprintValidity {
 
 fn fetch_delayed_txs<Host: Runtime<true>>(
     host: &mut Host,
-    blueprint_with_hashes: BlueprintWithDelayedHashes,
+    blueprint_with_hashes: ChainBlueprintWithDelayedHashes,
     delayed_inbox: &mut DelayedInbox,
     current_blueprint_size: usize,
-) -> anyhow::Result<(BlueprintValidity, usize)> {
-    let mut delayed_txs = ProxyInboxContent::new();
+) -> anyhow::Result<(BlueprintValidity<ChainBlueprint>, usize)> {
+    let mut delayed_txs = vec![];
     let mut total_size = current_blueprint_size;
     for tx_hash in blueprint_with_hashes.delayed_hashes {
         let tx = delayed_inbox.find_transaction(host, tx_hash)?;
@@ -263,7 +264,7 @@ fn fetch_delayed_txs<Host: Runtime<true>>(
         }
         match tx {
             Some(tx) => {
-                delayed_txs.add_tx(tx.0);
+                delayed_txs.push(tx.0);
             }
             None => {
                 return Ok((BlueprintValidity::DelayedHashMissing(tx_hash), total_size))
@@ -278,10 +279,11 @@ fn fetch_delayed_txs<Host: Runtime<true>>(
             tx_hash,
             content: TransactionContent::Ethereum(tx_common),
         };
-        delayed_txs.add_tx(transaction);
+        delayed_txs.push(transaction);
     }
-    let blueprint = delayed_txs.blueprint(host, blueprint_with_hashes.timestamp)?;
-
+    let blueprint = ChainBlueprint {
+        transactions: delayed_txs,
+    };
     Ok((BlueprintValidity::Valid(blueprint), total_size))
 }
 
@@ -299,75 +301,113 @@ fn parse_and_validate_blueprint<Host: Runtime<true>>(
     current_blueprint_size: usize,
     evm_node_flag: bool,
     max_blueprint_lookahead_in_seconds: i64,
-) -> anyhow::Result<(BlueprintValidity, usize)> {
+) -> anyhow::Result<(BlueprintValidity<Blueprint>, usize)> {
     // Decode
     match rlp::decode::<BlueprintWithDelayedHashes>(bytes) {
         Err(e) => Ok((BlueprintValidity::DecoderError(e), bytes.len())),
-        Ok(blueprint_with_hashes) => {
-            let mut host = SafeStorage {
-                root: WORLD_STATE_PATH.into(),
-                host,
-            };
-            let head = block_storage::read_current(&mut host);
-            let (head_hash, head_timestamp) = match head {
-                Ok(block) => (block.hash, block.timestamp),
-                Err(_) => (GENESIS_PARENT_HASH, Timestamp::from(0)),
-            };
+        Ok(BlueprintWithDelayedHashes {
+            chain_blueprints,
+            timestamp,
+        }) => {
+            let mut result_chain_blueprints = vec![];
+            let mut total_size = 0;
+            for blueprint_with_hashes in chain_blueprints {
+                let mut host = SafeStorage {
+                    root: WORLD_STATE_PATH.into(),
+                    host: &mut *host,
+                };
+                let head = block_storage::read_current(&mut host);
+                let (head_hash, head_timestamp) = match head {
+                    Ok(block) => (block.hash, block.timestamp),
+                    Err(_) => (GENESIS_PARENT_HASH, Timestamp::from(0)),
+                };
 
-            // Validate parent hash
-            #[cfg(not(feature = "benchmark"))]
-            if head_hash != blueprint_with_hashes.parent_hash {
-                return Ok((BlueprintValidity::InvalidParentHash, bytes.len()));
-            }
+                // Validate parent hash
+                #[cfg(not(feature = "benchmark"))]
+                if head_hash != blueprint_with_hashes.parent_hash {
+                    return Ok((BlueprintValidity::InvalidParentHash, bytes.len()));
+                }
 
-            // Validate parent timestamp
-            #[cfg(not(feature = "benchmark"))]
-            if blueprint_with_hashes.timestamp < head_timestamp {
-                return Ok((BlueprintValidity::TimestampFromPast, bytes.len()));
-            }
+                // Validate parent timestamp
+                #[cfg(not(feature = "benchmark"))]
+                if timestamp < head_timestamp {
+                    return Ok((BlueprintValidity::TimestampFromPast, bytes.len()));
+                }
 
-            // The timestamp must be within  max_blueprint_lookahead_in_seconds
-            // of the current view of the L1 timestamp.
-            //
-            // That means that the sequencer cannot produce blueprints too much
-            // in the future. If the L1 timestamp is not progressing i.e.
-            // the network is stuck, the sequencer will have to reinject the
-            // blueprint when the L1 timestamp is finally greater than
-            // blueprint timestamp.
-            //
-            // All this prevents the sequencer to manipulate too much the
-            // timestamps.
-            #[cfg(not(feature = "benchmark"))]
-            {
-                let last_seen_l1_timestamp =
-                    read_last_info_per_level_timestamp(host.host)?;
-                let accepted_bound = Timestamp::from(
-                    last_seen_l1_timestamp
-                        .i64()
-                        .saturating_add(max_blueprint_lookahead_in_seconds),
-                );
-
-                // In the sequencer we don't have a valid `last_seen_l1_timesteamp`
-                // so it must not fails on this.
-                if !evm_node_flag && blueprint_with_hashes.timestamp > accepted_bound {
-                    log!(
-                        host,
-                        Debug,
-                        "Accepted bound is {}, Blueprint.timestamp is {}",
-                        accepted_bound,
-                        blueprint_with_hashes.timestamp
+                // The timestamp must be within  max_blueprint_lookahead_in_seconds
+                // of the current view of the L1 timestamp.
+                //
+                // That means that the sequencer cannot produce blueprints too much
+                // in the future. If the L1 timestamp is not progressing i.e.
+                // the network is stuck, the sequencer will have to reinject the
+                // blueprint when the L1 timestamp is finally greater than
+                // blueprint timestamp.
+                //
+                // All this prevents the sequencer to manipulate too much the
+                // timestamps.
+                #[cfg(not(feature = "benchmark"))]
+                {
+                    let last_seen_l1_timestamp =
+                        read_last_info_per_level_timestamp(host.host)?;
+                    let accepted_bound = Timestamp::from(
+                        last_seen_l1_timestamp
+                            .i64()
+                            .saturating_add(max_blueprint_lookahead_in_seconds),
                     );
-                    return Ok((BlueprintValidity::TimestampFromFuture, bytes.len()));
+
+                    // In the sequencer we don't have a valid `last_seen_l1_timesteamp`
+                    // so it must not fails on this.
+                    if !evm_node_flag && timestamp > accepted_bound {
+                        log!(
+                            host,
+                            Debug,
+                            "Accepted bound is {}, Blueprint.timestamp is {}",
+                            accepted_bound,
+                            timestamp
+                        );
+                        return Ok((BlueprintValidity::TimestampFromFuture, bytes.len()));
+                    }
+                }
+
+                // Fetch delayed transactions
+                match fetch_delayed_txs(
+                    host.host,
+                    blueprint_with_hashes,
+                    delayed_inbox,
+                    current_blueprint_size,
+                ) {
+                    Ok((BlueprintValidity::Valid(chain_blueprint), size)) => {
+                        result_chain_blueprints.push(chain_blueprint);
+                        total_size += size
+                    }
+                    Ok((BlueprintValidity::InvalidParentHash, size)) => {
+                        return Ok((BlueprintValidity::InvalidParentHash, size))
+                    }
+                    Ok((BlueprintValidity::TimestampFromPast, size)) => {
+                        return Ok((BlueprintValidity::TimestampFromPast, size))
+                    }
+                    Ok((BlueprintValidity::TimestampFromFuture, size)) => {
+                        return Ok((BlueprintValidity::TimestampFromFuture, size))
+                    }
+                    Ok((BlueprintValidity::DecoderError(err), size)) => {
+                        return Ok((BlueprintValidity::DecoderError(err), size))
+                    }
+                    Ok((BlueprintValidity::DelayedHashMissing(err), size)) => {
+                        return Ok((BlueprintValidity::DelayedHashMissing(err), size))
+                    }
+                    Ok((BlueprintValidity::BlueprintTooLarge, size)) => {
+                        return Ok((BlueprintValidity::BlueprintTooLarge, size))
+                    }
+                    Err(err) => return Err(err),
                 }
             }
-
-            // Fetch delayed transactions
-            fetch_delayed_txs(
-                host.host,
-                blueprint_with_hashes,
-                delayed_inbox,
-                current_blueprint_size,
-            )
+            Ok((
+                BlueprintValidity::Valid(Blueprint {
+                    chain_blueprints: result_chain_blueprints,
+                    timestamp,
+                }),
+                total_size,
+            ))
         }
     }
 }
@@ -375,7 +415,7 @@ fn parse_and_validate_blueprint<Host: Runtime<true>>(
 fn invalidate_blueprint<Host: Runtime<true>>(
     host: &mut Host,
     blueprint_path: &OwnedPath<true>,
-    error: &BlueprintValidity,
+    error: &BlueprintValidity<Blueprint>,
 ) -> Result<(), RuntimeError> {
     log!(
         host,
@@ -575,10 +615,12 @@ mod tests {
 
         let blueprint_with_invalid_hash: BlueprintWithDelayedHashes =
             BlueprintWithDelayedHashes {
-                delayed_hashes: vec![dummy_tx_hash],
-                parent_hash: dummy_parent_hash,
+                chain_blueprints: vec![ChainBlueprintWithDelayedHashes {
+                    delayed_hashes: vec![dummy_tx_hash],
+                    parent_hash: dummy_parent_hash,
+                    transactions: vec![],
+                }],
                 timestamp: Timestamp::from(42),
-                transactions: vec![],
             };
         let blueprint_with_hashes_bytes =
             rlp::Encodable::rlp_bytes(&blueprint_with_invalid_hash);
@@ -636,10 +678,12 @@ mod tests {
         // Test with invalid parent hash
         let blueprint_with_invalid_parent_hash: BlueprintWithDelayedHashes =
             BlueprintWithDelayedHashes {
-                delayed_hashes: vec![],
-                parent_hash: H256::zero(),
+                chain_blueprints: vec![ChainBlueprintWithDelayedHashes {
+                    delayed_hashes: vec![],
+                    parent_hash: H256::zero(),
+                    transactions: vec![],
+                }],
                 timestamp: Timestamp::from(42),
-                transactions: vec![],
             };
         let blueprint_with_hashes_bytes =
             rlp::Encodable::rlp_bytes(&blueprint_with_invalid_parent_hash);
