@@ -33,12 +33,13 @@ trigger:
 
 
 
-include:
+include: # didn't work
   - template: Jobs/Container-Scanning.gitlab-ci.yml
 
 container_scanning:
   stage: start
-  tags:
+  tags: # didn't work
   - gcp
   variables:
     CS_IMAGE: registry.gitlab.com/tezos/tezos
+    GIT_STRATEGY: fetch
