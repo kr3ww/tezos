@@ -2282,6 +2282,72 @@ module Base = struct
           tezt_lib |> open_ |> open_ ~m:"Base";
         ]
 
+  let _brassaia_generic_key_tests =
+    tezt
+      ["test"; "test_store_offset"; "test_inlined_contents"]
+      ~path:"brassaia/test/brassaia/generic-key"
+      ~opam:"tezos_internal_brassaia_tests"
+      ~synopsis:"Tezos internal brassaia tests"
+      ~deps:
+        [
+          octez_base |> open_ ~m:"TzPervasives";
+          octez_base_unix;
+          brassaia_test_helpers;
+          brassaia_mem;
+          vector;
+          octez_stdlib_unix |> open_;
+          octez_test_helpers |> open_;
+          tezt_lib |> open_ |> open_ ~m:"Base";
+        ]
+      ~preprocess:(pps ppx_brassaia_internal)
+
+  let _brassaia_tests =
+    tezt
+      ["test"; "test_lru"; "test_hash"; "test_tree"; "test_conf"]
+      ~path:"brassaia/test/brassaia"
+      ~opam:"tezos_internal_brassaia_tests"
+      ~synopsis:"Tezos internal brassaia tests"
+      ~deps:
+        [
+          octez_base |> open_ ~m:"TzPervasives";
+          octez_base_unix;
+          brassaia_test_helpers |> open_;
+          brassaia_mem;
+          alcotezt;
+          octez_stdlib_unix |> open_;
+          octez_test_helpers |> open_;
+          tezt_lib |> open_ |> open_ ~m:"Base";
+        ]
+      ~preprocess:(pps ppx_brassaia_internal)
+
+  let _brassaia_mem_tests =
+    tezt
+      ["test"; "test_mem"]
+      ~path:"brassaia/test/brassaia-mem"
+      ~opam:"tezos_internal_brassaia_tests"
+      ~synopsis:"Tezos internal brassaia tests"
+      ~deps:
+        [
+          octez_context_brassaia_memory;
+          brassaia_test_helpers;
+          octez_test_helpers |> open_;
+          tezt_lib |> open_ |> open_ ~m:"Base";
+        ]
+
+  let _brassaia_tezos_tests =
+    tezt
+      ["tezt_main"; "generate"]
+      ~path:"brassaia/test/brassaia-tezos"
+      ~opam:"tezos_internal_brassaia_tests"
+      ~synopsis:"Tezos internal brassaia tests"
+      ~deps:
+        [
+          brassaia_test_helpers;
+          brassaia_tezos;
+          octez_test_helpers |> open_;
+          tezt_lib |> open_ |> open_ ~m:"Base";
+        ]
+
   (* Should not be used directly in most cases, use context_ops abstraction instead *)
   let octez_context_memory =
     octez_lib
@@ -3035,6 +3101,66 @@ module Base = struct
           octez_duo_context_lib |> open_;
         ]
 
+  let _brassaia_pack_tests =
+    tezt
+      [
+        "common";
+        "test";
+        "test_async";
+        "test_corrupted";
+        "test_dispatcher";
+        "test_existing_stores";
+        "test_flush_reload";
+        "test_gc";
+        "test_hashes";
+        "test_indexing_strategy";
+        "test_inode";
+        "test_lower";
+        "test_mapping";
+        "test_nearest_geq";
+        "test_pack";
+        "test_pack_version_bump";
+        "test_readonly";
+        "test_ranges";
+        "test_snapshot";
+        "test_tree";
+        "test_upgrade";
+      ]
+      ~path:"brassaia/test/brassaia-pack"
+      ~opam:"tezos_internal_brassaia_tests"
+      ~synopsis:"Tezos internal brassaia tests"
+      ~deps:
+        [
+          octez_context_memory;
+          brassaia;
+          brassaia_test_helpers |> open_;
+          brassaia_pack;
+          brassaia_pack_unix;
+          brassaia_tezos;
+          octez_test_helpers |> open_;
+          alcotezt;
+          fpath;
+          tezt_lib |> open_ |> open_ ~m:"Base";
+        ]
+      ~preprocess:(pps ppx_brassaia_internal)
+
+  let _brassaia_tests =
+    tezt
+      ["tezt_brassaia"; "test_lib_brassaia_store"; "test_utils"]
+      ~path:"brassaia/test"
+      ~opam:"tezos_internal_brassaia_tests"
+      ~synopsis:"Tezos internal brassaia tests"
+      ~deps:
+        [
+          octez_base |> open_ ~m:"TzPervasives";
+          octez_base_unix;
+          brassaia_test_helpers;
+          octez_context_ops;
+          octez_stdlib_unix |> open_;
+          octez_test_helpers |> open_;
+          tezt_lib |> open_ |> open_ ~m:"Base";
+        ]
+
   let _octez_protocol_shell_context_tests =
     tezt
       ["test_proxy_context"]
@@ -3588,20 +3714,6 @@ let _irmin_mem_tests =
         tezt_lib |> open_ |> open_ ~m:"Base";
       ]
 
-let _brassaia_mem_tests =
-  tezt
-    ["test"; "test_mem"]
-    ~path:"brassaia/test/brassaia-mem"
-    ~opam:"tezos_internal_brassaia_tests"
-    ~synopsis:"Tezos internal brassaia tests"
-    ~deps:
-      [
-        Base.octez_context_brassaia_memory;
-        Base.brassaia_test_helpers;
-        Base.octez_test_helpers |> open_;
-        tezt_lib |> open_ |> open_ ~m:"Base";
-      ]
-
 let _irmin_tezos_tests =
   tezt
     ["tezt_main"; "generate"]
@@ -3612,20 +3724,6 @@ let _irmin_tezos_tests =
       [
         Base.irmin_test_helpers;
         Base.irmin_tezos;
-        Base.octez_test_helpers |> open_;
-        tezt_lib |> open_ |> open_ ~m:"Base";
-      ]
-
-let _brassaia_tezos_tests =
-  tezt
-    ["tezt_main"; "generate"]
-    ~path:"brassaia/test/brassaia-tezos"
-    ~opam:"tezos_internal_brassaia_tests"
-    ~synopsis:"Tezos internal brassaia tests"
-    ~deps:
-      [
-        Base.brassaia_test_helpers;
-        Base.brassaia_tezos;
         Base.octez_test_helpers |> open_;
         tezt_lib |> open_ |> open_ ~m:"Base";
       ]
@@ -3672,66 +3770,6 @@ let _irmin_pack_tests =
         tezt_lib |> open_ |> open_ ~m:"Base";
       ]
     ~preprocess:(pps Base.ppx_irmin_internal)
-
-let _brassaia_pack_tests =
-  tezt
-    [
-      "common";
-      "test";
-      "test_async";
-      "test_corrupted";
-      "test_dispatcher";
-      "test_existing_stores";
-      "test_flush_reload";
-      "test_gc";
-      "test_hashes";
-      "test_indexing_strategy";
-      "test_inode";
-      "test_lower";
-      "test_mapping";
-      "test_nearest_geq";
-      "test_pack";
-      "test_pack_version_bump";
-      "test_readonly";
-      "test_ranges";
-      "test_snapshot";
-      "test_tree";
-      "test_upgrade";
-    ]
-    ~path:"brassaia/test/brassaia-pack"
-    ~opam:"tezos_internal_brassaia_tests"
-    ~synopsis:"Tezos internal brassaia tests"
-    ~deps:
-      [
-        Base.octez_context_memory;
-        Base.brassaia;
-        Base.brassaia_test_helpers |> open_;
-        Base.brassaia_pack;
-        Base.brassaia_pack_unix;
-        Base.brassaia_tezos;
-        Base.octez_test_helpers |> open_;
-        alcotezt;
-        fpath;
-        tezt_lib |> open_ |> open_ ~m:"Base";
-      ]
-    ~preprocess:(pps Base.ppx_brassaia_internal)
-
-let _brassaia_tests =
-  tezt
-    ["tezt_brassaia"; "test_lib_brassaia_store"; "test_utils"]
-    ~path:"brassaia/test"
-    ~opam:"tezos_internal_brassaia_tests"
-    ~synopsis:"Tezos internal brassaia tests"
-    ~deps:
-      [
-        Base.octez_base |> open_ ~m:"TzPervasives";
-        Base.octez_base_unix;
-        Base.brassaia_test_helpers;
-        Base.octez_context_ops;
-        Base.octez_stdlib_unix |> open_;
-        Base.octez_test_helpers |> open_;
-        tezt_lib |> open_ |> open_ ~m:"Base";
-      ]
 
 let octez_protocol_compiler_registerer =
   public_lib

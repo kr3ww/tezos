@@ -116,7 +116,13 @@
   src_base_lib_bls12_381_test_tezt_lib
   src_base_lib_base_unix_test_tezt_lib
   src_base_lib_base_test_tezt_lib
+  src_base_brassaia_test_brassaia_generic_key_tezt_lib
   src_base_brassaia_test_brassaia_data_tezt_lib
+  src_base_brassaia_test_brassaia_tezos_tezt_lib
+  src_base_brassaia_test_brassaia_pack_tezt_lib
+  src_base_brassaia_test_brassaia_mem_tezt_lib
+  src_base_brassaia_test_brassaia_tezt_lib
+  src_base_brassaia_test_tezt_lib
   irmin_test_irmin_generic_key_tezt_lib
   irmin_test_irmin_data_tezt_lib
   irmin_test_irmin_tezos_tezt_lib
@@ -125,13 +131,7 @@
   irmin_test_irmin_tezt_lib
   irmin_test_tezt_lib
   etherlink_tezt_tests_tezt_lib
-  etherlink_bin_node_test_tezt_lib
-  brassaia_test_brassaia_generic_key_tezt_lib
-  brassaia_test_brassaia_tezos_tezt_lib
-  brassaia_test_brassaia_pack_tezt_lib
-  brassaia_test_brassaia_mem_tezt_lib
-  brassaia_test_brassaia_tezt_lib
-  brassaia_test_tezt_lib)
+  etherlink_bin_node_test_tezt_lib)
  (link_flags
   (:standard)
   (:include %{workspace_root}/macos-link-flags.sexp))
