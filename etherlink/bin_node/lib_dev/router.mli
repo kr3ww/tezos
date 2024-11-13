@@ -6,7 +6,7 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-(** {1 Helper functions to build {!Dream} routes from {!Resto} services. *)
+(* {1 Helper functions to build {!Dream} routes from {!Resto} services. *)
 
 (** [make_gen_route path service handler] builds a route by parsing the request
     and body, from a generic handler that constructs the response. *)
