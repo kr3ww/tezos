@@ -49,6 +49,13 @@ let loop_on_preblocks_stream preblocks_stream time_between_blocks =
     let*! (preblock : Threshold_encryption_types.preblock) =
       Lwt_stream.next preblocks_stream
     in
+    let json =
+      Data_encoding.Json.construct
+        Threshold_encryption_types.preblock_encoding
+        preblock
+    in
+    let json_str = Format.asprintf "%a" Data_encoding.Json.pp json in
+    let*! () = Lwt_io.printf "Received preblock! %s\n" json_str in
     let*! () =
       Lwt_io.printf
         "%f secs elapsed since unlock_next_proposal after stream.next\n"

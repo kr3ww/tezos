@@ -286,6 +286,8 @@ fn parse_and_validate_blueprint<Host: Runtime>(
                 Err(_) => (GENESIS_PARENT_HASH, Timestamp::from(0)),
             };
 
+            log!(host, Debug, "\nDecoded blueprint {:?}\n", blueprint_with_hashes);
+
             // Validate parent hash
             #[cfg(not(feature = "benchmark"))]
             if head_hash != blueprint_with_hashes.parent_hash {

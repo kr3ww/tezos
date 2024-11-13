@@ -97,8 +97,8 @@ let make_blueprint_chunks ~timestamp ~transactions
 
   let blueprint =
     [parent_hash; delayed_transactions; messages; timestamp]
-    |> List.append decrypted_transactions
-    |> List.append attested_blueprints
+    |> fun xs -> List.append xs decrypted_transactions
+    |> fun xs -> List.append xs attested_blueprints
     |> fun (l : item list) -> encode (List l : item)
   in
   match String.chunk_bytes max_chunk_size blueprint with
