@@ -184,7 +184,7 @@ let dispatch_service_ws ~path =
   Service.post_service
     ~query:Query.empty
     ~input:Data_encoding.unit
-    ~output:(request_encoding Subscription.response_encoding)
+    ~output:(batch_encoding Subscription.response_encoding)
     path
 
 let get_block_by_number ~full_transaction_object block_param
