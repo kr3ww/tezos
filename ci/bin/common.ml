@@ -613,6 +613,8 @@ let changeset_mir =
 
 (** {2 Job makers} *)
 
+let docker_version = "24.0.7"
+
 (** Helper to create jobs that uses the Docker daemon.
 
     It sets the appropriate image. Furthermore, unless
@@ -628,7 +630,6 @@ let job_docker_authenticated ?(skip_docker_initialization = false)
     ?ci_docker_hub ?artifacts ?(variables = []) ?rules ?dependencies
     ?image_dependencies ?arch ?tag ?allow_failure ?parallel ?retry ~__POS__
     ~stage ~name script : tezos_job =
-  let docker_version = "24.0.7" in
   job
     ?rules
     ?dependencies
