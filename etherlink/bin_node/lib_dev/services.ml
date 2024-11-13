@@ -166,6 +166,29 @@ let batch_encoding kind =
           (fun i -> Batch i);
       ])
 
+type ('a, 'b) ws_response = Simple of 'a | Websocket of 'b
+
+let failwith_unused_encoding ~__FUNCTION__ =
+  Stdlib.failwith @@ __FUNCTION__ ^ ": Unused encoding"
+
+let websocket_output_encoding =
+  let open Data_encoding in
+  union
+    [
+      case
+        ~title:"simple"
+        Json_only
+        JSONRPC.response_encoding
+        (function Simple response -> Some response | _ -> None)
+        (fun _ -> failwith_unused_encoding ~__FUNCTION__);
+      case
+        ~title:"websocket"
+        Json_only
+        Subscription.response_encoding
+        (function Websocket response -> Some response | _ -> None)
+        (fun _ -> failwith_unused_encoding ~__FUNCTION__);
+    ]
+
 let dispatch_service ~path =
   Service.post_service
     ~query:Query.empty
@@ -183,8 +206,9 @@ let dispatch_batch_service ~path =
 let dispatch_service_ws ~path =
   Service.post_service
     ~query:Query.empty
-    ~input:Data_encoding.unit
-    ~output:(batch_encoding Subscription.response_encoding)
+      (* The input is always a JSONRPC request, event if it's for websockets. *)
+    ~input:JSONRPC.request_encoding
+    ~output:websocket_output_encoding
     path
 
 let get_block_by_number ~full_transaction_object block_param
@@ -1068,11 +1092,11 @@ module Dream = struct
   let jsonrpc_websocket_route path rpc config ctx dispatch_request =
     Router.make_websocket_route
       path
-      (dispatch_service ~path:Path.root)
+      (dispatch_service_ws ~path:Path.root)
       (fun request ->
-        let stream =
-          dispatch_request rpc config ctx request |> Lwt_stream.return_lwt
-        in
+        let open Lwt_syntax in
+        let* stream = dispatch_request rpc config ctx request in
+        let stream = Lwt.return @@ Simple stream |> Lwt_stream.return_lwt in
         Lwt.return (stream, fun () -> ()))
 
   let public_routes ?delegate_health_check_to rpc config ctx =
