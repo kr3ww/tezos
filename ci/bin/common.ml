@@ -41,6 +41,8 @@ let cargo_home =
 module Stages = struct
   let start = Stage.register "start"
 
+  let lint = Stage.register "lint"
+
   (* All automatic image creation is done in the stage [images]. *)
   let images = Stage.register "images"
 
