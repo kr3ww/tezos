@@ -7,6 +7,7 @@ use dsn_types::{
     attested_blueprint::AttestedBlueprint, signature::Signature,
     threshold_encryption_payload::BundleContent,
 };
+use rlp::Encodable;
 use rlp::RlpStream;
 use serde::{Deserialize, Serialize};
 use tezos_ethereum::{rlp_helpers::FromRlpBytes, tx_common::EthereumTransactionCommon};
@@ -35,7 +36,7 @@ pub struct Preblock {
     pub previous_block_hash: BlockHash,
 
     pub decrypted_transactions: Vec<Transaction>,
-    //pub attestations: Vec<AttestedBlueprint>,
+    pub attestations: Vec<Transaction>, // TODO bytes as hex
 }
 
 impl Preblock {
@@ -118,7 +119,14 @@ impl Preblock {
                 previous_block_hash: proposal.previous_block_hash.clone(),
                 delayed_transaction_hashes: proposal.delayed_transaction_hashes.clone(),
                 decrypted_transactions,
-                //attestations: attested_blueprints,
+                attestations: attested_blueprints
+                    .into_iter()
+                    .map(|e| {
+                        let mut stream = RlpStream::new();
+                        e.rlp_append(&mut stream);
+                        Transaction(stream.out().into())
+                    })
+                    .collect(),
             })
         } else {
             None

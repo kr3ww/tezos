@@ -70,7 +70,7 @@ type preblock = {
   (* TODO: Encoding is not consistent with the rust counterpart. *)
   current_blueprint_number : Ethereum_types.quantity;
   decrypted_transactions : Transaction.t list;
-  (* attested_blueprints : attested_blueprint list; *)
+  attested_blueprints : string list;
 }
 
 (** Encoding for preblocks. *)
