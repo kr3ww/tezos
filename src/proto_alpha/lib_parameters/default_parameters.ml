@@ -150,7 +150,7 @@ let default_dal =
   Constants.Parametric.
     {
       feature_enable = true;
-      incentives_enable = false;
+      incentives_enable = true;
       number_of_slots = 32;
       attestation_lag = 8;
       attestation_threshold = 66;
@@ -167,7 +167,7 @@ let default_dal =
          that we have x = a/b with a and b smallest such that they are relatively
          prime, and (a+1, b+1) are relatively prime as well. The value x = 63%
          works as well. *)
-      rewards_ratio = Q.zero;
+      rewards_ratio = Q.(1 // 10);
       traps_fraction = Q.(1 // 10000);
     }
 

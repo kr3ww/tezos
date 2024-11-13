@@ -1009,13 +1009,13 @@ let prepare_first_block ~level ~timestamp chain_id ctxt =
         let dal =
           let ({
                  feature_enable;
-                 incentives_enable;
+                 incentives_enable = _;
                  number_of_slots;
                  attestation_lag;
                  attestation_threshold;
                  cryptobox_parameters;
                  minimal_participation_ratio;
-                 rewards_ratio;
+                 rewards_ratio = _;
                  traps_fraction;
                }
                 : Previous.dal) =
@@ -1023,13 +1023,13 @@ let prepare_first_block ~level ~timestamp chain_id ctxt =
           in
           {
             Constants_parametric_repr.feature_enable;
-            incentives_enable;
+            incentives_enable = true;
             number_of_slots;
             attestation_lag;
             attestation_threshold;
             cryptobox_parameters;
             minimal_participation_ratio;
-            rewards_ratio;
+            rewards_ratio = Q.(1 // 10);
             traps_fraction;
           }
         in
@@ -1300,7 +1300,7 @@ let prepare_first_block ~level ~timestamp chain_id ctxt =
         let dal =
           let ({
                  feature_enable;
-                 incentives_enable;
+                 incentives_enable = _;
                  number_of_slots;
                  attestation_lag;
                  attestation_threshold;
@@ -1311,13 +1311,13 @@ let prepare_first_block ~level ~timestamp chain_id ctxt =
           in
           {
             Constants_parametric_repr.feature_enable;
-            incentives_enable;
+            incentives_enable = true;
             number_of_slots;
             attestation_lag;
             attestation_threshold;
             cryptobox_parameters;
             minimal_participation_ratio = Q.(64 // 100);
-            rewards_ratio = Q.zero;
+            rewards_ratio = Q.(1 // 4);
             traps_fraction = Q.(1 // 10000);
           }
         in
