@@ -1096,8 +1096,48 @@ module Dream = struct
       (fun request ->
         let open Lwt_syntax in
         let* stream = dispatch_request rpc config ctx request in
-        let stream = Lwt.return @@ Simple stream |> Lwt_stream.return_lwt in
-        Lwt.return (stream, fun () -> ()))
+        let subscription_id =
+          if request.JSONRPC.method_ = "eth_subscribe" then
+            match stream.JSONRPC.value with
+            | Ok id ->
+                Some
+                  (Data_encoding.Json.destruct
+                     Ethereum_types.Subscription.id_encoding
+                     id)
+            | Error _ -> None
+          else None
+        in
+        let stream, stopper =
+          match subscription_id with
+          | Some id ->
+              let {stream; stopper; _} = Stdlib.Hashtbl.find subscriptions id in
+              let response_stream :
+                  (JSONRPC.response, Subscription.response) ws_response
+                  Lwt_stream.t =
+                Lwt_stream.map
+                  (fun block ->
+                    Websocket
+                      Rpc_encodings.Subscription.
+                        {
+                          params =
+                            {
+                              result =
+                                Data_encoding.Json.construct
+                                  Ethereum_types.block_encoding
+                                  block;
+                              subscription = id;
+                            };
+                        })
+                  stream
+              in
+              (response_stream, fun () -> () (* stopper ? *))
+              (* TODO: The response with the id is not sent for now, needs
+                 to be done at some point. *)
+          | None ->
+              ( Lwt.return @@ Simple stream |> Lwt_stream.return_lwt,
+                fun () -> () )
+        in
+        Lwt.return (stream, stopper))
 
   let public_routes ?delegate_health_check_to rpc config ctx =
     [
