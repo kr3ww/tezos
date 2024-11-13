@@ -249,7 +249,20 @@ let () =
        This pipeline checks that 'non_release_tag' pipelines work as intended, \
        without publishing any release. Developers, or release managers, can \
        create this pipeline by pushing a tag to a fork of 'tezos/tezos', e.g. \
-       to the 'nomadic-labs/tezos' project."
+       to the 'nomadic-labs/tezos' project." ;
+  register
+    "ci_docker_latest_release_next"
+    ~jobs:(Ci_docker_latest_release.jobs ())
+    If.(on_tezos_namespace && push && on_branch "ci-docker-latest-release-next")
+    ~description:
+      " Temporary pipeline before further integration work.\n\n\
+       Updates 'branch-ci-docker-latest-release-next' tag of the [ci-docker] \
+       Docker image on GitLab and GCP registries.\n\n\
+       This pipeline is created on each push to the \
+       'ci-docker-latest-release-next' branch of 'tezos/tezos', typically \
+       performed by the [ci-docker] image maintainer. This is a temporary \
+       process: future work will trigger image creation and registry update \
+       when image files are changed."
 
 (** {3 Scheduled pipelines} *)
 
