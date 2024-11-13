@@ -105,7 +105,7 @@ type preblock = {
   (* TODO: Encoding is not consistent with the rust counterpart. *)
   current_blueprint_number : Ethereum_types.quantity;
   decrypted_transactions : Transaction.t list;
-  (* attested_blueprints : attested_blueprint list; *)
+  attested_blueprints : string list;
 }
 
 let preblock_encoding =
@@ -118,22 +118,22 @@ let preblock_encoding =
            timestamp;
            current_blueprint_number;
            decrypted_transactions;
-           (* attested_blueprints; *)
+           attested_blueprints;
          } ->
       ( transactions,
         delayed_transaction_hashes,
         previous_block_hash,
         timestamp,
         current_blueprint_number,
-        decrypted_transactions
-        (*attested_blueprints*) ))
+        decrypted_transactions,
+        attested_blueprints ))
     (fun ( transactions,
            delayed_transaction_hashes,
            previous_block_hash,
            timestamp,
            current_blueprint_number,
-           decrypted_transactions
-           (*attested_blueprints*) ) ->
+           decrypted_transactions,
+           attested_blueprints ) ->
       {
         transactions;
         delayed_transaction_hashes;
@@ -141,16 +141,16 @@ let preblock_encoding =
         timestamp;
         current_blueprint_number;
         decrypted_transactions;
-        (*attested_blueprints;*)
+        attested_blueprints;
       })
-    (obj6
+    (obj7
        (req "transactions" @@ list Transaction.encoding)
        (req "delayed_transaction_hashes" @@ list Ethereum_types.hash_encoding)
        (req "previous_block_hash" Ethereum_types.block_hash_encoding)
        (req "timestamp" Time.Protocol.rfc_encoding)
        (req "current_blueprint_number" Ethereum_types.quantity_encoding)
        (req "decrypted_transactions" @@ list Transaction.encoding)
-       (*(req "attested_blueprints" @@ list attested_blueprint_encoding)*))
+       (req "attestations" @@ list (string' Hex)))
 
 type proposal_submission_outcome =
   | Tx_pool_is_locked

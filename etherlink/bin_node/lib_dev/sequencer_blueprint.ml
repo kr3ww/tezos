@@ -45,24 +45,13 @@ let encode_transaction raw =
   let open Rlp in
   Value (Bytes.of_string raw)
 
-let encode_attested_blueprint
-    (attested_blueprint : Threshold_encryption_types.attested_blueprint) =
+let encode_attested_blueprint (attested_blueprint : string) =
   let open Rlp in
-  List
-    [
-      Value (Ethereum_types.encode_u64_le attested_blueprint.blueprint_index);
-      (*List
-          (List.map
-             (fun dks -> Value dks)
-             attested_blueprint.decryption_key_shares);
-        Value attested_blueprint.signature;*)
-    ]
+  Value (Bytes.of_string attested_blueprint)
 
 let make_blueprint_chunks ~timestamp ~transactions
     ~(delayed_transactions : Ethereum_types.hash list) ~parent_hash
-    ?decrypted_transactions
-    ?(attested_blueprints :
-       Threshold_encryption_types.attested_blueprint list option) () =
+    ?decrypted_transactions ?(attested_blueprints : string list option) () =
   let open Rlp in
   let _ = attested_blueprints in
   let delayed_transactions =
@@ -98,10 +87,9 @@ let make_blueprint_chunks ~timestamp ~transactions
 
   let blueprint =
     [parent_hash; delayed_transactions; messages; timestamp] |> fun xs ->
-    List.append xs decrypted_transactions 
+    List.append xs decrypted_transactions
     (* |> fun xs -> List.append xs attested_blueprints *)
-     |> fun (l : item list) ->
-    encode (List l : item)
+    |> fun (l : item list) -> encode (List l : item)
   in
   match String.chunk_bytes max_chunk_size blueprint with
   | Ok chunks -> chunks
@@ -178,8 +166,7 @@ let chunk_to_rlp
 let prepare ~cctxt ~sequencer_key ~timestamp ~number ~parent_hash
     ~(delayed_transactions : Ethereum_types.hash list) ~transactions
     ?(decrypted_transactions : string list option)
-    ?(attested_blueprints :
-       Threshold_encryption_types.attested_blueprint list option) () =
+    ?(attested_blueprints : string list option) () =
   let open Lwt_result_syntax in
   let open Rlp in
   let chunks =
