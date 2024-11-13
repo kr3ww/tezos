@@ -6,7 +6,7 @@ use std::ops::Mul;
 use std::{collections::BTreeMap, sync::Arc};
 
 use blstrs::{G1Affine, G2Affine, G2Projective};
-use dsn_core::types::{DelayedTransactionHash, Preblock, Proposal};
+use dsn_core::types::{DelayedTransactionHash, Proposal};
 use dsn_types::{
     attested_blueprint::AttestedBlueprint,
     signature::{public_key_to_h160, Signature},
@@ -30,7 +30,7 @@ use tracing::{debug, error, info, warn};
 
 use crate::{
     config::SequencerConfig, error::SequencerError, mock_keyholder_network::MockKeyholder,
-    sequencer_blueprint::SequencerBlueprint,
+    sequencer_blueprint::Preblock,
 };
 
 use tokio::time::Duration;
@@ -105,7 +105,7 @@ pub async fn verify_attested_blueprint(
 
 pub struct SequencerRunner {
     rx_proposal: mpsc::Receiver<Proposal>,
-    tx_blueprints: broadcast::Sender<SequencerBlueprint>,
+    tx_blueprints: broadcast::Sender<Preblock>,
     rx_shutdown: broadcast::Receiver<()>,
     config: SequencerConfig,
 }
@@ -113,7 +113,7 @@ pub struct SequencerRunner {
 impl SequencerRunner {
     pub fn new(
         rx_proposal: mpsc::Receiver<Proposal>,
-        tx_blueprints: broadcast::Sender<SequencerBlueprint>,
+        tx_blueprints: broadcast::Sender<Preblock>,
         rx_shutdown: broadcast::Receiver<()>,
         config: SequencerConfig,
     ) -> Self {
@@ -219,7 +219,7 @@ impl SequencerRunner {
 
                     let now = Instant::now();
                     let time_for_crypto  = Arc::new(Mutex::new(Duration::from_millis(0)));
-                    let output_proposal:SequencerBlueprint = {
+                    let output_proposal:Preblock = {
                     // if proposal.current_blueprint_number == 1 || proposal.transactions.is_empty() {
                     //    proposal
                    // }
@@ -264,7 +264,7 @@ impl SequencerRunner {
 
 
 
-                   let proposal:SequencerBlueprint= {
+                   let proposal:Preblock= {
                    //if attested_blueprint_dsh_list.clone().iter().any(|x| x.is_none()) {
                      //   proposal
                     //} else {
@@ -272,7 +272,7 @@ impl SequencerRunner {
 
                         let dshs :Vec<Vec<DSH>> = attested_blueprint_dsh_list.iter().map(|e| e.clone().unwrap().1).collect();
 
-                        let sequencer_blueprint = SequencerBlueprint::new(&proposal, attested_blueprint, dshs).unwrap();
+                        let sequencer_blueprint = Preblock::new(&proposal, attested_blueprint, dshs).unwrap();
 
 
                          sequencer_blueprint //.get_output_proposal(&proposal)
