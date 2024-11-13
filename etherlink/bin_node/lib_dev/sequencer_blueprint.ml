@@ -51,11 +51,11 @@ let encode_attested_blueprint
   List
     [
       Value (Ethereum_types.encode_u64_le attested_blueprint.blueprint_index);
-      List
-        (List.map
-           (fun dks -> Value dks)
-           attested_blueprint.decryption_key_shares);
-      Value attested_blueprint.signature;
+      (*List
+          (List.map
+             (fun dks -> Value dks)
+             attested_blueprint.decryption_key_shares);
+        Value attested_blueprint.signature;*)
     ]
 
 let make_blueprint_chunks ~timestamp ~transactions
@@ -64,6 +64,7 @@ let make_blueprint_chunks ~timestamp ~transactions
     ?(attested_blueprints :
        Threshold_encryption_types.attested_blueprint list option) () =
   let open Rlp in
+  let _ = attested_blueprints in
   let delayed_transactions =
     List
       (List.map
@@ -81,7 +82,7 @@ let make_blueprint_chunks ~timestamp ~transactions
 
   let decrypted_transactions =
     match decrypted_transactions with
-    | None -> []
+    | None -> [List []]
     | Some decrypted_transactions ->
         let m = List.map encode_transaction decrypted_transactions in
         [List m]
@@ -96,10 +97,10 @@ let make_blueprint_chunks ~timestamp ~transactions
   in
 
   let blueprint =
-    [parent_hash; delayed_transactions; messages; timestamp]
-    |> fun xs -> List.append xs decrypted_transactions
-    |> fun xs -> List.append xs attested_blueprints
-    |> fun (l : item list) -> encode (List l : item)
+    [parent_hash; delayed_transactions; messages; timestamp] |> fun xs ->
+    List.append xs decrypted_transactions |> fun xs ->
+    List.append xs attested_blueprints |> fun (l : item list) ->
+    encode (List l : item)
   in
   match String.chunk_bytes max_chunk_size blueprint with
   | Ok chunks -> chunks
