@@ -165,19 +165,18 @@ module NoLwt = struct
 
     (* val protect_result : ?canceler:Lwt_canceler.t -> (unit -> 'a Lwt.t) ->
        ('a, exn) result Legacy*)
-    let protect_result ?canceler:_ f = try Ok (f ()) with exn -> Error exn
+    let _protect_result ?canceler:_ f = try Ok (f ()) with exn -> Error exn
   end
 
   module Lwt_utils = struct
     include Lwt_utils
 
-    let worker name ~on_event ~run ~cancel =
+    let worker ~sw name ~on_event ~run ~cancel =
       Eio.traceln "worker %s%!" name ;
-      Eio.Promise.create_resolved
-      @@
+
       let on_event name f =
         Eio.traceln "on_event %s" name ;
-        Lwt_eio.Promise.await_lwt (on_event name f)
+        Lwt_eio.run_lwt (fun () -> on_event name f)
       in
       let stop, stopper = Eio.Promise.create () in
       let fail e =
@@ -189,10 +188,21 @@ module NoLwt = struct
       in
       on_event name `Started ;
       Eio.traceln "run %s" name ;
-      (try run () with e -> fail e) ;
-      Eio.Promise.resolve stopper () ;
-      Eio.Promise.await stop ;
-      on_event name `Ended
+      let p =
+        Eio.Fiber.fork_promise ~sw (fun () ->
+            try
+              run () ;
+              Eio.Promise.resolve stopper () ;
+              Eio.Promise.await stop ;
+              on_event name `Ended
+            with e -> fail e)
+      in
+
+      Eio.traceln "worker %s done%!" name ;
+      p
+
+    let worker name ~on_event ~run ~cancel =
+      Eio.Cancel.protect (fun () -> worker name ~on_event ~run ~cancel)
   end
 end
 
@@ -462,7 +472,7 @@ struct
   and 'kind t = {
     timeout : Time.System.Span.t option;
     parameters : Types.parameters;
-    mutable (* only for init *) worker : unit Eio.Promise.t;
+    mutable (* only for init *) worker : unit Eio.Promise.or_exn;
     mutable (* only for init *) state : Types.state option;
     buffer : 'kind buffer;
     canceler : Eio.Switch.t * Lwt_canceler.t;
@@ -673,9 +683,7 @@ struct
         Lwt_dropbox.close message_box
 
   let pop (type a) (w : a t) =
-    Eio.traceln "pop\n%!" ;
     let pop_queue message_queue =
-      Eio.traceln "pop_queue%!" ;
       match w.timeout with
       | None -> Lwt_pipe.Bounded.pop message_queue
       | Some timeout ->
@@ -684,7 +692,6 @@ struct
             message_queue
     in
     let pop_unbounded_queue message_queue =
-      Eio.traceln "pop_unbounded_queue%!" ;
       match w.timeout with
       | None -> Lwt_pipe.Unbounded.pop message_queue
       | Some timeout ->
@@ -779,10 +786,10 @@ struct
     Eio.traceln "worker_loop\n%!" ;
     let n_request = ref 0 in
     let rec loop () =
+      Eio.traceln "loop %d \n%!" !n_request ;
       match w.status with
       | Closing (_, _) -> ()
       | _ -> (
-          Eio.traceln "loop %d \n%!" !n_request ;
           (* The call to [protect] here allows the call to [pop] (responsible
              for fetching the next request) to be canceled by the use of the
              [canceler].
@@ -802,7 +809,8 @@ struct
           match popped with
           | Error exn -> raise exn
           | Ok None ->
-              let () = Lwt_eio.Promise.await_lwt @@ Handlers.on_no_request w in
+              let () = Lwt_eio.run_lwt @@ fun () -> Handlers.on_no_request w in
+              Eio.Fiber.yield () ;
               loop ()
           | Ok (Some (pushed, Message (request, u))) -> (
               n_request := !n_request + 1 ;
@@ -889,18 +897,18 @@ struct
                       (* let* () = Worker_events.(emit crashed) errs in *)
                       close handlers w (Some errs))))
     in
-    let r =
-      Error_monad.protect_result ~canceler:w.canceler (fun () -> loop ())
-    in
-    match r with
-    | Ok () -> return_unit
-    | Error Legacy.Canceled | Error Lwt_pipe.Closed | Error Lwt_dropbox.Closed
-      ->
+    let r = Eio.Fiber.fork_promise ~sw:(fst w.canceler) (fun () -> loop ()) in
+
+    try Eio.Promise.await_exn r with
+    (* let r = *)
+    (*   Error_monad.protect_result ~canceler:w.canceler (fun () -> loop ()) *)
+    (* in *)
+    | Legacy.Canceled | Lwt_pipe.Closed | Lwt_dropbox.Closed ->
         (* let () = *)
         (*   Lwt_eio.run_lwt (fun () -> Worker_events.(emit terminated) ()) *)
         (* in *)
         close handlers w None
-    | Error exn ->
+    | exn ->
         (* let* () = Worker_events.(emit crashed) [Exn exn] in *)
         raise exn
 
@@ -915,6 +923,7 @@ struct
           and type launch_error = launch_error) ->
       (kind t, launch_error) result Legacy.t =
    fun table ?timeout name parameters (module Handlers) ->
+    Eio.Switch.run @@ fun sw ->
     let name_s = Format.asprintf "%a" Name.pp name in
     let full_name =
       if name_s = "" then base_name
@@ -933,11 +942,9 @@ struct
       in
       let () = Eio.traceln "1 Launching worker %s\n%!" id_name in
       let p =
-        Eio_main.run @@ fun _ ->
-        Eio.Switch.run @@ fun canceler ->
-        Eio.Fiber.fork_promise ~sw:canceler (fun () ->
+        Eio.Fiber.fork_promise ~sw (fun () ->
             let () = Eio.traceln "2 Launching worker %s\n%!" id_name in
-            let canceler = (canceler, Lwt_canceler.create ()) in
+            let canceler = (sw, Lwt_canceler.create ()) in
             let buffer : kind buffer =
               match table.buffer_kind with
               | Queue -> Queue_buffer (Lwt_pipe.Unbounded.create ())
@@ -958,7 +965,7 @@ struct
                 buffer;
                 state = None;
                 id;
-                worker = Eio.Promise.create_resolved ();
+                worker = Eio.Fiber.fork_promise ~sw (fun () -> ());
                 timeout;
                 current_request = None;
                 status = Launching (Time.System.now ());
@@ -989,6 +996,7 @@ struct
                 Eio.traceln "5 Launching worker %s---\n%!" id_name ;
                 w.worker <-
                   Lwt_utils.worker
+                    ~sw
                     full_name
                     ~on_event:Internal_event.Lwt_worker_logger.on_event
                     ~run:(fun () ->
@@ -1002,10 +1010,18 @@ struct
                           full_name
                           (Printexc.to_string exn) ;
                         raise exn)
-                    ~cancel:(fun () -> Eio.Switch.fail (fst w.canceler) Cancel) ;
-                Ok w)
+                    ~cancel:(fun () -> Eio.Switch.fail sw Cancel) ;
+                Eio.traceln "6 Launching worker %s\n%!" id_name ;
+                let r = Ok w in
+                Eio.traceln "7 Launching worker %s\n%!" id_name ;
+                r)
       in
-      Lwt_eio.Promise.await_eio_result p
+      Eio.traceln "7 Launching worker %s\n%!" id_name ;
+      let p = Lwt_eio.run_eio (fun () -> Eio.Promise.await_exn p) in
+      Eio.traceln "8 Launching worker %s\n%!" id_name ;
+
+      p
+  (* Lwt_eio.Promise.await_eio_result p *)
 
   let shutdown w =
     (* The actual cancellation ([Lwt_canceler.cancel w.canceler]) resolves
@@ -1019,7 +1035,7 @@ struct
     (match w.status with
     | Launching t | Running t -> w.status <- Closing (t, Time.System.now ())
     | _ -> ()) ;
-    Lwt_eio.Promise.await_eio @@ w.worker
+    Lwt_eio.Promise.await_eio_result @@ w.worker
 
   let state w =
     match (w.state, w.status) with

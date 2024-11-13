@@ -99,7 +99,9 @@ let create_handlers (type a) ?on_completion () =
      and type launch_error = error trace)
 
 let create table handlers ?timeout name =
-  Worker.launch ?timeout table name 0 handlers
+  Printf.printf "Creating worker %s\n%!" name ;
+  Lwt_eio.run_eio @@ fun () ->
+  Lwt_eio.Promise.await_lwt (Worker.launch ?timeout table name 0 handlers)
 
 let create_queue ?on_completion =
   let table = Worker.create_table Queue in
@@ -205,6 +207,7 @@ let _push_multiple_requests w l =
 
 let push_multiple_requests w l =
   let history = ref [] in
+  Printf.printf "HERE I AM 1\n" ;
   let () =
     try
       List.iter
@@ -215,6 +218,7 @@ let push_multiple_requests w l =
         l
     with e -> Printf.printf "Error: %s\n" (Printexc.to_string e)
   in
+  assert (1 = 0) ;
   Printf.printf "History: %s\n" (print_list !history) ;
   return !history
 
@@ -275,9 +279,10 @@ let test_push_crashing_request () =
 (* Checks status is Closed when worker is has been shutdown and that accessing
    the state raises an exception *)
 let test_cancel_worker () =
+  Eio_main.run @@ fun env ->
+  Lwt_eio.with_event_loop ~clock:env#clock @@ fun _ ->
   let open Lwt_result_syntax in
   Log.info ~color:Log.Color.FG.yellow "Testing canceled worker 0" ;
-
   let* w = create_queue "canceled_worker" in
   Log.info ~color:Log.Color.FG.yellow "Testing canceled worker 1" ;
   let*! () = push_and_assert_history w [Box RqB] in
