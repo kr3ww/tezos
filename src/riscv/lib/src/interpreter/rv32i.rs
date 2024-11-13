@@ -14,7 +14,7 @@ use crate::{
         registers::{XRegister, XRegisters},
         MachineCoreState, ProgramCounterUpdate,
     },
-    parser::instruction::{FenceSet, InstrWidth},
+    parser::instruction::{FenceSet, InstrWidth, InstrWidthConst, UncompressedInstrWidth},
     state_backend::{self as backend},
     traps::Exception,
 };
@@ -234,12 +234,11 @@ where
 
     /// Generic `BEQ` w.r.t. instruction width
     #[inline(always)]
-    pub(super) fn run_beq_impl(
+    pub(super) fn run_beq_impl<W: InstrWidthConst>(
         &mut self,
         imm: i64,
         rs1: XRegister,
         rs2: XRegister,
-        instr_width: InstrWidth,
     ) -> ProgramCounterUpdate {
         let current_pc = self.pc.read();
 
@@ -248,7 +247,7 @@ where
         if self.xregisters.read(rs1) == self.xregisters.read(rs2) {
             ProgramCounterUpdate::Set(current_pc.wrapping_add(imm as u64))
         } else {
-            ProgramCounterUpdate::Next(instr_width)
+            ProgramCounterUpdate::Next(W::WIDTH)
         }
     }
 
@@ -257,16 +256,15 @@ where
     /// Sets the target address if registers contain the same value,
     /// otherwise proceeds to the next instruction address
     pub fn run_beq(&mut self, imm: i64, rs1: XRegister, rs2: XRegister) -> ProgramCounterUpdate {
-        self.run_beq_impl(imm, rs1, rs2, InstrWidth::Uncompressed)
+        self.run_beq_impl::<UncompressedInstrWidth>(imm, rs1, rs2)
     }
 
     /// Generic `BNE` w.r.t. instruction width
-    pub(super) fn run_bne_impl(
+    pub(super) fn run_bne_impl<W: InstrWidthConst>(
         &mut self,
         imm: i64,
         rs1: XRegister,
         rs2: XRegister,
-        instr_width: InstrWidth,
     ) -> ProgramCounterUpdate {
         let current_pc = self.pc.read();
 
@@ -275,7 +273,7 @@ where
         if self.xregisters.read(rs1) != self.xregisters.read(rs2) {
             ProgramCounterUpdate::Set(current_pc.wrapping_add(imm as u64))
         } else {
-            ProgramCounterUpdate::Next(instr_width)
+            ProgramCounterUpdate::Next(W::WIDTH)
         }
     }
 
@@ -284,7 +282,7 @@ where
     /// Sets the target address if registers contain different values,
     /// otherwise proceeds to the next instruction address
     pub fn run_bne(&mut self, imm: i64, rs1: XRegister, rs2: XRegister) -> ProgramCounterUpdate {
-        self.run_bne_impl(imm, rs1, rs2, InstrWidth::Uncompressed)
+        self.run_bne_impl::<UncompressedInstrWidth>(imm, rs1, rs2)
     }
 
     /// `BGE` B-type instruction

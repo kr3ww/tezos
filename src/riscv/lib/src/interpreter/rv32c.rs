@@ -14,7 +14,7 @@ use crate::{
         registers::{sp, x0, x1, x2, XRegister, XRegisters},
         MachineCoreState, ProgramCounterUpdate,
     },
-    parser::instruction::InstrWidth,
+    parser::instruction::CompressedInstrWidth,
     state_backend as backend,
     traps::Exception,
 };
@@ -55,7 +55,7 @@ where
     /// If condition met, the offset is sign-extended and added to the pc to form the branch
     /// target address that is then set, otherwise indicates to proceed to the next instruction.
     pub fn run_cbeqz(&mut self, imm: i64, rs1: XRegister) -> ProgramCounterUpdate {
-        self.run_beq_impl(imm, rs1, x0, InstrWidth::Compressed)
+        self.run_beq_impl::<CompressedInstrWidth>(imm, rs1, x0)
     }
 
     /// `C.BNEZ` CB-type compressed instruction
@@ -64,7 +64,7 @@ where
     /// If condition met, the offset is sign-extended and added to the pc to form the branch
     /// target address that is then set, otherwise indicates to proceed to the next instruction.
     pub fn run_cbnez(&mut self, imm: i64, rs1: XRegister) -> ProgramCounterUpdate {
-        self.run_bne_impl(imm, rs1, x0, InstrWidth::Compressed)
+        self.run_bne_impl::<CompressedInstrWidth>(imm, rs1, x0)
     }
 
     /// `C.EBREAK` compressed instruction

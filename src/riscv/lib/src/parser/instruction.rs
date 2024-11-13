@@ -518,6 +518,22 @@ pub enum InstrWidth {
     Uncompressed = 4,
 }
 
+pub trait InstrWidthConst {
+    const WIDTH: InstrWidth;
+}
+
+pub struct CompressedInstrWidth;
+
+pub struct UncompressedInstrWidth;
+
+impl InstrWidthConst for CompressedInstrWidth {
+    const WIDTH: InstrWidth = InstrWidth::Compressed;
+}
+
+impl InstrWidthConst for UncompressedInstrWidth {
+    const WIDTH: InstrWidth = InstrWidth::Uncompressed;
+}
+
 impl InstrCacheable {
     /// Return the width of the instruction in bytes.
     #[inline(always)]
