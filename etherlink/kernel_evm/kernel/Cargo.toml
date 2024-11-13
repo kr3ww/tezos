@@ -44,6 +44,8 @@ tezos-evm-runtime.workspace = true
 tezos-indexable-storage.workspace = true
 tezos-storage.workspace = true
 
+dsn-types.workspace = true
+
 tezos-smart-rollup.workspace = true
 tezos-smart-rollup-core.workspace = true
 tezos-smart-rollup-host.workspace = true

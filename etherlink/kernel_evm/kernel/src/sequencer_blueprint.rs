@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+use dsn_types::attested_blueprint::AttestedBlueprint;
 use primitive_types::{H256, U256};
 use rlp::{Decodable, DecoderError, Encodable};
 use tezos_crypto_rs::hash::UnknownSignature;
@@ -23,7 +24,7 @@ pub struct BlueprintWithDelayedHashes {
     pub transactions: Vec<Vec<u8>>,
     pub timestamp: Timestamp,
     pub decrypted_transactions: Vec<Vec<u8>>,
-    pub attested_blueprints: Vec<Vec<u8>>,
+    pub attested_blueprints: Vec<AttestedBlueprint>,
 }
 
 impl Encodable for BlueprintWithDelayedHashes {
@@ -42,7 +43,7 @@ impl Encodable for BlueprintWithDelayedHashes {
         stream.append_list::<Vec<u8>, _>(transactions);
         append_timestamp(stream, *timestamp);
         stream.append_list::<Vec<u8>, _>(decrypted_transactions);
-        stream.append_list::<Vec<u8>, _>(attested_blueprints);
+        stream.append_list(attested_blueprints);
     }
 }
 
