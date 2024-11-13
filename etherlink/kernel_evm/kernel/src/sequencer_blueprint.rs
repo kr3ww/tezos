@@ -23,7 +23,7 @@ pub struct BlueprintWithDelayedHashes {
     pub transactions: Vec<Vec<u8>>,
     pub timestamp: Timestamp,
     pub decrypted_transactions: Vec<Vec<u8>>,
-    //pub attested_blueprints: Vec<Vec<u8>>,
+    pub attested_blueprints: Vec<Vec<u8>>,
 }
 
 impl Encodable for BlueprintWithDelayedHashes {
@@ -34,21 +34,21 @@ impl Encodable for BlueprintWithDelayedHashes {
             transactions,
             timestamp,
             decrypted_transactions,
-            //attested_blueprints,
+            attested_blueprints,
         } = self;
-        stream.begin_list(5);
+        stream.begin_list(6);
         stream.append(parent_hash);
         stream.append_list(delayed_hashes);
         stream.append_list::<Vec<u8>, _>(transactions);
         append_timestamp(stream, *timestamp);
         stream.append_list::<Vec<u8>, _>(decrypted_transactions);
-        //stream.append_list::<Vec<u8>, _>(attested_blueprints);
+        stream.append_list::<Vec<u8>, _>(attested_blueprints);
     }
 }
 
 impl Decodable for BlueprintWithDelayedHashes {
     fn decode(decoder: &rlp::Rlp) -> Result<Self, DecoderError> {
-        rlp_helpers::check_list(decoder, 5)?;
+        rlp_helpers::check_list(decoder, 6)?;
 
         let mut it = decoder.iter();
         let parent_hash =
@@ -62,10 +62,10 @@ impl Decodable for BlueprintWithDelayedHashes {
             &rlp_helpers::next(&mut it)?,
             "decrypted_transactions",
         )?;
-        /*let attested_blueprints = rlp_helpers::decode_list(
+        let attested_blueprints = rlp_helpers::decode_list(
             &rlp_helpers::next(&mut it)?,
             "attested_blueprints",
-        )?;*/
+        )?;
 
         Ok(Self {
             delayed_hashes,
@@ -73,7 +73,7 @@ impl Decodable for BlueprintWithDelayedHashes {
             transactions,
             timestamp,
             decrypted_transactions,
-            //attested_blueprints,
+            attested_blueprints,
         })
     }
 }

@@ -53,7 +53,6 @@ let make_blueprint_chunks ~timestamp ~transactions
     ~(delayed_transactions : Ethereum_types.hash list) ~parent_hash
     ?decrypted_transactions ?(attested_blueprints : string list option) () =
   let open Rlp in
-  let _ = attested_blueprints in
   let delayed_transactions =
     List
       (List.map
@@ -77,7 +76,7 @@ let make_blueprint_chunks ~timestamp ~transactions
         [List m]
   in
 
-  let _attested_blueprints =
+  let attested_blueprints =
     match attested_blueprints with
     | None -> []
     | Some attested_blueprints ->
@@ -88,7 +87,7 @@ let make_blueprint_chunks ~timestamp ~transactions
   let blueprint =
     [parent_hash; delayed_transactions; messages; timestamp] |> fun xs ->
     List.append xs decrypted_transactions
-    (* |> fun xs -> List.append xs attested_blueprints *)
+    |> fun xs -> List.append xs attested_blueprints
     |> fun (l : item list) -> encode (List l : item)
   in
   match String.chunk_bytes max_chunk_size blueprint with
