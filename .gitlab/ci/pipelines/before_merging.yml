@@ -37,7 +37,6 @@ include: # didn't work
   - template: Jobs/Container-Scanning.gitlab-ci.yml
 
 container_scanning:
-  stage: start
   tags: # didn't work
   - gcp
   services: # didn't work
