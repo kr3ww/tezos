@@ -80,6 +80,8 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
           ~delayed_transactions:[]
           ~number:Ethereum_types.(Qty Z.zero)
           ~parent_hash:Ethereum_types.genesis_parent_hash
+          ~decrypted_transactions:[]
+          ~attested_blueprints:[]
           ()
       in
       let genesis_payload =
@@ -87,6 +89,14 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
           ~smart_rollup_address
           ~chunks:genesis_chunks
       in
+      (*let json =
+        Data_encoding.Json.construct
+          Threshold_encryption_types.preblock_encoding
+          preblock
+      in
+      let json_str = Format.asprintf "%a" Data_encoding.Json.pp json in
+      let*! () = Lwt_io.printf "Received preblock! %s\n" json_str in*)
+
       let* () =
         Evm_context.apply_blueprint genesis_timestamp genesis_payload []
       in

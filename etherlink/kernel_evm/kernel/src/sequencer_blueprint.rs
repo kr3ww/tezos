@@ -40,9 +40,9 @@ impl Encodable for BlueprintWithDelayedHashes {
         stream.append(parent_hash);
         stream.append_list(delayed_hashes);
         stream.append_list::<Vec<u8>, _>(transactions);
+        append_timestamp(stream, *timestamp);
         stream.append_list::<Vec<u8>, _>(decrypted_transactions);
         stream.append_list(attested_blueprints);
-        append_timestamp(stream, *timestamp);
     }
 }
 
