@@ -34,9 +34,8 @@ pub struct SequencerBlueprint {
 
     pub previous_block_hash: BlockHash,
 
-    pub decrypted_transactions: Vec<Vec<u8>>,
-
-    pub attestations: Vec<AttestedBlueprint>,
+    pub decrypted_transactions: Vec<Transaction>,
+    //pub attestations: Vec<AttestedBlueprint>,
 }
 
 impl SequencerBlueprint {
@@ -49,7 +48,7 @@ impl SequencerBlueprint {
         let mut bundles: Vec<Vec<u8>> = vec![];
         // println!("got DSHs {:?}", dsh_list);
         if dsh_list.len() >= 5 {
-            let mut decrypted_transactions: Vec<Vec<u8>> = vec![];
+            let mut decrypted_transactions: Vec<Transaction> = vec![];
             for i in 0..proposal.transactions.len() {
                 let tx = &proposal.transactions[i];
                 let decryption_shares: Vec<DecryptionShare> = attested_blueprints
@@ -86,8 +85,8 @@ impl SequencerBlueprint {
                             // println!("decrypted txs! {:?}", transactions);
 
                             if let Some(txs) = transactions.clone() {
-                                let mut transaction_bytes: Vec<Vec<u8>> =
-                                    txs.iter().map(|tx| tx.to_bytes()).collect();
+                                let mut transaction_bytes: Vec<Transaction> =
+                                    txs.iter().map(|tx| Transaction(tx.to_bytes())).collect();
                                 decrypted_transactions.append(&mut transaction_bytes);
                                 println!("Number of txs in blueprint: {:?}", txs.len());
                             }
@@ -116,7 +115,7 @@ impl SequencerBlueprint {
                 previous_block_hash: proposal.previous_block_hash.clone(),
                 delayed_transaction_hashes: proposal.delayed_transaction_hashes.clone(),
                 decrypted_transactions,
-                attestations: attested_blueprints,
+                //attestations: attested_blueprints,
             })
         } else {
             None
@@ -128,7 +127,7 @@ impl SequencerBlueprint {
             transactions: self
                 .decrypted_transactions
                 .iter()
-                .map(|tx| Transaction(tx.to_vec()))
+                .map(|tx| Transaction(tx.0.to_vec()))
                 .collect(),
             delayed_transaction_hashes: proposal.delayed_transaction_hashes.clone(),
             timestamp: proposal.timestamp,
