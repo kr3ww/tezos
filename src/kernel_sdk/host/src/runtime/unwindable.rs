@@ -191,6 +191,24 @@ impl<R: Runtime> Runtime for UnwindableRuntime<R> {
         )
     }
 
+    #[cfg(feature = "alloc")]
+    fn reveal_adal_page(
+        &self,
+        published_level: i32,
+        slot_index: u8,
+        page_index: i16,
+        attestation_threshold_per_mil: i16,
+        destination: &mut [u8],
+    ) -> Result<usize, RuntimeError> {
+        self.runtime.read().unwrap().reveal_adal_page(
+            published_level,
+            slot_index,
+            page_index,
+            attestation_threshold_per_mil,
+            destination,
+        )
+    }
+
     fn reveal_dal_parameters(&self) -> RollupDalParameters {
         self.runtime.read().unwrap().reveal_dal_parameters()
     }

@@ -200,6 +200,17 @@ pub trait Runtime {
         destination: &mut [u8],
     ) -> Result<usize, RuntimeError>;
 
+    /// Reveal a Adjustable DAL page.
+    #[cfg(feature = "alloc")]
+    fn reveal_adal_page(
+        &self,
+        published_level: i32,
+        slot_index: u8,
+        page_index: i16,
+        attestation_threshold_per_mil: i16,
+        destination: &mut [u8],
+    ) -> Result<usize, RuntimeError>;
+
     /// Reveal the DAL parameters.
     fn reveal_dal_parameters(&self) -> RollupDalParameters;
 
@@ -611,6 +622,43 @@ where
             published_level.to_be_bytes().as_ref(),
             &[slot_index],
             page_index.to_be_bytes().as_ref(),
+        ]
+        .concat();
+
+        let res = unsafe {
+            SmartRollupCore::reveal(
+                self,
+                payload.as_ptr(),
+                payload.len(),
+                destination.as_mut_ptr(),
+                destination.len(),
+            )
+        };
+
+        match Error::wrap(res) {
+            Ok(size) => Ok(size),
+            Err(e) => Err(RuntimeError::HostErr(e)),
+        }
+    }
+
+    /// Reveal Adjustable DAL page
+    #[cfg(feature = "alloc")]
+    fn reveal_adal_page(
+        &self,
+        published_level: i32,
+        slot_index: u8,
+        page_index: i16,
+        attestation_threshold_per_mil: i16,
+        destination: &mut [u8],
+    ) -> Result<usize, RuntimeError> {
+        // This will match the encoding declared for a DAL page in the Tezos protocol.
+        // ADAL/FIXME: Handle this case for debug mode as well
+        let payload: &[u8] = &[
+            &[4u8], // tag
+            published_level.to_be_bytes().as_ref(),
+            &[slot_index],
+            page_index.to_be_bytes().as_ref(),
+            attestation_threshold_per_mil.to_be_bytes().as_ref(),
         ]
         .concat();
 
