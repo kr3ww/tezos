@@ -41,6 +41,8 @@ container_scanning:
   - gcp
   services: # didn't work
     - docker:${DOCKER_VERSION}-dind
+  needs:
+    - trigger
   variables:
     CS_IMAGE: registry.gitlab.com/tezos/tezos
     GIT_STRATEGY: fetch # didn't work
