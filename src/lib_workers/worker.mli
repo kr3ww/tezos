@@ -24,6 +24,8 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+val set_global_switch : Eio.Switch.t -> unit
+
 (** Workers, their types and signatures, and a functor to make them. *)
 
 (** {2 Worker group maker} *)

@@ -100,8 +100,7 @@ let create_handlers (type a) ?on_completion () =
 
 let create table handlers ?timeout name =
   Printf.printf "Creating worker %s\n%!" name ;
-  Lwt_eio.run_eio @@ fun () ->
-  Lwt_eio.Promise.await_lwt (Worker.launch ?timeout table name 0 handlers)
+  Worker.launch ?timeout table name 0 handlers
 
 let create_queue ?on_completion =
   let table = Worker.create_table Queue in
@@ -188,13 +187,18 @@ let print_list l = Format.sprintf "[%s]" (String.concat ", " l)
 let _push_multiple_requests w l =
   let open Lwt_syntax in
   let history = ref [] in
+  Printf.printf "HERE 1\n%!" ;
   let* () =
     Lwt.catch
       (fun () ->
+        Printf.printf "Here 2\n%!" ;
         List.iter_s
           (fun (Box r) ->
+            Printf.printf "Here 3\n%!" ;
             let open Lwt_syntax in
-            let* _ = Worker.Queue.push_request_and_wait w r in
+            let* e = Worker.Queue.push_request_and_wait w r in
+            ignore e ;
+            Printf.printf "Here 3\n%!" ;
             history := get_history w ;
             Printf.printf "History: %s\n" (print_list !history) ;
             Lwt.return_unit)
@@ -208,17 +212,24 @@ let _push_multiple_requests w l =
 let push_multiple_requests w l =
   let history = ref [] in
   Printf.printf "HERE I AM 1\n" ;
-  let () =
+  let open Lwt_syntax in
+  let* () =
     try
-      List.iter
+      List.iter_s
         (fun (Box r) ->
-          Worker.Queue.eio_push_request_and_wait w r ;
+          Printf.printf "HERE I AM 2\n" ;
+          let e = Worker.Queue.push_request_and_wait w r in
+          ignore e ;
+          Printf.printf "HERE I AM 3\n" ;
           history := get_history w ;
-          Printf.printf "History: %s\n" (print_list !history))
+          Printf.printf "History: %s\n" (print_list !history) ;
+          return_unit)
         l
-    with e -> Printf.printf "Error: %s\n" (Printexc.to_string e)
+    with e ->
+      Printf.printf "Error: %s\n" (Printexc.to_string e) ;
+      return_unit
   in
-  assert (1 = 0) ;
+
   Printf.printf "History: %s\n" (print_list !history) ;
   return !history
 
@@ -239,11 +250,7 @@ let test_random_requests create_queue =
         | Error _ -> Lwt.return_nil)
       series
   in
-  let actual =
-    Eio_main.run @@ fun env ->
-    Lwt_eio.with_event_loop ~clock:env#clock @@ fun _ ->
-    Lwt_eio.run_lwt @@ fun () -> actual_t
-  in
+  let actual = Lwt_main.run @@ actual_t in
   let expected = List.map build_expected_history series in
   let pp fmt l =
     Format.fprintf fmt "%s" (print_list @@ List.map print_list l)
@@ -278,9 +285,10 @@ let test_push_crashing_request () =
 
 (* Checks status is Closed when worker is has been shutdown and that accessing
    the state raises an exception *)
-let test_cancel_worker () =
-  Eio_main.run @@ fun env ->
-  Lwt_eio.with_event_loop ~clock:env#clock @@ fun _ ->
+let test_cancel_worker () : (unit, tztrace) Lwt_result.t =
+  Eio.Switch.run @@ fun sw ->
+  Tezos_workers.Worker.set_global_switch sw ;
+
   let open Lwt_result_syntax in
   Log.info ~color:Log.Color.FG.yellow "Testing canceled worker 0" ;
   let* w = create_queue "canceled_worker" in
@@ -300,6 +308,57 @@ let test_cancel_worker () =
     state_not_available ;
   assert_status w "Closed" ;
   return_unit
+
+(* let () = *)
+(*   let open Eio in *)
+(*   traceln "Starting" ; *)
+(*   let rec loop f n = match f n with Some x -> loop f x | None -> () in *)
+(*   Eio_main.run @@ fun _env -> *)
+(*   Switch.run (fun sw -> *)
+(*       Fiber.fork ~sw (fun () -> *)
+(*           loop *)
+(*             (fun x -> *)
+(*               if x = 1000 then None *)
+(*               else ( *)
+(*                 traceln "Fiber 1 : %d" x ; *)
+(*                 Fiber.yield () ; *)
+(*                 Some (x + 1))) *)
+(*             0) ; *)
+(*       Fiber.fork ~sw (fun () -> *)
+(*           loop *)
+(*             (fun x -> *)
+(*               if x = 1000 then None *)
+(*               else ( *)
+(*                 traceln "Fiber 2 : %d" x ; *)
+(*                 Fiber.yield () ; *)
+(*                 Some (x + 1))) *)
+(*             0)) *)
+
+let () =
+  Eio_main.run @@ fun env ->
+  Lwt_eio.with_event_loop ~clock:env#clock @@ fun _ ->
+  Lwt_eio.run_lwt @@ fun () ->
+  let open Lwt_result_syntax in
+  let*! res = test_cancel_worker () in
+  let res =
+    match res with
+    | Ok _ ->
+        (* ANSI COLOR Green string SUCCESS *)
+        "\027[32mSUCCESS\027[0m"
+    | Error _ ->
+        (* ANSI COLOR Red string FAILURE *)
+        "\027[31mFAILURE\027[0m"
+  in
+
+  (* Print [12:01:03.769] [SUCCESS] Workers: Status (Canceled worker)  with SUCCESS in green *)
+  Eio.traceln
+    "%a [%s] %s\n%!"
+    Time.System.pp_hum
+    Time.System.(now ())
+    res
+    "Workers: Status (Canceled worker)" ;
+
+  Lwt.return_unit
 
 (* TODO: https://gitlab.com/tezos/tezos/-/issues/3004
    in follow-up MR: fix the handling of exceptions and
