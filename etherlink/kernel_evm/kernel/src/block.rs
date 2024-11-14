@@ -93,6 +93,7 @@ fn compute<Host: Runtime>(
         block_in_progress.queue_length()
     );
     let mut is_first_transaction = true;
+    let mut tx_idx = 0;
     // iteration over all remaining transaction in the block
     while block_in_progress.has_tx() {
         let transaction = block_in_progress.pop_tx().ok_or(Error::Reboot)?;
@@ -129,12 +130,14 @@ fn compute<Host: Runtime>(
 
         // If `apply_transaction` returns `None`, the transaction should be
         // ignored, i.e. invalid signature or nonce.
-        match apply_transaction(
+
+        let res = apply_transaction(
             host,
             outbox_queue,
             block_constants,
             precompiles,
             &transaction,
+            tx_idx,
             block_in_progress.index,
             evm_account_storage,
             allocated_ticks,
@@ -142,58 +145,76 @@ fn compute<Host: Runtime>(
             sequencer_pool_address,
             limits,
             tracer_input,
-        )? {
-            ExecutionResult::Valid(ExecutionInfo {
-                receipt_info,
-                object_info,
-                estimated_ticks_used,
-            }) => {
-                if transaction.is_delayed() {
-                    block_in_progress.register_delayed_transaction(transaction.tx_hash);
-                }
+            block_in_progress.attested_blueprints.clone(),
+        )?;
+        tx_idx += 1;
+        let mut should_reboot = false;
 
-                block_in_progress.register_valid_transaction(
-                    &transaction,
-                    object_info,
+        res.into_iter()
+            .map(|e| match e {
+                ExecutionResult::Valid(ExecutionInfo {
                     receipt_info,
+                    object_info,
                     estimated_ticks_used,
-                    host,
-                )?;
-                log!(
-                    host,
-                    Benchmarking,
-                    "Estimated ticks after tx: {}",
-                    block_in_progress.estimated_ticks_in_run
-                );
-            }
+                }) => {
+                    if transaction.is_delayed() {
+                        block_in_progress
+                            .register_delayed_transaction(transaction.tx_hash);
+                    }
 
-            ExecutionResult::Retriable(_) => {
-                // It is the first block processed in this reboot. Additionally,
-                // it is the first transaction processed from this block in this
-                // reboot. The tick limit cannot be larger.
-                log!(
-                    host,
-                    Debug,
-                    "The transaction exhausted the ticks of the \
-                         current reboot but will be retried."
-                );
-                block_in_progress.repush_tx(transaction);
-                return Ok(BlockComputationResult::RebootNeeded);
-            }
-            ExecutionResult::Invalid => {
-                if transaction.is_delayed() {
-                    block_in_progress.register_delayed_transaction(transaction.tx_hash);
+                    block_in_progress.register_valid_transaction(
+                        &transaction,
+                        object_info,
+                        receipt_info,
+                        estimated_ticks_used,
+                        host,
+                    )?;
+                    log!(
+                        host,
+                        Benchmarking,
+                        "Estimated ticks after tx: {}",
+                        block_in_progress.estimated_ticks_in_run
+                    );
+                    Ok::<(), anyhow::Error>(())
                 }
 
-                block_in_progress.account_for_invalid_transaction(data_size);
-                log!(
-                    host,
-                    Benchmarking,
-                    "Estimated ticks after tx: {}",
-                    block_in_progress.estimated_ticks_in_run
-                );
-            }
-        };
+                ExecutionResult::Retriable(_) => {
+                    // It is the first block processed in this reboot. Additionally,
+                    // it is the first transaction processed from this block in this
+                    // reboot. The tick limit cannot be larger.
+                    log!(
+                        host,
+                        Debug,
+                        "The transaction exhausted the ticks of the \
+                         current reboot but will be retried."
+                    );
+                    block_in_progress.repush_tx(transaction.clone());
+                    should_reboot = true;
+                    //return Ok(BlockComputationResult::RebootNeeded);
+                    Ok(())
+                }
+                ExecutionResult::Invalid => {
+                    if transaction.is_delayed() {
+                        block_in_progress
+                            .register_delayed_transaction(transaction.tx_hash);
+                    }
+
+                    block_in_progress.account_for_invalid_transaction(data_size);
+                    log!(
+                        host,
+                        Benchmarking,
+                        "Estimated ticks after tx: {}",
+                        block_in_progress.estimated_ticks_in_run
+                    );
+                    Ok(())
+                }
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+
+        if should_reboot {
+            return Ok(BlockComputationResult::RebootNeeded);
+        }
+
         is_first_transaction = false;
     }
     Ok(BlockComputationResult::Finished {

@@ -913,6 +913,8 @@ dependencies = [
  "alloy-primitives",
  "alloy-sol-types",
  "anyhow",
+ "blst",
+ "blstrs",
  "bytes",
  "dsn-types",
  "ethbloom",
@@ -920,6 +922,7 @@ dependencies = [
  "evm",
  "evm-execution",
  "getrandom",
+ "group 0.13.0",
  "hex",
  "libsecp256k1",
  "num-derive",
@@ -948,6 +951,7 @@ dependencies = [
  "tezos_data_encoding",
  "tezos_ethereum",
  "thiserror",
+ "threshold-encryption",
 ]
 
 [[package]]

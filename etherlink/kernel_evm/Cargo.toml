@@ -82,6 +82,7 @@ tezos-smart-rollup-installer-config = { path = "../../src/kernel_sdk/installer-c
 tezos-smart-rollup-mock = { path = "../../src/kernel_sdk/mock" }
 tezos-smart-rollup-storage = { path = "../../src/kernel_sdk/storage" }
 dsn-types = { path = "../bin_dsn_node/crates/types"}
+threshold-encryption = { path = "../bin_dsn_node/crates/threshold_encryption" }
 
 # property based testing
 rand = { version = "0.8" }
