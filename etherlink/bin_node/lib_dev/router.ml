@@ -213,7 +213,7 @@ let send_error media websocket error =
 
 let make_websocket_route (type input output) path
     (service : (_, _, _, _, input, output) Service.t)
-    (handler : input -> (output Lwt_stream.t * (unit -> unit)) Lwt.t) =
+    (handler : input -> (output Lwt_stream.t * Lwt_watcher.stopper) Lwt.t) =
   let open Lwt_syntax in
   let output_encoding = Service.output_encoding service in
   Dream.get path @@ fun request ->
@@ -237,14 +237,14 @@ let make_websocket_route (type input output) path
                 (Rpc_errors.internal_error (Printexc.exn_slot_name exn)))
         (Lwt_stream.wrap_exn stream)
     in
-    shutdown () ;
+    Lwt_watcher.shutdown shutdown ;
     return_unit
   in
   let async_write_stream (stream, shutdown) =
     Lwt.dont_wait
       (fun () -> write_stream (stream, shutdown))
       (fun exn ->
-        shutdown () ;
+        Lwt_watcher.shutdown shutdown ;
         Dream.error @@ fun log ->
         log "Websocket write exception: %s" (Printexc.to_string exn))
   in

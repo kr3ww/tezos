@@ -1130,12 +1130,14 @@ module Dream = struct
                         })
                   stream
               in
-              (response_stream, fun () -> () (* stopper ? *))
+              (response_stream, stopper)
               (* TODO: The response with the id is not sent for now, needs
                  to be done at some point. *)
           | None ->
-              ( Lwt.return @@ Simple stream |> Lwt_stream.return_lwt,
-                fun () -> () )
+              (* Using a fake stream here should be ok as we don't really use
+                 the stream for RPCs that aren't related to subscriptions. *)
+              let _, stopper = Lwt_watcher.create_fake_stream () in
+              (Lwt.return @@ Simple stream |> Lwt_stream.return_lwt, stopper)
         in
         Lwt.return (stream, stopper))
 

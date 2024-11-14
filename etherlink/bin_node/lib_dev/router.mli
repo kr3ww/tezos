@@ -91,5 +91,5 @@ val make_websocket_route :
     'input,
     'output )
   Tezos_rpc.Service.t ->
-  ('input -> ('output Lwt_stream.t * (unit -> unit)) Lwt.t) ->
+  ('input -> ('output Lwt_stream.t * Lwt_watcher.stopper) Lwt.t) ->
   Dream.route
