@@ -15,6 +15,7 @@ use crate::configuration::Limits;
 use crate::delayed_inbox::DelayedInbox;
 use crate::error::Error;
 use crate::event::Event;
+use crate::inbox::{Transaction, TransactionContent};
 use crate::storage;
 use crate::upgrade;
 use crate::upgrade::KernelUpgrade;
@@ -22,18 +23,24 @@ use crate::Configuration;
 use crate::{block_in_progress, tick_model};
 use anyhow::Context;
 use block_in_progress::BlockInProgress;
+use dsn_types::attested_blueprint::{self, AttestedBlueprint};
 use evm_execution::account_storage::{init_account_storage, EthereumAccountStorage};
-use evm_execution::precompiles;
 use evm_execution::precompiles::PrecompileBTreeMap;
 use evm_execution::trace::TracerInput;
+use evm_execution::{precompiles, transaction};
 use primitive_types::{H160, H256, U256};
+use sha3::Keccak256;
 use tezos_ethereum::block::BlockFees;
+use tezos_ethereum::rlp_helpers::FromRlpBytes;
 use tezos_ethereum::transaction::TransactionHash;
+use tezos_ethereum::tx_common::EthereumTransactionCommon;
 use tezos_evm_logging::{log, Level::*, Verbosity};
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_evm_runtime::safe_storage::SafeStorage;
 use tezos_smart_rollup::outbox::OutboxQueue;
 use tezos_smart_rollup_host::path::{Path, RefPath};
+use threshold_encryption::encrypted_payload::EncryptedPayload;
+use threshold_encryption::key_shares::PublicKeyShare;
 use tick_model::estimate_remaining_ticks_for_transaction_execution;
 
 use tezos_ethereum::block::BlockConstants;
@@ -93,7 +100,6 @@ fn compute<Host: Runtime>(
         block_in_progress.queue_length()
     );
     let mut is_first_transaction = true;
-    let mut tx_idx = 0;
     // iteration over all remaining transaction in the block
     while block_in_progress.has_tx() {
         let transaction = block_in_progress.pop_tx().ok_or(Error::Reboot)?;
@@ -130,14 +136,12 @@ fn compute<Host: Runtime>(
 
         // If `apply_transaction` returns `None`, the transaction should be
         // ignored, i.e. invalid signature or nonce.
-
-        let res = apply_transaction(
+        match apply_transaction(
             host,
             outbox_queue,
             block_constants,
             precompiles,
             &transaction,
-            tx_idx,
             block_in_progress.index,
             evm_account_storage,
             allocated_ticks,
@@ -145,76 +149,58 @@ fn compute<Host: Runtime>(
             sequencer_pool_address,
             limits,
             tracer_input,
-            block_in_progress.attested_blueprints.clone(),
-        )?;
-        tx_idx += 1;
-        let mut should_reboot = false;
+        )? {
+            ExecutionResult::Valid(ExecutionInfo {
+                receipt_info,
+                object_info,
+                estimated_ticks_used,
+            }) => {
+                if transaction.is_delayed() {
+                    block_in_progress.register_delayed_transaction(transaction.tx_hash);
+                }
 
-        res.into_iter()
-            .map(|e| match e {
-                ExecutionResult::Valid(ExecutionInfo {
-                    receipt_info,
+                block_in_progress.register_valid_transaction(
+                    &transaction,
                     object_info,
+                    receipt_info,
                     estimated_ticks_used,
-                }) => {
-                    if transaction.is_delayed() {
-                        block_in_progress
-                            .register_delayed_transaction(transaction.tx_hash);
-                    }
+                    host,
+                )?;
+                log!(
+                    host,
+                    Benchmarking,
+                    "Estimated ticks after tx: {}",
+                    block_in_progress.estimated_ticks_in_run
+                );
+            }
 
-                    block_in_progress.register_valid_transaction(
-                        &transaction,
-                        object_info,
-                        receipt_info,
-                        estimated_ticks_used,
-                        host,
-                    )?;
-                    log!(
-                        host,
-                        Benchmarking,
-                        "Estimated ticks after tx: {}",
-                        block_in_progress.estimated_ticks_in_run
-                    );
-                    Ok::<(), anyhow::Error>(())
-                }
-
-                ExecutionResult::Retriable(_) => {
-                    // It is the first block processed in this reboot. Additionally,
-                    // it is the first transaction processed from this block in this
-                    // reboot. The tick limit cannot be larger.
-                    log!(
-                        host,
-                        Debug,
-                        "The transaction exhausted the ticks of the \
+            ExecutionResult::Retriable(_) => {
+                // It is the first block processed in this reboot. Additionally,
+                // it is the first transaction processed from this block in this
+                // reboot. The tick limit cannot be larger.
+                log!(
+                    host,
+                    Debug,
+                    "The transaction exhausted the ticks of the \
                          current reboot but will be retried."
-                    );
-                    block_in_progress.repush_tx(transaction.clone());
-                    should_reboot = true;
-                    //return Ok(BlockComputationResult::RebootNeeded);
-                    Ok(())
+                );
+                block_in_progress.repush_tx(transaction);
+                return Ok(BlockComputationResult::RebootNeeded);
+            }
+            ExecutionResult::Invalid => {
+                if transaction.is_delayed() {
+                    block_in_progress.register_delayed_transaction(transaction.tx_hash);
                 }
-                ExecutionResult::Invalid => {
-                    if transaction.is_delayed() {
-                        block_in_progress
-                            .register_delayed_transaction(transaction.tx_hash);
-                    }
 
-                    block_in_progress.account_for_invalid_transaction(data_size);
-                    log!(
-                        host,
-                        Benchmarking,
-                        "Estimated ticks after tx: {}",
-                        block_in_progress.estimated_ticks_in_run
-                    );
-                    Ok(())
-                }
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-
-        if should_reboot {
-            return Ok(BlockComputationResult::RebootNeeded);
-        }
-
+                block_in_progress.account_for_invalid_transaction(data_size);
+                log!(
+                    host,
+                    Benchmarking,
+                    "Estimated ticks after tx: {}",
+                    block_in_progress.estimated_ticks_in_run
+                );
+            }
+        };
         is_first_transaction = false;
     }
     Ok(BlockComputationResult::Finished {
@@ -270,6 +256,170 @@ fn next_bip_from_blueprints<Host: Runtime>(
     }
 }
 
+// Hardcoded key holders
+fn public_key_share(authority: u8) -> PublicKeyShare {
+    let private_key_shares = vec![
+        "0x201b17d27b5d42d7fe024ff2cd5c63d2186eb65e225f5b6abd95745d92e0a996",
+        "0x33997afaed9dcef1d218ff2091d3f4e9ba8e7de68faf9e939bfc0d63c6f06ed1",
+        "0x5adf82d903586665c8755177ae13fe4ba3ac5174baa22c7bbc5167bc1ec19dd0",
+        "0x3aae8dbed2f46b339721eab677994a0022eee155d6e481dbb05212acae9757a4",
+        "0x5fa348a4c61439eb5a9d1eab5724521a2ef825dd1820d36a09ba9d798ab4bd60",
+        "0x6e7f11dcf31f348cc8f19114a231e0a216eecf57b2049ddf5a479768c75cf015",
+        "0x0c0347b9707cbd179829e5b0ae3ebfa029f98e12d83d5df433b58fc078d310d4",
+        "0x38ba3e85d16cad6417fe4855edad412cb277fe64be73a45e27c115c3b35a40b1",
+        "0x2577ad4102b8ea29cb3f84baac58574aabd32c97985691d6c826b8b98b35a0bc",
+        "0x5ed840e36e03cff8ce6beead53007c0d0cad10fe99905b14a6a307e614a85208",
+    ];
+
+    let public_key_shares: Vec<[u8; 48]> = vec![
+        [
+            175, 53, 165, 33, 169, 131, 153, 181, 110, 33, 175, 231, 86, 122, 244, 3, 76,
+            243, 254, 6, 11, 172, 171, 113, 132, 226, 79, 90, 234, 11, 43, 122, 207, 9,
+            118, 119, 34, 30, 251, 70, 96, 66, 115, 0, 123, 223, 131, 104,
+        ],
+        [
+            144, 28, 7, 139, 205, 218, 102, 134, 111, 204, 119, 113, 56, 160, 92, 177,
+            52, 199, 178, 86, 179, 175, 47, 167, 20, 189, 147, 10, 151, 63, 159, 182,
+            161, 173, 90, 192, 18, 41, 195, 13, 254, 196, 127, 73, 18, 190, 180, 201,
+        ],
+        [
+            184, 35, 67, 228, 250, 182, 207, 76, 70, 157, 73, 10, 2, 19, 242, 69, 210,
+            41, 19, 229, 69, 16, 247, 175, 7, 114, 0, 33, 174, 197, 140, 81, 237, 173,
+            180, 88, 76, 228, 15, 17, 3, 216, 252, 55, 135, 108, 171, 235,
+        ],
+        [
+            153, 212, 100, 11, 14, 81, 199, 213, 181, 44, 128, 142, 51, 124, 121, 128,
+            232, 14, 1, 115, 186, 87, 1, 132, 251, 79, 97, 193, 155, 65, 113, 88, 46,
+            143, 79, 122, 108, 25, 94, 208, 27, 120, 90, 127, 99, 222, 237, 122,
+        ],
+        [
+            178, 131, 5, 102, 16, 12, 7, 225, 185, 197, 145, 116, 111, 36, 49, 243, 247,
+            62, 17, 47, 104, 106, 54, 72, 121, 254, 220, 55, 117, 222, 88, 251, 150, 136,
+            103, 89, 47, 55, 104, 175, 2, 64, 239, 245, 91, 76, 65, 107,
+        ],
+        [
+            169, 82, 150, 206, 158, 163, 147, 48, 35, 204, 67, 170, 244, 27, 219, 214,
+            61, 150, 185, 131, 3, 154, 58, 7, 78, 146, 124, 227, 176, 98, 49, 154, 119,
+            223, 29, 10, 36, 100, 156, 240, 203, 178, 255, 18, 197, 182, 28, 40,
+        ],
+        [
+            134, 182, 90, 77, 189, 16, 77, 120, 53, 211, 65, 182, 0, 137, 233, 217, 36,
+            5, 92, 237, 53, 110, 33, 114, 72, 78, 150, 133, 129, 15, 105, 149, 63, 39,
+            130, 59, 50, 13, 98, 214, 131, 244, 66, 170, 182, 228, 29, 211,
+        ],
+        [
+            135, 81, 96, 249, 227, 146, 21, 70, 156, 117, 142, 80, 104, 168, 213, 42, 58,
+            106, 74, 183, 191, 75, 65, 154, 192, 127, 172, 160, 236, 235, 227, 93, 123,
+            92, 44, 70, 45, 186, 82, 121, 21, 50, 79, 138, 174, 76, 251, 107,
+        ],
+        [
+            178, 209, 230, 205, 93, 41, 107, 99, 158, 232, 162, 214, 164, 84, 83, 105, 3,
+            36, 111, 169, 17, 233, 19, 183, 223, 42, 214, 226, 66, 83, 201, 22, 20, 115,
+            22, 62, 225, 110, 58, 2, 218, 67, 214, 18, 232, 0, 143, 251,
+        ],
+        [
+            177, 41, 47, 46, 249, 103, 166, 41, 95, 157, 13, 211, 102, 63, 145, 78, 73,
+            42, 182, 149, 81, 212, 241, 93, 67, 208, 178, 68, 216, 61, 229, 172, 195, 8,
+            26, 2, 29, 49, 53, 69, 189, 209, 54, 81, 101, 124, 34, 77,
+        ],
+    ];
+    use group::prime::PrimeCurveAffine;
+    use std::ops::Mul;
+
+    let share_g1 =
+        blstrs::G1Affine::from_compressed(&public_key_shares[authority as usize])
+            .unwrap();
+    let share = blstrs::Scalar::from_bytes_be(
+        &hex::decode(private_key_shares[authority as usize])
+            .unwrap()
+            .try_into()
+            .unwrap(),
+    )
+    .unwrap();
+
+    let share_g2 = blstrs::G2Affine::generator().mul(share).into();
+    PublicKeyShare::new(authority, share_g1, share_g2)
+}
+
+// Replaces the bundled txs from the block_in_progress by the transactions it contains, decrypted
+fn decrypt_bundles(block_in_progress: &mut BlockInProgress) -> Result<(), anyhow::Error> {
+    use threshold_encryption::decryption_share::DecryptionShare;
+    use threshold_encryption::decryption_share::DSH;
+
+    let mut transaction_index = 0;
+    while block_in_progress.has_tx() {
+        let transaction = block_in_progress.pop_tx().ok_or(Error::Reboot)?;
+        if let TransactionContent::Ethereum(tx) = transaction.clone().content {
+            let mut decrypted_transactions = vec![];
+
+            if let Ok(encrypted_payload) = EncryptedPayload::from_rlp_bytes(&tx.data) {
+                // TODO be defensive there will be an out-of-bound access if not enough decryption key shares provided
+                let decryption_shares: Vec<Vec<DecryptionShare>> = block_in_progress
+                    .attested_blueprints
+                    .clone()
+                    .into_iter()
+                    .map(|bp| bp.decryption_key_shares.clone())
+                    .collect();
+
+                // TODO better error management
+                let tx_dsh: Vec<DSH> = decryption_shares
+                    .iter()
+                    .enumerate()
+                    .map(|(authority, d)| {
+                        d[transaction_index]
+                            .verify_decode(
+                                &encrypted_payload.ciphertext.verify_decode().unwrap(),
+                                &public_key_share(authority as u8),
+                            )
+                            .unwrap()
+                    })
+                    .take(4) // TODO remove hardcoded constant
+                    .collect();
+                transaction_index += 1;
+
+                // Should not fail with enough key shares
+                let combined_shares = DecryptionShare::combine(&tx_dsh).unwrap();
+
+                if let Ok(symmetric_key) = encrypted_payload
+                    .ciphertext
+                    .decrypt_checked(&combined_shares)
+                {
+                    let transactions = encrypted_payload
+                        .payload
+                        .into_iter()
+                        .map(|enc_tx| {
+                            enc_tx.decrypt_checked(&symmetric_key).map_or(
+                                Err(rlp::DecoderError::Custom(
+                                    "Decoding transction failed",
+                                )),
+                                |v| EthereumTransactionCommon::try_from(v.as_slice()),
+                            )
+                        })
+                        .collect::<Result<Vec<_>, _>>()
+                        .ok();
+                    // println!("decrypted txs! {:?}", transactions);
+
+                    if let Some(mut txs) = transactions.clone() {
+                        decrypted_transactions.append(&mut txs);
+                    }
+                }
+                use sha3::Digest;
+
+                for tx in decrypted_transactions {
+                    let tx_hash: [u8; 32] = Keccak256::digest(tx.to_bytes()).into();
+                    block_in_progress.repush_tx(Transaction {
+                        tx_hash,
+                        content: TransactionContent::Ethereum(tx),
+                    });
+                }
+            } else {
+                block_in_progress.repush_tx(transaction)
+            }
+        }
+    }
+    Ok(())
+}
+
 #[allow(clippy::too_many_arguments)]
 fn compute_bip<Host: Runtime>(
     host: &mut Host,
@@ -292,6 +442,8 @@ fn compute_bip<Host: Runtime>(
 ) -> anyhow::Result<BlockComputationResult> {
     let constants: BlockConstants =
         block_in_progress.constants(chain_id, block_fees, GAS_LIMIT, coinbase);
+
+    let () = decrypt_bundles(&mut block_in_progress)?;
     let result = compute(
         host,
         outbox_queue,

@@ -318,93 +318,8 @@ fn log_transaction_type<Host: Runtime>(host: &Host, to: Option<H160>, data: &[u8
     }
 }
 
-// Hardcoded key holders
-fn public_key_share(authority: u8) -> PublicKeyShare {
-    let private_key_shares = vec![
-        "0x201b17d27b5d42d7fe024ff2cd5c63d2186eb65e225f5b6abd95745d92e0a996",
-        "0x33997afaed9dcef1d218ff2091d3f4e9ba8e7de68faf9e939bfc0d63c6f06ed1",
-        "0x5adf82d903586665c8755177ae13fe4ba3ac5174baa22c7bbc5167bc1ec19dd0",
-        "0x3aae8dbed2f46b339721eab677994a0022eee155d6e481dbb05212acae9757a4",
-        "0x5fa348a4c61439eb5a9d1eab5724521a2ef825dd1820d36a09ba9d798ab4bd60",
-        "0x6e7f11dcf31f348cc8f19114a231e0a216eecf57b2049ddf5a479768c75cf015",
-        "0x0c0347b9707cbd179829e5b0ae3ebfa029f98e12d83d5df433b58fc078d310d4",
-        "0x38ba3e85d16cad6417fe4855edad412cb277fe64be73a45e27c115c3b35a40b1",
-        "0x2577ad4102b8ea29cb3f84baac58574aabd32c97985691d6c826b8b98b35a0bc",
-        "0x5ed840e36e03cff8ce6beead53007c0d0cad10fe99905b14a6a307e614a85208",
-    ];
-
-    let public_key_shares: Vec<[u8; 48]> = vec![
-        [
-            175, 53, 165, 33, 169, 131, 153, 181, 110, 33, 175, 231, 86, 122, 244, 3, 76,
-            243, 254, 6, 11, 172, 171, 113, 132, 226, 79, 90, 234, 11, 43, 122, 207, 9,
-            118, 119, 34, 30, 251, 70, 96, 66, 115, 0, 123, 223, 131, 104,
-        ],
-        [
-            144, 28, 7, 139, 205, 218, 102, 134, 111, 204, 119, 113, 56, 160, 92, 177,
-            52, 199, 178, 86, 179, 175, 47, 167, 20, 189, 147, 10, 151, 63, 159, 182,
-            161, 173, 90, 192, 18, 41, 195, 13, 254, 196, 127, 73, 18, 190, 180, 201,
-        ],
-        [
-            184, 35, 67, 228, 250, 182, 207, 76, 70, 157, 73, 10, 2, 19, 242, 69, 210,
-            41, 19, 229, 69, 16, 247, 175, 7, 114, 0, 33, 174, 197, 140, 81, 237, 173,
-            180, 88, 76, 228, 15, 17, 3, 216, 252, 55, 135, 108, 171, 235,
-        ],
-        [
-            153, 212, 100, 11, 14, 81, 199, 213, 181, 44, 128, 142, 51, 124, 121, 128,
-            232, 14, 1, 115, 186, 87, 1, 132, 251, 79, 97, 193, 155, 65, 113, 88, 46,
-            143, 79, 122, 108, 25, 94, 208, 27, 120, 90, 127, 99, 222, 237, 122,
-        ],
-        [
-            178, 131, 5, 102, 16, 12, 7, 225, 185, 197, 145, 116, 111, 36, 49, 243, 247,
-            62, 17, 47, 104, 106, 54, 72, 121, 254, 220, 55, 117, 222, 88, 251, 150, 136,
-            103, 89, 47, 55, 104, 175, 2, 64, 239, 245, 91, 76, 65, 107,
-        ],
-        [
-            169, 82, 150, 206, 158, 163, 147, 48, 35, 204, 67, 170, 244, 27, 219, 214,
-            61, 150, 185, 131, 3, 154, 58, 7, 78, 146, 124, 227, 176, 98, 49, 154, 119,
-            223, 29, 10, 36, 100, 156, 240, 203, 178, 255, 18, 197, 182, 28, 40,
-        ],
-        [
-            134, 182, 90, 77, 189, 16, 77, 120, 53, 211, 65, 182, 0, 137, 233, 217, 36,
-            5, 92, 237, 53, 110, 33, 114, 72, 78, 150, 133, 129, 15, 105, 149, 63, 39,
-            130, 59, 50, 13, 98, 214, 131, 244, 66, 170, 182, 228, 29, 211,
-        ],
-        [
-            135, 81, 96, 249, 227, 146, 21, 70, 156, 117, 142, 80, 104, 168, 213, 42, 58,
-            106, 74, 183, 191, 75, 65, 154, 192, 127, 172, 160, 236, 235, 227, 93, 123,
-            92, 44, 70, 45, 186, 82, 121, 21, 50, 79, 138, 174, 76, 251, 107,
-        ],
-        [
-            178, 209, 230, 205, 93, 41, 107, 99, 158, 232, 162, 214, 164, 84, 83, 105, 3,
-            36, 111, 169, 17, 233, 19, 183, 223, 42, 214, 226, 66, 83, 201, 22, 20, 115,
-            22, 62, 225, 110, 58, 2, 218, 67, 214, 18, 232, 0, 143, 251,
-        ],
-        [
-            177, 41, 47, 46, 249, 103, 166, 41, 95, 157, 13, 211, 102, 63, 145, 78, 73,
-            42, 182, 149, 81, 212, 241, 93, 67, 208, 178, 68, 216, 61, 229, 172, 195, 8,
-            26, 2, 29, 49, 53, 69, 189, 209, 54, 81, 101, 124, 34, 77,
-        ],
-    ];
-    use group::prime::PrimeCurveAffine;
-    use std::ops::Mul;
-
-    let share_g1 =
-        blstrs::G1Affine::from_compressed(&public_key_shares[authority as usize])
-            .unwrap();
-    let share = blstrs::Scalar::from_bytes_be(
-        &hex::decode(private_key_shares[authority as usize])
-            .unwrap()
-            .try_into()
-            .unwrap(),
-    )
-    .unwrap();
-
-    let share_g2 = blstrs::G2Affine::generator().mul(share).into();
-    PublicKeyShare::new(authority, share_g1, share_g2)
-}
-
 #[allow(clippy::too_many_arguments)]
-fn apply_ethereum_transaction_common_aux<Host: Runtime>(
+fn apply_ethereum_transaction_common<Host: Runtime>(
     host: &mut Host,
     block_constants: &BlockConstants,
     precompiles: &PrecompileBTreeMap<Host>,
@@ -499,117 +414,6 @@ fn apply_ethereum_transaction_common_aux<Host: Runtime>(
         Ok(ExecutionResult::Retriable(transaction_result))
     } else {
         Ok(ExecutionResult::Valid(transaction_result))
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn apply_ethereum_transaction_common<Host: Runtime>(
-    host: &mut Host,
-    block_constants: &BlockConstants,
-    precompiles: &PrecompileBTreeMap<Host>,
-    evm_account_storage: &mut EthereumAccountStorage,
-    transaction: &EthereumTransactionCommon,
-    transaction_index: usize,
-    allocated_ticks: u64,
-    retriable: bool,
-    is_delayed: bool,
-    limits: &Limits,
-    tracer_input: Option<TracerInput>,
-    attested_blueprints: Vec<AttestedBlueprint>,
-) -> Result<Vec<ExecutionResult<TransactionResult>>, anyhow::Error> {
-    // log!(host, Debug, "in apply_ethereum_transaction_common");
-    // log!(host, Info, "in apply_ethereum_transaction_common");
-
-    let mut decrypted_transactions = vec![];
-    if let Ok(encrypted_payload) = EncryptedPayload::from_rlp_bytes(&transaction.data) {
-        // TODO be defensive there will be an out-of-bound access if not enough decryption key shares provided
-        let decryption_shares: Vec<Vec<DecryptionShare>> = attested_blueprints
-            .clone()
-            .into_iter()
-            .map(|bp| bp.decryption_key_shares.clone())
-            .collect();
-
-        // TODO better error management
-        let tx_dsh: Vec<DSH> = decryption_shares
-            .iter()
-            .enumerate()
-            .map(|(authority, d)| {
-                d[transaction_index]
-                    .verify_decode(
-                        &encrypted_payload.ciphertext.verify_decode().unwrap(),
-                        &public_key_share(authority as u8),
-                    )
-                    .unwrap()
-            })
-            .take(4) // TODO remove hardcoded constant
-            .collect();
-
-        // Should not fail with enough key shares
-        let combined_shares = DecryptionShare::combine(&tx_dsh).unwrap();
-
-        if let Ok(symmetric_key) = encrypted_payload
-            .ciphertext
-            .decrypt_checked(&combined_shares)
-        {
-            let transactions = encrypted_payload
-                .payload
-                .into_iter()
-                .map(|enc_tx| {
-                    enc_tx.decrypt_checked(&symmetric_key).map_or(
-                        Err(rlp::DecoderError::Custom("Decoding transction failed")),
-                        |v| EthereumTransactionCommon::try_from(v.as_slice()),
-                    )
-                })
-                .collect::<Result<Vec<_>, _>>()
-                .ok();
-            // println!("decrypted txs! {:?}", transactions);
-
-            if let Some(mut txs) = transactions.clone() {
-                decrypted_transactions.append(&mut txs);
-            }
-            decrypted_transactions
-                .iter()
-                .map(|tx| {
-                    apply_ethereum_transaction_common_aux(
-                        host,
-                        block_constants,
-                        precompiles,
-                        evm_account_storage,
-                        tx,
-                        allocated_ticks,
-                        retriable,
-                        is_delayed,
-                        limits,
-                        tracer_input,
-                    )
-                })
-                .collect()
-        } else {
-            Ok(vec![ExecutionResult::Invalid])
-        }
-    } else {
-        match apply_ethereum_transaction_common_aux(
-            host,
-            block_constants,
-            precompiles,
-            evm_account_storage,
-            transaction,
-            allocated_ticks,
-            retriable,
-            is_delayed,
-            limits,
-            tracer_input,
-        ) {
-            Err(e) => Err(e),
-            Ok(res) => match res {
-                ExecutionResult::Valid(res) => Ok(vec![ExecutionResult::Valid(res)]),
-
-                ExecutionResult::Retriable(res) => {
-                    Ok(vec![ExecutionResult::Retriable(res)])
-                }
-                ExecutionResult::Invalid => Ok(vec![ExecutionResult::Invalid]),
-            },
-        }
     }
 }
 
@@ -814,7 +618,6 @@ pub fn apply_transaction<Host: Runtime>(
     block_constants: &BlockConstants,
     precompiles: &PrecompileBTreeMap<Host>,
     transaction: &Transaction,
-    tx_idx: usize,
     index: u32,
     evm_account_storage: &mut EthereumAccountStorage,
     allocated_ticks: u64,
@@ -822,10 +625,7 @@ pub fn apply_transaction<Host: Runtime>(
     sequencer_pool_address: Option<H160>,
     limits: &Limits,
     tracer_input: Option<TracerInput>,
-    attested_blueprints: Vec<AttestedBlueprint>,
-) -> Result<Vec<ExecutionResult<ExecutionInfo>>, anyhow::Error> {
-    // log!(host, Debug, "in apply_transaction");
-    // log!(host, Info, "in apply_transaction");
+) -> Result<ExecutionResult<ExecutionInfo>, anyhow::Error> {
     let tracer_input = get_tracer_configuration(H256(transaction.tx_hash), tracer_input);
     let apply_result = match &transaction.content {
         TransactionContent::Ethereum(tx) => apply_ethereum_transaction_common(
@@ -834,13 +634,11 @@ pub fn apply_transaction<Host: Runtime>(
             precompiles,
             evm_account_storage,
             tx,
-            tx_idx,
             allocated_ticks,
             retriable,
             false,
             limits,
             tracer_input,
-            attested_blueprints,
         )?,
         TransactionContent::EthereumDelayed(tx) => apply_ethereum_transaction_common(
             host,
@@ -848,30 +646,25 @@ pub fn apply_transaction<Host: Runtime>(
             precompiles,
             evm_account_storage,
             tx,
-            tx_idx,
             allocated_ticks,
             retriable,
             true,
             limits,
             tracer_input,
-            attested_blueprints,
         )?,
         TransactionContent::Deposit(deposit) => {
             log!(host, Benchmarking, "Transaction type: DEPOSIT");
-            match apply_deposit(
+            apply_deposit(
                 host,
                 evm_account_storage,
                 deposit,
                 transaction,
                 tracer_input,
-            ) {
-                Ok(e) => Ok(vec![e]),
-                Err(e) => Err(e),
-            }?
+            )?
         }
         TransactionContent::FaDeposit(fa_deposit) => {
             log!(host, Benchmarking, "Transaction type: FA_DEPOSIT");
-            match apply_fa_deposit(
+            apply_fa_deposit(
                 host,
                 evm_account_storage,
                 fa_deposit,
@@ -879,51 +672,43 @@ pub fn apply_transaction<Host: Runtime>(
                 allocated_ticks,
                 transaction,
                 tracer_input,
-            ) {
-                Ok(e) => Ok(vec![e]),
-                Err(e) => Err(e),
-            }?
+            )?
         }
     };
 
-    apply_result
-        .into_iter()
-        .map(|e| {
-            match e {
-                ExecutionResult::Valid(tx_result) => {
-                    let execution_result = handle_transaction_result(
-                        host,
-                        outbox_queue,
-                        block_constants,
-                        transaction,
-                        index,
-                        evm_account_storage,
-                        tx_result,
-                        true,
-                        sequencer_pool_address,
-                    )?;
-                    Ok(ExecutionResult::Valid(execution_result))
-                }
-                // Note that both branch must be differentiated as the fees won't be
-                // collected yet if the transaction is retriable.
-                ExecutionResult::Retriable(tx_result) => {
-                    let execution_result = handle_transaction_result(
-                        host,
-                        outbox_queue,
-                        block_constants,
-                        transaction,
-                        index,
-                        evm_account_storage,
-                        tx_result,
-                        false,
-                        sequencer_pool_address,
-                    )?;
-                    Ok(ExecutionResult::Retriable(execution_result))
-                }
-                ExecutionResult::Invalid => Ok(ExecutionResult::Invalid),
-            }
-        })
-        .collect()
+    match apply_result {
+        ExecutionResult::Valid(tx_result) => {
+            let execution_result = handle_transaction_result(
+                host,
+                outbox_queue,
+                block_constants,
+                transaction,
+                index,
+                evm_account_storage,
+                tx_result,
+                true,
+                sequencer_pool_address,
+            )?;
+            Ok(ExecutionResult::Valid(execution_result))
+        }
+        // Note that both branch must be differentiated as the fees won't be
+        // collected yet if the transaction is retriable.
+        ExecutionResult::Retriable(tx_result) => {
+            let execution_result = handle_transaction_result(
+                host,
+                outbox_queue,
+                block_constants,
+                transaction,
+                index,
+                evm_account_storage,
+                tx_result,
+                false,
+                sequencer_pool_address,
+            )?;
+            Ok(ExecutionResult::Retriable(execution_result))
+        }
+        ExecutionResult::Invalid => Ok(ExecutionResult::Invalid),
+    }
 }
 
 #[cfg(test)]
