@@ -347,8 +347,11 @@ fn decrypt_bundles(block_in_progress: &mut BlockInProgress) -> Result<(), anyhow
     use threshold_encryption::decryption_share::DSH;
 
     let mut transaction_index = 0;
+    let mut new_txs = vec![];
     while block_in_progress.has_tx() {
         let transaction = block_in_progress.pop_tx().ok_or(Error::Reboot)?;
+        
+        //block_in_progress.repush_tx(transaction.clone());
         if let TransactionContent::Ethereum(tx) = transaction.clone().content {
             let mut decrypted_transactions = vec![];
 
@@ -407,15 +410,20 @@ fn decrypt_bundles(block_in_progress: &mut BlockInProgress) -> Result<(), anyhow
 
                 for tx in decrypted_transactions {
                     let tx_hash: [u8; 32] = Keccak256::digest(tx.to_bytes()).into();
-                    block_in_progress.repush_tx(Transaction {
+                    new_txs.push(Transaction {
                         tx_hash,
                         content: TransactionContent::Ethereum(tx),
                     });
                 }
             } else {
-                block_in_progress.repush_tx(transaction)
+                new_txs.push(transaction)
             }
+        } else {
+            new_txs.push(transaction)
         }
+    }
+    for tx in new_txs {
+        block_in_progress.repush_tx(tx)
     }
     Ok(())
 }
