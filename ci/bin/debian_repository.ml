@@ -28,7 +28,7 @@ let build_debian_packages_image =
     If [release_pipeline] is false, we only tests a subset of the matrix,
     one release, and one architecture. *)
 let debian_package_release_matrix = function
-  | Partial -> [[("RELEASE", ["bookworm"]); ("TAGS", ["gcp"])]]
+  | Partial | OCaml4 -> [[("RELEASE", ["bookworm"]); ("TAGS", ["gcp"])]]
   | Full | Release ->
       [[("RELEASE", ["unstable"; "bookworm"]); ("TAGS", ["gcp"; "gcp_arm64"])]]
 
@@ -40,7 +40,7 @@ let debian_package_release_matrix = function
     If [release_pipeline] is false, we only tests a subset of the matrix,
     one release, and one architecture. *)
 let ubuntu_package_release_matrix = function
-  | Partial -> [[("RELEASE", ["jammy"]); ("TAGS", ["gcp"])]]
+  | Partial | OCaml4 -> [[("RELEASE", ["jammy"]); ("TAGS", ["gcp"])]]
   | Full | Release ->
       [[("RELEASE", ["noble"; "jammy"]); ("TAGS", ["gcp"; "gcp_arm64"])]]
 
@@ -48,7 +48,7 @@ let archs_variables pipeline =
   let amd64 = List.map Tezos_ci.arch_to_string_alt [Amd64] in
   let all = List.map Tezos_ci.arch_to_string_alt [Amd64; Arm64] in
   match pipeline with
-  | Partial -> [("ARCHITECTURES", String.concat " " amd64)]
+  | Partial | OCaml4 -> [("ARCHITECTURES", String.concat " " amd64)]
   | Full | Release -> [("ARCHITECTURES", String.concat " " all)]
 
 (* Push .deb artifacts to storagecloud apt repository. *)
@@ -187,6 +187,29 @@ let jobs pipeline_type =
       ~dependencies:(Dependent [Job job_docker_build_ubuntu_dependencies])
       ~script:"./scripts/ci/build-debian-packages_current.sh B"
       ~matrix:(ubuntu_package_release_matrix pipeline_type)
+  in
+
+  let make_job_docker_build_debian_dependencies_ocaml4 ~__POS__ ~name ~matrix
+      ~distribution =
+    job_docker_authenticated
+      ~__POS__
+      ~name
+      ~stage:Stages.images
+      ~variables:(variables [("DISTRIBUTION", distribution)])
+      ~parallel:(Matrix matrix)
+      ~tag:Dynamic
+      [
+        "./scripts/ci/ocaml4_job/build_ocaml4_dependencies.sh \
+         ./scripts/ci/ocaml4_job/debian-deps-build-ocaml4.Dockerfile";
+      ]
+  in
+
+  let job_build_debian_ocaml4 : tezos_job =
+    make_job_docker_build_debian_dependencies_ocaml4
+      ~__POS__
+      ~name:"oc.build-debian-ocaml4"
+      ~distribution:"debian"
+      ~matrix:(debian_package_release_matrix pipeline_type)
   in
 
   (* data packages. we build them once *)
@@ -394,6 +417,7 @@ let jobs pipeline_type =
         ["./docs/introduction/upgrade-bin-deb.sh debian bookworm"];
     ]
   in
+  let ocaml4_jobs = [job_build_debian_ocaml4] in
   let debian_jobs =
     [
       job_docker_build_debian_dependencies;
@@ -416,6 +440,12 @@ let jobs pipeline_type =
     ]
   in
   match pipeline_type with
+  | OCaml4 ->
+      ( ocaml4_jobs,
+        job_build_ubuntu_package_current_a,
+        job_build_debian_package_current_a,
+        job_build_ubuntu_package_current_b,
+        job_build_debian_package_current_b )
   | Partial ->
       ( debian_jobs @ test_current_debian_packages_jobs,
         job_build_ubuntu_package_current_a,
@@ -423,14 +453,14 @@ let jobs pipeline_type =
         job_build_ubuntu_package_current_b,
         job_build_debian_package_current_b )
   | Full ->
-      ( debian_jobs @ ubuntu_jobs @ test_current_debian_packages_jobs
-        @ test_current_ubuntu_packages_jobs,
+      ( debian_jobs @ ocaml4_jobs @ ubuntu_jobs
+        @ test_current_debian_packages_jobs @ test_current_ubuntu_packages_jobs,
         job_build_ubuntu_package_current_a,
         job_build_debian_package_current_a,
         job_build_ubuntu_package_current_b,
         job_build_debian_package_current_b )
   | Release ->
-      ( debian_jobs @ ubuntu_jobs,
+      ( debian_jobs @ ocaml4_jobs @ ubuntu_jobs,
         job_build_ubuntu_package_current_a,
         job_build_debian_package_current_a,
         job_build_ubuntu_package_current_b,
@@ -443,12 +473,21 @@ let register ~auto ~description pipeline_type =
     | Partial, true -> "debian_repository_partial_auto"
     | Full, _ -> "debian_repository_full"
     | Release, _ -> "debian_repository_release"
+    | OCaml4, _ -> "debian_ocaml4_octez"
   in
   let jobs, _, _, _, _ = jobs pipeline_type in
   Pipeline.register_child
     pipeline_name
     ~description
     ~jobs:(job_datadog_pipeline_trace :: jobs)
+
+let child_pipeline_ocaml4 =
+  register
+    ~description:
+      "A child pipeline of 'before_merging' (and thus 'merge_train') building \
+       octez with OCaml 4."
+    ~auto:false
+    OCaml4
 
 let child_pipeline_partial =
   register

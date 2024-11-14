@@ -1,4 +1,5 @@
 (*****************************************************************************)
+
 (*                                                                           *)
 (* Open Source License                                                       *)
 (* Copyright (c) 2018 Dynamic Ledger Solutions, Inc. <contact@tezos.com>     *)
@@ -23,6 +24,185 @@
 (* DEALINGS IN THE SOFTWARE.                                                 *)
 (*                                                                           *)
 (*****************************************************************************)
+let global_switch = ref None
+
+let set_global_switch sw = global_switch := Some sw
+
+let switch () = match !global_switch with None -> assert false | Some sw -> sw
+
+module NoLwt = struct
+  module Legacy = Lwt
+
+  module Lwt = struct
+    type 'a u = 'a Eio.Promise.u
+
+    let return x = x
+
+    (* val try_bind :
+        (unit -> 'a t) -> ('a -> 'b t) -> (exn -> 'b t) -> 'b t *)
+    let try_bind (f : unit -> 'a) (f' : 'a -> 'b) (h : exn -> 'b) =
+      let a = try Ok (f ()) with exn -> Error exn in
+      match a with Error exn -> h exn | Ok a -> f' a
+
+    let wakeup_later u v =
+      if Eio.Promise.try_resolve u v then ()
+      else raise (Invalid_argument "Lwt.wakeup_later: already resolved")
+
+    let _catch f h = try_bind f (fun x -> return x) h
+
+    let ignore_result = ignore
+  end
+
+  module Lwt_pipe = struct
+    exception Closed = Lwt_pipe.Closed
+
+    module Bounded = struct
+      type 'a t = {mutable closed : bool; queue : 'a Eio.Stream.t}
+
+      let push t x = Eio.Stream.add t.queue x
+
+      let pop_all_now t =
+        let rec pop acc =
+          if Eio.Stream.is_empty t.queue then List.rev acc
+          else pop (Eio.Stream.take t.queue :: acc)
+        in
+        pop []
+
+      let pop t = Eio.Stream.take_nonblocking t.queue
+
+      let pop_with_timeout _ (t : 'a t) : 'a option = pop t
+
+      let peek_all_now (_ : 'a t) = assert false
+
+      let length t = Eio.Stream.length t.queue
+
+      let close t = t.closed <- true
+
+      let is_closed s = s.closed
+
+      let create ~max_size ~compute_size:_ () =
+        {closed = false; queue = Eio.Stream.create max_size}
+    end
+
+    module Unbounded = struct
+      type 'a t = {mutable closed : bool; queue : 'a Eio.Stream.t}
+
+      let push t elt = Eio.Stream.add t.queue elt
+
+      let pop_all_now t =
+        let rec pop acc =
+          if Eio.Stream.is_empty t.queue then List.rev acc
+          else pop (Eio.Stream.take t.queue :: acc)
+        in
+        pop []
+
+      let pop t = Eio.Stream.take_nonblocking t.queue
+
+      let pop_with_timeout _ t = pop t
+
+      let peek_all_now (_ : 'a t) = assert false
+
+      let length t = Eio.Stream.length t.queue
+
+      let close t = t.closed <- true
+
+      let is_closed t = t.closed
+
+      let create () = {closed = false; queue = Eio.Stream.create Int.max_int}
+    end
+  end
+
+  module Lwt_dropbox = struct
+    include Lwt_dropbox
+
+    type 'a t = {mutable closed : bool; queue : 'a Eio.Stream.t}
+
+    let peek t =
+      if Eio.Stream.is_empty t.queue then None
+      else
+        let elt = Eio.Stream.take t.queue in
+        Eio.Stream.add t.queue elt ;
+        Some elt
+
+    let put t x = Eio.Stream.add t.queue x
+
+    let take t = Eio.Stream.take t.queue
+
+    let take_with_timeout _ t = Some (take t)
+
+    let close t = t.closed <- true
+
+    let create () = {closed = false; queue = Eio.Stream.create 1}
+  end
+
+  module Lwt_syntax = struct
+    include Lwt_syntax
+
+    (* let ( let* ) x f = f x *)
+
+    let _return_some x = Some x
+
+    (* let return_unit = Eio.Promise.create_resolved () *)
+  end
+
+  module Lwt_result_syntax = struct
+    include Lwt_result_syntax
+
+    (* let ( let*! ) x f = f x *)
+
+    (* let return x = Ok x *)
+
+    (* let return_unit = Eio.Promise.create_resolved () *)
+  end
+
+  module Error_monad = struct
+    include Error_monad
+
+    (* val protect_result : ?canceler:Lwt_canceler.t -> (unit -> 'a Lwt.t) ->
+       ('a, exn) result Legacy*)
+    let _protect_result ?canceler:_ f = try Ok (f ()) with exn -> Error exn
+  end
+
+  module Lwt_utils = struct
+    include Lwt_utils
+
+    let worker ~sw name ~on_event ~run ~cancel =
+      Eio.traceln "worker %s%!" name ;
+
+      let on_event name f =
+        Eio.traceln "on_event %s" name ;
+        Lwt_eio.run_lwt (fun () -> on_event name f)
+      in
+      let stop, stopper = Eio.Promise.create () in
+      let fail e =
+        Eio.traceln "fail %s" (Printexc.to_string e) ;
+        on_event
+          name
+          (`Failed (Printf.sprintf "Exception: %s" (Printexc.to_string e))) ;
+        cancel ()
+      in
+      on_event name `Started ;
+      Eio.traceln "run %s" name ;
+      Eio.Fiber.fork ~sw (fun () ->
+          match run () with
+          | Error e -> fail e
+          | Ok () -> Eio.Promise.resolve stopper ()) ;
+      Eio.Promise.await stop ;
+      try on_event name `Ended with _ -> ()
+
+    let worker name ~on_event ~run ~cancel =
+      let sw = switch () in
+      let p =
+        Eio.Fiber.fork_promise ~sw (fun () ->
+            worker ~sw name ~on_event ~run ~cancel)
+      in
+      Eio.traceln "worker %s started%!" name ;
+      Eio.traceln "Switch running %!" ;
+      p
+  end
+end
+
+open NoLwt
 
 (** An error returned when trying to communicate with a worker that
     has been closed.*)
@@ -86,20 +266,20 @@ module type T = sig
       self ->
       Name.t ->
       Types.parameters ->
-      (Types.state, launch_error) result Lwt.t
+      (Types.state, launch_error) result Legacy.t
 
     (** The main request processor, i.e. the body of the event loop. *)
     val on_request :
       self ->
       ('a, 'request_error) Request.t ->
-      ('a, 'request_error) result Lwt.t
+      ('a, 'request_error) result Legacy.t
 
     (** Called when no request has been made before the timeout, if
         the parameter has been passed to {!launch}. *)
-    val on_no_request : self -> unit Lwt.t
+    val on_no_request : self -> unit Legacy.t
 
     (** A function called when terminating a worker. *)
-    val on_close : self -> unit Lwt.t
+    val on_close : self -> unit Legacy.t
 
     (** A function called at the end of the worker loop in case of an
         abnormal error. This function can handle the error by
@@ -112,7 +292,7 @@ module type T = sig
       Worker_types.request_status ->
       ('a, 'request_error) Request.t ->
       'request_error ->
-      unit tzresult Lwt.t
+      unit tzresult Legacy.t
 
     (** A function called at the end of the worker loop in case of a
         successful treatment of the current request. *)
@@ -121,7 +301,7 @@ module type T = sig
       ('a, 'request_error) Request.t ->
       'a ->
       Worker_types.request_status ->
-      unit Lwt.t
+      unit Legacy.t
   end
 
   (** Creates a new worker instance.
@@ -134,11 +314,11 @@ module type T = sig
     (module HANDLERS
        with type self = 'kind t
         and type launch_error = 'launch_error) ->
-    ('kind t, 'launch_error) result Lwt.t
+    ('kind t, 'launch_error) result Legacy.t
 
   (** Triggers a worker termination and waits for its completion.
       Cannot be called from within the handlers.  *)
-  val shutdown : _ t -> unit Lwt.t
+  val shutdown : _ t -> unit Legacy.t
 
   module type BOX = sig
     type t
@@ -148,7 +328,7 @@ module type T = sig
     val put_request_and_wait :
       t ->
       ('a, 'request_error) Request.t ->
-      ('a, 'request_error message_error) result Lwt.t
+      ('a, 'request_error message_error) result Legacy.t
   end
 
   module type QUEUE = sig
@@ -157,9 +337,12 @@ module type T = sig
     val push_request_and_wait :
       'q t ->
       ('a, 'request_error) Request.t ->
-      ('a, 'request_error message_error) result Lwt.t
+      ('a, 'request_error message_error) result Legacy.t
 
-    val push_request : 'q t -> ('a, 'request_error) Request.t -> bool Lwt.t
+    val eio_push_request_and_wait :
+      'q t -> ('a, 'request_error) Request.t -> unit
+
+    val push_request : 'q t -> ('a, 'request_error) Request.t -> bool Legacy.t
 
     val pending_requests : 'a t -> (Time.System.t * Request.view) list
 
@@ -189,7 +372,9 @@ module type T = sig
   val state : _ t -> Types.state
 
   val with_state :
-    _ t -> (Types.state -> (unit, 'b) result Lwt.t) -> (unit, 'b) result Lwt.t
+    _ t ->
+    (Types.state -> (unit, 'b) result Legacy.t) ->
+    (unit, 'b) result Legacy.t
 
   (** Introspect the message queue, gives the times requests were pushed. *)
   val pending_requests : _ queue t -> (Time.System.t * Request.view) list
@@ -283,10 +468,11 @@ struct
   and 'kind t = {
     timeout : Time.System.Span.t option;
     parameters : Types.parameters;
-    mutable (* only for init *) worker : unit Lwt.t;
+    mutable (* only for init *) worker : unit Eio.Promise.or_exn;
     mutable (* only for init *) state : Types.state option;
     buffer : 'kind buffer;
     canceler : Lwt_canceler.t;
+    (* Lwt_canceler.t; *)
     name : Name.t;
     id : int;
     mutable status : Worker_types.worker_status;
@@ -322,18 +508,20 @@ struct
           Lwt_dropbox.put message_box (Time.System.now (), Message (neu, None))
     with Lwt_dropbox.Closed -> ()
 
-  let drop_request_and_wait w message_box request =
-    let t, u = Lwt.wait () in
-    Lwt.catch
-      (fun () ->
-        Lwt_dropbox.put message_box (queue_item ~u request) ;
-        t)
-      (function
-        | Lwt_dropbox.Closed ->
-            Lwt.return_error (Closed (extract_status_errors w))
-        | exn ->
-            (* [Lwt_dropbox.put] can only raise [Closed] which is caught above. *)
-            Lwt.return_error (Any exn))
+  let drop_request_and_wait w message_box
+      (request : ('a, 'request_error) Request.t) =
+    let t, u = Eio.Promise.create () in
+    Lwt_eio.Promise.await_eio
+    @@
+    try
+      Lwt_dropbox.put message_box (queue_item ~u request) ;
+      t
+    with
+    | Lwt_dropbox.Closed ->
+        Eio.Promise.create_resolved @@ Error (Closed (extract_status_errors w))
+    | exn ->
+        (* [Lwt_dropbox.put] can only raise [Closed] which is caught above. *)
+        Eio.Promise.create_resolved @@ Error (Any exn)
 
   module type BOX = sig
     type t
@@ -343,7 +531,7 @@ struct
     val put_request_and_wait :
       t ->
       ('a, 'request_error) Request.t ->
-      ('a, 'request_error message_error) result Lwt.t
+      ('a, 'request_error message_error) result Legacy.t
   end
 
   module type QUEUE = sig
@@ -352,9 +540,12 @@ struct
     val push_request_and_wait :
       'q t ->
       ('a, 'request_error) Request.t ->
-      ('a, 'request_error message_error) result Lwt.t
+      ('a, 'request_error message_error) result Legacy.t
 
-    val push_request : 'q t -> ('a, 'request_error) Request.t -> bool Lwt.t
+    val eio_push_request_and_wait :
+      'q t -> ('a, 'request_error) Request.t -> unit
+
+    val push_request : 'q t -> ('a, 'request_error) Request.t -> bool Legacy.t
 
     val pending_requests : 'a t -> (Time.System.t * Request.view) list
 
@@ -374,22 +565,20 @@ struct
 
   module Queue = struct
     let push_request (type a) (w : a queue t) request =
+      Lwt_eio.run_eio @@ fun () ->
       match w.buffer with
       | Queue_buffer message_queue ->
-          if Lwt_pipe.Unbounded.is_closed message_queue then Lwt.return_false
+          if Lwt_pipe.Unbounded.is_closed message_queue then true
           else (
             Lwt_pipe.Unbounded.push message_queue (queue_item request) ;
             (* because pushing on an unbounded pipe is immediate, we return within
                Lwt explicitly for compatibility with the other case *)
-            Lwt.return_true)
+            true)
       | Bounded_buffer message_queue ->
-          if Lwt_pipe.Bounded.is_closed message_queue then Lwt.return_false
-          else
-            let open Lwt_syntax in
-            let* () =
-              Lwt_pipe.Bounded.push message_queue (queue_item request)
-            in
-            Lwt.return_true
+          if Lwt_pipe.Bounded.is_closed message_queue then true
+          else (
+            Lwt_pipe.Bounded.push message_queue (queue_item request) ;
+            true)
 
     let push_request_now (w : infinite queue t) request =
       let (Queue_buffer message_queue) = w.buffer in
@@ -397,24 +586,60 @@ struct
       else Lwt_pipe.Unbounded.push message_queue (queue_item request)
 
     let push_request_and_wait (type a) (w : a queue t) request =
+      let p =
+        match w.buffer with
+        | Queue_buffer message_queue -> (
+            Eio.traceln
+              "UQueue size = %d%!"
+              (Lwt_pipe.Unbounded.length message_queue) ;
+            try
+              let t, u = Eio.Promise.create () in
+              Lwt_pipe.Unbounded.push message_queue (queue_item ~u request) ;
+              t
+            with
+            | Lwt_pipe.Closed ->
+                Eio.Promise.create_resolved
+                @@ Error (Closed (extract_status_errors w))
+            | exn -> Eio.Promise.create_resolved @@ Error (Any exn))
+        | Bounded_buffer message_queue -> (
+            Eio.traceln
+              "Queue size = %d%!"
+              (Lwt_pipe.Bounded.length message_queue) ;
+            let t, u = Eio.Promise.create () in
+            try
+              Lwt_pipe.Bounded.push message_queue (queue_item ~u request) ;
+              t
+            with
+            | Lwt_pipe.Closed ->
+                Eio.Promise.create_resolved
+                @@ Error (Closed (extract_status_errors w))
+            | exn -> Eio.Promise.create_resolved @@ Error (Any exn))
+      in
+      let res = Eio.Promise.await p in
+      Lwt_eio.run_eio (fun () -> res)
+
+    let eio_push_request_and_wait (type a) (w : a queue t) request =
+      Eio.traceln "eio_push_request_and_wait\n%!" ;
+      Eio.traceln "request: %a\n%!" Request.pp (Request.view request) ;
       match w.buffer with
-      | Queue_buffer message_queue -> (
-          try
-            let t, u = Lwt.wait () in
-            Lwt_pipe.Unbounded.push message_queue (queue_item ~u request) ;
-            t
-          with Lwt_pipe.Closed ->
-            Lwt.return_error (Closed (extract_status_errors w)))
+      | Queue_buffer message_queue ->
+          Eio.traceln
+            "UQueue size = %d%!"
+            (Lwt_pipe.Unbounded.length message_queue) ;
+
+          Lwt_pipe.Unbounded.push message_queue (queue_item request) ;
+
+          Eio.traceln
+            "UQueue size = %d%!"
+            (Lwt_pipe.Unbounded.length message_queue)
       | Bounded_buffer message_queue ->
-          let t, u = Lwt.wait () in
-          Lwt.try_bind
-            (fun () ->
-              Lwt_pipe.Bounded.push message_queue (queue_item ~u request))
-            (fun () -> t)
-            (function
-              | Lwt_pipe.Closed ->
-                  Lwt.return_error (Closed (extract_status_errors w))
-              | exn -> Lwt.return_error (Any exn))
+          Eio.traceln
+            "Queue size = %d%!"
+            (Lwt_pipe.Bounded.length message_queue) ;
+          Lwt_pipe.Bounded.push message_queue (queue_item request) ;
+          Eio.traceln
+            "Queue size = %d%!"
+            (Lwt_pipe.Bounded.length message_queue)
 
     let pending_requests (type a) (w : a queue t) =
       let peeked =
@@ -463,12 +688,9 @@ struct
         Lwt_dropbox.close message_box
 
   let pop (type a) (w : a t) =
-    let open Lwt_syntax in
     let pop_queue message_queue =
       match w.timeout with
-      | None ->
-          let* m = Lwt_pipe.Bounded.pop message_queue in
-          return_some m
+      | None -> Lwt_pipe.Bounded.pop message_queue
       | Some timeout ->
           Lwt_pipe.Bounded.pop_with_timeout
             (Systime_os.sleep timeout)
@@ -476,9 +698,7 @@ struct
     in
     let pop_unbounded_queue message_queue =
       match w.timeout with
-      | None ->
-          let* m = Lwt_pipe.Unbounded.pop message_queue in
-          return_some m
+      | None -> Lwt_pipe.Unbounded.pop message_queue
       | Some timeout ->
           Lwt_pipe.Unbounded.pop_with_timeout
             (Systime_os.sleep timeout)
@@ -490,13 +710,19 @@ struct
     | Dropbox_buffer message_box -> (
         match w.timeout with
         | None ->
-            let* m = Lwt_dropbox.take message_box in
-            return_some m
+            let m = Lwt_dropbox.take message_box in
+            Some m
         | Some timeout ->
             Lwt_dropbox.take_with_timeout (Systime_os.sleep timeout) message_box
         )
 
-  let trigger_shutdown w = Lwt.ignore_result (Lwt_canceler.cancel w.canceler)
+  (* exception Shutdown *)
+
+  let trigger_shutdown w =
+    match w.status with
+    | Launching t | Running t -> w.status <- Closing (t, Time.System.now ())
+    | _ -> ()
+  (*Eio.Switch.(fst w.canceler)*)
 
   let canceler {canceler; _} = canceler
 
@@ -509,149 +735,194 @@ struct
       self ->
       Name.t ->
       Types.parameters ->
-      (Types.state, launch_error) result Lwt.t
+      (Types.state, launch_error) result Legacy.t
 
     val on_request :
       self ->
       ('a, 'request_error) Request.t ->
-      ('a, 'request_error) result Lwt.t
+      ('a, 'request_error) result Legacy.t
 
-    val on_no_request : self -> unit Lwt.t
+    val on_no_request : self -> unit Legacy.t
 
-    val on_close : self -> unit Lwt.t
+    val on_close : self -> unit Legacy.t
 
     val on_error :
       self ->
       Worker_types.request_status ->
       ('a, 'request_error) Request.t ->
       'request_error ->
-      unit tzresult Lwt.t
+      unit tzresult Legacy.t
 
     val on_completion :
       self ->
       ('a, 'request_error) Request.t ->
       'a ->
       Worker_types.request_status ->
-      unit Lwt.t
+      unit Legacy.t
   end
 
   let create_table buffer_kind =
     {buffer_kind; last_id = 0; instances = Nametbl.create ~random:true 10}
 
+  exception Cancel
+
   let close (type kind) handlers (w : kind t) errs =
     (* FIXME: https://gitlab.com/tezos/tezos/-/issues/3264
               close should be called only once in a worker lifetime *)
     let (module Handlers : HANDLERS with type self = kind t) = handlers in
-    let open Lwt_syntax in
     match w.status with
     (* Launching is not accessible from here, as the only occurrence
        in form [launch] and happens before the call to [worker_loop] *)
-    | Closed _ | Closing _ | Launching _ -> Lwt.return_unit
-    | Running t0 ->
+    | Closed _ | Launching _ -> Ok ()
+    | Closing (t0, _) | Running t0 ->
         w.status <- Closing (t0, Time.System.now ()) ;
         close w ;
-        let* () = Error_monad.cancel_with_exceptions w.canceler in
+        (* let () = Eio.Cancel.cancel (fst w.canceler) Cancel in *)
         w.status <- Closed (t0, Time.System.now (), errs) ;
-        let* () = Handlers.on_close w in
+        let () = Lwt_eio.Promise.await_lwt @@ Handlers.on_close w in
         Nametbl.remove w.table.instances w.name ;
         w.state <- None ;
-        return_unit
+        Ok ()
 
   let worker_loop (type kind) handlers (w : kind t) =
     let (module Handlers : HANDLERS with type self = kind t) = handlers in
-    let open Lwt_syntax in
+    Eio.traceln "worker_loop\n%!" ;
+    let n_request = ref 0 in
     let rec loop () =
-      (* The call to [protect] here allows the call to [pop] (responsible
-         for fetching the next request) to be canceled by the use of the
-         [canceler].
+      match w.status with
+      | Closing _ -> Error Legacy.Canceled
+      | _ -> (
+          (* Eio.traceln "loop %d%!" !n_request ; *)
+          Eio.Fiber.yield () ;
+          (* The call to [protect] here allows the call to [pop] (responsible
+             for fetching the next request) to be canceled by the use of the
+             [canceler].
 
-         These cancellations cannot affect the processing of ongoing requests.
-         This is due to the limited scope of the argument of [protect]. As a
-         result, ongoing requests are never canceled by this mechanism.
+             These cancellations cannot affect the processing of ongoing requests.
+             This is due to the limited scope of the argument of [protect]. As a
+             result, ongoing requests are never canceled by this mechanism.
 
-         In the case when the [canceler] is canceled whilst a request is being
-         processed, the processing eventually resolves, at which point a
-         recursive call to this [loop] at which point this call to [protect]
-         fails immediately with [Canceled]. *)
-      let* popped = protect_result (fun () -> pop w) in
-      match popped with
-      | Error exn -> raise exn
-      | Ok None ->
-          let* () = Handlers.on_no_request w in
-          loop ()
-      | Ok (Some (pushed, Message (request, u))) -> (
-          let current_request = Request.view request in
-          let treated = Time.System.now () in
-          w.current_request <- Some (pushed, treated, current_request) ;
-          let* r =
-            match u with
-            | None -> (
-                let open Lwt_result_syntax in
-                let*! res = Handlers.on_request w request in
-                match res with
-                | Error err -> Lwt.return_error err
-                | Ok res ->
-                    let completed = Time.System.now () in
-                    w.current_request <- None ;
-                    let status = Worker_types.{pushed; treated; completed} in
-                    let*! () = Handlers.on_completion w request res status in
-                    let*! () =
-                      Worker_events.(emit request_no_errors)
-                        (current_request, status)
-                    in
-                    return_unit)
-            | Some u -> (
-                (* [res] is a result. But the side effect [wakeup]
-                   needs to happen regardless of success (Ok) or failure
-                   (Error). To that end, we treat it locally like a regular
-                   promise (which happens to carry a [result]) within the Lwt
-                   monad. *)
-                let* res = Handlers.on_request w request in
-                match res with
-                | Error err ->
-                    Lwt.wakeup_later u (Error (Request_error err)) ;
-                    Lwt.return (Error err)
-                | Ok res ->
-                    Lwt.wakeup_later u (Ok res) ;
-                    let completed = Time.System.now () in
-                    let status = Worker_types.{pushed; treated; completed} in
-                    w.current_request <- None ;
-                    let* () = Handlers.on_completion w request res status in
-                    let* () =
-                      Worker_events.(emit request_no_errors)
-                        (current_request, status)
-                    in
-                    return (Ok ()))
+             In the case when the [canceler] is canceled whilst a request is being
+             processed, the processing eventually resolves, at which point a
+             recursive call to this [loop] at which point this call to [protect]
+             fails immediately with [Canceled]. *)
+          let popped =
+            Ok ((* Error_monad.protect_result (fun () -> *) pop w (* ) *))
           in
-          match r with
-          | Ok () -> loop ()
-          | Error err -> (
-              let* r =
-                match w.current_request with
-                | Some (pushed, treated, _request_view) ->
-                    let completed = Time.System.now () in
-                    w.current_request <- None ;
-                    Handlers.on_error
-                      w
-                      Worker_types.{pushed; treated; completed}
-                      request
-                      err
-                | None -> assert false
+          (* Eio.traceln "popped\n%!" ; *)
+          match popped with
+          | Error exn ->
+              Eio.traceln "POPPED ERROR: %s%!" (Printexc.to_string exn) ;
+              raise exn
+          | Ok None ->
+              (* Eio.traceln "No request\n%!" ; *)
+              let () = Lwt_eio.run_lwt @@ fun () -> Handlers.on_no_request w in
+              loop ()
+          | Ok (Some (pushed, Message (request, u))) -> (
+              n_request := !n_request + 1 ;
+              Eio.traceln "request\n%!" ;
+              let current_request = Request.view request in
+              let treated = Time.System.now () in
+              w.current_request <- Some (pushed, treated, current_request) ;
+              let r =
+                match u with
+                | None -> (
+                    Eio.traceln "on_request%!" ;
+                    let res =
+                      Lwt_eio.run_lwt @@ fun () -> Handlers.on_request w request
+                    in
+                    match res with
+                    | Error err ->
+                        Eio.traceln "on_request error%!" ;
+                        Error err
+                    | Ok res ->
+                        let completed = Time.System.now () in
+                        w.current_request <- None ;
+                        let status =
+                          Worker_types.{pushed; treated; completed}
+                        in
+                        let () =
+                          Lwt_eio.run_lwt @@ fun () ->
+                          Handlers.on_completion w request res status
+                        in
+                        let () =
+                          Lwt_eio.run_lwt @@ fun () ->
+                          Worker_events.(emit request_no_errors)
+                            (current_request, status)
+                        in
+                        Ok ())
+                | Some u -> (
+                    (* [res] is a result. But the side effect [wakeup]
+                       needs to happen regardless of success (Ok) or failure
+                       (Error). To that end, we treat it locally like a regular
+                       promise (which happens to carry a [result]) within the Lwt
+                       monad. *)
+                    Eio.traceln "on_request*************\n%!" ;
+                    let res =
+                      Lwt_eio.run_lwt @@ fun () -> Handlers.on_request w request
+                    in
+                    match res with
+                    | Error err ->
+                        Lwt.wakeup_later u (Error (Request_error err)) ;
+                        Error err
+                    | Ok res ->
+                        Eio.traceln "on_request success\n%!" ;
+                        Lwt.wakeup_later u (Ok res) ;
+
+                        let completed = Time.System.now () in
+                        let status =
+                          Worker_types.{pushed; treated; completed}
+                        in
+                        w.current_request <- None ;
+                        let () =
+                          Lwt_eio.run_lwt @@ fun () ->
+                          Handlers.on_completion w request res status
+                        in
+                        let () =
+                          Lwt_eio.run_lwt @@ fun () ->
+                          Worker_events.(emit request_no_errors)
+                            (current_request, status)
+                        in
+                        Ok ())
               in
               match r with
               | Ok () -> loop ()
-              | Error errs ->
-                  let* () = Worker_events.(emit crashed) errs in
-                  close handlers w (Some errs)))
+              | Error err -> (
+                  let r =
+                    match w.current_request with
+                    | Some (pushed, treated, _request_view) ->
+                        let completed = Time.System.now () in
+                        w.current_request <- None ;
+                        Lwt_eio.run_lwt @@ fun () ->
+                        Handlers.on_error
+                          w
+                          Worker_types.{pushed; treated; completed}
+                          request
+                          err
+                    | None ->
+                        Eio.traceln "No current request\n%!" ;
+                        assert false
+                  in
+                  match r with
+                  | Ok () -> loop ()
+                  | Error errs ->
+                      Lwt_eio.Promise.await_lwt
+                      @@ Worker_events.(emit crashed) errs ;
+                      close handlers w (Some errs))))
     in
-    let* r = protect_result ~canceler:w.canceler (fun () -> loop ()) in
+    let r = loop () in
+    Eio.traceln "worker_loop end\n%!" ;
     match r with
-    | Ok () -> Lwt.return_unit
-    | Error Lwt.Canceled | Error Lwt_pipe.Closed | Error Lwt_dropbox.Closed ->
-        let* () = Worker_events.(emit terminated) () in
+    (* let r = *)
+    (*   Error_monad.protect_result ~canceler:w.canceler (fun () -> loop ()) *)
+    (* in *)
+    | Ok () -> Ok ()
+    | Error Legacy.Canceled | Error Lwt_pipe.Closed | Error Lwt_dropbox.Closed
+      ->
+        Lwt_eio.Promise.await_lwt (Worker_events.(emit terminated) ()) ;
         close handlers w None
     | Error exn ->
-        let* () = Worker_events.(emit crashed) [Exn exn] in
+        Lwt_eio.Promise.await_lwt @@ Worker_events.(emit crashed) [Exn exn] ;
         raise exn
 
   let launch :
@@ -663,7 +934,7 @@ struct
       (module HANDLERS
          with type self = kind t
           and type launch_error = launch_error) ->
-      (kind t, launch_error) result Lwt.t =
+      (kind t, launch_error) result Legacy.t =
    fun table ?timeout name parameters (module Handlers) ->
     let name_s = Format.asprintf "%a" Name.pp name in
     let full_name =
@@ -681,6 +952,8 @@ struct
       let id_name =
         if name_s = "" then base_name else Format.asprintf "%s_%d" base_name id
       in
+      let () = Eio.traceln "1 Launching worker %s\n%!" id_name in
+      let () = Eio.traceln "2 Launching worker %s\n%!" id_name in
       let canceler = Lwt_canceler.create () in
       let buffer : kind buffer =
         match table.buffer_kind with
@@ -702,40 +975,68 @@ struct
           buffer;
           state = None;
           id;
-          worker = Lwt.return_unit;
+          worker = Eio.Promise.create_resolved (Ok ());
           timeout;
           current_request = None;
           status = Launching (Time.System.now ());
         }
       in
+      Eio.traceln "3 Launching worker %s\n%!" id_name ;
       Nametbl.add table.instances name w ;
-      let open Lwt_result_syntax in
-      let*! () =
+      let () =
+        Lwt_eio.Promise.await_lwt
+        @@
         if id_name = base_name then Worker_events.(emit started) ()
         else Worker_events.(emit started_for) name_s
       in
-      let* state = Handlers.on_launch w name parameters in
-      w.status <- Running (Time.System.now ()) ;
-      w.state <- Some state ;
-      w.worker <-
-        Lwt_utils.worker
-          full_name
-          ~on_event:Internal_event.Lwt_worker_logger.on_event
-          ~run:(fun () -> worker_loop (module Handlers) w)
-          ~cancel:(fun () -> Error_monad.cancel_with_exceptions w.canceler) ;
-      return w
+      let state =
+        Lwt_eio.Promise.await_lwt @@ Handlers.on_launch w name parameters
+      in
+      let res =
+        match state with
+        | Error err -> Error err
+        | Ok state ->
+            let () = Eio.traceln "4 Launching worker %s\n%!" id_name in
+            w.status <- Running (Time.System.now ()) ;
+            w.state <- Some state ;
+            Eio.traceln "5 Launching worker %s---\n%!" id_name ;
+            w.worker <-
+              Lwt_utils.worker
+                full_name
+                ~on_event:Internal_event.Lwt_worker_logger.on_event
+                ~run:(fun () -> worker_loop (module Handlers) w)
+                ~cancel:(fun () -> raise Cancel) ;
+            Ok w
+      in
+      Eio.traceln "6 Launching worker %s\n%!" id_name ;
+      let p = Lwt_eio.run_eio @@ fun () -> res in
+      Eio.traceln "7 Launching worker %s\n%!" id_name ;
+      p
 
   let shutdown w =
     (* The actual cancellation ([Lwt_canceler.cancel w.canceler]) resolves
        immediately because no hooks are registered on the canceler. However, the
        worker ([w.worker]) resolves only once the ongoing request has resolved
        (if any) and some clean-up operations have completed. *)
-    let open Lwt_syntax in
-    let* () = Worker_events.(emit triggering_shutdown) () in
-    let* () = Error_monad.cancel_with_exceptions w.canceler in
-    w.worker
+    let () =
+      Lwt_eio.run_lwt @@ fun () -> Worker_events.(emit triggering_shutdown) ()
+    in
+    (* let () = Eio.(fst w.canceler) Cancel in *)
+    (match w.status with
+    | Launching t | Running t -> w.status <- Closing (t, Time.System.now ())
+    | _ -> ()) ;
+    Lwt_eio.Promise.await_eio_result @@ w.worker
 
   let state w =
+    (* Print current status *)
+    Eio.traceln
+      "Status [%s] \n%!"
+      (match w.status with
+      | Launching _ -> "Launching"
+      | Running _ -> "Running"
+      | Closing (_, _) -> "Closing"
+      | Closed _ -> "Closed") ;
+
     match (w.state, w.status) with
     | None, Launching _ ->
         invalid_arg
@@ -755,12 +1056,13 @@ struct
     | Some state, _ -> state
 
   let with_state :
-      _ t -> (Types.state -> (unit, 'b) result Lwt.t) -> (unit, 'b) result Lwt.t
-      =
+      _ t ->
+      (Types.state -> (unit, 'b) result Legacy.t) ->
+      (unit, 'b) result Legacy.t =
    fun w f ->
     match w.state with
     | Some state -> f state
-    | None -> Lwt_result_syntax.return_unit
+    | None -> Lwt_eio.Promise.await_eio @@ Eio.Promise.create_resolved (Ok ())
 
   let pending_requests q = Queue.pending_requests q
 

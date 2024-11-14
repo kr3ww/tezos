@@ -56,6 +56,7 @@ COPY --link scripts/install_build_deps.rust.sh /root/tezos/scripts/
 COPY --link scripts/install_dal_trusted_setup.sh /root/tezos/scripts/
 COPY --link Makefile /root/tezos/
 COPY --link opam/virtual/octez-deps.opam.locked /root/tezos/opam/virtual/
+COPY --link opam/virtual/stdcompat.opam.locked /root/tezos/opam/virtual/
 COPY --link opam /root/tezos/
 
 WORKDIR /root/tezos
@@ -65,6 +66,8 @@ WORKDIR /root/tezos
 # optimize caching
 RUN DAL_TRUSTED_SETUP="/root/tezos/dal-trusted-setup" \
     scripts/install_dal_trusted_setup.sh
+
+RUN pwd
 
 #hadolint ignore=SC2154, SC1091
 RUN . ./scripts/version.sh && \

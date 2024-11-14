@@ -27,6 +27,8 @@ esac
 
 LOCAL_IMAGE_NAME="$DEP_IMAGE:${ARCHITECTURE}-${CI_COMMIT_REF_SLUG}"
 
+# --build-arg IMAGE=debian:bookworm
+# --network host
 docker build \
   --network host \
   --platform $PLATFORM \

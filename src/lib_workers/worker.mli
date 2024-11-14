@@ -24,6 +24,8 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+val set_global_switch : Eio.Switch.t -> unit
+
 (** Workers, their types and signatures, and a functor to make them. *)
 
 (** {2 Worker group maker} *)
@@ -181,6 +183,9 @@ module type T = sig
       'q t ->
       ('a, 'request_error) Request.t ->
       ('a, 'request_error message_error) result Lwt.t
+
+    val eio_push_request_and_wait :
+      'q t -> ('a, 'request_error) Request.t -> unit
 
     (** [push_request worker request] sends the [request] to the [worker]. The
         promise returned is [true] if the request was pushed successfuly or

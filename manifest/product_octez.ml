@@ -1866,7 +1866,7 @@ let octez_base =
       V.(
         (* TODO: https://gitlab.com/tezos/tezos/-/issues/6112
            Should be in sync with scripts/version.sh *)
-        at_least "4.14.1" && less_than "4.15")
+        at_least "5.2.0" && less_than "5.3.0")
     ~license:"Apache-2.0"
 
 let octez_base_unix =
@@ -2275,6 +2275,9 @@ let octez_workers =
       [
         octez_base |> open_ ~m:"TzPervasives" |> open_;
         octez_stdlib_unix |> open_;
+        eio;
+        eio_main;
+        lwt_eio;
       ]
 
 let _octez_workers_tests =
@@ -3370,6 +3373,13 @@ let octez_protocol_compiler_registerer =
       [octez_base |> open_ ~m:"TzPervasives"; tezos_protocol_environment_sigs]
     ~flags:(Flags.standard ~opaque:true ())
 
+let octez_protocol_compiler_alternative_hashes =
+  public_lib
+    "octez-protocol-compiler.alternative-hashes"
+    ~path:"src/lib_protocol_compiler/hashes"
+    ~internal_name:"tezos_protocol_alternative_hashes"
+    ~deps:[octez_base |> open_ ~m:"TzPervasives"]
+
 let octez_protocol_compiler_compat =
   public_lib
     "octez-protocol-compiler-compat"
@@ -3411,7 +3421,21 @@ let octez_protocol_compiler_compat =
               [
                 S "copy"; S "compat_files/compiler_libs_ocaml5.ml"; S "%{target}";
               ]
-            ~enabled_if:[S ">="; S "%{ocaml_version}"; S "5"];
+            ~enabled_if:
+              [
+                S "and";
+                [S ">="; S "%{ocaml_version}"; S "5"];
+                [S "<"; S "%{ocaml_version}"; S "5.2"];
+              ];
+          target_rule
+            "compiler_libs.ml"
+            ~action:
+              [
+                S "copy";
+                S "compat_files/compiler_libs_ocaml5_2.ml";
+                S "%{target}";
+              ]
+            ~enabled_if:[S ">="; S "%{ocaml_version}"; S "5.2"];
         ]
 
 let _octez_protocol_compiler_cmis_of_cma =
@@ -3434,6 +3458,7 @@ let octez_protocol_compiler_lib =
         tezos_protocol_environment_sigs;
         octez_stdlib_unix |> open_;
         octez_protocol_compiler_compat |> open_;
+        octez_protocol_compiler_alternative_hashes |> open_;
         lwt_unix;
         ocplib_ocamlres;
         unix;
@@ -3547,6 +3572,7 @@ let octez_protocol_updater =
         octez_micheline |> open_;
         octez_shell_services |> open_;
         octez_protocol_environment;
+        octez_protocol_compiler_alternative_hashes;
         octez_protocol_compiler_registerer;
         octez_protocol_compiler_native;
         octez_context_ops |> open_;
@@ -3795,6 +3821,7 @@ let octez_shell =
         octez_stdlib_unix |> open_;
         octez_shell_services |> open_;
         octez_p2p_services |> open_;
+        octez_protocol_compiler_alternative_hashes;
         octez_protocol_updater |> open_;
         octez_requester |> open_;
         octez_workers |> open_;
@@ -7849,6 +7876,9 @@ let _octez_node =
          lwt_exit;
          uri;
          octez_base_p2p_identity_file |> open_;
+         eio;
+         eio_main;
+         lwt_eio;
        ]
       @ protocol_deps)
     ~linkall:true
