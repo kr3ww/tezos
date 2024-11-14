@@ -144,7 +144,7 @@ while true; do
     shift
     layer_targets="$1"
     for target in $layer_targets; do
-      # regex used seems not POSIX compatible. MacOS users may want to use GNU grep installed via homebrew.
+      # regex used seems not POSIX compatible. MacOS users may want to use GNU grep installed via homebrew `brew install grep`.
       if ! echo "$valid_layer_targets" | grep -q "\(^\|\s\+\)${target}\($\|\s\+\)"; then
         echo "Invalid layer target '$target'. Should be one of: $valid_layer_targets"
         exit 1
