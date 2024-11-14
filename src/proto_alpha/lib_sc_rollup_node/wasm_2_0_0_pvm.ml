@@ -84,7 +84,7 @@ module type Durable_state = sig
   (** [subtrees state key] returns subtrees
         for the [key] in the durable storage of the PVM state [state].
         Empty list in case if path doesn't exist. *)
-  val list : state -> string -> string list Lwt.t
+  val list : state -> ?offset:int -> ?length:int -> string -> string list Lwt.t
 
   module Tree_encoding_runner :
     Tezos_tree_encoding.Runner.S with type tree = state
@@ -120,11 +120,11 @@ module Make_durable_state
         let+ bts = Tezos_lazy_containers.Chunked_byte_vector.to_bytes v in
         Some bts
 
-  let list tree key_str =
+  let list tree ?offset ?length key_str =
     let open Lwt_syntax in
     let key = Tezos_scoru_wasm.Durable.key_of_string_exn key_str in
     let* durable = decode_durable tree in
-    Tezos_scoru_wasm.Durable.list durable key
+    Tezos_scoru_wasm.Durable.list durable ?offset ?length key
 end
 
 module Durable_state =

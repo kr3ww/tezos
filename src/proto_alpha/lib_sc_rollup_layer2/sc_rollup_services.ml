@@ -180,6 +180,16 @@ module Query = struct
     |+ field "key" Tezos_rpc.Arg.string "" (fun t -> t.key)
     |> seal
 
+  type subkeys_query = {key : string; offset : int option; length : int option}
+
+  let subkeys_query : subkeys_query Tezos_rpc.Query.t =
+    let open Tezos_rpc.Query in
+    query (fun key offset length -> {key; offset; length})
+    |+ field "key" Tezos_rpc.Arg.string "" (fun t -> t.key)
+    |+ opt_field "offset" Tezos_rpc.Arg.int (fun t -> t.offset)
+    |+ opt_field "length" Tezos_rpc.Arg.int (fun t -> t.length)
+    |> seal
+
   let outbox_level_query =
     let open Tezos_rpc.Query in
     query (fun outbox_level ->
@@ -329,7 +339,7 @@ module Block = struct
       ~description:
         "Retrieve subkeys of the specified key from PVM durable storage. PVM \
          state is taken with respect to the specified block level."
-      ~query:Query.key_query
+      ~query:Query.subkeys_query
       ~output:Data_encoding.(list string)
       (path / "durable" / Sc_rollup.Kind.to_string pvm_kind / "subkeys")
 
