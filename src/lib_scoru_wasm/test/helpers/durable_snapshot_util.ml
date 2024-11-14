@@ -118,6 +118,8 @@ module Current : Testable_durable_sig = struct
     let open Lwt_syntax in
     let* cbv = find_value_exn tree key in
     CBV.to_bytes cbv
+
+  let list tree key = list tree key
 end
 
 (* Returns Ok () or Error (string * string) with diverged hashes *)

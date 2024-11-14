@@ -150,9 +150,9 @@ let copy_tree_exn tree ?(edit_readonly = false) from_key to_key =
 
 let count_subtrees tree key = T.length tree @@ key_contents key
 
-let list tree key =
+let list tree ?offset ?length key =
   let open Lwt.Syntax in
-  let+ subtrees = T.list tree @@ key_contents key in
+  let+ subtrees = T.list tree ?offset ?length @@ key_contents key in
   List.rev
   @@ List.rev_map (fun (name, _) -> if name = "@" then "" else name) subtrees
 

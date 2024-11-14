@@ -116,8 +116,9 @@ val copy_tree_exn : t -> ?edit_readonly:bool -> key -> key -> t Lwt.t
 *)
 val move_tree_exn : t -> key -> key -> t Lwt.t
 
-(** [list durable key] returns the subkeys under [key]. *)
-val list : t -> key -> string list Lwt.t
+(** [list durable ?offset ?length key] returns the subkeys under [key], starting
+    at [offset] (if provided) and limited to [length] elements (if provided). *)
+val list : t -> ?offset:int -> ?length:int -> key -> string list Lwt.t
 
 (** [count_subtrees durable key] returns the number of subtrees under [key]. *)
 val count_subtrees : t -> key -> int Lwt.t
