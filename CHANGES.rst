@@ -133,10 +133,17 @@ Smart Rollup node
 - Improved error messages for RPC
   ``/global/block/<block_id>/helpers/proofs/outbox/<outbox_level>/messages?index=<message_index>``. (MR :gl:`!15507`)
 
+  ``/global/block/<block_id>/helpers/proofs/outbox/<outbox_level>/messages?index=<message_index>``.
+  (MR :gl:`!15507`)
+
 - Fix file descriptor leak in resto for connections with the L1 node.
   (MR :gl:`!15322`)
 
 - Fix potential issue with store with SQLite < 3.35. (MR :gl:`!15631`)
+
+- Paginate RPC for durable storage subkeys
+  ``/global/block/<block_id>/durable/wasm_2_0_0/subkeys?key=<key>&offset=<offset>&length=<length>``,
+  with new query parameters ``offset`` and ``length``. (MR :gl:`!15625`)
 
 Smart Rollup WASM Debugger
 --------------------------
