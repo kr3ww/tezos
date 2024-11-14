@@ -1127,7 +1127,7 @@ module Subscription = struct
 
   type logs = {address : address; topics : hash list}
 
-  let logs_encoding =
+  let _logs_encoding =
     let open Data_encoding in
     conv
       (fun {address; topics} -> (address, topics))
@@ -1136,23 +1136,28 @@ module Subscription = struct
          (req "address" address_encoding)
          (req "topics" (list hash_encoding)))
 
-  type kind = NewHeads | Logs of logs | NewPendingTransactions | Syncing
+  (* TODO/FIX: find a workaround for logs *)
+  type kind =
+    | NewHeads
+    (* | Logs of logs *)
+    | NewPendingTransactions
+    | Syncing
 
   let kind_encoding =
     let open Data_encoding in
     conv
       (function
-        | NewHeads -> ("newHeads", None)
-        | Logs logs -> ("logs", Some logs)
-        | NewPendingTransactions -> ("newPendingTransactions", None)
-        | Syncing -> ("syncing", None))
+        | NewHeads -> ["newHeads"]
+        (* | Logs logs -> ("logs", Some logs) *)
+        | NewPendingTransactions -> ["newPendingTransactions"]
+        | Syncing -> ["syncing"])
       (function
-        | "newHeads", None -> NewHeads
-        | "logs", Some logs -> Logs logs
-        | "newPendingTransactions", None -> NewPendingTransactions
-        | "syncing", None -> Syncing
+        | ["newHeads"] -> NewHeads
+        (* | "logs", Some logs -> Logs logs *)
+        | ["newPendingTransactions"] -> NewPendingTransactions
+        | ["syncing"] -> Syncing
         | _ -> raise Unknown_subscription)
-      (tup2 string (option logs_encoding))
+      (list string)
 
   type id = Id of hex [@@ocaml.unboxed]
 
