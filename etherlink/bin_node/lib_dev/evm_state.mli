@@ -53,7 +53,7 @@ val inspect : t -> string -> bytes option Lwt.t
 
 (** [subkeys evm_state key] returns the list of value stored under [key] in
     [evm_state]. *)
-val subkeys : t -> string -> string trace Lwt.t
+val subkeys : t -> ?offset:int -> ?length:int -> string -> string trace Lwt.t
 
 (** [execute_and_inspect ~data_dir ?wasm_entrypoint ~config ~input
     evm_state] executes the [wasm_entrypoint] function (default to

@@ -147,9 +147,9 @@ struct
       let*! res = Evm_state.inspect state path in
       return res
 
-    let subkeys state path =
+    let subkeys state ?offset ?length path =
       let open Lwt_result_syntax in
-      let*! res = Evm_state.subkeys state path in
+      let*! res = Evm_state.subkeys state ?offset ?length path in
       return res
   end
 

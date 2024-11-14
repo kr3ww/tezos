@@ -70,7 +70,7 @@ end) : Services_backend_sig.Backend = struct
         {key = path}
         ()
 
-    let subkeys block_id path =
+    let subkeys block_id ?offset ?length path =
       let open Lwt_result_syntax in
       let* subkeys =
         call_service
@@ -78,7 +78,7 @@ end) : Services_backend_sig.Backend = struct
           ~base:Base.base
           durable_state_subkeys
           ((), block_id)
-          {key = path}
+          {key = path; offset; length}
           ()
       in
       match subkeys with Some subkeys -> return subkeys | None -> return []

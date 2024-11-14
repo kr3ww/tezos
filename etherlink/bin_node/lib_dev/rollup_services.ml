@@ -71,6 +71,12 @@ let first_available_level :
     ~output:first_available_level_from_gc_info_encoding
     (open_root / "local" / "gc_info")
 
+type state_subkeys_query = {
+  key : string;
+  offset : int option;
+  length : int option;
+}
+
 type state_value_query = {key : string}
 
 module Block_id = struct
@@ -102,6 +108,15 @@ let state_value_query : state_value_query Tezos_rpc.Query.t =
   let open Tezos_rpc.Query in
   query (fun key -> {key})
   |+ field "key" Tezos_rpc.Arg.string "" (fun t -> t.key)
+  |> seal
+
+let state_subkeys_query : state_subkeys_query Tezos_rpc.Query.t =
+  let open Tezos_rpc.Query in
+  query (fun key offset length -> {key; offset; length})
+  |+ field "key" Tezos_rpc.Arg.string "" (fun (t : state_subkeys_query) ->
+         t.key)
+  |+ opt_field "offset" Tezos_rpc.Arg.int (fun t -> t.offset)
+  |+ opt_field "length" Tezos_rpc.Arg.int (fun t -> t.length)
   |> seal
 
 let durable_state_value :
@@ -374,7 +389,7 @@ let durable_state_subkeys :
     ( [`GET],
       unit,
       unit * Block_id.t,
-      state_value_query,
+      state_subkeys_query,
       unit,
       string list option )
     Service.service =
@@ -383,7 +398,7 @@ let durable_state_subkeys :
       "Retrieve subkeys by key from PVM durable storage. PVM state is taken \
        with respect to the specified block level. Value returned in hex \
        format."
-    ~query:state_value_query
+    ~query:state_subkeys_query
     ~output:Data_encoding.(option (list string))
     (open_root / "global" / "block" /: Block_id.arg / "durable" / "wasm_2_0_0"
    / "subkeys")

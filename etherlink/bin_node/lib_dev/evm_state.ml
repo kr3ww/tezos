@@ -184,12 +184,12 @@ let inspect evm_state key =
   let* value = Wasm.Commands.find_key_in_durable evm_state key in
   Option.map_s Tezos_lazy_containers.Chunked_byte_vector.to_bytes value
 
-let subkeys evm_state key =
+let subkeys evm_state ?offset ?length key =
   let open Lwt_syntax in
   let key = Tezos_scoru_wasm.Durable.key_of_string_exn key in
   let* durable = Wasm_utils.wrap_as_durable_storage evm_state in
   let durable = Tezos_scoru_wasm.Durable.of_storage_exn durable in
-  Tezos_scoru_wasm.Durable.list durable key
+  Tezos_scoru_wasm.Durable.list durable ?offset ?length key
 
 let exists evm_state key =
   let open Lwt_syntax in
@@ -245,8 +245,8 @@ let current_block_hash evm_state =
    `execute_and_inspect` to 3. *)
 let pool = Lwt_pool.create 3 (fun () -> Lwt.return_unit)
 
-(** Instruments the pool with a few metrics: when adding a callback to the 
-    waiting queue we instrument the callback to track how long it stays in the 
+(** Instruments the pool with a few metrics: when adding a callback to the
+    waiting queue we instrument the callback to track how long it stays in the
     queue before being executed. *)
 let add_callback_to_queue pool callback =
   Metrics.set_simulation_queue_size (Lwt_pool.wait_queue_length pool) ;

@@ -17,7 +17,12 @@ module type READER = sig
 
   val read : state -> Durable_storage_path.path -> bytes option tzresult Lwt.t
 
-  val subkeys : state -> Durable_storage_path.path -> string list tzresult Lwt.t
+  val subkeys :
+    state ->
+    ?offset:int ->
+    ?length:int ->
+    Durable_storage_path.path ->
+    string list tzresult Lwt.t
 end
 
 let inspect_durable_and_decode_opt read path decode =
