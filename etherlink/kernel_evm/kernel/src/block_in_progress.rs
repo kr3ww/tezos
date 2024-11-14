@@ -62,7 +62,7 @@ pub struct BlockInProgress {
 
 impl Encodable for BlockInProgress {
     fn rlp_append(&self, stream: &mut rlp::RlpStream) {
-        stream.begin_list(11);
+        stream.begin_list(12);
         stream.append(&self.number);
         append_queue(stream, &self.tx_queue);
         append_txs(stream, &self.valid_txs);
@@ -74,6 +74,7 @@ impl Encodable for BlockInProgress {
         stream.append(&self.logs_bloom);
         stream.append(&self.logs_offset);
         append_timestamp(stream, self.timestamp);
+        stream.append_list(&self.attested_blueprints);
     }
 }
 
@@ -96,7 +97,7 @@ impl Decodable for BlockInProgress {
         if !decoder.is_list() {
             return Err(DecoderError::RlpExpectedToBeList);
         }
-        if decoder.item_count()? != 11 {
+        if decoder.item_count()? != 12 {
             return Err(DecoderError::RlpIncorrectListLen);
         }
 
@@ -185,6 +186,7 @@ impl BlockInProgress {
         transactions: VecDeque<Transaction>,
         estimated_ticks_in_run: u64,
         timestamp: Timestamp,
+        attested_blueprints: Vec<AttestedBlueprint>,
     ) -> Self {
         Self {
             number,
@@ -199,7 +201,7 @@ impl BlockInProgress {
             logs_bloom: Bloom::default(),
             logs_offset: 0,
             timestamp,
-            attested_blueprints: vec![],
+            attested_blueprints,
         }
     }
 
@@ -250,6 +252,7 @@ impl BlockInProgress {
             ring,
             tick_counter,
             blueprint.timestamp,
+            blueprint.attested_blueprints
         )
     }
 

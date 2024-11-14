@@ -6,6 +6,7 @@
 // SPDX-License-Identifier: MIT
 
 use crate::inbox::Transaction;
+use dsn_types::attested_blueprint::AttestedBlueprint;
 use rlp::{Decodable, DecoderError, Encodable};
 use tezos_ethereum::rlp_helpers::{self, append_timestamp, decode_timestamp};
 
@@ -16,6 +17,7 @@ use tezos_smart_rollup_encoding::timestamp::Timestamp;
 pub struct Blueprint {
     pub transactions: Vec<Transaction>,
     pub timestamp: Timestamp,
+    pub attested_blueprints: Vec<AttestedBlueprint>
 }
 
 impl Encodable for Blueprint {
@@ -31,7 +33,7 @@ impl Decodable for Blueprint {
         if !decoder.is_list() {
             return Err(DecoderError::RlpExpectedToBeList);
         }
-        if decoder.item_count()? != 2 {
+        if decoder.item_count()? != 3 {
             return Err(DecoderError::RlpIncorrectListLen);
         }
 
@@ -39,10 +41,15 @@ impl Decodable for Blueprint {
         let transactions =
             rlp_helpers::decode_list(&rlp_helpers::next(&mut it)?, "transactions")?;
         let timestamp = decode_timestamp(&rlp_helpers::next(&mut it)?)?;
+        let attested_blueprints = rlp_helpers::decode_list(
+            &rlp_helpers::next(&mut it)?,
+            "attestations",
+        )?;
 
         Ok(Blueprint {
             transactions,
             timestamp,
+            attested_blueprints
         })
     }
 }

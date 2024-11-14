@@ -242,7 +242,8 @@ fn next_bip_from_blueprints<Host: Runtime>(
                 blueprint,
                 current_block_number,
                 current_block_parent_hash,
-                tick_counter.c,
+                tick_counter.c
+                
             );
 
             tezos_evm_logging::log!(
