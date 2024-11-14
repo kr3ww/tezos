@@ -70,10 +70,12 @@ struct
 
     Block_directory.register0
       (Sc_rollup_services.Block.durable_state_subkeys Kind.Wasm_2_0_0)
-    @@ fun (node_ctxt, block) {key} () ->
+    @@ fun (node_ctxt, block) {key; offset; length} () ->
     let open Lwt_result_syntax in
     let* state = get_state node_ctxt block in
-    let*! subkeys = Durable_state.list (of_node_pvmstate state) key in
+    let*! subkeys =
+      Durable_state.list (of_node_pvmstate state) ?offset ?length key
+    in
     return subkeys
 
   let build_sub_directory node_ctxt =
