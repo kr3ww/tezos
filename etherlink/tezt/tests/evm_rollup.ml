@@ -1161,7 +1161,12 @@ let test_websocket_rpcs =
   let*@ block_number = Rpc.block_number evm_node in
   Check.((block_number = 2l) int32)
     ~error_msg:"Expected a block number of %R, but got %L" ;
-  let* () = Lwt_unix.sleep 100000000. in
+  let* () =
+    repeat 200 (fun () ->
+        let*@ _ = produce_block () in
+        let* () = Lwt_unix.sleep 5. in
+        unit)
+  in
   (* stalling to request manually *)
   Log.info "getBlockReceipts" ;
   let* () = test_rpc_getBlockReceipts_aux ~evm_setup in
