@@ -259,16 +259,16 @@ fn next_bip_from_blueprints<Host: Runtime>(
 // Hardcoded key holders
 fn public_key_share(authority: u8) -> PublicKeyShare {
     let private_key_shares = vec![
-        "0x201b17d27b5d42d7fe024ff2cd5c63d2186eb65e225f5b6abd95745d92e0a996",
-        "0x33997afaed9dcef1d218ff2091d3f4e9ba8e7de68faf9e939bfc0d63c6f06ed1",
-        "0x5adf82d903586665c8755177ae13fe4ba3ac5174baa22c7bbc5167bc1ec19dd0",
-        "0x3aae8dbed2f46b339721eab677994a0022eee155d6e481dbb05212acae9757a4",
-        "0x5fa348a4c61439eb5a9d1eab5724521a2ef825dd1820d36a09ba9d798ab4bd60",
-        "0x6e7f11dcf31f348cc8f19114a231e0a216eecf57b2049ddf5a479768c75cf015",
-        "0x0c0347b9707cbd179829e5b0ae3ebfa029f98e12d83d5df433b58fc078d310d4",
-        "0x38ba3e85d16cad6417fe4855edad412cb277fe64be73a45e27c115c3b35a40b1",
-        "0x2577ad4102b8ea29cb3f84baac58574aabd32c97985691d6c826b8b98b35a0bc",
-        "0x5ed840e36e03cff8ce6beead53007c0d0cad10fe99905b14a6a307e614a85208",
+        "201b17d27b5d42d7fe024ff2cd5c63d2186eb65e225f5b6abd95745d92e0a996",
+        "33997afaed9dcef1d218ff2091d3f4e9ba8e7de68faf9e939bfc0d63c6f06ed1",
+        "5adf82d903586665c8755177ae13fe4ba3ac5174baa22c7bbc5167bc1ec19dd0",
+        "3aae8dbed2f46b339721eab677994a0022eee155d6e481dbb05212acae9757a4",
+        "5fa348a4c61439eb5a9d1eab5724521a2ef825dd1820d36a09ba9d798ab4bd60",
+        "6e7f11dcf31f348cc8f19114a231e0a216eecf57b2049ddf5a479768c75cf015",
+        "0c0347b9707cbd179829e5b0ae3ebfa029f98e12d83d5df433b58fc078d310d4",
+        "38ba3e85d16cad6417fe4855edad412cb277fe64be73a45e27c115c3b35a40b1",
+        "2577ad4102b8ea29cb3f84baac58574aabd32c97985691d6c826b8b98b35a0bc",
+        "5ed840e36e03cff8ce6beead53007c0d0cad10fe99905b14a6a307e614a85208",
     ];
 
     let public_key_shares: Vec<[u8; 48]> = vec![
@@ -329,6 +329,11 @@ fn public_key_share(authority: u8) -> PublicKeyShare {
     let share_g1 =
         blstrs::G1Affine::from_compressed(&public_key_shares[authority as usize])
             .unwrap();
+        let _ = private_key_shares[authority as usize];
+    let _ : [u8; 32] =    hex::decode(private_key_shares[authority as usize])
+            .unwrap()
+            .try_into()
+            .unwrap();
     let share = blstrs::Scalar::from_bytes_be(
         &hex::decode(private_key_shares[authority as usize])
             .unwrap()
@@ -353,7 +358,7 @@ fn decrypt_bundles(block_in_progress: &mut BlockInProgress) -> Result<(), anyhow
         
         //block_in_progress.repush_tx(transaction.clone());
         if let TransactionContent::Ethereum(tx) = transaction.clone().content {
-            let mut decrypted_transactions = vec![];
+            //let mut decrypted_transactions = vec![];
 
             if let Ok(encrypted_payload) = EncryptedPayload::from_rlp_bytes(&tx.data) {
                 // TODO be defensive there will be an out-of-bound access if not enough decryption key shares provided
@@ -364,6 +369,7 @@ fn decrypt_bundles(block_in_progress: &mut BlockInProgress) -> Result<(), anyhow
                     .map(|bp| bp.decryption_key_shares.clone())
                     .collect();
 
+                    let _ =public_key_share(0u8);
                 // TODO better error management
                 let tx_dsh: Vec<DSH> = decryption_shares
                     .iter()
@@ -380,10 +386,11 @@ fn decrypt_bundles(block_in_progress: &mut BlockInProgress) -> Result<(), anyhow
                     .collect();
                 transaction_index += 1;
 
+                assert_eq!(tx_dsh.len(), 4);
                 // Should not fail with enough key shares
-                let combined_shares = DecryptionShare::combine(&tx_dsh).unwrap();
+                 //let combined_shares = DecryptionShare::combine(&tx_dsh); // .unwrap();
 
-                if let Ok(symmetric_key) = encrypted_payload
+                /*if let Ok(symmetric_key) = encrypted_payload
                     .ciphertext
                     .decrypt_checked(&combined_shares)
                 {
@@ -414,7 +421,7 @@ fn decrypt_bundles(block_in_progress: &mut BlockInProgress) -> Result<(), anyhow
                         tx_hash,
                         content: TransactionContent::Ethereum(tx),
                     });
-                }
+                }*/
             } else {
                 new_txs.push(transaction)
             }
