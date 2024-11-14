@@ -486,7 +486,7 @@ pub fn store_all_chain_ids<Host: Runtime<true>>(
     host: &mut Host,
     chain_ids: Vec<U256>,
 ) -> Result<(), Error> {
-    tezos_storage::store_rlp(&ChainIds(chain_ids), host, &EVM_CHAIN_IDS)
+    tezos_storage::store_rlp(&ChainIds(chain_ids.to_vec()), host, &EVM_CHAIN_IDS)
         .map_err(Error::from)
 }
 

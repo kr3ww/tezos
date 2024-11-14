@@ -11,12 +11,12 @@ use tezos_smart_rollup_host::dal_parameters::RollupDalParameters;
 use tezos_smart_rollup_host::{
     input::Message,
     metadata::RollupMetadata,
-    path::{concat, OwnedPath, Path, RefPath},
+    path::{concat, OwnedPath, Path},
     runtime::{Runtime as SdkRuntime, RuntimeError, ValueType},
 };
 
 pub struct RelativeRuntime<Host> {
-    pub root: &'static RefPath<'static, true>,
+    pub root: OwnedPath<true>,
     pub host: Host,
 }
 
@@ -25,7 +25,7 @@ impl<Host> RelativeRuntime<Host> {
         &self,
         path: &impl Path<false>,
     ) -> Result<OwnedPath<true>, RuntimeError> {
-        concat(self.root, path).map_err(|_| RuntimeError::PathNotFound)
+        concat(&self.root, path).map_err(|_| RuntimeError::PathNotFound)
     }
 }
 

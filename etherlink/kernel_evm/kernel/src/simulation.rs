@@ -8,6 +8,7 @@
 // Module containing most Simulation related code, in one place, to be deleted
 // when the proxy node simulates directly
 
+use crate::block;
 use crate::block_storage;
 use crate::configuration::fetch_limits;
 use crate::fees::simulation_add_gas_for_fees;
@@ -36,9 +37,7 @@ use tezos_ethereum::rlp_helpers::{
 };
 use tezos_ethereum::transaction::TransactionObject;
 use tezos_evm_logging::{log, Level::*};
-use tezos_evm_runtime::{
-    relative_runtime::RelativeRuntime, runtime::Runtime, safe_storage::WORLD_STATE_PATH,
-};
+use tezos_evm_runtime::{relative_runtime::RelativeRuntime, runtime::Runtime};
 use tezos_smart_rollup::types::Timestamp;
 
 // SIMULATION/SIMPLE/RLP_ENCODED_SIMULATION
@@ -375,7 +374,7 @@ impl Evaluation {
         let chain_id = retrieve_chain_id(host)?;
         let coinbase = read_sequencer_pool_address(host).unwrap_or_default();
         let mut host = RelativeRuntime {
-            root: &WORLD_STATE_PATH,
+            root: block::world_state(&chain_id).unwrap(),
             host,
         };
         let minimum_base_fee_per_gas =
@@ -655,6 +654,7 @@ mod tests {
     use tezos_evm_runtime::{runtime::MockKernelHost, safe_storage::SafeStorage};
 
     use crate::{current_timestamp, retrieve_block_fees};
+    use tezos_smart_rollup_host::path::RefPath;
 
     use super::*;
 
@@ -727,6 +727,9 @@ mod tests {
     const STORAGE_CONTRACT_CALL_GET: &str = "6d4ce63c";
 
     const DUMMY_ALLOCATED_TICKS: u64 = 1_000_000_000;
+
+    const WORLD_STATE_PATH: RefPath<true> =
+        RefPath::assert_from(b"/evm/world_state/1337");
 
     fn create_contract<Host>(host: &mut SafeStorage<&mut Host>) -> H160
     where

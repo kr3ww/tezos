@@ -10,6 +10,7 @@ use crate::apply::{
     WITHDRAWAL_OUTBOX_QUEUE_META,
 };
 use crate::block_storage;
+use crate::blueprint::ChainBlueprint;
 use crate::blueprint_storage::{
     drop_blueprint, read_next_blueprint, store_last_block_timestamp,
     store_next_blueprint_number,
@@ -17,13 +18,14 @@ use crate::blueprint_storage::{
 use crate::configuration::ConfigurationMode;
 use crate::configuration::Limits;
 use crate::delayed_inbox::DelayedInbox;
-use crate::error::Error;
+use crate::error::{Error, StorageError};
 use crate::event::Event;
 use crate::inbox::Transaction;
 use crate::storage;
 use crate::upgrade;
 use crate::upgrade::KernelUpgrade;
 use crate::Configuration;
+use crate::Timestamp;
 use crate::{block_in_progress, tick_model};
 use anyhow::Context;
 use block_in_progress::BlockInProgress;
@@ -42,7 +44,8 @@ use tezos_evm_runtime::{
     safe_storage::{SafeStorage, WORLD_STATE_PATH},
 };
 use tezos_smart_rollup::outbox::OutboxQueue;
-use tezos_smart_rollup_host::path::{Path, RefPath};
+use tezos_smart_rollup_host::path::{concat, OwnedPath, Path, RefPath};
+use tezos_smart_rollup_host::runtime::RuntimeError::PathNotFound;
 use tick_model::estimate_remaining_ticks_for_transaction_execution;
 
 use tezos_ethereum::block::BlockConstants;
@@ -87,19 +90,22 @@ impl From<L2Block> for BlockInfo {
     }
 }
 
-fn init_block_info(host: &mut impl Runtime<true>) -> BlockInfo {
+fn init_block_info(
+    host: &mut impl Runtime<true>,
+    chain_id: &U256,
+) -> Result<BlockInfo, anyhow::Error> {
     let mut relative_host = RelativeRuntime {
-        root: &WORLD_STATE_PATH,
+        root: world_state(chain_id)?,
         host,
     };
     match block_storage::read_current(&mut relative_host) {
-        Ok(block) => block.into(),
-        Err(_) => BlockInfo {
+        Ok(block) => Ok(block.into()),
+        Err(_) => Ok(BlockInfo {
             current_block_number: U256::zero(),
             previous_block_hash: GENESIS_PARENT_HASH,
             previous_receipts_root: vec![0; 32],
             previous_transactions_root: vec![0; 32],
-        },
+        }),
     }
 }
 
@@ -277,6 +283,36 @@ enum BlueprintParsing {
     None,
 }
 
+fn bip_from_chain_blueprint(
+    host: &mut impl Runtime<true>,
+    chain_id: &U256,
+    block_info: &BlockInfo,
+    tick_counter: &TickCounter,
+    timestamp: Timestamp,
+    blueprint: ChainBlueprint,
+) -> Result<BlockInProgress, anyhow::Error> {
+    let mut host = RelativeRuntime {
+        root: world_state(chain_id)?,
+        host,
+    };
+    let minimum_base_fee_per_gas = crate::retrieve_minimum_base_fee_per_gas(&mut host)?;
+    let gas_price =
+        crate::gas_price::base_fee_per_gas(&host, timestamp, minimum_base_fee_per_gas);
+    let bip = block_in_progress::BlockInProgress::from_blueprint(
+        blueprint,
+        timestamp,
+        block_info.current_block_number,
+        block_info.previous_block_hash,
+        tick_counter.c,
+        gas_price,
+        &block_info.previous_receipts_root,
+        &block_info.previous_transactions_root,
+    );
+
+    tezos_evm_logging::log!(host, tezos_evm_logging::Level::Debug, "bip: {bip:?}");
+    Ok(bip)
+}
+
 #[cfg_attr(feature = "benchmark", inline(never))]
 fn next_bips_from_blueprints<Host: Runtime<true>>(
     host: &mut Host,
@@ -284,7 +320,6 @@ fn next_bips_from_blueprints<Host: Runtime<true>>(
     tick_counter: &TickCounter,
     config: &mut Configuration,
     kernel_upgrade: &Option<KernelUpgrade>,
-    minimum_base_fee_per_gas: U256,
 ) -> Result<BlueprintParsing, anyhow::Error> {
     let (blueprint, size) = read_next_blueprint(host, config)?;
     log!(host, Benchmarking, "Size of blueprint: {}", size);
@@ -299,36 +334,18 @@ fn next_bips_from_blueprints<Host: Runtime<true>>(
                     return Ok(BlueprintParsing::None);
                 }
             }
-            let host = RelativeRuntime {
-                root: &WORLD_STATE_PATH,
-                host,
-            };
-            let gas_price = crate::gas_price::base_fee_per_gas(
-                &host,
-                timestamp,
-                minimum_base_fee_per_gas,
-            );
-
             let mut res = vec![];
-            for ((_chain_id, block_info), blueprint) in
+            for ((chain_id, block_info), blueprint) in
                 block_infos.iter().zip(blueprint.chain_blueprints)
             {
-                let bip = block_in_progress::BlockInProgress::from_blueprint(
-                    blueprint,
-                    timestamp,
-                    block_info.current_block_number,
-                    block_info.previous_block_hash,
-                    tick_counter.c,
-                    gas_price,
-                    &block_info.previous_receipts_root,
-                    &block_info.previous_transactions_root,
-                );
-
-                tezos_evm_logging::log!(
+                let bip = bip_from_chain_blueprint(
                     host,
-                    tezos_evm_logging::Level::Debug,
-                    "bip: {bip:?}"
-                );
+                    chain_id,
+                    block_info,
+                    tick_counter,
+                    timestamp,
+                    blueprint,
+                )?;
                 res.push(bip)
             }
             Ok(BlueprintParsing::Next(res))
@@ -440,13 +457,26 @@ fn promote_block<Host: Runtime<true>>(
     }
     safe_host.promote()?;
     safe_host.promote_trace()?;
-    drop_blueprint(safe_host.host, number)?;
-    store_next_blueprint_number(safe_host.host, number.saturating_add(U256::one()))?;
-    store_last_block_timestamp(safe_host.host, &current_timestamp)?;
-
+    let world_state_path = safe_host.root.clone();
     let host: &mut Host = safe_host.host;
+    match drop_blueprint(host, number) {
+        Ok(()) => {
+            store_next_blueprint_number(host, number.saturating_add(U256::one()))?;
+            store_last_block_timestamp(host, &current_timestamp)?;
+            Ok(())
+        }
+        Err(Error::Storage(StorageError::Runtime(PathNotFound))) => {
+            // Blueprint has already been dropped, this means that a
+            // block at this level has already been promoted for
+            // another chain id so next blueprint number and last
+            // block timestamp are already accurate
+            Ok(())
+        }
+        err => err,
+    }?;
+
     let mut relative_runtime = RelativeRuntime {
-        root: &WORLD_STATE_PATH,
+        root: world_state_path,
         host,
     };
     let number = block_storage::read_current_number(&relative_runtime)?;
@@ -473,6 +503,12 @@ fn promote_block<Host: Runtime<true>>(
 
 const AT_MOST_ONE_BLOCK: RefPath<true> = RefPath::assert_from(b"/__at_most_one_block");
 
+pub fn world_state(chain_id: &U256) -> Result<OwnedPath<true>, anyhow::Error> {
+    let chain_id_path: Vec<u8> = (format!("/{}", chain_id)).into();
+    let chain_id_path: RefPath<false> = RefPath::<false>::assert_from(&chain_id_path);
+    Ok(concat(&WORLD_STATE_PATH, &chain_id_path)?)
+}
+
 pub fn produce<Host: Runtime<true>>(
     host: &mut Host,
     config: &mut Configuration,
@@ -490,15 +526,6 @@ pub fn produce<Host: Runtime<true>>(
 
     let at_most_one_block = host.store_has(&AT_MOST_ONE_BLOCK)?.is_some();
 
-    let mut relative_host = RelativeRuntime {
-        root: &WORLD_STATE_PATH,
-        host,
-    };
-    let minimum_base_fee_per_gas =
-        crate::retrieve_minimum_base_fee_per_gas(&mut relative_host)?;
-    let da_fee_per_byte = crate::retrieve_da_fee(&mut relative_host)?;
-
-    let host = relative_host.host;
     let mut evm_account_storage =
         init_account_storage().context("Failed to initialize EVM account storage")?;
 
@@ -515,12 +542,15 @@ pub fn produce<Host: Runtime<true>>(
         // TODO: avoid recomputing precompiles at each loop iteration
         let precompiles = precompiles::precompile_set(config.enable_fa_bridge);
         let mut safe_host = SafeStorage {
-            root: WORLD_STATE_PATH.into(),
+            root: world_state(&chain_id)?,
             host: &mut *host,
         };
+        let minimum_base_fee_per_gas =
+            crate::retrieve_minimum_base_fee_per_gas(&mut safe_host)?;
+        let da_fee_per_byte = crate::retrieve_da_fee(&mut safe_host)?;
         match storage::read_block_in_progress(&safe_host)? {
             None => {
-                block_infos.push((chain_id, init_block_info(safe_host.host)));
+                block_infos.push((chain_id, init_block_info(safe_host.host, &chain_id)?));
             }
             Some(mut block_in_progress) => {
                 let processed_blueprint = block_in_progress.number;
@@ -583,7 +613,6 @@ pub fn produce<Host: Runtime<true>>(
             &tick_counter,
             config,
             &kernel_upgrade,
-            minimum_base_fee_per_gas,
         )? {
             BlueprintParsing::Next(bips) => bips,
             BlueprintParsing::None => {
@@ -599,10 +628,13 @@ pub fn produce<Host: Runtime<true>>(
             // We are going to execute a new block, we copy the storage to allow
             // to revert if the block fails.
             let mut safe_host = SafeStorage {
-                root: WORLD_STATE_PATH.into(),
+                root: world_state(chain_id)?,
                 host: &mut *host,
             };
             safe_host.start()?;
+            let minimum_base_fee_per_gas =
+                crate::retrieve_minimum_base_fee_per_gas(&mut safe_host)?;
+            let da_fee_per_byte = crate::retrieve_da_fee(&mut safe_host)?;
 
             let processed_blueprint = block_info.current_block_number;
 
@@ -699,9 +731,11 @@ mod tests {
     use tezos_ethereum::tx_common::EthereumTransactionCommon;
     use tezos_evm_runtime::runtime::MockKernelHost;
     use tezos_evm_runtime::runtime::Runtime;
-    use tezos_evm_runtime::safe_storage::{TMP_WORLD_STATE_PATH, WORLD_STATE_PATH};
+    use tezos_evm_runtime::safe_storage::TMP_WORLD_STATE_PATH;
     use tezos_smart_rollup_encoding::timestamp::Timestamp;
     use tezos_smart_rollup_host::runtime::Runtime as SdkRuntime;
+
+    const WORLD_STATE_PATH: RefPath<true> = RefPath::assert_from(b"/evm/world_state/1");
 
     fn blueprint(host: &impl Runtime<true>, transactions: Vec<Transaction>) -> Blueprint {
         let mut res = ProxyInboxContent::new();
@@ -763,8 +797,9 @@ mod tests {
     fn dummy_eth_gen_transaction(
         nonce: u64,
         type_: TransactionType,
+        chain_id: U256,
     ) -> EthereumTransactionCommon {
-        let chain_id = Some(DUMMY_CHAIN_ID);
+        let chain_id = Some(chain_id);
         let gas_price = U256::from(DUMMY_BASE_FEE_PER_GAS);
         let gas_limit = 21000u64;
 
@@ -811,23 +846,24 @@ mod tests {
     fn make_dummy_transaction(
         nonce: u64,
         type_: TransactionType,
+        chain_id: U256,
     ) -> EthereumTransactionCommon {
-        let tx = dummy_eth_gen_transaction(nonce, type_);
+        let tx = dummy_eth_gen_transaction(nonce, type_, chain_id);
         sign_transaction(tx)
     }
 
-    fn dummy_eth_transaction_zero() -> EthereumTransactionCommon {
+    fn dummy_eth_transaction_zero(chain_id: U256) -> EthereumTransactionCommon {
         // corresponding caller's address is 0xf95abdf6ede4c3703e0e9453771fbee8592d31e9
         // private key 0xe922354a3e5902b5ac474f3ff08a79cff43533826b8f451ae2190b65a9d26158
         let nonce = 0;
-        make_dummy_transaction(nonce, TransactionType::Legacy)
+        make_dummy_transaction(nonce, TransactionType::Legacy, chain_id)
     }
 
-    fn dummy_eth_transaction_one() -> EthereumTransactionCommon {
+    fn dummy_eth_transaction_one(chain_id: U256) -> EthereumTransactionCommon {
         // corresponding caller's address is 0xf95abdf6ede4c3703e0e9453771fbee8592d31e9
         // private key 0xe922354a3e5902b5ac474f3ff08a79cff43533826b8f451ae2190b65a9d26158
         let nonce = 1;
-        make_dummy_transaction(nonce, TransactionType::Legacy)
+        make_dummy_transaction(nonce, TransactionType::Legacy, chain_id)
     }
 
     fn dummy_eth_transaction_deploy_from_nonce_and_pk(
@@ -904,11 +940,11 @@ mod tests {
         let transactions = vec![
             Transaction {
                 tx_hash: tx_hash_0,
-                content: Ethereum(dummy_eth_transaction_zero()),
+                content: Ethereum(dummy_eth_transaction_zero(DUMMY_CHAIN_ID)),
             },
             Transaction {
                 tx_hash: tx_hash_1,
-                content: Ethereum(dummy_eth_transaction_one()),
+                content: Ethereum(dummy_eth_transaction_one(DUMMY_CHAIN_ID)),
             },
         ];
 
@@ -965,7 +1001,7 @@ mod tests {
 
         let invalid_tx = Transaction {
             tx_hash,
-            content: Ethereum(dummy_eth_transaction_zero()),
+            content: Ethereum(dummy_eth_transaction_zero(DUMMY_CHAIN_ID)),
         };
 
         let transactions: Vec<Transaction> = vec![invalid_tx];
@@ -1013,7 +1049,7 @@ mod tests {
 
         let valid_tx = Transaction {
             tx_hash,
-            content: Ethereum(dummy_eth_transaction_zero()),
+            content: Ethereum(dummy_eth_transaction_zero(DUMMY_CHAIN_ID)),
         };
 
         let transactions: Vec<Transaction> = vec![valid_tx];
@@ -1150,12 +1186,12 @@ mod tests {
 
         let transaction_0 = vec![Transaction {
             tx_hash: tx_hash_0,
-            content: Ethereum(dummy_eth_transaction_zero()),
+            content: Ethereum(dummy_eth_transaction_zero(DUMMY_CHAIN_ID)),
         }];
 
         let transaction_1 = vec![Transaction {
             tx_hash: tx_hash_1,
-            content: Ethereum(dummy_eth_transaction_one()),
+            content: Ethereum(dummy_eth_transaction_one(DUMMY_CHAIN_ID)),
         }];
 
         let blueprint_0 = blueprint(host.host, transaction_0);
@@ -1219,11 +1255,11 @@ mod tests {
         let transactions = vec![
             Transaction {
                 tx_hash: tx_hash_0,
-                content: Ethereum(dummy_eth_transaction_zero()),
+                content: Ethereum(dummy_eth_transaction_zero(DUMMY_CHAIN_ID)),
             },
             Transaction {
                 tx_hash: tx_hash_1,
-                content: Ethereum(dummy_eth_transaction_one()),
+                content: Ethereum(dummy_eth_transaction_one(DUMMY_CHAIN_ID)),
             },
         ];
 
@@ -1294,7 +1330,7 @@ mod tests {
 
         let tx = Transaction {
             tx_hash: [0; TRANSACTION_HASH_SIZE],
-            content: Ethereum(dummy_eth_transaction_zero()),
+            content: Ethereum(dummy_eth_transaction_zero(DUMMY_CHAIN_ID)),
         };
 
         let transactions = vec![tx.clone(), tx];
@@ -1433,7 +1469,9 @@ mod tests {
         // tx is valid because correct nonce and account provisionned
         let valid_tx = Transaction {
             tx_hash: [0; TRANSACTION_HASH_SIZE],
-            content: TransactionContent::Ethereum(dummy_eth_transaction_zero()),
+            content: TransactionContent::Ethereum(dummy_eth_transaction_zero(
+                DUMMY_CHAIN_ID,
+            )),
         };
         let transactions = vec![valid_tx].into();
 
@@ -1507,7 +1545,7 @@ mod tests {
         let mut host = MockKernelHost::default();
         let mut host = SafeStorage {
             host: &mut host,
-            root: WORLD_STATE_PATH.into(),
+            root: world_state(&DUMMY_CHAIN_ID).unwrap(),
         };
 
         let mut evm_account_storage = init_account_storage().unwrap();
@@ -1522,12 +1560,13 @@ mod tests {
         let default_nonce = caller_account.nonce(&host).unwrap();
         assert_eq!(default_nonce, 0, "default nonce should be 0");
 
-        let tx = dummy_eth_transaction_zero();
+        let tx = dummy_eth_transaction_zero(DUMMY_CHAIN_ID);
         // Ensures the caller has enough balance to pay for the fees, but not
         // the transaction itself, otherwise the transaction will not even be
         // taken into account.
         let fees = U256::from(21000) * tx.gas_limit_with_fees();
         set_balance(&mut host, &mut evm_account_storage, &caller, fees);
+        host.promote().unwrap();
 
         // Prepare a invalid transaction, i.e. with not enough funds.
         let tx_hash = [0; TRANSACTION_HASH_SIZE];
@@ -1559,7 +1598,7 @@ mod tests {
         // transaction should be invalid
         let tx = Transaction {
             tx_hash,
-            content: Ethereum(dummy_eth_transaction_one()),
+            content: Ethereum(dummy_eth_transaction_one(DUMMY_CHAIN_ID)),
         };
 
         let transactions = vec![tx];
@@ -2056,8 +2095,8 @@ mod tests {
         let private_key =
             "e922354a3e5902b5ac474f3ff08a79cff43533826b8f451ae2190b65a9d26158";
 
-        let zero = dummy_eth_transaction_zero();
-        let one = dummy_eth_transaction_one();
+        let zero = dummy_eth_transaction_zero(DUMMY_CHAIN_ID);
+        let one = dummy_eth_transaction_one(DUMMY_CHAIN_ID);
 
         let zero_resigned = zero.sign_transaction(private_key.to_string()).unwrap();
         let one_resigned = one.sign_transaction(private_key.to_string()).unwrap();
@@ -2086,17 +2125,29 @@ mod tests {
 
         let valid_tx = Transaction {
             tx_hash,
-            content: Ethereum(make_dummy_transaction(0, TransactionType::Legacy)),
+            content: Ethereum(make_dummy_transaction(
+                0,
+                TransactionType::Legacy,
+                DUMMY_CHAIN_ID,
+            )),
         };
 
         let valid_tx_eip1559 = Transaction {
             tx_hash: tx_hash_eip1559,
-            content: Ethereum(make_dummy_transaction(1, TransactionType::Eip1559)),
+            content: Ethereum(make_dummy_transaction(
+                1,
+                TransactionType::Eip1559,
+                DUMMY_CHAIN_ID,
+            )),
         };
 
         let valid_tx_eip2930 = Transaction {
             tx_hash: tx_hash_eip2930,
-            content: Ethereum(make_dummy_transaction(2, TransactionType::Eip2930)),
+            content: Ethereum(make_dummy_transaction(
+                2,
+                TransactionType::Eip2930,
+                DUMMY_CHAIN_ID,
+            )),
         };
 
         let transactions: Vec<Transaction> =

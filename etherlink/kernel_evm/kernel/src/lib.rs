@@ -432,7 +432,7 @@ mod tests {
         tx_common::EthereumTransactionCommon,
     };
     use tezos_evm_runtime::runtime::MockKernelHost;
-    use tezos_evm_runtime::safe_storage::{SafeStorage, WORLD_STATE_PATH};
+    use tezos_evm_runtime::safe_storage::SafeStorage;
 
     use tezos_evm_runtime::runtime::Runtime;
     use tezos_smart_rollup::michelson::ticket::FA2_1Ticket;
@@ -452,6 +452,7 @@ mod tests {
     const DUMMY_CHAIN_ID: U256 = U256::one();
     const DUMMY_BASE_FEE_PER_GAS: u64 = 12345u64;
     const DUMMY_DA_FEE: u64 = 2_000_000_000_000u64;
+    const WORLD_STATE_PATH: RefPath<true> = RefPath::assert_from(b"/evm/world_state/1");
 
     fn dummy_block_fees() -> BlockFees {
         BlockFees::new(
@@ -849,7 +850,8 @@ mod tests {
                 .unwrap();
         }
 
-        store_chain_id(&mut mock_host, 1.into()).unwrap();
+        let chain_id: U256 = 1.into();
+        store_chain_id(&mut mock_host, chain_id).unwrap();
 
         // init rollup parameters (legacy optimized forge)
         // type:
@@ -922,7 +924,7 @@ mod tests {
         // read transaction receipt
         let mut safe_storage = SafeStorage {
             host: &mut mock_host,
-            root: WORLD_STATE_PATH.into(),
+            root: crate::block::world_state(&chain_id).unwrap(),
         };
         safe_storage.start().unwrap();
         let res = read_transaction_receipt_status(&mut safe_storage, &tx_hash.0).ok();
@@ -943,7 +945,8 @@ mod tests {
     fn send_fa_withdrawal(enable_fa_bridge: bool) -> Vec<Vec<u8>> {
         // init host
         let mut mock_host = MockKernelHost::default();
-        store_chain_id(&mut mock_host, 1337.into()).unwrap();
+        let chain_id: U256 = 1337.into();
+        store_chain_id(&mut mock_host, chain_id).unwrap();
 
         // enable FA bridge feature
         if enable_fa_bridge {
@@ -961,7 +964,7 @@ mod tests {
         let mut evm_account_storage = account_storage::init_account_storage().unwrap();
         let mut safe_storage = SafeStorage {
             host: &mut mock_host,
-            root: WORLD_STATE_PATH.into(),
+            root: crate::block::world_state(&chain_id).unwrap(),
         };
         set_balance(
             &mut safe_storage,

@@ -603,7 +603,7 @@ pub fn handle_input<Mode: Parsable + InputHandler>(
             if garbage_collect_blocks {
                 let mut host = RelativeRuntime {
                     host: &mut *host,
-                    root: &tezos_evm_runtime::safe_storage::WORLD_STATE_PATH,
+                    root: tezos_evm_runtime::safe_storage::WORLD_STATE_PATH.into(),
                 };
                 crate::block_storage::garbage_collect_blocks(&mut host)?;
             }
