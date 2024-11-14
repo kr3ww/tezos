@@ -39,6 +39,7 @@ use tezos_evm_runtime::runtime::Runtime;
 use tezos_evm_runtime::safe_storage::SafeStorage;
 use tezos_smart_rollup::outbox::OutboxQueue;
 use tezos_smart_rollup_host::path::{Path, RefPath};
+use threshold_encryption::ciphertext;
 use threshold_encryption::encrypted_payload::EncryptedPayload;
 use threshold_encryption::key_shares::PublicKeyShare;
 use tick_model::estimate_remaining_ticks_for_transaction_execution;
@@ -242,8 +243,7 @@ fn next_bip_from_blueprints<Host: Runtime>(
                 blueprint,
                 current_block_number,
                 current_block_parent_hash,
-                tick_counter.c
-                
+                tick_counter.c,
             );
 
             tezos_evm_logging::log!(
@@ -330,11 +330,11 @@ fn public_key_share(authority: u8) -> PublicKeyShare {
     let share_g1 =
         blstrs::G1Affine::from_compressed(&public_key_shares[authority as usize])
             .unwrap();
-        let _ = private_key_shares[authority as usize];
-    let _ : [u8; 32] =    hex::decode(private_key_shares[authority as usize])
-            .unwrap()
-            .try_into()
-            .unwrap();
+    let _ = private_key_shares[authority as usize];
+    let _: [u8; 32] = hex::decode(private_key_shares[authority as usize])
+        .unwrap()
+        .try_into()
+        .unwrap();
     let share = blstrs::Scalar::from_bytes_be(
         &hex::decode(private_key_shares[authority as usize])
             .unwrap()
@@ -356,10 +356,10 @@ fn decrypt_bundles(block_in_progress: &mut BlockInProgress) -> Result<(), anyhow
     let mut new_txs = vec![];
     while block_in_progress.has_tx() {
         let transaction = block_in_progress.pop_tx().ok_or(Error::Reboot)?;
-        
+
         //block_in_progress.repush_tx(transaction.clone());
         if let TransactionContent::Ethereum(tx) = transaction.clone().content {
-            //let mut decrypted_transactions = vec![];
+            let mut decrypted_transactions = vec![];
 
             if let Ok(encrypted_payload) = EncryptedPayload::from_rlp_bytes(&tx.data) {
                 // TODO be defensive there will be an out-of-bound access if not enough decryption key shares provided
@@ -370,18 +370,27 @@ fn decrypt_bundles(block_in_progress: &mut BlockInProgress) -> Result<(), anyhow
                     .map(|bp| bp.decryption_key_shares.clone())
                     .collect();
 
-                    let _ =public_key_share(0u8);
-                // TODO better error management
+                let _ = public_key_share(0u8);
+                assert!(block_in_progress.attested_blueprints.len() == 5);
+                let ciphertext = encrypted_payload.ciphertext.verify_decode().unwrap();
+                // TODO better error management Vec<DSH>
                 let tx_dsh: Vec<DSH> = decryption_shares
                     .iter()
                     .enumerate()
                     .map(|(authority, d)| {
-                        d[transaction_index]
-                            .verify_decode(
-                                &encrypted_payload.ciphertext.verify_decode().unwrap(),
-                                &public_key_share(authority as u8),
-                            )
-                            .unwrap()
+                        assert!(d.len() != 0);
+                        //public_key_share(_authority as u8)
+                        /*d[transaction_index].verify_decode(
+                            &ciphertext,
+                            &public_key_share(authority as u8),
+                        )*/
+                        (authority as u8, public_key_share(authority as u8).share)
+                        //d[transaction_index].clone()
+                        /* .verify_decode(
+                            &encrypted_payload.ciphertext.verify_decode().unwrap(),
+                            &public_key_share(0 as u8),
+                        )
+                        .unwrap()*/
                     })
                     .take(4) // TODO remove hardcoded constant
                     .collect();
@@ -389,9 +398,9 @@ fn decrypt_bundles(block_in_progress: &mut BlockInProgress) -> Result<(), anyhow
 
                 assert_eq!(tx_dsh.len(), 4);
                 // Should not fail with enough key shares
-                 //let combined_shares = DecryptionShare::combine(&tx_dsh); // .unwrap();
+                let combined_shares = DecryptionShare::combine(&tx_dsh).unwrap();
 
-                /*if let Ok(symmetric_key) = encrypted_payload
+                if let Ok(symmetric_key) = encrypted_payload
                     .ciphertext
                     .decrypt_checked(&combined_shares)
                 {
@@ -422,7 +431,7 @@ fn decrypt_bundles(block_in_progress: &mut BlockInProgress) -> Result<(), anyhow
                         tx_hash,
                         content: TransactionContent::Ethereum(tx),
                     });
-                }*/
+                }
             } else {
                 new_txs.push(transaction)
             }
