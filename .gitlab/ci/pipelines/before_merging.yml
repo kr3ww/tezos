@@ -165,9 +165,9 @@ docker:hadolint:
   - trigger
   dependencies: []
   timeout: 60 minutes
-  before_script:
-  - ./scripts/ci/take_ownership.sh
   script:
+  - echo $pwd
+  - find **/*.Dockerfile **/Dockerfile
   - hadolint **/*.Dockerfile **/Dockerfile
 
 oc.ocaml_fmt:

@@ -414,9 +414,13 @@ let jobs pipeline_type =
         ~name:"docker:hadolint"
         ~dependencies
         ~image:Images.hadolint
-        ~before_script:(before_script ~take_ownership:true [])
+          (* ~before_script:(before_script ~take_ownership:true []) *)
         ~stage
-        ["hadolint **/*.Dockerfile **/Dockerfile"]
+        [
+          "echo $pwd";
+          "find **/*.Dockerfile **/Dockerfile";
+          "hadolint **/*.Dockerfile **/Dockerfile";
+        ]
     in
 
     let job_oc_ocaml_fmt : tezos_job =
