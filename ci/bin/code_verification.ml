@@ -416,6 +416,7 @@ let jobs pipeline_type =
         ~image:Images.hadolint
         ~stage
         [
+          "apk add git";
           "git status --porcelain=1 | grep -w 'Dockerfile' | cut -d ' ' -f3 > \
            changed_dockerfiles.txt";
           "while read -r LINE ; do; echo \"hadolint ${LINE}\"; hadolint $LINE; \
