@@ -166,10 +166,7 @@ docker:hadolint:
   dependencies: []
   timeout: 60 minutes
   script:
-  - apk add git
-  - git status --porcelain=1 | grep -w 'Dockerfile' | cut -d ' ' -f3 > changed_dockerfiles.txt
-  - while read -r LINE ; do; echo "hadolint ${LINE}"; hadolint $LINE; echo '';done
-    <  changed_dockerfiles.txt
+  - hadolint **/*.Dockerfile **/Dockerfile
 
 oc.ocaml_fmt:
   image: ${ci_image_name}/build:${ci_image_tag}

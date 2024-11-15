@@ -415,13 +415,7 @@ let jobs pipeline_type =
         ~dependencies
         ~image:Images.hadolint
         ~stage
-        [
-          "apk add git";
-          "git status --porcelain=1 | grep -w 'Dockerfile' | cut -d ' ' -f3 > \
-           changed_dockerfiles.txt";
-          "while read -r LINE ; do; echo \"hadolint ${LINE}\"; hadolint $LINE; \
-           echo '';done <  changed_dockerfiles.txt";
-        ]
+        ["hadolint **/*.Dockerfile **/Dockerfile"]
     in
 
     let job_oc_ocaml_fmt : tezos_job =
