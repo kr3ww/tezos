@@ -23,6 +23,7 @@ use crate::Configuration;
 use crate::{block_in_progress, tick_model};
 use anyhow::Context;
 use block_in_progress::BlockInProgress;
+use blstrs::G1Affine;
 use dsn_types::attested_blueprint::{self, AttestedBlueprint};
 use evm_execution::account_storage::{init_account_storage, EthereumAccountStorage};
 use evm_execution::precompiles::PrecompileBTreeMap;
@@ -380,11 +381,15 @@ fn decrypt_bundles(block_in_progress: &mut BlockInProgress) -> Result<(), anyhow
                     .map(|(authority, d)| {
                         assert!(d.len() != 0);
                         //public_key_share(_authority as u8)
-                        /*d[transaction_index].verify_decode(
+                        d[transaction_index].verify_decode(
                             &ciphertext,
                             &public_key_share(authority as u8),
+                        ).unwrap()
+                        /*(
+                            authority as u8,
+                            G1Affine::from_compressed(&d[transaction_index].share)
+                                .unwrap(),
                         )*/
-                        (authority as u8, public_key_share(authority as u8).share)
                         //d[transaction_index].clone()
                         /* .verify_decode(
                             &encrypted_payload.ciphertext.verify_decode().unwrap(),
