@@ -227,8 +227,11 @@ type 'output_type durable_state_operation =
 let string_of_durable_state_operation (type a) (x : a durable_state_operation) =
   match x with Value -> "value" | Length -> "length" | Subkeys -> "subkeys"
 
+let opt_int_query name v =
+  match v with None -> [] | Some v -> [(name, string_of_int v)]
+
 let get_global_block_durable_state_value ?(block = "head") ~pvm_kind ~operation
-    ~key () =
+    ?offset ?length ~key () =
   let op = string_of_durable_state_operation operation in
   let f : type k. k durable_state_operation -> JSON.t -> k =
    fun operation ->
@@ -238,7 +241,10 @@ let get_global_block_durable_state_value ?(block = "head") ~pvm_kind ~operation
     | Subkeys -> fun json -> List.map JSON.as_string (JSON.as_list json)
   in
   make
-    ~query_string:[("key", String.trim key)]
+    ~query_string:
+      ([("key", String.trim key)]
+      @ opt_int_query "offset" offset
+      @ opt_int_query "length" length)
     GET
     ["global"; "block"; block; "durable"; pvm_kind; op]
     (f operation)

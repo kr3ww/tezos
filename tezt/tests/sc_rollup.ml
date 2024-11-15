@@ -4700,8 +4700,55 @@ let test_rpcs ~kind
         in
         Check.((kernel_subkeys = ["boot.wasm"; "env"]) (list string))
           ~error_msg:"The key's subkeys are %L but should be %R" ;
-        return ()
-    | "riscv" -> return ()
+
+        Log.info "Add elements in the durable storage" ;
+        (* Stop the rollup node. *)
+        let* () = Sc_rollup_node.terminate sc_rollup_node in
+
+        let elements =
+          List.init 30 (fun i ->
+              (Format.sprintf "number%02d" i, Format.sprintf "%02x" i))
+        in
+        let* () =
+          Lwt_list.iter_s
+            (fun (key, value) ->
+              Sc_rollup_node.patch_durable_storage
+                sc_rollup_node
+                ~key:("/numbers/" ^ key)
+                ~value)
+            elements
+        in
+        let* () =
+          Sc_rollup_node.run ~event_level:`Debug sc_rollup_node sc_rollup []
+        in
+
+        let nb = List.length elements in
+        let size_batch = 4 in
+        let nb_batch = (nb + (size_batch - 1)) / size_batch in
+        let batches = List.init nb_batch (fun i -> i) in
+        let* subkeys_batches =
+          Lwt_list.map_s
+            (fun i ->
+              let offset = i * size_batch in
+              let length = size_batch in
+              Sc_rollup_node.RPC.call sc_rollup_node ~rpc_hooks
+              @@ Sc_rollup_rpc.get_global_block_durable_state_value
+                   ~pvm_kind:kind
+                   ~operation:Sc_rollup_rpc.Subkeys
+                   ~key:"/numbers"
+                   ~offset
+                   ~length
+                   ())
+            batches
+        in
+        let subkeys =
+          List.flatten subkeys_batches |> List.fast_sort String.compare
+        in
+        Check.((List.map fst elements = subkeys) (list string))
+          ~error_msg:"The subkeys should be %L but when paginated are %R" ;
+
+        unit
+    | "riscv" -> unit
     | _ -> failwith "incorrect kind"
   in
   let* _status =

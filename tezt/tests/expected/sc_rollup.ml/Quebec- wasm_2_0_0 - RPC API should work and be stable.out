@@ -253,6 +253,38 @@ GET http://[HOST]:[PORT]/global/block/head/durable/wasm_2_0_0/subkeys?key=/reado
 200 OK
 ["boot.wasm","env"]
 
+GET http://[HOST]:[PORT]/global/block/head/durable/wasm_2_0_0/subkeys?key=/numbers&offset=0&length=4
+200 OK
+["number02","number24","number01","number12"]
+
+GET http://[HOST]:[PORT]/global/block/head/durable/wasm_2_0_0/subkeys?key=/numbers&offset=4&length=4
+200 OK
+["number04","number00","number03","number10"]
+
+GET http://[HOST]:[PORT]/global/block/head/durable/wasm_2_0_0/subkeys?key=/numbers&offset=8&length=4
+200 OK
+["number21","number14","number15","number20"]
+
+GET http://[HOST]:[PORT]/global/block/head/durable/wasm_2_0_0/subkeys?key=/numbers&offset=12&length=4
+200 OK
+["number05","number25","number26","number16"]
+
+GET http://[HOST]:[PORT]/global/block/head/durable/wasm_2_0_0/subkeys?key=/numbers&offset=16&length=4
+200 OK
+["number29","number06","number23","number13"]
+
+GET http://[HOST]:[PORT]/global/block/head/durable/wasm_2_0_0/subkeys?key=/numbers&offset=20&length=4
+200 OK
+["number09","number08","number27","number19"]
+
+GET http://[HOST]:[PORT]/global/block/head/durable/wasm_2_0_0/subkeys?key=/numbers&offset=24&length=4
+200 OK
+["number22","number07","number18","number11"]
+
+GET http://[HOST]:[PORT]/global/block/head/durable/wasm_2_0_0/subkeys?key=/numbers&offset=28&length=4
+200 OK
+["number28","number17"]
+
 GET http://[HOST]:[PORT]/global/block/head/status
 200 OK
 "Waiting for input message"

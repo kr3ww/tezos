@@ -164,6 +164,8 @@ val get_global_block_durable_state_value :
   ?block:string ->
   pvm_kind:string ->
   operation:'a durable_state_operation ->
+  ?offset:int ->
+  ?length:int ->
   key:string ->
   unit ->
   'a RPC_core.t
