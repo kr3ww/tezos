@@ -193,7 +193,7 @@ impl SequencerRunner {
             ],
         ];
 
-        let mock_key_holder_list: Vec<MockKeyholder> = (1..6)
+        let mock_key_holder_list: Vec<MockKeyholder> = (0..5)
             .map(|authority| {
                 let share = blstrs::Scalar::from_bytes_be(
                     &hex::decode(private_key_shares[authority])
