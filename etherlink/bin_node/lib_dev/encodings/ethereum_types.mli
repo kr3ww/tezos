@@ -313,13 +313,9 @@ end
 module Subscription : sig
   exception Unknown_subscription
 
-  (* type logs = {address : address; topics : hash list} *)
+  type logs = {address : address; topics : hash list}
 
-  type kind =
-    | NewHeads
-    (* | Logs of logs *)
-    | NewPendingTransactions
-    | Syncing
+  type kind = NewHeads | Logs of logs | NewPendingTransactions | Syncing
 
   val kind_encoding : kind Data_encoding.t
 
