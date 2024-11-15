@@ -414,6 +414,7 @@ let jobs pipeline_type =
         ~name:"docker:hadolint"
         ~dependencies
         ~image:Images.hadolint
+        ~before_script:(before_script ~take_ownership:true [])
         ~stage
         ["hadolint **/*.Dockerfile **/Dockerfile"]
     in

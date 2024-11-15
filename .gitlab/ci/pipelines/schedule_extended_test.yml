@@ -152,6 +152,8 @@ docker:hadolint:
   dependencies: []
   timeout: 60 minutes
   interruptible: false
+  before_script:
+  - ./scripts/ci/take_ownership.sh
   script:
   - hadolint **/*.Dockerfile **/Dockerfile
 

@@ -505,11 +505,11 @@ docker-image-bare:
 
 .PHONY: docker-image-minimal
 docker-image-minimal:
-	@./scripts/create_docker_image.sh --variants "minimal"
+	@./scripts/create_docker_image.sh --variants "minimal" --ci-image-name "us-central1-docker.pkg.dev/nl-gitlab-runner/protected-registry/tezos/tezos/ci"
 
 .PHONY: docker-image
 docker-image:
-	@./scripts/create_docker_image.sh
+	@./scripts/create_docker_image.sh --ci-image-name "us-central1-docker.pkg.dev/nl-gitlab-runner/protected-registry/tezos/tezos/ci"
 
 .PHONY: install
 install:
