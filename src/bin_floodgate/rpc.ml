@@ -67,8 +67,12 @@ let send_transaction_batch ~(sends : tx list) ~endpoint =
       match res with
       | Error _ -> Lwt.return res
       | Ok () ->
-          let () = Format.eprintf "### INJECT %d TXS@." (List.length sends) in
+          let n = List.length sends in
+          let () = Format.eprintf "### INJECT %d TXS@." n in
           let* res = call_send_raw_transaction_batch endpoint sends in
+          let () = Format.eprintf "### INJECTED %d TXS, sleeping 1.3s@." n in
+          let* () = Lwt_unix.sleep 1.3 in
+          let () = Format.eprintf "### SLEPT@." in
           Lwt.return res)
     (Ok ())
     (split sends)
