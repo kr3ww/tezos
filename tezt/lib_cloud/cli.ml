@@ -251,3 +251,6 @@ let wait_timeout =
       "Timeout (in seconds) used to poll some commands to check a process is \
        ready such as 'docker run'. Default value: 4 seconds."
     4.
+
+let project_root =
+  Clap.default_string ~section ~long:"project-root" ~description:"TODO" "./"

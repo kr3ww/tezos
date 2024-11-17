@@ -107,3 +107,5 @@ val mockup : bool
 
 (** Timeout use to wait that some process is ready. *)
 val wait_timeout : float
+
+val project_root : string
