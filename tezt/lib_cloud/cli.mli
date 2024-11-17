@@ -101,3 +101,6 @@ val octez_release : string option
 
 (** Activate the Open Telemetry collector. *)
 val open_telemetry : bool
+
+(** Use the mockup mode. *)
+val mockup : bool

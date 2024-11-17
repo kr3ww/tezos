@@ -231,3 +231,14 @@ let open_telemetry =
     ~set_long_synonyms:["otel"]
     ~description:"Run the Open Telemetry stack"
     false
+
+let mockup =
+  Clap.flag
+    ~section
+    ~set_long:"mockup"
+    ~description:
+      "The mockup mode enables to mock calls to [gcloud], [docker], \
+       [terraform] so that the scenario can be executed in sandboxed mode. A \
+       main use-case for this is to enable regression tests for the framework \
+       that can be executed on a CI."
+    false
