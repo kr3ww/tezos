@@ -139,7 +139,7 @@ let uri_of_docker_image docker_image =
       Lwt.return (Format.asprintf "%s/octez" registry_uri)
   | Octez_release _, `Localhost -> Lwt.return "octez"
 
-let rec wait_process ?(sleep = 4) ~is_ready ~run () =
+let rec wait_process ?(sleep = Cli.wait_timeout) ~is_ready ~run () =
   let process = run () in
   let* status = Process.wait process in
   match status with
@@ -148,17 +148,17 @@ let rec wait_process ?(sleep = 4) ~is_ready ~run () =
       if is_ready output then Lwt.return output
       else (
         Log.info
-          "Process '%s' is not ready. Let's wait %d seconds"
+          "Process '%s' is not ready. Let's wait %f seconds"
           (Process.name process)
           sleep ;
-        let* () = Lwt_unix.sleep (float_of_int sleep) in
+        let* () = Lwt_unix.sleep sleep in
         wait_process ~sleep ~is_ready ~run ())
   | _ ->
       Log.info
-        "Process '%s' failed. Let's wait %d seconds"
+        "Process '%s' failed. Let's wait %f seconds"
         (Process.name process)
         sleep ;
-      let* () = Lwt_unix.sleep (float_of_int sleep) in
+      let* () = Lwt_unix.sleep sleep in
       wait_process ~sleep ~is_ready ~run ()
 
 let run_command ?cmd_wrapper cmd args =
@@ -166,3 +166,5 @@ let run_command ?cmd_wrapper cmd args =
   | None -> Process.spawn cmd args
   | Some cmd_wrapper ->
       Process.spawn cmd_wrapper.Gcloud.cmd (cmd_wrapper.args @ [cmd] @ args)
+
+let wait_timeout = Cli.wait_timeout

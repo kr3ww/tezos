@@ -242,3 +242,12 @@ let mockup =
        main use-case for this is to enable regression tests for the framework \
        that can be executed on a CI."
     false
+
+let wait_timeout =
+  Clap.default_float
+    ~section
+    ~long:"wait-timeout"
+    ~description:
+      "Timeout (in seconds) used to poll some commands to check a process is \
+       ready such as 'docker run'. Default value: 4 seconds."
+    4.

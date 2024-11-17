@@ -296,7 +296,7 @@ module Localhost = struct
     in
     (* We need to wait a little the machine is up. As for the remote case, we
        could be more robust to handle that. *)
-    let* () = Lwt_unix.sleep 5. in
+    let* () = Lwt_unix.sleep Env.wait_timeout in
     let next_port = Hashtbl.create number_of_vms in
     Seq.ints 0 |> Seq.take number_of_vms
     |> Seq.iter (fun i ->

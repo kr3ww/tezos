@@ -79,6 +79,8 @@ val os : string
 
 val open_telemetry : bool
 
+val wait_timeout : float
+
 val init : unit -> unit Lwt.t
 
 val project_id : unit -> string Lwt.t
@@ -90,7 +92,7 @@ val uri_of_docker_image : docker_image -> string Lwt.t
 val zone : unit -> string Lwt.t
 
 val wait_process :
-  ?sleep:int ->
+  ?sleep:float ->
   is_ready:(string -> bool) ->
   run:(unit -> Process.t) ->
   unit ->

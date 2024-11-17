@@ -378,7 +378,7 @@ let try_reattach () =
     let* is_ssh_server_running =
       Lwt.pick
         [
-          (let* () = Lwt_unix.sleep 5. in
+          (let* () = Lwt_unix.sleep Env.wait_timeout in
            Lwt.return_false);
           (let* () = wait_ssh_server_running proxy_agent in
            Lwt.return_true);
