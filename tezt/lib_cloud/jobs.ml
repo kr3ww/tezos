@@ -6,9 +6,11 @@
 (*****************************************************************************)
 
 (* Small twist to override here the Cli module from Tezt. *)
+module P = Process
 module C = Cli
 open Tezt
 module Cli = C
+module Process = P
 
 let docker_build =
   let cache = Hashtbl.create 11 in

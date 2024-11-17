@@ -21,3 +21,6 @@
   -open Tezt_tezos
   -open Tezt_tezos.Runnable.Syntax
   -open Tezt_tezos_tezt_cloud))
+
+(cram
+  (deps cloud.sh main.exe ../../lib_cloud/dockerfiles/debian.Dockerfile ../../lib_cloud/dockerfiles/debian.Dockerfile.dockerignore))
