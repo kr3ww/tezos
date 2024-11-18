@@ -24,7 +24,7 @@ jq -c '.[]' mapping.json | while read i; do
 	    gcloud compute ssh --zone "$zone" "$name" --project "dsn-benchmark" --  -n -q -t -t "gcloud auth print-access-token | sudo docker login -u oauth2accesstoken --password-stdin https://europe-docker.pkg.dev && sudo docker pull europe-docker.pkg.dev/dsn-benchmark/dsn-registry/sequencer:latest && sudo docker run --cpus="4" --entrypoint '/bin/sh' -p 64001:9949  -dti europe-docker.pkg.dev/dsn-benchmark/dsn-registry/sequencer:latest -c 'sequencer $ips' && exit"
     else
 	    c=$(($counter+1))
-	    gcloud compute ssh --zone "$zone" "$name" --project "dsn-benchmark" --  -n -q -t -t "gcloud auth print-access-token | sudo docker login -u oauth2accesstoken --password-stdin https://europe-docker.pkg.dev && sudo docker pull europe-docker.pkg.dev/dsn-benchmark/dsn-registry/sequencer:latest && sudo docker run --cpus="4" --entrypoint '/bin/sh' -p 64001:64001  -dti europe-docker.pkg.dev/dsn-benchmark/dsn-registry/sequencer:latest -c 'key_holder --index $c $ips' && exit"
+	    gcloud compute ssh --zone "$zone" "$name" --project "dsn-benchmark" --  -n -q -t -t "gcloud auth print-access-token | sudo docker login -u oauth2accesstoken --password-stdin https://europe-docker.pkg.dev && sudo docker pull europe-docker.pkg.dev/dsn-benchmark/dsn-registry/sequencer:latest && sudo docker run --cpus="4" --entrypoint '/bin/sh' -p 64001:64001  -dti europe-docker.pkg.dev/dsn-benchmark/dsn-registry/sequencer:latest -c 'key_holder $ips' && exit"
     fi
     counter=$((counter+1))
 done
