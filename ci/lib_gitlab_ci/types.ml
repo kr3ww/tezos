@@ -80,12 +80,19 @@ type workflow_rule = {
       workflow:rules:auto_cancel} for more info. *)
 }
 
-(** Represents an include rule. *)
+(** Represents an include rule. See
+    {{:https://docs.gitlab.com/ee/ci/yaml/#includerules}include:rules}
+    for more info. *)
 type include_rule = {
   changes : string list option;
   if_ : If.t option;
   when_ : when_workflow;
 }
+
+(** Represents an include template. See
+    {{:https://docs.gitlab.com/ee/ci/yaml/#includetemplate}include:template}
+    for more info. *)
+type include_template = {templates : string list}
 
 type coverage_format = Cobertura
 
@@ -298,7 +305,7 @@ type config_element =
   | Variables of variables  (** Corresponds to a [variables:] key. *)
   | Default of default  (** Corresponds to a [default:] key. *)
   | Generic_job of generic_job
-      (** Corresponds to a job, identified by it's key. *)
+      (** Corresponds to a job, identified by its key. *)
   | Include of include_ list  (** Corresponds to a [include:] key *)
   | Comment of string  (** Corresponds to a top-level YAML comment. *)
 

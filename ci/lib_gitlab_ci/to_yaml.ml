@@ -129,6 +129,10 @@ let enc_include_rule : include_rule -> value =
       key "when" enc_when_workflow when_;
     ]
 
+let enc_include_template : include_template -> value =
+  fun {templates;} ->
+
+
 let enc_workflow_rules : workflow_rule list -> value = array enc_workflow_rule
 
 let enc_job_rules : job_rule list -> value = array enc_job_rule
@@ -346,6 +350,7 @@ let config_element : config_element -> (string * value) option = function
   | Generic_job (Job j) -> Some (j.name, enc_job j)
   | Generic_job (Trigger_job j) -> Some (j.name, enc_trigger_job j)
   | Include i -> Some ("include", enc_includes i)
+  | Include_template ts -> Some("include", enc_templates ts)
   | Comment _ -> None
 
 let to_yaml (config : config) : value =
