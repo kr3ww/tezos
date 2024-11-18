@@ -45,7 +45,7 @@ module Version = struct
      - 1: removed Irmin dependency; added slot and status stores; changed layout of shard
        store by indexing on slot ids instead of commitments
      - 2: switch the KVS skip list store for a sqlite3 one. *)
-  let current_version = 1
+  let current_version = 2
 
   type error += Could_not_read_data_dir_version of string
 
@@ -795,7 +795,7 @@ let init config =
   let* first_seen_level = First_seen_level.init ~root_dir:base_dir in
   let* storage_backend =
     let* store = Storage_backend.init ~root_dir:base_dir in
-    let sqlite3_backend = config.experimental_features.sqlite3_backend in
+    let sqlite3_backend = true in
     Storage_backend.set store ~sqlite3_backend
   in
   let* sqlite3 =
