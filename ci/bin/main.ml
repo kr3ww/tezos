@@ -299,7 +299,13 @@ let () =
     ~jobs:(Release_tag.octez_jobs ~test:true Schedule_test)
     ~description:
       "Scheduled pipeline that runs a test release pipeline for master. The \
-       jobs are the same as a release pipeline but run in dry-mode."
+       jobs are the same as a release pipeline but run in dry-mode." ;
+  register
+    "schedule_container_scanning_master"
+    schedule_container_scanning_master
+    ~jobs:[Common.job_datadog_pipeline_trace]
+    ~description:
+      "Scheduled pipeline that scans the `tezos/tezos:master` Docker image."
 
 (** {2 Entry point of the generator binary} *)
 
