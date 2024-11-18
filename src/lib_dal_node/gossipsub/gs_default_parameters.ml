@@ -165,6 +165,7 @@ module Stats = struct
     mutable releasable_time : float option;
     mutable released_time : float option;
     mutable sent_time : float option;
+    mutable baker : Signature.Public_key_hash.t option;
   }
 
   module H =
@@ -182,18 +183,25 @@ module Stats = struct
 
   let stats : datum_info H.t = H.create (512 * 16)
 
+  let update_old x update = match x with Some _ -> () | None -> update ()
+
   let merge old neu =
-    let update_old x update = match x with Some _ -> () | None -> update () in
     update_old old.releasable_time (fun () ->
         old.releasable_time <- neu.releasable_time) ;
     update_old old.released_time (fun () ->
         old.released_time <- neu.released_time) ;
-    update_old old.sent_time (fun () -> old.sent_time <- neu.sent_time)
+    update_old old.sent_time (fun () -> old.sent_time <- neu.sent_time) ;
+    update_old old.baker (fun () -> old.baker <- neu.baker)
 
   let update datum datum_info =
     match H.find_opt stats datum with
     | None -> H.replace stats datum datum_info
     | Some old -> merge old datum_info
+
+  let pp_baker fmt x =
+    match x with
+    | None -> Format.fprintf fmt "??????????"
+    | Some baker -> Signature.Public_key_hash.pp_short fmt baker
 
   let pp () =
     let diff_string before after =
@@ -207,9 +215,11 @@ module Stats = struct
     H.fold
       (fun datum datum_info () ->
         Format.eprintf
-          "%a release-latency:%s  send-latency: %s@."
+          "%a %a release-latency:%s  send-latency: %s@."
           pp_datum
           datum
+          pp_baker
+          datum_info.baker
           (diff_string datum_info.releasable_time datum_info.released_time)
           (diff_string datum_info.released_time datum_info.sent_time))
       stats
