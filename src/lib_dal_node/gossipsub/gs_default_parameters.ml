@@ -203,6 +203,14 @@ module Stats = struct
     | None -> Format.fprintf fmt "????????????????????????????????????"
     | Some baker -> Signature.Public_key_hash.pp fmt baker
 
+  module HI = Hashtbl.Make (struct
+    type t = int32 * int
+
+    let equal (a1, b1) (a2, b2) = Int32.equal a1 a2 && b1 = b2
+
+    let hash = Hashtbl.hash
+  end)
+
   let pp () =
     let diff_string before after =
       match (before, after) with
@@ -211,9 +219,20 @@ module Stats = struct
       | None, Some _b -> Format.sprintf "Should not happen"
       | None, None -> "-"
     in
+    let summary = HI.create 101 in
     Format.eprintf "---- [stats on outgoing shards propagation] ----@." ;
     H.fold
       (fun datum datum_info () ->
+        let k = (datum.published_level, datum.slot_index) in
+        let old_v =
+          match HI.find summary k with
+          | Some v -> v
+          | None ->
+              let init = ref 0 in
+              HI.add summary k init ;
+              init
+        in
+        if Option.is_some datum_info.baker then incr old_v ;
         Format.eprintf
           "%a %a release-latency:%s  send-latency: %s@."
           pp_datum
@@ -223,5 +242,14 @@ module Stats = struct
           (diff_string datum_info.releasable_time datum_info.released_time)
           (diff_string datum_info.released_time datum_info.sent_time))
       stats
-      ()
+      () ;
+    HI.iter
+      (fun (pub_level, slot) total_sent ->
+        Format.eprintf
+          "Summary for (%ld, %d): total_sent %d, percentage sent %0.2f%%@."
+          pub_level
+          slot
+          !total_sent
+          (float !total_sent /. 512. *. 100.))
+      summary
 end
