@@ -153,9 +153,8 @@ docker:hadolint:
   timeout: 60 minutes
   interruptible: false
   script:
-  - echo $pwd
-  - find **/*.Dockerfile **/Dockerfile
-  - hadolint **/*.Dockerfile **/Dockerfile
+  - hadolint Dockerfile
+  - hadolint build.Dockerfile
 
 oc.ocaml_fmt:
   image: ${ci_image_name}/build:${ci_image_tag}

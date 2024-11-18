@@ -417,9 +417,11 @@ let jobs pipeline_type =
           (* ~before_script:(before_script ~take_ownership:true []) *)
         ~stage
         [
-          "echo $pwd";
-          "find **/*.Dockerfile **/Dockerfile";
-          "hadolint **/*.Dockerfile **/Dockerfile";
+          (* "echo $pwd"; *)
+          (* "find **/*.Dockerfile **/Dockerfile"; *)
+          (* "hadolint **/*.Dockerfile **/Dockerfile"; *)
+          "hadolint Dockerfile";
+          "hadolint build.Dockerfile";
         ]
     in
 
