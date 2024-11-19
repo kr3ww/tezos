@@ -211,48 +211,58 @@ module Stats = struct
     let hash = Hashtbl.hash
   end)
 
-  let pp block_level =
-    let diff_string before after =
-      match (before, after) with
-      | Some a, Some b -> Float.to_string (b -. a)
-      | Some _a, None -> "Not sent"
-      | None, Some _b -> Format.sprintf "Should not happen"
-      | None, None -> "-"
-    in
-    let summary = HI.create 101 in
-    Format.eprintf "---- [stats on outgoing shards propagation] ----@." ;
-    H.fold
-      (fun datum datum_info () ->
-        let k = (datum.published_level, datum.slot_index) in
-        let old_v =
-          match HI.find summary k with
-          | Some v -> v
-          | None ->
-              let init = ref 0 in
-              HI.add summary k init ;
-              init
-        in
-        if Option.is_some datum_info.baker then incr old_v ;
-        Format.eprintf
-          "%a %a release-latency:%s  send-latency: %s@."
-          pp_datum
-          datum
-          pp_baker
-          datum_info.baker
-          (diff_string datum_info.releasable_time datum_info.released_time)
-          (diff_string datum_info.released_time datum_info.sent_time))
-      stats
-      () ;
-    Format.eprintf "--- summary ---@." ;
-    HI.iter
-      (fun (pub_level, slot) total_sent ->
-        Format.eprintf
-          "%ld, %d: total_sent %d, percentage sent %0.2f%% (snapshot of \
-           block_level %ld)@."
-          pub_level
-          slot
-          !total_sent
-          (float !total_sent /. 512. *. 100.)
-          block_level)
-      summary
+  let pp =
+    let old_perc = ref @@ HI.create 101 in
+    fun block_level ->
+      let diff_string before after =
+        match (before, after) with
+        | Some a, Some b -> Float.to_string (b -. a)
+        | Some _a, None -> "Not sent"
+        | None, Some _b -> Format.sprintf "Should not happen"
+        | None, None -> "-"
+      in
+      let summary = HI.create 101 in
+      Format.eprintf "---- [stats on outgoing shards propagation] ----@." ;
+      H.fold
+        (fun datum datum_info () ->
+          let k = (datum.published_level, datum.slot_index) in
+          let old_v =
+            match HI.find summary k with
+            | Some v -> v
+            | None ->
+                let init = ref 0 in
+                HI.add summary k init ;
+                init
+          in
+          if Option.is_some datum_info.baker then incr old_v ;
+          Format.eprintf
+            "%a %a release-latency:%s  send-latency: %s@."
+            pp_datum
+            datum
+            pp_baker
+            datum_info.baker
+            (diff_string datum_info.releasable_time datum_info.released_time)
+            (diff_string datum_info.released_time datum_info.sent_time))
+        stats
+        () ;
+      Format.eprintf "--- summary ---@." ;
+      let new_perc = HI.create 101 in
+      HI.iter
+        (fun ((pub_level, slot) as k) total_sent ->
+          let perc = float !total_sent /. 512. *. 100. in
+          let old_perc =
+            match HI.find_opt !old_perc k with Some p -> p | None -> 0.
+          in
+          HI.add new_perc k perc ;
+          Format.eprintf
+            "%ld, %d: total_sent %d, percentage sent %0.2f%% (1-lvl diff: \
+             %0.2f %%)(snapshot of block_level %ld)@."
+            pub_level
+            slot
+            !total_sent
+            perc
+            (perc -. old_perc)
+            block_level)
+        summary ;
+      old_perc := new_perc
 end
