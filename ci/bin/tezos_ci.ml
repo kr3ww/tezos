@@ -475,7 +475,7 @@ module Pipeline = struct
       }
     in
     let includes =
-      let ci_docker_include_rule : Gitlab_ci.Types.include_ =
+      let ci_docker_include_rule : Gitlab_ci.Types.include_local =
         {
           local = "images_base/ci-docker/.gitlab-ci.yml";
           rules =
@@ -483,7 +483,7 @@ module Pipeline = struct
         }
       in
       let schedule_container_scanning_master_include_rule :
-          Gitlab_ci.Types.include_ =
+          Gitlab_ci.Types.include_local =
         {
           local = ".gitlab/ci/pipelines/schedule_container_scanning_master.yml";
           rules =
@@ -528,7 +528,7 @@ module Pipeline = struct
           ~none:[]
           ~some:(fun variables -> [Variables variables])
           variables
-      @ [Generic_job (Job job_dummy); Include includes]
+      @ [Generic_job (Job job_dummy); Include (Include_local includes)]
     in
     to_file ~filename config ;
     ()

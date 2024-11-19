@@ -89,11 +89,6 @@ type include_rule = {
   when_ : when_workflow;
 }
 
-(** Represents an include template. See
-    {{:https://docs.gitlab.com/ee/ci/yaml/#includetemplate}include:template}
-    for more info. *)
-type include_template = {templates : string list}
-
 type coverage_format = Cobertura
 
 type coverage_report = {coverage_format : coverage_format; path : string}
@@ -297,7 +292,14 @@ type workflow = {
       See {{:https://docs.gitlab.com/ee/ci/yaml/#workflowauto_cancelon_new_commit} workflow:auto_cancel} for more info. *)
 }
 
-type include_ = {local : string; rules : include_rule list}
+type include_local = {local : string; rules : include_rule list}
+
+type include_ =
+  | Include_local of include_local
+  | Include_template of string list (* list of template paths *)
+      (** Represents an include template. See
+    {{:https://docs.gitlab.com/ee/ci/yaml/#includetemplate}include:template}
+    for more info. *)
 
 type config_element =
   | Workflow of workflow  (** Corresponds to a [workflow:] key. *)

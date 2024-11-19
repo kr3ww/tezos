@@ -61,8 +61,12 @@ let%expect_test _ =
       Types.Stages ["first"];
       Types.Include
         [
-          {local = "foo"; rules = []};
-          {local = "bar"; rules = [Util.include_rule ~changes:["src/**/*"] ()]};
+          Include_local {local = "foo"; rules = []};
+          Include_local
+            {
+              local = "bar";
+              rules = [Util.include_rule ~changes:["src/**/*"] ()];
+            };
         ];
       Variables [("k1", "v"); ("k2", "vv")];
       Types.(
