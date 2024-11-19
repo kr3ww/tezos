@@ -40,7 +40,7 @@ container_scanning_external:
   needs: []
   parallel:
     matrix:
-      - IMAGE: ["datadog/ci:v2.44.0", "debian:bookworm"]
+      - IMAGE: ["datadog/ci:v2.44.0", "debian:bookworm", "hadolint/hadolint:2.12.0-alpine", "nixos/nix:2.22.1"]
   variables:
     CS_IMAGE: $IMAGE
     SECURE_LOG_LEVEL: "debug"
