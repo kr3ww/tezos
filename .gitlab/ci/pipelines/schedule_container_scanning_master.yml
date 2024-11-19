@@ -1,6 +1,7 @@
 stages:
   - start
   - tezos-master
+  - external
 
 datadog_pipeline_trace:
   image: datadog/ci:v2.44.0
@@ -29,3 +30,17 @@ container_scanning:
     SECURE_LOG_LEVEL: "debug"
     CS_DOCKERFILE_PATH: "build.Dockerfile"
     GIT_STRATEGY: fetch
+
+
+container_scanning_external:
+  extends: container_scanning
+  stage: external
+  tags:
+  - gcp
+  needs: []
+  parallel:
+    matrix:
+      - IMAGE: ["datadog/ci:v2.44.0", "debian:bookworm"]
+  variables:
+    CS_IMAGE: $IMAGE
+    SECURE_LOG_LEVEL: "debug"
