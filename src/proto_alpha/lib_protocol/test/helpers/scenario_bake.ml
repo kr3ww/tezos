@@ -488,15 +488,29 @@ let next_cycle_ input =
 (** Bake until the end of a cycle *)
 let next_cycle = exec next_cycle_
 
-(** Executes an operation: f should return a new state and a list of operations, which are then applied *)
-let exec_op f =
+(** Transition function that bakes a new block containing [ops] (plus
+    any operations that were already scheduled for inclusion). *)
+let bake_ops_ (block, state)
+    (ops : Protocol.Alpha_context.packed_operation list) =
+  let state = State.add_pending_operations ops state in
+  Log.info
+    ~color:action_color
+    "[Next block (baking %d operations)]"
+    (List.length state.pending_operations) ;
+  bake (block, state)
+
+(** Transition function that executes an operation: f should return a
+    new state and a list of operations, which are then baked into a new
+    block. *)
+let bake_ops_f_ f ((block, _state) as input) =
   let open Lwt_result_syntax in
-  Action
-    (fun ((block, _state) as input) ->
-      let* state, ops = f input in
-      let state = State.add_pending_operations ops state in
-      return (block, state))
-  --> next_block
+  let* state, ops = f input in
+  bake_ops_ (block, state) ops
+
+(** Scenario that executes an operation: f should return a
+    new state and a list of operations, which are then baked into a new
+    block. *)
+let exec_op f = exec (bake_ops_f_ f)
 
 (** Waiting functions *)
 let wait_n_cycles n = loop n next_cycle
@@ -635,3 +649,40 @@ let wait_n_cycles_f (n_cycles : t -> int) =
   let open Lwt_result_syntax in
   let n_cycles n = return @@ n_cycles n in
   wait_n_cycles_f_es n_cycles
+
+(** Execute [scenarios] and check that there is no end-of-cycle during
+    this execution.
+
+    Note that the end of a cycle happens during the application last
+    block of a cycle. In other words, after the last block of cycle n,
+    the context is already set up for cycle n+1, even though the
+    "current level" still belongs to cycle n. That's why we are
+    interested in [Block.next_level] rather than the current level. *)
+let assert_within_same_cycle ~loc scenarios =
+  let open Lwt_result_syntax in
+  let starting_next_level = ref None in
+  exec_unit (fun (block, _state) ->
+      let* next_level = Block.next_level block in
+      Log.debug
+        "assert_within_one_cycle: next level is %a"
+        Protocol.Alpha_context.Level.pp_full
+        next_level ;
+      starting_next_level := Some next_level ;
+      return_unit)
+  --> scenarios
+  --> exec_unit (fun (block, _state) ->
+          let* next_level = Block.next_level block in
+          let starting_next_level =
+            WithExceptions.Option.get ~loc !starting_next_level
+          in
+          if not (Cycle.equal starting_next_level.cycle next_level.cycle) then
+            Test.fail
+              "@[<v2>assert_within_one_cycle failure at %s@,\
+               starting next_level: %a@,\
+               ending   next_level: %a@]"
+              loc
+              Protocol.Alpha_context.Level.pp_full
+              starting_next_level
+              Protocol.Alpha_context.Level.pp_full
+              next_level ;
+          return_unit)

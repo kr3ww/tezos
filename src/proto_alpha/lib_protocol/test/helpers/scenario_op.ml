@@ -621,6 +621,34 @@ let make_denunciations ~loc ?allow_failing_denunciation ?single ?rev ?filter ()
        ?rev
        ?filter)
 
+(** Denounce all known and not-denounced-yet misbehaviors, baking each
+    denunciation into a separate block.
+
+    Fails if one of the not-denounced-yet misbehaviors cannot be
+    denounced because it is too early or too late. Indeed, such a
+    misbehavior would cause this function to loop because it would keep
+    getting selected by {!make_denunciations_op} without actually
+    changing the state, so it must be discarded before calling the
+    present function. *)
+let make_denunciations_one_by_one ~loc ?rev () =
+  let rec loop ((block, _state) as input) =
+    let open Lwt_result_syntax in
+    let* state, ops =
+      make_denunciations_op
+        ~loc
+        ~allow_failing_denunciation:false
+        ~single:true
+        ?rev
+        ?filter:None
+        input
+    in
+    if List.is_empty ops then return input
+    else
+      let* full_state = bake_ops_ (block, state) ops in
+      loop full_state
+  in
+  exec loop
+
 (** Create an account and give an initial balance funded by [funder] *)
 let add_account_with_funds name ~funder amount =
   add_account name --> transfer funder name amount --> reveal name

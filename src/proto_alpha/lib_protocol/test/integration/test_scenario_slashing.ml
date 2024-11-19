@@ -38,85 +38,54 @@ open Scenario_constants
 
 let fs = Format.asprintf
 
-(** Test multiple misbehaviors
-    - Test a single delegate misbehaving multiple times
-    - Test multiple delegates misbehaving
-    - Test multiple delegates misbehaving multiple times
-    - Test denunciation at once or in a staggered way
-    - Test denunciation in chronological order or reverse order
-    - Spread misbehaviors/denunciations over multiple cycles
-    *)
+(** Test multiple misbehaviors:
+    - Single or multiple misbehaving delegates
+    - Repeating misbehavior sequences over one or two cycles
+    - All denunciations in the same block or one per block
+    - Denounce in chronological order or reverse order
+*)
 let test_multiple_misbehaviors =
-  (* Denounce all misbehaviours or 14 one by one in chronological or reverse
-     order *)
-  let make_denunciations () =
-    Tag "denounce chronologically"
-    --> log "denounce chronologically"
-    --> (Tag "all at once" --> make_denunciations ~loc:__LOC__ ~rev:false ()
-        |+ Tag "one by one"
-           --> loop
-                 12
-                 (make_denunciations
-                    ~loc:__LOC__
-                    ~filter:(fun {denounced; _} -> not denounced)
-                    ~single:true
-                    ~rev:false
-                    ()))
-    |+ Tag "denounce reverse" --> log "denounce reverse"
-       --> (Tag "all at once" --> make_denunciations ~loc:__LOC__ ~rev:true ()
-           |+ Tag "one by one"
-              --> loop
-                    12
-                    (make_denunciations
-                       ~loc:__LOC__
-                       ~filter:(fun {denounced; _} -> not denounced)
-                       ~single:true
-                       ~rev:true
-                       ()))
+  let delegate1 = "delegate1" and delegate2 = "delegate2" in
+  (* [blocks_per_cycle] must be large enough for all the
+     [assert_within_same_cycle] checks to pass *)
+  init_constants ~blocks_per_cycle:48l ~reward_per_block:0L ()
+  --> begin_test [delegate1; delegate2; "delegate3"; "delegate4"]
+  -->
+  let patterns =
+    [
+      ( "pattern: single delegate many misbehaviors",
+        double_attest delegate1 --> double_preattest delegate1
+        --> double_bake delegate1 --> double_attest delegate1
+        --> double_preattest delegate1 );
+      ( "pattern: multiple delegates single misbehavior each",
+        double_bake delegate1 --> double_bake delegate2 );
+      ( "pattern: multiple delegates many misbehaviors",
+        double_attest_many [delegate1; delegate2]
+        --> double_attest_many [delegate1; delegate2]
+        --> double_preattest_many [delegate1; delegate2]
+        --> double_bake_many [delegate1; delegate2] );
+    ]
   in
-  (* Misbehaviors scenarios *)
-  let misbehave i delegate1 delegate2 =
-    (Tag "single delegate"
-     (* A single delegate misbehaves several times before being denunced *)
-     --> loop
-           i
-           (double_attest delegate1 --> double_preattest delegate1
-          --> double_bake delegate1 --> double_attest delegate1
-          --> double_preattest delegate1)
-     --> exclude_bakers [delegate1]
-    |+ Tag "multiple delegates"
-       (* Two delegates double bake sequentially *)
-       --> loop
-             i
-             (loop
-                3
-                (double_bake delegate1 --> double_bake delegate2 --> next_block))
-       --> exclude_bakers [delegate1; delegate2]
-    |+ Tag "double misbehaviors"
-       (* Two delegates misbehave in parallel for multiple levels *)
-       --> loop
-             i
-             (double_attest_many [delegate1; delegate2]
-             --> double_attest_many [delegate1; delegate2]
-             --> double_preattest_many [delegate1; delegate2]
-             --> double_bake_many [delegate1; delegate2])
-       --> exclude_bakers [delegate1; delegate2])
-    --> make_denunciations ()
-  in
-  init_constants ~blocks_per_cycle:24l ~reward_per_block:0L ()
-  --> (Tag "No AI" --> activate_ai `No |+ Tag "Yes AI" --> activate_ai `Force)
-  --> branch_flag S.Adaptive_issuance.ns_enable
-  --> begin_test ["delegate"; "bootstrap1"; "bootstrap2"; "bootstrap3"]
-  --> next_cycle
-  --> (* various make misbehaviors spread over 1 or two cycles *)
-  List.fold_left
-    (fun acc i ->
-      acc
-      |+ Tag (string_of_int i ^ " misbehavior loops")
-         --> misbehave i "delegate" "bootstrap1"
-         --> next_cycle)
-    Empty
-    [1; 3]
+  list_map_branched
+    (List.product patterns [false; true])
+    (fun ((pattern_tag, pattern), rev) ->
+      Tag pattern_tag
+      --> (Tag "pattern happens once over one cycle"
+           --> assert_within_same_cycle ~loc:__LOC__ pattern
+          |+ Tag "pattern happens three times over two cycles"
+             --> assert_within_same_cycle ~loc:__LOC__ pattern
+             --> next_cycle
+             --> assert_within_same_cycle ~loc:__LOC__ (pattern --> pattern))
+      --> exclude_bakers [delegate1; delegate2]
+      --> Tag (if rev then "denounce reverse" else "denounce chronologically")
+      --> (Tag "all at once" --> make_denunciations ~loc:__LOC__ ~rev ()
+          |+ Tag "one by one"
+             --> assert_within_same_cycle
+                   ~loc:__LOC__
+                   (make_denunciations_one_by_one ~loc:__LOC__ ~rev ())))
+  --> (* Bake enough cycles to be sure that all slashings have been applied,
+         then an extra cycle to check that everything goes well. *)
+  wait_n_cycles (Protocol.Constants_repr.max_slashing_period + 1)
 
 let check_is_forbidden ~loc baker =
   assert_failure
