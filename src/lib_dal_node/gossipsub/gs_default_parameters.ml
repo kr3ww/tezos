@@ -247,8 +247,16 @@ module Stats = struct
         () ;
       Format.eprintf "--- summary ---@." ;
       let new_perc = HI.create 101 in
-      HI.iter
-        (fun ((pub_level, slot) as k) total_sent ->
+      let summary_l = HI.fold (fun k v acc -> (k, v) :: acc) summary [] in
+      let summary_l =
+        List.fast_sort
+          (fun ((lvl1, slot1), _) ((lvl2, slot2), _) ->
+            let c = Int32.compare lvl1 lvl2 in
+            if c <> 0 then c else slot1 - slot2)
+          summary_l
+      in
+      List.iter
+        (fun (((pub_level, slot) as k), total_sent) ->
           let perc = float !total_sent /. 512. *. 100. in
           let old_perc =
             match HI.find_opt !old_perc k with Some p -> p | None -> 0.
@@ -263,6 +271,6 @@ module Stats = struct
             perc
             (perc -. old_perc)
             block_level)
-        summary ;
+        summary_l ;
       old_perc := new_perc
 end
