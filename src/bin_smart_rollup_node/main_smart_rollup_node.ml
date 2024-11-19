@@ -43,7 +43,7 @@ let config_init_command =
     ~group
     ~desc:"Configure the smart rollup node."
     (merge_options
-       (args23
+       (args24
           force_switch
           data_dir_arg
           rpc_addr_arg
@@ -62,6 +62,7 @@ let config_init_command =
           index_buffer_size_arg
           log_kernel_debug_arg
           boot_sector_file_arg
+          host_rollup_arg
           no_degraded_arg
           gc_frequency_arg
           history_mode_arg
@@ -91,6 +92,7 @@ let config_init_command =
              irmin_cache_size,
              log_kernel_debug,
              boot_sector_file,
+             host_rollup_arg,
              no_degraded,
              gc_frequency,
              history_mode,
@@ -101,6 +103,7 @@ let config_init_command =
          sc_rollup_address
          operators
          cctxt ->
+      let host_rollup_arg = Option.value ~default:[] host_rollup_arg in
       let* config =
         Configuration.Cli.configuration_from_args
           ~rpc_addr
@@ -118,6 +121,7 @@ let config_init_command =
           ~mode
           ~sc_rollup_address
           ~boot_sector_file
+          ~host_rollup_arg
           ~operators
           ~index_buffer_size
           ~irmin_cache_size
@@ -169,6 +173,7 @@ let legacy_run_command =
           log_kernel_debug_arg
           log_kernel_debug_file_arg
           boot_sector_file_arg
+          host_rollup_arg
           no_degraded_arg
           gc_frequency_arg
           history_mode_arg
@@ -198,6 +203,7 @@ let legacy_run_command =
              log_kernel_debug,
              log_kernel_debug_file,
              boot_sector_file,
+             host_rollup_arg,
              no_degraded,
              gc_frequency,
              history_mode,
@@ -207,6 +213,7 @@ let legacy_run_command =
              bail_on_disagree,
              unsafe_disable_wasm_kernel_checks ) )
          cctxt ->
+      let host_rollup_arg = Option.value ~default:[] host_rollup_arg in
       let* configuration =
         Configuration.Cli.create_or_read_config
           ~data_dir
@@ -225,6 +232,7 @@ let legacy_run_command =
           ~mode
           ~sc_rollup_address
           ~boot_sector_file
+          ~host_rollup_arg
           ~operators:[]
           ~index_buffer_size
           ~irmin_cache_size
@@ -275,6 +283,7 @@ let run_command =
           log_kernel_debug_arg
           log_kernel_debug_file_arg
           boot_sector_file_arg
+          host_rollup_arg
           no_degraded_arg
           gc_frequency_arg
           history_mode_arg
@@ -305,6 +314,7 @@ let run_command =
              log_kernel_debug,
              log_kernel_debug_file,
              boot_sector_file,
+             host_rollup_arg,
              no_degraded,
              gc_frequency,
              history_mode,
@@ -317,6 +327,7 @@ let run_command =
          sc_rollup_address
          operators
          cctxt ->
+      let host_rollup_arg = Option.value ~default:[] host_rollup_arg in
       let* configuration =
         Configuration.Cli.create_or_read_config
           ~data_dir
@@ -340,6 +351,7 @@ let run_command =
           ~log_kernel_debug
           ~unsafe_disable_wasm_kernel_checks
           ~boot_sector_file
+          ~host_rollup_arg
           ~no_degraded
           ~gc_frequency
           ~history_mode

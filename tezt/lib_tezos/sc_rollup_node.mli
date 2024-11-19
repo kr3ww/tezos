@@ -69,7 +69,7 @@ type argument =
   | Metrics_addr of string
   | Injector_attempts of int
   | Boot_sector_file of string
-  | Sub_rollup of int
+  | Sub_rollups of string list
   | Loser_mode of string
   | No_degraded
   | Gc_frequency of int
@@ -138,7 +138,7 @@ val create :
   ?loser_mode:string ->
   ?allow_degraded:bool ->
   ?gc_frequency:int ->
-  ?sub_rollup:int ->
+  ?sub_rollup:string list ->
   ?history_mode:history_mode ->
   ?password_file:string ->
   mode ->
@@ -160,7 +160,7 @@ val create_with_endpoint :
   ?rpc_port:int ->
   ?operators:(purpose * string) list ->
   ?default_operator:string ->
-  ?sub_rollup:int ->
+  ?sub_rollup:string list ->
   ?dal_node:Dal_node.t ->
   ?loser_mode:string ->
   ?allow_degraded:bool ->

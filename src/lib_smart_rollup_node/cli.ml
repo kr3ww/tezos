@@ -290,6 +290,16 @@ struct
            let*! exists = Lwt_unix.file_exists path in
            if exists then return path
            else failwith "Boot sector not found at path %S" path))
+
+  let host_rollup_arg =
+    Tezos_clic.arg
+      ~long:"sub-rollup-address"
+      ~placeholder:"addresses"
+      ~doc:"Sub rollup addresses"
+      (Tezos_clic.parameter (fun (_cctxt : Client_context.full) sr_addresses ->
+           List.map_ep
+             (fun str -> Smart_rollup_alias.Address.of_source str)
+             (String.split '_' sr_addresses)))
 end
 
 let dac_timeout_arg =

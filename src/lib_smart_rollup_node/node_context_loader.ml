@@ -229,6 +229,7 @@ module For_snapshots = struct
                reconnection_delay = 1.;
                fee_parameters = Configuration.default_fee_parameters;
                mode;
+               sub_rollups = [];
                loser_mode;
                apply_unsafe_patches;
                unsafe_pvm_patches = [];
@@ -341,6 +342,7 @@ module Internal_for_tests = struct
           reconnection_delay = 5.;
           fee_parameters = Configuration.default_fee_parameters;
           mode;
+          sub_rollups = [];
           loser_mode;
           apply_unsafe_patches = false;
           unsafe_pvm_patches = [];

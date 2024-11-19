@@ -79,6 +79,7 @@ type t = {
   reconnection_delay : float;
   fee_parameters : fee_parameters;
   mode : mode;
+  sub_rollups : Smart_rollup_alias.Address.t list;
   loser_mode : Loser_mode.t;
   apply_unsafe_patches : bool;
   unsafe_pvm_patches : Pvm_patches.unsafe_patch list;
@@ -515,6 +516,7 @@ let encoding default_display : t Data_encoding.t =
            reconnection_delay;
            fee_parameters;
            mode;
+           sub_rollups;
            loser_mode;
            apply_unsafe_patches = _;
            execute_outbox_messages_filter;
@@ -549,6 +551,7 @@ let encoding default_display : t Data_encoding.t =
             reconnection_delay,
             fee_parameters,
             mode,
+            sub_rollups,
             loser_mode,
             unsafe_pvm_patches,
             execute_outbox_messages_filter ) ),
@@ -578,6 +581,7 @@ let encoding default_display : t Data_encoding.t =
                reconnection_delay,
                fee_parameters,
                mode,
+               sub_rollups,
                loser_mode,
                unsafe_pvm_patches,
                execute_outbox_messages_filter ) ),
@@ -608,6 +612,7 @@ let encoding default_display : t Data_encoding.t =
         reconnection_delay;
         fee_parameters;
         mode;
+        sub_rollups;
         loser_mode;
         apply_unsafe_patches =
           (* Flag --apply-unsafe-patches must always be given on command
@@ -656,7 +661,7 @@ let encoding default_display : t Data_encoding.t =
                 ~description:"Access control list"
                 Tezos_rpc_http_server.RPC_server.Acl.policy_encoding
                 default_acl))
-          (obj8
+          (obj9
              (opt "metrics-addr" ~description:"Metrics address" string)
              (dft "performance-metrics" bool false)
              (dft
@@ -676,6 +681,10 @@ let encoding default_display : t Data_encoding.t =
                 ~description:"The mode for this rollup node"
                 "mode"
                 mode_encoding)
+             (dft
+                "sub-rollup-address"
+                (list Smart_rollup_alias.Address.encoding)
+                [])
              (dft
                 "loser-mode"
                 ~description:
@@ -846,9 +855,9 @@ module Cli = struct
       ~enable_performance_metrics ~loser_mode ~reconnection_delay
       ~dal_node_endpoint ~pre_images_endpoint ~injector_retention_period
       ~injector_attempts ~injection_ttl ~mode ~sc_rollup_address
-      ~boot_sector_file ~operators ~index_buffer_size ~irmin_cache_size
-      ~log_kernel_debug ~no_degraded ~gc_frequency ~history_mode
-      ~allowed_origins ~allowed_headers ~apply_unsafe_patches
+      ~boot_sector_file ~host_rollup_arg ~operators ~index_buffer_size
+      ~irmin_cache_size ~log_kernel_debug ~no_degraded ~gc_frequency
+      ~history_mode ~allowed_origins ~allowed_headers ~apply_unsafe_patches
       ~unsafe_disable_wasm_kernel_checks ~bail_on_disagree =
     let open Lwt_result_syntax in
     let*? purposed_operators, default_operator =
@@ -880,6 +889,7 @@ module Cli = struct
         performance_metrics = enable_performance_metrics;
         fee_parameters = Operation_kind.Map.empty;
         mode;
+        sub_rollups = host_rollup_arg;
         loser_mode = Option.value ~default:Loser_mode.no_failures loser_mode;
         apply_unsafe_patches;
         unsafe_pvm_patches = [];
@@ -1024,9 +1034,9 @@ module Cli = struct
       ~metrics_addr ~enable_performance_metrics ~loser_mode ~reconnection_delay
       ~dal_node_endpoint ~pre_images_endpoint ~injector_retention_period
       ~injector_attempts ~injection_ttl ~mode ~sc_rollup_address
-      ~boot_sector_file ~operators ~index_buffer_size ~irmin_cache_size
-      ~log_kernel_debug ~no_degraded ~gc_frequency ~history_mode
-      ~allowed_origins ~allowed_headers ~apply_unsafe_patches
+      ~boot_sector_file ~host_rollup_arg ~operators ~index_buffer_size
+      ~irmin_cache_size ~log_kernel_debug ~no_degraded ~gc_frequency
+      ~history_mode ~allowed_origins ~allowed_headers ~apply_unsafe_patches
       ~unsafe_disable_wasm_kernel_checks ~bail_on_disagree =
     let open Lwt_result_syntax in
     let open Filename.Infix in
@@ -1116,6 +1126,7 @@ module Cli = struct
           ~mode
           ~sc_rollup_address
           ~boot_sector_file
+          ~host_rollup_arg
           ~operators
           ~index_buffer_size
           ~irmin_cache_size

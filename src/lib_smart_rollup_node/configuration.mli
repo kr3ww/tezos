@@ -115,6 +115,7 @@ type t = {
   reconnection_delay : float;
   fee_parameters : fee_parameters;
   mode : mode;
+  sub_rollups : Smart_rollup_alias.Address.t list;
   loser_mode : Loser_mode.t;
   apply_unsafe_patches : bool;
   unsafe_pvm_patches : Pvm_patches.unsafe_patch list;
@@ -303,6 +304,7 @@ module Cli : sig
     mode:mode ->
     sc_rollup_address:Hashed.Smart_rollup_address.t ->
     boot_sector_file:string option ->
+    host_rollup_arg:Hashed.Smart_rollup_address.t list ->
     operators:
       [< `Default of Signature.public_key_hash
       | `Purpose of Purpose.ex_purpose * Signature.public_key_hash ]
@@ -337,6 +339,7 @@ module Cli : sig
     mode:mode option ->
     sc_rollup_address:Smart_rollup_alias.Address.t option ->
     boot_sector_file:string option ->
+    host_rollup_arg:Hashed.Smart_rollup_address.t list ->
     operators:
       [< `Default of Signature.public_key_hash
       | `Purpose of Purpose.ex_purpose * Signature.public_key_hash ]

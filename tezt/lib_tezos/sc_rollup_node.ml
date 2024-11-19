@@ -101,7 +101,7 @@ type argument =
   | Metrics_addr of string
   | Injector_attempts of int
   | Boot_sector_file of string
-  | Sub_rollup of int
+  | Sub_rollups of string list
   | Loser_mode of string
   | No_degraded
   | Gc_frequency of int
@@ -125,7 +125,7 @@ let make_argument = function
   | Boot_sector_file file -> ["--boot-sector-file"; file]
   | Loser_mode loser -> ["--loser-mode"; loser]
   | No_degraded -> ["--no-degraded"]
-  | Sub_rollup i -> ["--sub-rollup"; string_of_int i]
+  | Sub_rollups str_l -> ["--sub-rollup-address"; String.concat "_" str_l]
   | Gc_frequency freq -> ["--gc-frequency"; string_of_int freq]
   | History_mode mode -> ["--history-mode"; string_of_history_mode mode]
   | Dal_node dal_node -> ["--dal-node"; Dal_node.rpc_endpoint dal_node]
@@ -156,7 +156,7 @@ let is_redundant = function
   | Apply_unsafe_patches, Apply_unsafe_patches
   | Injector_retention_period _, Injector_retention_period _
   | Acl_allow_all, Acl_allow_all
-  | Sub_rollup _, Sub_rollup _ ->
+  | Sub_rollups _, Sub_rollups _ ->
       true
   | Metrics_addr addr1, Metrics_addr addr2 -> addr1 = addr2
   | Metrics_addr _, _
@@ -178,7 +178,7 @@ let is_redundant = function
   | Apply_unsafe_patches, _
   | Injector_retention_period _, _
   | Acl_allow_all, _
-  | Sub_rollup _, _ ->
+  | Sub_rollups _, _ ->
       false
 
 let make_arguments arguments = List.flatten (List.map make_argument arguments)
@@ -210,7 +210,7 @@ module Parameters = struct
     rpc_host : string;
     rpc_port : int;
     mode : mode;
-    sub_rollup : int option;
+    sub_rollup : string list option;
     dal_node : Dal_node.t option;
     loser_mode : string option;
     allow_degraded : bool;
@@ -367,7 +367,7 @@ let runlike_argument rollup_node =
     Gc_frequency rollup_node_state.gc_frequency;
   ]
   @ optional_arg (fun s -> Loser_mode s) rollup_node_state.loser_mode
-  @ optional_arg (fun i -> Sub_rollup i) rollup_node_state.sub_rollup
+  @ optional_arg (fun i -> Sub_rollups i) rollup_node_state.sub_rollup
   @ optional_switch No_degraded (not rollup_node_state.allow_degraded)
   @ optional_arg (fun n -> Dal_node n) rollup_node_state.dal_node
   @ optional_arg (fun _ -> Acl_allow_all) rollup_node_state.runner

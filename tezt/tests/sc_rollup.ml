@@ -183,7 +183,7 @@ let test_l1_scenario ?supports ?regression ?hooks ~kind ?boot_sector
 let test_full_scenario ?supports ?regression ?hooks ~kind ?mode ?boot_sector
     ?commitment_period ?(parameters_ty = "string") ?challenge_window ?timeout
     ?rollup_node_name ?whitelist_enable ?whitelist ?operator ?operators
-    ?sub_rollup ?(uses = fun _protocol -> []) ?rpc_external ?allow_degraded
+    ?(uses = fun _protocol -> []) ?rpc_external ?allow_degraded
     ?kernel_debug_log {variant; tags; description} scenario =
   register_test
     ~kind
@@ -222,7 +222,6 @@ let test_full_scenario ?supports ?regression ?hooks ~kind ?mode ?boot_sector
       ?operator
       ?operators
       ?allow_degraded
-      ?sub_rollup
       tezos_node
       tezos_client
   in
@@ -389,7 +388,7 @@ let test_rollup_node_configuration ~kind =
    A running rollup node can be asked the address of the rollup it is
    interacting with.
 *)
-let test_rollup_node_running ?mode ?sub_rollup ~kind =
+let test_rollup_node_running ?mode ~kind =
   test_full_scenario
     {
       variant = None;
@@ -398,7 +397,6 @@ let test_rollup_node_running ?mode ?sub_rollup ~kind =
     }
     ~kind
     ?mode
-    ?sub_rollup
   @@ fun _protocol rollup_node sc_rollup _tezos_node _tezos_client ->
   let* () = Sc_rollup_node.run rollup_node sc_rollup [] in
   let* sc_rollup_from_rpc =
@@ -431,14 +429,33 @@ let test_product_rollup_running ~kind =
     }
     ~kind
   @@ fun _protocol product_rollup _tezos_node _tezos_client ->
+  let sc_rollup = product_rollup.rollup in
+  let rollup_node = product_rollup.rollup_node in
+  let list_local_rollup =
+    [
+      "sr19LCYLxPx91U7dPuWBMdLyYKdFzGwebPPP";
+      "sr1Ghq66tYK9y3r8CC1Tf8i8m5nxh8nTvZEf";
+    ]
+  in
+  let arg_sub_rollup = Sc_rollup_node.Sub_rollups list_local_rollup in
+  let* () = Sc_rollup_node.run rollup_node sc_rollup [arg_sub_rollup] in
+
+  (* let* () = Lwt_unix.sleep 100000. in *)
+  let sub_rollups =
+    List.combine list_local_rollup product_rollup.sub_rollup_node
+  in
   (* Start sub rollup node *)
   let* () =
     List.fold_left
-      (fun acc sub_rollup_node ->
+      (fun acc (local_rollup, sub_rollup_node) ->
         let* () = acc in
-        Sc_rollup_node.run sub_rollup_node product_rollup.rollup [])
+        Sc_rollup_node.run
+          ~endpoint:(Sc_rollup_node.endpoint rollup_node)
+          sub_rollup_node
+          local_rollup
+          [])
       Lwt.return_unit
-      product_rollup.sub_rollup_node
+      sub_rollups
   in
   let sc_rollup = product_rollup.rollup in
   let rollup_node = product_rollup.rollup_node in
@@ -447,6 +464,7 @@ let test_product_rollup_running ~kind =
     Sc_rollup_node.RPC.call ~rpc_hooks rollup_node
     @@ Sc_rollup_rpc.get_global_smart_rollup_address ()
   in
+  let* () = Lwt_unix.sleep 10000. in
   if sc_rollup_from_rpc <> sc_rollup then
     failwith
       (Printf.sprintf
