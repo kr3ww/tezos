@@ -211,7 +211,7 @@ module Stats = struct
     let hash = Hashtbl.hash
   end)
 
-  let pp () =
+  let pp block_level =
     let diff_string before after =
       match (before, after) with
       | Some a, Some b -> Float.to_string (b -. a)
@@ -247,10 +247,12 @@ module Stats = struct
     HI.iter
       (fun (pub_level, slot) total_sent ->
         Format.eprintf
-          "%ld, %d: total_sent %d, percentage sent %0.2f%%@."
+          "%ld, %d: total_sent %d, percentage sent %0.2f%% (snapshot of \
+           block_level %ld)@."
           pub_level
           slot
           !total_sent
-          (float !total_sent /. 512. *. 100.))
+          (float !total_sent /. 512. *. 100.)
+          block_level)
       summary
 end

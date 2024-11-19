@@ -525,8 +525,6 @@ module Handler = struct
 
   let process_block ctxt cctxt proto_parameters finalized_shell_header =
     let open Lwt_result_syntax in
-    Gs_default_parameters.Stats.pp () ;
-
     let block_timestamp =
       Time.Protocol.to_seconds finalized_shell_header.Block_header.timestamp
       |> Int64.to_float
@@ -534,6 +532,7 @@ module Handler = struct
 
     let store = Node_context.get_store ctxt in
     let block_level = finalized_shell_header.Block_header.level in
+    Gs_default_parameters.Stats.pp block_level ;
     let block = `Level block_level in
     let pred_level = Int32.pred block_level in
     let*? (module Plugin) =
