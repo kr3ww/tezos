@@ -181,7 +181,7 @@ module Stats = struct
         let hash = Hashtbl.hash
       end)
 
-  let stats : datum_info H.t = H.create (512 * 16)
+  let stats : datum_info H.t = H.create (512 * 16 * 16)
 
   let update_old x update = match x with Some _ -> () | None -> update ()
 
