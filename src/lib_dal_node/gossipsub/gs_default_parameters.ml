@@ -243,10 +243,11 @@ module Stats = struct
           (diff_string datum_info.released_time datum_info.sent_time))
       stats
       () ;
+    Format.eprintf "--- summary ---@." ;
     HI.iter
       (fun (pub_level, slot) total_sent ->
         Format.eprintf
-          "Summary for (%ld, %d): total_sent %d, percentage sent %0.2f%%@."
+          "%ld, %d: total_sent %d, percentage sent %0.2f%%@."
           pub_level
           slot
           !total_sent
