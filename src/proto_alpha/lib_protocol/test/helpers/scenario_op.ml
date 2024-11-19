@@ -584,6 +584,9 @@ let make_denunciations_op ?(single = false) ?(rev = false)
       []
       []
   in
+  let double_signings =
+    if rev then List.rev double_signings else double_signings
+  in
   let state = {state with double_signings} in
   return (state, operations)
 
