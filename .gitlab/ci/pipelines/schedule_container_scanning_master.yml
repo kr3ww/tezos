@@ -22,18 +22,6 @@ include:
 
 
 container_scanning:
-  stage: tezos-master
-  tags:
-  - gcp
-  variables:
-    CS_IMAGE: tezos/tezos:master
-    SECURE_LOG_LEVEL: "debug"
-    CS_DOCKERFILE_PATH: "build.Dockerfile"
-    GIT_STRATEGY: fetch
-
-
-container_scanning_external:
-  extends: container_scanning
   stage: external
   tags:
   - gcp
