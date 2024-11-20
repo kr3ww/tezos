@@ -1857,8 +1857,10 @@ let jobs pipeline_type =
           ]
           @ [job_docker_verify_test_arm64; job_docker_verify_test_amd64]
         in
-        if pipeline_type = Merge_train then jobs
-        else job_debian_repository_trigger_partial :: jobs
+        ignore
+          (if pipeline_type = Merge_train then jobs
+           else job_debian_repository_trigger_partial :: jobs) ;
+        [job_docker_amd64_test_manual; job_docker_arm64_test_manual]
     (* No manual jobs on the scheduled pipeline *)
     | Schedule_extended_test -> []
   in
