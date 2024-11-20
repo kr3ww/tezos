@@ -340,7 +340,7 @@ let jobs pipeline_type =
                 job_rule
                   ~if_:(If.not Rules.is_final_pipeline)
                   ~allow_failure:No
-                  ~when_:Manual
+                  ~when_:Always
                   ();
                 job_rule ~when_:Always ();
               ]
@@ -1796,7 +1796,6 @@ let jobs pipeline_type =
             ~__POS__
             ~arch:Amd64
             ~dependencies:(Dependent [])
-            ~rules:(make_rules ~manual:Yes ())
             Test_manual
         in
         let job_docker_arm64_test_manual : Tezos_ci.tezos_job =
@@ -1804,7 +1803,6 @@ let jobs pipeline_type =
             ~__POS__
             ~arch:Arm64
             ~dependencies:(Dependent [])
-            ~rules:(make_rules ~manual:Yes ())
             Test_manual
         in
         let job_build_rpm_amd64_manual =

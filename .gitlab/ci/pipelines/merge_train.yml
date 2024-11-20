@@ -77,7 +77,7 @@ trigger:
   rules:
   - if: $GITLAB_USER_LOGIN != "nomadic-margebot" && $CI_MERGE_REQUEST_ASSIGNEES !~
       /nomadic-margebot/ && $CI_MERGE_REQUEST_EVENT_TYPE != "merge_train"
-    when: manual
+    when: always
     allow_failure: false
   - when: always
   dependencies: []
@@ -93,9 +93,6 @@ oc.docker:amd64:
   stage: manual
   tags:
   - gcp
-  rules:
-  - when: manual
-    allow_failure: true
   needs:
   - oc.docker:rust-toolchain:amd64
   - oc.docker:ci:amd64
@@ -121,9 +118,6 @@ oc.docker:arm64:
   stage: manual
   tags:
   - gcp_arm64
-  rules:
-  - when: manual
-    allow_failure: true
   needs:
   - oc.docker:ci:arm64
   dependencies:
