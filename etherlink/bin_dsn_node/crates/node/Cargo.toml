@@ -34,3 +34,4 @@ tonic.workspace = true
 dsn-core.workspace = true
 dsn-sequencer.workspace = true
 dsn-bundler.workspace = true
+dsn-key-holder.workspace = true

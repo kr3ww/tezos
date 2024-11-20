@@ -13,5 +13,17 @@ version.workspace = true
 [dependencies]
 primitive-types.workspace = true
 anyhow.workspace = true
-
+dsn-types.workspace = true
+dsn-core.workspace = true
+tezos_ethereum.workspace = true
+threshold-encryption.workspace = true
+rlp.workspace = true
+sha3.workspace = true
+libsecp256k1.workspace = true
+blstrs.workspace = true
+ethers.workspace = true
+tonic.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
 

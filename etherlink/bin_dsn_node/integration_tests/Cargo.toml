@@ -30,6 +30,7 @@ jsonrpsee-http-client.workspace = true
 jsonrpsee-core.workspace = true
 dsn-sequencer.workspace = true
 dsn-types.workspace = true
+dsn-key-holder.workspace = true
 
 [[bin]]
 name = "jsonrpc-mock"
