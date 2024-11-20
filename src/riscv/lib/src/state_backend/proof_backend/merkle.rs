@@ -132,7 +132,7 @@ impl RootHashable for MerkleTree {
 }
 
 /// Type of access associated with leaves in a [`MerkleTree`].
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum AccessInfo {
     NoAccess,
     Write,

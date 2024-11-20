@@ -15,13 +15,17 @@
 //! [`Merkleisable`]: merkle::Merkleisable
 
 use super::{
-    EnrichedValue, EnrichedValueLinked, ManagerBase, ManagerRead, ManagerReadWrite,
-    ManagerSerialise, ManagerWrite,
+    owned_backend::Owned, EnrichedValue, EnrichedValueLinked, ManagerBase, ManagerDeserialise,
+    ManagerRead, ManagerReadWrite, ManagerSerialise, ManagerWrite,
 };
+use crate::storage::binary;
 use merkle::AccessInfo;
+use serde::ser::SerializeTuple;
 use std::{
     cell::{Cell, RefCell},
     collections::{BTreeMap, BTreeSet},
+    fmt,
+    marker::PhantomData,
     mem, slice,
 };
 
@@ -224,14 +228,54 @@ impl<M: ManagerSerialise> ManagerSerialise for ProofGen<M> {
         region: &Self::Region<E, LEN>,
         serializer: S,
     ) -> Result<S::Ok, S::Error> {
-        M::serialise_region(&region.source, serializer)
+        /// Wrapper for `M`-managed regions, for which [`serde::Serialize`] can be implemented.
+        struct N<'a, M: ManagerSerialise, E: 'static + serde::Serialize, const LEN: usize>(
+            &'a M::Region<E, LEN>,
+        );
+
+        impl<'a, M: ManagerSerialise, E: serde::Serialize, const LEN: usize> serde::Serialize
+            for N<'a, M, E, LEN>
+        {
+            fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+            where
+                S: serde::Serializer,
+            {
+                M::serialise_region(self.0, serializer)
+            }
+        }
+
+        let source = N::<M, E, LEN>(&region.source);
+
+        let mut tuple = serializer.serialize_tuple(3)?;
+        tuple.serialize_element(&source)?;
+        tuple.serialize_element(&region.writes)?;
+        tuple.serialize_element(&region.access)?;
+        tuple.end()
     }
 
     fn serialise_dyn_region<const LEN: usize, S: serde::Serializer>(
         region: &Self::DynRegion<LEN>,
         serializer: S,
     ) -> Result<S::Ok, S::Error> {
-        M::serialise_dyn_region(&region.source, serializer)
+        /// Wrapper for `M`-managed dynamic regions, for which [`serde::Serialize`] can be implemented.
+        struct N<'a, M: ManagerSerialise, const LEN: usize>(&'a M::DynRegion<LEN>);
+
+        impl<'a, M: ManagerSerialise, const LEN: usize> serde::Serialize for N<'a, M, LEN> {
+            fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+            where
+                S: serde::Serializer,
+            {
+                M::serialise_dyn_region(self.0, serializer)
+            }
+        }
+
+        let source = N::<M, LEN>(&region.source);
+
+        let mut tuple = serializer.serialize_tuple(3)?;
+        tuple.serialize_element(&source)?;
+        tuple.serialize_element(&region.reads)?;
+        tuple.serialize_element(&region.writes)?;
+        tuple.end()
     }
 
     fn serialise_enriched_cell<V, S>(
@@ -242,6 +286,126 @@ impl<M: ManagerSerialise> ManagerSerialise for ProofGen<M> {
         V: EnrichedValue,
         V::E: serde::Serialize,
         S: serde::Serializer,
+    {
+        // TODO: RV-325 Support for `EnrichedCell` in the proof-generating backend
+        todo!()
+    }
+}
+
+impl ManagerDeserialise for ProofGen<Owned> {
+    fn deserialise_region<
+        'de,
+        E: serde::Deserialize<'de> + 'static,
+        const LEN: usize,
+        D: serde::Deserializer<'de>,
+    >(
+        deserializer: D,
+    ) -> Result<Self::Region<E, LEN>, D::Error> {
+        /// Wrapper for owned regions, for which [`serde::Deserialize`] can be implemented.
+        struct N<E: 'static, const LEN: usize>(<Owned as ManagerBase>::Region<E, LEN>);
+
+        impl<'de, E: serde::Deserialize<'de> + 'static, const LEN: usize> serde::Deserialize<'de>
+            for N<E, LEN>
+        {
+            fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+            where
+                D: serde::Deserializer<'de>,
+            {
+                Ok(N(Owned::deserialise_region(deserializer)?))
+            }
+        }
+
+        struct ProofRegionVisitor<E: 'static, const LEN: usize>(PhantomData<E>);
+
+        impl<'de, E: serde::Deserialize<'de> + 'static, const LEN: usize> serde::de::Visitor<'de>
+            for ProofRegionVisitor<E, LEN>
+        {
+            type Value = ProofRegion<E, LEN, Owned>;
+
+            fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+                write!(formatter, "{}", std::any::type_name::<Self::Value>())
+            }
+
+            fn visit_seq<A>(self, mut seq: A) -> Result<Self::Value, A::Error>
+            where
+                A: serde::de::SeqAccess<'de>,
+            {
+                let region = seq
+                    .next_element::<N<E, LEN>>()?
+                    .ok_or_else(|| serde::de::Error::invalid_length(0, &self))?;
+                let writes = seq
+                    .next_element()?
+                    .ok_or_else(|| serde::de::Error::invalid_length(1, &self))?;
+                let access = seq
+                    .next_element()?
+                    .ok_or_else(|| serde::de::Error::invalid_length(2, &self))?;
+
+                Ok(ProofRegion {
+                    source: region.0,
+                    writes,
+                    access,
+                })
+            }
+        }
+
+        deserializer.deserialize_tuple(3, ProofRegionVisitor(PhantomData))
+    }
+
+    fn deserialise_dyn_region<'de, const LEN: usize, D: serde::Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Self::DynRegion<LEN>, D::Error> {
+        /// Wrapper for owned dynamic regions, for which [`serde::Deserialize`] can be implemented.
+        struct N<const LEN: usize>(<Owned as ManagerBase>::DynRegion<LEN>);
+
+        impl<'de, const LEN: usize> serde::Deserialize<'de> for N<LEN> {
+            fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+            where
+                D: serde::Deserializer<'de>,
+            {
+                Ok(N(Owned::deserialise_dyn_region(deserializer)?))
+            }
+        }
+
+        struct ProofDynRegionVisitor<const LEN: usize>();
+
+        impl<'de, const LEN: usize> serde::de::Visitor<'de> for ProofDynRegionVisitor<LEN> {
+            type Value = ProofDynRegion<LEN, Owned>;
+
+            fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+                write!(formatter, "{}", std::any::type_name::<Self::Value>())
+            }
+
+            fn visit_seq<A>(self, mut seq: A) -> Result<Self::Value, A::Error>
+            where
+                A: serde::de::SeqAccess<'de>,
+            {
+                let dyn_region = seq
+                    .next_element::<N<LEN>>()?
+                    .ok_or_else(|| serde::de::Error::invalid_length(0, &self))?;
+                let reads = seq
+                    .next_element()?
+                    .ok_or_else(|| serde::de::Error::invalid_length(1, &self))?;
+                let writes = seq
+                    .next_element()?
+                    .ok_or_else(|| serde::de::Error::invalid_length(2, &self))?;
+
+                Ok(ProofDynRegion {
+                    source: dyn_region.0,
+                    reads,
+                    writes,
+                })
+            }
+        }
+
+        deserializer.deserialize_tuple(3, ProofDynRegionVisitor())
+    }
+
+    fn deserialise_enriched_cell<'de, V, D: serde::Deserializer<'de>>(
+        _deserializer: D,
+    ) -> Result<Self::EnrichedCell<V>, D::Error>
+    where
+        V: EnrichedValueLinked<Self>,
+        V::E: serde::Deserialize<'de>,
     {
         // TODO: RV-325 Support for `EnrichedCell` in the proof-generating backend
         todo!()
@@ -290,6 +454,33 @@ impl<M: ManagerBase, E: 'static, const LEN: usize> ProofRegion<E, LEN, M> {
     }
 }
 
+impl<'a, M: ManagerSerialise, E: 'static + serde::Serialize, const LEN: usize>
+    ProofRegion<E, LEN, M>
+{
+    /// Serialise the wrapped region only, discarding the additional data
+    /// of the proof-generating region.
+    pub fn serialise_wrapped_region(&self) -> bincode::Result<Vec<u8>> {
+        /// Wrapper for `M`-managed regions, for which [`serde::Serialize`] can be implemented.
+        struct N<'a, M: ManagerSerialise, E: 'static + serde::Serialize, const LEN: usize>(
+            &'a M::Region<E, LEN>,
+        );
+
+        impl<'a, M: ManagerSerialise, E: serde::Serialize, const LEN: usize> serde::Serialize
+            for N<'a, M, E, LEN>
+        {
+            fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+            where
+                S: serde::Serializer,
+            {
+                M::serialise_region(self.0, serializer)
+            }
+        }
+
+        let source = N::<M, E, LEN>(&self.source);
+        binary::serialise(&source)
+    }
+}
+
 /// Proof dynamic region which wraps a dynamic region managed by another manager.
 ///
 /// When Merkleising a [`ManagerBase::DynRegion`], its data can be split into multiple leaves.
@@ -331,7 +522,7 @@ pub struct ProofEnrichedCell<V: EnrichedValue, M: ManagerBase> {
 }
 
 /// A record of accessed addresses in a dynamic region
-#[derive(Default)]
+#[derive(Default, serde::Serialize, serde::Deserialize)]
 pub struct DynAccess(BTreeSet<usize>);
 
 impl DynAccess {
@@ -350,12 +541,15 @@ impl DynAccess {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::state_backend::{
-        hash::RootHashable,
-        owned_backend::Owned,
-        proof_backend::merkle::Merkleisable,
-        region::{DynCells, MERKLE_LEAF_SIZE},
-        Cells,
+    use crate::{
+        state_backend::{
+            hash::RootHashable,
+            owned_backend::Owned,
+            proof_backend::merkle::Merkleisable,
+            region::{DynCells, MERKLE_LEAF_SIZE},
+            Cells,
+        },
+        storage::binary,
     };
     use proptest::{array, prop_assert_eq, proptest};
     use std::collections::VecDeque;
@@ -447,6 +641,16 @@ mod tests {
                 },
                 _ => panic!("Expected Merkle tree to contain a single written leaf"),
             }
+
+            // Check correct serialisation and deserialisation
+            let bytes = binary::serialise(&cells).unwrap();
+            let cells_after: Cells<u64, CELLS_SIZE, ProofGen<Owned>> =
+                binary::deserialise(&bytes).unwrap();
+
+            let bytes_after = binary::serialise(&cells_after).unwrap();
+            prop_assert_eq!(bytes, bytes_after);
+
+            prop_assert_eq!(cells.read_all(), cells_after.read_all())
         });
     }
 
@@ -593,6 +797,18 @@ mod tests {
                         leaf += 1;
                     }
                 }
+            }
+
+            // Check correct serialisation and deserialisation
+            let bytes = binary::serialise(&cells).unwrap();
+            let cells_after: DynCells<DYN_REGION_SIZE, Owned> =
+                binary::deserialise(&bytes).unwrap();
+
+            let bytes_after = binary::serialise(&cells_after).unwrap();
+            prop_assert_eq!(bytes, bytes_after);
+
+            for i in 0..DYN_REGION_SIZE {
+                assert_eq!(cells.read::<u8>(i), cells_after.read::<u8>(i));
             }
         });
     }

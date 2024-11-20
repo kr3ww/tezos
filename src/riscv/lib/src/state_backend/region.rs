@@ -5,6 +5,7 @@
 
 use super::{
     hash::{self, Hash, HashError, HashWriter, RootHashable},
+    owned_backend::Owned,
     proof_backend::{
         merkle::{MerkleTree, MerkleWriter, Merkleisable},
         ProofDynRegion, ProofGen,
@@ -419,9 +420,24 @@ where
     }
 }
 
-impl<E: serde::Serialize, const LEN: usize, M: ManagerSerialise> RootHashable for Cells<E, LEN, M> {
+impl<E: serde::Serialize, const LEN: usize> RootHashable for Cells<E, LEN, Owned> {
     fn hash(&self) -> Result<Hash, HashError> {
         Hash::blake2b_hash(self)
+    }
+}
+
+impl<E: serde::Serialize, const LEN: usize> RootHashable for Cells<E, LEN, Ref<'_, Owned>> {
+    fn hash(&self) -> Result<Hash, HashError> {
+        Hash::blake2b_hash(self)
+    }
+}
+
+impl<E: serde::Serialize, const LEN: usize, M: ManagerSerialise> RootHashable
+    for Cells<E, LEN, ProofGen<M>>
+{
+    fn hash(&self) -> Result<Hash, HashError> {
+        let serialised = self.region.serialise_wrapped_region()?;
+        Hash::blake2b_hash_bytes(serialised.as_slice())
     }
 }
 
@@ -439,7 +455,7 @@ impl<E: serde::Serialize, const LEN: usize, M: ManagerSerialise> Merkleisable
     fn to_merkle_tree(&self) -> Result<MerkleTree, HashError> {
         // RV-282: Break down into multiple leaves if the size of the `Cells`
         // is too large for a proof.
-        let serialised = binary::serialise(&self)?;
+        let serialised = self.region.serialise_wrapped_region()?;
         MerkleTree::make_merkle_leaf(serialised, self.region.get_access_info())
     }
 }
