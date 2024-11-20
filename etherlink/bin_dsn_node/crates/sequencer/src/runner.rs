@@ -2,37 +2,52 @@
 //
 // SPDX-License-Identifier: MITxw
 
-use std::ops::Mul;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::str::FromStr;
 use std::sync::Arc;
+use std::{collections::HashMap, ops::Mul};
 
 use blstrs::{G1Affine, G2Affine};
-use dsn_core::types::{Preblock, Proposal};
-use dsn_types::attested_blueprint::AttestedBlueprint;
+use dsn_core::network::http2_grpc::create_fn_instance;
+use dsn_core::network::NetworkClient;
+use dsn_core::{
+    network::http2_grpc::GRPCPeer,
+    types::{Preblock, Proposal},
+};
+use dsn_types::{attested_blueprint::AttestedBlueprint, topic::Topic};
 use ethers::utils::hex;
 use group::prime::PrimeCurveAffine;
-use libsecp256k1::SecretKey;
 use sha3::{Digest, Keccak256};
 use tezos_ethereum::{rlp_helpers::FromRlpBytes, tx_common::EthereumTransactionCommon};
 use threshold_encryption::{
-    decryption_share::DSH,
-    encrypted_payload::EncryptedPayload,
-    key_shares::{PublicKeyShare, SecretKeyShare},
+    decryption_share::DSH, encrypted_payload::EncryptedPayload, key_shares::PublicKeyShare,
 };
 use tokio::sync::Mutex;
 use tokio::{
     sync::{broadcast, mpsc},
     time::Instant,
 };
+use tonic::transport::Endpoint;
 use tracing::{error, info, warn};
 
 use crate::{
-    config::SequencerConfig, error::SequencerError, mock_keyholder_network::MockKeyholder,
-    sequencer_blueprint::SequencerBlueprint,
+    config::SequencerConfig, error::SequencerError, sequencer_blueprint::SequencerBlueprint,
 };
 
 use tokio::time::Duration;
 
-use futures::future::join_all;
+pub const PRIVATE_KEY_SHARES: [&'static str; 10] = [
+    "0x201b17d27b5d42d7fe024ff2cd5c63d2186eb65e225f5b6abd95745d92e0a996",
+    "0x33997afaed9dcef1d218ff2091d3f4e9ba8e7de68faf9e939bfc0d63c6f06ed1",
+    "0x5adf82d903586665c8755177ae13fe4ba3ac5174baa22c7bbc5167bc1ec19dd0",
+    "0x3aae8dbed2f46b339721eab677994a0022eee155d6e481dbb05212acae9757a4",
+    "0x5fa348a4c61439eb5a9d1eab5724521a2ef825dd1820d36a09ba9d798ab4bd60",
+    "0x6e7f11dcf31f348cc8f19114a231e0a216eecf57b2049ddf5a479768c75cf015",
+    "0x0c0347b9707cbd179829e5b0ae3ebfa029f98e12d83d5df433b58fc078d310d4",
+    "0x38ba3e85d16cad6417fe4855edad412cb277fe64be73a45e27c115c3b35a40b1",
+    "0x2577ad4102b8ea29cb3f84baac58574aabd32c97985691d6c826b8b98b35a0bc",
+    "0x5ed840e36e03cff8ce6beead53007c0d0cad10fe99905b14a6a307e614a85208",
+];
 
 pub async fn verify_attested_blueprint(
     attested_blueprint: &AttestedBlueprint,
@@ -97,6 +112,7 @@ pub struct SequencerRunner {
     tx_blueprints: broadcast::Sender<Preblock>,
     rx_shutdown: broadcast::Receiver<()>,
     _config: SequencerConfig,
+    grpc_peer: Option<GRPCPeer>,
 }
 
 impl SequencerRunner {
@@ -111,24 +127,66 @@ impl SequencerRunner {
             tx_blueprints,
             rx_shutdown,
             _config,
+            grpc_peer: None,
         }
     }
 
     async fn run_inner(&mut self) -> Result<(), SequencerError> {
         info!("Starting threshold encryption protocol");
-        let private_key_shares = vec![
-            "0x201b17d27b5d42d7fe024ff2cd5c63d2186eb65e225f5b6abd95745d92e0a996",
-            "0x33997afaed9dcef1d218ff2091d3f4e9ba8e7de68faf9e939bfc0d63c6f06ed1",
-            "0x5adf82d903586665c8755177ae13fe4ba3ac5174baa22c7bbc5167bc1ec19dd0",
-            "0x3aae8dbed2f46b339721eab677994a0022eee155d6e481dbb05212acae9757a4",
-            "0x5fa348a4c61439eb5a9d1eab5724521a2ef825dd1820d36a09ba9d798ab4bd60",
-            "0x6e7f11dcf31f348cc8f19114a231e0a216eecf57b2049ddf5a479768c75cf015",
-            "0x0c0347b9707cbd179829e5b0ae3ebfa029f98e12d83d5df433b58fc078d310d4",
-            "0x38ba3e85d16cad6417fe4855edad412cb277fe64be73a45e27c115c3b35a40b1",
-            "0x2577ad4102b8ea29cb3f84baac58574aabd32c97985691d6c826b8b98b35a0bc",
-            "0x5ed840e36e03cff8ce6beead53007c0d0cad10fe99905b14a6a307e614a85208",
-        ];
 
+        loop {
+            tokio::select! {
+                Some(proposal) = self.rx_proposal.recv() => {
+                    // debug!("Received proposal {proposal:?}");
+
+                    let now = Instant::now();
+                    let time_for_crypto  = Arc::new(Mutex::new(Duration::from_millis(0)));
+                    let output_proposal:Proposal = if proposal.current_blueprint_number == 1 || proposal.transactions.is_empty() {
+                        proposal
+                    }
+
+
+                    else {
+
+                    let attested_blueprint_dsh_list = self.get_decryption_share(&proposal).await;
+
+                        let attested_blueprint:Vec<AttestedBlueprint> = attested_blueprint_dsh_list.iter().map(|e| e.clone().0).collect();
+
+                        let dshs :Vec<Vec<DSH>> = attested_blueprint_dsh_list.iter().map(|e| e.clone().1).collect();
+
+                        let sequencer_blueprint = SequencerBlueprint::new(&proposal, attested_blueprint, dshs).unwrap();
+
+                         sequencer_blueprint.get_output_proposal(&proposal)
+
+                };
+                let time_elapsed = Instant::now() - now;
+
+                println!("Time elapsed: {:?}", time_elapsed);
+                println!("Time spent for crypto: {:?}", *time_for_crypto);
+
+                let duration = Duration::checked_sub (Duration::from_millis(150),time_elapsed).unwrap_or_default()+*time_for_crypto.lock().await;
+                tokio::time::sleep(duration).await;
+                // tokio::time::sleep( Duration::checked_sub  (Duration::from_millis(150),time_elapsed).unwrap_or_default()+*time_for_crypto.lock().await).await;
+                let time_elapsed = Instant::now() - now;
+
+                println!("Time elapsed in run_inner: {:?}", time_elapsed);
+
+                if self.tx_blueprints.send(Preblock(output_proposal)).is_err() {
+                    warn!("Cannot broadcast blueprint: is the sequencer shutting down?")
+                };
+
+                },
+                _ = self.rx_shutdown.recv() => {
+                    return Ok(())
+                }
+            }
+        }
+    }
+
+    pub async fn get_decryption_share(
+        &mut self,
+        proposal: &Proposal,
+    ) -> Vec<(AttestedBlueprint, Vec<(u8, G1Affine)>)> {
         let public_key_shares: Vec<[u8; 48]> = vec![
             [
                 175, 53, 165, 33, 169, 131, 153, 181, 110, 33, 175, 231, 86, 122, 244, 3, 76, 243,
@@ -182,116 +240,83 @@ impl SequencerRunner {
             ],
         ];
 
-        let mock_key_holder_list: Vec<MockKeyholder> = (1..6)
-            .map(|authority| {
-                let share = blstrs::Scalar::from_bytes_be(
-                    &hex::decode(private_key_shares[authority])
-                        .unwrap()
-                        .try_into()
-                        .unwrap(),
-                )
-                .unwrap();
+        if let Some(peer) = &mut self.grpc_peer {
+            peer.broadcast(proposal).await.unwrap();
 
-                MockKeyholder {
-                    network_delay: 0,
-                    secret_key_share: SecretKeyShare::new(authority as u8, share),
-                    signing_key: SecretKey::default(),
-                    authority: authority as u8,
-                }
-            })
-            .collect();
+            let mut attested_blueprints: Vec<(AttestedBlueprint, Vec<(u8, G1Affine)>)> = Vec::new();
 
-        loop {
-            tokio::select! {
-                Some(proposal) = self.rx_proposal.recv() => {
-                    // debug!("Received proposal {proposal:?}");
+            while attested_blueprints.len() < 5 {
+                match peer.recv_bytes(&Topic(0)).await {
+                    Ok((peer_id, slice)) => {
+                        let decryption_share: Option<AttestedBlueprint> =
+                            serde_json::from_slice(&slice).unwrap();
+                        if let Some(attested_blueprint) = decryption_share {
+                            let share_g1 =
+                                G1Affine::from_compressed(&public_key_shares[peer_id as usize])
+                                    .unwrap();
 
-                    let now = Instant::now();
-                    let time_for_crypto  = Arc::new(Mutex::new(Duration::from_millis(0)));
-                    let output_proposal:Proposal = if proposal.current_blueprint_number == 1 || proposal.transactions.is_empty() {
-                        proposal
-                    }
+                            let share = blstrs::Scalar::from_bytes_be(
+                                &hex::decode(PRIVATE_KEY_SHARES[peer_id as usize])
+                                    .unwrap()
+                                    .try_into()
+                                    .unwrap(),
+                            )
+                            .unwrap();
 
+                            let share_g2 = G2Affine::generator().mul(share);
 
-                    else {
+                            let dsh_list = verify_attested_blueprint(
+                                &attested_blueprint,
+                                &proposal,
+                                PublicKeyShare::new(peer_id, share_g1, share_g2.into()),
+                            )
+                            .await;
 
-                    let attested_blueprint_task = mock_key_holder_list.iter().map(|keyholder|
-                        {let time_for_crypto = Arc::clone(&time_for_crypto);
-                            let proposal = proposal.clone();
-                            let private_key_shares = private_key_shares.clone();
-                            let public_key_shares = public_key_shares.clone();
-                            async move {
-
-                        match keyholder.provide_decryption_share(&proposal).await {
-                            None => None,
-                            Some(attested_blueprint) => {
-                                let now = Instant::now();
-                                let share_g1 =  G1Affine::from_compressed(&public_key_shares[keyholder.authority as usize]).unwrap();
-
-                                let share = blstrs::Scalar::from_bytes_be(&hex::decode(private_key_shares[keyholder.authority as usize]).unwrap().try_into().unwrap()).unwrap();
-
-                                let share_g2 =  G2Affine::generator().mul(share);
-
-                                let dsh_list = verify_attested_blueprint(&attested_blueprint, &proposal, PublicKeyShare::new(keyholder.authority, share_g1, share_g2.into()) ).await;
-                                let time_elasped = Instant::now() - now;
-                                *time_for_crypto.lock().await = time_elasped;
-
-                            println!("Time spent for crypto individual: {:?}", time_elasped);
-                                Some ((attested_blueprint, dsh_list))
-                            }
-                    }
+                            attested_blueprints.push((attested_blueprint, dsh_list));
+                        } else {
+                            return vec![];
                         }
-
-
-
-
-                    });
-
-                    let attested_blueprint_dsh_list: Vec<Option<(AttestedBlueprint, Vec<DSH>)>> = join_all(attested_blueprint_task).await;
-
-
-
-
-                   let proposal= if attested_blueprint_dsh_list.clone().iter().any(|x| x.is_none()) {
-                        proposal
-                    } else {
-                        let attested_blueprint:Vec<AttestedBlueprint> = attested_blueprint_dsh_list.iter().map(|e| e.clone().unwrap().0).collect();
-
-                        let dshs :Vec<Vec<DSH>> = attested_blueprint_dsh_list.iter().map(|e| e.clone().unwrap().1).collect();
-
-                        let sequencer_blueprint = SequencerBlueprint::new(&proposal, attested_blueprint, dshs).unwrap();
-
-                         sequencer_blueprint.get_output_proposal(&proposal)
-                    };
-
-                    proposal
-
-                };
-                let time_elapsed = Instant::now() - now;
-
-                println!("Time elapsed: {:?}", time_elapsed);
-                println!("Time spent for crypto: {:?}", *time_for_crypto);
-
-                let duration = Duration::checked_sub (Duration::from_millis(150),time_elapsed).unwrap_or_default()+*time_for_crypto.lock().await;
-                tokio::time::sleep(duration).await;
-                // tokio::time::sleep( Duration::checked_sub  (Duration::from_millis(150),time_elapsed).unwrap_or_default()+*time_for_crypto.lock().await).await;
-                let time_elapsed = Instant::now() - now;
-
-                println!("Time elapsed in run_inner: {:?}", time_elapsed);
-
-                if self.tx_blueprints.send(Preblock(output_proposal)).is_err() {
-                    warn!("Cannot broadcast blueprint: is the sequencer shutting down?")
-                };
-
-                },
-                _ = self.rx_shutdown.recv() => {
-                    return Ok(())
+                    }
+                    Err(e) => {
+                        println!("Error: {}", e);
+                        return vec![];
+                    }
                 }
             }
+
+            attested_blueprints
+        } else {
+            vec![]
         }
     }
 
+    pub async fn initialize_grpc_peer(&mut self) {
+        let mut peers = HashMap::new();
+        for i in 0..8 {
+            // peer 0,1,2,3,4,5,6 are the 7 keyholders and peer 7 would be the sequencer
+            peers.insert(
+                i,
+                Endpoint::from_str(format!("http://localhost:{}", 9200 + i as u16).as_str())
+                    .unwrap(),
+            );
+        }
+
+        let ip = IpAddr::V4(Ipv4Addr::LOCALHOST);
+        let port = 9200 + 7 as u16;
+        let socket_addr = SocketAddr::new(ip, port);
+        let handler = create_fn_instance();
+        let grpc_peer: GRPCPeer = GRPCPeer::new(7_u8, socket_addr, handler, &peers)
+            .await
+            .unwrap();
+
+        let grpc_peer = grpc_peer.subscribe(&Topic(0), 100).await.unwrap();
+
+        self.grpc_peer = Some(grpc_peer);
+    }
+
     pub async fn run(&mut self) -> Result<(), ()> {
+        self.initialize_grpc_peer().await;
+        assert!(!self.grpc_peer.is_none());
         match self.run_inner().await {
             Err(err) => {
                 error!("Protocol runner failed with {}", err);

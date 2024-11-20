@@ -91,6 +91,7 @@ dsn-bundler = { path = "crates/bundler" }
 dsn-core = { path = "crates/core" }
 dsn-rpc = { path = "crates/rpc" }
 dsn-types = {path = "crates/types" }
+dsn-key-holder = {path = "crates/keyholder"}
 tezos_ethereum = {path = "../kernel_evm/ethereum"}
 rayon = "1.7"
 

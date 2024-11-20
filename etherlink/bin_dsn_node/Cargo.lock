@@ -1110,6 +1110,7 @@ dependencies = [
  "chrono",
  "clap",
  "dsn-core",
+ "dsn-key-holder",
  "dsn-sequencer",
  "dsn-types",
  "env_logger",
@@ -1133,7 +1134,20 @@ name = "dsn-key-holder"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "blstrs",
+ "dsn-core",
+ "dsn-types",
+ "ethers",
+ "libsecp256k1",
  "primitive-types",
+ "rlp",
+ "serde",
+ "serde_json",
+ "sha3",
+ "tezos_ethereum",
+ "threshold-encryption",
+ "tokio",
+ "tonic",
 ]
 
 [[package]]
@@ -1145,6 +1159,7 @@ dependencies = [
  "clap",
  "dsn-bundler",
  "dsn-core",
+ "dsn-key-holder",
  "dsn-sequencer",
  "ethers",
  "futures",
@@ -1203,6 +1218,7 @@ dependencies = [
  "libsecp256k1",
  "rlp",
  "serde",
+ "serde_json",
  "sha3",
  "tezos_ethereum",
  "thiserror",
