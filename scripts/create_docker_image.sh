@@ -12,7 +12,11 @@ cd "$src_dir"
 # defaults
 image_name="tezos-"
 image_version="latest"
-# shellcheck disable=SC2154
+# BUG ARCH is unset, so arch is always amd46 ;
+# TODO if uname -m = arm64 then arm64 else amd64
+# modified here https://gitlab.com/tezos/tezos/-/commit/6d586be487e309f8dfcbe012b5778d060c8784ab#70c8549d356f00d89b60c441efdea55e5ecc91fe
+# https://gitlab.com/tezos/tezos/-/merge_requests/13627
+# cf. scripts/pkg-common/install-opam.sh l.298 sq
 arch=${ARCH:-amd64}
 # Use the version of the CI images that corresponds to the state of the repo.
 # The image will be fetched from 'ci_image_name' from 'scripts/version.sh'.
