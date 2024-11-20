@@ -28,6 +28,33 @@
 open Rpc_directory_helpers
 module Block = Block_services.Empty
 
+let find_index predicate l =
+  let rec aux acc = function
+    | [] -> None
+    | x :: _ when predicate x -> Some acc
+    | _ :: xs -> aux (acc + 1) xs
+  in
+  aux 0 l
+
+(* TODO Make this function really read in rollp node context to retrieve boot sector *)
+let read_boot_sector _node_ctxt _index = "boot_sector"
+
+let kind_of_index node_ctxt _i =
+  let open Node_context in
+  match node_ctxt.kind with
+  | Octez_smart_rollup.Kind.Product_wasm ->
+      Protocol.Alpha_context.Sc_rollup.Kind.Wasm_2_0_0
+  | kind -> Sc_rollup_proto_types.Kind.of_octez kind
+
+let convert_kind kind =
+  match kind with
+  | Octez_smart_rollup.Kind.Example_arith ->
+      Protocol.Sc_rollups.Kind.Example_arith
+  | Octez_smart_rollup.Kind.Wasm_2_0_0 -> Protocol.Sc_rollups.Kind.Wasm_2_0_0
+  | Octez_smart_rollup.Kind.Riscv -> Protocol.Sc_rollups.Kind.Riscv
+  | Octez_smart_rollup.Kind.Product_wasm ->
+      Protocol.Sc_rollups.Kind.Product_wasm
+
 let simulate_operation = RPC.Scripts.S.simulate_operation
 
 let constants = Protocol.Constants_services.S.all
@@ -102,9 +129,49 @@ let proxy_service1 service (node_ctxt, chain, block) arg query input =
   | Error err -> Tezos_rpc.Answer.fail err
   | Ok result -> Tezos_rpc.Answer.return result
 
+let apply_f_for_sub_rollup service f (node_ctxt, chain, block) rollup () () =
+  let open Lwt_syntax in
+  match
+    find_index
+      (Protocol.Alpha_context.Sc_rollup.Address.equal rollup)
+      node_ctxt.Node_context.config.sub_rollups
+  with
+  | None -> proxy_service1 service (node_ctxt, chain, block) rollup () ()
+  | Some index ->
+      let* result = f (node_ctxt, chain, block, rollup) index in
+      Tezos_rpc.Answer.return result
+
+let generate_genesis_info (node_ctxt, _, _, _) index =
+  let open Lwt_syntax in
+  let open Protocol.Alpha_context in
+  let open Node_context in
+  let boot_sector = read_boot_sector node_ctxt index in
+  let kind = kind_of_index node_ctxt index in
+  let* genesis_hash = Sc_rollup.genesis_state_hash_of kind ~boot_sector in
+  let genesis_level = Raw_level.of_int32_exn node_ctxt.genesis_info.level in
+  let genesis_commitment =
+    Sc_rollup.Commitment.genesis_commitment
+      ~genesis_state_hash:genesis_hash
+      ~origination_level:genesis_level
+  in
+  let genesis_commitment_hash =
+    Sc_rollup.Commitment.hash_uncarbonated genesis_commitment
+  in
+  return
+    Sc_rollup.Commitment.
+      {level = genesis_level; commitment_hash = genesis_commitment_hash}
+
+let fake_last_cemented prefix index =
+  let open Lwt_syntax in
+  let open Protocol.Alpha_context.Sc_rollup.Commitment in
+  let* genesis_info = generate_genesis_info prefix index in
+  return (genesis_info.commitment_hash, genesis_info.level)
+
 let () =
   Fake_directory.gen_register0 constants (proxy_service0 constants) ;
-  Fake_directory.gen_register1 genesis_info (proxy_service1 genesis_info) ;
+  Fake_directory.gen_register1
+    genesis_info
+    (apply_f_for_sub_rollup genesis_info generate_genesis_info) ;
   Fake_directory.gen_register0
     sc_rollups_inbox
     (proxy_service0 sc_rollups_inbox) ;
@@ -112,8 +179,13 @@ let () =
   Fake_directory.gen_register1 manager_key (proxy_service1 manager_key) ;
   Fake_directory.gen_register1
     last_cemented_commitment_hash_with_level
-    (proxy_service1 last_cemented_commitment_hash_with_level) ;
-  Fake_directory.gen_register1 kind (proxy_service1 kind) ;
+    (apply_f_for_sub_rollup
+       last_cemented_commitment_hash_with_level
+       fake_last_cemented) ;
+  Fake_directory.gen_register1
+    kind
+    (apply_f_for_sub_rollup kind (fun (node_ctxt, _, _, _) index ->
+         Lwt.return (kind_of_index node_ctxt index))) ;
   Fake_directory.gen_register1
     last_whitelist_update
     (proxy_service1 last_whitelist_update) ;
