@@ -3643,25 +3643,6 @@ let _irmin_generic_key_tests =
       ]
     ~preprocess:(pps Base.ppx_irmin_internal)
 
-let _brassaia_generic_key_tests =
-  tezt
-    ["test"; "test_store_offset"; "test_inlined_contents"]
-    ~path:"brassaia/test/brassaia/generic-key"
-    ~opam:"tezos_internal_brassaia_tests"
-    ~synopsis:"Tezos internal brassaia tests"
-    ~deps:
-      [
-        Base.octez_base |> open_ ~m:"TzPervasives";
-        Base.octez_base_unix;
-        Base.brassaia_test_helpers;
-        Base.brassaia_mem;
-        vector;
-        Base.octez_stdlib_unix |> open_;
-        Base.octez_test_helpers |> open_;
-        tezt_lib |> open_ |> open_ ~m:"Base";
-      ]
-    ~preprocess:(pps Base.ppx_brassaia_internal)
-
 let _irmin_tests =
   tezt
     ["test"; "test_lru"; "test_hash"; "test_tree"; "test_conf"]
@@ -3680,25 +3661,6 @@ let _irmin_tests =
         tezt_lib |> open_ |> open_ ~m:"Base";
       ]
     ~preprocess:(pps Base.ppx_irmin_internal)
-
-let _brassaia_tests =
-  tezt
-    ["test"; "test_lru"; "test_hash"; "test_tree"; "test_conf"]
-    ~path:"brassaia/test/brassaia"
-    ~opam:"tezos_internal_brassaia_tests"
-    ~synopsis:"Tezos internal brassaia tests"
-    ~deps:
-      [
-        Base.octez_base |> open_ ~m:"TzPervasives";
-        Base.octez_base_unix;
-        Base.brassaia_test_helpers |> open_;
-        Base.brassaia_mem;
-        alcotezt;
-        Base.octez_stdlib_unix |> open_;
-        Base.octez_test_helpers |> open_;
-        tezt_lib |> open_ |> open_ ~m:"Base";
-      ]
-    ~preprocess:(pps Base.ppx_brassaia_internal)
 
 let _irmin_mem_tests =
   tezt
@@ -8537,7 +8499,7 @@ let _octez_scoru_wasm_debugger =
 let _octez_scoru_wasm_regressions =
   tezt
     ["tezos_scoru_wasm_regressions"]
-    ~path:"src/lib_scoru_wasm/regressions"
+    ~path:"src/lib_scoru_wasm_regressions"
     ~opam:"tezos-scoru-wasm-regressions"
     ~synopsis:"WASM PVM regressions"
     ~deps:
