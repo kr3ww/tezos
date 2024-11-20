@@ -31,7 +31,7 @@ pub struct PublicKeyShare {
 }
 
 /// Secret key share, used for partial decryption
-#[derive(Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Eq, PartialEq, Serialize, Deserialize, Clone, Copy)]
 pub struct SecretKeyShare {
     /// Key holder ID as per DKG/SSS instantiation
     pub authority: u8,
@@ -84,11 +84,11 @@ impl Zeroize for SecretKeyShare {
     }
 }
 
-impl Drop for SecretKeyShare {
-    fn drop(&mut self) {
-        self.zeroize();
-    }
-}
+// impl Drop for SecretKeyShare {
+//     fn drop(&mut self) {
+//         self.zeroize();
+//     }
+// }
 
 impl AsRef<Scalar> for SecretKeyShare {
     fn as_ref(&self) -> &Scalar {

@@ -459,42 +459,39 @@ impl NetworkClient for GRPCPeer {
     }
 }
 
+pub fn create_fn_instance(
+) -> impl Fn(&Request<pub_sub::Request>) -> Pin<Box<dyn Future<Output = Vec<u8>> + Send + 'static>>
+       + Send
+       + Sync
+       + 'static {
+    // Define the closure, capturing the `pending_queries` and `id` by reference
+    let closure = move |_req: &Request<pub_sub::Request>| -> Pin<Box<dyn Future<Output = Vec<u8>> + Send + 'static>> {
+
+        // Create the future inside the async block
+        let future = async move {
+            let response_data: Vec<u8> = Vec::new();
+            response_data
+        };
+
+        // Box and pin the future
+        Box::pin(future)
+    };
+
+    closure
+}
+
 #[cfg(test)]
 mod tests {
     use crate::network::NetworkClient;
     use futures::future::join_all;
     use itertools::Itertools;
     use serde::{Deserialize, Serialize};
-    use std::future::Future;
     use tonic::transport::Endpoint;
-    use tonic::Request;
 
-    use super::{pub_sub, GRPCPeer};
+    use super::{create_fn_instance, GRPCPeer};
     use crate::network::{HasTopic, NetworkError, Topic};
     use std::net::{IpAddr, Ipv4Addr};
-    use std::pin::Pin;
     use std::{collections::HashMap, net::SocketAddr, str::FromStr};
-
-    fn create_fn_instance(
-    ) -> impl Fn(&Request<pub_sub::Request>) -> Pin<Box<dyn Future<Output = Vec<u8>> + Send + 'static>>
-           + Send
-           + Sync
-           + 'static {
-        // Define the closure, capturing the `pending_queries` and `id` by reference
-        let closure = move |_req: &Request<pub_sub::Request>| -> Pin<Box<dyn Future<Output = Vec<u8>> + Send + 'static>> {
-
-            // Create the future inside the async block
-            let future = async move {
-                let response_data: Vec<u8> = Vec::new();
-                response_data
-            };
-
-            // Box and pin the future
-            Box::pin(future)
-        };
-
-        closure
-    }
 
     pub async fn create_network(size: u8) -> Vec<GRPCPeer> {
         let mut peers = HashMap::new();
