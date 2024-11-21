@@ -79,7 +79,8 @@ export COVERAGE_OUTPUT=_coverage_output
 # See also the description of this variable in 'ci/bin/main.ml'.
 # BUG GCP_REGISTRY has value ""  when called from Makefile, is unset when calling from scripts/docker_image.sh
 echo "before: GCP_REGISTRY=$GCP_REGISTRY"
-export GCP_REGISTRY="${GCP_REGISTRY:-us-central1-docker.pkg.dev/nl-gitlab-runner/protected-registry}"
+# shellcheck disable=SC2086
+export GCP_REGISTRY=${GCP_REGISTRY:-us-central1-docker.pkg.dev/nl-gitlab-runner/protected-registry}
 
 echo "after: GCP_REGISTRY=$GCP_REGISTRY"
 # Unprotected GCP Artifact Registry
