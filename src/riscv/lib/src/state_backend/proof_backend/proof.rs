@@ -20,8 +20,12 @@ use super::{
     merkle::{CompressedAccessInfo, CompressedMerkleTree},
     tree::{ModifyResult, Tree},
 };
-use crate::{state_backend::hash::Hash, storage::DIGEST_SIZE};
+use crate::{
+    state_backend::{hash::Hash, proof_backend::tree::impl_modify_map_collect},
+    storage::DIGEST_SIZE,
+};
 use itertools::Itertools;
+use std::convert::Infallible;
 
 /// Structure of a proof transitioning from state A to state B.
 ///
@@ -86,17 +90,29 @@ pub enum MerkleProofLeaf {
 
 impl From<CompressedMerkleTree> for MerkleProof {
     fn from(value: CompressedMerkleTree) -> Self {
-        // TODO: RV-290 iterative implementation to avoid overflowing the stack
-        use CompressedAccessInfo::*;
-        match value {
-            CompressedMerkleTree::Leaf(hash, access_info) => match access_info {
-                NoAccess | Write => MerkleProof::Leaf(MerkleProofLeaf::Blind(hash)),
-                Read(data) | ReadWrite(data) => MerkleProof::Leaf(MerkleProofLeaf::Read(data)),
+        // Explicitly stating error type to enforce the infallible error type
+        let res: Result<_, Infallible> = impl_modify_map_collect(
+            value,
+            &mut |subtree| match subtree {
+                CompressedMerkleTree::Leaf(hash, access) => {
+                    Ok(ModifyResult::LeafStop((hash, access)))
+                }
+                CompressedMerkleTree::Node(_, children) => {
+                    Ok(ModifyResult::NodeContinue((), children))
+                }
             },
-            CompressedMerkleTree::Node(_, vec) => {
-                MerkleProof::Node(vec.into_iter().map(MerkleProof::from).collect())
-            }
-        }
+            &mut |(hash, access)| {
+                use CompressedAccessInfo::*;
+                Ok(match access {
+                    NoAccess | Write => MerkleProofLeaf::Blind(hash),
+                    Read(data) | ReadWrite(data) => MerkleProofLeaf::Read(data),
+                })
+            },
+            &mut |(), children| Ok(MerkleProof::Node(children)),
+        );
+
+        // No panic: error type is infallible
+        res.unwrap()
     }
 }
 
@@ -284,7 +300,7 @@ fn deserialise_merkle_proof_tags(
                 Tree::Leaf(size) => Ok(ModifyResult::LeafStop((size, leaf_tag))),
             },
             Tag::Node => match subtree {
-                Tree::Node(children) => Ok(ModifyResult::NodeContinue(children)),
+                Tree::Node(children) => Ok(ModifyResult::NodeContinue((), children)),
                 Tree::Leaf(_) => Err(DeserialiseError::ExpectedLeaf),
             },
         }

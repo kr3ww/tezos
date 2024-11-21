@@ -7,8 +7,11 @@
 // TODO: RV-271 Allow unused code until functionality is exposed to the OCaml bindings.
 #![allow(dead_code)]
 
-use crate::state_backend::hash::{Hash, HashError, RootHashable, DIGEST_SIZE};
-use itertools::Itertools;
+use super::tree::TreeLeafMaker;
+use crate::state_backend::{
+    hash::{Hash, HashError, RootHashable, DIGEST_SIZE},
+    proof_backend::tree::{impl_modify_map_collect, ModifyResult},
+};
 
 /// A variable-width Merkle tree with [`AccessInfo`] metadata for leaves.
 ///
@@ -19,6 +22,18 @@ use itertools::Itertools;
 pub enum MerkleTree {
     Leaf(Hash, AccessInfo, Vec<u8>),
     Node(Hash, Vec<Self>),
+}
+
+impl TreeLeafMaker<(Hash, AccessInfo, Vec<u8>)> for MerkleTree {
+    fn from_leaf_data(data: (Hash, AccessInfo, Vec<u8>)) -> Self {
+        MerkleTree::Leaf(data.0, data.1, data.2)
+    }
+}
+
+impl RootHashable for MerkleTree {
+    fn hash(&self) -> Result<Hash, HashError> {
+        Ok(self.root_hash())
+    }
 }
 
 impl MerkleTree {
@@ -75,20 +90,19 @@ impl MerkleTree {
     /// (subtrees of only [`AccessInfo::NoAccess`] or only [`AccessInfo::Write`])
     /// into a leaf of the corresponding [`AccessInfo`] variant.
     fn compress(self) -> Result<CompressedMerkleTree, HashError> {
-        // TODO: RV-290 Change to non-recursive implentation to avoid stackoverflow.
         use CompressedMerkleTree::Leaf as CompresedLeaf;
         use CompressedMerkleTree::Node as CompresedNode;
 
-        match self {
-            Self::Leaf(hash, access, data) => Ok(CompresedLeaf(hash, access.to_compressed(data))),
-            Self::Node(hash, children) => {
-                // compress each children individually
-                let compact_children: Vec<_> =
-                    children.into_iter().map(Self::compress).try_collect()?;
-
-                // obtain array of hashes and corresponding array of
-                // the compression performed for each child node.
-                // A subtree can either be compressed to a `Read` / `ReadWrite` leaf or not be fully compressed.
+        impl_modify_map_collect(
+            self,
+            &mut |subtree| match subtree {
+                MerkleTree::Leaf(hash, access_info, children) => {
+                    Ok(ModifyResult::LeafStop((hash, access_info, children)))
+                }
+                MerkleTree::Node(hash, children) => Ok(ModifyResult::NodeContinue(hash, children)),
+            },
+            &mut |(hash, access, data)| Ok((hash, access.to_compressed(data))),
+            &mut |hash, compact_children| {
                 let (hashes, compressions) = compact_children
                     .iter()
                     .map(|child| {
@@ -119,14 +133,8 @@ impl MerkleTree {
                 };
 
                 Ok(compressed_tree)
-            }
-        }
-    }
-}
-
-impl RootHashable for MerkleTree {
-    fn hash(&self) -> Result<Hash, HashError> {
-        Ok(self.root_hash())
+            },
+        )
     }
 }
 
@@ -141,7 +149,7 @@ pub enum AccessInfo {
 
 impl AccessInfo {
     /// Convert an access info to a compressed access info, potentially with additional data.
-    pub(super) fn to_compressed(self, data: Vec<u8>) -> CompressedAccessInfo {
+    pub(super) fn to_compressed(&self, data: Vec<u8>) -> CompressedAccessInfo {
         match self {
             Self::NoAccess => CompressedAccessInfo::NoAccess,
             Self::Write => CompressedAccessInfo::Write,
@@ -158,6 +166,25 @@ impl AccessInfo {
 pub(super) enum CompressedMerkleTree {
     Leaf(Hash, CompressedAccessInfo),
     Node(Hash, Vec<Self>),
+}
+
+impl TreeLeafMaker<(Hash, CompressedAccessInfo)> for CompressedMerkleTree {
+    fn from_leaf_data(data: (Hash, CompressedAccessInfo)) -> Self {
+        CompressedMerkleTree::Leaf(data.0, data.1)
+    }
+}
+
+/// Type of access associated with leaves in a [`CompressedMerkleTree`].
+///
+/// If a subtree is made up of only [`AccessInfo::NoAccess`] or of only [`AccessInfo::Read`]
+/// then the subtree can be compressed to a leaf of the corresponding access type.
+/// For the non-blinded variants, it holds the byte data associated with the access.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) enum CompressedAccessInfo {
+    NoAccess,
+    Write,
+    Read(Vec<u8>),
+    ReadWrite(Vec<u8>),
 }
 
 impl CompressedMerkleTree {
@@ -202,19 +229,6 @@ impl CompressedMerkleTree {
         }
         true
     }
-}
-
-/// Type of access associated with leaves in a [`CompressedMerkleTree`].
-///
-/// If a subtree is made up of only [`AccessInfo::NoAccess`] or of only [`AccessInfo::Read`]
-/// then the subtree can be compressed to a leaf of the corresponding access type.
-/// For the non-blinded variants, it holds the byte data associated with the access.
-#[derive(Debug, Clone, PartialEq)]
-pub(super) enum CompressedAccessInfo {
-    NoAccess,
-    Write,
-    Read(Vec<u8>),
-    ReadWrite(Vec<u8>),
 }
 
 // TODO: RV-237 Ensure consistency between `RootHashable` and `Merkleisable`
