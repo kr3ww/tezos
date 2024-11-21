@@ -42,15 +42,25 @@ let configuration_encoding =
   let open Data_encoding in
   let open Configuration in
   conv
-    (fun {machine_type; binaries_path; docker_image; max_run_duration = _; os} ->
-      (machine_type, binaries_path, docker_image, os))
-    (fun (machine_type, binaries_path, docker_image, os) ->
+    (fun {
+           machine_type;
+           binaries_path;
+           docker_image;
+           max_run_duration = _;
+           os;
+           mount_points;
+         } -> (machine_type, binaries_path, docker_image, os, mount_points))
+    (fun (machine_type, binaries_path, docker_image, os, _mount_points) ->
       Configuration.make ~os ~machine_type ~binaries_path ~docker_image ())
-    (obj4
+    (obj5
        (req "machine_type" Data_encoding.string)
        (req "binaries_path" Data_encoding.string)
        (req "docker_image" docker_image_encoding)
-       (req "os" Data_encoding.string))
+       (req "os" Data_encoding.string)
+       (req
+          "mount_points"
+          (Data_encoding.list
+             (Data_encoding.tup2 Data_encoding.string Data_encoding.string))))
 
 let encoding =
   let open Data_encoding in

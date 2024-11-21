@@ -7,10 +7,11 @@
 
 type t = private {
   machine_type : string;
-  docker_image : Env.docker_image;
   max_run_duration : int option;
-  binaries_path : string;
   os : string;
+  docker_image : Env.docker_image;
+  mount_points : (string * string) list;
+  binaries_path : string;
 }
 
 val make :

@@ -45,6 +45,42 @@ module Remote = struct
     in
     unit
 
+  let vm_provision agent configuration =
+    (* Configure docker to allow pulling from registry *)
+    let* () =
+      Agent.host_run_command
+        agent
+        "sh"
+        [
+          "-c";
+          "\"mkdir -p $HOME/.docker && echo '{\"\\\"credsStore\\\"\": \
+           \"\\\"gcr\\\"\"}' > $HOME/.docker/config.json\"";
+        ]
+      |> Process.check
+    in
+    let name = "test-container" in
+    let* docker_image =
+      Env.uri_of_docker_image configuration.Configuration.docker_image
+    in
+    let process =
+      Agent.host_run_command
+        agent
+        "docker"
+        [
+          "run";
+          "-d";
+          "--rm";
+          "--name";
+          name;
+          "--privileged";
+          "--network";
+          "host";
+          docker_image;
+        ]
+    in
+    let* () = Process.check process in
+    unit
+
   let workspace_deploy ~workspace_name ~number_of_vms ~configuration =
     let* () = Terraform.VM.Workspace.select workspace_name in
     let* docker_image =
@@ -104,6 +140,10 @@ module Remote = struct
       |> Lwt.return
     in
     let* agents = names |> Lwt_list.map_p make_agent in
+    (* Pull and start docker containers *)
+    let* () =
+      Lwt_list.iter_p (fun agent -> vm_provision agent configuration) agents
+    in
     Lwt.return agents
 
   let order_agents agents configurations =
