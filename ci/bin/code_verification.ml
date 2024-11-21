@@ -346,13 +346,7 @@ let jobs pipeline_type =
               ]
             ~timeout:(Minutes 10)
             ~name:"trigger"
-            [
-              "echo 'Trigger pipeline!'";
-              "CI_MERGE_REQUEST_IID=${CI_MERGE_REQUEST_IID:-none}";
-              "DATADOG_SITE=datadoghq.eu datadog-ci tag --level pipeline \
-               --tags pipeline_type:$PIPELINE_TYPE --tags \
-               mr_number:$CI_MERGE_REQUEST_IID";
-            ]
+            ["echo 'Trigger pipeline!'"]
         in
         let make_dependencies ~before_merging ~schedule_extended_test:_ =
           before_merging job_start
