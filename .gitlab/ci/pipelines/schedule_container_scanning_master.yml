@@ -28,7 +28,7 @@ container_scanning:
   needs: []
   parallel:
     matrix:
-      - IMAGE: ["datadog/ci:v2.44.0", "debian:bookworm", "hadolint/hadolint:2.12.0-alpine", "nixos/nix:2.22.1"]
+      - IMAGE: ["datadog/ci:v2.44.0", "debian:bookworm", "hadolint/hadolint:2.12.0-alpine", "nixos/nix:2.22.1", "ocaml/opam:debian-12", "ocaml/opam:ubuntu-22.04", "public.ecr.aws/lts/ubuntu:22.04_stable", "public.ecr.aws/lts/ubuntu:24.04_stable", "returntocorp/semgrep-agent:sha-c6cd7cf"]
   variables:
     CS_IMAGE: $IMAGE
     SECURE_LOG_LEVEL: "debug"
