@@ -389,7 +389,7 @@ mod tests {
         /// Generate the serialisation bound for a [`MerkleProof`] leaf.
         fn from_merkle_leaf(leaf: &MerkleProof) -> Self {
             match leaf {
-                MerkleProof::Node(_) => panic!("Expected a merkle proof leaf"),
+                MerkleProof::Node(_) => panic!("Expected a Merkle proof leaf"),
                 MerkleProof::Leaf(MerkleProofLeaf::Blind(hash)) => Self {
                     nodes_count: 1,
                     content_size: hash.as_ref().len() as u64,
