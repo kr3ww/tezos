@@ -14,7 +14,7 @@ type t
       number of opened port from the [base_port]. The promise returned by this
       function is fulfilled when all the vms are deployed. Consequently,
       it can take some times. *)
-val deploy : configurations:Configuration.t list -> t Lwt.t
+val deploy : configurations:Agent_configuration.t list -> t Lwt.t
 
 (** [get_agents t] returns the list of agents deployed. *)
 val agents : t -> Agent.t list

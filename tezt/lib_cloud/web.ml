@@ -51,7 +51,7 @@ let string_vm_command agent =
 
 let agent_jingo_template agent =
   let open Jingoo.Jg_types in
-  let Configuration.
+  let Agent_configuration.
         {machine_type; docker_image; max_run_duration; binaries_path; os} =
     Agent.configuration agent
   in

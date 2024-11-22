@@ -12,7 +12,7 @@ type t
     cloud. *)
 val register :
   ?proxy_files:string list ->
-  ?vms:Configuration.t list ->
+  ?vms:Agent_configuration.t list ->
   __FILE__:string ->
   title:string ->
   tags:string list ->
@@ -22,7 +22,7 @@ val register :
 
 val agents : t -> Agent.t list
 
-val get_configuration : Agent.t -> Configuration.t
+val get_configuration : Agent.t -> Agent_configuration.t
 
 val push_metric :
   t ->

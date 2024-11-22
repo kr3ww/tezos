@@ -13,44 +13,12 @@ type t = {
   point : (string * int) option;
   runner : Runner.t option;
   next_available_port : unit -> int;
-  configuration : Configuration.t;
+  configuration : Agent_configuration.t;
 }
 
 let ssh_id () =
   if Env.mode = `Orchestrator then Env.ssh_private_key_filename ~home:"/root" ()
   else Env.ssh_private_key_filename ()
-
-let docker_image_encoding =
-  let open Data_encoding in
-  union
-    [
-      case
-        ~title:"gcp"
-        Json_only
-        string
-        (function Env.Gcp {alias} -> Some alias | _ -> None)
-        (fun alias -> Gcp {alias});
-      case
-        ~title:"octez_release"
-        Json_only
-        string
-        (function Env.Octez_release {tag} -> Some tag | _ -> None)
-        (fun tag -> Octez_release {tag});
-    ]
-
-let configuration_encoding =
-  let open Data_encoding in
-  let open Configuration in
-  conv
-    (fun {machine_type; binaries_path; docker_image; max_run_duration = _; os} ->
-      (machine_type, binaries_path, docker_image, os))
-    (fun (machine_type, binaries_path, docker_image, os) ->
-      Configuration.make ~os ~machine_type ~binaries_path ~docker_image ())
-    (obj4
-       (req "machine_type" Data_encoding.string)
-       (req "binaries_path" Data_encoding.string)
-       (req "docker_image" docker_image_encoding)
-       (req "os" Data_encoding.string))
 
 let encoding =
   let open Data_encoding in
@@ -90,7 +58,7 @@ let encoding =
           (Data_encoding.option
              (Data_encoding.tup2 Data_encoding.string Data_encoding.int31)))
        (req "next_available_port" Data_encoding.int31)
-       (req "configuration" configuration_encoding))
+       (req "configuration" Agent_configuration.encoding))
 
 let make ?zone ?ssh_id ?point ~configuration ~next_available_port ~name () =
   let ssh_user = "root" in

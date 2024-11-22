@@ -511,7 +511,7 @@ let register ?proxy_files ?vms ~__FILE__ ~title ~tags ?seed f =
         (* We don't want to go here when using the proxy mode. *)
         None
     | None, Some i | Some _, Some i ->
-        let vms = List.init i (fun _ -> Configuration.make ()) in
+        let vms = List.init i (fun _ -> Agent_configuration.make ()) in
         Some vms
     | Some vms, None -> Some vms
   in
@@ -519,7 +519,7 @@ let register ?proxy_files ?vms ~__FILE__ ~title ~tags ?seed f =
   | None ->
       let default_agent =
         Agent.make
-          ~configuration:(Configuration.make ())
+          ~configuration:(Agent_configuration.make ())
           ~next_available_port:
             (let cpt = ref 30_000 in
              fun () ->
@@ -604,7 +604,7 @@ let agents t =
       | [] ->
           let default_agent =
             Agent.make
-              ~configuration:(Configuration.make ())
+              ~configuration:(Agent_configuration.make ())
               ~next_available_port:
                 (let cpt = ref 30_000 in
                  fun () ->

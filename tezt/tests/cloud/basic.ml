@@ -7,7 +7,7 @@
 
 let simple () =
   Cloud.register
-    ~vms:[Configuration.make (); Configuration.make ()]
+    ~vms:[Agent_configuration.make (); Agent_configuration.make ()]
     ~__FILE__
     ~tags:["simple"; "health"; Tag.cloud]
     ~title:"Simple health check to check local configuration"
@@ -37,7 +37,7 @@ let simple () =
 
 let run_vm () =
   Cloud.register
-    ~vms:[Configuration.make ()]
+    ~vms:[Agent_configuration.make ()]
     ~__FILE__
     ~tags:["run"; "vm"; Tag.cloud]
     ~title:"Run a new VM"

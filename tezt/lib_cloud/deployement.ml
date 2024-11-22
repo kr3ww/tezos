@@ -48,7 +48,7 @@ module Remote = struct
   let workspace_deploy ~workspace_name ~number_of_vms ~configuration =
     let* () = Terraform.VM.Workspace.select workspace_name in
     let* docker_image =
-      Env.uri_of_docker_image configuration.Configuration.docker_image
+      Env.uri_of_docker_image configuration.Agent_configuration.docker_image
     in
     let machine_type = configuration.machine_type in
     let max_run_duration = configuration.max_run_duration in
@@ -125,7 +125,7 @@ module Remote = struct
 
   let deploy_proxy () =
     let workspace_name = Format.asprintf "%s-proxy" Env.tezt_cloud in
-    let configuration = Configuration.make () in
+    let configuration = Agent_configuration.make () in
     let tezt_cloud = Env.tezt_cloud in
     let* () = Terraform.VM.Workspace.init ~tezt_cloud [workspace_name] in
     let* agents =
@@ -187,7 +187,7 @@ module Remote = struct
       |> Lwt_list.map_s (fun (workspace_name, (configuration, number_of_vms)) ->
              let* () =
                Jobs.docker_build
-                 ~docker_image:configuration.Configuration.docker_image
+                 ~docker_image:configuration.Agent_configuration.docker_image
                  ~push:true
                  ()
              in
@@ -276,7 +276,7 @@ module Localhost = struct
              let publish_ports = (start, stop, start, stop) in
              let* () =
                Jobs.docker_build
-                 ~docker_image:configuration.Configuration.docker_image
+                 ~docker_image:configuration.Agent_configuration.docker_image
                  ~push:false
                  ()
              in

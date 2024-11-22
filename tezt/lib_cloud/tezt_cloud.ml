@@ -5,11 +5,13 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-module Agent = Agent
+module Agent = struct
+  module Configuration = struct
+    include Env
+    include Agent_configuration
+  end
 
-module Configuration = struct
-  include Env
-  include Configuration
+  include Agent
 end
 
 module Cloud = Cloud
