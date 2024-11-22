@@ -28,7 +28,7 @@ use path::RefPath;
 /// Boot path for kernels
 pub const KERNEL_BOOT_PATH: RefPath = RefPath::assert_from(b"/kernel/boot.wasm");
 
-/// Defines the errors possibly returned by an host functions.
+/// Defines the errors possibly returned by host functions.
 #[repr(i32)]
 #[derive(Debug, Copy, Clone, Eq, PartialEq)]
 pub enum Error {
