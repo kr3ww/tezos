@@ -819,7 +819,7 @@ let jobs pipeline_type =
         ~rules:(make_rules ~manual:No ~changes:changeset_homebrew ())
         ~stage:Stages.test
         ~dependencies:dependencies_needs_start
-        Homebrew.child_pipeline_full_auto
+        Homebrew.child_pipeline_full
     in
     let job_homebrew_trigger_full =
       trigger_job

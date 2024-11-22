@@ -78,11 +78,3 @@ let child_pipeline_full =
       "A child pipeline of 'schedule_extended_test' testing the build of  \
        homebrew packages."
     ~jobs:(jobs Full)
-
-let child_pipeline_full_auto =
-  Pipeline.register_child
-    "homebrew_auto"
-    ~description:
-      "A child pipeline of 'schedule_extended_test' testing the homebrew \
-       packaging. This pipelines starts automatically"
-    ~jobs:(jobs Full)
