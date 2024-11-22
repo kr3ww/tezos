@@ -193,6 +193,9 @@ pub trait Runtime {
         destination: &mut [u8],
     ) -> Result<usize, RuntimeError>;
 
+    /// Returns [RollupMetadata]
+    fn reveal_metadata(&self) -> RollupMetadata;
+
     /// Reveal a DAL page.
     #[cfg(feature = "alloc")]
     fn reveal_dal_page(
@@ -226,9 +229,6 @@ pub trait Runtime {
     /// If the kernel exceeds this, it is forced to yield to the next level (and a flag is set at
     /// `/readonly/kernel/env/too_many_reboot` to indicate this happened.
     fn mark_for_reboot(&mut self) -> Result<(), RuntimeError>;
-
-    /// Returns [RollupMetadata]
-    fn reveal_metadata(&self) -> RollupMetadata;
 
     /// True if the last kernel run was aborted.
     fn last_run_aborted(&self) -> Result<bool, RuntimeError>;
