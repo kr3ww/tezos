@@ -41,7 +41,7 @@ container_scanning_internal_ci_images:
   needs: []
   parallel:
     matrix:
-      - IMAGE: ["us-central1-docker.pkg.dev/nl-gitlab-runner/protected-registry/tezos/tezos/ci/runtime", "us-central1-docker.pkg.dev/nl-gitlab-runner/protected-registry/tezos/tezos/ci/prebuild"] # build, test, e2etest
+      - IMAGE: ["us-central1-docker.pkg.dev/nl-gitlab-runner/protected-registry/tezos/tezos/ci/runtime", "us-central1-docker.pkg.dev/nl-gitlab-runner/registry/tezos/tezos/ci/runtime"] # prebuild build, test, e2etest
   variables:
     CS_IMAGE: $IMAGE
     SECURE_LOG_LEVEL: "debug"
