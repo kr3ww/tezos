@@ -1,6 +1,7 @@
 stages:
   - start
   - external_images
+  - internal_images
 
 datadog_pipeline_trace:
   image: datadog/ci:v2.44.0
@@ -30,3 +31,19 @@ container_scanning:
   variables:
     CS_IMAGE: $IMAGE
     SECURE_LOG_LEVEL: "debug"
+
+
+container_scanning_internal_ci_images:
+  extends: container_scanning
+  stage: internal_images
+  tags:
+  - gcp
+  needs: []
+  parallel:
+    matrix:
+      - IMAGE: ["us-central1-docker.pkg.dev/nl-gitlab-runner/protected-registry/tezos/tezos/ci/runtime", "us-central1-docker.pkg.dev/nl-gitlab-runner/protected-registry/tezos/tezos/ci/prebuild"] # build, test, e2etest
+  variables:
+    CS_IMAGE: $IMAGE
+    SECURE_LOG_LEVEL: "debug"
+    CS_DOCKERFILE_PATH: "images/ci/Dockerfile"
+    GIT_STRATEGY: fetch
