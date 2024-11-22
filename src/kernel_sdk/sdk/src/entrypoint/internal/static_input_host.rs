@@ -156,6 +156,16 @@ impl<'runtime, R: Runtime> Runtime for StaticInputHost<'runtime, R> {
     }
 
     #[inline(always)]
+    fn reveal_raw(
+        &self,
+        tag: u8,
+        payload: &[u8],
+        destination: &mut [u8],
+    ) -> Result<usize, RuntimeError> {
+        self.host.reveal_raw(tag, payload, destination)
+    }
+
+    #[inline(always)]
     fn reveal_preimage(
         &self,
         hash: &[u8; PREIMAGE_HASH_SIZE],

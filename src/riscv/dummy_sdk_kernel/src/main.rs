@@ -23,7 +23,7 @@ pub fn entry(host: &mut impl Runtime) {
     let hash = [0u8; PREIMAGE_HASH_SIZE];
     let mut buffer = [0u8];
     let result = host.reveal_preimage(&hash, &mut buffer[..]);
-    host.write_debug(&format!("Preimage: {:?}\n", result));
+    host.write_debug(&format!("\nPreimage: {:?}\n", result));
 
     // Drain the inbox, making the sandbox stop.
     while host.read_input().map(|msg| msg.is_some()).unwrap_or(true) {}

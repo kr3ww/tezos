@@ -39,6 +39,9 @@ pub const SBI_TEZOS_ED25519_SIGN: u64 = 0x06;
 /// Function ID for `sbi_tezos_blake2b_hash256`
 pub const SBI_TEZOS_BLAKE2B_HASH256: u64 = 0x07;
 
+/// Function ID for `sbi_tezos_raw_reveal`
+pub const SBI_TEZOS_RAW_REVEAL: u64 = 0x09;
+
 /// Standard SBI errors
 #[derive(Debug, Copy, Clone)]
 #[repr(i64)]

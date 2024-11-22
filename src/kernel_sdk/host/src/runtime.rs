@@ -182,6 +182,14 @@ pub trait Runtime {
         to_path: &impl Path,
     ) -> Result<(), RuntimeError>;
 
+    /// Raw Reveal: a private method used to encode other reveals for the PVM
+    fn reveal_raw(
+        &self,
+        tag: u8,
+        payload: &[u8],
+        destination: &mut [u8],
+    ) -> Result<usize, RuntimeError>;
+
     /// Reveal pre-image from a hash of size `PREIMAGE_HASH_SIZE` in bytes.
     ///
     /// N.B. in future, multiple hashing schemes will be supported, but for
@@ -562,24 +570,70 @@ where
         }
     }
 
-    fn reveal_preimage(
+    // Private helper for raw PVM reveals
+    fn reveal_raw(
         &self,
-        hash: &[u8; PREIMAGE_HASH_SIZE],
-        buffer: &mut [u8],
+        tag: u8,
+        payload: &[u8],
+        destination: &mut [u8],
     ) -> Result<usize, RuntimeError> {
+        let mut encoded = vec![tag];
+        encoded.extend_from_slice(payload);
+
         let res = unsafe {
-            SmartRollupCore::reveal_preimage(
+            SmartRollupCore::reveal(
                 self,
-                hash.as_ptr(),
-                PREIMAGE_HASH_SIZE,
-                buffer.as_mut_ptr(),
-                buffer.len(),
+                encoded.as_ptr(),
+                encoded.len(),
+                destination.as_mut_ptr(),
+                destination.len(),
             )
         };
+        // Missing where the SBI errors wrap to the SDK errors.
+        // print the error code and the error message
+        //note@AC: /// failed gives res = GENERIC_INVALID_ACCESS: i32 = -8; at the moment, but not sure where/how.
+
         match RevealError::wrap(res) {
             Ok(size) => Ok(size),
             Err(e) => Err(RuntimeError::RevealErr(e)),
         }
+    }
+
+    // note@AC: Commented out for reference at the moment, not to be pushed.
+    // fn reveal_preimage(
+    //     &self,
+    //     hash: &[u8; PREIMAGE_HASH_SIZE],
+    //     buffer: &mut [u8],
+    // ) -> Result<usize, RuntimeError> {
+    //     let res = unsafe {
+    //         SmartRollupCore::reveal_preimage(
+    //             self,
+    //             hash.as_ptr(),
+    //             PREIMAGE_HASH_SIZE,
+    //             buffer.as_mut_ptr(),
+    //             buffer.len(),
+    //         )
+    //     };
+    //     // Note@AC: not loving the fact this asserts it's unreachable rather than being type safe
+    //     match RevealError::wrap(res) {
+    //         Ok(size) => Ok(size),
+    //         Err(e) => Err(RuntimeError::RevealErr(e)),
+    //     }
+    // }
+
+    #[inline(always)]
+    fn reveal_preimage(
+        &self,
+        hash: &[u8; PREIMAGE_HASH_SIZE],
+        destination: &mut [u8],
+    ) -> Result<usize, RuntimeError> {
+        // Convert to raw reveal format
+        //@AC placeholder for raw reveals
+        let tag = 0x01; // Hash preimage type
+        let mut encoded = vec![];
+        encoded.extend_from_slice(hash);
+        // Call raw_reveal with encoded data
+        self.reveal_raw(tag, &encoded, destination)
     }
 
     fn reveal_metadata(&self) -> RollupMetadata {

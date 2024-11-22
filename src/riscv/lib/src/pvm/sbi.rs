@@ -20,7 +20,7 @@ use tezos_smart_rollup_constants::{
         SbiError, SBI_CONSOLE_PUTCHAR, SBI_DBCN, SBI_DBCN_CONSOLE_WRITE_BYTE, SBI_FIRMWARE_TEZOS,
         SBI_SHUTDOWN, SBI_SRST, SBI_SRST_SYSTEM_RESET, SBI_TEZOS_BLAKE2B_HASH256,
         SBI_TEZOS_ED25519_SIGN, SBI_TEZOS_ED25519_VERIFY, SBI_TEZOS_INBOX_NEXT,
-        SBI_TEZOS_METADATA_REVEAL,
+        SBI_TEZOS_METADATA_REVEAL, SBI_TEZOS_RAW_REVEAL,
     },
 };
 
@@ -73,6 +73,24 @@ where
     F: FnOnce(&mut MachineState<ML, CL, M>) -> Result<XValue, SbiError>,
 {
     match inner(machine) {
+        Ok(value) => sbi_return1(machine, value),
+        Err(error) => sbi_return_error(machine, error),
+    }
+}
+
+/// Run the given closure `inner` and write the corresponding SBI results to `machine`, and update Status if appropriate.
+fn sbi_wrap_with_status<ML, CL, M, S, F>(
+    status: &mut S,
+    machine: &mut MachineState<ML, CL, M>,
+    inner: F,
+) where
+    ML: MainMemoryLayout,
+    CL: CacheLayouts,
+    M: ManagerReadWrite,
+    S: CellWrite<Value = PvmStatus>,
+    F: FnOnce(&mut S, &mut MachineState<ML, CL, M>) -> Result<XValue, SbiError>,
+{
+    match inner(status, machine) {
         Ok(value) => sbi_return1(machine, value),
         Err(error) => sbi_return_error(machine, error),
     }
@@ -206,6 +224,25 @@ where
     true
 }
 
+pub fn provide_reveal<S, ML, CL, M>(
+    _status: &mut S,
+    machine: &mut MachineState<ML, CL, M>,
+    _tag: u8,
+    _payload: &[u8],
+) -> bool
+where
+    S: CellReadWrite<Value = PvmStatus>,
+    CL: CacheLayouts,
+    ML: MainMemoryLayout,
+    M: ManagerReadWrite,
+{
+    // This method currently always fails:
+    // @AC: where is this interpretted into Error? the codes do not match so there must be an decoding.
+    // This is not what's being called yet
+    sbi_return_error(machine, SbiError::NotSupported);
+    false
+}
+
 /// Handle a [SBI_TEZOS_INBOX_NEXT] call.
 #[inline]
 fn handle_tezos_inbox_next<S>(status: &mut S)
@@ -224,6 +261,33 @@ where
 {
     // Prepare the EE state for a reveal metadata tick.
     status.write(PvmStatus::WaitingForMetadata);
+}
+
+/// Handle a [SBI_TEZOS_RAW_REVEAL] call.
+#[inline]
+fn handle_tezos_raw_reveal<ML, CL, M, S>(
+    status: &mut S,
+    _machine: &mut MachineState<ML, CL, M>,
+) -> Result<u64, SbiError>
+where
+    S: CellWrite<Value = PvmStatus>,
+    ML: MainMemoryLayout,
+    CL: CacheLayouts,
+    M: ManagerReadWrite,
+{
+    if true {
+        // This call always fails for now
+        // Implementing as a direct return error and not using handle_not_supported as this will be extended to multiple errors
+        // @AC this is the one actually being called (now)
+        // Not sure if it should be not supported or failed
+        // this bubbles up to being -8 (genericinvalidaccess)
+        Err(SbiError::Failed)
+    } else {
+        //@AC only use it when it's a metadata reveal
+        // get tag, decode: if it's metadata, set status to WaitingForMetadata
+        status.write(PvmStatus::WaitingForMetadata);
+        Ok(0)
+    }
 }
 
 /// Produce a Ed25519 signature.
@@ -458,6 +522,9 @@ where
                 SBI_TEZOS_ED25519_SIGN => sbi_wrap(machine, handle_tezos_ed25519_sign),
                 SBI_TEZOS_ED25519_VERIFY => sbi_wrap(machine, handle_tezos_ed25519_verify),
                 SBI_TEZOS_BLAKE2B_HASH256 => sbi_wrap(machine, handle_tezos_blake2b_hash256),
+                SBI_TEZOS_RAW_REVEAL => {
+                    sbi_wrap_with_status(status, machine, handle_tezos_raw_reveal)
+                }
                 _ => handle_not_supported(machine),
             }
         }

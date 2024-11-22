@@ -31,6 +31,7 @@ use tezos_smart_rollup_constants::{
     },
     riscv::{
         SbiError, SBI_FIRMWARE_TEZOS, SBI_TEZOS_INBOX_NEXT, SBI_TEZOS_METADATA_REVEAL,
+        SBI_TEZOS_RAW_REVEAL,
     },
 };
 
@@ -162,17 +163,35 @@ pub(super) unsafe fn reveal_preimage(
     _destination_addr: *mut u8,
     _max_bytes: usize,
 ) -> i32 {
-    tezos_smart_rollup_constants::core::UNSUPPORTED_REQUEST
+    tezos_smart_rollup_constants::core::UNSUPPORTED_REQUEST //note@AC not being called
 }
 
 #[inline]
 pub(super) unsafe fn reveal(
-    _payload_addr: *const u8,
-    _payload_len: usize,
-    _destination_addr: *mut u8,
-    _max_bytes: usize,
+    payload_addr: *const u8,
+    payload_len: usize,
+    destination_addr: *mut u8,
+    max_bytes: usize,
 ) -> i32 {
-    unimplemented!()
+    write_debug("RISC-V reveal called\n".as_ptr(), 20);
+
+    let result: isize;
+    // SBI call
+    core::arch::asm!(
+        "ecall",
+        in("a0") payload_addr,
+        in("a1") payload_len,
+        in("a2") destination_addr,
+        in("a3") max_bytes,
+        in("a6") SBI_TEZOS_RAW_REVEAL,
+        in("a7") SBI_FIRMWARE_TEZOS,
+        lateout("a0") result,
+    );
+
+    match check_sbi_result(result) {
+        Ok(result) => result as i32,
+        Err(err) => err,
+    }
 }
 
 #[inline]

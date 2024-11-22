@@ -164,6 +164,16 @@ impl<R: Runtime> Runtime for UnwindableRuntime<R> {
         self.runtime.write().unwrap().store_copy(from_path, to_path)
     }
 
+    fn reveal_raw(
+        &self,
+        tag: u8,
+        payload: &[u8],
+        destination: &mut [u8],
+    ) -> Result<usize, RuntimeError> {
+        // Read or write
+        self.runtime.read().unwrap().reveal_raw(tag, payload, destination)
+    }
+
     fn reveal_preimage(
         &self,
         hash: &[u8; PREIMAGE_HASH_SIZE],

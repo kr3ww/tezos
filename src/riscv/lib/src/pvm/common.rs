@@ -233,6 +233,15 @@ impl<
         )
     }
 
+    /// Provide reveal in response to a reveal request. Returns `false`
+    /// if the machine is not expecting a reveal.
+    pub fn provide_reveal(&mut self, tag: u8, payload: &[u8]) -> bool
+    where
+        M: state_backend::ManagerReadWrite,
+    {
+        sbi::provide_reveal(&mut self.status, &mut self.machine_state, tag, payload)
+    }
+
     /// Get the current machine status.
     pub fn status(&self) -> PvmStatus
     where
