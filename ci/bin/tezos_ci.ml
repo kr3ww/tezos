@@ -501,6 +501,9 @@ module Pipeline = struct
           :: scheduled_pipeline_worflow_rule
                "CONTAINER_SCANNING_EVM_NODE_RELEASES"
                "schedule_container_scanning_evm_node_releases"
+          :: scheduled_pipeline_worflow_rule
+               "CONTAINER_SCANNING_CI_IMAGES"
+               "schedule_container_scanning_ci_images"
           :: workflow.rules;
       }
     in
@@ -515,6 +518,9 @@ module Pipeline = struct
       :: scheduled_pipeline_include_rule
            ".gitlab/ci/pipelines/schedule_container_scanning_evm_node_releases.yml"
            "CONTAINER_SCANNING_EVM_NODE_RELEASES"
+      :: scheduled_pipeline_include_rule
+           ".gitlab/ci/pipelines/schedule_container_scanning_ci_images.yml"
+           "CONTAINER_SCANNING_CI_IMAGES"
       :: includes
     in
     (* end of temporary manual addition *)

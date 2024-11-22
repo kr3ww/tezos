@@ -1,0 +1,32 @@
+stages:
+  - start
+  - external_images
+
+datadog_pipeline_trace:
+  image: datadog/ci:v2.44.0
+  stage: start
+  tags:
+  - gcp
+  dependencies: []
+  allow_failure: true
+  timeout: 60 minutes
+  interruptible: false
+  script:
+  - CI_MERGE_REQUEST_IID=${CI_MERGE_REQUEST_IID:-none}
+  - DATADOG_SITE=datadoghq.eu datadog-ci tag --level pipeline --tags pipeline_type:$PIPELINE_TYPE
+    --tags mr_number:$CI_MERGE_REQUEST_IID
+
+include:
+  - template: Jobs/Container-Scanning.gitlab-ci.yml
+
+container_scanning:
+  stage: external_images
+  tags:
+  - gcp
+  needs: []
+  parallel:
+    matrix: # as defined in ci/bin/common.ml [module Images_external]
+      - IMAGE: ["datadog/ci:v2.44.0", "debian:bookworm", "hadolint/hadolint:2.12.0-alpine", "nixos/nix:2.22.1", "ocaml/opam:debian-12", "ocaml/opam:ubuntu-22.04", "public.ecr.aws/lts/ubuntu:22.04_stable", "public.ecr.aws/lts/ubuntu:24.04_stable", "returntocorp/semgrep-agent:sha-c6cd7cf"]
+  variables:
+    CS_IMAGE: $IMAGE
+    SECURE_LOG_LEVEL: "debug"
