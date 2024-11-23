@@ -7,8 +7,6 @@
 
 let ( // ) = Tezt.Base.( // )
 
-(* All paths are given relatively to the Tezos project root. *)
-
 let project = "tezt" // "lib_cloud"
 
 let terraform = project // "terraform"
@@ -45,3 +43,5 @@ let prometheus_configuration =
 
 let prometheus_rules_configuration =
   project // "prometheus" // "rules" // "tezt.rules.jingoo"
+
+let config_dir = Sys.getenv "HOME" // ".config" // "tezt-cloud"

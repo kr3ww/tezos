@@ -273,3 +273,14 @@ let check_file_consistency =
        Although a scenario can opt in or opt out, this flag sets the default \
        behavior. Its default value is [true] unless [--macosx] is used."
     (not macosx)
+
+let config_dir =
+  Clap.optional_string
+    ~section
+    ~long:"config-dir"
+    ~description:
+      "Specify the configuration directory for tezt-cloud. By default, the \
+       directory is determined by the XDG Base Directory Specification. If \
+       XDG_CONFIG_HOME is not set, the default is: \
+       '$HOME/.config/tezt-cloud/'."
+    ()

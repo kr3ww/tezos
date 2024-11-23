@@ -8,6 +8,7 @@
   tezt
   tezt-tezos.tezt-performance-regression
   jingoo
+  yaml
   octez-libs.data-encoding)
  (flags
   (:standard)

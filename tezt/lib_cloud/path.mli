@@ -51,3 +51,6 @@ val prometheus_configuration : string
 
 (** Path where is stored the prometheus rules file. *)
 val prometheus_rules_configuration : string
+
+(** Default path where is stored the configuration directory. *)
+val config_dir : string

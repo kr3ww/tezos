@@ -113,3 +113,6 @@ val check_file_consistency : bool
 
 (** To use if run from Mac OS/X. *)
 val macosx : bool
+
+(** Configuration directory. *)
+val config_dir : string option
