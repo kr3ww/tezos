@@ -6,6 +6,7 @@
 (*****************************************************************************)
 
 type t = {
+  tezt_cloud : string;
   (* The name initially is the same as [vm_name] and can be changed dynamically by the scenario. *)
   mutable name : string;
   vm_name : string;
@@ -16,14 +17,11 @@ type t = {
   configuration : Agent_configuration.t;
 }
 
-let ssh_id () =
-  if Env.mode = `Orchestrator then Env.ssh_private_key_filename ~home:"/root" ()
-  else Env.ssh_private_key_filename ()
-
 let encoding =
   let open Data_encoding in
   conv
     (fun {
+           tezt_cloud;
            name;
            vm_name;
            zone;
@@ -32,8 +30,20 @@ let encoding =
            next_available_port;
            configuration;
          } ->
-      (name, vm_name, zone, point, next_available_port (), configuration))
-    (fun (name, vm_name, zone, point, next_available_port, configuration) ->
+      ( tezt_cloud,
+        name,
+        vm_name,
+        zone,
+        point,
+        next_available_port (),
+        configuration ))
+    (fun ( tezt_cloud,
+           name,
+           vm_name,
+           zone,
+           point,
+           next_available_port,
+           configuration ) ->
       let next_available_port =
         let current_port = ref (next_available_port - 1) in
         fun () ->
@@ -44,12 +54,22 @@ let encoding =
         match point with
         | None -> None
         | Some (address, ssh_port) ->
-            let ssh_id = ssh_id () in
+            let ssh_id = Ssh.private_key_filename ~tezt_cloud () in
             Runner.create ~ssh_user:"root" ~ssh_id ~ssh_port ~address ()
             |> Option.some
       in
-      {name; vm_name; zone; point; runner; next_available_port; configuration})
-    (obj6
+      {
+        tezt_cloud;
+        name;
+        vm_name;
+        zone;
+        point;
+        runner;
+        next_available_port;
+        configuration;
+      })
+    (obj7
+       (req "tezt_cloud" Data_encoding.string)
        (req "name" Data_encoding.string)
        (req "vm_name" Data_encoding.string)
        (req "zone" (Data_encoding.option Data_encoding.string))
@@ -60,7 +80,8 @@ let encoding =
        (req "next_available_port" Data_encoding.int31)
        (req "configuration" Agent_configuration.encoding))
 
-let make ?zone ?ssh_id ?point ~configuration ~next_available_port ~name () =
+let make ?zone ?ssh_id ?point ~tezt_cloud ~configuration ~next_available_port
+    ~name () =
   let ssh_user = "root" in
   let runner =
     match (point, ssh_id) with
@@ -71,6 +92,7 @@ let make ?zone ?ssh_id ?point ~configuration ~next_available_port ~name () =
         Runner.create ~ssh_user ~ssh_id ~ssh_port ~address () |> Option.some
   in
   {
+    tezt_cloud;
     point;
     runner;
     name;
@@ -86,14 +108,12 @@ let vm_name {vm_name; _} = vm_name
 
 let point {point; _} = point
 
-let cmd_wrapper {zone; vm_name; _} =
+let cmd_wrapper ?ssh_prefix {tezt_cloud; zone; vm_name; _} =
   match zone with
   | None -> None
   | Some zone ->
       let ssh_private_key_filename =
-        if Env.mode = `Orchestrator then
-          Env.ssh_private_key_filename ~home:"/root" ()
-        else Env.ssh_private_key_filename ()
+        Ssh.private_key_filename ?prefix:ssh_prefix ~tezt_cloud ()
       in
       Some (Gcloud.cmd_wrapper ~zone ~vm_name ~ssh_private_key_filename)
 

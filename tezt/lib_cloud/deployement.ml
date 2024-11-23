@@ -11,7 +11,8 @@ module Remote = struct
   type t = {agents : Agent.t list}
 
   let wait_docker_running ~vm_name () =
-    let ssh_private_key_filename = Env.ssh_private_key_filename () in
+    let tezt_cloud = Env.tezt_cloud in
+    let ssh_private_key_filename = Ssh.private_key_filename ~tezt_cloud () in
     let* zone = Env.zone () in
     let is_ready _output = true in
     let run () =
@@ -79,7 +80,7 @@ module Remote = struct
         |> Lwt.join
       else Lwt.return_unit
     in
-    let ssh_private_key_filename = Env.ssh_private_key_filename () in
+    let ssh_private_key_filename = Ssh.private_key_filename ~tezt_cloud () in
     let make_agent vm_name =
       let* ip = Gcloud.get_ip_address_from_name ~zone vm_name in
       let point = (ip, base_port) in
@@ -103,6 +104,7 @@ module Remote = struct
         ~configuration
         ~next_available_port
         ~name:vm_name
+        ~tezt_cloud
         ()
       |> Lwt.return
     in
@@ -265,6 +267,7 @@ module Localhost = struct
   let vm_name i = Format.asprintf "%s-%03d" Env.tezt_cloud (i + 1)
 
   let deploy ~configurations () =
+    let tezt_cloud = Env.tezt_cloud in
     let number_of_vms = List.length configurations in
     let base_port = Env.vm_base_port in
     let ports_per_vm = Env.ports_per_vm in
@@ -283,7 +286,6 @@ module Localhost = struct
                  ~push:false
                  ()
              in
-             let tezt_cloud = Env.tezt_cloud in
              let* docker_image =
                Env.uri_of_docker_image ~tezt_cloud configuration.docker_image
              in
@@ -307,7 +309,7 @@ module Localhost = struct
     |> Seq.iter (fun i ->
            let port = base_port + (i * ports_per_vm) in
            Hashtbl.replace next_port ("localhost", port) (port + 1)) ;
-    let ssh_id = Env.ssh_private_key_filename () in
+    let ssh_id = Ssh.private_key_filename ~tezt_cloud () in
     let get_point i =
       let port = base_port + (i * ports_per_vm) in
       ("localhost", port)
@@ -329,6 +331,7 @@ module Localhost = struct
                ~configuration
                ~next_available_port:(fun () -> next_port point)
                ~name
+               ~tezt_cloud
                ())
     in
     Lwt.return {number_of_vms; processes; base_port; ports_per_vm; agents}

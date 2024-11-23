@@ -51,10 +51,6 @@ val monitoring : bool
 
 val keep_alive : bool
 
-val ssh_private_key_filename : ?home:string -> unit -> string
-
-val ssh_public_key_filename : ?home:string -> unit -> string
-
 val dockerfile_alias : string option
 
 val docker_image : docker_image

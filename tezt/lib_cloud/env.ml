@@ -19,13 +19,6 @@ let tezt_cloud =
       (* This is a lazy value to be sure that this is evaluated only inside a Tezt test. *)
       match Sys.getenv_opt "TEZT_CLOUD" with None -> "" | Some value -> value)
 
-let ssh_private_key_filename ?(home = Sys.getenv "HOME") () =
-  home // ".ssh" // Format.asprintf "%s-tf" tezt_cloud
-
-let ssh_public_key_filename ?home () =
-  let ssh_key = ssh_private_key_filename ?home () in
-  Format.asprintf "%s.pub" ssh_key
-
 let docker_registry ~tezt_cloud =
   Format.asprintf "%s-docker-registry" tezt_cloud
 

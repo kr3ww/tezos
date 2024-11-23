@@ -21,10 +21,11 @@ let copy_files proxy_agent ~scenario_files ~proxy_deployement =
       ~source:proxy_deployement
       ~destination:proxy_deployement
   in
+  let tezt_cloud = Env.tezt_cloud in
   (* Copying the ssh key is necessary for the proxy agent to connect with the
      other VMs. *)
-  let ssh_public_key_filename = Env.ssh_public_key_filename () in
-  let ssh_private_key_filename = Env.ssh_private_key_filename () in
+  let ssh_public_key_filename = Ssh.public_key_filename ~tezt_cloud () in
+  let ssh_private_key_filename = Ssh.private_key_filename ~tezt_cloud () in
   let* _ =
     Agent.copy
       proxy_agent

@@ -502,6 +502,7 @@ let init_proxy ?(proxy_files = []) deployement =
 let register ?proxy_files ?vms ~__FILE__ ~title ~tags ?seed f =
   Test.register ~__FILE__ ~title ~tags ?seed @@ fun () ->
   let* () = Env.init () in
+  let tezt_cloud = Env.tezt_cloud in
   let vms =
     (* The Cli arguments by-pass the argument given here. This enable the user
        to always have decide precisely the number of vms to be run. *)
@@ -526,6 +527,7 @@ let register ?proxy_files ?vms ~__FILE__ ~title ~tags ?seed f =
                incr cpt ;
                !cpt)
           ~name:"default agent"
+          ~tezt_cloud
           ()
       in
       f
@@ -593,6 +595,7 @@ let register ?proxy_files ?vms ~__FILE__ ~title ~tags ?seed f =
           else Lwt.return_unit)
 
 let agents t =
+  let tezt_cloud = Env.tezt_cloud in
   match Env.mode with
   | `Orchestrator -> (
       let proxy_agent = Proxy.get_agent t.agents in
@@ -611,6 +614,7 @@ let agents t =
                    incr cpt ;
                    !cpt)
               ~name:"default agent"
+              ~tezt_cloud
               ()
           in
           [default_agent]

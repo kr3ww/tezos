@@ -20,6 +20,7 @@ val make :
   ?zone:string ->
   ?ssh_id:string ->
   ?point:string * int ->
+  tezt_cloud:string ->
   configuration:Agent_configuration.t ->
   next_available_port:(unit -> int) ->
   name:string ->
@@ -78,7 +79,7 @@ val point : t -> (string * int) option
 val configuration : t -> Agent_configuration.t
 
 (** A wrapper to run a command on the VM of the agent. *)
-val cmd_wrapper : t -> Gcloud.cmd_wrapper option
+val cmd_wrapper : ?ssh_prefix:string -> t -> Gcloud.cmd_wrapper option
 
 (** Run a command on the host machine of the VM. *)
 val host_run_command : t -> string -> string list -> Process.t

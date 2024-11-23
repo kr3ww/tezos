@@ -17,8 +17,8 @@ let docker_build =
       Log.info "Docker image is already built. Nothing to do" ;
       Lwt.return_unit)
     else
-      let ssh_public_key_filename = Env.ssh_public_key_filename () in
       let tezt_cloud = Env.tezt_cloud in
+      let ssh_public_key_filename = Ssh.public_key_filename ~tezt_cloud () in
       Hashtbl.replace cache docker_image () ;
       Log.info
         "Checking the existence of ssh public key '%s'..."
@@ -27,7 +27,7 @@ let docker_build =
         let* () =
           if not (Sys.file_exists ssh_public_key_filename) then (
             Log.info "SSH public key not found, creating it..." ;
-            Ssh.generate_key ())
+            Ssh.generate_key ~tezt_cloud)
           else Lwt.return_unit
         in
         Process.run_and_read_stdout ~name:"cat" "cat" [ssh_public_key_filename]
@@ -85,7 +85,7 @@ let deploy_docker_registry () =
 let clean_up_vms () =
   let tezt_cloud = Env.tezt_cloud in
   let* workspaces = Terraform.VM.Workspace.list ~tezt_cloud in
-  let ssh_private_key_filename = Env.ssh_private_key_filename () in
+  let ssh_private_key_filename = Ssh.private_key_filename ~tezt_cloud () in
   workspaces
   |> Lwt_list.iter_s (fun workspace ->
          let* () = Terraform.VM.Workspace.select workspace in
