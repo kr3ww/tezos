@@ -12,7 +12,7 @@ type docker_image =
   | Gcp of {alias : string option}
   | Octez_release of {tag : string}
 
-val tezt_cloud : string
+val tezt_cloud : unit -> string
 
 (**
 

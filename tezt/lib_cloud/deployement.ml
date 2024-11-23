@@ -11,7 +11,7 @@ module Remote = struct
   type t = {agents : Agent.t list}
 
   let wait_docker_running ~vm_name () =
-    let tezt_cloud = Env.tezt_cloud in
+    let tezt_cloud = Env.tezt_cloud () in
     let ssh_private_key_filename = Ssh.private_key_filename ~tezt_cloud () in
     let* zone = Env.zone () in
     let is_ready _output = true in
@@ -48,7 +48,7 @@ module Remote = struct
 
   let workspace_deploy ~workspace_name ~number_of_vms ~configuration =
     let* () = Terraform.VM.Workspace.select workspace_name in
-    let tezt_cloud = Env.tezt_cloud in
+    let tezt_cloud = Env.tezt_cloud () in
     let* docker_image =
       Env.uri_of_docker_image
         ~tezt_cloud
@@ -129,9 +129,9 @@ module Remote = struct
     order configurations bindings
 
   let deploy_proxy () =
-    let workspace_name = Format.asprintf "%s-proxy" Env.tezt_cloud in
+    let tezt_cloud = Env.tezt_cloud () in
+    let workspace_name = Format.asprintf "%s-proxy" tezt_cloud in
     let configuration = Agent_configuration.make () in
-    let tezt_cloud = Env.tezt_cloud in
     let* () = Terraform.VM.Workspace.init ~tezt_cloud [workspace_name] in
     let* agents =
       workspace_deploy ~workspace_name ~configuration ~number_of_vms:1
@@ -173,19 +173,19 @@ module Remote = struct
       configuration. Each configuration leads to one terraform workspace.
     *)
   let deploy ~proxy ~configurations =
+    let tezt_cloud = Env.tezt_cloud () in
     let agents_info = Hashtbl.create 11 in
     let workspaces_info =
       (* VMs are grouped per group of configuration. Each group leads to one workspace. *)
       List.to_seq configurations |> Seq.group ( = )
       |> Seq.mapi (fun i seq ->
              let configuration = Seq.uncons seq |> Option.get |> fst in
-             let workspace_name = Format.asprintf "%s-%d" Env.tezt_cloud i in
+             let workspace_name = Format.asprintf "%s-%d" tezt_cloud i in
              (workspace_name, (configuration, Seq.length seq)))
     in
     let* () = Terraform.Docker_registry.init () in
     let* () = Terraform.VM.init () in
     let workspaces_names = workspaces_info |> Seq.map fst |> List.of_seq in
-    let tezt_cloud = Env.tezt_cloud in
     let* () = Terraform.VM.Workspace.init ~tezt_cloud workspaces_names in
     let* agents =
       workspaces_info |> List.of_seq
@@ -243,7 +243,7 @@ module Remote = struct
           (Printexc.to_string exn)) ;
     if Env.destroy then (
       Log.report "Destroying VMs, this may take a while..." ;
-      let tezt_cloud = Env.tezt_cloud in
+      let tezt_cloud = Env.tezt_cloud () in
       let* workspaces = Terraform.VM.Workspace.list ~tezt_cloud in
       let* project_id = Gcloud.project_id () in
       let* () = Terraform.VM.destroy workspaces ~project_id in
@@ -264,17 +264,17 @@ module Localhost = struct
     agents : Agent.t list;
   }
 
-  let vm_name i = Format.asprintf "%s-%03d" Env.tezt_cloud (i + 1)
+  let vm_name ~tezt_cloud i = Format.asprintf "%s-%03d" tezt_cloud (i + 1)
 
   let deploy ~configurations () =
-    let tezt_cloud = Env.tezt_cloud in
+    let tezt_cloud = Env.tezt_cloud () in
     let number_of_vms = List.length configurations in
     let base_port = Env.vm_base_port in
     let ports_per_vm = Env.ports_per_vm in
     let* processes =
       List.to_seq configurations
       |> Seq.mapi (fun i configuration ->
-             let name = vm_name i in
+             let name = vm_name ~tezt_cloud i in
              let start = base_port + (i * ports_per_vm) |> string_of_int in
              let stop =
                base_port + ((i + 1) * ports_per_vm) - 1 |> string_of_int
@@ -348,10 +348,11 @@ module Localhost = struct
           "Scenario terminated unexpectedly:'%s'"
           (Printexc.to_string exn)) ;
     Log.report "Terminate test: tearing down docker containers..." ;
+    let tezt_cloud = Env.tezt_cloud () in
     let* () =
       t.agents
       |> List.mapi (fun i _agent ->
-             let* _ = Docker.kill (vm_name i) |> Process.wait in
+             let* _ = Docker.kill (vm_name ~tezt_cloud i) |> Process.wait in
              Lwt.return_unit)
       |> Lwt.join
     in

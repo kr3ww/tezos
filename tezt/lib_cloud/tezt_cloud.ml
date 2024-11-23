@@ -47,7 +47,7 @@ let register_destroy_vms ~tags =
     ~title:"Destroy terraform VMs"
     ~tags:("terraform" :: "destroy" :: "vms" :: tags)
   @@ fun _cloud ->
-  let tezt_cloud = Env.tezt_cloud in
+  let tezt_cloud = Env.tezt_cloud () in
   let* project_id = Gcloud.project_id () in
   let* workspaces = Terraform.VM.Workspace.list ~tezt_cloud in
   let* () = Terraform.VM.destroy workspaces ~project_id in
@@ -78,8 +78,9 @@ let register_list_vms ~tags =
     ~title:"List VMs"
     ~tags:("list" :: "vms" :: tags)
   @@ fun _cloud ->
-  Log.info "TEZT_CLOUD environment variable found with value: %s" Env.tezt_cloud ;
-  let* _ = Gcloud.list_vms ~prefix:Env.tezt_cloud in
+  let tezt_cloud = Env.tezt_cloud () in
+  Log.info "TEZT_CLOUD environment variable found with value: %s" tezt_cloud ;
+  let* _ = Gcloud.list_vms ~prefix:tezt_cloud in
   Lwt.return_unit
 
 let register_create_dns_zone ~tags =

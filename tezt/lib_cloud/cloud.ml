@@ -279,7 +279,7 @@ let orchestrator deployement f =
   in
   shutdown ?exn t
 
-let attach agent =
+let attach ~tezt_cloud agent =
   (* The proxy agent has to have a runner attached to it. *)
   let runner = Agent.runner agent |> Option.get in
   let hooks =
@@ -325,9 +325,7 @@ let attach agent =
       Lwt.return_unit
     in
     let* () =
-      let process =
-        Process.spawn "rm" [Path.proxy_deployement ~tezt_cloud:Env.tezt_cloud]
-      in
+      let process = Process.spawn "rm" [Path.proxy_deployement ~tezt_cloud] in
       let* _ = Process.wait process in
       Lwt.return_unit
     in
@@ -338,9 +336,7 @@ let attach agent =
     Log.info "Detach from the proxy process." ;
     if !has_sigint then on_sigint
     else
-      let* domain =
-        Gcloud.DNS.get_fqdn ~name:Env.tezt_cloud ~zone:"tezt-cloud"
-      in
+      let* domain = Gcloud.DNS.get_fqdn ~name:tezt_cloud ~zone:"tezt-cloud" in
       let uri =
         match domain with
         | None ->
@@ -372,7 +368,7 @@ let attach agent =
   Lwt.choose [logger; on_sigint; on_eof]
 
 let try_reattach () =
-  let tezt_cloud = Env.tezt_cloud in
+  let tezt_cloud = Env.tezt_cloud () in
   if Sys.file_exists (Path.proxy_deployement ~tezt_cloud) then
     let contents = Base.read_file (Path.proxy_deployement ~tezt_cloud) in
     let json = Data_encoding.Json.from_string contents |> Result.get_ok in
@@ -384,9 +380,7 @@ let try_reattach () =
     let proxy_agent =
       agents
       |> List.find (fun agent ->
-             let proxy_agent_prefix =
-               Format.asprintf "%s-proxy" Env.tezt_cloud
-             in
+             let proxy_agent_prefix = Format.asprintf "%s-proxy" tezt_cloud in
              String.starts_with ~prefix:proxy_agent_prefix (Agent.name agent))
     in
     let* is_ssh_server_running =
@@ -417,7 +411,7 @@ let try_reattach () =
       if is_running then
         let* () =
           Lwt.catch
-            (fun () -> attach proxy_agent)
+            (fun () -> attach ~tezt_cloud proxy_agent)
             (fun exn ->
               Log.debug "INFO: %s" (Printexc.to_string exn) ;
               Lwt.return_unit)
@@ -427,12 +421,12 @@ let try_reattach () =
     else Lwt.return_false
   else Lwt.return_false
 
-let init_proxy ?(proxy_files = []) deployement =
+let init_proxy ?(proxy_files = []) ~tezt_cloud deployement =
   let agents = Deployement.agents deployement in
   let proxy_agent =
     agents
     |> List.find (fun agent ->
-           let proxy_agent_prefix = Format.asprintf "%s-proxy" Env.tezt_cloud in
+           let proxy_agent_prefix = Format.asprintf "%s-proxy" tezt_cloud in
            String.starts_with ~prefix:proxy_agent_prefix (Agent.name agent))
   in
   let* () = wait_ssh_server_running proxy_agent in
@@ -445,7 +439,6 @@ let init_proxy ?(proxy_files = []) deployement =
     Data_encoding.Json.construct (Data_encoding.list Agent.encoding) agents
   in
   let contents = Data_encoding.Json.to_string json in
-  let tezt_cloud = Env.tezt_cloud in
   let proxy_deployement = Path.proxy_deployement ~tezt_cloud in
   Base.write_file proxy_deployement ~contents ;
   let* () =
@@ -466,7 +459,7 @@ let init_proxy ?(proxy_files = []) deployement =
   let process =
     let args =
       let args = Sys.argv |> Array.to_list |> List.tl in
-      args @ ["--localhost"; "--tezt-cloud"; Env.tezt_cloud]
+      args @ ["--localhost"; "--tezt-cloud"; tezt_cloud]
       (* [--localhost] will be combined with --proxy, this enables to detect we want to run in [`Orchestrator].
 
          [--tezt-cloud] is used so that the [`Orchestrator] mode knows this value.
@@ -487,7 +480,7 @@ let init_proxy ?(proxy_files = []) deployement =
   in
   let* () =
     Lwt.catch
-      (fun () -> attach proxy_agent)
+      (fun () -> attach ~tezt_cloud proxy_agent)
       (fun exn ->
         Test.fail "Unable to attach process: %s" (Printexc.to_string exn))
   in
@@ -502,7 +495,7 @@ let init_proxy ?(proxy_files = []) deployement =
 let register ?proxy_files ?vms ~__FILE__ ~title ~tags ?seed f =
   Test.register ~__FILE__ ~title ~tags ?seed @@ fun () ->
   let* () = Env.init () in
-  let tezt_cloud = Env.tezt_cloud in
+  let tezt_cloud = Env.tezt_cloud () in
   let vms =
     (* The Cli arguments by-pass the argument given here. This enable the user
        to always have decide precisely the number of vms to be run. *)
@@ -542,7 +535,6 @@ let register ?proxy_files ?vms ~__FILE__ ~title ~tags ?seed f =
           deployement = None;
         }
   | Some configurations -> (
-      let tezt_cloud = Env.tezt_cloud in
       match Env.mode with
       | `Orchestrator ->
           (* The scenario is executed locally on the proxy VM. *)
@@ -591,11 +583,11 @@ let register ?proxy_files ?vms ~__FILE__ ~title ~tags ?seed f =
               |> List.map wait_ssh_server_running
               |> Lwt.join
             in
-            init_proxy ?proxy_files deployement
+            init_proxy ?proxy_files ~tezt_cloud deployement
           else Lwt.return_unit)
 
 let agents t =
-  let tezt_cloud = Env.tezt_cloud in
+  let tezt_cloud = Env.tezt_cloud () in
   match Env.mode with
   | `Orchestrator -> (
       let proxy_agent = Proxy.get_agent t.agents in

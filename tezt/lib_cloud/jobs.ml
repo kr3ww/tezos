@@ -17,7 +17,7 @@ let docker_build =
       Log.info "Docker image is already built. Nothing to do" ;
       Lwt.return_unit)
     else
-      let tezt_cloud = Env.tezt_cloud in
+      let tezt_cloud = Env.tezt_cloud () in
       let ssh_public_key_filename = Ssh.public_key_filename ~tezt_cloud () in
       Hashtbl.replace cache docker_image () ;
       Log.info
@@ -76,14 +76,14 @@ let docker_build =
       unit
 
 let deploy_docker_registry () =
-  Log.info "Tezt_Cloud found with value: %s" Env.tezt_cloud ;
+  let tezt_cloud = Env.tezt_cloud () in
+  Log.info "Tezt_Cloud found with value: %s" tezt_cloud ;
   let* () = Terraform.Docker_registry.init () in
-  let tezt_cloud = Env.tezt_cloud in
   let* project_id = Gcloud.project_id () in
   Terraform.Docker_registry.deploy ~tezt_cloud ~project_id
 
 let clean_up_vms () =
-  let tezt_cloud = Env.tezt_cloud in
+  let tezt_cloud = Env.tezt_cloud () in
   let* workspaces = Terraform.VM.Workspace.list ~tezt_cloud in
   let ssh_private_key_filename = Ssh.private_key_filename ~tezt_cloud () in
   workspaces

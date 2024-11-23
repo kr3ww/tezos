@@ -5,23 +5,25 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-let find_agent agents =
+let find_agent ~tezt_cloud agents =
   agents
   |> List.find_opt (fun agent ->
-         let proxy_agent_prefix = Format.asprintf "%s-proxy" Env.tezt_cloud in
+         let proxy_agent_prefix = Format.asprintf "%s-proxy" tezt_cloud in
          String.starts_with ~prefix:proxy_agent_prefix (Agent.name agent))
 
-let get_agent agents = find_agent agents |> Option.get
+let get_agent agents =
+  let tezt_cloud = Env.tezt_cloud () in
+  (find_agent ~tezt_cloud) agents |> Option.get
 
 let copy_files proxy_agent ~scenario_files ~proxy_deployement =
   (* This file is necessary to get the agents configurations. *)
+  let tezt_cloud = Env.tezt_cloud () in
   let* _ =
     Agent.copy
       proxy_agent
       ~source:proxy_deployement
       ~destination:proxy_deployement
   in
-  let tezt_cloud = Env.tezt_cloud in
   (* Copying the ssh key is necessary for the proxy agent to connect with the
      other VMs. *)
   let ssh_public_key_filename = Ssh.public_key_filename ~tezt_cloud () in

@@ -12,7 +12,7 @@ type docker_image =
 (* We want to remove this value at top-level but this is quite
    complex. Further commits make some adjustements to ensure we can do
    that easily. *)
-let tezt_cloud =
+let tezt_cloud () =
   match Cli.tezt_cloud with
   | Some tezt_cloud -> tezt_cloud
   | None -> (
@@ -83,6 +83,7 @@ let check_file_consistency = Cli.check_file_consistency
 let project_id = Gcloud.project_id
 
 let init () =
+  let tezt_cloud = tezt_cloud () in
   if tezt_cloud = "" then
     Test.fail
       "The tezt-cloud value should be set. Either via the CLI or via the \
@@ -90,7 +91,6 @@ let init () =
   match mode with
   | `Localhost | `Orchestrator -> Lwt.return_unit
   | `Host | `Cloud ->
-      let tezt_cloud = tezt_cloud in
       let* project_id = project_id () in
       Log.info "Initializing docker registry..." ;
       let* () = Terraform.Docker_registry.init () in
@@ -105,7 +105,7 @@ let hostname =
   let hostname = ref "" in
   fun () ->
     if !hostname = "" then (
-      let tezt_cloud = tezt_cloud in
+      let tezt_cloud = tezt_cloud () in
       let* hostname' = Terraform.Docker_registry.get_hostname ~tezt_cloud in
       hostname := hostname' ;
       Log.info "Authenticate docker hostname..." ;
@@ -180,7 +180,7 @@ let dns_domains () =
       match mode with
       | `Host -> (
           let* domain =
-            Gcloud.DNS.get_fqdn ~name:tezt_cloud ~zone:"tezt-cloud"
+            Gcloud.DNS.get_fqdn ~name:(tezt_cloud ()) ~zone:"tezt-cloud"
           in
           match domain with
           | None -> Lwt.return Cli.dns_domains
