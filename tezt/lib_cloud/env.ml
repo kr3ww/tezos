@@ -9,15 +9,19 @@ type docker_image =
   | Gcp of {alias : string option}
   | Octez_release of {tag : string}
 
-(* We want to remove this value at top-level but this is quite
-   complex. Further commits make some adjustements to ensure we can do
-   that easily. *)
-let tezt_cloud () =
-  match Cli.tezt_cloud with
-  | Some tezt_cloud -> tezt_cloud
-  | None -> (
-      (* This is a lazy value to be sure that this is evaluated only inside a Tezt test. *)
-      match Sys.getenv_opt "TEZT_CLOUD" with None -> "" | Some value -> value)
+(* We use a reference for simplicity. The abstraction regarding
+   configuration is not ideal at the moment. This module is supposed
+   to encapsulate abstractions around [Configuration] and [Cli].
+
+   What is missing to remove this reference is the existence of a
+   concrete type gathering all the configuration data that can be
+   manipulated everywhere in the library. This is a quite involved
+   change and is postponed for the future. *)
+let tezt_cloud = ref ""
+
+let set_tezt_cloud ~tezt_cloud:value = tezt_cloud := value
+
+let tezt_cloud () = !tezt_cloud
 
 let docker_registry ~tezt_cloud =
   Format.asprintf "%s-docker-registry" tezt_cloud
@@ -83,11 +87,8 @@ let check_file_consistency = Cli.check_file_consistency
 let project_id = Gcloud.project_id
 
 let init () =
-  let tezt_cloud = tezt_cloud () in
-  if tezt_cloud = "" then
-    Test.fail
-      "The tezt-cloud value should be set. Either via the CLI or via the \
-       environment variable 'TEZT_CLOUD'" ;
+  let Configuration.{tezt_cloud} = Configuration.load () in
+  set_tezt_cloud ~tezt_cloud ;
   match mode with
   | `Localhost | `Orchestrator -> Lwt.return_unit
   | `Host | `Cloud ->
