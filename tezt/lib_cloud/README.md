@@ -64,19 +64,27 @@ Run the following commands:
    by this project. This can be useful if you plan to push docker
    images without tezt cloud.
 
-# Tezt cloud variable
+# Setting up Tezt Cloud
 
-Any time you use the Tezt cloud library, a namespace for your
-experiment must be provided. Most of the time, if you only run one
-experiment at a time, you can use your gitlab username for example.
-Such a namespace can be provided via the environment variable
-`TEZT_CLOUD` or via the CLI option `--tezt-cloud`. It may be
-interesting to set the `TEZT_CLOUD` environment variable with your
-gitlab username since this is the one you will use the most.
+Any experiment run with Tezt Cloud requires a namespace. This value
+can be specified either on the CLI using the `--tezt-cloud` option
+each time you run an experiment or registered in the Tezt Cloud
+configuration file. To register it in the configuration file, you can
+run the following command:
 
-This variable is also used to determine the dockerfile to be used for
-your experiment. In case you want to use a different dockerfile, you
-can use the CLI option `--dockerfile-alias`.
+```
+tezt-cloud config init --tezt-cloud <value>
+```
+
+This command will create or update the configuration file located at
+`$XDG_CONFIG_HOME/tezt-cloud.yml`. (The default location can be changed
+using the `--config-dir <value>` option.) A recommended value for the
+namespace is your GitLab username. You can override this value at any
+time by specifying the `--tezt-cloud` option on the CLI.
+
+The namespace is also used to determine the Dockerfile for your
+experiment. If you want to use a different Dockerfile, you can specify
+it with the CLI option `--dockerfile-alias`.
 
 # Docker
 

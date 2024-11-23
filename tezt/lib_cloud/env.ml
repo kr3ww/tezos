@@ -17,11 +17,11 @@ type docker_image =
    concrete type gathering all the configuration data that can be
    manipulated everywhere in the library. This is a quite involved
    change and is postponed for the future. *)
-let tezt_cloud = ref ""
+let tezt_cloud = ref (fun () -> assert false)
 
-let set_tezt_cloud ~tezt_cloud:value = tezt_cloud := value
+let set_tezt_cloud ~tezt_cloud:value = tezt_cloud := fun () -> value
 
-let tezt_cloud () = !tezt_cloud
+let tezt_cloud () = !tezt_cloud ()
 
 let docker_registry ~tezt_cloud =
   Format.asprintf "%s-docker-registry" tezt_cloud
