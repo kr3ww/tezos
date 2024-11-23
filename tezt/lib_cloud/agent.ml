@@ -282,3 +282,5 @@ let next_available_port t = t.next_available_port ()
 let runner {runner; _} = runner
 
 let configuration {configuration; _} = configuration
+
+let tezt_cloud {tezt_cloud; _} = tezt_cloud

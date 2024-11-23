@@ -26,11 +26,11 @@ let domain agents =
   | `Host | `Localhost | `Cloud -> "localhost"
 
 let string_docker_command agent =
+  let tezt_cloud = Agent.tezt_cloud agent in
   match Agent.runner agent with
   | None -> "<no command, docker is host>"
-  | Some runner ->
+  | Some _ ->
       let point = Agent.point agent |> Option.get in
-      let ssh_id = runner.Runner.ssh_id in
       String.concat
         " "
         [
@@ -41,11 +41,11 @@ let string_docker_command agent =
           "-o";
           "StrictHostKeyChecking=no";
           "-i";
-          ssh_id |> Option.get;
+          Ssh.private_key_filename ~prefix:"$HOME" ~tezt_cloud ();
         ]
 
 let string_vm_command agent =
-  match Agent.cmd_wrapper agent with
+  match Agent.cmd_wrapper ~ssh_prefix:"$HOME" agent with
   | None -> "# Just run the command, the VM is the host machine"
   | Some cmd_wrapper ->
       String.concat " " (cmd_wrapper.Gcloud.cmd :: cmd_wrapper.args)

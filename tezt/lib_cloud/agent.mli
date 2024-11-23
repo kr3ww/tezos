@@ -95,3 +95,7 @@ val host_run_command : t -> string -> string list -> Process.t
     when issuing for the first time an ssh connection.
  *)
 val docker_run_command : t -> string -> string list -> Process.t
+
+(** [tezt_cloud agent] returns the [tezt_cloud] value used to create
+    the agent. *)
+val tezt_cloud : t -> string
