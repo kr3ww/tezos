@@ -75,8 +75,10 @@ val point : t -> (string * int) option
 (** [configuration t] the configuration of the agent. *)
 val configuration : t -> Configuration.t
 
-(** A wrapper to run a command on the VM of the agent. *)
-val cmd_wrapper : t -> Gcloud.cmd_wrapper option
+(** A wrapper to run a command on the VM of the agent. The mode enable
+    to say whether the command is issued from the Host machine or from
+    another one. *)
+val cmd_wrapper : ?home:string -> t -> Gcloud.cmd_wrapper option
 
 (** Run a command on the host machine of the VM. *)
 val host_run_command : t -> string -> string list -> Process.t

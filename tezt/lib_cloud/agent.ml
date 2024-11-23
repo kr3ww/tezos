@@ -16,9 +16,7 @@ type t = {
   configuration : Configuration.t;
 }
 
-let ssh_id () =
-  if Env.mode = `Orchestrator then Env.ssh_private_key_filename ~home:"/root" ()
-  else Env.ssh_private_key_filename ()
+let ssh_id () = Env.ssh_private_key_filename ()
 
 let docker_image_encoding =
   let open Data_encoding in
@@ -118,15 +116,11 @@ let vm_name {vm_name; _} = vm_name
 
 let point {point; _} = point
 
-let cmd_wrapper {zone; vm_name; _} =
+let cmd_wrapper ?home {zone; vm_name; _} =
   match zone with
   | None -> None
   | Some zone ->
-      let ssh_private_key_filename =
-        if Env.mode = `Orchestrator then
-          Env.ssh_private_key_filename ~home:"/root" ()
-        else Env.ssh_private_key_filename ()
-      in
+      let ssh_private_key_filename = Env.ssh_private_key_filename ?home () in
       Some (Gcloud.cmd_wrapper ~zone ~vm_name ~ssh_private_key_filename)
 
 let set_name agent name = agent.name <- name

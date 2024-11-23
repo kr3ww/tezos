@@ -27,9 +27,15 @@ let domain agents =
 let string_docker_command agent =
   match Agent.runner agent with
   | None -> "<no command, docker is host>"
-  | Some runner ->
+  | Some _ ->
       let point = Agent.point agent |> Option.get in
-      let ssh_id = runner.Runner.ssh_id in
+      (* We want to print the line independently on the machine where
+         this is executed. There is a leak of abstraction here, but we
+         know that the ssh key path depends on the home, but it should
+         not be evaluated. This is why we do not evaluate the content
+         of the environment variable. This remark also applies in
+         [string_vm_command]. *)
+      let ssh_id = Env.ssh_private_key_filename ~home:"$HOME" () in
       String.concat
         " "
         [
@@ -40,11 +46,12 @@ let string_docker_command agent =
           "-o";
           "StrictHostKeyChecking=no";
           "-i";
-          ssh_id |> Option.get;
+          ssh_id;
         ]
 
 let string_vm_command agent =
-  match Agent.cmd_wrapper agent with
+  (* We need to issue the command from the Host machine. *)
+  match Agent.cmd_wrapper ~home:"$HOME" agent with
   | None -> "# Just run the command, the VM is the host machine"
   | Some cmd_wrapper ->
       String.concat " " (cmd_wrapper.Gcloud.cmd :: cmd_wrapper.args)
