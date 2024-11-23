@@ -186,6 +186,26 @@ let register_dns_remove ~tags =
           unit)
     domains
 
+let register_config_init ~tags =
+  (* We use [Test.register] because we can't assume there is already a configuration. *)
+  Test.register
+    ~__FILE__
+    ~title:"Create tezt-cloud configuration file"
+    ~tags:("config" :: "init" :: tags)
+  @@ fun () ->
+  match Cli.tezt_cloud with
+  | None ->
+      Test.fail
+        "This job requires to set the --tezt-cloud <value> argument on the \
+         CLI. Read the README for more information about this value."
+  | Some tezt_cloud ->
+      let configuration = Configuration.make ~tezt_cloud () in
+      let* () = Configuration.save configuration in
+      Log.report
+        "Configuration saved successfully under '%s'."
+        Configuration.filename ;
+      Lwt.return_unit
+
 let register ~tags =
   register_docker_push ~tags ;
   register_docker_build ~tags ;
@@ -198,4 +218,5 @@ let register ~tags =
   register_describe_dns_zone ~tags ;
   register_list_dns_domains ~tags ;
   register_dns_add ~tags ;
-  register_dns_remove ~tags
+  register_dns_remove ~tags ;
+  register_config_init ~tags

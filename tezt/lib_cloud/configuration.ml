@@ -65,4 +65,6 @@ let load () =
 let save configuration =
   (* We can assume a configuration produces always a valid YAML. *)
   let content = Data_encoding.Json.construct encoding configuration in
-  write_file config_filename ~contents:(Yaml.to_string_exn content)
+  let* () = Process.run "mkdir" [config_dir] in
+  write_file config_filename ~contents:(Yaml.to_string_exn content) ;
+  Lwt.return_unit

@@ -13,4 +13,4 @@ val make : tezt_cloud:string -> unit -> t
 
 val load : unit -> t
 
-val save : t -> unit
+val save : t -> unit Lwt.t
