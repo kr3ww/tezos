@@ -7,42 +7,29 @@
 
 (** Wrapper module for docker commands. By default, [tag] is ["latest"]. *)
 
+type parameters
+
+val parameters_of_gcp_docker_image :
+  ssh_public_key:string ->
+  zcash_params:string ->
+  dal_trusted_setup:string ->
+  binaries_path:string ->
+  parameters
+
+val parameters_of_octez_docker_image :
+  ssh_public_key:string -> release_tag:string -> parameters
+
 (** [build] is an alias for [docker build]. *)
-val build :
-  ?image_name:string ->
-  ?alias:string ->
-  ?tag:string ->
-  ?dockerfile:string ->
-  args:(string * string) list ->
-  unit ->
-  Process.t
+val build : tezt_cloud:string -> Env.docker_image -> parameters -> Process.t
 
 (** [tag] is an alias for [docker tag]. *)
-val tag :
-  ?image_name:string ->
-  ?alias:string ->
-  ?tag:string ->
-  registry_uri:string ->
-  unit ->
-  Process.t
+val tag : tezt_cloud:string -> registry_uri:string -> Process.t
 
 (** [push] is an alias for [docker push]. *)
-val push :
-  ?image_name:string ->
-  ?alias:string ->
-  ?tag:string ->
-  registry_uri:string ->
-  unit ->
-  Process.t
+val push : tezt_cloud:string -> registry_uri:string -> Process.t
 
 (** [pull] is an alias for [docker pull]. *)
-val pull :
-  ?image_name:string ->
-  ?alias:string ->
-  ?tag:string ->
-  registry_uri:string ->
-  unit ->
-  Process.t
+val pull : tezt_cloud:string -> registry_uri:string -> unit -> Process.t
 
 (** [run] is an alias for [docker run]. *)
 val run :

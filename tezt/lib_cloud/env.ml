@@ -26,7 +26,8 @@ let ssh_public_key_filename ?home () =
   let ssh_key = ssh_private_key_filename ?home () in
   Format.asprintf "%s.pub" ssh_key
 
-let docker_registry = Format.asprintf "%s-docker-registry" tezt_cloud
+let docker_registry ~tezt_cloud =
+  Format.asprintf "%s-docker-registry" tezt_cloud
 
 let mode =
   match (Cli.localhost, Cli.proxy) with
@@ -127,23 +128,25 @@ let zone =
     zone := zone' ;
     Lwt.return !zone
 
-let registry_uri () =
+let registry_uri ~tezt_cloud =
   let* hostname = hostname () in
   let* project_id = project_id () in
-  let uri = Format.asprintf "%s/%s/%s" hostname project_id docker_registry in
+  let uri =
+    Format.asprintf "%s/%s/%s" hostname project_id (docker_registry ~tezt_cloud)
+  in
   Lwt.return uri
 
 let uri_of_docker_image ~tezt_cloud docker_image =
   match (docker_image, mode) with
   | Gcp {alias}, (`Cloud | `Host | `Orchestrator) ->
-      let* registry_uri = registry_uri () in
+      let* registry_uri = registry_uri ~tezt_cloud in
       let alias = Option.value ~default:tezt_cloud alias in
       Lwt.return (Format.asprintf "%s/%s" registry_uri alias)
   | Gcp {alias}, `Localhost ->
       let alias = Option.value ~default:tezt_cloud alias in
       Lwt.return alias
   | Octez_release _, (`Cloud | `Host | `Orchestrator) ->
-      let* registry_uri = registry_uri () in
+      let* registry_uri = registry_uri ~tezt_cloud in
       Lwt.return (Format.asprintf "%s/octez" registry_uri)
   | Octez_release _, `Localhost -> Lwt.return "octez"
 

@@ -18,6 +18,7 @@ let docker_build =
       Lwt.return_unit)
     else
       let ssh_public_key_filename = Env.ssh_public_key_filename () in
+      let tezt_cloud = Env.tezt_cloud in
       Hashtbl.replace cache docker_image () ;
       Log.info
         "Checking the existence of ssh public key '%s'..."
@@ -33,53 +34,43 @@ let docker_build =
       in
       let alias =
         match docker_image with
-        | Gcp {alias} -> Option.value ~default:Env.tezt_cloud alias
+        | Gcp {alias} -> Option.value ~default:tezt_cloud alias
         | Octez_release _ -> "octez"
       in
-      let dockerfile = Path.dockerfile ~alias in
-      Log.info "Checking the existence of the docker file %s..." dockerfile ;
-      if not (Sys.file_exists dockerfile) then
-        Test.fail
-          "Could not find the dockerfile %s. See README for more information \
-           why this dockerfile is necessary."
-          dockerfile ;
-      Log.info "Checking the existence of the zcash parameters..." ;
-      if (not (Sys.file_exists Path.zcash_params)) && alias = Env.tezt_cloud
-      then
+      if (not (Sys.file_exists Path.zcash_params)) && alias = tezt_cloud then
         Test.fail
           "Could not find the zcash parameters in %s. See README for more \
            information why such files are necessary."
           Path.zcash_params ;
-      if
-        (not (Sys.file_exists Path.dal_trusted_setup)) && alias = Env.tezt_cloud
+      if (not (Sys.file_exists Path.dal_trusted_setup)) && alias = tezt_cloud
       then
         Test.fail
           "Could not find the dal_trusted_setup in %s. See README for more \
            information why such files are necessary."
           Path.dal_trusted_setup ;
-      let args =
+      let parameters =
         match docker_image with
         | Gcp _ ->
-            [
-              ("SSH_PUBLIC_KEY", ssh_public_key);
-              ("ZCASH_PARAMS_PATH", Path.zcash_params);
-              ("DAL_TRUSTED_SETUP_PATH", Path.dal_trusted_setup);
-              ("BINARIES_DESTINATION_PATH", Path.default_binaries_path ());
-            ]
+            Docker.parameters_of_gcp_docker_image
+              ~ssh_public_key
+              ~zcash_params:Path.zcash_params
+              ~dal_trusted_setup:Path.dal_trusted_setup
+              ~binaries_path:(Path.default_binaries_path ())
         | Octez_release {tag} ->
-            [("SSH_PUBLIC_KEY", ssh_public_key); ("RELEASE_TAG", tag)]
+            Docker.parameters_of_octez_docker_image
+              ~ssh_public_key
+              ~release_tag:tag
       in
-      Log.info "Building image from %s..." Env.tezt_cloud ;
-      let* () = Docker.build ~alias ~args () |> Process.check in
+      Log.info "Building image from %s..." tezt_cloud ;
       let* () =
-        if push then (
-          Log.info "Compute the registry uri..." ;
-          let* registry_uri = Env.registry_uri () in
-          Log.info "Tagging the image..." ;
-          let* () = Docker.tag ~alias ~registry_uri () |> Process.check in
-          Log.info "Push the image..." ;
-          let* () = Docker.push ~alias ~registry_uri () |> Process.check in
-          Lwt.return_unit)
+        Docker.build ~tezt_cloud docker_image parameters |> Process.check
+      in
+      let* () =
+        if push then
+          let* registry_uri = Env.registry_uri ~tezt_cloud in
+          let* () = Docker.tag ~tezt_cloud ~registry_uri |> Process.check in
+          let* () = Docker.push ~tezt_cloud ~registry_uri |> Process.check in
+          Lwt.return_unit
         else Lwt.return_unit
       in
       unit

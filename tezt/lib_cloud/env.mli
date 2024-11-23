@@ -57,8 +57,6 @@ val ssh_public_key_filename : ?home:string -> unit -> string
 
 val dockerfile_alias : string option
 
-val docker_registry : string
-
 val docker_image : docker_image
 
 val vms : int option
@@ -85,7 +83,7 @@ val init : unit -> unit Lwt.t
 
 val project_id : unit -> string Lwt.t
 
-val registry_uri : unit -> string Lwt.t
+val registry_uri : tezt_cloud:string -> string Lwt.t
 
 val uri_of_docker_image : tezt_cloud:string -> docker_image -> string Lwt.t
 
