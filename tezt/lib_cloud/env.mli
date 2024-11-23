@@ -8,7 +8,9 @@
 (* This module aims to encapsulate static values from the CLI and several
    functions that are used by the library. *)
 
-type docker_image = Gcp of {alias : string} | Octez_release of {tag : string}
+type docker_image =
+  | Gcp of {alias : string option}
+  | Octez_release of {tag : string}
 
 val tezt_cloud : string
 
@@ -53,9 +55,7 @@ val ssh_private_key_filename : ?home:string -> unit -> string
 
 val ssh_public_key_filename : ?home:string -> unit -> string
 
-val dockerfile_alias : string
-
-val dockerfile : string
+val dockerfile_alias : string option
 
 val docker_registry : string
 
@@ -87,7 +87,7 @@ val project_id : unit -> string Lwt.t
 
 val registry_uri : unit -> string Lwt.t
 
-val uri_of_docker_image : docker_image -> string Lwt.t
+val uri_of_docker_image : tezt_cloud:string -> docker_image -> string Lwt.t
 
 val zone : unit -> string Lwt.t
 

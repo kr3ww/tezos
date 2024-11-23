@@ -40,7 +40,7 @@ let docker_image_encoding =
       case
         ~title:"gcp"
         Json_only
-        string
+        (option string)
         (function Env.Gcp {alias} -> Some alias | _ -> None)
         (fun alias -> Gcp {alias});
       case

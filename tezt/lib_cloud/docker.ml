@@ -9,22 +9,24 @@ let name = "docker"
 
 let color = Log.Color.FG.yellow
 
-let build ?image_name ?alias ?(tag = "latest") ?dockerfile ~args () =
+let build ?image_name
+    ?(alias = Option.value ~default:Env.tezt_cloud Env.dockerfile_alias)
+    ?(tag = "latest") ?dockerfile ~args () =
   let build_args =
     args
     |> List.map (fun (key, value) ->
            ["--build-arg"; Format.asprintf "%s=%s" key value])
     |> List.concat
   in
-  let alias = Option.value ~default:Env.dockerfile_alias alias in
   let dockerfile = Option.value ~default:(Path.dockerfile ~alias) dockerfile in
   let image_name = Option.value ~default:alias image_name in
   let tag = ["-t"; Format.asprintf "%s:%s" image_name tag] in
   let args = ["build"; "-f"; dockerfile] @ build_args @ tag @ ["."] in
   Process.spawn ~name ~color "docker" args
 
-let tag ?image_name ?alias ?(tag = "latest") ~registry_uri () =
-  let alias = Option.value ~default:Env.dockerfile_alias alias in
+let tag ?image_name
+    ?(alias = Option.value ~default:Env.tezt_cloud Env.dockerfile_alias)
+    ?(tag = "latest") ~registry_uri () =
   let image_name = Option.value ~default:alias image_name in
   let args =
     [
@@ -35,14 +37,16 @@ let tag ?image_name ?alias ?(tag = "latest") ~registry_uri () =
   in
   Process.spawn ~name ~color "docker" args
 
-let push ?image_name ?alias ?(tag = "latest") ~registry_uri () =
-  let alias = Option.value ~default:Env.dockerfile_alias alias in
+let push ?image_name
+    ?(alias = Option.value ~default:Env.tezt_cloud Env.dockerfile_alias)
+    ?(tag = "latest") ~registry_uri () =
   let image_name = Option.value ~default:alias image_name in
   let args = ["push"; Format.asprintf "%s/%s:%s" registry_uri image_name tag] in
   Process.spawn ~name ~color "docker" args
 
-let pull ?image_name ?alias ?(tag = "latest") ~registry_uri () =
-  let alias = Option.value ~default:Env.dockerfile_alias alias in
+let pull ?image_name
+    ?(alias = Option.value ~default:Env.tezt_cloud Env.dockerfile_alias)
+    ?(tag = "latest") ~registry_uri () =
   let image_name = Option.value ~default:alias image_name in
   let args = ["pull"; Format.asprintf "%s/%s:%s" registry_uri image_name tag] in
   Process.spawn ~name ~color "docker" args

@@ -5,7 +5,9 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-type docker_image = Gcp of {alias : string} | Octez_release of {tag : string}
+type docker_image =
+  | Gcp of {alias : string option}
+  | Octez_release of {tag : string}
 
 (* We want to remove this value at top-level but this is quite
    complex. Further commits make some adjustements to ensure we can do
@@ -77,12 +79,10 @@ let docker_image =
   (* In localhost mode, we don't want to interact with GCP. The image is taken
      locally. *)
   match Cli.dockerfile_alias with
-  | None -> Gcp {alias = tezt_cloud}
-  | Some alias -> Gcp {alias}
+  | None -> Gcp {alias = None}
+  | Some alias -> Gcp {alias = Some alias}
 
-let dockerfile_alias = Option.value ~default:tezt_cloud Cli.dockerfile_alias
-
-let dockerfile = Path.dockerfile ~alias:dockerfile_alias
+let dockerfile_alias = Cli.dockerfile_alias
 
 let check_file_consistency = Cli.check_file_consistency
 
@@ -133,12 +133,15 @@ let registry_uri () =
   let uri = Format.asprintf "%s/%s/%s" hostname project_id docker_registry in
   Lwt.return uri
 
-let uri_of_docker_image docker_image =
+let uri_of_docker_image ~tezt_cloud docker_image =
   match (docker_image, mode) with
   | Gcp {alias}, (`Cloud | `Host | `Orchestrator) ->
       let* registry_uri = registry_uri () in
+      let alias = Option.value ~default:tezt_cloud alias in
       Lwt.return (Format.asprintf "%s/%s" registry_uri alias)
-  | Gcp {alias}, `Localhost -> Lwt.return alias
+  | Gcp {alias}, `Localhost ->
+      let alias = Option.value ~default:tezt_cloud alias in
+      Lwt.return alias
   | Octez_release _, (`Cloud | `Host | `Orchestrator) ->
       let* registry_uri = registry_uri () in
       Lwt.return (Format.asprintf "%s/octez" registry_uri)

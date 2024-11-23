@@ -47,8 +47,11 @@ module Remote = struct
 
   let workspace_deploy ~workspace_name ~number_of_vms ~configuration =
     let* () = Terraform.VM.Workspace.select workspace_name in
+    let tezt_cloud = Env.tezt_cloud in
     let* docker_image =
-      Env.uri_of_docker_image configuration.Agent_configuration.docker_image
+      Env.uri_of_docker_image
+        ~tezt_cloud
+        configuration.Agent_configuration.docker_image
     in
     let machine_type = configuration.machine_type in
     let max_run_duration = configuration.max_run_duration in
@@ -280,8 +283,9 @@ module Localhost = struct
                  ~push:false
                  ()
              in
+             let tezt_cloud = Env.tezt_cloud in
              let* docker_image =
-               Env.uri_of_docker_image configuration.docker_image
+               Env.uri_of_docker_image ~tezt_cloud configuration.docker_image
              in
              let process =
                Docker.run

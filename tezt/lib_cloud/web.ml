@@ -16,7 +16,8 @@ type t = {
 }
 
 let pp_docker_image fmt = function
-  | Env.Gcp {alias} -> Format.fprintf fmt "%s" alias
+  | Env.Gcp {alias} ->
+      Format.fprintf fmt "%s" (Option.value ~default:"<none>" alias)
   | Octez_release {tag} -> Format.fprintf fmt "Octez %s release" tag
 
 let domain agents =

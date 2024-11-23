@@ -33,7 +33,7 @@ let docker_build =
       in
       let alias =
         match docker_image with
-        | Gcp {alias} -> alias
+        | Gcp {alias} -> Option.value ~default:Env.tezt_cloud alias
         | Octez_release _ -> "octez"
       in
       let dockerfile = Path.dockerfile ~alias in

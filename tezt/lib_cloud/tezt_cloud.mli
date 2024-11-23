@@ -8,7 +8,7 @@
 module Agent : sig
   module Configuration : sig
     type docker_image =
-      | Gcp of {alias : string}
+      | Gcp of {alias : string option}
       | Octez_release of {tag : string}
 
     type t = private {
