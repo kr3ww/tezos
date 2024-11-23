@@ -7,6 +7,9 @@
 
 type docker_image = Gcp of {alias : string} | Octez_release of {tag : string}
 
+(* We want to remove this value at top-level but this is quite
+   complex. Further commits make some adjustements to ensure we can do
+   that easily. *)
 let tezt_cloud =
   match Cli.tezt_cloud with
   | Some tezt_cloud -> tezt_cloud
