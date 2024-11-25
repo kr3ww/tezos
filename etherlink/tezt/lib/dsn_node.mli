@@ -28,5 +28,7 @@ val bundler_private_key : t -> string
 
 val bundler_address : t -> string
 
+(* val keyholder : int -> unit -> t *)
+
 (** Starts the given instance of the dsn node. *)
 val start : t -> unit Lwt.t

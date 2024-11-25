@@ -6758,6 +6758,25 @@ let run_experiment n_wallets wallets send_many_transactions =
   let* () = Lwt_io.printf "ended experiment at %d TPS" (n_wallets * 2) in
   return ()
 
+(* let setup_keyholder_network () =
+   let* _ = Lwt_io.printf "Keyholders setup begins \n" in
+   let keyholder = Dsn_node.keyholder 0 () in
+   let* () = Dsn_node.start keyholder in
+   let keyholder = Dsn_node.keyholder 1 () in
+   let* () = Dsn_node.start keyholder in
+   let keyholder = Dsn_node.keyholder 2 () in
+   let* () = Dsn_node.start keyholder in
+   let keyholder = Dsn_node.keyholder 3 () in
+   let* () = Dsn_node.start keyholder in
+   let keyholder = Dsn_node.keyholder 4 () in
+   let* () = Dsn_node.start keyholder in
+   let keyholder = Dsn_node.keyholder 5 () in
+   let* () = Dsn_node.start keyholder in
+   let keyholder = Dsn_node.keyholder 6 () in
+   let* () = Dsn_node.start keyholder in
+   let* _ = Lwt_io.printf "Keyholders setup completed \n" in
+   unit *)
+
 let test_threshold_ecnryption_benchmark =
   let tags = ["evm"; "threshold"; "encryption"; "benchmark"] in
   let title = "Threshold encryption benchmark" in
@@ -6776,6 +6795,8 @@ let test_threshold_ecnryption_benchmark =
          }
              _protocol ->
   let endpoint = Evm_node.endpoint sequencer_node in
+
+  (* let* _ = setup_keyholder_network () in *)
   (* Ensure the sequencer has produced the block. *)
   let* () =
     Evm_node.wait_for_blueprint_applied ~timeout:10.0 sequencer_node 1
