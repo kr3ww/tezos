@@ -73,9 +73,11 @@ module Layer2 : sig
   val octez_smart_rollup_node_store_lib : Manifest.target
 end
 
-val octez_client_base_unix : Manifest.target
+module Dal : sig
+  val octez_dal_node_services : Manifest.target
+end
 
-val octez_dal_node_services : Manifest.target
+val octez_client_base_unix : Manifest.target
 
 val octez_scoru_wasm_debugger_lib : Manifest.target
 

@@ -4808,103 +4808,109 @@ let octez_node_config =
         octez_validation |> open_;
       ]
 
-let octez_dal_node_services =
-  public_lib
-    "tezos-dal-node-services"
-    ~path:"src/lib_dal_node_services"
-    ~opam:"tezos-dal-node-services"
-    ~synopsis:"Tezos: `tezos-dal-node` RPC services"
-    ~deps:
-      [
-        Base.octez_base |> open_ ~m:"TzPervasives" |> open_;
-        Base.octez_rpc;
-        Base.octez_crypto_dal;
-      ]
-    ~linkall:true
+module Dal = struct
+  let _path = "src/dal/"
 
-let octez_dal_node_migrations =
-  public_lib
-    "dal_node_migrations"
-    ~path:"src/bin_dal_node/migrations"
-    ~synopsis:"Tezos: SQL migrations for the DAL node store"
-    ~deps:[Base.octez_base |> open_ ~m:"TzPervasives"; caqti_lwt; crunch; re]
-    ~dune:
-      Dune.
+  let octez_dal_node_services =
+    public_lib
+      "tezos-dal-node-services"
+      ~path:"src/lib_dal_node_services"
+      ~opam:"tezos-dal-node-services"
+      ~synopsis:"Tezos: `tezos-dal-node` RPC services"
+      ~deps:
         [
+          Base.octez_base |> open_ ~m:"TzPervasives" |> open_;
+          Base.octez_rpc;
+          Base.octez_crypto_dal;
+        ]
+      ~linkall:true
+
+  let octez_dal_node_migrations =
+    public_lib
+      "dal_node_migrations"
+      ~path:"src/bin_dal_node/migrations"
+      ~synopsis:"Tezos: SQL migrations for the DAL node store"
+      ~deps:[Base.octez_base |> open_ ~m:"TzPervasives"; caqti_lwt; crunch; re]
+      ~dune:
+        Dune.
           [
-            S "rule";
-            [S "target"; S "migrations.ml"];
-            [S "deps"; [S "glob_files"; S "*.sql"]];
             [
-              S "action";
+              S "rule";
+              [S "target"; S "migrations.ml"];
+              [S "deps"; [S "glob_files"; S "*.sql"]];
               [
-                S "run";
-                S "ocaml-crunch";
-                S "-e";
-                S "sql";
-                S "-m";
-                S "plain";
-                S "-o";
-                S "%{target}";
-                S "-s";
-                S ".";
+                S "action";
+                [
+                  S "run";
+                  S "ocaml-crunch";
+                  S "-e";
+                  S "sql";
+                  S "-m";
+                  S "plain";
+                  S "-o";
+                  S "%{target}";
+                  S "-s";
+                  S ".";
+                ];
               ];
             ];
-          ];
+          ]
+
+  let octez_dal_node_lib =
+    public_lib
+      "tezos-dal-node-lib"
+      ~path:"src/lib_dal_node"
+      ~opam:"tezos-dal-node-lib"
+      ~synopsis:"Tezos: `tezos-dal-node` library"
+      ~deps:
+        [
+          Base.octez_base |> open_ ~m:"TzPervasives";
+          Base.octez_base_unix;
+          octez_dal_node_services;
+          octez_dal_node_migrations;
+          Base.octez_client_base |> open_;
+          octez_protocol_updater |> open_;
+          octez_client_base_unix |> open_;
+          Base.octez_stdlib_unix |> open_;
+          Base.octez_crypto_dal |> open_;
+          Base.octez_p2p |> open_;
+          Base.octez_p2p_services |> open_;
+          Base.octez_sqlite |> open_;
         ]
 
-let octez_dal_node_lib =
-  public_lib
-    "tezos-dal-node-lib"
-    ~path:"src/lib_dal_node"
-    ~opam:"tezos-dal-node-lib"
-    ~synopsis:"Tezos: `tezos-dal-node` library"
-    ~deps:
-      [
-        Base.octez_base |> open_ ~m:"TzPervasives";
-        Base.octez_base_unix;
-        octez_dal_node_services;
-        octez_dal_node_migrations;
-        octez_protocol_updater |> open_;
-        Base.octez_rpc_http_client_unix;
-        Base.octez_stdlib_unix |> open_;
-        Base.octez_crypto_dal |> open_;
-        Base.octez_p2p |> open_;
-        Base.octez_p2p_services |> open_;
-        Base.octez_sqlite |> open_;
-      ]
+  let _octez_dal_node_lib_test =
+    tezt
+      ["test_storage"]
+      ~path:"src/lib_dal_node/test/"
+      ~opam:"tezos-dal-node-lib"
+      ~preprocess:(ppses [ppx_hash; bam_ppx])
+      ~deps:
+        [
+          Base.octez_rustzcash_deps;
+          Base.octez_sapling;
+          Base.octez_stdlib |> open_;
+          Base.octez_stdlib_unix |> open_;
+          Base.octez_base |> open_ ~m:"TzPervasives";
+          Base.octez_error_monad |> open_ |> open_ ~m:"TzLwtreslib";
+          octez_dal_node_lib |> open_;
+          tezt_bam;
+        ]
 
-let _octez_dal_node_lib_test =
-  tezt
-    ["test_storage"]
-    ~path:"src/lib_dal_node/test/"
-    ~opam:"tezos-dal-node-lib"
-    ~preprocess:(ppses [ppx_hash; bam_ppx])
-    ~deps:
-      [
-        Base.octez_rustzcash_deps;
-        Base.octez_stdlib |> open_;
-        Base.octez_stdlib_unix |> open_;
-        Base.octez_base |> open_ ~m:"TzPervasives";
-        Base.octez_error_monad |> open_ |> open_ ~m:"TzLwtreslib";
-        octez_dal_node_lib |> open_;
-        tezt_bam;
-      ]
-
-let octez_dal_node_gossipsub_lib =
-  public_lib
-    "tezos-dal-node-lib.gossipsub"
-    ~path:"src/lib_dal_node/gossipsub"
-    ~deps:
-      [
-        Base.octez_base |> open_ ~m:"TzPervasives";
-        Base.octez_crypto_dal |> open_;
-        octez_gossipsub |> open_;
-        Base.octez_p2p |> open_;
-        Base.octez_p2p_services |> open_;
-        octez_dal_node_services |> open_;
-        Base.octez_crypto |> open_;
-      ]
+  let octez_dal_node_gossipsub_lib =
+    public_lib
+      "tezos-dal-node-lib.gossipsub"
+      ~path:"src/lib_dal_node/gossipsub"
+      ~deps:
+        [
+          Base.octez_base |> open_ ~m:"TzPervasives";
+          Base.octez_crypto_dal |> open_;
+          octez_gossipsub |> open_;
+          Base.octez_p2p |> open_;
+          Base.octez_p2p_services |> open_;
+          octez_dal_node_services |> open_;
+          Base.octez_crypto |> open_;
+        ]
+end
 
 let octez_rpc_process =
   public_lib
@@ -5154,7 +5160,7 @@ module Layer2 = struct
           octez_openapi;
           octez_node_config;
           prometheus_app;
-          octez_dal_node_lib |> open_;
+          Dal.octez_dal_node_lib |> open_;
           octez_injector_lib |> open_;
           Base.octez_version_value |> open_;
           octez_layer2_store |> open_;
@@ -6676,7 +6682,7 @@ let hash = Protocol.hash
             Base.octez_rpc;
             Base.octez_rpc_http |> open_;
             Base.octez_crypto_dal |> open_;
-            octez_dal_node_services |> if_ N.(number >= 017);
+            Dal.octez_dal_node_services |> if_ N.(number >= 017);
             lwt_canceler;
             lwt_exit;
             uri;
@@ -6897,7 +6903,7 @@ let hash = Protocol.hash
             |> error_monad_module N.(number <= 018);
             octez_protocol_compiler_registerer |> open_;
             Base.octez_stdlib_unix |> open_;
-            octez_dal_node_lib |> open_;
+            Dal.octez_dal_node_lib |> open_;
             client |> if_some |> open_;
             plugin |> if_some |> open_;
             embedded |> open_;
@@ -7000,8 +7006,8 @@ let hash = Protocol.hash
             Base.octez_rpc_http;
             Base.octez_rpc_http_server;
             Base.octez_workers |> open_;
-            octez_dal_node_services;
-            octez_dal_node_lib |> open_;
+            Dal.octez_dal_node_services;
+            Dal.octez_dal_node_lib |> open_;
             Base.octez_shell_services |> open_;
             Layer2.octez_smart_rollup_lib |> open_;
             octez_sc_rollup |> if_some |> open_;
@@ -8345,14 +8351,14 @@ let _octez_dal_node =
          Base.octez_rpc_http_client_unix;
          Base.octez_stdlib_unix |> open_;
          Base.octez_stdlib |> open_;
-         octez_dal_node_lib |> open_;
-         octez_dal_node_services |> open_;
+         Dal.octez_dal_node_lib |> open_;
+         Dal.octez_dal_node_services |> open_;
          Layer2.octez_layer2_store |> open_;
          Base.octez_crypto_dal |> open_;
          octez_store_unix;
          octez_store_shared |> open_;
          octez_gossipsub |> open_;
-         octez_dal_node_gossipsub_lib |> open_;
+         Dal.octez_dal_node_gossipsub_lib |> open_;
          Base.octez_p2p |> open_;
          Base.octez_p2p_services |> open_;
          Base.octez_crypto |> open_;

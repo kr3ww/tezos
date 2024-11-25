@@ -249,7 +249,7 @@ let evm_node_lib_dev =
         evm_node_migrations;
         evm_node_kernels;
         prometheus_app;
-        octez_dal_node_services;
+        Dal.octez_dal_node_services;
         wasm_runtime;
       ]
 
