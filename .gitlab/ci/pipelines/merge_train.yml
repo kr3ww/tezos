@@ -818,7 +818,7 @@ wasm-runtime-check:
   - eval $(opam env)
   - . ./scripts/ci/sccache-start.sh
   script:
-  - src/lib_wasm_runtime/lint.sh
+  - etherlink/lib_wasm_runtime/lint.sh
   after_script:
   - ./scripts/ci/sccache-stop.sh
   variables:
