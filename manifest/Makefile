@@ -48,8 +48,8 @@ manifest: $(foreach file, $(SOURCE), _build/$(file))
 # It requires the 'dot' executable (apt install graphviz).
 l1-deps.dot: manifest
 	(cd .. && manifest/manifest --dep-graph manifest/$@ \
-		--dep-graph-source src/bin_node \
-		--dep-graph-source src/bin_client \
+		--dep-graph-source src/layer1/bin_node \
+		--dep-graph-source src/layer1/bin_client \
 		--dep-graph-source src/proto_alpha/bin_baker \
 		--dep-graph-source src/proto_alpha/bin_accuser \
 		--dep-graph-without src/proto_0)
