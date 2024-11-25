@@ -4809,12 +4809,16 @@ let octez_node_config =
       ]
 
 module Dal = struct
-  let _path = "src/dal/"
+  let path = "src/dal/"
+
+  let public_lib ~path:p = public_lib ~path:(path ^ p)
+
+  let tezt ~path:p = tezt ~path:(path ^ p)
 
   let octez_dal_node_services =
     public_lib
       "tezos-dal-node-services"
-      ~path:"src/lib_dal_node_services"
+      ~path:"lib_dal_node_services"
       ~opam:"tezos-dal-node-services"
       ~synopsis:"Tezos: `tezos-dal-node` RPC services"
       ~deps:
@@ -4828,7 +4832,7 @@ module Dal = struct
   let octez_dal_node_migrations =
     public_lib
       "dal_node_migrations"
-      ~path:"src/bin_dal_node/migrations"
+      ~path:"bin_dal_node/migrations"
       ~synopsis:"Tezos: SQL migrations for the DAL node store"
       ~deps:[Base.octez_base |> open_ ~m:"TzPervasives"; caqti_lwt; crunch; re]
       ~dune:
@@ -4859,7 +4863,7 @@ module Dal = struct
   let octez_dal_node_lib =
     public_lib
       "tezos-dal-node-lib"
-      ~path:"src/lib_dal_node"
+      ~path:"lib_dal_node"
       ~opam:"tezos-dal-node-lib"
       ~synopsis:"Tezos: `tezos-dal-node` library"
       ~deps:
@@ -4881,7 +4885,7 @@ module Dal = struct
   let _octez_dal_node_lib_test =
     tezt
       ["test_storage"]
-      ~path:"src/lib_dal_node/test/"
+      ~path:"lib_dal_node/test/"
       ~opam:"tezos-dal-node-lib"
       ~preprocess:(ppses [ppx_hash; bam_ppx])
       ~deps:
@@ -4899,7 +4903,7 @@ module Dal = struct
   let octez_dal_node_gossipsub_lib =
     public_lib
       "tezos-dal-node-lib.gossipsub"
-      ~path:"src/lib_dal_node/gossipsub"
+      ~path:"lib_dal_node/gossipsub"
       ~deps:
         [
           Base.octez_base |> open_ ~m:"TzPervasives";
@@ -8331,7 +8335,7 @@ let _octez_dal_node =
   in
   public_exe
     "octez-dal-node"
-    ~path:"src/bin_dal_node"
+    ~path:"src/dal/bin_dal_node"
     ~internal_name:"main"
     ~synopsis:"Tezos: `octez-dal-node` binary"
     ~release_status:Released
