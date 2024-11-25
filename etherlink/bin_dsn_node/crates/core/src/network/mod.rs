@@ -98,7 +98,7 @@ pub trait NetworkClient: Clone + Send + Sync + 'static {
         &self,
         message: &T,
     ) -> Result<usize, NetworkError> {
-        println!("call to broadcast");
+        // println!("call to broadcast");
         let bytes = bcs::to_bytes(message)?;
         self.broadcast_bytes(&T::topic(), bytes).await
     }

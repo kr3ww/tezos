@@ -137,7 +137,7 @@ impl SequencerRunner {
         loop {
             tokio::select! {
                 Some(proposal) = self.rx_proposal.recv() => {
-                    // debug!("Received proposal {proposal:?}");
+                    println!("Received proposal for runner.rs runner inner: {proposal:?}");
 
                     let now = Instant::now();
                     let time_for_crypto  = Arc::new(Mutex::new(Duration::from_millis(0)));
@@ -240,14 +240,18 @@ impl SequencerRunner {
             ],
         ];
 
+        println!("function get_decryption_share");
+
         if let Some(peer) = &mut self.grpc_peer {
             peer.broadcast(proposal).await.unwrap();
+            println!("broadcasting blueprint proposal: {:?}", proposal);
 
             let mut attested_blueprints: Vec<(AttestedBlueprint, Vec<(u8, G1Affine)>)> = Vec::new();
 
-            while attested_blueprints.len() < 5 {
+            while attested_blueprints.len() < 7 {
                 match peer.recv_bytes(&Topic(0)).await {
                     Ok((peer_id, slice)) => {
+                        println!("Receive attested blueprint");
                         let decryption_share: Option<AttestedBlueprint> =
                             serde_json::from_slice(&slice).unwrap();
                         if let Some(attested_blueprint) = decryption_share {
