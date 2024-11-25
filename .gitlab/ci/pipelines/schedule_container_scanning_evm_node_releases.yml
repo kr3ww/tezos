@@ -29,8 +29,12 @@ container_scanning:
     matrix:
       - IMAGE: "tezos/tezos:octez-evm-node-v0.8"
       - IMAGE: "tezos/tezos:octez-evm-node-v0.7"
+      - IMAGE: "tezos/tezos:octez-evm-node-v0.6"
+      - IMAGE: "tezos/tezos:octez-evm-node-v0.5"
+      - IMAGE: "tezos/tezos:octez-evm-node-v0.4"
+      - IMAGE: "tezos/tezos:octez-evm-node-v0.3"
+      - IMAGE: "tezos/tezos:octez-evm-node-v0.2"
       - IMAGE: "tezos/tezos:octez-evm-node-v0.1"
-
   variables:
     CS_IMAGE: $IMAGE
     SECURE_LOG_LEVEL: "debug"
