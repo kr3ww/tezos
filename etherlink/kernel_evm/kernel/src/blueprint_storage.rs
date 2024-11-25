@@ -256,7 +256,8 @@ fn fetch_delayed_txs<Host: Runtime>(
         BlueprintValidity::Valid(Blueprint {
             transactions: delayed_txs,
             timestamp: blueprint_with_hashes.timestamp,
-            attested_blueprints: blueprint_with_hashes.attested_blueprints
+            attested_blueprints: blueprint_with_hashes.attested_blueprints,
+            signature: blueprint_with_hashes.signature,
         }),
         total_size,
     ))
@@ -287,7 +288,12 @@ fn parse_and_validate_blueprint<Host: Runtime>(
                 Err(_) => (GENESIS_PARENT_HASH, Timestamp::from(0)),
             };
 
-            log!(host, Info, "\nDecoded blueprint {:?}\n", blueprint_with_hashes);
+            log!(
+                host,
+                Info,
+                "\nDecoded blueprint {:?}\n",
+                blueprint_with_hashes
+            );
 
             // Validate parent hash
             #[cfg(not(feature = "benchmark"))]

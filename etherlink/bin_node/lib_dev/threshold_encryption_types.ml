@@ -22,13 +22,51 @@ module Transaction = struct
   let encoding = Data_encoding.(string' Hex)
 end
 
+type unsigned_proposal = {
+  transactions : Transaction.t list;
+  delayed_transaction_hashes : Ethereum_types.hash list;
+  previous_block_hash : Ethereum_types.block_hash;
+  timestamp : Time.Protocol.t;
+  (* TODO: Encoding is not consistent with the rust counterpart. *)
+  current_blueprint_number : Ethereum_types.quantity; (* TODO add signature *)
+}
+
+let unsigned_proposal_to_rlp
+    {
+      transactions;
+      delayed_transaction_hashes;
+      previous_block_hash;
+      timestamp;
+      current_blueprint_number;
+    } =
+  Rlp.(
+    List
+      [
+        List (List.map (fun x -> Value (Bytes.of_string x)) transactions);
+        List
+          (List.map
+             (fun x ->
+               Value (Ethereum_types.hash_to_bytes x |> Bytes.of_string))
+             delayed_transaction_hashes);
+        Value
+          (Bytes.of_string
+          @@ Ethereum_types.block_hash_to_bytes previous_block_hash);
+        (* TODO check can overflow? *)
+        Value
+          (Ethereum_types.encode_u64_le @@ Ethereum_types.quantity_of_z
+         @@ Z.of_int64
+          @@ Time.Protocol.to_seconds timestamp);
+        Value (Ethereum_types.encode_u64_le current_blueprint_number);
+      ])
+
 type proposal = {
   transactions : Transaction.t list;
   delayed_transaction_hashes : Ethereum_types.hash list;
   previous_block_hash : Ethereum_types.block_hash;
   timestamp : Time.Protocol.t;
   (* TODO: Encoding is not consistent with the rust counterpart. *)
-  current_blueprint_number : Ethereum_types.quantity;
+  current_blueprint_number : Ethereum_types.quantity; (* TODO add signature *)
+  signature : string;
 }
 
 let proposal_encoding =
@@ -40,30 +78,35 @@ let proposal_encoding =
            previous_block_hash;
            timestamp;
            current_blueprint_number;
+           signature;
          } ->
       ( transactions,
         delayed_transaction_hashes,
         previous_block_hash,
         timestamp,
-        current_blueprint_number ))
+        current_blueprint_number,
+        signature ))
     (fun ( transactions,
            delayed_transaction_hashes,
            previous_block_hash,
            timestamp,
-           current_blueprint_number ) ->
+           current_blueprint_number,
+           signature ) ->
       {
         transactions;
         delayed_transaction_hashes;
         previous_block_hash;
         timestamp;
         current_blueprint_number;
+        signature;
       })
-    (obj5
+    (obj6
        (req "transactions" @@ list Transaction.encoding)
        (req "delayed_transaction_hashes" @@ list Ethereum_types.hash_encoding)
        (req "previous_block_hash" Ethereum_types.block_hash_encoding)
        (req "timestamp" Time.Protocol.rfc_encoding)
-       (req "current_blueprint_number" Ethereum_types.quantity_encoding))
+       (req "current_blueprint_number" Ethereum_types.quantity_encoding)
+       (req "signature" Data_encoding.(string' Hex)))
 
 type decryption_share = {authority : Ethereum_types.quantity; share : bytes}
 
@@ -106,6 +149,7 @@ type preblock = {
   current_blueprint_number : Ethereum_types.quantity;
   decrypted_transactions : Transaction.t list;
   attested_blueprints : string list;
+  signature : string;
 }
 
 let preblock_encoding =
@@ -119,6 +163,7 @@ let preblock_encoding =
            current_blueprint_number;
            decrypted_transactions;
            attested_blueprints;
+           signature;
          } ->
       ( transactions,
         delayed_transaction_hashes,
@@ -126,14 +171,16 @@ let preblock_encoding =
         timestamp,
         current_blueprint_number,
         decrypted_transactions,
-        attested_blueprints ))
+        attested_blueprints,
+        signature ))
     (fun ( transactions,
            delayed_transaction_hashes,
            previous_block_hash,
            timestamp,
            current_blueprint_number,
            decrypted_transactions,
-           attested_blueprints ) ->
+           attested_blueprints,
+           signature ) ->
       {
         transactions;
         delayed_transaction_hashes;
@@ -142,15 +189,17 @@ let preblock_encoding =
         current_blueprint_number;
         decrypted_transactions;
         attested_blueprints;
+        signature;
       })
-    (obj7
+    (obj8
        (req "transactions" @@ list Transaction.encoding)
        (req "delayed_transaction_hashes" @@ list Ethereum_types.hash_encoding)
        (req "previous_block_hash" Ethereum_types.block_hash_encoding)
        (req "timestamp" Time.Protocol.rfc_encoding)
        (req "current_blueprint_number" Ethereum_types.quantity_encoding)
        (req "decrypted_transactions" @@ list Transaction.encoding)
-       (req "attestations" @@ list (string' Hex)))
+       (req "attestations" @@ list (string' Hex))
+       (req "signature" @@ string' Hex))
 
 type proposal_submission_outcome =
   | Tx_pool_is_locked

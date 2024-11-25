@@ -12,9 +12,8 @@ use crate::delayed_inbox::DelayedInbox;
 use crate::inbox::{read_proxy_inbox, read_sequencer_inbox};
 use crate::inbox::{ProxyInboxContent, StageOneStatus};
 use anyhow::Ok;
-use dsn_types::attested_blueprint::{self, AttestedBlueprint};
 use std::ops::Add;
-use tezos_crypto_rs::hash::ContractKt1Hash;
+use tezos_crypto_rs::hash::{ContractKt1Hash, UnknownSignature};
 use tezos_ethereum::block::L2Block;
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime::Runtime;
@@ -37,7 +36,8 @@ pub fn fetch_proxy_blueprints<Host: Runtime>(
         let blueprint = Blueprint {
             transactions,
             timestamp,
-            attested_blueprints: vec![]
+            attested_blueprints: vec![],
+            signature: UnknownSignature::from_base58_check("sigdGBG68q2vskMuac4AzyNb1xCJTfuU8MiMbQtmZLUCYydYrtTd5Lessn1EFLTDJzjXoYxRasZxXbx6tHnirbEJtikcMHt3").expect("signature decoding should work"),
         };
         // Store the blueprint.
         store_inbox_blueprint(host, blueprint)?;
@@ -86,7 +86,9 @@ fn fetch_delayed_transactions<Host: Runtime>(
         let blueprint = Blueprint {
             transactions: timed_out,
             timestamp,
-            attested_blueprints:vec![]
+            attested_blueprints: vec![],
+
+            signature: UnknownSignature::from_base58_check("sigdGBG68q2vskMuac4AzyNb1xCJTfuU8MiMbQtmZLUCYydYrtTd5Lessn1EFLTDJzjXoYxRasZxXbx6tHnirbEJtikcMHt3").expect("signature decoding should work"),
         };
         // Store the blueprint.
         store_immediate_blueprint(host, blueprint, base.add(offset))?;

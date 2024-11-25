@@ -6,6 +6,8 @@
 (*****************************************************************************)
 
 type parameters = {
+  cctxt : Client_context.wallet;
+  sequencer_key : Client_keys.sk_uri;
   sidecar_endpoint : Uri.t;
   maximum_number_of_chunks : int;
   keep_alive : bool;
@@ -16,6 +18,8 @@ module Types = struct
   type nonrec parameters = parameters
 
   type state = {
+    cctxt : Client_context.wallet;
+    sequencer_key : Client_keys.sk_uri;
     sidecar_endpoint : Uri.t;
     maximum_number_of_chunks : int;
     keep_alive : bool;
@@ -183,21 +187,40 @@ let _should_submit_proposal (state : Types.state) timestamp =
       let diff = Time.Protocol.(diff timestamp last_proposal_timestamp) in
       diff >= Int64.of_float time_between_blocks
 
-let produce_proposal ~(head_info : Evm_context.head) ~transactions
-    ~delayed_transactions ~timestamp =
+let produce_proposal ~previous_block_hash ~current_blueprint_number
+    ~transactions ~delayed_transactions ~timestamp ~cctxt ~sequencer_key =
   let transactions =
     List.map
       (fun (transaction, _hash) ->
         Threshold_encryption_types.Transaction.of_string transaction)
       transactions
   in
+  let unsigned_proposal =
+    ({
+       transactions;
+       delayed_transaction_hashes = delayed_transactions;
+       previous_block_hash;
+       current_blueprint_number;
+       timestamp;
+     }
+      : Threshold_encryption_types.unsigned_proposal)
+  in
+  (* Takes the blueprints fields and sign them. *)
+  let rlp_unsigned_proposal =
+    Threshold_encryption_types.unsigned_proposal_to_rlp unsigned_proposal
+    |> Rlp.encode
+  in
+  let open Lwt_result_syntax in
+  let+ signature = Client_keys.sign cctxt sequencer_key rlp_unsigned_proposal in
+  let signature = Signature.to_string signature in
   Threshold_encryption_types.
     {
       transactions;
       delayed_transaction_hashes = delayed_transactions;
-      previous_block_hash = head_info.current_block_hash;
-      current_blueprint_number = head_info.next_blueprint_number;
+      previous_block_hash;
+      current_blueprint_number;
       timestamp;
+      signature;
     }
 
 let submit_proposal (state : Types.state) timestamp =
@@ -229,12 +252,17 @@ let submit_proposal (state : Types.state) timestamp =
     in
     let* proposal =
       if is_going_to_upgrade then
-        return_some
-          (produce_proposal
-             ~head_info
-             ~transactions:[]
-             ~delayed_transactions:[]
-             ~timestamp)
+        let* proposal =
+          produce_proposal
+            ~previous_block_hash:head_info.current_block_hash
+            ~current_blueprint_number:head_info.next_blueprint_number
+            ~transactions:[]
+            ~delayed_transactions:[]
+            ~timestamp
+            ~cctxt:state.cctxt
+            ~sequencer_key:state.sequencer_key
+        in
+        return_some proposal
       else
         let* delayed_transactions, remaining_cumulative_size =
           take_delayed_transactions state.maximum_number_of_chunks
@@ -250,13 +278,17 @@ let submit_proposal (state : Types.state) timestamp =
         in
         let _n = List.length transactions + List.length delayed_transactions in
         (* if should_submit_proposal state timestamp || n > 0 then *)
-        return_some
-          (produce_proposal
-             ~head_info
-             ~transactions
-             ~delayed_transactions
-             ~timestamp)
-      (* else return_none *)
+        let* (proposal : Threshold_encryption_types.proposal) =
+          produce_proposal
+            ~previous_block_hash:head_info.current_block_hash
+            ~current_blueprint_number:head_info.next_blueprint_number
+            ~transactions
+            ~delayed_transactions
+            ~timestamp
+            ~cctxt:state.cctxt
+            ~sequencer_key:state.sequencer_key
+        in
+        return_some proposal (* else return_none *)
     in
     match proposal with
     | Some proposal ->
@@ -319,6 +351,8 @@ module Handlers = struct
          keep_alive;
          maximum_number_of_chunks;
          time_between_blocks;
+         cctxt;
+         sequencer_key;
        } :
         Types.parameters) =
     let open Lwt_result_syntax in
@@ -331,6 +365,8 @@ module Handlers = struct
           locked = false;
           time_between_blocks;
           last_proposed_timestamp = None;
+          cctxt;
+          sequencer_key;
         }
     in
     return state

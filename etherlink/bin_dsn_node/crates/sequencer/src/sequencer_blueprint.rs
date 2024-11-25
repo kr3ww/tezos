@@ -1,11 +1,12 @@
 use std::vec;
 
 use chrono::Utc;
-use dsn_core::types::BlockHash;
+
+use dsn_core::types::{BlockHash, Timestamp};
 use dsn_core::types::{DelayedTransactionHash, Proposal, Transaction};
+
 use dsn_types::{
-    attested_blueprint::AttestedBlueprint, signature::Signature,
-    threshold_encryption_payload::BundleContent,
+    attested_blueprint::AttestedBlueprint, threshold_encryption_payload::BundleContent,
 };
 use rlp::Encodable;
 use rlp::RlpStream;
@@ -25,7 +26,7 @@ pub struct Preblock {
     pub delayed_transaction_hashes: Vec<DelayedTransactionHash>, // TODO do we want to support encrypted transactions in delayed txs?
 
     // pub previous_block_hash: BlockHash,
-    pub timestamp: chrono::DateTime<Utc>,
+    pub timestamp: Timestamp,
 
     #[serde(
         serialize_with = "serialize_hex_to_u64",
@@ -37,6 +38,9 @@ pub struct Preblock {
 
     pub decrypted_transactions: Vec<Transaction>,
     pub attestations: Vec<Transaction>, // TODO bytes as hex
+
+    #[serde(with = "hex")]
+    pub signature: Vec<u8>,
 }
 
 impl Preblock {
@@ -114,7 +118,7 @@ impl Preblock {
             }
             Some(Preblock {
                 transactions: proposal.transactions.clone(),
-                timestamp: proposal.timestamp,
+                timestamp: proposal.timestamp.clone(),
                 current_blueprint_number: proposal.current_blueprint_number,
                 previous_block_hash: proposal.previous_block_hash.clone(),
                 delayed_transaction_hashes: proposal.delayed_transaction_hashes.clone(),
@@ -127,6 +131,7 @@ impl Preblock {
                         Transaction(stream.out().into())
                     })
                     .collect(),
+                signature: proposal.signature.clone(),
             })
         } else {
             None
@@ -141,9 +146,10 @@ impl Preblock {
                 .map(|tx| Transaction(tx.0.to_vec()))
                 .collect(),
             delayed_transaction_hashes: proposal.delayed_transaction_hashes.clone(),
-            timestamp: proposal.timestamp,
+            timestamp: proposal.timestamp.clone(),
             current_blueprint_number: proposal.current_blueprint_number,
             previous_block_hash: proposal.previous_block_hash.clone(),
+            signature: proposal.signature.clone(),
         }
     }
 }

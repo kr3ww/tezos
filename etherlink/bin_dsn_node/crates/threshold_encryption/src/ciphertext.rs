@@ -26,6 +26,7 @@ use rand::{rngs::OsRng, CryptoRng, RngCore};
 use rlp::{Decodable, Encodable};
 
 use crate::helpers::random_non_zero_scalar;
+//use crate::host_function::ec_pairing_check_bls12_381;
 use crate::{
     error::ThresholdEncryptionError,
     helpers::{
@@ -33,8 +34,6 @@ use crate::{
         G2Compressed,
     },
 };
-use crate::host_function::ec_pairing_check_bls12_381;
-
 
 /// BZTE ciphertext, where V (ElGamal encrypted bytes) replaced with H = hash_to_G2(U,V,AAD).
 /// Used to produce and verify decryption shares.
@@ -156,7 +155,7 @@ impl Ciphertext {
     }
 
     /// Verify ciphertext (check W auth tag) and output fully deserialized form
-    pub fn verify_decode_with_host_function(&self) -> Result<UHW, ThresholdEncryptionError> {
+    /*pub fn verify_decode_with_host_function(&self) -> Result<UHW, ThresholdEncryptionError> {
         let u: G1Affine = match G1Affine::from_compressed(&self.u_nonce).into() {
             Some(g1) => g1,
             None => {
@@ -192,7 +191,7 @@ impl Ciphertext {
         }
 
         Ok((u, h, w))
-    }
+    }*/
 
     /// Verify multiple ciphertexts at once and output fully deserialized form.
     /// NOTE that if verification fails it's not possible to tell which ciphertext is invalid in particular.

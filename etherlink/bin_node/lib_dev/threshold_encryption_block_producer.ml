@@ -75,6 +75,7 @@ let produce_block ~sequencer_key ~cctxt ~smart_rollup_address preblock =
           current_blueprint_number;
           decrypted_transactions;
           attested_blueprints;
+          signature;
         } : Threshold_encryption_types.preblock =
     preblock
   in
@@ -101,6 +102,7 @@ let produce_block ~sequencer_key ~cctxt ~smart_rollup_address preblock =
       ~number:current_blueprint_number
       ~decrypted_transactions
       ~attested_blueprints
+      ~signature
       ()
   in
   let payload =

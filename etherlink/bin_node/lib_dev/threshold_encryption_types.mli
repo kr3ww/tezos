@@ -29,6 +29,21 @@ module Transaction : sig
 end
 
 (** The type of a proposal. *)
+type unsigned_proposal = {
+  transactions : Transaction.t list;
+      (** The transactions included in the proposal. *)
+  delayed_transaction_hashes : Ethereum_types.hash list;
+      (** The delayed transaction hashes included in the proposal. *)
+  previous_block_hash : Ethereum_types.block_hash;
+      (** The block hash of the last block. *)
+  timestamp : Time.Protocol.t;  (** The time when the proposal was crafted. *)
+  current_blueprint_number : Ethereum_types.quantity;
+      (** The latest  blueprint number known to the EVM node. *)
+}
+
+val unsigned_proposal_to_rlp : unsigned_proposal -> Rlp.item
+
+(** The type of a proposal. *)
 type proposal = {
   transactions : Transaction.t list;
       (** The transactions included in the proposal. *)
@@ -39,6 +54,7 @@ type proposal = {
   timestamp : Time.Protocol.t;  (** The time when the proposal was crafted. *)
   current_blueprint_number : Ethereum_types.quantity;
       (** The latest  blueprint number known to the EVM node. *)
+  signature : string;
 }
 
 (** Encoding for proposals. *)
@@ -71,6 +87,7 @@ type preblock = {
   current_blueprint_number : Ethereum_types.quantity;
   decrypted_transactions : Transaction.t list;
   attested_blueprints : string list;
+  signature : string;
 }
 
 (** Encoding for preblocks. *)

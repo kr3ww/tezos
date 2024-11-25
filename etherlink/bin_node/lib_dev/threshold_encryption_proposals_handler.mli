@@ -34,6 +34,8 @@
     next pending proposal in the queue (if any). *)
 
 type parameters = {
+  cctxt : Client_context.wallet;
+  sequencer_key : Client_keys.sk_uri;
   sidecar_endpoint : Uri.t;  (** The Uri of the Dsn node sequencer sicecar. *)
   maximum_number_of_chunks : int;
       (** The maximum number of chunks a blueprint can be split into. *)
@@ -63,3 +65,13 @@ val submit_next_proposal :
     preblock has been applied on top of the EVM state. The proposal handler
     is allowed to submit a new proposal. *)
 val unlock_next_proposal : unit -> unit tzresult Lwt.t
+
+val produce_proposal :
+  previous_block_hash:Ethereum_types.block_hash ->
+  current_blueprint_number:Ethereum_types.quantity ->
+  transactions:(string * 'a) trace ->
+  delayed_transactions:Ethereum_types.hash trace ->
+  timestamp:Time.Protocol.t ->
+  cctxt:#Client_context.wallet ->
+  sequencer_key:Client_keys.sk_uri ->
+  (Threshold_encryption_types.proposal, tztrace) result Lwt.t
