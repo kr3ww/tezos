@@ -63,12 +63,12 @@
   src_proto_020_PsParisC_lib_dal_test_tezt_lib
   src_proto_020_PsParisC_lib_client_test_tezt_lib
   src_lib_wasm_runtime_callbacks_test_tezt_lib
-  src_lib_smart_rollup_node_test__tezt_lib
-  src_lib_scoru_wasm_regressions_tezt_lib
-  src_lib_riscv_pvm_test_tezt_lib
-  src_lib_layer2_store_test__tezt_lib
   src_lib_gossipsub_test_tezt_lib
   src_lib_dal_node_test__tezt_lib
+  src_layer2_lib_smart_rollup_node_test__tezt_lib
+  src_layer2_lib_scoru_wasm_regressions_tezt_lib
+  src_layer2_lib_riscv_pvm_test_tezt_lib
+  src_layer2_lib_layer2_store_test__tezt_lib
   src_layer1_lib_store_unix_test_tezt_lib
   src_layer1_lib_shell_test_tezt_lib
   src_layer1_lib_requester_test_tezt_lib

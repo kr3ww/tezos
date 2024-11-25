@@ -4929,7 +4929,7 @@ module Layer2 = struct
       ~flags:(Flags.standard ~disable_warnings:[9; 27; 66] ())
       ~dep_globs_rec:["../../riscv/*"]
       ~modules:["octez_riscv_api"]
-      ~dune:Dune.[[S "copy_files"; S "../../riscv/lib/octez_riscv_api.*"]]
+      ~dune:Dune.[[S "copy_files"; S "../../../riscv/lib/octez_riscv_api.*"]]
 
   let octez_riscv_pvm =
     public_lib
