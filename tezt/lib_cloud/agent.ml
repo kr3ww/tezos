@@ -287,6 +287,30 @@ let copy =
           Hashtbl.replace already_copied (agent, destination) p ;
           p
 
+let add_port_redirection agent ~src ~dest =
+  let () = Log.report "adding port redirection: %d -> %d" src dest in
+  host_run_command
+    agent
+    "sudo"
+    [
+      "iptables";
+      "-t";
+      "nat";
+      "-A";
+      "PREROUTING";
+      "-i";
+      "eth0";
+      "-p";
+      "tcp";
+      "--dport";
+      string_of_int src;
+      "-j";
+      "REDIRECT";
+      "--to-ports";
+      string_of_int dest;
+    ]
+  |> Process.check
+
 let next_available_port t = t.next_available_port ()
 
 let runner {runner; _} = runner
