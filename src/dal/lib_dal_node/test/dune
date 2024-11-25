@@ -2,12 +2,13 @@
 ; Edit file manifest/main.ml instead.
 
 (library
- (name src_lib_dal_node_test__tezt_lib)
+ (name src_dal_lib_dal_node_test__tezt_lib)
  (instrumentation (backend bisect_ppx))
  (libraries
   tezt.core
   bls12-381.archive
   octez-rustzcash-deps
+  octez-libs.tezos-sapling
   octez-libs.stdlib
   octez-libs.stdlib-unix
   octez-libs.base
@@ -32,7 +33,7 @@
  (name main)
  (instrumentation (backend bisect_ppx --bisect-sigterm))
  (libraries
-  src_lib_dal_node_test__tezt_lib
+  src_dal_lib_dal_node_test__tezt_lib
   tezt)
  (modules main))
 

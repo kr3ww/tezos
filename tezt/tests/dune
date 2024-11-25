@@ -73,13 +73,13 @@
   src_lib_proxy_test_tezt_lib
   src_lib_mockup_test_tezt_lib
   src_lib_gossipsub_test_tezt_lib
-  src_lib_dal_node_test__tezt_lib
   src_lib_client_base_unix_test_tezt_lib
   src_lib_benchmark_test_tezt_lib
   src_lib_benchmark_lib_micheline_rewriting_test_tezt_lib
   src_layer2_lib_smart_rollup_node_test__tezt_lib
   src_layer2_lib_scoru_wasm_regressions_tezt_lib
   src_layer2_lib_layer2_store_test__tezt_lib
+  src_dal_lib_dal_node_test__tezt_lib
   src_base_lib_workers_test_tezt_lib
   src_base_lib_webassembly_tests_tezt_lib
   src_base_lib_wasmer_test_tezt_lib
