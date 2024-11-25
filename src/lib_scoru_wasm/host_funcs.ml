@@ -1468,7 +1468,7 @@ let lookup_opt ~version name =
     | Wasm_pvm_state.V0 | V1 | V2 -> None
     | V3 | V4 | V5 | V6 -> Some (ExternFunc (HostFunc (ty, name)))
   in
-  let v6_and_above ty name =
+  let _v6_and_above ty name =
     match version with
     | Wasm_pvm_state.V0 | V1 | V2 | V3 | V4 | V5 -> None
     | V6 -> Some (ExternFunc (HostFunc (ty, name)))
@@ -1511,7 +1511,7 @@ let lookup_opt ~version name =
   | "store_exists" -> v2_and_above store_exists_type store_exists_name
   | "reveal" -> v3_and_above reveal_raw_type reveal_raw_name
   | "ec_pairing_check_bls12_381" ->
-      v6_and_above
+      v1_and_above
         ec_pairing_check_bls12_381_type
         ec_pairing_check_bls12_381_name
   | _ -> None

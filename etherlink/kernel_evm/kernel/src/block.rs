@@ -373,7 +373,10 @@ fn decrypt_bundles(block_in_progress: &mut BlockInProgress) -> Result<(), anyhow
 
                 let _ = public_key_share(0u8);
                 assert!(block_in_progress.attested_blueprints.len() == 5);
-                let ciphertext = encrypted_payload.ciphertext.verify_decode().unwrap();
+                let ciphertext = encrypted_payload
+                    .ciphertext
+                    .verify_decode_with_host_function()
+                    .unwrap();
                 // TODO better error management Vec<DSH>
                 let tx_dsh: Vec<DSH> = decryption_shares
                     .iter()
@@ -381,10 +384,12 @@ fn decrypt_bundles(block_in_progress: &mut BlockInProgress) -> Result<(), anyhow
                     .map(|(authority, d)| {
                         assert!(d.len() != 0);
                         //public_key_share(_authority as u8)
-                        d[transaction_index].verify_decode(
-                            &ciphertext,
-                            &public_key_share(authority as u8),
-                        ).unwrap()
+                        d[transaction_index]
+                            .verify_decode_with_host_function(
+                                &ciphertext,
+                                &public_key_share(authority as u8),
+                            )
+                            .unwrap()
                         /*(
                             authority as u8,
                             G1Affine::from_compressed(&d[transaction_index].share)

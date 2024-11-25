@@ -22,6 +22,7 @@ use serde::{Deserialize, Serialize};
 use serde_with::serde_as;
 use serde_with::Bytes;
 
+use crate::host_function::ec_pairing_check_bls12_381;
 use crate::{
     ciphertext::UHW,
     error::ThresholdEncryptionError,
@@ -89,6 +90,41 @@ impl DecryptionShare {
                 "product of pairings is not 1",
             ));
         }
+        Ok((self.authority, dsh))
+    }
+
+    pub fn verify_decode_with_host_function(
+        &self,
+        ciphertext: &UHW,
+        public_key_share: &PublicKeyShare,
+    ) -> Result<DSH, ThresholdEncryptionError> {
+        let dsh: G1Affine = match G1Affine::from_compressed(&self.share).into() {
+            Some(g1) => g1,
+            None => {
+                return Err(ThresholdEncryptionError::DecryptionShareInvalid(
+                    "failed to decompress decryption share",
+                ))
+            }
+        };
+
+        let (_, h, w) = *ciphertext;
+        let pk_inv = public_key_share.inv();
+
+        unsafe {
+            let pairing_check_res = ec_pairing_check_bls12_381(
+                pk_inv.to_compressed().as_ptr(),
+                w.to_compressed().as_ptr(),
+                dsh.to_compressed().as_ptr(),
+                h.to_compressed().as_ptr(),
+            );
+
+            if pairing_check_res != 1 {
+                return Err(ThresholdEncryptionError::DecryptionShareInvalid(
+                    "product of pairings is not 1",
+                ));
+            }
+        }
+
         Ok((self.authority, dsh))
     }
 

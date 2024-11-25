@@ -33,6 +33,8 @@ use crate::{
         G2Compressed,
     },
 };
+use crate::host_function::ec_pairing_check_bls12_381;
+
 
 /// BZTE ciphertext, where V (ElGamal encrypted bytes) replaced with H = hash_to_G2(U,V,AAD).
 /// Used to produce and verify decryption shares.
@@ -150,6 +152,45 @@ impl Ciphertext {
                 "product of pairings is not 1",
             ));
         }
+        Ok((u, h, w))
+    }
+
+    /// Verify ciphertext (check W auth tag) and output fully deserialized form
+    pub fn verify_decode_with_host_function(&self) -> Result<UHW, ThresholdEncryptionError> {
+        let u: G1Affine = match G1Affine::from_compressed(&self.u_nonce).into() {
+            Some(g1) => g1,
+            None => {
+                return Err(ThresholdEncryptionError::CiphertextInvalid(
+                    "failed to decompress U",
+                ))
+            }
+        };
+        let w: G2Affine = match G2Affine::from_compressed(&self.w_sig).into() {
+            Some(g2) => g2,
+            None => {
+                return Err(ThresholdEncryptionError::CiphertextInvalid(
+                    "failed to decompress W",
+                ))
+            }
+        };
+
+        let h = hash_to_g2(&[&self.u_nonce, &self.encrypted_key, &self.payload_hash]);
+        let g_inv = -G1Affine::generator(); // TODO: lazy once?
+        unsafe {
+            let pairing_check_res = ec_pairing_check_bls12_381(
+                g_inv.to_compressed().as_ptr(),
+                w.to_compressed().as_ptr(),
+                u.to_compressed().as_ptr(),
+                h.to_compressed().as_ptr(),
+            );
+
+            if pairing_check_res != 1 {
+                return Err(ThresholdEncryptionError::CiphertextInvalid(
+                    "product of pairings is not 1",
+                ));
+            }
+        }
+
         Ok((u, h, w))
     }
 

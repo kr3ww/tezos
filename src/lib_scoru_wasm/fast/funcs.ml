@@ -351,13 +351,13 @@ let make ~version ~reveal_builtins ~write_debug state =
       ("__internal_store_get_hash", store_get_hash);
       ("store_delete_value", store_delete_value);
       ("store_create", store_create);
-    ]
+    ]  @ [("ec_pairing_check_bls12_381", ec_pairing_check_bls12_381)] 
   in
   let v2 = v1 @ [("store_exists", store_exists)] in
-  let v3 = v2 @ [("reveal", reveal_raw)] in
+  let v3 = v2 @ [("reveal", reveal_raw)]   in
   let v4 = v3 in
   let v5 = v4 in
-  let v6 = v5 @ [("ec_pairing_check_bls12_381", ec_pairing_check_bls12_381)] in
+  let v6 = v5 in (*@ [("ec_pairing_check_bls12_381", ec_pairing_check_bls12_381)] in*)
   let extra =
     match version with
     | Wasm_pvm_state.V0 -> []
