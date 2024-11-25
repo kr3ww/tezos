@@ -215,7 +215,7 @@ let () =
 
 (* Generate documentation index for [octez-l2-libs] *)
 let () =
-  write "src/lib_smart_rollup/index.mld" @@ fun fmt ->
+  write "src/layer2/lib_smart_rollup/index.mld" @@ fun fmt ->
   let header =
     "{0 Octez-l2-libs: octez layer2 libraries}\n\n\
      This is a package containing some libraries used by the layer 2 of Octez.\n\n\

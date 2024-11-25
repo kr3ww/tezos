@@ -4913,12 +4913,18 @@ let octez_injector_lib =
       ]
 
 module Layer2 = struct
-  let _path = "src/layer2/"
+  let path = "src/layer2/"
+
+  let octez_l2_lib ~path:p = octez_l2_lib ~path:(path ^ p)
+
+  let public_lib ~path:p = public_lib ~path:(path ^ p)
+
+  let tezt ~path:p = tezt ~path:(path ^ p)
 
   let octez_riscv_api =
     public_lib
       "octez-riscv-api"
-      ~path:"src/lib_riscv/api"
+      ~path:"lib_riscv/api"
       ~synopsis:"OCaml API of the RISC-V Rust components"
       ~flags:(Flags.standard ~disable_warnings:[9; 27; 66] ())
       ~dep_globs_rec:["../../riscv/*"]
@@ -4928,14 +4934,14 @@ module Layer2 = struct
   let octez_riscv_pvm =
     public_lib
       "octez-riscv-pvm"
-      ~path:"src/lib_riscv/pvm"
+      ~path:"lib_riscv/pvm"
       ~synopsis:"RISC-V PVM"
       ~deps:[Base.octez_base |> open_ ~m:"TzPervasives"; octez_riscv_api]
 
   let _octez_riscv_pvm_test =
     tezt
       ["test_main"; "test_storage"]
-      ~path:"src/lib_riscv/pvm/test"
+      ~path:"lib_riscv/pvm/test"
       ~opam:"octez-riscv-pvm-test"
       ~synopsis:"Tests for RISC-V OCaml API"
       ~deps:
@@ -4952,7 +4958,7 @@ module Layer2 = struct
     octez_l2_lib
       "layer2_store"
       ~internal_name:"tezos_layer2_store"
-      ~path:"src/lib_layer2_store"
+      ~path:"lib_layer2_store"
       ~synopsis:"layer2 storage utils"
       ~deps:
         [
@@ -4977,7 +4983,7 @@ module Layer2 = struct
     octez_l2_lib
       "irmin_context"
       ~internal_name:"tezos_layer2_irmin_context"
-      ~path:"src/lib_layer2_irmin_context"
+      ~path:"lib_layer2_irmin_context"
       ~synopsis:"Irmin context for the smart rollup PVMs"
       ~deps:
         [
@@ -4997,7 +5003,7 @@ module Layer2 = struct
     octez_l2_lib
       "riscv_context"
       ~internal_name:"tezos_layer2_riscv_context"
-      ~path:"src/lib_layer2_riscv_context"
+      ~path:"lib_layer2_riscv_context"
       ~synopsis:"RiscV implementation of the context for Layer2"
       ~deps:
         [
@@ -5012,7 +5018,7 @@ module Layer2 = struct
   let _octez_layer2_indexed_store_test =
     tezt
       ["test_indexed_store"]
-      ~path:"src/lib_layer2_store/test/"
+      ~path:"lib_layer2_store/test/"
       ~opam:"octez-l2-libs"
       ~deps:
         [
@@ -5028,7 +5034,7 @@ module Layer2 = struct
     octez_l2_lib
       "smart-rollup"
       ~internal_name:"octez_smart_rollup"
-      ~path:"src/lib_smart_rollup"
+      ~path:"lib_smart_rollup"
       ~synopsis:"Library for Smart Rollups"
       ~documentation:[Dune.[S "package"; S "octez-l2-libs"]]
       ~deps:
@@ -5045,7 +5051,7 @@ module Layer2 = struct
   let rollup_node_sqlite_migrations =
     octez_l2_lib
       "rollup_node_sqlite_migrations"
-      ~path:"src/lib_smart_rollup_node/migrations"
+      ~path:"lib_smart_rollup_node/migrations"
       ~synopsis:"SQL migrations for the Rollup node store"
       ~deps:[Base.octez_base |> open_ ~m:"TzPervasives"; caqti_lwt; crunch; re]
       ~dune:
@@ -5092,7 +5098,7 @@ module Layer2 = struct
     octez_l2_lib
       "octez-smart-rollup-node-lib.store"
       ~internal_name:"octez_smart_rollup_node_store"
-      ~path:"src/lib_smart_rollup_node"
+      ~path:"lib_smart_rollup_node"
       ~synopsis:
         "Octez: library for accessing the store of the Smart Rollup node"
       ~modules:octez_smart_rollup_node_store_lib_modules
@@ -5111,7 +5117,7 @@ module Layer2 = struct
     public_lib
       "octez-smart-rollup-node-lib"
       ~internal_name:"octez_smart_rollup_node"
-      ~path:"src/lib_smart_rollup_node"
+      ~path:"lib_smart_rollup_node"
       ~synopsis:"Octez: library for Smart Rollup node"
       ~all_modules_except:octez_smart_rollup_node_store_lib_modules
       ~deps:
@@ -8378,7 +8384,7 @@ let _octez_smart_rollup_node =
   public_exe
     "octez-smart-rollup-node"
     ~internal_name:"main_smart_rollup_node"
-    ~path:"src/bin_smart_rollup_node"
+    ~path:"src/layer2/bin_smart_rollup_node"
     ~synopsis:"Octez: Smart rollup node"
     ~release_status:Released
     ~linkall:true
@@ -8417,7 +8423,7 @@ let _octez_smart_rollup_node_lib_tests =
   let helpers =
     private_lib
       "octez_smart_rollup_node_test_helpers"
-      ~path:"src/lib_smart_rollup_node/test/helpers"
+      ~path:"src/layer2/lib_smart_rollup_node/test/helpers"
       ~opam:""
       ~deps:
         ([
@@ -8438,7 +8444,7 @@ let _octez_smart_rollup_node_lib_tests =
   in
   tezt
     ["canary"; "test_context_gc"; "test_store_gc"]
-    ~path:"src/lib_smart_rollup_node/test/"
+    ~path:"src/layer2/lib_smart_rollup_node/test/"
     ~opam:"tezos-smart-rollup-node-lib-test"
     ~synopsis:"Tests for the smart rollup node library"
     ~with_macos_security_framework:true
@@ -8461,7 +8467,7 @@ let _octez_smart_rollup_node_lib_tests =
 let octez_scoru_wasm_debugger_plugin =
   public_lib
     "octez-smart-rollup-wasm-debugger-plugin"
-    ~path:"src/bin_wasm_debugger/plugin"
+    ~path:"src/layer2/bin_wasm_debugger/plugin"
     ~release_status:Released
     ~deps:[]
     ~synopsis:"Plugin interface for the Octez Smart Rollup WASM Debugger"
@@ -8469,7 +8475,7 @@ let octez_scoru_wasm_debugger_plugin =
 let octez_scoru_wasm_debugger_lib =
   public_lib
     "octez-smart-rollup-wasm-debugger-lib"
-    ~path:"src/lib_wasm_debugger"
+    ~path:"src/layer2/lib_wasm_debugger"
     ~synopsis:"Tezos: Library used for the Smart Rollups' WASM debugger"
     ~release_status:Released
     ~deps:
@@ -8497,7 +8503,7 @@ let _octez_scoru_wasm_debugger =
   public_exe
     (sf "octez-smart-rollup-wasm-debugger")
     ~internal_name:(sf "main_wasm_debugger")
-    ~path:"src/bin_wasm_debugger"
+    ~path:"src/layer2/bin_wasm_debugger"
     ~opam:"octez-smart-rollup-wasm-debugger"
     ~synopsis:"Tezos: Debugger for the smart rollups’ WASM kernels"
     ~release_status:Released
@@ -8512,7 +8518,7 @@ let _octez_scoru_wasm_debugger =
 let _octez_scoru_wasm_regressions =
   tezt
     ["tezos_scoru_wasm_regressions"]
-    ~path:"src/lib_scoru_wasm_regressions"
+    ~path:"src/layer2/lib_scoru_wasm_regressions"
     ~opam:"tezos-scoru-wasm-regressions"
     ~synopsis:"WASM PVM regressions"
     ~deps:
