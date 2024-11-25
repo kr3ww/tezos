@@ -187,37 +187,37 @@ async fn post_proposal(
     let f = |proposal: Proposal| {
         async move {
             // wait for message from broadcast
-            println!("received Proposal {:?}, broadcasting it...", proposal);
+            // println!("received Proposal {:?}, broadcasting it...", proposal);
 
-            let n_acks = peer.read().await.broadcast(&proposal).await?;
-            println!(
-                "Proposal {:?} has been broadcasted to {} peers! waiting for the attestations...",
-                proposal, n_acks
-            );
+            // let n_acks = peer.read().await.broadcast(&proposal).await?;
+            // println!(
+            //     "Proposal {:?} has been broadcasted to {} peers! waiting for the attestations...",
+            //     proposal, n_acks
+            // );
 
-            let blueprint_number = proposal.current_blueprint_number;
+            // let blueprint_number = proposal.current_blueprint_number;
 
-            let mut blueprints = vec![];
-            loop {
-                let (_topic, _message) = peer
-                    .write()
-                    .await
-                    .recv::<AttestedBlueprint>()
-                    .await
-                    .unwrap();
+            // let mut blueprints = vec![];
+            // loop {
+            //     let (_topic, _message) = peer
+            //         .write()
+            //         .await
+            //         .recv::<AttestedBlueprint>()
+            //         .await
+            //         .unwrap();
 
-                println!("Pushing {:?}", _message);
-                if _message.blueprint_index == blueprint_number {
-                    blueprints.push(_message);
-                }
+            //     println!("Pushing {:?}", _message);
+            //     if _message.blueprint_index == blueprint_number {
+            //         blueprints.push(_message);
+            //     }
 
-                if blueprints.len() >= 4 {
-                    break;
-                }
-            }
+            //     if blueprints.len() >= 4 {
+            //         break;
+            //     }
+            // }
 
-            println!("Attestations received!");
-            println!("submitting");
+            // println!("Attestations received!");
+            // println!("submitting");
             client.submit_proposal(proposal).await?;
             Ok(())
         }

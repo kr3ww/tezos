@@ -268,6 +268,8 @@ impl GRPCPeer {
             + Sync
             + 'static,
     {
+        println!("Socket address: {:?}", addr);
+
         let subscriptions = Arc::new(DashSet::new());
 
         let service = PubSubService::new(handler, subscriptions.clone());

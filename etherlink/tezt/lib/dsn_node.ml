@@ -92,6 +92,20 @@ let sequencer ?runner ?(rpc_addr = Constant.default_host)
   in
   sequencer
 
+(* let keyholder index () =
+   let arguments = ["keyholder"; "--index"; string_of_int index] in
+   let persistent_state =
+     Parameters.
+       {
+         arguments;
+         rpc_addr = Constant.default_host;
+         rpc_port = 9200 + index;
+         mode = Sequencer;
+         runner = None;
+       }
+   in
+   create ~path:(Uses.path Constant.octez_dsn_node) persistent_state *)
+
 let endpoint (dsn_node : t) =
   Format.sprintf
     "http://%s:%d"
