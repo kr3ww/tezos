@@ -10,4 +10,5 @@ pub mod encrypted_payload;
 pub mod encrypted_transaction;
 pub mod error;
 pub mod helpers;
+pub mod host_function;
 pub mod key_shares;
