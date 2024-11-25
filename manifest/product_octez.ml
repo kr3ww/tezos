@@ -4760,115 +4760,6 @@ let _octez_embedded_protocol_packer =
     ~linkall:true
     ~modules:["Main_embedded_packer"]
 
-let octez_riscv_api =
-  public_lib
-    "octez-riscv-api"
-    ~path:"src/lib_riscv/api"
-    ~synopsis:"OCaml API of the RISC-V Rust components"
-    ~flags:(Flags.standard ~disable_warnings:[9; 27; 66] ())
-    ~dep_globs_rec:["../../riscv/*"]
-    ~modules:["octez_riscv_api"]
-    ~dune:Dune.[[S "copy_files"; S "../../riscv/lib/octez_riscv_api.*"]]
-
-let octez_riscv_pvm =
-  public_lib
-    "octez-riscv-pvm"
-    ~path:"src/lib_riscv/pvm"
-    ~synopsis:"RISC-V PVM"
-    ~deps:[Base.octez_base |> open_ ~m:"TzPervasives"; octez_riscv_api]
-
-let _octez_riscv_pvm_test =
-  tezt
-    ["test_main"; "test_storage"]
-    ~path:"src/lib_riscv/pvm/test"
-    ~opam:"octez-riscv-pvm-test"
-    ~synopsis:"Tests for RISC-V OCaml API"
-    ~deps:
-      [
-        Base.octez_rust_deps;
-        Base.octez_base |> open_ ~m:"TzPervasives";
-        Base.octez_stdlib_unix |> open_;
-        Base.octez_base_test_helpers |> open_;
-        alcotezt;
-        octez_riscv_pvm;
-      ]
-
-let octez_layer2_store =
-  octez_l2_lib
-    "layer2_store"
-    ~internal_name:"tezos_layer2_store"
-    ~path:"src/lib_layer2_store"
-    ~synopsis:"layer2 storage utils"
-    ~deps:
-      [
-        index;
-        Base.octez_base |> open_ ~m:"TzPervasives";
-        Base.irmin_pack;
-        Base.irmin_pack_unix;
-        Base.irmin;
-        aches_lwt;
-        Base.octez_stdlib_unix |> open_;
-        Base.octez_context_encoding;
-        Base.octez_context_sigs;
-        Base.octez_context_helpers;
-        camlzip;
-        tar;
-        tar_unix;
-      ]
-    ~linkall:true
-    ~conflicts:[Conflicts.checkseum]
-
-let octez_layer2_irmin_context =
-  octez_l2_lib
-    "irmin_context"
-    ~internal_name:"tezos_layer2_irmin_context"
-    ~path:"src/lib_layer2_irmin_context"
-    ~synopsis:"Irmin context for the smart rollup PVMs"
-    ~deps:
-      [
-        Base.octez_base |> open_ ~m:"TzPervasives";
-        Base.irmin_pack;
-        Base.irmin_pack_unix;
-        Base.irmin;
-        Base.octez_context_encoding;
-        Base.octez_context_sigs;
-        Base.octez_context_helpers;
-        octez_layer2_store |> open_;
-      ]
-    ~linkall:true
-    ~conflicts:[Conflicts.checkseum]
-
-let octez_layer2_riscv_context =
-  octez_l2_lib
-    "riscv_context"
-    ~internal_name:"tezos_layer2_riscv_context"
-    ~path:"src/lib_layer2_riscv_context"
-    ~synopsis:"RiscV implementation of the context for Layer2"
-    ~deps:
-      [
-        Base.octez_error_monad |> open_ |> open_ ~m:"TzLwtreslib"
-        |> open_ ~m:"Error_monad";
-        Base.octez_lwt_result_stdlib |> open_;
-        octez_layer2_store |> open_;
-        octez_riscv_pvm;
-      ]
-    ~linkall:true
-
-let _octez_layer2_indexed_store_test =
-  tezt
-    ["test_indexed_store"]
-    ~path:"src/lib_layer2_store/test/"
-    ~opam:"octez-l2-libs"
-    ~deps:
-      [
-        Base.octez_rust_deps;
-        Base.octez_error_monad |> open_ |> open_ ~m:"TzLwtreslib";
-        octez_layer2_store |> open_;
-        qcheck_alcotest;
-        alcotezt;
-        tezt_lib;
-      ]
-
 let octez_dal_node_services =
   public_lib
     "tezos-dal-node-services"
@@ -5021,116 +4912,230 @@ let octez_injector_lib =
         Base.octez_signer_backends;
       ]
 
-let octez_smart_rollup_lib =
-  octez_l2_lib
-    "smart-rollup"
-    ~internal_name:"octez_smart_rollup"
-    ~path:"src/lib_smart_rollup"
-    ~synopsis:"Library for Smart Rollups"
-    ~documentation:[Dune.[S "package"; S "octez-l2-libs"]]
-    ~deps:
-      [
-        Base.octez_base |> open_ ~m:"TzPervasives" |> open_;
-        Base.octez_base_unix;
-        Base.octez_stdlib_unix |> open_;
-        Base.octez_crypto |> open_;
-        octez_layer2_store |> open_;
-        Base.octez_crypto_dal;
-        yaml;
-      ]
+module Layer2 = struct
+  let _path = "src/layer2/"
 
-let rollup_node_sqlite_migrations =
-  octez_l2_lib
-    "rollup_node_sqlite_migrations"
-    ~path:"src/lib_smart_rollup_node/migrations"
-    ~synopsis:"SQL migrations for the Rollup node store"
-    ~deps:[Base.octez_base |> open_ ~m:"TzPervasives"; caqti_lwt; crunch; re]
-    ~dune:
-      Dune.
+  let octez_riscv_api =
+    public_lib
+      "octez-riscv-api"
+      ~path:"src/lib_riscv/api"
+      ~synopsis:"OCaml API of the RISC-V Rust components"
+      ~flags:(Flags.standard ~disable_warnings:[9; 27; 66] ())
+      ~dep_globs_rec:["../../riscv/*"]
+      ~modules:["octez_riscv_api"]
+      ~dune:Dune.[[S "copy_files"; S "../../riscv/lib/octez_riscv_api.*"]]
+
+  let octez_riscv_pvm =
+    public_lib
+      "octez-riscv-pvm"
+      ~path:"src/lib_riscv/pvm"
+      ~synopsis:"RISC-V PVM"
+      ~deps:[Base.octez_base |> open_ ~m:"TzPervasives"; octez_riscv_api]
+
+  let _octez_riscv_pvm_test =
+    tezt
+      ["test_main"; "test_storage"]
+      ~path:"src/lib_riscv/pvm/test"
+      ~opam:"octez-riscv-pvm-test"
+      ~synopsis:"Tests for RISC-V OCaml API"
+      ~deps:
         [
-          [
-            S "rule";
-            [S "target"; S "migrations.ml"];
-            [S "deps"; [S "glob_files"; S "*.sql"]];
-            [
-              S "action";
-              [
-                S "run";
-                S "ocaml-crunch";
-                S "-e";
-                S "sql";
-                S "-m";
-                S "plain";
-                S "-o";
-                S "%{target}";
-                S "-s";
-                S ".";
-              ];
-            ];
-          ];
+          Base.octez_rust_deps;
+          Base.octez_base |> open_ ~m:"TzPervasives";
+          Base.octez_stdlib_unix |> open_;
+          Base.octez_base_test_helpers |> open_;
+          alcotezt;
+          octez_riscv_pvm;
         ]
 
-let octez_smart_rollup_node_store_lib_modules =
-  [
-    "store_version";
-    "sql_store";
-    "store_sig";
-    "store_v0";
-    "store_v1";
-    "store_v2";
-    "store_v3";
-    "store_v4";
-    "store_v5";
-    "store";
-    "store_migration";
-  ]
+  let octez_layer2_store =
+    octez_l2_lib
+      "layer2_store"
+      ~internal_name:"tezos_layer2_store"
+      ~path:"src/lib_layer2_store"
+      ~synopsis:"layer2 storage utils"
+      ~deps:
+        [
+          index;
+          Base.octez_base |> open_ ~m:"TzPervasives";
+          Base.irmin_pack;
+          Base.irmin_pack_unix;
+          Base.irmin;
+          aches_lwt;
+          Base.octez_stdlib_unix |> open_;
+          Base.octez_context_encoding;
+          Base.octez_context_sigs;
+          Base.octez_context_helpers;
+          camlzip;
+          tar;
+          tar_unix;
+        ]
+      ~linkall:true
+      ~conflicts:[Conflicts.checkseum]
 
-let octez_smart_rollup_node_store_lib =
-  octez_l2_lib
-    "octez-smart-rollup-node-lib.store"
-    ~internal_name:"octez_smart_rollup_node_store"
-    ~path:"src/lib_smart_rollup_node"
-    ~synopsis:"Octez: library for accessing the store of the Smart Rollup node"
-    ~modules:octez_smart_rollup_node_store_lib_modules
-    ~deps:
-      [
-        Base.octez_base |> open_ ~m:"TzPervasives" |> open_;
-        Base.octez_base_unix;
-        Base.octez_stdlib_unix |> open_;
-        octez_layer2_store |> open_;
-        rollup_node_sqlite_migrations;
-        Base.octez_sqlite |> open_;
-        octez_smart_rollup_lib |> open_;
-      ]
+  let octez_layer2_irmin_context =
+    octez_l2_lib
+      "irmin_context"
+      ~internal_name:"tezos_layer2_irmin_context"
+      ~path:"src/lib_layer2_irmin_context"
+      ~synopsis:"Irmin context for the smart rollup PVMs"
+      ~deps:
+        [
+          Base.octez_base |> open_ ~m:"TzPervasives";
+          Base.irmin_pack;
+          Base.irmin_pack_unix;
+          Base.irmin;
+          Base.octez_context_encoding;
+          Base.octez_context_sigs;
+          Base.octez_context_helpers;
+          octez_layer2_store |> open_;
+        ]
+      ~linkall:true
+      ~conflicts:[Conflicts.checkseum]
 
-let octez_smart_rollup_node_lib =
-  public_lib
-    "octez-smart-rollup-node-lib"
-    ~internal_name:"octez_smart_rollup_node"
-    ~path:"src/lib_smart_rollup_node"
-    ~synopsis:"Octez: library for Smart Rollup node"
-    ~all_modules_except:octez_smart_rollup_node_store_lib_modules
-    ~deps:
-      [
-        Base.octez_base |> open_ ~m:"TzPervasives" |> open_;
-        Base.octez_base_unix;
-        Base.octez_stdlib_unix |> open_;
-        Base.octez_crypto |> open_;
-        Base.octez_client_base |> open_;
-        Base.octez_client_base_unix |> open_;
-        cohttp_lwt_unix;
-        Base.octez_openapi;
-        octez_node_config;
-        prometheus_app;
-        octez_dal_node_lib |> open_;
-        octez_injector_lib |> open_;
-        Base.octez_version_value |> open_;
-        octez_layer2_store |> open_;
-        octez_smart_rollup_node_store_lib |> open_;
-        octez_crawler |> open_;
-        Base.octez_workers |> open_;
-        octez_smart_rollup_lib |> open_;
-      ]
+  let octez_layer2_riscv_context =
+    octez_l2_lib
+      "riscv_context"
+      ~internal_name:"tezos_layer2_riscv_context"
+      ~path:"src/lib_layer2_riscv_context"
+      ~synopsis:"RiscV implementation of the context for Layer2"
+      ~deps:
+        [
+          Base.octez_error_monad |> open_ |> open_ ~m:"TzLwtreslib"
+          |> open_ ~m:"Error_monad";
+          Base.octez_lwt_result_stdlib |> open_;
+          octez_layer2_store |> open_;
+          octez_riscv_pvm;
+        ]
+      ~linkall:true
+
+  let _octez_layer2_indexed_store_test =
+    tezt
+      ["test_indexed_store"]
+      ~path:"src/lib_layer2_store/test/"
+      ~opam:"octez-l2-libs"
+      ~deps:
+        [
+          Base.octez_rust_deps;
+          Base.octez_error_monad |> open_ |> open_ ~m:"TzLwtreslib";
+          octez_layer2_store |> open_;
+          qcheck_alcotest;
+          alcotezt;
+          tezt_lib;
+        ]
+
+  let octez_smart_rollup_lib =
+    octez_l2_lib
+      "smart-rollup"
+      ~internal_name:"octez_smart_rollup"
+      ~path:"src/lib_smart_rollup"
+      ~synopsis:"Library for Smart Rollups"
+      ~documentation:[Dune.[S "package"; S "octez-l2-libs"]]
+      ~deps:
+        [
+          Base.octez_base |> open_ ~m:"TzPervasives" |> open_;
+          Base.octez_base_unix;
+          Base.octez_stdlib_unix |> open_;
+          Base.octez_crypto |> open_;
+          octez_layer2_store |> open_;
+          Base.octez_crypto_dal;
+          yaml;
+        ]
+
+  let rollup_node_sqlite_migrations =
+    octez_l2_lib
+      "rollup_node_sqlite_migrations"
+      ~path:"src/lib_smart_rollup_node/migrations"
+      ~synopsis:"SQL migrations for the Rollup node store"
+      ~deps:[Base.octez_base |> open_ ~m:"TzPervasives"; caqti_lwt; crunch; re]
+      ~dune:
+        Dune.
+          [
+            [
+              S "rule";
+              [S "target"; S "migrations.ml"];
+              [S "deps"; [S "glob_files"; S "*.sql"]];
+              [
+                S "action";
+                [
+                  S "run";
+                  S "ocaml-crunch";
+                  S "-e";
+                  S "sql";
+                  S "-m";
+                  S "plain";
+                  S "-o";
+                  S "%{target}";
+                  S "-s";
+                  S ".";
+                ];
+              ];
+            ];
+          ]
+
+  let octez_smart_rollup_node_store_lib_modules =
+    [
+      "store_version";
+      "sql_store";
+      "store_sig";
+      "store_v0";
+      "store_v1";
+      "store_v2";
+      "store_v3";
+      "store_v4";
+      "store_v5";
+      "store";
+      "store_migration";
+    ]
+
+  let octez_smart_rollup_node_store_lib =
+    octez_l2_lib
+      "octez-smart-rollup-node-lib.store"
+      ~internal_name:"octez_smart_rollup_node_store"
+      ~path:"src/lib_smart_rollup_node"
+      ~synopsis:
+        "Octez: library for accessing the store of the Smart Rollup node"
+      ~modules:octez_smart_rollup_node_store_lib_modules
+      ~deps:
+        [
+          Base.octez_base |> open_ ~m:"TzPervasives" |> open_;
+          Base.octez_base_unix;
+          Base.octez_stdlib_unix |> open_;
+          octez_layer2_store |> open_;
+          rollup_node_sqlite_migrations;
+          Base.octez_sqlite |> open_;
+          octez_smart_rollup_lib |> open_;
+        ]
+
+  let octez_smart_rollup_node_lib =
+    public_lib
+      "octez-smart-rollup-node-lib"
+      ~internal_name:"octez_smart_rollup_node"
+      ~path:"src/lib_smart_rollup_node"
+      ~synopsis:"Octez: library for Smart Rollup node"
+      ~all_modules_except:octez_smart_rollup_node_store_lib_modules
+      ~deps:
+        [
+          Base.octez_base |> open_ ~m:"TzPervasives" |> open_;
+          Base.octez_base_unix;
+          Base.octez_stdlib_unix |> open_;
+          Base.octez_crypto |> open_;
+          Base.octez_client_base |> open_;
+          Base.octez_client_base_unix |> open_;
+          cohttp_lwt_unix;
+          Base.octez_openapi;
+          octez_node_config;
+          prometheus_app;
+          octez_dal_node_lib |> open_;
+          octez_injector_lib |> open_;
+          Base.octez_version_value |> open_;
+          octez_layer2_store |> open_;
+          octez_smart_rollup_node_store_lib |> open_;
+          octez_crawler |> open_;
+          Base.octez_workers |> open_;
+          octez_smart_rollup_lib |> open_;
+        ]
+end
 
 (* PROTOCOL PACKAGES *)
 
@@ -6928,7 +6933,7 @@ let hash = Protocol.hash
             Base.octez_base |> open_ ~m:"TzPervasives";
             main |> open_;
             octez_injector_lib |> open_;
-            octez_smart_rollup_lib |> open_;
+            Layer2.octez_smart_rollup_lib |> open_;
           ]
         ~inline_tests:ppx_expect
         ~inline_tests_libraries:[Base.bls12_381_archive; Base.octez_rust_deps]
@@ -6970,13 +6975,13 @@ let hash = Protocol.hash
             octez_dal_node_services;
             octez_dal_node_lib |> open_;
             Base.octez_shell_services |> open_;
-            octez_smart_rollup_lib |> open_;
+            Layer2.octez_smart_rollup_lib |> open_;
             octez_sc_rollup |> if_some |> open_;
             octez_sc_rollup_layer2 |> if_some |> open_;
             layer2_utils |> if_some |> open_;
-            octez_layer2_store |> open_;
-            octez_layer2_riscv_context |> open_;
-            octez_layer2_irmin_context |> open_;
+            Layer2.octez_layer2_store |> open_;
+            Layer2.octez_layer2_riscv_context |> open_;
+            Layer2.octez_layer2_irmin_context |> open_;
             octez_crawler |> open_;
             Base.tree_encoding;
             data_encoding;
@@ -6986,10 +6991,10 @@ let hash = Protocol.hash
             aches;
             aches_lwt;
             octez_injector_lib |> open_;
-            octez_smart_rollup_node_lib |> open_;
+            Layer2.octez_smart_rollup_node_lib |> open_;
             Base.octez_scoru_wasm;
             Base.octez_scoru_wasm_fast;
-            octez_riscv_pvm |> if_ N.(number >= 021);
+            Layer2.octez_riscv_pvm |> if_ N.(number >= 021);
             Base.octez_crypto_dal |> if_ N.(number >= 016) |> open_;
             Base.octez_version_value;
           ]
@@ -8334,7 +8339,7 @@ let _octez_dal_node =
          Base.octez_stdlib |> open_;
          octez_dal_node_lib |> open_;
          octez_dal_node_services |> open_;
-         octez_layer2_store |> open_;
+         Layer2.octez_layer2_store |> open_;
          Base.octez_crypto_dal |> open_;
          octez_store_unix;
          octez_store_shared |> open_;
@@ -8389,8 +8394,8 @@ let _octez_smart_rollup_node =
          Base.octez_client_base |> open_;
          Base.octez_client_base_unix |> open_;
          Base.octez_client_commands |> open_;
-         octez_smart_rollup_lib |> open_;
-         octez_smart_rollup_node_lib |> open_;
+         Layer2.octez_smart_rollup_lib |> open_;
+         Layer2.octez_smart_rollup_node_lib |> open_;
        ]
       @ protocol_deps)
 
@@ -8425,9 +8430,9 @@ let _octez_smart_rollup_node_lib_tests =
            alcotezt;
            tezt_lib;
            Base.octez_client_base_unix |> open_;
-           octez_smart_rollup_lib |> open_;
-           octez_smart_rollup_node_lib |> open_;
-           octez_layer2_store |> open_;
+           Layer2.octez_smart_rollup_lib |> open_;
+           Layer2.octez_smart_rollup_node_lib |> open_;
+           Layer2.octez_layer2_store |> open_;
          ]
         @ protocol_deps)
   in
@@ -8444,11 +8449,11 @@ let _octez_smart_rollup_node_lib_tests =
         |> open_ ~m:"TzPervasives.Error_monad";
         Base.octez_stdlib_unix |> open_;
         Base.octez_test_helpers |> open_;
-        octez_layer2_store |> open_;
-        octez_layer2_irmin_context |> open_;
-        octez_smart_rollup_lib |> open_;
-        octez_smart_rollup_node_store_lib |> open_;
-        octez_smart_rollup_node_lib |> open_;
+        Layer2.octez_layer2_store |> open_;
+        Layer2.octez_layer2_irmin_context |> open_;
+        Layer2.octez_smart_rollup_lib |> open_;
+        Layer2.octez_smart_rollup_node_store_lib |> open_;
+        Layer2.octez_smart_rollup_node_lib |> open_;
         helpers |> open_;
         alcotezt;
       ]
@@ -8479,7 +8484,7 @@ let octez_scoru_wasm_debugger_lib =
         cohttp_lwt_unix;
         Base.octez_scoru_wasm;
         Base.octez_scoru_wasm_helpers |> open_;
-        octez_smart_rollup_lib;
+        Layer2.octez_smart_rollup_lib;
         Base.octez_webassembly_interpreter |> open_;
         Base.octez_webassembly_interpreter_extra |> open_;
         Base.octez_version_value;
