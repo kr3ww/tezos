@@ -96,7 +96,7 @@ let wasm_runtime_callbacks =
       [
         Base.octez_base |> open_ ~m:"TzPervasives";
         Base.octez_base_unix;
-        octez_layer2_irmin_context |> open_;
+        Layer2.octez_layer2_irmin_context |> open_;
         Product_cohttp.cohttp_lwt_unix;
       ]
 
@@ -117,7 +117,7 @@ let _wasm_runtime_callbacks_tests =
         alcotezt;
         tezt_wrapper |> open_ |> open_ ~m:"Base";
         tezt_tezos |> open_ |> open_ ~m:"Runnable.Syntax";
-        octez_layer2_irmin_context |> open_;
+        Layer2.octez_layer2_irmin_context |> open_;
         wasm_runtime_callbacks;
       ]
 
@@ -128,7 +128,7 @@ let wasm_runtime =
     ~synopsis:"WASM runtime compatible with the WASM PVM"
     ~deps:
       [
-        octez_layer2_irmin_context |> open_;
+        Layer2.octez_layer2_irmin_context |> open_;
         Base.octez_rust_deps;
         wasm_runtime_callbacks;
       ]
@@ -242,10 +242,10 @@ let evm_node_lib_dev =
         Base.octez_scoru_wasm;
         Base.octez_scoru_wasm_helpers |> open_;
         octez_scoru_wasm_debugger_lib |> open_;
-        octez_layer2_store |> open_;
-        octez_layer2_irmin_context |> open_;
-        octez_smart_rollup_lib |> open_;
-        octez_smart_rollup_node_store_lib;
+        Layer2.octez_layer2_store |> open_;
+        Layer2.octez_layer2_irmin_context |> open_;
+        Layer2.octez_smart_rollup_lib |> open_;
+        Layer2.octez_smart_rollup_node_store_lib;
         evm_node_migrations;
         evm_node_kernels;
         prometheus_app;
@@ -271,7 +271,7 @@ let _octez_evm_node_tests =
         evm_node_lib_dev;
         tezt_wrapper |> open_ |> open_ ~m:"Base";
         tezt_tezos |> open_ |> open_ ~m:"Runnable.Syntax";
-        octez_layer2_irmin_context |> open_;
+        Layer2.octez_layer2_irmin_context |> open_;
         Protocol.(main alpha);
       ]
 

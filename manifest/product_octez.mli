@@ -61,25 +61,27 @@ module Base : sig
   val octez_client_base : Manifest.target
 end
 
+module Layer2 : sig
+  val octez_layer2_store : Manifest.target
+
+  val octez_layer2_irmin_context : Manifest.target
+
+  val octez_layer2_riscv_context : Manifest.target
+
+  val octez_smart_rollup_lib : Manifest.target
+
+  val octez_smart_rollup_node_store_lib : Manifest.target
+end
+
 val octez_client_base_unix : Manifest.target
 
 val octez_dal_node_services : Manifest.target
-
-val octez_layer2_store : Manifest.target
-
-val octez_layer2_irmin_context : Manifest.target
-
-val octez_layer2_riscv_context : Manifest.target
 
 val octez_scoru_wasm_debugger_lib : Manifest.target
 
 val octez_scoru_wasm_debugger_plugin : Manifest.target
 
 val octez_signer_services : Manifest.target
-
-val octez_smart_rollup_lib : Manifest.target
-
-val octez_smart_rollup_node_store_lib : Manifest.target
 
 val registered_octez_l2_libs : Manifest.Sub_lib.container
 
