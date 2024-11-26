@@ -595,22 +595,16 @@ let link =
                   ]
                 |> group |> compile
               in
-              let f gp =
-                match Re.Group.get_opt gp 1 with
-                | None ->
-                    Log.error "Group not found in manifest" ;
-                    State.exit ~__LOC__ state
-                | Some matched ->
-                    Format.asprintf
-                      {|let _%s = active (Name.dev "%s")@.%s@.|}
-                      (State.Target.get_name state)
-                      (State.Target.get_name state)
-                      matched
+              let value =
+                Format.asprintf
+                  {|let _%s = active (Name.dev "%s")@.|}
+                  (State.Target.get_name state)
+                  (State.Target.get_name state)
               in
               Utils.File.Content.(
                 check_modif_count
                   ~warn:(Msg "No modifications in manifest has been done.")
-                  (replace_f ~regex ~f)
+                  (insert ~error:(error ~__LOC__ state) ~regex ~value)
                   (file state)) ;
               state))
     |> Command.register

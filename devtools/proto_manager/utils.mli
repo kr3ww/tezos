@@ -82,6 +82,31 @@ module File : sig
       string list ->
       int
 
+    (** [insert ~error ~regex ~value ?after file] insert [value] before each
+        match of [regex] in [file], and returns the count of insertions.
+
+        [regex] must be a [Re.group] at the root or will fails and call [error ()].
+
+        If [?after] is provided [value] will be inserted after instead of
+        before the match of [regex]. *)
+    val insert :
+      error:(unit -> unit) ->
+      regex:Re.re ->
+      value:string ->
+      ?after:unit ->
+      string ->
+      int
+
+    (** Same as [insert] but for a list of files. Returns the sum of
+        insertions in each file. *)
+    val insert_all :
+      error:(unit -> unit) ->
+      regex:Re.re ->
+      value:string ->
+      ?after:unit ->
+      string list ->
+      int
+
     (** Type to log a specific warning message on a generic message based on a
         code line location. *)
     type warn = Msg of string | Loc of string
