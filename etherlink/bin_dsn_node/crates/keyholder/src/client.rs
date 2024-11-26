@@ -17,7 +17,11 @@ use dsn_core::{
     },
     types::Proposal,
 };
-use dsn_types::{attested_blueprint::AttestedBlueprint, signature::Signature, topic::Topic};
+use dsn_types::{
+    attested_blueprint::AttestedBlueprint,
+    signature::Signature,
+    topic::{HasTopic, Topic},
+};
 use ethers::utils::hex;
 use libsecp256k1::SecretKey;
 use rlp::{DecoderError, Rlp};
@@ -47,42 +51,49 @@ pub async fn provide_decryption_share(
     proposal: &Proposal,
     secret_key_share: &SecretKeyShare,
     signing_key: &SecretKey,
-) -> Option<AttestedBlueprint> {
+) -> AttestedBlueprint {
     //sleep(Duration::from_millis(self.network_delay)).await;
 
     let mut decryption_shares = vec![];
     for tx in &proposal.transactions {
         if let Ok(transaction) = EthereumTransactionCommon::try_from(tx.0.as_slice()) {
-            let _from = transaction.to.unwrap();
-
+            //let from = transaction.to.unwrap();
+            /*if !from.eq(&H160::from_str("0x93a831bb4d09873b2dc49eccfe74dd63b16ddd7c").unwrap())
+            {
+                println!("not to bundler");
+                return None;
+            }*/
             if transaction.data.is_empty() {
                 println!("empty tx data for tx {:?}", transaction);
-                return None;
             }
             let rlp = Rlp::new(&transaction.data);
-
+            // println!("tx data = {:?}\n", transaction.data);
             let encrypted_payload_result: Result<EncryptedPayload, DecoderError> = rlp.as_val();
             if let Ok(encrypted_payload) = encrypted_payload_result {
+                // println!("tx data parsed correctly!!!!!!\n");
                 let uhw_result = encrypted_payload.ciphertext.verify_decode();
                 if let Ok(uhw) = uhw_result {
-                    let decryption_share = DecryptionShare::create(&uhw, secret_key_share);
+                    let decryption_share = DecryptionShare::create(&uhw, &secret_key_share);
                     decryption_shares.push(decryption_share);
+                    // println!("decryption share produced correctly!!!!!!\n");
                 } else {
                     println!("DecryptionShare::create");
-                    return None;
+                    //return None;
                 }
             } else {
                 println!("not an encrypted_payload_result");
-                return None;
+                //return None;
             }
         } else {
             println!("EthereumTransactionCommon");
-            return None;
+            //return None;
         }
     }
     let mut content_to_sign: Vec<u8> = vec![];
     content_to_sign.extend_from_slice(&proposal.current_blueprint_number.to_le_bytes());
-    content_to_sign.extend_from_slice(&proposal.previous_block_hash.0 .0);
+
+    // println!("computed DSHs {:?}", decryption_shares);
+    // TODO: compute and sign tx_ordering
     let decryption_shares_bytes: Vec<u8> = decryption_shares
         .clone()
         .into_iter()
@@ -91,12 +102,12 @@ pub async fn provide_decryption_share(
         .collect();
     content_to_sign.extend_from_slice(decryption_shares_bytes.as_slice());
     let digest: [u8; 32] = Keccak256::digest(content_to_sign).into();
-    let signature = Signature::create(&digest, signing_key);
-    Some(AttestedBlueprint {
+    let signature = Signature::create(&digest, &signing_key);
+    AttestedBlueprint {
         blueprint_index: proposal.current_blueprint_number,
         decryption_key_shares: decryption_shares,
         signature,
-    })
+    }
 }
 
 pub async fn generate_grpc_peer(index: usize) -> GRPCPeer {
@@ -116,11 +127,11 @@ pub async fn generate_grpc_peer(index: usize) -> GRPCPeer {
     let grpc_peer: GRPCPeer = GRPCPeer::new(index as u8, socket_addr, handler, &peers)
         .await
         .unwrap();
-    let grpc_peer = grpc_peer.subscribe(&Topic(0), 100).await.unwrap();
+    let grpc_peer = grpc_peer.subscribe(&Proposal::topic(), 1).await.unwrap();
     grpc_peer
 }
 
-pub fn start_grpc_peer_event_loop(mut grpc_peer: GRPCPeer, index: usize) {
+pub async fn start_grpc_peer_event_loop(mut grpc_peer: GRPCPeer, index: usize) {
     let share = blstrs::Scalar::from_bytes_be(
         &hex::decode(PRIVATE_KEY_SHARES[index])
             .unwrap()
@@ -130,20 +141,12 @@ pub fn start_grpc_peer_event_loop(mut grpc_peer: GRPCPeer, index: usize) {
     .unwrap();
     let secret_key_share = SecretKeyShare::new(index as u8, share);
 
-    tokio::spawn(async move {
-        loop {
-            let message: Result<(u8, Proposal), dsn_core::network::NetworkError> =
-                grpc_peer.recv().await;
-            if let Ok((_peer, proposal)) = message {
-                let decryption_share: Option<AttestedBlueprint> =
-                    provide_decryption_share(&proposal, &secret_key_share, &SecretKey::default())
-                        .await;
-                let decryption_share_vec: Vec<u8> =
-                    serde_json::to_vec(&decryption_share).unwrap_or(vec![]);
-                let _ = grpc_peer
-                    .send_bytes(&Topic(0), &7, decryption_share_vec)
-                    .await;
-            }
-        }
-    });
+    loop {
+        println!("waiting for recv");
+        let (_peer, proposal): (u8, Proposal) = grpc_peer.recv().await.unwrap();
+        println!("Recv {:?}!", proposal);
+        let decryption_share: AttestedBlueprint =
+            provide_decryption_share(&proposal, &secret_key_share, &SecretKey::default()).await;
+        let _ = grpc_peer.send(&7, &decryption_share).await;
+    }
 }

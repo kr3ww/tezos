@@ -14,7 +14,8 @@ use dsn_core::{
     network::http2_grpc::GRPCPeer,
     types::{Preblock, Proposal},
 };
-use dsn_types::{attested_blueprint::AttestedBlueprint, topic::Topic};
+use dsn_types::attested_blueprint::AttestedBlueprint;
+use dsn_types::topic::HasTopic;
 use ethers::utils::hex;
 use group::prime::PrimeCurveAffine;
 use sha3::{Digest, Keccak256};
@@ -154,6 +155,7 @@ impl SequencerRunner {
 
                         let dshs :Vec<Vec<DSH>> = attested_blueprint_dsh_list.iter().map(|e| e.clone().1).collect();
 
+                        println!("len DSHs {}", dshs.len());
                         let sequencer_blueprint = SequencerBlueprint::new(&proposal, attested_blueprint, dshs).unwrap();
 
                          sequencer_blueprint.get_output_proposal(&proposal)
@@ -248,38 +250,33 @@ impl SequencerRunner {
 
             let mut attested_blueprints: Vec<(AttestedBlueprint, Vec<(u8, G1Affine)>)> = Vec::new();
 
-            while attested_blueprints.len() < 7 {
-                match peer.recv_bytes(&Topic(0)).await {
-                    Ok((peer_id, slice)) => {
+            while attested_blueprints.len() <= 5 {
+                match peer.recv::<AttestedBlueprint>().await {
+                    Ok((peer_id, attested_blueprint)) => {
                         println!("Receive attested blueprint");
-                        let decryption_share: Option<AttestedBlueprint> =
-                            serde_json::from_slice(&slice).unwrap();
-                        if let Some(attested_blueprint) = decryption_share {
-                            let share_g1 =
-                                G1Affine::from_compressed(&public_key_shares[peer_id as usize])
-                                    .unwrap();
 
-                            let share = blstrs::Scalar::from_bytes_be(
-                                &hex::decode(PRIVATE_KEY_SHARES[peer_id as usize])
-                                    .unwrap()
-                                    .try_into()
-                                    .unwrap(),
-                            )
-                            .unwrap();
+                        let share_g1 =
+                            G1Affine::from_compressed(&public_key_shares[peer_id as usize])
+                                .unwrap();
 
-                            let share_g2 = G2Affine::generator().mul(share);
+                        let share = blstrs::Scalar::from_bytes_be(
+                            &hex::decode(PRIVATE_KEY_SHARES[peer_id as usize])
+                                .unwrap()
+                                .try_into()
+                                .unwrap(),
+                        )
+                        .unwrap();
 
-                            let dsh_list = verify_attested_blueprint(
-                                &attested_blueprint,
-                                &proposal,
-                                PublicKeyShare::new(peer_id, share_g1, share_g2.into()),
-                            )
-                            .await;
+                        let share_g2 = G2Affine::generator().mul(share);
 
-                            attested_blueprints.push((attested_blueprint, dsh_list));
-                        } else {
-                            return vec![];
-                        }
+                        let dsh_list = verify_attested_blueprint(
+                            &attested_blueprint,
+                            &proposal,
+                            PublicKeyShare::new(peer_id, share_g1, share_g2.into()),
+                        )
+                        .await;
+
+                        attested_blueprints.push((attested_blueprint, dsh_list));
                     }
                     Err(e) => {
                         println!("Error: {}", e);
@@ -290,6 +287,7 @@ impl SequencerRunner {
 
             attested_blueprints
         } else {
+            println!("SCHEISSSE");
             vec![]
         }
     }
@@ -313,14 +311,20 @@ impl SequencerRunner {
             .await
             .unwrap();
 
-        let grpc_peer = grpc_peer.subscribe(&Topic(0), 100).await.unwrap();
+        let grpc_peer = grpc_peer
+            .subscribe(&AttestedBlueprint::topic(), 10)
+            .await
+            .unwrap();
 
         self.grpc_peer = Some(grpc_peer);
     }
 
     pub async fn run(&mut self) -> Result<(), ()> {
+        println!("RUN!");
         self.initialize_grpc_peer().await;
+        println!("initialize_grpc_peer");
         assert!(!self.grpc_peer.is_none());
+        println!("!self.grpc_peer.is_none()");
         match self.run_inner().await {
             Err(err) => {
                 error!("Protocol runner failed with {}", err);

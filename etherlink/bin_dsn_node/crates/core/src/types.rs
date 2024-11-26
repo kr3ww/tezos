@@ -93,7 +93,7 @@ where
 
 impl HasTopic for Proposal {
     fn topic() -> Topic {
-        Topic(1u8)
+        Topic(0u8)
     }
 }
 

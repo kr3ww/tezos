@@ -37,15 +37,17 @@ impl SequencerBlueprint {
             let mut decrypted_transactions: Vec<Vec<u8>> = vec![];
             for i in 0..proposal.transactions.len() {
                 let tx = &proposal.transactions[i];
-                let decryption_shares: Vec<DecryptionShare> = attested_blueprints
-                    .clone()
-                    .into_iter()
-                    .map(|bp| bp.decryption_key_shares[i].clone())
-                    .collect();
+
                 if let Ok(transaction) = EthereumTransactionCommon::try_from(tx.0.as_slice()) {
                     if let Ok(encrypted_payload) =
                         EncryptedPayload::from_rlp_bytes(&transaction.data)
                     {
+                        // TODO be defensive there will be an out-of-bound access if not enough decryption key shares provided
+                        let decryption_shares: Vec<DecryptionShare> = attested_blueprints
+                            .clone()
+                            .into_iter()
+                            .map(|bp| bp.decryption_key_shares[i].clone())
+                            .collect();
                         let tx_dsh: Vec<DSH> = dsh_list.iter().map(|d| d[i]).take(4).collect();
 
                         // Should not fail with enough key shares
