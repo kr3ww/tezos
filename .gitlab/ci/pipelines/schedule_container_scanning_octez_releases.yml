@@ -27,7 +27,14 @@ container_scanning:
   needs: []
   parallel:
     matrix:
-      - IMAGE: ["tezos/tezos:octez-v21.0", "tezos/tezos:octez-v20.3", "tezos/tezos:octez-v20.2", "tezos/tezos:octez-v20.1", "tezos/tezos:octez-v20.0"]
+      - IMAGE:
+          - "tezos/tezos:octez-v21.0"
+          - "tezos/tezos:octez-v20.3"
+          - "tezos/tezos:octez-v20.2"
+          - "tezos/tezos:octez-v20.1"
+          - "tezos/tezos:octez-v20.0"
+
+
   variables:
     CS_IMAGE: $IMAGE
     SECURE_LOG_LEVEL: "debug"
