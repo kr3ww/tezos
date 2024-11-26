@@ -57,6 +57,7 @@ image_tag_suffix="${ci_image_tag:-}"
 if [ -z "$image_tag_suffix" ]; then
   # by default, tag with the hash of this image's input which is the set of paths
   # defined in images/ci/inputs. Requires wordsplitting on the inputs.
+  echo "Image tag suffix does not exist. Creating one."
   image_tag_suffix=$(./images/image_tag.sh images/ci)
 fi
 image_tag=$(docker_tag "$arch" "$image_tag_suffix")
@@ -85,6 +86,10 @@ if [ "$exists" = "true" ]; then
 fi
 
 echo "Build CI images with image_tag_suffix $image_tag_suffix"
+
+echo "Dry run. Exiting..."
+
+exit 0
 
 ./images/create_ci_images.sh \
   --image-base "${image_base}" \

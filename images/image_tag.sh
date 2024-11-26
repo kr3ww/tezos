@@ -53,4 +53,6 @@ done < "${image_directory}/inputs"
 # defined in images/${image_directory}/inputs. Requires wordsplitting
 # on the inputs.
 # shellcheck disable=SC2046
+## BB this means images are not updated if the files didn't change?
+echo "image directory: ${image_directory}"
 git ls-files --stage -- $(cat "${image_directory}/inputs") | git hash-object --stdin

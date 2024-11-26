@@ -49,6 +49,8 @@ RUN echo 'tezos:x:1000:tezos' >> /etc/group \
 COPY ./zcash-params/sapling-output.params ./zcash-params/sapling-spend.params /usr/share/zcash-params/
 
 # hadolint ignore=DL3018
+# RUN apk update \
+#     && apk --no-cache add \
 RUN apk --no-cache add \
     binutils \
     gcc \

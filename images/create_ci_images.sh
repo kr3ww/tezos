@@ -62,7 +62,7 @@ EXAMPLES
 
 With no argument, builds targets for amd64 tagged
   ${ci_image_name}/TARGET:amd64
-and without fetching any remote caches:
+  and without fetching any remote caches:
 
   $ ./images/create_ci_images.sh
 
@@ -211,5 +211,5 @@ build() {
 }
 
 for target in $layer_targets; do
-  build "$target" "$@"
+  build "$target" "$@" --progress=plain
 done
