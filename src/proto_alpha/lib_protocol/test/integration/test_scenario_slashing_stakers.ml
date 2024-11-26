@@ -117,10 +117,13 @@ let test_simple_slash =
   --> (Tag "denouncer with maybe staker" --> set_baker never_slashed_delegate1
        (* ensure denunciation is included by never_slashed_delegate1 *)
       |+ Tag "denouncer without staker" --> set_baker never_slashed_delegate2)
-  --> ((Tag "denounce same cycle" --> make_denunciations () --> next_cycle
+  --> ((Tag "denounce same cycle"
+        --> make_denunciations ~loc:__LOC__ ()
+        --> next_cycle
         (* delegate can be forbidden in this case, so we exclude it from list of potential bakers *)
         --> exclude_bakers [first_slashed_delegate]
-       |+ Tag "denounce next cycle" --> next_cycle --> make_denunciations ()
+       |+ Tag "denounce next cycle" --> next_cycle
+          --> make_denunciations ~loc:__LOC__ ()
           (* delegate can be forbidden in this case, so we set another baker *)
           --> exclude_bakers [first_slashed_delegate])
        --> next_block
@@ -128,7 +131,7 @@ let test_simple_slash =
        --> (Empty
            |+ Tag "another slash"
               --> any_slash second_slashed_delegate
-              --> make_denunciations ()
+              --> make_denunciations ~loc:__LOC__ ()
               (* bootstrap1 can be forbidden in this case, so we exclude it from list of potential bakers *)
               --> exclude_bakers
                     [first_slashed_delegate; second_slashed_delegate])
@@ -156,7 +159,10 @@ let test_simple_slash =
                    ~loc:__LOC__
                    ~state
                    errs)
-               (make_denunciations ())
+               (make_denunciations
+                  ~allow_failing_denunciation:true
+                  ~loc:__LOC__
+                  ())
          --> check_snapshot_balances "before slash")
 
 let tests = tests_of_scenarios @@ [("Test simple slashing", test_simple_slash)]

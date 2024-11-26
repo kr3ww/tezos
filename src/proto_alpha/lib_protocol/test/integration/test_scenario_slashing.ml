@@ -52,21 +52,23 @@ let test_multiple_misbehaviors =
   let make_denunciations () =
     Tag "denounce chronologically"
     --> log "denounce chronologically"
-    --> (Tag "all at once" --> make_denunciations ~rev:false ()
+    --> (Tag "all at once" --> make_denunciations ~loc:__LOC__ ~rev:false ()
         |+ Tag "one by one"
            --> loop
                  12
                  (make_denunciations
+                    ~loc:__LOC__
                     ~filter:(fun {denounced; _} -> not denounced)
                     ~single:true
                     ~rev:false
                     ()))
     |+ Tag "denounce reverse" --> log "denounce reverse"
-       --> (Tag "all at once" --> make_denunciations ~rev:true ()
+       --> (Tag "all at once" --> make_denunciations ~loc:__LOC__ ~rev:true ()
            |+ Tag "one by one"
               --> loop
                     12
                     (make_denunciations
+                       ~loc:__LOC__
                        ~filter:(fun {denounced; _} -> not denounced)
                        ~single:true
                        ~rev:true
@@ -203,22 +205,22 @@ let test_delegate_forbidden =
        --> exclude_bakers ["delegate"]
        --> (* ensure delegate is not forbidden until the denunciations are done *)
        check_is_not_forbidden "delegate"
-       --> make_denunciations ()
+       --> make_denunciations ~loc:__LOC__ ()
        --> (* delegate is forbidden directly after the first denunciation *)
        check_is_forbidden ~loc:__LOC__ "delegate"
       |+ Tag "Is forbidden after single misbehavior"
          --> double_attest "delegate"
          --> (Tag "very early first denounce"
               --> exclude_bakers ["delegate"]
-              --> make_denunciations ()
+              --> make_denunciations ~loc:__LOC__ ()
              |+ Tag "in next cycle" --> next_cycle
                 --> exclude_bakers ["delegate"]
-                --> make_denunciations ())
+                --> make_denunciations ~loc:__LOC__ ())
          --> check_is_forbidden ~loc:__LOC__ "delegate"
       |+ Tag "Is unforbidden after CONSENSUS_RIGHTS_DELAY after slash cycles"
          --> double_attest "delegate"
          --> exclude_bakers ["delegate"]
-         --> make_denunciations ()
+         --> make_denunciations ~loc:__LOC__ ()
          --> check_is_forbidden ~loc:__LOC__ "delegate"
          --> next_cycle (* slash occured *) --> stake "delegate" Half
          --> wait_n_cycles_f crd
@@ -232,17 +234,22 @@ let test_delegate_forbidden =
                    ~loc:__LOC__
                    ~state
                    errs)
-               (make_denunciations ())
+               (make_denunciations
+                  ~allow_failing_denunciation:true
+                  ~loc:__LOC__
+                  ())
          --> check_is_not_forbidden "delegate"
       |+ Tag
            "Two double attestations, in consecutive cycles, denounce out of \
             order" --> double_attest "delegate" --> next_cycle
          --> double_attest "delegate"
          --> make_denunciations
+               ~loc:__LOC__
                ~filter:(fun {denounced; misbehaviour = {level; _}; _} ->
                  (not denounced) && Protocol.Raw_level_repr.to_int32 level > 10l)
                ()
          --> make_denunciations
+               ~loc:__LOC__
                ~filter:(fun {denounced; misbehaviour = {level; _}; _} ->
                  (not denounced)
                  && Protocol.Raw_level_repr.to_int32 level <= 10l)
@@ -254,7 +261,8 @@ let test_slash_unstake =
   --> branch_flag S.Adaptive_issuance.ns_enable
   --> begin_test ["delegate"; "bootstrap1"; "bootstrap2"]
   --> set_baker "bootstrap1" --> next_cycle --> unstake "delegate" Half
-  --> next_cycle --> double_bake "delegate" --> make_denunciations ()
+  --> next_cycle --> double_bake "delegate"
+  --> make_denunciations ~loc:__LOC__ ()
   --> (Empty |+ Tag "unstake twice" --> unstake "delegate" Half)
   --> wait_n_cycles 5
   --> finalize_unstake "delegate"
@@ -276,7 +284,7 @@ let test_slash_monotonous_stake =
               (op "delegate" (Amount (Tez.of_mutez 1_000_000_000L))
               -->
               if early_d then
-                make_denunciations ()
+                make_denunciations ~loc:__LOC__ ()
                 --> exclude_bakers ["delegate"]
                 --> next_block
               else offending_op "delegate" --> next_block))
@@ -298,7 +306,7 @@ let test_slash_monotonous_stake =
                       ~offending_op:(fun s -> double_attest s)
                       ~op:stake
                       ~early_d:false)
-         --> make_denunciations ())
+         --> make_denunciations ~loc:__LOC__ ())
   |+ Tag "slashes with decreasing stake"
      --> (Tag "Double Bake"
           --> scenario ~offending_op:double_bake ~op:unstake ~early_d:true
@@ -315,7 +323,7 @@ let test_slash_monotonous_stake =
                   ~offending_op:(fun s -> double_attest s)
                   ~op:unstake
                   ~early_d:false)
-     --> make_denunciations ()
+     --> make_denunciations ~loc:__LOC__ ()
 
 let test_slash_timing =
   init_constants ~blocks_per_cycle:8l ()
@@ -327,7 +335,7 @@ let test_slash_timing =
       |+ Tag "unstake" --> unstake "delegate" Half)
   --> (Tag "with a first slash" --> double_bake "delegate"
        --> exclude_bakers ["delegate"]
-       --> make_denunciations ()
+       --> make_denunciations ~loc:__LOC__ ()
       |+ Tag "without another slash" --> Empty)
   --> stake "delegate" Half
   --> List.fold_left
@@ -337,7 +345,8 @@ let test_slash_timing =
         [3; 4; 5; 6]
   --> double_bake "delegate"
   --> exclude_bakers ["delegate"]
-  --> make_denunciations () --> next_cycle
+  --> make_denunciations ~loc:__LOC__ ()
+  --> next_cycle
 
 let test_no_shortcut_for_cheaters =
   let amount = Amount (Tez.of_mutez 333_000_000_000L) in
@@ -348,7 +357,8 @@ let test_no_shortcut_for_cheaters =
   --> set S.Adaptive_issuance.ns_enable true
   --> begin_test ["delegate"; "bootstrap1"]
   --> stake "delegate" (Amount (Tez.of_mutez 1_800_000_000_000L))
-  --> next_cycle --> double_bake "delegate" --> make_denunciations ()
+  --> next_cycle --> double_bake "delegate"
+  --> make_denunciations ~loc:__LOC__ ()
   --> set_baker "bootstrap1" (* exclude_bakers ["delegate"] *)
   --> wait_n_cycles Protocol.Constants_repr.max_slashing_period
   --> snapshot_balances "init" ["delegate"]
@@ -422,7 +432,8 @@ let test_slash_correct_amount_after_stake_from_unstake =
                 ~unstaked_frozen:unstaked_before_slash
                 ~unstaked_finalizable:Tez.zero
           --> exclude_bakers ["delegate"]
-          --> double_bake "delegate" --> make_denunciations ()
+          --> double_bake "delegate"
+          --> make_denunciations ~loc:__LOC__ ()
           --> wait_n_cycles Protocol.Constants_repr.max_slashing_period
           -->
           if cycles_to_wait > consensus_rights_delay then
@@ -469,10 +480,11 @@ let test_mini_slash =
       |+ Tag "No AI" --> activate_ai `No --> begin_test ["delegate"; "baker"])
   --> unstake "delegate" (Amount Tez.one_mutez)
   --> set_baker "baker" --> next_cycle
-  --> (Tag "5% slash" --> double_bake "delegate" --> make_denunciations ()
+  --> (Tag "5% slash" --> double_bake "delegate"
+       --> make_denunciations ~loc:__LOC__ ()
       |+ Tag "95% slash" --> next_cycle --> double_attest "delegate"
          --> loop 9 (double_bake "delegate")
-         --> make_denunciations ())
+         --> make_denunciations ~loc:__LOC__ ())
   (* Wait two cycles because of ns_enable *)
   --> next_cycle
   --> next_cycle
@@ -487,7 +499,8 @@ let test_slash_rounding =
   --> set_baker "baker"
   --> unstake "delegate" (Amount (Tez.of_mutez 2L))
   --> next_cycle --> double_bake "delegate" --> double_bake "delegate"
-  --> make_denunciations () --> wait_n_cycles 7
+  --> make_denunciations ~loc:__LOC__ ()
+  --> wait_n_cycles 7
   --> finalize_unstake "delegate"
 
 let test_mega_slash =
@@ -559,7 +572,8 @@ let test_mega_slash =
   -->
   (* The "incident" *)
   let incident =
-    double_attest "delegate" --> make_denunciations ()
+    double_attest "delegate"
+    --> make_denunciations ~loc:__LOC__ ()
     --> wait_n_cycles Protocol.Constants_repr.max_slashing_period
     (* We check stakers can still unstake and change delegates *)
     --> assert_success (unstake "staker1" Half)
@@ -612,7 +626,7 @@ let test_mega_slash =
   loop 3 incident
   (*  but 4 will. *)
   --> double_attest "delegate"
-  --> make_denunciations ()
+  --> make_denunciations ~loc:__LOC__ ()
   --> wait_n_cycles Protocol.Constants_repr.max_slashing_period
   (* We check stakers can still unstake and finalize, despite everything *)
   --> assert_success
