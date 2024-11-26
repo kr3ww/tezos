@@ -28,6 +28,7 @@ hyper-util.workspace = true
 parking_lot.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+serde_with.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tokio-retry.workspace = true
@@ -43,6 +44,7 @@ dashmap.workspace = true
 tower.workspace = true
 tracing-test.workspace = true
 rlp.workspace = true
+
 
 [build-dependencies]
 tonic-build.workspace = true

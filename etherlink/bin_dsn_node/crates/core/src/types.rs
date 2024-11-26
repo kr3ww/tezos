@@ -10,7 +10,6 @@ use rlp::Rlp;
 use rlp::RlpDecodable;
 use rlp::RlpEncodable;
 use rlp::RlpStream;
-
 use serde::{
     de::{self, Visitor},
     Deserialize, Deserializer, Serialize, Serializer,
@@ -91,11 +90,15 @@ impl rlp::Decodable for Timestamp {
     }
 }
 
+//use serde_with::serde_as;
+//  use serde_with::Bytes;
+
 /// Proposals received by the sequencer. It contains the
 /// transactions and delayed transaction hashes to be included in the
 /// next [Preblock], together with other metadata such as the
 /// blueprint number, the timestamp, and the [BlockHash] of the latest
 /// Etherlink block.
+//#[serde_as]
 #[derive(Clone, Serialize, PartialEq, Deserialize, RlpEncodable, RlpDecodable, Default)]
 pub struct Proposal {
     pub transactions: Vec<Transaction>,
@@ -113,6 +116,8 @@ pub struct Proposal {
 
     pub previous_block_hash: BlockHash,
 
+    //#[serde(with = "hex")]
+    //#[serde_as(as = "Bytes")]
     #[serde(with = "hex")]
     pub signature: Vec<u8>,
 }

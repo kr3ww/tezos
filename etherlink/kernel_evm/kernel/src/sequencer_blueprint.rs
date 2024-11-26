@@ -6,7 +6,7 @@
 use dsn_types::attested_blueprint::AttestedBlueprint;
 use primitive_types::{H256, U256};
 use rlp::{Decodable, DecoderError, Encodable};
-use tezos_crypto_rs::hash::UnknownSignature;
+use tezos_crypto_rs::hash::{Secp256k1Signature, UnknownSignature};
 use tezos_ethereum::rlp_helpers::{
     self, append_timestamp, append_u16_le, append_u256_le, decode_field_u16_le,
     decode_field_u256_le, decode_timestamp,
@@ -79,9 +79,14 @@ impl Decodable for BlueprintWithDelayedHashes {
 
         let bytes: Vec<u8> =
             rlp_helpers::decode_field(&rlp_helpers::next(&mut it)?, "signature")?;
-        let signature = UnknownSignature::try_from(bytes.as_slice())
-            .map_err(|_| DecoderError::Custom("Invalid signature encoding"))?;
-
+        let signature = UnknownSignature::try_from(bytes) // from_base58_check(
+            //std::str::from_utf8(&bytes).expect("msg"),
+        //)
+        //.expect("msg2");
+        .map_err(|_| DecoderError::Custom("Invalid signature encoding"))?;
+        /*let signature = UnknownSignature::from_base58_check(
+            "sigdGBG68q2vskMuac4AzyNb1xCJTfuU8MiMbQtmZLUCYydYrtTd5Lessn1EFLTDJzjXoYxRasZxXbx6tHnirbEJtikcMHt3"
+        ).expect("signature decoding should work");*/
         Ok(Self {
             delayed_hashes,
             parent_hash,

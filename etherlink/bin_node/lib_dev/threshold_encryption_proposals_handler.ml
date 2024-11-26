@@ -187,8 +187,8 @@ let _should_submit_proposal (state : Types.state) timestamp =
       let diff = Time.Protocol.(diff timestamp last_proposal_timestamp) in
       diff >= Int64.of_float time_between_blocks
 
-let produce_proposal ~previous_block_hash ~current_blueprint_number
-    ~transactions ~delayed_transactions ~timestamp ~cctxt ~sequencer_key =
+let sign_proposal ~previous_block_hash ~current_blueprint_number ~transactions
+    ~delayed_transactions ~timestamp ~cctxt ~sequencer_key =
   let transactions =
     List.map
       (fun (transaction, _hash) ->
@@ -210,9 +210,28 @@ let produce_proposal ~previous_block_hash ~current_blueprint_number
     Threshold_encryption_types.unsigned_proposal_to_rlp unsigned_proposal
     |> Rlp.encode
   in
+  Client_keys.sign cctxt sequencer_key rlp_unsigned_proposal
+
+let produce_proposal ~previous_block_hash ~current_blueprint_number
+    ~transactions ~delayed_transactions ~timestamp ~cctxt ~sequencer_key =
   let open Lwt_result_syntax in
-  let+ signature = Client_keys.sign cctxt sequencer_key rlp_unsigned_proposal in
+  let+ signature =
+    sign_proposal
+      ~previous_block_hash
+      ~current_blueprint_number
+      ~transactions
+      ~delayed_transactions
+      ~timestamp
+      ~cctxt
+      ~sequencer_key
+  in
   let signature = Signature.to_string signature in
+  let transactions =
+    List.map
+      (fun (transaction, _hash) ->
+        Threshold_encryption_types.Transaction.of_string transaction)
+      transactions
+  in
   Threshold_encryption_types.
     {
       transactions;
