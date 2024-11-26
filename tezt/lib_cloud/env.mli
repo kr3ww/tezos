@@ -93,6 +93,8 @@ val zone : unit -> string Lwt.t
 
 val check_file_consistency : bool
 
+val macosx : bool
+
 val wait_process :
   ?sleep:int ->
   is_ready:(string -> bool) ->
