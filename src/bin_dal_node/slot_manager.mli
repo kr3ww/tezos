@@ -141,6 +141,7 @@ val publish_proved_shards :
     attestion on L1 if this node has those shards on disk and their proofs in
     memory. *)
 val publish_slot_data :
+  block_timestamp:float ->
   level_committee:
     (level:int32 ->
     Committee_cache.shard_indexes Signature.Public_key_hash.Map.t tzresult Lwt.t) ->

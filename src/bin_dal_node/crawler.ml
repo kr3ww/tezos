@@ -157,7 +157,7 @@ let start ~name ~chain ~reconnection_delay ~l1_blocks_cache_size
           | Some hash_and_header -> return hash_and_header
           | None -> Crawler_lib.wait_first crawler_lib
         in
-        return (Int32.sub header.shell.level 2l)
+        return (Int32.sub header.shell.level 1l)
   in
   let last_notified_level = Int32.max 0l last_notified_level in
   let headers_cache = Blocks_cache.create l1_blocks_cache_size in

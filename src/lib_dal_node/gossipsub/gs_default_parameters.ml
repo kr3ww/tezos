@@ -149,3 +149,128 @@ end
 module Peer_filter = struct
   let peer_filter _peer _action = true
 end
+
+module Stats = struct
+  type datum = {published_level : int32; slot_index : int; shard_index : int}
+
+  let pp_datum fmt {published_level; slot_index; shard_index} =
+    Format.fprintf
+      fmt
+      "(pub:%ld , slot:%d, shard:%d)"
+      published_level
+      slot_index
+      shard_index
+
+  type datum_info = {
+    mutable releasable_time : float option;
+    mutable released_time : float option;
+    mutable sent_time : float option;
+    mutable baker : Signature.Public_key_hash.t option;
+  }
+
+  module H =
+    Aches.Vache.Map (Aches.Vache.FIFO_Precise) (Aches.Vache.Strong)
+      (struct
+        type t = datum
+
+        let equal {published_level; slot_index; shard_index} e =
+          Int32.equal published_level e.published_level
+          && slot_index = e.slot_index
+          && shard_index = e.shard_index
+
+        let hash = Hashtbl.hash
+      end)
+
+  let stats : datum_info H.t = H.create (512 * 16 * 16)
+
+  let update_old x update = match x with Some _ -> () | None -> update ()
+
+  let merge old neu =
+    update_old old.releasable_time (fun () ->
+        old.releasable_time <- neu.releasable_time) ;
+    update_old old.released_time (fun () ->
+        old.released_time <- neu.released_time) ;
+    update_old old.sent_time (fun () -> old.sent_time <- neu.sent_time) ;
+    update_old old.baker (fun () -> old.baker <- neu.baker)
+
+  let update datum datum_info =
+    match H.find_opt stats datum with
+    | None -> H.replace stats datum datum_info
+    | Some old -> merge old datum_info
+
+  let pp_baker fmt x =
+    match x with
+    | None -> Format.fprintf fmt "????????????????????????????????????"
+    | Some baker -> Signature.Public_key_hash.pp fmt baker
+
+  module HI = Hashtbl.Make (struct
+    type t = int32 * int
+
+    let equal (a1, b1) (a2, b2) = Int32.equal a1 a2 && b1 = b2
+
+    let hash = Hashtbl.hash
+  end)
+
+  let pp =
+    let old_perc = ref @@ HI.create 101 in
+    fun block_level ->
+      let diff_string before after =
+        match (before, after) with
+        | Some a, Some b -> Float.to_string (b -. a)
+        | Some _a, None -> "Not sent"
+        | None, Some _b -> Format.sprintf "Should not happen"
+        | None, None -> "-"
+      in
+      let summary = HI.create 101 in
+      Format.eprintf "---- [stats on outgoing shards propagation] ----@." ;
+      H.fold
+        (fun datum datum_info () ->
+          let k = (datum.published_level, datum.slot_index) in
+          let old_v =
+            match HI.find summary k with
+            | Some v -> v
+            | None ->
+                let init = ref 0 in
+                HI.add summary k init ;
+                init
+          in
+          if Option.is_some datum_info.baker then incr old_v ;
+          Format.eprintf
+            "%a %a release-latency:%s  send-latency: %s@."
+            pp_datum
+            datum
+            pp_baker
+            datum_info.baker
+            (diff_string datum_info.releasable_time datum_info.released_time)
+            (diff_string datum_info.released_time datum_info.sent_time))
+        stats
+        () ;
+      Format.eprintf "--- summary ---@." ;
+      let new_perc = HI.create 101 in
+      let summary_l = HI.fold (fun k v acc -> (k, v) :: acc) summary [] in
+      let summary_l =
+        List.fast_sort
+          (fun ((lvl1, slot1), _) ((lvl2, slot2), _) ->
+            let c = Int32.compare lvl1 lvl2 in
+            if c <> 0 then c else slot1 - slot2)
+          summary_l
+      in
+      List.iter
+        (fun (((pub_level, slot) as k), total_sent) ->
+          let perc = float !total_sent /. 512. *. 100. in
+          let old_perc =
+            match HI.find_opt !old_perc k with Some p -> p | None -> 0.
+          in
+          HI.add new_perc k perc ;
+          Format.eprintf
+            "%ld, %d: total_sent %d, percentage sent %0.2f%% (1-lvl diff: \
+             %0.2f %%)(snapshot of block_level %ld)@."
+            pub_level
+            slot
+            !total_sent
+            perc
+            (perc -. old_perc)
+            block_level)
+        summary_l ;
+      old_perc := new_perc
+end
