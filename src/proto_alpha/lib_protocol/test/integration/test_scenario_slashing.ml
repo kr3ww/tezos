@@ -86,6 +86,43 @@ let test_multiple_misbehaviors =
                    (make_denunciations_one_by_one ~loc:__LOC__ ~rev ())
           |+ Tag "wait one cycle" --> next_cycle
              --> discard_too_old_double_signings
+             --> make_denunciations ~loc:__LOC__ ~rev ()
+          |+ Tag "denounce some immediately some next cycle some never"
+             --> exec (fun (block, (state : State.t)) ->
+                     let open Lwt_result_syntax in
+                     (* Keep two double signings in three; completely
+                        discard the others. Among the kept double
+                        signings, denounce two third now and the rest
+                        next cycle. *)
+                     let to_denounce =
+                       List.filteri
+                         (fun i _ -> i mod 3 <> 0)
+                         state.double_signings
+                     in
+                     let to_denounce_now =
+                       List.filteri (fun i _ -> i mod 3 <> 0) to_denounce
+                     in
+                     let to_denounce_later =
+                       List.filteri (fun i _ -> i mod 3 = 0) to_denounce
+                     in
+                     (* Hack the state to only produce denunciation ops
+                        for to_denounce_now, then restore
+                        to_denounce_later before baking these operations. *)
+                     let state =
+                       {state with double_signings = to_denounce_now}
+                     in
+                     let* state, ops =
+                       make_denunciations_op ~loc:__LOC__ ~rev (block, state)
+                     in
+                     let state =
+                       {
+                         state with
+                         double_signings =
+                           to_denounce_later @ state.double_signings;
+                       }
+                     in
+                     bake_ops_ (block, state) ops)
+             --> next_cycle --> discard_too_old_double_signings
              --> make_denunciations ~loc:__LOC__ ~rev ()))
   --> (* Bake enough cycles to be sure that all slashings have been applied,
          then an extra cycle to check that everything goes well. *)
