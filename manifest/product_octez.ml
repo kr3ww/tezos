@@ -38,7 +38,6 @@ include Product (struct
       "script-inputs";
       "scripts";
       "irmin/";
-      "brassaia/";
       "rust-toolchain";
     ]
     @ Product_data_encoding.product_source @ Product_cohttp.product_source

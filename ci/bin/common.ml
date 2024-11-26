@@ -454,7 +454,6 @@ let changeset_octez_docs =
           "script-inputs/**/*/";
           "src/**/*";
           "tezt/**/*";
-          "brassaia/**/*";
           "irmin/**/*";
           "client-libs/**/*";
           "etherlink/**/*";
