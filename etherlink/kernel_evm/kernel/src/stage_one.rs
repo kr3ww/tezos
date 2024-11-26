@@ -37,6 +37,7 @@ pub fn fetch_proxy_blueprints<Host: Runtime>(
             transactions,
             timestamp,
             attested_blueprints: vec![],
+            decrypted_transactions: vec![],
             signature: UnknownSignature::from_base58_check("sigdGBG68q2vskMuac4AzyNb1xCJTfuU8MiMbQtmZLUCYydYrtTd5Lessn1EFLTDJzjXoYxRasZxXbx6tHnirbEJtikcMHt3").expect("signature decoding should work"),
         };
         // Store the blueprint.
@@ -87,7 +88,7 @@ fn fetch_delayed_transactions<Host: Runtime>(
             transactions: timed_out,
             timestamp,
             attested_blueprints: vec![],
-
+            decrypted_transactions: vec![],
             signature: UnknownSignature::from_base58_check("sigdGBG68q2vskMuac4AzyNb1xCJTfuU8MiMbQtmZLUCYydYrtTd5Lessn1EFLTDJzjXoYxRasZxXbx6tHnirbEJtikcMHt3").expect("signature decoding should work"),
         };
         // Store the blueprint.

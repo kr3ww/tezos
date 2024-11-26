@@ -19,14 +19,17 @@ pub struct Blueprint {
     pub transactions: Vec<Transaction>,
     pub timestamp: Timestamp,
     pub attested_blueprints: Vec<AttestedBlueprint>,
+    pub decrypted_transactions: Vec<Option<Vec<u8>>>,
     pub signature: UnknownSignature,
 }
 
 impl Encodable for Blueprint {
     fn rlp_append(&self, stream: &mut rlp::RlpStream) {
-        stream.begin_list(3);
+        stream.begin_list(5);
         stream.append_list(&self.transactions);
         append_timestamp(stream, self.timestamp);
+        stream.append_list::<AttestedBlueprint, _>(&self.attested_blueprints);
+        stream.append_list::<Option<Vec<u8>>, _>(&self.decrypted_transactions);
         stream.append(&self.signature.as_ref());
     }
 }
@@ -36,7 +39,7 @@ impl Decodable for Blueprint {
         if !decoder.is_list() {
             return Err(DecoderError::RlpExpectedToBeList);
         }
-        if decoder.item_count()? != 4 {
+        if decoder.item_count()? != 5 {
             return Err(DecoderError::RlpIncorrectListLen);
         }
 
@@ -46,6 +49,10 @@ impl Decodable for Blueprint {
         let timestamp = decode_timestamp(&rlp_helpers::next(&mut it)?)?;
         let attested_blueprints =
             rlp_helpers::decode_list(&rlp_helpers::next(&mut it)?, "attestations")?;
+        let decrypted_transactions = rlp_helpers::decode_list(
+            &rlp_helpers::next(&mut it)?,
+            "decrypted_transactions",
+        )?;
         let bytes: Vec<u8> =
             rlp_helpers::decode_field(&rlp_helpers::next(&mut it)?, "signature")?;
         let signature = UnknownSignature::try_from(bytes.as_slice())
@@ -55,6 +62,7 @@ impl Decodable for Blueprint {
             transactions,
             timestamp,
             attested_blueprints,
+            decrypted_transactions,
             signature,
         })
     }
