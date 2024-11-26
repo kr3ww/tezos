@@ -200,15 +200,15 @@ module Stats = struct
 
   let pp_baker fmt x =
     match x with
-    | None -> Format.fprintf fmt "??????????"
-    | Some baker -> Signature.Public_key_hash.pp_short fmt baker
+    | None -> Format.fprintf fmt "????????????????????????????????????"
+    | Some baker -> Signature.Public_key_hash.pp fmt baker
 
   let pp () =
     let diff_string before after =
       match (before, after) with
       | Some a, Some b -> Float.to_string (b -. a)
-      | Some a, None -> Format.sprintf "[%f, ...]" a
-      | None, Some b -> Format.sprintf "[..., %f] Should not happen" b
+      | Some _a, None -> "Not sent"
+      | None, Some _b -> Format.sprintf "Should not happen"
       | None, None -> "-"
     in
     Format.eprintf "---- [stats on outgoing shards propagation] ----@." ;

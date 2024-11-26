@@ -206,14 +206,18 @@ let gs_worker_p2p_output_handler gs_worker p2p_layer =
   let log_sending_message = function
     | Message_with_header {message_id; _} ->
         let now = Unix.gettimeofday () in
-        let ({level; slot_index; shard_index;  (*pkh *)
-             _} : Types.Message_id.t) =
+        let ({level; slot_index; shard_index; pkh; _} : Types.Message_id.t) =
           message_id
         in
         let open Gs_default_parameters.Stats in
         update
           {published_level = level; slot_index; shard_index}
-          {releasable_time = None; released_time = None; sent_time = Some now} ;
+          {
+            releasable_time = None;
+            released_time = None;
+            sent_time = Some now;
+            baker = Some pkh;
+          } ;
 
         false
     | _ -> true

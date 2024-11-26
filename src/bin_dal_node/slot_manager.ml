@@ -291,8 +291,8 @@ let publish_proved_shards (slot_id : Types.slot_id) ~level_committee
 (** This function publishes the shards of a commitment that is waitingx
     for attestion on L1 if this node has those shards and their proofs
     in memory. *)
-let publish_slot_data ~level_committee (node_store : Store.t) ~slot_size
-    gs_worker proto_parameters commitment slot_id =
+let publish_slot_data ~block_timestamp ~level_committee (node_store : Store.t)
+    ~slot_size gs_worker proto_parameters commitment slot_id =
   let open Lwt_result_syntax in
   let cache = Store.cache node_store in
   match Store.Commitment_indexed_cache.find_opt cache commitment with
@@ -322,10 +322,10 @@ let publish_slot_data ~level_committee (node_store : Store.t) ~slot_size
                    shard_index = index;
                  }
                  {
-                   releasable_time = Some now;
-                   (* This is not accurate for the moment. *)
+                   releasable_time = Some block_timestamp;
                    released_time = Some now;
                    sent_time = None;
+                   baker = None;
                  } ;
                Cryptobox.{index; share})
       in
