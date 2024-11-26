@@ -525,6 +525,8 @@ module Handler = struct
 
   let process_block ctxt cctxt proto_parameters finalized_shell_header =
     let open Lwt_result_syntax in
+    Gs_default_parameters.Stats.pp () ;
+
     let store = Node_context.get_store ctxt in
     let block_level = finalized_shell_header.Block_header.level in
     let block = `Level block_level in

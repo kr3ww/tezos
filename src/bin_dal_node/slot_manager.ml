@@ -288,7 +288,7 @@ let publish_proved_shards (slot_id : Types.slot_id) ~level_committee
                |> app_input gs_worker) ;
              return_unit)
 
-(** This function publishes the shards of a commitment that is waiting
+(** This function publishes the shards of a commitment that is waitingx
     for attestion on L1 if this node has those shards and their proofs
     in memory. *)
 let publish_slot_data ~level_committee (node_store : Store.t) ~slot_size
@@ -310,9 +310,24 @@ let publish_slot_data ~level_committee (node_store : Store.t) ~slot_size
           [shards_proofs_cache_size] is set properly. *)
       return_unit
   | Some (slot, shares, shard_proofs) ->
+      let now = Unix.gettimeofday () in
       let shards =
         shares |> Array.to_seq
-        |> Seq.mapi (fun index share -> Cryptobox.{index; share})
+        |> Seq.mapi (fun index share ->
+               let open Gs_default_parameters.Stats in
+               update
+                 {
+                   published_level = slot_id.Types.Slot_id.slot_level;
+                   slot_index = slot_id.Types.Slot_id.slot_index;
+                   shard_index = index;
+                 }
+                 {
+                   releasable_time = Some now;
+                   (* This is not accurate for the moment. *)
+                   released_time = Some now;
+                   sent_time = None;
+                 } ;
+               Cryptobox.{index; share})
       in
       let* () =
         Store.Shards.write_all (Store.shards node_store) slot_id shards

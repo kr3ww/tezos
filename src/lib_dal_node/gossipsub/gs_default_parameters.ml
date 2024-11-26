@@ -149,3 +149,69 @@ end
 module Peer_filter = struct
   let peer_filter _peer _action = true
 end
+
+module Stats = struct
+  type datum = {published_level : int32; slot_index : int; shard_index : int}
+
+  let pp_datum fmt {published_level; slot_index; shard_index} =
+    Format.fprintf
+      fmt
+      "(pub:%ld , slot:%d, shard:%d)"
+      published_level
+      slot_index
+      shard_index
+
+  type datum_info = {
+    mutable releasable_time : float option;
+    mutable released_time : float option;
+    mutable sent_time : float option;
+  }
+
+  module H =
+    Aches.Vache.Map (Aches.Vache.FIFO_Precise) (Aches.Vache.Strong)
+      (struct
+        type t = datum
+
+        let equal {published_level; slot_index; shard_index} e =
+          Int32.equal published_level e.published_level
+          && slot_index = e.slot_index
+          && shard_index = e.shard_index
+
+        let hash = Hashtbl.hash
+      end)
+
+  let stats : datum_info H.t = H.create (512 * 16)
+
+  let merge old neu =
+    let update_old x update = match x with Some _ -> () | None -> update () in
+    update_old old.releasable_time (fun () ->
+        old.releasable_time <- neu.releasable_time) ;
+    update_old old.released_time (fun () ->
+        old.released_time <- neu.released_time) ;
+    update_old old.sent_time (fun () -> old.sent_time <- neu.sent_time)
+
+  let update datum datum_info =
+    match H.find_opt stats datum with
+    | None -> H.replace stats datum datum_info
+    | Some old -> merge old datum_info
+
+  let pp () =
+    let diff_string before after =
+      match (before, after) with
+      | Some a, Some b -> Float.to_string (b -. a)
+      | Some a, None -> Format.sprintf "[%f, ...]" a
+      | None, Some b -> Format.sprintf "[..., %f] Should not happen" b
+      | None, None -> "-"
+    in
+    Format.eprintf "---- [stats on outgoing shards propagation] ----@." ;
+    H.fold
+      (fun datum datum_info () ->
+        Format.eprintf
+          "%a release-latency:%s  send-latency: %s@."
+          pp_datum
+          datum
+          (diff_string datum_info.releasable_time datum_info.released_time)
+          (diff_string datum_info.released_time datum_info.sent_time))
+      stats
+      ()
+end
