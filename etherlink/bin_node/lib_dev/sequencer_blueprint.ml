@@ -45,6 +45,10 @@ let encode_transaction raw =
   let open Rlp in
   Value (Bytes.of_string raw)
 
+let encode_decrypted_transaction raw =
+  let open Rlp in
+  List (match raw with Some tx -> [Value (Bytes.of_string tx)] | None -> [])
+
 let encode_attested_blueprint (attested_blueprint : string) =
   let open Rlp in
   decode (Bytes.of_string attested_blueprint)
@@ -52,8 +56,9 @@ let encode_attested_blueprint (attested_blueprint : string) =
 
 let make_blueprint_chunks ~timestamp ~transactions
     ~(delayed_transactions : Ethereum_types.hash list) ~parent_hash
-    ?decrypted_transactions ?(attested_blueprints : string list option)
-    ?(signature : string option) () =
+    ?(decrypted_transactions : string option list option)
+    ?(attested_blueprints : string list option) ?(signature : string option) ()
+    =
   let open Rlp in
   let delayed_transactions =
     List
@@ -74,7 +79,7 @@ let make_blueprint_chunks ~timestamp ~transactions
     match decrypted_transactions with
     | None -> [List []]
     | Some decrypted_transactions ->
-        let m = List.map encode_transaction decrypted_transactions in
+        let m = List.map encode_decrypted_transaction decrypted_transactions in
         [List m]
   in
 
@@ -172,7 +177,7 @@ let chunk_to_rlp
 
 let prepare ~cctxt ~sequencer_key ~timestamp ~number ~parent_hash
     ~(delayed_transactions : Ethereum_types.hash list) ~transactions
-    ?(decrypted_transactions : string list option)
+    ?(decrypted_transactions : string option list option)
     ?(attested_blueprints : string list option) ?(signature : string option) ()
     =
   let open Lwt_result_syntax in

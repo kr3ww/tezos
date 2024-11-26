@@ -36,7 +36,7 @@ pub struct Preblock {
 
     pub previous_block_hash: BlockHash,
 
-    pub decrypted_transactions: Vec<Transaction>,
+    pub decrypted_transactions: Vec<Option<Transaction>>,
     pub attestations: Vec<Transaction>, // TODO bytes as hex
 
     #[serde(with = "hex")]
@@ -50,10 +50,10 @@ impl Preblock {
         dsh_list: Vec<Vec<DSH>>,
     ) -> Option<Self> {
         // println!("hello from SequencerBlueprint::new");
-        let mut bundles: Vec<Vec<u8>> = vec![];
+        //let mut bundles: Vec<Vec<u8>> = vec![];
         // println!("got DSHs {:?}", dsh_list);
         if dsh_list.len() >= 5 {
-            let mut decrypted_transactions: Vec<Transaction> = vec![];
+            let mut decrypted_transactions: Vec<Option<Transaction>> = vec![];
             for i in 0..proposal.transactions.len() {
                 let tx = &proposal.transactions[i];
 
@@ -62,11 +62,11 @@ impl Preblock {
                         EncryptedPayload::from_rlp_bytes(&transaction.data)
                     {
                         // TODO be defensive there will be an out-of-bound access if not enough decryption key shares provided
-                        let decryption_shares: Vec<DecryptionShare> = attested_blueprints
-                            .clone()
-                            .into_iter()
-                            .map(|bp| bp.decryption_key_shares[i].clone())
-                            .collect();
+                        /*let decryption_shares: Vec<DecryptionShare> = attested_blueprints
+                        .clone()
+                        .into_iter()
+                        .map(|bp| bp.decryption_key_shares[i].clone()) // assumes that all transactions are encrypted!
+                        .collect();*/
 
                         let tx_dsh: Vec<DSH> = dsh_list.iter().map(|d| d[i]).take(4).collect();
 
@@ -81,37 +81,39 @@ impl Preblock {
                                 .payload
                                 .into_iter()
                                 .map(|enc_tx| {
-                                    enc_tx.decrypt_checked(&symmetric_key).map_or(
-                                        Err(rlp::DecoderError::Custom(
-                                            "Decoding transction failed",
-                                        )),
-                                        |v| EthereumTransactionCommon::try_from(v.as_slice()),
-                                    )
+                                    enc_tx.decrypt_checked(&symmetric_key).ok().and_then(|v| {
+                                        EthereumTransactionCommon::try_from(v.as_slice()).ok()
+                                    })
                                 })
-                                .collect::<Result<Vec<_>, _>>()
-                                .ok();
+                                .collect::<Vec<Option<_>>>();
                             // println!("decrypted txs! {:?}", transactions);
 
-                            if let Some(txs) = transactions.clone() {
-                                let mut transaction_bytes: Vec<Transaction> =
-                                    txs.iter().map(|tx| Transaction(tx.to_bytes())).collect();
-                                decrypted_transactions.append(&mut transaction_bytes);
-                                println!("Number of txs in blueprint: {:?}", txs.len());
-                            }
+                            let mut transaction_bytes: Vec<Option<Transaction>> = transactions
+                                .iter()
+                                .map(|tx| match tx {
+                                    Some(tx) => Some(Transaction(tx.to_bytes())),
+                                    None => None,
+                                })
+                                .collect();
+                            decrypted_transactions.append(&mut transaction_bytes);
+                            println!(
+                                "Number of successfully decrypted txs in blueprint: {:?}",
+                                transactions.len()
+                            );
 
-                            let mut stream = RlpStream::new();
+                            /*let mut stream = RlpStream::new();
                             stream.append(&BundleContent {
                                 decryption_shares,
-                                decrypted_transations: transactions.unwrap_or(vec![]),
+                                decrypted_transations: transactions,
                             });
-                            bundles.push(stream.out().to_vec());
+                            bundles.push(stream.out().to_vec());*/
                         } else {
-                            let mut stream = RlpStream::new();
+                            /*let mut stream = RlpStream::new();
                             stream.append(&BundleContent {
                                 decryption_shares,
                                 decrypted_transations: vec![],
                             });
-                            bundles.push(stream.out().to_vec());
+                            bundles.push(stream.out().to_vec());*/
                         }
                     }
                 }
@@ -135,21 +137,6 @@ impl Preblock {
             })
         } else {
             None
-        }
-    }
-
-    pub fn get_output_proposal(&self, proposal: &Proposal) -> Proposal {
-        Proposal {
-            transactions: self
-                .decrypted_transactions
-                .iter()
-                .map(|tx| Transaction(tx.0.to_vec()))
-                .collect(),
-            delayed_transaction_hashes: proposal.delayed_transaction_hashes.clone(),
-            timestamp: proposal.timestamp.clone(),
-            current_blueprint_number: proposal.current_blueprint_number,
-            previous_block_hash: proposal.previous_block_hash.clone(),
-            signature: proposal.signature.clone(),
         }
     }
 }

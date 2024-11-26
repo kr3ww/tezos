@@ -147,7 +147,7 @@ type preblock = {
   timestamp : Time.Protocol.t;
   (* TODO: Encoding is not consistent with the rust counterpart. *)
   current_blueprint_number : Ethereum_types.quantity;
-  decrypted_transactions : Transaction.t list;
+  decrypted_transactions : Transaction.t option list;
   attested_blueprints : string list;
   signature : string;
 }
@@ -197,7 +197,7 @@ let preblock_encoding =
        (req "previous_block_hash" Ethereum_types.block_hash_encoding)
        (req "timestamp" Time.Protocol.rfc_encoding)
        (req "current_blueprint_number" Ethereum_types.quantity_encoding)
-       (req "decrypted_transactions" @@ list Transaction.encoding)
+       (req "decrypted_transactions" @@ list @@ option Transaction.encoding)
        (req "attestations" @@ list (string' Hex))
        (req "signature" @@ string' Hex))
 

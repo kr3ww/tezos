@@ -85,7 +85,7 @@ let produce_block ~sequencer_key ~cctxt ~smart_rollup_address preblock =
   in
   let decrypted_transactions =
     List.map
-      Threshold_encryption_types.Transaction.to_string
+      (Option.map Threshold_encryption_types.Transaction.to_string)
       decrypted_transactions
   in
 

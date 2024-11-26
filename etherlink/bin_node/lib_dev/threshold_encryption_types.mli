@@ -85,7 +85,7 @@ type preblock = {
   timestamp : Time.Protocol.t;
   (* TODO: Encoding is not consistent with the rust counterpart. *)
   current_blueprint_number : Ethereum_types.quantity;
-  decrypted_transactions : Transaction.t list;
+  decrypted_transactions : Transaction.t option list;
   attested_blueprints : string list;
   signature : string;
 }
