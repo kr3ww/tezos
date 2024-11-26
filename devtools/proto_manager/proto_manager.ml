@@ -1038,6 +1038,80 @@ let scoru_wasm =
   in
   Command.of_fifo commands
 
+let test_sc_rollup =
+  let open Command.FIFO in
+  let file state =
+    State.Target.Dir.Relative.get_lib_protocol state
+    // "test" // "unit" // "test_sc_rollup_wasm.ml"
+  in
+  let commands =
+    empty
+    |> Command.register
+         (Command.create
+            ~desc:(fun state ->
+              Log.printfln "Update %s" (file state) ;
+              state)
+            (fun state ->
+              let regex =
+                Re.(
+                  compile
+                    (alt
+                       [
+                         group
+                           ~name:"proto"
+                           (str
+                              (Format.asprintf
+                                 "Proto_%s"
+                                 (State.Source.get_name state)));
+                         group
+                           ~name:"migration"
+                           (str
+                              (Format.asprintf
+                                 "(Protocol_migration %s)"
+                                 (State.Source.get_constructor state)));
+                         group
+                           ~name:"name"
+                           (str
+                              (Format.asprintf
+                                 "Tezos_scoru_wasm.Constants.proto_%s_name"
+                                 (State.Source.get_name state)));
+                       ]))
+              in
+              let assoc =
+                [
+                  ("proto", State.Target.get_constructor state);
+                  ( "migration",
+                    Format.asprintf
+                      "(Protocol_migration %s)"
+                      (State.Target.get_constructor state) );
+                  ( "name",
+                    Format.asprintf
+                      "Tezos_scoru_wasm.Constants.proto_%s_name"
+                      (State.Target.get_name state) );
+                ]
+              in
+              let replacements =
+                Utils.File.Content.replace_assoc
+                  ~error:(error ~__LOC__ state)
+                  ~regex
+                  ~assoc
+                  (State.make_absolute (file state) state)
+              in
+              if replacements = 0 then
+                Log.warning
+                  "No modifications in sc rollup wasm test has been done." ;
+              state))
+    |> Command.register
+         (Command.File.ocamlformat ~__LOC__ (fun state ->
+              [State.make_absolute (file state) state]))
+    |> Command.register
+         (Command.Git.commit ~__LOC__ ~no_verify:() (fun state ->
+              Format.asprintf
+                "sc_rollup: update proto_%s/test/unit/test_sc_rollup_wasm"
+                (State.Target.get_name state)))
+  in
+  Command.of_fifo commands
+
 let update_protocol_tests =
   let open Command.FIFO in
   let commands =
@@ -1045,8 +1119,9 @@ let update_protocol_tests =
     |> Command.register test_invocation_headers
     |> Command.register test_registration
     |> Command.register scoru_wasm
+    |> Command.register test_sc_rollup
   in
-  (* TODO *) Command.of_fifo commands
+  Command.of_fifo commands
 
 let update_source =
   let commands = Command.FIFO.empty in
