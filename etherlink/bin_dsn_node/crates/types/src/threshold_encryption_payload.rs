@@ -28,7 +28,7 @@ pub struct VerifyBundleResult {
 #[derive(Debug, PartialEq, Clone)]
 pub struct BundleContent {
     pub decryption_shares: Vec<DecryptionShare>,
-    pub decrypted_transations: Vec<EthereumTransactionCommon>, // If decryption failed in the sequencer, this list would be empty
+    pub decrypted_transations: Vec<Option<EthereumTransactionCommon>>, // If decryption failed in the sequencer, this list would be empty
 }
 
 impl Encodable for BundleContent {
@@ -50,7 +50,7 @@ impl Decodable for BundleContent {
         let mut it = decoder.iter();
         let decryption_shares: Vec<DecryptionShare> =
             decode_list(&next(&mut it)?, "decryption_shares")?;
-        let decrypted_transations: Vec<EthereumTransactionCommon> =
+        let decrypted_transations: Vec<Option<EthereumTransactionCommon>> =
             decode_list(&next(&mut it)?, "decrypted_transations")?;
         Ok(Self {
             decryption_shares,
@@ -112,7 +112,7 @@ fn read_bundle_hash_from_original_transaction(
     }
 }
 
-impl ThresholdEncryptionPayload {
+/*impl ThresholdEncryptionPayload {
     pub fn verify_bundle(
         &self,
         keyholder_keyshare_map: BTreeMap<H160, PublicKeyShare>,
@@ -257,4 +257,4 @@ impl ThresholdEncryptionPayload {
             }
         }
     }
-}
+}*/

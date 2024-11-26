@@ -23,7 +23,7 @@ pub struct BlueprintWithDelayedHashes {
     // to avoid decoding then re-encoding to compute the hash.
     pub transactions: Vec<Vec<u8>>,
     pub timestamp: Timestamp,
-    pub decrypted_transactions: Vec<Vec<u8>>,
+    pub decrypted_transactions: Vec<Option<Vec<u8>>>,
     pub attested_blueprints: Vec<AttestedBlueprint>,
     //pub blueprint: Proposal,
     // pub current_blueprint_number: u64,
@@ -47,7 +47,7 @@ impl Encodable for BlueprintWithDelayedHashes {
         stream.append_list(delayed_hashes);
         stream.append_list::<Vec<u8>, _>(transactions);
         append_timestamp(stream, *timestamp);
-        stream.append_list::<Vec<u8>, _>(decrypted_transactions);
+        stream.append_list::<Option<Vec<u8>>, _>(decrypted_transactions);
         stream.append_list(attested_blueprints);
         //stream.append(current_blueprint_number);
         stream.append(&signature.as_ref());

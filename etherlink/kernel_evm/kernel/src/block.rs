@@ -25,12 +25,15 @@ use anyhow::Context;
 use block_in_progress::BlockInProgress;
 use blstrs::G1Affine;
 use dsn_types::attested_blueprint::{self, AttestedBlueprint};
+use dsn_types::quorum_certificate::QuorumCertificate;
 use evm_execution::account_storage::{init_account_storage, EthereumAccountStorage};
 use evm_execution::precompiles::PrecompileBTreeMap;
 use evm_execution::trace::TracerInput;
 use evm_execution::{precompiles, transaction};
 use primitive_types::{H160, H256, U256};
 use sha3::Keccak256;
+use tezos_crypto_rs::hash::{Secp256k1Signature, UnknownSignature};
+use tezos_crypto_rs::signature::Signature;
 use tezos_ethereum::block::BlockFees;
 use tezos_ethereum::rlp_helpers::FromRlpBytes;
 use tezos_ethereum::transaction::TransactionHash;
@@ -353,6 +356,15 @@ fn decrypt_bundles(block_in_progress: &mut BlockInProgress) -> Result<(), anyhow
     use threshold_encryption::decryption_share::DecryptionShare;
     use threshold_encryption::decryption_share::DSH;
 
+    // do we need to check the sig from sequencer? yes!
+    //block_in_progress.signature
+    // if failur, remove bundled txs?
+
+    //check sig from KH
+    // Quorum certificate check
+    //QuorumCertificate::
+    // if failure, remove bundled txs?
+
     let mut transaction_index = 0;
     let mut new_txs = vec![];
     while block_in_progress.has_tx() {
@@ -387,17 +399,6 @@ fn decrypt_bundles(block_in_progress: &mut BlockInProgress) -> Result<(), anyhow
                                 &public_key_share(authority as u8),
                             )
                             .unwrap()
-                        /*(
-                            authority as u8,
-                            G1Affine::from_compressed(&d[transaction_index].share)
-                                .unwrap(),
-                        )*/
-                        //d[transaction_index].clone()
-                        /* .verify_decode(
-                            &encrypted_payload.ciphertext.verify_decode().unwrap(),
-                            &public_key_share(0 as u8),
-                        )
-                        .unwrap()*/
                     })
                     .take(4) // TODO remove hardcoded constant
                     .collect();

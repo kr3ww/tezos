@@ -26,7 +26,7 @@ val prepare :
   parent_hash:Ethereum_types.block_hash ->
   delayed_transactions:Ethereum_types.hash list ->
   transactions:string list ->
-  ?decrypted_transactions:string list ->
+  ?decrypted_transactions:string option list ->
   ?attested_blueprints:string list ->
   ?signature:string ->
   unit ->
