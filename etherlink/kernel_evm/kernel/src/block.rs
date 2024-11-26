@@ -363,6 +363,12 @@ fn decrypt_bundles(block_in_progress: &mut BlockInProgress) -> Result<(), anyhow
     //check sig from KH
     // Quorum certificate check
     //QuorumCertificate::
+    // TODO we need to pass the key holder addresses to the kernel, hardcode them for now
+    /*let quorum = QuorumCertificate {
+        attestations: block_in_progress.attested_blueprints,
+        prev_payload_hash: block_in_progress.parent_hash,
+        content_hash:
+    };*/
     // if failure, remove bundled txs?
 
     let mut transaction_index = 0;
@@ -383,7 +389,6 @@ fn decrypt_bundles(block_in_progress: &mut BlockInProgress) -> Result<(), anyhow
                     .map(|bp| bp.decryption_key_shares.clone())
                     .collect();
 
-                let _ = public_key_share(0u8);
                 assert!(block_in_progress.attested_blueprints.len() == 5);
                 let ciphertext = encrypted_payload.ciphertext.verify_decode().unwrap();
                 // TODO better error management Vec<DSH>
