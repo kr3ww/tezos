@@ -34,8 +34,10 @@ pub async fn run(
 ) {
     info!("Starting DSN node in Sequencer sidecar mode");
 
+    println!("hohe4");
     let shutdown = Shutdown::default();
 
+    println!("hohe3");
     let config = SequencerConfig {
         // TODO: either merge args and config or rely on config only
         // and use args for generic purposes (e.g. specify config file path or logging level)
@@ -44,6 +46,7 @@ pub async fn run(
     };
 
     let (client, mut runner) = sequencer(config, shutdown.subscribe());
+
     let rpc = SequencerRpc::new(rpc_address, shutdown.subscribe(), client);
 
     let seq_handle = tokio::spawn(async move { runner.run().await });
