@@ -31,7 +31,7 @@
     and sub rollups that will produces commitment and give its to the 
     rollup above *)
 type product_rollup = {
-  rollup : string;
+  rollup : string option -> string Lwt.t;
   rollup_node : Sc_rollup_node.t;
   sub_rollup_node : Sc_rollup_node.t list;
 }
@@ -96,6 +96,7 @@ type installer_result = {
 val prepare_installer_kernel :
   ?output:string ->
   ?runner:Runner.t ->
+  ?suffix:string ->
   preimages_dir:string ->
   ?config:
     [< `Config of Installer_kernel_config.t
@@ -110,6 +111,7 @@ val prepare_installer_kernel_with_arbitrary_file :
   ?output:string ->
   ?smart_rollup_installer_path:string ->
   ?runner:Runner.t ->
+  ?suffix:string ->
   ?boot_sector:[`Content | `Filename] ->
   preimages_dir:string ->
   ?config:
@@ -174,7 +176,6 @@ val setup_product_rollup :
   ?hooks:Process_hooks.t ->
   ?alias:string ->
   ?mode:Sc_rollup_node.mode ->
-  ?boot_sector:string ->
   ?parameters_ty:string ->
   ?src:string ->
   ?operator:string ->
@@ -182,7 +183,6 @@ val setup_product_rollup :
   ?data_dir:string ->
   ?rollup_node_name:string ->
   ?whitelist:string list ->
-  ?sc_rollup:string ->
   ?allow_degraded:bool ->
   Node.t ->
   Client.t ->

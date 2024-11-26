@@ -26,7 +26,7 @@
 (*****************************************************************************)
 
 type product_rollup = {
-  rollup : string;
+  rollup : string option -> string Lwt.t;
   rollup_node : Sc_rollup_node.t;
   sub_rollup_node : Sc_rollup_node.t list;
 }
@@ -134,8 +134,8 @@ type installer_result = {
    preimage+DAC mechanism to install the tx kernel.
 *)
 let prepare_installer_kernel_with_arbitrary_file ?output
-    ?smart_rollup_installer_path ?runner ?(boot_sector = `Content)
-    ~preimages_dir ?config installee =
+    ?smart_rollup_installer_path ?runner ?(suffix = "")
+    ?(boot_sector = `Content) ~preimages_dir ?config installee =
   let open Tezt.Base in
   let open Lwt.Syntax in
   let output =
@@ -143,7 +143,7 @@ let prepare_installer_kernel_with_arbitrary_file ?output
     | None ->
         Temp.file
           ( installee |> Filename.basename |> Filename.remove_extension
-          |> fun base -> base ^ "-installer.hex" )
+          |> fun base -> base ^ suffix ^ "-installer.hex" )
     | Some v -> v
   in
   let setup_file_args =
@@ -215,10 +215,12 @@ let prepare_installer_kernel_with_arbitrary_file ?output
     root_hash;
   }
 
-let prepare_installer_kernel ?output ?runner ~preimages_dir ?config installee =
+let prepare_installer_kernel ?output ?runner ?suffix ~preimages_dir ?config
+    installee =
   prepare_installer_kernel_with_arbitrary_file
     ?output
     ?runner
+    ?suffix
     ~preimages_dir
     ?config
     (Uses.path installee)
@@ -346,24 +348,22 @@ let setup_rollup ~kind ?hooks ?alias ?(mode = Sc_rollup_node.Operator)
   return (sc_rollup_node, sc_rollup)
 
 let setup_product_rollup ~kind ?hooks ?alias ?(mode = Sc_rollup_node.Operator)
-    ?boot_sector ?(parameters_ty = "string") ?(src = Constant.bootstrap1.alias)
-    ?operator ?operators ?data_dir ?rollup_node_name ?whitelist ?sc_rollup
-    ?allow_degraded tezos_node tezos_client =
-  let* sc_rollup =
-    match sc_rollup with
-    | Some sc_rollup ->
-        let* () = Client.bake_for_and_wait tezos_client in
-        return sc_rollup
-    | None ->
-        originate_sc_rollup
-          ?hooks
-          ~kind
-          ?boot_sector
-          ~parameters_ty
-          ?alias
-          ?whitelist
-          ~src
-          tezos_client
+    ?(parameters_ty = "string") ?(src = Constant.bootstrap1.alias) ?operator
+    ?operators ?data_dir ?rollup_node_name ?whitelist ?allow_degraded tezos_node
+    tezos_client =
+  let origination boot_sector =
+    let* sc_rollup =
+      originate_sc_rollup
+        ?hooks
+        ~kind
+        ?boot_sector
+        ~parameters_ty
+        ?alias
+        ?whitelist
+        ~src
+        tezos_client
+    in
+    return sc_rollup
   in
   let sub_sr_node_0 =
     Sc_rollup_node.create
@@ -372,7 +372,6 @@ let setup_product_rollup ~kind ?hooks ?alias ?(mode = Sc_rollup_node.Operator)
       ?data_dir
       ~base_dir:(Client.base_dir tezos_client)
       ?default_operator:operator
-      ?operators
       ?name:rollup_node_name
       ?allow_degraded
   in
@@ -383,7 +382,6 @@ let setup_product_rollup ~kind ?hooks ?alias ?(mode = Sc_rollup_node.Operator)
       ?data_dir
       ~base_dir:(Client.base_dir tezos_client)
       ?default_operator:operator
-      ?operators
       ?name:rollup_node_name
       ?allow_degraded
   in
@@ -400,7 +398,7 @@ let setup_product_rollup ~kind ?hooks ?alias ?(mode = Sc_rollup_node.Operator)
   in
   return
     {
-      rollup = sc_rollup;
+      rollup = origination;
       rollup_node = sc_rollup_node;
       sub_rollup_node = [sub_sr_node_0; sub_sr_node_1];
     }

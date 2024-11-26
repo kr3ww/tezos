@@ -235,7 +235,7 @@ let test_full_scenario ?supports ?regression ?hooks ~kind ?mode ?boot_sector
             (Tezos_regression.replace_variables (JSON.as_string value))) ;
   scenario protocol rollup_node sc_rollup tezos_node tezos_client
 
-let test_product_scenario ?supports ?regression ?hooks ~kind ?mode ?boot_sector
+let test_product_scenario ?supports ?regression ?hooks ~kind ?mode
     ?commitment_period ?(parameters_ty = "string") ?challenge_window ?timeout
     ?rollup_node_name ?whitelist_enable ?whitelist ?operator ?operators
     ?(uses = fun _protocol -> []) ?rpc_external ?allow_degraded
@@ -272,7 +272,6 @@ let test_product_scenario ?supports ?regression ?hooks ~kind ?mode ?boot_sector
       ~kind
       ?hooks
       ?mode
-      ?boot_sector
       ?rollup_node_name
       ?whitelist
       ?operator
@@ -429,7 +428,7 @@ let test_product_rollup_running ~kind =
     }
     ~kind
   @@ fun _protocol product_rollup _tezos_node _tezos_client ->
-  let sc_rollup = product_rollup.rollup in
+  let* sc_rollup = product_rollup.rollup None in
   let rollup_node = product_rollup.rollup_node in
   let list_local_rollup =
     [
@@ -457,7 +456,7 @@ let test_product_rollup_running ~kind =
       Lwt.return_unit
       sub_rollups
   in
-  let sc_rollup = product_rollup.rollup in
+  let* sc_rollup = product_rollup.rollup None in
   let rollup_node = product_rollup.rollup_node in
   let* () = Sc_rollup_node.run rollup_node sc_rollup [] in
   let* sc_rollup_from_rpc =

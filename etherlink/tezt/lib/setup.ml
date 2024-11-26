@@ -40,11 +40,12 @@ let uses _protocol =
     Constant.smart_rollup_installer;
   ]
 
-let setup_l1_contracts ?(dictator = Constant.bootstrap2) ~kernel client =
+let setup_l1_contracts ?(suffix = "") ?(dictator = Constant.bootstrap2) ~kernel
+    client =
   (* Originates the delayed transaction bridge. *)
   let* delayed_transaction_bridge =
     Client.originate_contract
-      ~alias:"evm-seq-delayed-bridge"
+      ~alias:("evm-seq-delayed-bridge" ^ suffix)
       ~amount:Tez.zero
       ~src:Constant.bootstrap1.public_key_hash
       ~prg:(delayed_path ~kernel)
@@ -55,7 +56,7 @@ let setup_l1_contracts ?(dictator = Constant.bootstrap2) ~kernel client =
   (* Originates the exchanger. *)
   let* exchanger =
     Client.originate_contract
-      ~alias:"exchanger"
+      ~alias:("exchanger" ^ suffix)
       ~amount:Tez.zero
       ~src:Constant.bootstrap1.public_key_hash
       ~init:"Unit"
@@ -66,7 +67,7 @@ let setup_l1_contracts ?(dictator = Constant.bootstrap2) ~kernel client =
   (* Originates the bridge. *)
   let* bridge =
     Client.originate_contract
-      ~alias:"evm-bridge"
+      ~alias:("evm-bridge" ^ suffix)
       ~amount:Tez.zero
       ~src:Constant.bootstrap2.public_key_hash
       ~init:(sf "Pair %S None" exchanger)
@@ -76,7 +77,7 @@ let setup_l1_contracts ?(dictator = Constant.bootstrap2) ~kernel client =
   (* Originates the administrator contract. *)
   and* admin =
     Client.originate_contract
-      ~alias:"evm-admin"
+      ~alias:("evm-admin" ^ suffix)
       ~amount:Tez.zero
       ~src:Constant.bootstrap3.public_key_hash
       ~init:(sf "%S" dictator.Account.public_key_hash)
@@ -86,7 +87,7 @@ let setup_l1_contracts ?(dictator = Constant.bootstrap2) ~kernel client =
     (* Originates the administrator contract. *)
   and* sequencer_governance =
     Client.originate_contract
-      ~alias:"evm-sequencer-admin"
+      ~alias:("evm-sequencer-admin" ^ suffix)
       ~amount:Tez.zero
       ~src:Constant.bootstrap4.public_key_hash
       ~init:(sf "%S" dictator.Account.public_key_hash)
@@ -98,7 +99,7 @@ let setup_l1_contracts ?(dictator = Constant.bootstrap2) ~kernel client =
   (* Originates the ticket router tester (FA bridge) contract. *)
   let* ticket_router_tester =
     Client.originate_contract
-      ~alias:"ticket-router-tester"
+      ~alias:("ticket-router-tester" ^ suffix)
       ~amount:Tez.zero
       ~src:Constant.bootstrap4.public_key_hash
       ~init:
@@ -170,6 +171,233 @@ let run_new_observer_node ?(finalized_view = false) ?(patch_config = Fun.id)
     Evm_node.init ~patch_config ~mode:observer_mode (Evm_node.endpoint evm_node)
   in
   return observer
+
+type sequencer_requirement = {
+  l1_contracts : l1_contracts;
+  output : string;
+  preimages_dir : string;
+  rollup : string;
+  sc_rollup_node : Sc_rollup_node.t;
+}
+
+let setup_sequencer_for_product_rollup ?next_wasm_runtime ?block_storage_sqlite3
+    ?sequencer_rpc_port ~mainnet_compat ?genesis_timestamp ?time_between_blocks
+    ?max_blueprints_lag ?max_blueprints_ahead ?max_blueprints_catchup
+    ?catchup_cooldown ?delayed_inbox_timeout ?delayed_inbox_min_levels
+    ?max_number_of_chunks ?commitment_period ?challenge_window
+    ?(bootstrap_accounts =
+      List.map
+        (fun account -> account.Eth_account.address)
+        (Array.to_list Eth_account.bootstrap_accounts))
+    ?(sequencer = Constant.bootstrap1) ?sequencer_pool_address ?da_fee
+    ?minimum_base_fee_per_gas ?preimages_dir ?maximum_allowed_ticks
+    ?maximum_gas_per_transaction ?max_blueprint_lookahead_in_seconds
+    ?enable_fa_bridge ?(threshold_encryption = false)
+    ?(drop_duplicate_when_injection = true) ~enable_dal ?dal_slots protocol =
+  let* node, client =
+    setup_l1
+      ?commitment_period
+      ?challenge_window
+      ?timestamp:genesis_timestamp
+      protocol
+  in
+  let* dal_node =
+    if enable_dal then
+      let dal_node = Dal_node.create ~node () in
+      let* () = Dal_node.init_config ?producer_profiles:dal_slots dal_node in
+      let* () = Dal_node.run ~wait_ready:true dal_node in
+      some dal_node
+    else none
+  in
+  let client = Client.with_dal_node client ?dal_node in
+  let* (product_rollup : product_rollup) =
+    setup_product_rollup
+      ~kind:"wasm_wasm"
+      ~mode:Operator
+      ~operator:Constant.bootstrap1.alias
+      node
+      client
+  in
+  let list_local_rollup =
+    [
+      "sr19LCYLxPx91U7dPuWBMdLyYKdFzGwebPPP";
+      "sr1THC2rKtEkE5NcnZoSAh43vA8ZfgJUjcHs";
+    ]
+  in
+  let rollups = List.combine list_local_rollup product_rollup.sub_rollup_node in
+  let* map_result =
+    Lwt_list.map_s
+      (fun (name_rollup, sc_rollup_node) ->
+        let* l1_contracts =
+          setup_l1_contracts
+            ~suffix:name_rollup
+            ~kernel:(Kernel.of_use Constant.WASM.evm_kernel)
+            client
+        in
+        let output_config =
+          Temp.file (Format.sprintf "config_%s.yaml" name_rollup)
+        in
+        let*! () =
+          Evm_node.make_kernel_installer_config
+            ~mainnet_compat
+            ~sequencer:sequencer.Account.public_key
+            ~delayed_bridge:l1_contracts.delayed_transaction_bridge
+            ~ticketer:l1_contracts.exchanger
+            ~administrator:l1_contracts.admin
+            ~sequencer_governance:l1_contracts.sequencer_governance
+            ?minimum_base_fee_per_gas
+            ?da_fee_per_byte:da_fee
+            ?delayed_inbox_timeout
+            ?delayed_inbox_min_levels
+            ?sequencer_pool_address
+            ?maximum_allowed_ticks
+            ?maximum_gas_per_transaction
+            ~enable_dal
+            ?dal_slots
+            ?max_blueprint_lookahead_in_seconds
+            ~bootstrap_accounts
+            ~output:output_config
+            ?enable_fa_bridge
+            ()
+        in
+
+        let preimages_dir =
+          Option.value
+            ~default:(Sc_rollup_node.data_dir sc_rollup_node // "wasm_2_0_0")
+            preimages_dir
+        in
+        let* {output; _} =
+          prepare_installer_kernel
+            ~preimages_dir
+            ~suffix:name_rollup
+            ~config:(`Path output_config)
+            Constant.WASM.evm_kernel
+        in
+        return
+          ( {
+              l1_contracts;
+              output;
+              preimages_dir;
+              rollup = name_rollup;
+              sc_rollup_node;
+            },
+            "00" ))
+      rollups
+  in
+  let sequencer_requirement, boot_sectors = List.split map_result in
+  let boot_sector = String.concat "/" boot_sectors in
+  let* sc_rollup = product_rollup.rollup (Some boot_sector) in
+  let* () =
+    Sc_rollup_node.run
+      product_rollup.rollup_node
+      sc_rollup
+      [Sub_rollups list_local_rollup]
+  in
+  let* sequencers =
+    Lwt_list.map_s
+      (fun {output; l1_contracts; sc_rollup_node; rollup; preimages_dir} ->
+        let* () =
+          Sc_rollup_node.run
+            sc_rollup_node
+            ~endpoint:(Sc_rollup_node.endpoint product_rollup.rollup_node)
+            rollup
+            [Log_kernel_debug; Boot_sector_file output]
+        in
+
+        let private_rpc_port = Some (Port.fresh ()) in
+        let patch_config =
+          Evm_node.patch_config_with_experimental_feature
+            ~drop_duplicate_when_injection
+            ~node_transaction_validation:true
+            ?next_wasm_runtime
+            ?block_storage_sqlite3
+            (* When adding new experimental feature please make sure it's a
+               good idea to activate it for all test or not. *)
+            ()
+        in
+        let* sequencer_mode =
+          if threshold_encryption then
+            let sequencer_sidecar = Dsn_node.sequencer () in
+            let* () = Dsn_node.start sequencer_sidecar in
+            return
+            @@ Evm_node.Threshold_encryption_sequencer
+                 {
+                   initial_kernel = output;
+                   preimage_dir = Some preimages_dir;
+                   private_rpc_port;
+                   time_between_blocks;
+                   sequencer = sequencer.alias;
+                   genesis_timestamp;
+                   max_blueprints_lag;
+                   max_blueprints_ahead;
+                   max_blueprints_catchup;
+                   catchup_cooldown;
+                   max_number_of_chunks;
+                   wallet_dir = Some (Client.base_dir client);
+                   tx_pool_timeout_limit = None;
+                   tx_pool_addr_limit = None;
+                   tx_pool_tx_per_addr_limit = None;
+                   sequencer_sidecar_endpoint =
+                     Dsn_node.endpoint sequencer_sidecar;
+                   dal_slots;
+                 }
+          else
+            return
+            @@ Evm_node.Sequencer
+                 {
+                   initial_kernel = output;
+                   preimage_dir = Some preimages_dir;
+                   private_rpc_port;
+                   time_between_blocks;
+                   sequencer = sequencer.alias;
+                   genesis_timestamp;
+                   max_blueprints_lag;
+                   max_blueprints_ahead;
+                   max_blueprints_catchup;
+                   catchup_cooldown;
+                   max_number_of_chunks;
+                   wallet_dir = Some (Client.base_dir client);
+                   tx_pool_timeout_limit = None;
+                   tx_pool_addr_limit = None;
+                   tx_pool_tx_per_addr_limit = None;
+                   dal_slots;
+                 }
+        in
+        let* sequencer =
+          Evm_node.init
+            ?rpc_port:sequencer_rpc_port
+            ~patch_config
+            ~mode:sequencer_mode
+            (Sc_rollup_node.endpoint product_rollup.rollup_node)
+        in
+        let* observer =
+          run_new_observer_node ~patch_config ~sc_rollup_node sequencer
+        in
+        let* proxy =
+          Evm_node.init
+            ~patch_config
+            ~mode:Proxy
+            (Sc_rollup_node.endpoint product_rollup.rollup_node)
+        in
+        let sequencer =
+          {
+            node;
+            client;
+            sequencer;
+            proxy;
+            observer;
+            l1_contracts;
+            sc_rollup_address = rollup;
+            sc_rollup_node;
+            boot_sector = output;
+            kernel = Constant.WASM.evm_kernel;
+            enable_dal;
+          }
+        in
+        return sequencer)
+      sequencer_requirement
+  in
+  return sequencers
 
 let setup_sequencer ?max_delayed_inbox_blueprint_length ?next_wasm_runtime
     ?block_storage_sqlite3 ?sequencer_rpc_port ?sequencer_private_rpc_port
@@ -354,6 +582,93 @@ let setup_sequencer ?max_delayed_inbox_blueprint_length ?next_wasm_runtime
     }
 
 (* Register a single variant of a test but for all protocols. *)
+let register_product_test ~__FILE__ ?block_storage_sqlite3 ?sequencer_rpc_port
+    ?genesis_timestamp ?time_between_blocks ?max_blueprints_lag
+    ?max_blueprints_ahead ?max_blueprints_catchup ?catchup_cooldown
+    ?delayed_inbox_timeout ?delayed_inbox_min_levels ?max_number_of_chunks
+    ?bootstrap_accounts ?sequencer ?sequencer_pool_address ?da_fee
+    ?(enable_dal = false)
+    ?(dal_slots = if enable_dal then Some [0; 1; 2; 3] else None) body ~title
+    ~tags =
+  let kernel = Kernel.Latest in
+  let kernel_tag, kernel_use = Kernel.to_uses_and_tags kernel in
+  let tags = kernel_tag :: tags in
+  let additional_uses =
+    (if threshold_encryption then [Constant.octez_dsn_node] else [])
+    @ [kernel_use]
+    @ (if enable_dal then [Constant.octez_dal_node] else [])
+    @ additional_uses
+  in
+  let block_storage_sqlite3 =
+    Option.value
+      ~default:
+        ((* If the value is not provided, we need to deactivate it for everything
+              but latest. *)
+         kernel_tag = "latest")
+      block_storage_sqlite3
+  in
+  let body protocol =
+    let* sequencer_setups =
+      setup_sequencer_for_product_rollup
+        ~block_storage_sqlite3
+        ?sequencer_rpc_port
+        ~mainnet_compat:false
+        ?commitment_period
+        ?challenge_window
+        ?genesis_timestamp
+        ?time_between_blocks
+        ?max_blueprints_lag
+        ?max_blueprints_ahead
+        ?max_blueprints_catchup
+        ?catchup_cooldown
+        ?delayed_inbox_timeout
+        ?delayed_inbox_min_levels
+        ?max_number_of_chunks
+        ?bootstrap_accounts
+        ?sequencer
+        ?sequencer_pool_address
+        ?da_fee
+        ?minimum_base_fee_per_gas
+        ?preimages_dir
+        ?maximum_allowed_ticks
+        ?maximum_gas_per_transaction
+        ?max_blueprint_lookahead_in_seconds
+        ?enable_fa_bridge
+        ~threshold_encryption
+        ~enable_dal
+        ?dal_slots
+        protocol
+    in
+    body sequencer_setups
+  in
+  let tags =
+    "product"
+    :: (if threshold_encryption then ["threshold_encryption"] else [])
+    (* DAL tests require additional memory because an extra daemon
+       (the DAL node) runs and it loads the full DAL SRS which takes
+       non-negligible memory. *)
+    @ (if enable_dal then ["dal"; Tag.memory_3k] else [])
+    @ tags
+  in
+  let title =
+    sf
+      "%s product (%s, %s, %s)"
+      title
+      (if threshold_encryption then "te_sequencer" else "sequencer")
+      kernel_tag
+      (if enable_dal then "with dal" else "without dal")
+  in
+  (* Only register DAL tests for supporting kernels *)
+  if (not enable_dal) || Kernel.supports_dal kernel then
+    Protocol.register_test
+      ~additional_tags:(function Alpha -> [] | _ -> [Tag.slow])
+      ~__FILE__
+      ~uses:(fun protocol -> uses protocol @ additional_uses)
+      body
+      ~title
+      ~tags
+      [Protocol.Alpha]
+
 let register_test ~__FILE__ ?max_delayed_inbox_blueprint_length
     ?block_storage_sqlite3 ?sequencer_rpc_port ?sequencer_private_rpc_port
     ?genesis_timestamp ?time_between_blocks ?max_blueprints_lag

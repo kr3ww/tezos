@@ -236,6 +236,45 @@ let register_sandbox ?tx_pool_tx_per_addr_limit ~title ?set_account_code
   in
   body sequencer
 
+let register_product ?block_storage_sqlite3 ?sequencer_rpc_port
+    ?genesis_timestamp ?time_between_blocks ?max_blueprints_lag
+    ?max_blueprints_ahead ?max_blueprints_catchup ?catchup_cooldown
+    ?delayed_inbox_timeout ?delayed_inbox_min_levels ?max_number_of_chunks
+    ?bootstrap_accounts ?sequencer ?sequencer_pool_address ?da_fee
+    ?minimum_base_fee_per_gas ?preimages_dir ?maximum_allowed_ticks
+    ?maximum_gas_per_transaction ?max_blueprint_lookahead_in_seconds
+    ?enable_fa_bridge ?commitment_period ?challenge_window ?additional_uses
+    ~title ~tags body =
+  register_product_test
+    ~__FILE__
+    ?block_storage_sqlite3
+    ?sequencer_rpc_port
+    ?commitment_period
+    ?challenge_window
+    ?genesis_timestamp
+    ?time_between_blocks
+    ?max_blueprints_lag
+    ?max_blueprints_ahead
+    ?max_blueprints_catchup
+    ?catchup_cooldown
+    ?delayed_inbox_timeout
+    ?delayed_inbox_min_levels
+    ?max_number_of_chunks
+    ?bootstrap_accounts
+    ?sequencer
+    ?sequencer_pool_address
+    ?da_fee
+    ?minimum_base_fee_per_gas
+    ?preimages_dir
+    ?maximum_allowed_ticks
+    ?maximum_gas_per_transaction
+    ?max_blueprint_lookahead_in_seconds
+    ?enable_fa_bridge
+    ?additional_uses
+    ~title
+    ~tags
+    body
+
 (* Register all variants of a test. *)
 let register_all ?max_delayed_inbox_blueprint_length ?block_storage_sqlite3
     ?sequencer_rpc_port ?sequencer_private_rpc_port ?genesis_timestamp
@@ -2363,8 +2402,46 @@ let test_observer_applies_blueprint =
   let* () =
     check_applies_blueprint ~timeout sequencer_node observer_node levels_to_wait
   in
+  let* () = Lwt_unix.sleep 50_000_000. in
 
   unit
+
+let test_observer_applies_blueprint_product =
+  let levels_to_wait = 3 in
+  let timeout = 30. in
+  register_product
+    ~time_between_blocks:Nothing
+    ~tags:["evm"; "observer"]
+    ~title:"Can start an Observer node"
+  @@ fun sequencers ->
+  Lwt_list.iter_p
+    (fun {sequencer = sequencer_node; observer = observer_node; _} ->
+      let* () =
+        check_applies_blueprint
+          ~timeout
+          sequencer_node
+          observer_node
+          levels_to_wait
+      in
+
+      (* We stop and start the sequencer, to ensure the observer node correctly
+         reconnects to it. *)
+      let* () = Evm_node.wait_for_retrying_connect observer_node
+      and* () =
+        let* () = Evm_node.terminate sequencer_node in
+        Evm_node.run sequencer_node
+      in
+
+      let* () =
+        check_applies_blueprint
+          ~timeout
+          sequencer_node
+          observer_node
+          levels_to_wait
+      in
+      let* () = Lwt_unix.sleep 50_000_000. in
+      unit)
+    sequencers
 
 let test_observer_applies_blueprint_dont_track_rollup_node =
   let tbb = 3. in
@@ -8372,6 +8449,7 @@ let () =
   test_init_from_rollup_node_data_dir protocols ;
   test_init_from_rollup_node_with_delayed_inbox protocols ;
   test_observer_applies_blueprint protocols ;
+  test_observer_applies_blueprint_product ;
   test_observer_applies_blueprint_dont_track_rollup_node protocols ;
   test_observer_applies_blueprint_from_rpc_node protocols ;
   test_observer_applies_blueprint_when_restarted protocols ;
