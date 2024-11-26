@@ -66,7 +66,7 @@ val submit_next_proposal :
     is allowed to submit a new proposal. *)
 val unlock_next_proposal : unit -> unit tzresult Lwt.t
 
-val produce_proposal :
+val sign_proposal :
   previous_block_hash:Ethereum_types.block_hash ->
   current_blueprint_number:Ethereum_types.quantity ->
   transactions:(string * 'a) trace ->
@@ -74,4 +74,4 @@ val produce_proposal :
   timestamp:Time.Protocol.t ->
   cctxt:#Client_context.wallet ->
   sequencer_key:Client_keys.sk_uri ->
-  (Threshold_encryption_types.proposal, tztrace) result Lwt.t
+  Signature.t tzresult Lwt.t

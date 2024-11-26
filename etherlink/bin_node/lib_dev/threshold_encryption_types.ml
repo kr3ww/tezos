@@ -106,7 +106,7 @@ let proposal_encoding =
        (req "previous_block_hash" Ethereum_types.block_hash_encoding)
        (req "timestamp" Time.Protocol.rfc_encoding)
        (req "current_blueprint_number" Ethereum_types.quantity_encoding)
-       (req "signature" Data_encoding.(string' Hex)))
+       (req "signature" (string' Hex)))
 
 type decryption_share = {authority : Ethereum_types.quantity; share : bytes}
 

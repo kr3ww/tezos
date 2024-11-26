@@ -71,8 +71,8 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
   let* () =
     if status = Created then
       (* Create the first empty block. *)
-      let* proposal =
-        Threshold_encryption_proposals_handler.produce_proposal
+      let* signature =
+        Threshold_encryption_proposals_handler.sign_proposal
           ~current_blueprint_number:Ethereum_types.(Qty Z.zero)
           ~previous_block_hash:Ethereum_types.genesis_parent_hash
           ~transactions:[]
@@ -81,6 +81,7 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
           ~cctxt
           ~sequencer_key:threshold_encryption_sequencer_config.sequencer
       in
+      let*! _ = Lwt_io.printf "\nsig=%s\n" (Signature.to_b58check signature) in
       let* genesis_chunks =
         Sequencer_blueprint.prepare
           ~cctxt
@@ -92,7 +93,7 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
           ~parent_hash:Ethereum_types.genesis_parent_hash
           ~decrypted_transactions:[]
           ~attested_blueprints:[]
-          ~signature:proposal.signature
+          ~signature:(Signature.to_string signature)
           ()
       in
       let genesis_payload =
