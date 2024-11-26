@@ -351,7 +351,6 @@ documentation:odoc:
   - changes:
     - .gitlab-ci.yml
     - .gitlab/**/*
-    - brassaia/**/*
     - client-libs/**/*
     - data-encoding/**/*
     - docs/**/*
@@ -407,7 +406,6 @@ documentation:manuals:
   - changes:
     - .gitlab-ci.yml
     - .gitlab/**/*
-    - brassaia/**/*
     - client-libs/**/*
     - data-encoding/**/*
     - docs/**/*
@@ -465,7 +463,6 @@ documentation:docgen:
   - changes:
     - .gitlab-ci.yml
     - .gitlab/**/*
-    - brassaia/**/*
     - client-libs/**/*
     - data-encoding/**/*
     - docs/**/*
@@ -523,7 +520,6 @@ documentation:build_all:
   - changes:
     - .gitlab-ci.yml
     - .gitlab/**/*
-    - brassaia/**/*
     - client-libs/**/*
     - data-encoding/**/*
     - docs/**/*
@@ -569,7 +565,6 @@ publish:documentation:
   - changes:
     - .gitlab-ci.yml
     - .gitlab/**/*
-    - brassaia/**/*
     - client-libs/**/*
     - data-encoding/**/*
     - docs/**/*
