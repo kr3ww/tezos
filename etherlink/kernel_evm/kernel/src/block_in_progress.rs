@@ -61,6 +61,7 @@ pub struct BlockInProgress {
     /// Timestamp
     pub timestamp: Timestamp,
     pub attested_blueprints: Vec<AttestedBlueprint>,
+    pub decrypted_transactions: Vec<Option<Vec<u8>>>,
     pub signature: UnknownSignature,
     // TODO add sequencer blueprint
 }
@@ -103,7 +104,7 @@ impl Decodable for BlockInProgress {
         if !decoder.is_list() {
             return Err(DecoderError::RlpExpectedToBeList);
         }
-        if decoder.item_count()? != 13 {
+        if decoder.item_count()? != 14 {
             return Err(DecoderError::RlpIncorrectListLen);
         }
 
@@ -123,6 +124,8 @@ impl Decodable for BlockInProgress {
         let attested_blueprints: Vec<AttestedBlueprint> =
             decode_attested_blueprints(&next(&mut it)?)?;
 
+        let decrypted_transactions: Vec<Option<Vec<u8>>> =
+            decode_decrypted_transactions(&next(&mut it)?)?;
         let bytes: Vec<u8> = decode_field(&next(&mut it)?, "signature")?;
         let signature = UnknownSignature::try_from(bytes.as_slice())
             .map_err(|_| DecoderError::Custom("Invalid signature encoding"))?;
@@ -141,6 +144,7 @@ impl Decodable for BlockInProgress {
             logs_offset,
             timestamp,
             attested_blueprints,
+            decrypted_transactions,
             signature,
         };
         Ok(bip)
@@ -175,6 +179,20 @@ fn decode_attested_blueprints(
     Ok(attested_blueprints)
 }
 
+fn decode_decrypted_transactions(
+    decoder: &rlp::Rlp<'_>,
+) -> Result<Vec<Option<Vec<u8>>>, DecoderError> {
+    if !decoder.is_list() {
+        return Err(DecoderError::RlpExpectedToBeList);
+    }
+    let mut decrypted_transactions = Vec::with_capacity(decoder.item_count()?);
+    for item in decoder.iter() {
+        let decrypted_transaction = Option::<Vec<u8>>::decode(&item)?;
+        decrypted_transactions.push(decrypted_transaction);
+    }
+    Ok(decrypted_transactions)
+}
+
 fn decode_queue(decoder: &rlp::Rlp<'_>) -> Result<VecDeque<Transaction>, DecoderError> {
     if !decoder.is_list() {
         return Err(DecoderError::RlpExpectedToBeList);
@@ -199,6 +217,7 @@ impl BlockInProgress {
         estimated_ticks_in_run: u64,
         timestamp: Timestamp,
         attested_blueprints: Vec<AttestedBlueprint>,
+        decrypted_transactions: Vec<Option<Vec<u8>>>,
         signature: UnknownSignature,
     ) -> Self {
         Self {
@@ -215,6 +234,7 @@ impl BlockInProgress {
             logs_offset: 0,
             timestamp,
             attested_blueprints,
+            decrypted_transactions,
             signature,
         }
     }
@@ -267,6 +287,7 @@ impl BlockInProgress {
             tick_counter,
             blueprint.timestamp,
             blueprint.attested_blueprints,
+            blueprint.decrypted_transactions,
             blueprint.signature,
         )
     }

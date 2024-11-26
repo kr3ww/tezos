@@ -257,6 +257,7 @@ fn fetch_delayed_txs<Host: Runtime>(
             transactions: delayed_txs,
             timestamp: blueprint_with_hashes.timestamp,
             attested_blueprints: blueprint_with_hashes.attested_blueprints,
+            decrypted_transactions: blueprint_with_hashes.decrypted_transactions,
             signature: blueprint_with_hashes.signature,
         }),
         total_size,
