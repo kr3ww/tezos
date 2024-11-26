@@ -43,6 +43,7 @@ let fs = Format.asprintf
     - Repeating misbehavior sequences over one or two cycles
     - All denunciations in the same block or one per block
     - Denounce in chronological order or reverse order
+    - Denounce in same cycle as last misbehavior or wait one cycle
 *)
 let test_multiple_misbehaviors =
   let delegate1 = "delegate1" and delegate2 = "delegate2" in
@@ -82,7 +83,10 @@ let test_multiple_misbehaviors =
           |+ Tag "one by one"
              --> assert_within_same_cycle
                    ~loc:__LOC__
-                   (make_denunciations_one_by_one ~loc:__LOC__ ~rev ())))
+                   (make_denunciations_one_by_one ~loc:__LOC__ ~rev ())
+          |+ Tag "wait one cycle" --> next_cycle
+             --> discard_too_old_double_signings
+             --> make_denunciations ~loc:__LOC__ ~rev ()))
   --> (* Bake enough cycles to be sure that all slashings have been applied,
          then an extra cycle to check that everything goes well. *)
   wait_n_cycles (Protocol.Constants_repr.max_slashing_period + 1)

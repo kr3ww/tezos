@@ -368,6 +368,14 @@ val current_level : block -> int32
 
 val current_cycle : block -> Cycle.t
 
+(** The cycle to which {!next_level} belongs.
+
+    We could get it by calling {!next_level} then accessing
+    [level.cycle], but that would produce a [tzresult Lwt.t]
+    value. That's why it is useful to have this as a separate
+    function. *)
+val next_level_cycle : block -> Cycle.t
+
 val first_level_of_cycle : Constants.Parametric.t -> level:int32 -> bool
 
 val first_block_of_cycle : block -> bool

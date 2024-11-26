@@ -30,6 +30,11 @@ module Misbehaviour_repr : sig
   (** Builds a misbehaviour object from either of the duplicate blocks
       that constitute a double baking event. *)
   val from_duplicate_block : Block.t -> Protocol.Misbehaviour_repr.t tzresult
+
+  (** [too_old_to_denounce block misbehavior] returns whether
+      [misbehavior] is too old for its denunciation to be included in
+      the next block built on top of [block]. *)
+  val too_old_to_denounce : Block.t -> Protocol.Misbehaviour_repr.t -> bool
 end
 
 (** Helpers about "full denunciations", that is, a denunciation item

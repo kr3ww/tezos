@@ -142,6 +142,22 @@ let check_rate_evolution (f : Q.t -> Q.t -> bool) : (t, t) scenarios =
               Q.pp_print
               new_rate)
 
+(** Remove the elements of [state.double_signings] that are too old
+    to be denounced. *)
+let discard_too_old_double_signings =
+  exec_state (fun (block, (state : State.t)) ->
+      let open Lwt_result_syntax in
+      let double_signings =
+        List.filter
+          (fun {State.misbehaviour; _} ->
+            not
+              (Slashing_helpers.Misbehaviour_repr.too_old_to_denounce
+                 block
+                 misbehaviour))
+          state.double_signings
+      in
+      return {state with double_signings})
+
 (* ======== Misc functions ========*)
 
 let check_failure_aux ?(loc = __LOC__) ~expected_error :
