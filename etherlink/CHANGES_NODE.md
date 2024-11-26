@@ -7,6 +7,9 @@
 ### Bug fixes
 
 - Default rollup node port is 8932, not 8937. (!15701)
+- Reintroduces a safety guard removed in previous version, checks the L1 block
+  level provided by the rollup node, always ignore it if it was already
+  processed. (!15724)
 
 ### Internals
 
