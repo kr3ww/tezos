@@ -65,12 +65,11 @@ impl Preblock {
                         EncryptedPayload::from_rlp_bytes(&transaction.data)
                     {
                         // TODO be defensive there will be an out-of-bound access if not enough decryption key shares provided
-                        /*let decryption_shares: Vec<DecryptionShare> = attested_blueprints
-                        .clone()
-                        .into_iter()
-                        .map(|bp| bp.decryption_key_shares[i].clone()) // assumes that all transactions are encrypted!
-                        .collect();*/
-
+                        let decryption_shares: Vec<DecryptionShare> = attested_blueprints
+                            .clone()
+                            .into_iter()
+                            .map(|bp| bp.decryption_key_shares[i].clone())
+                            .collect();
                         let tx_dsh: Vec<DSH> = dsh_list.iter().map(|d| d[i]).take(4).collect();
 
                         // Should not fail with enough key shares

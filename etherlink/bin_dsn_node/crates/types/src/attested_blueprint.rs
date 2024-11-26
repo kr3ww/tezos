@@ -24,7 +24,7 @@ pub struct AttestedBlueprint {
 
 impl HasTopic for AttestedBlueprint {
     fn topic() -> Topic {
-        Topic(2u8)
+        Topic(1u8)
     }
 }
 
