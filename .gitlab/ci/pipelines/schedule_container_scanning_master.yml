@@ -30,4 +30,4 @@ container_scanning:
     CS_DOCKERFILE_PATH: "build.Dockerfile"
     GIT_STRATEGY: fetch
   after_script:
-  - trivy --version
+  - trivy --version --debug
