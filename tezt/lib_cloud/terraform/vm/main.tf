@@ -109,8 +109,104 @@ resource "google_project_iam_member" "artifact_registry_reader" {
   member  = "serviceAccount:${google_service_account.default.email}"
 }
 
-
+resource "google_project_iam_member" "gcr_access" {
+  project = var.project_id
+  role   = "roles/storage.objectViewer"  # Grant read access to GCR
+  member = "serviceAccount:${google_service_account.default.email}"
 }
+
+resource "google_project_iam_member" "artifact_registry_access" {
+  project = var.project_id
+  role   = "roles/artifactregistry.reader"  # Grant read access to Artifact Registry
+  member = "serviceAccount:${google_service_account.default.email}"
+}
+
+# This is an helper that enables to run the docker image once the
+# machine is up
+# module "gce-container" {
+#   source  = "terraform-google-modules/container-vm/google"
+#   version = "~> 3.0"
+#
+#   container = { image = "${var.docker_image}"
+#
+#     # This can be useful to execute some processes from the docker containers
+#     # that requires some capabalities on the VM
+#     securityContext = {
+#       privileged = true
+#     }
+#     #
+#     # capabilities = {
+#     #   add = ["ALL"]
+#     #   drop = ["SYS_ADMIN"]
+#     # }
+#
+#     # Volume settings is only necessary for the proxy VM
+#     volumeMounts = [
+#       # {
+#       #   mountPath = "/tmp"
+#       #   name      = "tmp"
+#       #   readOnly  = false
+#       # },
+#       {
+#         # Using the proxy mode, this is necessary if the docker image runs another docker image
+#         mountPath = "/var/run/docker.sock"
+#         name      = "docker-socket"
+#         readOnly  = false
+#       },
+#       {
+#         # Necessary to provide access from the image docker to the website
+#         mountPath = "/tmp/website"
+#         name      = "website"
+#         readOnly  = false
+#       },
+#       {
+#         # Same for Prometheus
+#         mountPath = "/tmp/prometheus"
+#         name      = "prometheus"
+#         readOnly  = false
+#       },
+#       {
+#         # Same for Grafana
+#         mountPath = "/tmp/grafana"
+#         name      = "grafana"
+#         readOnly  = false
+#       }
+#     ]
+#   }
+#
+#   volumes = [
+#     {
+#       name = "docker-socket"
+#       hostPath = {
+#         path = "/var/run/docker.sock"
+#       }
+#     },
+#     {
+#       name = "website"
+#       hostPath = {
+#         path = "/tmp/website"
+#       }
+#     },
+#     {
+#       name = "prometheus"
+#       hostPath = {
+#         path = "/tmp/prometheus"
+#       }
+#     },
+#     {
+#       name = "grafana"
+#       hostPath = {
+#         path = "/tmp/grafana"
+#       }
+#     }
+#     # !:m
+#     #   name = "tmp"
+#     #   emptyDir = {
+#     #     medium = "Memory"
+#     #   }
+#     # }
+#   ]
+# }
 
 # When running a VM, it must be associated with a Virtual Private
 # Cloud (VPC). A VPC is made of subnetworks (generally per region).
@@ -220,6 +316,9 @@ resource "google_compute_instance_template" "default" {
   }
 
   # This declares the docker image that must be run when the machine is up
+  # metadata = {
+  #   gce-container-declaration = module.gce-container.metadata_value
+  # }
 
   # We register the subnetwork configuration
   network_interface {
@@ -257,6 +356,16 @@ resource "google_compute_instance_template" "default" {
     ignore_changes = [
       scheduling
     ]
+  }
+
+  metadata = {
+    startup-script = <<-EOT
+    #!/bin/bash
+
+    # Configure Docker to use the Google Cloud credential helper
+    mkdir -p $HOME/.docker
+    echo '{"credsStore": "gcr"}' > $HOME/.docker/config.json
+    EOT
   }
 }
 

@@ -65,19 +65,19 @@ module Remote = struct
       Agent.host_run_command
         agent
         "docker"
-        [
-          "run";
-          "-d";
-          "--rm";
-          "--name";
-          name;
-          "--privileged";
-          "--network";
-          "host";
-          docker_image;
-        ]
+        (["run"; "-d"; "--rm"] @ configuration.docker_args
+        @ ["--name"; name; "--network"; "host"; docker_image])
     in
     let* () = Process.check process in
+    let* () = process |> Process.check in
+    (* FIXME: why is this necessary ? *)
+    let* () =
+      Agent.host_run_command
+        agent
+        "docker"
+        ["exec"; name; "systemctl"; "start"; "ssh.service"]
+      |> Process.check
+    in
     unit
 
   let workspace_deploy ~workspace_name ~number_of_vms ~configuration =
@@ -224,12 +224,12 @@ module Remote = struct
     let* agents =
       workspaces_info |> List.of_seq
       |> Lwt_list.map_s (fun (workspace_name, (configuration, number_of_vms)) ->
-             let* () =
-               Jobs.docker_build
-                 ~docker_image:configuration.Configuration.docker_image
-                 ~push:true
-                 ()
-             in
+             (*let* () =*)
+             (*  Jobs.docker_build*)
+             (*    ~docker_image:configuration.Configuration.docker_image*)
+             (*    ~push:true*)
+             (*    ()*)
+             (*in*)
              let* () = Terraform.VM.Workspace.select workspace_name in
              let* () = Terraform.VM.init () in
              let* agents =
@@ -313,15 +313,16 @@ module Localhost = struct
                base_port + ((i + 1) * ports_per_vm) - 1 |> string_of_int
              in
              let publish_ports = (start, stop, start, stop) in
-             let* () =
-               Jobs.docker_build
-                 ~docker_image:configuration.Configuration.docker_image
-                 ~push:false
-                 ()
-             in
-             let* docker_image =
-               Env.uri_of_docker_image configuration.docker_image
-             in
+             (*let* () =*)
+             (*  Jobs.docker_build*)
+             (*    ~docker_image:configuration.Configuration.docker_image*)
+             (*    ~push:false*)
+             (*    ()*)
+             (*in*)
+             (*let* docker_image =*)
+             (*  Env.uri_of_docker_image configuration.docker_image*)
+             (*in*)
+             let docker_image = "baugr-systemd" in
              let process =
                Docker.run
                  ~rm:true
@@ -329,7 +330,8 @@ module Localhost = struct
                  ~network:"host"
                  ~publish_ports
                  docker_image
-                 ["-D"; "-p"; start; "-e"]
+                 (configuration.Configuration.docker_args
+                @ ["-D"; "-p"; start; "-e"])
              in
              Lwt.return process)
       |> List.of_seq |> Lwt.all

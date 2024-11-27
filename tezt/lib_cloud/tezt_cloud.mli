@@ -18,11 +18,13 @@ module Configuration : sig
 
   type t = private {
     machine_type : string;
-    max_run_duration : int option;
-    os : string;
     docker_image : Env.docker_image;
-    mount_points : (string * string) list;
+    max_run_duration : int option;
     binaries_path : string;
+    os : string;
+    docker_systemd : bool;
+    docker_args : string list;
+    docker_mount_points : (string * string) list;
   }
 
   (** [make ?machine_type ()] is a smart-constructor to make a VM
@@ -41,7 +43,8 @@ module Configuration : sig
     ?max_run_duration:int ->
     ?machine_type:string ->
     ?docker_image:docker_image ->
-    ?mount_points:(string * string) list ->
+    ?docker_systemd:bool ->
+    ?docker_mount_points:(string * string) list ->
     unit ->
     t
 end

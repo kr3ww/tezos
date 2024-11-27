@@ -48,19 +48,24 @@ let configuration_encoding =
            docker_image;
            max_run_duration = _;
            os;
-           mount_points;
-         } -> (machine_type, binaries_path, docker_image, os, mount_points))
-    (fun (machine_type, binaries_path, docker_image, os, _mount_points) ->
-      Configuration.make ~os ~machine_type ~binaries_path ~docker_image ())
+           docker_systemd;
+           docker_args = _;
+           docker_mount_points = _;
+         } -> (machine_type, binaries_path, docker_image, os, docker_systemd))
+    (fun (machine_type, binaries_path, docker_image, os, docker_systemd) ->
+      Configuration.make
+        ~os
+        ~machine_type
+        ~binaries_path
+        ~docker_image
+        ~docker_systemd
+        ())
     (obj5
        (req "machine_type" Data_encoding.string)
        (req "binaries_path" Data_encoding.string)
        (req "docker_image" docker_image_encoding)
        (req "os" Data_encoding.string)
-       (req
-          "mount_points"
-          (Data_encoding.list
-             (Data_encoding.tup2 Data_encoding.string Data_encoding.string))))
+       (req "docker_systemd" Data_encoding.bool))
 
 let encoding =
   let open Data_encoding in

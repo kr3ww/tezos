@@ -558,7 +558,7 @@ let register ?proxy_files ?vms ~__FILE__ ~title ~tags ?seed f =
           orchestrator deployement f
       | `Localhost ->
           (* The scenario is executed locally and the VM are on the host machine. *)
-          let* () = Jobs.docker_build ~push:false () in
+          (*let* () = Jobs.docker_build ~push:false () in*)
           let* deployement = Deployement.deploy ~configurations in
           let* () =
             Deployement.agents deployement
