@@ -108,6 +108,7 @@ unsafe impl ocaml::ToValue for BytesWrapper {
         unsafe { ocaml::Value::bytes(&self.0) }
     }
 }
+
 /// Input values are passed into the PVM after an input request has been made.
 #[derive(ocaml::FromValue)]
 #[ocaml::sig("Inbox_message of int32 * int64 * bytes | Reveal of bytes")]
