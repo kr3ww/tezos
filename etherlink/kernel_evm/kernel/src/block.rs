@@ -27,13 +27,12 @@ use blstrs::G1Affine;
 use dsn_types::attested_blueprint::{self, AttestedBlueprint};
 use dsn_types::quorum_certificate::QuorumCertificate;
 use evm_execution::account_storage::{init_account_storage, EthereumAccountStorage};
+use evm_execution::precompiles;
 use evm_execution::precompiles::PrecompileBTreeMap;
 use evm_execution::trace::TracerInput;
-use evm_execution::{precompiles, transaction};
 use primitive_types::{H160, H256, U256};
 use sha3::Keccak256;
-use tezos_crypto_rs::hash::{Secp256k1Signature, UnknownSignature};
-use tezos_crypto_rs::signature::Signature;
+use tezos_ethereum::block::BlockConstants;
 use tezos_ethereum::block::BlockFees;
 use tezos_ethereum::rlp_helpers::FromRlpBytes;
 use tezos_ethereum::transaction::TransactionHash;
@@ -43,12 +42,13 @@ use tezos_evm_runtime::runtime::Runtime;
 use tezos_evm_runtime::safe_storage::SafeStorage;
 use tezos_smart_rollup::outbox::OutboxQueue;
 use tezos_smart_rollup_host::path::{Path, RefPath};
-use threshold_encryption::ciphertext;
+use threshold_encryption::decryption_share::DecryptionShare;
+use threshold_encryption::decryption_share::DSH;
 use threshold_encryption::encrypted_payload::EncryptedPayload;
+use threshold_encryption::error::ThresholdEncryptionError;
+use threshold_encryption::helpers::keccak_256;
 use threshold_encryption::key_shares::PublicKeyShare;
 use tick_model::estimate_remaining_ticks_for_transaction_execution;
-
-use tezos_ethereum::block::BlockConstants;
 
 pub const GENESIS_PARENT_HASH: H256 = H256([0xff; 32]);
 
@@ -351,111 +351,245 @@ fn public_key_share(authority: u8) -> PublicKeyShare {
     PublicKeyShare::new(authority, share_g1, share_g2)
 }
 
-// Replaces the bundled txs from the block_in_progress by the transactions it contains, decrypted
-fn decrypt_bundles(block_in_progress: &mut BlockInProgress) -> Result<(), anyhow::Error> {
-    use threshold_encryption::decryption_share::DecryptionShare;
-    use threshold_encryption::decryption_share::DSH;
+fn decrypt_bundles<Host: Runtime>(
+    host: &mut Host,
+    block_in_progress: &mut BlockInProgress,
+) -> Result<(), anyhow::Error> {
+    let mut decryption_context = DecryptionContext::new(&block_in_progress)?;
 
-    // do we need to check the sig from sequencer? yes!
-    //block_in_progress.signature
-    // if failur, remove bundled txs?
+    let mut new_txs = Vec::new();
+    let mut decrypted_transaction_index = 0;
 
-    //check sig from KH
-    // Quorum certificate check
-    //QuorumCertificate::
-    // TODO we need to pass the key holder addresses to the kernel, hardcode them for now
-    /*let quorum = QuorumCertificate {
-        attestations: block_in_progress.attested_blueprints,
-        prev_payload_hash: block_in_progress.parent_hash,
-        content_hash:
-    };*/
-    // if failure, remove bundled txs?
-
-    let mut transaction_index = 0;
-    let mut new_txs = vec![];
-    while block_in_progress.has_tx() {
-        let transaction = block_in_progress.pop_tx().ok_or(Error::Reboot)?;
-
-        //block_in_progress.repush_tx(transaction.clone());
-        if let TransactionContent::Ethereum(tx) = transaction.clone().content {
-            let mut decrypted_transactions = vec![];
-
-            if let Ok(encrypted_payload) = EncryptedPayload::from_rlp_bytes(&tx.data) {
-                // TODO be defensive there will be an out-of-bound access if not enough decryption key shares provided
-                let decryption_shares: Vec<Vec<DecryptionShare>> = block_in_progress
-                    .attested_blueprints
-                    .clone()
-                    .into_iter()
-                    .map(|bp| bp.decryption_key_shares.clone())
-                    .collect();
-
-                assert!(block_in_progress.attested_blueprints.len() == 5);
-                let ciphertext = encrypted_payload.ciphertext.verify_decode().unwrap();
-                // TODO better error management Vec<DSH>
-                let tx_dsh: Vec<DSH> = decryption_shares
-                    .iter()
-                    .enumerate()
-                    .map(|(authority, d)| {
-                        assert!(d.len() != 0);
-                        //public_key_share(_authority as u8)
-                        d[transaction_index]
-                            .verify_decode(
-                                &ciphertext,
-                                &public_key_share(authority as u8),
-                            )
-                            .unwrap()
-                    })
-                    .take(4) // TODO remove hardcoded constant
-                    .collect();
-                transaction_index += 1;
-
-                assert_eq!(tx_dsh.len(), 4);
-                // Should not fail with enough key shares
-                let combined_shares = DecryptionShare::combine(&tx_dsh).unwrap();
-
-                if let Ok(symmetric_key) = encrypted_payload
-                    .ciphertext
-                    .decrypt_checked(&combined_shares)
-                {
-                    let transactions = encrypted_payload
-                        .payload
-                        .into_iter()
-                        .map(|enc_tx| {
-                            enc_tx.decrypt_checked(&symmetric_key).map_or(
-                                Err(rlp::DecoderError::Custom(
-                                    "Decoding transction failed",
-                                )),
-                                |v| EthereumTransactionCommon::try_from(v.as_slice()),
-                            )
-                        })
-                        .collect::<Result<Vec<_>, _>>()
-                        .ok();
-                    // println!("decrypted txs! {:?}", transactions);
-
-                    if let Some(mut txs) = transactions.clone() {
-                        decrypted_transactions.append(&mut txs);
-                    }
-                }
-                use sha3::Digest;
-
-                for tx in decrypted_transactions {
-                    let tx_hash: [u8; 32] = Keccak256::digest(tx.to_bytes()).into();
-                    new_txs.push(Transaction {
-                        tx_hash,
-                        content: TransactionContent::Ethereum(tx),
-                    });
-                }
-            } else {
-                new_txs.push(transaction)
+    while let Some(transaction) = block_in_progress.pop_tx() {
+        match transaction.content {
+            TransactionContent::Ethereum(ref tx) => {
+                let decrypted_txs = handle_ethereum_transaction(
+                    host,
+                    &mut decrypted_transaction_index,
+                    transaction.clone(),
+                    tx,
+                    &mut decryption_context,
+                    block_in_progress,
+                )?;
+                new_txs.extend(decrypted_txs);
             }
-        } else {
-            new_txs.push(transaction)
+            _ => new_txs.push(transaction),
         }
     }
+
     for tx in new_txs {
-        block_in_progress.repush_tx(tx)
+        block_in_progress.repush_tx(tx);
     }
+
     Ok(())
+}
+
+struct DecryptionContext {
+    decryption_shares: Vec<Vec<DecryptionShare>>,
+    transaction_index: usize,
+}
+
+impl DecryptionContext {
+    fn new(block_in_progress: &BlockInProgress) -> Result<Self, anyhow::Error> {
+        let decryption_shares: Vec<Vec<DecryptionShare>> = block_in_progress
+            .attested_blueprints
+            .iter()
+            .map(|bp| bp.decryption_key_shares.clone())
+            .collect();
+
+        /*if decryption_shares.len() != 5 {
+            return Err(anyhow::anyhow!("Invalid number of decryption shares"));
+        }*/
+
+        Ok(Self {
+            decryption_shares,
+            transaction_index: 0,
+        })
+    }
+
+    fn decrypt_bundle(
+        &mut self,
+        encrypted_payload: &EncryptedPayload,
+    ) -> Result<Vec<EthereumTransactionCommon>, anyhow::Error> {
+        let ciphertext = encrypted_payload.ciphertext.verify_decode()?;
+
+        let tx_dsh: Vec<DSH> = self
+            .decryption_shares
+            .iter()
+            .enumerate()
+            .map(|(authority, d)| {
+                if d.is_empty() {
+                    return Err(anyhow::anyhow!(
+                        "No decryption shares provided for authority {}",
+                        authority
+                    ));
+                }
+                d[self.transaction_index]
+                    .verify_decode(&ciphertext, &public_key_share(authority as u8))
+                    .map_err(|e| {
+                        anyhow::anyhow!("Decryption share verification failed: {:?}", e)
+                    })
+            })
+            .take(4) // TODO: Remove hardcoded constant
+            .collect::<Result<Vec<_>, _>>()?;
+
+        self.transaction_index += 1;
+
+        /*if tx_dsh.len() < 4 {
+            return Err(anyhow::anyhow!(
+                "Insufficient decryption shares to decrypt transaction"
+            ));
+        }*/
+
+        let combined_shares = DecryptionShare::combine(&tx_dsh).map_err(|e| {
+            anyhow::anyhow!("Failed to combine decryption shares: {:?}", e)
+        })?;
+
+        let symmetric_key = encrypted_payload
+            .ciphertext
+            .decrypt_checked(&combined_shares)
+            .map_err(|e| anyhow::anyhow!("Symmetric key decryption failed: {:?}", e))?;
+
+        encrypted_payload
+            .payload
+            .iter()
+            .map(|enc_tx| {
+                enc_tx
+                    .decrypt_checked(&symmetric_key)
+                    .context("Decryption with symmetric key failed") // Convert ThresholdEncryptionError into anyhow::Error
+                    .and_then(|v| {
+                        EthereumTransactionCommon::try_from(v.as_slice())
+                            .context("Failed to decode Ethereum transaction") // Convert rlp::DecoderError into anyhow::Error
+                    })
+            })
+            .collect()
+    }
+}
+
+fn handle_ethereum_transaction<Host: Runtime>(
+    host: &mut Host,
+    decrypted_transaction_index: &mut usize,
+    transaction: Transaction,
+    tx: &EthereumTransactionCommon,
+    decryption_context: &mut DecryptionContext,
+    block_in_progress: &BlockInProgress,
+) -> Result<Vec<Transaction>, anyhow::Error> {
+    let mut new_txs = vec![];
+
+    if let Ok(encrypted_payload) = EncryptedPayload::from_rlp_bytes(&tx.data) {
+        let decrypted_tx_from_sequencer = block_in_progress
+            .decrypted_transactions
+            .get(*decrypted_transaction_index);
+        let hash_from_bundler = encrypted_payload
+            .payload
+            .get(*decrypted_transaction_index)
+            .map(|e| e.tx_hash);
+
+        let payload_len = encrypted_payload.payload.len();
+
+        match (decrypted_tx_from_sequencer, hash_from_bundler) {
+            (Some(&Some(ref tx)), Some(hash)) if keccak_256(&tx) == hash => {
+                // check multi hash from payload?
+                log!(host, Info, "Hash provided, match!");
+                // Valid cached decrypted transaction, no need to decrypt again
+                let cached_txs = load_cached_transactions(
+                    block_in_progress,
+                    *decrypted_transaction_index,
+                    payload_len,
+                )?;
+                new_txs.extend(cached_txs);
+            }
+            (Some(&Some(ref tx)), Some(hash)) => {
+                log!(
+                    host,
+                    Info,
+                    "Hash provided, not matching! got {:?} expected {:?}",
+                    keccak_256(&tx),
+                    hash
+                );
+                // Cached transaction doesn't match, decrypt again
+                let decrypted_transactions =
+                    decryption_context.decrypt_bundle(&encrypted_payload)?;
+                verify_and_append_txs(
+                    &mut new_txs,
+                    decrypted_transactions,
+                    &encrypted_payload,
+                )?;
+            }
+            (Some(None), _) => {
+                log!(host, Info, "No Hash provided!!!");
+                // Cached transaction doesn't match, decrypt again
+                let decrypted_transactions =
+                    decryption_context.decrypt_bundle(&encrypted_payload)?;
+                verify_and_append_txs(
+                    &mut new_txs,
+                    decrypted_transactions,
+                    &encrypted_payload,
+                )?;
+            }
+            _ => {
+                log!(host, Info, "element out of bounds");
+                let decrypted_transactions =
+                    decryption_context.decrypt_bundle(&encrypted_payload)?;
+                verify_and_append_txs(
+                    &mut new_txs,
+                    decrypted_transactions,
+                    &encrypted_payload,
+                )?;
+            }
+        }
+
+        *decrypted_transaction_index += payload_len;
+    } else {
+        new_txs.push(transaction);
+    }
+
+    Ok(new_txs)
+}
+
+fn verify_and_append_txs(
+    new_txs: &mut Vec<Transaction>,
+    decrypted_transactions: Vec<EthereumTransactionCommon>,
+    encrypted_payload: &EncryptedPayload,
+) -> Result<(), anyhow::Error> {
+    let tx_hash = keccak_256(&decrypted_transactions[0].to_bytes());
+    if tx_hash != encrypted_payload.payload[0].tx_hash {
+        return Err(anyhow::anyhow!("Decrypted transaction hash does not match"));
+    }
+
+    for tx in decrypted_transactions {
+        let tx_hash: [u8; 32] = keccak_256(&tx.to_bytes());
+        new_txs.push(Transaction {
+            tx_hash,
+            content: TransactionContent::Ethereum(tx),
+        });
+    }
+
+    Ok(())
+}
+
+fn load_cached_transactions(
+    block_in_progress: &BlockInProgress,
+    start_index: usize,
+    len: usize,
+) -> Result<Vec<Transaction>, anyhow::Error> {
+    block_in_progress
+        .decrypted_transactions
+        .get(start_index..start_index + len)
+        .ok_or_else(|| anyhow::anyhow!("Cached transaction index out of bounds"))?
+        .iter()
+        .filter_map(|tx| {
+            tx.as_ref()
+                .and_then(|bytes| EthereumTransactionCommon::from_bytes(bytes).ok())
+        })
+        .map(|tx| {
+            let tx_hash: [u8; 32] = keccak_256(&tx.to_bytes());
+            Ok(Transaction {
+                tx_hash,
+                content: TransactionContent::Ethereum(tx),
+            })
+        })
+        .collect::<Result<Vec<_>, anyhow::Error>>()
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -481,7 +615,7 @@ fn compute_bip<Host: Runtime>(
     let constants: BlockConstants =
         block_in_progress.constants(chain_id, block_fees, GAS_LIMIT, coinbase);
 
-    let () = decrypt_bundles(&mut block_in_progress)?;
+    let () = decrypt_bundles(host, &mut block_in_progress)?;
     let result = compute(
         host,
         outbox_queue,
