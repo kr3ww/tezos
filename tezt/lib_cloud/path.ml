@@ -26,7 +26,11 @@ let zcash_params = "_opam" // "share" // "zcash-params"
 
 let dal_trusted_setup = "_opam" // "share" // "dal-trusted-setup"
 
-let default_binaries_path () = Filename.get_temp_dir_name () // "tezt-runners"
+let default_binaries_path () =
+  if Cli.macosx then
+    (* For macOS, the temporary location will not work properly with the docker container. *)
+    Filename.set_temp_dir_name "/tmp" ;
+  Filename.get_temp_dir_name () // "tezt-runners"
 
 let self = Sys.argv.(0)
 
