@@ -6,11 +6,14 @@
 mod move_semantics;
 mod pointer_apply;
 
-use crate::pvm::{
-    node_pvm::{NodePvm, PvmStorage, PvmStorageError},
-    PvmHooks, PvmStatus,
-};
 use crate::storage::{self, StorageError};
+use crate::{
+    pvm::{
+        node_pvm::{NodePvm, PvmStorage, PvmStorageError},
+        PvmHooks, PvmStatus,
+    },
+    state_backend::proof_backend::proof::MerkleProof,
+};
 use move_semantics::{ImmutableState, MutableState};
 use num_enum::{IntoPrimitive, TryFromPrimitive};
 use ocaml::{Pointer, ToValue};
@@ -427,7 +430,7 @@ pub unsafe fn octez_riscv_storage_export_snapshot(
 
 /// Proofs
 #[ocaml::sig]
-pub struct Proof;
+pub type Proof = MerkleProof;
 
 ocaml::custom!(Proof);
 
