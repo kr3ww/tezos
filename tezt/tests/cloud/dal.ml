@@ -1931,8 +1931,9 @@ let init_etherlink_operator_setup cloud configuration etherlink_configuration
         time_between_blocks;
         sequencer = account.alias;
         genesis_timestamp = None;
-        max_blueprints_lag = None;
-        max_blueprints_ahead = None;
+        (* for max_blueprints_lag and max_blueprints_ahead we explicitely use the with-dal default values so that the comparison between with-dal and without-dal cases is fair. *)
+        max_blueprints_lag = Some 400;
+        max_blueprints_ahead = Some 500;
         max_blueprints_catchup = None;
         catchup_cooldown = None;
         max_number_of_chunks = None;
