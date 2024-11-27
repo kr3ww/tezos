@@ -123,14 +123,11 @@ module PVM :
         (fun _ -> Error "proofs not implemented")
         unit)
 
-  let proof_start_state proof =
-    Sc_rollup.State_hash.of_bytes_exn (Backend.proof_start_state proof)
+  let proof_start_state proof = Backend.proof_start_state proof
 
-  let proof_stop_state proof =
-    Sc_rollup.State_hash.of_bytes_exn (Backend.proof_stop_state proof)
+  let proof_stop_state proof = Backend.proof_stop_state proof
 
-  let state_hash state =
-    Lwt.return (Sc_rollup.State_hash.of_bytes_exn (Backend.state_hash state))
+  let state_hash state = Lwt.return (Backend.state_hash state)
 
   let initial_state ~empty:_ = Lwt.return (Storage.empty ())
 
@@ -226,10 +223,7 @@ module Mutable_state :
     let* tick = Backend.Mutable_state.get_tick state in
     return (Sc_rollup.Tick.of_z tick)
 
-  let state_hash state =
-    Lwt.return
-      (Sc_rollup.State_hash.of_bytes_exn
-         (Backend.Mutable_state.state_hash state))
+  let state_hash state = Lwt.return (Backend.Mutable_state.state_hash state)
 
   let is_input_state =
     make_is_input_state

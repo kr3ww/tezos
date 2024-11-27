@@ -139,6 +139,7 @@ module type T = sig
         Tezos_crypto.Hashed.Smart_rollup_inbox_hash.t
        and type Smart_rollup.Merkelized_payload_hashes_hash.t =
         Tezos_crypto.Hashed.Smart_rollup_merkelized_payload_hashes_hash.t
+       and type Riscv.hash = Tezos_crypto.Hashed.Smart_rollup_state_hash.t
 
   (** An [Ecoproto_error e] is a shell error that carry a protocol error.
 

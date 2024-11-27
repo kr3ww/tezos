@@ -142,4 +142,6 @@ module type T = sig
   module Skip_list : [%sig "v14/skip_list.mli"]
 
   module Smart_rollup : [%sig "v14/smart_rollup.mli"]
+
+  module Riscv : [%sig "v14/riscv.mli"]
 end

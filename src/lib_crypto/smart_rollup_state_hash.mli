@@ -31,6 +31,8 @@ include S.HASH
     hash. *)
 val context_hash_to_state_hash : Context_hash.t -> t
 
+val raw_bytes_to_state_hash : bytes -> t
+
 (** Hackish way to disable [hash_bytes] and [hash_string] to force people to use
     {!context_hash_to_state_hash} (without changing content of {!S.HASH}). *)
 type unreachable__use_context_hash_to_state_hash

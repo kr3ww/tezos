@@ -4534,7 +4534,7 @@ let octez_riscv_pvm =
     "octez-riscv-pvm"
     ~path:"src/lib_riscv/pvm"
     ~synopsis:"RISC-V PVM"
-    ~deps:[octez_base |> open_ ~m:"TzPervasives"; octez_riscv_api]
+    ~deps:[octez_base |> open_ ~m:"TzPervasives"; octez_riscv_api; octez_crypto]
 
 let _octez_riscv_pvm_test =
   tezt

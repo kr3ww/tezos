@@ -139,6 +139,7 @@ module type T = sig
         Tezos_crypto.Hashed.Smart_rollup_inbox_hash.t
        and type Smart_rollup.Merkelized_payload_hashes_hash.t =
         Tezos_crypto.Hashed.Smart_rollup_merkelized_payload_hashes_hash.t
+       and type Riscv.hash = Tezos_crypto.Hashed.Smart_rollup_state_hash.t
 
   type error += Ecoproto_error of Error_monad.error
 
@@ -1599,5 +1600,65 @@ struct
 
     module Merkelized_payload_hashes_hash =
       Tezos_crypto.Hashed.Smart_rollup_merkelized_payload_hashes_hash
+  end
+
+  (* TODO: RV-319 Implement by actually using types & functions exposed by octez_riscv_pvm *)
+  module Riscv = struct
+    type state = unit
+
+    type proof = unit
+
+    type output = unit
+
+    type output_proof = unit
+
+    type hash = Smart_rollup.State_hash.t
+
+    type input = unit
+
+    type input_request = unit
+
+    (** The hash used in the riscv pvm is represented as raw bytes - more precisely 32 bytes, 
+        hence we can use {!Tezos_crypto.Hashed.Smart_rollup_state_hash.of_bytes_exn} safely *)
+    let from_riscv_hash raw_hash =
+      Tezos_crypto.Hashed.Smart_rollup_state_hash.of_bytes_exn raw_hash
+
+    let state_hash _state = from_riscv_hash @@ assert false
+
+    let empty_state _empty_state = assert false
+
+    let proof_start_state _proof = from_riscv_hash @@ assert false
+
+    let proof_stop_state _proof = from_riscv_hash @@ assert false
+
+    let proof_to_bytes _proof = assert false
+
+    let bytes_to_proof _bytes = assert false
+
+    let initial_state ~empty:_ = assert false
+
+    let install_boot_sector _state _boot_sector = assert false
+
+    let is_input_state _state = assert false
+
+    let set_input _input _state = assert false
+
+    let eval _state = assert false
+
+    let verify_proof _input _proof = assert false
+
+    let output_of_output_proof _output_proof = assert false
+
+    let state_of_output_proof _output_proof = from_riscv_hash @@ assert false
+
+    let verify_output_proof _output_proof = assert false
+
+    let produce_output_proof _state _output = assert false
+
+    let output_proof_to_bytes _output_proof = assert false
+
+    let bytes_to_output_proof _bytes = assert false
+
+    let get_current_level _state = assert false
   end
 end
