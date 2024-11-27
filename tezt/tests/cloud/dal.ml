@@ -801,6 +801,24 @@ module Cli = struct
       ~set_long:"memtrace"
       ~description:"Use memtrace on all the services"
       false
+
+  let expose_bootstrap_port =
+    Clap.optional_int
+      ~section
+      ~long:"expose-bootstrap-port"
+      ~long_synonyms:["port"]
+      ~description:
+        "Add a redirection to expose the dal bootstrap port. Defaults to 11732 \
+         if proxy mode is specified"
+      ()
+
+  let no_expose_bootstrap_port =
+    Clap.flag
+      ~section
+      ~set_long:"no-expose-bootstrap-port"
+      ~set_long_synonyms:["noport"]
+      ~description:"Do not add a redirection to expose the dal bootstrap port"
+      false
 end
 
 type etherlink_configuration = {
@@ -1493,6 +1511,17 @@ let init_teztale (configuration : configuration) cloud agent =
     Lwt.return_some teztale
   else Lwt.return_none
 
+let exposed_bootstrap_port () =
+  match
+    (Cli.no_expose_bootstrap_port, Cli.expose_bootstrap_port, Cli.proxy)
+  with
+  | true, Some _, _ ->
+      Test.fail "Incompatible options: --no-expose-bootstrap-port and --expose-bootstrap-port"
+  | true, _, _ -> None
+  | false, Some v, _ -> Some v
+  | false, None, false -> None
+  | false, None, true -> Some 11732
+
 let init_public_network cloud (configuration : configuration)
     etherlink_configuration teztale agent (network : Network.public_network) =
   toplog "Init public network" ;
@@ -1564,6 +1593,21 @@ let init_public_network cloud (configuration : configuration)
             dal_node_p2p_endpoint = Dal_node.point_str dal_node;
             client;
           }
+        in
+        let* () =
+          match exposed_bootstrap_port () with
+          | None -> unit
+          | Some src ->
+              let listen_addr = Dal_node.listen_addr dal_node in
+              let listen_port =
+                match String.split_on_char ':' listen_addr with
+                | [_addr; port] -> int_of_string port
+                | _ ->
+                    Test.fail
+                      "Invalid address: '%s'. Cannot determine listening port"
+                      listen_addr
+              in
+              Agent.add_port_redirection agent ~src ~dest:listen_port
         in
         let* () =
           match teztale with

@@ -257,6 +257,13 @@ resource "google_compute_firewall" "default" {
     ports    = ["3000"]
   }
 
+  # Enable public port for the dal node
+  # FIXME: #7624: use variable to specify ports
+  allow {
+    protocol = "tcp"
+    ports    = ["11732"]
+  }
+
   # Anybody can contact the machine on the open ports.
   source_ranges = ["0.0.0.0/0"]
 }

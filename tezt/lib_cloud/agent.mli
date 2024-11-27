@@ -94,3 +94,5 @@ val host_run_command : t -> string -> string list -> Process.t
     when issuing for the first time an ssh connection.
  *)
 val docker_run_command : t -> string -> string list -> Process.t
+
+val add_port_redirection : t -> src:int -> dest:int -> unit Lwt.t
