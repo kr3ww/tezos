@@ -135,6 +135,9 @@ let distribute_attesting_rewards ctxt last_cycle unrevealed_nonces =
   let*? attesting_reward_per_slot =
     Delegate_rewards.attesting_reward_per_slot ctxt
   in
+  let*? attesting_reward_max_per_block =
+    Delegate_rewards.attesting_reward_max_per_block ctxt
+  in
   let unrevealed_nonces_set =
     List.fold_left
       (fun set {Storage.Seed.nonce_hash = _; delegate} ->
@@ -159,6 +162,14 @@ let distribute_attesting_rewards ctxt last_cycle unrevealed_nonces =
         return @@ Some dal_attesting_reward_per_shard)
   in
   let* delegates = Stake_storage.get_selected_distribution ctxt last_cycle in
+  let all_bakers_attest_enabled =
+    Delegate_sampler.check_all_bakers_attest_at_level
+      ctxt
+      (Raw_context.current_level ctxt)
+  in
+  let blocks_per_cycle =
+    Int32.to_int (Constants_storage.blocks_per_cycle ctxt)
+  in
   List.fold_left_es
     (fun (ctxt, balance_updates) (delegate, active_stake) ->
       let* ctxt, sufficient_participation =
@@ -171,14 +182,31 @@ let distribute_attesting_rewards ctxt last_cycle unrevealed_nonces =
         delegate_has_revealed_nonces delegate unrevealed_nonces_set
       in
       let active_stake_weight = Stake_repr.staking_weight active_stake in
-      let expected_slots =
-        Delegate_missed_attestations_storage
-        .expected_slots_for_given_active_stake
-          ctxt
-          ~total_active_stake_weight
-          ~active_stake_weight
+      let* rewards =
+        if all_bakers_attest_enabled then
+          (* This is the maximum amount of rewards distributed amongst all the delegates.
+             This should not overflow under regular conditions *)
+          let*? attesting_reward_max_per_cycle =
+            Tez_repr.(
+              attesting_reward_max_per_block *? Int64.of_int blocks_per_cycle)
+          in
+          Lwt.return
+          @@ Tez_repr.mul_ratio
+               ~rounding:`Up
+               attesting_reward_max_per_cycle
+               ~num:active_stake_weight
+               ~den:total_active_stake_weight
+        else
+          let expected_slots =
+            Delegate_missed_attestations_storage
+            .expected_slots_for_given_active_stake
+              ctxt
+              ~total_active_stake_weight
+              ~active_stake_weight
+              ~blocks_per_cycle
+          in
+          return @@ Tez_repr.mul_exn attesting_reward_per_slot expected_slots
       in
-      let rewards = Tez_repr.mul_exn attesting_reward_per_slot expected_slots in
       let gets_consensus_rewards =
         sufficient_participation && has_revealed_nonces
       in

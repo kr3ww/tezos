@@ -37,7 +37,11 @@ let shards ctxt ~level =
   let*? slots = Slot.Range.create ~min:0 ~count:number_of_shards in
   Slot.Range.rev_fold_es
     (fun (ctxt, map) slot ->
-      let* ctxt, consensus_pk = Stake_distribution.slot_owner ctxt level slot in
+      (* DAL shard ownership follows the random sampler order. Also see
+         [Baking.attesting_rights_by_first_slot] *)
+      let* ctxt, consensus_pk =
+        Stake_distribution.slot_owner_legacy ctxt level slot
+      in
       let slot = Slot.to_int slot in
       let map =
         Signature.Public_key_hash.Map.update

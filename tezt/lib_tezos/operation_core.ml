@@ -507,29 +507,47 @@ module Consensus = struct
     in
     inject ?request ?force ?error ~protocol op client
 
-  let get_slots ~level client =
+  let get_slots ~level ~protocol client =
     let* rpc_json =
       Client.RPC.call client @@ RPC.get_chain_block_helper_validators ~level ()
     in
     let open JSON in
+    let slot_field =
+      match rpc_json |=> 0 |-> "use_legacy_for_attestation" |> as_bool_opt with
+      | None ->
+          assert (Protocol.(protocol < Alpha)) ;
+          "slots"
+      | Some b ->
+          assert (Protocol.(protocol >= Alpha)) ;
+          if b then "slots_legacy" else "attestation_slot"
+    in
     return
     @@ List.map
          (fun json ->
            let delegate = json |-> "delegate" |> as_string in
-           let slots = json |-> "slots" |> as_list |> List.map as_int in
+           let slots = json |-> slot_field |> as_list |> List.map as_int in
            (delegate, slots))
          (as_list rpc_json)
 
-  let get_slots_by_consensus_key ~level client =
+  let get_slots_by_consensus_key ~level ~protocol client =
     let* rpc_json =
       Client.RPC.call client @@ RPC.get_chain_block_helper_validators ~level ()
     in
     let open JSON in
+    let slot_field =
+      match rpc_json |=> 0 |-> "use_legacy_for_attestation" |> as_bool_opt with
+      | None ->
+          assert (Protocol.(protocol < Alpha)) ;
+          "slots"
+      | Some b ->
+          assert (Protocol.(protocol >= Alpha)) ;
+          if b then "slots_legacy" else "attestation_slot"
+    in
     return
     @@ List.map
          (fun json ->
            let consensus_key = json |-> "consensus_key" |> as_string in
-           let slots = json |-> "slots" |> as_list |> List.map as_int in
+           let slots = json |-> slot_field |> as_list |> List.map as_int in
            (consensus_key, slots))
          (as_list rpc_json)
 
@@ -537,6 +555,18 @@ module Consensus = struct
     match List.assoc_opt delegate.public_key_hash slots with
     | Some slots -> List.hd slots
     | None -> Test.fail "No slots found for %s" delegate.public_key_hash
+
+  let attestation_slot ~slots (delegate : Account.key) =
+    (* We assume only one level is in the given slots.
+       We also assume it is not empty (i.e, some delegate is in the list of attesters). *)
+    match
+      List.find_opt
+        (fun (delegate_rpc, _slots) ->
+          String.equal delegate_rpc delegate.public_key_hash)
+        slots
+    with
+    | Some (_, x :: _) -> x
+    | _ -> Test.fail "No slots found for %s" delegate.public_key_hash
 
   let get_block_payload_hash ?block client =
     let* block_header =

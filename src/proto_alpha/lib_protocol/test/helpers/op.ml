@@ -83,6 +83,7 @@ let mk_block_payload_hash (b : Block.t) =
 type attesting_slot = {slot : Slot.t; consensus_pkh : public_key_hash}
 
 let attesting_slot_of_attester {Plugin.RPC.Validators.consensus_key; slots; _} =
+  (* TODO change that ABAAB *)
   let slot = List.hd slots |> WithExceptions.Option.get ~loc:__LOC__ in
   {slot; consensus_pkh = consensus_key}
 

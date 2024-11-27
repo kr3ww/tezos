@@ -124,21 +124,21 @@ let block_info_encoding =
 
 module SlotMap : Map.S with type key = Slot.t = Map.Make (Slot)
 
-type delegate_slot = {
+type delegate_info = {
   delegate : Delegate.t;
   first_slot : Slot.t;
-  attesting_power : int;
+  attesting_power : int64;
 }
 
 module Delegate_slots = struct
   (* Note that we also use the delegate slots as proposal slots. *)
   type t = {
-    own_delegates : delegate_slot list;
-    own_delegate_slots : delegate_slot SlotMap.t;
+    own_delegates : delegate_info list;
+    own_delegate_rounds : delegate_info SlotMap.t;
         (* This map cannot have as keys just the first slot of delegates,
            because it is used in [round_proposer] for which we need all slots,
            as the round can be arbitrary. *)
-    all_delegate_voting_power : int SlotMap.t;
+    all_delegate_voting_power : int64 SlotMap.t;
         (* This is a map having as keys the first slot of all delegates, and as
            values their attesting power.
            This map contains just the first slot for a delegate, because it is
@@ -153,19 +153,19 @@ module Delegate_slots = struct
 
   let own_delegates slots = slots.own_delegates
 
-  let own_slot_owner slots ~slot = SlotMap.find slot slots.own_delegate_slots
+  (* let own_slot_owner slots ~slot = SlotMap.find slot slots.own_delegate_rounds *)
 
   let find_first_slot_from slots ~slot =
-    SlotMap.find_first (fun s -> Slot.(s >= slot)) slots.own_delegate_slots
+    SlotMap.find_first (fun s -> Slot.(s >= slot)) slots.own_delegate_rounds
 
-  let min_slot slots = SlotMap.min_binding slots.own_delegate_slots
+  let min_slot slots = SlotMap.min_binding slots.own_delegate_rounds
 
   let own_round_owner slots ~committee_size ~round =
     let open Result_syntax in
     let* slot =
       Round.to_slot ~committee_size round |> Environment.wrap_tzresult
     in
-    return @@ SlotMap.find slot slots.own_delegate_slots
+    return @@ SlotMap.find slot slots.own_delegate_rounds
 
   let voting_power slots ~slot =
     SlotMap.find slot slots.all_delegate_voting_power
@@ -254,6 +254,7 @@ type level_state = {
   next_level_latest_forge_request : Round.t option;
   dal_attestable_slots : dal_attestable_slots;
   next_level_dal_attestable_slots : dal_attestable_slots;
+  consensus_threshold : int64;
 }
 
 type phase =
@@ -967,12 +968,34 @@ let may_load_attestable_data state =
 let delegate_slots attesting_rights delegates =
   let open Lwt_syntax in
   let known_keys = Key.Set.of_list delegates in
-  let* own_delegate_first_slots, own_delegate_slots, all_delegate_voting_power =
+  let* own_delegate_first_slots, own_delegate_rounds, all_delegate_voting_power
+      =
     Lwt_list.fold_left_s
       (fun (own_list, own_map, all_map) validator ->
-        let {Plugin.RPC.Validators.slots; _} = validator in
-        let first_slot = Stdlib.List.hd slots in
-        let attesting_power = List.length slots in
+        let {
+          Plugin.RPC.Validators.consensus_key;
+          companion_key;
+          delegate;
+          slots_legacy;
+          attestation_slot;
+          use_legacy_for_attestation;
+          staking_weight;
+          level = _;
+        } =
+          validator
+        in
+        let first_slot =
+          if use_legacy_for_attestation then Stdlib.List.hd slots_legacy
+          else
+            match attestation_slot with
+            | None -> assert false
+            | Some slot -> slot
+        in
+        let attesting_power =
+          if use_legacy_for_attestation then
+            Int64.of_int (List.length slots_legacy)
+          else staking_weight
+        in
         let all_map = SlotMap.add first_slot attesting_power all_map in
         let* own_list, own_map =
           let* delegate_opt = Delegate.of_validator ~known_keys validator in
@@ -986,7 +1009,8 @@ let delegate_slots attesting_rights delegates =
                     (fun own_map slot ->
                       SlotMap.add slot attesting_slot own_map)
                     own_map
-                    slots )
+                    (* We use legacy regardless because it is used for rounds *)
+                    slots_legacy )
         in
         return (own_list, own_map, all_map))
       ([], SlotMap.empty, SlotMap.empty)
@@ -996,7 +1020,7 @@ let delegate_slots attesting_rights delegates =
     Delegate_slots.
       {
         own_delegates = own_delegate_first_slots;
-        own_delegate_slots;
+        own_delegate_rounds;
         all_delegate_voting_power;
       }
 
@@ -1017,6 +1041,19 @@ let compute_delegate_slots (cctxt : Protocol_client_context.full)
        delegates [@profiler.record_f {verbosity = Debug} "delegate_slots"])
   in
   return delegate_slots
+
+let compute_consensus_threshold ?(block = `Head 0) ~level ~chain
+    (cctxt : Protocol_client_context.full) =
+  let open Lwt_result_syntax in
+  let*? level = Environment.wrap_tzresult (Raw_level.of_int32 level) in
+  let* consensus_threshold =
+    (Plugin.RPC.Validators.get_consensus_threshold
+       cctxt
+       level
+       (chain, block)
+     [@profiler.record_s {verbosity = Debug} "RPC: get consensus threshold"])
+  in
+  return consensus_threshold
 
 let round_proposer state ~level round =
   let slots =
@@ -1183,7 +1220,7 @@ let pp_elected_block fmt {proposal; attestation_qc} =
 let pp_delegate_slot fmt {delegate; first_slot; attesting_power} =
   Format.fprintf
     fmt
-    "slots: @[<h>first_slot: %a@],@ delegate: %a,@ attesting_power: %d"
+    "slots: @[<h>first_slot: %a@],@ delegate: %a,@ attesting_power: %Ld"
     Slot.pp
     first_slot
     Delegate.pp
@@ -1206,7 +1243,7 @@ let delegate_slots_for_pp delegate_slot_map =
   |> SlotMap.map (fun {attester; all_slots} ->
          {attester; all_slots = List.rev all_slots})
 
-let pp_delegate_slots fmt Delegate_slots.{own_delegate_slots; _} =
+let pp_delegate_slots fmt Delegate_slots.{own_delegate_rounds; _} =
   Format.fprintf
     fmt
     "@[<v>%a@]"
@@ -1224,7 +1261,7 @@ let pp_delegate_slots fmt Delegate_slots.{own_delegate_slots; _} =
                ~pp_sep:(fun fmt () -> Format.pp_print_string fmt ",")
                Slot.pp)
             (List.filteri (fun i _ -> i < 10) all_slots)))
-    (SlotMap.bindings (delegate_slots_for_pp own_delegate_slots))
+    (SlotMap.bindings (delegate_slots_for_pp own_delegate_rounds))
 
 let pp_prepared_block fmt {signed_block_header; delegate; _} =
   Format.fprintf
@@ -1251,14 +1288,16 @@ let pp_level_state fmt
       next_level_latest_forge_request;
       dal_attestable_slots = _;
       next_level_dal_attestable_slots = _;
+      consensus_threshold;
     } =
   Format.fprintf
     fmt
-    "@[<v 2>Level state:@ current level: %ld@ @[<v 2>proposal (applied:%b):@ \
-     %a@]@ locked round: %a@ attestable payload: %a@ elected block: %a@ @[<v \
-     2>own delegate slots:@ %a@]@ @[<v 2>next level own delegate slots:@ %a@]@ \
-     next level proposed round: %a@]"
+    "@[<v 2>Level state:@ current level: %ld@ consensus threshold: %Ld @ @[<v \
+     2>proposal (applied:%b):@ %a@]@ locked round: %a@ attestable payload: %a@ \
+     elected block: %a@ @[<v 2>own delegate slots:@ %a@]@ @[<v 2>next level \
+     own delegate slots:@ %a@]@ next level proposed round: %a@]"
     current_level
+    consensus_threshold
     is_latest_proposal_applied
     pp_proposal
     latest_proposal

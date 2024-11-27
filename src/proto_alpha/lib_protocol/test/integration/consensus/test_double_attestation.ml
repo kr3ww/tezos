@@ -256,6 +256,8 @@ let test_different_branch () =
 let test_different_slots () =
   let open Lwt_result_syntax in
   let* genesis, _contracts = Context.init2 ~consensus_threshold_size:0 () in
+  (* This test is irrelevant when all bakers attest, because all bakers would only have one valid slot *)
+  assert (genesis.constants.all_bakers_attest_activation_level = None) ;
   let* blk = Block.bake genesis in
   let* attesters = Context.get_attesters (B blk) in
   let consensus_pkh, slot1, slot2 =
@@ -264,7 +266,7 @@ let test_different_slots () =
       ~loc:__LOC__
       (List.find_map
          (fun (attester : RPC.Validators.t) ->
-           match attester.slots with
+           match Context.get_attesting_slots_from_attester attester.slots with
            | slot1 :: slot2 :: _ -> Some (attester.consensus_key, slot1, slot2)
            | _ -> None)
          attesters)

@@ -93,8 +93,8 @@ let make_consensus_vote_batch state proposal kind =
   let batch_content = {level; round; block_payload_hash} in
   let delegates_and_slots =
     List.map
-      (fun (delegate_slot : delegate_slot) ->
-        (delegate_slot.delegate, delegate_slot.first_slot))
+      (fun (delegate_info : delegate_info) ->
+        (delegate_info.delegate, delegate_info.first_slot))
       (Delegate_slots.own_delegates state.level_state.delegate_slots)
   in
   (* The branch is the latest finalized block. *)
@@ -425,7 +425,7 @@ let rec handle_proposal ~is_proposal_applied state (new_proposal : proposal) =
     let new_level = new_proposal.block.shell.level in
     let compute_new_state ~current_round ~delegate_slots
         ~next_level_delegate_slots ~dal_attestable_slots
-        ~next_level_dal_attestable_slots =
+        ~next_level_dal_attestable_slots ~consensus_threshold =
       let round_state =
         {
           current_round;
@@ -449,6 +449,7 @@ let rec handle_proposal ~is_proposal_applied state (new_proposal : proposal) =
           next_level_latest_forge_request = None;
           dal_attestable_slots;
           next_level_dal_attestable_slots;
+          consensus_threshold;
         }
       in
       (* recursive call with the up-to-date state to handle the new

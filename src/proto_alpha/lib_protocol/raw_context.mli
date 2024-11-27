@@ -391,6 +391,12 @@ module type CONSENSUS = sig
       (minimal_slot, voting_power, dal_power). See {!allowed_attestations} *)
   val allowed_consensus : t -> consensus_power slot_map level_map option
 
+  (** TODO *)
+  val predecessor_consensus_threshold : t -> Int64.t
+
+  (** TODO *)
+  val consensus_threshold : t -> Int64.t
+
   (** Returns the set of delegates that are not allowed to bake or
       attest blocks; i.e., delegates which have zero frozen deposit
       due to a previous slashing. *)
@@ -411,6 +417,8 @@ module type CONSENSUS = sig
     allowed_attestations:consensus_power slot_map option ->
     allowed_preattestations:consensus_power slot_map option ->
     allowed_consensus:consensus_power slot_map level_map option ->
+    predecessor_consensus_threshold:Int64.t ->
+    consensus_threshold:Int64.t ->
     t
 
   (** [record_attestation ctx ~initial_slot ~power] records an

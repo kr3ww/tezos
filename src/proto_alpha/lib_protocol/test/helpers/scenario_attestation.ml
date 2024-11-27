@@ -370,8 +370,8 @@ let attest_with_all_ : t -> t tzresult Lwt.t =
                attestation_power;
              } ->
           Tezt.Check.(
-            (attestation_power > 0)
-              int
+            (attestation_power > 0L)
+              int64
               ~__LOC__
               ~error_msg:"Attestation power should be greater than 0, got %L") ;
           let* is_forbidden =

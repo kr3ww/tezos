@@ -75,7 +75,9 @@ module M = struct
   type reward_kind =
     | Baking_reward_fixed_portion
     | Baking_reward_bonus_per_slot
+    | Baking_reward_bonus_max_per_block
     | Attesting_reward_per_slot
+    | Attesting_reward_max_per_block
     | Dal_attesting_reward_per_shard
     | Seed_nonce_revelation_tip
     | Vdf_revelation_tip
@@ -89,9 +91,10 @@ module M = struct
       match reward_kind with
       | Baking_reward_fixed_portion ->
           issuance_weights.baking_reward_fixed_portion_weight
-      | Baking_reward_bonus_per_slot ->
+      | Baking_reward_bonus_per_slot | Baking_reward_bonus_max_per_block ->
           issuance_weights.baking_reward_bonus_weight
-      | Attesting_reward_per_slot -> issuance_weights.attesting_reward_weight
+      | Attesting_reward_per_slot | Attesting_reward_max_per_block ->
+          issuance_weights.attesting_reward_weight
       | Dal_attesting_reward_per_shard ->
           if dal_incentives_enabled then issuance_weights.dal_rewards_weight
           else 0
@@ -156,8 +159,14 @@ let baking_reward_fixed_portion ctxt =
 let baking_reward_bonus_per_slot ctxt =
   reward_from_context ~ctxt ~reward_kind:Baking_reward_bonus_per_slot
 
+let baking_reward_bonus_max_per_block ctxt =
+  reward_from_context ~ctxt ~reward_kind:Baking_reward_bonus_max_per_block
+
 let attesting_reward_per_slot ctxt =
   reward_from_context ~ctxt ~reward_kind:Attesting_reward_per_slot
+
+let attesting_reward_max_per_block ctxt =
+  reward_from_context ~ctxt ~reward_kind:Attesting_reward_max_per_block
 
 let dal_attesting_reward_per_shard ctxt =
   reward_from_context ~ctxt ~reward_kind:Dal_attesting_reward_per_shard

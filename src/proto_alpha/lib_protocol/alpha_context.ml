@@ -630,13 +630,20 @@ module Stake_distribution = struct
 
   let baking_rights_owner = Delegate_sampler.baking_rights_owner
 
-  let slot_owner = Delegate_sampler.slot_owner
+  let slot_owner_legacy = Delegate_sampler.slot_owner_legacy
+
+  let attestation_owner = Delegate_sampler.attestation_owner
 
   let stake_info = Delegate_sampler.stake_info
+
+  let get_consensus_threshold = Delegate_sampler.get_consensus_threshold
 
   let load_sampler_for_cycle = Delegate_sampler.load_sampler_for_cycle
 
   let load_stake_info_for_cycle = Delegate_sampler.load_stake_info_for_cycle
+
+  let get_total_active_stake ctxt cycle =
+    Stake_storage.get_total_active_stake ctxt cycle
 
   let get_total_frozen_stake ctxt cycle =
     let open Lwt_result_syntax in

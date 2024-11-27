@@ -26,10 +26,7 @@
 (*****************************************************************************)
 
 let expected_slots_for_given_active_stake ctxt ~total_active_stake_weight
-    ~active_stake_weight =
-  let blocks_per_cycle =
-    Int32.to_int (Constants_storage.blocks_per_cycle ctxt)
-  in
+    ~active_stake_weight ~blocks_per_cycle =
   let consensus_committee_size =
     Constants_storage.consensus_committee_size ctxt
   in
@@ -97,11 +94,16 @@ let record_attesting_participation ctxt ~delegate ~participation
               assert (Compare.Int32.(level.cycle_position = 0l)) ;
               return ctxt
           | Some (_, active_stake_weight) ->
+              let blocks_per_cycle =
+                Int32.to_int (Constants_storage.blocks_per_cycle ctxt)
+              in
+
               let expected_slots =
                 expected_slots_for_given_active_stake
                   ctxt
                   ~total_active_stake_weight
                   ~active_stake_weight
+                  ~blocks_per_cycle
               in
               let Ratio_repr.{numerator; denominator} =
                 Constants_storage.minimal_participation_ratio ctxt
@@ -297,10 +299,14 @@ module For_RPC = struct
           let total_active_stake_weight =
             Stake_repr.staking_weight total_active_stake
           in
+          let blocks_per_cycle =
+            Int32.to_int (Constants_storage.blocks_per_cycle ctxt)
+          in
           expected_slots_for_given_active_stake
             ctxt
             ~total_active_stake_weight
             ~active_stake_weight
+            ~blocks_per_cycle
         in
         let Ratio_repr.{numerator; denominator} =
           Constants_storage.minimal_participation_ratio ctxt

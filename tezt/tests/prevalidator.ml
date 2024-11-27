@@ -1908,11 +1908,11 @@ module Revamped = struct
     let* block_payload_hash =
       Operation.Consensus.get_block_payload_hash client
     in
-    let* slots = Operation.Consensus.get_slots ~level client in
+    let* slots = Operation.Consensus.get_slots ~level ~protocol client in
     let inject_attestation (delegate : Account.key) =
       Operation.Consensus.inject
         (Operation.Consensus.attestation
-           ~slot:(Operation.Consensus.first_slot ~slots delegate)
+           ~slot:(Operation.Consensus.attestation_slot ~slots delegate)
            ~level
            ~round:0
            ~block_payload_hash
@@ -2164,7 +2164,8 @@ module Revamped = struct
       let* op =
         Operation.Consensus.operation
           (Operation.Consensus.attestation
-             ~slot:(Operation.Consensus.first_slot ~slots delegate)
+             ~slot:
+               (Operation.Consensus.attestation_slot ~slots ~protocol delegate)
              ~level
              ~round:0
              ~block_payload_hash
@@ -2425,7 +2426,7 @@ module Revamped = struct
     let inject_attestation (account : Account.key) =
       Operation.Consensus.inject
         (Operation.Consensus.attestation
-           ~slot:(Operation.Consensus.first_slot ~slots account)
+           ~slot:(Operation.Consensus.attestation_slot ~slots ~protocol account)
            ~level
            ~round:0
            ~block_payload_hash
@@ -2538,7 +2539,7 @@ module Revamped = struct
     let inject_attestation (account : Account.key) =
       Operation.Consensus.inject
         (Operation.Consensus.attestation
-           ~slot:(Operation.Consensus.first_slot ~slots account)
+           ~slot:(Operation.Consensus.attestation_slot ~slots ~protocol account)
            ~level
            ~round:0
            ~block_payload_hash
@@ -2670,7 +2671,7 @@ module Revamped = struct
     let inject_attestation ~(account : Account.key) ~(signer : Account.key) =
       Operation.Consensus.inject
         (Operation.Consensus.attestation
-           ~slot:(Operation.Consensus.first_slot ~slots account)
+           ~slot:(Operation.Consensus.attestation_slot ~slots ~protocol account)
            ~level
            ~round:0
            ~block_payload_hash

@@ -3797,7 +3797,7 @@ module Attestation_rights = struct
     delegate : Signature.Public_key_hash.t;
     consensus_key : Signature.Public_key_hash.t;
     first_slot : Slot.t;
-    attestation_power : int;
+    attestation_power : int64;
   }
 
   type t = {
@@ -3816,7 +3816,7 @@ module Attestation_rights = struct
       (obj4
          (req "delegate" Signature.Public_key_hash.encoding)
          (req "first_slot" Slot.encoding)
-         (req "attestation_power" uint16)
+         (req "attestation_power" int64)
          (req "consensus_key" Signature.Public_key_hash.encoding))
 
   let encoding =
@@ -3885,6 +3885,9 @@ module Attestation_rights = struct
     let current_level = Level.current ctxt in
     let current_timestamp = Timestamp.current ctxt in
     let round_durations = Alpha_context.Constants.round_durations ctxt in
+    let all_bakers_attest =
+      Stake_distribution.check_all_bakers_attest_at_level ctxt level
+    in
     let*? estimated_time =
       estimated_time
         round_durations
@@ -3911,13 +3914,11 @@ module Attestation_rights = struct
               } :
                Consensus_key.power)
              acc ->
-          {
-            delegate;
-            consensus_key;
-            first_slot;
-            attestation_power = attestation_power.slots;
-          }
-          :: acc)
+          let attestation_power =
+            if all_bakers_attest then attestation_power.stake
+            else Int64.of_int attestation_power.slots
+          in
+          {delegate; consensus_key; first_slot; attestation_power} :: acc)
         rights
         []
     in
@@ -3977,27 +3978,65 @@ module Validators = struct
     delegate : Signature.Public_key_hash.t;
     consensus_key : Signature.public_key_hash;
     companion_key : Bls.Public_key_hash.t option;
-    slots : Slot.t list;
+    slots_legacy : Slot.t list;
+    attestation_slot : Slot.t option;
+    use_legacy_for_attestation : bool;
+    staking_weight : int64;
   }
 
   let encoding =
     let open Data_encoding in
     conv
-      (fun {level; delegate; consensus_key; companion_key; slots} ->
-        (level, delegate, slots, consensus_key, companion_key))
-      (fun (level, delegate, slots, consensus_key, companion_key) ->
-        {level; delegate; consensus_key; companion_key; slots})
-      (obj5
+      (fun {
+             level;
+             delegate;
+             consensus_key;
+             companion_key;
+             slots_legacy;
+             attestation_slot;
+             use_legacy_for_attestation;
+             staking_weight;
+           } ->
+        ( level,
+          delegate,
+          slots_legacy,
+          attestation_slot,
+          use_legacy_for_attestation,
+          staking_weight,
+          consensus_key,
+          companion_key ))
+      (fun ( level,
+             delegate,
+             slots_legacy,
+             attestation_slot,
+             use_legacy_for_attestation,
+             staking_weight,
+             consensus_key,
+             companion_key ) ->
+        {
+          level;
+          delegate;
+          consensus_key;
+          companion_key;
+          slots_legacy;
+          attestation_slot;
+          use_legacy_for_attestation;
+          staking_weight;
+        })
+      (obj8
          (req "level" Raw_level.encoding)
          (req "delegate" Signature.Public_key_hash.encoding)
-         (req "slots" (list Slot.encoding))
+         (req "slots_legacy" (list Slot.encoding))
+         (req "attestation_slot" (option Slot.encoding))
+         (req "use_legacy_for_attestation" bool)
+         (req "staking_weight" int64)
          (req "consensus_key" Signature.Public_key_hash.encoding)
          (opt "companion_key" Bls.Public_key_hash.encoding))
 
   module S = struct
     open Data_encoding
 
-    let path = RPC_path.(path / "validators")
+    let validators_path = RPC_path.(path / "validators")
 
     type validators_query = {
       levels : Raw_level.t list;
@@ -4031,7 +4070,24 @@ module Validators = struct
            used to restrict the results to the given consensus_keys.\n"
         ~query:validators_query
         ~output:(list encoding)
-        path
+        validators_path
+
+    let threshold_path = RPC_path.(path / "consensus_threshold")
+
+    type threshold_query = {level : Raw_level.t}
+
+    let threshold_query =
+      let open RPC_query in
+      query (fun level -> {level = Raw_level.of_int32_exn level})
+      |+ field "level" RPC_arg.int32 0l (fun t -> Raw_level.to_int32 t.level)
+      |> seal
+
+    let consensus_threshold =
+      RPC_service.get_service
+        ~description:"Retrieves the consensus threshold for the given level."
+        ~query:threshold_query
+        ~output:Data_encoding.int64
+        threshold_path
   end
 
   let add_attestation_slots_at_level (ctxt, acc) level =
@@ -4040,13 +4096,32 @@ module Validators = struct
     let aggregate_attestation = Constants.aggregate_attestation ctxt in
     ( ctxt,
       Signature.Public_key_hash.Map.fold
-        (fun _pkh {Baking.delegate; consensus_key; companion_key; slots} acc ->
+        (fun _pkh
+             {
+               Baking.delegate;
+               consensus_key;
+               companion_key;
+               slots_legacy;
+               attestation_slot;
+               use_legacy_for_attestation;
+               staking_weight;
+             }
+             acc ->
           let companion_key =
             match consensus_key with
             | Bls _ when aggregate_attestation -> companion_key
             | _ -> None
           in
-          {level = level.level; delegate; consensus_key; companion_key; slots}
+          {
+            level = level.level;
+            delegate;
+            consensus_key;
+            companion_key;
+            slots_legacy;
+            attestation_slot;
+            use_legacy_for_attestation;
+            staking_weight;
+          }
           :: acc)
         rights
         acc )
@@ -4085,7 +4160,17 @@ module Validators = struct
               in
               List.filter is_requested rights
         in
-        rights)
+        rights) ;
+    Registration.register0
+      ~chunked:false
+      S.consensus_threshold
+      (fun ctxt q () ->
+        let* _ctxt, level =
+          Stake_distribution.get_consensus_threshold
+            ctxt
+            (Level.from_raw ctxt q.level)
+        in
+        return level)
 
   let get ctxt ?(levels = []) ?(delegates = []) ?(consensus_keys = []) block =
     RPC_context.make_call0
@@ -4094,6 +4179,9 @@ module Validators = struct
       block
       {levels; delegates; consensus_keys}
       ()
+
+  let get_consensus_threshold ctxt level block =
+    RPC_context.make_call0 S.consensus_threshold ctxt block {level} ()
 end
 
 let get_blocks_preservation_cycles ~get_context =

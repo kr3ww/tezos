@@ -93,7 +93,7 @@ val fetch_dal_config :
 val dal_attestable_slots :
   Tezos_rpc.Context.generic ->
   attestation_level:int32 ->
-  Baking_state.delegate_slot list ->
+  Baking_state.delegate_info list ->
   Baking_state.dal_attestable_slots
 
 (** [get_dal_profiles ctxt delegates] calls the DAL node RPC GET

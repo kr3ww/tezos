@@ -58,6 +58,7 @@ and level_update = {
     next_level_delegate_slots:delegate_slots ->
     dal_attestable_slots:dal_attestable_slots ->
     next_level_dal_attestable_slots:dal_attestable_slots ->
+    consensus_threshold:int64 ->
     (state * action) Lwt.t;
 }
 

@@ -184,6 +184,8 @@ let add_consensus_operation consensus_key op_kind recorded_operation map =
       | Preattestation -> Some {record with preattestation = recorded_operation})
     map
 
+(* This function returns the attestation slots for all the validators for the given level.
+   If/when all bakers attest, then we only use the attesting slot (if it exists). *)
 let get_validator_rights state cctxt level =
   let open Lwt_result_syntax in
   match Validators_cache.find_opt state.validators_rights level with
@@ -193,11 +195,24 @@ let get_validator_rights state cctxt level =
       in
       let validators =
         List.fold_left
-          (fun acc ({consensus_key; slots; _} : RPC.Validators.t) ->
-            List.fold_left
-              (fun acc slot -> Slot.Map.add slot consensus_key acc)
-              acc
-              slots)
+          (fun acc
+               ({
+                  consensus_key;
+                  slots_legacy;
+                  attestation_slot;
+                  use_legacy_for_attestation;
+                  _;
+                } :
+                 RPC.Validators.t) ->
+            if use_legacy_for_attestation then
+              List.fold_left
+                (fun acc slot -> Slot.Map.add slot consensus_key acc)
+                acc
+                slots_legacy
+            else
+              match attestation_slot with
+              | None -> acc
+              | Some slot -> Slot.Map.add slot consensus_key acc)
           Slot.Map.empty
           validators
       in

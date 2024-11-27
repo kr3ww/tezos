@@ -75,7 +75,7 @@ let test_participation ~sufficient_participation () =
   let committee_size = csts.parametric.consensus_committee_size in
   let expected_nb_slots = blocks_per_cycle * committee_size / n_accounts in
   let minimal_nb_active_slots =
-    mpr.numerator * expected_nb_slots / mpr.denominator
+    Int64.of_int (mpr.numerator * expected_nb_slots / mpr.denominator)
   in
   let account1, account2 =
     match accounts with a1 :: a2 :: _ -> (a1, a2) | _ -> assert false
@@ -87,6 +87,7 @@ let test_participation ~sufficient_participation () =
      consider baking rewards for [del2]. Delegate [del2] attests only
      if the target [minimal_nb_active_slots] is not reached; for the
      rest, it is [del1] that attests. *)
+  (* If [all_bakers_attest], [del2] attests iff [sufficient_participation] is true *)
   let* pred_b, b, _, last_del2_autostaked =
     List.fold_left_es
       (fun (b_pred, b_crt, attesting_power, _last_del2_autostaked) level ->
@@ -95,11 +96,18 @@ let test_participation ~sufficient_participation () =
         let* attesting_power_for_level =
           Context.get_attesting_power_for_delegate (B b_crt) ~level del1
         in
+        let* alpha_ctxt = Block.get_alpha_ctxt b_crt in
+        let all_bakers_attest =
+          Stake_distribution.check_all_bakers_attest_at_level
+            alpha_ctxt
+            (Level.from_raw alpha_ctxt level)
+        in
         let attester, new_attesting_power =
           if
             sufficient_participation
-            && attesting_power < minimal_nb_active_slots
-          then (del2, attesting_power + attesting_power_for_level)
+            && (Int64.compare attesting_power minimal_nb_active_slots < 0
+               || all_bakers_attest)
+          then (del2, Int64.add attesting_power attesting_power_for_level)
           else (del1, attesting_power)
         in
         let* b, (metadata, _) =
@@ -107,7 +115,7 @@ let test_participation ~sufficient_participation () =
         in
         let autostaked = Block.autostaked_opt del2 metadata in
         return (b_crt, b, new_attesting_power, autostaked))
-      (b0, b1, 0, None)
+      (b0, b1, 0L, None)
       (2 -- (blocks_per_cycle - 1))
   in
   let* bal2_at_pred_b =
@@ -189,6 +197,8 @@ let test_participation_rpc () =
     }
   in
   let* b0, (account1, account2) = Context.init_with_constants2 constants in
+  (* TODO adapt this test with flag set to true *)
+  assert (b0.constants.all_bakers_attest_activation_level = None) ;
   let del1 = Context.Contract.pkh account1 in
   let del2 = Context.Contract.pkh account2 in
   let* csts = Context.get_constants (B b0) in
@@ -238,7 +248,7 @@ let test_participation_rpc () =
         let* () =
           Assert.equal_int ~loc:__LOC__ info.missed_levels (level_int - 1)
         in
-        let missed_slots = total_attesting_power in
+        let missed_slots = Int64.to_int total_attesting_power in
         let* () =
           Assert.equal_int ~loc:__LOC__ info.missed_slots missed_slots
         in
@@ -267,8 +277,8 @@ let test_participation_rpc () =
         let* attesting_power =
           Context.get_attesting_power_for_delegate (B b_crt) ~level del2
         in
-        return (b_crt, b, total_attesting_power + attesting_power))
-      (b0, b1, 0)
+        return (b_crt, b, Int64.add total_attesting_power attesting_power))
+      (b0, b1, 0L)
       (1 -- (blocks_per_cycle - 2))
   in
   return_unit

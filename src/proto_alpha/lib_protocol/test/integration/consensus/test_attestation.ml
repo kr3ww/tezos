@@ -102,19 +102,26 @@ let test_fitness_gap () =
   Assert.equal_int32 ~loc:__LOC__ level_diff 1l
 
 (** Return a delegate and its second smallest slot for the level of [block]. *)
-let delegate_and_second_slot block =
+let delegate_and_second_slot_legacy block =
   let open Lwt_result_syntax in
   let* attesters = Context.get_attesters (B block) in
-  let delegate, slots =
+  let delegate, slots, legacy_mode =
     (* Find an attester with more than 1 slot. *)
     WithExceptions.Option.get
       ~loc:__LOC__
       (List.find_map
-         (fun {RPC.Validators.delegate; slots; _} ->
-           if Compare.List_length_with.(slots > 1) then Some (delegate, slots)
+         (fun {
+                RPC.Validators.delegate;
+                slots_legacy;
+                use_legacy_for_attestation;
+                _;
+              } ->
+           if Compare.List_length_with.(slots_legacy > 1) then
+             Some (delegate, slots_legacy, use_legacy_for_attestation)
            else None)
          attesters)
   in
+  assert (legacy_mode = true) ;
   (* Check that the slots are sorted and have no duplicates. *)
   let rec check_sorted = function
     | [] | [_] -> true
@@ -164,22 +171,32 @@ let test_negative_slot () =
 let test_not_smallest_slot () =
   let open Lwt_result_syntax in
   let* _genesis, b = init_genesis () in
-  let* attesting_slot = Op.get_non_canonical_attesting_slot ~attested_block:b in
-  Consensus_helpers.test_consensus_operation_all_modes_different_outcomes
-    ~loc:__LOC__
-    ~attested_block:b
-    ~attesting_slot
-    ~application_error:error_wrong_slot
-    ~construction_error:error_wrong_slot
-    ~mempool_error:error_wrong_slot
-    Attestation
+  let* alpha_ctxt = Block.get_alpha_ctxt b in
+  let alpha_level =
+    Level.from_raw alpha_ctxt (Raw_level.of_int32_exn (Block.current_level b))
+  in
+  if Stake_distribution.check_all_bakers_attest_at_level alpha_ctxt alpha_level
+  then return_unit
+  else
+    let* attesting_slot =
+      Op.get_non_canonical_attesting_slot ~attested_block:b
+    in
+    Consensus_helpers.test_consensus_operation_all_modes_different_outcomes
+      ~loc:__LOC__
+      ~attested_block:b
+      ~attesting_slot
+      ~application_error:error_wrong_slot
+      ~construction_error:error_wrong_slot
+      ~mempool_error:error_wrong_slot
+      Attestation
 
 let attesting_slot_with_someone_elses_slot block =
   let open Lwt_result_syntax in
   let* attesters = Context.get_attesters (B block) in
   match attesters with
   | [] | [_] -> Test.fail ~__LOC__ "Expected at least two delegates with rights"
-  | {consensus_key = consensus_pkh; _} :: {slots; _} :: _ ->
+  | {consensus_key = consensus_pkh; _} :: someone_else :: _ ->
+      let slots = Context.get_attesting_slots_from_attester someone_else in
       let slot = WithExceptions.Option.get ~loc:__LOC__ (List.hd slots) in
       return {Op.slot; consensus_pkh}
 
@@ -592,6 +609,8 @@ let test_attestation_threshold ~sufficient_threshold () =
      check that a block with attesting power [consensus_threshold_size - 1] won't be
      baked. *)
   let* genesis, _contracts = Context.init_n 10 () in
+  (* TODO adapt test for all_bakers_attest *)
+  assert (genesis.constants.all_bakers_attest_activation_level = None) ;
   let* b = Block.bake genesis in
   let* {parametric = {consensus_threshold_size; _}; _} =
     Context.get_constants (B b)
@@ -601,6 +620,7 @@ let test_attestation_threshold ~sufficient_threshold () =
   let* _, attestations =
     List.fold_left_es
       (fun (counter, attestations) (attester : Context.attester) ->
+        let slots = Context.get_attesting_slots_from_attester attester in
         let new_counter = counter + List.length attester.slots in
         if
           (sufficient_threshold && counter < consensus_threshold_size)

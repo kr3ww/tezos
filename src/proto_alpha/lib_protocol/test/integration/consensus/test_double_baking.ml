@@ -359,7 +359,9 @@ let test_payload_producer_gets_evidence_rewards () =
   let* preattesters =
     List.map_es
       (function
-        | {Plugin.RPC.Validators.delegate; slots; _} -> return (delegate, slots))
+        | {Plugin.RPC.Validators.delegate; _} as attester ->
+            let slots = Context.get_attesting_slots_from_attester attester in
+            return (delegate, slots))
       attesters
   in
   let* preattestations =

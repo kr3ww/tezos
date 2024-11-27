@@ -158,10 +158,42 @@ let get_attester ?manager_pkh ctxt =
       |> WithExceptions.Option.get ~loc:__LOC__
       |> return
 
+let get_attesting_slots_from_attester (attester : Plugin.RPC.Validators.t) =
+  if attester.use_legacy_for_attestation then attester.slots_legacy
+  else
+    Option.value_f ~default:(fun () -> assert false) attester.attestation_slot
+    :: []
+
+let get_attesting_power_from_attester (attester : Plugin.RPC.Validators.t) =
+  if attester.use_legacy_for_attestation then
+    Int64.of_int (List.length attester.slots_legacy)
+  else attester.staking_weight
+
 let get_first_different_attesters ctxt =
   let open Lwt_result_syntax in
   let+ attesters = get_attesters ctxt in
   match attesters with x :: y :: _ -> (x, y) | _ -> assert false
+
+(*
+let get_attester ctxt =
+  let open Lwt_result_syntax in
+  let+ attesters = get_attesters ctxt in
+  let attester = WithExceptions.Option.get ~loc:__LOC__ @@ List.hd attesters in
+  let slots = get_attesting_slots_from_attester attester in
+  (attester.consensus_key, slots)
+*)
+
+(*
+let get_attester_slot ctxt pkh =
+  let open Lwt_result_syntax in
+  let+ attesters = get_attesters ctxt in
+  List.find_map
+    (function
+      | {Plugin.RPC.Validators.consensus_key; _} as attester ->
+          if Signature.Public_key_hash.(consensus_key = pkh) then
+            Some (get_attesting_slots_from_attester attester)
+          else None)
+    attesters *)
 
 let get_attester_n ctxt n =
   let open Lwt_result_syntax in
@@ -169,7 +201,8 @@ let get_attester_n ctxt n =
   let attester =
     WithExceptions.Option.get ~loc:__LOC__ @@ List.nth attesters n
   in
-  (attester.consensus_key, attester.slots)
+  let slots = get_attesting_slots_from_attester attester in
+  (attester.consensus_key, slots)
 
 let attester_has_bls_key {consensus_key; _} =
   Signature.Public_key_hash.is_bls consensus_key
@@ -187,25 +220,25 @@ let get_attester_with_bls_key ctxt =
   |> return
 
 let get_attesting_power_for_delegate ctxt ?level pkh =
-  let open Lwt_result_syntax in
+  let open Lwt_result_wrap_syntax in
   let levels = Option.map (fun level -> [level]) level in
   let* attesters = Plugin.RPC.Validators.get rpc_ctxt ?levels ctxt in
-  let rec find_slots_for_delegate = function
-    | [] -> return 0
-    | {Plugin.RPC.Validators.delegate; slots; _} :: t ->
+  let rec find_info_for_delegate = function
+    | [] -> 0L
+    | ({Plugin.RPC.Validators.delegate; _} as attester) :: t ->
         if Signature.Public_key_hash.equal delegate pkh then
-          return (List.length slots)
-        else find_slots_for_delegate t
+          get_attesting_power_from_attester attester
+        else find_info_for_delegate t
   in
-  find_slots_for_delegate attesters
+  return @@ find_info_for_delegate attesters
 
 let get_cumulated_attesting_power_for_delegate ctxt ~levels pkh =
   let open Lwt_result_syntax in
   List.fold_left_es
     (fun accu level ->
       let+ power = get_attesting_power_for_delegate ctxt ~level pkh in
-      accu + power)
-    0
+      Int64.add accu power)
+    0L
     levels
 
 let get_current_voting_power = Delegate_services.current_voting_power rpc_ctxt

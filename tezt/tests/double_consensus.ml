@@ -101,11 +101,6 @@ let double_consensus_init
          ~delegate:Constant.bootstrap1.public_key_hash
          ()
   in
-  let slots =
-    List.map
-      JSON.as_int
-      JSON.(List.hd JSON.(slots |> as_list) |-> "slots" |> as_list)
-  in
   Log.info "Inject valid %s." consensus_name ;
   let waiter = Node.wait_for_request ~request:`Inject node in
   let* () =
@@ -127,6 +122,25 @@ let double_consensus_init
   in
   return ((client, accuser), (branch, level, round, slots, block_payload_hash))
 
+let check_version_and_get_slots slots protocol =
+  let open JSON in
+  match slots |=> 0 |-> "use_legacy_for_attestation" |> as_bool_opt with
+  | None ->
+      assert (Protocol.(protocol < Alpha)) ;
+      Some
+        (List.map
+           JSON.as_int
+           JSON.(List.hd JSON.(slots |> as_list) |-> "slots" |> as_list))
+  | Some b ->
+      assert (Protocol.(protocol >= Alpha)) ;
+      if b then
+        Some
+          (List.map
+             JSON.as_int
+             JSON.(
+               List.hd JSON.(slots |> as_list) |-> "slots_legacy" |> as_list))
+      else None
+
 let attest_utils =
   ( Client.attest_for,
     (fun ~slot ~level ~round ~block_payload_hash ->
@@ -145,52 +159,58 @@ let double_consensus_wrong_block_payload_hash
   let* (client, accuser), (branch, level, round, slots, _block_payload_hash) =
     double_consensus_init consensus_for consensus_name protocol ()
   in
-  let* header =
-    Client.RPC.call client @@ RPC.get_chain_block_header ~block:"head~2" ()
-  in
-  let block_payload_hash = JSON.(header |-> "payload_hash" |> as_string) in
-  Log.info "Inject an invalid %s and wait for denounciation" consensus_name ;
-  let op =
-    mk_consensus ~slot:(List.nth slots 0) ~level ~round ~block_payload_hash
-  in
-  let waiter = consensus_waiter accuser in
-  let* _ =
-    Operation.Consensus.inject
-      ~force:true
-      ~protocol
-      ~branch
-      ~signer:Constant.bootstrap1
-      op
-      client
-  in
-  let* () = waiter in
-  Log.info
-    "Inject another invalid %s and wait for already_denounced event"
-    consensus_name ;
-  let* header =
-    Client.RPC.call client @@ RPC.get_chain_block_header ~block:"head~3" ()
-  in
-  let block_payload_hash = JSON.(header |-> "payload_hash" |> as_string) in
-  let op =
-    mk_consensus ~slot:(List.nth slots 0) ~level ~round ~block_payload_hash
-  in
-  let* oph =
-    get_double_consensus_denounciation_hash protocol consensus_name client
-  in
-  let waiter_already_denounced =
-    double_consensus_already_denounced_waiter accuser oph
-  in
-  let* _ =
-    Operation.Consensus.inject
-      ~force:true
-      ~protocol
-      ~branch
-      ~signer:Constant.bootstrap1
-      op
-      client
-  in
-  let* () = waiter_already_denounced in
-  unit
+  let slots = check_version_and_get_slots slots protocol in
+  match slots with
+  | None ->
+      Log.info "Legacy slots are not used in attestations. Aborting." ;
+      unit
+  | Some slots ->
+      let* header =
+        Client.RPC.call client @@ RPC.get_chain_block_header ~block:"head~2" ()
+      in
+      let block_payload_hash = JSON.(header |-> "payload_hash" |> as_string) in
+      Log.info "Inject an invalid %s and wait for denounciation" consensus_name ;
+      let op =
+        mk_consensus ~slot:(List.nth slots 0) ~level ~round ~block_payload_hash
+      in
+      let waiter = consensus_waiter accuser in
+      let* _ =
+        Operation.Consensus.inject
+          ~force:true
+          ~protocol
+          ~branch
+          ~signer:Constant.bootstrap1
+          op
+          client
+      in
+      let* () = waiter in
+      Log.info
+        "Inject another invalid %s and wait for already_denounced event"
+        consensus_name ;
+      let* header =
+        Client.RPC.call client @@ RPC.get_chain_block_header ~block:"head~3" ()
+      in
+      let block_payload_hash = JSON.(header |-> "payload_hash" |> as_string) in
+      let op =
+        mk_consensus ~slot:(List.nth slots 0) ~level ~round ~block_payload_hash
+      in
+      let* oph =
+        get_double_consensus_denounciation_hash protocol consensus_name client
+      in
+      let waiter_already_denounced =
+        double_consensus_already_denounced_waiter accuser oph
+      in
+      let* _ =
+        Operation.Consensus.inject
+          ~force:true
+          ~protocol
+          ~branch
+          ~signer:Constant.bootstrap1
+          op
+          client
+      in
+      let* () = waiter_already_denounced in
+      unit
 
 let double_attestation_wrong_block_payload_hash =
   Protocol.register_test
@@ -219,46 +239,52 @@ let double_consensus_wrong_branch
   let* (client, accuser), (_branch, level, round, slots, block_payload_hash) =
     double_consensus_init consensus_for consensus_name protocol ()
   in
-  let* branch = Operation.Manager.get_branch ~offset:4 client in
-  Log.info "Inject an invalid %s and wait for denounciation" consensus_name ;
-  let op =
-    mk_consensus ~slot:(List.nth slots 0) ~level ~round ~block_payload_hash
-  in
-  let waiter = consensus_waiter accuser in
-  let* _ =
-    Operation.Consensus.inject
-      ~force:true
-      ~protocol
-      ~branch
-      ~signer:Constant.bootstrap1
-      op
-      client
-  in
-  let* () = waiter in
-  Log.info
-    "Inject another invalid %s and wait for already_denounced event"
-    consensus_name ;
-  let* branch = Operation.Manager.get_branch ~offset:5 client in
-  let op =
-    mk_consensus ~slot:(List.nth slots 0) ~level ~round ~block_payload_hash
-  in
-  let* oph =
-    get_double_consensus_denounciation_hash protocol consensus_name client
-  in
-  let waiter_already_denounced =
-    double_consensus_already_denounced_waiter accuser oph
-  in
-  let* _ =
-    Operation.Consensus.inject
-      ~force:true
-      ~protocol
-      ~branch
-      ~signer:Constant.bootstrap1
-      op
-      client
-  in
-  let* () = waiter_already_denounced in
-  unit
+  let slots = check_version_and_get_slots slots protocol in
+  match slots with
+  | None ->
+      Log.info "Legacy slots are not used in attestations. Aborting." ;
+      unit
+  | Some slots ->
+      let* branch = Operation.Manager.get_branch ~offset:4 client in
+      Log.info "Inject an invalid %s and wait for denounciation" consensus_name ;
+      let op =
+        mk_consensus ~slot:(List.nth slots 0) ~level ~round ~block_payload_hash
+      in
+      let waiter = consensus_waiter accuser in
+      let* _ =
+        Operation.Consensus.inject
+          ~force:true
+          ~protocol
+          ~branch
+          ~signer:Constant.bootstrap1
+          op
+          client
+      in
+      let* () = waiter in
+      Log.info
+        "Inject another invalid %s and wait for already_denounced event"
+        consensus_name ;
+      let* branch = Operation.Manager.get_branch ~offset:5 client in
+      let op =
+        mk_consensus ~slot:(List.nth slots 0) ~level ~round ~block_payload_hash
+      in
+      let* oph =
+        get_double_consensus_denounciation_hash protocol consensus_name client
+      in
+      let waiter_already_denounced =
+        double_consensus_already_denounced_waiter accuser oph
+      in
+      let* _ =
+        Operation.Consensus.inject
+          ~force:true
+          ~protocol
+          ~branch
+          ~signer:Constant.bootstrap1
+          op
+          client
+      in
+      let* () = waiter_already_denounced in
+      unit
 
 let double_attestation_wrong_branch =
   Protocol.register_test
@@ -385,34 +411,35 @@ let operation_too_far_in_future =
          ~level
          ()
   in
-  let slots =
-    List.map
-      JSON.as_int
-      JSON.(List.hd JSON.(slots |> as_list) |-> "slots" |> as_list)
-  in
-  Log.info
-    "Craft and inject an attestation 3 levels in the future and wait for \
-     [consensus_operation_too_far_in_future.v0] event from the accuser." ;
-  let op =
-    Operation.Consensus.attestation
-      ~slot:(List.hd slots)
-      ~level
-      ~round:0
-      ~block_payload_hash
-      ()
-  in
-  let waiter = consensus_operation_too_far_in_future_waiter accuser in
-  let* _ =
-    Operation.Consensus.inject
-      ~force:true
-      ~protocol
-      ~branch
-      ~signer:Constant.bootstrap1
-      op
-      client
-  in
-  let* () = waiter in
-  unit
+  let slots = check_version_and_get_slots slots protocol in
+  match slots with
+  | None ->
+      Log.info "Legacy slots are not used in attestations. Aborting." ;
+      unit
+  | Some slots ->
+      Log.info
+        "Craft and inject an attestation 3 levels in the future and wait for \
+         [consensus_operation_too_far_in_future.v0] event from the accuser." ;
+      let op =
+        Operation.Consensus.attestation
+          ~slot:(List.hd slots)
+          ~level
+          ~round:0
+          ~block_payload_hash
+          ()
+      in
+      let waiter = consensus_operation_too_far_in_future_waiter accuser in
+      let* _ =
+        Operation.Consensus.inject
+          ~force:true
+          ~protocol
+          ~branch
+          ~signer:Constant.bootstrap1
+          op
+          client
+      in
+      let* () = waiter in
+      unit
 
 let fetch_anonymous_operations ?block client =
   let* json =

@@ -688,6 +688,9 @@ let create_initial_state cctxt ?dal_node_rpc_ctxt ?(synchronize = true) ~chain
       ~level:(Int32.succ current_level)
       ~chain
   in
+  let* consensus_threshold =
+    Baking_state.compute_consensus_threshold ~level:current_level ~chain cctxt
+  in
   let elected_block =
     if Baking_state.is_first_block_in_protocol current_proposal then
       (* If the last block is a protocol transition, we admit it as a
@@ -730,6 +733,7 @@ let create_initial_state cctxt ?dal_node_rpc_ctxt ?(synchronize = true) ~chain
       next_level_latest_forge_request = None;
       dal_attestable_slots;
       next_level_dal_attestable_slots;
+      consensus_threshold;
     }
   in
   let* round_state =
@@ -936,13 +940,7 @@ let try_resolve_consensus_keys cctxt key =
           | Error _ | Ok [] -> try_find_delegate_key (head_offset - 1)
           | Ok
               (Plugin.RPC.Validators.
-                 {
-                   delegate;
-                   level = _;
-                   consensus_key = _;
-                   companion_key = _;
-                   slots = _;
-                 }
+                 {delegate; level = _; consensus_key = _; companion_key = _; _}
               :: _) ->
               (* The primary registered key as delegate found. Return it. *)
               return delegate

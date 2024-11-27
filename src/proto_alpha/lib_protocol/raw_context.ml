@@ -122,6 +122,8 @@ module Raw_consensus = struct
     allowed_consensus : consensus_power Slot_repr.Map.t Level_repr.Map.t option;
         (** In mempool mode, hold delegates minimal slots for all allowed
             levels. [None] in all other modes. *)
+    predecessor_consensus_threshold : int64;  (** TODO *)
+    consensus_threshold : int64;  (** TODO *)
     forbidden_delegates : Signature.Public_key_hash.Set.t;
         (** Delegates that are not allowed to bake or attest blocks; i.e.,
             delegates which have zero frozen deposit due to a previous
@@ -155,6 +157,8 @@ module Raw_consensus = struct
       allowed_attestations = Some Slot_repr.Map.empty;
       allowed_preattestations = Some Slot_repr.Map.empty;
       allowed_consensus = None;
+      predecessor_consensus_threshold = 0L;
+      consensus_threshold = 0L;
       forbidden_delegates = Signature.Public_key_hash.Set.empty;
       attestations_seen = Slot_repr.Set.empty;
       preattestations_seen = Slot_repr.Set.empty;
@@ -241,8 +245,16 @@ module Raw_consensus = struct
     | None -> {t with preattestations_quorum_round = Some round}
 
   let set_allowed_operations ~allowed_attestations ~allowed_preattestations
-      ~allowed_consensus t =
-    {t with allowed_attestations; allowed_preattestations; allowed_consensus}
+      ~allowed_consensus ~predecessor_consensus_threshold ~consensus_threshold t
+      =
+    {
+      t with
+      allowed_attestations;
+      allowed_preattestations;
+      allowed_consensus;
+      predecessor_consensus_threshold;
+      consensus_threshold;
+    }
 
   let locked_round_evidence t = t.locked_round_evidence
 
@@ -2161,6 +2173,10 @@ module type CONSENSUS = sig
 
   val allowed_consensus : t -> consensus_power slot_map level_map option
 
+  val predecessor_consensus_threshold : t -> Int64.t
+
+  val consensus_threshold : t -> Int64.t
+
   val forbidden_delegates : t -> Signature.Public_key_hash.Set.t
 
   type error += Slot_map_not_found of {loc : string}
@@ -2172,6 +2188,8 @@ module type CONSENSUS = sig
     allowed_attestations:consensus_power slot_map option ->
     allowed_preattestations:consensus_power slot_map option ->
     allowed_consensus:consensus_power slot_map level_map option ->
+    predecessor_consensus_threshold:Int64.t ->
+    consensus_threshold:Int64.t ->
     t
 
   val record_attestation :
@@ -2226,6 +2244,12 @@ module Consensus :
 
   let[@inline] allowed_consensus ctxt = ctxt.back.consensus.allowed_consensus
 
+  let[@inline] predecessor_consensus_threshold ctxt =
+    ctxt.back.consensus.predecessor_consensus_threshold
+
+  let[@inline] consensus_threshold ctxt =
+    ctxt.back.consensus.consensus_threshold
+
   let[@inline] forbidden_delegates ctxt =
     ctxt.back.consensus.forbidden_delegates
 
@@ -2242,13 +2266,16 @@ module Consensus :
     Raw_consensus.locked_round_evidence ctxt.back.consensus
 
   let[@inline] initialize_consensus_operation ctxt ~allowed_attestations
-      ~allowed_preattestations ~allowed_consensus =
+      ~allowed_preattestations ~allowed_consensus
+      ~predecessor_consensus_threshold ~consensus_threshold =
     update_consensus_with
       ctxt
       (Raw_consensus.set_allowed_operations
          ~allowed_attestations
          ~allowed_preattestations
-         ~allowed_consensus)
+         ~allowed_consensus
+         ~predecessor_consensus_threshold
+         ~consensus_threshold)
 
   let[@inline] record_preattestation ctxt ~initial_slot ~power round =
     update_consensus_with_tzresult

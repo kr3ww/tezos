@@ -155,6 +155,10 @@ module Tez : sig
 
   (** See {!Tez_repr.mul_percentage}. *)
   val mul_percentage : rounding:[`Down | `Up] -> t -> Percentage.t -> t
+
+  (** See {!Tez_repr.mul_ratio}. *)
+  val mul_ratio :
+    rounding:[`Down | `Up] -> t -> num:int64 -> den:int64 -> t tzresult
 end
 
 (** This module re-exports definitions from {!Staking_pseudotoken_repr}. *)
@@ -2418,7 +2422,11 @@ module Delegate : sig
 
     val baking_reward_bonus_per_slot : t -> Tez.t tzresult
 
+    val baking_reward_bonus_max_per_block : t -> Tez.t tzresult
+
     val attesting_reward_per_slot : t -> Tez.t tzresult
+
+    val attesting_reward_max_per_block : t -> Tez.t tzresult
 
     val dal_attesting_reward_per_shard : t -> Tez.t tzresult
 
@@ -2432,7 +2440,9 @@ module Delegate : sig
       type reward_kind =
         | Baking_reward_fixed_portion
         | Baking_reward_bonus_per_slot
+        | Baking_reward_bonus_max_per_block
         | Attesting_reward_per_slot
+        | Attesting_reward_max_per_block
         | Dal_attesting_reward_per_shard
         | Seed_nonce_revelation_tip
         | Vdf_revelation_tip
@@ -5218,7 +5228,10 @@ module Stake_distribution : sig
     round:Round.t ->
     (context * Slot.t * Consensus_key.pk) tzresult Lwt.t
 
-  val slot_owner :
+  val slot_owner_legacy :
+    context -> Level.t -> Slot.t -> (context * Consensus_key.pk) tzresult Lwt.t
+
+  val attestation_owner :
     context -> Level.t -> Slot.t -> (context * Consensus_key.pk) tzresult Lwt.t
 
   val stake_info :
@@ -5226,11 +5239,16 @@ module Stake_distribution : sig
     Level.t ->
     (context * Int64.t * (Consensus_key.pk * Int64.t) list) tzresult Lwt.t
 
+  val get_consensus_threshold :
+    context -> Level.t -> (context * int64) tzresult Lwt.t
+
   (** See {!Delegate_sampler.load_sampler_for_cycle}. *)
   val load_sampler_for_cycle : context -> Cycle.t -> context tzresult Lwt.t
 
   (** See {!Delegate_sampler.load_stake_info_for_cycle}. *)
   val load_stake_info_for_cycle : context -> Cycle.t -> context tzresult Lwt.t
+
+  val get_total_active_stake : context -> Cycle.t -> Stake_repr.t tzresult Lwt.t
 
   val get_total_frozen_stake : context -> Cycle.t -> Tez.t tzresult Lwt.t
 

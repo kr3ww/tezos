@@ -33,6 +33,8 @@ type consensus_info = {
   preattestation_slot_map : Consensus_key.power Slot.Map.t option;
   attestation_slot_map : Consensus_key.power Slot.Map.t option;
   consensus_slot_map : Consensus_key.power Slot.Map.t Level.Map.t option;
+  predecessor_consensus_threshold : int64;
+  consensus_threshold : int64;
 }
 
 let init_consensus_info ctxt (predecessor_level, predecessor_round) =
@@ -42,6 +44,9 @@ let init_consensus_info ctxt (predecessor_level, predecessor_round) =
     preattestation_slot_map = Consensus.allowed_preattestations ctxt;
     attestation_slot_map = Consensus.allowed_attestations ctxt;
     consensus_slot_map = Consensus.allowed_consensus ctxt;
+    predecessor_consensus_threshold =
+      Consensus.predecessor_consensus_threshold ctxt;
+    consensus_threshold = Consensus.consensus_threshold ctxt;
   }
 
 (** Helper used to run all the pending checks after an operation validation. *)
@@ -2167,7 +2172,7 @@ module Anonymous = struct
       check_denunciation_age vi (`Consensus_denounciation kind) level.level
     in
     let* ctxt, consensus_key =
-      Stake_distribution.slot_owner vi.ctxt level slot
+      Stake_distribution.attestation_owner vi.ctxt level slot
     in
     let delegate = consensus_key.delegate in
     let* already_slashed =
@@ -2442,7 +2447,7 @@ module Anonymous = struct
         let*? () = check_denunciation_age vi `Dal_denounciation level in
         let level = Level.from_raw vi.ctxt level in
         let* ctxt, consensus_key =
-          Stake_distribution.slot_owner vi.ctxt level consensus_slot
+          Stake_distribution.attestation_owner vi.ctxt level consensus_slot
         in
         let delegate = consensus_key.delegate in
         let*! already_denounced =
@@ -2473,7 +2478,7 @@ module Anonymous = struct
         in
         let* _ctxt, shard_owner =
           let*? tb_slot = Slot.of_int shard_index in
-          Stake_distribution.slot_owner vi.ctxt level tb_slot
+          Stake_distribution.attestation_owner vi.ctxt level tb_slot
         in
         let*? () =
           error_unless
@@ -4027,12 +4032,24 @@ let check_attestation_power vi bs =
     in
     return Compare.Int32.(level_position_in_protocol > 1l)
   in
+  let all_bakers_attest =
+    Stake_distribution.check_all_bakers_attest_at_level vi.ctxt vi.current_level
+  in
   if are_attestations_required then
-    let required = Constants.consensus_threshold_size vi.ctxt in
-    (* TODO ABAÆB *)
-    let provided = bs.attestation_power.slots in
+    let*? consensus_info =
+      Option.value_e
+        ~error:
+          (trace_of_error
+             Validate_errors.Consensus.Consensus_operation_not_allowed)
+        vi.consensus_info
+    in
+    let required = consensus_info.predecessor_consensus_threshold in
+    let provided =
+      if all_bakers_attest then bs.attestation_power.stake
+      else bs.attestation_power.slots
+    in
     fail_unless
-      Compare.Int.(provided >= required)
+      Compare.Int64.(provided >= required)
       (Not_enough_attestations {required; provided})
   else return_unit
 
@@ -4076,21 +4093,27 @@ let check_preattestation_round_and_power vi vs round =
           (Locked_round_after_block_round
              {locked_round = preattestation_round; round})
       in
-      let consensus_threshold = Constants.consensus_threshold_size vi.ctxt in
+      let* consensus_info =
+        Option.value_e
+          ~error:
+            (trace_of_error
+               Validate_errors.Consensus.Consensus_operation_not_allowed)
+          vi.consensus_info
+      in
+      let consensus_threshold = consensus_info.consensus_threshold in
       let all_bakers_attest_enabled =
         Stake_distribution.check_all_bakers_attest_at_level
           vi.ctxt
           vi.current_level
       in
-      if all_bakers_attest_enabled then
-        error Validate_errors.Consensus.All_bakers_attest_not_implemented
-        (* TODO ABAAB *)
-      else
-        let total_attesting_power = total_attesting_power.slots in
-        error_when
-          Compare.Int.(total_attesting_power < consensus_threshold)
-          (Insufficient_locked_round_evidence
-             {total_attesting_power; consensus_threshold})
+      let total_attesting_power =
+        if all_bakers_attest_enabled then total_attesting_power.stake
+        else Int64.of_int total_attesting_power.slots
+      in
+      error_when
+        Compare.Int64.(total_attesting_power < consensus_threshold)
+        (Insufficient_locked_round_evidence
+           {total_attesting_power; consensus_threshold})
 
 let check_payload_hash block_state ~predecessor_hash
     (block_header_contents : Block_header.contents) =

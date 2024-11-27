@@ -373,7 +373,8 @@ let delegates_of_block block =
   let open Lwt_result_syntax in
   let+ validators = Context.get_attesters (B block) in
   List.map
-    (fun Plugin.RPC.Validators.{consensus_key; slots; _} ->
+    (fun (Plugin.RPC.Validators.{consensus_key; _} as attester) ->
+      let slots = Context.get_attesting_slots_from_attester attester in
       (consensus_key, slots))
     validators
 

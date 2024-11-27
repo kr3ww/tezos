@@ -132,14 +132,20 @@ let init_consensus_rights_for_block ctxt mode ~predecessor_level =
   let* ctxt, attestations_map =
     Baking.attesting_rights_by_first_slot ctxt predecessor_level
   in
+  let* ctxt, predecessor_consensus_threshold =
+    Stake_distribution.get_consensus_threshold ctxt predecessor_level
+  in
   let*? can_contain_preattestations = can_contain_preattestations mode in
-  let* ctxt, allowed_preattestations =
+  let* ctxt, allowed_preattestations, consensus_threshold =
     if can_contain_preattestations then
       let* ctxt, preattestations_map =
         Baking.attesting_rights_by_first_slot ctxt (Level.current ctxt)
       in
-      return (ctxt, Some preattestations_map)
-    else return (ctxt, None)
+      let* ctxt, consensus_threshold =
+        Stake_distribution.get_consensus_threshold ctxt (Level.current ctxt)
+      in
+      return (ctxt, Some preattestations_map, consensus_threshold)
+    else return (ctxt, None, 0L)
   in
   let ctxt =
     Consensus.initialize_consensus_operation
@@ -147,6 +153,8 @@ let init_consensus_rights_for_block ctxt mode ~predecessor_level =
       ~allowed_attestations:(Some attestations_map)
       ~allowed_preattestations
       ~allowed_consensus:None
+      ~predecessor_consensus_threshold
+      ~consensus_threshold
   in
   return ctxt
 
@@ -186,6 +194,8 @@ let init_consensus_rights_for_mempool ctxt ~predecessor_level =
       ~allowed_attestations:None
       ~allowed_preattestations:None
       ~allowed_consensus:(Some minimal_slots)
+      ~predecessor_consensus_threshold:0L
+      ~consensus_threshold:0L
   in
   return ctxt
 

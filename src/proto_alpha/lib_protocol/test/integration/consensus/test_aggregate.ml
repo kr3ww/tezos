@@ -99,21 +99,21 @@ let check_aggregate_result (type kind) (kind : kind aggregate) ~attesters
         | [] -> return_unit
         | _ -> Test.fail "Unexpected non-empty balance updates list"
       in
-      (* Check total voting power *)
+      (* Check total attesting power *)
       let* () =
-        let voting_power =
+        let attesting_power =
           List.fold_left
             (fun acc (delegate : RPC.Validators.t) ->
-              List.length delegate.slots + acc)
-            0
-            attesters
+              Int64.add (Context.get_attesting_power_from_attester delegate) acc)
+            0L
+            committee
         in
-        if voting_power = total_consensus_power.slots then return_unit
+        if Compare.Int64.(attesting_power = consensus_power) then return_unit
         else
           Test.fail
-            "Wrong voting power : expected %d, found %d"
-            voting_power
-            total_consensus_power.slots
+            "Wrong voting power : expected %Ld, found %Ld"
+            attesting_power
+            consensus_power
       in
       (* Check committee *)
       let expected_committee =

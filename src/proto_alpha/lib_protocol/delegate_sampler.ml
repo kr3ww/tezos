@@ -146,7 +146,8 @@ let check_all_bakers_attest_at_level ctxt level =
   | None -> false
   | Some act_level -> Raw_level_repr.(level.Level_repr.level >= act_level)
 
-let slot_owner c level slot = Random.owner c level (Slot_repr.to_int slot)
+let slot_owner_legacy c level slot =
+  Random.owner c level (Slot_repr.to_int slot)
 
 let baking_rights_owner c (level : Level_repr.t) ~round =
   let open Lwt_result_syntax in
@@ -197,6 +198,39 @@ let load_stake_info_for_cycle ctxt cycle =
     stake_info_for_cycle ctxt cycle
   in
   return ctxt
+
+let get_consensus_threshold ctxt level =
+  let open Lwt_result_syntax in
+  let all_bakers_attest_enabled = check_all_bakers_attest_at_level ctxt level in
+  let consensus_threshold_size =
+    Int64.of_int (Constants_storage.consensus_threshold_size ctxt)
+  in
+  if all_bakers_attest_enabled then
+    let* ctxt, total_weight, _info = stake_info ctxt level in
+    let consensus_committee_size =
+      Int64.of_int (Constants_storage.consensus_committee_size ctxt)
+    in
+    (* Since consensus_threshold < consensus_committee_size, we avoid overflowing *)
+    (* Since total_weight >= 6_000_000 > consensus_committee_size, roundings are
+       insignificant *)
+    return
+      ( ctxt,
+        Int64.(
+          mul
+            (div total_weight consensus_committee_size)
+            consensus_threshold_size) )
+  else return (ctxt, consensus_threshold_size)
+
+let attestation_owner ctxt level slot =
+  let open Lwt_result_syntax in
+  let all_bakers_attest_enabled = check_all_bakers_attest_at_level ctxt level in
+  if all_bakers_attest_enabled then
+    let* ctxt, _, info = stake_info ctxt level in
+    let i = Slot_repr.to_int slot in
+    match List.nth info i with
+    | None -> failwith "TODO: make a proper error"
+    | Some (owner, _) -> return (ctxt, owner)
+  else Random.owner ctxt level (Slot_repr.to_int slot)
 
 let get_delegate_stake_from_staking_balance ctxt delegate staking_balance =
   let open Lwt_result_syntax in
@@ -284,7 +318,9 @@ let clear_outdated_sampling_data ctxt ~new_cycle =
       let* ctxt = Delegate_sampler_state.remove_existing ctxt outdated_cycle in
       Seed_storage.remove_for_cycle ctxt outdated_cycle
 
+(* This function MUST be called with legacy slots *)
 let attesting_rights_count ctxt level =
+  assert (not (check_all_bakers_attest_at_level ctxt level)) ;
   let consensus_committee_size =
     Constants_storage.consensus_committee_size ctxt
   in
@@ -292,7 +328,7 @@ let attesting_rights_count ctxt level =
   let*? slots = Slot_repr.Range.create ~min:0 ~count:consensus_committee_size in
   Slot_repr.Range.fold_es
     (fun (ctxt, map) slot ->
-      let* ctxt, consensus_pk = slot_owner ctxt level slot in
+      let* ctxt, consensus_pk = slot_owner_legacy ctxt level slot in
       let map =
         Signature.Public_key_hash.Map.update
           consensus_pk.delegate

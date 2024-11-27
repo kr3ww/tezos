@@ -63,6 +63,28 @@ val get_attester : ?manager_pkh:public_key_hash -> t -> attester tzresult Lwt.t
 val get_first_different_attesters :
   t -> (Plugin.RPC.Validators.t * Plugin.RPC.Validators.t) tzresult Lwt.t
 
+(*(** Return the first element [delegate,slot] of the list returns by
+      [get_attesters], where [delegate] is the [consensus key] when
+      is set. *)
+  val get_attester : t -> (public_key_hash * Slot.t list) tzresult Lwt.t
+*)
+
+(** Return the list of slots allocated to a delegate for attestation, from
+    to the return result of a call to {!Validators.get}, with respect to the status
+    of the [all_bakers_attest] feature *)
+val get_attesting_slots_from_attester : Plugin.RPC.Validators.t -> Slot.t list
+
+(** TODO *)
+val get_attesting_power_from_attester : Plugin.RPC.Validators.t -> int64
+
+(*
+(** Given a [delegate], and a context [ctxt], if [delegate] is in
+    [get_attesters ctxt] returns the [slots] of [delegate] otherwise
+    return [None]. *)
+val get_attester_slot :
+  t -> public_key_hash -> Slot.t list option tzresult Lwt.t
+*)
+
 (** Return the [n]th element of the list returns by [get_attesters]. *)
 val get_attester_n : t -> int -> (public_key_hash * Slot.t list) tzresult Lwt.t
 
@@ -81,12 +103,12 @@ val get_attester_with_bls_key : t -> attester tzresult Lwt.t
     in the requested level. If ommited, [level] defaults to the next
     level. *)
 val get_attesting_power_for_delegate :
-  t -> ?level:Raw_level.t -> public_key_hash -> int tzresult Lwt.t
+  t -> ?level:Raw_level.t -> public_key_hash -> int64 tzresult Lwt.t
 
 (** Sums the result of [get_attesting_power_for_delegate] over a list
     of levels. *)
 val get_cumulated_attesting_power_for_delegate :
-  t -> levels:Raw_level.t list -> public_key_hash -> int tzresult Lwt.t
+  t -> levels:Raw_level.t list -> public_key_hash -> int64 tzresult Lwt.t
 
 val get_current_voting_power :
   t -> public_key_hash -> int64 Environment.Error_monad.shell_tzresult Lwt.t

@@ -40,7 +40,13 @@
    freeze or initialize the protocol while stitching. RPCs can use this
    function to predict an approximation of long term future slot
    allocations. It shouldn't be used in the baker. *)
-val slot_owner :
+val attestation_owner :
+  Raw_context.t ->
+  Level_repr.t ->
+  Slot_repr.t ->
+  (Raw_context.t * Delegate_consensus_key.pk) tzresult Lwt.t
+
+val slot_owner_legacy :
   Raw_context.t ->
   Level_repr.t ->
   Slot_repr.t ->
@@ -56,7 +62,7 @@ val baking_rights_owner :
     sampler for [cycle] in [ctxt]. If the sampler was already cached,
     then [ctxt] is returned unchanged.
 
-    This function has the same effect on [ctxt] as {!slot_owner} and
+    This function has the same effect on [ctxt] as {!slot_owner_legacy} and
     {!baking_rights_owner}. *)
 val load_sampler_for_cycle :
   Raw_context.t -> Cycle_repr.t -> Raw_context.t tzresult Lwt.t
@@ -72,7 +78,8 @@ val stake_info :
     for [cycle] in [ctxt]. If the stake info was already cached,
     then [ctxt] is returned unchanged.
 
-    This function has the same effect on [ctxt] as {!stake_info} *)
+    This function has the same effect on [ctxt] as {!stake_info}
+    and {!get_consensus_threshold}. *)
 val load_stake_info_for_cycle :
   Raw_context.t -> Cycle_repr.t -> Raw_context.t tzresult Lwt.t
 
@@ -92,6 +99,12 @@ val attesting_rights_count :
   Raw_context.t ->
   Level_repr.t ->
   (Raw_context.t * int Signature.Public_key_hash.Map.t) tzresult Lwt.t
+
+(** [get_consensus_threshold ctxt level] returns the consensus threshold at a given level.
+    If [all_bakers_attest] is false for the given level, it returns the usual value
+    (4667 on mainnet). Otherwise it return 2/3rd of the total staking power. *)
+val get_consensus_threshold :
+  Raw_context.t -> Level_repr.t -> (Raw_context.t * int64) tzresult Lwt.t
 
 (** [check_all_bakers_attest_at_level ctxt level] checks that at the given
     level, all bakers were allowed (and expected) to attest. *)

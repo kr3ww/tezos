@@ -150,6 +150,7 @@ and level_update = {
     next_level_delegate_slots:delegate_slots ->
     dal_attestable_slots:dal_attestable_slots ->
     next_level_dal_attestable_slots:dal_attestable_slots ->
+    consensus_threshold:int64 ->
     (state * action) Lwt.t;
 }
 
@@ -1030,9 +1031,7 @@ let inject_block ?(force_injection = false) ?(asynchronous = true) state
   return new_state
 
 let prepare_waiting_for_quorum state =
-  let consensus_threshold =
-    state.global_state.constants.parametric.consensus_threshold_size
-  in
+  let consensus_threshold = state.level_state.consensus_threshold in
   let get_slot_voting_power ~slot =
     Delegate_slots.voting_power state.level_state.delegate_slots ~slot
   in
@@ -1092,7 +1091,7 @@ let notice_delegates_without_slots all_delegates delegate_slots level =
       (fun {Baking_state_types.Key.id; _} ->
         not
         @@ List.exists
-             (fun ({delegate = {consensus_key; _}; _} : delegate_slot) ->
+             (fun ({delegate = {consensus_key; _}; _} : delegate_info) ->
                id = consensus_key.id)
              (Baking_state.Delegate_slots.own_delegates delegate_slots))
       all_delegates
@@ -1137,6 +1136,9 @@ let update_to_level state level_update =
   let*! () =
     notice_delegates_without_slots delegates delegate_slots new_level
   in
+  let* consensus_threshold =
+    Baking_state.compute_consensus_threshold ~level:new_level ~chain cctxt
+  in
   let round_durations = state.global_state.round_durations in
   let*? current_round =
     (compute_round
@@ -1172,6 +1174,7 @@ let update_to_level state level_update =
        ~next_level_delegate_slots
        ~dal_attestable_slots
        ~next_level_dal_attestable_slots
+       ~consensus_threshold
      [@profiler.record_s {verbosity = Debug} "compute new state"])
   in
   return new_state

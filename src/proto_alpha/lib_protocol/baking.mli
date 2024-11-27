@@ -37,7 +37,10 @@ type ordered_slots = private {
   delegate : Signature.public_key_hash;
   consensus_key : Signature.public_key_hash;
   companion_key : Bls.Public_key_hash.t option;
-  slots : Slot.t list;
+  slots_legacy : Slot.t list;
+  attestation_slot : Slot.t option;
+  use_legacy_for_attestation : bool;
+  staking_weight : int64;
 }
 
 (** For a given level computes who has the right to include an attestation in
@@ -46,7 +49,7 @@ type ordered_slots = private {
    @return map from delegates with such rights to their attesting slots, in
    increasing order.
 
-   This function is only used by the 'validators' RPC.  *)
+   This function must only be used by the 'validators' RPC.  *)
 val attesting_rights :
   context ->
   Level.t ->
@@ -64,3 +67,7 @@ val attesting_rights_by_first_slot :
 (** Computes the bonus baking reward depending on the attestation power. *)
 val bonus_baking_reward :
   context -> attestation_power:Attestation_power_repr.t -> Tez.t tzresult
+
+(** Computes the bonus baking reward depending on the attestation weight. *)
+val bonus_baking_reward_precise :
+  context -> attestation_weight:int64 -> Tez.t tzresult Lwt.t

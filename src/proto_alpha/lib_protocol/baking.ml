@@ -32,6 +32,11 @@ type error +=
       attestation_power : int;
       consensus_threshold : int;
     }
+  | (* `Permanent *)
+      Insufficient_attestation_weight of {
+      attestation_weight : int64;
+      consensus_threshold : int64;
+    }
 
 let () =
   register_error_kind
@@ -56,7 +61,30 @@ let () =
           Some (attestation_power, consensus_threshold)
       | _ -> None)
     (fun (attestation_power, consensus_threshold) ->
-      Insufficient_attestation_power {attestation_power; consensus_threshold})
+      Insufficient_attestation_power {attestation_power; consensus_threshold}) ;
+  register_error_kind
+    `Permanent
+    ~id:"baking.insufficient_attestation_weight"
+    ~title:"Insufficient attestation weight"
+    ~description:
+      "The attestation weight is insufficient to satisfy the consensus \
+       threshold."
+    ~pp:(fun ppf (attestation_weight, consensus_threshold) ->
+      Format.fprintf
+        ppf
+        "The attestation weight (%Ld) is insufficient to satisfy the consensus \
+         threshold (%Ld)."
+        attestation_weight
+        consensus_threshold)
+    Data_encoding.(
+      obj2 (req "attestation_weight" int64) (req "consensus_threshold" int64))
+    (function
+      | Insufficient_attestation_weight
+          {attestation_weight; consensus_threshold} ->
+          Some (attestation_weight, consensus_threshold)
+      | _ -> None)
+    (fun (attestation_weight, consensus_threshold) ->
+      Insufficient_attestation_weight {attestation_weight; consensus_threshold})
 
 let bonus_baking_reward ctxt ~attestation_power =
   let open Result_syntax in
@@ -75,35 +103,103 @@ let bonus_baking_reward ctxt ~attestation_power =
   in
   Tez.(baking_reward_bonus_per_slot *? Int64.of_int extra_attestation_power)
 
+let bonus_baking_reward_precise ctxt ~attestation_weight =
+  let open Lwt_result_syntax in
+  let*? baking_reward_bonus_max_per_block =
+    Delegate.Rewards.baking_reward_bonus_max_per_block ctxt
+  in
+  let* total_active_stake =
+    Stake_distribution.get_total_active_stake ctxt (Level.current ctxt).cycle
+  in
+  let total_active_stake_weight =
+    Stake_repr.staking_weight total_active_stake
+  in
+  (* The consensus threshold ratio is 2/3 *)
+  let consensus_threshold = Int64.(mul (div total_active_stake_weight 3L) 2L) in
+  let extra_attestation_weight =
+    Int64.sub attestation_weight consensus_threshold
+  in
+  let max_attestation_weight =
+    Int64.sub total_active_stake_weight consensus_threshold
+  in
+  let*? () =
+    error_when
+      Compare.Int64.(extra_attestation_weight < 0L)
+      (Insufficient_attestation_weight {attestation_weight; consensus_threshold})
+  in
+  Lwt.return
+  @@ Tez.mul_ratio
+       ~rounding:`Up
+       baking_reward_bonus_max_per_block
+       ~num:extra_attestation_weight
+       ~den:max_attestation_weight
+
 type ordered_slots = {
   delegate : Signature.public_key_hash;
   consensus_key : Signature.public_key_hash;
   companion_key : Bls.Public_key_hash.t option;
-  slots : Slot.t list;
+  slots_legacy : Slot.t list;
+  attestation_slot : Slot.t option;
+  use_legacy_for_attestation : bool;
+  staking_weight : int64;
 }
 
 (* Slots returned by this function are assumed by consumers to be in increasing
    order, hence the use of [Slot.Range.rev_fold_es]. *)
 let attesting_rights (ctxt : t) level =
-  let consensus_committee_size = Constants.consensus_committee_size ctxt in
   let open Lwt_result_syntax in
+  let consensus_committee_size = Constants.consensus_committee_size ctxt in
+  let use_legacy_for_attestation =
+    not (Stake_distribution.check_all_bakers_attest_at_level ctxt level)
+  in
+  let* ctxt, _, attesters_list = Stake_distribution.stake_info ctxt level in
+  let* attestation_slot_map, _ =
+    List.fold_left_es
+      (fun (acc_map, i) ((consensus_pk : Consensus_key.pk), power) ->
+        let acc_map =
+          Signature.Public_key_hash.Map.add
+            consensus_pk.delegate
+            (i, power)
+            acc_map
+        in
+        let*? succ_i = Slot.succ i in
+        return (acc_map, succ_i))
+      (Signature.Public_key_hash.Map.empty, Slot.zero)
+      attesters_list
+  in
   let*? slots = Slot.Range.create ~min:0 ~count:consensus_committee_size in
   Slot.Range.rev_fold_es
     (fun (ctxt, map) slot ->
-      let* ctxt, consensus_pk = Stake_distribution.slot_owner ctxt level slot in
+      let* ctxt, consensus_pk =
+        Stake_distribution.slot_owner_legacy ctxt level slot
+      in
       let map =
         Signature.Public_key_hash.Map.update
           consensus_pk.delegate
           (function
             | None ->
+                (* This should never return None *)
+                let attestation_slot, staking_weight =
+                  match
+                    Signature.Public_key_hash.Map.find
+                      consensus_pk.delegate
+                      attestation_slot_map
+                  with
+                  | None -> (None, 0L)
+                  | Some (a, b) -> (Some a, b)
+                in
                 Some
                   {
                     delegate = consensus_pk.delegate;
                     consensus_key = consensus_pk.consensus_pkh;
                     companion_key = consensus_pk.companion_pkh;
-                    slots = [slot];
+                    slots_legacy = [slot];
+                    attestation_slot;
+                    use_legacy_for_attestation;
+                    staking_weight;
                   }
-            | Some slots -> Some {slots with slots = slot :: slots.slots})
+            | Some slots ->
+                Some {slots with slots_legacy = slot :: slots.slots_legacy})
           map
       in
       return (ctxt, map))
@@ -121,7 +217,7 @@ let attesting_rights_by_first_slot ctxt level :
     Slot.Range.fold_es
       (fun (ctxt, (delegates_map, slots_map)) slot ->
         let+ ctxt, consensus_key =
-          Stake_distribution.slot_owner ctxt level slot
+          Stake_distribution.slot_owner_legacy ctxt level slot
         in
         let initial_slot, delegates_map =
           match
@@ -176,27 +272,49 @@ let attesting_rights_by_first_slot ctxt level :
       (ctxt, (Signature.Public_key_hash.Map.empty, Slot.Map.empty))
       slots
   in
+  let all_bakers_attest_enabled =
+    Stake_distribution.check_all_bakers_attest_at_level ctxt level
+  in
   let* ctxt, _, stake_info_list = Stake_distribution.stake_info ctxt level in
-  let slots_map =
-    List.fold_left
-      (fun acc ((consensus_pk, weight) : Consensus_key.pk * Int64.t) ->
+  let*? slots_map, _ =
+    let open Result_syntax in
+    List.fold_left_e
+      (fun (acc, i) ((consensus_key, weight) : Consensus_key.pk * Int64.t) ->
         match
-          Signature.Public_key_hash.Map.find consensus_pk.delegate delegates_map
+          Signature.Public_key_hash.Map.find
+            consensus_key.delegate
+            delegates_map
         with
-        | None -> acc
+        | None ->
+            if all_bakers_attest_enabled then
+              let* succ_i = Slot.succ i in
+              return
+                ( Slot.Map.add
+                    i
+                    {
+                      Consensus_key.consensus_key;
+                      attestation_power = {slots = 0; stake = weight};
+                      dal_power = 0;
+                    }
+                    acc,
+                  succ_i )
+            else return (acc, i)
         | Some slot -> (
             match Slot.Map.find slot slots_map with
-            | None -> acc (* Impossible by construction *)
+            | None -> (acc, i) (* Impossible by construction *)
             | Some v ->
-                Slot.Map.add
-                  slot
+                let v =
                   {
                     v with
                     attestation_power =
                       {v.attestation_power with stake = weight};
                   }
-                  acc))
-      Slot.Map.empty
+                in
+                if all_bakers_attest_enabled then
+                  let* succ_i = Slot.succ i in
+                  return (Slot.Map.add i v acc, succ_i)
+                else return (Slot.Map.add slot v acc, i)))
+      (Slot.Map.empty, Slot.zero)
       stake_info_list
   in
   return (ctxt, slots_map)

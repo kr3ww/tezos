@@ -150,7 +150,7 @@ let check_has_no_slots ~loc baker_name =
               Test.fail
                 ~__LOC__
                 "%s: delegate '%s'(%a) expected to have no attestation power, \
-                 has %i slots."
+                 has %Li slots."
                 loc
                 baker_name
                 Signature.Public_key_hash.pp

@@ -38,8 +38,17 @@ let get ctxt ~(kind : Misbehaviour_repr.kind) ~(level : Level_repr.t)
   match kind with
   | Double_baking -> return (ctxt, for_double_baking ctxt)
   | Double_attesting | Double_preattesting ->
-      let* ctxt, rights = Delegate_sampler.attesting_rights_count ctxt level in
-      return (ctxt, for_double_attestation ctxt rights denounced)
+      let all_bakers_attest_enabled =
+        Delegate_sampler.check_all_bakers_attest_at_level ctxt level
+      in
+      if all_bakers_attest_enabled then
+        assert false (* Fixed in another commit *)
+      else
+        (* Note: this is the only existing call to attesting_rights_count *)
+        let* ctxt, rights =
+          Delegate_sampler.attesting_rights_count ctxt level
+        in
+        return (ctxt, for_double_attestation ctxt rights denounced)
 
 module Internal_for_tests = struct
   let for_double_attestation = for_double_attestation

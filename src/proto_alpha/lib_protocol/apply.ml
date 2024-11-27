@@ -2340,7 +2340,7 @@ let record_preattestation ctxt (mode : mode) (content : consensus_content) :
          to finalize anyway in this mode. *)
       let* ctxt, consensus_key =
         let level = Level.from_raw ctxt content.level in
-        Stake_distribution.slot_owner ctxt level content.slot
+        Stake_distribution.attestation_owner ctxt level content.slot
       in
       return
         ( ctxt,
@@ -2395,7 +2395,7 @@ let record_attestation ctxt (mode : mode) (consensus : consensus_content)
          to finalize anyway in this mode. *)
       let* ctxt, consensus_key =
         let level = Level.from_raw ctxt consensus.level in
-        Stake_distribution.slot_owner ctxt level consensus.slot
+        Stake_distribution.attestation_owner ctxt level consensus.slot
       in
       return
         ( ctxt,
@@ -2581,7 +2581,9 @@ let punish_double_consensus_operation (type kind) ctxt ~operation_hash
         Misbehaviour.{level; round; kind = Double_attesting}
   in
   let level = Level.from_raw ctxt misbehaviour.level in
-  let* ctxt, {delegate; _} = Stake_distribution.slot_owner ctxt level slot in
+  let* ctxt, {delegate; _} =
+    Stake_distribution.attestation_owner ctxt level slot
+  in
   let* ctxt, contents_result =
     punish_double_signing
       ctxt
@@ -2694,7 +2696,7 @@ let apply_contents_list (type kind) ctxt chain_id (mode : mode)
       in
       let level = Level.from_raw ctxt level in
       let* ctxt, consensus_pk =
-        Stake_distribution.slot_owner ctxt level consensus_slot
+        Stake_distribution.attestation_owner ctxt level consensus_slot
       in
       let delegate = consensus_pk.delegate in
       let*! ctxt, _already_denounced =
@@ -3235,7 +3237,7 @@ let finalize_application ctxt block_data_contents ~round ~predecessor_hash
     if Round.(round = zero) then Consecutive_round_zero.incr ctxt
     else Consecutive_round_zero.reset ctxt
   in
-  (* end of level  *)
+  (* end of level *)
   let* ctxt =
     match block_data_contents.Block_header.seed_nonce_hash with
     | None -> return ctxt
@@ -3249,11 +3251,10 @@ let finalize_application ctxt block_data_contents ~round ~predecessor_hash
       let all_bakers_attest_enabled =
         Stake_distribution.check_all_bakers_attest_at_level ctxt level
       in
-      let*? rewards_bonus =
+      let* rewards_bonus =
         if all_bakers_attest_enabled then
-          error Validate_errors.Consensus.All_bakers_attest_not_implemented
-          (* TODO ABAAB *)
-        else Baking.bonus_baking_reward ctxt ~attestation_power
+          Baking.bonus_baking_reward_precise ctxt ~attestation_weight
+        else Lwt.return @@ Baking.bonus_baking_reward ctxt ~attestation_power
       in
       return (ctxt, Some rewards_bonus)
     else return (ctxt, None)

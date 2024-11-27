@@ -37,6 +37,7 @@ val expected_slots_for_given_active_stake :
   Raw_context.t ->
   total_active_stake_weight:int64 ->
   active_stake_weight:int64 ->
+  blocks_per_cycle:int ->
   int
 
 (** Computes the number of DAL shards that a delegate is expected to be
