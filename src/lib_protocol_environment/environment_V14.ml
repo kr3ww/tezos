@@ -139,6 +139,7 @@ module type T = sig
         Tezos_crypto.Hashed.Smart_rollup_inbox_hash.t
        and type Smart_rollup.Merkelized_payload_hashes_hash.t =
         Tezos_crypto.Hashed.Smart_rollup_merkelized_payload_hashes_hash.t
+       and type Riscv.hash = Tezos_crypto.Hashed.Smart_rollup_state_hash.t
 
   type error += Ecoproto_error of Error_monad.error
 
@@ -1606,5 +1607,52 @@ struct
 
     module Merkelized_payload_hashes_hash =
       Tezos_crypto.Hashed.Smart_rollup_merkelized_payload_hashes_hash
+  end
+
+  (* TODO: RV-319 Implement by actually using types & functions exposed by octez_riscv_pvm *)
+  (* Some functions are implemented/mocked to satisfy the minimal interface
+     needed to pass existing riscv tests *)
+  module Riscv = struct
+    type state = unit
+
+    type proof = unit
+
+    type output = unit
+
+    type output_proof = unit
+
+    type hash = Smart_rollup.State_hash.t
+
+    type input = unit
+
+    type input_request = unit
+
+    let state_hash _state = assert false
+
+    let empty_state () = assert false
+
+    let proof_start_state _proof = assert false
+
+    let proof_stop_state _proof = assert false
+
+    let proof_to_bytes _proof = assert false
+
+    let bytes_to_proof _bytes = assert false
+
+    let install_boot_sector _state _boot_sector = assert false
+
+    let verify_proof _input _proof = assert false
+
+    let output_of_output_proof _output_proof = assert false
+
+    let state_of_output_proof _output_proof = assert false
+
+    let verify_output_proof _output_proof = assert false
+
+    let output_proof_to_bytes _output_proof = assert false
+
+    let bytes_to_output_proof _bytes = assert false
+
+    let get_current_level _state = assert false
   end
 end
