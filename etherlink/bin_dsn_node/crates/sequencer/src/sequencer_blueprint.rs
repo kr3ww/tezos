@@ -48,6 +48,7 @@ impl SequencerBlueprint {
                             .into_iter()
                             .map(|bp| bp.decryption_key_shares[i].clone())
                             .collect();
+
                         let tx_dsh: Vec<DSH> = dsh_list.iter().map(|d| d[i]).take(4).collect();
 
                         // Should not fail with enough key shares

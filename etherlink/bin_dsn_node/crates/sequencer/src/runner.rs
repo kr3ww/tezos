@@ -16,6 +16,7 @@ use dsn_core::{
 };
 use dsn_types::attested_blueprint::AttestedBlueprint;
 use dsn_types::topic::HasTopic;
+use ethers::types::H160;
 use ethers::utils::hex;
 use group::prime::PrimeCurveAffine;
 use sha3::{Digest, Keccak256};
@@ -75,8 +76,6 @@ pub async fn verify_attested_blueprint(
     let digest: [u8; 32] = Keccak256::digest(signed_content).into();
     let public_key_result = attested_blueprint.signature.recover_pubkey(&digest);
     if let Ok(_public_key) = public_key_result {
-        // if let Some(public_keyshare) = keyholder_keyshare_map.get(&public_key_to_h160(&public_key))
-        // {
         let mut dsh_list: Vec<DSH> = vec![];
         for i in 0..attested_blueprint.decryption_key_shares.len() {
             let decryption_share = &attested_blueprint.decryption_key_shares[i];
@@ -84,21 +83,27 @@ pub async fn verify_attested_blueprint(
                 EthereumTransactionCommon::try_from(proposal.transactions[i].0.as_slice())
             {
                 if let Ok(encrypted_payload) = EncryptedPayload::from_rlp_bytes(&transaction.data) {
+                    println!("Encrypted payload decoded");
                     if let Ok(ciphertext) = encrypted_payload.ciphertext.verify_decode() {
+                        println!("Ciphertex payload decoded");
                         if let Ok(dsh) =
                             decryption_share.verify_decode(&ciphertext, &public_keyshare)
                         {
                             dsh_list.push(dsh);
                         } else {
+                            println!("Verify decode failed");
                             return vec![];
                         }
                     } else {
+                        println!("Ciphertext decode failed");
                         return vec![];
                     }
                 } else {
+                    println!("Encrypted payload decode failed");
                     return vec![];
                 }
             } else {
+                println!("Eth transaction decode failed");
                 return vec![];
             }
         }
@@ -142,10 +147,16 @@ impl SequencerRunner {
 
                     let now = Instant::now();
                     let time_for_crypto  = Arc::new(Mutex::new(Duration::from_millis(0)));
-                    let output_proposal:Proposal = if proposal.current_blueprint_number == 1 || proposal.transactions.is_empty() {
+                    let output_proposal:Proposal = if proposal.current_blueprint_number == 1 || proposal.transactions.is_empty()
+                    {
                         proposal
                     }
 
+                    // Tempoary fix. Should not be here
+                    else if  EthereumTransactionCommon::try_from(proposal.transactions.get(0).unwrap().0.as_slice()).unwrap().to.unwrap() != H160::from_low_u64_le(42) {
+                        println!("Unencrypted Transaction ?????");
+                        proposal
+                    }
 
                     else {
 
@@ -155,7 +166,8 @@ impl SequencerRunner {
 
                         let dshs :Vec<Vec<DSH>> = attested_blueprint_dsh_list.iter().map(|e| e.clone().1).collect();
 
-                        println!("len DSHs {}", dshs.len());
+                        println!("DSHs {:?}", dshs);
+                        println!("Decryption_shares: {:?}", attested_blueprint);
                         let sequencer_blueprint = SequencerBlueprint::new(&proposal, attested_blueprint, dshs).unwrap();
 
                          sequencer_blueprint.get_output_proposal(&proposal)
@@ -250,7 +262,7 @@ impl SequencerRunner {
 
             let mut attested_blueprints: Vec<(AttestedBlueprint, Vec<(u8, G1Affine)>)> = Vec::new();
 
-            while attested_blueprints.len() <= 5 {
+            while attested_blueprints.len() < 7 {
                 match peer.recv::<AttestedBlueprint>().await {
                     Ok((peer_id, attested_blueprint)) => {
                         println!("Receive attested blueprint");

@@ -70,12 +70,14 @@ impl DecryptionShare {
         ciphertext: &UHW,
         public_key_share: &PublicKeyShare,
     ) -> Result<DSH, ThresholdEncryptionError> {
+        println!("verify_decode {:?} {:?}", ciphertext, public_key_share);
         let dsh: G1Affine = match G1Affine::from_compressed(&self.share).into() {
             Some(g1) => g1,
             None => {
+                println!("failed to decompress decryption share");
                 return Err(ThresholdEncryptionError::DecryptionShareInvalid(
                     "failed to decompress decryption share",
-                ))
+                ));
             }
         };
 
@@ -85,6 +87,7 @@ impl DecryptionShare {
         let res = Bls12::multi_miller_loop(&[(pk_inv, &w.into()), (&dsh, &h.into())])
             .final_exponentiation();
         if res != Gt::identity() {
+            println!("product of pairings is not 1");
             return Err(ThresholdEncryptionError::DecryptionShareInvalid(
                 "product of pairings is not 1",
             ));

@@ -34,6 +34,8 @@ fn _assert_all_elements_distinct<T: Eq + std::hash::Hash>(vec: &Vec<T>) {
 
 const MAX_BATCH_SIZE: usize = 100;
 
+const BUNDLE_TX_TARGET: u64 = 42;
+
 // let (pending_tx, pending_rx) = mpsc::unbounded_channel();
 
 //#[derive(Clone)]
@@ -221,7 +223,7 @@ impl BundlerClient {
 
         let tx = TransactionRequest::new()
             .chain_id(1337) // (Ethereum local test network id 0x1337) TODO make chain id configurable in CLI
-            .to(self.address) // TODO not sure what to set
+            .to(H160::from_low_u64_le(BUNDLE_TX_TARGET)) // TODO not sure what to set
             .from(self.address)
             .data(encoded)
             .gas_price(1_000_000_000u64) // Set the gas price in wei (1 Gwei)
@@ -263,7 +265,7 @@ impl BundlerClient {
 
         let tx = TransactionRequest::new()
             .chain_id(1337) // (Ethereum local test network id 0x1337) TODO make chain id configurable in CLI
-            .to(self.address) // TODO not sure what to set
+            .to(H160::from_low_u64_le(BUNDLE_TX_TARGET)) // TODO not sure what to set
             .from(self.address)
             .data(encoded)
             .gas_price(1_000_000_000u64) // Set the gas price in wei (1 Gwei)
