@@ -29,3 +29,5 @@ container_scanning:
     SECURE_LOG_LEVEL: "debug"
     CS_DOCKERFILE_PATH: "build.Dockerfile"
     GIT_STRATEGY: fetch
+  after_script:
+  - trivy --version
