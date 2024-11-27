@@ -366,7 +366,7 @@ impl NetworkClient for GRPCPeer {
         .await?; // TODO connection pool
 
         let request = Request::new(pub_sub::Request {
-            peer: *peer as i32,
+            peer: self.id as i32,
             payload: message,
             topic: topic.0.into(),
         });
