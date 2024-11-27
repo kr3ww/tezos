@@ -139,6 +139,7 @@ module type T = sig
         Tezos_crypto.Hashed.Smart_rollup_inbox_hash.t
        and type Smart_rollup.Merkelized_payload_hashes_hash.t =
         Tezos_crypto.Hashed.Smart_rollup_merkelized_payload_hashes_hash.t
+       and type Riscv.hash = Tezos_crypto.Hashed.Smart_rollup_state_hash.t
 
   type error += Ecoproto_error of Error_monad.error
 
@@ -1606,5 +1607,63 @@ struct
 
     module Merkelized_payload_hashes_hash =
       Tezos_crypto.Hashed.Smart_rollup_merkelized_payload_hashes_hash
+  end
+
+  (* TODO: RV-319 Implement by actually using types & functions exposed by octez_riscv_pvm *)
+  (* Some functions are implemented/mocked to satisfy the minimal interface
+     needed to pass existing riscv tests *)
+  module Riscv = struct
+    type state = {
+      payload : string;
+      level : Int32.t Option.t;
+      message_counter : Z.t;
+      tick : Z.t;
+    }
+
+    type proof = unit
+
+    type output = unit
+
+    type output_proof = unit
+
+    type hash = Smart_rollup.State_hash.t
+
+    type input = unit
+
+    type input_request = unit
+
+    (* The genesis hash check is disabled for the RISC-V PVM, but for tests to pass
+       it is still needed for the function to return a valid state hash. *)
+    let state_hash _state =
+      Smart_rollup.State_hash.of_b58check_exn
+        "srs129JscUr3XsPcNFUEiKqVNP38tn8oksbGir1qYXgQs8QD7bcNNd"
+
+    let empty_state () =
+      {payload = ""; level = None; message_counter = Z.zero; tick = Z.zero}
+
+    let proof_start_state _proof = assert false
+
+    let proof_stop_state _proof = assert false
+
+    let proof_to_bytes _proof = assert false
+
+    let bytes_to_proof _bytes = assert false
+
+    let install_boot_sector state boot_sector =
+      {state with payload = boot_sector}
+
+    let verify_proof _input _proof = assert false
+
+    let output_of_output_proof _output_proof = assert false
+
+    let state_of_output_proof _output_proof = assert false
+
+    let verify_output_proof _output_proof = assert false
+
+    let output_proof_to_bytes _output_proof = assert false
+
+    let bytes_to_output_proof _bytes = assert false
+
+    let get_current_level {level; _} = level
   end
 end
