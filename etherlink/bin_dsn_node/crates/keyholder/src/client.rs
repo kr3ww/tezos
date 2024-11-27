@@ -63,6 +63,7 @@ pub async fn provide_decryption_share(
                 println!("not to bundler");
                 return None;
             }*/
+
             if transaction.data.is_empty() {
                 println!("empty tx data for tx {:?}", transaction);
             }
@@ -127,7 +128,7 @@ pub async fn generate_grpc_peer(index: usize) -> GRPCPeer {
     let grpc_peer: GRPCPeer = GRPCPeer::new(index as u8, socket_addr, handler, &peers)
         .await
         .unwrap();
-    let grpc_peer = grpc_peer.subscribe(&Proposal::topic(), 1).await.unwrap();
+    let grpc_peer = grpc_peer.subscribe(&Proposal::topic(), 100).await.unwrap();
     grpc_peer
 }
 
@@ -143,10 +144,15 @@ pub async fn start_grpc_peer_event_loop(mut grpc_peer: GRPCPeer, index: usize) {
 
     loop {
         println!("waiting for recv");
-        let (_peer, proposal): (u8, Proposal) = grpc_peer.recv().await.unwrap();
-        println!("Recv {:?}!", proposal);
-        let decryption_share: AttestedBlueprint =
-            provide_decryption_share(&proposal, &secret_key_share, &SecretKey::default()).await;
-        let _ = grpc_peer.send(&7, &decryption_share).await;
+        let message = grpc_peer.recv().await;
+        println!("Receives {:?}", message);
+        if let Ok((_peer, proposal)) = message {
+            // println!("Recv {:?}!", proposal);
+            let decryption_share: AttestedBlueprint =
+                provide_decryption_share(&proposal, &secret_key_share, &SecretKey::default()).await;
+
+            println!("Returning decryption share {:?}", decryption_share);
+            let _ = grpc_peer.send(&7, &decryption_share).await;
+        }
     }
 }
