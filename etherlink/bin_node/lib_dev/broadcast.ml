@@ -14,20 +14,28 @@ let notify_blueprint = Lwt_watcher.notify blueprint_watcher
 
 let create_blueprint_stream () = Lwt_watcher.create_stream blueprint_watcher
 
-type message = Blueprint of Blueprint_types.with_events
+type message = Blueprint of Blueprint_types.with_events | Nope
 
 let message_encoding =
   let open Data_encoding in
   let bp_tag = 0 and bp_encoding = Blueprint_types.with_events_encoding in
   matching
-    (function Blueprint bp -> matched bp_tag bp_encoding bp)
+    (function
+      | Blueprint bp -> matched bp_tag bp_encoding bp
+      | Nope -> matched 1 Data_encoding.z Z.zero)
     [
       case
         ~title:"Blueprint"
         (Tag bp_tag)
         bp_encoding
-        (function Blueprint bp -> Some bp)
+        (function Blueprint bp -> Some bp | _ -> None)
         (fun bp -> Blueprint bp);
+      case
+        ~title:"Nope"
+        (Tag 1)
+        Data_encoding.z
+        (function Nope -> Some Z.zero | _ -> None)
+        (fun _ -> Nope);
     ]
 
 (** Stream on which all messages are broadcasted *)
@@ -39,3 +47,4 @@ let notify = function
   | Blueprint b ->
       let () = notify_blueprint b in
       Lwt_watcher.notify message_watcher (Blueprint b)
+  | _ -> ()

@@ -5,19 +5,19 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-(** [create_blueprint_stream ()] returns a new stream that can be used to be 
-    notified when a new blueprint is being successfully applied on top of the 
+(** [create_blueprint_stream ()] returns a new stream that can be used to be
+    notified when a new blueprint is being successfully applied on top of the
     local state. *)
 val create_blueprint_stream :
   unit -> Blueprint_types.with_events Lwt_stream.t * Lwt_watcher.stopper
 
 (** Type of messages that are broadcasted to all evm nodes. *)
-type message = Blueprint of Blueprint_types.with_events
+type message = Blueprint of Blueprint_types.with_events | Nope
 
 val message_encoding : message Data_encoding.t
 
-(** [create_broadcast_stream ()] returns a new stream that can be used to be 
-    notified of all messages, including a new blueprint being successfully 
+(** [create_broadcast_stream ()] returns a new stream that can be used to be
+    notified of all messages, including a new blueprint being successfully
     applied on top of the local state. *)
 val create_broadcast_stream : unit -> message Lwt_stream.t * Lwt_watcher.stopper
 
