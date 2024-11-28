@@ -23,6 +23,7 @@ RUN apt-get update && apt-get install -y \
     emacs \
     # wget can be used to import snapshots
     wget \
+    netdata \
     # Necessary certificates for mirages dependencies
     ca-certificates \
     # jq is useful for pretty-printing json
