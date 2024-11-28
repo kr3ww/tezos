@@ -27,7 +27,17 @@ pub enum Commands {
         #[arg(short = 'S', long, value_name = "INSTALLER_SETUP_CONFIG")]
         setup_file: Option<OsString>,
 
+        #[arg(short, long, value_name = "SPLIT")]
+        split: bool,
+
         #[arg(short, long, value_name = "DISPLAY_ROOT_HASH")]
         display_root_hash: bool,
+    },
+
+    ConcatWasmConfig {
+        #[arg(short, long, value_name = "INSTALLER_OUTPUT_FILE")]
+        output: OsString,
+
+        args: Vec<OsString>,
     },
 }

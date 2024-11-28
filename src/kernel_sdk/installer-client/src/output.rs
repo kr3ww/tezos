@@ -21,3 +21,26 @@ pub fn save_kernel(kernel_path: &Path, kernel: &[u8]) -> std::io::Result<()> {
     let kernel = hex::encode(kernel);
     write(kernel_path, kernel)
 }
+
+pub fn save_splitted(
+    path: &Path,
+    boot_sector: &[u8],
+    config: &[u8],
+) -> std::io::Result<()> {
+    let installer = hex::encode(boot_sector);
+    write(path.join("installer.hex"), installer)?;
+    let config = hex::encode(config);
+    write(path.join("config.hex"), config)
+}
+
+pub fn save_multiple_wasm_config(
+    path: &Path,
+    installer: &[u8],
+    configs: Vec<String>,
+) -> std::io::Result<()> {
+    let installer = hex::encode(installer);
+    let mut configs = configs;
+    configs.insert(0, installer);
+    let result = configs.join("/");
+    write(path, result)
+}

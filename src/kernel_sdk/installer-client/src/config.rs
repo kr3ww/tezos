@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+use std::string::FromUtf8Error;
 use std::{ffi::OsString, path::Path};
 
 use std::fs::File;
@@ -21,6 +22,8 @@ pub enum ConfigurationError {
     ParseError(serde_yaml::Error),
     #[error("Unable to convert config to a valid program: {0}.")]
     YamlConfigInvalid(#[from] ConfigConversionError),
+    #[error("Unable to convert a hex config to a string: {0}.")]
+    UnableToReadHexConfig(FromUtf8Error),
 }
 
 // Path that we write the kernel to, before upgrading.
