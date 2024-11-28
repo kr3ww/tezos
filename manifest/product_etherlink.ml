@@ -103,7 +103,10 @@ let evm_node_rust_deps =
               [S "source_tree"; S "../../src/rust_deps/wasmer-3.3.0"];
               [S "source_tree"; S "src"];
             ];
-            [S "action"; [S "no-infer"; [S "bash"; S "./build.sh"]]];
+            [
+              S "action";
+              [S "no-infer"; [S "run"; S "./build.sh"; S "%{profile}"]];
+            ];
           ];
         ]
 
