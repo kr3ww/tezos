@@ -106,9 +106,9 @@ echo "opam version: ${opam_version:-}"
   --push
 
 echo "CI_CREATE_CI_IMAGES: AFTER CREATE_CI_IMAGES"
-echo "cargo version: ${cargo_version}"
-echo "rust version: ${rust_version}"
-echo "opam version: ${opam_version}"
+echo "cargo version: ${cargo_version:-}"
+echo "rust version: ${rust_version:-}"
+echo "opam version: ${opam_version:-}"
 
 ./images/ci/scripts/check_versions.sh \
   "${image_base}" "${image_tag_suffix}" "${arch}"

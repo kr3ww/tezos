@@ -47,10 +47,10 @@ export dal_srs_g2_sha=97d76e266e657cc3c859c3359c717136f55cfe4c0256ea418f907406cb
 export alpine_version='3.20'
 
 # Installed via apk rust
-export rust_version='1.77.2'
+export rust_version='1.78.0'
 
 # Installed via apk cargo
-export cargo_version='1.77.2'
+export cargo_version='1.78.0'
 
 # Installed via apk opam
 export opam_version='2.3.0'
