@@ -62,3 +62,9 @@ build documentation.
     of `tezos/tezos`. However, they serve no use and are not present
     in the images that build on top of it
     (`build` etc).
+
+
+## Updates
+
+- cf `VERSION` for version number
+- Last update: 2024-11-29
