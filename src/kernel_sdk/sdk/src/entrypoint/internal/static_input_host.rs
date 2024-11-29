@@ -15,6 +15,7 @@ use crate::storage::path::Path;
 use crate::types::RollupDalParameters;
 use crate::types::{Message, RollupMetadata};
 use crate::utils::inbox::{file::InboxFile, Inbox, InboxBuilder};
+use tezos_smart_rollup_host::RevealError;
 
 /// Wrapper struct for creating a [`Runtime`] with a static inbox.
 pub struct StaticInbox {
@@ -160,7 +161,7 @@ impl<'runtime, R: Runtime> Runtime for StaticInputHost<'runtime, R> {
         &self,
         hash: &[u8; PREIMAGE_HASH_SIZE],
         destination: &mut [u8],
-    ) -> Result<usize, RuntimeError> {
+    ) -> Result<usize, RevealError> {
         self.host.reveal_preimage(hash, destination)
     }
 

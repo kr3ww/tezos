@@ -27,9 +27,11 @@ use tezos_data_encoding::encoding::HasEncoding;
 use tezos_data_encoding::nom::NomReader;
 use tezos_data_encoding::types::Zarith;
 use tezos_smart_rollup_core::PREIMAGE_HASH_SIZE;
-use tezos_smart_rollup_host::path::Path;
-use tezos_smart_rollup_host::runtime::Runtime;
-use tezos_smart_rollup_host::runtime::RuntimeError;
+use tezos_smart_rollup_host::{
+    path::Path,
+    runtime::{Runtime, RuntimeError},
+    RevealError,
+};
 use thiserror::Error;
 
 /// Errors that can be obtained when handling a certificate.
@@ -56,7 +58,7 @@ pub enum CertificateError {
     StorageError(String, RuntimeError),
     /// Error occurred revealing page of content
     #[error("Could not reveal content of {0:?}:{1}")]
-    RevealError(PreimageHash, RuntimeError),
+    PageRevealError(PreimageHash, RevealError),
     /// Revealed page has invalid encoding
     #[error("Revealed page is invalid: {0:?}")]
     PageError(SlicePageError),
@@ -238,7 +240,7 @@ fn fetch_page<'a>(
     buffer: &'a mut [u8],
 ) -> Result<(SlicePage<'a>, &'a mut [u8]), CertificateError> {
     super::fetch_page_raw(host, hash, buffer)
-        .map_err(|err| CertificateError::RevealError(hash.into(), err))
+        .map_err(|err| CertificateError::PageRevealError(hash.into(), err))
         .and_then(|(page, buffer)| Ok((SlicePage::try_from(page)?, buffer)))
 }
 

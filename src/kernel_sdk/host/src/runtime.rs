@@ -23,7 +23,8 @@ use crate::path::{Path, RefPath};
 #[cfg(not(feature = "alloc"))]
 use crate::path::{Path, RefPath};
 use crate::DAL_PARAMETERS_SIZE;
-use crate::{Error, RevealError, METADATA_SIZE};
+use crate::{Error, METADATA_SIZE};
+pub use crate::RevealError;
 #[cfg(feature = "alloc")]
 use tezos_smart_rollup_core::smart_rollup_core::ReadInputMessageInfo;
 
@@ -191,7 +192,7 @@ pub trait Runtime {
         &self,
         hash: &[u8; PREIMAGE_HASH_SIZE],
         destination: &mut [u8],
-    ) -> Result<usize, RuntimeError>;
+    ) -> Result<usize, RevealError>;
 
     /// Returns [RollupMetadata]
     fn reveal_metadata(&self) -> RollupMetadata;
@@ -566,7 +567,7 @@ where
         &self,
         hash: &[u8; PREIMAGE_HASH_SIZE],
         buffer: &mut [u8],
-    ) -> Result<usize, RuntimeError> {
+    ) -> Result<usize, RevealError> {
         let res = unsafe {
             SmartRollupCore::reveal_preimage(
                 self,
@@ -576,10 +577,7 @@ where
                 buffer.len(),
             )
         };
-        match RevealError::wrap(res) {
-            Ok(size) => Ok(size),
-            Err(e) => Err(RuntimeError::RevealErr(e)),
-        }
+        RevealError::wrap(res)
     }
 
     fn reveal_metadata(&self) -> RollupMetadata {
