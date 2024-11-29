@@ -10,10 +10,7 @@ use std::{collections::HashMap, ops::Mul};
 use blstrs::{G1Affine, G2Affine};
 use dsn_core::network::http2_grpc::create_fn_instance;
 use dsn_core::network::NetworkClient;
-use dsn_core::{
-    network::http2_grpc::GRPCPeer,
-    types::{Preblock, Proposal},
-};
+use dsn_core::{network::http2_grpc::GRPCPeer, types::Proposal};
 use dsn_types::attested_blueprint::AttestedBlueprint;
 use dsn_types::topic::HasTopic;
 use ethers::types::H160;
@@ -32,9 +29,8 @@ use tokio::{
 use tonic::transport::Endpoint;
 use tracing::{error, info, warn};
 
-use crate::{
-    config::SequencerConfig, error::SequencerError, sequencer_blueprint::SequencerBlueprint,
-};
+use crate::sequencer_blueprint::Preblock;
+use crate::{config::SequencerConfig, error::SequencerError};
 
 use tokio::time::Duration;
 
@@ -147,18 +143,20 @@ impl SequencerRunner {
 
                     let now = Instant::now();
                     let time_for_crypto  = Arc::new(Mutex::new(Duration::from_millis(0)));
-                    let output_proposal:Proposal = if proposal.current_blueprint_number == 1 || proposal.transactions.is_empty()
-                    {
-                        proposal
-                    }
+                    // let output_proposal:Proposal = if proposal.current_blueprint_number == 1 || proposal.transactions.is_empty()
+                    // {
+                    //     proposal
+                    // }
 
-                    // Tempoary fix. Should not be here
-                    else if  EthereumTransactionCommon::try_from(proposal.transactions.get(0).unwrap().0.as_slice()).unwrap().to.unwrap() != H160::from_low_u64_le(42) {
-                        println!("Unencrypted Transaction ?????");
-                        proposal
-                    }
+                    // // Tempoary fix. Should not be here
+                    // else if  EthereumTransactionCommon::try_from(proposal.transactions.get(0).unwrap().0.as_slice()).unwrap().to.unwrap() != H160::from_low_u64_le(42) {
+                    //     println!("Unencrypted Transaction ?????");
+                    //     proposal
+                    // }
 
-                    else {
+                    // else {
+
+                    let output_proposal:Preblock = {
 
                     let attested_blueprint_dsh_list = self.get_decryption_share(&proposal).await;
 
@@ -168,9 +166,10 @@ impl SequencerRunner {
 
                         println!("DSHs {:?}", dshs);
                         println!("Decryption_shares: {:?}", attested_blueprint);
-                        let sequencer_blueprint = SequencerBlueprint::new(&proposal, attested_blueprint, dshs).unwrap();
+                        let preblock = Preblock::new(&proposal, attested_blueprint, dshs).unwrap();
 
-                         sequencer_blueprint.get_output_proposal(&proposal)
+                        //  sequencer_blueprint.get_output_proposal(&proposal)
+                        preblock
 
                 };
                 let time_elapsed = Instant::now() - now;
@@ -185,7 +184,7 @@ impl SequencerRunner {
 
                 println!("Time elapsed in run_inner: {:?}", time_elapsed);
 
-                if self.tx_blueprints.send(Preblock(output_proposal)).is_err() {
+                if self.tx_blueprints.send(output_proposal).is_err() {
                     warn!("Cannot broadcast blueprint: is the sequencer shutting down?")
                 };
 
