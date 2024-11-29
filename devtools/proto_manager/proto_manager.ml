@@ -745,10 +745,9 @@ let test_registration =
                   compile
                     (seq
                        [
-                         str
-                           (Format.asprintf
-                              "[%s]"
-                              (State.Source.get_constructor state));
+                         Utils.str_of_fmt
+                           "[%s]"
+                           (State.Source.get_constructor state);
                        ]))
               in
               let by =
@@ -803,11 +802,10 @@ let scoru_wasm =
                 Re.(
                   compile
                     (group
-                       (str
-                          (Format.asprintf
-                             {|Proto_%s -> "Proto_%s"|}
-                             (State.Source.get_name state)
-                             (State.Source.get_name state)))))
+                       (Utils.str_of_fmt
+                          {|Proto_%s -> "Proto_%s"|}
+                          (State.Source.get_name state)
+                          (State.Source.get_name state))))
               in
               let value =
                 Format.asprintf
@@ -838,10 +836,9 @@ let scoru_wasm =
                               [
                                 str "V"; rep notnl; str ", V"; rep notnl; str ",";
                               ]);
-                         str
-                           (Format.asprintf
-                              " Proto_%s);"
-                              (State.Source.get_name state));
+                         Utils.str_of_fmt
+                           " Proto_%s);"
+                           (State.Source.get_name state);
                        ]))
               in
               let f gp =
@@ -908,10 +905,9 @@ let scoru_wasm =
                     (group
                        (seq
                           [
-                            str
-                              (Format.asprintf
-                                 "let proto_%s_name = "
-                                 (State.Source.get_name state));
+                            Utils.str_of_fmt
+                              "let proto_%s_name = "
+                              (State.Source.get_name state);
                             rep notnl;
                           ])))
               in
@@ -937,11 +933,10 @@ let scoru_wasm =
                 Re.(
                   compile
                     (group
-                       (str
-                          (Format.asprintf
-                             "| payload when String.equal payload \
-                              Constants.proto_%s_name ->"
-                             (State.Source.get_name state)))))
+                       (Utils.str_of_fmt
+                          "| payload when String.equal payload \
+                           Constants.proto_%s_name ->"
+                          (State.Source.get_name state))))
               in
               let value =
                 Format.asprintf
@@ -966,11 +961,10 @@ let scoru_wasm =
                 Re.(
                   compile
                     (group
-                       (str
-                          (Format.asprintf
-                             "Data_encoding.(Binary.to_string_exn string \
-                              Constants.proto_%s_name)"
-                             (State.Source.get_name state)))))
+                       (Utils.str_of_fmt
+                          "Data_encoding.(Binary.to_string_exn string \
+                           Constants.proto_%s_name)"
+                          (State.Source.get_name state))))
               in
               let value =
                 Format.asprintf
@@ -997,10 +991,9 @@ let scoru_wasm =
                   compile
                     (seq
                        [
-                         str
-                           (Format.asprintf
-                              "Proto_%s -> "
-                              (State.Source.get_name state));
+                         Utils.str_of_fmt
+                           "Proto_%s -> "
+                           (State.Source.get_name state);
                          group (seq [str "V"; rep notnl]);
                        ]))
               in
@@ -1059,22 +1052,19 @@ let test_sc_rollup =
                        [
                          group
                            ~name:"proto"
-                           (str
-                              (Format.asprintf
-                                 "Proto_%s"
-                                 (State.Source.get_name state)));
+                           (Utils.str_of_fmt
+                              "Proto_%s"
+                              (State.Source.get_name state));
                          group
                            ~name:"migration"
-                           (str
-                              (Format.asprintf
-                                 "(Protocol_migration %s)"
-                                 (State.Source.get_constructor state)));
+                           (Utils.str_of_fmt
+                              "(Protocol_migration %s)"
+                              (State.Source.get_constructor state));
                          group
                            ~name:"name"
-                           (str
-                              (Format.asprintf
-                                 "Tezos_scoru_wasm.Constants.proto_%s_name"
-                                 (State.Source.get_name state)));
+                           (Utils.str_of_fmt
+                              "Tezos_scoru_wasm.Constants.proto_%s_name"
+                              (State.Source.get_name state));
                        ]))
               in
               let assoc =
