@@ -33,6 +33,7 @@
 //! hashing schemes to be used.
 
 use host::runtime::{Runtime, RuntimeError};
+use tezos_smart_rollup_host::RevealError;
 
 /// Maximum size of dac pages is 4Kb.
 pub const MAX_PAGE_SIZE: usize = 4096;
@@ -324,7 +325,7 @@ pub fn fetch_page_raw<'a, Host: Runtime>(
     host: &Host,
     hash: &[u8; PREIMAGE_HASH_SIZE],
     buffer: &'a mut [u8],
-) -> Result<(&'a [u8], &'a mut [u8]), RuntimeError> {
+) -> Result<(&'a [u8], &'a mut [u8]), RevealError> {
     let size = Runtime::reveal_preimage(host, hash, buffer)?;
     let (page, rest) = buffer.split_at_mut(size);
 

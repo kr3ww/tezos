@@ -199,7 +199,7 @@ pub trait Runtime {
         &self,
         hash: &[u8; PREIMAGE_HASH_SIZE],
         destination: &mut [u8],
-    ) -> Result<usize, RuntimeError>;
+    ) -> Result<usize, RevealError>;
 
     /// Returns [RollupMetadata]
     fn reveal_metadata(&self) -> RollupMetadata;

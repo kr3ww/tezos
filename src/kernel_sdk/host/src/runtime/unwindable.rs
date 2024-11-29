@@ -6,7 +6,7 @@
 
 #![cfg(all(target_arch = "riscv64", target_os = "hermit"))]
 
-use super::{Runtime, RuntimeError, ValueType};
+use super::{Runtime, RuntimeError, RevealError, ValueType};
 #[cfg(feature = "alloc")]
 use crate::input::Message;
 use crate::{dal_parameters::RollupDalParameters, metadata::RollupMetadata, path::Path};
@@ -178,7 +178,7 @@ impl<R: Runtime> Runtime for UnwindableRuntime<R> {
         &self,
         hash: &[u8; PREIMAGE_HASH_SIZE],
         destination: &mut [u8],
-    ) -> Result<usize, RuntimeError> {
+    ) -> Result<usize, RevealError> {
         self.runtime
             .read()
             .unwrap()

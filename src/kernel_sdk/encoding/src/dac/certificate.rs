@@ -238,7 +238,7 @@ fn fetch_page<'a>(
     buffer: &'a mut [u8],
 ) -> Result<(SlicePage<'a>, &'a mut [u8]), CertificateError> {
     super::fetch_page_raw(host, hash, buffer)
-        .map_err(|err| CertificateError::RevealError(hash.into(), err))
+        .map_err(|err| CertificateError::RevealError(hash.into(), RuntimeError::RevealErr(err)))
         .and_then(|(page, buffer)| Ok((SlicePage::try_from(page)?, buffer)))
 }
 
