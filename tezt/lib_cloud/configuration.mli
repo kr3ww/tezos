@@ -10,7 +10,6 @@ type t = private {
   max_run_duration : int option;
   os : string;
   docker_image : Env.docker_image;
-  mount_points : (string * string) list;
   binaries_path : string;
 }
 

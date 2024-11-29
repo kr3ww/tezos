@@ -62,21 +62,28 @@ module Remote = struct
     let* docker_image =
       Env.uri_of_docker_image configuration.Configuration.docker_image
     in
+    let mount_points = Agent.mount_points agent in
+    let mount_points =
+      List.fold_left
+        (fun acc (src, dst) -> "-v" :: Format.asprintf "%s:%s" src dst :: acc)
+        []
+        mount_points
+    in
     let process =
       Agent.host_run_command
         agent
         "docker"
-        [
-          "run";
-          "-d";
-          "--rm";
-          "--name";
-          name;
-          "--privileged";
-          "--network";
-          "host";
-          docker_image;
-        ]
+        ([
+           "run";
+           "-d";
+           "--rm";
+           "--name";
+           name;
+           "--privileged";
+           "--network";
+           "host";
+         ]
+        @ mount_points @ [docker_image])
     in
     let* () = Process.check process in
     unit

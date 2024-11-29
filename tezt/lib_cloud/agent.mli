@@ -94,3 +94,5 @@ val host_run_command : t -> string -> string list -> Process.t
     when issuing for the first time an ssh connection.
  *)
 val docker_run_command : t -> string -> string list -> Process.t
+
+val mount_points : t -> (string * string) list

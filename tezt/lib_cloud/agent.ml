@@ -14,6 +14,7 @@ type t = {
   runner : Runner.t option;
   next_available_port : unit -> int;
   configuration : Configuration.t;
+  mount_points : (string * string) list;
 }
 
 let ssh_id () =
@@ -42,25 +43,15 @@ let configuration_encoding =
   let open Data_encoding in
   let open Configuration in
   conv
-    (fun {
-           machine_type;
-           binaries_path;
-           docker_image;
-           max_run_duration = _;
-           os;
-           mount_points;
-         } -> (machine_type, binaries_path, docker_image, os, mount_points))
-    (fun (machine_type, binaries_path, docker_image, os, _mount_points) ->
+    (fun {machine_type; binaries_path; docker_image; max_run_duration = _; os} ->
+      (machine_type, binaries_path, docker_image, os))
+    (fun (machine_type, binaries_path, docker_image, os) ->
       Configuration.make ~os ~machine_type ~binaries_path ~docker_image ())
-    (obj5
+    (obj4
        (req "machine_type" Data_encoding.string)
        (req "binaries_path" Data_encoding.string)
        (req "docker_image" docker_image_encoding)
-       (req "os" Data_encoding.string)
-       (req
-          "mount_points"
-          (Data_encoding.list
-             (Data_encoding.tup2 Data_encoding.string Data_encoding.string))))
+       (req "os" Data_encoding.string))
 
 let encoding =
   let open Data_encoding in
@@ -73,9 +64,22 @@ let encoding =
            runner = _;
            next_available_port;
            configuration;
+           mount_points;
          } ->
-      (name, vm_name, zone, point, next_available_port (), configuration))
-    (fun (name, vm_name, zone, point, next_available_port, configuration) ->
+      ( name,
+        vm_name,
+        zone,
+        point,
+        next_available_port (),
+        configuration,
+        mount_points ))
+    (fun ( name,
+           vm_name,
+           zone,
+           point,
+           next_available_port,
+           configuration,
+           mount_points ) ->
       let next_available_port =
         let current_port = ref (next_available_port - 1) in
         fun () ->
@@ -90,8 +94,17 @@ let encoding =
             Runner.create ~ssh_user:"root" ~ssh_id ~ssh_port ~address ()
             |> Option.some
       in
-      {name; vm_name; zone; point; runner; next_available_port; configuration})
-    (obj6
+      {
+        name;
+        vm_name;
+        zone;
+        point;
+        runner;
+        next_available_port;
+        configuration;
+        mount_points;
+      })
+    (obj7
        (req "name" Data_encoding.string)
        (req "vm_name" Data_encoding.string)
        (req "zone" (Data_encoding.option Data_encoding.string))
@@ -100,7 +113,11 @@ let encoding =
           (Data_encoding.option
              (Data_encoding.tup2 Data_encoding.string Data_encoding.int31)))
        (req "next_available_port" Data_encoding.int31)
-       (req "configuration" configuration_encoding))
+       (req "configuration" configuration_encoding)
+       (req
+          "mount_points"
+          (Data_encoding.list
+             (Data_encoding.tup2 Data_encoding.string Data_encoding.string))))
 
 let make ?zone ?ssh_id ?point ~configuration ~next_available_port ~name () =
   let ssh_user = "root" in
@@ -112,6 +129,15 @@ let make ?zone ?ssh_id ?point ~configuration ~next_available_port ~name () =
     | Some (address, ssh_port), Some ssh_id ->
         Runner.create ~ssh_user ~ssh_id ~ssh_port ~address () |> Option.some
   in
+  let mount_points =
+    [
+      (* Docker in docker *)
+      ("/var/run/docker.sock", "/var/run/docker.sock");
+      ("/tmp/website", "/tmp/website");
+      ("/tmp/prometheus", "/tmp/prometheus");
+      ("/tmp/grafana", "/tmp/grafana");
+    ]
+  in
   {
     point;
     runner;
@@ -120,6 +146,7 @@ let make ?zone ?ssh_id ?point ~configuration ~next_available_port ~name () =
     next_available_port;
     configuration;
     zone;
+    mount_points;
   }
 
 let name {name; _} = name
@@ -304,3 +331,5 @@ let next_available_port t = t.next_available_port ()
 let runner {runner; _} = runner
 
 let configuration {configuration; _} = configuration
+
+let mount_points {mount_points; _} = mount_points

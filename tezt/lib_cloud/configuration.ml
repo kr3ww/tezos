@@ -10,7 +10,6 @@ type t = {
   max_run_duration : int option;
   os : string;
   docker_image : Env.docker_image;
-  mount_points : (string * string) list;
   binaries_path : string;
 }
 
@@ -32,20 +31,4 @@ let make ?os ?binaries_path ?max_run_duration ?machine_type ?docker_image () =
   let binaries_path =
     Option.value ~default:default_binaries_path binaries_path
   in
-  let mount_points =
-    [
-      (* Docker in docker *)
-      ("/var/run/docker.sock", "/var/run/docker.sock");
-      ("/tmp/website", "/tmp/website");
-      ("/tmp/prometheus", "/tmp/prometheus");
-      ("/tmp/grafana", "/tmp/grafana");
-    ]
-  in
-  {
-    os;
-    machine_type;
-    max_run_duration;
-    mount_points;
-    binaries_path;
-    docker_image;
-  }
+  {os; machine_type; max_run_duration; binaries_path; docker_image}
