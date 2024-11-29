@@ -1,3 +1,8 @@
+FROM netdata/netdata:v2 as netdata
+COPY /usr/libexec/netdata/plugins.d /usr/libexec/netdata/plugins.d
+COPY /var/lib/netdata /var/lib/netdata
+COPY /usr/sbin/netdata /usr/sbin/netdata
+
 # When copying this image, feel free to change to debian:stable if you
 # encounter any dependency issue
 FROM debian:sid AS base
