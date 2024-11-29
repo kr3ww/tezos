@@ -67,15 +67,15 @@ echo "Remove all packages which are not needed by the packages we actually want.
 #   read tezos-indexer databases
 
 case "$(uname -m)" in
-  "x86_64")
-    arch="x86_64"
-    ;;
-  "aarch64")
-    arch="arm64"
-    ;;
-  *)
-    arch="unknown"
-    ;;
+"x86_64")
+  arch="x86_64"
+  ;;
+"aarch64")
+  arch="arm64"
+  ;;
+*)
+  arch="unknown"
+  ;;
 esac
 
 cd opam-repository
