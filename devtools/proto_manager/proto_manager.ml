@@ -1113,8 +1113,47 @@ let update_protocol_tests =
   in
   Command.of_fifo commands
 
+let teztale_archiver =
+  let dir = "teztale" // "bin_teztale_archiver" in
+  let file_source_real state =
+    (dir // State.Source.get_hash ~__LOC__ ~short:() state) ^ "_machine.real.ml"
+  in
+  let file_target_real state =
+    (dir // State.Target.get_hash ~__LOC__ ~short:() state) ^ "_machine.real.ml"
+  in
+  let file_main = dir // "teztale_archiver_main.ml" in
+  let commands =
+    Command.FIFO.empty
+    |> Command.register (Command.Log.blue (fun _ -> "update teztale"))
+    |> Command.register
+         (Command.Shell.create
+            ~__LOC__
+            ~error_msg:"fail to copy source machine.real.ml"
+            (fun state ->
+              Format.asprintf
+                "cp %s %s"
+                (State.make_absolute (file_source_real state) state)
+                (State.make_absolute (file_target_real state) state)))
+    |> Command.register
+         (Command.Git.add ~__LOC__ (fun state ->
+              State.make_absolute (file_target_real state) state))
+    |> Command.register
+         (Command.File.ocamlformat ~__LOC__ (fun state ->
+              List.map
+                (fun file -> State.make_absolute file state)
+                [file_target_real state; file_main]))
+    |> Command.register
+         (Command.Git.commit ~__LOC__ ~if_changes:() (fun _ ->
+              "teztale: update teztale_archiver_main.ml"))
+  in
+  Command.of_fifo
+    ~desc:(fun state ->
+      Log.eprintfln "teztale: update teztale_archiver_main.ml" ;
+      state)
+    commands
+
 let update_source =
-  let commands = Command.FIFO.empty in
+  let commands = Command.FIFO.empty |> Command.register teztale_archiver in
   (* TODO *) Command.of_fifo commands
 
 let update_tezt_tests =
