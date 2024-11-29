@@ -116,6 +116,15 @@ end
 module Git = struct
   let git state cmd = "git -C " ^ State.get_git_dir state ^ " " ^ cmd
 
+  let add ~__LOC__ file =
+    Shell.create
+      ~__LOC__
+      ~error_msg:"Failed to git add"
+      ~desc:(fun state ->
+        Log.printfln "git add %s" (file state) ;
+        state)
+      (fun state -> git state "add " ^ file state)
+
   let check_no_uncommitted_changes ~__LOC__ =
     Shell.create
       ~__LOC__

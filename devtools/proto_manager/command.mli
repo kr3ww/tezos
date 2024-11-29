@@ -98,13 +98,17 @@ module Git : sig
       [state]’s git repository. *)
   val git : State.t -> string -> string
 
+  (** [add ~__LOC__ file] returns a command that git add [file]. *)
+  val add : __LOC__:string -> (State.t -> string) -> t
+
   (** Command that checks that there is no uncommitted changes. *)
   val check_no_uncommitted_changes : __LOC__:string -> t
 
-  (** [commit ~__LOC__ ?no_verify ?if_changes msg] add changes to stage and
-      commit them. If [no_verify] is provided, pre-commit are not run. If
-      [if_changes] is provided, if there is no changes to commit, this command
-      is noop. *)
+  (** [commit ~__LOC__ ?no_verify ?if_changes msg] returns a command that adds
+      changes to stage and commit them.
+      If [no_verify] is provided, pre-commit are not run.
+      If [if_changes] is provided, if there is no changes to commit, this
+      command is noop. *)
   val commit :
     __LOC__:string ->
     ?no_verify:unit ->
