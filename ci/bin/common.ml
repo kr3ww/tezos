@@ -857,7 +857,10 @@ module Images = struct
         ~ci_docker_hub:false
         ~artifacts:
           (artifacts ~reports:(reports ~dotenv:"ci_image_tag.env" ()) [])
-        ["./images/ci_create_ci_images.sh"]
+        [
+          "git ls-files --stage -- $(cat ./images/ci/inputs)";
+          "./images/ci_create_ci_images.sh";
+        ]
 
     let mk_ci_image ~image_path =
       Image.mk_internal

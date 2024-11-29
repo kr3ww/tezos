@@ -19,6 +19,7 @@ oc.docker:ci:amd64:
   timeout: 60 minutes
   before_script: []
   script:
+  - git ls-files --stage -- $(cat ./images/ci/inputs)
   - ./images/ci_create_ci_images.sh
   services:
   - docker:${DOCKER_VERSION}-dind
@@ -58,6 +59,7 @@ oc.docker:ci:arm64:
   timeout: 60 minutes
   before_script: []
   script:
+  - git ls-files --stage -- $(cat ./images/ci/inputs)
   - ./images/ci_create_ci_images.sh
   services:
   - docker:${DOCKER_VERSION}-dind
