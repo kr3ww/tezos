@@ -26,6 +26,6 @@ container_scanning:
   - gcp
   variables:
     CS_IMAGE: tezos/tezos:master
-    SECURE_LOG_LEVEL: "debug"
+    SECURE_LOG_LEVEL: "info"
     CS_DOCKERFILE_PATH: "build.Dockerfile"
     GIT_STRATEGY: fetch
