@@ -5,6 +5,7 @@ use chrono::Utc;
 use dsn_core::types::{BlockHash, Timestamp};
 use dsn_core::types::{DelayedTransactionHash, Proposal, Transaction};
 
+use dsn_types::signature::Signature;
 use dsn_types::{
     attested_blueprint::AttestedBlueprint, threshold_encryption_payload::BundleContent,
 };
