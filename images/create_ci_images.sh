@@ -11,8 +11,18 @@ cd "$repo_dir"
 # shellcheck source=./images/ci.inc.sh
 . "$images_dir"/ci.inc.sh
 
+echo "CREATE_CI_IMAGES: BEFORE SCRIPTS/VERSION"
+echo "cargo version: ${cargo_version:-}"
+echo "rust version: ${rust_version:-}"
+echo "opam version: ${opam_version:-}"
+
 # shellcheck source=./scripts/version.sh
 . "$script_dir"/version.sh
+
+echo "CREATE_CI_IMAGES: AFTER SCRIPTS/VERSION"
+echo "cargo version: ${cargo_version}"
+echo "rust version: ${rust_version}"
+echo "opam version: ${opam_version}"
 
 usage() {
   cat << EOT

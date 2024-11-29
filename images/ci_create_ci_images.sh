@@ -86,6 +86,11 @@ fi
 
 echo "Build CI images with image_tag_suffix $image_tag_suffix"
 
+echo "CI_CREATE_CI_IMAGES: BEFORE CREATE_CI_IMAGES"
+echo "cargo version: ${cargo_version:-}"
+echo "rust version: ${rust_version:-}"
+echo "opam version: ${opam_version:-}"
+
 ./images/create_ci_images.sh \
   --image-base "${image_base}" \
   --tag-suffix "${image_tag_suffix}" \
@@ -99,6 +104,11 @@ echo "Build CI images with image_tag_suffix $image_tag_suffix"
   --label "com.tezos.build-job-url"="${CI_JOB_URL}" \
   --label "com.tezos.build-tezos-revision"="${CI_COMMIT_SHA}" \
   --push
+
+echo "CI_CREATE_CI_IMAGES: AFTER CREATE_CI_IMAGES"
+echo "cargo version: ${cargo_version}"
+echo "rust version: ${rust_version}"
+echo "opam version: ${opam_version}"
 
 ./images/ci/scripts/check_versions.sh \
   "${image_base}" "${image_tag_suffix}" "${arch}"
