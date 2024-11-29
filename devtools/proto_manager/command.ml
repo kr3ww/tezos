@@ -130,54 +130,69 @@ module Git = struct
              fi|}
           (git state "status --porcelain"))
 
-  let commit ~__LOC__ ?no_verify get_msg =
-    let commands =
-      FIFO.empty
-      |> register (Shell.create ~__LOC__ (fun state -> git state {|add .|}))
-      |> register
-           (Shell.create ~__LOC__ (fun state ->
-                let no_verify =
-                  match no_verify with
-                  | Some () ->
-                      (* if pre-commit hooks are enabled, do not run them *)
-                      " --no-verify"
-                  | None -> ""
-                in
-                git
-                  state
-                  (Format.asprintf
-                     {|commit -m "%s/%s"%s|}
-                     (State.Target.get_constructor state)
-                     (get_msg state)
-                     no_verify)))
-      |> register
-           {
-             describe =
-               (fun state ->
-                 Log.printfln "Log created commit" ;
-                 state);
-             execute =
-               (fun state ->
-                 Log.printfln
-                   "@{<blue>Created commit:@{<cyan> %s/%s@}@}"
-                   (State.Target.get_constructor state)
-                   (get_msg state) ;
-                 state);
-           }
-      |> register
-           {
-             describe =
-               (fun state ->
-                 Log.printfln "increment commit counter" ;
-                 State.incr_commit_count state);
-             execute = (fun state -> State.incr_commit_count state);
-           }
+  let commit ~__LOC__ ?no_verify ?if_changes get_msg =
+    let commit state =
+      let _ =
+        Utils.Process.shell
+          ~error:(fun () ->
+            Log.error "Fail to git add changes" ;
+            State.exit ~__LOC__ state)
+          (git state {|add .|})
+      in
+
+      let no_verify =
+        match no_verify with
+        | Some () ->
+            (* if pre-commit hooks are enabled, do not run them *)
+            " --no-verify"
+        | None -> ""
+      in
+      let _ =
+        Utils.Process.shell
+          ~error:(fun () ->
+            Log.error "Fail to commit" ;
+            State.exit ~__LOC__ state)
+          (git
+             state
+             (Format.asprintf
+                {|commit -m "%s/%s"%s|}
+                (State.Target.get_constructor state)
+                (get_msg state)
+                no_verify))
+      in
+      Log.printfln
+        "@{<blue>Created commit:@{<cyan> %s/%s@}@}"
+        (State.Target.get_constructor state)
+        (get_msg state) ;
+      State.incr_commit_count state
     in
-    of_fifo
+    create
       ~desc:(fun state ->
-        Log.printfln "commit no hooks with message %s" (get_msg state) ;
+        Log.printfln
+          "commit%s%s with message %s"
+          (Option.fold ~none:"" ~some:(fun () -> " if changes") if_changes)
+          (Option.fold ~none:"" ~some:(fun () -> " no hooks") no_verify)
+          (get_msg state) ;
         state)
-      commands
+      (fun state ->
+        match if_changes with
+        | None -> commit state
+        | Some () ->
+            let changes =
+              Format.asprintf
+                {|if [ $(%s | wc -l) -gt 0 ]; then
+                    echo 1
+                  fi|}
+                (git state "status --porcelain")
+            in
+            let changes =
+              Utils.Process.shell
+                ~error:(fun () ->
+                  Log.error "Fail to check if there are changes to commit" ;
+                  State.exit ~__LOC__ state)
+                changes
+            in
+            if String.trim changes = "1" then commit state else state)
 
   let cp ~__LOC__ get_src get_dest =
     Shell.create
