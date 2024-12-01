@@ -127,7 +127,7 @@ impl<ML: MainMemoryLayout> EnrichedValue for ICallPlaced<ML> {
     type D<M: ManagerBase> = ICall<ML, M>;
 }
 
-/// A function derived from an [`OpCode`] that can be directly run over the [`MachineCoreState`].
+/// A function derived from an [`super::instruction::OpCode`] that can be directly run over the [`MachineCoreState`].
 ///
 /// This allows static dispatch of this function during block construction,
 /// rather than for each instruction, during each block execution.

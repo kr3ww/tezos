@@ -3,6 +3,9 @@ name = "octez-riscv"
 version = "0.0.0"
 edition = "2021"
 
+[package.metadata.docs.rs]
+features = ["testing"]
+
 [dependencies]
 arbitrary-int.workspace = true
 bincode.workspace = true
@@ -30,6 +33,10 @@ itertools.workspace = true
 workspace = true
 optional = true
 
+[dependencies.tezos-smart-rollup]
+workspace = true
+optional = true
+
 [build-dependencies]
 ocaml-build.workspace = true
 
@@ -44,3 +51,4 @@ goldenfile.workspace = true
 [features]
 default = []
 ocaml-api = ["ocaml"]
+testing = ["tezos-smart-rollup/testing"]
