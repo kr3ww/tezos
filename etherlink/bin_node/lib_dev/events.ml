@@ -232,6 +232,14 @@ let wasm_pvm_fallback =
     ~msg:"The node needs to fallback to the WASM PVM to execute a block"
     ()
 
+let missing_delayed_transaction =
+  Internal_event.Simple.declare_1
+    ~level:Notice
+    ~section
+    ~name:"missing_delayed_transaction"
+    ~msg:"Delayed transaction {tx} is missing"
+    ("tx", Data_encoding.string)
+
 let received_upgrade payload = emit received_upgrade payload
 
 let pending_upgrade (upgrade : Evm_events.Upgrade.t) =
@@ -290,3 +298,5 @@ let invalid_node_da_fees ~node_da_fees ~kernel_da_fees ~block_number ~call =
 let deprecation_note msg = emit event_deprecation_note msg
 
 let wasm_pvm_fallback () = emit wasm_pvm_fallback ()
+
+let missing_delayed_transaction hash = emit missing_delayed_transaction hash

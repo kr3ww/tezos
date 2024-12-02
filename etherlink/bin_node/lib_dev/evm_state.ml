@@ -225,8 +225,8 @@ let current_block_hash evm_state =
    `execute_and_inspect` to 3. *)
 let pool = Lwt_pool.create 3 (fun () -> Lwt.return_unit)
 
-(** Instruments the pool with a few metrics: when adding a callback to the 
-    waiting queue we instrument the callback to track how long it stays in the 
+(** Instruments the pool with a few metrics: when adding a callback to the
+    waiting queue we instrument the callback to track how long it stays in the
     queue before being executed. *)
 let add_callback_to_queue pool callback =
   Metrics.set_simulation_queue_size (Lwt_pool.wait_queue_length pool) ;
@@ -332,6 +332,11 @@ let get_delayed_inbox_item evm_state hash =
     inspect
       evm_state
       (Durable_storage_path.Delayed_transaction.transaction hash)
+  in
+  let*! () =
+    if Option.is_none bytes then
+      Events.missing_delayed_transaction (hash_to_string hash)
+    else Lwt.return_unit
   in
   let*? bytes =
     Option.to_result ~none:[error_of_fmt "missing delayed inbox item"] bytes
