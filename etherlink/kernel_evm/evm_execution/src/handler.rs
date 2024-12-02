@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2022-2024 TriliTech <contact@trili.tech>
-// SPDX-FileCopyrightText: 2023-2024 Functori <contact@functori.com>
+// SPDX-FileCopyrightText: 2023-2025 Functori <contact@functori.com>
 // SPDX-FileCopyrightText: 2023-2024 PK Lab <contact@pklab.io>
 //
 // SPDX-License-Identifier: MIT
@@ -38,10 +38,14 @@ use evm::{
     CallScheme, Capture, Config, Context, CreateScheme, ExitError, ExitFatal, ExitReason,
     ExitRevert, ExitSucceed, Handler, Opcode, Resolve, Stack, Transfer,
 };
+use lru::LruCache;
 use primitive_types::{H160, H256, U256};
 use sha3::{Digest, Keccak256};
 use std::cmp::min;
+use std::collections::hash_map::Entry::Vacant;
+use std::collections::HashMap;
 use std::fmt::Debug;
+use std::num::NonZeroUsize;
 use tezos_ethereum::block::BlockConstants;
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime::Runtime;
@@ -291,6 +295,135 @@ mod benchmarks {
     }
 }
 
+#[derive(Eq, Hash, PartialEq, Clone, Copy, Debug)]
+pub struct StorageKey {
+    pub address: H160,
+    pub index: H256,
+}
+
+/// For each value, we also associate a layer of invalidity.
+/// If a value is marked as invalid it is invalidated by a specific layer
+/// which means if the layer that invalidated the value is rollbacked, we
+/// need to revalidate this specific value only.
+///
+/// NB: `layer_of_invalidity` = None means that the value is valid.
+#[derive(Eq, Hash, PartialEq, Clone, Copy, Debug)]
+pub struct StorageValue {
+    pub value: H256,
+    pub layer_of_invalidity: Option<usize>,
+}
+
+pub fn new_storage_value(value: H256) -> StorageValue {
+    StorageValue {
+        value,
+        layer_of_invalidity: None,
+    }
+}
+
+/// For each transactional layer (usize) we associate a cache
+/// of addresses and indexes (StorageKey) to a value but also to a
+/// "relevancy" value (StorageValue), this will help us invalidate values
+/// from previous layer that are no more relevant. This happens if the
+/// (key, value) from the current layer is popped LRU-styled.
+/// The value from the previous layer becomes irrelevant and needs to
+/// be re-fetched from the disk.
+///
+/// NB:
+/// * The first dimension of the structure is limited by the max
+/// stack depth (i.e 1024, 256 in our case).
+/// * For the second dimension, we use `LruCache`s to avoid memory
+/// issues as we can't predict how many storage slots accesses there
+/// will be.
+pub type StorageCache = HashMap<usize, LruCache<StorageKey, StorageValue>>;
+
+/// This cache is meant for original storage slot index accesses.
+/// It needs to be separate from the base StorageCache because this cache
+/// never needs to modify its value, it only needs to add and pop based on
+/// its maximum capacity.
+/// This last part is crucial otherwise it WILL break EVM's semantic.
+// For more context see:
+// `GeneralStateTests/stSolidityTest/TestStoreGasPrices.json` from Ethereum's
+// test-suite.
+pub type OriginalStorageCache = LruCache<StorageKey, H256>;
+
+// The two following value will allocate at worst 8MB of our memory for
+// caching.
+// 256 (layers) × 1_000 (slots) * 32B (size of a value) ≈ 8MB
+// If these values require readjustment for better performances, please
+// make sure that we can't provoke any OOM.
+const ORIGINAL_STORAGE_CACHE: usize = 1_000;
+const STORAGE_CACHE_SIZE: usize = 1_000;
+
+fn new_storage_cache() -> LruCache<StorageKey, StorageValue> {
+    LruCache::new(NonZeroUsize::new(STORAGE_CACHE_SIZE).unwrap())
+}
+
+fn new_original_storage_cache() -> OriginalStorageCache {
+    LruCache::new(NonZeroUsize::new(ORIGINAL_STORAGE_CACHE).unwrap())
+}
+
+// Purging the cache means invalidating any previous cache value that is
+// no longer relevant.
+// In particular if we need to rollback the current layer for instance,
+// this purging method will allow us to revalidate the value by tweaking
+// the status of the layer of invalidity (Some to None).
+fn purge_cache<Host: Runtime>(
+    handler: &mut EvmHandler<'_, Host>,
+    initial_layer: usize,
+    address: H160,
+    index: H256,
+) {
+    for layer in (0..=initial_layer).rev() {
+        if let Some(cache) = handler.storage_cache.get_mut(&layer) {
+            if let Some(storage_value) = cache.get_mut(&StorageKey { address, index }) {
+                if storage_value.layer_of_invalidity.is_none() {
+                    // We invalidate a slot if it was never invalidated before.
+                    // It is crucial that if a layer was responsible for invalidating
+                    // a value it stays that way and is not overwritten by another layer.
+                    // This could lead to inconsistent storage slot values.
+                    *storage_value = StorageValue {
+                        value: storage_value.value,
+                        layer_of_invalidity: Some(initial_layer),
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn push_and_store<Host: Runtime>(
+    handler: &mut EvmHandler<'_, Host>,
+    layer: usize,
+    key: StorageKey,
+    value: StorageValue,
+) -> Result<(), EthereumError> {
+    // Low-key optimization, by destructuring here we avoid cloning key when
+    // pushing into the cache.
+    let StorageKey {
+        address: key_address,
+        index: key_index,
+    } = key;
+    if let Some(cache) = handler.storage_cache.get_mut(&layer) {
+        if let Some((
+            StorageKey { address, index },
+            StorageValue {
+                value: cached_value,
+                layer_of_invalidity: None,
+            },
+        )) = cache.push(key, value)
+        {
+            if address != key_address || index != key_index {
+                let mut account = handler.get_or_create_account(address)?;
+                account.set_storage(handler.host, &index, &cached_value)?;
+                if layer > 0 {
+                    purge_cache(handler, layer - 1, address, index);
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 /// The implementation of the SputnikVM [Handler] trait
 pub struct EvmHandler<'a, Host: Runtime> {
     /// The host
@@ -320,14 +453,12 @@ pub struct EvmHandler<'a, Host: Runtime> {
     pub enable_warm_cold_access: bool,
     /// Tracer configuration for debugging.
     tracer: Option<TracerInput>,
-    /// State of the storage during a given execution.
-    /// NB: For now, only used for tracing.
-    ///
-    /// TODO: https://gitlab.com/tezos/tezos/-/issues/6879
-    /// With a better representation (map) this could easily be
-    /// used for caching and optimise the VM's execution in terms
-    /// of speed.
-    storage_state: Vec<StorageMapItem>,
+    /// Storage cache during a given execution.
+    /// NB: See `StorageCache`'s documentation for more information.
+    pub storage_cache: StorageCache,
+    /// Original storage cache during a given execution.
+    /// NB: See `OriginalStorageCache`'s documentation for more information.
+    pub original_storage_cache: OriginalStorageCache,
     /// Reentrancy guard prevents circular calls to impure precompiles
     reentrancy_guard: ReentrancyGuard,
 }
@@ -360,7 +491,8 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
             effective_gas_price,
             enable_warm_cold_access,
             tracer,
-            storage_state: vec![],
+            storage_cache: HashMap::with_capacity(10),
+            original_storage_cache: new_original_storage_cache(),
             reentrancy_guard: ReentrancyGuard::new(vec![
                 WITHDRAWAL_ADDRESS,
                 FA_BRIDGE_PRECOMPILE_ADDRESS,
@@ -703,7 +835,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
 
     /// Prepare trace info if needed
     fn prepare_trace(
-        &self,
+        &mut self,
         runtime: &evm::Runtime,
         opcode: &Option<Opcode>,
     ) -> Option<StructLog> {
@@ -732,7 +864,28 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
             let memory = config
                 .enable_memory
                 .then(|| runtime.machine().memory().data()[..].to_vec());
-            let storage = (!config.disable_storage).then(|| self.storage_state.clone());
+            let storage = (!config.disable_storage).then(|| {
+                let cache = self
+                    .storage_cache
+                    .get(&self.evm_account_storage.stack_depth());
+                match cache {
+                    Some(cache) => cache
+                        .clone()
+                        .into_iter()
+                        .map(
+                            |(
+                                StorageKey { address, index },
+                                StorageValue { value, .. },
+                            )| StorageMapItem {
+                                address,
+                                index,
+                                value,
+                            },
+                        )
+                        .collect::<Vec<StorageMapItem>>(),
+                    None => vec![],
+                }
+            });
 
             Some(StructLog::prepare(
                 pc,
@@ -1542,6 +1695,8 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
 
         let gas_used = self.gas_used();
 
+        commit_storage_cache(self, number_of_tx_layer)?;
+
         if let Some(last_layer) = self.transaction_data.pop() {
             for address in last_layer.deleted_contracts.iter() {
                 if self.delete_contract(*address).is_err() {
@@ -1613,6 +1768,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
             .map_err(EthereumError::from)?;
 
         let _ = self.transaction_data.pop();
+        self.storage_cache.clear();
 
         Ok(ExecutionOutcome {
             gas_used,
@@ -1621,6 +1777,22 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
             withdrawals: vec![],
             estimated_ticks_used: self.estimated_ticks_used,
         })
+    }
+
+    fn flush_storage_cache(&mut self) -> Result<(), EthereumError> {
+        if let Some(cache) = self.storage_cache.get(&0) {
+            for (StorageKey { address, index }, value) in cache.iter() {
+                if let StorageValue {
+                    value,
+                    layer_of_invalidity: None,
+                } = value
+                {
+                    let mut account = self.get_or_create_account(*address)?;
+                    account.set_storage(self.host, index, value)?;
+                }
+            }
+        }
+        Ok(())
     }
 
     /// End the initial transaction with either a commit or a rollback. The
@@ -1638,11 +1810,19 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
                     r
                 );
 
-                self.commit_initial_transaction(if let Some(new_address) = new_address {
-                    ExecutionResult::ContractDeployed(new_address, result)
-                } else {
-                    ExecutionResult::CallSucceeded(r, result)
-                })
+                let commit_result = self.commit_initial_transaction(
+                    if let Some(new_address) = new_address {
+                        ExecutionResult::ContractDeployed(new_address, result)
+                    } else {
+                        ExecutionResult::CallSucceeded(r, result)
+                    },
+                );
+
+                // We flush the storage's cache into the durable storage
+                // by actually writing in it.
+                self.flush_storage_cache()?;
+
+                commit_result
             }
             Ok((ExitReason::Revert(ExitRevert::Reverted), _, result)) => {
                 self.rollback_initial_transaction(ExecutionResult::CallReverted(result))
@@ -1758,6 +1938,8 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
 
         let gas_remaining = self.gas_remaining();
 
+        commit_storage_cache(self, number_of_tx_layer)?;
+
         self.evm_account_storage
             .commit_transaction(self.host)
             .map_err(EthereumError::from)?;
@@ -1824,6 +2006,23 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
             self.record_stipend(gas_remaining)?;
         } else {
             let _ = self.transaction_data.pop();
+        }
+
+        self.storage_cache.remove(&number_of_tx_layer);
+        // We're rollbacking the inter transaction, we need to revalidate
+        // values from the previous layer that were invalidated during the
+        // execution of the current layer.
+        for layer in 0..=(number_of_tx_layer - 1) {
+            let previous_cache = self.storage_cache.get_mut(&layer);
+            if let Some(previous_cache) = previous_cache {
+                for (_, storage_value) in previous_cache {
+                    if storage_value.layer_of_invalidity.as_ref()
+                        == Some(&number_of_tx_layer)
+                    {
+                        storage_value.layer_of_invalidity = None;
+                    }
+                }
+            }
         }
 
         self.evm_account_storage
@@ -2033,6 +2232,86 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
     }
 }
 
+fn update_cache<Host: Runtime>(
+    handler: &mut EvmHandler<'_, Host>,
+    address: H160,
+    index: H256,
+    value: H256,
+    layer: usize,
+) -> Result<(), EthereumError> {
+    let value = new_storage_value(value);
+    let key = StorageKey { address, index };
+    if let Vacant(entry) = handler.storage_cache.entry(layer) {
+        let mut cache = new_storage_cache();
+        cache.push(key, value);
+        entry.insert(cache);
+        Ok(())
+    } else {
+        push_and_store(handler, layer, key, value)
+    }
+}
+
+fn find_storage_key<Host: Runtime>(
+    handler: &mut EvmHandler<'_, Host>,
+    address: H160,
+    index: H256,
+    current_layer: usize,
+) -> Option<StorageValue> {
+    for layer in (0..=current_layer).rev() {
+        if let Some(cache) = handler.storage_cache.get_mut(&layer) {
+            if let Some(value) = cache.get(&StorageKey { address, index }) {
+                return Some(*value);
+            }
+        }
+    }
+    None
+}
+
+/// Committing the storage cache means that the current layer changes
+/// are propagated to the previous one and the current layer is popped.
+fn commit_storage_cache<Host: Runtime>(
+    handler: &mut EvmHandler<'_, Host>,
+    current_layer: usize,
+) -> Result<(), EthereumError> {
+    let commit_layer = current_layer - 1;
+    if let Some(cache) = handler.storage_cache.remove(&current_layer) {
+        if let Vacant(entry) = handler.storage_cache.entry(commit_layer) {
+            entry.insert(cache);
+        } else {
+            for (key, value) in cache {
+                push_and_store(handler, commit_layer, key, value)?
+            }
+        }
+    }
+    Ok(())
+}
+
+fn optimized_storage_access<Host: Runtime>(
+    handler: &mut EvmHandler<'_, Host>,
+    address: H160,
+    index: H256,
+    layer: usize,
+) -> H256 {
+    if let Some(StorageValue {
+        value,
+        layer_of_invalidity: None,
+    }) = find_storage_key(handler, address, index, layer)
+    {
+        value
+    } else {
+        let value = handler
+            .get_account(address)
+            .ok()
+            .flatten()
+            .and_then(|a| a.get_storage(handler.host, &index).ok())
+            .unwrap_or_default();
+
+        let _ = update_cache(handler, address, index, value, layer);
+
+        value
+    }
+}
+
 #[allow(unused_variables)]
 impl<'a, Host: Runtime> Handler for EvmHandler<'a, Host> {
     type CreateInterrupt = Infallible;
@@ -2078,20 +2357,27 @@ impl<'a, Host: Runtime> Handler for EvmHandler<'a, Host> {
             .unwrap_or_default()
     }
 
-    fn storage(&self, address: H160, index: H256) -> H256 {
-        self.get_account(address)
-            .ok()
-            .flatten()
-            .and_then(|a| a.get_storage(self.host, &index).ok())
-            .unwrap_or_default()
+    fn storage(&mut self, address: H160, index: H256) -> H256 {
+        let layer = self.evm_account_storage.stack_depth();
+        optimized_storage_access(self, address, index, layer)
     }
 
-    fn original_storage(&self, address: H160, index: H256) -> H256 {
-        self.get_original_account(address)
-            .ok()
-            .flatten()
-            .and_then(|a| a.get_storage(self.host, &index).ok())
-            .unwrap_or_default()
+    fn original_storage(&mut self, address: H160, index: H256) -> H256 {
+        let key = StorageKey { address, index };
+        if let Some(value) = self.original_storage_cache.get(&key) {
+            *value
+        } else {
+            let value = self
+                .get_original_account(address)
+                .ok()
+                .flatten()
+                .and_then(|a| a.get_storage(self.host, &index).ok())
+                .unwrap_or_default();
+
+            self.original_storage_cache.put(key, value);
+
+            value
+        }
     }
 
     fn gas_left(&self) -> U256 {
@@ -2204,24 +2490,9 @@ impl<'a, Host: Runtime> Handler for EvmHandler<'a, Host> {
         index: H256,
         value: H256,
     ) -> Result<(), ExitError> {
-        let mut account = self.get_or_create_account(address).map_err(|_| {
-            ExitError::Other(Cow::from("Could not get account for set_storage"))
-        })?;
-
-        let storage_result = account
-            .set_storage(self.host, &index, &value)
-            .map_err(|_| ExitError::Other(Cow::from("Could not set_storage in handler")));
-
-        // Tracing
-        if self.tracer.is_some() {
-            self.storage_state.push(StorageMapItem {
-                address,
-                index,
-                value,
-            });
-        }
-
-        storage_result
+        let layer = self.evm_account_storage.stack_depth();
+        let _ = update_cache(self, address, index, value, layer);
+        Ok(())
     }
 
     fn log(
