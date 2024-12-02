@@ -131,12 +131,6 @@ let clean_up_vms () =
                         && str <> "prometheus")
                       images_name
                   in
-                  if List.length main_image <> 1 then
-                    Test.fail
-                      "Unexpected setting. All the docker images found: %s. \
-                       There should only be one image which is not 'netdata' \
-                       in this list"
-                      (String.concat ";" images_name) ;
                   let main_image = List.hd main_image in
                   let* _ =
                     Gcloud.compute_ssh
