@@ -871,11 +871,6 @@ module State = struct
   let prepare_local_flushed_blueprint ctxt parent_hash
       Evm_events.Flushed_blueprint.{hashes; timestamp; level = flushed_level} =
     let open Lwt_result_syntax in
-    let* delayed_transactions =
-      List.map_es
-        (Evm_state.get_delayed_inbox_item ctxt.session.evm_state)
-        hashes
-    in
     let* sequencer_key, cctxt =
       match ctxt.sequencer_wallet with
       | None ->
@@ -899,7 +894,19 @@ module State = struct
              ctxt.smart_rollup_address)
         ~chunks:blueprint_chunks
     in
-    return (payload, delayed_transactions)
+    return payload
+
+  let reinject_flushed_transactions ctxt delayed_transactions =
+    let open Lwt_result_syntax in
+    let* evm_state =
+      List.fold_left_es
+        (fun evm_state transaction ->
+          on_new_delayed_transaction ~delayed_transaction:transaction evm_state)
+        ctxt.session.evm_state
+        delayed_transactions
+    in
+    ctxt.session.evm_state <- evm_state ;
+    return_unit
 
   let rec apply_blueprint ?conn ?(events = []) ctxt timestamp payload
       delayed_transactions =
@@ -1096,9 +1103,16 @@ module State = struct
     else return_unit
 
   and flush_delayed_inbox ctxt conn
-      (Evm_events.Flushed_blueprint.{timestamp; level = flushed_level; _} as
-       flushed_blueprint) =
+      (Evm_events.Flushed_blueprint.{hashes; timestamp; level = flushed_level}
+       as flushed_blueprint) =
     let open Lwt_result_syntax in
+    (* All delayed transactions should be in the current state. We collect them
+       before reseting.*)
+    let* delayed_transactions =
+      List.map_es
+        (Evm_state.get_delayed_inbox_item ctxt.session.evm_state)
+        hashes
+    in
     (* The kernel has produced a block for level [flushed_level]. The first thing
        to do is go back to an EVM state before this flushed blueprint. *)
     let* (_ : Evm_state.t) =
@@ -1109,8 +1123,11 @@ module State = struct
         conn
     in
     let* parent_hash = Evm_state.current_block_hash ctxt.session.evm_state in
+    (* Latest delayed transactions could have been added after the finalized
+       level, so we reinject them in the reseted state. *)
+    let* () = reinject_flushed_transactions ctxt delayed_transactions in
     (* Prepare a blueprint payload signed by the sequencer to execute locally. *)
-    let* payload, delayed_transactions =
+    let* payload =
       prepare_local_flushed_blueprint ctxt parent_hash flushed_blueprint
     in
     (* Apply the blueprint. *)
