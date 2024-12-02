@@ -94,9 +94,14 @@ module Handler = struct
      commitment given by [message_id]. *)
   let gossipsub_app_message_payload_validation cryptobox message_id message =
     let Types.Message.{share; shard_proof} = message in
-    let Types.Message_id.{commitment; shard_index; _} = message_id in
+    let Types.Message_id.{commitment; shard_index; level; slot_index; _} =
+      message_id
+    in
     let shard = Cryptobox.{share; index = shard_index} in
     let res =
+      let attrs = [("shard_index", `Int shard_index)] in
+      Otel.trace_slot_event ~attrs ~event:"verify_shard" level slot_index
+      @@ fun () ->
       Dal_metrics.sample_time
         ~sampling_frequency:Constants.shards_verification_sampling_frequency
         ~metric_updater:Dal_metrics.update_shards_verification_time
@@ -1156,6 +1161,8 @@ let run ~data_dir ~configuration_override =
           profile;
           listen_addr;
           public_addr;
+          service_name;
+          service_namespace;
           _;
         } as config) =
     let*! result = Configuration_file.load ~data_dir in
@@ -1169,7 +1176,7 @@ let run ~data_dir ~configuration_override =
         return configuration
   in
   let*! () = Event.(emit configuration_loaded) () in
-
+  Otel.start_if_requested ?service_name ?service_namespace () ;
   let cctxt = Rpc_context.make endpoint in
   let* dal_config = fetch_dal_config cctxt in
   let points = points @ dal_config.bootstrap_peers in

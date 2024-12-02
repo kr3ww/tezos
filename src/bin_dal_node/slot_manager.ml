@@ -246,6 +246,11 @@ let shards_to_attesters committee =
 let publish_proved_shards (slot_id : Types.slot_id) ~level_committee
     proto_parameters commitment shards shard_proofs gs_worker =
   let open Lwt_result_syntax in
+  Otel.trace_slot_event
+    ~event:"publish shards"
+    slot_id.slot_level
+    slot_id.slot_index
+  @@ fun _scope ->
   let attestation_level =
     Int32.(
       pred
