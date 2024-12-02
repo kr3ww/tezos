@@ -131,17 +131,12 @@ impl Error {
 pub enum RevealError {
     /// Request not supported
     UnsupportedRequest,
-    /// Non Reveal Errors: Host error codes wrapped as RevealError
-    UnexpectedErrorType(Error),
 }
 
 impl core::fmt::Display for RevealError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::UnsupportedRequest => write!(f, "UnsupportedRequest"),
-            Self::UnexpectedErrorType(error) => {
-                write!(f, "UnexpectedErrorType({})", error)
-            }
         }
     }
 }
@@ -150,7 +145,7 @@ impl From<i32> for RevealError {
     fn from(code: i32) -> Self {
         match code {
             tezos_smart_rollup_core::UNSUPPORTED_REQUEST => Self::UnsupportedRequest,
-            _ => Self::UnexpectedErrorType(code.into()),
+            _ => unreachable!("Unexpected error code: {}", code),
         }
     }
 }
