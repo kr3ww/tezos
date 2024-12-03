@@ -380,18 +380,26 @@ module Profile_handlers = struct
     let get_attestable_slots ~shard_indices store proto_parameters
         ~attested_level =
       let open Lwt_result_syntax in
+      let published_level =
+        (* FIXME: https://gitlab.com/tezos/tezos/-/issues/4612
+           Correctly compute [published_level] in case of protocol changes, in
+           particular a change of the value of [attestation_lag]. *)
+        Int32.(
+          sub
+            attested_level
+            (of_int proto_parameters.Dal_plugin.attestation_lag))
+      in
       let expected_number_of_shards = List.length shard_indices in
-      if expected_number_of_shards = 0 then return Types.Not_in_committee
-      else
-        let published_level =
-          (* FIXME: https://gitlab.com/tezos/tezos/-/issues/4612
-             Correctly compute [published_level] in case of protocol changes, in
-             particular a change of the value of [attestation_lag]. *)
-          Int32.(
-            sub
-              attested_level
-              (of_int proto_parameters.Dal_plugin.attestation_lag))
+      if expected_number_of_shards = 0 then
+        let flags =
+          List.map
+            (fun _i -> false)
+            Utils.Infix.(
+              0 -- (proto_parameters.cryptobox_parameters.number_of_shards - 1))
         in
+        return (Types.Attestable_slots {slots = flags; published_level})
+        (*return Types.Not_in_committee*)
+      else
         let shards_store = Store.shards store in
         let are_shards_stored slot_index =
           let slot_id : Types.slot_id =
