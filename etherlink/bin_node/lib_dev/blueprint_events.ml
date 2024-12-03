@@ -30,9 +30,9 @@ let blueprint_application =
     ~name:"blueprint_application"
     ~section
     ~msg:
-      "Applied a blueprint for level {level} at {timestamp} containing \
-       {txs_nb} transactions for {gas_used} gas leading to creating block \
-       {block_hash} in {process_time}."
+      "Applied a blueprint for level {level} at {timestamp} leading to \
+       creating block {block_hash} in {process_time} containing {txs_nb} \
+       transactions for {gas_used} gas."
     ~level:Notice
     ~pp6:Time.System.Span.pp_hum
     ("level", Data_encoding.n)
