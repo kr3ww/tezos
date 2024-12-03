@@ -290,12 +290,12 @@ let json_diff ~(expected : Data_encoding.json) ~(got : Data_encoding.json) :
   in
   diff "" ~expected ~got
 
-let diff_dump ~level ~(pass : int) ~(op_number : int)
+let diff_dump ~dir ~level ~(pass : int) ~(op_number : int)
     ~(expected_json : Data_encoding.json) ~(got_json : Data_encoding.json) :
     unit Lwt.t =
   let open Lwt_syntax in
   let print ext (data : Data_encoding.json) =
-    let file = "/tmp/" ^ Int32.to_string level ^ ext in
+    let file = Filename.Infix.(dir // (Int32.to_string level ^ ext)) in
     Format.printf "OUTPUT op %d diff in %s@." op_number file ;
     let* output_file =
       Lwt_io.(
@@ -800,8 +800,9 @@ let check_data_dir dir =
          msg = Some (Format.sprintf "directory '%s' does not exists" dir);
        })
 
-let process verbosity singleprocess strict repeat blocks diff_hook stats_output
-    data_dir config_file operation_metadata_size_limit =
+let process verbosity singleprocess strict repeat blocks
+    (diff_hook_dir : string option) stats_output data_dir config_file
+    operation_metadata_size_limit =
   let verbosity =
     let open Internal_event in
     match verbosity with [] -> None | [_] -> Some Info | _ -> Some Debug
@@ -822,7 +823,11 @@ let process verbosity singleprocess strict repeat blocks diff_hook stats_output
           config.shell.block_validator_limits.operation_metadata_size_limit
     in
     let* () = check_data_dir config.data_dir in
-    let diff_hook = if diff_hook then Some diff_dump else None in
+    let diff_hook =
+      match diff_hook_dir with
+      | Some dir -> Some (diff_dump ~dir)
+      | None -> None
+    in
     let repeat = match repeat with Some i -> i | None -> 1 in
     run
       ?verbosity
@@ -945,7 +950,8 @@ module Term = struct
        files in /tmp/<block-number>.op.diff"
     in
     Arg.(
-      value & flag
+      value
+      & opt (some string) None
       & info ~docs:Shared_arg.Manpage.misc_section ~doc ["diff-hook"])
 
   let term =
