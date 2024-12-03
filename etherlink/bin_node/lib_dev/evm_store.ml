@@ -323,6 +323,10 @@ module Q = struct
       (level ->* delayed_transaction)
       @@ {|SELECT payload FROM delayed_transactions WHERE ? = injected_before|}
 
+    let select_at_or_after_level =
+      (level ->* delayed_transaction)
+      @@ {|SELECT payload FROM delayed_transactions WHERE injected_before >= ?|}
+
     let select_at_hash =
       (root_hash ->? delayed_transaction)
       @@ {|SELECT payload FROM delayed_transactions WHERE ? = hash|}
@@ -695,6 +699,13 @@ module Delayed_transactions = struct
   let at_level store blueprint_number =
     with_connection store @@ fun conn ->
     Db.collect_list conn Q.Delayed_transactions.select_at_level blueprint_number
+
+  let at_or_after_level store blueprint_number =
+    with_connection store @@ fun conn ->
+    Db.collect_list
+      conn
+      Q.Delayed_transactions.select_at_or_after_level
+      blueprint_number
 
   let at_hash store hash =
     with_connection store @@ fun conn ->

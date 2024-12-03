@@ -108,6 +108,11 @@ module Delayed_transactions : sig
     Ethereum_types.quantity ->
     Evm_events.Delayed_transaction.t list tzresult Lwt.t
 
+  val at_or_after_level :
+    conn ->
+    Ethereum_types.quantity ->
+    Evm_events.Delayed_transaction.t list tzresult Lwt.t
+
   val at_hash :
     conn ->
     Ethereum_types.hash ->

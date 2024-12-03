@@ -868,6 +868,28 @@ module State = struct
           Tezos_crypto.Hashed.Smart_rollup_address.t;
       }
 
+  let collect_delayed_transactions ctxt conn
+      Evm_events.Flushed_blueprint.{hashes; level = flushed_level; _} =
+    let open Lwt_result_syntax in
+    (* All delayed transactions should be in the current state. We collect them
+       before reseting.*)
+    let* found_in_store =
+      Evm_store.Delayed_transactions.at_or_after_level conn flushed_level
+    in
+    let hash_was_not_found hash_to_find =
+      not
+      @@ List.exists
+           (fun Evm_events.Delayed_transaction.{hash; _} -> hash_to_find = hash)
+           found_in_store
+    in
+    let hashes = List.filter hash_was_not_found hashes in
+    let* found_in_state =
+      List.map_es
+        (Evm_state.get_delayed_inbox_item ctxt.session.evm_state)
+        hashes
+    in
+    return @@ found_in_store @ found_in_state
+
   let prepare_local_flushed_blueprint ctxt parent_hash
       Evm_events.Flushed_blueprint.{hashes; timestamp; level = flushed_level} =
     let open Lwt_result_syntax in
@@ -1103,15 +1125,13 @@ module State = struct
     else return_unit
 
   and flush_delayed_inbox ctxt conn
-      (Evm_events.Flushed_blueprint.{hashes; timestamp; level = flushed_level}
-       as flushed_blueprint) =
+      (Evm_events.Flushed_blueprint.{timestamp; level = flushed_level; _} as
+       flushed_blueprint) =
     let open Lwt_result_syntax in
     (* All delayed transactions should be in the current state. We collect them
        before reseting.*)
     let* delayed_transactions =
-      List.map_es
-        (Evm_state.get_delayed_inbox_item ctxt.session.evm_state)
-        hashes
+      collect_delayed_transactions ctxt conn flushed_blueprint
     in
     (* The kernel has produced a block for level [flushed_level]. The first thing
        to do is go back to an EVM state before this flushed blueprint. *)
