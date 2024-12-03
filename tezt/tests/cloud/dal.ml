@@ -1756,7 +1756,7 @@ let init_etherlink_dal_node ~bootstrap ~next_agent ~name ~dal_slots ~network
                let* () =
                  Dal_node.init_config
                    ~expected_pow:(Network.expected_pow network)
-                   ~observer_profiles:[slot_index]
+                   ~producer_profiles:[slot_index]
                    ~peers:(Option.to_list bootstrap.dal_node_p2p_endpoint)
                    dal_node
                in
