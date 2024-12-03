@@ -441,6 +441,32 @@ mod tests {
     }
 
     #[test]
+    fn test_delayed_inbox_flush_order() {
+        let mut host = MockKernelHost::default();
+        let mut delayed_inbox =
+            DelayedInbox::new(&mut host).expect("Delayed inbox should be created");
+
+        let tx_0: Transaction = dummy_transaction(0);
+        let tx_1: Transaction = dummy_transaction(1);
+
+        let current_timestamp: Timestamp = current_timestamp(&mut host);
+        let one_day = 60 * 60 * 24;
+        let timestamp = Timestamp::from(current_timestamp.i64() - 12 * one_day);
+        delayed_inbox
+            .save_transaction(&mut host, tx_0.clone(), timestamp, 0)
+            .expect("Tx should be saved in the delayed inbox");
+        delayed_inbox
+            .save_transaction(&mut host, tx_1.clone(), timestamp, 0)
+            .expect("Tx should be saved in the delayed inbox");
+        let bp = delayed_inbox
+            .next_delayed_inbox_blueprint(&mut host)
+            .expect("Should have managed to produce blueprint")
+            .expect("There should be a flushed blueprint");
+        assert!(bp[0].tx_hash.eq(&tx_0.tx_hash));
+        assert!(bp[1].tx_hash.eq(&tx_1.tx_hash));
+    }
+
+    #[test]
     fn test_delayed_inbox_roundtrip_error_non_delayed() {
         let mut host = MockKernelHost::default();
         let mut delayed_inbox =
