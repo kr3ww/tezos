@@ -2986,7 +2986,17 @@ let benchmark () =
       @ Option.fold
           ~none:[]
           ~some:(fun x -> [x])
-          configuration.bootstrap_dal_node_identity_file)
+          configuration.bootstrap_dal_node_identity_file
+      @ [
+          "octez-node";
+          "octez-dal-node";
+          "octez-client";
+          "octez-baker-alpha";
+          "octez-smart-rollup-node";
+          "octez-evm-node";
+          "octez-teztale-archiver";
+          "octez-teztale-server";
+        ])
     ~proxy_args:
       (match configuration.fundraiser with
       | None -> []

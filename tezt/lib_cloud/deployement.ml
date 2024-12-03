@@ -215,6 +215,7 @@ module Remote = struct
     let* t =
       if proxy then
         let* agent = deploy_proxy () in
+        (* Pull and start docker containers *)
         let* domains = Env.dns_domains () in
         let* () =
           Lwt_list.iter_s
