@@ -14,6 +14,7 @@ let find_agent agents =
 let get_agent agents = find_agent agents |> Option.get
 
 let copy_files proxy_agent ~scenario_files ~proxy_deployement =
+  Log.report "copy_files : agent: %s" (Agent.name proxy_agent) ;
   (* This file is necessary to get the agents configurations. *)
   let* _ =
     Agent.copy
@@ -29,15 +30,13 @@ let copy_files proxy_agent ~scenario_files ~proxy_deployement =
     Agent.copy
       proxy_agent
       ~source:ssh_public_key_filename
-      ~destination:
-        ("/root" // ".ssh" // Filename.basename ssh_public_key_filename)
+      ~destination:(".ssh" // Filename.basename ssh_public_key_filename)
   in
   let* _ =
     Agent.copy
       proxy_agent
       ~source:ssh_private_key_filename
-      ~destination:
-        ("/root" // ".ssh" // Filename.basename ssh_private_key_filename)
+      ~destination:(".ssh" // Filename.basename ssh_private_key_filename)
   in
   let* _ =
     Agent.copy
@@ -123,8 +122,8 @@ let copy_files proxy_agent ~scenario_files ~proxy_deployement =
      them manually. *)
   let* () =
     List.map
-      (fun file ->
-        let* _ = Agent.copy proxy_agent ~source:file ~destination:file in
+      (fun fn ->
+        let* _ = Agent.copy proxy_agent ~source:fn ~destination:fn in
         Lwt.return_unit)
       scenario_files
     |> Lwt.join
