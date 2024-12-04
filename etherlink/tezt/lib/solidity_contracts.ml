@@ -402,3 +402,10 @@ let reentrancy_test () =
     ~label:"reentrancy_tester"
     ~contract:"ReentrancyTester"
     ~evm_version:"shanghai"
+
+let gaz_guzzler () =
+  compile_contract
+    ~source:(solidity_contracts_path ^ "/gaz_guzzler.sol")
+    ~label:"gaz_guzzler"
+    ~contract:"GasGuzzler"
+    ~evm_version:"shanghai"

@@ -9194,6 +9194,38 @@ let test_websocket_logs_event =
   let* () = scenario sequencer in
   scenario observer
 
+let test_gaz_guzzler =
+  register_all
+    ~kernels:[Latest]
+    ~time_between_blocks:Nothing
+    ~da_fee:Wei.zero
+    ~tags:["evm"; "gaz_guzzler"]
+    ~title:"gaz_guzzler"
+  @@ fun {sequencer; _} _protocol ->
+  let endpoint = Evm_node.endpoint sequencer in
+  Log.info "ENDPOINT: %s" endpoint ;
+  let sender = Eth_account.bootstrap_accounts.(0) in
+  let* gaz_guzzler = Solidity_contracts.gaz_guzzler () in
+  let* () = Eth_cli.add_abi ~label:gaz_guzzler.label ~abi:gaz_guzzler.abi () in
+  let* contract_address, _ =
+    send_transaction_to_sequencer
+      (Eth_cli.deploy
+         ~source_private_key:sender.Eth_account.private_key
+         ~endpoint
+         ~abi:gaz_guzzler.label
+         ~bin:gaz_guzzler.bin)
+      sequencer
+  in
+  Log.info "CONTRACT ADDRESS: %s" contract_address ;
+  let* _ = produce_block sequencer in
+  let* () =
+    repeat 200 (fun () ->
+        let*@ _ = Rpc.produce_block sequencer in
+        let* () = Lwt_unix.sleep 5. in
+        unit)
+  in
+  unit
+
 let test_node_correctly_uses_batcher_heap =
   let max_blueprints_lag = 10 in
   let max_blueprints_catchup = 10 in
@@ -9501,6 +9533,7 @@ let () =
   test_websocket_cleanup [Protocol.Alpha] ;
   test_websocket_newPendingTransactions_event [Protocol.Alpha] ;
   test_websocket_logs_event [Protocol.Alpha] ;
+  test_gaz_guzzler [Protocol.Alpha] ;
   test_node_correctly_uses_batcher_heap [Protocol.Alpha] ;
   test_init_config_mainnet "mainnet" ;
   test_init_config_mainnet "testnet"
