@@ -159,3 +159,17 @@ module Network = struct
            | Some alias, address, _ -> Some (address, alias))
     |> Hashtbl.of_seq |> Lwt.return
 end
+
+module Cli = struct
+  include Cli
+
+  let list ?(sep = ',') ?(dummy = []) ~name parse show =
+    let parse string =
+      try string |> String.split_on_char sep |> List.map parse |> Option.some
+      with _ -> None
+    in
+    let show l = l |> List.map show |> String.concat (String.make 1 sep) in
+    Clap.typ ~name ~dummy ~parse ~show
+
+  let list_of_int ?dummy name = list ~name ?dummy int_of_string string_of_int
+end

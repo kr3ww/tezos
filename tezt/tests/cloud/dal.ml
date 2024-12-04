@@ -524,16 +524,6 @@ module Cli = struct
       (match network with `Sandbox -> true | _ -> false)
 
   let stake =
-    let stake_typ =
-      let parse string =
-        try
-          string |> String.split_on_char ',' |> List.map int_of_string
-          |> Option.some
-        with _ -> None
-      in
-      let show l = l |> List.map string_of_int |> String.concat "," in
-      Clap.typ ~name:"stake" ~dummy:[100] ~parse ~show
-    in
     Clap.default
       ~section
       ~long:"stake"
@@ -542,16 +532,12 @@ module Cli = struct
         "Specify the stake repartition. Each number specify the number of \
          shares old by one baker. The total stake is given by the sum of all \
          shares."
-      stake_typ
+      (Cli.list_of_int ~dummy:[100] "stake")
       (match network with `Sandbox -> [100] | _ -> [])
 
   let stake_machine_type =
     let stake_machine_type_typ =
-      let parse string =
-        try string |> String.split_on_char ',' |> Option.some with _ -> None
-      in
-      let show l = l |> String.concat "," in
-      Clap.typ ~name:"stake_machine_type" ~dummy:["foo"] ~parse ~show
+      Cli.list ~name:"stake_machine_type" ~dummy:["foo"] Fun.id Fun.id
     in
     Clap.optional
       ~section
@@ -565,16 +551,6 @@ module Cli = struct
       ()
 
   let dal_producers_slot_indices =
-    let producers_typ =
-      let parse string =
-        try
-          string |> String.split_on_char ',' |> List.map int_of_string
-          |> Option.some
-        with _ -> None
-      in
-      let show l = l |> List.map string_of_int |> String.concat "," in
-      Clap.typ ~name:"stake" ~dummy:[100] ~parse ~show
-    in
     Clap.default
       ~section
       ~long:"producer-slot-indices"
@@ -582,7 +558,7 @@ module Cli = struct
         "Specify the slot indices for DAL producers to run. The number of DAL \
          producers run is the size of the list unless `--producers` is also \
          specified, in that case it takes precedence over this argument."
-      producers_typ
+      (Cli.list_of_int "producer_slot_indices")
       []
 
   let producers =
@@ -607,21 +583,6 @@ module Cli = struct
       ()
 
   let observer_slot_indices =
-    let slot_indices_typ =
-      let parse string =
-        try
-          string |> String.split_on_char ',' |> List.map int_of_string
-          |> Option.some
-        with _ ->
-          raise
-            (Invalid_argument
-               (Printf.sprintf
-                  "Cli.observer_slot_indices: could not parse %s"
-                  string))
-      in
-      let show l = l |> List.map string_of_int |> String.concat "," in
-      Clap.typ ~name:"observer-slot-indices" ~dummy:[] ~parse ~show
-    in
     Clap.default
       ~section
       ~long:"observer-slot-indices"
@@ -629,7 +590,7 @@ module Cli = struct
       ~description:
         "For each slot index specified, an observer will be created to observe \
          this slot index."
-      slot_indices_typ
+      (Cli.list_of_int "observer_slot_indices")
       []
 
   let observer_pkhs =
@@ -661,7 +622,11 @@ module Cli = struct
       ~placeholder:"<protocol_name> (such as alpha, oxford,...)"
       ~description:"Specify the economic protocol used for this test"
       protocol_typ
-      (Network.default_protocol network)
+      (match network with
+      | `Sandbox -> Alpha
+      | `Mainnet -> ParisC
+      | `Ghostnet -> ParisC
+      | `Weeklynet _ -> Alpha)
 
   let data_dir =
     Clap.optional_string ~section ~long:"data-dir" ~placeholder:"<data_dir>" ()
