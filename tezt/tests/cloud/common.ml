@@ -5,6 +5,9 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+let toplog (fmt : ('a, Format.formatter, unit, unit) format4) : 'a =
+  Log.info ~prefix:"TOP" ~color:Log.Color.FG.green fmt
+
 module Network = struct
   type t =
     [ `Mainnet
