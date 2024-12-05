@@ -1214,11 +1214,23 @@ module Make (Parameters : PARAMETERS) = struct
     Included_in_blocks.clear state.included.included_in_blocks ;
     Op_heap.clear state.heap
 
-  let remove_operations_with_tag tag state =
-    Op_heap.remove_predicate
-      (fun op ->
-        Parameters.Tag.equal (Parameters.operation_tag op.operation) tag)
-      state.heap
+  let remove_operations predicate {heap; _} =
+    let predicate_f (op : Inj_operation.t) =
+      let is_op_tag tag =
+        Parameters.Tag.equal (Parameters.operation_tag op.operation) tag
+      in
+      let is_order_below ~drop_no_order order_below =
+        Option.map (fun op_order -> Z.lt op_order order_below) op.order
+        |> Option.value ~default:drop_no_order
+      in
+      match predicate with
+      | Request.Only_tag tag -> is_op_tag tag
+      | Only_order_below (order_below, drop_no_order) ->
+          is_order_below ~drop_no_order order_below
+      | Tag_and_order (tag, order_below, drop_no_order) ->
+          is_op_tag tag && is_order_below ~drop_no_order order_below
+    in
+    Op_heap.remove_predicate predicate_f heap
 
   module Types = struct
     type nonrec state = state
@@ -1276,10 +1288,10 @@ module Make (Parameters : PARAMETERS) = struct
       (* The execution of the request handler is protected to avoid stopping the
          worker in case of an exception. *)
       | Request.Inject -> protect @@ fun () -> on_inject state
-      | Request.Clear tag -> (
+      | Request.Clear predicate -> (
           protect @@ fun () ->
-          match tag with
-          | Some tag -> remove_operations_with_tag tag state
+          match predicate with
+          | Some predicate -> remove_operations predicate state
           | None ->
               let*! () = clear state in
               return_unit)
@@ -1662,17 +1674,32 @@ module Make (Parameters : PARAMETERS) = struct
       (fun (_tags, w) -> put_request_and_wait w (Request.Clear None))
       workers
 
-  let clear_queues ?tag () =
+  let clear_queues ?(drop_no_order = false) ?order_below ?tag () =
     let open Lwt_result_syntax in
-    match tag with
+    let predicate : Request.predicate_to_remove option =
+      match (tag, order_below) with
+      | Some tag, None -> Some (Only_tag tag)
+      | None, Some order_below ->
+          Some (Only_order_below (order_below, drop_no_order))
+      | Some tag, Some order_below ->
+          Some (Tag_and_order (tag, order_below, drop_no_order))
+      | None, None -> None
+    in
+    let process_worker predicate tags =
+      match predicate with
+      | Request.Only_tag tag -> Tags.mem tag tags
+      | Only_order_below _ -> true
+      | Tag_and_order (tag, _, _) -> Tags.mem tag tags
+    in
+    match predicate with
     | None -> clear_all_queues ()
-    | Some tag ->
+    | Some predicate ->
         let workers = Worker.list table in
         List.iter_ep
           (fun (tags, w) ->
-            let to_clean = Tags.mem tag tags in
-            if not to_clean then return_unit
-            else put_request_and_wait w (Request.Clear (Some tag)))
+            if process_worker predicate tags then
+              put_request_and_wait w (Request.Clear (Some predicate))
+            else return_unit)
           workers
 
   let register_proto_client = Inj_proto.register

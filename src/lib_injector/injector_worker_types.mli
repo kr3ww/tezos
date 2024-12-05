@@ -27,9 +27,14 @@
 open Injector_sigs
 
 module Request (Tag : TAG) (L1_operation : INJECTOR_OPERATION) : sig
+  type predicate_to_remove =
+    | Only_tag of Tag.t
+    | Only_order_below of (Z.t * bool)
+    | Tag_and_order of (Tag.t * Z.t * bool)
+
   type ('a, 'b) t =
     | Inject : (unit, error trace) t
-    | Clear : Tag.t option -> (unit, error trace) t
+    | Clear : predicate_to_remove option -> (unit, error trace) t
 
   type view = View : _ t -> view
 

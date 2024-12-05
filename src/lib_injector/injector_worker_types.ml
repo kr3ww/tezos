@@ -27,9 +27,73 @@
 open Injector_sigs
 
 module Request (Tag : TAG) (L1_operation : INJECTOR_OPERATION) = struct
+  type predicate_to_remove =
+    | Only_tag of Tag.t
+    | Only_order_below of (Z.t * bool)
+    | Tag_and_order of (Tag.t * Z.t * bool)
+
+  let predicate_to_remove_encoding =
+    let open Data_encoding in
+    union
+      [
+        case
+          (Tag 0)
+          ~title:"Only_tag"
+          (obj2 (req "request" (constant "only_tag")) (req "tag" Tag.encoding))
+          (function Only_tag tag -> Some ((), tag) | _ -> None)
+          (fun ((), tag) -> Only_tag tag);
+        case
+          (Tag 1)
+          ~title:"Only_order_below"
+          (obj3
+             (req "request" (constant "only_order_below"))
+             (req "order_below" z)
+             (dft "drop_no_order" bool false))
+          (function
+            | Only_order_below (order_below, drop_no_order) ->
+                Some ((), order_below, drop_no_order)
+            | _ -> None)
+          (fun ((), order_below, drop_no_order) ->
+            Only_order_below (order_below, drop_no_order));
+        case
+          (Tag 2)
+          ~title:"Tag_and_order"
+          (obj4
+             (req "request" (constant "tag_and_order"))
+             (req "tag" Tag.encoding)
+             (req "order_below" z)
+             (dft "drop_no_order" bool false))
+          (function
+            | Tag_and_order (tag, order_below, drop_no_order) ->
+                Some ((), tag, order_below, drop_no_order)
+            | _ -> None)
+          (fun ((), tag, order_below, drop_no_order) ->
+            Tag_and_order (tag, order_below, drop_no_order));
+      ]
+
+  let pp_predicate_to_remove fmt predicate =
+    match predicate with
+    | Only_tag tag -> Format.fprintf fmt "only tag %a" Tag.pp tag
+    | Only_order_below (order_below, drop_no_order) ->
+        Format.fprintf
+          fmt
+          "Only order below %a, and drop no order: %b"
+          Z.pp_print
+          order_below
+          drop_no_order
+    | Tag_and_order (tag, order_below, drop_no_order) ->
+        Format.fprintf
+          fmt
+          "Tag %a, order below %a, and drop no order: %b"
+          Tag.pp
+          tag
+          Z.pp_print
+          order_below
+          drop_no_order
+
   type ('a, 'b) t =
     | Inject : (unit, error trace) t
-    | Clear : Tag.t option -> (unit, error trace) t
+    | Clear : predicate_to_remove option -> (unit, error trace) t
 
   type view = View : _ t -> view
 
@@ -48,14 +112,21 @@ module Request (Tag : TAG) (L1_operation : INJECTOR_OPERATION) = struct
         case
           (Tag 3)
           ~title:"Clear"
-          (obj2 (req "request" (constant "clear")) (opt "tag" Tag.encoding))
-          (function View (Clear tag) -> Some ((), tag) | _ -> None)
-          (fun ((), tag) -> View (Clear tag));
+          (obj2
+             (req "request" (constant "clear"))
+             (opt "predicate" predicate_to_remove_encoding))
+          (function
+            | View (Clear predicate) -> Some ((), predicate) | _ -> None)
+          (fun ((), predicate) -> View (Clear predicate));
       ]
 
   let pp ppf (View r) =
     match r with
     | Inject -> Format.fprintf ppf "injection"
-    | Clear tag ->
-        Format.fprintf ppf "clear %a" (Format.pp_print_option Tag.pp) tag
+    | Clear predicate ->
+        Format.fprintf
+          ppf
+          "clear %a"
+          (Format.pp_print_option pp_predicate_to_remove)
+          predicate
 end
