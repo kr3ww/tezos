@@ -86,6 +86,16 @@ Smart Rollup node
 
   (MR :gl:`!15929`)
 
+- Added RPC ``DELETE /admin/batcher/queue``, that can takes two optional
+  arguments:
+  - ``order_below``: an integer that filters all messages with order
+    inferior to it.
+  - ``drop_no_order``: a boolean that if true remove all messages that
+    has no order specified. ``false` by default.  If no
+    ``order_below`` is specified it completely clear the queue.
+
+  (MR :gl:`!15929`)
+
 - Updated RPC ``/local/batcher/injection`` with a new query argument
   possibility. When the rpc contains ``"drop_duplicate": true`` then
   the batcher will drop the messages that were already injected with a
