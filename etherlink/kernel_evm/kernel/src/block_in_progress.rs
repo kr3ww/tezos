@@ -14,6 +14,7 @@ use crate::inbox::Transaction;
 use crate::storage::{self, object_path, receipt_path};
 use crate::tick_model;
 use anyhow::Context;
+use dsn_types::attested_blueprint::{self, AttestedBlueprint};
 use evm_execution::account_storage::EVM_ACCOUNTS_PATH;
 use primitive_types::{H160, H256, U256};
 use rlp::{Decodable, DecoderError, Encodable};
@@ -56,6 +57,7 @@ pub struct BlockInProgress {
     pub logs_offset: u64,
     /// Timestamp
     pub timestamp: Timestamp,
+    pub attested_blueprints: Vec<AttestedBlueprint>,
 }
 
 impl Encodable for BlockInProgress {
@@ -111,6 +113,8 @@ impl Decodable for BlockInProgress {
         let logs_bloom: Bloom = decode_field(&next(&mut it)?, "logs_bloom")?;
         let logs_offset: u64 = decode_field(&next(&mut it)?, "logs_offset")?;
         let timestamp = decode_timestamp(&next(&mut it)?)?;
+        let attested_blueprints: Vec<AttestedBlueprint> =
+            decode_attested_blueprints(&next(&mut it)?)?;
         let bip = Self {
             number,
             tx_queue,
@@ -124,6 +128,7 @@ impl Decodable for BlockInProgress {
             logs_bloom,
             logs_offset,
             timestamp,
+            attested_blueprints,
         };
         Ok(bip)
     }
@@ -141,6 +146,20 @@ fn decode_valid_txs(
         valid_txs.push(tx);
     }
     Ok(valid_txs)
+}
+
+fn decode_attested_blueprints(
+    decoder: &rlp::Rlp<'_>,
+) -> Result<Vec<AttestedBlueprint>, DecoderError> {
+    if !decoder.is_list() {
+        return Err(DecoderError::RlpExpectedToBeList);
+    }
+    let mut attested_blueprints = Vec::with_capacity(decoder.item_count()?);
+    for item in decoder.iter() {
+        let attested_blueprint = AttestedBlueprint::decode(&item)?;
+        attested_blueprints.push(attested_blueprint);
+    }
+    Ok(attested_blueprints)
 }
 
 fn decode_queue(decoder: &rlp::Rlp<'_>) -> Result<VecDeque<Transaction>, DecoderError> {
@@ -180,6 +199,7 @@ impl BlockInProgress {
             logs_bloom: Bloom::default(),
             logs_offset: 0,
             timestamp,
+            attested_blueprints: vec![],
         }
     }
 

@@ -36,8 +36,6 @@ tezos_crypto_rs.workspace = true
 ethereum.workspace = true
 ethbloom.workspace = true
 
-dsn-types.workspace = true
-
 evm.workspace = true
 evm-execution.workspace = true
 tezos_ethereum.workspace = true
@@ -45,6 +43,12 @@ tezos-evm-logging.workspace = true
 tezos-evm-runtime.workspace = true
 tezos-indexable-storage.workspace = true
 tezos-storage.workspace = true
+
+dsn-types.workspace = true
+threshold-encryption.workspace = true
+blstrs = { version = "0.7.1", features = ["portable"] }
+blst = "0.3.10"
+group = "0.13.0"
 
 tezos-smart-rollup.workspace = true
 tezos-smart-rollup-core.workspace = true
