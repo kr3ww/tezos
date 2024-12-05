@@ -17,7 +17,13 @@ tracing.workspace = true
 serde.workspace = true
 hyper.workspace = true
 futures.workspace = true
+tezos_ethereum.workspace = true
+rlp.workspace = true
+threshold-encryption.workspace = true
+sha3.workspace = true
+libsecp256k1.workspace = true
 
 # Project
 dsn-core.workspace = true
 dsn-rpc.workspace = true
+dsn-types.workspace = true

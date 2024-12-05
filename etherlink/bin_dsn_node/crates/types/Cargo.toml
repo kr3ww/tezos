@@ -23,6 +23,7 @@ hex.workspace = true
 
 # Crypto
 libsecp256k1.workspace = true
+tezos_ethereum.workspace = true
 
 [dev-dependencies]
 rand.workspace = true

@@ -12,6 +12,7 @@ use tokio::sync::{broadcast, mpsc};
 pub mod client;
 pub mod config;
 pub mod error;
+pub mod mock_keyholder_network;
 pub mod rpc;
 pub mod runner;
 
