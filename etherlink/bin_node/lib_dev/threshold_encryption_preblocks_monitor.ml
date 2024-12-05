@@ -29,7 +29,18 @@ let rec wait_until_proposal_submitted () =
 let loop_on_preblocks_stream preblocks_stream time_between_blocks =
   let open Lwt_result_syntax in
   let[@tailrec] rec go () =
-    let*! preblock = Lwt_stream.next preblocks_stream in
+    let*! () = Lwt_io.printf "waiting for preblock" in
+    let*! (preblock : Threshold_encryption_types.proposal) =
+      Lwt_stream.next preblocks_stream
+    in
+    let*! () = Lwt_io.printf "got preblock with %d txs\n" (List.length preblock.transactions) in
+    let*! () = Tezos_base.TzPervasives.List.iter_s
+      (fun tx ->
+        Lwt_io.printf
+          "Got tx %s \n@."
+          ( Hex.show @@ Hex.of_string @@ Threshold_encryption_types.Transaction.to_string tx))
+      preblock.transactions in
+    let*! () = Lwt_io.printf "\n" in
     let*! () =
       Threshold_encryption_preblocks_monitor_events.received_preblock
         Threshold_encryption_types.(preblock.current_blueprint_number)
