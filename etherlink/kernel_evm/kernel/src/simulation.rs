@@ -9,6 +9,8 @@
 // when the proxy node simulates directly
 
 use crate::block_storage;
+use std::str::FromStr;
+
 use crate::configuration::fetch_limits;
 use crate::fees::{simulation_add_gas_for_fees, tx_execution_gas_limit};
 use crate::storage::{read_sequencer_pool_address, read_tracer_input};
