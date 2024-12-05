@@ -86,14 +86,11 @@ pub async fn handle_jsonrpc_request<
         };
         let mut jsonrpc_res_batch = Vec::new();
         for jsonrpc_req in jsonrpc_req_batch {
-            println!("OK");
             if let Some(jsonrpc_res) = handle_jsonrpc_request_inner(jsonrpc_req, &f).await {
-                println!("yay");
                 jsonrpc_res_batch.push(jsonrpc_res);
             }
         }
         if jsonrpc_res_batch.is_empty() {
-            //Ok(Response::default()) // either this
             return bad_request();
         } else {
             let Ok(res_body) = serde_json::to_vec(&jsonrpc_res_batch) else {
@@ -129,7 +126,6 @@ async fn handle_jsonrpc_request_inner<
     f: &F,
 ) -> Option<jsonrpsee_types::Response<'a, S>> {
     let jsonrpc_req_id = jsonrpc_req.id.clone();
-    println!("Id={:?}", jsonrpc_req_id);
     let jsonrpc_payload = match f(jsonrpc_req).await {
         Ok(s) => ResponsePayload::success(s),
         Err(e) => ResponsePayload::error(e),

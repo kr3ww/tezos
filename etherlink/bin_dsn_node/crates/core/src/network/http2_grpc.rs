@@ -227,6 +227,7 @@ where
     }
 }
 
+#[allow(dead_code)]
 impl GRPCPeer {
     async fn new<F>(
         id: PeerId,

@@ -49,9 +49,12 @@ impl Preblock {
         attested_blueprints: Vec<AttestedBlueprint>,
         dsh_list: Vec<Vec<DSH>>,
     ) -> Option<Self> {
-        // println!("hello from SequencerBlueprint::new");
-        //let mut bundles: Vec<Vec<u8>> = vec![];
-        // println!("got DSHs {:?}", dsh_list);
+        let mut bundles: Vec<Vec<u8>> = vec![];
+        let signatures: Vec<Signature> = attested_blueprints
+            .clone()
+            .into_iter()
+            .map(|bp| bp.signature)
+            .collect();
         if dsh_list.len() >= 5 {
             let mut decrypted_transactions: Vec<Option<Transaction>> = vec![];
             for i in 0..proposal.transactions.len() {
