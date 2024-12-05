@@ -117,7 +117,7 @@ pub async fn handle_jsonrpc_request<
 
 async fn handle_jsonrpc_request_inner<
     'a,
-    S: Clone + Serialize,
+    S: Clone + Serialize + 'a,
     F: Fn(
         JsonRpcRequest,
     ) -> Pin<Box<dyn 'static + Send + Future<Output = Result<S, ErrorObjectOwned>>>>,
