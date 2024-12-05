@@ -354,7 +354,7 @@ let archs_variables pipeline =
   let all = List.map Tezos_ci.arch_to_string_alt [Amd64; Arm64] in
   match pipeline with
   | Partial -> [("ARCHITECTURES", String.concat " " amd64)]
-  | Full | Release -> [("ARCHITECTURES", String.concat " " all)]
+  | Full | Release | OCaml4 -> [("ARCHITECTURES", String.concat " " all)]
 
 let make_job_build_packages ~__POS__ ~name ~matrix ~script ~dependencies
     ~variables ~image =

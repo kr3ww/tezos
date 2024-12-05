@@ -29,7 +29,8 @@ let generic_packages_image =
     one release, and one architecture. *)
 let rockylinux_package_release_matrix = function
   | Partial -> [[("RELEASE", ["9.3"]); ("TAGS", ["gcp"])]]
-  | Full | Release -> [[("RELEASE", ["9.3"]); ("TAGS", ["gcp"; "gcp_arm64"])]]
+  | Full | Release | OCaml4 ->
+      [[("RELEASE", ["9.3"]); ("TAGS", ["gcp"; "gcp_arm64"])]]
 
 (** These are the set of Fedora release-architecture combinations for
     which we build rpm packages in the job
@@ -40,7 +41,7 @@ let rockylinux_package_release_matrix = function
     one release, and one architecture. *)
 let fedora_package_release_matrix = function
   | Partial -> [[("RELEASE", ["39"]); ("TAGS", ["gcp"])]]
-  | Full | Release ->
+  | Full | Release | OCaml4 ->
       [[("RELEASE", ["39"; "42"]); ("TAGS", ["gcp"; "gcp_arm64"])]]
 
 (* The entire RPM packages pipeline. When [pipeline_type] is [Before_merging]
@@ -231,7 +232,7 @@ let jobs pipeline_type =
   | Full ->
       rockylinux_jobs @ fedora_jobs @ test_fedora_packages_jobs
       @ test_rockylinux_packages_jobs
-  | Release -> rockylinux_jobs @ fedora_jobs
+  | Release | OCaml4 -> rockylinux_jobs @ fedora_jobs
 
 let register ~auto ~description pipeline_type =
   let pipeline_name =
@@ -240,6 +241,7 @@ let register ~auto ~description pipeline_type =
     | Partial, true -> "rpm_repository_partial_auto"
     | Full, _ -> "rpm_repository_full"
     | Release, _ -> "rpm_repository_release"
+    | OCaml4, _ -> "rpm_repository_release_ocaml4"
   in
   let jobs = jobs pipeline_type in
   Pipeline.register_child
