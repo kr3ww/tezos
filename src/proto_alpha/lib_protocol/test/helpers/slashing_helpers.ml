@@ -61,6 +61,17 @@ module Misbehaviour_repr = struct
     let*@ level = Protocol.Raw_level_repr.of_int32 b.header.shell.level in
     let*@ round = Protocol.Fitness_repr.round_from_raw b.header.shell.fitness in
     return {kind = Double_baking; level; round}
+
+  let too_old_to_denounce (block : Block.t)
+      (misbehavior : Protocol.Misbehaviour_repr.t) =
+    let misb_cycle =
+      Block.current_cycle_of_level
+        ~blocks_per_cycle:block.constants.blocks_per_cycle
+        ~current_level:(Protocol.Raw_level_repr.to_int32 misbehavior.level)
+    in
+    Protocol.Alpha_context.Cycle.(
+      Block.next_level_cycle block
+      >= add misb_cycle Protocol.Constants_repr.max_slashing_period)
 end
 
 module Denunciations_repr = struct

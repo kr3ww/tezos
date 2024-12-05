@@ -38,83 +38,95 @@ open Scenario_constants
 
 let fs = Format.asprintf
 
-(** Test multiple misbehaviors
-    - Test a single delegate misbehaving multiple times
-    - Test multiple delegates misbehaving
-    - Test multiple delegates misbehaving multiple times
-    - Test denunciation at once or in a staggered way
-    - Test denunciation in chronological order or reverse order
-    - Spread misbehaviors/denunciations over multiple cycles
-    *)
+(** Test multiple misbehaviors:
+    - Single or multiple misbehaving delegates
+    - Repeating misbehavior sequences over one or two cycles
+    - All denunciations in the same block or one per block
+    - Denounce in chronological order or reverse order
+    - Denounce in same cycle as last misbehavior or wait one cycle
+*)
 let test_multiple_misbehaviors =
-  (* Denounce all misbehaviours or 14 one by one in chronological or reverse
-     order *)
-  let make_denunciations () =
-    Tag "denounce chronologically"
-    --> log "denounce chronologically"
-    --> (Tag "all at once" --> make_denunciations ~rev:false ()
-        |+ Tag "one by one"
-           --> loop
-                 12
-                 (make_denunciations
-                    ~filter:(fun {denounced; _} -> not denounced)
-                    ~single:true
-                    ~rev:false
-                    ()))
-    |+ Tag "denounce reverse" --> log "denounce reverse"
-       --> (Tag "all at once" --> make_denunciations ~rev:true ()
-           |+ Tag "one by one"
-              --> loop
-                    12
-                    (make_denunciations
-                       ~filter:(fun {denounced; _} -> not denounced)
-                       ~single:true
-                       ~rev:true
-                       ()))
+  let delegate1 = "delegate1" and delegate2 = "delegate2" in
+  (* [blocks_per_cycle] must be large enough for all the
+     [assert_within_same_cycle] checks to pass *)
+  init_constants ~blocks_per_cycle:48l ~reward_per_block:0L ()
+  --> begin_test [delegate1; delegate2; "delegate3"; "delegate4"]
+  -->
+  let patterns =
+    [
+      ( "pattern: single delegate many misbehaviors",
+        double_attest delegate1 --> double_preattest delegate1
+        --> double_bake delegate1 --> double_attest delegate1
+        --> double_preattest delegate1 );
+      ( "pattern: multiple delegates single misbehavior each",
+        double_bake delegate1 --> double_bake delegate2 );
+      ( "pattern: multiple delegates many misbehaviors",
+        double_attest_many [delegate1; delegate2]
+        --> double_attest_many [delegate1; delegate2]
+        --> double_preattest_many [delegate1; delegate2]
+        --> double_bake_many [delegate1; delegate2] );
+    ]
   in
-  (* Misbehaviors scenarios *)
-  let misbehave i delegate1 delegate2 =
-    (Tag "single delegate"
-     (* A single delegate misbehaves several times before being denunced *)
-     --> loop
-           i
-           (double_attest delegate1 --> double_preattest delegate1
-          --> double_bake delegate1 --> double_attest delegate1
-          --> double_preattest delegate1)
-     --> exclude_bakers [delegate1]
-    |+ Tag "multiple delegates"
-       (* Two delegates double bake sequentially *)
-       --> loop
-             i
-             (loop
-                3
-                (double_bake delegate1 --> double_bake delegate2 --> next_block))
-       --> exclude_bakers [delegate1; delegate2]
-    |+ Tag "double misbehaviors"
-       (* Two delegates misbehave in parallel for multiple levels *)
-       --> loop
-             i
-             (double_attest_many [delegate1; delegate2]
-             --> double_attest_many [delegate1; delegate2]
-             --> double_preattest_many [delegate1; delegate2]
-             --> double_bake_many [delegate1; delegate2])
-       --> exclude_bakers [delegate1; delegate2])
-    --> make_denunciations ()
-  in
-  init_constants ~blocks_per_cycle:24l ~reward_per_block:0L ()
-  --> (Tag "No AI" --> activate_ai `No |+ Tag "Yes AI" --> activate_ai `Force)
-  --> branch_flag S.Adaptive_issuance.ns_enable
-  --> begin_test ["delegate"; "bootstrap1"; "bootstrap2"; "bootstrap3"]
-  --> next_cycle
-  --> (* various make misbehaviors spread over 1 or two cycles *)
-  List.fold_left
-    (fun acc i ->
-      acc
-      |+ Tag (string_of_int i ^ " misbehavior loops")
-         --> misbehave i "delegate" "bootstrap1"
-         --> next_cycle)
-    Empty
-    [1; 3]
+  list_map_branched
+    (List.product patterns [false; true])
+    (fun ((pattern_tag, pattern), rev) ->
+      Tag pattern_tag
+      --> (Tag "pattern happens once over one cycle"
+           --> assert_within_same_cycle ~loc:__LOC__ pattern
+          |+ Tag "pattern happens three times over two cycles"
+             --> assert_within_same_cycle ~loc:__LOC__ pattern
+             --> next_cycle
+             --> assert_within_same_cycle ~loc:__LOC__ (pattern --> pattern))
+      --> exclude_bakers [delegate1; delegate2]
+      --> Tag (if rev then "denounce reverse" else "denounce chronologically")
+      --> (Tag "all at once" --> make_denunciations ~loc:__LOC__ ~rev ()
+          |+ Tag "one by one"
+             --> assert_within_same_cycle
+                   ~loc:__LOC__
+                   (make_denunciations_one_by_one ~loc:__LOC__ ~rev ())
+          |+ Tag "wait one cycle" --> next_cycle
+             --> discard_too_old_double_signings
+             --> make_denunciations ~loc:__LOC__ ~rev ()
+          |+ Tag "denounce some immediately some next cycle some never"
+             --> exec (fun (block, (state : State.t)) ->
+                     let open Lwt_result_syntax in
+                     (* Keep two double signings in three; completely
+                        discard the others. Among the kept double
+                        signings, denounce two third now and the rest
+                        next cycle. *)
+                     let to_denounce =
+                       List.filteri
+                         (fun i _ -> i mod 3 <> 0)
+                         state.double_signings
+                     in
+                     let to_denounce_now =
+                       List.filteri (fun i _ -> i mod 3 <> 0) to_denounce
+                     in
+                     let to_denounce_later =
+                       List.filteri (fun i _ -> i mod 3 = 0) to_denounce
+                     in
+                     (* Hack the state to only produce denunciation ops
+                        for to_denounce_now, then restore
+                        to_denounce_later before baking these operations. *)
+                     let state =
+                       {state with double_signings = to_denounce_now}
+                     in
+                     let* state, ops =
+                       make_denunciations_op ~loc:__LOC__ ~rev (block, state)
+                     in
+                     let state =
+                       {
+                         state with
+                         double_signings =
+                           to_denounce_later @ state.double_signings;
+                       }
+                     in
+                     bake_ops_ (block, state) ops)
+             --> next_cycle --> discard_too_old_double_signings
+             --> make_denunciations ~loc:__LOC__ ~rev ()))
+  --> (* Bake enough cycles to be sure that all slashings have been applied,
+         then an extra cycle to check that everything goes well. *)
+  wait_n_cycles (Protocol.Constants_repr.max_slashing_period + 1)
 
 let check_is_forbidden ~loc baker =
   assert_failure
@@ -203,22 +215,22 @@ let test_delegate_forbidden =
        --> exclude_bakers ["delegate"]
        --> (* ensure delegate is not forbidden until the denunciations are done *)
        check_is_not_forbidden "delegate"
-       --> make_denunciations ()
+       --> make_denunciations ~loc:__LOC__ ()
        --> (* delegate is forbidden directly after the first denunciation *)
        check_is_forbidden ~loc:__LOC__ "delegate"
       |+ Tag "Is forbidden after single misbehavior"
          --> double_attest "delegate"
          --> (Tag "very early first denounce"
               --> exclude_bakers ["delegate"]
-              --> make_denunciations ()
+              --> make_denunciations ~loc:__LOC__ ()
              |+ Tag "in next cycle" --> next_cycle
                 --> exclude_bakers ["delegate"]
-                --> make_denunciations ())
+                --> make_denunciations ~loc:__LOC__ ())
          --> check_is_forbidden ~loc:__LOC__ "delegate"
       |+ Tag "Is unforbidden after CONSENSUS_RIGHTS_DELAY after slash cycles"
          --> double_attest "delegate"
          --> exclude_bakers ["delegate"]
-         --> make_denunciations ()
+         --> make_denunciations ~loc:__LOC__ ()
          --> check_is_forbidden ~loc:__LOC__ "delegate"
          --> next_cycle (* slash occured *) --> stake "delegate" Half
          --> wait_n_cycles_f crd
@@ -232,17 +244,22 @@ let test_delegate_forbidden =
                    ~loc:__LOC__
                    ~state
                    errs)
-               (make_denunciations ())
+               (make_denunciations
+                  ~allow_failing_denunciation:true
+                  ~loc:__LOC__
+                  ())
          --> check_is_not_forbidden "delegate"
       |+ Tag
            "Two double attestations, in consecutive cycles, denounce out of \
             order" --> double_attest "delegate" --> next_cycle
          --> double_attest "delegate"
          --> make_denunciations
+               ~loc:__LOC__
                ~filter:(fun {denounced; misbehaviour = {level; _}; _} ->
                  (not denounced) && Protocol.Raw_level_repr.to_int32 level > 10l)
                ()
          --> make_denunciations
+               ~loc:__LOC__
                ~filter:(fun {denounced; misbehaviour = {level; _}; _} ->
                  (not denounced)
                  && Protocol.Raw_level_repr.to_int32 level <= 10l)
@@ -254,7 +271,8 @@ let test_slash_unstake =
   --> branch_flag S.Adaptive_issuance.ns_enable
   --> begin_test ["delegate"; "bootstrap1"; "bootstrap2"]
   --> set_baker "bootstrap1" --> next_cycle --> unstake "delegate" Half
-  --> next_cycle --> double_bake "delegate" --> make_denunciations ()
+  --> next_cycle --> double_bake "delegate"
+  --> make_denunciations ~loc:__LOC__ ()
   --> (Empty |+ Tag "unstake twice" --> unstake "delegate" Half)
   --> wait_n_cycles 5
   --> finalize_unstake "delegate"
@@ -276,7 +294,7 @@ let test_slash_monotonous_stake =
               (op "delegate" (Amount (Tez.of_mutez 1_000_000_000L))
               -->
               if early_d then
-                make_denunciations ()
+                make_denunciations ~loc:__LOC__ ()
                 --> exclude_bakers ["delegate"]
                 --> next_block
               else offending_op "delegate" --> next_block))
@@ -298,7 +316,7 @@ let test_slash_monotonous_stake =
                       ~offending_op:(fun s -> double_attest s)
                       ~op:stake
                       ~early_d:false)
-         --> make_denunciations ())
+         --> make_denunciations ~loc:__LOC__ ())
   |+ Tag "slashes with decreasing stake"
      --> (Tag "Double Bake"
           --> scenario ~offending_op:double_bake ~op:unstake ~early_d:true
@@ -315,7 +333,7 @@ let test_slash_monotonous_stake =
                   ~offending_op:(fun s -> double_attest s)
                   ~op:unstake
                   ~early_d:false)
-     --> make_denunciations ()
+     --> make_denunciations ~loc:__LOC__ ()
 
 let test_slash_timing =
   init_constants ~blocks_per_cycle:8l ()
@@ -327,7 +345,7 @@ let test_slash_timing =
       |+ Tag "unstake" --> unstake "delegate" Half)
   --> (Tag "with a first slash" --> double_bake "delegate"
        --> exclude_bakers ["delegate"]
-       --> make_denunciations ()
+       --> make_denunciations ~loc:__LOC__ ()
       |+ Tag "without another slash" --> Empty)
   --> stake "delegate" Half
   --> List.fold_left
@@ -337,7 +355,8 @@ let test_slash_timing =
         [3; 4; 5; 6]
   --> double_bake "delegate"
   --> exclude_bakers ["delegate"]
-  --> make_denunciations () --> next_cycle
+  --> make_denunciations ~loc:__LOC__ ()
+  --> next_cycle
 
 let test_no_shortcut_for_cheaters =
   let amount = Amount (Tez.of_mutez 333_000_000_000L) in
@@ -348,7 +367,8 @@ let test_no_shortcut_for_cheaters =
   --> set S.Adaptive_issuance.ns_enable true
   --> begin_test ["delegate"; "bootstrap1"]
   --> stake "delegate" (Amount (Tez.of_mutez 1_800_000_000_000L))
-  --> next_cycle --> double_bake "delegate" --> make_denunciations ()
+  --> next_cycle --> double_bake "delegate"
+  --> make_denunciations ~loc:__LOC__ ()
   --> set_baker "bootstrap1" (* exclude_bakers ["delegate"] *)
   --> wait_n_cycles Protocol.Constants_repr.max_slashing_period
   --> snapshot_balances "init" ["delegate"]
@@ -422,7 +442,8 @@ let test_slash_correct_amount_after_stake_from_unstake =
                 ~unstaked_frozen:unstaked_before_slash
                 ~unstaked_finalizable:Tez.zero
           --> exclude_bakers ["delegate"]
-          --> double_bake "delegate" --> make_denunciations ()
+          --> double_bake "delegate"
+          --> make_denunciations ~loc:__LOC__ ()
           --> wait_n_cycles Protocol.Constants_repr.max_slashing_period
           -->
           if cycles_to_wait > consensus_rights_delay then
@@ -469,10 +490,11 @@ let test_mini_slash =
       |+ Tag "No AI" --> activate_ai `No --> begin_test ["delegate"; "baker"])
   --> unstake "delegate" (Amount Tez.one_mutez)
   --> set_baker "baker" --> next_cycle
-  --> (Tag "5% slash" --> double_bake "delegate" --> make_denunciations ()
+  --> (Tag "5% slash" --> double_bake "delegate"
+       --> make_denunciations ~loc:__LOC__ ()
       |+ Tag "95% slash" --> next_cycle --> double_attest "delegate"
          --> loop 9 (double_bake "delegate")
-         --> make_denunciations ())
+         --> make_denunciations ~loc:__LOC__ ())
   (* Wait two cycles because of ns_enable *)
   --> next_cycle
   --> next_cycle
@@ -487,7 +509,8 @@ let test_slash_rounding =
   --> set_baker "baker"
   --> unstake "delegate" (Amount (Tez.of_mutez 2L))
   --> next_cycle --> double_bake "delegate" --> double_bake "delegate"
-  --> make_denunciations () --> wait_n_cycles 7
+  --> make_denunciations ~loc:__LOC__ ()
+  --> wait_n_cycles 7
   --> finalize_unstake "delegate"
 
 let test_mega_slash =
@@ -559,7 +582,8 @@ let test_mega_slash =
   -->
   (* The "incident" *)
   let incident =
-    double_attest "delegate" --> make_denunciations ()
+    double_attest "delegate"
+    --> make_denunciations ~loc:__LOC__ ()
     --> wait_n_cycles Protocol.Constants_repr.max_slashing_period
     (* We check stakers can still unstake and change delegates *)
     --> assert_success (unstake "staker1" Half)
@@ -612,7 +636,7 @@ let test_mega_slash =
   loop 3 incident
   (*  but 4 will. *)
   --> double_attest "delegate"
-  --> make_denunciations ()
+  --> make_denunciations ~loc:__LOC__ ()
   --> wait_n_cycles Protocol.Constants_repr.max_slashing_period
   (* We check stakers can still unstake and finalize, despite everything *)
   --> assert_success

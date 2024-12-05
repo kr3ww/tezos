@@ -42,6 +42,13 @@ type block = t
 (** Not the same as [Context.get_alpha_ctxt] as it does not construct a new block *)
 val get_alpha_ctxt : t -> context tzresult Lwt.t
 
+(** [next_level block] returns the successor of the level of [block].
+
+    The returned level is the new current_level in the context when we
+    start the construction of a fresh block on top of
+    [block.context]. *)
+val next_level : t -> Level.t tzresult Lwt.t
+
 val rpc_ctxt : t Environment.RPC_context.simple
 
 (** Policies to select the next baker:
@@ -360,6 +367,14 @@ val current_cycle_of_level :
 val current_level : block -> int32
 
 val current_cycle : block -> Cycle.t
+
+(** The cycle to which {!next_level} belongs.
+
+    We could get it by calling {!next_level} then accessing
+    [level.cycle], but that would produce a [tzresult Lwt.t]
+    value. That's why it is useful to have this as a separate
+    function. *)
+val next_level_cycle : block -> Cycle.t
 
 val first_level_of_cycle : Constants.Parametric.t -> level:int32 -> bool
 

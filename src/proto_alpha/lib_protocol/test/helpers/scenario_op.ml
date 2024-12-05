@@ -466,12 +466,20 @@ let get_pending_slashed_pct_for_delegate (block, state) delegate =
   in
   aux 0 state.State.pending_slashes
 
-let update_state_denunciation (block, state)
-    {State.culprit; denounced; evidence = _; misbehaviour} =
+let update_state_denunciation ~loc ?(allow_failing_denunciation = false)
+    (block, state) {State.culprit; denounced; evidence = _; misbehaviour} =
   let open Lwt_result_syntax in
+  Log.debug
+    "Processing denunciation of %a for %a"
+    Signature.Public_key_hash.pp
+    culprit
+    Slashing_helpers.Misbehaviour_repr.pp
+    misbehaviour ;
   if denounced then (
     (* If the double signing has already been denounced, a second denunciation should fail *)
     Log.info ~color:event_color "Denunciation already included" ;
+    if not allow_failing_denunciation then
+      Test.fail ~__LOC__:loc "Unexpected failing denunciation: already included" ;
     return (state, denounced))
   else
     let*? block_level = Context.get_level (B block) in
@@ -486,6 +494,8 @@ let update_state_denunciation (block, state)
     if Cycle.(ds_cycle > inclusion_cycle) then (
       (* The denunciation is trying to be included too early *)
       Log.info ~color:event_color "Denunciation too early" ;
+      if not allow_failing_denunciation then
+        Test.fail ~__LOC__:loc "Unexpected failing denunciation: too early" ;
       return (state, denounced))
     else if
       Cycle.(
@@ -494,6 +504,8 @@ let update_state_denunciation (block, state)
     then (
       (* The denunciation is too late and gets refused. *)
       Log.info ~color:event_color "Denunciation too late" ;
+      if not allow_failing_denunciation then
+        Test.fail ~__LOC__:loc "Unexpected failing denunciation: too late" ;
       return (state, denounced))
     else
       (* for simplicity's sake (lol), the block producer and the payload producer are the same
@@ -541,13 +553,20 @@ let update_state_denunciation (block, state)
   in the state. If [single] is set, only one denunciation is made. If [rev] is
   set, the denunciations are made in reverse order. If [filter] is set, only the
   double signers for which the filter returns true are denounced. *)
-let make_denunciations_op ?(single = false) ?(rev = false)
-    ?(filter = fun {State.denounced; _} -> not denounced) (block, state) =
+let make_denunciations_op ~loc ?allow_failing_denunciation ?(single = false)
+    ?(rev = false) ?(filter = fun {State.denounced; _} -> not denounced)
+    (block, state) =
   let open Lwt_result_syntax in
   let* () = check_pending_slashings ~loc:__LOC__ (block, state) in
   let make_op state ({State.evidence; _} as dss) =
     if filter dss then
-      let* state, denounced = update_state_denunciation (block, state) dss in
+      let* state, denounced =
+        update_state_denunciation
+          ~loc
+          ?allow_failing_denunciation
+          (block, state)
+          dss
+      in
       return (Some (evidence (B block), {dss with denounced}, state))
     else return None
   in
@@ -584,13 +603,51 @@ let make_denunciations_op ?(single = false) ?(rev = false)
       []
       []
   in
+  let double_signings =
+    if rev then List.rev double_signings else double_signings
+  in
   let state = {state with double_signings} in
   return (state, operations)
 
 (* Important note: do not change the baking policy behaviour once denunciations are made,
    until the operations are included in a block (by default the next block) *)
-let make_denunciations ?single ?rev ?filter () =
-  exec_op (make_denunciations_op ?single ?rev ?filter)
+let make_denunciations ~loc ?allow_failing_denunciation ?single ?rev ?filter ()
+    =
+  exec_op
+    (make_denunciations_op
+       ~loc
+       ?allow_failing_denunciation
+       ?single
+       ?rev
+       ?filter)
+
+(** Denounce all known and not-denounced-yet misbehaviors, baking each
+    denunciation into a separate block.
+
+    Fails if one of the not-denounced-yet misbehaviors cannot be
+    denounced because it is too early or too late. Indeed, such a
+    misbehavior would cause this function to loop because it would keep
+    getting selected by {!make_denunciations_op} without actually
+    changing the state, so it must be discarded before calling the
+    present function. *)
+let make_denunciations_one_by_one ~loc ?rev () =
+  let rec loop ((block, _state) as input) =
+    let open Lwt_result_syntax in
+    let* state, ops =
+      make_denunciations_op
+        ~loc
+        ~allow_failing_denunciation:false
+        ~single:true
+        ?rev
+        ?filter:None
+        input
+    in
+    if List.is_empty ops then return input
+    else
+      let* full_state = bake_ops_ (block, state) ops in
+      loop full_state
+  in
+  exec loop
 
 (** Create an account and give an initial balance funded by [funder] *)
 let add_account_with_funds name ~funder amount =

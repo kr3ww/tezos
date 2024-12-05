@@ -135,7 +135,8 @@ let test_wait_rewards_with_ai_staker_variation =
           state.State.constants.consensus_rights_delay + 1)
   (* Double bake for the delegate *)
   --> set_baker "faucet"
-  --> double_bake "delegate" --> make_denunciations ()
+  --> double_bake "delegate"
+  --> make_denunciations ~loc:__LOC__ ()
   (* Wait for the delegate to not be forbidden anymore *)
   --> wait_n_cycles 10
   (* Reactivate it, make it bake, and see everything is as before *)

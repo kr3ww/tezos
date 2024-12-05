@@ -52,6 +52,17 @@ let get_alpha_ctxt b =
   in
   return ctxt
 
+let next_level b =
+  let open Lwt_result_wrap_syntax in
+  let*@ ctxt, _, _ =
+    Alpha_context.prepare
+      b.context
+      ~level:(Int32.succ b.header.shell.level)
+      ~predecessor_timestamp:b.header.shell.timestamp
+      ~timestamp:b.header.shell.timestamp
+  in
+  return (Alpha_context.Level.current ctxt)
+
 let rpc_context block =
   {
     Environment.Updater.block_hash = block.hash;
@@ -1282,6 +1293,11 @@ let current_cycle b =
   let blocks_per_cycle = b.constants.blocks_per_cycle in
   let current_level = b.header.shell.level in
   current_cycle_of_level ~blocks_per_cycle ~current_level
+
+let next_level_cycle b =
+  current_cycle_of_level
+    ~blocks_per_cycle:b.constants.blocks_per_cycle
+    ~current_level:(Int32.succ b.header.shell.level)
 
 let first_level_of_cycle (constants : Constants.Parametric.t) ~level =
   let blocks_per_cycle = constants.blocks_per_cycle in
