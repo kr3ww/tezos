@@ -15,6 +15,7 @@ use crate::inbox::{read_proxy_inbox, read_sequencer_inbox};
 use crate::inbox::{ProxyInboxContent, StageOneStatus};
 use anyhow::Ok;
 use primitive_types::H256;
+use dsn_types::attested_blueprint::{self, AttestedBlueprint};
 use std::ops::Add;
 use tezos_crypto_rs::hash::ContractKt1Hash;
 use tezos_ethereum::block::L2Block;
@@ -39,6 +40,7 @@ pub fn fetch_proxy_blueprints<Host: Runtime>(
         let blueprint = Blueprint {
             transactions,
             timestamp,
+            attested_blueprints: vec![]
         };
         // Store the blueprint.
         store_inbox_blueprint(host, blueprint)?;
@@ -89,6 +91,7 @@ fn fetch_delayed_transactions<Host: Runtime>(
         let blueprint = Blueprint {
             transactions: timed_out,
             timestamp,
+            attested_blueprints:vec![]
         };
         let level = base.add(offset);
         Event::FlushDelayedInbox {

@@ -65,7 +65,7 @@ impl Decodable for BlueprintWithDelayedHashes {
         )?;
         let attested_blueprints = rlp_helpers::decode_list(
             &rlp_helpers::next(&mut it)?,
-            "attested_blueprints",
+            "attestations",
         )?;
 
         Ok(Self {
