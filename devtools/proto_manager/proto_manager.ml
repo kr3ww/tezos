@@ -723,6 +723,7 @@ let test_invocation_headers =
   in
   Command.of_fifo commands
 
+(** Update regression tests of target protocol *)
 let test_registration =
   let open Command.FIFO in
   let commands =
@@ -730,11 +731,7 @@ let test_registration =
     |> Command.register
          (Command.create
             ~desc:(fun state ->
-              Log.printfln
-                "Replace all occurrences of [%s] with [%s] in %s"
-                (State.Source.get_constructor state)
-                (State.Target.get_constructor state)
-                (State.Target.Dir.Relative.get_src_proto state) ;
+              Log.printfln "Update regression tests of target protocol" ;
               state)
             (fun state ->
               let files =
