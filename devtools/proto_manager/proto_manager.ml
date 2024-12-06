@@ -669,6 +669,7 @@ let copy_source =
   in
   Command.of_fifo commands
 
+(** Update comment headers of target protocol tests. *)
 let test_invocation_headers =
   let open Command.FIFO in
   let commands =
