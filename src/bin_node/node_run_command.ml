@@ -762,14 +762,15 @@ let run ?verbosity ?sandbox ?target ?(cli_warnings = [])
   in
   let*! () = init_zcash () in
   let*! node =
-    init_node
-      ?sandbox
-      ?target
-      ~internal_events
-      ~identity
-      ~singleprocess
-      ~force_history_mode_switch
-      config
+    (init_node
+       ?sandbox
+       ?target
+       ~internal_events
+       ~identity
+       ~singleprocess
+       ~force_history_mode_switch
+       config
+     [@profiler.custom_f Opentelemetry_profiler.set_peer_id identity.peer_id])
   in
   let*! () =
     Result.iter_error_s
@@ -797,7 +798,13 @@ let run ?verbosity ?sandbox ?target ?(cli_warnings = [])
   (* The initialization of the RPC server concludes the node's
      initialization. This is necessary to start answering to RPC only
      when the node is fully initialized. *)
-  let* rpc_servers = init_rpc config node internal_events in
+  let* rpc_servers =
+    (init_rpc
+       config
+       node
+       internal_events
+     [@profiler.custom_f Opentelemetry_profiler.set_peer_id identity.peer_id])
+  in
   let rpc_downer =
     Lwt_exit.register_clean_up_callback
       ~loc:__LOC__
