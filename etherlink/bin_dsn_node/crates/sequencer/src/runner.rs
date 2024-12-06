@@ -286,7 +286,11 @@ impl SequencerRunner {
                     if let Err(_) = self.tx_blueprints.send(Preblock(output_proposal)) {
                         warn!("Cannot broadcast blueprint: is the sequencer shutting down?")
                     };
-                    tokio::time::sleep(self.config.min_block_time-time_elapsed+*time_for_crypto.lock().await).await;
+
+                    tokio::time::sleep( Duration::checked_sub  (Duration::from_millis(300),time_elapsed).unwrap_or_default()+*time_for_crypto.lock().await).await;
+                    let time_elapsed = Instant::now() - now;
+
+                    println!("Time elapsed in run_inner: {:?}", time_elapsed);
                 },
                 _ = self.rx_shutdown.recv() => {
                     return Ok(())

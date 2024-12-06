@@ -4400,7 +4400,7 @@ let test_sequencer_diverge =
   let* () = Evm_node.run sequencer_bis in
 
   (* We start a new observer for the new sequencer and wait for it to catch-up *)
-  let* observer_bis = run_new_observer_node ~sc_rollup_node sequencer_bis in
+  let* observer_bis, _ = run_new_observer_node ~sc_rollup_node sequencer_bis in
   let* () = Evm_node.wait_for_blueprint_applied observer_bis 4 in
 
   (* When run in the CI the shutdown event are sometimes handled after the
@@ -5384,7 +5384,7 @@ let test_overwrite_simulation_tick_limit =
          OutOfTick error *)
       500_000_000L
   @@ fun {sequencer; sc_rollup_node; _} _protocol ->
-  let* observer =
+  let* observer, _ =
     run_new_observer_node
       ~sc_rollup_node
       ~patch_config:
@@ -6714,7 +6714,7 @@ let test_finalized_view =
       ~mode:Proxy
       (Sc_rollup_node.endpoint sc_rollup_node)
   in
-  let* finalized_observer =
+  let* finalized_observer, _ =
     run_new_observer_node ~finalized_view:true ~sc_rollup_node sequencer
   in
   (* Produce a few EVM blocks *)
@@ -6805,7 +6805,7 @@ let test_finalized_view_forward_txn =
     ~use_dal:Register_without_feature
   @@ fun {sc_rollup_node; client; sequencer; _} _protocol ->
   (* Start a proxy node with --finalized-view enabled *)
-  let* finalized_observer =
+  let* finalized_observer, _ =
     run_new_observer_node ~finalized_view:true ~sc_rollup_node sequencer
   in
   (* Produce a few EVM blocks *)
@@ -7523,6 +7523,46 @@ let test_produce_block_with_no_delayed_transactions =
   Check.((n = 1) int) ~error_msg:"Block should have one transaction but got %L" ;
   unit
 
+  let run_experiment n_wallets wallets send_many_transactions  =
+  let* () = Lwt_io.printf "starting experiment at %d TPS" (n_wallets * 2) in
+  let wallets = List.to_seq wallets |> Seq.take n_wallets |> List.of_seq in
+  let _ =
+    Lwt_list.iteri_p
+      (fun i (wallet : Cast.wallet) -> send_many_transactions i wallet)
+      wallets
+  in
+
+  let* () = Lwt_unix.sleep 0.5 in
+  
+  let _ =
+    Lwt_list.iteri_p
+      (fun i (wallet : Cast.wallet) -> send_many_transactions i wallet)
+      wallets
+  in
+  let* () = Lwt_unix.sleep 0.5 in
+  
+  let _ =
+    Lwt_list.iteri_p
+      (fun i (wallet : Cast.wallet) -> send_many_transactions i wallet)
+      wallets
+  in
+  let* () = Lwt_unix.sleep 0.5 in
+  
+  let _ =
+    Lwt_list.iteri_p
+      (fun i (wallet : Cast.wallet) -> send_many_transactions i wallet)
+      wallets
+  in
+
+  let* () = Lwt_unix.sleep 0.5 in
+  let* _ =
+    Lwt_list.iteri_p
+      (fun i (wallet : Cast.wallet) -> send_many_transactions i wallet)
+      wallets
+  in
+  let* () = Lwt_io.printf "ended experiment at %d TPS" (n_wallets * 2)
+  in return ()
+
 let test_threshold_ecnryption_benchmark =
   let tags = ["evm"; "threshold"; "encryption"; "benchmark"] in
   let title = "Threshold encryption benchmark" in
@@ -7548,7 +7588,7 @@ let test_threshold_ecnryption_benchmark =
   (* Ensure the observer node has a correctly initialized local state. *)
   let* () = Evm_node.wait_for_blueprint_applied ~timeout:50.0 observer_node 1 in
 
-  let number_of_senders = 5 in
+  let number_of_senders = 25 in
   let transaction_per_sender = 1 in
 
   let* wallets = Cast.gen_wallets ~number:number_of_senders () in
@@ -7650,27 +7690,18 @@ let test_threshold_ecnryption_benchmark =
   in
 
   let* () = Lwt_io.printf "starting issuing transactions@." in
+  
+  
 
-  let _ =
-    Lwt_list.iteri_p
-      (fun i (wallet : Cast.wallet) -> send_many_transactions i wallet)
-      wallets
-  in
-
-  let* () = Lwt_unix.sleep 0.5 in
-  let _ =
-    Lwt_list.iteri_p
-      (fun i (wallet : Cast.wallet) -> send_many_transactions i wallet)
-      wallets
-  in
-
-  let* () = Lwt_unix.sleep 0.5 in
-  let* _ =
-    Lwt_list.iteri_p
-      (fun i (wallet : Cast.wallet) -> send_many_transactions i wallet)
-      wallets
-  in
-
+  let* () = run_experiment 5 wallets send_many_transactions  in
+  let* () = run_experiment 10 wallets send_many_transactions  in
+  let* () = run_experiment 15 wallets send_many_transactions  in
+  let* () = run_experiment 20 wallets send_many_transactions  in
+  let* () = run_experiment 25 wallets send_many_transactions  in
+  let* () = run_experiment 20 wallets send_many_transactions  in
+  let* () = run_experiment 15 wallets send_many_transactions  in
+  let* () = run_experiment 10 wallets send_many_transactions  in
+  let* () = run_experiment 5 wallets send_many_transactions  in
   (*let* _ =
       Lwt_list.iteri_p
         (fun i (wallet : Cast.wallet) ->
