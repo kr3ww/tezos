@@ -9,7 +9,11 @@
     traces. *)
 val initialize : string -> unit
 
-(** [oph_to_trace_id oph] returns a valid {Opentelemetry.Trace_id.t} that can be
+(** [set_peer_id peer_id callback] set the peer id to the profiler context, to
+    be used as metadata for traces produced in [callback]. *)
+val set_peer_id : P2p_peer_id.t -> (unit -> 'a) -> 'a
+
+(** [oph_to_trace_id oph] returns a valid {!Opentelemetry.Trace_id.t} that can be
     used when tracing. When tracing an operation application, using the
     operation hash as trace id can serve to produce a consistent trace amongst
     multiple nodes to view the operation propagation. *)
