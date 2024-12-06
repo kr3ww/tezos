@@ -1151,6 +1151,7 @@ let make_dev_messages ~kind ~smart_rollup_address data =
             ~parent_hash:(Ethereum_types.block_hash_of_string parent_hash)
             ~transactions
             ~delayed_transactions:[]
+            ()
         in
         let blueprint_payload =
           Sequencer_blueprint.create_inbox_payload

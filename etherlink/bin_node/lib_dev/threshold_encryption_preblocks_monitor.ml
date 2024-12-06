@@ -46,7 +46,7 @@ let loop_on_preblocks_stream preblocks_stream time_between_blocks =
         "%f secs elapsed since unlock_next_proposal before stream.next\n"
         (Sys.time () -. !time)
     in
-    let*! (preblock : Threshold_encryption_types.proposal) =
+    let*! (preblock : Threshold_encryption_types.preblock) =
       Lwt_stream.next preblocks_stream
     in
     let*! () =

@@ -73,13 +73,22 @@ let produce_block ~sequencer_key ~cctxt ~smart_rollup_address preblock =
           timestamp;
           previous_block_hash;
           current_blueprint_number;
-        } =
+          decrypted_transactions;
+          attested_blueprints;
+        } : Threshold_encryption_types.preblock =
     preblock
   in
   let n = List.length transactions + List.length delayed_transactions in
   let transactions =
     List.map Threshold_encryption_types.Transaction.to_string transactions
   in
+  let decrypted_transactions =
+    List.map
+      Threshold_encryption_types.Transaction.to_string
+      decrypted_transactions
+  in
+
+  (* TODO attested blueprints *)
   let*? hashes = get_hashes ~transactions ~delayed_transactions in
   let* chunks =
     Sequencer_blueprint.prepare
@@ -90,6 +99,9 @@ let produce_block ~sequencer_key ~cctxt ~smart_rollup_address preblock =
       ~delayed_transactions
       ~parent_hash:previous_block_hash
       ~number:current_blueprint_number
+      ~decrypted_transactions
+      ~attested_blueprints
+      ()
   in
   let payload =
     Sequencer_blueprint.create_inbox_payload ~smart_rollup_address ~chunks

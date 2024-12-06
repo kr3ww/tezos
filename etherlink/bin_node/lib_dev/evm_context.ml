@@ -892,6 +892,9 @@ module State = struct
         ~delayed_transactions:hashes
         ~parent_hash
         ~number:(Qty flushed_level)
+        ~decrypted_transactions:[]
+        ~attested_blueprints:[]
+        ()
     in
     let payload =
       Sequencer_blueprint.create_inbox_payload

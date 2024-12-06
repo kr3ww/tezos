@@ -45,8 +45,24 @@ let encode_transaction raw =
   let open Rlp in
   Value (Bytes.of_string raw)
 
+let encode_attested_blueprint
+    (attested_blueprint : Threshold_encryption_types.attested_blueprint) =
+  let open Rlp in
+  List
+    [
+      Value (Ethereum_types.encode_u64_le attested_blueprint.blueprint_index);
+      List
+        (List.map
+           (fun dks -> Value dks)
+           attested_blueprint.decryption_key_shares);
+      Value attested_blueprint.signature;
+    ]
+
 let make_blueprint_chunks ~timestamp ~transactions
-    ~(delayed_transactions : Ethereum_types.hash list) ~parent_hash =
+    ~(delayed_transactions : Ethereum_types.hash list) ~parent_hash
+    ?decrypted_transactions
+    ?(attested_blueprints :
+       Threshold_encryption_types.attested_blueprint list option) () =
   let open Rlp in
   let delayed_transactions =
     List
@@ -62,8 +78,28 @@ let make_blueprint_chunks ~timestamp ~transactions
   let parent_hash =
     Value (block_hash_to_bytes parent_hash |> Bytes.of_string)
   in
+
+  let decrypted_transactions =
+    match decrypted_transactions with
+    | None -> []
+    | Some decrypted_transactions ->
+        let m = List.map encode_transaction decrypted_transactions in
+        [List m]
+  in
+
+  let attested_blueprints =
+    match attested_blueprints with
+    | None -> []
+    | Some attested_blueprints ->
+        let m = List.map encode_attested_blueprint attested_blueprints in
+        [List m]
+  in
+
   let blueprint =
-    List [parent_hash; delayed_transactions; messages; timestamp] |> encode
+    [parent_hash; delayed_transactions; messages; timestamp]
+    |> List.append decrypted_transactions
+    |> List.append attested_blueprints
+    |> fun (l : item list) -> encode (List l : item)
   in
   match String.chunk_bytes max_chunk_size blueprint with
   | Ok chunks -> chunks
@@ -138,7 +174,10 @@ let chunk_to_rlp
       ])
 
 let prepare ~cctxt ~sequencer_key ~timestamp ~number ~parent_hash
-    ~(delayed_transactions : Ethereum_types.hash list) ~transactions =
+    ~(delayed_transactions : Ethereum_types.hash list) ~transactions
+    ?(decrypted_transactions : string list option)
+    ?(attested_blueprints :
+       Threshold_encryption_types.attested_blueprint list option) () =
   let open Lwt_result_syntax in
   let open Rlp in
   let chunks =
@@ -147,6 +186,9 @@ let prepare ~cctxt ~sequencer_key ~timestamp ~number ~parent_hash
       ~transactions
       ~delayed_transactions
       ~parent_hash
+      ?decrypted_transactions
+      ?attested_blueprints
+      ()
   in
   let nb_chunks = List.length chunks in
   let message_from_chunk nb_chunks chunk_index chunk =

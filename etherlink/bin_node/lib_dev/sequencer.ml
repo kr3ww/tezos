@@ -119,6 +119,7 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
           ~delayed_transactions:[]
           ~number:Ethereum_types.(Qty Z.zero)
           ~parent_hash:Ethereum_types.genesis_parent_hash
+          ()
       in
       let genesis_payload =
         Sequencer_blueprint.create_inbox_payload
