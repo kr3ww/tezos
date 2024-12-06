@@ -1037,6 +1037,7 @@ let scoru_wasm =
   in
   Command.of_fifo commands
 
+(** Update SC rollup tests. *)
 let test_sc_rollup =
   let open Command.FIFO in
   let file state =
