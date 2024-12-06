@@ -2,25 +2,14 @@
 //
 // SPDX-License-Identifier: MIT
 
-use std::collections::BTreeMap;
-
-use dsn_core::types::Proposal;
-use primitive_types::H160;
 use rlp::{Decodable, DecoderError, Encodable};
-use sha3::{Digest, Keccak256};
-use tezos_ethereum::{
-    rlp_helpers::{next, FromRlpBytes},
-    tx_common::EthereumTransactionCommon,
-};
-use threshold_encryption::{
-    decryption_share::{self, DecryptionShare},
-    encrypted_payload::{self, EncryptedPayload},
-    key_shares::PublicKeyShare,
-};
 
-use crate::signature::{public_key_to_h160, Signature};
+use tezos_ethereum::rlp_helpers::next;
+use threshold_encryption::decryption_share::DecryptionShare;
 
-#[derive(PartialEq, Eq, Debug)]
+use crate::signature::Signature;
+
+#[derive(PartialEq, Eq, Debug, Clone)]
 pub struct AttestedBlueprint {
     pub blueprint_index: u64,
     // Decryption_key_shares: Vec<keyShare>,
@@ -58,68 +47,6 @@ impl Encodable for AttestedBlueprint {
         s.append(&self.blueprint_index);
         s.append_list(&self.decryption_key_shares);
         s.append(&self.signature);
-    }
-}
-
-impl AttestedBlueprint {
-    pub async fn verify_attested_blueprint(
-        &self,
-        proposal: Proposal,
-        keyholder_keyshare_map: BTreeMap<H160, PublicKeyShare>,
-    ) -> bool {
-        // If one of the decryption shares are invalid, the whole attested_blueprint would be considered invalid
-        if self.decryption_key_shares.len() != proposal.transactions.len() {
-            return false;
-        }
-        let mut signed_content = vec![];
-        signed_content.extend_from_slice(&self.blueprint_index.to_le_bytes());
-        signed_content.extend_from_slice(&proposal.blueprint_hash);
-        let decryption_shares_bytes: Vec<u8> = self
-            .decryption_key_shares
-            .clone()
-            .into_iter()
-            .map(|share| rlp::encode(&share))
-            .flat_map(|b| b.as_ref().to_vec())
-            .collect();
-        signed_content.extend_from_slice(decryption_shares_bytes.as_slice());
-        let digest: [u8; 32] = Keccak256::digest(signed_content).into();
-        let public_key_result = self.signature.recover_pubkey(&digest);
-        if let Ok(public_key) = public_key_result {
-            if let Some(public_keyshare) =
-                keyholder_keyshare_map.get(&public_key_to_h160(&public_key))
-            {
-                for i in 0..self.decryption_key_shares.len() {
-                    let decryption_share = &self.decryption_key_shares[i];
-                    if let Ok(transaction) =
-                        EthereumTransactionCommon::try_from(proposal.transactions[i].0.as_slice())
-                    {
-                        if let Ok(encrypted_payload) =
-                            EncryptedPayload::from_rlp_bytes(&transaction.data[32..])
-                        {
-                            if let Ok(ciphertext) = encrypted_payload.ciphertext.verify_decode() {
-                                if decryption_share
-                                    .verify_decode(&ciphertext, public_keyshare)
-                                    .is_err()
-                                {
-                                    return false;
-                                }
-                            } else {
-                                return false;
-                            }
-                        } else {
-                            return false;
-                        }
-                    } else {
-                        return false;
-                    }
-                }
-                true
-            } else {
-                false
-            }
-        } else {
-            false
-        }
     }
 }
 

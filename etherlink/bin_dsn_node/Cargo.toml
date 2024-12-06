@@ -63,6 +63,7 @@ primitive-types = { version = "0.12.1", default-features = false, features = ["s
 # Encoding
 rlp = { version = "0.5.2", features = ["derive"] }
 bcs = "0.1.4"
+serde_with = "3.9.0"
 
 # Crypto
 sha3 = { version = "0.10.6", default-features = false }

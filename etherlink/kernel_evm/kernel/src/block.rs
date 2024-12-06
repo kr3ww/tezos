@@ -1199,7 +1199,7 @@ mod tests {
         )
         .unwrap();
 
-        let blocks_index =
+        let _blocks_index =
             block_storage::internal_for_tests::init_blocks_index().unwrap();
 
         store_blueprints(&mut host, vec![blueprint(vec![])]);

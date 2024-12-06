@@ -16,12 +16,13 @@ thiserror.workspace = true
 primitive-types.workspace = true
 threshold-encryption.workspace = true
 tezos_ethereum.workspace = true
-dsn-core.workspace = true
 
 # Encoding
 rlp.workspace = true
 serde.workspace = true
 hex.workspace = true
+serde_with.workspace = true
+sha3.workspace = true
 
 # Crypto
 libsecp256k1.workspace = true
