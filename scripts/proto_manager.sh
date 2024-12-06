@@ -395,6 +395,7 @@ if [[ ${command} == "snapshot" ]]; then
   fi
   # warn if source_label is given that it will not be used
   if [[ -n ${source_label} ]]; then
+    # FIXME: here it is snapshot, not stabilisation
     warning "source_label will not be used for stabilisation"
   fi
 fi
@@ -497,6 +498,7 @@ function sanity_check_before_script() {
   case ${command} in
   stabilise | snapshot | copy)
     if [[ -d "src/proto_${version}" ]]; then
+      # FIXME: is it the good filename for stabilise and snapshot?
       error "'src/proto_${version}'" "already exists, you should remove it."
       print_and_exit 1 "${LINENO}"
     fi
@@ -521,6 +523,7 @@ function copy_source() {
 
   # create a temporary directory until the hash is known
   # this is equivalent to `cp src/proto_${protocol_source}/ src/proto_${version}` but only for versioned files
+  # Draft: raw_copy
   echo "Copying src/proto_${protocol_source} to src/proto_${version}"
   mkdir /tmp/tezos_proto_snapshot
   git archive HEAD "src/proto_${protocol_source}/" | tar -x -C /tmp/tezos_proto_snapshot
@@ -542,6 +545,7 @@ function copy_source() {
   # Starting from 018 the version value moved to `constants_repr`. To be
   # able to snapshot older protocol the `raw_context` file is kept even
   # if it is not strictly needed anymore.
+  # Draft: set_current_version
   echo "Setting current version in raw_context and proxy"
 
   if [[ ${is_snapshot} == true ]]; then
@@ -557,6 +561,7 @@ function copy_source() {
   fi
   commit_no_hooks "src: set current version"
 
+  # Draft: add_predecessor
   cd "src/proto_${version}"/lib_protocol
   echo "${capitalized_source}"
   ### FIX ${capitalized_label} PREDECESSORS
@@ -579,6 +584,7 @@ function copy_source() {
     commit_if_changes "src: restore default vanity nonce"
   fi
 
+  # Draft: compute_and_replace_hash
   log_cyan "Computing hash"
   long_hash=$(./octez-protocol-compiler -hash-only "src/proto_${version}/lib_protocol")
   short_hash=$(echo "${long_hash}" | head -c 8)
@@ -618,7 +624,9 @@ function copy_source() {
       commit_no_hooks "src: add vanity nonce"
     fi
   fi
+
   cd "src/proto_${version}/lib_protocol"
+  # TODO handle source hash
   # extract hash from  src/${protocol_source}/TEZOS_PROTOCOL in line "hash": "..."
   source_hash=$(grep -oP '(?<="hash": ")[^"]*' "TEZOS_PROTOCOL")
   # replace fake hash with real hash, this file doesn't influence the hash
@@ -652,6 +660,7 @@ function copy_source() {
     protocol_source="${protocol_source_original}"
   fi
 
+  # Draft: rename_binaries
   cd "src/proto_${new_protocol_name}"
   # rename main_*.ml{,i} files of the binaries
   find . -name main_\*_"${protocol_source}".ml -or -name main_\*_"${protocol_source}".mli | while read -r file; do
@@ -660,6 +669,7 @@ function copy_source() {
   done
   commit_no_hooks "src: rename binaries main_*.ml{,i} files"
 
+  # Draft: replace_protocol_occurences
   cd lib_protocol
   # We use `--print0` and `xargs -0` instead of just passing the result
   # of find to sed in order to support spaces in filenames.
@@ -671,6 +681,7 @@ function copy_source() {
   find . -type f -name "*.mli" -exec ocamlformat -i {} \;
   commit_no_hooks "src: replace protocol_${protocol_source} with protocol_${new_protocol_name}"
 
+  # Draft: add_final_protocol_versions
   # add this protocol to the immutable list
   if [[ ${is_snapshot} == true ]]; then
     sed -e "s/${source_hash}/${long_hash}/" -i ../../lib_protocol_compiler/final_protocol_versions
@@ -680,6 +691,7 @@ function copy_source() {
   commit_no_hooks "src: add protocol to final_protocol_versions"
   cd ../../..
 
+  # Draft: update_readme
   if [[ ${command} == "copy" ]]; then
     cp "src/proto_alpha/README.md" "src/proto_${label}/README.md"
     commit_no_hooks "src: copy alpha/README"
@@ -693,6 +705,7 @@ function copy_source() {
     commit_no_hooks "src: rename protocol in the README"
   fi
 
+  # Draft: link_protocol
   echo -e "\e[33mLinking protocol in the node, client and codec\e[0m"
   if [[ ${is_snapshot} == true ]]; then
     sed "s/let _${protocol_source} = active .*/  let _${version}_${short_hash} = active (Name.v \"${short_hash}\" ${version})\n/" -i manifest/product_octez.ml
@@ -704,6 +717,7 @@ function copy_source() {
   ocamlformat -i manifest/product_octez.ml
   commit_no_hooks "manifest: link protocol in the node, client and codec"
 
+  # Draft: make_manifest
   if [[ ${is_snapshot} == true ]]; then
     # find all dune files in src/proto_${protocol_source} and remove them
     find "src/proto_${protocol_source}" -name dune -exec grep -q "; This file was automatically generated, do not edit." {} \; -exec rm {} \;
@@ -821,6 +835,7 @@ function update_source() {
     ocamlformat -i "teztale/bin_teztale_archiver/${short_hash}_machine.real.ml"
   else
     cp "teztale/bin_teztale_archiver/${source_short_hash}_machine.real.ml" "teztale/bin_teztale_archiver/${label}_machine.real.ml"
+    #TODO HERE
     git add "teztale/bin_teztale_archiver/${label}_machine.real.ml"
     sed -e "s/${protocol_source}/${label}/g" -i.old "teztale/bin_teztale_archiver/${label}_machine.real.ml"
     sed -e "s/${protocol_source}/${version}/g" \
