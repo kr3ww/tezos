@@ -768,6 +768,7 @@ let test_registration =
   in
   Command.of_fifo commands
 
+(** Update scoru wasm migration test. *)
 let scoru_wasm =
   let open Command.FIFO in
   let file_test_proto_migration =
