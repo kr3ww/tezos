@@ -36,6 +36,8 @@ tezos_crypto_rs.workspace = true
 ethereum.workspace = true
 ethbloom.workspace = true
 
+dsn-types.workspace = true
+
 evm.workspace = true
 evm-execution.workspace = true
 tezos_ethereum.workspace = true
