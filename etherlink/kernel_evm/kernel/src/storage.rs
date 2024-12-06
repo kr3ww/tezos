@@ -471,7 +471,6 @@ impl Encodable for ChainIds {
     }
 }
 
-#[allow(dead_code)]
 pub fn read_all_chain_ids<Host: Runtime<true>>(host: &Host) -> Result<Vec<U256>, Error> {
     if let Ok(ChainIds(chain_ids)) = read_rlp(host, &EVM_CHAIN_IDS) {
         Ok(chain_ids)

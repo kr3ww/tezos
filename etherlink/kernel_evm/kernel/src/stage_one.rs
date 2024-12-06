@@ -11,8 +11,8 @@ use crate::configuration::{
 use crate::current_timestamp;
 use crate::delayed_inbox::DelayedInbox;
 use crate::event::Event;
+use crate::inbox::StageOneStatus;
 use crate::inbox::{read_proxy_inbox, read_sequencer_inbox};
-use crate::inbox::{ProxyInboxContent, StageOneStatus};
 use anyhow::Ok;
 use std::ops::Add;
 use tezos_crypto_rs::hash::ContractKt1Hash;
@@ -28,20 +28,16 @@ pub fn fetch_proxy_blueprints<Host: Runtime<true>>(
     enable_fa_bridge: bool,
     garbage_collect_blocks: bool,
 ) -> Result<StageOneStatus, anyhow::Error> {
-    if let Some(ProxyInboxContent { transactions }) = read_proxy_inbox(
+    let timestamp = current_timestamp(host);
+    if let Some(mut inbox_content) = read_proxy_inbox(
         host,
         smart_rollup_address,
         tezos_contracts,
         enable_fa_bridge,
         garbage_collect_blocks,
     )? {
-        let timestamp = current_timestamp(host);
-        let blueprint = Blueprint {
-            transactions,
-            timestamp,
-        };
         // Store the blueprint.
-        store_inbox_blueprint(host, blueprint)?;
+        store_inbox_blueprint(host, inbox_content.blueprint(host, timestamp)?)?;
         Ok(StageOneStatus::Reboot)
     } else {
         Ok(StageOneStatus::Done)
@@ -549,9 +545,8 @@ mod tests {
         .unwrap()
         {
             None => panic!("There should be an InboxContent"),
-            Some(ProxyInboxContent { transactions, .. }) => assert_eq!(
-                transactions,
-                vec![],
+            Some(inbox_content) => assert!(
+                inbox_content.is_empty(),
                 "The proxy shouldn't have read any transaction"
             ),
         };

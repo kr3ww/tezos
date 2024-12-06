@@ -21,9 +21,10 @@ use crate::fees::tx_execution_gas_limit;
 use crate::sequencer_blueprint::UnsignedSequencerBlueprint;
 use crate::storage::{
     chunked_hash_transaction_path, chunked_transaction_num_chunks,
-    chunked_transaction_path, clear_events, create_chunked_transaction, read_l1_level,
-    read_last_info_per_level_timestamp, remove_chunked_transaction, remove_sequencer,
-    store_l1_level, store_last_info_per_level_timestamp, store_transaction_chunk,
+    chunked_transaction_path, clear_events, create_chunked_transaction,
+    read_all_chain_ids, read_l1_level, read_last_info_per_level_timestamp,
+    remove_chunked_transaction, remove_sequencer, store_l1_level,
+    store_last_info_per_level_timestamp, store_transaction_chunk,
 };
 use crate::tick_model::constants::{BASE_GAS, TICKS_FOR_BLUEPRINT_INTERCEPT};
 use crate::tick_model::maximum_ticks_for_sequencer_chunk;
@@ -35,6 +36,7 @@ use evm_execution::EthereumError;
 use primitive_types::U256;
 use rlp::{Decodable, DecoderError, Encodable};
 use sha3::{Digest, Keccak256};
+use std::collections::HashMap;
 use tezos_crypto_rs::hash::ContractKt1Hash;
 use tezos_ethereum::block::BlockFees;
 use tezos_ethereum::rlp_helpers::{decode_field, decode_tx_hash, next};
@@ -209,35 +211,56 @@ impl Transaction {
 
 #[derive(Debug, PartialEq)]
 pub struct ProxyInboxContent {
-    pub transactions: Vec<Transaction>,
+    transaction_table: HashMap<U256, Vec<Transaction>>,
+    len: usize,
 }
 
 impl ProxyInboxContent {
     pub fn new() -> Self {
         Self {
-            transactions: vec![],
+            transaction_table: HashMap::new(),
+            len: 0,
         }
     }
 
     pub fn add_tx(&mut self, tx: Transaction) {
-        self.transactions.push(tx)
+        let chain_id = tx.content.chain_id();
+        self.transaction_table.entry(chain_id).or_default().push(tx);
+        self.len += 1
     }
 
     pub fn len(&self) -> usize {
-        self.transactions.len()
+        self.len
     }
 
     pub fn is_empty(&self) -> bool {
-        self.transactions.is_empty()
+        self.len == 0
     }
 
     pub fn blueprint<Host: Runtime<true>>(
-        self,
-        _host: &Host,
+        &mut self,
+        host: &Host,
         timestamp: Timestamp,
     ) -> anyhow::Result<Blueprint> {
+        let mut transactions = vec![];
+
+        for chain_id in read_all_chain_ids(host)? {
+            let txs = self.transaction_table.remove(&chain_id).unwrap_or_default();
+            self.len -= transactions.len();
+            transactions.extend(txs);
+        }
+        if self.len > 0 {
+            for chain_id in self.transaction_table.keys() {
+                log!(
+                    host,
+                    Error,
+                    "Transaction were found for unknown chain id: {:?}; known chain ids: {:?}", chain_id, read_all_chain_ids(host)?
+                );
+            }
+        }
+
         Ok(Blueprint {
-            transactions: self.transactions,
+            transactions,
             timestamp,
         })
     }
@@ -655,9 +678,7 @@ pub fn read_proxy_inbox<Host: Runtime<true>>(
     enable_fa_bridge: bool,
     garbage_collect_blocks: bool,
 ) -> Result<Option<ProxyInboxContent>, anyhow::Error> {
-    let mut res = ProxyInboxContent {
-        transactions: vec![],
-    };
+    let mut res = ProxyInboxContent::new();
     // The mutable variable is used to retrieve the information of whether the
     // inbox was empty or not. As we consume all the inbox in one go, if the
     // variable remains true, that means that the inbox was already consumed
@@ -815,9 +836,9 @@ mod tests {
     use tezos_crypto_rs::hash::{HashTrait, SecretKeyEd25519};
     use tezos_data_encoding::types::Bytes;
     use tezos_ethereum::transaction::TRANSACTION_HASH_SIZE;
-    use tezos_evm_runtime::runtime::MockKernelHost;
+    use tezos_evm_runtime::runtime::{MockKernelHost, Runtime};
     use tezos_smart_rollup_core::PREIMAGE_HASH_SIZE;
-    use tezos_smart_rollup_debug::Runtime;
+    use tezos_smart_rollup_debug::Runtime as SdkRuntime;
     use tezos_smart_rollup_encoding::contract::Contract;
     use tezos_smart_rollup_encoding::inbox::ExternalMessageFrame;
     use tezos_smart_rollup_encoding::michelson::{MichelsonBytes, MichelsonOr};
@@ -932,6 +953,22 @@ mod tests {
         (data, tx)
     }
 
+    fn assert_inbox_content_transactions(
+        host: &impl Runtime<true>,
+        mut inbox_content: ProxyInboxContent,
+        expected_transactions: Vec<Transaction>,
+    ) {
+        let fake_timestamp: Timestamp = 0.into();
+        let bp = inbox_content.blueprint(host, fake_timestamp).unwrap();
+        assert_eq!(
+            bp,
+            Blueprint {
+                transactions: expected_transactions,
+                timestamp: fake_timestamp
+            }
+        )
+    }
+
     #[test]
     fn parse_valid_simple_transaction() {
         let mut host = MockKernelHost::default();
@@ -962,7 +999,7 @@ mod tests {
             tx_hash,
             content: Ethereum(tx),
         }];
-        assert_eq!(inbox_content.transactions, expected_transactions);
+        assert_inbox_content_transactions(&host, inbox_content, expected_transactions);
     }
 
     #[test]
@@ -994,7 +1031,7 @@ mod tests {
             tx_hash,
             content: Ethereum(tx),
         }];
-        assert_eq!(inbox_content.transactions, expected_transactions);
+        assert_inbox_content_transactions(&host, inbox_content, expected_transactions);
     }
 
     #[test]
@@ -1239,12 +1276,7 @@ mod tests {
         )
         .unwrap()
         .unwrap();
-        assert_eq!(
-            inbox_content,
-            ProxyInboxContent {
-                transactions: vec![],
-            }
-        );
+        assert!(inbox_content.is_empty());
 
         // On the next level, try to re-give the chunks, but this time in full:
         for input in inputs {
@@ -1265,7 +1297,7 @@ mod tests {
             tx_hash,
             content: Ethereum(tx),
         }];
-        assert_eq!(inbox_content.transactions, expected_transactions);
+        assert_inbox_content_transactions(&host, inbox_content, expected_transactions);
     }
 
     #[test]
@@ -1327,7 +1359,7 @@ mod tests {
             tx_hash,
             content: Ethereum(tx),
         }];
-        assert_eq!(inbox_content.transactions, expected_transactions);
+        assert_inbox_content_transactions(&host, inbox_content, expected_transactions);
     }
 
     #[test]
