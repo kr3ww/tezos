@@ -15,12 +15,19 @@ let rec wait_until_proposal_submitted () =
      not enough time passed before the last proposal and the candidate proposal
      was empty, or the proposal handler is locked. *)
   match proposal_submission_outcome with
-  | Threshold_encryption_types.Tx_pool_is_locked | Proposal_is_early ->
+  | Threshold_encryption_types.Tx_pool_is_locked ->
       (* The sequencer is not waiting to receive a preblock,
          but the request to send a proposal failed. It will wait a short
          period of time before retrying. *)
-      let*! () = Lwt_io.printf "x_pool_is_locked | Proposal_is_early\n@." in
-      let*! () = Lwt_unix.sleep 0.5 in
+      let*! () = Lwt_io.printf "Tx_pool_is_locked\n@." in
+      let*! () = Lwt_unix.sleep 0.2 in
+      wait_until_proposal_submitted ()
+  | Threshold_encryption_types.Proposal_is_early ->
+      (* The sequencer is not waiting to receive a preblock,
+         but the request to send a proposal failed. It will wait a short
+         period of time before retrying. *)
+      let*! () = Lwt_io.printf "Proposal_is_early\n@." in
+      let*! () = Lwt_unix.sleep 0.2 in
       wait_until_proposal_submitted ()
   | Proposal_submitted ->
       (* The preblocks monitor is waiting to deliver a preblock
@@ -85,6 +92,7 @@ let loop_on_preblocks_stream preblocks_stream time_between_blocks =
               "%f secs elapsed since unlock_next_proposal\n"
               (Sys.time () -. !time)
           in
+          let*! () = Lwt_io.printf "produced block with %d txs\n" _n_tx in
 
           let* () =
             Threshold_encryption_proposals_handler.unlock_next_proposal ()

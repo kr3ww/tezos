@@ -175,7 +175,7 @@ let take_delayed_transactions maximum_number_of_chunks =
   in
   return (delayed_transactions, remaining_cumulative_size)
 
-let should_submit_proposal (state : Types.state) timestamp =
+let _should_submit_proposal (state : Types.state) timestamp =
   match (state.time_between_blocks, state.last_proposed_timestamp) with
   | Nothing, _ | _, None -> true
   | Time_between_blocks time_between_blocks, Some last_proposal_timestamp ->
@@ -248,15 +248,15 @@ let submit_proposal (state : Types.state) timestamp =
             Tx_pool.pop_transactions
               ~maximum_cumulative_size:remaining_cumulative_size
         in
-        let n = List.length transactions + List.length delayed_transactions in
-        if should_submit_proposal state timestamp || n > 0 then
-          return_some
-            (produce_proposal
-               ~head_info
-               ~transactions
-               ~delayed_transactions
-               ~timestamp)
-        else return_none
+        let _n = List.length transactions + List.length delayed_transactions in
+        (* if should_submit_proposal state timestamp || n > 0 then *)
+        return_some
+          (produce_proposal
+             ~head_info
+             ~transactions
+             ~delayed_transactions
+             ~timestamp)
+      (* else return_none *)
     in
     match proposal with
     | Some proposal ->

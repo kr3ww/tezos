@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -13,7 +14,6 @@ use ethers::prelude::Wallet;
 use ethers::providers::{Middleware, Provider};
 use ethers::signers::LocalWallet;
 use ethers::signers::Signer;
-use ethers::types::transaction;
 use ethers::types::{TransactionRequest, H160};
 use ethers::utils::rlp::{Decodable, Rlp, RlpStream};
 use tokio::sync::mpsc;
@@ -22,6 +22,17 @@ use tokio::time::Instant;
 use url::Url;
 
 use crate::error::BundlerError;
+
+fn assert_all_elements_distinct<T: Eq + std::hash::Hash>(vec: &Vec<T>) {
+    let unique_elements: HashSet<_> = vec.iter().collect();
+    assert_eq!(
+        unique_elements.len(),
+        vec.len(),
+        "Vector contains duplicate elements"
+    );
+}
+
+const MAX_BATCH_SIZE: usize = 40;
 
 // let (pending_tx, pending_rx) = mpsc::unbounded_channel();
 
@@ -72,7 +83,7 @@ impl BundlerClient {
         //let pending_clone = Arc::clone(&self.pending);
 
         tokio::spawn(async move {
-            let mut batch = Vec::new();
+            let mut batch: Vec<(Vec<u8>, tokio::sync::oneshot::Sender<[u8; 32]>)> = Vec::new();
             let mut interval = tokio::time::interval(Duration::from_millis(300));
             loop {
                 // select with either duration ended (and then broadcast result), or push data to pending vector
@@ -81,17 +92,29 @@ impl BundlerClient {
                         if !batch.is_empty() {
                             println!("Batch size: {:?}", batch.len());
 
-                            let now = Instant::now();
-                            let batch_content = std::mem::take(&mut batch);
+                            let mut batch_content = Vec::new();
+                            let mut remaining_batch = Vec::new();
+
+                            let mut n = 0;
+                            for (data, sender) in std::mem::take(&mut batch) {
+                                    if n >= MAX_BATCH_SIZE {
+                                        remaining_batch.push((data, sender));
+                                    } else {
+                                        batch_content.push((data, sender));
+                                        n += 1;
+                                    }
+                                }
+
+
+                            // Put unprocessed elements back into batch
+                            batch.extend(remaining_batch);
+
                             let (a_batch, senders): (
                                 Vec<Vec<u8>>,
-                                Vec<
-                                    oneshot::Sender<
-                                        [u8; 32],
-                                    >,
-                                >,
+                                Vec<oneshot::Sender<[u8; 32]>>,
                             ) = batch_content.into_iter().unzip();
-                            println!("Batch size after: {:?}, elapsed = {:?}", batch.len(), now.elapsed());
+
+
 
 
                             let self_clone = Arc::clone(&self);
@@ -116,6 +139,49 @@ impl BundlerClient {
                         let tx: Vec<u8> = transaction.0.clone();
                         println!("Pushing tx: {:?}", ethers::types::Transaction::decode(&Rlp::new(&tx)));
                         batch.push(transaction);
+
+                        if batch.len() >= MAX_BATCH_SIZE {
+                            let mut batch_content = Vec::new();
+                            let mut remaining_batch = Vec::new();
+
+                            let mut n = 0;
+                            for (data, sender) in std::mem::take(&mut batch) {
+                                    if n >= MAX_BATCH_SIZE {
+                                        remaining_batch.push((data, sender));
+                                    } else {
+                                        batch_content.push((data, sender));
+                                        n += 1;
+                                    }
+                            }
+
+                            // Put unprocessed elements back into batch
+                            batch.extend(remaining_batch);
+
+                            let (a_batch, senders): (
+                                Vec<Vec<u8>>,
+                                Vec<oneshot::Sender<[u8; 32]>>,
+                            ) = batch_content.into_iter().unzip();
+
+
+                            let self_clone = self.clone();
+                            tokio::spawn(async move {
+                                println!("Starting to bundle raw transactions.");
+                                if let Ok(bundled_hash) = self_clone.bundle_raw_transactions(a_batch.clone()).await {
+                                    for sender in senders {
+                                        if sender.send(bundled_hash).is_err() {
+                                            println!(
+                                                "Failed to send result {:?} back through oneshot channel.",
+                                                bundled_hash
+                                            );
+                                        }
+                                    }
+                                } else {
+                                    println!("Failed to bundle transactions");
+                                }
+                            });
+                        }
+
+
 
                     }
                 }
