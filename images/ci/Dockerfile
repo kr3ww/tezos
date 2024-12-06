@@ -103,6 +103,7 @@ COPY --chown=tezos:tezos .gitconfig /home/tezos/
 RUN apk update \
 # Do not use apk --no-cache here because opam needs the cache.
 # See https://github.com/ocaml/opam/issues/5186
+# postgresql-dev: was 14, but only 15, 16 and 17 available ; is it duplication?
  && apk add --no-cache \
     autoconf \
     automake \
@@ -126,7 +127,7 @@ RUN apk update \
     openssl-dev \
     patch \
     perl \
-    postgresql14-dev \
+    postgresql15-dev \
     rsync \
     tar \
     unzip \
@@ -210,7 +211,7 @@ WORKDIR /home/tezos
 ENV BLST_PORTABLE=yes
 
 # hadolint ignore=SC2046,DL4006
-RUN opam install --yes $(opam list --all --short | grep -v ocaml-option-) \
+RUN opam install --yes $(opam list --all --short | grep -v ocaml-option-) --no-depexts \
     && opam clean
 
 # ENTRYPOINT and CMD already set in prebuild
