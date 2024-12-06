@@ -108,7 +108,7 @@ module Images_external = struct
     Image.mk_external ~image_path:"public.ecr.aws/lts/ubuntu:22.04_stable"
 
   let ubuntu_oractular =
-    Image.mk_external ~image_path:"public.ecr.aws/lts/ubuntu:22.10_stable"
+    Image.mk_external ~image_path:"public.ecr.aws/lts/ubuntu:24.10_stable"
 
   let fedora_37 = Image.mk_external ~image_path:"fedora:37"
 
