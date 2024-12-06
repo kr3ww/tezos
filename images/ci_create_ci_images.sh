@@ -57,7 +57,7 @@ image_tag_suffix="${ci_image_tag:-}"
 if [ -z "$image_tag_suffix" ]; then
   # by default, tag with the hash of this image's input which is the set of paths
   # defined in images/ci/inputs. Requires wordsplitting on the inputs.
-  image_tag_suffix=$(./images/image_tag.sh images/ci)
+  image_tag_suffix=$(./images/image_tag.sh images/ci) # replace images/ by $images_dir
 fi
 image_tag=$(docker_tag "$arch" "$image_tag_suffix")
 
