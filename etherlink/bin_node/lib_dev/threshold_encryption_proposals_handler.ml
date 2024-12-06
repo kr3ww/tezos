@@ -285,7 +285,9 @@ let submit_proposal (state : Types.state) timestamp =
         let*! () = Lwt_io.printf "\n" in
         state.Types.locked <- true ;
         state.Types.last_proposed_timestamp <- Some timestamp ;
-        let*! () = Lwt_io.printf "submit proposal %f\n@." (Sys.time () -. now) in
+        let*! () =
+          Lwt_io.printf "submit proposal %f\n@." (Sys.time () -. now)
+        in
         return Threshold_encryption_types.Proposal_submitted
     | None -> return Threshold_encryption_types.Proposal_is_early
 
