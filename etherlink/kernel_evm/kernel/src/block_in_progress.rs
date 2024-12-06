@@ -7,6 +7,7 @@
 
 use crate::apply::{TransactionObjectInfo, TransactionReceiptInfo};
 use crate::block_storage;
+
 use crate::error::Error;
 use crate::error::TransferError::CumulativeGasUsedOverflow;
 use crate::gas_price::base_fee_per_gas;
@@ -15,10 +16,12 @@ use crate::storage::{self, object_path, receipt_path};
 use crate::tick_model;
 use anyhow::Context;
 use dsn_types::attested_blueprint::{self, AttestedBlueprint};
+//use dsn_types::proposal::Proposal;
 use evm_execution::account_storage::EVM_ACCOUNTS_PATH;
 use primitive_types::{H160, H256, U256};
 use rlp::{Decodable, DecoderError, Encodable};
 use std::collections::VecDeque;
+use tezos_crypto_rs::hash::UnknownSignature;
 use tezos_ethereum::block::{BlockConstants, BlockFees, L2Block};
 use tezos_ethereum::rlp_helpers::*;
 use tezos_ethereum::transaction::{
@@ -58,11 +61,13 @@ pub struct BlockInProgress {
     /// Timestamp
     pub timestamp: Timestamp,
     pub attested_blueprints: Vec<AttestedBlueprint>,
+    pub signature: UnknownSignature,
+    // TODO add sequencer blueprint
 }
 
 impl Encodable for BlockInProgress {
     fn rlp_append(&self, stream: &mut rlp::RlpStream) {
-        stream.begin_list(12);
+        stream.begin_list(13);
         stream.append(&self.number);
         append_queue(stream, &self.tx_queue);
         append_txs(stream, &self.valid_txs);
@@ -75,6 +80,7 @@ impl Encodable for BlockInProgress {
         stream.append(&self.logs_offset);
         append_timestamp(stream, self.timestamp);
         stream.append_list(&self.attested_blueprints);
+        stream.append(&self.signature.as_ref());
     }
 }
 
@@ -97,7 +103,7 @@ impl Decodable for BlockInProgress {
         if !decoder.is_list() {
             return Err(DecoderError::RlpExpectedToBeList);
         }
-        if decoder.item_count()? != 12 {
+        if decoder.item_count()? != 13 {
             return Err(DecoderError::RlpIncorrectListLen);
         }
 
@@ -116,6 +122,11 @@ impl Decodable for BlockInProgress {
         let timestamp = decode_timestamp(&next(&mut it)?)?;
         let attested_blueprints: Vec<AttestedBlueprint> =
             decode_attested_blueprints(&next(&mut it)?)?;
+
+        let bytes: Vec<u8> = decode_field(&next(&mut it)?, "signature")?;
+        let signature = UnknownSignature::try_from(bytes.as_slice())
+            .map_err(|_| DecoderError::Custom("Invalid signature encoding"))?;
+
         let bip = Self {
             number,
             tx_queue,
@@ -130,6 +141,7 @@ impl Decodable for BlockInProgress {
             logs_offset,
             timestamp,
             attested_blueprints,
+            signature,
         };
         Ok(bip)
     }
@@ -187,6 +199,7 @@ impl BlockInProgress {
         estimated_ticks_in_run: u64,
         timestamp: Timestamp,
         attested_blueprints: Vec<AttestedBlueprint>,
+        signature: UnknownSignature,
     ) -> Self {
         Self {
             number,
@@ -202,6 +215,7 @@ impl BlockInProgress {
             logs_offset: 0,
             timestamp,
             attested_blueprints,
+            signature,
         }
     }
 
@@ -252,7 +266,8 @@ impl BlockInProgress {
             ring,
             tick_counter,
             blueprint.timestamp,
-            blueprint.attested_blueprints
+            blueprint.attested_blueprints,
+            blueprint.signature,
         )
     }
 

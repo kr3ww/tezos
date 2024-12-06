@@ -2,9 +2,10 @@
 //
 // SPDX-License-Identifier: MIT
 
+use rlp::{RlpDecodable, RlpEncodable};
 use serde::{Deserialize, Deserializer, Serialize};
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, RlpDecodable, RlpEncodable)]
 pub struct HexString(pub Vec<u8>);
 
 impl Serialize for HexString {

@@ -28,6 +28,7 @@ val prepare :
   transactions:string list ->
   ?decrypted_transactions:string list ->
   ?attested_blueprints:string list ->
+  ?signature:string ->
   unit ->
   t list tzresult Lwt.t
 

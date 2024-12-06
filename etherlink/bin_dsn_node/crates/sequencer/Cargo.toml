@@ -26,6 +26,7 @@ ethers.workspace = true
 blstrs.workspace = true
 group.workspace = true
 chrono.workspace = true
+hex.workspace = true
 
 # Project
 dsn-core.workspace = true

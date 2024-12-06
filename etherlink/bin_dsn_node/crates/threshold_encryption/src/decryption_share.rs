@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 use serde_with::serde_as;
 use serde_with::Bytes;
 
-use crate::host_function::ec_pairing_check_bls12_381;
+//use crate::host_function::ec_pairing_check_bls12_381;
 use crate::{
     ciphertext::UHW,
     error::ThresholdEncryptionError,
@@ -93,7 +93,7 @@ impl DecryptionShare {
         Ok((self.authority, dsh))
     }
 
-    pub fn verify_decode_with_host_function(
+    /*pub fn verify_decode_with_host_function(
         &self,
         ciphertext: &UHW,
         public_key_share: &PublicKeyShare,
@@ -126,7 +126,7 @@ impl DecryptionShare {
         }
 
         Ok((self.authority, dsh))
-    }
+    }*/
 
     /// Verify multiple decryption shares at once and output fully deserialized form.
     /// NOTE that if verification fails it's not possible to tell which decryption share is invalid in particular.

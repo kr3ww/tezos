@@ -8,6 +8,7 @@
 use crate::inbox::Transaction;
 use dsn_types::attested_blueprint::AttestedBlueprint;
 use rlp::{Decodable, DecoderError, Encodable};
+use tezos_crypto_rs::hash::UnknownSignature;
 use tezos_ethereum::rlp_helpers::{self, append_timestamp, decode_timestamp};
 
 use tezos_smart_rollup_encoding::timestamp::Timestamp;
@@ -17,14 +18,16 @@ use tezos_smart_rollup_encoding::timestamp::Timestamp;
 pub struct Blueprint {
     pub transactions: Vec<Transaction>,
     pub timestamp: Timestamp,
-    pub attested_blueprints: Vec<AttestedBlueprint>
+    pub attested_blueprints: Vec<AttestedBlueprint>,
+    pub signature: UnknownSignature,
 }
 
 impl Encodable for Blueprint {
     fn rlp_append(&self, stream: &mut rlp::RlpStream) {
-        stream.begin_list(2);
+        stream.begin_list(3);
         stream.append_list(&self.transactions);
         append_timestamp(stream, self.timestamp);
+        stream.append(&self.signature.as_ref());
     }
 }
 
@@ -33,7 +36,7 @@ impl Decodable for Blueprint {
         if !decoder.is_list() {
             return Err(DecoderError::RlpExpectedToBeList);
         }
-        if decoder.item_count()? != 3 {
+        if decoder.item_count()? != 4 {
             return Err(DecoderError::RlpIncorrectListLen);
         }
 
@@ -41,15 +44,18 @@ impl Decodable for Blueprint {
         let transactions =
             rlp_helpers::decode_list(&rlp_helpers::next(&mut it)?, "transactions")?;
         let timestamp = decode_timestamp(&rlp_helpers::next(&mut it)?)?;
-        let attested_blueprints = rlp_helpers::decode_list(
-            &rlp_helpers::next(&mut it)?,
-            "attestations",
-        )?;
+        let attested_blueprints =
+            rlp_helpers::decode_list(&rlp_helpers::next(&mut it)?, "attestations")?;
+        let bytes: Vec<u8> =
+            rlp_helpers::decode_field(&rlp_helpers::next(&mut it)?, "signature")?;
+        let signature = UnknownSignature::try_from(bytes.as_slice())
+            .map_err(|_| DecoderError::Custom("Invalid signature encoding"))?;
 
         Ok(Blueprint {
             transactions,
             timestamp,
-            attested_blueprints
+            attested_blueprints,
+            signature,
         })
     }
 }

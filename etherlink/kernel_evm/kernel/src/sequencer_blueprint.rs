@@ -25,6 +25,9 @@ pub struct BlueprintWithDelayedHashes {
     pub timestamp: Timestamp,
     pub decrypted_transactions: Vec<Vec<u8>>,
     pub attested_blueprints: Vec<AttestedBlueprint>,
+    //pub blueprint: Proposal,
+    // pub current_blueprint_number: u64,
+    pub signature: UnknownSignature,
 }
 
 impl Encodable for BlueprintWithDelayedHashes {
@@ -36,20 +39,24 @@ impl Encodable for BlueprintWithDelayedHashes {
             timestamp,
             decrypted_transactions,
             attested_blueprints,
+            //current_blueprint_number,
+            signature,
         } = self;
-        stream.begin_list(6);
+        stream.begin_list(7);
         stream.append(parent_hash);
         stream.append_list(delayed_hashes);
         stream.append_list::<Vec<u8>, _>(transactions);
         append_timestamp(stream, *timestamp);
         stream.append_list::<Vec<u8>, _>(decrypted_transactions);
         stream.append_list(attested_blueprints);
+        //stream.append(current_blueprint_number);
+        stream.append(&signature.as_ref());
     }
 }
 
 impl Decodable for BlueprintWithDelayedHashes {
     fn decode(decoder: &rlp::Rlp) -> Result<Self, DecoderError> {
-        rlp_helpers::check_list(decoder, 6)?;
+        rlp_helpers::check_list(decoder, 7)?;
 
         let mut it = decoder.iter();
         let parent_hash =
@@ -63,10 +70,17 @@ impl Decodable for BlueprintWithDelayedHashes {
             &rlp_helpers::next(&mut it)?,
             "decrypted_transactions",
         )?;
-        let attested_blueprints = rlp_helpers::decode_list(
-            &rlp_helpers::next(&mut it)?,
-            "attestations",
-        )?;
+        let attested_blueprints =
+            rlp_helpers::decode_list(&rlp_helpers::next(&mut it)?, "attestations")?;
+        //let current_blueprint_number: u64 = rlp_helpers::decode_field(
+        //    &rlp_helpers::next(&mut it)?,
+        //    "current_blueprint_number",
+        //)?;
+
+        let bytes: Vec<u8> =
+            rlp_helpers::decode_field(&rlp_helpers::next(&mut it)?, "signature")?;
+        let signature = UnknownSignature::try_from(bytes.as_slice())
+            .map_err(|_| DecoderError::Custom("Invalid signature encoding"))?;
 
         Ok(Self {
             delayed_hashes,
@@ -75,6 +89,8 @@ impl Decodable for BlueprintWithDelayedHashes {
             timestamp,
             decrypted_transactions,
             attested_blueprints,
+            //current_blueprint_number,
+            signature,
         })
     }
 }

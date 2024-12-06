@@ -72,6 +72,16 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
   let* () =
     if status = Created then
       (* Create the first empty block. *)
+      let* proposal =
+        Threshold_encryption_proposals_handler.produce_proposal
+          ~current_blueprint_number:Ethereum_types.(Qty Z.zero)
+          ~previous_block_hash:Ethereum_types.genesis_parent_hash
+          ~transactions:[]
+          ~delayed_transactions:[]
+          ~timestamp:genesis_timestamp
+          ~cctxt
+          ~sequencer_key:threshold_encryption_sequencer_config.sequencer
+      in
       let* genesis_chunks =
         Sequencer_blueprint.prepare
           ~cctxt
@@ -83,6 +93,7 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
           ~parent_hash:Ethereum_types.genesis_parent_hash
           ~decrypted_transactions:[]
           ~attested_blueprints:[]
+          ~signature:proposal.signature
           ()
       in
       let genesis_payload =
@@ -90,14 +101,14 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
           ~smart_rollup_address
           ~chunks:genesis_chunks
       in
-      (*let json =
-        Data_encoding.Json.construct
-          Threshold_encryption_types.preblock_encoding
-          preblock
-      in
-      let json_str = Format.asprintf "%a" Data_encoding.Json.pp json in
-      let*! () = Lwt_io.printf "Received preblock! %s\n" json_str in*)
 
+      (*let json =
+          Data_encoding.Json.construct
+            Threshold_encryption_types.preblock_encoding
+            preblock
+        in
+        let json_str = Format.asprintf "%a" Data_encoding.Json.pp json in
+        let*! () = Lwt_io.printf "Received preblock! %s\n" json_str in*)
       let* () =
         Evm_context.apply_blueprint genesis_timestamp genesis_payload []
       in
@@ -137,7 +148,10 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
   let* () =
     Threshold_encryption_proposals_handler.start
       {
-        sidecar_endpoint = threshold_encryption_sequencer_config.sidecar_endpoint;
+        cctxt;
+        sequencer_key = threshold_encryption_sequencer_config.sequencer;
+        sidecar_endpoint =
+          threshold_encryption_sequencer_config.sidecar_endpoint;
         keep_alive = configuration.keep_alive;
         maximum_number_of_chunks =
           threshold_encryption_sequencer_config.max_number_of_chunks;
