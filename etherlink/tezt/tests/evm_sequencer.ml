@@ -7521,7 +7521,91 @@ let test_produce_block_with_no_delayed_transactions =
   Check.((n = 0) int) ~error_msg:"Block should be empty but got %L transactions" ;
   let*@ n = Rpc.produce_block sequencer in
   Check.((n = 1) int) ~error_msg:"Block should have one transaction but got %L" ;
+  unit
 
+let test_threshold_ecnryption_benchmark =
+  let tags = ["evm"; "threshold"; "encryption"; "benchmark"] in
+  let title = "Threshold encryption benchmark" in
+  let tbb = 1. in
+  register_all (* ~bootstrap_accounts:Eth_account.lots_of_address *)
+    ~time_between_blocks:(Time_between_blocks tbb)
+    ~tags
+    ~title
+  @@ fun {sequencer = sequencer_node; observer = observer_node; _} _protocol ->
+  let endpoint = Evm_node.endpoint sequencer_node in
+  (* Ensure the sequencer has produced the block. *)
+  let* () =
+    Evm_node.wait_for_blueprint_applied ~timeout:10.0 sequencer_node 1
+  in
+  (* Ensure the observer node has a correctly initialized local state. *)
+  let* () = Evm_node.wait_for_blueprint_applied ~timeout:50.0 observer_node 1 in
+
+  let number_of_senders = 2 in
+  let transaction_per_sender = 2 in
+
+  let* wallets = Cast.gen_wallets ~number:number_of_senders () in
+
+  (* fund wallets *)
+  let* _ =
+    Lwt_list.map_s
+      (fun (wallet : Cast.wallet) ->
+        let* _ =
+          Eth_cli.transaction_send
+            ~source_private_key:Eth_account.bootstrap_accounts.(1).private_key
+            ~to_public_key:wallet.address
+            ~value:(Wei.of_tez @@ Tez.one)
+            ~endpoint:(Evm_node.endpoint observer_node)
+            ()
+        in
+
+        unit)
+      wallets
+  in
+
+  (* Check that the wallets has been funded *)
+  let* all_wallets_funded =
+    Lwt_list.for_all_p
+      (fun (wallet : Cast.wallet) ->
+        let* balance = Eth_cli.balance ~account:wallet.address ~endpoint in
+        Lwt.return (balance = Wei.of_tez @@ Tez.one))
+      wallets
+  in
+
+  assert all_wallets_funded ;
+
+  let send_many_transactions (wallet : Cast.wallet) =
+    repeat transaction_per_sender (fun () ->
+        let* _ =
+          Eth_cli.transaction_send
+            ~source_private_key:wallet.private_key
+            ~to_public_key:Eth_account.bootstrap_accounts.(1).address
+            ~value:Wei.one
+            ~endpoint:(Evm_node.endpoint observer_node)
+            ()
+        in
+        unit)
+  in
+
+  (* let time_before = Unix.gettimeofday () in *)
+  let _ =
+    List.iter
+      (fun (wallet : Cast.wallet) ->
+        Lwt.dont_wait
+          (fun () ->
+            let time_before = Unix.gettimeofday () in
+            let* _ = send_many_transactions wallet in
+            let time_after = Unix.gettimeofday () in
+            let* _ =
+              Lwt_io.printf "Elapsed time is: %f@.\n" (time_after -. time_before)
+            in
+            Lwt.return_unit)
+          (fun _ -> ()))
+      wallets
+  in
+
+  (* let time_after = Unix.gettimeofday () in
+
+     let _ = Format.printf "Elapsed time: %f" (time_after -. time_before) in *)
   unit
 
 let protocols = Protocol.all
@@ -7629,4 +7713,5 @@ let () =
   test_overwrite_simulation_tick_limit protocols ;
   test_inconsistent_da_fees protocols ;
   test_produce_block_with_no_delayed_transactions protocols ;
-  test_observer_reset [Protocol.Alpha]
+  test_observer_reset [Protocol.Alpha] ;
+  test_threshold_ecnryption_benchmark [Protocol.Alpha]
