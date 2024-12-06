@@ -95,7 +95,7 @@ pub async fn handle_post_request<
 ) -> Result<Resp, RpcError> {
     // We fail to deserialize the body request. This is likely a
     let body = &req.collect().await?.to_bytes();
-    debug!("Request body: {body:?}");
+    // debug!("Request body: {body:?}");
     let value: T = match serde_json::from_slice(body) {
         Err(e) => {
             debug!("Cannot deserialize received value: {e:?}");
@@ -103,7 +103,7 @@ pub async fn handle_post_request<
         }
         Ok(v) => v,
     };
-    debug!("Received POST request, value deserialized to {:?}", value);
+    // debug!("Received POST request, value deserialized to {:?}", value);
 
     let output = match f(value).await {
         Err(e) => {

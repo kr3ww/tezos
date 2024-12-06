@@ -73,10 +73,10 @@ async fn handle_eth_jsonrpc_request(
     match req.method.as_str() {
         "eth_sendRawTransaction" => {
             let tx = req.params().one::<HexString>()?;
-            println!(
-                "Sending tx: {:?}",
-                ethers::types::Transaction::decode(&Rlp::new(&tx.0))
-            );
+            // println!(
+            //     "Sending tx: {:?}",
+            //     ethers::types::Transaction::decode(&Rlp::new(&tx.0))
+            // );
             let transaction = ethers::types::Transaction::decode(&Rlp::new(&tx.0)).unwrap();
             let tx_hash = client.run_transaction(&tx.0).await.map_err(|e| {
                 warn!("Bundler failed with {}", e);

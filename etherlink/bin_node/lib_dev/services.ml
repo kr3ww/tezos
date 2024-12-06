@@ -494,11 +494,16 @@ let dispatch_request (rpc : Configuration.rpc) (config : Configuration.t)
             build_with_input ~f module_ parameters
         | Get_transaction_receipt.Method ->
             let f tx_hash =
-              let* receipt =
+              let*! receipt =
                 Backend_rpc.Block_storage.transaction_receipt tx_hash
               in
-              rpc_ok receipt
+              match receipt with
+              | Ok receipt -> rpc_ok receipt
+              | Error e ->
+                  let*! _ = Lwt_io.printf "FAILED TO GATHER RECEIPT" in
+                  Lwt.return (Error e)
             in
+
             build_with_input ~f module_ parameters
         | Get_transaction_by_hash.Method ->
             let f tx_hash =

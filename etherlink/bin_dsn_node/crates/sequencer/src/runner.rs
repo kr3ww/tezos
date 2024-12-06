@@ -284,7 +284,7 @@ impl SequencerRunner {
                 println!("Time spent for crypto: {:?}", *time_for_crypto);
 
                 let duration = Duration::checked_sub (Duration::from_millis(150),time_elapsed).unwrap_or_default()+*time_for_crypto.lock().await;
-                println!("Sleep Duration: {:?}", duration);
+                // println!("Sleep Duration: {:?}", duration);
                 tokio::time::sleep(duration).await;
                 // tokio::time::sleep( Duration::checked_sub  (Duration::from_millis(150),time_elapsed).unwrap_or_default()+*time_for_crypto.lock().await).await;
                 let time_elapsed = Instant::now() - now;

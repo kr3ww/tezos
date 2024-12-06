@@ -26,7 +26,7 @@ impl SequencerClient {
     }
 
     pub async fn submit_proposal(&self, proposal: Proposal) -> Result<(), SequencerError> {
-        println!("Submit proposal: {:?}", proposal.current_blueprint_number);
+        // println!("Submit proposal: {:?}", proposal.current_blueprint_number);
         self.tx_proposals
             .send(proposal.clone())
             .await

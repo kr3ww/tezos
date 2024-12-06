@@ -187,12 +187,6 @@ struct
       let message =
         Hex.of_string txn |> Hex.show |> Ethereum_types.hex_of_string
       in
-      Lwt.dont_wait
-        (fun () -> Evm_events_follower_events.redirected_tx ())
-        (fun _ -> ()) ;
-      Printf.eprintf
-        "Observer redirecting %s\n@."
-        (match message with Ethereum_types.Hex tx -> tx) ;
       JSONRPC.
         {
           method_ = Send_raw_transaction.method_;

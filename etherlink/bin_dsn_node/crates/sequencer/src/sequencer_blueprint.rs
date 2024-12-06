@@ -70,7 +70,7 @@ impl SequencerBlueprint {
                                 })
                                 .collect::<Result<Vec<_>, _>>()
                                 .ok();
-                            println!("decrypted txs! {:?}", transactions);
+                            // println!("decrypted txs! {:?}", transactions);
 
                             if let Some(txs) = transactions.clone() {
                                 let mut transaction_bytes: Vec<Vec<u8>> =

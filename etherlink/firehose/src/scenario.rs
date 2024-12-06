@@ -18,6 +18,9 @@ use crate::client::Client;
 use crate::config::Config;
 use crate::contracts::ERC20;
 
+use std::fs::OpenOptions;
+use std::io::prelude::*;
+
 pub struct Setup<'a> {
     client: &'a Client,
     workers: Vec<(H160, LocalWallet)>,
@@ -186,6 +189,12 @@ impl<'a> Setup<'a> {
         let mut latencies = vec![];
         let mut failed = false;
 
+        // let mut file = OpenOptions::new()
+        //     .write(true)
+        //     .append(true)
+        //     .open("../../latencies.txt")
+        //     .unwrap();
+
         while let Some(result) = tasks.next().await {
             let worker = match result {
                 Ok((receipt, worker, _elapsed)) => {
@@ -215,6 +224,9 @@ impl<'a> Setup<'a> {
                     max_latency = latency;
                 }
                 latencies.push(latency);
+                // if let Err(e) = writeln!(file, "{:?}", latency) {
+                //     eprintln!("Couldn't write to file: {}", e);
+                // };
             }
             let percent = total_failed / total_transfers * 100.;
             let (mean, stddev, p95) = if latencies.len() != 0 {
