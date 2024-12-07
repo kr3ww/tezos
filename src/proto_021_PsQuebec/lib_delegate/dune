@@ -12,6 +12,7 @@
   tezos-protocol-021-PsQuebec.protocol
   tezos-protocol-021-PsQuebec.protocol.lifted
   octez-protocol-021-PsQuebec-libs.plugin
+  octez-rust-deps
   octez-proto-libs.protocol-environment
   octez-shell-libs.shell-services
   octez-node-config

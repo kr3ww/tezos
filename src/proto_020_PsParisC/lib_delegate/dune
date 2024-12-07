@@ -12,6 +12,7 @@
   tezos-protocol-020-PsParisC.protocol
   tezos-protocol-020-PsParisC.protocol.lifted
   octez-protocol-020-PsParisC-libs.plugin
+  octez-rust-deps
   octez-proto-libs.protocol-environment
   octez-shell-libs.shell-services
   octez-node-config

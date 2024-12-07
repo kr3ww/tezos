@@ -20,6 +20,7 @@
   octez-libs.micheline
   octez-libs.tezos-context.memory
   octez-libs.tezos-context-brassaia.memory
+  octez-riscv-pvm
   octez-libs.scoru-wasm
   octez-libs.event-logging)
  (preprocess (pps octez-libs.ppx_profiler))

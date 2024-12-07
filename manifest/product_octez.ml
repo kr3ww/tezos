@@ -3127,6 +3127,23 @@ let _octez_sapling_ctypes_gen =
     ~deps:[ctypes_stubs; ctypes]
     ~modules:["rustzcash_ctypes_gen"; "rustzcash_ctypes_bindings"]
 
+let octez_riscv_api =
+  public_lib
+    "octez-riscv-api"
+    ~path:"src/lib_riscv/api"
+    ~synopsis:"OCaml API of the RISC-V Rust components"
+    ~flags:(Flags.standard ~disable_warnings:[9; 27; 66] ())
+    ~dep_globs_rec:["../../riscv/*"]
+    ~modules:["octez_riscv_api"]
+    ~dune:Dune.[[S "copy_files"; S "../../riscv/lib/octez_riscv_api.*"]]
+
+let octez_riscv_pvm =
+  public_lib
+    "octez-riscv-pvm"
+    ~path:"src/lib_riscv/pvm"
+    ~synopsis:"RISC-V PVM"
+    ~deps:[octez_base |> open_ ~m:"TzPervasives"; octez_riscv_api; octez_crypto]
+
 let tezos_protocol_environment_sigs_internals =
   octez_proto_lib
     "protocol-environment.sigs-internals"
@@ -3206,6 +3223,7 @@ let octez_protocol_environment =
         octez_micheline |> open_;
         octez_context_memory;
         octez_context_brassaia_memory;
+        octez_riscv_pvm;
         octez_scoru_wasm;
         octez_event_logging;
       ]
@@ -4520,23 +4538,6 @@ let _octez_embedded_protocol_packer =
       ]
     ~linkall:true
     ~modules:["Main_embedded_packer"]
-
-let octez_riscv_api =
-  public_lib
-    "octez-riscv-api"
-    ~path:"src/lib_riscv/api"
-    ~synopsis:"OCaml API of the RISC-V Rust components"
-    ~flags:(Flags.standard ~disable_warnings:[9; 27; 66] ())
-    ~dep_globs_rec:["../../riscv/*"]
-    ~modules:["octez_riscv_api"]
-    ~dune:Dune.[[S "copy_files"; S "../../riscv/lib/octez_riscv_api.*"]]
-
-let octez_riscv_pvm =
-  public_lib
-    "octez-riscv-pvm"
-    ~path:"src/lib_riscv/pvm"
-    ~synopsis:"RISC-V PVM"
-    ~deps:[octez_base |> open_ ~m:"TzPervasives"; octez_riscv_api]
 
 let _octez_riscv_pvm_test =
   tezt
@@ -6305,7 +6306,7 @@ let hash = Protocol.hash
         ~opam:(sf "tezos-protocol-%s" name_dash)
         ~deps:
           [
-            octez_rustzcash_deps;
+            octez_rust_deps;
             bls12_381_archive;
             octez_base |> open_ ~m:"TzPervasives";
             parameters |> open_;
@@ -6633,6 +6634,7 @@ let hash = Protocol.hash
             main |> open_;
             lifted |> if_ N.(number >= 018) |> open_;
             plugin |> if_some |> open_;
+            octez_rust_deps;
             octez_protocol_environment;
             octez_shell_services |> open_;
             octez_node_config;
@@ -7891,7 +7893,7 @@ let _octez_node =
     ~preprocessor_deps
     ~deps:
       ([
-         octez_rustzcash_deps;
+         octez_rust_deps;
          bls12_381_archive;
          octez_base |> open_ ~m:"TzPervasives" |> open_;
          octez_base_unix |> open_;
@@ -7941,7 +7943,7 @@ let _octez_agnostic_baker =
     ~with_macos_security_framework:true
     ~deps:
       [
-        octez_rustzcash_deps;
+        octez_rust_deps;
         bls12_381_archive;
         data_encoding |> open_;
         octez_base |> open_ ~m:"TzPervasives";
@@ -7995,7 +7997,7 @@ let _octez_client =
     ~release_status:Released
     ~deps:
       ([
-         octez_rustzcash_deps;
+         octez_rust_deps;
          bls12_381_archive;
          octez_base |> open_ ~m:"TzPervasives";
          octez_base_unix;
@@ -8048,7 +8050,7 @@ let _octez_codec =
     ~with_macos_security_framework:true
     ~deps:
       ([
-         octez_rustzcash_deps;
+         octez_rust_deps;
          bls12_381_archive;
          data_encoding |> open_;
          octez_base |> open_ ~m:"TzPervasives";
@@ -8085,7 +8087,7 @@ let _octez_snoop =
     ~with_macos_security_framework:true
     ~deps:
       [
-        octez_rustzcash_deps;
+        octez_rust_deps;
         bls12_381_archive;
         octez_base |> open_ ~m:"TzPervasives";
         octez_base_unix;
@@ -8295,7 +8297,7 @@ let _octez_dal_node =
     ~with_macos_security_framework:true
     ~deps:
       ([
-         octez_rustzcash_deps;
+         octez_rust_deps;
          bls12_381_archive;
          octez_base |> open_ ~m:"TzPervasives";
          octez_base_unix;

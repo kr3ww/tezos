@@ -373,6 +373,7 @@ let _evm_node =
       [[S ":include"; S "%{workspace_root}/link-flags-evm-node.sexp"]]
     ~deps:
       [
+        octez_rust_deps;
         evm_node_rust_deps;
         bls12_381_archive;
         octez_base |> open_ ~m:"TzPervasives";

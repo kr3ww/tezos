@@ -12,6 +12,7 @@
   tezos-protocol-alpha.protocol
   tezos-protocol-alpha.protocol.lifted
   octez-protocol-alpha-libs.plugin
+  octez-rust-deps
   octez-proto-libs.protocol-environment
   octez-shell-libs.shell-services
   octez-node-config
