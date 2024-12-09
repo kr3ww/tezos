@@ -29,6 +29,8 @@ RUN apt-get update && apt-get install -y \
     jq \
     # nginx is used as reverse proxy to balance the load between DAL nodes
     nginx \
+    # libfaketime allow us to set the current date inside docker
+    libfaketime \
     # DL3015: Use --no-install-recommends
     --no-install-recommends && \
     # DL3009: Delete the apt-get lists after Installing
@@ -50,6 +52,14 @@ COPY $ZCASH_PARAMS_PATH /usr/local/share/zcash-params
 # Copy DAL trusted setup from local macine to the remote machine
 ARG DAL_TRUSTED_SETUP_PATH
 COPY $DAL_TRUSTED_SETUP_PATH /usr/local/share/dal-trusted-setup
+
+# Set the environment variable LD_PRELOAD
+# FIXME: avoid this hardcoded value?
+ENV LD_PRELOAD=/usr/lib/x86_64-linux-gnu/faketime/libfaketime.so.1
+
+# Optional: Verify the environment variable
+RUN echo "LD_PRELOAD is set to $LD_PRELOAD"
+
 # We run the ssh server but not as a daemon on the port 30000
 CMD ["-D", "-p", "30000", "-e"]
 ENTRYPOINT ["/usr/sbin/sshd"]
