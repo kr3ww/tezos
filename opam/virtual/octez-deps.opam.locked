@@ -92,6 +92,8 @@ depends: [
   "dune-site" {= "3.17.2"}
   "duration" {= "0.2.1"}
   "dyn" {= "3.17.2"}
+  "eio" {= "1.2"}
+  "eio_main" {= "1.2"}
   "either" {= "1.0.0"}
   "eqaf" {= "0.10"}
   "ezgzip" {= "0.2.3"}
@@ -135,6 +137,7 @@ depends: [
   "lwt-exit" {= "1.0"}
   "lwt-watcher" {= "0.2"}
   "lwt_log" {= "1.1.2"}
+  "lwt_eio" {= "0.5.1"}
   "lwt_ppx" {= "5.8.0"}
   "lwt_react" {= "1.2.0"}
   "lwt_ssl" {= "1.2.0"}
