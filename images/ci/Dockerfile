@@ -248,10 +248,12 @@ USER root
 WORKDIR /tmp
 
 # hadolint ignore=DL3018,SC2046
+# aws-cli needed only for [publish:documentation] TODO use different image for this job
 RUN apk --no-cache add \
         python3-dev \
         poetry \
-        shellcheck
+        shellcheck \
+        aws-cli
 
 USER tezos
 WORKDIR /home/tezos

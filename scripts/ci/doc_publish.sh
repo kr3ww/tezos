@@ -35,9 +35,7 @@ if [ "${CI_COMMIT_REF_NAME}" == "master" ]; then
     git commit -m "Import doc of ${CI_PROJECT_NAMESPACE}/${CI_PROJECT_NAME}:${CI_COMMIT_SHA}"
     git push origin master
 
-    # Install S3 CLI; credentials are set via the AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY environment variables in CI
-    sudo apk add aws-cli
-    # Update S3
+    # Update S3; credentials are set via the AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY environment variables in CI
     # https://awscli.amazonaws.com/v2/documentation/api/latest/reference/s3/sync.html
     aws s3 sync ./public s3://site-prod.octez.tezos.com/docs --delete
   fi
