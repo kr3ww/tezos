@@ -215,6 +215,8 @@ let setup_sequencer_for_product_rollup ?next_wasm_runtime ?block_storage_sqlite3
       ~kind:"wasm_wasm"
       ~mode:Operator
       ~operator:Constant.bootstrap1.alias
+      ~batcher_left:[Constant.bootstrap2.alias]
+      ~batcher_right:[Constant.bootstrap3.alias]
       node
       client
   in
@@ -225,7 +227,7 @@ let setup_sequencer_for_product_rollup ?next_wasm_runtime ?block_storage_sqlite3
     ]
   in
   let rollups = List.combine list_local_rollup product_rollup.sub_rollup_node in
-  let* map_result =
+  let* sequencer_requirement =
     Lwt_list.map_s
       (fun (name_rollup, sc_rollup_node) ->
         let* l1_contracts =
@@ -266,26 +268,40 @@ let setup_sequencer_for_product_rollup ?next_wasm_runtime ?block_storage_sqlite3
             ~default:(Sc_rollup_node.data_dir sc_rollup_node // "wasm_2_0_0")
             preimages_dir
         in
+        let dir = Sc_rollup_node.data_dir sc_rollup_node // "boot_sector" in
+        let* () =
+          Runnable.run
+          @@ Runnable.{value = Process.spawn "mkdir" [dir]; run = Process.check}
+        in
         let* {output; _} =
           prepare_installer_kernel
             ~preimages_dir
             ~suffix:name_rollup
+            ~split:dir
             ~config:(`Path output_config)
             Constant.WASM.evm_kernel
         in
         return
-          ( {
-              l1_contracts;
-              output;
-              preimages_dir;
-              rollup = name_rollup;
-              sc_rollup_node;
-            },
-            "00" ))
+          {
+            l1_contracts;
+            preimages_dir;
+            output;
+            rollup = name_rollup;
+            sc_rollup_node;
+          })
       rollups
   in
-  let sequencer_requirement, boot_sectors = List.split map_result in
-  let boot_sector = String.concat "/" boot_sectors in
+  let configurations =
+    List.map
+      (fun require -> require.output // "config.hex")
+      sequencer_requirement
+  in
+  let* boot_sector =
+    concat_wasm_configuration
+      ~result:`Filename
+      (Sc_rollup_node.data_dir product_rollup.rollup_node // "boot_sector.hex")
+      configurations
+  in
   let* sc_rollup = product_rollup.rollup (Some boot_sector) in
   let* () =
     Sc_rollup_node.run
@@ -293,6 +309,7 @@ let setup_sequencer_for_product_rollup ?next_wasm_runtime ?block_storage_sqlite3
       sc_rollup
       [Sub_rollups list_local_rollup]
   in
+  let* () = Sc_rollup_node.wait_for_ready product_rollup.rollup_node in
   let* sequencers =
     Lwt_list.map_s
       (fun {output; l1_contracts; sc_rollup_node; rollup; preimages_dir} ->
@@ -301,7 +318,7 @@ let setup_sequencer_for_product_rollup ?next_wasm_runtime ?block_storage_sqlite3
             sc_rollup_node
             ~endpoint:(Sc_rollup_node.endpoint product_rollup.rollup_node)
             rollup
-            [Log_kernel_debug; Boot_sector_file output]
+            [Log_kernel_debug]
         in
 
         let private_rpc_port = Some (Port.fresh ()) in
@@ -315,6 +332,7 @@ let setup_sequencer_for_product_rollup ?next_wasm_runtime ?block_storage_sqlite3
                good idea to activate it for all test or not. *)
             ()
         in
+        let initial_kernel = output // "installer.hex" in
         let* sequencer_mode =
           if threshold_encryption then
             let sequencer_sidecar = Dsn_node.sequencer () in
@@ -322,7 +340,7 @@ let setup_sequencer_for_product_rollup ?next_wasm_runtime ?block_storage_sqlite3
             return
             @@ Evm_node.Threshold_encryption_sequencer
                  {
-                   initial_kernel = output;
+                   initial_kernel;
                    preimage_dir = Some preimages_dir;
                    private_rpc_port;
                    time_between_blocks;
@@ -345,7 +363,7 @@ let setup_sequencer_for_product_rollup ?next_wasm_runtime ?block_storage_sqlite3
             return
             @@ Evm_node.Sequencer
                  {
-                   initial_kernel = output;
+                   initial_kernel;
                    preimage_dir = Some preimages_dir;
                    private_rpc_port;
                    time_between_blocks;
@@ -368,7 +386,7 @@ let setup_sequencer_for_product_rollup ?next_wasm_runtime ?block_storage_sqlite3
             ?rpc_port:sequencer_rpc_port
             ~patch_config
             ~mode:sequencer_mode
-            (Sc_rollup_node.endpoint product_rollup.rollup_node)
+            (Sc_rollup_node.endpoint sc_rollup_node)
         in
         let* observer =
           run_new_observer_node ~patch_config ~sc_rollup_node sequencer
@@ -377,7 +395,7 @@ let setup_sequencer_for_product_rollup ?next_wasm_runtime ?block_storage_sqlite3
           Evm_node.init
             ~patch_config
             ~mode:Proxy
-            (Sc_rollup_node.endpoint product_rollup.rollup_node)
+            (Sc_rollup_node.endpoint sc_rollup_node)
         in
         let sequencer =
           {
@@ -389,7 +407,7 @@ let setup_sequencer_for_product_rollup ?next_wasm_runtime ?block_storage_sqlite3
             l1_contracts;
             sc_rollup_address = rollup;
             sc_rollup_node;
-            boot_sector = output;
+            boot_sector = initial_kernel;
             kernel = Constant.WASM.evm_kernel;
             enable_dal;
           }

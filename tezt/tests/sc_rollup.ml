@@ -275,6 +275,8 @@ let test_product_scenario ?supports ?regression ?hooks ~kind ?mode
       ?rollup_node_name
       ?whitelist
       ?operator
+      ~batcher_left:[Constant.bootstrap2.alias]
+      ~batcher_right:[Constant.bootstrap3.alias]
       ?operators
       ?allow_degraded
       tezos_node

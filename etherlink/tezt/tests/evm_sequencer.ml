@@ -2386,7 +2386,15 @@ let test_observer_applies_blueprint =
     ~time_between_blocks:Nothing
     ~tags:["evm"; "observer"]
     ~title:"Can start an Observer node"
-  @@ fun {sequencer = sequencer_node; observer = observer_node; _} _protocol ->
+  @@ fun {
+           sequencer = sequencer_node;
+           observer = observer_node;
+           sc_rollup_node;
+           proxy;
+           client;
+           _;
+         }
+             _protocol ->
   let* () =
     check_applies_blueprint ~timeout sequencer_node observer_node levels_to_wait
   in
@@ -2402,8 +2410,9 @@ let test_observer_applies_blueprint =
   let* () =
     check_applies_blueprint ~timeout sequencer_node observer_node levels_to_wait
   in
-  let* () = Lwt_unix.sleep 50_000_000. in
-
+  let* () =
+    bake_until_sync ~sc_rollup_node ~proxy ~sequencer:sequencer_node ~client ()
+  in
   unit
 
 let test_observer_applies_blueprint_product =
@@ -2414,34 +2423,48 @@ let test_observer_applies_blueprint_product =
     ~tags:["evm"; "observer"]
     ~title:"Can start an Observer node"
   @@ fun sequencers ->
-  Lwt_list.iter_p
-    (fun {sequencer = sequencer_node; observer = observer_node; _} ->
-      let* () =
-        check_applies_blueprint
-          ~timeout
-          sequencer_node
-          observer_node
-          levels_to_wait
-      in
+  let* () =
+    Lwt_list.iter_p
+      (fun {
+             sequencer = sequencer_node;
+             observer = observer_node;
+             sc_rollup_node;
+             proxy;
+             client;
+             _;
+           } ->
+        let* () =
+          check_applies_blueprint
+            ~timeout
+            sequencer_node
+            observer_node
+            levels_to_wait
+        in
 
-      (* We stop and start the sequencer, to ensure the observer node correctly
-         reconnects to it. *)
-      let* () = Evm_node.wait_for_retrying_connect observer_node
-      and* () =
-        let* () = Evm_node.terminate sequencer_node in
-        Evm_node.run sequencer_node
-      in
+        (* We stop and start the sequencer, to ensure the observer node correctly
+           reconnects to it. *)
+        let* () = Evm_node.wait_for_retrying_connect observer_node
+        and* () =
+          let* () = Evm_node.terminate sequencer_node in
+          Evm_node.run sequencer_node
+        in
 
-      let* () =
-        check_applies_blueprint
-          ~timeout
-          sequencer_node
-          observer_node
-          levels_to_wait
-      in
-      let* () = Lwt_unix.sleep 50_000_000. in
-      unit)
-    sequencers
+        let* () =
+          check_applies_blueprint
+            ~timeout
+            sequencer_node
+            observer_node
+            levels_to_wait
+        in
+        bake_until_sync
+          ~sc_rollup_node
+          ~proxy
+          ~sequencer:sequencer_node
+          ~client
+          ())
+      sequencers
+  in
+  unit
 
 let test_observer_applies_blueprint_dont_track_rollup_node =
   let tbb = 3. in
