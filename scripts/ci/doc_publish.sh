@@ -4,15 +4,17 @@ set -e
 
 cd "${CI_PROJECT_DIR}" || exit 1
 
+echo "Trying to install aws-cli."
+
 sudo apk add aws-cli
 
 echo "aws-cli succesfully installed"
 
-which aws-cli
-
 echo $PATH
 
-aws-cli --version
+which aws-cli
+
+# aws-cli --version
 
 exit 0
 
