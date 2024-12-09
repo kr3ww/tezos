@@ -19,8 +19,8 @@ cd "${CI_PROJECT_DIR}" || exit 1
 # echo "sudo which aws-cli"
 # sudo which aws-cli
 
-echo "aws-cli --version"
-aws-cli --version
+echo "aws --version"
+aws --version
 
 exit 0
 
