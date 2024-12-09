@@ -126,6 +126,7 @@ module Plugin = struct
               | Receipt (Operation_metadata {contents; _}) -> (
                   match contents with
                   | Single_result (Attestation_result {delegate; _}) ->
+                      let delegate = Signature.Of_V1.public_key_hash delegate in
                       Some delegate
                   | _ -> None)
               | Empty | Too_large | Receipt No_operation_metadata -> None
@@ -154,6 +155,7 @@ module Plugin = struct
     in
     List.fold_left
       (fun acc ({delegate; indexes} : Plugin.RPC.Dal.S.shards_assignment) ->
+        let delegate = Signature.Of_V1.public_key_hash delegate in
         Signature.Public_key_hash.Map.add delegate indexes acc)
       Signature.Public_key_hash.Map.empty
       pkh_to_shards
