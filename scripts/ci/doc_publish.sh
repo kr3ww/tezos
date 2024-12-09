@@ -8,6 +8,10 @@ sudo apk add aws-cli
 
 echo "aws-cli succesfully installed"
 
+which aws-cli
+
+echo $PATH
+
 aws-cli --version
 
 exit 0
