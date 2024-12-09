@@ -13,7 +13,7 @@ echo "aws-cli succesfully installed"
 echo $PATH
 
 echo "find / -name \"aws-cli\""
-find / -name "aws-cli"
+sudo find / -name "aws-cli"
 
 #
 echo "sudo which aws-cli"
