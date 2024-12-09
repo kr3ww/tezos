@@ -783,6 +783,16 @@ module Cli = struct
         "The bootstrap DAL node identity file. Warning: this argument may be \
          removed in a future release."
       ()
+
+  let refresh_binaries =
+    Clap.flag
+      ~section
+      ~set_long:"refresh_binaries"
+      ~description:
+        "When a tezt-cloud scenario is launched in proxy mode, binaries are \
+         not updated. That's the desired default behaviour, but if the user \
+         wants to update them, this option provides a possibility to do so."
+      false
 end
 
 type etherlink_configuration = {
@@ -2987,16 +2997,20 @@ let benchmark () =
           ~none:[]
           ~some:(fun x -> [x])
           configuration.bootstrap_dal_node_identity_file
-      @ [
+      @
+      if Cli.refresh_binaries then
+        [
           "octez-node";
           "octez-dal-node";
           "octez-client";
           "octez-baker-alpha";
           "octez-smart-rollup-node";
-          "octez-evm-node";
-          "octez-teztale-archiver";
-          "octez-teztale-server";
-        ])
+        ]
+        @ (if Cli.etherlink then ["octez-evm-node"] else [])
+        @
+        if Cli.teztale then ["octez-teztale-archiver"; "octez-teztale-server"]
+        else []
+      else [])
     ~proxy_args:
       (match configuration.fundraiser with
       | None -> []
