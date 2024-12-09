@@ -4,6 +4,14 @@ set -e
 
 cd "${CI_PROJECT_DIR}" || exit 1
 
+sudo apk add aws-cli
+
+echo "aws-cli succesfully installed"
+
+aws-cli --version
+
+exit 0
+
 if [ "${CI_COMMIT_REF_NAME}" == "master" ]; then
   git clone --depth 5 git@gitlab.com:"${CI_PROJECT_NAMESPACE}"/"${CI_PROJECT_NAMESPACE}".gitlab.io gitlab.io
   rsync --recursive --links --perms --delete --exclude=.doctrees --exclude={{main,alpha,zero}net,master}/index.html docs/_build/ gitlab.io/public/
