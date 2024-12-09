@@ -1688,10 +1688,6 @@ module Documentation = struct
       ~dependencies:(Dependent [])
       ~before_script:
         (before_script
-           ~eval_opam:true
-             (* Load the environment poetry previously created in the docker image.
-                Give access to the Python dependencies/executables. *)
-           ~init_python_venv:true
            (* [CI_PK_GITLAB_DOC] and [CI_KH] are set in the projects
               GitLab setting and are only available on protected
               refs. [CI_PK_GITLAB_DOC] contains the private key used

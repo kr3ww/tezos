@@ -56,8 +56,6 @@ publish:documentation:
   timeout: 60 minutes
   interruptible: false
   before_script:
-  - eval $(opam env)
-  - . $HOME/.venv/bin/activate
   - echo "${CI_PK_GITLAB_DOC}" > ~/.ssh/id_ed25519
   - echo "${CI_KH}" > ~/.ssh/known_hosts
   - chmod 400 ~/.ssh/id_ed25519
