@@ -134,16 +134,18 @@ type installer_result = {
    preimage+DAC mechanism to install the tx kernel.
 *)
 let prepare_installer_kernel_with_arbitrary_file ?output
-    ?smart_rollup_installer_path ?runner ?(suffix = "")
+    ?smart_rollup_installer_path ?(split = false) ?runner ?(suffix = "")
     ?(boot_sector = `Content) ~preimages_dir ?config installee =
   let open Tezt.Base in
   let open Lwt.Syntax in
   let output =
     match output with
     | None ->
-        Temp.file
-          ( installee |> Filename.basename |> Filename.remove_extension
-          |> fun base -> base ^ suffix ^ "-installer.hex" )
+        let installer =
+          installee |> Filename.basename |> Filename.remove_extension
+          |> fun base -> base ^ suffix ^ "-installer.hex"
+        in
+        Temp.file installer
     | Some v -> v
   in
   let setup_file_args =
@@ -194,6 +196,7 @@ let prepare_installer_kernel_with_arbitrary_file ?output
          preimages_dir;
          "--display-root-hash";
        ]
+      @ Cli_arg.optional_switch "split" split
       @ setup_file_args)
     |> Lwt.return
   in
@@ -209,26 +212,54 @@ let prepare_installer_kernel_with_arbitrary_file ?output
   {
     output;
     boot_sector =
-      (match boot_sector with
-      | `Content -> read_file output
-      | `Filename -> output);
+      (let boot_sector_file =
+         if split then output // "installer.hex" else output
+       in
+       match boot_sector with
+       | `Content -> read_file boot_sector_file
+       | `Filename -> boot_sector_file);
     root_hash;
   }
 
-let prepare_installer_kernel ?output ?runner ?suffix ~preimages_dir ?config
-    installee =
+let prepare_installer_kernel ?output ?runner ?split ?suffix ~preimages_dir
+    ?config installee =
   prepare_installer_kernel_with_arbitrary_file
     ?output
     ?runner
     ?suffix
+    ?split
     ~preimages_dir
     ?config
     (Uses.path installee)
+
+let concat_wasm_configuration ?runner ?smart_rollup_installer_path
+    ?(result = `Content) output configs =
+  let open Tezt.Base in
+  let open Lwt.Syntax in
+  let* process =
+    let smart_rollup_installer_path =
+      match smart_rollup_installer_path with
+      | None -> project_root // Uses.path Constant.smart_rollup_installer
+      | Some path -> path
+    in
+    Process.spawn
+      ?runner
+      ~name:"product_wasm"
+      smart_rollup_installer_path
+      (["concat-wasm-config"; "--output"; output] @ configs)
+    |> Lwt.return
+  in
+  let+ _success_msg =
+    Runnable.run
+    @@ Runnable.{value = process; run = Process.check_and_read_stdout}
+  in
+  match result with `Content -> read_file output | `Filename -> output
 
 let default_boot_sector_of ~kind =
   match kind with
   | "arith" -> ""
   | "wasm_2_0_0" -> Constant.wasm_echo_kernel_boot_sector
+  | "wasm_wasm" -> Constant.wasm_echo_kernel_boot_sector ^ "/00/00"
   | "riscv" -> ""
   | kind ->
       Format.kasprintf Stdlib.invalid_arg "default_boot_sector_of: %s" kind
@@ -348,9 +379,9 @@ let setup_rollup ~kind ?hooks ?alias ?(mode = Sc_rollup_node.Operator)
   return (sc_rollup_node, sc_rollup)
 
 let setup_product_rollup ~kind ?hooks ?alias ?(mode = Sc_rollup_node.Operator)
-    ?(parameters_ty = "string") ?(src = Constant.bootstrap1.alias) ?operator
-    ?operators ?data_dir ?rollup_node_name ?whitelist ?allow_degraded tezos_node
-    tezos_client =
+    ?(parameters_ty = "string") ?(src = Constant.bootstrap1.alias)
+    ?(batcher_left = []) ?(batcher_right = []) ?operator ?operators ?data_dir
+    ?rollup_node_name ?whitelist ?allow_degraded tezos_node tezos_client =
   let origination boot_sector =
     let* sc_rollup =
       originate_sc_rollup
@@ -365,23 +396,29 @@ let setup_product_rollup ~kind ?hooks ?alias ?(mode = Sc_rollup_node.Operator)
     in
     return sc_rollup
   in
+  let batchers_left =
+    List.map (fun batcher -> (Sc_rollup_node.Batching, batcher)) batcher_left
+  in
   let sub_sr_node_0 =
     Sc_rollup_node.create
-      Observer
+      Batcher
       tezos_node
       ?data_dir
       ~base_dir:(Client.base_dir tezos_client)
-      ?default_operator:operator
+      ~operators:batchers_left
       ?name:rollup_node_name
       ?allow_degraded
   in
+  let batchers_right =
+    List.map (fun batcher -> (Sc_rollup_node.Batching, batcher)) batcher_right
+  in
   let sub_sr_node_1 =
     Sc_rollup_node.create
-      Observer
+      Batcher
       tezos_node
       ?data_dir
       ~base_dir:(Client.base_dir tezos_client)
-      ?default_operator:operator
+      ~operators:batchers_right
       ?name:rollup_node_name
       ?allow_degraded
   in

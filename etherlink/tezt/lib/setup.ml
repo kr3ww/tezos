@@ -277,7 +277,7 @@ let setup_sequencer_for_product_rollup ?next_wasm_runtime ?block_storage_sqlite3
           prepare_installer_kernel
             ~preimages_dir
             ~suffix:name_rollup
-            ~split:dir
+            ~split:true
             ~config:(`Path output_config)
             Constant.WASM.evm_kernel
         in
