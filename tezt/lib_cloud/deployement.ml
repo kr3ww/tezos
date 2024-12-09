@@ -267,6 +267,7 @@ module Localhost = struct
     let number_of_vms = List.length configurations in
     let base_port = Env.vm_base_port in
     let ports_per_vm = Env.ports_per_vm in
+    let faketime_offset = Env.faketime_offset in
     let* processes =
       List.to_seq configurations
       |> Seq.mapi (fun i configuration ->
@@ -295,6 +296,7 @@ module Localhost = struct
                  ~name
                  ?network
                  ~publish_ports
+                 ?faketime_offset
                  docker_image
                  ["-D"; "-p"; start; "-e"]
              in

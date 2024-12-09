@@ -112,3 +112,6 @@ val macosx : bool
 
 (** Check for file consistency. *)
 val check_file_consistency : bool
+
+(** Number of seconds in the past from now to set the fake system time for the Docker session. *)
+val faketime_offset : int option

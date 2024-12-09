@@ -85,6 +85,8 @@ let check_file_consistency = Cli.check_file_consistency
 
 let project_id = Gcloud.project_id
 
+let faketime_offset = Cli.faketime_offset
+
 let init () =
   if tezt_cloud = "" then
     Test.fail

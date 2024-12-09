@@ -52,7 +52,23 @@ let pull ?image_name ?alias ?(tag = "latest") ~registry_uri () =
   let args = ["pull"; Format.asprintf "%s/%s:%s" registry_uri image_name tag] in
   Process.spawn ~name ~color "docker" args
 
-let run ?(rm = false) ?name ?network ?publish_ports image args =
+let calculate_faketime faketime_offset =
+  let faketime = Unix.time () -. float_of_int faketime_offset in
+  let tm = Unix.localtime faketime in
+  let faketime_date =
+    Printf.sprintf
+      "FAKETIME=\"%04d-%02d-%02d %02d:%02d:%02d\""
+      (1900 + tm.Unix.tm_year)
+      (succ tm.Unix.tm_mon)
+      tm.Unix.tm_mday
+      tm.Unix.tm_hour
+      tm.Unix.tm_min
+      tm.Unix.tm_sec
+  in
+  ["--env"; faketime_date]
+
+let run ?(rm = false) ?name ?network ?publish_ports ?faketime_offset image args
+    =
   let publish_ports =
     match publish_ports with
     | None -> []
@@ -64,12 +80,16 @@ let run ?(rm = false) ?name ?network ?publish_ports image args =
   in
   let name = match name with None -> [] | Some name -> ["--name"; name] in
   let rm = if rm then ["--rm"] else [] in
+  let faketime_env =
+    Option.fold faketime_offset ~none:[] ~some:calculate_faketime
+  in
   (* [init] can be used to ensure signals are forwarded properly to
      the entrypoint run by the container. *)
   Process.spawn
     ~color
     "docker"
     (["run"] @ rm @ name @ macos_platform_arg @ network @ publish_ports
+   @ faketime_env
     @ [Format.asprintf "%s" image]
     @ args)
 

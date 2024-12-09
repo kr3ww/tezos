@@ -263,3 +263,13 @@ let check_file_consistency =
        Although a scenario can opt in or opt out, this flag sets the default \
        behavior. Its default value is [true] unless [--macosx] is used."
     (not macosx)
+
+let faketime_offset =
+  Clap.optional_int
+    ~section
+    ~long:"faketime-offset"
+    ~description:
+      "This argument specifies the number of seconds in the past from the \
+       current time to set the fake system time environment variable \
+       (FAKETIME) for the Docker session."
+    ()

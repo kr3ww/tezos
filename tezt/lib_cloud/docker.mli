@@ -50,6 +50,7 @@ val run :
   ?name:string ->
   ?network:string ->
   ?publish_ports:string * string * string * string ->
+  ?faketime_offset:int ->
   string ->
   string list ->
   Process.t
