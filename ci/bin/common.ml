@@ -1707,5 +1707,4 @@ module Documentation = struct
       ~interruptible:false
       ?rules
       ["./scripts/ci/doc_publish.sh"]
-    |> enable_cargo_cache |> enable_sccache
 end
