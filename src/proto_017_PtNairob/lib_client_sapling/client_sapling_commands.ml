@@ -25,6 +25,7 @@
 
 open Client_keys
 open Tezos_sapling.Core.Client
+open Protocol_client_context
 
 let json_switch = Tezos_clic.switch ~long:"json" ~doc:"Use JSON format" ()
 

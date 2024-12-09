@@ -25,6 +25,7 @@
 
 open Protocol
 open Alpha_context
+open Protocol_client_context
 module Smart_contracts = Client_proto_stresstest_contracts
 
 type transfer_strategy =

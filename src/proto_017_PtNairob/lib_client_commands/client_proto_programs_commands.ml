@@ -25,6 +25,7 @@
 (*****************************************************************************)
 
 open Protocol
+open Protocol_client_context
 
 let group =
   {
