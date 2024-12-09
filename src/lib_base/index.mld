@@ -56,6 +56,7 @@ It contains the following libraries:
 - {{!module-Tezos_version}Tezos_version}: Version information generated from Git
 - {{!module-Tezos_webassembly_interpreter}Tezos_webassembly_interpreter}
 - {{!page-tezos_workers}Tezos_workers}: Worker library
+- {{!page-tezos_workers_next}Tezos_workers_next}: Next Worker library
 - {{!module-Tezt_wrapper}Tezt_wrapper}
 - {{!module-Cohttp}Cohttp}
 - {{!module-Data_encoding}Data_encoding}

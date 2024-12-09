@@ -2314,6 +2314,19 @@ let octez_workers =
         octez_profiler_backend;
       ]
 
+let _octez_workers_next =
+  octez_lib
+    "tezos-workers-next"
+    ~path:"src/lib_workers_next"
+    ~synopsis:"Next Worker library"
+    ~documentation:
+      Dune.[[S "package"; S "octez-libs"]; [S "mld_files"; S "tezos_workers"]]
+    ~deps:
+      [
+        octez_base |> open_ ~m:"TzPervasives" |> open_;
+        octez_stdlib_unix |> open_;
+      ]
+
 let _octez_workers_tests =
   tezt
     ["mocked_worker"; "test_workers_unit"]
