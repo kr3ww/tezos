@@ -23,12 +23,14 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+open Protocol_client_context
+
 val sign_message :
   #Protocol_client_context.full ->
   src_sk:Client_keys.sk_uri ->
   block:Block_hash.t ->
   message:string ->
-  Tezos_crypto.Signature.t tzresult Lwt.t
+  Signature.t tzresult Lwt.t
 
 val check_message :
   #Protocol_client_context.full ->
@@ -36,5 +38,5 @@ val check_message :
   key_locator:Client_keys.pk_uri ->
   quiet:bool ->
   message:string ->
-  signature:Tezos_crypto.Signature.t ->
+  signature:Signature.t ->
   bool tzresult Lwt.t

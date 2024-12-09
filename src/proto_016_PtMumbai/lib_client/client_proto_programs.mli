@@ -27,6 +27,7 @@
 open Protocol
 open Alpha_context
 open Tezos_micheline
+open Protocol_client_context
 
 module Program :
   Client_aliases.Alias
@@ -39,7 +40,7 @@ type simulation_params = {
   now : Script_timestamp.t option;
   level : Script_int.n Script_int.num option;
   source : Contract.t option;
-  payer : Tezos_crypto.Signature.public_key_hash option;
+  payer : Signature.public_key_hash option;
   gas : Gas.Arith.integral option;
 }
 

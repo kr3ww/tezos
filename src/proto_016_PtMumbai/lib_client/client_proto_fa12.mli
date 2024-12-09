@@ -97,8 +97,8 @@ val call_contract :
   ?dry_run:bool ->
   ?verbose_signing:bool ->
   ?branch:int ->
-  source:public_key_hash ->
-  src_pk:public_key ->
+  source:Signature.public_key_hash ->
+  src_pk:Signature.public_key ->
   src_sk:Client_keys.sk_uri ->
   contract:Contract_hash.t ->
   action:action ->
@@ -135,8 +135,8 @@ val inject_token_transfer_batch :
   ?dry_run:bool ->
   ?verbose_signing:bool ->
   sender:Contract.t ->
-  source:public_key_hash ->
-  src_pk:public_key ->
+  source:Signature.public_key_hash ->
+  src_pk:Signature.public_key ->
   src_sk:Client_keys.sk_uri ->
   token_transfers:token_transfer list ->
   fee_parameter:Injection.fee_parameter ->
@@ -155,7 +155,7 @@ val run_view_action :
   ?source:Contract.t ->
   contract:Contract_hash.t ->
   action:action ->
-  ?payer:Tezos_crypto.Signature.public_key_hash ->
+  ?payer:Signature.public_key_hash ->
   ?gas:Gas.Arith.integral ->
   unparsing_mode:Script_ir_unparser.unparsing_mode ->
   unit ->

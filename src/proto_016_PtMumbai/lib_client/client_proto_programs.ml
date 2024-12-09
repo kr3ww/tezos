@@ -28,6 +28,7 @@ open Protocol
 open Alpha_context
 open Tezos_micheline
 open Michelson_v1_printer
+open Protocol_client_context
 
 module Program = Client_aliases.Alias (struct
   type t = Michelson_v1_parser.parsed Micheline_parser.parsing_result
@@ -126,7 +127,7 @@ type simulation_params = {
   now : Script_timestamp.t option;
   level : Script_int.n Script_int.num option;
   source : Contract.t option;
-  payer : Tezos_crypto.Signature.public_key_hash option;
+  payer : Signature.public_key_hash option;
   gas : Gas.Arith.integral option;
 }
 

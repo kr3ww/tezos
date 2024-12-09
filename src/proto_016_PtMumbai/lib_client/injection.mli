@@ -26,6 +26,7 @@
 open Protocol
 open Alpha_context
 open Apply_results
+open Protocol_client_context
 
 type 'kind preapply_result =
   Operation_hash.t * 'kind operation * 'kind operation_metadata
@@ -103,8 +104,8 @@ val inject_manager_operation :
   ?verbose_signing:bool ->
   ?simulation:bool ->
   ?force:bool ->
-  source:Tezos_crypto.Signature.Public_key_hash.t ->
-  src_pk:Tezos_crypto.Signature.public_key ->
+  source:Signature.Public_key_hash.t ->
+  src_pk:Signature.public_key ->
   src_sk:Client_keys.sk_uri ->
   fee:Tez.t Limit.t ->
   gas_limit:Gas.Arith.integral Limit.t ->

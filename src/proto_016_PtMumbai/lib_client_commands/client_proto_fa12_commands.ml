@@ -26,6 +26,7 @@
 open Protocol
 open Alpha_context
 open Client_proto_args
+open Protocol_client_context
 
 let group =
   {
@@ -109,8 +110,7 @@ let view_options =
     payer_arg
     (unparsing_mode_arg ~default:"Readable")
 
-let dummy_callback =
-  Contract.Implicit Tezos_crypto.Signature.Public_key_hash.zero
+let dummy_callback = Contract.Implicit Signature.Public_key_hash.zero
 
 let get_contract_caller_keys cctxt (caller : Contract.t) =
   let open Lwt_result_syntax in
