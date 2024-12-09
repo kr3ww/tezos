@@ -47,6 +47,7 @@ depends: [
   "dmap"
   "dream" { >= "1.0.0~alpha7" }
   "dune-configurator"
+  "eio"
   "eqaf"
   "ezgzip"
   "ezjsonm" { >= "1.3.0" }

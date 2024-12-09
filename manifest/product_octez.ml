@@ -2323,6 +2323,7 @@ let _octez_workers_next =
       Dune.[[S "package"; S "octez-libs"]; [S "mld_files"; S "tezos_workers"]]
     ~deps:
       [
+        eio;
         octez_base |> open_ ~m:"TzPervasives" |> open_;
         octez_stdlib_unix |> open_;
       ]
