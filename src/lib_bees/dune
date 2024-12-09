@@ -6,6 +6,9 @@
  (public_name octez-libs.tezos-bees)
  (instrumentation (backend bisect_ppx))
  (libraries
+  eio
+  eio_main
+  lwt_eio
   octez-libs.base
   octez-libs.stdlib-unix
   octez-libs.octez-profiler-backend)
