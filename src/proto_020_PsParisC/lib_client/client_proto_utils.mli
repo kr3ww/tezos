@@ -23,6 +23,8 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+open Protocol_client_context
+
 val sign_message :
   #Protocol_client_context.full ->
   src_sk:Client_keys.sk_uri ->

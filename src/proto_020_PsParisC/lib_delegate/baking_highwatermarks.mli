@@ -24,6 +24,7 @@
 (*****************************************************************************)
 
 open Protocol.Alpha_context
+open Protocol_client_context
 
 type highwatermark = {round : Round.t; level : int32}
 

@@ -30,6 +30,7 @@ open Alpha_context
 open Client_proto_context
 open Client_proto_contracts
 open Client_proto_rollups
+open Protocol_client_context
 open Client_keys
 open Client_proto_args
 
@@ -845,9 +846,7 @@ let commands_ro () =
       ~desc:"Get the frozen deposits limit of a delegate."
       no_options
       (prefixes ["get"; "deposits"; "limit"; "for"]
-      @@ Client_keys.Public_key_hash.source_param
-           ~name:"src"
-           ~desc:"source delegate"
+      @@ Public_key_hash.source_param ~name:"src" ~desc:"source delegate"
       @@ stop)
       (fun () delegate (cctxt : Protocol_client_context.full) ->
         let open Lwt_result_syntax in
@@ -962,7 +961,7 @@ let transfer_command amount (source : Contract.t) destination
         let* source =
           Managed_contract.get_contract_manager cctxt contract_hash
         in
-        let* _, src_pk, src_sk = Client_keys.get_key cctxt source in
+        let* _, src_pk, src_sk = get_key cctxt source in
         Managed_contract.transfer
           cctxt
           ~chain:cctxt#chain
@@ -988,7 +987,7 @@ let transfer_command amount (source : Contract.t) destination
           ?counter
           ()
     | Implicit source ->
-        let* _, src_pk, src_sk = Client_keys.get_key cctxt source in
+        let* _, src_pk, src_sk = get_key cctxt source in
         transfer
           cctxt
           ~chain:cctxt#chain
@@ -1077,9 +1076,9 @@ let commands_network network () =
         command
           ~group
           ~desc:"Register and activate an Alphanet/Zeronet faucet account."
-          (args2 (Secret_key.force_switch ()) encrypted_switch)
+          (args2 (Client_keys.Secret_key.force_switch ()) encrypted_switch)
           (prefixes ["activate"; "account"]
-          @@ Secret_key.fresh_alias_param @@ prefixes ["with"]
+          @@ Client_keys.Secret_key.fresh_alias_param @@ prefixes ["with"]
           @@ Client_proto_args.json_encoded_param
                ~name:"activation_key"
                ~desc:
@@ -1089,7 +1088,7 @@ let commands_network network () =
           @@ stop)
           (fun (force, encrypted) name activation_key cctxt ->
             let open Lwt_result_syntax in
-            let* name = Secret_key.of_fresh cctxt force name in
+            let* name = Client_keys.Secret_key.of_fresh cctxt force name in
             let* _res =
               activate_account
                 cctxt
@@ -1110,7 +1109,7 @@ let commands_network network () =
           ~desc:"Activate a fundraiser account."
           (args1 dry_run_switch)
           (prefixes ["activate"; "fundraiser"; "account"]
-          @@ Public_key_hash.alias_param @@ prefixes ["with"]
+          @@ Client_keys.Public_key_hash.alias_param @@ prefixes ["with"]
           @@ param
                ~name:"code"
                (Tezos_clic.parameter (fun (cctxt : #Client_context.full) code ->
@@ -1167,7 +1166,7 @@ let commands_rw () =
             let* source =
               Managed_contract.get_contract_manager cctxt contract
             in
-            let* _, src_pk, src_sk = Client_keys.get_key cctxt source in
+            let* _, src_pk, src_sk = get_key cctxt source in
             let*! errors =
               Managed_contract.set_delegate
                 cctxt
@@ -1198,7 +1197,7 @@ let commands_rw () =
             in
             return_unit
         | Implicit mgr ->
-            let* _, src_pk, manager_sk = Client_keys.get_key cctxt mgr in
+            let* _, src_pk, manager_sk = get_key cctxt mgr in
             let* (_ : _ Injection.result) =
               set_delegate
                 cctxt
@@ -1232,7 +1231,7 @@ let commands_rw () =
             let* source =
               Managed_contract.get_contract_manager cctxt contract
             in
-            let* _, src_pk, src_sk = Client_keys.get_key cctxt source in
+            let* _, src_pk, src_sk = get_key cctxt source in
             let*! errors =
               Managed_contract.set_delegate
                 cctxt
@@ -1258,7 +1257,7 @@ let commands_rw () =
             in
             return_unit
         | Implicit mgr ->
-            let* _, src_pk, manager_sk = Client_keys.get_key cctxt mgr in
+            let* _, src_pk, manager_sk = get_key cctxt mgr in
             let*! (_ : _ Injection.result tzresult) =
               set_delegate
                 cctxt
@@ -1297,7 +1296,7 @@ let commands_rw () =
       @@ prefix "transferring"
       @@ tez_param ~name:"qty" ~desc:"amount taken from source"
       @@ prefix "from"
-      @@ Client_keys.Public_key_hash.source_param
+      @@ Public_key_hash.source_param
            ~name:"src"
            ~desc:"name of the source contract"
       @@ prefix "running"
@@ -1328,7 +1327,7 @@ let commands_rw () =
         let* {expanded = code; _} =
           Lwt.return (Micheline_parser.no_parsing_error program)
         in
-        let* _, src_pk, src_sk = Client_keys.get_key cctxt source in
+        let* _, src_pk, src_sk = get_key cctxt source in
         let*! errors =
           originate_contract
             cctxt
@@ -1477,7 +1476,7 @@ let commands_rw () =
                   Managed_contract.get_contract_manager cctxt contract
               | Implicit source -> return source
             in
-            let* _, src_pk, src_sk = Client_keys.get_key cctxt source in
+            let* _, src_pk, src_sk = get_key cctxt source in
             let* contents = List.mapi_ep prepare operations in
             let (Manager_list contents) =
               Annotated_manager_operation.manager_of_list contents
@@ -1540,7 +1539,7 @@ let commands_rw () =
            ~name:"epoxy"
            ~desc:"Fresh name for an Epoxy rollup"
       @@ prefix "from"
-      @@ Client_keys.Public_key_hash.source_param
+      @@ Public_key_hash.source_param
            ~name:"src"
            ~desc:"name of the source contract"
       @@ prefix "public_parameters"
@@ -1583,7 +1582,7 @@ let commands_rw () =
            nb_ops
            cctxt ->
         let open Lwt_result_syntax in
-        let* _, src_pk, src_sk = Client_keys.get_key cctxt source in
+        let* _, src_pk, src_sk = get_key cctxt source in
         let* _, _, res =
           zk_rollup_originate
             cctxt
@@ -1641,7 +1640,7 @@ let commands_rw () =
          default_entrypoint_arg
          replace_by_fees_arg)
       (prefixes ["epoxy"; "publish"; "from"]
-      @@ Client_keys.Public_key_hash.source_param
+      @@ Public_key_hash.source_param
            ~name:"src"
            ~desc:"name of the source contract"
       @@ prefix "rollup"
@@ -1667,7 +1666,7 @@ let commands_rw () =
            ops
            cctxt ->
         let open Lwt_result_syntax in
-        let* _, src_pk, src_sk = Client_keys.get_key cctxt source in
+        let* _, src_pk, src_sk = get_key cctxt source in
         let* _res =
           zk_rollup_publish
             cctxt
@@ -1709,7 +1708,7 @@ let commands_rw () =
          default_entrypoint_arg
          replace_by_fees_arg)
       (prefixes ["epoxy"; "update"; "from"]
-      @@ Client_keys.Public_key_hash.source_param
+      @@ Public_key_hash.source_param
            ~name:"src"
            ~desc:"name of the source contract"
       @@ prefix "rollup"
@@ -1735,7 +1734,7 @@ let commands_rw () =
            update
            cctxt ->
         let open Lwt_result_syntax in
-        let* _, src_pk, src_sk = Client_keys.get_key cctxt source in
+        let* _, src_pk, src_sk = get_key cctxt source in
         let* _res =
           zk_rollup_update
             cctxt
@@ -1846,7 +1845,7 @@ let commands_rw () =
              "Michelson expression to register. Note the value is not \
               typechecked before registration."
       @@ prefix "from"
-      @@ Client_keys.Public_key_hash.source_param
+      @@ Public_key_hash.source_param
            ~name:"src"
            ~desc:"name of the account registering the global constant"
       @@ stop)
@@ -1861,7 +1860,7 @@ let commands_rw () =
            source
            cctxt ->
         let open Lwt_result_syntax in
-        let* _, src_pk, src_sk = Client_keys.get_key cctxt source in
+        let* _, src_pk, src_sk = get_key cctxt source in
         let*! errors =
           register_global_constant
             cctxt
@@ -2265,13 +2264,13 @@ let commands_rw () =
       ~desc:"Reveal the public key of the contract manager."
       (args4 fee_arg dry_run_switch verbose_signing_switch fee_parameter_args)
       (prefixes ["reveal"; "key"; "for"]
-      @@ Client_keys.Public_key_hash.source_param
+      @@ Public_key_hash.source_param
            ~name:"src"
            ~desc:"name of the source contract"
       @@ stop)
       (fun (fee, dry_run, verbose_signing, fee_parameter) source cctxt ->
         let open Lwt_result_syntax in
-        let* _, src_pk, src_sk = Client_keys.get_key cctxt source in
+        let* _, src_pk, src_sk = get_key cctxt source in
         let* _res =
           reveal
             cctxt
@@ -2298,7 +2297,7 @@ let commands_rw () =
       @@ stop)
       (fun (fee, dry_run, verbose_signing, fee_parameter) src_pkh cctxt ->
         let open Lwt_result_syntax in
-        let* _, src_pk, src_sk = Client_keys.get_key cctxt src_pkh in
+        let* _, src_pk, src_sk = get_key cctxt src_pkh in
         let*! r =
           register_as_delegate
             cctxt
@@ -2336,11 +2335,11 @@ let commands_rw () =
            (name_pk, consensus_pk)
            cctxt ->
         let open Lwt_result_syntax in
-        let* _, src_pk, src_sk = Client_keys.get_key cctxt src_pkh in
+        let* _, src_pk, src_sk = get_key cctxt src_pkh in
         let* consensus_pk =
           match consensus_pk with
           | Some pk -> return pk
-          | None -> Client_keys.public_key name_pk
+          | None -> public_key name_pk
         in
         let*! r =
           register_as_delegate
@@ -2380,13 +2379,11 @@ let commands_rw () =
            (name_pk, consensus_pk)
            cctxt ->
         let open Lwt_result_syntax in
-        let* _, delegate_pk, delegate_sk =
-          Client_keys.get_key cctxt delegate_pkh
-        in
+        let* _, delegate_pk, delegate_sk = get_key cctxt delegate_pkh in
         let* consensus_pk =
           match consensus_pk with
           | Some pk -> return pk
-          | None -> Client_keys.public_key name_pk
+          | None -> public_key name_pk
         in
         let*! r =
           update_consensus_key
@@ -2414,9 +2411,7 @@ let commands_rw () =
       @@ stop)
       (fun (dry_run, verbose_signing) delegate_pkh consensus_pkh cctxt ->
         let open Lwt_result_syntax in
-        let* _, _consensus_pk, consensus_sk =
-          Client_keys.get_key cctxt consensus_pkh
-        in
+        let* _, _consensus_pk, consensus_sk = get_key cctxt consensus_pkh in
         let*! r =
           drain_delegate
             cctxt
@@ -2450,9 +2445,7 @@ let commands_rw () =
            consensus_pkh
            cctxt ->
         let open Lwt_result_syntax in
-        let* _, _consensus_pk, consensus_sk =
-          Client_keys.get_key cctxt consensus_pkh
-        in
+        let* _, _consensus_pk, consensus_sk = get_key cctxt consensus_pkh in
         let*! r =
           drain_delegate
             cctxt
@@ -2528,7 +2521,7 @@ let commands_rw () =
             ~long:"force"
             ()))
       (prefixes ["submit"; "proposals"; "for"]
-      @@ Client_keys.Public_key_hash.source_param
+      @@ Public_key_hash.source_param
            ~name:"delegate"
            ~desc:"the delegate who makes the proposal"
       @@ seq_of_param
@@ -2544,7 +2537,7 @@ let commands_rw () =
            proposals
            (cctxt : Protocol_client_context.full) ->
         let open Lwt_result_syntax in
-        let* src_name, _src_pk, src_sk = Client_keys.get_key cctxt src_pkh in
+        let* src_name, _src_pk, src_sk = get_key cctxt src_pkh in
         let* info =
           get_period_info
           (* Find period info of the successor, because the operation will
@@ -2900,7 +2893,7 @@ let commands_rw () =
       @@ prefix "by"
       @@ non_negative_z_param ~name:"amount" ~desc:"amount of increase in bytes"
       @@ prefixes ["bytes"; "from"]
-      @@ Public_key_hash.source_param
+      @@ Client_keys.Public_key_hash.source_param
            ~name:"payer"
            ~desc:"payer of the storage increase"
       @@ stop)

@@ -27,6 +27,7 @@ open Protocol
 open Alpha_context
 open Client_proto_args
 open Tezos_micheline
+open Protocol_client_context
 
 let group =
   {

@@ -25,6 +25,7 @@
 
 open Client_proto_args
 open Baking_errors
+open Protocol_client_context
 module Events = Baking_events.Commands
 
 let pidfile_arg =

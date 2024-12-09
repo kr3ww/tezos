@@ -24,6 +24,7 @@
 (*****************************************************************************)
 
 open Protocol
+open Protocol_client_context
 
 let default_constant = "\x00\x00\x00\x05"
 
