@@ -12,6 +12,14 @@ open Lwt_result_syntax
 open Tezos_protocol_017_PtNairob
 open Tezos_protocol_plugin_017_PtNairob
 
+let public_key_hash_of_v1 :
+    Environment.Signature.public_key_hash ->
+    Tezos_crypto.Signature.public_key_hash = function
+  | Environment.Signature.Ed25519 x -> Tezos_crypto.Signature.Ed25519 x
+  | Environment.Signature.Secp256k1 x -> Tezos_crypto.Signature.Secp256k1 x
+  | Environment.Signature.P256 x -> Tezos_crypto.Signature.P256 x
+  | Environment.Signature.Bls x -> Tezos_crypto.Signature.Bls x
+
 module Services : Protocol_machinery.PROTOCOL_SERVICES = struct
   let hash = Protocol.hash
 
@@ -45,7 +53,7 @@ module Services : Protocol_machinery.PROTOCOL_SERVICES = struct
                     {delegate; first_slot; attestation_power; _} ->
                Consensus_ops.
                  {
-                   address = delegate;
+                   address = public_key_hash_of_v1 delegate;
                    first_slot = slot_to_int first_slot;
                    power = attestation_power;
                  })
@@ -153,7 +161,8 @@ module Services : Protocol_machinery.PROTOCOL_SERVICES = struct
     let* cycle_info =
       cycle_info metadata cctxt (cctxt#chain, `Hash (hash, 0))
     in
-    return (metadata.protocol_data.baker.delegate, cycle_info)
+    return
+      (public_key_hash_of_v1 metadata.protocol_data.baker.delegate, cycle_info)
 
   let baking_rights cctxt level round =
     let* baking_rights =
@@ -167,7 +176,10 @@ module Services : Protocol_machinery.PROTOCOL_SERVICES = struct
     match
       List.rev_map
         (fun ({delegate; round; _} : RPC.Baking_rights.t) ->
-          {Data.delegate; round = Protocol.Alpha_context.Round.to_int32 round})
+          {
+            Data.delegate = public_key_hash_of_v1 delegate;
+            round = Protocol.Alpha_context.Round.to_int32 round;
+          })
         baking_rights
     with
     | [] -> fail_with_exn Not_found
@@ -231,7 +243,7 @@ module Services : Protocol_machinery.PROTOCOL_SERVICES = struct
                     round = Some (get_preattestation_round protocol_data);
                     kind = Consensus_ops.Preattestation;
                   };
-                delegate;
+                delegate = public_key_hash_of_v1 delegate;
                 power = preendorsement_power;
               }
             :: acc
@@ -251,7 +263,7 @@ module Services : Protocol_machinery.PROTOCOL_SERVICES = struct
                     round = Some (get_attestation_round protocol_data);
                     kind = Consensus_ops.Attestation;
                   };
-                delegate;
+                delegate = public_key_hash_of_v1 delegate;
                 power = endorsement_power;
               }
             :: acc
@@ -270,7 +282,7 @@ module Services : Protocol_machinery.PROTOCOL_SERVICES = struct
     let*? round = raw_block_round header.shell in
     let* cycle_info = cycle_info metadata cctxt (cctxt#chain, `Level level) in
     return
-      ( ( metadata.protocol_data.baker.delegate,
+      ( ( public_key_hash_of_v1 metadata.protocol_data.baker.delegate,
           header.shell.timestamp,
           round,
           header.hash,
