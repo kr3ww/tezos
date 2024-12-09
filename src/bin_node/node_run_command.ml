@@ -917,15 +917,36 @@ let process sandbox verbosity target singleprocess force_history_mode_switch
       (function exn -> fail_with_exn exn)
   in
   Lwt.Exception_filter.(set handle_all_except_runtime) ;
-  Lwt_main.run
-    (let*! r = Lwt_exit.wrap_and_exit main_promise in
-     match r with
-     | Ok () ->
-         let*! _ = Lwt_exit.exit_and_wait 0 in
-         Lwt.return (`Ok ())
-     | Error err ->
-         let*! _ = Lwt_exit.exit_and_wait 1 in
-         Lwt.return @@ `Error (false, Format.asprintf "%a" pp_print_trace err))
+  Eio_main.run @@ fun env ->
+  Lwt_eio.with_event_loop ~clock:env#clock @@ fun () ->
+  let open Tezos_workers_next in
+  let t = Workers.init () in
+  let _, res =
+    Eio.Fiber.pair
+      (fun () -> Workers.create env#clock env#domain_mgr t)
+      (fun () ->
+        Lwt_eio.run_lwt @@ fun () ->
+        let*! res =
+          Lwt.pick
+            [
+              (let rec f i =
+                 let*! () = Lwt_unix.sleep 0.5 in
+                 Workers.update t (string_of_int i) ;
+                 f (i + 1)
+               in
+               f 0);
+              Lwt_exit.wrap_and_exit main_promise;
+            ]
+        in
+        match res with
+        | Ok () ->
+            let*! _ = Lwt_exit.exit_and_wait 0 in
+            Lwt.return (`Ok ())
+        | Error err ->
+            let*! _ = Lwt_exit.exit_and_wait 1 in
+            Lwt.return @@ `Error (false, Format.asprintf "%a" pp_print_trace err))
+  in
+  res
 
 module Term = struct
   let verbosity =

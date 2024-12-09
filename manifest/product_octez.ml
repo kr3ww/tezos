@@ -2314,16 +2314,16 @@ let octez_workers =
         octez_profiler_backend;
       ]
 
-let _octez_workers_next =
+let octez_workers_next =
   octez_lib
     "tezos-workers-next"
     ~path:"src/lib_workers_next"
     ~synopsis:"Next Worker library"
-    ~documentation:
-      Dune.[[S "package"; S "octez-libs"]; [S "mld_files"; S "tezos_workers"]]
     ~deps:
       [
         eio;
+        eio_main;
+        lwt_eio;
         octez_base |> open_ ~m:"TzPervasives" |> open_;
         octez_stdlib_unix |> open_;
       ]
@@ -7980,6 +7980,7 @@ let _octez_node =
          octez_store_unix_snapshots |> open_;
          octez_validation |> open_;
          octez_workers |> open_;
+         octez_workers_next;
          octez_protocol_updater |> open_;
          cmdliner;
          fmt_cli;

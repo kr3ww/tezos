@@ -78,6 +78,8 @@ depends: [
   "checkseum" { != "0.5.0" }
   "ambient-context-lwt" { = "0.1.0" }
   "eio"
+  "eio_main"
+  "lwt_eio"
   "ringo" { >= "1.1.0" }
   "octez-internal-libs" { = version }
   "conf-rust"

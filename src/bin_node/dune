@@ -27,6 +27,7 @@
   octez-shell-libs.store.unix-snapshots
   octez-shell-libs.validation
   octez-libs.tezos-workers
+  octez-libs.tezos-workers-next
   octez-shell-libs.protocol-updater
   cmdliner
   fmt.cli
