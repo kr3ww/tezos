@@ -30,6 +30,7 @@ open Alpha_context
 open Apply_results
 open Apply_operation_result
 open Apply_internal_results
+open Protocol_client_context
 
 let tez_sym = "\xEA\x9C\xA9"
 
@@ -1074,7 +1075,7 @@ let pp_contents_and_result :
            Account: %a@,\
            Balance updates:@,\
           \  %a@]"
-          Signature.Ed25519.Public_key_hash.pp
+          Tezos_crypto.Signature.Ed25519.Public_key_hash.pp
           id
           pp_balance_updates
           bus
