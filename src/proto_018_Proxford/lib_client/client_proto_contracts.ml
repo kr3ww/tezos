@@ -26,6 +26,7 @@
 
 open Protocol
 open Alpha_context
+open Protocol_client_context
 
 module Contract_entity = struct
   include Contract (* t, Compare, encoding *)

@@ -26,6 +26,7 @@
 open Protocol
 open Alpha_context
 open Client_proto_args
+open Protocol_client_context
 
 let group =
   {

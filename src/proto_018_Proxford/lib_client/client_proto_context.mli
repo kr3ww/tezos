@@ -26,6 +26,7 @@
 
 open Protocol
 open Alpha_context
+open Protocol_client_context
 
 (** Calls {!Tezos_protocol_alpha.Protocol.Contract_services.list}. *)
 val list_contract_labels :
@@ -439,7 +440,7 @@ val reveal :
   Kind.reveal Kind.manager Injection.result tzresult Lwt.t
 
 type activation_key = {
-  pkh : Signature.Ed25519.Public_key_hash.t;
+  pkh : Tezos_crypto.Signature.Ed25519.Public_key_hash.t;
   amount : Tez.t;
   activation_code : Blinded_public_key_hash.activation_code;
   mnemonic : string list;

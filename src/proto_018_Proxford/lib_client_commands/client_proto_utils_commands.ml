@@ -24,6 +24,7 @@
 (*****************************************************************************)
 
 open Client_proto_utils
+open Protocol_client_context
 
 let group = {Tezos_clic.name = "utilities"; title = "Utility Commands"}
 
