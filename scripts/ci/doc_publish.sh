@@ -20,7 +20,7 @@ if [ "${CI_COMMIT_REF_NAME}" == "master" ]; then
     sudo apk add aws-cli
     # Update S3
     # https://awscli.amazonaws.com/v2/documentation/api/latest/reference/s3/sync.html
-    # aws s3 sync ./public s3://site-prod.octez.tezos.com/docs --delete
+    aws s3 sync ./public s3://site-prod.octez.tezos.com/docs --delete
   fi
 else
   echo "Skip pushing documentation. Only pushing for real master"
