@@ -1860,6 +1860,9 @@ let octez_base_unix =
         octez_event_logging |> open_;
         lwt_exit;
         terminal;
+        eio;
+        eio_main;
+        lwt_eio;
       ]
     ~inline_tests:ppx_expect
     ~inline_tests_libraries:[bls12_381_archive]
