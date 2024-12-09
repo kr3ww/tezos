@@ -2339,6 +2339,11 @@ let _octez_workers_tests =
 
 let octez_parallel_workers =
   let (PPX {preprocess; preprocessor_deps}) = ppx_profiler in
+  (* Reusing the anonymous external libs here since we want
+     our parallel workers to use them for the moment *)
+  let eio = external_lib "eio" V.True in
+  let eio_main = external_lib "eio_main" V.True in
+  let lwt_eio = external_lib "lwt_eio" V.True in
   octez_lib
     "tezos-parallel-workers"
     ~path:"src/lib_parallel_workers"
@@ -2353,6 +2358,9 @@ let octez_parallel_workers =
     ~preprocessor_deps
     ~deps:
       [
+        eio;
+        eio_main;
+        lwt_eio;
         octez_base |> open_ ~m:"TzPervasives" |> open_;
         octez_stdlib_unix |> open_;
         octez_profiler_backend;
