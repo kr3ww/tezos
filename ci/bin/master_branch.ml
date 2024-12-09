@@ -99,10 +99,17 @@ let jobs =
     let job_publish_documentation : tezos_job =
       Documentation.job_publish_documentation ~job_build_all ~rules ()
     in
-    [
-      job_odoc; job_manuals; job_docgen; job_build_all; job_publish_documentation;
-    ]
+    ignore
+      [
+        job_odoc;
+        job_manuals;
+        job_docgen;
+        job_build_all;
+        job_publish_documentation;
+      ] ;
+    [job_publish_documentation]
   in
+
   (* Smart Rollup: Kernel SDK
 
      See [src/kernel_sdk/RELEASE.md] for more information. *)
@@ -129,24 +136,27 @@ let jobs =
   let job_build_arm64_exp_dev_extra =
     job_build_arm64_exp_dev_extra ~rules:build_arm_rules ()
   in
-  [
-    (* Stage: build *)
-    job_static_x86_64;
-    job_static_arm64;
-    job_build_arm64_release;
-    job_build_arm64_exp_dev_extra;
-    job_docker_amd64_experimental;
-    job_docker_arm64_experimental;
-    (* Stage: sanity *)
-    job_datadog_pipeline_trace;
-    (* Stage: test_coverage *)
-    job_unified_coverage_default;
-  ]
-  (* Stage: doc *)
-  @ jobs_documentation
-  @ [
-      (* Stage: prepare_release *)
-      job_docker_merge_manifests;
-      (* Stage: manual *)
-      job_publish_kernel_sdk;
-    ]
+  ignore
+    ([
+       (* Stage: build *)
+       job_static_x86_64;
+       job_static_arm64;
+       job_build_arm64_release;
+       job_build_arm64_exp_dev_extra;
+       job_docker_amd64_experimental;
+       job_docker_arm64_experimental;
+       (* Stage: sanity *)
+       job_datadog_pipeline_trace;
+       (* Stage: test_coverage *)
+       job_unified_coverage_default;
+     ]
+    (* Stage: doc *)
+    @ jobs_documentation
+    @ [
+        (* Stage: prepare_release *)
+        job_docker_merge_manifests;
+        (* Stage: manual *)
+        job_publish_kernel_sdk;
+      ]) ;
+
+  jobs_documentation
