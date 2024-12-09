@@ -1677,13 +1677,15 @@ module Documentation = struct
       to [tezos.gitlab.io]. *)
   let job_publish_documentation ~job_build_all ?dependencies ?rules () :
       tezos_job =
-    let dependencies = mk_artifact_dependencies ?dependencies [job_build_all] in
+    let _dependencies =
+      mk_artifact_dependencies ?dependencies [job_build_all]
+    in
     job
       ~__POS__
       ~name:"publish:documentation"
       ~image:Images.CI.test
       ~stage:Stages.doc
-      ~dependencies
+      ~dependencies:(Dependent [])
       ~before_script:
         (before_script
            ~eval_opam:true
