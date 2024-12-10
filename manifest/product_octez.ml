@@ -5476,7 +5476,7 @@ end = struct
               octez_base |> open_ ~m:"TzPervasives"
               |> error_monad_module N.(number <= 018);
               main |> open_;
-              test_helpers |> if_some |> open_;
+              test_helpers |> if_some |> open_ |> open_ ~m:"Signature";
               octez_base_test_helpers |> open_;
               parameters |> if_some |> open_;
               plugin |> if_some |> open_;
@@ -5495,7 +5495,7 @@ end = struct
               octez_base |> open_ ~m:"TzPervasives"
               |> error_monad_module N.(number <= 018);
               main |> open_;
-              test_helpers |> if_some |> open_;
+              test_helpers |> if_some |> open_ |> open_ ~m:"Signature";
               octez_base_test_helpers |> open_;
             ]
       in
@@ -5551,7 +5551,7 @@ end = struct
               octez_base |> open_ ~m:"TzPervasives"
               |> error_monad_module N.(number <= 018);
               main |> open_;
-              test_helpers |> if_some |> open_;
+              test_helpers |> if_some |> open_ |> open_ ~m:"Signature";
               octez_base_test_helpers |> open_;
               octez_client_base |> if_ N.(number <= 012);
               client |> if_some |> open_;
@@ -5595,7 +5595,7 @@ end = struct
               |> error_monad_module N.(number <= 018);
               main |> open_;
               client |> if_some |> if_ N.(number >= 012) |> open_;
-              test_helpers |> if_some |> open_;
+              test_helpers |> if_some |> open_ |> open_ ~m:"Signature";
               octez_base_test_helpers |> open_;
               plugin |> if_some |> open_;
             ]
@@ -5629,7 +5629,7 @@ end = struct
               qcheck_alcotest;
               client |> if_some |> open_;
               octez_test_helpers |> open_;
-              test_helpers |> if_some |> open_;
+              test_helpers |> if_some |> open_ |> open_ ~m:"Signature";
               octez_base_test_helpers |> open_;
               parameters |> if_some |> if_ N.(number >= 019) |> open_;
               plugin |> if_some |> open_;
@@ -5672,7 +5672,7 @@ end = struct
               octez_client_base |> if_ N.(number <= 012);
               main |> open_;
               parameters |> if_some |> open_;
-              test_helpers |> if_some |> open_;
+              test_helpers |> if_some |> open_ |> open_ ~m:"Signature";
               octez_base_test_helpers |> open_;
               plugin |> if_some |> open_;
             ]
@@ -5723,7 +5723,7 @@ end = struct
               main |> open_;
               octez_merkle_proof_encoding;
               octez_test_helpers |> open_;
-              test_helpers |> if_some |> open_;
+              test_helpers |> if_some |> open_ |> open_ ~m:"Signature";
               alcotezt;
               qcheck_alcotest;
               octez_client_base |> if_ N.(number <= 012);
@@ -5796,7 +5796,7 @@ end = struct
               octez_stdlib_unix;
               main |> open_;
               octez_test_helpers |> open_;
-              test_helpers |> if_some |> open_;
+              test_helpers |> if_some |> open_ |> open_ ~m:"Signature";
               alcotezt;
               octez_scoru_wasm_helpers |> if_ N.(number >= 016) |> open_;
               octez_stdlib |> if_ N.(number >= 013) |> open_;
@@ -5831,7 +5831,7 @@ end = struct
                   main |> open_;
                   client |> if_some |> open_;
                   plugin |> if_some |> open_;
-                  test_helpers |> if_some |> open_;
+                  test_helpers |> if_some |> open_ |> open_ ~m:"Signature";
                   octez_micheline |> open_;
                 ]
               ~dep_globs:["contracts/*.tz"; "expected/test_logging.ml/*.out"]

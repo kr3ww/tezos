@@ -26,6 +26,7 @@
   -open Tezos_client_alpha
   -open Tezos_protocol_plugin_alpha
   -open Tezos_alpha_test_helpers
+  -open Tezos_alpha_test_helpers.Signature
   -open Tezos_micheline)
  (modules test_logging))
 

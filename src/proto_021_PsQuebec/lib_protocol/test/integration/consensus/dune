@@ -25,6 +25,7 @@
   -open Tezos_base.TzPervasives
   -open Tezos_protocol_021_PsQuebec
   -open Tezos_021_PsQuebec_test_helpers
+  -open Tezos_021_PsQuebec_test_helpers.Signature
   -open Tezos_base_test_helpers
   -open Tezos_protocol_021_PsQuebec_parameters
   -open Tezos_protocol_plugin_021_PsQuebec)

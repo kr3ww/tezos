@@ -38,6 +38,7 @@
   -open Tezos_protocol_020_PsParisC
   -open Tezos_test_helpers
   -open Tezos_020_PsParisC_test_helpers
+  -open Tezos_020_PsParisC_test_helpers.Signature
   -open Octez_alcotezt
   -open Tezos_scoru_wasm_helpers
   -open Tezos_stdlib

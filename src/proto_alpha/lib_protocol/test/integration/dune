@@ -26,6 +26,7 @@
   -open Tezos_protocol_alpha
   -open Tezos_protocol_alpha_parameters
   -open Tezos_alpha_test_helpers
+  -open Tezos_alpha_test_helpers.Signature
   -open Tezos_base_test_helpers
   -open Tezos_protocol_plugin_alpha)
  (modules

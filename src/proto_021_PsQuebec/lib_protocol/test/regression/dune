@@ -26,6 +26,7 @@
   -open Tezos_client_021_PsQuebec
   -open Tezos_protocol_plugin_021_PsQuebec
   -open Tezos_021_PsQuebec_test_helpers
+  -open Tezos_021_PsQuebec_test_helpers.Signature
   -open Tezos_micheline)
  (modules test_logging))
 

@@ -35,6 +35,7 @@
   -open Tezos_protocol_alpha
   -open Tezos_test_helpers
   -open Tezos_alpha_test_helpers
+  -open Tezos_alpha_test_helpers.Signature
   -open Octez_alcotezt
   -open Tezos_benchmark_alpha
   -open Tezos_benchmark_type_inference_alpha

@@ -35,6 +35,7 @@
   -open Tezos_protocol_021_PsQuebec
   -open Tezos_test_helpers
   -open Tezos_021_PsQuebec_test_helpers
+  -open Tezos_021_PsQuebec_test_helpers.Signature
   -open Octez_alcotezt
   -open Tezos_benchmark_021_PsQuebec
   -open Tezos_benchmark_type_inference_021_PsQuebec
