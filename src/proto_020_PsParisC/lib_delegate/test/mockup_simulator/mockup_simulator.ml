@@ -22,6 +22,7 @@
 (* DEALINGS IN THE SOFTWARE.                                                 *)
 (*                                                                           *)
 (*****************************************************************************)
+open Protocol_client_context
 
 type block = {
   rpc_context : Tezos_protocol_environment.rpc_context;
@@ -968,6 +969,12 @@ let baker_process ~(delegates : Baking_state.consensus_key list) ~base_dir
       (fun ({alias; public_key; public_key_hash; secret_key_uri} :
              Baking_state.consensus_key) ->
         let open Tezos_client_base in
+        let public_key_hash =
+          Tezos_crypto.Signature.V_latest.Of_V1.public_key_hash public_key_hash
+        in
+        let public_key =
+          Tezos_crypto.Signature.V_latest.Of_V1.public_key public_key
+        in
         let name = alias |> WithExceptions.Option.get ~loc:__LOC__ in
         let* public_key_uri = Client_keys.neuterize secret_key_uri in
         Client_keys.register_key

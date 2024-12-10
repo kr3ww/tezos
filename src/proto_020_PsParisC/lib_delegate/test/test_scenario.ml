@@ -14,6 +14,7 @@
 *)
 
 open Mockup_simulator
+open Protocol_client_context
 
 let bootstrap1 = Signature.Public_key.hash bootstrap1
 

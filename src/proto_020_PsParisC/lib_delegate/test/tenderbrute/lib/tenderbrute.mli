@@ -24,6 +24,7 @@
 (*****************************************************************************)
 
 open Protocol
+open Protocol_client_context
 
 (** The type of desired delegate selection. For each level, and each round,
     one can provide a public key hash that would be the proposer. All non-

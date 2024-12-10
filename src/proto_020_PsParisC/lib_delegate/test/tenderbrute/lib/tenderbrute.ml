@@ -24,6 +24,7 @@
 (*****************************************************************************)
 
 open Protocol
+open Protocol_client_context
 
 type delegate_selection =
   (Raw_level_repr.t * (Round_repr.t * Signature.public_key_hash) list) list
