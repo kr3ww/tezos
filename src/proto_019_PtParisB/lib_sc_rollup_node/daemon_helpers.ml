@@ -117,7 +117,7 @@ let maybe_recover_bond node_ctxt =
             (new Protocol_client_context.wrap_full node_ctxt.cctxt)
             (node_ctxt.cctxt#chain, `Head 0)
             node_ctxt.config.sc_rollup_address
-            operating_pkh
+            (Layer1_helpers.get_public_key_hash operating_pkh)
         in
         match staked_on_commitment with
         | None ->
@@ -213,7 +213,10 @@ let process_included_l1_operation (type kind) ~catching_up
   | ( Sc_rollup_timeout _,
       Sc_rollup_timeout_result {game_status = Ended end_status; _} ) -> (
       match end_status with
-      | Loser {loser; reason} when Node_context.is_operator node_ctxt loser ->
+      | Loser {loser; reason}
+        when Node_context.is_operator
+               node_ctxt
+               (Signature.V_latest.Of_V1.public_key_hash loser) ->
           let result =
             match reason with
             | Conflict_resolved -> Sc_rollup_node_errors.Conflict_resolved
@@ -226,8 +229,13 @@ let process_included_l1_operation (type kind) ~catching_up
       | Draw ->
           let stakers =
             match operation with
-            | Sc_rollup_refute {opponent; _} -> [source; opponent]
-            | Sc_rollup_timeout {stakers = {alice; bob}; _} -> [alice; bob]
+            | Sc_rollup_refute {opponent; _} ->
+                [source; Signature.V_latest.Of_V1.public_key_hash opponent]
+            | Sc_rollup_timeout {stakers = {alice; bob}; _} ->
+                [
+                  Signature.V_latest.Of_V1.public_key_hash alice;
+                  Signature.V_latest.Of_V1.public_key_hash bob;
+                ]
             | _ -> assert false
           in
           fail_when
@@ -251,7 +259,8 @@ let process_included_l1_operation (type kind) ~catching_up
       match Node_context.get_operator node_ctxt Operating with
       | Some (Single operating_pkh) ->
           fail_when
-            Signature.Public_key_hash.(operating_pkh = staker)
+            Signature.Public_key_hash.(
+              operating_pkh = Signature.V_latest.Of_V1.public_key_hash staker)
             Sc_rollup_node_errors.Exit_bond_recovered_bailout_mode
       | _ -> return_unit)
   | ( Sc_rollup_execute_outbox_message {output_proof; _},
@@ -294,6 +303,9 @@ let process_included_l1_operation (type kind) ~catching_up
             (* No need to check whitelist updates for historical data. *)
           then return_unit
           else
+            let whitelist_update =
+              List.map Signature.V_latest.Of_V1.public_key_hash whitelist_update
+            in
             let*? () =
               Node_context.check_op_in_whitelist_or_bailout_mode
                 node_ctxt
@@ -367,6 +379,7 @@ let process_l1_block_operations ~catching_up node_ctxt (head : Layer1.header) =
       =
     let open Lwt_result_syntax in
     let* () = accu in
+    let source = Signature.V_latest.Of_V1.public_key_hash source in
     process_l1_operation ~catching_up node_ctxt head ~source operation result
   in
   let apply_internal (type kind) accu ~source:_

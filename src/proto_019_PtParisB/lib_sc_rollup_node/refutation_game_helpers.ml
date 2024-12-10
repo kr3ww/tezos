@@ -355,13 +355,16 @@ let timeout_reached node_ctxt ~self ~opponent =
       (new Protocol_client_context.wrap_full cctxt)
       (cctxt#chain, `Head 0)
       config.sc_rollup_address
-      self
-      opponent
+      (Layer1_helpers.get_public_key_hash self)
+      (Layer1_helpers.get_public_key_hash opponent)
   in
   let open Sc_rollup.Game in
   match game_result with
   | Some (Loser {loser; _}) ->
-      let is_it_me = Signature.Public_key_hash.(self = loser) in
+      let is_it_me =
+        Environment.Signature.Public_key_hash.(
+          Layer1_helpers.get_public_key_hash self = loser)
+      in
       not is_it_me
   | _ -> false
 
@@ -373,8 +376,8 @@ let timeout node_ctxt ~self ~opponent =
       (new Protocol_client_context.wrap_full cctxt)
       (cctxt#chain, `Head 0)
       config.sc_rollup_address
-      self
-      opponent
+      (Layer1_helpers.get_public_key_hash self)
+      (Layer1_helpers.get_public_key_hash opponent)
   in
   Option.map Sc_rollup_proto_types.Game.timeout_to_octez timeout
 
@@ -382,7 +385,11 @@ let get_conflicts cctxt rollup staker =
   let open Lwt_result_syntax in
   let cctxt = new Protocol_client_context.wrap_full cctxt in
   let+ conflicts =
-    Plugin.RPC.Sc_rollup.conflicts cctxt (cctxt#chain, `Head 0) rollup staker
+    Plugin.RPC.Sc_rollup.conflicts
+      cctxt
+      (cctxt#chain, `Head 0)
+      rollup
+      (Layer1_helpers.get_public_key_hash staker)
   in
   List.map Sc_rollup_proto_types.Game.conflict_to_octez conflicts
 
@@ -394,9 +401,11 @@ let get_ongoing_games cctxt rollup staker =
       cctxt
       (cctxt#chain, `Head 0)
       rollup
-      staker
+      (Layer1_helpers.get_public_key_hash staker)
   in
   List.map
     (fun (game, staker1, staker2) ->
-      (Sc_rollup_proto_types.Game.to_octez game, staker1, staker2))
+      ( Sc_rollup_proto_types.Game.to_octez game,
+        Signature.V_latest.Of_V1.public_key_hash staker1,
+        Signature.V_latest.Of_V1.public_key_hash staker2 ))
     games
