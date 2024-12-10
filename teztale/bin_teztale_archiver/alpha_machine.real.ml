@@ -48,7 +48,7 @@ module Services : Protocol_machinery.PROTOCOL_SERVICES = struct
                    address =
                      Tezos_crypto.Signature.Of_V2.public_key_hash delegate;
                    first_slot = slot_to_int first_slot;
-                   power = attestation_power;
+                   power = Int64.of_int attestation_power;
                  })
              answer.Plugin.RPC.Attestation_rights.delegates_rights)
     | [] -> return_nil

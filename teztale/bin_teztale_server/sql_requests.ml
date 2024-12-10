@@ -95,7 +95,7 @@ let create_endorsing_rights =
   \   level INTEGER NOT NULL,\n\
   \   delegate $(SMALL_PRIMARY_INCREMENTING_INT_REF) NOT NULL,\n\
   \   first_slot INTEGER NOT NULL,\n\
-  \   endorsing_power INTEGER NOT NULL,\n\
+  \   endorsing_power BIGINT NOT NULL,\n\
   \   FOREIGN KEY (delegate) REFERENCES delegates(id),\n\
   \   UNIQUE (level, delegate))"
 
@@ -293,7 +293,7 @@ let maybe_insert_delegate =
 
 let maybe_insert_attesting_right =
   Caqti_request.Infix.(
-    Caqti_type.(t4 int32 int int Type.public_key_hash ->. unit))
+    Caqti_type.(t4 int32 int int64 Type.public_key_hash ->. unit))
     "INSERT INTO endorsing_rights (level, delegate, first_slot, \
      endorsing_power) SELECT ?, delegates.id, ?, ? FROM delegates WHERE \
      delegates.address = ? ON CONFLICT DO NOTHING"

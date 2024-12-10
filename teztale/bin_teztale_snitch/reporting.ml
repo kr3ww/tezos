@@ -17,28 +17,28 @@ open Data
 *)
 let reached_at (threshold : float)
     (reception : Ptime.t Signature.Public_key_hash.Map.t)
-    (attestingPower : int Signature.Public_key_hash.Map.t) =
+    (attestingPower : int64 Signature.Public_key_hash.Map.t) =
   let delegates =
     Signature.Public_key_hash.Map.bindings reception
     |> List.sort (fun (_, r1) (_, r2) -> Ptime.compare r1 r2)
   in
-  let numberOfSlots =
-    Signature.Public_key_hash.Map.fold (fun _ -> ( + )) attestingPower 0
+  let totalAttestingPower =
+    Signature.Public_key_hash.Map.fold (fun _ -> Int64.add) attestingPower 0L
   in
   let threshold =
-    Float.to_int (ceil (float_of_int numberOfSlots *. threshold))
+    Int64.of_float (ceil (Int64.to_float totalAttestingPower *. threshold))
   in
   let rec loop acc = function
     | [] -> None
     | (delegate, reception) :: tl ->
         let p =
           Signature.Public_key_hash.Map.find delegate attestingPower
-          |> Option.value ~default:0
+          |> Option.value ~default:0L
         in
-        let acc = acc + p in
-        if acc >= threshold then Some reception else loop acc tl
+        let acc = Int64.add acc p in
+        if Compare.Int64.(acc >= threshold) then Some reception else loop acc tl
   in
-  loop 0 delegates
+  loop 0L delegates
 
 type 'a partitioned = {preattestation : 'a; attestation : 'a}
 
@@ -164,7 +164,7 @@ let ops_consistency ops =
             (fun o ->
               o.kind = Consensus_ops.Attestation && o.block_inclusion <> [])
             operations
-        then r + attesting_power
+        then Int64.add r attesting_power
         else r
       in
       let pa, a =
@@ -181,7 +181,7 @@ let ops_consistency ops =
         | _ -> (pa, a)
       in
       (pa, a, r))
-    (0, 0, 0)
+    (0, 0, 0L)
     ops
 
 (** [block_report level block ops distribution attestingPower]
@@ -190,7 +190,7 @@ let ops_consistency ops =
 let block_report (level : int32) (block : Block.t)
     (ops : Delegate_operations.t list)
     (distribution : Ptime.t Signature.Public_key_hash.Map.t partitioned)
-    (attestingPower : int Signature.Public_key_hash.Map.t) : report =
+    (attestingPower : int64 Signature.Public_key_hash.Map.t) : report =
   let round = block.round in
   let open Data in
   let timestamp = block.timestamp in
@@ -232,12 +232,13 @@ let block_report (level : int32) (block : Block.t)
   in
   let attestation_rate =
     match
-      Signature.Public_key_hash.Map.fold (fun _ -> ( + )) attestingPower 0
+      Signature.Public_key_hash.Map.fold (fun _ -> Int64.add) attestingPower 0L
     with
-    | 0 -> None
+    | 0L -> None
     | total_attestingPower ->
         Some
-          (float_of_int attestation_rate0 /. float_of_int total_attestingPower)
+          (Int64.to_float attestation_rate0
+          /. Int64.to_float total_attestingPower)
   in
   {
     level;

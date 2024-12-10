@@ -45,7 +45,7 @@ module Services : Protocol_machinery.PROTOCOL_SERVICES = struct
              {
                address = public_key_hash_of_v0 delegate;
                first_slot = Stdlib.List.hd (List.sort compare slots);
-               power = List.length slots;
+               power = Int64.of_int @@ List.length slots;
              })
          rights
 
@@ -207,7 +207,7 @@ module Services : Protocol_machinery.PROTOCOL_SERVICES = struct
                   {
                     op = {hash; round = None; kind = Consensus_ops.Attestation};
                     delegate = public_key_hash_of_v0 delegate;
-                    power = List.length slots;
+                    power = Int64.of_int @@ List.length slots;
                   }
           | _ -> None)
         ops

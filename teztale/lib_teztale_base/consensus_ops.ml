@@ -8,7 +8,7 @@
 type right = {
   address : Tezos_crypto.Signature.Public_key_hash.t;
   first_slot : int;
-  power : int;
+  power : int64;
 }
 
 let right_encoding =
@@ -19,7 +19,7 @@ let right_encoding =
     (obj3
        (req "address" Tezos_crypto.Signature.Public_key_hash.encoding)
        (req "first_slot" int31)
-       (req "power" int16))
+       (req "power" int64))
 
 type rights = right list
 
@@ -72,7 +72,7 @@ let delegate_ops_encoding =
 type block_op = {
   op : operation;
   delegate : Tezos_crypto.Signature.public_key_hash;
-  power : int;
+  power : int64;
 }
 
 let block_op_encoding =
@@ -83,4 +83,4 @@ let block_op_encoding =
     (obj3
        (req "operation" operation_encoding)
        (req "delegate" Tezos_crypto.Signature.Public_key_hash.encoding)
-       (req "endorsing_power" int16))
+       (req "endorsing_power" int64))

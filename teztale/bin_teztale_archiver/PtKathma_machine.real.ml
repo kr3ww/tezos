@@ -54,7 +54,7 @@ module Services : Protocol_machinery.PROTOCOL_SERVICES = struct
                  {
                    address = public_key_hash_of_v0 delegate;
                    first_slot = slot_to_int first_slot;
-                   power = endorsing_power;
+                   power = Int64.of_int endorsing_power;
                  })
              answer.Plugin.RPC.Endorsing_rights.delegates_rights)
     | [] -> return_nil
@@ -242,7 +242,7 @@ module Services : Protocol_machinery.PROTOCOL_SERVICES = struct
                     kind = Consensus_ops.Preattestation;
                   };
                 delegate = public_key_hash_of_v0 delegate;
-                power = preendorsement_power;
+                power = Int64.of_int preendorsement_power;
               }
             :: acc
         | Receipt
@@ -262,7 +262,7 @@ module Services : Protocol_machinery.PROTOCOL_SERVICES = struct
                     kind = Consensus_ops.Attestation;
                   };
                 delegate = public_key_hash_of_v0 delegate;
-                power = endorsement_power;
+                power = Int64.of_int endorsement_power;
               }
             :: acc
         | _ -> acc)

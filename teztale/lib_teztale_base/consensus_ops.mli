@@ -8,7 +8,7 @@
 type right = {
   address : Signature.Public_key_hash.t;
   first_slot : int;
-  power : int;
+  power : int64;
 }
 
 type rights = right list
@@ -40,7 +40,7 @@ val delegate_ops_encoding : delegate_ops Data_encoding.t
 type block_op = {
   op : operation;
   delegate : Tezos_crypto.Signature.public_key_hash;
-  power : int;
+  power : int64;
 }
 
 val block_op_encoding : block_op Data_encoding.encoding

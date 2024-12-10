@@ -216,7 +216,7 @@ let select_ops conf db_pool boundaries =
   let q_rights =
     Caqti_request.Infix.(
       Caqti_type.(t2 int32 int32)
-      ->* Caqti_type.(t4 int32 Sql_requests.Type.public_key_hash int int))
+      ->* Caqti_type.(t4 int32 Sql_requests.Type.public_key_hash int int64))
       "SELECT e.level, d.address, e.first_slot, e.endorsing_power FROM \
        endorsing_rights e JOIN delegates d ON e.delegate = d.id WHERE e.level \
        >= ? AND e.level <= ?"
