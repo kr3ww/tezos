@@ -34,12 +34,12 @@ let protocol_max_batch_size =
       shell = {branch = Block_hash.zero};
       protocol_data =
         {
-          signature = Some Signature.zero;
+          signature = Some Environment.Signature.zero;
           contents =
             Single
               (Manager_operation
                  {
-                   source = Signature.Public_key_hash.zero;
+                   source = Environment.Signature.Public_key_hash.zero;
                    fee = Tez.of_mutez_exn Int64.max_int;
                    counter = Manager_counter.Internal_for_tests.of_int max_int;
                    gas_limit =

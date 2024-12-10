@@ -50,6 +50,7 @@ let injector_operation_to_manager :
       let refutation =
         Sc_rollup_proto_types.Game.refutation_of_octez refutation
       in
+      let opponent = Layer1_helpers.get_public_key_hash opponent in
       Manager (Sc_rollup_refute {rollup; opponent; refutation})
   | Timeout {rollup; stakers} ->
       let rollup = Sc_rollup_proto_types.Address.of_octez rollup in
@@ -57,6 +58,7 @@ let injector_operation_to_manager :
       Manager (Sc_rollup_timeout {rollup; stakers})
   | Recover_bond {rollup; staker} ->
       let rollup = Sc_rollup_proto_types.Address.of_octez rollup in
+      let staker = Layer1_helpers.get_public_key_hash staker in
       Manager (Sc_rollup_recover_bond {sc_rollup = rollup; staker})
   | Execute_outbox_message {rollup; cemented_commitment; output_proof} ->
       let rollup = Sc_rollup_proto_types.Address.of_octez rollup in
@@ -89,6 +91,7 @@ let injector_operation_of_manager :
       let refutation =
         Sc_rollup_proto_types.Game.refutation_to_octez refutation
       in
+      let opponent = Signature.V_latest.Of_V1.public_key_hash opponent in
       Some (Refute {rollup; opponent; refutation})
   | Sc_rollup_timeout {rollup; stakers} ->
       let rollup = Sc_rollup_proto_types.Address.to_octez rollup in
@@ -259,12 +262,14 @@ module Proto_client = struct
   let dummy_sk_uri =
     WithExceptions.Result.get_ok ~loc:__LOC__
     @@ Tezos_signer_backends.Unencrypted.make_sk
-    @@ Signature.Secret_key.of_b58check_exn
+    @@ Tezos_crypto.Signature.Secret_key.of_b58check_exn
          "edsk3UqeiQWXX7NFEY1wUs6J1t2ez5aQ3hEWdqX5Jr5edZiGLW8nZr"
 
   let simulate_operations cctxt ~force ~source ~src_pk ~successor_level
       ~fee_parameter ?safety_guard operations =
     let open Lwt_result_syntax in
+    let source = Layer1_helpers.get_public_key_hash source in
+    let src_pk = Layer1_helpers.get_public_key src_pk in
     let fee_parameter : Injection.fee_parameter =
       {
         minimal_fees = Tez.of_mutez_exn fee_parameter.minimal_fees.mutez;
@@ -484,7 +489,7 @@ module Proto_client = struct
       Protocol.Alpha_services.Contract.balance
         cctxt
         (cctxt#chain, block)
-        (Implicit pkh)
+        (Implicit (Layer1_helpers.get_public_key_hash pkh))
     in
     Protocol.Alpha_context.Tez.to_mutez balance
 end

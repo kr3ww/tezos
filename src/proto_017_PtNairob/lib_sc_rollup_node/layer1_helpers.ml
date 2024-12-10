@@ -28,6 +28,24 @@ open Protocol_client_context
 
 type Layer1.block += Block of Alpha_block_services.block_info
 
+let get_public_key_hash key =
+  match Signature.Of_V_latest.public_key_hash key with
+  | None ->
+      Stdlib.failwith
+        "Conversion of public key hash from latest signature version to V1 \
+         impossible."
+      (* Cannot happen since V1 and V2 types are compatible and None is never returned *)
+  | Some key -> key
+
+let get_public_key key =
+  match Signature.Of_V_latest.public_key key with
+  | None ->
+      Stdlib.failwith
+        "Conversion of public key from latest signature version to V1 \
+         impossible."
+      (* Cannot happen since V1 and V2 types are compatible and None is never returned *)
+  | Some key -> key
+
 let fetch cctxt ?metadata ?chain ?block () =
   let open Lwt_result_syntax in
   let+ block = Alpha_block_services.info cctxt ?metadata ?chain ?block () in
@@ -78,6 +96,7 @@ let get_last_published_commitment ?(allow_unstake = true)
   let cctxt =
     new Protocol_client_context.wrap_full (cctxt :> Client_context.full)
   in
+  let operator = get_public_key_hash operator in
   let rollup_address = Sc_rollup_proto_types.Address.of_octez rollup_address in
   let*! res =
     Plugin.RPC.Sc_rollup.staked_on_commitment
@@ -238,7 +257,7 @@ let get_boot_sector block_hash (node_ctxt : _ Node_context.t) =
       | _ -> missing_boot_sector ())
 
 let find_whitelist _cctxt ?block:_ _rollup_address :
-    Signature.public_key_hash trace option tzresult Lwt.t =
+    Tezos_crypto.Signature.public_key_hash trace option tzresult Lwt.t =
   return None
 
 let find_last_whitelist_update _cctxt _rollup_address = return_none
@@ -261,6 +280,9 @@ let get_balance_mutez cctxt ?block pkh =
     new Protocol_client_context.wrap_full (cctxt :> Client_context.full)
   in
   let+ balance =
-    Protocol.Contract_services.balance cctxt (cctxt#chain, block) (Implicit pkh)
+    Protocol.Contract_services.balance
+      cctxt
+      (cctxt#chain, block)
+      (Implicit (get_public_key_hash pkh))
   in
   Protocol.Alpha_context.Tez.to_mutez balance
