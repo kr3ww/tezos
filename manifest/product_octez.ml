@@ -3651,6 +3651,7 @@ let octez_validation =
         octez_protocol_updater |> open_;
         octez_stdlib_unix |> open_;
         octez_version_value;
+        octez_workers_next;
       ]
 
 let octez_store_shared =
@@ -3881,6 +3882,7 @@ let octez_shell =
         octez_version |> open_;
         octez_dal_config |> open_;
         lwt_exit;
+        octez_workers_next;
       ]
 
 let octez_rpc_http =

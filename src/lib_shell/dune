@@ -28,7 +28,8 @@
   octez-shell-libs.validation
   octez-libs.version
   octez-libs.crypto-dal.dal-config
-  lwt-exit)
+  lwt-exit
+  octez-libs.tezos-workers-next)
  (inline_tests
   (flags -verbose)
   (modes native)

@@ -921,6 +921,7 @@ let process sandbox verbosity target singleprocess force_history_mode_switch
   Lwt_eio.with_event_loop ~clock:env#clock @@ fun () ->
   let open Tezos_workers_next in
   let t = Workers.init () in
+  Workers.register t ;
   let _, res =
     Eio.Fiber.pair
       (fun () -> Workers.create env#clock env#domain_mgr t)
@@ -931,7 +932,7 @@ let process sandbox verbosity target singleprocess force_history_mode_switch
             [
               (let rec f i =
                  let*! () = Lwt_unix.sleep 0.5 in
-                 Workers.update t (string_of_int i) ;
+                 Workers.update t (string_of_int i) None ;
                  f (i + 1)
                in
                f 0);
