@@ -23,6 +23,8 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+open Protocol_client_context
+
 (** Representation of a block in the simulator. *)
 type block = {
   rpc_context : Tezos_protocol_environment.rpc_context;
