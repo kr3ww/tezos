@@ -10,6 +10,7 @@
 open Protocol
 open Alpha_context
 open Validate_errors.Manager
+open Signature
 
 let check_error_constructor_name ~loc ~expected errs =
   Assert.expect_error ~loc errs (function

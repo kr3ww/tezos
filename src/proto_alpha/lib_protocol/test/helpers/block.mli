@@ -28,6 +28,7 @@
 
 open Protocol
 open Alpha_context
+open Signature
 
 type t = {
   hash : Block_hash.t;

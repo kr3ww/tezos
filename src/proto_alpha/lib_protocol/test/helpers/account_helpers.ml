@@ -15,6 +15,7 @@
 
 open Adaptive_issuance_helpers
 open Tez_staking_helpers
+open Signature
 
 let fail_account_not_found func_name account_name =
   Log.error "State_account.%s: account %s not found" func_name account_name ;

@@ -60,6 +60,7 @@
 *)
 
 open Plompiler
+open Signature
 
 (** Helper types and modules *)
 

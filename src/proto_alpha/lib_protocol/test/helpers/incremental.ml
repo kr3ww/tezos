@@ -26,6 +26,7 @@
 open Protocol
 module Proto_Nonce = Nonce (* Renamed otherwise is masked by Alpha_context *)
 open Alpha_context
+open Signature
 
 type t = {
   predecessor : Block.t;

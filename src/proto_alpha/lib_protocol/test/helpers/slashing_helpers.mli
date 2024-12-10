@@ -5,6 +5,8 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+open Signature
+
 (** Helpers related to denunciations and slashing. *)
 
 (** Returns the slashing percentage to apply for the given

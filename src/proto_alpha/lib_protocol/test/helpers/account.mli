@@ -25,6 +25,7 @@
 
 open Protocol
 open Alpha_context
+open Signature
 
 type t = {
   pkh : Signature.Public_key_hash.t;

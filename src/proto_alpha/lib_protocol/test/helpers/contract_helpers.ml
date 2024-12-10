@@ -25,6 +25,7 @@
 
 open Protocol
 open Alpha_context
+open Signature
 
 (** Initializes 2 addresses to do only operations plus one that will be
     used to bake. *)

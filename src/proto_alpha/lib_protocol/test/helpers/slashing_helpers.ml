@@ -4,6 +4,7 @@
 (* Copyright (c) 2024 Nomadic Labs <contact@nomadic-labs.com>                *)
 (*                                                                           *)
 (*****************************************************************************)
+open Signature
 
 let slashing_percentage ~block_before_slash
     {Protocol.Misbehaviour_repr.level; round = _; kind} ~all_culprits =

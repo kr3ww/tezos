@@ -13,6 +13,7 @@ open State_account
 open State
 open Scenario_dsl
 open Log_helpers
+open Signature
 
 (** Usual threaded state for the tests. Contains the current block, pending operations
     and the known [State.t] *)

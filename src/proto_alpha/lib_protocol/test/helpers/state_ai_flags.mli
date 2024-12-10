@@ -5,6 +5,8 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+open Signature
+
 (** This module handles the logic of flags for AI/AS in the [State] *)
 
 module AI_Activation : sig
