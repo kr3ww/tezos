@@ -30,6 +30,7 @@ open Tezos_baking_020_PsParisC
 open Tezos_protocol_020_PsParisC
 open Protocol
 open Alpha_context
+open Protocol_client_context
 
 (** Sync node *)
 
@@ -93,14 +94,15 @@ let load_client_context (cctxt : ctxt_kind) =
           (function
             | "ed25519" ->
                 get_pkhs (fun s ->
-                    Signature.(
+                    Tezos_crypto.Signature.(
                       Ed25519 (Ed25519.Public_key_hash.of_hex_exn (`Hex s))))
             | "p256" ->
                 get_pkhs (fun s ->
-                    Signature.(P256 (P256.Public_key_hash.of_hex_exn (`Hex s))))
+                    Tezos_crypto.Signature.(
+                      P256 (P256.Public_key_hash.of_hex_exn (`Hex s))))
             | "secp256k1" ->
                 get_pkhs (fun s ->
-                    Signature.(
+                    Tezos_crypto.Signature.(
                       Secp256k1 (Secp256k1.Public_key_hash.of_hex_exn (`Hex s))))
             | s -> fun _v acc -> p s :: acc)
           m
@@ -161,7 +163,7 @@ let load_client_context (cctxt : ctxt_kind) =
       in
       let i = Random.bits () |> Int32.of_int in
       Bytes.set_int32_be b 0 i ;
-      let _, _, sk = V_latest.generate_key ~algo ~seed:b () in
+      let _, _, sk = Signature.generate_key ~algo ~seed:b () in
       sk
   in
   let* delegates_l =
