@@ -49,23 +49,22 @@ let[@warning "-26-27"] main _version worker label algo =
            Signature.check pk signature msg)
          bls_keys_and_signatures)
      [@profiler.aggregate_f
-       {verbosity = Notice} (Printf.sprintf "old_version%s" label)])
+       {verbosity = Notice} (Printf.sprintf "lwt_version%s" label)])
   in
   let eio_version () =
     (* Profiler.record_f "check verify single message" @@ fun () -> *)
     (Lwt_list.iter_p
        (fun (pk, _sk, msg, signature) ->
          (* Profiler.aggregate_f "verify single message" @@ fun () -> *)
-         Lwt_eio.Promise.await_eio_result
-         @@ Tezos_workers_next.Workers.Neo.push_request
-              ~label:"prout, mathias fait du slack"
-              worker
-              (fun () ->
-                (* Eio.traceln "checking '%10S'" (Bytes.to_string msg) ; *)
-                assert (Signature.check pk signature msg)))
+         Tezos_workers_next.Workers.Neo.push_request_lwt
+           ~label:"check_signature"
+           worker
+           (fun () ->
+             (* Eio.traceln "checking '%10S'" (Bytes.to_string msg) ; *)
+             assert (Signature.check pk signature msg)))
        bls_keys_and_signatures
      [@profiler.aggregate_s
-       {verbosity = Notice} (Printf.sprintf "eio_version%s" label)])
+       {verbosity = Notice} (Printf.sprintf "eio32_version%s" label)])
   in
   old_version () ;
   Lwt_eio.run_lwt @@ eio_version
@@ -75,7 +74,7 @@ let () =
   Eio_main.run @@ fun env ->
   Eio.Switch.run @@ fun switch ->
   let worker =
-    Tezos_workers_next.Workers.Neo.create ~domains:8 switch env#domain_mgr
+    Tezos_workers_next.Workers.Neo.create ~domains:32 switch env#domain_mgr
   in
   Lwt_eio.with_event_loop ~clock:env#clock @@ fun _token ->
   (* Profiler.record "Secp256k1" ; *)
@@ -85,7 +84,7 @@ let () =
   (* Profiler.stop () ; *)
   (* Profiler.record "Ed25519" ; *)
   main version worker "Ed255519" Signature.Ed25519 ;
-  Tezos_workers_next.Workers.Neo.shutdown worker ;
+  (* Tezos_workers_next.Workers.Neo.shutdown worker ; *)
   (* Profiler.stop () ; *)
   (* Profiler.record "P256" ; *)
   main version worker "P256" Signature.P256 ;

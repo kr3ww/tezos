@@ -127,7 +127,7 @@ module Neo = struct
 
   let push_request_lwt ~label ?(priority = 0) t fn =
     let promise = push_request ~label ~priority t fn in
-    Lwt_eio.run_eio (fun () -> promise)
+    Lwt_eio.Promise.await_eio_result promise
 end
 
 (* Check:
