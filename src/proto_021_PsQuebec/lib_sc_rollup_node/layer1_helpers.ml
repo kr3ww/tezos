@@ -28,6 +28,24 @@ open Protocol_client_context
 
 type Layer1.block += Block of Alpha_block_services.block_info
 
+let get_public_key_hash key =
+  match Signature.Of_V_latest.public_key_hash key with
+  | None ->
+      Stdlib.failwith
+        "Conversion of public key hash from latest signature version to V1 \
+         impossible."
+      (* Cannot happen since V1 and V2 types are compatible and None is never returned *)
+  | Some key -> key
+
+let get_public_key key =
+  match Signature.Of_V_latest.public_key key with
+  | None ->
+      Stdlib.failwith
+        "Conversion of public key from latest signature version to V1 \
+         impossible."
+      (* Cannot happen since V1 and V2 types are compatible and None is never returned *)
+  | Some key -> key
+
 let fetch cctxt ?metadata ?chain ?block () =
   let open Lwt_result_syntax in
   let+ block = Alpha_block_services.info cctxt ?metadata ?chain ?block () in
@@ -78,6 +96,7 @@ let get_last_published_commitment ?(allow_unstake = true)
   let cctxt =
     new Protocol_client_context.wrap_full (cctxt :> Client_context.full)
   in
+  let operator = get_public_key_hash operator in
   let rollup_address = Sc_rollup_proto_types.Address.of_octez rollup_address in
   let*! res =
     Plugin.RPC.Sc_rollup.staked_on_commitment
@@ -237,11 +256,18 @@ let get_boot_sector block_hash (node_ctxt : _ Node_context.t) =
       | _ -> missing_boot_sector ())
 
 let find_whitelist cctxt ?block rollup_address =
+  let open Lwt_result_syntax in
   let block = match block with Some b -> `Hash (b, 0) | None -> `Head 0 in
-  Plugin.RPC.Sc_rollup.whitelist
-    (new Protocol_client_context.wrap_full (cctxt :> Client_context.full))
-    (cctxt#chain, block)
-    rollup_address
+  let* whitelist =
+    Plugin.RPC.Sc_rollup.whitelist
+      (new Protocol_client_context.wrap_full (cctxt :> Client_context.full))
+      (cctxt#chain, block)
+      rollup_address
+  in
+  return
+  @@ Option.map
+       (List.map Tezos_crypto.Signature.V_latest.Of_V1.public_key_hash)
+       whitelist
 
 let find_last_whitelist_update cctxt rollup_address =
   let open Lwt_result_syntax in
@@ -279,6 +305,6 @@ let get_balance_mutez cctxt ?block pkh =
     Plugin.Alpha_services.Contract.balance
       cctxt
       (cctxt#chain, block)
-      (Implicit pkh)
+      (Implicit (get_public_key_hash pkh))
   in
   Protocol.Alpha_context.Tez.to_mutez balance
