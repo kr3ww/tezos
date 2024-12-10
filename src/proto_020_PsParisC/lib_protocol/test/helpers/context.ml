@@ -26,6 +26,7 @@
 
 open Protocol
 open Alpha_context
+open Signature
 
 type t = B of Block.t | I of Incremental.t
 

@@ -13,6 +13,7 @@ open State_account
 open State
 open Scenario_dsl
 open Log_helpers
+open Signature
 
 (** For [assert_failure], when expected error does not match the actual error. *)
 type error += Unexpected_error

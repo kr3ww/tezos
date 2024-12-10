@@ -25,6 +25,7 @@
 
 open Protocol
 open Alpha_context
+open Signature
 
 let pack_operation ctxt signature contents =
   let branch = Context.branch ctxt in

@@ -26,6 +26,7 @@
 open Protocol
 open Alpha_context
 open Expr_common
+open Signature
 
 module Parameter = struct
   (* // =============================================================================

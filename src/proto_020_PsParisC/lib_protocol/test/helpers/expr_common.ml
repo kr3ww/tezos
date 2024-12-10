@@ -25,7 +25,7 @@
 
 open Protocol
 open Alpha_context
-
+open Signature
 (* From OCaml values to Micheline expressions *)
 
 let seq ?(loc = 0) l = Tezos_micheline.Micheline.Seq (loc, l)
