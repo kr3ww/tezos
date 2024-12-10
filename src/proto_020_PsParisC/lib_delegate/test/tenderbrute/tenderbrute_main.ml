@@ -24,6 +24,7 @@
 (*****************************************************************************)
 
 open Protocol
+open Protocol_client_context
 
 let bootstrap_accounts = ref None
 
