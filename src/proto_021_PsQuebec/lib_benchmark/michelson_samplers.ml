@@ -527,7 +527,8 @@ module Make
     let address rng_state =
       if Base_samplers.uniform_bool rng_state then
         let destination =
-          Alpha_context.Destination.Contract (Implicit (implicit rng_state))
+          Alpha_context.Destination.Contract
+            (Implicit (Autocomp.get_public_key_hash (implicit rng_state)))
         in
         {destination; entrypoint = Alpha_context.Entrypoint.default}
       else
@@ -588,7 +589,8 @@ module Make
           if b then
             let* pkh = implicit in
             let destination =
-              Alpha_context.Destination.Contract (Implicit pkh)
+              Alpha_context.Destination.Contract
+                (Implicit (Autocomp.get_public_key_hash pkh))
             in
             let entrypoint = Alpha_context.Entrypoint.default in
             return
@@ -604,7 +606,13 @@ module Make
       Data_encoding.Binary.of_string_exn Script_chain_id.encoding string
 
     let signature rng_state =
-      Script_signature.make (Michelson_base.signature rng_state)
+      Script_signature.make
+        (match
+           Tezos_crypto.Signature.V1.Of_V_latest.signature
+             (Michelson_base.signature rng_state)
+         with
+        | None -> assert false
+        | Some sign -> sign)
 
     let rec value : type a ac. (a, ac) Script_typed_ir.ty -> a sampler =
       let open Script_typed_ir in
@@ -618,8 +626,9 @@ module Make
         | String_t -> Michelson_base.string
         | Bytes_t -> Michelson_base.bytes
         | Mutez_t -> Michelson_base.tez
-        | Key_hash_t -> Crypto_samplers.pkh
-        | Key_t -> Crypto_samplers.pk
+        | Key_hash_t ->
+            fun pkh -> Autocomp.get_public_key_hash (Crypto_samplers.pkh pkh)
+        | Key_t -> fun pk -> Autocomp.get_public_key (Crypto_samplers.pk pk)
         | Timestamp_t -> Michelson_base.timestamp
         | Bool_t -> Base_samplers.uniform_bool
         | Address_t -> address
@@ -792,7 +801,8 @@ module Make
      fun ty rng_state ->
       let contents = value ty rng_state in
       let ticketer =
-        Alpha_context.Contract.Implicit (Crypto_samplers.pkh rng_state)
+        Alpha_context.Contract.Implicit
+          (Autocomp.get_public_key_hash (Crypto_samplers.pkh rng_state))
       in
       let amount =
         let open Ticket_amount in
