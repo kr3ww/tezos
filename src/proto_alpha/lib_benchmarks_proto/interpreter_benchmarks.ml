@@ -3081,12 +3081,17 @@ module Registration_section = struct
         ()
 
     let name_of_algo = function
-      | Signature.Ed25519 -> Interpreter_workload.N_ICheck_signature_ed25519
-      | Signature.Secp256k1 -> Interpreter_workload.N_ICheck_signature_secp256k1
-      | Signature.P256 -> Interpreter_workload.N_ICheck_signature_p256
-      | Signature.Bls -> Interpreter_workload.N_ICheck_signature_bls
+      | Tezos_crypto.Signature.Ed25519 ->
+          Interpreter_workload.N_ICheck_signature_ed25519
+      | Tezos_crypto.Signature.Secp256k1 ->
+          Interpreter_workload.N_ICheck_signature_secp256k1
+      | Tezos_crypto.Signature.P256 ->
+          Interpreter_workload.N_ICheck_signature_p256
+      | Tezos_crypto.Signature.Bls ->
+          Interpreter_workload.N_ICheck_signature_bls
 
-    let check_signature (algo : Signature.algo) ~benchmark_type ~for_intercept =
+    let check_signature (algo : Tezos_crypto.Signature.algo) ~benchmark_type
+        ~for_intercept =
       benchmark_with_stack_sampler
         ~benchmark_type
         ~intercept:for_intercept
@@ -3103,7 +3108,9 @@ module Registration_section = struct
               if for_intercept then Environment.Bytes.empty
               else Samplers.Random_value.value Script_typed_ir.bytes_t rng_state
             in
-            let signed_message = Signature.sign sk unsigned_message in
+            let signed_message =
+              Tezos_crypto.Signature.sign sk unsigned_message
+            in
             let signed_message = Script_signature.make signed_message in
             (pk, (signed_message, (unsigned_message, eos))))
         ()
@@ -3114,13 +3121,13 @@ module Registration_section = struct
       check_signature algo ~benchmark_type:Alloc ~for_intercept:false ;
       register_time_alloc_codegen_model (Instr_name (name_of_algo algo))
 
-    let () = check_signature Signature.Ed25519
+    let () = check_signature Tezos_crypto.Signature.Ed25519
 
-    let () = check_signature Signature.Secp256k1
+    let () = check_signature Tezos_crypto.Signature.Secp256k1
 
-    let () = check_signature Signature.P256
+    let () = check_signature Tezos_crypto.Signature.P256
 
-    let () = check_signature Signature.Bls
+    let () = check_signature Tezos_crypto.Signature.Bls
 
     let () =
       simple_time_alloc_benchmark
@@ -3896,6 +3903,15 @@ module Registration_section = struct
           fun () -> Ex_stack_and_cont {stack; cont; stack_type})
         ()
 
+    let get_public_key_hash key =
+      match Tezos_crypto.Signature.V2.Of_V_latest.public_key_hash key with
+      | None ->
+          Stdlib.failwith
+            "Conversion of public key hash from latest signature version to V1 \
+             impossible."
+          (* Cannot happen since V1 and V2 types are compatible and None is never returned *)
+      | Some key -> key
+
     let () =
       (*
         KView_exit -> next
@@ -3909,8 +3925,13 @@ module Registration_section = struct
           let open Alpha_context in
           let step_constants =
             {
-              sender = Contract (Implicit Signature.Public_key_hash.zero);
-              payer = Signature.Public_key_hash.zero;
+              sender =
+                Contract
+                  (Implicit
+                     (get_public_key_hash
+                        Tezos_crypto.Signature.Public_key_hash.zero));
+              payer =
+                get_public_key_hash Tezos_crypto.Signature.Public_key_hash.zero;
               self = Contract_hash.zero;
               amount = Tez.zero;
               balance = Tez.zero;
