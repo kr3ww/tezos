@@ -27,6 +27,7 @@
 open Protocol
 open Benchmarks_proto
 open Alpha_context
+open Signature
 
 let ns = Namespace.make Registration.ns "tickets"
 

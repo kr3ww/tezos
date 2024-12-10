@@ -25,6 +25,7 @@
 (*****************************************************************************)
 
 open Protocol
+open Signature
 module Size = Gas_input_size
 
 (* ------------------------------------------------------------------------- *)
@@ -1449,17 +1450,17 @@ let extract_ir_sized_step :
           let signature = Size.of_int Signature.Ed25519.size in
           let message = Size.bytes message in
           Instructions.check_signature_ed25519 pk signature message
-      | Signature.Secp256k1 pk ->
+      | Tezos_crypto.Signature.V1.Secp256k1 pk ->
           let pk = Size.of_int (Signature.Secp256k1.Public_key.size pk) in
           let signature = Size.of_int Signature.Secp256k1.size in
           let message = Size.bytes message in
           Instructions.check_signature_secp256k1 pk signature message
-      | Signature.P256 pk ->
+      | Tezos_crypto.Signature.V1.P256 pk ->
           let pk = Size.of_int (Signature.P256.Public_key.size pk) in
           let signature = Size.of_int Signature.P256.size in
           let message = Size.bytes message in
           Instructions.check_signature_p256 pk signature message
-      | Signature.Bls pk ->
+      | Tezos_crypto.Signature.V1.Bls pk ->
           let pk = Size.of_int (Signature.Bls.Public_key.size pk) in
           let signature = Size.of_int Signature.Bls.size in
           let message = Size.bytes message in
