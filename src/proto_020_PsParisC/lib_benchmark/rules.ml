@@ -752,11 +752,13 @@ struct
     in
     let replace_by_key_hash rng_state =
       replacement_gen ~fresh:[] ~typ:Type.key_hash ~replacement:(fun () ->
-          Mikhailsky.Data.key_hash (Crypto_samplers.pkh rng_state))
+          Mikhailsky.Data.key_hash
+            (Autocomp.get_public_key_hash (Crypto_samplers.pkh rng_state)))
     in
     let replace_by_key rng_state =
       replacement_gen ~fresh:[] ~typ:Type.key ~replacement:(fun () ->
-          Mikhailsky.Data.key (Crypto_samplers.pk rng_state))
+          Mikhailsky.Data.key
+            (Autocomp.get_public_key (Crypto_samplers.pk rng_state)))
     in
     {
       rule_patt = match_hole;

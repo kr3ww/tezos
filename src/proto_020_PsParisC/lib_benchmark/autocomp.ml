@@ -154,6 +154,24 @@ module SM = struct
   let return x _ s = (x, s) [@@inline]
 end
 
+let get_public_key_hash key =
+  match Tezos_crypto.Signature.V1.Of_V_latest.public_key_hash key with
+  | None ->
+      Stdlib.failwith
+        "Conversion of public key hash from latest signature version to V1 \
+         impossible."
+      (* Cannot happen since V1 and V2 types are compatible and None is never returned *)
+  | Some key -> key
+
+let get_public_key key =
+  match Tezos_crypto.Signature.V1.Of_V_latest.public_key key with
+  | None ->
+      Stdlib.failwith
+        "Conversion of public key from latest signature version to V1 \
+         impossible."
+      (* Cannot happen since V1 and V2 types are compatible and None is never returned *)
+  | Some key -> key
+
 module Make
     (Michelson_base : Michelson_samplers_base.S)
     (Crypto_samplers : Crypto_samplers.Finite_key_pool_S) =
@@ -191,6 +209,7 @@ struct
         return (Mikhailsky.Data.bytes bytes)
     | Key_hash_t ->
         sample Crypto_samplers.pkh >>= fun pkh ->
+        let pkh = get_public_key_hash pkh in
         return (Mikhailsky.Data.key_hash pkh)
     | Timestamp_t ->
         sample Michelson_base.timestamp >>= fun tstamp ->
@@ -199,7 +218,9 @@ struct
         sample Michelson_base.tez >>= fun tz ->
         return (Mikhailsky.Data.mutez tz)
     | Key_t ->
-        sample Crypto_samplers.pk >>= fun pk -> return (Mikhailsky.Data.key pk)
+        sample Crypto_samplers.pk >>= fun pk ->
+        let pk = get_public_key pk in
+        return (Mikhailsky.Data.key pk)
     | Option_t ty ->
         sample Base_samplers.uniform_bool >>= fun b ->
         if b then return Mikhailsky.Data.none
