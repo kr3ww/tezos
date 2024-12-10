@@ -358,11 +358,24 @@ module Game = struct
     | Move {choice; step} ->
         Move {choice = Sc_rollup.Tick.to_z choice; step = step_to_octez step}
 
+  let get_public_key_hash key =
+    match Signature.V1.Of_V_latest.public_key_hash key with
+    | None ->
+        Stdlib.failwith
+          "Conversion of public key hash from latest signature version to V1 \
+           impossible."
+        (* Cannot happen since V1 and V2 types are compatible and None is never returned *)
+    | Some key -> key
+
   let index_of_octez Octez_smart_rollup.Game.{alice; bob} =
-    Sc_rollup.Game.Index.make alice bob
+    Sc_rollup.Game.Index.make
+      (get_public_key_hash alice)
+      (get_public_key_hash bob)
 
   let index_to_octez Sc_rollup.Game.Index.{alice; bob} =
-    Octez_smart_rollup.Game.make_index alice bob
+    Octez_smart_rollup.Game.make_index
+      (Signature.V_latest.Of_V1.public_key_hash alice)
+      (Signature.V_latest.Of_V1.public_key_hash bob)
 
   let player_of_octez : Octez_smart_rollup.Game.player -> player = function
     | Alice -> Alice
@@ -445,7 +458,7 @@ module Game = struct
         {other; their_commitment; our_commitment; parent_commitment} : conflict
       =
     {
-      other;
+      other = get_public_key_hash other;
       their_commitment = Commitment.of_octez their_commitment;
       our_commitment = Commitment.of_octez our_commitment;
       parent_commitment = Commitment_hash.of_octez parent_commitment;
@@ -456,7 +469,7 @@ module Game = struct
         {other; their_commitment; our_commitment; parent_commitment} :
       Octez_smart_rollup.Game.conflict =
     {
-      other;
+      other = Signature.Of_V1.public_key_hash other;
       their_commitment = Commitment.to_octez their_commitment;
       our_commitment = Commitment.to_octez our_commitment;
       parent_commitment = Commitment_hash.to_octez parent_commitment;
