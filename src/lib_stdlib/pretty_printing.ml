@@ -240,6 +240,7 @@ module Semantic_tag = struct
         mark_close_stag = stop_mark_ansi_stag;
       } ;
     fun () ->
+      Format.pp_print_flush formatter () ;
       pp_set_mark_tags formatter old_mark_tags ;
       pp_set_print_tags formatter old_print_tags ;
       pp_set_formatter_stag_functions formatter old_stag_functions
