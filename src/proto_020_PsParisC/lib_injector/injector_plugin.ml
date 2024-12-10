@@ -232,12 +232,32 @@ module Proto_client = struct
   let dummy_sk_uri =
     WithExceptions.Result.get_ok ~loc:__LOC__
     @@ Tezos_signer_backends.Unencrypted.make_sk
-    @@ Signature.Secret_key.of_b58check_exn
+    @@ Tezos_crypto.Signature.Secret_key.of_b58check_exn
          "edsk3UqeiQWXX7NFEY1wUs6J1t2ez5aQ3hEWdqX5Jr5edZiGLW8nZr"
+
+  let get_public_key_hash key =
+    match Signature.Of_V_latest.public_key_hash key with
+    | None ->
+        Stdlib.failwith
+          "Conversion of public key hash from latest signature version to V1 \
+           impossible."
+        (* Cannot happen since V1 and V2 types are compatible and None is never returned *)
+    | Some key -> key
+
+  let get_public_key key =
+    match Signature.Of_V_latest.public_key key with
+    | None ->
+        Stdlib.failwith
+          "Conversion of public key from latest signature version to V1 \
+           impossible."
+        (* Cannot happen since V1 and V2 types are compatible and None is never returned *)
+    | Some key -> key
 
   let simulate_operations cctxt ~force ~source ~src_pk ~successor_level
       ~fee_parameter ?safety_guard operations =
     let open Lwt_result_syntax in
+    let source = get_public_key_hash source in
+    let src_pk = get_public_key src_pk in
     let fee_parameter : Injection.fee_parameter =
       {
         minimal_fees = Tez.of_mutez_exn fee_parameter.minimal_fees.mutez;
@@ -449,7 +469,7 @@ module Proto_client = struct
       Protocol.Alpha_services.Contract.balance
         cctxt
         (cctxt#chain, block)
-        (Implicit pkh)
+        (Implicit (get_public_key_hash pkh))
     in
     Protocol.Alpha_context.Tez.to_mutez balance
 end
