@@ -40,8 +40,8 @@ module Get_delegates = struct
   end
 
   module Signature = struct
-    include Tezos_crypto.Signature.V1
-    module To_latest = Tezos_crypto.Signature.Of_V1
+    include Tezos_crypto.Signature.V2
+    module To_latest = Tezos_crypto.Signature.Of_V2
     module Of_latest = Tezos_crypto.Signature.Of_V_latest
   end
 
