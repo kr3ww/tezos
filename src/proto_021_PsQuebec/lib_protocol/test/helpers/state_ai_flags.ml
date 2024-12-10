@@ -9,6 +9,7 @@
 
 open State
 open State_account
+open Signature
 
 module AI_Activation = struct
   (** This module is responsible for the field [state.ai_activation_cycle],

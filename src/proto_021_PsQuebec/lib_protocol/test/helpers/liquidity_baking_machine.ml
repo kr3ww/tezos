@@ -26,6 +26,7 @@
 
 open Protocol
 open Alpha_context
+open Signature
 
 (** To implement the interface of this module, as described and
     documented in the related MLI file, we rely on the OCaml module

@@ -4,6 +4,7 @@
 (* Copyright (c) 2024 Nomadic Labs <contact@nomadic-labs.com>                *)
 (*                                                                           *)
 (*****************************************************************************)
+open Signature
 
 module Misbehaviour_repr = struct
   open Protocol.Misbehaviour_repr

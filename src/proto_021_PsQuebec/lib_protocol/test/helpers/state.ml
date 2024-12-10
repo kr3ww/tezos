@@ -8,6 +8,7 @@
 open Adaptive_issuance_helpers
 open State_account
 open Log_helpers
+open Signature
 
 type double_signing_state = {
   culprit : Signature.Public_key_hash.t;

@@ -26,6 +26,7 @@
 
 open Protocol
 open Alpha_context
+open Signature
 
 (* TODO: https://gitlab.com/tezos/tezos/-/issues/3181
    Improve documentation of the operation helpers *)

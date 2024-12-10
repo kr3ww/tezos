@@ -16,6 +16,7 @@ open Scenario_dsl
 open Scenario_base
 open Scenario_bake
 open Tez_helpers.Ez_tez
+open Signature
 
 let normalize_parameters
     {limit_of_staking_over_baking; edge_of_baking_over_staking} state =

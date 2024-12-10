@@ -34,6 +34,7 @@
 
 open Protocol
 open Alpha_context
+open Signature
 
 (** {2 Operations kind labelling.} *)
 

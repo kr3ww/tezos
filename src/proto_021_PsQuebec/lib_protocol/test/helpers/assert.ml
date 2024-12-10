@@ -25,6 +25,7 @@
 (*****************************************************************************)
 
 open Protocol
+open Signature
 
 let error ~loc v f =
   let open Lwt_result_syntax in

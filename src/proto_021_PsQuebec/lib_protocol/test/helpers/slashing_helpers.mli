@@ -5,6 +5,8 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+open Signature
+
 (** Helpers related to denunciations and slashing. *)
 
 (** Helpers related to {!Protocol.Misbehaviour_repr}. *)

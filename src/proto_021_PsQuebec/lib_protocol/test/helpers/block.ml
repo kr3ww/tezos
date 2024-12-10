@@ -29,6 +29,7 @@
 open Protocol
 module Proto_Nonce = Nonce (* Renamed otherwise is masked by Alpha_context *)
 open Alpha_context
+open Signature
 
 (* This type collects a block and the context that results from its application *)
 type t = {
