@@ -1,0 +1,141 @@
+open Sc_rollup_repr
+
+module type PVM = sig
+  include Sc_rollup_PVM_sig.S
+
+  val parse_boot_sector : string -> string option
+
+  val pp_boot_sector : Format.formatter -> string -> unit
+end
+
+module Make (Context : Sc_rollup_PVM_sig.Generic_pvm_context_sig) = struct
+  type state = Context.tree
+
+  type context = Context.Tree.t
+
+  let pp _state =
+    let print ppf () = Format.fprintf ppf "Product state" in
+    Lwt.return print
+
+  type hash = Sc_rollup_repr.State_hash.t
+
+  type proof = Context.proof
+
+  let proof_encoding = Context.proof_encoding
+
+  let proof_start_state proof = Context.proof_before proof
+
+  let proof_stop_state proof = Context.proof_after proof
+
+  let state_hash state =
+    let context_hash = Context.Tree.hash state in
+    Lwt.return @@ State_hash.context_hash_to_state_hash context_hash
+
+  let initial_state ~empty = Lwt.return empty
+
+  let install_boot_sector state _boot_sector = Lwt.return state
+
+  let is_input_state ~is_reveal_enabled:_ _state =
+    Lwt.return Sc_rollup_PVM_sig.Initial
+
+  let set_input _input state = Lwt.return state
+
+  let eval state = Lwt.return state
+
+  let verify_proof ~is_reveal_enabled:_ _input_given proof =
+    let open Lwt_result_syntax in
+    let*! result =
+      Context.verify_proof proof (fun state ->
+          Lwt.return (state, Sc_rollup_PVM_sig.Initial))
+    in
+    match result with
+    | None -> failwith "Error"
+    | Some (_state, request) -> return request
+
+  let produce_proof context ~is_reveal_enabled:_ _input_given state =
+    let open Lwt_result_syntax in
+    let*! result =
+      Context.produce_proof context state (fun state ->
+          Lwt.return (state, Sc_rollup_PVM_sig.Initial))
+    in
+    match result with
+    | None -> failwith "Error"
+    | Some (proof, _request) -> return proof
+
+  type output_proof = {
+    output_proof : Context.proof;
+    output_proof_output : Sc_rollup_PVM_sig.output;
+  }
+
+  let output_proof_encoding =
+    let open Data_encoding in
+    conv
+      (fun {output_proof; output_proof_output} ->
+        (output_proof, output_proof_output))
+      (fun (output_proof, output_proof_output) ->
+        {output_proof; output_proof_output})
+      (obj2
+         (req "output_proof" Context.proof_encoding)
+         (req "output_proof_output" Sc_rollup_PVM_sig.output_encoding))
+
+  let output_of_output_proof s = s.output_proof_output
+
+  let state_of_output_proof s = proof_start_state s.output_proof
+
+  let get_output _output = None
+
+  let verify_output_proof p =
+    let open Lwt_result_syntax in
+    let transition state =
+      Lwt.return (state, get_output p.output_proof_output)
+    in
+    let*! result = Context.verify_proof p.output_proof transition in
+    match result with
+    | Some (_state, Some message) ->
+        return
+          Sc_rollup_PVM_sig.
+            {
+              outbox_level = p.output_proof_output.outbox_level;
+              message_index = p.output_proof_output.message_index;
+              message;
+            }
+    | _ -> failwith "Output_proof_verification_failed"
+
+  let produce_output_proof context state output =
+    let open Lwt_result_syntax in
+    let transition state = Lwt.return (state, get_output output) in
+    let*! result = Context.produce_proof context state transition in
+    match result with
+    | Some (output_proof, Some message) ->
+        return
+          {
+            output_proof;
+            output_proof_output =
+              {
+                outbox_level = output.Sc_rollup_PVM_sig.outbox_level;
+                message_index = output.Sc_rollup_PVM_sig.message_index;
+                message;
+              };
+          }
+    | _ -> failwith "Output proof production failed"
+
+  (** Dissections c'est une liste de dissection chunk, un dissection chunk c'est un state_hash (option) et un tick, 
+  j'imagine que le but c'est qu'on peut partir du start_chunk et rejouer tout ce qui se passe en arrivant au stop chunk et des qu'on
+  a un chunk différents de ce que dit la dissection on genere la preuve pour montre qu'on a raison et on a fini *)
+  let check_dissection ~default_number_of_sections:_ ~start_chunk ~stop_chunk
+      _dissections =
+    let open Sc_rollup_dissection_chunk_repr in
+    let dist = Sc_rollup_tick_repr.distance start_chunk.tick stop_chunk.tick in
+    let _section_maximum_size = Z.div dist (Z.of_int 2) in
+    failwith ""
+
+  let get_current_level _state = Lwt.return_some Raw_level_repr.root
+
+  let parse_boot_sector str = Some str
+
+  let pp_boot_sector ppf boot_sector = Format.fprintf ppf "%s" boot_sector
+
+  module Internal_for_tests = struct
+    let insert_failure state = Lwt.return state
+  end
+end

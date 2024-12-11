@@ -74,6 +74,7 @@
         "Sc_rollup_PVM_sig",
         "Sc_rollup_arith",
         "Sc_rollup_wasm",
+        "Sc_rollup_product",
         "Sc_rollup_riscv",
         "Sc_rollup_origination_machine",
         "Sc_rollups",
