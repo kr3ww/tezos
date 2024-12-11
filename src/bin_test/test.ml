@@ -15,7 +15,7 @@ let msg_size = 138 + 4
 
 let number = 200
 
-let[@warning "-26-27"] main _version worker label algo =
+let[@warning "-26-27"] main env version worker label algo =
   let mk_msg i =
     let buf = Bytes.create msg_size in
     Bytes.set_int64_be buf 0 (Int64.of_int i) ;
@@ -51,7 +51,7 @@ let[@warning "-26-27"] main _version worker label algo =
      [@profiler.aggregate_f
        {verbosity = Notice} (Printf.sprintf "lwt_version%s" label)])
   in
-  let eio_version () =
+  let lwt_eio_version () =
     (* Profiler.record_f "check verify single message" @@ fun () -> *)
     (Lwt_list.iter_p
        (fun (pk, _sk, msg, signature) ->
@@ -59,37 +59,58 @@ let[@warning "-26-27"] main _version worker label algo =
          Tezos_workers_next.Workers.Neo.push_request_lwt
            ~label:"check_signature"
            worker
-           (fun () ->
-             (* Eio.traceln "checking '%10S'" (Bytes.to_string msg) ; *)
-             assert (Signature.check pk signature msg)))
+           (fun () -> assert (Signature.check pk signature msg))
+           ())
        bls_keys_and_signatures
      [@profiler.aggregate_s
        {verbosity = Notice} (Printf.sprintf "eio32_version%s" label)])
   in
-  old_version () ;
-  Lwt_eio.run_lwt @@ eio_version
+  let eio_version () =
+    (* Profiler.record_f "check verify single message" @@ fun () -> *)
+    (Eio.Fiber.all
+       (List.map
+          (fun (pk, _sk, msg, signature) () ->
+            (* Profiler.aggregate_f "verify single message" @@ fun () -> *)
+            Eio.Promise.await_exn
+            @@ Tezos_workers_next.Workers.Neo.push_request
+                 ~label:"check_signature"
+                 worker
+                 (fun () ->
+                   (* Eio.Time.sleep env#clock 0.01 ; *)
+                   assert (Signature.check pk signature msg))
+                 ())
+          bls_keys_and_signatures)
+     [@profiler.aggregate_s
+       {verbosity = Notice} (Printf.sprintf "eio32_version%s" label)])
+  in
+  match version with
+  | "old" -> old_version ()
+  | "eio" -> eio_version ()
+  | _ -> Lwt_eio.run_lwt @@ lwt_eio_version
 
 let () =
   let () = (() [@profiler.record {verbosity = Notice} "check"]) in
   Eio_main.run @@ fun env ->
   Eio.Switch.run @@ fun switch ->
   let worker =
-    Tezos_workers_next.Workers.Neo.create ~domains:32 switch env#domain_mgr
+    Tezos_workers_next.Workers.Neo.create ~domains:4 switch env#domain_mgr
   in
   Lwt_eio.with_event_loop ~clock:env#clock @@ fun _token ->
   (* Profiler.record "Secp256k1" ; *)
   let version = Sys.argv.(1) in
-  main version worker "Secp256k1" Signature.Secp256k1 ;
+  for _ = 1 to 100 do
+    main env version worker "Secp256k1" Signature.Secp256k1 ;
 
-  (* Profiler.stop () ; *)
-  (* Profiler.record "Ed25519" ; *)
-  main version worker "Ed255519" Signature.Ed25519 ;
-  (* Tezos_workers_next.Workers.Neo.shutdown worker ; *)
-  (* Profiler.stop () ; *)
-  (* Profiler.record "P256" ; *)
-  main version worker "P256" Signature.P256 ;
-  (* Profiler.stop () ; *)
-  (* Profiler.record "BLS" ; *)
-  main version worker "BLS" Signature.Bls ;
+    (* Profiler.stop () ; *)
+    (* Profiler.record "Ed25519" ; *)
+    main env version worker "Ed255519" Signature.Ed25519 ;
+    (* Tezos_workers_next.Workers.Neo.shutdown worker ; *)
+    (* Profiler.stop () ; *)
+    (* Profiler.record "P256" ; *)
+    main env version worker "P256" Signature.P256 ;
+    (* Profiler.stop () ; *)
+    (* Profiler.record "BLS" ; *)
+    main env version worker "BLS" Signature.Bls
+  done ;
   let () = (() [@profiler.stop]) in
   ()

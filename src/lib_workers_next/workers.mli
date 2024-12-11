@@ -27,11 +27,12 @@ module Neo : sig
     label:string ->
     ?priority:int ->
     t ->
-    (unit -> unit) ->
-    (unit, exn) Tezos_base.TzPervasives.Result.t Eio.Promise.t
+    ('a -> 'b) ->
+    'a ->
+    ('b, exn) Tezos_base.TzPervasives.Result.t Eio.Promise.t
 
   val shutdown : t -> unit
 
   val push_request_lwt :
-    label:string -> ?priority:int -> t -> (unit -> unit) -> unit Lwt.t
+    label:string -> ?priority:int -> t -> ('a -> 'b) -> 'a -> 'b Lwt.t
 end

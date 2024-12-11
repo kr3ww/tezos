@@ -28,8 +28,9 @@ let create clock env t =
 module Neo = struct
   type request =
     | Request : {
-        fn : unit -> 'a;
-        resolver : ('a, exn) Result.t Eio.Promise.u;
+        fn : 'a -> 'b;
+        params : 'a;
+        resolver : ('b, exn) Result.t Eio.Promise.u;
         priority : int;
       }
         -> request
@@ -49,19 +50,19 @@ module Neo = struct
   let created = ref None
 
   let worker_loop i t =
-    Eio.Switch.run ~name:(Printf.sprintf "run worker %d" i) @@ fun switch ->
+    Eio.Switch.run ~name:(Printf.sprintf "switch: run worker %d" i)
+    @@ fun switch ->
     let rec loop () =
       match Eio.Stream.take t.stream with
-      | Request {fn; resolver; _} ->
+      | Request {fn; resolver; params; _} ->
           decr t.stream_explorer ;
           Eio.Fiber.fork ~sw:switch (fun () ->
               Eio.Promise.resolve
                 resolver
-                (try Ok (fn ()) with ex -> Error ex)) ;
+                (try Ok (fn params) with ex -> Error ex)) ;
           Eio.Fiber.yield () ;
           loop ()
       | Shutdown ->
-          decr t.stream_explorer ;
           t.state <- Shutdown ;
           created := None ;
           (* Add [Shutdown] again to the worker queue to make sure that
@@ -101,17 +102,19 @@ module Neo = struct
         done ;
         worker
 
-  let push_request ~label ?(priority = 0) t fn =
+  exception Pushing_to_shutdown_worker of string
+
+  let push_request ~label ?(priority = 0) t fn params =
     match t.state with
     | Shutdown ->
         let reset = Pretty_printing.add_ansi_marking Format.err_formatter in
         Format.eprintf
           "@{<fg_yellow>Trying to push a request to a shut down worker@}@." ;
         reset () ;
-        Eio.Promise.create_resolved (Ok ())
+        Eio.Promise.create_resolved (Error (Pushing_to_shutdown_worker label))
     | Running ->
         let promise, resolver = Eio.Promise.create ~label () in
-        let request = Request {fn; resolver; priority} in
+        let request = Request {fn; resolver; priority; params} in
         Eio.Stream.add t.stream request ;
         incr t.stream_explorer ;
         promise
@@ -125,8 +128,8 @@ module Neo = struct
     (* Adds a single shutdown request to the worker queue *)
     Eio.Stream.add t.stream Shutdown
 
-  let push_request_lwt ~label ?(priority = 0) t fn =
-    let promise = push_request ~label ~priority t fn in
+  let push_request_lwt ~label ?(priority = 0) t fn params =
+    let promise = push_request ~label ~priority t fn params in
     Lwt_eio.Promise.await_eio_result promise
 end
 
