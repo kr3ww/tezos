@@ -31,7 +31,7 @@ let riscv_sandbox =
    of the [src/riscv] directory. Manifezt doesn't know how to automatically
    infer non-OCaml dependency relationships. Also declare a dependency on
    the RISC-V test suite using the same tag to avoid warnings. *)
-let _ = Uses.make ~tag:"riscv_sandbox" ~path:"./src/riscv/" ()
+let _ = Uses.make ~tag:"riscv" ~path:"./src/riscv/" ()
 
 type vm_kind = Pvm | Test
 
