@@ -3821,6 +3821,30 @@ module Sc_rollup : sig
   end
 
   module Product_WASM_PVM : sig
+    module Make (C : Generic_pvm_context_sig) : sig
+      include
+        PVM.S
+          with type context = C.Tree.t
+           and type state = C.tree
+           and type proof = C.proof
+
+      val get_tick : state -> Tick.t Lwt.t
+
+      type status = unit
+
+      val get_status :
+        is_reveal_enabled:is_reveal_enabled -> state -> status Lwt.t
+
+      val get_outbox : Raw_level.t -> state -> output list Lwt.t
+
+      val produce_proof :
+        context ->
+        is_reveal_enabled:is_reveal_enabled ->
+        input option ->
+        state ->
+        proof tzresult Lwt.t
+    end
+
     module Protocol_implementation :
       PVM.S
         with type context = Context.t
