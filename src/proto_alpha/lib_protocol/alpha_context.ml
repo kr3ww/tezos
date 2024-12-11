@@ -68,6 +68,7 @@ module Sc_rollup = struct
   include Sc_rollup_PVM_sig
   module ArithPVM = Sc_rollup_arith
   module Wasm_2_0_0PVM = Sc_rollup_wasm.V2_0_0
+  module Product_WASM_PVM = Sc_rollup_product
   module Riscv_PVM = Sc_rollup_riscv
 
   module Inbox_message = struct

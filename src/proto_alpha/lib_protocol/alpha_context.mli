@@ -3820,6 +3820,14 @@ module Sc_rollup : sig
          and type proof = Context.Proof.tree Context.Proof.t
   end
 
+  module Product_WASM_PVM : sig
+    module Protocol_implementation :
+      PVM.S
+        with type context = Context.t
+         and type state = Context.tree
+         and type proof = Context.Proof.tree Context.Proof.t
+  end
+
   module Riscv_PVM : sig
     module Protocol_implementation :
       PVM.PROTO_VERIFICATION

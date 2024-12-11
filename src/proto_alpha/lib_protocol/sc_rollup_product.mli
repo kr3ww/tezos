@@ -38,3 +38,10 @@ module Make (Context : Sc_rollup_PVM_sig.Generic_pvm_context_sig) :
     with type context = Context.Tree.t
      and type state = Context.tree
      and type proof = Context.proof
+
+(** This PVM is used for verification in the Protocol. [produce_proof] always returns [None]. *)
+module Protocol_implementation :
+  PVM
+    with type context = Context.t
+     and type state = Context.tree
+     and type proof = Context.Proof.tree Context.Proof.t
