@@ -6,6 +6,25 @@ module type PVM = sig
   val parse_boot_sector : string -> string option
 
   val pp_boot_sector : Format.formatter -> string -> unit
+
+  (* Required by L2 node: *)
+
+  (** [get_tick state] gets the total tick counter for the given PVM state. *)
+  val get_tick : state -> Sc_rollup_tick_repr.t Lwt.t
+
+  (** PVM status *)
+  type status = unit
+
+  (** [get_status ~is_reveal_enabled state] gives you the current execution status for the PVM. *)
+  val get_status :
+    is_reveal_enabled:Sc_rollup_PVM_sig.is_reveal_enabled ->
+    state ->
+    status Lwt.t
+
+  (** [get_outbox outbox_level state] returns the outbox in [state]
+     for a given [outbox_level]. *)
+  val get_outbox :
+    Raw_level_repr.t -> state -> Sc_rollup_PVM_sig.output list Lwt.t
 end
 
 module Make (Context : Sc_rollup_PVM_sig.Generic_pvm_context_sig) = struct
@@ -31,7 +50,37 @@ module Make (Context : Sc_rollup_PVM_sig.Generic_pvm_context_sig) = struct
     let context_hash = Context.Tree.hash state in
     Lwt.return @@ State_hash.context_hash_to_state_hash context_hash
 
-  let initial_state ~empty = Lwt.return empty
+  type status = unit
+
+  let get_status ~is_reveal_enabled:_ _state = Lwt.return ()
+
+  let get_outbox _level _state = Lwt.return []
+
+  let tick_path = ["tick"]
+
+  let tick_zero = Sc_rollup_tick_repr.of_z Z.zero
+
+  let get_tick state =
+    let open Lwt_syntax in
+    let* bytes_opt = Context.Tree.find state tick_path in
+    match bytes_opt with
+    | None -> return tick_zero
+    | Some b -> (
+        let hex = Hex.of_bytes b in
+        match Hex.to_string hex with
+        | None -> return tick_zero
+        | Some str ->
+            let tick = Sc_rollup_tick_repr.of_z (Z.of_string str) in
+            return tick)
+
+  let initial_state ~empty =
+    let open Lwt_syntax in
+    let tick = Hex.(to_bytes (of_string (Z.to_string Z.zero))) in
+    match tick with
+    | None -> assert false
+    | Some tick ->
+        let* state = Context.Tree.add empty tick_path tick in
+        return state
 
   let install_boot_sector state _boot_sector = Lwt.return state
 

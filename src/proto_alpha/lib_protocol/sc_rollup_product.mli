@@ -30,6 +30,25 @@ module type PVM = sig
   val parse_boot_sector : string -> string option
 
   val pp_boot_sector : Format.formatter -> string -> unit
+
+  (* Required by L2 node: *)
+
+  (** [get_tick state] gets the total tick counter for the given PVM state. *)
+  val get_tick : state -> Sc_rollup_tick_repr.t Lwt.t
+
+  (** PVM status *)
+  type status = unit
+
+  (** [get_status ~is_reveal_enabled state] gives you the current execution status for the PVM. *)
+  val get_status :
+    is_reveal_enabled:Sc_rollup_PVM_sig.is_reveal_enabled ->
+    state ->
+    status Lwt.t
+
+  (** [get_outbox outbox_level state] returns the outbox in [state]
+     for a given [outbox_level]. *)
+  val get_outbox :
+    Raw_level_repr.t -> state -> Sc_rollup_PVM_sig.output list Lwt.t
 end
 
 (** Build a WebAssembly PVM using the given proof-supporting context. *)
