@@ -11,9 +11,53 @@ let () =
 
 module Profiler = (val Profiler.wrap Profiler.main)
 
+module Name = struct
+  type t = string
+
+  let encoding = Data_encoding.string
+
+  let base = ["test"; "main"]
+
+  let pp = Format.pp_print_string
+
+  let equal = String.equal
+end
+
+module Request = struct
+  type (_, _) t =
+    | Check_signature :
+        Signature.public_key * Signature.t * Bytes.t
+        -> (bool, exn) t
+
+  type view = Signature.public_key
+
+  let encoding = Signature.Public_key.encoding
+
+  let pp = Signature.Public_key.pp
+
+  let view (type a b) (req : (a, b) t) : view =
+    match req with Check_signature (pk, _signature, _msg) -> pk
+end
+
+module Types = struct
+  type parameters = unit
+
+  type state = unit
+end
+
+module Worker = Tezos_workers_next.Workers.Worker (Name) (Request) (Types)
+
+type t = Worker.infinite Worker.queue Worker.t
+
+let on_request : type a b. t -> (a, b) Request.t -> unit -> a =
+ fun _w req ->
+  match req with
+  | Request.Check_signature (pk, signature, msg) ->
+      fun () -> Signature.check pk signature msg
+
 let msg_size = 138 + 4
 
-let number = 200
+let number = 2000
 
 let[@warning "-26-27"] main env version worker label algo =
   let mk_msg i =
@@ -40,7 +84,7 @@ let[@warning "-26-27"] main env version worker label algo =
         (pk, sk, msg, Signature.sign sk msg))
       bls_keys
   in
-  let old_version () =
+  let old_version w =
     (* Profiler.record_f "check verify single message" @@ fun () -> *)
     (assert (
        Stdlib.List.for_all
@@ -53,13 +97,13 @@ let[@warning "-26-27"] main env version worker label algo =
   in
   let lwt_eio_version () =
     (* Profiler.record_f "check verify single message" @@ fun () -> *)
-    (Lwt_list.iter_p
+    (Lwt_list.for_all_p
        (fun (pk, _sk, msg, signature) ->
          (* Profiler.aggregate_f "verify single message" @@ fun () -> *)
-         Tezos_workers_next.Workers.Neo.push_request_lwt
+         Worker.push_request_lwt
            ~label:"check_signature"
            worker
-           (fun () -> assert (Signature.check pk signature msg))
+           (Request.Check_signature (pk, signature, msg))
            ())
        bls_keys_and_signatures
      [@profiler.aggregate_s
@@ -68,33 +112,59 @@ let[@warning "-26-27"] main env version worker label algo =
   let eio_version () =
     (* Profiler.record_f "check verify single message" @@ fun () -> *)
     (Eio.Fiber.all
-       (List.map
+       (Stdlib.List.map
           (fun (pk, _sk, msg, signature) () ->
             (* Profiler.aggregate_f "verify single message" @@ fun () -> *)
-            Eio.Promise.await_exn
-            @@ Tezos_workers_next.Workers.Neo.push_request
-                 ~label:"check_signature"
-                 worker
-                 (fun () ->
+            assert (
+              Eio.Promise.await_exn
+                (Worker.push_request
+                   ~label:"check_signature"
+                   worker
                    (* Eio.Time.sleep env#clock 0.01 ; *)
-                   assert (Signature.check pk signature msg))
-                 ())
+                   (Request.Check_signature (pk, signature, msg))
+                   ())))
           bls_keys_and_signatures)
-     [@profiler.aggregate_s
+     [@profiler.aggregate_f
        {verbosity = Notice} (Printf.sprintf "eio32_version%s" label)])
   in
   match version with
   | "old" -> old_version ()
   | "eio" -> eio_version ()
-  | _ -> Lwt_eio.run_lwt @@ lwt_eio_version
+  | _ -> assert (Lwt_eio.run_lwt @@ lwt_eio_version)
+
+module Handlers = struct
+  type self = t
+
+  type launch_error = error list
+
+  let on_launch _ _ _ = Eio.Promise.create_resolved (Ok ())
+
+  let on_close _ = Eio.Promise.create_resolved ()
+
+  let on_error _ _ _ _ = Eio.Promise.create_resolved (Error [])
+
+  let on_completion _ _ _ _ = Eio.Promise.create_resolved ()
+
+  let on_no_request _ = Eio.Promise.create_resolved ()
+
+  let on_request w req = on_request w req
+end
 
 let () =
   let () = (() [@profiler.record {verbosity = Notice} "check"]) in
   Eio_main.run @@ fun env ->
   Eio.Switch.run @@ fun switch ->
   let worker =
-    Tezos_workers_next.Workers.Neo.create ~domains:4 switch env#domain_mgr
+    Worker.create
+      Worker.Queue
+      ~domains:16
+      ~name:"main_worker"
+      ()
+      ~sw:switch
+      env#domain_mgr
+      (module Handlers)
   in
+  let worker = match worker with Ok w -> w | Error _ -> assert false in
   Lwt_eio.with_event_loop ~clock:env#clock @@ fun _token ->
   (* Profiler.record "Secp256k1" ; *)
   let version = Sys.argv.(1) in
