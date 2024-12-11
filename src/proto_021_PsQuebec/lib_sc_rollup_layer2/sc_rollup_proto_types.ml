@@ -459,11 +459,13 @@ module Kind = struct
     | Example_arith -> Example_arith
     | Wasm_2_0_0 -> Wasm_2_0_0
     | Riscv -> Riscv
+    | Product_wasm -> Product_wasm
 
   let to_octez : t -> Octez_smart_rollup.Kind.t = function
     | Example_arith -> Example_arith
     | Wasm_2_0_0 -> Wasm_2_0_0
     | Riscv -> Riscv
+    | Product_wasm -> Product_wasm
 end
 
 module Constants = struct

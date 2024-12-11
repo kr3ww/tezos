@@ -2868,6 +2868,8 @@ module Sc_rollup = struct
         Some Sc_rollup.Wasm_2_0_0PVM.reference_initial_state_hash
     | Sc_rollup.Kind.Riscv ->
         Some Sc_rollup.Riscv_PVM.reference_initial_state_hash
+    | Product_wasm ->
+        invalid_arg "Product WASM rollup is inactive in this protocol"
 
   (* TODO: https://gitlab.com/tezos/tezos/-/issues/2688 *)
   let register_genesis_info () =

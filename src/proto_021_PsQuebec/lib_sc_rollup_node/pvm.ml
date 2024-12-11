@@ -12,8 +12,10 @@ let of_kind : Kind.t -> (module S) = function
   | Example_arith -> (module Arith_pvm)
   | Wasm_2_0_0 -> (module Wasm_2_0_0_pvm)
   | Riscv -> (module Riscv_pvm)
+  | Product_wasm -> assert false
 
 let context : Kind.t -> (module Context_sigs.S) = function
   | Example_arith -> (module Irmin_context)
   | Wasm_2_0_0 -> (module Irmin_context)
   | Riscv -> (module Riscv_context)
+  | Product_wasm -> assert false

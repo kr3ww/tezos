@@ -43,3 +43,6 @@ let of_kind = function
   | Riscv ->
       (* Riscv rollup is inactive in this protocol *)
       no_rpc
+  | Product_wasm ->
+      (* Product WASM rollup is inactive in this protocol *)
+      no_rpc

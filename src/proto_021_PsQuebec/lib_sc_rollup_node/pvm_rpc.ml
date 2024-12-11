@@ -41,3 +41,4 @@ let of_kind = function
   | Wasm_2_0_0 ->
       (module Wasm_2_0_0_rpc.Make_RPC (Wasm_2_0_0_pvm.Durable_state) : S)
   | Riscv -> no_rpc
+  | Product_wasm -> no_rpc
