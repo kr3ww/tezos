@@ -121,6 +121,7 @@ let genesis_commitment_raw ~boot_sector ~origination_level kind =
     | Sc_rollups.Kind.Example_arith -> Sc_rollup.Kind.Example_arith
     | Sc_rollups.Kind.Wasm_2_0_0 -> Sc_rollup.Kind.Wasm_2_0_0
     | Sc_rollups.Kind.Riscv -> Sc_rollup.Kind.Riscv
+    | Sc_rollups.Kind.Product_wasm -> Sc_rollup.Kind.Product_wasm
   in
   let* res = genesis_commitment ~boot_sector ~origination_level kind in
   let res =

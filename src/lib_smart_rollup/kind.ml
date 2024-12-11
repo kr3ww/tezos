@@ -24,19 +24,21 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-type t = Example_arith | Wasm_2_0_0 | Riscv
+type t = Example_arith | Wasm_2_0_0 | Riscv | Product_wasm
 
-let all = [Example_arith; Wasm_2_0_0; Riscv]
+let all = [Example_arith; Wasm_2_0_0; Riscv; Product_wasm]
 
 let to_string = function
   | Example_arith -> "arith"
   | Wasm_2_0_0 -> "wasm_2_0_0"
   | Riscv -> "riscv"
+  | Product_wasm -> "wasm_wasm"
 
 let of_string = function
   | "arith" -> Some Example_arith
   | "wasm_2_0_0" -> Some Wasm_2_0_0
   | "riscv" -> Some Riscv
+  | "wasm_wasm" -> Some Product_wasm
   | _ -> None
 
 let encoding =
@@ -49,4 +51,5 @@ let equal x y =
   | Example_arith, Example_arith -> true
   | Wasm_2_0_0, Wasm_2_0_0 -> true
   | Riscv, Riscv -> true
+  | Product_wasm, Product_wasm -> true
   | _ -> false
