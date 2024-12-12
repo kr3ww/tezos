@@ -395,7 +395,7 @@
   sc_rollup_PVM_sig.ml
   sc_rollup_arith.ml sc_rollup_arith.mli
   sc_rollup_wasm.ml sc_rollup_wasm.mli
-  sc_rollup_product.ml
+  sc_rollup_product.ml sc_rollup_product.mli
   sc_rollup_riscv.ml sc_rollup_riscv.mli
   sc_rollup_origination_machine.ml sc_rollup_origination_machine.mli
   sc_rollups.ml sc_rollups.mli
@@ -694,7 +694,7 @@
   sc_rollup_PVM_sig.ml
   sc_rollup_arith.ml sc_rollup_arith.mli
   sc_rollup_wasm.ml sc_rollup_wasm.mli
-  sc_rollup_product.ml
+  sc_rollup_product.ml sc_rollup_product.mli
   sc_rollup_riscv.ml sc_rollup_riscv.mli
   sc_rollup_origination_machine.ml sc_rollup_origination_machine.mli
   sc_rollups.ml sc_rollups.mli
@@ -977,7 +977,7 @@
   sc_rollup_PVM_sig.ml
   sc_rollup_arith.ml sc_rollup_arith.mli
   sc_rollup_wasm.ml sc_rollup_wasm.mli
-  sc_rollup_product.ml
+  sc_rollup_product.ml sc_rollup_product.mli
   sc_rollup_riscv.ml sc_rollup_riscv.mli
   sc_rollup_origination_machine.ml sc_rollup_origination_machine.mli
   sc_rollups.ml sc_rollups.mli
