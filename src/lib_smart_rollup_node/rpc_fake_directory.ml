@@ -68,3 +68,81 @@ let () =
       let open Lwt_syntax in
       let* stream = Monitor_services.bootstrapped node_ctxt.cctxt in
       stream_call_helper stream)
+
+module Block = Block_services.Empty
+
+let block_prefix = Block.path
+
+module Block_directory = Make_directory (struct
+  type prefix = Block_services.prefix
+
+  let prefix = block_prefix
+
+  type context = Node_context.rw
+
+  type subcontext =
+    Node_context.rw * Block_services.chain * Block_services.block
+
+  let context_of_prefix ctxt (((), chain), block) =
+    Lwt_result.return (ctxt, chain, block)
+end)
+
+let block_proxy_service0 service (node_ctxt, chain, block) query () =
+  let service = Tezos_rpc.Service.prefix block_prefix service in
+  Tezos_rpc.Context.make_call2
+    service
+    node_ctxt.Node_context.cctxt
+    chain
+    block
+    query
+    ()
+
+let block_proxy_service1 service (node_ctxt, chain, block) param query () =
+  let service = Tezos_rpc.Service.prefix block_prefix service in
+  Tezos_rpc.Context.make_call3
+    service
+    node_ctxt.Node_context.cctxt
+    chain
+    block
+    param
+    query
+    ()
+
+let () =
+  Block_directory.register0
+    Block.S.Header.shell_header
+    (block_proxy_service0 Block.S.Header.shell_header)
+
+let () =
+  Block_directory.register0
+    Block.S.protocols
+    (block_proxy_service0 Block.S.protocols)
+
+let () =
+  Block_directory.register0 Block.S.info (block_proxy_service0 Block.S.info)
+
+let () =
+  Block_directory.register0 Block.S.hash (block_proxy_service0 Block.S.hash)
+
+let () =
+  Block_directory.register0
+    Block.S.Operation_hashes.operation_hashes
+    (block_proxy_service0 Block.S.Operation_hashes.operation_hashes)
+
+let () =
+  Block_directory.register1
+    Block.S.Operations.operations_in_pass
+    (block_proxy_service1 Block.S.Operations.operations_in_pass)
+
+let () =
+  Block_directory.register1
+    Block.S.Operation_hashes.operation_hashes_in_pass
+    (block_proxy_service1 Block.S.Operation_hashes.operation_hashes_in_pass)
+
+let _ =
+  match
+    Protocol_plugins.proto_plugin_for_protocol
+      (Protocol_plugins.last_registered ())
+  with
+  | Error _ -> assert false
+  | Ok plugin -> plugin
