@@ -15,7 +15,8 @@ case "$NAME" in
   # link time.
   #
   # See https://wiki.musl-libc.org/functional-differences-from-glibc.html#Thread-stack-size
-  echo "(-ccopt -Wl,-z,stack-size=4099072)"
+  # Thread stack size set at 2 MiB (1024 * 1024 * 2)
+  echo "(-ccopt -Wl,-z,stack-size=2097152)"
   ;;
 *)
   echo "()"
