@@ -77,6 +77,13 @@ module Make_sub_directory (S : PARAM) = struct
     match ctxt with
     | Error e -> Tezos_rpc.Answer.fail e
     | Ok ctxt -> f ctxt query input
+
+  let gen_register1 service f =
+    gen_register (Tezos_rpc.Service.subst1 service)
+    @@ fun (ctxt, arg) query input ->
+    match ctxt with
+    | Error e -> Tezos_rpc.Answer.fail e
+    | Ok ctxt -> f ctxt arg query input
 end
 
 module Make_directory (S : PARAM_PREFIX) = struct

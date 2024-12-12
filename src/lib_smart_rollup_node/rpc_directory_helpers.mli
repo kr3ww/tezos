@@ -74,6 +74,23 @@ module Make_sub_directory (S : PARAM) : sig
     (S.subcontext -> 'query -> 'input -> 'output Tezos_rpc.Answer.t Lwt.t) ->
     unit
 
+  (** Register an endpoint that specifies how to process incoming queries and inputs;
+      this function is intended for handling asynchronous contexts. *)
+  val gen_register1 :
+    ( [< Resto.meth],
+      'prefix,
+      'prefix * 'arg,
+      'query,
+      'input,
+      'output )
+    Tezos_rpc.Service.t ->
+    (S.subcontext ->
+    'arg ->
+    'query ->
+    'input ->
+    'output Tezos_rpc.Answer.t Lwt.t) ->
+    unit
+
   (** Build sub-directory with registered endpoints with respect to
       Node_context. *)
   val build_sub_directory : S.context -> S.prefix Tezos_rpc.Directory.t
