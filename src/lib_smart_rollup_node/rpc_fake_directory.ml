@@ -139,10 +139,55 @@ let () =
     Block.S.Operation_hashes.operation_hashes_in_pass
     (block_proxy_service1 Block.S.Operation_hashes.operation_hashes_in_pass)
 
-let _ =
-  match
-    Protocol_plugins.proto_plugin_for_protocol
-      (Protocol_plugins.last_registered ())
-  with
-  | Error _ -> assert false
-  | Ok plugin -> plugin
+module Chain_directory = Make_directory (struct
+  type prefix = Chain_services.prefix
+
+  let prefix = Chain_services.path
+
+  type context = Node_context.rw
+
+  type subcontext = Node_context.rw * Chain_services.chain
+
+  let context_of_prefix node_ctxt ((), chain) =
+    Lwt_result.return (node_ctxt, chain)
+end)
+
+let () =
+  Chain_directory.register0
+    Chain_services.S.chain_id
+    (fun (node_ctxt, chain) () () ->
+      Chain_services.chain_id node_ctxt.cctxt ~chain ())
+
+module Injection_directory = Make_directory (struct
+  type prefix = unit
+
+  let prefix = Tezos_rpc.Path.open_root
+
+  type context = Node_context.rw
+
+  type subcontext = Node_context.rw
+
+  let context_of_prefix node_context () = Lwt_result.return node_context
+end)
+
+let () =
+  Injection_directory.register0
+    Shell_services.Injection.S.operation
+    (fun node_ctxt query input ->
+      Shell_services.Injection.operation
+        node_ctxt.Node_context.cctxt
+        ~async:query#async
+        ?chain:query#chain
+        input)
+
+let build_directory node_context =
+  let open Tezos_rpc in
+  List.fold_left
+    (fun dir f -> Directory.merge dir (f node_context))
+    Directory.empty
+    [
+      Monitor_directory.build_directory;
+      Block_directory.build_directory;
+      Chain_directory.build_directory;
+      Injection_directory.build_directory;
+    ]
