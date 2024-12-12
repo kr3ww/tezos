@@ -3,7 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
-use crate::block::GENESIS_PARENT_HASH;
+use crate::block::{world_state, GENESIS_PARENT_HASH};
 use crate::block_storage;
 use crate::blueprint::{Blueprint, ChainBlueprint};
 use crate::configuration::{Configuration, ConfigurationMode};
@@ -14,7 +14,8 @@ use crate::sequencer_blueprint::{
     UnsignedSequencerBlueprint,
 };
 use crate::storage::{
-    read_last_info_per_level_timestamp, read_timestamp_path, store_timestamp_path,
+    read_all_chain_ids, read_last_info_per_level_timestamp, read_timestamp_path,
+    store_timestamp_path,
 };
 use crate::{delayed_inbox, DelayedInbox};
 use primitive_types::U256;
@@ -23,10 +24,7 @@ use sha3::{Digest, Keccak256};
 use tezos_ethereum::rlp_helpers;
 use tezos_ethereum::tx_common::EthereumTransactionCommon;
 use tezos_evm_logging::{log, Level::*, Verbosity};
-use tezos_evm_runtime::{
-    runtime::Runtime,
-    safe_storage::{SafeStorage, WORLD_STATE_PATH},
-};
+use tezos_evm_runtime::{runtime::Runtime, safe_storage::SafeStorage};
 use tezos_smart_rollup::types::Timestamp;
 use tezos_smart_rollup_core::MAX_INPUT_MESSAGE_SIZE;
 use tezos_smart_rollup_host::path::*;
@@ -311,9 +309,12 @@ fn parse_and_validate_blueprint<Host: Runtime<true>>(
         }) => {
             let mut result_chain_blueprints = vec![];
             let mut total_size = 0;
-            for blueprint_with_hashes in chain_blueprints {
+            let chain_ids = read_all_chain_ids(host)?;
+            for (chain_id, blueprint_with_hashes) in
+                chain_ids.iter().zip(chain_blueprints)
+            {
                 let mut host = SafeStorage {
-                    root: WORLD_STATE_PATH.into(),
+                    root: world_state(chain_id)?,
                     host: &mut *host,
                 };
                 let head = block_storage::read_current(&mut host);
