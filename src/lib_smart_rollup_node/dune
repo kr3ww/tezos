@@ -56,7 +56,8 @@
   octez-l2-libs.octez-smart-rollup-node-lib.store
   octez-crawler
   octez-libs.tezos-workers
-  octez-l2-libs.smart-rollup)
+  octez-l2-libs.smart-rollup
+  octez-shell-libs.shell-services)
  (flags
   (:standard)
   -open Tezos_base.TzPervasives
@@ -72,7 +73,8 @@
   -open Octez_smart_rollup_node_store
   -open Octez_crawler
   -open Tezos_workers
-  -open Octez_smart_rollup)
+  -open Octez_smart_rollup
+  -open Tezos_shell_services)
  (modules
   (:standard
    \

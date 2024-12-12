@@ -12,6 +12,7 @@
   octez-libs.crypto
   octez-l2-libs.layer2_store
   octez-libs.crypto-dal
+  octez-shell-libs.shell-services
   yaml)
  (flags
   (:standard)
@@ -19,6 +20,7 @@
   -open Tezos_base
   -open Tezos_stdlib_unix
   -open Tezos_crypto
-  -open Tezos_layer2_store))
+  -open Tezos_layer2_store
+  -open Tezos_shell_services))
 
 (documentation (package octez-l2-libs))

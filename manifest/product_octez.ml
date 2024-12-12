@@ -4841,6 +4841,7 @@ let octez_smart_rollup_lib =
         octez_crypto |> open_;
         octez_layer2_store |> open_;
         octez_crypto_dal;
+        octez_shell_services |> open_;
         yaml;
       ]
 
@@ -4935,6 +4936,7 @@ let octez_smart_rollup_node_lib =
         octez_crawler |> open_;
         octez_workers |> open_;
         octez_smart_rollup_lib |> open_;
+        octez_shell_services |> open_;
       ]
 
 let wasm_helpers_intf_modules = ["wasm_utils_intf"]
