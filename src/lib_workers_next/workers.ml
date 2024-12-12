@@ -39,27 +39,90 @@ struct
       self ->
       Name.t ->
       Types.parameters ->
-      (Types.state, launch_error) result Eio.Promise.t
+      (Types.state, launch_error) result Lwt.t
 
-    val on_request : self -> ('a, 'request_error) Request.t -> unit -> 'a
+    val on_request :
+      self ->
+      ('a, 'request_error) Request.t ->
+      unit ->
+      ('a, 'request_error) result Lwt.t
 
-    val on_no_request : self -> unit Eio.Promise.t
+    val on_no_request : self -> unit Lwt.t
 
-    val on_close : self -> unit Eio.Promise.t
+    val on_close : self -> unit Lwt.t
 
     val on_error :
       self ->
       Worker_types.request_status ->
       ('a, 'request_error) Request.t ->
       'request_error ->
-      unit tzresult Eio.Promise.t
+      unit tzresult Lwt.t
 
     val on_completion :
       self ->
       ('a, 'request_error) Request.t ->
       'a ->
       Worker_types.request_status ->
-      unit Eio.Promise.t
+      unit Lwt.t
+  end
+
+  module type EIO_HANDLERS = sig
+    type self
+
+    type launch_error
+
+    val on_launch :
+      self -> Name.t -> Types.parameters -> (Types.state, launch_error) result
+
+    val on_request :
+      self ->
+      ('a, 'request_error) Request.t ->
+      unit ->
+      ('a, 'request_error) result
+
+    val on_no_request : self -> unit
+
+    val on_close : self -> unit
+
+    val on_error :
+      self ->
+      Worker_types.request_status ->
+      ('a, 'request_error) Request.t ->
+      'request_error ->
+      unit tzresult
+
+    val on_completion :
+      self ->
+      ('a, 'request_error) Request.t ->
+      'a ->
+      Worker_types.request_status ->
+      unit
+  end
+
+  module Mk (H : HANDLERS) :
+    EIO_HANDLERS with type self = H.self and type launch_error = H.launch_error =
+  struct
+    type self = H.self
+
+    type launch_error = H.launch_error
+
+    let on_launch self name params =
+      Lwt_eio.run_lwt_in_main @@ fun () -> H.on_launch self name params
+
+    let on_request self request () =
+      Lwt_eio.run_lwt_in_main @@ fun () -> H.on_request self request ()
+
+    let on_no_request self =
+      Lwt_eio.run_lwt_in_main @@ fun () -> H.on_no_request self
+
+    let on_close self = Lwt_eio.run_lwt_in_main @@ fun () -> H.on_close self
+
+    let on_error self status request error =
+      Lwt_eio.run_lwt_in_main @@ fun () -> H.on_error self status request error
+
+    let on_completion self request params status =
+      Lwt_eio.run_lwt_in_main @@ fun () ->
+      H.on_completion self request params status
   end
 
   type 'a queue
@@ -80,8 +143,8 @@ struct
 
   type message =
     | Message : {
-        request : ('a, 'b) Request.t;
-        resolver : ('a, exn) Result.t Eio.Promise.u;
+        request : ('a, 'request_error) Request.t;
+        resolver : ('a, 'request_error message_error) Result.t Eio.Promise.u;
         timestamp : Time.System.t;
       }
         -> message
@@ -146,47 +209,43 @@ struct
 
   let switch w = w.switch
 
-  let worker_loop (type kind) i handlers (w : kind t) : [`Stop_daemon] =
-    let (module Handlers : HANDLERS with type self = kind t) = handlers in
+  let worker_loop (type kind) i handlers (worker : kind t) : [`Stop_daemon] =
+    let (module Handlers : EIO_HANDLERS with type self = kind t) = handlers in
     Eio.Switch.run ~name:(Printf.sprintf "switch: run worker %d" i)
     @@ fun _switch ->
     let rec loop () : [`Stop_daemon] =
-      let popped = take w in
+      let popped = take worker in
       let treated = Time.System.now () in
       match popped with
       | Message {request; resolver; timestamp = pushed} -> (
-          decr w.stream_explorer ;
-          let r =
-            let res = Ok (Handlers.on_request w request ()) in
-            match res with
-            | Ok v ->
-                let completed = Time.System.now () in
-                Eio.Promise.resolve resolver (Ok v) ;
-                let status = Worker_types.{pushed; treated; completed} in
-                Eio.Promise.await (Handlers.on_completion w request v status) ;
-                Ok v
-            | Error e ->
-                Eio.Promise.resolve resolver (Error Request_exn) ;
-                Error e
-          in
-          match r with
-          | Ok _ -> loop ()
+          decr worker.stream_explorer ;
+          match Handlers.on_request worker request () with
+          | Ok v ->
+              let completed = Time.System.now () in
+              Eio.Promise.resolve resolver (Ok v) ;
+              let status = Worker_types.{pushed; treated; completed} in
+              Handlers.on_completion worker request v status ;
+              loop ()
           | Error e -> (
+              Eio.Promise.resolve resolver (Error (Request_error e)) ;
               let r =
                 let status =
                   Worker_types.{pushed; treated; completed = Time.System.now ()}
                 in
-                Eio.Promise.await (Handlers.on_error w status request e)
+                Handlers.on_error worker status request e
               in
               match r with
               | Ok () -> loop ()
               | Error _errs -> (* close handlers w (Some errs)  *) assert false)
-          )
+          | exception e ->
+              (* TODO: handle exn case *)
+              Eio.Promise.resolve resolver (Error (Any e)) ;
+              loop ())
       | Shutdown ->
-          w.status <- Shutdown ;
+          worker.status <- Shutdown ;
           (* Add [Shutdown] again to the worker queue to make sure that
              other daemons see the shutdown request *)
-          add w Shutdown ;
+          add worker Shutdown ;
           `Stop_daemon
     in
     loop ()
@@ -195,11 +254,14 @@ struct
       domain_manager *)
   let create (type kind launch_error) (kind : kind buffer_kind) ~domains ~name
       parameters ~sw domain_mgr handlers : (kind t, launch_error) result =
-    let (module Handlers : HANDLERS
+    let (module Lwt_handlers : HANDLERS
           with type self = kind t
            and type launch_error = launch_error) =
       handlers
     in
+    let module Handlers :
+      EIO_HANDLERS with type self = kind t and type launch_error = launch_error =
+      Mk (Lwt_handlers) in
     let buffer : kind buffer =
       match kind with
       | Queue -> Queue_buffer (Eio.Stream.create max_int)
@@ -219,7 +281,7 @@ struct
         status = Running;
       }
     in
-    let state = Eio.Promise.await (Handlers.on_launch worker name parameters) in
+    let state = Handlers.on_launch worker name parameters in
     match state with
     | Ok state ->
         worker.state <- Some state ;
@@ -232,41 +294,37 @@ struct
         Ok worker
     | Error e -> Error e
 
-  exception Pushing_to_shutdown_worker of string
-
-  let push_request ~label ?(_priority = 0) w request _params =
-    match w.status with
+  let push_request ~label ?(_priority = 0) worker request =
+    match worker.status with
     | Shutdown ->
         let reset = Pretty_printing.add_ansi_marking Format.err_formatter in
         Format.eprintf
           "@{<fg_yellow>Trying to push a request to a shut down worker@}@." ;
         reset () ;
-        Eio.Promise.create_resolved (Error (Pushing_to_shutdown_worker label))
+        Eio.Promise.create_resolved (Error (Closed None))
     | Running ->
         let promise, resolver = Eio.Promise.create ~label () in
         let timestamp = Time.System.now () in
         let request = Message {request; resolver; timestamp} in
-        add w request ;
-        incr w.stream_explorer ;
+        add worker request ;
+        incr worker.stream_explorer ;
         promise
 
-  let push_request_lwt ~label ?(_priority = 0) w request _params =
-    match w.status with
+  let push_request_lwt ~label ?(_priority = 0) worker request =
+    match worker.status with
     | Shutdown ->
         let reset = Pretty_printing.add_ansi_marking Format.err_formatter in
         Format.eprintf
           "@{<fg_yellow>Trying to push a request to a shut down worker@}@." ;
         reset () ;
-        Lwt_eio.Promise.await_eio_result
-        @@ Eio.Promise.create_resolved
-             (Error (Pushing_to_shutdown_worker label))
+        Lwt.return_error (Closed None)
     | Running ->
         let promise, resolver = Eio.Promise.create ~label () in
         let timestamp = Time.System.now () in
         let request = Message {request; resolver; timestamp} in
-        add w request ;
-        incr w.stream_explorer ;
-        Lwt_eio.Promise.await_eio_result @@ promise
+        add worker request ;
+        incr worker.stream_explorer ;
+        Lwt_eio.Promise.await_eio @@ promise
 
   let shutdown w =
     while not @@ is_empty w do

@@ -27,29 +27,69 @@ module Worker
       self ->
       Name.t ->
       Types.parameters ->
-      (Types.state, launch_error) result Eio.Promise.t
+      (Types.state, launch_error) result Lwt.t
 
-    val on_request : self -> ('a, 'request_error) Request.t -> unit -> 'a
-    (* ('a, 'request_error) result Eio.Promise.t *)
+    val on_request :
+      self ->
+      ('a, 'request_error) Request.t ->
+      unit ->
+      ('a, 'request_error) result Lwt.t
 
-    val on_no_request : self -> unit Eio.Promise.t
+    val on_no_request : self -> unit Lwt.t
 
-    val on_close : self -> unit Eio.Promise.t
+    val on_close : self -> unit Lwt.t
 
     val on_error :
       self ->
       Worker_types.request_status ->
       ('a, 'request_error) Request.t ->
       'request_error ->
-      unit tzresult Eio.Promise.t
+      unit tzresult Lwt.t
 
     val on_completion :
       self ->
       ('a, 'request_error) Request.t ->
       'a ->
       Worker_types.request_status ->
-      unit Eio.Promise.t
+      unit Lwt.t
   end
+
+  module type EIO_HANDLERS = sig
+    type self
+
+    type launch_error
+
+    val on_launch :
+      self -> Name.t -> Types.parameters -> (Types.state, launch_error) result
+
+    val on_request :
+      self ->
+      ('a, 'request_error) Request.t ->
+      unit ->
+      ('a, 'request_error) result
+    (* ('a, 'request_error) result Eio.Promise.t *)
+
+    val on_no_request : self -> unit
+
+    val on_close : self -> unit
+
+    val on_error :
+      self ->
+      Worker_types.request_status ->
+      ('a, 'request_error) Request.t ->
+      'request_error ->
+      unit tzresult
+
+    val on_completion :
+      self ->
+      ('a, 'request_error) Request.t ->
+      'a ->
+      Worker_types.request_status ->
+      unit
+  end
+
+  module Mk (H : HANDLERS) :
+    EIO_HANDLERS with type self = H.self and type launch_error = H.launch_error
 
   type 'a queue
 
@@ -64,12 +104,12 @@ module Worker
     | Request_error of 'a
     | Any of exn
 
-  type any_request = Any_request : ('a, 'b) Request.t -> any_request
+  type any_request = Any_request : _ Request.t -> any_request
 
   type message =
     | Message : {
-        request : ('a, 'b) Request.t;
-        resolver : ('a, exn) result Eio.Promise.u;
+        request : ('a, 'request_error) Request.t;
+        resolver : ('a, 'request_error message_error) result Eio.Promise.u;
         timestamp : Ptime.t;
       }
         -> message
@@ -130,23 +170,19 @@ module Worker
         and type launch_error = 'launch_error) ->
     ('kind t, 'launch_error) result
 
-  exception Pushing_to_shutdown_worker of string
-
   val push_request :
     label:string ->
     ?_priority:int ->
-    'a t ->
-    ('b, 'c) Request.t ->
-    'd ->
-    ('b, exn) result Eio.Promise.t
+    'kind t ->
+    ('a, 'request_error) Request.t ->
+    ('a, 'request_error message_error) result Eio.Promise.t
 
   val shutdown : 'a t -> unit
 
   val push_request_lwt :
     label:string ->
     ?_priority:int ->
-    'a t ->
-    ('b, 'c) Request.t ->
-    'd ->
-    'b Lwt.t
+    'kind t ->
+    ('a, 'request_error) Request.t ->
+    ('a, 'request_error message_error) result Lwt.t
 end
