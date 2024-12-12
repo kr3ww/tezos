@@ -25,6 +25,35 @@
 
 open Alpha_context
 
+module S : sig
+  val errors :
+    ( [`GET],
+      Updater.rpc_context,
+      Updater.rpc_context,
+      unit,
+      unit,
+      Data_encoding.json_schema )
+    RPC_service.t
+
+  val all :
+    ( [`GET],
+      Updater.rpc_context,
+      Updater.rpc_context,
+      unit,
+      unit,
+      Constants.t )
+    RPC_service.t
+
+  val parametric :
+    ( [`GET],
+      Updater.rpc_context,
+      Updater.rpc_context,
+      unit,
+      unit,
+      Constants.Parametric.t )
+    RPC_service.t
+end
+
 val errors :
   'a #RPC_context.simple -> 'a -> Data_encoding.json_schema shell_tzresult Lwt.t
 

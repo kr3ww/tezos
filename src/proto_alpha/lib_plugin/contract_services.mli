@@ -188,3 +188,23 @@ val single_sapling_get_diff :
   (Sapling.root * Sapling.diff) shell_tzresult Lwt.t
 
 val register : unit -> unit
+
+module External_S : sig
+  val counter :
+    ( [`GET],
+      Updater.rpc_context,
+      Updater.rpc_context * Contract.t,
+      unit,
+      unit,
+      Manager_counter.t )
+    RPC_service.t
+
+  val manager_key :
+    ( [`GET],
+      Updater.rpc_context,
+      Updater.rpc_context * Contract.t,
+      unit,
+      unit,
+      public_key option )
+    RPC_service.t
+end

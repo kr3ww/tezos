@@ -858,3 +858,9 @@ let single_sapling_get_diff ctxt block id ?offset_commitment ?offset_nullifier
     block
     (Contract.Originated id)
     Sapling_services.{offset_commitment; offset_nullifier}
+
+module External_S = struct
+  let counter = S.counter
+
+  let manager_key = S.manager_key
+end
