@@ -29,7 +29,7 @@ oc.docker:ci:arm64:
     when:
     - runner_system_failure
 
-oc.build:static-arm64-linux-binaries:
+oc.build:static-arm64-linux-binaries-TEST:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: build
   tags:
