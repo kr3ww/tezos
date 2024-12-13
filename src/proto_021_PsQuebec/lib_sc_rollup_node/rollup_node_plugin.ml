@@ -34,6 +34,7 @@ module Plugin : Protocol_plugin_sig.S = struct
   module Layer1_helpers = Layer1_helpers
   module L1_processing = Daemon_helpers
   module Pvm = Pvm_plugin
+  module Rpc_host_directory = RPC_fake_directory
 end
 
 let () = Protocol_plugins.register (module Plugin)

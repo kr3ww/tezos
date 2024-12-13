@@ -121,3 +121,5 @@ let () =
   Fake_directory.gen_register0
     simulate_operation
     (proxy_service0 simulate_operation)
+
+let directory node_context = Fake_directory.build_directory node_context

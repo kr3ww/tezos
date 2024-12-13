@@ -33,6 +33,10 @@ module type RPC_DIRECTORY = sig
     (unit * Rollup_node_services.Arg.block_id) Tezos_rpc.Directory.t
 end
 
+module type RPC_FAKE_DIRECTORY = sig
+  val directory : Node_context.rw -> unit Tezos_rpc.Directory.t
+end
+
 (** Protocol specific functions to track attested DAL slots of L1 blocks. *)
 module type DAL_SLOTS_TRACKER = sig
   (** [process_head node_ctxt head] performs the following operations for a
@@ -287,4 +291,6 @@ module type S = sig
   module L1_processing : L1_PROCESSING
 
   module Refutation_game_helpers : REFUTATION_GAME_HELPERS
+
+  module Rpc_host_directory : RPC_FAKE_DIRECTORY
 end
