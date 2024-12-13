@@ -280,6 +280,7 @@ module Make (C : Gossipsub_intf.WORKER_CONFIGURATION) :
     app_output_stream : app_output Stream.t;
     events_logging : event -> unit Monad.t;
     unknown_validity_messages : Bounded_message_map.t;
+    unreachable_points : int64 Point.Map.t;
   }
 
   (** A worker instance is made of its status and state. *)
@@ -913,6 +914,7 @@ module Make (C : Gossipsub_intf.WORKER_CONFIGURATION) :
           app_output_stream = Stream.empty ();
           events_logging;
           unknown_validity_messages = Bounded_message_map.make ~capacity:10_000;
+          unreachable_points = Point.Map.empty;
         };
     }
 
@@ -926,6 +928,18 @@ module Make (C : Gossipsub_intf.WORKER_CONFIGURATION) :
 
   let is_subscribed t topic =
     GS.Introspection.(has_joined topic (view t.state.gossip_state))
+
+  let set_unreachable_point t point =
+    let GS.Introspection.{heartbeat_ticks; _} =
+      GS.Introspection.(view t.state.gossip_state)
+    in
+    let next_attempt = Int64.(add heartbeat_ticks 60L) in
+    t.state <-
+      {
+        t.state with
+        unreachable_points =
+          Point.Map.add point next_attempt t.state.unreachable_points;
+      }
 
   let pp_list pp_elt =
     Format.pp_print_list ~pp_sep:(fun fmt () -> Format.fprintf fmt "; ") pp_elt
