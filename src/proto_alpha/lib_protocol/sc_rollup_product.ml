@@ -82,7 +82,29 @@ module Make (Context : Sc_rollup_PVM_sig.Generic_pvm_context_sig) = struct
         let* state = Context.Tree.add empty tick_path tick in
         return state
 
-  let install_boot_sector state _boot_sector = Lwt.return state
+  let install_wasm_boot_sector state wasm_boot_sector config_left config_right =
+    let open Lwt_option_syntax in
+    let*? bytes = Hex.to_bytes (`Hex (wasm_boot_sector ^ config_right)) in
+    let*! state = Context.Tree.add state ["boot_sector_left"] bytes in
+    let*? bytes = Hex.to_bytes (`Hex (wasm_boot_sector ^ config_left)) in
+    let*! state = Context.Tree.add state ["boot_sector_right"] bytes in
+    return state
+
+  let install_boot_sector state boot_sector =
+    let open Lwt_syntax in
+    match String.split_on_char '/' boot_sector with
+    | [wasm_boot_sector; config_left; config_right] -> (
+        let* state =
+          install_wasm_boot_sector
+            state
+            wasm_boot_sector
+            config_left
+            config_right
+        in
+        match state with
+        | None -> raise (Invalid_argument boot_sector)
+        | Some state -> return state)
+    | _ -> raise (Invalid_argument boot_sector)
 
   let is_input_state ~is_reveal_enabled:_ _state =
     Lwt.return Sc_rollup_PVM_sig.Initial
@@ -180,7 +202,19 @@ module Make (Context : Sc_rollup_PVM_sig.Generic_pvm_context_sig) = struct
 
   let get_current_level _state = Lwt.return_some Raw_level_repr.root
 
-  let parse_boot_sector str = Some str
+  let parse_boot_sector str =
+    match
+      List.map
+        (fun s ->
+          match Hex.to_string @@ `Hex s with Some _ -> Some s | none -> none)
+        (String.split_on_char '/' str)
+    with
+    | [Some wasm_boot_sector; Some config_pvm1; Some config_pvm2] ->
+        let return_boot_sector =
+          wasm_boot_sector ^ "/" ^ config_pvm1 ^ "/" ^ config_pvm2
+        in
+        Some return_boot_sector
+    | _ -> None
 
   let pp_boot_sector ppf boot_sector = Format.fprintf ppf "%s" boot_sector
 
