@@ -24,5 +24,5 @@ Cache sizes after runs:
 | 7   | https://gitlab.com/tezos/tezos/-/jobs/8634935204     | 35.9 MB | 502.2 MB | 894.3 MB  | job failed                                          |
 | 8   | https://gitlab.com/tezos/tezos/-/jobs/8635208399     | 35.9 MB | 514.6 MB | 909.4 MB  |                                                     |
 | 9   | https://gitlab.com/tezos/tezos/-/jobs/8635584877     | 35.9 MB | 514.6 MB | 909.4 MB  | rebase: dropped revert commits                      |
-| 10  |                                                      |         |          |           | rebase: on top of !15939 (evm-node-0.11 release MR) |
+| 10  | https://gitlab.com/tezos/tezos/-/jobs/8635852673     | 35.9 MB | 514.6 MB | 909.4 MB  | rebase: on top of !15939 (evm-node-0.11 release MR) |
 |     |                                                      |         |          |           |                                                     |
