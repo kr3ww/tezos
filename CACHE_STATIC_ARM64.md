@@ -18,4 +18,4 @@ Cache sizes after runs:
 | 1   | https://gitlab.com/tezos/tezos/-/jobs/8632915891#L30 | 35.9 MB | 502.2 MB | 894.3 MB  |
 | 2   | https://gitlab.com/tezos/tezos/-/jobs/8633123058#L33 | 35.9 MB | 502.2 MB | 894.3 MB  |
 | 3   | https://gitlab.com/tezos/tezos/-/jobs/8633339359     | 35.9 MB | 502.2 MB | 894.3 MB  |
-| 4   |                                                      |         |          |           |
+| 4   | https://gitlab.com/tezos/tezos/-/jobs/8633581652     | 35.9 MB | 502.2 MB | 894.3 MB  |
