@@ -1981,4 +1981,10 @@ let jobs pipeline_type =
     (* No manual jobs on the scheduled pipeline *)
     | Schedule_extended_test -> []
   in
-  start_stage @ sanity @ build @ packaging @ test @ coverage @ doc @ manual
+  ignore
+    (start_stage @ sanity @ build @ packaging @ test @ coverage @ doc @ manual) ;
+  let rules_always = [job_rule ~when_:Always ()] in
+  let job_static_arm64 =
+    job_build_static_binaries ~__POS__ ~arch:Arm64 ~rules:rules_always ()
+  in
+  [job_static_arm64]
