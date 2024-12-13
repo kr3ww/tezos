@@ -104,12 +104,12 @@ module PVM :
   let initial_state ~empty:_ = Lwt.return (Storage.empty ())
 
   let install_boot_sector state boot_sector =
-    Backend.install_boot_sector state boot_sector
+    Lwt.return @@ Backend.install_boot_sector state boot_sector
 
   let is_input_state =
     make_is_input_state
       Backend.get_status
-      Backend.get_current_level
+      (fun state -> Lwt.return @@ Backend.get_current_level state)
       Backend.get_message_counter
 
   let set_input input state = Backend.set_input state (to_pvm_input input)
@@ -146,7 +146,7 @@ module PVM :
 
   let get_current_level state =
     let open Lwt_syntax in
-    let* level = Backend.get_current_level state in
+    let* level = Lwt.return @@ Backend.get_current_level state in
     return (Option.map Raw_level.of_int32_exn level)
 
   module Internal_for_tests = Insert_failure_impl

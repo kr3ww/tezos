@@ -7,12 +7,7 @@
 
 (* TODO: Use octez_riscv_pvm types & functions *)
 
-type state = {
-  payload : string;
-  level : Int32.t Option.t;
-  message_counter : Z.t;
-  tick : Z.t;
-}
+type state
 
 type proof
 

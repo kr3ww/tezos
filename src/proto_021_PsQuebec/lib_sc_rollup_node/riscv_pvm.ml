@@ -57,7 +57,7 @@ module PVM :
   let initial_state ~empty:_ = Lwt.return (Storage.empty ())
 
   let install_boot_sector state boot_sector =
-    Backend.install_boot_sector state boot_sector
+    Lwt.return @@ Backend.install_boot_sector state boot_sector
 
   let is_input_state ~is_reveal_enabled:_ state =
     let open Lwt_syntax in
@@ -65,7 +65,7 @@ module PVM :
     match status with
     | Evaluating -> return Sc_rollup.No_input_required
     | WaitingForInput -> (
-        let* level = Backend.get_current_level state in
+        let* level = Lwt.return @@ Backend.get_current_level state in
         match level with
         | None -> return Sc_rollup.Initial
         | Some level ->
@@ -116,7 +116,7 @@ module PVM :
 
   let get_current_level state =
     let open Lwt_syntax in
-    let* level = Backend.get_current_level state in
+    let* level = Lwt.return @@ Backend.get_current_level state in
     return (Option.map Raw_level.of_int32_exn level)
 
   module Internal_for_tests = struct

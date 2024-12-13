@@ -114,6 +114,17 @@ pub struct InputRequest;
 
 ocaml::custom!(InputRequest);
 
+// TODO RV-365 Implement Output & OutputProof types
+#[ocaml::sig]
+pub struct Output;
+
+ocaml::custom!(Output);
+
+#[ocaml::sig]
+pub struct OutputProof;
+
+ocaml::custom!(OutputProof);
+
 impl<'a> PvmHooks<'a> {
     fn from_printer(printer: ocaml::Value, gc: &'a ocaml::Runtime) -> PvmHooks<'a> {
         let putchar = move |c: u8| unsafe {

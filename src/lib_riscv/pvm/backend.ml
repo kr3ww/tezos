@@ -22,9 +22,13 @@ type reveal_data = Api.reveal_data
 
 type input = Api.input
 
-type input_request = Octez_riscv_api.input_request
+type input_request = Api.input_request
 
-type proof = Octez_riscv_api.proof
+type output = Api.output
+
+type output_proof = Api.output_proof
+
+type proof = Api.proof
 
 let riscv_hash_to_state_hash (bytes : bytes) : hash =
   Tezos_crypto.Hashed.Smart_rollup_state_hash.of_bytes_exn bytes
@@ -105,10 +109,9 @@ let get_message_counter state =
 let string_of_status status = Api.octez_riscv_string_of_status status
 
 let install_boot_sector state boot_sector =
-  Lwt.return
-    (Api.octez_riscv_install_boot_sector state (Bytes.of_string boot_sector))
+  Api.octez_riscv_install_boot_sector state (Bytes.of_string boot_sector)
 
-let get_current_level state = Lwt.return (Api.octez_riscv_get_level state)
+let get_current_level state = Api.octez_riscv_get_level state
 
 let state_hash state =
   riscv_hash_to_state_hash @@ Api.octez_riscv_state_hash state
@@ -124,3 +127,18 @@ let proof_stop_state proof =
 let verify_proof input proof = Api.octez_riscv_verify_proof input proof
 
 let produce_proof input state = Api.octez_riscv_produce_proof input state
+
+(* TODO: RV-363 Expose dummy rust symbols for remaining protocol environment functions *)
+let serialise_proof _proof = assert false
+
+let deserialise_proof _proof = assert false
+
+let output_of_output_proof _output_proof = assert false
+
+let state_of_output_proof _output_proof = assert false
+
+let verify_output_proof _output_proof = assert false
+
+let serialise_output_proof _output_proof = assert false
+
+let deserialise_output_proof _bytes = assert false

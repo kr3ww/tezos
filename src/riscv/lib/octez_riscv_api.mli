@@ -12,6 +12,8 @@ type status = Evaluating | WaitingForInput | WaitingForMetadata
 type reveal_data = RawData of string | Metadata of bytes * int32
 type input = InboxMessage of int32 * int64 * string | Reveal of reveal_data
 type input_request
+type output
+type output_proof
 type proof
 external octez_riscv_from_imm: state -> mut_state = "octez_riscv_from_imm"
 external octez_riscv_to_imm: mut_state -> state = "octez_riscv_to_imm"

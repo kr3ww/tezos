@@ -1613,57 +1613,54 @@ struct
   (* Some functions are implemented/mocked to satisfy the minimal interface
      needed to pass existing riscv tests *)
   module Riscv = struct
-    type state = {
-      payload : string;
-      level : Int32.t Option.t;
-      message_counter : Z.t;
-      tick : Z.t;
-    }
+    module Backend = Octez_riscv_pvm.Backend
+    module Storage = Octez_riscv_pvm.Storage
 
-    type proof = unit
+    type state = Backend.state
 
-    type output = unit
+    type proof = Backend.proof
 
-    type output_proof = unit
+    type output = Backend.output
 
-    type hash = Smart_rollup.State_hash.t
+    type output_proof = Backend.output_proof
 
-    type input = unit
+    type hash = Backend.hash
 
-    type input_request = unit
+    type input = Backend.input
 
-    (* The genesis hash check is disabled for the RISC-V PVM, but for tests to pass
-       it is still needed for the function to return a valid state hash. *)
-    let state_hash _state =
-      Smart_rollup.State_hash.of_b58check_exn
-        "srs129JscUr3XsPcNFUEiKqVNP38tn8oksbGir1qYXgQs8QD7bcNNd"
+    type input_request = Backend.input_request
 
-    let empty_state () =
-      {payload = ""; level = None; message_counter = Z.zero; tick = Z.zero}
+    let state_hash state = Backend.state_hash state
 
-    let proof_start_state _proof = assert false
+    let empty_state () = Storage.empty ()
 
-    let proof_stop_state _proof = assert false
+    let proof_start_state proof = Backend.proof_start_state proof
 
-    let proof_to_bytes _proof = assert false
+    let proof_stop_state proof = Backend.proof_stop_state proof
 
-    let bytes_to_proof _bytes = assert false
+    let proof_to_bytes proof = Backend.serialise_proof proof
+
+    let bytes_to_proof bytes = Backend.deserialise_proof bytes
 
     let install_boot_sector state boot_sector =
-      {state with payload = boot_sector}
+      Backend.install_boot_sector state boot_sector
 
-    let verify_proof _input _proof = assert false
+    let verify_proof input proof = Backend.verify_proof input proof
 
-    let output_of_output_proof _output_proof = assert false
+    let output_of_output_proof output_proof =
+      Backend.output_of_output_proof output_proof
 
-    let state_of_output_proof _output_proof = assert false
+    let state_of_output_proof output_proof =
+      Backend.state_of_output_proof output_proof
 
-    let verify_output_proof _output_proof = assert false
+    let verify_output_proof output_proof =
+      Backend.verify_output_proof output_proof
 
-    let output_proof_to_bytes _output_proof = assert false
+    let output_proof_to_bytes output_proof =
+      Backend.serialise_output_proof output_proof
 
-    let bytes_to_output_proof _bytes = assert false
+    let bytes_to_output_proof bytes = Backend.deserialise_output_proof bytes
 
-    let get_current_level {level; _} = level
+    let get_current_level state = Backend.get_current_level state
   end
 end
