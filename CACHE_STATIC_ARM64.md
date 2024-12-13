@@ -9,7 +9,12 @@ Cache names:
 - `rust-deps-target-oc-build-static-arm64-linux-binaries-test-3-non_protected`
 
 
+Pipelines: https://gitlab.com/tezos/tezos/-/merge_requests/15983/pipelines
+
+Cache sizes after runs:
+
 | Run | job                                                  | cargo   | sccache  | rust-deps |
 |-----|------------------------------------------------------|---------|----------|-----------|
 | 1   | https://gitlab.com/tezos/tezos/-/jobs/8632915891#L30 | 35.9 MB | 502.2 MB | 894.3 MB  |
-| 2   | ???                                                  |         |          |           |
+| 2   | https://gitlab.com/tezos/tezos/-/jobs/8633123058#L33 | 35.9 MB | 502.2 MB | 894.3 MB  |
+| 3   |                                                      |         |          |           |
