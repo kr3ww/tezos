@@ -1,3 +1,8 @@
+(* run with
+
+   TEZOS_PPX_PROFILER=t dune build src/bin_test && PROFILING="main->debug" PROFILING_BACKEND=txt _build/default/src/bin_test/test.exe eio 32
+*)
+
 open Tezos_base
 open TzPervasives
 
