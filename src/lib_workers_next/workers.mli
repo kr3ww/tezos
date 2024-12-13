@@ -32,7 +32,6 @@ module Worker
     val on_request :
       self ->
       ('a, 'request_error) Request.t ->
-      unit ->
       ('a, 'request_error) result Lwt.t
 
     val on_no_request : self -> unit Lwt.t
@@ -63,10 +62,7 @@ module Worker
       self -> Name.t -> Types.parameters -> (Types.state, launch_error) result
 
     val on_request :
-      self ->
-      ('a, 'request_error) Request.t ->
-      unit ->
-      ('a, 'request_error) result
+      self -> ('a, 'request_error) Request.t -> ('a, 'request_error) result
     (* ('a, 'request_error) result Eio.Promise.t *)
 
     val on_no_request : self -> unit
@@ -123,6 +119,7 @@ module Worker
     | Dropbox_buffer : message Eio.Stream.t -> dropbox buffer
 
   and 'kind t = {
+    (* mutex : Eio.Mutex.t; *)
     timeout : Time.System.Span.t option;
     parameters : Types.parameters;
     buffer : 'kind buffer;
@@ -160,12 +157,24 @@ module Worker
 
   val create :
     'kind buffer_kind ->
-    domains:int ->
+    ?domains:int ->
     name:Name.t ->
     Types.parameters ->
     sw:Eio.Switch.t ->
     Eio.Domain_manager.ty Eio.Resource.t ->
     (module HANDLERS
+       with type self = 'kind t
+        and type launch_error = 'launch_error) ->
+    ('kind t, 'launch_error) result
+
+  val create_eio :
+    'kind buffer_kind ->
+    ?domains:int ->
+    name:Name.t ->
+    Types.parameters ->
+    sw:Eio.Switch.t ->
+    Eio.Domain_manager.ty Eio.Resource.t ->
+    (module EIO_HANDLERS
        with type self = 'kind t
         and type launch_error = 'launch_error) ->
     ('kind t, 'launch_error) result

@@ -10,4 +10,5 @@
    bls12-381
     octez-rustzcash-deps
     octez-libs.crypto
-    octez-libs.tezos-workers-next))
+    octez-libs.tezos-workers-next
+    octez-libs.tezos-workers))

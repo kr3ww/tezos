@@ -44,7 +44,6 @@ struct
     val on_request :
       self ->
       ('a, 'request_error) Request.t ->
-      unit ->
       ('a, 'request_error) result Lwt.t
 
     val on_no_request : self -> unit Lwt.t
@@ -75,10 +74,7 @@ struct
       self -> Name.t -> Types.parameters -> (Types.state, launch_error) result
 
     val on_request :
-      self ->
-      ('a, 'request_error) Request.t ->
-      unit ->
-      ('a, 'request_error) result
+      self -> ('a, 'request_error) Request.t -> ('a, 'request_error) result
 
     val on_no_request : self -> unit
 
@@ -107,15 +103,15 @@ struct
     type launch_error = H.launch_error
 
     let on_launch self name params =
-      Lwt_eio.run_lwt_in_main @@ fun () -> H.on_launch self name params
+      Lwt_eio.run_lwt @@ fun () -> H.on_launch self name params
 
-    let on_request self request () =
-      Lwt_eio.run_lwt_in_main @@ fun () -> H.on_request self request ()
+    let on_close self = Lwt_eio.run_lwt @@ fun () -> H.on_close self
+
+    let on_request self request =
+      Lwt_eio.run_lwt_in_main @@ fun () -> H.on_request self request
 
     let on_no_request self =
       Lwt_eio.run_lwt_in_main @@ fun () -> H.on_no_request self
-
-    let on_close self = Lwt_eio.run_lwt_in_main @@ fun () -> H.on_close self
 
     let on_error self status request error =
       Lwt_eio.run_lwt_in_main @@ fun () -> H.on_error self status request error
@@ -179,6 +175,16 @@ struct
       }
         -> dropbox buffer_kind
 
+  (* let set_state w state = *)
+  (*   Eio.Mutex.use_rw ~protect:false w.mutex @@ fun () -> w.state <- state *)
+
+  (* (\* let set_status w status = *\) *)
+  (* (\*   Eio.Mutex.use_rw ~protect:false w.mutex @@ fun () -> w.status <- status *\) *)
+
+  (* let get_state w = Eio.Mutex.use_ro w.mutex @@ fun () -> w.state *)
+
+  (* let get_status w = Eio.Mutex.use_ro w.mutex @@ fun () -> w.status *)
+
   let take (type a) (t : a t) =
     match t.buffer with
     | Queue_buffer q -> Eio.Stream.take q
@@ -197,6 +203,9 @@ struct
     | Bounded_buffer q -> Eio.Stream.add q m
     | Dropbox_buffer q -> Eio.Stream.add q m
 
+  (* let add_nonblocking (type a) (t : a t) (m : message) = *)
+  (*   Eio.Fiber.fork_promise ~sw:t.switch (fun () -> add t m) *)
+
   let is_empty (type a) (t : a t) =
     match t.buffer with
     | Queue_buffer q -> Eio.Stream.is_empty q
@@ -211,49 +220,89 @@ struct
 
   let worker_loop (type kind) i handlers (worker : kind t) : [`Stop_daemon] =
     let (module Handlers : EIO_HANDLERS with type self = kind t) = handlers in
+    (* Eio.traceln "Worker %a: daemon %d started@." Name.pp worker.name i ; *)
     Eio.Switch.run ~name:(Printf.sprintf "switch: run worker %d" i)
-    @@ fun _switch ->
+    @@ fun switch ->
     let rec loop () : [`Stop_daemon] =
-      let popped = take worker in
-      let treated = Time.System.now () in
-      match popped with
-      | Message {request; resolver; timestamp = pushed} -> (
-          decr worker.stream_explorer ;
-          match Handlers.on_request worker request () with
-          | Ok v ->
-              let completed = Time.System.now () in
-              Eio.Promise.resolve resolver (Ok v) ;
-              let status = Worker_types.{pushed; treated; completed} in
-              Handlers.on_completion worker request v status ;
+      let loop () = loop () in
+      match worker.status with
+      | Shutdown -> `Stop_daemon
+      | Running -> (
+          let popped = take_nonblocking worker in
+          match popped with
+          | None ->
+              (* Eio.traceln *)
+              (*   "Worker %a: daemon %d no request@." *)
+              (*   Name.pp *)
+              (*   worker.name *)
+              (*   i ; *)
+              Handlers.on_no_request worker ;
               loop ()
-          | Error e -> (
-              Eio.Promise.resolve resolver (Error (Request_error e)) ;
-              let r =
-                let status =
-                  Worker_types.{pushed; treated; completed = Time.System.now ()}
-                in
-                Handlers.on_error worker status request e
-              in
-              match r with
-              | Ok () -> loop ()
-              | Error _errs -> (* close handlers w (Some errs)  *) assert false)
-          | exception e ->
-              (* TODO: handle exn case *)
-              Eio.Promise.resolve resolver (Error (Any e)) ;
-              loop ())
-      | Shutdown ->
-          worker.status <- Shutdown ;
-          (* Add [Shutdown] again to the worker queue to make sure that
-             other daemons see the shutdown request *)
-          add worker Shutdown ;
-          `Stop_daemon
+          | Some (Message {request; resolver; timestamp = pushed}) -> (
+              (* Eio.traceln "Worker %a: daemon %d request@." Name.pp worker.name i ; *)
+              decr worker.stream_explorer ;
+              let treated = Time.System.now () in
+              Option.iter
+                (fun x ->
+                  Eio.traceln
+                    "Worker :%a daemon %d error: %a@."
+                    Name.pp
+                    worker.name
+                    i
+                    pp
+                    (error_of_exn x) ;
+                  Eio.Promise.resolve_error resolver (Any x))
+                (Eio.Switch.get_error switch) ;
+              match Handlers.on_request worker request with
+              | Ok v ->
+                  let completed = Time.System.now () in
+                  Eio.Promise.resolve resolver (Ok v) ;
+                  let status = Worker_types.{pushed; treated; completed} in
+                  Handlers.on_completion worker request v status ;
+                  loop ()
+              | Error e -> (
+                  Eio.Promise.resolve resolver (Error (Request_error e)) ;
+                  let r =
+                    let status =
+                      Worker_types.
+                        {pushed; treated; completed = Time.System.now ()}
+                    in
+                    Handlers.on_error worker status request e
+                  in
+                  match r with
+                  | Ok () -> loop ()
+                  | Error _errs ->
+                      (* TODO: emit error event *)
+                      add worker Shutdown ;
+                      `Stop_daemon)
+              | exception e ->
+                  (* TODO: handle exn case *)
+                  Eio.Promise.resolve resolver (Error (Any e)) ;
+                  loop ())
+          | Some Shutdown -> (
+              (* Eio.Mutex.use_rw ~protect:true worker.mutex (fun () -> *)
+              match worker.status with
+              | Shutdown -> `Stop_daemon
+              | Running ->
+                  (* Eio.traceln *)
+                  (*   "Worker %a: daemon : %i  shutdown@." *)
+                  (*   Name.pp *)
+                  (*   worker.name *)
+                  (*   i ; *)
+                  worker.status <- Shutdown ;
+                  Handlers.on_close worker ;
+                  (* Add [Shutdown] again to the worker queue to make sure that
+                     other daemons see the shutdown request *)
+                  add worker Shutdown ;
+                  `Stop_daemon))
+      (* ) *)
     in
     loop ()
 
   (** Creates a worker and immediately start its loop on [domains]
       domain_manager *)
-  let create (type kind launch_error) (kind : kind buffer_kind) ~domains ~name
-      parameters ~sw domain_mgr handlers : (kind t, launch_error) result =
+  let create (type kind launch_error) (kind : kind buffer_kind) ?(domains = 1)
+      ~name parameters ~sw domain_mgr handlers : (kind t, launch_error) result =
     let (module Lwt_handlers : HANDLERS
           with type self = kind t
            and type launch_error = launch_error) =
@@ -270,6 +319,55 @@ struct
     in
     let worker =
       {
+        (* mutex = Eio.Mutex.create (); *)
+        timeout = None;
+        name;
+        parameters;
+        buffer;
+        stream_explorer = ref 0;
+        switch = sw;
+        domain_mgr;
+        state = None;
+        status = Running;
+      }
+    in
+    let state = Handlers.on_launch worker name parameters in
+
+    match state with
+    | Ok state ->
+        worker.state <- Some state ;
+        for i = 1 to domains do
+          (*  *)
+          Eio.Fiber.fork_daemon ~sw:worker.switch (fun () ->
+              let r =
+                Eio.Domain_manager.run worker.domain_mgr (fun () ->
+                    worker_loop i (module Handlers) worker)
+              in
+              (* Eio.traceln "Worker %a: daemon %d stopped@." Name.pp name i ; *)
+              r)
+        done ;
+        Ok worker
+    | Error e -> Error e
+
+  (** Creates a worker and immediately start its loop on [domains]
+      domain_manager *)
+  let create_eio (type kind launch_error) (kind : kind buffer_kind)
+      ?(domains = 1) ~name parameters ~sw domain_mgr handlers :
+      (kind t, launch_error) result =
+    let (module Handlers : EIO_HANDLERS
+          with type self = kind t
+           and type launch_error = launch_error) =
+      handlers
+    in
+    let buffer : kind buffer =
+      match kind with
+      | Queue -> Queue_buffer (Eio.Stream.create max_int)
+      | Bounded {size} -> Bounded_buffer (Eio.Stream.create size)
+      | Dropbox _ -> Dropbox_buffer (Eio.Stream.create 1)
+    in
+    let worker =
+      {
+        (* mutex = Eio.Mutex.create (); *)
         timeout = None;
         name;
         parameters;
@@ -288,8 +386,12 @@ struct
         for i = 1 to domains do
           (*  *)
           Eio.Fiber.fork_daemon ~sw:worker.switch (fun () ->
-              Eio.Domain_manager.run worker.domain_mgr (fun () ->
-                  worker_loop i (module Handlers) worker))
+              let r =
+                Eio.Domain_manager.run worker.domain_mgr (fun () ->
+                    worker_loop i (module Handlers) worker)
+              in
+              (* Eio.traceln "Worker %a: daemon %d stopped@." Name.pp name i ; *)
+              r)
         done ;
         Ok worker
     | Error e -> Error e
@@ -327,13 +429,21 @@ struct
         Lwt_eio.Promise.await_eio @@ promise
 
   let shutdown w =
-    while not @@ is_empty w do
-      (* Empty the worker request queue *)
-      ignore @@ take_nonblocking w
-    done ;
-    w.stream_explorer := 1 ;
-    (* Adds a single shutdown request to the worker queue *)
-    add w Shutdown
+    match w.status with
+    | Shutdown -> ()
+    | Running ->
+        (* Eio.Mutex.use_ro w.mutex (fun () -> *)
+        (* Eio.traceln "Worker %a: shutdown requested@." Name.pp w.name ; *)
+        while not @@ is_empty w do
+          (* Empty the worker request queue *)
+          (* Eio.traceln "Worker %a: emptying queue@." Name.pp w.name ; *)
+          ignore @@ take_nonblocking w
+        done ;
+        w.stream_explorer := 1 ;
+        (* Adds a single shutdown request to the worker queue *)
+        (* Eio.traceln "Worker %a: adding shutdown@." Name.pp w.name ; *)
+        add w Shutdown (* )  *) ;
+        Eio.Fiber.yield ()
 
   (* let push_request_lwt ~label ?(_priority = 0) t fn params = *)
   (*   let promise = push_request ~label t fn params in *)
