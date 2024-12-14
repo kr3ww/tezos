@@ -1906,7 +1906,7 @@ module Alert = struct
   let low_DAL_attested_commitments_ratio =
     alert
       "LowDALAttestedCommitmentsRatio"
-      ~for_:"1m"
+      ~for_:"5m"
       ~severity:`Info
       ~expr:{|vector(1)|}
       ~summary:"DAL attested commitments ratio over the last 12 hours"

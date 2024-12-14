@@ -279,8 +279,8 @@ let push_docker =
 let auto_approve =
   Clap.flag
     ~section
-    ~set_long:"--auto-approve"
-    ~unset_long:"--no-auto-approve"
+    ~set_long:"auto-approve"
+    ~unset_long:"no-auto-approve"
     ~description:
       "If set to true (default), don't ask confirmation before updating a \
        deployment via terraform."

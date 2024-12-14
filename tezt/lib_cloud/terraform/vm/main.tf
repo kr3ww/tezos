@@ -152,7 +152,7 @@ module "gce-container" {
       {
         # Same for Alert manager
         mountPath = "/tmp/alert_manager"
-        name      = "alert-manager"
+        name      = "alert_manager"
         readOnly  = false
       }
     ]
@@ -178,7 +178,7 @@ module "gce-container" {
       }
     },
     {
-      name = "alert-manager"
+      name = "alert_manager"
       hostPath = {
         path = "/tmp/alert_manager"
       }
@@ -243,6 +243,12 @@ resource "google_compute_firewall" "default" {
   allow {
     protocol = "tcp"
     ports    = ["${var.base_port}-${var.base_port + var.ports_per_vm}"]
+  }
+
+  # Default public port for DAL nodes. Needed for bootstrap deployment
+  allow {
+    protocol = "tcp"
+    ports    = ["11732"]
   }
 
   # Enable access to the netdata dashboard if monitoring is enabled
@@ -312,7 +318,7 @@ resource "google_compute_instance_template" "default" {
   machine_type = var.machine_type
 
   disk {
-    source_image = local.os_image_map[var.os]
+    source_image = "projects/cos-cloud/global/images/cos-stable-117-18613-75-37"
     type         = "PERSISTENT"
     disk_type    = "pd-ssd"
     disk_size_gb = 200
