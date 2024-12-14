@@ -229,6 +229,35 @@ let orchestrator ?alert_collection deployement f =
         let* alert_manager = Alert_manager.run collection Env.alert_handlers in
         Lwt.return (Some prometheus, Some alert_manager)
   in
+  let* () =
+    agents
+    |> List.map (fun agent ->
+           let port = Agent.next_available_port agent in
+           let _ =
+             Agent.docker_run_command
+               agent
+               "prometheus-process-exporter"
+               [
+                 "-web.listen-address";
+                 Format.asprintf ":%d" port;
+                 "--procnames";
+                 "octez-node,octez-dal-node,main.exe";
+               ]
+             |> Process.check
+           in
+           let app_name =
+             Format.asprintf "%s-prometheus-process-exporter" (Agent.name agent)
+           in
+           let target =
+             let address = agent |> Agent.runner |> Runner.address in
+             Prometheus.{address; port; app_name}
+           in
+           match prometheus with
+           | None -> Lwt.return_unit
+           | Some prometheus ->
+               Prometheus.add_job prometheus ~name:app_name [target])
+    |> Lwt.join
+  in
   let* grafana =
     if Env.grafana then
       let* grafana = Grafana.run () in

@@ -17,6 +17,8 @@ RUN apt-get update && apt-get install -y \
     docker.io docker-cli screen file \
     # iproute2 installs traffic control tooling
     iproute2 \
+    # Can be used to monitor process individually
+    prometheus-process-exporter \
     # emacs can be useful for debugging
     emacs \
     # wget can be used to import snapshots
