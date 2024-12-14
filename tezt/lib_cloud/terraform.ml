@@ -153,8 +153,8 @@ module VM = struct
   let init () =
     Process.run ~name ~color "terraform" (chdir Path.terraform_vm @ ["init"])
 
-  let deploy ~max_run_duration ~machine_type ~base_port ~ports_per_vm
-      ~number_of_vms ~docker_image ~os =
+  let deploy ~auto_approve ~max_run_duration ~machine_type ~base_port
+      ~ports_per_vm ~number_of_vms ~docker_image ~os =
     let* project_id = Gcloud.project_id () in
     let max_run_duration =
       match max_run_duration with
@@ -180,11 +180,12 @@ module VM = struct
           Format.asprintf "os=%s" os;
         ]
     in
+    let auto_approve = if auto_approve then ["--auto-approve"] else [] in
     Process.run
       ~name
       ~color
       "terraform"
-      (chdir Path.terraform_vm @ ["apply"; "--auto-approve"] @ args)
+      (chdir Path.terraform_vm @ ["apply"] @ auto_approve @ args)
 
   let points () =
     let* output =
