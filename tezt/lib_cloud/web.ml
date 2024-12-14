@@ -192,7 +192,7 @@ let push_metric =
     Hashtbl.replace table (name, labels) str ;
     (* Extension '.txt' is important so that the http server can infer a
        content mime for this page. *)
-    let filename = t.dir // "metrics.txt" in
+    let filename = t.dir // "metrics" in
     let str =
       Hashtbl.to_seq table
       |> Seq.map (fun (_, v) -> v)
