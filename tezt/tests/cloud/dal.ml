@@ -883,14 +883,25 @@ let get_infos_per_level ~client ~endpoint ~level ~etherlink_operator =
     RPC_core.call endpoint @@ RPC.get_chain_block_header_shell ~block ()
   and* metadata =
     RPC_core.call endpoint @@ RPC.get_chain_block_metadata_raw ~block ()
-  and* operations =
-    RPC_core.call endpoint @@ RPC.get_chain_block_operations ~block ()
+  and* consensus_operations =
+    RPC_core.call endpoint
+    @@ RPC.get_chain_block_operations_validation_pass
+         ~validation_pass:0
+         ~block
+         ()
+  and* manager_operations =
+    RPC_core.call endpoint
+    @@ RPC.get_chain_block_operations_validation_pass
+         ~block
+         ~validation_pass:3
+         ~metadata:false
+         ()
   in
   let level = JSON.(header |-> "level" |> as_int) in
   let attested_commitments =
     JSON.(metadata |-> "dal_attestation" |> as_string |> Z.of_string)
   in
-  let manager_operation_batches = JSON.(operations |=> 3 |> as_list) in
+  let manager_operation_batches = JSON.(manager_operations |> as_list) in
   let is_published_commitment operation =
     JSON.(operation |-> "kind" |> as_string = "dal_publish_commitment")
   in
@@ -915,7 +926,7 @@ let get_infos_per_level ~client ~endpoint ~level ~etherlink_operator =
            (get_slot_index operation, commitment_info operation))
     |> Hashtbl.of_seq
   in
-  let consensus_operations = JSON.(operations |=> 0 |> as_list) in
+  let consensus_operations = JSON.(consensus_operations |> as_list) in
   let is_dal_attestation operation =
     JSON.(
       operation |-> "contents" |=> 0 |-> "kind" |> as_string
@@ -2457,6 +2468,8 @@ let benchmark () =
          "evm_kernel.wasm";
          "octez-node";
          "octez-dal-node";
+         "octez-client";
+         "octez-baker-alpha";
        ]
       @ Option.fold
           ~none:[]
