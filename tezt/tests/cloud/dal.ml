@@ -2469,7 +2469,6 @@ let benchmark () =
          "octez-node";
          "octez-dal-node";
          "octez-client";
-         "octez-baker-alpha";
        ]
       @ Option.fold
           ~none:[]
