@@ -79,6 +79,9 @@ Minor Changes
 
 - Added a feature flag for allowing all bakers to attest. (MR :gl:`!15584`)
 
+- In the Michelson IR GADT, type witnesses have been removed from
+  prefix preservation proofs (:gl:`!9316`)
+
 Internal
 --------
 

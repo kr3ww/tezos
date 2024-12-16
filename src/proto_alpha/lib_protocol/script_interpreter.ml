@@ -1390,8 +1390,8 @@ module Raw = struct
                   stack
               in
               (step [@ocaml.tailcall]) g gas k ks accu stack
-          | IDipn (_, _n, n', b, k) ->
-              let accu, stack, ks = kundip n' accu stack (KCons (k, ks)) in
+          | IDipn (_, _n, n', sty, b, k) ->
+              let accu, stack, ks = kundip n' accu stack sty (KCons (k, ks)) in
               (step [@ocaml.tailcall]) g gas b ks accu stack
           | IDropn (_, _n, n', k) ->
               let stack =
@@ -1404,7 +1404,7 @@ module Raw = struct
                  fun w accu stack ->
                   match w with
                   | KRest -> (accu, stack)
-                  | KPrefix (_, _ty, w) ->
+                  | KPrefix w ->
                       let accu, stack = stack in
                       aux w accu stack
                 in

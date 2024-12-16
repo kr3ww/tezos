@@ -662,7 +662,7 @@ let check_size ~name ~expected item =
   let _, e = expected item in
   let exp = Saturation_repr.to_int e in
   let actual = 8 * Obj.(reachable_words @@ repr item) in
-  let overapprox = 1_000_000 * (exp - actual) / actual in
+  let overapprox = 1_000_000 * (exp - actual) / max 1 actual in
   let msg verb =
     Printf.sprintf
       "For %s model predicts the size of %d bytes; while actual measured size \
@@ -927,7 +927,7 @@ let check_kinstr_size () =
           ISapling_verify_update_deprecated (loc, halt ()) );
       Kinstr ("IDig", IDig (loc, 0, KRest, halt ()));
       Kinstr ("IDug", IDug (loc, 0, KRest, halt ()));
-      Kinstr ("IDipn", IDipn (loc, 0, KRest, halt (), halt ()));
+      Kinstr ("IDipn", IDipn (loc, 0, KRest, None, halt (), halt ()));
       Kinstr ("IDropn", IDropn (loc, 0, KRest, halt ()));
       Kinstr ("IChainId", IChainId (loc, halt ()));
       Kinstr ("INever", INever loc);
@@ -973,35 +973,35 @@ let check_kinstr_size () =
       Kinstr ("IHalt ()", halt ());
     ]
 
+type ex_witness =
+  | Ex_witness :
+      (_, _, _, _, _, _, _, _) stack_prefix_preservation_witness
+      -> ex_witness
+
+let ex_krest : ex_witness = Ex_witness KRest
+
+let ex_kprefix (w : ex_witness) : ex_witness =
+  let (Ex_witness w) = w in
+  Ex_witness (KPrefix w)
+
+let rec witness_length :
+    type a b c d e f g h.
+    (a, b, c, d, e, f, g, h) stack_prefix_preservation_witness -> int = function
+  | KPrefix w -> 1 + witness_length w
+  | KRest -> 0
+
 let check_witness_sizes () =
-  let loc = Micheline.dummy_location in
-  let stack_prefix_preservation =
-    KPrefix
-      ( loc,
-        Unit_t,
-        KPrefix
-          ( loc,
-            Unit_t,
-            KPrefix
-              ( loc,
-                Unit_t,
-                KPrefix
-                  ( loc,
-                    Unit_t,
-                    KPrefix
-                      ( loc,
-                        Unit_t,
-                        KPrefix
-                          ( loc,
-                            Unit_t,
-                            KPrefix (loc, Unit_t, KPrefix (loc, Unit_t, KRest))
-                          ) ) ) ) ) )
+  let open Lwt_result_syntax in
+  let* (Ex_witness stack_prefix_preservation) =
+    List.fold_left_es (fun w _n -> return @@ ex_kprefix w) ex_krest (1 -- 100)
   in
   check_size
     ~name:"stack_prefix_preservation_witness"
-    ~expected:
+    ~expected:(fun w ->
       Script_typed_ir_size.Internal_for_tests
       .stack_prefix_preservation_witness_size
+        (witness_length w)
+        w)
     stack_prefix_preservation
 
 let check_micheline_sizes () =

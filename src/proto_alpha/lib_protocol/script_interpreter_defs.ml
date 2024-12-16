@@ -368,7 +368,7 @@ let cost_of_instr : type a s r f. (a, s, r, f) kinstr -> a -> s -> Gas.cost =
   | IAmount _ -> Interp_costs.amount
   | IDig (_, n, _, _) -> Interp_costs.dign n
   | IDug (_, n, _, _) -> Interp_costs.dugn n
-  | IDipn (_, n, _, _, _) -> Interp_costs.dipn n
+  | IDipn (_, n, _, _, _, _) -> Interp_costs.dipn n
   | IDropn (_, n, _, _) -> Interp_costs.dropn n
   | IChainId _ -> Interp_costs.chain_id
   | ICreate_contract _ -> Interp_costs.create_contract
@@ -463,15 +463,20 @@ let rec kundip :
     (a, s, e, z, c, u, d, w) stack_prefix_preservation_witness ->
     c ->
     u ->
+    (c, u) stack_ty option ->
     (d, w, b, t) continuation ->
     a * s * (e, z, b, t) continuation =
- fun w accu stack ks ->
-  match w with
-  | KPrefix (_loc, ty, w) ->
+ fun w accu stack sty_opt ks ->
+  match (w, sty_opt) with
+  | KPrefix w, None ->
+      let ks = KUndip (accu, None, ks) in
+      let accu, stack = stack in
+      kundip w accu stack None ks
+  | KPrefix w, Some (Item_t (ty, sty)) ->
       let ks = KUndip (accu, Some ty, ks) in
       let accu, stack = stack in
-      kundip w accu stack ks
-  | KRest -> (accu, stack, ks)
+      kundip w accu stack (Some sty) ks
+  | KRest, _ -> (accu, stack, ks)
 
 (* [apply ctxt gas ty v lam] specializes [lam] by fixing its first
    formal argument to [v]. The type of [v] is represented by [ty]. *)
@@ -808,7 +813,7 @@ let rec interp_stack_prefix_preserving_operation :
     (d * w) * result =
  fun f n accu stk ->
   match (n, stk) with
-  | KPrefix (_, _, n), rest ->
+  | KPrefix n, rest ->
       interp_stack_prefix_preserving_operation f n (fst rest) (snd rest)
       |> fun ((v, rest'), result) -> ((accu, (v, rest')), result)
   | KRest, v -> f accu v

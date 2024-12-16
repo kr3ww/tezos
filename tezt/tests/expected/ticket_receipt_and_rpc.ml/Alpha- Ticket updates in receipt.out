@@ -1,7 +1,7 @@
 
 ./octez-client --mode mockup --wait none transfer 0 from bootstrap2 to '[CONTRACT_HASH]' --burn-cap 2 --arg '(Pair "[CONTRACT_HASH]" "[CONTRACT_HASH]")'
 Node is bootstrapped.
-Estimated gas: 7897.809 units (will add 100 for safety)
+Estimated gas: 7892.501 units (will add 100 for safety)
 Estimated storage: 515 bytes added (will add 20 for safety)
 Operation successfully injected in the node.
 Operation hash is '[OPERATION_HASH]'
@@ -14,7 +14,7 @@ This sequence of operations was run:
     From: [PUBLIC_KEY_HASH]
     Fee to the baker: ꜩ0.001138
     Expected counter: 1
-    Gas limit: 7998
+    Gas limit: 7993
     Storage limit: 535 bytes
     Balance updates:
       [PUBLIC_KEY_HASH] ... -ꜩ0.001138
@@ -26,12 +26,12 @@ This sequence of operations was run:
       Parameter: (Pair "[CONTRACT_HASH]" "[CONTRACT_HASH]")
       This transaction was successfully applied
       Updated storage:
-        { Ticket 0x01c97ff8e547ecb335bdf832511361d68e928c6ec300 string "red" 1 ;
-          Ticket 0x01c97ff8e547ecb335bdf832511361d68e928c6ec300 string "green" 1 ;
-          Ticket 0x01c97ff8e547ecb335bdf832511361d68e928c6ec300 string "green" 1 }
+        { Ticket 0x01b3df1a3f01c51c566e6ed1427283e4e632e44fc300 string "red" 1 ;
+          Ticket 0x01b3df1a3f01c51c566e6ed1427283e4e632e44fc300 string "green" 1 ;
+          Ticket 0x01b3df1a3f01c51c566e6ed1427283e4e632e44fc300 string "green" 1 }
       Storage size: 549 bytes
       Paid storage size diff: 349 bytes
-      Consumed gas: 3191.920
+      Consumed gas: 3187.559
       Balance updates:
         [PUBLIC_KEY_HASH] ... -ꜩ0.08725
         storage fees ........................... +ꜩ0.08725
@@ -51,15 +51,15 @@ This sequence of operations was run:
           Amount: ꜩ0
           From: [CONTRACT_HASH]
           To: [CONTRACT_HASH]
-          Parameter: (Pair (Pair (Ticket 0x01c97ff8e547ecb335bdf832511361d68e928c6ec300 string "blue" 1)
-                                 (Ticket 0x01c97ff8e547ecb335bdf832511361d68e928c6ec300 string "blue" 1))
+          Parameter: (Pair (Pair (Ticket 0x01b3df1a3f01c51c566e6ed1427283e4e632e44fc300 string "blue" 1)
+                                 (Ticket 0x01b3df1a3f01c51c566e6ed1427283e4e632e44fc300 string "blue" 1))
                            0x0192ce5ac8f542c49e64c7b6c73c445515ddc20f9400)
           This transaction was successfully applied
           Updated storage:
-            (Some (Ticket 0x01c97ff8e547ecb335bdf832511361d68e928c6ec300 string "blue" 1))
+            (Some (Ticket 0x01b3df1a3f01c51c566e6ed1427283e4e632e44fc300 string "blue" 1))
           Storage size: 177 bytes
           Paid storage size diff: 116 bytes
-          Consumed gas: 2817.571
+          Consumed gas: 2816.495
           Balance updates:
             [PUBLIC_KEY_HASH] ... -ꜩ0.029
             storage fees ........................... +ꜩ0.029
@@ -73,13 +73,13 @@ This sequence of operations was run:
           Amount: ꜩ0
           From: [CONTRACT_HASH]
           To: [CONTRACT_HASH]
-          Parameter: (Ticket 0x01c97ff8e547ecb335bdf832511361d68e928c6ec300 string "blue" 1)
+          Parameter: (Ticket 0x01b3df1a3f01c51c566e6ed1427283e4e632e44fc300 string "blue" 1)
           This transaction was successfully applied
           Updated storage:
-            (Some (Ticket 0x01c97ff8e547ecb335bdf832511361d68e928c6ec300 string "blue" 1))
+            (Some (Ticket 0x01b3df1a3f01c51c566e6ed1427283e4e632e44fc300 string "blue" 1))
           Storage size: 96 bytes
           Paid storage size diff: 50 bytes
-          Consumed gas: 1889.489
+          Consumed gas: 1889.403
           Balance updates:
             [PUBLIC_KEY_HASH] ... -ꜩ0.0125
             storage fees ........................... +ꜩ0.0125
