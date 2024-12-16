@@ -226,12 +226,217 @@ end
 module Client = struct
   include Client
 
+  let next_name = ref 1
+
+  let fresh_name () =
+    let index = !next_name in
+    incr next_name ;
+    "client" ^ string_of_int index
+
+  let () = Test.declare_reset_function @@ fun () -> next_name := 1
+
+  let get_parameter_file ?additional_bootstrap_accounts
+      ?default_accounts_balance ?additional_revealed_bootstrap_accounts
+      ?parameter_file protocol =
+    if
+      Option.is_none additional_bootstrap_accounts
+      && Option.is_none additional_revealed_bootstrap_accounts
+    then return parameter_file
+    else
+      let additional_accounts acc ~revealed = function
+        | None -> acc
+        | Some accounts ->
+            List.fold_left
+              (fun acc x -> (x, default_accounts_balance, revealed) :: acc)
+              acc
+              accounts
+      in
+      let additional_unreveal_bootstrap_accounts =
+        additional_accounts [] ~revealed:false additional_bootstrap_accounts
+      in
+      let additional_bootstrap_accounts =
+        additional_accounts
+          additional_unreveal_bootstrap_accounts
+          ~revealed:true
+          additional_revealed_bootstrap_accounts
+      in
+      let* parameter_file =
+        Protocol.write_parameter_file
+          ~additional_bootstrap_accounts
+          ~base:
+            (Option.fold
+               ~none:(Either.right protocol)
+               ~some:Either.left
+               parameter_file)
+          []
+      in
+      return (Some parameter_file)
+
   module Agent = struct
+    let create_with_mode ?(path = Uses.path Constant.octez_client) ?admin_path
+        ?name ?color ?base_dir ?dal_node mode agent =
+      let* path = Agent.copy agent ~source:path in
+      let runner = Agent.runner agent in
+      create_with_mode
+        ?runner
+        ~path
+        ?admin_path
+        ?name
+        ?color
+        ?base_dir
+        ?dal_node
+        mode
+      |> Lwt.return
+
     let create ?(path = Uses.path Constant.octez_client) ?name ?node agent =
       let* path = Agent.copy agent ~source:path in
       let runner = Agent.runner agent in
       let endpoint = Option.map (fun x -> Node x) node in
       create ?runner ?name ~path ?endpoint () |> Lwt.return
+
+    let init_light ?path ?admin_path ?name ?color ?base_dir
+        ?(min_agreement = 0.66) ?(nodes_args = []) ?dal_node agent =
+      let filter_node_arg = function
+        | Node.Connections _ | Synchronisation_threshold _ -> None
+        | x -> Some x
+      in
+      let nodes_args =
+        List.filter_map filter_node_arg nodes_args
+        @ Node.[Connections 1; Synchronisation_threshold 0]
+      in
+      let* node1 = Node.Agent.init ~name:"node1" ~arguments:nodes_args agent
+      and* node2 = Node.Agent.init ~name:"node2" ~arguments:nodes_args agent in
+      let nodes = [node1; node2] in
+      let* client =
+        create_with_mode
+          ?path
+          ?admin_path
+          ?name
+          ?color
+          ?base_dir
+          ?dal_node
+          (Light (min_agreement, List.map (fun n -> Node n) nodes))
+          agent
+      in
+      let* () =
+        write_sources_file
+          ~min_agreement
+          ~uris:
+            (List.map
+               (fun node ->
+                 sf "http://%s:%d" (Node.rpc_host node) (Node.rpc_port node))
+               nodes)
+          client
+      in
+
+      let base_dir = Client.base_dir client in
+
+      let sources_file = base_dir // "sources.json" in
+
+      let json = JSON.parse_file sources_file in
+      Log.info "%s" @@ JSON.encode json ;
+      Log.info "Importing keys" ;
+      Account.write Constant.all_secret_keys ~base_dir ;
+      Log.info "Syncing peers" ;
+      let* () =
+        assert (nodes <> []) ;
+        (* endpoint_arg is the first element of the list by default so we sync it
+           with all other nodes. *)
+        Lwt_list.iter_s
+          (fun peer -> Admin.connect_address ~peer client)
+          (List.tl nodes)
+      in
+      return (client, node1, node2)
+
+    let init_with_node ?path ?admin_path ?name ?node_name ?color ?base_dir
+        ?(nodes_args = Node.[Connections 0; Synchronisation_threshold 0])
+        ?(keys = Constant.all_secret_keys) ?dal_node tag agent =
+      match tag with
+      | (`Client | `Proxy) as mode ->
+          let* node =
+            Node.Agent.init ?name:node_name ~arguments:nodes_args agent
+          in
+
+          let endpoint = Node node in
+          let mode =
+            match mode with
+            | `Client -> Client (Some endpoint, None)
+            | `Proxy -> Proxy endpoint
+          in
+          let* (client : Client.t) =
+            create_with_mode
+              ?path
+              ?admin_path
+              ?name
+              ?color
+              ?base_dir
+              ?dal_node
+              mode
+              agent
+          in
+
+          let base_dir = Client.base_dir client in
+
+          Account.write keys ~base_dir ;
+
+          return (node, client)
+      | `Light ->
+          let* client, node1, _ =
+            init_light
+              ?path
+              ?admin_path
+              ?name
+              ?color
+              ?base_dir
+              ?dal_node
+              ~nodes_args
+              agent
+          in
+          return (node1, client)
+
+    let init_with_protocol ?path ?admin_path ?name ?node_name ?color ?base_dir
+        ?nodes_args ?additional_bootstrap_account_count
+        ?additional_revealed_bootstrap_account_count ?default_accounts_balance
+        ?parameter_file ?timestamp ?keys ?dal_node tag ~protocol agent =
+      let* node, client =
+        init_with_node
+          ?path
+          ?admin_path
+          ?name
+          ?node_name
+          ?color
+          ?base_dir
+          ?nodes_args
+          ?keys
+          ?dal_node
+          tag
+          agent
+      in
+      let* additional_bootstrap_accounts =
+        match additional_bootstrap_account_count with
+        | None -> return None
+        | Some n ->
+            let* r = stresstest_gen_keys n client in
+            return (Some r)
+      in
+      let* additional_revealed_bootstrap_accounts =
+        match additional_revealed_bootstrap_account_count with
+        | None -> return None
+        | Some n ->
+            let* r = stresstest_gen_keys n client in
+            return (Some r)
+      in
+      let* parameter_file =
+        get_parameter_file
+          ?additional_bootstrap_accounts
+          ?default_accounts_balance
+          ?additional_revealed_bootstrap_accounts
+          ?parameter_file
+          (protocol, None)
+      in
+      let* () = activate_protocol ?parameter_file ~protocol ?timestamp client in
+      let* _ = Node.wait_for_level node 1 in
+      return (node, client)
   end
 end
 
