@@ -519,6 +519,7 @@ oc.build:static-x86_64-linux-binaries:
     - src/**/*
     - tezt/**/*
     - tzt_reference_test_suite/**/*
+    - websocket/**/*
     when: on_success
   needs:
   - job: oc.docker:ci:amd64
@@ -609,6 +610,7 @@ oc.build_x86_64-released:
     - src/**/*
     - tezt/**/*
     - tzt_reference_test_suite/**/*
+    - websocket/**/*
     when: on_success
   needs:
   - job: oc.docker:ci:amd64
@@ -710,6 +712,7 @@ oc.build_x86_64-exp-dev-extra:
     - src/**/*
     - tezt/**/*
     - tzt_reference_test_suite/**/*
+    - websocket/**/*
     when: on_success
   needs:
   - job: oc.docker:ci:amd64
@@ -959,6 +962,7 @@ oc.build_kernels:
     - src/**/*
     - tezt/**/*
     - tzt_reference_test_suite/**/*
+    - websocket/**/*
     when: on_success
   dependencies:
   - oc.docker:rust-toolchain:amd64
@@ -1039,6 +1043,7 @@ oc.build_dsn_node:
     - src/**/*
     - tezt/**/*
     - tzt_reference_test_suite/**/*
+    - websocket/**/*
     when: on_success
   dependencies:
   - oc.docker:rust-toolchain:amd64
@@ -1102,6 +1107,7 @@ oc.tezt:fetch-records:
     - src/**/*
     - tezt/**/*
     - tzt_reference_test_suite/**/*
+    - websocket/**/*
     when: on_success
   dependencies:
   - oc.docker:ci:amd64
@@ -1258,6 +1264,7 @@ select_tezts:
     - src/**/*
     - tezt/**/*
     - tzt_reference_test_suite/**/*
+    - websocket/**/*
     when: on_success
   dependencies:
   - oc.docker:ci:amd64
@@ -2486,6 +2493,7 @@ oc.integration:compiler-rejections:
     - src/**/*
     - tezt/**/*
     - tzt_reference_test_suite/**/*
+    - websocket/**/*
     when: on_success
   needs:
   - oc.docker:ci:amd64
@@ -2547,6 +2555,7 @@ oc.script:test-gen-genesis:
     - src/**/*
     - tezt/**/*
     - tzt_reference_test_suite/**/*
+    - websocket/**/*
     when: on_success
   needs:
   - job: oc.docker:ci:amd64
@@ -2667,6 +2676,7 @@ oc.script:test_octez_release_versions:
     - src/**/*
     - tezt/**/*
     - tzt_reference_test_suite/**/*
+    - websocket/**/*
     when: on_success
   needs:
   - oc.docker:ci:amd64
@@ -3269,6 +3279,7 @@ oc.unit:non-proto-x86_64:
     - src/**/*
     - tezt/**/*
     - tzt_reference_test_suite/**/*
+    - websocket/**/*
     when: on_success
   needs:
   - oc.docker:ci:amd64
@@ -3419,6 +3430,7 @@ oc.unit:other-x86_64:
     - src/**/*
     - tezt/**/*
     - tzt_reference_test_suite/**/*
+    - websocket/**/*
     when: on_success
   needs:
   - oc.docker:ci:amd64
@@ -3504,6 +3516,7 @@ oc.unit:proto-x86_64:
     - src/**/*
     - tezt/**/*
     - tzt_reference_test_suite/**/*
+    - websocket/**/*
     when: on_success
   needs:
   - oc.docker:ci:amd64
@@ -3589,6 +3602,7 @@ oc.unit:non-proto-arm64:
     - src/**/*
     - tezt/**/*
     - tzt_reference_test_suite/**/*
+    - websocket/**/*
     when: on_success
   needs:
   - oc.docker:ci:arm64
@@ -3663,6 +3677,7 @@ oc.unit:webassembly-x86_64:
     - src/**/*
     - tezt/**/*
     - tzt_reference_test_suite/**/*
+    - websocket/**/*
     when: on_success
   needs:
   - oc.docker:ci:amd64
@@ -3708,6 +3723,7 @@ oc.unit:protocol_compiles:
     - src/**/*
     - tezt/**/*
     - tzt_reference_test_suite/**/*
+    - websocket/**/*
     when: on_success
   needs:
   - oc.docker:ci:amd64
@@ -3941,6 +3957,7 @@ tezt:
     - src/**/*
     - tezt/**/*
     - tzt_reference_test_suite/**/*
+    - websocket/**/*
     when: on_success
   needs:
   - oc.docker:ci:amd64
@@ -4028,6 +4045,7 @@ tezt-memory-3k:
     - src/**/*
     - tezt/**/*
     - tzt_reference_test_suite/**/*
+    - websocket/**/*
     when: on_success
   needs:
   - oc.docker:ci:amd64
@@ -4115,6 +4133,7 @@ tezt-memory-4k:
     - src/**/*
     - tezt/**/*
     - tzt_reference_test_suite/**/*
+    - websocket/**/*
     when: on_success
   needs:
   - oc.docker:ci:amd64
@@ -4202,6 +4221,7 @@ tezt-time-sensitive:
     - src/**/*
     - tezt/**/*
     - tzt_reference_test_suite/**/*
+    - websocket/**/*
     when: on_success
   needs:
   - oc.docker:ci:amd64
@@ -4288,6 +4308,7 @@ tezt-slow:
     - src/**/*
     - tezt/**/*
     - tzt_reference_test_suite/**/*
+    - websocket/**/*
     when: manual
     allow_failure: true
   needs:
@@ -4372,6 +4393,7 @@ tezt-flaky:
     - src/**/*
     - tezt/**/*
     - tzt_reference_test_suite/**/*
+    - websocket/**/*
     when: manual
     allow_failure: true
   needs:
@@ -4460,6 +4482,7 @@ tezt:static-binaries:
     - src/**/*
     - tezt/**/*
     - tzt_reference_test_suite/**/*
+    - websocket/**/*
     when: on_success
   needs:
   - oc.docker:ci:amd64
@@ -4539,6 +4562,7 @@ oc.unified_coverage:
     - src/**/*
     - tezt/**/*
     - tzt_reference_test_suite/**/*
+    - websocket/**/*
     when: on_success
   dependencies:
   - oc.docker:ci:amd64

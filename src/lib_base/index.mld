@@ -61,3 +61,4 @@ It contains the following libraries:
 - {{!module-OpenTelemetry_client_cohttp_lwt}Opentelemetry_client_cohttp_lwt}
 - {{!module-Prometheus}Prometheus}
 - {{!module-Resto}Resto}
+- {{!module-Websocket_cohttp_lwt}Websocket_cohttp_lwt}

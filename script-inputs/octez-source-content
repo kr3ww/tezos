@@ -17,3 +17,4 @@ cohttp
 opentelemetry
 prometheus
 resto
+websocket

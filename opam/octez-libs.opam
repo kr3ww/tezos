@@ -28,10 +28,12 @@ depends: [
   "conduit-lwt" { >= "7.1.0" }
   "magic-mime" { >= "1.3.1" }
   "conduit-lwt-unix" { >= "7.1.0" }
+  "astring"
+  "base64" { >= "3.3.0" }
+  "mirage-crypto-rng" { >= "1.0.0" }
   "lwt_ppx"
   "mtime" { >= "2.0.0" }
   "opentelemetry"
-  "astring"
   "asetmap" { >= "0.8.1" }
   "re" { >= "1.10.0" }
   "cmdliner" { >= "1.1.0" }
@@ -110,6 +112,8 @@ conflicts: [
   "resto-directory"
   "resto-json"
   "result" { < "1.5" }
+  "websocket"
+  "websocket-lwt-unix"
 ]
 build: [
   ["rm" "-r" "vendors" "contrib"]
