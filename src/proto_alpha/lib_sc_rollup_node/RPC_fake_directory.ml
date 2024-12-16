@@ -36,8 +36,34 @@ let find_index predicate l =
   in
   aux 0 l
 
-(* TODO Make this function really read in rollp node context to retrieve boot sector *)
-let read_boot_sector _node_ctxt _index = "boot_sector"
+let map_index = function 0 -> "left" | 1 -> "right" | _ -> assert false
+
+let read_boot_sector node_ctxt left_or_right =
+  let open Lwt_result_syntax in
+  let* block =
+    Node_context.find_l2_block_by_level node_ctxt node_ctxt.genesis_info.level
+  in
+  match block with
+  | None -> assert false
+  | Some Sc_rollup_block.{header; _} -> (
+      let* ctxt = Node_context.checkout_context node_ctxt header.block_hash in
+      let*! state = Context.PVMState.find ctxt in
+      match state with
+      | None -> failwith "No state"
+      | Some state -> (
+          let (module PVM) = Pvm.of_kind node_ctxt.Node_context.kind in
+          let*! boot_sector =
+            PVM.State.lookup
+              (PVM.Ctxt_wrapper.of_node_pvmstate state)
+              ["boot_sector_" ^ left_or_right]
+          in
+          match boot_sector with
+          | None -> failwith "No boot sector"
+          | Some boot_sector ->
+              return
+                (Option.value
+                   ~default:""
+                   (Hex.to_string (Hex.of_bytes boot_sector)))))
 
 let kind_of_index node_ctxt _i =
   let open Node_context in
@@ -137,17 +163,19 @@ let apply_f_for_sub_rollup service f (node_ctxt, chain, block) rollup () () =
       node_ctxt.Node_context.config.sub_rollups
   with
   | None -> proxy_service1 service (node_ctxt, chain, block) rollup () ()
-  | Some index ->
+  | Some index -> (
       let* result = f (node_ctxt, chain, block, rollup) index in
-      Tezos_rpc.Answer.return result
+      match result with
+      | Error err -> Tezos_rpc.Answer.fail err
+      | Ok result -> Tezos_rpc.Answer.return result)
 
 let generate_genesis_info (node_ctxt, _, _, _) index =
-  let open Lwt_syntax in
+  let open Lwt_result_syntax in
   let open Protocol.Alpha_context in
   let open Node_context in
-  let boot_sector = read_boot_sector node_ctxt index in
+  let* boot_sector = read_boot_sector node_ctxt (map_index index) in
   let kind = kind_of_index node_ctxt index in
-  let* genesis_hash = Sc_rollup.genesis_state_hash_of kind ~boot_sector in
+  let*! genesis_hash = Sc_rollup.genesis_state_hash_of kind ~boot_sector in
   let genesis_level = Raw_level.of_int32_exn node_ctxt.genesis_info.level in
   let genesis_commitment =
     Sc_rollup.Commitment.genesis_commitment
@@ -162,7 +190,7 @@ let generate_genesis_info (node_ctxt, _, _, _) index =
       {level = genesis_level; commitment_hash = genesis_commitment_hash}
 
 let fake_last_cemented prefix index =
-  let open Lwt_syntax in
+  let open Lwt_result_syntax in
   let open Protocol.Alpha_context.Sc_rollup.Commitment in
   let* genesis_info = generate_genesis_info prefix index in
   return (genesis_info.commitment_hash, genesis_info.level)
@@ -185,7 +213,7 @@ let () =
   Fake_directory.gen_register1
     kind
     (apply_f_for_sub_rollup kind (fun (node_ctxt, _, _, _) index ->
-         Lwt.return (kind_of_index node_ctxt index))) ;
+         Lwt_result.return (kind_of_index node_ctxt index))) ;
   Fake_directory.gen_register1
     last_whitelist_update
     (proxy_service1 last_whitelist_update) ;
