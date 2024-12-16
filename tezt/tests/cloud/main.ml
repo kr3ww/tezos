@@ -10,4 +10,5 @@ let () =
   Tezt_cloud.register ~tags:[Tag.cloud] ;
   Basic.register () ;
   Dal.register () ;
+  Performance.register () ;
   Test.run ()
