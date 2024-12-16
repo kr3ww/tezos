@@ -16,9 +16,7 @@ use crate::storage::{read_sequencer_pool_address, read_tracer_input};
 use crate::tick_model::constants::MAXIMUM_GAS_LIMIT;
 use crate::{error::Error, error::StorageError, storage};
 
-use crate::{
-    current_timestamp, parsable, parsing, retrieve_chain_id, tick_model, CONFIG,
-};
+use crate::{current_timestamp, parsable, parsing, tick_model, CONFIG};
 
 use evm_execution::account_storage::account_path;
 use evm_execution::trace::TracerInput;
@@ -368,20 +366,20 @@ impl Evaluation {
     pub fn run<Host: Runtime<true>>(
         &self,
         host: &mut Host,
+        chain_id: U256,
         tracer_input: Option<TracerInput>,
         enable_fa_withdrawals: bool,
     ) -> Result<SimulationResult<CallResult, String>, Error> {
-        let chain_id = retrieve_chain_id(host)?;
         let coinbase = read_sequencer_pool_address(host).unwrap_or_default();
         let mut host = RelativeRuntime {
-            root: block::world_state(&chain_id).unwrap(),
+            root: block::world_state(&chain_id)?,
             host,
         };
+        let mut evm_account_storage = account_storage::init_account_storage()
+            .map_err(|_| Error::Storage(StorageError::AccountInitialisation))?;
         let minimum_base_fee_per_gas =
             crate::retrieve_minimum_base_fee_per_gas(&mut host)?;
         let da_fee = crate::retrieve_da_fee(&mut host)?;
-        let mut evm_account_storage = account_storage::init_account_storage()
-            .map_err(|_| Error::Storage(StorageError::AccountInitialisation))?;
 
         // If the simulation is performed with the zero address and has a non
         // null value, the simulation will fail with out of funds.
@@ -639,8 +637,10 @@ pub fn start_simulation_mode<Host: Runtime<true>>(
     let simulation = parse_inbox(host)?;
     match simulation {
         Message::Evaluation(simulation) => {
+            let chain_id = 1.into();
             let tracer_input = read_tracer_input(host)?;
-            let outcome = simulation.run(host, tracer_input, enable_fa_withdrawals)?;
+            let outcome =
+                simulation.run(host, chain_id, tracer_input, enable_fa_withdrawals)?;
             storage::store_simulation_result(host, outcome)
         }
     }
@@ -651,10 +651,9 @@ mod tests {
 
     use primitive_types::H256;
     use tezos_ethereum::{block::BlockConstants, tx_signature::TxSignature};
-    use tezos_evm_runtime::{runtime::MockKernelHost, safe_storage::SafeStorage};
+    use tezos_evm_runtime::runtime::MockKernelHost;
 
-    use crate::{current_timestamp, retrieve_block_fees};
-    use tezos_smart_rollup_host::path::RefPath;
+    use crate::{current_timestamp, retrieve_block_fees, retrieve_chain_id};
 
     use super::*;
 
@@ -728,10 +727,7 @@ mod tests {
 
     const DUMMY_ALLOCATED_TICKS: u64 = 1_000_000_000;
 
-    const WORLD_STATE_PATH: RefPath<true> =
-        RefPath::assert_from(b"/evm/world_state/1337");
-
-    fn create_contract<Host>(host: &mut SafeStorage<&mut Host>) -> H160
+    fn create_contract<Host>(host: &mut RelativeRuntime<&mut Host>) -> H160
     where
         Host: Runtime<true>,
     {
@@ -793,12 +789,12 @@ mod tests {
     fn simulation_result() {
         // setup
         let mut host = MockKernelHost::default();
-        let mut host = SafeStorage {
+        let chain_id = 1.into();
+        let mut host = RelativeRuntime {
             host: &mut host,
-            root: WORLD_STATE_PATH.into(),
+            root: block::world_state(&chain_id).unwrap(),
         };
         let new_address = create_contract(&mut host);
-        host.promote().unwrap();
 
         // run evaluation num
         let evaluation = Evaluation {
@@ -811,7 +807,7 @@ mod tests {
             with_da_fees: false,
             timestamp: None,
         };
-        let outcome = evaluation.run(host.host, None, false);
+        let outcome = evaluation.run(host.host, chain_id, None, false);
 
         assert!(outcome.is_ok(), "evaluation should have succeeded");
         let outcome = outcome.unwrap();
@@ -837,7 +833,7 @@ mod tests {
             with_da_fees: false,
             timestamp: None,
         };
-        let outcome = evaluation.run(host.host, None, false);
+        let outcome = evaluation.run(host.host, chain_id, None, false);
 
         assert!(outcome.is_ok(), "simulation should have succeeded");
         let outcome = outcome.unwrap();
@@ -856,12 +852,12 @@ mod tests {
     fn evaluation_result_no_gas() {
         // setup
         let mut host = MockKernelHost::default();
-        let mut host = SafeStorage {
+        let chain_id = 1.into();
+        let mut host = RelativeRuntime {
             host: &mut host,
-            root: WORLD_STATE_PATH.into(),
+            root: block::world_state(&chain_id).unwrap(),
         };
         let new_address = create_contract(&mut host);
-        host.promote().unwrap();
 
         // run evaluation num
         let evaluation = Evaluation {
@@ -874,7 +870,7 @@ mod tests {
             with_da_fees: false,
             timestamp: None,
         };
-        let outcome = evaluation.run(host.host, None, false);
+        let outcome = evaluation.run(host.host, chain_id, None, false);
 
         assert!(outcome.is_ok(), "evaluation should have succeeded");
         let outcome = outcome.unwrap();
@@ -929,9 +925,10 @@ mod tests {
     fn parse_simulation2() {
         // setup
         let mut host = MockKernelHost::default();
-        let mut host = SafeStorage {
+        let chain_id = 1.into();
+        let mut host = RelativeRuntime {
             host: &mut host,
-            root: WORLD_STATE_PATH.into(),
+            root: block::world_state(&chain_id).unwrap(),
         };
         let new_address = create_contract(&mut host);
 

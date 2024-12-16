@@ -24,7 +24,7 @@ use sha3::{Digest, Keccak256};
 use tezos_ethereum::rlp_helpers;
 use tezos_ethereum::tx_common::EthereumTransactionCommon;
 use tezos_evm_logging::{log, Level::*, Verbosity};
-use tezos_evm_runtime::{runtime::Runtime, safe_storage::SafeStorage};
+use tezos_evm_runtime::{relative_runtime::RelativeRuntime, runtime::Runtime};
 use tezos_smart_rollup::types::Timestamp;
 use tezos_smart_rollup_core::MAX_INPUT_MESSAGE_SIZE;
 use tezos_smart_rollup_host::path::*;
@@ -313,7 +313,7 @@ fn parse_and_validate_blueprint<Host: Runtime<true>>(
             for (chain_id, blueprint_with_hashes) in
                 chain_ids.iter().zip(chain_blueprints)
             {
-                let mut host = SafeStorage {
+                let mut host = RelativeRuntime {
                     root: world_state(chain_id)?,
                     host: &mut *host,
                 };

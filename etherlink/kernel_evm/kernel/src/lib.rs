@@ -20,9 +20,9 @@ use migration::MigrationStatus;
 use primitive_types::U256;
 use reveal_storage::{is_revealed_storage, reveal_storage};
 use storage::{
-    read_chain_id, read_da_fee, read_kernel_version, read_last_info_per_level_timestamp,
+    read_da_fee, read_kernel_version, read_last_info_per_level_timestamp,
     read_last_info_per_level_timestamp_stats, read_minimum_base_fee_per_gas,
-    read_tracer_input, store_chain_id, store_da_fee, store_kernel_version,
+    read_tracer_input, store_da_fee, store_kernel_version,
     store_minimum_base_fee_per_gas, store_storage_version, STORAGE_VERSION,
     STORAGE_VERSION_PATH,
 };
@@ -164,12 +164,13 @@ fn init_storage_versioning(host: &mut impl Runtime<true>) -> Result<(), Error> {
     }
 }
 
+#[cfg(test)]
 fn retrieve_chain_id(host: &mut impl Runtime<true>) -> Result<U256, Error> {
-    match read_chain_id(host) {
+    match storage::read_chain_id(host) {
         Ok(chain_id) => Ok(chain_id),
         Err(_) => {
             let chain_id = U256::from(CHAIN_ID);
-            store_chain_id(host, chain_id)?;
+            storage::store_chain_id(host, chain_id)?;
             Ok(chain_id)
         }
     }
