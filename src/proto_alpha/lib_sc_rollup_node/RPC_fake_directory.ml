@@ -104,7 +104,44 @@ let whitelist = RPC.Sc_rollup.S.whitelist
 
 let block_prefix = Block.path
 
-module Fake_directory = Make_directory (struct
+module Help_services = struct
+  open Environment
+
+  type prefix = unit
+
+  let prefix : (unit, prefix) RPC_path.t = RPC_path.open_root
+
+  let get_boot_sector =
+    Tezos_rpc.Service.get_service
+      ~query:Tezos_rpc.Query.empty
+      ~output:Data_encoding.(string Plain)
+      RPC_path.(
+        prefix / "boot_sector"
+        /: Protocol.Alpha_context.Sc_rollup.Address.rpc_arg)
+end
+
+module Help_directory = Make_directory (struct
+  include Help_services
+
+  type context = Node_context.rw
+
+  type subcontext = context
+
+  let context_of_prefix node_context () = Lwt_result.return node_context
+end)
+
+let () =
+  Help_directory.register1 Help_services.get_boot_sector
+  @@ fun node_context rollup () () ->
+  match
+    find_index
+      (Protocol.Alpha_context.Sc_rollup.Address.equal rollup)
+      node_context.config.sub_rollups
+  with
+  | None -> failwith "Not a sub rollup"
+  | Some index -> read_boot_sector node_context (map_index index)
+
+module Fake_block_directory = Make_directory (struct
   type prefix = Block_services.prefix
 
   let prefix = block_prefix
@@ -196,30 +233,35 @@ let fake_last_cemented prefix index =
   return (genesis_info.commitment_hash, genesis_info.level)
 
 let () =
-  Fake_directory.gen_register0 constants (proxy_service0 constants) ;
-  Fake_directory.gen_register1
+  Fake_block_directory.gen_register0 constants (proxy_service0 constants) ;
+  Fake_block_directory.gen_register1
     genesis_info
     (apply_f_for_sub_rollup genesis_info generate_genesis_info) ;
-  Fake_directory.gen_register0
+  Fake_block_directory.gen_register0
     sc_rollups_inbox
     (proxy_service0 sc_rollups_inbox) ;
-  Fake_directory.gen_register1 counter (proxy_service1 counter) ;
-  Fake_directory.gen_register1 manager_key (proxy_service1 manager_key) ;
-  Fake_directory.gen_register1
+  Fake_block_directory.gen_register1 counter (proxy_service1 counter) ;
+  Fake_block_directory.gen_register1 manager_key (proxy_service1 manager_key) ;
+  Fake_block_directory.gen_register1
     last_cemented_commitment_hash_with_level
     (apply_f_for_sub_rollup
        last_cemented_commitment_hash_with_level
        fake_last_cemented) ;
-  Fake_directory.gen_register1
+  Fake_block_directory.gen_register1
     kind
     (apply_f_for_sub_rollup kind (fun (node_ctxt, _, _, _) index ->
          Lwt_result.return (kind_of_index node_ctxt index))) ;
-  Fake_directory.gen_register1
+  Fake_block_directory.gen_register1
     last_whitelist_update
     (proxy_service1 last_whitelist_update) ;
-  Fake_directory.gen_register1 whitelist (proxy_service1 whitelist) ;
-  Fake_directory.gen_register0
+  Fake_block_directory.gen_register1 whitelist (proxy_service1 whitelist) ;
+  Fake_block_directory.gen_register0
     simulate_operation
     (proxy_service0 simulate_operation)
 
-let directory node_context = Fake_directory.build_directory node_context
+let directory node_context =
+  let open Tezos_rpc in
+  List.fold_left
+    (fun dir f -> Directory.merge dir (f node_context))
+    Directory.empty
+    [Fake_block_directory.build_directory; Help_directory.build_directory]

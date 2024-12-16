@@ -203,12 +203,25 @@ let get_boot_sector block_hash (node_ctxt : _ Node_context.t) =
   let open Alpha_context in
   let open Lwt_result_syntax in
   let exception Found_boot_sector of string in
-  let* block = fetch_tezos_block node_ctxt.l1_ctxt block_hash in
   let missing_boot_sector () =
     failwith "Boot sector not found in Tezos block %a" Block_hash.pp block_hash
   in
   Lwt.catch
     (fun () ->
+      let*! boot_sector =
+        Tezos_rpc.Context.make_call1
+          RPC_fake_directory.Help_services.get_boot_sector
+          node_ctxt.cctxt
+          node_ctxt.config.sc_rollup_address
+          ()
+          ()
+      in
+      let () =
+        match boot_sector with
+        | Error _ -> ()
+        | Ok boot_sector -> raise (Found_boot_sector boot_sector)
+      in
+      let* block = fetch_tezos_block node_ctxt.l1_ctxt block_hash in
       let apply (type kind) accu ~source:_ (operation : kind manager_operation)
           (result : kind Apply_results.successful_manager_operation_result) =
         match (operation, result) with
