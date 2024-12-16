@@ -1388,10 +1388,14 @@ let generate_starter_ops ~sources ~amount ~batch_size =
   let txs_batch_l = split batch_size [] txs_ops in
   (txs_batch_l, reveal_ops)
 
-(* Returns a list of list of batch. A list of batch consists of N
-   batches, depending on the number of [starter_sources]. The top
-   level list can be seen a block partition, so that the 1M
-   restriction is ensured. *)
+(* Returns a list of list of batch of transactions and the associated list of
+   list of list of reveals.
+   A list of batch consists of N batches, depending on the number of
+   [starter_sources]. The top level list can be seen as a block partition, so
+   that the 1opm restriction is ensured.
+   Reveals cannot be in batched, since these operations does share the same
+   manager.
+*)
 let generate_account_funding_batches (starter_sources : source_with_uri list)
     (empty_accounts : source_with_uri list) ~batch_size ~amount =
   let open Lwt_result_syntax in
@@ -1409,10 +1413,10 @@ let generate_account_funding_batches (starter_sources : source_with_uri list)
   let to_batch candidates emiters =
     (* For each [emiters], it generates [batch_size] transactions from
        it, and to [batch_size] candidates.*)
-    let rec aux acc (candidates : source_with_uri list)
+    let rec aux tx_acc rv_acc (candidates : source_with_uri list)
         (emiters : source_with_uri list) =
       match emiters with
-      | [] -> return acc
+      | [] -> return (tx_acc, rv_acc)
       | source :: next_sources ->
           let current, next_candidates =
             List.rev_split_n batch_size candidates
@@ -1427,23 +1431,32 @@ let generate_account_funding_batches (starter_sources : source_with_uri list)
               ~gas_limit
               ~storage_limit
           in
+          let rvs =
+            generate_reveals ~sources:current ~fee ~gas_limit ~storage_limit
+          in
           let batch = Annotated_manager_operation.manager_of_list txs in
           (*Avoid the generation of empty batches*)
-          if next_candidates = [] then return ((source, batch) :: acc)
-          else aux ((source, batch) :: acc) next_candidates next_sources
+          if next_candidates = [] then
+            return ((source, batch) :: tx_acc, rvs :: rv_acc)
+          else
+            aux
+              ((source, batch) :: tx_acc)
+              (rvs :: rv_acc)
+              next_candidates
+              next_sources
     in
-    aux [] candidates emiters
+    aux [] [] candidates emiters
   in
-  let rec aux acc = function
-    | [] -> return acc
+  let rec aux tx_acc rv_acc = function
+    | [] -> return (tx_acc, rv_acc)
     | empty_accounts ->
         let candidates, rest =
           List.rev_split_n (batch_size * nb_sources) empty_accounts
         in
-        let* batch = to_batch candidates starter_sources in
-        aux (batch :: acc) rest
+        let* tx_batch, rv_batch = to_batch candidates starter_sources in
+        aux (tx_batch :: tx_acc) (rv_batch :: rv_acc) rest
   in
-  let* res = aux [] empty_accounts in
+  let* res = aux [] [] empty_accounts in
   return res
 
 (* Loads a wallet by reading directly the files to speed up things. *)
@@ -1540,6 +1553,14 @@ let initial_amount_arg =
                cctxt#error "Cannot convert to Tez.t:%s" (Printexc.to_string e))
          | Some _ -> cctxt#error "Integer must be positive."
          | None -> cctxt#error "Cannot read integer"))
+
+let reveal_all_arg =
+  Tezos_clic.switch
+    ~long:"reveal-all"
+    ~doc:
+      "Reveal all accounts. By default only the accounts used as source of \
+       funding transactions are revealed."
+    ()
 
 (* Monitors the node's head to inject transaction batches. *)
 let inject_batched_txs cctxt (source_pkh, source_pk, source_sk)
@@ -1653,6 +1674,74 @@ let inject_batched_reveals cctxt
   let* _ = aux heads_stream starter_reveals in
   return_unit
 
+(* Monitors the node's head to inject reveal batches. *)
+let inject_reaming_reveals cctxt
+    ~(reveal_batches :
+       (source_with_uri * Annotated_manager_operation.packed) list list list)
+    ~fee ~gas_limit ~storage_limit ~fee_parameter _batches_per_block =
+  let open Lwt_result_syntax in
+  let chain = cctxt#chain in
+  let* heads_stream, stop = Shell_services.Monitor.heads cctxt chain in
+  let rec aux stream
+      (sources_ops :
+        (source_with_uri * Annotated_manager_operation.packed) list list list) =
+    let*! v = Lwt_stream.get stream in
+    match v with
+    | Some (_block_hash, _) -> (
+        match sources_ops with
+        | [] ->
+            stop () ;
+            return []
+        | now :: next ->
+            let* () =
+              List.iter_ep
+                (fun batch ->
+                  let* () =
+                    List.iter_ep
+                      (fun (source, op) ->
+                        let (Annotated_manager_operation.Manager_list contents)
+                            =
+                          Annotated_manager_operation.manager_of_list [op]
+                        in
+                        (* TODO inject several operations with one RPC
+                           Shell_services.Injection.private_operations
+                           RPC /private/injection/operations
+                           https://gitlab.com/tezos/tezos/-/merge_requests/4985
+                        *)
+                        let* _ =
+                          Injection.inject_manager_operation
+                            cctxt
+                            ~chain:cctxt#chain
+                            ~block:cctxt#block
+                            ?confirmations:cctxt#confirmations
+                            ~dry_run:false
+                            ~verbose_signing:false
+                            ~simulation:false
+                            ~force:false
+                            ~source:source.pkh
+                            ~fee:(Limit.of_option fee)
+                            ~gas_limit:(Limit.of_option gas_limit)
+                            ~storage_limit:(Limit.of_option storage_limit)
+                            ~src_pk:source.pk
+                            ~src_sk:source.sk_uri
+                            ~replace_by_fees:false
+                            ~fee_parameter
+                            contents
+                        in
+                        return_unit)
+                      batch
+                  in
+                  return_unit)
+                now
+            in
+            aux stream next)
+    | None ->
+        let*! () = Lwt_unix.sleep 0.5 in
+        aux stream sources_ops
+  in
+  let* _ = aux heads_stream reveal_batches in
+  return_unit
+
 (* Monitors the node's head to inject transaction batches. *)
 let inject_funding_batches cctxt
     ~(funding_batches :
@@ -1730,8 +1819,9 @@ let inject_funding_batches cctxt
    - batch_size: number of operations into a single batch,
    - batches_per_block: number of batches/operations per block,
    - initial_amount: number of token distributed to each accounts.
-   It also allows to define additional parameters, such as fee, gas
-   and storage limit.
+   - reveal_all: true to reveal all the accounts.
+     It also allows to define additional parameters, such as fee, gas
+     and storage limit.
 *)
 let fund_accounts_from_source : Protocol_client_context.full Tezos_clic.command
     =
@@ -1739,10 +1829,11 @@ let fund_accounts_from_source : Protocol_client_context.full Tezos_clic.command
   command
     ~group
     ~desc:"Funds all the given accounts"
-    (args7
+    (args8
        batch_size_arg
        batches_per_block_arg
        initial_amount_arg
+       reveal_all_arg
        Client_proto_args.default_fee_arg
        Client_proto_args.default_gas_limit_arg
        Client_proto_args.default_storage_limit_arg
@@ -1752,6 +1843,7 @@ let fund_accounts_from_source : Protocol_client_context.full Tezos_clic.command
     (fun ( batch_size,
            batches_per_block,
            initial_amount,
+           reveal_all,
            fee,
            gas_limit,
            storage_limit,
@@ -1895,7 +1987,7 @@ let fund_accounts_from_source : Protocol_client_context.full Tezos_clic.command
       let*! () =
         log Notice (fun () -> cctxt#message "Generating funding batches@.")
       in
-      let* funding_batches =
+      let* funding_batches, reveal_batches =
         generate_account_funding_batches
           starter_sources
           empty_accounts
@@ -1914,6 +2006,24 @@ let fund_accounts_from_source : Protocol_client_context.full Tezos_clic.command
           ~storage_limit
           ~fee_parameter
           batches_per_block
+      in
+      let* () =
+        if reveal_all then
+          let*! () =
+            log Notice (fun () ->
+                cctxt#message
+                  "Injecting reveal operation for all funded accounts not \
+                   already revealed@.")
+          in
+          inject_reaming_reveals
+            cctxt
+            ~reveal_batches
+            ~fee
+            ~gas_limit
+            ~storage_limit
+            ~fee_parameter
+            batches_per_block
+        else return_unit
       in
       let*! () = log Notice (fun () -> cctxt#message "Done.@.") in
       return_unit)
