@@ -32,7 +32,7 @@ val kernel_upgrade : path
 
 val sequencer_upgrade : path
 
-val delayed_inbox : path
+val delayed_inbox : l2_chain_id:L2_chain_id.t -> path
 
 val sequencer_pool_address : path
 

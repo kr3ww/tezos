@@ -1066,8 +1066,8 @@ module State = struct
     let l2_chain_id =
       (* FIXME *)
       L2_chain_id.from_int 1
+      (* Prepare a blueprint payload signed by the sequencer to execute locally. *)
     in
-    (* Prepare a blueprint payload signed by the sequencer to execute locally. *)
     let* parent_hash =
       Evm_state.current_block_hash ~l2_chain_id ctxt.session.evm_state
     in
@@ -1329,14 +1329,7 @@ module State = struct
     in
     let* index = irmin_load ?snapshot_url ~data_dir configuration in
     let* store, context, next_blueprint_number, l2_chain_heads, init_status =
-      load
-        ~l2_chains:
-          (List.map
-             (fun (l2_chain : Configuration.l2_chain) -> l2_chain.id)
-             configuration.l2_chains)
-        ~data_dir
-        ~store_perm
-        index
+      load ~l2_chains ~data_dir ~store_perm index
     in
     Evm_store.use store @@ fun conn ->
     let* () =
@@ -1983,18 +1976,13 @@ let init_context_from_rollup_node ~data_dir ~rollup_node_data_dir =
   let*! evm_state = Irmin_context.PVMState.get evm_node_context in
   return (evm_node_context, evm_state, final_l2_block.header.level)
 
-let init_store_from_rollup_node ~data_dir ~evm_state ~irmin_context ~l2_chains:_
-    =
+let init_store_from_rollup_node ~data_dir ~evm_state ~irmin_context ~l2_chains =
   let open Lwt_result_syntax in
   (* Tell the kernel that it is executed by an EVM node *)
   let*! evm_state = Evm_state.flag_local_exec evm_state in
   (* We remove the delayed inbox from the EVM state. Its contents will be
      retrieved by the sequencer by inspecting the evm events. *)
-  let l2_chains =
-    (* FIXME *)
-    []
-  in
-  let*! evm_state = Evm_state.clear_delayed_inbox ~l2_chains evm_state in
+  let*! evm_state = Evm_state.clear_delayed_inbox evm_state ~l2_chains in
 
   (* For changes made to [evm_state] to take effect, we commit the result *)
   let*! evm_node_context = Irmin_context.PVMState.set irmin_context evm_state in

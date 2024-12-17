@@ -328,8 +328,15 @@ let delete ~kind evm_state path =
   let* durable = Tezos_scoru_wasm.Durable.delete ~kind pvm_state.durable key in
   Wasm_debugger.encode {pvm_state with durable} evm_state
 
-let clear_delayed_inbox ~l2_chains:_ evm_state =
-  delete ~kind:Directory evm_state Durable_storage_path.delayed_inbox
+let clear_delayed_inbox ~l2_chains evm_state =
+  List.fold_left_s
+    (fun evm_state l2_chain_id ->
+      delete
+        ~kind:Directory
+        evm_state
+        (Durable_storage_path.delayed_inbox ~l2_chain_id))
+    evm_state
+    l2_chains
 
 let wasm_pvm_version state = Wasm_debugger.get_wasm_version state
 

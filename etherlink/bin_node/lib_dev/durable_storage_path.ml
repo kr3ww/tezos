@@ -44,7 +44,8 @@ let kernel_upgrade = EVM.make "/kernel_upgrade"
 
 let sequencer_upgrade = EVM.make "/sequencer_upgrade"
 
-let delayed_inbox = EVM.make "/delayed-inbox"
+let delayed_inbox ~l2_chain_id =
+  EVM.make "/delayed-inbox/" ^ L2_chain_id.to_string l2_chain_id
 
 let sequencer_pool_address = EVM.make "/sequencer_pool_address"
 
