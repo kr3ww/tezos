@@ -35,6 +35,7 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
   in
   let* status, _smart_rollup_address =
     Evm_context.start
+      ~configuration
       ?kernel_path:kernel
       ~data_dir
       ~preimages:configuration.kernel_execution.preimages
