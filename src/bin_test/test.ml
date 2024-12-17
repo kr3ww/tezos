@@ -141,7 +141,7 @@ let () =
         table
         "main_worker"
         ()
-        (module Lwt_handlers.MAKE (Lwt_worker))
+        (module Handlers.MAKE (Lwt_worker))
     in
 
     Eio.traceln "Lwt Worker running with lwt handlers@." ;
