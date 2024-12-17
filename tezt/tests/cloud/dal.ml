@@ -1079,37 +1079,6 @@ let init_public_network cloud (configuration : configuration)
       bootstrap.client
   in
   let () = toplog "Funding the producer accounts" in
-  let fundraiser_key =
-    match configuration.fundraiser with
-    | None ->
-        Test.fail
-          "No fundraiser key was specified. Please use either `--fundraiser` \
-           or the variable environment `TEZT_CLOUD_FUNDRAISER` to specified an \
-           unencrypted secret key of an account having funds to run the \
-           scenario"
-    | Some key -> key
-  in
-  let* () =
-    Client.import_secret_key
-      bootstrap.client
-      (Unencrypted fundraiser_key)
-      ~alias:"fundraiser"
-  in
-  let () = toplog "Revealing the fundraiser public key" in
-  let* () =
-    let*? process = Client.reveal ~src:"fundraiser" bootstrap.client in
-    let* _ = Process.wait process in
-    Lwt.return_unit
-  in
-  let* fundraiser = Client.show_address ~alias:"fundraiser" bootstrap.client in
-  let () = toplog "Fetching fundraiser's counter" in
-  let* counter =
-    Operation.get_next_counter ~source:fundraiser bootstrap.client
-  in
-  let () = toplog "Fetching fundraiser's balance" in
-  let* _balance =
-    Client.get_balance_for ~account:"fundraiser" bootstrap.client
-  in
   let* etherlink_rollup_operator_key =
     if etherlink_configuration <> None then
       let () = toplog "Generating a key pair for Etherlink operator" in
@@ -1119,35 +1088,80 @@ let init_public_network cloud (configuration : configuration)
         bootstrap.client
     else Lwt.return_nil
   in
-  let accounts_to_fund =
-    List.map (fun producer -> (producer, 10 * 1_000_000)) producer_accounts
-    @ List.map
-        (fun operator -> (operator, 11_000 * 1_000_000))
-        etherlink_rollup_operator_key
+  let* () =
+    match configuration.network with
+    | `Mainnet -> Lwt.return_unit
+    | _ ->
+        let fundraiser_key =
+          match configuration.fundraiser with
+          | None ->
+              Test.fail
+                "No fundraiser key was specified. Please use either \
+                 `--fundraiser` or the variable environment \
+                 `TEZT_CLOUD_FUNDRAISER` to specified an unencrypted secret \
+                 key of an account having funds to run the scenario"
+          | Some key -> key
+        in
+
+        let* () =
+          Client.import_secret_key
+            bootstrap.client
+            (Unencrypted fundraiser_key)
+            ~alias:"fundraiser"
+        in
+        let () = toplog "Revealing the fundraiser public key" in
+        let* () =
+          let*? process = Client.reveal ~src:"fundraiser" bootstrap.client in
+          let* _ = Process.wait process in
+          Lwt.return_unit
+        in
+        let* fundraiser =
+          Client.show_address ~alias:"fundraiser" bootstrap.client
+        in
+        let () = toplog "Fetching fundraiser's counter" in
+        let* counter =
+          Operation.get_next_counter ~source:fundraiser bootstrap.client
+        in
+        let () = toplog "Fetching fundraiser's balance" in
+        let* _balance =
+          Client.get_balance_for ~account:"fundraiser" bootstrap.client
+        in
+        let accounts_to_fund =
+          List.map
+            (fun producer -> (producer, 10 * 1_000_000))
+            producer_accounts
+          @ List.map
+              (fun operator -> (operator, 11_000 * 1_000_000))
+              etherlink_rollup_operator_key
+        in
+        let* () =
+          if List.length accounts_to_fund > 0 then
+            let () = toplog "Injecting the batch" in
+            let* _op_hash =
+              accounts_to_fund
+              |> List.map (fun (dest, amount) ->
+                     Operation.Manager.transfer ~amount ~dest ())
+              |> Operation.Manager.make_batch ~source:fundraiser ~counter
+              |> Fun.flip
+                   (Operation.Manager.inject ~dont_wait:true)
+                   bootstrap.client
+            in
+            (* Wait a bit. *)
+            let () = toplog "Waiting 10 seconds" in
+            let* () = Lwt_unix.sleep 10. in
+            let () = toplog "Waiting 10 seconds: done" in
+            Lwt.return_unit
+          else
+            let () =
+              toplog
+                "Skipping batch injection because there is no account to fund"
+            in
+            Lwt.return_unit
+        in
+        Lwt.return_unit
   in
   let etherlink_rollup_operator_key =
     match etherlink_rollup_operator_key with key :: _ -> Some key | [] -> None
-  in
-  let* () =
-    if List.length accounts_to_fund > 0 then
-      let () = toplog "Injecting the batch" in
-      let* _op_hash =
-        accounts_to_fund
-        |> List.map (fun (dest, amount) ->
-               Operation.Manager.transfer ~amount ~dest ())
-        |> Operation.Manager.make_batch ~source:fundraiser ~counter
-        |> Fun.flip (Operation.Manager.inject ~dont_wait:true) bootstrap.client
-      in
-      (* Wait a bit. *)
-      let () = toplog "Waiting 10 seconds" in
-      let* () = Lwt_unix.sleep 10. in
-      let () = toplog "Waiting 10 seconds: done" in
-      Lwt.return_unit
-    else
-      let () =
-        toplog "Skipping batch injection because there is no account to fund"
-      in
-      Lwt.return_unit
   in
   Lwt.return
     (bootstrap, baker_accounts, producer_accounts, etherlink_rollup_operator_key)
