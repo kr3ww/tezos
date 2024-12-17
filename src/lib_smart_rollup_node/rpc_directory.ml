@@ -689,15 +689,32 @@ let add_describe dir =
     Tezos_rpc.Service.description_service
 
 let top_directory (node_ctxt : _ Node_context.t) =
+  let base_directory =
+    match node_ctxt.kind with
+    | Octez_smart_rollup.Kind.Product_wasm ->
+        let proto = Protocol_plugins.last_registered () in
+        let plugin =
+          match Protocol_plugins.proto_plugin_for_protocol proto with
+          | Error e ->
+              Format.kasprintf
+                Stdlib.failwith
+                "Cannot build RPC directory for %a.\n%a"
+                Protocol_hash.pp
+                proto
+                pp_print_trace
+                e
+          | Ok p -> p
+        in
+        let (module Plugin) = plugin in
+        [Plugin.Rpc_host_directory.directory]
+    | _ -> []
+  in
   List.fold_left
     (fun dir f -> Tezos_rpc.Directory.merge dir (f node_ctxt))
     Tezos_rpc.Directory.empty
-    [
-      Root_directory.build_directory;
-      Global_directory.build_directory;
-      Local_directory.build_directory;
-      Admin_directory.build_directory;
-    ]
+    (Root_directory.build_directory :: Global_directory.build_directory
+   :: Local_directory.build_directory :: Admin_directory.build_directory
+   :: base_directory)
 
 let block_prefix =
   Tezos_rpc.Path.(
