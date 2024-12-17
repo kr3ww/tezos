@@ -60,7 +60,7 @@ fn main() -> Result<(), ClientError> {
                     std::fs::read(config_hex).map_err(preimages::Error::ContentFile)?;
                 let str = String::from_utf8(config)
                     .map_err(ConfigurationError::UnableToReadHexConfig)?;
-                configs.insert(0, str);
+                configs.push(str);
             }
             let installer = installer_wasm();
             let output = Path::new(&output);
