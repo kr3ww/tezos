@@ -26,7 +26,7 @@
 (*****************************************************************************)
 
 open Rpc_directory_helpers
-module Block = Block_services.Empty
+module Block = Block_services.Make (Protocol) (Protocol)
 
 let find_index predicate l =
   let rec aux acc = function
@@ -92,6 +92,8 @@ let sc_rollups_inbox = RPC.Sc_rollup.S.inbox
 let counter = Contract_services.External_S.counter
 
 let manager_key = Contract_services.External_S.manager_key
+
+let balance = Contract_services.External_S.balance
 
 let last_cemented_commitment_hash_with_level =
   RPC.Sc_rollup.S.last_cemented_commitment_hash_with_level
@@ -242,6 +244,7 @@ let () =
     (proxy_service0 sc_rollups_inbox) ;
   Fake_block_directory.gen_register1 counter (proxy_service1 counter) ;
   Fake_block_directory.gen_register1 manager_key (proxy_service1 manager_key) ;
+  Fake_block_directory.gen_register1 balance (proxy_service1 balance) ;
   Fake_block_directory.gen_register1
     last_cemented_commitment_hash_with_level
     (apply_f_for_sub_rollup
@@ -259,9 +262,135 @@ let () =
     simulate_operation
     (proxy_service0 simulate_operation)
 
+module Monitor_directory = Make_directory (struct
+  type prefix = unit
+
+  let prefix = Tezos_rpc.Path.open_root
+
+  type context = Node_context.rw
+
+  type subcontext = Node_context.rw
+
+  let context_of_prefix ctxt () = Lwt_result.return ctxt
+end)
+
+(* This help function takes a stream in parameter and forwards it *)
+let stream_call_helper stream =
+  match stream with
+  | Error err -> Tezos_rpc.Answer.fail err
+  | Ok (stream, stopper) ->
+      let next () = Lwt_stream.get stream in
+      Tezos_rpc.Answer.return_stream {next; shutdown = stopper}
+
+let () =
+  Monitor_directory.gen_register1
+    Monitor_services.S.heads
+    (fun node_ctxt chain query () ->
+      let open Lwt_syntax in
+      let* stream =
+        Monitor_services.heads
+          node_ctxt.cctxt
+          ~protocols:query#protocols
+          ~next_protocols:query#next_protocols
+          chain
+      in
+      stream_call_helper stream)
+
+let () =
+  Monitor_directory.gen_register0
+    Monitor_services.S.bootstrapped
+    (fun node_ctxt () () ->
+      let open Lwt_syntax in
+      let* stream = Monitor_services.bootstrapped node_ctxt.cctxt in
+      stream_call_helper stream)
+
+let () =
+  Fake_block_directory.gen_register0
+    Block.S.Header.shell_header
+    (proxy_service0 Block.S.Header.shell_header)
+
+let () =
+  Fake_block_directory.gen_register0
+    Block.S.protocols
+    (proxy_service0 Block.S.protocols)
+
+let () =
+  Fake_block_directory.gen_register0 Block.S.info (proxy_service0 Block.S.info)
+
+let () =
+  Fake_block_directory.gen_register0 Block.S.hash (proxy_service0 Block.S.hash)
+
+let () =
+  Fake_block_directory.gen_register0
+    Block.S.Operation_hashes.operation_hashes
+    (proxy_service0 Block.S.Operation_hashes.operation_hashes)
+
+let () =
+  Fake_block_directory.gen_register1
+    Block.S.Operations.operations_in_pass
+    (proxy_service1 Block.S.Operations.operations_in_pass)
+
+let () =
+  Fake_block_directory.gen_register1
+    Block.S.Operation_hashes.operation_hashes_in_pass
+    (proxy_service1 Block.S.Operation_hashes.operation_hashes_in_pass)
+
+module Chain_directory = Make_directory (struct
+  type prefix = Chain_services.prefix
+
+  let prefix = Chain_services.path
+
+  type context = Node_context.rw
+
+  type subcontext = Node_context.rw * Chain_services.chain
+
+  let context_of_prefix node_ctxt ((), chain) =
+    Lwt_result.return (node_ctxt, chain)
+end)
+
+let () =
+  Chain_directory.register0
+    Chain_services.S.chain_id
+    (fun (node_ctxt, chain) () () ->
+      Chain_services.chain_id node_ctxt.cctxt ~chain ())
+
+module Injection_directory = Make_directory (struct
+  type prefix = unit
+
+  let prefix = Tezos_rpc.Path.open_root
+
+  type context = Node_context.rw
+
+  type subcontext = Node_context.rw
+
+  let context_of_prefix node_context () = Lwt_result.return node_context
+end)
+
+let () =
+  Injection_directory.register0
+    Shell_services.Injection.S.operation
+    (fun node_ctxt query input ->
+      Shell_services.Injection.operation
+        node_ctxt.Node_context.cctxt
+        ~async:query#async
+        ?chain:query#chain
+        input)
+
+let build_directory node_context =
+  let open Tezos_rpc in
+  List.fold_left
+    (fun dir f -> Directory.merge dir (f node_context))
+    Directory.empty
+
 let directory node_context =
   let open Tezos_rpc in
   List.fold_left
     (fun dir f -> Directory.merge dir (f node_context))
     Directory.empty
-    [Fake_block_directory.build_directory; Help_directory.build_directory]
+    [
+      Fake_block_directory.build_directory;
+      Help_directory.build_directory;
+      Monitor_directory.build_directory;
+      Chain_directory.build_directory;
+      Injection_directory.build_directory;
+    ]
