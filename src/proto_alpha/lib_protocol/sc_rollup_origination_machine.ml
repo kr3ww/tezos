@@ -64,6 +64,8 @@ module Arith : S = Sc_rollup_arith.Make (Context_no_proofs)
 module Wasm : S =
   Sc_rollup_wasm.V2_0_0.Make (Wasm_2_0_0.Make) (Context_no_proofs)
 
+module Product_wasm : S = Sc_rollup_product.Make (Context_no_proofs)
+
 module Riscv : S = struct
   type state = tree
 

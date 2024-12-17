@@ -42,4 +42,6 @@ module Arith : S
 
 module Wasm : S
 
+module Product_wasm : S
+
 module Riscv : S

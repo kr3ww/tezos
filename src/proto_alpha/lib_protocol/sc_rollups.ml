@@ -96,18 +96,21 @@ module Kind = struct
 
   let riscv_pvm = PVM.Packed (module Sc_rollup_riscv.Protocol_implementation)
 
+  let product_pvm =
+    PVM.Packed (module Sc_rollup_product.Protocol_implementation)
+
   let pvm_of = function
     | Example_arith -> example_arith_pvm
     | Wasm_2_0_0 -> wasm_2_0_0_pvm
     | Riscv -> riscv_pvm
-    | Product_wasm -> assert false
+    | Product_wasm -> product_pvm
 
   let no_proof_machine_of : t -> (module Sc_rollup_origination_machine.S) =
     function
     | Example_arith -> (module Sc_rollup_origination_machine.Arith)
     | Wasm_2_0_0 -> (module Sc_rollup_origination_machine.Wasm)
     | Riscv -> (module Sc_rollup_origination_machine.Riscv)
-    | Product_wasm -> assert false
+    | Product_wasm -> (module Sc_rollup_origination_machine.Product_wasm)
 end
 
 let genesis_state_hash_of ~boot_sector kind =

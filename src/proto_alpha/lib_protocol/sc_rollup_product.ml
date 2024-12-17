@@ -82,11 +82,12 @@ module Make (Context : Sc_rollup_PVM_sig.Generic_pvm_context_sig) = struct
         let* state = Context.Tree.add empty tick_path tick in
         return state
 
-  let install_wasm_boot_sector state wasm_boot_sector config_left config_right =
+  let install_wasm_boot_sector state ~wasm_boot_sector ~config_left
+      ~config_right =
     let open Lwt_option_syntax in
-    let*? bytes = Hex.to_bytes (`Hex (wasm_boot_sector ^ config_right)) in
-    let*! state = Context.Tree.add state ["boot_sector_left"] bytes in
     let*? bytes = Hex.to_bytes (`Hex (wasm_boot_sector ^ config_left)) in
+    let*! state = Context.Tree.add state ["boot_sector_left"] bytes in
+    let*? bytes = Hex.to_bytes (`Hex (wasm_boot_sector ^ config_right)) in
     let*! state = Context.Tree.add state ["boot_sector_right"] bytes in
     return state
 
@@ -97,9 +98,9 @@ module Make (Context : Sc_rollup_PVM_sig.Generic_pvm_context_sig) = struct
         let* state =
           install_wasm_boot_sector
             state
-            wasm_boot_sector
-            config_left
-            config_right
+            ~wasm_boot_sector
+            ~config_left
+            ~config_right
         in
         match state with
         | None -> raise (Invalid_argument boot_sector)
