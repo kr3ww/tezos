@@ -1590,7 +1590,6 @@ let patch_kernel_command =
           Evm_context.start
             ~configuration
             ~data_dir
-            ~preimages:Filename.Infix.(data_dir // "wasm_2_0_0")
             ~store_perm:`Read_write
               (* Since we won’t execute anything, we don’t care about the following
                  argument. *)
@@ -2474,7 +2473,6 @@ let patch_state_command =
           Evm_context.start
             ~configuration
             ~data_dir
-            ~preimages:Filename.Infix.(data_dir // "wasm_2_0_0")
             ~store_perm:`Read_write
               (* Since we won’t execute anything, we don’t care about the following
                  argument. *)
