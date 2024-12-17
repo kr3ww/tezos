@@ -38,8 +38,6 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
       ~configuration
       ?kernel_path:kernel
       ~data_dir
-      ~native_execution_policy:
-        configuration.kernel_execution.native_execution_policy
       ~smart_rollup_address
       ~fail_on_missing_blueprint:true
       ~store_perm:`Read_write
