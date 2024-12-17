@@ -326,7 +326,6 @@ let setup_sequencer_for_product_rollup ?next_wasm_runtime ?block_storage_sqlite3
         let patch_config =
           Evm_node.patch_config_with_experimental_feature
             ~drop_duplicate_when_injection
-            ~node_transaction_validation:true
             ?next_wasm_runtime
             ?block_storage_sqlite3
             (* When adding new experimental feature please make sure it's a
@@ -606,9 +605,21 @@ let register_product_test ~__FILE__ ?block_storage_sqlite3 ?sequencer_rpc_port
     ?max_blueprints_ahead ?max_blueprints_catchup ?catchup_cooldown
     ?delayed_inbox_timeout ?delayed_inbox_min_levels ?max_number_of_chunks
     ?bootstrap_accounts ?sequencer ?sequencer_pool_address ?da_fee
+    ?minimum_base_fee_per_gas ?preimages_dir ?maximum_allowed_ticks
+    ?maximum_gas_per_transaction ?max_blueprint_lookahead_in_seconds
+    ?enable_fa_bridge ?commitment_period ?challenge_window
+    ?(threshold_encryption = false) ?(uses = uses) ?(additional_uses = [])
     ?(enable_dal = false)
     ?(dal_slots = if enable_dal then Some [0; 1; 2; 3] else None) body ~title
     ~tags =
+  (* (* ~__FILE__ ?block_storage_sqlite3 ?sequencer_rpc_port
+      ?genesis_timestamp ?time_between_blocks ?max_blueprints_lag
+      ?max_blueprints_ahead ?max_blueprints_catchup ?catchup_cooldown
+      ?delayed_inbox_timeout ?delayed_inbox_min_levels ?max_number_of_chunks
+      ?bootstrap_accounts ?sequencer ?sequencer_pool_address ?da_fee
+      ?(enable_dal = false)
+      ?(dal_slots = if enable_dal then Some [0; 1; 2; 3] else None) body ~title *)
+      ~tags = *)
   let kernel = Kernel.Latest in
   let kernel_tag, kernel_use = Kernel.to_uses_and_tags kernel in
   let tags = kernel_tag :: tags in
