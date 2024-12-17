@@ -440,8 +440,6 @@ let test_product_rollup_running ~kind =
   in
   let arg_sub_rollup = Sc_rollup_node.Sub_rollups list_local_rollup in
   let* () = Sc_rollup_node.run rollup_node sc_rollup [arg_sub_rollup] in
-
-  (* let* () = Lwt_unix.sleep 100000. in *)
   let sub_rollups =
     List.combine list_local_rollup product_rollup.sub_rollup_node
   in
@@ -465,7 +463,6 @@ let test_product_rollup_running ~kind =
     Sc_rollup_node.RPC.call ~rpc_hooks rollup_node
     @@ Sc_rollup_rpc.get_global_smart_rollup_address ()
   in
-  let* () = Lwt_unix.sleep 10000. in
   if sc_rollup_from_rpc <> sc_rollup then
     failwith
       (Printf.sprintf

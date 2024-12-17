@@ -277,6 +277,7 @@ let setup_sequencer_for_product_rollup ?next_wasm_runtime ?block_storage_sqlite3
           prepare_installer_kernel
             ~preimages_dir
             ~suffix:name_rollup
+            ~output:dir
             ~split:true
             ~config:(`Path output_config)
             Constant.WASM.evm_kernel
@@ -302,7 +303,7 @@ let setup_sequencer_for_product_rollup ?next_wasm_runtime ?block_storage_sqlite3
       (Sc_rollup_node.data_dir product_rollup.rollup_node // "boot_sector.hex")
       configurations
   in
-  let* sc_rollup = product_rollup.rollup (Some boot_sector) in
+  let* sc_rollup = product_rollup.rollup (Some ("file:" ^ boot_sector)) in
   let* () =
     Sc_rollup_node.run
       product_rollup.rollup_node
