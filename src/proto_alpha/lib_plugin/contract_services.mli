@@ -199,6 +199,15 @@ module External_S : sig
       Manager_counter.t )
     RPC_service.t
 
+  val balance :
+    ( [`GET],
+      Updater.rpc_context,
+      Updater.rpc_context * Contract.t,
+      unit,
+      unit,
+      Tez.t )
+    RPC_service.t
+
   val manager_key :
     ( [`GET],
       Updater.rpc_context,
