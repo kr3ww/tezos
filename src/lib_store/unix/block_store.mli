@@ -375,6 +375,14 @@ val sync :
 val register_gc_callback :
   block_store -> (Block_hash.t -> unit tzresult Lwt.t) option -> unit
 
+val may_trigger_gc :
+  disable_context_pruning:bool ->
+  t ->
+  History_mode.t ->
+  previous_savepoint:Block_hash.t * 'a ->
+  new_savepoint:block_descriptor ->
+  unit tzresult Lwt.t
+
 (** [register_split_callback chain_store callback] installs a
     [callback] that may be triggered during a [set_head] in order to
     split the context into a new chunk. *)

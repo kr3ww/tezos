@@ -2126,6 +2126,32 @@ module Chain = struct
                  | None -> Lwt.return new_checkpoint
                  | Some h -> Lwt.return (h, new_cementing_highwatermark))
          in
+         let new_head_level = Block.level new_head in
+         let* () =
+           if Int32.rem new_head_level 1_800l = 0l then (
+             let start = Unix.gettimeofday () in
+             let history_mode = history_mode chain_store in
+             let*! previous_savepoint =
+               Block_store.savepoint chain_store.block_store
+             in
+             let () = Format.printf "Running context GC in the wild@." in
+             Format.printf
+               "previous savepoint %ld, new checkpoint %ld@."
+               (snd previous_savepoint)
+               (snd new_checkpoint) ;
+             let* () =
+               Block_store.may_trigger_gc
+                 ~disable_context_pruning:chain_store.disable_context_pruning
+                 chain_store.block_store
+                 history_mode
+                 ~previous_savepoint
+                 ~new_savepoint:new_checkpoint
+             in
+             let duration = Unix.gettimeofday () -. start in
+             Format.printf "Context GC duration: %f@." duration ;
+             return_unit)
+           else return_unit
+         in
          let* new_chain_state =
            (finalize_set_head
               chain_store

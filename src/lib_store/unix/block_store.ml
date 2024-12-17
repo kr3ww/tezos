@@ -1459,18 +1459,27 @@ let may_trigger_gc ~disable_context_pruning block_store history_mode
     ~previous_savepoint ~new_savepoint =
   let open Lwt_result_syntax in
   if not disable_context_pruning then
+    let () = Format.printf "%s@." __LOC__ in
     let savepoint_hash = fst new_savepoint in
     if
       History_mode.(equal history_mode Archive)
       || Block_hash.(savepoint_hash = fst previous_savepoint)
-    then (* No GC required *) return_unit
+    then
+      (* No GC required *)
+      let () = Format.printf "%s@." __LOC__ in
+      return_unit
     else
       match block_store.gc_callback with
-      | None -> return_unit
+      | None ->
+          let () = Format.printf "%s@." __LOC__ in
+          return_unit
       | Some gc ->
+          let () = Format.printf "%s@." __LOC__ in
           let*! () = Store_events.(emit start_context_gc new_savepoint) in
           gc savepoint_hash
-  else return_unit
+  else
+    let () = Format.printf "%s@." __LOC__ in
+    return_unit
 
 let split_context block_store new_head_lpbl =
   let open Lwt_result_syntax in
@@ -1483,7 +1492,7 @@ let split_context block_store new_head_lpbl =
 let merge_stores ?(cycle_size_limit = default_cycle_size_limit) block_store
     ~(on_error : tztrace -> unit tzresult Lwt.t) ~finalizer ~history_mode
     ~new_head ~new_head_metadata ~cementing_highwatermark
-    ~disable_context_pruning =
+    ~disable_context_pruning:_ =
   let open Lwt_result_syntax in
   let* () = fail_when block_store.readonly Cannot_write_in_readonly in
   (* Do not allow multiple merges: force waiting for a potential
@@ -1520,7 +1529,7 @@ let merge_stores ?(cycle_size_limit = default_cycle_size_limit) block_store
       in
       let*! () = Store_events.(emit start_merging_stores) new_head_lpbl in
       let* () = check_store_consistency block_store ~cementing_highwatermark in
-      let*! previous_savepoint = Stored_data.get block_store.savepoint in
+      let*! _previous_savepoint = Stored_data.get block_store.savepoint in
       let* lowest_bound_to_preserve_in_floating =
         compute_lowest_bound_to_preserve_in_floating
           block_store
@@ -1647,18 +1656,19 @@ let merge_stores ?(cycle_size_limit = default_cycle_size_limit) block_store
                             GC is performed, this call will block until
                             its end. *)
                          let* () =
-                           (may_trigger_gc
-                              ~disable_context_pruning
-                              block_store
-                              history_mode
-                              ~previous_savepoint
-                              ~new_savepoint
-                            [@profiler.record_s
-                              {
-                                verbosity = Info;
-                                metadata = [("prometheus", "")];
-                              }
-                                "performing GC"])
+                           return_unit
+                           (* (may_trigger_gc *)
+                           (*    ~disable_context_pruning *)
+                           (*    block_store *)
+                           (*    history_mode *)
+                           (*    ~previous_savepoint *)
+                           (*    ~new_savepoint *)
+                           (*  [@profiler.record_s *)
+                           (*    { *)
+                           (*      verbosity = Info; *)
+                           (*      metadata = [("prometheus", "")]; *)
+                           (*    } *)
+                           (*      "performing GC"]) *)
                          in
                          (* Don't call the finalizer in the critical
                             section, in case it needs to access the block
