@@ -407,3 +407,29 @@ let clear_block_storage block evm_state =
       Durable_storage_path.Transaction_object.objects
   in
   return evm_state
+
+let rec clean_up_eth_accounts_artifacts pvm_state layer =
+  let open Tezos_scoru_wasm.Wasm_pvm_state.Internal_state in
+  let open Lwt_syntax in
+  let key =
+    Tezos_scoru_wasm.Durable.key_of_string_exn
+      Format.(sprintf "/evm/world_state/eth_accounts.%d" layer)
+  in
+  let* needs_removal = Tezos_scoru_wasm.Durable.exists pvm_state.durable key in
+  if needs_removal then
+    let* durable =
+      Tezos_scoru_wasm.Durable.delete ~kind:Directory pvm_state.durable key
+    in
+    clean_up_eth_accounts_artifacts {pvm_state with durable} (layer + 1)
+  else return pvm_state
+
+let clean_up evm_state =
+  let open Lwt_syntax in
+  let* pvm_state = Wasm_debugger.decode evm_state in
+  let* pvm_state = clean_up_eth_accounts_artifacts pvm_state 2 in
+  let+ candidate_evm_state = Wasm_debugger.encode pvm_state evm_state in
+  let hash_before = Irmin_context.Tree.hash evm_state in
+  let hash_after = Irmin_context.Tree.hash candidate_evm_state in
+  if not (Context_hash.equal hash_before hash_after) then
+    Some candidate_evm_state
+  else None

@@ -1236,6 +1236,17 @@ module State = struct
 
     return (ctxt, (init_status, smart_rollup_address, l1_level))
 
+  let clean_up ctxt =
+    let open Lwt_result_syntax in
+    let*! clean_up = Evm_state.clean_up ctxt.session.evm_state in
+    match clean_up with
+    | Some new_state ->
+        Transaction.run ctxt @@ fun ctxt conn ->
+        let* context = replace_current_commit ctxt conn new_state in
+        on_modified_head ctxt new_state context ;
+        return_unit
+    | None -> return_unit
+
   let reset ~data_dir ~l2_level =
     let open Lwt_result_syntax in
     let* store = Evm_store.init ~data_dir ~perm:`Read_write () in
@@ -1673,6 +1684,10 @@ module Handlers = struct
     Lwt.wakeup execution_config_waker @@ (ctxt.data_dir, pvm_config ctxt) ;
     Lwt.wakeup init_status_waker status ;
     State.Transaction.initialize_head_info ctxt ;
+    (* Clean-up the state if necessary. This will not change states prior to
+       the head, but at least for rolling nodes this means the unwanted directories
+       will eventually be removed completely from the Irmin store. *)
+    let* () = State.clean_up ctxt in
     let* () = State.preload_known_kernels ctxt in
     return ctxt
 

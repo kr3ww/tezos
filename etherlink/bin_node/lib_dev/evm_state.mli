@@ -128,3 +128,7 @@ val get_delayed_inbox_item :
    durable storage information stored for [block], if this function is called
    they need to be store elsewhere, mainly it consists in transactions. *)
 val clear_block_storage : Ethereum_types.block -> t -> t Lwt.t
+
+(** [clean_up state] returns a new state with unwanted values removed, or
+    nothing if the state is already clean. *)
+val clean_up : t -> t option Lwt.t
