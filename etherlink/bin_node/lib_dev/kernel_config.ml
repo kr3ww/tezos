@@ -75,6 +75,22 @@ let make ~mainnet_compat ~boostrap_balance ?bootstrap_accounts ?kernel_root_hash
     |> Seq.map (fun s -> Char.chr (int_of_string s))
     |> String.of_seq
   in
+  let chain_configs =
+    Option.map
+      (fun (_, delayed_bridge) ->
+        ( "chain_configurations",
+          let open Rlp in
+          List
+            [
+              List
+                [
+                  Value (snd chain_id |> Z.of_string |> encode_z);
+                  Value (delayed_bridge |> Bytes.of_string);
+                ];
+            ]
+          |> encode |> String.of_bytes ))
+      delayed_bridge
+  in
   let instrs =
     (if mainnet_compat then make_instr ~path_prefix:"/evm/" ticketer
      else
@@ -86,7 +102,7 @@ let make ~mainnet_compat ~boostrap_balance ?bootstrap_accounts ?kernel_root_hash
         ~convert:(fun s -> Hex.to_bytes_exn (`Hex s) |> Bytes.to_string)
         kernel_root_hash
     @ make_instr ~convert:parse_z_to_padded_32_le_int_bytes (Some chain_id)
-    @ make_instr sequencer @ make_instr delayed_bridge @ make_instr admin
+    @ make_instr sequencer @ make_instr chain_configs @ make_instr admin
     @ make_instr sequencer_governance
     @ make_instr kernel_governance
     @ make_instr kernel_security_governance
