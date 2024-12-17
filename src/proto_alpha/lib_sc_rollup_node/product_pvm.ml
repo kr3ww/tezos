@@ -50,8 +50,8 @@ module Product_WASM_pvm = struct
 
   let kind = Sc_rollup.Kind.Product_wasm
 
-  let eval_many ~reveal_builtins:_ ~write_debug:_ ~is_reveal_enabled:_
-      ?stop_at_snapshot:_ ~max_steps:_ state =
+  let eval_many ?check_invalid_kernel:_ ~reveal_builtins:_ ~write_debug:_
+      ~is_reveal_enabled:_ ?stop_at_snapshot:_ ~max_steps:_ state =
     Lwt.return (state, 1L)
 
   let string_of_status () = "Running product..."
@@ -81,11 +81,12 @@ module Product_WASM_pvm = struct
       state := imm_state ;
       return_unit
 
-    let eval_many ~reveal_builtins ~write_debug ~is_reveal_enabled
-        ?stop_at_snapshot ~max_steps mut_state =
+    let eval_many ?check_invalid_kernel ~reveal_builtins ~write_debug
+        ~is_reveal_enabled ?stop_at_snapshot ~max_steps mut_state =
       let open Lwt_syntax in
       let* imm_state, steps =
         eval_many
+          ?check_invalid_kernel
           ~reveal_builtins
           ~write_debug
           ~is_reveal_enabled
