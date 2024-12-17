@@ -1862,6 +1862,9 @@ let init_etherlink cloud configuration etherlink_configuration ~bootstrap
       next_agent
   in
   let accounts = Tezt_etherlink.Eth_account.bootstrap_accounts in
+
+  ignore (failwith "ici") ;
+
   let* producers_agents =
     List.init etherlink_configuration.etherlink_producers (fun i ->
         let name = Format.asprintf "etherlink-producer-%d" i in

@@ -220,6 +220,10 @@ module Evm_node = struct
       in
       let* () = run evm_node in
       return evm_node
+
+    let make_kernel_installer_config agent =
+      let runner = Agent.runner agent in
+      make_kernel_installer_config ?runner
   end
 end
 

@@ -8,11 +8,13 @@ let perf_rps () =
   let agents = Cloud.agents t in
   let agent = List.hd agents in
 
-  let open Etherlink in
-  let* {evm_node; produce_block; endpoint; client; _} =
-    Etherlink.setup_evm_kernel ~admin:None Alpha agent
+  (* let* {evm_node; produce_block; endpoint; client; _} =
+       Etherlink.setup_evm_kernel agent
+     in *)
+  let* {client; evm_node; produce_block; _} =
+    Etherlink.init_etherlink_operator_setup ~name:"1" agent
   in
-
+  let endpoint = Tezos.Evm_node.endpoint evm_node in
   let open Tezt_etherlink in
   let send_tx tx =
     let request =
