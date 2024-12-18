@@ -114,6 +114,21 @@ let evm_node_rust_deps =
 
 let tezt ?(deps = []) = tezt ~deps:(bls12_381_archive :: deps)
 
+let evm_node_lib_dev_encoding =
+  octez_evm_node_lib
+    "evm_node_lib_dev_encoding"
+    ~path:"etherlink/bin_node/lib_dev/encodings"
+    ~synopsis:
+      "EVM encodings for the EVM node and plugin for the WASM Debugger [dev \
+       version]"
+    ~deps:
+      [
+        octez_base |> open_ ~m:"TzPervasives";
+        octez_scoru_wasm_debugger_plugin;
+        re;
+        uuidm;
+      ]
+
 let evm_node_config =
   octez_evm_node_lib
     "evm_node_config"
@@ -127,6 +142,7 @@ let evm_node_config =
         octez_rpc_http |> open_;
         octez_rpc_http_server;
         octez_stdlib_unix |> open_;
+        evm_node_lib_dev_encoding |> open_;
       ]
 
 let wasm_runtime_callbacks =
@@ -238,21 +254,6 @@ let evm_node_migrations =
             ];
           ];
         ]
-
-let evm_node_lib_dev_encoding =
-  octez_evm_node_lib
-    "evm_node_lib_dev_encoding"
-    ~path:"etherlink/bin_node/lib_dev/encodings"
-    ~synopsis:
-      "EVM encodings for the EVM node and plugin for the WASM Debugger [dev \
-       version]"
-    ~deps:
-      [
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_scoru_wasm_debugger_plugin;
-        re;
-        uuidm;
-      ]
 
 let evm_node_lib_dev =
   octez_evm_node_lib
