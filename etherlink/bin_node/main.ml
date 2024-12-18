@@ -968,6 +968,7 @@ let rpc_run_args =
 let rpc_command =
   let open Lwt_result_syntax in
   let open Tezos_clic in
+  let open Evm_node_lib_dev_encoding in
   command
     ~desc:"Start the EVM node in sequencer mode"
     (merge_options common_config_args rpc_run_args)
@@ -1380,6 +1381,7 @@ let make_sequencer_upgrade_command =
 
 let init_from_rollup_node_command =
   let open Tezos_clic in
+  let open Evm_node_lib_dev_encoding in
   let rollup_node_data_dir_param =
     Tezos_clic.param
       ~name:"rollup-node-data-dir"
@@ -1483,6 +1485,7 @@ let reset_command =
 
 let replay_command =
   let open Tezos_clic in
+  let open Evm_node_lib_dev_encoding in
   command
     ~desc:"Replay a specific block level."
     (args7
@@ -1542,6 +1545,7 @@ let replay_command =
 
 let patch_kernel_command =
   let open Tezos_clic in
+  let open Evm_node_lib_dev_encoding in
   command
     ~desc:
       "Patch the kernel used by the EVM node from its current HEAD. This is an \
@@ -1603,6 +1607,7 @@ let describe_config_command =
 let init_config_command =
   let open Tezos_clic in
   let open Lwt_result_syntax in
+  let open Evm_node_lib_dev_encoding in
   command
     ~desc:
       {|Create an initial config with default value.
@@ -1937,6 +1942,7 @@ let make_kernel_config_command =
 
 let proxy_command =
   let open Tezos_clic in
+  let open Evm_node_lib_dev_encoding in
   command
     ~desc:"Start the EVM node in proxy mode."
     (merge_options
@@ -2025,6 +2031,7 @@ let sandbox_config_args =
 
 let sequencer_command =
   let open Tezos_clic in
+  let open Evm_node_lib_dev_encoding in
   command
     ~desc:"Start the EVM node in sequencer mode"
     (merge_options common_config_args sequencer_config_args)
@@ -2106,6 +2113,7 @@ let sequencer_command =
 
 let sandbox_command =
   let open Tezos_clic in
+  let open Evm_node_lib_dev_encoding in
   command
     ~desc:
       "Start the EVM node in sandbox mode. The sandbox mode is a \
@@ -2207,6 +2215,7 @@ let observer_run_args =
 
 let observer_command =
   let open Tezos_clic in
+  let open Evm_node_lib_dev_encoding in
   command
     ~desc:"Start the EVM node in observer mode"
     (merge_options common_config_args observer_run_args)
@@ -2386,6 +2395,7 @@ let snapshot_info_command =
 let patch_state_command =
   let open Tezos_clic in
   let open Lwt_result_syntax in
+  let open Evm_node_lib_dev_encoding in
   command
     ~desc:
       "Patches the state with an arbitrary value. This is an unsafe command, \
@@ -2432,6 +2442,7 @@ let patch_state_command =
 
 let preemptive_kernel_download_command =
   let open Tezos_clic in
+  let open Evm_node_lib_dev_encoding in
   command
     ~desc:"Transforms the JSON list of instructions to a RLP list"
     (args4
