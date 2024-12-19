@@ -1515,9 +1515,31 @@ module History = struct
           ~dest:target_cell
       in
       match (proof, cell_content) with
-      | ( Page_unconfirmed _,
-          (Unpublished _ | Published {is_proto_attested = false; _}) ) ->
-          return (None, assert false)
+      | Page_unconfirmed _, _ ->
+          (* The function below will check attestation status of the slot modulo
+             Adjustable DAL. For that, we need the [Request_adal_page]'s
+             payload, which is known by Sc_rollup_proof_repr (the caller of the
+             function [verify_proof] leading to the execution of these lines)
+             only once the input is provided. In case of unconfirmation proof,
+             the slot is not expected to be attested, otherwise, we fail. *)
+          let post_xdal_proof_verification_unconfirmed_case
+              ~attestation_threshold_percent ~restricted_commitments_publishers
+              =
+            let is_attested =
+              is_commitment_attested
+                ~attestation_threshold_percent
+                ~restricted_commitments_publishers
+                cell_content
+            in
+            match is_attested with
+            | None -> return_unit
+            | Some _commitment ->
+                error
+                @@ dal_proof_error
+                     "verify_proof_repr: the confirmation proof doesn't \
+                      contain the attested slot."
+          in
+          return (None, post_xdal_proof_verification_unconfirmed_case)
       | ( Page_confirmed {target_cell = _; inc_proof = _; page_data; page_proof},
           Published {header = {commitment; id = _}; is_proto_attested = true; _}
         ) ->
