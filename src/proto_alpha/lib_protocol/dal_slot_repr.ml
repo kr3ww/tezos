@@ -1517,7 +1517,7 @@ module History = struct
       match (proof, cell_content) with
       | ( Page_unconfirmed _,
           (Unpublished _ | Published {is_proto_attested = false; _}) ) ->
-          return_none
+          return (None, assert false)
       | ( Page_confirmed {target_cell = _; inc_proof = _; page_data; page_proof},
           Published {header = {commitment; id = _}; is_proto_attested = true; _}
         ) ->
@@ -1528,7 +1528,7 @@ module History = struct
           in
           (* If the check succeeds, we return the data/content of the
              page. *)
-          return_some page_data
+          return (Some page_data, assert false)
       | ( Page_confirmed _,
           (Unpublished _ | Published {is_proto_attested = false; _}) ) ->
           error
@@ -1545,7 +1545,10 @@ module History = struct
         serialized_proof =
       let open Result_syntax in
       let* proof_repr = deserialize_proof serialized_proof in
-      verify_proof_repr ?with_migration dal_params page_id snapshot proof_repr
+      let* page_data_opt, _f =
+        verify_proof_repr ?with_migration dal_params page_id snapshot proof_repr
+      in
+      return page_data_opt
 
     let hash = hash ?with_migration:None
 
