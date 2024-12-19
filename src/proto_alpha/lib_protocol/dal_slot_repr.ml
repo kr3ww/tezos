@@ -1481,29 +1481,38 @@ module History = struct
       let Page.{slot_id = Header.{published_level; index}; page_index = _} =
         page_id
       in
-      let* target_cell, inc_proof, page_proof_check =
+      (* With the recent refactoring of the skip list shape, we always have a
+         target cell and an inclusion proof in the provided proof, because the
+         skip list contains a cell for each slot index of each level. *)
+      let target_cell, inc_proof =
         match proof with
-        | Page_confirmed {target_cell; inc_proof; page_data; page_proof} ->
-            let page_proof_check =
-              Some
-                (fun commitment ->
-                  (* We check that the page indeed belongs to the target slot at the
-                     given page index. *)
-                  let* () =
-                    check_page_proof
-                      dal_params
-                      page_proof
-                      page_data
-                      page_id
-                      commitment
-                  in
-                  (* If the check succeeds, we return the data/content of the
-                     page. *)
-                  return page_data)
-            in
-            return (target_cell, inc_proof, page_proof_check)
-        | Page_unconfirmed {target_cell; inc_proof} ->
-            return (target_cell, inc_proof, None)
+        | Page_confirmed {target_cell; inc_proof; page_data = _; page_proof = _}
+          ->
+            (target_cell, inc_proof)
+        | Page_unconfirmed {target_cell; inc_proof} -> (target_cell, inc_proof)
+      in
+      (* Currently, we only have an extra (page) proof to perform when the slot
+         of the page is supposed to be attested. *)
+      let page_proof_check =
+        match proof with
+        | Page_confirmed {target_cell = _; inc_proof = _; page_data; page_proof}
+          ->
+            Some
+              (fun commitment ->
+                (* We check that the page indeed belongs to the target slot at the
+                   given page index. *)
+                let* () =
+                  check_page_proof
+                    dal_params
+                    page_proof
+                    page_data
+                    page_id
+                    commitment
+                in
+                (* If the check succeeds, we return the data/content of the
+                   page. *)
+                return page_data)
+        | Page_unconfirmed {target_cell = _; inc_proof = _} -> None
       in
       let cell_content = Skip_list.content target_cell in
       (* We check that the target cell has the same level and index than the
