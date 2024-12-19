@@ -1541,27 +1541,44 @@ module History = struct
           in
           return (None, post_xdal_proof_verification_unconfirmed_case)
       | ( Page_confirmed {target_cell = _; inc_proof = _; page_data; page_proof},
-          Published {header = {commitment; id = _}; is_proto_attested = true; _}
-        ) ->
-          (* We check that the page indeed belongs to the target slot at the
-             given page index. *)
-          let* () =
-            check_page_proof dal_params page_proof page_data page_id commitment
+          _ ) ->
+          (* The function below will check attestation status of the slot modulo
+             Adjustable DAL. For that, we need the [Request_adal_page]'s
+             payload, which is known by Sc_rollup_proof_repr (the caller of the
+             function [verify_proof] leading to the execution of these lines)
+             only once the input is provided. In case of confirmation proof, the
+             slot is expected to be attested, otherwise, we fail. *)
+          let post_xdal_proof_verification_confirmed_case
+              ~attestation_threshold_percent ~restricted_commitments_publishers
+              =
+            let is_attested =
+              is_commitment_attested
+                ~attestation_threshold_percent
+                ~restricted_commitments_publishers
+                cell_content
+            in
+            match is_attested with
+            | None ->
+                error
+                @@ dal_proof_error
+                     "verify_proof_repr: the unconfirmation proof contains the \
+                      target slot."
+            | Some commitment ->
+                (* We check that the page indeed belongs to the target slot at the
+                   given page index. *)
+                let* () =
+                  check_page_proof
+                    dal_params
+                    page_proof
+                    page_data
+                    page_id
+                    commitment
+                in
+                (* If the check succeeds, we return the data/content of the
+                   page. *)
+                return_unit
           in
-          (* If the check succeeds, we return the data/content of the
-             page. *)
-          return (Some page_data, assert false)
-      | ( Page_confirmed _,
-          (Unpublished _ | Published {is_proto_attested = false; _}) ) ->
-          error
-          @@ dal_proof_error
-               "verify_proof_repr: the unconfirmation proof contains the \
-                target slot."
-      | Page_unconfirmed _, Published {is_proto_attested = true; _} ->
-          error
-          @@ dal_proof_error
-               "verify_proof_repr: the confirmation proof doesn't contain the \
-                attested slot."
+          return (Some page_data, post_xdal_proof_verification_confirmed_case)
 
     let verify_proof ?with_migration dal_params page_id snapshot
         serialized_proof =
