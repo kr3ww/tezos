@@ -72,6 +72,75 @@ let test_aggregate_feature_flag_disabled () =
     ~mempool_error:aggregate_in_mempool_error
     Aggregate
 
+let test_aggregate_attestation_with_a_single_bls_attestation () =
+  let open Lwt_result_syntax in
+  let* _genesis, block =
+    init_genesis_with_some_bls_accounts ~aggregate_attestation:true ()
+  in
+  let* attesters = Context.get_attesters (B block) in
+  let delegate, slot =
+    (* Find an attester with a BLS consensus key. *)
+    WithExceptions.Option.get
+      ~loc:__LOC__
+      (List.find_map
+         (fun (attester : RPC.Validators.t) ->
+           match (attester.consensus_key, attester.slots) with
+           | Bls _, slot :: _ -> Some (attester.delegate, slot)
+           | _ -> None)
+         attesters)
+  in
+  let* attestation = Op.raw_attestation ~delegate ~slot block in
+  let operation =
+    WithExceptions.Option.get ~loc:__LOC__ (Op.aggregate [attestation])
+  in
+  let* _, (_, receipt) = Block.bake_with_metadata ~operation block in
+  if
+    List.exists
+      Apply_results.(
+        function
+        | Operation_metadata
+            {contents = Single_result (Attestations_aggregate_result _)} ->
+            true
+        | _ -> false)
+      receipt
+  then return_unit
+  else Test.fail "No aggregate result found"
+
+let test_aggregate_attestation_with_multiple_bls_attestations () =
+  let open Lwt_result_syntax in
+  let* _genesis, block =
+    init_genesis_with_some_bls_accounts ~aggregate_attestation:true ()
+  in
+  let* attesters = Context.get_attesters (B block) in
+  let* attestations =
+    (* Find an attester with a BLS consensus key. *)
+    List.filter_map_es
+      (fun (attester : RPC.Validators.t) ->
+        match (attester.consensus_key, attester.slots) with
+        | Bls _, slot :: _ ->
+            let* attestation =
+              Op.raw_attestation ~delegate:attester.delegate ~slot block
+            in
+            return_some attestation
+        | _ -> return_none)
+      attesters
+  in
+  let operation =
+    WithExceptions.Option.get ~loc:__LOC__ (Op.aggregate attestations)
+  in
+  let* _, (_, receipt) = Block.bake_with_metadata ~operation block in
+  if
+    List.exists
+      Apply_results.(
+        function
+        | Operation_metadata
+            {contents = Single_result (Attestations_aggregate_result _)} ->
+            true
+        | _ -> false)
+      receipt
+  then return_unit
+  else Test.fail "No Attestations_aggregate_result found"
+
 let tests =
   [
     Tztest.tztest
@@ -82,6 +151,14 @@ let tests =
       "test_aggregate_feature_flag_disabled"
       `Quick
       test_aggregate_feature_flag_disabled;
+    Tztest.tztest
+      "test_aggregate_attestation_with_a_single_bls_attestation"
+      `Quick
+      test_aggregate_attestation_with_a_single_bls_attestation;
+    Tztest.tztest
+      "test_aggregate_attestation_with_multiple_bls_attestations"
+      `Quick
+      test_aggregate_attestation_with_multiple_bls_attestations;
   ]
 
 let () =
