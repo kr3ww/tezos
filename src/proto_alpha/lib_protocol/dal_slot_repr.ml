@@ -1580,14 +1580,18 @@ module History = struct
           in
           return (Some page_data, post_xdal_proof_verification_confirmed_case)
 
+    type verify_proof_modulo_dal_request_payload =
+      attestation_threshold_percent:int option ->
+      restricted_commitments_publishers:Contract_repr.t list option ->
+      unit tzresult
+
     let verify_proof ?with_migration dal_params page_id snapshot
-        serialized_proof =
+        serialized_proof :
+        (Page.content option * verify_proof_modulo_dal_request_payload) tzresult
+        =
       let open Result_syntax in
       let* proof_repr = deserialize_proof serialized_proof in
-      let* page_data_opt, _f =
-        verify_proof_repr ?with_migration dal_params page_id snapshot proof_repr
-      in
-      return page_data_opt
+      verify_proof_repr ?with_migration dal_params page_id snapshot proof_repr
 
     let hash = hash ?with_migration:None
 

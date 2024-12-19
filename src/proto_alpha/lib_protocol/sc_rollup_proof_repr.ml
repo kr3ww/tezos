@@ -305,13 +305,22 @@ module Dal_helpers = struct
         page_id
         ~dal_attested_slots_validity_lag
     then
-      let* input =
+      let* input, verify_proof_modulo_dal_request_payload =
         Dal_slot_repr.History.verify_proof
           ~with_migration:(protocol_activation_level, dal_attestation_lag)
           dal_parameters
           page_id
           dal_snapshot
           proof
+      in
+      (* TODO/ADAL: https://gitlab.com/tezos/tezos/-/issues/7654
+
+         The check below is only for "Regular" DAL. Handle Adjustable DAL checks
+         as well. *)
+      let* () =
+        verify_proof_modulo_dal_request_payload
+          ~attestation_threshold_percent:None
+          ~restricted_commitments_publishers:None
       in
       return_some (Sc_rollup_PVM_sig.Reveal (Dal_page input))
     else return_none

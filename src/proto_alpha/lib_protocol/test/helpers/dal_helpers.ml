@@ -256,8 +256,15 @@ struct
         | _ -> false)
 
   let successful_check_verify_result ~__LOC__ proof_status res page_info =
-    let open Lwt_result_syntax in
-    let* content = Assert.get_ok ~__LOC__ res in
+    let open Lwt_result_wrap_syntax in
+    let* content, verify_proof_modulo_dal_request_payload =
+      Assert.get_ok ~__LOC__ res
+    in
+    let*?@ () =
+      verify_proof_modulo_dal_request_payload
+        ~attestation_threshold_percent:None
+        ~restricted_commitments_publishers:None
+    in
     let expected = expected_data page_info proof_status in
     assert_content_is ~__LOC__ ~expected content
 

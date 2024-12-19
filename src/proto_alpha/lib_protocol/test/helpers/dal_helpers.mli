@@ -134,7 +134,9 @@ end) : sig
       (bytes * Cryptobox.page_proof) option ->
       (unit, tztrace) result Lwt.t) ->
     ?check_verify:
-      (bytes option tzresult ->
+      ((bytes option
+       * Dal_slot_repr.History.verify_proof_modulo_dal_request_payload)
+       tzresult ->
       (bytes * Cryptobox.page_proof) option ->
       (unit, tztrace) result Lwt.t) ->
     get_history:
@@ -142,7 +144,7 @@ end) : sig
     Dal_slot_repr.History.t ->
     page_info:(bytes * Cryptobox.page_proof) option ->
     page_id:Dal_slot_repr.Page.t ->
-    (unit, tztrace) result Lwt.t
+    unit tzresult Lwt.t
 
   (** Check if two page proofs are equal. *)
   val eq_page_proof : Cryptobox.page_proof -> Cryptobox.page_proof -> bool
@@ -159,7 +161,9 @@ end) : sig
   val successful_check_verify_result :
     __LOC__:string ->
     [> `Confirmed] ->
-    bytes option tzresult ->
+    (bytes option
+    * Dal_slot_repr.History.verify_proof_modulo_dal_request_payload)
+    tzresult ->
     (bytes * 'a) option ->
     (unit, tztrace) result Lwt.t
 

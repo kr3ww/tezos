@@ -479,6 +479,17 @@ module History : sig
     t ->
     (proof * Page.content option) tzresult Lwt.t
 
+  (** This type represent the interface of post checker functions returned by
+      the [verify_proof] below to check the validity of a refutation game proof
+      involving DAL inputs. Currently, the chunks performed by the functions of
+      this type cannot be done in [verify_proof] directly as we don't have
+      access to values of [attestation_threshold_percent] and
+      [restricted_commitments_publishers] when calling [verify_proof].  *)
+  type verify_proof_modulo_dal_request_payload =
+    attestation_threshold_percent:int option ->
+    restricted_commitments_publishers:Contract_repr.t list option ->
+    unit tzresult
+
   (** [verify_proof ?with_migration dal_params page_id snapshot proof] verifies
       that the given [proof] is a valid proof to show that either:
 
@@ -493,14 +504,20 @@ module History : sig
 
       [with_migration] is used to choose whether to use this protocol's hashing
       function or the previous protocol to compute backpointers, based on which
-      protocol constructed the cell to be hashed the first time. *)
+      protocol constructed the cell to be hashed the first time.
+
+      Note that, because Adjustable DAL parameters (given in Request_adal_page's
+      payload) may influence the attestability status of slots, some checks are
+      postpostned to when those parameters can be provided, hence the returned
+      post checking function of type {!verify_proof_post_check}. In case of
+      "Regular" DAL, those parameters could just be set to None. *)
   val verify_proof :
     ?with_migration:Raw_level_repr.t * int ->
     parameters ->
     Page.t ->
     t ->
     proof ->
-    Page.content option tzresult
+    (Page.content option * verify_proof_modulo_dal_request_payload) tzresult
 
   type error += Add_element_in_slots_skip_list_violates_ordering
 
