@@ -1491,29 +1491,6 @@ module History = struct
             (target_cell, inc_proof)
         | Page_unconfirmed {target_cell; inc_proof} -> (target_cell, inc_proof)
       in
-      (* Currently, we only have an extra (page) proof to perform when the slot
-         of the page is supposed to be attested. *)
-      let page_proof_check =
-        match proof with
-        | Page_confirmed {target_cell = _; inc_proof = _; page_data; page_proof}
-          ->
-            Some
-              (fun commitment ->
-                (* We check that the page indeed belongs to the target slot at the
-                   given page index. *)
-                let* () =
-                  check_page_proof
-                    dal_params
-                    page_proof
-                    page_data
-                    page_id
-                    commitment
-                in
-                (* If the check succeeds, we return the data/content of the
-                   page. *)
-                return page_data)
-        | Page_unconfirmed {target_cell = _; inc_proof = _} -> None
-      in
       let cell_content = Skip_list.content target_cell in
       (* We check that the target cell has the same level and index than the
          page we're about to prove. *)
@@ -1537,20 +1514,28 @@ module History = struct
           ~src:snapshot
           ~dest:target_cell
       in
-      match (page_proof_check, cell_content) with
-      | None, (Unpublished _ | Published {is_proto_attested = false; _}) ->
+      match (proof, cell_content) with
+      | ( Page_unconfirmed _,
+          (Unpublished _ | Published {is_proto_attested = false; _}) ) ->
           return_none
-      | ( Some page_proof_check,
+      | ( Page_confirmed {target_cell = _; inc_proof = _; page_data; page_proof},
           Published {header = {commitment; id = _}; is_proto_attested = true; _}
         ) ->
-          let* page_data = page_proof_check commitment in
+          (* We check that the page indeed belongs to the target slot at the
+             given page index. *)
+          let* () =
+            check_page_proof dal_params page_proof page_data page_id commitment
+          in
+          (* If the check succeeds, we return the data/content of the
+             page. *)
           return_some page_data
-      | Some _, (Unpublished _ | Published {is_proto_attested = false; _}) ->
+      | ( Page_confirmed _,
+          (Unpublished _ | Published {is_proto_attested = false; _}) ) ->
           error
           @@ dal_proof_error
                "verify_proof_repr: the unconfirmation proof contains the \
                 target slot."
-      | None, Published {is_proto_attested = true; _} ->
+      | Page_unconfirmed _, Published {is_proto_attested = true; _} ->
           error
           @@ dal_proof_error
                "verify_proof_repr: the confirmation proof doesn't contain the \
