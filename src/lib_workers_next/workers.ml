@@ -1,29 +1,74 @@
-type t = {mutable state : string; mutable run : (unit -> unit) option}
+module Farm = struct
+  type worker =
+    | Worker : {
+        worker : _;
+        launched : Time.System.t;
+        switch : Eio.Switch.t;
+        subdomains : int;
+      }
+        -> worker
 
-let workers : t list ref = ref []
+  type t = {
+    env : Eio_unix.Stdenv.base;
+    main_switch : Eio.Switch.t;
+    workers : worker String.Hashtbl.t;
+  }
 
-let init () = {state = ""; run = None}
+  let farm_singleton = ref None
 
-let register t = workers := t :: !workers
+  let init ~env ~sw () =
+    Eio.traceln "Initializing farm" ;
+    match !farm_singleton with
+    | None ->
+        let farm =
+          {workers = String.Hashtbl.create 64; env; main_switch = sw}
+        in
+        farm_singleton := Some farm ;
+        farm
+    | Some farm -> (*TODO: event warning| failure *) farm
 
-let update t v run =
-  t.state <- v ;
-  t.run <- run
+  let _shutdown_worker worker_name =
+    Eio.traceln "Shutting down worker %s" worker_name ;
+    match !farm_singleton with
+    | None ->
+        Format.eprintf "Farm not initialized" ;
+        assert false
+    | Some t -> String.Hashtbl.remove t.workers worker_name
 
-let create clock env t =
-  Eio.Domain_manager.run env (fun () ->
-      let i = ref 0 in
-      while true do
-        Eio.traceln "%s: %d" t.state !i ;
-        incr i ;
-        Eio.Time.sleep clock 1. ;
-        match t.run with
-        | Some r ->
-            Eio.Domain_manager.run env r ;
-            t.run <- None
-        | None -> ()
-      done
-      |> ignore)
+  let launch_worker (type worker) (worker : worker) worker_name domains
+      worker_loop =
+    match !farm_singleton with
+    | None ->
+        Format.eprintf "Farm not initialized" ;
+        assert false
+    | Some t ->
+        Eio.traceln "Launching worker %s" worker_name ;
+        for i = 1 to domains do
+          Eio.Fiber.fork_daemon ~sw:t.main_switch (fun () ->
+              Eio.Domain_manager.run t.env#domain_mgr (fun () ->
+                  worker_loop i worker))
+        done ;
+        String.Hashtbl.add
+          t.workers
+          worker_name
+          (Worker
+             {
+               worker;
+               launched = Time.System.now ();
+               subdomains = domains;
+               switch = t.main_switch;
+             })
+
+  let get_error worker_name =
+    match !farm_singleton with
+    | None ->
+        Format.eprintf "Farm not initialized" ;
+        assert false
+    | Some t -> (
+        match String.Hashtbl.find_opt t.workers worker_name with
+        | None -> assert false
+        | Some (Worker {switch; _}) -> Eio.Switch.get_error switch)
+end
 
 module Worker
     (Name : Worker_intf.NAME)
@@ -161,9 +206,7 @@ struct
     mutable state : Types.state option;
     mutable status : status;
     name : Name.t;
-    (* EIO Stuff *)
-    switch : Eio.Switch.t;
-    domain_mgr : [`Domain_mgr] Eio.Domain_manager.t;
+    table : 'kind table;
   }
 
   and _ buffer_kind =
@@ -175,6 +218,7 @@ struct
       }
         -> dropbox buffer_kind
 
+  and 'kind table = {buffer_kind : 'kind buffer_kind}
   (* let set_state w state = *)
   (*   Eio.Mutex.use_rw ~protect:false w.mutex @@ fun () -> w.state <- state *)
 
@@ -216,13 +260,9 @@ struct
 
   let state w = w.state
 
-  let switch w = w.switch
-
-  let worker_loop (type kind) i handlers (worker : kind t) : [`Stop_daemon] =
+  let worker_loop (type kind) handlers i (worker : kind t) : [`Stop_daemon] =
     let (module Handlers : EIO_HANDLERS with type self = kind t) = handlers in
     (* Eio.traceln "Worker %a: daemon %d started@." Name.pp worker.name i ; *)
-    Eio.Switch.run ~name:(Printf.sprintf "switch: run worker %d" i)
-    @@ fun switch ->
     let rec loop () : [`Stop_daemon] =
       let loop () = loop () in
       match worker.status with
@@ -252,7 +292,8 @@ struct
                     pp
                     (error_of_exn x) ;
                   Eio.Promise.resolve_error resolver (Any x))
-                (Eio.Switch.get_error switch) ;
+                (Farm.get_error (Format.asprintf "%a" Name.pp worker.name)) ;
+
               match Handlers.on_request worker request with
               | Ok v ->
                   let completed = Time.System.now () in
@@ -299,20 +340,23 @@ struct
     in
     loop ()
 
+  let create_table buffer_kind = {buffer_kind}
+
   (** Creates a worker and immediately start its loop on [domains]
       domain_manager *)
-  let create (type kind launch_error) (kind : kind buffer_kind) ?(domains = 1)
-      ~name parameters ~sw domain_mgr handlers : (kind t, launch_error) result =
+  let create (type kind launch_error) (table : kind table) ?timeout
+      ?(domains = 1) ~name parameters handlers : (kind t, launch_error) result =
     let (module Lwt_handlers : HANDLERS
           with type self = kind t
            and type launch_error = launch_error) =
       handlers
     in
+    ignore timeout ;
     let module Handlers :
       EIO_HANDLERS with type self = kind t and type launch_error = launch_error =
       Mk (Lwt_handlers) in
     let buffer : kind buffer =
-      match kind with
+      match table.buffer_kind with
       | Queue -> Queue_buffer (Eio.Stream.create max_int)
       | Bounded {size} -> Bounded_buffer (Eio.Stream.create size)
       | Dropbox _ -> Dropbox_buffer (Eio.Stream.create 1)
@@ -325,42 +369,45 @@ struct
         parameters;
         buffer;
         stream_explorer = ref 0;
-        switch = sw;
-        domain_mgr;
         state = None;
         status = Running;
+        table;
       }
     in
     let state = Handlers.on_launch worker name parameters in
-
     match state with
     | Ok state ->
         worker.state <- Some state ;
-        for i = 1 to domains do
-          (*  *)
-          Eio.Fiber.fork_daemon ~sw:worker.switch (fun () ->
-              let r =
-                Eio.Domain_manager.run worker.domain_mgr (fun () ->
-                    worker_loop i (module Handlers) worker)
-              in
-              (* Eio.traceln "Worker %a: daemon %d stopped@." Name.pp name i ; *)
-              r)
-        done ;
+        Farm.launch_worker
+          worker
+          (Format.asprintf "%a" Name.pp name)
+          domains
+          (worker_loop (module Handlers)) ;
+        (* for i = 1 to domains do *)
+        (*   (\*  *\) *)
+        (*   Eio.Fiber.fork_daemon ~sw:worker.switch (fun () -> *)
+        (*       let r = *)
+        (*         Eio.Domain_manager.run worker.domain_mgr (fun () -> *)
+        (*             worker_loop i (module Handlers) worker) *)
+        (*       in *)
+        (*       (\* Eio.traceln "Worker %a: daemon %d stopped@." Name.pp name i ; *\) *)
+        (*       r) *)
+        (* done ; *)
         Ok worker
     | Error e -> Error e
 
   (** Creates a worker and immediately start its loop on [domains]
       domain_manager *)
-  let create_eio (type kind launch_error) (kind : kind buffer_kind)
-      ?(domains = 1) ~name parameters ~sw domain_mgr handlers :
-      (kind t, launch_error) result =
+  let create_eio (type kind launch_error) (table : kind table) ?timeout
+      ?(domains = 1) ~name parameters handlers : (kind t, launch_error) result =
     let (module Handlers : EIO_HANDLERS
           with type self = kind t
            and type launch_error = launch_error) =
       handlers
     in
+    ignore timeout ;
     let buffer : kind buffer =
-      match kind with
+      match table.buffer_kind with
       | Queue -> Queue_buffer (Eio.Stream.create max_int)
       | Bounded {size} -> Bounded_buffer (Eio.Stream.create size)
       | Dropbox _ -> Dropbox_buffer (Eio.Stream.create 1)
@@ -371,28 +418,34 @@ struct
         timeout = None;
         name;
         parameters;
-        buffer;
         stream_explorer = ref 0;
-        switch = sw;
-        domain_mgr;
         state = None;
         status = Running;
+        table;
+        buffer;
       }
     in
     let state = Handlers.on_launch worker name parameters in
     match state with
     | Ok state ->
         worker.state <- Some state ;
-        for i = 1 to domains do
-          (*  *)
-          Eio.Fiber.fork_daemon ~sw:worker.switch (fun () ->
-              let r =
-                Eio.Domain_manager.run worker.domain_mgr (fun () ->
-                    worker_loop i (module Handlers) worker)
-              in
-              (* Eio.traceln "Worker %a: daemon %d stopped@." Name.pp name i ; *)
-              r)
-        done ;
+        Farm.launch_worker
+          worker
+          (Format.asprintf "%a" Name.pp name)
+          domains
+          (worker_loop (module Handlers)) ;
+
+        (* for i = 1 to domains do *)
+        (*   (\*  *\) *)
+
+        (*   Eio.Fiber.fork_daemon ~sw:worker.switch (fun () -> *)
+        (*       let r = *)
+        (*         Eio.Domain_manager.run worker.domain_mgr (fun () -> *)
+        (*             worker_loop (module Handlers) i worker) *)
+        (*       in *)
+        (*       (\* Eio.traceln "Worker %a: daemon %d stopped@." Name.pp name i ; *\) *)
+        (*       r) *)
+        (* done ; *)
         Ok worker
     | Error e -> Error e
 

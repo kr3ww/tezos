@@ -919,12 +919,12 @@ let process sandbox verbosity target singleprocess force_history_mode_switch
   Lwt.Exception_filter.(set handle_all_except_runtime) ;
   Eio_main.run @@ fun env ->
   Lwt_eio.with_event_loop ~clock:env#clock @@ fun () ->
-  let open Tezos_workers_next in
-  let t = Workers.init () in
-  Workers.register t ;
+  (* let open Tezos_workers_next in *)
+  (* let t = Workers.init () in *)
+  (* Workers.register t ; *)
   let _, res =
     Eio.Fiber.pair
-      (fun () -> Workers.create env#clock env#domain_mgr t)
+      (* (fun () -> Workers.create env#clock env#domain_mgr t) *) (fun () -> ())
       (fun () ->
         Lwt_eio.run_lwt @@ fun () ->
         let*! res =
@@ -932,7 +932,7 @@ let process sandbox verbosity target singleprocess force_history_mode_switch
             [
               (let rec f i =
                  let*! () = Lwt_unix.sleep 0.5 in
-                 Workers.update t (string_of_int i) None ;
+                 (* Workers.update t (string_of_int i) None ; *)
                  f (i + 1)
                in
                f 0);

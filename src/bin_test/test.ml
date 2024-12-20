@@ -139,7 +139,7 @@ let () =
       Lwt_eio.run_lwt @@ fun () ->
       Lwt_worker.launch
         table
-        "main_worker"
+        "lwt_worker"
         ()
         (module Handlers.MAKE (Lwt_worker))
     in
@@ -156,13 +156,13 @@ let () =
     let () =
       (() [@profiler.record {verbosity = Notice} "eio_worker_lwt_handlers"])
     in
+    ignore @@ Tezos_workers_next.Workers.Farm.init ~env ~sw:switch () ;
+    let table = Worker.create_table Worker.Queue in
     let worker =
       Worker.create
-        Worker.Queue
-        ~name:"main_worker"
+        table
+        ~name:"eio_lwt_worker"
         ()
-        ~sw:switch
-        env#domain_mgr
         (module Handlers.MAKE (Worker))
     in
     Eio.traceln "Eio Worker running with lwt handlers@." ;
@@ -187,16 +187,13 @@ let () =
           {verbosity = Notice}
             (Format.sprintf "eio_worker_eio_handler_%d_domains" domains)])
       in
-      Eio_main.run @@ fun env ->
-      Eio.Switch.run @@ fun switch ->
+      let table = Worker.create_table Worker.Queue in
       let worker =
         Worker.create_eio
-          Worker.Queue
+          table
           ~domains
-          ~name:"main_worker"
+          ~name:"eio_eio_worker"
           ()
-          ~sw:switch
-          env#domain_mgr
           (module Eio_handlers.MAKE (Worker))
       in
 

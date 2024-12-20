@@ -1503,7 +1503,7 @@ let recompute_metadata ~chain_id ~predecessor_block_header ~predecessor_context
       tzfail (System_error {errno = Unix.error_message errno; fn; msg})
   | (Ok _ | Error _) as res -> Lwt.return res
 
-let rec fact i = if i <= 1 then i else i * fact (i - 1)
+(* let rec fact i = if i <= 1 then i else i * fact (i - 1) *)
 
 let validate ~chain_id ~predecessor_block_header ~predecessor_block_hash
     ~predecessor_context ~predecessor_resulting_context_hash ~cache block_header
@@ -1514,23 +1514,23 @@ let validate ~chain_id ~predecessor_block_header ~predecessor_block_hash
   let* (module Proto) =
     Protocol_plugin.proto_with_validation_plugin ~block_hash pred_protocol_hash
   in
-  Format.printf "------------------------------------Coucou@." ;
-  let _ =
-    match !Tezos_workers_next.Workers.workers with
-    | [] -> assert false
-    | w :: _ ->
-        Tezos_workers_next.Workers.update
-          w
-          "calling fact"
-          (Some
-             (fun () ->
-               let reset =
-                 Tezos_stdlib.Pretty_printing.add_ansi_marking
-                   Format.err_formatter
-               in
-               Eio.traceln "@{<fg_yellow>Fact: %d@}@." (fact (Random.int 1098)) ;
-               reset ()))
-  in
+  (* Format.printf "------------------------------------Coucou@." ; *)
+  (* let _ = *)
+  (*   match !Tezos_workers_next.Workers.workers with *)
+  (*   | [] -> assert false *)
+  (*   | w :: _ -> *)
+  (*       Tezos_workers_next.Workers.update *)
+  (*         w *)
+  (*         "calling fact" *)
+  (*         (Some *)
+  (*            (fun () -> *)
+  (*              let reset = *)
+  (*                Tezos_stdlib.Pretty_printing.add_ansi_marking *)
+  (*                  Format.err_formatter *)
+  (*              in *)
+  (*              Eio.traceln "@{<fg_yellow>Fact: %d@}@." (fact (Random.int 1098)) ; *)
+  (*              reset ())) *)
+  (* in *)
   let module Block_validation = Make (Proto) in
   Block_validation.validate
     chain_id

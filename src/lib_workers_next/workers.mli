@@ -1,18 +1,10 @@
-type t = {mutable state : string; mutable run : (unit -> unit) option}
+module Farm : sig
+  type worker
 
-val workers : t list ref
+  type t
 
-val init : unit -> t
-
-val register : t -> unit
-
-val update : t -> string -> (unit -> unit) option -> unit
-
-val create :
-  [> float Eio.Time.clock_ty] Eio.Time.clock ->
-  [> Eio.Domain_manager.ty] Eio.Domain_manager.t ->
-  t ->
-  unit
+  val init : env:Eio_linux.stdenv -> sw:Eio.Switch.t -> unit -> t
+end
 
 module Worker
     (Name : Worker_intf.NAME)
@@ -127,9 +119,7 @@ module Worker
     mutable state : Types.state option;
     mutable status : status;
     name : Name.t;
-    (* EIO Stuff *)
-    switch : Eio.Switch.t;
-    domain_mgr : [`Domain_mgr] Eio.Domain_manager.t;
+    table : 'kind table;
   }
 
   and _ buffer_kind =
@@ -140,6 +130,8 @@ module Worker
           dropbox t -> any_request -> any_request option -> any_request option;
       }
         -> dropbox buffer_kind
+
+  and 'kind table
 
   val take : 'a t -> message
 
@@ -153,27 +145,26 @@ module Worker
 
   val state : 'a t -> Types.state option
 
-  val switch : 'a t -> Eio.Switch.t
+  (** Create a table of workers. *)
+  val create_table : 'kind buffer_kind -> 'kind table
 
   val create :
-    'kind buffer_kind ->
+    'kind table ->
+    ?timeout:Time.System.Span.t ->
     ?domains:int ->
     name:Name.t ->
     Types.parameters ->
-    sw:Eio.Switch.t ->
-    Eio.Domain_manager.ty Eio.Resource.t ->
     (module HANDLERS
        with type self = 'kind t
         and type launch_error = 'launch_error) ->
     ('kind t, 'launch_error) result
 
   val create_eio :
-    'kind buffer_kind ->
+    'kind table ->
+    ?timeout:Time.System.Span.t ->
     ?domains:int ->
     name:Name.t ->
     Types.parameters ->
-    sw:Eio.Switch.t ->
-    Eio.Domain_manager.ty Eio.Resource.t ->
     (module EIO_HANDLERS
        with type self = 'kind t
         and type launch_error = 'launch_error) ->
@@ -186,7 +177,7 @@ module Worker
     ('a, 'request_error) Request.t ->
     ('a, 'request_error message_error) result Eio.Promise.t
 
-  val shutdown : 'a t -> unit
+  val shutdown : _ t -> unit
 
   val push_request_lwt :
     label:string ->
