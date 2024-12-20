@@ -27,5 +27,6 @@ Cache sizes after runs:
 | 10  | https://gitlab.com/tezos/tezos/-/jobs/8635852673     | 35.9 MB | 514.6 MB | 909.4 MB  | rebase: on top of !15939 (evm-node-0.11 release MR)                                                  |
 | 11  | https://gitlab.com/tezos/tezos/-/jobs/8636081567     | 35.9 MB | 514.6 MB | 909.4 MB  | replayed !15741: EVM/Node: support reorganization on observer side                                   |
 | 12  | https://gitlab.com/tezos/tezos/-/jobs/8636258092     | 35.9 MB | 514.6 MB | 909.4 MB  | replayed !15561: EVM/Node: add Ethereum's subscription RPCs types and encodings                      |
-| 13  |                                                      |         |          |           | replayed !15960: DAL: revert MR !15842 (add the direct info into Types.Peer.t and remove it from GS) |
+| 13  | https://gitlab.com/tezos/tezos/-/jobs/8636472151     | 35.9 MB | 514.6 MB | 909.4 MB  | replayed !15960: DAL: revert MR !15842 (add the direct info into Types.Peer.t and remove it from GS) |
+| 14  |                                                      |         |          |           | change job name (so that other caches can be purged)                                                 |
 |     |                                                      |         |          |           |                                                                                                      |
