@@ -18,15 +18,15 @@ Why a Profiler PPX?
 After having created a profiler, you can create a wrapper around it in any file
 with
 
-.. literalinclude:: ../../src/lib_base/unix/test/test_my_profiler.ml
+.. literalinclude:: ../../src/lib_ppx_profiler/test/test_ppx_profiler.ml
   :language: OCaml
   :start-after: [start:module-declaration]
   :end-before: [end:module-declaration]
 
 That can be used like this
 
-.. literalinclude:: ../../src/lib_base/unix/test/test_my_profiler.ml
-  :language: OCaml 
+.. literalinclude:: ../../src/lib_ppx_profiler/test/test_ppx_profiler.ml
+  :language: OCaml
   :start-after: [start:profile-example-1]
   :end-before: [end:profile-example-1]
 
@@ -43,8 +43,8 @@ Will preprocess the code before compiling. The ``value`` field is described
 
 This will allow to preprocess
 
-.. literalinclude:: ../../src/lib_base/unix/test/test_my_profiler.ml
-  :language: OCaml 
+.. literalinclude:: ../../src/lib_ppx_profiler/test/test_ppx_profiler.ml
+  :language: OCaml
   :start-after: [start:profile-example-2]
   :end-before: [end:profile-example-2]
 
@@ -55,7 +55,7 @@ have the signature of :package-api:`the Profiler.GLOBAL_PROFILER module
 <octez-libs/Tezos_base/Profiler/module-type-GLOBAL_PROFILER/index.html>` that
 can be obtained with
 
-.. literalinclude:: ../../src/lib_base/unix/test/test_my_profiler.ml
+.. literalinclude:: ../../src/lib_ppx_profiler/test/test_ppx_profiler.ml
   :language: OCaml
   :start-after: [start:module-declaration]
   :end-before: [end:module-declaration]
@@ -64,15 +64,15 @@ Of course you can create any module with this signature but in case you didn't
 name it ``Profiler`` (let's say you name it ``My_profiler``) you'll have to
 declare your PPX attributes with a ``profiler_module`` field:
 
-.. literalinclude:: ../../src/lib_base/unix/test/test_my_profiler.ml
-  :language: OCaml 
+.. literalinclude:: ../../src/lib_ppx_profiler/test/test_ppx_profiler.ml
+  :language: OCaml
   :start-after: [start:profile-example-3]
   :end-before: [end:profile-example-3]
 
 This will be preprocessed into
 
-.. literalinclude:: ../../src/lib_base/unix/test/test_my_profiler.ml
-  :language: OCaml 
+.. literalinclude:: ../../src/lib_ppx_profiler/test/test_ppx_profiler.ml
+  :language: OCaml
   :start-after: [start:profile-example-4]
   :end-before: [end:profile-example-4]
 
@@ -96,22 +96,22 @@ document)
 
 The PPX allows to replace
 
-.. literalinclude:: ../../src/lib_base/unix/test/test_my_profiler.ml
-  :language: OCaml 
+.. literalinclude:: ../../src/lib_ppx_profiler/test/test_ppx_profiler.ml
+  :language: OCaml
   :start-after: [start:profile-example-5]
   :end-before: [end:profile-example-5]
 
 with
 
-.. literalinclude:: ../../src/lib_base/unix/test/test_my_profiler.ml
-  :language: OCaml 
+.. literalinclude:: ../../src/lib_ppx_profiler/test/test_ppx_profiler.ml
+  :language: OCaml
   :start-after: [start:profile-example-6]
   :end-before: [end:profile-example-6]
 
 You can also decompose it to be sure of the evaluation order:
 
-.. literalinclude:: ../../src/lib_base/unix/test/test_my_profiler.ml
-  :language: OCaml 
+.. literalinclude:: ../../src/lib_ppx_profiler/test/test_ppx_profiler.ml
+  :language: OCaml
   :start-after: [start:profile-example-7]
   :end-before: [end:profile-example-7]
 
@@ -129,15 +129,15 @@ These functions are:
 
 The PPX allows to replace
 
-.. literalinclude:: ../../src/lib_base/unix/test/test_my_profiler.ml
-  :language: OCaml 
+.. literalinclude:: ../../src/lib_ppx_profiler/test/test_ppx_profiler.ml
+  :language: OCaml
   :start-after: [start:profile-example-8]
   :end-before: [end:profile-example-8]
 
 with
 
-.. literalinclude:: ../../src/lib_base/unix/test/test_my_profiler.ml
-  :language: OCaml 
+.. literalinclude:: ../../src/lib_ppx_profiler/test/test_ppx_profiler.ml
+  :language: OCaml
   :start-after: [start:profile-example-9]
   :end-before: [end:profile-example-9]
 
@@ -214,15 +214,15 @@ The payload is made of two parts, the first one being optional:
 
 As an example:
 
-.. literalinclude:: ../../src/lib_base/unix/test/test_my_profiler.ml
-  :language: OCaml 
+.. literalinclude:: ../../src/lib_ppx_profiler/test/test_ppx_profiler.ml
+  :language: OCaml
   :start-after: [start:profile-example-10]
   :end-before: [end:profile-example-10]
 
 will be preprocessed as
 
-.. literalinclude:: ../../src/lib_base/unix/test/test_my_profiler.ml
-  :language: OCaml 
+.. literalinclude:: ../../src/lib_ppx_profiler/test/test_ppx_profiler.ml
+  :language: OCaml
   :start-after: [start:profile-example-11]
   :end-before: [end:profile-example-11]
 

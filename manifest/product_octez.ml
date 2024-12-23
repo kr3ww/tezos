@@ -1930,12 +1930,7 @@ let _octez_base_tests =
 
 let _octez_base_unix_tests =
   tezt
-    [
-      "test_unix_error";
-      "test_syslog";
-      "test_simple_profiler";
-      "test_my_profiler";
-    ]
+    ["test_unix_error"; "test_syslog"; "test_simple_profiler"]
     ~path:"src/lib_base/unix/test"
     ~with_macos_security_framework:true
     ~opam:"octez-libs"
@@ -1982,6 +1977,14 @@ let ppx_profiler =
     ~ppx_kind:Ppx_rewriter
     ~ppx_runtime_libraries:[logs]
     ~preprocess:(pps ppxlib_metaquot)
+
+let _ppx_profiler_tests =
+  tezt
+    ["test_ppx_profiler"]
+    ~path:"src/lib_ppx_profiler/test"
+    ~opam:"octez-libs"
+    ~modes:[Native]
+    ~deps:[octez_base |> open_; ppx_profiler]
 
 let ppx_profiler =
   make_ppx ~env_var:"TEZOS_PPX_PROFILER" ~preprocess:ppx_profiler
