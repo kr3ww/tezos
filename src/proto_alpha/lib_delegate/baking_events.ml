@@ -71,6 +71,37 @@ module Commands = struct
       ( "baker_commit",
         Data_encoding.option
           Tezos_version.Octez_node_version.commit_info_encoding )
+
+  let no_dal_node_running =
+    declare_0
+      ~section
+      ~name:"no_dal_node_running"
+      ~level:Warning
+      ~msg:
+        "No DAL node endpoint has been provided!\n\
+         It will soon be required to launch a DAL node before running a baker. \
+         (To run it, see https://docs.tezos.com/tutorials/join-dal-baker)."
+      ()
+
+  let unreachable_dal =
+    declare_1
+      ~section
+      ~name:"unreachable_dal"
+      ~level:Warning
+      ~msg:"The DAL node cannot be reached on endpoint {endpoint}!"
+      ~pp1:Format.pp_print_string
+      ("endpoint", Data_encoding.string)
+
+  let unhealthy_dal_node =
+    declare_1
+      ~section
+      ~name:"unhealthy_dal_node"
+      ~level:Warning
+      ~msg:
+        "The DAL node running on {endpoint} is not healthy! Cannot send DAL \
+         attestation. Please check your DAL node and restart it."
+      ~pp1:Format.pp_print_string
+      ("endpoint", Data_encoding.string)
 end
 
 module State_transitions = struct
