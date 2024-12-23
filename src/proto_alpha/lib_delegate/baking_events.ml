@@ -79,29 +79,10 @@ module Commands = struct
       ~level:Warning
       ~msg:
         "No DAL node endpoint has been provided!\n\
-         It will soon be required to launch a DAL node before running a baker. \
-         (To run it, see https://docs.tezos.com/tutorials/join-dal-baker)."
+         It will soon be required to launch a DAL node before running the \
+         baker. (To run it, see \
+         https://docs.tezos.com/tutorials/join-dal-baker)."
       ()
-
-  let unreachable_dal =
-    declare_1
-      ~section
-      ~name:"unreachable_dal"
-      ~level:Warning
-      ~msg:"The DAL node cannot be reached on endpoint {endpoint}!"
-      ~pp1:Format.pp_print_string
-      ("endpoint", Data_encoding.string)
-
-  let unhealthy_dal_node =
-    declare_1
-      ~section
-      ~name:"unhealthy_dal_node"
-      ~level:Warning
-      ~msg:
-        "The DAL node running on {endpoint} is not healthy! Cannot send DAL \
-         attestation. Please check your DAL node and restart it."
-      ~pp1:Format.pp_print_string
-      ("endpoint", Data_encoding.string)
 end
 
 module State_transitions = struct
@@ -1065,16 +1046,6 @@ module Actions = struct
       ( "value",
         Protocol.Alpha_context.Per_block_votes.adaptive_issuance_vote_encoding
       )
-
-  let no_dal_node =
-    declare_0
-      ~section
-      ~name:"no_dal_node"
-      ~level:Notice
-      ~msg:
-        "DAL feature enabled, but no DAL node specified: cannot fetch \
-         attestations"
-      ()
 
   let signature_timeout =
     declare_1
