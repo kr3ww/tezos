@@ -701,24 +701,31 @@ let lookup_default_vote_file_path (cctxt : Protocol_client_context.full) =
 (* This function checks that a DAL node endpoint was given,
    and that the specified DAL node is "healthy",
    (the DAL's nodes 'health' RPC is used for that). *)
-let check_dal_node without_dal dal_node_rpc_ctxt =
+let check_dal_node without_dal dal_node_rpc_ctxt cctxt =
   let open Lwt_result_syntax in
-  match dal_node_rpc_ctxt with
-  | None ->
-      if without_dal then
-        let*! () = Events.(emit no_dal_node_running ()) in
-        return_unit
-      else tzfail No_dal_node_endpoint
-  | Some ctxt -> (
-      if without_dal then tzfail Incompatible_dal_options
-      else
-        let*! health = Node_rpc.get_dal_health ctxt in
-        match health with
-        | Ok {Tezos_dal_node_services.Types.Health.status = Up; _} ->
-            return_unit
-        | Ok health ->
-            tzfail (Unhealthy_dal_node {endpoint = ctxt#base; health})
-        | Error _ -> tzfail (Unreachable_dal_node {endpoint = ctxt#base}))
+  match (dal_node_rpc_ctxt, without_dal) with
+  | None, true ->
+      let*! () = Events.(emit no_dal_node_running ()) in
+      return_unit
+  | None, false -> tzfail No_dal_node_endpoint
+  | Some _, true -> tzfail Incompatible_dal_options
+  | Some ctxt, false ->
+      Baking_scheduling.retry
+        cctxt
+        ~delay:2.
+        ~factor:1.
+        ~tries:5
+        ~filter:(fun _ -> true)
+        ~msg:"Connection to the DAL node is not working properly. "
+        (fun () ->
+          let*! health = Node_rpc.get_dal_health ctxt in
+          match health with
+          | Ok {Tezos_dal_node_services.Types.Health.status = Up; _} ->
+              return_unit
+          | Ok health ->
+              tzfail (Unhealthy_dal_node {endpoint = ctxt#base; health})
+          | Error _ -> tzfail (Unreachable_dal_node {endpoint = ctxt#base}))
+        ()
 
 type baking_mode = Local of {local_data_dir_path : string} | Remote
 
@@ -784,7 +791,7 @@ let run_baker
   let dal_node_rpc_ctxt =
     Option.map create_dal_node_rpc_ctxt dal_node_endpoint
   in
-  let* () = check_dal_node without_dal dal_node_rpc_ctxt in
+  let* () = check_dal_node without_dal dal_node_rpc_ctxt cctxt in
   let* delegates = get_delegates cctxt sources in
   let context_path =
     match baking_mode with
