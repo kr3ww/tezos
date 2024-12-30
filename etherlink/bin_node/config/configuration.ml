@@ -44,6 +44,7 @@ type rpc_server = Resto | Dream
 type experimental_features = {
   drop_duplicate_on_injection : bool;
   blueprints_publisher_order_enabled : bool;
+  blueprints_publisher_clear_rollup_queues : bool;
   enable_send_raw_transaction : bool;
   block_storage_sqlite3 : bool;
   replay_block_storage_sqlite3 : bool;
@@ -143,6 +144,7 @@ let default_experimental_features =
     enable_send_raw_transaction = default_enable_send_raw_transaction;
     drop_duplicate_on_injection = false;
     blueprints_publisher_order_enabled = false;
+    blueprints_publisher_clear_rollup_queues = false;
     block_storage_sqlite3 = false;
     replay_block_storage_sqlite3 = false;
     overwrite_simulation_tick_limit = false;
@@ -710,6 +712,7 @@ let experimental_features_encoding =
     (fun {
            drop_duplicate_on_injection;
            blueprints_publisher_order_enabled;
+           blueprints_publisher_clear_rollup_queues;
            enable_send_raw_transaction;
            block_storage_sqlite3;
            replay_block_storage_sqlite3;
@@ -721,29 +724,30 @@ let experimental_features_encoding =
          } ->
       ( ( drop_duplicate_on_injection,
           blueprints_publisher_order_enabled,
+          blueprints_publisher_clear_rollup_queues,
           enable_send_raw_transaction,
           None,
           block_storage_sqlite3,
           replay_block_storage_sqlite3,
           overwrite_simulation_tick_limit,
           garbage_collector_parameters,
-          history_mode,
-          None ),
-        (rpc_server, enable_websocket) ))
+          history_mode ),
+        (None, rpc_server, enable_websocket) ))
     (fun ( ( drop_duplicate_on_injection,
              blueprints_publisher_order_enabled,
+             blueprints_publisher_clear_rollup_queues,
              enable_send_raw_transaction,
              _node_transaction_validation,
              block_storage_sqlite3,
              replay_block_storage_sqlite3,
              overwrite_simulation_tick_limit,
              garbage_collector_parameters,
-             history_mode,
-             _next_wasm_runtime ),
-           (rpc_server, enable_websocket) ) ->
+             history_mode ),
+           (_next_wasm_runtime, rpc_server, enable_websocket) ) ->
       {
         drop_duplicate_on_injection;
         blueprints_publisher_order_enabled;
+        blueprints_publisher_clear_rollup_queues;
         enable_send_raw_transaction;
         block_storage_sqlite3;
         replay_block_storage_sqlite3;
@@ -770,6 +774,15 @@ let experimental_features_encoding =
              "blueprints_publisher_order_enabled"
              bool
              default_experimental_features.blueprints_publisher_order_enabled)
+          (dft
+             ~description:
+               "When processing a new rollup node block, send a DELETE to the \
+                admins RPC of the rollup node to clear batcher and injector \
+                queues of unnecessary blueprints."
+             "blueprints_publisher_clear_rollup_queues"
+             bool
+             default_experimental_features
+               .blueprints_publisher_clear_rollup_queues)
           (dft
              ~description:
                "Enable or disable the `eth_sendRawTransaction` method. \
@@ -817,7 +830,8 @@ let experimental_features_encoding =
              "history_mode"
              ~description:"History mode."
              history_mode_encoding
-             default_experimental_features.history_mode)
+             default_experimental_features.history_mode))
+       (obj3
           (opt
              "next_wasm_runtime"
              ~description:
@@ -825,8 +839,7 @@ let experimental_features_encoding =
                 expected to replace the Smart Rollup’s Fast Exec runtime. \
                 DEPRECATED: You should remove this option from your \
                 configuration file."
-             bool))
-       (obj2
+             bool)
           (dft
              "rpc_server"
              ~description:

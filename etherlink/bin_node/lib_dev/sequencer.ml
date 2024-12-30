@@ -102,6 +102,9 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
         configuration.experimental_features.drop_duplicate_on_injection
       ~order_enabled:
         configuration.experimental_features.blueprints_publisher_order_enabled
+      ~has_admin_rollup_rpc:
+        configuration.experimental_features
+          .blueprints_publisher_clear_rollup_queues
       ()
   in
   let* () =

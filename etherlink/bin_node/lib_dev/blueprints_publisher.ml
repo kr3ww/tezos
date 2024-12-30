@@ -12,6 +12,7 @@ type parameters = {
   keep_alive : bool;
   drop_duplicate : bool;
   order_enabled : bool;
+  has_admin_rollup_rpc : bool;
 }
 
 type state = {
@@ -23,6 +24,7 @@ type state = {
   catchup_cooldown : int;
   keep_alive : bool;
   order_enabled : bool;
+  has_admin_rollup_rpc : bool;
   mutable latest_level_confirmed : Z.t;
       (** The current head of the EVM chain as seen by the rollup node *)
   mutable latest_level_seen : Z.t;
@@ -92,6 +94,8 @@ module Worker = struct
   let catchup_cooldown worker = (state worker).catchup_cooldown
 
   let keep_alive worker = (state worker).keep_alive
+
+  let has_admin_rollup_rpc worker = (state worker).has_admin_rollup_rpc
 
   let current_cooldown worker = (state worker).cooldown
 
@@ -222,7 +226,22 @@ module Worker = struct
     | Some bytes ->
         let (Qty evm_block_number) = Ethereum_types.decode_number_le bytes in
         set_latest_level_confirmed self evm_block_number ;
-        return_unit
+        if has_admin_rollup_rpc self then
+          let* () =
+            Rollup_services.clear_batcher_queue
+              ~drop_no_order:true
+              ~order_below:(Z.succ evm_block_number)
+              ~keep_alive:(keep_alive self)
+              (rollup_node_endpoint self)
+          and* () =
+            Rollup_services.clear_injector_queue
+              ~drop_no_order:false
+              ~order_below:(Z.succ evm_block_number)
+              ~keep_alive:(keep_alive self)
+              (rollup_node_endpoint self)
+          in
+          return_unit
+        else return_unit
     | None -> return_unit
 end
 
@@ -250,6 +269,7 @@ module Handlers = struct
          keep_alive;
          drop_duplicate;
          order_enabled;
+         has_admin_rollup_rpc;
        } :
         Types.parameters) =
     let open Lwt_result_syntax in
@@ -277,6 +297,7 @@ module Handlers = struct
         catchup_cooldown;
         keep_alive;
         enable_dal = Option.is_some dal_slots;
+        has_admin_rollup_rpc;
         order_enabled;
       }
 
@@ -335,7 +356,7 @@ let table = Worker.create_table Queue
 let worker_promise, worker_waker = Lwt.task ()
 
 let start ~rollup_node_endpoint ~config ~latest_level_seen ~keep_alive
-    ~drop_duplicate ~order_enabled () =
+    ~drop_duplicate ~order_enabled ~has_admin_rollup_rpc () =
   let open Lwt_result_syntax in
   let* worker =
     Worker.launch
@@ -348,6 +369,7 @@ let start ~rollup_node_endpoint ~config ~latest_level_seen ~keep_alive
         keep_alive;
         drop_duplicate;
         order_enabled;
+        has_admin_rollup_rpc;
       }
       (module Handlers)
   in

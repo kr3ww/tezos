@@ -12,6 +12,7 @@ val start :
   keep_alive:bool ->
   drop_duplicate:bool ->
   order_enabled:bool ->
+  has_admin_rollup_rpc:bool ->
   unit ->
   unit tzresult Lwt.t
 

@@ -121,6 +121,23 @@ let durable_state_value :
     (open_root / "global" / "block" /: Block_id.arg / "durable" / "wasm_2_0_0"
    / "value")
 
+let operation_kind_rpc_arg : Operation_kind.t Tezos_rpc.Arg.t =
+  Tezos_rpc.Arg.make
+    ~descr:"A kind of operation for the injector."
+    ~name:"operation_kind_rpc_arg"
+    ~construct:Operation_kind.to_string
+    ~destruct:(fun s ->
+      Operation_kind.of_string s
+      |> Option.to_result ~none:"Invalid operation kind")
+    ()
+
+let z_rpc_arg =
+  Resto.Arg.make
+    ~name:"z"
+    ~destruct:(fun s -> Ok (Z.of_string s))
+    ~construct:Z.to_string
+    ()
+
 let batcher_injection :
     ( [`POST],
       unit,
@@ -131,13 +148,6 @@ let batcher_injection :
     Service.service =
   let query =
     let open Tezos_rpc.Query in
-    let z_rpc_arg =
-      Resto.Arg.make
-        ~name:"z"
-        ~destruct:(fun s -> Ok (Z.of_string s))
-        ~construct:Z.to_string
-        ()
-    in
     query (fun order drop_duplicate ->
         object
           method order = order
@@ -424,6 +434,63 @@ let durable_state_values :
     (open_root / "global" / "block" /: Block_id.arg / "durable" / "wasm_2_0_0"
    / "values")
 
+let order_below_query =
+  let open Tezos_rpc.Query in
+  query (fun order drop_no_order ->
+      object
+        method order = order
+
+        method drop_no_order = drop_no_order
+      end)
+  |+ opt_field "order_below" z_rpc_arg (fun q -> q#order)
+  |+ field "drop_no_order" Tezos_rpc.Arg.bool false (fun q -> q#drop_no_order)
+  |> seal
+
+let delete_admin_batcher_queue :
+    ( [`DELETE],
+      unit,
+      unit,
+      < drop_no_order : bool ; order : Z.t option >,
+      unit,
+      unit )
+    Service.service =
+  Tezos_rpc.Service.delete_service
+    ~description:"Delete batcher queue based on given query parameter."
+    ~query:order_below_query
+    ~output:Data_encoding.unit
+    (open_root / "admin" / "batcher" / "queue")
+
+let ope_tag_and_order_below_query =
+  let open Tezos_rpc.Query in
+  query (fun order operation_tag drop_no_order ->
+      object
+        method order = order
+
+        method operation_tag = operation_tag
+
+        method drop_no_order = drop_no_order
+      end)
+  |+ opt_field "order_below" z_rpc_arg (fun q -> q#order)
+  |+ opt_field "tag" operation_kind_rpc_arg (fun q -> q#operation_tag)
+  |+ field "drop_no_order" Tezos_rpc.Arg.bool false (fun q -> q#drop_no_order)
+  |> seal
+
+let delete_admin_injector_queue :
+    ( [`DELETE],
+      unit,
+      unit,
+      < drop_no_order : bool
+      ; operation_tag : Operation_kind.t option
+      ; order : Z.t option >,
+      unit,
+      unit )
+    Service.service =
+  Tezos_rpc.Service.delete_service
+    ~description:"Delete injector queue based on given query parameter."
+    ~query:ope_tag_and_order_below_query
+    ~output:Data_encoding.unit
+    (open_root / "admin" / "injector" / "queues")
+
 (** [smart_rollup_address base] asks for the smart rollup node's
     address, using the endpoint [base]. *)
 let smart_rollup_address ~keep_alive base =
@@ -483,3 +550,34 @@ let tezos_level ~keep_alive base =
       level_opt
   in
   return level
+
+let clear_batcher_queue ?(drop_no_order = false) ?order_below ~keep_alive base =
+  call_service
+    ~keep_alive
+    ~base
+    ~media_types:[Media_type.octet_stream]
+    delete_admin_batcher_queue
+    ()
+    (object
+       method order = order_below
+
+       method drop_no_order = drop_no_order
+    end)
+    ()
+
+let clear_injector_queue ?(drop_no_order = false) ?operation_tag ?order_below
+    ~keep_alive base =
+  call_service
+    ~keep_alive
+    ~base
+    ~media_types:[Media_type.octet_stream]
+    delete_admin_injector_queue
+    ()
+    (object
+       method order = order_below
+
+       method operation_tag = operation_tag
+
+       method drop_no_order = drop_no_order
+    end)
+    ()

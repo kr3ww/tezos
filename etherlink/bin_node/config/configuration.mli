@@ -75,6 +75,7 @@ type rpc_server =
 type experimental_features = {
   drop_duplicate_on_injection : bool;
   blueprints_publisher_order_enabled : bool;
+  blueprints_publisher_clear_rollup_queues : bool;
   enable_send_raw_transaction : bool;
   block_storage_sqlite3 : bool;
   replay_block_storage_sqlite3 : bool;
