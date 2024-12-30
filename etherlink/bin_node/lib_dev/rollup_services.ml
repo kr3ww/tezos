@@ -125,17 +125,32 @@ let batcher_injection :
     ( [`POST],
       unit,
       unit,
-      bool option,
+      < drop_duplicate : bool option ; order : Z.t option >,
       string trace,
       string trace )
     Service.service =
-  let query_unique : bool option Tezos_rpc.Query.t =
+  let query =
     let open Tezos_rpc.Query in
-    query Fun.id |+ opt_field "drop_duplicate" Tezos_rpc.Arg.bool Fun.id |> seal
+    let z_rpc_arg =
+      Resto.Arg.make
+        ~name:"z"
+        ~destruct:(fun s -> Ok (Z.of_string s))
+        ~construct:Z.to_string
+        ()
+    in
+    query (fun order drop_duplicate ->
+        object
+          method order = order
+
+          method drop_duplicate = drop_duplicate
+        end)
+    |+ opt_field "order" z_rpc_arg (fun q -> q#order)
+    |+ opt_field "drop_duplicate" Tezos_rpc.Arg.bool (fun q -> q#drop_duplicate)
+    |> seal
   in
   Tezos_rpc.Service.post_service
     ~description:"Inject messages in the batcher's queue"
-    ~query:query_unique
+    ~query
     ~input:
       Data_encoding.(
         def "messages" ~description:"Messages to inject" (list (string' Hex)))
@@ -299,11 +314,12 @@ let make_streamed_call ~rollup_node_endpoint =
 
 let publish :
     ?drop_duplicate:bool ->
+    ?order:Z.t ->
     keep_alive:bool ->
     rollup_node_endpoint:Uri.t ->
     [< `External of string] list ->
     unit tzresult Lwt.t =
- fun ?drop_duplicate ~keep_alive ~rollup_node_endpoint inputs ->
+ fun ?drop_duplicate ?order ~keep_alive ~rollup_node_endpoint inputs ->
   let open Lwt_result_syntax in
   let inputs = List.map (function `External s -> s) inputs in
   let* _answer =
@@ -312,7 +328,11 @@ let publish :
       ~base:rollup_node_endpoint
       batcher_injection
       ()
-      drop_duplicate
+      (object
+         method order = order
+
+         method drop_duplicate = drop_duplicate
+      end)
       inputs
   in
   return_unit
