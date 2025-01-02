@@ -122,3 +122,6 @@ val auto_approve : bool
 
 (** Value used to set the [FAKETIME] environment variable on VMs. *)
 val faketime : string option
+
+(** Do not spawn extra VMs if specified. *)
+val no_extra_vms : bool

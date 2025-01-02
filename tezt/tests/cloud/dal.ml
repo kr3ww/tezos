@@ -2642,7 +2642,12 @@ let benchmark () =
       toplog "Creating the agents" ;
       let agents = Cloud.agents cloud in
       let next_agent ~name =
-        List.find (fun agent -> Agent.name agent = name) agents |> Lwt.return
+        try
+          List.find (fun agent -> Agent.name agent = name) agents |> Lwt.return
+        with Not_found ->
+          Log.warn "Agent %s not found. Fallback to the default VM." name ;
+          assert (List.length agents > 0) ;
+          List.hd agents |> Lwt.return
       in
       let* t = init ~configuration etherlink_configuration cloud next_agent in
       toplog "Starting main loop" ;

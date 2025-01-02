@@ -487,12 +487,32 @@ let register ?proxy_files ?proxy_args ?vms ~__FILE__ ~title ~tags ?seed ?alerts
        to always have decide precisely the number of vms to be run. *)
     match (vms, Env.vms) with
     | None, None | None, Some 0 -> None
-    | Some _, Some 0 when Env.mode = `Localhost || Env.mode = `Cloud ->
-        (* We don't want to go here when using the proxy mode. *)
-        None
-    | None, Some i | Some _, Some i ->
+    | Some _, None when Env.no_extra_vms ->
+        if Env.mode = `Host then
+          (* This is a bit hackish. We will run the scenario on a
+             proxy VM, this ensures we will deploy the proxy VM or
+             reattach to it if it already exists. *)
+          Some []
+        else (* Run the scenario locally otherwise. *)
+          None
+    | None, Some i ->
         let vms = List.init i (fun _ -> Configuration.make ()) in
         Some vms
+    | Some vms, Some i ->
+        let j = List.length vms in
+        if j <= i then
+          (* The limit numbers of VMs is higher than what the scenario
+             needs. Take the number of VMs specified by the
+             scenario. *)
+          let vms = List.init j (fun _ -> Configuration.make ()) in
+          Some vms
+        else
+          Test.fail
+            "The number limits of VM '%d' is less than the number of VMs \
+             specified by the scenario: '%d'. Either change the scenario or \
+             use 0"
+            i
+            j
     | Some vms, None -> Some vms
   in
   match vms with

@@ -57,11 +57,22 @@ let project_id =
        fetched with `gcloud config get-value project`"
     ()
 
+let no_extra_vms =
+  Clap.flag
+    ~section
+    ~set_long:"no-extra-vm"
+    ~description:
+      "Do not spawn any VM for the agents besides the proxy VM if using the \
+       proxy mode (default: 'false)."
+    false
+
 let vms =
   Clap.optional_int
     ~section
-    ~long:"vms"
-    ~description:"Number of VMs running for the test."
+    ~long:"vm-limit"
+    ~description:
+      "Maximum number of VMs that can be run by the scenario. If the scenario \
+       uses more VMs, then it the scenario fails"
     ()
 
 let vm_base_port =

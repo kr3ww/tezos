@@ -91,6 +91,8 @@ let project_id = Gcloud.project_id
 
 let faketime = Cli.faketime
 
+let no_extra_vms = Cli.no_extra_vms
+
 let init () =
   if tezt_cloud = "" then
     Test.fail
