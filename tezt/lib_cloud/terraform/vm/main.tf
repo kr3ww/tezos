@@ -105,7 +105,7 @@ provider "google" {
 # A service account must be associated with a VM
 resource "google_service_account" "default" {
   account_id   = "${terraform.workspace}-id"
-  display_name = "${terraform.workspace}"
+  display_name = terraform.workspace
 }
 
 # We want the service account to be able to fetch docker image from
@@ -114,101 +114,6 @@ resource "google_project_iam_member" "artifact_registry_reader" {
   project = var.project_id
   role    = "roles/artifactregistry.reader"
   member  = "serviceAccount:${google_service_account.default.email}"
-}
-
-# This is an helper that enables to run the docker image once the
-# machine is up
-module "gce-container" {
-  source  = "terraform-google-modules/container-vm/google"
-  version = "~> 3.0"
-
-  container = { image = "${var.docker_image}"
-
-    # This can be useful to execute some processes from the docker containers
-    # that requires some capabalities on the VM
-    securityContext = {
-      privileged = true
-    }
-
-    # Volume settings is only necessary for the proxy VM
-    volumeMounts = [
-      {
-        # Using the proxy mode, this is necessary if the docker image runs another docker image
-        mountPath = "/var/run/docker.sock"
-        name      = "docker-socket"
-        readOnly  = false
-      },
-      {
-        # Necessary to provide access from the image docker to the website
-        mountPath = "/tmp/website"
-        name      = "website"
-        readOnly  = false
-      },
-      {
-        # Same for Prometheus
-        mountPath = "/tmp/prometheus"
-        name      = "prometheus"
-        readOnly  = false
-      },
-      {
-        # Same for Grafana
-        mountPath = "/tmp/grafana"
-        name      = "grafana"
-        readOnly  = false
-      },
-      {
-        # Same for Alert manager
-        mountPath = "/tmp/alert_manager"
-        name      = "alert-manager"
-        readOnly  = false
-      },
-      {
-        # Same for OpenTelemetry
-        mountPath = "/tmp/otel"
-        name      = "otel"
-        readOnly  = false
-      }
-    ]
-  }
-
-  volumes = [
-    {
-      name = "docker-socket"
-      hostPath = {
-        path = "/var/run/docker.sock"
-      }
-    },
-    {
-      name = "website"
-      hostPath = {
-        path = "/tmp/website"
-      }
-    },
-    {
-      name = "prometheus"
-      hostPath = {
-        path = "/tmp/prometheus"
-      }
-    },
-    {
-      name = "alert-manager"
-      hostPath = {
-        path = "/tmp/alert_manager"
-      }
-    },
-    {
-      name = "otel"
-      hostPath = {
-        path = "/tmp/otel"
-      }
-    },
-    {
-      name = "grafana"
-      hostPath = {
-        path = "/tmp/grafana"
-      }
-    }
-  ]
 }
 
 # When running a VM, it must be associated with a Virtual Private
@@ -277,7 +182,7 @@ resource "google_compute_firewall" "default" {
   # 16686 Provides access to the Jaeger web UI for tracing visualization.
   allow {
     protocol = "tcp"
-    ports    = ["4317", "14250", "16686","55681"]
+    ports    = ["4317", "14250", "16686", "55681"]
   }
 
   # Rule to enable static page web access
@@ -326,11 +231,6 @@ resource "google_compute_instance_template" "default" {
     # Google recommends custom service accounts that have cloud-platform scope and permissions granted via IAM Roles.
     email  = google_service_account.default.email
     scopes = ["cloud-platform"]
-  }
-
-  # This declares the docker image that must be run when the machine is up
-  metadata = {
-    gce-container-declaration = module.gce-container.metadata_value
   }
 
   # We register the subnetwork configuration

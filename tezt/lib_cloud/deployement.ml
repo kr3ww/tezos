@@ -46,6 +46,14 @@ module Remote = struct
     in
     Lwt.return_unit
 
+  let wait_vm_running agent =
+    let is_ready _output = true in
+    let run () =
+      (* Try to get the docker images up. *)
+      Agent.host_run_command agent "echo" ["check"]
+    in
+    Env.wait_process ~is_ready ~run ()
+
   let workspace_deploy ~workspace_name ~number_of_vms ~vm_configuration
       ~configurations =
     let* () = Terraform.VM.Workspace.select workspace_name in
@@ -79,7 +87,7 @@ module Remote = struct
     let* zone = Env.zone () in
     let* () =
       if vm_configuration.os = Cos then
-        List.map (fun vm_name -> wait_docker_running ~vm_name ()) names
+        List.map (fun vm_name -> wait_docker_running agent ~vm_name ()) names
         |> Lwt.join
       else Lwt.return_unit
     in
@@ -119,6 +127,91 @@ module Remote = struct
     let* agents =
       List.combine names configurations |> Lwt_list.map_p make_agent
     in
+    let* () =
+      agents
+      |> List.map (fun agent ->
+             let* () =
+               Agent.host_run_command
+                 agent
+                 "docker-credential-gcr"
+                 [
+                   "configure-docker";
+                   "--registries";
+                   "europe-west1-docker.pkg.dev";
+                 ]
+               |> Process.check
+             in
+             let configuration = Agent.configuration agent in
+             let* docker_image =
+               Env.uri_of_docker_image configuration.docker_image
+             in
+             let container_name = Env.tezt_cloud in
+             let* () =
+               (* If the user configured debian, we don't run the
+                  docker image on it. *)
+               if configuration.os = "debian" then Lwt.return_unit
+               else
+                 let* _ =
+                   Agent.host_run_command agent "docker" ["pull"; docker_image]
+                   |> Process.check
+                 in
+                 (* This is easier to use. *)
+                 let* _ =
+                   Agent.host_run_command
+                     agent
+                     "docker"
+                     ["tag"; docker_image; container_name]
+                   |> Process.check
+                 in
+                 let* _ =
+                   Agent.host_run_command
+                     agent
+                     "docker"
+                     ["kill"; container_name]
+                   |> Process.wait
+                 in
+                 let* _ =
+                   Agent.host_run_command
+                     agent
+                     "docker"
+                     ([
+                        "run";
+                        "-d";
+                        "--rm";
+                        "--name";
+                        container_name;
+                        "-p";
+                        Format.asprintf
+                          "%d-%d:%d-%d"
+                          base_port
+                          (base_port + ports_per_vm)
+                          base_port
+                          (base_port + ports_per_vm);
+                      ]
+                     @ docker_args @ [docker_image])
+                   |> Process.wait
+                 in
+                 let* _ =
+                   Agent.host_run_command
+                     agent
+                     "sudo"
+                     ["iptables"; "-A"; "INPUT"; "-p"; "tcp"; "-j"; "ACCEPT"]
+                   |> Process.wait
+                 in
+                 (* This is easier to use. *)
+                 let* _ =
+                   Agent.host_run_command
+                     agent
+                     "docker"
+                     ["tag"; docker_image; container_name]
+                   |> Process.check
+                 in
+                 Lwt.return_unit
+             in
+             let* _ = wait_vm_running agent in
+             wait_docker_running agent ~container_name)
+      |> Lwt.join
+    in
     Lwt.return agents
 
   let order_agents agents configurations =
@@ -143,6 +236,33 @@ module Remote = struct
     let configuration = Proxy.make_config () in
     let tezt_cloud = Env.tezt_cloud in
     let* () = Terraform.VM.Workspace.init ~tezt_cloud [workspace_name] in
+    let docker_args =
+      [
+        (* This is because docker in docker requires some root
+           capabilities, in particular for communicating via the
+           docker socket. *)
+        "--privileged";
+        (* This mount is also for docker in docker that requires
+           access to the docker socket. *)
+        "-v";
+        "/var/run/docker.sock:/var/run/docker.sock";
+        (* This is hopefully temporary. This is because
+           prometheus/grafana ports need to be accessed. In the
+           future, if we had a prometheus/grafana configuration we
+           could read from it and know the port directly. Right now,
+           this is a bit messy. *)
+        "--network";
+        "host";
+      ]
+      @ (if Env.website then ["-v"; "/tmp/website:/tmp/website"] else [])
+      @ (if Env.prometheus then ["-v"; "/tmp/prometheus:/tmp/prometheus"]
+         else [])
+      @ (if Env.grafana then ["-v"; "/tmp/grafana:/tmp/grafana"] else [])
+      (* Fixme: a boolean is missing to know when alert manager is running. *)
+      @ (if true then ["-v"; "/tmp/alert_manager:/tmp/alert_manager"] else [])
+      @ if Env.open_telemetry then ["-v"; "/tmp/otel:/tmp/otel"] else []
+    in
+
     let* agents =
       workspace_deploy
         ~workspace_name
