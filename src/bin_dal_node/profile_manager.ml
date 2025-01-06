@@ -226,6 +226,3 @@ let get_attested_data_default_store_period t proto_parameters =
   (* This is just to keep this function synced with {!supports_refutations}. *)
   assert (supports_refutations_bis = supports_refutations t) ;
   period
-
-let get_attested_data_default_store_period t proto_parameters =
-  get_attested_data_default_store_period t proto_parameters
