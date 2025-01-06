@@ -120,8 +120,3 @@ val get_attested_data_default_store_period :
 
 (** Returns [true] iff the node should support refutation games. *)
 val supports_refutations : t -> bool
-
-(** Save the profile context to disk. The file where the context is saved is
-    relative to the given [base_dir]. An error is returned in case of an
-    IO failure. *)
-val save_profile_ctxt : t -> base_dir:string -> unit tzresult Lwt.t
