@@ -129,16 +129,6 @@ let level_to_gc ctxt proto_parameters ~current_level =
 
 let get_profile_ctxt ctxt = ctxt.profile_ctxt
 
-let load_profile_ctxt ctxt =
-  let open Lwt_syntax in
-  let base_dir = Configuration_file.store_path ctxt.config in
-  let* res = Profile_manager.load_profile_ctxt ~base_dir in
-  match res with
-  | Ok pctxt -> return_some pctxt
-  | Error err ->
-      let* () = Event.(emit loading_profiles_failed err) in
-      return_none
-
 let set_profile_ctxt ctxt ?(save = true) pctxt =
   let open Lwt_syntax in
   ctxt.profile_ctxt <- pctxt ;

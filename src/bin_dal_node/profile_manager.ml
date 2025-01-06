@@ -271,23 +271,6 @@ let () =
     (function Failed_to_save_profile {reason} -> Some reason | _ -> None)
     (fun reason -> Failed_to_save_profile {reason})
 
-let load_profile_ctxt ~base_dir =
-  let open Lwt_result_syntax in
-  Lwt_mutex.with_lock lock @@ fun () ->
-  Lwt.catch
-    (fun () ->
-      let file_path = Filename.concat base_dir profiles_filename in
-      let*! json_str = Lwt_utils_unix.read_file file_path in
-      match Data_encoding.Json.from_string json_str with
-      | Error err ->
-          fail
-            [
-              Failed_to_load_profile
-                {reason = "error parsing JSON value: " ^ err};
-            ]
-      | Ok json -> Data_encoding.Json.destruct encoding json |> return)
-    (fun exn -> fail [Failed_to_load_profile {reason = Printexc.to_string exn}])
-
 let save_profile_ctxt ctxt ~base_dir =
   let open Lwt_result_syntax in
   Lwt_mutex.with_lock lock @@ fun () ->
