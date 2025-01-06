@@ -37,7 +37,7 @@ let evm rst = sf "/evm%s" rst
 
 let world_state rst = evm (sf "/world_state%s" rst)
 
-let delayed_inbox = evm "/delayed-inbox"
+let delayed_inbox ~l2_chain_id = evm (sf "/delayed-inbox/%d" l2_chain_id)
 
 let kernel rst = sf "/kernel%s" rst
 

@@ -28,6 +28,7 @@ type sequencer_setup = {
   boot_sector : string;
   kernel : Uses.t;
   enable_dal : bool;
+  l2_chain_id : int;
 }
 
 (** [uses protocol] returns the list of dependencies for the tests. *)

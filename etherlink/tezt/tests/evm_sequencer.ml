@@ -60,10 +60,13 @@ module Delayed_inbox = struct
         let*@! list = Rpc.state_subkeys evm_node path in
         return list
 
-  let content = subkeys Durable_storage_path.delayed_inbox
+  let content ~l2_chain_id endpoint =
+    subkeys (Durable_storage_path.delayed_inbox ~l2_chain_id) endpoint
 
-  let data endpoint hash =
-    let path = sf "%s/%s/data" Durable_storage_path.delayed_inbox hash in
+  let data ~l2_chain_id endpoint hash =
+    let path =
+      sf "%s/%s/data" (Durable_storage_path.delayed_inbox ~l2_chain_id) hash
+    in
     match endpoint with
     | Sc_rollup_node sc_rollup_node ->
         Sc_rollup_node.RPC.call sc_rollup_node
@@ -76,21 +79,21 @@ module Delayed_inbox = struct
         let*@ res = Rpc.state_value evm_node path in
         return res
 
-  let assert_mem endpoint hash =
-    let* delayed_transactions_hashes = content endpoint in
+  let assert_mem ~l2_chain_id endpoint hash =
+    let* delayed_transactions_hashes = content ~l2_chain_id endpoint in
     Check.(list_mem string hash delayed_transactions_hashes)
       ~error_msg:"hash %L should be present in the delayed inbox %R" ;
     unit
 
-  let assert_empty endpoint =
-    let* delayed_transactions_hashes = content endpoint in
+  let assert_empty ~l2_chain_id endpoint =
+    let* delayed_transactions_hashes = content ~l2_chain_id endpoint in
     Check.is_true
       (List.length delayed_transactions_hashes <= 1)
       ~error_msg:"Expected empty delayed inbox" ;
     unit
 
-  let size endpoint =
-    let* delayed_transactions_hashes = content endpoint in
+  let size ~l2_chain_id endpoint =
+    let* delayed_transactions_hashes = content ~l2_chain_id endpoint in
     let size = List.length delayed_transactions_hashes - 1 in
     if size < 0 then
       (* /meta is removed, if the delayed inbox was empty it would be (-1) here. *)
@@ -935,8 +938,10 @@ let test_sequencer_too_ahead =
         unit)
   in
   let*@ block_number = Rpc.block_number sequencer in
-  Check.((block_number = 5l) int32)
-    ~error_msg:"The sequencer should have been locked" ;
+  Check.((block_number = 6l) int32)
+    ~error_msg:
+      "The sequencer should have been locked. Expected sequencer height: %R, \
+       actual: %L " ;
   let* () = Sc_rollup_node.run sc_rollup_node sc_rollup_address []
   and* () = Evm_node.wait_for_rollup_node_follower_connection_acquired sequencer
   and* () = Evm_node.wait_for_rollup_node_follower_connection_acquired proxy in
@@ -1161,8 +1166,15 @@ let test_send_transaction_to_delayed_inbox =
     ~da_fee:arb_da_fee_for_delayed_inbox
     ~tags:["evm"; "sequencer"; "delayed_inbox"]
     ~title:"Send a transaction to the delayed inbox"
-  @@ fun {client; l1_contracts; sc_rollup_address; sc_rollup_node; _} _protocol
-    ->
+  @@ fun {
+           client;
+           l1_contracts;
+           sc_rollup_address;
+           sc_rollup_node;
+           l2_chain_id;
+           _;
+         }
+             _protocol ->
   let* raw_transfer =
     Cast.craft_tx
       ~source_private_key:Eth_account.bootstrap_accounts.(0).private_key
@@ -1192,7 +1204,9 @@ let test_send_transaction_to_delayed_inbox =
   let* hash = send ~amount:Tez.one ~expect_failure:false () in
   (* Assert that the expected transaction hash is found in the delayed inbox
      durable storage path. *)
-  let* () = Delayed_inbox.assert_mem (Sc_rollup_node sc_rollup_node) hash in
+  let* () =
+    Delayed_inbox.assert_mem ~l2_chain_id (Sc_rollup_node sc_rollup_node) hash
+  in
   (* Test that paying more than 1XTZ is allowed. *)
   let* _hash =
     send ~amount:(Tez.parse_floating "1.1") ~expect_failure:false ()
@@ -1204,8 +1218,15 @@ let test_send_deposit_to_delayed_inbox =
     ~da_fee:arb_da_fee_for_delayed_inbox
     ~tags:["evm"; "sequencer"; "delayed_inbox"; "deposit"]
     ~title:"Send a deposit to the delayed inbox"
-  @@ fun {client; l1_contracts; sc_rollup_address; sc_rollup_node; _} _protocol
-    ->
+  @@ fun {
+           client;
+           l1_contracts;
+           sc_rollup_address;
+           sc_rollup_node;
+           l2_chain_id;
+           _;
+         }
+             _protocol ->
   let amount = Tez.of_int 16 in
   let depositor = Constant.bootstrap5 in
   let receiver =
@@ -1227,10 +1248,11 @@ let test_send_deposit_to_delayed_inbox =
       client
   in
   let* delayed_transactions_hashes =
-    Delayed_inbox.content (Sc_rollup_node sc_rollup_node)
+    Delayed_inbox.content ~l2_chain_id (Sc_rollup_node sc_rollup_node)
   in
   let* deposit =
     Delayed_inbox.data
+      ~l2_chain_id
       (Sc_rollup_node sc_rollup_node)
       (List.hd delayed_transactions_hashes)
   in
@@ -1323,6 +1345,7 @@ let test_delayed_transfer_is_included =
            sequencer;
            proxy;
            observer;
+           l2_chain_id;
            _;
          }
              _protocol ->
@@ -1359,7 +1382,9 @@ let test_delayed_transfer_is_included =
       ~client
   in
   let* () = bake_until_sync ~sc_rollup_node ~proxy ~sequencer ~client () in
-  let* () = Delayed_inbox.assert_empty (Sc_rollup_node sc_rollup_node) in
+  let* () =
+    Delayed_inbox.assert_empty ~l2_chain_id (Sc_rollup_node sc_rollup_node)
+  in
   let* sender_balance_next = Eth_cli.balance ~account:sender ~endpoint () in
   let* receiver_balance_next = Eth_cli.balance ~account:receiver ~endpoint () in
   Check.((sender_balance_prev > sender_balance_next) Wei.typ)
@@ -1385,6 +1410,7 @@ let test_largest_delayed_transfer_is_included =
            sc_rollup_node;
            sequencer;
            proxy;
+           l2_chain_id;
            _;
          }
              _protocol ->
@@ -1448,7 +1474,9 @@ let test_largest_delayed_transfer_is_included =
       ~client
   in
   let* () = bake_until_sync ~sc_rollup_node ~proxy ~sequencer ~client () in
-  let* () = Delayed_inbox.assert_empty (Sc_rollup_node sc_rollup_node) in
+  let* () =
+    Delayed_inbox.assert_empty ~l2_chain_id (Sc_rollup_node sc_rollup_node)
+  in
   unit
 
 let test_delayed_deposit_is_included =
@@ -1465,6 +1493,7 @@ let test_delayed_deposit_is_included =
            sc_rollup_node;
            sequencer;
            proxy;
+           l2_chain_id;
            _;
          }
              _protocol ->
@@ -1500,7 +1529,9 @@ let test_delayed_deposit_is_included =
       ~client
   in
   let* () = bake_until_sync ~sc_rollup_node ~proxy ~sequencer ~client () in
-  let* () = Delayed_inbox.assert_empty (Sc_rollup_node sc_rollup_node) in
+  let* () =
+    Delayed_inbox.assert_empty ~l2_chain_id (Sc_rollup_node sc_rollup_node)
+  in
   let* receiver_balance_next =
     Eth_cli.balance ~account:receiver.address ~endpoint ()
   in
@@ -1584,6 +1615,7 @@ let test_delayed_fa_deposit_is_included =
            sc_rollup_node;
            sequencer;
            proxy;
+           l2_chain_id;
            _;
          }
              _protocol ->
@@ -1609,7 +1641,9 @@ let test_delayed_fa_deposit_is_included =
       ~client
   in
   let* () = bake_until_sync ~sc_rollup_node ~proxy ~sequencer ~client () in
-  let* () = Delayed_inbox.assert_empty (Sc_rollup_node sc_rollup_node) in
+  let* () =
+    Delayed_inbox.assert_empty ~l2_chain_id (Sc_rollup_node sc_rollup_node)
+  in
 
   let* zero_ticket_hash = ticket_hash l1_contracts.ticket_router_tester 0 in
 
@@ -1657,6 +1691,7 @@ let test_delayed_fa_deposit_is_ignored_if_feature_disabled =
            sc_rollup_node;
            sequencer;
            proxy;
+           l2_chain_id;
            _;
          }
              _protocol ->
@@ -1675,7 +1710,9 @@ let test_delayed_fa_deposit_is_ignored_if_feature_disabled =
       ~sc_rollup_address
       client
   in
-  let* () = Delayed_inbox.assert_empty (Sc_rollup_node sc_rollup_node) in
+  let* () =
+    Delayed_inbox.assert_empty ~l2_chain_id (Sc_rollup_node sc_rollup_node)
+  in
 
   let* () = bake_until_sync ~sc_rollup_node ~proxy ~sequencer ~client () in
 
@@ -1780,6 +1817,7 @@ let test_invalid_delayed_transaction =
            sc_rollup_node;
            sequencer;
            proxy;
+           l2_chain_id;
            _;
          }
              _protocol ->
@@ -1806,7 +1844,9 @@ let test_invalid_delayed_transaction =
   in
   (* Assert that the expected transaction hash is found in the delayed inbox
      durable storage path. *)
-  let* () = Delayed_inbox.assert_mem (Sc_rollup_node sc_rollup_node) hash in
+  let* () =
+    Delayed_inbox.assert_mem ~l2_chain_id (Sc_rollup_node sc_rollup_node) hash
+  in
   (* We bake enough blocks for the sequencer to see the transaction. *)
   let* () =
     repeat 2 (fun () ->
@@ -1822,7 +1862,7 @@ let test_invalid_delayed_transaction =
     (receipt_opt = None)
     ~error_msg:"The transaction should not have a receipt" ;
   (* The transaction has been cleared from the delayed inbox. *)
-  Delayed_inbox.assert_empty (Sc_rollup_node sc_rollup_node)
+  Delayed_inbox.assert_empty ~l2_chain_id (Sc_rollup_node sc_rollup_node)
 
 let call_fa_withdraw ?expect_failure ~sender ~endpoint ~evm_node ~ticket_owner
     ~routing_info ~amount ~ticketer ~content () =
@@ -1872,6 +1912,7 @@ let test_fa_withdrawal_is_included =
            sc_rollup_node;
            sequencer;
            proxy;
+           l2_chain_id;
            _;
          }
              _protocol ->
@@ -1898,7 +1939,9 @@ let test_fa_withdrawal_is_included =
       ~client
   in
   let* () = bake_until_sync ~sc_rollup_node ~proxy ~sequencer ~client () in
-  let* () = Delayed_inbox.assert_empty (Sc_rollup_node sc_rollup_node) in
+  let* () =
+    Delayed_inbox.assert_empty ~l2_chain_id (Sc_rollup_node sc_rollup_node)
+  in
 
   (* Check that deposit is successful *)
   let* zero_ticket_hash = ticket_hash l1_contracts.ticket_router_tester 0 in
@@ -2106,6 +2149,7 @@ let test_delayed_deposit_from_init_rollup_node =
            sc_rollup_node;
            sequencer;
            proxy;
+           l2_chain_id;
            _;
          }
              _protocol ->
@@ -2155,7 +2199,9 @@ let test_delayed_deposit_from_init_rollup_node =
   let* () =
     bake_until_sync ~sc_rollup_node ~proxy ~sequencer:new_sequencer ~client ()
   in
-  let* () = Delayed_inbox.assert_empty (Sc_rollup_node sc_rollup_node) in
+  let* () =
+    Delayed_inbox.assert_empty ~l2_chain_id (Sc_rollup_node sc_rollup_node)
+  in
   let* receiver_balance_next =
     Eth_cli.balance
       ~account:receiver
@@ -2238,6 +2284,7 @@ let test_init_from_rollup_node_with_delayed_inbox =
            client;
            l1_contracts;
            sc_rollup_address;
+           l2_chain_id;
            _;
          }
              _protocol ->
@@ -2271,7 +2318,9 @@ let test_init_from_rollup_node_with_delayed_inbox =
   let* () = Evm_node.init_from_rollup_node_data_dir sequencer sc_rollup_node in
   let* () = Evm_node.run sequencer in
   (* The sequencer should have items in its delayed inbox. *)
-  let* delayed_inbox_size = Delayed_inbox.size (Evm_node sequencer) in
+  let* delayed_inbox_size =
+    Delayed_inbox.size ~l2_chain_id (Evm_node sequencer)
+  in
   Check.((delayed_inbox_size = 1) int)
     ~error_msg:"The sequencer should have the delayed inbox in its state" ;
   (* Start a new observer, we will ask it to omit the delayed transactions. *)
@@ -2286,7 +2335,7 @@ let test_init_from_rollup_node_with_delayed_inbox =
       sc_rollup_node
   in
   let* () = Evm_node.run observer in
-  let* () = Delayed_inbox.assert_empty (Evm_node observer) in
+  let* () = Delayed_inbox.assert_empty ~l2_chain_id (Evm_node observer) in
 
   (* Finally produce a block to clear the delayed inbox. *)
   let*@ len = produce_block sequencer in
@@ -3184,6 +3233,7 @@ let test_legacy_deposits_dispatched_after_kernel_upgrade =
                client;
                sequencer;
                proxy;
+               l2_chain_id;
                _;
              }
              _protocol ->
@@ -3265,7 +3315,9 @@ let test_legacy_deposits_dispatched_after_kernel_upgrade =
     ~error_msg:"Expected a bigger balance" ;
 
   (* Ensure delayed inbox is empty now *)
-  let* () = Delayed_inbox.assert_empty (Sc_rollup_node sc_rollup_node) in
+  let* () =
+    Delayed_inbox.assert_empty ~l2_chain_id (Sc_rollup_node sc_rollup_node)
+  in
 
   unit
 
@@ -5874,6 +5926,7 @@ let test_outbox_size_limit_resilience ~slow =
            sc_rollup_node;
            sequencer;
            proxy;
+           l2_chain_id;
            _;
          }
              _protocol ->
@@ -5910,7 +5963,9 @@ let test_outbox_size_limit_resilience ~slow =
       ~client
   in
   let* () = bake_until_sync ~sc_rollup_node ~proxy ~sequencer ~client () in
-  let* () = Delayed_inbox.assert_empty (Sc_rollup_node sc_rollup_node) in
+  let* () =
+    Delayed_inbox.assert_empty ~l2_chain_id (Sc_rollup_node sc_rollup_node)
+  in
   let* receiver_balance_next =
     Eth_cli.balance ~account:receiver.address ~endpoint ()
   in

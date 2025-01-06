@@ -1,4 +1,5 @@
 use crate::{
+    block::world_state,
     blueprint_storage::DEFAULT_MAX_BLUEPRINT_LOOKAHEAD_IN_SECONDS,
     delayed_inbox::DelayedInbox,
     storage::{
@@ -14,10 +15,7 @@ use evm_execution::read_ticketer;
 use primitive_types::U256;
 use tezos_crypto_rs::hash::ContractKt1Hash;
 use tezos_evm_logging::{log, Level::*};
-use tezos_evm_runtime::{
-    runtime::Runtime,
-    safe_storage::{SafeStorage, WORLD_STATE_PATH},
-};
+use tezos_evm_runtime::{runtime::Runtime, safe_storage::SafeStorage};
 use tezos_smart_rollup_encoding::public_key::PublicKey;
 
 #[derive(Debug, Clone, Default)]
@@ -150,12 +148,18 @@ impl TezosContracts {
     }
 }
 
-fn fetch_tezos_contracts(host: &mut impl Runtime<true>) -> TezosContracts {
+fn fetch_tezos_contracts(
+    host: &mut impl Runtime<true>,
+    chain_configs: &[ChainConfiguration],
+) -> TezosContracts {
+    // FIXME: handle multi-chain
+    let first_chain_config = chain_configs.first().unwrap();
+    let chain_id = first_chain_config.chain_id;
     // 1. Fetch the kernel's ticketer, returns `None` if it is badly
     //    encoded or absent.
     let host = SafeStorage {
         host,
-        root: WORLD_STATE_PATH.into(),
+        root: world_state(&chain_id).unwrap(),
     };
     let ticketer = read_ticketer(&host);
     let host = host.host;
@@ -228,7 +232,6 @@ fn init_chain_configurations_with_delayed_inboxes<Host: Runtime<true>>(
 }
 
 pub fn fetch_configuration<Host: Runtime<true>>(host: &mut Host) -> Configuration {
-    let tezos_contracts = fetch_tezos_contracts(host);
     let limits = fetch_limits(host);
     let sequencer = sequencer(host).unwrap_or_default();
     let enable_fa_bridge = is_enable_fa_bridge(host).unwrap_or_default();
@@ -236,6 +239,7 @@ pub fn fetch_configuration<Host: Runtime<true>>(host: &mut Host) -> Configuratio
     let evm_node_flag = evm_node_flag(host).unwrap_or(false);
     match init_chain_configurations_with_delayed_inboxes(host) {
         Ok(chain_configurations) => {
+            let tezos_contracts = fetch_tezos_contracts(host, &chain_configurations);
             match sequencer {
                 Some(sequencer) => {
                     let delayed_bridge = read_delayed_transaction_bridge(host)
@@ -279,7 +283,7 @@ pub fn fetch_configuration<Host: Runtime<true>>(host: &mut Host) -> Configuratio
         Err(err) => {
             log!(host, Fatal, "The kernel failed to create a delayed inbox, reverting configuration to proxy ({:?})", err);
             Configuration {
-                tezos_contracts,
+                tezos_contracts: TezosContracts::default(),
                 chain_configurations: vec![],
                 mode: ConfigurationMode::Proxy,
                 limits,

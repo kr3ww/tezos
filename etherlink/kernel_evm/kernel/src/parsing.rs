@@ -722,7 +722,15 @@ impl<Mode: Parsable> InputResult<Mode> {
                 MichelsonOr::Left(MichelsonPair(receiver, ticket)) => {
                     match &ticket.creator().0 {
                         Contract::Originated(kt1) => {
-                            if Some(kt1) == tezos_contracts.ticketer.as_ref() {
+                            let ticketer = tezos_contracts.ticketer.as_ref();
+                            log!(host, Debug, "Parsing a deposit from ticketer {:?}, expected ticketer is {:?}", kt1, ticketer);
+                            if Some(kt1) == ticketer {
+                                log!(
+                                    host,
+                                    Debug,
+                                    "Parsing a deposit for ticketer {:?}",
+                                    kt1
+                                );
                                 Self::parse_deposit(
                                     host,
                                     ticket,
@@ -815,6 +823,7 @@ impl<Mode: Parsable> InputResult<Mode> {
         context: &mut Mode::Context,
         enable_fa_deposits: bool,
     ) -> Self {
+        log!(host, Debug, "Parsing input {:?}", input);
         let bytes = Message::as_ref(&input);
         let (input_tag, remaining) = parsable!(bytes.split_first());
         if *input_tag == SIMULATION_TAG {
@@ -826,18 +835,24 @@ impl<Mode: Parsable> InputResult<Mode> {
                 InboxMessage::External(message) => {
                     Self::parse_external(message, &smart_rollup_address, context)
                 }
-                InboxMessage::Internal(message) => Self::parse_internal(
-                    host,
-                    message,
-                    &smart_rollup_address,
-                    tezos_contracts,
-                    context,
-                    input.level,
-                    input.id,
-                    enable_fa_deposits,
-                ),
+                InboxMessage::Internal(message) => {
+                    log!(host, Debug, "Parsing internal message {:?}", message);
+                    Self::parse_internal(
+                        host,
+                        message,
+                        &smart_rollup_address,
+                        tezos_contracts,
+                        context,
+                        input.level,
+                        input.id,
+                        enable_fa_deposits,
+                    )
+                }
             },
-            Err(_) => InputResult::Unparsable,
+            Err(err) => {
+                log!(host, Debug, "Failed to parse {:?}; Error: {:?}", bytes, err);
+                InputResult::Unparsable
+            }
         }
     }
 }

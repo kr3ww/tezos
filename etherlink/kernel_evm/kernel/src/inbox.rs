@@ -430,6 +430,7 @@ impl InputHandler for SequencerInput {
         input: Self,
         chain_configs: &mut Self::Inbox,
     ) -> anyhow::Result<()> {
+        log!(host, Debug, "handling inbox input {:?}", input);
         match input {
             Self::DelayedInput(tx) => {
                 let previous_timestamp = read_last_info_per_level_timestamp(host)?;
@@ -503,6 +504,7 @@ impl InputHandler for SequencerInput {
         deposit: Deposit,
         chain_configs: &mut Self::Inbox,
     ) -> anyhow::Result<()> {
+        log!(host, Debug, "handling deposit {:?}", deposit);
         let previous_timestamp = read_last_info_per_level_timestamp(host)?;
         let level = read_l1_level(host)?;
         let tx = handle_deposit(host, deposit)?;
@@ -621,12 +623,13 @@ fn force_kernel_upgrade(host: &mut impl Runtime<true>) -> anyhow::Result<()> {
     }
 }
 
-pub fn handle_input<Mode: Parsable + InputHandler>(
+pub fn handle_input<Mode: Parsable + InputHandler + std::fmt::Debug>(
     host: &mut impl Runtime<true>,
     input: Input<Mode>,
     inbox_content: &mut Mode::Inbox,
     garbage_collect_blocks: bool,
 ) -> anyhow::Result<()> {
+    log!(host, Benchmarking, "Handling inbox input {:?}", input);
     match input {
         Input::ModeSpecific(input) => Mode::handle_input(host, input, inbox_content)?,
         Input::Upgrade(kernel_upgrade) => store_kernel_upgrade(host, &kernel_upgrade)?,
@@ -663,7 +666,10 @@ enum ReadStatus {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn read_and_dispatch_input<Host: Runtime<true>, Mode: Parsable + InputHandler>(
+fn read_and_dispatch_input<
+    Host: Runtime<true>,
+    Mode: Parsable + InputHandler + std::fmt::Debug,
+>(
     host: &mut Host,
     smart_rollup_address: [u8; 20],
     tezos_contracts: &TezosContracts,
@@ -681,6 +687,7 @@ fn read_and_dispatch_input<Host: Runtime<true>, Mode: Parsable + InputHandler>(
         parsing_context,
         enable_fa_bridge,
     )?;
+    log!(host, Debug, "Read and dispatch: {:?}", input);
     match input {
         InputResult::NoInput => {
             if *inbox_is_empty {
@@ -857,6 +864,7 @@ pub fn read_sequencer_inbox<Host: Runtime<true>>(
                         .maximum_allowed_ticks
                         .saturating_sub(parsing_context.allocated_ticks)
                 );
+                log!(host, Debug, "End of stage one");
                 return Ok(StageOneStatus::Done);
             }
             Ok(ReadStatus::FinishedIgnore) => return Ok(StageOneStatus::Skipped),
