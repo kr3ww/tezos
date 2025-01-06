@@ -983,22 +983,6 @@ let check_l1_history_mode profile_ctxt cctxt proto_parameters head_level
       in
       check ~dal_blocks ~l1_cycles
 
-let build_profile_context config =
-  let open Lwt_result_syntax in
-  let base_dir = Configuration_file.store_path config in
-  let*! res = Profile_manager.load_profile_ctxt ~base_dir in
-  match res with
-  | Ok loaded_profile ->
-      (* The profiles from the loaded context are prioritized over the
-         profiles provided in the config file. *)
-      Profile_manager.merge_profiles
-        ~lower_prio:config.Configuration_file.profile
-        ~higher_prio:loaded_profile
-      |> return
-  | Error err ->
-      let*! () = Event.(emit loading_profiles_failed err) in
-      return config.Configuration_file.profile
-
 (* Registers the attester profile context once we have the protocol plugin. This is supposed
    to be called only once. *)
 let update_and_register_profiles ctxt =
@@ -1299,10 +1283,9 @@ let run ~data_dir ~configuration_override =
   in
   (* Set proto number of slots hook. *)
   Value_size_hooks.set_number_of_slots proto_parameters.number_of_slots ;
-  let* profile_ctxt = build_profile_context config in
   let*? () =
     Profile_manager.validate_slot_indexes
-      profile_ctxt
+      profile
       ~number_of_slots:proto_parameters.number_of_slots
   in
   (* Initialize store *)
@@ -1314,7 +1297,7 @@ let run ~data_dir ~configuration_override =
   let first_seen_level_store = Store.first_seen_level store in
   let* first_seen_level = Store.First_seen_level.load first_seen_level_store in
   (* Check the DAL node's and L1 node's history mode. *)
-  let* () = check_history_mode config profile_ctxt proto_parameters in
+  let* () = check_history_mode config profile proto_parameters in
   let* () =
     match first_seen_level with
     | None -> Store.First_seen_level.save first_seen_level_store head_level
@@ -1322,7 +1305,7 @@ let run ~data_dir ~configuration_override =
   in
   let* () =
     check_l1_history_mode
-      profile_ctxt
+      profile
       cctxt
       proto_parameters
       head_level
@@ -1340,7 +1323,7 @@ let run ~data_dir ~configuration_override =
   let ctxt =
     Node_context.init
       config
-      profile_ctxt
+      profile
       cryptobox
       shards_proofs_precomputation
       proto_parameters
@@ -1356,7 +1339,7 @@ let run ~data_dir ~configuration_override =
        cryptobox
        head_level
        proto_parameters) ;
-  let is_prover_profile = Profile_manager.is_prover_profile profile_ctxt in
+  let is_prover_profile = Profile_manager.is_prover_profile profile in
   (* Initialize amplificator if in prover profile.
      This forks a process and should be kept early to avoid copying opened file
      descriptors. *)
@@ -1389,7 +1372,7 @@ let run ~data_dir ~configuration_override =
   let* proto_plugins =
     get_proto_plugins
       cctxt
-      profile_ctxt
+      profile
       ~last_processed_level
       ~first_seen_level
       head_level
