@@ -183,11 +183,9 @@ let create ~git_dir ~source ~target ~target_pattern =
         Log.error "Protocol target should be of form '%s'." target_pattern ;
         Stdlib.exit 1
   in
-  {
-    git_dir;
-    commits = 0;
-    source = parse_protocol source;
-    target = parse_protocol target;
-  }
+  let source = parse_protocol source in
+  let hash = Ezjsonm.get_string "hash" in
+  let source = {source with hash = None} in
+  {git_dir; commits = 0; source; target = parse_protocol target}
 
 let set_target_hash ~hash state = {state with target = {state.target with hash}}
