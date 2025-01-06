@@ -58,6 +58,10 @@ val trace_operation :
   (unit -> 'a) ->
   'a
 
+module Encoding : sig
+  val scope_encoding : Opentelemetry.Scope.t Data_encoding.t
+end
+
 type config = {service_name : string; verbosity : Profiler.verbosity}
 
 (** Mocked driver, that serves only to register the opentelemetry as a valid
