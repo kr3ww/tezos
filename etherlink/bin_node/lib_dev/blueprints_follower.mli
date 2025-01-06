@@ -22,6 +22,7 @@ type handler =
     [time_between_blocks] is used to detect when a connection to
     [evm_node_endpoint] is stalling. *)
 val start :
+  ?ping_tx_pool:bool ->
   time_between_blocks:Configuration.time_between_blocks ->
   evm_node_endpoint:Uri.t ->
   next_blueprint_number:quantity ->

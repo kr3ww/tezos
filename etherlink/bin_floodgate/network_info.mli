@@ -1,15 +1,14 @@
 (*****************************************************************************)
 (*                                                                           *)
 (* SPDX-License-Identifier: MIT                                              *)
-(* Copyright (c) 2024 Nomadic Labs <contact@nomadic-labs.com>                *)
+(* Copyright (c) 2025 Nomadic Labs <contact@nomadic-labs.com>                *)
 (*                                                                           *)
 (*****************************************************************************)
 
-open Internal_event.Simple
+type t = {
+  chain_id : Ethereum_types.quantity;
+  base_fee_per_gas : Z.t;
+  gas_limit : Z.t;
+}
 
-let section = ["floodgate"]
-
-let is_ready =
-  declare_0 ~section ~name:"start" ~msg:"Floodgate is ready" ~level:Notice ()
-
-let is_ready () = emit is_ready ()
+val fetch : rpc_endpoint:Uri.t -> Account.t -> t tzresult Lwt.t
