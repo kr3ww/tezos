@@ -986,15 +986,13 @@ let check_l1_history_mode profile_ctxt cctxt proto_parameters head_level
 (* Registers the attester profile context once we have the protocol plugin. This is supposed
    to be called only once. *)
 let update_and_register_profiles ctxt =
-  let open Lwt_result_syntax in
   let profile_ctxt = Node_context.get_profile_ctxt ctxt in
   let gs_worker = Node_context.get_gs_worker ctxt in
   let proto_parameters = Node_context.get_proto_parameters ctxt in
   let profile_ctxt =
     Profile_manager.register_profile profile_ctxt proto_parameters gs_worker
   in
-  let*! () = Node_context.set_profile_ctxt ctxt profile_ctxt in
-  return_unit
+  Node_context.set_profile_ctxt ctxt profile_ctxt
 
 (* This function fetches the protocol plugins for levels for which it is needed
    to add skip list cells. It starts by computing the oldest level at which it
@@ -1425,7 +1423,7 @@ let run ~data_dir ~configuration_override =
   (* Start collecting stats related to the Gossipsub worker. *)
   Dal_metrics.collect_gossipsub_metrics gs_worker ;
   (* Register topics with gossipsub worker. *)
-  let* () = update_and_register_profiles ctxt in
+  let () = update_and_register_profiles ctxt in
   (* Start never-ending monitoring daemons *)
   let*! () = Event.(emit node_is_ready ()) in
   let* () = daemonize [Handler.new_finalized_head ctxt cctxt crawler] in

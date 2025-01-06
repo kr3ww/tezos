@@ -280,7 +280,7 @@ module Profile_handlers = struct
         with
         | None -> fail @@ Errors.(other [Profile_incompatibility])
         | Some pctxt ->
-            let*! () = Node_context.set_profile_ctxt ctxt pctxt in
+            Node_context.set_profile_ctxt ctxt pctxt ;
             return_unit)
 
   let get_profiles ctxt () () =
