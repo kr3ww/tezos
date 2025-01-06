@@ -70,6 +70,14 @@ let trace_operation op ?attrs =
   in
   trace ~trace_id:(oph_to_trace_id oph) ~attrs
 
+let with_scope f = f (Opentelemetry.Scope.get_ambient_scope ())
+
+let update_scope s f =
+  match s with
+  | Some s ->
+      Ambient_context.with_binding Opentelemetry.Scope.ambient_scope_key s f
+  | None -> f ()
+
 type (_, _) Profiler.kind += Opentelemetry_profiler : ('a, 'b) Profiler.kind
 
 type config = {service_name : string; verbosity : Profiler.verbosity}

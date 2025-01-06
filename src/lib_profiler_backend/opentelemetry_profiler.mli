@@ -58,6 +58,13 @@ val trace_operation :
   (unit -> 'a) ->
   'a
 
+(** [with_scope f] gives the current scope to [f], if any, and returns its result. *)
+val with_scope : (Opentelemetry.Scope.t option -> 'a) -> 'a
+
+(** [update_scope s f] updates the Opentelemetry scope in the ambient context
+    before calling `f`. *)
+val update_scope : Opentelemetry.Scope.t option -> (unit -> 'a) -> 'a
+
 module Encoding : sig
   val scope_encoding : Opentelemetry.Scope.t Data_encoding.t
 end
