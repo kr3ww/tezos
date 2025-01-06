@@ -1483,17 +1483,7 @@ module History = struct
       in
       let* target_cell, inc_proof, page_proof_check =
         match proof with
-        | Page_confirmed
-            {
-              target_cell;
-              inc_proof;
-              page_data;
-              page_proof;
-              attestation_threshold_percent = _;
-              (* TODO: Next commit/MR *)
-              commitment_publisher = _;
-            (* TODO: Next commit/MR *)
-            } ->
+        | Page_confirmed {target_cell; inc_proof; page_data; page_proof} ->
             let page_proof_check =
               Some
                 (fun commitment ->
@@ -1512,15 +1502,7 @@ module History = struct
                   return page_data)
             in
             return (target_cell, inc_proof, page_proof_check)
-        | Page_unconfirmed
-            {
-              target_cell;
-              inc_proof;
-              attestation_threshold_percent = _;
-              (* TODO: Next commit/MR *)
-              commitment_publisher_opt = _;
-            (* TODO: Next commit/MR *)
-            } ->
+        | Page_unconfirmed {target_cell; inc_proof} ->
             return (target_cell, inc_proof, None)
       in
       let cell_content = Skip_list.content target_cell in
