@@ -28,6 +28,12 @@ let copy_files proxy_agent ~scenario_files ~proxy_deployement =
   let* _ =
     Agent.copy
       proxy_agent
+      ~source:Configuration.filename
+      ~destination:("/root" // "tezt-cloud.yml")
+  in
+  let* _ =
+    Agent.copy
+      proxy_agent
       ~source:ssh_public_key_filename
       ~destination:
         ("/root" // ".ssh" // Filename.basename ssh_public_key_filename)
