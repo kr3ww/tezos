@@ -2428,7 +2428,11 @@ impl<Host: Runtime> Handler for EvmHandler<'_, Host> {
     }
 
     fn block_blob_base_fee(&self) -> U256 {
-        todo!()
+        // Etherlink doesn't support blob as defined by
+        // EIP-7516.
+        // As such, the following value will always return
+        // zero.
+        self.block.blob_base_fee()
     }
 
     fn block_randomness(&self) -> Option<H256> {
