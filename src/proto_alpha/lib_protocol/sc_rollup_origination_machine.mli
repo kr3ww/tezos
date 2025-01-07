@@ -39,7 +39,7 @@ val empty_tree : unit -> tree
 module type S = sig
   include Sc_rollup_PVM_sig.PROTO_ORIGINATION with type state = tree
 
-  val empty_tree_ins : unit -> tree
+  val empty_tree_ins : unit -> state
 end
 
 module Arith : S
