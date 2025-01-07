@@ -76,16 +76,7 @@ module Wasm : S = struct
 end
 
 module Riscv : S = struct
-  type state = tree
+  include Sc_rollup_riscv.Protocol_implementation
 
-  type hash = Smart_rollup.State_hash.t
-
-  let state_hash _state =
-    Sc_rollup_riscv.(Protocol_implementation.state_hash (make_empty_state ()))
-
-  let initial_state ~empty = Lwt.return empty
-
-  let install_boot_sector state _bs = Lwt.return state
-
-  let empty_tree_ins = empty_tree
+  let empty_tree_ins = Sc_rollup_riscv.make_empty_state
 end
