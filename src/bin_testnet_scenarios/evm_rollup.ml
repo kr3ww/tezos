@@ -294,9 +294,95 @@ let rps_perf ~configuration_path ~testnet =
 
   stop_or_keep_going ~config ~node
 
+let tx_latency ~testnet =
+  Test.register
+    ~__FILE__
+    ~title:"Latency EVM transaction"
+    ~tags:["perf"; "latency"; "transaction"]
+  @@ fun () ->
+  (* === CONST === *)
+  let scheme = "https" in
+  let host = "rpc.ghostnet.teztnets.com" in
+  let port = 443 in
+  let evm_endpoint = "https://node.ghostnet.etherlink.com" in
+  let bridge = "KT1VEjeQfDBSfpDH5WeBM5LukHPGM2htYEh3" in
+  let sr_address = "sr18wx6ezkeRjt1SZSeZ2UQzQN3Uc3YLMLqg" in
+  (* ====== *)
+  let endpoint : Client.endpoint = Foreign_endpoint {host; scheme; port} in
+  let client = Client.create ~endpoint () in
+  let testnet : Testnet.t = testnet () in
+  let* operator =
+    match testnet.account with
+    | Some account ->
+        let* () =
+          Client.import_secret_key
+            client
+            account.secret_key
+            ~alias:account.alias
+        in
+        return account
+    | None -> Client.gen_and_show_keys client
+  in
+  let* balance = Client.get_balance_for ~account:operator.alias client in
+  let* () =
+    if balance < Tez.of_int 10 then
+      Scenario_helpers.faucet
+        ~network_string:evm_endpoint
+        ~amount:10
+        operator.public_key_hash
+    else unit
+  in
+
+  let* evm_address = Eth_cli.gen_eth_account () in
+  let* evm_address_receiver = Eth_cli.gen_eth_account () in
+
+  let* () =
+    Client.deposit
+      ~giver:operator.public_key_hash
+      ~sr_address
+      ~bridge
+      ~l2_address:evm_address.address
+      ~amount:(Tez.of_int 2)
+      ~burn_cap:(Tez.of_int 9999)
+      client
+  in
+
+  let rec wait_balance_eth account endpoint =
+    let* wei = Eth_cli.balance ~account ~endpoint in
+    if wei >= Wei.of_eth_int 2 then unit
+    else (
+      Unix.sleep 2 ;
+      wait_balance_eth account endpoint)
+  in
+  let* () = wait_balance_eth evm_address.address evm_endpoint in
+
+  let now = Unix.time () in
+
+  let* tx_hash =
+    Eth_cli.transaction_send
+      ~source_private_key:evm_address.private_key
+      ~to_public_key:evm_address_receiver.address
+      ~value:(Wei.of_eth_int 1)
+      ~endpoint:evm_endpoint
+      ()
+  in
+  let after = Unix.time () in
+  let t = after -. now in
+  Printf.printf "Latency : %f sec\n" t ;
+
+  let* receipt = Eth_cli.get_receipt ~endpoint:evm_endpoint ~tx:tx_hash in
+
+  let () =
+    match receipt with
+    | Some r -> assert r.status
+    | None -> failwith "Fail to get transaction receipt"
+  in
+  unit
+
 let register ~testnet =
   let configuration_path =
     Cli.get_string ~default:"evm_configuration.json" "evm_configuration"
   in
   deploy_evm_rollup ~configuration_path ~testnet ;
-  rps_perf ~configuration_path ~testnet
+  rps_perf ~configuration_path ~testnet ;
+  tx_latency ~testnet
