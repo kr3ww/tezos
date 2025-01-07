@@ -69,6 +69,7 @@ let make_job_apt_repo ?rules ~__POS__ ~name ?(stage = Stages.publishing)
     ~__POS__
     ~stage
     ~name
+    ~id_tokens:([("GCP_ID_TOKENS", Gitlab_ci.Types.Aud_string "https://iam.googleapis.com/projects/${GCP_WORKLOAD_IDENTITY_FEDERATION_PROJECT_ID}/locations/global/workloadIdentityPools/${GCP_WORKLOAD_IDENTITY_FEDERATION_POOL_ID}/providers/${GCP_WORKLOAD_IDENTITY_FEDERATION_PROVIDER_ID}")])
     ~image
     ~before_script:
       (before_script

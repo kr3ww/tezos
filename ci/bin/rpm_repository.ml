@@ -143,6 +143,7 @@ let jobs pipeline_type =
              Artifacts job_build_rockylinux_package_data;
            ])
       ~variables:(archs_variables pipeline_type)
+      ~id_tokens:([("GCP_ID_TOKENS", Gitlab_ci.Types.Aud_string "https://iam.googleapis.com/projects/${GCP_WORKLOAD_IDENTITY_FEDERATION_PROJECT_ID}/locations/global/workloadIdentityPools/${GCP_WORKLOAD_IDENTITY_FEDERATION_POOL_ID}/providers/${GCP_WORKLOAD_IDENTITY_FEDERATION_PROVIDER_ID}")])
       ~image:Images.rockylinux_93
       ~before_script:
         (before_script
@@ -171,6 +172,7 @@ let jobs pipeline_type =
              Artifacts job_build_fedora_package_data;
            ])
       ~variables:(archs_variables pipeline_type)
+      ~id_tokens:([("GCP_ID_TOKENS", Gitlab_ci.Types.Aud_string "https://iam.googleapis.com/projects/${GCP_WORKLOAD_IDENTITY_FEDERATION_PROJECT_ID}/locations/global/workloadIdentityPools/${GCP_WORKLOAD_IDENTITY_FEDERATION_POOL_ID}/providers/${GCP_WORKLOAD_IDENTITY_FEDERATION_PROVIDER_ID}")])
       ~image:Images.fedora_39
       ~before_script:
         (before_script
