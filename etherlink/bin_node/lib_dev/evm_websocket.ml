@@ -356,9 +356,11 @@ module Handlers = struct
 
   let on_request :
       type r request_error.
-      worker -> (r, request_error) Request.t -> (r, request_error) result Lwt.t
-      =
-   fun worker request ->
+      worker ->
+      (r, request_error) Request.t ->
+      Data_encoding.json option ->
+      (r, request_error) result Lwt.t =
+   fun worker request _ ->
     match request with
     | Request.Frame fr ->
         protect @@ fun () -> on_frame worker fr |> Lwt_result.ok
@@ -405,7 +407,7 @@ module Handlers = struct
     in
     return state
 
-  let on_error (type a b) _w st (r : (a, b) Request.t) (errs : b) :
+  let on_error (type a b) _w st (r : (a, b) Request.t) _ (errs : b) :
       unit tzresult Lwt.t =
     let open Lwt_result_syntax in
     let request_view = Request.view r in
@@ -415,7 +417,7 @@ module Handlers = struct
     in
     match r with Request.Frame _ -> emit_and_continue errs
 
-  let on_completion _w r _ st =
+  let on_completion _w r _ _ st =
     match Request.view r with
     | Request.View (Frame _) ->
         Event.(emit request_completed_debug) (Request.view r, st)

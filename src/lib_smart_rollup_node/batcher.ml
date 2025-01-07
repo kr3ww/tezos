@@ -298,9 +298,11 @@ module Handlers = struct
 
   let on_request :
       type r request_error.
-      worker -> (r, request_error) Request.t -> (r, request_error) result Lwt.t
-      =
-   fun w request ->
+      worker ->
+      (r, request_error) Request.t ->
+      Data_encoding.json option ->
+      (r, request_error) result Lwt.t =
+   fun w request _ ->
     let state = Worker.state w in
     match request with
     | Request.Register {order; messages; drop_duplicate} ->
@@ -322,7 +324,7 @@ module Handlers = struct
     let state = init_batcher_state plugin node_ctxt in
     return state
 
-  let on_error (type a b) _w st (r : (a, b) Request.t) (errs : b) :
+  let on_error (type a b) _w st (r : (a, b) Request.t) _ (errs : b) :
       unit tzresult Lwt.t =
     let open Lwt_result_syntax in
     let request_view = Request.view r in
@@ -338,7 +340,7 @@ module Handlers = struct
     | Request.Clear_queues -> emit_and_return_errors errs
     | Request.Remove_messages _ -> emit_and_return_errors errs
 
-  let on_completion _w r _ st =
+  let on_completion _w r _ _ st =
     match Request.view r with
     | Request.View
         (Register _ | Produce_batches | Clear_queues | Remove_messages _) ->

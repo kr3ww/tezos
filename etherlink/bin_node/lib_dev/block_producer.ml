@@ -280,9 +280,11 @@ module Handlers = struct
 
   let on_request :
       type r request_error.
-      worker -> (r, request_error) Request.t -> (r, request_error) result Lwt.t
-      =
-   fun w request ->
+      worker ->
+      (r, request_error) Request.t ->
+      Data_encoding.json option ->
+      (r, request_error) result Lwt.t =
+   fun w request _ ->
     let state = Worker.state w in
     match request with
     | Request.Produce_block (with_delayed_transactions, timestamp, force) ->
@@ -309,11 +311,11 @@ module Handlers = struct
   let on_launch _w () (parameters : Types.parameters) =
     Lwt_result_syntax.return parameters
 
-  let on_error (type a b) _w _st (_r : (a, b) Request.t) (_errs : b) :
+  let on_error (type a b) _w _st (_r : (a, b) Request.t) _ (_errs : b) :
       unit tzresult Lwt.t =
     Lwt_result_syntax.return_unit
 
-  let on_completion _ _ _ _ = Lwt.return_unit
+  let on_completion _ _ _ _ _ = Lwt.return_unit
 
   let on_no_request _ = Lwt.return_unit
 
