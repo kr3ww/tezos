@@ -58,9 +58,9 @@ module Context_no_proofs = struct
 end
 
 module type S = sig
-  include Sc_rollup_PVM_sig.PROTO_ORIGINATION with type state = tree
+  include Sc_rollup_PVM_sig.PROTO_ORIGINATION
 
-  val empty_tree_ins : unit -> tree
+  val empty_tree_ins : unit -> state
 end
 
 module Arith : S = struct
