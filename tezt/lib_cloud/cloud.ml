@@ -481,6 +481,7 @@ let set_faketime faketime agent =
 let register ?proxy_files ?proxy_args ?vms ~__FILE__ ~title ~tags ?seed ?alerts
     f =
   Test.register ~__FILE__ ~title ~tags ?seed @@ fun () ->
+  let _configuration = Configuration.load () in
   let* () = Env.init () in
   let vms =
     match (vms, Env.vms) with
