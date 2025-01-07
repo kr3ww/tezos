@@ -1280,8 +1280,9 @@ module Make (Parameters : PARAMETERS) = struct
         type r request_error.
         worker ->
         (r, request_error) Request.t ->
+        Data_encoding.json option ->
         (r, request_error) result Lwt.t =
-     fun w request ->
+     fun w request _ ->
       let open Lwt_result_syntax in
       let state = Worker.state w in
       match request with
@@ -1326,7 +1327,7 @@ module Make (Parameters : PARAMETERS) = struct
            strategy
            tags
 
-    let on_error (type a b) w st (r : (a, b) Request.t) (errs : b) :
+    let on_error (type a b) w st (r : (a, b) Request.t) _ (errs : b) :
         unit tzresult Lwt.t =
       let open Lwt_result_syntax in
       let state = Worker.state w in
@@ -1340,7 +1341,7 @@ module Make (Parameters : PARAMETERS) = struct
       | Request.Inject -> emit_and_return_errors errs
       | Request.Clear _ -> emit_and_return_errors errs
 
-    let on_completion w r _ st =
+    let on_completion w r _ _ st =
       let state = Worker.state w in
       Event.(emit2 request_completed_debug) state (Request.view r) st
 

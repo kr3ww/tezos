@@ -255,9 +255,11 @@ module Handlers = struct
 
   let on_request :
       type r request_error.
-      worker -> (r, request_error) Request.t -> (r, request_error) result Lwt.t
-      =
-   fun worker request ->
+      worker ->
+      (r, request_error) Request.t ->
+      Data_encoding.json option ->
+      (r, request_error) result Lwt.t =
+   fun worker request _ ->
     match request with
     | Request.New_rollup_node_block rollup_head ->
         protect @@ fun () -> new_rollup_block worker rollup_head
@@ -280,9 +282,10 @@ module Handlers = struct
       worker ->
       Tezos_base.Worker_types.request_status ->
       (r, request_error) Request.t ->
+      Data_encoding.json option ->
       request_error ->
       unit tzresult Lwt.t =
-   fun _w _ req errs ->
+   fun _w _ req _ errs ->
     let open Lwt_result_syntax in
     match req with
     | Request.New_rollup_node_block _ ->
@@ -300,7 +303,7 @@ module Handlers = struct
         in
         return_unit
 
-  let on_completion _ _ _ _ = Lwt.return_unit
+  let on_completion _ _ _ _ _ = Lwt.return_unit
 
   let on_no_request _ = Lwt.return_unit
 

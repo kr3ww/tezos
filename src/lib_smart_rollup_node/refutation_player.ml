@@ -71,9 +71,11 @@ module Handlers = struct
 
   let on_request :
       type r request_error.
-      worker -> (r, request_error) Request.t -> (r, request_error) result Lwt.t
-      =
-   fun w request ->
+      worker ->
+      (r, request_error) Request.t ->
+      Data_encoding.json option ->
+      (r, request_error) result Lwt.t =
+   fun w request _ ->
     let state = Worker.state w in
     match request with
     | Request.Play game -> protect @@ fun () -> on_play game state
@@ -102,7 +104,7 @@ module Handlers = struct
           last_move_cache = None;
         }
 
-  let on_error (type a b) _w st (r : (a, b) Request.t) (errs : b) :
+  let on_error (type a b) _w st (r : (a, b) Request.t) _ (errs : b) :
       unit tzresult Lwt.t =
     let open Lwt_result_syntax in
     let request_view = Request.view r in
@@ -116,7 +118,7 @@ module Handlers = struct
     | Request.Play _ -> emit_and_return_errors errs
     | Request.Play_opening _ -> emit_and_return_errors errs
 
-  let on_completion _w r _ st =
+  let on_completion _w r _ _ st =
     Refutation_game_event.Player.request_completed (Request.view r) st
 
   let on_no_request _ = Lwt.return_unit

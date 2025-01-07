@@ -610,9 +610,11 @@ module Handlers = struct
 
   let on_request :
       type r request_error.
-      worker -> (r, request_error) Request.t -> (r, request_error) result Lwt.t
-      =
-   fun w request ->
+      worker ->
+      (r, request_error) Request.t ->
+      Data_encoding.json option ->
+      (r, request_error) result Lwt.t =
+   fun w request _ ->
     let state = Worker.state w in
     match request with
     | Request.Publish -> protect @@ fun () -> on_publish_commitments state
@@ -623,7 +625,7 @@ module Handlers = struct
 
   let on_launch _w () Types.{node_ctxt} = Lwt_result.return node_ctxt
 
-  let on_error (type a b) _w st (r : (a, b) Request.t) (errs : b) :
+  let on_error (type a b) _w st (r : (a, b) Request.t) _ (errs : b) :
       unit tzresult Lwt.t =
     let open Lwt_result_syntax in
     let request_view = Request.view r in
@@ -638,7 +640,7 @@ module Handlers = struct
     | Request.Cement -> emit_and_return_errors errs
     | Request.Execute_outbox -> emit_and_return_errors errs
 
-  let on_completion _w r _ st =
+  let on_completion _w r _ _ st =
     Commitment_event.Publisher.request_completed (Request.view r) st
 
   let on_no_request _ = Lwt.return_unit

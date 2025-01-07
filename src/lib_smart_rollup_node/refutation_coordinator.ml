@@ -155,9 +155,11 @@ module Handlers = struct
 
   let on_request :
       type r request_error.
-      worker -> (r, request_error) Request.t -> (r, request_error) result Lwt.t
-      =
-   fun w request ->
+      worker ->
+      (r, request_error) Request.t ->
+      Data_encoding.json option ->
+      (r, request_error) result Lwt.t =
+   fun w request _ ->
     let state = Worker.state w in
     match request with
     | Request.Process b -> protect @@ fun () -> on_process b state
@@ -167,7 +169,7 @@ module Handlers = struct
   let on_launch _w () node_ctxt =
     Lwt_result.return {node_ctxt; pending_opponents = Pkh_table.create 5}
 
-  let on_error (type a b) _w st (r : (a, b) Request.t) (errs : b) :
+  let on_error (type a b) _w st (r : (a, b) Request.t) _ (errs : b) :
       unit tzresult Lwt.t =
     let open Lwt_result_syntax in
     let request_view = Request.view r in
@@ -179,7 +181,7 @@ module Handlers = struct
     in
     match r with Request.Process _ -> emit_and_return_errors errs
 
-  let on_completion _w r _ st =
+  let on_completion _w r _ _ st =
     Refutation_game_event.Coordinator.request_completed (Request.view r) st
 
   let on_no_request _ = Lwt.return_unit

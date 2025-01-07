@@ -483,9 +483,11 @@ module Handlers = struct
 
   let on_request :
       type r request_error.
-      worker -> (r, request_error) Request.t -> (r, request_error) result Lwt.t
-      =
-   fun w request ->
+      worker ->
+      (r, request_error) Request.t ->
+      Data_encoding.json option ->
+      (r, request_error) result Lwt.t =
+   fun w request _ ->
     let state = Worker.state w in
     match request with
     | Request.Register {message} ->
@@ -500,7 +502,7 @@ module Handlers = struct
   let on_launch _w () Types.{node_ctxt; dal_node_ctxt} =
     init_dal_worker_state node_ctxt dal_node_ctxt
 
-  let on_error (type a b) _w st (r : (a, b) Request.t) (errs : b) :
+  let on_error (type a b) _w st (r : (a, b) Request.t) _ (errs : b) :
       unit tzresult Lwt.t =
     let open Lwt_result_syntax in
     match r with
@@ -514,7 +516,7 @@ module Handlers = struct
         let*! () = Events.(emit request_failed) (Request.view r, st, errs) in
         return_unit
 
-  let on_completion _w r _ st =
+  let on_completion _w r _ _ st =
     match Request.view r with
     | Request.View (Register _ | Produce_dal_slots _ | Set_dal_slot_indices _)
       ->

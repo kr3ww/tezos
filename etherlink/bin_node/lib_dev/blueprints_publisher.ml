@@ -282,8 +282,11 @@ module Handlers = struct
 
   let on_request :
       type r request_error.
-      self -> (r, request_error) Request.t -> (r, request_error) result Lwt.t =
-   fun self request ->
+      self ->
+      (r, request_error) Request.t ->
+      Data_encoding.json option ->
+      (r, request_error) result Lwt.t =
+   fun self request _ ->
     let open Lwt_result_syntax in
     match request with
     | Publish {level; payload} ->
@@ -309,15 +312,15 @@ module Handlers = struct
                unlock the transaction pool in case it was locked. *)
             Tx_pool.unlock_transactions ())
 
-  let on_completion (type a err) _self (_r : (a, err) Request.t) (_res : a) _st
-      =
+  let on_completion (type a err) _self (_r : (a, err) Request.t) _ (_res : a)
+      _st =
     Lwt_syntax.return_unit
 
   let on_no_request _self = Lwt.return_unit
 
   let on_close _self = Lwt.return_unit
 
-  let on_error (type a b) _w _st (r : (a, b) Request.t) (errs : b) :
+  let on_error (type a b) _w _st (r : (a, b) Request.t) _ (errs : b) :
       unit tzresult Lwt.t =
     let open Lwt_result_syntax in
     let request_view = Request.view r in

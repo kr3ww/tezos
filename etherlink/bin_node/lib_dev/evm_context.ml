@@ -1589,8 +1589,11 @@ module Handlers = struct
 
   let on_request :
       type r request_error.
-      self -> (r, request_error) Request.t -> (r, request_error) result Lwt.t =
-   fun self request ->
+      self ->
+      (r, request_error) Request.t ->
+      Data_encoding.json option ->
+      (r, request_error) result Lwt.t =
+   fun self request _ ->
     let open Lwt_result_syntax in
     match request with
     | Apply_evm_events {finalized_level; events} ->
@@ -1648,8 +1651,8 @@ module Handlers = struct
           ctxt
           blueprint_with_events
 
-  let on_completion (type a err) _self (_r : (a, err) Request.t) (_res : a) _st
-      =
+  let on_completion (type a err) _self (_r : (a, err) Request.t) _ (_res : a)
+      _st =
     Lwt_syntax.return_unit
 
   let on_no_request _self = Lwt.return_unit
@@ -1671,7 +1674,7 @@ module Handlers = struct
       | Potential_observer_reorg _ -> Eq
   end
 
-  let on_error (type a b) _self _st (req : (a, b) Request.t) (errs : b) :
+  let on_error (type a b) _self _st (req : (a, b) Request.t) _ (errs : b) :
       unit tzresult Lwt.t =
     let open Lwt_result_syntax in
     match (req, errs) with
