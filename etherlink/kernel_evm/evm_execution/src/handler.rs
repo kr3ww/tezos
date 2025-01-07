@@ -409,6 +409,8 @@ pub struct EvmHandler<'a, Host: Runtime> {
     /// access storage slots before any transaction happens.
     /// See: `fn original_storage`.
     original_storage_cache: LayerCache,
+    /// Transient storage as specified by EIP-1153.
+    pub transient_storage: HashMap<H256, H256>,
     /// Reentrancy guard prevents circular calls to impure precompiles
     reentrancy_guard: ReentrancyGuard,
 }
@@ -443,6 +445,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
             tracer,
             storage_cache: HashMap::with_capacity(10),
             original_storage_cache: HashMap::with_capacity(10),
+            transient_storage: HashMap::with_capacity(10),
             reentrancy_guard: ReentrancyGuard::new(vec![
                 WITHDRAWAL_ADDRESS,
                 FA_BRIDGE_PRECOMPILE_ADDRESS,
@@ -2348,7 +2351,7 @@ impl<Host: Runtime> Handler for EvmHandler<'_, Host> {
     }
 
     fn transient_storage(&self, index: H256) -> H256 {
-        todo!()
+        *(self.transient_storage.get(&index).unwrap_or(&H256::zero()))
     }
 
     fn original_storage(&mut self, address: H160, index: H256) -> H256 {
@@ -2511,7 +2514,8 @@ impl<Host: Runtime> Handler for EvmHandler<'_, Host> {
         index: H256,
         value: H256,
     ) -> Result<(), ExitError> {
-        todo!()
+        self.transient_storage.insert(index, value);
+        Ok(())
     }
 
     fn log(
