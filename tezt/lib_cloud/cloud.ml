@@ -515,7 +515,7 @@ let register ?proxy_files ?proxy_args ?vms ~__FILE__ ~title ~tags ?seed ?alerts
   | None ->
       let default_agent =
         Agent.make
-          ~configuration:(Configuration.make ())
+          ~configuration:(Agent.Configuration.make ())
           ~next_available_port:
             (let cpt = ref 30_000 in
              fun () ->
@@ -597,7 +597,7 @@ let agents t =
       | [] ->
           let default_agent =
             Agent.make
-              ~configuration:(Configuration.make ())
+              ~configuration:(Agent.Configuration.make ())
               ~next_available_port:
                 (let cpt = ref 30_000 in
                  fun () ->
@@ -609,8 +609,6 @@ let agents t =
           [default_agent]
       | agents -> agents)
   | `Host | `Cloud | `Localhost -> t.agents
-
-let get_configuration = Agent.configuration
 
 let write_website t =
   match t.website with

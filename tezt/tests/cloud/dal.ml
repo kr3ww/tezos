@@ -2584,9 +2584,11 @@ let benchmark () =
     |> List.concat
   in
   let docker_image =
-    Option.map (fun tag -> Configuration.Octez_release {tag}) Cli.octez_release
+    Option.map
+      (fun tag -> Agent.Configuration.Octez_release {tag})
+      Cli.octez_release
   in
-  let default_vm_configuration = Configuration.make ?docker_image () in
+  let default_vm_configuration = Agent.Configuration.make ?docker_image () in
   let vms =
     vms
     |> List.map (function
@@ -2597,13 +2599,13 @@ let benchmark () =
                | Some list -> (
                    try
                      let machine_type = List.nth list i in
-                     Configuration.make ?docker_image ~machine_type ()
+                     Agent.Configuration.make ?docker_image ~machine_type ()
                    with _ -> default_vm_configuration))
            | `Producer | `Observer | `Observer_pkh | `Etherlink_dal_node -> (
                match configuration.producer_machine_type with
-               | None -> Configuration.make ?docker_image ()
+               | None -> Agent.Configuration.make ?docker_image ()
                | Some machine_type ->
-                   Configuration.make ?docker_image ~machine_type ())
+                   Agent.Configuration.make ?docker_image ~machine_type ())
            | `Etherlink_operator -> default_vm_configuration
            | `Etherlink_producer _ -> default_vm_configuration
            | `Reverse_proxy -> default_vm_configuration)
