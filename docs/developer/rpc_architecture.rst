@@ -39,7 +39,7 @@ RPC server initialization
 
 Local RPC server and External RPC server are initialized at Tezos node start in
 :src:`src/bin_node/node_run_command.ml`. Each of them calls
-:src:`launch <src/lib_rpc_http/RPC_server.ml>` for a Resto server.
+``launch`` in :src:`src/lib_rpc_http/RPC_server.ml` for a Resto server.
 
 An RPC server is declared in :src:`src/lib_rpc_http/RPC_server.ml` by ``Resto_cohttp_server.Server.Make``.
 At launch, Resto RPC server takes 2 callbacks:
