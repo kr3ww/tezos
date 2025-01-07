@@ -57,12 +57,23 @@ module Context_no_proofs = struct
   let proof_encoding = void
 end
 
-module type S = Sc_rollup_PVM_sig.PROTO_ORIGINATION with type state = tree
+module type S = sig
+  include Sc_rollup_PVM_sig.PROTO_ORIGINATION with type state = tree
 
-module Arith : S = Sc_rollup_arith.Make (Context_no_proofs)
+  val empty_tree_ins : unit -> tree
+end
 
-module Wasm : S =
-  Sc_rollup_wasm.V2_0_0.Make (Wasm_2_0_0.Make) (Context_no_proofs)
+module Arith : S = struct
+  include Sc_rollup_arith.Make (Context_no_proofs)
+
+  let empty_tree_ins = empty_tree
+end
+
+module Wasm : S = struct
+  include Sc_rollup_wasm.V2_0_0.Make (Wasm_2_0_0.Make) (Context_no_proofs)
+
+  let empty_tree_ins = empty_tree
+end
 
 module Riscv : S = struct
   type state = tree
@@ -75,4 +86,6 @@ module Riscv : S = struct
   let initial_state ~empty = Lwt.return empty
 
   let install_boot_sector state _bs = Lwt.return state
+
+  let empty_tree_ins = empty_tree
 end
