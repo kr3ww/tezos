@@ -29,6 +29,24 @@ let advertisement_delay = 0.1
 
 module Profiler = (val Profiler.wrap Shell_profiling.mempool_profiler)
 
+let opentelemetry_metadata _ =
+  Opentelemetry_profiler.with_scope (fun otscope ->
+      Option.map
+        (Data_encoding.Json.construct
+           Opentelemetry_profiler.Encoding.scope_encoding)
+        otscope)
+
+let opentelemetry_update_scope metadata f =
+  try
+    let scope =
+      Option.map
+        (Data_encoding.Json.destruct
+           Opentelemetry_profiler.Encoding.scope_encoding)
+        metadata
+    in
+    Opentelemetry_profiler.update_scope scope f
+  with _ -> f ()
+
 (** Argument that will be provided to {!Worker.MakeGroup} to create
     the prevalidator worker. *)
 module Name = struct
@@ -143,10 +161,14 @@ module Tools = struct
       Also see the enclosing module documentation as to why we have this record. *)
   type worker_tools = {
     push_request :
-      (unit, Empty.t) Prevalidator_worker_state.Request.t -> bool Lwt.t;
+      ?metadata:Data_encoding.json ->
+      (unit, Empty.t) Prevalidator_worker_state.Request.t ->
+      bool Lwt.t;
         (** Adds a message to the queue. *)
     push_request_now :
-      (unit, Empty.t) Prevalidator_worker_state.Request.t -> unit;
+      ?metadata:Data_encoding.json ->
+      (unit, Empty.t) Prevalidator_worker_state.Request.t ->
+      unit;
         (** Adds a message to the queue immediately. *)
   }
 end
@@ -359,7 +381,12 @@ module Make_s
         Lwt.dont_wait
           (fun () ->
             let* () = Lwt_unix.sleep advertisement_delay in
-            shell.worker.push_request_now Advertise ;
+            let metadata =
+              (None
+              [@profiler.custom_f
+                {driver_ids = [Opentelemetry]} opentelemetry_metadata])
+            in
+            shell.worker.push_request_now ?metadata Advertise ;
             Lwt.return_unit)
           (fun exc ->
             Format.eprintf "Uncaught exception: %s\n%!" (Printexc.to_string exc))
@@ -574,8 +601,13 @@ module Make_s
     match r with
     | Error (state, advertisable_mempool, validated_mempool) ->
         (* Early return after iteration limit was reached *)
+        let metadata =
+          (None
+          [@profiler.custom_f
+            {driver_ids = [Opentelemetry]} opentelemetry_metadata])
+        in
         let* (_was_pushed : bool) =
-          shell.worker.push_request Request.Leftover
+          shell.worker.push_request ?metadata Request.Leftover
         in
         Lwt.return (state, advertisable_mempool, validated_mempool)
     | Ok (state, advertisable_mempool, validated_mempool, _) ->
@@ -657,7 +689,13 @@ module Make_s
     in
     match r with
     | Ok op ->
-        if notify_arrival then shell.worker.push_request_now (Arrived (oph, op)) ;
+        let metadata =
+          (None
+          [@profiler.custom_f
+            {driver_ids = [Opentelemetry]} opentelemetry_metadata])
+        in
+        if notify_arrival then
+          shell.worker.push_request_now ?metadata (Arrived (oph, op)) ;
         Lwt.return_unit
     | Error err -> (
         (* Make sure to remove the operation from fetching if the
@@ -1554,6 +1592,20 @@ module Make
           [@profiler.aggregate_s
             {verbosity = Notice; metadata = [("prometheus", "")]} "on_ban"]
 
+    let on_request :
+        type r request_error.
+        worker ->
+        (r, request_error) Request.t ->
+        Data_encoding.json option ->
+        (r, request_error) result Lwt.t =
+     fun w req _metadata ->
+      (on_request
+         w
+         req
+         _metadata
+       [@profiler.custom_f
+         {driver_ids = [Opentelemetry]} (opentelemetry_update_scope _metadata)])
+
     let on_close w =
       let pv = Worker.state w in
       Lwt_watcher.shutdown_input pv.operation_stream ;
@@ -1563,8 +1615,10 @@ module Make
       Lwt.return_unit
 
     let mk_worker_tools w : Tools.worker_tools =
-      let push_request r = Worker.Queue.push_request w r in
-      let push_request_now r = Worker.Queue.push_request_now w r in
+      let push_request ?metadata r = Worker.Queue.push_request ?metadata w r in
+      let push_request_now ?metadata r =
+        Worker.Queue.push_request_now ?metadata w r
+      in
       {push_request; push_request_now}
 
     type launch_error = error trace
@@ -1824,8 +1878,15 @@ let inject_operation (t : t) ~force op =
   let module Prevalidator : T = (val t) in
   let open Lwt_result_syntax in
   let w = Lazy.force Prevalidator.worker in
+  let metadata =
+    (None
+    [@profiler.custom_f {driver_ids = [Opentelemetry]} opentelemetry_metadata])
+  in
   let*! r =
-    Prevalidator.Worker.Queue.push_request_and_wait w (Inject {op; force})
+    Prevalidator.Worker.Queue.push_request_and_wait
+      ?metadata
+      w
+      (Inject {op; force})
   in
   match r with
   | Ok r -> Lwt.return_ok r
@@ -1927,8 +1988,12 @@ module Internal_for_tests = struct
     let module Prevalidator : T = (val t) in
     let w = Lazy.force Prevalidator.worker in
     let open Lwt_result_syntax in
+    let metadata =
+      (None
+      [@profiler.custom_f {driver_ids = [Opentelemetry]} opentelemetry_metadata])
+    in
     let*! (_was_pushed : bool) =
-      Prevalidator.Worker.Queue.push_request w Request.Advertise
+      Prevalidator.Worker.Queue.push_request ?metadata w Request.Advertise
     in
     Lwt.return_unit
 end
