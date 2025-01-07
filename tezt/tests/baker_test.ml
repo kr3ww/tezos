@@ -436,6 +436,99 @@ let force_apply_from_round =
       round ;
   unit
 
+let aggregate_attestations =
+  Protocol.register_test
+    ~__FILE__
+    ~title:"wip"
+    ~tags:[team; "baker"; "wip"]
+    ~supports:Protocol.(From_protocol 023)
+    ~uses:(fun protocol -> [Protocol.baker protocol])
+  @@ fun protocol ->
+  log_step 1 "initialize a node and a client with protocol" ;
+  let* parameter_file =
+    Protocol.write_parameter_file
+      ~base:(Right (protocol, None))
+      [
+        (["allow_tz4_delegate_enable"], `Bool true);
+        (["aggregate_attestation"], `Bool true);
+      ]
+  in
+  let* node, client =
+    Client.init_with_protocol
+      `Client
+      ~protocol
+      ~parameter_file
+      ()
+      ~timestamp:Now
+  in
+
+  log_step 2 "wait for level 1" ;
+  let* _ = Node.wait_for_level node 1 in
+
+  log_step 3 "create bls keys" ;
+  let* b1 = Client.gen_keys ~sig_alg:"bls" client in
+  let* b2 = Client.gen_keys ~sig_alg:"bls" client in
+  let* b3 = Client.gen_keys ~sig_alg:"bls" client in
+
+  log_step 4 "set bls consensus keys for some delegates" ;
+  let bootstrap1, bootstrap2, bootstrap3 =
+    Constant.(bootstrap1, bootstrap2, bootstrap3)
+  in
+  let* () = Client.update_consensus_key ~src:bootstrap1.alias ~pk:b1 client in
+  let* () = Client.update_consensus_key ~src:bootstrap2.alias ~pk:b2 client in
+  let* () = Client.update_consensus_key ~src:bootstrap3.alias ~pk:b3 client in
+  log_step
+    4
+    "launch a baker and wait for a level where consensus keys are activated" ;
+  let delegates =
+    Account.Bootstrap.keys |> Array.to_list
+    |> List.map (fun (account : Account.key) -> account.Account.alias)
+    |> List.append [b1; b2; b3]
+  in
+  let* _baker = Baker.init ~protocol ~delegates node client in
+  let* _ = Node.wait_for_level node 31 in
+
+  log_step 5 "check that BLS attestations have been aggregated" ;
+  let* consensus_operations =
+    Client.RPC.call client
+    @@ RPC.get_chain_block_operations_validation_pass ~validation_pass:0 ()
+  in
+  let is_tz4 = String.starts_with ~prefix:"tz4" in
+  let no_tz4_attestation =
+    List.for_all
+      (fun consensus_op_json ->
+        let kind =
+          JSON.(
+            consensus_op_json |-> "contents" |> as_list |> List.hd |-> "kind"
+            |> as_string)
+        in
+        if kind = "attestation" then
+          let consensus_key =
+            JSON.(
+              consensus_op_json |-> "contents" |> as_list |> List.hd
+              |-> "metadata" |-> "consensus_key" |> as_string)
+          in
+          not (is_tz4 consensus_key)
+        else true)
+      JSON.(as_list consensus_operations)
+  in
+  if not no_tz4_attestation then
+    Test.fail "contains a tz4 that is not aggregated" ;
+
+  let contains_an_aggregate =
+    List.exists
+      (fun consensus_op_json ->
+        let kind =
+          JSON.(
+            consensus_op_json |-> "contents" |> as_list |> List.hd |-> "kind"
+            |> as_string)
+        in
+        kind = "attestations_aggregate")
+      JSON.(as_list consensus_operations)
+  in
+  if not contains_an_aggregate then Test.fail "do not contain an attestation" ;
+  unit
+
 let register ~protocols =
   check_node_version_check_bypass_test protocols ;
   check_node_version_allowed_test protocols ;
@@ -448,4 +541,5 @@ let register ~protocols =
   no_bls_baker_test protocols ;
   baker_remote_test protocols ;
   baker_check_consensus_branch protocols ;
-  force_apply_from_round protocols
+  force_apply_from_round protocols ;
+  aggregate_attestations protocols
