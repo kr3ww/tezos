@@ -56,7 +56,7 @@ Resto server launches Cohttp server which also takes ``callback`` and
   the request.
 
 Resto provides a default ``callback`` implementation,
-:src:`resto_callback <resto/src/server.ml>`, which serves Resto directory.
+``resto_callback`` in :src:`resto/src/server.ml`, which serves Resto directory.
 
 The forwarding logic is handled by :src:`RPC_middleware <src/lib_rpc_http/RPC_middleware.ml>`
 which defines ``proxy_server_query_forwarder``.
