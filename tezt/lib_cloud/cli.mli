@@ -125,3 +125,6 @@ val faketime : string option
 
 (** Where to find binaries path by default in the docker image. *)
 val binaries_path : string
+
+(** Configuration directory. *)
+val config_dir : string option

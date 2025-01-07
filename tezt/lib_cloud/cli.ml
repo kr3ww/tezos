@@ -308,3 +308,14 @@ let binaries_path =
       "Where to find binaries in the docker image by default (default is: \
        '/tmp/tezt-runners')"
     Types.Agent_configuration.default_gcp_binaries_path
+
+let config_dir =
+  Clap.default_string
+    ~section
+    ~long:"config-dir"
+    ~description:
+      "Specify the configuration directory for tezt-cloud. By default, the \
+       directory is determined by the XDG Base Directory Specification. If \
+       XDG_CONFIG_HOME is not set, the default is: \
+       '$HOME/.config/tezt-cloud/'."
+    (Sys.getenv "HOME" // ".config" // "tezt-cloud")
