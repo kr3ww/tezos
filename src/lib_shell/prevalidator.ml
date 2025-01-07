@@ -1455,8 +1455,9 @@ module Make
         type r request_error.
         worker ->
         (r, request_error) Request.t ->
+        Data_encoding.json option ->
         (r, request_error) result Lwt.t =
-     fun w request ->
+     fun w request _ ->
       let open Lwt_result_syntax in
       Prometheus.Counter.inc_one metrics.worker_counters.worker_request_count ;
       let pv = Worker.state w in
@@ -1656,7 +1657,7 @@ module Make
         (Operation_hash.Set.to_seq fetching) ;
       return pv
 
-    let on_error (type a b) _w st (request : (a, b) Request.t) (errs : b) :
+    let on_error (type a b) _w st (request : (a, b) Request.t) _ (errs : b) :
         unit tzresult Lwt.t =
       Prometheus.Counter.inc_one metrics.worker_counters.worker_error_count ;
       let open Lwt_syntax in
@@ -1677,7 +1678,7 @@ module Make
           let* () = Events.(emit request_failed) (request_view, st, errs) in
           Lwt.return_error errs
 
-    let on_completion _w r _ st =
+    let on_completion _w r _ _ st =
       Prometheus.Counter.inc_one metrics.worker_counters.worker_completion_count ;
       match Request.view r with
       | View (Inject _) | View (Ban _) | Request.View (Flush _) ->

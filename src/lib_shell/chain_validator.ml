@@ -603,7 +603,7 @@ let on_disconnection w peer_id =
           return_unit)
 
 let on_request (type a b) w start_testchain active_chains spawn_child
-    (req : (a, b) Request.t) : (a, b) result Lwt.t =
+    (req : (a, b) Request.t) _ : (a, b) result Lwt.t =
   let nv = Worker.state w in
   Prometheus.Counter.inc_one
     nv.parameters.metrics.worker_counters.worker_request_count ;
@@ -670,7 +670,7 @@ let collect_proto ~metrics (chain_store, block) =
           Lwt.return_unit)
         (fun _ -> Lwt.return_unit)
 
-let on_error (type a b) w st (request : (a, b) Request.t) (errs : b) :
+let on_error (type a b) w st (request : (a, b) Request.t) _ (errs : b) :
     unit tzresult Lwt.t =
   let open Lwt_result_syntax in
   let nv = Worker.state w in
@@ -705,7 +705,7 @@ let on_error (type a b) w st (request : (a, b) Request.t) (errs : b) :
   | Notify_head _ -> ( match errs with _ -> .)
   | Disconnection _ -> ( match errs with _ -> .)
 
-let on_completion (type a b) w (req : (a, b) Request.t) (update : a)
+let on_completion (type a b) w (req : (a, b) Request.t) _ (update : a)
     request_status =
   let open Lwt_syntax in
   let nv = Worker.state w in

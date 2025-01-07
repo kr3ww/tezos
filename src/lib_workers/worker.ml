@@ -56,6 +56,8 @@ module type T = sig
     | Request_error of 'a
     | Any of exn
 
+  type metadata = Data_encoding.json
+
   (** Supported kinds of internal buffers. *)
   type _ buffer_kind =
     | Queue : infinite queue buffer_kind
@@ -66,7 +68,7 @@ module type T = sig
       }
         -> dropbox buffer_kind
 
-  and any_request = Any_request : _ Request.t -> any_request
+  and any_request = Any_request : _ Request.t * metadata option -> any_request
 
   (** Create a table of workers. *)
   val create_table : 'kind buffer_kind -> 'kind table
@@ -92,6 +94,7 @@ module type T = sig
     val on_request :
       self ->
       ('a, 'request_error) Request.t ->
+      metadata option ->
       ('a, 'request_error) result Lwt.t
 
     (** Called when no request has been made before the timeout, if
@@ -111,6 +114,7 @@ module type T = sig
       self ->
       Worker_types.request_status ->
       ('a, 'request_error) Request.t ->
+      metadata option ->
       'request_error ->
       unit tzresult Lwt.t
 
@@ -119,6 +123,7 @@ module type T = sig
     val on_completion :
       self ->
       ('a, 'request_error) Request.t ->
+      metadata option ->
       'a ->
       Worker_types.request_status ->
       unit Lwt.t
@@ -143,9 +148,11 @@ module type T = sig
   module type BOX = sig
     type t
 
-    val put_request : t -> ('a, 'request_error) Request.t -> unit
+    val put_request :
+      ?metadata:metadata -> t -> ('a, 'request_error) Request.t -> unit
 
     val put_request_and_wait :
+      ?metadata:metadata ->
       t ->
       ('a, 'request_error) Request.t ->
       ('a, 'request_error message_error) result Lwt.t
@@ -155,11 +162,13 @@ module type T = sig
     type 'a t
 
     val push_request_and_wait :
+      ?metadata:metadata ->
       'q t ->
       ('a, 'request_error) Request.t ->
       ('a, 'request_error message_error) result Lwt.t
 
-    val push_request : 'q t -> ('a, 'request_error) Request.t -> bool Lwt.t
+    val push_request :
+      ?metadata:metadata -> 'q t -> ('a, 'request_error) Request.t -> bool Lwt.t
 
     val pending_requests : 'a t -> (Time.System.t * Request.view) list
 
@@ -175,7 +184,10 @@ module type T = sig
 
     (** Adds a message to the queue immediately. *)
     val push_request_now :
-      infinite queue t -> ('a, 'request_error) Request.t -> unit
+      ?metadata:metadata ->
+      infinite queue t ->
+      ('a, 'request_error) Request.t ->
+      unit
   end
 
   (** Exports the canceler to allow cancellation of other tasks when this
@@ -247,9 +259,13 @@ struct
     | Request_error of 'a
     | Any of exn
 
+  type metadata = Data_encoding.json
+
   type message =
     | Message :
-        ('a, 'b) Request.t * ('a, 'b message_error) result Lwt.u option
+        ('a, 'b) Request.t
+        * metadata option
+        * ('a, 'b message_error) result Lwt.u option
         -> message
 
   type 'a queue
@@ -269,7 +285,7 @@ struct
       }
         -> dropbox buffer_kind
 
-  and any_request = Any_request : _ Request.t -> any_request
+  and any_request = Any_request : _ Request.t * metadata option -> any_request
 
   and _ buffer =
     | Queue_buffer :
@@ -306,27 +322,32 @@ struct
     | Worker_types.Launching _ | Running _ | Closing _ -> None
     | Closed (_, _, errs) -> errs
 
-  let queue_item ?u r = (Time.System.now (), Message (r, u))
+  let queue_item ?u metadata r = (Time.System.now (), Message (r, metadata, u))
 
-  let drop_request w merge message_box request =
+  let drop_request ?metadata w merge message_box request =
     try
       match
         match Lwt_dropbox.peek message_box with
-        | None -> merge w (Any_request request) None
-        | Some (_, Message (old, _)) ->
+        | None -> merge w (Any_request (request, metadata)) None
+        | Some (_, Message (old, metadata_old, _)) ->
             Lwt.ignore_result (Lwt_dropbox.take message_box) ;
-            merge w (Any_request request) (Some (Any_request old))
+            merge
+              w
+              (Any_request (request, metadata))
+              (Some (Any_request (old, metadata_old)))
       with
       | None -> ()
-      | Some (Any_request neu) ->
-          Lwt_dropbox.put message_box (Time.System.now (), Message (neu, None))
+      | Some (Any_request (neu, metadata)) ->
+          Lwt_dropbox.put
+            message_box
+            (Time.System.now (), Message (neu, metadata, None))
     with Lwt_dropbox.Closed -> ()
 
-  let drop_request_and_wait w message_box request =
+  let drop_request_and_wait ?metadata w message_box request =
     let t, u = Lwt.wait () in
     Lwt.catch
       (fun () ->
-        Lwt_dropbox.put message_box (queue_item ~u request) ;
+        Lwt_dropbox.put message_box (queue_item metadata ~u request) ;
         t)
       (function
         | Lwt_dropbox.Closed ->
@@ -338,9 +359,11 @@ struct
   module type BOX = sig
     type t
 
-    val put_request : t -> ('a, 'request_error) Request.t -> unit
+    val put_request :
+      ?metadata:metadata -> t -> ('a, 'request_error) Request.t -> unit
 
     val put_request_and_wait :
+      ?metadata:metadata ->
       t ->
       ('a, 'request_error) Request.t ->
       ('a, 'request_error message_error) result Lwt.t
@@ -350,11 +373,13 @@ struct
     type 'a t
 
     val push_request_and_wait :
+      ?metadata:metadata ->
       'q t ->
       ('a, 'request_error) Request.t ->
       ('a, 'request_error message_error) result Lwt.t
 
-    val push_request : 'q t -> ('a, 'request_error) Request.t -> bool Lwt.t
+    val push_request :
+      ?metadata:metadata -> 'q t -> ('a, 'request_error) Request.t -> bool Lwt.t
 
     val pending_requests : 'a t -> (Time.System.t * Request.view) list
 
@@ -362,23 +387,23 @@ struct
   end
 
   module Dropbox = struct
-    let put_request (w : dropbox t) request =
+    let put_request ?metadata (w : dropbox t) request =
       let (Dropbox {merge}) = w.table.buffer_kind in
       let (Dropbox_buffer message_box) = w.buffer in
-      drop_request w merge message_box request
+      drop_request ?metadata w merge message_box request
 
-    let put_request_and_wait (w : dropbox t) request =
+    let put_request_and_wait ?metadata (w : dropbox t) request =
       let (Dropbox_buffer message_box) = w.buffer in
-      drop_request_and_wait w message_box request
+      drop_request_and_wait ?metadata w message_box request
   end
 
   module Queue = struct
-    let push_request (type a) (w : a queue t) request =
+    let push_request ?metadata (type a) (w : a queue t) request =
       match w.buffer with
       | Queue_buffer message_queue ->
           if Lwt_pipe.Unbounded.is_closed message_queue then Lwt.return_false
           else (
-            Lwt_pipe.Unbounded.push message_queue (queue_item request) ;
+            Lwt_pipe.Unbounded.push message_queue (queue_item metadata request) ;
             (* because pushing on an unbounded pipe is immediate, we return within
                Lwt explicitly for compatibility with the other case *)
             Lwt.return_true)
@@ -387,21 +412,23 @@ struct
           else
             let open Lwt_syntax in
             let* () =
-              Lwt_pipe.Bounded.push message_queue (queue_item request)
+              Lwt_pipe.Bounded.push message_queue (queue_item metadata request)
             in
             Lwt.return_true
 
-    let push_request_now (w : infinite queue t) request =
+    let push_request_now ?metadata (w : infinite queue t) request =
       let (Queue_buffer message_queue) = w.buffer in
       if Lwt_pipe.Unbounded.is_closed message_queue then ()
-      else Lwt_pipe.Unbounded.push message_queue (queue_item request)
+      else Lwt_pipe.Unbounded.push message_queue (queue_item metadata request)
 
-    let push_request_and_wait (type a) (w : a queue t) request =
+    let push_request_and_wait ?metadata (type a) (w : a queue t) request =
       match w.buffer with
       | Queue_buffer message_queue -> (
           try
             let t, u = Lwt.wait () in
-            Lwt_pipe.Unbounded.push message_queue (queue_item ~u request) ;
+            Lwt_pipe.Unbounded.push
+              message_queue
+              (queue_item ~u metadata request) ;
             t
           with Lwt_pipe.Closed ->
             Lwt.return_error (Closed (extract_status_errors w)))
@@ -409,7 +436,9 @@ struct
           let t, u = Lwt.wait () in
           Lwt.try_bind
             (fun () ->
-              Lwt_pipe.Bounded.push message_queue (queue_item ~u request))
+              Lwt_pipe.Bounded.push
+                message_queue
+                (queue_item ~u metadata request))
             (fun () -> t)
             (function
               | Lwt_pipe.Closed ->
@@ -426,7 +455,9 @@ struct
               Lwt_pipe.Bounded.peek_all_now message_queue
         with Lwt_pipe.Closed -> []
       in
-      List.map (function t, Message (req, _) -> (t, Request.view req)) peeked
+      List.map
+        (function t, Message (req, _, _) -> (t, Request.view req))
+        peeked
 
     let pending_requests_length (type a) (w : a queue t) =
       let pipe_length (type a) (q : a buffer) =
@@ -440,9 +471,9 @@ struct
 
   let close (type a) (w : a t) =
     let wakeup = function
-      | _, Message (_, Some u) ->
+      | _, Message (_, _, Some u) ->
           Lwt.wakeup_later u (Error (Closed (extract_status_errors w)))
-      | _, Message (_, None) -> ()
+      | _, Message (_, _, None) -> ()
     in
     let close_queue message_queue =
       let messages = Lwt_pipe.Bounded.pop_all_now message_queue in
@@ -514,6 +545,7 @@ struct
     val on_request :
       self ->
       ('a, 'request_error) Request.t ->
+      metadata option ->
       ('a, 'request_error) result Lwt.t
 
     val on_no_request : self -> unit Lwt.t
@@ -524,12 +556,14 @@ struct
       self ->
       Worker_types.request_status ->
       ('a, 'request_error) Request.t ->
+      metadata option ->
       'request_error ->
       unit tzresult Lwt.t
 
     val on_completion :
       self ->
       ('a, 'request_error) Request.t ->
+      metadata option ->
       'a ->
       Worker_types.request_status ->
       unit Lwt.t
@@ -579,7 +613,7 @@ struct
       | Ok None ->
           let* () = Handlers.on_no_request w in
           loop ()
-      | Ok (Some (pushed, Message (request, u))) -> (
+      | Ok (Some (pushed, Message (request, metadata, u))) -> (
           let current_request = Request.view request in
           let treated = Time.System.now () in
           w.current_request <- Some (pushed, treated, current_request) ;
@@ -587,14 +621,16 @@ struct
             match u with
             | None -> (
                 let open Lwt_result_syntax in
-                let*! res = Handlers.on_request w request in
+                let*! res = Handlers.on_request w request metadata in
                 match res with
                 | Error err -> Lwt.return_error err
                 | Ok res ->
                     let completed = Time.System.now () in
                     w.current_request <- None ;
                     let status = Worker_types.{pushed; treated; completed} in
-                    let*! () = Handlers.on_completion w request res status in
+                    let*! () =
+                      Handlers.on_completion w request metadata res status
+                    in
                     let*! () =
                       Worker_events.(emit request_no_errors)
                         (current_request, status)
@@ -606,7 +642,7 @@ struct
                    (Error). To that end, we treat it locally like a regular
                    promise (which happens to carry a [result]) within the Lwt
                    monad. *)
-                let* res = Handlers.on_request w request in
+                let* res = Handlers.on_request w request metadata in
                 match res with
                 | Error err ->
                     Lwt.wakeup_later u (Error (Request_error err)) ;
@@ -616,7 +652,9 @@ struct
                     let completed = Time.System.now () in
                     let status = Worker_types.{pushed; treated; completed} in
                     w.current_request <- None ;
-                    let* () = Handlers.on_completion w request res status in
+                    let* () =
+                      Handlers.on_completion w request metadata res status
+                    in
                     let* () =
                       Worker_events.(emit request_no_errors)
                         (current_request, status)
@@ -635,6 +673,7 @@ struct
                       w
                       Worker_types.{pushed; treated; completed}
                       request
+                      metadata
                       err
                 | None -> assert false
               in

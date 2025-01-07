@@ -518,8 +518,11 @@ let metrics = Shell_metrics.Block_validator.init Name.base
 
 let on_request :
     type r request_error.
-    t -> (r, request_error) Request.t -> (r, request_error) result Lwt.t =
- fun w r ->
+    t ->
+    (r, request_error) Request.t ->
+    Data_encoding.json option ->
+    (r, request_error) result Lwt.t =
+ fun w r _ ->
   Prometheus.Counter.inc_one metrics.worker_counters.worker_request_count ;
   match r with
   | Request.Request_validation r ->
@@ -562,7 +565,7 @@ let on_launch _ _ (limits, start_testchain, db, validation_process) :
       inapplicable_blocks_after_validation;
     }
 
-let on_error (type a b) (_w : t) st (r : (a, b) Request.t) (errs : b) =
+let on_error (type a b) (_w : t) st (r : (a, b) Request.t) _ (errs : b) =
   let open Lwt_syntax in
   Prometheus.Counter.inc_one metrics.worker_counters.worker_error_count ;
   match r with
@@ -595,8 +598,13 @@ let check_and_quit_on_context_errors errors =
 
 let on_completion :
     type a b.
-    t -> (a, b) Request.t -> a -> Worker_types.request_status -> unit Lwt.t =
- fun _w request v st ->
+    t ->
+    (a, b) Request.t ->
+    Data_encoding.json option ->
+    a ->
+    Worker_types.request_status ->
+    unit Lwt.t =
+ fun _w request _ v st ->
   let open Lwt_syntax in
   Prometheus.Counter.inc_one metrics.worker_counters.worker_completion_count ;
   match (request, v) with

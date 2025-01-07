@@ -45,9 +45,11 @@ let create_handlers (type a) ?on_completion () =
 
     let on_request :
         type r request_error.
-        self -> (r, request_error) Request.t -> (r, request_error) result Lwt.t
-        =
-     fun _w request ->
+        self ->
+        (r, request_error) Request.t ->
+        Data_encoding.json option ->
+        (r, request_error) result Lwt.t =
+     fun _w request _ ->
       let open Lwt_result_syntax in
       match request with
       | Request.RqA _i -> return_unit
@@ -62,7 +64,7 @@ let create_handlers (type a) ?on_completion () =
       let open Lwt_result_syntax in
       return (ref [])
 
-    let on_error (type a b) w _st (r : (a, b) Request.t) (errs : b) :
+    let on_error (type a b) w _st (r : (a, b) Request.t) _ (errs : b) :
         unit tzresult Lwt.t =
       let open Lwt_result_syntax in
       let history = Worker.state w in
@@ -76,7 +78,7 @@ let create_handlers (type a) ?on_completion () =
               history := "RqErr" :: !history ;
               return_unit)
 
-    let on_completion w r _ _st =
+    let on_completion w r _ _ _st =
       let open Lwt_syntax in
       let history = Worker.state w in
       let () =
@@ -112,16 +114,18 @@ let create_bounded ?on_completion =
 let create_dropbox ?on_completion =
   let table =
     let open Worker in
-    let merge _w (Any_request neu) (old : _ option) =
-      let (Any_request r) =
+    let merge _w (Any_request (neu, neu_metadata)) (old : _ option) =
+      let (Any_request (r, metadata)) =
         match (neu, old) with
-        | RqA i1, Some (Any_request (RqA i2)) -> Any_request (RqA (i1 + i2))
-        | (RqA _ as rqa), _ -> Any_request rqa
-        | _, Some (Any_request (RqA _ as rqa)) -> Any_request rqa
-        | RqB, _ -> Any_request neu
-        | RqErr _, _ -> Any_request neu
+        | RqA i1, Some (Any_request (RqA i2, _)) ->
+            Any_request (RqA (i1 + i2), neu_metadata)
+        | (RqA _ as rqa), _ -> Any_request (rqa, neu_metadata)
+        | _, Some (Any_request ((RqA _ as rqa), metadata)) ->
+            Any_request (rqa, metadata)
+        | RqB, _ -> Any_request (neu, neu_metadata)
+        | RqErr _, _ -> Any_request (neu, neu_metadata)
       in
-      Some (Worker.Any_request r)
+      Some (Worker.Any_request (r, metadata))
     in
     Worker.create_table (Dropbox {merge})
   in

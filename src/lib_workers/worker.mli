@@ -67,6 +67,8 @@ module type T = sig
     | Request_error of 'a
     | Any of exn
 
+  type metadata = Data_encoding.json
+
   (** Supported kinds of internal buffers. *)
   type _ buffer_kind =
     | Queue : infinite queue buffer_kind
@@ -77,7 +79,7 @@ module type T = sig
       }
         -> dropbox buffer_kind
 
-  and any_request = Any_request : _ Request.t -> any_request
+  and any_request = Any_request : _ Request.t * metadata option -> any_request
 
   (** Create a table of workers. *)
   val create_table : 'kind buffer_kind -> 'kind table
@@ -104,6 +106,7 @@ module type T = sig
     val on_request :
       self ->
       ('a, 'request_error) Request.t ->
+      metadata option ->
       ('a, 'request_error) result Lwt.t
 
     (** Called when no request has been made before the timeout, if
@@ -121,6 +124,7 @@ module type T = sig
       self ->
       Worker_types.request_status ->
       ('a, 'request_error) Request.t ->
+      metadata option ->
       'request_error ->
       unit tzresult Lwt.t
 
@@ -129,6 +133,7 @@ module type T = sig
     val on_completion :
       self ->
       ('a, 'request_error) Request.t ->
+      metadata option ->
       'a ->
       Worker_types.request_status ->
       unit Lwt.t
@@ -158,12 +163,14 @@ module type T = sig
 
     (** [put_request worker request] sends the [request] to the [worker]. If the
         [worker] dropbox is closed, then it is a no-op. *)
-    val put_request : t -> ('a, 'request_error) Request.t -> unit
+    val put_request :
+      ?metadata:metadata -> t -> ('a, 'request_error) Request.t -> unit
 
     (** [put_request_and_wait worker request] sends the [request] to the
         [worker] and waits for its completion. If the worker dropbox is closed,
         then it returns [Error Closed]. *)
     val put_request_and_wait :
+      ?metadata:metadata ->
       t ->
       ('a, 'request_error) Request.t ->
       ('a, 'request_error message_error) result Lwt.t
@@ -178,6 +185,7 @@ module type T = sig
         then it returns [Error Closed]. If the buffer is a bounded queue and the
         underlying queue is full, the call is blocking. *)
     val push_request_and_wait :
+      ?metadata:metadata ->
       'q t ->
       ('a, 'request_error) Request.t ->
       ('a, 'request_error message_error) result Lwt.t
@@ -186,7 +194,8 @@ module type T = sig
         promise returned is [true] if the request was pushed successfuly or
         [false] if the worker queue is closed. If the buffer is a bounded queue
         and the underlying queue is full, the call is blocking. *)
-    val push_request : 'q t -> ('a, 'request_error) Request.t -> bool Lwt.t
+    val push_request :
+      ?metadata:metadata -> 'q t -> ('a, 'request_error) Request.t -> bool Lwt.t
 
     val pending_requests : 'a t -> (Time.System.t * Request.view) list
 
@@ -202,7 +211,10 @@ module type T = sig
 
     (** Adds a message to the queue immediately. *)
     val push_request_now :
-      infinite queue t -> ('a, 'request_error) Request.t -> unit
+      ?metadata:metadata ->
+      infinite queue t ->
+      ('a, 'request_error) Request.t ->
+      unit
   end
 
   (** Exports the canceler to allow cancellation of other tasks when this

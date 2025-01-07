@@ -377,7 +377,7 @@ let on_no_request w =
     pv.peer_id ;
   Lwt.return_unit
 
-let on_request (type a b) w (req : (a, b) Request.t) : (a, b) result Lwt.t =
+let on_request (type a b) w (req : (a, b) Request.t) _ : (a, b) result Lwt.t =
   let open Lwt_syntax in
   let pv = Worker.state w in
   match req with
@@ -400,7 +400,7 @@ let on_request (type a b) w (req : (a, b) Request.t) : (a, b) result Lwt.t =
          locator [@profiler.span_s {verbosity = Notice} ["New branch"]])
 
 let on_completion (type a request_error) _w (r : (a, request_error) Request.t) _
-    st =
+    _ st =
   (match r with
   | Request.New_head _ -> Prometheus.Counter.inc_one metrics.new_head_completed
   | Request.New_branch _ ->
@@ -408,7 +408,7 @@ let on_completion (type a request_error) _w (r : (a, request_error) Request.t) _
 
   Events.(emit request_completed) (Request.view r, st)
 
-let on_error (type a b) w st (request : (a, b) Request.t) (err : b) :
+let on_error (type a b) w st (request : (a, b) Request.t) _ (err : b) :
     unit tzresult Lwt.t =
   let open Lwt_syntax in
   let pv = Worker.state w in
@@ -565,21 +565,21 @@ let on_launch _ name parameters : (_, launch_error) result Lwt.t =
   Lwt.return (Ok pv)
 
 let table =
-  let merge w (Worker.Any_request neu) old =
+  let merge w (Worker.Any_request (neu, metadata_neu)) old =
     let pv = Worker.state w in
     match neu with
     | Request.New_branch (locator, _) ->
         pv.last_advertised_head <- (locator.head_hash, locator.head_header) ;
-        Some (Worker.Any_request neu)
+        Some (Worker.Any_request (neu, metadata_neu))
     | Request.New_head (hash, header) -> (
         pv.last_advertised_head <- (hash, header) ;
         (* TODO penalize decreasing fitness *)
         match old with
-        | Some (Worker.Any_request (Request.New_branch _) as old) ->
+        | Some (Worker.Any_request (Request.New_branch _, _) as old) ->
             Some old (* ignore *)
-        | Some (Worker.Any_request (Request.New_head _)) ->
-            Some (Any_request neu)
-        | None -> Some (Any_request neu))
+        | Some (Worker.Any_request (Request.New_head _, _)) ->
+            Some (Any_request (neu, metadata_neu))
+        | None -> Some (Any_request (neu, metadata_neu)))
   in
   Worker.create_table (Dropbox {merge})
 
