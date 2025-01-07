@@ -28,14 +28,6 @@
     be used to perform rollup origination, {b but} cannot be used to compute
     proofs or run computations. *)
 
-type void = |
-
-type t = Context_binary.t
-
-type tree = Context_binary.tree
-
-val empty_tree : unit -> tree
-
 module type S = sig
   include Sc_rollup_PVM_sig.PROTO_ORIGINATION
 

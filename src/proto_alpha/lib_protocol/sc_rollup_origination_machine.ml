@@ -33,10 +33,6 @@ let void =
       (fun _ -> Error "void has no inhabitant")
       unit)
 
-type t = Context_binary.t
-
-type tree = Context_binary.tree
-
 let empty_tree () = Context_binary.(make_empty_context () |> Tree.empty)
 
 module Context_no_proofs = struct
