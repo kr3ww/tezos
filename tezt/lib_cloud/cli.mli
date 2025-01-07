@@ -127,4 +127,4 @@ val faketime : string option
 val binaries_path : string
 
 (** Configuration directory. *)
-val config_dir : string option
+val config_dir : string

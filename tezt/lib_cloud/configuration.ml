@@ -18,7 +18,7 @@ let encoding = Data_encoding.unit
 
 let config_dir =
   match Sys.getenv_opt "XDG_CONFIG_HOME" with
-  | None -> Option.value Cli.config_dir ~default:Path.config_dir
+  | None -> Cli.config_dir
   | Some home -> home
 
 let config_filename = config_dir // "tezt-cloud.yaml"

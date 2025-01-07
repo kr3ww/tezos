@@ -5,11 +5,11 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-type t = private {tezt_cloud : string}
+type t = unit
 
 val filename : string
 
-val make : tezt_cloud:string -> unit -> t
+val make : unit -> t
 
 val load : unit -> t
 
