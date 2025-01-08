@@ -420,6 +420,12 @@ module History : sig
       print the serialized version of the proof (i.e. a sequence of bytes). *)
   val pp_proof : serialized:bool -> Format.formatter -> proof -> unit
 
+  (** [allowed_commitments_publisher publisher whitelist] returns true iff
+      [whitelist] is None or if it's [Some wl], where [publisher] appears in
+      [wl]. *)
+  val allowed_commitments_publisher :
+    Contract_repr.t -> Contract_repr.t list option -> bool
+
   (** This function returns a commitment and its publisher (wrapped in
       Either.Right if and only if the skip list cell whose content is given is
       attested. In case the commitment is not attested, the
