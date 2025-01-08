@@ -68,7 +68,9 @@ impl TransactionContent {
             TransactionContent::EthereumDelayed(eth) => {
                 eth.chain_id.unwrap_or(default_chain_id)
             }
-            TransactionContent::Deposit(_) => default_chain_id,
+            TransactionContent::Deposit(deposit) => {
+                deposit.chain_id.unwrap_or(default_chain_id)
+            }
             TransactionContent::FaDeposit(_) => default_chain_id,
         }
     }
