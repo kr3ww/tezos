@@ -15,7 +15,7 @@ use evm_execution::read_ticketer;
 use primitive_types::U256;
 use tezos_crypto_rs::hash::ContractKt1Hash;
 use tezos_evm_logging::{log, Level::*};
-use tezos_evm_runtime::{runtime::Runtime, safe_storage::SafeStorage};
+use tezos_evm_runtime::{relative_runtime::RelativeRuntime, runtime::Runtime};
 use tezos_smart_rollup_encoding::public_key::PublicKey;
 
 #[derive(Debug, Clone, Default)]
@@ -157,7 +157,7 @@ fn fetch_tezos_contracts(
     let chain_id = first_chain_config.chain_id;
     // 1. Fetch the kernel's ticketer, returns `None` if it is badly
     //    encoded or absent.
-    let host = SafeStorage {
+    let host = RelativeRuntime {
         host,
         root: world_state(&chain_id).unwrap(),
     };
