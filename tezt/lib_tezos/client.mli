@@ -841,6 +841,30 @@ val transfer :
   t ->
   unit Lwt.t
 
+(** Run [octez-client transfer amount from giver to bridge --entrypoint deposit --arg '(Pair "sr_address" l2_address)']. *)
+val deposit :
+  ?env:string String_map.t ->
+  ?hooks:Process.hooks ->
+  ?log_output:bool ->
+  ?endpoint:endpoint ->
+  ?wait:string ->
+  ?burn_cap:Tez.t ->
+  ?fee:Tez.t ->
+  ?gas_limit:int ->
+  ?safety_guard:int ->
+  ?storage_limit:int ->
+  ?counter:int ->
+  ?simulation:bool ->
+  ?force:bool ->
+  ?expect_failure:bool ->
+  amount:Tez.t ->
+  giver:string ->
+  sr_address:string ->
+  bridge:string ->
+  l2_address:string ->
+  t ->
+  unit Lwt.t
+
 (** Same as [transfer], but do not wait for the process to exit. *)
 val spawn_transfer :
   ?env:string String_map.t ->

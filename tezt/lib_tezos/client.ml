@@ -1121,6 +1121,32 @@ let transfer ?env ?hooks ?log_output ?endpoint ?wait ?burn_cap ?fee ?gas_limit
     client
   |> Process.check ?expect_failure
 
+let deposit ?env ?hooks ?log_output ?endpoint ?wait ?burn_cap ?fee ?gas_limit
+    ?safety_guard ?storage_limit ?counter ?simulation ?force ?expect_failure
+    ~amount ~giver ~sr_address ~bridge ~l2_address client =
+  let arg = Printf.sprintf "(Pair \"%s\" %s)" sr_address l2_address in
+  spawn_transfer
+    ?env
+    ?log_output
+    ?endpoint
+    ?hooks
+    ?wait
+    ?burn_cap
+    ?fee
+    ?gas_limit
+    ?safety_guard
+    ?storage_limit
+    ?counter
+    ?simulation
+    ?force
+    ~entrypoint:"deposit"
+    ~arg
+    ~amount
+    ~giver
+    ~receiver:bridge
+    client
+  |> Process.check ?expect_failure
+
 let spawn_call ?hooks ?log_output ?endpoint ?(wait = "none") ?burn_cap
     ?safety_guard ?entrypoint ?arg ~destination ~source client =
   spawn_command ?log_output ?endpoint ?hooks client
