@@ -15,7 +15,7 @@ use evm_execution::{
     EthereumError,
 };
 use primitive_types::{H160, H256, U256};
-use rlp::{Decodable, DecoderError, Encodable, Rlp, RlpEncodable};
+use rlp::{Decodable, DecoderError, Encodable, Rlp};
 use sha3::{Digest, Keccak256};
 use tezos_ethereum::{
     rlp_helpers::{decode_field, next},
@@ -42,7 +42,7 @@ pub enum BridgeError {
 }
 
 /// Native token deposit
-#[derive(Debug, PartialEq, Clone, RlpEncodable)]
+#[derive(Debug, PartialEq, Clone)]
 pub struct Deposit {
     /// Deposit amount in wei
     pub amount: U256,
@@ -52,6 +52,22 @@ pub struct Deposit {
     pub inbox_level: u32,
     /// Inbox message id
     pub inbox_msg_id: u32,
+}
+
+impl Encodable for Deposit {
+    fn rlp_append(&self, stream: &mut rlp::RlpStream) {
+        let Self {
+            amount,
+            receiver,
+            inbox_level,
+            inbox_msg_id,
+        } = self;
+        stream.begin_list(4);
+        stream.append(amount);
+        stream.append(receiver);
+        stream.append(inbox_level);
+        stream.append(inbox_msg_id);
+    }
 }
 
 impl Deposit {
