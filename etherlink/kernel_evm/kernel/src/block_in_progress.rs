@@ -628,6 +628,7 @@ mod tests {
             receiver: H160::from([i; 20]),
             inbox_level: 1,
             inbox_msg_id: 0,
+            chain_id: None,
         };
         Transaction {
             tx_hash: [i; TRANSACTION_HASH_SIZE],

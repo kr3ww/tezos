@@ -52,6 +52,8 @@ pub struct Deposit {
     pub inbox_level: u32,
     /// Inbox message id
     pub inbox_msg_id: u32,
+    /// Chain id of the chain of the receiver
+    pub chain_id: Option<U256>,
 }
 
 impl Encodable for Deposit {
@@ -61,6 +63,7 @@ impl Encodable for Deposit {
             receiver,
             inbox_level,
             inbox_msg_id,
+            chain_id: _,
         } = self;
         stream.begin_list(4);
         stream.append(amount);
@@ -101,6 +104,7 @@ impl Deposit {
             receiver,
             inbox_level,
             inbox_msg_id,
+            chain_id: None,
         })
     }
 
@@ -173,6 +177,7 @@ impl Decodable for Deposit {
                     receiver,
                     inbox_level: 0,
                     inbox_msg_id: 0,
+                    chain_id: None,
                 })
             }
             4 => {
@@ -186,6 +191,7 @@ impl Decodable for Deposit {
                     receiver,
                     inbox_level,
                     inbox_msg_id,
+                    chain_id: None,
                 })
             }
             _ => Err(DecoderError::RlpIncorrectListLen),
@@ -265,6 +271,7 @@ mod tests {
             receiver: H160([2u8; 20]),
             inbox_level: 3,
             inbox_msg_id: 4,
+            chain_id: None,
         }
     }
 
@@ -287,6 +294,7 @@ mod tests {
                 receiver: H160([1u8; 20]),
                 inbox_level: 0,
                 inbox_msg_id: 0,
+                chain_id: None,
             }
         );
     }
