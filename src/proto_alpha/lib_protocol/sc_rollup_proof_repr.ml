@@ -317,14 +317,14 @@ module Dal_helpers = struct
             {
               page_content_opt;
               attestation_threshold_percent;
-              commitment_publisher_opt;
+              restricted_commitments_publishers;
             } =
         verify_proof_result
       in
       return
         ( Some (Sc_rollup_PVM_sig.Reveal (Dal_page page_content_opt)),
           attestation_threshold_percent,
-          commitment_publisher_opt )
+          restricted_commitments_publishers )
     else return (None, None, None)
 
   let produce ~metadata ~dal_activation_level ~dal_attestation_lag
@@ -469,7 +469,9 @@ let valid (type state proof output)
      PVM is actually requesting a DAL page whose ID coincides with the one of
      the given proof. *)
   | Some (Reveal_proof (Dal_page_proof {proof; page_id})) ->
-      let*? input_opt, attestation_threshold_percent, commitment_publisher_opt =
+      let*? ( input_opt,
+              attestation_threshold_percent,
+              restricted_commitments_publishers ) =
         Dal_helpers.verify
           ~protocol_activation_level
           ~dal_number_of_slots
@@ -530,19 +532,17 @@ let valid (type state proof output)
                   "The provided attestation_threshold_percent in the proof \
                    doesn't match the one defined in the kernel."
               in
-              (* Finally, in case the ADAL proof is a confirmation of an
-                 attested slot, we check that the publisher is indeed in the
-                 whitelist stored in the input request (if any). *)
+
+              (* Finally, we check that the provided value for
+                 [restricted_commitments_publishers] in the proof matches the one
+                 expected by the kernel. *)
               check
-                (Option.fold
-                   ~none:true
-                   ~some:(fun publisher ->
-                     Dal_slot_repr.History.allowed_commitments_publisher
-                       publisher
-                       kernel_whitelist)
-                   commitment_publisher_opt)
-                "The provided DAL slot publisher in the (DAL) confirmation \
-                 proof is not in the kernel's whitelisted publishers."
+                (Option.equal
+                   (List.equal Contract_repr.equal)
+                   kernel_whitelist
+                   restricted_commitments_publishers)
+                "The provided restricted_commitments_publishers in the proof \
+                 doesn't match the one defined in the kernel."
           | _ -> inbox_proof_and_input_request_are_dissociated ())
   (* Case where the provided proof pretends that the PVM is asking for DAL
      parameters. In this case, we just check that the PVM is requesting DAL

@@ -494,13 +494,12 @@ module History : sig
       - Some attestation threshold percent in case the rollup uses Adjustable
       DAL, or [None] otherwise;
 
-      - Some contract address in case the slot related to the target page is
-      published, or [None] otherwise.
-  *)
+      - Some whitelisted commitments publisher list, if set by the rollup, in
+      case it uses Adjustable DAL. *)
   type verify_proof_result = {
     page_content_opt : Page.content option;
     attestation_threshold_percent : int option;
-    commitment_publisher_opt : Contract_repr.t option;
+    restricted_commitments_publishers : Contract_repr.t list option;
   }
 
   (** [verify_proof ?with_migration dal_params page_id snapshot proof] verifies

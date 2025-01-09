@@ -208,7 +208,7 @@ struct
                 {
                   page_content_opt;
                   attestation_threshold_percent;
-                  commitment_publisher_opt = _;
+                  restricted_commitments_publishers = _;
                 } ->
               (* These tests don't cover Adjustable DAL currently. *)
               assert (Option.is_none attestation_threshold_percent) ;
