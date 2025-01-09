@@ -2291,6 +2291,13 @@ let init ~(configuration : configuration) etherlink_configuration cloud
       otel;
     }
 
+let netdata_start agent =
+  let port = Agent.next_available_port agent |> string_of_int in
+  let _process =
+    Agent.docker_run_command agent "/usr/sbin/netdata" ["-D"; "-p"; port]
+  in
+  Lwt.return_unit
+
 let wait_for_level t level =
   match t.bootstrap.node with
   | None ->
@@ -2675,6 +2682,7 @@ let benchmark () =
         fun ~name ->
           let agent = f () |> Option.get in
           let* () = set_name agent name in
+          let* () = netdata_start agent in
           Lwt.return agent
       in
       let* t = init ~configuration etherlink_configuration cloud next_agent in
