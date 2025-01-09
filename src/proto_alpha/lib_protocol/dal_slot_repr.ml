@@ -1323,12 +1323,9 @@ module History = struct
         ~restricted_commitments_publishers cell_content =
       let open Content_v2 in
       match (cell_content, attestation_threshold_percent) with
-      | Unpublished _, _ -> Either.Left None
-      | ( Published
-            {header = {commitment; id = _}; is_proto_attested; publisher; _},
-          None ) ->
-          if is_proto_attested then Either.Right (commitment, publisher)
-          else Either.Left (Some publisher)
+      | Unpublished _, _ -> None
+      | Published {header = {commitment; id = _}; is_proto_attested; _}, None ->
+          if is_proto_attested then Some commitment else None
       | ( Published
             {
               header = {commitment; id = _};
@@ -1346,8 +1343,8 @@ module History = struct
             && allowed_commitments_publisher
                  publisher
                  restricted_commitments_publishers
-          then Either.Right (commitment, publisher)
-          else Either.Left (Some publisher)
+          then Some commitment
+          else None
 
     (** The [produce_proof_repr] function assumes that some invariants hold, such as:
         - The DAL has been activated,
@@ -1397,8 +1394,7 @@ module History = struct
                  ~restricted_commitments_publishers
           in
           match (page_info, is_commitment_attested) with
-          | ( Some (page_data, page_proof),
-              Either.Right (commitment, _commitment_publisher) ) ->
+          | Some (page_data, page_proof), Some commitment ->
               (* The case where the slot to which the page is supposed to belong
                  is found and the page's information are given. *)
               let*? () =
@@ -1422,7 +1418,7 @@ module History = struct
                       restricted_commitments_publishers;
                     },
                   Some page_data )
-          | None, Either.Left _commitment_publisher_opt ->
+          | None, None ->
               (* The slot corresponding to the given page's index is not found in
                  the attested slots of the page's level, and no information is
                  given for that page. So, we produce a proof that the page is not
@@ -1436,14 +1432,14 @@ module History = struct
                       restricted_commitments_publishers;
                     },
                   None )
-          | None, Either.Right _ ->
+          | None, Some _ ->
               (* Mismatch: case where no page information are given, but the
                  slot is attested. *)
               tzfail
               @@ dal_proof_error
                    "The page ID's slot is confirmed, but no page content and \
                     proof are provided."
-          | Some _, Either.Left _ ->
+          | Some _, None ->
               (* Mismatch: case where page information are given, but the slot
                  is not attested. *)
               tzfail
@@ -1565,25 +1561,24 @@ module History = struct
           cell_content
       in
       match (proof, is_commitment_attested) with
-      | Page_unconfirmed _, Either.Right _ ->
+      | Page_unconfirmed _, Some _ ->
           error
           @@ dal_proof_error
                "verify_proof_repr: the confirmation proof doesn't contain the \
                 attested slot."
-      | Page_unconfirmed _, Either.Left _validated_commitment_publisher_opt ->
+      | Page_unconfirmed _, None ->
           return
             {
               page_content_opt = None;
               attestation_threshold_percent;
               restricted_commitments_publishers;
             }
-      | Page_confirmed _, Either.Left _ ->
+      | Page_confirmed _, None ->
           error
           @@ dal_proof_error
                "verify_proof_repr: the unconfirmation proof contains the \
                 target slot."
-      | ( Page_confirmed {page_data; page_proof; _},
-          Either.Right (commitment, _validated_commitment_publisher) ) ->
+      | Page_confirmed {page_data; page_proof; _}, Some commitment ->
           (* We check that the page indeed belongs to the target slot at the
              given page index. *)
           let* () =

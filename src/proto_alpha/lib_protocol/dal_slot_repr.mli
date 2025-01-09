@@ -426,11 +426,8 @@ module History : sig
   val allowed_commitments_publisher :
     Contract_repr.t -> Contract_repr.t list option -> bool
 
-  (** This function returns a commitment and its publisher (wrapped in
-      Either.Right if and only if the skip list cell whose content is given is
-      attested. In case the commitment is not attested, the
-      function returns the publisher if the slot is published or None otherwise
-      (wrapped in Either.Left).
+  (** This function returns some commitment if and only if the skip list cell
+      whose content is given is supposed to be attested.
 
       Attestation status is either checked by inspecting the protocol's boolean
       flag stored in the content if [attestation_threshold_percent] is None
@@ -441,7 +438,7 @@ module History : sig
     attestation_threshold_percent:int option ->
     restricted_commitments_publishers:Contract_repr.t list option ->
     cell_content ->
-    (Contract_repr.t option, Commitment.t * Contract_repr.t) Either.t
+    Commitment.t option
 
   (** [produce_proof dal_parameters page_id ~attestation_threshold_percent
       ~restricted_commitments_publishers page_info ~get_history slots_hist]
