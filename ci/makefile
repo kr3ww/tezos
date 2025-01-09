@@ -55,7 +55,7 @@ docker-list-pipelines: docker-do-list-pipelines # Build the target 'list-pipelin
 check: all # Used in the CI to verify that [.gitlab-ci.yml] is up to date.
 	@if [ $$(git status --porcelain $(TARGET_FILES) | wc -l) -ne 0 ]; then ( \
 	  echo "Repository not clean after 'make -C ci'."; \
-	  echo "You should not edit generated GitLab CI .yml ($(TARGET_FILES)) files directly."; \
+	  echo "You should not edit generated GitLab CI .yml files ($(TARGET_FILES)) directly."; \
 	  echo "Edit the appropriate file(s) in ci/bin/ instead."; \
 	  echo "Then run 'make -C ci' and commit the difference."; \
 	  echo "Some new .yml files may have been created. If so, commit them as well."; \
