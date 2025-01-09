@@ -19,11 +19,13 @@ depends: [
 depopts: [
   "tezos-injector-020-PsParisC"
   "tezos-injector-021-PsQuebec"
+  "tezos-injector-next"
   "tezos-injector-alpha"
 ]
 conflicts: [
   "tezos-injector-020-PsParisC" { != version }
   "tezos-injector-021-PsQuebec" { != version }
+  "tezos-injector-next" { != version }
   "tezos-injector-alpha" { != version }
 ]
 build: [
