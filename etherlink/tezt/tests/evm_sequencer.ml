@@ -1250,6 +1250,13 @@ let test_send_deposit_to_delayed_inbox =
   let* delayed_transactions_hashes =
     Delayed_inbox.content ~l2_chain_id (Sc_rollup_node sc_rollup_node)
   in
+  let () =
+    Check.(List.length delayed_transactions_hashes = 1)
+      ~__LOC__
+      Check.int
+      ~error_msg:
+        "Unexepected number of delayed transactions, expected: %R, actual: %L"
+  in
   let* deposit =
     Delayed_inbox.data
       ~l2_chain_id
