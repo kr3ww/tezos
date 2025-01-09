@@ -495,15 +495,20 @@ let valid (type state proof output)
                   "Dal proof's page ID is not the one expected in input \
                    request."
               in
-              (* For Regular DAL, we check [attestation_threshold_percent] is
-                 set to None, as attestation status is decided by the protocol.
-                 But, we don't have to check the value of
-                 [commitment_publisher_opt].  (We could actually also omit the
-                 verification of [attestation_threshold_percent]). *)
+              (* For Regular DAL, we check [attestation_threshold_percent] and
+                 [restricted_commitments_publishers] are set to None. *)
+              let* () =
+                check
+                  (Option.is_none attestation_threshold_percent)
+                  "attestation_threshold_percent should be set None for \
+                   Regular DAL proofs. Setting it to Some _ is only valid for \
+                   Request_adal_page case."
+              in
               check
-                (Option.is_none attestation_threshold_percent)
-                "Cannot accept an Adjustable DAL proof in the context of \
-                 Regular Dal_page request"
+                (Option.is_none restricted_commitments_publishers)
+                "restricted_commitments_publishers should be set None for \
+                 Regular DAL proofs. Setting it to Some _ is only valid for \
+                 Request_adal_page case."
           | Needs_reveal
               (Request_adal_page
                 {
