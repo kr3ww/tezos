@@ -53,16 +53,14 @@ docker-list-pipelines: docker-do-list-pipelines # Build the target 'list-pipelin
 
 .PHONY: check
 check: all # Used in the CI to verify that [.gitlab-ci.yml] is up to date.
-	@git diff --exit-code HEAD -- $(TARGET_FILES) || (echo "Cannot check generated GitLab CI YAML files, some changes in $(TARGET_FILES) are uncommitted"; exit 1)
-	@$(MAKE) all
-	@git diff --exit-code HEAD -- $(TARGET_FILES) > /dev/null || ( \
+	@if [ $$(git status --porcelain $(TARGET_FILES) | wc -l) -ne 0 ]; then ( \
 	  echo "Repository not clean after 'make -C ci'."; \
 	  echo "You should not edit generated GitLab CI .yml ($(TARGET_FILES)) files directly."; \
 	  echo "Edit the appropriate file(s) in ci/bin/ instead."; \
 	  echo "Then run 'make -C ci' and commit the difference."; \
 	  echo "Some new .yml files may have been created. If so, commit them as well."; \
 	  exit 1 \
-	)
+	); fi
 
 help: # Display this help.
 	@echo "GitLab CI configuration generator. Available targets:"
