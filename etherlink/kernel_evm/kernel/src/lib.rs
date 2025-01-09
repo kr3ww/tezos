@@ -306,7 +306,10 @@ pub fn main(host: &mut impl Runtime<true>) -> Result<(), anyhow::Error> {
         return Ok(());
     };
 
-    let host = SafeStorage { host };
+    let host = SafeStorage {
+        host,
+        root: WORLD_STATE_PATH,
+    };
     let trace_input = read_tracer_input(host.host)?;
 
     // Start processing blueprints
@@ -432,7 +435,7 @@ mod tests {
         tx_common::EthereumTransactionCommon,
     };
     use tezos_evm_runtime::runtime::MockKernelHost;
-    use tezos_evm_runtime::safe_storage::SafeStorage;
+    use tezos_evm_runtime::safe_storage::{SafeStorage, WORLD_STATE_PATH};
 
     use tezos_evm_runtime::runtime::Runtime;
     use tezos_smart_rollup::michelson::ticket::FA2_1Ticket;
@@ -552,7 +555,10 @@ mod tests {
     fn test_reboot_during_block_production() {
         // init host
         let mut host = MockKernelHost::default();
-        let mut host = SafeStorage { host: &mut host };
+        let mut host = SafeStorage {
+            host: &mut host,
+            root: WORLD_STATE_PATH,
+        };
 
         let block_fees = dummy_block_fees();
         crate::storage::store_minimum_base_fee_per_gas(
@@ -660,7 +666,10 @@ mod tests {
     fn load_block_fees_new() {
         // Arrange
         let mut host = MockKernelHost::default();
-        let mut host = SafeStorage { host: &mut host };
+        let mut host = SafeStorage {
+            host: &mut host,
+            root: WORLD_STATE_PATH,
+        };
 
         // Act
         let result = crate::retrieve_block_fees(&mut host);
@@ -682,7 +691,10 @@ mod tests {
 
         // Arrange
         let mut host = MockKernelHost::default();
-        let mut host = SafeStorage { host: &mut host };
+        let mut host = SafeStorage {
+            host: &mut host,
+            root: WORLD_STATE_PATH,
+        };
 
         let min_base_fee = U256::from(17);
         tezos_storage::write_u256_le(&mut host, &min_path, min_base_fee).unwrap();
@@ -702,7 +714,10 @@ mod tests {
     fn test_xtz_withdrawal_applied() {
         // init host
         let mut host = MockKernelHost::default();
-        let mut safe_storage = SafeStorage { host: &mut host };
+        let mut safe_storage = SafeStorage {
+            host: &mut host,
+            root: WORLD_STATE_PATH,
+        };
         safe_storage
             .store_write_all(
                 &NATIVE_TOKEN_TICKETER_PATH,
@@ -906,6 +921,7 @@ mod tests {
         // read transaction receipt
         let mut safe_storage = SafeStorage {
             host: &mut mock_host,
+            root: WORLD_STATE_PATH,
         };
         safe_storage.start().unwrap();
         let res = read_transaction_receipt_status(&mut safe_storage, &tx_hash.0).ok();
@@ -943,6 +959,7 @@ mod tests {
         let mut evm_account_storage = account_storage::init_account_storage().unwrap();
         let mut safe_storage = SafeStorage {
             host: &mut mock_host,
+            root: WORLD_STATE_PATH,
         };
         set_balance(
             &mut safe_storage,

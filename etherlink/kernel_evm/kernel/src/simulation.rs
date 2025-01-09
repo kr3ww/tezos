@@ -790,7 +790,10 @@ mod tests {
     fn simulation_result() {
         // setup
         let mut host = MockKernelHost::default();
-        let mut host = SafeStorage { host: &mut host };
+        let mut host = SafeStorage {
+            host: &mut host,
+            root: WORLD_STATE_PATH,
+        };
         let new_address = create_contract(&mut host);
         host.promote().unwrap();
 
@@ -850,7 +853,10 @@ mod tests {
     fn evaluation_result_no_gas() {
         // setup
         let mut host = MockKernelHost::default();
-        let mut host = SafeStorage { host: &mut host };
+        let mut host = SafeStorage {
+            host: &mut host,
+            root: WORLD_STATE_PATH,
+        };
         let new_address = create_contract(&mut host);
         host.promote().unwrap();
 
@@ -920,7 +926,10 @@ mod tests {
     fn parse_simulation2() {
         // setup
         let mut host = MockKernelHost::default();
-        let mut host = SafeStorage { host: &mut host };
+        let mut host = SafeStorage {
+            host: &mut host,
+            root: WORLD_STATE_PATH,
+        };
         let new_address = create_contract(&mut host);
 
         let to = Some(new_address);

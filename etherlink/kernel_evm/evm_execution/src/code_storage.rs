@@ -147,14 +147,20 @@ impl CodeStorage {
 #[cfg(test)]
 mod test {
     use crate::account_storage;
-    use tezos_evm_runtime::{runtime::MockKernelHost, safe_storage::SafeStorage};
+    use tezos_evm_runtime::{
+        runtime::MockKernelHost,
+        safe_storage::{SafeStorage, WORLD_STATE_PATH},
+    };
 
     use super::*;
 
     #[test]
     fn test_empty_contract_hash_matches_default() {
         let mut host = MockKernelHost::default();
-        let mut host = SafeStorage { host: &mut host };
+        let mut host = SafeStorage {
+            host: &mut host,
+            root: WORLD_STATE_PATH,
+        };
         let empty_code: Vec<u8> = vec![];
         let empty_code_hash: H256 = account_storage::CODE_HASH_DEFAULT;
 
@@ -167,7 +173,10 @@ mod test {
     #[test]
     fn test_get_code_matches_given() {
         let mut host = MockKernelHost::default();
-        let mut host = SafeStorage { host: &mut host };
+        let mut host = SafeStorage {
+            host: &mut host,
+            root: WORLD_STATE_PATH,
+        };
         let code: Vec<u8> = (0..100).collect();
         let code_hash =
             CodeStorage::add(&mut host, &code).expect("Could not create code storage");
@@ -178,7 +187,10 @@ mod test {
     #[test]
     fn test_code_ref_is_incremented() {
         let mut host = MockKernelHost::default();
-        let mut host = SafeStorage { host: &mut host };
+        let mut host = SafeStorage {
+            host: &mut host,
+            root: WORLD_STATE_PATH,
+        };
         let code: Vec<u8> = (0..100).collect();
         let code_hash =
             CodeStorage::add(&mut host, &code).expect("Could not create code storage");
@@ -207,7 +219,10 @@ mod test {
     #[test]
     fn test_code_is_deleted() {
         let mut host = MockKernelHost::default();
-        let mut host = SafeStorage { host: &mut host };
+        let mut host = SafeStorage {
+            host: &mut host,
+            root: WORLD_STATE_PATH,
+        };
         let code_hash: H256 = account_storage::CODE_HASH_DEFAULT;
 
         let code_storage =

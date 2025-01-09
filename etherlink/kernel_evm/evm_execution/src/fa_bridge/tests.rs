@@ -6,7 +6,10 @@ use alloy_primitives::FixedBytes;
 use alloy_sol_types::SolEvent;
 use evm::ExitError;
 use primitive_types::{H160, U256};
-use tezos_evm_runtime::{runtime::MockKernelHost, safe_storage::SafeStorage};
+use tezos_evm_runtime::{
+    runtime::MockKernelHost,
+    safe_storage::{SafeStorage, WORLD_STATE_PATH},
+};
 
 use crate::{
     account_storage::{account_path, init_account_storage},
@@ -29,6 +32,7 @@ fn fa_deposit_reached_wrapper_contract() {
     let mut mock_runtime = MockKernelHost::default();
     let mut mock_runtime = SafeStorage {
         host: &mut mock_runtime,
+        root: WORLD_STATE_PATH,
     };
     let mut evm_account_storage = init_account_storage().unwrap();
 
@@ -114,6 +118,7 @@ fn fa_deposit_refused_due_non_existing_contract() {
     let mut mock_runtime = MockKernelHost::default();
     let mut mock_runtime = SafeStorage {
         host: &mut mock_runtime,
+        root: WORLD_STATE_PATH,
     };
     let mut evm_account_storage = init_account_storage().unwrap();
 
@@ -176,6 +181,7 @@ fn fa_deposit_refused_non_compatible_interface() {
     let mut mock_runtime = MockKernelHost::default();
     let mut mock_runtime = SafeStorage {
         host: &mut mock_runtime,
+        root: WORLD_STATE_PATH,
     };
     let mut evm_account_storage = init_account_storage().unwrap();
 
@@ -245,6 +251,7 @@ fn fa_deposit_proxy_state_reverted_if_ticket_balance_overflows() {
     let mut mock_runtime = MockKernelHost::default();
     let mut mock_runtime = SafeStorage {
         host: &mut mock_runtime,
+        root: WORLD_STATE_PATH,
     };
     let mut evm_account_storage = init_account_storage().unwrap();
 
@@ -311,6 +318,7 @@ fn fa_withdrawal_executed_via_l2_proxy_contract() {
     let mut mock_runtime = MockKernelHost::default();
     let mut mock_runtime = SafeStorage {
         host: &mut mock_runtime,
+        root: WORLD_STATE_PATH,
     };
     let mut evm_account_storage = init_account_storage().unwrap();
 
@@ -402,6 +410,7 @@ fn fa_withdrawal_fails_due_to_faulty_l2_proxy() {
     let mut mock_runtime = MockKernelHost::default();
     let mut mock_runtime = SafeStorage {
         host: &mut mock_runtime,
+        root: WORLD_STATE_PATH,
     };
     let mut evm_account_storage = init_account_storage().unwrap();
 
@@ -458,6 +467,7 @@ fn fa_withdrawal_fails_due_to_insufficient_balance() {
     let mut mock_runtime = MockKernelHost::default();
     let mut mock_runtime = SafeStorage {
         host: &mut mock_runtime,
+        root: WORLD_STATE_PATH,
     };
     let mut evm_account_storage = init_account_storage().unwrap();
 
@@ -493,6 +503,7 @@ fn fa_deposit_cannot_call_fa_withdrawal_precompile() {
     let mut mock_runtime = MockKernelHost::default();
     let mut mock_runtime = SafeStorage {
         host: &mut mock_runtime,
+        root: WORLD_STATE_PATH,
     };
     let mut evm_account_storage = init_account_storage().unwrap();
 

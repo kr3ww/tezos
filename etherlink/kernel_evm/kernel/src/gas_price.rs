@@ -157,7 +157,7 @@ mod test {
     use tezos_ethereum::block::BlockConstants;
     use tezos_evm_runtime::{
         runtime::{MockKernelHost, Runtime},
-        safe_storage::SafeStorage,
+        safe_storage::{SafeStorage, WORLD_STATE_PATH},
     };
 
     proptest! {
@@ -189,7 +189,10 @@ mod test {
     #[test]
     fn gas_price_responds_to_load() {
         let mut host = MockKernelHost::default();
-        let mut host = SafeStorage { host: &mut host };
+        let mut host = SafeStorage {
+            host: &mut host,
+            root: WORLD_STATE_PATH,
+        };
         let timestamp = 0_i64;
         let block_fees = crate::retrieve_block_fees(&mut host).unwrap();
         let dummy_block_constants = BlockConstants::first_block(
