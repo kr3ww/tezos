@@ -2,7 +2,7 @@
 # Should be on the format accepted by [git diff].
 # TODO: currently an over-approximation. Refine this to include all .yml files in
 # ../.gitlab/ci/ once CIAO translation is terminated.
-TARGET_FILES=../.gitlab-ci.yml ../script-inputs/ci-opam-package-tests ../.gitlab/ci/jobs/**/*.yml
+TARGET_FILES=../.gitlab-ci.yml ../script-inputs/ci-opam-package-tests ../.gitlab/ci/pipelines/*.yml
 
 .PHONY: all
 all: manifest # Regenerate GitLab CI configuration.
