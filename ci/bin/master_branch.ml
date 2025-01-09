@@ -59,7 +59,7 @@ let jobs =
     job
       ~__POS__
       ~image:Images.CI.test
-      ~name:"oc.unified_coverage"
+      ~name:"oc.unified_coverage-dummy-change"
       ~stage:Stages.test_coverage
       ~variables:
         [
