@@ -52,4 +52,9 @@ repos:
         language: script
         entry: "scripts/pre-commit/check-license.sh"
         types: [ocaml]
+      - id: ciao
+        name: Generate CI configuration
+        language: system
+        entry: sh -c 'eval $(opam env) && make -C ci check'
+        files: "\\.gitlab-ci\\.yml|\\.gitlab/ci/jobs/.*\\.yml|ci/.*"
         pass_filenames: false
