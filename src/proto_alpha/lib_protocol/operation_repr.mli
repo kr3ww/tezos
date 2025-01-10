@@ -171,6 +171,8 @@ module Kind : sig
     | Zk_rollup_origination_manager_kind : zk_rollup_origination manager
     | Zk_rollup_publish_manager_kind : zk_rollup_publish manager
     | Zk_rollup_update_manager_kind : zk_rollup_update manager
+
+  type manager_batch = Manager_batch_kind
 end
 
 type 'a consensus_operation_type =
@@ -213,6 +215,120 @@ type raw = Operation.t = {shell : Operation.shell_header; proto : bytes}
 
 val raw_encoding : raw Data_encoding.t
 
+type _ manager_operation =
+  | Reveal : Signature.Public_key.t -> Kind.reveal manager_operation
+  | Transaction : {
+      amount : Tez_repr.t;
+      parameters : Script_repr.lazy_expr;
+      entrypoint : Entrypoint_repr.t;
+      destination : Contract_repr.t;
+    }
+      -> Kind.transaction manager_operation
+  | Origination : {
+      delegate : Signature.Public_key_hash.t option;
+      script : Script_repr.t;
+      credit : Tez_repr.t;
+    }
+      -> Kind.origination manager_operation
+  | Delegation :
+      Signature.Public_key_hash.t option
+      -> Kind.delegation manager_operation
+  | Register_global_constant : {
+      value : Script_repr.lazy_expr;
+    }
+      -> Kind.register_global_constant manager_operation
+  | Set_deposits_limit :
+      Tez_repr.t option
+      -> Kind.set_deposits_limit manager_operation
+  | Increase_paid_storage : {
+      amount_in_bytes : Z.t;
+      destination : Contract_hash.t;
+    }
+      -> Kind.increase_paid_storage manager_operation
+  | Update_consensus_key :
+      Signature.Public_key.t
+      -> Kind.update_consensus_key manager_operation
+  | Transfer_ticket : {
+      contents : Script_repr.lazy_expr;
+      ty : Script_repr.lazy_expr;
+      ticketer : Contract_repr.t;
+      amount : Ticket_amount.t;
+      destination : Contract_repr.t;
+      entrypoint : Entrypoint_repr.t;
+    }
+      -> Kind.transfer_ticket manager_operation
+  | Dal_publish_commitment :
+      Dal_operations_repr.Publish_commitment.t
+      -> Kind.dal_publish_commitment manager_operation
+  | Sc_rollup_originate : {
+      kind : Sc_rollups.Kind.t;
+      boot_sector : string;
+      parameters_ty : Script_repr.lazy_expr;
+      whitelist : Sc_rollup_whitelist_repr.t option;
+    }
+      -> Kind.sc_rollup_originate manager_operation
+  | Sc_rollup_add_messages : {
+      messages : string list;
+    }
+      -> Kind.sc_rollup_add_messages manager_operation
+  | Sc_rollup_cement : {
+      rollup : Sc_rollup_repr.t;
+    }
+      -> Kind.sc_rollup_cement manager_operation
+  | Sc_rollup_publish : {
+      rollup : Sc_rollup_repr.t;
+      commitment : Sc_rollup_commitment_repr.t;
+    }
+      -> Kind.sc_rollup_publish manager_operation
+  | Sc_rollup_refute : {
+      rollup : Sc_rollup_repr.t;
+      opponent : Sc_rollup_repr.Staker.t;
+      refutation : Sc_rollup_game_repr.refutation;
+    }
+      -> Kind.sc_rollup_refute manager_operation
+  | Sc_rollup_timeout : {
+      rollup : Sc_rollup_repr.t;
+      stakers : Sc_rollup_game_repr.Index.t;
+    }
+      -> Kind.sc_rollup_timeout manager_operation
+  | Sc_rollup_execute_outbox_message : {
+      rollup : Sc_rollup_repr.t;
+      cemented_commitment : Sc_rollup_commitment_repr.Hash.t;
+      output_proof : string;
+    }
+      -> Kind.sc_rollup_execute_outbox_message manager_operation
+  | Sc_rollup_recover_bond : {
+      sc_rollup : Sc_rollup_repr.t;
+      staker : Signature.public_key_hash;
+    }
+      -> Kind.sc_rollup_recover_bond manager_operation
+  | Zk_rollup_origination : {
+      public_parameters : Plonk.public_parameters;
+      circuits_info : [`Public | `Private | `Fee] Zk_rollup_account_repr.SMap.t;
+      init_state : Zk_rollup_state_repr.t;
+      nb_ops : int;
+    }
+      -> Kind.zk_rollup_origination manager_operation
+  | Zk_rollup_publish : {
+      zk_rollup : Zk_rollup_repr.t;
+      ops : (Zk_rollup_operation_repr.t * Zk_rollup_ticket_repr.t option) list;
+    }
+      -> Kind.zk_rollup_publish manager_operation
+  | Zk_rollup_update : {
+      zk_rollup : Zk_rollup_repr.t;
+      update : Zk_rollup_update_repr.t;
+    }
+      -> Kind.zk_rollup_update manager_operation
+
+type _ manager_operations =
+  | Single : 'kind manager_operation -> 'kind manager_operations
+  | Cons :
+      'kind manager_operation * 'rest manager_operations
+      -> ('kind * 'rest) manager_operations
+
+type batched_manager_operations =
+  | Batch : 'kind manager_operations -> batched_manager_operations
+
 (** An [operation] contains the operation header information in [shell]
     and all data related to the operation itself in [protocol_data]. *)
 type 'kind operation = {
@@ -223,20 +339,9 @@ type 'kind operation = {
 (** A [protocol_data] wraps together a signature for the operation and
     the contents of the operation itself. *)
 and 'kind protocol_data = {
-  contents : 'kind contents_list;
+  contents : 'kind contents;
   signature : Signature.t option;
 }
-
-(** A [contents_list] is a list of contents, the GADT guarantees two
-    invariants:
-    - the list is not empty, and
-    - if the list has several elements then it only contains manager
-      operations. *)
-and _ contents_list =
-  | Single : 'kind contents -> 'kind contents_list
-  | Cons :
-      'kind Kind.manager contents * 'rest Kind.manager contents_list
-      -> ('kind * 'rest) Kind.manager contents_list
 
 (** A value of type [contents] an operation related to whether
     consensus, governance or contract management. *)
@@ -339,189 +444,25 @@ and _ contents =
      a (revealed) implicit account, that describe management and
      interactions between contracts (whether implicit or
      smart). *)
-  | Manager_operation : {
-      source : Signature.Public_key_hash.t;
+  | Manager_batch : {
+      source : Signature.public_key_hash;
       fee : Tez_repr.t;
       counter : Manager_counter_repr.t;
-      operation : 'kind manager_operation;
       gas_limit : Gas_limit_repr.Arith.integral;
       storage_limit : Z.t;
+      operations : batched_manager_operations;
+          (* TODO: other name than "operation" for individual manager operation? *)
     }
-      -> 'kind Kind.manager contents
-
-(** A [manager_operation] describes management and interactions
-    between contracts (whether implicit or smart). *)
-and _ manager_operation =
-  (* [Reveal] for the revelation of a public key, a one-time
-     prerequisite to any signed operation, in order to be able to
-     check the sender’s signature. *)
-  | Reveal : Signature.Public_key.t -> Kind.reveal manager_operation
-  (* [Transaction] of some amount to some destination contract. It can
-     also be used to execute/call smart-contracts. *)
-  | Transaction : {
-      amount : Tez_repr.t;
-      parameters : Script_repr.lazy_expr;
-      entrypoint : Entrypoint_repr.t;
-      destination : Contract_repr.t;
-    }
-      -> Kind.transaction manager_operation
-  (* [Origination] of a contract using a smart-contract [script] and
-     initially credited with the amount [credit]. *)
-  | Origination : {
-      delegate : Signature.Public_key_hash.t option;
-      script : Script_repr.t;
-      credit : Tez_repr.t;
-    }
-      -> Kind.origination manager_operation
-  (* [Delegation] to some staking contract (designated by its public
-     key hash). When this value is None, delegation is reverted as it
-     is set to nobody. *)
-  | Delegation :
-      Signature.Public_key_hash.t option
-      -> Kind.delegation manager_operation
-  (* [Register_global_constant] allows registration and substitution
-     of a global constant available from any contract and registered in
-     the context. *)
-  | Register_global_constant : {
-      value : Script_repr.lazy_expr;
-    }
-      -> Kind.register_global_constant manager_operation
-  (* [Set_deposits_limit] sets an optional limit for frozen deposits
-     of a contract at a lower value than the maximum limit.  When None,
-     the limit in unset back to the default maximum limit. *)
-  | Set_deposits_limit :
-      Tez_repr.t option
-      -> Kind.set_deposits_limit manager_operation
-  (* [Increase_paid_storage] allows a sender to pay to increase the paid storage of
-     some contract by some amount. *)
-  | Increase_paid_storage : {
-      amount_in_bytes : Z.t;
-      destination : Contract_hash.t;
-    }
-      -> Kind.increase_paid_storage manager_operation
-  (* [Update_consensus_key pk] updates the consensus key of
-     the signing delegate to [pk]. *)
-  | Update_consensus_key :
-      Signature.Public_key.t
-      -> Kind.update_consensus_key manager_operation
-      (** [Transfer_ticket] allows an implicit account (the "claimer") to
-          receive [amount] tickets, pulled out of [tx_rollup], to the
-          [entrypoint] of the smart contract [destination].
-
-          The ticket must have been addressed to the
-          claimer, who must be the source of this operation. It must have been
-          pulled out at [level] and from the message at [message_index]. The ticket
-          is composed of [ticketer; ty; contents]. *)
-  | Transfer_ticket : {
-      contents : Script_repr.lazy_expr;  (** Contents of the withdrawn ticket *)
-      ty : Script_repr.lazy_expr;
-          (** Type of the withdrawn ticket's contents *)
-      ticketer : Contract_repr.t;  (** Ticketer of the withdrawn ticket *)
-      amount : Ticket_amount.t;
-          (** Quantity of the withdrawn ticket. Must match the
-          amount that was enabled.  *)
-      destination : Contract_repr.t;
-          (** The smart contract address that should receive the tickets. *)
-      entrypoint : Entrypoint_repr.t;
-          (** The entrypoint of the smart contract address that should receive the tickets. *)
-    }
-      -> Kind.transfer_ticket manager_operation
-  | Dal_publish_commitment :
-      Dal_operations_repr.Publish_commitment.t
-      -> Kind.dal_publish_commitment manager_operation
-      (** [Sc_rollup_originate] allows an implicit account to originate a new
-          smart contract rollup (initialized with a given boot sector).
-          The [parameters_ty] field allows to provide the expected interface
-          of the rollup being originated (i.e. its entrypoints with their
-          associated signatures) as a Michelson type.
-      *)
-  | Sc_rollup_originate : {
-      kind : Sc_rollups.Kind.t;
-      boot_sector : string;
-      parameters_ty : Script_repr.lazy_expr;
-      whitelist : Sc_rollup_whitelist_repr.t option;
-    }
-      -> Kind.sc_rollup_originate manager_operation
-  (* [Sc_rollup_add_messages] adds messages to the smart rollups' inbox. *)
-  | Sc_rollup_add_messages : {
-      messages : string list;
-    }
-      -> Kind.sc_rollup_add_messages manager_operation
-  | Sc_rollup_cement : {
-      rollup : Sc_rollup_repr.t;
-    }
-      -> Kind.sc_rollup_cement manager_operation
-  | Sc_rollup_publish : {
-      rollup : Sc_rollup_repr.t;
-      commitment : Sc_rollup_commitment_repr.t;
-    }
-      -> Kind.sc_rollup_publish manager_operation
-  | Sc_rollup_refute : {
-      rollup : Sc_rollup_repr.t;
-      opponent : Sc_rollup_repr.Staker.t;
-      refutation : Sc_rollup_game_repr.refutation;
-    }
-      -> Kind.sc_rollup_refute manager_operation
-      (** [Sc_rollup_refute { rollup; opponent; refutation }] makes a move
-          in a refutation game between the source of the operation and the
-          [opponent] under the given [rollup]. Both players must be stakers
-          on commitments in conflict. When [refutation = None], the game is
-          initialized. Next, when [refutation = Some move], [move] is the
-          next play for the current player. See {!Sc_rollup_game_repr} for
-          details. **)
-  | Sc_rollup_timeout : {
-      rollup : Sc_rollup_repr.t;
-      stakers : Sc_rollup_game_repr.Index.t;
-    }
-      -> Kind.sc_rollup_timeout manager_operation
-  (* [Sc_rollup_execute_outbox_message] executes a message from the rollup's
-      outbox. Messages may involve transactions to smart contract accounts on
-      Layer 1. *)
-  | Sc_rollup_execute_outbox_message : {
-      rollup : Sc_rollup_repr.t;  (** The smart-contract rollup. *)
-      cemented_commitment : Sc_rollup_commitment_repr.Hash.t;
-          (** The hash of the last cemented commitment that the proof refers to. *)
-      output_proof : string;
-          (** A message along with a proof that it is included in the outbox
-              at a given outbox level and message index.*)
-    }
-      -> Kind.sc_rollup_execute_outbox_message manager_operation
-  | Sc_rollup_recover_bond : {
-      sc_rollup : Sc_rollup_repr.t;
-      staker : Signature.Public_key_hash.t;
-    }
-      -> Kind.sc_rollup_recover_bond manager_operation
-  | Zk_rollup_origination : {
-      public_parameters : Plonk.public_parameters;
-      circuits_info : [`Public | `Private | `Fee] Zk_rollup_account_repr.SMap.t;
-          (** Circuit names, alongside a tag indicating its kind. *)
-      init_state : Zk_rollup_state_repr.t;
-      nb_ops : int;
-    }
-      -> Kind.zk_rollup_origination manager_operation
-  | Zk_rollup_publish : {
-      zk_rollup : Zk_rollup_repr.t;
-      ops : (Zk_rollup_operation_repr.t * Zk_rollup_ticket_repr.t option) list;
-          (* See {!Zk_rollup_apply} *)
-    }
-      -> Kind.zk_rollup_publish manager_operation
-  | Zk_rollup_update : {
-      zk_rollup : Zk_rollup_repr.t;
-      update : Zk_rollup_update_repr.t;
-    }
-      -> Kind.zk_rollup_update manager_operation
+      -> Kind.manager_batch contents
 
 type packed_manager_operation =
   | Manager : 'kind manager_operation -> packed_manager_operation
 
 type packed_contents = Contents : 'kind contents -> packed_contents
 
-type packed_contents_list =
-  | Contents_list : 'kind contents_list -> packed_contents_list
-
-val of_list : packed_contents list -> packed_contents_list tzresult
-
-val to_list : packed_contents_list -> packed_contents list
+(* val of_list : packed_contents list -> packed_contents_list tzresult
+ * 
+ * val to_list : packed_contents_list -> packed_contents list *)
 
 type packed_protocol_data =
   | Operation_data : 'kind protocol_data -> packed_protocol_data
@@ -539,12 +480,10 @@ val encoding : packed_operation Data_encoding.t
 
 val contents_encoding : packed_contents Data_encoding.t
 
-val contents_list_encoding : packed_contents_list Data_encoding.t
-
 val protocol_data_encoding : packed_protocol_data Data_encoding.t
 
 val unsigned_operation_encoding :
-  (Operation.shell_header * packed_contents_list) Data_encoding.t
+  (Operation.shell_header * packed_contents) Data_encoding.t
 
 val raw : _ operation -> raw
 
@@ -698,52 +637,52 @@ module Encoding : sig
 
   val failing_noop_case : Kind.failing_noop case
 
-  val reveal_case : Kind.reveal Kind.manager case
-
-  val transaction_case : Kind.transaction Kind.manager case
-
-  val origination_case : Kind.origination Kind.manager case
-
-  val delegation_case : Kind.delegation Kind.manager case
-
-  val update_consensus_key_case : Kind.update_consensus_key Kind.manager case
-
-  val register_global_constant_case :
-    Kind.register_global_constant Kind.manager case
-
-  val set_deposits_limit_case : Kind.set_deposits_limit Kind.manager case
-
-  val increase_paid_storage_case : Kind.increase_paid_storage Kind.manager case
-
-  val transfer_ticket_case : Kind.transfer_ticket Kind.manager case
-
-  val dal_publish_commitment_case :
-    Kind.dal_publish_commitment Kind.manager case
-
-  val sc_rollup_originate_case : Kind.sc_rollup_originate Kind.manager case
-
-  val sc_rollup_add_messages_case :
-    Kind.sc_rollup_add_messages Kind.manager case
-
-  val sc_rollup_cement_case : Kind.sc_rollup_cement Kind.manager case
-
-  val sc_rollup_publish_case : Kind.sc_rollup_publish Kind.manager case
-
-  val sc_rollup_refute_case : Kind.sc_rollup_refute Kind.manager case
-
-  val sc_rollup_timeout_case : Kind.sc_rollup_timeout Kind.manager case
-
-  val sc_rollup_execute_outbox_message_case :
-    Kind.sc_rollup_execute_outbox_message Kind.manager case
-
-  val sc_rollup_recover_bond_case :
-    Kind.sc_rollup_recover_bond Kind.manager case
-
-  val zk_rollup_origination_case : Kind.zk_rollup_origination Kind.manager case
-
-  val zk_rollup_publish_case : Kind.zk_rollup_publish Kind.manager case
-
-  val zk_rollup_update_case : Kind.zk_rollup_update Kind.manager case
+  (* val reveal_case : Kind.reveal Kind.manager case
+   * 
+   * val transaction_case : Kind.transaction Kind.manager case
+   * 
+   * val origination_case : Kind.origination Kind.manager case
+   * 
+   * val delegation_case : Kind.delegation Kind.manager case
+   * 
+   * val update_consensus_key_case : Kind.update_consensus_key Kind.manager case
+   * 
+   * val register_global_constant_case :
+   *   Kind.register_global_constant Kind.manager case
+   * 
+   * val set_deposits_limit_case : Kind.set_deposits_limit Kind.manager case
+   * 
+   * val increase_paid_storage_case : Kind.increase_paid_storage Kind.manager case
+   * 
+   * val transfer_ticket_case : Kind.transfer_ticket Kind.manager case
+   * 
+   * val dal_publish_commitment_case :
+   *   Kind.dal_publish_commitment Kind.manager case
+   * 
+   * val sc_rollup_originate_case : Kind.sc_rollup_originate Kind.manager case
+   * 
+   * val sc_rollup_add_messages_case :
+   *   Kind.sc_rollup_add_messages Kind.manager case
+   * 
+   * val sc_rollup_cement_case : Kind.sc_rollup_cement Kind.manager case
+   * 
+   * val sc_rollup_publish_case : Kind.sc_rollup_publish Kind.manager case
+   * 
+   * val sc_rollup_refute_case : Kind.sc_rollup_refute Kind.manager case
+   * 
+   * val sc_rollup_timeout_case : Kind.sc_rollup_timeout Kind.manager case
+   * 
+   * val sc_rollup_execute_outbox_message_case :
+   *   Kind.sc_rollup_execute_outbox_message Kind.manager case
+   * 
+   * val sc_rollup_recover_bond_case :
+   *   Kind.sc_rollup_recover_bond Kind.manager case
+   * 
+   * val zk_rollup_origination_case : Kind.zk_rollup_origination Kind.manager case
+   * 
+   * val zk_rollup_publish_case : Kind.zk_rollup_publish Kind.manager case
+   * 
+   * val zk_rollup_update_case : Kind.zk_rollup_update Kind.manager case *)
 
   module Manager_operations : sig
     type 'b case =

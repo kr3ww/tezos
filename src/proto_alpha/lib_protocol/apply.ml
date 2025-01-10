@@ -977,7 +977,7 @@ let apply_internal_operation_contents :
         in
         (ctxt, IDelegation_result {consumed_gas; balance_updates}, ops)
 
-let apply_manager_operation :
+let apply_external_operation :
     type kind.
     context ->
     source:public_key_hash ->
@@ -1895,19 +1895,23 @@ let apply_manager_contents (type kind) ctxt chain_id ~consume_gas_for_sig_check
     * packed_internal_operation_result list)
     Lwt.t =
   let open Lwt_result_syntax in
-  let (Manager_operation {source; operation; gas_limit; storage_limit; _}) =
-    op
-  in
-  (* We do not expose the internal scaling to the users. Instead, we multiply
-       the specified gas limit by the internal scaling. *)
-  let ctxt = Gas.set_limit ctxt gas_limit in
+  TODO
+
+(* TODO: storage_limit in context *)
+let apply_manager_elt (type kind) ctxt chain_id ~source ~storage_limit
+    ~consume_gas_for_sig_check (op : kind manager_operation) :
+    (success_or_failure
+    * kind external_operation_result
+    * packed_internal_operation_result list)
+    Lwt.t =
+  let open Lwt_result_syntax in
   let*! result =
-    apply_manager_operation
+    apply_external_operation
       ctxt
       ~source
       ~chain_id
       ~consume_gas_for_sig_check
-      operation
+      op
   in
   match result with
   | Ok (ctxt, operation_results, internal_operations) -> (
@@ -1968,8 +1972,7 @@ let apply_manager_contents (type kind) ctxt chain_id ~consume_gas_for_sig_check
       | Failure, internal_operations_results ->
           Lwt.return
             (Failure, Applied operation_results, internal_operations_results))
-  | Error errors ->
-      Lwt.return (Failure, Failed (manager_kind operation, errors), [])
+  | Error errors -> Lwt.return (Failure, Failed (manager_kind op, errors), [])
 
 (** An individual manager operation (either standalone or inside a
     batch) together with the balance update corresponding to the

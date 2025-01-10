@@ -4584,6 +4584,8 @@ module Kind : sig
     | Zk_rollup_origination_manager_kind : zk_rollup_origination manager
     | Zk_rollup_publish_manager_kind : zk_rollup_publish manager
     | Zk_rollup_update_manager_kind : zk_rollup_update manager
+
+  type manager_batch = Manager_batch_kind
 end
 
 (** All the definitions below are re-exported from {!Operation_repr}. *)
@@ -4608,95 +4610,7 @@ val pp_consensus_content : Format.formatter -> consensus_content -> unit
 
 type dal_content = {attestation : Dal.Attestation.t}
 
-type 'kind operation = {
-  shell : Operation.shell_header;
-  protocol_data : 'kind protocol_data;
-}
-
-and 'kind protocol_data = {
-  contents : 'kind contents_list;
-  signature : signature option;
-}
-
-and _ contents_list =
-  | Single : 'kind contents -> 'kind contents_list
-  | Cons :
-      'kind Kind.manager contents * 'rest Kind.manager contents_list
-      -> ('kind * 'rest) Kind.manager contents_list
-
-and _ contents =
-  | Preattestation : consensus_content -> Kind.preattestation contents
-  | Attestation : {
-      consensus_content : consensus_content;
-      dal_content : dal_content option;
-    }
-      -> Kind.attestation contents
-  | Seed_nonce_revelation : {
-      level : Raw_level.t;
-      nonce : Nonce.t;
-    }
-      -> Kind.seed_nonce_revelation contents
-  | Vdf_revelation : {
-      solution : Seed.vdf_solution;
-    }
-      -> Kind.vdf_revelation contents
-  | Double_preattestation_evidence : {
-      op1 : Kind.preattestation operation;
-      op2 : Kind.preattestation operation;
-    }
-      -> Kind.double_preattestation_evidence contents
-  | Double_attestation_evidence : {
-      op1 : Kind.attestation operation;
-      op2 : Kind.attestation operation;
-    }
-      -> Kind.double_attestation_evidence contents
-  | Double_baking_evidence : {
-      bh1 : Block_header.t;
-      bh2 : Block_header.t;
-    }
-      -> Kind.double_baking_evidence contents
-  | Dal_entrapment_evidence : {
-      attestation : Kind.attestation operation;
-      slot_index : Dal.Slot_index.t;
-      shard_with_proof : Dal.Shard_with_proof.t;
-    }
-      -> Kind.dal_entrapment_evidence contents
-  | Activate_account : {
-      id : Ed25519.Public_key_hash.t;
-      activation_code : Blinded_public_key_hash.activation_code;
-    }
-      -> Kind.activate_account contents
-  | Proposals : {
-      source : public_key_hash;
-      period : int32;
-      proposals : Protocol_hash.t list;
-    }
-      -> Kind.proposals contents
-  | Ballot : {
-      source : public_key_hash;
-      period : int32;
-      proposal : Protocol_hash.t;
-      ballot : Vote.ballot;
-    }
-      -> Kind.ballot contents
-  | Drain_delegate : {
-      consensus_key : Signature.Public_key_hash.t;
-      delegate : Signature.Public_key_hash.t;
-      destination : Signature.Public_key_hash.t;
-    }
-      -> Kind.drain_delegate contents
-  | Failing_noop : string -> Kind.failing_noop contents
-  | Manager_operation : {
-      source : public_key_hash;
-      fee : Tez.t;
-      counter : Manager_counter.t;
-      operation : 'kind manager_operation;
-      gas_limit : Gas.Arith.integral;
-      storage_limit : Z.t;
-    }
-      -> 'kind Kind.manager contents
-
-and _ manager_operation =
+type _ manager_operation =
   | Reveal : public_key -> Kind.reveal manager_operation
   | Transaction : {
       amount : Tez.t;
@@ -4799,13 +4713,102 @@ and _ manager_operation =
     }
       -> Kind.zk_rollup_update manager_operation
 
+type _ manager_operations =
+  | Single : 'kind manager_operation -> 'kind manager_operations
+  | Cons :
+      'kind manager_operation * 'rest manager_operations
+      -> ('kind * 'rest) manager_operations
+
+type batched_manager_operations =
+  | Batch : 'kind manager_operations -> batched_manager_operations
+
+type 'kind operation = {
+  shell : Operation.shell_header;
+  protocol_data : 'kind protocol_data;
+}
+
+and 'kind protocol_data = {
+  contents : 'kind contents;
+  signature : signature option;
+}
+
+and _ contents =
+  | Preattestation : consensus_content -> Kind.preattestation contents
+  | Attestation : {
+      consensus_content : consensus_content;
+      dal_content : dal_content option;
+    }
+      -> Kind.attestation contents
+  | Seed_nonce_revelation : {
+      level : Raw_level.t;
+      nonce : Nonce.t;
+    }
+      -> Kind.seed_nonce_revelation contents
+  | Vdf_revelation : {
+      solution : Seed.vdf_solution;
+    }
+      -> Kind.vdf_revelation contents
+  | Double_preattestation_evidence : {
+      op1 : Kind.preattestation operation;
+      op2 : Kind.preattestation operation;
+    }
+      -> Kind.double_preattestation_evidence contents
+  | Double_attestation_evidence : {
+      op1 : Kind.attestation operation;
+      op2 : Kind.attestation operation;
+    }
+      -> Kind.double_attestation_evidence contents
+  | Double_baking_evidence : {
+      bh1 : Block_header.t;
+      bh2 : Block_header.t;
+    }
+      -> Kind.double_baking_evidence contents
+  | Dal_entrapment_evidence : {
+      attestation : Kind.attestation operation;
+      slot_index : Dal.Slot_index.t;
+      shard_with_proof : Dal.Shard_with_proof.t;
+    }
+      -> Kind.dal_entrapment_evidence contents
+  | Activate_account : {
+      id : Ed25519.Public_key_hash.t;
+      activation_code : Blinded_public_key_hash.activation_code;
+    }
+      -> Kind.activate_account contents
+  | Proposals : {
+      source : public_key_hash;
+      period : int32;
+      proposals : Protocol_hash.t list;
+    }
+      -> Kind.proposals contents
+  | Ballot : {
+      source : public_key_hash;
+      period : int32;
+      proposal : Protocol_hash.t;
+      ballot : Vote.ballot;
+    }
+      -> Kind.ballot contents
+  | Drain_delegate : {
+      consensus_key : Signature.Public_key_hash.t;
+      delegate : Signature.Public_key_hash.t;
+      destination : Signature.Public_key_hash.t;
+    }
+      -> Kind.drain_delegate contents
+  | Failing_noop : string -> Kind.failing_noop contents
+  | Manager_batch : {
+      source : Signature.public_key_hash;
+      fee : Tez_repr.t;
+      counter : Manager_counter_repr.t;
+      gas_limit : Gas_limit_repr.Arith.integral;
+      storage_limit : Z.t;
+      operations : batched_manager_operations;
+          (* TODO: other name than "operation" for individual manager operation? *)
+    }
+      -> Kind.manager_batch contents
+
 type packed_manager_operation =
   | Manager : 'kind manager_operation -> packed_manager_operation
 
 type packed_contents = Contents : 'kind contents -> packed_contents
-
-type packed_contents_list =
-  | Contents_list : 'kind contents_list -> packed_contents_list
 
 type packed_protocol_data =
   | Operation_data : 'kind protocol_data -> packed_protocol_data
@@ -4840,13 +4843,11 @@ module Operation : sig
   val protocol_data_encoding : packed_protocol_data Data_encoding.t
 
   val unsigned_encoding :
-    (Operation.shell_header * packed_contents_list) Data_encoding.t
+    (Operation.shell_header * packed_contents) Data_encoding.t
 
   type raw = Operation.t = {shell : Operation.shell_header; proto : bytes}
 
   val raw_encoding : raw Data_encoding.t
-
-  val contents_list_encoding : packed_contents_list Data_encoding.t
 
   type 'kind t = 'kind operation = {
     shell : Operation.shell_header;
@@ -4927,54 +4928,54 @@ module Operation : sig
 
     val failing_noop_case : Kind.failing_noop case
 
-    val reveal_case : Kind.reveal Kind.manager case
-
-    val transaction_case : Kind.transaction Kind.manager case
-
-    val origination_case : Kind.origination Kind.manager case
-
-    val delegation_case : Kind.delegation Kind.manager case
-
-    val update_consensus_key_case : Kind.update_consensus_key Kind.manager case
-
-    val transfer_ticket_case : Kind.transfer_ticket Kind.manager case
-
-    val dal_publish_commitment_case :
-      Kind.dal_publish_commitment Kind.manager case
-
-    val register_global_constant_case :
-      Kind.register_global_constant Kind.manager case
-
-    val set_deposits_limit_case : Kind.set_deposits_limit Kind.manager case
-
-    val increase_paid_storage_case :
-      Kind.increase_paid_storage Kind.manager case
-
-    val sc_rollup_originate_case : Kind.sc_rollup_originate Kind.manager case
-
-    val sc_rollup_add_messages_case :
-      Kind.sc_rollup_add_messages Kind.manager case
-
-    val sc_rollup_cement_case : Kind.sc_rollup_cement Kind.manager case
-
-    val sc_rollup_publish_case : Kind.sc_rollup_publish Kind.manager case
-
-    val sc_rollup_refute_case : Kind.sc_rollup_refute Kind.manager case
-
-    val sc_rollup_timeout_case : Kind.sc_rollup_timeout Kind.manager case
-
-    val sc_rollup_execute_outbox_message_case :
-      Kind.sc_rollup_execute_outbox_message Kind.manager case
-
-    val sc_rollup_recover_bond_case :
-      Kind.sc_rollup_recover_bond Kind.manager case
-
-    val zk_rollup_origination_case :
-      Kind.zk_rollup_origination Kind.manager case
-
-    val zk_rollup_publish_case : Kind.zk_rollup_publish Kind.manager case
-
-    val zk_rollup_update_case : Kind.zk_rollup_update Kind.manager case
+    (* val reveal_case : Kind.reveal Kind.manager case
+     * 
+     * val transaction_case : Kind.transaction Kind.manager case
+     * 
+     * val origination_case : Kind.origination Kind.manager case
+     * 
+     * val delegation_case : Kind.delegation Kind.manager case
+     * 
+     * val update_consensus_key_case : Kind.update_consensus_key Kind.manager case
+     * 
+     * val transfer_ticket_case : Kind.transfer_ticket Kind.manager case
+     * 
+     * val dal_publish_commitment_case :
+     *   Kind.dal_publish_commitment Kind.manager case
+     * 
+     * val register_global_constant_case :
+     *   Kind.register_global_constant Kind.manager case
+     * 
+     * val set_deposits_limit_case : Kind.set_deposits_limit Kind.manager case
+     * 
+     * val increase_paid_storage_case :
+     *   Kind.increase_paid_storage Kind.manager case
+     * 
+     * val sc_rollup_originate_case : Kind.sc_rollup_originate Kind.manager case
+     * 
+     * val sc_rollup_add_messages_case :
+     *   Kind.sc_rollup_add_messages Kind.manager case
+     * 
+     * val sc_rollup_cement_case : Kind.sc_rollup_cement Kind.manager case
+     * 
+     * val sc_rollup_publish_case : Kind.sc_rollup_publish Kind.manager case
+     * 
+     * val sc_rollup_refute_case : Kind.sc_rollup_refute Kind.manager case
+     * 
+     * val sc_rollup_timeout_case : Kind.sc_rollup_timeout Kind.manager case
+     * 
+     * val sc_rollup_execute_outbox_message_case :
+     *   Kind.sc_rollup_execute_outbox_message Kind.manager case
+     * 
+     * val sc_rollup_recover_bond_case :
+     *   Kind.sc_rollup_recover_bond Kind.manager case
+     * 
+     * val zk_rollup_origination_case :
+     *   Kind.zk_rollup_origination Kind.manager case
+     * 
+     * val zk_rollup_publish_case : Kind.zk_rollup_publish Kind.manager case
+     * 
+     * val zk_rollup_update_case : Kind.zk_rollup_update Kind.manager case *)
 
     module Manager_operations : sig
       type 'b case =
@@ -5035,9 +5036,9 @@ module Operation : sig
     end
   end
 
-  val of_list : packed_contents list -> packed_contents_list tzresult
-
-  val to_list : packed_contents_list -> packed_contents list
+  (* val of_list : packed_contents list -> packed_contents_list tzresult
+   * 
+   * val to_list : packed_contents_list -> packed_contents list *)
 end
 
 (** This module re-exports definitions from {!Stake_storage},

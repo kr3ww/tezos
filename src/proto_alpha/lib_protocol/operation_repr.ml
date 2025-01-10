@@ -136,6 +136,8 @@ module Kind = struct
     | Zk_rollup_origination_manager_kind : zk_rollup_origination manager
     | Zk_rollup_publish_manager_kind : zk_rollup_publish manager
     | Zk_rollup_update_manager_kind : zk_rollup_update manager
+
+  type manager_batch = Manager_batch_kind
 end
 
 type 'a consensus_operation_type =
@@ -215,95 +217,7 @@ type raw = Operation.t = {shell : Operation.shell_header; proto : bytes}
 
 let raw_encoding = Operation.encoding
 
-type 'kind operation = {
-  shell : Operation.shell_header;
-  protocol_data : 'kind protocol_data;
-}
-
-and 'kind protocol_data = {
-  contents : 'kind contents_list;
-  signature : Signature.t option;
-}
-
-and _ contents_list =
-  | Single : 'kind contents -> 'kind contents_list
-  | Cons :
-      'kind Kind.manager contents * 'rest Kind.manager contents_list
-      -> ('kind * 'rest) Kind.manager contents_list
-
-and _ contents =
-  | Preattestation : consensus_content -> Kind.preattestation contents
-  | Attestation : {
-      consensus_content : consensus_content;
-      dal_content : dal_content option;
-    }
-      -> Kind.attestation contents
-  | Seed_nonce_revelation : {
-      level : Raw_level_repr.t;
-      nonce : Seed_repr.nonce;
-    }
-      -> Kind.seed_nonce_revelation contents
-  | Vdf_revelation : {
-      solution : Seed_repr.vdf_solution;
-    }
-      -> Kind.vdf_revelation contents
-  | Double_preattestation_evidence : {
-      op1 : Kind.preattestation operation;
-      op2 : Kind.preattestation operation;
-    }
-      -> Kind.double_preattestation_evidence contents
-  | Double_attestation_evidence : {
-      op1 : Kind.attestation operation;
-      op2 : Kind.attestation operation;
-    }
-      -> Kind.double_attestation_evidence contents
-  | Double_baking_evidence : {
-      bh1 : Block_header_repr.t;
-      bh2 : Block_header_repr.t;
-    }
-      -> Kind.double_baking_evidence contents
-  | Dal_entrapment_evidence : {
-      attestation : Kind.attestation operation;
-      slot_index : Dal_slot_index_repr.t;
-      shard_with_proof : Dal_slot_repr.Shard_with_proof.t;
-    }
-      -> Kind.dal_entrapment_evidence contents
-  | Activate_account : {
-      id : Ed25519.Public_key_hash.t;
-      activation_code : Blinded_public_key_hash.activation_code;
-    }
-      -> Kind.activate_account contents
-  | Proposals : {
-      source : Signature.Public_key_hash.t;
-      period : int32;
-      proposals : Protocol_hash.t list;
-    }
-      -> Kind.proposals contents
-  | Ballot : {
-      source : Signature.Public_key_hash.t;
-      period : int32;
-      proposal : Protocol_hash.t;
-      ballot : Vote_repr.ballot;
-    }
-      -> Kind.ballot contents
-  | Drain_delegate : {
-      consensus_key : Signature.Public_key_hash.t;
-      delegate : Signature.Public_key_hash.t;
-      destination : Signature.Public_key_hash.t;
-    }
-      -> Kind.drain_delegate contents
-  | Failing_noop : string -> Kind.failing_noop contents
-  | Manager_operation : {
-      source : Signature.public_key_hash;
-      fee : Tez_repr.t;
-      counter : Manager_counter_repr.t;
-      operation : 'kind manager_operation;
-      gas_limit : Gas_limit_repr.Arith.integral;
-      storage_limit : Z.t;
-    }
-      -> 'kind Kind.manager contents
-
-and _ manager_operation =
+type _ manager_operation =
   | Reveal : Signature.Public_key.t -> Kind.reveal manager_operation
   | Transaction : {
       amount : Tez_repr.t;
@@ -408,6 +322,113 @@ and _ manager_operation =
     }
       -> Kind.zk_rollup_update manager_operation
 
+type _ manager_operations =
+  | Single : 'kind manager_operation -> 'kind manager_operations
+  | Cons :
+      'kind manager_operation * 'rest manager_operations
+      -> ('kind * 'rest) manager_operations
+
+type batched_manager_operations =
+  | Batch : 'kind manager_operations -> batched_manager_operations
+
+type 'kind operation = {
+  shell : Operation.shell_header;
+  protocol_data : 'kind protocol_data;
+}
+
+and 'kind protocol_data = {
+  (* contents : 'kind contents_list; *)
+  contents : 'kind contents;
+  signature : Signature.t option;
+}
+
+(* and _ contents_list =
+ *   | Single : 'kind contents -> 'kind contents_list
+ *   | Cons :
+ *       'kind Kind.manager contents * 'rest Kind.manager contents_list
+ *       -> ('kind * 'rest) Kind.manager contents_list *)
+and _ contents =
+  | Preattestation : consensus_content -> Kind.preattestation contents
+  | Attestation : {
+      consensus_content : consensus_content;
+      dal_content : dal_content option;
+    }
+      -> Kind.attestation contents
+  | Seed_nonce_revelation : {
+      level : Raw_level_repr.t;
+      nonce : Seed_repr.nonce;
+    }
+      -> Kind.seed_nonce_revelation contents
+  | Vdf_revelation : {
+      solution : Seed_repr.vdf_solution;
+    }
+      -> Kind.vdf_revelation contents
+  | Double_preattestation_evidence : {
+      op1 : Kind.preattestation operation;
+      op2 : Kind.preattestation operation;
+    }
+      -> Kind.double_preattestation_evidence contents
+  | Double_attestation_evidence : {
+      op1 : Kind.attestation operation;
+      op2 : Kind.attestation operation;
+    }
+      -> Kind.double_attestation_evidence contents
+  | Double_baking_evidence : {
+      bh1 : Block_header_repr.t;
+      bh2 : Block_header_repr.t;
+    }
+      -> Kind.double_baking_evidence contents
+  | Dal_entrapment_evidence : {
+      attestation : Kind.attestation operation;
+      slot_index : Dal_slot_index_repr.t;
+      shard_with_proof : Dal_slot_repr.Shard_with_proof.t;
+    }
+      -> Kind.dal_entrapment_evidence contents
+  | Activate_account : {
+      id : Ed25519.Public_key_hash.t;
+      activation_code : Blinded_public_key_hash.activation_code;
+    }
+      -> Kind.activate_account contents
+  | Proposals : {
+      source : Signature.Public_key_hash.t;
+      period : int32;
+      proposals : Protocol_hash.t list;
+    }
+      -> Kind.proposals contents
+  | Ballot : {
+      source : Signature.Public_key_hash.t;
+      period : int32;
+      proposal : Protocol_hash.t;
+      ballot : Vote_repr.ballot;
+    }
+      -> Kind.ballot contents
+  | Drain_delegate : {
+      consensus_key : Signature.Public_key_hash.t;
+      delegate : Signature.Public_key_hash.t;
+      destination : Signature.Public_key_hash.t;
+    }
+      -> Kind.drain_delegate contents
+  | Failing_noop : string -> Kind.failing_noop contents
+  | Manager_batch : {
+      source : Signature.public_key_hash;
+      fee : Tez_repr.t;
+      counter : Manager_counter_repr.t;
+      gas_limit : Gas_limit_repr.Arith.integral;
+      storage_limit : Z.t;
+      operations : batched_manager_operations;
+          (* TODO: other name than "operation" for individual manager operation? *)
+    }
+      -> Kind.manager_batch contents
+(* | Manager_operation : {
+ *     source : Signature.public_key_hash;
+ *     fee : Tez_repr.t;
+ *     counter : Manager_counter_repr.t;
+ *     operation : 'kind manager_operation;
+ *     gas_limit : Gas_limit_repr.Arith.integral;
+ *     storage_limit : Z.t;
+ *   }
+ *     -> 'kind Kind.manager contents *)
+
 let manager_kind : type kind. kind manager_operation -> kind Kind.manager =
   function
   | Reveal _ -> Kind.Reveal_manager_kind
@@ -438,8 +459,8 @@ type packed_manager_operation =
 
 type packed_contents = Contents : 'kind contents -> packed_contents
 
-type packed_contents_list =
-  | Contents_list : 'kind contents_list -> packed_contents_list
+(* type packed_contents_list =
+ *   | Contents_list : 'kind contents_list -> packed_contents_list *)
 
 type packed_protocol_data =
   | Operation_data : 'kind protocol_data -> packed_protocol_data
@@ -452,40 +473,67 @@ type packed_operation = {
 let pack ({shell; protocol_data} : _ operation) : packed_operation =
   {shell; protocol_data = Operation_data protocol_data}
 
-let rec contents_list_to_list : type a. a contents_list -> _ = function
-  | Single o -> [Contents o]
-  | Cons (o, os) -> Contents o :: contents_list_to_list os
+(* let rec contents_list_to_list : type a. a contents_list -> _ = function
+ *   | Single o -> [Contents o]
+ *   | Cons (o, os) -> Contents o :: contents_list_to_list os
+ * 
+ * let to_list = function Contents_list l -> contents_list_to_list l
+ * 
+ * (\* This first version of of_list has the type (_, string) result expected by
+ *    the conv_with_guard combinator of Data_encoding. For a more conventional
+ *    return type see [of_list] below. *\)
+ * let of_list_internal contents =
+ *   let rec of_list_internal acc = function
+ *     | [] -> Ok acc
+ *     | Contents o :: os -> (
+ *         match (o, acc) with
+ *         | ( Manager_operation _,
+ *             Contents_list (Single (Manager_operation _) as rest) ) ->
+ *             (of_list_internal [@tailcall]) (Contents_list (Cons (o, rest))) os
+ *         | Manager_operation _, Contents_list (Cons _ as rest) ->
+ *             (of_list_internal [@tailcall]) (Contents_list (Cons (o, rest))) os
+ *         | _ ->
+ *             Error
+ *               "Operation list of length > 1 should only contain manager \
+ *                operations.")
+ *   in
+ *   match List.rev contents with
+ *   | [] -> Error "Operation lists should not be empty."
+ *   | Contents o :: os -> of_list_internal (Contents_list (Single o)) os
+ * 
+ * type error += Contents_list_error of string (\* `Permanent *\)
+ * 
+ * let of_list l =
+ *   match of_list_internal l with
+ *   | Ok contents -> Ok contents
+ *   | Error s -> Result_syntax.tzfail @@ Contents_list_error s *)
 
-let to_list = function Contents_list l -> contents_list_to_list l
+let rec manager_operations_to_list : type a. a manager_operations -> _ =
+  function
+  | Single o -> [Manager o]
+  | Cons (o, os) -> Manager o :: manager_operations_to_list os
 
-(* This first version of of_list has the type (_, string) result expected by
-   the conv_with_guard combinator of Data_encoding. For a more conventional
-   return type see [of_list] below. *)
-let of_list_internal contents =
-  let rec of_list_internal acc = function
-    | [] -> Ok acc
-    | Contents o :: os -> (
-        match (o, acc) with
-        | ( Manager_operation _,
-            Contents_list (Single (Manager_operation _) as rest) ) ->
-            (of_list_internal [@tailcall]) (Contents_list (Cons (o, rest))) os
-        | Manager_operation _, Contents_list (Cons _ as rest) ->
-            (of_list_internal [@tailcall]) (Contents_list (Cons (o, rest))) os
-        | _ ->
-            Error
-              "Operation list of length > 1 should only contain manager \
-               operations.")
+let batched_manager_operations_to_list = function
+  | Batch l -> manager_operations_to_list l
+
+(* Returns [None] when [list] is empty. *)
+let batched_manager_operations_of_list_opt list =
+  let rec of_rev_list acc = function
+    | [] -> acc
+    | Manager o :: os ->
+        let (Batch acc) = acc in
+        (of_rev_list [@tailcall]) (Batch (Cons (o, acc))) os
   in
-  match List.rev contents with
-  | [] -> Error "Operation lists should not be empty."
-  | Contents o :: os -> of_list_internal (Contents_list (Single o)) os
+  match List.rev list with
+  | [] -> None
+  | Manager o :: os -> Some (of_rev_list (Batch (Single o)) os)
 
-type error += Contents_list_error of string (* `Permanent *)
+type error += Empty_manager_batch (* `Permanent *)
 
-let of_list l =
-  match of_list_internal l with
-  | Ok contents -> Ok contents
-  | Error s -> Result_syntax.tzfail @@ Contents_list_error s
+let _batched_manager_operations_of_list list =
+  Option.value_e
+    ~error:[Empty_manager_batch]
+    (batched_manager_operations_of_list_opt list)
 
 let tx_rollup_operation_tag_offset = 150
 
@@ -1001,6 +1049,56 @@ module Encoding = struct
             (fun (sc_rollup, staker) ->
               Sc_rollup_recover_bond {sc_rollup; staker});
         }
+
+    type packed_case = PCase : 'b case -> packed_case
+
+    let manager_cases =
+      [
+        PCase reveal_case;
+        PCase transaction_case;
+        PCase origination_case;
+        PCase delegation_case;
+        PCase set_deposits_limit_case;
+        PCase increase_paid_storage_case;
+        PCase update_consensus_key_case;
+        PCase register_global_constant_case;
+        PCase transfer_ticket_case;
+        PCase dal_publish_commitment_case;
+        PCase sc_rollup_originate_case;
+        PCase sc_rollup_add_messages_case;
+        PCase sc_rollup_cement_case;
+        PCase sc_rollup_publish_case;
+        PCase sc_rollup_refute_case;
+        PCase sc_rollup_timeout_case;
+        PCase sc_rollup_execute_outbox_message_case;
+        PCase sc_rollup_recover_bond_case;
+        PCase zk_rollup_origination_case;
+        PCase zk_rollup_publish_case;
+        PCase zk_rollup_update_case;
+      ]
+
+    let manager_operation_encoding =
+      let make (PCase (MCase {tag; name; encoding; select; proj; inj})) =
+        assert (not @@ reserved_tag tag) ;
+        case
+          (Tag tag)
+          name
+          encoding
+          (fun o ->
+            match select o with None -> None | Some o -> Some (proj o))
+          (fun x -> Manager (inj x))
+      in
+      def "operation.alpha.manager_operation"
+      @@ union (List.map make manager_cases)
+
+    let manager_operations_encoding =
+      conv_with_guard
+        batched_manager_operations_to_list
+        (fun list ->
+          match batched_manager_operations_of_list_opt list with
+          | Some x -> Ok x
+          | None -> Error "Empty manager batch")
+        (Variable.list manager_operation_encoding)
   end
 
   type 'b case =
@@ -1030,12 +1128,6 @@ module Encoding = struct
     let make (Case {tag; name; encoding; select = _; proj; inj}) =
       case (Tag tag) name encoding (fun o -> Some (proj o)) (fun x -> inj x)
     in
-    let to_list : Kind.preattestation contents_list -> _ = function
-      | Single o -> o
-    in
-    let of_list : Kind.preattestation contents -> _ = function
-      | o -> Single o
-    in
     def "inlined.preattestation"
     @@ conv
          (fun ({shell; protocol_data = {contents; signature}} : _ operation) ->
@@ -1047,8 +1139,7 @@ module Encoding = struct
             (obj2
                (req
                   "operations"
-                  (conv to_list of_list
-                  @@ def "inlined.preattestation.contents"
+                  (def "inlined.preattestation.contents"
                   @@ union [make preattestation_case]))
                (varopt "signature" Signature.encoding)))
 
@@ -1144,8 +1235,6 @@ module Encoding = struct
               | _ -> None))
         (fun x -> inj x)
     in
-    let to_list : Kind.attestation contents_list -> _ = fun (Single o) -> o in
-    let of_list : Kind.attestation contents -> _ = fun o -> Single o in
     def "inlined.attestation"
     @@ conv
          (fun ({shell; protocol_data = {contents; signature}} : _ operation) ->
@@ -1157,8 +1246,7 @@ module Encoding = struct
             (obj2
                (req
                   "operations"
-                  (conv to_list of_list
-                  @@ def "inlined.attestation_mempool.contents"
+                  (def "inlined.attestation_mempool.contents"
                   @@ union
                        [
                          make `Without_dal attestation_case;
@@ -1342,130 +1430,153 @@ module Encoding = struct
         inj = (function message -> Failing_noop message);
       }
 
-  let manager_encoding =
-    obj5
-      (req "source" Signature.Public_key_hash.encoding)
-      (req "fee" Tez_repr.encoding)
-      (req "counter" Manager_counter_repr.encoding_for_operation)
-      (req "gas_limit" (check_size 10 Gas_limit_repr.Arith.n_integral_encoding))
-      (req "storage_limit" (check_size 10 n))
+  let extract : Kind.manager_batch contents -> _ = function
+    | Manager_batch {source; fee; counter; gas_limit; storage_limit; operations}
+      ->
+        (source, fee, counter, gas_limit, storage_limit, operations)
 
-  let extract : type kind. kind Kind.manager contents -> _ = function
-    | Manager_operation
-        {source; fee; counter; gas_limit; storage_limit; operation = _} ->
-        (source, fee, counter, gas_limit, storage_limit)
+  let rebuild (source, fee, counter, gas_limit, storage_limit, operations) =
+    Manager_batch {source; fee; counter; gas_limit; storage_limit; operations}
 
-  let rebuild (source, fee, counter, gas_limit, storage_limit) operation =
-    Manager_operation
-      {source; fee; counter; gas_limit; storage_limit; operation}
-
-  let make_manager_case tag (type kind)
-      (Manager_operations.MCase mcase : kind Manager_operations.case) =
+  let manager_batch_encoding =
     Case
       {
-        tag;
-        name = mcase.name;
-        encoding = merge_objs manager_encoding mcase.encoding;
+        tag = 107;
+        name = "drain_delegate";
+        encoding =
+          obj6
+            (req "source" Signature.Public_key_hash.encoding)
+            (req "fee" Tez_repr.encoding)
+            (req "counter" Manager_counter_repr.encoding_for_operation)
+            (req
+               "gas_limit"
+               (check_size 10 Gas_limit_repr.Arith.n_integral_encoding))
+            (req "storage_limit" (check_size 10 n))
+            (req "operations" Manager_operations.manager_operations_encoding);
         select =
-          (function
-          | Contents (Manager_operation ({operation; _} as op)) -> (
-              match mcase.select (Manager operation) with
-              | None -> None
-              | Some operation -> Some (Manager_operation {op with operation}))
-          | _ -> None);
-        proj =
-          (function
-          | Manager_operation {operation; _} as op ->
-              (extract op, mcase.proj operation));
-        inj = (fun (op, contents) -> rebuild op (mcase.inj contents));
+          (function Contents (Manager_batch _ as op) -> Some op | _ -> None);
+        proj = (function Manager_batch _ as op -> extract op);
+        inj = rebuild;
       }
 
-  let reveal_case = make_manager_case 107 Manager_operations.reveal_case
+  (* type 'b manager_case =
+   *   | Case : {
+   *       tag : int;
+   *       name : string;
+   *       encoding : 'a Data_encoding.t;
+   *       select : packed_manager_operation -> 'b manager_operation option;
+   *       proj : 'b manager_operation -> 'a;
+   *       inj : 'a -> 'b manager_operation;
+   *     }
+   *       -> 'b manager_case *)
 
-  let transaction_case =
-    make_manager_case 108 Manager_operations.transaction_case
-
-  let origination_case =
-    make_manager_case 109 Manager_operations.origination_case
-
-  let delegation_case = make_manager_case 110 Manager_operations.delegation_case
-
-  let register_global_constant_case =
-    make_manager_case 111 Manager_operations.register_global_constant_case
-
-  let set_deposits_limit_case =
-    make_manager_case 112 Manager_operations.set_deposits_limit_case
-
-  let increase_paid_storage_case =
-    make_manager_case 113 Manager_operations.increase_paid_storage_case
-
-  let update_consensus_key_case =
-    make_manager_case 114 Manager_operations.update_consensus_key_case
-
-  let transfer_ticket_case =
-    make_manager_case
-      transfer_ticket_tag
-      Manager_operations.transfer_ticket_case
-
-  let dal_publish_commitment_case =
-    make_manager_case
-      dal_publish_commitment_tag
-      Manager_operations.dal_publish_commitment_case
-
-  let sc_rollup_originate_case =
-    make_manager_case
-      sc_rollup_operation_origination_tag
-      Manager_operations.sc_rollup_originate_case
-
-  let sc_rollup_add_messages_case =
-    make_manager_case
-      sc_rollup_operation_add_message_tag
-      Manager_operations.sc_rollup_add_messages_case
-
-  let sc_rollup_cement_case =
-    make_manager_case
-      sc_rollup_operation_cement_tag
-      Manager_operations.sc_rollup_cement_case
-
-  let sc_rollup_publish_case =
-    make_manager_case
-      sc_rollup_operation_publish_tag
-      Manager_operations.sc_rollup_publish_case
-
-  let sc_rollup_refute_case =
-    make_manager_case
-      sc_rollup_operation_refute_tag
-      Manager_operations.sc_rollup_refute_case
-
-  let sc_rollup_timeout_case =
-    make_manager_case
-      sc_rollup_operation_timeout_tag
-      Manager_operations.sc_rollup_timeout_case
-
-  let sc_rollup_execute_outbox_message_case =
-    make_manager_case
-      sc_rollup_execute_outbox_message_tag
-      Manager_operations.sc_rollup_execute_outbox_message_case
-
-  let sc_rollup_recover_bond_case =
-    make_manager_case
-      sc_rollup_operation_recover_bond_tag
-      Manager_operations.sc_rollup_recover_bond_case
-
-  let zk_rollup_origination_case =
-    make_manager_case
-      zk_rollup_operation_create_tag
-      Manager_operations.zk_rollup_origination_case
-
-  let zk_rollup_publish_case =
-    make_manager_case
-      zk_rollup_operation_publish_tag
-      Manager_operations.zk_rollup_publish_case
-
-  let zk_rollup_update_case =
-    make_manager_case
-      zk_rollup_operation_update_tag
-      Manager_operations.zk_rollup_update_case
+  (* let make_manager_case tag (type kind)
+   *     (Manager_operations.MCase mcase : kind Manager_operations.case) =
+   *   Case
+   *     {
+   *       tag;
+   *       name = mcase.name;
+   *       encoding = merge_objs manager_encoding mcase.encoding;
+   *       select =
+   *         (function
+   *         | Contents (Manager_batch ({operation; _} as op)) -> (
+   *             match mcase.select (Manager operation) with
+   *             | None -> None
+   *             | Some operation -> Some (Manager_operation {op with operation}))
+   *         | _ -> None);
+   *       proj =
+   *         (function
+   *         | Manager_operation {operation; _} as op ->
+   *             (extract op, mcase.proj operation));
+   *       inj = (fun (op, contents) -> rebuild op (mcase.inj contents));
+   *     }
+   * 
+   * let reveal_case = make_manager_case 107 Manager_operations.reveal_case
+   * 
+   * let transaction_case =
+   *   make_manager_case 108 Manager_operations.transaction_case
+   * 
+   * let origination_case =
+   *   make_manager_case 109 Manager_operations.origination_case
+   * 
+   * let delegation_case = make_manager_case 110 Manager_operations.delegation_case
+   * 
+   * let register_global_constant_case =
+   *   make_manager_case 111 Manager_operations.register_global_constant_case
+   * 
+   * let set_deposits_limit_case =
+   *   make_manager_case 112 Manager_operations.set_deposits_limit_case
+   * 
+   * let increase_paid_storage_case =
+   *   make_manager_case 113 Manager_operations.increase_paid_storage_case
+   * 
+   * let update_consensus_key_case =
+   *   make_manager_case 114 Manager_operations.update_consensus_key_case
+   * 
+   * let transfer_ticket_case =
+   *   make_manager_case
+   *     transfer_ticket_tag
+   *     Manager_operations.transfer_ticket_case
+   * 
+   * let dal_publish_commitment_case =
+   *   make_manager_case
+   *     dal_publish_commitment_tag
+   *     Manager_operations.dal_publish_commitment_case
+   * 
+   * let sc_rollup_originate_case =
+   *   make_manager_case
+   *     sc_rollup_operation_origination_tag
+   *     Manager_operations.sc_rollup_originate_case
+   * 
+   * let sc_rollup_add_messages_case =
+   *   make_manager_case
+   *     sc_rollup_operation_add_message_tag
+   *     Manager_operations.sc_rollup_add_messages_case
+   * 
+   * let sc_rollup_cement_case =
+   *   make_manager_case
+   *     sc_rollup_operation_cement_tag
+   *     Manager_operations.sc_rollup_cement_case
+   * 
+   * let sc_rollup_publish_case =
+   *   make_manager_case
+   *     sc_rollup_operation_publish_tag
+   *     Manager_operations.sc_rollup_publish_case
+   * 
+   * let sc_rollup_refute_case =
+   *   make_manager_case
+   *     sc_rollup_operation_refute_tag
+   *     Manager_operations.sc_rollup_refute_case
+   * 
+   * let sc_rollup_timeout_case =
+   *   make_manager_case
+   *     sc_rollup_operation_timeout_tag
+   *     Manager_operations.sc_rollup_timeout_case
+   * 
+   * let sc_rollup_execute_outbox_message_case =
+   *   make_manager_case
+   *     sc_rollup_execute_outbox_message_tag
+   *     Manager_operations.sc_rollup_execute_outbox_message_case
+   * 
+   * let sc_rollup_recover_bond_case =
+   *   make_manager_case
+   *     sc_rollup_operation_recover_bond_tag
+   *     Manager_operations.sc_rollup_recover_bond_case
+   * 
+   * let zk_rollup_origination_case =
+   *   make_manager_case
+   *     zk_rollup_operation_create_tag
+   *     Manager_operations.zk_rollup_origination_case
+   * 
+   * let zk_rollup_publish_case =
+   *   make_manager_case
+   *     zk_rollup_operation_publish_tag
+   *     Manager_operations.zk_rollup_publish_case
+   * 
+   * let zk_rollup_update_case =
+   *   make_manager_case
+   *     zk_rollup_operation_update_tag
+   *     Manager_operations.zk_rollup_update_case *)
 
   type packed_case = PCase : 'b case -> packed_case
 
@@ -1482,29 +1593,30 @@ module Encoding = struct
       PCase activate_account_case;
       PCase proposals_case;
       PCase ballot_case;
-      PCase reveal_case;
-      PCase transaction_case;
-      PCase origination_case;
-      PCase delegation_case;
-      PCase set_deposits_limit_case;
-      PCase increase_paid_storage_case;
-      PCase update_consensus_key_case;
+      (* PCase reveal_case;
+       * PCase transaction_case;
+       * PCase origination_case;
+       * PCase delegation_case;
+       * PCase set_deposits_limit_case;
+       * PCase increase_paid_storage_case;
+       * PCase update_consensus_key_case; *)
       PCase drain_delegate_case;
       PCase failing_noop_case;
-      PCase register_global_constant_case;
-      PCase transfer_ticket_case;
-      PCase dal_publish_commitment_case;
-      PCase sc_rollup_originate_case;
-      PCase sc_rollup_add_messages_case;
-      PCase sc_rollup_cement_case;
-      PCase sc_rollup_publish_case;
-      PCase sc_rollup_refute_case;
-      PCase sc_rollup_timeout_case;
-      PCase sc_rollup_execute_outbox_message_case;
-      PCase sc_rollup_recover_bond_case;
-      PCase zk_rollup_origination_case;
-      PCase zk_rollup_publish_case;
-      PCase zk_rollup_update_case;
+      (* PCase register_global_constant_case;
+       * PCase transfer_ticket_case;
+       * PCase dal_publish_commitment_case;
+       * PCase sc_rollup_originate_case;
+       * PCase sc_rollup_add_messages_case;
+       * PCase sc_rollup_cement_case;
+       * PCase sc_rollup_publish_case;
+       * PCase sc_rollup_refute_case;
+       * PCase sc_rollup_timeout_case;
+       * PCase sc_rollup_execute_outbox_message_case;
+       * PCase sc_rollup_recover_bond_case;
+       * PCase zk_rollup_origination_case;
+       * PCase zk_rollup_publish_case;
+       * PCase zk_rollup_update_case; *)
+      PCase manager_batch_encoding;
     ]
 
   let contents_encoding =
@@ -1519,165 +1631,18 @@ module Encoding = struct
     in
     def "operation.alpha.contents" @@ union (List.map make contents_cases)
 
-  let contents_list_encoding =
-    conv_with_guard to_list of_list_internal (Variable.list contents_encoding)
+  (* let contents_list_encoding =
+   *   conv_with_guard to_list of_list_internal (Variable.list contents_encoding) *)
 
-  let protocol_data_json_encoding =
+  let protocol_data_encoding =
     conv
       (fun (Operation_data {contents; signature}) ->
-        (Contents_list contents, signature))
-      (fun (Contents_list contents, signature) ->
+        (Contents contents, signature))
+      (fun (Contents contents, signature) ->
         Operation_data {contents; signature})
       (obj2
-         (req "contents" (dynamic_size contents_list_encoding))
+         (req "contents" contents_encoding)
          (opt "signature" Signature.encoding))
-
-  type contents_or_signature_prefix =
-    | Actual_contents of packed_contents
-    | Signature_prefix of Signature.prefix
-
-  let contents_or_signature_prefix_encoding =
-    let make_contents (PCase (Case {tag; name; encoding; select; proj; inj})) =
-      assert (not @@ reserved_tag tag) ;
-      case
-        (Tag tag)
-        name
-        encoding
-        (function
-          | Actual_contents o -> (
-              match select o with None -> None | Some o -> Some (proj o))
-          | _ -> None)
-        (fun x -> Actual_contents (Contents (inj x)))
-    in
-    def "operation.alpha.contents_or_signature_prefix"
-    @@ union
-    @@ case
-         (Tag signature_prefix_tag)
-         "signature_prefix"
-         (obj1 (req "signature_prefix" Signature.prefix_encoding))
-         (function Signature_prefix prefix -> Some prefix | _ -> None)
-         (fun prefix -> Signature_prefix prefix)
-       (* The case signature_prefix is added to the operation's contents so that
-          we can store the prefix of BLS signatures without breaking the
-          encoding of operations. *)
-       :: List.map make_contents contents_cases
-
-  let of_contents_and_signature_prefix contents_and_prefix =
-    let open Result_syntax in
-    let rec loop acc = function
-      | [] -> Ok acc
-      | Signature_prefix _ :: _ -> Error "Signature prefix must appear last"
-      | Actual_contents (Contents o) :: os -> (
-          match (o, acc) with
-          | ( Manager_operation _,
-              Contents_list (Single (Manager_operation _) as rest) ) ->
-              (loop [@tailcall]) (Contents_list (Cons (o, rest))) os
-          | Manager_operation _, Contents_list (Cons _ as rest) ->
-              (loop [@tailcall]) (Contents_list (Cons (o, rest))) os
-          | _ ->
-              Error
-                "Operation list of length > 1 should only contain manager \
-                 operations.")
-    in
-    let rev_contents, prefix =
-      match List.rev contents_and_prefix with
-      | Signature_prefix prefix :: rev_contents -> (rev_contents, Some prefix)
-      | rev_contents -> (rev_contents, None)
-    in
-    let+ packed_contents =
-      match rev_contents with
-      | [] -> Error "Operation lists should not be empty."
-      | Signature_prefix _ :: _ -> Error "Signature prefix must appear last"
-      | Actual_contents (Contents o) :: os -> loop (Contents_list (Single o)) os
-    in
-    (packed_contents, prefix)
-
-  let protocol_data_binary_encoding =
-    let open Result_syntax in
-    conv_with_guard
-      (fun (Operation_data {contents; signature}) ->
-        let contents_list =
-          List.map (fun c -> Actual_contents c)
-          @@ to_list (Contents_list contents)
-        in
-        let contents_and_signature_prefix, sig_suffix =
-          match signature with
-          | None -> (contents_list, Signature.(to_bytes zero))
-          | Some signature -> (
-              let {Signature.prefix; suffix} =
-                Signature.split_signature signature
-              in
-              match prefix with
-              | None -> (contents_list, suffix)
-              | Some prefix ->
-                  (contents_list @ [Signature_prefix prefix], suffix))
-        in
-        (contents_and_signature_prefix, sig_suffix))
-      (fun (contents_and_signature_prefix, suffix) ->
-        let* Contents_list contents, prefix =
-          of_contents_and_signature_prefix contents_and_signature_prefix
-        in
-        let+ signature =
-          Result.of_option ~error:"Invalid signature"
-          @@ Signature.of_splitted {Signature.prefix; suffix}
-        in
-        let signature =
-          match prefix with
-          | None ->
-              if Signature.(signature = zero) then None else Some signature
-          | Some _ -> Some signature
-        in
-        Operation_data {contents; signature})
-      (obj2
-         (req
-            "contents_and_signature_prefix"
-            (Variable.list contents_or_signature_prefix_encoding))
-         (req "signature_suffix" (Fixed.bytes Hex 64)))
-
-  (* The binary and JSON encodings are different for protocol data, because we
-     have to fit BLS signatures (which are 96 bytes long) in a backward
-     compatible manner with fixed size signatures of 64 bytes.
-
-     The JSON encoding is the same as in the previous protocols.
-
-     To support BLS signatures, we extract the prefix of the signature and fit
-     it inside the field [contents] while keeping the 64 bytes suffix in the
-     same place as the other signature kinds (i.e. at the end).
-
-     For instance the binary protocol data for a transfer operation signed by a
-     Ed25519 key would look like:
-
-     +----------------+------------+
-     |  Transaction   | signature  |
-     +----+------+----+------------+
-     | 6C |  ... | 00 | (64 bytes) |
-     +----+------+----+------------+
-
-     The same transfer signed by a BLS key would be instead:
-
-     +----------------+----------------------------+-------------------+
-     |  Transaction   |      signature prefix      | signature suffix  |
-     +----+------+----+----+----+------------------+-------------------+
-     | 6C |  ... | 00 | ff | 03 | (first 32 bytes) | (last 64 bytes)   |
-     +----+------+----+----+----+------------------+-------------------+
-
-     Which can also be viewed with an equivalent schema:
-
-     +----------------+----+---------------+--------------------------+
-     |  Transaction   | ff | signature tag |        signature         |
-     +----+------+----+----+---------------+--------------------------+
-     | 6C |  ... | 00 | ff |   03 (BLS)    | (96 bytes BLS signature) |
-     +----+------+----+----+---------------+--------------------------+
-
-     NOTE: BLS only supports the tagged format and Ed25519, Secp256k1 and P256
-     signatures only support the untagged one. The latter restriction is only
-     here to guarantee unicity of the binary representation for signatures.
-  *)
-  let protocol_data_encoding =
-    def "operation.alpha.contents_and_signature"
-    @@ splitted
-         ~json:protocol_data_json_encoding
-         ~binary:protocol_data_binary_encoding
 
   let operation_encoding =
     conv
@@ -1689,14 +1654,12 @@ module Encoding = struct
     def "operation.alpha.unsigned_operation"
     @@ merge_objs
          Operation.shell_header_encoding
-         (obj1 (req "contents" contents_list_encoding))
+         (obj1 (req "contents" contents_encoding))
 end
 
 let encoding = Encoding.operation_encoding
 
 let contents_encoding = Encoding.contents_encoding
-
-let contents_list_encoding = Encoding.contents_list_encoding
 
 let protocol_data_encoding = Encoding.protocol_data_encoding
 
@@ -1726,21 +1689,20 @@ let manager_pass = 3
 let acceptable_pass (op : packed_operation) =
   let (Operation_data protocol_data) = op.protocol_data in
   match protocol_data.contents with
-  | Single (Failing_noop _) -> None
-  | Single (Preattestation _) -> Some consensus_pass
-  | Single (Attestation _) -> Some consensus_pass
-  | Single (Proposals _) -> Some voting_pass
-  | Single (Ballot _) -> Some voting_pass
-  | Single (Seed_nonce_revelation _) -> Some anonymous_pass
-  | Single (Vdf_revelation _) -> Some anonymous_pass
-  | Single (Double_attestation_evidence _) -> Some anonymous_pass
-  | Single (Double_preattestation_evidence _) -> Some anonymous_pass
-  | Single (Double_baking_evidence _) -> Some anonymous_pass
-  | Single (Dal_entrapment_evidence _) -> Some anonymous_pass
-  | Single (Activate_account _) -> Some anonymous_pass
-  | Single (Drain_delegate _) -> Some anonymous_pass
-  | Single (Manager_operation _) -> Some manager_pass
-  | Cons (Manager_operation _, _ops) -> Some manager_pass
+  | Failing_noop _ -> None
+  | Preattestation _ -> Some consensus_pass
+  | Attestation _ -> Some consensus_pass
+  | Proposals _ -> Some voting_pass
+  | Ballot _ -> Some voting_pass
+  | Seed_nonce_revelation _ -> Some anonymous_pass
+  | Vdf_revelation _ -> Some anonymous_pass
+  | Double_attestation_evidence _ -> Some anonymous_pass
+  | Double_preattestation_evidence _ -> Some anonymous_pass
+  | Double_baking_evidence _ -> Some anonymous_pass
+  | Dal_entrapment_evidence _ -> Some anonymous_pass
+  | Activate_account _ -> Some anonymous_pass
+  | Drain_delegate _ -> Some anonymous_pass
+  | Manager_batch _ -> Some manager_pass
 
 (** [compare_by_passes] orders two operations in the reverse order of
    their acceptable passes. *)
@@ -1780,31 +1742,25 @@ let () =
     (fun () -> Missing_signature) ;
   register_error_kind
     `Permanent
-    ~id:"operation.contents_list_error"
+    ~id:"operation.empty_manager_batch"
     ~title:"Invalid list of operation contents."
-    ~description:
-      "An operation contents list has an unexpected shape; it should be either \
-       a single operation or a non-empty list of manager operations"
-    ~pp:(fun ppf s ->
-      Format.fprintf
-        ppf
-        "An operation contents list has an unexpected shape: %s"
-        s)
-    Data_encoding.(obj1 (req "message" (string Hex)))
-    (function Contents_list_error s -> Some s | _ -> None)
-    (fun s -> Contents_list_error s)
+    ~description:"The manager batch has an empty list of operations"
+    ~pp:(fun ppf () -> Format.fprintf ppf "Empty manager batch")
+    Data_encoding.unit
+    (function Empty_manager_batch -> Some () | _ -> None)
+    (fun () -> Empty_manager_batch)
 
 let serialize_unsigned_operation (type kind)
     ({shell; protocol_data} : kind operation) : bytes =
   Data_encoding.Binary.to_bytes_exn
     unsigned_operation_encoding
-    (shell, Contents_list protocol_data.contents)
+    (shell, Contents protocol_data.contents)
 
 let unsigned_operation_length (type kind)
     ({shell; protocol_data} : kind operation) : int =
   Data_encoding.Binary.length
     unsigned_operation_encoding
-    (shell, Contents_list protocol_data.contents)
+    (shell, Contents protocol_data.contents)
 
 let check_signature (type kind) key chain_id (op : kind operation) =
   let open Result_syntax in
@@ -1819,16 +1775,14 @@ let check_signature (type kind) key chain_id (op : kind operation) =
   | Some signature ->
       let watermark =
         match op.protocol_data.contents with
-        | Single (Preattestation _) -> to_watermark (Preattestation chain_id)
-        | Single (Attestation _) -> to_watermark (Attestation chain_id)
-        | Single
-            ( Failing_noop _ | Proposals _ | Ballot _ | Seed_nonce_revelation _
-            | Vdf_revelation _ | Double_attestation_evidence _
-            | Double_preattestation_evidence _ | Double_baking_evidence _
-            | Dal_entrapment_evidence _ | Activate_account _ | Drain_delegate _
-            | Manager_operation _ ) ->
+        | Preattestation _ -> to_watermark (Preattestation chain_id)
+        | Attestation _ -> to_watermark (Attestation chain_id)
+        | Failing_noop _ | Proposals _ | Ballot _ | Seed_nonce_revelation _
+        | Vdf_revelation _ | Double_attestation_evidence _
+        | Double_preattestation_evidence _ | Double_baking_evidence _
+        | Dal_entrapment_evidence _ | Activate_account _ | Drain_delegate _
+        | Manager_batch _ ->
             Generic_operation
-        | Cons (Manager_operation _, _ops) -> Generic_operation
       in
       check ~watermark signature
 
@@ -1898,6 +1852,22 @@ let equal_manager_operation_kind :
   | Zk_rollup_update _, Zk_rollup_update _ -> Some Eq
   | Zk_rollup_update _, _ -> None
 
+let rec equal_manager_operations_kind :
+    type a b. a manager_operations -> b manager_operations -> (a, b) eq option =
+ fun op1 op2 ->
+  match (op1, op2) with
+  | Single op1, Single op2 -> equal_manager_operation_kind op1 op2
+  | Single _, Cons _ -> None
+  | Cons _, Single _ -> None
+  | Cons (op1, ops1), Cons (op2, ops2) -> (
+      match equal_manager_operation_kind op1 op2 with
+      | None -> None
+      | Some Eq -> (
+          match equal_manager_operations_kind ops1 ops2 with
+          | None -> None
+          | Some Eq -> Some Eq))
+
+(* For manager batches, the manager kinds of the operation lists are also compared. *)
 let equal_contents_kind : type a b. a contents -> b contents -> (a, b) eq option
     =
  fun op1 op2 ->
@@ -1929,34 +1899,17 @@ let equal_contents_kind : type a b. a contents -> b contents -> (a, b) eq option
   | Drain_delegate _, _ -> None
   | Failing_noop _, Failing_noop _ -> Some Eq
   | Failing_noop _, _ -> None
-  | Manager_operation op1, Manager_operation op2 -> (
-      match equal_manager_operation_kind op1.operation op2.operation with
+  | ( Manager_batch {operations = Batch b1; _},
+      Manager_batch {operations = Batch b2; _} ) -> (
+      match equal_manager_operations_kind b1 b2 with
       | None -> None
       | Some Eq -> Some Eq)
-  | Manager_operation _, _ -> None
-
-let rec equal_contents_kind_list :
-    type a b. a contents_list -> b contents_list -> (a, b) eq option =
- fun op1 op2 ->
-  match (op1, op2) with
-  | Single op1, Single op2 -> equal_contents_kind op1 op2
-  | Single _, Cons _ -> None
-  | Cons _, Single _ -> None
-  | Cons (op1, ops1), Cons (op2, ops2) -> (
-      match equal_contents_kind op1 op2 with
-      | None -> None
-      | Some Eq -> (
-          match equal_contents_kind_list ops1 ops2 with
-          | None -> None
-          | Some Eq -> Some Eq))
+  | Manager_batch _, _ -> None
 
 let equal : type a b. a operation -> b operation -> (a, b) eq option =
  fun op1 op2 ->
   if not (Operation_hash.equal (hash op1) (hash op2)) then None
-  else
-    equal_contents_kind_list
-      op1.protocol_data.contents
-      op2.protocol_data.contents
+  else equal_contents_kind op1.protocol_data.contents op2.protocol_data.contents
 
 (** {2 Comparing operations} *)
 
@@ -2176,30 +2129,8 @@ type operation_weight = W : 'pass pass * 'pass weight -> operation_weight
     of accumulated [fee] must succeed. Hence, in the unreachable path where
     the [fee] sum fails, we put [Tez_repr.zero] as its value. *)
 let cumulate_fee_and_gas_of_manager :
-    type kind.
-    kind Kind.manager contents_list ->
-    Tez_repr.t * Gas_limit_repr.Arith.integral =
- fun op ->
-  let add_without_error acc y =
-    match Tez_repr.(acc +? y) with
-    | Ok v -> v
-    | Error _ -> (* This cannot happen *) acc
-  in
-  let rec loop :
-      type kind. 'a -> 'b -> kind Kind.manager contents_list -> 'a * 'b =
-   fun fees_acc gas_limit_acc -> function
-    | Single (Manager_operation {fee; gas_limit; _}) ->
-        let total_fees = add_without_error fees_acc fee in
-        let total_gas_limit =
-          Gas_limit_repr.Arith.add gas_limit_acc gas_limit
-        in
-        (total_fees, total_gas_limit)
-    | Cons (Manager_operation {fee; gas_limit; _}, manops) ->
-        let fees_acc = add_without_error fees_acc fee in
-        let gas_limit_acc = Gas_limit_repr.Arith.add gas_limit gas_limit_acc in
-        loop fees_acc gas_limit_acc manops
-  in
-  loop Tez_repr.zero Gas_limit_repr.Arith.zero op
+    Kind.manager_batch contents -> Tez_repr.t * Gas_limit_repr.Arith.integral =
+ fun (Manager_batch {fee; gas_limit; _}) -> (fee, gas_limit)
 
 (** The {!weight} of a {!Manager_operation} as well as a batch of
    operations is the ratio in {!int64} between its [fee] and
@@ -2210,15 +2141,9 @@ let cumulate_fee_and_gas_of_manager :
    sake of simplicity.
 *)
 let weight_manager :
-    type kind.
-    kind Kind.manager contents_list -> Q.t * Signature.public_key_hash =
- fun op ->
+    Kind.manager_batch contents -> Q.t * Signature.public_key_hash =
+ fun (Manager_batch {source; _} as op) ->
   let fee, glimit = cumulate_fee_and_gas_of_manager op in
-  let source =
-    match op with
-    | Cons (Manager_operation {source; _}, _) -> source
-    | Single (Manager_operation {source; _}) -> source
-  in
   let fee_f = Q.of_int64 (Tez_repr.to_mutez fee) in
   if Gas_limit_repr.Arith.(glimit = Gas_limit_repr.Arith.zero) then
     (fee_f, source)
@@ -2233,47 +2158,45 @@ let weight_of : packed_operation -> operation_weight =
  fun op ->
   let (Operation_data protocol_data) = op.protocol_data in
   match protocol_data.contents with
-  | Single (Failing_noop _) -> W (Noop, Weight_noop)
-  | Single (Preattestation consensus_content) ->
+  | Failing_noop _ -> W (Noop, Weight_noop)
+  | Preattestation consensus_content ->
       W
         ( Consensus,
           Weight_preattestation
             (attestation_infos_from_consensus_content consensus_content) )
-  | Single (Attestation {consensus_content; dal_content}) ->
+  | Attestation {consensus_content; dal_content} ->
       W
         ( Consensus,
           Weight_attestation
             (attestation_infos_from_content consensus_content dal_content) )
-  | Single (Proposals {period; source; _}) ->
+  | Proposals {period; source; _} ->
       W (Voting, Weight_proposals (period, source))
-  | Single (Ballot {period; source; _}) ->
-      W (Voting, Weight_ballot (period, source))
-  | Single (Seed_nonce_revelation {level; _}) ->
+  | Ballot {period; source; _} -> W (Voting, Weight_ballot (period, source))
+  | Seed_nonce_revelation {level; _} ->
       W (Anonymous, Weight_seed_nonce_revelation (Raw_level_repr.to_int32 level))
-  | Single (Vdf_revelation {solution}) ->
-      W (Anonymous, Weight_vdf_revelation solution)
-  | Single (Double_attestation_evidence {op1; _}) -> (
+  | Vdf_revelation {solution} -> W (Anonymous, Weight_vdf_revelation solution)
+  | Double_attestation_evidence {op1; _} -> (
       match op1.protocol_data.contents with
-      | Single (Attestation {consensus_content; dal_content = _}) ->
+      | Attestation {consensus_content; dal_content = _} ->
           W
             ( Anonymous,
               Weight_double_attestation
                 (round_infos_from_consensus_content consensus_content) ))
-  | Single (Double_preattestation_evidence {op1; _}) -> (
+  | Double_preattestation_evidence {op1; _} -> (
       match op1.protocol_data.contents with
-      | Single (Preattestation consensus_content) ->
+      | Preattestation consensus_content ->
           W
             ( Anonymous,
               Weight_double_preattestation
                 (round_infos_from_consensus_content consensus_content) ))
-  | Single (Double_baking_evidence {bh1; _}) ->
+  | Double_baking_evidence {bh1; _} ->
       let double_baking_infos =
         consensus_infos_and_hash_from_block_header bh1
       in
       W (Anonymous, Weight_double_baking double_baking_infos)
-  | Single (Dal_entrapment_evidence {attestation; _}) -> (
+  | Dal_entrapment_evidence {attestation; _} -> (
       match attestation.protocol_data.contents with
-      | Single (Attestation {consensus_content; dal_content}) ->
+      | Attestation {consensus_content; dal_content} ->
           let info =
             {
               level = Raw_level_repr.to_int32 consensus_content.level;
@@ -2286,14 +2209,9 @@ let weight_of : packed_operation -> operation_weight =
             }
           in
           W (Anonymous, Weight_dal_entrapment_evidence info))
-  | Single (Activate_account {id; _}) ->
-      W (Anonymous, Weight_activate_account id)
-  | Single (Drain_delegate {delegate; _}) ->
-      W (Anonymous, Weight_drain_delegate delegate)
-  | Single (Manager_operation _) as ops ->
-      let manweight, src = weight_manager ops in
-      W (Manager, Weight_manager (manweight, src))
-  | Cons (Manager_operation _, _) as ops ->
+  | Activate_account {id; _} -> W (Anonymous, Weight_activate_account id)
+  | Drain_delegate {delegate; _} -> W (Anonymous, Weight_drain_delegate delegate)
+  | Manager_batch _ as ops ->
       let manweight, src = weight_manager ops in
       W (Manager, Weight_manager (manweight, src))
 

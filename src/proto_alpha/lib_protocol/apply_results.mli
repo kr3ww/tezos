@@ -37,103 +37,8 @@ open Alpha_context
 open Apply_operation_result
 open Apply_internal_results
 
-(** Result of applying a {!Operation.t}. Follows the same structure. *)
-type 'kind operation_metadata = {contents : 'kind contents_result_list}
-
-and packed_operation_metadata =
-  | Operation_metadata : 'kind operation_metadata -> packed_operation_metadata
-  | No_operation_metadata : packed_operation_metadata
-
-(** Result of applying a {!Operation.contents_list}. Follows the same structure. *)
-and 'kind contents_result_list =
-  | Single_result : 'kind contents_result -> 'kind contents_result_list
-  | Cons_result :
-      'kind Kind.manager contents_result
-      * 'rest Kind.manager contents_result_list
-      -> ('kind * 'rest) Kind.manager contents_result_list
-
-and packed_contents_result_list =
-  | Contents_result_list :
-      'kind contents_result_list
-      -> packed_contents_result_list
-
-(** Result of applying an {!Operation.contents}. Follows the same structure. *)
-and 'kind contents_result =
-  | Preattestation_result : {
-      balance_updates : Receipt.balance_updates;
-      delegate : Signature.public_key_hash;
-      consensus_key : Signature.public_key_hash;
-      consensus_power : int;
-    }
-      -> Kind.preattestation contents_result
-  | Attestation_result : {
-      balance_updates : Receipt.balance_updates;
-      delegate : Signature.public_key_hash;
-      consensus_key : Signature.public_key_hash;
-      consensus_power : int;
-    }
-      -> Kind.attestation contents_result
-  | Seed_nonce_revelation_result :
-      Receipt.balance_updates
-      -> Kind.seed_nonce_revelation contents_result
-  | Vdf_revelation_result :
-      Receipt.balance_updates
-      -> Kind.vdf_revelation contents_result
-  | Double_attestation_evidence_result : {
-      forbidden_delegate : Signature.public_key_hash option;
-      balance_updates : Receipt.balance_updates;
-    }
-      -> Kind.double_attestation_evidence contents_result
-  | Double_preattestation_evidence_result : {
-      forbidden_delegate : Signature.public_key_hash option;
-      balance_updates : Receipt.balance_updates;
-    }
-      -> Kind.double_preattestation_evidence contents_result
-  | Double_baking_evidence_result : {
-      forbidden_delegate : Signature.public_key_hash option;
-      balance_updates : Receipt.balance_updates;
-    }
-      -> Kind.double_baking_evidence contents_result
-  | Dal_entrapment_evidence_result : {
-      balance_updates : Receipt.balance_updates;
-    }
-      -> Kind.dal_entrapment_evidence contents_result
-  | Activate_account_result :
-      Receipt.balance_updates
-      -> Kind.activate_account contents_result
-  | Proposals_result : Kind.proposals contents_result
-  | Ballot_result : Kind.ballot contents_result
-  | Drain_delegate_result : {
-      balance_updates : Receipt.balance_updates;
-      allocated_destination_contract : bool;
-    }
-      -> Kind.drain_delegate contents_result
-  | Manager_operation_result : {
-      balance_updates : Receipt.balance_updates;
-      operation_result : 'kind manager_operation_result;
-      internal_operation_results : packed_internal_operation_result list;
-    }
-      -> 'kind Kind.manager contents_result
-
-and packed_contents_result =
-  | Contents_result : 'kind contents_result -> packed_contents_result
-
-and 'kind manager_operation_result =
-  ( 'kind,
-    'kind Kind.manager,
-    'kind successful_manager_operation_result )
-  operation_result
-
-(** Result of applying a transaction. *)
-and successful_transaction_result =
-  Apply_internal_results.successful_transaction_result
-
-(** Result of applying an origination. *)
-and successful_origination_result =
-  Apply_internal_results.successful_origination_result
-
 (** Result of applying an external {!manager_operation_content}. *)
-and _ successful_manager_operation_result =
+type _ successful_manager_operation_result =
   | Reveal_result : {
       consumed_gas : Gas.Arith.fp;
     }
@@ -266,10 +171,100 @@ and _ successful_manager_operation_result =
     }
       -> Kind.zk_rollup_update successful_manager_operation_result
 
-and packed_successful_manager_operation_result =
+type packed_successful_manager_operation_result =
   | Successful_manager_result :
       'kind successful_manager_operation_result
       -> packed_successful_manager_operation_result
+
+type 'kind external_operation_result =
+  ( 'kind,
+    'kind Kind.manager,
+    'kind successful_manager_operation_result )
+  operation_result
+
+type packed_external_operation_result =
+  | External_operation_result :
+      'kind external_operation_result
+      -> packed_external_operation_result
+
+type manager_elt_result = {
+  balance_updates : Receipt.balance_updates;
+  external_operation_result : packed_external_operation_result;
+  internal_operation_results : packed_internal_operation_result list;
+}
+
+(** Result of applying a {!Operation.t}. Follows the same structure. *)
+type 'kind operation_metadata = {contents : 'kind contents_result}
+
+and packed_operation_metadata =
+  | Operation_metadata : 'kind operation_metadata -> packed_operation_metadata
+  | No_operation_metadata : packed_operation_metadata
+
+(** Result of applying an {!Operation.contents}. Follows the same structure. *)
+and 'kind contents_result =
+  | Preattestation_result : {
+      balance_updates : Receipt.balance_updates;
+      delegate : Signature.public_key_hash;
+      consensus_key : Signature.public_key_hash;
+      consensus_power : int;
+    }
+      -> Kind.preattestation contents_result
+  | Attestation_result : {
+      balance_updates : Receipt.balance_updates;
+      delegate : Signature.public_key_hash;
+      consensus_key : Signature.public_key_hash;
+      consensus_power : int;
+    }
+      -> Kind.attestation contents_result
+  | Seed_nonce_revelation_result :
+      Receipt.balance_updates
+      -> Kind.seed_nonce_revelation contents_result
+  | Vdf_revelation_result :
+      Receipt.balance_updates
+      -> Kind.vdf_revelation contents_result
+  | Double_attestation_evidence_result : {
+      forbidden_delegate : Signature.public_key_hash option;
+      balance_updates : Receipt.balance_updates;
+    }
+      -> Kind.double_attestation_evidence contents_result
+  | Double_preattestation_evidence_result : {
+      forbidden_delegate : Signature.public_key_hash option;
+      balance_updates : Receipt.balance_updates;
+    }
+      -> Kind.double_preattestation_evidence contents_result
+  | Double_baking_evidence_result : {
+      forbidden_delegate : Signature.public_key_hash option;
+      balance_updates : Receipt.balance_updates;
+    }
+      -> Kind.double_baking_evidence contents_result
+  | Dal_entrapment_evidence_result : {
+      balance_updates : Receipt.balance_updates;
+    }
+      -> Kind.dal_entrapment_evidence contents_result
+  | Activate_account_result :
+      Receipt.balance_updates
+      -> Kind.activate_account contents_result
+  | Proposals_result : Kind.proposals contents_result
+  | Ballot_result : Kind.ballot contents_result
+  | Drain_delegate_result : {
+      balance_updates : Receipt.balance_updates;
+      allocated_destination_contract : bool;
+    }
+      -> Kind.drain_delegate contents_result
+  | Manager_batch_result :
+      manager_elt_result list
+      -> Kind.manager_batch contents_result
+
+type packed_contents_result =
+  | Contents_result : 'kind contents_result -> packed_contents_result
+
+(** Result of applying a transaction. *)
+and successful_transaction_result =
+  Apply_internal_results.successful_transaction_result
+
+(** Result of applying an origination. *)
+and successful_origination_result =
+  Apply_internal_results.successful_origination_result
 
 val pack_migration_operation_results :
   Migration.origination_result list ->
@@ -281,41 +276,23 @@ val operation_metadata_encoding : packed_operation_metadata Data_encoding.t
 val operation_data_and_metadata_encoding :
   (Operation.packed_protocol_data * packed_operation_metadata) Data_encoding.t
 
-type 'kind contents_and_result_list =
-  | Single_and_result :
-      'kind Alpha_context.contents * 'kind contents_result
-      -> 'kind contents_and_result_list
-  | Cons_and_result :
-      'kind Kind.manager Alpha_context.contents
-      * 'kind Kind.manager contents_result
-      * 'rest Kind.manager contents_and_result_list
-      -> ('kind * 'rest) Kind.manager contents_and_result_list
-
-type packed_contents_and_result_list =
-  | Contents_and_result_list :
-      'kind contents_and_result_list
-      -> packed_contents_and_result_list
-
-val contents_and_result_list_encoding :
-  packed_contents_and_result_list Data_encoding.t
-
-val pack_contents_list :
-  'kind contents_list ->
-  'kind contents_result_list ->
-  'kind contents_and_result_list
-
-val unpack_contents_list :
-  'kind contents_and_result_list ->
-  'kind contents_list * 'kind contents_result_list
-
-val to_list : packed_contents_result_list -> packed_contents_result list
+(* val pack_contents_list :
+ *   'kind contents_list ->
+ *   'kind contents_result_list ->
+ *   'kind contents_and_result_list
+ * 
+ * val unpack_contents_list :
+ *   'kind contents_and_result_list ->
+ *   'kind contents_list * 'kind contents_result_list
+ * 
+ * val to_list : packed_contents_result_list -> packed_contents_result list *)
 
 type ('a, 'b) eq = Eq : ('a, 'a) eq
 
-val kind_equal_list :
-  'kind contents_list ->
-  'kind2 contents_result_list ->
-  ('kind, 'kind2) eq option
+(* val kind_equal_list :
+ *   'kind contents_list ->
+ *   'kind2 contents_result_list ->
+ *   ('kind, 'kind2) eq option *)
 
 type block_metadata = {
   proposer : Consensus_key.t;

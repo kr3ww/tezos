@@ -30,6 +30,85 @@ open Data_encoding
 open Apply_operation_result
 open Apply_internal_results
 
+type ('a, 'b) eq = Eq : ('a, 'a) eq
+
+(*TODO: expose from operation_repr*)
+let equal_manager_kind :
+    type a b. a Kind.manager -> b Kind.manager -> (a, b) eq option =
+ fun ka kb ->
+  match (ka, kb) with
+  | Kind.Reveal_manager_kind, Kind.Reveal_manager_kind -> Some Eq
+  | Kind.Reveal_manager_kind, _ -> None
+  | Kind.Transaction_manager_kind, Kind.Transaction_manager_kind -> Some Eq
+  | Kind.Transaction_manager_kind, _ -> None
+  | Kind.Origination_manager_kind, Kind.Origination_manager_kind -> Some Eq
+  | Kind.Origination_manager_kind, _ -> None
+  | Kind.Delegation_manager_kind, Kind.Delegation_manager_kind -> Some Eq
+  | Kind.Delegation_manager_kind, _ -> None
+  | ( Kind.Update_consensus_key_manager_kind,
+      Kind.Update_consensus_key_manager_kind ) ->
+      Some Eq
+  | Kind.Update_consensus_key_manager_kind, _ -> None
+  | ( Kind.Register_global_constant_manager_kind,
+      Kind.Register_global_constant_manager_kind ) ->
+      Some Eq
+  | Kind.Event_manager_kind, Kind.Event_manager_kind -> Some Eq
+  | Kind.Event_manager_kind, _ -> None
+  | Kind.Register_global_constant_manager_kind, _ -> None
+  | Kind.Set_deposits_limit_manager_kind, Kind.Set_deposits_limit_manager_kind
+    ->
+      Some Eq
+  | Kind.Set_deposits_limit_manager_kind, _ -> None
+  | ( Kind.Increase_paid_storage_manager_kind,
+      Kind.Increase_paid_storage_manager_kind ) ->
+      Some Eq
+  | Kind.Increase_paid_storage_manager_kind, _ -> None
+  | Kind.Transfer_ticket_manager_kind, Kind.Transfer_ticket_manager_kind ->
+      Some Eq
+  | Kind.Transfer_ticket_manager_kind, _ -> None
+  | ( Kind.Dal_publish_commitment_manager_kind,
+      Kind.Dal_publish_commitment_manager_kind ) ->
+      Some Eq
+  | Kind.Dal_publish_commitment_manager_kind, _ -> None
+  | Kind.Sc_rollup_originate_manager_kind, Kind.Sc_rollup_originate_manager_kind
+    ->
+      Some Eq
+  | Kind.Sc_rollup_originate_manager_kind, _ -> None
+  | ( Kind.Sc_rollup_add_messages_manager_kind,
+      Kind.Sc_rollup_add_messages_manager_kind ) ->
+      Some Eq
+  | Kind.Sc_rollup_add_messages_manager_kind, _ -> None
+  | Kind.Sc_rollup_cement_manager_kind, Kind.Sc_rollup_cement_manager_kind ->
+      Some Eq
+  | Kind.Sc_rollup_cement_manager_kind, _ -> None
+  | Kind.Sc_rollup_publish_manager_kind, Kind.Sc_rollup_publish_manager_kind ->
+      Some Eq
+  | Kind.Sc_rollup_publish_manager_kind, _ -> None
+  | Kind.Sc_rollup_refute_manager_kind, Kind.Sc_rollup_refute_manager_kind ->
+      Some Eq
+  | Kind.Sc_rollup_refute_manager_kind, _ -> None
+  | Kind.Sc_rollup_timeout_manager_kind, Kind.Sc_rollup_timeout_manager_kind ->
+      Some Eq
+  | Kind.Sc_rollup_timeout_manager_kind, _ -> None
+  | ( Kind.Sc_rollup_execute_outbox_message_manager_kind,
+      Kind.Sc_rollup_execute_outbox_message_manager_kind ) ->
+      Some Eq
+  | Kind.Sc_rollup_execute_outbox_message_manager_kind, _ -> None
+  | ( Kind.Sc_rollup_recover_bond_manager_kind,
+      Kind.Sc_rollup_recover_bond_manager_kind ) ->
+      Some Eq
+  | Kind.Sc_rollup_recover_bond_manager_kind, _ -> None
+  | ( Kind.Zk_rollup_origination_manager_kind,
+      Kind.Zk_rollup_origination_manager_kind ) ->
+      Some Eq
+  | Kind.Zk_rollup_origination_manager_kind, _ -> None
+  | Kind.Zk_rollup_publish_manager_kind, Kind.Zk_rollup_publish_manager_kind ->
+      Some Eq
+  | Kind.Zk_rollup_publish_manager_kind, _ -> None
+  | Kind.Zk_rollup_update_manager_kind, Kind.Zk_rollup_update_manager_kind ->
+      Some Eq
+  | Kind.Zk_rollup_update_manager_kind, _ -> None
+
 type successful_transaction_result =
   Apply_internal_results.successful_transaction_result
 
@@ -185,11 +264,62 @@ let pack_migration_operation_results results =
         (migration_origination_result_to_successful_manager_operation_result el))
     results
 
-type 'kind manager_operation_result =
+type 'kind external_operation_result =
   ( 'kind,
     'kind Kind.manager,
     'kind successful_manager_operation_result )
   operation_result
+
+type packed_external_operation_result =
+  | External_operation_result :
+      'kind external_operation_result
+      -> packed_external_operation_result
+
+(* (\* TODO: consumed_gas could be here instead of in each case. Also,
+ *    are balance updates and consumed gas just for the external op or
+ *    also the internal ops? *\)
+ * type 'kind manager_elt_result = {
+ *   balance_updates : Receipt.balance_updates;
+ *   external_operation_result : 'kind external_operation_result;
+ *   internal_operation_results : packed_internal_operation_result list;
+ * }
+ * 
+ * type packed_manager_elt_result =
+ *   | Elt_result : 'kind manager_elt_result -> packed_manager_elt_result
+ * 
+ * type 'kind manager_batch_result =
+ *   | Single_result : 'kind manager_elt_result -> 'kind manager_batch_result
+ *   | Cons_result :
+ *       'kind manager_elt_result * 'rest manager_batch_result
+ *       -> ('kind * 'rest) manager_batch_result
+ * 
+ * type packed_manager_batch_result =
+ *   | Batch_result : 'kind manager_batch_result -> packed_manager_batch_result
+ * 
+ * let rec manager_batch_result_to_list : type a. a manager_batch_result -> _ =
+ *   function
+ *   | Single_result o -> [Elt_result o]
+ *   | Cons_result (o, os) -> Elt_result o :: manager_batch_result_to_list os
+ * 
+ * let packed_manager_batch_result_of_list list =
+ *   let rec of_rev_list acc = function
+ *     | [] -> acc
+ *     | Elt_result o :: os ->
+ *         let (Batch_result acc) = acc in
+ *         (of_rev_list [@tailcall]) (Batch_result (Cons_result (o, acc))) os
+ *   in
+ *   match List.rev list with
+ *   | [] -> Error "packed_manager_batch_result_of_list: empty list"
+ *   | Elt_result o :: os -> Ok (of_rev_list (Batch_result (Single_result o)) os) *)
+
+(* TODO: consumed_gas could be here instead of in each case. Also,
+   are balance updates and consumed gas just for the external op or
+   also the internal ops? *)
+type manager_elt_result = {
+  balance_updates : Receipt.balance_updates;
+  external_operation_result : packed_external_operation_result;
+  internal_operation_results : packed_internal_operation_result list;
+}
 
 module Manager_result = struct
   type 'kind case =
@@ -202,7 +332,7 @@ module Manager_result = struct
           'kind successful_manager_operation_result option;
         proj : 'kind successful_manager_operation_result -> 'a;
         inj : 'a -> 'kind successful_manager_operation_result;
-        t : 'kind manager_operation_result Data_encoding.t;
+        t : 'kind external_operation_result Data_encoding.t;
       }
         -> 'kind case
 
@@ -840,6 +970,112 @@ module Manager_result = struct
             (balance_updates, consumed_gas))
       ~inj:(fun (balance_updates, consumed_gas) ->
         Sc_rollup_recover_bond_result {balance_updates; consumed_gas})
+
+  type packed_case = PCase : 'kind case -> packed_case
+
+  let cases =
+    [
+      PCase reveal_case;
+      PCase transaction_case;
+      PCase origination_case;
+      PCase delegation_case;
+      PCase register_global_constant_case;
+      PCase set_deposits_limit_case;
+      PCase increase_paid_storage_case;
+      PCase update_consensus_key_case;
+      PCase transfer_ticket_case;
+      PCase dal_publish_commitment_case;
+      PCase sc_rollup_originate_case;
+      PCase sc_rollup_add_messages_case;
+      PCase sc_rollup_cement_case;
+      PCase sc_rollup_publish_case;
+      PCase sc_rollup_refute_case;
+      PCase sc_rollup_timeout_case;
+      PCase sc_rollup_execute_outbox_message_case;
+      PCase sc_rollup_recover_bond_case;
+      PCase zk_rollup_origination_case;
+      PCase zk_rollup_publish_case;
+      PCase zk_rollup_update_case;
+    ]
+
+  let tagged_case tag name args proj inj =
+    let open Data_encoding in
+    case
+      tag
+      ~title:(String.capitalize_ascii name)
+      (merge_objs (obj1 (req "kind" (constant name))) args)
+      (fun x -> match proj x with None -> None | Some x -> Some ((), x))
+      (fun ((), x) -> inj x)
+
+  let make_external_operation_result_case (type kind)
+      (MCase {op_case; encoding = _; kind; select; proj = _; inj = _; t} :
+        kind case) =
+    let (Operation.Encoding.Manager_operations.MCase {tag; name; _}) =
+      op_case
+    in
+    (* let is_right_kind = function
+     *   | Applied success | Backtracked (success, _) ->
+     *       Option.is_some (select (Successful_manager_result success))
+     *   | Failed (kind', _) | Skipped kind' ->
+     *       Option.is_some (equal_manager_kind kind kind')
+     * in
+     * 
+     * let proj (External_operation_result x as res) =
+     *   if is_right_kind x then Some res else None
+     * in *)
+    let proj (External_operation_result x) =
+      match x with
+      | Applied res -> (
+          match select (Successful_manager_result res) with
+          | Some res -> Some (Applied res)
+          | None -> None)
+      | Backtracked (res, errs) -> (
+          match select (Successful_manager_result res) with
+          | Some res -> Some (Backtracked (res, errs))
+          | None -> None)
+      | Failed (kind1, errs) -> (
+          match equal_manager_kind kind1 kind with
+          | Some Eq -> Some (Failed (kind, errs))
+          | None -> None)
+      | Skipped kind1 -> (
+          match equal_manager_kind kind1 kind with
+          | Some Eq -> Some (Skipped kind)
+          | None -> None)
+    in
+    let inj x = External_operation_result x in
+    tagged_case (Tag tag) name t proj inj
+
+  let external_operation_result_encoding =
+    let make (PCase mcase) = make_external_operation_result_case mcase in
+    def "operation.alpha.manager_operation" @@ union (List.map make cases)
+
+  (*TODO: add manager case below*)
+  let _manager_elt_result_encoding =
+    def "operation.alpha.manager_elt_result"
+    @@ conv
+         (fun {
+                balance_updates;
+                external_operation_result;
+                internal_operation_results;
+              } ->
+           ( balance_updates,
+             external_operation_result,
+             internal_operation_results ))
+         (fun ( balance_updates,
+                external_operation_result,
+                internal_operation_results ) ->
+           {
+             balance_updates;
+             external_operation_result;
+             internal_operation_results;
+           })
+    @@ obj3
+         (dft "balance_updates" Receipt.balance_updates_encoding [])
+         (req "external_operation_result" external_operation_result_encoding)
+         (dft
+            "internal_operation_results"
+            (list internal_operation_result_encoding)
+            [])
 end
 
 let successful_manager_operation_result_encoding :
@@ -922,12 +1158,9 @@ type 'kind contents_result =
       allocated_destination_contract : bool;
     }
       -> Kind.drain_delegate contents_result
-  | Manager_operation_result : {
-      balance_updates : Receipt.balance_updates;
-      operation_result : 'kind manager_operation_result;
-      internal_operation_results : packed_internal_operation_result list;
-    }
-      -> 'kind Kind.manager contents_result
+  | Manager_batch_result :
+      manager_elt_result list
+      -> Kind.manager_batch contents_result
 
 type packed_contents_result =
   | Contents_result : 'kind contents_result -> packed_contents_result
@@ -936,84 +1169,6 @@ type packed_contents_and_result =
   | Contents_and_result :
       'kind Operation.contents * 'kind contents_result
       -> packed_contents_and_result
-
-type ('a, 'b) eq = Eq : ('a, 'a) eq
-
-let equal_manager_kind :
-    type a b. a Kind.manager -> b Kind.manager -> (a, b) eq option =
- fun ka kb ->
-  match (ka, kb) with
-  | Kind.Reveal_manager_kind, Kind.Reveal_manager_kind -> Some Eq
-  | Kind.Reveal_manager_kind, _ -> None
-  | Kind.Transaction_manager_kind, Kind.Transaction_manager_kind -> Some Eq
-  | Kind.Transaction_manager_kind, _ -> None
-  | Kind.Origination_manager_kind, Kind.Origination_manager_kind -> Some Eq
-  | Kind.Origination_manager_kind, _ -> None
-  | Kind.Delegation_manager_kind, Kind.Delegation_manager_kind -> Some Eq
-  | Kind.Delegation_manager_kind, _ -> None
-  | ( Kind.Update_consensus_key_manager_kind,
-      Kind.Update_consensus_key_manager_kind ) ->
-      Some Eq
-  | Kind.Update_consensus_key_manager_kind, _ -> None
-  | ( Kind.Register_global_constant_manager_kind,
-      Kind.Register_global_constant_manager_kind ) ->
-      Some Eq
-  | Kind.Event_manager_kind, Kind.Event_manager_kind -> Some Eq
-  | Kind.Event_manager_kind, _ -> None
-  | Kind.Register_global_constant_manager_kind, _ -> None
-  | Kind.Set_deposits_limit_manager_kind, Kind.Set_deposits_limit_manager_kind
-    ->
-      Some Eq
-  | Kind.Set_deposits_limit_manager_kind, _ -> None
-  | ( Kind.Increase_paid_storage_manager_kind,
-      Kind.Increase_paid_storage_manager_kind ) ->
-      Some Eq
-  | Kind.Increase_paid_storage_manager_kind, _ -> None
-  | Kind.Transfer_ticket_manager_kind, Kind.Transfer_ticket_manager_kind ->
-      Some Eq
-  | Kind.Transfer_ticket_manager_kind, _ -> None
-  | ( Kind.Dal_publish_commitment_manager_kind,
-      Kind.Dal_publish_commitment_manager_kind ) ->
-      Some Eq
-  | Kind.Dal_publish_commitment_manager_kind, _ -> None
-  | Kind.Sc_rollup_originate_manager_kind, Kind.Sc_rollup_originate_manager_kind
-    ->
-      Some Eq
-  | Kind.Sc_rollup_originate_manager_kind, _ -> None
-  | ( Kind.Sc_rollup_add_messages_manager_kind,
-      Kind.Sc_rollup_add_messages_manager_kind ) ->
-      Some Eq
-  | Kind.Sc_rollup_add_messages_manager_kind, _ -> None
-  | Kind.Sc_rollup_cement_manager_kind, Kind.Sc_rollup_cement_manager_kind ->
-      Some Eq
-  | Kind.Sc_rollup_cement_manager_kind, _ -> None
-  | Kind.Sc_rollup_publish_manager_kind, Kind.Sc_rollup_publish_manager_kind ->
-      Some Eq
-  | Kind.Sc_rollup_publish_manager_kind, _ -> None
-  | Kind.Sc_rollup_refute_manager_kind, Kind.Sc_rollup_refute_manager_kind ->
-      Some Eq
-  | Kind.Sc_rollup_refute_manager_kind, _ -> None
-  | Kind.Sc_rollup_timeout_manager_kind, Kind.Sc_rollup_timeout_manager_kind ->
-      Some Eq
-  | Kind.Sc_rollup_timeout_manager_kind, _ -> None
-  | ( Kind.Sc_rollup_execute_outbox_message_manager_kind,
-      Kind.Sc_rollup_execute_outbox_message_manager_kind ) ->
-      Some Eq
-  | Kind.Sc_rollup_execute_outbox_message_manager_kind, _ -> None
-  | ( Kind.Sc_rollup_recover_bond_manager_kind,
-      Kind.Sc_rollup_recover_bond_manager_kind ) ->
-      Some Eq
-  | Kind.Sc_rollup_recover_bond_manager_kind, _ -> None
-  | ( Kind.Zk_rollup_origination_manager_kind,
-      Kind.Zk_rollup_origination_manager_kind ) ->
-      Some Eq
-  | Kind.Zk_rollup_origination_manager_kind, _ -> None
-  | Kind.Zk_rollup_publish_manager_kind, Kind.Zk_rollup_publish_manager_kind ->
-      Some Eq
-  | Kind.Zk_rollup_publish_manager_kind, _ -> None
-  | Kind.Zk_rollup_update_manager_kind, Kind.Zk_rollup_update_manager_kind ->
-      Some Eq
-  | Kind.Zk_rollup_update_manager_kind, _ -> None
 
 module Encoding = struct
   let consensus_result_encoding power_name =
@@ -1321,318 +1476,99 @@ module Encoding = struct
               {balance_updates; allocated_destination_contract});
       }
 
-  let make_manager_case (type kind)
-      (Operation.Encoding.Case op_case :
-        kind Kind.manager Operation.Encoding.case)
-      (Manager_result.MCase res_case : kind Manager_result.case) mselect =
-    Case
-      {
-        op_case = Operation.Encoding.Case op_case;
-        encoding =
-          obj3
-            (dft "balance_updates" Receipt.balance_updates_encoding [])
-            (req "operation_result" res_case.t)
-            (dft
-               "internal_operation_results"
-               (list internal_operation_result_encoding)
-               []);
-        select =
-          (function
-          | Contents_result
-              (Manager_operation_result
-                ({operation_result = Applied res; _} as op)) -> (
-              match res_case.select (Successful_manager_result res) with
-              | Some res ->
-                  Some
-                    (Manager_operation_result
-                       {op with operation_result = Applied res})
-              | None -> None)
-          | Contents_result
-              (Manager_operation_result
-                ({operation_result = Backtracked (res, errs); _} as op)) -> (
-              match res_case.select (Successful_manager_result res) with
-              | Some res ->
-                  Some
-                    (Manager_operation_result
-                       {op with operation_result = Backtracked (res, errs)})
-              | None -> None)
-          | Contents_result
-              (Manager_operation_result
-                ({operation_result = Skipped kind; _} as op)) -> (
-              match equal_manager_kind kind res_case.kind with
-              | None -> None
-              | Some Eq ->
-                  Some
-                    (Manager_operation_result
-                       {op with operation_result = Skipped kind}))
-          | Contents_result
-              (Manager_operation_result
-                ({operation_result = Failed (kind, errs); _} as op)) -> (
-              match equal_manager_kind kind res_case.kind with
-              | None -> None
-              | Some Eq ->
-                  Some
-                    (Manager_operation_result
-                       {op with operation_result = Failed (kind, errs)}))
-          | Contents_result (Preattestation_result _) -> None
-          | Contents_result (Attestation_result _) -> None
-          | Contents_result Ballot_result -> None
-          | Contents_result (Seed_nonce_revelation_result _) -> None
-          | Contents_result (Vdf_revelation_result _) -> None
-          | Contents_result (Double_attestation_evidence_result _) -> None
-          | Contents_result (Double_preattestation_evidence_result _) -> None
-          | Contents_result (Double_baking_evidence_result _) -> None
-          | Contents_result (Dal_entrapment_evidence_result _) -> None
-          | Contents_result (Activate_account_result _) -> None
-          | Contents_result (Drain_delegate_result _) -> None
-          | Contents_result Proposals_result -> None);
-        mselect;
-        proj =
-          (fun (Manager_operation_result
-                 {
-                   balance_updates = bus;
-                   operation_result = r;
-                   internal_operation_results = rs;
-                 }) ->
-            (bus, r, rs));
-        inj =
-          (fun (bus, r, rs) ->
-            Manager_operation_result
-              {
-                balance_updates = bus;
-                operation_result = r;
-                internal_operation_results = rs;
-              });
-      }
-
-  let reveal_case =
-    make_manager_case
-      Operation.Encoding.reveal_case
-      Manager_result.reveal_case
-      (function
-        | Contents_and_result
-            ((Manager_operation {operation = Reveal _; _} as op), res) ->
-            Some (op, res)
-        | _ -> None)
-
-  let transaction_case =
-    make_manager_case
-      Operation.Encoding.transaction_case
-      Manager_result.transaction_case
-      (function
-        | Contents_and_result
-            ((Manager_operation {operation = Transaction _; _} as op), res) ->
-            Some (op, res)
-        | _ -> None)
-
-  let origination_case =
-    make_manager_case
-      Operation.Encoding.origination_case
-      Manager_result.origination_case
-      (function
-        | Contents_and_result
-            ((Manager_operation {operation = Origination _; _} as op), res) ->
-            Some (op, res)
-        | _ -> None)
-
-  let delegation_case =
-    make_manager_case
-      Operation.Encoding.delegation_case
-      Manager_result.delegation_case
-      (function
-        | Contents_and_result
-            ((Manager_operation {operation = Delegation _; _} as op), res) ->
-            Some (op, res)
-        | _ -> None)
-
-  let update_consensus_key_case =
-    make_manager_case
-      Operation.Encoding.update_consensus_key_case
-      Manager_result.update_consensus_key_case
-      (function
-        | Contents_and_result
-            ( (Manager_operation {operation = Update_consensus_key _; _} as op),
-              res ) ->
-            Some (op, res)
-        | _ -> None)
-
-  let register_global_constant_case =
-    make_manager_case
-      Operation.Encoding.register_global_constant_case
-      Manager_result.register_global_constant_case
-      (function
-        | Contents_and_result
-            ( (Manager_operation {operation = Register_global_constant _; _} as
-               op),
-              res ) ->
-            Some (op, res)
-        | _ -> None)
-
-  let set_deposits_limit_case =
-    make_manager_case
-      Operation.Encoding.set_deposits_limit_case
-      Manager_result.set_deposits_limit_case
-      (function
-        | Contents_and_result
-            ( (Manager_operation {operation = Set_deposits_limit _; _} as op),
-              res ) ->
-            Some (op, res)
-        | _ -> None)
-
-  let increase_paid_storage_case =
-    make_manager_case
-      Operation.Encoding.increase_paid_storage_case
-      Manager_result.increase_paid_storage_case
-      (function
-        | Contents_and_result
-            ( (Manager_operation {operation = Increase_paid_storage _; _} as op),
-              res ) ->
-            Some (op, res)
-        | _ -> None)
-
-  let transfer_ticket_case =
-    make_manager_case
-      Operation.Encoding.transfer_ticket_case
-      Manager_result.transfer_ticket_case
-      (function
-        | Contents_and_result
-            ((Manager_operation {operation = Transfer_ticket _; _} as op), res)
-          ->
-            Some (op, res)
-        | _ -> None)
-
-  let dal_publish_commitment_case =
-    make_manager_case
-      Operation.Encoding.dal_publish_commitment_case
-      Manager_result.dal_publish_commitment_case
-      (function
-        | Contents_and_result
-            ( (Manager_operation {operation = Dal_publish_commitment _; _} as op),
-              res ) ->
-            Some (op, res)
-        | _ -> None)
-
-  let sc_rollup_originate_case =
-    make_manager_case
-      Operation.Encoding.sc_rollup_originate_case
-      Manager_result.sc_rollup_originate_case
-      (function
-        | Contents_and_result
-            ( (Manager_operation {operation = Sc_rollup_originate _; _} as op),
-              res ) ->
-            Some (op, res)
-        | _ -> None)
-
-  let sc_rollup_add_messages_case =
-    make_manager_case
-      Operation.Encoding.sc_rollup_add_messages_case
-      Manager_result.sc_rollup_add_messages_case
-      (function
-        | Contents_and_result
-            ( (Manager_operation {operation = Sc_rollup_add_messages _; _} as op),
-              res ) ->
-            Some (op, res)
-        | _ -> None)
-
-  let sc_rollup_cement_case =
-    make_manager_case
-      Operation.Encoding.sc_rollup_cement_case
-      Manager_result.sc_rollup_cement_case
-      (function
-        | Contents_and_result
-            ((Manager_operation {operation = Sc_rollup_cement _; _} as op), res)
-          ->
-            Some (op, res)
-        | _ -> None)
-
-  let sc_rollup_publish_case =
-    make_manager_case
-      Operation.Encoding.sc_rollup_publish_case
-      Manager_result.sc_rollup_publish_case
-      (function
-        | Contents_and_result
-            ((Manager_operation {operation = Sc_rollup_publish _; _} as op), res)
-          ->
-            Some (op, res)
-        | _ -> None)
-
-  let sc_rollup_refute_case =
-    make_manager_case
-      Operation.Encoding.sc_rollup_refute_case
-      Manager_result.sc_rollup_refute_case
-      (function
-        | Contents_and_result
-            ((Manager_operation {operation = Sc_rollup_refute _; _} as op), res)
-          ->
-            Some (op, res)
-        | _ -> None)
-
-  let sc_rollup_timeout_case =
-    make_manager_case
-      Operation.Encoding.sc_rollup_timeout_case
-      Manager_result.sc_rollup_timeout_case
-      (function
-        | Contents_and_result
-            ((Manager_operation {operation = Sc_rollup_timeout _; _} as op), res)
-          ->
-            Some (op, res)
-        | _ -> None)
-
-  let sc_rollup_execute_outbox_message_case =
-    make_manager_case
-      Operation.Encoding.sc_rollup_execute_outbox_message_case
-      Manager_result.sc_rollup_execute_outbox_message_case
-      (function
-        | Contents_and_result
-            ( (Manager_operation
-                 {operation = Sc_rollup_execute_outbox_message _; _} as op),
-              res ) ->
-            Some (op, res)
-        | _ -> None)
-
-  let sc_rollup_recover_bond_case =
-    make_manager_case
-      Operation.Encoding.sc_rollup_recover_bond_case
-      Manager_result.sc_rollup_recover_bond_case
-      (function
-        | Contents_and_result
-            ( (Manager_operation {operation = Sc_rollup_recover_bond _; _} as op),
-              res ) ->
-            Some (op, res)
-        | _ -> None)
-
-  let zk_rollup_origination_case =
-    make_manager_case
-      Operation.Encoding.zk_rollup_origination_case
-      Manager_result.zk_rollup_origination_case
-      (function
-        | Contents_and_result
-            ( (Manager_operation {operation = Zk_rollup_origination _; _} as op),
-              res ) ->
-            Some (op, res)
-        | _ -> None)
-
-  let zk_rollup_publish_case =
-    make_manager_case
-      Operation.Encoding.zk_rollup_publish_case
-      Manager_result.zk_rollup_publish_case
-      (function
-        | Contents_and_result
-            ((Manager_operation {operation = Zk_rollup_publish _; _} as op), res)
-          ->
-            Some (op, res)
-        | _ -> None)
-
-  let zk_rollup_update_case =
-    make_manager_case
-      Operation.Encoding.zk_rollup_update_case
-      Manager_result.zk_rollup_update_case
-      (function
-        | Contents_and_result
-            ((Manager_operation {operation = Zk_rollup_update _; _} as op), res)
-          ->
-            Some (op, res)
-        | _ -> None)
+  (* let make_manager_case (type kind)
+   *     (Operation.Encoding.Case op_case :
+   *       kind Kind.manager Operation.Encoding.case)
+   *     (Manager_result.MCase res_case : kind Manager_result.case) mselect =
+   *   Case
+   *     {
+   *       op_case = Operation.Encoding.Case op_case;
+   *       encoding =
+   *         obj3
+   *           (dft "balance_updates" Receipt.balance_updates_encoding [])
+   *           (req "operation_result" res_case.t)
+   *           (dft
+   *              "internal_operation_results"
+   *              (list internal_operation_result_encoding)
+   *              []);
+   *       select =
+   *         (function
+   *         | Contents_result
+   *             (Manager_operation_result
+   *               ({operation_result = Applied res; _} as op)) -> (
+   *             match res_case.select (Successful_manager_result res) with
+   *             | Some res ->
+   *                 Some
+   *                   (Manager_operation_result
+   *                      {op with operation_result = Applied res})
+   *             | None -> None)
+   *         | Contents_result
+   *             (Manager_operation_result
+   *               ({operation_result = Backtracked (res, errs); _} as op)) -> (
+   *             match res_case.select (Successful_manager_result res) with
+   *             | Some res ->
+   *                 Some
+   *                   (Manager_operation_result
+   *                      {op with operation_result = Backtracked (res, errs)})
+   *             | None -> None)
+   *         | Contents_result
+   *             (Manager_operation_result
+   *               ({operation_result = Skipped kind; _} as op)) -> (
+   *             match equal_manager_kind kind res_case.kind with
+   *             | None -> None
+   *             | Some Eq ->
+   *                 Some
+   *                   (Manager_operation_result
+   *                      {op with operation_result = Skipped kind}))
+   *         | Contents_result
+   *             (Manager_operation_result
+   *               ({operation_result = Failed (kind, errs); _} as op)) -> (
+   *             match equal_manager_kind kind res_case.kind with
+   *             | None -> None
+   *             | Some Eq ->
+   *                 Some
+   *                   (Manager_operation_result
+   *                      {op with operation_result = Failed (kind, errs)}))
+   *         | Contents_result (Preattestation_result _) -> None
+   *         | Contents_result (Attestation_result _) -> None
+   *         | Contents_result Ballot_result -> None
+   *         | Contents_result (Seed_nonce_revelation_result _) -> None
+   *         | Contents_result (Vdf_revelation_result _) -> None
+   *         | Contents_result (Double_attestation_evidence_result _) -> None
+   *         | Contents_result (Double_preattestation_evidence_result _) -> None
+   *         | Contents_result (Double_baking_evidence_result _) -> None
+   *         | Contents_result (Dal_entrapment_evidence_result _) -> None
+   *         | Contents_result (Activate_account_result _) -> None
+   *         | Contents_result (Drain_delegate_result _) -> None
+   *         | Contents_result Proposals_result -> None);
+   *       mselect;
+   *       proj =
+   *         (fun (Manager_operation_result
+   *                {
+   *                  balance_updates = bus;
+   *                  operation_result = r;
+   *                  internal_operation_results = rs;
+   *                }) ->
+   *           (bus, r, rs));
+   *       inj =
+   *         (fun (bus, r, rs) ->
+   *           Manager_operation_result
+   *             {
+   *               balance_updates = bus;
+   *               operation_result = r;
+   *               internal_operation_results = rs;
+   *             });
+   *     }
+   * 
+   * let reveal_case =
+   *   make_manager_case
+   *     Operation.Encoding.reveal_case
+   *     Manager_result.reveal_case
+   *     (function
+   *       | Contents_and_result
+   *           ((Manager_operation {operation = Reveal _; _} as op), res) ->
+   *           Some (op, res)
+   *       | _ -> None) *)
 end
 
 let common_cases =
@@ -1645,27 +1581,6 @@ let common_cases =
     proposals_case;
     ballot_case;
     drain_delegate_case;
-    reveal_case;
-    transaction_case;
-    origination_case;
-    delegation_case;
-    register_global_constant_case;
-    set_deposits_limit_case;
-    increase_paid_storage_case;
-    update_consensus_key_case;
-    transfer_ticket_case;
-    dal_publish_commitment_case;
-    sc_rollup_originate_case;
-    sc_rollup_add_messages_case;
-    sc_rollup_cement_case;
-    sc_rollup_publish_case;
-    sc_rollup_refute_case;
-    sc_rollup_timeout_case;
-    sc_rollup_execute_outbox_message_case;
-    sc_rollup_recover_bond_case;
-    zk_rollup_origination_case;
-    zk_rollup_publish_case;
-    zk_rollup_update_case;
   ]
 
 let contents_cases =
@@ -1715,87 +1630,87 @@ let contents_and_result_encoding =
   def "operation.alpha.operation_contents_and_result"
   @@ union (List.map make_contents_and_result contents_cases)
 
-type 'kind contents_result_list =
-  | Single_result : 'kind contents_result -> 'kind contents_result_list
-  | Cons_result :
-      'kind Kind.manager contents_result
-      * 'rest Kind.manager contents_result_list
-      -> ('kind * 'rest) Kind.manager contents_result_list
+(* type 'kind contents_result_list =
+ *   | Single_result : 'kind contents_result -> 'kind contents_result_list
+ *   | Cons_result :
+ *       'kind Kind.manager contents_result
+ *       * 'rest Kind.manager contents_result_list
+ *       -> ('kind * 'rest) Kind.manager contents_result_list
+ * 
+ * type packed_contents_result_list =
+ *   | Contents_result_list :
+ *       'kind contents_result_list
+ *       -> packed_contents_result_list
+ * 
+ * let contents_result_list_conv_with_guard =
+ *   let open Result_syntax in
+ *   let rec to_list = function
+ *     | Contents_result_list (Single_result o) -> [Contents_result o]
+ *     | Contents_result_list (Cons_result (o, os)) ->
+ *         Contents_result o :: to_list (Contents_result_list os)
+ *   in
+ *   let rec of_list = function
+ *     | [] -> Error "cannot decode empty operation result"
+ *     | [Contents_result o] -> Ok (Contents_result_list (Single_result o))
+ *     | Contents_result o :: os -> (
+ *         let* (Contents_result_list os) = of_list os in
+ *         match (o, os) with
+ *         | Manager_operation_result _, Single_result (Manager_operation_result _)
+ *           ->
+ *             Ok (Contents_result_list (Cons_result (o, os)))
+ *         | Manager_operation_result _, Cons_result _ ->
+ *             Ok (Contents_result_list (Cons_result (o, os)))
+ *         | _ -> Error "cannot decode ill-formed operation result")
+ *   in
+ *   conv_with_guard to_list of_list
+ * 
+ * let contents_result_list_encoding =
+ *   def "operation.alpha.contents_list_result"
+ *   @@ contents_result_list_conv_with_guard (list contents_result_encoding) *)
 
-type packed_contents_result_list =
-  | Contents_result_list :
-      'kind contents_result_list
-      -> packed_contents_result_list
+(* type 'kind contents_and_result_list =
+ *   | Single_and_result :
+ *       'kind Alpha_context.contents * 'kind contents_result
+ *       -> 'kind contents_and_result_list
+ *   | Cons_and_result :
+ *       'kind Kind.manager Alpha_context.contents
+ *       * 'kind Kind.manager contents_result
+ *       * 'rest Kind.manager contents_and_result_list
+ *       -> ('kind * 'rest) Kind.manager contents_and_result_list
+ * 
+ * type packed_contents_and_result_list =
+ *   | Contents_and_result_list :
+ *       'kind contents_and_result_list
+ *       -> packed_contents_and_result_list
+ * 
+ * let contents_and_result_conv_with_guard =
+ *   let open Result_syntax in
+ *   let rec to_list = function
+ *     | Contents_and_result_list (Single_and_result (op, res)) ->
+ *         [Contents_and_result (op, res)]
+ *     | Contents_and_result_list (Cons_and_result (op, res, rest)) ->
+ *         Contents_and_result (op, res) :: to_list (Contents_and_result_list rest)
+ *   in
+ *   let rec of_list = function
+ *     | [] -> Error "cannot decode empty combined operation result"
+ *     | [Contents_and_result (op, res)] ->
+ *         Ok (Contents_and_result_list (Single_and_result (op, res)))
+ *     | Contents_and_result (op, res) :: rest -> (
+ *         let* (Contents_and_result_list rest) = of_list rest in
+ *         match (op, rest) with
+ *         | Manager_operation _, Single_and_result (Manager_operation _, _) ->
+ *             Ok (Contents_and_result_list (Cons_and_result (op, res, rest)))
+ *         | Manager_operation _, Cons_and_result (_, _, _) ->
+ *             Ok (Contents_and_result_list (Cons_and_result (op, res, rest)))
+ *         | _ -> Error "cannot decode ill-formed combined operation result")
+ *   in
+ *   conv_with_guard to_list of_list
+ * 
+ * let contents_and_result_list_encoding =
+ *   contents_and_result_conv_with_guard
+ *     (Variable.list contents_and_result_encoding) *)
 
-let contents_result_list_conv_with_guard =
-  let open Result_syntax in
-  let rec to_list = function
-    | Contents_result_list (Single_result o) -> [Contents_result o]
-    | Contents_result_list (Cons_result (o, os)) ->
-        Contents_result o :: to_list (Contents_result_list os)
-  in
-  let rec of_list = function
-    | [] -> Error "cannot decode empty operation result"
-    | [Contents_result o] -> Ok (Contents_result_list (Single_result o))
-    | Contents_result o :: os -> (
-        let* (Contents_result_list os) = of_list os in
-        match (o, os) with
-        | Manager_operation_result _, Single_result (Manager_operation_result _)
-          ->
-            Ok (Contents_result_list (Cons_result (o, os)))
-        | Manager_operation_result _, Cons_result _ ->
-            Ok (Contents_result_list (Cons_result (o, os)))
-        | _ -> Error "cannot decode ill-formed operation result")
-  in
-  conv_with_guard to_list of_list
-
-let contents_result_list_encoding =
-  def "operation.alpha.contents_list_result"
-  @@ contents_result_list_conv_with_guard (list contents_result_encoding)
-
-type 'kind contents_and_result_list =
-  | Single_and_result :
-      'kind Alpha_context.contents * 'kind contents_result
-      -> 'kind contents_and_result_list
-  | Cons_and_result :
-      'kind Kind.manager Alpha_context.contents
-      * 'kind Kind.manager contents_result
-      * 'rest Kind.manager contents_and_result_list
-      -> ('kind * 'rest) Kind.manager contents_and_result_list
-
-type packed_contents_and_result_list =
-  | Contents_and_result_list :
-      'kind contents_and_result_list
-      -> packed_contents_and_result_list
-
-let contents_and_result_conv_with_guard =
-  let open Result_syntax in
-  let rec to_list = function
-    | Contents_and_result_list (Single_and_result (op, res)) ->
-        [Contents_and_result (op, res)]
-    | Contents_and_result_list (Cons_and_result (op, res, rest)) ->
-        Contents_and_result (op, res) :: to_list (Contents_and_result_list rest)
-  in
-  let rec of_list = function
-    | [] -> Error "cannot decode empty combined operation result"
-    | [Contents_and_result (op, res)] ->
-        Ok (Contents_and_result_list (Single_and_result (op, res)))
-    | Contents_and_result (op, res) :: rest -> (
-        let* (Contents_and_result_list rest) = of_list rest in
-        match (op, rest) with
-        | Manager_operation _, Single_and_result (Manager_operation _, _) ->
-            Ok (Contents_and_result_list (Cons_and_result (op, res, rest)))
-        | Manager_operation _, Cons_and_result (_, _, _) ->
-            Ok (Contents_and_result_list (Cons_and_result (op, res, rest)))
-        | _ -> Error "cannot decode ill-formed combined operation result")
-  in
-  conv_with_guard to_list of_list
-
-let contents_and_result_list_encoding =
-  contents_and_result_conv_with_guard
-    (Variable.list contents_and_result_encoding)
-
-type 'kind operation_metadata = {contents : 'kind contents_result_list}
+type 'kind operation_metadata = {contents : 'kind contents_result}
 
 type packed_operation_metadata =
   | Operation_metadata : 'kind operation_metadata -> packed_operation_metadata
@@ -1808,13 +1723,11 @@ let operation_metadata_encoding =
          case
            (Tag 0)
            ~title:"Operation_metadata"
-           contents_result_list_encoding
+           contents_result_encoding
            (function
-             | Operation_metadata {contents} ->
-                 Some (Contents_result_list contents)
+             | Operation_metadata {contents} -> Some (Contents_result contents)
              | _ -> None)
-           (fun (Contents_result_list contents) ->
-             Operation_metadata {contents});
+           (fun (Contents_result contents) -> Operation_metadata {contents});
          case
            (Tag 1)
            ~title:"No_operation_metadata"
@@ -1822,6 +1735,45 @@ let operation_metadata_encoding =
            (function No_operation_metadata -> Some () | _ -> None)
            (fun () -> No_operation_metadata);
        ]
+
+let manager_kind_equal :
+    type kind kind2.
+    kind manager_operation ->
+    kind2 external_operation_result ->
+    (kind, kind2) eq option =
+ fun op res ->
+  match (op, res) with
+  | Reveal _, Applied (Reveal_result _) -> Some Eq
+  | Reveal _, Backtracked (Reveal_result _, _) -> Some Eq
+  | Reveal _, Failed (Kind.Reveal_manager_kind, _) -> Some Eq
+  | Reveal _, Skipped Kind.Reveal_manager_kind -> Some Eq
+  | Reveal _, (Applied _ | Backtracked _ | Failed _ | Skipped _) -> None
+  (*TODO*)
+  | _ -> None
+
+(* let rec same_batch_kind :
+ *     type kind.
+ *     kind manager_operations ->
+ *     packed_external_operation_result list ->
+ *     (kind, kind) eq option =
+ *  fun ops res ->
+ *   match (ops, res) with
+ *   | Single op, [External_operation_result res] -> manager_kind_equal op res
+ *   | _ -> None *)
+
+let rec same_batch_kind :
+    type kind. kind manager_operations -> manager_elt_result list -> bool =
+ fun ops res ->
+  match (ops, res) with
+  | Single op, [{external_operation_result = External_operation_result res; _}]
+    ->
+      Option.is_some (manager_kind_equal op res)
+  | ( Cons (op, rest),
+      {external_operation_result = External_operation_result res; _} :: res_rest
+    ) ->
+      Option.is_some (manager_kind_equal op res)
+      && same_batch_kind rest res_rest
+  | _ -> false
 
 let kind_equal :
     type kind kind2.
@@ -1857,608 +1809,612 @@ let kind_equal :
   | Failing_noop _, _ ->
       (* the Failing_noop operation always fails and can't have result *)
       None
-  | ( Manager_operation {operation = Reveal _; _},
-      Manager_operation_result {operation_result = Applied (Reveal_result _); _}
-    ) ->
-      Some Eq
-  | ( Manager_operation {operation = Reveal _; _},
-      Manager_operation_result
-        {operation_result = Backtracked (Reveal_result _, _); _} ) ->
-      Some Eq
-  | ( Manager_operation {operation = Reveal _; _},
-      Manager_operation_result
-        {
-          operation_result = Failed (Alpha_context.Kind.Reveal_manager_kind, _);
-          _;
-        } ) ->
-      Some Eq
-  | ( Manager_operation {operation = Reveal _; _},
-      Manager_operation_result
-        {operation_result = Skipped Alpha_context.Kind.Reveal_manager_kind; _} )
+  | Manager_batch {operations = Batch batch; _}, Manager_batch_result batch_res
     ->
-      Some Eq
-  | Manager_operation {operation = Reveal _; _}, _ -> None
-  | ( Manager_operation {operation = Transaction _; _},
-      Manager_operation_result
-        {operation_result = Applied (Transaction_result _); _} ) ->
-      Some Eq
-  | ( Manager_operation {operation = Transaction _; _},
-      Manager_operation_result
-        {operation_result = Backtracked (Transaction_result _, _); _} ) ->
-      Some Eq
-  | ( Manager_operation {operation = Transaction _; _},
-      Manager_operation_result
-        {
-          operation_result =
-            Failed (Alpha_context.Kind.Transaction_manager_kind, _);
-          _;
-        } ) ->
-      Some Eq
-  | ( Manager_operation {operation = Transaction _; _},
-      Manager_operation_result
-        {
-          operation_result = Skipped Alpha_context.Kind.Transaction_manager_kind;
-          _;
-        } ) ->
-      Some Eq
-  | Manager_operation {operation = Transaction _; _}, _ -> None
-  | ( Manager_operation {operation = Origination _; _},
-      Manager_operation_result
-        {operation_result = Applied (Origination_result _); _} ) ->
-      Some Eq
-  | ( Manager_operation {operation = Origination _; _},
-      Manager_operation_result
-        {operation_result = Backtracked (Origination_result _, _); _} ) ->
-      Some Eq
-  | ( Manager_operation {operation = Origination _; _},
-      Manager_operation_result
-        {
-          operation_result =
-            Failed (Alpha_context.Kind.Origination_manager_kind, _);
-          _;
-        } ) ->
-      Some Eq
-  | ( Manager_operation {operation = Origination _; _},
-      Manager_operation_result
-        {
-          operation_result = Skipped Alpha_context.Kind.Origination_manager_kind;
-          _;
-        } ) ->
-      Some Eq
-  | Manager_operation {operation = Origination _; _}, _ -> None
-  | ( Manager_operation {operation = Delegation _; _},
-      Manager_operation_result
-        {operation_result = Applied (Delegation_result _); _} ) ->
-      Some Eq
-  | ( Manager_operation {operation = Delegation _; _},
-      Manager_operation_result
-        {operation_result = Backtracked (Delegation_result _, _); _} ) ->
-      Some Eq
-  | ( Manager_operation {operation = Delegation _; _},
-      Manager_operation_result
-        {
-          operation_result =
-            Failed (Alpha_context.Kind.Delegation_manager_kind, _);
-          _;
-        } ) ->
-      Some Eq
-  | ( Manager_operation {operation = Delegation _; _},
-      Manager_operation_result
-        {
-          operation_result = Skipped Alpha_context.Kind.Delegation_manager_kind;
-          _;
-        } ) ->
-      Some Eq
-  | Manager_operation {operation = Delegation _; _}, _ -> None
-  | ( Manager_operation {operation = Update_consensus_key _; _},
-      Manager_operation_result
-        {operation_result = Applied (Update_consensus_key_result _); _} ) ->
-      Some Eq
-  | ( Manager_operation {operation = Update_consensus_key _; _},
-      Manager_operation_result
-        {operation_result = Backtracked (Update_consensus_key_result _, _); _} )
-    ->
-      Some Eq
-  | ( Manager_operation {operation = Update_consensus_key _; _},
-      Manager_operation_result
-        {
-          operation_result =
-            Failed (Alpha_context.Kind.Update_consensus_key_manager_kind, _);
-          _;
-        } ) ->
-      Some Eq
-  | ( Manager_operation {operation = Update_consensus_key _; _},
-      Manager_operation_result
-        {
-          operation_result =
-            Skipped Alpha_context.Kind.Update_consensus_key_manager_kind;
-          _;
-        } ) ->
-      Some Eq
-  | Manager_operation {operation = Update_consensus_key _; _}, _ -> None
-  | ( Manager_operation {operation = Register_global_constant _; _},
-      Manager_operation_result
-        {operation_result = Applied (Register_global_constant_result _); _} ) ->
-      Some Eq
-  | ( Manager_operation {operation = Register_global_constant _; _},
-      Manager_operation_result
-        {
-          operation_result = Backtracked (Register_global_constant_result _, _);
-          _;
-        } ) ->
-      Some Eq
-  | ( Manager_operation {operation = Register_global_constant _; _},
-      Manager_operation_result
-        {
-          operation_result =
-            Failed (Alpha_context.Kind.Register_global_constant_manager_kind, _);
-          _;
-        } ) ->
-      Some Eq
-  | ( Manager_operation {operation = Register_global_constant _; _},
-      Manager_operation_result
-        {
-          operation_result =
-            Skipped Alpha_context.Kind.Register_global_constant_manager_kind;
-          _;
-        } ) ->
-      Some Eq
-  | Manager_operation {operation = Register_global_constant _; _}, _ -> None
-  | ( Manager_operation {operation = Set_deposits_limit _; _},
-      Manager_operation_result
-        {operation_result = Applied (Set_deposits_limit_result _); _} ) ->
-      Some Eq
-  | ( Manager_operation {operation = Set_deposits_limit _; _},
-      Manager_operation_result
-        {operation_result = Backtracked (Set_deposits_limit_result _, _); _} )
-    ->
-      Some Eq
-  | ( Manager_operation {operation = Set_deposits_limit _; _},
-      Manager_operation_result
-        {
-          operation_result =
-            Failed (Alpha_context.Kind.Set_deposits_limit_manager_kind, _);
-          _;
-        } ) ->
-      Some Eq
-  | ( Manager_operation {operation = Set_deposits_limit _; _},
-      Manager_operation_result
-        {
-          operation_result =
-            Skipped Alpha_context.Kind.Set_deposits_limit_manager_kind;
-          _;
-        } ) ->
-      Some Eq
-  | Manager_operation {operation = Set_deposits_limit _; _}, _ -> None
-  | ( Manager_operation {operation = Increase_paid_storage _; _},
-      Manager_operation_result
-        {operation_result = Applied (Increase_paid_storage_result _); _} ) ->
-      Some Eq
-  | ( Manager_operation {operation = Increase_paid_storage _; _},
-      Manager_operation_result
-        {operation_result = Backtracked (Increase_paid_storage_result _, _); _}
-    ) ->
-      Some Eq
-  | ( Manager_operation {operation = Increase_paid_storage _; _},
-      Manager_operation_result
-        {
-          operation_result =
-            Failed (Alpha_context.Kind.Increase_paid_storage_manager_kind, _);
-          _;
-        } ) ->
-      Some Eq
-  | ( Manager_operation {operation = Increase_paid_storage _; _},
-      Manager_operation_result
-        {
-          operation_result =
-            Skipped Alpha_context.Kind.Increase_paid_storage_manager_kind;
-          _;
-        } ) ->
-      Some Eq
-  | Manager_operation {operation = Increase_paid_storage _; _}, _ -> None
-  | ( Manager_operation {operation = Sc_rollup_recover_bond _; _},
-      Manager_operation_result
-        {operation_result = Applied (Sc_rollup_recover_bond_result _); _} ) ->
-      Some Eq
-  | ( Manager_operation {operation = Sc_rollup_recover_bond _; _},
-      Manager_operation_result
-        {operation_result = Backtracked (Sc_rollup_recover_bond_result _, _); _}
-    ) ->
-      Some Eq
-  | ( Manager_operation {operation = Sc_rollup_recover_bond _; _},
-      Manager_operation_result
-        {
-          operation_result =
-            Failed (Alpha_context.Kind.Sc_rollup_recover_bond_manager_kind, _);
-          _;
-        } ) ->
-      Some Eq
-  | ( Manager_operation {operation = Sc_rollup_recover_bond _; _},
-      Manager_operation_result
-        {
-          operation_result =
-            Skipped Alpha_context.Kind.Sc_rollup_recover_bond_manager_kind;
-          _;
-        } ) ->
-      Some Eq
-  | Manager_operation {operation = Sc_rollup_recover_bond _; _}, _ -> None
-  | ( Manager_operation {operation = Transfer_ticket _; _},
-      Manager_operation_result
-        {operation_result = Applied (Transfer_ticket_result _); _} ) ->
-      Some Eq
-  | ( Manager_operation {operation = Transfer_ticket _; _},
-      Manager_operation_result
-        {operation_result = Backtracked (Transfer_ticket_result _, _); _} ) ->
-      Some Eq
-  | ( Manager_operation {operation = Transfer_ticket _; _},
-      Manager_operation_result
-        {
-          operation_result =
-            Failed (Alpha_context.Kind.Transfer_ticket_manager_kind, _);
-          _;
-        } ) ->
-      Some Eq
-  | ( Manager_operation {operation = Transfer_ticket _; _},
-      Manager_operation_result
-        {
-          operation_result =
-            Skipped Alpha_context.Kind.Transfer_ticket_manager_kind;
-          _;
-        } ) ->
-      Some Eq
-  | Manager_operation {operation = Transfer_ticket _; _}, _ -> None
-  | ( Manager_operation {operation = Dal_publish_commitment _; _},
-      Manager_operation_result
-        {operation_result = Applied (Dal_publish_commitment_result _); _} ) ->
-      Some Eq
-  | ( Manager_operation {operation = Dal_publish_commitment _; _},
-      Manager_operation_result
-        {operation_result = Backtracked (Dal_publish_commitment_result _, _); _}
-    ) ->
-      Some Eq
-  | ( Manager_operation {operation = Dal_publish_commitment _; _},
-      Manager_operation_result
-        {
-          operation_result =
-            Failed (Alpha_context.Kind.Dal_publish_commitment_manager_kind, _);
-          _;
-        } ) ->
-      Some Eq
-  | ( Manager_operation {operation = Dal_publish_commitment _; _},
-      Manager_operation_result
-        {
-          operation_result =
-            Skipped Alpha_context.Kind.Dal_publish_commitment_manager_kind;
-          _;
-        } ) ->
-      Some Eq
-  | Manager_operation {operation = Dal_publish_commitment _; _}, _ -> None
-  | ( Manager_operation {operation = Sc_rollup_originate _; _},
-      Manager_operation_result
-        {operation_result = Applied (Sc_rollup_originate_result _); _} ) ->
-      Some Eq
-  | ( Manager_operation {operation = Sc_rollup_originate _; _},
-      Manager_operation_result
-        {operation_result = Backtracked (Sc_rollup_originate_result _, _); _} )
-    ->
-      Some Eq
-  | ( Manager_operation {operation = Sc_rollup_originate _; _},
-      Manager_operation_result
-        {
-          operation_result =
-            Failed (Alpha_context.Kind.Sc_rollup_originate_manager_kind, _);
-          _;
-        } ) ->
-      Some Eq
-  | ( Manager_operation {operation = Sc_rollup_originate _; _},
-      Manager_operation_result
-        {
-          operation_result =
-            Skipped Alpha_context.Kind.Sc_rollup_originate_manager_kind;
-          _;
-        } ) ->
-      Some Eq
-  | Manager_operation {operation = Sc_rollup_originate _; _}, _ -> None
-  | ( Manager_operation {operation = Sc_rollup_add_messages _; _},
-      Manager_operation_result
-        {operation_result = Applied (Sc_rollup_add_messages_result _); _} ) ->
-      Some Eq
-  | ( Manager_operation {operation = Sc_rollup_add_messages _; _},
-      Manager_operation_result
-        {operation_result = Backtracked (Sc_rollup_add_messages_result _, _); _}
-    ) ->
-      Some Eq
-  | ( Manager_operation {operation = Sc_rollup_add_messages _; _},
-      Manager_operation_result
-        {
-          operation_result =
-            Failed (Alpha_context.Kind.Sc_rollup_add_messages_manager_kind, _);
-          _;
-        } ) ->
-      Some Eq
-  | ( Manager_operation {operation = Sc_rollup_add_messages _; _},
-      Manager_operation_result
-        {
-          operation_result =
-            Skipped Alpha_context.Kind.Sc_rollup_add_messages_manager_kind;
-          _;
-        } ) ->
-      Some Eq
-  | Manager_operation {operation = Sc_rollup_add_messages _; _}, _ -> None
-  | ( Manager_operation {operation = Sc_rollup_cement _; _},
-      Manager_operation_result
-        {operation_result = Applied (Sc_rollup_cement_result _); _} ) ->
-      Some Eq
-  | ( Manager_operation {operation = Sc_rollup_cement _; _},
-      Manager_operation_result
-        {operation_result = Backtracked (Sc_rollup_cement_result _, _); _} ) ->
-      Some Eq
-  | ( Manager_operation {operation = Sc_rollup_cement _; _},
-      Manager_operation_result
-        {
-          operation_result =
-            Failed (Alpha_context.Kind.Sc_rollup_cement_manager_kind, _);
-          _;
-        } ) ->
-      Some Eq
-  | ( Manager_operation {operation = Sc_rollup_cement _; _},
-      Manager_operation_result
-        {
-          operation_result =
-            Skipped Alpha_context.Kind.Sc_rollup_cement_manager_kind;
-          _;
-        } ) ->
-      Some Eq
-  | Manager_operation {operation = Sc_rollup_cement _; _}, _ -> None
-  | ( Manager_operation {operation = Sc_rollup_publish _; _},
-      Manager_operation_result
-        {operation_result = Applied (Sc_rollup_publish_result _); _} ) ->
-      Some Eq
-  | ( Manager_operation {operation = Sc_rollup_publish _; _},
-      Manager_operation_result
-        {operation_result = Backtracked (Sc_rollup_publish_result _, _); _} ) ->
-      Some Eq
-  | ( Manager_operation {operation = Sc_rollup_publish _; _},
-      Manager_operation_result
-        {
-          operation_result =
-            Failed (Alpha_context.Kind.Sc_rollup_publish_manager_kind, _);
-          _;
-        } ) ->
-      Some Eq
-  | ( Manager_operation {operation = Sc_rollup_publish _; _},
-      Manager_operation_result
-        {
-          operation_result =
-            Skipped Alpha_context.Kind.Sc_rollup_publish_manager_kind;
-          _;
-        } ) ->
-      Some Eq
-  | Manager_operation {operation = Sc_rollup_publish _; _}, _ -> None
-  | ( Manager_operation {operation = Sc_rollup_refute _; _},
-      Manager_operation_result
-        {operation_result = Applied (Sc_rollup_refute_result _); _} ) ->
-      Some Eq
-  | ( Manager_operation {operation = Sc_rollup_refute _; _},
-      Manager_operation_result
-        {operation_result = Backtracked (Sc_rollup_refute_result _, _); _} ) ->
-      Some Eq
-  | ( Manager_operation {operation = Sc_rollup_refute _; _},
-      Manager_operation_result
-        {
-          operation_result =
-            Failed (Alpha_context.Kind.Sc_rollup_refute_manager_kind, _);
-          _;
-        } ) ->
-      Some Eq
-  | ( Manager_operation {operation = Sc_rollup_refute _; _},
-      Manager_operation_result
-        {
-          operation_result =
-            Skipped Alpha_context.Kind.Sc_rollup_refute_manager_kind;
-          _;
-        } ) ->
-      Some Eq
-  | Manager_operation {operation = Sc_rollup_refute _; _}, _ -> None
-  | ( Manager_operation {operation = Sc_rollup_timeout _; _},
-      Manager_operation_result
-        {operation_result = Applied (Sc_rollup_timeout_result _); _} ) ->
-      Some Eq
-  | ( Manager_operation {operation = Sc_rollup_timeout _; _},
-      Manager_operation_result
-        {operation_result = Backtracked (Sc_rollup_timeout_result _, _); _} ) ->
-      Some Eq
-  | ( Manager_operation {operation = Sc_rollup_timeout _; _},
-      Manager_operation_result
-        {
-          operation_result =
-            Failed (Alpha_context.Kind.Sc_rollup_timeout_manager_kind, _);
-          _;
-        } ) ->
-      Some Eq
-  | ( Manager_operation {operation = Sc_rollup_timeout _; _},
-      Manager_operation_result
-        {
-          operation_result =
-            Skipped Alpha_context.Kind.Sc_rollup_timeout_manager_kind;
-          _;
-        } ) ->
-      Some Eq
-  | Manager_operation {operation = Sc_rollup_timeout _; _}, _ -> None
-  | ( Manager_operation {operation = Sc_rollup_execute_outbox_message _; _},
-      Manager_operation_result
-        {
-          operation_result = Applied (Sc_rollup_execute_outbox_message_result _);
-          _;
-        } ) ->
-      Some Eq
-  | ( Manager_operation {operation = Sc_rollup_execute_outbox_message _; _},
-      Manager_operation_result
-        {
-          operation_result =
-            Backtracked (Sc_rollup_execute_outbox_message_result _, _);
-          _;
-        } ) ->
-      Some Eq
-  | ( Manager_operation {operation = Sc_rollup_execute_outbox_message _; _},
-      Manager_operation_result
-        {
-          operation_result =
-            Failed
-              ( Alpha_context.Kind.Sc_rollup_execute_outbox_message_manager_kind,
-                _ );
-          _;
-        } ) ->
-      Some Eq
-  | ( Manager_operation {operation = Sc_rollup_execute_outbox_message _; _},
-      Manager_operation_result
-        {
-          operation_result =
-            Skipped
-              Alpha_context.Kind.Sc_rollup_execute_outbox_message_manager_kind;
-          _;
-        } ) ->
-      Some Eq
-  | Manager_operation {operation = Sc_rollup_execute_outbox_message _; _}, _ ->
-      None
-  | ( Manager_operation {operation = Zk_rollup_origination _; _},
-      Manager_operation_result
-        {operation_result = Applied (Zk_rollup_origination_result _); _} ) ->
-      Some Eq
-  | ( Manager_operation {operation = Zk_rollup_origination _; _},
-      Manager_operation_result
-        {operation_result = Backtracked (Zk_rollup_origination_result _, _); _}
-    ) ->
-      Some Eq
-  | ( Manager_operation {operation = Zk_rollup_origination _; _},
-      Manager_operation_result
-        {
-          operation_result =
-            Failed (Alpha_context.Kind.Zk_rollup_origination_manager_kind, _);
-          _;
-        } ) ->
-      Some Eq
-  | ( Manager_operation {operation = Zk_rollup_origination _; _},
-      Manager_operation_result
-        {
-          operation_result =
-            Skipped Alpha_context.Kind.Zk_rollup_origination_manager_kind;
-          _;
-        } ) ->
-      Some Eq
-  | Manager_operation {operation = Zk_rollup_origination _; _}, _ -> None
-  | ( Manager_operation {operation = Zk_rollup_publish _; _},
-      Manager_operation_result
-        {operation_result = Applied (Zk_rollup_publish_result _); _} ) ->
-      Some Eq
-  | ( Manager_operation {operation = Zk_rollup_publish _; _},
-      Manager_operation_result
-        {operation_result = Backtracked (Zk_rollup_publish_result _, _); _} ) ->
-      Some Eq
-  | ( Manager_operation {operation = Zk_rollup_publish _; _},
-      Manager_operation_result
-        {
-          operation_result =
-            Failed (Alpha_context.Kind.Zk_rollup_publish_manager_kind, _);
-          _;
-        } ) ->
-      Some Eq
-  | ( Manager_operation {operation = Zk_rollup_publish _; _},
-      Manager_operation_result
-        {
-          operation_result =
-            Skipped Alpha_context.Kind.Zk_rollup_publish_manager_kind;
-          _;
-        } ) ->
-      Some Eq
-  | Manager_operation {operation = Zk_rollup_publish _; _}, _ -> None
-  | ( Manager_operation {operation = Zk_rollup_update _; _},
-      Manager_operation_result
-        {operation_result = Applied (Zk_rollup_update_result _); _} ) ->
-      Some Eq
-  | ( Manager_operation {operation = Zk_rollup_update _; _},
-      Manager_operation_result
-        {operation_result = Backtracked (Zk_rollup_update_result _, _); _} ) ->
-      Some Eq
-  | ( Manager_operation {operation = Zk_rollup_update _; _},
-      Manager_operation_result
-        {
-          operation_result =
-            Failed (Alpha_context.Kind.Zk_rollup_update_manager_kind, _);
-          _;
-        } ) ->
-      Some Eq
-  | ( Manager_operation {operation = Zk_rollup_update _; _},
-      Manager_operation_result
-        {
-          operation_result =
-            Skipped Alpha_context.Kind.Zk_rollup_update_manager_kind;
-          _;
-        } ) ->
-      Some Eq
-  | Manager_operation {operation = Zk_rollup_update _; _}, _ -> None
+      if same_batch_kind batch batch_res then Some Eq else None
+  | Manager_batch _, _ -> None
+(* | ( Manager_batch {operation = Reveal _; _},
+ *     Manager_batch_result {operation_result = Applied (Reveal_result _); _} )
+ *   ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Reveal _; _},
+ *     Manager_operation_result
+ *       {operation_result = Backtracked (Reveal_result _, _); _} ) ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Reveal _; _},
+ *     Manager_operation_result
+ *       {
+ *         operation_result = Failed (Alpha_context.Kind.Reveal_manager_kind, _);
+ *         _;
+ *       } ) ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Reveal _; _},
+ *     Manager_operation_result
+ *       {operation_result = Skipped Alpha_context.Kind.Reveal_manager_kind; _} )
+ *   ->
+ *     Some Eq
+ * | Manager_operation {operation = Reveal _; _}, _ -> None
+ * | ( Manager_operation {operation = Transaction _; _},
+ *     Manager_operation_result
+ *       {operation_result = Applied (Transaction_result _); _} ) ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Transaction _; _},
+ *     Manager_operation_result
+ *       {operation_result = Backtracked (Transaction_result _, _); _} ) ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Transaction _; _},
+ *     Manager_operation_result
+ *       {
+ *         operation_result =
+ *           Failed (Alpha_context.Kind.Transaction_manager_kind, _);
+ *         _;
+ *       } ) ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Transaction _; _},
+ *     Manager_operation_result
+ *       {
+ *         operation_result = Skipped Alpha_context.Kind.Transaction_manager_kind;
+ *         _;
+ *       } ) ->
+ *     Some Eq
+ * | Manager_operation {operation = Transaction _; _}, _ -> None
+ * | ( Manager_operation {operation = Origination _; _},
+ *     Manager_operation_result
+ *       {operation_result = Applied (Origination_result _); _} ) ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Origination _; _},
+ *     Manager_operation_result
+ *       {operation_result = Backtracked (Origination_result _, _); _} ) ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Origination _; _},
+ *     Manager_operation_result
+ *       {
+ *         operation_result =
+ *           Failed (Alpha_context.Kind.Origination_manager_kind, _);
+ *         _;
+ *       } ) ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Origination _; _},
+ *     Manager_operation_result
+ *       {
+ *         operation_result = Skipped Alpha_context.Kind.Origination_manager_kind;
+ *         _;
+ *       } ) ->
+ *     Some Eq
+ * | Manager_operation {operation = Origination _; _}, _ -> None
+ * | ( Manager_operation {operation = Delegation _; _},
+ *     Manager_operation_result
+ *       {operation_result = Applied (Delegation_result _); _} ) ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Delegation _; _},
+ *     Manager_operation_result
+ *       {operation_result = Backtracked (Delegation_result _, _); _} ) ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Delegation _; _},
+ *     Manager_operation_result
+ *       {
+ *         operation_result =
+ *           Failed (Alpha_context.Kind.Delegation_manager_kind, _);
+ *         _;
+ *       } ) ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Delegation _; _},
+ *     Manager_operation_result
+ *       {
+ *         operation_result = Skipped Alpha_context.Kind.Delegation_manager_kind;
+ *         _;
+ *       } ) ->
+ *     Some Eq
+ * | Manager_operation {operation = Delegation _; _}, _ -> None
+ * | ( Manager_operation {operation = Update_consensus_key _; _},
+ *     Manager_operation_result
+ *       {operation_result = Applied (Update_consensus_key_result _); _} ) ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Update_consensus_key _; _},
+ *     Manager_operation_result
+ *       {operation_result = Backtracked (Update_consensus_key_result _, _); _} )
+ *   ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Update_consensus_key _; _},
+ *     Manager_operation_result
+ *       {
+ *         operation_result =
+ *           Failed (Alpha_context.Kind.Update_consensus_key_manager_kind, _);
+ *         _;
+ *       } ) ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Update_consensus_key _; _},
+ *     Manager_operation_result
+ *       {
+ *         operation_result =
+ *           Skipped Alpha_context.Kind.Update_consensus_key_manager_kind;
+ *         _;
+ *       } ) ->
+ *     Some Eq
+ * | Manager_operation {operation = Update_consensus_key _; _}, _ -> None
+ * | ( Manager_operation {operation = Register_global_constant _; _},
+ *     Manager_operation_result
+ *       {operation_result = Applied (Register_global_constant_result _); _} ) ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Register_global_constant _; _},
+ *     Manager_operation_result
+ *       {
+ *         operation_result = Backtracked (Register_global_constant_result _, _);
+ *         _;
+ *       } ) ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Register_global_constant _; _},
+ *     Manager_operation_result
+ *       {
+ *         operation_result =
+ *           Failed (Alpha_context.Kind.Register_global_constant_manager_kind, _);
+ *         _;
+ *       } ) ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Register_global_constant _; _},
+ *     Manager_operation_result
+ *       {
+ *         operation_result =
+ *           Skipped Alpha_context.Kind.Register_global_constant_manager_kind;
+ *         _;
+ *       } ) ->
+ *     Some Eq
+ * | Manager_operation {operation = Register_global_constant _; _}, _ -> None
+ * | ( Manager_operation {operation = Set_deposits_limit _; _},
+ *     Manager_operation_result
+ *       {operation_result = Applied (Set_deposits_limit_result _); _} ) ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Set_deposits_limit _; _},
+ *     Manager_operation_result
+ *       {operation_result = Backtracked (Set_deposits_limit_result _, _); _} )
+ *   ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Set_deposits_limit _; _},
+ *     Manager_operation_result
+ *       {
+ *         operation_result =
+ *           Failed (Alpha_context.Kind.Set_deposits_limit_manager_kind, _);
+ *         _;
+ *       } ) ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Set_deposits_limit _; _},
+ *     Manager_operation_result
+ *       {
+ *         operation_result =
+ *           Skipped Alpha_context.Kind.Set_deposits_limit_manager_kind;
+ *         _;
+ *       } ) ->
+ *     Some Eq
+ * | Manager_operation {operation = Set_deposits_limit _; _}, _ -> None
+ * | ( Manager_operation {operation = Increase_paid_storage _; _},
+ *     Manager_operation_result
+ *       {operation_result = Applied (Increase_paid_storage_result _); _} ) ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Increase_paid_storage _; _},
+ *     Manager_operation_result
+ *       {operation_result = Backtracked (Increase_paid_storage_result _, _); _}
+ *   ) ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Increase_paid_storage _; _},
+ *     Manager_operation_result
+ *       {
+ *         operation_result =
+ *           Failed (Alpha_context.Kind.Increase_paid_storage_manager_kind, _);
+ *         _;
+ *       } ) ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Increase_paid_storage _; _},
+ *     Manager_operation_result
+ *       {
+ *         operation_result =
+ *           Skipped Alpha_context.Kind.Increase_paid_storage_manager_kind;
+ *         _;
+ *       } ) ->
+ *     Some Eq
+ * | Manager_operation {operation = Increase_paid_storage _; _}, _ -> None
+ * | ( Manager_operation {operation = Sc_rollup_recover_bond _; _},
+ *     Manager_operation_result
+ *       {operation_result = Applied (Sc_rollup_recover_bond_result _); _} ) ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Sc_rollup_recover_bond _; _},
+ *     Manager_operation_result
+ *       {operation_result = Backtracked (Sc_rollup_recover_bond_result _, _); _}
+ *   ) ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Sc_rollup_recover_bond _; _},
+ *     Manager_operation_result
+ *       {
+ *         operation_result =
+ *           Failed (Alpha_context.Kind.Sc_rollup_recover_bond_manager_kind, _);
+ *         _;
+ *       } ) ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Sc_rollup_recover_bond _; _},
+ *     Manager_operation_result
+ *       {
+ *         operation_result =
+ *           Skipped Alpha_context.Kind.Sc_rollup_recover_bond_manager_kind;
+ *         _;
+ *       } ) ->
+ *     Some Eq
+ * | Manager_operation {operation = Sc_rollup_recover_bond _; _}, _ -> None
+ * | ( Manager_operation {operation = Transfer_ticket _; _},
+ *     Manager_operation_result
+ *       {operation_result = Applied (Transfer_ticket_result _); _} ) ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Transfer_ticket _; _},
+ *     Manager_operation_result
+ *       {operation_result = Backtracked (Transfer_ticket_result _, _); _} ) ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Transfer_ticket _; _},
+ *     Manager_operation_result
+ *       {
+ *         operation_result =
+ *           Failed (Alpha_context.Kind.Transfer_ticket_manager_kind, _);
+ *         _;
+ *       } ) ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Transfer_ticket _; _},
+ *     Manager_operation_result
+ *       {
+ *         operation_result =
+ *           Skipped Alpha_context.Kind.Transfer_ticket_manager_kind;
+ *         _;
+ *       } ) ->
+ *     Some Eq
+ * | Manager_operation {operation = Transfer_ticket _; _}, _ -> None
+ * | ( Manager_operation {operation = Dal_publish_commitment _; _},
+ *     Manager_operation_result
+ *       {operation_result = Applied (Dal_publish_commitment_result _); _} ) ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Dal_publish_commitment _; _},
+ *     Manager_operation_result
+ *       {operation_result = Backtracked (Dal_publish_commitment_result _, _); _}
+ *   ) ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Dal_publish_commitment _; _},
+ *     Manager_operation_result
+ *       {
+ *         operation_result =
+ *           Failed (Alpha_context.Kind.Dal_publish_commitment_manager_kind, _);
+ *         _;
+ *       } ) ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Dal_publish_commitment _; _},
+ *     Manager_operation_result
+ *       {
+ *         operation_result =
+ *           Skipped Alpha_context.Kind.Dal_publish_commitment_manager_kind;
+ *         _;
+ *       } ) ->
+ *     Some Eq
+ * | Manager_operation {operation = Dal_publish_commitment _; _}, _ -> None
+ * | ( Manager_operation {operation = Sc_rollup_originate _; _},
+ *     Manager_operation_result
+ *       {operation_result = Applied (Sc_rollup_originate_result _); _} ) ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Sc_rollup_originate _; _},
+ *     Manager_operation_result
+ *       {operation_result = Backtracked (Sc_rollup_originate_result _, _); _} )
+ *   ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Sc_rollup_originate _; _},
+ *     Manager_operation_result
+ *       {
+ *         operation_result =
+ *           Failed (Alpha_context.Kind.Sc_rollup_originate_manager_kind, _);
+ *         _;
+ *       } ) ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Sc_rollup_originate _; _},
+ *     Manager_operation_result
+ *       {
+ *         operation_result =
+ *           Skipped Alpha_context.Kind.Sc_rollup_originate_manager_kind;
+ *         _;
+ *       } ) ->
+ *     Some Eq
+ * | Manager_operation {operation = Sc_rollup_originate _; _}, _ -> None
+ * | ( Manager_operation {operation = Sc_rollup_add_messages _; _},
+ *     Manager_operation_result
+ *       {operation_result = Applied (Sc_rollup_add_messages_result _); _} ) ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Sc_rollup_add_messages _; _},
+ *     Manager_operation_result
+ *       {operation_result = Backtracked (Sc_rollup_add_messages_result _, _); _}
+ *   ) ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Sc_rollup_add_messages _; _},
+ *     Manager_operation_result
+ *       {
+ *         operation_result =
+ *           Failed (Alpha_context.Kind.Sc_rollup_add_messages_manager_kind, _);
+ *         _;
+ *       } ) ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Sc_rollup_add_messages _; _},
+ *     Manager_operation_result
+ *       {
+ *         operation_result =
+ *           Skipped Alpha_context.Kind.Sc_rollup_add_messages_manager_kind;
+ *         _;
+ *       } ) ->
+ *     Some Eq
+ * | Manager_operation {operation = Sc_rollup_add_messages _; _}, _ -> None
+ * | ( Manager_operation {operation = Sc_rollup_cement _; _},
+ *     Manager_operation_result
+ *       {operation_result = Applied (Sc_rollup_cement_result _); _} ) ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Sc_rollup_cement _; _},
+ *     Manager_operation_result
+ *       {operation_result = Backtracked (Sc_rollup_cement_result _, _); _} ) ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Sc_rollup_cement _; _},
+ *     Manager_operation_result
+ *       {
+ *         operation_result =
+ *           Failed (Alpha_context.Kind.Sc_rollup_cement_manager_kind, _);
+ *         _;
+ *       } ) ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Sc_rollup_cement _; _},
+ *     Manager_operation_result
+ *       {
+ *         operation_result =
+ *           Skipped Alpha_context.Kind.Sc_rollup_cement_manager_kind;
+ *         _;
+ *       } ) ->
+ *     Some Eq
+ * | Manager_operation {operation = Sc_rollup_cement _; _}, _ -> None
+ * | ( Manager_operation {operation = Sc_rollup_publish _; _},
+ *     Manager_operation_result
+ *       {operation_result = Applied (Sc_rollup_publish_result _); _} ) ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Sc_rollup_publish _; _},
+ *     Manager_operation_result
+ *       {operation_result = Backtracked (Sc_rollup_publish_result _, _); _} ) ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Sc_rollup_publish _; _},
+ *     Manager_operation_result
+ *       {
+ *         operation_result =
+ *           Failed (Alpha_context.Kind.Sc_rollup_publish_manager_kind, _);
+ *         _;
+ *       } ) ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Sc_rollup_publish _; _},
+ *     Manager_operation_result
+ *       {
+ *         operation_result =
+ *           Skipped Alpha_context.Kind.Sc_rollup_publish_manager_kind;
+ *         _;
+ *       } ) ->
+ *     Some Eq
+ * | Manager_operation {operation = Sc_rollup_publish _; _}, _ -> None
+ * | ( Manager_operation {operation = Sc_rollup_refute _; _},
+ *     Manager_operation_result
+ *       {operation_result = Applied (Sc_rollup_refute_result _); _} ) ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Sc_rollup_refute _; _},
+ *     Manager_operation_result
+ *       {operation_result = Backtracked (Sc_rollup_refute_result _, _); _} ) ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Sc_rollup_refute _; _},
+ *     Manager_operation_result
+ *       {
+ *         operation_result =
+ *           Failed (Alpha_context.Kind.Sc_rollup_refute_manager_kind, _);
+ *         _;
+ *       } ) ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Sc_rollup_refute _; _},
+ *     Manager_operation_result
+ *       {
+ *         operation_result =
+ *           Skipped Alpha_context.Kind.Sc_rollup_refute_manager_kind;
+ *         _;
+ *       } ) ->
+ *     Some Eq
+ * | Manager_operation {operation = Sc_rollup_refute _; _}, _ -> None
+ * | ( Manager_operation {operation = Sc_rollup_timeout _; _},
+ *     Manager_operation_result
+ *       {operation_result = Applied (Sc_rollup_timeout_result _); _} ) ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Sc_rollup_timeout _; _},
+ *     Manager_operation_result
+ *       {operation_result = Backtracked (Sc_rollup_timeout_result _, _); _} ) ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Sc_rollup_timeout _; _},
+ *     Manager_operation_result
+ *       {
+ *         operation_result =
+ *           Failed (Alpha_context.Kind.Sc_rollup_timeout_manager_kind, _);
+ *         _;
+ *       } ) ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Sc_rollup_timeout _; _},
+ *     Manager_operation_result
+ *       {
+ *         operation_result =
+ *           Skipped Alpha_context.Kind.Sc_rollup_timeout_manager_kind;
+ *         _;
+ *       } ) ->
+ *     Some Eq
+ * | Manager_operation {operation = Sc_rollup_timeout _; _}, _ -> None
+ * | ( Manager_operation {operation = Sc_rollup_execute_outbox_message _; _},
+ *     Manager_operation_result
+ *       {
+ *         operation_result = Applied (Sc_rollup_execute_outbox_message_result _);
+ *         _;
+ *       } ) ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Sc_rollup_execute_outbox_message _; _},
+ *     Manager_operation_result
+ *       {
+ *         operation_result =
+ *           Backtracked (Sc_rollup_execute_outbox_message_result _, _);
+ *         _;
+ *       } ) ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Sc_rollup_execute_outbox_message _; _},
+ *     Manager_operation_result
+ *       {
+ *         operation_result =
+ *           Failed
+ *             ( Alpha_context.Kind.Sc_rollup_execute_outbox_message_manager_kind,
+ *               _ );
+ *         _;
+ *       } ) ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Sc_rollup_execute_outbox_message _; _},
+ *     Manager_operation_result
+ *       {
+ *         operation_result =
+ *           Skipped
+ *             Alpha_context.Kind.Sc_rollup_execute_outbox_message_manager_kind;
+ *         _;
+ *       } ) ->
+ *     Some Eq
+ * | Manager_operation {operation = Sc_rollup_execute_outbox_message _; _}, _ ->
+ *     None
+ * | ( Manager_operation {operation = Zk_rollup_origination _; _},
+ *     Manager_operation_result
+ *       {operation_result = Applied (Zk_rollup_origination_result _); _} ) ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Zk_rollup_origination _; _},
+ *     Manager_operation_result
+ *       {operation_result = Backtracked (Zk_rollup_origination_result _, _); _}
+ *   ) ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Zk_rollup_origination _; _},
+ *     Manager_operation_result
+ *       {
+ *         operation_result =
+ *           Failed (Alpha_context.Kind.Zk_rollup_origination_manager_kind, _);
+ *         _;
+ *       } ) ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Zk_rollup_origination _; _},
+ *     Manager_operation_result
+ *       {
+ *         operation_result =
+ *           Skipped Alpha_context.Kind.Zk_rollup_origination_manager_kind;
+ *         _;
+ *       } ) ->
+ *     Some Eq
+ * | Manager_operation {operation = Zk_rollup_origination _; _}, _ -> None
+ * | ( Manager_operation {operation = Zk_rollup_publish _; _},
+ *     Manager_operation_result
+ *       {operation_result = Applied (Zk_rollup_publish_result _); _} ) ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Zk_rollup_publish _; _},
+ *     Manager_operation_result
+ *       {operation_result = Backtracked (Zk_rollup_publish_result _, _); _} ) ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Zk_rollup_publish _; _},
+ *     Manager_operation_result
+ *       {
+ *         operation_result =
+ *           Failed (Alpha_context.Kind.Zk_rollup_publish_manager_kind, _);
+ *         _;
+ *       } ) ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Zk_rollup_publish _; _},
+ *     Manager_operation_result
+ *       {
+ *         operation_result =
+ *           Skipped Alpha_context.Kind.Zk_rollup_publish_manager_kind;
+ *         _;
+ *       } ) ->
+ *     Some Eq
+ * | Manager_operation {operation = Zk_rollup_publish _; _}, _ -> None
+ * | ( Manager_operation {operation = Zk_rollup_update _; _},
+ *     Manager_operation_result
+ *       {operation_result = Applied (Zk_rollup_update_result _); _} ) ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Zk_rollup_update _; _},
+ *     Manager_operation_result
+ *       {operation_result = Backtracked (Zk_rollup_update_result _, _); _} ) ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Zk_rollup_update _; _},
+ *     Manager_operation_result
+ *       {
+ *         operation_result =
+ *           Failed (Alpha_context.Kind.Zk_rollup_update_manager_kind, _);
+ *         _;
+ *       } ) ->
+ *     Some Eq
+ * | ( Manager_operation {operation = Zk_rollup_update _; _},
+ *     Manager_operation_result
+ *       {
+ *         operation_result =
+ *           Skipped Alpha_context.Kind.Zk_rollup_update_manager_kind;
+ *         _;
+ *       } ) ->
+ *     Some Eq
+ * | Manager_operation {operation = Zk_rollup_update _; _}, _ -> None *)
 
-let rec kind_equal_list :
-    type kind kind2.
-    kind contents_list -> kind2 contents_result_list -> (kind, kind2) eq option
-    =
- fun contents res ->
-  match (contents, res) with
-  | Single op, Single_result res -> (
-      match kind_equal op res with None -> None | Some Eq -> Some Eq)
-  | Cons (op, ops), Cons_result (res, ress) -> (
-      match kind_equal op res with
-      | None -> None
-      | Some Eq -> (
-          match kind_equal_list ops ress with
-          | None -> None
-          | Some Eq -> Some Eq))
-  | _ -> None
-
-let rec pack_contents_list :
-    type kind.
-    kind contents_list ->
-    kind contents_result_list ->
-    kind contents_and_result_list =
- fun contents res ->
-  match (contents, res) with
-  | Single op, Single_result res -> Single_and_result (op, res)
-  | Cons (op, ops), Cons_result (res, ress) ->
-      Cons_and_result (op, res, pack_contents_list ops ress)
-  | ( Single (Manager_operation _),
-      Cons_result (Manager_operation_result _, Single_result _) ) ->
-      .
-  | ( Cons (_, _),
-      Single_result (Manager_operation_result {operation_result = Failed _; _})
-    ) ->
-      .
-  | ( Cons (_, _),
-      Single_result (Manager_operation_result {operation_result = Skipped _; _})
-    ) ->
-      .
-  | ( Cons (_, _),
-      Single_result (Manager_operation_result {operation_result = Applied _; _})
-    ) ->
-      .
-  | ( Cons (_, _),
-      Single_result
-        (Manager_operation_result {operation_result = Backtracked _; _}) ) ->
-      .
-  | Single _, Cons_result _ -> .
-
-let rec unpack_contents_list :
-    type kind.
-    kind contents_and_result_list ->
-    kind contents_list * kind contents_result_list = function
-  | Single_and_result (op, res) -> (Single op, Single_result res)
-  | Cons_and_result (op, res, rest) ->
-      let ops, ress = unpack_contents_list rest in
-      (Cons (op, ops), Cons_result (res, ress))
-
-let rec to_list = function
-  | Contents_result_list (Single_result o) -> [Contents_result o]
-  | Contents_result_list (Cons_result (o, os)) ->
-      Contents_result o :: to_list (Contents_result_list os)
+(* let rec kind_equal_list :
+ *     type kind kind2.
+ *     kind contents_list -> kind2 contents_result_list -> (kind, kind2) eq option
+ *     =
+ *  fun contents res ->
+ *   match (contents, res) with
+ *   | Single op, Single_result res -> (
+ *       match kind_equal op res with None -> None | Some Eq -> Some Eq)
+ *   | Cons (op, ops), Cons_result (res, ress) -> (
+ *       match kind_equal op res with
+ *       | None -> None
+ *       | Some Eq -> (
+ *           match kind_equal_list ops ress with
+ *           | None -> None
+ *           | Some Eq -> Some Eq))
+ *   | _ -> None
+ * 
+ * let rec pack_contents_list :
+ *     type kind.
+ *     kind contents_list ->
+ *     kind contents_result_list ->
+ *     kind contents_and_result_list =
+ *  fun contents res ->
+ *   match (contents, res) with
+ *   | Single op, Single_result res -> Single_and_result (op, res)
+ *   | Cons (op, ops), Cons_result (res, ress) ->
+ *       Cons_and_result (op, res, pack_contents_list ops ress)
+ *   | ( Single (Manager_operation _),
+ *       Cons_result (Manager_operation_result _, Single_result _) ) ->
+ *       .
+ *   | ( Cons (_, _),
+ *       Single_result (Manager_operation_result {operation_result = Failed _; _})
+ *     ) ->
+ *       .
+ *   | ( Cons (_, _),
+ *       Single_result (Manager_operation_result {operation_result = Skipped _; _})
+ *     ) ->
+ *       .
+ *   | ( Cons (_, _),
+ *       Single_result (Manager_operation_result {operation_result = Applied _; _})
+ *     ) ->
+ *       .
+ *   | ( Cons (_, _),
+ *       Single_result
+ *         (Manager_operation_result {operation_result = Backtracked _; _}) ) ->
+ *       .
+ *   | Single _, Cons_result _ -> .
+ * 
+ * let rec unpack_contents_list :
+ *     type kind.
+ *     kind contents_and_result_list ->
+ *     kind contents_list * kind contents_result_list = function
+ *   | Single_and_result (op, res) -> (Single op, Single_result res)
+ *   | Cons_and_result (op, res, rest) ->
+ *       let ops, ress = unpack_contents_list rest in
+ *       (Cons (op, ops), Cons_result (res, ress))
+ * 
+ * let rec to_list = function
+ *   | Contents_result_list (Single_result o) -> [Contents_result o]
+ *   | Contents_result_list (Cons_result (o, os)) ->
+ *       Contents_result o :: to_list (Contents_result_list os) *)
 
 let operation_data_and_metadata_encoding =
   def "operation.alpha.operation_with_metadata"
@@ -2468,35 +2424,33 @@ let operation_data_and_metadata_encoding =
            (Tag 0)
            ~title:"Operation_with_metadata"
            (obj2
-              (req "contents" (dynamic_size contents_and_result_list_encoding))
+              (req "contents" (dynamic_size contents_and_result_encoding))
               (opt "signature" Signature.encoding))
            (function
              | Operation_data _, No_operation_metadata -> None
              | Operation_data op, Operation_metadata res -> (
-                 match kind_equal_list op.contents res.contents with
+                 match kind_equal op.contents res.contents with
                  | None ->
                      Pervasives.failwith
                        "cannot decode inconsistent combined operation result"
                  | Some Eq ->
                      Some
-                       ( Contents_and_result_list
-                           (pack_contents_list op.contents res.contents),
+                       ( Contents_and_result (op.contents, res.contents),
                          op.signature )))
-           (fun (Contents_and_result_list contents, signature) ->
-             let op_contents, res_contents = unpack_contents_list contents in
+           (fun (Contents_and_result (op_contents, res_contents), signature) ->
              ( Operation_data {contents = op_contents; signature},
                Operation_metadata {contents = res_contents} ));
          case
            (Tag 1)
            ~title:"Operation_without_metadata"
            (obj2
-              (req "contents" (dynamic_size Operation.contents_list_encoding))
+              (req "contents" (dynamic_size Operation.contents_encoding))
               (opt "signature" Signature.encoding))
            (function
              | Operation_data op, No_operation_metadata ->
-                 Some (Contents_list op.contents, op.signature)
+                 Some (Contents op.contents, op.signature)
              | Operation_data _, Operation_metadata _ -> None)
-           (fun (Contents_list contents, signature) ->
+           (fun (Contents contents, signature) ->
              (Operation_data {contents; signature}, No_operation_metadata));
        ]
 
