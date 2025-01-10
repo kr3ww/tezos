@@ -5016,23 +5016,10 @@ module History_rpcs = struct
              - Cond 1 : we publish at [slot_index]
 
              - Cond 2: the (published) [cell_level] is greater than
-             [starting_level]
-
-             - Cond 3: either the cell is published in the new protocol
-             ([>=first_level_new_proto]) or in the previous protocol, but
-             [attestation_lag] before the activation of the new one. In fact,
-             for the migration, we invalidate all publications in the previous
-             protocol that would be attested in the new one.
-
-             ADAL/FIXME: https://gitlab.com/tezos/tezos/-/issues/7554
-
-             The second part of Cond 3 needs to be adapted when the migration
-             test is from protocol R to Alpha. *)
-          cell_slot_index = slot_index
-          && cell_level > starting_level
-          && (cell_level >= first_level_new_proto
-             || cell_level < first_level_new_proto - lag)
+             [starting_level] *)
+          cell_slot_index = slot_index && cell_level > starting_level
         in
+
         let expected_kind =
           if not (published_or_attested cell_level) then
             if content_is_legacy then "unattested" else "unpublished"
