@@ -68,6 +68,13 @@ type recorded_consensus_operations = {
   preattestation : Kind.preattestation recorded_consensus;
 }
 
+type dal_config = {
+  (* the DAL node RPC context, if a DAL node endpoint was given *)
+  rpc_ctxt : Tezos_rpc.Context.generic;
+  (* the DAL node RPC context, if a DAL node endpoint was given *)
+  slot_index : int; (* the DAL slot index to track *)
+}
+
 type 'a state = {
   (* Validators rights for the last preserved levels *)
   validators_rights : public_key_hash Slot.Map.t Validators_cache.t;
@@ -94,8 +101,7 @@ type 'a state = {
   mutable ops_stream : ops_stream;
   (* operatons stream stopper. Used when a q new *)
   mutable ops_stream_stopper : unit -> unit;
-  (* the DAL node RPC context, if a DAL node endpoint was given *)
-  dal_node_rpc_ctxt : Tezos_rpc.Context.generic option;
+  dal : dal_config option;
 }
 
 let create_dal_node_rpc_ctxt endpoint =
@@ -108,13 +114,30 @@ let create_dal_node_rpc_ctxt endpoint =
   in
   new RPC_client_unix.http_ctxt rpc_config media_types
 
-let create_state ~preserved_levels ?dal_node_endpoint blocks_stream ops_stream
-    ops_stream_stopper =
+let create_state ~preserved_levels ?dal_node_endpoint ?dal_slot_index
+    blocks_stream ops_stream ops_stream_stopper =
+  let open Lwt_result_syntax in
   let clean_frequency = max 1 (preserved_levels / 10) in
   let validators_rights = Validators_cache.create (preserved_levels + 2) in
   (* We keep rights for [preserved_levels] in the past, and 2 levels in the
      future from [highest_level_encountered] *)
-  Lwt.return
+  let* dal =
+    match (dal_node_endpoint, dal_slot_index) with
+    | None, None -> return_none
+    | Some endpoint, Some slot_index ->
+        return_some {rpc_ctxt = create_dal_node_rpc_ctxt endpoint; slot_index}
+    | Some _, None ->
+        (* TODO-POC: proper error message *)
+        failwith
+          "If a DAL node endpoint is given, then a slot index needs to be \
+           provided as well"
+    | None, Some _ ->
+        (* TODO-POC: proper error message *)
+        failwith
+          "If a DAL slot index is given, then DAL node endpoint needs to be \
+           provided as well"
+  in
+  return
     {
       validators_rights;
       consensus_operations_table = HLevel.create preserved_levels;
@@ -126,7 +149,7 @@ let create_state ~preserved_levels ?dal_node_endpoint blocks_stream ops_stream
       blocks_stream;
       ops_stream;
       ops_stream_stopper;
-      dal_node_rpc_ctxt = Option.map create_dal_node_rpc_ctxt dal_node_endpoint;
+      dal;
     }
 
 (* We choose a previous offset (5 blocks from head) to ensure that the
@@ -566,14 +589,15 @@ let start_ops_monitor cctxt =
     ()
 
 let create (cctxt : #Protocol_client_context.full) ?canceler ?dal_node_endpoint
-    ?dal_slot_index:_ ~preserved_levels valid_blocks_stream =
+    ?dal_slot_index ~preserved_levels valid_blocks_stream =
   let open Lwt_result_syntax in
   let*! () = B_Events.(emit daemon_setup) name in
   let* ops_stream, ops_stream_stopper = start_ops_monitor cctxt in
-  let*! state =
+  let* state =
     create_state
       ~preserved_levels
       ?dal_node_endpoint
+      ?dal_slot_index
       valid_blocks_stream
       ops_stream
       ops_stream_stopper
