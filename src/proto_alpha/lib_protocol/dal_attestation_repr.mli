@@ -43,6 +43,8 @@
 
 type t = private Bitset.t
 
+val of_bitset : Bitset.t -> t
+
 (** The size of the encoding is not bounded. However, the size of a DAL
     attestation bitset is checked during validation of an attestation; and there
     is a bound on the size of a generic operation. *)

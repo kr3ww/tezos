@@ -324,7 +324,7 @@ end
 
 type slot_id = Slot_id.t
 
-type slot_set = {slots : bool list; published_level : int32}
+type slot_set = {slots : Bitset.t; published_level : int32}
 
 type attestable_slots = Attestable_slots of slot_set | Not_in_committee
 
@@ -367,7 +367,7 @@ let attestable_slots_encoding : attestable_slots Data_encoding.t =
         (Tag 0)
         (obj3
            (req "kind" (constant "attestable_slots_set"))
-           (req "attestable_slots_set" Data_encoding.(list bool))
+           (req "attestable_slots_set" Bitset.encoding)
            (req "published_level" int32))
         (function
           | Attestable_slots {slots; published_level} ->

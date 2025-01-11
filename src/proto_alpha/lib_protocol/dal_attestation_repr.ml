@@ -43,6 +43,8 @@
 (* A set of (attested) slot indexes. *)
 type t = Bitset.t
 
+let of_bitset t = t
+
 let encoding = Bitset.encoding
 
 let empty = Bitset.empty

@@ -469,7 +469,7 @@ let only_if_dal_feature_enabled =
       | Some ctxt -> f ctxt
     else return default_value
 
-let process_dal_rpc_result state delegate level round =
+let process_dal_rpc_result delegate level round =
   let open Lwt_result_syntax in
   function
   | `RPC_timeout ->
@@ -488,28 +488,15 @@ let process_dal_rpc_result state delegate level round =
           let*! () = Events.(emit not_in_dal_committee (delegate, level)) in
           return_none
       | Attestable_slots {slots; published_level} ->
-          let number_of_slots =
-            state.global_state.constants.parametric.dal.number_of_slots
-          in
-          let dal_attestation =
-            List.fold_left_i
-              (fun i acc flag ->
-                match Dal.Slot_index.of_int_opt ~number_of_slots i with
-                | Some index when flag -> Dal.Attestation.commit acc index
-                | None | Some _ -> acc)
-              Dal.Attestation.empty
-              slots
-          in
+          let attestation = Dal.Attestation.of_bitset slots in
           let*! () =
-            let bitset_int =
-              Environment.Bitset.to_z (dal_attestation :> Environment.Bitset.t)
-            in
+            let bitset_int = Tezos_base.Bitset.to_z slots in
             Events.(
               emit
                 attach_dal_attestation
                 (delegate, bitset_int, published_level, level, round))
           in
-          return_some {attestation = dal_attestation})
+          return_some {attestation})
 
 let may_get_dal_content state consensus_vote =
   let open Lwt_result_syntax in
@@ -543,7 +530,7 @@ let may_get_dal_content state consensus_vote =
              Lwt.return (`RPC_result tz_res));
           ]
       in
-      process_dal_rpc_result state pkh level round res
+      process_dal_rpc_result pkh level round res
 
 let is_authorized (global_state : global_state) highwatermarks consensus_vote =
   let {delegate = consensus_key, _; vote_consensus_content; _} =

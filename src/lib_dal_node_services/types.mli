@@ -209,14 +209,11 @@ module Score : sig
   include ENCODABLE with type t := t
 end
 
-(* TODO: https://gitlab.com/tezos/tezos/-/issues/4562
-   Use a bitset instead, when available in the standard library. *)
-
 (** A set of slots, represented by a list of booleans (false for not in the
-      set). It is used for instance to record which slots are deemed available
-      by an attester. The level at which the slots have been published is also
-      given. *)
-type slot_set = {slots : bool list; published_level : int32}
+    set). It is used for instance to record which slots are deemed available by
+    an attester. The level at which the slots have been published is also
+    given. *)
+type slot_set = {slots : Bitset.t; published_level : int32}
 
 (** The set of attestable slots of an attester (which may not necessarily be
       in the committee for a given level). *)

@@ -441,9 +441,15 @@ module Profile_handlers = struct
         let* number_of_stored_shards_per_slot =
           List.map_es are_shards_stored all_slot_indexes
         in
-        let flags =
-          List.map
-            (fun (_slot_index, stored) -> stored = expected_number_of_shards)
+        let slots =
+          List.fold_left
+            (fun bitset (slot_index, stored) ->
+              if stored = expected_number_of_shards then
+                match Tezos_base.Bitset.add bitset slot_index with
+                | Ok bitset -> bitset
+                | Error _ -> bitset
+              else bitset)
+            Tezos_base.Bitset.empty
             number_of_stored_shards_per_slot
         in
         Lwt.dont_wait
@@ -455,7 +461,7 @@ module Profile_handlers = struct
               expected_number_of_shards
               number_of_stored_shards_per_slot)
           (fun _exn -> ()) ;
-        return (Types.Attestable_slots {slots = flags; published_level})
+        return (Types.Attestable_slots {slots; published_level})
     in
     call_handler1 (fun () ->
         let open Lwt_result_syntax in

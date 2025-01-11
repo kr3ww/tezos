@@ -2805,6 +2805,8 @@ module Dal : sig
 
     module Shard_map : Map.S with type key = shard_index
 
+    val of_bitset : Bitset.t -> t
+
     val encoding : t Data_encoding.t
 
     val empty : t
