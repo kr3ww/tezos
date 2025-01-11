@@ -55,6 +55,7 @@ module Accuser : sig
     preserved_levels:int ->
     keep_alive:bool ->
     ?dal_node_endpoint:Uri.t ->
+    ?dal_slot_index:int ->
     unit ->
     unit tzresult Lwt.t
 end

@@ -27,6 +27,7 @@ val create :
   #Protocol_client_context.full ->
   ?canceler:Lwt_canceler.t ->
   ?dal_node_endpoint:Uri.t ->
+  ?dal_slot_index:int ->
   preserved_levels:int ->
   Client_baking_blocks.block_info tzresult Lwt_stream.t ->
   unit tzresult Lwt.t

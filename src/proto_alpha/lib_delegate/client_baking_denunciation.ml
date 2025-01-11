@@ -566,7 +566,7 @@ let start_ops_monitor cctxt =
     ()
 
 let create (cctxt : #Protocol_client_context.full) ?canceler ?dal_node_endpoint
-    ~preserved_levels valid_blocks_stream =
+    ?dal_slot_index:_ ~preserved_levels valid_blocks_stream =
   let open Lwt_result_syntax in
   let*! () = B_Events.(emit daemon_setup) name in
   let* ops_stream, ops_stream_stopper = start_ops_monitor cctxt in
