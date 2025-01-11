@@ -63,6 +63,7 @@ let get_by_hash ctxt key (Big_map {id; diff; value_type; _}) =
             parse_data
               ctxt
               ~elab_conf:Script_ir_translator_config.(make ~legacy:true ())
+              ~carbonate_stack_serialization:true
               ~allow_forged_tickets:true
               ~allow_forged_lazy_storage_id:true
               value_type

@@ -77,6 +77,7 @@ let make_transaction ctxt ~parameters_ty ~unparsed_parameters ~destination
     Script_ir_translator.parse_data
       ctxt
       ~elab_conf:Script_ir_translator_config.(make ~legacy:true ())
+      ~carbonate_stack_serialization:true
       ~allow_forged_tickets:true
       ~allow_forged_lazy_storage_id:false
       parameters_ty

@@ -441,6 +441,7 @@ let register () =
               parse_data
                 ctxt
                 ~elab_conf:legacy
+                ~carbonate_stack_serialization:true
                 ~allow_forged_tickets:true
                 ~allow_forged_lazy_storage_id:true
                 value_type
@@ -469,6 +470,7 @@ let register () =
               let* value, ctxt =
                 parse_data
                   ctxt
+                  ~carbonate_stack_serialization:true
                   ~elab_conf:legacy
                   ~allow_forged_tickets:true
                   ~allow_forged_lazy_storage_id:true

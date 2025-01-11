@@ -1108,6 +1108,7 @@ let apply_manager_operation :
                 Script_ir_translator.parse_data
                   ~elab_conf
                   ctxt
+                  ~carbonate_stack_serialization:true
                   ~allow_forged_tickets:false
                   ~allow_forged_lazy_storage_id:false
                   Script_typed_ir.pair_int_int_unit_t
@@ -1169,6 +1170,7 @@ let apply_manager_operation :
             let* typed_arg, ctxt =
               Script_ir_translator.parse_data
                 ctxt
+                ~carbonate_stack_serialization:true
                 ~elab_conf:Script_ir_translator_config.(make ~legacy:false ())
                 ~allow_forged_tickets:true
                 ~allow_forged_lazy_storage_id:false
