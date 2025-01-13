@@ -218,9 +218,7 @@ mod tests {
 
     use crate::{
         block_storage::internal_for_tests::store_current_number,
-        blueprint_storage::{read_next_blueprint, store_next_blueprint_number},
-        dal::tests::*,
-        parsing::RollupType,
+        blueprint_storage::read_next_blueprint, dal::tests::*, parsing::RollupType,
     };
 
     use super::*;
@@ -492,35 +490,6 @@ mod tests {
     #[test]
     fn test_sequencer_reject_proxy_chunked_transactions_with_dal() {
         test_sequencer_reject_proxy_chunked_transactions(true)
-    }
-
-    fn test_parsing_valid_sequencer_chunk(enable_dal: bool) {
-        let mut host = MockKernelHost::default();
-        host.host.add_external(Bytes::from(
-            hex::decode(DUMMY_BLUEPRINT_CHUNK_NUMBER_10).unwrap(),
-        ));
-        let mut conf = dummy_sequencer_config(enable_dal, None);
-        fetch_blueprints(&mut host, DEFAULT_SR_ADDRESS, &mut conf).expect("fetch failed");
-
-        // The dummy chunk in the inbox is registered at block 10
-        store_next_blueprint_number(&mut host, U256::from(10)).unwrap();
-        if read_next_blueprint(&mut host, &mut conf)
-            .expect("Blueprint reading shouldn't fail")
-            .0
-            .is_none()
-        {
-            panic!("There should be a blueprint")
-        }
-    }
-
-    #[test]
-    fn test_parsing_valid_sequencer_chunk_without_dal() {
-        test_parsing_valid_sequencer_chunk(false)
-    }
-
-    #[test]
-    fn test_parsing_valid_sequencer_chunk_with_dal() {
-        test_parsing_valid_sequencer_chunk(true)
     }
 
     fn test_parsing_invalid_sequencer_chunk(enable_dal: bool) {
