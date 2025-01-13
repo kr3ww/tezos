@@ -79,6 +79,10 @@ module Code : sig
   val code : hash -> path
 end
 
+module Blueprint : sig
+  val next_blueprint_number : path
+end
+
 (** Paths related to blocks. *)
 module Block : sig
   (** Block number is either the current head or a specific height. *)

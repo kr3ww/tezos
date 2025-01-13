@@ -103,6 +103,9 @@ let block_number read n =
 let current_block_number read =
   block_number read Durable_storage_path.Block.Current
 
+let next_blueprint_number read =
+  read Durable_storage_path.Blueprint.next_blueprint_number
+
 let un_qty (Qty z) = z
 
 let mock_block_hash = Block_hash (Hex (String.make 64 'a'))

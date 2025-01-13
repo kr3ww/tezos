@@ -135,6 +135,10 @@ module Code = struct
   let code code_hash = code_storage code_hash ^ code
 end
 
+module Blueprint = struct
+  let next_blueprint_number = EVM.make "/blueprints/next"
+end
+
 module Block = struct
   type number = Current | Nth of Z.t
 

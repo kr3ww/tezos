@@ -31,8 +31,8 @@ type state = {
   catchup_cooldown : int;
   keep_alive : bool;
   order_enabled : bool;
-  mutable latest_level_confirmed : Z.t;
-      (** The current head of the EVM chain as seen by the rollup node *)
+  mutable next_blueprint_number_confirmed : Z.t;
+      (** The number of the next blueprint expected by the rollup node *)
   mutable latest_level_seen : Z.t;
       (** The level of the latest blueprint the sequencer tried to inject back
           to layer 1 *)
@@ -67,7 +67,8 @@ module Worker = struct
 
   let latest_level_seen worker = (state worker).latest_level_seen
 
-  let latest_level_confirmed worker = (state worker).latest_level_confirmed
+  let next_blueprint_number_confirmed worker =
+    (state worker).next_blueprint_number_confirmed
 
   let witness_level worker level =
     (* [witness_level] is called in [publish], which is used both when
@@ -76,8 +77,8 @@ module Worker = struct
     if Z.Compare.(latest_level_seen worker < level) then
       (state worker).latest_level_seen <- level
 
-  let set_latest_level_confirmed worker level =
-    (state worker).latest_level_confirmed <- level
+  let set_next_blueprint_number_confirmed worker level =
+    (state worker).next_blueprint_number_confirmed <- level
 
   let max_blueprints_lag worker = (state worker).max_blueprints_lag
 
@@ -89,7 +90,9 @@ module Worker = struct
 
   let rollup_is_lagging_behind worker =
     let missing_levels =
-      Z.sub (latest_level_seen worker) (latest_level_confirmed worker)
+      Z.sub
+        (Z.succ (latest_level_seen worker))
+        (next_blueprint_number_confirmed worker)
     in
     if Z.Compare.(missing_levels > max_level_ahead worker) then Needs_lock
     else if Z.(Compare.(missing_levels > max_blueprints_lag worker)) then
@@ -171,12 +174,14 @@ module Worker = struct
 
   let catch_up worker =
     let open Lwt_result_syntax in
-    let lower_bound = Z.succ (latest_level_confirmed worker) in
+    let lower_bound = next_blueprint_number_confirmed worker in
     (* We limit the maximum number of blueprints we send at once *)
     let upper_bound =
       Z.(
         min
-          (add (latest_level_confirmed worker) (max_blueprints_catchup worker))
+          (add
+             (next_blueprint_number_confirmed worker)
+             (pred (max_blueprints_catchup worker)))
           (latest_level_seen worker))
     in
 
@@ -216,22 +221,22 @@ module Worker = struct
     set_cooldown worker (catchup_cooldown worker) ;
     return_unit
 
-  let retrieve_and_set_latest_level_confirmed self rollup_block_lvl =
+  let retrieve_and_set_next_blueprint_number_confirmed self rollup_block_lvl =
     let open Lwt_result_syntax in
     let open Rollup_services in
-    let* finalized_current_number =
+    let* number =
       call_service
         ~keep_alive:(keep_alive self)
         ~base:(rollup_node_endpoint self)
         durable_state_value
         ((), Block_id.Level rollup_block_lvl)
-        {key = Durable_storage_path.Block.current_number}
+        {key = Durable_storage_path.Blueprint.next_blueprint_number}
         ()
     in
-    match finalized_current_number with
+    match number with
     | Some bytes ->
-        let (Qty evm_block_number) = Ethereum_types.decode_number_le bytes in
-        set_latest_level_confirmed self evm_block_number ;
+        let (Qty number) = Ethereum_types.decode_number_le bytes in
+        set_next_blueprint_number_confirmed self number ;
         return_unit
     | None -> return_unit
 end
@@ -276,10 +281,10 @@ module Handlers = struct
     return
       {
         blueprints_range;
-        latest_level_confirmed =
+        next_blueprint_number_confirmed =
           (* Will be set at the correct value once the next L2 block is
              received from the rollup node *)
-          Z.zero;
+          Z.of_int 1;
         latest_level_seen;
         cooldown = 0;
         rollup_node_endpoint;
@@ -307,7 +312,9 @@ module Handlers = struct
     | New_rollup_node_block rollup_block_lvl -> (
         protect @@ fun () ->
         let* () =
-          Worker.retrieve_and_set_latest_level_confirmed self rollup_block_lvl
+          Worker.retrieve_and_set_next_blueprint_number_confirmed
+            self
+            rollup_block_lvl
         in
         match Worker.rollup_is_lagging_behind self with
         | (Needs_republish | Needs_lock) when not (Worker.on_cooldown self) ->
