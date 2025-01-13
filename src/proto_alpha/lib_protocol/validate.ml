@@ -620,9 +620,7 @@ module Consensus = struct
         ~error:(trace_of_error Consensus_operation_not_allowed)
         vi.consensus_info
     in
-    let (Single (Preattestation consensus_content)) =
-      operation.protocol_data.contents
-    in
+    let (Preattestation consensus_content) = operation.protocol_data.contents in
     let* consensus_key, voting_power =
       match vi.mode with
       | Application block_info | Partial_validation block_info ->
@@ -657,9 +655,7 @@ module Consensus = struct
 
   let check_preattestation_conflict vs oph (op : Kind.preattestation operation)
       =
-    let (Single (Preattestation {slot; level; round; _})) =
-      op.protocol_data.contents
-    in
+    let (Preattestation {slot; level; round; _}) = op.protocol_data.contents in
     match
       Consensus_conflict_map.find_opt
         (slot, level, round)
@@ -677,9 +673,7 @@ module Consensus = struct
             Conflicting_consensus_operation {kind = Preattestation; conflict})
 
   let add_preattestation vs oph (op : Kind.preattestation operation) =
-    let (Single (Preattestation {slot; level; round; _})) =
-      op.protocol_data.contents
-    in
+    let (Preattestation {slot; level; round; _}) = op.protocol_data.contents in
     let preattestations_seen =
       Consensus_conflict_map.add
         (slot, level, round)
@@ -711,7 +705,7 @@ module Consensus = struct
   let remove_preattestation vs (operation : Kind.preattestation operation) =
     (* As we are in mempool mode, we do not update
        [locked_round_evidence]. *)
-    let (Single (Preattestation {slot; level; round; _})) =
+    let (Preattestation {slot; level; round; _}) =
       operation.protocol_data.contents
     in
     let preattestations_seen =
@@ -757,7 +751,7 @@ module Consensus = struct
         ~error:(trace_of_error Consensus_operation_not_allowed)
         vi.consensus_info
     in
-    let (Single (Attestation {consensus_content; dal_content})) =
+    let (Attestation {consensus_content; dal_content}) =
       operation.protocol_data.contents
     in
     let* consensus_key, voting_power =
@@ -796,9 +790,8 @@ module Consensus = struct
 
   let check_attestation_conflict vs oph (operation : Kind.attestation operation)
       =
-    let (Single
-          (Attestation
-            {consensus_content = {slot; level; round; _}; dal_content = _})) =
+    let (Attestation
+          {consensus_content = {slot; level; round; _}; dal_content = _}) =
       operation.protocol_data.contents
     in
     match
@@ -818,9 +811,8 @@ module Consensus = struct
             Conflicting_consensus_operation {kind = Attestation; conflict})
 
   let add_attestation vs oph (op : Kind.attestation operation) =
-    let (Single
-          (Attestation
-            {consensus_content = {slot; level; round; _}; dal_content = _})) =
+    let (Attestation
+          {consensus_content = {slot; level; round; _}; dal_content = _}) =
       op.protocol_data.contents
     in
     let attestations_seen =
@@ -844,9 +836,8 @@ module Consensus = struct
   let remove_attestation vs (operation : Kind.attestation operation) =
     (* We do not remove the attestation power because it is not
        relevant for the mempool mode. *)
-    let (Single
-          (Attestation
-            {consensus_content = {slot; level; round; _}; dal_content = _})) =
+    let (Attestation
+          {consensus_content = {slot; level; round; _}; dal_content = _}) =
       operation.protocol_data.contents
     in
     let attestations_seen =
@@ -884,9 +875,7 @@ module Consensus = struct
   let validate_preattestation ~check_signature info operation_state block_state
       oph (operation : Kind.preattestation operation) =
     let open Lwt_result_syntax in
-    let (Single (Preattestation consensus_content)) =
-      operation.protocol_data.contents
-    in
+    let (Preattestation consensus_content) = operation.protocol_data.contents in
     let* voting_power = check_preattestation info ~check_signature operation in
     let*? () =
       check_construction_preattestation_round_consistency
@@ -1064,7 +1053,7 @@ module Voting = struct
   let check_proposals vi ~check_signature (operation : Kind.proposals operation)
       =
     let open Lwt_result_syntax in
-    let (Single (Proposals {source; period; proposals})) =
+    let (Proposals {source; period; proposals}) =
       operation.protocol_data.contents
     in
     let* current_period = Voting_period.get_current vi.ctxt in
@@ -1101,7 +1090,7 @@ module Voting = struct
       ordinary manager). *)
   let check_proposals_conflict vs oph (operation : Kind.proposals operation) =
     let open Result_syntax in
-    let (Single (Proposals {source; _})) = operation.protocol_data.contents in
+    let (Proposals {source; _}) = operation.protocol_data.contents in
     match
       Signature.Public_key_hash.Map.find_opt
         source
@@ -1117,7 +1106,7 @@ module Voting = struct
         result_error Validate_errors.Voting.(Conflicting_proposals conflict)
 
   let add_proposals vs oph (operation : Kind.proposals operation) =
-    let (Single (Proposals {source; _})) = operation.protocol_data.contents in
+    let (Proposals {source; _}) = operation.protocol_data.contents in
     let proposals_seen =
       Signature.Public_key_hash.Map.add
         source
@@ -1128,7 +1117,7 @@ module Voting = struct
     {vs with voting_state}
 
   let remove_proposals vs (operation : Kind.proposals operation) =
-    let (Single (Proposals {source; _})) = operation.protocol_data.contents in
+    let (Proposals {source; _}) = operation.protocol_data.contents in
     let proposals_seen =
       Signature.Public_key_hash.Map.remove source vs.voting_state.proposals_seen
     in
@@ -1186,7 +1175,7 @@ module Voting = struct
       incorrectly signed. *)
   let check_ballot vi ~check_signature (operation : Kind.ballot operation) =
     let open Lwt_result_syntax in
-    let (Single (Ballot {source; period; proposal; ballot = _})) =
+    let (Ballot {source; period; proposal; ballot = _}) =
       operation.protocol_data.contents
     in
     let* () = check_ballot_source_is_registered vi.ctxt source in
@@ -1209,7 +1198,7 @@ module Voting = struct
       @return [Error Operation_conflict] if the current block/mempool
       already contains a Ballot operation from the same source. *)
   let check_ballot_conflict vs oph (operation : Kind.ballot operation) =
-    let (Single (Ballot {source; _})) = operation.protocol_data.contents in
+    let (Ballot {source; _}) = operation.protocol_data.contents in
     match
       Signature.Public_key_hash.Map.find_opt source vs.voting_state.ballots_seen
     with
@@ -1222,7 +1211,7 @@ module Voting = struct
     | Error conflict -> result_error (Conflicting_ballot conflict)
 
   let add_ballot vs oph (operation : Kind.ballot operation) =
-    let (Single (Ballot {source; _})) = operation.protocol_data.contents in
+    let (Ballot {source; _}) = operation.protocol_data.contents in
     let ballots_seen =
       Signature.Public_key_hash.Map.add source oph vs.voting_state.ballots_seen
     in
@@ -1230,7 +1219,7 @@ module Voting = struct
     {vs with voting_state}
 
   let remove_ballot vs (operation : Kind.ballot operation) =
-    let (Single (Ballot {source; _})) = operation.protocol_data.contents in
+    let (Ballot {source; _}) = operation.protocol_data.contents in
     let ballots_seen =
       Signature.Public_key_hash.Map.remove source vs.voting_state.ballots_seen
     in
@@ -1242,7 +1231,7 @@ module Anonymous = struct
 
   let check_activate_account vi (operation : Kind.activate_account operation) =
     let open Lwt_result_syntax in
-    let (Single (Activate_account {id = edpkh; activation_code})) =
+    let (Activate_account {id = edpkh; activation_code}) =
       operation.protocol_data.contents
     in
     let blinded_pkh =
@@ -1254,9 +1243,7 @@ module Anonymous = struct
 
   let check_activate_account_conflict vs oph
       (operation : Kind.activate_account operation) =
-    let (Single (Activate_account {id = edpkh; _})) =
-      operation.protocol_data.contents
-    in
+    let (Activate_account {id = edpkh; _}) = operation.protocol_data.contents in
     match
       Ed25519.Public_key_hash.Map.find_opt
         edpkh
@@ -1270,16 +1257,14 @@ module Anonymous = struct
       (operation : Kind.activate_account operation) = function
     | Ok () -> ok_unit
     | Error conflict ->
-        let (Single (Activate_account {id = edpkh; _})) =
+        let (Activate_account {id = edpkh; _}) =
           operation.protocol_data.contents
         in
         result_error (Conflicting_activation {edpkh; conflict})
 
   let add_activate_account vs oph (operation : Kind.activate_account operation)
       =
-    let (Single (Activate_account {id = edpkh; _})) =
-      operation.protocol_data.contents
-    in
+    let (Activate_account {id = edpkh; _}) = operation.protocol_data.contents in
     let activation_pkhs_seen =
       Ed25519.Public_key_hash.Map.add
         edpkh
@@ -1289,9 +1274,7 @@ module Anonymous = struct
     {vs with anonymous_state = {vs.anonymous_state with activation_pkhs_seen}}
 
   let remove_activate_account vs (operation : Kind.activate_account operation) =
-    let (Single (Activate_account {id = edpkh; _})) =
-      operation.protocol_data.contents
-    in
+    let (Activate_account {id = edpkh; _}) = operation.protocol_data.contents in
     let activation_pkhs_seen =
       Ed25519.Public_key_hash.Map.remove
         edpkh
@@ -1334,10 +1317,10 @@ module Anonymous = struct
     let open Lwt_result_syntax in
     let e1, e2, kind =
       match (op1.protocol_data.contents, op2.protocol_data.contents) with
-      | Single (Preattestation e1), Single (Preattestation e2) ->
+      | Preattestation e1, Preattestation e2 ->
           (e1, e2, Misbehaviour.Double_preattesting)
-      | ( Single (Attestation {consensus_content = e1; dal_content = _}),
-          Single (Attestation {consensus_content = e2; dal_content = _}) ) ->
+      | ( Attestation {consensus_content = e1; dal_content = _},
+          Attestation {consensus_content = e2; dal_content = _} ) ->
           (e1, e2, Double_attesting)
     in
     let op1_hash = Operation.hash op1 in
@@ -1407,14 +1390,14 @@ module Anonymous = struct
 
   let check_double_preattestation_evidence vi
       (operation : Kind.double_preattestation_evidence operation) =
-    let (Single (Double_preattestation_evidence {op1; op2})) =
+    let (Double_preattestation_evidence {op1; op2}) =
       operation.protocol_data.contents
     in
     check_double_attesting_evidence vi op1 op2
 
   let check_double_attestation_evidence vi
       (operation : Kind.double_attestation_evidence operation) =
-    let (Single (Double_attestation_evidence {op1; op2})) =
+    let (Double_attestation_evidence {op1; op2}) =
       operation.protocol_data.contents
     in
     check_double_attesting_evidence vi op1 op2
@@ -1423,8 +1406,8 @@ module Anonymous = struct
       (op1 : kind Kind.consensus Operation.t) =
     let {slot; level; round; block_payload_hash = _}, kind =
       match op1.protocol_data.contents with
-      | Single (Preattestation cc) -> (cc, Misbehaviour.Double_preattesting)
-      | Single (Attestation {consensus_content; dal_content = _}) ->
+      | Preattestation cc -> (cc, Misbehaviour.Double_preattesting)
+      | Attestation {consensus_content; dal_content = _} ->
           (consensus_content, Double_attesting)
     in
     (level, round, slot, kind)
@@ -1442,14 +1425,14 @@ module Anonymous = struct
 
   let check_double_preattestation_evidence_conflict vs oph
       (operation : Kind.double_preattestation_evidence operation) =
-    let (Single (Double_preattestation_evidence {op1; _})) =
+    let (Double_preattestation_evidence {op1; _}) =
       operation.protocol_data.contents
     in
     check_double_attesting_evidence_conflict vs oph op1
 
   let check_double_attestation_evidence_conflict vs oph
       (operation : Kind.double_attestation_evidence operation) =
-    let (Single (Double_attestation_evidence {op1; _})) =
+    let (Double_attestation_evidence {op1; _}) =
       operation.protocol_data.contents
     in
     check_double_attesting_evidence_conflict vs oph op1
@@ -1474,14 +1457,14 @@ module Anonymous = struct
 
   let add_double_attestation_evidence vs oph
       (operation : Kind.double_attestation_evidence operation) =
-    let (Single (Double_attestation_evidence {op1; _})) =
+    let (Double_attestation_evidence {op1; _}) =
       operation.protocol_data.contents
     in
     add_double_attesting_evidence vs oph op1
 
   let add_double_preattestation_evidence vs oph
       (operation : Kind.double_preattestation_evidence operation) =
-    let (Single (Double_preattestation_evidence {op1; _})) =
+    let (Double_preattestation_evidence {op1; _}) =
       operation.protocol_data.contents
     in
     add_double_attesting_evidence vs oph op1
@@ -1500,14 +1483,14 @@ module Anonymous = struct
 
   let remove_double_preattestation_evidence vs
       (operation : Kind.double_preattestation_evidence operation) =
-    let (Single (Double_preattestation_evidence {op1; _})) =
+    let (Double_preattestation_evidence {op1; _}) =
       operation.protocol_data.contents
     in
     remove_double_attesting_evidence vs op1
 
   let remove_double_attestation_evidence vs
       (operation : Kind.double_attestation_evidence operation) =
-    let (Single (Double_attestation_evidence {op1; _})) =
+    let (Double_attestation_evidence {op1; _}) =
       operation.protocol_data.contents
     in
     remove_double_attesting_evidence vs op1
@@ -1515,7 +1498,7 @@ module Anonymous = struct
   let check_double_baking_evidence vi
       (operation : Kind.double_baking_evidence operation) =
     let open Lwt_result_syntax in
-    let (Single (Double_baking_evidence {bh1; bh2})) =
+    let (Double_baking_evidence {bh1; bh2}) =
       operation.protocol_data.contents
     in
     let hash1 = Block_header.hash bh1 in
@@ -1575,9 +1558,7 @@ module Anonymous = struct
 
   let check_double_baking_evidence_conflict vs oph
       (operation : Kind.double_baking_evidence operation) =
-    let (Single (Double_baking_evidence {bh1; _})) =
-      operation.protocol_data.contents
-    in
+    let (Double_baking_evidence {bh1; _}) = operation.protocol_data.contents in
     let bh1_fitness =
       Fitness.from_raw bh1.shell.fitness |> function
       | Ok f -> f
@@ -1598,9 +1579,7 @@ module Anonymous = struct
 
   let add_double_baking_evidence vs oph
       (operation : Kind.double_baking_evidence operation) =
-    let (Single (Double_baking_evidence {bh1; _})) =
-      operation.protocol_data.contents
-    in
+    let (Double_baking_evidence {bh1; _}) = operation.protocol_data.contents in
     let bh1_fitness =
       Fitness.from_raw bh1.shell.fitness |> function
       | Ok f -> f
@@ -1621,9 +1600,7 @@ module Anonymous = struct
 
   let remove_double_baking_evidence vs
       (operation : Kind.double_baking_evidence operation) =
-    let (Single (Double_baking_evidence {bh1; _})) =
-      operation.protocol_data.contents
-    in
+    let (Double_baking_evidence {bh1; _}) = operation.protocol_data.contents in
     let bh1_fitness, level =
       match
         (Fitness.from_raw bh1.shell.fitness, Raw_level.of_int32 bh1.shell.level)
@@ -1663,14 +1640,12 @@ module Anonymous = struct
   let check_dal_entrapment_evidence vi
       (operation : Kind.dal_entrapment_evidence operation) =
     let open Lwt_result_syntax in
-    let (Single
-          (Dal_entrapment_evidence {attestation; slot_index; shard_with_proof}))
-        =
+    let (Dal_entrapment_evidence {attestation; slot_index; shard_with_proof}) =
       operation.protocol_data.contents
     in
     let consensus_content, dal_content =
       match attestation.protocol_data.contents with
-      | Single (Attestation {consensus_content; dal_content}) ->
+      | Attestation {consensus_content; dal_content} ->
           (consensus_content, dal_content)
     in
     match dal_content with
@@ -1790,13 +1765,12 @@ module Anonymous = struct
 
   let dal_entrapment_evidence_info
       (operation : Kind.dal_entrapment_evidence operation) =
-    let (Single (Dal_entrapment_evidence {attestation; _})) =
+    let (Dal_entrapment_evidence {attestation; _}) =
       operation.protocol_data.contents
     in
     let {level; slot; _} =
       match attestation.protocol_data.contents with
-      | Single (Attestation {consensus_content; dal_content = _}) ->
-          consensus_content
+      | Attestation {consensus_content; dal_content = _} -> consensus_content
     in
     (level, slot)
 
@@ -1840,7 +1814,7 @@ module Anonymous = struct
   let check_drain_delegate info ~check_signature
       (operation : Kind.drain_delegate Operation.t) =
     let open Lwt_result_syntax in
-    let (Single (Drain_delegate {delegate; destination; consensus_key})) =
+    let (Drain_delegate {delegate; destination; consensus_key}) =
       operation.protocol_data.contents
     in
     let*! is_registered = Delegate.registered info.ctxt delegate in
@@ -1903,9 +1877,7 @@ module Anonymous = struct
 
   let check_drain_delegate_conflict state oph
       (operation : Kind.drain_delegate Operation.t) =
-    let (Single (Drain_delegate {delegate; _})) =
-      operation.protocol_data.contents
-    in
+    let (Drain_delegate {delegate; _}) = operation.protocol_data.contents in
     match
       Signature.Public_key_hash.Map.find_opt
         delegate
@@ -1917,9 +1889,7 @@ module Anonymous = struct
 
   let wrap_drain_delegate_conflict (operation : Kind.drain_delegate Operation.t)
       =
-    let (Single (Drain_delegate {delegate; _})) =
-      operation.protocol_data.contents
-    in
+    let (Drain_delegate {delegate; _}) = operation.protocol_data.contents in
     function
     | Ok () -> ok_unit
     | Error conflict ->
@@ -1927,9 +1897,7 @@ module Anonymous = struct
 
   let add_drain_delegate state oph (operation : Kind.drain_delegate Operation.t)
       =
-    let (Single (Drain_delegate {delegate; _})) =
-      operation.protocol_data.contents
-    in
+    let (Drain_delegate {delegate; _}) = operation.protocol_data.contents in
     let managers_seen =
       Signature.Public_key_hash.Map.add
         delegate
@@ -1940,9 +1908,7 @@ module Anonymous = struct
 
   let remove_drain_delegate state (operation : Kind.drain_delegate Operation.t)
       =
-    let (Single (Drain_delegate {delegate; _})) =
-      operation.protocol_data.contents
-    in
+    let (Drain_delegate {delegate; _}) = operation.protocol_data.contents in
     let managers_seen =
       Signature.Public_key_hash.Map.remove
         delegate
@@ -1953,7 +1919,7 @@ module Anonymous = struct
   let check_seed_nonce_revelation vi
       (operation : Kind.seed_nonce_revelation operation) =
     let open Lwt_result_syntax in
-    let (Single (Seed_nonce_revelation {level = commitment_raw_level; nonce})) =
+    let (Seed_nonce_revelation {level = commitment_raw_level; nonce}) =
       operation.protocol_data.contents
     in
     let commitment_level = Level.from_raw vi.ctxt commitment_raw_level in
@@ -1962,7 +1928,7 @@ module Anonymous = struct
 
   let check_seed_nonce_revelation_conflict vs oph
       (operation : Kind.seed_nonce_revelation operation) =
-    let (Single (Seed_nonce_revelation {level = commitment_raw_level; _})) =
+    let (Seed_nonce_revelation {level = commitment_raw_level; _}) =
       operation.protocol_data.contents
     in
     match
@@ -1980,7 +1946,7 @@ module Anonymous = struct
 
   let add_seed_nonce_revelation vs oph
       (operation : Kind.seed_nonce_revelation operation) =
-    let (Single (Seed_nonce_revelation {level = commitment_raw_level; _})) =
+    let (Seed_nonce_revelation {level = commitment_raw_level; _}) =
       operation.protocol_data.contents
     in
     let seed_nonce_levels_seen =
@@ -1994,7 +1960,7 @@ module Anonymous = struct
 
   let remove_seed_nonce_revelation vs
       (operation : Kind.seed_nonce_revelation operation) =
-    let (Single (Seed_nonce_revelation {level = commitment_raw_level; _})) =
+    let (Seed_nonce_revelation {level = commitment_raw_level; _}) =
       operation.protocol_data.contents
     in
     let seed_nonce_levels_seen =
@@ -2007,9 +1973,7 @@ module Anonymous = struct
 
   let check_vdf_revelation vi (operation : Kind.vdf_revelation operation) =
     let open Lwt_result_syntax in
-    let (Single (Vdf_revelation {solution})) =
-      operation.protocol_data.contents
-    in
+    let (Vdf_revelation {solution}) = operation.protocol_data.contents in
     let* () = Seed.check_vdf vi.ctxt solution in
     return_unit
 
@@ -2037,127 +2001,51 @@ end
 module Manager = struct
   open Validate_errors.Manager
 
-  (** State that simulates changes from individual operations that have
-      an effect on future operations inside the same batch. *)
-  type batch_state = {
-    balance : Tez.t;
-        (** Remaining balance in the contract, used to simulate the
-            payment of fees by each operation in the batch. *)
-    is_allocated : bool;
-        (** Track whether the contract is still allocated. Indeed,
-            previous operations' fee payment may empty the contract and
-            this may deallocate the contract.
-
-            TODO: https://gitlab.com/tezos/tezos/-/issues/3209 Change
-            empty account cleanup mechanism to avoid the need for this
-            field. *)
-    total_gas_used : Gas.Arith.fp;
-  }
-
-  type batch_elt = Elt : 'kind Kind.manager contents -> batch_elt
+  type batch_elt = Elt : _ manager_operation -> batch_elt
 
   let rec batch_fold_left_e :
       type kind.
       f:('a -> batch_elt -> 'a tzresult) ->
       init:'a ->
-      batch:kind Kind.manager contents_list ->
+      batch:kind manager_operations ->
       'a tzresult =
    fun ~f ~init ~batch ->
     let open Result_syntax in
     match batch with
-    | Single contents -> f init (Elt contents)
-    | Cons (contents, tail) ->
-        let* acc = f init (Elt contents) in
+    | Single elt -> f init (Elt elt)
+    | Cons (elt, tail) ->
+        let* acc = f init (Elt elt) in
         batch_fold_left_e ~f ~init:acc ~batch:tail
 
-  let check_source ~expected_source ~source =
-    Option.iter_e
-      (fun expected_source ->
-        error_unless
-          (Signature.Public_key_hash.equal source expected_source)
-          (Inconsistent_sources {expected_source; source}))
-      expected_source
+  let batch_iter_e ~f = batch_fold_left_e ~init:() ~f:(fun () -> f)
 
-  let check_counter ~previous_counter ~counter ~source =
-    Option.iter_e
-      (fun previous_counter ->
-        error_unless
-          Manager_counter.(succ previous_counter = counter)
-          (Inconsistent_counters {source; previous_counter; counter}))
-      previous_counter
+  (** Checks the reveal position rule: a [Reveal] operation is only
+      allowed if it is the very first operation in the batch.
 
-  (** Used in [check_consistency] below. *)
-  type consistency_state = {
-    source : public_key_hash option;
-        (** [None] while checking the first operation in the batch,
-            then the source of the first operation in the batch. *)
-    previous_counter : Manager_counter.t option;
-        (** [None] while checking the first operation in the batch,
-            then the counter of the last encountered operation. *)
-  }
-
-  (** Checks that a batch of manager operations is well-formed.
-
-      The consistency checks from this function are universal
-      requirements for all batches, regardless of the context. E.g. we
-      check here that counters are internally consistent, but not that
-      the first counter is the next expected counter for its source in
-      the context.
-
-      Accordingly, all potential errors here should be [`Permanent].
-
-      {b Source consistency}
-
-      All operations in the batch must have the same source.
-
-      {b Counter consistency}
-
-      The counters must be increasing and consecutive.
-
-      {b Reveal position}
-
-      A [Reveal] operation is only allowed if it is the very first
-      operation in the batch.
-
-      ---
-
-      This function can return the following errors:
-
-      - [Inconsistent_sources] when the batch contains multiple
-      sources.
-
-      - [Inconsistent_counters] when the counters are not increasing and consecutive.
-
-      - [Incorrect_reveal_position] when a [Reveal] operation is not
-      the first operation of the whole batch.  *)
-  let check_consistency batch =
+      Returns the [`Permanent] error [Incorrect_reveal_position] when
+      a [Reveal] operation is not the first operation of the whole
+      batch. *)
+  let check_reveal_position (Batch manager_operations) =
     let open Result_syntax in
-    let initial_state = {source = None; previous_counter = None} in
-    let check_elt {source = expected_source; previous_counter}
-        (Elt (Manager_operation {source; counter; operation; _})) =
-      (* Checks an individual operation of the batch. Relies on the
-         given {!consistency_state} (see the type definition for
-         invariants), and returns the appropriate {!consistency_state}
-         for the next operation in the batch. *)
-      let* () = check_source ~expected_source ~source in
-      let* () = check_counter ~previous_counter ~counter ~source in
-      let* () =
-        match operation with
-        | Reveal _ -> (
-            (* A [Reveal] operation is only allowed if it is
-               the first operation of the whole batch. The
-               invariants of {!consistency_state} guarantee
-               that [expected_source] is [None] if and only if
-               we are currently checking the first
-               operation. *)
-            match expected_source with
-            | None -> (* First op in the whole batch: OK *) return_unit
-            | Some _ -> tzfail Incorrect_reveal_position)
-        | _ -> return_unit
-      in
-      return {source = Some source; previous_counter = Some counter}
-    in
-    batch_fold_left_e ~f:check_elt ~init:initial_state ~batch
+    match manager_operations with
+    | Single _ -> return_unit
+    | Cons (_first_elt, tail) ->
+        batch_iter_e ~batch:tail ~f:(function
+            | Elt (Reveal _) -> tzfail Incorrect_reveal_position
+            | _ -> return_unit)
+
+  let check_gas_limit info ~gas_limit =
+    Gas.check_gas_limit
+      ~hard_gas_limit_per_operation:
+        info.manager_info.hard_gas_limit_per_operation
+      ~gas_limit
+
+  let check_storage_limit vi storage_limit =
+    error_unless
+      Compare.Z.(
+        storage_limit <= vi.manager_info.hard_storage_limit_per_operation
+        && storage_limit >= Z.zero)
+      Fees.Storage_limit_too_high
 
   (** Check a few simple properties of the batch, and return the
       initial {!batch_state} and the contract public key.
@@ -2177,23 +2065,21 @@ module Manager = struct
       so all operations in the batch are required to originate from the
       same manager. This may change in the future, in order to allow
       several managers to group-sign a sequence of operations. *)
-  let check_sanity_and_find_public_key vi (type kind)
-      (contents_list : kind Kind.manager contents_list) =
+  let check_sanity_and_find_public_key vi
+      (contents : Kind.manager_batch contents) =
     let open Lwt_result_syntax in
-    let*? (_ : consistency_state) = check_consistency contents_list in
-    let source, first_counter =
-      match contents_list with
-      | Single (Manager_operation {source; counter; _})
-      | Cons (Manager_operation {source; counter; _}, _) ->
-          (source, counter)
+    let (Manager_batch
+          {source; counter; fee; gas_limit; storage_limit; operations}) =
+      contents
     in
+    let*? () = check_reveal_position operations in
     let* balance = Contract.check_allocated_and_get_balance vi.ctxt source in
-    let* () = Contract.check_counter_increment vi.ctxt source first_counter in
+    let* () = Contract.check_counter_increment vi.ctxt source counter in
+    let*? () = check_gas_limit vi ~gas_limit in
+    let*? () = check_storage_limit vi storage_limit in
     let revealed_key =
-      match contents_list with
-      | Single (Manager_operation {operation = Reveal pk; _})
-      | Cons (Manager_operation {operation = Reveal pk; _}, _) ->
-          Some pk
+      match operations with
+      | Batch (Single (Reveal pk)) | Batch (Cons (Reveal pk, _)) -> Some pk
       | _ -> None
     in
     let* pk =
@@ -2211,30 +2097,16 @@ module Manager = struct
       | Some pk -> return pk
       | None -> Contract.get_manager_key vi.ctxt source
     in
-    let initial_batch_state =
-      {
-        balance;
-        (* Initial contract allocation is ensured by the success of
-           the call to {!Contract.check_allocated_and_get_balance}
-           above. *)
-        is_allocated = true;
-        total_gas_used = Gas.Arith.zero;
-      }
+    (* Check that the contract is still allocated after spending the fee. *)
+    let* _balance, is_allocated =
+      Contract.simulate_spending vi.ctxt ~balance ~amount:fee source
     in
-    return (initial_batch_state, pk)
-
-  let check_gas_limit info ~gas_limit =
-    Gas.check_gas_limit
-      ~hard_gas_limit_per_operation:
-        info.manager_info.hard_gas_limit_per_operation
-      ~gas_limit
-
-  let check_storage_limit vi storage_limit =
-    error_unless
-      Compare.Z.(
-        storage_limit <= vi.manager_info.hard_storage_limit_per_operation
-        && storage_limit >= Z.zero)
-      Fees.Storage_limit_too_high
+    let*? () =
+      error_unless
+        is_allocated
+        (Contract_storage.Empty_implicit_contract source)
+    in
+    return pk
 
   let assert_pvm_kind_enabled vi kind =
     let open Result_syntax in
@@ -2269,6 +2141,92 @@ module Manager = struct
           cost is estimated from the size of its bytes. *)
     Script.consume_decoding_gas remaining_gas lexpr
 
+  let check_manager_elt (type kind) vi remaining_gas source
+      (elt : kind manager_operation) =
+    let open Result_syntax in
+    let* remaining_gas =
+      record_trace
+        Insufficient_gas_for_manager
+        (Gas.consume_from
+           remaining_gas
+           (* Gas cost of each individual manager operation,
+              independent of the nature and content of the
+              operation. *)
+           Michelson_v1_gas.Cost_of.manager_operation)
+    in
+    match elt with
+    | Reveal pk ->
+        let* () = Contract.check_public_key pk source in
+        return remaining_gas
+    | Transaction {parameters; _} ->
+        consume_decoding_gas remaining_gas parameters
+    | Origination {script; _} ->
+        let* remaining_gas = consume_decoding_gas remaining_gas script.code in
+        consume_decoding_gas remaining_gas script.storage
+    | Register_global_constant {value} ->
+        consume_decoding_gas remaining_gas value
+    | Delegation (Some pkh) ->
+        let* () =
+          if Constants.allow_tz4_delegate_enable vi.ctxt then return_unit
+          else Delegate.check_not_tz4 pkh
+        in
+        return remaining_gas
+    | Update_consensus_key pk ->
+        let* () =
+          if Constants.allow_tz4_delegate_enable vi.ctxt then return_unit
+          else Delegate.Consensus_key.check_not_tz4 pk
+        in
+        return remaining_gas
+    | Delegation None | Set_deposits_limit _ | Increase_paid_storage _ ->
+        return remaining_gas
+    | Transfer_ticket {contents; ty; _} ->
+        let* remaining_gas = consume_decoding_gas remaining_gas contents in
+        consume_decoding_gas remaining_gas ty
+    | Sc_rollup_originate {kind; _} ->
+        let* () = assert_pvm_kind_enabled vi kind in
+        return remaining_gas
+    | Sc_rollup_add_messages {messages; _} ->
+        let* () = assert_not_zero_messages messages in
+        return remaining_gas
+    | Sc_rollup_cement _ | Sc_rollup_publish _ | Sc_rollup_refute _
+    | Sc_rollup_timeout _ | Sc_rollup_execute_outbox_message _
+    | Sc_rollup_recover_bond _ ->
+        (* TODO: https://gitlab.com/tezos/tezos/-/issues/3063
+           Should we successfully precheck Sc_rollup_recover_bond and any
+           (simple) Sc rollup operation, or should we add some some checks to make
+           the operations Branch_delayed if they cannot be successfully
+           prechecked? *)
+        return remaining_gas
+    | Dal_publish_commitment slot_header ->
+        let* () = Dal_apply.validate_publish_commitment vi.ctxt slot_header in
+        return remaining_gas
+    | Zk_rollup_origination _ | Zk_rollup_publish _ | Zk_rollup_update _ ->
+        let* () = assert_zk_rollup_feature_enabled vi in
+        return remaining_gas
+
+  (** This would be [fold_left_es (check_contents vi) batch_state
+     contents_list] if [contents_list] were an ordinary [list].  The
+     [consume_gas_for_sig_check] arg indicates whether or not gas for
+     checking the signature of the batch should be consumed; it is
+     [None] if the cost has already been consumed and [Some cost] if
+     the cost to be consumed is [cost] and remains to be
+     consumed. This cost is consumed in the first operation of the
+     batch. *)
+  let rec check_manager_ops :
+      type kind.
+      info ->
+      Gas.Arith.fp ->
+      public_key_hash ->
+      kind manager_operations ->
+      Gas.Arith.fp tzresult =
+   fun vi remaining_gas source manager_ops ->
+    let open Result_syntax in
+    match manager_ops with
+    | Single mop -> check_manager_elt vi remaining_gas source mop
+    | Cons (mop, tail) ->
+        let* remaining_gas = check_manager_elt vi remaining_gas source mop in
+        check_manager_ops vi remaining_gas source tail
+
   let may_trace_gas_limit_too_high info =
     match info.mode with
     | Application _ | Partial_validation _ | Construction _ -> fun x -> x
@@ -2283,202 +2241,43 @@ module Manager = struct
            trace to this effect. *)
         record_trace Gas.Gas_limit_too_high
 
-  let check_kind_specific_content (type kind)
-      (contents : kind Kind.manager contents) remaining_gas vi =
-    let open Result_syntax in
-    let (Manager_operation
-          {
-            source;
-            fee = _;
-            counter = _;
-            operation;
-            gas_limit = _;
-            storage_limit = _;
-          }) =
-      contents
-    in
-    match operation with
-    | Reveal pk -> Contract.check_public_key pk source
-    | Transaction {parameters; _} ->
-        let* (_ : Gas.Arith.fp) =
-          consume_decoding_gas remaining_gas parameters
-        in
-        return_unit
-    | Origination {script; _} ->
-        let* remaining_gas = consume_decoding_gas remaining_gas script.code in
-        let* (_ : Gas.Arith.fp) =
-          consume_decoding_gas remaining_gas script.storage
-        in
-        return_unit
-    | Register_global_constant {value} ->
-        let* (_ : Gas.Arith.fp) = consume_decoding_gas remaining_gas value in
-        return_unit
-    | Delegation (Some pkh) ->
-        if Constants.allow_tz4_delegate_enable vi.ctxt then return_unit
-        else Delegate.check_not_tz4 pkh
-    | Update_consensus_key pk ->
-        if Constants.allow_tz4_delegate_enable vi.ctxt then return_unit
-        else Delegate.Consensus_key.check_not_tz4 pk
-    | Delegation None | Set_deposits_limit _ | Increase_paid_storage _ ->
-        return_unit
-    | Transfer_ticket {contents; ty; _} ->
-        let* remaining_gas = consume_decoding_gas remaining_gas contents in
-        let* (_ : Gas.Arith.fp) = consume_decoding_gas remaining_gas ty in
-        return_unit
-    | Sc_rollup_originate {kind; _} -> assert_pvm_kind_enabled vi kind
-    | Sc_rollup_add_messages {messages; _} -> assert_not_zero_messages messages
-    | Sc_rollup_cement _ | Sc_rollup_publish _ | Sc_rollup_refute _
-    | Sc_rollup_timeout _ | Sc_rollup_execute_outbox_message _
-    | Sc_rollup_recover_bond _ ->
-        (* TODO: https://gitlab.com/tezos/tezos/-/issues/3063
-           Should we successfully precheck Sc_rollup_recover_bond and any
-           (simple) Sc rollup operation, or should we add some some checks to make
-           the operations Branch_delayed if they cannot be successfully
-           prechecked? *)
-        return_unit
-    | Dal_publish_commitment slot_header ->
-        Dal_apply.validate_publish_commitment vi.ctxt slot_header
-    | Zk_rollup_origination _ | Zk_rollup_publish _ | Zk_rollup_update _ ->
-        assert_zk_rollup_feature_enabled vi
-
-  let check_contents (type kind) vi batch_state
-      (contents : kind Kind.manager contents) ~consume_gas_for_sig_check
-      remaining_block_gas =
+  let check_manager_operation vi ~check_signature
+      (operation : Kind.manager_batch operation) remaining_block_gas =
     let open Lwt_result_syntax in
-    let (Manager_operation
-          {source; fee; counter = _; operation = _; gas_limit; storage_limit}) =
+    let contents = operation.protocol_data.contents in
+    let* source_pk = check_sanity_and_find_public_key vi contents in
+    let (Manager_batch {source; gas_limit; operations = Batch mops; _}) =
       contents
-    in
-    let*? () = check_gas_limit vi ~gas_limit in
-    let total_gas_used =
-      Gas.Arith.(add batch_state.total_gas_used (fp gas_limit))
     in
     let*? () =
       may_trace_gas_limit_too_high vi
       @@ error_unless
-           Gas.Arith.(fp total_gas_used <= remaining_block_gas)
+           Gas.Arith.(fp gas_limit <= remaining_block_gas)
            Gas.Block_quota_exceeded
-    in
-    (* Part of the gas cost of the operation which is independent of
-       the contents of the operation. It is
-       Michelson_v1_gas.Cost_of.manager_operation constant plus the
-       cost of checking the signature if the operation is the first of
-       the batch. *)
-    let fixed_gas_cost =
-      let manager_op_cost = Michelson_v1_gas.Cost_of.manager_operation in
-      match consume_gas_for_sig_check with
-      | None -> manager_op_cost
-      | Some gas_for_sig_check -> Gas.(manager_op_cost +@ gas_for_sig_check)
-    in
-    let*? remaining_gas =
-      record_trace
-        Insufficient_gas_for_manager
-        (Gas.consume_from (Gas.Arith.fp gas_limit) fixed_gas_cost)
-    in
-    let*? () = check_storage_limit vi storage_limit in
-    let*? () =
-      (* {!Contract.must_be_allocated} has already been called while
-         initializing [batch_state]. This checks that the contract has
-         not been emptied by spending fees for previous operations in
-         the batch. *)
-      error_unless
-        batch_state.is_allocated
-        (Contract_storage.Empty_implicit_contract source)
-    in
-    let*? () = check_kind_specific_content contents remaining_gas vi in
-    (* Gas should no longer be consumed below this point, because it
-       would not take into account any gas consumed by
-       {!check_kind_specific_content}. If you really need to consume gas here, then you
-       must make {!check_kind_specific_content} return the [remaining_gas].*)
-    let* balance, is_allocated =
-      Contract.simulate_spending
-        vi.ctxt
-        ~balance:batch_state.balance
-        ~amount:fee
-        source
-    in
-    return {total_gas_used; balance; is_allocated}
-
-  (** This would be [fold_left_es (check_contents vi) batch_state
-     contents_list] if [contents_list] were an ordinary [list].  The
-     [consume_gas_for_sig_check] arg indicates whether or not gas for
-     checking the signature of the batch should be consumed; it is
-     [None] if the cost has already been consumed and [Some cost] if
-     the cost to be consumed is [cost] and remains to be
-     consumed. This cost is consumed in the first operation of the
-     batch. *)
-  let rec check_contents_list :
-      type kind.
-      info ->
-      batch_state ->
-      kind Kind.manager contents_list ->
-      consume_gas_for_sig_check:Gas.cost option ->
-      Gas.Arith.fp ->
-      Gas.Arith.fp tzresult Lwt.t =
-   fun vi batch_state contents_list ~consume_gas_for_sig_check remaining_gas ->
-    let open Lwt_result_syntax in
-    match contents_list with
-    | Single contents ->
-        let* batch_state =
-          check_contents
-            vi
-            batch_state
-            contents
-            ~consume_gas_for_sig_check
-            remaining_gas
-        in
-        return batch_state.total_gas_used
-    | Cons (contents, tail) ->
-        let* batch_state =
-          check_contents
-            vi
-            batch_state
-            contents
-            ~consume_gas_for_sig_check
-            remaining_gas
-        in
-        check_contents_list
-          vi
-          batch_state
-          tail
-          ~consume_gas_for_sig_check:None
-          remaining_gas
-
-  let check_manager_operation vi ~check_signature
-      (operation : _ Kind.manager operation) remaining_block_gas =
-    let open Lwt_result_syntax in
-    let contents_list = operation.protocol_data.contents in
-    let* batch_state, source_pk =
-      check_sanity_and_find_public_key vi contents_list
     in
     let signature_checking_gas_cost =
       Operation_costs.check_signature_cost
         (Michelson_v1_gas.Cost_of.Interpreter.algo_of_public_key source_pk)
         operation
     in
-    let* gas_used =
-      check_contents_list
-        vi
-        batch_state
-        contents_list
-        ~consume_gas_for_sig_check:(Some signature_checking_gas_cost)
-        remaining_block_gas
+    let*? remaining_gas =
+      record_trace
+        Insufficient_gas_for_manager
+        (Gas.consume_from (Gas.Arith.fp gas_limit) signature_checking_gas_cost)
+    in
+    let*? (_remaining_gas : Gas.Arith.fp) =
+      check_manager_ops vi remaining_gas source mops
     in
     let*? () =
       if check_signature then
         Operation.check_signature source_pk vi.chain_id operation
       else ok_unit
     in
-    return gas_used
+    return (Gas.Arith.fp gas_limit)
 
-  let check_manager_operation_conflict (type kind) vs oph
-      (operation : kind Kind.manager operation) =
-    let source =
-      match operation.protocol_data.contents with
-      | Single (Manager_operation {source; _})
-      | Cons (Manager_operation {source; _}, _) ->
-          source
-    in
+  let check_manager_operation_conflict vs oph
+      (operation : Kind.manager_batch operation) =
+    let (Manager_batch {source; _}) = operation.protocol_data.contents in
     (* One-operation-per-manager-per-block restriction (1M) *)
     match
       Signature.Public_key_hash.Map.find_opt
@@ -2489,26 +2288,15 @@ module Manager = struct
     | Some existing ->
         Error (Operation_conflict {existing; new_operation = oph})
 
-  let wrap_check_manager_operation_conflict (type kind)
-      (operation : kind Kind.manager operation) =
-    let source =
-      match operation.protocol_data.contents with
-      | Single (Manager_operation {source; _})
-      | Cons (Manager_operation {source; _}, _) ->
-          source
-    in
+  let wrap_check_manager_operation_conflict
+      (operation : Kind.manager_batch operation) =
+    let (Manager_batch {source; _}) = operation.protocol_data.contents in
     function
     | Ok () -> ok_unit
     | Error conflict -> result_error (Manager_restriction {source; conflict})
 
-  let add_manager_operation (type kind) vs oph
-      (operation : kind Kind.manager operation) =
-    let source =
-      match operation.protocol_data.contents with
-      | Single (Manager_operation {source; _})
-      | Cons (Manager_operation {source; _}, _) ->
-          source
-    in
+  let add_manager_operation vs oph (operation : Kind.manager_batch operation) =
+    let (Manager_batch {source; _}) = operation.protocol_data.contents in
     let managers_seen =
       Signature.Public_key_hash.Map.add
         source
@@ -2536,14 +2324,8 @@ module Manager = struct
         {block_state with remaining_block_gas}
     | Mempool -> block_state
 
-  let remove_manager_operation (type kind) vs
-      (operation : kind Kind.manager operation) =
-    let source =
-      match operation.protocol_data.contents with
-      | Single (Manager_operation {source; _})
-      | Cons (Manager_operation {source; _}, _) ->
-          source
-    in
+  let remove_manager_operation vs (operation : Kind.manager_batch operation) =
+    let (Manager_batch {source; _}) = operation.protocol_data.contents in
     let managers_seen =
       Signature.Public_key_hash.Map.remove source vs.manager_state.managers_seen
     in
@@ -2718,35 +2500,33 @@ let check_operation ?(check_signature = true) info (type kind)
     (operation : kind operation) : unit tzresult Lwt.t =
   let open Lwt_result_syntax in
   match operation.protocol_data.contents with
-  | Single (Preattestation _) ->
+  | Preattestation _ ->
       let* (_voting_power : int) =
         Consensus.check_preattestation info ~check_signature operation
       in
       return_unit
-  | Single (Attestation _) ->
+  | Attestation _ ->
       let* (_voting_power : int) =
         Consensus.check_attestation info ~check_signature operation
       in
       return_unit
-  | Single (Proposals _) ->
-      Voting.check_proposals info ~check_signature operation
-  | Single (Ballot _) -> Voting.check_ballot info ~check_signature operation
-  | Single (Activate_account _) ->
-      Anonymous.check_activate_account info operation
-  | Single (Double_preattestation_evidence _) ->
+  | Proposals _ -> Voting.check_proposals info ~check_signature operation
+  | Ballot _ -> Voting.check_ballot info ~check_signature operation
+  | Activate_account _ -> Anonymous.check_activate_account info operation
+  | Double_preattestation_evidence _ ->
       Anonymous.check_double_preattestation_evidence info operation
-  | Single (Double_attestation_evidence _) ->
+  | Double_attestation_evidence _ ->
       Anonymous.check_double_attestation_evidence info operation
-  | Single (Double_baking_evidence _) ->
+  | Double_baking_evidence _ ->
       Anonymous.check_double_baking_evidence info operation
-  | Single (Dal_entrapment_evidence _) ->
+  | Dal_entrapment_evidence _ ->
       Anonymous.check_dal_entrapment_evidence info operation
-  | Single (Drain_delegate _) ->
+  | Drain_delegate _ ->
       Anonymous.check_drain_delegate info ~check_signature operation
-  | Single (Seed_nonce_revelation _) ->
+  | Seed_nonce_revelation _ ->
       Anonymous.check_seed_nonce_revelation info operation
-  | Single (Vdf_revelation _) -> Anonymous.check_vdf_revelation info operation
-  | Single (Manager_operation _) ->
+  | Vdf_revelation _ -> Anonymous.check_vdf_revelation info operation
+  | Manager_batch _ ->
       let remaining_gas =
         Gas.Arith.fp (Constants.hard_gas_limit_per_block info.ctxt)
       in
@@ -2758,130 +2538,109 @@ let check_operation ?(check_signature = true) info (type kind)
           remaining_gas
       in
       return_unit
-  | Cons (Manager_operation _, _) ->
-      let remaining_gas =
-        Gas.Arith.fp (Constants.hard_gas_limit_per_block info.ctxt)
-      in
-      let* (_remaining_gas : Gas.Arith.fp) =
-        Manager.check_manager_operation
-          info
-          ~check_signature
-          operation
-          remaining_gas
-      in
-      return_unit
-  | Single (Failing_noop _) -> tzfail Validate_errors.Failing_noop_error
+  | Failing_noop _ -> tzfail Validate_errors.Failing_noop_error
 
 let check_operation_conflict (type kind) operation_conflict_state oph
     (operation : kind operation) =
   match operation.protocol_data.contents with
-  | Single (Preattestation _) ->
+  | Preattestation _ ->
       Consensus.check_preattestation_conflict
         operation_conflict_state
         oph
         operation
-  | Single (Attestation _) ->
+  | Attestation _ ->
       Consensus.check_attestation_conflict
         operation_conflict_state
         oph
         operation
-  | Single (Proposals _) ->
+  | Proposals _ ->
       Voting.check_proposals_conflict operation_conflict_state oph operation
-  | Single (Ballot _) ->
+  | Ballot _ ->
       Voting.check_ballot_conflict operation_conflict_state oph operation
-  | Single (Activate_account _) ->
+  | Activate_account _ ->
       Anonymous.check_activate_account_conflict
         operation_conflict_state
         oph
         operation
-  | Single (Double_preattestation_evidence _) ->
+  | Double_preattestation_evidence _ ->
       Anonymous.check_double_preattestation_evidence_conflict
         operation_conflict_state
         oph
         operation
-  | Single (Double_attestation_evidence _) ->
+  | Double_attestation_evidence _ ->
       Anonymous.check_double_attestation_evidence_conflict
         operation_conflict_state
         oph
         operation
-  | Single (Double_baking_evidence _) ->
+  | Double_baking_evidence _ ->
       Anonymous.check_double_baking_evidence_conflict
         operation_conflict_state
         oph
         operation
-  | Single (Dal_entrapment_evidence _) ->
+  | Dal_entrapment_evidence _ ->
       Anonymous.check_dal_entrapment_evidence_conflict
         operation_conflict_state
         oph
         operation
-  | Single (Drain_delegate _) ->
+  | Drain_delegate _ ->
       Anonymous.check_drain_delegate_conflict
         operation_conflict_state
         oph
         operation
-  | Single (Seed_nonce_revelation _) ->
+  | Seed_nonce_revelation _ ->
       Anonymous.check_seed_nonce_revelation_conflict
         operation_conflict_state
         oph
         operation
-  | Single (Vdf_revelation _) ->
+  | Vdf_revelation _ ->
       Anonymous.check_vdf_revelation_conflict operation_conflict_state oph
-  | Single (Manager_operation _) ->
+  | Manager_batch _ ->
       Manager.check_manager_operation_conflict
         operation_conflict_state
         oph
         operation
-  | Cons (Manager_operation _, _) ->
-      Manager.check_manager_operation_conflict
-        operation_conflict_state
-        oph
-        operation
-  | Single (Failing_noop _) -> (* Nothing to do *) ok_unit
+  | Failing_noop _ -> (* Nothing to do *) ok_unit
 
 let add_valid_operation operation_conflict_state oph (type kind)
     (operation : kind operation) =
   match operation.protocol_data.contents with
-  | Single (Preattestation _) ->
+  | Preattestation _ ->
       Consensus.add_preattestation operation_conflict_state oph operation
-  | Single (Attestation _) ->
+  | Attestation _ ->
       Consensus.add_attestation operation_conflict_state oph operation
-  | Single (Proposals _) ->
-      Voting.add_proposals operation_conflict_state oph operation
-  | Single (Ballot _) ->
-      Voting.add_ballot operation_conflict_state oph operation
-  | Single (Activate_account _) ->
+  | Proposals _ -> Voting.add_proposals operation_conflict_state oph operation
+  | Ballot _ -> Voting.add_ballot operation_conflict_state oph operation
+  | Activate_account _ ->
       Anonymous.add_activate_account operation_conflict_state oph operation
-  | Single (Double_preattestation_evidence _) ->
+  | Double_preattestation_evidence _ ->
       Anonymous.add_double_preattestation_evidence
         operation_conflict_state
         oph
         operation
-  | Single (Double_attestation_evidence _) ->
+  | Double_attestation_evidence _ ->
       Anonymous.add_double_attestation_evidence
         operation_conflict_state
         oph
         operation
-  | Single (Double_baking_evidence _) ->
+  | Double_baking_evidence _ ->
       Anonymous.add_double_baking_evidence
         operation_conflict_state
         oph
         operation
-  | Single (Dal_entrapment_evidence _) ->
+  | Dal_entrapment_evidence _ ->
       Anonymous.add_dal_entrapment_evidence
         operation_conflict_state
         oph
         operation
-  | Single (Drain_delegate _) ->
+  | Drain_delegate _ ->
       Anonymous.add_drain_delegate operation_conflict_state oph operation
-  | Single (Seed_nonce_revelation _) ->
+  | Seed_nonce_revelation _ ->
       Anonymous.add_seed_nonce_revelation operation_conflict_state oph operation
-  | Single (Vdf_revelation _) ->
+  | Vdf_revelation _ ->
       Anonymous.add_vdf_revelation operation_conflict_state oph
-  | Single (Manager_operation _) ->
+  | Manager_batch _ ->
       Manager.add_manager_operation operation_conflict_state oph operation
-  | Cons (Manager_operation _, _) ->
-      Manager.add_manager_operation operation_conflict_state oph operation
-  | Single (Failing_noop _) -> (* Nothing to do *) operation_conflict_state
+  | Failing_noop _ -> (* Nothing to do *) operation_conflict_state
 
 (* Hypothesis:
    - the [operation] has been validated and is present in [vs];
@@ -2889,40 +2648,36 @@ let add_valid_operation operation_conflict_state oph (type kind)
 let remove_operation operation_conflict_state (type kind)
     (operation : kind operation) =
   match operation.protocol_data.contents with
-  | Single (Preattestation _) ->
+  | Preattestation _ ->
       Consensus.remove_preattestation operation_conflict_state operation
-  | Single (Attestation _) ->
+  | Attestation _ ->
       Consensus.remove_attestation operation_conflict_state operation
-  | Single (Proposals _) ->
-      Voting.remove_proposals operation_conflict_state operation
-  | Single (Ballot _) -> Voting.remove_ballot operation_conflict_state operation
-  | Single (Activate_account _) ->
+  | Proposals _ -> Voting.remove_proposals operation_conflict_state operation
+  | Ballot _ -> Voting.remove_ballot operation_conflict_state operation
+  | Activate_account _ ->
       Anonymous.remove_activate_account operation_conflict_state operation
-  | Single (Double_preattestation_evidence _) ->
+  | Double_preattestation_evidence _ ->
       Anonymous.remove_double_preattestation_evidence
         operation_conflict_state
         operation
-  | Single (Double_attestation_evidence _) ->
+  | Double_attestation_evidence _ ->
       Anonymous.remove_double_attestation_evidence
         operation_conflict_state
         operation
-  | Single (Double_baking_evidence _) ->
+  | Double_baking_evidence _ ->
       Anonymous.remove_double_baking_evidence operation_conflict_state operation
-  | Single (Dal_entrapment_evidence _) ->
+  | Dal_entrapment_evidence _ ->
       Anonymous.remove_dal_entrapment_evidence
         operation_conflict_state
         operation
-  | Single (Drain_delegate _) ->
+  | Drain_delegate _ ->
       Anonymous.remove_drain_delegate operation_conflict_state operation
-  | Single (Seed_nonce_revelation _) ->
+  | Seed_nonce_revelation _ ->
       Anonymous.remove_seed_nonce_revelation operation_conflict_state operation
-  | Single (Vdf_revelation _) ->
-      Anonymous.remove_vdf_revelation operation_conflict_state
-  | Single (Manager_operation _) ->
+  | Vdf_revelation _ -> Anonymous.remove_vdf_revelation operation_conflict_state
+  | Manager_batch _ ->
       Manager.remove_manager_operation operation_conflict_state operation
-  | Cons (Manager_operation _, _) ->
-      Manager.remove_manager_operation operation_conflict_state operation
-  | Single (Failing_noop _) -> (* Nothing to do *) operation_conflict_state
+  | Failing_noop _ -> (* Nothing to do *) operation_conflict_state
 
 let check_validation_pass_consistency vi vs validation_pass =
   let open Lwt_result_syntax in
@@ -2977,7 +2732,7 @@ let validate_operation ?(check_signature = true)
       return {info; operation_state; block_state}
   | (Application _ | Partial_validation _ | Construction _ | Mempool), _ -> (
       match operation.protocol_data.contents with
-      | Single (Preattestation _) ->
+      | Preattestation _ ->
           Consensus.validate_preattestation
             ~check_signature
             info
@@ -2985,7 +2740,7 @@ let validate_operation ?(check_signature = true)
             block_state
             oph
             operation
-      | Single (Attestation _) ->
+      | Attestation _ ->
           Consensus.validate_attestation
             ~check_signature
             info
@@ -2993,7 +2748,7 @@ let validate_operation ?(check_signature = true)
             block_state
             oph
             operation
-      | Single (Proposals _) ->
+      | Proposals _ ->
           let open Voting in
           let* () = check_proposals info ~check_signature operation in
           let*? () =
@@ -3002,7 +2757,7 @@ let validate_operation ?(check_signature = true)
           in
           let operation_state = add_proposals operation_state oph operation in
           return {info; operation_state; block_state}
-      | Single (Ballot _) ->
+      | Ballot _ ->
           let open Voting in
           let* () = check_ballot info ~check_signature operation in
           let*? () =
@@ -3011,7 +2766,7 @@ let validate_operation ?(check_signature = true)
           in
           let operation_state = add_ballot operation_state oph operation in
           return {info; operation_state; block_state}
-      | Single (Activate_account _) ->
+      | Activate_account _ ->
           let open Anonymous in
           let* () = check_activate_account info operation in
           let*? () =
@@ -3022,7 +2777,7 @@ let validate_operation ?(check_signature = true)
             add_activate_account operation_state oph operation
           in
           return {info; operation_state; block_state}
-      | Single (Double_preattestation_evidence _) ->
+      | Double_preattestation_evidence _ ->
           let open Anonymous in
           let* () = check_double_preattestation_evidence info operation in
           let*? () =
@@ -3036,7 +2791,7 @@ let validate_operation ?(check_signature = true)
             add_double_preattestation_evidence operation_state oph operation
           in
           return {info; operation_state; block_state}
-      | Single (Double_attestation_evidence _) ->
+      | Double_attestation_evidence _ ->
           let open Anonymous in
           let* () = check_double_attestation_evidence info operation in
           let*? () =
@@ -3050,7 +2805,7 @@ let validate_operation ?(check_signature = true)
             add_double_attestation_evidence operation_state oph operation
           in
           return {info; operation_state; block_state}
-      | Single (Double_baking_evidence _) ->
+      | Double_baking_evidence _ ->
           let open Anonymous in
           let* () = check_double_baking_evidence info operation in
           let*? () =
@@ -3061,7 +2816,7 @@ let validate_operation ?(check_signature = true)
             add_double_baking_evidence operation_state oph operation
           in
           return {info; operation_state; block_state}
-      | Single (Dal_entrapment_evidence _) ->
+      | Dal_entrapment_evidence _ ->
           let open Anonymous in
           let* () = check_dal_entrapment_evidence info operation in
           let*? () =
@@ -3072,7 +2827,7 @@ let validate_operation ?(check_signature = true)
             add_dal_entrapment_evidence operation_state oph operation
           in
           return {info; operation_state; block_state}
-      | Single (Drain_delegate _) ->
+      | Drain_delegate _ ->
           let open Anonymous in
           let* () = check_drain_delegate info ~check_signature operation in
           let*? () =
@@ -3083,7 +2838,7 @@ let validate_operation ?(check_signature = true)
             add_drain_delegate operation_state oph operation
           in
           return {info; operation_state; block_state}
-      | Single (Seed_nonce_revelation _) ->
+      | Seed_nonce_revelation _ ->
           let open Anonymous in
           let* () = check_seed_nonce_revelation info operation in
           let*? () =
@@ -3094,7 +2849,7 @@ let validate_operation ?(check_signature = true)
             add_seed_nonce_revelation operation_state oph operation
           in
           return {info; operation_state; block_state}
-      | Single (Vdf_revelation _) ->
+      | Vdf_revelation _ ->
           let open Anonymous in
           let* () = check_vdf_revelation info operation in
           let*? () =
@@ -3103,7 +2858,7 @@ let validate_operation ?(check_signature = true)
           in
           let operation_state = add_vdf_revelation operation_state oph in
           return {info; operation_state; block_state}
-      | Single (Manager_operation _) ->
+      | Manager_batch _ ->
           Manager.validate_manager_operation
             ~check_signature
             info
@@ -3111,15 +2866,7 @@ let validate_operation ?(check_signature = true)
             block_state
             oph
             operation
-      | Cons (Manager_operation _, _) ->
-          Manager.validate_manager_operation
-            ~check_signature
-            info
-            operation_state
-            block_state
-            oph
-            operation
-      | Single (Failing_noop _) -> tzfail Validate_errors.Failing_noop_error)
+      | Failing_noop _ -> tzfail Validate_errors.Failing_noop_error)
 
 (** Block finalization *)
 

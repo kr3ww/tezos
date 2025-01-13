@@ -119,7 +119,7 @@ val apply_proposals :
   context ->
   Chain_id.t ->
   Kind.proposals contents ->
-  (context * Kind.proposals Apply_results.contents_result_list) tzresult Lwt.t
+  (context * Kind.proposals Apply_results.contents_result) tzresult Lwt.t
 
 (** Update the [context] with the effects of a Ballot operation:
 
@@ -130,4 +130,4 @@ val apply_proposals :
 val apply_ballot :
   context ->
   Kind.ballot contents ->
-  (context * Kind.ballot Apply_results.contents_result_list) tzresult Lwt.t
+  (context * Kind.ballot Apply_results.contents_result) tzresult Lwt.t

@@ -1888,17 +1888,8 @@ let burn_internal_storage_fees :
     | IDelegation_result _ -> return (ctxt, storage_limit, smopr)
     | IEvent_result _ -> return (ctxt, storage_limit, smopr)
 
-let apply_manager_contents (type kind) ctxt chain_id ~consume_gas_for_sig_check
-    (op : kind Kind.manager contents) :
-    (success_or_failure
-    * kind manager_operation_result
-    * packed_internal_operation_result list)
-    Lwt.t =
-  let open Lwt_result_syntax in
-  TODO
-
-(* TODO: storage_limit in context *)
-let apply_manager_elt (type kind) ctxt chain_id ~source ~storage_limit
+(* TODO: return updated storage_limit *)
+let apply_manager_op (type kind) ctxt chain_id ~source ~storage_limit
     ~consume_gas_for_sig_check (op : kind manager_operation) :
     (success_or_failure
     * kind external_operation_result
@@ -1991,182 +1982,6 @@ type _ fees_updated_contents_list =
       * 'rest Kind.manager fees_updated_contents_list
       -> ('kind * 'rest) Kind.manager fees_updated_contents_list
 
-let rec mark_skipped :
-    type kind.
-    payload_producer:Consensus_key.t ->
-    Level.t ->
-    kind Kind.manager fees_updated_contents_list ->
-    kind Kind.manager contents_result_list =
- fun ~payload_producer level fees_updated_contents_list ->
-  match fees_updated_contents_list with
-  | FeesUpdatedSingle
-      {contents = Manager_operation {operation; _}; balance_updates} ->
-      Single_result
-        (Manager_operation_result
-           {
-             balance_updates;
-             operation_result = Skipped (manager_kind operation);
-             internal_operation_results = [];
-           })
-  | FeesUpdatedCons
-      ({contents = Manager_operation {operation; _}; balance_updates}, rest) ->
-      Cons_result
-        ( Manager_operation_result
-            {
-              balance_updates;
-              operation_result = Skipped (manager_kind operation);
-              internal_operation_results = [];
-            },
-          mark_skipped ~payload_producer level rest )
-
-(** Return balance updates for fees, and an updated context that
-   accounts for:
-
-    - fees spending,
-
-    - counter incrementation,
-
-    - consumption of each operation's [gas_limit] from the available
-   block gas.
-
-    The operation should already have been validated by
-   {!Validate.validate_operation}. The latter is responsible for ensuring that
-   the operation is solvable, i.e. its fees can be taken, i.e.
-   [take_fees] cannot return an error. *)
-let take_fees ctxt contents_list =
-  let open Lwt_result_syntax in
-  let rec take_fees_rec :
-      type kind.
-      context ->
-      kind Kind.manager contents_list ->
-      (context * kind Kind.manager fees_updated_contents_list) tzresult Lwt.t =
-   fun ctxt contents_list ->
-    let contents_effects contents =
-      let (Manager_operation {source; fee; gas_limit; _}) = contents in
-      let*? ctxt = Gas.consume_limit_in_block ctxt gas_limit in
-      let* ctxt = Contract.increment_counter ctxt source in
-      let+ ctxt, balance_updates =
-        Token.transfer
-          ctxt
-          (`Contract (Contract.Implicit source))
-          `Block_fees
-          fee
-      in
-      (ctxt, {contents; balance_updates})
-    in
-    match contents_list with
-    | Single contents ->
-        let+ ctxt, fees_updated_contents = contents_effects contents in
-        (ctxt, FeesUpdatedSingle fees_updated_contents)
-    | Cons (contents, rest) ->
-        let* ctxt, fees_updated_contents = contents_effects contents in
-        let+ ctxt, result_rest = take_fees_rec ctxt rest in
-        (ctxt, FeesUpdatedCons (fees_updated_contents, result_rest))
-  in
-  let*! result = take_fees_rec ctxt contents_list in
-  Lwt.return (record_trace Error_while_taking_fees result)
-
-let rec apply_manager_contents_list_rec :
-    type kind.
-    context ->
-    payload_producer:Consensus_key.t ->
-    Chain_id.t ->
-    consume_gas_for_sig_check:Gas.cost option ->
-    kind Kind.manager fees_updated_contents_list ->
-    (success_or_failure * kind Kind.manager contents_result_list) Lwt.t =
-  let open Lwt_syntax in
-  fun ctxt
-      ~payload_producer
-      chain_id
-      ~consume_gas_for_sig_check
-      fees_updated_contents_list ->
-    let level = Level.current ctxt in
-    match fees_updated_contents_list with
-    | FeesUpdatedSingle {contents = Manager_operation _ as op; balance_updates}
-      ->
-        let+ ctxt_result, operation_result, internal_operation_results =
-          apply_manager_contents ctxt chain_id ~consume_gas_for_sig_check op
-        in
-        let result =
-          Manager_operation_result
-            {balance_updates; operation_result; internal_operation_results}
-        in
-        (ctxt_result, Single_result result)
-    | FeesUpdatedCons
-        ({contents = Manager_operation _ as op; balance_updates}, rest) -> (
-        let* result =
-          apply_manager_contents ctxt chain_id ~consume_gas_for_sig_check op
-        in
-        match result with
-        | Failure, operation_result, internal_operation_results ->
-            let result =
-              Manager_operation_result
-                {balance_updates; operation_result; internal_operation_results}
-            in
-            Lwt.return
-              ( Failure,
-                Cons_result (result, mark_skipped ~payload_producer level rest)
-              )
-        | Success ctxt, operation_result, internal_operation_results ->
-            let result =
-              Manager_operation_result
-                {balance_updates; operation_result; internal_operation_results}
-            in
-            let+ ctxt_result, results =
-              apply_manager_contents_list_rec
-                ctxt
-                ~payload_producer
-                chain_id
-                ~consume_gas_for_sig_check:None
-                rest
-            in
-            (ctxt_result, Cons_result (result, results)))
-
-let mark_backtracked results =
-  let mark_results :
-      type kind.
-      kind Kind.manager contents_result -> kind Kind.manager contents_result =
-   fun results ->
-    let mark_manager_operation_result :
-        type kind.
-        kind manager_operation_result -> kind manager_operation_result =
-      function
-      | (Failed _ | Skipped _ | Backtracked _) as result -> result
-      | Applied result -> Backtracked (result, None)
-    in
-    let mark_internal_operation_result :
-        type kind.
-        kind internal_operation_result -> kind internal_operation_result =
-      function
-      | (Failed _ | Skipped _ | Backtracked _) as result -> result
-      | Applied result -> Backtracked (result, None)
-    in
-    let mark_internal_operation_results
-        (Internal_operation_result (kind, result)) =
-      Internal_operation_result (kind, mark_internal_operation_result result)
-    in
-    match results with
-    | Manager_operation_result op ->
-        Manager_operation_result
-          {
-            balance_updates = op.balance_updates;
-            operation_result = mark_manager_operation_result op.operation_result;
-            internal_operation_results =
-              List.map
-                mark_internal_operation_results
-                op.internal_operation_results;
-          }
-  in
-  let rec traverse_apply_results :
-      type kind.
-      kind Kind.manager contents_result_list ->
-      kind Kind.manager contents_result_list = function
-    | Single_result res -> Single_result (mark_results res)
-    | Cons_result (res, rest) ->
-        Cons_result (mark_results res, traverse_apply_results rest)
-  in
-  traverse_apply_results results
-
 type mode =
   | Application of {
       block_header : Block_header.t;
@@ -2203,15 +2018,13 @@ type application_state = {
 let record_operation (type kind) ctxt hash (operation : kind operation) :
     context =
   match operation.protocol_data.contents with
-  | Single (Preattestation _) -> ctxt
-  | Single (Attestation _) -> ctxt
-  | Single
-      ( Failing_noop _ | Proposals _ | Ballot _ | Seed_nonce_revelation _
-      | Vdf_revelation _ | Double_attestation_evidence _
-      | Double_preattestation_evidence _ | Double_baking_evidence _
-      | Dal_entrapment_evidence _ | Activate_account _ | Drain_delegate _
-      | Manager_operation _ )
-  | Cons (Manager_operation _, _) ->
+  | Preattestation _ -> ctxt
+  | Attestation _ -> ctxt
+  | Failing_noop _ | Proposals _ | Ballot _ | Seed_nonce_revelation _
+  | Vdf_revelation _ | Double_attestation_evidence _
+  | Double_preattestation_evidence _ | Double_baking_evidence _
+  | Dal_entrapment_evidence _ | Activate_account _ | Drain_delegate _
+  | Manager_batch _ ->
       record_non_consensus_operation_hash ctxt hash
 
 let find_in_slot_map slot slot_map =
@@ -2227,7 +2040,7 @@ let find_in_slot_map slot slot_map =
           return (consensus_key, power, dal_power))
 
 let record_preattestation ctxt (mode : mode) (content : consensus_content) :
-    (context * Kind.preattestation contents_result_list) tzresult Lwt.t =
+    (context * Kind.preattestation contents_result) tzresult Lwt.t =
   let open Lwt_result_syntax in
   let ctxt =
     match mode with
@@ -2239,14 +2052,13 @@ let record_preattestation ctxt (mode : mode) (content : consensus_content) :
   in
   let mk_preattestation_result ({delegate; consensus_pkh; _} : Consensus_key.pk)
       consensus_power =
-    Single_result
-      (Preattestation_result
-         {
-           balance_updates = [];
-           delegate;
-           consensus_key = consensus_pkh;
-           consensus_power;
-         })
+    Preattestation_result
+      {
+        balance_updates = [];
+        delegate;
+        consensus_key = consensus_pkh;
+        consensus_power;
+      }
   in
   match mode with
   | Application _ | Full_construction _ ->
@@ -2277,18 +2089,17 @@ let record_preattestation ctxt (mode : mode) (content : consensus_content) :
 
 let record_attestation ctxt (mode : mode) (consensus : consensus_content)
     (dal : dal_content option) :
-    (context * Kind.attestation contents_result_list) tzresult Lwt.t =
+    (context * Kind.attestation contents_result) tzresult Lwt.t =
   let open Lwt_result_syntax in
   let mk_attestation_result ({delegate; consensus_pkh; _} : Consensus_key.pk)
       consensus_power =
-    Single_result
-      (Attestation_result
-         {
-           balance_updates = [];
-           delegate;
-           consensus_key = consensus_pkh;
-           consensus_power;
-         })
+    Attestation_result
+      {
+        balance_updates = [];
+        delegate;
+        consensus_key = consensus_pkh;
+        consensus_power;
+      }
   in
   match mode with
   | Application _ | Full_construction _ ->
@@ -2323,44 +2134,211 @@ let record_attestation ctxt (mode : mode) (consensus : consensus_content)
         Stake_distribution.slot_owner ctxt level consensus.slot
       in
       return (ctxt, mk_attestation_result consensus_key 0 (* Fake power. *))
+(* | Manager_batch : {
+ *     source : Signature.public_key_hash;
+ *     fee : Tez_repr.t;
+ *     counter : Manager_counter_repr.t;
+ *     gas_limit : Gas_limit_repr.Arith.integral;
+ *     storage_limit : Z.t;
+ *     operations : batched_manager_operations;
+ *         (\* TODO: other name than "operation" for individual manager operation? *\)
+ *   }
+ *     -> Kind.manager_batch contents *)
+(* | Manager_operation : {
+ *     source : Signature.public_key_hash;
+ *     fee : Tez_repr.t;
+ *     counter : Manager_counter_repr.t;
+ *     operation : 'kind manager_operation;
+ *     gas_limit : Gas_limit_repr.Arith.integral;
+ *     storage_limit : Z.t;
+ *   }
+ *     -> 'kind Kind.manager contents *)
 
-let apply_manager_contents_list ctxt ~payload_producer chain_id
-    ~gas_cost_for_sig_check fees_updated_contents_list =
+(** Return balance updates for fees, and an updated context that
+   accounts for:
+
+    - fees spending,
+
+    - counter incrementation,
+
+    - consumption of each operation's [gas_limit] from the available
+   block gas.
+
+    The operation should already have been validated by
+   {!Validate.validate_operation}. The latter is responsible for ensuring that
+   the operation is solvable, i.e. its fees can be taken, i.e.
+   [take_fees] cannot return an error. *)
+let take_fees ctxt contents =
+  let open Lwt_result_syntax in
+  let (Manager_batch {source; fee; gas_limit; _}) = contents in
+  let*? ctxt = Gas.consume_limit_in_block ctxt gas_limit in
+  let* ctxt = Contract.increment_counter ctxt source in
+  let+ ctxt, balance_updates =
+    Token.transfer ctxt (`Contract (Contract.Implicit source)) `Block_fees fee
+  in
+  (ctxt, balance_updates)
+
+let skip manager_op =
+  {
+    balance_updates = [];
+    external_operation_result =
+      External_operation_result (Skipped (manager_kind manager_op));
+    internal_operation_results = [];
+  }
+
+(* TODO: move to apply_results.ml ? *)
+let rec skip_all : type kind. kind manager_operations -> manager_elt_result list
+    = function
+  | Single mop -> [skip mop]
+  | Cons (mop, rest) -> skip mop :: skip_all rest
+
+let apply_manager_elt ctxt chain_id ~source ~storage_limit
+    ~consume_gas_for_sig_check op =
   let open Lwt_syntax in
-  let* ctxt_result, results =
-    apply_manager_contents_list_rec
+  let* ctxt_result, ext_result, internal_operation_results =
+    apply_manager_op
       ctxt
+      chain_id
+      ~source
+      ~storage_limit
+      ~consume_gas_for_sig_check
+      op
+  in
+  return
+    ( ctxt_result,
+      {
+        balance_updates = [];
+        external_operation_result = External_operation_result ext_result;
+        internal_operation_results;
+      } )
+
+let rec apply_batched_manager_operations_rec :
+    context ->
+    payload_producer:Consensus_key.t ->
+    Chain_id.t ->
+    source:public_key_hash ->
+    storage_limit:Z.t ->
+    consume_gas_for_sig_check:Gas.cost option ->
+    batched_manager_operations ->
+    (success_or_failure * manager_elt_result list) Lwt.t =
+  let open Lwt_syntax in
+  fun ctxt
       ~payload_producer
       chain_id
+      ~source
+      ~storage_limit
+      ~consume_gas_for_sig_check
+      (Batch manager_operations) ->
+    match manager_operations with
+    | Single op ->
+        let* ctxt_result, elt_result =
+          apply_manager_elt
+            ctxt
+            chain_id
+            ~source
+            ~storage_limit
+            ~consume_gas_for_sig_check
+            op
+        in
+        return (ctxt_result, [elt_result])
+    | Cons (op, rest) -> (
+        let* ctxt_result, elt_result =
+          apply_manager_elt
+            ctxt
+            chain_id
+            ~source
+            ~storage_limit
+            ~consume_gas_for_sig_check
+            op
+        in
+        match ctxt_result with
+        (* TODO: can match check whether the result contains Error, so
+           that apply_manager_contents does not need to return a
+           success_or_failure *)
+        | Failure -> return (Failure, elt_result :: skip_all rest)
+        | Success ctxt ->
+            let* ctxt_result, results =
+              apply_batched_manager_operations_rec
+                ctxt
+                ~payload_producer
+                chain_id
+                ~source
+                ~storage_limit
+                ~consume_gas_for_sig_check:None
+                (Batch rest)
+            in
+            return (ctxt_result, elt_result :: results))
+
+let backtrack_manager_elt_result
+    {
+      balance_updates;
+      external_operation_result = External_operation_result r;
+      internal_operation_results;
+    } =
+  {
+    balance_updates;
+    external_operation_result =
+      External_operation_result (Apply_operation_result.backtrack r);
+    internal_operation_results =
+      List.map
+        (function
+          | Internal_operation_result (iop, ires) ->
+              Internal_operation_result
+                (iop, Apply_operation_result.backtrack ires))
+        internal_operation_results;
+  }
+
+let apply_batched_manager_operations initial_ctxt_with_fee_taken
+    ~payload_producer chain_id ~source ~storage_limit ~gas_cost_for_sig_check
+    batched_manager_operations =
+  let open Lwt_syntax in
+  let* ctxt_result, results =
+    apply_batched_manager_operations_rec
+      initial_ctxt_with_fee_taken
+      ~payload_producer
+      chain_id
+      ~source
+      ~storage_limit
       ~consume_gas_for_sig_check:(Some gas_cost_for_sig_check)
-      fees_updated_contents_list
+      batched_manager_operations
   in
   match ctxt_result with
-  | Failure -> Lwt.return (ctxt (* backtracked *), mark_backtracked results)
+  | Failure ->
+      Lwt.return
+        ( initial_ctxt_with_fee_taken (* backtracked *),
+          Manager_batch_result (List.map backtrack_manager_elt_result results)
+        )
   | Success ctxt ->
       let+ ctxt = Lazy_storage.cleanup_temporaries ctxt in
-      (ctxt, results)
+      (ctxt, Manager_batch_result results)
 
-let apply_manager_operations ctxt ~payload_producer chain_id ~mempool_mode
-    ~source ~operation contents_list =
+let apply_manager_batch ctxt ~payload_producer chain_id ~mempool_mode
+    (operation : _ operation) =
   let open Lwt_result_syntax in
   let ctxt = if mempool_mode then Gas.reset_block_gas ctxt else ctxt in
-  let* ctxt, fees_updated_contents_list = take_fees ctxt contents_list in
+  let contents = operation.protocol_data.contents in
+  let* ctxt, balance_updates = take_fees ctxt contents in
+  (* TODO: put fee's balance updates in balance updates for first op?
+     or have single fee balance_update at top of batch instead of for
+     each op *)
+  let (Manager_batch {source; storage_limit; operations; _}) = contents in
   let gas_cost_for_sig_check =
     let algo =
       Michelson_v1_gas.Cost_of.Interpreter.algo_of_public_key_hash source
     in
     Operation_costs.check_signature_cost algo operation
   in
-  let*! ctxt, contents_result_list =
-    apply_manager_contents_list
+  let*! ctxt, contents_result =
+    apply_batched_manager_operations
       ctxt
       ~payload_producer
       chain_id
+      ~source
+      ~storage_limit
       ~gas_cost_for_sig_check
-      fees_updated_contents_list
+      operations
   in
-  return (ctxt, contents_result_list)
+  return (ctxt, contents_result)
 
 let punish_delegate ctxt ~operation_hash delegate level misbehaviour mk_result
     ~payload_producer =
@@ -2375,29 +2353,28 @@ let punish_delegate ctxt ~operation_hash delegate level misbehaviour mk_result
       level
       ~rewarded
   in
-  (ctxt, Single_result (mk_result (Some delegate) []))
+  (ctxt, mk_result (Some delegate) [])
 
 let punish_double_attestation_or_preattestation (type kind) ctxt ~operation_hash
     ~(op1 : kind Kind.consensus Operation.t) ~payload_producer :
-    (context
-    * kind Kind.double_consensus_operation_evidence contents_result_list)
+    (context * kind Kind.double_consensus_operation_evidence contents_result)
     tzresult
     Lwt.t =
   let open Lwt_result_syntax in
   let mk_result forbidden_delegate (balance_updates : Receipt.balance_updates) :
       kind Kind.double_consensus_operation_evidence contents_result =
     match op1.protocol_data.contents with
-    | Single (Preattestation _) ->
+    | Preattestation _ ->
         Double_preattestation_evidence_result
           {forbidden_delegate; balance_updates}
-    | Single (Attestation _) ->
+    | Attestation _ ->
         Double_attestation_evidence_result {forbidden_delegate; balance_updates}
   in
   let {slot; level = raw_level; round; block_payload_hash = _}, kind =
     match op1.protocol_data.contents with
-    | Single (Preattestation consensus_content) ->
+    | Preattestation consensus_content ->
         (consensus_content, Misbehaviour.Double_preattesting)
-    | Single (Attestation {consensus_content; dal_content = _}) ->
+    | Attestation {consensus_content; dal_content = _} ->
         (consensus_content, Misbehaviour.Double_attesting)
   in
   let level = Level.from_raw ctxt raw_level in
@@ -2431,22 +2408,21 @@ let punish_double_baking ctxt ~operation_hash (bh1 : Block_header.t)
     (fun forbidden_delegate balance_updates ->
       Double_baking_evidence_result {forbidden_delegate; balance_updates})
 
-let apply_contents_list (type kind) ctxt chain_id (mode : mode)
-    ~payload_producer ~operation ~operation_hash
-    (contents_list : kind contents_list) :
-    (context * kind contents_result_list) tzresult Lwt.t =
+let apply_contents (type kind) ctxt chain_id (mode : mode) ~payload_producer
+    ~(operation : kind operation) ~operation_hash :
+    (context * kind contents_result) tzresult Lwt.t =
   let open Lwt_result_syntax in
   let mempool_mode =
     match mode with
     | Partial_construction _ -> true
     | Full_construction _ | Application _ -> false
   in
-  match contents_list with
-  | Single (Preattestation consensus_content) ->
+  match operation.protocol_data.contents with
+  | Preattestation consensus_content ->
       record_preattestation ctxt mode consensus_content
-  | Single (Attestation {consensus_content; dal_content}) ->
+  | Attestation {consensus_content; dal_content} ->
       record_attestation ctxt mode consensus_content dal_content
-  | Single (Seed_nonce_revelation {level; nonce}) ->
+  | Seed_nonce_revelation {level; nonce} ->
       let level = Level.from_raw ctxt level in
       let* ctxt = Nonce.reveal ctxt level nonce in
       let*? tip = Delegate.Rewards.seed_nonce_revelation_tip ctxt in
@@ -2458,8 +2434,8 @@ let apply_contents_list (type kind) ctxt chain_id (mode : mode)
           ~delegate
           tip
       in
-      (ctxt, Single_result (Seed_nonce_revelation_result balance_updates))
-  | Single (Vdf_revelation {solution}) ->
+      (ctxt, Seed_nonce_revelation_result balance_updates)
+  | Vdf_revelation {solution} ->
       let* ctxt = Seed.update_seed ctxt solution in
       let*? tip = Delegate.Rewards.vdf_revelation_tip ctxt in
       let delegate = payload_producer.Consensus_key.delegate in
@@ -2470,28 +2446,25 @@ let apply_contents_list (type kind) ctxt chain_id (mode : mode)
           ~delegate
           tip
       in
-      (ctxt, Single_result (Vdf_revelation_result balance_updates))
-  | Single (Double_preattestation_evidence {op1; op2 = _}) ->
+      (ctxt, Vdf_revelation_result balance_updates)
+  | Double_preattestation_evidence {op1; op2 = _} ->
       punish_double_attestation_or_preattestation
         ctxt
         ~operation_hash
         ~op1
         ~payload_producer
-  | Single (Double_attestation_evidence {op1; op2 = _}) ->
+  | Double_attestation_evidence {op1; op2 = _} ->
       punish_double_attestation_or_preattestation
         ctxt
         ~operation_hash
         ~op1
         ~payload_producer
-  | Single (Double_baking_evidence {bh1; bh2 = _}) ->
+  | Double_baking_evidence {bh1; bh2 = _} ->
       punish_double_baking ctxt ~operation_hash bh1 ~payload_producer
-  | Single (Dal_entrapment_evidence _) ->
+  | Dal_entrapment_evidence _ ->
       (* This should be unreachable, because this operation is not yet valid. *)
-      return
-        ( ctxt,
-          Single_result (Dal_entrapment_evidence_result {balance_updates = []})
-        )
-  | Single (Activate_account {id = pkh; activation_code}) ->
+      return (ctxt, Dal_entrapment_evidence_result {balance_updates = []})
+  | Activate_account {id = pkh; activation_code} ->
       let blinded_pkh =
         Blinded_public_key_hash.of_ed25519_pkh activation_code pkh
       in
@@ -2501,11 +2474,10 @@ let apply_contents_list (type kind) ctxt chain_id (mode : mode)
       let* ctxt, bupds =
         Token.transfer ctxt sender (`Contract contract) amount
       in
-      return (ctxt, Single_result (Activate_account_result bupds))
-  | Single (Proposals _ as contents) ->
-      Amendment.apply_proposals ctxt chain_id contents
-  | Single (Ballot _ as contents) -> Amendment.apply_ballot ctxt contents
-  | Single (Drain_delegate {delegate; destination; consensus_key = _}) ->
+      return (ctxt, Activate_account_result bupds)
+  | Proposals _ as contents -> Amendment.apply_proposals ctxt chain_id contents
+  | Ballot _ as contents -> Amendment.apply_ballot ctxt contents
+  | Drain_delegate {delegate; destination; consensus_key = _} ->
       let* ctxt, allocated_destination_contract, fees, drain_balance_updates =
         Delegate.drain ctxt ~delegate ~destination
       in
@@ -2520,31 +2492,19 @@ let apply_contents_list (type kind) ctxt chain_id (mode : mode)
       let balance_updates = drain_balance_updates @ fees_balance_updates in
       return
         ( ctxt,
-          Single_result
-            (Drain_delegate_result
-               {balance_updates; allocated_destination_contract}) )
-  | Single (Failing_noop _) ->
+          Drain_delegate_result
+            {balance_updates; allocated_destination_contract} )
+  | Failing_noop _ ->
       (* This operation always fails. It should already have been
          rejected by {!Validate.validate_operation}. *)
       tzfail Validate_errors.Failing_noop_error
-  | Single (Manager_operation {source; _}) ->
-      apply_manager_operations
+  | Manager_batch _ ->
+      apply_manager_batch
         ctxt
         ~payload_producer
         chain_id
         ~mempool_mode
-        ~source
-        ~operation
-        contents_list
-  | Cons (Manager_operation {source; _}, _) ->
-      apply_manager_operations
-        ctxt
-        ~payload_producer
-        chain_id
-        ~mempool_mode
-        ~source
-        ~operation
-        contents_list
+        operation
 
 let apply_operation application_state operation_hash operation =
   let open Lwt_result_syntax in
@@ -2558,14 +2518,13 @@ let apply_operation application_state operation_hash operation =
     let ctxt = Origination_nonce.init application_state.ctxt operation_hash in
     let ctxt = record_operation ctxt operation_hash operation in
     let* ctxt, result =
-      apply_contents_list
+      apply_contents
         ctxt
         application_state.chain_id
         application_state.mode
         ~payload_producer
         ~operation
         ~operation_hash
-        operation.protocol_data.contents
     in
     let ctxt = Gas.set_unlimited ctxt in
     let ctxt = Origination_nonce.unset ctxt in

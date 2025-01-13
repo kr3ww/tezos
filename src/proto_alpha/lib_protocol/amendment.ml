@@ -218,7 +218,7 @@ let apply_proposals ctxt chain_id (Proposals {source; period = _; proposals}) =
       in
       return ctxt
   in
-  return (ctxt, Apply_results.Single_result Proposals_result)
+  return (ctxt, Apply_results.Proposals_result)
 
 let apply_ballot ctxt (Ballot {source; period = _; proposal = _; ballot}) =
   let open Lwt_result_syntax in
@@ -226,4 +226,4 @@ let apply_ballot ctxt (Ballot {source; period = _; proposal = _; ballot}) =
     if dictator_proposal_seen ctxt then (* Noop if dictator voted *) return ctxt
     else Vote.record_ballot ctxt source ballot
   in
-  return (ctxt, Apply_results.Single_result Ballot_result)
+  return (ctxt, Apply_results.Ballot_result)

@@ -41,3 +41,9 @@ type ('kind, 'manager, 'successful) operation_result =
   | Skipped : 'manager -> ('kind, 'manager, 'successful) operation_result
 
 val trace_encoding : error trace Data_encoding.t
+
+(** Changes the result to [Backtracked (successful, None)] if it was
+    previously [Applied successful]; leave it unchanged otherwise. *)
+val backtrack :
+  ('kind, 'manager, 'successful) operation_result ->
+  ('kind, 'manager, 'successful) operation_result

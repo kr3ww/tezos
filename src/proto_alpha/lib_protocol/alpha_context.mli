@@ -4795,10 +4795,10 @@ and _ contents =
       -> Kind.drain_delegate contents
   | Failing_noop : string -> Kind.failing_noop contents
   | Manager_batch : {
-      source : Signature.public_key_hash;
-      fee : Tez_repr.t;
-      counter : Manager_counter_repr.t;
-      gas_limit : Gas_limit_repr.Arith.integral;
+      source : public_key_hash;
+      fee : Tez.t;
+      counter : Manager_counter.t;
+      gas_limit : Gas.Arith.integral;
       storage_limit : Z.t;
       operations : batched_manager_operations;
           (* TODO: other name than "operation" for individual manager operation? *)

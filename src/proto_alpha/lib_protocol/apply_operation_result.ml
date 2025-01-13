@@ -52,3 +52,7 @@ let error_encoding =
        ~binary:Error_monad.error_encoding
 
 let trace_encoding = make_trace_encoding error_encoding
+
+let backtrack = function
+  | Applied successful -> Backtracked (successful, None)
+  | (Backtracked _ | Failed _ | Skipped _) as result -> result
