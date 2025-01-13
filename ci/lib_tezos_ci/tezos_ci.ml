@@ -156,6 +156,8 @@ module Pipeline = struct
     variables : Gitlab_ci.Types.variables option;
     auto_cancel : Gitlab_ci.Types.auto_cancel option;
     jobs : tezos_job list;
+    container_scanning_template : bool option;
+        (* assumption: no container scanning job in child pipelines *)
   }
 
   type child_pipeline = {
@@ -194,9 +196,19 @@ module Pipeline = struct
         (name pipeline)
     else pipelines := pipeline :: !pipelines
 
-  let register ?variables ?auto_cancel ~description ~jobs name if_ =
+  let register ?variables ?auto_cancel ?container_scanning_template ~description
+      ~jobs name if_ =
     register_raw
-      (Pipeline {variables; if_; name; jobs; auto_cancel; description})
+      (Pipeline
+         {
+           variables;
+           if_;
+           name;
+           jobs;
+           auto_cancel;
+           description;
+           container_scanning_template;
+         })
 
   let register_child ?auto_cancel ?inherit_ ~description ~jobs name =
     let child_pipeline = {name; inherit_; jobs; auto_cancel; description} in

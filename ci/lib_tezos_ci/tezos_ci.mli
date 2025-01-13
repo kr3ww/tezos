@@ -85,7 +85,7 @@ end
 module Pipeline : sig
   (** Register a pipeline.
 
-      [register ~description ?variables name rule] will register a pipeline [name]
+      [register ~description ~jobs ?variables name rule] will register a pipeline [name]
       that runs when [rule] is true.
 
       If [variables] is set, then these variables will be added to the
@@ -94,11 +94,20 @@ module Pipeline : sig
 
       The [description] is printed in {!list_pipelines}.
 
+      If [container_scanning_template] is defined then a
+      [include:template] component with the path to the Container
+      Scanning template is added at the beginning of this
+      pipeline. Adding this template is necessary when a job scanning
+      some Docker image is in the pipeline. See
+      {{:https://docs.gitlab.com/ee/user/application_security/container_scanning/}{Container
+      Scanning}}.
+
       The [jobs] of the pipeline are generated to the file
       [.gitlab/ci/pipelines/NAME.yml] when {!write} is called. *)
   val register :
     ?variables:Gitlab_ci.Types.variables ->
     ?auto_cancel:Gitlab_ci.Types.auto_cancel ->
+    ?container_scanning_template:bool ->
     description:string ->
     jobs:tezos_job list ->
     string ->
