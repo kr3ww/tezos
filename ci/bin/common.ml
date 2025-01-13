@@ -1013,6 +1013,47 @@ let job_datadog_pipeline_trace : tezos_job =
        pipeline_type:$PIPELINE_TYPE --tags mr_number:$CI_MERGE_REQUEST_IID";
     ]
 
+(* Job that scans a Docker image *)
+let job_container_scanning ~docker_image ~dockerfile_path : tezos_job =
+  job
+    ~__POS__
+    ~name:"container_scanning"
+    ~stage:Stages.scan
+    ~template:Jobs_container_scanning
+    ~variables:
+      [
+        ("CS_IMAGE", docker_image);
+        ("SECURE_LOG_LEVEL", "debug");
+        ("CS_DOCKERFILE_PATH", dockerfile_path);
+      ]
+    ~description:(Format.sprintf "Scanning image %s" docker_image)
+    ~artifacts:(artifacts ["scan.log"])
+    ~git_strategy:Fetch
+    ["gtcs scan > scan.log"; "grep \"Vulnerability DB:\" -B2 -A4 scan.log"]
+
+(* Job that builds the Grafazos dashboards *)
+let job_build_grafazos ?rules () =
+  job
+    ~__POS__
+    ~name:"build_grafazos_dashboards"
+    ~image:Images.jsonnet
+    ~stage:Stages.build
+    ?rules
+    ~artifacts:
+      (artifacts
+         ~name:"grafazos-dashboards"
+         ~expire_in:(Duration (Days 1))
+         ~when_:On_success
+         ["grafazos/output/**/*.json"])
+    ~before_script:
+      [
+        "cd grafazos/";
+        (* For security, we explicitly install v11.1.0
+           which corresponds to commit [1ce5aec]. *)
+        "jb install github.com/grafana/grafonnet/gen/grafonnet-v11.1.0@1ce5aec";
+      ]
+    ["make"]
+
 let job_build_layer1_profiling ?(expire_in = Duration (Days 1)) () =
   job
     ~__POS__
