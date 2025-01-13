@@ -28,3 +28,6 @@ val add_prometheus_source :
 
 (** [init_explorus cloud node] uses [node]'s rpc endpoint to register explorus as a service *)
 val init_explorus : Cloud.t -> Node.t -> unit Lwt.t
+
+(** [faucet ?amount ~network address] Automatically found the address of the amount in tez. *)
+val faucet : ?amount:int -> network:[< `Ghostnet | `Weeklynet] -> string -> unit Lwt.t

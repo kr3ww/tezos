@@ -72,3 +72,17 @@ let init_explorus cloud node =
     cloud
     ~name:"Explorus"
     ~url:(sf "http://explorus.io?network=%s" (Node.rpc_endpoint node))
+
+let network_to_string = function
+  | `Ghostnet -> "ghostnet"
+  | `Weeklynet -> "weeklynet"
+
+let faucet ?(amount = 11_000) ~network address =
+  let amount = string_of_int amount in
+  let npx_fun network =
+    Printf.printf "Faucet %s found" network ;
+    Process.run
+      "npx"
+      ["@tacoinfra/get-tez"; address; "--amount"; amount; "--network"; network]
+  in
+  npx_fun (network_to_string network)
