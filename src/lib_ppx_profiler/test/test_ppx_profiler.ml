@@ -5,6 +5,9 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+(* These examples and their [start:]/[end:] anchors need to be kept synced
+   with the [/docs/developer/ppx_profiler.rst] documentation page. *)
+
 let my_profiler = Profiler.unplugged ()
 
 (* [start:module-declaration] *)
