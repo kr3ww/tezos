@@ -52,6 +52,11 @@ Baker
 Accuser
 -------
 
+- Added two new optional arguments ``--dal-node <endpoint>`` and
+  ``--dal-slot-index <slot_index>`` (both or none should be provided) to allow
+  the accuser to connected to a DAL node that monitor the given slot index for
+  traps. (MR :gl:`!16186`)
+
 Proxy Server
 ------------
 
