@@ -7,13 +7,13 @@ use rlp::DecoderError;
 use tezos_evm_logging::log;
 use tezos_evm_logging::Level::Error;
 use tezos_evm_runtime::runtime::Runtime;
-use tezos_smart_rollup_host::path::{concat, OwnedPath, PathError, RefPath};
+use tezos_smart_rollup_host::path::{force_concat, OwnedPath, PathError, RefPath};
 use tezos_smart_rollup_host::runtime::RuntimeError;
 use tezos_smart_rollup_storage::StorageError;
 use tezos_storage::{error::Error as GenStorageError, read_u64_le, write_u64_le};
 use thiserror::Error;
 
-const LENGTH: RefPath = RefPath::assert_from(b"/length");
+const LENGTH: RefPath<true> = RefPath::assert_from(b"/length");
 
 /// An indexable storage is a push-only mapping between increasing integers to
 /// bytes. It can serve as a replacement for the combination of the host
@@ -22,7 +22,7 @@ pub struct IndexableStorage {
     /// An indexable storage is stored at a given path and consists of:
     /// - `/length`: the number of keys
     /// - `/<key>` where keys are from `0` to `length - 1`
-    pub path: OwnedPath,
+    pub path: OwnedPath<true>,
 }
 
 #[derive(Error, Debug, Eq, PartialEq)]
@@ -58,20 +58,20 @@ impl From<GenStorageError> for IndexableStorageError {
 }
 
 impl IndexableStorage {
-    pub fn new(path: &RefPath<'_>) -> Result<Self, StorageError> {
+    pub fn new(path: &RefPath<'_, true>) -> Result<Self, StorageError> {
         Ok(Self { path: path.into() })
     }
 
-    pub fn new_owned_path(path: OwnedPath) -> Self {
+    pub fn new_owned_path(path: OwnedPath<true>) -> Self {
         Self { path }
     }
 
-    fn value_path(&self, index: u64) -> Result<OwnedPath, PathError> {
+    fn value_path(&self, index: u64) -> Result<OwnedPath<true>, PathError> {
         let index_as_path: Vec<u8> = format!("/{}", index).into();
         // The key being an integer value, it will always be valid as a path,
         // `assert_from` cannot fail.
         let index_subkey = RefPath::assert_from(&index_as_path);
-        concat(&self.path, &index_subkey)
+        force_concat(&self.path, &index_subkey)
     }
 
     fn store_index<Host: Runtime>(
@@ -89,7 +89,7 @@ impl IndexableStorage {
         &self,
         host: &mut Host,
     ) -> Result<u64, IndexableStorageError> {
-        let path = concat(&self.path, &LENGTH)?;
+        let path = force_concat(&self.path, &LENGTH)?;
         let length = read_u64_le(host, &path).unwrap_or(0);
         write_u64_le(host, &path, length + 1)?;
         Ok(length)
@@ -102,7 +102,7 @@ impl IndexableStorage {
         &self,
         host: &Host,
     ) -> Result<u64, IndexableStorageError> {
-        let path = concat(&self.path, &LENGTH)?;
+        let path = force_concat(&self.path, &LENGTH)?;
         match read_u64_le(host, &path) {
             Ok(l) => Ok(l),
             Err(

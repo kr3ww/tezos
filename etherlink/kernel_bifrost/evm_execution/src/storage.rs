@@ -20,12 +20,12 @@ pub mod tracer {
     use crate::trace::CallTrace;
     use crate::trace::StructLog;
 
-    const EVM_TRACE: RefPath = RefPath::assert_from(b"/evm/trace");
+    const EVM_TRACE: RefPath<true> = RefPath::assert_from(b"/evm/trace");
 
-    const GAS: RefPath = RefPath::assert_from(b"/gas");
-    const FAILED: RefPath = RefPath::assert_from(b"/failed");
-    const RETURN_VALUE: RefPath = RefPath::assert_from(b"/return_value");
-    const STRUCT_LOGS: RefPath = RefPath::assert_from(b"/struct_logs");
+    const GAS: RefPath<true> = RefPath::assert_from(b"/gas");
+    const FAILED: RefPath<true> = RefPath::assert_from(b"/failed");
+    const RETURN_VALUE: RefPath<true> = RefPath::assert_from(b"/return_value");
+    const STRUCT_LOGS: RefPath<true> = RefPath::assert_from(b"/struct_logs");
 
     #[derive(Eq, Error, Debug, PartialEq)]
     pub enum Error {
@@ -39,8 +39,8 @@ pub mod tracer {
 
     pub fn trace_tx_path(
         hash: &Option<H256>,
-        field: &RefPath,
-    ) -> Result<OwnedPath, Error> {
+        field: &RefPath<true>,
+    ) -> Result<OwnedPath<true>, Error> {
         let trace_tx_path = match hash {
             None => EVM_TRACE.into(),
             Some(hash) => {
@@ -50,7 +50,7 @@ pub mod tracer {
                 concat(&EVM_TRACE, &tx_path)?
             }
         };
-        concat(&trace_tx_path, field).map_err(Error::PathError)
+        force_concat(&trace_tx_path, field).map_err(Error::PathError)
     }
 
     pub fn store_trace_gas<Host: Runtime>(
@@ -101,7 +101,7 @@ pub mod tracer {
         Ok(())
     }
 
-    const CALL_TRACE: RefPath = RefPath::assert_from(b"/call_trace");
+    const CALL_TRACE: RefPath<true> = RefPath::assert_from(b"/call_trace");
 
     pub fn store_call_trace<Host: Runtime>(
         host: &mut Host,
@@ -167,7 +167,7 @@ pub mod blocks {
 
     /// Get block hash by block number.
     pub fn get_block_hash(
-        host: &impl Runtime,
+        host: &impl Runtime<true>,
         block_number: U256,
     ) -> Result<H256, EvmBlockStorageError> {
         let block_path = to_block_hash_path(block_number)?;
@@ -180,7 +180,7 @@ pub mod blocks {
         }
     }
 
-    fn to_block_hash_path(block_number: U256) -> Result<OwnedPath, EvmBlockStorageError> {
+    fn to_block_hash_path(block_number: U256) -> Result<OwnedPath<true>, EvmBlockStorageError> {
         let path: Vec<u8> =
             format!("/evm/world_state/indexes/blocks/{}", block_number).into();
         let owned_path = OwnedPath::try_from(path)?;

@@ -19,26 +19,27 @@ use crate::{
 };
 use tezos_evm_logging::{Level, Verbosity};
 use tezos_smart_rollup_core::PREIMAGE_HASH_SIZE;
+use tezos_smart_rollup_encoding::smart_rollup::SmartRollupAddress;
 use tezos_smart_rollup_host::{
     dal_parameters::RollupDalParameters,
     input::Message,
     metadata::RollupMetadata,
     path::{Path, RefPath},
     runtime::{Runtime as SdkRuntime, RuntimeError, ValueType},
-    Error,
 };
+use tezos_smart_rollup_mock::MockHost;
 
 // Set by the node, contains the verbosity for the logs
-pub const VERBOSITY_PATH: RefPath = RefPath::assert_from(b"/evm/logging_verbosity");
+pub const VERBOSITY_PATH: RefPath<true> = RefPath::assert_from(b"/evm/logging_verbosity");
 
 pub trait Runtime:
-    SdkRuntime + InternalRuntime + ExtendedRuntime + Verbosity + WithGas
+    SdkRuntime<true> + InternalRuntime + ExtendedRuntime + Verbosity + WithGas
 {
 }
 
 // If a type implements the Runtime, InternalRuntime and ExtendedRuntime traits,
 // it also implements the kernel Runtime.
-impl<T: SdkRuntime + InternalRuntime + ExtendedRuntime + Verbosity + WithGas> Runtime
+impl<T: SdkRuntime<true> + InternalRuntime + ExtendedRuntime + Verbosity + WithGas> Runtime
     for T
 {
 }
@@ -66,7 +67,7 @@ pub struct KernelHost<R, Host: BorrowMut<R> + Borrow<R>> {
     pub _pd: PhantomData<R>,
 }
 
-impl<R: SdkRuntime + InternalRuntime, Host: BorrowMut<R> + Borrow<R>> SdkRuntime
+impl<R: SdkRuntime<true> + InternalRuntime, Host: BorrowMut<R> + Borrow<R>> SdkRuntime<true>
     for KernelHost<R, Host>
 {
     #[inline(always)]
@@ -85,12 +86,12 @@ impl<R: SdkRuntime + InternalRuntime, Host: BorrowMut<R> + Borrow<R>> SdkRuntime
     }
 
     #[inline(always)]
-    fn store_has<T: Path>(&self, path: &T) -> Result<Option<ValueType>, RuntimeError> {
+    fn store_has<T: Path<true>>(&self, path: &T) -> Result<Option<ValueType>, RuntimeError> {
         self.host.borrow().store_has(path)
     }
 
     #[inline(always)]
-    fn store_read<T: Path>(
+    fn store_read<T: Path<true>>(
         &self,
         path: &T,
         from_offset: usize,
@@ -100,7 +101,7 @@ impl<R: SdkRuntime + InternalRuntime, Host: BorrowMut<R> + Borrow<R>> SdkRuntime
     }
 
     #[inline(always)]
-    fn store_read_slice<T: Path>(
+    fn store_read_slice<T: Path<true>>(
         &self,
         path: &T,
         from_offset: usize,
@@ -112,12 +113,12 @@ impl<R: SdkRuntime + InternalRuntime, Host: BorrowMut<R> + Borrow<R>> SdkRuntime
     }
 
     #[inline(always)]
-    fn store_read_all(&self, path: &impl Path) -> Result<Vec<u8>, RuntimeError> {
+    fn store_read_all(&self, path: &impl Path<true>) -> Result<Vec<u8>, RuntimeError> {
         self.host.borrow().store_read_all(path)
     }
 
     #[inline(always)]
-    fn store_write<T: Path>(
+    fn store_write<T: Path<true>>(
         &mut self,
         path: &T,
         src: &[u8],
@@ -127,7 +128,7 @@ impl<R: SdkRuntime + InternalRuntime, Host: BorrowMut<R> + Borrow<R>> SdkRuntime
     }
 
     #[inline(always)]
-    fn store_write_all<T: Path>(
+    fn store_write_all<T: Path<true>>(
         &mut self,
         path: &T,
         src: &[u8],
@@ -136,25 +137,25 @@ impl<R: SdkRuntime + InternalRuntime, Host: BorrowMut<R> + Borrow<R>> SdkRuntime
     }
 
     #[inline(always)]
-    fn store_delete<T: Path>(&mut self, path: &T) -> Result<(), RuntimeError> {
+    fn store_delete<T: Path<true>>(&mut self, path: &T) -> Result<(), RuntimeError> {
         self.host.borrow_mut().store_delete(path)
     }
 
     #[inline(always)]
-    fn store_delete_value<T: Path>(&mut self, path: &T) -> Result<(), RuntimeError> {
+    fn store_delete_value<T: Path<true>>(&mut self, path: &T) -> Result<(), RuntimeError> {
         self.host.borrow_mut().store_delete_value(path)
     }
 
     #[inline(always)]
-    fn store_count_subkeys<T: Path>(&self, prefix: &T) -> Result<u64, RuntimeError> {
+    fn store_count_subkeys<T: Path<true>>(&self, prefix: &T) -> Result<u64, RuntimeError> {
         self.host.borrow().store_count_subkeys(prefix)
     }
 
     #[inline(always)]
     fn store_move(
         &mut self,
-        from_path: &impl Path,
-        to_path: &impl Path,
+        from_path: &impl Path<true>,
+        to_path: &impl Path<true>,
     ) -> Result<(), RuntimeError> {
         self.host.borrow_mut().store_move(from_path, to_path)
     }
@@ -162,8 +163,8 @@ impl<R: SdkRuntime + InternalRuntime, Host: BorrowMut<R> + Borrow<R>> SdkRuntime
     #[inline(always)]
     fn store_copy(
         &mut self,
-        from_path: &impl Path,
-        to_path: &impl Path,
+        from_path: &impl Path<true>,
+        to_path: &impl Path<true>,
     ) -> Result<(), RuntimeError> {
         self.host.borrow_mut().store_copy(from_path, to_path)
     }
@@ -178,7 +179,7 @@ impl<R: SdkRuntime + InternalRuntime, Host: BorrowMut<R> + Borrow<R>> SdkRuntime
     }
 
     #[inline(always)]
-    fn store_value_size(&self, path: &impl Path) -> Result<usize, RuntimeError> {
+    fn store_value_size(&self, path: &impl Path<true>) -> Result<usize, RuntimeError> {
         self.host.borrow().store_value_size(path)
     }
 
@@ -247,11 +248,11 @@ impl<R: SdkRuntime + InternalRuntime, Host: BorrowMut<R> + Borrow<R>> SdkRuntime
     }
 }
 
-impl<R: SdkRuntime + InternalRuntime, Host: Borrow<R> + BorrowMut<R>> InternalRuntime
+impl<R: SdkRuntime<true> + InternalRuntime, Host: Borrow<R> + BorrowMut<R>> InternalRuntime
     for KernelHost<R, Host>
 {
     #[inline(always)]
-    fn __internal_store_get_hash<T: Path>(
+    fn __internal_store_get_hash<T: Path<true>>(
         &mut self,
         path: &T,
     ) -> Result<Vec<u8>, RuntimeError> {
@@ -259,16 +260,16 @@ impl<R: SdkRuntime + InternalRuntime, Host: Borrow<R> + BorrowMut<R>> InternalRu
     }
 }
 
-impl<R: SdkRuntime + InternalRuntime, Host: BorrowMut<R> + Borrow<R>> ExtendedRuntime
+impl<R: SdkRuntime<true> + InternalRuntime, Host: BorrowMut<R> + Borrow<R>> ExtendedRuntime
     for KernelHost<R, Host>
 {
     #[inline(always)]
-    fn store_get_hash<T: Path>(&mut self, path: &T) -> Result<Vec<u8>, RuntimeError> {
+    fn store_get_hash<T: Path<true>>(&mut self, path: &T) -> Result<Vec<u8>, RuntimeError> {
         self.__internal_store_get_hash(path)
     }
 }
 
-impl<R: SdkRuntime + InternalRuntime, Host: Borrow<R> + BorrowMut<R>> KernelHost<R, Host>
+impl<R: SdkRuntime<true> + InternalRuntime, Host: Borrow<R> + BorrowMut<R>> KernelHost<R, Host>
 where
     for<'a> &'a mut Host: BorrowMut<R>,
 {
@@ -282,7 +283,7 @@ where
     }
 }
 
-impl<R: SdkRuntime + InternalRuntime, Host: BorrowMut<R> + Borrow<R>> Verbosity
+impl<R: SdkRuntime<true> + InternalRuntime, Host: BorrowMut<R> + Borrow<R>> Verbosity
     for KernelHost<R, Host>
 {
     fn verbosity(&self) -> Level {
@@ -290,7 +291,7 @@ impl<R: SdkRuntime + InternalRuntime, Host: BorrowMut<R> + Borrow<R>> Verbosity
     }
 }
 
-pub fn read_logs_verbosity<Host: tezos_smart_rollup_host::runtime::Runtime>(
+pub fn read_logs_verbosity<Host: tezos_smart_rollup_host::runtime::Runtime<true>>(
     host: &Host,
 ) -> Level {
     match host.store_read_all(&VERBOSITY_PATH) {
@@ -301,7 +302,7 @@ pub fn read_logs_verbosity<Host: tezos_smart_rollup_host::runtime::Runtime>(
     }
 }
 
-impl<R: SdkRuntime + InternalRuntime, Host: BorrowMut<R> + Borrow<R>> WithGas
+impl<R: SdkRuntime<true> + InternalRuntime, Host: BorrowMut<R> + Borrow<R>> WithGas
     for KernelHost<R, Host>
 {
     fn add_execution_gas(&mut self, gas: u64) {
@@ -309,7 +310,7 @@ impl<R: SdkRuntime + InternalRuntime, Host: BorrowMut<R> + Borrow<R>> WithGas
     }
 }
 
-impl<R: SdkRuntime + InternalRuntime, Host: BorrowMut<R> + Borrow<R>>
+impl<R: SdkRuntime<true> + InternalRuntime, Host: BorrowMut<R> + Borrow<R>>
     KernelHost<R, Host>
 {
     pub fn init(host: Host) -> Self {
@@ -317,6 +318,31 @@ impl<R: SdkRuntime + InternalRuntime, Host: BorrowMut<R> + Borrow<R>>
         Self {
             host,
             logs_verbosity,
+            execution_gas_used: 0,
+            _pd: PhantomData,
+        }
+    }
+}
+
+pub type MockKernelHost = KernelHost<MockHost, MockHost>;
+
+impl Default for MockKernelHost {
+    fn default() -> Self {
+        Self {
+            host: MockHost::default(),
+            logs_verbosity: Level::default(),
+            execution_gas_used: 0,
+            _pd: PhantomData,
+        }
+    }
+}
+
+impl MockKernelHost {
+    pub fn with_address(address: SmartRollupAddress) -> Self {
+        let host = MockHost::with_address(&address);
+        KernelHost {
+            host,
+            logs_verbosity: Level::default(),
             execution_gas_used: 0,
             _pd: PhantomData,
         }

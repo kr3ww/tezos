@@ -6,7 +6,7 @@
 //! Ethereum account state and storage
 
 use const_decoder::Decoder;
-use host::path::{concat, OwnedPath, Path, RefPath};
+use host::path::{concat, force_concat, OwnedPath, Path, RefPath};
 use host::runtime::{RuntimeError, ValueType};
 use primitive_types::{H160, H256, U256};
 use rlp::DecoderError;
@@ -120,44 +120,44 @@ pub struct StorageEffect {
 /// an account. We don't currently require it, and so it's omitted.
 #[derive(Debug, PartialEq)]
 pub struct EthereumAccount {
-    path: OwnedPath,
+    path: OwnedPath<true>,
 }
 
-impl From<OwnedPath> for EthereumAccount {
-    fn from(path: OwnedPath) -> Self {
+impl From<OwnedPath<true>> for EthereumAccount {
+    fn from(path: OwnedPath<true>) -> Self {
         Self { path }
     }
 }
 
 /// Path where Ethereum accounts are stored
-pub const EVM_ACCOUNTS_PATH: RefPath =
+pub const EVM_ACCOUNTS_PATH: RefPath<true> =
     RefPath::assert_from(b"/evm/world_state/eth_accounts");
 
 /// Path where an account nonce is stored. This should be prefixed with the path to
 /// where the account is stored for the world state or for the current transaction.
-const NONCE_PATH: RefPath = RefPath::assert_from(b"/nonce");
+const NONCE_PATH: RefPath<true> = RefPath::assert_from(b"/nonce");
 
 /// Path where an account balance, ether held, is stored. This should be prefixed with the path to
 /// where the account is stored for the world state or for the current transaction.
-const BALANCE_PATH: RefPath = RefPath::assert_from(b"/balance");
+const BALANCE_PATH: RefPath<true> = RefPath::assert_from(b"/balance");
 
 /// "Internal" accounts - accounts with contract code have a contract code hash.
 /// This value is computed when the code is stored and kept for future queries. This
 /// path should be prefixed with the path to
 /// where the account is stored for the world state or for the current transaction.
-const CODE_HASH_PATH: RefPath = RefPath::assert_from(b"/code.hash");
+const CODE_HASH_PATH: RefPath<true> = RefPath::assert_from(b"/code.hash");
 
 /// "Internal" accounts - accounts with contract code, have their code stored here.
 /// This
 /// path should be prefixed with the path to
 /// where the account is stored for the world state or for the current transaction.
-const CODE_PATH: RefPath = RefPath::assert_from(b"/code");
+const CODE_PATH: RefPath<true> = RefPath::assert_from(b"/code");
 
 /// The contracts of "internal" accounts have their own storage area. The account
 /// location prefixed to this path gives the root path (prefix) to where such storage
 /// values are kept. Each index in durable storage gives one complete path to one
 /// such 256 bit integer value in storage.
-const STORAGE_ROOT_PATH: RefPath = RefPath::assert_from(b"/storage");
+const STORAGE_ROOT_PATH: RefPath<true> = RefPath::assert_from(b"/storage");
 
 /// If a contract tries to read a value from storage and it has previously not written
 /// anything to this location or if it wrote the default value, then it gets this
@@ -182,7 +182,7 @@ const CODE_HASH_BYTES: [u8; WORD_SIZE] = Decoder::Hex
 pub const CODE_HASH_DEFAULT: H256 = H256(CODE_HASH_BYTES);
 
 /// Turn an Ethereum address - a H160 - into a valid path
-pub fn account_path(address: &H160) -> Result<OwnedPath, DurableStorageError> {
+pub fn account_path(address: &H160) -> Result<OwnedPath<false>, DurableStorageError> {
     let path_string = alloc::format!("/{}", hex::encode(address.to_fixed_bytes()));
     OwnedPath::try_from(path_string).map_err(DurableStorageError::from)
 }
@@ -196,7 +196,7 @@ impl EthereumAccount {
     /// Get the **nonce** for the Ethereum account. Default value is zero, so an account will
     /// _always_ have this **nonce**.
     pub fn nonce(&self, host: &impl Runtime) -> Result<u64, AccountStorageError> {
-        let path = concat(&self.path, &NONCE_PATH)?;
+        let path = force_concat(&self.path, &NONCE_PATH)?;
         read_u64_le_default(host, &path, NONCE_DEFAULT_VALUE)
             .map_err(AccountStorageError::from)
     }
@@ -208,7 +208,7 @@ impl EthereumAccount {
         &mut self,
         host: &mut impl Runtime,
     ) -> Result<(), AccountStorageError> {
-        let path = concat(&self.path, &NONCE_PATH)?;
+        let path = force_concat(&self.path, &NONCE_PATH)?;
 
         let old_value = self.nonce(host)?;
 
@@ -226,7 +226,7 @@ impl EthereumAccount {
         &mut self,
         host: &mut impl Runtime,
     ) -> Result<(), AccountStorageError> {
-        let path = concat(&self.path, &NONCE_PATH)?;
+        let path = force_concat(&self.path, &NONCE_PATH)?;
 
         let old_value = self.nonce(host)?;
 
@@ -243,7 +243,7 @@ impl EthereumAccount {
         host: &mut impl Runtime,
         nonce: u64,
     ) -> Result<(), AccountStorageError> {
-        let path = concat(&self.path, &NONCE_PATH)?;
+        let path = force_concat(&self.path, &NONCE_PATH)?;
 
         let value_bytes: [u8; NONCE_ENCODING_SIZE] = nonce.to_le_bytes();
 
@@ -253,7 +253,7 @@ impl EthereumAccount {
 
     /// Get the **balance** of an account in Wei held by the account.
     pub fn balance(&self, host: &impl Runtime) -> Result<U256, AccountStorageError> {
-        let path = concat(&self.path, &BALANCE_PATH)?;
+        let path = force_concat(&self.path, &BALANCE_PATH)?;
         read_u256_le_default(host, &path, BALANCE_DEFAULT_VALUE)
             .map_err(AccountStorageError::from)
     }
@@ -265,7 +265,7 @@ impl EthereumAccount {
         host: &mut impl Runtime,
         amount: U256,
     ) -> Result<(), AccountStorageError> {
-        let path = concat(&self.path, &BALANCE_PATH)?;
+        let path = force_concat(&self.path, &BALANCE_PATH)?;
 
         let value = self.balance(host)?;
 
@@ -289,7 +289,7 @@ impl EthereumAccount {
         host: &mut impl Runtime,
         amount: U256,
     ) -> Result<bool, AccountStorageError> {
-        let path = concat(&self.path, &BALANCE_PATH)?;
+        let path = force_concat(&self.path, &BALANCE_PATH)?;
 
         let value = self.balance(host)?;
 
@@ -311,7 +311,7 @@ impl EthereumAccount {
         host: &mut impl Runtime,
         new_balance: U256,
     ) -> Result<(), AccountStorageError> {
-        let path = concat(&self.path, &BALANCE_PATH)?;
+        let path = force_concat(&self.path, &BALANCE_PATH)?;
 
         let mut new_balance_bytes: [u8; WORD_SIZE] = [0; WORD_SIZE];
         new_balance.to_little_endian(&mut new_balance_bytes);
@@ -323,16 +323,16 @@ impl EthereumAccount {
     /// Get the path to a custom account state section, can be used by precompiles
     pub fn custom_path(
         &self,
-        suffix: &impl Path,
-    ) -> Result<OwnedPath, AccountStorageError> {
-        concat(&self.path, suffix).map_err(AccountStorageError::from)
+        suffix: &impl Path<true>,
+    ) -> Result<OwnedPath<true>, AccountStorageError> {
+        force_concat(&self.path, suffix).map_err(AccountStorageError::from)
     }
 
     /// Get the path to an index in durable storage for an account.
-    fn storage_path(&self, index: &H256) -> Result<OwnedPath, AccountStorageError> {
-        let storage_path = concat(&self.path, &STORAGE_ROOT_PATH)?;
+    fn storage_path(&self, index: &H256) -> Result<OwnedPath<true>, AccountStorageError> {
+        let storage_path = force_concat(&self.path, &STORAGE_ROOT_PATH)?;
         let index_path = path_from_h256(index)?;
-        concat(&storage_path, &index_path).map_err(AccountStorageError::from)
+        force_concat(&storage_path, &index_path).map_err(AccountStorageError::from)
     }
 
     /// Clear the entire storage in durable storage for an account.
@@ -340,7 +340,7 @@ impl EthereumAccount {
         &self,
         host: &mut impl Runtime,
     ) -> Result<(), AccountStorageError> {
-        let storage_path = concat(&self.path, &STORAGE_ROOT_PATH)?;
+        let storage_path = force_concat(&self.path, &STORAGE_ROOT_PATH)?;
         if host.store_has(&storage_path)?.is_some() {
             host.store_delete(&storage_path)
                 .map_err(AccountStorageError::from)?
@@ -409,7 +409,7 @@ impl EthereumAccount {
 
     /// Find whether the account has any code associated with it.
     pub fn code_exists(&self, host: &impl Runtime) -> Result<bool, AccountStorageError> {
-        let path = concat(&self.path, &CODE_HASH_PATH)?;
+        let path = force_concat(&self.path, &CODE_HASH_PATH)?;
 
         match host.store_has(&path) {
             Ok(Some(ValueType::Value | ValueType::ValueWithSubtree)) => Ok(true),
@@ -425,7 +425,7 @@ impl EthereumAccount {
     // There is a possibility here to migrate lazily all code in order
     // to have all legacy contract uses the new code storage.
     pub fn code(&self, host: &impl Runtime) -> Result<Vec<u8>, AccountStorageError> {
-        let path = concat(&self.path, &CODE_PATH)?;
+        let path = force_concat(&self.path, &CODE_PATH)?;
 
         // If we ever do the lazy migration of code for account
         // (i.e. moving code from account to code_storage) then this
@@ -443,7 +443,7 @@ impl EthereumAccount {
     /// Get the hash of the code associated with an account. This value is computed and
     /// stored when the code of a contract is set.
     pub fn code_hash(&self, host: &impl Runtime) -> Result<H256, AccountStorageError> {
-        let path = concat(&self.path, &CODE_HASH_PATH)?;
+        let path = force_concat(&self.path, &CODE_HASH_PATH)?;
         read_h256_be_default(host, &path, CODE_HASH_DEFAULT)
             .map_err(AccountStorageError::from)
     }
@@ -451,7 +451,7 @@ impl EthereumAccount {
     /// Get the size of a contract in number of bytes used for opcodes. This value is
     /// computed and stored when the code of a contract is set.
     pub fn code_size(&self, host: &impl Runtime) -> Result<U256, AccountStorageError> {
-        let path = concat(&self.path, &CODE_PATH)?;
+        let path = force_concat(&self.path, &CODE_PATH)?;
         // If we ever do the lazy migration of code for account
         // (i.e. moving code from account to code_storage) then this
         // would be dead code.
@@ -478,7 +478,7 @@ impl EthereumAccount {
         } else {
             let code_hash = code_storage::CodeStorage::add(host, code)?;
             let code_hash_bytes: [u8; WORD_SIZE] = code_hash.into();
-            let code_hash_path = concat(&self.path, &CODE_HASH_PATH)?;
+            let code_hash_path = force_concat(&self.path, &CODE_HASH_PATH)?;
             host.store_write_all(&code_hash_path, &code_hash_bytes)
                 .map_err(AccountStorageError::from)
         }
@@ -489,7 +489,7 @@ impl EthereumAccount {
         &mut self,
         host: &mut impl Runtime,
     ) -> Result<(), AccountStorageError> {
-        let code_hash_path = concat(&self.path, &CODE_HASH_PATH)?;
+        let code_hash_path = force_concat(&self.path, &CODE_HASH_PATH)?;
 
         if let Some(ValueType::Value | ValueType::ValueWithSubtree) =
             host.store_has(&code_hash_path)?
@@ -497,7 +497,7 @@ impl EthereumAccount {
             host.store_delete(&code_hash_path)?
         }
 
-        let code_path = concat(&self.path, &CODE_PATH)?;
+        let code_path = force_concat(&self.path, &CODE_PATH)?;
 
         if let Some(ValueType::Value | ValueType::ValueWithSubtree) =
             host.store_has(&code_path)?
@@ -513,12 +513,12 @@ impl EthereumAccount {
 }
 
 /// The type of the storage API for accessing the Ethereum World State.
-pub type EthereumAccountStorage = Storage<EthereumAccount>;
+pub type EthereumAccountStorage = Storage<true, EthereumAccount>;
 
 /// Get the storage API for accessing the Ethereum World State and do transactions
 /// on it.
 pub fn init_account_storage() -> Result<EthereumAccountStorage, AccountStorageError> {
-    Storage::<EthereumAccount>::init(&EVM_ACCOUNTS_PATH)
+    Storage::<true, EthereumAccount>::init(&EVM_ACCOUNTS_PATH)
         .map_err(AccountStorageError::from)
 }
 
@@ -1212,12 +1212,12 @@ mod test {
 
         let code_hash_bytes: [u8; WORD_SIZE] = sample_code_hash.into();
         let code_hash_path =
-            concat(&a1.path, &CODE_HASH_PATH).expect("Could not get code hash path");
+            force_concat(&a1.path, &CODE_HASH_PATH).expect("Could not get code hash path");
 
         host.store_write_all(&code_hash_path, &code_hash_bytes)
             .expect("Could not write code hash into code hash path");
 
-        let code_path = concat(&a1.path, &CODE_PATH).expect("Could not get code path");
+        let code_path = force_concat(&a1.path, &CODE_PATH).expect("Could not get code path");
 
         host.store_write_all(&code_path, &sample_code)
             .expect("Could not write code into code path");
@@ -1232,7 +1232,7 @@ mod test {
             .expect("Could not get account")
             .expect("Account does not exist");
 
-        let code_path = concat(&a1.path, &CODE_PATH).expect("Could not get code path");
+        let code_path = force_concat(&a1.path, &CODE_PATH).expect("Could not get code path");
 
         let code = host
             .store_read_all(&code_path)

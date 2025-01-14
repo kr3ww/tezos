@@ -5,22 +5,22 @@
 
 //! Ethereum code storage
 
-use host::path::{concat, OwnedPath, RefPath};
+use host::path::{force_concat, OwnedPath, RefPath};
 use primitive_types::{H256, U256};
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_storage::helpers::bytes_hash;
 use tezos_storage::{error::Error as GenStorageError, read_u64_le, write_u64_le};
 
 /// Path where Ethereum account's code are stored
-const EVM_CODES_PATH: RefPath = RefPath::assert_from(b"/evm/world_state/eth_codes");
+const EVM_CODES_PATH: RefPath<true> = RefPath::assert_from(b"/evm/world_state/eth_codes");
 
 /// Path to the number of accounts to use a particular code
-const REFERENCE_PATH: RefPath = RefPath::assert_from(b"/ref_count");
+const REFERENCE_PATH: RefPath<true> = RefPath::assert_from(b"/ref_count");
 
 /// Path to the code
-const CODE_PATH: RefPath = RefPath::assert_from(b"/code");
+const CODE_PATH: RefPath<true> = RefPath::assert_from(b"/code");
 
-fn code_hash_path(code_hash: &H256) -> Result<OwnedPath, GenStorageError> {
+fn code_hash_path(code_hash: &H256) -> Result<OwnedPath<true>, GenStorageError> {
     let code_hash_hex = hex::encode(code_hash);
     let code_hash_path_string = format!("/{}", code_hash_hex);
     OwnedPath::try_from(code_hash_path_string).map_err(Into::into)
@@ -28,11 +28,11 @@ fn code_hash_path(code_hash: &H256) -> Result<OwnedPath, GenStorageError> {
 
 #[derive(Debug, PartialEq)]
 pub struct CodeStorage {
-    path: OwnedPath,
+    path: OwnedPath<true>,
 }
 
-impl From<OwnedPath> for CodeStorage {
-    fn from(path: OwnedPath) -> Self {
+impl From<OwnedPath<true>> for CodeStorage {
+    fn from(path: OwnedPath<true>) -> Self {
         Self { path }
     }
 }
@@ -40,7 +40,7 @@ impl From<OwnedPath> for CodeStorage {
 impl CodeStorage {
     fn new(code_hash: &H256) -> Result<Self, GenStorageError> {
         let code_hash_path = code_hash_path(code_hash)?;
-        let path = concat(&EVM_CODES_PATH, &code_hash_path)?;
+        let path = force_concat(&EVM_CODES_PATH, &code_hash_path)?;
         Ok(Self { path })
     }
 
@@ -50,7 +50,7 @@ impl CodeStorage {
     }
 
     fn get_ref_count(&self, host: &mut impl Runtime) -> Result<u64, GenStorageError> {
-        let reference_path = concat(&self.path, &REFERENCE_PATH)?;
+        let reference_path = force_concat(&self.path, &REFERENCE_PATH)?;
         read_u64_le(host, &reference_path).or(Ok(0u64))
     }
 
@@ -59,7 +59,7 @@ impl CodeStorage {
         host: &mut impl Runtime,
         number_ref: u64,
     ) -> Result<(), GenStorageError> {
-        let reference_path = concat(&self.path, &REFERENCE_PATH)?;
+        let reference_path = force_concat(&self.path, &REFERENCE_PATH)?;
         write_u64_le(host, &reference_path, number_ref)?;
         Ok(())
     }
@@ -90,7 +90,7 @@ impl CodeStorage {
         let code_hash: H256 = bytes_hash(bytecode);
         let code = Self::new(&code_hash)?;
         if !code.exists(host)? {
-            let code_path = concat(&code.path, &CODE_PATH)?;
+            let code_path = force_concat(&code.path, &CODE_PATH)?;
             host.store_write_all(&code_path, bytecode)?;
         };
         code.increment_code_usage(host)?;
@@ -118,7 +118,7 @@ impl CodeStorage {
     ) -> Result<Vec<u8>, GenStorageError> {
         let code = Self::new(code_hash)?;
         if code.exists(host)? {
-            let code1_path = concat(&code.path, &CODE_PATH)?;
+            let code1_path = force_concat(&code.path, &CODE_PATH)?;
             host.store_read_all(&code1_path).map_err(Into::into)
         } else {
             Ok(vec![])
@@ -131,7 +131,7 @@ impl CodeStorage {
     ) -> Result<U256, GenStorageError> {
         let code = Self::new(code_hash)?;
         if code.exists(host)? {
-            let code_path = concat(&code.path, &CODE_PATH)?;
+            let code_path = force_concat(&code.path, &CODE_PATH)?;
             host.store_value_size(&code_path)
                 .map(U256::from)
                 .map_err(Into::into)
@@ -178,7 +178,7 @@ mod test {
             CodeStorage::add(&mut host, &code).expect("Could not create code storage");
         let code_storage =
             CodeStorage::new(&code_hash).expect("Could not find code storage");
-        let ref_path = concat(&code_storage.path, &REFERENCE_PATH).unwrap();
+        let ref_path = force_concat(&code_storage.path, &REFERENCE_PATH).unwrap();
 
         let ref_count = read_u64_le(&host, &ref_path).expect("reference count not found");
         assert_eq!(ref_count, 1u64);

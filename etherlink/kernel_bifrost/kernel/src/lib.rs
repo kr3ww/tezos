@@ -305,7 +305,7 @@ pub fn main<Host: Runtime>(host: &mut Host) -> Result<(), anyhow::Error> {
     Ok(())
 }
 
-pub fn kernel_loop<Host: tezos_smart_rollup_host::runtime::Runtime + InternalRuntime>(
+pub fn kernel_loop<Host: tezos_smart_rollup_host::runtime::Runtime<true> + InternalRuntime>(
     host: &mut Host,
 ) {
     // In order to setup the temporary directory, we need to move something
