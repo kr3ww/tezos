@@ -164,13 +164,13 @@ fn from_binding_error(e: BindingsError) -> RuntimeError {
     }
 }
 
-const REBOOT_FLAG_PATH: RefPath = RefPath::assert_from(REBOOT_FLAG.as_bytes());
+const REBOOT_FLAG_PATH: RefPath<true> = RefPath::assert_from(REBOOT_FLAG.as_bytes());
 
 impl Host {
     // Compare to its counterpart in the kernel SDK, we only check if the path exists on error.
     fn check_path_exists<'a>(
         &'a self,
-        path: &'a impl Path,
+        path: &'a impl Path<true>,
     ) -> impl FnOnce(RuntimeError) -> RuntimeError + 'a {
         |err| {
             if let Ok(Some(_)) = self.store_has(path) {
@@ -184,7 +184,7 @@ impl Host {
     // Compare to its counterpart in the kernel SDK, we only check if the path exists on error.
     fn check_path_has_value<'a>(
         &'a self,
-        path: &'a impl Path,
+        path: &'a impl Path<true>,
     ) -> impl FnOnce(RuntimeError) -> RuntimeError + 'a {
         |err| {
             if let Ok(Some(ValueType::Value | ValueType::ValueWithSubtree)) = self.store_has(path) {
@@ -196,7 +196,7 @@ impl Host {
     }
 }
 
-impl Runtime for Host {
+impl Runtime<true> for Host {
     fn write_output(&mut self, _from: &[u8]) -> Result<(), RuntimeError> {
         trace!("write_output()");
         // The outbox is only useful in the context of the rollup node, in order to enable
@@ -221,7 +221,7 @@ impl Runtime for Host {
         }
     }
 
-    fn store_has<T: Path>(&self, path: &T) -> Result<Option<ValueType>, RuntimeError> {
+    fn store_has<T: Path<true>>(&self, path: &T) -> Result<Option<ValueType>, RuntimeError> {
         trace!("store_has({path})");
         let res = bindings::store_has(self.tree(), path.as_bytes());
 
@@ -237,7 +237,7 @@ impl Runtime for Host {
         }
     }
 
-    fn store_read<T: Path>(
+    fn store_read<T: Path<true>>(
         &self,
         path: &T,
         from_offset: usize,
@@ -253,7 +253,7 @@ impl Runtime for Host {
         Ok(res.as_bytes().to_owned())
     }
 
-    fn store_read_slice<T: Path>(
+    fn store_read_slice<T: Path<true>>(
         &self,
         path: &T,
         from_offset: usize,
@@ -269,7 +269,7 @@ impl Runtime for Host {
         Ok(res.as_bytes().len())
     }
 
-    fn store_read_all(&self, path: &impl Path) -> Result<Vec<u8>, RuntimeError> {
+    fn store_read_all(&self, path: &impl Path<true>) -> Result<Vec<u8>, RuntimeError> {
         trace!("store_read_all({path})");
         let res = bindings::read_value(self.tree(), path.as_bytes())
             .map_err(from_binding_error)
@@ -277,7 +277,7 @@ impl Runtime for Host {
         Ok(res.as_bytes().to_owned())
     }
 
-    fn store_write<T: Path>(
+    fn store_write<T: Path<true>>(
         &mut self,
         path: &T,
         src: &[u8],
@@ -291,7 +291,7 @@ impl Runtime for Host {
         Ok(())
     }
 
-    fn store_write_all<T: Path>(&mut self, path: &T, src: &[u8]) -> Result<(), RuntimeError> {
+    fn store_write_all<T: Path<true>>(&mut self, path: &T, src: &[u8]) -> Result<(), RuntimeError> {
         trace!("store_write_all({path})");
         let new_tree = bindings::store_write_all(self.tree(), path.as_bytes(), src)
             .map_err(from_binding_error)?;
@@ -300,7 +300,7 @@ impl Runtime for Host {
         Ok(())
     }
 
-    fn store_delete<T: Path>(&mut self, path: &T) -> Result<(), RuntimeError> {
+    fn store_delete<T: Path<true>>(&mut self, path: &T) -> Result<(), RuntimeError> {
         trace!("store_delete({path})");
         if let Ok(None) = Runtime::store_has(self, path) {
             return Err(RuntimeError::PathNotFound);
@@ -313,7 +313,7 @@ impl Runtime for Host {
         Ok(())
     }
 
-    fn store_delete_value<T: Path>(&mut self, path: &T) -> Result<(), RuntimeError> {
+    fn store_delete_value<T: Path<true>>(&mut self, path: &T) -> Result<(), RuntimeError> {
         trace!("store_delete_value({path})");
         let new_tree = bindings::store_delete(self.tree(), path.as_bytes(), true)
             .map_err(from_binding_error)?;
@@ -322,7 +322,7 @@ impl Runtime for Host {
         Ok(())
     }
 
-    fn store_count_subkeys<T: Path>(&self, prefix: &T) -> Result<u64, RuntimeError> {
+    fn store_count_subkeys<T: Path<true>>(&self, prefix: &T) -> Result<u64, RuntimeError> {
         trace!("store_count_subkeys({prefix})");
         let res = bindings::store_list_size(self.tree(), prefix.as_bytes())
             .map_err(from_binding_error)?;
@@ -332,8 +332,8 @@ impl Runtime for Host {
 
     fn store_move(
         &mut self,
-        from_path: &impl Path,
-        to_path: &impl Path,
+        from_path: &impl Path<true>,
+        to_path: &impl Path<true>,
     ) -> Result<(), RuntimeError> {
         trace!("store_move({from_path}, {to_path})");
         let new_tree = bindings::store_move(self.tree(), from_path.as_bytes(), to_path.as_bytes())
@@ -351,8 +351,8 @@ impl Runtime for Host {
 
     fn store_copy(
         &mut self,
-        from_path: &impl Path,
-        to_path: &impl Path,
+        from_path: &impl Path<true>,
+        to_path: &impl Path<true>,
     ) -> Result<(), RuntimeError> {
         trace!("store_copy({from_path}, {to_path})");
         let new_tree = bindings::store_copy(self.tree(), from_path.as_bytes(), to_path.as_bytes())
@@ -416,7 +416,7 @@ impl Runtime for Host {
         unimplemented!()
     }
 
-    fn store_value_size(&self, path: &impl Path) -> Result<usize, RuntimeError> {
+    fn store_value_size(&self, path: &impl Path<true>) -> Result<usize, RuntimeError> {
         trace!("store_value_size({path})");
         match self.version {
             RuntimeVersion::V0 => {
@@ -485,7 +485,7 @@ impl Runtime for Host {
 }
 
 impl BifrostInternalRuntime for Host {
-    fn __internal_store_get_hash<T: Path>(&mut self, path: &T) -> Result<Vec<u8>, RuntimeError> {
+    fn __internal_store_get_hash<T: Path<true>>(&mut self, path: &T) -> Result<Vec<u8>, RuntimeError> {
         trace!("store_get_hash({path})");
         let hash =
             bindings::store_get_hash(self.tree(), path.as_bytes()).map_err(from_binding_error)?;
