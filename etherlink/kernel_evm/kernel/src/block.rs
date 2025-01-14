@@ -273,14 +273,14 @@ fn compute<Host: Runtime<false>>(
 }
 
 enum BlueprintParsing {
-    Next(Box<BlockInProgress>),
+    Next(Vec<BlockInProgress>),
     None,
 }
 
 #[cfg_attr(feature = "benchmark", inline(never))]
-fn next_bip_from_blueprints<Host: Runtime<true>>(
+fn next_bips_from_blueprints<Host: Runtime<true>>(
     host: &mut Host,
-    block_info: &BlockInfo,
+    block_infos: &[(U256, BlockInfo)],
     tick_counter: &TickCounter,
     config: &mut Configuration,
     kernel_upgrade: &Option<KernelUpgrade>,
@@ -289,7 +289,7 @@ fn next_bip_from_blueprints<Host: Runtime<true>>(
     let (blueprint, size) = read_next_blueprint(host, config)?;
     log!(host, Benchmarking, "Size of blueprint: {}", size);
     match blueprint {
-        Some(mut blueprint) => {
+        Some(blueprint) => {
             let timestamp = blueprint.timestamp;
             if let Some(kernel_upgrade) = kernel_upgrade {
                 if timestamp >= kernel_upgrade.activation_timestamp {
@@ -309,23 +309,29 @@ fn next_bip_from_blueprints<Host: Runtime<true>>(
                 minimum_base_fee_per_gas,
             );
 
-            let bip = block_in_progress::BlockInProgress::from_blueprint(
-                blueprint.chain_blueprints.remove(0),
-                timestamp,
-                block_info.current_block_number,
-                block_info.previous_block_hash,
-                tick_counter.c,
-                gas_price,
-                &block_info.previous_receipts_root,
-                &block_info.previous_transactions_root,
-            );
+            let mut res = vec![];
+            for ((_chain_id, block_info), blueprint) in
+                block_infos.iter().zip(blueprint.chain_blueprints)
+            {
+                let bip = block_in_progress::BlockInProgress::from_blueprint(
+                    blueprint,
+                    timestamp,
+                    block_info.current_block_number,
+                    block_info.previous_block_hash,
+                    tick_counter.c,
+                    gas_price,
+                    &block_info.previous_receipts_root,
+                    &block_info.previous_transactions_root,
+                );
 
-            tezos_evm_logging::log!(
-                host,
-                tezos_evm_logging::Level::Debug,
-                "bip: {bip:?}"
-            );
-            Ok(BlueprintParsing::Next(Box::new(bip)))
+                tezos_evm_logging::log!(
+                    host,
+                    tezos_evm_logging::Level::Debug,
+                    "bip: {bip:?}"
+                );
+                res.push(bip)
+            }
+            Ok(BlueprintParsing::Next(res))
         }
         None => Ok(BlueprintParsing::None),
     }
@@ -335,7 +341,7 @@ fn next_bip_from_blueprints<Host: Runtime<true>>(
 fn compute_bip<Host: Runtime<false>>(
     host: &mut Host,
     outbox_queue: &OutboxQueue<'_, false, impl Path<false>>,
-    mut block_in_progress: BlockInProgress,
+    block_in_progress: &mut BlockInProgress,
     precompiles: &PrecompileBTreeMap<Host>,
     evm_account_storage: &mut EthereumAccountStorage,
     tick_counter: &mut TickCounter,
@@ -358,7 +364,7 @@ fn compute_bip<Host: Runtime<false>>(
     let result = compute(
         host,
         outbox_queue,
-        &mut block_in_progress,
+        block_in_progress,
         &constants,
         precompiles,
         evm_account_storage,
@@ -376,12 +382,12 @@ fn compute_bip<Host: Runtime<false>>(
                 "Ask for reboot. Estimated ticks: {}",
                 block_in_progress.estimated_ticks_in_run
             );
-            storage::store_block_in_progress(host, &block_in_progress)?;
+            storage::store_block_in_progress(host, block_in_progress)?;
         }
         BlockComputationResult::Finished {
             included_delayed_transactions: _,
         } => {
-            crate::gas_price::register_block(host, &block_in_progress)?;
+            crate::gas_price::register_block(host, block_in_progress)?;
             *tick_counter =
                 TickCounter::finalize(block_in_progress.estimated_ticks_in_run);
             *first_block_of_reboot = false;
@@ -469,7 +475,6 @@ const AT_MOST_ONE_BLOCK: RefPath<true> = RefPath::assert_from(b"/__at_most_one_b
 
 pub fn produce<Host: Runtime<true>>(
     host: &mut Host,
-    chain_id: U256,
     config: &mut Configuration,
     sequencer_pool_address: Option<H160>,
     tracer_input: Option<TracerInput>,
@@ -496,10 +501,6 @@ pub fn produce<Host: Runtime<true>>(
     let mut evm_account_storage =
         init_account_storage().context("Failed to initialize EVM account storage")?;
 
-    let mut safe_host = SafeStorage {
-        root: WORLD_STATE_PATH,
-        host: relative_host.host,
-    };
     let outbox_queue = OutboxQueue::new(
         &WITHDRAWAL_OUTBOX_QUEUE,
         &WITHDRAWAL_OUTBOX_QUEUE_META,
@@ -508,11 +509,104 @@ pub fn produce<Host: Runtime<true>>(
     let precompiles =
         precompiles::precompile_set::<SafeStorage<&mut Host>>(config.enable_fa_bridge);
 
+    let mut block_infos = vec![];
     // Check if there's a BIP in storage to resume its execution
-    let block_info = match storage::read_block_in_progress(&safe_host)? {
-        None => init_block_info(safe_host.host),
-        Some(block_in_progress) => {
-            let processed_blueprint = block_in_progress.number;
+
+    let mut safe_host = SafeStorage {
+        root: WORLD_STATE_PATH,
+        host: relative_host.host,
+    };
+
+    for chain_id in storage::read_all_chain_ids(safe_host.host)? {
+        match storage::read_block_in_progress(&safe_host)? {
+            None => {
+                block_infos.push((chain_id, init_block_info(safe_host.host)));
+            }
+            Some(mut block_in_progress) => {
+                let processed_blueprint = block_in_progress.number;
+                match compute_bip(
+                    &mut safe_host,
+                    &outbox_queue,
+                    &mut block_in_progress,
+                    &precompiles,
+                    &mut evm_account_storage,
+                    &mut tick_counter,
+                    &mut first_block_of_reboot,
+                    sequencer_pool_address,
+                    &config.limits,
+                    tracer_input,
+                    chain_id,
+                    minimum_base_fee_per_gas,
+                    da_fee_per_byte,
+                    coinbase,
+                ) {
+                    Ok(BlockComputationResult::Finished {
+                        included_delayed_transactions,
+                    }) => {
+                        promote_block(
+                            &mut safe_host,
+                            &outbox_queue,
+                            true,
+                            processed_blueprint,
+                            config,
+                            included_delayed_transactions,
+                        )?;
+                        if at_most_one_block {
+                            return Ok(ComputationResult::Finished);
+                        } else {
+                            return Ok(ComputationResult::RebootNeeded);
+                        }
+                    }
+                    Ok(BlockComputationResult::RebootNeeded) => {
+                        // The computation still needs to reboot, we do nothing.
+                        return Ok(ComputationResult::RebootNeeded);
+                    }
+                    Err(err) => {
+                        revert_block(&mut safe_host, true, processed_blueprint, err)?;
+                        // The block was reverted because it failed. We don't know at
+                        // which point did it fail nor why. We cannot make assumption
+                        // on how many ticks it consumed before failing. Therefore
+                        // the safest solution is to simply reboot after a failure.
+                        return Ok(ComputationResult::RebootNeeded);
+                    }
+                }
+            }
+        }
+    }
+    // Using `safe_host.host` allows to escape from the failsafe storage, which is necessary
+    // because the sequencer pool address is located outside of `/evm/world_state`.
+    upgrade::possible_sequencer_upgrade(safe_host.host)?;
+
+    // Execute at most one stored blueprint
+    {
+        let blocks_in_progress = match next_bips_from_blueprints(
+            safe_host.host,
+            &block_infos,
+            &tick_counter,
+            config,
+            &kernel_upgrade,
+            minimum_base_fee_per_gas,
+        )? {
+            BlueprintParsing::Next(bips) => bips,
+            BlueprintParsing::None => {
+                log!(
+                    safe_host,
+                    Benchmarking,
+                    "Estimated ticks: {}",
+                    tick_counter.c
+                );
+                return Ok(ComputationResult::Finished);
+            }
+        };
+        let mut bips_and_infos: Vec<(&mut (U256, BlockInfo), BlockInProgress)> =
+            (block_infos).iter_mut().zip(blocks_in_progress).collect();
+        for ((chain_id, block_info), block_in_progress) in bips_and_infos.iter_mut() {
+            // We are going to execute a new block, we copy the storage to allow
+            // to revert if the block fails.
+            safe_host.start()?;
+
+            let processed_blueprint = block_info.current_block_number;
+
             match compute_bip(
                 &mut safe_host,
                 &outbox_queue,
@@ -524,7 +618,7 @@ pub fn produce<Host: Runtime<true>>(
                 sequencer_pool_address,
                 &config.limits,
                 tracer_input,
-                chain_id,
+                *chain_id,
                 minimum_base_fee_per_gas,
                 da_fee_per_byte,
                 coinbase,
@@ -535,124 +629,44 @@ pub fn produce<Host: Runtime<true>>(
                     promote_block(
                         &mut safe_host,
                         &outbox_queue,
-                        true,
+                        false,
                         processed_blueprint,
                         config,
                         included_delayed_transactions,
                     )?;
                     if at_most_one_block {
                         return Ok(ComputationResult::Finished);
-                    } else {
-                        return Ok(ComputationResult::RebootNeeded);
                     }
                 }
                 Ok(BlockComputationResult::RebootNeeded) => {
-                    // The computation still needs to reboot, we do nothing.
+                    // The computation will resume at next reboot, we leave the
+                    // storage untouched.
+                    log!(
+                        safe_host,
+                        Benchmarking,
+                        "Estimated ticks: {}",
+                        tick_counter.c
+                    );
                     return Ok(ComputationResult::RebootNeeded);
                 }
                 Err(err) => {
-                    revert_block(&mut safe_host, true, processed_blueprint, err)?;
+                    revert_block(&mut safe_host, false, processed_blueprint, err)?;
                     // The block was reverted because it failed. We don't know at
                     // which point did it fail nor why. We cannot make assumption
                     // on how many ticks it consumed before failing. Therefore
                     // the safest solution is to simply reboot after a failure.
+                    log!(
+                        safe_host,
+                        Benchmarking,
+                        "Estimated ticks: {}",
+                        tick_counter.c
+                    );
                     return Ok(ComputationResult::RebootNeeded);
                 }
             }
         }
-    };
-
-    // Using `safe_host.host` allows to escape from the failsafe storage, which is necessary
-    // because the sequencer pool address is located outside of `/evm/world_state`.
-    upgrade::possible_sequencer_upgrade(safe_host.host)?;
-
-    // Execute at most one of the stored blueprints
-    {
-        let block_in_progress = match next_bip_from_blueprints(
-            safe_host.host,
-            &block_info,
-            &tick_counter,
-            config,
-            &kernel_upgrade,
-            minimum_base_fee_per_gas,
-        )? {
-            BlueprintParsing::Next(bip) => bip,
-            BlueprintParsing::None => {
-                log!(
-                    safe_host,
-                    Benchmarking,
-                    "Estimated ticks: {}",
-                    tick_counter.c
-                );
-                return Ok(ComputationResult::Finished);
-            }
-        };
-        // We are going to execute a new block, we copy the storage to allow
-        // to revert if the block fails.
-        safe_host.start()?;
-
-        let processed_blueprint = block_info.current_block_number;
-
-        match compute_bip(
-            &mut safe_host,
-            &outbox_queue,
-            *block_in_progress,
-            &precompiles,
-            &mut evm_account_storage,
-            &mut tick_counter,
-            &mut first_block_of_reboot,
-            sequencer_pool_address,
-            &config.limits,
-            tracer_input,
-            chain_id,
-            minimum_base_fee_per_gas,
-            da_fee_per_byte,
-            coinbase,
-        ) {
-            Ok(BlockComputationResult::Finished {
-                included_delayed_transactions,
-            }) => {
-                promote_block(
-                    &mut safe_host,
-                    &outbox_queue,
-                    false,
-                    processed_blueprint,
-                    config,
-                    included_delayed_transactions,
-                )?;
-                if at_most_one_block {
-                    Ok(ComputationResult::Finished)
-                } else {
-                    Ok(ComputationResult::RebootNeeded)
-                }
-            }
-            Ok(BlockComputationResult::RebootNeeded) => {
-                // The computation will resume at next reboot, we leave the
-                // storage untouched.
-                log!(
-                    safe_host,
-                    Benchmarking,
-                    "Estimated ticks: {}",
-                    tick_counter.c
-                );
-                Ok(ComputationResult::RebootNeeded)
-            }
-            Err(err) => {
-                revert_block(&mut safe_host, false, processed_blueprint, err)?;
-                // The block was reverted because it failed. We don't know at
-                // which point did it fail nor why. We cannot make assumption
-                // on how many ticks it consumed before failing. Therefore
-                // the safest solution is to simply reboot after a failure.
-                log!(
-                    safe_host,
-                    Benchmarking,
-                    "Estimated ticks: {}",
-                    tick_counter.c
-                );
-                Ok(ComputationResult::RebootNeeded)
-            }
-        }
     }
+    Ok(ComputationResult::RebootNeeded)
 }
 
 #[cfg(test)]
@@ -920,14 +934,8 @@ mod tests {
         store_block_fees(host, &dummy_block_fees()).unwrap();
         host.promote().unwrap();
 
-        produce(
-            host.host,
-            DUMMY_CHAIN_ID,
-            &mut Configuration::default(),
-            None,
-            None,
-        )
-        .expect("The block production failed.");
+        produce(host.host, &mut Configuration::default(), None, None)
+            .expect("The block production failed.");
     }
 
     fn assert_current_block_reading_validity<Host: Runtime<false>>(host: &mut Host) {
@@ -976,14 +984,8 @@ mod tests {
         );
         store_block_fees(&mut host, &dummy_block_fees()).unwrap();
         host.promote().unwrap();
-        produce(
-            host.host,
-            DUMMY_CHAIN_ID,
-            &mut Configuration::default(),
-            None,
-            None,
-        )
-        .expect("The block production failed.");
+        produce(host.host, &mut Configuration::default(), None, None)
+            .expect("The block production failed.");
 
         host.start().unwrap();
         assert!(
@@ -1031,14 +1033,8 @@ mod tests {
         store_block_fees(&mut host, &dummy_block_fees()).unwrap();
         host.promote().unwrap();
 
-        produce(
-            host.host,
-            DUMMY_CHAIN_ID,
-            &mut Configuration::default(),
-            None,
-            None,
-        )
-        .expect("The block production failed.");
+        produce(host.host, &mut Configuration::default(), None, None)
+            .expect("The block production failed.");
 
         host.start().unwrap();
         let status = read_transaction_receipt_status(&mut host, &tx_hash)
@@ -1089,14 +1085,8 @@ mod tests {
         store_block_fees(&mut host, &dummy_block_fees()).unwrap();
         host.promote().unwrap();
 
-        produce(
-            host.host,
-            DUMMY_CHAIN_ID,
-            &mut Configuration::default(),
-            None,
-            None,
-        )
-        .expect("The block production failed.");
+        produce(host.host, &mut Configuration::default(), None, None)
+            .expect("The block production failed.");
         host.start().unwrap();
         let receipt = read_transaction_receipt(&mut host, &tx_hash)
             .expect("should have found receipt");
@@ -1187,23 +1177,11 @@ mod tests {
         host.promote().unwrap();
 
         // Produce block for blueprint containing transaction_0
-        produce(
-            host.host,
-            DUMMY_CHAIN_ID,
-            &mut Configuration::default(),
-            None,
-            None,
-        )
-        .expect("The block production failed.");
+        produce(host.host, &mut Configuration::default(), None, None)
+            .expect("The block production failed.");
         // Produce block for blueprint containing transaction_1
-        produce(
-            host.host,
-            DUMMY_CHAIN_ID,
-            &mut Configuration::default(),
-            None,
-            None,
-        )
-        .expect("The block production failed.");
+        produce(host.host, &mut Configuration::default(), None, None)
+            .expect("The block production failed.");
 
         host.start().unwrap();
         let dest_address =
@@ -1265,14 +1243,8 @@ mod tests {
         store_block_fees(&mut host, &dummy_block_fees).unwrap();
         host.promote().unwrap();
 
-        produce(
-            host.host,
-            DUMMY_CHAIN_ID,
-            &mut Configuration::default(),
-            None,
-            None,
-        )
-        .expect("The block production failed.");
+        produce(host.host, &mut Configuration::default(), None, None)
+            .expect("The block production failed.");
         host.start().unwrap();
         let receipt0 = read_transaction_receipt(&mut host, &tx_hash_0)
             .expect("should have found receipt");
@@ -1344,14 +1316,8 @@ mod tests {
         store_block_fees(&mut host, &dummy_block_fees()).unwrap();
         host.promote().unwrap();
 
-        produce(
-            host.host,
-            DUMMY_CHAIN_ID,
-            &mut Configuration::default(),
-            None,
-            None,
-        )
-        .expect("The block production failed.");
+        produce(host.host, &mut Configuration::default(), None, None)
+            .expect("The block production failed.");
 
         host.start().unwrap();
         let dest_address =
@@ -1404,14 +1370,8 @@ mod tests {
         );
         store_block_fees(&mut host, &dummy_block_fees()).unwrap();
         host.promote().unwrap();
-        produce(
-            host.host,
-            DUMMY_CHAIN_ID,
-            &mut Configuration::default(),
-            None,
-            None,
-        )
-        .expect("The block production failed.");
+        produce(host.host, &mut Configuration::default(), None, None)
+            .expect("The block production failed.");
 
         host.start().unwrap();
         let new_number_of_blocks_indexed = blocks_index.length(&host).unwrap();
@@ -1581,14 +1541,8 @@ mod tests {
 
         // Apply the transaction
         store_block_fees(&mut host, &dummy_block_fees()).unwrap();
-        produce(
-            host.host,
-            DUMMY_CHAIN_ID,
-            &mut Configuration::default(),
-            None,
-            None,
-        )
-        .expect("The block production failed.");
+        produce(host.host, &mut Configuration::default(), None, None)
+            .expect("The block production failed.");
         assert!(
             read_transaction_receipt(&mut host, &tx_hash).is_err(),
             "Transaction is invalid, so should not have a receipt"
@@ -1633,14 +1587,8 @@ mod tests {
         // first block should be 0
         let blueprint = almost_empty_blueprint(host.host);
         store_inbox_blueprint(host.host, blueprint).expect("Should store a blueprint");
-        produce(
-            host.host,
-            DUMMY_CHAIN_ID,
-            &mut Configuration::default(),
-            None,
-            None,
-        )
-        .expect("Empty block should have been produced");
+        produce(host.host, &mut Configuration::default(), None, None)
+            .expect("Empty block should have been produced");
         host.start().unwrap();
         check_current_block_number(&mut host, 0);
         host.revert().unwrap();
@@ -1648,14 +1596,8 @@ mod tests {
         // second block
         let blueprint = almost_empty_blueprint(host.host);
         store_inbox_blueprint(host.host, blueprint).expect("Should store a blueprint");
-        produce(
-            host.host,
-            DUMMY_CHAIN_ID,
-            &mut Configuration::default(),
-            None,
-            None,
-        )
-        .expect("Empty block should have been produced");
+        produce(host.host, &mut Configuration::default(), None, None)
+            .expect("Empty block should have been produced");
         host.start().unwrap();
         check_current_block_number(&mut host, 1);
         host.revert().unwrap();
@@ -1663,14 +1605,8 @@ mod tests {
         // third block
         let blueprint = almost_empty_blueprint(host.host);
         store_inbox_blueprint(host.host, blueprint).expect("Should store a blueprint");
-        produce(
-            host.host,
-            DUMMY_CHAIN_ID,
-            &mut Configuration::default(),
-            None,
-            None,
-        )
-        .expect("Empty block should have been produced");
+        produce(host.host, &mut Configuration::default(), None, None)
+            .expect("Empty block should have been produced");
         host.start().unwrap();
         check_current_block_number(&mut host, 2);
         host.revert().unwrap();
@@ -1814,9 +1750,8 @@ mod tests {
             ..Configuration::default()
         };
 
-        let computation_result =
-            produce(host.host, DUMMY_CHAIN_ID, &mut configuration, None, None)
-                .expect("Should have produced");
+        let computation_result = produce(host.host, &mut configuration, None, None)
+            .expect("Should have produced");
 
         host.start().unwrap();
         // test no new block
@@ -1904,15 +1839,13 @@ mod tests {
             limits,
             ..Configuration::default()
         };
-        let computation_result =
-            produce(host.host, DUMMY_CHAIN_ID, &mut configuration, None, None)
-                .expect("Should have produced");
+        let computation_result = produce(host.host, &mut configuration, None, None)
+            .expect("Should have produced");
         // test reboot is set
         matches!(computation_result, ComputationResult::RebootNeeded);
 
-        let computation_result =
-            produce(host.host, DUMMY_CHAIN_ID, &mut configuration, None, None)
-                .expect("Should have produced");
+        let computation_result = produce(host.host, &mut configuration, None, None)
+            .expect("Should have produced");
 
         // test no new block
         assert_eq!(
@@ -1998,14 +1931,8 @@ mod tests {
         );
         host.promote().unwrap();
 
-        produce(
-            host.host,
-            DUMMY_CHAIN_ID,
-            &mut Configuration::default(),
-            None,
-            None,
-        )
-        .expect("The block production failed.");
+        produce(host.host, &mut Configuration::default(), None, None)
+            .expect("The block production failed.");
 
         // See address at https://www.multicall3.com/ on in the github repository linked above
         let expected_created_contract =
@@ -2084,8 +2011,7 @@ mod tests {
             "Should not have found current block number"
         );
         host.revert().unwrap();
-        produce(host.host, DUMMY_CHAIN_ID, &mut configuration, None, None)
-            .expect("Should have produced");
+        produce(host.host, &mut configuration, None, None).expect("Should have produced");
 
         host.start().unwrap();
         assert!(
@@ -2101,8 +2027,7 @@ mod tests {
         let blueprint_1 = blueprint(host.host, proposals_second_reboot);
         store_inbox_blueprint(host.host, blueprint_1).unwrap();
 
-        produce(host.host, DUMMY_CHAIN_ID, &mut configuration, None, None)
-            .expect("Should have produced");
+        produce(host.host, &mut configuration, None, None).expect("Should have produced");
 
         host.start().unwrap();
         let block =
@@ -2191,14 +2116,8 @@ mod tests {
         store_block_fees(&mut host, &dummy_block_fees()).unwrap();
         host.promote().unwrap();
 
-        produce(
-            host.host,
-            DUMMY_CHAIN_ID,
-            &mut Configuration::default(),
-            None,
-            None,
-        )
-        .expect("The block production failed.");
+        produce(host.host, &mut Configuration::default(), None, None)
+            .expect("The block production failed.");
 
         host.start().unwrap();
         let receipt = read_transaction_receipt(&mut host, &tx_hash)

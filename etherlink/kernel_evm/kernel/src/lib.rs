@@ -234,8 +234,6 @@ fn retrieve_block_fees<Host: Runtime<false>>(
 }
 
 pub fn main(host: &mut impl Runtime<true>) -> Result<(), anyhow::Error> {
-    let chain_id = retrieve_chain_id(host).context("Failed to retrieve chain id")?;
-
     // We always start by doing the migration if needed.
     match stage_zero(host) {
         Ok(MigrationStatus::None) => {
@@ -318,7 +316,6 @@ pub fn main(host: &mut impl Runtime<true>) -> Result<(), anyhow::Error> {
         log!(host, Debug, "Entering stage two.");
         if let block::ComputationResult::RebootNeeded = block::produce(
             host.host,
-            chain_id,
             &mut configuration,
             sequencer_pool_address,
             trace_input,
@@ -643,14 +640,9 @@ mod tests {
         };
 
         // If the upgrade is started, it should raise an error
-        let computation_result = crate::block::produce(
-            host.host,
-            DUMMY_CHAIN_ID,
-            &mut configuration,
-            None,
-            None,
-        )
-        .expect("Should have produced");
+        let computation_result =
+            crate::block::produce(host.host, &mut configuration, None, None)
+                .expect("Should have produced");
 
         // test there is a new block
         host.start().unwrap();
