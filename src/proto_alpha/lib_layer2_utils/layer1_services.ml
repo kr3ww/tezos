@@ -81,7 +81,7 @@ type 'accu operation_processor = {
     'accu;
 }
 
-let process_manager_operations operations accu f =
+let process_manager_operations accu operations f =
   let rec on_operation_and_result :
       type kind. _ -> kind Apply_results.contents_and_result_list -> _ =
    fun accu -> function
@@ -128,7 +128,7 @@ let process_manager_operations operations accu f =
             assert false)
   in
   let process_operations = List.fold_left process_contents in
-  List.fold_left process_operations operations accu
+  List.fold_left process_operations accu operations
 
 let process_applied_manager_operations operations accu
     (f : _ successful_operation_processor) =
