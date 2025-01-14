@@ -612,6 +612,9 @@ module Handler = struct
             get_attestations
             Plugin.is_attested
         in
+        let* () =
+          Accuser.run (module Plugin) ctxt cctxt ~attested_level:block_level
+        in
         return_unit
       else return_unit
     in
