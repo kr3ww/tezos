@@ -45,6 +45,7 @@ extensions = [
     'michelsonlexer',
     'sphinxcontrib.jquery',
     'sphinx_copybutton',
+    'sphinx_docsearch',
 ]
 
 # Add any paths that contain templates here, relative to this directory.
@@ -108,6 +109,11 @@ highlight_language = 'none'
 
 # If true, `todo` and `todoList` produce output, else they produce nothing.
 todo_include_todos = False
+
+# Algolia DocSearch
+docsearch_app_id = "MK5XE2S8UD"
+docsearch_api_key = "e774f4321658f226c365808ade780dd1"
+docsearch_index_name = "tezos-gitlab"
 
 
 # -- Options for HTML output ----------------------------------------------
