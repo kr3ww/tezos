@@ -19,6 +19,10 @@ RUN apt-get update && apt-get install -y \
     iproute2 \
     # emacs can be useful for debugging
     emacs \
+    # npm & npx is used to call eth_cli
+    npm \
+    # git is use by npm install
+    git \
     # wget can be used to import snapshots
     wget \
     # Necessary certificates for mirages dependencies
@@ -38,6 +42,8 @@ RUN apt-get update && apt-get install -y \
     # A server ssh also requires a key. We generate one for all the main schemes
     mkdir -p /root/.ssh && \
     ssh-keygen -A
+# eth-cli is used for different interactions with Ethereum/Etherlink nodes
+RUN npm install -g eth-cli 
 # The public key giving access in ssh to the container
 ARG SSH_PUBLIC_KEY
 # The key is added to already existing keys
