@@ -41,4 +41,31 @@ let run ?cmd_wrapper () =
       |> List.filter (fun s -> s <> "")
     in
     let* _ = Env.run_command ?cmd_wrapper cmd args |> Process.check in
+    let groups =
+      [
+        "octez-node: octez-node octez-validator";
+        "octez-baker: octez-baker-*";
+        "teztale: teztale-archiver teztale-server";
+      ]
+    in
+    let file = "/etc/netdata/apps_groups.conf" in
+    let* () =
+      Lwt_list.iter_s
+        (fun g ->
+          Env.run_command
+            ?cmd_wrapper
+            cmd
+            [
+              "exec";
+              "netdata";
+              "sh";
+              "-c";
+              sf "\"echo \\\"%s\\\" >> %s\"" g file;
+            ]
+          |> Process.check |> Lwt.map ignore)
+        groups
+    in
+    let* _ =
+      Env.run_command ?cmd_wrapper cmd ["restart"; "netdata"] |> Process.check
+    in
     Lwt.return_unit
