@@ -545,10 +545,28 @@ module Handler = struct
       Node_context.get_plugin_for_level ctxt ~level:pred_level
     in
     let* block_info = Plugin.block_info cctxt ~block ~metadata:`Always in
+    (* ======================== Let's dump a bit of infos about operations *)
+    let s =
+      Data_encoding.Json.to_string
+      @@ Data_encoding.Json.construct
+           Plugin.block_info_encoding
+           (Tezos_shell_services.Block_services.Version_1, block_info)
+    in
+    Format.printf
+      "===================================== HERE \
+       =============================@.%s@.============================================================@."
+      s ;
+    (* ============================*)
     let* dal_constants = get_constants ctxt cctxt ~level:block_level in
     let* () =
       if dal_constants.Dal_plugin.feature_enable then
+        let () = Format.printf "= 0 OK =" in
         let* slot_headers = Plugin.get_published_slot_headers block_info in
+        let () =
+          Format.printf
+            "= 1 OK =@.List of length %i@."
+            (List.length slot_headers)
+        in
         let* () =
           if supports_refutations ctxt then
             store_skip_list_cells
@@ -561,6 +579,7 @@ module Handler = struct
                 with type block_info = Plugin.block_info)
           else return_unit
         in
+        let () = Format.printf "= 2 OK =" in
         let* () =
           if not (is_bootstrap_node ctxt) then
             Slot_manager.store_slot_headers
@@ -570,6 +589,7 @@ module Handler = struct
               store
           else return_unit
         in
+        let () = Format.printf "= 3 OK =" in
         let* () =
           (* If a slot header was posted to the L1 and we have the corresponding
              data, post it to gossipsub.  Note that this is done independently
@@ -595,7 +615,9 @@ module Handler = struct
               | Dal_plugin.Failed -> return_unit)
             slot_headers
         in
+        let () = Format.printf "= 4 OK =" in
         let*? dal_attestation = Plugin.dal_attestation block_info in
+        let () = Format.printf "= 5 OK =" in
         let* () =
           Slot_manager.update_selected_slot_headers_statuses
             ~block_level
@@ -604,6 +626,7 @@ module Handler = struct
             (Plugin.is_attested dal_attestation)
             store
         in
+        let () = Format.printf "= 6 OK =" in
         let*! () =
           remove_unattested_slots_and_shards
             proto_parameters
@@ -612,7 +635,9 @@ module Handler = struct
               Int32.(sub block_level (of_int proto_parameters.attestation_lag))
             (Plugin.is_attested dal_attestation)
         in
+        let () = Format.printf "= 7 OK =" in
         let* () = may_update_topics ctxt proto_parameters ~block_level in
+        let () = Format.printf "= 8 OK =" in
         let* () =
           let get_attestations () = Plugin.get_attestations block_info in
           check_attesters_attested
@@ -629,14 +654,18 @@ module Handler = struct
           block_info
       else return_unit
     in
+    let () = Format.printf "= 9 OK =" in
     let*? block_round = Plugin.get_round finalized_shell_header.fitness in
     Dal_metrics.layer1_block_finalized ~block_level ;
     Dal_metrics.layer1_block_finalized_round ~block_round ;
+    let () = Format.printf "= 10 OK =" in
     let*! () =
       Event.(emit layer1_node_final_block (block_level, block_round))
     in
+    let () = Format.printf "= 11 OK =" in
     (* This should be done at the end of the function. *)
     let last_processed_level_store = Store.last_processed_level store in
+    let () = Format.printf "= 12 OK =" in
     Store.Last_processed_level.save last_processed_level_store block_level
 
   let rec try_process_block ~retries ctxt cctxt proto_parameters
