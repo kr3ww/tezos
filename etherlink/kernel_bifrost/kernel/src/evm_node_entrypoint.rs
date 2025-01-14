@@ -13,10 +13,10 @@ use tezos_ethereum::rlp_helpers::FromRlpBytes;
 use tezos_evm_runtime::{internal_runtime::InternalRuntime, runtime::KernelHost};
 use tezos_smart_rollup_host::{path::RefPath, runtime::Runtime};
 
-const DELAYED_INPUT_PATH: RefPath = RefPath::assert_from(b"/__delayed_input");
+const DELAYED_INPUT_PATH: RefPath<true> = RefPath::assert_from(b"/__delayed_input");
 
 pub fn populate_delayed_inbox<
-    Host: tezos_smart_rollup_host::runtime::Runtime + InternalRuntime,
+    Host: tezos_smart_rollup_host::runtime::Runtime<true> + InternalRuntime,
 >(
     sdk_host: &mut Host,
 ) {

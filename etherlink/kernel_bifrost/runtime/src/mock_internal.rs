@@ -8,7 +8,7 @@ use tezos_smart_rollup_host::path::Path;
 use tezos_smart_rollup_host::runtime::RuntimeError;
 use tezos_smart_rollup_mock::MockHost;
 impl InternalRuntime for MockHost {
-    fn __internal_store_get_hash<T: Path>(
+    fn __internal_store_get_hash<T: Path<true>>(
         &mut self,
         path: &T,
     ) -> Result<Vec<u8>, RuntimeError> {

@@ -9,10 +9,10 @@ use tezos_smart_rollup_host::{path::RefPath, runtime::RuntimeError, KERNEL_BOOT_
 
 use crate::upgrade::KERNEL_ROOT_HASH;
 
-const BACKUP_KERNEL_BOOT_PATH: RefPath =
+const BACKUP_KERNEL_BOOT_PATH: RefPath<true> =
     RefPath::assert_from(b"/__backup_kernel/boot.wasm");
 
-const BACKUP_KERNEL_ROOT_HASH: RefPath =
+const BACKUP_KERNEL_ROOT_HASH: RefPath<true> =
     RefPath::assert_from(b"/__backup_kernel/root_hash");
 
 pub fn backup_current_kernel(host: &mut impl Runtime) -> Result<(), RuntimeError> {

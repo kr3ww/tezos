@@ -6,7 +6,7 @@
 // SPDX-License-Identifier: MIT
 
 use crate::apply::{
-    apply_transaction, ExecutionInfo, ExecutionResult, WITHDRAWAL_OUTBOX_QUEUE,
+    apply_transaction, ExecutionInfo, ExecutionResult, WITHDRAWAL_OUTBOX_QUEUE, WITHDRAWAL_OUTBOX_QUEUE_META,
 };
 use crate::block_storage;
 use crate::blueprint_storage::{drop_blueprint, read_next_blueprint};
@@ -76,7 +76,7 @@ pub enum ComputationResult {
 #[allow(clippy::too_many_arguments)]
 fn compute<Host: Runtime>(
     host: &mut Host,
-    outbox_queue: &OutboxQueue<'_, impl Path>,
+    outbox_queue: &OutboxQueue<'_, true, impl Path<true>>,
     block_in_progress: &mut BlockInProgress,
     block_constants: &BlockConstants,
     precompiles: &PrecompileBTreeMap<Host>,
@@ -252,7 +252,7 @@ fn next_bip_from_blueprints<Host: Runtime>(
 #[allow(clippy::too_many_arguments)]
 fn compute_bip<Host: Runtime>(
     host: &mut Host,
-    outbox_queue: &OutboxQueue<'_, impl Path>,
+    outbox_queue: &OutboxQueue<'_, true, impl Path<true>>,
     mut block_in_progress: BlockInProgress,
     current_block_number: &mut U256,
     current_block_parent_hash: &mut H256,
@@ -351,7 +351,7 @@ fn clean_delayed_transactions(
 
 fn promote_block<Host: Runtime>(
     safe_host: &mut SafeStorage<&mut Host>,
-    outbox_queue: &OutboxQueue<'_, impl Path>,
+    outbox_queue: &OutboxQueue<'_, true, impl Path<true>>,
     block_in_progress: bool,
     number: U256,
     config: &mut Configuration,
@@ -386,7 +386,7 @@ fn promote_block<Host: Runtime>(
     Ok(())
 }
 
-const AT_MOST_ONE_BLOCK: RefPath = RefPath::assert_from(b"/__at_most_one_block");
+const AT_MOST_ONE_BLOCK: RefPath<true> = RefPath::assert_from(b"/__at_most_one_block");
 
 pub fn produce<Host: Runtime>(
     host: &mut Host,
@@ -424,7 +424,7 @@ pub fn produce<Host: Runtime>(
     let at_most_one_block = host.store_has(&AT_MOST_ONE_BLOCK)?.is_some();
 
     let mut safe_host = SafeStorage { host };
-    let outbox_queue = OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX)?;
+    let outbox_queue = OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, &WITHDRAWAL_OUTBOX_QUEUE_META, u32::MAX)?;
     let precompiles =
         precompiles::precompile_set::<SafeStorage<&mut Host>>(config.enable_fa_bridge);
 
