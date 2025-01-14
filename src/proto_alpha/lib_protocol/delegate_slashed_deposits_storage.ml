@@ -276,7 +276,7 @@ let init_to_burn_and_reward ctxt global_limit_of_staking_over_baking delegate
   in
   return (init_to_burn, init_to_reward)
 
-let apply_block_denunciations ctxt current_cycle block_denunciations_map =
+let apply_cycle_denunciations ctxt current_cycle block_denunciations_map =
   let slashable_deposits_period =
     Constants_storage.slashable_deposits_period ctxt
   in
@@ -453,7 +453,7 @@ let apply_denunciations ctxt =
     get_applicable_and_remaining_denunciations ctxt current_cycle
   in
   let* ctxt, balance_updates =
-    apply_block_denunciations ctxt current_cycle applicable_denunciations_map
+    apply_cycle_denunciations ctxt current_cycle applicable_denunciations_map
   in
   return (ctxt, balance_updates, remaining_denunciations)
 
