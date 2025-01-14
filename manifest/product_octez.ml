@@ -2369,11 +2369,14 @@ let _octez_shell_services_tests =
       ]
 
 let octez_p2p =
+  let (PPX {preprocess; preprocessor_deps}) = ppx_profiler in
   octez_shell_lib
     "p2p"
     ~internal_name:"tezos_p2p"
     ~path:"src/lib_p2p"
     ~synopsis:"Library for a pool of P2P connections"
+    ~preprocess
+    ~preprocessor_deps
     ~deps:
       [
         lwt_watcher;
@@ -2388,6 +2391,7 @@ let octez_p2p =
         octez_version;
         prometheus;
         octez_base_p2p_identity_file |> open_;
+        octez_profiler_backend |> open_;
       ]
 
 let tezt_performance_regression =

@@ -17,7 +17,10 @@
   octez-libs.tezos-p2p-services
   octez-libs.version
   octez-libs.prometheus
-  octez-libs.base.p2p-identity-file)
+  octez-libs.base.p2p-identity-file
+  octez-libs.octez-profiler-backend)
+ (preprocess (pps octez-libs.ppx_profiler))
+ (preprocessor_deps (env_var TEZOS_PPX_PROFILER))
  (flags
   (:standard)
   -open Tezos_base.TzPervasives
@@ -25,4 +28,5 @@
   -open Tezos_stdlib_unix
   -open Tezos_stdlib
   -open Tezos_p2p_services
-  -open Tezos_base_p2p_identity_file))
+  -open Tezos_base_p2p_identity_file
+  -open Tezos_profiler_backend))
