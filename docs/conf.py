@@ -114,6 +114,7 @@ todo_include_todos = False
 docsearch_app_id = "MK5XE2S8UD"
 docsearch_api_key = "e774f4321658f226c365808ade780dd1"
 docsearch_index_name = "tezos-gitlab"
+docsearch_container = "#searchbox"
 
 
 # -- Options for HTML output ----------------------------------------------
