@@ -169,6 +169,8 @@ module Make (Proto : PROTO) (Next_proto : PROTO) : sig
     receipt : operation_receipt;
   }
 
+  val operation_encoding : operation Data_encoding.t
+
   type block_info = {
     chain_id : Chain_id.t;
     hash : Block_hash.t;

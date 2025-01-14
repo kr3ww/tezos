@@ -31,10 +31,19 @@ let wrap = Environment.wrap_tzresult
 module Plugin = struct
   module Proto = Registerer.Registered
 
-  type block_info = Protocol_client_context.Alpha_block_services.block_info
+  type block_info = {
+    infos : Protocol_client_context.Alpha_block_services.block_info;
+    rpc_ctxt : Protocol_client_context.wrap_rpc_context;
+    chain : Tezos_shell_services.Block_services.chain option;
+    block : Tezos_shell_services.Block_services.block option;
+  }
 
+  (* TODO: This is a proof of concept hack. This encoding only works one way, one can print a block info, but not read one with this function. *)
   let block_info_encoding =
-    Protocol_client_context.Alpha_block_services.block_info_encoding
+    Data_encoding.conv
+      (fun (version, {infos; _}) -> (version, infos))
+      (fun _ -> assert false)
+      Protocol_client_context.Alpha_block_services.block_info_encoding
 
   type dal_attestation = Environment.Bitset.t
 
@@ -137,15 +146,20 @@ module Plugin = struct
         return_unit
 
   let block_info ?chain ?block ~metadata ctxt =
+    let open Lwt_result_syntax in
     let cpctxt = new Protocol_client_context.wrap_rpc_context ctxt in
-    Protocol_client_context.Alpha_block_services.info
-      cpctxt
-      ?chain
-      ?block
-      ~metadata
-      ()
+    let* infos =
+      Protocol_client_context.Alpha_block_services.info
+        cpctxt
+        ?chain
+        ?block
+        ~metadata
+        ()
+    in
+    return {infos; rpc_ctxt = cpctxt; chain; block}
 
-  let block_shell_header (block_info : block_info) = block_info.header.shell
+  let block_shell_header (block_info : block_info) =
+    block_info.infos.header.shell
 
   let get_round fitness =
     let open Result_syntax in
@@ -158,11 +172,57 @@ module Plugin = struct
     | Protocol.Apply_operation_result.Applied _ -> Dal_plugin.Succeeded
     | _ -> Dal_plugin.Failed
 
+  type 'accu light_operation_processor = {
+    apply :
+      'kind.
+      ('accu * int) * int ->
+      source:public_key_hash ->
+      'kind manager_operation ->
+      ('accu, tztrace) result Lwt.t;
+  }
+
+  let rec lwt_result_fold :
+      ('a -> 'b -> ('a, 'e) Lwt_result.t) ->
+      'a ->
+      'b trace ->
+      ('a, 'e) Lwt_result.t =
+    let open Lwt_result_syntax in
+    fun f acc -> function
+      | [] -> return acc
+      | hd :: tl ->
+          let* x = f acc hd in
+          lwt_result_fold f x tl
+
+  let process_retrieved_without_metadata_manager_operations accu operations
+      (f : _ light_operation_processor) =
+    let open Lwt_result_syntax in
+    let rec on_operation_content :
+        type kind.
+        int -> int -> _ -> kind contents_list -> (_, tztrace) result Lwt.t =
+     fun i j accu -> function
+      | Single (Manager_operation {operation; source; _}) ->
+          f.apply ((accu, i), j) ~source operation
+      | Single _ -> return accu
+      | Cons (Manager_operation {operation; source; _}, rest) ->
+          let* accu = f.apply ((accu, i), j) ~source operation in
+          on_operation_content i j accu rest
+    in
+    let process_contents j (accu, i)
+        ({protocol_data = Operation_data {contents; _}; _} :
+          Protocol_client_context.Alpha_block_services.operation) =
+      let* accu = on_operation_content i j accu contents in
+      return (accu, i + 1)
+    in
+    let process_operations (accu, j) op =
+      let* accu, _ = lwt_result_fold (process_contents j) accu op in
+      return ((accu, 0), j + 1)
+    in
+    lwt_result_fold process_operations ((accu, 0), 0) operations
+
   let get_published_slot_headers (block : block_info) =
     let open Lwt_result_syntax in
     let open Protocol.Alpha_context in
-    let apply_internal acc ~source:_ _op _res = acc in
-    let apply (type kind) acc ~source:_ (op : kind manager_operation)
+    let apply_with_meta (type kind) acc ~source:_ (op : kind manager_operation)
         (result : (kind, _, _) Protocol.Apply_operation_result.operation_result)
         =
       match op with
@@ -171,12 +231,82 @@ module Plugin = struct
           :: acc
       | _ -> acc
     in
-    Layer1_services.(
-      process_manager_operations [] block.operations {apply; apply_internal})
-    |> List.map_es (fun (slot_index, commitment, status) ->
-           let published_level = block.header.shell.level in
-           let slot_index = Dal.Slot_index.to_int slot_index in
-           return Dal_plugin.({published_level; slot_index; commitment}, status))
+    let rec on_operation_and_result :
+        type kind. _ -> kind Apply_results.contents_and_result_list -> _ =
+     fun accu -> function
+      | Single_and_result
+          ( Manager_operation {operation; source; _},
+            Manager_operation_result {operation_result; _} ) ->
+          apply_with_meta accu ~source operation operation_result
+      | Single_and_result (_, _) -> accu
+      | Cons_and_result
+          ( Manager_operation {operation; source; _},
+            Manager_operation_result {operation_result; _},
+            rest ) ->
+          let accu = apply_with_meta accu ~source operation operation_result in
+          on_operation_and_result accu rest
+    in
+    let process_with_meta accu
+        ({protocol_data = Operation_data {contents; _}; receipt; _} :
+          Protocol_client_context.Alpha_block_services.operation) =
+      match receipt with
+      | Empty | Too_large | Receipt No_operation_metadata ->
+          (* This should case should not happen between [operations] is supposed
+             to be retrieved with `force_metadata:true` and assuming that the
+             tezos node is running in archive mode. *)
+          assert false
+      | Receipt (Operation_metadata {contents = results; _}) -> (
+          match Apply_results.kind_equal_list contents results with
+          | Some Eq ->
+              on_operation_and_result accu
+              @@ Apply_results.pack_contents_list contents results
+          | None ->
+              (* Should not happen *)
+              assert false)
+    in
+    let apply (type kind) ((acc, i), j) ~source:_ (op : kind manager_operation)
+        =
+      match op with
+      | Dal_publish_commitment _ ->
+          let () =
+            Format.printf
+              "============== 0.1 OK = %i %i ==================@."
+              j
+              i
+          in
+          let* op_with_metadata =
+            Protocol_client_context.Alpha_block_services.Operations.operation
+              block.rpc_ctxt
+              ~metadata:`Always
+              ?chain:block.chain
+              ?block:block.block
+              j
+              i
+          in
+          let s =
+            Data_encoding.Json.to_string
+            @@ Data_encoding.Json.construct
+                 Protocol_client_context.Alpha_block_services.operation_encoding
+                 op_with_metadata
+          in
+          let () =
+            Format.printf "============== 0.2 OK = %s@. ==================" s
+          in
+          return @@ process_with_meta acc op_with_metadata
+      | _ -> return acc
+    in
+    let* (dal_commitment_publication_ops, _), _ =
+      process_retrieved_without_metadata_manager_operations
+        []
+        block.infos.operations
+        {apply}
+    in
+    List.map_es
+      (fun (slot_index, commitment, status) ->
+        let published_level = block.infos.header.shell.level in
+        let slot_index = Dal.Slot_index.to_int slot_index in
+        return Dal_plugin.({published_level; slot_index; commitment}, status))
+      dal_commitment_publication_ops
 
   let get_attestations block_info =
     let open Protocol.Alpha_context in
@@ -237,9 +367,10 @@ module Plugin = struct
     let open Result_syntax in
     let* metadata =
       Option.to_result
-        block.metadata
+        block.infos.metadata
         ~none:
-          (TzTrace.make @@ Layer1_services.Cannot_read_block_metadata block.hash)
+          (TzTrace.make
+         @@ Layer1_services.Cannot_read_block_metadata block.infos.hash)
     in
     return (metadata.protocol_data.dal_attestation :> Environment.Bitset.t)
 
@@ -293,7 +424,7 @@ module Plugin = struct
         ~pred_publication_level_dal_constants:_ =
       let open Lwt_result_syntax in
       let cpctxt = new Protocol_client_context.wrap_rpc_context ctxt in
-      let attested_level = block_info.header.shell.level in
+      let attested_level = block_info.infos.header.shell.level in
       let published_level =
         Int32.sub
           attested_level
