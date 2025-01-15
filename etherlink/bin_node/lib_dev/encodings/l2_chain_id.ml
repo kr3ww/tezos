@@ -5,18 +5,20 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-type t = int
+type t = Z.t
 
-let encoding = Data_encoding.uint8
+let encoding = Data_encoding.z
 
-let pp = Format.pp_print_int
+let pp = Z.pp_print
 
-let equal = Compare.Int.equal
+let equal = Z.equal
 
 let hash = Hashtbl.hash
 
-let from_int x = x
+let from_int x = Z.of_int x
 
-let to_z x = Z.of_int x
+let to_z x = x
 
-let to_string = string_of_int
+let from_z x = x
+
+let to_string = Z.to_string

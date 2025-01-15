@@ -20,3 +20,5 @@ val from_int : int -> t
 val to_string : t -> string
 
 val to_z : t -> Z.t
+
+val from_z : Z.t -> t
