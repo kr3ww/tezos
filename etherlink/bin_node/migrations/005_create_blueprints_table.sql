@@ -11,5 +11,6 @@ DROP TABLE publishable_blueprints;
 CREATE TABLE delayed_transactions (
   injected_before INT NOT NULL,
   hash TEXT NOT NULL,
-  payload TEXT NOT NULL
+  payload TEXT NOT NULL,
+  l2_chain_id NOT NULL
 );
