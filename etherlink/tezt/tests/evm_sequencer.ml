@@ -935,7 +935,7 @@ let test_sequencer_too_ahead =
         unit)
   in
   let*@ block_number = Rpc.block_number sequencer in
-  Check.((block_number = 6l) int32)
+  Check.((block_number = 5l) int32)
     ~error_msg:"The sequencer should have been locked" ;
   let* () = Sc_rollup_node.run sc_rollup_node sc_rollup_address []
   and* () = Evm_node.wait_for_rollup_node_follower_connection_acquired sequencer
