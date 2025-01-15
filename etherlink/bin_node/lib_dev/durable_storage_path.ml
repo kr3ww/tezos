@@ -23,7 +23,7 @@ module EVM = struct
 end
 
 module World_state = struct
-  let root ~l2_chain_id:_ = "/world_state"
+  let root ~l2_chain_id = "/world_state/" ^ L2_chain_id.to_string l2_chain_id
 
   let make ~l2_chain_id s = EVM.make (root ~l2_chain_id ^ s)
 end
