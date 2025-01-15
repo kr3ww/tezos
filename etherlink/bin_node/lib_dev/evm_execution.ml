@@ -7,6 +7,7 @@
 
 module type S = sig
   val replay :
+    l2_chains:L2_chain_id.t list ->
     ?log_file:string ->
     ?profile:bool ->
     ?alter_evm_state:(Irmin_context.tree -> Irmin_context.tree tzresult Lwt.t) ->
@@ -14,6 +15,7 @@ module type S = sig
     Evm_state.apply_result tzresult Lwt.t
 
   val execute :
+    l2_chain_id:L2_chain_id.t ->
     ?alter_evm_state:(Irmin_context.tree -> Irmin_context.tree tzresult Lwt.t) ->
     Simulation.Encodings.simulate_input ->
     Ethereum_types.Block_parameter.extended ->
@@ -21,9 +23,9 @@ module type S = sig
 end
 
 module No_execution : S = struct
-  let replay ?log_file:_ ?profile:_ ?alter_evm_state:_ _ =
+  let replay ~l2_chains:_ ?log_file:_ ?profile:_ ?alter_evm_state:_ _ =
     Lwt_result_syntax.tzfail Tracer_types.Not_supported
 
-  let execute ?alter_evm_state:_ _ _ =
+  let execute ~l2_chain_id:_ ?alter_evm_state:_ _ _ =
     Lwt_result_syntax.tzfail Tracer_types.Not_supported
 end

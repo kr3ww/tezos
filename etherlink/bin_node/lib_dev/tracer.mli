@@ -26,6 +26,8 @@ end
     replays the block [block_number] and traces [transaction_hash] in it, with
     the given [config]. *)
 val trace_transaction :
+  l2_chain_id:L2_chain_id.t ->
+  l2_chains:L2_chain_id.t list ->
   (module Evm_execution.S) ->
   block_number:Ethereum_types.quantity ->
   transaction_hash:Ethereum_types.hash ->
@@ -35,6 +37,7 @@ val trace_transaction :
 (** [trace_call (module Executor) ~call ~block ~config] simulates and traces
     call [call] in block [block], with the given [config]. *)
 val trace_call :
+  l2_chain_id:L2_chain_id.t ->
   (module Evm_execution.S) ->
   call:Ethereum_types.call ->
   block:Ethereum_types.Block_parameter.extended ->
@@ -45,6 +48,8 @@ val trace_call :
     replays the block [block_number] and traces all transactions in it, with
     the given [config]. *)
 val trace_block :
+  l2_chain_id:L2_chain_id.t ->
+  l2_chains:L2_chain_id.t list ->
   (module Evm_execution.S) ->
   (module Block_storage_sig.S) ->
   block_number:Ethereum_types.quantity ->

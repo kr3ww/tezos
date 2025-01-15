@@ -11,7 +11,7 @@ module type READER = sig
   type state
 
   val get_state :
-    ?block:Ethereum_types.Block_parameter.extended ->
+    ?block:L2_chain_id.t * Ethereum_types.Block_parameter.extended ->
     unit ->
     state tzresult Lwt.t
 
@@ -39,20 +39,20 @@ let inspect_durable_and_decode read path decode =
   | Some res -> return res
   | None -> failwith "No value found under %s" path
 
-let balance read address =
+let balance ~l2_chain_id read address =
   inspect_durable_and_decode_default
     ~default:(Ethereum_types.Qty Z.zero)
     read
-    (Durable_storage_path.Accounts.balance address)
+    (Durable_storage_path.Accounts.balance ~l2_chain_id address)
     decode_number_le
 
-let nonce read address =
+let nonce ~l2_chain_id read address =
   inspect_durable_and_decode_opt
     read
-    (Durable_storage_path.Accounts.nonce address)
+    (Durable_storage_path.Accounts.nonce ~l2_chain_id address)
     decode_number_le
 
-let code read address =
+let code ~l2_chain_id read address =
   let open Lwt_result_syntax in
   let default = Ethereum_types.Hex "" in
   let decode bytes =
@@ -61,7 +61,7 @@ let code read address =
   let* answer =
     inspect_durable_and_decode_opt
       read
-      (Durable_storage_path.Accounts.code address)
+      (Durable_storage_path.Accounts.code ~l2_chain_id address)
       decode
   in
   match answer with
@@ -70,7 +70,7 @@ let code read address =
       let* hash_opt =
         inspect_durable_and_decode_opt
           read
-          (Durable_storage_path.Accounts.code_hash address)
+          (Durable_storage_path.Accounts.code_hash ~l2_chain_id address)
           (fun bytes ->
             Hex.of_bytes bytes |> Hex.show |> Ethereum_types.hash_of_string)
       in
@@ -80,19 +80,21 @@ let code read address =
           inspect_durable_and_decode_default
             ~default
             read
-            (Durable_storage_path.Code.code hash)
+            (Durable_storage_path.Code.code ~l2_chain_id hash)
             decode)
 
 exception Invalid_block_structure of string
 
-let block_number read n =
+let block_number ~l2_chain_id read n =
   let open Lwt_result_syntax in
   match n with
   (* This avoids an unecessary service call in case we ask a block's number
      with an already expected/known block number [n]. *)
   | Durable_storage_path.Block.Nth i -> return @@ Ethereum_types.Qty i
   | Durable_storage_path.Block.Current -> (
-      let+ answer = read Durable_storage_path.Block.current_number in
+      let+ answer =
+        read (Durable_storage_path.Block.current_number ~l2_chain_id)
+      in
       match answer with
       | Some bytes -> Ethereum_types.Qty (Bytes.to_string bytes |> Z.of_bits)
       | None ->
@@ -110,7 +112,7 @@ let un_qty (Qty z) = z
 
 let mock_block_hash = Block_hash (Hex (String.make 64 'a'))
 
-let transaction_receipt read ?block_hash tx_hash =
+let transaction_receipt ~l2_chain_id read ?block_hash tx_hash =
   let open Lwt_result_syntax in
   (* We use a mock block hash to decode the rest of the receipt,
      so that we can get the number to query for the actual block
@@ -119,7 +121,7 @@ let transaction_receipt read ?block_hash tx_hash =
   let* opt_receipt =
     inspect_durable_and_decode_opt
       read
-      (Durable_storage_path.Transaction_receipt.receipt tx_hash)
+      (Durable_storage_path.Transaction_receipt.receipt ~l2_chain_id tx_hash)
       (Transaction_receipt.of_rlp_bytes block)
   in
   match block_hash with
@@ -134,6 +136,7 @@ let transaction_receipt read ?block_hash tx_hash =
             inspect_durable_and_decode
               read
               (Durable_storage_path.Indexes.block_by_number
+                 ~l2_chain_id
                  (Nth (un_qty temp_receipt.blockNumber)))
               decode_block_hash
           in
@@ -146,7 +149,7 @@ let transaction_receipt read ?block_hash tx_hash =
           Some {temp_receipt with blockHash; logs}
       | None -> return_none)
 
-let transaction_object read tx_hash =
+let transaction_object ~l2_chain_id read tx_hash =
   let open Lwt_result_syntax in
   (* We use a mock block hash to decode the rest of the receipt,
      so that we can get the number to query for the actual block
@@ -155,7 +158,7 @@ let transaction_object read tx_hash =
   let* opt_object =
     inspect_durable_and_decode_opt
       read
-      (Durable_storage_path.Transaction_object.object_ tx_hash)
+      (Durable_storage_path.Transaction_object.object_ ~l2_chain_id tx_hash)
       (Ethereum_types.transaction_object_from_rlp (Some mock_block_hash))
   in
   match opt_object with
@@ -169,46 +172,47 @@ let transaction_object read tx_hash =
         inspect_durable_and_decode
           read
           (Durable_storage_path.Indexes.block_by_number
+             ~l2_chain_id
              (Nth (un_qty blockNumber)))
           decode_block_hash
       in
       Some {temp_object with blockHash = Some blockHash}
   | None -> return_none
 
-let transaction_object_with_block_hash read block_hash tx_hash =
+let transaction_object_with_block_hash ~l2_chain_id read block_hash tx_hash =
   inspect_durable_and_decode_opt
     read
-    (Durable_storage_path.Transaction_object.object_ tx_hash)
+    (Durable_storage_path.Transaction_object.object_ ~l2_chain_id tx_hash)
     (Ethereum_types.transaction_object_from_rlp block_hash)
 
-let full_transactions read block_hash transactions =
+let full_transactions ~l2_chain_id read block_hash transactions =
   let open Lwt_result_syntax in
   match transactions with
   | TxHash hashes ->
       let+ objects =
         List.filter_map_es
-          (transaction_object_with_block_hash read block_hash)
+          (transaction_object_with_block_hash ~l2_chain_id read block_hash)
           hashes
       in
       TxFull objects
   | TxFull _ -> return transactions
 
-let populate_tx_objects read ~full_transaction_object block =
+let populate_tx_objects ~l2_chain_id read ~full_transaction_object block =
   let open Lwt_result_syntax in
   if full_transaction_object then
     let* transactions =
-      full_transactions read (Some block.hash) block.transactions
+      full_transactions ~l2_chain_id read (Some block.hash) block.transactions
     in
     return {block with transactions}
   else return block
 
-let blocks_by_number read ~full_transaction_object ~number =
+let blocks_by_number ~l2_chain_id read ~full_transaction_object ~number =
   let open Lwt_result_syntax in
-  let* (Ethereum_types.Qty level) = block_number read number in
+  let* (Ethereum_types.Qty level) = block_number ~l2_chain_id read number in
   let* block_hash_opt =
     inspect_durable_and_decode_opt
       read
-      (Durable_storage_path.Indexes.block_by_number (Nth level))
+      (Durable_storage_path.Indexes.block_by_number ~l2_chain_id (Nth level))
       decode_block_hash
   in
   match block_hash_opt with
@@ -217,12 +221,13 @@ let blocks_by_number read ~full_transaction_object ~number =
       let* block_opt =
         inspect_durable_and_decode_opt
           read
-          (Durable_storage_path.Block.by_hash block_hash)
+          (Durable_storage_path.Block.by_hash ~l2_chain_id block_hash)
           Ethereum_types.block_from_rlp
       in
       match block_opt with
       | None -> raise @@ Invalid_block_structure "Couldn't decode bytes"
-      | Some block -> populate_tx_objects read ~full_transaction_object block)
+      | Some block ->
+          populate_tx_objects ~l2_chain_id read ~full_transaction_object block)
 
 let nth_block read ~full_transaction_object n =
   blocks_by_number
@@ -230,30 +235,31 @@ let nth_block read ~full_transaction_object n =
     ~full_transaction_object
     ~number:Durable_storage_path.Block.(Nth n)
 
-let nth_block_hash read n =
+let nth_block_hash ~l2_chain_id read n =
   let number = Durable_storage_path.Block.(Nth n) in
   inspect_durable_and_decode_opt
     read
-    (Durable_storage_path.Indexes.block_by_number number)
+    (Durable_storage_path.Indexes.block_by_number ~l2_chain_id number)
     decode_block_hash
 
-let block_by_hash read ~full_transaction_object block_hash =
+let block_by_hash ~l2_chain_id read ~full_transaction_object block_hash =
   let open Lwt_result_syntax in
   let* block_opt =
     inspect_durable_and_decode_opt
       read
-      (Durable_storage_path.Block.by_hash block_hash)
+      (Durable_storage_path.Block.by_hash ~l2_chain_id block_hash)
       Ethereum_types.block_from_rlp
   in
   match block_opt with
   | None -> raise @@ Invalid_block_structure "Couldn't decode bytes"
-  | Some block -> populate_tx_objects read ~full_transaction_object block
+  | Some block ->
+      populate_tx_objects ~l2_chain_id read ~full_transaction_object block
 
-let block_receipts_of_block read block =
+let block_receipts_of_block ~l2_chain_id read block =
   let get_receipt_from_hash tx_hash =
     Lwt.map
       (function Ok receipt -> receipt | _ -> None)
-      (transaction_receipt read ~block_hash:block.hash tx_hash)
+      (transaction_receipt ~l2_chain_id read ~block_hash:block.hash tx_hash)
   in
   let tx_hashes : hash list =
     match block.transactions with
@@ -267,20 +273,23 @@ let block_receipts_of_block read block =
   in
   Lwt_list.filter_map_s get_receipt_from_hash tx_hashes
 
-let block_receipts read n =
+let block_receipts ~l2_chain_id read n =
   let number = Durable_storage_path.Block.(Nth n) in
   let open Lwt_result_syntax in
-  let* block = blocks_by_number read ~full_transaction_object:false ~number in
-  let*! receipts = block_receipts_of_block read block in
+  let* block =
+    blocks_by_number ~l2_chain_id read ~full_transaction_object:false ~number
+  in
+  let*! receipts = block_receipts_of_block ~l2_chain_id read block in
   Lwt.return_ok receipts
 
 let chain_id read =
   inspect_durable_and_decode read Durable_storage_path.chain_id decode_number_le
 
-let base_fee_per_gas read =
+let base_fee_per_gas ~l2_chain_id read =
   let open Lwt_result_syntax in
   let* block =
     blocks_by_number
+      ~l2_chain_id
       read
       ~full_transaction_object:false
       ~number:Durable_storage_path.Block.Current
@@ -304,7 +313,7 @@ let kernel_root_hash read =
     Durable_storage_path.kernel_root_hash
     Bytes.to_string
 
-let storage_at read address (Qty pos) =
+let storage_at ~l2_chain_id read address (Qty pos) =
   let open Lwt_result_syntax in
   let pad32left0 s =
     let open Ethereum_types in
@@ -315,7 +324,9 @@ let storage_at read address (Qty pos) =
     String.make (64 - len) '0' ^ s
   in
   let index = Z.format "#x" pos |> pad32left0 in
-  let+ answer = read (Durable_storage_path.Accounts.storage address index) in
+  let+ answer =
+    read (Durable_storage_path.Accounts.storage ~l2_chain_id address index)
+  in
   match answer with
   | Some bytes ->
       Bytes.to_string bytes |> Hex.of_string |> Hex.show
@@ -350,10 +361,10 @@ let maximum_gas_per_transaction read =
     Durable_storage_path.maximum_gas_per_transaction
     decode_number_le
 
-let da_fee_per_byte read =
+let da_fee_per_byte ~l2_chain_id read =
   inspect_durable_and_decode
     read
-    Durable_storage_path.da_fee_per_byte
+    (Durable_storage_path.da_fee_per_byte ~l2_chain_id)
     decode_number_le
 
 let sequencer read =
@@ -370,30 +381,30 @@ module Make (Reader : READER) = struct
     let* state = Reader.get_state ?block () in
     return (Reader.read state)
 
-  let balance address block =
+  let balance ~l2_chain_id address block =
     let open Lwt_result_syntax in
-    let* read = read_with_state ~block () in
-    balance read address
+    let* read = read_with_state ~block:(l2_chain_id, block) () in
+    balance ~l2_chain_id read address
 
-  let nonce address block =
+  let nonce ~l2_chain_id address block =
     let open Lwt_result_syntax in
-    let* read = read_with_state ~block () in
-    nonce read address
+    let* read = read_with_state ~block:(l2_chain_id, block) () in
+    nonce ~l2_chain_id read address
 
-  let code address block =
+  let code ~l2_chain_id address block =
     let open Lwt_result_syntax in
-    let* read = read_with_state ~block () in
-    code read address
+    let* read = read_with_state ~block:(l2_chain_id, block) () in
+    code ~l2_chain_id read address
 
   let chain_id () =
     let open Lwt_result_syntax in
     let* read = read_with_state () in
     chain_id read
 
-  let base_fee_per_gas () =
+  let base_fee_per_gas ~l2_chain_id () =
     let open Lwt_result_syntax in
     let* read = read_with_state () in
-    base_fee_per_gas read
+    base_fee_per_gas ~l2_chain_id read
 
   let kernel_version () =
     let open Lwt_result_syntax in
@@ -405,10 +416,10 @@ module Make (Reader : READER) = struct
     let* read = read_with_state () in
     kernel_root_hash read
 
-  let storage_at address pos block =
+  let storage_at ~l2_chain_id address pos block =
     let open Lwt_result_syntax in
-    let* read = read_with_state ~block () in
-    storage_at read address pos
+    let* read = read_with_state ~block:(l2_chain_id, block) () in
+    storage_at ~l2_chain_id read address pos
 
   let coinbase () =
     let open Lwt_result_syntax in
@@ -424,38 +435,38 @@ module Make_block_storage (Reader : READER) = struct
     let* state = Reader.get_state () in
     return (Reader.read state)
 
-  let transaction_receipt tx_hash =
+  let transaction_receipt ~l2_chain_id tx_hash =
     let open Lwt_result_syntax in
     let* read = read_with_state () in
-    transaction_receipt read tx_hash
+    transaction_receipt ~l2_chain_id read tx_hash
 
-  let current_block_number () =
+  let current_block_number ~l2_chain_id () =
     let open Lwt_result_syntax in
     let* read = read_with_state () in
-    current_block_number read
+    current_block_number ~l2_chain_id read
 
-  let nth_block_hash n =
+  let nth_block_hash ~l2_chain_id n =
     let open Lwt_result_syntax in
     let* read = read_with_state () in
-    nth_block_hash read n
+    nth_block_hash ~l2_chain_id read n
 
-  let nth_block ~full_transaction_object n =
+  let nth_block ~l2_chain_id ~full_transaction_object n =
     let open Lwt_result_syntax in
     let* read = read_with_state () in
-    nth_block read ~full_transaction_object n
+    nth_block ~l2_chain_id read ~full_transaction_object n
 
-  let block_by_hash ~full_transaction_object block_hash =
+  let block_by_hash ~l2_chain_id ~full_transaction_object block_hash =
     let open Lwt_result_syntax in
     let* read = read_with_state () in
-    block_by_hash read ~full_transaction_object block_hash
+    block_by_hash ~l2_chain_id read ~full_transaction_object block_hash
 
-  let block_receipts n =
+  let block_receipts ~l2_chain_id n =
     let open Lwt_result_syntax in
     let* read = read_with_state () in
-    block_receipts read n
+    block_receipts ~l2_chain_id read n
 
-  let transaction_object tx_hash =
+  let transaction_object ~l2_chain_id tx_hash =
     let open Lwt_result_syntax in
     let* read = read_with_state () in
-    transaction_object read tx_hash
+    transaction_object ~l2_chain_id read tx_hash
 end

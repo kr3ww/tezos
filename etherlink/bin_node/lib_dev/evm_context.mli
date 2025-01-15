@@ -100,7 +100,8 @@ val last_known_l1_level : unit -> int32 option tzresult Lwt.t
 val shutdown : unit -> unit tzresult Lwt.t
 
 (** [delayed_inbox_hashes ctxt] returns the hashes in the delayed inbox. *)
-val delayed_inbox_hashes : unit -> Ethereum_types.hash list tzresult Lwt.t
+val delayed_inbox_hashes :
+  l2_chain_id:L2_chain_id.t -> Ethereum_types.hash list tzresult Lwt.t
 
 (** [patch_kernel path] modifies the state of the current head of the EVM node
     to replace its kernel with the kernel file [path]. *)

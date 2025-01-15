@@ -35,11 +35,13 @@ module Blueprints : sig
     conn -> Ethereum_types.quantity -> Blueprint_types.t option tzresult Lwt.t
 
   val find_with_events :
+    l2_chains:L2_chain_id.t list ->
     conn ->
     Ethereum_types.quantity ->
     Blueprint_types.with_events option tzresult Lwt.t
 
   val get_with_events :
+    l2_chains:L2_chain_id.t list ->
     conn ->
     Ethereum_types.quantity ->
     Blueprint_types.with_events tzresult Lwt.t
@@ -105,12 +107,14 @@ end
 
 module Delayed_transactions : sig
   val store :
+    l2_chain_id:L2_chain_id.t ->
     conn ->
     Ethereum_types.quantity ->
     Evm_events.Delayed_transaction.t ->
     unit tzresult Lwt.t
 
   val at_level :
+    l2_chain_id:L2_chain_id.t ->
     conn ->
     Ethereum_types.quantity ->
     Evm_events.Delayed_transaction.t list tzresult Lwt.t

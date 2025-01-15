@@ -66,17 +66,21 @@ type error +=
 (** [height_from_param (module Rollup_node_rpc) from to_] returns the
     block height for params [from] and [to_] as a tuple.
 *)
-let height_from_param (module Rollup_node_rpc : Services_backend_sig.S) from to_
-    =
+let height_from_param (module Rollup_node_rpc : Services_backend_sig.S)
+    ~l2_chain_id from to_ =
   let open Lwt_result_syntax in
   let open Block_parameter in
   match (from, to_) with
   | Number h1, Number h2 -> return (h1, h2)
   | Number h1, _ ->
-      let+ h2 = Rollup_node_rpc.Block_storage.current_block_number () in
+      let+ h2 =
+        Rollup_node_rpc.Block_storage.current_block_number ~l2_chain_id ()
+      in
       (h1, h2)
   | _, _ ->
-      let+ h = Rollup_node_rpc.Block_storage.current_block_number () in
+      let+ h =
+        Rollup_node_rpc.Block_storage.current_block_number ~l2_chain_id ()
+      in
       (h, h)
 
 let valid_range log_filter_config (Qty from) (Qty to_) =
@@ -90,7 +94,7 @@ let emit_and_return_none event arg =
   return_none
 
 (* Parses the [from_block] and [to_block] fields, as described before.  *)
-let validate_range log_filter_config
+let validate_range ~l2_chain_id log_filter_config
     (module Rollup_node_rpc : Services_backend_sig.S) (filter : Filter.t) =
   let open Lwt_result_syntax in
   match filter with
@@ -99,6 +103,7 @@ let validate_range log_filter_config
   | {block_hash = Some block_hash; _} ->
       let* block =
         Rollup_node_rpc.Block_storage.block_by_hash
+          ~l2_chain_id
           ~full_transaction_object:false
           block_hash
       in
@@ -107,7 +112,11 @@ let validate_range log_filter_config
       let from_block = Option.value ~default:Latest from_block in
       let to_block = Option.value ~default:Latest to_block in
       let* from_block, to_block =
-        height_from_param (module Rollup_node_rpc) from_block to_block
+        height_from_param
+          (module Rollup_node_rpc)
+          from_block
+          to_block
+          ~l2_chain_id
       in
       if valid_range log_filter_config from_block to_block then
         return (from_block, to_block)
@@ -149,13 +158,17 @@ let validate_bloom_filter (filter : Filter.t) =
 
 (* Parsing a filter into a simpler representation, this is the
    input validation step *)
-let validate_filter log_filter_config
+let validate_filter ~l2_chain_id log_filter_config
     (module Rollup_node_rpc : Services_backend_sig.S) :
     Filter.t -> valid_filter tzresult Lwt.t =
  fun filter ->
   let open Lwt_result_syntax in
   let* from_block, to_block =
-    validate_range log_filter_config (module Rollup_node_rpc) filter
+    validate_range
+      ~l2_chain_id
+      log_filter_config
+      (module Rollup_node_rpc)
+      filter
   in
   let* () = validate_topics filter in
   let bloom = make_bloom filter in
@@ -215,22 +228,26 @@ let filter_receipt (filter : bloom_filter) (receipt : Transaction_receipt.t) =
   else None
 
 (* Apply a filter on one transaction *)
-let filter_one_tx (module Rollup_node_rpc : Services_backend_sig.S) :
-    bloom_filter -> hash -> Filter.changes list option tzresult Lwt.t =
+let filter_one_tx ~l2_chain_id (module Rollup_node_rpc : Services_backend_sig.S)
+    : bloom_filter -> hash -> Filter.changes list option tzresult Lwt.t =
  fun filter tx_hash ->
   let open Lwt_result_syntax in
-  let* receipt = Rollup_node_rpc.Block_storage.transaction_receipt tx_hash in
+  let* receipt =
+    Rollup_node_rpc.Block_storage.transaction_receipt ~l2_chain_id tx_hash
+  in
   match receipt with
   | Some receipt -> return @@ filter_receipt filter receipt
   | None -> tzfail (Receipt_not_found tx_hash)
 
 (* Apply a filter on one block *)
-let filter_one_block (module Rollup_node_rpc : Services_backend_sig.S) :
+let filter_one_block ~l2_chain_id
+    (module Rollup_node_rpc : Services_backend_sig.S) :
     valid_filter -> Z.t -> Filter.changes list option tzresult Lwt.t =
  fun filter block_number ->
   let open Lwt_result_syntax in
   let* block =
     Rollup_node_rpc.Block_storage.nth_block
+      ~l2_chain_id
       ~full_transaction_object:false
       block_number
   in
@@ -248,7 +265,7 @@ let filter_one_block (module Rollup_node_rpc : Services_backend_sig.S) :
   if Ethbloom.contains_bloom (hex_to_bytes block.logsBloom) filter.bloom then
     let+ changes =
       List.filter_map_ep
-        (filter_one_tx (module Rollup_node_rpc) filter)
+        (filter_one_tx ~l2_chain_id (module Rollup_node_rpc) filter)
         indexed_transaction_hashes
     in
     Some (List.concat changes)
@@ -287,11 +304,15 @@ let split_in_chunks ~chunk_size ~base ~length =
    This design is meant to strike a balance between concurrent
    performace and not exceeding the bound in number of logs.
 *)
-let get_logs (log_filter_config : Configuration.log_filter_config)
+let get_logs ~l2_chain_id (log_filter_config : Configuration.log_filter_config)
     (module Rollup_node_rpc : Services_backend_sig.S) filter =
   let open Lwt_result_syntax in
   let* filter =
-    validate_filter log_filter_config (module Rollup_node_rpc) filter
+    validate_filter
+      ~l2_chain_id
+      log_filter_config
+      (module Rollup_node_rpc)
+      filter
   in
   let (Qty from) = filter.from_block in
   let (Qty to_) = filter.to_block in
@@ -308,7 +329,10 @@ let get_logs (log_filter_config : Configuration.log_filter_config)
               let* new_logs =
                 Lwt_result.map List.concat
                 @@ List.filter_map_ep
-                     (filter_one_block (module Rollup_node_rpc) filter)
+                     (filter_one_block
+                        ~l2_chain_id
+                        (module Rollup_node_rpc)
+                        filter)
                      chunk
               in
               let n_new_logs = List.length new_logs in

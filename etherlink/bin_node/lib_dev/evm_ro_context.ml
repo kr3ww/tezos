@@ -146,13 +146,15 @@ let find_irmin_hash_from_number ctxt number =
         Ethereum_types.pp_quantity
         number
 
-let find_irmin_hash_from_block_hash ctxt hash =
+let find_irmin_hash_from_block_hash ~l2_chain_id ctxt hash =
   let open Lwt_result_syntax in
   (* we use the latest state to read the contents of the block *)
   let* latest_hash = find_latest_hash ctxt in
   let* evm_tree = get_evm_state ctxt latest_hash in
   let*! res =
-    Evm_state.inspect evm_tree Durable_storage_path.Block.(by_hash hash)
+    Evm_state.inspect
+      evm_tree
+      Durable_storage_path.Block.(by_hash ~l2_chain_id hash)
   in
   match res with
   | Some block_bytes ->
@@ -160,7 +162,8 @@ let find_irmin_hash_from_block_hash ctxt hash =
       find_irmin_hash_from_number ctxt block.number
   | None -> failwith "Unknown block %a" Ethereum_types.pp_block_hash hash
 
-let find_irmin_hash ctxt (block : Ethereum_types.Block_parameter.extended) =
+let find_irmin_hash ~l2_chain_id ctxt
+    (block : Ethereum_types.Block_parameter.extended) =
   let open Lwt_result_syntax in
   match block with
   | Block_parameter (Latest | Pending) when ctxt.finalized_view ->
@@ -193,7 +196,7 @@ let find_irmin_hash ctxt (block : Ethereum_types.Block_parameter.extended) =
         match context_hash_opt with
         | Some context_hash -> return context_hash
         | None -> failwith "Unknown block %a" Ethereum_types.pp_block_hash hash
-      else find_irmin_hash_from_block_hash ctxt hash
+      else find_irmin_hash_from_block_hash ~l2_chain_id ctxt hash
 
 module MakeBackend (Ctxt : sig
   val ctxt : t
@@ -207,9 +210,12 @@ struct
     type state = Evm_state.t
 
     let get_state
-        ?(block = Ethereum_types.Block_parameter.Block_parameter Latest) () =
+        ?(block =
+          ( L2_chain_id.from_int 1 (* FIXME *),
+            Ethereum_types.Block_parameter.Block_parameter Latest )) () =
       let open Lwt_result_syntax in
-      let* hash = find_irmin_hash Ctxt.ctxt block in
+      let l2_chain_id, block = block in
+      let* hash = find_irmin_hash ~l2_chain_id Ctxt.ctxt block in
       get_evm_state Ctxt.ctxt hash
 
     let read = read
@@ -298,7 +304,7 @@ struct
       let*! state = Evm_state.modify ~key ~value state in
       return state
 
-    let simulate_and_read ?state_override simulate_state ~input =
+    let simulate_and_read ~l2_chain_id ?state_override simulate_state ~input =
       let open Lwt_result_syntax in
       let config =
         Config.config
@@ -309,7 +315,10 @@ struct
           ()
       in
       let* simulate_state =
-        State_override.update_accounts state_override simulate_state
+        State_override.update_accounts
+          ~l2_chain_id
+          state_override
+          simulate_state
       in
       let* raw_insights =
         Evm_state.execute_and_inspect
@@ -330,7 +339,7 @@ struct
     Tezos_crypto.Hashed.Smart_rollup_address.to_string
       Ctxt.ctxt.smart_rollup_address
 
-  let block_param_to_block_number
+  let block_param_to_block_number ~l2_chain_id
       (block_param : Ethereum_types.Block_parameter.extended) =
     let open Lwt_result_syntax in
     match block_param with
@@ -362,10 +371,12 @@ struct
         | Some (finalized, _) -> return finalized
         | None -> failwith "The EVM node is not aware of any finalized block")
     | Block_hash {hash; _} -> (
-        let* irmin_hash = find_irmin_hash Ctxt.ctxt block_param in
+        let* irmin_hash = find_irmin_hash ~l2_chain_id Ctxt.ctxt block_param in
         let* evm_state = get_evm_state Ctxt.ctxt irmin_hash in
         let*! bytes =
-          Evm_state.inspect evm_state Durable_storage_path.(Block.by_hash hash)
+          Evm_state.inspect
+            evm_state
+            Durable_storage_path.(Block.by_hash ~l2_chain_id hash)
         in
         match bytes with
         | Some bytes ->
@@ -393,7 +404,7 @@ let pvm_config ctxt =
     ~destination:ctxt.smart_rollup_address
     ()
 
-let replay ctxt ?(log_file = "replay") ?profile
+let replay ~l2_chains ctxt ?(log_file = "replay") ?profile
     ?(alter_evm_state = Lwt_result_syntax.return) (Ethereum_types.Qty number) =
   let open Lwt_result_syntax in
   let* hash = find_irmin_hash_from_number ctxt (Qty (Z.pred number)) in
@@ -401,7 +412,7 @@ let replay ctxt ?(log_file = "replay") ?profile
   let* evm_state = alter_evm_state evm_state in
   let* blueprint =
     Evm_store.use ctxt.store @@ fun conn ->
-    Evm_store.Blueprints.get_with_events conn (Qty number)
+    Evm_store.Blueprints.get_with_events ~l2_chains conn (Qty number)
   in
   Evm_state.apply_blueprint
     ~log_file
@@ -419,7 +430,8 @@ let ro_backend ?evm_node_endpoint ctxt config : (module Services_backend_sig.S)
 
     let replay = replay ctxt
 
-    let execute ?(alter_evm_state = Lwt_result_syntax.return) input block =
+    let execute ~l2_chain_id ?(alter_evm_state = Lwt_result_syntax.return) input
+        block =
       let open Lwt_result_syntax in
       let native_execution =
         match ctxt.native_execution_policy with
@@ -429,7 +441,7 @@ let ro_backend ?evm_node_endpoint ctxt config : (module Services_backend_sig.S)
       let message =
         List.map (fun s -> `Input s) Simulation.Encodings.(input.messages)
       in
-      let* hash = find_irmin_hash ctxt block in
+      let* hash = find_irmin_hash ~l2_chain_id ctxt block in
       let* evm_state = get_evm_state ctxt hash in
       let* evm_state = alter_evm_state evm_state in
       Evm_state.execute
@@ -457,7 +469,7 @@ let ro_backend ?evm_node_endpoint ctxt config : (module Services_backend_sig.S)
         (* Current block number is kept in durable storage. *)
         let current_block_number = Block_storage.current_block_number
 
-        let nth_block ~full_transaction_object level =
+        let nth_block ~l2_chain_id:_ ~full_transaction_object level =
           let open Lwt_result_syntax in
           Evm_store.use ctxt.store @@ fun conn ->
           let* block_opt =
@@ -470,7 +482,7 @@ let ro_backend ?evm_node_endpoint ctxt config : (module Services_backend_sig.S)
           | None -> failwith "Block %a not found" Z.pp_print level
           | Some block -> return block
 
-        let block_by_hash ~full_transaction_object hash =
+        let block_by_hash ~l2_chain_id:_ ~full_transaction_object hash =
           let open Lwt_result_syntax in
           Evm_store.use ctxt.store @@ fun conn ->
           let* block_opt =
@@ -481,7 +493,7 @@ let ro_backend ?evm_node_endpoint ctxt config : (module Services_backend_sig.S)
               failwith "Block %a not found" Ethereum_types.pp_block_hash hash
           | Some block -> return block
 
-        let block_receipts level =
+        let block_receipts ~l2_chain_id:_ level =
           let open Lwt_result_syntax in
           Evm_store.use ctxt.store @@ fun conn ->
           let* found = Evm_store.Blocks.find_hash_of_number conn (Qty level) in
@@ -490,16 +502,16 @@ let ro_backend ?evm_node_endpoint ctxt config : (module Services_backend_sig.S)
           | Some _hash ->
               Evm_store.Transactions.receipts_of_block_number conn (Qty level)
 
-        let transaction_receipt hash =
+        let transaction_receipt ~l2_chain_id:_ hash =
           Evm_store.use ctxt.store @@ fun conn ->
           Evm_store.Transactions.find_receipt conn hash
 
-        let transaction_object hash =
+        let transaction_object ~l2_chain_id:_ hash =
           Evm_store.use ctxt.store @@ fun conn ->
           Evm_store.Transactions.find_object conn hash
       end
 
-      let block_param_to_block_number
+      let block_param_to_block_number ~l2_chain_id
           (block_param : Ethereum_types.Block_parameter.extended) =
         let open Lwt_result_syntax in
         match block_param with
@@ -510,7 +522,7 @@ let ro_backend ?evm_node_endpoint ctxt config : (module Services_backend_sig.S)
             | Some number -> return number
             | None ->
                 failwith "Missing block %a" Ethereum_types.pp_block_hash hash)
-        | param -> block_param_to_block_number param
+        | param -> block_param_to_block_number ~l2_chain_id param
 
       include Tracer_sig.Make (Executor) (Block_storage) (Tracer)
     end)
@@ -545,7 +557,7 @@ let preload_known_kernels ctxt =
     (preload_kernel_from_level ctxt)
     (earliest_level @ activation_levels)
 
-let evm_services_methods ctxt time_between_blocks =
+let evm_services_methods ~l2_chains ctxt time_between_blocks =
   Rpc_server.
     {
       next_blueprint_number =
@@ -558,7 +570,7 @@ let evm_services_methods ctxt time_between_blocks =
       find_blueprint =
         (fun level ->
           Evm_store.use ctxt.store (fun conn ->
-              Evm_store.Blueprints.find_with_events conn level));
+              Evm_store.Blueprints.find_with_events ~l2_chains conn level));
       smart_rollup_address = ctxt.smart_rollup_address;
       time_between_blocks;
     }

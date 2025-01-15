@@ -144,9 +144,9 @@ let main ?network ?kernel_path ~data_dir ~(config : Configuration.t) ~no_sync
     else Tx_pool.Relay
   in
 
-  let* tx_pool_size_info =
+  let* () =
     config.l2_chains
-    |> List.map_ep (fun (l2_chain_config : Configuration.l2_chain) ->
+    |> List.iter_ep (fun (l2_chain_config : Configuration.l2_chain) ->
            let id = l2_chain_config.id in
            let* () =
              Tx_pool.start
@@ -165,9 +165,12 @@ let main ?network ?kernel_path ~data_dir ~(config : Configuration.t) ~no_sync
                  max_number_of_chunks = None;
                }
            in
-           return (fun () -> Tx_pool.size_info id))
+           Metrics.init
+             ~mode:"observer"
+             ~tx_pool_size_info:(fun () -> Tx_pool.size_info id)
+             ~smart_rollup_address ;
+           return_unit)
   in
-  Metrics.init ~mode:"observer" ~tx_pool_size_info ~smart_rollup_address ;
 
   let* () =
     config.l2_chains
@@ -176,7 +179,12 @@ let main ?network ?kernel_path ~data_dir ~(config : Configuration.t) ~no_sync
              Rpc_server.start_public_server
                ~evm_services:
                  Evm_ro_context.(
-                   evm_services_methods ro_ctxt time_between_blocks)
+                   evm_services_methods
+                     ~l2_chains:
+                       (config.l2_chains
+                       |> List.map (fun l2_chain -> l2_chain.Configuration.id))
+                     ro_ctxt
+                     time_between_blocks)
                config
                l2_chain_config
                (observer_backend, smart_rollup_address)

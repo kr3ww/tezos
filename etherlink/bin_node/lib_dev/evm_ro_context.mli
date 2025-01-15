@@ -51,6 +51,7 @@ val ro_backend :
   (module Services_backend_sig.S)
 
 val replay :
+  l2_chains:L2_chain_id.t list ->
   t ->
   ?log_file:string ->
   ?profile:bool ->
@@ -60,6 +61,9 @@ val replay :
   (Evm_state.apply_result, tztrace) result Lwt.t
 
 val evm_services_methods :
-  t -> Configuration.time_between_blocks -> Rpc_server.evm_services_methods
+  l2_chains:L2_chain_id.t list ->
+  t ->
+  Configuration.time_between_blocks ->
+  Rpc_server.evm_services_methods
 
 val blueprints_range : t -> Blueprints_publisher.blueprints_range

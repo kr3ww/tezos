@@ -184,10 +184,10 @@ let kernel_version evm_state =
   let+ version = inspect evm_state Durable_storage_path.kernel_version in
   match version with Some v -> Bytes.unsafe_to_string v | None -> "(unknown)"
 
-let current_block_height evm_state =
+let current_block_height ~l2_chain_id evm_state =
   let open Lwt_syntax in
   let* current_block_number =
-    inspect evm_state Durable_storage_path.Block.current_number
+    inspect evm_state (Durable_storage_path.Block.current_number ~l2_chain_id)
   in
   match current_block_number with
   | None ->
@@ -200,10 +200,10 @@ let current_block_height evm_state =
       let (Qty current_block_number) = decode_number_le current_block_number in
       return (Qty current_block_number)
 
-let current_block_hash evm_state =
+let current_block_hash ~l2_chain_id evm_state =
   let open Lwt_result_syntax in
   let*! current_hash =
-    inspect evm_state Durable_storage_path.Block.current_hash
+    inspect evm_state (Durable_storage_path.Block.current_hash ~l2_chain_id)
   in
   match current_hash with
   | Some h -> return (decode_block_hash h)
@@ -289,7 +289,11 @@ let apply_blueprint ?wasm_pvm_fallback ?log_file ?profile ~data_dir ~config
       (function `External payload -> `Input ("\001" ^ payload))
       blueprint
   in
-  let*! (Qty before_height) = current_block_height evm_state in
+  let l2_chain_id =
+    (* FIXME *)
+    L2_chain_id.from_int 1
+  in
+  let*! (Qty before_height) = current_block_height ~l2_chain_id evm_state in
   let* evm_state =
     execute
       ~native_execution:(native_execution_policy = Configuration.Always)
@@ -302,10 +306,12 @@ let apply_blueprint ?wasm_pvm_fallback ?log_file ?profile ~data_dir ~config
       evm_state
       exec_inputs
   in
-  let* block_hash = current_block_hash evm_state in
+  let* block_hash = current_block_hash ~l2_chain_id evm_state in
   let* block =
     let*! bytes =
-      inspect evm_state (Durable_storage_path.Block.by_hash block_hash)
+      inspect
+        evm_state
+        (Durable_storage_path.Block.by_hash ~l2_chain_id block_hash)
     in
     return (Option.map Ethereum_types.block_from_rlp bytes)
   in
@@ -322,7 +328,7 @@ let delete ~kind evm_state path =
   let* durable = Tezos_scoru_wasm.Durable.delete ~kind pvm_state.durable key in
   Wasm_debugger.encode {pvm_state with durable} evm_state
 
-let clear_delayed_inbox evm_state =
+let clear_delayed_inbox ~l2_chains:_ evm_state =
   delete ~kind:Directory evm_state Durable_storage_path.delayed_inbox
 
 let wasm_pvm_version state = Wasm_debugger.get_wasm_version state
@@ -343,12 +349,12 @@ let preload_kernel evm_state =
   let* version = kernel_version evm_state in
   Events.preload_kernel version
 
-let get_delayed_inbox_item evm_state hash =
+let get_delayed_inbox_item ~l2_chain_id evm_state hash =
   let open Lwt_result_syntax in
   let*! bytes =
     inspect
       evm_state
-      (Durable_storage_path.Delayed_transaction.transaction hash)
+      (Durable_storage_path.Delayed_transaction.transaction ~l2_chain_id hash)
   in
   let*? bytes =
     Option.to_result ~none:[error_of_fmt "missing delayed inbox item"] bytes
@@ -367,7 +373,7 @@ let get_delayed_inbox_item evm_state hash =
       return res
   | _ -> failwith "invalid delayed inbox item"
 
-let clear_block_storage block evm_state =
+let clear_block_storage ~l2_chain_id block evm_state =
   let open Lwt_syntax in
   (* We have 2 path to clear related to block storage:
      1. The predecessor block.
@@ -381,7 +387,9 @@ let clear_block_storage block evm_state =
   (* Handles case (1.). *)
   let* evm_state =
     if number > Z.zero then
-      let pred_block_path = Durable_storage_path.Block.by_hash block.parent in
+      let pred_block_path =
+        Durable_storage_path.Block.by_hash ~l2_chain_id block.parent
+      in
       delete ~kind:Value evm_state pred_block_path
     else return evm_state
   in
@@ -395,6 +403,7 @@ let clear_block_storage block evm_state =
     if number >= to_keep then
       let index_path =
         Durable_storage_path.Indexes.block_by_number
+          ~l2_chain_id
           (Nth (Z.sub number to_keep))
       in
       delete ~kind:Value evm_state index_path
@@ -406,12 +415,12 @@ let clear_block_storage block evm_state =
     delete
       ~kind:Directory
       evm_state
-      Durable_storage_path.Transaction_receipt.receipts
+      (Durable_storage_path.Transaction_receipt.receipts ~l2_chain_id)
   in
   let* evm_state =
     delete
       ~kind:Directory
       evm_state
-      Durable_storage_path.Transaction_object.objects
+      (Durable_storage_path.Transaction_object.objects ~l2_chain_id)
   in
   return evm_state

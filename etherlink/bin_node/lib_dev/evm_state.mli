@@ -68,12 +68,14 @@ val execute_and_inspect :
   t ->
   bytes option list tzresult Lwt.t
 
-(** [current_block_height evm_state] returns the height of the latest block
-    produced by the kernel. *)
-val current_block_height : t -> Ethereum_types.quantity Lwt.t
+(** [current_block_height ~l2_chain_id evm_state] returns the height of the latest block
+    produced by the kernel in chain [l2_chain_id]. *)
+val current_block_height :
+  l2_chain_id:L2_chain_id.t -> t -> Ethereum_types.quantity Lwt.t
 
 (** Same as {!current_block_height} for the block hash. *)
-val current_block_hash : t -> Ethereum_types.block_hash tzresult Lwt.t
+val current_block_hash :
+  l2_chain_id:L2_chain_id.t -> t -> Ethereum_types.block_hash tzresult Lwt.t
 
 type apply_result =
   | Apply_success of {evm_state : t; block : Ethereum_types.block}
@@ -104,7 +106,7 @@ val flag_local_exec : t -> t Lwt.t
 
 (** [clear_delayed_inbox evm_state] removes the delayed inbox from the current
     EVM state. *)
-val clear_delayed_inbox : t -> t Lwt.t
+val clear_delayed_inbox : l2_chains:L2_chain_id.t list -> t -> t Lwt.t
 
 val wasm_pvm_version : t -> Tezos_scoru_wasm.Wasm_pvm_state.version Lwt.t
 
@@ -122,12 +124,16 @@ val preload_kernel : t -> unit Lwt.t
     the hash [hash]. It fails if the hash does not exist or if the value
     cannot be decoded. *)
 val get_delayed_inbox_item :
-  t -> Ethereum_types.hash -> Evm_events.Delayed_transaction.t tzresult Lwt.t
+  l2_chain_id:L2_chain_id.t ->
+  t ->
+  Ethereum_types.hash ->
+  Evm_events.Delayed_transaction.t tzresult Lwt.t
 
-(**[clear_block_storage block state] removes the parent of [block], and all
+(**[clear_block_storage ~l2_chain_id block state] removes the parent of [block], and all
    durable storage information stored for [block], if this function is called
    they need to be store elsewhere, mainly it consists in transactions. *)
-val clear_block_storage : Ethereum_types.block -> t -> t Lwt.t
+val clear_block_storage :
+  l2_chain_id:L2_chain_id.t -> Ethereum_types.block -> t -> t Lwt.t
 
 (** [storage_version tree] returns the current storage version set by the
     kernel. This storage version is used by the EVM node to determine whether a

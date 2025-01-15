@@ -233,6 +233,7 @@ type parameters = {
 module Types = struct
   type state = {
     backend : (module Services_backend_sig.S);
+    l2_chain_id : L2_chain_id.t;
     smart_rollup_address : string;
     mutable pool : Pool.t;
     mutable popped_txs : Pool.transaction list;
@@ -529,12 +530,14 @@ let pop_transactions state ~maximum_cumulative_size =
         (fun address ->
           let* nonce =
             Backend.nonce
+              ~l2_chain_id:state.l2_chain_id
               address
               Ethereum_types.Block_parameter.(Block_parameter Latest)
           in
           let (Qty nonce) = Option.value ~default:(Qty Z.zero) nonce in
           let* (Qty balance) =
             Backend.balance
+              ~l2_chain_id:state.l2_chain_id
               address
               Ethereum_types.Block_parameter.(Block_parameter Latest)
           in
@@ -544,7 +547,9 @@ let pop_transactions state ~maximum_cumulative_size =
     let addr_with_nonces = List.filter_ok addr_with_nonces in
     (* Remove transactions with too low nonce, timed-out and the ones that
        can not be prepayed anymore. *)
-    let* (Qty base_fee_per_gas) = Backend.base_fee_per_gas () in
+    let* (Qty base_fee_per_gas) =
+      Backend.base_fee_per_gas ~l2_chain_id:state.l2_chain_id ()
+    in
     let current_timestamp = Misc.now () in
     let pool =
       List.fold_left
@@ -756,7 +761,7 @@ module Handlers = struct
 
   type launch_error = error trace
 
-  let on_launch _w _id
+  let on_launch _w l2_chain_id
       ({
          backend;
          smart_rollup_address;
@@ -771,6 +776,7 @@ module Handlers = struct
       Types.
         {
           backend;
+          l2_chain_id;
           smart_rollup_address;
           pool = Pool.empty;
           popped_txs = [];
@@ -872,7 +878,10 @@ let nonce ~id pkey =
   let*? w = Lazy.force (worker id) in
   let Types.{backend = (module Backend); pool; _} = Worker.state w in
   let+ current_nonce =
-    Backend.nonce pkey Ethereum_types.Block_parameter.(Block_parameter Latest)
+    Backend.nonce
+      ~l2_chain_id:id
+      pkey
+      Ethereum_types.Block_parameter.(Block_parameter Latest)
   in
   let current_nonce =
     Option.value ~default:Ethereum_types.Qty.zero current_nonce
@@ -947,9 +956,9 @@ let size_info id =
   Worker.Queue.push_request_and_wait worker Request.Size_info
   |> handle_request_error
 
-let get_tx_pool_content id =
+let get_tx_pool_content l2_chain_id =
   let open Lwt_result_syntax in
-  let*? w = Lazy.force (worker id) in
+  let*? w = Lazy.force (worker l2_chain_id) in
   let Types.{backend = (module Backend); pool; _} = Worker.state w in
   let addresses = Pool.addresses pool in
   let*! addr_with_balance_nonces =
@@ -957,12 +966,14 @@ let get_tx_pool_content id =
       (fun address ->
         let* nonce =
           Backend.nonce
+            ~l2_chain_id
             address
             Ethereum_types.Block_parameter.(Block_parameter Latest)
         in
         let (Qty nonce) = Option.value ~default:(Qty Z.zero) nonce in
         let* (Qty balance) =
           Backend.balance
+            ~l2_chain_id
             address
             Ethereum_types.Block_parameter.(Block_parameter Latest)
         in

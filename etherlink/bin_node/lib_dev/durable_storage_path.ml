@@ -23,9 +23,9 @@ module EVM = struct
 end
 
 module World_state = struct
-  let root = "/world_state"
+  let root ~l2_chain_id:_ = "/world_state"
 
-  let make s = EVM.make (root ^ s)
+  let make ~l2_chain_id s = EVM.make (root ~l2_chain_id ^ s)
 end
 
 let chain_id = EVM.make "/chain_id"
@@ -53,7 +53,7 @@ let sequencer_key = EVM.make "/sequencer"
 let maximum_gas_per_transaction = EVM.make "/maximum_gas_per_transaction"
 
 module Accounts = struct
-  let accounts_path = World_state.make "/eth_accounts"
+  let accounts_path ~l2_chain_id = World_state.make ~l2_chain_id "/eth_accounts"
 
   let balance_path = "/balance"
 
@@ -65,17 +65,19 @@ module Accounts = struct
 
   let storage_path = "/storage"
 
-  let account (Address (Hex s)) = accounts_path ^ "/" ^ s
+  let account ~l2_chain_id (Address (Hex s)) =
+    accounts_path ~l2_chain_id ^ "/" ^ s
 
-  let balance address = account address ^ balance_path
+  let balance ~l2_chain_id address = account address ~l2_chain_id ^ balance_path
 
-  let nonce address = account address ^ nonce_path
+  let nonce ~l2_chain_id address = account address ~l2_chain_id ^ nonce_path
 
-  let code address = account address ^ code_path
+  let code ~l2_chain_id address = account address ~l2_chain_id ^ code_path
 
-  let code_hash address = account address ^ code_hash
+  let code_hash ~l2_chain_id address = account address ~l2_chain_id ^ code_hash
 
-  let storage address index = account address ^ storage_path ^ "/" ^ index
+  let storage ~l2_chain_id address index =
+    account address ~l2_chain_id ^ storage_path ^ "/" ^ index
 
   type error += Invalid_address of string | Invalid_key of string
 
@@ -101,38 +103,41 @@ module Accounts = struct
       (function Invalid_key path -> Some path | _ -> None)
       (fun path -> Invalid_key path)
 
-  let account_e (Address (Hex s)) =
+  let account_e ~l2_chain_id (Address (Hex s)) =
     let open Result_syntax in
-    if String.length s = 40 then return (accounts_path ^ "/" ^ s)
+    if String.length s = 40 then return (accounts_path ~l2_chain_id ^ "/" ^ s)
     else tzfail (Invalid_address s)
 
-  let concat_e address path =
+  let concat_e ~l2_chain_id address path =
     let open Result_syntax in
-    let* address_path = account_e address in
+    let* address_path = account_e ~l2_chain_id address in
     return (address_path ^ path)
 
-  let balance_e address = concat_e address balance_path
+  let balance_e ~l2_chain_id address =
+    concat_e ~l2_chain_id address balance_path
 
-  let nonce_e address = concat_e address nonce_path
+  let nonce_e ~l2_chain_id address = concat_e ~l2_chain_id address nonce_path
 
-  let code_e address = concat_e address code_path
+  let code_e ~l2_chain_id address = concat_e ~l2_chain_id address code_path
 
-  let storage_e address index =
+  let storage_e ~l2_chain_id address index =
     if String.length index = 64 then
-      concat_e address (storage_path ^ "/" ^ index)
+      concat_e ~l2_chain_id address (storage_path ^ "/" ^ index)
     else Result_syntax.tzfail (Invalid_key index)
 
-  let storage_dir_e address = concat_e address storage_path
+  let storage_dir_e ~l2_chain_id address =
+    concat_e ~l2_chain_id address storage_path
 end
 
 module Code = struct
-  let codes = World_state.make "/eth_codes"
+  let codes ~l2_chain_id = World_state.make ~l2_chain_id "/eth_codes"
 
-  let code_storage (Hash (Hex hash)) = codes ^ "/" ^ hash
+  let code_storage ~l2_chain_id (Hash (Hex hash)) =
+    codes ~l2_chain_id ^ "/" ^ hash
 
   let code = "/code"
 
-  let code code_hash = code_storage code_hash ^ code
+  let code ~l2_chain_id code_hash = code_storage ~l2_chain_id code_hash ^ code
 end
 
 module Blueprint = struct
@@ -146,43 +151,50 @@ module Block = struct
 
   let number = "/number"
 
-  let by_hash (Block_hash (Hex hash)) = blocks ^ "/" ^ hash
+  let by_hash ~l2_chain_id (Block_hash (Hex hash)) =
+    blocks ~l2_chain_id ^ "/" ^ hash
 
-  let current_number = blocks ^ "/current" ^ number
+  let current_number ~l2_chain_id = blocks ~l2_chain_id ^ "/current" ^ number
 
-  let current_hash = blocks ^ "/current/hash"
+  let current_hash ~l2_chain_id = blocks ~l2_chain_id ^ "/current/hash"
 end
 
 module Indexes = struct
-  let indexes = World_state.make "/indexes"
+  let indexes ~l2_chain_id = World_state.make ~l2_chain_id "/indexes"
 
   let blocks = "/blocks"
 
-  let blocks = indexes ^ blocks
+  let blocks ~l2_chain_id = indexes ~l2_chain_id ^ blocks
 
   let number_to_string = function
     | Block.Current -> "current"
     | Nth i -> Z.to_string i
 
-  let block_by_number number = blocks ^ "/" ^ number_to_string number
+  let block_by_number ~l2_chain_id number =
+    blocks ~l2_chain_id ^ "/" ^ number_to_string number
 end
 
 module Transaction_receipt = struct
-  let receipts = World_state.make "/transactions_receipts"
+  let receipts ~l2_chain_id =
+    World_state.make ~l2_chain_id "/transactions_receipts"
 
-  let receipt (Hash (Hex tx_hash)) = receipts ^ "/" ^ tx_hash
+  let receipt ~l2_chain_id (Hash (Hex tx_hash)) =
+    receipts ~l2_chain_id ^ "/" ^ tx_hash
 end
 
 module Transaction_object = struct
-  let objects = World_state.make "/transactions_objects"
+  let objects ~l2_chain_id =
+    World_state.make ~l2_chain_id "/transactions_objects"
 
-  let object_ (Hash (Hex tx_hash)) = objects ^ "/" ^ tx_hash
+  let object_ ~l2_chain_id (Hash (Hex tx_hash)) =
+    objects ~l2_chain_id ^ "/" ^ tx_hash
 end
 
 module Delayed_transaction = struct
-  let hashes = EVM.make "/delayed-inbox"
+  let hashes ~l2_chain_id:_ = EVM.make "/delayed-inbox"
 
-  let transaction (Hash (Hex tx_hash)) = hashes ^ "/" ^ tx_hash ^ "/data"
+  let transaction ~l2_chain_id (Hash (Hex tx_hash)) =
+    hashes ~l2_chain_id ^ "/" ^ tx_hash ^ "/data"
 end
 
 module Evm_events = struct

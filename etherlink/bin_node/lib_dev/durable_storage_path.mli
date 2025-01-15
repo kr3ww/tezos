@@ -18,9 +18,9 @@ val evm_node_flag : path
 
 val chain_id : path
 
-val minimum_base_fee_per_gas : path
+val minimum_base_fee_per_gas : l2_chain_id:L2_chain_id.t -> path
 
-val da_fee_per_byte : path
+val da_fee_per_byte : l2_chain_id:L2_chain_id.t -> path
 
 val kernel_version : path
 
@@ -43,40 +43,40 @@ val maximum_gas_per_transaction : path
 (** Paths related to accounts. *)
 module Accounts : sig
   (** Path to the account's balance. *)
-  val balance : address -> path
+  val balance : l2_chain_id:L2_chain_id.t -> address -> path
 
   (** Path to the account's nonce. *)
-  val nonce : address -> path
+  val nonce : l2_chain_id:L2_chain_id.t -> address -> path
 
   (** Path to the account's code. *)
-  val code : address -> path
+  val code : l2_chain_id:L2_chain_id.t -> address -> path
 
   (** Path to the account's code hash. *)
-  val code_hash : address -> path
+  val code_hash : l2_chain_id:L2_chain_id.t -> address -> path
 
   (** Path to the account's storage at a given index. *)
-  val storage : address -> path -> path
+  val storage : l2_chain_id:L2_chain_id.t -> address -> path -> path
 
   type error += Invalid_address of string | Invalid_key of string
 
   (** Path to the account's balance. Error if address is invalid. *)
-  val balance_e : address -> path tzresult
+  val balance_e : l2_chain_id:L2_chain_id.t -> address -> path tzresult
 
   (** Path to the account's nonce. Error if address is invalid. *)
-  val nonce_e : address -> path tzresult
+  val nonce_e : l2_chain_id:L2_chain_id.t -> address -> path tzresult
 
   (** Path to the account's code. Error if address is invalid. *)
-  val code_e : address -> path tzresult
+  val code_e : l2_chain_id:L2_chain_id.t -> address -> path tzresult
 
   (** Path to the account's storage at a given index. Error if address or
       storage key is invalid. *)
-  val storage_e : address -> path -> path tzresult
+  val storage_e : l2_chain_id:L2_chain_id.t -> address -> path -> path tzresult
 
-  val storage_dir_e : address -> path tzresult
+  val storage_dir_e : l2_chain_id:L2_chain_id.t -> address -> path tzresult
 end
 
 module Code : sig
-  val code : hash -> path
+  val code : l2_chain_id:L2_chain_id.t -> hash -> path
 end
 
 module Blueprint : sig
@@ -89,40 +89,40 @@ module Block : sig
   type number = Current | Nth of Z.t
 
   (** Path to the given block. *)
-  val by_hash : block_hash -> path
+  val by_hash : l2_chain_id:L2_chain_id.t -> block_hash -> path
 
   (** Path to the current block number. *)
-  val current_number : path
+  val current_number : l2_chain_id:L2_chain_id.t -> path
 
   (** Path to the current block hash. *)
-  val current_hash : path
+  val current_hash : l2_chain_id:L2_chain_id.t -> path
 end
 
 module Indexes : sig
   (** Make the path to the indexed block hash. *)
-  val block_by_number : Block.number -> path
+  val block_by_number : l2_chain_id:L2_chain_id.t -> Block.number -> path
 end
 
 module Transaction_receipt : sig
-  val receipts : path
+  val receipts : l2_chain_id:L2_chain_id.t -> path
 
   (** Path to the given transaction receipt. *)
-  val receipt : hash -> path
+  val receipt : l2_chain_id:L2_chain_id.t -> hash -> path
 end
 
 module Transaction_object : sig
-  val objects : path
+  val objects : l2_chain_id:L2_chain_id.t -> path
 
   (** Path to the given transaction object. *)
-  val object_ : hash -> path
+  val object_ : l2_chain_id:L2_chain_id.t -> hash -> path
 end
 
 module Delayed_transaction : sig
   (** Path to the list of hashes of the delayed inbox. *)
-  val hashes : path
+  val hashes : l2_chain_id:L2_chain_id.t -> path
 
   (** Path to the delayed transaction. *)
-  val transaction : hash -> path
+  val transaction : l2_chain_id:L2_chain_id.t -> hash -> path
 end
 
 module Evm_events : sig

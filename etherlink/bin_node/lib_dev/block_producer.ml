@@ -120,7 +120,11 @@ let take_delayed_transactions maximum_number_of_chunks =
   let maximum_delayed_transactions =
     maximum_cumulative_size / maximum_delayed_transaction_size
   in
-  let* delayed_transactions = Evm_context.delayed_inbox_hashes () in
+  let l2_chain_id =
+    (* FIXME *)
+    L2_chain_id.from_int 1
+  in
+  let* delayed_transactions = Evm_context.delayed_inbox_hashes ~l2_chain_id in
   let delayed_transactions =
     List.take_n maximum_delayed_transactions delayed_transactions
   in
@@ -162,11 +166,18 @@ let produce_block_with_transactions ~sequencer_key ~cctxt ~timestamp
       ~smart_rollup_address
       ~chunks:blueprint_chunks
   in
+  let l2_chain_id =
+    (* FIXME *)
+    L2_chain_id.from_int 1
+  in
   (* Resolve the content of delayed transactions. *)
   let* delayed_transactions =
     List.map_es
       (fun delayed_hash ->
-        Evm_state.get_delayed_inbox_item head_info.evm_state delayed_hash)
+        Evm_state.get_delayed_inbox_item
+          ~l2_chain_id
+          head_info.evm_state
+          delayed_hash)
       delayed_hashes
   in
   let* () =
@@ -244,8 +255,8 @@ let head_info_and_delayed_transactions ~with_delayed_transactions
   let*! head_info = Evm_context.head_info () in
   return (head_info, delayed_hashes, remaining_cumulative_size)
 
-let produce_block ~cctxt ~smart_rollup_address ~sequencer_key ~force ~timestamp
-    ~maximum_number_of_chunks ~with_delayed_transactions ~l2_chains =
+let produce_block ~l2_chains ~cctxt ~smart_rollup_address ~sequencer_key ~force
+    ~timestamp ~maximum_number_of_chunks ~with_delayed_transactions =
   let open Lwt_result_syntax in
   let* is_locked = Tx_pool.is_locked () in
   if is_locked then
@@ -277,6 +288,7 @@ let produce_block ~cctxt ~smart_rollup_address ~sequencer_key ~force ~timestamp
       return 0
     else
       produce_block_if_needed
+        ~l2_chains
         ~cctxt
         ~sequencer_key
         ~timestamp
@@ -284,7 +296,6 @@ let produce_block ~cctxt ~smart_rollup_address ~sequencer_key ~force ~timestamp
         ~force
         ~delayed_hashes
         ~remaining_cumulative_size
-        ~l2_chains
         head_info
 
 module Handlers = struct
@@ -300,15 +311,16 @@ module Handlers = struct
     | Request.Produce_block (with_delayed_transactions, timestamp, force) ->
         protect @@ fun () ->
         let {
+          l2_chains;
           cctxt;
           smart_rollup_address;
           sequencer_key;
           maximum_number_of_chunks;
-          l2_chains;
         } =
           state
         in
         produce_block
+          ~l2_chains
           ~cctxt
           ~smart_rollup_address
           ~sequencer_key
@@ -316,7 +328,6 @@ module Handlers = struct
           ~timestamp
           ~maximum_number_of_chunks
           ~with_delayed_transactions
-          ~l2_chains
 
   type launch_error = error trace
 

@@ -49,9 +49,11 @@ end) : Services_backend_sig.Backend = struct
       let open Lwt_result_syntax in
       let block = if Base.ignore_block_param then None else block in
       match block with
-      | Some Ethereum_types.Block_parameter.(Block_parameter Finalized) ->
+      | Some
+          ( _l2_chain_id,
+            Ethereum_types.Block_parameter.(Block_parameter Finalized) ) ->
           return Block_id.Finalized
-      | Some (Block_parameter Latest) | None ->
+      | Some (_, Block_parameter Latest) | None ->
           let level : Rollup_services.Block_id.t =
             if Base.finalized then Finalized else Head
           in
@@ -139,7 +141,7 @@ end) : Services_backend_sig.Backend = struct
     let modify ~key:_ ~value:_ _state =
       failwith "Unsupported primitive for the proxy mode"
 
-    let simulate_and_read ?state_override:_ _state ~input =
+    let simulate_and_read ~l2_chain_id:_ ?state_override:_ _state ~input =
       let open Lwt_result_syntax in
       let* json =
         call_service
@@ -158,13 +160,17 @@ end) : Services_backend_sig.Backend = struct
       | _ -> failwith "Inconsistent simulation results"
   end
 
-  let block_param_to_block_number
+  let block_param_to_block_number ~l2_chain_id
       (block_param : Ethereum_types.Block_parameter.extended) =
     let open Lwt_result_syntax in
     let read_from_block_parameter param =
-      let* state = Reader.get_state ~block:(Block_parameter param) () in
+      let* state =
+        Reader.get_state ~block:(l2_chain_id, Block_parameter param) ()
+      in
       let* value =
-        Reader.read state Durable_storage_path.Block.current_number
+        Reader.read
+          state
+          (Durable_storage_path.Block.current_number ~l2_chain_id)
       in
       match value with
       | Some value ->
@@ -174,9 +180,13 @@ end) : Services_backend_sig.Backend = struct
     match block_param with
     | Block_parameter (Number n) -> return n
     | Block_hash {hash; _} -> (
-        let* state = Reader.get_state ~block:(Block_parameter Latest) () in
+        let* state =
+          Reader.get_state ~block:(l2_chain_id, Block_parameter Latest) ()
+        in
         let* value =
-          Reader.read state (Durable_storage_path.Block.by_hash hash)
+          Reader.read
+            state
+            (Durable_storage_path.Block.by_hash ~l2_chain_id hash)
         in
         match value with
         | Some value ->
@@ -203,13 +213,14 @@ end) : Services_backend_sig.Backend = struct
         failwith "Earliest block parameter is not supported"
 
   module Tracer = struct
-    let trace_transaction _ ~block_number:_ ~transaction_hash:_ ~config:_ =
+    let trace_transaction ~l2_chain_id:_ ~l2_chains:_ _ ~block_number:_
+        ~transaction_hash:_ ~config:_ =
       Lwt_result_syntax.tzfail Tracer_types.Not_supported
 
-    let trace_call _ ~call:_ ~block:_ ~config:_ =
+    let trace_call ~l2_chain_id:_ _ ~call:_ ~block:_ ~config:_ =
       Lwt_result_syntax.tzfail Tracer_types.Not_supported
 
-    let trace_block _ _ ~block_number:_ ~config:_ =
+    let trace_block ~l2_chain_id:_ ~l2_chains:_ _ _ ~block_number:_ ~config:_ =
       Lwt_result_syntax.tzfail Tracer_types.Not_supported
   end
 

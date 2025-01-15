@@ -12,6 +12,7 @@ module type SimulationBackend = sig
   val modify : key:string -> value:string -> state -> state tzresult Lwt.t
 
   val simulate_and_read :
+    l2_chain_id:L2_chain_id.t ->
     ?state_override:Ethereum_types.state_override ->
     state ->
     input:Simulation.Encodings.simulate_input ->
@@ -19,14 +20,16 @@ module type SimulationBackend = sig
 end
 
 module Make (SimulationBackend : SimulationBackend) = struct
-  let call_simulation ?(state_override = Ethereum_types.state_override_empty)
-      ~log_file ~input_encoder ~input simulation_state =
+  let call_simulation ~l2_chain_id
+      ?(state_override = Ethereum_types.state_override_empty) ~log_file
+      ~input_encoder ~input simulation_state =
     let open Lwt_result_syntax in
     let*? messages = input_encoder input in
     let insight_requests =
       [Simulation.Encodings.Durable_storage_key ["evm"; "simulation_result"]]
     in
     SimulationBackend.simulate_and_read
+      ~l2_chain_id
       ~state_override
       simulation_state
       ~input:
@@ -69,9 +72,12 @@ module Make (SimulationBackend : SimulationBackend) = struct
         return `V0
       else return `V1
 
-  let simulate_call ~overwrite_tick_limit call block_param state_override =
+  let simulate_call ~l2_chain_id ~overwrite_tick_limit call block_param
+      state_override =
     let open Lwt_result_syntax in
-    let* simulation_state = SimulationBackend.get_state ~block:block_param () in
+    let* simulation_state =
+      SimulationBackend.get_state ~block:(l2_chain_id, block_param) ()
+    in
     let timestamp = Misc.now () in
     let* simulation_version = simulation_version simulation_state in
     let* simulation_state =
@@ -86,6 +92,7 @@ module Make (SimulationBackend : SimulationBackend) = struct
     in
     let* bytes =
       call_simulation
+        ~l2_chain_id
         ~state_override
         simulation_state
         ~log_file:"simulate_call"
@@ -99,10 +106,11 @@ module Make (SimulationBackend : SimulationBackend) = struct
     in
     Lwt.return (Simulation.simulation_result bytes)
 
-  let call_estimate_gas call simulation_state =
+  let call_estimate_gas ~l2_chain_id call simulation_state =
     let open Lwt_result_syntax in
     let* bytes =
       call_simulation
+        ~l2_chain_id
         ~log_file:"estimate_gas"
         ~input_encoder:Simulation.encode
         ~input:call
@@ -125,20 +133,23 @@ module Make (SimulationBackend : SimulationBackend) = struct
       The whole point of this function is to avoid an unncessary call
       to the WASM PVM to improve the performances.
   *)
-  let gas_for_fees simulation_state tx_data : (Z.t, tztrace) result Lwt.t =
+  let gas_for_fees ~l2_chain_id simulation_state tx_data :
+      (Z.t, tztrace) result Lwt.t =
     let open Lwt_result_syntax in
     let read_qty path =
       let+ bytes = SimulationBackend.read simulation_state path in
       Option.map Ethereum_types.decode_number_le bytes
     in
     let* da_fee_per_byte =
-      Durable_storage.da_fee_per_byte (SimulationBackend.read simulation_state)
+      Durable_storage.da_fee_per_byte
+        ~l2_chain_id
+        (SimulationBackend.read simulation_state)
     in
     let* (Qty gas_price) =
       (* In future iterations of the kernel, the default value will be
          written to the storage. This default value will no longer need to
          be declared here. *)
-      let path = Durable_storage_path.minimum_base_fee_per_gas in
+      let path = Durable_storage_path.minimum_base_fee_per_gas ~l2_chain_id in
       let* gas_price_opt = read_qty path in
       match gas_price_opt with
       | None ->
@@ -148,7 +159,7 @@ module Make (SimulationBackend : SimulationBackend) = struct
     let da_fee = Fees.gas_for_fees ~da_fee_per_byte ~gas_price tx_data in
     return da_fee
 
-  let rec confirm_gas ~timestamp ~maximum_gas_per_transaction
+  let rec confirm_gas ~l2_chain_id ~timestamp ~maximum_gas_per_transaction
       ~simulation_version (call : Ethereum_types.call) gas simulation_state =
     let open Ethereum_types in
     let open Lwt_result_syntax in
@@ -157,6 +168,7 @@ module Make (SimulationBackend : SimulationBackend) = struct
     let new_call = {call with gas = Some gas} in
     let* result =
       call_estimate_gas
+        ~l2_chain_id
         (simulation_input
            ~timestamp
            ~simulation_version
@@ -178,6 +190,7 @@ module Make (SimulationBackend : SimulationBackend) = struct
           if reached_max new_gas then
             (* We try one last time with maximum gas possible. *)
             confirm_gas
+              ~l2_chain_id
               ~timestamp
               ~maximum_gas_per_transaction
               ~simulation_version
@@ -186,6 +199,7 @@ module Make (SimulationBackend : SimulationBackend) = struct
               simulation_state
           else
             confirm_gas
+              ~l2_chain_id
               ~timestamp
               ~maximum_gas_per_transaction
               ~simulation_version
@@ -209,13 +223,13 @@ module Make (SimulationBackend : SimulationBackend) = struct
             | Some (Hash (Hex data)) -> `Hex data |> Hex.to_bytes_exn
             | None -> Bytes.empty
           in
-          let* da_fees = gas_for_fees simulation_state tx_data in
+          let* da_fees = gas_for_fees ~l2_chain_id simulation_state tx_data in
           let (Qty gas) = gas in
           return @@ quantity_of_z @@ Z.add gas da_fees
     | Ok (Ok {gas_used = None; _}) ->
         failwith "Internal error: gas used is missing from simulation"
 
-  let estimate_gas call =
+  let estimate_gas ~l2_chain_id call =
     let open Lwt_result_syntax in
     (* TODO: https://gitlab.com/tezos/tezos/-/issues/7376
 
@@ -231,6 +245,7 @@ module Make (SimulationBackend : SimulationBackend) = struct
     let* simulation_version = simulation_version simulation_state in
     let* res =
       call_estimate_gas
+        ~l2_chain_id
         (simulation_input
            ~timestamp
            ~simulation_version
@@ -252,6 +267,7 @@ module Make (SimulationBackend : SimulationBackend) = struct
         let safe_gas = Z.(add safe_gas (cdiv safe_gas (of_int 50))) in
         let+ gas_used =
           confirm_gas
+            ~l2_chain_id
             ~timestamp
             ~maximum_gas_per_transaction
             ~simulation_version

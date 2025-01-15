@@ -46,8 +46,9 @@ let test_wasm_runtime_id () =
       []
   in
   Log.info "Check state consistency" ;
+  let l2_chain_id = Evm_node_config.L2_chain_id.from_int 0 in
   let* quantity =
-    Durable_storage.current_block_number (fun key ->
+    Durable_storage.current_block_number ~l2_chain_id (fun key ->
         let* candidate = Evm_state.inspect tree key in
         return (Ok candidate))
   in

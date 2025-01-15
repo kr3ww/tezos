@@ -141,9 +141,9 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
   in
 
   let backend = Evm_ro_context.ro_backend ro_ctxt configuration in
-  let* tx_pool_size_info =
+  let* () =
     configuration.l2_chains
-    |> List.map_ep (fun l2_chain_config ->
+    |> List.iter_ep (fun l2_chain_config ->
            let id = l2_chain_config.id in
            let* () =
              Tx_pool.start
@@ -163,12 +163,12 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
                    | None -> None);
                }
            in
-           return (fun () -> Tx_pool.size_info id))
+           Metrics.init
+             ~mode:"sequencer"
+             ~tx_pool_size_info:(fun () -> Tx_pool.size_info id)
+             ~smart_rollup_address:smart_rollup_address_typed ;
+           return_unit)
   in
-  Metrics.init
-    ~mode:"sequencer"
-    ~tx_pool_size_info
-    ~smart_rollup_address:smart_rollup_address_typed ;
   let* () =
     Block_producer.start
       {
@@ -206,6 +206,10 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
                ~evm_services:
                  Evm_ro_context.(
                    evm_services_methods
+                     ~l2_chains:
+                       (List.map
+                          (fun l2_chain -> l2_chain.id)
+                          configuration.l2_chains)
                      ro_ctxt
                      sequencer_config.time_between_blocks)
                configuration

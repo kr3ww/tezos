@@ -63,14 +63,20 @@ let main ~data_dir ~evm_node_endpoint ~(config : Configuration.t)
 
   Metrics.init
     ~mode:"rpc"
-    ~tx_pool_size_info:[(fun () -> Tx_pool.size_info l2_chain_config.id)]
+    ~tx_pool_size_info:(fun () -> Tx_pool.size_info l2_chain_config.id)
     ~smart_rollup_address:ctxt.smart_rollup_address ;
 
   let* server_public_finalizer =
     Rpc_server.start_public_server
       ~delegate_health_check_to:evm_node_endpoint
       ~evm_services:
-        Evm_ro_context.(evm_services_methods ctxt time_between_blocks)
+        Evm_ro_context.(
+          evm_services_methods
+            ~l2_chains:
+              (config.l2_chains
+              |> List.map (fun chain_config -> chain_config.Configuration.id))
+            ctxt
+            time_between_blocks)
       config
       l2_chain_config
       (rpc_backend, ctxt.smart_rollup_address)

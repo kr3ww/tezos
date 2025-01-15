@@ -50,16 +50,21 @@ let main ?profile ?kernel_path ?kernel_verbosity ~data_dir config number =
   let* ro_ctxt = Evm_ro_context.load ~data_dir config in
   let alter_evm_state = alter_evm_state ~kernel_path ~kernel_verbosity in
   let* apply_result =
-    Evm_ro_context.replay ro_ctxt ?profile ~alter_evm_state number
+    Evm_ro_context.replay
+      ~l2_chains:
+        (config.l2_chains
+        |> List.map (fun l2_chain -> l2_chain.Configuration.id))
+      ro_ctxt
+      ?profile
+      ~alter_evm_state
+      number
   in
   match apply_result with
-  | Apply_success {block; _} ->
+  | Apply_success _ ->
       Format.printf
-        "Replaying blueprint %a led to block %a\n%!"
+        "Replaying blueprint %a led to block\n%!"
         Ethereum_types.pp_quantity
-        number
-        Ethereum_types.pp_block_hash
-        block.hash ;
+        number ;
       return_unit
   | Apply_failure ->
       failwith "Could not replay blueprint %a" Ethereum_types.pp_quantity number

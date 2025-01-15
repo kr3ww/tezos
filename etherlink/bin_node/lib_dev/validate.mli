@@ -9,5 +9,6 @@
     [tx_raw]. *)
 val is_tx_valid :
   (module Services_backend_sig.S) ->
+  l2_chain_id:L2_chain_id.t ->
   string ->
   (Ethereum_types.transaction_object, string) result tzresult Lwt.t

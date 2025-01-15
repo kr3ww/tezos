@@ -296,8 +296,8 @@ let read_outputs config state =
         (List.map_es (fun o -> return @@ CallTracerOutput o))
   | StructLogger -> tzfail @@ Tracer_types.Tracer_not_implemented "structLogger"
 
-let trace_transaction (module Exe : Evm_execution.S) ~block_number
-    ~transaction_hash ~config =
+let trace_transaction ~l2_chain_id:_ ~l2_chains (module Exe : Evm_execution.S)
+    ~block_number ~transaction_hash ~config =
   let open Lwt_result_syntax in
   let*! () = Tracer_event.tracer_input (Tracer_types.config_to_string config) in
   let input = Tracer_types.input_rlp_encoder ~hash:transaction_hash config in
@@ -314,6 +314,7 @@ let trace_transaction (module Exe : Evm_execution.S) ~block_number
   in
   let* apply_result =
     Exe.replay
+      ~l2_chains
       ~log_file:"trace_transaction"
       ~alter_evm_state:set_input
       block_number
@@ -327,7 +328,7 @@ let trace_transaction (module Exe : Evm_execution.S) ~block_number
       in
       read_output config evm_state root_indexed_by_hash
 
-let trace_block (module Exe : Evm_execution.S)
+let trace_block ~l2_chain_id ~l2_chains (module Exe : Evm_execution.S)
     (module Block_storage : Block_storage_sig.S) ~block_number ~config =
   let open Lwt_result_syntax in
   let*! () = Tracer_event.tracer_input (Tracer_types.config_to_string config) in
@@ -341,6 +342,7 @@ let trace_block (module Exe : Evm_execution.S)
   (* first get the transaction hashes *)
   let* block =
     Block_storage.nth_block
+      ~l2_chain_id
       ~full_transaction_object:false
       (Ethereum_types.Qty.to_z block_number)
   in
@@ -369,6 +371,7 @@ let trace_block (module Exe : Evm_execution.S)
     in
     let* apply_result =
       Exe.replay
+        ~l2_chains
         ~log_file:"trace_transaction"
         ~alter_evm_state:set_input
         block_number
@@ -393,7 +396,8 @@ let trace_block (module Exe : Evm_execution.S)
       traces
     |> Lwt.return
 
-let trace_call (module Exe : Evm_execution.S) ~call ~block ~config =
+let trace_call ~l2_chain_id (module Exe : Evm_execution.S) ~call ~block ~config
+    =
   let open Lwt_result_syntax in
   let config_rlp = Tracer_types.input_rlp_encoder config in
   let set_config state =
@@ -421,6 +425,6 @@ let trace_call (module Exe : Evm_execution.S) ~call ~block ~config =
       }
   in
   let* evm_state =
-    Exe.execute ~alter_evm_state:set_config simulation_input block
+    Exe.execute ~l2_chain_id ~alter_evm_state:set_config simulation_input block
   in
   read_output config evm_state None

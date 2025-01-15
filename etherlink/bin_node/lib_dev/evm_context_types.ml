@@ -22,7 +22,9 @@ module Request = struct
       }
         -> (unit, tztrace) t
     | Last_known_L1_level : (int32 option, tztrace) t
-    | Delayed_inbox_hashes : (Ethereum_types.hash list, tztrace) t
+    | Delayed_inbox_hashes :
+        L2_chain_id.t
+        -> (Ethereum_types.hash list, tztrace) t
     | Patch_state : {
         commit : bool;
         key : string;
@@ -88,9 +90,13 @@ module Request = struct
         case
           (Tag 3)
           ~title:"Delayed_inbox_hashes"
-          (obj1 (req "request" (constant "Delayed_inbox_hashes")))
-          (function View Delayed_inbox_hashes -> Some () | _ -> None)
-          (fun () -> View Delayed_inbox_hashes);
+          (obj2
+             (req "request" (constant "Delayed_inbox_hashes"))
+             (req "chain_id" L2_chain_id.encoding))
+          (function
+            | View (Delayed_inbox_hashes l2_chain_id) -> Some ((), l2_chain_id)
+            | _ -> None)
+          (fun ((), l2_chain_id) -> View (Delayed_inbox_hashes l2_chain_id));
         case
           (Tag 4)
           ~title:"Patch_state"

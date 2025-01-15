@@ -10,6 +10,7 @@
 module type S = sig
   (** See {!Evm_context.replay}. *)
   val replay :
+    l2_chains:L2_chain_id.t list ->
     ?log_file:string ->
     ?profile:bool ->
     ?alter_evm_state:(Irmin_context.tree -> Irmin_context.tree tzresult Lwt.t) ->
@@ -18,6 +19,7 @@ module type S = sig
 
   (** See {!Evm_context.execute}. *)
   val execute :
+    l2_chain_id:L2_chain_id.t ->
     ?alter_evm_state:(Irmin_context.tree -> Irmin_context.tree tzresult Lwt.t) ->
     Simulation.Encodings.simulate_input ->
     Ethereum_types.Block_parameter.extended ->

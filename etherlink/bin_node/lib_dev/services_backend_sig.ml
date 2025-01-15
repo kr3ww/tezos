@@ -13,6 +13,7 @@ module type S = sig
   (** [balance address block_param] returns the [address]'s balance at block
       [block_param]. *)
   val balance :
+    l2_chain_id:L2_chain_id.t ->
     Ethereum_types.address ->
     Ethereum_types.Block_parameter.extended ->
     Ethereum_types.quantity tzresult Lwt.t
@@ -20,6 +21,7 @@ module type S = sig
   (** [nonce address block_param] returns the [address]'s nonce at
       block [block_param]. *)
   val nonce :
+    l2_chain_id:L2_chain_id.t ->
     Ethereum_types.address ->
     Ethereum_types.Block_parameter.extended ->
     Ethereum_types.quantity option tzresult Lwt.t
@@ -27,6 +29,7 @@ module type S = sig
   (** [code address block_param] returns the [address]'s code at block
       [block_param]. *)
   val code :
+    l2_chain_id:L2_chain_id.t ->
     Ethereum_types.address ->
     Ethereum_types.Block_parameter.extended ->
     Ethereum_types.hex tzresult Lwt.t
@@ -42,6 +45,7 @@ module type S = sig
     Ethereum_types.hash list tzresult Lwt.t
 
   val block_param_to_block_number :
+    l2_chain_id:L2_chain_id.t ->
     Ethereum_types.Block_parameter.extended ->
     Ethereum_types.quantity tzresult Lwt.t
 
@@ -49,7 +53,8 @@ module type S = sig
   val chain_id : unit -> Ethereum_types.quantity tzresult Lwt.t
 
   (** [base_fee_per_gas ()] returns base fee defined by the rollup. *)
-  val base_fee_per_gas : unit -> Ethereum_types.quantity tzresult Lwt.t
+  val base_fee_per_gas :
+    l2_chain_id:L2_chain_id.t -> unit -> Ethereum_types.quantity tzresult Lwt.t
 
   (** [kernel_version ()] returns the internal kernel version (i.e the
       commit hash where the kernel was compiled). *)
@@ -63,6 +68,7 @@ module type S = sig
       context [block_param] (optionally updated with [state_override]) and
       returns the result. *)
   val simulate_call :
+    l2_chain_id:L2_chain_id.t ->
     overwrite_tick_limit:bool ->
     Ethereum_types.call ->
     Ethereum_types.Block_parameter.extended ->
@@ -72,6 +78,7 @@ module type S = sig
   (** [estimate_gas call_info] asks the rollup to simulate a call, and
       returns the gas used to execute the call. *)
   val estimate_gas :
+    l2_chain_id:L2_chain_id.t ->
     Ethereum_types.call ->
     Simulation.call_result Simulation.simulation_result tzresult Lwt.t
 
@@ -79,6 +86,7 @@ module type S = sig
       [pos] of the account [address]'s storage on block
       [block_param]. *)
   val storage_at :
+    l2_chain_id:L2_chain_id.t ->
     Ethereum_types.address ->
     Ethereum_types.quantity ->
     Ethereum_types.Block_parameter.extended ->
@@ -86,7 +94,10 @@ module type S = sig
 
   val smart_rollup_address : string
 
-  val replay : Ethereum_types.quantity -> Ethereum_types.block tzresult Lwt.t
+  val replay :
+    l2_chains:L2_chain_id.t list ->
+    Ethereum_types.quantity ->
+    Ethereum_types.block tzresult Lwt.t
 
   (** [coinbase ()] returns the sequencer pool address if it exists,
       or the zero address. *)
@@ -107,6 +118,7 @@ module type Backend = sig
   (** [block_param_to_block_number block_param] returns the block number of the
       block identified by [block_param]. *)
   val block_param_to_block_number :
+    l2_chain_id:L2_chain_id.t ->
     Ethereum_types.Block_parameter.extended ->
     Ethereum_types.quantity tzresult Lwt.t
 
@@ -126,10 +138,10 @@ module Make (Backend : Backend) (Executor : Evm_execution.S) : S = struct
 
   include Tracer_sig.Make (Executor) (Block_storage) (Backend.Tracer)
 
-  let replay number =
+  let replay ~l2_chains number =
     let open Lwt_result_syntax in
     let* result =
-      Executor.replay ~log_file:"replay_rpc" ~profile:false number
+      Executor.replay ~l2_chains ~log_file:"replay_rpc" ~profile:false number
     in
     match result with
     | Apply_success {block; _} -> return block

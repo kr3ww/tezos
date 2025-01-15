@@ -738,7 +738,7 @@ module Kernel_upgrades = struct
 end
 
 module Delayed_transactions = struct
-  let store store next_blueprint_number
+  let store ~l2_chain_id:_ store next_blueprint_number
       (delayed_transaction : Evm_events.Delayed_transaction.t) =
     with_connection store @@ fun conn ->
     Db.exec
@@ -746,7 +746,7 @@ module Delayed_transactions = struct
       Q.Delayed_transactions.insert
       (next_blueprint_number, delayed_transaction.hash, delayed_transaction)
 
-  let at_level store blueprint_number =
+  let at_level ~l2_chain_id:_ store blueprint_number =
     with_connection store @@ fun conn ->
     Db.collect_list conn Q.Delayed_transactions.select_at_level blueprint_number
 
@@ -780,20 +780,29 @@ module Blueprints = struct
         Some Blueprint_types.{payload; timestamp; number}
     | None -> None
 
-  let find_with_events conn level =
+  let find_with_events ~l2_chains conn level =
     let open Lwt_result_syntax in
     let* blueprint = find conn level in
     let* kernel_upgrade = Kernel_upgrades.find_injected_before conn level in
     match blueprint with
     | None -> return None
     | Some blueprint ->
-        let* delayed_transactions = Delayed_transactions.at_level conn level in
+        let* delayed_transactions =
+          l2_chains
+          |> List.map_es (fun l2_chain_id ->
+                 Delayed_transactions.at_level ~l2_chain_id conn level)
+        in
         return_some
-          Blueprint_types.{delayed_transactions; kernel_upgrade; blueprint}
+          Blueprint_types.
+            {
+              delayed_transactions = List.flatten delayed_transactions;
+              kernel_upgrade;
+              blueprint;
+            }
 
-  let get_with_events conn level =
+  let get_with_events ~l2_chains conn level =
     let open Lwt_result_syntax in
-    let* blueprint_candidate = find_with_events conn level in
+    let* blueprint_candidate = find_with_events ~l2_chains conn level in
     match blueprint_candidate with
     | Some blueprint -> return blueprint
     | None ->
