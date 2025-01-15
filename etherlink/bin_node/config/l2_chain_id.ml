@@ -16,3 +16,7 @@ let equal = Compare.Int.equal
 let hash = Hashtbl.hash
 
 let from_int x = x
+
+let to_z x = Z.of_int x
+
+let to_string = string_of_int

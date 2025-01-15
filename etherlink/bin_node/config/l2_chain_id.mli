@@ -16,3 +16,7 @@ val equal : t -> t -> bool
 val hash : t -> int
 
 val from_int : int -> t
+
+val to_string : t -> string
+
+val to_z : t -> Z.t

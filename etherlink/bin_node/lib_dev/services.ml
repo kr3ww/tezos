@@ -462,15 +462,12 @@ let dispatch_request (rpc : Configuration.rpc) (config : Configuration.t)
             build ~f module_ parameters
         | Network_id.Method ->
             let f (_ : unit option) =
-              let open Lwt_result_syntax in
-              let* (Qty chain_id) = Backend_rpc.chain_id () in
-              rpc_ok (Z.to_string chain_id)
+              rpc_ok (L2_chain_id.to_string l2_chain_id)
             in
             build ~f module_ parameters
         | Chain_id.Method ->
             let f (_ : unit option) =
-              let* chain_id = Backend_rpc.chain_id () in
-              rpc_ok chain_id
+              rpc_ok (Qty (L2_chain_id.to_z l2_chain_id))
             in
             build ~f module_ parameters
         | Get_balance.Method ->

@@ -49,9 +49,6 @@ module type S = sig
     Ethereum_types.Block_parameter.extended ->
     Ethereum_types.quantity tzresult Lwt.t
 
-  (** [chain_id ()] returns chain id defined by the rollup. *)
-  val chain_id : unit -> Ethereum_types.quantity tzresult Lwt.t
-
   (** [base_fee_per_gas ()] returns base fee defined by the rollup. *)
   val base_fee_per_gas :
     l2_chain_id:L2_chain_id.t -> unit -> Ethereum_types.quantity tzresult Lwt.t

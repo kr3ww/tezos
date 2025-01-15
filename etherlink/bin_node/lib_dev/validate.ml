@@ -17,15 +17,14 @@ let ( let**? ) v f =
   let open Lwt_result_syntax in
   match v with Ok v -> f v | Error err -> return (Error err)
 
-let validate_chain_id ~l2_chain_id:_
-    (module Backend_rpc : Services_backend_sig.S)
+let validate_chain_id ~l2_chain_id (module Backend_rpc : Services_backend_sig.S)
     (transaction : Transaction.transaction) :
     (unit, string) result tzresult Lwt.t =
   let open Lwt_result_syntax in
   match transaction.chain_id with
   | None -> return (Ok ())
   | Some transaction_chain_id ->
-      let* (Qty chain_id) = Backend_rpc.chain_id () in
+      let chain_id = L2_chain_id.to_z l2_chain_id in
       if Z.equal transaction_chain_id chain_id then return (Ok ())
       else return (Error "Invalid chain id")
 
