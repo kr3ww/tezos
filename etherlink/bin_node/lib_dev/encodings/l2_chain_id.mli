@@ -5,6 +5,9 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+type error +=
+  | Incompatible_number_of_chains of {loc : string; n1 : int; n2 : int}
+
 type t
 
 val encoding : t Data_encoding.t
