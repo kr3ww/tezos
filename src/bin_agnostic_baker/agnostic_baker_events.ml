@@ -2,6 +2,7 @@
 (*                                                                           *)
 (* SPDX-License-Identifier: MIT                                              *)
 (* Copyright (c) 2024 Nomadic Labs, <contact@nomadic-labs.com>               *)
+(* Copyright (c) 2024 TriliTech <contact@trili.tech>                         *)
 (*                                                                           *)
 (*****************************************************************************)
 
@@ -88,3 +89,23 @@ let period_status =
     ~msg:"new block on {period} period (remaining period duration {remaining})"
     ("period", string)
     ("remaining", int31)
+
+let detected_broken_rule =
+  declare_1
+    ~section
+    ~alternative_color
+    ~level:Warning
+    ~name:"detected_broken_rule"
+    ~msg:"{error_msg}"
+    ("error_msg", string)
+    ~pp1:Format.pp_print_string
+
+let solved_broken_rule =
+  declare_1
+    ~section
+    ~alternative_color
+    ~level:Notice
+    ~name:"solved_broken_rule"
+    ~msg:"{solution_msg}"
+    ("solution_msg", string)
+    ~pp1:Format.pp_print_string
