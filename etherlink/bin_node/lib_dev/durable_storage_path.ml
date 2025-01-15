@@ -192,7 +192,7 @@ module Transaction_object = struct
 end
 
 module Delayed_transaction = struct
-  let hashes ~l2_chain_id:_ = EVM.make "/delayed-inbox"
+  let hashes = delayed_inbox
 
   let transaction ~l2_chain_id (Hash (Hex tx_hash)) =
     hashes ~l2_chain_id ^ "/" ^ tx_hash ^ "/data"
