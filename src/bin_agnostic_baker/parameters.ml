@@ -65,9 +65,13 @@ let status_encoding =
            (fun () -> Frozen);
        ])
 
-type protocol_info = {short_hash : string; status : status}
+type protocol_info = {
+  short_hash : string;
+  status : status;
+  baker_args_rules : Baker_args_rules.t list;
+}
 
-(* From Manifest/Product_octez/Protocol*)
+(* From Manifest/Product_octez/Protocol *)
 let protocol_info = function
   | ( "ProtoGenesisGenesisGenesisGenesisGenesisGenesk612im"
     | "Ps9mPmXaRzmzk35gbAYNCAw6UXdE2qoABTHbN2oEEc1qM7CwT9P"
@@ -91,18 +95,41 @@ let protocol_info = function
     | "PtMumbai2TmsJHNGRkD8v8YDbtao7BLUC3wjASn1inAKLFCjaH1"
     | "PtNairobiyssHuh87hEhfVBGCVrK3WnS8Z2FT4ymB5tAa4r1nQf"
     | "ProxfordYmVfjWnRcgjWH36fW6PArwqykTFzotUxRs6gmTcZDuH"
-    | "PtParisBxoLz5gzMmn3d9WBQNoPSZakgnkMC2VNuQ3KXfUtUQeZ" ) as full_hash ->
-      {short_hash = String.sub full_hash 0 8; status = Frozen}
-  | ( "PsParisCZo7KAh1Z1smVd9ZMZ1HHn5gkzbM94V3PLCpknFWhUAi"
-    | "PsQuebecnLByd3JwTiGadoG4nGWi3HYiLXUjkibeFV8dCFeVMUg" ) as full_hash ->
-      {short_hash = String.sub full_hash 0 8; status = Active}
+    | "PtParisBxoLz5gzMmn3d9WBQNoPSZakgnkMC2VNuQ3KXfUtUQeZ"
+    | "PsParisCZo7KAh1Z1smVd9ZMZ1HHn5gkzbM94V3PLCpknFWhUAi" ) as full_hash ->
+      {
+        short_hash = String.sub full_hash 0 8;
+        status = Frozen;
+        baker_args_rules = [];
+      }
+  | "PsQuebecnLByd3JwTiGadoG4nGWi3HYiLXUjkibeFV8dCFeVMUg" as full_hash ->
+      {
+        short_hash = String.sub full_hash 0 8;
+        status = Active;
+        baker_args_rules = [Baker_args_rules.Rules.mandatory_liquidity_rule];
+      }
   | "ProtoALphaALphaALphaALphaALphaALphaALphaALphaDdp3zK" ->
-      {short_hash = "alpha"; status = Active}
+      {
+        short_hash = "alpha";
+        status = Active;
+        baker_args_rules =
+          Baker_args_rules.Rules.
+            [mandatory_liquidity_rule; optional_dal_node_rule];
+      }
   | _ ->
-      (*We assume that unmatched protocols are beta ones*)
-      {short_hash = "beta"; status = Active}
+      (* We assume that unmatched protocols are beta ones *)
+      {
+        short_hash = "beta";
+        status = Active;
+        baker_args_rules =
+          Baker_args_rules.Rules.
+            [mandatory_liquidity_rule; optional_dal_node_rule];
+      }
 
 let protocol_short_hash h =
   (protocol_info (Protocol_hash.to_b58check h)).short_hash
 
 let protocol_status h = (protocol_info (Protocol_hash.to_b58check h)).status
+
+let protocol_baker_args_rules h =
+  (protocol_info (Protocol_hash.to_b58check h)).baker_args_rules
