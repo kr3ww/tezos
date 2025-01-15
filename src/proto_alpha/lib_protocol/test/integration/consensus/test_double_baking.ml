@@ -142,6 +142,20 @@ let test_valid_double_baking_evidence () =
       ~autostaked
       ~slashing_percentage:p
   in
+  (*XXX*)
+  Format.eprintf
+    {|
+      frozen_deposits_before: %a
+      initial_frozen_deposits_before: %a
+      autostaked: %a@.
+  |}
+    Tez.pp
+    frozen_deposits_before
+    Tez.pp
+    initial_frozen_deposits_before
+    Tez.pp
+    autostaked ;
+
   Assert.equal_tez
     ~loc:__LOC__
     frozen_deposits_after
@@ -222,6 +236,16 @@ let test_valid_double_baking_followed_by_double_attesting () =
     csts.parametric.percentage_of_frozen_deposits_slashed_per_double_baking
   in
   let p = Percentage.add_bounded p_de p_db in
+
+  Format.eprintf
+    "slashing_percentage: %a@."
+    Percentage.Internal_for_tests.pp_human
+    p_de ;
+  Format.eprintf
+    "percentage_of_frozen_deposits_slashed_per_double_baking: %a@."
+    Percentage.Internal_for_tests.pp_human
+    p_db ;
+
   let expected_frozen_deposits_after =
     expected_frozen_deposits_after_slashing
       ~frozen_deposits_before
@@ -229,8 +253,30 @@ let test_valid_double_baking_followed_by_double_attesting () =
       ~autostaked
       ~slashing_percentage:p
   in
+  Format.eprintf
+    {|
+      frozen_deposits_before: %a
+      initial_frozen_deposits_before: %a
+      autostaked: %a
+  |}
+    Tez.pp
+    frozen_deposits_before
+    Tez.pp
+    initial_frozen_deposits_before
+    Tez.pp
+    autostaked ;
+
   (* Both slashings are computed on the initial amount of frozen deposits so
      the percentages are additive, not multiplicative. *)
+  Format.eprintf
+    "dal_rewards ratio: %a - expected_frozen_deposits_after: %a - \
+     frozen_deposits_after: %a@."
+    Q.pp_print
+    csts.Constants.parametric.dal.rewards_ratio
+    Tez.pp
+    expected_frozen_deposits_after
+    Tez.pp
+    frozen_deposits_after ;
   Assert.equal_tez
     ~loc:__LOC__
     expected_frozen_deposits_after

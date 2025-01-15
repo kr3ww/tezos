@@ -55,4 +55,15 @@ function fixed_with_regressions_reset(){
     RUN 'Alpha: Testing DAL L1 integration (Use all available slots)'
 }
 
-all
+function failing_checks(){
+    RUN 'alpha: double baking (double baking followed by double attesting)'
+    RUN 'alpha: double baking (valid double baking evidence)'
+    RUN 'Alpha: Staking - test staking with delegate and staker in a simple scenario'
+    RUN 'alpha: double baking (payload producer receives the rewards for double baking evidence)'
+    RUN 'alpha: participation monitoring (minimal participation)'
+    RUN '(Quebec -> Alpha) constant migration'
+    RUN 'alpha: participation monitoring (insufficient participation)'
+    RUN 'alpha: double baking (double attesting followed by double baking)'
+}
+
+failing_checks
