@@ -1317,7 +1317,7 @@ let prepare_first_block ~level ~timestamp chain_id ctxt =
             attestation_threshold;
             cryptobox_parameters;
             minimal_participation_ratio = Q.(64 // 100);
-            rewards_ratio = Q.(1 // 4);
+            rewards_ratio = Q.(1 // 10);
             traps_fraction = Q.(1 // 10000);
           }
         in
@@ -1471,7 +1471,7 @@ let prepare_first_block ~level ~timestamp chain_id ctxt =
             attesting_reward_weight;
             seed_nonce_revelation_tip_weight;
             vdf_revelation_tip_weight;
-            dal_rewards_weight = 0;
+            dal_rewards_weight = 2275;
           }
         in
         let constants =
@@ -1601,6 +1601,24 @@ let prepare_first_block ~level ~timestamp chain_id ctxt =
         let* ctxt, constants =
           match new_constants with
           | Some new_constants ->
+              let new_constants =
+                {
+                  new_constants with
+                  issuance_weights =
+                    {
+                      new_constants.issuance_weights with
+                      dal_rewards_weight = 2275;
+                    };
+                  dal =
+                    {
+                      new_constants.dal with
+                      incentives_enable = true;
+                      minimal_participation_ratio = Q.(64 // 100);
+                      rewards_ratio = Q.(1 // 10);
+                      traps_fraction = Q.(1 // 10000);
+                    };
+                }
+              in
               let* ctxt =
                 update_cycle_eras
                   ctxt
