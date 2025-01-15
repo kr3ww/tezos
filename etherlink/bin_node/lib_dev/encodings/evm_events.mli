@@ -51,7 +51,7 @@ module Sequencer_upgrade : sig
 end
 
 module Blueprint_applied : sig
-  type t = {number : quantity; hash : block_hash}
+  type t = {number : quantity; hash : block_hash; l2_chain_id : L2_chain_id.t}
 end
 
 module Flushed_blueprint : sig

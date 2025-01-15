@@ -213,23 +213,24 @@ module Sequencer_upgrade = struct
 end
 
 module Blueprint_applied = struct
-  type t = {number : quantity; hash : block_hash}
+  type t = {number : quantity; hash : block_hash; l2_chain_id : L2_chain_id.t}
 
   let of_rlp = function
-    | Rlp.List [Value number; Value hash] ->
+    | Rlp.List [Value number; Value hash; Value l2_chain_id] ->
         let number = decode_number_le number in
         let hash = decode_block_hash hash in
-        Some {number; hash}
+        let (Qty l2_chain_id) = decode_number_le l2_chain_id in
+        Some {number; hash; l2_chain_id = L2_chain_id.from_z l2_chain_id}
     | _ -> None
 
   let encoding =
     let open Data_encoding in
     conv
-      (fun {number = Qty number; hash = Block_hash (Hex hash)} ->
-        (number, hash))
-      (fun (number, hash) ->
-        {number = Qty number; hash = Block_hash (Hex hash)})
-      (tup2 z string)
+      (fun {number = Qty number; hash = Block_hash (Hex hash); l2_chain_id} ->
+        (number, hash, l2_chain_id))
+      (fun (number, hash, l2_chain_id) ->
+        {number = Qty number; hash = Block_hash (Hex hash); l2_chain_id})
+      (tup3 z string L2_chain_id.encoding)
 end
 
 module Flushed_blueprint = struct
@@ -345,13 +346,16 @@ let pp fmt = function
         address
         Time.Protocol.pp_hum
         timestamp
-  | Blueprint_applied {number = Qty number; hash = Block_hash (Hex hash)} ->
+  | Blueprint_applied
+      {number = Qty number; hash = Block_hash (Hex hash); l2_chain_id} ->
       Format.fprintf
         fmt
-        "Blueprint applied:@,number:%a@ hash: %s"
+        "Blueprint applied:@,number:%a@ hash: %s@ chain_id: %a"
         Z.pp_print
         number
         hash
+        L2_chain_id.pp
+        l2_chain_id
   | New_delayed_transaction delayed_transaction ->
       Format.fprintf
         fmt

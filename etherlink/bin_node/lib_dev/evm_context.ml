@@ -421,9 +421,8 @@ module State = struct
         in
         tzfail exit_error
 
-  let blueprint_applied_event ~l2_chain_id ctxt conn evm_state
-      latest_finalized_level
-      ({number = Qty number; hash = expected_block_hash} :
+  let blueprint_applied_event ctxt conn evm_state latest_finalized_level
+      ({number = Qty number; hash = expected_block_hash; l2_chain_id} :
         Evm_events.Blueprint_applied.t) =
     let open Lwt_result_syntax in
     (* We use [max] to not rely on the order of the EVM events (because
@@ -913,17 +912,7 @@ module State = struct
         in
         return (evm_state, latest_finalized_level)
     | Blueprint_applied event ->
-        let l2_chain_id =
-          (* FIXME *)
-          L2_chain_id.from_int 1
-        in
-        blueprint_applied_event
-          ~l2_chain_id
-          ctxt
-          conn
-          evm_state
-          latest_finalized_level
-          event
+        blueprint_applied_event ctxt conn evm_state latest_finalized_level event
     | New_delayed_transaction delayed_transaction ->
         let* evm_state =
           on_new_delayed_transaction
