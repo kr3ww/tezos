@@ -1018,7 +1018,7 @@ let rpc_command =
            connect to the read-write node. *)
         Cli.create_or_read_config
           ~data_dir
-          ~l2_chain_id:(L2_chain_id.from_int 0)
+          ~l2_chain_id:(L2_chain_id.from_int 1)
           ~keep_alive
           ~verbose
           ~finalized_view
@@ -1509,7 +1509,7 @@ let replay_command =
         Cli.create_or_read_config
           ~keep_alive:false
           ~data_dir
-          ~l2_chain_id:(L2_chain_id.from_int 0)
+          ~l2_chain_id:(L2_chain_id.from_int 1)
           ~verbose:false
           ?preimages
           ?preimages_endpoint
@@ -1683,7 +1683,7 @@ mode.|}
       let* config =
         Cli.create_or_read_config
           ~data_dir
-          ~l2_chain_id:(L2_chain_id.from_int 0)
+          ~l2_chain_id:(L2_chain_id.from_int 1)
           ?rpc_addr
           ?rpc_port
           ?rpc_batch_limit
@@ -1955,7 +1955,7 @@ let proxy_command =
       in
       start_proxy
         ~data_dir
-        ~l2_chain_id:(L2_chain_id.from_int 0)
+        ~l2_chain_id:(L2_chain_id.from_int 1)
         ~keep_alive
         ?rpc_addr
         ?rpc_port
@@ -2057,7 +2057,7 @@ let sequencer_command =
         ?password_filename
         ~wallet_dir
         ~data_dir
-        ~l2_chain_id:(L2_chain_id.from_int 0)
+        ~l2_chain_id:(L2_chain_id.from_int 1)
         ?rpc_addr
         ?rpc_port
         ?rpc_batch_limit
@@ -2142,7 +2142,7 @@ let sandbox_command =
         ?password_filename
         ~wallet_dir
         ~data_dir
-        ~l2_chain_id:(L2_chain_id.from_int 0)
+        ~l2_chain_id:(L2_chain_id.from_int 1)
         ?rpc_addr
         ?rpc_port
         ?rpc_batch_limit
@@ -2241,7 +2241,7 @@ let observer_command =
       in
       start_observer
         ~data_dir
-        ~l2_chain_id:(L2_chain_id.from_int 0)
+        ~l2_chain_id:(L2_chain_id.from_int 1)
         ~keep_alive
         ?rpc_addr
         ?rpc_port
@@ -2438,7 +2438,7 @@ let preemptive_kernel_download_command =
       let* configuration =
         Cli.create_or_read_config
           ~data_dir
-          ~l2_chain_id:(L2_chain_id.from_int 0)
+          ~l2_chain_id:(L2_chain_id.from_int 1)
           ~keep_alive:false
           ~verbose:false
           ?preimages
