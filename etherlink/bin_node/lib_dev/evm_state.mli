@@ -78,7 +78,7 @@ val current_block_hash :
   l2_chain_id:L2_chain_id.t -> t -> Ethereum_types.block_hash tzresult Lwt.t
 
 type apply_result =
-  | Apply_success of {evm_state : t; block : Ethereum_types.block}
+  | Apply_success of {evm_state : t; number : Ethereum_types.quantity}
   | Apply_failure
 
 (** [apply_blueprint ~data-dir ~config state payload] applies the

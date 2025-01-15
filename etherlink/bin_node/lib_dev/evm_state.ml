@@ -200,6 +200,19 @@ let current_block_height ~l2_chain_id evm_state =
       let (Qty current_block_number) = decode_number_le current_block_number in
       return (Qty current_block_number)
 
+let next_blueprint_number evm_state =
+  let open Lwt_syntax in
+  let* next_blueprint_number =
+    inspect evm_state Durable_storage_path.Blueprint.next_blueprint_number
+  in
+  match next_blueprint_number with
+  | None ->
+      (* No block has been created yet and we are waiting for genesis,
+         whose number will be [zero]. *)
+      return (Qty Z.zero)
+  | Some next_blueprint_number ->
+      return (decode_number_le next_blueprint_number)
+
 let current_block_hash ~l2_chain_id evm_state =
   let open Lwt_result_syntax in
   let*! current_hash =
@@ -278,7 +291,7 @@ let execute_and_inspect ?wasm_pvm_fallback ~data_dir ?wasm_entrypoint ~config
   return values
 
 type apply_result =
-  | Apply_success of {evm_state : t; block : Ethereum_types.block}
+  | Apply_success of {evm_state : t; number : quantity}
   | Apply_failure
 
 let apply_blueprint ?wasm_pvm_fallback ?log_file ?profile ~data_dir ~config
@@ -289,11 +302,7 @@ let apply_blueprint ?wasm_pvm_fallback ?log_file ?profile ~data_dir ~config
       (function `External payload -> `Input ("\001" ^ payload))
       blueprint
   in
-  let l2_chain_id =
-    (* FIXME *)
-    L2_chain_id.from_int 1
-  in
-  let*! (Qty before_height) = current_block_height ~l2_chain_id evm_state in
+  let*! (Qty next_blueprint_number_before) = next_blueprint_number evm_state in
   let* evm_state =
     execute
       ~native_execution:(native_execution_policy = Configuration.Always)
@@ -306,20 +315,26 @@ let apply_blueprint ?wasm_pvm_fallback ?log_file ?profile ~data_dir ~config
       evm_state
       exec_inputs
   in
-  let* block_hash = current_block_hash ~l2_chain_id evm_state in
-  let* block =
-    let*! bytes =
-      inspect
-        evm_state
-        (Durable_storage_path.Block.by_hash ~l2_chain_id block_hash)
-    in
-    return (Option.map Ethereum_types.block_from_rlp bytes)
-  in
-  match block with
-  | Some ({number = Qty after_height; _} as block)
-    when Z.(equal (succ before_height) after_height) ->
-      return (Apply_success {evm_state; block})
-  | _ -> return Apply_failure
+  let*! (Qty next_blueprint_number_after) = next_blueprint_number evm_state in
+  if Z.(equal next_blueprint_number_after (succ next_blueprint_number_before))
+  then
+    return
+      (Apply_success {evm_state; number = Qty next_blueprint_number_before})
+  else return Apply_failure
+(* let* block_hash = current_block_hash ~l2_chain_id evm_state in *)
+(* let* block = *)
+(*   let*! bytes = *)
+(*     inspect *)
+(*       evm_state *)
+(*       (Durable_storage_path.Block.by_hash ~l2_chain_id block_hash) *)
+(*   in *)
+(*   return (Option.map Ethereum_types.block_from_rlp bytes) *)
+(* in *)
+(* match block with *)
+(* | Some ({number = Qty after_height; _} as block) *)
+(*   when Z.(equal expected_height after_height) -> *)
+(*     return (Apply_success {evm_state; block}) *)
+(* | _ -> return Apply_failure *)
 
 let delete ~kind evm_state path =
   let open Lwt_syntax in

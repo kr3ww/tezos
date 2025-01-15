@@ -651,7 +651,7 @@ module State = struct
 
     match try_apply with
     | Apply_failure (* Did not produce a block *) -> apply_failure ()
-    | Apply_success {evm_state; block = _} ->
+    | Apply_success {evm_state; number} ->
         let* block_hash = Evm_state.current_block_hash ~l2_chain_id evm_state in
         let*! block_bytes =
           Evm_state.inspect
@@ -666,7 +666,6 @@ module State = struct
               if block.Ethereum_types.hash = block_hash then return block
               else apply_failure ()
         in
-        let number = block.number in
         let* () =
           if is_sequencer ctxt then return_unit
           else
