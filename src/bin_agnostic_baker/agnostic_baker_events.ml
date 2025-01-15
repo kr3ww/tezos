@@ -2,6 +2,7 @@
 (*                                                                           *)
 (* SPDX-License-Identifier: MIT                                              *)
 (* Copyright (c) 2024 Nomadic Labs, <contact@nomadic-labs.com>               *)
+(* Copyright (c) 2025 TriliTech <contact@trili.tech>                         *)
 (*                                                                           *)
 (*****************************************************************************)
 
@@ -89,6 +90,16 @@ let period_status =
     ("period", string)
     ("remaining", int31)
 
+let solved_broken_rule =
+  declare_1
+    ~section
+    ~alternative_color
+    ~level:Notice
+    ~name:"solved_broken_rule"
+    ~msg:"{solution_msg}"
+    ("solution_msg", string)
+    ~pp1:Format.pp_print_string
+
 (* Warning *)
 let experimental_binary =
   declare_0
@@ -101,3 +112,13 @@ let experimental_binary =
        it is intended for testing purposes only. Please do not use it on \
        `mainnet`."
     ()
+
+let detected_broken_rule =
+  declare_1
+    ~section
+    ~alternative_color
+    ~level:Warning
+    ~name:"detected_broken_rule"
+    ~msg:"{error_msg}"
+    ("error_msg", string)
+    ~pp1:Format.pp_print_string

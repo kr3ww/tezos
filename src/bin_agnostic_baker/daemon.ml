@@ -2,6 +2,7 @@
 (*                                                                           *)
 (* SPDX-License-Identifier: MIT                                              *)
 (* Copyright (c) 2024 Nomadic Labs, <contact@nomadic-labs.com>               *)
+(* Copyright (c) 2025 TriliTech <contact@trili.tech>                         *)
 (*                                                                           *)
 (*****************************************************************************)
 
@@ -54,11 +55,33 @@ module MakeBaker (Name : Lwt_process_watchdog.NAME) : BAKER = struct
     let* () = Agnostic_baker_events.(emit stopping_baker) baker.protocol_hash in
     Watchdog.stop baker.process
 
+  (** [check_rules ~baker_args ~rules] obtains the broken rules from [~rules] 
+      in [~baker_args], warns the user of the broken rules, tells them how they
+      are going to get fixed, and then fixes them. *)
+  let check_rules ~baker_args ~rules =
+    let open Lwt_syntax in
+    let broken_rules = Baker_args_rules.get_broken_rules ~baker_args rules in
+    List.fold_left_s
+      (fun baker_args broken_rule ->
+        let* () =
+          Agnostic_baker_events.(emit detected_broken_rule)
+            (Baker_args_rules.warning_msg broken_rule)
+        in
+        let+ () =
+          Agnostic_baker_events.(emit solved_broken_rule)
+            (Baker_args_rules.solution_msg broken_rule)
+        in
+        Baker_args_rules.solve_broken_rule ~baker_args broken_rule)
+      baker_args
+      broken_rules
+
   (** [spawn_baker protocol_hash ~binaries_directory ~baker_args] spawns a baker
       for the given [protocol_hash] using the [~binaries_directory] as path for
       the baker binary and with [~baker_args] as command line arguments. *)
   let spawn_baker protocol_hash ~binaries_directory ~baker_args =
     let open Lwt_result_syntax in
+    let rules = Parameters.protocol_baker_args_rules protocol_hash in
+    let*! baker_args = check_rules ~baker_args ~rules in
     let args_as_string =
       Format.asprintf
         "%a"
