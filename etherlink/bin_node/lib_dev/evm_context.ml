@@ -357,7 +357,8 @@ module State = struct
           `Input
             ("\254"
             ^ Bytes.to_string
-                (Evm_events.Delayed_transaction.to_rlp delayed_transaction));
+                (Evm_events.Delayed_transaction.to_rlp delayed_transaction
+                |> Rlp.encode));
         ]
     else
       let*! evm_state =
@@ -365,7 +366,8 @@ module State = struct
           ~key:"/__delayed_input"
           ~value:
             (Bytes.to_string
-               (Evm_events.Delayed_transaction.to_rlp delayed_transaction))
+               (Evm_events.Delayed_transaction.to_rlp delayed_transaction
+               |> Rlp.encode))
           evm_state
       in
       Evm_state.execute
@@ -619,7 +621,7 @@ module State = struct
     let* () =
       List.iter_es
         (Evm_store.Delayed_transactions.store ~l2_chain_id conn (Qty next))
-        delayed_transactions
+        (List.flatten delayed_transactions)
     in
 
     let time_processed = ref Ptime.Span.zero in
@@ -784,7 +786,9 @@ module State = struct
         {transactions; timestamp = _; level = _flushed_level} =
     let open Lwt_result_syntax in
     let _hashes =
-      List.map (fun tx -> tx.Evm_events.Delayed_transaction.hash) transactions
+      List.map
+        (fun tx -> tx.Evm_events.Delayed_transaction.hash)
+        (List.flatten transactions)
     in
     let* _sequencer_key, _cctxt =
       match ctxt.sequencer_wallet with
@@ -823,7 +827,7 @@ module State = struct
     return_unit
 
   let rec apply_blueprint ?(events = []) ctxt conn timestamp payload
-      delayed_transactions =
+      (delayed_transactions : _ list list) =
     let open Lwt_result_syntax in
     let l2_chain_id =
       (* FIXME *)

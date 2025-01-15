@@ -47,7 +47,7 @@ let encode_transaction raw =
 
 type chain_blueprint = {
   parent_hash : Ethereum_types.block_hash;
-  delayed_transactions : Ethereum_types.hash list;
+  delayed_transactions : Evm_events.Delayed_transaction.t list;
   transactions : string list;
 }
 
@@ -57,10 +57,7 @@ let empty_chain_blueprint parent_hash =
 let make_chain_blueprint {parent_hash; delayed_transactions; transactions} =
   let open Rlp in
   let delayed_transactions =
-    List
-      (List.map
-         (fun hash -> Value (hash_to_bytes hash |> Bytes.of_string))
-         delayed_transactions)
+    List (List.map Evm_events.Delayed_transaction.to_rlp delayed_transactions)
   in
   let messages =
     let m = List.map encode_transaction transactions in

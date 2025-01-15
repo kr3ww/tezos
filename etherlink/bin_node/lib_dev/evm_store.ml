@@ -807,12 +807,7 @@ module Blueprints = struct
                  Delayed_transactions.at_level ~l2_chain_id conn level)
         in
         return_some
-          Blueprint_types.
-            {
-              delayed_transactions = List.flatten delayed_transactions;
-              kernel_upgrade;
-              blueprint;
-            }
+          Blueprint_types.{delayed_transactions; kernel_upgrade; blueprint}
 
   let get_with_events ~l2_chains conn level =
     let open Lwt_result_syntax in

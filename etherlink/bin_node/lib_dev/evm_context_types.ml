@@ -18,7 +18,7 @@ module Request = struct
         events : Evm_events.t list option;
         timestamp : Time.Protocol.t;
         payload : Blueprint_types.payload;
-        delayed_transactions : Evm_events.Delayed_transaction.t list;
+        delayed_transactions : Evm_events.Delayed_transaction.t list list;
       }
         -> (unit, tztrace) t
     | Last_known_L1_level : (int32 option, tztrace) t
@@ -70,7 +70,7 @@ module Request = struct
              (req "payload" Blueprint_types.payload_encoding)
              (req
                 "delayed_transactions"
-                (list Evm_events.Delayed_transaction.encoding)))
+                (list (list Evm_events.Delayed_transaction.encoding))))
           (function
             | View
                 (Apply_blueprint

@@ -25,7 +25,7 @@ module Delayed_transaction : sig
     Rlp.item ->
     t option
 
-  val to_rlp : t -> bytes
+  val to_rlp : t -> Rlp.item
 end
 
 module Upgrade : sig
@@ -56,7 +56,7 @@ end
 
 module Flushed_blueprint : sig
   type t = {
-    transactions : Delayed_transaction.t list;
+    transactions : Delayed_transaction.t list list;
     timestamp : Time.Protocol.t;
     level : quantity;
   }
@@ -75,4 +75,4 @@ val encoding : t Data_encoding.t
 
 val of_bytes : bytes -> t option Lwt.t
 
-val of_parts : Delayed_transaction.t list -> Upgrade.t option -> t list
+val of_parts : Delayed_transaction.t list list -> Upgrade.t option -> t list

@@ -153,7 +153,7 @@ let produce_block_with_transactions ~sequencer_key ~cctxt ~timestamp
     ~smart_rollup_address ~chain_blueprints head_info =
   let open Lwt_result_syntax in
   (* TODO: reactivate delayed inbox and make it multi-chain *)
-  let delayed_hashes = [] in
+  let _delayed_hashes = [] in
   Misc.with_timing
     (Blueprint_events.blueprint_production
        head_info.Evm_context.next_blueprint_number)
@@ -175,20 +175,16 @@ let produce_block_with_transactions ~sequencer_key ~cctxt ~timestamp
       ~smart_rollup_address
       ~chunks:blueprint_chunks
   in
-  let l2_chain_id =
-    (* FIXME *)
-    L2_chain_id.from_int 1
-  in
   (* Resolve the content of delayed transactions. *)
-  let* delayed_transactions =
-    List.map_es
-      (fun delayed_hash ->
-        Evm_state.get_delayed_inbox_item
-          ~l2_chain_id
-          head_info.evm_state
-          delayed_hash)
-      delayed_hashes
-  in
+  let* delayed_transactions = (* FIXME *) return [] in
+  (*   List.map_es *)
+  (*     (fun delayed_hash -> *)
+  (*       Evm_state.get_delayed_inbox_item *)
+  (*         ~l2_chain_id *)
+  (*         head_info.evm_state *)
+  (*         delayed_hash) *)
+  (*     delayed_hashes *)
+  (* in *)
   let* () =
     Evm_context.apply_blueprint timestamp blueprint_payload delayed_transactions
   in
