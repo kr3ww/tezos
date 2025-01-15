@@ -88,6 +88,12 @@ module type T = sig
     block_info ->
     (slot_header * operation_application_result) list tzresult Lwt.t
 
+  (** For a given block, returns for each included attestation, as a
+      list, its attester and its attestation operation. *)
+  val get_attestation_operations :
+    block_info ->
+    (Signature.public_key_hash * attestation_operation) list tzresult Lwt.t
+
   (** For a given block, returns for each included attestation, as a list, its
       Tenderbake slot, its attester (if available in the operation receipt), and
       its DAL attestation. *)

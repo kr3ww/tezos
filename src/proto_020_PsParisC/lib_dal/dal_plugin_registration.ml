@@ -169,6 +169,58 @@ module Plugin = struct
             | _ -> None)
           consensus_ops
 
+  (* We can provide more context in the future. *)
+  type error += Delegate_not_found
+
+  let () =
+    register_error_kind
+      `Permanent
+      ~id:"delegate_not_found"
+      ~title:"No delegate found in attestation result"
+      ~description:
+        "No delegate found in the attestation result when one was expected"
+      ~pp:(fun fmt () ->
+        Format.fprintf
+          fmt
+          "No delegate found in the attestation result when one was expected")
+      Data_encoding.unit
+      (function Delegate_not_found -> Some () | _ -> None)
+      (fun () -> Delegate_not_found)
+
+  let get_attestation_operations block_info =
+    let open Lwt_result_syntax in
+    let open Protocol.Alpha_context in
+    let open Protocol_client_context.Alpha_block_services in
+    match List.hd block_info.operations with
+    | None ->
+        (* that should be unreachable, as there are 4 operation passes *)
+        return []
+    | Some consensus_ops ->
+        List.filter_map_es
+          (fun operation ->
+            let (Operation_data operation_data) = operation.protocol_data in
+            match operation_data.contents with
+            | Single (Attestation _) -> (
+                match operation.receipt with
+                | Receipt (Operation_metadata operation_metadata) -> (
+                    match operation_metadata.contents with
+                    | Single_result (Attestation_result result) ->
+                        let packed_operation :
+                            Kind.attestation Alpha_context.operation =
+                          {
+                            Alpha_context.shell = operation.shell;
+                            protocol_data = operation_data;
+                          }
+                        in
+                        return_some (result.delegate, packed_operation)
+                    | _ ->
+                        (* should not happen *)
+                        tzfail Delegate_not_found)
+                | Empty | Too_large | Receipt No_operation_metadata ->
+                    tzfail Delegate_not_found)
+            | _ -> return_none)
+          consensus_ops
+
   let get_committee ctxt ~level =
     let open Lwt_result_syntax in
     let cpctxt = new Protocol_client_context.wrap_rpc_context ctxt in
