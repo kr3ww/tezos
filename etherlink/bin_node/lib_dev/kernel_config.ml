@@ -30,6 +30,7 @@ let make ~mainnet_compat ~boostrap_balance ?bootstrap_accounts ?kernel_root_hash
     ?max_blueprint_lookahead_in_seconds ?remove_whitelist ?enable_fa_bridge
     ?enable_dal ?dal_slots ?set_account_code ?max_delayed_inbox_blueprint_length
     ~output () =
+  let chain_id = Option.value ~default:("chain_id", "1") chain_id in
   let bootstrap_accounts =
     match bootstrap_accounts with
     | None -> []
@@ -38,7 +39,10 @@ let make ~mainnet_compat ~boostrap_balance ?bootstrap_accounts ?kernel_root_hash
         List.map
           (fun address ->
             make_instr
-              ~path_prefix:"/evm/world_state/eth_accounts/"
+              ~path_prefix:
+                (Format.asprintf
+                   "/evm/world_state/%s/eth_accounts/"
+                   (snd chain_id))
               (Some (address ^ "/balance", balance)))
           bootstrap_accounts
         |> List.flatten
@@ -51,7 +55,10 @@ let make ~mainnet_compat ~boostrap_balance ?bootstrap_accounts ?kernel_root_hash
           (fun (address, code) ->
             make_instr
               ~convert:encode_hexa
-              ~path_prefix:"/evm/world_state/eth_accounts/"
+              ~path_prefix:
+                (Format.asprintf
+                   "/evm/world_state/%s/eth_accounts/"
+                   (snd chain_id))
               (Some (address ^ "/code", code)))
           set_account_codes
         |> List.flatten
@@ -72,21 +79,25 @@ let make ~mainnet_compat ~boostrap_balance ?bootstrap_accounts ?kernel_root_hash
     (if mainnet_compat then make_instr ~path_prefix:"/evm/" ticketer
      else
        (* For compatibility reason for Mainnet and Ghostnet *)
-       make_instr ~path_prefix:"/evm/world_state/" ticketer)
+       make_instr
+         ~path_prefix:(Format.asprintf "/evm/world_state/%s/" (snd chain_id))
+         ticketer)
     @ make_instr
         ~convert:(fun s -> Hex.to_bytes_exn (`Hex s) |> Bytes.to_string)
         kernel_root_hash
-    @ make_instr ~convert:parse_z_to_padded_32_le_int_bytes chain_id
+    @ make_instr ~convert:parse_z_to_padded_32_le_int_bytes (Some chain_id)
     @ make_instr sequencer @ make_instr delayed_bridge @ make_instr admin
     @ make_instr sequencer_governance
     @ make_instr kernel_governance
     @ make_instr kernel_security_governance
     @ make_instr
-        ~path_prefix:"/evm/world_state/fees/"
+        ~path_prefix:
+          (Format.asprintf "/evm/world_state/%s/fees/" (snd chain_id))
         ~convert:parse_z_to_padded_32_le_int_bytes
         minimum_base_fee_per_gas
     @ make_instr
-        ~path_prefix:"/evm/world_state/fees/"
+        ~path_prefix:
+          (Format.asprintf "/evm/world_state/%s/fees/" (snd chain_id))
         ~convert:parse_z_to_padded_32_le_int_bytes
         da_fee_per_byte
     @ make_instr ~convert:le_int64_bytes delayed_inbox_timeout
