@@ -44,6 +44,14 @@ module Q = struct
       ~decode:(fun x -> Ok (Qty Z.(of_bits x)))
       string
 
+  let l2_chain_id =
+    custom
+      ~encode:(fun l2_chain_id ->
+        Ok (Z.to_bits @@ L2_chain_id.to_z l2_chain_id))
+      ~decode:(fun l2_chain_id ->
+        Ok (L2_chain_id.from_z @@ Z.of_bits l2_chain_id))
+      string
+
   let payload =
     custom
       ~encode:(fun payload ->
