@@ -10,6 +10,8 @@ open Ethereum_types
 module type READER = sig
   type state
 
+  val get_latest_state : unit -> state tzresult Lwt.t
+
   val get_state :
     ?block:L2_chain_id.t * Ethereum_types.Block_parameter.extended ->
     unit ->

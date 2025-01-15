@@ -45,6 +45,13 @@ end) : Services_backend_sig.Backend = struct
   module Reader = struct
     type state = Block_id.t
 
+    let get_latest_state () =
+      let open Lwt_result_syntax in
+      let level : Rollup_services.Block_id.t =
+        if Base.finalized then Finalized else Head
+      in
+      return level
+
     let get_state ?block () =
       let open Lwt_result_syntax in
       let block = if Base.ignore_block_param then None else block in

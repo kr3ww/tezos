@@ -209,14 +209,18 @@ struct
   module Reader = struct
     type state = Evm_state.t
 
-    let get_state
-        ?(block =
-          ( L2_chain_id.from_int 1 (* FIXME *),
-            Ethereum_types.Block_parameter.Block_parameter Latest )) () =
+    let get_latest_state () =
       let open Lwt_result_syntax in
-      let l2_chain_id, block = block in
-      let* hash = find_irmin_hash ~l2_chain_id Ctxt.ctxt block in
+      let* hash = find_latest_hash Ctxt.ctxt in
       get_evm_state Ctxt.ctxt hash
+
+    let get_state ?block () =
+      let open Lwt_result_syntax in
+      match block with
+      | None -> get_latest_state ()
+      | Some (l2_chain_id, block) ->
+          let* hash = find_irmin_hash ~l2_chain_id Ctxt.ctxt block in
+          get_evm_state Ctxt.ctxt hash
 
     let read = read
 
