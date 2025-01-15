@@ -458,6 +458,7 @@ fn clean_delayed_transactions(
 
 fn promote_block<Host: Runtime<true>>(
     safe_host: &mut SafeStorage<&mut Host>,
+    chain_id: &U256,
     outbox_queue: &OutboxQueue<'_, false, impl Path<false>>,
     block_in_progress: bool,
     number: U256,
@@ -495,7 +496,12 @@ fn promote_block<Host: Runtime<true>>(
     let number = block_storage::read_current_number(&relative_runtime)?;
     let hash = block_storage::read_current_hash(&relative_runtime)?;
 
-    Event::BlueprintApplied { number, hash }.store(relative_runtime.host)?;
+    Event::BlueprintApplied {
+        number,
+        hash,
+        chain_id: *chain_id,
+    }
+    .store(relative_runtime.host)?;
 
     let written = outbox_queue.flush_queue(&mut relative_runtime);
     // Log to Info only if we flushed messages.
@@ -587,6 +593,7 @@ pub fn produce<Host: Runtime<true>>(
                     }) => {
                         promote_block(
                             &mut safe_host,
+                            &chain_config.chain_id,
                             &outbox_queue,
                             true,
                             processed_blueprint,
@@ -676,6 +683,7 @@ pub fn produce<Host: Runtime<true>>(
                 }) => {
                     promote_block(
                         &mut safe_host,
+                        &chain_config.chain_id,
                         &outbox_queue,
                         false,
                         processed_blueprint,
