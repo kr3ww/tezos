@@ -350,12 +350,12 @@ module Q = struct
 
   module Delayed_transactions = struct
     let insert =
-      (t3 level root_hash delayed_transaction ->. unit)
-      @@ {|INSERT INTO delayed_transactions (injected_before, hash, payload) VALUES (?, ?, ?)|}
+      (t4 l2_chain_id level root_hash delayed_transaction ->. unit)
+      @@ {|INSERT INTO delayed_transactions (l2_chain_id, injected_before, hash, payload) VALUES (?, ?, ?, ?)|}
 
     let select_at_level =
-      (level ->* delayed_transaction)
-      @@ {|SELECT payload FROM delayed_transactions WHERE ? = injected_before|}
+      (t2 l2_chain_id level ->* delayed_transaction)
+      @@ {|SELECT payload FROM delayed_transactions WHERE ? = l2_chain_id AND ? = injected_before|}
 
     let select_at_hash =
       (root_hash ->? delayed_transaction)
@@ -746,17 +746,23 @@ module Kernel_upgrades = struct
 end
 
 module Delayed_transactions = struct
-  let store ~l2_chain_id:_ store next_blueprint_number
+  let store ~l2_chain_id store next_blueprint_number
       (delayed_transaction : Evm_events.Delayed_transaction.t) =
     with_connection store @@ fun conn ->
     Db.exec
       conn
       Q.Delayed_transactions.insert
-      (next_blueprint_number, delayed_transaction.hash, delayed_transaction)
+      ( l2_chain_id,
+        next_blueprint_number,
+        delayed_transaction.hash,
+        delayed_transaction )
 
-  let at_level ~l2_chain_id:_ store blueprint_number =
+  let at_level ~l2_chain_id store blueprint_number =
     with_connection store @@ fun conn ->
-    Db.collect_list conn Q.Delayed_transactions.select_at_level blueprint_number
+    Db.collect_list
+      conn
+      Q.Delayed_transactions.select_at_level
+      (l2_chain_id, blueprint_number)
 
   let at_hash store hash =
     with_connection store @@ fun conn ->
