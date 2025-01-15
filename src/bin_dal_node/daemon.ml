@@ -544,7 +544,14 @@ module Handler = struct
     let*? (module Plugin) =
       Node_context.get_plugin_for_level ctxt ~level:pred_level
     in
-    let* block_info = Plugin.block_info cctxt ~block ~metadata:`Never in
+    let metadata =
+      if
+        Plugin.Proto.hash
+        = Tezos_dal_alpha.Dal_plugin_registration.Plugin.Proto.hash
+      then `Never
+      else `Always
+    in
+    let* block_info = Plugin.block_info cctxt ~block ~metadata in
     (* ======================== Let's dump a bit of infos about operations *)
     let s =
       Data_encoding.Json.to_string
