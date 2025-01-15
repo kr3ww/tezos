@@ -2,6 +2,7 @@
 (*                                                                           *)
 (* SPDX-License-Identifier: MIT                                              *)
 (* Copyright (c) 2024 Nomadic Labs, <contact@nomadic-labs.com>               *)
+(* Copyright (c) 2024 TriliTech <contact@trili.tech>                         *)
 (*                                                                           *)
 (*****************************************************************************)
 
@@ -64,6 +65,8 @@ let status_encoding =
            (fun () -> Frozen);
        ])
 
+type protocol_info = {short_hash : string; status : status}
+
 (* From Manifest/Product_octez/Protocol*)
 let protocol_info = function
   | ( "ProtoGenesisGenesisGenesisGenesisGenesisGenesk612im"
@@ -89,13 +92,17 @@ let protocol_info = function
     | "PtNairobiyssHuh87hEhfVBGCVrK3WnS8Z2FT4ymB5tAa4r1nQf"
     | "ProxfordYmVfjWnRcgjWH36fW6PArwqykTFzotUxRs6gmTcZDuH"
     | "PtParisBxoLz5gzMmn3d9WBQNoPSZakgnkMC2VNuQ3KXfUtUQeZ" ) as full_hash ->
-      (String.sub full_hash 0 8, Frozen)
+      {short_hash = String.sub full_hash 0 8; status = Frozen}
   | ( "PsParisCZo7KAh1Z1smVd9ZMZ1HHn5gkzbM94V3PLCpknFWhUAi"
     | "PsQuebecnLByd3JwTiGadoG4nGWi3HYiLXUjkibeFV8dCFeVMUg" ) as full_hash ->
-      (String.sub full_hash 0 8, Active)
-  | "ProtoALphaALphaALphaALphaALphaALphaALphaALphaDdp3zK" -> ("alpha", Active)
-  | _ -> (*We assume that unmatched protocols are beta ones*) ("beta", Active)
+      {short_hash = String.sub full_hash 0 8; status = Active}
+  | "ProtoALphaALphaALphaALphaALphaALphaALphaALphaDdp3zK" ->
+      {short_hash = "alpha"; status = Active}
+  | _ ->
+      (*We assume that unmatched protocols are beta ones*)
+      {short_hash = "beta"; status = Active}
 
-let protocol_short_hash h = fst (protocol_info (Protocol_hash.to_b58check h))
+let protocol_short_hash h =
+  (protocol_info (Protocol_hash.to_b58check h)).short_hash
 
-let protocol_status h = snd (protocol_info (Protocol_hash.to_b58check h))
+let protocol_status h = (protocol_info (Protocol_hash.to_b58check h)).status
