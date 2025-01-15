@@ -26,6 +26,7 @@ let z_typ = Check.(convert Z.to_int64 int64)
 let expect_ok msg = function Ok x -> x | Error _err -> Test.fail msg
 
 let test_wasm_runtime_id () =
+  let open Evm_node_lib_dev_encoding in
   register ~title:"test wasm_runtime_run" @@ fun () ->
   Log.info "Initialize the tree" ;
   let* tree =
@@ -46,7 +47,7 @@ let test_wasm_runtime_id () =
       []
   in
   Log.info "Check state consistency" ;
-  let l2_chain_id = Evm_node_config.L2_chain_id.from_int 0 in
+  let l2_chain_id = L2_chain_id.from_int 1 in
   let* quantity =
     Durable_storage.current_block_number ~l2_chain_id (fun key ->
         let* candidate = Evm_state.inspect tree key in
