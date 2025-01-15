@@ -827,11 +827,11 @@ module Replay_block = struct
 
   type input = Ethereum_types.quantity
 
-  type output = block
+  type output = unit
 
   let input_encoding = quantity_encoding
 
-  let output_encoding = block_encoding
+  let output_encoding = Data_encoding.unit
 
   let method_ = "tez_replayBlock"
 

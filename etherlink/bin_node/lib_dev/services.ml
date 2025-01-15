@@ -965,14 +965,14 @@ let dispatch_private_request (rpc : Configuration.rpc)
               ~none:[error_of_fmt "missing block number"]
               block_number
           in
-          let* (block : Ethereum_types.block) =
+          let* () =
             Backend_rpc.replay
               ~l2_chains:
                 (config.l2_chains
                 |> List.map (fun l2_chain -> l2_chain.Configuration.id))
               block_number
           in
-          rpc_ok block
+          rpc_ok ()
         in
         build ~f module_ parameters
     | _ -> Stdlib.failwith "The pattern matching of methods is not exhaustive"

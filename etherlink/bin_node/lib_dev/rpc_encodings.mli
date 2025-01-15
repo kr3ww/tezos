@@ -307,9 +307,7 @@ module Eth_max_priority_fee_per_gas :
   METHOD with type input = unit and type output = Ethereum_types.quantity
 
 module Replay_block :
-  METHOD
-    with type input = Ethereum_types.quantity
-     and type output = Ethereum_types.block
+  METHOD with type input = Ethereum_types.quantity and type output = unit
 
 module Trace_transaction :
   METHOD

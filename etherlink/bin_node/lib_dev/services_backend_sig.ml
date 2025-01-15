@@ -94,7 +94,7 @@ module type S = sig
   val replay :
     l2_chains:L2_chain_id.t list ->
     Ethereum_types.quantity ->
-    Ethereum_types.block tzresult Lwt.t
+    unit tzresult Lwt.t
 
   (** [coinbase ()] returns the sequencer pool address if it exists,
       or the zero address. *)
@@ -141,7 +141,7 @@ module Make (Backend : Backend) (Executor : Evm_execution.S) : S = struct
       Executor.replay ~l2_chains ~log_file:"replay_rpc" ~profile:false number
     in
     match result with
-    | Apply_success {block; _} -> return block
+    | Apply_success _ -> return_unit
     | Apply_failure -> failwith "Could not replay the block"
 
   let smart_rollup_address = Backend.smart_rollup_address
