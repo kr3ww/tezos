@@ -66,6 +66,8 @@ let of_receipt_and_object
        gasPrice = gas_price;
        hash = _;
        input;
+       max_priority_fee_per_gas = _;
+       max_fee_per_gas = _;
        nonce;
        to_ = _;
        transactionIndex = _;

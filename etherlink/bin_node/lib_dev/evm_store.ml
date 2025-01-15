@@ -1006,6 +1006,8 @@ module Transactions = struct
             gasPrice = gas_price;
             hash;
             input;
+            max_priority_fee_per_gas = None;
+            max_fee_per_gas = None;
             nonce;
             to_;
             transactionIndex = Some index;
@@ -1085,6 +1087,8 @@ module Blocks = struct
               gasPrice = gas_price;
               hash;
               input;
+              max_priority_fee_per_gas = None;
+              max_fee_per_gas = None;
               nonce;
               to_;
               transactionIndex = Some index;
