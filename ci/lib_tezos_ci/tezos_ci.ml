@@ -441,7 +441,19 @@ module Pipeline = struct
       jobs ;
     let prepend_config =
       (match pipeline with
-      | Pipeline _ -> []
+      | Pipeline {container_scanning_template; _} -> (
+          match container_scanning_template with
+          | Some true ->
+              [
+                Gitlab_ci.Types.Include
+                  [
+                    {
+                      subkey = Template "Jobs/Container-Scanning.gitlab-ci.yml";
+                      rules = [];
+                    };
+                  ];
+              ]
+          | Some false | None -> [])
       | Child_pipeline _ ->
           Gitlab_ci.Types.
             [
