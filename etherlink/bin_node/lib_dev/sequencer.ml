@@ -120,10 +120,17 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
           ~cctxt
           ~sequencer_key:sequencer_config.sequencer
           ~timestamp:genesis_timestamp
-          ~transactions:[]
-          ~delayed_transactions:[]
+          ~chain_blueprints:
+            (List.map
+               (fun _ ->
+                 Sequencer_blueprint.
+                   {
+                     parent_hash = Ethereum_types.genesis_parent_hash;
+                     delayed_transactions = [];
+                     transactions = [];
+                   })
+               configuration.l2_chains)
           ~number:Ethereum_types.(Qty Z.zero)
-          ~parent_hash:Ethereum_types.genesis_parent_hash
       in
       let genesis_payload =
         Sequencer_blueprint.create_inbox_payload
@@ -176,7 +183,6 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
         smart_rollup_address = smart_rollup_address_b58;
         sequencer_key = sequencer_config.sequencer;
         maximum_number_of_chunks = sequencer_config.max_number_of_chunks;
-        l2_chains = configuration.l2_chains;
       }
   in
   let* () =

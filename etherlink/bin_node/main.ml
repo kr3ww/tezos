@@ -1183,21 +1183,37 @@ let make_dev_messages ~kind ~smart_rollup_address data =
   let open Evm_node_lib_dev_encoding in
   let transactions =
     List.map
-      (fun s -> Ethereum_types.hex_of_string s |> Ethereum_types.hex_to_bytes)
+      (List.map (fun s ->
+           Ethereum_types.hex_of_string s |> Ethereum_types.hex_to_bytes))
       data
   in
   let* messages =
     match kind with
-    | `Blueprint (cctxt, sk_uri, timestamp, number, parent_hash) ->
+    | `Blueprint (cctxt, sk_uri, timestamp, number, parent_hashes) ->
+        let*? chain_blueprints =
+          List.map2
+            ~when_different_lengths:
+              (Error_monad.TzTrace.make
+                 (Error_monad.Exn
+                    (Invalid_argument
+                       "transactions and parent hashes should have compatible \
+                        lengths")))
+            (fun parent_hash transactions ->
+              let parent_hash =
+                Ethereum_types.block_hash_of_string parent_hash
+              in
+              Sequencer_blueprint.
+                {parent_hash; delayed_transactions = []; transactions})
+            parent_hashes
+            transactions
+        in
         let* blueprint_chunks =
           Sequencer_blueprint.prepare
             ~cctxt
             ~sequencer_key:sk_uri
             ~timestamp
             ~number:(Ethereum_types.quantity_of_z number)
-            ~parent_hash:(Ethereum_types.block_hash_of_string parent_hash)
-            ~transactions
-            ~delayed_transactions:[]
+            ~chain_blueprints
         in
         let blueprint_payload =
           Sequencer_blueprint.create_inbox_payload
@@ -1210,7 +1226,7 @@ let make_dev_messages ~kind ~smart_rollup_address data =
           List.map_e
             (fun tx ->
               Transaction_format.make_encoded_messages ~smart_rollup_address tx)
-            transactions
+            (List.flatten transactions)
         in
         return (chunks |> List.map snd |> List.flatten)
   in
@@ -1283,10 +1299,9 @@ let chunker_command =
               sequencer_key,
               blueprint_timestamp,
               blueprint_number,
-              blueprint_parent_hash )
+              List.map (fun _ -> blueprint_parent_hash) data )
         else return `Transaction
       in
-      let data = List.flatten data in
       let print_chunks smart_rollup_address data =
         let* messages = make_dev_messages ~kind ~smart_rollup_address data in
         Format.printf "Chunked transactions :\n%!" ;

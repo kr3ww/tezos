@@ -10,11 +10,16 @@ open Evm_context_types
 
 type init_status = Loaded | Created
 
-type head = {
+type l2_chain_head = {
+  l2_chain_id : L2_chain_id.t;
   current_block_hash : Ethereum_types.block_hash;
+}
+
+type head = {
+  l2_chain_heads : l2_chain_head list;
+  evm_state : Evm_state.t;
   finalized_number : Ethereum_types.quantity;
   next_blueprint_number : Ethereum_types.quantity;
-  evm_state : Evm_state.t;
   pending_upgrade : Evm_events.Upgrade.t option;
 }
 
@@ -29,12 +34,12 @@ type parameters = {
 }
 
 type session_state = {
+  mutable l2_chain_heads : l2_chain_head list;
+  mutable evm_state : Evm_state.t;
   mutable context : Irmin_context.rw;
   mutable finalized_number : Ethereum_types.quantity;
   mutable next_blueprint_number : Ethereum_types.quantity;
-  mutable current_block_hash : Ethereum_types.block_hash;
   mutable pending_upgrade : Evm_store.pending_kernel_upgrade option;
-  mutable evm_state : Evm_state.t;
   mutable last_split_block : (Ethereum_types.quantity * Time.Protocol.t) option;
       (** Garbage collector session related information. *)
 }
@@ -118,20 +123,21 @@ module State = struct
     (* [dup session] creates a copy of [session] that can be safely modified
        without altering the initial value. *)
     let dup
-        {
-          context;
-          finalized_number;
-          next_blueprint_number;
-          current_block_hash;
-          pending_upgrade;
-          evm_state;
-          last_split_block;
-        } =
+        ({
+           l2_chain_heads;
+           context;
+           finalized_number;
+           next_blueprint_number;
+           pending_upgrade;
+           evm_state;
+           last_split_block;
+         } :
+          session_state) =
       {
+        l2_chain_heads;
         context;
         finalized_number;
         next_blueprint_number;
-        current_block_hash;
         pending_upgrade;
         evm_state;
         last_split_block;
@@ -140,28 +146,28 @@ module State = struct
     (* [apply session session'] modifies [session] in-place to match the content of [session']. *)
     let apply session
         {
+          l2_chain_heads;
           context;
           finalized_number;
           next_blueprint_number;
-          current_block_hash;
           pending_upgrade;
           evm_state;
           last_split_block;
         } =
+      session.l2_chain_heads <- l2_chain_heads ;
       session.context <- context ;
       session.finalized_number <- finalized_number ;
       session.next_blueprint_number <- next_blueprint_number ;
-      session.current_block_hash <- current_block_hash ;
       session.pending_upgrade <- pending_upgrade ;
       session.evm_state <- evm_state ;
       session.last_split_block <- last_split_block
 
-    let session_to_head_info session =
+    let session_to_head_info (session : session_state) : head =
       {
+        l2_chain_heads = session.l2_chain_heads;
         evm_state = session.evm_state;
         finalized_number = session.finalized_number;
         next_blueprint_number = session.next_blueprint_number;
-        current_block_hash = session.current_block_hash;
         pending_upgrade =
           Option.map
             (fun pending_upgrade -> pending_upgrade.Evm_store.kernel_upgrade)
@@ -191,7 +197,7 @@ module State = struct
       Lwt.wakeup head_info_waker first_head
   end
 
-  let load ~l2_chains:_ ~data_dir ~store_perm:perm index =
+  let load ~l2_chains ~data_dir ~store_perm:perm index =
     let open Lwt_result_syntax in
     let* store = Evm_store.init ~data_dir ~perm () in
     Evm_store.use store @@ fun conn ->
@@ -200,23 +206,31 @@ module State = struct
     | Some (Qty latest_blueprint_number, checkpoint) ->
         let*! context = Irmin_context.checkout_exn index checkpoint in
         let*! evm_state = Irmin_context.PVMState.get context in
-        let l2_chain_id = (* FIXME *) L2_chain_id.from_int 1 in
-        let+ current_block_hash =
-          Evm_state.current_block_hash ~l2_chain_id evm_state
+        let* chain_heads =
+          l2_chains
+          |> List.map_ep (fun l2_chain_id ->
+                 let+ hash =
+                   Evm_state.current_block_hash ~l2_chain_id evm_state
+                 in
+                 {l2_chain_id; current_block_hash = hash})
         in
-        ( store,
-          context,
-          Ethereum_types.Qty Z.(succ latest_blueprint_number),
-          current_block_hash,
-          Loaded )
-    | None ->
-        let context = Irmin_context.empty index in
         return
           ( store,
             context,
-            Ethereum_types.Qty Z.zero,
-            Ethereum_types.genesis_parent_hash,
-            Created )
+            Ethereum_types.Qty Z.(succ latest_blueprint_number),
+            chain_heads,
+            Loaded )
+    | None ->
+        let context = Irmin_context.empty index in
+        let chain_heads =
+          l2_chains
+          |> List.map (fun l2_chain_id ->
+                 {
+                   l2_chain_id;
+                   current_block_hash = Ethereum_types.genesis_parent_hash;
+                 })
+        in
+        return (store, context, Ethereum_types.Qty Z.zero, chain_heads, Created)
 
   let commit store (context : Irmin_context.rw) evm_state number =
     let open Lwt_result_syntax in
@@ -389,13 +403,8 @@ module State = struct
     let* pending_upgrade = Evm_store.Kernel_upgrades.find_latest_pending conn in
     (* Update mutable session values. *)
     let next_blueprint_number = Ethereum_types.Qty.next l2_level in
-    let l2_chain_id = (* FIXME *) L2_chain_id.from_int 1 in
-    let* current_block_hash =
-      Evm_state.current_block_hash ~l2_chain_id evm_state
-    in
     ctxt.session.next_blueprint_number <- next_blueprint_number ;
     ctxt.session.evm_state <- evm_state ;
-    ctxt.session.current_block_hash <- current_block_hash ;
     ctxt.session.context <- context ;
     ctxt.session.pending_upgrade <- pending_upgrade ;
     return evm_state
@@ -739,14 +748,22 @@ module State = struct
         in
         tzfail (Cannot_apply_blueprint {local_state_level = Z.pred next})
 
-  let on_new_head ~l2_chain_id:_ ?split_info ctxt ~applied_upgrade evm_state
+  let on_new_head ~l2_chain_id ?split_info ctxt ~applied_upgrade evm_state
       context block blueprint_with_events =
     let open Lwt_syntax in
     let (Qty level) = ctxt.session.next_blueprint_number in
     ctxt.session.evm_state <- evm_state ;
     ctxt.session.context <- context ;
     ctxt.session.next_blueprint_number <- Qty (Z.succ level) ;
-    ctxt.session.current_block_hash <- Ethereum_types.(block.hash) ;
+    let l2_chain_heads =
+      List.map
+        (fun h ->
+          if h.l2_chain_id = l2_chain_id then
+            {h with current_block_hash = block.Ethereum_types.hash}
+          else h)
+        ctxt.session.l2_chain_heads
+    in
+    ctxt.session.l2_chain_heads <- l2_chain_heads ;
     Lwt_watcher.notify head_watcher (Ethereum_types.Subscription.NewHeads block) ;
     Option.iter
       (fun (split_level, split_timestamp) ->
@@ -763,28 +780,29 @@ module State = struct
           Tezos_crypto.Hashed.Smart_rollup_address.t;
       }
 
-  let prepare_local_flushed_blueprint ctxt parent_hash
+  let prepare_local_flushed_blueprint ctxt _parent_hash
       Evm_events.Flushed_blueprint.
-        {transactions; timestamp; level = flushed_level} =
+        {transactions; timestamp = _; level = _flushed_level} =
     let open Lwt_result_syntax in
-    let hashes =
+    let _hashes =
       List.map (fun tx -> tx.Evm_events.Delayed_transaction.hash) transactions
     in
-    let* sequencer_key, cctxt =
+    let* _sequencer_key, _cctxt =
       match ctxt.sequencer_wallet with
       | None ->
           failwith "Only sequencer is capable to handle the flushed blueprint"
       | Some (sequencer_key, cctxt) -> return (sequencer_key, cctxt)
     in
     let* blueprint_chunks =
-      Sequencer_blueprint.prepare
-        ~sequencer_key
-        ~cctxt
-        ~timestamp
-        ~transactions:[]
-        ~delayed_transactions:hashes
-        ~parent_hash
-        ~number:flushed_level
+      (* Sequencer_blueprint.prepare *)
+      (*   ~sequencer_key *)
+      (*   ~cctxt *)
+      (*   ~timestamp *)
+      (*   ~transactions:[] *)
+      (*   ~delayed_transactions:hashes *)
+      (*   ~parent_hash *)
+      (*   ~number:flushed_level *)
+      return []
     in
     let payload =
       Sequencer_blueprint.create_inbox_payload
@@ -1310,9 +1328,15 @@ module State = struct
         configuration.l2_chains
     in
     let* index = irmin_load ?snapshot_url ~data_dir configuration in
-    let* store, context, next_blueprint_number, current_block_hash, init_status
-        =
-      load ~l2_chains:configuration.l2_chains ~data_dir ~store_perm index
+    let* store, context, next_blueprint_number, l2_chain_heads, init_status =
+      load
+        ~l2_chains:
+          (List.map
+             (fun (l2_chain : Configuration.l2_chain) -> l2_chain.id)
+             configuration.l2_chains)
+        ~data_dir
+        ~store_perm
+        index
     in
     Evm_store.use store @@ fun conn ->
     let* () =
@@ -1389,10 +1413,10 @@ module State = struct
         smart_rollup_address;
         session =
           {
+            l2_chain_heads;
             context;
             finalized_number;
             next_blueprint_number;
-            current_block_hash;
             pending_upgrade;
             evm_state;
             last_split_block;
@@ -1601,15 +1625,15 @@ module State = struct
       let* sequencer =
         Durable_storage.sequencer (read_from_state ctxt.session.evm_state)
       in
-      let blueprint_parent_hash =
-        Sequencer_blueprint.kernel_blueprint_parent_hash_of_payload
+      let blueprint_parent_hashes =
+        Sequencer_blueprint.kernel_blueprint_parent_hashes_of_payload
           sequencer
           blueprint_with_events.blueprint.payload
       in
       (* FIXME *)
       let l2_chain_id = L2_chain_id.from_int 1 in
-      match blueprint_parent_hash with
-      | Some blueprint_parent_hash -> (
+      match blueprint_parent_hashes with
+      | Some blueprint_parent_hashes -> (
           (* If the blueprint parent hash is not equal to whatever block hash
              we have for its predecessor, that means this is not the first
              block of the reorganization and we traverse backward the blueprints
@@ -1637,7 +1661,13 @@ module State = struct
               in
               return_none
           | Some local_parent_block_hash ->
-              if local_parent_block_hash <> blueprint_parent_hash then
+              if
+                not
+                  (List.mem
+                     ~equal:( = )
+                     local_parent_block_hash
+                     blueprint_parent_hashes)
+              then
                 (* Reorganization started on an older block, we
                    traverse the chain backward. *)
                 let* blueprint_pred =
@@ -1969,33 +1999,17 @@ let init_store_from_rollup_node ~data_dir ~evm_state ~irmin_context ~l2_chains:_
   (* For changes made to [evm_state] to take effect, we commit the result *)
   let*! evm_node_context = Irmin_context.PVMState.set irmin_context evm_state in
   let*! checkpoint = Irmin_context.commit evm_node_context in
-  let l2_chain_id =
-    (* FIXME *)
-    L2_chain_id.from_int 1
-  in
 
-  (* Assert we can read the current blueprint number *)
-  let* current_blueprint_number =
-    let*! current_blueprint_number_opt =
+  (* Assert we can read the next blueprint number *)
+  let* next_blueprint_number =
+    let*! next_blueprint_number_opt =
       Evm_state.inspect
         evm_state
-        (Durable_storage_path.Block.current_number ~l2_chain_id)
+        Durable_storage_path.Blueprint.next_blueprint_number
     in
-    match current_blueprint_number_opt with
+    match next_blueprint_number_opt with
     | Some bytes -> return (Bytes.to_string bytes |> Z.of_bits)
     | None -> failwith "The blueprint number was not found"
-  in
-
-  (* Assert we can read the current block hash *)
-  let* () =
-    let*! current_block_hash_opt =
-      Evm_state.inspect
-        evm_state
-        (Durable_storage_path.Block.current_hash ~l2_chain_id)
-    in
-    match current_block_hash_opt with
-    | Some _bytes -> return_unit
-    | None -> failwith "The block hash was not found"
   in
   (* Init the store *)
   let* store = Evm_store.init ~data_dir ~perm:`Read_write () in
@@ -2003,7 +2017,7 @@ let init_store_from_rollup_node ~data_dir ~evm_state ~irmin_context ~l2_chains:_
   let* () =
     Evm_store.Context_hashes.store
       conn
-      (Qty current_blueprint_number)
+      (Qty (Z.pred next_blueprint_number))
       checkpoint
   in
   return_unit

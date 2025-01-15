@@ -45,15 +45,16 @@ let encode_transaction raw =
   let open Rlp in
   Value (Bytes.of_string raw)
 
-type kernel_blueprint = {
-  parent_hash : block_hash;
-  delayed_transactions : hash list;
+type chain_blueprint = {
+  parent_hash : Ethereum_types.block_hash;
+  delayed_transactions : Ethereum_types.hash list;
   transactions : string list;
-  timestamp : Time.Protocol.t;
 }
 
-let kernel_blueprint_to_rlp
-    {parent_hash; delayed_transactions; transactions; timestamp} =
+let empty_chain_blueprint parent_hash =
+  {parent_hash; delayed_transactions = []; transactions = []}
+
+let make_chain_blueprint {parent_hash; delayed_transactions; transactions} =
   let open Rlp in
   let delayed_transactions =
     List
@@ -65,23 +66,34 @@ let kernel_blueprint_to_rlp
     let m = List.map encode_transaction transactions in
     List m
   in
-  let timestamp = Value (Ethereum_types.timestamp_to_bytes timestamp) in
   let parent_hash =
     Value (block_hash_to_bytes parent_hash |> Bytes.of_string)
   in
-  List [parent_hash; delayed_transactions; messages; timestamp]
+  List [parent_hash; delayed_transactions; messages]
 
-let kernel_blueprint_parent_hash_of_rlp s =
-  match Rlp.decode s with
-  | Ok
-      Rlp.(
-        List [Value parent_hash; _delayed_transactions; _messages; _timestamp])
-    ->
+type kernel_blueprint = {
+  chain_blueprints : chain_blueprint list;
+  timestamp : Time.Protocol.t;
+}
+
+let kernel_blueprint_to_rlp {chain_blueprints; timestamp} =
+  let open Rlp in
+  let chain_blueprints =
+    List (List.map make_chain_blueprint chain_blueprints)
+  in
+  let timestamp = Value (Ethereum_types.timestamp_to_bytes timestamp) in
+  List [chain_blueprints; timestamp]
+
+let chain_blueprint_parent_hash_of_rlp = function
+  | Rlp.(List [Value parent_hash; _delayed_transactions; _messages]) ->
       Some (decode_block_hash parent_hash)
   | _ -> None
 
+let empty_blueprint parent_hashes = List.map empty_chain_blueprint parent_hashes
+
 let make_blueprint_chunks kernel_blueprint =
-  let blueprint = Rlp.encode @@ kernel_blueprint_to_rlp kernel_blueprint in
+  let open Rlp in
+  let blueprint = kernel_blueprint_to_rlp kernel_blueprint |> encode in
   match String.chunk_bytes max_chunk_size blueprint with
   | Ok chunks -> chunks
   | _ ->
@@ -181,14 +193,10 @@ let chunk_of_rlp s =
         (Signature.of_bytes_opt signature)
   | _ -> None
 
-let prepare ~cctxt ~sequencer_key ~timestamp ~number ~parent_hash
-    ~(delayed_transactions : Ethereum_types.hash list) ~transactions =
+let prepare ~cctxt ~sequencer_key ~timestamp ~number ~chain_blueprints =
   let open Lwt_result_syntax in
   let open Rlp in
-  let chunks =
-    make_blueprint_chunks
-      {parent_hash; delayed_transactions; transactions; timestamp}
-  in
+  let chunks = make_blueprint_chunks {timestamp; chain_blueprints} in
   let nb_chunks = List.length chunks in
   let message_from_chunk nb_chunks chunk_index chunk =
     let value = Bytes.of_string chunk in
@@ -257,7 +265,7 @@ let create_dal_payloads chunks =
       |> Message_format.frame_dal_message Blueprint_chunk)
     chunks
 
-let kernel_blueprint_parent_hash_of_payload sequencer payload =
+let kernel_blueprint_parent_hashes_of_payload sequencer payload =
   let chunks = decode_inbox_payload sequencer payload in
   let bytes =
     List.fold_left
@@ -266,4 +274,17 @@ let kernel_blueprint_parent_hash_of_payload sequencer payload =
       Bytes.empty
       chunks
   in
-  kernel_blueprint_parent_hash_of_rlp bytes
+  match Rlp.decode bytes with
+  | Ok Rlp.(List [List chain_blueprints; _timestamp]) ->
+      let open Option_syntax in
+      let* rev_hashes =
+        List.fold_left
+          (fun acc chain_blueprint ->
+            let* acc in
+            let* hash = chain_blueprint_parent_hash_of_rlp chain_blueprint in
+            return (hash :: acc))
+          (return [])
+          chain_blueprints
+      in
+      return (List.rev rev_hashes)
+  | _ -> None

@@ -8,11 +8,16 @@
 
 type init_status = Loaded | Created
 
-type head = {
+type l2_chain_head = {
+  l2_chain_id : L2_chain_id.t;
   current_block_hash : Ethereum_types.block_hash;
+}
+
+type head = {
+  l2_chain_heads : l2_chain_head list;
+  evm_state : Evm_state.t;
   finalized_number : Ethereum_types.quantity;
   next_blueprint_number : Ethereum_types.quantity;
-  evm_state : Evm_state.t;
   pending_upgrade : Evm_events.Upgrade.t option;
 }
 

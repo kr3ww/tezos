@@ -10,7 +10,6 @@ type parameters = {
   smart_rollup_address : string;
   sequencer_key : Client_keys.sk_uri;
   maximum_number_of_chunks : int;
-  l2_chains : Configuration.l2_chain list;
 }
 
 (* The size of a delayed transaction is overapproximated to the maximum size
@@ -133,9 +132,8 @@ let take_delayed_transactions maximum_number_of_chunks =
   in
   return (delayed_transactions, remaining_cumulative_size)
 
-let produce_block_with_transactions ~sequencer_key ~cctxt ~timestamp
-    ~smart_rollup_address ~transactions_and_objects ~delayed_hashes head_info =
-  let open Lwt_result_syntax in
+let produce_chain_blueprint_with_transactions ~transactions_and_objects
+    ~delayed_hashes head_info =
   let transactions, tx_hashes =
     List.to_seq transactions_and_objects
     |> Seq.map (fun (raw, (obj : Ethereum_types.transaction_object)) ->
@@ -143,6 +141,19 @@ let produce_block_with_transactions ~sequencer_key ~cctxt ~timestamp
     |> Seq.split
     |> fun (l, r) -> (List.of_seq l, List.of_seq r)
   in
+  ( Sequencer_blueprint.
+      {
+        parent_hash = head_info.Evm_context.current_block_hash;
+        delayed_transactions = delayed_hashes;
+        transactions;
+      },
+    tx_hashes )
+
+let produce_block_with_transactions ~sequencer_key ~cctxt ~timestamp
+    ~smart_rollup_address ~chain_blueprints head_info =
+  let open Lwt_result_syntax in
+  (* TODO: reactivate delayed inbox and make it multi-chain *)
+  let delayed_hashes = [] in
   Misc.with_timing
     (Blueprint_events.blueprint_production
        head_info.Evm_context.next_blueprint_number)
@@ -156,9 +167,7 @@ let produce_block_with_transactions ~sequencer_key ~cctxt ~timestamp
       ~sequencer_key
       ~cctxt
       ~timestamp
-      ~transactions
-      ~delayed_transactions:delayed_hashes
-      ~parent_hash:head_info.current_block_hash
+      ~chain_blueprints
       ~number:head_info.next_blueprint_number
   in
   let blueprint_payload =
@@ -190,51 +199,67 @@ let produce_block_with_transactions ~sequencer_key ~cctxt ~timestamp
       (Blueprints_publisher_types.Request.Blueprint
          {chunks = blueprint_chunks; inbox_payload = blueprint_payload})
   in
-  let*! () =
-    List.iter_p
-      (fun hash -> Block_producer_events.transaction_selected ~hash)
-      (tx_hashes @ delayed_hashes)
-  in
   return_unit
 
 (** Produces a block if we find at least one valid transaction in the transaction
     pool or if [force] is true. *)
 let produce_block_if_needed ~cctxt ~smart_rollup_address ~sequencer_key ~force
-    ~timestamp ~delayed_hashes ~remaining_cumulative_size ~l2_chains head_info =
+    ~timestamp ~remaining_cumulative_size head_info =
   let open Lwt_result_syntax in
-  let* transactions_and_objects =
+  let* chain_blueprints, nb_transactions =
     (* Low key optimization to avoid even checking the txpool if there is not
        enough space for the smallest transaction. *)
     if remaining_cumulative_size <= minimum_ethereum_transaction_size then
-      return []
+      return
+        ( Sequencer_blueprint.empty_blueprint
+            (List.map
+               (fun head_info -> head_info.Evm_context.current_block_hash)
+               head_info.Evm_context.l2_chain_heads),
+          0 )
     else
-      let* l =
-        l2_chains
-        |> List.map_ep (fun (l2_chain_config : Configuration.l2_chain) ->
-               Tx_pool.pop_transactions
-                 ~id:l2_chain_config.id
-                 ~maximum_cumulative_size:remaining_cumulative_size)
+      let* rev_chain_blueprints, nb_transactions =
+        head_info.Evm_context.l2_chain_heads
+        |> List.fold_left_es
+             (fun (acc_chain_bp, nb) (head_info : Evm_context.l2_chain_head) ->
+               let* transactions_and_objects =
+                 Tx_pool.pop_transactions
+                   ~id:head_info.l2_chain_id
+                   ~maximum_cumulative_size:remaining_cumulative_size
+               in
+               let chain_blueprint, tx_hashes =
+                 produce_chain_blueprint_with_transactions
+                   ~transactions_and_objects
+                   ~delayed_hashes:[]
+                   head_info
+               in
+               let*! () =
+                 List.iter_p
+                   (fun hash ->
+                     Block_producer_events.transaction_selected ~hash)
+                   tx_hashes
+               in
+               return
+                 (chain_blueprint :: acc_chain_bp, nb + List.length tx_hashes))
+             ([], 0)
       in
-      return (List.flatten l)
+      return (List.rev rev_chain_blueprints, nb_transactions)
   in
-  let n = List.length transactions_and_objects + List.length delayed_hashes in
-  if force || n > 0 then
+  if force || nb_transactions > 0 then
     let* () =
       produce_block_with_transactions
         ~sequencer_key
         ~cctxt
         ~timestamp
         ~smart_rollup_address
-        ~transactions_and_objects
-        ~delayed_hashes
+        ~chain_blueprints
         head_info
     in
     let* () =
-      l2_chains
-      |> List.iter_ep (fun (l2_chain_config : Configuration.l2_chain) ->
-             Tx_pool.clear_popped_transactions l2_chain_config.id)
+      head_info.l2_chain_heads
+      |> List.iter_ep (fun (head_info : Evm_context.l2_chain_head) ->
+             Tx_pool.clear_popped_transactions head_info.l2_chain_id)
     in
-    return n
+    return nb_transactions
   else return 0
 
 let head_info_and_delayed_transactions ~with_delayed_transactions
@@ -255,15 +280,15 @@ let head_info_and_delayed_transactions ~with_delayed_transactions
   let*! head_info = Evm_context.head_info () in
   return (head_info, delayed_hashes, remaining_cumulative_size)
 
-let produce_block ~l2_chains ~cctxt ~smart_rollup_address ~sequencer_key ~force
-    ~timestamp ~maximum_number_of_chunks ~with_delayed_transactions =
+let produce_block ~cctxt ~smart_rollup_address ~sequencer_key ~force ~timestamp
+    ~maximum_number_of_chunks ~with_delayed_transactions =
   let open Lwt_result_syntax in
   let* is_locked = Tx_pool.is_locked () in
   if is_locked then
     let*! () = Block_producer_events.production_locked () in
     return 0
   else
-    let* head_info, delayed_hashes, remaining_cumulative_size =
+    let* head_info, _delayed_hashes, remaining_cumulative_size =
       head_info_and_delayed_transactions
         ~with_delayed_transactions
         maximum_number_of_chunks
@@ -275,26 +300,29 @@ let produce_block ~l2_chains ~cctxt ~smart_rollup_address ~sequencer_key ~force
       | None -> false
     in
     if is_going_to_upgrade then
+      let chain_blueprints =
+        Sequencer_blueprint.empty_blueprint
+          (List.map
+             (fun head_info -> head_info.Evm_context.current_block_hash)
+             head_info.Evm_context.l2_chain_heads)
+      in
       let* () =
         produce_block_with_transactions
           ~sequencer_key
           ~cctxt
           ~timestamp
           ~smart_rollup_address
-          ~transactions_and_objects:[]
-          ~delayed_hashes:[]
+          ~chain_blueprints
           head_info
       in
       return 0
     else
       produce_block_if_needed
-        ~l2_chains
         ~cctxt
         ~sequencer_key
         ~timestamp
         ~smart_rollup_address
         ~force
-        ~delayed_hashes
         ~remaining_cumulative_size
         head_info
 
@@ -311,7 +339,6 @@ module Handlers = struct
     | Request.Produce_block (with_delayed_transactions, timestamp, force) ->
         protect @@ fun () ->
         let {
-          l2_chains;
           cctxt;
           smart_rollup_address;
           sequencer_key;
@@ -320,7 +347,6 @@ module Handlers = struct
           state
         in
         produce_block
-          ~l2_chains
           ~cctxt
           ~smart_rollup_address
           ~sequencer_key
