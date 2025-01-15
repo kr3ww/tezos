@@ -2,6 +2,7 @@
 (*                                                                           *)
 (* SPDX-License-Identifier: MIT                                              *)
 (* Copyright (c) 2024 Nomadic Labs, <contact@nomadic-labs.com>               *)
+(* Copyright (c) 2025 TriliTech <contact@trili.tech>                         *)
 (*                                                                           *)
 (*****************************************************************************)
 
@@ -27,3 +28,5 @@ val status_encoding : status t
 val protocol_short_hash : Protocol_hash.t -> string
 
 val protocol_status : Protocol_hash.t -> status
+
+val protocol_baker_args_rules : Protocol_hash.t -> Baker_args_rules.t trace
