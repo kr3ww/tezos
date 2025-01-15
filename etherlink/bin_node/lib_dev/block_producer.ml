@@ -150,10 +150,9 @@ let produce_chain_blueprint_with_transactions ~transactions_and_objects
     tx_hashes )
 
 let produce_block_with_transactions ~sequencer_key ~cctxt ~timestamp
-    ~smart_rollup_address ~chain_blueprints head_info =
+    ~smart_rollup_address ~chain_blueprints ~delayed_hashes:_ head_info =
   let open Lwt_result_syntax in
   (* TODO: reactivate delayed inbox and make it multi-chain *)
-  let _delayed_hashes = [] in
   Misc.with_timing
     (Blueprint_events.blueprint_production
        head_info.Evm_context.next_blueprint_number)
@@ -222,10 +221,11 @@ let produce_block_if_needed ~cctxt ~smart_rollup_address ~sequencer_key ~force
                    ~id:head_info.l2_chain_id
                    ~maximum_cumulative_size:remaining_cumulative_size
                in
+
                let chain_blueprint, tx_hashes =
                  produce_chain_blueprint_with_transactions
                    ~transactions_and_objects
-                   ~delayed_hashes:[]
+                   ~delayed_hashes:[] (* FIXME *)
                    head_info
                in
                let*! () =
@@ -248,6 +248,7 @@ let produce_block_if_needed ~cctxt ~smart_rollup_address ~sequencer_key ~force
         ~timestamp
         ~smart_rollup_address
         ~chain_blueprints
+        ~delayed_hashes:[] (* FIXME *)
         head_info
     in
     let* () =
@@ -309,6 +310,7 @@ let produce_block ~cctxt ~smart_rollup_address ~sequencer_key ~force ~timestamp
           ~timestamp
           ~smart_rollup_address
           ~chain_blueprints
+          ~delayed_hashes:[] (* FIXME *)
           head_info
       in
       return 0

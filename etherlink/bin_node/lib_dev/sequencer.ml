@@ -137,8 +137,15 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
           ~smart_rollup_address:smart_rollup_address_b58
           ~chunks:genesis_chunks
       in
+      (* There are no delayed transactions in the genesis blueprint *)
+      let genesis_delayed_transactions =
+        List.map (fun _l2_chain_config -> []) configuration.l2_chains
+      in
       let* () =
-        Evm_context.apply_blueprint genesis_timestamp genesis_payload []
+        Evm_context.apply_blueprint
+          genesis_timestamp
+          genesis_payload
+          genesis_delayed_transactions
       in
       Blueprints_publisher.publish
         Z.zero
