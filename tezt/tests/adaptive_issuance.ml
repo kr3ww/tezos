@@ -515,9 +515,11 @@ let test_staking =
       (["tolerated_inactivity_period"], `Int 3) :: overrides
     else overrides
   in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   let* _proto_hash, endpoint, client_1, node_1 = init ~overrides protocol in
-
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   let* eosod = edge_of_staking_over_delegation client_1 in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
 
   log_step 1 "Prepare second node for double baking" ;
   Log.info "Starting second node" ;
@@ -529,19 +531,27 @@ let test_staking =
         Node.(History_mode default_full);
       ]
   in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   let* () = Node.wait_for_ready node_2 in
   let* client_2 = Client.init ~endpoint:(Node node_2) () in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
 
   let* () = Client.Admin.trust_address client_1 ~peer:node_2
   and* () = Client.Admin.trust_address client_2 ~peer:node_1 in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   let* () = Client.Admin.connect_address client_1 ~peer:node_2 in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
 
   let stake_amount = Tez.of_int 600 in
   let delegate = "bootstrap2" in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
 
   log_step 2 "Create two stakers accounts" ;
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   let* staker0 = Client.gen_and_show_keys client_1 in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   let* staker1 = Client.gen_and_show_keys client_1 in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
 
   let transfer_to_staker0 =
     Client.spawn_transfer
@@ -551,6 +561,7 @@ let test_staking =
       ~receiver:staker0.alias
       client_1
   in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   let transfer_to_staker1 =
     Client.spawn_transfer
       ~burn_cap:Tez.one
@@ -559,40 +570,53 @@ let test_staking =
       ~receiver:staker1.alias
       client_1
   in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   let* () = bake_n ~endpoint ~protocol client_1 1 in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   let* () = transfer_to_staker0 |> Process.check in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   let* () = transfer_to_staker1 |> Process.check in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   let* () = bake_n ~endpoint ~protocol client_1 1 in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
 
   (* check staker0 cannot stake *)
   (* staker need a delegate to stake *)
   log_step 3 "Check staker0 cannot (un)stake as its delegate is not set" ;
   let stake = Client.spawn_stake Tez.one ~staker:staker0.alias client_1 in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   let* () =
     Process.check_error
       ~msg:(rex ".*Stake operations are only allowed when delegate is set.")
       stake
   in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   let unstake = Client.spawn_unstake Tez.one ~staker:staker0.alias client_1 in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   let* () =
     Process.check_error
       ~msg:(rex ".*Stake operations are only allowed when delegate is set.")
       unstake
   in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   log_step 4 "Set delegate for stakers" ;
   let*! () =
     Client.set_delegate ~src:staker0.alias ~delegate:"bootstrap2" client_1
   in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   let*! () =
     Client.set_delegate ~src:staker1.alias ~delegate:"bootstrap2" client_1
   in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   let* () = bake_n ~endpoint ~protocol client_1 1 in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
 
   (* delegate must accept staking *)
   log_step
     5
     "Check staker0 cannot stake as its delegate does not accept staking" ;
   let stake = Client.spawn_stake Tez.one ~staker:staker0.alias client_1 in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   let* () =
     Process.check_error
       ~msg:
@@ -602,8 +626,10 @@ let test_staking =
             parameter is set to 0.")
       stake
   in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
 
   log_step 6 "Changing delegate parameters to accept staking" ;
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
 
   (* set bootstrap2 parameters to accept stakers *)
   let set_delegate_parameters =
@@ -613,32 +639,41 @@ let test_staking =
       ~edge:"0.5"
       client_1
   in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
 
   log_step
     7
     "Check balances while waiting for parameters to be taken into account" ;
   let* () = bake_n ~endpoint ~protocol client_1 2 in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   let* () = set_delegate_parameters |> Process.check in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
 
   let* balance = Client.get_balance_for ~account:delegate client_1 in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
 
   let stake_error_balance_too_low =
     Client.spawn_stake balance ~staker:delegate client_1
   in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   let* () =
     Process.check_error
       ~msg:(rex "Balance of contract .* too low (.*) to spend .*")
       stake_error_balance_too_low
   in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
 
   let stake_error_negative =
     Client.spawn_stake (Tez.of_int (-1)) ~staker:delegate client_1
   in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   let* () = Process.check_error stake_error_negative in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
 
   let stake_error_negative =
     Client.spawn_stake (Tez.of_int 0) ~staker:delegate client_1
   in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   let* () =
     Process.check_error
       ~msg:
@@ -648,12 +683,17 @@ let test_staking =
       stake_error_negative
   in
 
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   let stake = Client.spawn_stake stake_amount ~staker:delegate client_1 in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   let* () = bake_n ~endpoint ~protocol client_1 2 in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   let* operation_hash = get_hash_of stake in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   Log.info "Stake operation hash: %s" operation_hash ;
 
   log_step 8 "Check balance updates and unstake requests" ;
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   let* () =
     check_balance_updates_for
       operation_hash
@@ -666,11 +706,15 @@ let test_staking =
       ]
       client_1
   in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   let unstake =
     Client.spawn_unstake (Tez.of_int 200) ~staker:delegate client_1
   in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   let* () = bake_n ~endpoint ~protocol client_1 2 in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   let* operation_hash = get_hash_of unstake in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   Log.info "Unstake operation hash: %s" operation_hash ;
   let* () =
     check_balance_updates_for
@@ -706,34 +750,47 @@ let test_staking =
       ]
       client_1
   in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   let* unstake_requests =
     Client.RPC.call client_1
     @@ RPC.get_chain_block_context_contract_unstake_requests
          Constant.bootstrap2.public_key_hash
   in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   let finalizable = JSON.(unstake_requests |-> "finalizable" |> as_list) in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   let unfinalizable =
     JSON.(unstake_requests |-> "unfinalizable" |-> "requests" |> as_list)
   in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   assert (List.length finalizable == 0) ;
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   assert (List.length unfinalizable > 0) ;
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
 
   let* unstaked_frozen_balance =
     Client.RPC.call client_1
     @@ RPC.get_chain_block_context_contract_unstaked_frozen_balance
          Constant.bootstrap2.public_key_hash
   in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   assert (unstaked_frozen_balance = 200000000) ;
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
 
   let* unstaked_finalizable_balance =
     Client.RPC.call client_1
     @@ RPC.get_chain_block_context_contract_unstaked_finalizable_balance
          Constant.bootstrap2.public_key_hash
   in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   assert (unstaked_finalizable_balance = 0) ;
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   let stake = Client.spawn_stake (Tez.of_int 600) ~staker:delegate client_1 in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   let* () = bake_n ~endpoint ~protocol client_1 2 in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   let* operation_hash = get_hash_of stake in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   let* () =
     check_balance_updates_for
       operation_hash
@@ -767,6 +824,7 @@ let test_staking =
       ]
       client_1
   in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
 
   log_step 9 "Check set_deposits_limit is not allowed after AI activation" ;
   let set_deposits_limit =
@@ -775,85 +833,111 @@ let test_staking =
       ~limit:"0"
       client_1
   in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
 
   (* lets bake 2 more blocks and delegate should accept staking *)
   let* () = bake_n ~endpoint ~protocol client_1 2 in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
 
   (* set_deposits_limit fails after AI activation *)
   let* () = Process.check ~expect_failure:true set_deposits_limit in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
 
   let* numerator =
     Client.RPC.call client_1
     @@ RPC.get_chain_block_context_contract_staking_numerator
          Constant.bootstrap2.public_key_hash
   in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   let* denominator =
     Client.RPC.call client_1
     @@ RPC.get_chain_block_context_contract_staking_numerator
          Constant.bootstrap2.public_key_hash
   in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   Log.info "Numerator/denominator before: %d/%d " numerator denominator ;
   let bake = Helpers.bake ~ai_vote:Pass ~endpoint ~protocol in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   let* () = Helpers.bake_n_cycles bake 1 client_1 in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
 
   let stake0 =
     Client.spawn_stake (Tez.of_int 2000) ~staker:staker0.alias client_1
   in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   let stake1 =
     Client.spawn_stake (Tez.of_int 1000) ~staker:staker1.alias client_1
   in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   let* () = bake_n ~endpoint ~protocol client_1 1 in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   let* () = Process.check ~expect_failure:false stake0 in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   let* () = Process.check ~expect_failure:false stake1 in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
 
   let* () = Helpers.bake_n_cycles bake 3 client_1 in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
 
   let* denominator =
     Client.RPC.call client_1
     @@ RPC.get_chain_block_context_delegate_staking_denominator
          Constant.bootstrap2.public_key_hash
   in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
 
   let* numerator0 =
     Client.RPC.call client_1
     @@ RPC.get_chain_block_context_contract_staking_numerator
          staker0.public_key_hash
   in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   Log.info
     "Numerator/denominator after for %s: %d/%d "
     staker0.alias
     numerator0
     (JSON.as_int denominator) ;
 
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   let* numerator1 =
     Client.RPC.call client_1
     @@ RPC.get_chain_block_context_contract_staking_numerator
          staker1.public_key_hash
   in
 
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   assert (numerator0 + numerator1 = JSON.as_int denominator) ;
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
 
   Log.info
     "Numerator/denominator after for %s: %d/%d "
     staker1.alias
     numerator1
     (JSON.as_int denominator) ;
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
 
   log_step 10 "Unstake with staker 0 and bootstrap2" ;
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   let unstake0 =
     Client.spawn_unstake (Tez.of_int 1000) ~staker:staker0.alias client_1
   in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   let unstake_baker =
     Client.spawn_unstake
       (Tez.of_int 1000)
       ~staker:Constant.bootstrap2.alias
       client_1
   in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   let* () = bake_n ~endpoint ~protocol client_1 2 in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   let* () = Process.check ~expect_failure:false unstake0 in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   let* () = Process.check ~expect_failure:false unstake_baker in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
 
   log_step 11 "Check reward increase with each blocks" ;
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   let check_and_return_balances ?check contract =
     let open Account in
     let* balance = Client.get_balance_for ~account:contract.alias client_1 in
@@ -875,35 +959,100 @@ let test_staking =
     | None -> ()) ;
     Lwt.return (balance, staked_balance)
   in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   let* balances0 = check_and_return_balances staker0 in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   let* balances1 = check_and_return_balances staker1 in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   let* balances_dlgt = check_and_return_balances Constant.bootstrap2 in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   let balances0 = ref balances0 in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   let balances1 = ref balances1 in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   let balances_dlgt = ref balances_dlgt in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
   let* () = bake_n ~endpoint ~protocol client_1 1 in
+  Format.eprintf "@.#########%s@.@." __LOC__ ;
 
   let* () =
     repeat 7 (fun () ->
+        Format.eprintf "@.#########%s@.@." __LOC__ ;
         let* () = bake_n ~endpoint ~protocol client_1 1 in
+        Format.eprintf "@.#########%s@.@." __LOC__ ;
         let* b0 = check_and_return_balances ~check:!balances0 staker0 in
+        Format.eprintf "@.#########%s@.@." __LOC__ ;
         let* b1 = check_and_return_balances ~check:!balances1 staker1 in
         let* b_dlgt =
           check_and_return_balances ~check:!balances_dlgt Constant.bootstrap2
         in
+        Format.eprintf "@.#########%s@.@." __LOC__ ;
         balances0 := b0 ;
         balances1 := b1 ;
         balances_dlgt := b_dlgt ;
+        Format.eprintf "@.#########%s@.@." __LOC__ ;
         let* bu = Operation_receipt.get_block_metadata client_1 in
+        Format.eprintf "@.#########%s@.@." __LOC__ ;
         let* bu = Operation_receipt.Balance_updates.from_result [bu] in
+        Format.eprintf "@.#########%s@.@." __LOC__ ;
+
+        let* constants =
+          RPC_core.call
+            (Node.as_rpc_endpoint node_1)
+            (RPC.get_chain_block_context_constants_parametric ())
+        in
+
+        let dal_incentives_enabled =
+          JSON.(
+            constants |-> "dal_parametric" |-> "incentives_enable" |> as_bool)
+        in
+        Format.eprintf "==== %b@." dal_incentives_enabled ;
+        let dal_rewards_weight_num, dal_rewards_weight_den =
+          if not dal_incentives_enabled then (0, 1)
+          else
+            ( JSON.(
+                constants |-> "dal_parametric" |-> "rewards_ratio"
+                |-> "numerator" |> as_int),
+              JSON.(
+                constants |-> "dal_parametric" |-> "rewards_ratio"
+                |-> "denominator" |> as_int) )
+        in
+        let amount_baker_share_modulo_DAL amount_baker_share =
+          let x =
+            amount_baker_share
+            * (dal_rewards_weight_den - dal_rewards_weight_num)
+            / dal_rewards_weight_den
+          in
+          Format.eprintf "==== before: %d, after %d@." amount_baker_share x ;
+
+          x
+        in
+
         let amount_baker_share, amount_delegation, amount_edge, amount_stakers =
           match eosod with
-          | 2 -> (834, 7877, 4, 4)
-          | 3 -> (1194, 7514, 6, 5)
+          | 2 ->
+              ( amount_baker_share_modulo_DAL 834,
+                amount_baker_share_modulo_DAL 7877,
+                4,
+                4 )
+          | 3 ->
+              if dal_incentives_enabled then (1074, 6763, 5, 5)
+              else (1194, 7514, 6, 5)
           | _ ->
               Log.error "Unexpected edge_of_staking_over_baking value: %d" eosod ;
               (0, 0, 0, 0)
         in
+        Format.eprintf
+          "@.#########%s -- expected amount_baker_share is: %d @.@."
+          __LOC__
+          amount_baker_share ;
+        Format.eprintf
+          "@.#########%s -- expected amount_delegation is: %d @.@."
+          __LOC__
+          amount_delegation ;
+
+        Format.eprintf "amount_edge = %d@." amount_edge ;
+
         (* check rewards *)
         check_balance_updates
           bu
@@ -992,6 +1141,7 @@ let test_staking =
               msg = "Delegates frozen deposits increased by staker rewards";
             };
           ] ;
+        Format.eprintf "@.#########%s@.@." __LOC__ ;
 
         Lwt.return_unit)
   in
@@ -1182,8 +1332,8 @@ let test_staking =
   (* slashed stake *)
   let amount_slashed_from_stakers_deposits =
     match eosod with
-    | 2 -> 50_248_756
-    | 3 -> 50_248_756
+    | 2 -> 50_248_756 * 9 / 10
+    | 3 -> 50_248_756 * 9 / 10
     | _ -> Test.fail "Unexpected edge_of_staking_over_baking value: %d" eosod
   in
   let amount_rewarded_from_stakers_deposits =
@@ -1196,8 +1346,10 @@ let test_staking =
   (* slashing baker (bootstrap2) stake*)
   let amount_slashed_from_baker_deposits =
     match eosod with
-    | 2 -> 10_049_764_326
-    | 3 -> 10_049_764_732
+    | 2 -> 10_049_764_326 * 9 / 10
+    | 3 -> 10_049_764_732 * 9 / 10
+    (*-45680688*)
+    (*-8222534780*)
     | _ -> Test.fail "Unexpected edge_of_staking_over_baking value: %d" eosod
   in
 
