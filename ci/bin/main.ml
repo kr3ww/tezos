@@ -272,10 +272,12 @@ let () =
        pipelines, daily on the 'master_branch'. Regular 'before_merging' \
        pipelines run only subset of all jobs depending on files modified by \
        the MR. This \"safety net\"-pipeline ensures that all jobs run at least \
-       daily." ;
+       daily."
+    ~container_scanning_template:true ;
   register
     "schedule_extended_rpc_test"
     schedule_extended_rpc_tests
+    ~container_scanning_template:true
     ~jobs:
       (Custom_extended_test_pipeline.jobs |> List.map (with_interruptible false))
     ~description:
@@ -288,6 +290,7 @@ let () =
     schedule_extended_validation_tests
     ~jobs:
       (Custom_extended_test_pipeline.jobs |> List.map (with_interruptible false))
+    ~container_scanning_template:false
     ~description:
       "Scheduled run of all tezt tests with single-process validation, weekly \
        on 'master'.\n\n\
