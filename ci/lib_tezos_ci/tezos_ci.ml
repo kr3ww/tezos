@@ -1306,7 +1306,6 @@ module Stages = struct
 
   let doc = Stage.register "doc"
 
-  (* Scanning vulnerabilities of Docker images. *)
   let scan = Stage.register "scan"
 
   let prepare_release = Stage.register "prepare_release"
