@@ -81,7 +81,12 @@ let double_baking ctxt ?(correct_order = true) bh1 bh2 =
     exposed by a double baking evidence operation. *)
 let test_valid_double_baking_evidence () =
   let open Lwt_result_syntax in
-  let* genesis, contracts = Context.init2 ~consensus_threshold:0 () in
+  (* TODO: https://gitlab.com/tezos/tezos/-/issues/7696
+
+     Enable DAL incentives for this test. *)
+  let* genesis, contracts =
+    Context.init2 ~consensus_threshold:0 ~dal_incentives_enable:false ()
+  in
   let* c = Context.get_constants (B genesis) in
   let p =
     c.parametric.percentage_of_frozen_deposits_slashed_per_double_baking
@@ -165,7 +170,12 @@ let double_attestation ctxt ?(correct_order = true) op1 op2 =
 
 let test_valid_double_baking_followed_by_double_attesting () =
   let open Lwt_result_syntax in
-  let* genesis, contracts = Context.init2 ~consensus_threshold:0 () in
+  let* genesis, contracts =
+    (* TODO: https://gitlab.com/tezos/tezos/-/issues/7696
+
+       Enable DAL incentives for this test. *)
+    Context.init2 ~consensus_threshold:0 ~dal_incentives_enable:false ()
+  in
   let* baker1, baker2 = Context.get_first_different_bakers (B genesis) in
   let* b = Block.bake genesis in
   let* blk_a, blk_b = block_fork ~policy:(By_account baker1) contracts b in
@@ -246,7 +256,12 @@ let block_fork_diff b =
 
 let test_valid_double_attesting_followed_by_double_baking () =
   let open Lwt_result_syntax in
-  let* genesis, contracts = Context.init2 ~consensus_threshold:0 () in
+  let* genesis, contracts =
+    (* TODO: https://gitlab.com/tezos/tezos/-/issues/7696
+
+       Enable DAL incentives for this test. *)
+    Context.init2 ~consensus_threshold:0 ~dal_incentives_enable:false ()
+  in
   let* baker1, baker2 = Context.get_first_different_bakers (B genesis) in
   let* blk_1, blk_2 = block_fork_diff genesis in
   let* blk_a = Block.bake blk_1 in
@@ -327,7 +342,15 @@ let test_valid_double_attesting_followed_by_double_baking () =
 let test_payload_producer_gets_evidence_rewards () =
   let open Lwt_result_syntax in
   let* genesis, contracts =
-    Context.init_n ~consensus_threshold:0 ~consensus_committee_size:64 10 ()
+    (* TODO: https://gitlab.com/tezos/tezos/-/issues/7696
+
+       Enable DAL incentives for this test. *)
+    Context.init_n
+      ~consensus_threshold:0
+      ~consensus_committee_size:64
+      ~dal_incentives_enable:false
+      10
+      ()
   in
   let* c = Context.get_constants (B genesis) in
   let p =
