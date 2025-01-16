@@ -272,10 +272,12 @@ let () =
        pipelines, daily on the 'master_branch'. Regular 'before_merging' \
        pipelines run only subset of all jobs depending on files modified by \
        the MR. This \"safety net\"-pipeline ensures that all jobs run at least \
-       daily." ;
+       daily."
+    ~template:"Jobs/Container-Scanning.gitlab-ci.yml" ;
   register
     "schedule_extended_rpc_test"
     schedule_extended_rpc_tests
+    ~template:"Jobs/Container-Scanning.gitlab-ci.yml"
     ~jobs:
       (Custom_extended_test_pipeline.jobs |> List.map (with_interruptible false))
     ~description:
