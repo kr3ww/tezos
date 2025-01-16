@@ -14,7 +14,7 @@ use crate::sequencer_blueprint::{
     UnsignedSequencerBlueprint,
 };
 use crate::storage::{
-    read_all_chain_ids, read_last_info_per_level_timestamp, read_timestamp_path,
+    read_chain_configurations, read_last_info_per_level_timestamp, read_timestamp_path,
     store_timestamp_path,
 };
 use crate::{delayed_inbox, DelayedInbox};
@@ -309,12 +309,12 @@ fn parse_and_validate_blueprint<Host: Runtime<true>>(
         }) => {
             let mut result_chain_blueprints = vec![];
             let mut total_size = 0;
-            let chain_ids = read_all_chain_ids(host)?;
-            for (chain_id, blueprint_with_hashes) in
-                chain_ids.iter().zip(chain_blueprints)
+            let chain_configs = read_chain_configurations(host);
+            for (chain_config, blueprint_with_hashes) in
+                chain_configs.iter().zip(chain_blueprints)
             {
                 let mut host = RelativeRuntime {
-                    root: world_state(chain_id)?,
+                    root: world_state(&chain_config.chain_id)?,
                     host: &mut *host,
                 };
                 let head = block_storage::read_current(&mut host);

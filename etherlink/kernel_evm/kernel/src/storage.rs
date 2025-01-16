@@ -31,7 +31,7 @@ use tezos_storage::{
 
 use crate::error::Error;
 use rlp::{Decodable, DecoderError, Encodable, Rlp};
-use tezos_ethereum::rlp_helpers::{FromRlpBytes, VersionedEncoding};
+use tezos_ethereum::rlp_helpers::{self, FromRlpBytes, VersionedEncoding};
 use tezos_ethereum::transaction::{
     TransactionHash, TransactionObject, TransactionReceipt,
 };
@@ -109,7 +109,8 @@ pub const EVM_TRANSACTIONS_OBJECTS: RefPath<false> =
     RefPath::assert_from(b"/transactions_objects");
 
 const EVM_CHAIN_ID: RefPath<true> = RefPath::assert_from(b"/evm/chain_id");
-const EVM_CHAIN_IDS: RefPath<true> = RefPath::assert_from(b"/evm/chain_ids");
+const EVM_CHAIN_CONFIGURATIONS: RefPath<true> =
+    RefPath::assert_from(b"/evm/chain_configurations");
 
 const EVM_MINIMUM_BASE_FEE_PER_GAS: RefPath<false> =
     RefPath::assert_from(b"/fees/minimum_base_fee_per_gas");
@@ -456,37 +457,65 @@ pub fn read_chain_id<Host: Runtime<true>>(host: &Host) -> Result<U256, Error> {
     read_u256_le(host, &EVM_CHAIN_ID).map_err(Error::from)
 }
 
-struct ChainIds(Vec<U256>);
+#[derive(Clone)]
+pub struct ChainConfiguration {
+    pub chain_id: U256,
+}
 
-impl Decodable for ChainIds {
+#[derive(Clone)]
+struct ChainConfigs(Vec<ChainConfiguration>);
+
+impl Decodable for ChainConfiguration {
     fn decode(decoder: &rlp::Rlp) -> Result<Self, DecoderError> {
-        let chain_ids: Vec<U256> = decoder.as_list()?;
-        Ok(ChainIds(chain_ids))
-    }
-}
-
-impl Encodable for ChainIds {
-    fn rlp_append(&self, stream: &mut rlp::RlpStream) {
-        let ChainIds(chain_ids) = self;
-        stream.append_list(chain_ids);
-    }
-}
-
-pub fn read_all_chain_ids<Host: Runtime<true>>(host: &Host) -> Result<Vec<U256>, Error> {
-    if let Ok(ChainIds(chain_ids)) = read_rlp(host, &EVM_CHAIN_IDS) {
-        Ok(chain_ids)
-    } else {
-        let chain_id = read_chain_id(host).unwrap_or(U256::one());
-        Ok(vec![chain_id])
+        rlp_helpers::check_list(decoder, 1)?;
+        let mut it = decoder.iter();
+        let chain_id =
+            rlp_helpers::decode_field(&rlp_helpers::next(&mut it)?, "chain_id")?;
+        Ok(Self { chain_id })
     }
 }
 
 #[cfg(test)]
-pub fn store_all_chain_ids<Host: Runtime<true>>(
+impl Encodable for ChainConfiguration {
+    fn rlp_append(&self, stream: &mut rlp::RlpStream) {
+        let Self { chain_id } = self;
+        stream.begin_list(1);
+        stream.append(chain_id);
+    }
+}
+
+impl Decodable for ChainConfigs {
+    fn decode(decoder: &rlp::Rlp) -> Result<Self, DecoderError> {
+        let chain_config: Vec<ChainConfiguration> = decoder.as_list()?;
+        Ok(Self(chain_config))
+    }
+}
+
+#[cfg(test)]
+impl Encodable for ChainConfigs {
+    fn rlp_append(&self, stream: &mut rlp::RlpStream) {
+        stream.append_list(&self.0);
+    }
+}
+
+pub fn read_chain_configurations<Host: Runtime<true>>(
+    host: &Host,
+) -> Vec<ChainConfiguration> {
+    if let Ok(ChainConfigs(chain_configs)) = read_rlp(host, &EVM_CHAIN_CONFIGURATIONS) {
+        chain_configs
+    } else {
+        let chain_id = read_chain_id(host).unwrap_or(U256::one());
+        vec![ChainConfiguration { chain_id }]
+    }
+}
+
+#[cfg(test)]
+pub fn store_chain_configurations<Host: Runtime<true>>(
     host: &mut Host,
-    chain_ids: Vec<U256>,
+    chain_configurations: &[ChainConfiguration],
 ) -> Result<(), Error> {
-    tezos_storage::store_rlp(&ChainIds(chain_ids.to_vec()), host, &EVM_CHAIN_IDS)
+    let chain_configs: &ChainConfigs = &ChainConfigs(chain_configurations.to_vec());
+    tezos_storage::store_rlp(chain_configs, host, &EVM_CHAIN_CONFIGURATIONS)
         .map_err(Error::from)
 }
 

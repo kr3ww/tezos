@@ -550,7 +550,8 @@ pub fn produce<Host: Runtime<true>>(
     let mut block_infos = vec![];
     // Check if there's a BIP in storage to resume its execution
 
-    for chain_id in storage::read_all_chain_ids(host)? {
+    for chain_configuration in storage::read_chain_configurations(host) {
+        let chain_id = chain_configuration.chain_id;
         // TODO: avoid recomputing precompiles at each loop iteration
         let precompiles = precompiles::precompile_set(config.enable_fa_bridge);
         let mut safe_host = SafeStorage {
@@ -729,9 +730,9 @@ mod tests {
     use crate::inbox::TransactionContent::Ethereum;
     use crate::inbox::TransactionContent::EthereumDelayed;
     use crate::storage::read_block_in_progress;
-    use crate::storage::{
-        read_transaction_receipt, read_transaction_receipt_status, store_all_chain_ids,
-    };
+    use crate::storage::store_chain_configurations;
+    use crate::storage::ChainConfiguration;
+    use crate::storage::{read_transaction_receipt, read_transaction_receipt_status};
     use crate::{retrieve_block_fees, retrieve_chain_id};
     use evm_execution::account_storage::{
         account_path, init_account_storage, EthereumAccountStorage,
@@ -1666,20 +1667,20 @@ mod tests {
 
     fn check_current_block_number_on_all_chains(
         host: &mut impl Runtime<true>,
-        chain_ids: &Vec<U256>,
+        chain_configs: &Vec<ChainConfiguration>,
         expected_number: usize,
     ) {
-        for chain_id in chain_ids {
+        for chain_config in chain_configs {
             log!(
                 host,
                 Debug,
                 "Checking block number for chain id {} is {}",
-                chain_id,
+                chain_config.chain_id,
                 expected_number
             );
             let mut host = SafeStorage {
                 host: &mut *host,
-                root: world_state(chain_id).unwrap(),
+                root: world_state(&chain_config.chain_id).unwrap(),
             };
             host.start().unwrap();
             check_current_block_number(&mut host, expected_number);
@@ -1693,29 +1694,32 @@ mod tests {
 
         let chain_id_1: U256 = 4242.into();
         let chain_id_2: U256 = 1337.into();
-        let chain_ids = vec![chain_id_1, chain_id_2];
+        let chain_configs: Vec<ChainConfiguration> = vec![
+            dummy_chain_config(&host, chain_id_1),
+            dummy_chain_config(&host, chain_id_2),
+        ];
 
-        store_all_chain_ids(&mut host, chain_ids.clone()).unwrap();
+        store_chain_configurations(&mut host, &chain_configs).unwrap();
 
         let bp = blueprint(&host, vec![]);
         store_inbox_blueprint(&mut host, bp).expect("Should store a blueprint");
         produce(&mut host, &mut Configuration::default(), None, None)
             .expect("Empty block should have been produced");
-        check_current_block_number_on_all_chains(&mut host, &chain_ids, 0);
+        check_current_block_number_on_all_chains(&mut host, &chain_configs, 0);
 
         // second block
         let bp = blueprint(&host, vec![]);
         store_inbox_blueprint(&mut host, bp).expect("Should store a blueprint");
         produce(&mut host, &mut Configuration::default(), None, None)
             .expect("Empty block should have been produced");
-        check_current_block_number_on_all_chains(&mut host, &chain_ids, 1);
+        check_current_block_number_on_all_chains(&mut host, &chain_configs, 1);
 
         // third block
         let bp = blueprint(&host, vec![]);
         store_inbox_blueprint(&mut host, bp).expect("Should store a blueprint");
         produce(&mut host, &mut Configuration::default(), None, None)
             .expect("Empty block should have been produced");
-        check_current_block_number_on_all_chains(&mut host, &chain_ids, 2);
+        check_current_block_number_on_all_chains(&mut host, &chain_configs, 2);
     }
 
     fn set_account_balance(
@@ -1741,13 +1745,13 @@ mod tests {
 
     fn chech_receipt_status_on_all_chains(
         host: &mut impl Runtime<true>,
-        chain_ids: &[U256],
+        chain_configs: &[ChainConfiguration],
         tx_hashes: &Vec<[u8; TRANSACTION_HASH_SIZE]>,
     ) {
-        for (chain_id, tx_hash) in chain_ids.iter().zip(tx_hashes) {
+        for (chain_config, tx_hash) in chain_configs.iter().zip(tx_hashes) {
             let mut host = SafeStorage {
                 host: &mut *host,
-                root: world_state(chain_id).unwrap(),
+                root: world_state(&chain_config.chain_id).unwrap(),
             };
             host.start().unwrap();
             let receipt = read_transaction_receipt(&mut host, tx_hash)
@@ -1757,15 +1761,25 @@ mod tests {
         }
     }
 
+    fn dummy_chain_config(
+        _host: &impl Runtime<true>,
+        chain_id: U256,
+    ) -> ChainConfiguration {
+        ChainConfiguration { chain_id }
+    }
+
     #[test]
     fn test_non_empty_blocks_with_two_chains() {
         let mut host = MockKernelHost::default();
 
         let chain_id_1: U256 = 4242.into();
         let chain_id_2: U256 = 1337.into();
-        let chain_ids = vec![chain_id_1, chain_id_2];
+        let chain_configs: Vec<ChainConfiguration> = vec![
+            dummy_chain_config(&host, chain_id_1),
+            dummy_chain_config(&host, chain_id_2),
+        ];
 
-        store_all_chain_ids(&mut host, chain_ids.clone()).unwrap();
+        store_chain_configurations(&mut host, &chain_configs).unwrap();
 
         //provision sender accounts on both chains
         let sender = dummy_eth_caller();
@@ -1793,10 +1807,14 @@ mod tests {
             produce(&mut host, &mut Configuration::default(), None, None)
                 .expect("Empty block should have been produced");
             // pretty_assertions::assert_str_eq!(format!("{:?}", host.host), "");
-            check_current_block_number_on_all_chains(&mut host, &chain_ids, block_number);
+            check_current_block_number_on_all_chains(
+                &mut host,
+                &chain_configs,
+                block_number,
+            );
             chech_receipt_status_on_all_chains(
                 &mut host,
-                &chain_ids,
+                &chain_configs,
                 &vec![tx_hash_1, tx_hash_2],
             );
         }

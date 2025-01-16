@@ -22,7 +22,7 @@ use crate::sequencer_blueprint::UnsignedSequencerBlueprint;
 use crate::storage::{
     chunked_hash_transaction_path, chunked_transaction_num_chunks,
     chunked_transaction_path, clear_events, create_chunked_transaction,
-    read_all_chain_ids, read_l1_level, read_last_info_per_level_timestamp,
+    read_chain_configurations, read_l1_level, read_last_info_per_level_timestamp,
     remove_chunked_transaction, remove_sequencer, store_l1_level,
     store_last_info_per_level_timestamp, store_transaction_chunk,
 };
@@ -244,18 +244,24 @@ impl ProxyInboxContent {
     ) -> anyhow::Result<Blueprint> {
         let mut chain_blueprints = vec![];
 
-        for chain_id in read_all_chain_ids(host)? {
-            let transactions =
-                self.transaction_table.remove(&chain_id).unwrap_or_default();
+        for chain_config in read_chain_configurations(host) {
+            let transactions = self
+                .transaction_table
+                .remove(&chain_config.chain_id)
+                .unwrap_or_default();
             self.len -= transactions.len();
             chain_blueprints.push(ChainBlueprint { transactions })
         }
         if self.len > 0 {
+            let chain_ids: Vec<U256> = read_chain_configurations(host)
+                .iter()
+                .map(|chain_config| chain_config.chain_id)
+                .collect();
             for chain_id in self.transaction_table.keys() {
                 log!(
                     host,
                     Error,
-                    "Transaction were found for unknown chain id: {:?}; known chain ids: {:?}", chain_id, read_all_chain_ids(host)?
+                    "Transaction were found for unknown chain id: {:?}; known chain ids: {:?}", chain_id, chain_ids
                 );
             }
         }
