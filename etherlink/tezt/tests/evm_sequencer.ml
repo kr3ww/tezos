@@ -1320,8 +1320,17 @@ let wait_for_event ?(timeout = 30.) ?(levels = 10) event_watcher ~sequencer
 let wait_for_delayed_inbox_add_tx_and_injected ~sequencer ~sc_rollup_node
     ~client =
   let event_watcher =
-    let added = Evm_node.wait_for_evm_event New_delayed_transaction sequencer in
-    let injected = Evm_node.wait_for_block_producer_tx_injected sequencer in
+    Log.info "Watching for a Delayed transaction" ;
+    let added =
+      let* tx = Evm_node.wait_for_evm_event New_delayed_transaction sequencer in
+      Log.info "Delayed transaction added: %s" (snd tx) ;
+      return tx
+    in
+    let injected =
+      let* hash = Evm_node.wait_for_block_producer_tx_injected sequencer in
+      Log.info "Delayed transaction injected: %s" hash ;
+      return hash
+    in
     let* (_transaction_kind, added_hash), injected_hash =
       Lwt.both added injected
     in
