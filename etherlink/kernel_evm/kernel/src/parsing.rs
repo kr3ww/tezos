@@ -178,6 +178,7 @@ pub trait Parsable {
         Self: std::marker::Sized;
 
     fn parse_internal_bytes(
+        host: &impl Runtime<true>,
         source: ContractKt1Hash,
         bytes: &[u8],
         context: &mut Self::Context,
@@ -277,6 +278,7 @@ impl Parsable for ProxyInput {
     }
 
     fn parse_internal_bytes(
+        _: &impl Runtime<true>,
         _: ContractKt1Hash,
         _: &[u8],
         _: &mut (),
@@ -537,15 +539,18 @@ impl Parsable for SequencerInput {
 
     /// Parses transactions that come from the delayed inbox.
     fn parse_internal_bytes(
+        host: &impl Runtime<true>,
         source: ContractKt1Hash,
         bytes: &[u8],
         context: &mut Self::Context,
     ) -> InputResult<Self> {
+        log!(host, Debug, "Parsing of delayed transaction internal message. Source is {:?}", source);
         context.allocated_ticks = context
             .allocated_ticks
             .saturating_sub(TICKS_FOR_DELAYED_MESSAGES);
 
         if context.delayed_bridge.as_ref() != source.as_ref() {
+            log!(host, Error, "Parsing of delayed transaction internal message failed because the source is {:?} but the expected bridge was {:?}.", source, context.delayed_bridge);
             return InputResult::Unparsable;
         };
 
@@ -706,6 +711,7 @@ impl<Mode: Parsable> InputResult<Mode> {
         inbox_msg_id: u32,
         enable_fa_deposits: bool,
     ) -> Self {
+        log!(host, Debug, "Entering parse_internal_transfer");
         if transfer.destination.hash().as_ref() != smart_rollup_address {
             log!(
                 host,
@@ -768,7 +774,7 @@ impl<Mode: Parsable> InputResult<Mode> {
                     }
                 }
                 MichelsonOr::Right(MichelsonBytes(bytes)) => {
-                    Mode::parse_internal_bytes(source, &bytes, context)
+                    Mode::parse_internal_bytes(host, source, &bytes, context)
                 }
             },
             MichelsonOr::Right(MichelsonBytes(bytes)) => {
@@ -797,6 +803,7 @@ impl<Mode: Parsable> InputResult<Mode> {
         msg_id: u32,
         enable_fa_deposits: bool,
     ) -> Self {
+        log!(host, Debug, "Entering parse_internal");
         match message {
             InternalInboxMessage::InfoPerLevel(info) => {
                 InputResult::Input(Input::Info(LevelWithInfo { level, info }))

@@ -242,15 +242,19 @@ pub fn fetch_configuration<Host: Runtime<true>>(host: &mut Host) -> Configuratio
             let tezos_contracts = fetch_tezos_contracts(host, &chain_configurations);
             match sequencer {
                 Some(sequencer) => {
-                    let delayed_bridge = read_delayed_transaction_bridge(host)
-                        // The sequencer must declare a delayed transaction bridge. This
-                        // default value is only to facilitate the testing.
-                        .unwrap_or_else(|| {
-                            ContractKt1Hash::from_base58_check(
+                    let delayed_bridge = match read_delayed_transaction_bridge(host) {
+                        Some(bridge) => bridge,
+                        None => {
+                            // The sequencer must declare a delayed transaction bridge. This
+                            // default value is only to facilitate the testing.
+                            let default_bridge = ContractKt1Hash::from_base58_check(
                                 "KT18amZmM5W7qDWVt2pH6uj7sCEd3kbzLrHT",
                             )
-                            .unwrap()
-                        });
+                            .unwrap();
+                            log!(host, Error, "Failed to read the delayed transaction bridge address, defaulting to {:?}", default_bridge);
+                            default_bridge
+                        }
+                    };
                     // Default to 5 minutes.
                     let max_blueprint_lookahead_in_seconds =
                         max_blueprint_lookahead_in_seconds(host)
