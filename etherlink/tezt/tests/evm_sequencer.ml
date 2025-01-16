@@ -1178,7 +1178,7 @@ let test_send_transaction_to_delayed_inbox =
   let* raw_transfer =
     Cast.craft_tx
       ~source_private_key:Eth_account.bootstrap_accounts.(0).private_key
-      ~chain_id:1337
+      ~chain_id:1
       ~nonce:0
       ~gas_price:1_000_000_000
       ~gas:23_300
@@ -1362,7 +1362,7 @@ let test_delayed_transfer_is_included =
   let* raw_transfer =
     Cast.craft_tx
       ~source_private_key:Eth_account.bootstrap_accounts.(0).private_key
-      ~chain_id:1337
+      ~chain_id:1
       ~nonce:0
       ~gas_price:1_000_000_000
       ~gas:23_300
@@ -1832,7 +1832,7 @@ let test_invalid_delayed_transaction =
   let* invalid_nonce =
     Cast.craft_tx
       ~source_private_key:Eth_account.bootstrap_accounts.(0).private_key
-      ~chain_id:1337
+      ~chain_id:1
       ~nonce:16
       ~gas_price:1_000_000_000
       ~gas:23_300
@@ -3358,7 +3358,7 @@ let test_delayed_inbox_flushing_event =
   let* raw_transfer =
     Cast.craft_tx
       ~source_private_key:Eth_account.bootstrap_accounts.(0).private_key
-      ~chain_id:1337
+      ~chain_id:1
       ~nonce:0
       ~gas_price:1_000_000_000
       ~gas:23_300
@@ -3434,7 +3434,7 @@ let test_flushed_blueprint_reorg =
   let craft_raw_transfer account =
     Cast.craft_tx
       ~source_private_key:account.Eth_account.private_key
-      ~chain_id:1337
+      ~chain_id:1
       ~nonce:0
       ~gas_price:1_000_000_000
       ~gas:23_300
@@ -3576,7 +3576,7 @@ let test_multiple_flushed_blueprints =
   let* tx1 =
     Cast.craft_tx
       ~source_private_key:Eth_account.bootstrap_accounts.(0).private_key
-      ~chain_id:1337
+      ~chain_id:1
       ~nonce:0
       ~gas_price:1_000_000_000
       ~gas:23_300
@@ -3586,7 +3586,7 @@ let test_multiple_flushed_blueprints =
   and* tx2 =
     Cast.craft_tx
       ~source_private_key:Eth_account.bootstrap_accounts.(0).private_key
-      ~chain_id:1337
+      ~chain_id:1
       ~nonce:1
       ~gas_price:1_000_000_000
       ~gas:23_300
@@ -3718,7 +3718,7 @@ let test_observer_reorg_on_blueprint_stream =
   let* raw_transfer =
     Cast.craft_tx
       ~source_private_key:Eth_account.bootstrap_accounts.(0).private_key
-      ~chain_id:1337
+      ~chain_id:1
       ~nonce:0
       ~gas_price:1_000_000_000
       ~gas:23_300
@@ -3835,7 +3835,7 @@ let test_observer_reorg_on_blueprint_catchup =
   let* raw_transfer =
     Cast.craft_tx
       ~source_private_key:Eth_account.bootstrap_accounts.(0).private_key
-      ~chain_id:1337
+      ~chain_id:1
       ~nonce:0
       ~gas_price:1_000_000_000
       ~gas:23_300
@@ -3955,7 +3955,7 @@ let test_flushed_blueprint_reorg_late =
   let* raw_transfer =
     Cast.craft_tx
       ~source_private_key:Eth_account.bootstrap_accounts.(0).private_key
-      ~chain_id:1337
+      ~chain_id:1
       ~nonce:0
       ~gas_price:1_000_000_000
       ~gas:23_300
@@ -4097,7 +4097,7 @@ let test_flushed_blueprint_reorg_done_late =
   let* raw_transfer =
     Cast.craft_tx
       ~source_private_key:Eth_account.bootstrap_accounts.(0).private_key
-      ~chain_id:1337
+      ~chain_id:1
       ~nonce:0
       ~gas_price:1_000_000_000
       ~gas:23_300
@@ -4284,7 +4284,7 @@ let test_upgrade_injected_before_flush_level =
     let* tx =
       Cast.craft_tx
         ~source_private_key:Eth_account.bootstrap_accounts.(0).private_key
-        ~chain_id:1337
+        ~chain_id:1
         ~nonce:0
         ~gas_price:1_000_000_000
         ~gas:23_300
@@ -4443,7 +4443,7 @@ let test_upgrade_activated_after_flush_level =
     let* tx =
       Cast.craft_tx
         ~source_private_key:Eth_account.bootstrap_accounts.(0).private_key
-        ~chain_id:1337
+        ~chain_id:1
         ~nonce:0
         ~gas_price:1_000_000_000
         ~gas:23_300
@@ -4599,7 +4599,7 @@ let test_upgrade_injected_after_flush_level =
     let* tx =
       Cast.craft_tx
         ~source_private_key:Eth_account.bootstrap_accounts.(0).private_key
-        ~chain_id:1337
+        ~chain_id:1
         ~nonce:0
         ~gas_price:1_000_000_000
         ~gas:23_300
@@ -4693,7 +4693,7 @@ let test_flushed_blueprint_reorg_upgrade =
   let* raw_transfer =
     Cast.craft_tx
       ~source_private_key:Eth_account.bootstrap_accounts.(0).private_key
-      ~chain_id:1337
+      ~chain_id:1
       ~nonce:0
       ~gas_price:1_000_000_000
       ~gas:23_300
@@ -4847,7 +4847,7 @@ let test_delayed_transfer_timeout =
   let* raw_transfer =
     Cast.craft_tx
       ~source_private_key:Eth_account.bootstrap_accounts.(0).private_key
-      ~chain_id:1337
+      ~chain_id:1
       ~nonce:0
       ~gas_price:1_000_000_000
       ~gas:23_300
@@ -4909,7 +4909,7 @@ let test_forced_blueprint_takes_pred_timestamp =
   let* raw_transfer =
     Cast.craft_tx
       ~source_private_key:Eth_account.bootstrap_accounts.(0).private_key
-      ~chain_id:1337
+      ~chain_id:1
       ~nonce:0
       ~gas_price:1_000_000_000
       ~gas:23_300
@@ -4967,7 +4967,7 @@ let test_forced_blueprint_takes_l1_timestamp =
   let* raw_transfer =
     Cast.craft_tx
       ~source_private_key:Eth_account.bootstrap_accounts.(0).private_key
-      ~chain_id:1337
+      ~chain_id:1
       ~nonce:0
       ~gas_price:1_000_000_000
       ~gas:23_300
@@ -5029,7 +5029,7 @@ let test_delayed_transfer_timeout_fails_l1_levels =
   let* raw_transfer =
     Cast.craft_tx
       ~source_private_key:Eth_account.bootstrap_accounts.(0).private_key
-      ~chain_id:1337
+      ~chain_id:1
       ~nonce:0
       ~gas_price:1_000_000_000
       ~gas:23_300
@@ -5345,7 +5345,7 @@ let test_delayed_inbox_flushing =
   let* tx1 =
     Cast.craft_tx
       ~source_private_key:Eth_account.bootstrap_accounts.(0).private_key
-      ~chain_id:1337
+      ~chain_id:1
       ~nonce:0
       ~gas_price:21_000
       ~gas:21_000
@@ -5373,7 +5373,7 @@ let test_delayed_inbox_flushing =
   let* tx2 =
     Cast.craft_tx
       ~source_private_key:Eth_account.bootstrap_accounts.(0).private_key
-      ~chain_id:1337
+      ~chain_id:1
       ~nonce:0
       ~gas_price:1_000_000_000
       ~gas:23_300
@@ -6027,7 +6027,7 @@ let test_outbox_size_limit_resilience ~slow =
   let withdraw_tx ~(wallet : Cast.wallet) =
     Cast.craft_tx
       ~source_private_key:wallet.private_key
-      ~chain_id:1337
+      ~chain_id:1
       ~nonce:0
       ~gas_price:1_000_000_000
       ~gas:30_000_000
@@ -7132,7 +7132,7 @@ let test_trace_transaction_calltracer_failed_create =
   let data = read_file call_types.bin in
   let* raw_tx =
     Cast.craft_deploy_tx
-      ~chain_id:1337
+      ~chain_id:1
       ~gas_price:1_000_000_000
       ~nonce:1
       ~source_private_key:sender.Eth_account.private_key
@@ -7407,7 +7407,7 @@ let test_trace_transaction_call_revert =
   let* _ = produce_block sequencer in
   let* txn =
     Cast.craft_tx
-      ~chain_id:1337
+      ~chain_id:1
       ~source_private_key:sender.private_key
       ~nonce:1
       ~gas_price:1_000_000_000
@@ -7557,7 +7557,7 @@ let test_trace_transaction_calltracer_multiple_txs =
   in
   let* raw_tx_0 =
     Cast.craft_tx
-      ~chain_id:1337
+      ~chain_id:1
       ~source_private_key:sender_0.private_key
       ~nonce:1
       ~gas_price:1_000_000_000
@@ -7569,7 +7569,7 @@ let test_trace_transaction_calltracer_multiple_txs =
   in
   let* raw_tx_1 =
     Cast.craft_tx
-      ~chain_id:1337
+      ~chain_id:1
       ~source_private_key:sender_1.private_key
       ~nonce:0
       ~gas_price:1_000_000_000
@@ -8212,7 +8212,7 @@ let test_finalized_view_forward_txn =
   let raw_transfer nonce =
     Cast.craft_tx
       ~source_private_key:Eth_account.bootstrap_accounts.(0).private_key
-      ~chain_id:1337
+      ~chain_id:1
       ~nonce
       ~gas_price:1_000_000_000
       ~gas:23_300
@@ -8624,7 +8624,7 @@ let test_tx_pool_replacing_transactions =
   let* tx_a =
     Cast.craft_tx
       ~source_private_key:Eth_account.bootstrap_accounts.(0).private_key
-      ~chain_id:1337
+      ~chain_id:1
       ~nonce:0
       ~gas_price
       ~gas:21_000
@@ -8635,7 +8635,7 @@ let test_tx_pool_replacing_transactions =
   let* tx_b =
     Cast.craft_tx
       ~source_private_key:Eth_account.bootstrap_accounts.(0).private_key
-      ~chain_id:1337
+      ~chain_id:1
       ~nonce:0
       ~gas_price:(gas_price + 1)
       ~gas:21_000
@@ -8674,7 +8674,7 @@ let test_tx_pool_replacing_transactions_on_limit () =
   let craft_tx ?(gas = 21_000) ?(gas_price = gas_price) nonce =
     Cast.craft_tx
       ~source_private_key:sender.private_key
-      ~chain_id:1337
+      ~chain_id:1
       ~nonce
       ~gas_price
       ~gas
@@ -8752,7 +8752,7 @@ let test_tx_pool_pending_nonce () =
   let craft_tx ?(gas = 21_000) ?(gas_price = gas_price) nonce =
     Cast.craft_tx
       ~source_private_key:sender.private_key
-      ~chain_id:1337
+      ~chain_id:1
       ~nonce
       ~gas_price
       ~gas
@@ -8873,7 +8873,7 @@ let test_produce_block_with_no_delayed_transactions =
   let* tx1 =
     Cast.craft_tx
       ~source_private_key:Eth_account.bootstrap_accounts.(0).private_key
-      ~chain_id:1337
+      ~chain_id:1
       ~nonce:0
       ~gas_price:21_000
       ~gas:21_000
