@@ -3,13 +3,13 @@
 //
 // SPDX-License-Identifier: MIT
 
-use crate::blueprint::Blueprint;
+use crate::blueprint::{Blueprint, ChainBlueprint};
 use crate::blueprint_storage::{store_immediate_blueprint, store_inbox_blueprint};
 use crate::configuration::{
-    Configuration, ConfigurationMode, DalConfiguration, TezosContracts,
+    ChainConfiguration, Configuration, ConfigurationMode, DalConfiguration,
+    TezosContracts,
 };
 use crate::current_timestamp;
-use crate::delayed_inbox::DelayedInbox;
 use crate::event::Event;
 use crate::inbox::StageOneStatus;
 use crate::inbox::{read_proxy_inbox, read_sequencer_inbox};
@@ -19,6 +19,7 @@ use tezos_crypto_rs::hash::ContractKt1Hash;
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_smart_rollup_encoding::public_key::PublicKey;
+use tezos_smart_rollup_encoding::timestamp::Timestamp;
 use tezos_smart_rollup_host::metadata::RAW_ROLLUP_ADDRESS_SIZE;
 
 pub fn fetch_proxy_blueprints<Host: Runtime<true>>(
@@ -26,6 +27,7 @@ pub fn fetch_proxy_blueprints<Host: Runtime<true>>(
     smart_rollup_address: [u8; RAW_ROLLUP_ADDRESS_SIZE],
     tezos_contracts: &TezosContracts,
     enable_fa_bridge: bool,
+    chain_configurations: &[ChainConfiguration],
     garbage_collect_blocks: bool,
 ) -> Result<StageOneStatus, anyhow::Error> {
     let timestamp = current_timestamp(host);
@@ -36,6 +38,7 @@ pub fn fetch_proxy_blueprints<Host: Runtime<true>>(
         enable_fa_bridge,
         garbage_collect_blocks,
         timestamp,
+        chain_configurations,
     )? {
         // Store the blueprint.
         store_inbox_blueprint(host, blueprint)?;
@@ -45,9 +48,55 @@ pub fn fetch_proxy_blueprints<Host: Runtime<true>>(
     }
 }
 
+fn first_delayed_has_timed_out<Host: Runtime<true>>(
+    host: &mut Host,
+    chain_configurations: &[ChainConfiguration],
+) -> anyhow::Result<bool> {
+    for chain_configuration in chain_configurations {
+        if chain_configuration
+            .delayed_inbox
+            .first_has_timed_out(host)?
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+fn next_delayed_blueprint<Host: Runtime<true>>(
+    host: &mut Host,
+    timestamp: Timestamp,
+    chain_configurations: &mut [ChainConfiguration],
+) -> anyhow::Result<Option<Blueprint>> {
+    let mut delayed_transaction_found = false;
+    let mut chain_blueprints = vec![];
+    for chain_configuration in chain_configurations {
+        match chain_configuration
+            .delayed_inbox
+            .next_delayed_inbox_blueprint(host)?
+        {
+            Some(chain_blueprint) => {
+                delayed_transaction_found = true;
+                chain_blueprints.push(chain_blueprint);
+            }
+            None => chain_blueprints.push(ChainBlueprint {
+                transactions: vec![],
+            }),
+        }
+    }
+    if delayed_transaction_found {
+        Ok(Some(Blueprint {
+            timestamp,
+            chain_blueprints,
+        }))
+    } else {
+        Ok(None)
+    }
+}
+
 fn fetch_delayed_transactions<Host: Runtime<true>>(
     host: &mut Host,
-    delayed_inbox: &mut DelayedInbox,
+    chain_configurations: &mut [ChainConfiguration],
 ) -> anyhow::Result<()> {
     let timestamp = current_timestamp(host);
     // Number for the first forced blueprint
@@ -56,7 +105,7 @@ fn fetch_delayed_transactions<Host: Runtime<true>>(
     let mut offset: u32 = 0;
 
     while let Some(blueprint) =
-        delayed_inbox.next_delayed_inbox_blueprint(host, timestamp)?
+        next_delayed_blueprint(host, timestamp, chain_configurations)?
     {
         log!(
             host,
@@ -114,7 +163,7 @@ fn fetch_sequencer_blueprints<Host: Runtime<true>>(
     smart_rollup_address: [u8; RAW_ROLLUP_ADDRESS_SIZE],
     tezos_contracts: &TezosContracts,
     delayed_bridge: ContractKt1Hash,
-    delayed_inbox: &mut DelayedInbox,
+    chain_configurations: &mut Vec<ChainConfiguration>,
     sequencer: PublicKey,
     dal: Option<DalConfiguration>,
     enable_fa_bridge: bool,
@@ -126,17 +175,17 @@ fn fetch_sequencer_blueprints<Host: Runtime<true>>(
         tezos_contracts,
         delayed_bridge,
         sequencer,
-        delayed_inbox,
+        chain_configurations,
         enable_fa_bridge,
         dal,
         garbage_collect_blocks,
     )? {
         StageOneStatus::Done => {
             // Check if there are timed-out transactions in the delayed inbox
-            let timed_out = delayed_inbox.first_has_timed_out(host)?;
+            let timed_out = first_delayed_has_timed_out(host, chain_configurations)?;
             if timed_out {
-                fetch_delayed_transactions(host, delayed_inbox)?
-            };
+                fetch_delayed_transactions(host, chain_configurations)?
+            }
             // Force the kernel to reboot, so that the first blueprint will have
             // the maximum tick capacity
             Ok(StageOneStatus::Reboot)
@@ -157,7 +206,6 @@ pub fn fetch_blueprints<Host: Runtime<true>>(
     match &mut config.mode {
         ConfigurationMode::Sequencer {
             delayed_bridge,
-            delayed_inbox,
             sequencer,
             dal,
             evm_node_flag: _,
@@ -167,7 +215,7 @@ pub fn fetch_blueprints<Host: Runtime<true>>(
             smart_rollup_address,
             &config.tezos_contracts,
             delayed_bridge.clone(),
-            delayed_inbox,
+            &mut config.chain_configurations,
             sequencer.clone(),
             dal.clone(),
             config.enable_fa_bridge,
@@ -178,6 +226,7 @@ pub fn fetch_blueprints<Host: Runtime<true>>(
             smart_rollup_address,
             &config.tezos_contracts,
             config.enable_fa_bridge,
+            &config.chain_configurations,
             config.garbage_collect_blocks,
         ),
     }
@@ -191,12 +240,15 @@ mod tests {
             DalSlotImportSignals, DalSlotIndicesList, DalSlotIndicesOfLevel,
             UnsignedDalSlotSignals,
         },
+        delayed_inbox::DelayedInbox,
         parsing::DAL_SLOT_IMPORT_SIGNAL_TAG,
-        storage::{store_chain_id, ChainConfiguration},
+        storage::store_chain_configurations,
     };
     use primitive_types::U256;
     use rlp::Encodable;
-    use tezos_crypto_rs::hash::{HashTrait, SecretKeyEd25519, UnknownSignature};
+    use tezos_crypto_rs::hash::{
+        ContractKt1Hash, HashTrait, SecretKeyEd25519, UnknownSignature,
+    };
     use tezos_data_encoding::types::Bytes;
     use tezos_evm_runtime::{
         runtime::MockKernelHost,
@@ -230,12 +282,13 @@ mod tests {
     fn dummy_sequencer_config(
         enable_dal: bool,
         kernel_slots: Option<Vec<u8>>,
+        chain_id: U256,
     ) -> Configuration {
-        let mut host = MockKernelHost::default();
+        let host = MockKernelHost::default();
         let delayed_inbox =
-            DelayedInbox::new(&mut host).expect("Delayed inbox should be created");
+            DelayedInbox::new(&host, &chain_id).expect("Delayed inbox should be created");
         let delayed_bridge: ContractKt1Hash =
-            ContractKt1Hash::from_base58_check("KT18amZmM5W7qDWVt2pH6uj7sCEd3kbzLrHT")
+            ContractKt1Hash::from_base58_check("KT1VEjeQfDBSfpDH5WeBM5LukHPGM2htYEh3")
                 .unwrap();
         // This is tezt/lib_tezos/account: bootstrap1
         let sequencer: PublicKey = PublicKey::from_b58check(
@@ -256,9 +309,12 @@ mod tests {
                 ticketer: Some(ContractKt1Hash::from_b58check(DUMMY_TICKETER).unwrap()),
                 ..contracts
             },
+            chain_configurations: vec![ChainConfiguration {
+                chain_id,
+                delayed_inbox,
+            }],
             mode: ConfigurationMode::Sequencer {
                 delayed_bridge,
-                delayed_inbox: Box::new(delayed_inbox),
                 sequencer,
                 dal,
                 evm_node_flag: false,
@@ -267,26 +323,29 @@ mod tests {
             limits: Limits::default(),
             enable_fa_bridge: false,
             garbage_collect_blocks: false,
-            chain_configurations: vec![ChainConfiguration {
-                chain_id: U256::one(),
-            }],
         }
     }
 
-    fn dummy_proxy_configuration() -> Configuration {
+    fn dummy_proxy_configuration(
+        host: &impl Runtime<true>,
+        chain_id: U256,
+    ) -> Configuration {
         let contracts = TezosContracts::default();
+        let delayed_inbox = DelayedInbox::new(host, &chain_id).unwrap();
+        let dummy_chain_config = ChainConfiguration {
+            chain_id,
+            delayed_inbox,
+        };
         Configuration {
             tezos_contracts: TezosContracts {
                 ticketer: Some(ContractKt1Hash::from_b58check(DUMMY_TICKETER).unwrap()),
                 ..contracts
             },
+            chain_configurations: vec![dummy_chain_config],
             mode: ConfigurationMode::Proxy,
             limits: Limits::default(),
             enable_fa_bridge: false,
             garbage_collect_blocks: false,
-            chain_configurations: vec![ChainConfiguration {
-                chain_id: U256::one(),
-            }],
         }
     }
 
@@ -373,8 +432,8 @@ mod tests {
 
     fn delayed_bridge(conf: &Configuration) -> ContractKt1Hash {
         match &conf.mode {
-            ConfigurationMode::Proxy => panic!("No delayed bridge in proxy mode"),
             ConfigurationMode::Sequencer { delayed_bridge, .. } => delayed_bridge.clone(),
+            ConfigurationMode::Proxy => panic!("No delayed bridge"),
         }
     }
 
@@ -382,21 +441,24 @@ mod tests {
         conf: &Configuration,
         host: &mut Host,
     ) -> bool {
-        match &conf.mode {
-            ConfigurationMode::Proxy => panic!("No delayed inbox in proxy mode"),
-            ConfigurationMode::Sequencer { delayed_inbox, .. } => {
-                delayed_inbox.is_empty(host).unwrap()
-            }
+        match &conf.chain_configurations.first() {
+            Some(chain_config) => chain_config.delayed_inbox.is_empty(host).unwrap(),
+            None => panic!("No delayed inbox"),
         }
     }
 
     #[test]
     fn test_parsing_proxy_transaction() {
         let mut host = MockKernelHost::default();
-        store_chain_id(&mut host, 1337.into()).unwrap();
+        let chain_id = 1337.into();
+        store_chain_configurations(
+            &mut host,
+            &[crate::storage::ChainConfiguration { chain_id }],
+        )
+        .unwrap();
         let tx = hex::decode(DUMMY_TRANSACTION).unwrap();
         host.host.add_external(Bytes::from(tx));
-        let mut conf = dummy_proxy_configuration();
+        let mut conf = dummy_proxy_configuration(&host, chain_id);
         fetch_blueprints(&mut host, DEFAULT_SR_ADDRESS, &mut conf).expect("fetch failed");
 
         match read_next_blueprint(&mut host, &mut conf)
@@ -417,14 +479,19 @@ mod tests {
     #[test]
     fn test_parsing_proxy_chunked_transaction() {
         let mut host = MockKernelHost::default();
-        store_chain_id(&mut host, 1337.into()).unwrap();
+        let chain_id = 1337.into();
+        store_chain_configurations(
+            &mut host,
+            &[crate::storage::ChainConfiguration { chain_id }],
+        )
+        .unwrap();
         host.host
             .add_external(Bytes::from(hex::decode(DUMMY_NEW_CHUNKED_TX).unwrap()));
         host.host
             .add_external(Bytes::from(hex::decode(DUMMY_CHUNK1).unwrap()));
         host.host
             .add_external(Bytes::from(hex::decode(DUMMY_CHUNK2).unwrap()));
-        let mut conf = dummy_proxy_configuration();
+        let mut conf = dummy_proxy_configuration(&host, chain_id);
         fetch_blueprints(&mut host, DEFAULT_SR_ADDRESS, &mut conf).expect("fetch failed");
 
         match read_next_blueprint(&mut host, &mut conf)
@@ -446,7 +513,8 @@ mod tests {
         let mut host = MockKernelHost::default();
         host.host
             .add_external(Bytes::from(hex::decode(DUMMY_TRANSACTION).unwrap()));
-        let mut conf = dummy_sequencer_config(enable_dal, None);
+        let chain_id = 1337.into();
+        let mut conf = dummy_sequencer_config(enable_dal, None, chain_id);
         fetch_blueprints(&mut host, DEFAULT_SR_ADDRESS, &mut conf).expect("fetch failed");
 
         if read_next_blueprint(&mut host, &mut conf)
@@ -470,13 +538,14 @@ mod tests {
 
     fn test_sequencer_reject_proxy_chunked_transactions(enable_dal: bool) {
         let mut host = MockKernelHost::default();
+        let chain_id = 1337.into();
         host.host
             .add_external(Bytes::from(hex::decode(DUMMY_NEW_CHUNKED_TX).unwrap()));
         host.host
             .add_external(Bytes::from(hex::decode(DUMMY_CHUNK1).unwrap()));
         host.host
             .add_external(Bytes::from(hex::decode(DUMMY_CHUNK2).unwrap()));
-        let mut conf = dummy_sequencer_config(enable_dal, None);
+        let mut conf = dummy_sequencer_config(enable_dal, None, chain_id);
         fetch_blueprints(&mut host, DEFAULT_SR_ADDRESS, &mut conf).expect("fetch failed");
 
         if read_next_blueprint(&mut host, &mut conf)
@@ -500,10 +569,11 @@ mod tests {
 
     fn test_parsing_invalid_sequencer_chunk(enable_dal: bool) {
         let mut host = MockKernelHost::default();
+        let chain_id = 1337.into();
         host.host.add_external(Bytes::from(
             hex::decode(DUMMY_BLUEPRINT_CHUNK_UNPARSABLE).unwrap(),
         ));
-        let mut conf = dummy_sequencer_config(enable_dal, None);
+        let mut conf = dummy_sequencer_config(enable_dal, None, chain_id);
         fetch_blueprints(&mut host, DEFAULT_SR_ADDRESS, &mut conf).expect("fetch failed");
 
         if read_next_blueprint(&mut host, &mut conf)
@@ -527,10 +597,11 @@ mod tests {
 
     fn test_proxy_rejects_sequencer_chunk(enable_dal: bool) {
         let mut host = MockKernelHost::default();
+        let chain_id = 1337.into();
         host.host.add_external(Bytes::from(
             hex::decode(DUMMY_BLUEPRINT_CHUNK_NUMBER_10).unwrap(),
         ));
-        let mut conf = dummy_sequencer_config(enable_dal, None);
+        let mut conf = dummy_sequencer_config(enable_dal, None, chain_id);
 
         match read_proxy_inbox(
             &mut host,
@@ -539,6 +610,7 @@ mod tests {
             false,
             false,
             0.into(),
+            &conf.chain_configurations,
         )
         .unwrap()
         {
@@ -550,7 +622,7 @@ mod tests {
                 let transactions = &chain_blueprints.first().unwrap().transactions;
                 assert_eq!(
                     transactions,
-                    &vec![],
+                    &[],
                     "The proxy shouldn't have read any transaction"
                 )
             }
@@ -583,7 +655,8 @@ mod tests {
 
     fn test_parsing_delayed_inbox(enable_dal: bool) {
         let mut host = MockKernelHost::default();
-        let mut conf = dummy_sequencer_config(enable_dal, None);
+        let chain_id = 1337.into();
+        let mut conf = dummy_sequencer_config(enable_dal, None, chain_id);
         let metadata = TransferMetadata::new(
             delayed_bridge(&conf),
             PublicKeyHash::from_b58check("tz1NiaviJwtMbpEcNqSP6neeoBYj8Brb3QPv").unwrap(),
@@ -618,7 +691,8 @@ mod tests {
 
     fn test_parsing_l1_contract_inbox(enable_dal: bool) {
         let mut host = MockKernelHost::default();
-        let mut conf = dummy_sequencer_config(enable_dal, None);
+        let chain_id = 1337.into();
+        let mut conf = dummy_sequencer_config(enable_dal, None, chain_id);
         let metadata = TransferMetadata::new(
             ContractKt1Hash::from_b58check(DUMMY_INVALID_TICKETER).unwrap(),
             PublicKeyHash::from_b58check("tz1NiaviJwtMbpEcNqSP6neeoBYj8Brb3QPv").unwrap(),
@@ -654,7 +728,8 @@ mod tests {
     #[test]
     fn test_parsing_delayed_inbox_rejected_in_proxy() {
         let mut host = MockKernelHost::default();
-        let mut conf = dummy_proxy_configuration();
+        let chain_id = 1.into();
+        let mut conf = dummy_proxy_configuration(&host, chain_id);
         let metadata = TransferMetadata::new(
             ContractKt1Hash::from_b58check(DUMMY_INVALID_TICKETER).unwrap(),
             PublicKeyHash::from_b58check("tz1NiaviJwtMbpEcNqSP6neeoBYj8Brb3QPv").unwrap(),
@@ -683,7 +758,13 @@ mod tests {
     #[test]
     fn test_deposit_in_proxy_mode() {
         let mut host = MockKernelHost::default();
-        let mut conf = dummy_proxy_configuration();
+        let chain_id = 1.into();
+        let mut conf = dummy_proxy_configuration(&host, chain_id);
+        store_chain_configurations(
+            &mut host,
+            &[crate::storage::ChainConfiguration { chain_id }],
+        )
+        .unwrap();
         let metadata = TransferMetadata::new(
             conf.tezos_contracts.ticketer.clone().unwrap(),
             PublicKeyHash::from_b58check("tz1NiaviJwtMbpEcNqSP6neeoBYj8Brb3QPv").unwrap(),
@@ -716,7 +797,8 @@ mod tests {
     #[test]
     fn test_deposit_with_invalid_ticketer() {
         let mut host = MockKernelHost::default();
-        let mut conf = dummy_proxy_configuration();
+        let chain_id = 1337.into();
+        let mut conf = dummy_proxy_configuration(&host, chain_id);
         let metadata = TransferMetadata::new(
             ContractKt1Hash::from_b58check(DUMMY_INVALID_TICKETER).unwrap(),
             PublicKeyHash::from_b58check("tz1NiaviJwtMbpEcNqSP6neeoBYj8Brb3QPv").unwrap(),
@@ -750,7 +832,13 @@ mod tests {
 
     fn test_deposit_in_sequencer_mode(enable_dal: bool) {
         let mut host = MockKernelHost::default();
-        let mut conf = dummy_sequencer_config(enable_dal, None);
+        let chain_id = 1.into();
+        let mut conf = dummy_sequencer_config(enable_dal, None, chain_id);
+        store_chain_configurations(
+            &mut host,
+            &[crate::storage::ChainConfiguration { chain_id }],
+        )
+        .unwrap();
         let metadata = TransferMetadata::new(
             conf.tezos_contracts.ticketer.clone().unwrap(),
             PublicKeyHash::from_b58check("tz1NiaviJwtMbpEcNqSP6neeoBYj8Brb3QPv").unwrap(),
@@ -841,7 +929,8 @@ mod tests {
     #[test]
     fn test_dal_signal() {
         let mut host = MockKernelHost::default();
-        let mut conf = dummy_sequencer_config(true, None);
+        let chain_id = 1337.into();
+        let mut conf = dummy_sequencer_config(true, None, chain_id);
 
         setup_dal_signal(&mut host, &mut conf, None, None);
 
@@ -857,7 +946,8 @@ mod tests {
     #[test]
     fn test_dal_signal_empty_slot() {
         let mut host = MockKernelHost::default();
-        let mut conf = dummy_sequencer_config(false, Some(vec![8]));
+        let chain_id = 1337.into();
+        let mut conf = dummy_sequencer_config(false, Some(vec![8]), chain_id);
 
         setup_dal_signal(&mut host, &mut conf, Some(vec![21]), Some(vec![]));
 
@@ -873,7 +963,8 @@ mod tests {
     #[test]
     fn test_dal_signal_with_multiple_slots_filled() {
         let mut host = MockKernelHost::default();
-        let mut conf = dummy_sequencer_config(true, Some(vec![6, 8]));
+        let chain_id = 1337.into();
+        let mut conf = dummy_sequencer_config(true, Some(vec![6, 8]), chain_id);
 
         setup_dal_signal(&mut host, &mut conf, None, None);
 
@@ -889,7 +980,8 @@ mod tests {
     #[test]
     fn test_parsable_dal_signal_without_dal() {
         let mut host = MockKernelHost::default();
-        let mut conf = dummy_sequencer_config(false, None);
+        let chain_id = 1337.into();
+        let mut conf = dummy_sequencer_config(false, None, chain_id);
 
         setup_dal_signal(&mut host, &mut conf, Some(vec![6]), None);
 
@@ -905,7 +997,8 @@ mod tests {
     #[test]
     fn test_invalid_dal_signal() {
         let mut host = MockKernelHost::default();
-        let mut conf = dummy_sequencer_config(true, Some(vec![8]));
+        let chain_id = 1337.into();
+        let mut conf = dummy_sequencer_config(true, Some(vec![8]), chain_id);
 
         setup_dal_signal(&mut host, &mut conf, Some(vec![21]), None);
 

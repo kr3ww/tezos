@@ -106,6 +106,8 @@ pub enum Error {
     Reboot,
     #[error(transparent)]
     Encoding(EncodingError),
+    #[error("Unknwown delayed bridge")]
+    UnknownDelayedBridge,
 }
 
 impl From<PathError> for StorageError {

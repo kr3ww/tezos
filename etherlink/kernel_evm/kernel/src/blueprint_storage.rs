@@ -6,7 +6,7 @@
 use crate::block::{world_state, GENESIS_PARENT_HASH};
 use crate::block_storage;
 use crate::blueprint::{Blueprint, ChainBlueprint};
-use crate::configuration::{Configuration, ConfigurationMode};
+use crate::configuration::{ChainConfiguration, Configuration, ConfigurationMode};
 use crate::error::{Error, StorageError};
 use crate::inbox::{Transaction, TransactionContent};
 use crate::sequencer_blueprint::{
@@ -14,8 +14,7 @@ use crate::sequencer_blueprint::{
     UnsignedSequencerBlueprint,
 };
 use crate::storage::{
-    read_chain_configurations, read_last_info_per_level_timestamp, read_timestamp_path,
-    store_timestamp_path,
+    read_last_info_per_level_timestamp, read_timestamp_path, store_timestamp_path,
 };
 use crate::{delayed_inbox, DelayedInbox};
 use primitive_types::U256;
@@ -295,7 +294,7 @@ pub const DEFAULT_MAX_BLUEPRINT_LOOKAHEAD_IN_SECONDS: i64 = 300i64;
 fn parse_and_validate_blueprint<Host: Runtime<true>>(
     host: &mut Host,
     bytes: &[u8],
-    delayed_inbox: &mut DelayedInbox,
+    chain_configurations: &mut [ChainConfiguration],
     current_blueprint_size: usize,
     evm_node_flag: bool,
     max_blueprint_lookahead_in_seconds: i64,
@@ -309,12 +308,16 @@ fn parse_and_validate_blueprint<Host: Runtime<true>>(
         }) => {
             let mut result_chain_blueprints = vec![];
             let mut total_size = 0;
-            let chain_configs = read_chain_configurations(host);
-            for (chain_config, blueprint_with_hashes) in
-                chain_configs.iter().zip(chain_blueprints)
+            for (
+                ChainConfiguration {
+                    chain_id,
+                    delayed_inbox,
+                },
+                blueprint_with_hashes,
+            ) in chain_configurations.iter_mut().zip(chain_blueprints)
             {
                 let mut host = RelativeRuntime {
-                    root: world_state(&chain_config.chain_id)?,
+                    root: world_state(chain_id)?,
                     host: &mut *host,
                 };
                 let head = block_storage::read_current(&mut host);
@@ -462,7 +465,6 @@ fn read_all_chunks_and_validate<Host: Runtime<true>>(
     match &mut config.mode {
         ConfigurationMode::Proxy => Ok((None, size)),
         ConfigurationMode::Sequencer {
-            delayed_inbox,
             evm_node_flag,
             max_blueprint_lookahead_in_seconds,
             ..
@@ -470,7 +472,7 @@ fn read_all_chunks_and_validate<Host: Runtime<true>>(
             let validity = parse_and_validate_blueprint(
                 host,
                 chunks.concat().as_slice(),
-                delayed_inbox,
+                &mut config.chain_configurations,
                 size,
                 *evm_node_flag,
                 *max_blueprint_lookahead_in_seconds,
@@ -564,7 +566,7 @@ mod tests {
     use super::*;
     use crate::configuration::{DalConfiguration, Limits, TezosContracts};
     use crate::delayed_inbox::Hash;
-    use crate::storage::{store_last_info_per_level_timestamp, ChainConfiguration};
+    use crate::storage::store_last_info_per_level_timestamp;
     use crate::Timestamp;
     use primitive_types::H256;
     use tezos_crypto_rs::hash::ContractKt1Hash;
@@ -575,8 +577,9 @@ mod tests {
 
     fn test_invalid_sequencer_blueprint_is_removed(enable_dal: bool) {
         let mut host = MockKernelHost::default();
+        let chain_id = 1.into();
         let delayed_inbox =
-            DelayedInbox::new(&mut host).expect("Delayed inbox should be created");
+            DelayedInbox::new(&host, &chain_id).expect("Delayed inbox should be created");
         let delayed_bridge: ContractKt1Hash =
             ContractKt1Hash::from_base58_check("KT18amZmM5W7qDWVt2pH6uj7sCEd3kbzLrHT")
                 .unwrap();
@@ -593,9 +596,12 @@ mod tests {
         };
         let mut config = Configuration {
             tezos_contracts: TezosContracts::default(),
+            chain_configurations: vec![ChainConfiguration {
+                chain_id,
+                delayed_inbox,
+            }],
             mode: ConfigurationMode::Sequencer {
                 delayed_bridge,
-                delayed_inbox: Box::new(delayed_inbox),
                 sequencer,
                 dal,
                 evm_node_flag: false,
@@ -604,9 +610,6 @@ mod tests {
             limits: Limits::default(),
             enable_fa_bridge: false,
             garbage_collect_blocks: false,
-            chain_configurations: vec![ChainConfiguration {
-                chain_id: U256::one(),
-            }],
         };
 
         let dummy_tx_hash = Hash([0u8; TRANSACTION_HASH_SIZE]);
@@ -638,13 +641,11 @@ mod tests {
 
         store_last_info_per_level_timestamp(&mut host, Timestamp::from(40)).unwrap();
 
-        let mut delayed_inbox =
-            DelayedInbox::new(&mut host).expect("Delayed inbox should be created");
         // Blueprint should have invalid parent hash
         let validity = parse_and_validate_blueprint(
             &mut host,
             blueprint_with_hashes_bytes.as_ref(),
-            &mut delayed_inbox,
+            &mut config.chain_configurations,
             0,
             false,
             500,
@@ -699,13 +700,11 @@ mod tests {
             chunk_index: 0u16,
         };
 
-        let mut delayed_inbox =
-            DelayedInbox::new(&mut host).expect("Delayed inbox should be created");
         // Blueprint should have invalid parent hash
         let validity = parse_and_validate_blueprint(
             &mut host,
             blueprint_with_hashes_bytes.as_ref(),
-            &mut delayed_inbox,
+            &mut config.chain_configurations,
             0,
             false,
             500,

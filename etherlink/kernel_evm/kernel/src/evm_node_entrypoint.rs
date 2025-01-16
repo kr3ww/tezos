@@ -9,6 +9,7 @@
 //! using the inbox and a specific message.
 
 use crate::{delayed_inbox::DelayedInbox, inbox::Transaction};
+use primitive_types::U256;
 use tezos_ethereum::rlp_helpers::FromRlpBytes;
 use tezos_evm_runtime::runtime::KernelHost;
 use tezos_smart_rollup_core::rollup_host::RollupHost;
@@ -23,7 +24,8 @@ pub extern "C" fn populate_delayed_inbox() {
     let mut host = KernelHost::init(sdk_host);
     let payload = host.store_read_all(&DELAYED_INPUT_PATH).unwrap();
     let transaction = Transaction::from_rlp_bytes(&payload).unwrap();
-    let mut delayed_inbox = DelayedInbox::new(&mut host).unwrap();
+    let chain_id: U256 = 1.into();
+    let mut delayed_inbox = DelayedInbox::new(&host, &chain_id).unwrap();
     delayed_inbox
         .save_transaction(&mut host, transaction, 0.into(), 0u32)
         .unwrap();

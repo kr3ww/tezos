@@ -15,7 +15,6 @@ use crate::blueprint_storage::{
     drop_blueprint, read_next_blueprint, store_last_block_timestamp,
     store_next_blueprint_number,
 };
-use crate::configuration::ConfigurationMode;
 use crate::configuration::Limits;
 use crate::delayed_inbox::DelayedInbox;
 use crate::error::{Error, StorageError};
@@ -328,7 +327,7 @@ fn bip_from_chain_blueprint(
 #[cfg_attr(feature = "benchmark", inline(never))]
 fn next_bips_from_blueprints<Host: Runtime<true>>(
     host: &mut Host,
-    block_infos: &[(U256, BlockInfo)],
+    block_infos: &[BlockInfo],
     tick_counter: &TickCounter,
     config: &mut Configuration,
     kernel_upgrade: &Option<KernelUpgrade>,
@@ -347,12 +346,14 @@ fn next_bips_from_blueprints<Host: Runtime<true>>(
                 }
             }
             let mut res = vec![];
-            for ((chain_id, block_info), blueprint) in
-                block_infos.iter().zip(blueprint.chain_blueprints)
+            for ((block_info, blueprint), chain_configuration) in block_infos
+                .iter()
+                .zip(blueprint.chain_blueprints)
+                .zip(config.chain_configurations.iter())
             {
                 let bip = bip_from_chain_blueprint(
                     host,
-                    chain_id,
+                    &chain_configuration.chain_id,
                     block_info,
                     tick_counter,
                     timestamp,
@@ -378,13 +379,13 @@ fn compute_bip<Host: Runtime<false>>(
     sequencer_pool_address: Option<H160>,
     limits: &Limits,
     tracer_input: Option<TracerInput>,
-    chain_id: U256,
+    chain_id: &U256,
     minimum_base_fee_per_gas: U256,
     da_fee_per_byte: U256,
     coinbase: H160,
 ) -> anyhow::Result<BlockComputationResult> {
     let constants: BlockConstants = block_in_progress.constants(
-        chain_id,
+        *chain_id,
         minimum_base_fee_per_gas,
         da_fee_per_byte,
         GAS_LIMIT,
@@ -460,8 +461,8 @@ fn promote_block<Host: Runtime<true>>(
     outbox_queue: &OutboxQueue<'_, false, impl Path<false>>,
     block_in_progress: bool,
     number: U256,
-    config: &mut Configuration,
     delayed_txs: Vec<TransactionHash>,
+    delayed_inbox: &mut DelayedInbox,
 ) -> anyhow::Result<()> {
     let current_timestamp = block_storage::read_current_timestamp(safe_host)?;
     if block_in_progress {
@@ -506,9 +507,7 @@ fn promote_block<Host: Runtime<true>>(
         written
     );
 
-    if let ConfigurationMode::Sequencer { delayed_inbox, .. } = &mut config.mode {
-        clean_delayed_transactions(relative_runtime.host, delayed_inbox, delayed_txs)?;
-    }
+    clean_delayed_transactions(relative_runtime.host, delayed_inbox, delayed_txs)?;
 
     Ok(())
 }
@@ -547,15 +546,14 @@ pub fn produce<Host: Runtime<true>>(
         u32::MAX,
     )?;
 
-    let mut block_infos = vec![];
+    let mut block_infos: Vec<BlockInfo> = vec![];
     // Check if there's a BIP in storage to resume its execution
 
-    for chain_configuration in storage::read_chain_configurations(host) {
-        let chain_id = chain_configuration.chain_id;
+    for chain_config in config.chain_configurations.iter_mut() {
         // TODO: avoid recomputing precompiles at each loop iteration
         let precompiles = precompiles::precompile_set(config.enable_fa_bridge);
         let mut safe_host = SafeStorage {
-            root: world_state(&chain_id)?,
+            root: world_state(&chain_config.chain_id)?,
             host: &mut *host,
         };
         let minimum_base_fee_per_gas =
@@ -563,7 +561,8 @@ pub fn produce<Host: Runtime<true>>(
         let da_fee_per_byte = crate::retrieve_da_fee(&mut safe_host)?;
         match storage::read_block_in_progress(&safe_host)? {
             None => {
-                block_infos.push((chain_id, init_block_info(safe_host.host, &chain_id)?));
+                block_infos
+                    .push(init_block_info(safe_host.host, &chain_config.chain_id)?);
             }
             Some(mut block_in_progress) => {
                 let processed_blueprint = block_in_progress.number;
@@ -578,7 +577,7 @@ pub fn produce<Host: Runtime<true>>(
                     sequencer_pool_address,
                     &config.limits,
                     tracer_input,
-                    chain_id,
+                    &chain_config.chain_id,
                     minimum_base_fee_per_gas,
                     da_fee_per_byte,
                     coinbase,
@@ -591,8 +590,8 @@ pub fn produce<Host: Runtime<true>>(
                             &outbox_queue,
                             true,
                             processed_blueprint,
-                            config,
                             included_delayed_transactions,
+                            &mut chain_config.delayed_inbox,
                         )?;
                         if at_most_one_block {
                             return Ok(ComputationResult::Finished);
@@ -620,7 +619,7 @@ pub fn produce<Host: Runtime<true>>(
 
     // Execute at most one stored blueprint
     {
-        let blocks_in_progress = match next_bips_from_blueprints(
+        let mut blocks_in_progress = match next_bips_from_blueprints(
             host,
             &block_infos,
             &tick_counter,
@@ -633,15 +632,20 @@ pub fn produce<Host: Runtime<true>>(
                 return Ok(ComputationResult::Finished);
             }
         };
-        let mut bips_and_infos: Vec<(&mut (U256, BlockInfo), BlockInProgress)> =
-            (block_infos).iter_mut().zip(blocks_in_progress).collect();
-        for ((chain_id, block_info), block_in_progress) in bips_and_infos.iter_mut() {
+        let bips_and_infos: Vec<(&mut BlockInfo, &mut BlockInProgress)> = (block_infos)
+            .iter_mut()
+            .zip(blocks_in_progress.iter_mut())
+            .collect();
+        for ((block_info, block_in_progress), chain_config) in bips_and_infos
+            .into_iter()
+            .zip(config.chain_configurations.iter_mut())
+        {
             // TODO: avoid recomputing precompiles at each loop iteration
             let precompiles = precompiles::precompile_set(config.enable_fa_bridge);
             // We are going to execute a new block, we copy the storage to allow
             // to revert if the block fails.
             let mut safe_host = SafeStorage {
-                root: world_state(chain_id)?,
+                root: world_state(&chain_config.chain_id)?,
                 host: &mut *host,
             };
             safe_host.start()?;
@@ -662,7 +666,7 @@ pub fn produce<Host: Runtime<true>>(
                 sequencer_pool_address,
                 &config.limits,
                 tracer_input,
-                *chain_id,
+                &chain_config.chain_id,
                 minimum_base_fee_per_gas,
                 da_fee_per_byte,
                 coinbase,
@@ -675,8 +679,8 @@ pub fn produce<Host: Runtime<true>>(
                         &outbox_queue,
                         false,
                         processed_blueprint,
-                        config,
                         included_delayed_transactions,
+                        &mut chain_config.delayed_inbox,
                     )?;
                     if at_most_one_block {
                         return Ok(ComputationResult::Finished);
@@ -721,6 +725,7 @@ mod tests {
     use crate::blueprint_storage::read_next_blueprint;
     use crate::blueprint_storage::store_inbox_blueprint;
     use crate::blueprint_storage::store_inbox_blueprint_by_number;
+    use crate::configuration::ChainConfiguration;
     use crate::current_timestamp;
     use crate::fees::DA_FEE_PER_BYTE;
     use crate::fees::MINIMUM_BASE_FEE_PER_GAS;
@@ -730,8 +735,6 @@ mod tests {
     use crate::inbox::TransactionContent::Ethereum;
     use crate::inbox::TransactionContent::EthereumDelayed;
     use crate::storage::read_block_in_progress;
-    use crate::storage::store_chain_configurations;
-    use crate::storage::ChainConfiguration;
     use crate::storage::{read_transaction_receipt, read_transaction_receipt_status};
     use crate::{retrieve_block_fees, retrieve_chain_id};
     use evm_execution::account_storage::{
@@ -752,12 +755,17 @@ mod tests {
 
     const WORLD_STATE_PATH: RefPath<true> = RefPath::assert_from(b"/evm/world_state/1");
 
-    fn blueprint(host: &impl Runtime<true>, transactions: Vec<Transaction>) -> Blueprint {
+    fn blueprint(
+        host: &impl Runtime<true>,
+        transactions: Vec<Transaction>,
+        chain_configs: &[ChainConfiguration],
+    ) -> Blueprint {
         let mut res = ProxyInboxContent::new();
         for tx in transactions {
             res.add_tx(tx);
         }
-        res.blueprint(host, Timestamp::from(0i64)).unwrap()
+        res.blueprint(host, Timestamp::from(0i64), chain_configs)
+            .unwrap()
     }
 
     fn address_from_str(s: &str) -> Option<H160> {
@@ -963,7 +971,11 @@ mod tests {
             },
         ];
 
-        let blueprint = blueprint(host.host, transactions);
+        let blueprint = blueprint(
+            host.host,
+            transactions,
+            &vec![dummy_chain_config(host.host, DUMMY_CHAIN_ID)],
+        );
         store_blueprints(host.host, vec![blueprint]);
 
         let sender = dummy_eth_caller();
@@ -983,8 +995,11 @@ mod tests {
         );
         store_block_fees(host, &dummy_block_fees()).unwrap();
         host.promote().unwrap();
-
-        produce(host.host, &mut Configuration::default(), None, None)
+        let mut config = Configuration {
+            chain_configurations: vec![dummy_chain_config(host.host, DUMMY_CHAIN_ID)],
+            ..Configuration::default()
+        };
+        produce(host.host, &mut config, None, None)
             .expect("The block production failed.");
     }
 
@@ -1020,7 +1035,11 @@ mod tests {
         };
 
         let transactions: Vec<Transaction> = vec![invalid_tx];
-        let blueprint = blueprint(host.host, transactions);
+        let blueprint = blueprint(
+            host.host,
+            transactions,
+            &vec![dummy_chain_config(host.host, DUMMY_CHAIN_ID)],
+        );
         store_blueprints(host.host, vec![blueprint]);
 
         let mut evm_account_storage = init_account_storage().unwrap();
@@ -1034,7 +1053,11 @@ mod tests {
         );
         store_block_fees(&mut host, &dummy_block_fees()).unwrap();
         host.promote().unwrap();
-        produce(host.host, &mut Configuration::default(), None, None)
+        let mut config = Configuration {
+            chain_configurations: vec![dummy_chain_config(host.host, DUMMY_CHAIN_ID)],
+            ..Configuration::default()
+        };
+        produce(host.host, &mut config, None, None)
             .expect("The block production failed.");
 
         host.start().unwrap();
@@ -1068,7 +1091,11 @@ mod tests {
         };
 
         let transactions: Vec<Transaction> = vec![valid_tx];
-        let blueprint = blueprint(host.host, transactions);
+        let blueprint = blueprint(
+            host.host,
+            transactions,
+            &vec![dummy_chain_config(host.host, DUMMY_CHAIN_ID)],
+        );
         store_blueprints(host.host, vec![blueprint]);
 
         let sender = dummy_eth_caller();
@@ -1083,7 +1110,11 @@ mod tests {
         store_block_fees(&mut host, &dummy_block_fees()).unwrap();
         host.promote().unwrap();
 
-        produce(host.host, &mut Configuration::default(), None, None)
+        let mut config = Configuration {
+            chain_configurations: vec![dummy_chain_config(host.host, DUMMY_CHAIN_ID)],
+            ..Configuration::default()
+        };
+        produce(host.host, &mut config, None, None)
             .expect("The block production failed.");
 
         host.start().unwrap();
@@ -1120,7 +1151,11 @@ mod tests {
         };
 
         let transactions: Vec<Transaction> = vec![valid_tx];
-        let blueprint = blueprint(host.host, transactions);
+        let blueprint = blueprint(
+            host.host,
+            transactions,
+            &vec![dummy_chain_config(host.host, DUMMY_CHAIN_ID)],
+        );
         store_blueprints(host.host, vec![blueprint]);
 
         let sender = H160::from_str("af1276cbb260bb13deddb4209ae99ae6e497f446").unwrap();
@@ -1135,7 +1170,11 @@ mod tests {
         store_block_fees(&mut host, &dummy_block_fees()).unwrap();
         host.promote().unwrap();
 
-        produce(host.host, &mut Configuration::default(), None, None)
+        let mut config = Configuration {
+            chain_configurations: vec![dummy_chain_config(host.host, DUMMY_CHAIN_ID)],
+            ..Configuration::default()
+        };
+        produce(host.host, &mut config, None, None)
             .expect("The block production failed.");
         host.start().unwrap();
         let receipt = read_transaction_receipt(&mut host, &tx_hash)
@@ -1209,8 +1248,9 @@ mod tests {
             content: Ethereum(dummy_eth_transaction_one(DUMMY_CHAIN_ID)),
         }];
 
-        let blueprint_0 = blueprint(host.host, transaction_0);
-        let blueprint_1 = blueprint(host.host, transaction_1);
+        let chain_configs = vec![dummy_chain_config(host.host, DUMMY_CHAIN_ID)];
+        let blueprint_0 = blueprint(host.host, transaction_0, &chain_configs);
+        let blueprint_1 = blueprint(host.host, transaction_1, &chain_configs);
 
         store_blueprints(host.host, vec![blueprint_0, blueprint_1]);
 
@@ -1226,11 +1266,15 @@ mod tests {
         store_block_fees(&mut host, &dummy_block_fees()).unwrap();
         host.promote().unwrap();
 
+        let mut config = Configuration {
+            chain_configurations: vec![dummy_chain_config(host.host, DUMMY_CHAIN_ID)],
+            ..Configuration::default()
+        };
         // Produce block for blueprint containing transaction_0
-        produce(host.host, &mut Configuration::default(), None, None)
+        produce(host.host, &mut config, None, None)
             .expect("The block production failed.");
         // Produce block for blueprint containing transaction_1
-        produce(host.host, &mut Configuration::default(), None, None)
+        produce(host.host, &mut config, None, None)
             .expect("The block production failed.");
 
         host.start().unwrap();
@@ -1278,7 +1322,11 @@ mod tests {
             },
         ];
 
-        let blueprint = blueprint(host.host, transactions);
+        let blueprint = blueprint(
+            host.host,
+            transactions,
+            &vec![dummy_chain_config(host.host, DUMMY_CHAIN_ID)],
+        );
         store_blueprints(host.host, vec![blueprint]);
 
         let sender = dummy_eth_caller();
@@ -1293,7 +1341,11 @@ mod tests {
         store_block_fees(&mut host, &dummy_block_fees).unwrap();
         host.promote().unwrap();
 
-        produce(host.host, &mut Configuration::default(), None, None)
+        let mut config = Configuration {
+            chain_configurations: vec![dummy_chain_config(host.host, DUMMY_CHAIN_ID)],
+            ..Configuration::default()
+        };
+        produce(host.host, &mut config, None, None)
             .expect("The block production failed.");
         host.start().unwrap();
         let receipt0 = read_transaction_receipt(&mut host, &tx_hash_0)
@@ -1349,8 +1401,9 @@ mod tests {
         };
 
         let transactions = vec![tx.clone(), tx];
-        let blueprint_0 = blueprint(host.host, transactions.clone());
-        let blueprint_1 = blueprint(host.host, transactions);
+        let chain_configs = vec![dummy_chain_config(host.host, DUMMY_CHAIN_ID)];
+        let blueprint_0 = blueprint(host.host, transactions.clone(), &chain_configs);
+        let blueprint_1 = blueprint(host.host, transactions, &chain_configs);
         store_blueprints(host.host, vec![blueprint_0, blueprint_1]);
 
         host.start().unwrap();
@@ -1366,7 +1419,11 @@ mod tests {
         store_block_fees(&mut host, &dummy_block_fees()).unwrap();
         host.promote().unwrap();
 
-        produce(host.host, &mut Configuration::default(), None, None)
+        let mut config = Configuration {
+            chain_configurations: vec![dummy_chain_config(host.host, DUMMY_CHAIN_ID)],
+            ..Configuration::default()
+        };
+        produce(host.host, &mut config, None, None)
             .expect("The block production failed.");
 
         host.start().unwrap();
@@ -1405,7 +1462,11 @@ mod tests {
         let blocks_index =
             block_storage::internal_for_tests::init_blocks_index().unwrap();
 
-        let blueprint = blueprint(host.host, vec![]);
+        let blueprint = blueprint(
+            host.host,
+            vec![],
+            &vec![dummy_chain_config(host.host, DUMMY_CHAIN_ID)],
+        );
         store_blueprints(host.host, vec![blueprint]);
 
         host.start().unwrap();
@@ -1420,7 +1481,11 @@ mod tests {
         );
         store_block_fees(&mut host, &dummy_block_fees()).unwrap();
         host.promote().unwrap();
-        produce(host.host, &mut Configuration::default(), None, None)
+        let mut config = Configuration {
+            chain_configurations: vec![dummy_chain_config(host.host, DUMMY_CHAIN_ID)],
+            ..Configuration::default()
+        };
+        produce(host.host, &mut config, None, None)
             .expect("The block production failed.");
 
         host.start().unwrap();
@@ -1583,18 +1648,25 @@ mod tests {
         set_balance(&mut host, &mut evm_account_storage, &caller, fees);
         host.promote().unwrap();
 
+        let mut config = Configuration {
+            chain_configurations: vec![dummy_chain_config(host.host, DUMMY_CHAIN_ID)],
+            ..Configuration::default()
+        };
+
         // Prepare a invalid transaction, i.e. with not enough funds.
         let tx_hash = [0; TRANSACTION_HASH_SIZE];
         let transaction = Transaction {
             tx_hash,
             content: Ethereum(tx),
         };
-        let blueprint = blueprint(host.host, vec![transaction]);
+        let blueprint =
+            blueprint(host.host, vec![transaction], &config.chain_configurations);
         store_blueprints(host.host, vec![blueprint]);
 
         // Apply the transaction
         store_block_fees(&mut host, &dummy_block_fees()).unwrap();
-        produce(host.host, &mut Configuration::default(), None, None)
+
+        produce(host.host, &mut config, None, None)
             .expect("The block production failed.");
         assert!(
             read_transaction_receipt(&mut host, &tx_hash).is_err(),
@@ -1618,7 +1690,11 @@ mod tests {
 
         let transactions = vec![tx];
 
-        blueprint(host, transactions)
+        blueprint(
+            host,
+            transactions,
+            &vec![dummy_chain_config(host, DUMMY_CHAIN_ID)],
+        )
     }
 
     fn check_current_block_number<Host: Runtime<false>>(host: &mut Host, nb: usize) {
@@ -1640,7 +1716,11 @@ mod tests {
         // first block should be 0
         let blueprint = almost_empty_blueprint(host.host);
         store_inbox_blueprint(host.host, blueprint).expect("Should store a blueprint");
-        produce(host.host, &mut Configuration::default(), None, None)
+        let mut config = Configuration {
+            chain_configurations: vec![dummy_chain_config(host.host, DUMMY_CHAIN_ID)],
+            ..Configuration::default()
+        };
+        produce(host.host, &mut config, None, None)
             .expect("Empty block should have been produced");
         host.start().unwrap();
         check_current_block_number(&mut host, 0);
@@ -1649,7 +1729,7 @@ mod tests {
         // second block
         let blueprint = almost_empty_blueprint(host.host);
         store_inbox_blueprint(host.host, blueprint).expect("Should store a blueprint");
-        produce(host.host, &mut Configuration::default(), None, None)
+        produce(host.host, &mut config, None, None)
             .expect("Empty block should have been produced");
         host.start().unwrap();
         check_current_block_number(&mut host, 1);
@@ -1658,7 +1738,7 @@ mod tests {
         // third block
         let blueprint = almost_empty_blueprint(host.host);
         store_inbox_blueprint(host.host, blueprint).expect("Should store a blueprint");
-        produce(host.host, &mut Configuration::default(), None, None)
+        produce(host.host, &mut config, None, None)
             .expect("Empty block should have been produced");
         host.start().unwrap();
         check_current_block_number(&mut host, 2);
@@ -1688,38 +1768,64 @@ mod tests {
         }
     }
 
+    fn dummy_chain_config(
+        host: &impl Runtime<true>,
+        chain_id: U256,
+    ) -> ChainConfiguration {
+        let delayed_inbox = DelayedInbox::new(host, &chain_id).unwrap();
+        ChainConfiguration {
+            chain_id,
+            delayed_inbox,
+        }
+    }
+
     #[test]
     fn test_empty_blocks_with_two_chains() {
         let mut host = MockKernelHost::default();
 
         let chain_id_1: U256 = 4242.into();
         let chain_id_2: U256 = 1337.into();
-        let chain_configs: Vec<ChainConfiguration> = vec![
+        let chain_configurations: Vec<ChainConfiguration> = vec![
             dummy_chain_config(&host, chain_id_1),
             dummy_chain_config(&host, chain_id_2),
         ];
 
-        store_chain_configurations(&mut host, &chain_configs).unwrap();
+        let mut config = Configuration {
+            chain_configurations,
+            ..Configuration::default()
+        };
 
-        let bp = blueprint(&host, vec![]);
+        let bp = blueprint(&host, vec![], &config.chain_configurations);
         store_inbox_blueprint(&mut host, bp).expect("Should store a blueprint");
-        produce(&mut host, &mut Configuration::default(), None, None)
+        produce(&mut host, &mut config, None, None)
             .expect("Empty block should have been produced");
-        check_current_block_number_on_all_chains(&mut host, &chain_configs, 0);
+        check_current_block_number_on_all_chains(
+            &mut host,
+            &config.chain_configurations,
+            0,
+        );
 
         // second block
-        let bp = blueprint(&host, vec![]);
+        let bp = blueprint(&host, vec![], &config.chain_configurations);
         store_inbox_blueprint(&mut host, bp).expect("Should store a blueprint");
-        produce(&mut host, &mut Configuration::default(), None, None)
+        produce(&mut host, &mut config, None, None)
             .expect("Empty block should have been produced");
-        check_current_block_number_on_all_chains(&mut host, &chain_configs, 1);
+        check_current_block_number_on_all_chains(
+            &mut host,
+            &config.chain_configurations,
+            1,
+        );
 
         // third block
-        let bp = blueprint(&host, vec![]);
+        let bp = blueprint(&host, vec![], &config.chain_configurations);
         store_inbox_blueprint(&mut host, bp).expect("Should store a blueprint");
-        produce(&mut host, &mut Configuration::default(), None, None)
+        produce(&mut host, &mut config, None, None)
             .expect("Empty block should have been produced");
-        check_current_block_number_on_all_chains(&mut host, &chain_configs, 2);
+        check_current_block_number_on_all_chains(
+            &mut host,
+            &config.chain_configurations,
+            2,
+        );
     }
 
     fn set_account_balance(
@@ -1761,25 +1867,21 @@ mod tests {
         }
     }
 
-    fn dummy_chain_config(
-        _host: &impl Runtime<true>,
-        chain_id: U256,
-    ) -> ChainConfiguration {
-        ChainConfiguration { chain_id }
-    }
-
     #[test]
     fn test_non_empty_blocks_with_two_chains() {
         let mut host = MockKernelHost::default();
 
         let chain_id_1: U256 = 4242.into();
         let chain_id_2: U256 = 1337.into();
-        let chain_configs: Vec<ChainConfiguration> = vec![
+        let chain_configurations: Vec<ChainConfiguration> = vec![
             dummy_chain_config(&host, chain_id_1),
             dummy_chain_config(&host, chain_id_2),
         ];
 
-        store_chain_configurations(&mut host, &chain_configs).unwrap();
+        let mut config = Configuration {
+            chain_configurations,
+            ..Configuration::default()
+        };
 
         //provision sender accounts on both chains
         let sender = dummy_eth_caller();
@@ -1802,19 +1904,19 @@ mod tests {
                 )),
             };
             let transactions = vec![tx_1, tx_2];
-            let bp = blueprint(&host, transactions);
+            let bp = blueprint(&host, transactions, &config.chain_configurations);
             store_inbox_blueprint(&mut host, bp).expect("Should store a blueprint");
-            produce(&mut host, &mut Configuration::default(), None, None)
+            produce(&mut host, &mut config, None, None)
                 .expect("Empty block should have been produced");
             // pretty_assertions::assert_str_eq!(format!("{:?}", host.host), "");
             check_current_block_number_on_all_chains(
                 &mut host,
-                &chain_configs,
+                &config.chain_configurations,
                 block_number,
             );
             chech_receipt_status_on_all_chains(
                 &mut host,
-                &chain_configs,
+                &config.chain_configurations,
                 &vec![tx_hash_1, tx_hash_2],
             );
         }
@@ -1942,7 +2044,11 @@ mod tests {
             wrap_transaction(2, loop_4600_tx),
         ];
 
-        let blueprint = blueprint(host.host, proposals);
+        let blueprint = blueprint(
+            host.host,
+            proposals,
+            &vec![dummy_chain_config(host.host, DUMMY_CHAIN_ID)],
+        );
         store_blueprints(host.host, vec![blueprint]);
 
         host.host.reboot_left().expect("should be some reboot left");
@@ -1954,6 +2060,7 @@ mod tests {
         };
 
         let mut configuration = Configuration {
+            chain_configurations: vec![dummy_chain_config(host.host, DUMMY_CHAIN_ID)],
             limits,
             ..Configuration::default()
         };
@@ -2024,14 +2131,20 @@ mod tests {
             TEST_SK,
         );
 
+        let chain_configs = vec![dummy_chain_config(host.host, DUMMY_CHAIN_ID)];
         let proposals = vec![
-            blueprint(host.host, vec![wrap_transaction(0, create_transaction)]),
+            blueprint(
+                host.host,
+                vec![wrap_transaction(0, create_transaction)],
+                &chain_configs,
+            ),
             blueprint(
                 host.host,
                 vec![
                     wrap_transaction(1, loop_1200_tx),
                     wrap_transaction(2, loop_4600_tx),
                 ],
+                &chain_configs,
             ),
         ];
 
@@ -2044,6 +2157,7 @@ mod tests {
         };
 
         let mut configuration = Configuration {
+            chain_configurations: vec![dummy_chain_config(host.host, DUMMY_CHAIN_ID)],
             limits,
             ..Configuration::default()
         };
@@ -2076,9 +2190,8 @@ mod tests {
             "There should be some transactions left"
         );
 
-        let _next_blueprint =
-            read_next_blueprint(host.host, &mut Configuration::default())
-                .expect("The next blueprint should be available");
+        let _next_blueprint = read_next_blueprint(host.host, &mut configuration)
+            .expect("The next blueprint should be available");
     }
 
     #[test]
@@ -2126,7 +2239,11 @@ mod tests {
 
         let transactions: Vec<Transaction> = vec![tx];
 
-        let blueprint = blueprint(host.host, transactions);
+        let blueprint = blueprint(
+            host.host,
+            transactions,
+            &vec![dummy_chain_config(host.host, DUMMY_CHAIN_ID)],
+        );
         store_blueprints(host.host, vec![blueprint]);
 
         let sender = H160::from_str("05f32b3cc3888453ff71b01135b34ff8e41263f2").unwrap();
@@ -2139,7 +2256,11 @@ mod tests {
         );
         host.promote().unwrap();
 
-        produce(host.host, &mut Configuration::default(), None, None)
+        let mut config = Configuration {
+            chain_configurations: vec![dummy_chain_config(host.host, DUMMY_CHAIN_ID)],
+            ..Configuration::default()
+        };
+        produce(host.host, &mut config, None, None)
             .expect("The block production failed.");
 
         // See address at https://www.multicall3.com/ on in the github repository linked above
@@ -2199,7 +2320,11 @@ mod tests {
 
         let proposals_first_reboot = vec![wrap_transaction(0, create_transaction)];
 
-        let blueprint_0 = blueprint(host.host, proposals_first_reboot);
+        let blueprint_0 = blueprint(
+            host.host,
+            proposals_first_reboot,
+            &vec![dummy_chain_config(host.host, DUMMY_CHAIN_ID)],
+        );
         store_inbox_blueprint(host.host, blueprint_0).unwrap();
 
         // Set the tick limit to 11bn ticks - 2bn, which is the old limit minus the safety margin.
@@ -2209,6 +2334,7 @@ mod tests {
         };
 
         let mut configuration = Configuration {
+            chain_configurations: vec![dummy_chain_config(host.host, DUMMY_CHAIN_ID)],
             limits,
             ..Configuration::default()
         };
@@ -2232,7 +2358,11 @@ mod tests {
 
         let proposals_second_reboot = vec![wrap_transaction(2, loop_5800_tx)];
 
-        let blueprint_1 = blueprint(host.host, proposals_second_reboot);
+        let blueprint_1 = blueprint(
+            host.host,
+            proposals_second_reboot,
+            &vec![dummy_chain_config(host.host, DUMMY_CHAIN_ID)],
+        );
         store_inbox_blueprint(host.host, blueprint_1).unwrap();
 
         produce(host.host, &mut configuration, None, None).expect("Should have produced");
@@ -2322,7 +2452,11 @@ mod tests {
 
         let transactions: Vec<Transaction> =
             vec![valid_tx, valid_tx_eip1559, valid_tx_eip2930];
-        let blueprint = blueprint(host.host, transactions);
+        let blueprint = blueprint(
+            host.host,
+            transactions,
+            &vec![dummy_chain_config(host.host, DUMMY_CHAIN_ID)],
+        );
         store_blueprints(host.host, vec![blueprint]);
 
         let sender = dummy_eth_caller();
@@ -2336,7 +2470,11 @@ mod tests {
         store_block_fees(&mut host, &dummy_block_fees()).unwrap();
         host.promote().unwrap();
 
-        produce(host.host, &mut Configuration::default(), None, None)
+        let mut config = Configuration {
+            chain_configurations: vec![dummy_chain_config(host.host, DUMMY_CHAIN_ID)],
+            ..Configuration::default()
+        };
+        produce(host.host, &mut config, None, None)
             .expect("The block production failed.");
 
         host.start().unwrap();

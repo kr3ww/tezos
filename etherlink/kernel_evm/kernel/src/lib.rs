@@ -400,12 +400,13 @@ mod tests {
 
     use crate::block_storage;
     use crate::blueprint_storage::store_inbox_blueprint_by_number;
-    use crate::configuration::{Configuration, Limits};
+    use crate::configuration::{ChainConfiguration, Configuration, Limits};
+    use crate::delayed_inbox::DelayedInbox;
     use crate::fees;
     use crate::main;
     use crate::parsing::RollupType;
     use crate::storage::{
-        read_transaction_receipt_status, store_chain_id, ENABLE_FA_BRIDGE,
+        read_transaction_receipt_status, store_chain_configurations, ENABLE_FA_BRIDGE,
     };
     use crate::{
         blueprint::Blueprint,
@@ -498,6 +499,17 @@ mod tests {
         }
     }
 
+    fn dummy_chain_config(
+        host: &impl Runtime<true>,
+        chain_id: U256,
+    ) -> ChainConfiguration {
+        let delayed_inbox = DelayedInbox::new(host, &chain_id).unwrap();
+        ChainConfiguration {
+            chain_id,
+            delayed_inbox,
+        }
+    }
+
     fn blueprint<Host: Runtime<true>>(
         host: &mut Host,
         transactions: Vec<Transaction>,
@@ -506,7 +518,12 @@ mod tests {
         for tx in transactions {
             res.add_tx(tx)
         }
-        res.blueprint(host, Timestamp::from(0i64)).unwrap()
+        res.blueprint(
+            host,
+            Timestamp::from(0i64),
+            &[dummy_chain_config(host, DUMMY_CHAIN_ID)],
+        )
+        .unwrap()
     }
 
     const CREATE_LOOP_DATA: &str = "608060405234801561001057600080fd5b506101d0806100206000396000f3fe608060405234801561001057600080fd5b506004361061002b5760003560e01c80630b7d796e14610030575b600080fd5b61004a600480360381019061004591906100c2565b61004c565b005b60005b81811015610083576001600080828254610069919061011e565b92505081905550808061007b90610152565b91505061004f565b5050565b600080fd5b6000819050919050565b61009f8161008c565b81146100aa57600080fd5b50565b6000813590506100bc81610096565b92915050565b6000602082840312156100d8576100d7610087565b5b60006100e6848285016100ad565b91505092915050565b7f4e487b7100000000000000000000000000000000000000000000000000000000600052601160045260246000fd5b60006101298261008c565b91506101348361008c565b925082820190508082111561014c5761014b6100ef565b5b92915050565b600061015d8261008c565b91507fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff820361018f5761018e6100ef565b5b60018201905091905056fea26469706673582212200cd6584173dbec22eba4ce6cc7cc4e702e00e018d340f84fc0ff197faf980ad264736f6c63430008150033";
@@ -638,6 +655,7 @@ mod tests {
 
         let mut configuration = Configuration {
             limits,
+            chain_configurations: vec![dummy_chain_config(host.host, 1.into())],
             ..Configuration::default()
         };
 
@@ -726,7 +744,13 @@ mod tests {
             )
             .unwrap();
         safe_storage.promote().unwrap();
-        store_chain_id(safe_storage.host, DUMMY_CHAIN_ID).unwrap();
+        store_chain_configurations(
+            safe_storage.host,
+            &[crate::storage::ChainConfiguration {
+                chain_id: DUMMY_CHAIN_ID,
+            }],
+        )
+        .unwrap();
 
         // run level in order to initialize outbox counter (by SOL message)
         let level = safe_storage.host.host.run_level(|_| ());
@@ -852,7 +876,11 @@ mod tests {
         }
 
         let chain_id: U256 = 1.into();
-        store_chain_id(&mut mock_host, chain_id).unwrap();
+        store_chain_configurations(
+            &mut mock_host,
+            &[crate::storage::ChainConfiguration { chain_id }],
+        )
+        .unwrap();
 
         // init rollup parameters (legacy optimized forge)
         // type:
@@ -947,7 +975,11 @@ mod tests {
         // init host
         let mut mock_host = MockKernelHost::default();
         let chain_id: U256 = 1337.into();
-        store_chain_id(&mut mock_host, chain_id).unwrap();
+        store_chain_configurations(
+            &mut mock_host,
+            &[crate::storage::ChainConfiguration { chain_id }],
+        )
+        .unwrap();
 
         // enable FA bridge feature
         if enable_fa_bridge {

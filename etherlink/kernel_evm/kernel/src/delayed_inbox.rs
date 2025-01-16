@@ -2,16 +2,17 @@
 // SPDX-FileCopyrightText: 2024 Trilitech <contact@trili.tech>
 
 use crate::{
-    blueprint::Blueprint,
+    blueprint::ChainBlueprint,
     bridge::Deposit,
     current_timestamp,
     event::Event,
-    inbox::{ProxyInboxContent, Transaction, TransactionContent},
+    inbox::{Transaction, TransactionContent},
     linked_list::LinkedList,
     storage,
 };
 use anyhow::Result;
 use evm_execution::fa_bridge::deposit::FaDeposit;
+use primitive_types::U256;
 use rlp::{Decodable, DecoderError, Encodable};
 use tezos_ethereum::{
     rlp_helpers,
@@ -21,12 +22,21 @@ use tezos_ethereum::{
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_smart_rollup_encoding::timestamp::Timestamp;
-use tezos_smart_rollup_host::path::RefPath;
+use tezos_smart_rollup_host::path::{concat, OwnedPath, RefPath};
 use tezos_storage::read_u16_le_default;
 
 pub struct DelayedInbox(LinkedList<Hash, DelayedInboxItem>);
 
-pub const DELAYED_INBOX_PATH: RefPath<true> = RefPath::assert_from(b"/evm/delayed-inbox");
+const DELAYED_INBOX_PREFIX_PATH: RefPath<true> =
+    RefPath::assert_from(b"/evm/delayed-inbox");
+
+pub fn delayed_inbox_path(
+    chain_id: &U256,
+) -> Result<OwnedPath<true>, crate::error::Error> {
+    let chain_id_path: Vec<u8> = (format!("/{}", chain_id)).into();
+    let chain_id_path: RefPath<false> = RefPath::<false>::assert_from(&chain_id_path);
+    Ok(concat(&DELAYED_INBOX_PREFIX_PATH, &chain_id_path)?)
+}
 
 // Maximum number of transaction included in a blueprint when
 // forcing timed-out transactions from the delayed inbox.
@@ -184,8 +194,8 @@ impl Decodable for DelayedInboxItem {
 }
 
 impl DelayedInbox {
-    pub fn new<Host: Runtime<true>>(host: &mut Host) -> Result<Self> {
-        let linked_list = LinkedList::new(&DELAYED_INBOX_PATH, host)?;
+    pub fn new<Host: Runtime<true>>(host: &Host, chain_id: &U256) -> Result<Self> {
+        let linked_list = LinkedList::new(&delayed_inbox_path(chain_id)?, host)?;
         Ok(Self(linked_list))
     }
 
@@ -265,7 +275,7 @@ impl DelayedInbox {
     // Returns the oldest tx in the delayed inbox (and its hash) if it
     // timed out
     fn first_if_timed_out<Host: Runtime<true>>(
-        &mut self,
+        &self,
         host: &mut Host,
         now: Timestamp,
         timeout: u64,
@@ -323,7 +333,7 @@ impl DelayedInbox {
 
     /// Returns whether the oldest tx in the delayed inbox has timed out.
     pub fn first_has_timed_out<Host: Runtime<true>>(
-        &mut self,
+        &self,
         host: &mut Host,
     ) -> Result<bool> {
         let now = current_timestamp(host);
@@ -343,16 +353,15 @@ impl DelayedInbox {
     pub fn next_delayed_inbox_blueprint<Host: Runtime<true>>(
         &mut self,
         host: &mut Host,
-        timestamp: Timestamp,
-    ) -> Result<Option<Blueprint>> {
+    ) -> Result<Option<ChainBlueprint>> {
         let max_delayed_inbox_blueprint_length = read_u16_le_default(
             host,
             &MAX_DELAYED_INBOX_BLUEPRINT_LENGTH_PATH,
             DEFAULT_MAX_DELAYED_INBOX_BLUEPRINT_LENGTH,
         )?;
-        let mut popped = ProxyInboxContent::new();
+        let mut popped = vec![];
         while let Some(tx) = self.pop_first(host)? {
-            popped.add_tx(tx);
+            popped.push(tx);
             // Check if the number of transactions has reached the limit per
             // blueprint
             if popped.len() as u16 >= max_delayed_inbox_blueprint_length {
@@ -362,7 +371,9 @@ impl DelayedInbox {
         Ok(if popped.is_empty() {
             None
         } else {
-            Some(popped.blueprint(host, timestamp)?)
+            Some(ChainBlueprint {
+                transactions: popped,
+            })
         })
     }
 
@@ -432,8 +443,9 @@ mod tests {
     #[test]
     fn test_delayed_inbox_roundtrip() {
         let mut host = MockKernelHost::default();
+        let chain_id = 1.into();
         let mut delayed_inbox =
-            DelayedInbox::new(&mut host).expect("Delayed inbox should be created");
+            DelayedInbox::new(&host, &chain_id).expect("Delayed inbox should be created");
 
         let tx: Transaction = dummy_transaction(0);
 
@@ -443,7 +455,7 @@ mod tests {
             .expect("Tx should be saved in the delayed inbox");
 
         let mut delayed_inbox =
-            DelayedInbox::new(&mut host).expect("Delayed inbox should exist");
+            DelayedInbox::new(&host, &chain_id).expect("Delayed inbox should exist");
 
         let read = delayed_inbox
             .find_transaction(&mut host, Hash(tx.tx_hash))
@@ -455,8 +467,9 @@ mod tests {
     #[test]
     fn test_delayed_inbox_roundtrip_error_non_delayed() {
         let mut host = MockKernelHost::default();
+        let chain_id = 1.into();
         let mut delayed_inbox =
-            DelayedInbox::new(&mut host).expect("Delayed inbox should be created");
+            DelayedInbox::new(&host, &chain_id).expect("Delayed inbox should be created");
 
         let tx: Transaction = Transaction {
             tx_hash: [12; TRANSACTION_HASH_SIZE],

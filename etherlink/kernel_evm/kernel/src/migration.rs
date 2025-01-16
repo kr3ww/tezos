@@ -10,7 +10,6 @@ use crate::blueprint_storage::{
 use crate::error::Error;
 use crate::error::StorageError;
 use crate::error::UpgradeProcessError;
-use crate::storage::DELAYED_BRIDGE;
 use crate::storage::ENABLE_FA_BRIDGE;
 use crate::storage::{
     read_chain_id, read_storage_version, store_storage_version, StorageVersion,
@@ -70,6 +69,8 @@ pub fn allow_path_not_found(res: Result<(), RuntimeError>) -> Result<(), Runtime
 
 const TMP_NEXT_BLUEPRINT_PATH: RefPath<true> =
     RefPath::assert_from(b"/__tmp_next_blueprint_path");
+
+const DELAYED_BRIDGE: RefPath<true> = RefPath::assert_from(b"/evm/delayed_bridge");
 
 fn migrate_to<Host: Runtime<true>>(
     host: &mut Host,

@@ -179,6 +179,8 @@ impl Decodable for SequencerBlueprint {
 #[cfg(test)]
 mod tests {
     use super::{SequencerBlueprint, UnsignedSequencerBlueprint};
+    use crate::configuration::ChainConfiguration;
+    use crate::delayed_inbox::DelayedInbox;
     use crate::inbox::ProxyInboxContent;
     use crate::inbox::Transaction;
     use crate::inbox::TransactionContent::Ethereum;
@@ -228,6 +230,17 @@ mod tests {
         }
     }
 
+    fn dummy_chain_config(
+        host: &impl Runtime<true>,
+        chain_id: U256,
+    ) -> ChainConfiguration {
+        let delayed_inbox = DelayedInbox::new(host, &chain_id).unwrap();
+        ChainConfiguration {
+            chain_id,
+            delayed_inbox,
+        }
+    }
+
     fn dummy_blueprint<Host: Runtime<true>>(host: &mut Host) -> SequencerBlueprint {
         let transactions = vec![dummy_transaction(0), dummy_transaction(1)];
         let timestamp = Timestamp::from(42);
@@ -235,7 +248,9 @@ mod tests {
         for tx in transactions {
             res.add_tx(tx)
         }
-        let blueprint = res.blueprint(host, timestamp).unwrap();
+        let blueprint = res
+            .blueprint(host, timestamp, &vec![dummy_chain_config(host, 1.into())])
+            .unwrap();
         let chunk = rlp::Encodable::rlp_bytes(&blueprint);
         let signature = UnknownSignature::from_base58_check(
             "sigdGBG68q2vskMuac4AzyNb1xCJTfuU8MiMbQtmZLUCYydYrtTd5Lessn1EFLTDJzjXoYxRasZxXbx6tHnirbEJtikcMHt3"
