@@ -110,7 +110,7 @@ module Pipeline : sig
   val register :
     ?variables:Gitlab_ci.Types.variables ->
     ?auto_cancel:Gitlab_ci.Types.auto_cancel ->
-    ?template:string ->
+    ?templates:string list ->
     description:string ->
     jobs:tezos_job list ->
     string ->

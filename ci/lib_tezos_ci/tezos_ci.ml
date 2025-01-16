@@ -156,8 +156,8 @@ module Pipeline = struct
     variables : Gitlab_ci.Types.variables option;
     auto_cancel : Gitlab_ci.Types.auto_cancel option;
     jobs : tezos_job list;
-    template : string option;
-        (* assumption: no container scanning job in child pipelines *)
+    templates : string list option;
+        (* assumption: no scanning job needing a template in child pipelines *)
   }
 
   type child_pipeline = {
@@ -196,9 +196,10 @@ module Pipeline = struct
         (name pipeline)
     else pipelines := pipeline :: !pipelines
 
-  let register ?variables ?auto_cancel ?template ~description ~jobs name if_ =
+  let register ?variables ?auto_cancel ?templates ~description ~jobs name if_ =
     register_raw
-      (Pipeline {variables; if_; name; jobs; auto_cancel; description; template})
+      (Pipeline
+         {variables; if_; name; jobs; auto_cancel; description; templates})
 
   let register_child ?auto_cancel ?inherit_ ~description ~jobs name =
     let child_pipeline = {name; inherit_; jobs; auto_cancel; description} in
@@ -431,14 +432,15 @@ module Pipeline = struct
       jobs ;
     let prepend_config =
       (match pipeline with
-      | Pipeline {template; _} -> (
-          match template with
-          | Some filename ->
+      | Pipeline {templates; _} -> (
+          match templates with
+          | filename :: _filenames ->
+              (* DUMMMY TODO *)
               [
                 Gitlab_ci.Types.Include
                   [{subkey = Template filename; rules = []}];
               ]
-          | None -> [])
+          | [] -> [])
       | Child_pipeline _ ->
           Gitlab_ci.Types.
             [
