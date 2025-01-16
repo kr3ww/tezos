@@ -122,8 +122,8 @@ val get_baking_reward_fixed_portion : t -> Tez.t tzresult Lwt.t
 
 val get_bonus_reward : t -> attesting_power:int -> Tez.t tzresult Lwt.t
 
-val get_attesting_reward :
-  t -> expected_attesting_power:int -> Tez.t tzresult Lwt.t
+val get_attesting_rewards :
+  t -> expected_attesting_power:Q.t -> Tez.t tzresult Lwt.t
 
 val get_liquidity_baking_subsidy : t -> Tez.t tzresult Lwt.t
 

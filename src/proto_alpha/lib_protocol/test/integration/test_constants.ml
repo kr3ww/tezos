@@ -325,12 +325,8 @@ let () =
     get_reward ~reward_kind:Baking_reward_fixed_portion
   in
   let*? baking_rewards = baking_reward_fixed_portion +? baking_reward_bonus in
-  let*?@ attesting_reward_per_slot =
-    get_reward ~reward_kind:Attesting_reward_per_slot
-  in
-  let*? validators_rewards =
-    attesting_reward_per_slot *? Int64.of_int constants.consensus_committee_size
-  in
+  let*?@ attesting_rewards = get_reward ~reward_kind:Attesting_reward in
+  let validators_rewards = attesting_rewards in
   let*?@ dal_attesting_rewards = get_reward ~reward_kind:Dal_attesting_reward in
   let dal_rewards =
     if constants.dal.incentives_enable then dal_attesting_rewards else of_int 0

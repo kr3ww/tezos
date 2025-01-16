@@ -263,11 +263,11 @@ module For_RPC = struct
         let* total_active_stake =
           Stake_storage.get_total_active_stake ctxt level.cycle
         in
+        let active_stake_weight = Stake_repr.staking_weight active_stake in
+        let total_active_stake_weight =
+          Stake_repr.staking_weight total_active_stake
+        in
         let expected_cycle_activity =
-          let active_stake_weight = Stake_repr.staking_weight active_stake in
-          let total_active_stake_weight =
-            Stake_repr.staking_weight total_active_stake
-          in
           expected_slots_for_given_active_stake
             ctxt
             ~total_active_stake_weight
@@ -276,17 +276,26 @@ module For_RPC = struct
         let Ratio_repr.{numerator; denominator} =
           Constants_storage.minimal_participation_ratio ctxt
         in
-        let*? attesting_reward_per_slot =
-          Delegate_rewards.attesting_reward_per_slot ctxt
-        in
         let minimal_cycle_activity =
           expected_cycle_activity * numerator / denominator
         in
         let maximal_cycle_inactivity =
           expected_cycle_activity - minimal_cycle_activity
         in
-        let expected_attesting_rewards =
-          Tez_repr.mul_exn attesting_reward_per_slot expected_cycle_activity
+        let*? attesting_rewards_per_level =
+          Delegate_rewards.attesting_rewards ctxt
+        in
+        let*? attesting_rewards =
+          let blocks_per_cycle = Constants_storage.blocks_per_cycle ctxt in
+          Tez_repr.(
+            attesting_rewards_per_level *? Int64.of_int32 blocks_per_cycle)
+        in
+        let*? expected_attesting_rewards =
+          Tez_repr.mul_ratio_z
+            attesting_rewards
+            ~rounding:`Down
+            ~num:(Z.of_int64 active_stake_weight)
+            ~den:(Z.of_int64 total_active_stake_weight)
         in
         let contract = Contract_repr.Implicit delegate in
         let* missed_attestations =

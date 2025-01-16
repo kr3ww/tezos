@@ -29,7 +29,7 @@ val baking_reward_fixed_portion : Raw_context.t -> Tez_repr.t tzresult
 
 val baking_reward_bonus_per_slot : Raw_context.t -> Tez_repr.t tzresult
 
-val attesting_reward_per_slot : Raw_context.t -> Tez_repr.t tzresult
+val attesting_rewards : Raw_context.t -> Tez_repr.t tzresult
 
 val dal_attesting_rewards : Raw_context.t -> Tez_repr.t tzresult
 
@@ -43,7 +43,7 @@ module For_RPC : sig
   type reward_kind =
     | Baking_reward_fixed_portion
     | Baking_reward_bonus_per_slot
-    | Attesting_reward_per_slot
+    | Attesting_reward
     | Dal_attesting_reward
     | Seed_nonce_revelation_tip
     | Vdf_revelation_tip

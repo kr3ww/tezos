@@ -74,7 +74,7 @@ module M = struct
   type reward_kind =
     | Baking_reward_fixed_portion
     | Baking_reward_bonus_per_slot
-    | Attesting_reward_per_slot
+    | Attesting_reward
     | Dal_attesting_reward
     | Seed_nonce_revelation_tip
     | Vdf_revelation_tip
@@ -89,7 +89,7 @@ module M = struct
           issuance_weights.baking_reward_fixed_portion_weight
       | Baking_reward_bonus_per_slot ->
           issuance_weights.baking_reward_bonus_weight
-      | Attesting_reward_per_slot -> issuance_weights.attesting_reward_weight
+      | Attesting_reward -> issuance_weights.attesting_reward_weight
       | Dal_attesting_reward -> issuance_weights.dal_rewards_weight
       | Seed_nonce_revelation_tip ->
           (* Seed nonce revelation rewards are given every [blocks_per_commitment](=240)th block *)
@@ -113,8 +113,7 @@ module M = struct
           in
           if Compare.Int.(bonus_committee_size <= 0) then Tez_repr.zero
           else Tez_repr.div_exn rewards bonus_committee_size
-      | Attesting_reward_per_slot ->
-          Tez_repr.div_exn rewards csts.consensus_committee_size
+      | Attesting_reward -> rewards
       | Dal_attesting_reward -> rewards
       | _ -> rewards
     in
@@ -145,8 +144,8 @@ let baking_reward_fixed_portion ctxt =
 let baking_reward_bonus_per_slot ctxt =
   reward_from_context ~ctxt ~reward_kind:Baking_reward_bonus_per_slot
 
-let attesting_reward_per_slot ctxt =
-  reward_from_context ~ctxt ~reward_kind:Attesting_reward_per_slot
+let attesting_rewards ctxt =
+  reward_from_context ~ctxt ~reward_kind:Attesting_reward
 
 let dal_attesting_rewards ctxt =
   reward_from_context ~ctxt ~reward_kind:Dal_attesting_reward

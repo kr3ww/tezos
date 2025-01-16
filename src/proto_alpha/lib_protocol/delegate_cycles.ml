@@ -124,8 +124,10 @@ let maybe_distribute_dal_attesting_rewards ctxt delegate ~dal_attesting_rewards
 (* This includes DAL rewards. *)
 let distribute_attesting_rewards ctxt last_cycle unrevealed_nonces =
   let open Lwt_result_syntax in
-  let*? attesting_reward_per_slot =
-    Delegate_rewards.attesting_reward_per_slot ctxt
+  let*? attesting_rewards_per_level = Delegate_rewards.attesting_rewards ctxt in
+  let*? attesting_rewards =
+    let blocks_per_cycle = Constants_storage.blocks_per_cycle ctxt in
+    Tez_repr.(attesting_rewards_per_level *? Int64.of_int32 blocks_per_cycle)
   in
   let unrevealed_nonces_set =
     List.fold_left
@@ -165,14 +167,13 @@ let distribute_attesting_rewards ctxt last_cycle unrevealed_nonces =
         delegate_has_revealed_nonces delegate unrevealed_nonces_set
       in
       let active_stake_weight = Stake_repr.staking_weight active_stake in
-      let expected_slots =
-        Delegate_missed_attestations_storage
-        .expected_slots_for_given_active_stake
-          ctxt
-          ~total_active_stake_weight
-          ~active_stake_weight
+      let*? rewards =
+        Tez_repr.mul_ratio_z
+          attesting_rewards
+          ~rounding:`Down
+          ~num:(Z.of_int64 active_stake_weight)
+          ~den:(Z.of_int64 total_active_stake_weight)
       in
-      let rewards = Tez_repr.mul_exn attesting_reward_per_slot expected_slots in
       let* ctxt, payed_rewards_receipts =
         if sufficient_participation && has_revealed_nonces then
           (* Sufficient participation: we pay the rewards *)

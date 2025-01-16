@@ -127,9 +127,10 @@ let test_participation ~sufficient_participation () =
      - If sufficient participation, we check that the balance of del2 at b is the
      balance of del2 at pred_b plus the attesting rewards. *)
   let* er =
-    Context.get_attesting_reward
+    Context.get_attesting_rewards
       (B b)
-      ~expected_attesting_power:expected_nb_slots
+      ~expected_attesting_power:
+        (Q.make (Z.of_int expected_nb_slots) (Z.of_int committee_size))
   in
   let autostaked =
     Tez.to_mutez @@ Option.value ~default:Tez.zero last_del2_autostaked
@@ -197,14 +198,14 @@ let test_participation_rpc () =
     expected_cycle_activity * numerator / denominator
   in
   let allowed_missed_slots = expected_cycle_activity - minimal_cycle_activity in
-  let*?@ attesting_reward_per_slot =
+  let*?@ attesting_rewards =
     Alpha_context.Delegate.Rewards.For_RPC.reward_from_constants
       csts.parametric
-      ~reward_kind:Attesting_reward_per_slot
+      ~reward_kind:Attesting_reward
   in
   let expected_attesting_rewards =
     Tez_helpers.(
-      attesting_reward_per_slot *! Int64.of_int expected_cycle_activity)
+      attesting_rewards *! Int64.of_int (blocks_per_cycle / n_accounts))
   in
   let* b1 = Block.bake ~policy:(By_account del1) b0 in
   let* _, _, _ =

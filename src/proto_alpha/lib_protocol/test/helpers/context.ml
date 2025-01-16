@@ -272,17 +272,18 @@ let get_bonus_reward ctxt ~attesting_power =
   let multiplier = max 0 (attesting_power - consensus_threshold) in
   return Tez_helpers.(baking_reward_bonus_per_slot *! Int64.of_int multiplier)
 
-let get_attesting_reward ctxt ~expected_attesting_power =
+let get_attesting_rewards ctxt ~expected_attesting_power =
   let open Lwt_result_wrap_syntax in
   let* {Constants.parametric = csts; _} = get_constants ctxt in
-  let*?@ attesting_reward_per_slot =
+  let*?@ attesting_rewards =
     Delegate.Rewards.For_RPC.reward_from_constants
       csts
-      ~reward_kind:Attesting_reward_per_slot
+      ~reward_kind:Attesting_reward
   in
   let*?@ t =
-    Tez.(attesting_reward_per_slot *? Int64.of_int expected_attesting_power)
+    Tez.(attesting_rewards *? Z.to_int64 expected_attesting_power.Q.num)
   in
+  let*?@ t = Tez.(t /? Z.to_int64 expected_attesting_power.Q.den) in
   return t
 
 let get_liquidity_baking_subsidy ctxt =
