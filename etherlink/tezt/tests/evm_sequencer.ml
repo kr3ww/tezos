@@ -1251,7 +1251,7 @@ let test_send_deposit_to_delayed_inbox =
     Delayed_inbox.content ~l2_chain_id (Sc_rollup_node sc_rollup_node)
   in
   let () =
-    Check.(List.length delayed_transactions_hashes = 1)
+    Check.(List.length delayed_transactions_hashes = 2)
       ~__LOC__
       Check.int
       ~error_msg:
