@@ -52,9 +52,9 @@ let update_activity ctxt last_cycle =
 let delegate_has_revealed_nonces delegate unrevelead_nonces_set =
   not (Signature.Public_key_hash.Set.mem delegate unrevelead_nonces_set)
 
-let distribute_dal_attesting_rewards ctxt delegate
-    ~dal_attesting_reward_per_shard ~total_dal_attested_slots
-    ~total_active_stake_weight ~active_stake_weight active_stake =
+let distribute_dal_attesting_rewards ctxt delegate ~dal_attesting_rewards
+    ~total_dal_attested_slots ~total_active_stake_weight ~active_stake_weight
+    active_stake =
   let open Lwt_result_syntax in
   let* ctxt, dal_attested_slots_by_delegate =
     Delegate_missed_attestations_storage
@@ -68,15 +68,16 @@ let distribute_dal_attesting_rewards ctxt delegate
       ~dal_attested_slots_by_delegate
       ~total_dal_attested_slots
   in
-  let expected_dal_shards =
-    Delegate_missed_attestations_storage
-    .expected_dal_shards_for_given_active_stake
-      ctxt
-      ~total_active_stake_weight
-      ~active_stake_weight
+  let*? dal_attesting_rewards_per_cycle =
+    let blocks_per_cycle = Constants_storage.blocks_per_cycle ctxt in
+    Tez_repr.(dal_attesting_rewards *? Int64.of_int32 blocks_per_cycle)
   in
-  let dal_rewards =
-    Tez_repr.mul_exn dal_attesting_reward_per_shard expected_dal_shards
+  let*? dal_rewards =
+    Tez_repr.mul_ratio_z
+      dal_attesting_rewards_per_cycle
+      ~rounding:`Down
+      ~num:(Z.of_int64 active_stake_weight)
+      ~den:(Z.of_int64 total_active_stake_weight)
   in
   if sufficient_dal_participation then
     Shared_stake.pay_rewards
@@ -98,23 +99,23 @@ let distribute_dal_attesting_rewards ctxt delegate
       (`Lost_dal_attesting_rewards delegate)
       dal_rewards
 
-let maybe_distribute_dal_attesting_rewards ctxt delegate
-    ~dal_attesting_reward_per_shard ~total_dal_attested_slots
-    ~total_active_stake_weight ~active_stake_weight active_stake =
+let maybe_distribute_dal_attesting_rewards ctxt delegate ~dal_attesting_rewards
+    ~total_dal_attested_slots ~total_active_stake_weight ~active_stake_weight
+    active_stake =
   let open Lwt_result_syntax in
   Raw_context.Dal.only_if_incentives_enabled
     ctxt
     ~default:(fun ctxt -> return (ctxt, []))
     (fun ctxt ->
-      let dal_attesting_reward_per_shard, total_dal_attested_slots =
-        match (dal_attesting_reward_per_shard, total_dal_attested_slots) with
+      let dal_attesting_rewards, total_dal_attested_slots =
+        match (dal_attesting_rewards, total_dal_attested_slots) with
         | Some v1, Some v2 -> (v1, v2)
         | _ -> (* unreachable *) (Tez_repr.zero, 0l)
       in
       distribute_dal_attesting_rewards
         ctxt
         delegate
-        ~dal_attesting_reward_per_shard
+        ~dal_attesting_rewards
         ~total_dal_attested_slots
         ~total_active_stake_weight
         ~active_stake_weight
@@ -139,17 +140,17 @@ let distribute_attesting_rewards ctxt last_cycle unrevealed_nonces =
   let total_active_stake_weight =
     Stake_repr.staking_weight total_active_stake
   in
-  let* dal_attesting_reward_per_shard, total_dal_attested_slots =
+  let* dal_attesting_rewards, total_dal_attested_slots =
     Raw_context.Dal.only_if_incentives_enabled
       ctxt
       ~default:(fun _ctxt -> return (None, None))
       (fun ctxt ->
-        let*? dal_attesting_reward_per_shard =
-          Delegate_rewards.dal_attesting_reward_per_shard ctxt
+        let*? dal_attesting_rewards =
+          Delegate_rewards.dal_attesting_rewards ctxt
         in
         let+ total_opt = Storage.Dal.Total_attested_slots.find ctxt in
         let total = match total_opt with None -> Some 0l | v -> v in
-        (Some dal_attesting_reward_per_shard, total))
+        (Some dal_attesting_rewards, total))
   in
   let* delegates = Stake_storage.get_selected_distribution ctxt last_cycle in
   List.fold_left_es
@@ -194,7 +195,7 @@ let distribute_attesting_rewards ctxt last_cycle unrevealed_nonces =
         maybe_distribute_dal_attesting_rewards
           ctxt
           delegate
-          ~dal_attesting_reward_per_shard
+          ~dal_attesting_rewards
           ~total_dal_attested_slots
           ~total_active_stake_weight
           ~active_stake_weight

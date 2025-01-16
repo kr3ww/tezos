@@ -2363,7 +2363,7 @@ module Delegate : sig
 
     val attesting_reward_per_slot : t -> Tez.t tzresult
 
-    val dal_attesting_reward_per_shard : t -> Tez.t tzresult
+    val dal_attesting_rewards : t -> Tez.t tzresult
 
     val liquidity_baking_subsidy : t -> Tez.t tzresult
 
@@ -2376,7 +2376,7 @@ module Delegate : sig
         | Baking_reward_fixed_portion
         | Baking_reward_bonus_per_slot
         | Attesting_reward_per_slot
-        | Dal_attesting_reward_per_shard
+        | Dal_attesting_reward
         | Seed_nonce_revelation_tip
         | Vdf_revelation_tip
 

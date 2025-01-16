@@ -350,11 +350,11 @@ module For_RPC = struct
         let* total_active_stake =
           Stake_storage.get_total_active_stake ctxt level.cycle
         in
+        let active_stake_weight = Stake_repr.staking_weight active_stake in
+        let total_active_stake_weight =
+          Stake_repr.staking_weight total_active_stake
+        in
         let expected_assigned_shards =
-          let active_stake_weight = Stake_repr.staking_weight active_stake in
-          let total_active_stake_weight =
-            Stake_repr.staking_weight total_active_stake
-          in
           expected_dal_shards_for_given_active_stake
             ctxt
             ~total_active_stake_weight
@@ -373,13 +373,20 @@ module For_RPC = struct
             ~dal_attested_slots_by_delegate
             ~total_dal_attested_slots
         in
-        let*? dal_attesting_reward_per_shard =
-          Delegate_rewards.dal_attesting_reward_per_shard ctxt
+        let*? dal_attesting_rewards_per_level =
+          Delegate_rewards.dal_attesting_rewards ctxt
         in
-        let expected_dal_rewards =
-          Tez_repr.mul_exn
-            dal_attesting_reward_per_shard
-            expected_assigned_shards
+        let*? dal_attesting_rewards =
+          let blocks_per_cycle = Constants_storage.blocks_per_cycle ctxt in
+          Tez_repr.(
+            dal_attesting_rewards_per_level *? Int64.of_int32 blocks_per_cycle)
+        in
+        let*? expected_dal_rewards =
+          Tez_repr.mul_ratio_z
+            dal_attesting_rewards
+            ~rounding:`Down
+            ~num:(Z.of_int64 active_stake_weight)
+            ~den:(Z.of_int64 total_active_stake_weight)
         in
         return
           {

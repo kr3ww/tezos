@@ -331,14 +331,9 @@ let () =
   let*? validators_rewards =
     attesting_reward_per_slot *? Int64.of_int constants.consensus_committee_size
   in
-  let*?@ dal_attesting_reward_per_shard =
-    get_reward ~reward_kind:Dal_attesting_reward_per_shard
-  in
-  let*? dal_rewards =
-    if constants.dal.incentives_enable then
-      dal_attesting_reward_per_shard
-      *? Int64.of_int constants.dal.cryptobox_parameters.number_of_shards
-    else Result_syntax.return (of_int 0)
+  let*?@ dal_attesting_rewards = get_reward ~reward_kind:Dal_attesting_reward in
+  let dal_rewards =
+    if constants.dal.incentives_enable then dal_attesting_rewards else of_int 0
   in
   let*? total_tb_rewards = baking_rewards +? validators_rewards in
   let*? total_rewards = total_tb_rewards +? dal_rewards in
