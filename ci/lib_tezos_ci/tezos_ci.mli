@@ -94,20 +94,23 @@ module Pipeline : sig
 
       The [description] is printed in {!list_pipelines}.
 
-      If [container_scanning_template] is defined and set to [true] then a
-      [include:template] component with the path to the Container
-      Scanning template is added at the beginning of this
-      pipeline. Adding this template is necessary when a job scanning
-      some Docker image is in the pipeline. See
+      If [template] is set, then a [include:template] component with
+      the given path to the template is added at the beginning of this
+      pipeline.
+      Example of such use case: Container Scanning template is necessary
+      when a job scanning some Docker image is in the pipeline. See
       {{:https://docs.gitlab.com/ee/user/application_security/container_scanning/}{Container
       Scanning}}.
+      For other examples, see
+      {{:https://docs.gitlab.com/ee/user/application_security/#vulnerability-scanner-maintenance}{Vulnerability
+      scanner maintenance}}.
 
       The [jobs] of the pipeline are generated to the file
       [.gitlab/ci/pipelines/NAME.yml] when {!write} is called. *)
   val register :
     ?variables:Gitlab_ci.Types.variables ->
     ?auto_cancel:Gitlab_ci.Types.auto_cancel ->
-    ?container_scanning_template:bool ->
+    ?template:string ->
     description:string ->
     jobs:tezos_job list ->
     string ->
