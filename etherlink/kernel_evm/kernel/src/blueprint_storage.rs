@@ -564,7 +564,7 @@ mod tests {
     use super::*;
     use crate::configuration::{DalConfiguration, Limits, TezosContracts};
     use crate::delayed_inbox::Hash;
-    use crate::storage::store_last_info_per_level_timestamp;
+    use crate::storage::{store_last_info_per_level_timestamp, ChainConfiguration};
     use crate::Timestamp;
     use primitive_types::H256;
     use tezos_crypto_rs::hash::ContractKt1Hash;
@@ -604,6 +604,9 @@ mod tests {
             limits: Limits::default(),
             enable_fa_bridge: false,
             garbage_collect_blocks: false,
+            chain_configurations: vec![ChainConfiguration {
+                chain_id: U256::one(),
+            }],
         };
 
         let dummy_tx_hash = Hash([0u8; TRANSACTION_HASH_SIZE]);

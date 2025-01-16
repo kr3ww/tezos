@@ -192,7 +192,7 @@ mod tests {
             UnsignedDalSlotSignals,
         },
         parsing::DAL_SLOT_IMPORT_SIGNAL_TAG,
-        storage::store_chain_id,
+        storage::{store_chain_id, ChainConfiguration},
     };
     use primitive_types::U256;
     use rlp::Encodable;
@@ -267,6 +267,9 @@ mod tests {
             limits: Limits::default(),
             enable_fa_bridge: false,
             garbage_collect_blocks: false,
+            chain_configurations: vec![ChainConfiguration {
+                chain_id: U256::one(),
+            }],
         }
     }
 
@@ -281,6 +284,9 @@ mod tests {
             limits: Limits::default(),
             enable_fa_bridge: false,
             garbage_collect_blocks: false,
+            chain_configurations: vec![ChainConfiguration {
+                chain_id: U256::one(),
+            }],
         }
     }
 

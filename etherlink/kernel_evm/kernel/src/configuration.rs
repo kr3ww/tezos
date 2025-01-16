@@ -3,10 +3,11 @@ use crate::{
     delayed_inbox::DelayedInbox,
     storage::{
         dal_slots, enable_dal, evm_node_flag, is_enable_fa_bridge,
-        max_blueprint_lookahead_in_seconds, read_admin, read_delayed_transaction_bridge,
-        read_kernel_governance, read_kernel_security_governance,
-        read_maximum_allowed_ticks, read_or_set_maximum_gas_per_transaction,
-        read_sequencer_governance, sequencer,
+        max_blueprint_lookahead_in_seconds, read_admin, read_chain_configurations,
+        read_delayed_transaction_bridge, read_kernel_governance,
+        read_kernel_security_governance, read_maximum_allowed_ticks,
+        read_or_set_maximum_gas_per_transaction, read_sequencer_governance, sequencer,
+        ChainConfiguration,
     },
     tick_model::constants::{MAXIMUM_GAS_LIMIT, MAX_ALLOWED_TICKS},
 };
@@ -76,6 +77,7 @@ pub struct Configuration {
     pub limits: Limits,
     pub enable_fa_bridge: bool,
     pub garbage_collect_blocks: bool,
+    pub chain_configurations: Vec<ChainConfiguration>,
 }
 
 impl Default for Configuration {
@@ -86,6 +88,7 @@ impl Default for Configuration {
             limits: Limits::default(),
             enable_fa_bridge: false,
             garbage_collect_blocks: false,
+            chain_configurations: vec![],
         }
     }
 }
@@ -226,6 +229,7 @@ pub fn fetch_configuration<Host: Runtime<true>>(host: &mut Host) -> Configuratio
             let max_blueprint_lookahead_in_seconds =
                 max_blueprint_lookahead_in_seconds(host)
                     .unwrap_or(DEFAULT_MAX_BLUEPRINT_LOOKAHEAD_IN_SECONDS);
+            let chain_configurations = read_chain_configurations(host);
             match DelayedInbox::new(host) {
                 Ok(delayed_inbox) => Configuration {
                     tezos_contracts,
@@ -240,6 +244,7 @@ pub fn fetch_configuration<Host: Runtime<true>>(host: &mut Host) -> Configuratio
                     limits,
                     enable_fa_bridge,
                     garbage_collect_blocks: !evm_node_flag,
+                    chain_configurations,
                 },
                 Err(err) => {
                     log!(host, Fatal, "The kernel failed to created the delayed inbox, reverting configuration to proxy ({:?})", err);
@@ -256,6 +261,7 @@ pub fn fetch_configuration<Host: Runtime<true>>(host: &mut Host) -> Configuratio
             limits,
             enable_fa_bridge,
             garbage_collect_blocks: false,
+            chain_configurations: vec![],
         },
     }
 }
