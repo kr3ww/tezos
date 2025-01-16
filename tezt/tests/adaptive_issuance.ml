@@ -509,12 +509,19 @@ let test_staking =
   @@ fun protocol ->
   let overrides ~protocol =
     let overrides = default_overrides ~protocol in
-    if Protocol.(number protocol > number Quebec) then
-      (* TODO: https://gitlab.com/tezos/tezos/-/issues/7576 use a
-         default value for [tolerated_inactivity_period] *)
-      (["tolerated_inactivity_period"], `Int 3) :: overrides
-    else overrides
+    let overrides =
+      if Protocol.(number protocol > number Quebec) then
+        (* TODO: https://gitlab.com/tezos/tezos/-/issues/7576 use a
+           default value for [tolerated_inactivity_period] *)
+        (["tolerated_inactivity_period"], `Int 3) :: overrides
+      else overrides
+    in
+    (* TODO: https://gitlab.com/tezos/tezos/-/issues/7696
+
+       Enable DAL incentives for this test. *)
+    (["dal_parametric"; "incentives_enable"], `Bool false) :: overrides
   in
+
   let* _proto_hash, endpoint, client_1, node_1 = init ~overrides protocol in
 
   let* eosod = edge_of_staking_over_delegation client_1 in
