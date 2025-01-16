@@ -544,7 +544,12 @@ impl Parsable for SequencerInput {
         bytes: &[u8],
         context: &mut Self::Context,
     ) -> InputResult<Self> {
-        log!(host, Debug, "Parsing of delayed transaction internal message. Source is {:?}", source);
+        log!(
+            host,
+            Debug,
+            "Parsing of delayed transaction internal message. Source is {:?}",
+            source
+        );
         context.allocated_ticks = context
             .allocated_ticks
             .saturating_sub(TICKS_FOR_DELAYED_MESSAGES);
