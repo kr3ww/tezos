@@ -181,10 +181,8 @@ let check_no_dal_participation
     Assert.equal_bool ~loc:__LOC__ dal_info.sufficient_dal_participation true
   in
   let* () =
-    (* No Tez are actually provisioned for DAL rewards as incentives are not
-       enabled in this test. Turn the test to [Assert.not_equal_tez] when
-       incentives are enabled by default. *)
-    Assert.equal_tez ~loc:__LOC__ dal_info.expected_dal_rewards Tez.zero
+    (* Some Tez are provisioned for DAL rewards when incentives are enabled. *)
+    Assert.not_equal_tez ~loc:__LOC__ dal_info.expected_dal_rewards Tez.zero
   in
   return_unit
 
