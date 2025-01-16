@@ -244,7 +244,7 @@ let produce_block_if_needed ~cctxt ~smart_rollup_address ~sequencer_key ~force
                  List.iter_p
                    (fun hash ->
                      Block_producer_events.transaction_selected ~hash)
-                   tx_hashes
+                   (tx_hashes @ delayed_hashes)
                in
                return
                  (chain_blueprint :: acc_chain_bp, nb + List.length tx_hashes))
