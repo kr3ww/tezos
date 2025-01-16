@@ -204,12 +204,20 @@ val config_filename : data_dir:string -> string
     are overwritten. *)
 val save : force:bool -> data_dir:string -> t -> unit tzresult Lwt.t
 
+(** [save ~force ~data_dir configuration] writes the [configuration]
+    file in [data_dir]. If [force] is [true], existing configurations
+    are overwritten. *)
+val save_l2 : force:bool -> data_dir:string -> l2_chain -> unit tzresult Lwt.t
+
 val load_file :
   ?network:supported_network -> data_dir:string -> string -> t tzresult Lwt.t
 
 (** [load ~data_dir] loads a proxy configuration stored in [data_dir]. *)
 val load :
   ?network:supported_network -> data_dir:string -> unit -> t tzresult Lwt.t
+
+(* [default_chain_id] is the default chain_id and will be used by the command that are not multichain *)
+val default_chain_id : L2_chain_id.t
 
 (** [sequencer_config_exn config] returns the sequencer config of
     [config] or fails *)
@@ -265,17 +273,24 @@ val observer_config_dft :
 val make_pattern_restricted_rpcs : string -> restricted_rpcs
 
 module Cli : sig
+  (* val create_l2 :
+     l2_chain_id:L2_chain_id.t ->
+     ?rpc_addr:string ->
+     ?rpc_port:int ->
+     ?tx_pool_timeout_limit:int64 ->
+     ?restricted_rpcs:restricted_rpcs ->
+     ?rpc_batch_limit:limit ->
+     ?cors_origins:string trace ->
+     ?cors_headers:string trace ->
+     ?tx_pool_addr_limit:int64 ->
+     ?tx_pool_tx_per_addr_limit:int64 ->
+     ?private_rpc_port:int ->
+     unit ->
+     l2_chain *)
+
   val create :
     data_dir:string ->
-    l2_chain_id:L2_chain_id.t ->
-    ?rpc_addr:string ->
-    ?rpc_port:int ->
-    ?rpc_batch_limit:limit ->
-    ?cors_origins:string list ->
-    ?cors_headers:string list ->
-    ?tx_pool_timeout_limit:int64 ->
-    ?tx_pool_addr_limit:int64 ->
-    ?tx_pool_tx_per_addr_limit:int64 ->
+    l2_chains:l2_chain trace ->
     keep_alive:bool ->
     ?rollup_node_endpoint:Uri.t ->
     ?dont_track_rollup_node:bool ->
@@ -285,7 +300,6 @@ module Cli : sig
     ?native_execution_policy:native_execution_policy ->
     ?time_between_blocks:time_between_blocks ->
     ?max_number_of_chunks:int ->
-    ?private_rpc_port:int ->
     ?sequencer_key:Client_keys.sk_uri ->
     ?evm_node_endpoint:Uri.t ->
     ?threshold_encryption_bundler_endpoint:Uri.t ->
@@ -297,24 +311,15 @@ module Cli : sig
     ?max_blueprints_catchup:int ->
     ?catchup_cooldown:int ->
     ?sequencer_sidecar_endpoint:Uri.t ->
-    ?restricted_rpcs:restricted_rpcs ->
     finalized_view:bool ->
     ?proxy_ignore_block_param:bool ->
-    ?dal_slots:int list ->
+    ?dal_slots:int trace ->
     ?network:supported_network ->
     unit ->
     t
 
   val patch_configuration_from_args :
-    ?l2_chain_id:L2_chain_id.t ->
-    ?rpc_addr:string ->
-    ?rpc_port:int ->
-    ?rpc_batch_limit:limit ->
-    ?cors_origins:string trace ->
-    ?cors_headers:string trace ->
-    ?tx_pool_timeout_limit:int64 ->
-    ?tx_pool_addr_limit:int64 ->
-    ?tx_pool_tx_per_addr_limit:int64 ->
+    ?l2_chains:l2_chain list ->
     ?native_execution_policy:native_execution_policy ->
     keep_alive:bool ->
     ?rollup_node_endpoint:Uri.t ->
@@ -324,7 +329,6 @@ module Cli : sig
     ?preimages_endpoint:Uri.t ->
     ?time_between_blocks:time_between_blocks ->
     ?max_number_of_chunks:int ->
-    ?private_rpc_port:int ->
     ?sequencer_key:Client_keys.sk_uri ->
     ?evm_node_endpoint:Uri.t ->
     ?threshold_encryption_bundler_endpoint:Uri.t ->
@@ -336,16 +340,13 @@ module Cli : sig
     ?max_blueprints_catchup:int ->
     ?catchup_cooldown:int ->
     ?sequencer_sidecar_endpoint:Uri.t ->
-    ?restricted_rpcs:restricted_rpcs ->
     finalized_view:bool ->
     ?proxy_ignore_block_param:bool ->
     dal_slots:int trace option ->
     t ->
     t
 
-  val create_or_read_config :
-    data_dir:string ->
-    l2_chain_id:L2_chain_id.t ->
+  val patch_l2_chain_configuration_from_args :
     ?rpc_addr:string ->
     ?rpc_port:int ->
     ?rpc_batch_limit:limit ->
@@ -354,6 +355,30 @@ module Cli : sig
     ?tx_pool_timeout_limit:int64 ->
     ?tx_pool_addr_limit:int64 ->
     ?tx_pool_tx_per_addr_limit:int64 ->
+    ?private_rpc_port:int ->
+    ?restricted_rpcs:restricted_rpcs ->
+    l2_chain ->
+    l2_chain
+
+  val create_or_read_l2_config :
+    data_dir:string ->
+    l2_chain_id:L2_chain_id.t ->
+    ?rpc_addr:string ->
+    ?rpc_port:int ->
+    ?restricted_rpcs:restricted_rpcs ->
+    ?rpc_batch_limit:limit ->
+    ?cors_headers:string trace ->
+    ?cors_origins:string trace ->
+    ?tx_pool_addr_limit:int64 ->
+    ?tx_pool_tx_per_addr_limit:int64 ->
+    ?tx_pool_timeout_limit:int64 ->
+    ?private_rpc_port:int ->
+    unit ->
+    (l2_chain, tztrace) result Lwt.t
+
+  val create_or_read_config :
+    data_dir:string ->
+    l2_chains:[`Ids of L2_chain_id.t list | `Config of l2_chain list] ->
     keep_alive:bool ->
     ?rollup_node_endpoint:Uri.t ->
     ?dont_track_rollup_node:bool ->
@@ -363,7 +388,6 @@ module Cli : sig
     ?native_execution_policy:native_execution_policy ->
     ?time_between_blocks:time_between_blocks ->
     ?max_number_of_chunks:int ->
-    ?private_rpc_port:int ->
     ?sequencer_key:Client_keys.sk_uri ->
     ?evm_node_endpoint:Uri.t ->
     ?threshold_encryption_bundler_endpoint:Uri.t ->
@@ -375,13 +399,12 @@ module Cli : sig
     ?log_filter_max_nb_logs:int ->
     ?log_filter_chunk_size:int ->
     ?sequencer_sidecar_endpoint:Uri.t ->
-    ?restricted_rpcs:restricted_rpcs ->
     finalized_view:bool ->
     ?proxy_ignore_block_param:bool ->
-    ?dal_slots:int list ->
+    ?dal_slots:int trace ->
     ?network:supported_network ->
     unit ->
-    t tzresult Lwt.t
+    (t, tztrace) result Lwt.t
 end
 
 val time_between_blocks_encoding : time_between_blocks Data_encoding.t

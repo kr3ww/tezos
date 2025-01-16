@@ -599,6 +599,64 @@ module Protocol = struct
   [@@warning "-unused-value-declaration"]
 end
 
+let test_multi_chain =
+  register_all
+    ~time_between_blocks:Nothing
+    ~tags:["evm"; "sequencer"; "admin"]
+    ~title:"Remove sequencer via sequencer admin contract"
+  @@ fun {
+           sequencer;
+           proxy;
+           sc_rollup_node;
+           client;
+           sc_rollup_address;
+           l1_contracts;
+           observer;
+           _;
+         }
+             _protocol ->
+  (* Produce blocks to show that both the sequencer and proxy are not
+     progressing. *)
+  let* _ =
+    repeat 5 (fun () ->
+        let* _ = next_rollup_node_level ~sc_rollup_node ~client in
+        unit)
+  in
+  (* Both are at genesis *)
+  let*@ sequencer_head = Rpc.block_number sequencer in
+  let*@ proxy_head = Rpc.block_number proxy in
+  Check.((sequencer_head = 0l) int32)
+    ~error_msg:"Sequencer should be at genesis" ;
+  Check.((sequencer_head = proxy_head) int32)
+    ~error_msg:"Sequencer and proxy should have the same block number" ;
+  (* Remove the sequencer via the sequencer-admin contract. *)
+  let* () =
+    Client.transfer
+      ~amount:Tez.zero
+      ~giver:Constant.bootstrap2.public_key_hash
+      ~receiver:l1_contracts.sequencer_governance
+      ~arg:(sf "Pair %S 0x" sc_rollup_address)
+      ~burn_cap:Tez.one
+      client
+  in
+  let* exit_code = Evm_node.wait_for_shutdown_event sequencer
+  and* missing_block_nb = Evm_node.wait_for_rollup_node_ahead observer
+  and* () =
+    (* Produce L1 blocks to show that only the proxy is progressing *)
+    repeat 5 (fun () ->
+        let* _ = next_rollup_node_level ~sc_rollup_node ~client in
+        unit)
+  in
+  Check.((exit_code = Some 100) (option int))
+    ~error_msg:"Expected exit code %R, got %L" ;
+  (* Sequencer is at genesis, proxy is at [advance]. *)
+  Check.((missing_block_nb = 1) int)
+    ~error_msg:"Sequencer should be missing block %L" ;
+  let*@ proxy_head = Rpc.block_number proxy in
+  Check.((proxy_head > 0l) int32) ~error_msg:"Proxy should have advanced" ;
+
+  unit
+
 let test_remove_sequencer =
   register_all
     ~time_between_blocks:Nothing
@@ -9712,6 +9770,7 @@ let test_filling_max_slots_cant_lead_to_out_of_memory =
 let protocols = Protocol.all
 
 let () =
+  test_multi_chain protocols ;
   test_remove_sequencer protocols ;
   test_persistent_state protocols ;
   test_snapshots protocols ;

@@ -16,6 +16,8 @@ val pp : Format.formatter -> t -> unit
 
 val equal : t -> t -> bool
 
+val compare : t -> t -> int
+
 val hash : t -> int
 
 val from_int : int -> t
