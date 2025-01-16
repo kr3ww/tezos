@@ -40,6 +40,8 @@ let hash = Hashtbl.hash
 
 let from_int x = Z.of_int x
 
+let compare = Z.compare
+
 let to_z x = x
 
 let from_z x = x

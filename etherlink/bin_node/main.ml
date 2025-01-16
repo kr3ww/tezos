@@ -175,6 +175,20 @@ let wallet_dir_arg =
          Client_config.default_base_dir)
     Params.string
 
+let chain_id_arg =
+  Tezos_clic.arg
+    ~long:"chain-id"
+    ~placeholder:"ID"
+    ~doc:"The chain id of the L2 chain"
+    Params.int
+
+let multiple_chains_arg =
+  Tezos_clic.multiple_arg
+    ~long:"chain-id"
+    ~placeholder:"ID"
+    ~doc:"The chain id of the L2 chain"
+    Params.int
+
 let rpc_addr_arg =
   Tezos_clic.arg
     ~long:"rpc-addr"
@@ -707,25 +721,15 @@ let num_download_retries =
     Params.int
 
 let common_config_args =
-  Tezos_clic.args19
+  Tezos_clic.args9
     data_dir_arg
-    rpc_addr_arg
-    rpc_port_arg
-    rpc_batch_limit_arg
-    cors_allowed_origins_arg
-    cors_allowed_headers_arg
+    multiple_chains_arg
     log_filter_max_nb_blocks_arg
     log_filter_max_nb_logs_arg
     log_filter_chunk_size_arg
     keep_alive_arg
     rollup_node_endpoint_arg
-    tx_pool_timeout_limit_arg
-    tx_pool_addr_limit_arg
-    tx_pool_tx_per_addr_limit_arg
     verbose_arg
-    restricted_rpcs_arg
-    blacklisted_rpcs_arg
-    whitelisted_rpcs_arg
     finalized_view_arg
 
 let compress_on_the_fly_arg : (bool, unit) Tezos_clic.arg =
@@ -764,32 +768,21 @@ let websocket_checks config =
       Internal_event.Simple.emit Event.buggy_dream_websocket () |> Lwt_result.ok
   | _ -> Lwt_result_syntax.return_unit
 
-let start_proxy ~data_dir ~keep_alive ~l2_chain_id ?rpc_addr ?rpc_port
-    ?rpc_batch_limit ?cors_origins ?cors_headers ?log_filter_max_nb_blocks
+let start_proxy ~data_dir ~keep_alive ?l2_chain_ids ?log_filter_max_nb_blocks
     ?log_filter_max_nb_logs ?log_filter_chunk_size ?rollup_node_endpoint
-    ?evm_node_endpoint ?tx_pool_timeout_limit ?tx_pool_addr_limit
-    ?tx_pool_tx_per_addr_limit ?restricted_rpcs ~verbose ~read_only
-    ~finalized_view ~ignore_block_param () =
+    ?evm_node_endpoint ~verbose ~read_only ~finalized_view ~ignore_block_param
+    () =
   let open Lwt_result_syntax in
   let* config =
     Cli.create_or_read_config
       ~data_dir
-      ~l2_chain_id
+      ?l2_chain_ids
       ~keep_alive
-      ?rpc_addr
-      ?rpc_port
-      ?rpc_batch_limit
-      ?cors_origins
-      ?cors_headers
       ?log_filter_max_nb_blocks
       ?log_filter_max_nb_logs
       ?log_filter_chunk_size
       ?rollup_node_endpoint
       ?evm_node_endpoint
-      ?tx_pool_timeout_limit
-      ?tx_pool_addr_limit
-      ?tx_pool_tx_per_addr_limit
-      ?restricted_rpcs
       ~finalized_view
       ~proxy_ignore_block_param:ignore_block_param
       ~verbose
@@ -863,15 +856,13 @@ let make_event_config ~verbosity ~daily_logs_path
   in
   add_uri_to_config uri config
 
-let start_sequencer ?password_filename ~wallet_dir ~data_dir ~l2_chain_id
-    ?rpc_addr ?rpc_port ?rpc_batch_limit ?cors_origins ?cors_headers
-    ?tx_pool_timeout_limit ?tx_pool_addr_limit ?tx_pool_tx_per_addr_limit
+let start_sequencer ?password_filename ~wallet_dir ~data_dir ?l2_chain_ids
     ~keep_alive ?rollup_node_endpoint ~verbose ?preimages ?preimages_endpoint
     ?native_execution_policy ?time_between_blocks ?max_number_of_chunks
-    ?private_rpc_port ?sequencer_str ?max_blueprints_lag ?max_blueprints_ahead
+    ?sequencer_str ?max_blueprints_lag ?max_blueprints_ahead
     ?max_blueprints_catchup ?catchup_cooldown ?log_filter_max_nb_blocks
-    ?log_filter_max_nb_logs ?log_filter_chunk_size ?genesis_timestamp
-    ?restricted_rpcs ?kernel ?dal_slots ?sandbox_key ~finalized_view () =
+    ?log_filter_max_nb_logs ?log_filter_chunk_size ?genesis_timestamp ?kernel
+    ?dal_slots ?sandbox_key ~finalized_view () =
   let open Lwt_result_syntax in
   let wallet_ctxt = register_wallet ?password_filename ~wallet_dir () in
   let* sequencer_key =
@@ -887,15 +878,7 @@ let start_sequencer ?password_filename ~wallet_dir ~data_dir ~l2_chain_id
   let* configuration =
     Cli.create_or_read_config
       ~data_dir
-      ~l2_chain_id
-      ?rpc_addr
-      ?rpc_port
-      ?rpc_batch_limit
-      ?cors_origins
-      ?cors_headers
-      ?tx_pool_timeout_limit
-      ?tx_pool_addr_limit
-      ?tx_pool_tx_per_addr_limit
+      ?l2_chain_ids
       ~keep_alive
       ?rollup_node_endpoint
       ~verbose
@@ -904,7 +887,6 @@ let start_sequencer ?password_filename ~wallet_dir ~data_dir ~l2_chain_id
       ?native_execution_policy
       ?time_between_blocks
       ?max_number_of_chunks
-      ?private_rpc_port
       ?sequencer_key
       ?max_blueprints_lag
       ?max_blueprints_ahead
@@ -913,7 +895,6 @@ let start_sequencer ?password_filename ~wallet_dir ~data_dir ~l2_chain_id
       ?log_filter_max_nb_blocks
       ?log_filter_max_nb_logs
       ?log_filter_chunk_size
-      ?restricted_rpcs
       ?dal_slots
       ~finalized_view
       ()
@@ -974,40 +955,25 @@ let rpc_command =
     (merge_options common_config_args rpc_run_args)
     (prefixes ["experimental"; "run"; "rpc"] stop)
     (fun ( ( data_dir,
-             rpc_addr,
-             rpc_port,
-             rpc_batch_limit,
-             cors_origins,
-             cors_headers,
+             l2_chain_ids,
              log_filter_max_nb_blocks,
              log_filter_max_nb_logs,
              log_filter_chunk_size,
              keep_alive,
              rollup_node_endpoint,
-             tx_pool_timeout_limit,
-             tx_pool_addr_limit,
-             tx_pool_tx_per_addr_limit,
              verbose,
-             restricted_rpcs,
-             blacklisted_rpcs,
-             whitelisted_rpcs,
              finalized_view ),
            ( evm_node_endpoint,
              preimages,
              preimages_endpoint,
              native_execution_policy ) )
          () ->
-      let* restricted_rpcs =
-        pick_restricted_rpcs restricted_rpcs whitelisted_rpcs blacklisted_rpcs
-      in
-      let* rpc_port =
-        match rpc_port with
-        | Some rpc_port -> return rpc_port
-        | None -> failwith "--rpc-port argument required"
-      in
       let* () =
         when_ Option.(is_some rollup_node_endpoint) @@ fun () ->
         failwith "unexpected --rollup-node-endpoint argument"
+      in
+      let l2_chain_ids =
+        Option.map (List.map L2_chain_id.from_int) l2_chain_ids
       in
       let* read_write_config =
         (* We read the configuration used for the read-write node, without
@@ -1019,7 +985,7 @@ let rpc_command =
            connect to the read-write node. *)
         Cli.create_or_read_config
           ~data_dir
-          ~l2_chain_id:(L2_chain_id.from_int 1)
+          ?l2_chain_ids
           ~keep_alive
           ~verbose
           ~finalized_view
@@ -1053,22 +1019,13 @@ let rpc_command =
       let config =
         Cli.patch_configuration_from_args
           ~keep_alive
-          ?cors_origins
-          ?cors_headers
-          ?rpc_batch_limit
           ~verbose
           ?preimages
           ?preimages_endpoint
           ?native_execution_policy
-          ?tx_pool_timeout_limit
-          ?tx_pool_addr_limit
-          ?tx_pool_tx_per_addr_limit
           ?log_filter_chunk_size
           ?log_filter_max_nb_logs
           ?log_filter_max_nb_blocks
-          ?restricted_rpcs
-          ~rpc_port
-          ?rpc_addr
           ~dal_slots:None
           read_write_config
           ~finalized_view
@@ -1102,26 +1059,18 @@ let rpc_command =
         ~config
         ~l2_chain_config)
 
-let start_observer ~data_dir ~l2_chain_id ~keep_alive ?rpc_addr ?rpc_port
-    ?rpc_batch_limit ?private_rpc_port ?cors_origins ?cors_headers ~verbose
-    ?preimages ?preimages_endpoint ?native_execution_policy
-    ?rollup_node_endpoint ~dont_track_rollup_node ?evm_node_endpoint
-    ?threshold_encryption_bundler_endpoint ?tx_pool_timeout_limit
-    ?tx_pool_addr_limit ?tx_pool_tx_per_addr_limit ?log_filter_chunk_size
-    ?log_filter_max_nb_logs ?log_filter_max_nb_blocks ?restricted_rpcs ?kernel
-    ~no_sync ~init_from_snapshot ~finalized_view ?network () =
+let start_observer ~data_dir ?l2_chain_ids ~keep_alive ~verbose ?preimages
+    ?preimages_endpoint ?native_execution_policy ?rollup_node_endpoint
+    ~dont_track_rollup_node ?evm_node_endpoint
+    ?threshold_encryption_bundler_endpoint ?log_filter_chunk_size
+    ?log_filter_max_nb_logs ?log_filter_max_nb_blocks ?kernel ~no_sync
+    ~init_from_snapshot ~finalized_view ?network () =
   let open Lwt_result_syntax in
   let* config =
     Cli.create_or_read_config
       ~data_dir
-      ~l2_chain_id
+      ?l2_chain_ids
       ~keep_alive
-      ?rpc_addr
-      ?rpc_port
-      ?private_rpc_port
-      ?rpc_batch_limit
-      ?cors_origins
-      ?cors_headers
       ?rollup_node_endpoint
       ?dont_track_rollup_node:
         (* If `dont_track_rollup_node` is false, it means the argument was
@@ -1134,13 +1083,9 @@ let start_observer ~data_dir ~l2_chain_id ~keep_alive ?rpc_addr ?rpc_port
       ?native_execution_policy
       ?evm_node_endpoint
       ?threshold_encryption_bundler_endpoint
-      ?tx_pool_timeout_limit
-      ?tx_pool_addr_limit
-      ?tx_pool_tx_per_addr_limit
       ?log_filter_chunk_size
       ?log_filter_max_nb_logs
       ?log_filter_max_nb_blocks
-      ?restricted_rpcs
       ?dal_slots:None
       ~finalized_view
       ?network
@@ -1391,15 +1336,20 @@ let init_from_rollup_node_command =
   command
     ~desc:
       "initialises the EVM node data-dir using the data-dir of a rollup node."
-    (args2 data_dir_arg omit_delayed_tx_events_arg)
+    (args3 data_dir_arg multiple_chains_arg omit_delayed_tx_events_arg)
     (prefixes ["init"; "from"; "rollup"; "node"]
     @@ rollup_node_data_dir_param @@ stop)
-    (fun (data_dir, omit_delayed_tx_events) rollup_node_data_dir () ->
+    (fun (data_dir, l2_chain_ids, omit_delayed_tx_events)
+         rollup_node_data_dir
+         () ->
       let open Lwt_result_syntax in
+      let l2_chain_ids =
+        Option.map (List.map L2_chain_id.from_int) l2_chain_ids
+      in
       let* configuration =
         Cli.create_or_read_config
           ~data_dir
-          ~l2_chain_id:(L2_chain_id.from_int 0)
+          ?l2_chain_ids
           ~keep_alive:false
           ~verbose:false
           ~finalized_view:false
@@ -1488,8 +1438,9 @@ let replay_command =
   let open Evm_node_lib_dev_encoding in
   command
     ~desc:"Replay a specific block level."
-    (args7
+    (args8
        data_dir_arg
+       multiple_chains_arg
        preimages_arg
        preimages_endpoint_arg
        native_execution_policy_arg
@@ -1505,6 +1456,7 @@ let replay_command =
               @@ Evm_node_lib_dev_encoding.Ethereum_types.Qty (Z.of_string s)))
     @@ stop)
     (fun ( data_dir,
+           l2_chain_ids,
            preimages,
            preimages_endpoint,
            native_execution_policy,
@@ -1523,11 +1475,14 @@ let replay_command =
         in
         init ?config ()
       in
+      let l2_chain_ids =
+        Option.map (List.map L2_chain_id.from_int) l2_chain_ids
+      in
       let* configuration =
         Cli.create_or_read_config
           ~keep_alive:false
           ~data_dir
-          ~l2_chain_id:(L2_chain_id.from_int 1)
+          ?l2_chain_ids
           ~verbose:false
           ?preimages
           ?preimages_endpoint
@@ -1552,8 +1507,9 @@ let patch_kernel_command =
        unsafe command, which can lead to the EVM node diverging from the \
        Etherlink main branch if the new kernel is not compatible with the one \
        deployed on the network."
-    (args3
+    (args4
        data_dir_arg
+       multiple_chains_arg
        (block_number_arg
           ~doc:
             "If provided, the state resulting in the application of the \
@@ -1564,7 +1520,7 @@ let patch_kernel_command =
     (prefixes ["patch"; "kernel"; "with"]
     @@ Tezos_clic.string ~name:"kernel_path" ~desc:"Path to the kernel"
     @@ stop)
-    (fun (data_dir, block_number, force) kernel_path () ->
+    (fun (data_dir, l2_chain_ids, block_number, force) kernel_path () ->
       let open Lwt_result_syntax in
       let open Evm_node_lib_dev in
       let*! () =
@@ -1572,10 +1528,13 @@ let patch_kernel_command =
         let config = make_with_defaults ~verbosity:Warning () in
         init ~config ()
       in
+      let l2_chain_ids =
+        Option.map (List.map L2_chain_id.from_int) l2_chain_ids
+      in
       let* configuration =
         Cli.create_or_read_config
           ~data_dir
-          ~l2_chain_id:(L2_chain_id.from_int 0)
+          ?l2_chain_ids
           ~keep_alive:false
           ~verbose:false
           ~finalized_view:false
@@ -1604,6 +1563,79 @@ let describe_config_command =
       Configuration.describe () ;
       return_unit)
 
+let init_chain_config_command =
+  let open Tezos_clic in
+  let open Lwt_result_syntax in
+  command
+    ~desc:
+      {|Create an initial config with default value.
+If the <rollup-node-endpoint> is set then adds the configuration for the proxy
+mode.
+If the  <sequencer-key> is set,then adds the configuration for the sequencer and
+threshold encryption sequencer modes.
+If the <evm-node-endpoint> is set then adds the configuration for the observer
+mode.|}
+    (args15
+       (* sequencer and observer config*)
+       data_dir_arg
+       chain_id_arg
+       rpc_addr_arg
+       rpc_port_arg
+       rpc_batch_limit_arg
+       cors_allowed_headers_arg
+       cors_allowed_origins_arg
+       private_rpc_port_arg
+       tx_pool_addr_limit_arg
+       tx_pool_timeout_limit_arg
+       tx_pool_tx_per_addr_limit_arg
+       restricted_rpcs_arg
+       blacklisted_rpcs_arg
+       whitelisted_rpcs_arg
+       (Tezos_clic.switch
+          ~long:"force"
+          ~short:'f'
+          ~doc:"Overwrites the configuration file when it exists."
+          ()))
+    (prefixes ["init"; "chain"; "config"] @@ stop)
+    (fun ( data_dir,
+           chain_id,
+           rpc_addr,
+           rpc_port,
+           rpc_batch_limit,
+           cors_headers,
+           cors_origins,
+           private_rpc_port,
+           tx_pool_addr_limit,
+           tx_pool_timeout_limit,
+           tx_pool_tx_per_addr_limit,
+           restricted_rpcs,
+           blacklisted_rpcs,
+           whitelisted_rpcs,
+           force )
+         () ->
+      let l2_chain_id = Option.value chain_id ~default:0 in
+      Evm_node_lib_dev.Data_dir.use ~data_dir @@ fun () ->
+      let* restricted_rpcs =
+        pick_restricted_rpcs restricted_rpcs whitelisted_rpcs blacklisted_rpcs
+      in
+      let* config_l2 =
+        Cli.create_or_read_l2_config
+          ~data_dir
+          ~l2_chain_id
+          ?rpc_addr
+          ?rpc_port
+          ?rpc_batch_limit
+          ?cors_headers
+          ?cors_origins
+          ?private_rpc_port
+          ?tx_pool_addr_limit
+          ?tx_pool_timeout_limit
+          ?restricted_rpcs
+          ?tx_pool_tx_per_addr_limit
+          ()
+      in
+      Configuration.save_l2 ~force ~data_dir config_l2)
+
 let init_config_command =
   let open Tezos_clic in
   let open Lwt_result_syntax in
@@ -1619,14 +1651,13 @@ If the <evm-node-endpoint> is set then adds the configuration for the observer
 mode.|}
     (merge_options
        common_config_args
-       (args19
+       (args18
           (* sequencer and observer config*)
           preimages_arg
           preimages_endpoint_arg
           native_execution_policy_arg
           time_between_blocks_arg
           max_number_of_chunks_arg
-          private_rpc_port_arg
           sequencer_key_arg
           maximum_blueprints_lag_arg
           maximum_blueprints_ahead_arg
@@ -1651,30 +1682,19 @@ mode.|}
              ())))
     (prefixes ["init"; "config"] @@ stop)
     (fun ( ( data_dir,
-             rpc_addr,
-             rpc_port,
-             rpc_batch_limit,
-             cors_origins,
-             cors_headers,
+             l2_chain_ids,
              log_filter_max_nb_blocks,
              log_filter_max_nb_logs,
              log_filter_chunk_size,
              keep_alive,
              rollup_node_endpoint,
-             tx_pool_timeout_limit,
-             tx_pool_addr_limit,
-             tx_pool_tx_per_addr_limit,
              verbose,
-             restricted_rpcs,
-             blacklisted_rpcs,
-             whitelisted_rpcs,
              finalized_view ),
            ( preimages,
              preimages_endpoint,
              native_execution_policy,
              time_between_blocks,
              max_number_of_chunks,
-             private_rpc_port,
              sequencer_str,
              max_blueprints_lag,
              max_blueprints_ahead,
@@ -1690,9 +1710,6 @@ mode.|}
              network ) )
          () ->
       Evm_node_lib_dev.Data_dir.use ~data_dir @@ fun () ->
-      let* restricted_rpcs =
-        pick_restricted_rpcs restricted_rpcs whitelisted_rpcs blacklisted_rpcs
-      in
       let* sequencer_key =
         Option.map_es
           (fun str ->
@@ -1700,15 +1717,13 @@ mode.|}
             Client_keys.Secret_key.parse_source_string wallet_ctxt str)
           sequencer_str
       in
+      let l2_chain_ids =
+        Option.map (List.map L2_chain_id.from_int) l2_chain_ids
+      in
       let* config =
         Cli.create_or_read_config
           ~data_dir
-          ~l2_chain_id:(L2_chain_id.from_int 1)
-          ?rpc_addr
-          ?rpc_port
-          ?rpc_batch_limit
-          ?cors_origins
-          ?cors_headers
+          ?l2_chain_ids
           ?log_filter_max_nb_blocks
           ?log_filter_max_nb_logs
           ?log_filter_chunk_size
@@ -1719,15 +1734,11 @@ mode.|}
                omitted from the command-line. As a consequence, we default to
                the config value by passing [None]. *)
             (if dont_track_rollup_node then Some true else None)
-          ?tx_pool_timeout_limit
-          ?tx_pool_addr_limit
-          ?tx_pool_tx_per_addr_limit
           ?preimages
           ?preimages_endpoint
           ?native_execution_policy
           ?time_between_blocks
           ?max_number_of_chunks
-          ?private_rpc_port
           ?sequencer_key
           ?evm_node_endpoint
           ?threshold_encryption_bundler_endpoint
@@ -1736,7 +1747,6 @@ mode.|}
           ?max_blueprints_ahead
           ?max_blueprints_catchup
           ?catchup_cooldown
-          ?restricted_rpcs
           ~verbose
           ?dal_slots
           ~finalized_view
@@ -1950,48 +1960,28 @@ let proxy_command =
        (args3 read_only_arg ignore_block_param_arg evm_node_endpoint_arg))
     (prefixes ["run"; "proxy"] @@ stop)
     (fun ( ( data_dir,
-             rpc_addr,
-             rpc_port,
-             rpc_batch_limit,
-             cors_origins,
-             cors_headers,
+             l2_chain_ids,
              log_filter_max_nb_blocks,
              log_filter_max_nb_logs,
              log_filter_chunk_size,
              keep_alive,
              rollup_node_endpoint,
-             tx_pool_timeout_limit,
-             tx_pool_addr_limit,
-             tx_pool_tx_per_addr_limit,
              verbose,
-             restricted_rpcs,
-             blacklisted_rpcs,
-             whitelisted_rpcs,
              finalized_view ),
            (read_only, ignore_block_param, evm_node_endpoint) )
          () ->
-      let open Lwt_result_syntax in
-      let* restricted_rpcs =
-        pick_restricted_rpcs restricted_rpcs whitelisted_rpcs blacklisted_rpcs
+      let l2_chain_ids =
+        Option.map (List.map L2_chain_id.from_int) l2_chain_ids
       in
       start_proxy
         ~data_dir
-        ~l2_chain_id:(L2_chain_id.from_int 1)
+        ?l2_chain_ids
         ~keep_alive
-        ?rpc_addr
-        ?rpc_port
-        ?rpc_batch_limit
-        ?cors_origins
-        ?cors_headers
         ?log_filter_max_nb_blocks
         ?log_filter_max_nb_logs
         ?log_filter_chunk_size
         ?rollup_node_endpoint
         ?evm_node_endpoint
-        ?tx_pool_timeout_limit
-        ?tx_pool_addr_limit
-        ?tx_pool_tx_per_addr_limit
-        ?restricted_rpcs
         ~verbose
         ~read_only
         ~finalized_view
@@ -1999,12 +1989,11 @@ let proxy_command =
         ())
 
 let sequencer_config_args =
-  Tezos_clic.args15
+  Tezos_clic.args14
     preimages_arg
     preimages_endpoint_arg
     time_between_blocks_arg
     max_number_of_chunks_arg
-    private_rpc_port_arg
     sequencer_key_arg
     maximum_blueprints_lag_arg
     maximum_blueprints_ahead_arg
@@ -2017,13 +2006,12 @@ let sequencer_config_args =
     dal_slots_arg
 
 let sandbox_config_args =
-  Tezos_clic.args10
+  Tezos_clic.args9
     preimages_arg
     preimages_endpoint_arg
     native_execution_policy_arg
     time_between_blocks_arg
     max_number_of_chunks_arg
-    private_rpc_port_arg
     genesis_timestamp_arg
     initial_kernel_arg
     wallet_dir_arg
@@ -2037,29 +2025,18 @@ let sequencer_command =
     (merge_options common_config_args sequencer_config_args)
     (prefixes ["run"; "sequencer"] stop)
     (fun ( ( data_dir,
-             rpc_addr,
-             rpc_port,
-             rpc_batch_limit,
-             cors_origins,
-             cors_headers,
+             l2_chain_ids,
              log_filter_max_nb_blocks,
              log_filter_max_nb_logs,
              log_filter_chunk_size,
              keep_alive,
              rollup_node_endpoint,
-             tx_pool_timeout_limit,
-             tx_pool_addr_limit,
-             tx_pool_tx_per_addr_limit,
              verbose,
-             restricted_rpcs,
-             blacklisted_rpcs,
-             whitelisted_rpcs,
              finalized_view ),
            ( preimages,
              preimages_endpoint,
              time_between_blocks,
              max_number_of_chunks,
-             private_rpc_port,
              sequencer_str,
              max_blueprints_lag,
              max_blueprints_ahead,
@@ -2071,23 +2048,14 @@ let sequencer_command =
              password_filename,
              dal_slots ) )
          () ->
-      let open Lwt_result_syntax in
-      let* restricted_rpcs =
-        pick_restricted_rpcs restricted_rpcs whitelisted_rpcs blacklisted_rpcs
+      let l2_chain_ids =
+        Option.map (List.map L2_chain_id.from_int) l2_chain_ids
       in
       start_sequencer
         ?password_filename
         ~wallet_dir
         ~data_dir
-        ~l2_chain_id:(L2_chain_id.from_int 1)
-        ?rpc_addr
-        ?rpc_port
-        ?rpc_batch_limit
-        ?cors_origins
-        ?cors_headers
-        ?tx_pool_timeout_limit
-        ?tx_pool_addr_limit
-        ?tx_pool_tx_per_addr_limit
+        ?l2_chain_ids
         ~keep_alive
         ?rollup_node_endpoint
         ~verbose
@@ -2095,7 +2063,6 @@ let sequencer_command =
         ?preimages_endpoint
         ?time_between_blocks
         ?max_number_of_chunks
-        ?private_rpc_port
         ?sequencer_str
         ?max_blueprints_lag
         ?max_blueprints_ahead
@@ -2105,7 +2072,6 @@ let sequencer_command =
         ?log_filter_max_nb_logs
         ?log_filter_chunk_size
         ?genesis_timestamp
-        ?restricted_rpcs
         ?kernel
         ?dal_slots
         ~finalized_view
@@ -2122,58 +2088,38 @@ let sandbox_command =
     (merge_options common_config_args sandbox_config_args)
     (prefixes ["run"; "sandbox"] stop)
     (fun ( ( data_dir,
-             rpc_addr,
-             rpc_port,
-             rpc_batch_limit,
-             cors_origins,
-             cors_headers,
+             l2_chain_ids,
              log_filter_max_nb_blocks,
              log_filter_max_nb_logs,
              log_filter_chunk_size,
              keep_alive,
              rollup_node_endpoint,
-             tx_pool_timeout_limit,
-             tx_pool_addr_limit,
-             tx_pool_tx_per_addr_limit,
              verbose,
-             restricted_rpcs,
-             blacklisted_rpcs,
-             whitelisted_rpcs,
              finalized_view ),
            ( preimages,
              preimages_endpoint,
              native_execution_policy,
              time_between_blocks,
              max_number_of_chunks,
-             private_rpc_port,
              genesis_timestamp,
              kernel,
              wallet_dir,
              password_filename ) )
          () ->
-      let open Lwt_result_syntax in
-      let* restricted_rpcs =
-        pick_restricted_rpcs restricted_rpcs whitelisted_rpcs blacklisted_rpcs
-      in
       let _pkh, pk, sk =
         Tezos_crypto.Signature.(generate_key ~algo:Ed25519) ()
       in
       let rollup_node_endpoint =
         Option.value ~default:Uri.empty rollup_node_endpoint
       in
+      let l2_chain_ids =
+        Option.map (List.map L2_chain_id.from_int) l2_chain_ids
+      in
       start_sequencer
         ?password_filename
         ~wallet_dir
         ~data_dir
-        ~l2_chain_id:(L2_chain_id.from_int 1)
-        ?rpc_addr
-        ?rpc_port
-        ?rpc_batch_limit
-        ?cors_origins
-        ?cors_headers
-        ?tx_pool_timeout_limit
-        ?tx_pool_addr_limit
-        ?tx_pool_tx_per_addr_limit
+        ?l2_chain_ids
         ~keep_alive
         ~rollup_node_endpoint
         ~verbose
@@ -2182,7 +2128,6 @@ let sandbox_command =
         ?native_execution_policy
         ?time_between_blocks
         ?max_number_of_chunks
-        ?private_rpc_port
         ~max_blueprints_lag:100_000_000
         ~max_blueprints_ahead:100_000_000
         ~max_blueprints_catchup:100_000_000
@@ -2191,7 +2136,6 @@ let sandbox_command =
         ?log_filter_max_nb_logs
         ?log_filter_chunk_size
         ?genesis_timestamp
-        ?restricted_rpcs
         ?kernel
         ~sandbox_key:(pk, sk)
         ~finalized_view
@@ -2221,23 +2165,13 @@ let observer_command =
     (merge_options common_config_args observer_run_args)
     (prefixes ["run"; "observer"] stop)
     (fun ( ( data_dir,
-             rpc_addr,
-             rpc_port,
-             rpc_batch_limit,
-             cors_origins,
-             cors_headers,
+             l2_chain_ids,
              log_filter_max_nb_blocks,
              log_filter_max_nb_logs,
              log_filter_chunk_size,
              keep_alive,
              rollup_node_endpoint,
-             tx_pool_timeout_limit,
-             tx_pool_addr_limit,
-             tx_pool_tx_per_addr_limit,
              verbose,
-             restricted_rpcs,
-             blacklisted_rpcs,
-             whitelisted_rpcs,
              finalized_view ),
            ( evm_node_endpoint,
              threshold_encryption_bundler_endpoint,
@@ -2250,10 +2184,6 @@ let observer_command =
              init_from_snapshot,
              network ) )
          () ->
-      let open Lwt_result_syntax in
-      let* restricted_rpcs =
-        pick_restricted_rpcs restricted_rpcs whitelisted_rpcs blacklisted_rpcs
-      in
       let kernel =
         let open Evm_node_lib_dev.Wasm_debugger in
         Option.either
@@ -2263,15 +2193,13 @@ let observer_command =
                   Some (In_memory Evm_node_supported_installers.mainnet)
               | Testnet -> None))
       in
+      let l2_chain_ids =
+        Option.map (List.map L2_chain_id.from_int) l2_chain_ids
+      in
       start_observer
         ~data_dir
-        ~l2_chain_id:(L2_chain_id.from_int 1)
+        ?l2_chain_ids
         ~keep_alive
-        ?rpc_addr
-        ?rpc_port
-        ?rpc_batch_limit
-        ?cors_origins
-        ?cors_headers
         ~verbose
         ?preimages
         ?preimages_endpoint
@@ -2280,13 +2208,9 @@ let observer_command =
         ~dont_track_rollup_node
         ?evm_node_endpoint
         ?threshold_encryption_bundler_endpoint
-        ?tx_pool_timeout_limit
-        ?tx_pool_addr_limit
-        ?tx_pool_tx_per_addr_limit
         ?log_filter_chunk_size
         ?log_filter_max_nb_logs
         ?log_filter_max_nb_blocks
-        ?restricted_rpcs
         ?kernel
         ~no_sync
         ~init_from_snapshot
@@ -2401,8 +2325,9 @@ let patch_state_command =
       "Patches the state with an arbitrary value. This is an unsafe command, \
        it should be used for debugging only. Patched state is persisted and \
        you need to use the command `reset` to revert the changes."
-    (args3
+    (args4
        data_dir_arg
+       multiple_chains_arg
        (block_number_arg
           ~doc:
             "If provided, the state resulting in the application of the \
@@ -2413,17 +2338,20 @@ let patch_state_command =
     @@ prefixes ["with"]
     @@ param ~name:"value" ~desc:"Patched value" Params.hex_string
     @@ stop)
-    (fun (data_dir, block_number, force) key value () ->
+    (fun (data_dir, l2_chain_ids, block_number, force) key value () ->
       let open Evm_node_lib_dev in
       let*! () =
         let open Tezos_base_unix.Internal_event_unix in
         let config = make_with_defaults ~verbosity:Warning () in
         init ~config ()
       in
+      let l2_chain_ids =
+        Option.map (List.map L2_chain_id.from_int) l2_chain_ids
+      in
       let* configuration =
         Cli.create_or_read_config
           ~data_dir
-          ~l2_chain_id:(L2_chain_id.from_int 0)
+          ?l2_chain_ids
           ~keep_alive:false
           ~verbose:false
           ~finalized_view:false
@@ -2445,8 +2373,9 @@ let preemptive_kernel_download_command =
   let open Evm_node_lib_dev_encoding in
   command
     ~desc:"Transforms the JSON list of instructions to a RLP list"
-    (args4
+    (args5
        data_dir_arg
+       multiple_chains_arg
        preimages_arg
        preimages_endpoint_arg
        num_download_retries)
@@ -2457,14 +2386,21 @@ let preemptive_kernel_download_command =
          (Tezos_clic.parameter (fun _ str ->
               Lwt_result_syntax.return @@ `Hex str))
     @@ stop)
-    (fun (data_dir, preimages, preimages_endpoint, num_download_retries)
+    (fun ( data_dir,
+           l2_chain_ids,
+           preimages,
+           preimages_endpoint,
+           num_download_retries )
          root_hash
          () ->
       let open Lwt_result_syntax in
+      let l2_chain_ids =
+        Option.map (List.map L2_chain_id.from_int) l2_chain_ids
+      in
       let* configuration =
         Cli.create_or_read_config
           ~data_dir
-          ~l2_chain_id:(L2_chain_id.from_int 1)
+          ?l2_chain_ids
           ~keep_alive:false
           ~verbose:false
           ?preimages
@@ -2541,6 +2477,7 @@ let commands =
     replay_command;
     patch_kernel_command;
     init_config_command;
+    init_chain_config_command;
     check_config_command;
     describe_config_command;
     make_kernel_config_command;

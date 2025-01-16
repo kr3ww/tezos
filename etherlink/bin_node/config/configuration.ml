@@ -178,6 +178,11 @@ let default_data_dir = Filename.concat (Sys.getenv "HOME") ".octez-evm-node"
 
 let config_filename ~data_dir = Filename.concat data_dir "config.json"
 
+let config_l2_filename ~data_dir id =
+  Filename.concat
+    data_dir
+    (Format.asprintf "config_l2_%a.json" L2_chain_id.pp id)
+
 let default_rpc_addr = "127.0.0.1"
 
 let default_rpc_port = 8545
@@ -1331,6 +1336,19 @@ let save ~force ~data_dir config =
     let*! () = Lwt_utils_unix.create_dir data_dir in
     Lwt_utils_unix.Json.write_file config_file json
 
+let save_l2 ~force ~data_dir config =
+  let open Lwt_result_syntax in
+  let json = Data_encoding.Json.construct l2_chain_encoding config in
+  let config_file = config_l2_filename ~data_dir config.id in
+  let*! exists = Lwt_unix.file_exists config_file in
+  if exists && not force then
+    failwith
+      "Configuration file %S already exists. Use --force to overwrite."
+      config_file
+  else
+    let*! () = Lwt_utils_unix.create_dir data_dir in
+    Lwt_utils_unix.Json.write_file config_file json
+
 module Json_syntax = struct
   let ( |-?> ) json field =
     match json with
@@ -1404,6 +1422,15 @@ let load_file ?network ~data_dir path =
 let load ?network ~data_dir () =
   load_file ?network ~data_dir (config_filename ~data_dir)
 
+let load_l2_file path =
+  let open Lwt_result_syntax in
+  let* json = Lwt_utils_unix.Json.read_file path in
+  let* () = precheck json in
+  let l2_config = Data_encoding.Json.destruct l2_chain_encoding json in
+  return l2_config
+
+let load_l2 ~data_dir id = load_l2_file (config_l2_filename ~data_dir id)
+
 let error_missing_config ~name = [error_of_fmt "missing %s config" name]
 
 let sequencer_config_exn {sequencer; _} =
@@ -1431,17 +1458,9 @@ let preimages_endpoint_resolved network preimages_endpoint =
     (Option.map default_preimages_endpoint network)
 
 module Cli = struct
-  let create ~data_dir ~l2_chain_id ?rpc_addr ?rpc_port ?rpc_batch_limit
-      ?cors_origins ?cors_headers ?tx_pool_timeout_limit ?tx_pool_addr_limit
-      ?tx_pool_tx_per_addr_limit ~keep_alive ?rollup_node_endpoint
-      ?dont_track_rollup_node ~verbose ?preimages ?preimages_endpoint
-      ?native_execution_policy ?time_between_blocks ?max_number_of_chunks
-      ?private_rpc_port ?sequencer_key ?evm_node_endpoint
-      ?threshold_encryption_bundler_endpoint ?log_filter_max_nb_blocks
-      ?log_filter_max_nb_logs ?log_filter_chunk_size ?max_blueprints_lag
-      ?max_blueprints_ahead ?max_blueprints_catchup ?catchup_cooldown
-      ?sequencer_sidecar_endpoint ?restricted_rpcs ~finalized_view
-      ?proxy_ignore_block_param ?dal_slots ?network () =
+  let create_l2 ~l2_chain_id ?rpc_addr ?rpc_port ?tx_pool_timeout_limit
+      ?restricted_rpcs ?rpc_batch_limit ?cors_origins ?cors_headers
+      ?tx_pool_addr_limit ?tx_pool_tx_per_addr_limit ?private_rpc_port () =
     let public_rpc =
       default_rpc
         ?rpc_port
@@ -1455,6 +1474,31 @@ module Cli = struct
     let private_rpc =
       Option.map (fun port -> default_rpc ~rpc_port:port ()) private_rpc_port
     in
+    {
+      id = l2_chain_id;
+      public_rpc;
+      private_rpc;
+      tx_pool_timeout_limit =
+        Option.value
+          ~default:default_tx_pool_timeout_limit
+          tx_pool_timeout_limit;
+      tx_pool_addr_limit =
+        Option.value ~default:default_tx_pool_addr_limit tx_pool_addr_limit;
+      tx_pool_tx_per_addr_limit =
+        Option.value
+          ~default:default_tx_pool_tx_per_addr_limit
+          tx_pool_tx_per_addr_limit;
+      fee_history = default_fee_history;
+    }
+
+  let create ~data_dir ~l2_chains ~keep_alive ?rollup_node_endpoint
+      ?dont_track_rollup_node ~verbose ?preimages ?preimages_endpoint
+      ?native_execution_policy ?time_between_blocks ?max_number_of_chunks
+      ?sequencer_key ?evm_node_endpoint ?threshold_encryption_bundler_endpoint
+      ?log_filter_max_nb_blocks ?log_filter_max_nb_logs ?log_filter_chunk_size
+      ?max_blueprints_lag ?max_blueprints_ahead ?max_blueprints_catchup
+      ?catchup_cooldown ?sequencer_sidecar_endpoint ~finalized_view
+      ?proxy_ignore_block_param ?dal_slots ?network () =
     let sequencer =
       Option.map
         (fun sequencer ->
@@ -1521,26 +1565,6 @@ module Cli = struct
           (preimages_endpoint_resolved network preimages_endpoint)
         ?native_execution_policy
         ()
-    in
-    let l2_chains =
-      [
-        {
-          id = l2_chain_id;
-          public_rpc;
-          private_rpc;
-          tx_pool_timeout_limit =
-            Option.value
-              ~default:default_tx_pool_timeout_limit
-              tx_pool_timeout_limit;
-          tx_pool_addr_limit =
-            Option.value ~default:default_tx_pool_addr_limit tx_pool_addr_limit;
-          tx_pool_tx_per_addr_limit =
-            Option.value
-              ~default:default_tx_pool_tx_per_addr_limit
-              tx_pool_tx_per_addr_limit;
-          fee_history = default_fee_history;
-        };
-      ]
     in
     {
       l2_chains;
@@ -1624,33 +1648,14 @@ module Cli = struct
       fee_history = configuration.fee_history;
     }
 
-  let patch_configuration_from_args ?l2_chain_id ?rpc_addr ?rpc_port
-      ?rpc_batch_limit ?cors_origins ?cors_headers ?tx_pool_timeout_limit
-      ?tx_pool_addr_limit ?tx_pool_tx_per_addr_limit ?native_execution_policy
+  let patch_configuration_from_args ?(l2_chains = []) ?native_execution_policy
       ~keep_alive ?rollup_node_endpoint ?dont_track_rollup_node ~verbose
       ?preimages ?preimages_endpoint ?time_between_blocks ?max_number_of_chunks
-      ?private_rpc_port ?sequencer_key ?evm_node_endpoint
-      ?threshold_encryption_bundler_endpoint ?log_filter_max_nb_blocks
-      ?log_filter_max_nb_logs ?log_filter_chunk_size ?max_blueprints_lag
-      ?max_blueprints_ahead ?max_blueprints_catchup ?catchup_cooldown
-      ?sequencer_sidecar_endpoint ?restricted_rpcs ~finalized_view
+      ?sequencer_key ?evm_node_endpoint ?threshold_encryption_bundler_endpoint
+      ?log_filter_max_nb_blocks ?log_filter_max_nb_logs ?log_filter_chunk_size
+      ?max_blueprints_lag ?max_blueprints_ahead ?max_blueprints_catchup
+      ?catchup_cooldown ?sequencer_sidecar_endpoint ~finalized_view
       ?proxy_ignore_block_param ~dal_slots configuration =
-    let l2_chains =
-      List.map
-        (patch_l2_chain_configuration_from_args
-           ?id:l2_chain_id
-           ?rpc_addr
-           ?rpc_port
-           ?rpc_batch_limit
-           ?cors_origins
-           ?cors_headers
-           ?tx_pool_timeout_limit
-           ?tx_pool_addr_limit
-           ?tx_pool_tx_per_addr_limit
-           ?private_rpc_port
-           ?restricted_rpcs)
-        configuration.l2_chains
-    in
     let sequencer =
       let sequencer_config = configuration.sequencer in
       match sequencer_config with
@@ -1854,7 +1859,6 @@ module Cli = struct
         ~default:configuration.rollup_node_endpoint
         rollup_node_endpoint
     in
-
     {
       l2_chains;
       log_filter;
@@ -1870,17 +1874,74 @@ module Cli = struct
       finalized_view = finalized_view || configuration.finalized_view;
     }
 
-  let create_or_read_config ~data_dir ~l2_chain_id ?rpc_addr ?rpc_port
-      ?rpc_batch_limit ?cors_origins ?cors_headers ?tx_pool_timeout_limit
-      ?tx_pool_addr_limit ?tx_pool_tx_per_addr_limit ~keep_alive
+  let create_or_read_l2_config ~data_dir ~l2_chain_id ?rpc_addr ?rpc_port
+      ?restricted_rpcs ?rpc_batch_limit ?cors_headers ?cors_origins
+      ?tx_pool_addr_limit ?tx_pool_tx_per_addr_limit ?tx_pool_timeout_limit
+      ?private_rpc_port () =
+    let open Lwt_result_syntax in
+    let open Filename.Infix in
+    let l2_chain_id = L2_chain_id.from_int l2_chain_id in
+    (* Check if the data directory of the evm node is not the one of Octez
+       node *)
+    let* () =
+      let*! identity_file_in_data_dir_exists =
+        Lwt_unix.file_exists (data_dir // "identity.json")
+      in
+      if identity_file_in_data_dir_exists then
+        failwith
+          "Invalid data directory. This is a data directory for an Octez node, \
+           please choose a different directory for the EVM node data."
+      else return_unit
+    in
+    let config_file = config_l2_filename ~data_dir l2_chain_id in
+    let*! exists_config = Lwt_unix.file_exists config_file in
+    if exists_config then
+      (* Read configuration from file and patch if user wanted to override
+         some fields with values provided by arguments. *)
+      let* configuration = load_l2 ~data_dir l2_chain_id in
+      let configuration =
+        patch_l2_chain_configuration_from_args
+          ~id:l2_chain_id
+          ?rpc_addr
+          ?rpc_port
+          ?tx_pool_timeout_limit
+          ?tx_pool_addr_limit
+          ?tx_pool_tx_per_addr_limit
+          ?private_rpc_port
+          ?rpc_batch_limit
+          ?cors_origins
+          ?cors_headers
+          ?restricted_rpcs
+          configuration
+      in
+      return configuration
+    else
+      let config =
+        create_l2
+          ~l2_chain_id
+          ?rpc_addr
+          ?rpc_port
+          ?tx_pool_timeout_limit
+          ?tx_pool_addr_limit
+          ?tx_pool_tx_per_addr_limit
+          ?private_rpc_port
+          ?rpc_batch_limit
+          ?cors_origins
+          ?cors_headers
+          ?restricted_rpcs
+          ()
+      in
+      return config
+
+  let create_or_read_config ~data_dir ?(l2_chain_ids = []) ~keep_alive
       ?rollup_node_endpoint ?dont_track_rollup_node ~verbose ?preimages
       ?preimages_endpoint ?native_execution_policy ?time_between_blocks
-      ?max_number_of_chunks ?private_rpc_port ?sequencer_key ?evm_node_endpoint
+      ?max_number_of_chunks ?sequencer_key ?evm_node_endpoint
       ?threshold_encryption_bundler_endpoint ?max_blueprints_lag
       ?max_blueprints_ahead ?max_blueprints_catchup ?catchup_cooldown
       ?log_filter_max_nb_blocks ?log_filter_max_nb_logs ?log_filter_chunk_size
-      ?sequencer_sidecar_endpoint ?restricted_rpcs ~finalized_view
-      ?proxy_ignore_block_param ?dal_slots ?network () =
+      ?sequencer_sidecar_endpoint ~finalized_view ?proxy_ignore_block_param
+      ?dal_slots ?network () =
     let open Lwt_result_syntax in
     let open Filename.Infix in
     (* Check if the data directory of the evm node is not the one of Octez
@@ -1895,20 +1956,20 @@ module Cli = struct
            please choose a different directory for the EVM node data."
       else return_unit
     in
+    let*! l2_chains =
+      all @@ List.map (fun chain -> load_l2 ~data_dir chain) l2_chain_ids
+    in
+    let l2_chains = match l2_chains with Error _ -> [] | Ok l -> l in
     let config_file = config_filename ~data_dir in
     let*! exists_config = Lwt_unix.file_exists config_file in
     if exists_config then
       (* Read configuration from file and patch if user wanted to override
          some fields with values provided by arguments. *)
       let* configuration = load ?network ~data_dir () in
+      let l2_chains = match l2_chains with [] -> None | l -> Some l in
       let configuration =
         patch_configuration_from_args
-          ~l2_chain_id
-          ?rpc_addr
-          ?rpc_port
-          ?rpc_batch_limit
-          ?cors_origins
-          ?cors_headers
+          ?l2_chains
           ~keep_alive
           ?sequencer_key
           ?evm_node_endpoint
@@ -1918,14 +1979,10 @@ module Cli = struct
           ?native_execution_policy
           ?time_between_blocks
           ?max_number_of_chunks
-          ?private_rpc_port
           ?max_blueprints_lag
           ?max_blueprints_ahead
           ?max_blueprints_catchup
           ?catchup_cooldown
-          ?tx_pool_timeout_limit
-          ?tx_pool_addr_limit
-          ?tx_pool_tx_per_addr_limit
           ?rollup_node_endpoint
           ?dont_track_rollup_node
           ~verbose
@@ -1933,7 +1990,6 @@ module Cli = struct
           ?log_filter_max_nb_logs
           ?log_filter_chunk_size
           ?sequencer_sidecar_endpoint
-          ?restricted_rpcs
           ~finalized_view
           ?proxy_ignore_block_param
           ~dal_slots
@@ -1944,12 +2000,7 @@ module Cli = struct
       let config =
         create
           ~data_dir
-          ~l2_chain_id
-          ?rpc_addr
-          ?rpc_port
-          ?rpc_batch_limit
-          ?cors_origins
-          ?cors_headers
+          ~l2_chains
           ~keep_alive
           ?sequencer_key
           ?evm_node_endpoint
@@ -1959,14 +2010,10 @@ module Cli = struct
           ?native_execution_policy
           ?time_between_blocks
           ?max_number_of_chunks
-          ?private_rpc_port
           ?max_blueprints_lag
           ?max_blueprints_ahead
           ?max_blueprints_catchup
           ?catchup_cooldown
-          ?tx_pool_timeout_limit
-          ?tx_pool_addr_limit
-          ?tx_pool_tx_per_addr_limit
           ?rollup_node_endpoint
           ?dont_track_rollup_node
           ~verbose
@@ -1974,7 +2021,6 @@ module Cli = struct
           ?log_filter_max_nb_logs
           ?log_filter_chunk_size
           ?sequencer_sidecar_endpoint
-          ?restricted_rpcs
           ~finalized_view
           ?proxy_ignore_block_param
           ?dal_slots
