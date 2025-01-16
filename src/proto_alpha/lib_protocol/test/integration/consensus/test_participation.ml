@@ -69,7 +69,16 @@ let bake_and_attest_once (_b_pred, b_cur) baker attester =
 let test_participation ~sufficient_participation () =
   let open Lwt_result_wrap_syntax in
   let n_accounts = 2 in
-  let* b0, accounts = Context.init_n ~consensus_threshold:1 n_accounts () in
+  let* b0, accounts =
+    (* TODO: https://gitlab.com/tezos/tezos/-/issues/7696
+
+       Enable DAL incentives for this test. *)
+    Context.init_n
+      ~consensus_threshold:1
+      ~dal_incentives_enable:false
+      n_accounts
+      ()
+  in
   let* csts = Context.get_constants (B b0) in
   let blocks_per_cycle = Int32.to_int csts.parametric.blocks_per_cycle in
   let mpr = csts.parametric.minimal_participation_ratio in
