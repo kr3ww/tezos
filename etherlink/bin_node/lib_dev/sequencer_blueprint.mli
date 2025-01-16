@@ -15,7 +15,7 @@ val chunk_to_rlp : t -> Rlp.item
 
 type chain_blueprint = {
   parent_hash : Ethereum_types.block_hash;
-  delayed_transactions : Evm_events.Delayed_transaction.t list;
+  delayed_transactions : Ethereum_types.hash list;
   transactions : string list;
 }
 

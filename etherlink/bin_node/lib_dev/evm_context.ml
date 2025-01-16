@@ -799,6 +799,11 @@ module State = struct
       Evm_events.Flushed_blueprint.
         {transactions; timestamp; level = Qty flushed_level} =
     let open Lwt_result_syntax in
+    let hashes =
+      List.map
+        (List.map (fun tx -> tx.Evm_events.Delayed_transaction.hash))
+        transactions
+    in
     let* chain_blueprints =
       List.map2_es
         ~when_different_lengths:
@@ -818,7 +823,7 @@ module State = struct
                 delayed_transactions = transactions;
                 transactions = [];
               })
-        transactions
+        hashes
         parent_hash
     in
     let* sequencer_key, cctxt =
