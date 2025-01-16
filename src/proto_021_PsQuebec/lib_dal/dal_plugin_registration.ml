@@ -175,7 +175,7 @@ module Plugin = struct
   let () =
     register_error_kind
       `Permanent
-      ~id:"delegate_not_found"
+      ~id:"quebec.delegate_not_found"
       ~title:"No delegate found in attestation result"
       ~description:
         "No delegate found in the attestation result when one was expected"
