@@ -186,6 +186,8 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
   let* () =
     Block_producer.start
       {
+        l2_chains =
+          List.map (fun l2_chain -> l2_chain.id) configuration.l2_chains;
         cctxt;
         smart_rollup_address = smart_rollup_address_b58;
         sequencer_key = sequencer_config.sequencer;

@@ -6,6 +6,7 @@
 (*****************************************************************************)
 
 type parameters = {
+  l2_chains : L2_chain_id.t list;
   cctxt : Client_context.wallet;
   smart_rollup_address : string;
   sequencer_key : Client_keys.sk_uri;
@@ -110,7 +111,7 @@ module Worker = Worker.MakeSingle (Name) (Request) (Types)
 
 type worker = Worker.infinite Worker.queue Worker.t
 
-let take_delayed_transactions maximum_number_of_chunks =
+let take_delayed_transactions ~l2_chains maximum_number_of_chunks =
   let open Lwt_result_syntax in
   let maximum_cumulative_size =
     Sequencer_blueprint.maximum_usable_space_in_blueprint
@@ -259,7 +260,7 @@ let produce_block_if_needed ~cctxt ~smart_rollup_address ~sequencer_key ~force
     return nb_transactions
   else return 0
 
-let head_info_and_delayed_transactions ~with_delayed_transactions
+let head_info_and_delayed_transactions ~l2_chains ~with_delayed_transactions
     maximum_number_of_chunks =
   let open Lwt_result_syntax in
   (* We need to first fetch the delayed transactions then requests the head info.
@@ -267,7 +268,7 @@ let head_info_and_delayed_transactions ~with_delayed_transactions
      transactions are fetched from state more recent than head info. *)
   let* delayed_hashes, remaining_cumulative_size =
     if with_delayed_transactions then
-      take_delayed_transactions maximum_number_of_chunks
+      take_delayed_transactions ~l2_chains maximum_number_of_chunks
     else
       return
         ( [],
@@ -277,8 +278,8 @@ let head_info_and_delayed_transactions ~with_delayed_transactions
   let*! head_info = Evm_context.head_info () in
   return (head_info, delayed_hashes, remaining_cumulative_size)
 
-let produce_block ~cctxt ~smart_rollup_address ~sequencer_key ~force ~timestamp
-    ~maximum_number_of_chunks ~with_delayed_transactions =
+let produce_block ~l2_chains ~cctxt ~smart_rollup_address ~sequencer_key ~force
+    ~timestamp ~maximum_number_of_chunks ~with_delayed_transactions =
   let open Lwt_result_syntax in
   let* is_locked = Tx_pool.is_locked () in
   if is_locked then
@@ -287,6 +288,7 @@ let produce_block ~cctxt ~smart_rollup_address ~sequencer_key ~force ~timestamp
   else
     let* head_info, _delayed_hashes, remaining_cumulative_size =
       head_info_and_delayed_transactions
+        ~l2_chains
         ~with_delayed_transactions
         maximum_number_of_chunks
     in
@@ -337,6 +339,7 @@ module Handlers = struct
     | Request.Produce_block (with_delayed_transactions, timestamp, force) ->
         protect @@ fun () ->
         let {
+          l2_chains;
           cctxt;
           smart_rollup_address;
           sequencer_key;
@@ -352,6 +355,7 @@ module Handlers = struct
           ~timestamp
           ~maximum_number_of_chunks
           ~with_delayed_transactions
+          ~l2_chains
 
   type launch_error = error trace
 

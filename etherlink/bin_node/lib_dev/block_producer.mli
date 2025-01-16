@@ -6,6 +6,7 @@
 (*****************************************************************************)
 
 type parameters = {
+  l2_chains : L2_chain_id.t list;
   cctxt : Client_context.wallet;
   smart_rollup_address : string;
   sequencer_key : Client_keys.sk_uri;
