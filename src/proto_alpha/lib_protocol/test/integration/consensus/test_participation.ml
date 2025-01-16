@@ -77,6 +77,33 @@ let test_participation ~sufficient_participation () =
   (* if this assertion does not hold, then the test might be incorrect *)
   let committee_size = csts.parametric.consensus_committee_size in
   let expected_nb_slots = blocks_per_cycle * committee_size / n_accounts in
+
+  let expected_dal_shards_per_slot_per_cycle =
+    let number_of_shards_per_slot =
+      csts.parametric.dal.cryptobox_parameters.number_of_shards
+    in
+
+    (*let _number_of_slots = csts.parametric.dal.number_of_slots in*)
+    let number_of_shards_per_cycle =
+      number_of_shards * (* number_of_slots * *) blocks_per_cycle
+    in
+    number_of_shards_per_cycle / n_accounts
+    (*
+    Z.to_int
+      (Z.div
+         (Z.mul
+            (Z.of_int64 active_stake_weight)
+            (Z.of_int number_of_shards_per_cycle))
+         (Z.of_int64 total_active_stake_weight))
+       *)
+  in
+  let dal_attesting_reward_per_shard =
+    csts.parametric.issuance_weights.dal_rewards_weight
+  in
+
+  let dal_rewards = dal_attesting_reward_per_shard * expected_dal_shards in
+  Format.eprintf "@.### expected dal_rewards: %d@.@." dal_rewards ;
+
   let minimal_nb_active_slots =
     mpr.numerator * expected_nb_slots / mpr.denominator
   in
@@ -142,10 +169,20 @@ let test_participation ~sufficient_participation () =
       del2
       attesting_rewards
   in
-  let attesting_rewards = Tez_helpers.to_mutez attesting_rewards in
+  let attesting_rewards =
+    Int64.add
+      (Tez_helpers.to_mutez attesting_rewards)
+      (Int64.of_int dal_rewards)
+  in
+
   let expected_bal2_at_b =
     Int64.(sub (add bal2_at_pred_b attesting_rewards) autostaked)
   in
+  Format.eprintf
+    "Are dal incentives enabled? %b@."
+    csts.parametric.dal.incentives_enable ;
+  Format.eprintf "Expected balance:  %Ld@." expected_bal2_at_b ;
+  Format.eprintf "bal2_at_b balance: %Ld@." bal2_at_b ;
   Assert.equal_int64 ~loc:__LOC__ bal2_at_b expected_bal2_at_b
 
 let check_no_dal_participation
