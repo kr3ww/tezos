@@ -712,8 +712,22 @@ module Simple = struct
     | Horizontal
     | Horizontal_or_Vertical of int
 
+  let pp_box ppf = function
+    | Box -> Format.fprintf ppf "box"
+    | Vertical i -> Format.fprintf ppf "vertical %d" i
+    | Horizontal -> Format.fprintf ppf "horizontal"
+    | Horizontal_or_Vertical i -> Format.fprintf ppf "hov %d" i
 
   type break_hint = Space | Cut | Flush
+
+  let pp_break_hint ppf bh =
+    Format.fprintf
+      ppf
+      "%s"
+      (match bh with
+      | Space -> "bh_space"
+      | Cut -> "bh_cut"
+      | Flush -> "bh_flush")
 
   type msg_atom =
     | Text of string
@@ -842,6 +856,17 @@ module Simple = struct
       | exception Invalid_argument _ -> List.rev (output_word acc)
     in
     parse 0 []
+
+  let pp_msg_atom ppf = function
+    | Text s -> Format.fprintf ppf "Text: %s" s
+    | Variable i -> Format.fprintf ppf "Var: %d" i
+    | Space -> Format.fprintf ppf "Space"
+    | Open_box box -> Format.fprintf ppf "Open_box %a" pp_box box
+    | Close_box -> Format.fprintf ppf "Close_box"
+    | Break_hint bh -> Format.fprintf ppf "Break %a" pp_break_hint bh
+
+  let _pp_parsed_msg ppf (parsed_msg : msg_atom list) =
+    Format.pp_print_list ~pp_sep:Format.pp_print_cut pp_msg_atom ppf parsed_msg
 
   let pp_log_message ~all_fields ~block (msg : msg_atom list) fmt fields =
     (* Add a boolean reference to each field telling whether the field was used. *)
