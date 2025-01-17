@@ -469,17 +469,18 @@ module Profile_handlers = struct
         in
         let* flags =
           List.map_es
-            (fun (slot_id, num_stored) ->
+            (fun (_slot_id, num_stored) ->
               let all_stored = num_stored = number_of_assigned_shards in
-              if (not all_stored) || not proto_parameters.incentives_enable then
-                return @@ all_stored
-              else
-                is_slot_attestable_with_traps
-                  shards_store
-                  proto_parameters.traps_fraction
-                  pkh
-                  shard_indices
-                  slot_id)
+              return @@ all_stored
+              (* if (not all_stored) || not proto_parameters.incentives_enable then *)
+              (*   return @@ all_stored *)
+              (* else *)
+              (*   is_slot_attestable_with_traps *)
+              (*     shards_store *)
+              (*     proto_parameters.traps_fraction *)
+              (*     pkh *)
+              (*     shard_indices *)
+              (*     slot_id *))
             number_of_stored_shards_per_slot
         in
         Lwt.dont_wait
