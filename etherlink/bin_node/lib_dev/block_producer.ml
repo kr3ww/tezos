@@ -131,10 +131,16 @@ let take_delayed_transactions ~l2_chains maximum_number_of_chunks =
   let remaining_cumulative_size =
     maximum_cumulative_size - (List.length delayed_transactions * 4096)
   in
+  Format.eprintf
+    "Took %d delayed transactions@."
+    (List.length (List.flatten delayed_transactions)) ;
   return (delayed_transactions, remaining_cumulative_size)
 
 let produce_chain_blueprint_with_transactions ~transactions_and_objects
     ~delayed_hashes head_info =
+  Format.eprintf
+    "Producing a chain blueprint with %d delayed txs@."
+    (List.length delayed_hashes) ;
   let transactions, tx_hashes =
     List.to_seq transactions_and_objects
     |> Seq.map (fun (raw, (obj : Ethereum_types.transaction_object)) ->
@@ -153,6 +159,9 @@ let produce_chain_blueprint_with_transactions ~transactions_and_objects
 let produce_block_with_transactions ~sequencer_key ~cctxt ~timestamp
     ~smart_rollup_address ~chain_blueprints ~delayed_hashes head_info =
   let open Lwt_result_syntax in
+  Format.eprintf
+    "Producing a blueprint with %d delayed hashes@."
+    (List.length (List.flatten delayed_hashes)) ;
   Misc.with_timing
     (Blueprint_events.blueprint_production
        head_info.Evm_context.next_blueprint_number)
@@ -188,6 +197,9 @@ let produce_block_with_transactions ~sequencer_key ~cctxt ~timestamp
              delayed_hashes))
       delayed_hashes
   in
+  Format.eprintf
+    "Producing a blueprint with %d delayed txs@."
+    (List.length (List.flatten delayed_transactions)) ;
   let* () =
     Evm_context.apply_blueprint timestamp blueprint_payload delayed_transactions
   in
