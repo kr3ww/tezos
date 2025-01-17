@@ -32,7 +32,8 @@ open Pytools
 let pyinit () =
   if not (Py.is_initialized ()) then (
     Printf.eprintf "Initializing python... \n%!" ;
-    Py.initialize ~version:3 () ;
+    let interpreter = Sys.getenv_opt "PYTHON_FULLPATH" in
+    Py.initialize ~version:3 ?interpreter () ;
     Format.eprintf
       "Python library used: (%a)\n%!"
       Format.(pp_print_option pp_print_string)
