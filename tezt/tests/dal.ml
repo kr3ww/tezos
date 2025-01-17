@@ -8256,6 +8256,19 @@ let test_attesters_receive_dal_rewards protocol dal_parameters _cryptobox node
   let* metadata =
     Node.RPC.call node @@ RPC.get_chain_block_metadata_raw ~block ()
   in
+  let rec loop level =
+    if level < 10 then unit
+    else
+      let* _ =
+        Node.RPC.call node
+        @@ RPC.get_chain_block_operations_validation_pass
+             ~block:(string_of_int level)
+             ~validation_pass:2
+             ()
+      in
+      loop (level - 1)
+  in
+  let* () = loop level.level in
   let balance_updates = JSON.(metadata |-> "balance_updates" |> as_list) in
   let dal_rewards =
     List.filter
@@ -8548,6 +8561,7 @@ let register ~protocols =
     ~minimal_block_delay:"3"
     ~incentives_enable:true
     ~dal_rewards_weight:5120
+    ~traps_fraction:Q.one
     "attesters receive DAL rewards"
     test_attesters_receive_dal_rewards
     (List.filter (fun p -> Protocol.number p >= 022) protocols) ;
