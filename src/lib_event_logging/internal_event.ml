@@ -706,7 +706,22 @@ module Simple = struct
         * (Format.formatter -> 'a -> unit) option
         -> parameter
 
-  type msg_atom = Text of string | Variable of int | Space
+  type box =
+    | Box
+    | Vertical of int
+    | Horizontal
+    | Horizontal_or_Vertical of int
+
+
+  type break_hint = Space | Cut | Flush
+
+  type msg_atom =
+    | Text of string
+    | Variable of int
+    | Space
+    | Open_box of box
+    | Close_box
+    | Break_hint of break_hint
 
   let invalid_msg reason msg =
     invalid_arg
@@ -715,42 +730,118 @@ module Simple = struct
          msg
          reason)
 
+  exception Not_a_box_opening
+
+  exception Not_a_box_indentation_mark
+
+  exception Unrecognized_char_for_pp_indication of char
+
+  exception Box_parameters_is_not_closed
+
+  exception Variable_opening_is_not_closed
+
+  exception Not_a_box_type
+
   let parse_msg variable_names msg =
-    let len = String.length msg in
-    let rec find_variable_begin acc atom_start i =
-      let add_text () =
-        if i <= atom_start then acc
-        else Text (String.sub msg atom_start (i - atom_start)) :: acc
-      in
-      if i >= len then add_text ()
-      else if msg.[i] = '{' then
-        let acc = add_text () in
-        let i = i + 1 in
-        find_variable_end acc i i
-      else if msg.[i] = ' ' then
-        let acc = Space :: add_text () in
-        let i = i + 1 in
-        find_variable_begin acc i i
-      else find_variable_begin acc atom_start (i + 1)
-    and find_variable_end acc atom_start i =
-      if i >= len then invalid_msg "unmatched '{'" msg
-      else if msg.[i] = '}' then
-        let variable_name = String.sub msg atom_start (i - atom_start) in
-        let rec loop index = function
-          | [] ->
-              invalid_msg
-                (Printf.sprintf "unbound variable: %S" variable_name)
-                msg
-          | varname :: _ when String.equal varname variable_name ->
-              let acc = Variable index :: acc in
-              let i = i + 1 in
-              find_variable_begin acc i i
-          | _ :: variable_names -> loop (index + 1) variable_names
-        in
-        loop 0 variable_names
-      else find_variable_end acc atom_start (i + 1)
+    let parse_box_type box_type indent =
+      if box_type = "v" then Vertical indent
+      else if box_type = "h" then Horizontal
+      else if box_type = "hov" then Horizontal_or_Vertical indent
+      else raise Not_a_box_type
     in
-    find_variable_begin [] 0 0 |> List.rev
+    let parse_pp_indication index =
+      (* [index] is the index of '@' *)
+      match msg.[index + 1] with
+      | ' ' -> (Break_hint Space, 2)
+      | ',' -> (Break_hint Cut, 2)
+      | '.' -> (Break_hint Flush, 2)
+      | '[' -> (
+          match msg.[index + 2] with
+          | '<' ->
+              (* A special box is being opened.
+                 Expecting '@[<v|h|hov 2>' or '@[<v|h|hov>' *)
+              let index_of_closing =
+                try String.index_from msg index '>'
+                with Not_found -> raise Box_parameters_is_not_closed
+              in
+              (* box_decl_size is the length between '@[<' and '>' so the
+                 length between
+                 - index + 3 included  (since index is '@')
+                 - index_of_closing (the index of '>') excluded *)
+              let box_decl_size = index_of_closing - (index + 3) in
+              let box_params = String.sub msg (index + 3) box_decl_size in
+              let box_type =
+                match String.split_on_char ' ' box_params with
+                | [box_type; indent] ->
+                    let indent =
+                      try int_of_string indent
+                      with Failure _ -> raise Not_a_box_indentation_mark
+                    in
+                    parse_box_type box_type indent
+                | [box_type] -> parse_box_type box_type 0
+                | _ -> raise Not_a_box_opening
+              in
+              (* adding the length of '@[<' and '>' to [box_decl_size]
+                 for the offset *)
+              (Open_box box_type, box_decl_size + 4)
+          | _ ->
+              (* A normal box is being opened, i.e. '@[...@]' *)
+              (Open_box Box, 2))
+      | ']' -> (Close_box, 2)
+      | c -> raise (Unrecognized_char_for_pp_indication c)
+    in
+    let parse_variable index =
+      (* [index] is the index of '{' *)
+      let index_of_closing =
+        try String.index_from msg index '}'
+        with Not_found -> raise Variable_opening_is_not_closed
+      in
+
+      (* variable_size is the length between '{' and '}' so the
+         length between
+         - index + 1 included (since it's the index of '{')
+         - index_of_closing (the index of '}') excluded *)
+      let variable_size = index_of_closing - (index + 1) in
+      let variable_name = String.sub msg (index + 1) variable_size in
+      let rec loop index = function
+        | [] ->
+            invalid_msg
+              (Printf.sprintf "unbound variable: %S" variable_name)
+              msg
+        | varname :: _ when String.equal varname variable_name ->
+            ( Variable index,
+              variable_size + 2
+              (* adding the length of '{' and '}' to [variable_size]
+                 for the offset *) )
+        | _ :: variable_names -> loop (index + 1) variable_names
+      in
+      loop 0 variable_names
+    in
+    let word = Buffer.create 8 in
+    let output_word acc =
+      if Buffer.length word = 0 then acc
+      else
+        let content = Buffer.contents word in
+        Buffer.reset word ;
+        Text content :: acc
+    in
+    let rec parse index acc =
+      match
+        match msg.[index] with
+        | '@' -> Some (parse_pp_indication index)
+        | '{' -> Some (parse_variable index)
+        | ' ' -> Some (Space, 1)
+        | c ->
+            Buffer.add_char word c ;
+            None
+      with
+      | None -> parse (index + 1) acc
+      | Some (const, offset) ->
+          let acc = const :: output_word acc in
+          parse (index + offset) acc
+      | exception Invalid_argument _ -> List.rev (output_word acc)
+    in
+    parse 0 []
 
   let pp_log_message ~all_fields ~block (msg : msg_atom list) fmt fields =
     (* Add a boolean reference to each field telling whether the field was used. *)
@@ -759,6 +850,16 @@ module Simple = struct
     (* First, print [msg], including interpolated variables. *)
     let pp_msg_atom = function
       | Text text -> Format.pp_print_string fmt text
+      | Open_box box -> (
+          match box with
+          | Box -> Format.pp_open_box fmt 0
+          | Horizontal -> Format.pp_open_hbox fmt ()
+          | Vertical indent -> Format.pp_open_vbox fmt indent
+          | Horizontal_or_Vertical indent -> Format.pp_open_hovbox fmt indent)
+      | Close_box -> Format.pp_close_box fmt ()
+      | Break_hint Space -> Format.pp_print_space fmt ()
+      | Break_hint Cut -> Format.pp_print_cut fmt ()
+      | Break_hint Flush -> Format.pp_print_flush fmt ()
       | Variable index -> (
           match List.nth_opt fields index with
           | None ->
