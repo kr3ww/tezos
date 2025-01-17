@@ -1410,7 +1410,7 @@ module Documentation = struct
     job
       ~__POS__
       ~name:"publish:documentation"
-      ~image:Images.CI.test
+      ~template:Gitlab_ci.Types.Jobs_container_scanning
       ~stage:Stages.doc
       ~dependencies
       ~before_script:
