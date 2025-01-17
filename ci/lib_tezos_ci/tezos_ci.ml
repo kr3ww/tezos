@@ -871,6 +871,7 @@ let resolve_dependencies job_name dependencies =
 
 type git_strategy = Fetch | Clone | No_strategy
 
+(** BB should be moved to "to_yaml?" *)
 let enc_git_strategy = function
   | Fetch -> "fetch"
   | Clone -> "clone"
