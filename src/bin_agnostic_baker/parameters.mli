@@ -10,6 +10,10 @@
     [Octez_node_config.Config_file.default_rpc_port]. *)
 val default_node_endpoint : string
 
+(** [get_client_dir base_dir] returns [base_dir] in case it is provided, otherwise 
+    it returns the default octez client directory. *)
+val get_client_dir : string option -> string
+
 val log_config : base_dir:string option -> Tezos_base.Internal_event_config.t
 
 (** Status of a protocol, based on Manifest/Product_octez/Protocol. A
