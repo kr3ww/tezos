@@ -1399,7 +1399,7 @@ module Documentation = struct
     job
       ~__POS__
       ~name:"documentation:build_all"
-      ~image:Images.CI.test
+      ~template:Gitlab_ci.Types.Jobs_container_scanning
       ~stage:Stages.doc
       ~dependencies
       ?rules
@@ -1423,7 +1423,7 @@ module Documentation = struct
     job
       ~__POS__
       ~name:"documentation:linkcheck"
-      ~image:Images.CI.test
+      ~template:Gitlab_ci.Types.Jobs_container_scanning
       ~stage:Stages.doc
       ~dependencies
         (* Warning: the [documentation:linkcheck] job must have at least the same

@@ -538,7 +538,6 @@ documentation:docgen:
     - docs/shell/p2p_api.rst
 
 documentation:build_all:
-  image: ${ci_image_name}/test:${ci_image_tag}
   stage: doc
   tags:
   - gcp
@@ -562,12 +561,10 @@ documentation:build_all:
     - vendors/**/*
     when: on_success
   needs:
-  - oc.docker:ci:amd64
   - documentation:odoc
   - documentation:manuals
   - documentation:docgen
   dependencies:
-  - oc.docker:ci:amd64
   - documentation:odoc
   - documentation:manuals
   - documentation:docgen

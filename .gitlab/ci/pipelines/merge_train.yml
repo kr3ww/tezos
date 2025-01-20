@@ -1,6 +1,9 @@
 # This file was automatically generated, do not edit.
 # Edit file ci/bin/main.ml instead.
 
+include:
+  template: Jobs/Container-Scanning.gitlab-ci.yml
+
 stages:
 - start
 - images
@@ -4901,7 +4904,6 @@ documentation:docgen:
     - docs/shell/p2p_api.rst
 
 documentation:build_all:
-  image: ${ci_image_name}/test:${ci_image_tag}
   stage: doc
   tags:
   - gcp
@@ -4927,12 +4929,10 @@ documentation:build_all:
     - vendors/**/*
     when: on_success
   needs:
-  - oc.docker:ci:amd64
   - documentation:odoc
   - documentation:manuals
   - documentation:docgen
   dependencies:
-  - oc.docker:ci:amd64
   - documentation:odoc
   - documentation:manuals
   - documentation:docgen
@@ -4949,7 +4949,6 @@ documentation:build_all:
     expose_as: Documentation - excluding old protocols
 
 documentation:linkcheck:
-  image: ${ci_image_name}/test:${ci_image_tag}
   stage: doc
   tags:
   - gcp
@@ -4976,12 +4975,10 @@ documentation:linkcheck:
     when: manual
     allow_failure: true
   needs:
-  - oc.docker:ci:amd64
   - documentation:manuals
   - documentation:docgen
   - documentation:build_all
   dependencies:
-  - oc.docker:ci:amd64
   - documentation:manuals
   - documentation:docgen
   - documentation:build_all
