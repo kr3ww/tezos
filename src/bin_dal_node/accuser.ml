@@ -30,7 +30,6 @@ let get_attestation_map (type block_info attestation_operation dal_attestation)
    ones are injectable by checking if each trap's delegate has both an
    attestation and DAL attestation in [attestation_map]. *)
 let filter_injectable_traps attestation_map traps =
-  List.filter_map
   List.filter_map_s
     (fun trap ->
       let Store.Traps.{delegate; slot_index; shard; shard_proof} = trap in
@@ -38,12 +37,11 @@ let filter_injectable_traps attestation_map traps =
         Signature.Public_key_hash.Map.find delegate attestation_map
       in
       match attestation_opt with
-      | None ->
-          (* It could happen if the delegate didn't attest at all. *)
-          None
+      | None -> Lwt.return_none
+      | Some (_attestation, None) ->
+          (* The delegate did not DAL attest at all. *)
           Lwt.return_none
-      | Some (attestation, dal_attestation) ->
-          Some
+      | Some (attestation, Some dal_attestation) ->
           Lwt.return_some
             ( delegate,
               slot_index,
