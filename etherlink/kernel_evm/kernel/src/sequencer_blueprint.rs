@@ -69,25 +69,87 @@ impl Encodable for BlueprintWithDelayedHashes {
             chain_blueprints,
             timestamp,
         } = self;
-        stream.begin_list(2);
-        stream.append_list(chain_blueprints);
-        append_timestamp(stream, *timestamp);
+        match chain_blueprints.len() {
+            1 => {
+                if let Some(ChainBlueprintWithDelayedHashes {
+                    delayed_hashes,
+                    parent_hash,
+                    transactions,
+                }) = chain_blueprints.first()
+                {
+                    stream.begin_list(4);
+                    stream.append(parent_hash);
+                    stream.append_list(delayed_hashes);
+                    stream.append_list::<Vec<u8>, _>(transactions);
+                    append_timestamp(stream, *timestamp);
+                }
+            }
+            _ => {
+                stream.begin_list(3);
+                stream.append(&1u8);
+                stream.append_list(&self.chain_blueprints);
+                append_timestamp(stream, *timestamp);
+            }
+        }
     }
 }
 
 impl Decodable for BlueprintWithDelayedHashes {
     fn decode(decoder: &rlp::Rlp) -> Result<Self, DecoderError> {
-        rlp_helpers::check_list(decoder, 2)?;
+        if !decoder.is_list() {
+            return Err(DecoderError::RlpExpectedToBeList);
+        }
 
-        let mut it = decoder.iter();
-        let chain_blueprints =
-            rlp_helpers::decode_list(&rlp_helpers::next(&mut it)?, "chain_blueprints")?;
-        let timestamp = decode_timestamp(&rlp_helpers::next(&mut it)?)?;
+        match decoder.item_count()? {
+            4 => {
+                // 4 fields instead of 3 means that we are decoding a legacy, monochain blueprint.
+                let mut it = decoder.iter();
+                let parent_hash = rlp_helpers::decode_field(
+                    &rlp_helpers::next(&mut it)?,
+                    "parent_hash",
+                )?;
+                let delayed_hashes = rlp_helpers::decode_list(
+                    &rlp_helpers::next(&mut it)?,
+                    "delayed_hashes",
+                )?;
+                let transactions = rlp_helpers::decode_list(
+                    &rlp_helpers::next(&mut it)?,
+                    "transactions",
+                )?;
+                let timestamp = decode_timestamp(&rlp_helpers::next(&mut it)?)?;
+                Ok(Self {
+                    chain_blueprints: vec![ChainBlueprintWithDelayedHashes {
+                        parent_hash,
+                        delayed_hashes,
+                        transactions,
+                    }],
+                    timestamp,
+                })
+            }
+            3 => {
+                let mut it = decoder.iter();
+                let version: u8 =
+                    rlp_helpers::decode_field(&rlp_helpers::next(&mut it)?, "version")?;
+                match version {
+                    1 => {}
+                    _ => {
+                        return Err(DecoderError::Custom("Invalid version field, the only known version for the format of multi-chain blueprints is version 1."));
+                    }
+                };
 
-        Ok(Self {
-            chain_blueprints,
-            timestamp,
-        })
+                let chain_blueprints = rlp_helpers::decode_list(
+                    &rlp_helpers::next(&mut it)?,
+                    "chain_blueprints",
+                )?;
+                let timestamp = decode_timestamp(&rlp_helpers::next(&mut it)?)?;
+
+                Ok(Self {
+                    chain_blueprints,
+                    timestamp,
+                })
+            }
+            _ => Err(DecoderError::RlpIncorrectListLen),
+        }
     }
 }
 
