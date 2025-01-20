@@ -2,7 +2,8 @@
 # Edit file ci/bin/main.ml instead.
 
 include:
-  template: Jobs/Container-Scanning.gitlab-ci.yml
+- template: Jobs/Container-Scanning.gitlab-ci.yml
+- template: Jobs/Dependency-Scanning.gitlab-ci.yml
 
 stages:
 - start
@@ -315,7 +316,6 @@ check_rust_fmt:
   - scripts/check-format-rust.sh
 
 documentation:rst-check:
-  image: ${ci_image_name}/test:${ci_image_tag}
   stage: sanity
   tags:
   - gcp
@@ -325,8 +325,7 @@ documentation:rst-check:
     - .gitlab/**/*
     - docs/**/*.rst
     when: on_success
-  dependencies:
-  - oc.docker:ci:amd64
+  dependencies: []
   timeout: 60 minutes
   before_script:
   - . $HOME/.venv/bin/activate
@@ -334,7 +333,6 @@ documentation:rst-check:
   - make --silent -C docs sphinx-check
 
 nix:
-  image: nixos/nix:2.22.1
   stage: sanity
   tags:
   - gcp
@@ -364,15 +362,12 @@ nix:
     when: on_failure
 
 commit_titles:
-  image: ${ci_image_name}/prebuild:${ci_image_tag}
   stage: sanity
   tags:
   - gcp
   needs:
-  - oc.docker:ci:amd64
   - trigger
-  dependencies:
-  - oc.docker:ci:amd64
+  dependencies: []
   allow_failure:
     exit_codes: 65
   timeout: 60 minutes
@@ -795,7 +790,6 @@ oc.build_x86_64-exp-dev-extra:
     when: on_success
 
 wasm-runtime-check:
-  image: ${ci_image_name}/build:${ci_image_tag}
   stage: build
   tags:
   - gcp
@@ -806,7 +800,6 @@ wasm-runtime-check:
     - src/lib_wasm_runtime/**/*.rs
     when: on_success
   needs:
-  - job: oc.docker:ci:amd64
   - job: trigger
   - job: sanity_ci
     optional: true
@@ -828,8 +821,7 @@ wasm-runtime-check:
     optional: true
   - job: commit_titles
     optional: true
-  dependencies:
-  - oc.docker:ci:amd64
+  dependencies: []
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -855,7 +847,6 @@ wasm-runtime-check:
     SCCACHE_CACHE_SIZE: 5G
 
 ocaml-check:
-  image: ${ci_image_name}/build:${ci_image_tag}
   stage: build
   tags:
   - gcp
@@ -870,7 +861,6 @@ ocaml-check:
     - tezt/**/*
     when: on_success
   needs:
-  - job: oc.docker:ci:amd64
   - job: trigger
   - job: sanity_ci
     optional: true
@@ -892,8 +882,7 @@ ocaml-check:
     optional: true
   - job: commit_titles
     optional: true
-  dependencies:
-  - oc.docker:ci:amd64
+  dependencies: []
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -1128,15 +1117,13 @@ oc.tezt:fetch-records:
     when: always
 
 build_octez_source:
-  image: ${ci_image_name}/build:${ci_image_tag}
   stage: build
   tags:
   - gcp
   rules:
   - when: manual
     allow_failure: true
-  dependencies:
-  - oc.docker:ci:amd64
+  dependencies: []
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -1342,7 +1329,6 @@ opam:prepare:
     - _opam-repo-for-release/
 
 opam:all_6:
-  image: ${ci_image_name}/prebuild:${ci_image_tag}
   stage: packaging
   tags:
   - gcp
@@ -1367,10 +1353,8 @@ opam:all_6:
     when: delayed
     start_in: 6 minutes
   needs:
-  - oc.docker:ci:amd64
   - opam:prepare
   dependencies:
-  - oc.docker:ci:amd64
   - opam:prepare
   timeout: 60 minutes
   cache:
@@ -1425,7 +1409,6 @@ opam:all_6:
       - dal_node_migrations
 
 opam:exec_6:
-  image: ${ci_image_name}/prebuild:${ci_image_tag}
   stage: packaging
   tags:
   - gcp
@@ -1448,10 +1431,8 @@ opam:exec_6:
     when: delayed
     start_in: 6 minutes
   needs:
-  - oc.docker:ci:amd64
   - opam:prepare
   dependencies:
-  - oc.docker:ci:amd64
   - opam:prepare
   timeout: 60 minutes
   cache:
@@ -1495,7 +1476,6 @@ opam:exec_6:
       - octez-protocol-compiler
 
 opam:all_2:
-  image: ${ci_image_name}/prebuild:${ci_image_tag}
   stage: packaging
   tags:
   - gcp
@@ -1520,10 +1500,8 @@ opam:all_2:
     when: delayed
     start_in: 2 minutes
   needs:
-  - oc.docker:ci:amd64
   - opam:prepare
   dependencies:
-  - oc.docker:ci:amd64
   - opam:prepare
   timeout: 60 minutes
   cache:
@@ -1580,7 +1558,6 @@ opam:all_2:
       - octez-injector
 
 opam:all_1:
-  image: ${ci_image_name}/prebuild:${ci_image_tag}
   stage: packaging
   tags:
   - gcp
@@ -1605,10 +1582,8 @@ opam:all_1:
     when: delayed
     start_in: 1 minute
   needs:
-  - oc.docker:ci:amd64
   - opam:prepare
   dependencies:
-  - oc.docker:ci:amd64
   - opam:prepare
   timeout: 60 minutes
   cache:
@@ -1655,7 +1630,6 @@ opam:all_1:
       - octez-smart-rollup-node-Proxford
 
 opam:all_3:
-  image: ${ci_image_name}/prebuild:${ci_image_tag}
   stage: packaging
   tags:
   - gcp
@@ -1680,10 +1654,8 @@ opam:all_3:
     when: delayed
     start_in: 3 minutes
   needs:
-  - oc.docker:ci:amd64
   - opam:prepare
   dependencies:
-  - oc.docker:ci:amd64
   - opam:prepare
   timeout: 60 minutes
   cache:
@@ -1740,7 +1712,6 @@ opam:all_3:
       - octez-protocol-004-Pt24m4xi-libs
 
 opam:exec_4:
-  image: ${ci_image_name}/prebuild:${ci_image_tag}
   stage: packaging
   tags:
   - gcp
@@ -1763,10 +1734,8 @@ opam:exec_4:
     when: delayed
     start_in: 4 minutes
   needs:
-  - oc.docker:ci:amd64
   - opam:prepare
   dependencies:
-  - oc.docker:ci:amd64
   - opam:prepare
   timeout: 60 minutes
   cache:
@@ -1809,7 +1778,6 @@ opam:exec_4:
       - octez-signer
 
 opam:all_4:
-  image: ${ci_image_name}/prebuild:${ci_image_tag}
   stage: packaging
   tags:
   - gcp
@@ -1834,10 +1802,8 @@ opam:all_4:
     when: delayed
     start_in: 4 minutes
   needs:
-  - oc.docker:ci:amd64
   - opam:prepare
   dependencies:
-  - oc.docker:ci:amd64
   - opam:prepare
   timeout: 60 minutes
   cache:
@@ -1893,7 +1859,6 @@ opam:all_4:
       - octez-crawler
 
 opam:exec_1:
-  image: ${ci_image_name}/prebuild:${ci_image_tag}
   stage: packaging
   tags:
   - gcp
@@ -1916,10 +1881,8 @@ opam:exec_1:
     when: delayed
     start_in: 1 minute
   needs:
-  - oc.docker:ci:amd64
   - opam:prepare
   dependencies:
-  - oc.docker:ci:amd64
   - opam:prepare
   timeout: 60 minutes
   cache:
@@ -1971,7 +1934,6 @@ opam:exec_1:
       - octez-accuser-PsParisC
 
 opam:all_5:
-  image: ${ci_image_name}/prebuild:${ci_image_tag}
   stage: packaging
   tags:
   - gcp
@@ -1996,10 +1958,8 @@ opam:all_5:
     when: delayed
     start_in: 5 minutes
   needs:
-  - oc.docker:ci:amd64
   - opam:prepare
   dependencies:
-  - oc.docker:ci:amd64
   - opam:prepare
   timeout: 60 minutes
   cache:
@@ -2056,7 +2016,6 @@ opam:all_5:
       - tezos-protocol-009-PsFLoren
 
 opam:all_7:
-  image: ${ci_image_name}/prebuild:${ci_image_tag}
   stage: packaging
   tags:
   - gcp
@@ -2081,10 +2040,8 @@ opam:all_7:
     when: delayed
     start_in: 7 minutes
   needs:
-  - oc.docker:ci:amd64
   - opam:prepare
   dependencies:
-  - oc.docker:ci:amd64
   - opam:prepare
   timeout: 60 minutes
   cache:

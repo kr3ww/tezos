@@ -144,7 +144,7 @@ module Opam = struct
         ("opam:"
         ^ (match group with All -> "all" | Executable -> "exec")
         ^ "_" ^ string_of_int batch_index)
-      ~image:Images.CI.prebuild
+      ~template:Jobs_container_scanning
       ~stage:Stages.packaging
         (* FIXME: https://gitlab.com/nomadic-labs/tezos/-/issues/663
            FIXME: https://gitlab.com/nomadic-labs/tezos/-/issues/664
@@ -389,7 +389,7 @@ let jobs pipeline_type =
       job
         ~__POS__
         ~name:"nix"
-        ~image:Images.nix
+        ~template:Jobs_dependency_scanning
         ~stage
         ~dependencies
         ~artifacts:(artifacts ~when_:On_failure ["flake.lock"])
@@ -521,7 +521,7 @@ let jobs pipeline_type =
       job
         ~__POS__
         ~name:"documentation:rst-check"
-        ~image:Images.CI.test
+        ~template:Jobs_container_scanning
         ~stage
         ~rules:(make_rules ~changes:changeset_octez_docs_rst ())
         ~before_script:(before_script ~init_python_venv:true [])
@@ -534,7 +534,7 @@ let jobs pipeline_type =
       job
         ~__POS__
         ~name:"commit_titles"
-        ~image:Images.CI.prebuild
+        ~template:Jobs_container_scanning
         ~stage
         ~dependencies
         (* ./scripts/ci/check_commit_messages.sh exits with code 65 when a git history contains
@@ -672,7 +672,7 @@ let jobs pipeline_type =
       job
         ~__POS__
         ~name:"wasm-runtime-check"
-        ~image:Images.CI.build
+        ~template:Jobs_dependency_scanning
         ~stage
         ~dependencies:dependencies_needs_start
         ~rules:(make_rules ~changes:changeset_wasm_runtime_check_files ())
@@ -689,7 +689,7 @@ let jobs pipeline_type =
       job
         ~__POS__
         ~name:"ocaml-check"
-        ~image:Images.CI.build
+        ~template:Jobs_dependency_scanning
         ~stage
         ~dependencies:dependencies_needs_start
         ~rules:(make_rules ~changes:changeset_ocaml_check_files ())
@@ -713,7 +713,7 @@ let jobs pipeline_type =
       job
         ~__POS__
         ~stage
-        ~image:Images.CI.build
+        ~template:Jobs_dependency_scanning
         ~rules:(make_rules ~manual:Yes ())
         ~before_script:
           (before_script
