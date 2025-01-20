@@ -913,6 +913,17 @@ let rev_filter_map_es f l =
 
 let filter_map_es f l = rev_filter_map_es f l |> Lwt_result.map rev
 
+let rev_filter_map_i_es f l =
+  fold_left_i_es
+    (fun i acc x ->
+      let open Lwt_result_syntax in
+      let* o = f i x in
+      match o with None -> return acc | Some y -> return (y :: acc))
+    []
+    l
+
+let filter_map_i_es f l = rev_filter_map_i_es f l |> Lwt_result.map rev
+
 let filter_map_ep f l = rev_map_ep f l |> Lwt_result.map rev_filter_some
 
 let filter_map_p f l = rev_map_p f l |> Lwt.map rev_filter_some

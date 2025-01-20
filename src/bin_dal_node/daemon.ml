@@ -473,7 +473,7 @@ module Handler = struct
       let* committee =
         Node_context.fetch_committee node_ctxt ~level:attestation_level
       in
-      let attestations = get_attestations () in
+      let* attestations = get_attestations () in
       let attestable_slots =
         get_attestable_slots
           attestations

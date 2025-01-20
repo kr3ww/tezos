@@ -103,6 +103,8 @@ module type T = sig
     * attestation_operation
     * dal_attestation option)
     list
+    tzresult
+    Lwt.t
 
   (** [get_committee ctxt ~level] retrieves the DAL committee at [level] from L1 as a
       map that associates to the public key hash [pkh] of the member of

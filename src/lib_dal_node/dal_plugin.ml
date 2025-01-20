@@ -156,6 +156,8 @@ module type T = sig
     * attestation_operation
     * dal_attestation option)
     list
+    tzresult
+    Lwt.t
 
   val get_committee :
     Tezos_rpc.Context.generic ->

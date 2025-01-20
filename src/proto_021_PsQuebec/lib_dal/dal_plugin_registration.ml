@@ -141,6 +141,8 @@ module Plugin = struct
 
   let get_attestations block_info =
     let open Protocol.Alpha_context in
+    Lwt_result_syntax.return
+    @@
     let open Protocol_client_context.Alpha_block_services in
     match block_info.operations with
     | [consensus_ops; _anonymous; _votes; _managers] ->

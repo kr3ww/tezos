@@ -181,18 +181,6 @@ module Plugin = struct
       ('accu, tztrace) result Lwt.t;
   }
 
-  let rec lwt_result_fold :
-      ('a -> 'b -> ('a, 'e) Lwt_result.t) ->
-      'a ->
-      'b trace ->
-      ('a, 'e) Lwt_result.t =
-    let open Lwt_result_syntax in
-    fun f acc -> function
-      | [] -> return acc
-      | hd :: tl ->
-          let* x = f acc hd in
-          lwt_result_fold f x tl
-
   let process_retrieved_without_metadata_manager_operations accu operations
       (f : _ light_operation_processor) =
     let open Lwt_result_syntax in
@@ -214,10 +202,10 @@ module Plugin = struct
       return (accu, i + 1)
     in
     let process_operations (accu, j) op =
-      let* accu, _ = lwt_result_fold (process_contents j) accu op in
+      let* accu, _ = List.fold_left_es (process_contents j) accu op in
       return ((accu, 0), j + 1)
     in
-    lwt_result_fold process_operations ((accu, 0), 0) operations
+    List.fold_left_es process_operations ((accu, 0), 0) operations
 
   let get_published_slot_headers (block : block_info) =
     let open Lwt_result_syntax in
@@ -311,10 +299,11 @@ module Plugin = struct
   let get_attestations block_info =
     let open Protocol.Alpha_context in
     let open Protocol_client_context.Alpha_block_services in
+    let open Lwt_result_syntax in
     match block_info.operations with
     | [consensus_ops; _anonymous; _votes; _managers] ->
-        List.filter_map
-          (fun operation ->
+        List.filter_map_i_es
+          (fun i operation ->
             let (Operation_data operation_data) = operation.protocol_data in
             match operation_data.contents with
             | Single (Attestation attestation) -> (
@@ -331,7 +320,16 @@ module Plugin = struct
                     (fun x -> (x.attestation :> dal_attestation))
                     attestation.dal_content
                 in
-                match operation.receipt with
+                let* {receipt; _} =
+                  Operations.operation
+                    block_info.rpc_ctxt
+                    ~metadata:`Always
+                    ?chain:block_info.chain
+                    ?block:block_info.block
+                    0
+                    i
+                in
+                match receipt with
                 | Receipt (Operation_metadata operation_metadata) -> (
                     match operation_metadata.contents with
                     | Single_result (Attestation_result result) ->
@@ -343,12 +341,13 @@ module Plugin = struct
                     | _ ->
                         Some (tb_slot, None, packed_operation, dal_attestation))
                 | Empty | Too_large | Receipt No_operation_metadata ->
-                    Some (tb_slot, None, packed_operation, dal_attestation))
-            | _ -> None)
+                    return
+                    @@ Some (tb_slot, None, packed_operation, dal_attestation))
+            | _ -> return None)
           consensus_ops
     | _ ->
         (* that should be unreachable, as there are 4 operation passes *)
-        []
+        return []
 
   let get_committee ctxt ~level =
     let open Lwt_result_syntax in
