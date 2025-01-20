@@ -304,10 +304,13 @@ type workflow = {
 type template =
   | Jobs_container_scanning
       (** See {{:https://docs.gitlab.com/ee/user/application_security/container_scanning/index.html}Container Scanning} *)
+  | Jobs_dependency_scanning
+      (** See {{:https://docs.gitlab.com/ee/user/application_security/dependency_scanning/index.html}{Dependency Scanning} *)
 
 let path_of_template template =
   match template with
   | Jobs_container_scanning -> "Jobs/Container-Scanning.gitlab-ci.yml"
+  | Jobs_dependency_scanning -> "Jobs/Dependency-Scanning.gitlab-ci.yml"
 
 (* We only use the Container Scanning tool at the moment but more
    scanners should be added in the future. *)
