@@ -19,7 +19,9 @@ It requires protocol environment V14, compared to V13 for Quebec.
 Smart Rollups
 -------------
 
-
+- Increase the WASM PVM’s outbox validity window to accomodate for the reduced
+  block time. The window is set to 4 weeks for a block time of 5s, anticipating
+  future improvements. (MR :gl:`!16295`)
 
 Data Availability Layer
 -----------------------

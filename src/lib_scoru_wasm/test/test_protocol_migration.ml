@@ -57,6 +57,17 @@ let test_protocol_migration_message ~from_version ~to_version
   let* tree = eval_until_input_requested tree in
   let* version = Wasm.get_wasm_version tree in
   assert (version = to_version) ;
+  let* () =
+    match to_version with
+    | V0 | V1 | V2 | V3 | V4 | V5 -> return_unit
+    | V6 ->
+        let+ pvm_state =
+          Wasm_utils.Tree_encoding_runner.decode
+            Tezos_scoru_wasm.Wasm_pvm.pvm_state_encoding
+            tree
+        in
+        assert (pvm_state.buffers.output.validity_period = 483_840l)
+  in
   Lwt_result_syntax.return_unit
 
 let proto_name : Tezos_scoru_wasm.Pvm_input_kind.protocol -> string = function
@@ -86,7 +97,7 @@ let tests =
            ~to_version
            ~after_protocol_activation:protocol))
     [
-      (V4, V5, Proto_alpha);
+      (V5, V6, Proto_alpha);
       (V4, V5, Quebec);
       (V2, V4, ParisB);
       (V2, V4, ParisC);

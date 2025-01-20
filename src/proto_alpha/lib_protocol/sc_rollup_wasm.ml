@@ -103,11 +103,13 @@ let () =
     (fun () -> WASM_invalid_dissection_distribution)
 
 module V2_0_0 = struct
-  let current_version = Wasm_2_0_0.v5
+  let current_version = Wasm_2_0_0.v6
 
   let ticks_per_snapshot = Z.of_int64 50_000_000_000_000L
 
-  let outbox_validity_period = 241_920l
+  let outbox_validity_period =
+    (* This is 4 weeks of 5s block time *)
+    483_840l
 
   let outbox_message_limit = Z.of_int 100
 
