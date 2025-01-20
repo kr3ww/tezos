@@ -112,6 +112,12 @@ let templates_to_config (templates : Gitlab_ci.Types.template list) =
              templates);
       ]
 
+(* BB maybe it would make sense to
+   - encode part of metadata as well for comments (description, template)
+   - stage appears twice:
+     - in tezos_job as Stage.t
+     - in Types.generic_job as string option: why?
+*)
 type tezos_job = {
   job : Gitlab_ci.Types.generic_job;
   source_position : string * int * int * int;
@@ -140,6 +146,7 @@ let tezos_job_to_config_elements (j : tezos_job) =
       let file, line, _, _ = j.source_position in
       let source_info = sf "(generated from %s:%d)" file line in
       [Gitlab_ci.Types.Comment source_info]
+      (* BB to_yaml: Comment is not printed in generated file. I guess it's for debugging purpose?*)
     else []
   in
   source_comment @ [Gitlab_ci.Types.Generic_job j.job]
