@@ -78,11 +78,31 @@ type kernel_blueprint = {
 
 let kernel_blueprint_to_rlp {chain_blueprints; timestamp} =
   let open Rlp in
-  let chain_blueprints =
-    List (List.map make_chain_blueprint chain_blueprints)
-  in
   let timestamp = Value (Ethereum_types.timestamp_to_bytes timestamp) in
-  List [chain_blueprints; timestamp]
+  match chain_blueprints with
+  | [{parent_hash; delayed_transactions; transactions}] ->
+      (* When there is a single chain, we use the legacy (monochain)
+         format of blueprints. *)
+      let delayed_transactions =
+        List
+          (List.map
+             (fun hash -> Value (hash_to_bytes hash |> Bytes.of_string))
+             delayed_transactions)
+      in
+      let messages =
+        let m = List.map encode_transaction transactions in
+        List m
+      in
+      let parent_hash =
+        Value (block_hash_to_bytes parent_hash |> Bytes.of_string)
+      in
+      List [parent_hash; delayed_transactions; messages; timestamp]
+  | _ ->
+      let chain_blueprints =
+        List (List.map make_chain_blueprint chain_blueprints)
+      in
+      let version = Value ("\001" |> Bytes.of_string) in
+      List [version; chain_blueprints; timestamp]
 
 let chain_blueprint_parent_hash_of_rlp = function
   | Rlp.(List [Value parent_hash; _delayed_transactions; _messages]) ->
