@@ -145,9 +145,10 @@ module State_transitions = struct
     declare_3
       ~section
       ~name:"new_valid_proposal"
+      ~alternative_color:Internal_event.Magenta
       ~level:Notice
-      ~msg:"received new proposal {block} at level {level}, round {round}"
-      ~pp1:Block_hash.pp
+      ~msg:"\027[1mNew proposal\027[0m {block} (lvl {level}, round {round})"
+      ~pp1:Block_hash.pp_short
       ("block", Block_hash.encoding)
       ~pp2:pp_int32
       ("level", Data_encoding.int32)
@@ -158,9 +159,10 @@ module State_transitions = struct
     declare_3
       ~section
       ~name:"new_head"
+      ~alternative_color:Internal_event.Green
       ~level:Notice
-      ~msg:"received new head {block} at level {level}, round {round}"
-      ~pp1:Block_hash.pp
+      ~msg:"\027[1mNew head\027[0m {block} (lvl {level}, round {round})"
+      ~pp1:Block_hash.pp_short
       ("block", Block_hash.encoding)
       ~pp2:pp_int32
       ("level", Data_encoding.int32)

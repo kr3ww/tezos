@@ -54,17 +54,14 @@ module Events = struct
       ("stacktrace", Data_encoding.string)
 
   let pqc_reached =
-    declare_2
+    declare_1
       ~section
+      ~alternative_color:Internal_event.Cyan
       ~name:"pqc_reached"
-      ~level:Info
-      ~msg:
-        "prequorum reached (voting power: {voting_power}, {preattestations} \
-         preattestations)"
-      ~pp1:pp_int
-      ("voting_power", Data_encoding.int31)
-      ~pp2:pp_int
-      ("preattestations", Data_encoding.int31)
+      ~level:Notice
+      ~msg:"\027[1mPREQUORUM REACHED\027[0m (in {seconds}s)"
+      ~pp1:(fun fmt i -> Format.fprintf fmt "%f" i)
+      ("seconds", Data_encoding.float)
 
   let preattestations_received =
     declare_4
@@ -84,30 +81,23 @@ module Events = struct
       ("preattestations", Data_encoding.int31)
 
   let pqc_progression =
-    declare_2
+    declare_1
       ~section
       ~name:"pqc_progression"
-      ~level:Info
-      ~msg:
-        "preattesting voting power at {quorum_progression}% of the stake with \
-         {preattestations} preattestations"
+      ~level:Notice
+      ~msg:"Prequorum at {quorum_progression}% of the stake"
       ~pp1:pp_int
       ("quorum_progression", Data_encoding.int31)
-      ~pp2:pp_int
-      ("preattestations", Data_encoding.int31)
 
   let qc_reached =
-    declare_2
+    declare_1
       ~section
+      ~alternative_color:Internal_event.Blue
       ~name:"qc_reached"
-      ~level:Info
-      ~msg:
-        "quorum reached (voting power: {voting_power}, {attestations} \
-         attestations)"
-      ~pp1:pp_int
-      ("voting_power", Data_encoding.int31)
-      ~pp2:pp_int
-      ("attestations", Data_encoding.int31)
+      ~level:Notice
+      ~msg:"\027[1mQUORUM REACHED\027[0m (in {seconds}s)"
+      ~pp1:(fun fmt i -> Format.fprintf fmt "%f" i)
+      ("seconds", Data_encoding.float)
 
   let attestations_received =
     declare_4
@@ -127,17 +117,13 @@ module Events = struct
       ("attestations", Data_encoding.int31)
 
   let qc_progression =
-    declare_2
+    declare_1
       ~section
       ~name:"qc_progression"
-      ~level:Info
-      ~msg:
-        "attesting voting power at {quorum_progression}% of the stake with \
-         {attestations} attestations"
+      ~level:Notice
+      ~msg:"Quorum at {quorum_progression}% of the stake"
       ~pp1:pp_int
       ("quorum_progression", Data_encoding.int31)
-      ~pp2:pp_int
-      ("attestations", Data_encoding.int31)
 
   let starting_new_monitoring =
     declare_0
@@ -178,20 +164,22 @@ type candidate = {
   level_watched : Int32.t;
   round_watched : Round.t;
   payload_hash_watched : Block_payload_hash.t;
+  timestamp : Time.Protocol.t;
 }
 
 let candidate_encoding =
   let open Data_encoding in
   conv
-    (fun {hash; level_watched; round_watched; payload_hash_watched} ->
-      (hash, level_watched, round_watched, payload_hash_watched))
-    (fun (hash, level_watched, round_watched, payload_hash_watched) ->
-      {hash; level_watched; round_watched; payload_hash_watched})
-    (obj4
+    (fun {hash; level_watched; round_watched; payload_hash_watched; timestamp} ->
+      (hash, level_watched, round_watched, payload_hash_watched, timestamp))
+    (fun (hash, level_watched, round_watched, payload_hash_watched, timestamp) ->
+      {hash; level_watched; round_watched; payload_hash_watched; timestamp})
+    (obj5
        (req "hash" Block_hash.encoding)
        (req "level_watched" int32)
        (req "round_watched" Round.encoding)
-       (req "payload_hash_watched" Block_payload_hash.encoding))
+       (req "payload_hash_watched" Block_payload_hash.encoding)
+       (req "timestamp" Time.Protocol.encoding))
 
 type event =
   | Prequorum_reached of candidate * Kind.preattestation operation list
@@ -269,7 +257,7 @@ type qc_watched = {
 (* [quorum_progression_increment] is a constant used to output an event only if
    the quorum progression has progressed of at least
    [quorum_progression_increment] since the last output *)
-let quorum_progression_increment = 10
+let quorum_progression_increment = 0
 
 type watch_kind = Pqc_watch of pqc_watched | Qc_watch of qc_watched
 
@@ -341,7 +329,13 @@ let make_initial_state ?(monitor_node_operations = true) ~constants () =
   }
 
 let is_valid_consensus_content (candidate : candidate) consensus_content =
-  let {hash = _; level_watched; round_watched; payload_hash_watched} =
+  let {
+    hash = _;
+    level_watched;
+    round_watched;
+    payload_hash_watched;
+    timestamp = _;
+  } =
     candidate
   in
   Int32.equal (Raw_level.to_int32 consensus_content.level) level_watched
@@ -430,13 +424,22 @@ let update_monitoring ?(should_lock = true) state ops =
       proposal_watched.preattestations_count <-
         proposal_watched.preattestations_count + preattestations_count ;
       if proposal_watched.current_voting_power >= consensus_threshold then (
-        let* () =
-          Events.(
-            emit
-              pqc_reached
-              ( proposal_watched.current_voting_power,
-                proposal_watched.preattestations_count ))
+        let now_ =
+          Option.value ~default:Ptime.max
+          @@ Ptime.of_float_s @@ Unix.gettimeofday ()
         in
+        let old =
+          Option.value ~default:Ptime.Span.zero
+          @@ Ptime.Span.of_float_s @@ Ptime.to_float_s
+          @@ Time.System.of_protocol_exn
+               proposal_watched.candidate_watched.timestamp
+        in
+        let timing =
+          Ptime.to_float_s
+          @@ Option.value ~default:Ptime.min
+          @@ Ptime.sub_span now_ old
+        in
+        let* () = Events.(emit pqc_reached timing) in
         state.qc_event_stream.push
           (Some
              (Prequorum_reached
@@ -459,10 +462,7 @@ let update_monitoring ?(should_lock = true) state ops =
               + quorum_progression_increment
           then (
             proposal_watched.previous_prequorum_progression <- current_ratio ;
-            Events.(
-              emit
-                pqc_progression
-                (current_ratio, proposal_watched.preattestations_count)))
+            Events.(emit pqc_progression current_ratio))
           else return_unit
         in
         Events.(
@@ -521,13 +521,22 @@ let update_monitoring ?(should_lock = true) state ops =
       proposal_watched.attestations_count <-
         proposal_watched.attestations_count + attestations_count ;
       if proposal_watched.current_voting_power >= consensus_threshold then (
-        let* () =
-          Events.(
-            emit
-              qc_reached
-              ( proposal_watched.current_voting_power,
-                proposal_watched.attestations_count ))
+        let now_ =
+          Option.value ~default:Ptime.max
+          @@ Ptime.of_float_s @@ Unix.gettimeofday ()
         in
+        let old =
+          Option.value ~default:Ptime.Span.zero
+          @@ Ptime.Span.of_float_s @@ Ptime.to_float_s
+          @@ Time.System.of_protocol_exn
+               proposal_watched.candidate_watched.timestamp
+        in
+        let timing =
+          Ptime.to_float_s
+          @@ Option.value ~default:Ptime.min
+          @@ Ptime.sub_span now_ old
+        in
+        let* () = Events.(emit qc_reached timing) in
         state.qc_event_stream.push
           (Some
              (Quorum_reached
@@ -550,10 +559,7 @@ let update_monitoring ?(should_lock = true) state ops =
               + quorum_progression_increment
           then (
             proposal_watched.previous_quorum_progression <- current_ratio ;
-            Events.(
-              emit
-                qc_progression
-                (current_ratio, proposal_watched.attestations_count)))
+            Events.(emit qc_progression current_ratio))
           else return_unit
         in
         Events.(
