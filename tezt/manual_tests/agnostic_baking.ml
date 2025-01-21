@@ -62,11 +62,17 @@ let wait_for_active_protocol_waiting agnostic_baker =
     "waiting_for_active_protocol.v0"
     (fun _json -> Some ())
 
+let wait_for_auto_patch agnostic_baker =
+  Agnostic_baker.wait_for
+    agnostic_baker
+    "auto_patch_cli_activated.v0"
+    (fun _json -> Some ())
+
 (* Performs a protocol migration thanks to a UAU and the agnostic
    baker. *)
 let perform_protocol_migration ?node_name ?client_name ?parameter_file
     ?(use_remote_signer = false) ~blocks_per_cycle ~migration_level
-    ~migrate_from ~migrate_to ~baked_blocks_after_migration () =
+    ~migrate_from ~migrate_to ~baked_blocks_after_migration ~auto_patch_cli () =
   assert (migration_level >= blocks_per_cycle) ;
   Log.info "Node starting" ;
   let* client, node =
@@ -94,7 +100,7 @@ let perform_protocol_migration ?node_name ?client_name ?parameter_file
     else Lwt.return_unit
   in
   Log.info "Node %s initialized" (Node.name node) ;
-  let baker = Agnostic_baker.create node client in
+  let baker = Agnostic_baker.create node client ~auto_patch_cli in
   let wait_for_active_protocol_waiting =
     wait_for_active_protocol_waiting baker
   in
@@ -138,7 +144,8 @@ let perform_protocol_migration ?node_name ?client_name ?parameter_file
   let* () = Agnostic_baker.terminate baker in
   Lwt.return_unit
 
-let migrate ~migrate_from ~migrate_to ?(use_remote_signer = false) () =
+let migrate ~migrate_from ~migrate_to ?(use_remote_signer = false)
+    ~auto_patch_cli () =
   let parameters = JSON.parse_file (Protocol.parameter_file migrate_to) in
   let blocks_per_cycle = JSON.(get "blocks_per_cycle" parameters |> as_int) in
   let consensus_rights_delay =
@@ -169,6 +176,7 @@ let migrate ~migrate_from ~migrate_to ?(use_remote_signer = false) () =
       ~migrate_to
       ~baked_blocks_after_migration:
         (2 * consensus_rights_delay * blocks_per_cycle)
+      ~auto_patch_cli
       ()
   in
   unit
@@ -188,5 +196,15 @@ let start_stop =
 
 let register ~migrate_from ~migrate_to =
   start_stop ;
-  migrate ~migrate_from ~migrate_to ~use_remote_signer:false () ;
-  migrate ~migrate_from ~migrate_to ~use_remote_signer:true ()
+  migrate
+    ~migrate_from
+    ~migrate_to
+    ~use_remote_signer:false
+    ~auto_patch_cli:true
+    () ;
+  migrate
+    ~migrate_from
+    ~migrate_to
+    ~use_remote_signer:true
+    ~auto_patch_cli:true
+    ()
