@@ -486,6 +486,8 @@ type cache = {
 
 val create_cache : unit -> cache
 
+module CK2DK_map = Signature.Public_key_hash.Map
+
 (** A global state contains all information related to the chain and baker
     configuration. *)
 type global_state = {
@@ -500,6 +502,7 @@ type global_state = {
   delegates : Consensus_key.t list;
   cache : cache;
   dal_node_rpc_ctxt : Tezos_rpc.Context.generic option;
+  ck2dk_map : Delegate_id.t CK2DK_map.t;
 }
 
 val pp_global_state : Format.formatter -> global_state -> unit

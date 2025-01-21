@@ -607,6 +607,9 @@ type forge_worker_hooks = {
   cancel_all_pending_tasks : unit -> unit;
 }
 
+(* map from consensus key ids to delegate key ids *)
+module CK2DK_map = Signature.Public_key_hash.Map
+
 type global_state = {
   (* client context *)
   cctxt : Protocol_client_context.full;
@@ -628,6 +631,7 @@ type global_state = {
   delegates : Consensus_key.t list;
   cache : cache;
   dal_node_rpc_ctxt : Tezos_rpc.Context.generic option;
+  ck2dk_map : Delegate_id.t CK2DK_map.t;
 }
 
 type state = {

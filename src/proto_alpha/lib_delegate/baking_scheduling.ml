@@ -650,6 +650,7 @@ let create_initial_state cctxt ?dal_node_rpc_ctxt ?(synchronize = true) ~chain
       delegates;
       cache;
       dal_node_rpc_ctxt;
+      ck2dk_map = CK2DK_map.empty;
     }
   in
   (* Trick to provide the global state to the forge worker without
