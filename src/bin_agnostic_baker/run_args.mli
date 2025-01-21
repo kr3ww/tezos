@@ -11,6 +11,7 @@ type args = {
   base_dir : string option;
   binaries_directory : string option;
   baker_args : string list;
+  auto_patch_cli : bool;
 }
 
 (** [parse_args args] is a raw utility that aims to parse the give

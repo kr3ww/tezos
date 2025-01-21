@@ -46,10 +46,18 @@ module Baker = struct
       baker_args
       broken_rules
 
-  let spawn_baker protocol_hash ~binaries_directory ~baker_args =
+  let spawn_baker protocol_hash ~binaries_directory ~baker_args ~auto_patch_cli
+      =
     let open Lwt_result_syntax in
-    let rules = Parameters.protocol_baker_args_rules protocol_hash in
-    let*! baker_args = check_rules ~baker_args ~rules in
+    let*! baker_args =
+      if auto_patch_cli then
+        let*! () =
+          Agnostic_baker_events.(emit auto_patch_cli_activated) protocol_hash
+        in
+        let rules = Parameters.protocol_baker_args_rules protocol_hash in
+        check_rules ~baker_args ~rules
+      else Lwt.return baker_args
+    in
     let args_as_string =
       Format.asprintf
         "%a"
@@ -83,6 +91,7 @@ type state = {
   binaries_directory : string option;
   node_endpoint : string;
   baker_args : string list;
+  auto_patch_cli : bool;
   mutable current_baker : Baker.t option;
 }
 
@@ -133,6 +142,7 @@ let hot_swap_baker ~state ~next_protocol_hash =
       next_protocol_hash
       ~binaries_directory:state.binaries_directory
       ~baker_args:state.baker_args
+      ~auto_patch_cli:state.auto_patch_cli
   in
   state.current_baker <- Some new_baker ;
   return_unit
@@ -197,6 +207,7 @@ let may_start_initial_baker state =
             protocol_hash
             ~binaries_directory:state.binaries_directory
             ~baker_args:state.baker_args
+            ~auto_patch_cli:state.auto_patch_cli
         in
         state.current_baker <- Some current_baker ;
         return_unit
@@ -225,8 +236,14 @@ let may_start_initial_baker state =
   in
   may_start ~head_stream:None ()
 
-let create ~binaries_directory ~node_endpoint ~baker_args =
-  {binaries_directory; node_endpoint; baker_args; current_baker = None}
+let create ~binaries_directory ~node_endpoint ~baker_args ~auto_patch_cli =
+  {
+    binaries_directory;
+    node_endpoint;
+    baker_args;
+    auto_patch_cli;
+    current_baker = None;
+  }
 
 let run state =
   let open Lwt_result_syntax in
