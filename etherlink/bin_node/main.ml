@@ -1873,7 +1873,7 @@ let make_l2_kernel_config_command =
           ~name:"max_delayed_inbox_blueprint_length"
           ~placeholder:"1000")
        chain_id_arg)
-    (prefixes ["l2"; "kernel"; "installer"; "config"]
+    (prefixes ["make"; "l2"; "kernel"; "installer"; "config"]
     @@ param
          ~name:"kernel config file"
          ~desc:"file path where the config will be written to"
