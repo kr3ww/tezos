@@ -258,13 +258,6 @@ end
     The delayed application is there to prevent multiple side-effect executions
     in case of multiple instantiation. (Inner events trigger side effects.)
 *)
-module MakeGroup (Name : Worker_intf.NAME) (Request : Worker_intf.REQUEST) : sig
-  module MakeWorker (Types : Worker_intf.TYPES) :
-    T
-      with module Name = Name
-       and module Request = Request
-       and module Types = Types
-end
 
 (** [MakeSingle (Name) (Request) (Types)] is the same as using
     [MakeGroup] and then [MakeWorker]. It's a special case which you can

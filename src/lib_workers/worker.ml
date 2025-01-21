@@ -323,7 +323,7 @@ struct
       match
         match Lwt_dropbox.peek message_box with
         | None -> merge w (Any_request (request, metadata)) None
-        | Some (_, Message (old, old_metadata, _)) ->
+        | Some (_, Message (old, old_metadata, _resolver)) ->
             Lwt.ignore_result (Lwt_dropbox.take message_box) ;
             merge
               w
