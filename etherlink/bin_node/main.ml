@@ -184,10 +184,10 @@ let chain_id_arg =
 
 let multiple_chains_arg =
   Tezos_clic.multiple_arg
-    ~long:"chain-id"
+    ~long:"l2-chain-id"
     ~placeholder:"ID"
     ~doc:"The chain id of the L2 chain"
-    Params.int
+    Params.string
 
 let rpc_addr_arg =
   Tezos_clic.arg
@@ -973,7 +973,9 @@ let rpc_command =
         failwith "unexpected --rollup-node-endpoint argument"
       in
       let l2_chain_ids =
-        Option.map (List.map L2_chain_id.from_int) l2_chain_ids
+        Option.map
+          (List.map (fun z -> L2_chain_id.from_z @@ Z.of_string z))
+          l2_chain_ids
       in
       let* read_write_config =
         (* We read the configuration used for the read-write node, without
@@ -1344,7 +1346,9 @@ let init_from_rollup_node_command =
          () ->
       let open Lwt_result_syntax in
       let l2_chain_ids =
-        Option.map (List.map L2_chain_id.from_int) l2_chain_ids
+        Option.map
+          (List.map (fun z -> L2_chain_id.from_z @@ Z.of_string z))
+          l2_chain_ids
       in
       let* configuration =
         Cli.create_or_read_config
@@ -1476,7 +1480,9 @@ let replay_command =
         init ?config ()
       in
       let l2_chain_ids =
-        Option.map (List.map L2_chain_id.from_int) l2_chain_ids
+        Option.map
+          (List.map (fun z -> L2_chain_id.from_z @@ Z.of_string z))
+          l2_chain_ids
       in
       let* configuration =
         Cli.create_or_read_config
@@ -1529,7 +1535,9 @@ let patch_kernel_command =
         init ~config ()
       in
       let l2_chain_ids =
-        Option.map (List.map L2_chain_id.from_int) l2_chain_ids
+        Option.map
+          (List.map (fun z -> L2_chain_id.from_z @@ Z.of_string z))
+          l2_chain_ids
       in
       let* configuration =
         Cli.create_or_read_config
@@ -1718,7 +1726,9 @@ mode.|}
           sequencer_str
       in
       let l2_chain_ids =
-        Option.map (List.map L2_chain_id.from_int) l2_chain_ids
+        Option.map
+          (List.map (fun z -> L2_chain_id.from_z @@ Z.of_string z))
+          l2_chain_ids
       in
       let* config =
         Cli.create_or_read_config
@@ -1835,118 +1845,134 @@ let set_account_code =
              Lwt.return_ok (address, code)
          | _ -> failwith "Parsing error for set-code")
 
-let make_kernel_config_command =
+let make_l2_kernel_config_command =
   let open Tezos_clic in
   let open Lwt_result_syntax in
   command
     ~desc:"Transforms the JSON list of instructions to a RLP list"
-    (merge_options
-       (args25
-          mainnet_compat_arg
-          (config_key_arg ~name:"kernel_root_hash" ~placeholder:"root hash")
-          (config_key_arg ~name:"chain_id" ~placeholder:"chain id")
-          (config_key_arg ~name:"sequencer" ~placeholder:"edpk...")
-          (config_key_arg ~name:"delayed_bridge" ~placeholder:"KT1...")
-          (config_key_arg ~name:"ticketer" ~placeholder:"KT1...")
-          (config_key_arg ~name:"admin" ~placeholder:"KT1..")
-          (config_key_arg ~name:"sequencer_governance" ~placeholder:"KT1...")
-          (config_key_arg ~name:"kernel_governance" ~placeholder:"KT1...")
-          (config_key_arg
-             ~name:"kernel_security_governance"
-             ~placeholder:"KT1...")
-          (config_key_arg
-             ~name:"minimum_base_fee_per_gas"
-             ~placeholder:"111...")
-          (config_key_arg ~name:"da_fee_per_byte" ~placeholder:"111...")
-          (config_key_arg ~name:"delayed_inbox_timeout" ~placeholder:"111...")
-          (config_key_arg
-             ~name:"delayed_inbox_min_levels"
-             ~placeholder:"111...")
-          (config_key_arg ~name:"sequencer_pool_address" ~placeholder:"0x...")
-          (config_key_arg ~name:"maximum_allowed_ticks" ~placeholder:"11000...")
-          (config_key_arg
-             ~name:"maximum_gas_per_transaction"
-             ~placeholder:"30000...")
-          (config_key_arg
-             ~name:"max_blueprint_lookahead_in_seconds"
-             ~placeholder:"500")
-          (config_key_flag ~name:"remove_whitelist")
-          (Tezos_clic.default_arg
-             ~long:"bootstrap-balance"
-             ~doc:"balance of the bootstrap accounts"
-             ~default:"9999000000000000000000"
-             ~placeholder:"9999000000000000000000"
-          @@ Tezos_clic.parameter (fun _ s -> return @@ Z.of_string s))
-          bootstrap_account_arg
-          set_account_code
-          (config_key_flag ~name:"enable_fa_bridge")
-          (config_key_flag ~name:"enable_dal")
-          (config_key_arg ~name:"dal_slots" ~placeholder:"0,1,4,6,..."))
-       (args1
-          (config_key_arg
-             ~name:"max_delayed_inbox_blueprint_length"
-             ~placeholder:"1000")))
+    (args13
+       mainnet_compat_arg
+       (config_key_arg ~name:"ticketer" ~placeholder:"KT1...")
+       (config_key_arg ~name:"minimum_base_fee_per_gas" ~placeholder:"111...")
+       (config_key_arg ~name:"da_fee_per_byte" ~placeholder:"111...")
+       (config_key_arg ~name:"delayed_inbox_timeout" ~placeholder:"111...")
+       (config_key_arg ~name:"delayed_inbox_min_levels" ~placeholder:"111...")
+       (config_key_arg ~name:"sequencer_pool_address" ~placeholder:"0x...")
+       (config_key_arg
+          ~name:"maximum_gas_per_transaction"
+          ~placeholder:"30000...")
+       (Tezos_clic.default_arg
+          ~long:"bootstrap-balance"
+          ~doc:"balance of the bootstrap accounts"
+          ~default:"9999000000000000000000"
+          ~placeholder:"9999000000000000000000"
+       @@ Tezos_clic.parameter (fun _ s -> return @@ Z.of_string s))
+       bootstrap_account_arg
+       set_account_code
+       (config_key_arg
+          ~name:"max_delayed_inbox_blueprint_length"
+          ~placeholder:"1000")
+       chain_id_arg)
+    (prefixes ["l2"; "kernel"; "installer"; "config"]
+    @@ param
+         ~name:"kernel config file"
+         ~desc:"file path where the config will be written to"
+         Params.string
+    @@ stop)
+    (fun ( mainnet_compat,
+           ticketer,
+           minimum_base_fee_per_gas,
+           da_fee_per_byte,
+           delayed_inbox_timeout,
+           delayed_inbox_min_levels,
+           sequencer_pool_address,
+           maximum_gas_per_transaction,
+           boostrap_balance,
+           bootstrap_accounts,
+           set_account_code,
+           max_delayed_inbox_blueprint_length,
+           l2_chain_id )
+         output
+         () ->
+      let l2_chain_id = Option.fold ~none:"1" ~some:string_of_int l2_chain_id in
+      Evm_node_lib_dev.Kernel_config.make_l2
+        ~mainnet_compat
+        ?ticketer
+        ?minimum_base_fee_per_gas
+        ?da_fee_per_byte
+        ?delayed_inbox_timeout
+        ?delayed_inbox_min_levels
+        ?sequencer_pool_address
+        ?maximum_gas_per_transaction
+        ~boostrap_balance
+        ?bootstrap_accounts
+        ?set_account_code
+        ?max_delayed_inbox_blueprint_length
+        ~l2_chain_id
+        ~output
+        ())
+
+let make_kernel_config_command =
+  let open Tezos_clic in
+  command
+    ~desc:"Transforms the JSON list of instructions to a RLP list"
+    (args15
+       mainnet_compat_arg
+       (config_key_arg ~name:"kernel_root_hash" ~placeholder:"root hash")
+       multiple_chains_arg
+       (config_key_arg ~name:"sequencer" ~placeholder:"edpk...")
+       (config_key_arg ~name:"delayed_bridge" ~placeholder:"edpk...")
+       (config_key_arg ~name:"admin" ~placeholder:"KT1..")
+       (config_key_arg ~name:"sequencer_governance" ~placeholder:"KT1...")
+       (config_key_arg ~name:"kernel_governance" ~placeholder:"KT1...")
+       (config_key_arg ~name:"kernel_security_governance" ~placeholder:"KT1...")
+       (config_key_arg ~name:"maximum_allowed_ticks" ~placeholder:"11000...")
+       (config_key_arg
+          ~name:"max_blueprint_lookahead_in_seconds"
+          ~placeholder:"500")
+       (config_key_flag ~name:"remove_whitelist")
+       (config_key_flag ~name:"enable_fa_bridge")
+       (config_key_flag ~name:"enable_dal")
+       (config_key_arg ~name:"dal_slots" ~placeholder:"0,1,4,6,..."))
     (prefixes ["make"; "kernel"; "installer"; "config"]
     @@ param
          ~name:"kernel config file"
          ~desc:"file path where the config will be written to"
          Params.string
     @@ stop)
-    (fun ( ( mainnet_compat,
-             kernel_root_hash,
-             chain_id,
-             sequencer,
-             delayed_bridge,
-             ticketer,
-             admin,
-             sequencer_governance,
-             kernel_governance,
-             kernel_security_governance,
-             minimum_base_fee_per_gas,
-             da_fee_per_byte,
-             delayed_inbox_timeout,
-             delayed_inbox_min_levels,
-             sequencer_pool_address,
-             maximum_allowed_ticks,
-             maximum_gas_per_transaction,
-             max_blueprint_lookahead_in_seconds,
-             remove_whitelist,
-             boostrap_balance,
-             bootstrap_accounts,
-             set_account_code,
-             enable_fa_bridge,
-             enable_dal,
-             dal_slots ),
-           max_delayed_inbox_blueprint_length )
+    (fun ( mainnet_compat,
+           kernel_root_hash,
+           l2_chain_ids,
+           sequencer,
+           delayed_bridge,
+           admin,
+           sequencer_governance,
+           kernel_governance,
+           kernel_security_governance,
+           maximum_allowed_ticks,
+           max_blueprint_lookahead_in_seconds,
+           remove_whitelist,
+           enable_fa_bridge,
+           enable_dal,
+           dal_slots )
          output
          () ->
       Evm_node_lib_dev.Kernel_config.make
         ~mainnet_compat
         ?kernel_root_hash
-        ?chain_id
+        ?l2_chain_ids
         ?sequencer
         ?delayed_bridge
-        ?ticketer
         ?admin
         ?sequencer_governance
         ?kernel_governance
         ?kernel_security_governance
-        ?minimum_base_fee_per_gas
-        ?da_fee_per_byte
-        ?delayed_inbox_timeout
-        ?delayed_inbox_min_levels
-        ?sequencer_pool_address
         ?maximum_allowed_ticks
-        ?maximum_gas_per_transaction
         ?max_blueprint_lookahead_in_seconds
         ?remove_whitelist
-        ~boostrap_balance
-        ?bootstrap_accounts
         ?enable_fa_bridge
         ?enable_dal
         ?dal_slots
-        ?set_account_code
-        ?max_delayed_inbox_blueprint_length
         ~output
         ())
 
@@ -1971,7 +1997,9 @@ let proxy_command =
            (read_only, ignore_block_param, evm_node_endpoint) )
          () ->
       let l2_chain_ids =
-        Option.map (List.map L2_chain_id.from_int) l2_chain_ids
+        Option.map
+          (List.map (fun z -> L2_chain_id.from_z @@ Z.of_string z))
+          l2_chain_ids
       in
       start_proxy
         ~data_dir
@@ -2049,7 +2077,9 @@ let sequencer_command =
              dal_slots ) )
          () ->
       let l2_chain_ids =
-        Option.map (List.map L2_chain_id.from_int) l2_chain_ids
+        Option.map
+          (List.map (fun z -> L2_chain_id.from_z @@ Z.of_string z))
+          l2_chain_ids
       in
       start_sequencer
         ?password_filename
@@ -2113,7 +2143,9 @@ let sandbox_command =
         Option.value ~default:Uri.empty rollup_node_endpoint
       in
       let l2_chain_ids =
-        Option.map (List.map L2_chain_id.from_int) l2_chain_ids
+        Option.map
+          (List.map (fun z -> L2_chain_id.from_z @@ Z.of_string z))
+          l2_chain_ids
       in
       start_sequencer
         ?password_filename
@@ -2194,7 +2226,9 @@ let observer_command =
               | Testnet -> None))
       in
       let l2_chain_ids =
-        Option.map (List.map L2_chain_id.from_int) l2_chain_ids
+        Option.map
+          (List.map (fun z -> L2_chain_id.from_z @@ Z.of_string z))
+          l2_chain_ids
       in
       start_observer
         ~data_dir
@@ -2346,7 +2380,9 @@ let patch_state_command =
         init ~config ()
       in
       let l2_chain_ids =
-        Option.map (List.map L2_chain_id.from_int) l2_chain_ids
+        Option.map
+          (List.map (fun z -> L2_chain_id.from_z @@ Z.of_string z))
+          l2_chain_ids
       in
       let* configuration =
         Cli.create_or_read_config
@@ -2395,7 +2431,9 @@ let preemptive_kernel_download_command =
          () ->
       let open Lwt_result_syntax in
       let l2_chain_ids =
-        Option.map (List.map L2_chain_id.from_int) l2_chain_ids
+        Option.map
+          (List.map (fun z -> L2_chain_id.from_z @@ Z.of_string z))
+          l2_chain_ids
       in
       let* configuration =
         Cli.create_or_read_config
@@ -2481,6 +2519,7 @@ let commands =
     check_config_command;
     describe_config_command;
     make_kernel_config_command;
+    make_l2_kernel_config_command;
     patch_state_command;
     preemptive_kernel_download_command;
     debug_print_store_schemas_command;
