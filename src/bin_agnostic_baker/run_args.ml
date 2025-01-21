@@ -15,6 +15,8 @@ let base_dir_arg = "--base-dir"
 
 let base_dir_short_arg = "--b"
 
+let auto_patch_cli_arg = "--auto-patch-cli"
+
 let help_arg = "--help"
 
 let print_help () =
@@ -26,9 +28,11 @@ let print_help () =
   Format.printf
     "OCTEZ-EXPERIMENTAL-AGNOSTIC-BAKER-COMMANDS:\n\
     \  %s: display help\n\
-    \  %s: path to the octez-baker binaries@.@."
+    \  %s: path to the octez-baker binaries\n\
+    \  %s: try to automatically patch the CLI errors @.@."
     help_arg
-    binaries_directory_arg ;
+    binaries_directory_arg
+    auto_patch_cli_arg ;
   Format.printf
     "OCTEZ-BAKER-COMMANDS:\n Run ./octez-baker-<PROTOCOL_HASH> --help@."
 
@@ -43,6 +47,9 @@ let version_cmd args =
     Format.printf "%s@." Tezos_version_value.Bin_version.octez_version_string ;
     exit 0)
   else ()
+
+let auto_patch_cli_cmd args =
+  List.mem ~equal:String.equal auto_patch_cli_arg args
 
 let split_args ?(on = "--") =
   let rec loop acc = function
@@ -79,6 +86,7 @@ type args = {
   base_dir : string option;
   binaries_directory : string option;
   baker_args : string list;
+  auto_patch_cli : bool;
 }
 
 let parse_args all_args =
@@ -97,5 +105,6 @@ let parse_args all_args =
       (get_endpoint baker_args)
   in
   let binaries_directory = get_binaries_directory agnostic_baker_args in
+  let auto_patch_cli = auto_patch_cli_cmd agnostic_baker_args in
   let base_dir = get_base_dir baker_args in
-  {node_endpoint; base_dir; binaries_directory; baker_args}
+  {node_endpoint; base_dir; binaries_directory; baker_args; auto_patch_cli}
