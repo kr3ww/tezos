@@ -1058,18 +1058,37 @@ module DelegateSet = struct
     with Found d -> Some d
 end
 
-let delegate_slots attesting_rights delegates =
+let delegate_slots ck2dk_map attesting_rights delegates =
   let own_delegates = DelegateSet.of_list delegates in
-  let own_delegate_first_slots, own_delegate_slots, all_delegate_voting_power =
+  let ( ck2dk_new_entries,
+        own_delegate_first_slots,
+        own_delegate_slots,
+        all_delegate_voting_power ) =
     List.fold_left
-      (fun (own_list, own_map, all_map) slot ->
-        let {Plugin.RPC.Validators.consensus_key; delegate; slots; _} = slot in
+      (fun (ck2dk_new_entries, own_list, own_map, all_map) slot ->
+        let {
+          Plugin.RPC.Validators.consensus_key = consensus_key_id;
+          delegate;
+          slots;
+          _;
+        } =
+          slot
+        in
         let first_slot = Stdlib.List.hd slots in
         let attesting_power = List.length slots in
         let all_map = SlotMap.add first_slot attesting_power all_map in
-        let own_list, own_map =
-          match DelegateSet.find_pkh consensus_key own_delegates with
+        let ck2dk_new_entries, own_list, own_map =
+          match DelegateSet.find_pkh consensus_key_id own_delegates with
           | Some consensus_key ->
+              let ck2dk_new_entries =
+                match CK2DK_map.find consensus_key_id ck2dk_map with
+                | None ->
+                    CK2DK_map.add consensus_key_id delegate ck2dk_new_entries
+                | Some _ ->
+                    (* we already know the delegate key, nothing to do; we could
+                       assert that it is the same one we know *)
+                    ck2dk_new_entries
+              in
               let attesting_slot =
                 {
                   delegate = {consensus_key; delegate_id = delegate};
@@ -1077,26 +1096,28 @@ let delegate_slots attesting_rights delegates =
                   attesting_power;
                 }
               in
-              ( attesting_slot :: own_list,
+              ( ck2dk_new_entries,
+                attesting_slot :: own_list,
                 List.fold_left
                   (fun own_map slot -> SlotMap.add slot attesting_slot own_map)
                   own_map
                   slots )
-          | None -> (own_list, own_map)
+          | None -> (ck2dk_new_entries, own_list, own_map)
         in
-        (own_list, own_map, all_map))
-      ([], SlotMap.empty, SlotMap.empty)
+        (ck2dk_new_entries, own_list, own_map, all_map))
+      (CK2DK_map.empty, [], SlotMap.empty, SlotMap.empty)
       attesting_rights
   in
-  Delegate_slots.
-    {
-      own_delegates = own_delegate_first_slots;
-      own_delegate_slots;
-      all_delegate_voting_power;
-    }
+  ( ck2dk_new_entries,
+    Delegate_slots.
+      {
+        own_delegates = own_delegate_first_slots;
+        own_delegate_slots;
+        all_delegate_voting_power;
+      } )
 
 let compute_delegate_slots (cctxt : Protocol_client_context.full)
-    ?(block = `Head 0) ~level ~chain delegates =
+    ?(block = `Head 0) ~level ~chain ck2dk_map delegates =
   let open Lwt_result_syntax in
   let*? level = Environment.wrap_tzresult (Raw_level.of_int32 level) in
   let* attesting_rights =
@@ -1106,12 +1127,13 @@ let compute_delegate_slots (cctxt : Protocol_client_context.full)
        ~levels:[level]
      [@profiler.record_s {verbosity = Debug} "RPC: get attesting rights"])
   in
-  let delegate_slots =
+  let ck2dk_new_entries, delegate_slots =
     (delegate_slots
+       ck2dk_map
        attesting_rights
        delegates [@profiler.record_f {verbosity = Debug} "delegate_slots"])
   in
-  return delegate_slots
+  return (ck2dk_new_entries, delegate_slots)
 
 let round_proposer state ~level round =
   let slots =

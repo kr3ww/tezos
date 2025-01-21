@@ -419,7 +419,7 @@ let rec handle_proposal ~is_proposal_applied state (new_proposal : proposal) =
          This is where we update our [level_state] (and our [round_state]) *)
     let* () = Events.(emit new_head_with_increasing_level ()) in
     let new_level = new_proposal.block.shell.level in
-    let compute_new_state ~current_round ~delegate_slots
+    let compute_new_state ~current_round ~ck2dk_map ~delegate_slots
         ~next_level_delegate_slots ~dal_attestable_slots
         ~next_level_dal_attestable_slots =
       let round_state =
@@ -447,11 +447,12 @@ let rec handle_proposal ~is_proposal_applied state (new_proposal : proposal) =
           next_level_dal_attestable_slots;
         }
       in
+      let global_state = {state.global_state with ck2dk_map} in
       (* recursive call with the up-to-date state to handle the new
          level proposals *)
       (handle_proposal
          ~is_proposal_applied
-         {state with level_state; round_state}
+         {level_state; round_state; global_state}
          new_proposal [@profiler.record_s {verbosity = Debug} "handle proposal"])
     in
     let action =
