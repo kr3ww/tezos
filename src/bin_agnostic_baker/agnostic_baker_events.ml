@@ -90,6 +90,20 @@ let period_status =
     ("period", string)
     ("remaining", int31)
 
+let auto_patch_cli_activated =
+  declare_1
+    ~section
+    ~alternative_color
+    ~level:Notice
+    ~name:"auto_patch_cli_activated"
+    ~msg:
+      "The automatic CLI patching for the agnostic baker has been activated. \
+       This implies that the command line arguments will be checked against \
+       the rules of the binary corresponding to the following protocol: \
+       {proto_hash}"
+    ("proto_hash", Protocol_hash.encoding)
+    ~pp1:Protocol_hash.pp_short
+
 let solved_broken_rule =
   declare_1
     ~section
