@@ -100,7 +100,7 @@ let make ~mainnet_compat:_ ?kernel_root_hash ?(l2_chain_ids = []) ?sequencer
     ?delayed_bridge ?admin ?sequencer_governance ?kernel_governance
     ?kernel_security_governance ?maximum_allowed_ticks
     ?max_blueprint_lookahead_in_seconds ?remove_whitelist ?enable_fa_bridge
-    ?enable_dal ?dal_slots ~output () =
+    ?enable_dal ?dal_slots ~output () : unit tzresult Lwt.t =
   let decimal_list_to_bytes l =
     l |> String.split ',' |> List.to_seq
     |> Seq.map (fun s -> Char.chr (int_of_string s))
