@@ -1706,7 +1706,10 @@ end
 
 let mk_tools chain_db : Tools.tools =
   let advertise_current_head ~mempool bh =
-    Distributed_db.Advertise.current_head chain_db ~mempool bh
+    let scope =
+      (None [@profiler.custom Opentelemetry.Scope.get_ambient_scope ()])
+    in
+    Distributed_db.Advertise.current_head ?scope chain_db ~mempool bh
   in
   let chain_tools = mk_chain_tools chain_db in
   let fetch ?peer ?timeout oph =

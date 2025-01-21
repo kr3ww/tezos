@@ -293,6 +293,7 @@ val try_send :
     actually received (https://gitlab.com/tezos/tezos/-/issues/4205).
 *)
 val broadcast :
+  ?scope:Opentelemetry.Scope.t ->
   ('msg, 'peer_meta, 'conn_meta) net ->
   ('msg, 'peer_meta, 'conn_meta) connection P2p_peer.Table.t ->
   ?except:(('msg, 'peer_meta, 'conn_meta) connection -> bool) ->

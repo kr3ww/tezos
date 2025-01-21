@@ -427,7 +427,7 @@ module Real = struct
     (* TODO: https://gitlab.com/tezos/tezos/-/issues/4205
        Ensure sent messages are actually sent.
     *)
-    ignore
+    (ignore
     @@ let* encoded_msg =
          match alt with
          | None -> broadcast_encode conn buf msg
@@ -437,24 +437,33 @@ module Real = struct
        in
        P2p_conn.write_encoded_now
          conn
-         (P2p_socket.copy_encoded_message encoded_msg)
+         (P2p_socket.copy_encoded_message encoded_msg))
+    [@profiler.custom_f
+      {driver_ids = [Opentelemetry]}
+        (Opentelemetry_profiler.trace "P2p.send_conn")]
 
   let raw_broadcast connections ?except ?alt msg =
-    let buf = ref None in
-    let alt_buf = ref None in
-    let send conn = send_conn ?alt conn buf alt_buf msg in
-    P2p_peer.Table.iter
-      (fun _peer_id conn ->
-        match except with
-        | None -> send conn
-        | Some f when not (f conn) -> send conn
-        | _ -> ())
-      connections ;
-    Events.(emit__dont_wait__use_with_care broadcast) ()
+    (let buf = ref None in
+     let alt_buf = ref None in
+     let send conn = send_conn ?alt conn buf alt_buf msg in
+     P2p_peer.Table.iter
+       (fun _peer_id conn ->
+         match except with
+         | None -> send conn
+         | Some f when not (f conn) -> send conn
+         | _ -> ())
+       connections ;
+     Events.(emit__dont_wait__use_with_care broadcast) ())
+    [@profiler.custom_f
+      {driver_ids = [Opentelemetry]}
+        (Opentelemetry_profiler.trace "P2p.raw_broadcast")]
 
-  let broadcast net connections ?except ?alt msg =
-    raw_broadcast connections ?except ?alt msg ;
-    net.broadcasted_msg_hook connections ?except ?alt msg
+  let broadcast net connections ?scope:_scope ?except ?alt msg =
+    ((raw_broadcast connections ?except ?alt msg ;
+      net.broadcasted_msg_hook connections ?except ?alt msg)
+    [@profiler.custom_f
+      {driver_ids = [Opentelemetry]}
+        (Opentelemetry_profiler.update_scope _scope)])
 
   let fold_connections {pool; _} ~init ~f =
     P2p_pool.Connection.fold pool ~init ~f
@@ -535,6 +544,7 @@ type ('msg, 'peer_meta, 'conn_meta) t = {
   try_send : ('msg, 'peer_meta, 'conn_meta) connection -> 'msg -> bool;
   broadcast :
     ('msg, 'peer_meta, 'conn_meta) connection P2p_peer.Table.t ->
+    ?scope:Opentelemetry.Scope.t ->
     ?except:(('msg, 'peer_meta, 'conn_meta) connection -> bool) ->
     ?alt:(('msg, 'peer_meta, 'conn_meta) connection -> bool) * 'msg ->
     'msg ->
@@ -691,7 +701,7 @@ let faked_network (msg_cfg : 'msg P2p_params.message_config) peer_cfg
     recv_any = (fun () -> Lwt_utils.never_ending ());
     send = (fun _ _ -> Lwt_result_syntax.tzfail P2p_errors.Connection_closed);
     try_send = (fun _ _ -> false);
-    broadcast = (fun _ ?except:_ ?alt:_ _ -> ());
+    broadcast = (fun _ ?scope:_ ?except:_ ?alt:_ _ -> ());
     fold_connections = (fun ~init ~f:_ -> init);
     iter_connections = (fun _f -> ());
     on_new_connection = (fun _f -> ());
@@ -743,8 +753,16 @@ let send net = net.send
 
 let try_send net = net.try_send
 
-let broadcast net connections ?except ?alt =
-  net.broadcast connections ?except ?alt
+let broadcast ?scope:_scope net connections ?except ?alt =
+  (let scope =
+     (None
+     [@profiler.custom
+       {driver_ids = [Opentelemetry]} (Opentelemetry.Scope.get_ambient_scope ())])
+   in
+   net.broadcast connections ?scope ?except ?alt)
+  [@profiler.custom_f
+    {driver_ids = [Opentelemetry]}
+      (Opentelemetry_profiler.trace "P2p.broadcast")]
 
 let fold_connections net = net.fold_connections
 

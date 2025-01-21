@@ -141,7 +141,12 @@ module Advertise : sig
       active peers for this chain. If [mempool] isn't specified, or if
       remote peer has disabled its mempool, [mempool] is empty. [chain_id] is
       the identifier for this [chain_db]. *)
-  val current_head : chain_db -> ?mempool:Mempool.t -> Store.Block.t -> unit
+  val current_head :
+    ?scope:Opentelemetry.Scope.t ->
+    chain_db ->
+    ?mempool:Mempool.t ->
+    Store.Block.t ->
+    unit
 
   (** [validated_head chain_db ?mempool head] sends a [Current_head
      (chain_id, head_header, mempool)] message to all known active

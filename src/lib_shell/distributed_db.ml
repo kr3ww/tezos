@@ -454,23 +454,26 @@ module Request = struct
 end
 
 module Advertise = struct
-  let current_head chain_db ?(mempool = Mempool.empty) head =
+  let current_head ?scope:_ chain_db ?(mempool = Mempool.empty) head =
     let chain_id = Store.Chain.chain_id chain_db.reader_chain_db.chain_store in
-    P2p.broadcast
-      chain_db.global_db.p2p
-      ~alt:
-        (let if_conn conn =
-           let {Connection_metadata.disable_mempool; _} =
-             P2p.connection_remote_metadata chain_db.global_db.p2p conn
-           in
-           disable_mempool
-         and then_msg =
-           Message.Current_head
-             (chain_id, Store.Block.header head, Mempool.empty)
-         in
-         (if_conn, then_msg))
-      chain_db.reader_chain_db.active_connections
-      (Message.Current_head (chain_id, Store.Block.header head, mempool))
+    (P2p.broadcast
+       chain_db.global_db.p2p
+       ~alt:
+         (let if_conn conn =
+            let {Connection_metadata.disable_mempool; _} =
+              P2p.connection_remote_metadata chain_db.global_db.p2p conn
+            in
+            disable_mempool
+          and then_msg =
+            Message.Current_head
+              (chain_id, Store.Block.header head, Mempool.empty)
+          in
+          (if_conn, then_msg))
+       chain_db.reader_chain_db.active_connections
+       (Message.Current_head (chain_id, Store.Block.header head, mempool))
+     [@profiler.custom_f
+       {driver_ids = [Opentelemetry]}
+         (Opentelemetry_profiler.trace "Advertise.current head")])
 
   let validated_head chain_db ?(mempool = Mempool.empty) header =
     let p2p = chain_db.global_db.p2p in
