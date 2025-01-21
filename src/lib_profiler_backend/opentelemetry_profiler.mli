@@ -59,6 +59,8 @@ val trace_operation :
     before calling [f]. *)
 val update_scope : Opentelemetry.Scope.t option -> (unit -> 'a) -> 'a
 
+val debug_scope : ?scope:Opentelemetry.Scope.t -> string -> (unit -> 'a) -> 'a
+
 type config = {service_name : string; verbosity : Profiler.verbosity}
 
 (** Mocked driver, that serves only to register the opentelemetry as a valid

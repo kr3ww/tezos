@@ -58,6 +58,21 @@ let trace_operation op ?attrs =
   in
   trace ~trace_id:(op_hash_to_trace_id op_hash) ~attrs
 
+let debug_scope ?scope name f =
+  let ambient_scope = Opentelemetry.Scope.get_ambient_scope () in
+  let pp ppf = function
+    | None -> Format.fprintf ppf "None"
+    | Some v -> Opentelemetry.Span_id.pp ppf v.Opentelemetry.Scope.span_id
+  in
+  Format.eprintf
+    "%s\n  - Ambient scope:%a\n  - Given scope: %a\n%!"
+    name
+    pp
+    ambient_scope
+    pp
+    scope ;
+  f ()
+
 let update_scope s f =
   match s with
   | Some s ->
