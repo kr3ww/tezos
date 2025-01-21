@@ -11,7 +11,9 @@ use clap::Parser;
 use commands::Cli;
 use commands::Commands;
 use std::path::Path;
-use tezos_smart_rollup_installer::config::{create_installer_config, ConfigurationError};
+use tezos_smart_rollup_installer::config::{
+    create_installer_multi_chain_config, ConfigurationError,
+};
 use thiserror::Error;
 
 fn main() -> Result<(), ClientError> {
@@ -21,8 +23,10 @@ fn main() -> Result<(), ClientError> {
             output,
             preimages_dir,
             setup_file,
+            l2_setup_file,
             display_root_hash,
         } => {
+            println!("Taille l2: {}", l2_setup_file.len());
             let upgrade_to = Path::new(&upgrade_to);
             let output = Path::new(&output);
             let preimages_dir = Path::new(&preimages_dir);
@@ -33,8 +37,12 @@ fn main() -> Result<(), ClientError> {
             let root_hash = preimages::content_to_preimages(kernel, preimages_dir)?;
             let root_hash_hex = hex::encode(root_hash.as_ref());
 
-            let config =
-                create_installer_config(root_hash, setup_file, Some(preimages_dir))?;
+            let config = create_installer_multi_chain_config(
+                root_hash,
+                setup_file,
+                l2_setup_file,
+                Some(preimages_dir),
+            )?;
             let kernel = installer::with_config_program(config);
 
             output::save_kernel(output, &kernel).map_err(ClientError::SaveInstaller)?;

@@ -24,14 +24,27 @@ pub enum ConfigurationError {
 }
 
 // Path that we write the kernel to, before upgrading.
-const PREPARE_KERNEL_PATH: RefPath<true> = RefPath::assert_from(b"/installer/kernel/boot.wasm");
+const PREPARE_KERNEL_PATH: RefPath<true> =
+    RefPath::assert_from(b"/installer/kernel/boot.wasm");
 
 // Path of currently running kernel.
 const KERNEL_BOOT_PATH: RefPath<true> = RefPath::assert_from(b"/kernel/boot.wasm");
 
-pub fn create_installer_config(
+fn setup_file_to_config(
+    setup_file: OsString,
+    content_to_config: impl Fn(Vec<u8>) -> Option<PreimageHash>,
+) -> Result<OwnedConfigProgram, ConfigurationError> {
+    let setup_file =
+        File::open(Path::new(&setup_file)).map_err(ConfigurationError::FileNotFound)?;
+    let yaml_config: YamlConfig =
+        YamlConfig::from_reader(setup_file).map_err(ConfigurationError::ParseError)?;
+    Ok(yaml_config.to_config_program(content_to_config)?)
+}
+
+pub fn create_installer_multi_chain_config(
     root_hash: PreimageHash,
-    setup_file: Option<OsString>,
+    rollup_setup_file: Option<OsString>,
+    l2_setup_file: Vec<OsString>,
     preimages_dir: Option<&Path>,
 ) -> Result<OwnedConfigProgram, ConfigurationError> {
     let mut reveal_instructions = vec![
@@ -49,18 +62,17 @@ pub fn create_installer_config(
         crate::preimages::content_to_preimages(content, preimages_dir.unwrap()).ok()
     };
 
-    let setup_program: OwnedConfigProgram = match setup_file {
+    let setup_program: OwnedConfigProgram = match rollup_setup_file {
         None => OwnedConfigProgram(vec![]),
-        Some(setup_file) => {
-            let setup_file = File::open(Path::new(&setup_file))
-                .map_err(ConfigurationError::FileNotFound)?;
-            let yaml_config: YamlConfig = YamlConfig::from_reader(setup_file)
-                .map_err(ConfigurationError::ParseError)?;
-            yaml_config.to_config_program(content_to_config)?
-        }
+        Some(setup_file) => setup_file_to_config(setup_file, content_to_config)?,
     };
 
     reveal_instructions.extend(setup_program.0);
+
+    for setup_file in l2_setup_file.into_iter() {
+        let setup_l2_program = setup_file_to_config(setup_file, content_to_config)?;
+        reveal_instructions.extend(setup_l2_program.0);
+    }
 
     Ok(OwnedConfigProgram(reveal_instructions))
 }

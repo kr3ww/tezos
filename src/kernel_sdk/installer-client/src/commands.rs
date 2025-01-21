@@ -27,6 +27,9 @@ pub enum Commands {
         #[arg(short = 'S', long, value_name = "INSTALLER_SETUP_CONFIG")]
         setup_file: Option<OsString>,
 
+        #[arg(short = 'L', long, value_name = "L2_SETUP_CONFIG")]
+        l2_setup_file: Vec<OsString>,
+
         #[arg(short, long, value_name = "DISPLAY_ROOT_HASH")]
         display_root_hash: bool,
     },
