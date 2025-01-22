@@ -572,23 +572,23 @@ apt_repo_debian_current:
   before_script:
   - . ./scripts/version.sh
   - ./scripts/ci/install-gsutil.sh
-  - apt install -y apt-utils debsigs
+  - apt install -y apt-utils debsigs jq
   - ./scripts/ci/gcp_get_access_token.sh
   - ./scripts/ci/gcp_sm_get_secret.sh GPG_LINUX_PACKAGES_PASSPHRASE "${GCP_SECRET_NAME_GPG_LINUX_PACKAGES_PASSPHRASE}"
-    "${GPG_LINUX_PACKAGES_PASSPHRASE_VERSION}"
-  - ./scripts/ci/gcp_sm_get_secret.sh GPG_LINUX_PACKAGES_PRIVATE_KEY "${GCP_SECRET_NAME_GPG_LINUX_PACKAGES_PRIVATE_KEY"
-    "${GPG_LINUX_PACKAGES_PRIVATE_KEY_VERSION}"
+    "${GCP_SECRET_VERSION_GPG_LINUX_PACKAGES_PASSPHRASE}"
+  - ./scripts/ci/gcp_sm_get_secret.sh GPG_LINUX_PACKAGES_PRIVATE_KEY "${GCP_SECRET_NAME_GPG_LINUX_PACKAGES_PRIVATE_KEY}"
+    "${GCP_SECRET_VERSION_GPG_LINUX_PACKAGES_PRIVATE_KEY}"
   script:
   - if [ -f "GPG_LINUX_PACKAGES_PASSPHRASE.secret" ]; then GPG_LINUX_PACKAGES_PASSPHRASE=$(cat
-    GPG_LINUX_PACKAGES_PASSPHRASE.secret; fi
+    GPG_LINUX_PACKAGES_PASSPHRASE.secret); fi
   - if [ -f "GPG_LINUX_PACKAGES_PRIVATE_KEY.secret" ]; then GPG_LINUX_PACKAGES_PRIVATE_KEY=$(cat
-    GPG_LINUX_PACKAGES_PRIVATE_KEY.secret; fi
+    GPG_LINUX_PACKAGES_PRIVATE_KEY.secret); fi
   - ./scripts/ci/create_debian_repo.sh debian bookworm
   variables:
     ARCHITECTURES: amd64 arm64
     GNUPGHOME: $CI_PROJECT_DIR/.gnupg
   id_tokens:
-    GCP_ID_TOKENS:
+    GCP_ID_TOKEN:
       aud: https://iam.googleapis.com/projects/${GCP_WORKLOAD_IDENTITY_FEDERATION_PROJECT_ID}/locations/global/workloadIdentityPools/${GCP_WORKLOAD_IDENTITY_FEDERATION_POOL_ID}/providers/${GCP_WORKLOAD_IDENTITY_FEDERATION_PROVIDER_ID}
   retry:
     max: 2
@@ -611,24 +611,24 @@ apt_repo_debian:
   before_script:
   - . ./scripts/version.sh
   - ./scripts/ci/install-gsutil.sh
-  - apt install -y apt-utils debsigs
+  - apt install -y apt-utils debsigs jq
   - ./scripts/ci/gcp_get_access_token.sh
   - ./scripts/ci/gcp_sm_get_secret.sh GPG_LINUX_PACKAGES_PASSPHRASE "${GCP_SECRET_NAME_GPG_LINUX_PACKAGES_PASSPHRASE}"
-    "${GPG_LINUX_PACKAGES_PASSPHRASE_VERSION}"
-  - ./scripts/ci/gcp_sm_get_secret.sh GPG_LINUX_PACKAGES_PRIVATE_KEY "${GCP_SECRET_NAME_GPG_LINUX_PACKAGES_PRIVATE_KEY"
-    "${GPG_LINUX_PACKAGES_PRIVATE_KEY_VERSION}"
+    "${GCP_SECRET_VERSION_GPG_LINUX_PACKAGES_PASSPHRASE}"
+  - ./scripts/ci/gcp_sm_get_secret.sh GPG_LINUX_PACKAGES_PRIVATE_KEY "${GCP_SECRET_NAME_GPG_LINUX_PACKAGES_PRIVATE_KEY}"
+    "${GCP_SECRET_VERSION_GPG_LINUX_PACKAGES_PRIVATE_KEY}"
   script:
   - if [ -f "GPG_LINUX_PACKAGES_PASSPHRASE.secret" ]; then GPG_LINUX_PACKAGES_PASSPHRASE=$(cat
-    GPG_LINUX_PACKAGES_PASSPHRASE.secret; fi
+    GPG_LINUX_PACKAGES_PASSPHRASE.secret); fi
   - if [ -f "GPG_LINUX_PACKAGES_PRIVATE_KEY.secret" ]; then GPG_LINUX_PACKAGES_PRIVATE_KEY=$(cat
-    GPG_LINUX_PACKAGES_PRIVATE_KEY.secret; fi
+    GPG_LINUX_PACKAGES_PRIVATE_KEY.secret); fi
   - ./scripts/ci/create_debian_repo.sh debian bookworm
   variables:
     ARCHITECTURES: amd64 arm64
     GNUPGHOME: $CI_PROJECT_DIR/.gnupg
     PREFIX: next
   id_tokens:
-    GCP_ID_TOKENS:
+    GCP_ID_TOKEN:
       aud: https://iam.googleapis.com/projects/${GCP_WORKLOAD_IDENTITY_FEDERATION_PROJECT_ID}/locations/global/workloadIdentityPools/${GCP_WORKLOAD_IDENTITY_FEDERATION_POOL_ID}/providers/${GCP_WORKLOAD_IDENTITY_FEDERATION_PROVIDER_ID}
   retry:
     max: 2
@@ -822,23 +822,23 @@ apt_repo_ubuntu_current:
   before_script:
   - . ./scripts/version.sh
   - ./scripts/ci/install-gsutil.sh
-  - apt install -y apt-utils debsigs
+  - apt install -y apt-utils debsigs jq
   - ./scripts/ci/gcp_get_access_token.sh
   - ./scripts/ci/gcp_sm_get_secret.sh GPG_LINUX_PACKAGES_PASSPHRASE "${GCP_SECRET_NAME_GPG_LINUX_PACKAGES_PASSPHRASE}"
-    "${GPG_LINUX_PACKAGES_PASSPHRASE_VERSION}"
-  - ./scripts/ci/gcp_sm_get_secret.sh GPG_LINUX_PACKAGES_PRIVATE_KEY "${GCP_SECRET_NAME_GPG_LINUX_PACKAGES_PRIVATE_KEY"
-    "${GPG_LINUX_PACKAGES_PRIVATE_KEY_VERSION}"
+    "${GCP_SECRET_VERSION_GPG_LINUX_PACKAGES_PASSPHRASE}"
+  - ./scripts/ci/gcp_sm_get_secret.sh GPG_LINUX_PACKAGES_PRIVATE_KEY "${GCP_SECRET_NAME_GPG_LINUX_PACKAGES_PRIVATE_KEY}"
+    "${GCP_SECRET_VERSION_GPG_LINUX_PACKAGES_PRIVATE_KEY}"
   script:
   - if [ -f "GPG_LINUX_PACKAGES_PASSPHRASE.secret" ]; then GPG_LINUX_PACKAGES_PASSPHRASE=$(cat
-    GPG_LINUX_PACKAGES_PASSPHRASE.secret; fi
+    GPG_LINUX_PACKAGES_PASSPHRASE.secret); fi
   - if [ -f "GPG_LINUX_PACKAGES_PRIVATE_KEY.secret" ]; then GPG_LINUX_PACKAGES_PRIVATE_KEY=$(cat
-    GPG_LINUX_PACKAGES_PRIVATE_KEY.secret; fi
+    GPG_LINUX_PACKAGES_PRIVATE_KEY.secret); fi
   - ./scripts/ci/create_debian_repo.sh ubuntu noble jammy
   variables:
     ARCHITECTURES: amd64 arm64
     GNUPGHOME: $CI_PROJECT_DIR/.gnupg
   id_tokens:
-    GCP_ID_TOKENS:
+    GCP_ID_TOKEN:
       aud: https://iam.googleapis.com/projects/${GCP_WORKLOAD_IDENTITY_FEDERATION_PROJECT_ID}/locations/global/workloadIdentityPools/${GCP_WORKLOAD_IDENTITY_FEDERATION_POOL_ID}/providers/${GCP_WORKLOAD_IDENTITY_FEDERATION_PROVIDER_ID}
   retry:
     max: 2
@@ -861,24 +861,24 @@ apt_repo_ubuntu:
   before_script:
   - . ./scripts/version.sh
   - ./scripts/ci/install-gsutil.sh
-  - apt install -y apt-utils debsigs
+  - apt install -y apt-utils debsigs jq
   - ./scripts/ci/gcp_get_access_token.sh
   - ./scripts/ci/gcp_sm_get_secret.sh GPG_LINUX_PACKAGES_PASSPHRASE "${GCP_SECRET_NAME_GPG_LINUX_PACKAGES_PASSPHRASE}"
-    "${GPG_LINUX_PACKAGES_PASSPHRASE_VERSION}"
-  - ./scripts/ci/gcp_sm_get_secret.sh GPG_LINUX_PACKAGES_PRIVATE_KEY "${GCP_SECRET_NAME_GPG_LINUX_PACKAGES_PRIVATE_KEY"
-    "${GPG_LINUX_PACKAGES_PRIVATE_KEY_VERSION}"
+    "${GCP_SECRET_VERSION_GPG_LINUX_PACKAGES_PASSPHRASE}"
+  - ./scripts/ci/gcp_sm_get_secret.sh GPG_LINUX_PACKAGES_PRIVATE_KEY "${GCP_SECRET_NAME_GPG_LINUX_PACKAGES_PRIVATE_KEY}"
+    "${GCP_SECRET_VERSION_GPG_LINUX_PACKAGES_PRIVATE_KEY}"
   script:
   - if [ -f "GPG_LINUX_PACKAGES_PASSPHRASE.secret" ]; then GPG_LINUX_PACKAGES_PASSPHRASE=$(cat
-    GPG_LINUX_PACKAGES_PASSPHRASE.secret; fi
+    GPG_LINUX_PACKAGES_PASSPHRASE.secret); fi
   - if [ -f "GPG_LINUX_PACKAGES_PRIVATE_KEY.secret" ]; then GPG_LINUX_PACKAGES_PRIVATE_KEY=$(cat
-    GPG_LINUX_PACKAGES_PRIVATE_KEY.secret; fi
+    GPG_LINUX_PACKAGES_PRIVATE_KEY.secret); fi
   - ./scripts/ci/create_debian_repo.sh ubuntu noble jammy
   variables:
     ARCHITECTURES: amd64 arm64
     GNUPGHOME: $CI_PROJECT_DIR/.gnupg
     PREFIX: next
   id_tokens:
-    GCP_ID_TOKENS:
+    GCP_ID_TOKEN:
       aud: https://iam.googleapis.com/projects/${GCP_WORKLOAD_IDENTITY_FEDERATION_PROJECT_ID}/locations/global/workloadIdentityPools/${GCP_WORKLOAD_IDENTITY_FEDERATION_POOL_ID}/providers/${GCP_WORKLOAD_IDENTITY_FEDERATION_PROVIDER_ID}
   retry:
     max: 2

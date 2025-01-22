@@ -69,18 +69,28 @@ let make_job_apt_repo ?rules ~__POS__ ~name ?(stage = Stages.publishing)
     ~__POS__
     ~stage
     ~name
-    ~id_tokens:([("GCP_ID_TOKENS", Gitlab_ci.Types.Aud_string "https://iam.googleapis.com/projects/${GCP_WORKLOAD_IDENTITY_FEDERATION_PROJECT_ID}/locations/global/workloadIdentityPools/${GCP_WORKLOAD_IDENTITY_FEDERATION_POOL_ID}/providers/${GCP_WORKLOAD_IDENTITY_FEDERATION_PROVIDER_ID}")])
+    ~id_tokens:
+      [
+        ( "GCP_ID_TOKEN",
+          Gitlab_ci.Types.Aud_string
+            "https://iam.googleapis.com/projects/${GCP_WORKLOAD_IDENTITY_FEDERATION_PROJECT_ID}/locations/global/workloadIdentityPools/${GCP_WORKLOAD_IDENTITY_FEDERATION_POOL_ID}/providers/${GCP_WORKLOAD_IDENTITY_FEDERATION_PROVIDER_ID}"
+        );
+      ]
     ~image
     ~before_script:
       (before_script
-        ~source_version:true
-        [
-          "./scripts/ci/install-gsutil.sh";
-          "apt install -y apt-utils debsigs";
-          "./scripts/ci/gcp_get_access_token.sh";
-          "./scripts/ci/gcp_sm_get_secret.sh GPG_LINUX_PACKAGES_PASSPHRASE \"${GCP_SECRET_NAME_GPG_LINUX_PACKAGES_PASSPHRASE}\" \"${GPG_LINUX_PACKAGES_PASSPHRASE_VERSION}\"";
-          "./scripts/ci/gcp_sm_get_secret.sh GPG_LINUX_PACKAGES_PRIVATE_KEY \"${GCP_SECRET_NAME_GPG_LINUX_PACKAGES_PRIVATE_KEY\" \"${GPG_LINUX_PACKAGES_PRIVATE_KEY_VERSION}\""
-        ]) 
+         ~source_version:true
+         [
+           "./scripts/ci/install-gsutil.sh";
+           "apt install -y apt-utils debsigs jq";
+           "./scripts/ci/gcp_get_access_token.sh";
+           "./scripts/ci/gcp_sm_get_secret.sh GPG_LINUX_PACKAGES_PASSPHRASE \
+            \"${GCP_SECRET_NAME_GPG_LINUX_PACKAGES_PASSPHRASE}\" \
+            \"${GCP_SECRET_VERSION_GPG_LINUX_PACKAGES_PASSPHRASE}\"";
+           "./scripts/ci/gcp_sm_get_secret.sh GPG_LINUX_PACKAGES_PRIVATE_KEY \
+            \"${GCP_SECRET_NAME_GPG_LINUX_PACKAGES_PRIVATE_KEY}\" \
+            \"${GCP_SECRET_VERSION_GPG_LINUX_PACKAGES_PRIVATE_KEY}\"";
+         ])
     ~variables
     ~retry:{max = 2; when_ = [Stuck_or_timeout_failure; Runner_system_failure]}
     script
@@ -298,9 +308,13 @@ let jobs pipeline_type =
       ~variables:(archs_variables pipeline_type)
       ~image:Images.debian_bookworm
       [
-        "if [ -f \"GPG_LINUX_PACKAGES_PASSPHRASE.secret\" ]; then GPG_LINUX_PACKAGES_PASSPHRASE=$(cat GPG_LINUX_PACKAGES_PASSPHRASE.secret; fi";
-        "if [ -f \"GPG_LINUX_PACKAGES_PRIVATE_KEY.secret\" ]; then GPG_LINUX_PACKAGES_PRIVATE_KEY=$(cat GPG_LINUX_PACKAGES_PRIVATE_KEY.secret; fi";
-        "./scripts/ci/create_debian_repo.sh debian bookworm"
+        "if [ -f \"GPG_LINUX_PACKAGES_PASSPHRASE.secret\" ]; then \
+         GPG_LINUX_PACKAGES_PASSPHRASE=$(cat \
+         GPG_LINUX_PACKAGES_PASSPHRASE.secret); fi";
+        "if [ -f \"GPG_LINUX_PACKAGES_PRIVATE_KEY.secret\" ]; then \
+         GPG_LINUX_PACKAGES_PRIVATE_KEY=$(cat \
+         GPG_LINUX_PACKAGES_PRIVATE_KEY.secret); fi";
+        "./scripts/ci/create_debian_repo.sh debian bookworm";
       ]
   in
   let job_apt_repo_ubuntu_current =
@@ -316,9 +330,13 @@ let jobs pipeline_type =
       ~variables:(archs_variables pipeline_type)
       ~image:Images.ubuntu_noble
       [
-        "if [ -f \"GPG_LINUX_PACKAGES_PASSPHRASE.secret\" ]; then GPG_LINUX_PACKAGES_PASSPHRASE=$(cat GPG_LINUX_PACKAGES_PASSPHRASE.secret; fi";
-        "if [ -f \"GPG_LINUX_PACKAGES_PRIVATE_KEY.secret\" ]; then GPG_LINUX_PACKAGES_PRIVATE_KEY=$(cat GPG_LINUX_PACKAGES_PRIVATE_KEY.secret; fi";
-        "./scripts/ci/create_debian_repo.sh ubuntu noble jammy"
+        "if [ -f \"GPG_LINUX_PACKAGES_PASSPHRASE.secret\" ]; then \
+         GPG_LINUX_PACKAGES_PASSPHRASE=$(cat \
+         GPG_LINUX_PACKAGES_PASSPHRASE.secret); fi";
+        "if [ -f \"GPG_LINUX_PACKAGES_PRIVATE_KEY.secret\" ]; then \
+         GPG_LINUX_PACKAGES_PRIVATE_KEY=$(cat \
+         GPG_LINUX_PACKAGES_PRIVATE_KEY.secret); fi";
+        "./scripts/ci/create_debian_repo.sh ubuntu noble jammy";
       ]
   in
   (* These jobs create the apt repository for the next packages *)
@@ -336,9 +354,13 @@ let jobs pipeline_type =
       ~variables:(archs_variables pipeline_type)
       ~image:Images.debian_bookworm
       [
-        "if [ -f \"GPG_LINUX_PACKAGES_PASSPHRASE.secret\" ]; then GPG_LINUX_PACKAGES_PASSPHRASE=$(cat GPG_LINUX_PACKAGES_PASSPHRASE.secret; fi";
-        "if [ -f \"GPG_LINUX_PACKAGES_PRIVATE_KEY.secret\" ]; then GPG_LINUX_PACKAGES_PRIVATE_KEY=$(cat GPG_LINUX_PACKAGES_PRIVATE_KEY.secret; fi";
-        "./scripts/ci/create_debian_repo.sh debian bookworm"
+        "if [ -f \"GPG_LINUX_PACKAGES_PASSPHRASE.secret\" ]; then \
+         GPG_LINUX_PACKAGES_PASSPHRASE=$(cat \
+         GPG_LINUX_PACKAGES_PASSPHRASE.secret); fi";
+        "if [ -f \"GPG_LINUX_PACKAGES_PRIVATE_KEY.secret\" ]; then \
+         GPG_LINUX_PACKAGES_PRIVATE_KEY=$(cat \
+         GPG_LINUX_PACKAGES_PRIVATE_KEY.secret); fi";
+        "./scripts/ci/create_debian_repo.sh debian bookworm";
       ]
   in
   let job_apt_repo_ubuntu =
@@ -355,9 +377,13 @@ let jobs pipeline_type =
       ~variables:(archs_variables pipeline_type)
       ~image:Images.ubuntu_noble
       [
-        "if [ -f \"GPG_LINUX_PACKAGES_PASSPHRASE.secret\" ]; then GPG_LINUX_PACKAGES_PASSPHRASE=$(cat GPG_LINUX_PACKAGES_PASSPHRASE.secret; fi";
-        "if [ -f \"GPG_LINUX_PACKAGES_PRIVATE_KEY.secret\" ]; then GPG_LINUX_PACKAGES_PRIVATE_KEY=$(cat GPG_LINUX_PACKAGES_PRIVATE_KEY.secret; fi";
-        "./scripts/ci/create_debian_repo.sh ubuntu noble jammy"
+        "if [ -f \"GPG_LINUX_PACKAGES_PASSPHRASE.secret\" ]; then \
+         GPG_LINUX_PACKAGES_PASSPHRASE=$(cat \
+         GPG_LINUX_PACKAGES_PASSPHRASE.secret); fi";
+        "if [ -f \"GPG_LINUX_PACKAGES_PRIVATE_KEY.secret\" ]; then \
+         GPG_LINUX_PACKAGES_PRIVATE_KEY=$(cat \
+         GPG_LINUX_PACKAGES_PRIVATE_KEY.secret); fi";
+        "./scripts/ci/create_debian_repo.sh ubuntu noble jammy";
       ]
   in
   (* These test the installability of the current packages *)

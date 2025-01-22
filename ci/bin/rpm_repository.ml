@@ -143,7 +143,13 @@ let jobs pipeline_type =
              Artifacts job_build_rockylinux_package_data;
            ])
       ~variables:(archs_variables pipeline_type)
-      ~id_tokens:([("GCP_ID_TOKENS", Gitlab_ci.Types.Aud_string "https://iam.googleapis.com/projects/${GCP_WORKLOAD_IDENTITY_FEDERATION_PROJECT_ID}/locations/global/workloadIdentityPools/${GCP_WORKLOAD_IDENTITY_FEDERATION_POOL_ID}/providers/${GCP_WORKLOAD_IDENTITY_FEDERATION_PROVIDER_ID}")])
+      ~id_tokens:
+        [
+          ( "GCP_ID_TOKEN",
+            Gitlab_ci.Types.Aud_string
+              "https://iam.googleapis.com/projects/${GCP_WORKLOAD_IDENTITY_FEDERATION_PROJECT_ID}/locations/global/workloadIdentityPools/${GCP_WORKLOAD_IDENTITY_FEDERATION_POOL_ID}/providers/${GCP_WORKLOAD_IDENTITY_FEDERATION_PROVIDER_ID}"
+          );
+        ]
       ~image:Images.rockylinux_93
       ~before_script:
         (before_script
@@ -151,13 +157,21 @@ let jobs pipeline_type =
            [
              "./scripts/ci/prepare-rpm-repo.sh";
              "./scripts/ci/gcp_get_access_token.sh";
-             "./scripts/ci/gcp_sm_get_secret.sh GPG_LINUX_PACKAGES_PASSPHRASE \"${GCP_SECRET_NAME_GPG_LINUX_PACKAGES_PASSPHRASE}\" \"${GPG_LINUX_PACKAGES_PASSPHRASE_VERSION}\"";
-             "./scripts/ci/gcp_sm_get_secret.sh GPG_LINUX_PACKAGES_PRIVATE_KEY \"${GCP_SECRET_NAME_GPG_LINUX_PACKAGES_PRIVATE_KEY\" \"${GPG_LINUX_PACKAGES_PRIVATE_KEY_VERSION}\""
-            ])
+             "./scripts/ci/gcp_sm_get_secret.sh GPG_LINUX_PACKAGES_PASSPHRASE \
+              \"${GCP_SECRET_NAME_GPG_LINUX_PACKAGES_PASSPHRASE}\" \
+              \"${GCP_SECRET_VERSION_GPG_LINUX_PACKAGES_PASSPHRASE}\"";
+             "./scripts/ci/gcp_sm_get_secret.sh GPG_LINUX_PACKAGES_PRIVATE_KEY \
+              \"${GCP_SECRET_NAME_GPG_LINUX_PACKAGES_PRIVATE_KEY}\" \
+              \"${GCP_SECRET_VERSION_GPG_LINUX_PACKAGES_PRIVATE_KEY}\"";
+           ])
       [
-        "if [ -f \"GPG_LINUX_PACKAGES_PASSPHRASE.secret\" ]; then GPG_LINUX_PACKAGES_PASSPHRASE=$(cat GPG_LINUX_PACKAGES_PASSPHRASE.secret; fi";
-        "if [ -f \"GPG_LINUX_PACKAGES_PRIVATE_KEY.secret\" ]; then GPG_LINUX_PACKAGES_PRIVATE_KEY=$(cat GPG_LINUX_PACKAGES_PRIVATE_KEY.secret; fi";
-        "./scripts/ci/create_rpm_repo.sh rockylinux 9.3"
+        "if [ -f \"GPG_LINUX_PACKAGES_PASSPHRASE.secret\" ]; then \
+         GPG_LINUX_PACKAGES_PASSPHRASE=$(cat \
+         GPG_LINUX_PACKAGES_PASSPHRASE.secret); fi";
+        "if [ -f \"GPG_LINUX_PACKAGES_PRIVATE_KEY.secret\" ]; then \
+         GPG_LINUX_PACKAGES_PRIVATE_KEY=$(cat \
+         GPG_LINUX_PACKAGES_PRIVATE_KEY.secret); fi";
+        "./scripts/ci/create_rpm_repo.sh rockylinux 9.3";
       ]
   in
   let job_rpm_repo_fedora =
@@ -172,20 +186,34 @@ let jobs pipeline_type =
              Artifacts job_build_fedora_package_data;
            ])
       ~variables:(archs_variables pipeline_type)
-      ~id_tokens:([("GCP_ID_TOKENS", Gitlab_ci.Types.Aud_string "https://iam.googleapis.com/projects/${GCP_WORKLOAD_IDENTITY_FEDERATION_PROJECT_ID}/locations/global/workloadIdentityPools/${GCP_WORKLOAD_IDENTITY_FEDERATION_POOL_ID}/providers/${GCP_WORKLOAD_IDENTITY_FEDERATION_PROVIDER_ID}")])
+      ~id_tokens:
+        [
+          ( "GCP_ID_TOKEN",
+            Gitlab_ci.Types.Aud_string
+              "https://iam.googleapis.com/projects/${GCP_WORKLOAD_IDENTITY_FEDERATION_PROJECT_ID}/locations/global/workloadIdentityPools/${GCP_WORKLOAD_IDENTITY_FEDERATION_POOL_ID}/providers/${GCP_WORKLOAD_IDENTITY_FEDERATION_PROVIDER_ID}"
+          );
+        ]
       ~image:Images.fedora_39
       ~before_script:
         (before_script
            ~source_version:true
            [
              "./scripts/ci/prepare-rpm-repo.sh";
-             "./scripts/ci/gcp_sm_get_secret.sh GPG_LINUX_PACKAGES_PASSPHRASE \"${GCP_SECRET_NAME_GPG_LINUX_PACKAGES_PASSPHRASE}\" \"${GPG_LINUX_PACKAGES_PASSPHRASE_VERSION}\"";
-             "./scripts/ci/gcp_sm_get_secret.sh GPG_LINUX_PACKAGES_PRIVATE_KEY \"${GCP_SECRET_NAME_GPG_LINUX_PACKAGES_PRIVATE_KEY\" \"${GPG_LINUX_PACKAGES_PRIVATE_KEY_VERSION}\""
+             "./scripts/ci/gcp_sm_get_secret.sh GPG_LINUX_PACKAGES_PASSPHRASE \
+              \"${GCP_SECRET_NAME_GPG_LINUX_PACKAGES_PASSPHRASE}\" \
+              \"${GCP_SECRET_VERSION_GPG_LINUX_PACKAGES_PASSPHRASE}\"";
+             "./scripts/ci/gcp_sm_get_secret.sh GPG_LINUX_PACKAGES_PRIVATE_KEY \
+              \"${GCP_SECRET_NAME_GPG_LINUX_PACKAGES_PRIVATE_KEY}\" \
+              \"${GCP_SECRET_VERSION_GPG_LINUX_PACKAGES_PRIVATE_KEY}\"";
            ])
       [
-        "if [ -f \"GPG_LINUX_PACKAGES_PASSPHRASE.secret\" ]; then GPG_LINUX_PACKAGES_PASSPHRASE=$(cat GPG_LINUX_PACKAGES_PASSPHRASE.secret; fi";
-        "if [ -f \"GPG_LINUX_PACKAGES_PRIVATE_KEY.secret\" ]; then GPG_LINUX_PACKAGES_PRIVATE_KEY=$(cat GPG_LINUX_PACKAGES_PRIVATE_KEY.secret; fi";
-        "./scripts/ci/create_rpm_repo.sh fedora 39 42"
+        "if [ -f \"GPG_LINUX_PACKAGES_PASSPHRASE.secret\" ]; then \
+         GPG_LINUX_PACKAGES_PASSPHRASE=$(cat \
+         GPG_LINUX_PACKAGES_PASSPHRASE.secret); fi";
+        "if [ -f \"GPG_LINUX_PACKAGES_PRIVATE_KEY.secret\" ]; then \
+         GPG_LINUX_PACKAGES_PRIVATE_KEY=$(cat \
+         GPG_LINUX_PACKAGES_PRIVATE_KEY.secret); fi";
+        "./scripts/ci/create_rpm_repo.sh fedora 39 42";
       ]
   in
   (* These test the installability *)
