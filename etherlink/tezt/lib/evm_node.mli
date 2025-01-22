@@ -35,12 +35,27 @@ type time_between_blocks =
       (** Interval at which the sequencer creates an empty block by
           default. *)
 
+type l2_chain_info = {
+  id : int;
+  restricted_rpcs : string option;
+  rpc_addr : string option;
+  rpc_port : int;
+  tx_pool_timeout_limit : int option;
+      (** --tx-pool-timeout-limit: transaction timeout inside the pool. *)
+  tx_pool_addr_limit : int option;
+      (** --tx-pool-addr-limit: maximum address allowed simultaneously inside
+          the pool. *)
+  tx_pool_tx_per_addr_limit : int option;
+      (** --tx-pool-tx-per-addr-limit: maximum transaction per address allowed
+          simultaneously inside the pool. *)
+  private_rpc_port : int option;
+}
+
 (** EVM node mode. *)
 type mode =
   | Observer of {
       initial_kernel : string;
       preimages_dir : string option;
-      private_rpc_port : int option;  (** Port for private RPC server*)
       rollup_node_endpoint : string;
     }
   | Threshold_encryption_observer of {
@@ -54,7 +69,6 @@ type mode =
           (** Path to the initial kernel used by the sequencer. *)
       preimage_dir : string option;
           (** Path to the directory with the associated preimages. *)
-      private_rpc_port : int option;  (** Port for private RPC server*)
       time_between_blocks : time_between_blocks option;
           (** See {!time_between_blocks}, if the value is not
               provided, the sequencer uses it default value. *)
@@ -66,34 +80,21 @@ type mode =
       catchup_cooldown : int option;
       max_number_of_chunks : int option;
       wallet_dir : string option;  (** --wallet-dir: client directory. *)
-      tx_pool_timeout_limit : int option;
-          (** --tx-pool-timeout-limit: transaction timeout inside the pool. *)
-      tx_pool_addr_limit : int option;
-          (** --tx-pool-addr-limit: maximum address allowed simultaneously inside
-              the pool. *)
-      tx_pool_tx_per_addr_limit : int option;
-          (** --tx-pool-tx-per-addr-limit: maximum transaction per address allowed
-              simultaneously inside the pool. *)
       dal_slots : int list option;
     }
   | Sandbox of {
       initial_kernel : string;
       preimage_dir : string option;
-      private_rpc_port : int option;
       time_between_blocks : time_between_blocks option;
       genesis_timestamp : Client.timestamp option;
       max_number_of_chunks : int option;
       wallet_dir : string option;
-      tx_pool_timeout_limit : int option;
-      tx_pool_addr_limit : int option;
-      tx_pool_tx_per_addr_limit : int option;
     }
   | Threshold_encryption_sequencer of {
       initial_kernel : string;
           (** Path to the initial kernel used by the sequencer. *)
       preimage_dir : string option;
           (** Path to the directory with the associated preimages. *)
-      private_rpc_port : int option;  (** Port for private RPC server*)
       time_between_blocks : time_between_blocks option;
           (** See {!time_between_blocks}, if the value is not
               provided, the sequencer uses it default value. *)
@@ -104,15 +105,7 @@ type mode =
       max_blueprints_catchup : int option;
       catchup_cooldown : int option;
       max_number_of_chunks : int option;
-      wallet_dir : string option;  (** --wallet-dir: client directory. *)
-      tx_pool_timeout_limit : int option;
-          (** --tx-pool-timeout-limit: transaction timeout inside the pool. *)
-      tx_pool_addr_limit : int option;
-          (** --tx-pool-addr-limit: maximum address allowed simultaneously inside
-              the pool. *)
-      tx_pool_tx_per_addr_limit : int option;
-          (** --tx-pool-tx-per-addr-limit: maximum transaction per address allowed
-              simultaneously inside the pool. *)
+      wallet_dir : string option;
       sequencer_sidecar_endpoint : string;
           (** --sequencer-sidecar-endpoint: Uri of the sidecar endpoints to which
               proposals are forwarded, and from where preblocks are fetched. *)
@@ -154,9 +147,7 @@ val create :
   ?runner:Runner.t ->
   ?mode:mode ->
   ?data_dir:string ->
-  ?rpc_addr:string ->
-  ?rpc_port:int ->
-  ?restricted_rpcs:string ->
+  ?websockets:bool ->
   string ->
   t
 
@@ -275,6 +266,13 @@ end
     with arguments found in the state. *)
 val spawn_init_config : ?extra_arguments:string list -> t -> Process.t
 
+val spawn_init_l2_config :
+  data_dir:string ->
+  ?path:string ->
+  ?extra_arguments:string list ->
+  unit ->
+  Process.t
+
 (** [spawn_init_config_minimal ~data_dir ?path ?extra_arguments ()] creates a
     minimal config with no cli argument populated as [spawn_init_config].
 
@@ -324,14 +322,12 @@ val init :
   ?runner:Runner.t ->
   ?mode:mode ->
   ?data_dir:string ->
-  ?rpc_addr:string ->
-  ?rpc_port:int ->
-  ?restricted_rpcs:string ->
+  ?websockets:bool ->
   string ->
   t Lwt.t
 
 (** Get the RPC port given as [--rpc-port] to a node. *)
-val rpc_port : t -> int
+val rpc_port : t -> int -> int
 
 (** [spawn_run ?extra_arguments evm_node] same as {!run} but spawns a
     process. *)
@@ -389,7 +385,7 @@ val wait_for_rollup_node_ahead : t -> int Lwt.t
 (** [wait_for_tx_pool_add_transaction ?timeout evm_node] waits for the event
     [tx_pool_add_transaction.v0] using {!wait_for} and returns the transaction
     hash. *)
-val wait_for_tx_pool_add_transaction : ?timeout:float -> t -> string Lwt.t
+val wait_for_tx_pool_add_transaction : ?timeout:float -> l2_chain_id:int -> t -> string Lwt.t
 
 (** [wait_for_shutdown ?can_terminate evm_node] waits until a node terminates
     and return its status. If the node is not running, make the test fail. If
@@ -419,10 +415,10 @@ val wait_for_start_history_mode : ?history_mode:string -> t -> string Lwt.t
     then [Constant.default_host] is used (it overrides [rpc-addr] or
     the [runner] argument).
 *)
-val rpc_endpoint : ?local:bool -> ?private_:bool -> t -> string
+val rpc_endpoint : ?local:bool -> ?private_:bool -> l2_chain_id:int -> t -> string
 
 (** A deprecated alias for [rpc_endpoint] where [local] optional parameter is not given. *)
-val endpoint : ?private_:bool -> t -> string
+val endpoint : ?private_:bool -> l2_chain_id:int -> t -> string
 
 (** JSON-RPC request. *)
 type request = {method_ : string; parameters : JSON.u}
@@ -431,17 +427,18 @@ type request = {method_ : string; parameters : JSON.u}
     the [evm_node], for the given [request].
     If [private_] is true, the request is sent to the private RPC
     server. *)
-val call_evm_rpc : ?private_:bool -> t -> request -> JSON.t Lwt.t
+val call_evm_rpc : ?private_:bool -> l2_chain_id:int -> t -> request -> JSON.t Lwt.t
 
 (** [batch_evm_rpc ?private_ evm_node requests] sends multiple JSON-RPC requests
     to the [evm_node], for the given [requests].
     If [private_] is true, the requests are sent to the private RPC
     server. *)
-val batch_evm_rpc : ?private_:bool -> t -> request list -> JSON.t list Lwt.t
+val batch_evm_rpc :
+  ?private_:bool -> l2_chain_id:int -> t -> request list -> JSON.t list Lwt.t
 
 (** Open a websocket connection with the EVM node. If [private_] is true, a
     connection is created with the private websocket endpoint of the node. *)
-val open_websocket : ?private_:bool -> t -> Websocket.t Lwt.t
+val open_websocket : ?private_:bool -> l2_chain_id:int -> t -> Websocket.t Lwt.t
 
 (** [call_evm_websocket ws request] sends a JSON-RPC request on the websocket
     connection [ws] and waits for the response. *)
@@ -455,13 +452,19 @@ val batch_evm_websocket : Websocket.t -> request list -> JSON.t list Lwt.t
 (** [jsonrpc] uses the [websocket] to make a JSON-RPC call if provided or falls
     back to using HTTP RPC request on the EVM node otherwise. *)
 val jsonrpc :
-  ?websocket:Websocket.t -> ?private_:bool -> t -> request -> JSON.t Lwt.t
+  ?websocket:Websocket.t ->
+  ?private_:bool ->
+  l2_chain_id:int ->
+  t ->
+  request ->
+  JSON.t Lwt.t
 
 (** [batch_jsonrpc] uses the [websocket] to make a JSON-RPC calls if provided or
     falls back to using an HTTP RPC batch request on the EVM node otherwise. *)
 val batch_jsonrpc :
   ?websocket:Websocket.t ->
   ?private_:bool ->
+  l2_chain_id:int ->
   t ->
   request list ->
   JSON.t list Lwt.t
@@ -474,7 +477,7 @@ val extract_error_message : JSON.t -> JSON.t
 
 (** [fetch_contract_code evm_node contract] returns the code associated to
     the given contract in the rollup. *)
-val fetch_contract_code : t -> string -> string Lwt.t
+val fetch_contract_code : l2_chain_id:int -> t -> string -> string Lwt.t
 
 (** [upgrade_payload ~root_hash ~activation_timestamp] gives the
     upgrade payload to put in a upgrade message, it will upgrade to
@@ -549,32 +552,41 @@ val wait_termination : t -> unit Lwt.t
 (** [make_kernel_installer_config ~output ()] create the config needed for the
     evm kernel used by the installer *)
 val make_kernel_installer_config :
-  ?max_delayed_inbox_blueprint_length:int ->
   ?mainnet_compat:bool ->
   ?remove_whitelist:bool ->
   ?kernel_root_hash:string ->
-  ?chain_id:int ->
-  ?bootstrap_balance:Wei.t ->
-  ?bootstrap_accounts:string list ->
+  ?l2_chain_ids:int list ->
   ?sequencer:string ->
-  ?delayed_bridge:string ->
-  ?ticketer:string ->
+  ?delayed_bridges:string list ->
   ?administrator:string ->
   ?sequencer_governance:string ->
   ?kernel_governance:string ->
   ?kernel_security_governance:string ->
+  ?maximum_allowed_ticks:int64 ->
+  ?max_blueprint_lookahead_in_seconds:int64 ->
+  ?enable_fa_bridge:bool ->
+  ?enable_dal:bool ->
+  ?dal_slots:int list ->
+  output:string ->
+  unit ->
+  (Process.t, unit) Runnable.t
+
+  (** [make_kernel_installer_config ~output ()] create the config needed for the
+    evm kernel used by the installer *)
+val make_l2_kernel_installer_config :
+  ?max_delayed_inbox_blueprint_length:int ->
+  ?mainnet_compat:bool ->
+  l2_chain_id:int ->
+  ?bootstrap_balance:Wei.t ->
+  ?bootstrap_accounts:string list ->
+  ?ticketer:string ->
   ?minimum_base_fee_per_gas:Wei.t ->
   ?da_fee_per_byte:Wei.t ->
   ?delayed_inbox_timeout:int ->
   ?delayed_inbox_min_levels:int ->
   ?sequencer_pool_address:string ->
-  ?maximum_allowed_ticks:int64 ->
   ?maximum_gas_per_transaction:int64 ->
-  ?max_blueprint_lookahead_in_seconds:int64 ->
   ?set_account_code:(string * string) list ->
-  ?enable_fa_bridge:bool ->
-  ?enable_dal:bool ->
-  ?dal_slots:int list ->
   output:string ->
   unit ->
   (Process.t, unit) Runnable.t
@@ -588,7 +600,7 @@ val describe_config :
   ?path:string -> ?hooks:Process_hooks.t -> unit -> unit Lwt.t
 
 (** Returns the [mode] with a fresh private RPC port if one was present. *)
-val mode_with_new_private_rpc : mode -> mode
+val node_with_new_private_rpc : t -> int list -> t
 
 (** A description of the metrics exported by the node. *)
 val list_metrics : ?hooks:Process_hooks.t -> unit -> unit Lwt.t
