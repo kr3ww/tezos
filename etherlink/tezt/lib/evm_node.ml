@@ -92,7 +92,8 @@ type mode =
   | Rpc of mode
 
 module Per_level_map = Map.Make (Int)
-module Chains = Map.Make (Int)
+
+let find_l2 id chains = List.find_opt (fun info -> info.id = id) chains
 
 module Parameters = struct
   type persistent_state = {
@@ -106,7 +107,7 @@ module Parameters = struct
     mutable pending_blueprint_finalized :
       unit option Lwt.u list Per_level_map.t;
     mode : mode;
-    chains : l2_chain_info Chains.t;
+    chains : l2_chain_info list;
     data_dir : string;
     endpoint : string;
     runner : Runner.t option;
@@ -619,13 +620,11 @@ let chain_with_new_private_rpc l2_chain_info =
 
 let node_with_new_private_rpc (evm_node : t) (targets : int list) =
   let chains =
-    List.fold_left
-      (fun acc target ->
-        match Chains.find_opt target acc with
-        | None -> acc
-        | Some chain -> Chains.add target (chain_with_new_private_rpc chain) acc)
+    List.map
+      (fun chain ->
+        if List.mem chain.id targets then chain_with_new_private_rpc chain
+        else chain)
       evm_node.persistent_state.chains
-      targets
   in
   let persistent_state = {evm_node.persistent_state with chains} in
   {evm_node with persistent_state}
@@ -753,58 +752,8 @@ let node_with_new_private_rpc (evm_node : t) (targets : int list) =
          }
    | _ -> mode *)
 
-(* let create_l2_chain ?(path = Uses.path Constant.octez_evm_node) ?runner
-     ?data_dir ?rpc_addr ?rpc_port ?restricted_rpcs ?(websockets = false)
-     endpoint =
-   let arguments, rpc_addr, rpc_port =
-     connection_arguments ?rpc_addr ?rpc_port ?runner ()
-   in
-   let new_name () =
-     match mode with
-     | Proxy -> "proxy_" ^ fresh_name ()
-     | Sequencer _ -> "sequencer_" ^ fresh_name ()
-     | Sandbox _ -> "sandbox_" ^ fresh_name ()
-     | Threshold_encryption_sequencer _ -> "te_sequencer_" ^ fresh_name ()
-     | Observer _ -> "observer_" ^ fresh_name ()
-     | Threshold_encryption_observer _ ->
-         "threshold_encryption_observer_" ^ fresh_name ()
-     | Rpc _ -> "rpc_" ^ fresh_name ()
-   in
-   let name = Option.value ~default:(new_name ()) name in
-   let data_dir =
-     match data_dir with None -> Temp.dir name | Some dir -> dir
-   in
-   let evm_node : t =
-     create
-       ~path
-       ~name
-       {
-         arguments;
-         pending_ready = [];
-         last_injected_level = 0;
-         pending_blueprint_injected = Per_level_map.empty;
-         last_applied_level = 0;
-         pending_blueprint_applied = Per_level_map.empty;
-         last_finalized_level = 0;
-         pending_blueprint_finalized = Per_level_map.empty;
-         mode;
-         data_dir;
-         rpc_addr;
-         rpc_port;
-         endpoint;
-         restricted_rpcs;
-         runner;
-         websockets;
-       }
-   in
-   on_event evm_node (handle_is_ready_event evm_node) ;
-   on_event evm_node (handle_blueprint_injected_event evm_node) ;
-   on_event evm_node (handle_blueprint_applied_event evm_node) ;
-   on_event evm_node (handle_blueprint_finalized_event evm_node) ;
-   evm_node *)
-
 let create ?(path = Uses.path Constant.octez_evm_node) ?name ?runner
-    ?(mode = Proxy) ?data_dir ?(websockets = false) endpoint =
+    ?(mode = Proxy) ?data_dir ?(websockets = false) ?(chains = []) endpoint =
   let new_name () =
     match mode with
     | Proxy -> "proxy_" ^ fresh_name ()
@@ -820,7 +769,6 @@ let create ?(path = Uses.path Constant.octez_evm_node) ?name ?runner
   let data_dir =
     match data_dir with None -> Temp.dir name | Some dir -> dir
   in
-  let chains = Chains.empty in
   (* TODO REMOVE THIS IN REBASE (IF YOU SEE THIS REVIEWER IT'S AN OVERSIGHT)*)
   Format.eprintf
     "Taille : \
@@ -860,8 +808,8 @@ let name evm_node = evm_node.name
 
 let rpc_port evm_node chain_id =
   let chains = evm_node.persistent_state.chains in
-  let chain = Chains.find chain_id chains in
-  chain.rpc_port
+  let chain = find_l2 chain_id chains in
+  match chain with None -> assert false | Some chain -> chain.rpc_port
 
 let data_dir evm_node = evm_node.persistent_state.data_dir
 
@@ -1010,17 +958,46 @@ module Config_file = struct
     write node config
 end
 
-let spawn_init_l2_config ~data_dir ?(path = Uses.(path Constant.octez_evm_node))
-    ?(extra_arguments = []) () =
-  Process.spawn ~name:"evm_node_init_config" path
-  @@ ["init"; "chain"; "config"; "--data-dir"; data_dir]
-  @ extra_arguments
-
 let spawn_init_config_minimal ~data_dir
     ?(path = Uses.(path Constant.octez_evm_node)) ?(extra_arguments = []) () =
   Process.spawn ~name:"evm_node_init_config" path
   @@ ["init"; "config"; "--data-dir"; data_dir]
   @ extra_arguments
+
+let spawn_init_l2_config ?(path = Uses.(path Constant.octez_evm_node))
+    ?(extra_arguments = []) ~data_dir l2_chain_info =
+  let arguments =
+    Cli_arg.optional_arg
+      "tx-pool-addr-limit"
+      Int.to_string
+      l2_chain_info.tx_pool_addr_limit
+    @ Cli_arg.optional_arg
+        "tx-pool-timeout-limit"
+        Int.to_string
+        l2_chain_info.tx_pool_timeout_limit
+    @ Cli_arg.optional_arg
+        "tx-pool-tx-per-addr-limit"
+        Int.to_string
+        l2_chain_info.tx_pool_tx_per_addr_limit
+    @ Cli_arg.optional_arg
+        "restricted-rpcs"
+        Fun.id
+        l2_chain_info.restricted_rpcs
+    @ Cli_arg.optional_arg "rpc-addr" Fun.id l2_chain_info.rpc_addr
+    @ Cli_arg.optional_arg
+        "private-rpc-port"
+        Int.to_string
+        l2_chain_info.private_rpc_port
+    @ [
+        "--rpc-port";
+        Int.to_string l2_chain_info.rpc_port;
+        "--l2-chain-id";
+        Int.to_string l2_chain_info.id;
+      ]
+  in
+  Process.spawn ~name:"evm_node_init_config" path
+  @@ ["init"; "chain"; "config"; "--data-dir"; data_dir]
+  @ arguments @ extra_arguments
 
 let spawn_init_config ?(extra_arguments = []) evm_node =
   let shared_args =
@@ -1192,12 +1169,23 @@ let spawn_init_config ?(extra_arguments = []) evm_node =
           preimages_dir;
         ]
   in
-  spawn_command evm_node @@ ["init"; "config"] @ mode_args @ shared_args
-  @ extra_arguments
+  let* () =
+    Lwt_list.iter_p
+      (fun l2_chain ->
+        Process.check
+        @@ spawn_init_l2_config
+             ~data_dir:evm_node.persistent_state.data_dir
+             l2_chain)
+      evm_node.persistent_state.chains
+  in
+  Process.check @@ spawn_command evm_node @@ ["init"; "config"] @ mode_args
+  @ shared_args @ extra_arguments
 
 let rpc_endpoint ?(local = false) ?(private_ = false) ?(l2_chain_id = 1)
     (evm_node : t) =
-  let chain = Chains.find l2_chain_id evm_node.persistent_state.chains in
+  let chain =
+    Option.get @@ find_l2 l2_chain_id evm_node.persistent_state.chains
+  in
   let addr, port, path =
     let host =
       if local then Constant.default_host
@@ -1309,9 +1297,34 @@ let patch_config_with_experimental_feature
        ~name:"monitor_websocket_heartbeat"
        (`O [("ping_interval", `Float 0.5); ("ping_timeout", `Float 2.)])
 
+let create_l2 ?restricted_rpcs ?rpc_addr ?rpc_port ?tx_pool_timeout_limit
+    ?tx_pool_addr_limit ?tx_pool_tx_per_addr_limit ?private_rpc_port
+    ~l2_chain_id () =
+  let rpc_port = Option.value rpc_port ~default:(Port.fresh ()) in
+  {
+    id = l2_chain_id;
+    restricted_rpcs;
+    rpc_addr;
+    rpc_port;
+    tx_pool_timeout_limit;
+    tx_pool_addr_limit;
+    tx_pool_tx_per_addr_limit;
+    private_rpc_port;
+  }
+
 let init ?patch_config ?name ?runner ?mode ?data_dir ?websockets rollup_node =
-  let evm_node = create ?name ?runner ?mode ?data_dir ?websockets rollup_node in
-  let* () = Process.check @@ spawn_init_config evm_node in
+  let l2_chains = List.init 1 (fun l2_chain_id -> create_l2 ~l2_chain_id ()) in
+  let evm_node =
+    create
+      ~chains:l2_chains
+      ?name
+      ?runner
+      ?mode
+      ?data_dir
+      ?websockets
+      rollup_node
+  in
+  let* () = spawn_init_config evm_node in
   let* () =
     match patch_config with
     | Some patch_config -> Config_file.update evm_node patch_config

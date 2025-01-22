@@ -148,6 +148,7 @@ val create :
   ?mode:mode ->
   ?data_dir:string ->
   ?websockets:bool ->
+  ?chains:l2_chain_info list ->
   string ->
   t
 
@@ -264,14 +265,7 @@ end
 
 (** [spawn_init_config ?extra_arguments evm_node] runs "init config"
     with arguments found in the state. *)
-val spawn_init_config : ?extra_arguments:string list -> t -> Process.t
-
-val spawn_init_l2_config :
-  data_dir:string ->
-  ?path:string ->
-  ?extra_arguments:string list ->
-  unit ->
-  Process.t
+val spawn_init_config : ?extra_arguments:string list -> t -> unit Lwt.t
 
 (** [spawn_init_config_minimal ~data_dir ?path ?extra_arguments ()] creates a
     minimal config with no cli argument populated as [spawn_init_config].
@@ -385,7 +379,8 @@ val wait_for_rollup_node_ahead : t -> int Lwt.t
 (** [wait_for_tx_pool_add_transaction ?timeout evm_node] waits for the event
     [tx_pool_add_transaction.v0] using {!wait_for} and returns the transaction
     hash. *)
-val wait_for_tx_pool_add_transaction : ?timeout:float -> ?l2_chain_id:int -> t -> string Lwt.t
+val wait_for_tx_pool_add_transaction :
+  ?timeout:float -> ?l2_chain_id:int -> t -> string Lwt.t
 
 (** [wait_for_shutdown ?can_terminate evm_node] waits until a node terminates
     and return its status. If the node is not running, make the test fail. If
@@ -415,7 +410,8 @@ val wait_for_start_history_mode : ?history_mode:string -> t -> string Lwt.t
     then [Constant.default_host] is used (it overrides [rpc-addr] or
     the [runner] argument).
 *)
-val rpc_endpoint : ?local:bool -> ?private_:bool -> ?l2_chain_id:int -> t -> string
+val rpc_endpoint :
+  ?local:bool -> ?private_:bool -> ?l2_chain_id:int -> t -> string
 
 (** A deprecated alias for [rpc_endpoint] where [local] optional parameter is not given. *)
 val endpoint : ?private_:bool -> ?l2_chain_id:int -> t -> string
@@ -427,7 +423,8 @@ type request = {method_ : string; parameters : JSON.u}
     the [evm_node], for the given [request].
     If [private_] is true, the request is sent to the private RPC
     server. *)
-val call_evm_rpc : ?private_:bool -> ?l2_chain_id:int -> t -> request -> JSON.t Lwt.t
+val call_evm_rpc :
+  ?private_:bool -> ?l2_chain_id:int -> t -> request -> JSON.t Lwt.t
 
 (** [batch_evm_rpc ?private_ evm_node requests] sends multiple JSON-RPC requests
     to the [evm_node], for the given [requests].
@@ -438,7 +435,8 @@ val batch_evm_rpc :
 
 (** Open a websocket connection with the EVM node. If [private_] is true, a
     connection is created with the private websocket endpoint of the node. *)
-val open_websocket : ?private_:bool -> ?l2_chain_id:int -> t -> Websocket.t Lwt.t
+val open_websocket :
+  ?private_:bool -> ?l2_chain_id:int -> t -> Websocket.t Lwt.t
 
 (** [call_evm_websocket ws request] sends a JSON-RPC request on the websocket
     connection [ws] and waits for the response. *)
@@ -571,7 +569,7 @@ val make_kernel_installer_config :
   unit ->
   (Process.t, unit) Runnable.t
 
-  (** [make_kernel_installer_config ~output ()] create the config needed for the
+(** [make_kernel_installer_config ~output ()] create the config needed for the
     evm kernel used by the installer *)
 val make_l2_kernel_installer_config :
   ?max_delayed_inbox_blueprint_length:int ->
