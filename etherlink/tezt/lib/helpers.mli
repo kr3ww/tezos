@@ -67,6 +67,7 @@ val next_rollup_node_level :
 val produce_block :
   ?wait_on_blueprint_applied:bool ->
   ?timestamp:string ->
+  l2_chain_id:int ->
   Evm_node.t ->
   (int, Rpc.error) result Lwt.t
 
@@ -76,6 +77,7 @@ val next_evm_level :
   evm_node:Evm_node.t ->
   sc_rollup_node:Sc_rollup_node.t ->
   client:Client.t ->
+  l2_chain_id:int ->
   unit Lwt.t
 
 (** Path to the directory containing sample inputs. *)
@@ -116,13 +118,19 @@ val check_block_consistency :
   left:Evm_node.t ->
   right:Evm_node.t ->
   ?error_msg:string ->
+  l2_chain_id:int ->
   block:[< `Latest | `Level of int32 | `Finalized] ->
   unit ->
   unit Lwt.t
 
 (** Checks latest block using {!check_block_consistency}. *)
 val check_head_consistency :
-  left:Evm_node.t -> right:Evm_node.t -> ?error_msg:string -> unit -> unit Lwt.t
+  left:Evm_node.t ->
+  right:Evm_node.t ->
+  l2_chain_id:int ->
+  ?error_msg:string ->
+  unit ->
+  unit Lwt.t
 
 (** [sequencer_upgrade ~sc_rollup_address ~sequencer_admin
     ~sequencer_admin_contract ~client ~upgrade_to
@@ -162,6 +170,7 @@ val bake_until_sync :
   ?timeout:float ->
   sc_rollup_node:Sc_rollup_node.t ->
   proxy:Evm_node.t ->
+  l2_chain_id:int ->
   sequencer:Evm_node.t ->
   client:Client.t ->
   unit ->
@@ -173,6 +182,7 @@ val bake_until_sync :
 val wait_for_transaction_receipt :
   ?websocket:Websocket.t ->
   ?count:int ->
+  l2_chain_id:int ->
   evm_node:Evm_node.t ->
   transaction_hash:string ->
   unit ->
@@ -181,7 +191,8 @@ val wait_for_transaction_receipt :
 (** [wait_for_application ~produce_block apply] returns only when the `apply`
     yields, or fails when 10 blocks (produced with [produce_block] have passed. *)
 val wait_for_application :
-  produce_block:(unit -> ('a, Rpc.error) result Lwt.t) ->
+  l2_chain_id:int ->
+  produce_block:(int -> ('a, Rpc.error) result Lwt.t) ->
   (unit -> 'b Lwt.t) ->
   'b Lwt.t
 
@@ -189,6 +200,7 @@ val wait_for_application :
     to the [evm_node] and returns the requests and transaction hashes. *)
 val batch_n_transactions :
   ?websocket:Websocket.t ->
+  l2_chain_id:int ->
   evm_node:Evm_node.t ->
   string list ->
   (Evm_node.request list * string list) Lwt.t
@@ -199,7 +211,8 @@ val batch_n_transactions :
     applied after [wait_for_blocks] blocks. *)
 val send_n_transactions :
   ?websocket:Websocket.t ->
-  produce_block:(unit -> ('a, Rpc.error) result Lwt.t) ->
+  produce_block:(int -> ('a, Rpc.error) result Lwt.t) ->
+  l2_chain_id:int ->
   evm_node:Evm_node.t ->
   ?wait_for_blocks:int ->
   string list ->
@@ -219,6 +232,7 @@ val find_and_execute_withdrawal :
   withdrawal_level:int ->
   commitment_period:int ->
   challenge_window:int ->
+  l2_chain_id:int ->
   evm_node:Evm_node.t ->
   sc_rollup_node:Sc_rollup_node.t ->
   sc_rollup_address:string ->
@@ -231,26 +245,30 @@ val find_and_execute_withdrawal :
 val init_sequencer_sandbox :
   ?maximum_gas_per_transaction:int64 ->
   ?genesis_timestamp:Client.timestamp ->
-  ?tx_pool_tx_per_addr_limit:int ->
   ?set_account_code:(string * string) list ->
   ?da_fee_per_byte:Wei.t ->
   ?minimum_base_fee_per_gas:Wei.t ->
   ?patch_config:(JSON.t -> JSON.t) ->
   ?kernel:Uses.t ->
   ?bootstrap_accounts:string list ->
+  l2_chain_id:int ->
   unit ->
   Evm_node.t Lwt.t
 
 (** [send_transaction_to_sequencer send evm_node] sends the
     transaction using [send] and produces a block to include it. *)
-val send_transaction_to_sequencer : (unit -> 'a Lwt.t) -> Evm_node.t -> 'a Lwt.t
+val send_transaction_to_sequencer :
+  (unit -> 'a Lwt.t) -> l2_chain_id:int -> Evm_node.t -> 'a Lwt.t
 
 (** [send_transactions_to_sequencer sends evm_node] sends the
     transactions using [sends] and produces a block to include them.
     Returns the number of transactions included in the block together
     with the results of [sends]. *)
 val send_transactions_to_sequencer :
-  sends:(unit -> 'a Lwt.t) list -> Evm_node.t -> (int * 'a list) Lwt.t
+  sends:(unit -> 'a Lwt.t) list ->
+  l2_chain_id:int ->
+  Evm_node.t ->
+  (int * 'a list) Lwt.t
 
 (** Run [octez-client transfer amount from giver to bridge --entrypoint deposit --arg '(Pair "sr_address" l2_address)']. *)
 val deposit :

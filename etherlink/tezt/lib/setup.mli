@@ -40,7 +40,7 @@ val setup_l1_contracts :
   ?dictator:Account.key -> kernel:Kernel.t -> Client.t -> l1_contracts Lwt.t
 
 (** [run_new_rpc_endpoint node] starts a new rpc node following the setup. *)
-val run_new_rpc_endpoint : Evm_node.t -> Evm_node.t Lwt.t
+val run_new_rpc_endpoint : l2_chain_id:int -> Evm_node.t -> Evm_node.t Lwt.t
 
 (**[run_new_rpc_endpoint ~sc_rollup_node node] starts a new observer following
    the setup. *)
@@ -50,6 +50,7 @@ val run_new_observer_node :
   sc_rollup_node:Sc_rollup_node.t ->
   ?rpc_server:Evm_node.rpc_server ->
   ?websockets:bool ->
+  l2_chain_id:int ->
   Evm_node.t ->
   Evm_node.t Lwt.t
 
@@ -60,7 +61,6 @@ val register_test :
   __FILE__:string ->
   ?max_delayed_inbox_blueprint_length:int ->
   ?block_storage_sqlite3:bool ->
-  ?sequencer_rpc_port:int ->
   ?sequencer_private_rpc_port:int ->
   ?genesis_timestamp:Client.timestamp ->
   ?time_between_blocks:Evm_node.time_between_blocks ->
@@ -105,7 +105,6 @@ val register_test_for_kernels :
   __FILE__:string ->
   ?max_delayed_inbox_blueprint_length:int ->
   ?block_storage_sqlite3:bool ->
-  ?sequencer_rpc_port:int ->
   ?sequencer_private_rpc_port:int ->
   ?genesis_timestamp:Client.timestamp ->
   ?time_between_blocks:Evm_node.time_between_blocks ->
@@ -146,7 +145,6 @@ val setup_sequencer :
   ?max_delayed_inbox_blueprint_length:int ->
   ?next_wasm_runtime:bool ->
   ?block_storage_sqlite3:bool ->
-  ?sequencer_rpc_port:int ->
   ?sequencer_private_rpc_port:int ->
   mainnet_compat:bool ->
   ?genesis_timestamp:Client.timestamp ->
