@@ -1674,11 +1674,91 @@ let inject_batched_reveals cctxt
   let* _ = aux heads_stream starter_reveals in
   return_unit
 
+(* TODO desc
+   same as [inject_operation_internal] but simplified and for a list of
+   operations
+*)
+let fast_inject_reveal_ops (type kind) cctxt ~fee ~gas_limit ~storage_limit
+    (reveal_batch : (source_with_uri * kind Annotated_manager_operation.t) list)
+    =
+  let open Lwt_result_syntax in
+  let chain = cctxt#chain in
+  let block = cctxt#block in
+  let counter = Manager_counter.Internal_for_tests.of_int 0 in
+  let*? reveal_batch =
+    let build_contents_batch :
+        source_with_uri * kind Annotated_manager_operation.t ->
+        (source_with_uri * kind Annotated_manager_operation.annotated_list)
+        tzresult =
+     fun (source, op) ->
+      let open Result_syntax in
+      let* op = Annotated_manager_operation.set_source source.pkh op in
+      let* op = Annotated_manager_operation.set_counter counter op in
+      let* op = Annotated_manager_operation.join_fee fee op in
+      let* op = Annotated_manager_operation.join_gas_limit gas_limit op in
+      let* op =
+        Annotated_manager_operation.join_storage_limit storage_limit op
+      in
+      return (source, Annotated_manager_operation.Single_manager op)
+    in
+    List.map_e build_contents_batch reveal_batch
+  in
+  let* reveal_bytes_batch =
+    let branch = 0 in
+    let* block =
+      (* TODO export parameter *)
+      match block with
+      | `Head 0 ->
+          (* Default client's block value: we branch to head's grandfather *)
+          return (`Head (2 + branch))
+      | `Head n -> return (`Head (n + branch))
+      | `Hash (h, n) -> return (`Hash (h, n + branch))
+      | `Alias (a, n) -> return (`Alias (a, n))
+      | `Genesis -> return `Genesis
+      | `Level i -> return (`Level i)
+    in
+    let* branch = Shell_services.Blocks.hash cctxt ~chain ~block () in
+    List.map_es
+      (fun (source, op) ->
+        let*? contents =
+          Annotated_manager_operation.manager_list_from_annotated op
+        in
+        let bytes =
+          Data_encoding.Binary.to_bytes_exn
+            Operation.unsigned_encoding
+            ({branch}, Contents_list contents)
+        in
+        let* signature =
+          let watermark =
+            match contents with
+            (* TODO-TB sign attestation? *)
+            | _ -> Signature.Generic_operation
+          in
+          let* signature =
+            Client_keys.sign cctxt ~watermark source.sk_uri bytes
+          in
+          return_some signature
+        in
+        let op : _ Operation.t =
+          {shell = {branch}; protocol_data = {contents; signature}}
+        in
+        return
+          (Data_encoding.Binary.to_bytes_exn
+             Operation.encoding
+             (Operation.pack op)))
+      reveal_batch
+  in
+  let* _ophs =
+    Shell_services.Injection.private_operations cctxt ~chain reveal_bytes_batch
+  in
+  let*! () = cctxt#message "Operations successfully injected in the node." in
+  return_unit
+
 (* Monitors the node's head to inject reveal batches. *)
 let inject_reaming_reveals cctxt
     ~(reveal_batches :
        (source_with_uri * Annotated_manager_operation.packed) list list list)
-    ~fee ~gas_limit ~storage_limit ~fee_parameter _batches_per_block =
+    ~fee ~gas_limit ~storage_limit ~fee_parameter:_ _batches_per_block =
   let open Lwt_result_syntax in
   let chain = cctxt#chain in
   let* heads_stream, stop = Shell_services.Monitor.heads cctxt chain in
@@ -1696,39 +1776,12 @@ let inject_reaming_reveals cctxt
             let* () =
               List.iter_ep
                 (fun batch ->
-                  let* () =
-                    List.iter_ep
-                      (fun (source, op) ->
-                        let (Annotated_manager_operation.Manager_list contents)
-                            =
-                          Annotated_manager_operation.manager_of_list [op]
-                        in
-                        (* TODO inject several operations with one RPC
-                           Shell_services.Injection.private_operations
-                           RPC /private/injection/operations
-                           https://gitlab.com/tezos/tezos/-/merge_requests/4985
-                        *)
-                        let* _ =
-                          Injection.inject_manager_operation
-                            cctxt
-                            ~chain:cctxt#chain
-                            ~block:cctxt#block
-                            ?confirmations:cctxt#confirmations
-                            ~dry_run:false
-                            ~verbose_signing:false
-                            ~simulation:false
-                            ~force:false
-                            ~source:source.pkh
-                            ~fee:(Limit.of_option fee)
-                            ~gas_limit:(Limit.of_option gas_limit)
-                            ~storage_limit:(Limit.of_option storage_limit)
-                            ~src_pk:source.pk
-                            ~src_sk:source.sk_uri
-                            ~replace_by_fees:false
-                            ~fee_parameter
-                            contents
-                        in
-                        return_unit)
+                  let* _ =
+                    fast_inject_reveal_ops
+                      cctxt
+                      ~fee:(Limit.of_option fee)
+                      ~gas_limit:(Limit.of_option gas_limit)
+                      ~storage_limit:(Limit.of_option storage_limit)
                       batch
                   in
                   return_unit)
