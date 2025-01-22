@@ -157,7 +157,7 @@ let erc20_latency (config : Config.t) =
       ~endpoint
       ~abi_label:label
       ~address:"0xB1Ea698633d57705e93b0E40c1077d46CD6A51d8"
-      ~method_call:"deposit"
+      ~method_call:"deposit()"
       ~value:(Wei.of_eth_int 1)
       ()
   in
