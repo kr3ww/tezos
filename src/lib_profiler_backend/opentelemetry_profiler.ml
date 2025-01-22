@@ -58,6 +58,28 @@ let trace_operation op ?attrs =
   in
   trace ~trace_id:(op_hash_to_trace_id op_hash) ~attrs
 
+let trace_mempool mempool ?trace_state ?service_name ?attrs ?kind ?parent ?scope
+    ?links name k =
+  let trace_set set k =
+    Operation_hash.Set.fold
+      (fun oph k () ->
+        trace_operation
+          (`Hash oph)
+          ?trace_state
+          ?service_name
+          ?attrs
+          ?kind
+          ?parent
+          ?scope
+          ?links
+          name
+          k)
+      set
+      k
+  in
+  let traced_known_valids = trace_set mempool.Mempool.known_valid k in
+  trace_set mempool.pending traced_known_valids ()
+
 let update_scope s f =
   match s with
   | Some s ->

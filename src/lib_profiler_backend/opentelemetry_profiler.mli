@@ -55,6 +55,20 @@ val trace_operation :
   (unit -> 'a) ->
   'a
 
+(** [trace_mempool mempool id k] starts a trace for each operation in the given mempool. *)
+val trace_mempool :
+  Mempool.t ->
+  ?trace_state:string ->
+  ?service_name:string ->
+  ?attrs:(string * Opentelemetry.value) trace ->
+  ?kind:Opentelemetry_proto.Trace.span_span_kind ->
+  ?parent:Opentelemetry.Span_id.t ->
+  ?scope:Opentelemetry.Scope.t ->
+  ?links:Opentelemetry_proto.Trace.span_link trace ->
+  string ->
+  (unit -> 'a) ->
+  'a
+
 (** [update_scope s f] updates the Opentelemetry scope in the ambient context
     before calling [f]. *)
 val update_scope : Opentelemetry.Scope.t option -> (unit -> 'a) -> 'a
