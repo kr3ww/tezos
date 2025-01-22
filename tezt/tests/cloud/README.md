@@ -99,3 +99,23 @@ command:
 ```
 dune exec tezt/tests/cloud/main.exe -- cloud clean up -v
 ```
+
+## Configuration file
+
+To run the performance `tezt_cloud`, you should create a `config.json` file. 
+In this JSON file, you need to add the following information to be 
+able to run the test:
+- evm_endpoint: Specifies which EVM node you want to connect to.
+- bridge: The L1 address of the bridge for depositing Tez.
+- sr_address: The address of the smart rollup.
+- network: The endpoint of the L1 network.
+
+Example for Ghostnet:
+```
+{
+    "evm_endpoint" : "https://node.ghostnet.etherlink.com", 
+    "bridge" : "KT1VEjeQfDBSfpDH5WeBM5LukHPGM2htYEh3",
+    "sr_address" : "sr18wx6ezkeRjt1SZSeZ2UQzQN3Uc3YLMLqg",
+    "network" : "rpc.ghostnet.teztnets.com" 
+}
+```
