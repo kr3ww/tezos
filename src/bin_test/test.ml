@@ -166,7 +166,7 @@ let () =
     let worker = match worker with Ok w -> w | Error _ -> assert false in
 
     run eio_lwt_compute worker ;
-    let _ = Worker.shutdown worker in
+    let () = Lwt_eio.run_lwt @@ fun () -> Worker.shutdown worker in
 
     let () = (() [@profiler.stop]) in
     () ) ;
