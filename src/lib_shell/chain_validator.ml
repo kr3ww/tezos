@@ -581,6 +581,18 @@ let on_notify_head w peer_id (block_hash, header) mempool =
           return_ok_unit
       | None -> return_ok_unit)
 
+let on_notify_head w peer_id blh mempool =
+  (on_notify_head
+     w
+     peer_id
+     blh
+     mempool
+   [@profiler.custom_f
+     {driver_ids = [Opentelemetry]}
+       (Opentelemetry_profiler.trace_mempool
+          mempool
+          "Chain_validator.on_notify_head")])
+
 let on_disconnection w peer_id =
   let open Lwt_result_syntax in
   let nv = Worker.state w in

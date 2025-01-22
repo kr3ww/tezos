@@ -704,6 +704,11 @@ module Make_s
        shell.fetching <- Operation_hash.Set.add oph shell.fetching ;
        spawn_fetch_operation ~notify_arrival:true))
     [@profiler.aggregate_f {verbosity = Info} "may_fetch_operation"]
+    [@profiler.custom_f
+      {driver_ids = [Opentelemetry]}
+        (Opentelemetry_profiler.trace_operation
+           (`Hash oph)
+           "Prevalidator.may_fetch_operation")]
 
   (** Module containing functions that are the internal transitions
       of the mempool. These functions are called by the {!Worker} when
@@ -894,13 +899,16 @@ module Make_s
 
     let on_notify (shell : ('operation_data, _) types_state_shell) peer mempool
         =
-      let may_fetch_operation = may_fetch_operation shell (Some peer) in
-      let () =
-        Operation_hash.Set.iter may_fetch_operation mempool.Mempool.known_valid
-      in
-      Seq.iter
-        may_fetch_operation
-        (Operation_hash.Set.to_seq mempool.Mempool.pending)
+      (let may_fetch_operation = may_fetch_operation shell (Some peer) in
+       let () =
+         Operation_hash.Set.iter may_fetch_operation mempool.Mempool.known_valid
+       in
+       Seq.iter
+         may_fetch_operation
+         (Operation_hash.Set.to_seq mempool.Mempool.pending))
+      [@profiler.custom_f
+        {driver_ids = [Opentelemetry]}
+          (Opentelemetry_profiler.trace_mempool mempool "on_notify")]
 
     let on_flush ~handle_branch_refused pv new_predecessor new_live_blocks
         new_live_operations =

@@ -289,7 +289,12 @@ let handle_msg state msg =
            and responses? *)
         Peer_metadata.incr meta @@ Received_advertisement Head ;
         Lwt.return_unit))
-      [@profiler.span_s {verbosity = Notice} ["Current_head"]])
+      [@profiler.span_s {verbosity = Notice} ["Current_head"]]
+      [@profiler.custom_f
+        {driver_ids = [Opentelemetry]}
+          (Opentelemetry_profiler.trace_mempool
+             mempool
+             "P2p_reader.Current_head")])
   | Get_block_headers hashes ->
       (Peer_metadata.incr meta @@ Received_request Block_header ;
        List.iter_p
