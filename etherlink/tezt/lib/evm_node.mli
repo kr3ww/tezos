@@ -385,7 +385,7 @@ val wait_for_rollup_node_ahead : t -> int Lwt.t
 (** [wait_for_tx_pool_add_transaction ?timeout evm_node] waits for the event
     [tx_pool_add_transaction.v0] using {!wait_for} and returns the transaction
     hash. *)
-val wait_for_tx_pool_add_transaction : ?timeout:float -> l2_chain_id:int -> t -> string Lwt.t
+val wait_for_tx_pool_add_transaction : ?timeout:float -> ?l2_chain_id:int -> t -> string Lwt.t
 
 (** [wait_for_shutdown ?can_terminate evm_node] waits until a node terminates
     and return its status. If the node is not running, make the test fail. If
@@ -415,10 +415,10 @@ val wait_for_start_history_mode : ?history_mode:string -> t -> string Lwt.t
     then [Constant.default_host] is used (it overrides [rpc-addr] or
     the [runner] argument).
 *)
-val rpc_endpoint : ?local:bool -> ?private_:bool -> l2_chain_id:int -> t -> string
+val rpc_endpoint : ?local:bool -> ?private_:bool -> ?l2_chain_id:int -> t -> string
 
 (** A deprecated alias for [rpc_endpoint] where [local] optional parameter is not given. *)
-val endpoint : ?private_:bool -> l2_chain_id:int -> t -> string
+val endpoint : ?private_:bool -> ?l2_chain_id:int -> t -> string
 
 (** JSON-RPC request. *)
 type request = {method_ : string; parameters : JSON.u}
@@ -427,18 +427,18 @@ type request = {method_ : string; parameters : JSON.u}
     the [evm_node], for the given [request].
     If [private_] is true, the request is sent to the private RPC
     server. *)
-val call_evm_rpc : ?private_:bool -> l2_chain_id:int -> t -> request -> JSON.t Lwt.t
+val call_evm_rpc : ?private_:bool -> ?l2_chain_id:int -> t -> request -> JSON.t Lwt.t
 
 (** [batch_evm_rpc ?private_ evm_node requests] sends multiple JSON-RPC requests
     to the [evm_node], for the given [requests].
     If [private_] is true, the requests are sent to the private RPC
     server. *)
 val batch_evm_rpc :
-  ?private_:bool -> l2_chain_id:int -> t -> request list -> JSON.t list Lwt.t
+  ?private_:bool -> ?l2_chain_id:int -> t -> request list -> JSON.t list Lwt.t
 
 (** Open a websocket connection with the EVM node. If [private_] is true, a
     connection is created with the private websocket endpoint of the node. *)
-val open_websocket : ?private_:bool -> l2_chain_id:int -> t -> Websocket.t Lwt.t
+val open_websocket : ?private_:bool -> ?l2_chain_id:int -> t -> Websocket.t Lwt.t
 
 (** [call_evm_websocket ws request] sends a JSON-RPC request on the websocket
     connection [ws] and waits for the response. *)
@@ -454,7 +454,7 @@ val batch_evm_websocket : Websocket.t -> request list -> JSON.t list Lwt.t
 val jsonrpc :
   ?websocket:Websocket.t ->
   ?private_:bool ->
-  l2_chain_id:int ->
+  ?l2_chain_id:int ->
   t ->
   request ->
   JSON.t Lwt.t
@@ -464,7 +464,7 @@ val jsonrpc :
 val batch_jsonrpc :
   ?websocket:Websocket.t ->
   ?private_:bool ->
-  l2_chain_id:int ->
+  ?l2_chain_id:int ->
   t ->
   request list ->
   JSON.t list Lwt.t
@@ -477,7 +477,7 @@ val extract_error_message : JSON.t -> JSON.t
 
 (** [fetch_contract_code evm_node contract] returns the code associated to
     the given contract in the rollup. *)
-val fetch_contract_code : l2_chain_id:int -> t -> string -> string Lwt.t
+val fetch_contract_code : ?l2_chain_id:int -> t -> string -> string Lwt.t
 
 (** [upgrade_payload ~root_hash ~activation_timestamp] gives the
     upgrade payload to put in a upgrade message, it will upgrade to

@@ -547,7 +547,7 @@ let wait_for_rollup_node_ahead evm_node =
   let level = json |> as_int in
   Some level
 
-let wait_for_tx_pool_add_transaction ?timeout ~l2_chain_id:_ evm_node =
+let wait_for_tx_pool_add_transaction ?timeout ?l2_chain_id:_ evm_node =
   wait_for_event ?timeout evm_node ~event:"tx_pool_add_transaction.v0"
   @@ JSON.as_string_opt
 
@@ -1195,7 +1195,7 @@ let spawn_init_config ?(extra_arguments = []) evm_node =
   spawn_command evm_node @@ ["init"; "config"] @ mode_args @ shared_args
   @ extra_arguments
 
-let rpc_endpoint ?(local = false) ?(private_ = false) ~l2_chain_id
+let rpc_endpoint ?(local = false) ?(private_ = false) ?(l2_chain_id = 1)
     (evm_node : t) =
   let chain = Chains.find l2_chain_id evm_node.persistent_state.chains in
   let addr, port, path =
@@ -1352,20 +1352,20 @@ let batch_requests requests =
 
 (* We keep both encoding (with a single object or an array of objects) and both
    function on purpose, to ensure both encoding are supported by the server. *)
-let call_evm_rpc ?(private_ = false) ~l2_chain_id evm_node request =
-  let endpoint = endpoint ~private_ ~l2_chain_id evm_node in
+let call_evm_rpc ?(private_ = false) ?l2_chain_id evm_node request =
+  let endpoint = endpoint ~private_ ?l2_chain_id evm_node in
   Curl.post endpoint (build_request request) |> Runnable.run
 
-let batch_evm_rpc ?(private_ = false) ~l2_chain_id evm_node requests =
-  let endpoint = endpoint ~private_ ~l2_chain_id evm_node in
+let batch_evm_rpc ?(private_ = false) ?l2_chain_id evm_node requests =
+  let endpoint = endpoint ~private_ ?l2_chain_id evm_node in
   let* json = Curl.post endpoint (batch_requests requests) |> Runnable.run in
   return (JSON.as_list json)
 
-let open_websocket ?(private_ = false) ~l2_chain_id evm_node =
+let open_websocket ?(private_ = false) ?l2_chain_id evm_node =
   let kind = if private_ then "private" else "public" in
   Websocket.connect
     ~name:(String.concat "_" ["ws"; kind; evm_node.name])
-    (endpoint ~private_ ~l2_chain_id evm_node ^ "/ws")
+    (endpoint ~private_ ?l2_chain_id evm_node ^ "/ws")
 
 let call_evm_websocket websocket request =
   Websocket.send_recv websocket (build_request request)
@@ -1378,24 +1378,24 @@ let batch_evm_websocket websocket requests =
   in
   Lwt_list.map_s (fun () -> Websocket.recv websocket) l
 
-let jsonrpc ?websocket ?private_ ~l2_chain_id evm_node =
+let jsonrpc ?websocket ?private_ ?l2_chain_id evm_node =
   match websocket with
-  | None -> call_evm_rpc ?private_ ~l2_chain_id evm_node
+  | None -> call_evm_rpc ?private_ ?l2_chain_id evm_node
   | Some ws -> call_evm_websocket ws
 
-let batch_jsonrpc ?websocket ?private_ ~l2_chain_id evm_node =
+let batch_jsonrpc ?websocket ?private_ ?l2_chain_id evm_node =
   match websocket with
-  | None -> batch_evm_rpc ?private_ ~l2_chain_id evm_node
+  | None -> batch_evm_rpc ?private_ ?l2_chain_id evm_node
   | Some ws -> batch_evm_websocket ws
 
 let extract_result json = JSON.(json |-> "result")
 
 let extract_error_message json = JSON.(json |-> "error" |-> "message")
 
-let fetch_contract_code ~l2_chain_id evm_node contract_address =
+let fetch_contract_code ?l2_chain_id evm_node contract_address =
   let* code =
     call_evm_rpc
-      ~l2_chain_id
+      ?l2_chain_id
       evm_node
       {
         method_ = "eth_getCode";

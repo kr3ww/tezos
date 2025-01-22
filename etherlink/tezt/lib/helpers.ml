@@ -67,14 +67,12 @@ let next_rollup_node_level ~sc_rollup_node ~client =
   let* () = Client.bake_for_and_wait ~keys:[] client in
   Sc_rollup_node.wait_sync ~timeout:30. sc_rollup_node
 
-let produce_block ?(wait_on_blueprint_applied = true) ?timestamp ~l2_chain_id
-    evm_node =
+let produce_block ?(wait_on_blueprint_applied = true) ?timestamp evm_node =
   match Evm_node.mode evm_node with
-  | Sandbox _ | Sequencer _ ->
-      Rpc.produce_block ?timestamp ~l2_chain_id evm_node
+  | Sandbox _ | Sequencer _ -> Rpc.produce_block ?timestamp evm_node
   | Threshold_encryption_sequencer {time_between_blocks; _} -> (
       let open Rpc.Syntax in
-      let*@ current_number = Rpc.block_number ~l2_chain_id evm_node in
+      let*@ current_number = Rpc.block_number evm_node in
       let wait_blueprint =
         if wait_on_blueprint_applied then
           Evm_node.wait_for_blueprint_applied
@@ -87,20 +85,20 @@ let produce_block ?(wait_on_blueprint_applied = true) ?timestamp ~l2_chain_id
            so make a produce_proposal request as the proposal handler might
            be locked, in which case the threshold encryption sequencer will fail. *)
         if time_between_blocks = Some Nothing then
-          Rpc.produce_proposal ?timestamp ~l2_chain_id evm_node
+          Rpc.produce_proposal ?timestamp evm_node
         else return @@ Ok ()
       and* () = wait_blueprint in
       match res with Ok () -> return (Ok 0) | Error res -> return (Error res))
   | _ -> assert false
 
-let next_evm_level ~evm_node ~sc_rollup_node ~client ~l2_chain_id =
+let next_evm_level ~evm_node ~sc_rollup_node ~client =
   match Evm_node.mode evm_node with
   | Proxy ->
       let* _l1_level = next_rollup_node_level ~sc_rollup_node ~client in
       unit
   | Sequencer _ | Sandbox _ | Threshold_encryption_sequencer _ ->
       let open Rpc.Syntax in
-      let*@ _l2_level = produce_block evm_node ~l2_chain_id in
+      let*@ _l2_level = produce_block evm_node in
       unit
   | Observer _ -> Test.fail "Cannot create a new level with an Observer node"
   | Rpc _ -> Test.fail "Cannot create a new level with a Rpc node"
@@ -160,7 +158,7 @@ let upgrade ~sc_rollup_node ~sc_rollup_address ~admin ~admin_contract ~client
   let* _ = next_rollup_node_level ~sc_rollup_node ~client in
   return root_hash
 
-let check_block_consistency ~left ~right ?error_msg ~l2_chain_id ~block () =
+let check_block_consistency ~left ~right ?error_msg ~block () =
   let open Rpc.Syntax in
   let block =
     match block with
@@ -178,14 +176,14 @@ let check_block_consistency ~left ~right ?error_msg ~l2_chain_id ~block () =
             (Evm_node.name right))
       error_msg
   in
-  let*@ left_head = Rpc.get_block_by_number ~block ~l2_chain_id left in
-  let*@ right_head = Rpc.get_block_by_number ~block ~l2_chain_id right in
+  let*@ left_head = Rpc.get_block_by_number ~block left in
+  let*@ right_head = Rpc.get_block_by_number ~block right in
   Check.((left_head.number = right_head.number) int32) ~error_msg ;
   Check.((left_head.hash = right_head.hash) string) ~error_msg ;
   unit
 
-let check_head_consistency ~left ~right ~l2_chain_id ?error_msg () =
-  check_block_consistency ~left ~right ?error_msg ~l2_chain_id ~block:`Latest ()
+let check_head_consistency ~left ~right ?error_msg () =
+  check_block_consistency ~left ~right ?error_msg ~block:`Latest ()
 
 let sequencer_upgrade ~sc_rollup_address ~sequencer_admin
     ~sequencer_governance_contract ~client ~upgrade_to ~pool_address
@@ -236,15 +234,15 @@ let bake_until ?__LOC__ ?(timeout_in_blocks = 20) ?(timeout = 30.) ~bake
   | None -> Test.fail ?__LOC__ "Bake until failed with a timeout"
 
 let bake_until_sync ?__LOC__ ?timeout_in_blocks ?timeout ~sc_rollup_node ~proxy
-    ~l2_chain_id ~sequencer ~client () =
+    ~sequencer ~client () =
   let bake () =
     let* _l1_lvl = next_rollup_node_level ~sc_rollup_node ~client in
     unit
   in
   let result_f () =
     let open Rpc.Syntax in
-    let* proxy_level_opt = Rpc.block_number_opt ~l2_chain_id proxy in
-    let*@ sequencer_level = Rpc.block_number ~l2_chain_id sequencer in
+    let* proxy_level_opt = Rpc.block_number_opt proxy in
+    let*@ sequencer_level = Rpc.block_number sequencer in
     match proxy_level_opt with
     | Error _ | Ok None -> Lwt.return_none
     | Ok (Some proxy_level) ->
@@ -260,7 +258,7 @@ let bake_until_sync ?__LOC__ ?timeout_in_blocks ?timeout ~sc_rollup_node ~proxy
 (** [wait_for_transaction_receipt ~evm_node ~transaction_hash] takes an
     transaction_hash and returns only when the receipt is non null, or [count]
     blocks have passed and the receipt is still not available. *)
-let wait_for_transaction_receipt ?websocket ?(count = 3) ~l2_chain_id ~evm_node
+let wait_for_transaction_receipt ?websocket ?(count = 3) ~evm_node
     ~transaction_hash () =
   let rec loop count =
     let* () = Lwt_unix.sleep 5. in
@@ -268,7 +266,6 @@ let wait_for_transaction_receipt ?websocket ?(count = 3) ~l2_chain_id ~evm_node
       Evm_node.(
         jsonrpc
           ?websocket
-          ~l2_chain_id
           evm_node
           {
             method_ = "eth_getTransactionReceipt";
@@ -284,13 +281,13 @@ let wait_for_transaction_receipt ?websocket ?(count = 3) ~l2_chain_id ~evm_node
   in
   loop count
 
-let wait_for_application ~l2_chain_id ~produce_block apply =
+let wait_for_application ~produce_block apply =
   let open Rpc.Syntax in
   let max_iteration = 10 in
   let application_result = apply () in
   let rec loop current_iteration =
     let* () = Lwt_unix.sleep 5. in
-    let*@ _ = produce_block l2_chain_id in
+    let*@ _ = produce_block 1 in
     if max_iteration < current_iteration then
       Test.fail
         "Baked more than %d blocks and the operation's application is still \
@@ -303,7 +300,7 @@ let wait_for_application ~l2_chain_id ~produce_block apply =
   in
   Lwt.pick [application_result; loop 0]
 
-let batch_n_transactions ?websocket ~l2_chain_id ~evm_node txs =
+let batch_n_transactions ?websocket ~evm_node txs =
   let requests =
     List.map
       (fun tx ->
@@ -311,9 +308,7 @@ let batch_n_transactions ?websocket ~l2_chain_id ~evm_node txs =
           {method_ = "eth_sendRawTransaction"; parameters = `A [`String tx]})
       txs
   in
-  let* hashes =
-    Evm_node.batch_jsonrpc ?websocket ~l2_chain_id evm_node requests
-  in
+  let* hashes = Evm_node.batch_jsonrpc ?websocket evm_node requests in
   let hashes =
     hashes
     |> List.map (fun json -> Evm_node.extract_result json |> JSON.as_string)
@@ -321,23 +316,19 @@ let batch_n_transactions ?websocket ~l2_chain_id ~evm_node txs =
   return (requests, hashes)
 
 (* sending more than ~300 tx could fail, because or curl *)
-let send_n_transactions ?websocket ~produce_block ~l2_chain_id ~evm_node
-    ?wait_for_blocks txs =
-  let* requests, hashes =
-    batch_n_transactions ?websocket ~l2_chain_id ~evm_node txs
-  in
+let send_n_transactions ?websocket ~produce_block ~evm_node ?wait_for_blocks txs
+    =
+  let* requests, hashes = batch_n_transactions ?websocket ~evm_node txs in
   let first_hash = List.hd hashes in
   (* Let's wait until one of the transactions is injected into a block, and
       test this block contains the `n` transactions as expected. *)
   let* receipt =
     wait_for_application
-      ~l2_chain_id
       ~produce_block
       (wait_for_transaction_receipt
          ?websocket
          ?count:wait_for_blocks
          ~evm_node
-         ~l2_chain_id
          ~transaction_hash:first_hash)
   in
   return (requests, receipt, hashes)
@@ -352,7 +343,7 @@ let l1_timestamp client =
       |> Tezos_base.Time.Protocol.of_notation_exn)
 
 let find_and_execute_withdrawal ?(outbox_lookup_depth = 10) ~withdrawal_level
-    ~commitment_period ~challenge_window ~l2_chain_id ~evm_node ~sc_rollup_node
+    ~commitment_period ~challenge_window ~evm_node ~sc_rollup_node
     ~sc_rollup_address ~client () =
   (* Bake enough levels to have a commitment and cement it. *)
   let* _ =
@@ -410,7 +401,7 @@ let find_and_execute_withdrawal ?(outbox_lookup_depth = 10) ~withdrawal_level
         ~proof
         client
     in
-    let* _ = next_evm_level ~evm_node ~sc_rollup_node ~client ~l2_chain_id in
+    let* _ = next_evm_level ~evm_node ~sc_rollup_node ~client in
     unit
   in
   let* () =
@@ -476,45 +467,35 @@ let init_sequencer_sandbox ?maximum_gas_per_transaction ?genesis_timestamp
 (* Send the transaction but doesn't wait to be mined and does not
    produce a block after sending the transaction. *)
 let send_transaction_to_sequencer_dont_produce_block
-    (transaction : unit -> 'a Lwt.t) ~l2_chain_id sequencer =
-  let wait_for =
-    Evm_node.wait_for_tx_pool_add_transaction ~l2_chain_id sequencer
-  in
+    (transaction : unit -> 'a Lwt.t) sequencer =
+  let wait_for = Evm_node.wait_for_tx_pool_add_transaction sequencer in
   let transaction = transaction () in
   let* _ = wait_for in
   Lwt.return transaction
 
-let send_transactions_to_sequencer ~(sends : (unit -> 'a Lwt.t) list)
-    ~l2_chain_id sequencer =
+let send_transactions_to_sequencer ~(sends : (unit -> 'a Lwt.t) list) sequencer
+    =
   let open Rpc.Syntax in
   let* res =
     Lwt_list.map_s
-      (fun tx ->
-        send_transaction_to_sequencer_dont_produce_block
-          ~l2_chain_id
-          tx
-          sequencer)
+      (fun tx -> send_transaction_to_sequencer_dont_produce_block tx sequencer)
       sends
   in
   (* Once the transactions are in the transaction pool the next block
      will include them. *)
-  let*@ n = produce_block ~l2_chain_id sequencer in
+  let*@ n = produce_block sequencer in
   (* Resolve the transactions sends to make sure they were included. *)
   let* transactions = Lwt.all res in
   Lwt.return (n, transactions)
 
-let send_transaction_to_sequencer (transaction : unit -> 'a Lwt.t) ~l2_chain_id
-    sequencer =
+let send_transaction_to_sequencer (transaction : unit -> 'a Lwt.t) sequencer =
   let open Rpc.Syntax in
   let* transaction =
-    send_transaction_to_sequencer_dont_produce_block
-      transaction
-      ~l2_chain_id
-      sequencer
+    send_transaction_to_sequencer_dont_produce_block transaction sequencer
   in
   (* Once the transaction us in the transaction pool the next block
      will include it. *)
-  let*@ _ = produce_block ~l2_chain_id sequencer in
+  let*@ _ = produce_block sequencer in
   (* Resolve the transaction sends to make sure they were included. *)
   transaction
 
