@@ -177,7 +177,7 @@ let wallet_dir_arg =
 
 let chain_id_arg =
   Tezos_clic.arg
-    ~long:"chain-id"
+    ~long:"l2-chain-id"
     ~placeholder:"ID"
     ~doc:"The chain id of the L2 chain"
     Params.int
