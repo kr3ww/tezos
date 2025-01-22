@@ -44,6 +44,7 @@ let register ?maximum_gas_per_transaction ?set_account_code ?da_fee_per_byte
           ?da_fee_per_byte
           ?minimum_base_fee_per_gas
           ~patch_config
+          ~l2_chain_id:1
           ()
       in
       f sequencer tx_type)

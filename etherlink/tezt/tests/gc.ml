@@ -46,7 +46,11 @@ let register ?genesis_timestamp
       ()
   in
   let* sequencer =
-    Helpers.init_sequencer_sandbox ?genesis_timestamp ~patch_config ()
+    Helpers.init_sequencer_sandbox
+      ?genesis_timestamp
+      ~patch_config
+      ~l2_chain_id:1
+      ()
   in
   f sequencer
 
