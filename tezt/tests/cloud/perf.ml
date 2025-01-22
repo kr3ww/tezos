@@ -1,11 +1,11 @@
 (*****************************************************************************)
 (*                                                                           *)
 (* SPDX-License-Identifier: MIT                                              *)
-(* Copyright (c) 2024 Functori <contact@functori.com>                        *)
+(* Copyright (c) 2025 Functori <contact@functori.com>                        *)
 (*                                                                           *)
 (*****************************************************************************)
 
-let latency () =
+let latency (config : Config.t) =
   Cloud.register
     ~vms:[Configuration.make ()]
     ~__FILE__
@@ -17,7 +17,7 @@ let latency () =
   let runner = Agent.runner agent in
 
   let scheme = "https" in
-  let host = "rpc.ghostnet.teztnets.com" in
+  let host = config.network in
   let port = 443 in
 
   let endpoint : Client.endpoint = Foreign_endpoint {host; scheme; port} in
@@ -36,15 +36,13 @@ let latency () =
   let* evm_address = Eth_cli.gen_eth_account ?runner () in
   let* evm_address_reciver = Eth_cli.gen_eth_account ?runner () in
 
-  let evm_endpoint = "https://node.ghostnet.etherlink.com" in
-  let bridge = "KT1VEjeQfDBSfpDH5WeBM5LukHPGM2htYEh3" in
-  let sr_address = "sr18wx6ezkeRjt1SZSeZ2UQzQN3Uc3YLMLqg" in
+  let endpoint = config.evm_endpoint in
 
   let* () =
     Tezt_etherlink.Helpers.deposit
       ~giver:operator.public_key_hash
-      ~sr_address
-      ~bridge
+      ~sr_address:config.sr_address
+      ~bridge:config.bridge
       ~l2_address:evm_address.address
       ~amount:(Tez.of_int 2)
       ~burn_cap:(Tez.of_int 7)
@@ -58,7 +56,7 @@ let latency () =
       Unix.sleep 2 ;
       wait_balance_eth account endpoint)
   in
-  let* () = wait_balance_eth evm_address.address evm_endpoint in
+  let* () = wait_balance_eth evm_address.address endpoint in
 
   let now = Unix.time () in
   let* tx_hash =
@@ -66,16 +64,14 @@ let latency () =
       ~source_private_key:evm_address.private_key
       ~to_public_key:evm_address_reciver.address
       ~value:(Wei.of_eth_int 1)
-      ~endpoint:evm_endpoint
+      ~endpoint
       ()
   in
   let after = Unix.time () in
   let t = after -. now in
   Printf.printf "Latency : %f sec\n" t ;
 
-  let* receipt =
-    Eth_cli.get_receipt ?runner ~endpoint:evm_endpoint ~tx:tx_hash ()
-  in
+  let* receipt = Eth_cli.get_receipt ?runner ~endpoint ~tx:tx_hash () in
 
   let () =
     match receipt with
@@ -84,4 +80,9 @@ let latency () =
   in
   unit
 
-let register () = latency ()
+let register () =
+  let path =
+    Cli.get_string ~default:"tezt/tests/cloud/config.json" "configuration"
+  in
+  let config = Config.get_config path in
+  latency config
