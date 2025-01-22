@@ -1,0 +1,6 @@
+{
+    "evm_endpoint" : "https://node.ghostnet.etherlink.com", 
+    "bridge" : "KT1VEjeQfDBSfpDH5WeBM5LukHPGM2htYEh3",
+    "sr_address" : "sr18wx6ezkeRjt1SZSeZ2UQzQN3Uc3YLMLqg",
+    "network" : "rpc.ghostnet.teztnets.com" 
+}
