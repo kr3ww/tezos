@@ -259,8 +259,15 @@ val observer_config_dft :
 
 val make_pattern_restricted_rpcs : string -> restricted_rpcs
 
+(** [check_json_config_update path value] checks if the update in JSON [path] of
+    the configuration to [value] is a valid update wrt. the configuration
+    encoding. *)
+val check_json_config_update : string list -> Ezjsonm.value -> unit tzresult
+
 module Cli : sig
   val patch_configuration_from_args :
+    data_dir:string ->
+    ?config_updates:(string list * Ezjsonm.value) list ->
     ?rpc_addr:string ->
     ?rpc_port:int ->
     ?rpc_batch_limit:limit ->
@@ -295,10 +302,11 @@ module Cli : sig
     ?proxy_ignore_block_param:bool ->
     dal_slots:int trace option ->
     t ->
-    t
+    t tzresult
 
   val create_or_read_config :
     data_dir:string ->
+    ?config_updates:(string list * Ezjsonm.value) list ->
     ?rpc_addr:string ->
     ?rpc_port:int ->
     ?rpc_batch_limit:limit ->
