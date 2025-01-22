@@ -53,7 +53,7 @@ module type T = sig
       }
         -> dropbox buffer_kind
 
-  and any_request = Any_request : _ Request.t * metadata -> any_request
+  and any_request = Any_request : _ Request.t -> any_request
 
   (** Create a table of workers. *)
   val create_table : 'kind buffer_kind -> 'kind table
@@ -127,6 +127,8 @@ module type T = sig
       Cannot be called from within the handlers.  *)
   val shutdown : _ t -> unit Lwt.t
 
+  val shutdown_eio : _ t -> unit
+
   (** The following interface are common elements of multiple modules below.
       They are used to minimize repetition. *)
   module type BOX = sig
@@ -135,7 +137,9 @@ module type T = sig
 
     (** [put_request worker request] sends the [request] to the [worker]. If the
         [worker] dropbox is closed, then it is a no-op. *)
-    val put_request : t -> ('a, 'request_error) Request.t -> unit
+    val put_request : t -> ('a, 'request_error) Request.t -> unit Lwt.t
+
+    val put_request_eio : t -> ('a, 'request_error) Request.t -> unit
 
     (** [put_request_and_wait worker request] sends the [request] to the
         [worker] and waits for its completion. If the worker dropbox is closed,
@@ -144,6 +148,11 @@ module type T = sig
       t ->
       ('a, 'request_error) Request.t ->
       ('a, 'request_error message_error) result Lwt.t
+
+    val put_request_and_wait_eio :
+      t ->
+      ('a, 'request_error) Request.t ->
+      ('a, 'request_error message_error) result Eio.Promise.t
   end
 
   module type QUEUE = sig
@@ -159,13 +168,18 @@ module type T = sig
       ('a, 'request_error) Request.t ->
       ('a, 'request_error message_error) result Lwt.t
 
+    val push_request_and_wait_eio :
+      'q t ->
+      ('a, 'request_error) Request.t ->
+      ('a, 'request_error message_error) result Eio.Promise.t
+
     (** [push_request worker request] sends the [request] to the [worker]. The
         promise returned is [true] if the request was pushed successfuly or
         [false] if the worker queue is closed. If the buffer is a bounded queue
         and the underlying queue is full, the call is blocking. *)
     val push_request : 'q t -> ('a, 'request_error) Request.t -> bool Lwt.t
 
-    val push_request_eio : 'q t -> ('a, 'request_error) Request.t -> bool Lwt.t
+    val push_request_eio : 'q t -> ('a, 'request_error) Request.t -> bool
 
     val pending_requests : 'a t -> (Time.System.t * Request.view) list
 
@@ -181,6 +195,9 @@ module type T = sig
 
     (** Adds a message to the queue immediately. *)
     val push_request_now :
+      infinite queue t -> ('a, 'request_error) Request.t -> unit Lwt.t
+
+    val push_request_now_eio :
       infinite queue t -> ('a, 'request_error) Request.t -> unit
   end
 
@@ -201,6 +218,11 @@ module type T = sig
     _ t ->
     (Types.state -> (unit, 'request_error) result Lwt.t) ->
     (unit, 'request_error) result Lwt.t
+
+  val with_state_eio :
+    _ t ->
+    (Types.state -> (unit, 'request_error) result) ->
+    (unit, 'request_error) result
 
   (** Introspect the message queue, gives the times requests were pushed. *)
   val pending_requests : _ queue t -> (Time.System.t * Request.view) list
@@ -228,7 +250,11 @@ module Worker
     (Name : Worker_intf.NAME)
     (Request : Worker_intf.REQUEST)
     (Types : Worker_intf.TYPES) : sig
-  include T
+  include
+    T
+      with module Name = Name
+       and module Request = Request
+       and module Types = Types
 
   module type EIO_HANDLERS = sig
     type self
@@ -279,19 +305,19 @@ module Worker
         and type launch_error = 'launch_error) ->
     ('kind t, 'launch_error) result
 
-  val push_request :
-    label:string ->
-    ?_priority:int ->
-    'kind t ->
-    ('a, 'request_error) Request.t ->
-    ('a, 'request_error message_error) result Eio.Promise.t
+  (* val push_request : *)
+  (*   label:string -> *)
+  (*   ?_priority:int -> *)
+  (*   'kind t -> *)
+  (*   ('a, 'request_error) Request.t -> *)
+  (*   ('a, 'request_error message_error) result Eio.Promise.t *)
 
-  val shutdown : _ t -> unit
+  (* val shutdown : _ t -> unit *)
 
-  val push_request_lwt :
-    label:string ->
-    ?_priority:int ->
-    'kind t ->
-    ('a, 'request_error) Request.t ->
-    ('a, 'request_error message_error) result Lwt.t
+  (* val push_request_lwt : *)
+  (*   label:string -> *)
+  (*   ?_priority:int -> *)
+  (*   'kind t -> *)
+  (*   ('a, 'request_error) Request.t -> *)
+  (*   ('a, 'request_error message_error) result Lwt.t *)
 end

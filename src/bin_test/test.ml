@@ -79,8 +79,8 @@ let eio_compute worker label algo =
           (fun (pk, _sk, msg, signature) () ->
             let res =
               Eio.Promise.await
-                (Worker.push_request
-                   ~label:"check_signature"
+                (Worker.Queue.push_request_and_wait_eio
+                   (* ~label:"check_signature" *)
                    worker
                    (Request.Check_signature (pk, signature, msg)))
             in
@@ -97,8 +97,7 @@ let eio_lwt_compute worker label algo =
       (Lwt_list.for_all_p
          (fun (pk, _sk, msg, signature) ->
            let* r =
-             Worker.push_request_lwt
-               ~label:"check_signature"
+             Worker.Queue.push_request_and_wait
                worker
                (Request.Check_signature (pk, signature, msg))
            in
@@ -158,12 +157,10 @@ let () =
     in
     ignore @@ Tezos_workers_next.Workers.Farm.init ~env ~sw:switch () ;
     let table = Worker.create_table Worker.Queue in
+
     let worker =
-      Worker.create
-        table
-        ~name:"eio_lwt_worker"
-        ()
-        (module Handlers.MAKE (Worker))
+      Lwt_eio.run_lwt @@ fun () ->
+      Worker.launch table "eio_lwt_worker" () (module Handlers.MAKE (Worker))
     in
     Eio.traceln "Eio Worker running with lwt handlers@." ;
     let worker = match worker with Ok w -> w | Error _ -> assert false in
@@ -189,7 +186,7 @@ let () =
       in
       let table = Worker.create_table Worker.Queue in
       let worker =
-        Worker.create_eio
+        Worker.launch_eio
           table
           ~domains
           ~name:"eio_eio_worker"
@@ -199,8 +196,8 @@ let () =
 
       let worker = match worker with Ok w -> w | Error _ -> assert false in
       run eio_compute worker ;
-      let _ = Worker.shutdown worker in
-
+      let _ = Worker.shutdown_eio worker in
+      Format.printf "stop@." ;
       let () = (() [@profiler.stop]) in
 
       bench_all (domains * 2))
