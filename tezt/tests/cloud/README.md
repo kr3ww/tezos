@@ -119,3 +119,15 @@ Example for Ghostnet:
     "network" : "rpc.ghostnet.teztnets.com" 
 }
 ```
+
+You can also add an optional `xtz_wrapper` field to provide the address of the ERC-20 contract used to wrap XTZ. This is particularly necessary for the `erc20_latency` test.
+
+```
+{
+    "evm_endpoint" : "https://node.ghostnet.etherlink.com", 
+    "bridge" : "KT1VEjeQfDBSfpDH5WeBM5LukHPGM2htYEh3",
+    "sr_address" : "sr18wx6ezkeRjt1SZSeZ2UQzQN3Uc3YLMLqg",
+    "network" : "rpc.ghostnet.teztnets.com", 
+    "xtz_wrapper" : "0xB1Ea698633d57705e93b0E40c1077d46CD6A51d8"
+}
+```
