@@ -10,6 +10,7 @@ type t = {
   bridge : string;
   sr_address : string;
   network : string;
+  xtz_wrapper : string option;
 }
 
 let get_config path =
@@ -18,5 +19,6 @@ let get_config path =
   let bridge = JSON.(conf |-> "bridge" |> as_string) in
   let sr_address = JSON.(conf |-> "sr_address" |> as_string) in
   let network = JSON.(conf |-> "network" |> as_string) in
+  let xtz_wrapper = JSON.(conf |-> "xtz_wrapper" |> as_string_opt) in
 
-  {evm_endpoint; bridge; sr_address; network}
+  {evm_endpoint; bridge; sr_address; network; xtz_wrapper}
