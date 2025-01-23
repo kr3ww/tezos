@@ -4228,6 +4228,132 @@ let force_operation_injection =
   in
   unit
 
+let inject_threshold_signature_scheme_op =
+  Protocol.register_test
+    ~__FILE__
+    ~title:"threshold_signature_scheme"
+    ~tags:["threshold_signature_scheme"]
+    ~uses:(fun _protocol -> [Constant.octez_codec])
+  @@ fun _protocol ->
+  let secret_key = "BLsk2LdiGTpw2joXsXAoADLQD5vrPaKyGqiD5aJmQoh5V9Fr9vZ5eb" in
+  let account =
+    Account.
+      {
+        alias = "my-sweet-tz4";
+        public_key_hash = "tz4YEFnMnqGvKW5io6hR1EwGzxa1341Boc8Z";
+        public_key =
+          "BLpk1mNC7vy46Xv8frL38ucKMCJ4qeZdyH5yG9KNh4cB4g9gyQSTMcEDA1rRCV5gGuGpaJRBtud7";
+        secret_key = Unencrypted secret_key;
+      }
+  in
+  let client =
+    Client.create
+      ~endpoint:
+        (Foreign_endpoint
+           Endpoint.{host = Constant.default_host; scheme = "http"; port = 8732})
+      ()
+  in
+  (* Prepare the operation. *)
+  let* json_counter =
+    Client.RPC.call client
+    @@ RPC.get_chain_block_context_contract_counter
+         ~id:account.public_key_hash
+         ()
+  in
+  let counter = JSON.as_int json_counter in
+  let* branch = Operation.Manager.get_branch client in
+  let* op =
+    Operation.Manager.mk_single_transfer
+      ~source:account
+      ~dest:Constant.bootstrap1
+      ~fee:10000
+      ~gas_limit:10000
+      ~counter:(counter + 1)
+      ~storage_limit:0
+      ~branch
+      client
+  in
+  let* operation_to_sign = Operation_core.hex op client in
+  let operation_to_sign =
+    let (`Hex operation_to_sign) = operation_to_sign in
+    `Hex
+      ("83022971fbfd8447cab81a48422acbd234cfaad2d8bc267a79d3d18644808c244f51d6e8dce49d7387f5dde3080352c1"
+     ^ "03" ^ operation_to_sign)
+  in
+
+  (* Split the master secret key into multiple secret shares. To do so, we use
+     the Rust library `blsful` (that implements the Shamir's secret sharing). *)
+  let* shares =
+    let secret_key =
+      Tezos_crypto.Signature.Secret_key.of_b58check_exn secret_key
+      |> Data_encoding.Binary.to_bytes_exn
+           Tezos_crypto.Signature.Secret_key.encoding
+      |> Hex.of_bytes |> Hex.show
+      |> fun s -> String.sub s 2 (String.length s - 2)
+    in
+    let process = Process.spawn "sss" ["split"; secret_key; "3"; "4"] in
+    let* out = Process.check_and_read_stdout process in
+    JSON.parse ~origin:"sss" out
+    |> JSON.as_list
+    |> List.map (fun json ->
+           let bytes = `Hex (JSON.as_string json) |> Hex.to_bytes in
+           Bls12_381_signature.sk_of_bytes_exn bytes)
+    |> return
+  in
+
+  (* Sign the payload with each secret share. It uses the crypto library
+     because we need to hack a bit to mimic an Augmented signature using
+     Basic.
+
+     Note: It will be easier when we switch to POP. The problem is
+     that Augmented appends the secret key's public key to the
+     message it signs, whereas a partial secret key only knows the
+     partial public key, leading to an invalid signature.  There, we sign
+     with Basic, with the Augmented ciphersuite, where we append manually
+     the public key.
+  *)
+  let signatures_i =
+    List.map
+      (fun share ->
+        Hex.to_bytes operation_to_sign
+        |> Bls12_381_signature.sign_min_pk_basic_with_aug_ciphersuite share
+        |> Bls12_381_signature.MinPk.signature_to_bytes |> Hex.of_bytes
+        |> Hex.show)
+      shares
+  in
+
+  (* Aggregate using the Rust library.
+
+     Note: this implementation could be done in octez. *)
+  let* aggregated_signature =
+    let process = Process.spawn "sss" ("aggregate" :: signatures_i) in
+    let* out = Process.check_and_read_stdout process in
+    Hex.to_bytes (`Hex (String.trim out))
+    |> Data_encoding.Binary.of_bytes_exn Tezos_crypto.Signature.encoding
+    |> return
+  in
+  let b58_aggregated_signature =
+    Tezos_crypto.Signature.to_b58check aggregated_signature
+  in
+
+  (* Encode the operation with the signature. *)
+  let op_json = Operation_core.json op in
+  let op_json_with_signature =
+    match op_json with
+    | `O l -> `O (l @ [("signature", `String b58_aggregated_signature)])
+    | _ -> assert false
+  in
+  let* signed_op =
+    Codec.encode ~name:"021-PsQuebec.operation" op_json_with_signature
+  in
+
+  (* Inject the transaction. *)
+  let* _json =
+    Client.RPC.call client
+    @@ RPC.post_injection_operation (Data (`String signed_op))
+  in
+  unit
+
 let register ~protocols =
   Revamped.flush_mempool protocols ;
   Revamped.recycling_branch_refused protocols ;
@@ -4265,4 +4391,5 @@ let register ~protocols =
   Revamped.refused_operations_are_not_reclassified protocols ;
   Revamped.request_operations_from_peer protocols ;
   force_operation_injection protocols ;
-  Revamped.injecting_old_operation_fails protocols
+  Revamped.injecting_old_operation_fails protocols ;
+  inject_threshold_signature_scheme_op protocols

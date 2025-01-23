@@ -392,3 +392,5 @@ module MinSig : sig
     val aggregate_verify : (pk * proof) list -> Bytes.t -> signature -> bool
   end
 end
+
+val sign_min_pk_basic_with_aug_ciphersuite : sk -> Bytes.t -> MinPk.signature

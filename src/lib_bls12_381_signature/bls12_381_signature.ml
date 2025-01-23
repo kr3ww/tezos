@@ -331,11 +331,17 @@ module MinPk = struct
               else false)
     else false
 
+  let aug_ciphersuite =
+    Bytes.of_string "BLS_SIG_BLS12381G2_XMD:SHA-256_SSWU_RO_AUG_"
+
   module Basic = struct
     let ciphersuite =
       Bytes.of_string "BLS_SIG_BLS12381G2_XMD:SHA-256_SSWU_RO_NUL_"
 
     let sign sk message = core_sign sk message ciphersuite
+
+    let sign_with_aug_ciphersuite sk message =
+      core_sign sk message aug_ciphersuite
 
     let verify pk msg signature = core_verify pk msg signature ciphersuite
 
@@ -347,8 +353,7 @@ module MinPk = struct
   end
 
   module Aug = struct
-    let ciphersuite =
-      Bytes.of_string "BLS_SIG_BLS12381G2_XMD:SHA-256_SSWU_RO_AUG_"
+    let ciphersuite = aug_ciphersuite
 
     let sign sk msg =
       let pk = derive_pk sk in
@@ -727,3 +732,6 @@ module MinSig = struct
         pop_checks && signature_check
   end
 end
+
+let sign_min_pk_basic_with_aug_ciphersuite =
+  MinPk.Basic.sign_with_aug_ciphersuite
