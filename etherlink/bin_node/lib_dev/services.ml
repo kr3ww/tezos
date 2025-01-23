@@ -100,7 +100,7 @@ let configuration_handler config =
   in
   let l2_chains =
     List.map
-      (fun l2_chain -> {l2_chain with private_rpc = None})
+      (fun l2_chain -> {l2_chain with l2_private_rpc = None})
       config.l2_chains
   in
 

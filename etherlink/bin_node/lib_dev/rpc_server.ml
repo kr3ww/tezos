@@ -130,18 +130,18 @@ let start_public_server ?delegate_health_check_to ?evm_services
   let directory =
     Services.directory
       ?delegate_health_check_to
-      l2_chain_config.public_rpc
+      l2_chain_config.l2_public_rpc
       config
       l2_chain_config
       ctxt
     |> register_evm_services
     |> Evm_directory.register_metrics "/metrics"
   in
-  let* finalizer = start_server l2_chain_config.public_rpc directory in
+  let* finalizer = start_server l2_chain_config.l2_public_rpc directory in
   let*! () =
     Events.is_ready
-      ~rpc_addr:l2_chain_config.public_rpc.addr
-      ~rpc_port:l2_chain_config.public_rpc.port
+      ~rpc_addr:l2_chain_config.l2_public_rpc.addr
+      ~rpc_port:l2_chain_config.l2_public_rpc.port
       ~backend:config.experimental_features.rpc_server
       ~websockets:config.experimental_features.enable_websocket
   in
@@ -150,7 +150,7 @@ let start_public_server ?delegate_health_check_to ?evm_services
 let start_private_server ?(block_production = `Disabled) config l2_chain_config
     ctxt =
   let open Lwt_result_syntax in
-  match l2_chain_config.Configuration.private_rpc with
+  match l2_chain_config.Configuration.l2_private_rpc with
   | Some private_rpc ->
       let directory =
         Services.private_directory
