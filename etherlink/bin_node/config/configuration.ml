@@ -1570,9 +1570,10 @@ module Cli = struct
         configuration.public_rpc
     in
     let private_rpc =
-      Option.map
-        (patch_rpc ?rpc_port:private_rpc_port)
-        configuration.private_rpc
+      match configuration.private_rpc with
+      | None ->
+          Option.map (fun rpc_port -> default_rpc ~rpc_port ()) private_rpc_port
+      | Some rpc -> Some (patch_rpc ?rpc_port:private_rpc_port rpc)
     in
     let sequencer =
       let sequencer_config = configuration.sequencer in
