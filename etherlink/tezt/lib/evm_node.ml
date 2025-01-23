@@ -43,6 +43,7 @@ type mode =
   | Observer of {
       initial_kernel : string;
       preimages_dir : string option;
+      private_rpc_port : int option;
       rollup_node_endpoint : string;
     }
   | Threshold_encryption_observer of {
@@ -54,6 +55,7 @@ type mode =
   | Sequencer of {
       initial_kernel : string;
       preimage_dir : string option;
+      private_rpc_port : int option;
       time_between_blocks : time_between_blocks option;
       sequencer : string;
       genesis_timestamp : Client.timestamp option;
@@ -68,6 +70,7 @@ type mode =
   | Sandbox of {
       initial_kernel : string;
       preimage_dir : string option;
+      private_rpc_port : int option;
       time_between_blocks : time_between_blocks option;
       genesis_timestamp : Client.timestamp option;
       max_number_of_chunks : int option;
@@ -76,6 +79,7 @@ type mode =
   | Threshold_encryption_sequencer of {
       initial_kernel : string;
       preimage_dir : string option;
+      private_rpc_port : int option;
       time_between_blocks : time_between_blocks option;
       sequencer : string;
       genesis_timestamp : Client.timestamp option;
@@ -621,139 +625,116 @@ let chain_with_new_private_rpc l2_chain_info =
   | None -> l2_chain_info
   | Some _ -> {l2_chain_info with private_rpc_port = Some (Port.fresh ())}
 
-let node_with_new_private_rpc (evm_node : t) (targets : int list) =
+let _node_with_new_private_rpc (evm_node : t) =
   let chains =
-    List.map
-      (fun chain ->
-        if List.mem chain.id targets then chain_with_new_private_rpc chain
-        else chain)
-      evm_node.persistent_state.chains
+    List.map chain_with_new_private_rpc evm_node.persistent_state.chains
   in
   let persistent_state = {evm_node.persistent_state with chains} in
   {evm_node with persistent_state}
-(* let mode_with_new_private_rpc (mode : mode) (targets : int list) =
-   match mode with
-   | Observer {initial_kernel; preimages_dir; rollup_node_endpoint; chains} ->
-       let chains =
-         List.map
-           (fun chain ->
-             if List.exists (( = ) chain.id) targets then
-               chain_with_new_private_rpc chain
-             else chain)
-           chains
-       in
-       Observer {initial_kernel; preimages_dir; rollup_node_endpoint; chains}
-   | Sequencer
-       {
-         initial_kernel;
-         preimage_dir;
-         time_between_blocks;
-         sequencer;
-         genesis_timestamp;
-         max_blueprints_lag;
-         max_blueprints_ahead;
-         max_blueprints_catchup;
-         catchup_cooldown;
-         max_number_of_chunks;
-         wallet_dir;
-         dal_slots;
-         chains;
-       } ->
-       let chains =
-         List.map
-           (fun chain ->
-             if List.exists (( = ) chain.id) targets then
-               chain_with_new_private_rpc chain
-             else chain)
-           chains
-       in
-       Sequencer
-         {
-           initial_kernel;
-           preimage_dir;
-           time_between_blocks;
-           sequencer;
-           genesis_timestamp;
-           max_blueprints_lag;
-           max_blueprints_ahead;
-           max_blueprints_catchup;
-           catchup_cooldown;
-           max_number_of_chunks;
-           wallet_dir;
-           dal_slots;
-           chains;
-         }
-   | Sandbox
-       {
-         initial_kernel;
-         preimage_dir;
-         time_between_blocks;
-         genesis_timestamp;
-         max_number_of_chunks;
-         wallet_dir;
-         chains;
-       } ->
-       let chains =
-         List.map
-           (fun chain ->
-             if List.exists (( = ) chain.id) targets then
-               chain_with_new_private_rpc chain
-             else chain)
-           chains
-       in
-       Sandbox
-         {
-           initial_kernel;
-           preimage_dir;
-           time_between_blocks;
-           genesis_timestamp;
-           max_number_of_chunks;
-           wallet_dir;
-           chains;
-         }
-   | Threshold_encryption_sequencer
-       {
-         initial_kernel;
-         preimage_dir;
-         time_between_blocks;
-         sequencer;
-         genesis_timestamp;
-         max_blueprints_lag;
-         max_blueprints_ahead;
-         max_blueprints_catchup;
-         catchup_cooldown;
-         max_number_of_chunks;
-         wallet_dir;
-         sequencer_sidecar_endpoint;
-         dal_slots;
-         chains;
-       } ->
-       let chains =
-         List.map
-           (fun chain ->
-             if List.exists (( = ) chain.id) targets then
-               chain_with_new_private_rpc chain
-             else chain)
-           chains
-       in
-       Threshold_encryption_sequencer
-         {
-           initial_kernel;
-           preimage_dir;
-           time_between_blocks;
-           sequencer;
-           genesis_timestamp;
-           max_blueprints_lag;
-           max_blueprints_ahead;
-           max_blueprints_catchup;
-           catchup_cooldown;
-           max_number_of_chunks;
-           wallet_dir;
-           sequencer_sidecar_endpoint;
-           dal_slots;
-           chains;
-         }
-   | _ -> mode *)
+
+let mode_with_new_private_rpc (mode : mode) =
+  match mode with
+  | Observer
+      {
+        initial_kernel;
+        preimages_dir;
+        private_rpc_port = Some _;
+        rollup_node_endpoint;
+      } ->
+      Observer
+        {
+          initial_kernel;
+          preimages_dir;
+          private_rpc_port = Some (Port.fresh ());
+          rollup_node_endpoint;
+        }
+  | Sequencer
+      {
+        initial_kernel;
+        preimage_dir;
+        private_rpc_port = Some _;
+        time_between_blocks;
+        sequencer;
+        genesis_timestamp;
+        max_blueprints_lag;
+        max_blueprints_ahead;
+        max_blueprints_catchup;
+        catchup_cooldown;
+        max_number_of_chunks;
+        wallet_dir;
+        dal_slots;
+      } ->
+      Sequencer
+        {
+          initial_kernel;
+          preimage_dir;
+          private_rpc_port = Some (Port.fresh ());
+          time_between_blocks;
+          sequencer;
+          genesis_timestamp;
+          max_blueprints_lag;
+          max_blueprints_ahead;
+          max_blueprints_catchup;
+          catchup_cooldown;
+          max_number_of_chunks;
+          wallet_dir;
+          dal_slots;
+        }
+  | Sandbox
+      {
+        initial_kernel;
+        preimage_dir;
+        private_rpc_port = Some _;
+        time_between_blocks;
+        genesis_timestamp;
+        max_number_of_chunks;
+        wallet_dir;
+      } ->
+      Sandbox
+        {
+          initial_kernel;
+          preimage_dir;
+          private_rpc_port = Some (Port.fresh ());
+          time_between_blocks;
+          genesis_timestamp;
+          max_number_of_chunks;
+          wallet_dir;
+        }
+  | Threshold_encryption_sequencer
+      {
+        initial_kernel;
+        preimage_dir;
+        private_rpc_port = Some _;
+        time_between_blocks;
+        sequencer;
+        genesis_timestamp;
+        max_blueprints_lag;
+        max_blueprints_ahead;
+        max_blueprints_catchup;
+        catchup_cooldown;
+        max_number_of_chunks;
+        wallet_dir;
+        sequencer_sidecar_endpoint;
+        dal_slots;
+      } ->
+      Threshold_encryption_sequencer
+        {
+          initial_kernel;
+          preimage_dir;
+          private_rpc_port = Some (Port.fresh ());
+          time_between_blocks;
+          sequencer;
+          genesis_timestamp;
+          max_blueprints_lag;
+          max_blueprints_ahead;
+          max_blueprints_catchup;
+          catchup_cooldown;
+          max_number_of_chunks;
+          wallet_dir;
+          sequencer_sidecar_endpoint;
+          dal_slots;
+        }
+  | _ -> mode
 
 let create ?(path = Uses.path Constant.octez_evm_node) ?name ?runner
     ?(mode = Proxy) ?data_dir ?rpc_addr ?rpc_port ?restricted_rpcs
@@ -776,15 +757,6 @@ let create ?(path = Uses.path Constant.octez_evm_node) ?name ?runner
   let data_dir =
     match data_dir with None -> Temp.dir name | Some dir -> dir
   in
-  (* TODO REMOVE THIS IN REBASE (IF YOU SEE THIS REVIEWER IT'S AN OVERSIGHT)*)
-  Format.eprintf
-    "Taille : \
-     %d@.@.%a@.@.@.@.@.@.@.@.@.@.@.@.@.@.@.@.@.@.@.@.@.@.@.@.@.@.@.@.@."
-    (List.length [])
-    (Format.pp_print_list
-       ~pp_sep:(fun ppf () -> Format.fprintf ppf " ")
-       (fun ppf arg -> Format.fprintf ppf "%s" arg))
-    [] ;
   let evm_node : t =
     create
       ~path
@@ -829,11 +801,21 @@ let data_dir evm_node = evm_node.persistent_state.data_dir
 
 let data_dir_arg evm_node = ["--data-dir"; evm_node.persistent_state.data_dir]
 
+let l2_chain_ids_arg evm_node =
+  let l2_chain_ids =
+    List.map
+      (fun l2_chain_info ->
+        Cli_arg.optional_arg "l2-chain-id" string_of_int (Some l2_chain_info.id))
+      evm_node.persistent_state.chains
+  in
+  List.flatten l2_chain_ids
+
 (* assume a valid config for the given command and uses new latest run
    command format. *)
 let run_args evm_node =
   let shared_args =
-    data_dir_arg evm_node @ evm_node.persistent_state.arguments
+    data_dir_arg evm_node @ l2_chain_ids_arg evm_node
+    @ evm_node.persistent_state.arguments
   in
   let mode_args =
     match evm_node.persistent_state.mode with
@@ -1015,7 +997,8 @@ let spawn_init_l2_config ?(path = Uses.(path Constant.octez_evm_node))
 
 let spawn_init_config ?(extra_arguments = []) evm_node =
   let shared_args =
-    data_dir_arg evm_node @ evm_node.persistent_state.arguments
+    data_dir_arg evm_node @ l2_chain_ids_arg evm_node
+    @ evm_node.persistent_state.arguments
   in
   let time_between_blocks_fmt = function
     | Nothing -> "none"
@@ -1029,6 +1012,7 @@ let spawn_init_config ?(extra_arguments = []) evm_node =
         {
           initial_kernel = _;
           preimage_dir;
+          private_rpc_port;
           time_between_blocks;
           sequencer;
           genesis_timestamp = _;
@@ -1047,6 +1031,7 @@ let spawn_init_config ?(extra_arguments = []) evm_node =
           sequencer;
         ]
         @ Cli_arg.optional_arg "preimages-dir" Fun.id preimage_dir
+        @ Cli_arg.optional_arg "private-rpc-port" string_of_int private_rpc_port
         @ Cli_arg.optional_arg
             "maximum-blueprints-lag"
             string_of_int
@@ -1080,6 +1065,7 @@ let spawn_init_config ?(extra_arguments = []) evm_node =
         {
           initial_kernel = _;
           preimage_dir;
+          private_rpc_port;
           time_between_blocks;
           genesis_timestamp = _;
           max_number_of_chunks;
@@ -1094,6 +1080,7 @@ let spawn_init_config ?(extra_arguments = []) evm_node =
           evm_node.persistent_state.endpoint;
         ]
         @ Cli_arg.optional_arg "preimages-dir" Fun.id preimage_dir
+        @ Cli_arg.optional_arg "private-rpc-port" string_of_int private_rpc_port
         @ Cli_arg.optional_arg
             "time-between-blocks"
             time_between_blocks_fmt
@@ -1107,6 +1094,7 @@ let spawn_init_config ?(extra_arguments = []) evm_node =
         {
           initial_kernel = _;
           preimage_dir;
+          private_rpc_port;
           time_between_blocks;
           sequencer;
           genesis_timestamp = _;
@@ -1128,6 +1116,7 @@ let spawn_init_config ?(extra_arguments = []) evm_node =
           sequencer_sidecar_endpoint;
         ]
         @ Cli_arg.optional_arg "preimages-dir" Fun.id preimage_dir
+        @ Cli_arg.optional_arg "private-rpc-port" string_of_int private_rpc_port
         @ Cli_arg.optional_arg
             "maximum-blueprints-lag"
             string_of_int
@@ -1157,7 +1146,13 @@ let spawn_init_config ?(extra_arguments = []) evm_node =
             "dal-slots"
             (fun l -> String.concat "," (List.map string_of_int l))
             dal_slots
-    | Observer {preimages_dir; initial_kernel = _; rollup_node_endpoint} ->
+    | Observer
+        {
+          preimages_dir;
+          initial_kernel = _;
+          rollup_node_endpoint;
+          private_rpc_port;
+        } ->
         [
           "--evm-node-endpoint";
           evm_node.persistent_state.endpoint;
@@ -1165,6 +1160,7 @@ let spawn_init_config ?(extra_arguments = []) evm_node =
           rollup_node_endpoint;
         ]
         @ Cli_arg.optional_arg "preimages-dir" Fun.id preimages_dir
+        @ Cli_arg.optional_arg "private-rpc-port" string_of_int private_rpc_port
     | Threshold_encryption_observer
         {
           preimages_dir;
@@ -1335,7 +1331,7 @@ let init ?patch_config ?tx_pool_timeout_limit ?tx_pool_addr_limit
           ?tx_pool_timeout_limit
           ?tx_pool_addr_limit
           ?tx_pool_tx_per_addr_limit
-          ~l2_chain_id
+          ~l2_chain_id:(l2_chain_id + 1)
           ())
   in
   let evm_node =

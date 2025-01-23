@@ -56,6 +56,7 @@ type mode =
   | Observer of {
       initial_kernel : string;
       preimages_dir : string option;
+      private_rpc_port : int option;
       rollup_node_endpoint : string;
     }
   | Threshold_encryption_observer of {
@@ -69,6 +70,7 @@ type mode =
           (** Path to the initial kernel used by the sequencer. *)
       preimage_dir : string option;
           (** Path to the directory with the associated preimages. *)
+      private_rpc_port : int option;
       time_between_blocks : time_between_blocks option;
           (** See {!time_between_blocks}, if the value is not
               provided, the sequencer uses it default value. *)
@@ -85,6 +87,7 @@ type mode =
   | Sandbox of {
       initial_kernel : string;
       preimage_dir : string option;
+      private_rpc_port : int option;
       time_between_blocks : time_between_blocks option;
       genesis_timestamp : Client.timestamp option;
       max_number_of_chunks : int option;
@@ -95,6 +98,7 @@ type mode =
           (** Path to the initial kernel used by the sequencer. *)
       preimage_dir : string option;
           (** Path to the directory with the associated preimages. *)
+      private_rpc_port : int option;
       time_between_blocks : time_between_blocks option;
           (** See {!time_between_blocks}, if the value is not
               provided, the sequencer uses it default value. *)
@@ -608,7 +612,7 @@ val describe_config :
   ?path:string -> ?hooks:Process_hooks.t -> unit -> unit Lwt.t
 
 (** Returns the [mode] with a fresh private RPC port if one was present. *)
-val node_with_new_private_rpc : t -> int list -> t
+val mode_with_new_private_rpc : mode -> mode
 
 (** A description of the metrics exported by the node. *)
 val list_metrics : ?hooks:Process_hooks.t -> unit -> unit Lwt.t
