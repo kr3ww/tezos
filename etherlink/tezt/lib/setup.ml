@@ -379,7 +379,7 @@ let setup_sequencer ?max_delayed_inbox_blueprint_length ?next_wasm_runtime
       ~sc_rollup_node
       ?rpc_server
       ?websockets
-      ~l2_chain_id:0
+      ~l2_chain_id:1
       sequencer
   in
   let* proxy =
@@ -401,7 +401,7 @@ let setup_sequencer ?max_delayed_inbox_blueprint_length ?next_wasm_runtime
       boot_sector = output;
       kernel;
       enable_dal;
-      l2_chain_id = 0;
+      l2_chain_id = 1;
     }
 
 (* Register a single variant of a test but for all protocols. *)
