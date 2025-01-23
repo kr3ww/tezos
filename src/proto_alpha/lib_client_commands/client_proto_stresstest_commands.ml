@@ -1343,7 +1343,7 @@ let generate_reveals ~sources ~fee ~gas_limit ~storage_limit =
           ~storage_limit
           dst.pk
       in
-      (dst, Annotated_manager_operation.Annotated_manager_operation reveal))
+      (dst, reveal))
     sources
 
 (* Given a list of [sources], it returns
@@ -1620,14 +1620,14 @@ let inject_batched_txs cctxt (source_pkh, source_pk, source_sk)
 (* Monitors the node's head to inject reveal batches. *)
 let inject_batched_reveals cctxt
     ~(starter_reveals :
-       (source_with_uri * Annotated_manager_operation.packed) list) ~fee
+       (source_with_uri * Kind.reveal Annotated_manager_operation.t) list) ~fee
     ~gas_limit ~storage_limit ~fee_parameter batches_per_block =
   let open Lwt_result_syntax in
   let chain = cctxt#chain in
   let* heads_stream, stop = Shell_services.Monitor.heads cctxt chain in
   let rec aux stream
       (sources_ops :
-        (source_with_uri * Annotated_manager_operation.packed) list) =
+        (source_with_uri * Kind.reveal Annotated_manager_operation.t) list) =
     let*! v = Lwt_stream.get stream in
     match v with
     | Some (_block_hash, _) -> (
@@ -1641,7 +1641,11 @@ let inject_batched_reveals cctxt
               List.iter_ep
                 (fun (source, op) ->
                   let (Annotated_manager_operation.Manager_list contents) =
-                    Annotated_manager_operation.manager_of_list [op]
+                    Annotated_manager_operation.manager_of_list
+                      [
+                        Annotated_manager_operation.Annotated_manager_operation
+                          op;
+                      ]
                   in
                   let* _ =
                     Injection.inject_manager_operation
@@ -1678,22 +1682,26 @@ let inject_batched_reveals cctxt
    same as [inject_operation_internal] but simplified and for a list of
    operations
 *)
-let fast_inject_reveal_ops (type kind) cctxt ~fee ~gas_limit ~storage_limit
-    (reveal_batch : (source_with_uri * kind Annotated_manager_operation.t) list)
-    =
+let fast_inject_reveal_ops cctxt ~fee ~gas_limit ~storage_limit
+    (reveal_batch :
+      (source_with_uri * Kind.reveal Annotated_manager_operation.t) list) =
   let open Lwt_result_syntax in
   let chain = cctxt#chain in
   let block = cctxt#block in
   let counter = Manager_counter.Internal_for_tests.of_int 0 in
   let*? reveal_batch =
     let build_contents_batch :
-        source_with_uri * kind Annotated_manager_operation.t ->
-        (source_with_uri * kind Annotated_manager_operation.annotated_list)
+        source_with_uri * Kind.reveal Annotated_manager_operation.t ->
+        (source_with_uri
+        * Kind.reveal Annotated_manager_operation.annotated_list)
         tzresult =
      fun (source, op) ->
       let open Result_syntax in
       let* op = Annotated_manager_operation.set_source source.pkh op in
       let* op = Annotated_manager_operation.set_counter counter op in
+      (* TODO compute fees once and une it for all reveals *)
+      let _ = fee in
+      let fee = Limit.known (Tez.of_mutez_exn (Int64.of_int 1000)) in
       let* op = Annotated_manager_operation.join_fee fee op in
       let* op = Annotated_manager_operation.join_gas_limit gas_limit op in
       let* op =
@@ -1751,20 +1759,22 @@ let fast_inject_reveal_ops (type kind) cctxt ~fee ~gas_limit ~storage_limit
   let* _ophs =
     Shell_services.Injection.private_operations cctxt ~chain reveal_bytes_batch
   in
-  let*! () = cctxt#message "Operations successfully injected in the node." in
+  (*   let*! () = cctxt#message "Operations successfully injected in the node." in *)
   return_unit
 
 (* Monitors the node's head to inject reveal batches. *)
 let inject_reaming_reveals cctxt
     ~(reveal_batches :
-       (source_with_uri * Annotated_manager_operation.packed) list list list)
-    ~fee ~gas_limit ~storage_limit ~fee_parameter:_ _batches_per_block =
+       (source_with_uri * Kind.reveal Annotated_manager_operation.t) list list
+       list) ~fee ~gas_limit ~storage_limit ~fee_parameter:_ _batches_per_block
+    =
   let open Lwt_result_syntax in
   let chain = cctxt#chain in
   let* heads_stream, stop = Shell_services.Monitor.heads cctxt chain in
   let rec aux stream
       (sources_ops :
-        (source_with_uri * Annotated_manager_operation.packed) list list list) =
+        (source_with_uri * Kind.reveal Annotated_manager_operation.t) list list
+        list) =
     let*! v = Lwt_stream.get stream in
     match v with
     | Some (_block_hash, _) -> (
