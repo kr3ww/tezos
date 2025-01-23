@@ -300,7 +300,7 @@ type setup_mode =
 let setup_evm_kernel ?additional_config ?(setup_kernel_root_hash = true)
     ?(kernel = Kernel.Latest)
     ?(originator_key = Constant.bootstrap1.public_key_hash)
-    ?(rollup_operator_key = Constant.bootstrap1.public_key_hash) ?chain_id
+    ?(rollup_operator_key = Constant.bootstrap1.public_key_hash)
     ?(bootstrap_accounts =
       List.map
         (fun account -> account.Eth_account.address)
@@ -363,16 +363,31 @@ let setup_evm_kernel ?additional_config ?(setup_kernel_root_hash = true)
       | Setup_sequencer {sequencer; _} -> Some sequencer.public_key
     in
     let output_config = Temp.file "config.yaml" in
+    let l2_chain_id = 1 in
+    let l2_config =
+      Temp.file (Format.sprintf "l2-%d-config.yaml" l2_chain_id)
+    in
+    let*! () =
+      Evm_node.make_l2_kernel_installer_config
+        ~bootstrap_accounts
+        ?ticketer
+        ?da_fee_per_byte
+        ?minimum_base_fee_per_gas
+          (* ?tx_pool_timeout_limit
+             ?tx_pool_addr_limit
+             ?tx_pool_tx_per_addr_limit
+             ?max_number_of_chunks *)
+        ~l2_chain_id
+        ~output:l2_config
+        ()
+    in
     let*! () =
       Evm_node.make_kernel_installer_config
-        ?chain_id
         ~mainnet_compat:false
         ~remove_whitelist:Option.(is_some whitelist)
         ?kernel_root_hash
-        ~bootstrap_accounts
-        ?da_fee_per_byte
-        ?minimum_base_fee_per_gas
-        ?ticketer
+        ~l2_chain_ids:[l2_chain_id]
+        ~delayed_bridges:[""]
         ?administrator
         ?kernel_governance
         ?kernel_security_governance
@@ -442,6 +457,10 @@ let setup_evm_kernel ?additional_config ?(setup_kernel_root_hash = true)
           Evm_node.init
             ~patch_config
             ~mode
+            ?websockets
+            ?tx_pool_timeout_limit
+            ?tx_pool_addr_limit
+            ?tx_pool_tx_per_addr_limit
             ?restricted_rpcs
             (Sc_rollup_node.endpoint sc_rollup_node)
         in
@@ -464,13 +483,12 @@ let setup_evm_kernel ?additional_config ?(setup_kernel_root_hash = true)
             ?enable_websocket:websockets
             ()
         in
-        let private_rpc_port = Some (Port.fresh ()) in
         let sequencer_mode =
           Evm_node.Sequencer
             {
               initial_kernel = output;
               preimage_dir = Some preimages_dir;
-              private_rpc_port;
+              private_rpc_port = Some (Port.fresh ());
               time_between_blocks;
               sequencer = sequencer.alias;
               genesis_timestamp = None;
@@ -480,9 +498,6 @@ let setup_evm_kernel ?additional_config ?(setup_kernel_root_hash = true)
               catchup_cooldown = None;
               max_number_of_chunks;
               wallet_dir = Some (Client.base_dir client);
-              tx_pool_timeout_limit;
-              tx_pool_addr_limit;
-              tx_pool_tx_per_addr_limit;
               dal_slots;
             }
         in
@@ -490,7 +505,7 @@ let setup_evm_kernel ?additional_config ?(setup_kernel_root_hash = true)
           Evm_node.init
             ~patch_config
             ~mode:sequencer_mode
-            ?restricted_rpcs
+            ?websockets
             (Sc_rollup_node.endpoint sc_rollup_node)
         in
         let produce_block () = Rpc.produce_block sequencer in
@@ -816,7 +831,7 @@ let test_evm_node_connection =
       ~default_operator:Constant.bootstrap1.alias
   in
   let evm_node = Evm_node.create (Sc_rollup_node.endpoint sc_rollup_node) in
-  let* () = Process.check @@ Evm_node.spawn_init_config evm_node in
+  let* () = Evm_node.spawn_init_config evm_node in
   (* Tries to start the EVM node server without a listening rollup node. *)
   let* () = Process.check ~expect_failure:true @@ Evm_node.spawn_run evm_node in
   (* Starts the rollup node. *)
@@ -3160,11 +3175,10 @@ type storage_migration_results = {
      on master.
    - everytime a new path/rpc/object is stored in the kernel, a new sanity check
      MUST be generated. *)
-let gen_kernel_migration_test ~from ~to_ ?bootstrap_accounts ?chain_id
+let gen_kernel_migration_test ~from ~to_ ?bootstrap_accounts
     ?(admin = Constant.bootstrap5) ~scenario_prior ~scenario_after protocol =
   let* evm_setup =
     setup_evm_kernel
-      ?chain_id
       ?bootstrap_accounts
       ~da_fee_per_byte:Wei.zero
       ~minimum_base_fee_per_gas:(Wei.of_string "21000")
@@ -4790,7 +4804,7 @@ let test_migrate_proxy_to_sequencer_future =
       ~activation_timestamp
       ~pool_address:Eth_account.bootstrap_accounts.(0).address
   in
-  let sequencer_node =
+  let* sequencer_node =
     let mode =
       Evm_node.Sequencer
         {
@@ -4807,15 +4821,12 @@ let test_migrate_proxy_to_sequencer_future =
           catchup_cooldown = None;
           max_number_of_chunks = None;
           wallet_dir = Some (Client.base_dir client);
-          tx_pool_timeout_limit = None;
-          tx_pool_addr_limit = None;
-          tx_pool_tx_per_addr_limit = None;
           dal_slots = None;
         }
     in
-    Evm_node.create ~mode (Sc_rollup_node.endpoint sc_rollup_node)
+    Evm_node.init ~mode (Sc_rollup_node.endpoint sc_rollup_node)
   in
-  let* () = Process.check @@ Evm_node.spawn_init_config sequencer_node in
+  (* let* () = Evm_node.spawn_init_config sequencer_node in *)
   let* () =
     repeat 10 (fun () ->
         let* _ = next_rollup_node_level ~sc_rollup_node ~client in
@@ -4960,7 +4971,7 @@ let test_migrate_proxy_to_sequencer_past =
         let* _ = next_rollup_node_level ~sc_rollup_node ~client in
         unit)
   in
-  let sequencer_node =
+  let* sequencer_node =
     let mode =
       Evm_node.Sequencer
         {
@@ -4977,15 +4988,11 @@ let test_migrate_proxy_to_sequencer_past =
           catchup_cooldown = None;
           max_number_of_chunks = None;
           wallet_dir = Some (Client.base_dir client);
-          tx_pool_timeout_limit = None;
-          tx_pool_addr_limit = None;
-          tx_pool_tx_per_addr_limit = None;
           dal_slots = None;
         }
     in
-    Evm_node.create ~mode (Sc_rollup_node.endpoint sc_rollup_node)
+    Evm_node.init ~mode (Sc_rollup_node.endpoint sc_rollup_node)
   in
-  let* () = Process.check @@ Evm_node.spawn_init_config sequencer_node in
   (* Run the sequencer from the rollup node state. *)
   let* () =
     Evm_node.init_from_rollup_node_data_dir sequencer_node sc_rollup_node

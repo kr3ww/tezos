@@ -235,6 +235,7 @@ let register_sandbox ?tx_pool_tx_per_addr_limit ~title ?set_account_code
       ?da_fee_per_byte
       ?minimum_base_fee_per_gas
       ?patch_config
+      ~l2_chain_ids:[1]
       ()
   in
   body sequencer
@@ -436,9 +437,9 @@ let test_observer_reset =
              catchup_cooldown = None;
              max_number_of_chunks = None;
              wallet_dir = Some (Client.base_dir client);
-             tx_pool_timeout_limit = None;
-             tx_pool_addr_limit = None;
-             tx_pool_tx_per_addr_limit = None;
+             (* tx_pool_timeout_limit = None;
+                tx_pool_addr_limit = None;
+                tx_pool_tx_per_addr_limit = None; *)
              dal_slots = None;
            })
       (Sc_rollup_node.endpoint sc_rollup_node)
@@ -479,9 +480,9 @@ let test_observer_reset =
              catchup_cooldown = None;
              max_number_of_chunks = None;
              wallet_dir = Some (Client.base_dir client);
-             tx_pool_timeout_limit = None;
-             tx_pool_addr_limit = None;
-             tx_pool_tx_per_addr_limit = None;
+             (* tx_pool_timeout_limit = None;
+                tx_pool_addr_limit = None;
+                tx_pool_tx_per_addr_limit = None; *)
              dal_slots = None;
            })
       (Sc_rollup_node.endpoint temp_sc_rollup_node)
@@ -603,7 +604,7 @@ let test_multi_chain =
   register_all
     ~time_between_blocks:Nothing
     ~tags:["evm"; "sequencer"; "admin"]
-    ~title:"Remove sequencer via sequencer admin contract"
+    ~title:"Multi chain first test"
   @@ fun {
            sequencer;
            proxy;
@@ -847,7 +848,7 @@ let test_snapshots_import_empty =
     let mode = Evm_node.mode sequencer |> Evm_node.mode_with_new_private_rpc in
     Evm_node.create ~mode (Sc_rollup_node.endpoint sc_rollup_node)
   in
-  let* () = Process.check @@ Evm_node.spawn_init_config new_sequencer in
+  let* () = Evm_node.spawn_init_config new_sequencer in
   let*! () = Evm_node.import_snapshot new_sequencer ~snapshot_file in
   Log.info "Start new sequencer." ;
   let* () = Evm_node.run new_sequencer in
@@ -928,7 +929,7 @@ let test_snapshots_reexport =
     let mode = Evm_node.mode sequencer |> Evm_node.mode_with_new_private_rpc in
     Evm_node.create ~mode (Sc_rollup_node.endpoint sc_rollup_node)
   in
-  let* () = Process.check @@ Evm_node.spawn_init_config new_sequencer in
+  let* () = Evm_node.spawn_init_config new_sequencer in
   let*! () = Evm_node.import_snapshot new_sequencer ~snapshot_file in
   Log.info "Re-export snapshot from new sequencer." ;
   let*! _file = Evm_node.export_snapshot sequencer in
@@ -2258,7 +2259,7 @@ let test_delayed_deposit_from_init_rollup_node =
     let mode = Evm_node.mode sequencer |> Evm_node.mode_with_new_private_rpc in
     Evm_node.create ~mode (Sc_rollup_node.endpoint sc_rollup_node)
   in
-  let* () = Process.check @@ Evm_node.spawn_init_config new_sequencer in
+  let* () = Evm_node.spawn_init_config new_sequencer in
   let* () =
     Evm_node.init_from_rollup_node_data_dir new_sequencer sc_rollup_node
   in
@@ -2319,7 +2320,7 @@ let test_init_from_rollup_node_data_dir =
       ~mode:(Evm_node.mode sequencer)
       (Sc_rollup_node.endpoint sc_rollup_node)
   in
-  let* () = Process.check @@ Evm_node.spawn_init_config evm_node' in
+  let* () = Evm_node.spawn_init_config evm_node' in
   let* () =
     (* bake 2 blocks so rollup context is for the finalized l1 level
        and can't be reorged. *)
@@ -2388,7 +2389,7 @@ let test_init_from_rollup_node_with_delayed_inbox =
       ~mode:(Evm_node.mode sequencer)
       (Sc_rollup_node.endpoint sc_rollup_node)
   in
-  let* () = Process.check @@ Evm_node.spawn_init_config sequencer in
+  let* () = Evm_node.spawn_init_config sequencer in
   let* () = Evm_node.init_from_rollup_node_data_dir sequencer sc_rollup_node in
   let* () = Evm_node.run sequencer in
   (* The sequencer should have items in its delayed inbox. *)
@@ -2401,7 +2402,7 @@ let test_init_from_rollup_node_with_delayed_inbox =
   let observer =
     Evm_node.create ~mode:(Evm_node.mode observer) (Evm_node.endpoint sequencer)
   in
-  let* () = Process.check @@ Evm_node.spawn_init_config observer in
+  let* () = Evm_node.spawn_init_config observer in
   let* () =
     Evm_node.init_from_rollup_node_data_dir
       ~omit_delayed_tx_events:true
@@ -2530,8 +2531,10 @@ let test_observer_applies_blueprint_from_rpc_node =
      connects to a RPC mode process. *)
   let levels_to_wait = 3 in
 
-  let* rpc_node = run_new_rpc_endpoint sequencer_node in
-  let* observer_node = run_new_observer_node ~sc_rollup_node rpc_node in
+  let* rpc_node = run_new_rpc_endpoint ~l2_chain_id:1 sequencer_node in
+  let* observer_node =
+    run_new_observer_node ~l2_chain_id:1 ~sc_rollup_node rpc_node
+  in
 
   let* _ = Evm_node.wait_for_blueprint_applied observer_node levels_to_wait
   and* _ = Evm_node.wait_for_blueprint_applied sequencer_node levels_to_wait
@@ -2655,9 +2658,7 @@ let test_get_balance_block_param =
       ~data_dir:(Temp.dir name)
       (Evm_node.endpoint sequencer)
   in
-  let* () =
-    Process.check @@ Evm_node.spawn_init_config observer_partial_history
-  in
+  let* () = Evm_node.spawn_init_config observer_partial_history in
   let* () =
     Evm_node.init_from_rollup_node_data_dir
       observer_partial_history
@@ -2729,9 +2730,7 @@ let test_get_block_by_number_block_param =
       ~data_dir:(Temp.dir name)
       (Evm_node.endpoint sequencer)
   in
-  let* () =
-    Process.check @@ Evm_node.spawn_init_config observer_partial_history
-  in
+  let* () = Evm_node.spawn_init_config observer_partial_history in
   let* () =
     Evm_node.init_from_rollup_node_data_dir
       observer_partial_history
@@ -5721,7 +5720,7 @@ let test_sequencer_upgrade =
     in
     Evm_node.create ~mode (Sc_rollup_node.endpoint sc_rollup_node)
   in
-  let* () = Process.check @@ Evm_node.spawn_init_config new_sequencer in
+  let* () = Evm_node.spawn_init_config new_sequencer in
 
   let* _ = Evm_node.wait_for_shutdown_event sequencer
   and* () =
@@ -5810,7 +5809,7 @@ let test_sequencer_diverge =
     in
     return @@ Evm_node.create ~mode (Sc_rollup_node.endpoint sc_rollup_node)
   in
-  let* () = Process.check @@ Evm_node.spawn_init_config sequencer_bis in
+  let* () = Evm_node.spawn_init_config sequencer_bis in
   let* () =
     Runnable.run @@ Evm_node.import_snapshot sequencer_bis ~snapshot_file
   in
@@ -5818,7 +5817,9 @@ let test_sequencer_diverge =
   let* () = Evm_node.run sequencer_bis in
 
   (* We start a new observer for the new sequencer and wait for it to catch-up *)
-  let* observer_bis = run_new_observer_node ~sc_rollup_node sequencer_bis in
+  let* observer_bis =
+    run_new_observer_node ~l2_chain_id:1 ~sc_rollup_node sequencer_bis
+  in
   let* () = Evm_node.wait_for_blueprint_applied observer_bis 4 in
 
   (* When run in the CI the shutdown event are sometimes handled after the
@@ -6535,7 +6536,7 @@ let test_preimages_endpoint =
       ~mode:sequencer_mode_without_preimages_dir
       (Sc_rollup_node.endpoint sc_rollup_node)
   in
-  let* () = Process.check @@ Evm_node.spawn_init_config new_sequencer in
+  let* () = Evm_node.spawn_init_config new_sequencer in
   (* Prepares the observer without [preimages-dir], to force the use of
      preimages endpoint. *)
   let observer_mode_without_preimages_dir () =
@@ -6560,8 +6561,8 @@ let test_preimages_endpoint =
       (Evm_node.endpoint new_observer)
   in
 
-  let* () = Process.check @@ Evm_node.spawn_init_config new_observer in
-  let* () = Process.check @@ Evm_node.spawn_init_config new_observer2 in
+  let* () = Evm_node.spawn_init_config new_observer in
+  let* () = Evm_node.spawn_init_config new_observer2 in
 
   let* () =
     repeat 2 (fun () ->
@@ -6731,7 +6732,7 @@ let test_trace_transaction =
   @@ fun {sequencer; _} _protocol ->
   (* Start a RPC node, as we also want to test that the sequencer and its RPC
      node return the same thing. *)
-  let* rpc_node = run_new_rpc_endpoint sequencer in
+  let* rpc_node = run_new_rpc_endpoint ~l2_chain_id:1 sequencer in
   (* Transfer funds to a random address. *)
   let address = "0xB7A97043983f24991398E5a82f63F4C58a417185" in
   let* transaction_hash =
@@ -6813,6 +6814,7 @@ let test_overwrite_simulation_tick_limit =
   let* observer =
     run_new_observer_node
       ~sc_rollup_node
+      ~l2_chain_id:1
       ~patch_config:
         JSON.(
           update
@@ -7994,7 +7996,7 @@ let test_trace_call =
   @@ fun {sc_rollup_node; sequencer; client; proxy = _; _} _protocol ->
   (* Start a RPC node as well, since we will want to check it returns the
      same result as the sequencer *)
-  let* rpc_node = run_new_rpc_endpoint sequencer in
+  let* rpc_node = run_new_rpc_endpoint ~l2_chain_id:1 sequencer in
   (* Transfer funds to a random address. *)
   let endpoint = Evm_node.endpoint sequencer in
   let sender = Eth_account.bootstrap_accounts.(0) in
@@ -8219,7 +8221,11 @@ let test_finalized_view =
       (Sc_rollup_node.endpoint sc_rollup_node)
   in
   let* finalized_observer =
-    run_new_observer_node ~finalized_view:true ~sc_rollup_node sequencer
+    run_new_observer_node
+      ~l2_chain_id:1
+      ~finalized_view:true
+      ~sc_rollup_node
+      sequencer
   in
   (* Produce a few EVM blocks *)
   let* _ =
@@ -8310,7 +8316,11 @@ let test_finalized_view_forward_txn =
   @@ fun {sc_rollup_node; client; sequencer; _} _protocol ->
   (* Start a proxy node with --finalized-view enabled *)
   let* finalized_observer =
-    run_new_observer_node ~finalized_view:true ~sc_rollup_node sequencer
+    run_new_observer_node
+      ~l2_chain_id:1
+      ~finalized_view:true
+      ~sc_rollup_node
+      sequencer
   in
   (* Produce a few EVM blocks *)
   let* _ =
@@ -8369,7 +8379,7 @@ let test_finalized_block_param =
       "The finalized block parameter is correctly interpreted by the EVM node"
     ~da_fee:Wei.zero
   @@ fun {sc_rollup_node; client; sequencer; proxy; _} _protocol ->
-  let* rpc = run_new_rpc_endpoint sequencer in
+  let* rpc = run_new_rpc_endpoint ~l2_chain_id:1 sequencer in
   (* Produce a few EVM blocks *)
   let* () =
     repeat 4 @@ fun () ->
@@ -8486,7 +8496,7 @@ let test_sequencer_sandbox () =
         Constant.smart_rollup_installer;
       ]
   @@ fun () ->
-  let* sequencer = init_sequencer_sandbox () in
+  let* sequencer = init_sequencer_sandbox ~l2_chain_ids:[1] () in
   let*@ _ = produce_block sequencer in
   let* tx_hash =
     send_transaction_to_sequencer
@@ -8515,7 +8525,7 @@ let test_rpc_mode_while_block_are_produced =
      ready at all to accept concurrent read-only access to the SQLite and Irmin
      stores, the test was failing, demonstrating that it was capturing the
      expected behavior. *)
-  let* rpc_node = run_new_rpc_endpoint sequencer in
+  let* rpc_node = run_new_rpc_endpoint ~l2_chain_id:1 sequencer in
 
   let latest_block_number = ref 0l in
 
@@ -9267,6 +9277,7 @@ let test_websocket_newPendingTransactions_event =
   @@ fun {sequencer; sc_rollup_node; _} _protocol ->
   let* observer =
     run_new_observer_node
+      ~l2_chain_id:1
       ~finalized_view:false
       ~sc_rollup_node
       ~websockets:true
