@@ -457,6 +457,7 @@ let init_sequencer_sandbox ?maximum_gas_per_transaction ?genesis_timestamp
       {
         initial_kernel = output;
         preimage_dir = Some preimages_dir;
+        private_rpc_port = None;
         time_between_blocks = Some Nothing;
         genesis_timestamp;
         max_number_of_chunks = None;
