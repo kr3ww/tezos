@@ -174,6 +174,7 @@ let run_new_observer_node ?(finalized_view = false) ?(patch_config = Fun.id)
            {
              initial_kernel;
              preimages_dir = Some preimages_dir;
+             private_rpc_port = None;
              rollup_node_endpoint = Sc_rollup_node.endpoint sc_rollup_node;
            })
   in
@@ -212,8 +213,8 @@ let setup_l2 ?max_delayed_inbox_blueprint_length ?mainnet_compat
     ()
 
 let setup_sequencer ?max_delayed_inbox_blueprint_length ?next_wasm_runtime
-    ?block_storage_sqlite3 ?sequencer_private_rpc_port ~mainnet_compat
-    ?genesis_timestamp ?time_between_blocks ?max_blueprints_lag
+    ?block_storage_sqlite3 ?sequencer_rpc_port ?sequencer_private_rpc_port
+    ~mainnet_compat ?genesis_timestamp ?time_between_blocks ?max_blueprints_lag
     ?max_blueprints_ahead ?max_blueprints_catchup ?catchup_cooldown
     ?delayed_inbox_timeout ?delayed_inbox_min_levels ?max_number_of_chunks
     ?commitment_period ?challenge_window ?bootstrap_accounts
@@ -311,7 +312,7 @@ let setup_sequencer ?max_delayed_inbox_blueprint_length ?next_wasm_runtime
   let* () =
     Sc_rollup_node.run sc_rollup_node sc_rollup_address [Log_kernel_debug]
   in
-  let _private_rpc_port =
+  let private_rpc_port =
     match sequencer_private_rpc_port with
     | Some p -> Some p
     | None -> Some (Port.fresh ())
@@ -337,6 +338,7 @@ let setup_sequencer ?max_delayed_inbox_blueprint_length ?next_wasm_runtime
            {
              initial_kernel = output;
              preimage_dir = Some preimages_dir;
+             private_rpc_port;
              time_between_blocks;
              sequencer = sequencer.alias;
              genesis_timestamp;
@@ -355,6 +357,7 @@ let setup_sequencer ?max_delayed_inbox_blueprint_length ?next_wasm_runtime
            {
              initial_kernel = output;
              preimage_dir = Some preimages_dir;
+             private_rpc_port;
              time_between_blocks;
              sequencer = sequencer.alias;
              genesis_timestamp;
@@ -370,6 +373,7 @@ let setup_sequencer ?max_delayed_inbox_blueprint_length ?next_wasm_runtime
   let* sequencer =
     Evm_node.init
       ~patch_config
+      ?rpc_port:sequencer_rpc_port
       ~mode:sequencer_mode
       (Sc_rollup_node.endpoint sc_rollup_node)
   in
@@ -406,15 +410,16 @@ let setup_sequencer ?max_delayed_inbox_blueprint_length ?next_wasm_runtime
 
 (* Register a single variant of a test but for all protocols. *)
 let register_test ~__FILE__ ?max_delayed_inbox_blueprint_length
-    ?block_storage_sqlite3 ?sequencer_private_rpc_port ?genesis_timestamp
-    ?time_between_blocks ?max_blueprints_lag ?max_blueprints_ahead
-    ?max_blueprints_catchup ?catchup_cooldown ?delayed_inbox_timeout
-    ?delayed_inbox_min_levels ?max_number_of_chunks ?bootstrap_accounts
-    ?sequencer ?sequencer_pool_address ~kernel ?da_fee ?minimum_base_fee_per_gas
-    ?preimages_dir ?maximum_allowed_ticks ?maximum_gas_per_transaction
-    ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge ?commitment_period
-    ?challenge_window ?(threshold_encryption = false) ?(uses = uses)
-    ?(additional_uses = []) ?history_mode ~enable_dal
+    ?block_storage_sqlite3 ?sequencer_rpc_port ?sequencer_private_rpc_port
+    ?genesis_timestamp ?time_between_blocks ?max_blueprints_lag
+    ?max_blueprints_ahead ?max_blueprints_catchup ?catchup_cooldown
+    ?delayed_inbox_timeout ?delayed_inbox_min_levels ?max_number_of_chunks
+    ?bootstrap_accounts ?sequencer ?sequencer_pool_address ~kernel ?da_fee
+    ?minimum_base_fee_per_gas ?preimages_dir ?maximum_allowed_ticks
+    ?maximum_gas_per_transaction ?max_blueprint_lookahead_in_seconds
+    ?enable_fa_bridge ?commitment_period ?challenge_window
+    ?(threshold_encryption = false) ?(uses = uses) ?(additional_uses = [])
+    ?history_mode ~enable_dal
     ?(dal_slots = if enable_dal then Some [0; 1; 2; 3] else None) ?rpc_server
     ?websockets body ~title ~tags protocols =
   let kernel_tag, kernel_use = Kernel.to_uses_and_tags kernel in
@@ -444,6 +449,7 @@ let register_test ~__FILE__ ?max_delayed_inbox_blueprint_length
       setup_sequencer
         ?max_delayed_inbox_blueprint_length
         ~block_storage_sqlite3
+        ?sequencer_rpc_port
         ?sequencer_private_rpc_port
         ~mainnet_compat:false
         ?commitment_period
@@ -506,22 +512,23 @@ let register_test ~__FILE__ ?max_delayed_inbox_blueprint_length
       protocols
 
 let register_test_for_kernels ~__FILE__ ?max_delayed_inbox_blueprint_length
-    ?block_storage_sqlite3 ?sequencer_private_rpc_port ?genesis_timestamp
-    ?time_between_blocks ?max_blueprints_lag ?max_blueprints_ahead
-    ?max_blueprints_catchup ?catchup_cooldown ?delayed_inbox_timeout
-    ?delayed_inbox_min_levels ?max_number_of_chunks ?bootstrap_accounts
-    ?sequencer ?sequencer_pool_address ?(kernels = Kernel.all) ?da_fee
-    ?minimum_base_fee_per_gas ?preimages_dir ?maximum_allowed_ticks
-    ?maximum_gas_per_transaction ?max_blueprint_lookahead_in_seconds
-    ?enable_fa_bridge ?history_mode ?commitment_period ?challenge_window
-    ?additional_uses ~threshold_encryption ~enable_dal ?dal_slots ?rpc_server
-    ?websockets ~title ~tags body protocols =
+    ?block_storage_sqlite3 ?sequencer_rpc_port ?sequencer_private_rpc_port
+    ?genesis_timestamp ?time_between_blocks ?max_blueprints_lag
+    ?max_blueprints_ahead ?max_blueprints_catchup ?catchup_cooldown
+    ?delayed_inbox_timeout ?delayed_inbox_min_levels ?max_number_of_chunks
+    ?bootstrap_accounts ?sequencer ?sequencer_pool_address
+    ?(kernels = Kernel.all) ?da_fee ?minimum_base_fee_per_gas ?preimages_dir
+    ?maximum_allowed_ticks ?maximum_gas_per_transaction
+    ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge ?history_mode
+    ?commitment_period ?challenge_window ?additional_uses ~threshold_encryption
+    ~enable_dal ?dal_slots ?rpc_server ?websockets ~title ~tags body protocols =
   List.iter
     (fun kernel ->
       register_test
         ~__FILE__
         ?max_delayed_inbox_blueprint_length
         ?block_storage_sqlite3
+        ?sequencer_rpc_port
         ?sequencer_private_rpc_port
         ?commitment_period
         ?challenge_window
