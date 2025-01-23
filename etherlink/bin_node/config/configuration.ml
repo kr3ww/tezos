@@ -116,8 +116,8 @@ type rpc = {
 
 type l2_chain = {
   id : L2_chain_id.t;
-  public_rpc : rpc;
-  private_rpc : rpc option;
+  l2_public_rpc : rpc;
+  l2_private_rpc : rpc option;
   tx_pool_timeout_limit : int64;
   tx_pool_addr_limit : int64;
   tx_pool_tx_per_addr_limit : int64;
@@ -126,6 +126,8 @@ type l2_chain = {
 
 type t = {
   l2_chains : l2_chain list;
+  public_rpc : rpc;
+  private_rpc : rpc option;
   log_filter : log_filter_config;
   kernel_execution : kernel_execution_config;
   sequencer : sequencer option;
@@ -1142,8 +1144,8 @@ let l2_chain_encoding : l2_chain Data_encoding.t =
   conv
     (fun {
            id;
-           public_rpc;
-           private_rpc;
+           l2_public_rpc;
+           l2_private_rpc;
            tx_pool_timeout_limit;
            tx_pool_addr_limit;
            tx_pool_tx_per_addr_limit;
@@ -1154,19 +1156,19 @@ let l2_chain_encoding : l2_chain Data_encoding.t =
         tx_pool_addr_limit,
         tx_pool_tx_per_addr_limit,
         fee_history,
-        public_rpc,
-        private_rpc ))
+        l2_public_rpc,
+        l2_private_rpc ))
     (fun ( id,
            tx_pool_timeout_limit,
            tx_pool_addr_limit,
            tx_pool_tx_per_addr_limit,
            fee_history,
-           public_rpc,
-           private_rpc ) ->
+           l2_public_rpc,
+           l2_private_rpc ) ->
       {
         id;
-        public_rpc;
-        private_rpc;
+        l2_public_rpc;
+        l2_private_rpc;
         tx_pool_timeout_limit;
         tx_pool_addr_limit;
         tx_pool_tx_per_addr_limit;
@@ -1192,8 +1194,8 @@ let l2_chain_encoding : l2_chain Data_encoding.t =
           int64
           default_tx_pool_tx_per_addr_limit)
        (dft "fee_history" fee_history_encoding default_fee_history)
-       (dft "public_rpc" rpc_encoding (default_rpc ()))
-       (opt "private_rpc" rpc_encoding))
+       (dft "l2_public_rpc" rpc_encoding (default_rpc ()))
+       (opt "l2_private_rpc" rpc_encoding))
 
 let encoding ?network data_dir : t Data_encoding.t =
   let open Data_encoding in
@@ -1213,6 +1215,8 @@ let encoding ?network data_dir : t Data_encoding.t =
   conv
     (fun {
            l2_chains;
+           public_rpc;
+           private_rpc;
            log_filter;
            sequencer;
            threshold_encryption_sequencer;
@@ -1226,29 +1230,31 @@ let encoding ?network data_dir : t Data_encoding.t =
            finalized_view;
          } ->
       ( ( l2_chains,
+          public_rpc,
+          private_rpc,
           log_filter,
           sequencer,
           threshold_encryption_sequencer,
           observer,
           keep_alive,
           rollup_node_endpoint,
-          verbose,
-          experimental_features,
-          proxy ),
-        (kernel_execution, finalized_view) ))
+          verbose ),
+        (experimental_features, proxy, kernel_execution, finalized_view) ))
     (fun ( ( l2_chains,
+             public_rpc,
+             private_rpc,
              log_filter,
              sequencer,
              threshold_encryption_sequencer,
              observer,
              keep_alive,
              rollup_node_endpoint,
-             verbose,
-             experimental_features,
-             proxy ),
-           (kernel_execution, finalized_view) ) ->
+             verbose ),
+           (experimental_features, proxy, kernel_execution, finalized_view) ) ->
       {
         l2_chains;
+        public_rpc;
+        private_rpc;
         log_filter;
         sequencer;
         threshold_encryption_sequencer;
@@ -1264,6 +1270,8 @@ let encoding ?network data_dir : t Data_encoding.t =
     (merge_objs
        (obj10
           (req "l2_chains" (list l2_chain_encoding))
+          (dft "public_rpc" rpc_encoding (default_rpc ()))
+          (opt "private_rpc" rpc_encoding)
           (dft
              "log_filter"
              log_filter_config_encoding
@@ -1290,13 +1298,13 @@ let encoding ?network data_dir : t Data_encoding.t =
                 blocks."
              Tezos_rpc.Encoding.uri_encoding
              default_rollup_node_endpoint)
-          (dft "verbose" Internal_event.Level.encoding Internal_event.Notice)
+          (dft "verbose" Internal_event.Level.encoding Internal_event.Notice))
+       (obj4
           (dft
              "experimental_features"
              experimental_features_encoding
              default_experimental_features)
-          (dft "proxy" proxy_encoding (default_proxy ())))
-       (obj2
+          (dft "proxy" proxy_encoding (default_proxy ()))
           (dft
              "kernel_execution"
              (kernel_execution_encoding ?network data_dir)
@@ -1461,7 +1469,7 @@ module Cli = struct
   let create_l2 ~l2_chain_id ?rpc_addr ?rpc_port ?tx_pool_timeout_limit
       ?restricted_rpcs ?rpc_batch_limit ?cors_origins ?cors_headers
       ?tx_pool_addr_limit ?tx_pool_tx_per_addr_limit ?private_rpc_port () =
-    let public_rpc =
+    let l2_public_rpc =
       default_rpc
         ?rpc_port
         ?rpc_addr
@@ -1471,13 +1479,13 @@ module Cli = struct
         ?restricted_rpcs
         ()
     in
-    let private_rpc =
+    let l2_private_rpc =
       Option.map (fun port -> default_rpc ~rpc_port:port ()) private_rpc_port
     in
     {
       id = l2_chain_id;
-      public_rpc;
-      private_rpc;
+      l2_public_rpc;
+      l2_private_rpc;
       tx_pool_timeout_limit =
         Option.value
           ~default:default_tx_pool_timeout_limit
@@ -1491,14 +1499,29 @@ module Cli = struct
       fee_history = default_fee_history;
     }
 
-  let create ~data_dir ~l2_chains ~keep_alive ?rollup_node_endpoint
+  let create ~data_dir ?rpc_addr ?rpc_port ?rpc_batch_limit ?cors_origins
+      ?cors_headers ~l2_chains ~keep_alive ?rollup_node_endpoint
       ?dont_track_rollup_node ~verbose ?preimages ?preimages_endpoint
       ?native_execution_policy ?time_between_blocks ?max_number_of_chunks
-      ?sequencer_key ?evm_node_endpoint ?threshold_encryption_bundler_endpoint
-      ?log_filter_max_nb_blocks ?log_filter_max_nb_logs ?log_filter_chunk_size
-      ?max_blueprints_lag ?max_blueprints_ahead ?max_blueprints_catchup
-      ?catchup_cooldown ?sequencer_sidecar_endpoint ~finalized_view
+      ?private_rpc_port ?sequencer_key ?evm_node_endpoint
+      ?threshold_encryption_bundler_endpoint ?log_filter_max_nb_blocks
+      ?log_filter_max_nb_logs ?log_filter_chunk_size ?max_blueprints_lag
+      ?max_blueprints_ahead ?max_blueprints_catchup ?catchup_cooldown
+      ?sequencer_sidecar_endpoint ?restricted_rpcs ~finalized_view
       ?proxy_ignore_block_param ?dal_slots ?network () =
+    let public_rpc =
+      default_rpc
+        ?rpc_port
+        ?rpc_addr
+        ?batch_limit:rpc_batch_limit
+        ?cors_origins
+        ?cors_headers
+        ?restricted_rpcs
+        ()
+    in
+    let private_rpc =
+      Option.map (fun port -> default_rpc ~rpc_port:port ()) private_rpc_port
+    in
     let sequencer =
       Option.map
         (fun sequencer ->
@@ -1568,6 +1591,8 @@ module Cli = struct
     in
     {
       l2_chains;
+      public_rpc;
+      private_rpc;
       log_filter;
       kernel_execution;
       sequencer;
@@ -1613,8 +1638,8 @@ module Cli = struct
   let patch_l2_chain_configuration_from_args ?id ?rpc_addr ?rpc_port
       ?rpc_batch_limit ?cors_origins ?cors_headers ?tx_pool_timeout_limit
       ?tx_pool_addr_limit ?tx_pool_tx_per_addr_limit ?private_rpc_port
-      ?restricted_rpcs configuration =
-    let public_rpc =
+      ?restricted_rpcs (configuration : l2_chain) =
+    let l2_public_rpc =
       patch_rpc
         ?rpc_addr
         ?rpc_port
@@ -1622,17 +1647,17 @@ module Cli = struct
         ?cors_origins
         ?batch_limit:rpc_batch_limit
         ?restricted_rpcs
-        configuration.public_rpc
+        configuration.l2_public_rpc
     in
-    let private_rpc =
+    let l2_private_rpc =
       Option.map
         (patch_rpc ?rpc_port:private_rpc_port)
-        configuration.private_rpc
+        configuration.l2_private_rpc
     in
     {
       id = Option.value ~default:configuration.id id;
-      public_rpc;
-      private_rpc;
+      l2_public_rpc;
+      l2_private_rpc;
       tx_pool_timeout_limit =
         Option.value
           ~default:configuration.tx_pool_timeout_limit
@@ -1648,14 +1673,29 @@ module Cli = struct
       fee_history = configuration.fee_history;
     }
 
-  let patch_configuration_from_args ?(l2_chains = []) ?native_execution_policy
+  let patch_configuration_from_args ?(l2_chains = []) ?rpc_addr ?rpc_port
+      ?rpc_batch_limit ?cors_origins ?cors_headers ?native_execution_policy
       ~keep_alive ?rollup_node_endpoint ?dont_track_rollup_node ~verbose
       ?preimages ?preimages_endpoint ?time_between_blocks ?max_number_of_chunks
-      ?sequencer_key ?evm_node_endpoint ?threshold_encryption_bundler_endpoint
-      ?log_filter_max_nb_blocks ?log_filter_max_nb_logs ?log_filter_chunk_size
-      ?max_blueprints_lag ?max_blueprints_ahead ?max_blueprints_catchup
-      ?catchup_cooldown ?sequencer_sidecar_endpoint ~finalized_view
+      ?private_rpc_port ?sequencer_key ?evm_node_endpoint
+      ?threshold_encryption_bundler_endpoint ?log_filter_max_nb_blocks
+      ?log_filter_max_nb_logs ?log_filter_chunk_size ?max_blueprints_lag
+      ?max_blueprints_ahead ?max_blueprints_catchup ?catchup_cooldown
+      ?sequencer_sidecar_endpoint ?restricted_rpcs ~finalized_view
       ?proxy_ignore_block_param ~dal_slots configuration =
+    let public_rpc =
+      default_rpc
+        ?rpc_port
+        ?rpc_addr
+        ?batch_limit:rpc_batch_limit
+        ?cors_origins
+        ?cors_headers
+        ?restricted_rpcs
+        ()
+    in
+    let private_rpc =
+      Option.map (fun port -> default_rpc ~rpc_port:port ()) private_rpc_port
+    in
     let sequencer =
       let sequencer_config = configuration.sequencer in
       match sequencer_config with
@@ -1861,6 +1901,8 @@ module Cli = struct
     in
     {
       l2_chains;
+      public_rpc;
+      private_rpc;
       log_filter;
       kernel_execution;
       sequencer;
@@ -1933,15 +1975,16 @@ module Cli = struct
       in
       return config
 
-  let create_or_read_config ~data_dir ?(l2_chain_ids = []) ~keep_alive
-      ?rollup_node_endpoint ?dont_track_rollup_node ~verbose ?preimages
-      ?preimages_endpoint ?native_execution_policy ?time_between_blocks
-      ?max_number_of_chunks ?sequencer_key ?evm_node_endpoint
-      ?threshold_encryption_bundler_endpoint ?max_blueprints_lag
-      ?max_blueprints_ahead ?max_blueprints_catchup ?catchup_cooldown
-      ?log_filter_max_nb_blocks ?log_filter_max_nb_logs ?log_filter_chunk_size
-      ?sequencer_sidecar_endpoint ~finalized_view ?proxy_ignore_block_param
-      ?dal_slots ?network () =
+  let create_or_read_config ~data_dir ~l2_chain_ids ?rpc_addr ?rpc_port
+      ?rpc_batch_limit ?cors_origins ?cors_headers ~keep_alive
+      ?rollup_node_endpoint ?dont_track_rollup_node ?private_rpc_port ~verbose
+      ?preimages ?preimages_endpoint ?native_execution_policy
+      ?time_between_blocks ?max_number_of_chunks ?sequencer_key
+      ?evm_node_endpoint ?threshold_encryption_bundler_endpoint
+      ?max_blueprints_lag ?max_blueprints_ahead ?max_blueprints_catchup
+      ?catchup_cooldown ?log_filter_max_nb_blocks ?log_filter_max_nb_logs
+      ?log_filter_chunk_size ?sequencer_sidecar_endpoint ?restricted_rpcs
+      ~finalized_view ?proxy_ignore_block_param ?dal_slots ?network () =
     let open Lwt_result_syntax in
     let open Filename.Infix in
     (* Check if the data directory of the evm node is not the one of Octez
@@ -1971,6 +2014,12 @@ module Cli = struct
         patch_configuration_from_args
           ?l2_chains
           ~keep_alive
+          ?rpc_addr
+          ?rpc_port
+          ?rpc_batch_limit
+          ?cors_origins
+          ?cors_headers
+          ?private_rpc_port
           ?sequencer_key
           ?evm_node_endpoint
           ?threshold_encryption_bundler_endpoint
@@ -1990,6 +2039,7 @@ module Cli = struct
           ?log_filter_max_nb_logs
           ?log_filter_chunk_size
           ?sequencer_sidecar_endpoint
+          ?restricted_rpcs
           ~finalized_view
           ?proxy_ignore_block_param
           ~dal_slots
@@ -2002,6 +2052,12 @@ module Cli = struct
           ~data_dir
           ~l2_chains
           ~keep_alive
+          ?rpc_addr
+          ?rpc_port
+          ?rpc_batch_limit
+          ?cors_origins
+          ?cors_headers
+          ?private_rpc_port
           ?sequencer_key
           ?evm_node_endpoint
           ?threshold_encryption_bundler_endpoint
@@ -2021,6 +2077,7 @@ module Cli = struct
           ?log_filter_max_nb_logs
           ?log_filter_chunk_size
           ?sequencer_sidecar_endpoint
+          ?restricted_rpcs
           ~finalized_view
           ?proxy_ignore_block_param
           ?dal_slots
