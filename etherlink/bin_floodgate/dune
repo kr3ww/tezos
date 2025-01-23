@@ -16,7 +16,7 @@
   octez-libs.clic
   octez-evm-node-libs.evm_node_lib_dev
   octez-evm-node-libs.evm_node_lib_dev_encoding
-  octez-libs.tezos-workers)
+  octez-libs.tezos-workers-next)
  (link_flags
   (:standard)
   (:include %{workspace_root}/static-link-flags.sexp))

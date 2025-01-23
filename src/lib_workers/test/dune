@@ -10,7 +10,7 @@
   octez-libs.stdlib
   octez-libs.stdlib-unix
   octez-libs.base
-  octez-libs.tezos-workers
+  octez-libs.tezos-workers-next
   octez-libs.test-helpers
   octez-libs.base-test-helpers
   octez-alcotezt)
@@ -24,7 +24,7 @@
   -open Tezos_base
   -open Tezos_base.TzPervasives
   -open Tezos_base.Worker_types
-  -open Tezos_workers
+  -open Tezos_workers_next
   -open Tezos_test_helpers
   -open Tezos_base_test_helpers
   -open Octez_alcotezt)

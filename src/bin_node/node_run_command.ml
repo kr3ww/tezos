@@ -919,6 +919,9 @@ let process sandbox verbosity target singleprocess force_history_mode_switch
   Lwt.Exception_filter.(set handle_all_except_runtime) ;
   Eio_main.run @@ fun env ->
   Lwt_eio.with_event_loop ~clock:env#clock @@ fun () ->
+  Eio.Switch.run @@ fun switch ->
+  ignore @@ Worker.Farm.init ~env ~sw:switch () ;
+
   (* let open Tezos_workers_next in *)
   (* let t = Workers.init () in *)
   (* Workers.register t ; *)

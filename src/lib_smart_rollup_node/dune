@@ -56,7 +56,7 @@
   octez-l2-libs.layer2_store
   octez-l2-libs.octez-smart-rollup-node-lib.store
   octez-crawler
-  octez-libs.tezos-workers
+  octez-libs.tezos-workers-next
   octez-l2-libs.smart-rollup)
  (flags
   (:standard)
@@ -72,7 +72,7 @@
   -open Tezos_layer2_store
   -open Octez_smart_rollup_node_store
   -open Octez_crawler
-  -open Tezos_workers
+  -open Tezos_workers_next
   -open Octez_smart_rollup)
  (modules
   (:standard

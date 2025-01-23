@@ -10,9 +10,7 @@
   eio_main
   lwt_eio
   octez-libs.base
-  octez-libs.stdlib-unix
-  octez-libs.tezos-workers
- )
+  octez-libs.stdlib-unix)
  (flags
   (:standard)
   -open Tezos_base.TzPervasives

@@ -20,7 +20,7 @@
   octez-libs.rpc
   octez-libs.rpc-http
   octez-libs.rpc-http-server
-  octez-libs.tezos-workers
+  octez-libs.tezos-workers-next
   tezos-dal-node-services
   tezos-dal-node-lib
   octez-shell-libs.shell-services
@@ -59,7 +59,7 @@
   -open Tezos_protocol_021_PsQuebec
   -open Tezos_protocol_plugin_021_PsQuebec
   -open Tezos_protocol_021_PsQuebec_parameters
-  -open Tezos_workers
+  -open Tezos_workers_next
   -open Tezos_dal_node_lib
   -open Tezos_shell_services
   -open Octez_smart_rollup

@@ -2292,12 +2292,11 @@ let octez_profiler_backend =
         octez_base_unix |> open_;
         octez_stdlib |> open_;
         octez_stdlib_unix;
-        opentelemetry;
         ambient_context_lwt;
         opentelemetry_client_cohttp_lwt;
       ]
 
-let octez_workers =
+let octez_workers_next =
   let (PPX {preprocess; preprocessor_deps}) = ppx_profiler in
   octez_lib
     "tezos-workers"
@@ -2314,7 +2313,7 @@ let octez_workers =
         octez_profiler_backend;
       ]
 
-let octez_workers_next =
+let octez_workers =
   octez_lib
     "tezos-workers-next"
     ~path:"src/lib_workers_next"

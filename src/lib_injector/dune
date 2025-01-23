@@ -13,7 +13,7 @@
   octez-libs.crypto
   octez-libs.micheline
   octez-shell-libs.client-base
-  octez-libs.tezos-workers
+  octez-libs.tezos-workers-next
   octez-shell-libs.shell
   octez-crawler
   octez-shell-libs.signer-backends)
@@ -24,5 +24,5 @@
   -open Tezos_stdlib_unix
   -open Tezos_micheline
   -open Tezos_client_base
-  -open Tezos_workers
+  -open Tezos_workers_next
   -open Octez_crawler))
