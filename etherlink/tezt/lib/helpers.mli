@@ -181,7 +181,7 @@ val wait_for_transaction_receipt :
 (** [wait_for_application ~produce_block apply] returns only when the `apply`
     yields, or fails when 10 blocks (produced with [produce_block] have passed. *)
 val wait_for_application :
-  produce_block:(int -> ('a, Rpc.error) result Lwt.t) ->
+  produce_block:(unit -> ('a, Rpc.error) result Lwt.t) ->
   (unit -> 'b Lwt.t) ->
   'b Lwt.t
 
@@ -199,7 +199,7 @@ val batch_n_transactions :
     applied after [wait_for_blocks] blocks. *)
 val send_n_transactions :
   ?websocket:Websocket.t ->
-  produce_block:(int -> ('a, Rpc.error) result Lwt.t) ->
+  produce_block:(unit -> ('a, Rpc.error) result Lwt.t) ->
   evm_node:Evm_node.t ->
   ?wait_for_blocks:int ->
   string list ->
@@ -233,11 +233,12 @@ val init_sequencer_sandbox :
   ?genesis_timestamp:Client.timestamp ->
   ?set_account_code:(string * string) list ->
   ?da_fee_per_byte:Wei.t ->
+  ?tx_pool_tx_per_addr_limit:int ->
   ?minimum_base_fee_per_gas:Wei.t ->
   ?patch_config:(JSON.t -> JSON.t) ->
   ?kernel:Uses.t ->
   ?bootstrap_accounts:string list ->
-  l2_chain_id:int ->
+  l2_chain_ids:int list ->
   unit ->
   Evm_node.t Lwt.t
 

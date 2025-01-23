@@ -287,7 +287,7 @@ let wait_for_application ~produce_block apply =
   let application_result = apply () in
   let rec loop current_iteration =
     let* () = Lwt_unix.sleep 5. in
-    let*@ _ = produce_block 1 in
+    let*@ _ = produce_block () in
     if max_iteration < current_iteration then
       Test.fail
         "Baked more than %d blocks and the operation's application is still \
@@ -412,38 +412,39 @@ let find_and_execute_withdrawal ?(outbox_lookup_depth = 10) ~withdrawal_level
   return withdrawal_level
 
 let init_sequencer_sandbox ?maximum_gas_per_transaction ?genesis_timestamp
-    ?set_account_code ?da_fee_per_byte ?minimum_base_fee_per_gas ?patch_config
-    ?(kernel = Constant.WASM.evm_kernel)
+    ?set_account_code ?da_fee_per_byte ?tx_pool_tx_per_addr_limit
+    ?minimum_base_fee_per_gas ?patch_config ?(kernel = Constant.WASM.evm_kernel)
     ?(bootstrap_accounts =
       List.map
         (fun account -> account.Eth_account.address)
-        (Array.to_list Eth_account.bootstrap_accounts)) ~l2_chain_id () =
+        (Array.to_list Eth_account.bootstrap_accounts)) ~l2_chain_ids () =
   let wallet_dir = Temp.dir "wallet" in
   let output_config = Temp.file "config.yaml" in
-  let l2_config = Temp.file (Format.sprintf "l2-%d-config.yaml" l2_chain_id) in
   let preimages_dir = Temp.dir "wasm_2_0_0" in
-  let*! () =
-    Evm_node.make_l2_kernel_installer_config
-      ?maximum_gas_per_transaction
-      ?set_account_code
-      ?da_fee_per_byte
-      ?minimum_base_fee_per_gas
-      ~bootstrap_accounts
-      ~output:l2_config
-      ~l2_chain_id
-      ()
+  let* () =
+    Lwt_list.iter_s
+      (fun l2_chain_id ->
+        let l2_config =
+          Temp.file (Format.sprintf "l2-%d-config.yaml" l2_chain_id)
+        in
+        let*! () =
+          Evm_node.make_l2_kernel_installer_config
+            ?maximum_gas_per_transaction
+            ?set_account_code
+            ?da_fee_per_byte
+            ?tx_pool_tx_per_addr_limit
+            ?minimum_base_fee_per_gas
+            ~bootstrap_accounts
+            ~output:l2_config
+            ~l2_chain_id
+            ()
+        in
+        Lwt.return_unit)
+      l2_chain_ids
   in
-  (* let*! () =
-       Evm_node.make_kernel_installer_config
-         ?maximum_gas_per_transaction
-         ?set_account_code
-         ?da_fee_per_byte
-         ?minimum_base_fee_per_gas
-         ~output:output_config
-         ~l2_chain_id
-         ~bootstrap_accounts
-         ()
-     in *)
+  let*! () =
+    Evm_node.make_kernel_installer_config ~output:output_config ~l2_chain_ids ()
+  in
   let* {output; _} =
     Sc_rollup_helpers.prepare_installer_kernel
       ~preimages_dir
