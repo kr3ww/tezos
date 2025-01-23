@@ -109,8 +109,8 @@ let erc20_latency (config : Config.t) =
 
   let open Tezt_etherlink in
   let* evm_address = Eth_cli.gen_eth_account ?runner () in
-  let* evm_address_reciver = Eth_cli.gen_eth_account ?runner () in
 
+  (* let* evm_address_reciver = Eth_cli.gen_eth_account ?runner () in *)
   let endpoint = config.evm_endpoint in
 
   let* () =
@@ -133,50 +133,33 @@ let erc20_latency (config : Config.t) =
   in
   let* () = wait_balance_eth evm_address.address endpoint in
 
-  let* _tx_hash =
-    Eth_cli.transaction_send
-      ?runner
-      ~source_private_key:evm_address.private_key
-      ~to_public_key:evm_address_reciver.address
-      ~value:(Wei.of_eth_int 1)
-      ~endpoint
-      ~data:""
-      ()
-  in
+  let source = "etherlink/tezt/tests/evm_kernel_inputs/erc20.abi" in
+  let* abi_path = Agent.copy agent ~source in
+  let now = Unix.time () in
 
-  let abi = read_file "etherlink/tezt/tests/evm_kernel_inputs/erc20.abi" in
-
-  let label = "erc20" in
-
-  let* () = Eth_cli.add_abi ~label ~abi () in
-
-  let* _tx =
+  let* tx =
     Eth_cli.contract_send
       ?runner
       ~source_private_key:evm_address.private_key
       ~endpoint
-      ~abi_label:label
+      ~abi_label:abi_path
       ~address:"0xB1Ea698633d57705e93b0E40c1077d46CD6A51d8"
       ~method_call:"deposit()"
+      ~gas:3000000
       ~value:(Wei.of_eth_int 1)
       ()
   in
 
-  (* eth contract:send --pk 0xe037c3417711e6bfc24c1d44f3fde12a2263554fbbdfe5bbb40f36ee379feb7a --value 10 --gas 1000000 -n https://node.ghostnet.etherlink.com erc20.abi@0xB1Ea698633d57705e93b0E40c1077d46CD6A51d8 'deposit()' *)
+  let after = Unix.time () in
+  let t = after -. now in
+  Printf.printf "ERC20 latency : %f sec\n" t ;
 
-  (* let now = Unix.time () in
-
-     let after = Unix.time () in
-     let t = after -. now in
-     Printf.printf "Latency : %f sec\n" t ;
-
-     let* receipt = Eth_cli.get_receipt ?runner ~endpoint ~tx:tx_hash () in
-
-     let () =
-       match receipt with
-       | Some r -> assert r.status
-       | None -> failwith "Transaction receipt fail"
-     in *)
+  let* receipt = Eth_cli.get_receipt ?runner ~endpoint ~tx () in
+  let () =
+    match receipt with
+    | Some r -> assert r.status
+    | None -> failwith "Transaction receipt fail"
+  in
   unit
 
 let register () =
