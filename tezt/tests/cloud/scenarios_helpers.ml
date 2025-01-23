@@ -86,3 +86,42 @@ let faucet ?(amount = 11_000) ~network address =
       ["@tacoinfra/get-tez"; address; "--amount"; amount; "--network"; network]
   in
   npx_fun (network_to_string network)
+
+let check_etherlink_balance ?runner account endpoint amount =
+  let open Tezt_etherlink in
+  let rec wait_balance_eth account endpoint =
+    let* wei = Eth_cli.balance ?runner ~account ~endpoint () in
+    if wei >= Wei.of_eth_int amount then unit
+    else (
+      Unix.sleep 2 ;
+      wait_balance_eth account endpoint)
+  in
+  wait_balance_eth account endpoint
+
+let etherlink_provided_account agent (config : Config.t) endpoint amount network
+    =
+  let open Tezt_etherlink in
+  let runner = Agent.runner agent in
+
+  let* client = Tezos.Client.Agent.create ~endpoint agent in
+  let* operator = Client.gen_and_show_keys client in
+
+  let* () = faucet ~amount:(amount + 1) ~network operator.public_key_hash in
+
+  let* evm_address = Eth_cli.gen_eth_account ?runner () in
+  let endpoint = config.evm_endpoint in
+
+  let* () =
+    Tezt_etherlink.Helpers.deposit
+      ~giver:operator.public_key_hash
+      ~sr_address:config.sr_address
+      ~bridge:config.bridge
+      ~l2_address:evm_address.address
+      ~amount:(Tez.of_int amount)
+      ~burn_cap:(Tez.of_int 10)
+      client
+  in
+
+  let* () = check_etherlink_balance evm_address.address endpoint amount in
+
+  return evm_address
