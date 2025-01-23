@@ -137,7 +137,7 @@ module type T = sig
 
     (** [put_request worker request] sends the [request] to the [worker]. If the
         [worker] dropbox is closed, then it is a no-op. *)
-    val put_request : t -> ('a, 'request_error) Request.t -> unit Lwt.t
+    val put_request : t -> ('a, 'request_error) Request.t -> unit
 
     val put_request_eio : t -> ('a, 'request_error) Request.t -> unit
 
@@ -195,7 +195,7 @@ module type T = sig
 
     (** Adds a message to the queue immediately. *)
     val push_request_now :
-      infinite queue t -> ('a, 'request_error) Request.t -> unit Lwt.t
+      infinite queue t -> ('a, 'request_error) Request.t -> unit
 
     val push_request_now_eio :
       infinite queue t -> ('a, 'request_error) Request.t -> unit
@@ -321,3 +321,12 @@ module Worker
   (*   ('a, 'request_error) Request.t -> *)
   (*   ('a, 'request_error message_error) result Lwt.t *)
 end
+
+module MakeSingle
+    (Name : Worker_intf.NAME)
+    (Request : Worker_intf.REQUEST)
+    (Types : Worker_intf.TYPES) :
+  T
+    with module Name = Name
+     and module Request = Request
+     and module Types = Types

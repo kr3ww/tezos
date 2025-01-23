@@ -225,7 +225,7 @@ module type T = sig
 
     (** [put_request worker request] sends the [request] to the [worker]. If the
         [worker] dropbox is closed, then it is a no-op. *)
-    val put_request : t -> ('a, 'request_error) Request.t -> unit Lwt.t
+    val put_request : t -> ('a, 'request_error) Request.t -> unit
 
     val put_request_eio : t -> ('a, 'request_error) Request.t -> unit
 
@@ -283,7 +283,7 @@ module type T = sig
 
     (** Adds a message to the queue immediately. *)
     val push_request_now :
-      infinite queue t -> ('a, 'request_error) Request.t -> unit Lwt.t
+      infinite queue t -> ('a, 'request_error) Request.t -> unit
 
     val push_request_now_eio :
       infinite queue t -> ('a, 'request_error) Request.t -> unit
@@ -954,7 +954,7 @@ struct
   module type BOX = sig
     type t
 
-    val put_request : t -> ('a, 'request_error) Request.t -> unit Lwt.t
+    val put_request : t -> ('a, 'request_error) Request.t -> unit
 
     val put_request_eio : t -> ('a, 'request_error) Request.t -> unit
 
@@ -1005,8 +1005,7 @@ struct
 
     let push_request_now_eio worker request = push_request_now worker request
 
-    let push_request_now worker request =
-      Lwt_eio.run_eio @@ fun () -> push_request_now worker request
+    let push_request_now worker request = push_request_now worker request
 
     let pending_requests (type a) (_worker : a queue t) =
       (* TODO *)
@@ -1022,8 +1021,7 @@ struct
       let (Dropbox_buffer message_box) = worker.buffer in
       drop_request worker merge message_box request
 
-    let put_request worker request =
-      Lwt_eio.run_eio @@ fun () -> put_request_eio worker request
+    let put_request worker request = put_request_eio worker request
 
     let put_request_and_wait_eio worker request =
       let (Dropbox_buffer message_box) = worker.buffer in
@@ -1050,4 +1048,12 @@ struct
   (* let push_request_lwt ~label ?(_priority = 0) t fn params = *)
   (*   let promise = push_request ~label t fn params in *)
   (*   Lwt_eio.Promise.await_eio_result promise *)
+end
+
+module MakeSingle
+    (Name : Worker_intf.NAME)
+    (Request : Worker_intf.REQUEST)
+    (Types : Worker_intf.TYPES) =
+struct
+  include Worker (Name) (Request) (Types)
 end
