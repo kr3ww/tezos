@@ -13,18 +13,20 @@ let get_attestation_map (type block_info attestation_operation dal_attestation)
       with type block_info = block_info
        and type attestation_operation = attestation_operation
        and type dal_attestation = dal_attestation) block =
-  let attestations = Plugin.get_attestations block in
-  List.fold_left
-    (fun map (_tb_slot, delegate_opt, operation, dal_attestation) ->
-      match delegate_opt with
-      | None -> map
-      | Some delegate ->
-          Signature.Public_key_hash.Map.add
-            delegate
-            (operation, dal_attestation)
-            map)
-    Signature.Public_key_hash.Map.empty
-    attestations
+  let open Lwt_result_syntax in
+  let* attestations = Plugin.get_attestations block in
+  return
+  @@ List.fold_left
+       (fun map (_tb_slot, delegate_opt, operation, dal_attestation) ->
+         match delegate_opt with
+         | None -> map
+         | Some delegate ->
+             Signature.Public_key_hash.Map.add
+               delegate
+               (operation, dal_attestation)
+               map)
+       Signature.Public_key_hash.Map.empty
+       attestations
 
 (* [filter_injectable_traps] filters a list of traps to identify which
    ones are injectable by checking if each trap's delegate has both an
@@ -90,7 +92,7 @@ let inject_entrapment_evidences (type block_info)
       match traps with
       | [] -> return_unit
       | traps ->
-          let attestation_map = get_attestation_map (module Plugin) block in
+          let* attestation_map = get_attestation_map (module Plugin) block in
           let*! traps_to_inject =
             filter_injectable_traps
               ~attested_level

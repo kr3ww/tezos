@@ -296,11 +296,11 @@ module Plugin = struct
         return Dal_plugin.({published_level; slot_index; commitment}, status))
       dal_commitment_publication_ops
 
-  let get_attestations block_info =
+  let get_attestations (block : block_info) =
     let open Protocol.Alpha_context in
     let open Protocol_client_context.Alpha_block_services in
     let open Lwt_result_syntax in
-    match block_info.operations with
+    match block.infos.operations with
     | [consensus_ops; _anonymous; _votes; _managers] ->
         List.filter_map_i_es
           (fun i operation ->
@@ -322,13 +322,15 @@ module Plugin = struct
                 in
                 let* {receipt; _} =
                   Operations.operation
-                    block_info.rpc_ctxt
+                    block.rpc_ctxt
                     ~metadata:`Always
-                    ?chain:block_info.chain
-                    ?block:block_info.block
+                    ?chain:block.chain
+                    ?block:block.block
                     0
                     i
                 in
+                return
+                @@
                 match receipt with
                 | Receipt (Operation_metadata operation_metadata) -> (
                     match operation_metadata.contents with
@@ -341,8 +343,7 @@ module Plugin = struct
                     | _ ->
                         Some (tb_slot, None, packed_operation, dal_attestation))
                 | Empty | Too_large | Receipt No_operation_metadata ->
-                    return
-                    @@ Some (tb_slot, None, packed_operation, dal_attestation))
+                    Some (tb_slot, None, packed_operation, dal_attestation))
             | _ -> return None)
           consensus_ops
     | _ ->
