@@ -147,6 +147,9 @@ val create :
   ?runner:Runner.t ->
   ?mode:mode ->
   ?data_dir:string ->
+  ?rpc_addr:string ->
+  ?rpc_port:int ->
+  ?restricted_rpcs:string ->
   ?websockets:bool ->
   ?chains:l2_chain_info list ->
   string ->
@@ -312,16 +315,22 @@ val patch_config_with_experimental_feature :
     with [patch_config], then runs it with {!run}. *)
 val init :
   ?patch_config:(JSON.t -> JSON.t) ->
+  ?tx_pool_timeout_limit:int ->
+  ?tx_pool_addr_limit:int ->
+  ?tx_pool_tx_per_addr_limit:int ->
   ?name:string ->
   ?runner:Runner.t ->
   ?mode:mode ->
   ?data_dir:string ->
+  ?rpc_addr:string ->
+  ?rpc_port:int ->
+  ?restricted_rpcs:string ->
   ?websockets:bool ->
   string ->
   t Lwt.t
 
 (** Get the RPC port given as [--rpc-port] to a node. *)
-val rpc_port : t -> int -> int
+val rpc_port : ?chain_id:int -> t -> int
 
 (** [spawn_run ?extra_arguments evm_node] same as {!run} but spawns a
     process. *)
@@ -578,6 +587,7 @@ val make_l2_kernel_installer_config :
   ?bootstrap_balance:Wei.t ->
   ?bootstrap_accounts:string list ->
   ?ticketer:string ->
+  ?tx_pool_tx_per_addr_limit:int ->
   ?minimum_base_fee_per_gas:Wei.t ->
   ?da_fee_per_byte:Wei.t ->
   ?delayed_inbox_timeout:int ->

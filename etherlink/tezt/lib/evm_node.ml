@@ -109,8 +109,11 @@ module Parameters = struct
     mode : mode;
     chains : l2_chain_info list;
     data_dir : string;
+    rpc_addr : string;
+    rpc_port : int;
     endpoint : string;
     runner : Runner.t option;
+    restricted_rpcs : string option;
     websockets : bool;
   }
 
@@ -158,7 +161,7 @@ let can_apply_blueprint t =
       true
   | Proxy | Rpc _ -> false
 
-let _connection_arguments ?rpc_addr ?rpc_port ?runner () =
+let connection_arguments ?rpc_addr ?rpc_port ?runner () =
   let rpc_port =
     match rpc_port with None -> Port.fresh () | Some port -> port
   in
@@ -753,7 +756,11 @@ let node_with_new_private_rpc (evm_node : t) (targets : int list) =
    | _ -> mode *)
 
 let create ?(path = Uses.path Constant.octez_evm_node) ?name ?runner
-    ?(mode = Proxy) ?data_dir ?(websockets = false) ?(chains = []) endpoint =
+    ?(mode = Proxy) ?data_dir ?rpc_addr ?rpc_port ?restricted_rpcs
+    ?(websockets = false) ?(chains = []) endpoint =
+  let arguments, rpc_addr, rpc_port =
+    connection_arguments ?rpc_addr ?rpc_port ?runner ()
+  in
   let new_name () =
     match mode with
     | Proxy -> "proxy_" ^ fresh_name ()
@@ -783,7 +790,7 @@ let create ?(path = Uses.path Constant.octez_evm_node) ?name ?runner
       ~path
       ~name
       {
-        arguments = [];
+        arguments;
         pending_ready = [];
         last_injected_level = 0;
         pending_blueprint_injected = Per_level_map.empty;
@@ -793,9 +800,13 @@ let create ?(path = Uses.path Constant.octez_evm_node) ?name ?runner
         pending_blueprint_finalized = Per_level_map.empty;
         mode;
         data_dir;
+        rpc_addr;
+        rpc_port;
         endpoint;
         chains;
         runner;
+        restricted_rpcs;
+        websockets;
       }
   in
   on_event evm_node (handle_is_ready_event evm_node) ;
@@ -806,10 +817,13 @@ let create ?(path = Uses.path Constant.octez_evm_node) ?name ?runner
 
 let name evm_node = evm_node.name
 
-let rpc_port evm_node chain_id =
-  let chains = evm_node.persistent_state.chains in
-  let chain = find_l2 chain_id chains in
-  match chain with None -> assert false | Some chain -> chain.rpc_port
+let rpc_port ?chain_id evm_node =
+  let state = evm_node.persistent_state in
+  match chain_id with
+  | None -> state.rpc_port
+  | Some chain_id -> (
+      let chain = find_l2 chain_id state.chains in
+      match chain with None -> assert false | Some chain -> chain.rpc_port)
 
 let data_dir evm_node = evm_node.persistent_state.data_dir
 
@@ -1312,8 +1326,18 @@ let create_l2 ?restricted_rpcs ?rpc_addr ?rpc_port ?tx_pool_timeout_limit
     private_rpc_port;
   }
 
-let init ?patch_config ?name ?runner ?mode ?data_dir ?websockets rollup_node =
-  let l2_chains = List.init 1 (fun l2_chain_id -> create_l2 ~l2_chain_id ()) in
+let init ?patch_config ?tx_pool_timeout_limit ?tx_pool_addr_limit
+    ?tx_pool_tx_per_addr_limit ?name ?runner ?mode ?data_dir ?rpc_addr ?rpc_port
+    ?restricted_rpcs ?websockets rollup_node =
+  let l2_chains =
+    List.init 1 (fun l2_chain_id ->
+        create_l2
+          ?tx_pool_timeout_limit
+          ?tx_pool_addr_limit
+          ?tx_pool_tx_per_addr_limit
+          ~l2_chain_id
+          ())
+  in
   let evm_node =
     create
       ~chains:l2_chains
@@ -1321,6 +1345,9 @@ let init ?patch_config ?name ?runner ?mode ?data_dir ?websockets rollup_node =
       ?runner
       ?mode
       ?data_dir
+      ?rpc_addr
+      ?rpc_port
+      ?restricted_rpcs
       ?websockets
       rollup_node
   in
@@ -1661,9 +1688,9 @@ let make_kernel_installer_config ?(mainnet_compat = false)
 
 let make_l2_kernel_installer_config ?max_delayed_inbox_blueprint_length
     ?(mainnet_compat = false) ~l2_chain_id ?bootstrap_balance
-    ?bootstrap_accounts ?ticketer ?minimum_base_fee_per_gas
-    ?(da_fee_per_byte = Wei.zero) ?delayed_inbox_timeout
-    ?delayed_inbox_min_levels ?sequencer_pool_address
+    ?bootstrap_accounts ?ticketer ?tx_pool_tx_per_addr_limit
+    ?minimum_base_fee_per_gas ?(da_fee_per_byte = Wei.zero)
+    ?delayed_inbox_timeout ?delayed_inbox_min_levels ?sequencer_pool_address
     ?maximum_gas_per_transaction ?(set_account_code = []) ~output () =
   let set_account_code =
     List.flatten
@@ -1685,6 +1712,10 @@ let make_l2_kernel_installer_config ?max_delayed_inbox_blueprint_length
         Wei.to_string
         minimum_base_fee_per_gas
     @ ["--da-fee-per-byte"; Wei.to_string da_fee_per_byte]
+    @ Cli_arg.optional_arg
+        "tx-pool-tx-per-addr-limit"
+        string_of_int
+        tx_pool_tx_per_addr_limit
     @ Cli_arg.optional_arg
         "delayed-inbox-timeout"
         string_of_int
