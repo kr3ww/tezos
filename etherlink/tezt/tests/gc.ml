@@ -49,7 +49,7 @@ let register ?genesis_timestamp
     Helpers.init_sequencer_sandbox
       ?genesis_timestamp
       ~patch_config
-      ~l2_chain_id:1
+      ~l2_chain_ids:[1]
       ()
   in
   f sequencer
