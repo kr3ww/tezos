@@ -43,19 +43,44 @@ use sha3::{Digest, Keccak256};
 use std::cmp::min;
 use std::collections::HashMap;
 use std::fmt::Debug;
+use tezos_data_encoding::enc::{BinResult, BinWriter};
 use tezos_ethereum::block::BlockConstants;
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_smart_rollup_encoding::michelson::ticket::FA2_1Ticket;
-use tezos_smart_rollup_encoding::michelson::{MichelsonContract, MichelsonPair};
+use tezos_smart_rollup_encoding::michelson::{
+    MichelsonContract, MichelsonNat, MichelsonPair, MichelsonTimestamp,
+};
 use tezos_smart_rollup_encoding::outbox::OutboxMessage;
 use tezos_smart_rollup_storage::StorageError;
 
 /// Withdrawal interface of the ticketer contract
 pub type RouterInterface = MichelsonPair<MichelsonContract, FA2_1Ticket>;
 
+pub type FastWithdrawalRouterInterface = MichelsonPair<
+    MichelsonNat,
+    MichelsonPair<FA2_1Ticket, MichelsonPair<MichelsonTimestamp, MichelsonContract>>,
+>;
+
 /// Outbox message that implements RouterInterface, ready to be encoded and posted
-pub type Withdrawal = OutboxMessage<RouterInterface>;
+#[derive(Debug, PartialEq, Eq)]
+pub enum Withdrawal {
+    Legacy(OutboxMessage<RouterInterface>),
+    Fast(OutboxMessage<FastWithdrawalRouterInterface>),
+}
+
+impl BinWriter for Withdrawal {
+    fn bin_write(&self, output: &mut Vec<u8>) -> BinResult {
+        match self {
+            Withdrawal::Legacy(outbox_message_full) => {
+                outbox_message_full.bin_write(output)
+            }
+            Withdrawal::Fast(outbox_message_full) => {
+                outbox_message_full.bin_write(output)
+            }
+        }
+    }
+}
 
 #[derive(Debug, Eq, PartialEq)]
 pub enum ExecutionResult {

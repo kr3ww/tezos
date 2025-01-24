@@ -430,6 +430,18 @@ pub fn read_ticketer(host: &impl Runtime) -> Option<ContractKt1Hash> {
     ContractKt1Hash::from_b58check(&kt1_b58).ok()
 }
 
+pub const FAST_WITHDRAWAL_PATH: RefPath =
+    RefPath::assert_from(b"/evm/world_state/fast_withdrawal");
+
+/// Reads the fast withdrawal contract address set by the installer, if any,
+/// encoded in b58.
+pub fn read_fast_withdrawal(host: &impl Runtime) -> Option<ContractKt1Hash> {
+    let ticketer = host.store_read_all(&FAST_WITHDRAWAL_PATH).ok()?;
+
+    let kt1_b58 = String::from_utf8(ticketer.to_vec()).ok()?;
+    ContractKt1Hash::from_b58check(&kt1_b58).ok()
+}
+
 #[cfg(test)]
 mod test {
     use crate::account_storage::EthereumAccount;

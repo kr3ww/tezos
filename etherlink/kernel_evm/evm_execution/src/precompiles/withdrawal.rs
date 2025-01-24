@@ -9,20 +9,25 @@ use std::borrow::Cow;
 use crate::abi::ABI_B22_RIGHT_PADDING;
 use crate::abi::ABI_H160_LEFT_PADDING;
 use crate::handler::EvmHandler;
+use crate::handler::FastWithdrawalRouterInterface;
 use crate::handler::RouterInterface;
 use crate::handler::Withdrawal;
 use crate::precompiles::tick_model;
 use crate::precompiles::PrecompileOutcome;
 use crate::precompiles::{SYSTEM_ACCOUNT_ADDRESS, WITHDRAWAL_ADDRESS};
+use crate::read_fast_withdrawal;
 use crate::read_ticketer;
 use crate::withdrawal_counter::WithdrawalCounter;
 use crate::{abi, fail_if_too_much, EthereumError};
 use evm::Handler;
 use evm::{Context, ExitReason, ExitRevert, ExitSucceed, Transfer};
+use num_bigint::BigInt;
+use num_bigint::Sign;
 use primitive_types::H160;
 use primitive_types::H256;
 use primitive_types::U256;
 use tezos_data_encoding::enc::BinWriter;
+use tezos_data_encoding::types::Zarith;
 use tezos_ethereum::wei::mutez_from_wei;
 use tezos_ethereum::wei::ErrorMutezFromWei;
 use tezos_ethereum::Log;
@@ -32,6 +37,8 @@ use tezos_evm_runtime::runtime::Runtime;
 use tezos_smart_rollup_encoding::contract::Contract;
 use tezos_smart_rollup_encoding::entrypoint::Entrypoint;
 use tezos_smart_rollup_encoding::michelson::ticket::FA2_1Ticket;
+use tezos_smart_rollup_encoding::michelson::MichelsonNat;
+use tezos_smart_rollup_encoding::michelson::MichelsonTimestamp;
 use tezos_smart_rollup_encoding::michelson::{
     MichelsonContract, MichelsonOption, MichelsonPair,
 };
@@ -64,6 +71,13 @@ pub const WITHDRAWAL_EVENT_TOPIC: [u8; 32] = [
     102, 53, 63, 221, 233, 204, 248, 19, 244, 91, 132, 250, 130,
 ];
 
+/// Keccak256 of Fastwithdrawal(bytes22,uint256,uint256,uint256)
+/// Arguments in this order: l1 target address, withdrawal_id, amount, timestamp
+pub const FAST_WITHDRAWAL_EVENT_TOPIC: [u8; 32] = [
+    106, 198, 57, 246, 17, 44, 158, 158, 167, 59, 238, 11, 111, 164, 63, 164, 26, 42,
+    114, 249, 176, 100, 78, 14, 103, 30, 86, 152, 97, 11, 148, 67,
+];
+
 /// Calculate precompile gas cost given the estimated amount of ticks and gas price.
 fn estimate_gas_cost(estimated_ticks: u64, gas_price: U256) -> u64 {
     // Using 1 gas unit ~= 1000 ticks convert ratio
@@ -87,8 +101,34 @@ fn prepare_message(
         destination,
     };
 
-    let outbox_message = OutboxMessage::AtomicTransactionBatch(vec![message].into());
+    let outbox_message =
+        Withdrawal::Legacy(OutboxMessage::AtomicTransactionBatch(vec![message].into()));
     Some(outbox_message)
+}
+
+fn prepare_fast_withdraw_message(
+    parameters: FastWithdrawalRouterInterface,
+    destination: Contract,
+    entrypoint: Option<&str>,
+) -> Option<Withdrawal> {
+    let entrypoint =
+        Entrypoint::try_from(String::from(entrypoint.unwrap_or("default"))).ok()?;
+
+    let message = OutboxMessageTransaction {
+        parameters,
+        entrypoint,
+        destination,
+    };
+
+    let outbox_message =
+        Withdrawal::Fast(OutboxMessage::AtomicTransactionBatch(vec![message].into()));
+    Some(outbox_message)
+}
+
+fn u256_to_bigint(value: U256) -> BigInt {
+    let mut bytes = vec![0u8; 32];
+    value.to_big_endian(&mut bytes);
+    BigInt::from_bytes_be(Sign::Plus, &bytes)
 }
 
 /// Implementation of Etherlink specific withdrawals precompiled contract.
@@ -261,6 +301,142 @@ pub fn withdrawal_precompile<Host: Runtime>(
                 estimated_ticks,
             })
         }
+        // "5b55bd37" is the function selector for `fast_withdraw_base58(string)`
+        [0x5b, 0x55, 0xbd, 0x37, input_data @ ..] => {
+            let Some(address_str) = abi::string_parameter(input_data, 0) else {
+                log!(
+                    handler.borrow_host(),
+                    Info,
+                    "Withdrawal precompiled contract: unable to get address argument"
+                );
+                return Ok(revert_withdrawal());
+            };
+
+            let Some(target) = Contract::from_b58check(address_str).ok() else {
+                log!(
+                    handler.borrow_host(),
+                    Info,
+                    "Withdrawal precompiled contract: invalid target address string"
+                );
+                return Ok(revert_withdrawal());
+            };
+
+            let amount = match mutez_from_wei(transfer.value) {
+                Ok(amount) => amount,
+                Err(ErrorMutezFromWei::NonNullRemainder) => {
+                    log!(
+                        handler.borrow_host(),
+                        Info,
+                        "Withdrawal precompiled contract: rounding would lose wei"
+                    );
+                    return Ok(revert_withdrawal());
+                }
+                Err(ErrorMutezFromWei::AmountTooLarge) => {
+                    log!(
+                        handler.borrow_host(),
+                        Info,
+                        "Withdrawal precompiled contract: amount is too large"
+                    );
+                    return Ok(revert_withdrawal());
+                }
+            };
+
+            // Burn the withdrawn amount
+            let mut withdrawal_precompiled =
+                handler.get_or_create_account(WITHDRAWAL_ADDRESS)?;
+            withdrawal_precompiled
+                .balance_remove(handler.borrow_host(), transfer.value)?;
+
+            log!(
+                handler.borrow_host(),
+                Info,
+                "Withdrawal of {} to {:?}",
+                amount,
+                target
+            );
+
+            let Some(ticketer) = read_ticketer(handler.borrow_host()) else {
+                log!(
+                    handler.borrow_host(),
+                    Info,
+                    "Withdrawal precompiled contract: failed to read ticketer"
+                );
+                return Ok(revert_withdrawal());
+            };
+
+            let Some(ticket) = FA2_1Ticket::new(
+                Contract::Originated(ticketer.clone()),
+                MichelsonPair(0.into(), MichelsonOption(None)),
+                amount,
+            )
+            .ok() else {
+                log!(
+                    handler.borrow_host(),
+                    Info,
+                    "Withdrawal precompiled contract: ticket amount is invalid"
+                );
+                return Ok(revert_withdrawal());
+            };
+
+            let mut system = handler.get_or_create_account(SYSTEM_ACCOUNT_ADDRESS)?;
+            let withdrawal_id =
+                system.withdrawal_counter_get_and_increment(handler.borrow_host())?;
+
+            let timestamp_u256 = handler.block_timestamp();
+            let timestamp = Zarith(u256_to_bigint(handler.block_timestamp()));
+
+            // We use the original amount in order not to lose additional information
+            let withdrawal_event = event_log_fast_withdrawal(
+                &withdrawal_id,
+                &transfer.value, // in wei, uint256
+                &timestamp_u256,
+                &target,
+            );
+
+            let withdrawal_id =
+                MichelsonNat::new(Zarith(u256_to_bigint(withdrawal_id))).unwrap(); // TODO unwrap
+
+            let timestamp: MichelsonTimestamp = MichelsonTimestamp(timestamp);
+
+            let contract_address = MichelsonContract(target);
+
+            log!(handler.borrow_host(), Info, "past contract address");
+
+            let parameters = MichelsonPair(
+                withdrawal_id,
+                MichelsonPair(ticket, MichelsonPair(timestamp, contract_address)),
+            );
+
+            let Some(message) = prepare_fast_withdraw_message(
+                parameters,
+                Contract::Originated(ticketer),
+                Some("default"),
+            ) else {
+                log!(
+                    handler.borrow_host(),
+                    Info,
+                    "Withdrawal precompiled contract: failed to encode outbox message"
+                );
+                return Ok(revert_withdrawal());
+            };
+
+            // TODO we need to measure number of ticks and translate this number into
+            // Ethereum gas units
+
+            let withdrawals = vec![message];
+
+            // Emit withdrawal event
+            handler.add_log(withdrawal_event).map_err(|e| {
+                EthereumError::WrappedError(Cow::from(format!("{:?}", e)))
+            })?;
+
+            Ok(PrecompileOutcome {
+                exit_status: ExitReason::Succeed(ExitSucceed::Returned),
+                output: vec![],
+                withdrawals,
+                estimated_ticks,
+            })
+        }
         // TODO A contract "function" to do withdrawal to byte encoded address
         _ => {
             log!(
@@ -308,13 +484,47 @@ fn event_log(
     }
 }
 
+/// Construct withdrawal event log from parts:
+/// * `amount` - TEZ amount in wei
+/// * `sender` - account on L2
+/// * `receiver` - account on L1
+/// * `withdrawal_id` - unique withdrawal ID (incremented on every successful or failed XTZ/FA withdrawal)
+fn event_log_fast_withdrawal(
+    withdrawal_id: &U256,
+    amount: &U256,
+    timestamp: &U256,
+    receiver: &Contract,
+) -> Log {
+    let mut data = Vec::with_capacity(4 * 32);
+
+    // It is safe to unwrap, underlying implementation never fails (always returns Ok(()))
+    receiver.bin_write(&mut data).unwrap();
+    data.extend_from_slice(&ABI_B22_RIGHT_PADDING);
+    debug_assert!(data.len() % 32 == 0);
+
+    data.extend_from_slice(&Into::<[u8; 32]>::into(*withdrawal_id));
+    debug_assert!(data.len() % 32 == 0);
+
+    data.extend_from_slice(&Into::<[u8; 32]>::into(*amount));
+    debug_assert!(data.len() % 32 == 0);
+
+    data.extend_from_slice(&Into::<[u8; 32]>::into(*timestamp));
+    debug_assert!(data.len() % 32 == 0);
+
+    Log {
+        address: H160::zero(),
+        topics: vec![H256(FAST_WITHDRAWAL_EVENT_TOPIC)],
+        data,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use crate::{
         handler::{ExecutionOutcome, ExecutionResult, Withdrawal},
         precompiles::{
             test_helpers::{execute_precompiled, DUMMY_TICKETER},
-            withdrawal::WITHDRAWAL_EVENT_TOPIC,
+            withdrawal::{FAST_WITHDRAWAL_EVENT_TOPIC, WITHDRAWAL_EVENT_TOPIC},
             WITHDRAWAL_ADDRESS,
         },
     };
@@ -368,6 +578,15 @@ mod tests {
         assert_eq!(
             WITHDRAWAL_EVENT_TOPIC.to_vec(),
             Keccak256::digest(b"Withdrawal(uint256,address,bytes22,uint256)").to_vec()
+        );
+    }
+
+    #[test]
+    fn fast_withdrawal_event_signature() {
+        assert_eq!(
+            FAST_WITHDRAWAL_EVENT_TOPIC.to_vec(),
+            Keccak256::digest(b"Fastwithdrawal(bytes22,uint256,uint256,uint256)")
+                .to_vec()
         );
     }
 
