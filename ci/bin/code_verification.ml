@@ -1395,6 +1395,7 @@ let jobs pipeline_type =
           ~tezt_parallel:2
           ~parallel:(Vector 150)
           ~timeout:(Minutes 40)
+          ~tag:Gcp_tezt_dev
           ~rules
           ~dependencies
           ?job_select_tezts
@@ -1405,7 +1406,7 @@ let jobs pipeline_type =
         Tezt.job
           ~__POS__
           ~name:"tezt-memory-3k"
-          ~tag:Gcp_tezt_memory_3k
+          ~tag:Gcp_tezt_memory_3k_dev
           ~tezt_tests:(Tezt.tests_tag_selector ~memory_3k:true [])
           ~tezt_variant:"-memory_3k"
           ~parallel:(Vector 6)
@@ -1419,7 +1420,7 @@ let jobs pipeline_type =
         Tezt.job
           ~__POS__
           ~name:"tezt-memory-4k"
-          ~tag:Gcp_tezt_memory_4k
+          ~tag:Gcp_tezt_memory_4k_dev
           ~tezt_tests:(Tezt.tests_tag_selector ~memory_4k:true [])
           ~tezt_variant:"-memory_4k"
           ~parallel:(Vector 4)
@@ -1502,7 +1503,7 @@ let jobs pipeline_type =
       let _tezt_static_binaries : tezos_job =
         Tezt.job
           ~__POS__
-          ~tag:Gcp
+          ~tag:Gcp_dev
           ~name:"tezt:static-binaries"
           ~tezt_tests:
             (Tezt.tests_tag_selector [Has_tag "cli"; Not (Has_tag "flaky")])
