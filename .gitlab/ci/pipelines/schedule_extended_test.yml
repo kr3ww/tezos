@@ -2716,7 +2716,7 @@ tezt:
   image: ${ci_image_name}/e2etest:${ci_image_tag}
   stage: test
   tags:
-  - gcp_tezt
+  - gcp_tezt_dev
   rules:
   - when: on_success
   needs:
@@ -2777,7 +2777,7 @@ tezt-memory-3k:
   image: ${ci_image_name}/e2etest:${ci_image_tag}
   stage: test
   tags:
-  - gcp_tezt_memory_3k
+  - gcp_tezt_memory_3k_dev
   rules:
   - when: on_success
   needs:
@@ -2838,7 +2838,7 @@ tezt-memory-4k:
   image: ${ci_image_name}/e2etest:${ci_image_tag}
   stage: test
   tags:
-  - gcp_tezt_memory_4k
+  - gcp_tezt_memory_4k_dev
   rules:
   - when: on_success
   needs:
@@ -3077,7 +3077,7 @@ tezt:static-binaries:
   image: ${ci_image_name}/e2etest:${ci_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: on_success
   needs:
