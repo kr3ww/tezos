@@ -19,7 +19,8 @@ export GPG_PASSPHRASE=
 export GPG_PRIVATE_KEY=
 export GPG_PUBLIC_KEY=
 
-if [ "$CI_PROJECT_NAMESPACE" = "tezos" ] && [ "$CI_COMMIT_REF_PROTECTED" = "true" ]; then
+# if [ "$CI_PROJECT_NAMESPACE" = "tezos" ] && [ "$CI_COMMIT_REF_PROTECTED" = "true" ]; then
+if [ "$CI_PROJECT_NAMESPACE" = "tezos" ]; then
   # the keys used for official releases only
   # These env vars are only available on tezos/tezos
   # and in protected branches
