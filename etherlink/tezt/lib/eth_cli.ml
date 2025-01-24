@@ -30,11 +30,24 @@ let spawn ?runner command = Process.spawn ?runner "npx" ("eth-cli" :: command)
 
 let spawn_command_and_read_string ?runner ?expect_failure command =
   let process = spawn ?runner command in
-  Process.check_and_read_stdout ?expect_failure process
+  Lwt.pick
+    [
+      Process.check_and_read_stdout ?expect_failure process;
+      (let* _ = Lwt_unix.sleep 300. in
+       Test.fail "npx timeout");
+    ]
 
 let spawn_command ?runner ?expect_failure command =
   let process = spawn ?runner command in
-  let* output = Process.check ?expect_failure process in
+  let* output =
+    Lwt.pick
+      [
+        Process.check ?expect_failure process;
+        (let* _ = Lwt_unix.sleep 300. in
+         Test.fail "npx timeout");
+      ]
+  in
+
   return output
 
 let spawn_command_and_read_json_opt ?runner command decode =

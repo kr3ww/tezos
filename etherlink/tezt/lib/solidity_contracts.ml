@@ -73,7 +73,14 @@ let compile_contract ~source ~label ~contract ~evm_version =
   let* () = Lwt_io.close stdin_channel in
 
   (* Read the stdout of the process *)
-  let* result = Tezt.Process.check_and_read_stdout process in
+  let* result =
+    Lwt.pick
+      [
+        Tezt.Process.check_and_read_stdout process;
+        (let* _ = Lwt_unix.sleep 300. in
+         Test.fail "npx timeout");
+      ]
+  in
 
   (* If using solcjs, then some extra logs might appear
      These logs begin with whitespaces and are followed by >>>
