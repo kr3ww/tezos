@@ -742,7 +742,7 @@ tezt:
     TESTS: /ci_disabled && /memory_3k && /memory_4k && /time_sensitive && /slow &&
       /cloud && /flaky
     TEZT_RETRY: "1"
-    TEZT_PARALLEL: "2"
+    TEZT_PARALLEL: "3"
     BISECT_FILE: $CI_PROJECT_DIR/_coverage_output/
   artifacts:
     name: coverage-files-$CI_JOB_ID
@@ -758,7 +758,7 @@ tezt:
       junit: $JUNIT
     when: always
   retry: 2
-  parallel: 150
+  parallel: 100
 
 tezt-memory-3k:
   image: ${ci_image_name}/e2etest:${ci_image_tag}
