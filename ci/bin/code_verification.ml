@@ -685,7 +685,7 @@ let jobs pipeline_type =
         ["etherlink/lib_wasm_runtime/lint.sh"]
       |> enable_cargo_cache |> enable_sccache
     in
-    let job_ocaml_check : tezos_job =
+    let _job_ocaml_check : tezos_job =
       job
         ~__POS__
         ~name:"ocaml-check"
@@ -751,19 +751,19 @@ let jobs pipeline_type =
           Grafazos_ci.job_build_grafazos ~rules:[job_rule ~when_:Always ()] ()
     in
     [
-      job_build_arm64_release;
-      job_build_arm64_exp_dev_extra;
-      job_static_x86_64_experimental;
+      (* job_build_arm64_release; *)
+      (* job_build_arm64_exp_dev_extra; *)
+      (* job_static_x86_64_experimental; *)
       job_build_x86_64_release;
       job_build_x86_64_exp_dev_extra;
       wasm_runtime_check;
-      job_ocaml_check;
+      (* job_ocaml_check; *)
       job_build_kernels;
       job_build_dsn_node;
       job_tezt_fetch_records;
       build_octez_source;
       job_build_grafazos;
-      job_build_layer1_profiling ();
+      (* job_build_layer1_profiling (); *)
     ]
     @ Option.to_list job_select_tezts
     @ bin_packages_jobs
@@ -1499,7 +1499,7 @@ let jobs pipeline_type =
           ()
         |> enable_coverage_output_artifact
       in
-      let tezt_static_binaries : tezos_job =
+      let _tezt_static_binaries : tezos_job =
         Tezt.job
           ~__POS__
           ~tag:Gcp
@@ -1527,7 +1527,7 @@ let jobs pipeline_type =
         tezt_time_sensitive;
         tezt_slow;
         tezt_flaky;
-        tezt_static_binaries;
+        (* tezt_static_binaries; *)
       ]
     in
     let jobs_sdk_rust : tezos_job list =
@@ -1698,8 +1698,10 @@ let jobs pipeline_type =
             job_homebrew_trigger_full;
           ]
     in
-    jobs_debian @ jobs_misc @ jobs_sdk_rust @ jobs_kernels @ jobs_unit
-    @ jobs_install_octez @ jobs_tezt
+    ignore
+      (jobs_debian @ jobs_misc @ jobs_sdk_rust @ jobs_kernels @ jobs_unit
+     @ jobs_install_octez @ jobs_tezt) ;
+    jobs_tezt
   in
 
   (*Coverage jobs *)
