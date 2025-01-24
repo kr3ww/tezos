@@ -233,6 +233,130 @@ pub fn withdrawal_precompile<Host: Runtime>(
                 ticket,
             );
 
+            let Some(message) = prepare_message(
+                parameters,
+                Contract::Originated(ticketer),
+                Some("default"),
+            ) else {
+                log!(
+                    handler.borrow_host(),
+                    Info,
+                    "Withdrawal precompiled contract: failed to encode outbox message"
+                );
+                return Ok(revert_withdrawal());
+            };
+
+            // TODO we need to measure number of ticks and translate this number into
+            // Ethereum gas units
+
+            let withdrawals = vec![message];
+
+            // Emit withdrawal event
+            handler.add_log(withdrawal_event).map_err(|e| {
+                EthereumError::WrappedError(Cow::from(format!("{:?}", e)))
+            })?;
+
+            Ok(PrecompileOutcome {
+                exit_status: ExitReason::Succeed(ExitSucceed::Returned),
+                output: vec![],
+                withdrawals,
+                estimated_ticks,
+            })
+        }
+        // "5b55bd37" is the function selector for `fast_withdraw_base58(string)`
+        [0x5b, 0x55, 0xbd, 0x37, input_data @ ..] => {
+            let Some(address_str) = abi::string_parameter(input_data, 0) else {
+                log!(
+                    handler.borrow_host(),
+                    Info,
+                    "Withdrawal precompiled contract: unable to get address argument"
+                );
+                return Ok(revert_withdrawal());
+            };
+
+            let Some(target) = Contract::from_b58check(address_str).ok() else {
+                log!(
+                    handler.borrow_host(),
+                    Info,
+                    "Withdrawal precompiled contract: invalid target address string"
+                );
+                return Ok(revert_withdrawal());
+            };
+
+            let amount = match mutez_from_wei(transfer.value) {
+                Ok(amount) => amount,
+                Err(ErrorMutezFromWei::NonNullRemainder) => {
+                    log!(
+                        handler.borrow_host(),
+                        Info,
+                        "Withdrawal precompiled contract: rounding would lose wei"
+                    );
+                    return Ok(revert_withdrawal());
+                }
+                Err(ErrorMutezFromWei::AmountTooLarge) => {
+                    log!(
+                        handler.borrow_host(),
+                        Info,
+                        "Withdrawal precompiled contract: amount is too large"
+                    );
+                    return Ok(revert_withdrawal());
+                }
+            };
+
+            // Burn the withdrawn amount
+            let mut withdrawal_precompiled =
+                handler.get_or_create_account(WITHDRAWAL_ADDRESS)?;
+            withdrawal_precompiled
+                .balance_remove(handler.borrow_host(), transfer.value)?;
+
+            log!(
+                handler.borrow_host(),
+                Info,
+                "Withdrawal of {} to {:?}",
+                amount,
+                target
+            );
+
+            // @todo_julien: read fast withdrawal contract ?
+            let Some(ticketer) = read_ticketer(handler.borrow_host()) else {
+                log!(
+                    handler.borrow_host(),
+                    Info,
+                    "Withdrawal precompiled contract: failed to read ticketer"
+                );
+                return Ok(revert_withdrawal());
+            };
+
+            // @todo_julien: tez -> nat ?
+            let Some(ticket) = FA2_1Ticket::new(
+                Contract::Originated(ticketer.clone()),
+                MichelsonPair(0.into(), MichelsonOption(None)),
+                amount,
+            )
+            .ok() else {
+                log!(
+                    handler.borrow_host(),
+                    Info,
+                    "Withdrawal precompiled contract: ticket amount is invalid"
+                );
+                return Ok(revert_withdrawal());
+            };
+
+            let mut system = handler.get_or_create_account(SYSTEM_ACCOUNT_ADDRESS)?;
+            let withdrawal_id =
+                system.withdrawal_counter_get_and_increment(handler.borrow_host())?;
+
+            // We use the original amount in order not to lose additional information
+            let withdrawal_event =
+                event_log(&transfer.value, &context.caller, &target, withdrawal_id);
+
+            // @todo_julien: change parameter type ?
+            let parameters = MichelsonPair::<MichelsonContract, FA2_1Ticket>(
+                MichelsonContract(target),
+                ticket,
+            );
+
+            // @todo_julien: change entrypoint to stay aligned with the mock contract ?
             let Some(message) =
                 prepare_message(parameters, Contract::Originated(ticketer), Some("burn"))
             else {
