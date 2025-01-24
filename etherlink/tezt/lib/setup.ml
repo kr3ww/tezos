@@ -259,21 +259,32 @@ let setup_sequencer ?max_delayed_inbox_blueprint_length ?next_wasm_runtime
       preimages_dir
   in
   let output_config = Temp.file "rollup_config.yaml" in
-  let l2_chain_id = 1 in
-  let l2_config = Temp.file (Format.sprintf "config_l2_%d.yaml" l2_chain_id) in
-  let*! () =
-    setup_l2
-      ~l2_chain_id
-      ?max_delayed_inbox_blueprint_length
-      ?delayed_inbox_timeout
-      ?delayed_inbox_min_levels
-      ?bootstrap_accounts
-      ?sequencer_pool_address
-      ?da_fee_per_byte:da_fee
-      ?minimum_base_fee_per_gas
-      ?maximum_gas_per_transaction
-      ~output:l2_config
-      ()
+  let l2_chain_ids = [1] in
+  let l2_info =
+    List.map
+      (fun l2_chain_id ->
+        (l2_chain_id, Temp.file (Format.sprintf "config_l2_%d.yaml" l2_chain_id)))
+      l2_chain_ids
+  in
+  let* () =
+    Lwt_list.iter_s
+      (fun (l2_chain_id, l2_config) ->
+        let*! () =
+          setup_l2
+            ~l2_chain_id
+            ?max_delayed_inbox_blueprint_length
+            ?delayed_inbox_timeout
+            ?delayed_inbox_min_levels
+            ?bootstrap_accounts
+            ?sequencer_pool_address
+            ?da_fee_per_byte:da_fee
+            ?minimum_base_fee_per_gas
+            ?maximum_gas_per_transaction
+            ~output:l2_config
+            ()
+        in
+        Lwt.return_unit)
+      l2_info
   in
   let*! () =
     Evm_node.make_kernel_installer_config
@@ -294,12 +305,19 @@ let setup_sequencer ?max_delayed_inbox_blueprint_length ?next_wasm_runtime
       ?dal_slots
       ?max_blueprint_lookahead_in_seconds (* ~bootstrap_accounts *)
       ~output:output_config
-      ~l2_chain_ids:[l2_chain_id]
+      ~l2_chain_ids
       ?enable_fa_bridge
       ()
   in
+  let l2_configs =
+    List.map (fun (_, l2_config_file) -> `Path l2_config_file) l2_info
+  in
   let* {output; _} =
-    prepare_installer_kernel ~preimages_dir ~config:(`Path output_config) kernel
+    prepare_installer_kernel
+      ~preimages_dir
+      ~config:(`Path output_config)
+      ~l2_configs
+      kernel
   in
   let* sc_rollup_address =
     originate_sc_rollup
