@@ -121,6 +121,26 @@ type installer_result = {
   root_hash : string;
 }
 
+let handle_config config =
+  match config with
+  | `Config config ->
+      let setup_file = Temp.file "setup-config.yaml" in
+      Base.write_file
+        setup_file
+        ~contents:(Installer_kernel_config.to_yaml config) ;
+      setup_file
+  | `Path path -> path
+  | `Both (config, path) ->
+      let setup_file = Temp.file "setup-config.yaml" in
+      let base_config = Base.read_file path in
+      let new_contents =
+        String.concat "" (List.map Installer_kernel_config.instr_to_yaml config)
+      in
+      let contents = base_config ^ new_contents in
+      Log.info "installer config:\n%s" contents ;
+      Base.write_file setup_file ~contents ;
+      setup_file
+
 (* Testing the installation of a larger kernel, with e2e messages.
 
    When a kernel is too large to be originated directly, we can install
@@ -129,7 +149,7 @@ type installer_result = {
 *)
 let prepare_installer_kernel_with_arbitrary_file ?output
     ?smart_rollup_installer_path ?runner ?(boot_sector = `Content)
-    ~preimages_dir ?config installee =
+    ~preimages_dir ?config ?l2_configs installee =
   let open Tezt.Base in
   let open Lwt.Syntax in
   let output =
@@ -141,32 +161,22 @@ let prepare_installer_kernel_with_arbitrary_file ?output
     | Some v -> v
   in
   let setup_file_args =
-    match config with
-    | Some config ->
-        let setup_file =
-          match config with
-          | `Config config ->
-              let setup_file = Temp.file "setup-config.yaml" in
-              Base.write_file
-                setup_file
-                ~contents:(Installer_kernel_config.to_yaml config) ;
-              setup_file
-          | `Path path -> path
-          | `Both (config, path) ->
-              let setup_file = Temp.file "setup-config.yaml" in
-              let base_config = Base.read_file path in
-              let new_contents =
-                String.concat
-                  ""
-                  (List.map Installer_kernel_config.instr_to_yaml config)
-              in
-              let contents = base_config ^ new_contents in
-              Log.info "installer config:\n%s" contents ;
-              Base.write_file setup_file ~contents ;
-              setup_file
-        in
+    match (config, l2_configs) with
+    | Some config, None ->
+        let setup_file = handle_config config in
         ["--setup-file"; setup_file]
-    | None -> []
+    | Some config, Some l2_configs ->
+        let setup_file = handle_config config in
+        let l2_setups =
+          List.map
+            (fun config -> ["--l2-setup-file"; handle_config config])
+            l2_configs
+        in
+        List.flatten (["--setup-file"; setup_file] :: l2_setups)
+    | None, Some _ ->
+        (* Not possible to provide l2_chains setup file but not the main one*)
+        assert false
+    | None, None -> []
   in
   let* process =
     let smart_rollup_installer_path =
@@ -209,12 +219,14 @@ let prepare_installer_kernel_with_arbitrary_file ?output
     root_hash;
   }
 
-let prepare_installer_kernel ?output ?runner ~preimages_dir ?config installee =
+let prepare_installer_kernel ?output ?runner ~preimages_dir ?config ?l2_configs
+    installee =
   prepare_installer_kernel_with_arbitrary_file
     ?output
     ?runner
     ~preimages_dir
     ?config
+    ?l2_configs
     (Uses.path installee)
 
 let default_boot_sector_of ~kind =

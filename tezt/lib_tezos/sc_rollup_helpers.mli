@@ -92,6 +92,10 @@ val prepare_installer_kernel :
     [< `Config of Installer_kernel_config.t
     | `Path of string
     | `Both of Installer_kernel_config.t * string ] ->
+  ?l2_configs:
+    [< `Config of Installer_kernel_config.t
+    | `Path of string
+    | `Both of Installer_kernel_config.t * string ] list ->
   Uses.t ->
   installer_result Lwt.t
 
@@ -107,6 +111,11 @@ val prepare_installer_kernel_with_arbitrary_file :
     [< `Config of Installer_kernel_config.t
     | `Path of string
     | `Both of Installer_kernel_config.t * string ] ->
+  ?l2_configs:
+    [< `Config of Installer_kernel_config.t
+    | `Path of string
+    | `Both of Installer_kernel_config.t * string ]
+    list ->
   string ->
   installer_result Lwt.t
 
