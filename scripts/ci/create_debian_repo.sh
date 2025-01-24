@@ -80,9 +80,31 @@ if [ "$CI_PROJECT_NAMESPACE" = "tezos" ] && [ "$CI_COMMIT_REF_PROTECTED" = "true
   # the keys used for official releases only
   # These env vars are only available on tezos/tezos
   # and in protected branches
-  GPG_KEY_ID="5DC80C4ED0B7C4FE"
-  GPG_PRIVATE_KEY="$GPG_LINUX_PACKAGES_PRIVATE_KEY"
+
+  # Enable OIDC Auth
+  ./scripts/ci/gcp_get_access_token.sh
+
+  # Get secrets from GCP Secret manager if exist
+  ./scripts/ci/gcp_sm_get_secret.sh GPG_LINUX_PACKAGES_KEY_ID "$GCP_SECRET_PATH_GPG_LINUX_PACKAGES_KEY_ID"
+  if [ -f "GPG_LINUX_PACKAGES_KEY_ID.secret" ]; then
+    GPG_LINUX_PACKAGES_KEY_ID=$(cat GPG_LINUX_PACKAGES_KEY_ID.secret)
+  fi
+  ./scripts/ci/gcp_sm_get_secret.sh GPG_LINUX_PACKAGES_PRIVATE_KEY "$GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PRIVATE_KEY"
+  if [ -f "GPG_LINUX_PACKAGES_PRIVATE_KEY.secret" ]; then
+    GPG_LINUX_PACKAGES_PRIVATE_KEY=$(cat GPG_LINUX_PACKAGES_PRIVATE_KEY.secret)
+  fi
+  ./scripts/ci/gcp_sm_get_secret.sh GPG_LINUX_PACKAGES_PASSPHRASE "$GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PASSPHRASE"
+  if [ -f "GPG_LINUX_PACKAGES_PASSPHRASE.secret" ]; then
+    GPG_LINUX_PACKAGES_PASSPHRASE=$(cat GPG_LINUX_PACKAGES_PASSPHRASE.secret)
+  fi
+  ./scripts/ci/gcp_sm_get_secret.sh GPG_LINUX_PACKAGES_PUBLIC_KEY "$GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PUBLIC_KEY"
+  if [ -f "GPG_LINUX_PACKAGES_PUBLIC_KEY.secret" ]; then
+    GPG_LINUX_PACKAGES_PUBLIC_KEY=$(cat GPG_LINUX_PACKAGES_PUBLIC_KEY.secret)
+  fi
+  # by default pre-configured GitLab vars are used
+  GPG_KEY_ID="${GPG_LINUX_PACKAGES_KEY_ID:-5DC80C4ED0B7C4FE}"
   GPG_PASSPHRASE="$GPG_LINUX_PACKAGES_PASSPHRASE"
+  GPG_PRIVATE_KEY="$GPG_LINUX_PACKAGES_PRIVATE_KEY"
   echo "$GPG_LINUX_PACKAGES_PUBLIC_KEY" > \
     ./scripts/packaging/package-signing-key-release.asc
   GPG_PUBLIC_KEY="./scripts/packaging/package-signing-key-release.asc"

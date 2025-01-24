@@ -161,16 +161,7 @@ rpm_repo_rockylinux:
   before_script:
   - . ./scripts/version.sh
   - ./scripts/ci/prepare-rpm-repo.sh
-  - ./scripts/ci/gcp_get_access_token.sh
-  - ./scripts/ci/gcp_sm_get_secret.sh GPG_LINUX_PACKAGES_PASSPHRASE "${GCP_SECRET_NAME_GPG_LINUX_PACKAGES_PASSPHRASE}"
-    "${GCP_SECRET_VERSION_GPG_LINUX_PACKAGES_PASSPHRASE}"
-  - ./scripts/ci/gcp_sm_get_secret.sh GPG_LINUX_PACKAGES_PRIVATE_KEY "${GCP_SECRET_NAME_GPG_LINUX_PACKAGES_PRIVATE_KEY}"
-    "${GCP_SECRET_VERSION_GPG_LINUX_PACKAGES_PRIVATE_KEY}"
   script:
-  - if [ -f "GPG_LINUX_PACKAGES_PASSPHRASE.secret" ]; then GPG_LINUX_PACKAGES_PASSPHRASE=$(cat
-    GPG_LINUX_PACKAGES_PASSPHRASE.secret); fi
-  - if [ -f "GPG_LINUX_PACKAGES_PRIVATE_KEY.secret" ]; then GPG_LINUX_PACKAGES_PRIVATE_KEY=$(cat
-    GPG_LINUX_PACKAGES_PRIVATE_KEY.secret); fi
   - ./scripts/ci/create_rpm_repo.sh rockylinux 9.3
   variables:
     ARCHITECTURES: amd64 arm64
@@ -320,15 +311,7 @@ rpm_repo_fedora:
   before_script:
   - . ./scripts/version.sh
   - ./scripts/ci/prepare-rpm-repo.sh
-  - ./scripts/ci/gcp_sm_get_secret.sh GPG_LINUX_PACKAGES_PASSPHRASE "${GCP_SECRET_NAME_GPG_LINUX_PACKAGES_PASSPHRASE}"
-    "${GCP_SECRET_VERSION_GPG_LINUX_PACKAGES_PASSPHRASE}"
-  - ./scripts/ci/gcp_sm_get_secret.sh GPG_LINUX_PACKAGES_PRIVATE_KEY "${GCP_SECRET_NAME_GPG_LINUX_PACKAGES_PRIVATE_KEY}"
-    "${GCP_SECRET_VERSION_GPG_LINUX_PACKAGES_PRIVATE_KEY}"
   script:
-  - if [ -f "GPG_LINUX_PACKAGES_PASSPHRASE.secret" ]; then GPG_LINUX_PACKAGES_PASSPHRASE=$(cat
-    GPG_LINUX_PACKAGES_PASSPHRASE.secret); fi
-  - if [ -f "GPG_LINUX_PACKAGES_PRIVATE_KEY.secret" ]; then GPG_LINUX_PACKAGES_PRIVATE_KEY=$(cat
-    GPG_LINUX_PACKAGES_PRIVATE_KEY.secret); fi
   - ./scripts/ci/create_rpm_repo.sh fedora 39 42
   variables:
     ARCHITECTURES: amd64 arm64

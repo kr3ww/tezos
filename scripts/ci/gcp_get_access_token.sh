@@ -42,7 +42,7 @@ ACCESS_TOKEN_RESPONSE=$(
     --data "${FEDERATION_PAYLOAD}"
 )
 
-if [ -z "$(echo "${ACCESS_TOKEN_RESPONSE}" | jq -er '.access_token')" ]; then
+if [ "$(echo "${ACCESS_TOKEN_RESPONSE}" | jq -er '.access_token | length')" -eq 0 ]; then
   echo "WORKLOAD IDENTITY FEDERATION ERROR"
   echo "Error type: $(echo "${ACCESS_TOKEN_RESPONSE}" | jq '.error')"
   echo "Error description: $(echo "${ACCESS_TOKEN_RESPONSE}" | jq '.error_description')"

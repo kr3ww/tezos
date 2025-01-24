@@ -4,8 +4,7 @@
 #
 # Usage:
 # - '$1': secret var name used later in GitLab (YOURSECRET)
-# - '$2': GCP secret name that must match GCP secret resource name (projects/GCP_PROJECT_ID/secrets/SECRET_NAME)
-# - '$3': GCP secret version (latest)
+# - '$2': GCP secret path that must match GCP secret resource name and version (projects/GCP_PROJECT_ID/secrets/SECRET_NAME/versions/SECRET_VERSION)
 #
 # Reads the following environment variables:
 # - 'ACCESS_TOKEN': An OIDC identity token issued by GCP WIF if successfully authenticated.
@@ -15,8 +14,8 @@
 
 set -uo pipefail # Strict mode
 
-if [[ "$#" -ne 3 ]] && [[ "$#" -ne 4 ]]; then
-  echo "Usage: $0 YOURSECRET \"projects/GCP_PROJECT_ID/secrets/yoursecret\" \"latest\""
+if [[ "$#" -ne 2 ]]; then
+  echo "Usage: $0 YOURSECRET \"projects/GCP_PROJECT_ID/secrets/YOURSECRET_NAME/versions/YOURSECRET_VERSION\""
   exit 2
 fi
 
@@ -27,34 +26,30 @@ echo "Getting secret stored in GCP Secret Manager..."
 ###########################################
 
 SECRET_VAR="$1"
-GCP_SECRET_NAME="$2"
-GCP_SECRET_VERSION="$3"
+GCP_SECRET_PATH="$2"
 
 ACCESS_TOKEN=$(cat .ACCESS_TOKEN)
 
 SECRET_RESPONSE=$(
-  curl "https://secretmanager.googleapis.com/v1/${GCP_SECRET_NAME}/versions/${GCP_SECRET_VERSION}:access" \
+  curl "https://secretmanager.googleapis.com/v1/${GCP_SECRET_PATH}:access" \
     --header "content-type: application/json" \
     --request "GET" \
     --header "authorization: Bearer ${ACCESS_TOKEN}"
 )
 
-if [ -z "$(echo "${SECRET_RESPONSE}" | jq -er '.payload.data')" ]; then
+if [ "$(echo "${SECRET_RESPONSE}" | jq -er '.payload.data | length')" -eq 0 ]; then
   echo "SECRET MANAGER ACCESS ERROR"
-  echo "Error code: $(echo "${SECRET_RESPONSE}" | jq '.error.code')"
-  echo "Error message: $(echo "${SECRET_RESPONSE}" | jq '.error.message')"
+  if [ "$(echo "${SECRET_RESPONSE}" | jq -er '.error.code | length')" -ne 0 ]; then
+    echo "Error code: $(echo "${SECRET_RESPONSE}" | jq '.error.code')"
+    echo "Error message: $(echo "${SECRET_RESPONSE}" | jq '.error.message')"
+  else
+    echo "Error ${SECRET_VAR}'s payload is empty."
+  fi
   exit 1
 fi
 
-SECRET_VALUE=$(
-  echo "${SECRET_RESPONSE}" | jq -er '.payload.data' | base64 -d
-)
-if [ -z "${SECRET_VALUE}" ]; then
-  echo "Error ${SECRET_VAR}'s value is empty."
-  exit 1
-fi
-echo "${SECRET_VALUE}" > "${SECRET_VAR}.secret"
+echo "${SECRET_RESPONSE}" | jq -er '.payload.data' | base64 -d > "${SECRET_VAR}.secret"
 
-echo "Secret ready to use!"
+echo "Secret ${SECRET_VAR} ($GCP_SECRET_PATH) ready to use!"
 
 exit 0
