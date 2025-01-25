@@ -633,12 +633,7 @@ let jobs pipeline_type =
   let job_select_tezts =
     (* Scheduled pipelines execute all tezt tests: no need for [job_select_tezts]. *)
     match pipeline_type with
-    | Before_merging | Merge_train ->
-        Some
-          (Tezt.job_select_tezts
-             ~rules:(make_rules ~changes:changeset_octez ())
-             ())
-    | Schedule_extended_test -> None
+    | Before_merging | Merge_train | Schedule_extended_test -> None
   in
   let job_static_x86_64_experimental =
     job_build_static_binaries

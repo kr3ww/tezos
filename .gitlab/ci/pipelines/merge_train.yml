@@ -1157,54 +1157,6 @@ build-layer1-profiling:
     paths:
     - ./octez-binaries/x86_64/octez-node
 
-select_tezts:
-  image: ${ci_image_name}/prebuild:${ci_image_tag}
-  stage: build
-  tags:
-  - gcp_dev
-  rules:
-  - changes:
-    - .gitlab-ci.yml
-    - .gitlab/**/*
-    - CHANGES.rst
-    - LICENSES/**/*
-    - Makefile
-    - brassaia/**/*
-    - cohttp/**/*
-    - data-encoding/**/*
-    - dune
-    - dune-project
-    - dune-workspace
-    - etherlink/**/*
-    - irmin/**/*
-    - michelson_test_scripts/**/*
-    - opam/**/*
-    - opentelemetry/**/*
-    - prometheus/**/*
-    - resto/**/*
-    - rust-toolchain
-    - script-inputs/**/*
-    - scripts/**/*
-    - src/**/*
-    - tezt/**/*
-    - tzt_reference_test_suite/**/*
-    when: on_success
-  dependencies:
-  - oc.docker:ci:amd64
-  allow_failure:
-    exit_codes: 17
-  timeout: 60 minutes
-  before_script:
-  - ./scripts/ci/take_ownership.sh
-  - eval $(opam env)
-  script:
-  - scripts/ci/select_tezts.sh || exit $?
-  artifacts:
-    expire_in: 3 days
-    paths:
-    - selected_tezts.tsl
-    when: always
-
 opam:prepare:
   image: ${ci_image_name}/prebuild:${ci_image_tag}
   stage: packaging
@@ -3855,7 +3807,6 @@ tezt:
     when: on_success
   needs:
   - oc.docker:ci:amd64
-  - select_tezts
   - oc.build_x86_64-released
   - oc.build_x86_64-exp-dev-extra
   - oc.build_kernels
@@ -3863,7 +3814,6 @@ tezt:
   - oc.tezt:fetch-records
   dependencies:
   - oc.docker:ci:amd64
-  - select_tezts
   - oc.build_x86_64-released
   - oc.build_x86_64-exp-dev-extra
   - oc.build_kernels
@@ -3876,10 +3826,10 @@ tezt:
   script:
   - echo "TESTS=\"${TESTS}\" JUNIT=\"${JUNIT}\" CI_NODE_INDEX=\"${CI_NODE_INDEX}\"
     CI_NODE_TOTAL=\"${CI_NODE_TOTAL}\" TEZT_PARALLEL=\"${TEZT_PARALLEL}\" TEZT_VARIANT=\"${TEZT_VARIANT}\""
-  - ./scripts/ci/tezt.sh --with-select-tezts "${TESTS}" --from-record tezt/records
+  - ./scripts/ci/tezt.sh --without-select-tezts "${TESTS}" --from-record tezt/records
     --job ${CI_NODE_INDEX:-1}/${CI_NODE_TOTAL:-1} --list-tsv > selected_tezts.tsv
   - ./scripts/ci/exit_code.sh timeout -k 60 1860 ./scripts/ci/tezt.sh --send-junit
-    --with-select-tezts "${TESTS}" --color --log-buffer-size 5000 --log-file tezt.log
+    --without-select-tezts "${TESTS}" --color --log-buffer-size 5000 --log-file tezt.log
     --global-timeout 1800 --on-unknown-regression-files fail --junit ${JUNIT} --from-record
     tezt/records --job ${CI_NODE_INDEX:-1}/${CI_NODE_TOTAL:-1} --record tezt-results-${CI_NODE_INDEX:-1}${TEZT_VARIANT}.json
     --job-count ${TEZT_PARALLEL} --retry ${TEZT_RETRY}
@@ -3942,7 +3892,6 @@ tezt-memory-3k:
     when: on_success
   needs:
   - oc.docker:ci:amd64
-  - select_tezts
   - oc.build_x86_64-released
   - oc.build_x86_64-exp-dev-extra
   - oc.build_kernels
@@ -3950,7 +3899,6 @@ tezt-memory-3k:
   - oc.tezt:fetch-records
   dependencies:
   - oc.docker:ci:amd64
-  - select_tezts
   - oc.build_x86_64-released
   - oc.build_x86_64-exp-dev-extra
   - oc.build_kernels
@@ -3963,10 +3911,10 @@ tezt-memory-3k:
   script:
   - echo "TESTS=\"${TESTS}\" JUNIT=\"${JUNIT}\" CI_NODE_INDEX=\"${CI_NODE_INDEX}\"
     CI_NODE_TOTAL=\"${CI_NODE_TOTAL}\" TEZT_PARALLEL=\"${TEZT_PARALLEL}\" TEZT_VARIANT=\"${TEZT_VARIANT}\""
-  - ./scripts/ci/tezt.sh --with-select-tezts "${TESTS}" --from-record tezt/records
+  - ./scripts/ci/tezt.sh --without-select-tezts "${TESTS}" --from-record tezt/records
     --job ${CI_NODE_INDEX:-1}/${CI_NODE_TOTAL:-1} --list-tsv > selected_tezts.tsv
   - ./scripts/ci/exit_code.sh timeout -k 60 1860 ./scripts/ci/tezt.sh --send-junit
-    --with-select-tezts "${TESTS}" --color --log-buffer-size 5000 --log-file tezt.log
+    --without-select-tezts "${TESTS}" --color --log-buffer-size 5000 --log-file tezt.log
     --global-timeout 1800 --on-unknown-regression-files fail --junit ${JUNIT} --from-record
     tezt/records --job ${CI_NODE_INDEX:-1}/${CI_NODE_TOTAL:-1} --record tezt-results-${CI_NODE_INDEX:-1}${TEZT_VARIANT}.json
     --job-count ${TEZT_PARALLEL} --retry ${TEZT_RETRY}
@@ -4029,7 +3977,6 @@ tezt-memory-4k:
     when: on_success
   needs:
   - oc.docker:ci:amd64
-  - select_tezts
   - oc.build_x86_64-released
   - oc.build_x86_64-exp-dev-extra
   - oc.build_kernels
@@ -4037,7 +3984,6 @@ tezt-memory-4k:
   - oc.tezt:fetch-records
   dependencies:
   - oc.docker:ci:amd64
-  - select_tezts
   - oc.build_x86_64-released
   - oc.build_x86_64-exp-dev-extra
   - oc.build_kernels
@@ -4050,10 +3996,10 @@ tezt-memory-4k:
   script:
   - echo "TESTS=\"${TESTS}\" JUNIT=\"${JUNIT}\" CI_NODE_INDEX=\"${CI_NODE_INDEX}\"
     CI_NODE_TOTAL=\"${CI_NODE_TOTAL}\" TEZT_PARALLEL=\"${TEZT_PARALLEL}\" TEZT_VARIANT=\"${TEZT_VARIANT}\""
-  - ./scripts/ci/tezt.sh --with-select-tezts "${TESTS}" --from-record tezt/records
+  - ./scripts/ci/tezt.sh --without-select-tezts "${TESTS}" --from-record tezt/records
     --job ${CI_NODE_INDEX:-1}/${CI_NODE_TOTAL:-1} --list-tsv > selected_tezts.tsv
   - ./scripts/ci/exit_code.sh timeout -k 60 1860 ./scripts/ci/tezt.sh --send-junit
-    --with-select-tezts "${TESTS}" --color --log-buffer-size 5000 --log-file tezt.log
+    --without-select-tezts "${TESTS}" --color --log-buffer-size 5000 --log-file tezt.log
     --global-timeout 1800 --on-unknown-regression-files fail --junit ${JUNIT} --from-record
     tezt/records --job ${CI_NODE_INDEX:-1}/${CI_NODE_TOTAL:-1} --record tezt-results-${CI_NODE_INDEX:-1}${TEZT_VARIANT}.json
     --job-count ${TEZT_PARALLEL} --retry ${TEZT_RETRY}
@@ -4116,7 +4062,6 @@ tezt-time-sensitive:
     when: on_success
   needs:
   - oc.docker:ci:amd64
-  - select_tezts
   - oc.build_x86_64-released
   - oc.build_x86_64-exp-dev-extra
   - oc.build_kernels
@@ -4124,7 +4069,6 @@ tezt-time-sensitive:
   - oc.tezt:fetch-records
   dependencies:
   - oc.docker:ci:amd64
-  - select_tezts
   - oc.build_x86_64-released
   - oc.build_x86_64-exp-dev-extra
   - oc.build_kernels
@@ -4137,10 +4081,10 @@ tezt-time-sensitive:
   script:
   - echo "TESTS=\"${TESTS}\" JUNIT=\"${JUNIT}\" CI_NODE_INDEX=\"${CI_NODE_INDEX}\"
     CI_NODE_TOTAL=\"${CI_NODE_TOTAL}\" TEZT_PARALLEL=\"${TEZT_PARALLEL}\" TEZT_VARIANT=\"${TEZT_VARIANT}\""
-  - ./scripts/ci/tezt.sh --with-select-tezts "${TESTS}" --from-record tezt/records
+  - ./scripts/ci/tezt.sh --without-select-tezts "${TESTS}" --from-record tezt/records
     --job ${CI_NODE_INDEX:-1}/${CI_NODE_TOTAL:-1} --list-tsv > selected_tezts.tsv
   - ./scripts/ci/exit_code.sh timeout -k 60 1860 ./scripts/ci/tezt.sh --send-junit
-    --with-select-tezts "${TESTS}" --color --log-buffer-size 5000 --log-file tezt.log
+    --without-select-tezts "${TESTS}" --color --log-buffer-size 5000 --log-file tezt.log
     --global-timeout 1800 --on-unknown-regression-files fail --junit ${JUNIT} --from-record
     tezt/records --job ${CI_NODE_INDEX:-1}/${CI_NODE_TOTAL:-1} --record tezt-results-${CI_NODE_INDEX:-1}${TEZT_VARIANT}.json
     --job-count ${TEZT_PARALLEL} --retry ${TEZT_RETRY}
@@ -4203,7 +4147,6 @@ tezt-slow:
     allow_failure: true
   needs:
   - oc.docker:ci:amd64
-  - select_tezts
   - oc.build_x86_64-released
   - oc.build_x86_64-exp-dev-extra
   - oc.build_kernels
@@ -4211,7 +4154,6 @@ tezt-slow:
   - oc.tezt:fetch-records
   dependencies:
   - oc.docker:ci:amd64
-  - select_tezts
   - oc.build_x86_64-released
   - oc.build_x86_64-exp-dev-extra
   - oc.build_kernels
@@ -4224,10 +4166,10 @@ tezt-slow:
   script:
   - echo "TESTS=\"${TESTS}\" JUNIT=\"${JUNIT}\" CI_NODE_INDEX=\"${CI_NODE_INDEX}\"
     CI_NODE_TOTAL=\"${CI_NODE_TOTAL}\" TEZT_PARALLEL=\"${TEZT_PARALLEL}\" TEZT_VARIANT=\"${TEZT_VARIANT}\""
-  - ./scripts/ci/tezt.sh --with-select-tezts "${TESTS}" --from-record tezt/records
+  - ./scripts/ci/tezt.sh --without-select-tezts "${TESTS}" --from-record tezt/records
     --job ${CI_NODE_INDEX:-1}/${CI_NODE_TOTAL:-1} --list-tsv > selected_tezts.tsv
   - ./scripts/ci/exit_code.sh timeout -k 60 1860 ./scripts/ci/tezt.sh --send-junit
-    --with-select-tezts "${TESTS}" --color --log-buffer-size 5000 --log-file tezt.log
+    --without-select-tezts "${TESTS}" --color --log-buffer-size 5000 --log-file tezt.log
     --global-timeout 1800 --on-unknown-regression-files fail --junit ${JUNIT} --from-record
     tezt/records --job ${CI_NODE_INDEX:-1}/${CI_NODE_TOTAL:-1} --record tezt-results-${CI_NODE_INDEX:-1}${TEZT_VARIANT}.json
     --job-count ${TEZT_PARALLEL} --retry ${TEZT_RETRY}
@@ -4287,7 +4229,6 @@ tezt-flaky:
     allow_failure: true
   needs:
   - oc.docker:ci:amd64
-  - select_tezts
   - oc.build_x86_64-released
   - oc.build_x86_64-exp-dev-extra
   - oc.build_kernels
@@ -4295,7 +4236,6 @@ tezt-flaky:
   - oc.tezt:fetch-records
   dependencies:
   - oc.docker:ci:amd64
-  - select_tezts
   - oc.build_x86_64-released
   - oc.build_x86_64-exp-dev-extra
   - oc.build_kernels
@@ -4309,10 +4249,10 @@ tezt-flaky:
   script:
   - echo "TESTS=\"${TESTS}\" JUNIT=\"${JUNIT}\" CI_NODE_INDEX=\"${CI_NODE_INDEX}\"
     CI_NODE_TOTAL=\"${CI_NODE_TOTAL}\" TEZT_PARALLEL=\"${TEZT_PARALLEL}\" TEZT_VARIANT=\"${TEZT_VARIANT}\""
-  - ./scripts/ci/tezt.sh --with-select-tezts "${TESTS}" --from-record tezt/records
+  - ./scripts/ci/tezt.sh --without-select-tezts "${TESTS}" --from-record tezt/records
     --job ${CI_NODE_INDEX:-1}/${CI_NODE_TOTAL:-1} --list-tsv > selected_tezts.tsv
   - ./scripts/ci/exit_code.sh timeout -k 60 1860 ./scripts/ci/tezt.sh --send-junit
-    --with-select-tezts "${TESTS}" --color --log-buffer-size 5000 --log-file tezt.log
+    --without-select-tezts "${TESTS}" --color --log-buffer-size 5000 --log-file tezt.log
     --global-timeout 1800 --on-unknown-regression-files fail --junit ${JUNIT} --from-record
     tezt/records --job ${CI_NODE_INDEX:-1}/${CI_NODE_TOTAL:-1} --record tezt-results-${CI_NODE_INDEX:-1}${TEZT_VARIANT}.json
     --job-count ${TEZT_PARALLEL} --retry ${TEZT_RETRY}
@@ -4374,13 +4314,11 @@ tezt:static-binaries:
     when: on_success
   needs:
   - oc.docker:ci:amd64
-  - select_tezts
   - oc.build_x86_64-exp-dev-extra
   - oc.build:static-x86_64-linux-binaries
   - oc.tezt:fetch-records
   dependencies:
   - oc.docker:ci:amd64
-  - select_tezts
   - oc.build_x86_64-exp-dev-extra
   - oc.build:static-x86_64-linux-binaries
   - oc.tezt:fetch-records
@@ -4390,10 +4328,10 @@ tezt:static-binaries:
   script:
   - echo "TESTS=\"${TESTS}\" JUNIT=\"${JUNIT}\" CI_NODE_INDEX=\"${CI_NODE_INDEX}\"
     CI_NODE_TOTAL=\"${CI_NODE_TOTAL}\" TEZT_PARALLEL=\"${TEZT_PARALLEL}\" TEZT_VARIANT=\"${TEZT_VARIANT}\""
-  - ./scripts/ci/tezt.sh --with-select-tezts "${TESTS}" --from-record tezt/records
+  - ./scripts/ci/tezt.sh --without-select-tezts "${TESTS}" --from-record tezt/records
     --job ${CI_NODE_INDEX:-1}/${CI_NODE_TOTAL:-1} --list-tsv > selected_tezts.tsv
   - ./scripts/ci/exit_code.sh timeout -k 60 1860 ./scripts/ci/tezt.sh --send-junit
-    --with-select-tezts "${TESTS}" --color --log-buffer-size 5000 --log-file tezt.log
+    --without-select-tezts "${TESTS}" --color --log-buffer-size 5000 --log-file tezt.log
     --global-timeout 1800 --on-unknown-regression-files fail --junit ${JUNIT} --from-record
     tezt/records --job ${CI_NODE_INDEX:-1}/${CI_NODE_TOTAL:-1} --record tezt-results-${CI_NODE_INDEX:-1}${TEZT_VARIANT}.json
     --job-count ${TEZT_PARALLEL} --retry ${TEZT_RETRY}
