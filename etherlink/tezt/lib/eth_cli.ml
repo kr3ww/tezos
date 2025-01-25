@@ -27,7 +27,7 @@
 (*****************************************************************************)
 
 let spawn ?runner command =
-  Process.spawn ?runner "npx" ("--verbose" :: "eth-cli" :: command)
+  Process.spawn ?runner "npx" ("--verbose" :: "eth-cli@2.0.2" :: command)
 
 let spawn_command_and_read_string ?runner ?expect_failure command =
   let process = spawn ?runner command in
