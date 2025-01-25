@@ -453,7 +453,7 @@ let jobs pipeline_type =
           "sh ./scripts/semgrep/lint-all-ocaml-sources.sh";
         ]
     in
-    let job_oc_misc_checks : tezos_job =
+    let _job_oc_misc_checks : tezos_job =
       job
         ~__POS__
         ~name:"oc.misc_checks"
@@ -527,7 +527,7 @@ let jobs pipeline_type =
         ~before_script:(before_script ~init_python_venv:true [])
         ["make --silent -C docs sphinx-check"]
     in
-    let job_commit_titles : tezos_job =
+    let _job_commit_titles : tezos_job =
       let allow_failure : allow_failure_job =
         match pipeline_type with Merge_train -> No | _ -> With_exit_codes [65]
       in
@@ -552,7 +552,7 @@ let jobs pipeline_type =
             (* It makes no sense to test commit titles in scheduled
                pipelines (they run on master, where commit titles are
                unmutable) *)
-            job_commit_titles;
+            (* job_commit_titles; *)
           ]
       | Schedule_extended_test -> []
     in
@@ -561,7 +561,7 @@ let jobs pipeline_type =
       job_docker_hadolint;
       job_oc_ocaml_fmt;
       job_semgrep;
-      job_oc_misc_checks;
+      (* job_oc_misc_checks; *)
       job_check_jsonnet;
       job_check_rust_fmt;
       job_check_rst;

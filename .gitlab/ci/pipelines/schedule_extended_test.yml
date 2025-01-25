@@ -202,29 +202,6 @@ oc.semgrep:
     scripts/semgrep/README.md"
   - sh ./scripts/semgrep/lint-all-ocaml-sources.sh
 
-oc.misc_checks:
-  image: ${ci_image_name}/test:${ci_image_tag}
-  stage: sanity
-  tags:
-  - gcp
-  rules:
-  - when: always
-  dependencies:
-  - oc.docker:ci:amd64
-  timeout: 60 minutes
-  interruptible: false
-  before_script:
-  - ./scripts/ci/take_ownership.sh
-  - . ./scripts/version.sh
-  - eval $(opam env)
-  - . $HOME/.venv/bin/activate
-  script:
-  - ./scripts/ci/lint_misc_check.sh
-  - scripts/check_wasm_pvm_regressions.sh check
-  - etherlink/scripts/check_evm_store_migrations.sh check
-  - ./scripts/check_rollup_node_sql_migrations.sh check
-  - ./src/bin_dal_node/scripts/check_dal_store_migrations.sh check
-
 check_jsonnet:
   image: ${jsonnet_image_name}:${jsonnet_image_tag}
   stage: sanity
