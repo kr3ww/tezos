@@ -61,7 +61,7 @@ let compile_contract ~source ~label ~contract ~evm_version =
     generate_json_string ~label ~contract ~path:source ~evm_version
   in
   let command = "npx" in
-  let args = ["--verbose"; "--yes"; "--package=solc"; "--standard-json"] in
+  let args = ["--verbose"; "--yes"; "solc"; "--standard-json"] in
 
   (* Spawn the process with the JSON input as stdin *)
   let* process, stdin_channel =
