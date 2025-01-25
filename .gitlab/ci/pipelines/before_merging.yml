@@ -231,43 +231,6 @@ oc.semgrep:
     scripts/semgrep/README.md"
   - sh ./scripts/semgrep/lint-all-ocaml-sources.sh
 
-oc.misc_checks:
-  image: ${ci_image_name}/test:${ci_image_tag}
-  stage: sanity
-  tags:
-  - gcp_dev
-  rules:
-  - changes:
-    - .gitlab-ci.yml
-    - .gitlab/**/*
-    - client-libs/**/*
-    - contrib/**/*
-    - devtools/**/*
-    - docs/**/*
-    - etherlink/**/*
-    - scripts/**/*
-    - src/**/*
-    - tezt/**/*
-    when: on_success
-  needs:
-  - oc.docker:ci:amd64
-  - trigger
-  dependencies:
-  - oc.docker:ci:amd64
-  timeout: 60 minutes
-  before_script:
-  - ./scripts/ci/take_ownership.sh
-  - . ./scripts/version.sh
-  - eval $(opam env)
-  - . $HOME/.venv/bin/activate
-  script:
-  - ./scripts/ci/lint_misc_check.sh
-  - scripts/check_wasm_pvm_regressions.sh check
-  - etherlink/scripts/check_evm_store_migrations.sh check
-  - ./scripts/check_rollup_node_sql_migrations.sh check
-  - ./src/bin_dal_node/scripts/check_dal_store_migrations.sh check
-  - ./scripts/ci/lint_check_licenses.sh
-
 check_jsonnet:
   image: ${jsonnet_image_name}:${jsonnet_image_tag}
   stage: sanity
@@ -359,22 +322,6 @@ nix:
     paths:
     - flake.lock
     when: on_failure
-
-commit_titles:
-  image: ${ci_image_name}/prebuild:${ci_image_tag}
-  stage: sanity
-  tags:
-  - gcp_dev
-  needs:
-  - oc.docker:ci:amd64
-  - trigger
-  dependencies:
-  - oc.docker:ci:amd64
-  allow_failure:
-    exit_codes: 65
-  timeout: 60 minutes
-  script:
-  - ./scripts/ci/check_commit_messages.sh || exit $?
 
 oc.build_arm64-released:
   image: ${ci_image_name}/build:${ci_image_tag}
@@ -531,8 +478,6 @@ oc.build:static-x86_64-linux-binaries:
     optional: true
   - job: oc.semgrep
     optional: true
-  - job: oc.misc_checks
-    optional: true
   - job: check_jsonnet
     optional: true
   - job: check_rust_fmt
@@ -540,8 +485,6 @@ oc.build:static-x86_64-linux-binaries:
   - job: documentation:rst-check
     optional: true
   - job: nix
-    optional: true
-  - job: commit_titles
     optional: true
   dependencies:
   - oc.docker:ci:amd64
@@ -621,8 +564,6 @@ oc.build_x86_64-released:
     optional: true
   - job: oc.semgrep
     optional: true
-  - job: oc.misc_checks
-    optional: true
   - job: check_jsonnet
     optional: true
   - job: check_rust_fmt
@@ -630,8 +571,6 @@ oc.build_x86_64-released:
   - job: documentation:rst-check
     optional: true
   - job: nix
-    optional: true
-  - job: commit_titles
     optional: true
   dependencies:
   - oc.docker:ci:amd64
@@ -722,8 +661,6 @@ oc.build_x86_64-exp-dev-extra:
     optional: true
   - job: oc.semgrep
     optional: true
-  - job: oc.misc_checks
-    optional: true
   - job: check_jsonnet
     optional: true
   - job: check_rust_fmt
@@ -731,8 +668,6 @@ oc.build_x86_64-exp-dev-extra:
   - job: documentation:rst-check
     optional: true
   - job: nix
-    optional: true
-  - job: commit_titles
     optional: true
   dependencies:
   - oc.docker:ci:amd64
@@ -813,8 +748,6 @@ wasm-runtime-check:
     optional: true
   - job: oc.semgrep
     optional: true
-  - job: oc.misc_checks
-    optional: true
   - job: check_jsonnet
     optional: true
   - job: check_rust_fmt
@@ -822,8 +755,6 @@ wasm-runtime-check:
   - job: documentation:rst-check
     optional: true
   - job: nix
-    optional: true
-  - job: commit_titles
     optional: true
   dependencies:
   - oc.docker:ci:amd64
@@ -877,8 +808,6 @@ ocaml-check:
     optional: true
   - job: oc.semgrep
     optional: true
-  - job: oc.misc_checks
-    optional: true
   - job: check_jsonnet
     optional: true
   - job: check_rust_fmt
@@ -886,8 +815,6 @@ ocaml-check:
   - job: documentation:rst-check
     optional: true
   - job: nix
-    optional: true
-  - job: commit_titles
     optional: true
   dependencies:
   - oc.docker:ci:amd64
@@ -1312,8 +1239,6 @@ opam:prepare:
     optional: true
   - job: oc.semgrep
     optional: true
-  - job: oc.misc_checks
-    optional: true
   - job: check_jsonnet
     optional: true
   - job: check_rust_fmt
@@ -1321,8 +1246,6 @@ opam:prepare:
   - job: documentation:rst-check
     optional: true
   - job: nix
-    optional: true
-  - job: commit_titles
     optional: true
   dependencies:
   - oc.docker:ci:amd64
@@ -2161,8 +2084,6 @@ trigger:debian_repository_partial_auto:
     optional: true
   - job: oc.semgrep
     optional: true
-  - job: oc.misc_checks
-    optional: true
   - job: check_jsonnet
     optional: true
   - job: check_rust_fmt
@@ -2170,8 +2091,6 @@ trigger:debian_repository_partial_auto:
   - job: documentation:rst-check
     optional: true
   - job: nix
-    optional: true
-  - job: commit_titles
     optional: true
   trigger:
     include: .gitlab/ci/pipelines/debian_repository_partial_auto.yml
@@ -2201,8 +2120,6 @@ trigger:rpm_repository_partial_auto:
     optional: true
   - job: oc.semgrep
     optional: true
-  - job: oc.misc_checks
-    optional: true
   - job: check_jsonnet
     optional: true
   - job: check_rust_fmt
@@ -2210,8 +2127,6 @@ trigger:rpm_repository_partial_auto:
   - job: documentation:rst-check
     optional: true
   - job: nix
-    optional: true
-  - job: commit_titles
     optional: true
   trigger:
     include: .gitlab/ci/pipelines/rpm_repository_partial_auto.yml
@@ -2238,8 +2153,6 @@ trigger:homebrew_auto:
     optional: true
   - job: oc.semgrep
     optional: true
-  - job: oc.misc_checks
-    optional: true
   - job: check_jsonnet
     optional: true
   - job: check_rust_fmt
@@ -2247,8 +2160,6 @@ trigger:homebrew_auto:
   - job: documentation:rst-check
     optional: true
   - job: nix
-    optional: true
-  - job: commit_titles
     optional: true
   trigger:
     include: .gitlab/ci/pipelines/homebrew_auto.yml
@@ -2278,8 +2189,6 @@ kaitai_checks:
     optional: true
   - job: oc.semgrep
     optional: true
-  - job: oc.misc_checks
-    optional: true
   - job: check_jsonnet
     optional: true
   - job: check_rust_fmt
@@ -2287,8 +2196,6 @@ kaitai_checks:
   - job: documentation:rst-check
     optional: true
   - job: nix
-    optional: true
-  - job: commit_titles
     optional: true
   dependencies:
   - oc.docker:ci:amd64
@@ -2373,8 +2280,6 @@ oc.check_lift_limits_patch:
     optional: true
   - job: oc.semgrep
     optional: true
-  - job: oc.misc_checks
-    optional: true
   - job: check_jsonnet
     optional: true
   - job: check_rust_fmt
@@ -2382,8 +2287,6 @@ oc.check_lift_limits_patch:
   - job: documentation:rst-check
     optional: true
   - job: nix
-    optional: true
-  - job: commit_titles
     optional: true
   dependencies:
   - oc.docker:ci:amd64
@@ -2437,8 +2340,6 @@ oc.python_check:
     optional: true
   - job: oc.semgrep
     optional: true
-  - job: oc.misc_checks
-    optional: true
   - job: check_jsonnet
     optional: true
   - job: check_rust_fmt
@@ -2446,8 +2347,6 @@ oc.python_check:
   - job: documentation:rst-check
     optional: true
   - job: nix
-    optional: true
-  - job: commit_titles
     optional: true
   dependencies:
   - oc.docker:ci:amd64
@@ -2563,8 +2462,6 @@ oc.script:test-gen-genesis:
     optional: true
   - job: oc.semgrep
     optional: true
-  - job: oc.misc_checks
-    optional: true
   - job: check_jsonnet
     optional: true
   - job: check_rust_fmt
@@ -2572,8 +2469,6 @@ oc.script:test-gen-genesis:
   - job: documentation:rst-check
     optional: true
   - job: nix
-    optional: true
-  - job: commit_titles
     optional: true
   dependencies:
   - oc.docker:ci:amd64
@@ -2709,8 +2604,6 @@ oc.script:b58_prefix:
     optional: true
   - job: oc.semgrep
     optional: true
-  - job: oc.misc_checks
-    optional: true
   - job: check_jsonnet
     optional: true
   - job: check_rust_fmt
@@ -2718,8 +2611,6 @@ oc.script:b58_prefix:
   - job: documentation:rst-check
     optional: true
   - job: nix
-    optional: true
-  - job: commit_titles
     optional: true
   dependencies:
   - oc.docker:ci:amd64
@@ -2776,8 +2667,6 @@ oc:scripts:release_script_values:
     optional: true
   - job: oc.semgrep
     optional: true
-  - job: oc.misc_checks
-    optional: true
   - job: check_jsonnet
     optional: true
   - job: check_rust_fmt
@@ -2785,8 +2674,6 @@ oc:scripts:release_script_values:
   - job: documentation:rst-check
     optional: true
   - job: nix
-    optional: true
-  - job: commit_titles
     optional: true
   dependencies:
   - oc.docker:ci:amd64
@@ -2817,8 +2704,6 @@ mir_unit:
     optional: true
   - job: oc.semgrep
     optional: true
-  - job: oc.misc_checks
-    optional: true
   - job: check_jsonnet
     optional: true
   - job: check_rust_fmt
@@ -2826,8 +2711,6 @@ mir_unit:
   - job: documentation:rst-check
     optional: true
   - job: nix
-    optional: true
-  - job: commit_titles
     optional: true
   dependencies:
   - oc.docker:ci:amd64
@@ -2866,8 +2749,6 @@ mir_tzt:
     optional: true
   - job: oc.semgrep
     optional: true
-  - job: oc.misc_checks
-    optional: true
   - job: check_jsonnet
     optional: true
   - job: check_rust_fmt
@@ -2875,8 +2756,6 @@ mir_tzt:
   - job: documentation:rst-check
     optional: true
   - job: nix
-    optional: true
-  - job: commit_titles
     optional: true
   dependencies:
   - oc.docker:ci:amd64
@@ -2914,8 +2793,6 @@ test_sdk_rust:
     optional: true
   - job: oc.semgrep
     optional: true
-  - job: oc.misc_checks
-    optional: true
   - job: check_jsonnet
     optional: true
   - job: check_rust_fmt
@@ -2923,8 +2800,6 @@ test_sdk_rust:
   - job: documentation:rst-check
     optional: true
   - job: nix
-    optional: true
-  - job: commit_titles
     optional: true
   dependencies:
   - oc.docker:rust-toolchain:amd64
@@ -3892,8 +3767,6 @@ oc.install_opam_noble:
     optional: true
   - job: oc.semgrep
     optional: true
-  - job: oc.misc_checks
-    optional: true
   - job: check_jsonnet
     optional: true
   - job: check_rust_fmt
@@ -3901,8 +3774,6 @@ oc.install_opam_noble:
   - job: documentation:rst-check
     optional: true
   - job: nix
-    optional: true
-  - job: commit_titles
     optional: true
   dependencies: []
   allow_failure: true
@@ -3933,8 +3804,6 @@ oc.compile_sources_doc_bookworm:
     optional: true
   - job: oc.semgrep
     optional: true
-  - job: oc.misc_checks
-    optional: true
   - job: check_jsonnet
     optional: true
   - job: check_rust_fmt
@@ -3942,8 +3811,6 @@ oc.compile_sources_doc_bookworm:
   - job: documentation:rst-check
     optional: true
   - job: nix
-    optional: true
-  - job: commit_titles
     optional: true
   dependencies: []
   timeout: 60 minutes
@@ -4642,8 +4509,6 @@ oc.install_python_bookworm:
     optional: true
   - job: oc.semgrep
     optional: true
-  - job: oc.misc_checks
-    optional: true
   - job: check_jsonnet
     optional: true
   - job: check_rust_fmt
@@ -4651,8 +4516,6 @@ oc.install_python_bookworm:
   - job: documentation:rst-check
     optional: true
   - job: nix
-    optional: true
-  - job: commit_titles
     optional: true
   dependencies: []
   timeout: 60 minutes
@@ -4697,8 +4560,6 @@ documentation:odoc:
     optional: true
   - job: oc.semgrep
     optional: true
-  - job: oc.misc_checks
-    optional: true
   - job: check_jsonnet
     optional: true
   - job: check_rust_fmt
@@ -4706,8 +4567,6 @@ documentation:odoc:
   - job: documentation:rst-check
     optional: true
   - job: nix
-    optional: true
-  - job: commit_titles
     optional: true
   dependencies:
   - oc.docker:ci:amd64
@@ -4776,8 +4635,6 @@ documentation:manuals:
     optional: true
   - job: oc.semgrep
     optional: true
-  - job: oc.misc_checks
-    optional: true
   - job: check_jsonnet
     optional: true
   - job: check_rust_fmt
@@ -4785,8 +4642,6 @@ documentation:manuals:
   - job: documentation:rst-check
     optional: true
   - job: nix
-    optional: true
-  - job: commit_titles
     optional: true
   dependencies:
   - oc.docker:ci:amd64
@@ -4857,8 +4712,6 @@ documentation:docgen:
     optional: true
   - job: oc.semgrep
     optional: true
-  - job: oc.misc_checks
-    optional: true
   - job: check_jsonnet
     optional: true
   - job: check_rust_fmt
@@ -4866,8 +4719,6 @@ documentation:docgen:
   - job: documentation:rst-check
     optional: true
   - job: nix
-    optional: true
-  - job: commit_titles
     optional: true
   dependencies:
   - oc.docker:ci:amd64
