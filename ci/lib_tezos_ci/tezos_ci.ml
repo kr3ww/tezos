@@ -791,15 +791,15 @@ type tag =
   | Dynamic
 
 let string_of_tag = function
-  | Gcp -> "gcp"
-  | Gcp_arm64 -> "gcp_arm64"
+  | Gcp -> "gcp_dev"
+  | Gcp_arm64 -> "gcp_dev_arm64"
   | Gcp_dev -> "gcp_dev"
   | Gcp_dev_arm64 -> "gcp_dev_arm64"
-  | Gcp_tezt -> "gcp_tezt"
+  | Gcp_tezt -> "gcp_tezt_dev"
   | Gcp_tezt_dev -> "gcp_tezt_dev"
-  | Gcp_tezt_memory_3k -> "gcp_tezt_memory_3k"
+  | Gcp_tezt_memory_3k -> "gcp_tezt_memory_3k_dev"
   | Gcp_tezt_memory_3k_dev -> "gcp_tezt_memory_3k_dev"
-  | Gcp_tezt_memory_4k -> "gcp_tezt_memory_4k"
+  | Gcp_tezt_memory_4k -> "gcp_tezt_memory_4k_dev"
   | Gcp_tezt_memory_4k_dev -> "gcp_tezt_memory_4k_dev"
   | Aws_specific -> "aws_specific"
   | Dynamic -> Gitlab_ci.Var.encode dynamic_tag_var

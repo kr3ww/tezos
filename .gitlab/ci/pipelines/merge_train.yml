@@ -16,7 +16,7 @@ oc.docker:ci:amd64:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
   stage: images
   tags:
-  - gcp
+  - gcp_dev
   dependencies: []
   timeout: 60 minutes
   before_script: []
@@ -36,7 +36,7 @@ oc.docker:client-libs-dependencies:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
   stage: images
   tags:
-  - gcp
+  - gcp_dev
   dependencies: []
   timeout: 60 minutes
   before_script: []
@@ -55,7 +55,7 @@ oc.docker:jsonnet:amd64:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
   stage: images
   tags:
-  - gcp
+  - gcp_dev
   dependencies: []
   timeout: 60 minutes
   before_script:
@@ -75,7 +75,7 @@ oc.docker:rust-toolchain:amd64:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
   stage: images
   tags:
-  - gcp
+  - gcp_dev
   dependencies: []
   timeout: 60 minutes
   before_script: []
@@ -94,7 +94,7 @@ oc.docker:ci:arm64:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
   stage: images
   tags:
-  - gcp_arm64
+  - gcp_dev_arm64
   dependencies: []
   timeout: 60 minutes
   before_script: []
@@ -118,7 +118,7 @@ trigger:
   image: datadog/ci:v2.44.0
   stage: start
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - if: $GITLAB_USER_LOGIN != "nomadic-margebot" && $CI_MERGE_REQUEST_ASSIGNEES !~
       /nomadic-margebot/ && $CI_MERGE_REQUEST_EVENT_TYPE != "merge_train"
@@ -137,7 +137,7 @@ sanity_ci:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: sanity
   tags:
-  - gcp
+  - gcp_dev
   needs:
   - oc.docker:ci:amd64
   - trigger
@@ -155,7 +155,7 @@ docker:hadolint:
   image: hadolint/hadolint:2.12.0-alpine
   stage: sanity
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - changes:
     - Dockerfile
@@ -173,7 +173,7 @@ oc.ocaml_fmt:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: sanity
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - changes:
     - '**/*.ml'
@@ -212,7 +212,7 @@ oc.semgrep:
   image: returntocorp/semgrep-agent:sha-c6cd7cf
   stage: sanity
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - changes:
     - .gitlab-ci.yml
@@ -235,7 +235,7 @@ oc.misc_checks:
   image: ${ci_image_name}/test:${ci_image_tag}
   stage: sanity
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - changes:
     - .gitlab-ci.yml
@@ -272,7 +272,7 @@ check_jsonnet:
   image: ${jsonnet_image_name}:${jsonnet_image_tag}
   stage: sanity
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - changes:
     - '**/*.jsonnet'
@@ -295,7 +295,7 @@ check_rust_fmt:
   image: ${rust_toolchain_image_name}:${rust_toolchain_image_tag}
   stage: sanity
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - changes:
     - '**/*.rs'
@@ -315,7 +315,7 @@ documentation:rst-check:
   image: ${ci_image_name}/test:${ci_image_tag}
   stage: sanity
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - changes:
     - .gitlab-ci.yml
@@ -334,7 +334,7 @@ nix:
   image: nixos/nix:2.22.1
   stage: sanity
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - changes:
     - '**/*.nix'
@@ -364,7 +364,7 @@ commit_titles:
   image: ${ci_image_name}/prebuild:${ci_image_tag}
   stage: sanity
   tags:
-  - gcp
+  - gcp_dev
   needs:
   - oc.docker:ci:amd64
   - trigger
@@ -379,7 +379,7 @@ oc.build_arm64-released:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: build
   tags:
-  - gcp_arm64
+  - gcp_dev_arm64
   rules:
   - if: $CI_MERGE_REQUEST_LABELS =~ /(?:^|,)ci--arm64(?:$|,)/
     when: on_success
@@ -434,7 +434,7 @@ oc.build_arm64-exp-dev-extra:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: build
   tags:
-  - gcp_arm64
+  - gcp_dev_arm64
   rules:
   - if: $CI_MERGE_REQUEST_LABELS =~ /(?:^|,)ci--arm64(?:$|,)/
     when: on_success
@@ -491,7 +491,7 @@ oc.build:static-x86_64-linux-binaries:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: build
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - changes:
     - .gitlab-ci.yml
@@ -581,7 +581,7 @@ oc.build_x86_64-released:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: build
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - changes:
     - .gitlab-ci.yml
@@ -682,7 +682,7 @@ oc.build_x86_64-exp-dev-extra:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: build
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - changes:
     - .gitlab-ci.yml
@@ -794,7 +794,7 @@ wasm-runtime-check:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: build
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - changes:
     - .gitlab-ci.yml
@@ -854,7 +854,7 @@ ocaml-check:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: build
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - changes:
     - '**/*.ml'
@@ -927,7 +927,7 @@ oc.build_kernels:
   image: ${rust_toolchain_image_name}:${rust_toolchain_image_tag}
   stage: build
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - changes:
     - .gitlab-ci.yml
@@ -1007,7 +1007,7 @@ oc.build_dsn_node:
   image: ${rust_toolchain_image_name}:${rust_toolchain_image_tag}
   stage: build
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - changes:
     - .gitlab-ci.yml
@@ -1074,7 +1074,7 @@ oc.tezt:fetch-records:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: build
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - changes:
     - .gitlab-ci.yml
@@ -1127,7 +1127,7 @@ build_octez_source:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: build
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: manual
     allow_failure: true
@@ -1168,7 +1168,7 @@ build_grafazos_dashboards:
   image: ${jsonnet_image_name}:${jsonnet_image_tag}
   stage: build
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - changes:
     - grafazos/**/*
@@ -1194,7 +1194,7 @@ build-layer1-profiling:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: build
   tags:
-  - gcp
+  - gcp_dev
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -1233,7 +1233,7 @@ select_tezts:
   image: ${ci_image_name}/prebuild:${ci_image_tag}
   stage: build
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - changes:
     - .gitlab-ci.yml
@@ -1281,7 +1281,7 @@ opam:prepare:
   image: ${ci_image_name}/prebuild:${ci_image_tag}
   stage: packaging
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - if: $CI_MERGE_REQUEST_LABELS =~ /(?:^|,)ci--opam(?:$|,)/
     when: delayed
@@ -1341,7 +1341,7 @@ opam:all_6:
   image: ${ci_image_name}/prebuild:${ci_image_tag}
   stage: packaging
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - if: $CI_MERGE_REQUEST_LABELS =~ /(?:^|,)ci--opam(?:$|,)/
     when: delayed
@@ -1424,7 +1424,7 @@ opam:exec_6:
   image: ${ci_image_name}/prebuild:${ci_image_tag}
   stage: packaging
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - if: $CI_MERGE_REQUEST_LABELS =~ /(?:^|,)ci--opam(?:$|,)/
     when: delayed
@@ -1494,7 +1494,7 @@ opam:all_2:
   image: ${ci_image_name}/prebuild:${ci_image_tag}
   stage: packaging
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - if: $CI_MERGE_REQUEST_LABELS =~ /(?:^|,)ci--opam(?:$|,)/
     when: delayed
@@ -1579,7 +1579,7 @@ opam:all_1:
   image: ${ci_image_name}/prebuild:${ci_image_tag}
   stage: packaging
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - if: $CI_MERGE_REQUEST_LABELS =~ /(?:^|,)ci--opam(?:$|,)/
     when: delayed
@@ -1654,7 +1654,7 @@ opam:all_3:
   image: ${ci_image_name}/prebuild:${ci_image_tag}
   stage: packaging
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - if: $CI_MERGE_REQUEST_LABELS =~ /(?:^|,)ci--opam(?:$|,)/
     when: delayed
@@ -1739,7 +1739,7 @@ opam:exec_4:
   image: ${ci_image_name}/prebuild:${ci_image_tag}
   stage: packaging
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - if: $CI_MERGE_REQUEST_LABELS =~ /(?:^|,)ci--opam(?:$|,)/
     when: delayed
@@ -1808,7 +1808,7 @@ opam:all_4:
   image: ${ci_image_name}/prebuild:${ci_image_tag}
   stage: packaging
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - if: $CI_MERGE_REQUEST_LABELS =~ /(?:^|,)ci--opam(?:$|,)/
     when: delayed
@@ -1892,7 +1892,7 @@ opam:exec_1:
   image: ${ci_image_name}/prebuild:${ci_image_tag}
   stage: packaging
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - if: $CI_MERGE_REQUEST_LABELS =~ /(?:^|,)ci--opam(?:$|,)/
     when: delayed
@@ -1970,7 +1970,7 @@ opam:all_5:
   image: ${ci_image_name}/prebuild:${ci_image_tag}
   stage: packaging
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - if: $CI_MERGE_REQUEST_LABELS =~ /(?:^|,)ci--opam(?:$|,)/
     when: delayed
@@ -2055,7 +2055,7 @@ opam:all_7:
   image: ${ci_image_name}/prebuild:${ci_image_tag}
   stage: packaging
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - if: $CI_MERGE_REQUEST_LABELS =~ /(?:^|,)ci--opam(?:$|,)/
     when: delayed
@@ -2256,7 +2256,7 @@ kaitai_checks:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - changes:
     - .gitlab-ci.yml
@@ -2325,7 +2325,7 @@ kaitai_e2e_checks:
   image: ${client_libs_dependencies_image_name}:${client_libs_dependencies_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - changes:
     - .gitlab-ci.yml
@@ -2353,7 +2353,7 @@ oc.check_lift_limits_patch:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - changes:
     - .gitlab-ci.yml
@@ -2416,7 +2416,7 @@ oc.python_check:
   image: ${ci_image_name}/test:${ci_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - changes:
     - '**/*.py'
@@ -2462,7 +2462,7 @@ oc.integration:compiler-rejections:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - changes:
     - .gitlab-ci.yml
@@ -2523,7 +2523,7 @@ oc.script:test-gen-genesis:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - changes:
     - .gitlab-ci.yml
@@ -2587,7 +2587,7 @@ oc.script:snapshot_alpha_and_link:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - changes:
     - .gitlab-ci.yml
@@ -2643,7 +2643,7 @@ oc.script:test_octez_release_versions:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - changes:
     - .gitlab-ci.yml
@@ -2689,7 +2689,7 @@ oc.script:b58_prefix:
   image: ${ci_image_name}/test:${ci_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - changes:
     - .gitlab-ci.yml
@@ -2735,7 +2735,7 @@ oc.test-liquidity-baking-scripts:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - changes:
     - .gitlab-ci.yml
@@ -2763,7 +2763,7 @@ oc:scripts:release_script_values:
   image: ${ci_image_name}/prebuild:${ci_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   needs:
   - job: oc.docker:ci:amd64
   - job: trigger
@@ -2797,7 +2797,7 @@ mir_unit:
   image: ${ci_image_name}/test:${ci_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - changes:
     - .gitlab-ci.yml
@@ -2845,7 +2845,7 @@ mir_tzt:
   image: ${ci_image_name}/test:${ci_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - changes:
     - .gitlab-ci.yml
@@ -2894,7 +2894,7 @@ test_sdk_rust:
   image: ${rust_toolchain_image_name}:${rust_toolchain_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - changes:
     - .gitlab-ci.yml
@@ -2953,7 +2953,7 @@ test_kernels:
   image: ${rust_toolchain_image_name}:${rust_toolchain_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - changes:
     - .gitlab-ci.yml
@@ -2995,7 +2995,7 @@ test_etherlink_kernel:
   image: ${rust_toolchain_image_name}:${rust_toolchain_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - changes:
     - .gitlab-ci.yml
@@ -3038,7 +3038,7 @@ test_etherlink_firehose:
   image: ${rust_toolchain_image_name}:${rust_toolchain_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - changes:
     - .gitlab-ci.yml
@@ -3079,7 +3079,7 @@ audit_riscv_deps:
   image: ${rust_toolchain_image_name}:${rust_toolchain_image_tag}
   stage: sanity
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - changes:
     - .gitlab-ci.yml
@@ -3117,7 +3117,7 @@ check_riscv_kernels:
   image: ${rust_toolchain_image_name}:${rust_toolchain_image_tag}
   stage: build
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - changes:
     - .gitlab-ci.yml
@@ -3158,7 +3158,7 @@ test_riscv_kernels:
   image: ${rust_toolchain_image_name}:${rust_toolchain_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - changes:
     - .gitlab-ci.yml
@@ -3199,7 +3199,7 @@ test_long_riscv_kernels:
   image: ${rust_toolchain_image_name}:${rust_toolchain_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - changes:
     - .gitlab-ci.yml
@@ -3240,7 +3240,7 @@ test_evm_compatibility:
   image: ${rust_toolchain_image_name}:${rust_toolchain_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - changes:
     - .gitlab-ci.yml
@@ -3285,7 +3285,7 @@ oc.unit:non-proto-x86_64:
   image: ${ci_image_name}/test:${ci_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - changes:
     - .gitlab-ci.yml
@@ -3370,7 +3370,7 @@ oc.unit:etherlink-x86_64:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - changes:
     - .gitlab-ci.yml
@@ -3435,7 +3435,7 @@ oc.unit:other-x86_64:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - changes:
     - .gitlab-ci.yml
@@ -3520,7 +3520,7 @@ oc.unit:proto-x86_64:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - changes:
     - .gitlab-ci.yml
@@ -3605,7 +3605,7 @@ oc.unit:non-proto-arm64:
   image: ${ci_image_name}/test:${ci_image_tag}
   stage: test
   tags:
-  - gcp_arm64
+  - gcp_dev_arm64
   rules:
   - changes:
     - .gitlab-ci.yml
@@ -3679,7 +3679,7 @@ oc.unit:webassembly-x86_64:
   image: ${ci_image_name}/test:${ci_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - changes:
     - .gitlab-ci.yml
@@ -3724,7 +3724,7 @@ oc.unit:protocol_compiles:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - changes:
     - .gitlab-ci.yml
@@ -3785,7 +3785,7 @@ de.unit:x86_64:
   image: ${ci_image_name}/test:${ci_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - changes:
     - .gitlab-ci.yml
@@ -3808,7 +3808,7 @@ de.unit:arm64:
   image: ${ci_image_name}/test:${ci_image_tag}
   stage: test
   tags:
-  - gcp_arm64
+  - gcp_dev_arm64
   rules:
   - changes:
     - .gitlab-ci.yml
@@ -3831,7 +3831,7 @@ resto.unit:x86_64:
   image: ${ci_image_name}/test:${ci_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - changes:
     - .gitlab-ci.yml
@@ -3854,7 +3854,7 @@ resto.unit:arm64:
   image: ${ci_image_name}/test:${ci_image_tag}
   stage: test
   tags:
-  - gcp_arm64
+  - gcp_dev_arm64
   rules:
   - changes:
     - .gitlab-ci.yml
@@ -3877,7 +3877,7 @@ oc.install_opam_noble:
   image: ocaml/opam:ubuntu-24.04
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: manual
     allow_failure: true
@@ -3915,7 +3915,7 @@ oc.compile_sources_doc_bookworm:
   image: ocaml/opam:debian-12
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - changes:
     - docs/introduction/compile-sources.sh
@@ -3957,7 +3957,7 @@ tezt:
   image: ${ci_image_name}/e2etest:${ci_image_tag}
   stage: test
   tags:
-  - gcp_tezt
+  - gcp_tezt_dev
   rules:
   - changes:
     - .gitlab-ci.yml
@@ -4044,7 +4044,7 @@ tezt-memory-3k:
   image: ${ci_image_name}/e2etest:${ci_image_tag}
   stage: test
   tags:
-  - gcp_tezt_memory_3k
+  - gcp_tezt_memory_3k_dev
   rules:
   - changes:
     - .gitlab-ci.yml
@@ -4131,7 +4131,7 @@ tezt-memory-4k:
   image: ${ci_image_name}/e2etest:${ci_image_tag}
   stage: test
   tags:
-  - gcp_tezt_memory_4k
+  - gcp_tezt_memory_4k_dev
   rules:
   - changes:
     - .gitlab-ci.yml
@@ -4218,7 +4218,7 @@ tezt-time-sensitive:
   image: ${ci_image_name}/e2etest:${ci_image_tag}
   stage: test
   tags:
-  - gcp_tezt
+  - gcp_tezt_dev
   rules:
   - changes:
     - .gitlab-ci.yml
@@ -4304,7 +4304,7 @@ tezt-slow:
   image: ${ci_image_name}/e2etest:${ci_image_tag}
   stage: test
   tags:
-  - gcp_tezt
+  - gcp_tezt_dev
   rules:
   - changes:
     - .gitlab-ci.yml
@@ -4388,7 +4388,7 @@ tezt-flaky:
   image: ${ci_image_name}/e2etest:${ci_image_tag}
   stage: test
   tags:
-  - gcp_tezt
+  - gcp_tezt_dev
   rules:
   - changes:
     - .gitlab-ci.yml
@@ -4476,7 +4476,7 @@ tezt:static-binaries:
   image: ${ci_image_name}/e2etest:${ci_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - changes:
     - .gitlab-ci.yml
@@ -4552,7 +4552,7 @@ oc.unified_coverage:
   image: ${ci_image_name}/e2etest:${ci_image_tag}
   stage: test_coverage
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - if: $GITLAB_USER_LOGIN == "nomadic-margebot" || $CI_MERGE_REQUEST_ASSIGNEES =~
       /nomadic-margebot/ || $CI_MERGE_REQUEST_EVENT_TYPE == "merge_train"
@@ -4620,7 +4620,7 @@ oc.install_python_bookworm:
   image: debian:bookworm
   stage: doc
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - if: $CI_MERGE_REQUEST_LABELS =~ /(?:^|,)ci--docs(?:$|,)/
     when: on_success
@@ -4663,7 +4663,7 @@ documentation:odoc:
   image: ${ci_image_name}/test:${ci_image_tag}
   stage: doc
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - if: $CI_MERGE_REQUEST_LABELS =~ /(?:^|,)ci--docs(?:$|,)/
     when: on_success
@@ -4742,7 +4742,7 @@ documentation:manuals:
   image: ${ci_image_name}/test:${ci_image_tag}
   stage: doc
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - if: $CI_MERGE_REQUEST_LABELS =~ /(?:^|,)ci--docs(?:$|,)/
     when: on_success
@@ -4823,7 +4823,7 @@ documentation:docgen:
   image: ${ci_image_name}/test:${ci_image_tag}
   stage: doc
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - if: $CI_MERGE_REQUEST_LABELS =~ /(?:^|,)ci--docs(?:$|,)/
     when: on_success
@@ -4904,7 +4904,7 @@ documentation:build_all:
   image: ${ci_image_name}/test:${ci_image_tag}
   stage: doc
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - if: $CI_MERGE_REQUEST_LABELS =~ /(?:^|,)ci--docs(?:$|,)/
     when: on_success
@@ -4952,7 +4952,7 @@ documentation:linkcheck:
   image: ${ci_image_name}/test:${ci_image_tag}
   stage: doc
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - if: $CI_MERGE_REQUEST_LABELS =~ /(?:^|,)ci--docs(?:$|,)/
     when: on_success
@@ -4999,7 +4999,7 @@ oc.docker:amd64:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
   stage: manual
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: manual
     allow_failure: true
@@ -5027,7 +5027,7 @@ oc.docker:arm64:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
   stage: manual
   tags:
-  - gcp_arm64
+  - gcp_dev_arm64
   rules:
   - when: manual
     allow_failure: true
@@ -5053,7 +5053,7 @@ oc.build:rpm:amd64:
   image: $DISTRIBUTION
   stage: manual
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: manual
     allow_failure: true
@@ -5106,7 +5106,7 @@ oc.script.docker_verify_image_arm64:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
   stage: manual
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: manual
     allow_failure: true
@@ -5128,7 +5128,7 @@ oc.script.docker_verify_image_amd64:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
   stage: manual
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: manual
     allow_failure: true

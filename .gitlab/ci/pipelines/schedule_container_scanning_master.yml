@@ -12,7 +12,7 @@ datadog_pipeline_trace:
   image: datadog/ci:v2.44.0
   stage: start
   tags:
-  - gcp
+  - gcp_dev
   dependencies: []
   allow_failure: true
   timeout: 60 minutes
@@ -24,7 +24,7 @@ datadog_pipeline_trace:
 container_scanning:
   stage: scan
   tags:
-  - gcp
+  - gcp_dev
   dependencies: []
   timeout: 60 minutes
   script:

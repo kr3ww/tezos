@@ -17,7 +17,7 @@ datadog_pipeline_trace:
   image: datadog/ci:v2.44.0
   stage: start
   tags:
-  - gcp
+  - gcp_dev
   dependencies: []
   allow_failure: true
   timeout: 60 minutes
@@ -30,7 +30,7 @@ oc.install-homebrew:
   image: debian:bookworm
   stage: build
   tags:
-  - gcp
+  - gcp_dev
   needs:
   - oc.build-homebrew
   dependencies: []
@@ -50,7 +50,7 @@ oc.build-homebrew:
   image: debian:bookworm
   stage: build
   tags:
-  - gcp
+  - gcp_dev
   dependencies: []
   timeout: 60 minutes
   script:

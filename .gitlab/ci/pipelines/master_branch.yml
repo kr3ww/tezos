@@ -14,7 +14,7 @@ oc.docker:ci:amd64:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
   stage: images
   tags:
-  - gcp
+  - gcp_dev
   dependencies: []
   timeout: 60 minutes
   before_script: []
@@ -34,7 +34,7 @@ oc.docker:rust-toolchain:amd64:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
   stage: images
   tags:
-  - gcp
+  - gcp_dev
   dependencies: []
   timeout: 60 minutes
   before_script: []
@@ -53,7 +53,7 @@ oc.docker:ci:arm64:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
   stage: images
   tags:
-  - gcp_arm64
+  - gcp_dev_arm64
   dependencies: []
   timeout: 60 minutes
   before_script: []
@@ -77,7 +77,7 @@ oc.build:static-x86_64-linux-binaries:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: build
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: always
   dependencies:
@@ -119,7 +119,7 @@ oc.build:static-arm64-linux-binaries:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: build
   tags:
-  - gcp_arm64
+  - gcp_dev_arm64
   rules:
   - when: always
   dependencies:
@@ -161,7 +161,7 @@ oc.build_arm64-released:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: build
   tags:
-  - gcp_arm64
+  - gcp_dev_arm64
   rules:
   - when: manual
     allow_failure: true
@@ -214,7 +214,7 @@ oc.build_arm64-exp-dev-extra:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: build
   tags:
-  - gcp_arm64
+  - gcp_dev_arm64
   rules:
   - when: manual
     allow_failure: true
@@ -269,7 +269,7 @@ oc.docker:amd64:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
   stage: build
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: always
   dependencies:
@@ -293,7 +293,7 @@ oc.docker:arm64:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
   stage: build
   tags:
-  - gcp_arm64
+  - gcp_dev_arm64
   rules:
   - when: always
   dependencies:
@@ -316,7 +316,7 @@ datadog_pipeline_trace:
   image: datadog/ci:v2.44.0
   stage: start
   tags:
-  - gcp
+  - gcp_dev
   dependencies: []
   allow_failure: true
   timeout: 60 minutes
@@ -329,7 +329,7 @@ oc.unified_coverage:
   image: ${ci_image_name}/test:${ci_image_tag}
   stage: test_coverage
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: always
   dependencies:
@@ -366,7 +366,7 @@ documentation:odoc:
   image: ${ci_image_name}/test:${ci_image_tag}
   stage: doc
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - changes:
     - .gitlab-ci.yml
@@ -422,7 +422,7 @@ documentation:manuals:
   image: ${ci_image_name}/test:${ci_image_tag}
   stage: doc
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - changes:
     - .gitlab-ci.yml
@@ -480,7 +480,7 @@ documentation:docgen:
   image: ${ci_image_name}/test:${ci_image_tag}
   stage: doc
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - changes:
     - .gitlab-ci.yml
@@ -538,7 +538,7 @@ documentation:build_all:
   image: ${ci_image_name}/test:${ci_image_tag}
   stage: doc
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - changes:
     - .gitlab-ci.yml
@@ -584,7 +584,7 @@ publish:documentation:
   image: ${ci_image_name}/test:${ci_image_tag}
   stage: doc
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - changes:
     - .gitlab-ci.yml
@@ -641,7 +641,7 @@ docker:merge_manifests:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
   stage: prepare_release
   tags:
-  - gcp
+  - gcp_dev
   needs:
   - oc.docker:amd64
   - oc.docker:arm64
@@ -661,7 +661,7 @@ publish_kernel_sdk:
   image: ${rust_toolchain_image_name}:${rust_toolchain_image_tag}
   stage: manual
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: manual
     allow_failure: true

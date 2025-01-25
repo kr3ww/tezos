@@ -12,7 +12,7 @@ oc.docker:ci:amd64:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
   stage: images
   tags:
-  - gcp
+  - gcp_dev
   dependencies: []
   timeout: 60 minutes
   before_script: []
@@ -32,7 +32,7 @@ oc.docker:ci:arm64:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
   stage: images
   tags:
-  - gcp_arm64
+  - gcp_dev_arm64
   dependencies: []
   timeout: 60 minutes
   before_script: []
@@ -56,7 +56,7 @@ datadog_pipeline_trace:
   image: datadog/ci:v2.44.0
   stage: start
   tags:
-  - gcp
+  - gcp_dev
   dependencies: []
   allow_failure: true
   timeout: 60 minutes
@@ -69,7 +69,7 @@ oc.build:static-arm64-linux-binaries:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: build
   tags:
-  - gcp_arm64
+  - gcp_dev_arm64
   dependencies:
   - oc.docker:ci:arm64
   timeout: 60 minutes
@@ -111,7 +111,7 @@ oc.build:static-x86_64-linux-binaries:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: build
   tags:
-  - gcp
+  - gcp_dev
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -153,7 +153,7 @@ oc.docker:amd64:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
   stage: build
   tags:
-  - gcp
+  - gcp_dev
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -174,7 +174,7 @@ oc.docker:arm64:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
   stage: build
   tags:
-  - gcp_arm64
+  - gcp_dev_arm64
   dependencies:
   - oc.docker:ci:arm64
   timeout: 60 minutes
@@ -195,7 +195,7 @@ docker:merge_manifests:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
   stage: prepare_release
   tags:
-  - gcp
+  - gcp_dev
   needs:
   - oc.docker:amd64
   - oc.docker:arm64
@@ -215,7 +215,7 @@ gitlab:octez-evm-node-release:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-release:v1.6.0
   stage: publish_release_gitlab
   tags:
-  - gcp
+  - gcp_dev
   needs:
   - oc.build:static-x86_64-linux-binaries
   - oc.build:static-arm64-linux-binaries

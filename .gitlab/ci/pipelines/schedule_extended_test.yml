@@ -14,7 +14,7 @@ oc.docker:ci:amd64:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
   stage: images
   tags:
-  - gcp
+  - gcp_dev
   dependencies: []
   timeout: 60 minutes
   before_script: []
@@ -34,7 +34,7 @@ oc.docker:client-libs-dependencies:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
   stage: images
   tags:
-  - gcp
+  - gcp_dev
   dependencies: []
   timeout: 60 minutes
   before_script: []
@@ -53,7 +53,7 @@ oc.docker:jsonnet:amd64:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
   stage: images
   tags:
-  - gcp
+  - gcp_dev
   dependencies: []
   timeout: 60 minutes
   before_script:
@@ -73,7 +73,7 @@ oc.docker:rust-toolchain:amd64:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
   stage: images
   tags:
-  - gcp
+  - gcp_dev
   dependencies: []
   timeout: 60 minutes
   before_script: []
@@ -92,7 +92,7 @@ oc.docker:ci:arm64:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
   stage: images
   tags:
-  - gcp_arm64
+  - gcp_dev_arm64
   dependencies: []
   timeout: 60 minutes
   before_script: []
@@ -116,7 +116,7 @@ datadog_pipeline_trace:
   image: datadog/ci:v2.44.0
   stage: start
   tags:
-  - gcp
+  - gcp_dev
   dependencies: []
   allow_failure: true
   timeout: 60 minutes
@@ -130,7 +130,7 @@ sanity_ci:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: sanity
   tags:
-  - gcp
+  - gcp_dev
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -146,7 +146,7 @@ docker:hadolint:
   image: hadolint/hadolint:2.12.0-alpine
   stage: sanity
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: always
   dependencies: []
@@ -160,7 +160,7 @@ oc.ocaml_fmt:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: sanity
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: always
   dependencies:
@@ -191,7 +191,7 @@ oc.semgrep:
   image: returntocorp/semgrep-agent:sha-c6cd7cf
   stage: sanity
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: always
   dependencies: []
@@ -206,7 +206,7 @@ oc.misc_checks:
   image: ${ci_image_name}/test:${ci_image_tag}
   stage: sanity
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: always
   dependencies:
@@ -229,7 +229,7 @@ check_jsonnet:
   image: ${jsonnet_image_name}:${jsonnet_image_tag}
   stage: sanity
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: on_success
   dependencies:
@@ -248,7 +248,7 @@ check_rust_fmt:
   image: ${rust_toolchain_image_name}:${rust_toolchain_image_tag}
   stage: sanity
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: on_success
   dependencies:
@@ -262,7 +262,7 @@ documentation:rst-check:
   image: ${ci_image_name}/test:${ci_image_tag}
   stage: sanity
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: always
   dependencies:
@@ -278,7 +278,7 @@ oc.build_arm64-released:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: build
   tags:
-  - gcp_arm64
+  - gcp_dev_arm64
   rules:
   - when: always
   dependencies:
@@ -331,7 +331,7 @@ oc.build_arm64-exp-dev-extra:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: build
   tags:
-  - gcp_arm64
+  - gcp_dev_arm64
   rules:
   - when: always
   dependencies:
@@ -386,7 +386,7 @@ oc.build:static-x86_64-linux-binaries:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: build
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: always
   dependencies:
@@ -429,7 +429,7 @@ oc.build_x86_64-released:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: build
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: always
   dependencies:
@@ -483,7 +483,7 @@ oc.build_x86_64-exp-dev-extra:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: build
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: always
   dependencies:
@@ -548,7 +548,7 @@ wasm-runtime-check:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: build
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: always
   dependencies:
@@ -582,7 +582,7 @@ ocaml-check:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: build
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: always
   dependencies:
@@ -625,7 +625,7 @@ oc.build_kernels:
   image: ${rust_toolchain_image_name}:${rust_toolchain_image_tag}
   stage: build
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: on_success
   dependencies:
@@ -677,7 +677,7 @@ oc.build_dsn_node:
   image: ${rust_toolchain_image_name}:${rust_toolchain_image_tag}
   stage: build
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: on_success
   dependencies:
@@ -716,7 +716,7 @@ oc.tezt:fetch-records:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: build
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: always
   dependencies:
@@ -745,7 +745,7 @@ build_octez_source:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: build
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: always
   dependencies:
@@ -786,7 +786,7 @@ build_grafazos_dashboards:
   image: ${jsonnet_image_name}:${jsonnet_image_tag}
   stage: build
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: always
   dependencies:
@@ -809,7 +809,7 @@ build-layer1-profiling:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: build
   tags:
-  - gcp
+  - gcp_dev
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -849,7 +849,7 @@ oc.build:rpm:amd64:
   image: $DISTRIBUTION
   stage: build
   tags:
-  - gcp
+  - gcp_dev
   needs: []
   dependencies: []
   timeout: 90 minutes
@@ -900,7 +900,7 @@ opam:prepare:
   image: ${ci_image_name}/prebuild:${ci_image_tag}
   stage: packaging
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: delayed
     start_in: 1 minute
@@ -923,7 +923,7 @@ opam:all_6:
   image: ${ci_image_name}/prebuild:${ci_image_tag}
   stage: packaging
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: delayed
     start_in: 6 minutes
@@ -990,7 +990,7 @@ opam:exec_6:
   image: ${ci_image_name}/prebuild:${ci_image_tag}
   stage: packaging
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: delayed
     start_in: 6 minutes
@@ -1046,7 +1046,7 @@ opam:all_2:
   image: ${ci_image_name}/prebuild:${ci_image_tag}
   stage: packaging
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: delayed
     start_in: 2 minutes
@@ -1115,7 +1115,7 @@ opam:all_1:
   image: ${ci_image_name}/prebuild:${ci_image_tag}
   stage: packaging
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: delayed
     start_in: 1 minute
@@ -1174,7 +1174,7 @@ opam:all_3:
   image: ${ci_image_name}/prebuild:${ci_image_tag}
   stage: packaging
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: delayed
     start_in: 3 minutes
@@ -1243,7 +1243,7 @@ opam:exec_4:
   image: ${ci_image_name}/prebuild:${ci_image_tag}
   stage: packaging
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: delayed
     start_in: 4 minutes
@@ -1298,7 +1298,7 @@ opam:all_4:
   image: ${ci_image_name}/prebuild:${ci_image_tag}
   stage: packaging
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: delayed
     start_in: 4 minutes
@@ -1366,7 +1366,7 @@ opam:exec_1:
   image: ${ci_image_name}/prebuild:${ci_image_tag}
   stage: packaging
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: delayed
     start_in: 1 minute
@@ -1430,7 +1430,7 @@ opam:all_5:
   image: ${ci_image_name}/prebuild:${ci_image_tag}
   stage: packaging
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: delayed
     start_in: 5 minutes
@@ -1499,7 +1499,7 @@ opam:all_7:
   image: ${ci_image_name}/prebuild:${ci_image_tag}
   stage: packaging
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: delayed
     start_in: 7 minutes
@@ -1583,7 +1583,7 @@ kaitai_checks:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: always
   dependencies:
@@ -1623,7 +1623,7 @@ kaitai_e2e_checks:
   image: ${client_libs_dependencies_image_name}:${client_libs_dependencies_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: on_success
   needs:
@@ -1645,7 +1645,7 @@ oc.check_lift_limits_patch:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: always
   dependencies:
@@ -1681,7 +1681,7 @@ oc.python_check:
   image: ${ci_image_name}/test:${ci_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: always
   dependencies:
@@ -1699,7 +1699,7 @@ oc.integration:compiler-rejections:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: always
   needs:
@@ -1736,7 +1736,7 @@ oc.script:test-gen-genesis:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: always
   dependencies:
@@ -1753,7 +1753,7 @@ oc.script:snapshot_alpha_and_link:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: always
   dependencies:
@@ -1796,7 +1796,7 @@ oc.script:test_octez_release_versions:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: always
   needs:
@@ -1818,7 +1818,7 @@ oc.script:b58_prefix:
   image: ${ci_image_name}/test:${ci_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: always
   dependencies:
@@ -1837,7 +1837,7 @@ oc.test-liquidity-baking-scripts:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: on_success
   needs:
@@ -1860,7 +1860,7 @@ oc:scripts:release_script_values:
   image: ${ci_image_name}/prebuild:${ci_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -1872,7 +1872,7 @@ mir_unit:
   image: ${ci_image_name}/test:${ci_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: always
   dependencies:
@@ -1893,7 +1893,7 @@ mir_tzt:
   image: ${ci_image_name}/test:${ci_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: always
   dependencies:
@@ -1914,7 +1914,7 @@ test_sdk_rust:
   image: ${rust_toolchain_image_name}:${rust_toolchain_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: on_success
   dependencies:
@@ -1946,7 +1946,7 @@ test_kernels:
   image: ${rust_toolchain_image_name}:${rust_toolchain_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: on_success
   needs:
@@ -1983,7 +1983,7 @@ test_etherlink_kernel:
   image: ${rust_toolchain_image_name}:${rust_toolchain_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: on_success
   needs:
@@ -2020,7 +2020,7 @@ test_etherlink_firehose:
   image: ${rust_toolchain_image_name}:${rust_toolchain_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: on_success
   needs:
@@ -2056,7 +2056,7 @@ audit_riscv_deps:
   image: ${rust_toolchain_image_name}:${rust_toolchain_image_tag}
   stage: sanity
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: on_success
   dependencies:
@@ -2089,7 +2089,7 @@ check_riscv_kernels:
   image: ${rust_toolchain_image_name}:${rust_toolchain_image_tag}
   stage: build
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: on_success
   needs:
@@ -2125,7 +2125,7 @@ test_riscv_kernels:
   image: ${rust_toolchain_image_name}:${rust_toolchain_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: on_success
   needs:
@@ -2161,7 +2161,7 @@ test_long_riscv_kernels:
   image: ${rust_toolchain_image_name}:${rust_toolchain_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: on_success
   needs:
@@ -2197,7 +2197,7 @@ test_evm_compatibility:
   image: ${rust_toolchain_image_name}:${rust_toolchain_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: on_success
   needs:
@@ -2236,7 +2236,7 @@ oc.unit:non-proto-x86_64:
   image: ${ci_image_name}/test:${ci_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: on_success
   needs:
@@ -2297,7 +2297,7 @@ oc.unit:etherlink-x86_64:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: on_success
   needs:
@@ -2358,7 +2358,7 @@ oc.unit:other-x86_64:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: on_success
   needs:
@@ -2419,7 +2419,7 @@ oc.unit:proto-x86_64:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: on_success
   needs:
@@ -2480,7 +2480,7 @@ oc.unit:non-proto-arm64:
   image: ${ci_image_name}/test:${ci_image_tag}
   stage: test
   tags:
-  - gcp_arm64
+  - gcp_dev_arm64
   rules:
   - when: on_success
   needs:
@@ -2530,7 +2530,7 @@ oc.unit:webassembly-x86_64:
   image: ${ci_image_name}/test:${ci_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: on_success
   needs:
@@ -2551,7 +2551,7 @@ oc.unit:protocol_compiles:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: on_success
   needs:
@@ -2588,7 +2588,7 @@ de.unit:x86_64:
   image: ${ci_image_name}/test:${ci_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: always
   needs:
@@ -2608,7 +2608,7 @@ de.unit:arm64:
   image: ${ci_image_name}/test:${ci_image_tag}
   stage: test
   tags:
-  - gcp_arm64
+  - gcp_dev_arm64
   rules:
   - when: always
   needs:
@@ -2628,7 +2628,7 @@ resto.unit:x86_64:
   image: ${ci_image_name}/test:${ci_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: always
   needs:
@@ -2648,7 +2648,7 @@ resto.unit:arm64:
   image: ${ci_image_name}/test:${ci_image_tag}
   stage: test
   tags:
-  - gcp_arm64
+  - gcp_dev_arm64
   rules:
   - when: always
   needs:
@@ -2668,7 +2668,7 @@ oc.install_opam_noble:
   image: ocaml/opam:ubuntu-24.04
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: always
   dependencies: []
@@ -2684,7 +2684,7 @@ oc.compile_sources_doc_bookworm:
   image: ocaml/opam:debian-12
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: always
   dependencies: []
@@ -2700,7 +2700,7 @@ oc.compile_sources_doc_oracular:
   image: ocaml/opam:ubuntu-24.10
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: always
   dependencies: []
@@ -2716,7 +2716,7 @@ tezt:
   image: ${ci_image_name}/e2etest:${ci_image_tag}
   stage: test
   tags:
-  - gcp_tezt
+  - gcp_tezt_dev
   rules:
   - when: on_success
   needs:
@@ -2777,7 +2777,7 @@ tezt-memory-3k:
   image: ${ci_image_name}/e2etest:${ci_image_tag}
   stage: test
   tags:
-  - gcp_tezt_memory_3k
+  - gcp_tezt_memory_3k_dev
   rules:
   - when: on_success
   needs:
@@ -2838,7 +2838,7 @@ tezt-memory-4k:
   image: ${ci_image_name}/e2etest:${ci_image_tag}
   stage: test
   tags:
-  - gcp_tezt_memory_4k
+  - gcp_tezt_memory_4k_dev
   rules:
   - when: on_success
   needs:
@@ -2899,7 +2899,7 @@ tezt-time-sensitive:
   image: ${ci_image_name}/e2etest:${ci_image_tag}
   stage: test
   tags:
-  - gcp_tezt
+  - gcp_tezt_dev
   rules:
   - when: on_success
   needs:
@@ -2959,7 +2959,7 @@ tezt-slow:
   image: ${ci_image_name}/e2etest:${ci_image_tag}
   stage: test
   tags:
-  - gcp_tezt
+  - gcp_tezt_dev
   rules:
   - when: on_success
   needs:
@@ -3016,7 +3016,7 @@ tezt-flaky:
   image: ${ci_image_name}/e2etest:${ci_image_tag}
   stage: test
   tags:
-  - gcp_tezt
+  - gcp_tezt_dev
   rules:
   - when: on_success
   needs:
@@ -3077,7 +3077,7 @@ tezt:static-binaries:
   image: ${ci_image_name}/e2etest:${ci_image_tag}
   stage: test
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: on_success
   needs:
@@ -3127,7 +3127,7 @@ oc.install_python_noble:
   image: public.ecr.aws/lts/ubuntu:24.04_stable
   stage: doc
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: always
   dependencies: []
@@ -3140,7 +3140,7 @@ oc.install_python_jammy:
   image: public.ecr.aws/lts/ubuntu:22.04_stable
   stage: doc
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: always
   dependencies: []
@@ -3153,7 +3153,7 @@ oc.install_python_bookworm:
   image: debian:bookworm
   stage: doc
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: always
   dependencies: []
@@ -3166,7 +3166,7 @@ documentation:odoc:
   image: ${ci_image_name}/test:${ci_image_tag}
   stage: doc
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: always
   dependencies:
@@ -3204,7 +3204,7 @@ documentation:manuals:
   image: ${ci_image_name}/test:${ci_image_tag}
   stage: doc
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: always
   dependencies:
@@ -3244,7 +3244,7 @@ documentation:docgen:
   image: ${ci_image_name}/test:${ci_image_tag}
   stage: doc
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: always
   dependencies:
@@ -3284,7 +3284,7 @@ documentation:build_all:
   image: ${ci_image_name}/test:${ci_image_tag}
   stage: doc
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: on_success
   needs:
@@ -3314,7 +3314,7 @@ documentation:linkcheck:
   image: ${ci_image_name}/test:${ci_image_tag}
   stage: doc
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: on_success
   needs:

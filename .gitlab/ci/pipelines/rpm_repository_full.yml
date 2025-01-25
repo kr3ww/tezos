@@ -20,7 +20,7 @@ datadog_pipeline_trace:
   image: datadog/ci:v2.44.0
   stage: start
   tags:
-  - gcp
+  - gcp_dev
   dependencies: []
   allow_failure: true
   timeout: 60 minutes
@@ -150,7 +150,7 @@ rpm_repo_rockylinux:
   image: rockylinux:9.3
   stage: publishing
   tags:
-  - gcp
+  - gcp_dev
   needs:
   - oc.build-rockylinux
   - oc.build-rockylinux-data
@@ -297,7 +297,7 @@ rpm_repo_fedora:
   image: fedora:39
   stage: publishing
   tags:
-  - gcp
+  - gcp_dev
   needs:
   - oc.build-fedora
   - oc.build-fedora-data
@@ -324,7 +324,7 @@ oc.install_bin_fedora_39:
   image: fedora:39
   stage: publishing_tests
   tags:
-  - gcp
+  - gcp_dev
   needs:
   - rpm_repo_fedora
   dependencies: []
@@ -342,7 +342,7 @@ oc.install_bin_fedora_39.doc:
   image: fedora:39
   stage: publishing_tests
   tags:
-  - gcp
+  - gcp_dev
   needs:
   - rpm_repo_fedora
   dependencies: []
@@ -360,7 +360,7 @@ oc.install_bin_rockylinux_9.3:
   image: rockylinux:9.3
   stage: publishing_tests
   tags:
-  - gcp
+  - gcp_dev
   needs:
   - rpm_repo_rockylinux
   dependencies: []
@@ -378,7 +378,7 @@ oc.install_bin_rockylinux_9.3.doc:
   image: rockylinux:9.3
   stage: publishing_tests
   tags:
-  - gcp
+  - gcp_dev
   needs:
   - rpm_repo_rockylinux
   dependencies: []

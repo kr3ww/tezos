@@ -20,7 +20,7 @@ datadog_pipeline_trace:
   image: datadog/ci:v2.44.0
   stage: start
   tags:
-  - gcp
+  - gcp_dev
   dependencies: []
   allow_failure: true
   timeout: 60 minutes
@@ -250,7 +250,7 @@ apt_repo_debian_current:
   image: debian:bookworm
   stage: publishing
   tags:
-  - gcp
+  - gcp_dev
   needs:
   - oc.build-debian-current_a
   - oc.build-debian-current_b
@@ -277,7 +277,7 @@ apt_repo_debian:
   image: debian:bookworm
   stage: publishing
   tags:
-  - gcp
+  - gcp_dev
   needs:
   - oc.build-debian
   - oc.build-data_packages
@@ -305,7 +305,7 @@ oc.lintian_debian:
   image: debian:bookworm
   stage: publishing_tests
   tags:
-  - gcp
+  - gcp_dev
   needs:
   - oc.build-debian
   dependencies:
@@ -323,7 +323,7 @@ oc.install_bin_debian_bookworm_current:
   image: debian:bookworm
   stage: publishing_tests
   tags:
-  - gcp
+  - gcp_dev
   needs:
   - apt_repo_debian_current
   dependencies: []
@@ -341,7 +341,7 @@ oc.install_bin_debian_bookworm:
   image: debian:bookworm
   stage: publishing_tests
   tags:
-  - gcp
+  - gcp_dev
   needs:
   - apt_repo_debian
   dependencies: []
@@ -360,7 +360,7 @@ oc.upgrade_bin_debian_bookworm:
   image: debian:bookworm
   stage: publishing_tests
   tags:
-  - gcp
+  - gcp_dev
   needs:
   - apt_repo_debian_current
   - apt_repo_debian
@@ -373,7 +373,7 @@ oc.install_bin_debian_bookworm-systemd:
   image: $DEP_IMAGE:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
   stage: publishing_tests
   tags:
-  - gcp
+  - gcp_dev
   needs:
   - apt_repo_debian
   dependencies: []
