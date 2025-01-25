@@ -11,7 +11,7 @@ oc.docker:ci:amd64:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
   stage: images
   tags:
-  - gcp
+  - gcp_dev
   dependencies: []
   timeout: 60 minutes
   before_script: []
@@ -31,7 +31,7 @@ oc.docker:jsonnet:amd64:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
   stage: images
   tags:
-  - gcp
+  - gcp_dev
   dependencies: []
   timeout: 60 minutes
   before_script:
@@ -51,7 +51,7 @@ oc.docker:rust-toolchain:amd64:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
   stage: images
   tags:
-  - gcp
+  - gcp_dev
   dependencies: []
   timeout: 60 minutes
   before_script: []
@@ -70,7 +70,7 @@ trigger:
   image: datadog/ci:v2.44.0
   stage: start
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - if: $GITLAB_USER_LOGIN != "nomadic-margebot" && $CI_MERGE_REQUEST_ASSIGNEES !~
       /nomadic-margebot/ && $CI_MERGE_REQUEST_EVENT_TYPE != "merge_train"
@@ -89,7 +89,7 @@ oc.build_x86_64-released:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: build
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - changes:
     - .gitlab-ci.yml
@@ -190,7 +190,7 @@ oc.build_x86_64-exp-dev-extra:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: build
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - changes:
     - .gitlab-ci.yml
@@ -302,7 +302,7 @@ wasm-runtime-check:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: build
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - changes:
     - .gitlab-ci.yml
@@ -442,7 +442,7 @@ oc.build_dsn_node:
   image: ${rust_toolchain_image_name}:${rust_toolchain_image_tag}
   stage: build
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - changes:
     - .gitlab-ci.yml
@@ -509,7 +509,7 @@ oc.tezt:fetch-records:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: build
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - changes:
     - .gitlab-ci.yml
@@ -562,7 +562,7 @@ build_octez_source:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: build
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - when: manual
     allow_failure: true
@@ -603,7 +603,7 @@ build_grafazos_dashboards:
   image: ${jsonnet_image_name}:${jsonnet_image_tag}
   stage: build
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - changes:
     - grafazos/**/*
@@ -629,7 +629,7 @@ select_tezts:
   image: ${ci_image_name}/prebuild:${ci_image_tag}
   stage: build
   tags:
-  - gcp
+  - gcp_dev
   rules:
   - changes:
     - .gitlab-ci.yml
@@ -938,7 +938,7 @@ tezt-time-sensitive:
   image: ${ci_image_name}/e2etest:${ci_image_tag}
   stage: test
   tags:
-  - gcp_tezt
+  - gcp_tezt_dev
   rules:
   - changes:
     - .gitlab-ci.yml
@@ -1024,7 +1024,7 @@ tezt-slow:
   image: ${ci_image_name}/e2etest:${ci_image_tag}
   stage: test
   tags:
-  - gcp_tezt
+  - gcp_tezt_dev
   rules:
   - changes:
     - .gitlab-ci.yml
@@ -1108,7 +1108,7 @@ tezt-flaky:
   image: ${ci_image_name}/e2etest:${ci_image_tag}
   stage: test
   tags:
-  - gcp_tezt
+  - gcp_tezt_dev
   rules:
   - changes:
     - .gitlab-ci.yml
