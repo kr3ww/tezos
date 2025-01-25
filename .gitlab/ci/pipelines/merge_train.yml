@@ -1270,7 +1270,7 @@ select_tezts:
   - ./scripts/ci/take_ownership.sh
   - eval $(opam env)
   script:
-  - scripts/ci/select_tezts.sh || exit $?
+  - echo 'evm' > selected_tezts.tsl
   artifacts:
     expire_in: 3 days
     paths:

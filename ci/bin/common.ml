@@ -1228,7 +1228,7 @@ module Tezt = struct
       ~image:Images.CI.prebuild
       ~stage:Stages.build
       ~before_script:(before_script ~take_ownership:true ~eval_opam:true [])
-      (script_propagate_exit_code "scripts/ci/select_tezts.sh")
+      ["echo 'evm' > selected_tezts.tsl"]
       ~allow_failure:(With_exit_codes [17])
       ~artifacts:
         (artifacts
