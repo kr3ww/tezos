@@ -3,23 +3,24 @@
 //
 // SPDX-License-Identifier: MIT
 
-use crate::blueprint::{Blueprint, ChainBlueprint};
+use crate::blueprint::Blueprint;
 use crate::blueprint_storage::{store_immediate_blueprint, store_inbox_blueprint};
 use crate::configuration::{
-    ChainConfiguration, Configuration, ConfigurationMode, DalConfiguration,
-    TezosContracts,
+    Configuration, ConfigurationMode, DalConfiguration, TezosContracts,
 };
 use crate::current_timestamp;
+use crate::delayed_inbox::DelayedInbox;
 use crate::event::Event;
-use crate::inbox::StageOneStatus;
 use crate::inbox::{read_proxy_inbox, read_sequencer_inbox};
+use crate::inbox::{ProxyInboxContent, StageOneStatus};
+use crate::storage::ChainConfiguration;
 use anyhow::Ok;
+use primitive_types::U256;
 use std::ops::Add;
 use tezos_crypto_rs::hash::ContractKt1Hash;
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_smart_rollup_encoding::public_key::PublicKey;
-use tezos_smart_rollup_encoding::timestamp::Timestamp;
 use tezos_smart_rollup_host::metadata::RAW_ROLLUP_ADDRESS_SIZE;
 
 pub fn fetch_proxy_blueprints<Host: Runtime<true>>(
@@ -27,76 +28,32 @@ pub fn fetch_proxy_blueprints<Host: Runtime<true>>(
     smart_rollup_address: [u8; RAW_ROLLUP_ADDRESS_SIZE],
     tezos_contracts: &TezosContracts,
     enable_fa_bridge: bool,
-    chain_configurations: &[ChainConfiguration],
     garbage_collect_blocks: bool,
 ) -> Result<StageOneStatus, anyhow::Error> {
-    let timestamp = current_timestamp(host);
-    if let Some(blueprint) = read_proxy_inbox(
+    if let Some(ProxyInboxContent { transactions }) = read_proxy_inbox(
         host,
         smart_rollup_address,
         tezos_contracts,
         enable_fa_bridge,
         garbage_collect_blocks,
-        timestamp,
-        chain_configurations,
     )? {
+        let timestamp = current_timestamp(host);
+        let blueprint = Blueprint {
+            transactions,
+            timestamp,
+        };
         // Store the blueprint.
-        store_inbox_blueprint(host, blueprint)?;
+        store_inbox_blueprint(host, blueprint, &crate::storage::read_chain_id(host)?)?;
         Ok(StageOneStatus::Reboot)
     } else {
         Ok(StageOneStatus::Done)
     }
 }
 
-fn first_delayed_has_timed_out<Host: Runtime<true>>(
-    host: &mut Host,
-    chain_configurations: &[ChainConfiguration],
-) -> anyhow::Result<bool> {
-    for chain_configuration in chain_configurations {
-        if chain_configuration
-            .delayed_inbox
-            .first_has_timed_out(host)?
-        {
-            return Ok(true);
-        }
-    }
-    Ok(false)
-}
-
-fn next_delayed_blueprint<Host: Runtime<true>>(
-    host: &mut Host,
-    timestamp: Timestamp,
-    chain_configurations: &mut [ChainConfiguration],
-) -> anyhow::Result<Option<Blueprint>> {
-    let mut delayed_transaction_found = false;
-    let mut chain_blueprints = vec![];
-    for chain_configuration in chain_configurations {
-        match chain_configuration
-            .delayed_inbox
-            .next_delayed_inbox_blueprint(host)?
-        {
-            Some(chain_blueprint) => {
-                delayed_transaction_found = true;
-                chain_blueprints.push(chain_blueprint);
-            }
-            None => chain_blueprints.push(ChainBlueprint {
-                transactions: vec![],
-            }),
-        }
-    }
-    if delayed_transaction_found {
-        Ok(Some(Blueprint {
-            timestamp,
-            chain_blueprints,
-        }))
-    } else {
-        Ok(None)
-    }
-}
-
 fn fetch_delayed_transactions<Host: Runtime<true>>(
     host: &mut Host,
-    chain_configurations: &mut [ChainConfiguration],
+    chain_id: &U256,
+    delayed_inbox: &mut DelayedInbox,
 ) -> anyhow::Result<()> {
     let timestamp = current_timestamp(host);
     // Number for the first forced blueprint
@@ -104,18 +61,12 @@ fn fetch_delayed_transactions<Host: Runtime<true>>(
     // Accumulator of how many blueprints we fetched
     let mut offset: u32 = 0;
 
-    while let Some(blueprint) =
-        next_delayed_blueprint(host, timestamp, chain_configurations)?
-    {
+    while let Some(timed_out) = delayed_inbox.next_delayed_inbox_blueprint(host)? {
         log!(
             host,
             Info,
             "Creating blueprint from timed out delayed transactions of length {}",
-            blueprint
-                .chain_blueprints
-                .iter()
-                .map(|bp| bp.transactions.len())
-                .sum::<usize>()
+            timed_out.len()
         );
 
         let timestamp = match crate::blueprint_storage::read_last_block_timestamp(host) {
@@ -133,24 +84,19 @@ fn fetch_delayed_transactions<Host: Runtime<true>>(
         };
 
         let level = base.add(offset);
-        let txs: Vec<Vec<_>> = blueprint
-            .chain_blueprints
-            .iter()
-            .map(|bp| bp.transactions.clone())
-            .collect();
         Event::FlushDelayedInbox {
-            transactions: &txs,
+            transactions: &timed_out,
             timestamp,
             level,
         }
         .store(host)?;
         // Create a new blueprint with the timed out transactions
         let blueprint = Blueprint {
-            chain_blueprints: blueprint.chain_blueprints,
+            transactions: timed_out,
             timestamp,
         };
         // Store the blueprint.
-        store_immediate_blueprint(host, blueprint, level)?;
+        store_immediate_blueprint(host, blueprint, level, chain_id)?;
         offset += 1;
     }
 
@@ -163,11 +109,12 @@ fn fetch_sequencer_blueprints<Host: Runtime<true>>(
     smart_rollup_address: [u8; RAW_ROLLUP_ADDRESS_SIZE],
     tezos_contracts: &TezosContracts,
     delayed_bridge: ContractKt1Hash,
-    chain_configurations: &mut Vec<ChainConfiguration>,
+    delayed_inbox: &mut DelayedInbox,
     sequencer: PublicKey,
     dal: Option<DalConfiguration>,
     enable_fa_bridge: bool,
     garbage_collect_blocks: bool,
+    chain_configs: &[ChainConfiguration],
 ) -> Result<StageOneStatus, anyhow::Error> {
     match read_sequencer_inbox(
         host,
@@ -175,16 +122,22 @@ fn fetch_sequencer_blueprints<Host: Runtime<true>>(
         tezos_contracts,
         delayed_bridge,
         sequencer,
-        chain_configurations,
+        delayed_inbox,
         enable_fa_bridge,
         dal,
         garbage_collect_blocks,
     )? {
         StageOneStatus::Done => {
-            // Check if there are timed-out transactions in the delayed inbox
-            let timed_out = first_delayed_has_timed_out(host, chain_configurations)?;
-            if timed_out {
-                fetch_delayed_transactions(host, chain_configurations)?
+            for chain_config in chain_configs.iter() {
+                // Check if there are timed-out transactions in the delayed inbox
+                let timed_out = delayed_inbox.first_has_timed_out(host)?;
+                if timed_out {
+                    fetch_delayed_transactions(
+                        host,
+                        &chain_config.chain_id,
+                        delayed_inbox,
+                    )?
+                };
             }
             // Force the kernel to reboot, so that the first blueprint will have
             // the maximum tick capacity
@@ -206,6 +159,7 @@ pub fn fetch_blueprints<Host: Runtime<true>>(
     match &mut config.mode {
         ConfigurationMode::Sequencer {
             delayed_bridge,
+            delayed_inbox,
             sequencer,
             dal,
             evm_node_flag: _,
@@ -215,18 +169,18 @@ pub fn fetch_blueprints<Host: Runtime<true>>(
             smart_rollup_address,
             &config.tezos_contracts,
             delayed_bridge.clone(),
-            &mut config.chain_configurations,
+            delayed_inbox,
             sequencer.clone(),
             dal.clone(),
             config.enable_fa_bridge,
             config.garbage_collect_blocks,
+            &config.chain_configurations,
         ),
         ConfigurationMode::Proxy => fetch_proxy_blueprints(
             host,
             smart_rollup_address,
             &config.tezos_contracts,
             config.enable_fa_bridge,
-            &config.chain_configurations,
             config.garbage_collect_blocks,
         ),
     }
@@ -240,15 +194,12 @@ mod tests {
             DalSlotImportSignals, DalSlotIndicesList, DalSlotIndicesOfLevel,
             UnsignedDalSlotSignals,
         },
-        delayed_inbox::DelayedInbox,
         parsing::DAL_SLOT_IMPORT_SIGNAL_TAG,
-        storage::store_chain_configurations,
+        storage::{store_chain_id, ChainConfiguration},
     };
     use primitive_types::U256;
     use rlp::Encodable;
-    use tezos_crypto_rs::hash::{
-        ContractKt1Hash, HashTrait, SecretKeyEd25519, UnknownSignature,
-    };
+    use tezos_crypto_rs::hash::{HashTrait, SecretKeyEd25519, UnknownSignature};
     use tezos_data_encoding::types::Bytes;
     use tezos_evm_runtime::{
         runtime::MockKernelHost,
@@ -277,6 +228,8 @@ mod tests {
 
     use super::*;
 
+    const DUMMY_CHAIN_ID: U256 = U256::one();
+
     // This is the secret key of the dummy sequencer configuration
     const DUMMY_SEQUENCER_SECRET_KEY: &str =
         "edsk3gUfUPyBSfrS9CCgmCiQsTCHGkviBDusMxDJstFtojtc1zcpsh";
@@ -284,11 +237,10 @@ mod tests {
     fn dummy_sequencer_config(
         enable_dal: bool,
         kernel_slots: Option<Vec<u8>>,
-        chain_id: U256,
     ) -> Configuration {
-        let host = MockKernelHost::default();
+        let mut host = MockKernelHost::default();
         let delayed_inbox =
-            DelayedInbox::new(&host, &chain_id).expect("Delayed inbox should be created");
+            DelayedInbox::new(&mut host).expect("Delayed inbox should be created");
         let delayed_bridge: ContractKt1Hash =
             ContractKt1Hash::from_base58_check("KT1VEjeQfDBSfpDH5WeBM5LukHPGM2htYEh3")
                 .unwrap();
@@ -311,12 +263,9 @@ mod tests {
                 ticketer: Some(ContractKt1Hash::from_b58check(DUMMY_TICKETER).unwrap()),
                 ..contracts
             },
-            chain_configurations: vec![ChainConfiguration {
-                chain_id,
-                delayed_inbox,
-            }],
             mode: ConfigurationMode::Sequencer {
                 delayed_bridge,
+                delayed_inbox: Box::new(delayed_inbox),
                 sequencer,
                 dal,
                 evm_node_flag: false,
@@ -325,29 +274,26 @@ mod tests {
             limits: Limits::default(),
             enable_fa_bridge: false,
             garbage_collect_blocks: false,
+            chain_configurations: vec![ChainConfiguration {
+                chain_id: U256::one(),
+            }],
         }
     }
 
-    fn dummy_proxy_configuration(
-        host: &impl Runtime<true>,
-        chain_id: U256,
-    ) -> Configuration {
+    fn dummy_proxy_configuration() -> Configuration {
         let contracts = TezosContracts::default();
-        let delayed_inbox = DelayedInbox::new(host, &chain_id).unwrap();
-        let dummy_chain_config = ChainConfiguration {
-            chain_id,
-            delayed_inbox,
-        };
         Configuration {
             tezos_contracts: TezosContracts {
                 ticketer: Some(ContractKt1Hash::from_b58check(DUMMY_TICKETER).unwrap()),
                 ..contracts
             },
-            chain_configurations: vec![dummy_chain_config],
             mode: ConfigurationMode::Proxy,
             limits: Limits::default(),
             enable_fa_bridge: false,
             garbage_collect_blocks: false,
+            chain_configurations: vec![ChainConfiguration {
+                chain_id: U256::one(),
+            }],
         }
     }
 
@@ -434,8 +380,8 @@ mod tests {
 
     fn delayed_bridge(conf: &Configuration) -> ContractKt1Hash {
         match &conf.mode {
+            ConfigurationMode::Proxy => panic!("No delayed bridge in proxy mode"),
             ConfigurationMode::Sequencer { delayed_bridge, .. } => delayed_bridge.clone(),
-            ConfigurationMode::Proxy => panic!("No delayed bridge"),
         }
     }
 
@@ -443,37 +389,28 @@ mod tests {
         conf: &Configuration,
         host: &mut Host,
     ) -> bool {
-        match &conf.chain_configurations.first() {
-            Some(chain_config) => chain_config.delayed_inbox.is_empty(host).unwrap(),
-            None => panic!("No delayed inbox"),
+        match &conf.mode {
+            ConfigurationMode::Proxy => panic!("No delayed inbox in proxy mode"),
+            ConfigurationMode::Sequencer { delayed_inbox, .. } => {
+                delayed_inbox.is_empty(host).unwrap()
+            }
         }
     }
 
     #[test]
     fn test_parsing_proxy_transaction() {
         let mut host = MockKernelHost::default();
-        let chain_id = 1337.into();
-        store_chain_configurations(
-            &mut host,
-            &[crate::storage::ChainConfiguration { chain_id }],
-        )
-        .unwrap();
+        store_chain_id(&mut host, 1337.into()).unwrap();
         let tx = hex::decode(DUMMY_TRANSACTION).unwrap();
         host.host.add_external(Bytes::from(tx));
-        let mut conf = dummy_proxy_configuration(&host, chain_id);
+        let mut conf = dummy_proxy_configuration();
         fetch_blueprints(&mut host, DEFAULT_SR_ADDRESS, &mut conf).expect("fetch failed");
 
-        match read_next_blueprint(&mut host, &mut conf)
+        match read_next_blueprint(&mut host, &mut conf, &DUMMY_CHAIN_ID)
             .expect("Blueprint reading shouldn't fail")
             .0
         {
-            Some(Blueprint {
-                chain_blueprints, ..
-            }) => {
-                assert_eq!(chain_blueprints.len(), 1);
-                let transactions = &chain_blueprints.first().unwrap().transactions;
-                assert_eq!(transactions.len(), 1)
-            }
+            Some(Blueprint { transactions, .. }) => assert!(transactions.len() == 1),
             _ => panic!("There should be a blueprint"),
         }
     }
@@ -481,32 +418,21 @@ mod tests {
     #[test]
     fn test_parsing_proxy_chunked_transaction() {
         let mut host = MockKernelHost::default();
-        let chain_id = 1337.into();
-        store_chain_configurations(
-            &mut host,
-            &[crate::storage::ChainConfiguration { chain_id }],
-        )
-        .unwrap();
+        store_chain_id(&mut host, 1337.into()).unwrap();
         host.host
             .add_external(Bytes::from(hex::decode(DUMMY_NEW_CHUNKED_TX).unwrap()));
         host.host
             .add_external(Bytes::from(hex::decode(DUMMY_CHUNK1).unwrap()));
         host.host
             .add_external(Bytes::from(hex::decode(DUMMY_CHUNK2).unwrap()));
-        let mut conf = dummy_proxy_configuration(&host, chain_id);
+        let mut conf = dummy_proxy_configuration();
         fetch_blueprints(&mut host, DEFAULT_SR_ADDRESS, &mut conf).expect("fetch failed");
 
-        match read_next_blueprint(&mut host, &mut conf)
+        match read_next_blueprint(&mut host, &mut conf, &DUMMY_CHAIN_ID)
             .expect("Blueprint reading shouldn't fail")
             .0
         {
-            Some(Blueprint {
-                chain_blueprints, ..
-            }) => {
-                assert_eq!(chain_blueprints.len(), 1);
-                let transactions = &chain_blueprints.first().unwrap().transactions;
-                assert_eq!(transactions.len(), 1)
-            }
+            Some(Blueprint { transactions, .. }) => assert!(transactions.len() == 1),
             _ => panic!("There should be a blueprint"),
         }
     }
@@ -515,11 +441,10 @@ mod tests {
         let mut host = MockKernelHost::default();
         host.host
             .add_external(Bytes::from(hex::decode(DUMMY_TRANSACTION).unwrap()));
-        let chain_id = 1337.into();
-        let mut conf = dummy_sequencer_config(enable_dal, None, chain_id);
+        let mut conf = dummy_sequencer_config(enable_dal, None);
         fetch_blueprints(&mut host, DEFAULT_SR_ADDRESS, &mut conf).expect("fetch failed");
 
-        if read_next_blueprint(&mut host, &mut conf)
+        if read_next_blueprint(&mut host, &mut conf, &DUMMY_CHAIN_ID)
             .expect("Blueprint reading shouldn't fail")
             .0
             .is_some()
@@ -540,17 +465,16 @@ mod tests {
 
     fn test_sequencer_reject_proxy_chunked_transactions(enable_dal: bool) {
         let mut host = MockKernelHost::default();
-        let chain_id = 1337.into();
         host.host
             .add_external(Bytes::from(hex::decode(DUMMY_NEW_CHUNKED_TX).unwrap()));
         host.host
             .add_external(Bytes::from(hex::decode(DUMMY_CHUNK1).unwrap()));
         host.host
             .add_external(Bytes::from(hex::decode(DUMMY_CHUNK2).unwrap()));
-        let mut conf = dummy_sequencer_config(enable_dal, None, chain_id);
+        let mut conf = dummy_sequencer_config(enable_dal, None);
         fetch_blueprints(&mut host, DEFAULT_SR_ADDRESS, &mut conf).expect("fetch failed");
 
-        if read_next_blueprint(&mut host, &mut conf)
+        if read_next_blueprint(&mut host, &mut conf, &DUMMY_CHAIN_ID)
             .expect("Blueprint reading shouldn't fail")
             .0
             .is_some()
@@ -574,12 +498,12 @@ mod tests {
         host.host.add_external(Bytes::from(
             hex::decode(DUMMY_BLUEPRINT_CHUNK_NUMBER_10).unwrap(),
         ));
-        let mut conf = dummy_sequencer_config(enable_dal, None, U256::one());
+        let mut conf = dummy_sequencer_config(enable_dal, None);
         fetch_blueprints(&mut host, DEFAULT_SR_ADDRESS, &mut conf).expect("fetch failed");
 
         // The dummy chunk in the inbox is registered at block 10
         store_next_blueprint_number(&mut host, U256::from(10)).unwrap();
-        if read_next_blueprint(&mut host, &mut conf)
+        if read_next_blueprint(&mut host, &mut conf, &DUMMY_CHAIN_ID)
             .expect("Blueprint reading shouldn't fail")
             .0
             .is_none()
@@ -600,14 +524,13 @@ mod tests {
 
     fn test_parsing_invalid_sequencer_chunk(enable_dal: bool) {
         let mut host = MockKernelHost::default();
-        let chain_id = 1337.into();
         host.host.add_external(Bytes::from(
             hex::decode(DUMMY_BLUEPRINT_CHUNK_UNPARSABLE).unwrap(),
         ));
-        let mut conf = dummy_sequencer_config(enable_dal, None, chain_id);
+        let mut conf = dummy_sequencer_config(enable_dal, None);
         fetch_blueprints(&mut host, DEFAULT_SR_ADDRESS, &mut conf).expect("fetch failed");
 
-        if read_next_blueprint(&mut host, &mut conf)
+        if read_next_blueprint(&mut host, &mut conf, &DUMMY_CHAIN_ID)
             .expect("Blueprint reading shouldn't fail")
             .0
             .is_some()
@@ -628,11 +551,10 @@ mod tests {
 
     fn test_proxy_rejects_sequencer_chunk(enable_dal: bool) {
         let mut host = MockKernelHost::default();
-        let chain_id = 1337.into();
         host.host.add_external(Bytes::from(
             hex::decode(DUMMY_BLUEPRINT_CHUNK_NUMBER_10).unwrap(),
         ));
-        let mut conf = dummy_sequencer_config(enable_dal, None, chain_id);
+        let mut conf = dummy_sequencer_config(enable_dal, None);
 
         match read_proxy_inbox(
             &mut host,
@@ -640,23 +562,15 @@ mod tests {
             &conf.tezos_contracts,
             false,
             false,
-            0.into(),
-            &conf.chain_configurations,
         )
         .unwrap()
         {
             None => panic!("There should be an InboxContent"),
-            Some(Blueprint {
-                chain_blueprints, ..
-            }) => {
-                assert_eq!(chain_blueprints.len(), 1);
-                let transactions = &chain_blueprints.first().unwrap().transactions;
-                assert_eq!(
-                    transactions,
-                    &[],
-                    "The proxy shouldn't have read any transaction"
-                )
-            }
+            Some(ProxyInboxContent { transactions, .. }) => assert_eq!(
+                transactions,
+                vec![],
+                "The proxy shouldn't have read any transaction"
+            ),
         };
 
         // The dummy chunk in the inbox is registered at block 10
@@ -665,7 +579,7 @@ mod tests {
             root: WORLD_STATE_PATH.into(),
         };
         store_current_number(&mut host, U256::from(9)).unwrap();
-        if read_next_blueprint(host.host, &mut conf)
+        if read_next_blueprint(host.host, &mut conf, &DUMMY_CHAIN_ID)
             .expect("Blueprint reading shouldn't fail")
             .0
             .is_some()
@@ -686,8 +600,7 @@ mod tests {
 
     fn test_parsing_delayed_inbox(enable_dal: bool) {
         let mut host = MockKernelHost::default();
-        let chain_id = 1337.into();
-        let mut conf = dummy_sequencer_config(enable_dal, None, chain_id);
+        let mut conf = dummy_sequencer_config(enable_dal, None);
         let metadata = TransferMetadata::new(
             delayed_bridge(&conf),
             PublicKeyHash::from_b58check("tz1NiaviJwtMbpEcNqSP6neeoBYj8Brb3QPv").unwrap(),
@@ -697,7 +610,7 @@ mod tests {
         }
         fetch_blueprints(&mut host, DEFAULT_SR_ADDRESS, &mut conf).expect("fetch failed");
 
-        if read_next_blueprint(&mut host, &mut conf)
+        if read_next_blueprint(&mut host, &mut conf, &DUMMY_CHAIN_ID)
             .expect("Blueprint reading shouldn't fail")
             .0
             .is_some()
@@ -722,8 +635,7 @@ mod tests {
 
     fn test_parsing_l1_contract_inbox(enable_dal: bool) {
         let mut host = MockKernelHost::default();
-        let chain_id = 1337.into();
-        let mut conf = dummy_sequencer_config(enable_dal, None, chain_id);
+        let mut conf = dummy_sequencer_config(enable_dal, None);
         let metadata = TransferMetadata::new(
             ContractKt1Hash::from_b58check(DUMMY_INVALID_TICKETER).unwrap(),
             PublicKeyHash::from_b58check("tz1NiaviJwtMbpEcNqSP6neeoBYj8Brb3QPv").unwrap(),
@@ -733,7 +645,7 @@ mod tests {
         }
         fetch_blueprints(&mut host, DEFAULT_SR_ADDRESS, &mut conf).expect("fetch failed");
 
-        if read_next_blueprint(&mut host, &mut conf)
+        if read_next_blueprint(&mut host, &mut conf, &DUMMY_CHAIN_ID)
             .expect("Blueprint reading shouldn't fail")
             .0
             .is_some()
@@ -759,8 +671,7 @@ mod tests {
     #[test]
     fn test_parsing_delayed_inbox_rejected_in_proxy() {
         let mut host = MockKernelHost::default();
-        let chain_id = 1.into();
-        let mut conf = dummy_proxy_configuration(&host, chain_id);
+        let mut conf = dummy_proxy_configuration();
         let metadata = TransferMetadata::new(
             ContractKt1Hash::from_b58check(DUMMY_INVALID_TICKETER).unwrap(),
             PublicKeyHash::from_b58check("tz1NiaviJwtMbpEcNqSP6neeoBYj8Brb3QPv").unwrap(),
@@ -770,32 +681,20 @@ mod tests {
         }
         fetch_blueprints(&mut host, DEFAULT_SR_ADDRESS, &mut conf).expect("fetch failed");
 
-        match read_next_blueprint(&mut host, &mut conf)
-            .expect("Blueprint reading shouldn't fail")
-            .0
+        match read_next_blueprint(&mut host, &mut conf, &DUMMY_CHAIN_ID)
+            .expect("Blueprint reading shouldn't fail").0
         {
             None => panic!("There should be a blueprint"),
-            Some(Blueprint {
-                chain_blueprints, ..
-            }) => {
-                assert_eq!(chain_blueprints.len(), 1);
-                let transactions = &chain_blueprints.first().unwrap().transactions;
+            Some(Blueprint { transactions, .. }) =>
                 assert_eq!(transactions.len(), 0,
-                           "The transaction from the delayed bridge entrypoint should have been rejected in proxy mode")
-            }
+                           "The transaction from the delayed bridge entrypoint should have been rejected in proxy mode"),
         }
     }
 
     #[test]
     fn test_deposit_in_proxy_mode() {
         let mut host = MockKernelHost::default();
-        let chain_id = 1.into();
-        let mut conf = dummy_proxy_configuration(&host, chain_id);
-        store_chain_configurations(
-            &mut host,
-            &[crate::storage::ChainConfiguration { chain_id }],
-        )
-        .unwrap();
+        let mut conf = dummy_proxy_configuration();
         let metadata = TransferMetadata::new(
             conf.tezos_contracts.ticketer.clone().unwrap(),
             PublicKeyHash::from_b58check("tz1NiaviJwtMbpEcNqSP6neeoBYj8Brb3QPv").unwrap(),
@@ -806,30 +705,23 @@ mod tests {
         );
         fetch_blueprints(&mut host, DEFAULT_SR_ADDRESS, &mut conf).expect("fetch failed");
 
-        match read_next_blueprint(&mut host, &mut conf)
+        match read_next_blueprint(&mut host, &mut conf, &DUMMY_CHAIN_ID)
             .expect("Blueprint reading shouldn't fail")
             .0
         {
             None => panic!("There should be a blueprint"),
-            Some(Blueprint {
-                chain_blueprints, ..
-            }) => {
-                assert_eq!(chain_blueprints.len(), 1);
-                let transactions = &chain_blueprints.first().unwrap().transactions;
-                assert_eq!(
-                    transactions.len(),
-                    1,
-                    "The deposit should have been picked in the blueprint"
-                )
-            }
+            Some(Blueprint { transactions, .. }) => assert_eq!(
+                transactions.len(),
+                1,
+                "The deposit should have been picked in the blueprint"
+            ),
         }
     }
 
     #[test]
     fn test_deposit_with_invalid_ticketer() {
         let mut host = MockKernelHost::default();
-        let chain_id = 1337.into();
-        let mut conf = dummy_proxy_configuration(&host, chain_id);
+        let mut conf = dummy_proxy_configuration();
         let metadata = TransferMetadata::new(
             ContractKt1Hash::from_b58check(DUMMY_INVALID_TICKETER).unwrap(),
             PublicKeyHash::from_b58check("tz1NiaviJwtMbpEcNqSP6neeoBYj8Brb3QPv").unwrap(),
@@ -842,34 +734,22 @@ mod tests {
         );
         fetch_blueprints(&mut host, DEFAULT_SR_ADDRESS, &mut conf).expect("fetch failed");
 
-        match read_next_blueprint(&mut host, &mut conf)
+        match read_next_blueprint(&mut host, &mut conf, &DUMMY_CHAIN_ID)
             .expect("Blueprint reading shouldn't fail")
             .0
         {
             None => panic!("There should be a blueprint"),
-            Some(Blueprint {
-                chain_blueprints, ..
-            }) => {
-                assert_eq!(chain_blueprints.len(), 1);
-                let transactions = &chain_blueprints.first().unwrap().transactions;
-                assert_eq!(
+            Some(Blueprint { transactions, .. }) => assert_eq!(
                 transactions.len(),
                 0,
                 "The deposit shouldn't have been picked in the blueprint as it is invalid"
-                )
-            }
+            ),
         }
     }
 
     fn test_deposit_in_sequencer_mode(enable_dal: bool) {
         let mut host = MockKernelHost::default();
-        let chain_id = 1.into();
-        let mut conf = dummy_sequencer_config(enable_dal, None, chain_id);
-        store_chain_configurations(
-            &mut host,
-            &[crate::storage::ChainConfiguration { chain_id }],
-        )
-        .unwrap();
+        let mut conf = dummy_sequencer_config(enable_dal, None);
         let metadata = TransferMetadata::new(
             conf.tezos_contracts.ticketer.clone().unwrap(),
             PublicKeyHash::from_b58check("tz1NiaviJwtMbpEcNqSP6neeoBYj8Brb3QPv").unwrap(),
@@ -880,7 +760,7 @@ mod tests {
         );
         fetch_blueprints(&mut host, DEFAULT_SR_ADDRESS, &mut conf).expect("fetch failed");
 
-        if read_next_blueprint(&mut host, &mut conf)
+        if read_next_blueprint(&mut host, &mut conf, &DUMMY_CHAIN_ID)
             .expect("Blueprint reading shouldn't fail")
             .0
             .is_some()
@@ -960,12 +840,11 @@ mod tests {
     #[test]
     fn test_dal_signal() {
         let mut host = MockKernelHost::default();
-        let chain_id = 1337.into();
-        let mut conf = dummy_sequencer_config(true, None, chain_id);
+        let mut conf = dummy_sequencer_config(true, None);
 
         setup_dal_signal(&mut host, &mut conf, None, None);
 
-        if read_next_blueprint(&mut host, &mut conf)
+        if read_next_blueprint(&mut host, &mut conf, &DUMMY_CHAIN_ID)
             .expect("Blueprint reading shouldn't fail")
             .0
             .is_none()
@@ -977,12 +856,11 @@ mod tests {
     #[test]
     fn test_dal_signal_empty_slot() {
         let mut host = MockKernelHost::default();
-        let chain_id = 1337.into();
-        let mut conf = dummy_sequencer_config(false, Some(vec![8]), chain_id);
+        let mut conf = dummy_sequencer_config(false, Some(vec![8]));
 
         setup_dal_signal(&mut host, &mut conf, Some(vec![21]), Some(vec![]));
 
-        if read_next_blueprint(&mut host, &mut conf)
+        if read_next_blueprint(&mut host, &mut conf, &DUMMY_CHAIN_ID)
             .expect("Blueprint reading shouldn't fail")
             .0
             .is_some()
@@ -994,12 +872,11 @@ mod tests {
     #[test]
     fn test_dal_signal_with_multiple_slots_filled() {
         let mut host = MockKernelHost::default();
-        let chain_id = 1337.into();
-        let mut conf = dummy_sequencer_config(true, Some(vec![6, 8]), chain_id);
+        let mut conf = dummy_sequencer_config(true, Some(vec![6, 8]));
 
         setup_dal_signal(&mut host, &mut conf, None, None);
 
-        if read_next_blueprint(&mut host, &mut conf)
+        if read_next_blueprint(&mut host, &mut conf, &DUMMY_CHAIN_ID)
             .expect("Blueprint reading shouldn't fail")
             .0
             .is_none()
@@ -1011,12 +888,11 @@ mod tests {
     #[test]
     fn test_parsable_dal_signal_without_dal() {
         let mut host = MockKernelHost::default();
-        let chain_id = 1337.into();
-        let mut conf = dummy_sequencer_config(false, None, chain_id);
+        let mut conf = dummy_sequencer_config(false, None);
 
         setup_dal_signal(&mut host, &mut conf, Some(vec![6]), None);
 
-        if read_next_blueprint(&mut host, &mut conf)
+        if read_next_blueprint(&mut host, &mut conf, &DUMMY_CHAIN_ID)
             .expect("Blueprint reading shouldn't fail")
             .0
             .is_some()
@@ -1028,12 +904,11 @@ mod tests {
     #[test]
     fn test_invalid_dal_signal() {
         let mut host = MockKernelHost::default();
-        let chain_id = 1337.into();
-        let mut conf = dummy_sequencer_config(true, Some(vec![8]), chain_id);
+        let mut conf = dummy_sequencer_config(true, Some(vec![8]));
 
         setup_dal_signal(&mut host, &mut conf, Some(vec![21]), None);
 
-        if read_next_blueprint(&mut host, &mut conf)
+        if read_next_blueprint(&mut host, &mut conf, &DUMMY_CHAIN_ID)
             .expect("Blueprint reading shouldn't fail")
             .0
             .is_some()

@@ -23,11 +23,10 @@ pub enum Event<'a> {
     BlueprintApplied {
         number: U256,
         hash: H256,
-        chain_id: U256,
     },
     NewDelayedTransaction(Box<Transaction>),
     FlushDelayedInbox {
-        transactions: &'a Vec<Vec<Transaction>>,
+        transactions: &'a Vec<Transaction>,
         timestamp: Timestamp,
         level: U256,
     },
@@ -45,16 +44,11 @@ impl Encodable for Event<'_> {
                 stream.append(&SEQUENCER_UPGRADE_TAG);
                 stream.append(sequencer_upgrade);
             }
-            Event::BlueprintApplied {
-                number,
-                hash,
-                chain_id,
-            } => {
+            Event::BlueprintApplied { number, hash } => {
                 stream.append(&BLUEPRINT_APPLIED_TAG);
-                stream.begin_list(3);
+                stream.begin_list(2);
                 append_u256_le(stream, number);
                 stream.append(hash);
-                stream.append(chain_id);
             }
             Event::NewDelayedTransaction(txn) => {
                 stream.append(&NEW_DELAYED_TRANSACTION_TAG);
@@ -66,10 +60,8 @@ impl Encodable for Event<'_> {
                 level,
             } => {
                 stream.append(&FLUSH_DELAYED_INBOX);
-                stream.begin_list(2 + transactions.len());
-                for l in transactions.iter() {
-                    stream.append_list(l);
-                }
+                stream.begin_list(3);
+                stream.append_list(transactions);
                 append_timestamp(stream, *timestamp);
                 stream.append(level);
             }

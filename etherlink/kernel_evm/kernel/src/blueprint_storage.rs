@@ -3,15 +3,14 @@
 //
 // SPDX-License-Identifier: MIT
 
-use crate::block::{world_state, GENESIS_PARENT_HASH};
+use crate::block::GENESIS_PARENT_HASH;
 use crate::block_storage;
-use crate::blueprint::{Blueprint, ChainBlueprint};
-use crate::configuration::{ChainConfiguration, Configuration, ConfigurationMode};
+use crate::blueprint::Blueprint;
+use crate::configuration::{Configuration, ConfigurationMode};
 use crate::error::{Error, StorageError};
 use crate::inbox::{Transaction, TransactionContent};
 use crate::sequencer_blueprint::{
-    BlueprintWithDelayedHashes, ChainBlueprintWithDelayedHashes,
-    UnsignedSequencerBlueprint,
+    BlueprintWithDelayedHashes, UnsignedSequencerBlueprint,
 };
 use crate::storage::{
     read_last_info_per_level_timestamp, read_timestamp_path, store_timestamp_path,
@@ -23,7 +22,10 @@ use sha3::{Digest, Keccak256};
 use tezos_ethereum::rlp_helpers;
 use tezos_ethereum::tx_common::EthereumTransactionCommon;
 use tezos_evm_logging::{log, Level::*, Verbosity};
-use tezos_evm_runtime::{relative_runtime::RelativeRuntime, runtime::Runtime};
+use tezos_evm_runtime::{
+    runtime::Runtime,
+    safe_storage::{SafeStorage, WORLD_STATE_PATH},
+};
 use tezos_smart_rollup::types::Timestamp;
 use tezos_smart_rollup_core::MAX_INPUT_MESSAGE_SIZE;
 use tezos_smart_rollup_host::path::*;
@@ -97,8 +99,11 @@ impl Decodable for StoreBlueprint {
     }
 }
 
-pub fn blueprint_path(number: U256) -> Result<OwnedPath<true>, StorageError> {
-    let number_as_path: Vec<u8> = format!("/{}", number).into();
+pub fn blueprint_path(
+    number: U256,
+    chain_id: &U256,
+) -> Result<OwnedPath<true>, StorageError> {
+    let number_as_path: Vec<u8> = format!("/{}/{}", chain_id, number).into();
     // The key being an integer value, it will always be valid as a path,
     // `assert_from` cannot fail.
     let number_subkey = RefPath::assert_from(&number_as_path);
@@ -143,8 +148,9 @@ fn store_blueprint_nb_chunks<Host: Runtime<true>>(
 pub fn store_sequencer_blueprint<Host: Runtime<true>>(
     host: &mut Host,
     blueprint: UnsignedSequencerBlueprint,
+    chain_id: &U256,
 ) -> Result<(), Error> {
-    let blueprint_path = blueprint_path(blueprint.number)?;
+    let blueprint_path = blueprint_path(blueprint.number, chain_id)?;
     store_blueprint_nb_chunks(host, &blueprint_path, blueprint.nb_chunks)?;
     let blueprint_chunk_path =
         blueprint_chunk_path(&blueprint_path, blueprint.chunk_index)?;
@@ -156,8 +162,9 @@ pub fn store_inbox_blueprint_by_number<Host: Runtime<true>>(
     host: &mut Host,
     blueprint: Blueprint,
     number: U256,
+    chain_id: &U256,
 ) -> Result<(), Error> {
-    let blueprint_path = blueprint_path(number)?;
+    let blueprint_path = blueprint_path(number, chain_id)?;
     store_blueprint_nb_chunks(host, &blueprint_path, 1)?;
     let chunk_path = blueprint_chunk_path(&blueprint_path, 0)?;
     let store_blueprint = StoreBlueprint::InboxBlueprint(blueprint);
@@ -167,9 +174,12 @@ pub fn store_inbox_blueprint_by_number<Host: Runtime<true>>(
 pub fn store_inbox_blueprint<Host: Runtime<true>>(
     host: &mut Host,
     blueprint: Blueprint,
+    chain_id: &U256,
 ) -> anyhow::Result<()> {
     let number = read_next_blueprint_number(host)?;
-    Ok(store_inbox_blueprint_by_number(host, blueprint, number)?)
+    Ok(store_inbox_blueprint_by_number(
+        host, blueprint, number, chain_id,
+    )?)
 }
 
 pub fn read_next_blueprint_number<Host: Runtime<true>>(
@@ -210,8 +220,9 @@ pub fn store_immediate_blueprint<Host: Runtime<true>>(
     host: &mut Host,
     blueprint: Blueprint,
     number: U256,
+    chain_id: &U256,
 ) -> Result<(), Error> {
-    let blueprint_path = blueprint_path(number)?;
+    let blueprint_path = blueprint_path(number, chain_id)?;
     store_blueprint_nb_chunks(host, &blueprint_path, 1)?;
     let chunk_path = blueprint_chunk_path(&blueprint_path, 0)?;
     let store_blueprint = StoreBlueprint::InboxBlueprint(blueprint);
@@ -232,7 +243,7 @@ const MAXIMUM_SIZE_OF_DELAYED_TRANSACTION: usize = MAX_INPUT_MESSAGE_SIZE;
 /// Only used for test, as all errors are handled in the same way
 #[cfg_attr(feature = "benchmark", allow(dead_code))]
 #[derive(Debug, PartialEq)]
-pub enum BlueprintValidity<Blueprint> {
+pub enum BlueprintValidity {
     Valid(Blueprint),
     InvalidParentHash,
     TimestampFromPast,
@@ -244,10 +255,10 @@ pub enum BlueprintValidity<Blueprint> {
 
 fn fetch_delayed_txs<Host: Runtime<true>>(
     host: &mut Host,
-    blueprint_with_hashes: ChainBlueprintWithDelayedHashes,
+    blueprint_with_hashes: BlueprintWithDelayedHashes,
     delayed_inbox: &mut DelayedInbox,
     current_blueprint_size: usize,
-) -> anyhow::Result<(BlueprintValidity<ChainBlueprint>, usize)> {
+) -> anyhow::Result<(BlueprintValidity, usize)> {
     let mut delayed_txs = vec![];
     let mut total_size = current_blueprint_size;
     for tx_hash in blueprint_with_hashes.delayed_hashes {
@@ -260,28 +271,35 @@ fn fetch_delayed_txs<Host: Runtime<true>>(
             return Ok((BlueprintValidity::BlueprintTooLarge, total_size));
         }
         match tx {
-            Some(tx) => {
-                delayed_txs.push(tx.0);
-            }
+            Some(tx) => delayed_txs.push(tx.0),
             None => {
                 return Ok((BlueprintValidity::DelayedHashMissing(tx_hash), total_size))
             }
         }
     }
 
-    for tx_common in blueprint_with_hashes.transactions {
-        let tx_hash = Keccak256::digest(&tx_common).into();
-        let tx_common = EthereumTransactionCommon::from_bytes(&tx_common)?;
-        let transaction = Transaction {
-            tx_hash,
-            content: TransactionContent::Ethereum(tx_common),
-        };
-        delayed_txs.push(transaction);
-    }
-    let blueprint = ChainBlueprint {
-        transactions: delayed_txs,
-    };
-    Ok((BlueprintValidity::Valid(blueprint), total_size))
+    let transactions_with_hashes = blueprint_with_hashes
+        .transactions
+        .into_iter()
+        .map(|tx_common| {
+            let tx_hash = Keccak256::digest(&tx_common).into();
+            let tx_common = EthereumTransactionCommon::from_bytes(&tx_common)?;
+
+            Ok(Transaction {
+                tx_hash,
+                content: TransactionContent::Ethereum(tx_common),
+            })
+        })
+        .collect::<anyhow::Result<Vec<Transaction>>>()?;
+
+    delayed_txs.extend(transactions_with_hashes);
+    Ok((
+        BlueprintValidity::Valid(Blueprint {
+            transactions: delayed_txs,
+            timestamp: blueprint_with_hashes.timestamp,
+        }),
+        total_size,
+    ))
 }
 
 // Default value is 5 minutes. The rationale for 5 minutes is that we have
@@ -294,124 +312,79 @@ pub const DEFAULT_MAX_BLUEPRINT_LOOKAHEAD_IN_SECONDS: i64 = 300i64;
 fn parse_and_validate_blueprint<Host: Runtime<true>>(
     host: &mut Host,
     bytes: &[u8],
-    chain_configurations: &mut [ChainConfiguration],
+    delayed_inbox: &mut DelayedInbox,
     current_blueprint_size: usize,
     evm_node_flag: bool,
     max_blueprint_lookahead_in_seconds: i64,
-) -> anyhow::Result<(BlueprintValidity<Blueprint>, usize)> {
+) -> anyhow::Result<(BlueprintValidity, usize)> {
     // Decode
     match rlp::decode::<BlueprintWithDelayedHashes>(bytes) {
         Err(e) => Ok((BlueprintValidity::DecoderError(e), bytes.len())),
-        Ok(BlueprintWithDelayedHashes {
-            chain_blueprints,
-            timestamp,
-        }) => {
-            let mut result_chain_blueprints = vec![];
-            let mut total_size = 0;
-            for (
-                ChainConfiguration {
-                    chain_id,
-                    delayed_inbox,
-                },
-                blueprint_with_hashes,
-            ) in chain_configurations.iter_mut().zip(chain_blueprints)
+        Ok(blueprint_with_hashes) => {
+            let mut host = SafeStorage {
+                root: WORLD_STATE_PATH.into(),
+                host,
+            };
+            let head = block_storage::read_current(&mut host);
+            let (head_hash, head_timestamp) = match head {
+                Ok(block) => (block.hash, block.timestamp),
+                Err(_) => (GENESIS_PARENT_HASH, Timestamp::from(0)),
+            };
+
+            // Validate parent hash
+            #[cfg(not(feature = "benchmark"))]
+            if head_hash != blueprint_with_hashes.parent_hash {
+                return Ok((BlueprintValidity::InvalidParentHash, bytes.len()));
+            }
+
+            // Validate parent timestamp
+            #[cfg(not(feature = "benchmark"))]
+            if blueprint_with_hashes.timestamp < head_timestamp {
+                return Ok((BlueprintValidity::TimestampFromPast, bytes.len()));
+            }
+
+            // The timestamp must be within  max_blueprint_lookahead_in_seconds
+            // of the current view of the L1 timestamp.
+            //
+            // That means that the sequencer cannot produce blueprints too much
+            // in the future. If the L1 timestamp is not progressing i.e.
+            // the network is stuck, the sequencer will have to reinject the
+            // blueprint when the L1 timestamp is finally greater than
+            // blueprint timestamp.
+            //
+            // All this prevents the sequencer to manipulate too much the
+            // timestamps.
+            #[cfg(not(feature = "benchmark"))]
             {
-                let mut host = RelativeRuntime {
-                    root: world_state(chain_id)?,
-                    host: &mut *host,
-                };
-                let head = block_storage::read_current(&mut host);
-                let (head_hash, head_timestamp) = match head {
-                    Ok(block) => (block.hash, block.timestamp),
-                    Err(_) => (GENESIS_PARENT_HASH, Timestamp::from(0)),
-                };
+                let last_seen_l1_timestamp =
+                    read_last_info_per_level_timestamp(host.host)?;
+                let accepted_bound = Timestamp::from(
+                    last_seen_l1_timestamp
+                        .i64()
+                        .saturating_add(max_blueprint_lookahead_in_seconds),
+                );
 
-                // Validate parent hash
-                #[cfg(not(feature = "benchmark"))]
-                if head_hash != blueprint_with_hashes.parent_hash {
-                    return Ok((BlueprintValidity::InvalidParentHash, bytes.len()));
-                }
-
-                // Validate parent timestamp
-                #[cfg(not(feature = "benchmark"))]
-                if timestamp < head_timestamp {
-                    return Ok((BlueprintValidity::TimestampFromPast, bytes.len()));
-                }
-
-                // The timestamp must be within  max_blueprint_lookahead_in_seconds
-                // of the current view of the L1 timestamp.
-                //
-                // That means that the sequencer cannot produce blueprints too much
-                // in the future. If the L1 timestamp is not progressing i.e.
-                // the network is stuck, the sequencer will have to reinject the
-                // blueprint when the L1 timestamp is finally greater than
-                // blueprint timestamp.
-                //
-                // All this prevents the sequencer to manipulate too much the
-                // timestamps.
-                #[cfg(not(feature = "benchmark"))]
-                {
-                    let last_seen_l1_timestamp =
-                        read_last_info_per_level_timestamp(host.host)?;
-                    let accepted_bound = Timestamp::from(
-                        last_seen_l1_timestamp
-                            .i64()
-                            .saturating_add(max_blueprint_lookahead_in_seconds),
+                // In the sequencer we don't have a valid `last_seen_l1_timesteamp`
+                // so it must not fails on this.
+                if !evm_node_flag && blueprint_with_hashes.timestamp > accepted_bound {
+                    log!(
+                        host,
+                        Debug,
+                        "Accepted bound is {}, Blueprint.timestamp is {}",
+                        accepted_bound,
+                        blueprint_with_hashes.timestamp
                     );
-
-                    // In the sequencer we don't have a valid `last_seen_l1_timesteamp`
-                    // so it must not fails on this.
-                    if !evm_node_flag && timestamp > accepted_bound {
-                        log!(
-                            host,
-                            Debug,
-                            "Accepted bound is {}, Blueprint.timestamp is {}",
-                            accepted_bound,
-                            timestamp
-                        );
-                        return Ok((BlueprintValidity::TimestampFromFuture, bytes.len()));
-                    }
-                }
-
-                // Fetch delayed transactions
-                match fetch_delayed_txs(
-                    host.host,
-                    blueprint_with_hashes,
-                    delayed_inbox,
-                    current_blueprint_size,
-                ) {
-                    Ok((BlueprintValidity::Valid(chain_blueprint), size)) => {
-                        result_chain_blueprints.push(chain_blueprint);
-                        total_size += size
-                    }
-                    Ok((BlueprintValidity::InvalidParentHash, size)) => {
-                        return Ok((BlueprintValidity::InvalidParentHash, size))
-                    }
-                    Ok((BlueprintValidity::TimestampFromPast, size)) => {
-                        return Ok((BlueprintValidity::TimestampFromPast, size))
-                    }
-                    Ok((BlueprintValidity::TimestampFromFuture, size)) => {
-                        return Ok((BlueprintValidity::TimestampFromFuture, size))
-                    }
-                    Ok((BlueprintValidity::DecoderError(err), size)) => {
-                        return Ok((BlueprintValidity::DecoderError(err), size))
-                    }
-                    Ok((BlueprintValidity::DelayedHashMissing(err), size)) => {
-                        return Ok((BlueprintValidity::DelayedHashMissing(err), size))
-                    }
-                    Ok((BlueprintValidity::BlueprintTooLarge, size)) => {
-                        return Ok((BlueprintValidity::BlueprintTooLarge, size))
-                    }
-                    Err(err) => return Err(err),
+                    return Ok((BlueprintValidity::TimestampFromFuture, bytes.len()));
                 }
             }
-            Ok((
-                BlueprintValidity::Valid(Blueprint {
-                    chain_blueprints: result_chain_blueprints,
-                    timestamp,
-                }),
-                total_size,
-            ))
+
+            // Fetch delayed transactions
+            fetch_delayed_txs(
+                host.host,
+                blueprint_with_hashes,
+                delayed_inbox,
+                current_blueprint_size,
+            )
         }
     }
 }
@@ -419,7 +392,7 @@ fn parse_and_validate_blueprint<Host: Runtime<true>>(
 fn invalidate_blueprint<Host: Runtime<true>>(
     host: &mut Host,
     blueprint_path: &OwnedPath<true>,
-    error: &BlueprintValidity<Blueprint>,
+    error: &BlueprintValidity,
 ) -> Result<(), RuntimeError> {
     log!(
         host,
@@ -465,6 +438,7 @@ fn read_all_chunks_and_validate<Host: Runtime<true>>(
     match &mut config.mode {
         ConfigurationMode::Proxy => Ok((None, size)),
         ConfigurationMode::Sequencer {
+            delayed_inbox,
             evm_node_flag,
             max_blueprint_lookahead_in_seconds,
             ..
@@ -472,7 +446,7 @@ fn read_all_chunks_and_validate<Host: Runtime<true>>(
             let validity = parse_and_validate_blueprint(
                 host,
                 chunks.concat().as_slice(),
-                &mut config.chain_configurations,
+                delayed_inbox,
                 size,
                 *evm_node_flag,
                 *max_blueprint_lookahead_in_seconds,
@@ -484,11 +458,7 @@ fn read_all_chunks_and_validate<Host: Runtime<true>>(
                     host,
                     Benchmarking,
                     "Number of transactions in blueprint: {}",
-                    blueprint
-                        .chain_blueprints
-                        .iter()
-                        .map(|bp| bp.transactions.len())
-                        .sum::<usize>()
+                    blueprint.transactions.len()
                 );
                 Ok((Some(blueprint), size_with_delayed_transactions))
             } else {
@@ -502,9 +472,10 @@ fn read_all_chunks_and_validate<Host: Runtime<true>>(
 pub fn read_next_blueprint<Host: Runtime<true>>(
     host: &mut Host,
     config: &mut Configuration,
+    chain_id: &U256,
 ) -> anyhow::Result<(Option<Blueprint>, usize)> {
     let number = read_next_blueprint_number(host)?;
-    let blueprint_path = blueprint_path(number)?;
+    let blueprint_path = blueprint_path(number, chain_id)?;
     let exists = host.store_has(&blueprint_path)?.is_some();
     if exists {
         let nb_chunks = read_blueprint_nb_chunks(host, &blueprint_path)?;
@@ -547,8 +518,9 @@ pub fn read_next_blueprint<Host: Runtime<true>>(
 pub fn drop_blueprint<Host: Runtime<true>>(
     host: &mut Host,
     number: U256,
+    chain_id: &U256,
 ) -> Result<(), Error> {
-    let path = blueprint_path(number)?;
+    let path = blueprint_path(number, chain_id)?;
     host.store_delete(&path).map_err(Error::from)
 }
 
@@ -566,7 +538,7 @@ mod tests {
     use super::*;
     use crate::configuration::{DalConfiguration, Limits, TezosContracts};
     use crate::delayed_inbox::Hash;
-    use crate::storage::store_last_info_per_level_timestamp;
+    use crate::storage::{store_last_info_per_level_timestamp, ChainConfiguration};
     use crate::Timestamp;
     use primitive_types::H256;
     use tezos_crypto_rs::hash::ContractKt1Hash;
@@ -575,11 +547,12 @@ mod tests {
     use tezos_smart_rollup_encoding::public_key::PublicKey;
     use tezos_smart_rollup_host::runtime::Runtime as SdkRuntime; // Used to put traits interface in the scope
 
+    const DUMMY_CHAIN_ID: U256 = U256::one();
+
     fn test_invalid_sequencer_blueprint_is_removed(enable_dal: bool) {
         let mut host = MockKernelHost::default();
-        let chain_id = 1.into();
         let delayed_inbox =
-            DelayedInbox::new(&host, &chain_id).expect("Delayed inbox should be created");
+            DelayedInbox::new(&mut host).expect("Delayed inbox should be created");
         let delayed_bridge: ContractKt1Hash =
             ContractKt1Hash::from_base58_check("KT18amZmM5W7qDWVt2pH6uj7sCEd3kbzLrHT")
                 .unwrap();
@@ -596,12 +569,9 @@ mod tests {
         };
         let mut config = Configuration {
             tezos_contracts: TezosContracts::default(),
-            chain_configurations: vec![ChainConfiguration {
-                chain_id,
-                delayed_inbox,
-            }],
             mode: ConfigurationMode::Sequencer {
                 delayed_bridge,
+                delayed_inbox: Box::new(delayed_inbox),
                 sequencer,
                 dal,
                 evm_node_flag: false,
@@ -610,6 +580,9 @@ mod tests {
             limits: Limits::default(),
             enable_fa_bridge: false,
             garbage_collect_blocks: false,
+            chain_configurations: vec![ChainConfiguration {
+                chain_id: U256::one(),
+            }],
         };
 
         let dummy_tx_hash = Hash([0u8; TRANSACTION_HASH_SIZE]);
@@ -622,12 +595,10 @@ mod tests {
 
         let blueprint_with_invalid_hash: BlueprintWithDelayedHashes =
             BlueprintWithDelayedHashes {
-                chain_blueprints: vec![ChainBlueprintWithDelayedHashes {
-                    delayed_hashes: vec![dummy_tx_hash],
-                    parent_hash: dummy_parent_hash,
-                    transactions: vec![],
-                }],
+                delayed_hashes: vec![dummy_tx_hash],
+                parent_hash: dummy_parent_hash,
                 timestamp: Timestamp::from(42),
+                transactions: vec![],
             };
         let blueprint_with_hashes_bytes =
             rlp::Encodable::rlp_bytes(&blueprint_with_invalid_hash);
@@ -637,16 +608,17 @@ mod tests {
             number: U256::from(0),
             nb_chunks: 1u16,
             chunk_index: 0u16,
-            chain_id: None,
         };
 
         store_last_info_per_level_timestamp(&mut host, Timestamp::from(40)).unwrap();
 
+        let mut delayed_inbox =
+            DelayedInbox::new(&mut host).expect("Delayed inbox should be created");
         // Blueprint should have invalid parent hash
         let validity = parse_and_validate_blueprint(
             &mut host,
             blueprint_with_hashes_bytes.as_ref(),
-            &mut config.chain_configurations,
+            &mut delayed_inbox,
             0,
             false,
             500,
@@ -658,17 +630,17 @@ mod tests {
         );
 
         // Store blueprint
-        store_sequencer_blueprint(&mut host, seq_blueprint)
+        store_sequencer_blueprint(&mut host, seq_blueprint, &DUMMY_CHAIN_ID)
             .expect("Should be able to store sequencer blueprint");
 
         // Blueprint 0 should be stored
-        let blueprint_path = blueprint_path(U256::zero()).unwrap();
+        let blueprint_path = blueprint_path(U256::zero(), &DUMMY_CHAIN_ID).unwrap();
         let exists = host.store_has(&blueprint_path).unwrap().is_some();
         assert!(exists);
 
         // Reading the next blueprint should be None, as the delayed hash
         // isn't in the delayed inbox
-        let blueprint = read_next_blueprint(&mut host, &mut config)
+        let blueprint = read_next_blueprint(&mut host, &mut config, &DUMMY_CHAIN_ID)
             .expect("Reading next blueprint should work");
         assert!(blueprint.0.is_none());
 
@@ -684,12 +656,10 @@ mod tests {
         // Test with invalid parent hash
         let blueprint_with_invalid_parent_hash: BlueprintWithDelayedHashes =
             BlueprintWithDelayedHashes {
-                chain_blueprints: vec![ChainBlueprintWithDelayedHashes {
-                    delayed_hashes: vec![],
-                    parent_hash: H256::zero(),
-                    transactions: vec![],
-                }],
+                delayed_hashes: vec![],
+                parent_hash: H256::zero(),
                 timestamp: Timestamp::from(42),
+                transactions: vec![],
             };
         let blueprint_with_hashes_bytes =
             rlp::Encodable::rlp_bytes(&blueprint_with_invalid_parent_hash);
@@ -699,14 +669,15 @@ mod tests {
             number: U256::from(0),
             nb_chunks: 1u16,
             chunk_index: 0u16,
-            chain_id: None,
         };
 
+        let mut delayed_inbox =
+            DelayedInbox::new(&mut host).expect("Delayed inbox should be created");
         // Blueprint should have invalid parent hash
         let validity = parse_and_validate_blueprint(
             &mut host,
             blueprint_with_hashes_bytes.as_ref(),
-            &mut config.chain_configurations,
+            &mut delayed_inbox,
             0,
             false,
             500,
@@ -715,7 +686,7 @@ mod tests {
         assert_eq!(validity.0, BlueprintValidity::InvalidParentHash);
 
         // Store blueprint
-        store_sequencer_blueprint(&mut host, seq_blueprint)
+        store_sequencer_blueprint(&mut host, seq_blueprint, &DUMMY_CHAIN_ID)
             .expect("Should be able to store sequencer blueprint");
         // Blueprint 0 should be stored
         let exists = host.store_has(&blueprint_path).unwrap().is_some();
@@ -723,7 +694,7 @@ mod tests {
 
         // Reading the next blueprint should be None, as the parent hash
         // is invalid
-        let blueprint = read_next_blueprint(&mut host, &mut config)
+        let blueprint = read_next_blueprint(&mut host, &mut config, &DUMMY_CHAIN_ID)
             .expect("Reading next blueprint should work");
         assert!(blueprint.0.is_none());
 

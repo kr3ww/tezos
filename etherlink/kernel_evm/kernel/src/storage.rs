@@ -510,6 +510,7 @@ pub fn read_chain_configurations<Host: Runtime<true>>(
 }
 
 #[cfg(test)]
+#[allow(dead_code)]
 pub fn store_chain_configurations<Host: Runtime<true>>(
     host: &mut Host,
     chain_configurations: &[ChainConfiguration],

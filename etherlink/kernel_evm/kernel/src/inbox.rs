@@ -5,12 +5,9 @@
 //
 // SPDX-License-Identifier: MIT
 
-use crate::blueprint::{Blueprint, ChainBlueprint};
 use crate::blueprint_storage::store_sequencer_blueprint;
 use crate::bridge::Deposit;
-use crate::configuration::{
-    fetch_limits, ChainConfiguration, DalConfiguration, TezosContracts,
-};
+use crate::configuration::{fetch_limits, DalConfiguration, TezosContracts};
 use crate::dal::fetch_and_parse_sequencer_blueprint_from_dal;
 use crate::dal_slot_import_signal::DalSlotImportSignals;
 use crate::delayed_inbox::DelayedInbox;
@@ -23,10 +20,9 @@ use crate::fees::tx_execution_gas_limit;
 use crate::sequencer_blueprint::UnsignedSequencerBlueprint;
 use crate::storage::{
     chunked_hash_transaction_path, chunked_transaction_num_chunks,
-    chunked_transaction_path, clear_events, create_chunked_transaction,
-    read_chain_configurations, read_l1_level, read_last_info_per_level_timestamp,
-    remove_chunked_transaction, remove_sequencer, store_l1_level,
-    store_last_info_per_level_timestamp, store_transaction_chunk,
+    chunked_transaction_path, clear_events, create_chunked_transaction, read_l1_level,
+    read_last_info_per_level_timestamp, remove_chunked_transaction, remove_sequencer,
+    store_l1_level, store_last_info_per_level_timestamp, store_transaction_chunk,
 };
 use crate::tick_model::constants::{BASE_GAS, TICKS_FOR_BLUEPRINT_INTERCEPT};
 use crate::tick_model::maximum_ticks_for_sequencer_chunk;
@@ -38,7 +34,6 @@ use evm_execution::EthereumError;
 use primitive_types::U256;
 use rlp::{Decodable, DecoderError, Encodable};
 use sha3::{Digest, Keccak256};
-use std::collections::HashMap;
 use tezos_crypto_rs::hash::ContractKt1Hash;
 use tezos_ethereum::block::BlockFees;
 use tezos_ethereum::rlp_helpers::{decode_field, decode_tx_hash, next};
@@ -48,7 +43,6 @@ use tezos_ethereum::transaction::{
 use tezos_ethereum::tx_common::EthereumTransactionCommon;
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::{relative_runtime::RelativeRuntime, runtime::Runtime};
-use tezos_smart_rollup::types::Timestamp;
 use tezos_smart_rollup_encoding::public_key::PublicKey;
 
 #[allow(clippy::large_enum_variant)]
@@ -215,59 +209,7 @@ impl Transaction {
 
 #[derive(Debug, PartialEq)]
 pub struct ProxyInboxContent {
-    transaction_table: HashMap<U256, Vec<Transaction>>,
-    len: usize,
-}
-
-impl ProxyInboxContent {
-    pub fn new() -> Self {
-        Self {
-            transaction_table: HashMap::new(),
-            len: 0,
-        }
-    }
-
-    pub fn add_tx(&mut self, tx: Transaction) {
-        let chain_id = tx.content.chain_id();
-        self.transaction_table.entry(chain_id).or_default().push(tx);
-        self.len += 1
-    }
-
-    pub fn blueprint<Host: Runtime<true>>(
-        &mut self,
-        host: &Host,
-        timestamp: Timestamp,
-        chain_configurations: &[ChainConfiguration],
-    ) -> anyhow::Result<Blueprint> {
-        let mut chain_blueprints = vec![];
-
-        for chain_configuration in chain_configurations {
-            let transactions = self
-                .transaction_table
-                .remove(&chain_configuration.chain_id)
-                .unwrap_or_default();
-            self.len -= transactions.len();
-            chain_blueprints.push(ChainBlueprint { transactions })
-        }
-        if self.len > 0 {
-            let chain_ids: Vec<U256> = read_chain_configurations(host)
-                .iter()
-                .map(|chain_config| chain_config.chain_id)
-                .collect();
-            for chain_id in self.transaction_table.keys() {
-                log!(
-                    host,
-                    Error,
-                    "Transaction were found for unknown chain id: {:?}; known chain ids: {:?}", chain_id, chain_ids
-                );
-            }
-        }
-
-        Ok(Blueprint {
-            chain_blueprints,
-            timestamp,
-        })
-    }
+    pub transactions: Vec<Transaction>,
 }
 
 pub fn read_input<Host: Runtime<true>, Mode: Parsable>(
@@ -334,7 +276,7 @@ impl InputHandler for ProxyInput {
         inbox_content: &mut Self::Inbox,
     ) -> anyhow::Result<()> {
         match input {
-            Self::SimpleTransaction(tx) => inbox_content.add_tx(*tx),
+            Self::SimpleTransaction(tx) => inbox_content.transactions.push(*tx),
             Self::NewChunkedTransaction {
                 tx_hash,
                 num_chunks,
@@ -349,7 +291,7 @@ impl InputHandler for ProxyInput {
                 if let Some(tx) =
                     handle_transaction_chunk(host, tx_hash, i, chunk_hash, data)?
                 {
-                    inbox_content.add_tx(tx)
+                    inbox_content.transactions.push(tx)
                 }
             }
         }
@@ -361,7 +303,9 @@ impl InputHandler for ProxyInput {
         deposit: Deposit,
         inbox_content: &mut Self::Inbox,
     ) -> anyhow::Result<()> {
-        inbox_content.add_tx(handle_deposit(host, deposit)?);
+        inbox_content
+            .transactions
+            .push(handle_deposit(host, deposit)?);
         Ok(())
     }
 
@@ -371,7 +315,9 @@ impl InputHandler for ProxyInput {
         fa_deposit: FaDeposit,
         inbox_content: &mut Self::Inbox,
     ) -> anyhow::Result<()> {
-        inbox_content.add_tx(handle_fa_deposit(host, fa_deposit)?);
+        inbox_content
+            .transactions
+            .push(handle_fa_deposit(host, fa_deposit)?);
         Ok(())
     }
 }
@@ -388,58 +334,26 @@ fn handle_blueprint_chunk<Host: Runtime<true>>(
         blueprint.chunk_index,
         blueprint.number
     );
-    store_sequencer_blueprint(host, blueprint).map_err(Error::into)
-}
-
-fn get_delayed_inbox<'a>(
-    host: &impl Runtime<true>,
-    chain_configs: &'a mut [ChainConfiguration],
-    chain_id: U256,
-) -> Result<&'a mut DelayedInbox, Error> {
-    for chain_config in chain_configs.iter_mut() {
-        let chain_config: &'a mut ChainConfiguration = chain_config;
-        let current_chain_id: &'a mut U256 = &mut chain_config.chain_id;
-        let delayed_inbox: &'a mut DelayedInbox = &mut chain_config.delayed_inbox;
-        if chain_id == *current_chain_id {
-            return Ok(delayed_inbox);
-        }
-    }
-    // The chain id is unknown, we re-read the known chain ids
-    // from the storage to log a readable error message
-    let stored_chain_configs = crate::storage::read_chain_configurations(host);
-    let known_chain_ids: Vec<U256> = stored_chain_configs
-        .into_iter()
-        .map(|chain_config| chain_config.chain_id)
-        .collect();
-    log!(
-        host,
-        Error,
-        "Delayed transaction from unknown chain id {:?}, known chain ids are {:?}",
-        chain_id,
-        known_chain_ids
-    );
-    Err(crate::error::Error::UnknownDelayedBridge)
+    let chain_id = crate::storage::read_chain_id(host)?;
+    store_sequencer_blueprint(host, blueprint, &chain_id).map_err(Error::into)
 }
 
 impl InputHandler for SequencerInput {
     // For the sequencer, inputs are stored directly in the storage. The delayed
-    // inboxes represent part of the storage, but `Unit` would also be enough as
+    // inbox represents part of the storage, but `Unit` would also be enough as
     // there is nothing to return in the end.
-    type Inbox = Vec<ChainConfiguration>;
+    type Inbox = DelayedInbox;
 
     fn handle_input<Host: Runtime<true>>(
         host: &mut Host,
         input: Self,
-        chain_configs: &mut Self::Inbox,
+        delayed_inbox: &mut Self::Inbox,
     ) -> anyhow::Result<()> {
-        log!(host, Debug, "handling inbox input {:?}", input);
         match input {
             Self::DelayedInput(tx) => {
                 let previous_timestamp = read_last_info_per_level_timestamp(host)?;
                 let level = read_l1_level(host)?;
                 log!(host, Benchmarking, "Handling a delayed input");
-                let delayed_inbox =
-                    get_delayed_inbox(host, chain_configs, tx.content.chain_id())?;
                 delayed_inbox.save_transaction(host, *tx, previous_timestamp, level)
             }
             Self::SequencerBlueprint(SequencerBlueprint(seq_blueprint)) => {
@@ -504,14 +418,11 @@ impl InputHandler for SequencerInput {
     fn handle_deposit<Host: Runtime<true>>(
         host: &mut Host,
         deposit: Deposit,
-        chain_configs: &mut Self::Inbox,
+        delayed_inbox: &mut Self::Inbox,
     ) -> anyhow::Result<()> {
-        log!(host, Debug, "handling deposit {:?}", deposit);
         let previous_timestamp = read_last_info_per_level_timestamp(host)?;
         let level = read_l1_level(host)?;
         let tx = handle_deposit(host, deposit)?;
-        let delayed_inbox =
-            get_delayed_inbox(host, chain_configs, tx.content.chain_id())?;
         delayed_inbox.save_transaction(host, tx, previous_timestamp, level)
     }
 
@@ -519,13 +430,11 @@ impl InputHandler for SequencerInput {
     fn handle_fa_deposit<Host: Runtime<true>>(
         host: &mut Host,
         fa_deposit: FaDeposit,
-        chain_configs: &mut Self::Inbox,
+        delayed_inbox: &mut Self::Inbox,
     ) -> anyhow::Result<()> {
         let previous_timestamp = read_last_info_per_level_timestamp(host)?;
         let level = read_l1_level(host)?;
         let tx = handle_fa_deposit(host, fa_deposit)?;
-        let delayed_inbox =
-            get_delayed_inbox(host, chain_configs, tx.content.chain_id())?;
         delayed_inbox.save_transaction(host, tx, previous_timestamp, level)
     }
 }
@@ -625,13 +534,12 @@ fn force_kernel_upgrade(host: &mut impl Runtime<true>) -> anyhow::Result<()> {
     }
 }
 
-pub fn handle_input<Mode: Parsable + InputHandler + std::fmt::Debug>(
+pub fn handle_input<Mode: Parsable + InputHandler>(
     host: &mut impl Runtime<true>,
     input: Input<Mode>,
     inbox_content: &mut Mode::Inbox,
     garbage_collect_blocks: bool,
 ) -> anyhow::Result<()> {
-    log!(host, Benchmarking, "Handling inbox input {:?}", input);
     match input {
         Input::ModeSpecific(input) => Mode::handle_input(host, input, inbox_content)?,
         Input::Upgrade(kernel_upgrade) => store_kernel_upgrade(host, &kernel_upgrade)?,
@@ -668,10 +576,7 @@ enum ReadStatus {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn read_and_dispatch_input<
-    Host: Runtime<true>,
-    Mode: Parsable + InputHandler + std::fmt::Debug,
->(
+fn read_and_dispatch_input<Host: Runtime<true>, Mode: Parsable + InputHandler>(
     host: &mut Host,
     smart_rollup_address: [u8; 20],
     tezos_contracts: &TezosContracts,
@@ -689,7 +594,6 @@ fn read_and_dispatch_input<
         parsing_context,
         enable_fa_bridge,
     )?;
-    log!(host, Debug, "Read and dispatch: {:?}", input);
     match input {
         InputResult::NoInput => {
             if *inbox_is_empty {
@@ -724,10 +628,10 @@ pub fn read_proxy_inbox<Host: Runtime<true>>(
     tezos_contracts: &TezosContracts,
     enable_fa_bridge: bool,
     garbage_collect_blocks: bool,
-    timestamp: Timestamp,
-    chain_configurations: &[ChainConfiguration],
-) -> Result<Option<Blueprint>, anyhow::Error> {
-    let mut res = ProxyInboxContent::new();
+) -> Result<Option<ProxyInboxContent>, anyhow::Error> {
+    let mut res = ProxyInboxContent {
+        transactions: vec![],
+    };
     // The mutable variable is used to retrieve the information of whether the
     // inbox was empty or not. As we consume all the inbox in one go, if the
     // variable remains true, that means that the inbox was already consumed
@@ -758,13 +662,7 @@ pub fn read_proxy_inbox<Host: Runtime<true>>(
                 )
             }
             Ok(ReadStatus::Ongoing) => (),
-            Ok(ReadStatus::FinishedRead) => {
-                return Ok(Some(res.blueprint(
-                    host,
-                    timestamp,
-                    chain_configurations,
-                )?))
-            }
+            Ok(ReadStatus::FinishedRead) => return Ok(Some(res)),
             Ok(ReadStatus::FinishedIgnore) => return Ok(None),
         }
     }
@@ -789,14 +687,14 @@ pub enum StageOneStatus {
     Skipped,
 }
 
-#[allow(clippy::too_many_arguments, clippy::ptr_arg)]
+#[allow(clippy::too_many_arguments)]
 pub fn read_sequencer_inbox<Host: Runtime<true>>(
     host: &mut Host,
     smart_rollup_address: [u8; 20],
     tezos_contracts: &TezosContracts,
     delayed_bridge: ContractKt1Hash,
     sequencer: PublicKey,
-    chain_configs: &mut Vec<ChainConfiguration>,
+    delayed_inbox: &mut DelayedInbox,
     enable_fa_bridge: bool,
     dal: Option<DalConfiguration>,
     garbage_collect_blocks: bool,
@@ -839,7 +737,7 @@ pub fn read_sequencer_inbox<Host: Runtime<true>>(
             tezos_contracts,
             &mut parsing_context,
             &mut inbox_is_empty,
-            chain_configs,
+            delayed_inbox,
             enable_fa_bridge,
             garbage_collect_blocks,
         ) {
@@ -866,7 +764,6 @@ pub fn read_sequencer_inbox<Host: Runtime<true>>(
                         .maximum_allowed_ticks
                         .saturating_sub(parsing_context.allocated_ticks)
                 );
-                log!(host, Debug, "End of stage one");
                 return Ok(StageOneStatus::Done);
             }
             Ok(ReadStatus::FinishedIgnore) => return Ok(StageOneStatus::Skipped),
@@ -878,7 +775,7 @@ pub fn read_sequencer_inbox<Host: Runtime<true>>(
 mod tests {
     use super::*;
     use crate::blueprint_storage::{blueprint_path, store_next_blueprint_number};
-    use crate::configuration::{ChainConfiguration, TezosContracts};
+    use crate::configuration::TezosContracts;
     use crate::dal_slot_import_signal::{
         DalSlotIndicesList, DalSlotIndicesOfLevel, UnsignedDalSlotSignals,
     };
@@ -887,15 +784,14 @@ mod tests {
     use crate::storage::*;
     use primitive_types::U256;
     use std::fmt::Write;
-    use tezos_crypto_rs::hash::ContractKt1Hash;
     use tezos_crypto_rs::hash::SmartRollupHash;
     use tezos_crypto_rs::hash::UnknownSignature;
     use tezos_crypto_rs::hash::{HashTrait, SecretKeyEd25519};
     use tezos_data_encoding::types::Bytes;
     use tezos_ethereum::transaction::TRANSACTION_HASH_SIZE;
-    use tezos_evm_runtime::runtime::{MockKernelHost, Runtime};
+    use tezos_evm_runtime::runtime::MockKernelHost;
     use tezos_smart_rollup_core::PREIMAGE_HASH_SIZE;
-    use tezos_smart_rollup_debug::Runtime as SdkRuntime;
+    use tezos_smart_rollup_debug::Runtime;
     use tezos_smart_rollup_encoding::contract::Contract;
     use tezos_smart_rollup_encoding::inbox::ExternalMessageFrame;
     use tezos_smart_rollup_encoding::michelson::{MichelsonBytes, MichelsonOr};
@@ -903,6 +799,8 @@ mod tests {
     use tezos_smart_rollup_encoding::smart_rollup::SmartRollupAddress;
     use tezos_smart_rollup_encoding::timestamp::Timestamp;
     use tezos_smart_rollup_mock::TransferMetadata;
+
+    const DUMMY_CHAIN_ID: U256 = U256::one();
 
     const SMART_ROLLUP_ADDRESS: [u8; 20] = [
         20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1,
@@ -1010,38 +908,13 @@ mod tests {
         (data, tx)
     }
 
-    fn assert_blueprint_transactions(
-        _host: &impl Runtime<true>,
-        blueprint: Blueprint,
-        expected_transactions: Vec<Transaction>,
-    ) {
-        assert_eq!(
-            blueprint.chain_blueprints,
-            vec![ChainBlueprint {
-                transactions: expected_transactions
-            }]
-        )
-    }
-
-    fn dummy_chain_config(
-        host: &impl tezos_evm_runtime::runtime::Runtime<true>,
-        chain_id: U256,
-    ) -> ChainConfiguration {
-        let delayed_inbox = DelayedInbox::new(host, &chain_id).unwrap();
-        ChainConfiguration {
-            chain_id,
-            delayed_inbox,
-        }
-    }
-
     #[test]
     fn parse_valid_simple_transaction() {
         let mut host = MockKernelHost::default();
 
         let tx_bytes = &hex::decode("f86d80843b9aca00825208940b52d4d3be5d18a7ab5e4476a2f5382bbf2b38d888016345785d8a000080820a95a0d9ef1298c18c88604e3f08e14907a17dfa81b1dc6b37948abe189d8db5cb8a43a06fc7040a71d71d3cb74bd05ead7046b10668ad255da60391c017eea31555f156").unwrap();
         let tx = EthereumTransactionCommon::from_bytes(tx_bytes).unwrap();
-        let chain_id = tx.chain_id.unwrap();
-        store_chain_id(&mut host, chain_id).unwrap();
+        store_chain_id(&mut host, tx.chain_id.unwrap()).unwrap();
         let tx_hash = Keccak256::digest(tx_bytes).into();
         let input =
             Input::ModeSpecific(ProxyInput::SimpleTransaction(Box::new(Transaction {
@@ -1052,15 +925,12 @@ mod tests {
         host.host
             .add_external(Bytes::from(input_to_bytes(SMART_ROLLUP_ADDRESS, input)));
 
-        let chain_configs = vec![dummy_chain_config(&host, chain_id)];
         let inbox_content = read_proxy_inbox(
             &mut host,
             SMART_ROLLUP_ADDRESS,
             &TezosContracts::default(),
             false,
             false,
-            0.into(),
-            &chain_configs,
         )
         .unwrap()
         .unwrap();
@@ -1068,7 +938,7 @@ mod tests {
             tx_hash,
             content: Ethereum(tx),
         }];
-        assert_blueprint_transactions(&host, inbox_content, expected_transactions);
+        assert_eq!(inbox_content.transactions, expected_transactions);
     }
 
     #[test]
@@ -1077,8 +947,7 @@ mod tests {
         let mut host = MockKernelHost::with_address(address);
 
         let (data, tx) = large_transaction();
-        let chain_id = tx.chain_id.unwrap();
-        store_chain_id(&mut host, chain_id).unwrap();
+        store_chain_id(&mut host, tx.chain_id.unwrap()).unwrap();
         let tx_hash: [u8; TRANSACTION_HASH_SIZE] = Keccak256::digest(data.clone()).into();
 
         let inputs = make_chunked_transactions(tx_hash, data);
@@ -1088,15 +957,12 @@ mod tests {
                 .add_external(Bytes::from(input_to_bytes(SMART_ROLLUP_ADDRESS, input)))
         }
 
-        let chain_configs = vec![dummy_chain_config(&host, chain_id)];
         let inbox_content = read_proxy_inbox(
             &mut host,
             SMART_ROLLUP_ADDRESS,
             &TezosContracts::default(),
             false,
             false,
-            0.into(),
-            &chain_configs,
         )
         .unwrap()
         .unwrap();
@@ -1104,7 +970,7 @@ mod tests {
             tx_hash,
             content: Ethereum(tx),
         }];
-        assert_blueprint_transactions(&host, inbox_content, expected_transactions);
+        assert_eq!(inbox_content.transactions, expected_transactions);
     }
 
     #[test]
@@ -1141,8 +1007,6 @@ mod tests {
 
         let transfer_metadata = TransferMetadata::new(sender.clone(), source);
         host.host.add_transfer(payload, &transfer_metadata);
-
-        let chain_configs = vec![dummy_chain_config(&host, 1.into())];
         let _inbox_content = read_proxy_inbox(
             &mut host,
             [0; 20],
@@ -1155,8 +1019,6 @@ mod tests {
             },
             false,
             false,
-            0.into(),
-            &chain_configs,
         )
         .unwrap()
         .unwrap();
@@ -1197,15 +1059,12 @@ mod tests {
             new_chunk2,
         )));
 
-        let chain_configs = vec![dummy_chain_config(&host, 1.into())];
         let _inbox_content = read_proxy_inbox(
             &mut host,
             SMART_ROLLUP_ADDRESS,
             &TezosContracts::default(),
             false,
             false,
-            0.into(),
-            &chain_configs,
         )
         .unwrap();
 
@@ -1251,15 +1110,12 @@ mod tests {
         host.host
             .add_external(Bytes::from(input_to_bytes(SMART_ROLLUP_ADDRESS, chunk)));
 
-        let chain_configs = vec![dummy_chain_config(&host, 1.into())];
         let _inbox_content = read_proxy_inbox(
             &mut host,
             SMART_ROLLUP_ADDRESS,
             &TezosContracts::default(),
             false,
             false,
-            0.into(),
-            &chain_configs,
         )
         .unwrap();
 
@@ -1293,15 +1149,12 @@ mod tests {
         host.host
             .add_external(Bytes::from(input_to_bytes(SMART_ROLLUP_ADDRESS, chunk)));
 
-        let chain_configs = vec![dummy_chain_config(&host, 1.into())];
         let _inbox_content = read_proxy_inbox(
             &mut host,
             SMART_ROLLUP_ADDRESS,
             &TezosContracts::default(),
             false,
             false,
-            0.into(),
-            &chain_configs,
         )
         .unwrap();
 
@@ -1336,8 +1189,7 @@ mod tests {
         let mut host = MockKernelHost::default();
 
         let (data, tx) = large_transaction();
-        let chain_id = tx.chain_id.unwrap();
-        store_chain_id(&mut host, chain_id).unwrap();
+        store_chain_id(&mut host, tx.chain_id.unwrap()).unwrap();
         let tx_hash: [u8; TRANSACTION_HASH_SIZE] = Keccak256::digest(data.clone()).into();
 
         let inputs = make_chunked_transactions(tx_hash, data);
@@ -1354,23 +1206,20 @@ mod tests {
         host.host
             .add_external(Bytes::from(input_to_bytes(SMART_ROLLUP_ADDRESS, chunk0)));
 
-        let chain_configs = vec![dummy_chain_config(&host, chain_id)];
         let inbox_content = read_proxy_inbox(
             &mut host,
             SMART_ROLLUP_ADDRESS,
             &TezosContracts::default(),
             false,
             false,
-            0.into(),
-            &chain_configs,
         )
         .unwrap()
         .unwrap();
         assert_eq!(
-            inbox_content.chain_blueprints,
-            vec![ChainBlueprint {
+            inbox_content,
+            ProxyInboxContent {
                 transactions: vec![],
-            }]
+            }
         );
 
         // On the next level, try to re-give the chunks, but this time in full:
@@ -1384,8 +1233,6 @@ mod tests {
             &TezosContracts::default(),
             false,
             false,
-            0.into(),
-            &chain_configs,
         )
         .unwrap()
         .unwrap();
@@ -1394,7 +1241,7 @@ mod tests {
             tx_hash,
             content: Ethereum(tx),
         }];
-        assert_blueprint_transactions(&host, inbox_content, expected_transactions);
+        assert_eq!(inbox_content.transactions, expected_transactions);
     }
 
     #[test]
@@ -1410,8 +1257,7 @@ mod tests {
         fc7040a71d71d3cb74bd05ead7046b10668ad255da60391c017eea31555f156").unwrap();
         let tx_hash = Keccak256::digest(tx_bytes).into();
         let tx = EthereumTransactionCommon::from_bytes(tx_bytes).unwrap();
-        let chain_id = tx.chain_id.unwrap();
-        store_chain_id(&mut host, chain_id).unwrap();
+        store_chain_id(&mut host, tx.chain_id.unwrap()).unwrap();
 
         let input =
             Input::ModeSpecific(ProxyInput::SimpleTransaction(Box::new(Transaction {
@@ -1444,15 +1290,12 @@ mod tests {
 
         host.host.add_external(framed);
 
-        let chain_configs = vec![dummy_chain_config(&host, chain_id)];
         let inbox_content = read_proxy_inbox(
             &mut host,
             SMART_ROLLUP_ADDRESS,
             &TezosContracts::default(),
             false,
             false,
-            0.into(),
-            &chain_configs,
         )
         .unwrap()
         .unwrap();
@@ -1460,7 +1303,7 @@ mod tests {
             tx_hash,
             content: Ethereum(tx),
         }];
-        assert_blueprint_transactions(&host, inbox_content, expected_transactions);
+        assert_eq!(inbox_content.transactions, expected_transactions);
     }
 
     #[test]
@@ -1471,15 +1314,12 @@ mod tests {
         // an empty inbox content. As we test in isolation there is nothing
         // in the inbox, we mock it by adding a single input.
         host.host.add_external(Bytes::from(vec![]));
-        let chain_configs = vec![dummy_chain_config(&host, 1.into())];
         let inbox_content = read_proxy_inbox(
             &mut host,
             SMART_ROLLUP_ADDRESS,
             &TezosContracts::default(),
             false,
             false,
-            0.into(),
-            &chain_configs,
         )
         .unwrap();
         assert!(inbox_content.is_some());
@@ -1491,8 +1331,6 @@ mod tests {
             &TezosContracts::default(),
             false,
             false,
-            0.into(),
-            &chain_configs,
         )
         .unwrap();
         assert!(inbox_content.is_none());
@@ -1554,7 +1392,6 @@ mod tests {
     ) -> bool {
         // Prepare the host.
         let mut host = MockKernelHost::default();
-        let chain_id = 1.into();
         let address = smart_rollup_address();
         store_next_blueprint_number(&mut host, head_level + 1).unwrap();
 
@@ -1572,27 +1409,22 @@ mod tests {
         // Add to the inbox.
         host.host.add_external(framed);
         // Consume the inbox
-        let delayed_inbox = DelayedInbox::new(&host, &chain_id).unwrap();
-        let delayed_bridge =
-            ContractKt1Hash::from_base58_check("KT18amZmM5W7qDWVt2pH6uj7sCEd3kbzLrHT")
-                .unwrap();
+        let mut delayed_inbox = DelayedInbox::new(&mut host).unwrap();
         let _ = read_sequencer_inbox(
             &mut host,
             SMART_ROLLUP_ADDRESS,
             &TezosContracts::default(),
-            delayed_bridge,
+            ContractKt1Hash::from_b58check("KT18amZmM5W7qDWVt2pH6uj7sCEd3kbzLrHT")
+                .unwrap(),
             pk.clone(),
-            &mut vec![crate::configuration::ChainConfiguration {
-                chain_id,
-                delayed_inbox,
-            }],
+            &mut delayed_inbox,
             false,
             None,
             false,
         )
         .unwrap();
 
-        let path = blueprint_path(unsigned_blueprint.number).unwrap();
+        let path = blueprint_path(unsigned_blueprint.number, &DUMMY_CHAIN_ID).unwrap();
         // The blueprint was valid if it was stored in the storage.
         host.store_has(&path).unwrap().is_some()
     }
@@ -1620,7 +1452,6 @@ mod tests {
             number: 7.into(),
             nb_chunks: 3,
             chunk_index: 0,
-            chain_id: None,
         };
         let is_valid =
             insert_blueprint_and_read_inbox(head_level, &valid_sk, &pk, &blueprint);

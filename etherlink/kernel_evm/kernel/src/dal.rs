@@ -219,10 +219,7 @@ pub mod tests {
 
     use crate::{
         block::GENESIS_PARENT_HASH,
-        sequencer_blueprint::{
-            BlueprintWithDelayedHashes, ChainBlueprintWithDelayedHashes,
-            UnsignedSequencerBlueprint,
-        },
+        sequencer_blueprint::{BlueprintWithDelayedHashes, UnsignedSequencerBlueprint},
     };
 
     use super::{fetch_and_parse_sequencer_blueprint_from_dal, DAL_BLUEPRINT_INPUT_TAG};
@@ -266,12 +263,10 @@ pub mod tests {
             .collect();
         let timestamp = Timestamp::from(123456);
         BlueprintWithDelayedHashes {
-            chain_blueprints: vec![ChainBlueprintWithDelayedHashes {
-                transactions,
-                parent_hash: GENESIS_PARENT_HASH,
-                delayed_hashes: vec![],
-            }],
             timestamp,
+            transactions,
+            parent_hash: GENESIS_PARENT_HASH,
+            delayed_hashes: vec![],
         }
     }
 
@@ -289,7 +284,6 @@ pub mod tests {
                 nb_chunks: nb_chunks as u16,
                 number,
                 chunk_index: chunk_index as u16,
-                chain_id: None,
             })
             .collect()
     }

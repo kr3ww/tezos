@@ -178,7 +178,6 @@ pub trait Parsable {
         Self: std::marker::Sized;
 
     fn parse_internal_bytes(
-        host: &impl Runtime<true>,
         source: ContractKt1Hash,
         bytes: &[u8],
         context: &mut Self::Context,
@@ -278,7 +277,6 @@ impl Parsable for ProxyInput {
     }
 
     fn parse_internal_bytes(
-        _: &impl Runtime<true>,
         _: ContractKt1Hash,
         _: &[u8],
         _: &mut (),
@@ -539,23 +537,15 @@ impl Parsable for SequencerInput {
 
     /// Parses transactions that come from the delayed inbox.
     fn parse_internal_bytes(
-        host: &impl Runtime<true>,
         source: ContractKt1Hash,
         bytes: &[u8],
         context: &mut Self::Context,
     ) -> InputResult<Self> {
-        log!(
-            host,
-            Debug,
-            "Parsing of delayed transaction internal message. Source is {:?}",
-            source
-        );
         context.allocated_ticks = context
             .allocated_ticks
             .saturating_sub(TICKS_FOR_DELAYED_MESSAGES);
 
         if context.delayed_bridge.as_ref() != source.as_ref() {
-            log!(host, Error, "Parsing of delayed transaction internal message failed because the source is {:?} but the expected bridge was {:?}.", source, context.delayed_bridge);
             return InputResult::Unparsable;
         };
 
@@ -716,7 +706,6 @@ impl<Mode: Parsable> InputResult<Mode> {
         inbox_msg_id: u32,
         enable_fa_deposits: bool,
     ) -> Self {
-        log!(host, Debug, "Entering parse_internal_transfer");
         if transfer.destination.hash().as_ref() != smart_rollup_address {
             log!(
                 host,
@@ -733,15 +722,7 @@ impl<Mode: Parsable> InputResult<Mode> {
                 MichelsonOr::Left(MichelsonPair(receiver, ticket)) => {
                     match &ticket.creator().0 {
                         Contract::Originated(kt1) => {
-                            let ticketer = tezos_contracts.ticketer.as_ref();
-                            log!(host, Debug, "Parsing a deposit from ticketer {:?}, expected ticketer is {:?}", kt1, ticketer);
-                            if Some(kt1) == ticketer {
-                                log!(
-                                    host,
-                                    Debug,
-                                    "Parsing a deposit for ticketer {:?}",
-                                    kt1
-                                );
+                            if Some(kt1) == tezos_contracts.ticketer.as_ref() {
                                 Self::parse_deposit(
                                     host,
                                     ticket,
@@ -779,7 +760,7 @@ impl<Mode: Parsable> InputResult<Mode> {
                     }
                 }
                 MichelsonOr::Right(MichelsonBytes(bytes)) => {
-                    Mode::parse_internal_bytes(host, source, &bytes, context)
+                    Mode::parse_internal_bytes(source, &bytes, context)
                 }
             },
             MichelsonOr::Right(MichelsonBytes(bytes)) => {
@@ -808,7 +789,6 @@ impl<Mode: Parsable> InputResult<Mode> {
         msg_id: u32,
         enable_fa_deposits: bool,
     ) -> Self {
-        log!(host, Debug, "Entering parse_internal");
         match message {
             InternalInboxMessage::InfoPerLevel(info) => {
                 InputResult::Input(Input::Info(LevelWithInfo { level, info }))
@@ -835,7 +815,6 @@ impl<Mode: Parsable> InputResult<Mode> {
         context: &mut Mode::Context,
         enable_fa_deposits: bool,
     ) -> Self {
-        log!(host, Debug, "Parsing input {:?}", input);
         let bytes = Message::as_ref(&input);
         let (input_tag, remaining) = parsable!(bytes.split_first());
         if *input_tag == SIMULATION_TAG {
@@ -847,19 +826,16 @@ impl<Mode: Parsable> InputResult<Mode> {
                 InboxMessage::External(message) => {
                     Self::parse_external(message, &smart_rollup_address, context)
                 }
-                InboxMessage::Internal(message) => {
-                    log!(host, Debug, "Parsing internal message {:?}", message);
-                    Self::parse_internal(
-                        host,
-                        message,
-                        &smart_rollup_address,
-                        tezos_contracts,
-                        context,
-                        input.level,
-                        input.id,
-                        enable_fa_deposits,
-                    )
-                }
+                InboxMessage::Internal(message) => Self::parse_internal(
+                    host,
+                    message,
+                    &smart_rollup_address,
+                    tezos_contracts,
+                    context,
+                    input.level,
+                    input.id,
+                    enable_fa_deposits,
+                ),
             },
             Err(err) => {
                 log!(host, Debug, "Failed to parse {:?}; Error: {:?}", bytes, err);
@@ -932,7 +908,6 @@ pub mod tests {
             number: 7.into(),
             nb_chunks: 3,
             chunk_index: 0,
-            chain_id: None,
         };
 
         // Blueprint chunk for level 7 is ok.
