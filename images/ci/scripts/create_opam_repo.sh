@@ -1,6 +1,7 @@
 #!/bin/sh
 
 set -eu
+set -x
 
 # When running the script manually, version.sh is in: scripts/
 # But in the Dockerfile, the script is copied to: ./
@@ -89,7 +90,33 @@ OPAMSOLVERTIMEOUT=600 opam admin filter --yes --resolve \
 rm -rf packages/"$dummy_pkg" packages/octez-deps
 
 echo "Add safer hashes."
-opam admin list --short | while read -r line ; do
-  opam admin add-hashes sha256 sha512 -p $line
+
+# Retry mechanism for opam admin add-hashes
+# The opam admin add-hashes command often hangs when fetching hashes from erratique.ch.
+# To mitigate this, we implement a retry mechanism with exponential backoff.
+# This approach retries the command up to 3 times with increasing delays between attempts.
+# If the command fails, it waits for a specified delay before retrying.
+# The delay increases exponentially to reduce the load on the server and give it time to recover.
+
+MAX_RETRIES=3
+RETRY_DELAY=10
+
+for i in $(seq 1 $MAX_RETRIES); do
+  if opam admin add-hashes sha256 sha512; then
+    echo "Hashes added successfully."
+    break
+  else
+    echo "Failed to add hashes. Attempt $i of $MAX_RETRIES ❌"
+    if [ $i -lt $MAX_RETRIES ]; then
+      # Use exponential backoff
+      RETRY_DELAY=$((RETRY_DELAY * 3))
+      echo "Retrying in $RETRY_DELAY seconds..."
+      sleep $RETRY_DELAY
+    else
+      echo "All attempts to add hashes failed. 🚨"
+      exit 1
+    fi
+  fi
 done
+
 cd ..
