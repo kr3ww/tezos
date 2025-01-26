@@ -30,11 +30,11 @@ use tezos_smart_rollup_core::smart_rollup_core::ReadInputMessageInfo;
 #[cfg(feature = "alloc")]
 use alloc::string::String;
 
-#[derive(Copy, Eq, PartialEq, Clone, Debug)]
+#[derive(Eq, PartialEq, Clone, Debug)]
 /// Errors that may be returned when called [Runtime] methods.
 pub enum RuntimeError {
     /// Attempted to read from/delete a key that does not exist.
-    PathNotFound,
+    PathNotFound(String),
     /// Attempted to get a subkey at an out-of-bounds index.
     StoreListIndexOutOfBounds,
     /// Errors returned by the host functions
@@ -55,7 +55,7 @@ impl std::error::Error for RuntimeError {
 impl core::fmt::Display for RuntimeError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Self::PathNotFound => write!(f, "RuntimeError::PathNotFound"),
+            Self::PathNotFound(s) => write!(f, "RuntimeError::PathNotFound {}", s),
             Self::HostErr(e) => e.fmt(f),
             Self::DecodingError => write!(f, "RuntimeError::DecodingError"),
             Self::StoreListIndexOutOfBounds => {
@@ -485,7 +485,7 @@ where
 
     fn store_delete<T: Path<true>>(&mut self, path: &T) -> Result<(), RuntimeError> {
         if let Ok(None) = Runtime::store_has(self, path) {
-            return Err(RuntimeError::PathNotFound);
+            return Err(RuntimeError::PathNotFound(format!("{}", path)));
         }
 
         let res =
@@ -731,13 +731,13 @@ fn check_path_has_value<'a>(
     runtime: &'a impl Runtime<true>,
     path: &'a impl Path<true>,
 ) -> impl FnOnce(RuntimeError) -> RuntimeError + 'a {
-    |err| {
+    move |err| {
         if let Ok(Some(ValueType::Value | ValueType::ValueWithSubtree)) =
             runtime.store_has(path)
         {
             err
         } else {
-            RuntimeError::PathNotFound
+            RuntimeError::PathNotFound(format!("{}", path))
         }
     }
 }
@@ -746,11 +746,11 @@ fn check_path_exists<'a, T: Path<true>>(
     runtime: &'a impl Runtime<true>,
     path: &'a T,
 ) -> impl FnOnce(RuntimeError) -> RuntimeError + 'a {
-    |err| {
+    move |err| {
         if let Ok(Some(_)) = runtime.store_has(path) {
             err
         } else {
-            RuntimeError::PathNotFound
+            RuntimeError::PathNotFound(format!("{}", path))
         }
     }
 }

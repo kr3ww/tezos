@@ -107,7 +107,7 @@ impl<const IS_ABSOLUTE: bool> IndexableStorage<IS_ABSOLUTE> {
             Ok(l) => Ok(l),
             Err(
                 GenStorageError::Runtime(
-                    RuntimeError::PathNotFound
+                    RuntimeError::PathNotFound(_)
                     | RuntimeError::HostErr(tezos_smart_rollup_host::Error::StoreNotAValue)
                     | RuntimeError::HostErr(
                         tezos_smart_rollup_host::Error::StoreInvalidAccess,

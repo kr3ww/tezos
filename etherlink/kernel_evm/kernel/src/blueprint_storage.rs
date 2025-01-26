@@ -186,7 +186,7 @@ pub fn read_next_blueprint_number<Host: Runtime<true>>(
     host: &Host,
 ) -> anyhow::Result<U256> {
     match read_u256_le(host, &NEXT_BLUEPRINT_NUMBER) {
-        Err(GenStorageError::Runtime(RuntimeError::PathNotFound)) => Ok(U256::zero()),
+        Err(GenStorageError::Runtime(RuntimeError::PathNotFound(_))) => Ok(U256::zero()),
         res => Ok(res?),
     }
 }

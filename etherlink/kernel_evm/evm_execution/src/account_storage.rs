@@ -472,7 +472,7 @@ impl EthereumAccount {
         // would be dead code.
         match host.store_read_all(&path) {
             Ok(bytes) => Ok(bytes),
-            Err(RuntimeError::PathNotFound) => {
+            Err(RuntimeError::PathNotFound(_)) => {
                 let code_hash = self.code_hash(host)?;
                 code_storage::CodeStorage::get_code(host, &code_hash).map_err(Into::into)
             }
