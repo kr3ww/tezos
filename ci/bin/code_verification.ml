@@ -1983,6 +1983,7 @@ let jobs pipeline_type =
       ~name:"debug_npm_usage"
       ~image:Images.CI.e2etest
       ~stage:Stages.test
+      ~parallel:(Vector 100)
       (* should not fetch npm registry *)
       (* e.g. npm http fetch GET 200 https://registry.npmjs.org/eth-cli N ms (cache updated/missed) *)
       ["npx --verbose eth-cli --help"]

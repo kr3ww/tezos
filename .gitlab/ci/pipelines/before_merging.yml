@@ -35,3 +35,4 @@ debug_npm_usage:
   timeout: 60 minutes
   script:
   - npx --verbose eth-cli --help
+  parallel: 100
