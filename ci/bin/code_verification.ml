@@ -1975,4 +1975,16 @@ let jobs pipeline_type =
     (* No manual jobs on the scheduled pipeline *)
     | Schedule_extended_test -> []
   in
-  start_stage @ sanity @ build @ packaging @ test @ coverage @ doc @ manual
+  ignore
+    (start_stage @ sanity @ build @ packaging @ test @ coverage @ doc @ manual) ;
+  let job_test_npx : tezos_job =
+    job
+      ~__POS__
+      ~name:"debug_npm_usage"
+      ~image:Images.CI.e2etest
+      ~stage:Stages.test
+      (* should not fetch npm registry *)
+      (* e.g. npm http fetch GET 200 https://registry.npmjs.org/eth-cli N ms (cache updated/missed) *)
+      ["npx --verbose eth-cli --help"]
+  in
+  [job_test_npx]
