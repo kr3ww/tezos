@@ -533,7 +533,7 @@ pub fn produce<Host: Runtime<true>>(
     let mut block_infos = vec![];
     // Check if there's a BIP in storage to resume its execution
 
-    for chain_config in storage::read_chain_configurations(host) {
+    for chain_config in config.chain_configurations.clone() {
         // TODO: avoid recomputing precompiles at each loop iteration
         let precompiles = precompiles::precompile_set(config.enable_fa_bridge);
         let chain_id = chain_config.chain_id;
