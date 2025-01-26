@@ -446,6 +446,12 @@ fn promote_block<Host: Runtime<true>>(
     config: &mut Configuration,
     delayed_txs: Vec<TransactionHash>,
 ) -> anyhow::Result<()> {
+    log!(
+        safe_host,
+        Debug,
+        "Promoting block for chain id {}",
+        chain_id
+    );
     let current_timestamp = block_storage::read_current_timestamp(safe_host)?;
     if block_in_progress {
         storage::delete_block_in_progress(safe_host)?;
@@ -612,6 +618,7 @@ pub fn produce<Host: Runtime<true>>(
     {
         let mut blocks_in_progress = vec![];
         for (chain_id, block_info) in block_infos.iter_mut() {
+            log!(host, Debug, "BP -> BIP for chain id {}", chain_id);
             match next_bip_from_blueprint(
                 host,
                 chain_id,
@@ -622,6 +629,12 @@ pub fn produce<Host: Runtime<true>>(
             )? {
                 BlueprintParsing::Next(bip) => blocks_in_progress.push(*bip),
                 BlueprintParsing::None => {
+                    log!(
+                        host,
+                        Debug,
+                        "No more BP stored for chain id {}, terminating stage 2",
+                        chain_id
+                    );
                     log!(host, Benchmarking, "Estimated ticks: {}", tick_counter.c);
                     return Ok(ComputationResult::Finished);
                 }
