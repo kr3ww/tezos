@@ -273,6 +273,7 @@ pub mod tests {
     pub fn chunk_blueprint(
         blueprint: BlueprintWithDelayedHashes,
         number: U256,
+        chain_id: U256,
     ) -> Vec<UnsignedSequencerBlueprint> {
         let bytes = blueprint.rlp_bytes();
         let chunks = bytes.chunks(MAX_CHUNK_SIZE);
@@ -284,6 +285,7 @@ pub mod tests {
                 nb_chunks: nb_chunks as u16,
                 number,
                 chunk_index: chunk_index as u16,
+                chain_id: Some(chain_id),
             })
             .collect()
     }
@@ -348,7 +350,7 @@ pub mod tests {
         let mut host = MockKernelHost::default();
 
         let blueprint = dummy_big_blueprint(100);
-        let chunks = chunk_blueprint(blueprint, 0.into());
+        let chunks = chunk_blueprint(blueprint, 0.into(), U256::one());
         assert!(
             chunks.len() >= 2,
             "Blueprint is composed of {} chunks, but at least two are required for the test to make sense",
@@ -380,7 +382,7 @@ pub mod tests {
         let mut host = MockKernelHost::default();
 
         let blueprint = dummy_big_blueprint(100);
-        let chunks = chunk_blueprint(blueprint, 0.into());
+        let chunks = chunk_blueprint(blueprint, 0.into(), U256::one());
 
         assert!(
             chunks.len() >= 2,
@@ -440,17 +442,20 @@ pub mod tests {
     fn test_parse_slot_resume_after_invalid_chunk() {
         let mut host = MockKernelHost::default();
 
-        let valid_blueprint_chunks_1 = chunk_blueprint(dummy_big_blueprint(1), 0.into());
+        let valid_blueprint_chunks_1 =
+            chunk_blueprint(dummy_big_blueprint(1), 0.into(), U256::one());
 
         let invalid_blueprint_chunks = {
-            let mut chunks = chunk_blueprint(dummy_big_blueprint(1), 0.into());
+            let mut chunks =
+                chunk_blueprint(dummy_big_blueprint(1), 0.into(), U256::one());
             for chunk in chunks.iter_mut() {
                 chunk.nb_chunks = crate::blueprint_storage::MAXIMUM_NUMBER_OF_CHUNKS + 1
             }
             chunks
         };
 
-        let valid_blueprint_chunks_2 = chunk_blueprint(dummy_big_blueprint(1), 0.into());
+        let valid_blueprint_chunks_2 =
+            chunk_blueprint(dummy_big_blueprint(1), 0.into(), U256::one());
 
         let mut chunks = vec![];
         chunks.extend(valid_blueprint_chunks_1.clone());
@@ -535,7 +540,7 @@ pub mod tests {
         let mut host = MockKernelHost::default();
 
         let blueprint = dummy_big_blueprint(1);
-        let chunks = chunk_blueprint(blueprint, 0.into());
+        let chunks = chunk_blueprint(blueprint, 0.into(), U256::one());
 
         let dal_parameters = host.reveal_dal_parameters();
         let published_level = host.host.level();
@@ -571,7 +576,11 @@ pub mod tests {
     fn chunk_blueprint_range(min: usize, max: usize) -> Vec<UnsignedSequencerBlueprint> {
         let mut chunks = vec![];
         for n in min..max {
-            chunks.extend(chunk_blueprint(dummy_big_blueprint(1), n.into()));
+            chunks.extend(chunk_blueprint(
+                dummy_big_blueprint(1),
+                n.into(),
+                U256::one(),
+            ));
         }
         chunks
     }

@@ -334,7 +334,10 @@ fn handle_blueprint_chunk<Host: Runtime<true>>(
         blueprint.chunk_index,
         blueprint.number
     );
-    let chain_id = crate::storage::read_chain_id(host)?;
+    let chain_id = match blueprint.chain_id {
+        Some(chain_id) => chain_id,
+        None => crate::storage::read_chain_id(host)?,
+    };
     store_sequencer_blueprint(host, blueprint, &chain_id).map_err(Error::into)
 }
 
@@ -1452,6 +1455,7 @@ mod tests {
             number: 7.into(),
             nb_chunks: 3,
             chunk_index: 0,
+            chain_id: Some(DUMMY_CHAIN_ID),
         };
         let is_valid =
             insert_blueprint_and_read_inbox(head_level, &valid_sk, &pk, &blueprint);
