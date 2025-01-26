@@ -24,9 +24,11 @@ oc.docker:ci:amd64:
   artifacts:
     reports:
       dotenv: ci_image_tag.env
+  parallel: 11
 
 debug_npm_usage:
-  image: ${ci_image_name}/e2etest:${ci_image_tag}
+  #image: ${ci_image_name}/e2etest:${ci_image_tag}
+  image: node:22-alpine
   stage: test
   tags:
   - gcp
@@ -34,5 +36,21 @@ debug_npm_usage:
   - oc.docker:ci:amd64
   timeout: 60 minutes
   script:
+  # - npx --verbose eth-cli --help
+  #- sleep 1800
+  - NODE_MODULES_DIR="$HOME/.node_modules"
+  - mkdir -p ${NODE_MODULES_DIR}
+  - apk add git
+  - export npm_config_prefix=${NODE_MODULES_DIR}
+  - npm install -g npm
   - npx --verbose eth-cli --help
+  #- ./scripts/ci/npx.sh
+  - ls -R ${NODE_MODULES_DIR}
+  #- sleep 1800
   parallel: 100
+  cache:
+    key: ${CI_PROJECT_NAME}
+    paths:
+      - ${NODE_MODULES_DIR}/
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "disabled"' # disable this job, it used to debug npm issue.
