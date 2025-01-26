@@ -336,7 +336,10 @@ fn handle_blueprint_chunk<Host: Runtime<true>>(
     );
     let chain_id = match blueprint.chain_id {
         Some(chain_id) => chain_id,
-        None => crate::storage::read_chain_id(host)?,
+        None => {
+            log!(host, Debug, "Handling a blueprint chunk with no set chain id, storing it for the default chain");
+            crate::storage::read_chain_id(host)?
+        }
     };
     store_sequencer_blueprint(host, blueprint, &chain_id).map_err(Error::into)
 }
