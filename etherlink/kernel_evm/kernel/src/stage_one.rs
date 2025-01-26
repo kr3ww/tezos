@@ -29,6 +29,7 @@ pub fn fetch_proxy_blueprints<Host: Runtime<true>>(
     tezos_contracts: &TezosContracts,
     enable_fa_bridge: bool,
     garbage_collect_blocks: bool,
+    chain_id: &U256,
 ) -> Result<StageOneStatus, anyhow::Error> {
     if let Some(ProxyInboxContent { transactions }) = read_proxy_inbox(
         host,
@@ -43,7 +44,7 @@ pub fn fetch_proxy_blueprints<Host: Runtime<true>>(
             timestamp,
         };
         // Store the blueprint.
-        store_inbox_blueprint(host, blueprint, &crate::storage::read_chain_id(host)?)?;
+        store_inbox_blueprint(host, blueprint, chain_id)?;
         Ok(StageOneStatus::Reboot)
     } else {
         Ok(StageOneStatus::Done)
@@ -176,13 +177,20 @@ pub fn fetch_blueprints<Host: Runtime<true>>(
             config.garbage_collect_blocks,
             &config.chain_configurations,
         ),
-        ConfigurationMode::Proxy => fetch_proxy_blueprints(
-            host,
-            smart_rollup_address,
-            &config.tezos_contracts,
-            config.enable_fa_bridge,
-            config.garbage_collect_blocks,
-        ),
+        ConfigurationMode::Proxy => {
+            let chain_id = match config.chain_configurations.first() {
+                Some(chain_config) => chain_config.chain_id,
+                None => crate::storage::read_chain_id(host)?,
+            };
+            fetch_proxy_blueprints(
+                host,
+                smart_rollup_address,
+                &config.tezos_contracts,
+                config.enable_fa_bridge,
+                config.garbage_collect_blocks,
+                &chain_id,
+            )
+        }
     }
 }
 
