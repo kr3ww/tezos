@@ -31,6 +31,7 @@ let _ = Format.eprintf "%b@." has_tag_dal
 
 let () =
   Tezt_cloud.register
+    ?vms:(if has_tag_dal then Some Dal.vms else None)
     ~tags:([Tag.cloud] @ if has_tag_dal then ["dal"] else [])
     () ;
   Basic.register () ;
