@@ -30,7 +30,9 @@ let has_tag_dal = has_tag "dal"
 let _ = Format.eprintf "%b@." has_tag_dal
 
 let () =
-  Tezt_cloud.register ~tags:([Tag.cloud] @ if has_tag_dal then ["dal"] else []) ;
+  Tezt_cloud.register
+    ~tags:([Tag.cloud] @ if has_tag_dal then ["dal"] else [])
+    () ;
   Basic.register () ;
   Dal.register () ;
   Layer1.register () ;

@@ -40,33 +40,37 @@ end
 
 module Cloud = Cloud
 
-let register_docker_push ~tags =
+let register_docker_push ?vms ~tags () =
   Cloud.register
-    ?vms:None
+    ?vms
+    ~deploy:false
     ~__FILE__
     ~title:"Push the dockerfile to the GCP registry"
     ~tags:("docker" :: "push" :: tags)
   @@ fun _cloud -> Jobs.docker_build ~push:true ()
 
-let register_docker_build ~tags =
+let register_docker_build ?vms ~tags () =
   Cloud.register
-    ?vms:None
+    ?vms
+    ~deploy:false
     ~__FILE__
     ~title:"Build the dockerfile"
     ~tags:("docker" :: "build" :: tags)
   @@ fun _cloud -> Jobs.docker_build ~push:false ()
 
-let register_deploy_docker_registry ~tags =
+let register_deploy_docker_registry ?vms ~tags () =
   Cloud.register
-    ?vms:None
+    ?vms
+    ~deploy:false
     ~__FILE__
     ~title:"Deploy docker registry"
     ~tags:("docker" :: "registry" :: "deploy" :: tags)
   @@ fun _cloud -> Jobs.deploy_docker_registry ()
 
-let register_destroy_vms ~tags =
+let register_destroy_vms ?vms ~tags () =
   Cloud.register
-    ?vms:None
+    ?vms
+    ~deploy:false
     ~__FILE__
     ~title:"Destroy terraform VMs"
     ~tags:("terraform" :: "destroy" :: "vms" :: tags)
@@ -77,9 +81,10 @@ let register_destroy_vms ~tags =
   let* () = Terraform.VM.destroy workspaces ~project_id in
   Terraform.VM.Workspace.destroy ~tezt_cloud
 
-let register_prometheus_import ~tags =
+let register_prometheus_import ?vms ~tags () =
   Cloud.register
-    ?vms:None
+    ?vms
+    ~deploy:false
     ~__FILE__
     ~title:"Import a snapshot into a prometheus container"
     ~tags:("prometheus" :: "import" :: tags)
@@ -87,17 +92,19 @@ let register_prometheus_import ~tags =
   let* prometheus = Prometheus.run_with_snapshot () in
   Prometheus.shutdown prometheus
 
-let register_clean_up_vms ~tags =
+let register_clean_up_vms ?vms ~tags () =
   Cloud.register
-    ?vms:None
+    ?vms
+    ~deploy:false
     ~__FILE__
     ~title:"Clean ups VMs manually"
     ~tags:("clean" :: "up" :: tags)
   @@ fun _cloud -> Jobs.clean_up_vms ()
 
-let register_list_vms ~tags =
+let register_list_vms ?vms ~tags () =
   Cloud.register
-    ?vms:None
+    ?vms
+    ~deploy:false
     ~__FILE__
     ~title:"List VMs"
     ~tags:("list" :: "vms" :: tags)
@@ -106,9 +113,10 @@ let register_list_vms ~tags =
   let* _ = Gcloud.list_vms ~prefix:Env.tezt_cloud in
   Lwt.return_unit
 
-let register_create_dns_zone ~tags =
+let register_create_dns_zone ?vms ~tags () =
   Cloud.register
-    ?vms:None
+    ?vms
+    ~deploy:false
     ~__FILE__
     ~title:"Create a new DNS zone"
     ~tags:("create" :: "dns" :: "zone" :: tags)
@@ -129,9 +137,10 @@ let register_create_dns_zone ~tags =
           | None -> unit)
         domains
 
-let register_describe_dns_zone ~tags =
+let register_describe_dns_zone ?vms ~tags () =
   Cloud.register
-    ?vms:None
+    ?vms
+    ~deploy:false
     ~__FILE__
     ~title:"Describe a new DNS zone"
     ~tags:("describe" :: "dns" :: "zone" :: tags)
@@ -143,9 +152,10 @@ let register_describe_dns_zone ~tags =
       unit)
     zones
 
-let register_list_dns_domains ~tags =
+let register_list_dns_domains ?vms ~tags () =
   Cloud.register
-    ?vms:None
+    ?vms
+    ~deploy:false
     ~__FILE__
     ~title:"List the DNS domains currently in use"
     ~tags:("describe" :: "dns" :: "list" :: tags)
@@ -157,9 +167,10 @@ let register_list_dns_domains ~tags =
       unit)
     zones
 
-let register_dns_add ~tags =
+let register_dns_add ?vms ~tags () =
   Cloud.register
-    ?vms:None
+    ?vms
+    ~deploy:false
     ~__FILE__
     ~title:"Register a new DNS entry"
     ~tags:("dns" :: "add" :: tags)
@@ -186,9 +197,10 @@ let register_dns_add ~tags =
   in
   Gcloud.DNS.add_subdomain ~zone ~name:domain ~value:ip
 
-let register_dns_remove ~tags =
+let register_dns_remove ?vms ~tags () =
   Cloud.register
-    ?vms:None
+    ?vms
+    ~deploy:false
     ~__FILE__
     ~title:"Remove a DNS entry"
     ~tags:("dns" :: "remove" :: tags)
@@ -210,16 +222,16 @@ let register_dns_remove ~tags =
           unit)
     domains
 
-let register ~tags =
-  register_docker_push ~tags ;
-  register_docker_build ~tags ;
-  register_deploy_docker_registry ~tags ;
-  register_destroy_vms ~tags ;
-  register_prometheus_import ~tags ;
-  register_clean_up_vms ~tags ;
-  register_list_vms ~tags ;
-  register_create_dns_zone ~tags ;
-  register_describe_dns_zone ~tags ;
-  register_list_dns_domains ~tags ;
-  register_dns_add ~tags ;
-  register_dns_remove ~tags
+let register ?vms ~tags () =
+  register_docker_push ?vms ~tags () ;
+  register_docker_build ?vms ~tags () ;
+  register_deploy_docker_registry ?vms ~tags () ;
+  register_destroy_vms ?vms ~tags () ;
+  register_prometheus_import ?vms ~tags () ;
+  register_clean_up_vms ?vms ~tags () ;
+  register_list_vms ?vms ~tags () ;
+  register_create_dns_zone ?vms ~tags () ;
+  register_describe_dns_zone ?vms ~tags () ;
+  register_list_dns_domains ?vms ~tags () ;
+  register_dns_add ?vms ~tags () ;
+  register_dns_remove ?vms ~tags ()

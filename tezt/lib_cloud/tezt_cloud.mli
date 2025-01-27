@@ -177,4 +177,4 @@ end
 (** [register ~tags] register a set of jobs that can be used for setting
    requirements related to cloud scenarios. Some tags can be given for all the
    registered jobs. *)
-val register : tags:string list -> unit
+val register : ?vms:Configuration.t list -> tags:string list -> unit -> unit
