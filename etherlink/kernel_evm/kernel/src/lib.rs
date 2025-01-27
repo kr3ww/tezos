@@ -405,7 +405,8 @@ mod tests {
     use crate::main;
     use crate::parsing::RollupType;
     use crate::storage::{
-        read_transaction_receipt_status, store_chain_id, ENABLE_FA_BRIDGE,
+        read_transaction_receipt_status, store_chain_id, ChainConfiguration,
+        ENABLE_FA_BRIDGE,
     };
     use crate::{
         blueprint::Blueprint,
@@ -553,10 +554,12 @@ mod tests {
     #[test]
     fn test_reboot_during_block_production() {
         // init host
+        let chain_id = DUMMY_CHAIN_ID;
         let mut host = MockKernelHost::default();
+        store_chain_id(&mut host, chain_id).unwrap();
         let mut host = SafeStorage {
             host: &mut host,
-            root: WORLD_STATE_PATH.into(),
+            root: crate::block::world_state(&chain_id).unwrap(),
         };
 
         let block_fees = dummy_block_fees();
@@ -636,6 +639,7 @@ mod tests {
 
         let mut configuration = Configuration {
             limits,
+            chain_configurations: vec![ChainConfiguration { chain_id }],
             ..Configuration::default()
         };
 
