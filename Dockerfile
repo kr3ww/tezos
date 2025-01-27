@@ -8,7 +8,7 @@ FROM ${BUILD_IMAGE}:${BUILD_IMAGE_VERSION} as builder
 
 
 # hadolint ignore=DL3006
-FROM ${BASE_IMAGE}/${BASE_IMAGE_VERSION} as intermediate
+FROM ${BASE_IMAGE}/${BASE_IMAGE_VERSION} AS intermediate
 # Pull in built binaries
 COPY --chown=tezos:nogroup --from=builder /home/tezos/tezos/bin /home/tezos/bin
 # Add parameters for active protocols

@@ -34,3 +34,4 @@ RUN npm install --omit=optional
 # launch benchmarking
 ENTRYPOINT ["./command.sh"]
 CMD ["-j", "10", "--", "--mode", "sequencer", "--multi-blueprint"]
+# DUMMY

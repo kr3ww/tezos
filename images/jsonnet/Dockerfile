@@ -31,3 +31,4 @@ RUN apt-get update && \
     go install github.com/google/go-jsonnet/cmd/jsonnet-lint@7903819 && \
     go install github.com/google/go-jsonnet/cmd/jsonnet@7903819 && \
     rm -rf /var/lib/apt/lists/*
+# DUMMY

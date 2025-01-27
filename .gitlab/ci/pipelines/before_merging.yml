@@ -158,16 +158,16 @@ docker:hadolint:
   - gcp
   rules:
   - changes:
-    - Dockerfile
-    - build.Dockerfile
+    - '**/*.Dockerfile'
+    - '**/Dockerfile'
     when: on_success
   needs:
   - trigger
   dependencies: []
   timeout: 60 minutes
   script:
-  - hadolint build.Dockerfile
   - hadolint Dockerfile
+  - hadolint build.Dockerfile
 
 oc.ocaml_fmt:
   image: ${ci_image_name}/build:${ci_image_tag}
