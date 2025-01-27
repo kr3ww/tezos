@@ -2335,6 +2335,44 @@ let _octez_workers_tests =
         alcotezt;
       ]
 
+let octez_parallel_workers =
+  let (PPX {preprocess; preprocessor_deps}) = ppx_profiler in
+  octez_lib
+    "tezos-parallel-workers"
+    ~path:"src/lib_parallel_workers"
+    ~synopsis:"Worker library"
+    ~documentation:
+      Dune.
+        [
+          [S "package"; S "octez-libs"];
+          [S "mld_files"; S "tezos_parallel_workers"];
+        ]
+    ~preprocess
+    ~preprocessor_deps
+    ~deps:
+      [
+        octez_base |> open_ ~m:"TzPervasives" |> open_;
+        octez_stdlib_unix |> open_;
+        octez_profiler_backend;
+      ]
+
+let _octez_parallel_workers_tests =
+  tezt
+    ["mocked_worker"; "test_parallel_workers_unit"]
+    ~path:"src/lib_parallel_workers/test"
+    ~opam:"octez-libs"
+    ~deps:
+      [
+        octez_stdlib |> open_;
+        octez_stdlib_unix |> open_;
+        octez_base |> open_ |> open_ ~m:"TzPervasives"
+        |> open_ ~m:"Worker_types";
+        octez_parallel_workers |> open_;
+        octez_test_helpers |> open_;
+        octez_base_test_helpers |> open_;
+        alcotezt;
+      ]
+
 let octez_merkle_proof_encoding =
   octez_lib
     "tezos-context.merkle_proof_encoding"
