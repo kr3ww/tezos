@@ -31,7 +31,7 @@ type sequencer_setup = {
   boot_sector : string;
   kernel : Uses.t;
   enable_dal : bool;
-  l2_chain_id : int;
+  l2_chain_ids : int list;
 }
 
 let uses _protocol =
@@ -423,7 +423,7 @@ let setup_sequencer ?max_delayed_inbox_blueprint_length ?next_wasm_runtime
       boot_sector = output;
       kernel;
       enable_dal;
-      l2_chain_id = 1;
+      l2_chain_ids;
     }
 
 (* Register a single variant of a test but for all protocols. *)

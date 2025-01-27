@@ -1230,7 +1230,7 @@ let test_send_transaction_to_delayed_inbox =
            l1_contracts;
            sc_rollup_address;
            sc_rollup_node;
-           l2_chain_id;
+           l2_chain_ids;
            _;
          }
              _protocol ->
@@ -1264,7 +1264,10 @@ let test_send_transaction_to_delayed_inbox =
   (* Assert that the expected transaction hash is found in the delayed inbox
      durable storage path. *)
   let* () =
-    Delayed_inbox.assert_mem ~l2_chain_id (Sc_rollup_node sc_rollup_node) hash
+    Delayed_inbox.assert_mem
+      ~l2_chain_id:(List.hd l2_chain_ids)
+      (Sc_rollup_node sc_rollup_node)
+      hash
   in
   (* Test that paying more than 1XTZ is allowed. *)
   let* _hash =
@@ -1282,10 +1285,11 @@ let test_send_deposit_to_delayed_inbox =
            l1_contracts;
            sc_rollup_address;
            sc_rollup_node;
-           l2_chain_id;
+           l2_chain_ids;
            _;
          }
              _protocol ->
+  let l2_chain_id = List.hd l2_chain_ids in
   let amount = Tez.of_int 16 in
   let depositor = Constant.bootstrap5 in
   let receiver =
@@ -1420,10 +1424,11 @@ let test_delayed_transfer_is_included =
            sequencer;
            proxy;
            observer;
-           l2_chain_id;
+           l2_chain_ids;
            _;
          }
              _protocol ->
+  let l2_chain_id = List.hd l2_chain_ids in
   let endpoint = Evm_node.endpoint sequencer in
   (* This is a transfer from Eth_account.bootstrap_accounts.(0) to
      Eth_account.bootstrap_accounts.(1). *)
@@ -1485,10 +1490,11 @@ let test_largest_delayed_transfer_is_included =
            sc_rollup_node;
            sequencer;
            proxy;
-           l2_chain_id;
+           l2_chain_ids;
            _;
          }
              _protocol ->
+  let l2_chain_id = List.hd l2_chain_ids in
   let _endpoint = Evm_node.endpoint sequencer in
   (* This is the largest ethereum transaction we transfer via the bridge contract. *)
   let max_data = String.make 64896 '0' in
@@ -1568,10 +1574,11 @@ let test_delayed_deposit_is_included =
            sc_rollup_node;
            sequencer;
            proxy;
-           l2_chain_id;
+           l2_chain_ids;
            _;
          }
              _protocol ->
+  let l2_chain_id = List.hd l2_chain_ids in
   let endpoint = Evm_node.endpoint sequencer in
 
   let amount = Tez.of_int 16 in
@@ -1690,11 +1697,12 @@ let test_delayed_fa_deposit_is_included =
            sc_rollup_node;
            sequencer;
            proxy;
-           l2_chain_id;
+           l2_chain_ids;
            _;
          }
              _protocol ->
   (* let endpoint = Evm_node.endpoint sequencer in *)
+  let l2_chain_id = List.hd l2_chain_ids in
   let amount = 42 in
   let depositor = Constant.bootstrap5 in
   let receiver = "0x1074Fd1EC02cbeaa5A90450505cF3B48D834f3EB" in
@@ -1766,11 +1774,12 @@ let test_delayed_fa_deposit_is_ignored_if_feature_disabled =
            sc_rollup_node;
            sequencer;
            proxy;
-           l2_chain_id;
+           l2_chain_ids;
            _;
          }
              _protocol ->
   (* let endpoint = Evm_node.endpoint sequencer in *)
+  let l2_chain_id = List.hd l2_chain_ids in
   let amount = 42 in
   let depositor = Constant.bootstrap5 in
   let receiver = "0x1074Fd1EC02cbeaa5A90450505cF3B48D834f3EB" in
@@ -1892,11 +1901,12 @@ let test_invalid_delayed_transaction =
            sc_rollup_node;
            sequencer;
            proxy;
-           l2_chain_id;
+           l2_chain_ids;
            _;
          }
              _protocol ->
   (* Produces an invalid transaction by setting an invalid nonce. *)
+  let l2_chain_id = List.hd l2_chain_ids in
   let* invalid_nonce =
     Cast.craft_tx
       ~source_private_key:Eth_account.bootstrap_accounts.(0).private_key
@@ -1987,11 +1997,12 @@ let test_fa_withdrawal_is_included =
            sc_rollup_node;
            sequencer;
            proxy;
-           l2_chain_id;
+           l2_chain_ids;
            _;
          }
              _protocol ->
   (* 1. Deposit some tickets *)
+  let l2_chain_id = List.hd l2_chain_ids in
   let amount = 42 in
   let depositor = Constant.bootstrap5 in
   let receiver = Eth_account.bootstrap_accounts.(0).address in
@@ -2224,10 +2235,11 @@ let test_delayed_deposit_from_init_rollup_node =
            sc_rollup_node;
            sequencer;
            proxy;
-           l2_chain_id;
+           l2_chain_ids;
            _;
          }
              _protocol ->
+  let l2_chain_id = List.hd l2_chain_ids in
   let receiver = "0x1074Fd1EC02cbeaa5A90450505cF3B48D834f3EB" in
   let* receiver_balance_prev =
     Eth_cli.balance ~account:receiver ~endpoint:(Evm_node.endpoint sequencer) ()
@@ -2359,12 +2371,13 @@ let test_init_from_rollup_node_with_delayed_inbox =
            client;
            l1_contracts;
            sc_rollup_address;
-           l2_chain_id;
+           l2_chain_ids;
            _;
          }
              _protocol ->
   (* The sequencer is needed to produce an initial block for the init from
      rollup node to work. *)
+  let l2_chain_id = List.hd l2_chain_ids in
   let* () = bake_until_sync ~sc_rollup_node ~client ~sequencer ~proxy () in
   let* () = Evm_node.terminate sequencer in
   let* () = Evm_node.terminate observer in
@@ -3306,10 +3319,11 @@ let test_legacy_deposits_dispatched_after_kernel_upgrade =
                client;
                sequencer;
                proxy;
-               l2_chain_id;
+               l2_chain_ids;
                _;
              }
              _protocol ->
+  let l2_chain_id = List.hd l2_chain_ids in
   let* () =
     match Kernel.commit_of from with
     | Some from_commit ->
@@ -6001,10 +6015,11 @@ let test_outbox_size_limit_resilience ~slow =
            sc_rollup_node;
            sequencer;
            proxy;
-           l2_chain_id;
+           l2_chain_ids;
            _;
          }
              _protocol ->
+  let l2_chain_id = List.hd l2_chain_ids in
   let endpoint = Evm_node.endpoint sequencer in
 
   (* Make a tez deposit *)
