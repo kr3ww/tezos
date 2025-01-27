@@ -2114,7 +2114,7 @@ impl<'a, Host: Runtime<false>> EvmHandler<'a, Host> {
     }
 }
 
-fn update_cache<Host: Runtime<true>>(
+fn update_cache<Host: Runtime<false>>(
     handler: &mut EvmHandler<'_, Host>,
     address: H160,
     index: H256,
@@ -2130,7 +2130,7 @@ fn update_cache<Host: Runtime<true>>(
     }
 }
 
-fn find_storage_key<Host: Runtime<true>>(
+fn find_storage_key<Host: Runtime<false>>(
     handler: &mut EvmHandler<'_, Host>,
     address: H160,
     index: H256,
@@ -2148,7 +2148,7 @@ fn find_storage_key<Host: Runtime<true>>(
 
 /// Committing the storage cache means that the current layer changes
 /// are propagated to the previous one and the current layer is popped.
-fn commit_storage_cache<Host: Runtime<true>>(
+fn commit_storage_cache<Host: Runtime<false>>(
     handler: &mut EvmHandler<'_, Host>,
     current_layer: usize,
 ) {
@@ -2162,7 +2162,7 @@ fn commit_storage_cache<Host: Runtime<true>>(
     }
 }
 
-fn cached_storage_access<Host: Runtime<true>>(
+fn cached_storage_access<Host: Runtime<false>>(
     handler: &mut EvmHandler<'_, Host>,
     address: H160,
     index: H256,

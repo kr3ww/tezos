@@ -381,7 +381,7 @@ impl EthereumAccount {
 
     pub fn read_storage(
         &self,
-        host: &impl Runtime<true>,
+        host: &impl Runtime<false>,
         index: &H256,
     ) -> Result<StorageValue, AccountStorageError> {
         let path = self.storage_path(index)?;
