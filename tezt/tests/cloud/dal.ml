@@ -2626,8 +2626,7 @@ type agent_kind =
   | Etherlink_dal_observer of {slot_index : int}
   | Etherlink_producer of int
 
-let benchmark () =
-  toplog "Parsing CLI done" ;
+let vms =
   let vms =
     [
       (if configuration.bootstrap then [Bootstrap] else []);
@@ -2674,30 +2673,31 @@ let benchmark () =
         Format.asprintf "etherlink-dal-observer-%d" slot_index
     | Etherlink_producer i -> Format.asprintf "etherlink-producer-%d" i
   in
-  let vms =
-    vms
-    |> List.map (fun agent_kind ->
-           let name = name_of agent_kind in
-           match agent_kind with
-           | Bootstrap -> default_vm_configuration ~name
-           | Baker i -> (
-               match configuration.stake_machine_type with
-               | None -> default_vm_configuration ~name
-               | Some list -> (
-                   try
-                     let machine_type = List.nth list i in
-                     Configuration.make ?docker_image ~machine_type ~name ()
-                   with _ -> default_vm_configuration ~name))
-           | Producer _ | Observer _ | Etherlink_dal_operator
-           | Etherlink_dal_observer _ -> (
-               match configuration.producer_machine_type with
-               | None -> Configuration.make ?docker_image ~name ()
-               | Some machine_type ->
-                   Configuration.make ?docker_image ~machine_type ~name ())
-           | Etherlink_operator -> default_vm_configuration ~name
-           | Etherlink_producer _ -> default_vm_configuration ~name
-           | Reverse_proxy -> default_vm_configuration ~name)
-  in
+  vms
+  |> List.map (fun agent_kind ->
+         let name = name_of agent_kind in
+         match agent_kind with
+         | Bootstrap -> default_vm_configuration ~name
+         | Baker i -> (
+             match configuration.stake_machine_type with
+             | None -> default_vm_configuration ~name
+             | Some list -> (
+                 try
+                   let machine_type = List.nth list i in
+                   Configuration.make ?docker_image ~machine_type ~name ()
+                 with _ -> default_vm_configuration ~name))
+         | Producer _ | Observer _ | Etherlink_dal_operator
+         | Etherlink_dal_observer _ -> (
+             match configuration.producer_machine_type with
+             | None -> Configuration.make ?docker_image ~name ()
+             | Some machine_type ->
+                 Configuration.make ?docker_image ~machine_type ~name ())
+         | Etherlink_operator -> default_vm_configuration ~name
+         | Etherlink_producer _ -> default_vm_configuration ~name
+         | Reverse_proxy -> default_vm_configuration ~name)
+
+let benchmark () =
+  toplog "Parsing CLI done" ;
   Cloud.register
   (* docker images are pushed before executing the test in case binaries are modified locally. This way we always use the latest ones. *)
     ~vms
