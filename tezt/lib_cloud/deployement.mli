@@ -15,6 +15,17 @@ type t
     when all the vms are deployed. Consequently, it can take some time. *)
 val deploy : configurations:Configuration.t list -> t Lwt.t
 
+type workspace_plan = {
+  vm_configuration : Configuration.vm;
+  configurations : Configuration.t list;
+  number_of_vms : int;
+}
+
+type plan = {workspace_info : (string, workspace_plan) Hashtbl.t}
+
+(** [deployment_plan configurations] returns the deployment plan for the current scenario. *)
+val deployment_plan : configurations:Configuration.t list -> plan
+
 (** [get_agents t] returns the list of agents deployed. *)
 val agents : t -> Agent.t list
 

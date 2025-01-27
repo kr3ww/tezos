@@ -169,7 +169,7 @@ module Remote = struct
         in
         Lwt.return_unit
 
-  let deployment_plan configurations =
+  let deployment_plan ~configurations =
     (* VMs are grouped per group of configuration. Each group leads to one workspace. *)
     List.to_seq configurations
     |> Seq.group (fun Configuration.{workspace_name; _} configuration ->
@@ -189,7 +189,7 @@ module Remote = struct
       configuration. Each configuration leads to one terraform workspace.
     *)
   let deploy ~configurations =
-    let deployment_plan = deployment_plan configurations in
+    let deployment_plan = deployment_plan ~configurations in
     let* () = Terraform.Docker_registry.init () in
     let* () = Terraform.VM.init () in
     let workspaces_names =
@@ -405,6 +405,16 @@ module Localhost = struct
 end
 
 type t = Remote of Remote.t | Localhost of Localhost.t
+
+let deployment_plan ~configurations =
+  match Env.mode with
+  | `Localhost -> {workspace_info = Hashtbl.create 0}
+  | `Cloud -> Remote.deployment_plan ~configurations
+  | `Host ->
+      let configuration = Proxy.make_config () in
+      let configurations = configuration :: configurations in
+      Remote.deployment_plan ~configurations
+  | `Orchestrator -> assert false
 
 let deploy ~configurations =
   match Env.mode with
