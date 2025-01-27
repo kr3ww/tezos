@@ -5,13 +5,13 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-(* type workspace_plan = { *)
-(*   vm_configuration : Configuration.vm; *)
-(*   configurations : Configuration.t list; *)
-(*   number_of_vms : int; *)
-(* } *)
+type workspace_plan = {
+  vm_configuration : Configuration.vm;
+  configurations : Configuration.t list;
+  number_of_vms : int;
+}
 
-(* type plan = (string, workspace_plan) Hashtbl.t *)
+type plan = {workspace_info : (string, workspace_plan) Hashtbl.t}
 
 (* Infrastructure to deploy on Google Cloud *)
 module Remote = struct
@@ -169,34 +169,40 @@ module Remote = struct
         in
         Lwt.return_unit
 
+  let deployment_plan configurations =
+    (* VMs are grouped per group of configuration. Each group leads to one workspace. *)
+    List.to_seq configurations
+    |> Seq.group (fun Configuration.{workspace_name; _} configuration ->
+           workspace_name = configuration.workspace_name)
+    |> Seq.map (fun seq ->
+           let Configuration.{vm = vm_configuration; name = _; workspace_name} =
+             Seq.uncons seq |> Option.get |> fst
+           in
+           ( workspace_name,
+             {vm_configuration; configurations; number_of_vms = Seq.length seq}
+           ))
+    |> Hashtbl.of_seq
+    |> fun workspace_info -> {workspace_info}
+
   (*
       Deployment requires to create new VMs and organizing them per group of
       configuration. Each configuration leads to one terraform workspace.
     *)
   let deploy ~configurations =
-    let agents_info = Hashtbl.create 11 in
-    let workspaces_info =
-      (* VMs are grouped per group of configuration. Each group leads to one workspace. *)
-      List.to_seq configurations
-      |> Seq.group (fun Configuration.{workspace_name; _} configuration ->
-             workspace_name = configuration.workspace_name)
-      |> Seq.map (fun seq ->
-             let Configuration.{vm = vm_configuration; name = _; workspace_name}
-                 =
-               Seq.uncons seq |> Option.get |> fst
-             in
-             (workspace_name, (vm_configuration, configurations, Seq.length seq)))
-    in
+    let deployment_plan = deployment_plan configurations in
     let* () = Terraform.Docker_registry.init () in
     let* () = Terraform.VM.init () in
-    let workspaces_names = workspaces_info |> Seq.map fst |> List.of_seq in
+    let workspaces_names =
+      deployment_plan.workspace_info |> Hashtbl.to_seq_keys |> List.of_seq
+    in
     let tezt_cloud = Env.tezt_cloud in
     let* () = Terraform.VM.Workspace.init ~tezt_cloud workspaces_names in
+    let agents_info = Hashtbl.create 11 in
     let* agents =
-      workspaces_info |> List.of_seq
+      deployment_plan.workspace_info |> Hashtbl.to_seq |> List.of_seq
       |> Lwt_list.map_s
            (fun
-             (workspace_name, (vm_configuration, configurations, number_of_vms))
+             (workspace_name, {vm_configuration; configurations; number_of_vms})
            ->
              let* () =
                Jobs.docker_build
