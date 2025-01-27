@@ -85,13 +85,13 @@ module PVM :
           ( Raw_level.to_int32 inbox_level,
             Z.to_int64 message_counter,
             Sc_rollup.Inbox_message.unsafe_to_string payload )
-    | Sc_rollup.(Reveal (Metadata {address; origination_level})) ->
-        Reveal
-          (Metadata
-             ( Sc_rollup.Address.to_bytes address,
-               Raw_level.to_int32 origination_level ))
-    | Sc_rollup.(Reveal (Raw_data data)) -> Reveal (RawData data)
-    | _ -> assert false
+    | Sc_rollup.(Reveal reveal_data) ->
+        let raw_reveal_data =
+          Data_encoding.Binary.to_string_exn
+            Sc_rollup.input_encoding
+            (Sc_rollup.Reveal reveal_data)
+        in
+        Backend.Reveal raw_reveal_data
 
   let set_input input state = Backend.set_input state (to_pvm_input input)
 

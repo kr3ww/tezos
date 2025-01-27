@@ -18,20 +18,43 @@ type state = Api.state
 
 type status = Api.status
 
-type reveal_data = Api.reveal_data
+type input = Api.input =
+  | InboxMessage of int32 * int64 * string
+  | Reveal of string
 
-type input = Api.input
-
-type input_request = Api.input_request
+type input_request =
+  | NoInputRequired
+  | Initial
+  | FirstAfter of int32 * int64
+  | NeedsReveal of string
 
 type proof = Api.proof
 
+type output_info = Api.output_info = {
+  message_index : int64;
+  outbox_level : int32;
+}
+
 type output_proof = Api.output_proof
 
-type output = Api.output
+type output = {output_info : output_info; data_encoded_message : string}
 
 let riscv_hash_to_rollup_state_hash (bytes : bytes) : hash =
   Tezos_crypto.Hashed.Smart_rollup_state_hash.of_bytes_exn bytes
+
+let from_api_output (output : Api.output) : output =
+  {
+    output_info = output.output_info;
+    data_encoded_message = String.of_bytes output.data_encoded_message;
+  }
+
+let from_api_input_request (input_request : Api.input_request) : input_request =
+  match input_request with
+  | NoInputRequired -> NoInputRequired
+  | Initial -> Initial
+  | FirstAfter (outbox_level, message_index) ->
+      FirstAfter (outbox_level, message_index)
+  | NeedsReveal raw_bytes -> NeedsReveal (String.of_bytes raw_bytes)
 
 (* The kernel debug logging function (`string -> unit Lwt.t`) passed by the node
  * to [compute_step] and [compute_step_many] cannot be passed directly
@@ -110,9 +133,9 @@ let string_of_status status = Api.octez_riscv_string_of_status status
 
 let install_boot_sector state boot_sector =
   Lwt.return
-    (Api.octez_riscv_install_boot_sector state (Bytes.of_string boot_sector))
+  @@ Api.octez_riscv_install_boot_sector state (Bytes.of_string boot_sector)
 
-let get_current_level state = Lwt.return (Api.octez_riscv_get_level state)
+let get_current_level state = Lwt.return @@ Api.octez_riscv_get_level state
 
 let state_hash state =
   riscv_hash_to_rollup_state_hash @@ Api.octez_riscv_state_hash state
@@ -125,7 +148,8 @@ let proof_start_state proof =
 let proof_stop_state proof =
   riscv_hash_to_rollup_state_hash @@ Api.octez_riscv_proof_stop_state proof
 
-let verify_proof input proof = Api.octez_riscv_verify_proof input proof
+let verify_proof input proof =
+  Option.map from_api_input_request @@ Api.octez_riscv_verify_proof input proof
 
 let produce_proof input state = Api.octez_riscv_produce_proof input state
 
@@ -133,15 +157,15 @@ let serialise_proof proof = Api.octez_riscv_serialise_proof proof
 
 let deserialise_proof proof = Api.octez_riscv_deserialise_proof proof
 
-let output_of_output_proof output_proof =
-  Api.octez_riscv_output_of_output_proof output_proof
+let output_info_of_output_proof output_proof =
+  Api.octez_riscv_output_info_of_output_proof output_proof
 
 let state_of_output_proof output_proof =
   riscv_hash_to_rollup_state_hash
   @@ Api.octez_riscv_state_of_output_proof output_proof
 
 let verify_output_proof output_proof =
-  Api.octez_riscv_verify_output_proof output_proof
+  Option.map from_api_output @@ Api.octez_riscv_verify_output_proof output_proof
 
 let serialise_output_proof output_proof =
   Api.octez_riscv_serialise_output_proof output_proof

@@ -109,24 +109,55 @@ pub enum RevealData<'a> {
     Metadata(&'a [u8], u32),
 }
 
+// TODO: RV-??? Make reveal use BytesWrapper instead of RevealData
 #[derive(ocaml::FromValue, ocaml::ToValue)]
-#[ocaml::sig("InboxMessage of int32 * int64 * string | Reveal of reveal_data")]
+#[ocaml::sig("InboxMessage of int32 * int64 * string | Reveal of string")]
 pub enum Input<'a> {
+    /// Inbox level, message counter, payload
     InboxMessage(u32, u64, &'a [u8]),
+    /// Reveal data
     Reveal(RevealData<'a>),
+}
+
+/// Wrapper for converting Rust allocated byte-array to ocaml bytes
+pub struct BytesWrapper(Box<[u8]>);
+
+unsafe impl ocaml::ToValue for BytesWrapper {
+    fn to_value(&self, _rt: &ocaml::Runtime) -> ocaml::Value {
+        unsafe { ocaml::Value::bytes(&self.0) }
+    }
 }
 
 // TODO RV-336 Implement `InputRequest` type
 /// A value of this type could only be returned as part of successfully verifying
 /// a proof, which is not yet implemented. It is therefore only mocked for now.
-#[ocaml::sig]
-pub struct InputRequest;
+#[ocaml::sig("NoInputRequired | Initial | FirstAfter of int32 * int64 | NeedsReveal of bytes")]
+pub enum InputRequest {
+    NoInputRequired,
+    Initial,
+    FirstAfter(u32, u64),
+    NeedsReveal(BytesWrapper),
+}
 
 ocaml::custom!(InputRequest);
 
+// TODO: RV-365 Allow unused code until implementing OutputProof
+#[allow(unused)]
+#[ocaml::sig("{message_index : int64; outbox_level : int32 }")]
+pub struct OutputInfo {
+    message_index: u64,
+    outbox_level: u32,
+}
+
+ocaml::custom!(OutputInfo);
+
 // TODO RV-365 Implement Output & OutputProof types
-#[ocaml::sig]
-pub struct Output;
+#[allow(unused)]
+#[ocaml::sig("{output_info: output_info; data_encoded_message: bytes}")]
+pub struct Output {
+    output_info: OutputInfo,
+    data_encoded_message: BytesWrapper,
+}
 
 ocaml::custom!(Output);
 
@@ -518,10 +549,10 @@ pub fn octez_riscv_deserialise_proof(_bytes: &[u8]) -> Result<Pointer<Proof>, St
 }
 
 #[ocaml::func]
-#[ocaml::sig("output_proof -> output")]
-pub fn octez_riscv_output_of_output_proof(
+#[ocaml::sig("output_proof -> output_info")]
+pub fn octez_riscv_output_info_of_output_proof(
     _output_proof: Pointer<OutputProof>,
-) -> Result<Pointer<Proof>, String> {
+) -> Result<Pointer<OutputInfo>, String> {
     todo!()
 }
 

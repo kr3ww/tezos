@@ -18,17 +18,26 @@ type state = Api.state
 
 type status = Api.status
 
-type reveal_data = Api.reveal_data
+type input = Api.input =
+  | InboxMessage of int32 * int64 * string
+  | Reveal of string
 
-type input = Api.input
-
-type input_request = Api.input_request
+type input_request =
+  | NoInputRequired
+  | Initial
+  | FirstAfter of int32 * int64
+  | NeedsReveal of string
 
 type proof = Api.proof
 
+type output_info = Api.output_info = {
+  message_index : int64;
+  outbox_level : int32;
+}
+
 type output_proof = Api.output_proof
 
-type output = Api.output
+type output = {output_info : output_info; data_encoded_message : string}
 
 module Mutable_state : sig
   type t = Api.mut_state
@@ -98,7 +107,7 @@ val serialise_proof : proof -> bytes
 
 val deserialise_proof : bytes -> (proof, string) result
 
-val output_of_output_proof : output_proof -> output
+val output_info_of_output_proof : output_proof -> output_info
 
 val state_of_output_proof : output_proof -> hash
 
