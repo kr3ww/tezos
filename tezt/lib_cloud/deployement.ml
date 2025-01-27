@@ -139,19 +139,6 @@ module Remote = struct
     in
     order configurations bindings
 
-  let deploy_proxy () =
-    let configuration = Proxy.make_config () in
-    let tezt_cloud = Env.tezt_cloud in
-    let* () = Terraform.VM.Workspace.init ~tezt_cloud [workspace_name] in
-    let* agents =
-      workspace_deploy
-        ~workspace_name
-        ~vm_configuration:configuration.Configuration.vm
-        ~configurations:[configuration]
-        ~number_of_vms:1
-    in
-    match agents with [agent] -> Lwt.return agent | _ -> assert false
-
   (* Register the specified domain in an appropriate GCP zone *)
   let dns_add_record agent domain =
     let* res = Gcloud.DNS.find_zone_for_subdomain domain in
@@ -186,7 +173,7 @@ module Remote = struct
       Deployment requires to create new VMs and organizing them per group of
       configuration. Each configuration leads to one terraform workspace.
     *)
-  let deploy ~proxy ~configurations =
+  let deploy ~configurations =
     let agents_info = Hashtbl.create 11 in
     let workspaces_info =
       (* VMs are grouped per group of configuration. Each group leads to one workspace. *)
@@ -241,19 +228,7 @@ module Remote = struct
          configurations. *)
       order_agents (List.concat agents) configurations
     in
-    let* t =
-      if proxy then
-        let* agent = deploy_proxy () in
-        let* domains = Env.dns_domains () in
-        let* () =
-          Lwt_list.iter_s
-            (fun domainname -> dns_add_record agent domainname)
-            domains
-        in
-        Lwt.return {agents = agent :: agents}
-      else Lwt.return {agents}
-    in
-    Lwt.return t
+    Lwt.return {agents}
 
   let agents t = t.agents
 
@@ -431,11 +406,20 @@ let deploy ~configurations =
       let* localhost = Localhost.deploy ~configurations () in
       Lwt.return (Localhost localhost)
   | `Cloud ->
-      let* remote = Remote.deploy ~proxy:false ~configurations in
+      let* remote = Remote.deploy ~configurations in
       Lwt.return (Remote remote)
   | `Host ->
-      let* remote = Remote.deploy ~proxy:true ~configurations in
-      Lwt.return (Remote remote)
+      let configuration = Proxy.make_config () in
+      let configurations = configuration :: configurations in
+      let* {agents} = Remote.deploy ~configurations in
+      let agent = Proxy.get_agent agents in
+      let* domains = Env.dns_domains () in
+      let* () =
+        Lwt_list.iter_s
+          (fun domainname -> Remote.dns_add_record agent domainname)
+          domains
+      in
+      Lwt.return (Remote {agents})
   | `Orchestrator -> assert false
 
 let agents t =
