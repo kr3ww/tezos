@@ -23,8 +23,8 @@ type workspace_plan = {
 
 type plan = {workspace_info : (string, workspace_plan) Hashtbl.t}
 
-(** [deployment_plan configurations] returns the deployment plan for the current scenario. *)
-val deployment_plan : configurations:Configuration.t list -> plan
+(** [plan configurations] returns the deployment plan for the current scenario. *)
+val plan : configurations:Configuration.t list -> plan
 
 (** [get_agents t] returns the list of agents deployed. *)
 val agents : t -> Agent.t list

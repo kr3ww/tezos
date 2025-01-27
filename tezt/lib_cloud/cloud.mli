@@ -11,6 +11,7 @@ type t
     wrapper around [Test.register]. It enables to run a test that can
     use machines deployed onto the cloud. *)
 val register :
+  ?deploy:bool ->
   ?proxy_files:string list ->
   ?proxy_args:string list ->
   ?vms:Configuration.t list ->

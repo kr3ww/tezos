@@ -466,8 +466,8 @@ let set_faketime faketime agent =
       let cmd, args = Runner.wrap_with_ssh runner cmd in
       Process.run cmd args
 
-let register ?proxy_files ?proxy_args ?vms ~__FILE__ ~title ~tags ?seed ?alerts
-    f =
+let register ?(deploy = true) ?proxy_files ?proxy_args ?vms ~__FILE__ ~title
+    ~tags ?seed ?alerts f =
   Test.register ~__FILE__ ~title ~tags ?seed @@ fun () ->
   let* () = Env.init () in
   let vms =
@@ -500,31 +500,7 @@ let register ?proxy_files ?proxy_args ?vms ~__FILE__ ~title ~tags ?seed ?alerts
     | Some vms, None -> Some vms
   in
   match vms with
-  | None ->
-      let default_agent =
-        let configuration = Configuration.make () in
-        Agent.make
-          ~configuration
-          ~next_available_port:
-            (let cpt = ref 30_000 in
-             fun () ->
-               incr cpt ;
-               !cpt)
-          ~name:configuration.name
-          ()
-      in
-      f
-        {
-          agents = [default_agent];
-          website = None;
-          grafana = None;
-          otel = None;
-          jaeger = None;
-          prometheus = None;
-          alert_manager = None;
-          deployement = None;
-        }
-  | Some configurations -> (
+  | Some configurations when deploy = true -> (
       let sorted_names =
         configurations
         |> List.map (fun Configuration.{name; _} -> name)
@@ -589,6 +565,30 @@ let register ?proxy_files ?proxy_args ?vms ~__FILE__ ~title ~tags ?seed ?alerts
               let* () = ensure_ready deployement in
               init_proxy ?proxy_files ?proxy_args deployement
             else Lwt.return_unit)
+  | None | Some _ ->
+      let default_agent =
+        let configuration = Configuration.make () in
+        Agent.make
+          ~configuration
+          ~next_available_port:
+            (let cpt = ref 30_000 in
+             fun () ->
+               incr cpt ;
+               !cpt)
+          ~name:configuration.name
+          ()
+      in
+      f
+        {
+          agents = [default_agent];
+          website = None;
+          grafana = None;
+          otel = None;
+          jaeger = None;
+          prometheus = None;
+          alert_manager = None;
+          deployement = None;
+        }
 
 let agents t =
   match Env.mode with

@@ -406,7 +406,7 @@ end
 
 type t = Remote of Remote.t | Localhost of Localhost.t
 
-let deployment_plan ~configurations =
+let plan ~configurations =
   match Env.mode with
   | `Localhost -> {workspace_info = Hashtbl.create 0}
   | `Cloud -> Remote.deployment_plan ~configurations

@@ -130,6 +130,7 @@ module Cloud : sig
       argument.
  *)
   val register :
+    ?deploy:bool ->
     ?proxy_files:string list ->
     ?proxy_args:string list ->
     ?vms:Configuration.t list ->
