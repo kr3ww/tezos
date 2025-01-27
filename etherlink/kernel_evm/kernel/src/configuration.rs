@@ -214,6 +214,8 @@ pub fn fetch_configuration<Host: Runtime<true>>(host: &mut Host) -> Configuratio
     let enable_fa_bridge = is_enable_fa_bridge(host).unwrap_or_default();
     let dal: Option<DalConfiguration> = fetch_dal_configuration(host);
     let evm_node_flag = evm_node_flag(host).unwrap_or(false);
+    let chain_configurations = read_chain_configurations(host);
+    assert!(!chain_configurations.is_empty());
     match sequencer {
         Some(sequencer) => {
             let delayed_bridge = read_delayed_transaction_bridge(host)
@@ -229,7 +231,6 @@ pub fn fetch_configuration<Host: Runtime<true>>(host: &mut Host) -> Configuratio
             let max_blueprint_lookahead_in_seconds =
                 max_blueprint_lookahead_in_seconds(host)
                     .unwrap_or(DEFAULT_MAX_BLUEPRINT_LOOKAHEAD_IN_SECONDS);
-            let chain_configurations = read_chain_configurations(host);
             match DelayedInbox::new(host) {
                 Ok(delayed_inbox) => Configuration {
                     tezos_contracts,
@@ -261,7 +262,7 @@ pub fn fetch_configuration<Host: Runtime<true>>(host: &mut Host) -> Configuratio
             limits,
             enable_fa_bridge,
             garbage_collect_blocks: false,
-            chain_configurations: vec![],
+            chain_configurations,
         },
     }
 }
