@@ -665,7 +665,8 @@ struct
           | Some (Message {request; metadata = _; resolver; timestamp = pushed})
             -> (
               worker.stream_explorer <-
-                List.tl worker.stream_explorer |> Stdlib.Option.get ;
+                List.tl worker.stream_explorer
+                |> Stdlib.Option.value ~default:[] ;
               let treated = Time.System.now () in
               Option.iter
                 (fun x ->

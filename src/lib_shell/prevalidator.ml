@@ -25,6 +25,7 @@
 (*****************************************************************************)
 
 open Tezos_parallel_workers
+
 (** Minimal delay between two mempool advertisements *)
 let advertisement_delay = 0.1
 
@@ -1697,7 +1698,12 @@ module Make
    * Whilst this is somewhat abusing the intended purpose of worker, it is part
    * of a transition plan to a one-worker-per-peer architecture. *)
   let worker_promise =
-    Worker.launch table name (Arg.limits, Arg.chain_db) (module Handlers)
+    Worker.launch
+      ~domains:8
+      table
+      name
+      (Arg.limits, Arg.chain_db)
+      (module Handlers)
 
   let worker =
     lazy
