@@ -250,7 +250,7 @@ let register_all ?max_delayed_inbox_blueprint_length ?block_storage_sqlite3
     ?minimum_base_fee_per_gas ?preimages_dir ?maximum_allowed_ticks
     ?maximum_gas_per_transaction ?max_blueprint_lookahead_in_seconds
     ?enable_fa_bridge ?history_mode ?commitment_period ?challenge_window
-    ?additional_uses ?rpc_server ?websockets
+    ?additional_uses ?rpc_server ?websockets ?number_of_chains
     ?(use_threshold_encryption = default_threshold_encryption_registration)
     ?(use_dal = default_dal_registration) ~title ~tags body protocols =
   let dal_cases =
@@ -304,6 +304,7 @@ let register_all ?max_delayed_inbox_blueprint_length ?block_storage_sqlite3
             ?additional_uses
             ?rpc_server
             ?websockets
+            ?number_of_chains
             ~threshold_encryption
             ?history_mode
             ~enable_dal
@@ -613,6 +614,7 @@ let test_multi_chain =
     ~time_between_blocks:Nothing
     ~tags:["evm"; "sequencer"; "multichain"]
     ~title:"Multi chain first test"
+    ~number_of_chains:2
   @@ fun {sequencer; l2_chain_ids; _} _protocol ->
   let l2_chain_id = List.hd l2_chain_ids in
   let*@ start_block_number = Rpc.block_number ~l2_chain_id sequencer in

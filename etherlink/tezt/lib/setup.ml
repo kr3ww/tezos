@@ -225,7 +225,7 @@ let setup_sequencer ?max_delayed_inbox_blueprint_length ?next_wasm_runtime
     ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge
     ?(threshold_encryption = false) ?(drop_duplicate_when_injection = true)
     ?(blueprints_publisher_order_enabled = true) ?history_mode ~enable_dal
-    ?dal_slots ?rpc_server ?websockets protocol =
+    ?dal_slots ?rpc_server ?websockets ?(number_of_chains = 1) protocol =
   let* node, client =
     setup_l1
       ?commitment_period
@@ -260,7 +260,7 @@ let setup_sequencer ?max_delayed_inbox_blueprint_length ?next_wasm_runtime
       preimages_dir
   in
   let output_config = Temp.file "rollup_config.yaml" in
-  let l2_chain_ids = [1] in
+  let l2_chain_ids = List.init number_of_chains (( + ) 1) in
   let l2_info =
     List.map
       (fun l2_chain_id ->
@@ -443,7 +443,7 @@ let register_test ~__FILE__ ?max_delayed_inbox_blueprint_length
     ?(threshold_encryption = false) ?(uses = uses) ?(additional_uses = [])
     ?history_mode ~enable_dal
     ?(dal_slots = if enable_dal then Some [0; 1; 2; 3] else None) ?rpc_server
-    ?websockets body ~title ~tags protocols =
+    ?websockets ?number_of_chains body ~title ~tags protocols =
   let kernel_tag, kernel_use = Kernel.to_uses_and_tags kernel in
   let tags = kernel_tag :: tags in
   let additional_uses =
@@ -499,6 +499,7 @@ let register_test ~__FILE__ ?max_delayed_inbox_blueprint_length
         ~threshold_encryption
         ?history_mode
         ?websockets
+        ?number_of_chains
         ~enable_dal
         ?dal_slots
         ?rpc_server
@@ -543,7 +544,8 @@ let register_test_for_kernels ~__FILE__ ?max_delayed_inbox_blueprint_length
     ?maximum_allowed_ticks ?maximum_gas_per_transaction
     ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge ?history_mode
     ?commitment_period ?challenge_window ?additional_uses ~threshold_encryption
-    ~enable_dal ?dal_slots ?rpc_server ?websockets ~title ~tags body protocols =
+    ~enable_dal ?dal_slots ?rpc_server ?websockets ?number_of_chains ~title
+    ~tags body protocols =
   List.iter
     (fun kernel ->
       register_test
@@ -577,6 +579,7 @@ let register_test_for_kernels ~__FILE__ ?max_delayed_inbox_blueprint_length
         ?additional_uses
         ?rpc_server
         ?websockets
+        ?number_of_chains
         ~threshold_encryption
         ?history_mode
         ~enable_dal
