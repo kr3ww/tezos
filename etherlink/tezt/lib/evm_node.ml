@@ -1191,10 +1191,12 @@ let spawn_init_config ?(extra_arguments = []) evm_node =
   Process.check @@ spawn_command evm_node @@ ["init"; "config"] @ mode_args
   @ shared_args @ extra_arguments
 
-let rpc_endpoint ?(local = false) ?(private_ = false) ?(l2_chain_id = 1)
+let rpc_endpoint ?(local = false) ?(private_ = false) ?l2_chain_id
     (evm_node : t) =
   let chain =
-    Option.get @@ find_l2 l2_chain_id evm_node.persistent_state.chains
+    match l2_chain_id with
+    | None -> None
+    | Some l2_chain_id -> find_l2 l2_chain_id evm_node.persistent_state.chains
   in
   let addr, port, path =
     let host =
@@ -1203,11 +1205,15 @@ let rpc_endpoint ?(local = false) ?(private_ = false) ?(l2_chain_id = 1)
     in
     if private_ then
       match (evm_node.persistent_state.mode, chain) with
-      | Sequencer _, {private_rpc_port = Some private_rpc_port; _}
-      | Observer _, {private_rpc_port = Some private_rpc_port; _}
-      | Sandbox _, {private_rpc_port = Some private_rpc_port; _}
-      | ( Threshold_encryption_sequencer _,
-          {private_rpc_port = Some private_rpc_port; _} ) ->
+      | Sequencer _, Some {private_rpc_port = Some private_rpc_port; _}
+      | Observer _, Some {private_rpc_port = Some private_rpc_port; _}
+      | Sandbox _, Some {private_rpc_port = Some private_rpc_port; _}
+      | Sequencer {private_rpc_port = Some private_rpc_port; _}, None
+      | Observer {private_rpc_port = Some private_rpc_port; _}, None
+      | Sandbox {private_rpc_port = Some private_rpc_port; _}, None
+      | ( Threshold_encryption_sequencer
+            {private_rpc_port = Some private_rpc_port; _},
+          None ) ->
           (host, private_rpc_port, "/private")
       | Sequencer _, _ | Sandbox _, _ ->
           Test.fail "Sequencer doesn't have a private RPC server"
@@ -1220,7 +1226,10 @@ let rpc_endpoint ?(local = false) ?(private_ = false) ?(l2_chain_id = 1)
       | Threshold_encryption_observer _, _ ->
           Test.fail
             "Threshold encryption observer doesn't have a private RPC server"
-    else (host, chain.rpc_port, "")
+    else
+      match chain with
+      | None -> (host, evm_node.persistent_state.rpc_port, "")
+      | Some chain -> (host, chain.rpc_port, "")
   in
   Format.sprintf "http://%s:%d%s" addr port path
 
