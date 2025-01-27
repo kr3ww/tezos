@@ -32,6 +32,7 @@ exception Interrupted
 
 type t = {
   agents : Agent.t list;
+  configurations : Configuration.t list;
   website : Web.t option;
   prometheus : Prometheus.t option;
   grafana : Grafana.t option;
@@ -151,7 +152,7 @@ let wait_ssh_server_running agent =
         let* _ = Env.wait_process ~is_ready ~run () in
         Lwt.return_unit
 
-let orchestrator ?(alerts = []) deployement f =
+let orchestrator ?(alerts = []) configurations deployement f =
   let agents = Deployement.agents deployement in
   let* website =
     if Env.website then
@@ -196,6 +197,7 @@ let orchestrator ?(alerts = []) deployement f =
       alert_manager;
       otel;
       jaeger;
+      configurations;
       deployement = Some deployement;
     }
   in
@@ -541,20 +543,20 @@ let register ?(deploy = true) ?proxy_files ?proxy_args ?vms ~__FILE__ ~title
               |> Deployement.of_agents
             in
             let* () = ensure_ready deployement in
-            orchestrator ?alerts deployement f
+            orchestrator ?alerts configurations deployement f
         | `Localhost ->
             (* The scenario is executed locally and the VM are on the host machine. *)
             let* () = Jobs.docker_build ~push:false () in
             let* deployement = Deployement.deploy ~configurations in
             let* () = ensure_ready deployement in
-            orchestrator ?alerts deployement f
+            orchestrator ?alerts configurations deployement f
         | `Cloud ->
             (* The scenario is executed locally and the VMs are on the cloud. *)
             let* () = Jobs.deploy_docker_registry () in
             let* () = Jobs.docker_build ~push:Env.push_docker () in
             let* deployement = Deployement.deploy ~configurations in
             let* () = ensure_ready deployement in
-            orchestrator ?alerts deployement f
+            orchestrator ?alerts configurations deployement f
         | `Host ->
             (* The scenario is executed remotely. *)
             let* proxy_running = try_reattach () in
@@ -565,7 +567,32 @@ let register ?(deploy = true) ?proxy_files ?proxy_args ?vms ~__FILE__ ~title
               let* () = ensure_ready deployement in
               init_proxy ?proxy_files ?proxy_args deployement
             else Lwt.return_unit)
-  | None | Some _ ->
+  | None ->
+      let configuration = Configuration.make () in
+      let default_agent =
+        Agent.make
+          ~configuration
+          ~next_available_port:
+            (let cpt = ref 30_000 in
+             fun () ->
+               incr cpt ;
+               !cpt)
+          ~name:configuration.name
+          ()
+      in
+      f
+        {
+          agents = [default_agent];
+          website = None;
+          grafana = None;
+          otel = None;
+          jaeger = None;
+          prometheus = None;
+          alert_manager = None;
+          configurations = [configuration];
+          deployement = None;
+        }
+  | Some configurations ->
       let default_agent =
         let configuration = Configuration.make () in
         Agent.make
@@ -587,6 +614,7 @@ let register ?(deploy = true) ?proxy_files ?proxy_args ?vms ~__FILE__ ~title
           jaeger = None;
           prometheus = None;
           alert_manager = None;
+          configurations;
           deployement = None;
         }
 
