@@ -24,6 +24,7 @@
   octez-protocol-compiler.alternative-hashes
   octez-shell-libs.protocol-updater
   octez-shell-libs.requester
+  octez-libs.tezos-parallel-workers
   octez-libs.tezos-workers
   octez-shell-libs.validation
   octez-libs.version

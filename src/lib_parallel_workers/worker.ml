@@ -47,7 +47,7 @@ module Farm = struct
 
   let farm_singleton = ref None
 
-  let init ~env ~sw () =
+  let create_farm ~env ~sw () =
     Eio.traceln "Initializing farm" ;
     match !farm_singleton with
     | None ->
@@ -57,6 +57,19 @@ module Farm = struct
         farm_singleton := Some farm ;
         farm
     | Some farm -> (*TODO: event warning| failure *) farm
+
+  let main_run_eio promise =
+    Eio_main.run @@ fun env ->
+    Eio.Switch.run @@ fun switch ->
+    let _farm = create_farm ~env ~sw:switch () in
+    Eio.Promise.await promise
+
+  let main_run promise =
+    Eio_main.run @@ fun env ->
+    Lwt_eio.with_event_loop ~clock:env#clock @@ fun () ->
+    Eio.Switch.run @@ fun switch ->
+    let _farm = create_farm ~env ~sw:switch () in
+    Lwt_eio.Promise.await_lwt promise
 
   let _shutdown_worker worker_name =
     Eio.traceln "Shutting down worker %s" worker_name ;
@@ -771,16 +784,6 @@ struct
           (Format.asprintf "%a" Name.pp name)
           domains
           (worker_loop (module Handlers)) ;
-        (* for i = 1 to domains do *)
-        (*   (\*  *\) *)
-        (*   Eio.Fiber.fork_daemon ~sw:worker.switch (fun () -> *)
-        (*       let r = *)
-        (*         Eio.Domain_manager.run worker.domain_mgr (fun () -> *)
-        (*             worker_loop i (module Handlers) worker) *)
-        (*       in *)
-        (*       (\* Eio.traceln "Worker %a: daemon %d stopped@." Name.pp name i ; *\) *)
-        (*       r) *)
-        (* done ; *)
         Ok worker
     | Error e -> Error e
 
@@ -825,18 +828,6 @@ struct
           (Format.asprintf "%a" Name.pp name)
           domains
           (worker_loop (module Handlers)) ;
-
-        (* for i = 1 to domains do *)
-        (*   (\*  *\) *)
-
-        (*   Eio.Fiber.fork_daemon ~sw:worker.switch (fun () -> *)
-        (*       let r = *)
-        (*         Eio.Domain_manager.run worker.domain_mgr (fun () -> *)
-        (*             worker_loop (module Handlers) i worker) *)
-        (*       in *)
-        (*       (\* Eio.traceln "Worker %a: daemon %d stopped@." Name.pp name i ; *\) *)
-        (*       r) *)
-        (* done ; *)
         Ok worker
     | Error e -> Error e
 
