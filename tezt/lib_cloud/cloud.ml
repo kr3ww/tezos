@@ -618,6 +618,8 @@ let register ?(deploy = true) ?proxy_files ?proxy_args ?vms ~__FILE__ ~title
           deployement = None;
         }
 
+let plan {configurations; _} = Deployement.plan ~configurations
+
 let agents t =
   match Env.mode with
   | `Orchestrator -> (

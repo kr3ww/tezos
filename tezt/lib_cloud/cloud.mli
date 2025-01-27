@@ -23,6 +23,8 @@ val register :
   (t -> unit Lwt.t) ->
   unit
 
+val plan : t -> Deployement.plan
+
 val agents : t -> Agent.t list
 
 val get_configuration : Agent.t -> Configuration.t
