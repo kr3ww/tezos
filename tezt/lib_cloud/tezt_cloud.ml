@@ -74,10 +74,11 @@ let register_destroy_vms ?vms ~tags () =
     ~__FILE__
     ~title:"Destroy terraform VMs"
     ~tags:("terraform" :: "destroy" :: "vms" :: tags)
-  @@ fun _cloud ->
+  @@ fun cloud ->
   let tezt_cloud = Env.tezt_cloud in
   let* project_id = Gcloud.project_id () in
-  let* workspaces = Terraform.VM.Workspace.list ~tezt_cloud in
+  let Deployement.{workspace_info} = Cloud.plan cloud in
+  let workspaces = Hashtbl.to_seq_keys workspace_info |> List.of_seq in
   let* () = Terraform.VM.destroy workspaces ~project_id in
   Terraform.VM.Workspace.destroy ~tezt_cloud
 
