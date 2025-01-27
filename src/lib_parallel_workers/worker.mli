@@ -10,7 +10,9 @@ module Farm : sig
 
   type t
 
-  val init : env:Eio_linux.stdenv -> sw:Eio.Switch.t -> unit -> t
+  val main_run : 'a Lwt.t -> 'a
+
+  val main_run_eio : 'a Eio.Promise.t -> 'a
 end
 
 module type T = sig

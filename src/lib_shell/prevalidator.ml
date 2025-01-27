@@ -24,6 +24,7 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+open Tezos_parallel_workers
 (** Minimal delay between two mempool advertisements *)
 let advertisement_delay = 0.1
 
@@ -1037,8 +1038,6 @@ module type ARG = sig
   val tools : Tools.tools
 end
 
-module WorkerGroup = Worker.MakeGroup (Name) (Prevalidator_worker_state.Request)
-
 (** The functor that is not tested, in other words used only in production.
     This functor's code is not tested (contrary to functor {!Make_s} above),
     because it hardcodes a dependency to [Store.chain_store] in its instantiation
@@ -1070,13 +1069,16 @@ module Make
   end
 
   module Worker :
-    Worker.T
+    Tezos_parallel_workers.Worker.T
       with type Name.t = Name.t
        and type ('a, 'b) Request.t = ('a, 'b) Request.t
        and type Request.view = Request.view
        and type Types.state = Types.state
        and type Types.parameters = Types.parameters =
-    WorkerGroup.MakeWorker (Types)
+    Tezos_parallel_workers.Worker.MakeSingle
+      (Name)
+      (Prevalidator_worker_state.Request)
+      (Types)
 
   open Types
 

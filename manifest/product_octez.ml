@@ -3912,6 +3912,7 @@ let octez_shell =
         octez_protocol_compiler_alternative_hashes;
         octez_protocol_updater |> open_;
         octez_requester |> open_;
+        octez_parallel_workers;
         octez_workers |> open_;
         octez_validation |> open_;
         octez_version |> open_;
@@ -8023,6 +8024,7 @@ let _octez_node =
          octez_store_unix_reconstruction |> open_;
          octez_store_unix_snapshots |> open_;
          octez_validation |> open_;
+         octez_parallel_workers;
          octez_workers |> open_;
          octez_protocol_updater |> open_;
          cmdliner;
