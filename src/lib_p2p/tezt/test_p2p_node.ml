@@ -108,8 +108,6 @@ let () =
   let config =
     Tezos_base_unix.Internal_event_unix.make_with_defaults ~log_cfg ()
   in
-  let () =
-    Tezos_base_unix.Internal_event_unix.init ~config () |> Lwt_main.run
-  in
+  Tezos_base_unix.Internal_event_unix.init ~config () ;
   let addr = Node.default_ipv6_addr in
   wrap addr "propagation-tzresult" (fun points -> propagation_tzresult points)

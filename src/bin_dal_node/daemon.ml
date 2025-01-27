@@ -1211,7 +1211,7 @@ let run ~data_dir ~configuration_override =
       ~log_cfg
       ()
   in
-  let*! () =
+  let () =
     Tezos_base_unix.Internal_event_unix.init ~config:internal_events ()
   in
   let*! () = Event.emit_starting_node () in

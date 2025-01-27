@@ -196,7 +196,7 @@ module Section_dir = struct
         | Some s -> Ok (Some s))
 end
 
-module Sink_implementation : Internal_event.SINK with type t = t = struct
+module Sink_implementation : Internal_event.SINK_EIO with type t = t = struct
   type nonrec t = t
 
   let uri_scheme = "unix-files"
@@ -246,33 +246,24 @@ module Sink_implementation : Internal_event.SINK with type t = t = struct
         | more -> any more)
     in
     let t = {path = Uri.path uri; event_filter} in
-    Lwt.return_ok t
+    Ok t
 
   let output_json ~pp file_path event_json =
-    let open Lwt_syntax in
-    Lwt.catch
-      (fun () ->
-        let* () =
-          Lwt_utils_unix.create_dir ~perm:0o700 (Filename.dirname file_path)
-        in
-        let* ru = Lwt_utils_unix.Json.write_file file_path event_json in
-        match ru with
-        | Ok () -> return_ok_unit
-        | Error el ->
-            failwith
-              "ERROR while Handling %a,@ cannot write JSON to %s:@ %a\n%!"
-              pp
-              ()
-              file_path
-              Error_monad.pp_print_trace
-              el)
-      (function
-        | e ->
-            failwith
-              "ERROR while Handling %a: %s\n%!"
-              pp
-              ()
-              (Printexc.to_string e))
+    try
+      Eio_compat.create_dir ~perm:0o700 (Filename.dirname file_path) ;
+      let ru = Eio_compat.Json.write_file file_path event_json in
+      match ru with
+      | Ok () -> Result_syntax.return_unit
+      | Error el ->
+          error_with
+            "ERROR while Handling %a,@ cannot write JSON to %s:@ %a\n%!"
+            pp
+            ()
+            file_path
+            Error_monad.pp_print_trace
+            el
+    with e ->
+      error_with "ERROR while Handling %a: %s\n%!" pp () (Printexc.to_string e)
 
   let should_handle (type a) ?(section = Internal_event.Section.empty)
       {event_filter; _} m =
@@ -281,7 +272,7 @@ module Sink_implementation : Internal_event.SINK with type t = t = struct
 
   let handle (type a) {path; _} m ?(section = Internal_event.Section.empty)
       (event : a) =
-    let open Lwt_result_syntax in
+    let open Result_syntax in
     let module M = (val m : Internal_event.EVENT_DEFINITION with type t = a) in
     let now = Micro_seconds.now () in
     let date, time = Micro_seconds.date_string now in
@@ -309,7 +300,7 @@ module Sink_implementation : Internal_event.SINK with type t = t = struct
     in
     return_unit
 
-  let close _ = Lwt_result_syntax.return_unit
+  let close _ = Ok ()
 end
 
 let () = Internal_event.All_sinks.register (module Sink_implementation)
@@ -541,7 +532,7 @@ module Query = struct
       | None -> fun _ -> true
       | Some l -> fun name -> List.mem ~equal:(Option.equal String.equal) name l
     in
-    let* {path = sink_path; _} = configure uri in
+    let* {path = sink_path; _} = Lwt_eio.run_eio @@ fun () -> configure uri in
     fold_directory
       sink_path
       ~init:(return ([], init))

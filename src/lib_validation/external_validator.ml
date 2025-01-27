@@ -440,6 +440,7 @@ module Processing = struct
         Lwt.return `Stop
     | External_validation.Reconfigure_event_logging config ->
         let*! res =
+          Lwt_eio.run_eio @@ fun () ->
           Tezos_base_unix.Internal_event_unix.Configuration.reapply config
         in
         continue res cache cached_result None

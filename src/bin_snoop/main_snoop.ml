@@ -1308,7 +1308,7 @@ end
 (* Entrypoint *)
 
 (* Activate logging system. *)
-let () = Lwt_main.run @@ Tezos_base_unix.Internal_event_unix.init ()
+let () = Tezos_base_unix.Internal_event_unix.init ()
 
 let () =
   if Commands.list_solvers then list_solvers Format.std_formatter ;

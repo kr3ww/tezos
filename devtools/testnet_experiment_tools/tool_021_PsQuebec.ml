@@ -430,10 +430,7 @@ let sync_node (cctxt : Client_context.full) ?round_duration_target () =
   in
   let* () = loop current_proposal in
   stopper () ;
-  let*! () =
-    Tezos_base_unix.Internal_event_unix.(
-      init ~config:(make_with_defaults ()) ())
-  in
+  Tezos_base_unix.Internal_event_unix.(init ~config:(make_with_defaults ()) ()) ;
   return_unit
 
 (** Manager injector *)

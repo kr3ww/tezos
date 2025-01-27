@@ -105,11 +105,11 @@ let uri_scheme = "mock-log"
 
 let configure _ =
   activated := true ;
-  Lwt_result_syntax.return_unit
+  Result_syntax.return_unit
 
 let is_activated () = !activated
 
-let close (_ : t) : unit tzresult Lwt.t = Lwt_result_syntax.return_unit
+let close (_ : t) : unit tzresult = Result_syntax.return_unit
 
 let should_handle ?section:_ (_ : t) _m = true
 
@@ -125,7 +125,7 @@ let handle (type a) (_ : t) m ?section ev =
     }
   in
   recorded_events := !recorded_events @ [event] ;
-  Lwt_result_syntax.return_unit
+  Result_syntax.return_unit
 
 (** testing stuff *)
 

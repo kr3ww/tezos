@@ -706,7 +706,7 @@ let register ?(tags = []) ?(clients = 10) title f =
   let addr = Node.default_ipv6_addr in
   let points = Node.gen_points clients addr in
   let open Lwt_syntax in
-  let* () = Lazy.force init_logs in
+  Lazy.force init_logs ;
   let* r = f points in
   match r with
   | Ok () -> Lwt.return_unit

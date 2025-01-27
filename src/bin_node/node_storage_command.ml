@@ -164,7 +164,7 @@ module Term = struct
   let integrity_check config_file data_dir auto_repair block =
     Shared_arg.process_command
       (let open Lwt_result_syntax in
-       let*! () = Tezos_base_unix.Internal_event_unix.init () in
+       Tezos_base_unix.Internal_event_unix.init () ;
        let* {genesis; chain_id; context_root_dir; store_dir; _} =
          resolve_config config_file data_dir
        in
@@ -250,7 +250,7 @@ module Term = struct
   let integrity_check_inodes config_file data_dir block =
     Shared_arg.process_command
       (let open Lwt_result_syntax in
-       let*! () = Tezos_base_unix.Internal_event_unix.init () in
+       Tezos_base_unix.Internal_event_unix.init () ;
        let* {genesis; chain_id; context_root_dir; store_dir; _} =
          resolve_config config_file data_dir
        in
@@ -288,7 +288,7 @@ module Term = struct
   let find_head config_file data_dir =
     Shared_arg.process_command
       (let open Lwt_result_syntax in
-       let*! () = Tezos_base_unix.Internal_event_unix.init () in
+       Tezos_base_unix.Internal_event_unix.init () ;
        let* {genesis; chain_id; context_root_dir; store_dir; _} =
          resolve_config config_file data_dir
        in
@@ -434,7 +434,7 @@ module Term = struct
   let stat_metadata config_file data_dir report_path =
     Shared_arg.process_command
       (let open Lwt_result_syntax in
-       let*! () = Tezos_base_unix.Internal_event_unix.init () in
+       Tezos_base_unix.Internal_event_unix.init () ;
        let* {genesis; context_root_dir; store_dir; _} =
          resolve_config config_file data_dir
        in

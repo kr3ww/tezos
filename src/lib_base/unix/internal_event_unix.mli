@@ -37,7 +37,7 @@ module Configuration : sig
   end
 
   (** Parse a json file at [path] into a configuration. *)
-  val of_file : string -> t tzresult Lwt.t
+  val of_file : string -> t tzresult
 end
 
 (** This is the environment variable name that contains the a list of
@@ -87,7 +87,7 @@ val make_with_defaults :
   TEZOS_EVENTS_CONFIG="unix-files:///tmp/events-unix debug://"], or [export
   TEZOS_EVENTS_CONFIG="debug:// /path/to/config.json"].
 *)
-val init : ?config:Internal_event_config.t -> unit -> unit Lwt.t
+val init : ?config:Internal_event_config.t -> unit -> unit
 
 (** Adds a daily rotating sink at the given path with the following value:
     ["file-descriptor-path:///<daily_logs_path>/daily.log

@@ -864,7 +864,7 @@ let start_proxy ~data_dir ~keep_alive ?rpc_addr ?rpc_port ?rpc_batch_limit
         };
     }
   in
-  let*! () =
+  let () =
     let open Tezos_base_unix.Internal_event_unix in
     init ~config:(make_with_defaults ~verbosity:config.verbose ()) ()
   in
@@ -972,7 +972,7 @@ let start_sequencer ?password_filename ~wallet_dir ~data_dir ?rpc_addr ?rpc_port
       ~finalized_view
       ()
   in
-  let*! () =
+  let () =
     let open Tezos_base_unix.Internal_event_unix in
     let config =
       make_event_config
@@ -1119,7 +1119,7 @@ let rpc_command =
           read_write_config
           ~finalized_view
       in
-      let*! () =
+      let () =
         let open Tezos_base_unix.Internal_event_unix in
         let config =
           make_event_config
@@ -1187,7 +1187,7 @@ let start_observer ~data_dir ~keep_alive ?rpc_addr ?rpc_port ?rpc_batch_limit
       ?network
       ()
   in
-  let*! () =
+  let () =
     let open Tezos_base_unix.Internal_event_unix in
     let config =
       make_event_config
@@ -1530,7 +1530,7 @@ let replay_command =
          l2_level
          () ->
       let open Lwt_result_syntax in
-      let*! () =
+      let () =
         let open Tezos_base_unix.Internal_event_unix in
         let config =
           if kernel_verbosity = Some Evm_node_lib_dev.Events.Debug then
@@ -1578,7 +1578,7 @@ let patch_kernel_command =
     (fun (data_dir, block_number, force) kernel_path () ->
       let open Lwt_result_syntax in
       let open Evm_node_lib_dev in
-      let*! () =
+      let () =
         let open Tezos_base_unix.Internal_event_unix in
         let config = make_with_defaults ~verbosity:Warning () in
         init ~config ()
@@ -1750,7 +1750,7 @@ mode.|}
           ?history_mode
           ()
       in
-      let*! () =
+      let () =
         let open Tezos_base_unix.Internal_event_unix in
         let config = make_with_defaults ~verbosity:Warning () in
         init ~config ()
@@ -1786,7 +1786,7 @@ let check_config_command =
               config_path
         | None -> load ?network ~data_dir ()
       in
-      let*! () =
+      let () =
         let open Tezos_base_unix.Internal_event_unix in
         let config = make_with_defaults ~verbosity:Warning () in
         init ~config ()
@@ -2359,7 +2359,7 @@ let import_snapshot_command =
           k snapshot_file
         else k snapshot_file
       in
-      let*! () =
+      let () =
         let open Tezos_base_unix.Internal_event_unix in
         let config = make_with_defaults ~verbosity:Notice () in
         init ~config ()
@@ -2469,7 +2469,7 @@ let switch_history_mode_command =
       let* () =
         Evm_store.use store @@ fun conn ->
         let* config = Cli.create_or_read_config ~data_dir ~history_mode () in
-        let*! () =
+        let () =
           let open Tezos_base_unix.Internal_event_unix in
           let config = make_with_defaults ~verbosity:Warning () in
           init ~config ()
@@ -2516,7 +2516,7 @@ let patch_state_command =
     @@ stop)
     (fun (data_dir, block_number, force) key value () ->
       let open Evm_node_lib_dev in
-      let*! () =
+      let () =
         let open Tezos_base_unix.Internal_event_unix in
         let config = make_with_defaults ~verbosity:Warning () in
         init ~config ()

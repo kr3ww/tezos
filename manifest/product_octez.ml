@@ -794,6 +794,8 @@ let octez_event_logging =
         data_encoding |> open_;
         octez_error_monad |> open_ |> open_ ~m:"TzLwtreslib";
         octez_lwt_result_stdlib;
+        eio;
+        lwt_eio;
         uri;
       ]
 
@@ -1842,6 +1844,7 @@ let octez_base =
     ~license:"Apache-2.0"
 
 let octez_base_unix =
+  let eio_main = external_lib "eio_main" V.True in
   octez_lib
     "base.unix"
     ~internal_name:"tezos_base_unix"
@@ -3765,6 +3768,7 @@ let octez_validation =
         octez_profiler |> open_;
         octez_profiler_backends |> open_;
         octez_version_value;
+        octez_bees;
       ]
 
 let octez_store_shared =
@@ -3994,6 +3998,7 @@ let octez_shell =
         octez_protocol_compiler_alternative_hashes;
         octez_protocol_updater |> open_;
         octez_requester |> open_;
+        octez_bees;
         octez_workers |> open_;
         octez_validation |> open_;
         octez_version |> open_;
@@ -4096,6 +4101,7 @@ let octez_client_base =
         octez_shell_services |> open_;
         octez_sapling;
         uri;
+        octez_bees;
       ]
     ~modules:[":standard"; "bip39_english"]
     ~linkall:true
@@ -4935,6 +4941,7 @@ let octez_node_config =
         octez_context_ops |> open_;
         octez_store |> open_;
         octez_validation |> open_;
+        octez_bees;
       ]
 
 let octez_rpc_process =
@@ -6884,6 +6891,7 @@ let hash = Protocol.hash
             lwt_canceler;
             lwt_exit;
             uri;
+            octez_bees;
           ]
         ~linkall:true
         ~all_modules_except:
@@ -8174,6 +8182,7 @@ let _octez_node =
          octez_store_unix_reconstruction |> open_;
          octez_store_unix_snapshots |> open_;
          octez_validation |> open_;
+         octez_bees;
          octez_workers |> open_;
          octez_protocol_updater |> open_;
          cmdliner;
@@ -8225,6 +8234,7 @@ let _octez_experimental_agnostic_baker =
         octez_event_logging |> open_;
         octez_signer_services;
         octez_version_value;
+        octez_bees;
       ]
     ~linkall:true
 

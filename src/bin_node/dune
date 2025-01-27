@@ -28,6 +28,7 @@
   octez-shell-libs.store.unix-reconstruction
   octez-shell-libs.store.unix-snapshots
   octez-shell-libs.validation
+  octez-libs.tezos-bees
   octez-libs.tezos-workers
   octez-shell-libs.protocol-updater
   cmdliner

@@ -639,10 +639,8 @@ let run ?verbosity ~singleprocess ~strict ~repeat ~stats_output
       ~log_cfg:config.log
       ()
   in
-  let*! () =
-    Tezos_base_unix.Internal_event_unix.init ~config:internal_events ()
-  in
-  () [@profiler.overwrite may_start_profiler config.data_dir] ;
+  Tezos_base_unix.Internal_event_unix.init ~config:internal_events () ;
+  () [@profiler.custom may_start_profiler config.data_dir] ;
   Updater.init (Data_version.protocol_dir config.data_dir) ;
   Lwt_exit.(
     wrap_and_exit

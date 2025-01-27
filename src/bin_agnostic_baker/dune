@@ -25,7 +25,8 @@
   octez-libs.stdlib-unix
   octez-libs.event-logging
   octez-shell-libs.signer-services
-  octez-version.value)
+  octez-version.value
+  octez-libs.tezos-bees)
  (link_flags
   (:standard)
   (:include %{workspace_root}/static-link-flags.sexp)

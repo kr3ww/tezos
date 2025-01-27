@@ -227,7 +227,7 @@ let run_command =
            scenario )
          () ->
       let open Lwt_result_syntax in
-      let*! () = log_config ~verbose () in
+      log_config ~verbose () ;
       let* controller =
         require ~error_msg:"Missing argument --controller" controller
       in

@@ -143,6 +143,8 @@ module type EVENT = sig
       function won't be applied. *)
   val emit : ?section:Section.t -> t -> unit tzresult Lwt.t
 
+  val emit_eio : ?section:Section.t -> t -> unit tzresult
+
   (** Registers an event of type {!t} to be output when event sinks activate.
       Does not output anything if called after sink activation. *)
   val emit_at_top_level : t -> unit
@@ -263,6 +265,9 @@ module Simple : sig
 
   (** Emit an instance of an event. *)
   val emit : 'a t -> 'a -> unit Lwt.t
+
+  (** Emit an instance of an event, but with Eio. *)
+  val emit_eio : 'a t -> 'a -> unit
 
   (** Emit an instance of an event if called at toplevel *)
   val emit_at_top_level : 'a t -> 'a -> unit
@@ -460,8 +465,41 @@ module type SINK = sig
   val close : t -> unit tzresult Lwt.t
 end
 
+(** An implementation of {!SINK} is responsible for handling/storing
+    events, for instance, a sink could be output to a file, to a
+    database, or a simple "memory-less" forwarding mechanism.  *)
+module type SINK_EIO = sig
+  (** A sink can store any required state, e.g. a database handle, in
+      a value of the [t] type see {!configure}. *)
+  type t
+
+  (** Registered sinks are a distinguished by their URI scheme. *)
+  val uri_scheme : string
+
+  (** When a registered sink is activated the {!configure} function is
+      called to initialize it. The parameters should be encoded or
+      obtained from the URI (the scheme of the URI is already
+      {!uri_scheme}). *)
+  val configure : Uri.t -> t tzresult
+
+  (** Predicate deciding whether a sink should handle the event or
+      not. *)
+  val should_handle : ?section:Section.t -> t -> _ event_definition -> bool
+
+  (** A sink's main function is to {!handle} incoming events from the
+      code base. *)
+  val handle :
+    t -> 'a event_definition -> ?section:Section.t -> 'a -> unit tzresult
+
+  (** A function to be called on graceful termination of processes
+      (e.g. to flush file-descriptors, etc.). *)
+  val close : t -> unit tzresult
+end
+
+module ToLwt (Sink_eio : SINK_EIO) : SINK with type t = Sink_eio.t
+
 (** [sink_definition] wraps {!SINK_DEFINITION} as a first class module. *)
-type 'a sink_definition = (module SINK with type t = 'a)
+type 'a sink_definition = (module SINK_EIO with type t = 'a)
 
 (** Use {!All_sinks.register} to add a new {i inactive} sink, then
     {!All_sinks.activate} to make it handle events. *)
@@ -473,11 +511,11 @@ module All_sinks : sig
 
   (** Make a registered sink active: the function finds it by URI
       scheme and calls {!configure}. *)
-  val activate : Uri.t -> unit tzresult Lwt.t
+  val activate : Uri.t -> unit tzresult
 
   (** Call [close] on all the sinks, except the ones matching the
       predicate [?except] (default: all of them). *)
-  val close : ?except:(Uri.t -> bool) -> unit -> unit tzresult Lwt.t
+  val close : ?except:(Uri.t -> bool) -> unit -> unit tzresult
 
   (** Display the state of registered/active sinks. *)
   val pp_state : Format.formatter -> unit -> unit

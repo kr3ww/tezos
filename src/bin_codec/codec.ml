@@ -131,7 +131,7 @@ let main commands =
           Format.err_formatter
           (if Unix.isatty Unix.stderr then Ansi else Plain)
           Short) ;
-    let*! () = Tezos_base_unix.Internal_event_unix.init () in
+    Tezos_base_unix.Internal_event_unix.init () ;
     let* base_dir, argv = parse_config_args argv in
     let ctxt = new Client_context_unix.unix_logger ~base_dir in
     let commands =

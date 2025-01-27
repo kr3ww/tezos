@@ -287,7 +287,7 @@ end
 let wrap addr n f =
   Alcotest_lwt.test_case n `Quick (fun _ () ->
       let open Lwt_syntax in
-      let* () = Lazy.force init_logs in
+      Lazy.force init_logs ;
       let rec aux n f =
         let points = Node.gen_points 3 addr in
         let* r = f points in

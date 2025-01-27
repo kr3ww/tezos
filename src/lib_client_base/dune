@@ -11,7 +11,8 @@
   octez-libs.rpc
   octez-shell-libs.shell-services
   octez-libs.tezos-sapling
-  uri)
+  uri
+  octez-libs.tezos-bees)
  (library_flags (:standard -linkall))
  (flags
   (:standard)

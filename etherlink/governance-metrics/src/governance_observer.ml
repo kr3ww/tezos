@@ -139,7 +139,7 @@ let latest_finalized_level = ref 0
 
 let main ~config () =
   let open Lwt_result_syntax in
-  let*! () = Tezos_base_unix.Internal_event_unix.init () in
+  Tezos_base_unix.Internal_event_unix.init () ;
   let*! () = Event.starting_observer () in
   let () =
     Lwt.dont_wait

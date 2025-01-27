@@ -468,7 +468,7 @@ let main (module C : M) ~select_commands =
                  Filename.Infix.(fun logdir -> base_dir // "logs" // logdir)
           in
           let require_auth = parsed.Client_config.require_auth in
-          let*! () =
+          let () =
             let open Tezos_base_unix.Internal_event_unix in
             (* Update config with color logging switch *)
             let log_cfg =

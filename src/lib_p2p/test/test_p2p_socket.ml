@@ -525,7 +525,7 @@ let wrap n f =
   let addr = Node.default_ipv6_addr in
   Alcotest_lwt.test_case n `Quick (fun _ () ->
       let open Lwt_syntax in
-      let* () = Lazy.force init_logs in
+      Lazy.force init_logs ;
       let* r = f addr () in
       match r with
       | Ok () -> Lwt.return_unit
