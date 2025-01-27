@@ -214,10 +214,13 @@ module Make (R : REGISTRY) = struct
         Gauge.set connections @@ Float.of_int conn)
       r
 
-  let set_stats ~data_dir =
+  let set_stats ?data_dir () =
     let open Lwt_syntax in
     let* () = set_memory_cpu_stats ()
-    and* () = set_disk_usage_stats ~data_dir
+    and* () =
+      match data_dir with
+      | Some data_dir -> set_disk_usage_stats ~data_dir
+      | None -> return_unit
     and* () = set_file_descriptors () in
     return_unit
 end

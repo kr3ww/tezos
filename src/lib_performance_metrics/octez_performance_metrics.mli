@@ -25,7 +25,7 @@ module Make : functor (R : REGISTRY) -> sig
 
   val set_file_descriptors : unit -> unit Lwt.t
 
-  val set_stats : data_dir:string -> unit Lwt.t
+  val set_stats : ?data_dir:string -> unit -> unit Lwt.t
 end
 
 (** [supports_performance_metrics ()] returns [true] if [du], [ps] and [lsof]
