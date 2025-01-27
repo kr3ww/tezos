@@ -365,8 +365,10 @@ let get_logs ?websocket ?from_block ?to_block ?address ?topics evm_node =
            |> List.map (fun json -> Transaction.logs_of_json json)))
        json)
 
-let block_number ?websocket evm_node =
-  let* json = Evm_node.jsonrpc ?websocket evm_node Request.eth_blockNumber in
+let block_number ?websocket ?l2_chain_id evm_node =
+  let* json =
+    Evm_node.jsonrpc ?websocket ?l2_chain_id evm_node Request.eth_blockNumber
+  in
   return
     (decode_or_error (fun json -> JSON.(json |-> "result" |> as_int32)) json)
 

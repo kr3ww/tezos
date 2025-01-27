@@ -121,7 +121,10 @@ val get_logs :
 
 (** [block_number evm_node] calls [eth_blockNumber]. *)
 val block_number :
-  ?websocket:Websocket.t -> Evm_node.t -> (int32, error) result Lwt.t
+  ?websocket:Websocket.t ->
+  ?l2_chain_id:int ->
+  Evm_node.t ->
+  (int32, error) result Lwt.t
 
 (** [block_number_opt evm_node] calls [eth_blockNumber]. allows None
     when no block have been produced yet.  *)

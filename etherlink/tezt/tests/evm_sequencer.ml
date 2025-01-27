@@ -1352,10 +1352,11 @@ let test_rpc_produceBlock =
     ~time_between_blocks:Nothing
     ~tags:["evm"; "sequencer"; "produce_block"]
     ~title:"RPC method produceBlock"
-  @@ fun {sequencer; _} _protocol ->
-  let*@ start_block_number = Rpc.block_number sequencer in
+  @@ fun {sequencer; l2_chain_ids; _} _protocol ->
+  let l2_chain_id = List.hd l2_chain_ids in
+  let*@ start_block_number = Rpc.block_number ~l2_chain_id sequencer in
   let*@ _ = produce_block sequencer in
-  let*@ new_block_number = Rpc.block_number sequencer in
+  let*@ new_block_number = Rpc.block_number ~l2_chain_id sequencer in
   Check.((Int32.succ start_block_number = new_block_number) int32)
     ~error_msg:"Expected new block number to be %L, but got: %R" ;
   unit
