@@ -1,39 +1,18 @@
 (*****************************************************************************)
 (*                                                                           *)
-(* Open Source License                                                       *)
-(* Copyright (c) 2018 Dynamic Ledger Solutions, Inc. <contact@tezos.com>     *)
-(* Copyright (c) 2018-2021 Nomadic Labs, <contact@nomadic-labs.com>          *)
-(*                                                                           *)
-(* Permission is hereby granted, free of charge, to any person obtaining a   *)
-(* copy of this software and associated documentation files (the "Software"),*)
-(* to deal in the Software without restriction, including without limitation *)
-(* the rights to use, copy, modify, merge, publish, distribute, sublicense,  *)
-(* and/or sell copies of the Software, and to permit persons to whom the     *)
-(* Software is furnished to do so, subject to the following conditions:      *)
-(*                                                                           *)
-(* The above copyright notice and this permission notice shall be included   *)
-(* in all copies or substantial portions of the Software.                    *)
-(*                                                                           *)
-(* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR*)
-(* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,  *)
-(* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL   *)
-(* THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER*)
-(* LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING   *)
-(* FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER       *)
-(* DEALINGS IN THE SOFTWARE.                                                 *)
+(* SPDX-License-Identifier: MIT                                              *)
+(* SPDX-FileCopyrightText: 2024 Nomadic Labs <contact@nomadic-labs.com>      *)
 (*                                                                           *)
 (*****************************************************************************)
 
-(** Workers, their types and signatures, and a functor to make them. *)
+module Farm : sig
+  type worker
 
-(** {2 Worker group maker} *)
+  type t
 
-type worker_name = {base : string; name : string}
+  val init : env:Eio_linux.stdenv -> sw:Eio.Switch.t -> unit -> t
+end
 
-(** Functor to build a group of workers.
-    At that point, all the types are fixed and introspectable,
-    but the actual parameters and event handlers can be tweaked
-    for each individual worker. *)
 module type T = sig
   module Name : Worker_intf.NAME
 
@@ -143,6 +122,7 @@ module type T = sig
   val launch :
     'kind table ->
     ?timeout:Time.System.Span.t ->
+    ?domains:int ->
     Name.t ->
     Types.parameters ->
     (module HANDLERS
@@ -154,6 +134,8 @@ module type T = sig
       Cannot be called from within the handlers.  *)
   val shutdown : _ t -> unit Lwt.t
 
+  val shutdown_eio : _ t -> unit
+
   (** The following interface are common elements of multiple modules below.
       They are used to minimize repetition. *)
   module type BOX = sig
@@ -164,6 +146,8 @@ module type T = sig
         [worker] dropbox is closed, then it is a no-op. *)
     val put_request : t -> ('a, 'request_error) Request.t -> unit
 
+    val put_request_eio : t -> ('a, 'request_error) Request.t -> unit
+
     (** [put_request_and_wait worker request] sends the [request] to the
         [worker] and waits for its completion. If the worker dropbox is closed,
         then it returns [Error Closed]. *)
@@ -171,6 +155,11 @@ module type T = sig
       t ->
       ('a, 'request_error) Request.t ->
       ('a, 'request_error message_error) result Lwt.t
+
+    val put_request_and_wait_eio :
+      t ->
+      ('a, 'request_error) Request.t ->
+      ('a, 'request_error message_error) result Eio.Promise.t
   end
 
   module type QUEUE = sig
@@ -186,11 +175,18 @@ module type T = sig
       ('a, 'request_error) Request.t ->
       ('a, 'request_error message_error) result Lwt.t
 
+    val push_request_and_wait_eio :
+      'q t ->
+      ('a, 'request_error) Request.t ->
+      ('a, 'request_error message_error) result Eio.Promise.t
+
     (** [push_request worker request] sends the [request] to the [worker]. The
         promise returned is [true] if the request was pushed successfuly or
         [false] if the worker queue is closed. If the buffer is a bounded queue
         and the underlying queue is full, the call is blocking. *)
     val push_request : 'q t -> ('a, 'request_error) Request.t -> bool Lwt.t
+
+    val push_request_eio : 'q t -> ('a, 'request_error) Request.t -> bool
 
     val pending_requests : 'a t -> (Time.System.t * Request.view) list
 
@@ -206,6 +202,9 @@ module type T = sig
 
     (** Adds a message to the queue immediately. *)
     val push_request_now :
+      infinite queue t -> ('a, 'request_error) Request.t -> unit
+
+    val push_request_now_eio :
       infinite queue t -> ('a, 'request_error) Request.t -> unit
   end
 
@@ -226,6 +225,11 @@ module type T = sig
     _ t ->
     (Types.state -> (unit, 'request_error) result Lwt.t) ->
     (unit, 'request_error) result Lwt.t
+
+  val with_state_eio :
+    _ t ->
+    (Types.state -> (unit, 'request_error) result) ->
+    (unit, 'request_error) result
 
   (** Introspect the message queue, gives the times requests were pushed. *)
   val pending_requests : _ queue t -> (Time.System.t * Request.view) list
@@ -249,27 +253,82 @@ module type T = sig
   val find_opt : 'a table -> Name.t -> 'a t option
 end
 
-(** [module WG = MakeGroup (Name) (Request)] defines a {e worker group} all
-    using the same [Name], [Event], etc. To instantiate a worker from a group,
-    you must give the [Types] parameter: [WG.MakeWorker(Types)]. This defines a
-    [Worker] module of type [T]. This last instantiation can be safely used as
-    first class module.
-
-    The delayed application is there to prevent multiple side-effect executions
-    in case of multiple instantiation. (Inner events trigger side effects.)
-*)
-module MakeGroup (Name : Worker_intf.NAME) (Request : Worker_intf.REQUEST) : sig
-  module MakeWorker (Types : Worker_intf.TYPES) :
+module Worker
+    (Name : Worker_intf.NAME)
+    (Request : Worker_intf.REQUEST)
+    (Types : Worker_intf.TYPES) : sig
+  include
     T
       with module Name = Name
        and module Request = Request
        and module Types = Types
+
+  module type EIO_HANDLERS = sig
+    type self
+
+    type launch_error
+
+    val on_launch :
+      self -> Name.t -> Types.parameters -> (Types.state, launch_error) result
+
+    val on_request :
+      self -> ('a, 'request_error) Request.t -> ('a, 'request_error) result
+    (* ('a, 'request_error) result Eio.Promise.t *)
+
+    val on_no_request : self -> unit
+
+    val on_close : self -> unit
+
+    val on_error :
+      self ->
+      Worker_types.request_status ->
+      ('a, 'request_error) Request.t ->
+      'request_error ->
+      unit tzresult
+
+    val on_completion :
+      self ->
+      ('a, 'request_error) Request.t ->
+      'a ->
+      Worker_types.request_status ->
+      unit
+  end
+
+  module Mk (H : HANDLERS) :
+    EIO_HANDLERS with type self = H.self and type launch_error = H.launch_error
+
+  val is_empty : 'a t -> bool
+
+  type exn += Request_exn
+
+  val launch_eio :
+    'kind table ->
+    ?timeout:Time.System.Span.t ->
+    ?domains:int ->
+    name:Name.t ->
+    Types.parameters ->
+    (module EIO_HANDLERS
+       with type self = 'kind t
+        and type launch_error = 'launch_error) ->
+    ('kind t, 'launch_error) result
+
+  (* val push_request : *)
+  (*   label:string -> *)
+  (*   ?_priority:int -> *)
+  (*   'kind t -> *)
+  (*   ('a, 'request_error) Request.t -> *)
+  (*   ('a, 'request_error message_error) result Eio.Promise.t *)
+
+  (* val shutdown : _ t -> unit *)
+
+  (* val push_request_lwt : *)
+  (*   label:string -> *)
+  (*   ?_priority:int -> *)
+  (*   'kind t -> *)
+  (*   ('a, 'request_error) Request.t -> *)
+  (*   ('a, 'request_error message_error) result Lwt.t *)
 end
 
-(** [MakeSingle (Name) (Request) (Types)] is the same as using
-    [MakeGroup] and then [MakeWorker]. It's a special case which you can
-    use if you only ever need a single instantiation.
-*)
 module MakeSingle
     (Name : Worker_intf.NAME)
     (Request : Worker_intf.REQUEST)
