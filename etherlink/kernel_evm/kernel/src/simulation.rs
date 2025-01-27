@@ -373,13 +373,14 @@ impl Evaluation {
         enable_fa_withdrawals: bool,
     ) -> Result<SimulationResult<CallResult, String>, Error> {
         let chain_id = retrieve_chain_id(host)?;
-        let minimum_base_fee_per_gas = crate::retrieve_minimum_base_fee_per_gas(host)?;
-        let da_fee = crate::retrieve_da_fee(host)?;
         let coinbase = read_sequencer_pool_address(host).unwrap_or_default();
         let mut host = RelativeRuntime {
             root: &WORLD_STATE_PATH,
             host,
         };
+        let minimum_base_fee_per_gas =
+            crate::retrieve_minimum_base_fee_per_gas(&mut host)?;
+        let da_fee = crate::retrieve_da_fee(&mut host)?;
         let mut evm_account_storage = account_storage::init_account_storage()
             .map_err(|_| Error::Storage(StorageError::AccountInitialisation))?;
 
