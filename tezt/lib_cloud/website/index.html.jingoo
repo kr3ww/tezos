@@ -38,6 +38,7 @@
             <li>
                 <strong>{{ agent.name }}</strong>
                 <ul>
+                    <li><strong>Workspace name: </strong>{{ agent.workspace_name }}</li>
                     <li><strong>Machine type: </strong>{{ agent.machine_type }}</li>
                     <li><strong>Docker image: </strong>{{ agent.docker_image }}</li>
                     <li><strong>Max run duration: </strong>{{ agent.max_run_duration }}</li>

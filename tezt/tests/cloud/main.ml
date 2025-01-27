@@ -16,13 +16,18 @@ let has_tag tag =
     | String_predicate _ -> false
     | Has_tag tag' when tag = tag' -> true
     | Has_tag _ -> false
-    | Not expr -> not (has_dal_rec expr)
-    | And (l, r) -> has_dal_rec l && has_dal_rec r
+    | Not expr -> has_dal_rec expr
+    | And (l, r) ->
+        has_dal_rec l
+        || has_dal_rec
+             r (* We are looking for a specific DAL, no need to combine *)
     | Or (l, r) -> has_dal_rec l || has_dal_rec r
   in
   has_dal_rec @@ Tezt.Cli.Selecting_tests.tsl_expression ()
 
 let has_tag_dal = has_tag "dal"
+
+let _ = Format.eprintf "%b@." has_tag_dal
 
 let () =
   Tezt_cloud.register ~tags:([Tag.cloud] @ if has_tag_dal then ["dal"] else []) ;

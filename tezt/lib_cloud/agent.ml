@@ -45,6 +45,7 @@ let configuration_encoding =
   conv
     (fun {
            name;
+           workspace_name;
            vm =
              {
                machine_type;
@@ -53,11 +54,20 @@ let configuration_encoding =
                max_run_duration = _;
                os;
              };
-         } -> (name, machine_type, binaries_path, docker_image, os))
-    (fun (name, machine_type, binaries_path, docker_image, os) ->
-      make ~os ~machine_type ~binaries_path ~docker_image ~name ())
-    (obj5
+         } ->
+      (name, workspace_name, machine_type, binaries_path, docker_image, os))
+    (fun (name, workspace_name, machine_type, binaries_path, docker_image, os) ->
+      make
+        ~workspace_name
+        ~os
+        ~machine_type
+        ~binaries_path
+        ~docker_image
+        ~name
+        ())
+    (obj6
        (req "name" string)
+       (req "workspace_name" string)
        (req "machine_type" string)
        (req "binaries_path" string)
        (req "docker_image" docker_image_encoding)

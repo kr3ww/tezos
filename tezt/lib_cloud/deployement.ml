@@ -5,6 +5,14 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+(* type workspace_plan = { *)
+(*   vm_configuration : Configuration.vm; *)
+(*   configurations : Configuration.t list; *)
+(*   number_of_vms : int; *)
+(* } *)
+
+(* type plan = (string, workspace_plan) Hashtbl.t *)
+
 (* Infrastructure to deploy on Google Cloud *)
 module Remote = struct
   type point_info = {workspace_name : string; gcp_name : string}
@@ -184,13 +192,13 @@ module Remote = struct
     let workspaces_info =
       (* VMs are grouped per group of configuration. Each group leads to one workspace. *)
       List.to_seq configurations
-      |> Seq.group (fun Configuration.{vm; name = _} configuration ->
-             vm = configuration.vm)
-      |> Seq.mapi (fun i seq ->
-             let Configuration.{vm = vm_configuration; _} =
+      |> Seq.group (fun Configuration.{workspace_name; _} configuration ->
+             workspace_name = configuration.workspace_name)
+      |> Seq.map (fun seq ->
+             let Configuration.{vm = vm_configuration; name = _; workspace_name}
+                 =
                Seq.uncons seq |> Option.get |> fst
              in
-             let workspace_name = Format.asprintf "%s-%d" Env.tezt_cloud i in
              (workspace_name, (vm_configuration, configurations, Seq.length seq)))
     in
     let* () = Terraform.Docker_registry.init () in

@@ -58,12 +58,14 @@ let agent_jingo_template agent =
         {
           vm = {machine_type; docker_image; max_run_duration; binaries_path; os};
           name;
+          workspace_name;
         } =
     Agent.configuration agent
   in
   Tobj
     [
       ("name", Tstr name);
+      ("workspace_name", Tstr workspace_name);
       ("machine_type", Tstr machine_type);
       ("docker_image", Tstr (Format.asprintf "%a" pp_docker_image docker_image));
       ( "max_run_duration",

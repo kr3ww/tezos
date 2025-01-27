@@ -13,9 +13,10 @@ type vm = private {
   os : Types.Os.t;
 }
 
-type t = private {name : string; vm : vm}
+type t = private {name : string; vm : vm; workspace_name : string}
 
 val make :
+  ?workspace_name:string ->
   ?os:Types.Os.t ->
   ?binaries_path:string ->
   ?max_run_duration:int ->

@@ -21,7 +21,7 @@ module Configuration : sig
     os : Types.Os.t;
   }
 
-  type t = private {name : string; vm : vm}
+  type t = private {name : string; vm : vm; workspace_name : string}
 
   (** [make ?machine_type ()] is a smart-constructor to make a VM
       configuration.
@@ -38,6 +38,7 @@ module Configuration : sig
     default name (there is no check so if you override the ?name
     field with "agent-x", two agents can have the same name). *)
   val make :
+    ?workspace_name:string ->
     ?os:Types.Os.t ->
     ?binaries_path:string ->
     ?max_run_duration:int ->

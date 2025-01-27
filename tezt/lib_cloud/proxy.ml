@@ -100,7 +100,7 @@ let copy_files proxy_agent ~scenario_files ~proxy_deployement =
      This requires the docker image to contain all the binaries used by the
      proxy agent.
   *)
-  let Configuration.{vm = {binaries_path; _}; name = _} =
+  let Configuration.{vm = {binaries_path; _}; name = _; workspace_name = _} =
     Agent.configuration proxy_agent
   in
   let* output =
