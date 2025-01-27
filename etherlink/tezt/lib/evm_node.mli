@@ -330,6 +330,7 @@ val init :
   ?rpc_port:int ->
   ?restricted_rpcs:string ->
   ?websockets:bool ->
+  l2_chain_ids:int list ->
   string ->
   t Lwt.t
 

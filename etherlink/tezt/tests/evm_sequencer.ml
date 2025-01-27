@@ -413,9 +413,13 @@ let test_observer_reset =
   let* () =
     Sc_rollup_node.run sc_rollup_node sc_rollup_address [Log_kernel_debug]
   in
+  let l2_chain_ids = [1] in
   (* Run a proxy. *)
   let* proxy =
-    Evm_node.init ~mode:Proxy (Sc_rollup_node.endpoint sc_rollup_node)
+    Evm_node.init
+      ~mode:Proxy
+      ~l2_chain_ids
+      (Sc_rollup_node.endpoint sc_rollup_node)
   in
   (* Run a valid sequencer. *)
   let* valid_sequencer =
@@ -442,6 +446,7 @@ let test_observer_reset =
                 tx_pool_tx_per_addr_limit = None; *)
              dal_slots = None;
            })
+      ~l2_chain_ids
       (Sc_rollup_node.endpoint sc_rollup_node)
   in
   (* We start a sequencer with an invalid key, but from its perspective the
@@ -485,6 +490,7 @@ let test_observer_reset =
                 tx_pool_tx_per_addr_limit = None; *)
              dal_slots = None;
            })
+      ~l2_chain_ids
       (Sc_rollup_node.endpoint temp_sc_rollup_node)
   in
   (* Preparing two observers, they will be the victim of our tests in 2 different
@@ -506,6 +512,7 @@ let test_observer_reset =
              private_rpc_port = Some (Port.fresh ());
              rollup_node_endpoint = Sc_rollup_node.endpoint sc_rollup_node;
            })
+      ~l2_chain_ids
       (Evm_node.endpoint invalid_sequencer)
   in
   let* observer_victim2 =
@@ -520,6 +527,7 @@ let test_observer_reset =
              private_rpc_port = Some (Port.fresh ());
              rollup_node_endpoint = Sc_rollup_node.endpoint sc_rollup_node;
            })
+      ~l2_chain_ids
       (Evm_node.endpoint invalid_sequencer)
   in
   (* We want this observer to detect the divergence after seeing the L1 events,
@@ -603,60 +611,72 @@ end
 let test_multi_chain =
   register_all
     ~time_between_blocks:Nothing
-    ~tags:["evm"; "sequencer"; "admin"]
+    ~tags:["evm"; "sequencer"; "multichain"]
     ~title:"Multi chain first test"
-  @@ fun {
-           sequencer;
-           proxy;
-           sc_rollup_node;
-           client;
-           sc_rollup_address;
-           l1_contracts;
-           observer;
-           _;
-         }
-             _protocol ->
-  (* Produce blocks to show that both the sequencer and proxy are not
-     progressing. *)
-  let* _ =
-    repeat 5 (fun () ->
-        let* _ = next_rollup_node_level ~sc_rollup_node ~client in
-        unit)
-  in
-  (* Both are at genesis *)
-  let*@ sequencer_head = Rpc.block_number sequencer in
-  let*@ proxy_head = Rpc.block_number proxy in
-  Check.((sequencer_head = 0l) int32)
-    ~error_msg:"Sequencer should be at genesis" ;
-  Check.((sequencer_head = proxy_head) int32)
-    ~error_msg:"Sequencer and proxy should have the same block number" ;
-  (* Remove the sequencer via the sequencer-admin contract. *)
-  let* () =
-    Client.transfer
-      ~amount:Tez.zero
-      ~giver:Constant.bootstrap2.public_key_hash
-      ~receiver:l1_contracts.sequencer_governance
-      ~arg:(sf "Pair %S 0x" sc_rollup_address)
-      ~burn_cap:Tez.one
-      client
-  in
-  let* exit_code = Evm_node.wait_for_shutdown_event sequencer
-  and* missing_block_nb = Evm_node.wait_for_rollup_node_ahead observer
-  and* () =
-    (* Produce L1 blocks to show that only the proxy is progressing *)
-    repeat 5 (fun () ->
-        let* _ = next_rollup_node_level ~sc_rollup_node ~client in
-        unit)
-  in
-  Check.((exit_code = Some 100) (option int))
-    ~error_msg:"Expected exit code %R, got %L" ;
-  (* Sequencer is at genesis, proxy is at [advance]. *)
-  Check.((missing_block_nb = 1) int)
-    ~error_msg:"Sequencer should be missing block %L" ;
-  let*@ proxy_head = Rpc.block_number proxy in
-  Check.((proxy_head > 0l) int32) ~error_msg:"Proxy should have advanced" ;
-
+  @@ fun {sequencer; l2_chain_ids; _} _protocol ->
+  let l2_chain_id = List.hd l2_chain_ids in
+  let*@ start_block_number = Rpc.block_number ~l2_chain_id sequencer in
+  let*@ _ = produce_block sequencer in
+  let*@ new_block_number = Rpc.block_number ~l2_chain_id sequencer in
+  Check.((Int32.succ start_block_number = new_block_number) int32)
+    ~error_msg:"Expected new block number to be %L, but got: %R" ;
   unit
+(* register_all
+     ~time_between_blocks:Nothing
+     ~tags:["evm"; "sequencer"; "admin"]
+     ~title:"Multi chain first test"
+   @@ fun {
+            sequencer;
+            proxy;
+            sc_rollup_node;
+            client;
+            sc_rollup_address;
+            l1_contracts;
+            observer;
+            _;
+          }
+              _protocol ->
+   (* Produce blocks to show that both the sequencer and proxy are not
+      progressing. *)
+   let* _ =
+     repeat 5 (fun () ->
+         let* _ = next_rollup_node_level ~sc_rollup_node ~client in
+         unit)
+   in
+   (* Both are at genesis *)
+   let*@ sequencer_head = Rpc.block_number sequencer in
+   let*@ proxy_head = Rpc.block_number proxy in
+   Check.((sequencer_head = 0l) int32)
+     ~error_msg:"Sequencer should be at genesis" ;
+   Check.((sequencer_head = proxy_head) int32)
+     ~error_msg:"Sequencer and proxy should have the same block number" ;
+   (* Remove the sequencer via the sequencer-admin contract. *)
+   let* () =
+     Client.transfer
+       ~amount:Tez.zero
+       ~giver:Constant.bootstrap2.public_key_hash
+       ~receiver:l1_contracts.sequencer_governance
+       ~arg:(sf "Pair %S 0x" sc_rollup_address)
+       ~burn_cap:Tez.one
+       client
+   in
+   let* exit_code = Evm_node.wait_for_shutdown_event sequencer
+   and* missing_block_nb = Evm_node.wait_for_rollup_node_ahead observer
+   and* () =
+     (* Produce L1 blocks to show that only the proxy is progressing *)
+     repeat 5 (fun () ->
+         let* _ = next_rollup_node_level ~sc_rollup_node ~client in
+         unit)
+   in
+   Check.((exit_code = Some 100) (option int))
+     ~error_msg:"Expected exit code %R, got %L" ;
+   (* Sequencer is at genesis, proxy is at [advance]. *)
+   Check.((missing_block_nb = 1) int)
+     ~error_msg:"Sequencer should be missing block %L" ;
+   let*@ proxy_head = Rpc.block_number proxy in
+   Check.((proxy_head > 0l) int32) ~error_msg:"Proxy should have advanced" ;
+
+   unit *)
 
 let test_remove_sequencer =
   register_all
@@ -5177,13 +5197,17 @@ let test_force_kernel_upgrade_too_early =
                client;
                sequencer;
                proxy;
+               l2_chain_ids;
                _;
              }
              _protocol ->
   (* Wait for the sequencer to publish its genesis block. *)
   let* () = bake_until_sync ~sc_rollup_node ~client ~sequencer ~proxy () in
   let* proxy =
-    Evm_node.init ~mode:Proxy (Sc_rollup_node.endpoint sc_rollup_node)
+    Evm_node.init
+      ~mode:Proxy
+      ~l2_chain_ids
+      (Sc_rollup_node.endpoint sc_rollup_node)
   in
 
   (* Assert the kernel version is the same at start up. *)
@@ -5238,13 +5262,17 @@ let test_force_kernel_upgrade =
            client;
            sequencer;
            proxy;
+           l2_chain_ids;
            _;
          }
              _protocol ->
   (* Wait for the sequencer to publish its genesis block. *)
   let* () = bake_until_sync ~sc_rollup_node ~client ~sequencer ~proxy () in
   let* proxy =
-    Evm_node.init ~mode:Proxy (Sc_rollup_node.endpoint sc_rollup_node)
+    Evm_node.init
+      ~mode:Proxy
+      ~l2_chain_ids
+      (Sc_rollup_node.endpoint sc_rollup_node)
   in
 
   (* Assert the kernel version is the same at start up. *)
@@ -8225,7 +8253,8 @@ let test_finalized_view =
          and the RPC does not fail, which is not the expected result
          when running this test without DAL activation. *)
     ~use_dal:Register_without_feature
-  @@ fun {sc_rollup_node; client; sequencer; proxy; _} _protocol ->
+  @@ fun {sc_rollup_node; client; sequencer; proxy; l2_chain_ids; _} _protocol
+    ->
   (* Start a proxy node with --finalized-view enabled *)
   let* finalized_proxy =
     Evm_node.init
@@ -8234,6 +8263,7 @@ let test_finalized_view =
           fun json ->
             put ("finalized_view", annotate ~origin:"" (`Bool true)) json)
       ~mode:Proxy
+      ~l2_chain_ids
       (Sc_rollup_node.endpoint sc_rollup_node)
   in
   let* finalized_observer =

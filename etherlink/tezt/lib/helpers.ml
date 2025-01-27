@@ -464,7 +464,11 @@ let init_sequencer_sandbox ?maximum_gas_per_transaction ?genesis_timestamp
         wallet_dir = Some wallet_dir;
       }
   in
-  Evm_node.init ?patch_config ~mode:sequencer_mode Uri.(empty |> to_string)
+  Evm_node.init
+    ?patch_config
+    ~mode:sequencer_mode
+    ~l2_chain_ids
+    Uri.(empty |> to_string)
 
 (* Send the transaction but doesn't wait to be mined and does not
    produce a block after sending the transaction. *)

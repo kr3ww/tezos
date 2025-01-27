@@ -452,6 +452,7 @@ let setup_evm_kernel ?additional_config ?(setup_kernel_root_hash = true)
   let* produce_block, evm_node =
     match setup_mode with
     | Setup_proxy ->
+        let l2_chain_ids = [1] in
         let mode = Evm_node.Proxy in
         let* evm_node =
           Evm_node.init
@@ -462,6 +463,7 @@ let setup_evm_kernel ?additional_config ?(setup_kernel_root_hash = true)
             ?tx_pool_addr_limit
             ?tx_pool_tx_per_addr_limit
             ?restricted_rpcs
+            ~l2_chain_ids
             (Sc_rollup_node.endpoint sc_rollup_node)
         in
         return
@@ -477,6 +479,7 @@ let setup_evm_kernel ?additional_config ?(setup_kernel_root_hash = true)
           max_blueprints_ahead;
           block_storage_sqlite3;
         } ->
+        let l2_chain_ids = [1] in
         let patch_config =
           Evm_node.patch_config_with_experimental_feature
             ~block_storage_sqlite3
@@ -506,6 +509,7 @@ let setup_evm_kernel ?additional_config ?(setup_kernel_root_hash = true)
             ~patch_config
             ~mode:sequencer_mode
             ?websockets
+            ~l2_chain_ids
             (Sc_rollup_node.endpoint sc_rollup_node)
         in
         let produce_block () = Rpc.produce_block sequencer in
@@ -3177,6 +3181,7 @@ type storage_migration_results = {
      MUST be generated. *)
 let gen_kernel_migration_test ~from ~to_ ?bootstrap_accounts
     ?(admin = Constant.bootstrap5) ~scenario_prior ~scenario_after protocol =
+  let l2_chain_ids = [1] in
   let* evm_setup =
     setup_evm_kernel
       ?bootstrap_accounts
@@ -3188,7 +3193,10 @@ let gen_kernel_migration_test ~from ~to_ ?bootstrap_accounts
   in
   (* Load the EVM rollup's storage and sanity check results. *)
   let* evm_node =
-    Evm_node.init ~mode:Proxy (Sc_rollup_node.endpoint evm_setup.sc_rollup_node)
+    Evm_node.init
+      ~mode:Proxy
+      ~l2_chain_ids
+      (Sc_rollup_node.endpoint evm_setup.sc_rollup_node)
   in
   let endpoint = Evm_node.endpoint evm_node in
   let* sanity_check =
@@ -3207,7 +3215,10 @@ let gen_kernel_migration_test ~from ~to_ ?bootstrap_accounts
       ~client:evm_setup.client
   in
   let* evm_node =
-    Evm_node.init ~mode:Proxy (Sc_rollup_node.endpoint evm_setup.sc_rollup_node)
+    Evm_node.init
+      ~mode:Proxy
+      ~l2_chain_ids
+      (Sc_rollup_node.endpoint evm_setup.sc_rollup_node)
   in
   let evm_setup = {evm_setup with evm_node} in
   (* Check the values after the upgrade with [sanity_check] results. *)
@@ -4804,6 +4815,7 @@ let test_migrate_proxy_to_sequencer_future =
       ~activation_timestamp
       ~pool_address:Eth_account.bootstrap_accounts.(0).address
   in
+  let l2_chain_ids = [1] in
   let* sequencer_node =
     let mode =
       Evm_node.Sequencer
@@ -4824,7 +4836,7 @@ let test_migrate_proxy_to_sequencer_future =
           dal_slots = None;
         }
     in
-    Evm_node.init ~mode (Sc_rollup_node.endpoint sc_rollup_node)
+    Evm_node.init ~mode ~l2_chain_ids (Sc_rollup_node.endpoint sc_rollup_node)
   in
   (* let* () = Evm_node.spawn_init_config sequencer_node in *)
   let* () =
@@ -4971,6 +4983,7 @@ let test_migrate_proxy_to_sequencer_past =
         let* _ = next_rollup_node_level ~sc_rollup_node ~client in
         unit)
   in
+  let l2_chain_ids = [1] in
   let* sequencer_node =
     let mode =
       Evm_node.Sequencer
@@ -4991,7 +5004,7 @@ let test_migrate_proxy_to_sequencer_past =
           dal_slots = None;
         }
     in
-    Evm_node.init ~mode (Sc_rollup_node.endpoint sc_rollup_node)
+    Evm_node.init ~mode ~l2_chain_ids (Sc_rollup_node.endpoint sc_rollup_node)
   in
   (* Run the sequencer from the rollup node state. *)
   let* () =

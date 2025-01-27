@@ -183,6 +183,7 @@ let run_new_observer_node ?(finalized_view = false) ?(patch_config = Fun.id)
       ~patch_config
       ~mode:observer_mode
       ?websockets
+      ~l2_chain_ids:[l2_chain_id]
       (Evm_node.endpoint ~l2_chain_id evm_node)
   in
   return observer
@@ -393,6 +394,8 @@ let setup_sequencer ?max_delayed_inbox_blueprint_length ?next_wasm_runtime
       ~patch_config
       ?rpc_port:sequencer_rpc_port
       ~mode:sequencer_mode
+      ?websockets
+      ~l2_chain_ids
       (Sc_rollup_node.endpoint sc_rollup_node)
   in
   let* observer =
@@ -408,6 +411,7 @@ let setup_sequencer ?max_delayed_inbox_blueprint_length ?next_wasm_runtime
     Evm_node.init
       ~patch_config
       ~mode:Proxy
+      ~l2_chain_ids
       (Sc_rollup_node.endpoint sc_rollup_node)
   in
   return

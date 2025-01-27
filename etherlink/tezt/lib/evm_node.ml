@@ -1333,15 +1333,18 @@ let create_l2 ?restricted_rpcs ?rpc_addr ?rpc_port ?tx_pool_timeout_limit
 
 let init ?patch_config ?tx_pool_timeout_limit ?tx_pool_addr_limit
     ?tx_pool_tx_per_addr_limit ?name ?runner ?mode ?data_dir ?rpc_addr ?rpc_port
-    ?restricted_rpcs ?websockets rollup_node =
+    ?restricted_rpcs ?websockets ~l2_chain_ids rollup_node =
   let l2_chains =
-    List.init 1 (fun l2_chain_id ->
+    List.map
+      (fun l2_chain_id ->
         create_l2
           ?tx_pool_timeout_limit
           ?tx_pool_addr_limit
-          ?tx_pool_tx_per_addr_limit
-          ~l2_chain_id:(l2_chain_id + 1)
+          ?tx_pool_tx_per_addr_limit (* TODO Don't have private rpc for each *)
+          ~private_rpc_port:(Port.fresh ())
+          ~l2_chain_id
           ())
+      l2_chain_ids
   in
   let evm_node =
     create
@@ -1398,7 +1401,14 @@ let batch_requests requests =
 (* We keep both encoding (with a single object or an array of objects) and both
    function on purpose, to ensure both encoding are supported by the server. *)
 let call_evm_rpc ?(private_ = false) ?l2_chain_id evm_node request =
-  let endpoint = endpoint ~private_ ?l2_chain_id evm_node in
+  let l2_chain_id =
+    match l2_chain_id with
+    | None ->
+        let l2_chain = List.hd evm_node.persistent_state.chains in
+        l2_chain.id
+    | Some l2_chain_id -> l2_chain_id
+  in
+  let endpoint = endpoint ~private_ ~l2_chain_id evm_node in
   Curl.post endpoint (build_request request) |> Runnable.run
 
 let batch_evm_rpc ?(private_ = false) ?l2_chain_id evm_node requests =
