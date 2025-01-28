@@ -781,7 +781,13 @@ end) : Internal_event.SINK_EIO with type t = t = struct
     in
     let r = output_one now output section M.level to_write in
     match r with
-    | Error [Exn (Unix.Unix_error (Unix.EBADF, _, _))] ->
+    | Error
+        [
+          Exn
+            ( Unix.Unix_error (Unix.EBADF, _, _)
+            | Eio.Exn.Io (Eio.Exn.X (Eio_unix.Unix_error (Unix.EBADF, _, _)), _)
+              );
+        ] ->
         (* The file descriptor was closed before the event arrived,
            ignore it. *)
         return_unit
