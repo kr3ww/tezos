@@ -237,6 +237,32 @@ module type SINK = sig
   val close : t -> unit tzresult Lwt.t
 end
 
+module type SINK_EIO = sig
+  type t
+
+  val uri_scheme : string
+
+  val configure : Uri.t -> t tzresult
+
+  val should_handle : ?section:Section.t -> t -> _ event_definition -> bool
+
+  val handle :
+    t -> 'a event_definition -> ?section:Section.t -> 'a -> unit tzresult
+
+  val close : t -> unit tzresult
+end
+
+module ToLwt (Sink_eio : SINK_EIO) : SINK with type t = Sink_eio.t = struct
+  include Sink_eio
+
+  let configure uri = Lwt_eio.run_eio (fun () -> configure uri)
+
+  let handle sink def ?section event =
+    Lwt_eio.run_eio (fun () -> handle sink def ?section event)
+
+  let close sink = Lwt_eio.run_eio (fun () -> close sink)
+end
+
 type 'a sink_definition = (module SINK with type t = 'a)
 
 module All_sinks = struct
