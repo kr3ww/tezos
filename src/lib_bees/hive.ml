@@ -58,6 +58,8 @@ let create_hive ~env ~sw () =
   | None ->
       let hive = {workers = String.Hashtbl.create 64; env; main_switch = sw} in
       hive_singleton := Some hive ;
+      Eio_compat.backref_env := Some env ;
+      Eio_compat.backref_switch := Some sw ;
       hive
   | Some hive ->
       (Lwt_eio.run_lwt_in_main @@ fun () -> Events.(emit already_initialized) ()) ;
