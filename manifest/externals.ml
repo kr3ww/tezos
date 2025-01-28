@@ -117,15 +117,11 @@ let dune_configurator = external_lib "dune-configurator" V.True
 
 let dynlink = external_lib "dynlink" V.True ~opam:""
 
-(* These libraries are not bound to variables to make sure that they are not
-   used by other libraries since we don't want to start depending on it yet.
-   We need them to be present in octez-deps.opam.locked to be installed
-   with make build-dev-deps *)
-let _ = external_lib "eio" V.True
+let eio = external_lib "eio" V.True
 
-let _ = external_lib "eio_main" V.True
+let eio_main = external_lib "eio_main" V.True
 
-let _ = external_lib "lwt_eio" V.True
+let lwt_eio = external_lib "lwt_eio" V.True
 
 let eqaf = external_lib "eqaf" V.True
 
