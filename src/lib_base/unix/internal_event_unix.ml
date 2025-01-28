@@ -31,9 +31,12 @@ module Configuration = struct
   include Tezos_base.Internal_event_config
 
   let of_file path =
-    let open Lwt_result_syntax in
-    let* json = Lwt_utils_unix.Json.read_file path in
-    protect (fun () -> return (Data_encoding.Json.destruct encoding json))
+    let open Result_syntax in
+    let* json = Eio_compat.Json.read_file path in
+    Eio_compat.protect (fun () ->
+        Ok (Data_encoding.Json.destruct encoding json))
+
+  let of_file_lwt path = Lwt_eio.run_eio @@ fun () -> of_file path
 end
 
 (* FIXME https://gitlab.com/tezos/tezos/-/issues/4837
@@ -66,8 +69,8 @@ let init_raw ~internal_events () =
       File_event_sink.Sink_implementation.uri_scheme;
     ]
   in
-  let open Lwt_result_syntax in
-  let*! r =
+  let open Result_syntax in
+  let r =
     let* () =
       match Sys.(getenv_opt env_var_name) with
       | None -> return_unit
@@ -80,7 +83,7 @@ let init_raw ~internal_events () =
             |> List.map Uri.of_string
           in
           let* () =
-            List.iter_es
+            List.iter_e
               (fun uri ->
                 match Uri.scheme uri with
                 | None ->
@@ -89,28 +92,26 @@ let init_raw ~internal_events () =
                 | Some _ -> Internal_event.All_sinks.activate uri)
               uris
           in
-          let*! () = Event.(emit loaded_from_env (env_var_name, s)) in
-          return_unit
+          Event.(emit_eio loaded_from_env (env_var_name, s))
     in
     Configuration.apply internal_events
   in
   match r with
-  | Ok () -> Lwt.return_unit
+  | Ok () -> ()
   | Error el ->
       Format.kasprintf
-        Lwt.fail_with
+        Stdlib.failwith
         "ERROR@ Initializing Internal_event_unix:@ %a\n%!"
         Error_monad.pp_print_trace
         el
 
 let close () =
-  let open Lwt_syntax in
-  let* r = Internal_event.All_sinks.close () in
+  let r = Internal_event.All_sinks.close () in
   match r with
-  | Ok () -> Lwt.return_unit
+  | Ok () -> ()
   | Error el ->
       Format.kasprintf
-        Lwt.fail_with
+        Stdlib.failwith
         "ERROR@ closing Internal_event_unix:@ %a\n%!"
         Error_monad.pp_print_trace
         el
@@ -193,7 +194,7 @@ let make_with_defaults ?verbosity ?enable_default_daily_logs_at
 
 let init ?config:(internal_events = make_with_defaults ()) () =
   let open Lwt_syntax in
-  let* () = init_raw ~internal_events () in
+  let* () = Lwt_eio.run_eio @@ fun () -> init_raw ~internal_events () in
   return_unit
 
 let enable_default_daily_logs_at ~daily_logs_path =

@@ -143,6 +143,8 @@ module type EVENT = sig
       function won't be applied. *)
   val emit : ?section:Section.t -> t -> unit tzresult Lwt.t
 
+  val emit_eio : ?section:Section.t -> t -> unit tzresult
+
   (** Registers an event of type {!t} to be output when event sinks activate.
       Does not output anything if called after sink activation. *)
   val emit_at_top_level : t -> unit
@@ -261,6 +263,9 @@ module Simple : sig
 
   (** Emit an instance of an event. *)
   val emit : 'a t -> 'a -> unit Lwt.t
+
+  (** Emit an instance of an event, but with Eio. *)
+  val emit_eio : 'a t -> 'a -> unit
 
   (** Emit an instance of an event if called at toplevel *)
   val emit_at_top_level : 'a t -> 'a -> unit
@@ -492,7 +497,7 @@ end
 module ToLwt (Sink_eio : SINK_EIO) : SINK with type t = Sink_eio.t
 
 (** [sink_definition] wraps {!SINK_DEFINITION} as a first class module. *)
-type 'a sink_definition = (module SINK with type t = 'a)
+type 'a sink_definition = (module SINK_EIO with type t = 'a)
 
 (** Use {!All_sinks.register} to add a new {i inactive} sink, then
     {!All_sinks.activate} to make it handle events. *)
@@ -504,11 +509,11 @@ module All_sinks : sig
 
   (** Make a registered sink active: the function finds it by URI
       scheme and calls {!configure}. *)
-  val activate : Uri.t -> unit tzresult Lwt.t
+  val activate : Uri.t -> unit tzresult
 
   (** Call [close] on all the sinks, except the ones matching the
       predicate [?except] (default: all of them). *)
-  val close : ?except:(Uri.t -> bool) -> unit -> unit tzresult Lwt.t
+  val close : ?except:(Uri.t -> bool) -> unit -> unit tzresult
 
   (** Display the state of registered/active sinks. *)
   val pp_state : Format.formatter -> unit -> unit
