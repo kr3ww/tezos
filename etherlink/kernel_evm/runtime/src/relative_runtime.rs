@@ -5,7 +5,8 @@
 use crate::extensions::WithGas;
 use crate::internal_runtime::{ExtendedRuntime, InternalRuntime};
 use crate::runtime::{Runtime, TracePath, TraceRuntime};
-use tezos_evm_logging::Verbosity;
+use tezos_evm_logging::Level::Info;
+use tezos_evm_logging::{log, Verbosity};
 use tezos_smart_rollup_core::PREIMAGE_HASH_SIZE;
 use tezos_smart_rollup_host::dal_parameters::RollupDalParameters;
 use tezos_smart_rollup_host::{
@@ -14,7 +15,6 @@ use tezos_smart_rollup_host::{
     path::{concat, OwnedPath, Path},
     runtime::{Runtime as SdkRuntime, RuntimeError, ValueType},
 };
-
 pub struct RelativeRuntime<Host> {
     pub root: OwnedPath<true>,
     pub host: Host,
@@ -93,6 +93,12 @@ impl<Host: Runtime<true>> SdkRuntime<false> for RelativeRuntime<&mut Host> {
         buffer: &mut [u8],
     ) -> Result<usize, RuntimeError> {
         let path = self.absolute_path(path)?;
+        log!(
+            self.host,
+            Info,
+            "STORE READ ALL RELATIVE RUNTIME: {:?}",
+            path
+        );
         self.host.store_read_slice(&path, from_offset, buffer)
     }
 

@@ -907,6 +907,7 @@ let dispatch_private_request (rpc : Configuration.rpc)
     | Method (Produce_block.Method, _) when block_production <> `Single_node ->
         unsupported ()
     | Method (Produce_block.Method, module_) ->
+        Format.eprintf "SALUT@. JE SUIS PRODUCE_BLOCK@." ;
         let f input =
           let open Lwt_result_syntax in
           let timestamp, with_delayed_transactions =

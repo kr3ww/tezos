@@ -8,6 +8,7 @@
 use crate::extensions::WithGas;
 use crate::internal_runtime::{ExtendedRuntime, InternalRuntime};
 use crate::runtime::{Runtime, TracePath, TraceRuntime};
+use tezos_evm_logging::Level::Info;
 use tezos_evm_logging::{log, Level::Debug, Verbosity};
 use tezos_smart_rollup_core::PREIMAGE_HASH_SIZE;
 use tezos_smart_rollup_host::dal_parameters::RollupDalParameters;
@@ -103,6 +104,7 @@ impl<Host: Runtime<true>> SdkRuntime<false> for SafeStorage<&mut Host> {
         buffer: &mut [u8],
     ) -> Result<usize, RuntimeError> {
         let path = safe_path(path)?;
+        log!(self.host, Info, "STORE READ ALL SAFE STORAGE: {:?}", path);
         self.host.store_read_slice(&path, from_offset, buffer)
     }
 
@@ -255,7 +257,7 @@ impl<Host: Runtime<true>> Verbosity for SafeStorage<&mut Host> {
 
 impl<'a, Host: Runtime<true>> SafeStorage<&'a mut Host> {
     pub fn start(&mut self) -> Result<(), RuntimeError> {
-        log!(self, Debug, "Safe Storage: Start");
+        log!(self, Info, "Safe Storage: Start");
         match self.host.store_copy(&self.root, &TMP_WORLD_STATE_PATH) {
             // PathNotFound error means that self.root is empty, the
             // first write under TMP_WORLD_STATE_PATH will create it.

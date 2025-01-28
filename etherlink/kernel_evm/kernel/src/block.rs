@@ -476,6 +476,7 @@ fn promote_block<Host: Runtime<true>>(
         err => err,
     }?;
 
+    log!(host, Info, "Path absolute: {:?}", world_state_path);
     let mut relative_runtime = RelativeRuntime {
         root: world_state_path,
         host,
@@ -507,7 +508,8 @@ const AT_MOST_ONE_BLOCK: RefPath<true> = RefPath::assert_from(b"/__at_most_one_b
 pub fn world_state(chain_id: &U256) -> Result<OwnedPath<true>, Error> {
     let chain_id_path: Vec<u8> = (format!("/{}", chain_id)).into();
     let chain_id_path: RefPath<false> = RefPath::<false>::assert_from(&chain_id_path);
-    Ok(concat(&WORLD_STATE_PATH, &chain_id_path)?)
+    let path = concat(&WORLD_STATE_PATH, &chain_id_path)?;
+    Ok(path)
 }
 
 pub fn produce<Host: Runtime<true>>(

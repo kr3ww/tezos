@@ -4,7 +4,7 @@
 
 use crate::Timestamp;
 use primitive_types::{H256, U256};
-use tezos_ethereum::block::L2Block;
+use tezos_ethereum::block::{self, L2Block};
 use tezos_ethereum::rlp_helpers::VersionedEncoding;
 use tezos_evm_logging::{
     log,
@@ -51,6 +51,13 @@ fn store_current_number(
 }
 
 fn store_current_hash(host: &mut impl Runtime<false>, hash: H256) -> anyhow::Result<()> {
+    log!(
+        host,
+        Info,
+        "READ CURRENT NUMBER: {:?} {:?}",
+        path::CURRENT_HASH,
+        hash
+    );
     write_h256_be(host, &path::CURRENT_HASH, hash)
 }
 
@@ -66,6 +73,7 @@ fn store_block(
         index.push_value(host, block.hash.as_bytes())?;
     }
     let path = path::path(block.hash)?;
+    log!(host, Info, "Store at Block path: {:?}", path);
     let bytes = block.to_bytes();
     Ok(host.store_write_all(&path, &bytes)?)
 }
@@ -109,12 +117,21 @@ pub fn read_current_number(host: &impl Runtime<false>) -> anyhow::Result<U256> {
 }
 
 pub fn read_current_hash(host: &impl Runtime<false>) -> anyhow::Result<H256> {
-    read_h256_be(host, &path::CURRENT_HASH)
+    let current_hash = read_h256_be(host, &path::CURRENT_HASH);
+    log!(
+        host,
+        Info,
+        "READ CURRENT HASH: {:?} {:?}",
+        path::CURRENT_HASH,
+        current_hash
+    );
+    current_hash
 }
 
 pub fn read_current(host: &mut impl Runtime<false>) -> anyhow::Result<L2Block> {
     let hash = read_current_hash(host)?;
     let block_path = path::path(hash)?;
+    log!(host, Info, "Read at Block path: {:?}", block_path);
     let bytes = &host.store_read_all(&block_path)?;
     let block_from_bytes = L2Block::from_bytes(bytes)?;
     Ok(block_from_bytes)

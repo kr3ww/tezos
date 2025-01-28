@@ -466,6 +466,7 @@ impl BlockInProgress {
             block_constants,
             base_fee_per_gas,
         );
+        log!(host, Info, "Stocke current block {:?}", new_block);
         block_storage::store_current(host, &new_block)
             .context("Failed to store the current block")?;
         Ok(new_block)

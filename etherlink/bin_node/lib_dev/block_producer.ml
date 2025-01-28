@@ -361,6 +361,7 @@ module Handlers = struct
     let state = Worker.state w in
     match request with
     | Request.Produce_block (with_delayed_transactions, timestamp, force) ->
+        Format.eprintf "SALUT@. JE SUIS PRODUCE_BLOCK@." ;
         protect @@ fun () ->
         let {
           l2_chains;
@@ -439,6 +440,7 @@ let shutdown () =
 
 let produce_block ~with_delayed_transactions ~force ~timestamp =
   let open Lwt_result_syntax in
+  Format.eprintf "SALUT@. JE SUIS PRODUCE_BLOCK@." ;
   let*? worker = Lazy.force worker in
   Worker.Queue.push_request_and_wait
     worker

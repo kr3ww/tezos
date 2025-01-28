@@ -3,7 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
-use crate::block::GENESIS_PARENT_HASH;
+use crate::block::{world_state, GENESIS_PARENT_HASH};
 use crate::block_storage;
 use crate::blueprint::Blueprint;
 use crate::configuration::{Configuration, ConfigurationMode};
@@ -22,6 +22,7 @@ use sha3::{Digest, Keccak256};
 use tezos_ethereum::rlp_helpers;
 use tezos_ethereum::tx_common::EthereumTransactionCommon;
 use tezos_evm_logging::{log, Level::*, Verbosity};
+use tezos_evm_runtime::relative_runtime::RelativeRuntime;
 use tezos_evm_runtime::{
     runtime::Runtime,
     safe_storage::{SafeStorage, WORLD_STATE_PATH},
@@ -316,13 +317,15 @@ fn parse_and_validate_blueprint<Host: Runtime<true>>(
     current_blueprint_size: usize,
     evm_node_flag: bool,
     max_blueprint_lookahead_in_seconds: i64,
+    chain_id: &U256,
 ) -> anyhow::Result<(BlueprintValidity, usize)> {
     // Decode
     match rlp::decode::<BlueprintWithDelayedHashes>(bytes) {
         Err(e) => Ok((BlueprintValidity::DecoderError(e), bytes.len())),
         Ok(blueprint_with_hashes) => {
-            let mut host = SafeStorage {
-                root: WORLD_STATE_PATH.into(),
+            log!(host, Info, "{:?}", blueprint_with_hashes);
+            let mut host = RelativeRuntime {
+                root: world_state(chain_id)?,
                 host,
             };
             let head = block_storage::read_current(&mut host);
@@ -410,6 +413,7 @@ fn read_all_chunks_and_validate<Host: Runtime<true>>(
     blueprint_path: &OwnedPath<true>,
     nb_chunks: u16,
     config: &mut Configuration,
+    chain_id: &U256,
 ) -> anyhow::Result<(Option<Blueprint>, usize)> {
     let mut chunks = vec![];
     let mut size = 0;
@@ -450,6 +454,7 @@ fn read_all_chunks_and_validate<Host: Runtime<true>>(
                 size,
                 *evm_node_flag,
                 *max_blueprint_lookahead_in_seconds,
+                chain_id,
             )?;
             if let (BlueprintValidity::Valid(blueprint), size_with_delayed_transactions) =
                 validity
@@ -489,8 +494,13 @@ pub fn read_next_blueprint<Host: Runtime<true>>(
         let available_chunks = n_subkeys as u16 - 1;
         if available_chunks == nb_chunks {
             // All chunks are available
-            let (blueprint, size) =
-                read_all_chunks_and_validate(host, &blueprint_path, nb_chunks, config)?;
+            let (blueprint, size) = read_all_chunks_and_validate(
+                host,
+                &blueprint_path,
+                nb_chunks,
+                config,
+                chain_id,
+            )?;
             Ok((blueprint, size))
         } else {
             if available_chunks > nb_chunks {
@@ -623,6 +633,7 @@ mod tests {
             0,
             false,
             500,
+            &U256::one(),
         )
         .expect("Should be able to parse blueprint");
         assert_eq!(
@@ -683,6 +694,7 @@ mod tests {
             0,
             false,
             500,
+            &U256::one(),
         )
         .expect("Should be able to parse blueprint");
         assert_eq!(validity.0, BlueprintValidity::InvalidParentHash);
