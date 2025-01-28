@@ -10,6 +10,8 @@
   octez-libs.data-encoding
   octez-libs.error-monad
   octez-libs.lwt-result-stdlib
+  eio
+  lwt_eio
   uri)
  (flags
   (:standard)

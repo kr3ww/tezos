@@ -46,6 +46,8 @@ depends: [
   "hacl-star" { >= "0.7.1" & < "0.8" }
   "hacl-star-raw"
   "bls12-381" { = version }
+  "eio"
+  "lwt_eio"
   "octez-alcotezt" { = version }
   "secp256k1-internal" { >= "0.4.0" }
   "bigarray-compat"
