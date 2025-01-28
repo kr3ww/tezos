@@ -214,6 +214,8 @@ module type EVENT = sig
 
   val emit : ?section:Section.t -> t -> unit tzresult Lwt.t
 
+  val emit_eio : ?section:Section.t -> t -> unit tzresult
+
   val emit_at_top_level : t -> unit
 end
 
@@ -263,7 +265,7 @@ module ToLwt (Sink_eio : SINK_EIO) : SINK with type t = Sink_eio.t = struct
   let close sink = Lwt_eio.run_eio (fun () -> close sink)
 end
 
-type 'a sink_definition = (module SINK with type t = 'a)
+type 'a sink_definition = (module SINK_EIO with type t = 'a)
 
 module All_sinks = struct
   type registered =
@@ -294,7 +296,7 @@ module All_sinks = struct
       !registered
 
   let register (type a) m =
-    let module S = (val m : SINK with type t = a) in
+    let module S = (val m : SINK_EIO with type t = a) in
     match find_registered S.uri_scheme with
     | None ->
         registered :=
@@ -348,17 +350,17 @@ module All_sinks = struct
 
   let handle def section v =
     let handle (type a) sink definition =
-      let open Lwt_result_syntax in
-      let module S = (val definition : SINK with type t = a) in
+      let open Result_syntax in
+      let module S = (val definition : SINK_EIO with type t = a) in
       if S.should_handle ?section sink def then S.handle ?section sink def v
       else return_unit
     in
-    List.iter_es
+    List.iter_e
       (function Active {sink; definition; _} -> handle sink definition)
       !active
 
   let activate uri =
-    let open Lwt_result_syntax in
+    let open Result_syntax in
     match Uri.scheme uri with
     | None -> tzfail (Activation_error (Missing_uri_scheme (Uri.to_string uri)))
     | Some scheme_to_activate ->
@@ -371,7 +373,7 @@ module All_sinks = struct
           | Some (Registered {scheme; definition}) ->
               (* We need the intermediate function to introduce the type *)
               let activate (type a) scheme definition =
-                let module S = (val definition : SINK with type t = a) in
+                let module S = (val definition : SINK_EIO with type t = a) in
                 let* sink = S.configure uri in
                 return (Active {scheme; configuration = uri; definition; sink})
               in
@@ -379,16 +381,15 @@ module All_sinks = struct
         in
         active := act :: !active ;
         let* () =
-          List.iter_es
+          List.iter_e
             (fun (TopLevel (ev, x)) -> handle ev None x)
             (List.rev !top_level_events)
         in
         return_unit
 
   let close ?(except = fun _ -> false) () =
-    let open Lwt_syntax in
     let close_one (type a) sink definition =
-      let module S = (val definition : SINK with type t = a) in
+      let module S = (val definition : SINK_EIO with type t = a) in
       S.close sink
     in
     (* We want to filter the list in one Lwt-go (atomically), and only then
@@ -402,8 +403,8 @@ module All_sinks = struct
     active := next_active ;
     (* We don't want one failure to prevent the attempt at closing as many
        sinks as possible, so we record all errors and combine them: *)
-    let+ close_results =
-      List.map_s
+    let close_results =
+      List.map
         (fun (Active {sink; definition; _}) -> close_one sink definition)
         to_close_list
     in
@@ -526,7 +527,10 @@ end
 module Make (E : EVENT_DEFINITION) : EVENT with type t = E.t = struct
   include E
 
-  let emit ?section x = All_sinks.handle (module E) section x
+  let emit_eio ?section x = All_sinks.handle (module E) section x
+
+  let emit ?section x =
+    Lwt_eio.run_eio @@ fun () -> All_sinks.handle (module E) section x
 
   let emit_at_top_level x =
     (* Ensure we only register this event to be emitted once *)
@@ -544,42 +548,42 @@ module Simple = struct
      only once. *)
   type 'a t = {
     name : string;
-    emit : 'a -> unit tzresult Lwt.t;
+    emit : 'a -> unit tzresult;
     emit_at_top_level : 'a -> unit;
   }
 
-  let emit simple_event parameters =
-    Lwt.try_bind
-      (fun () -> simple_event.emit parameters)
-      (function
-        | Ok () -> Lwt.return_unit
-        | Error trace ->
-            (* Having to handle errors when sending events would make the
-               code very heavy. We are much more likely to just use [let*]
-               to propagate the error, assuming that sending events cannot
-               fail. But consider this example:
-               - we log that we are going to do some cleanup, like remove
-                 temporary directories...
-               - and then because we failed to log, we don't actually
-                 clean the temporary directories.
-               Instead we just print the error on stderr. *)
-            Format.eprintf
-              "@[<hv 2>Failed to send event '%s':@ %a@]@."
-              simple_event.name
-              Error_monad.pp_print_trace
-              trace ;
-            Lwt.return_unit)
-      (fun exc ->
+  let emit_eio simple_event parameters =
+    match simple_event.emit parameters with
+    | Ok () -> ()
+    | Error trace ->
+        (* Having to handle errors when sending events would make the
+           code very heavy. We are much more likely to just use [let*]
+           to propagate the error, assuming that sending events cannot
+           fail. But consider this example:
+           - we log that we are going to do some cleanup, like remove
+             temporary directories...
+           - and then because we failed to log, we don't actually
+             clean the temporary directories.
+           Instead we just print the error on stderr. *)
+        Format.eprintf
+          "@[<hv 2>Failed to send event '%s':@ %a@]@."
+          simple_event.name
+          Error_monad.pp_print_trace
+          trace
+    | exception exc ->
         (* For the same reason we also just print exceptions *)
         Format.eprintf
           "@[<hv 2>Failed to send event '%s':@ %s@]@."
           simple_event.name
-          (Printexc.to_string exc) ;
-        Lwt.return_unit)
+          (Printexc.to_string exc)
+
+  let emit simple_event parameter =
+    Lwt_eio.run_eio @@ fun () -> emit_eio simple_event parameter
 
   let emit_at_top_level simple_event parameters =
     simple_event.emit_at_top_level parameters
 
+  (* ???? How does it work with Eio ??? *)
   let emit__dont_wait__use_with_care simple_event parameters =
     Lwt.dont_wait
       (fun () -> emit simple_event parameters)
@@ -852,7 +856,7 @@ module Simple = struct
     let module Event = Make (Definition) in
     {
       name;
-      emit = (fun () -> Event.emit ?section ());
+      emit = (fun () -> Event.emit_eio ?section ());
       emit_at_top_level = (fun () -> Event.emit_at_top_level ());
     }
 
@@ -886,7 +890,7 @@ module Simple = struct
     let module Event = Make (Definition) in
     {
       name;
-      emit = (fun parameter -> Event.emit ?section parameter);
+      emit = (fun parameter -> Event.emit_eio ?section parameter);
       emit_at_top_level = (fun parameter -> Event.emit_at_top_level parameter);
     }
 
@@ -928,7 +932,7 @@ module Simple = struct
     let module Event = Make (Definition) in
     {
       name;
-      emit = (fun parameters -> Event.emit ?section parameters);
+      emit = (fun parameters -> Event.emit_eio ?section parameters);
       emit_at_top_level = (fun parameters -> Event.emit_at_top_level parameters);
     }
 
@@ -973,7 +977,7 @@ module Simple = struct
     let module Event = Make (Definition) in
     {
       name;
-      emit = (fun parameters -> Event.emit ?section parameters);
+      emit = (fun parameters -> Event.emit_eio ?section parameters);
       emit_at_top_level = (fun parameters -> Event.emit_at_top_level parameters);
     }
 
@@ -1022,7 +1026,7 @@ module Simple = struct
     let module Event = Make (Definition) in
     {
       name;
-      emit = (fun parameters -> Event.emit ?section parameters);
+      emit = (fun parameters -> Event.emit_eio ?section parameters);
       emit_at_top_level = (fun parameters -> Event.emit_at_top_level parameters);
     }
 
@@ -1076,7 +1080,7 @@ module Simple = struct
     let module Event = Make (Definition) in
     {
       name;
-      emit = (fun parameters -> Event.emit ?section parameters);
+      emit = (fun parameters -> Event.emit_eio ?section parameters);
       emit_at_top_level = (fun parameters -> Event.emit_at_top_level parameters);
     }
 
@@ -1133,7 +1137,7 @@ module Simple = struct
     let module Event = Make (Definition) in
     {
       name;
-      emit = (fun parameters -> Event.emit ?section parameters);
+      emit = (fun parameters -> Event.emit_eio ?section parameters);
       emit_at_top_level = (fun parameters -> Event.emit_at_top_level parameters);
     }
 
@@ -1195,7 +1199,7 @@ module Simple = struct
     let module Event = Make (Definition) in
     {
       name;
-      emit = (fun parameters -> Event.emit ?section parameters);
+      emit = (fun parameters -> Event.emit_eio ?section parameters);
       emit_at_top_level = (fun parameters -> Event.emit_at_top_level parameters);
     }
 
@@ -1260,7 +1264,7 @@ module Simple = struct
     let module Event = Make (Definition) in
     {
       name;
-      emit = (fun parameters -> Event.emit ?section parameters);
+      emit = (fun parameters -> Event.emit_eio ?section parameters);
       emit_at_top_level = (fun parameters -> Event.emit_at_top_level parameters);
     }
 end

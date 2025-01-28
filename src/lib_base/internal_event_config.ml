@@ -109,10 +109,10 @@ let encoding =
     ]
 
 let apply {active_sinks} =
-  List.iter_es Internal_event.All_sinks.activate active_sinks
+  List.iter_e Internal_event.All_sinks.activate active_sinks
 
 let reapply config =
-  let open Lwt_result_syntax in
+  let open Result_syntax in
   let except u = u = short_stdout_uri in
   let* () = Internal_event.All_sinks.close ~except () in
   apply config
