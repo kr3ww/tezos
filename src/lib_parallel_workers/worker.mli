@@ -5,16 +5,6 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-module Farm : sig
-  type worker
-
-  type t
-
-  val main_run : 'a Lwt.t -> 'a
-
-  val main_run_eio : 'a Eio.Promise.t -> 'a
-end
-
 module type T = sig
   module Name : Worker_intf.NAME
 
@@ -255,7 +245,7 @@ module type T = sig
   val find_opt : 'a table -> Name.t -> 'a t option
 end
 
-module Worker
+module Make_internal
     (Name : Worker_intf.NAME)
     (Request : Worker_intf.REQUEST)
     (Types : Worker_intf.TYPES)

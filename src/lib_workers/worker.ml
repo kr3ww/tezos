@@ -24,8 +24,6 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-(** An error returned when trying to communicate with a worker that
-    has been closed.*)
 type worker_name = {base : string; name : string}
 
 module type T = sig
