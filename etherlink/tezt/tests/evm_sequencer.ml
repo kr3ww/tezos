@@ -609,12 +609,12 @@ module Protocol = struct
   [@@warning "-unused-value-declaration"]
 end
 
-let test_multi_chain =
+let test_multi_chain ~number_of_chains =
   register_all
     ~time_between_blocks:Nothing
     ~tags:["evm"; "sequencer"; "multichain"]
-    ~title:"Multi chain first test"
-    ~number_of_chains:2
+    ~title:(sf "Multi chain first test with %d chains" number_of_chains)
+    ~number_of_chains
   @@ fun {sequencer; l2_chain_ids; _} _protocol ->
   let l2_chain_id = List.hd l2_chain_ids in
   let*@ start_block_number = Rpc.block_number ~l2_chain_id sequencer in
@@ -9829,7 +9829,8 @@ let test_filling_max_slots_cant_lead_to_out_of_memory =
 let protocols = Protocol.all
 
 let () =
-  test_multi_chain protocols ;
+  test_multi_chain ~number_of_chains:1 protocols ;
+  test_multi_chain ~number_of_chains:2 protocols ;
   test_remove_sequencer protocols ;
   test_persistent_state protocols ;
   test_snapshots protocols ;
