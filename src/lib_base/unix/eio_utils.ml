@@ -15,7 +15,8 @@ let rec create_dir ?(perm = 0o755) dir =
     | Some (parent_dir, _) -> (
         create_dir parent_dir ;
         try Path.mkdir ~perm dir with
-        | Unix.Unix_error (Unix.EEXIST, _, _) ->
+        | Unix.Unix_error (Unix.EEXIST, _, _)
+        | Exn.Io (Exn.X (Eio_unix.Unix_error (Unix.EEXIST, _, _)), _) ->
             (* This is the case where the directory has been created
                by another Lwt.t, after the call to Lwt_unix.file_exists. *)
             ()
