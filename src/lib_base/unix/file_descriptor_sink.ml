@@ -807,21 +807,21 @@ end) : Internal_event.SINK_EIO with type t = t = struct
     | `Stdout | `Stderr -> return_unit
 end
 
-module Sink_implementation_path = Internal_event.ToLwt (Make_sink (struct
+module Sink_implementation_path = Make_sink (struct
   let kind = `Path
-end))
+end)
 
-module Sink_implementation_stdout = Internal_event.ToLwt (Make_sink (struct
+module Sink_implementation_stdout = Make_sink (struct
   let kind = `Stdout
-end))
+end)
 
-module Sink_implementation_stderr = Internal_event.ToLwt (Make_sink (struct
+module Sink_implementation_stderr = Make_sink (struct
   let kind = `Stderr
-end))
+end)
 
-module Sink_implementation_syslog = Internal_event.ToLwt (Make_sink (struct
+module Sink_implementation_syslog = Make_sink (struct
   let kind = `Syslog
-end))
+end)
 
 let () = Internal_event.All_sinks.register (module Sink_implementation_path)
 
