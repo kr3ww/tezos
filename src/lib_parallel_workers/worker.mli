@@ -258,7 +258,10 @@ end
 module Worker
     (Name : Worker_intf.NAME)
     (Request : Worker_intf.REQUEST)
-    (Types : Worker_intf.TYPES) : sig
+    (Types : Worker_intf.TYPES)
+    (Worker_events : Worker_events.S
+                       with type view = Request.view
+                        and type critical_error = tztrace) : sig
   include
     T
       with module Name = Name

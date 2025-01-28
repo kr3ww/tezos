@@ -4,7 +4,6 @@
 (* SPDX-FileCopyrightText: 2024 Nomadic Labs <contact@nomadic-labs.com>      *)
 (*                                                                           *)
 (*****************************************************************************)
-
 module Eio = struct
   include Eio
 
@@ -30,6 +29,36 @@ module Eio = struct
 end
 
 module Farm = struct
+  module Events = struct
+    include Internal_event.Simple
+
+    let section = ["worker"; "farm"]
+
+    let init =
+      declare_0
+        ~section
+        ~name:"init"
+        ~msg:"initializing worker farm"
+        ~level:Notice
+        ()
+
+    let already_initialized =
+      declare_0
+        ~section
+        ~name:"already_initialized"
+        ~msg:"worker farm already initialized"
+        ~level:Warning
+        ()
+
+    let not_initialized =
+      declare_0
+        ~section
+        ~name:"not_initialized"
+        ~msg:"worker farm not initialized"
+        ~level:Error
+        ()
+  end
+
   type worker =
     | Worker : {
         worker : _;
@@ -48,7 +77,7 @@ module Farm = struct
   let farm_singleton = ref None
 
   let create_farm ~env ~sw () =
-    Eio.traceln "Initializing farm" ;
+    (Lwt_eio.run_lwt_in_main @@ Events.(emit init)) ;
     match !farm_singleton with
     | None ->
         let farm =
@@ -56,7 +85,10 @@ module Farm = struct
         in
         farm_singleton := Some farm ;
         farm
-    | Some farm -> (*TODO: event warning| failure *) farm
+    | Some farm ->
+        ( Lwt_eio.run_lwt_in_main @@ fun () ->
+          Events.(emit already_initialized) () ) ;
+        farm
 
   let main_run_eio promise =
     Eio_main.run @@ fun env ->
@@ -71,23 +103,14 @@ module Farm = struct
     let _farm = create_farm ~env ~sw:switch () in
     Lwt_eio.Promise.await_lwt promise
 
-  let _shutdown_worker worker_name =
-    Eio.traceln "Shutting down worker %s" worker_name ;
-    match !farm_singleton with
-    | None ->
-        Format.eprintf "Farm not initialized" ;
-        assert false
-    | Some t -> String.Hashtbl.remove t.workers worker_name
-
   let launch_worker (type worker) (worker : worker) worker_name domains
       worker_loop =
     match !farm_singleton with
     | None ->
-        Format.eprintf "Farm not initialized" ;
-        assert false
+        (Lwt_eio.run_lwt_in_main @@ fun () -> Events.(emit not_initialized) ()) ;
+        exit 1
     | Some t ->
-        Eio.traceln "Launching worker %s in the global farm" worker_name ;
-        for i = 1 to domains do
+        for i = 0 to domains - 1 do
           Eio.Fiber.fork_daemon ~sw:t.main_switch (fun () ->
               Eio.Domain_manager.run t.env#domain_mgr (fun () ->
                   worker_loop i worker))
@@ -106,8 +129,8 @@ module Farm = struct
   let get_error worker_name =
     match !farm_singleton with
     | None ->
-        Format.eprintf "Farm not initialized" ;
-        assert false
+        (Lwt_eio.run_lwt_in_main @@ fun () -> Events.(emit not_initialized) ()) ;
+        exit 1
     | Some t -> (
         match String.Hashtbl.find_opt t.workers worker_name with
         | None -> assert false
@@ -354,10 +377,28 @@ module type T = sig
   val find_opt : 'a table -> Name.t -> 'a t option
 end
 
+module Events = struct
+  include Internal_event.Simple
+
+  let section = ["worker"]
+
+  let no_request =
+    declare_2
+      ~section
+      ~name:"no_request"
+      ~msg:"no request for worker $worker_name ($daemon %d)"
+      ~level:Debug
+      ("worker_name", Data_encoding.string)
+      ("daemon", Data_encoding.int16)
+end
+
 module Worker
     (Name : Worker_intf.NAME)
     (Request : Worker_intf.REQUEST)
-    (Types : Worker_intf.TYPES) =
+    (Types : Worker_intf.TYPES)
+    (Worker_events : Worker_events.S
+                       with type view = Request.view
+                        and type critical_error = tztrace) =
 struct
   module Name = Name
   module Request = Request
@@ -436,9 +477,9 @@ struct
     type launch_error = H.launch_error
 
     let on_launch self name params =
-      Lwt_eio.run_lwt @@ fun () -> H.on_launch self name params
+      Lwt_eio.Promise.await_lwt @@ H.on_launch self name params
 
-    let on_close self = Lwt_eio.run_lwt @@ fun () -> H.on_close self
+    let on_close self = Lwt_eio.run_lwt_in_main @@ fun () -> H.on_close self
 
     let on_request self request =
       Lwt_eio.run_lwt_in_main @@ fun () -> H.on_request self request
@@ -654,11 +695,15 @@ struct
           let popped = take_nonblocking worker in
           match popped with
           | None ->
-              Eio.traceln
-                "Worker %a: daemon %d no request@."
-                Name.pp
-                worker.name
-                i ;
+              let worker_full_name =
+                Format.asprintf
+                  "%s-%a"
+                  (String.concat "/" Name.base)
+                  Name.pp
+                  worker.name
+              in
+              Events.emit Events.no_request (worker_full_name, i)
+              |> Lwt_eio.Promise.await_lwt ;
               Handlers.on_no_request worker ;
               Eio.Fiber.yield () ;
               loop ()
@@ -669,29 +714,18 @@ struct
                 |> Stdlib.Option.value ~default:[] ;
               let treated = Time.System.now () in
               Option.iter
-                (fun x ->
-                  Eio.traceln
-                    "Worker :%a daemon %d error: %a@."
-                    Name.pp
-                    worker.name
-                    i
-                    pp
-                    (error_of_exn x) ;
-                  resolve_error resolver (Any x))
+                (fun x -> resolve_error resolver (Any x))
                 (Farm.get_error (Format.asprintf "%a" Name.pp worker.name)) ;
-              Eio.traceln
-                "Worker %a: daemon %d request %a@."
-                Name.pp
-                worker.name
-                i
-                Request.pp
-                (Request.view request) ;
+
               match Handlers.on_request worker request with
               | Ok v ->
                   let completed = Time.System.now () in
                   resolve resolver (Ok v) ;
                   let status = Worker_types.{pushed; treated; completed} in
                   Handlers.on_completion worker request v status ;
+                  ( Lwt_eio.run_lwt_in_main @@ fun () ->
+                    Worker_events.(emit request_no_errors)
+                      (Request.view request, status) ) ;
                   loop ()
               | Error e -> (
                   resolve resolver (Error (Request_error e)) ;
@@ -720,13 +754,10 @@ struct
                   `Stop_daemon
               | Launching _ -> assert false
               | Running birth ->
-                  Eio.traceln
-                    "Worker %a: daemon : %i  shutdown@."
-                    Name.pp
-                    worker.name
-                    i ;
                   worker.status <- Closing (birth, Time.System.now ()) ;
                   Handlers.on_close worker ;
+                  (Lwt_eio.run_lwt_in_main @@ Worker_events.(emit terminated)) ;
+
                   worker.status <- Closed (birth, Time.System.now (), None) ;
                   (* Add [Shutdown] again to the worker queue to make sure that
                      other daemons see the shutdown request *)
@@ -774,8 +805,10 @@ struct
         table;
       }
     in
-    let state = Handlers.on_launch worker name parameters in
     Lwt_eio.run_eio @@ fun () ->
+    let state = Handlers.on_launch worker name parameters in
+    Lwt_eio.Promise.await_lwt
+    @@ Worker_events.(emit started_for) (Format.asprintf "%a" Name.pp name) ;
     match state with
     | Ok state ->
         worker.state <- Some state ;
@@ -820,6 +853,9 @@ struct
       }
     in
     let state = Handlers.on_launch worker name parameters in
+    ( Lwt_eio.run_lwt_in_main @@ fun () ->
+      Worker_events.(emit started_for) (Format.asprintf "%a" Name.pp name) ) ;
+
     match state with
     | Ok state ->
         worker.state <- Some state ;
@@ -899,16 +935,10 @@ struct
         Eio.Fiber.yield ()
     | Running _ ->
         w.status <- Closing (Time.System.now (), Time.System.now ()) ;
-        (* Eio.Mutex.use_ro w.mutex (fun () -> *)
-        Eio.traceln "Worker %a: shutdown requested@." Name.pp w.name ;
         while not @@ is_empty w do
-          (* Empty the worker request queue *)
-          Eio.traceln "Worker %a: emptying queue@." Name.pp w.name ;
           ignore @@ take_nonblocking w
         done ;
         w.stream_explorer <- [] ;
-        (* Adds a single shutdown request to the worker queue *)
-        Eio.traceln "Worker %a: adding shutdown@." Name.pp w.name ;
         add w Shutdown (* )  *) ;
         Eio.Fiber.yield ()
 
@@ -1104,5 +1134,15 @@ module MakeSingle
     (Request : Worker_intf.REQUEST)
     (Types : Worker_intf.TYPES) =
 struct
-  include Worker (Name) (Request) (Types)
+  module Events =
+    Worker_events.Make (Name) (Request)
+      (struct
+        type t = tztrace
+
+        let encoding = Error_monad.trace_encoding
+
+        let pp = Error_monad.pp_print_trace
+      end)
+
+  include Worker (Name) (Request) (Types) (Events)
 end

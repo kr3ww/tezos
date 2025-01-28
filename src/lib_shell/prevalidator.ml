@@ -1698,18 +1698,21 @@ module Make
    * Whilst this is somewhat abusing the intended purpose of worker, it is part
    * of a transition plan to a one-worker-per-peer architecture. *)
   let worker_promise =
-    Worker.launch
-      ~domains:8
-      table
-      name
-      (Arg.limits, Arg.chain_db)
-      (module Handlers)
+    Worker.launch table name (Arg.limits, Arg.chain_db) (module Handlers)
 
   let worker =
     lazy
       (match Lwt.state worker_promise with
       | Lwt.Return (Ok worker) -> worker
-      | Lwt.Return (Error _) | Lwt.Fail _ | Lwt.Sleep -> assert false)
+      | Lwt.Return (Error _) ->
+          Eio.traceln "Error launching prevalidator worker" ;
+          assert false
+      | Lwt.Fail _ ->
+          Eio.traceln "Failed to launch prevalidator worker" ;
+          assert false
+      | Lwt.Sleep ->
+          Eio.traceln "Prevalidator worker is still launching" ;
+          assert false)
 end
 
 let mk_tools chain_db : Tools.tools =
