@@ -316,22 +316,14 @@ module Worker
        with type self = 'kind t
         and type launch_error = 'launch_error) ->
     ('kind t, 'launch_error) result
+end
 
-  (* val push_request : *)
-  (*   label:string -> *)
-  (*   ?_priority:int -> *)
-  (*   'kind t -> *)
-  (*   ('a, 'request_error) Request.t -> *)
-  (*   ('a, 'request_error message_error) result Eio.Promise.t *)
-
-  (* val shutdown : _ t -> unit *)
-
-  (* val push_request_lwt : *)
-  (*   label:string -> *)
-  (*   ?_priority:int -> *)
-  (*   'kind t -> *)
-  (*   ('a, 'request_error) Request.t -> *)
-  (*   ('a, 'request_error message_error) result Lwt.t *)
+module MakeGroup (Name : Worker_intf.NAME) (Request : Worker_intf.REQUEST) : sig
+  module MakeWorker (Types : Worker_intf.TYPES) :
+    T
+      with module Name = Name
+       and module Request = Request
+       and module Types = Types
 end
 
 module MakeSingle

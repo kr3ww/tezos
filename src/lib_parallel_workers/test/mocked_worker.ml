@@ -80,7 +80,7 @@ module Name = struct
 
   let encoding = Data_encoding.string
 
-  let base = ["base"]
+  let base = ["parallel"; "base"]
 
   let pp fmt = Format.fprintf fmt "%s"
 

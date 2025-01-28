@@ -1129,10 +1129,7 @@ struct
   (*   Lwt_eio.Promise.await_eio_result promise *)
 end
 
-module MakeSingle
-    (Name : Worker_intf.NAME)
-    (Request : Worker_intf.REQUEST)
-    (Types : Worker_intf.TYPES) =
+module MakeGroup (Name : Worker_intf.NAME) (Request : Worker_intf.REQUEST) =
 struct
   module Events =
     Worker_events.Make (Name) (Request)
@@ -1144,5 +1141,16 @@ struct
         let pp = Error_monad.pp_print_trace
       end)
 
-  include Worker (Name) (Request) (Types) (Events)
+  module MakeWorker (Types : Worker_intf.TYPES) = struct
+    include Worker (Name) (Request) (Types) (Events)
+  end
+end
+
+module MakeSingle
+    (Name : Worker_intf.NAME)
+    (Request : Worker_intf.REQUEST)
+    (Types : Worker_intf.TYPES) =
+struct
+  module WG = MakeGroup (Name) (Request)
+  include WG.MakeWorker (Types)
 end

@@ -1039,6 +1039,11 @@ module type ARG = sig
   val tools : Tools.tools
 end
 
+module WorkerGroup =
+  Tezos_parallel_workers.Worker.MakeGroup
+    (Name)
+    (Prevalidator_worker_state.Request)
+
 (** The functor that is not tested, in other words used only in production.
     This functor's code is not tested (contrary to functor {!Make_s} above),
     because it hardcodes a dependency to [Store.chain_store] in its instantiation
@@ -1076,10 +1081,7 @@ module Make
        and type Request.view = Request.view
        and type Types.state = Types.state
        and type Types.parameters = Types.parameters =
-    Tezos_parallel_workers.Worker.MakeSingle
-      (Name)
-      (Prevalidator_worker_state.Request)
-      (Types)
+    WorkerGroup.MakeWorker (Types)
 
   open Types
 
@@ -1704,15 +1706,7 @@ module Make
     lazy
       (match Lwt.state worker_promise with
       | Lwt.Return (Ok worker) -> worker
-      | Lwt.Return (Error _) ->
-          Eio.traceln "Error launching prevalidator worker" ;
-          assert false
-      | Lwt.Fail _ ->
-          Eio.traceln "Failed to launch prevalidator worker" ;
-          assert false
-      | Lwt.Sleep ->
-          Eio.traceln "Prevalidator worker is still launching" ;
-          assert false)
+      | Lwt.Return (Error _) | Lwt.Fail _ | Lwt.Sleep -> assert false)
 end
 
 let mk_tools chain_db : Tools.tools =

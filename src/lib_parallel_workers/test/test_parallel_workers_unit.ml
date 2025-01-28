@@ -348,6 +348,6 @@ let tests_buffer =
 let () =
   Alcotest_lwt.run
     ~__FILE__
-    "Workers"
+    "Parallel_Workers"
     [tests_history; tests_status; tests_buffer]
   |> Lwt_main.run
