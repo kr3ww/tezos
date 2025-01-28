@@ -460,6 +460,39 @@ module type SINK = sig
   val close : t -> unit tzresult Lwt.t
 end
 
+(** An implementation of {!SINK} is responsible for handling/storing
+    events, for instance, a sink could be output to a file, to a
+    database, or a simple "memory-less" forwarding mechanism.  *)
+module type SINK_EIO = sig
+  (** A sink can store any required state, e.g. a database handle, in
+      a value of the [t] type see {!configure}. *)
+  type t
+
+  (** Registered sinks are a distinguished by their URI scheme. *)
+  val uri_scheme : string
+
+  (** When a registered sink is activated the {!configure} function is
+      called to initialize it. The parameters should be encoded or
+      obtained from the URI (the scheme of the URI is already
+      {!uri_scheme}). *)
+  val configure : Uri.t -> t tzresult
+
+  (** Predicate deciding whether a sink should handle the event or
+      not. *)
+  val should_handle : ?section:Section.t -> t -> _ event_definition -> bool
+
+  (** A sink's main function is to {!handle} incoming events from the
+      code base. *)
+  val handle :
+    t -> 'a event_definition -> ?section:Section.t -> 'a -> unit tzresult
+
+  (** A function to be called on graceful termination of processes
+      (e.g. to flush file-descriptors, etc.). *)
+  val close : t -> unit tzresult
+end
+
+module ToLwt (Sink_eio : SINK_EIO) : SINK with type t = Sink_eio.t
+
 (** [sink_definition] wraps {!SINK_DEFINITION} as a first class module. *)
 type 'a sink_definition = (module SINK with type t = 'a)
 
