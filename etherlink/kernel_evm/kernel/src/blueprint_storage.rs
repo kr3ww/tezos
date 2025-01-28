@@ -156,6 +156,7 @@ pub fn store_sequencer_blueprint<Host: Runtime<true>>(
     let blueprint_chunk_path =
         blueprint_chunk_path(&blueprint_path, blueprint.chunk_index)?;
     let store_blueprint = StoreBlueprint::SequencerChunk(blueprint.chunk);
+    log!(host, Info, "Storing a sequencer blueprint chunk at {:?} with chain_id {:?} for chain id {:?}", blueprint_chunk_path, blueprint.chain_id, chain_id);
     store_rlp(&store_blueprint, host, &blueprint_chunk_path).map_err(Error::from)
 }
 
