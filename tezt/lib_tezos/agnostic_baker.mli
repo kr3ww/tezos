@@ -100,6 +100,10 @@ val protocol_status : Protocol.t -> protocol_status
     former option is passed, otherwise if the flag is [Some <uri>], then the
     latter option is passed. The default value is [None].
 
+    [auto_patch_cli] is a flag used for an automatic mechanism which tries to correct the
+    command line call of the baker, to obey the rules specific to the baker binary (this
+    can vary depending on the corresponding protocol).
+
     If [remote_mode] is specified, the agnostic baker will run in RPC-only mode.
  *)
 val create :
@@ -112,6 +116,7 @@ val create :
   ?remote_mode:bool ->
   ?liquidity_baking_toggle_vote:liquidity_baking_vote option ->
   ?use_dal_node:string ->
+  ?auto_patch_cli:bool ->
   Node.t ->
   Client.t ->
   t
@@ -143,10 +148,11 @@ val create_from_uris :
   base_dir:string ->
   node_data_dir:string ->
   node_rpc_endpoint:Endpoint.t ->
+  auto_patch_cli:bool ->
   unit ->
   t
 
-(** Initialize an agnositc baker.
+(** Initialize an agnostic baker.
 
     This creates agnostic baker, waits for it to be ready, and then
     returns it.
@@ -194,6 +200,7 @@ val init :
   ?remote_mode:bool ->
   ?liquidity_baking_toggle_vote:liquidity_baking_vote option ->
   ?use_dal_node:string ->
+  ?auto_patch_cli:bool ->
   Node.t ->
   Client.t ->
   t Lwt.t

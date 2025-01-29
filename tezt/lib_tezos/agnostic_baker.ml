@@ -23,6 +23,7 @@ module Parameters = struct
     base_dir : string;
     node_data_dir : string;
     node_rpc_endpoint : Endpoint.t;
+    auto_patch_cli : bool;
     mutable pending_ready : unit option Lwt.u list;
     remote_mode : bool;
     liquidity_baking_toggle_vote : liquidity_baking_vote option;
@@ -54,7 +55,7 @@ let create_from_uris ?runner
     ?(path = Uses.path Constant.octez_experimental_agnostic_baker) ?name ?color
     ?event_pipe ?(delegates = []) ?(remote_mode = false)
     ?(liquidity_baking_toggle_vote = Some Pass) ?use_dal_node ~base_dir
-    ~node_data_dir ~node_rpc_endpoint () =
+    ~node_data_dir ~node_rpc_endpoint ~auto_patch_cli () =
   let agnostic_baker =
     create
       ~path
@@ -68,6 +69,7 @@ let create_from_uris ?runner
         base_dir;
         node_data_dir;
         node_rpc_endpoint;
+        auto_patch_cli;
         pending_ready = [];
         remote_mode;
         liquidity_baking_toggle_vote;
@@ -81,7 +83,7 @@ let handle_event node ({name; _} : event) =
 
 let create ?runner ?path ?name ?color ?event_pipe ?(delegates = [])
     ?(remote_mode = false) ?(liquidity_baking_toggle_vote = Some Pass)
-    ?use_dal_node node client =
+    ?use_dal_node ?(auto_patch_cli = false) node client =
   let agnostic_baker =
     create_from_uris
       ?runner
@@ -96,6 +98,7 @@ let create ?runner ?path ?name ?color ?event_pipe ?(delegates = [])
       ~base_dir:(Client.base_dir client)
       ~node_data_dir:(Node.data_dir node)
       ~node_rpc_endpoint:(Node.as_rpc_endpoint node)
+      ~auto_patch_cli
       ()
   in
   on_event agnostic_baker (handle_event agnostic_baker) ;
@@ -113,6 +116,10 @@ let run ?event_level ?event_sections_levels (agnostic_baker : t) =
   let node_addr =
     Endpoint.as_string agnostic_baker.persistent_state.node_rpc_endpoint
   in
+  let auto_patch_cli_arg =
+    if agnostic_baker.persistent_state.auto_patch_cli then ["--auto-patch-cli"]
+    else []
+  in
   let run_args =
     if agnostic_baker.persistent_state.remote_mode then ["remotely"]
     else ["with"; "local"; "node"; node_data_dir]
@@ -129,7 +136,8 @@ let run ?event_level ?event_sections_levels (agnostic_baker : t) =
     | Some endpoint -> ["--dal-node"; endpoint]
   in
   let arguments =
-    ["--"; "--endpoint"; node_addr; "--base-dir"; base_dir; "run"]
+    auto_patch_cli_arg
+    @ ["--"; "--endpoint"; node_addr; "--base-dir"; base_dir; "run"]
     @ run_args @ delegates @ liquidity_baking_toggle_vote @ use_dal_node
   in
 
@@ -168,7 +176,7 @@ let wait_for_ready agnostic_baker =
 let init ?runner ?(path = Uses.path Constant.octez_experimental_agnostic_baker)
     ?name ?color ?event_level ?event_pipe ?event_sections_levels
     ?(delegates = []) ?remote_mode ?liquidity_baking_toggle_vote ?use_dal_node
-    node client =
+    ?auto_patch_cli node client =
   let* () = Node.wait_for_ready node in
   let agnostic_baker =
     create
@@ -180,6 +188,7 @@ let init ?runner ?(path = Uses.path Constant.octez_experimental_agnostic_baker)
       ?remote_mode
       ?liquidity_baking_toggle_vote
       ?use_dal_node
+      ?auto_patch_cli
       ~delegates
       node
       client
