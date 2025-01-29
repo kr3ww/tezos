@@ -307,7 +307,7 @@ ARG OCAML_IMAGE
 ARG BUILD_IMAGE
 
 # hadolint ignore=DL3006
-FROM alpine:3.20 as e2etest
+FROM alpine:3.21 as e2etest
 
 LABEL org.opencontainers.image.title="e2etest"
 
