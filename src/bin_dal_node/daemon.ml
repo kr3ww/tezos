@@ -552,14 +552,6 @@ module Handler = struct
       else `Always
     in
     let* block_info = Plugin.block_info cctxt ~block ~metadata in
-    (* ======================== Let's dump a bit of infos about operations *)
-    let s =
-      Data_encoding.Json.to_string
-      @@ Data_encoding.Json.construct
-           Plugin.block_info_encoding
-           (Tezos_shell_services.Block_services.Version_1, block_info)
-    in
-    (* ============================*)
     let* dal_constants = get_constants ctxt cctxt ~level:block_level in
     let* () =
       if dal_constants.Dal_plugin.feature_enable then
