@@ -6,14 +6,6 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-module Farm : sig
-  type worker
-
-  type t
-
-  val init : env:Eio_linux.stdenv -> sw:Eio.Switch.t -> unit -> t
-end
-
 module type T = sig
   module Name : Worker_intf.NAME
 
@@ -252,17 +244,6 @@ module type T = sig
   (** [find_opt table n] is [Some worker] if the [worker] is in the [table] and
       has name [n]. *)
   val find_opt : 'a table -> Name.t -> 'a t option
-end
-
-module Worker
-    (Name : Worker_intf.NAME)
-    (Request : Worker_intf.REQUEST)
-    (Types : Worker_intf.TYPES) : sig
-  include
-    T
-      with module Name = Name
-       and module Request = Request
-       and module Types = Types
 
   module type EIO_HANDLERS = sig
     type self
@@ -295,12 +276,8 @@ module Worker
       unit
   end
 
-  module Mk (H : HANDLERS) :
+  module MakeEIO (H : HANDLERS) :
     EIO_HANDLERS with type self = H.self and type launch_error = H.launch_error
-
-  val is_empty : 'a t -> bool
-
-  type exn += Request_exn
 
   val launch_eio :
     'kind table ->
@@ -312,22 +289,32 @@ module Worker
        with type self = 'kind t
         and type launch_error = 'launch_error) ->
     ('kind t, 'launch_error) result
+end
 
-  (* val push_request : *)
-  (*   label:string -> *)
-  (*   ?_priority:int -> *)
-  (*   'kind t -> *)
-  (*   ('a, 'request_error) Request.t -> *)
-  (*   ('a, 'request_error message_error) result Eio.Promise.t *)
+module Make_internal
+    (Name : Worker_intf.NAME)
+    (Request : Worker_intf.REQUEST)
+    (Types : Worker_intf.TYPES)
+    (Worker_events : Worker_events.S
+                       with type view = Request.view
+                        and type critical_error = tztrace) : sig
+  include
+    T
+      with module Name = Name
+       and module Request = Request
+       and module Types = Types
 
-  (* val shutdown : _ t -> unit *)
+  val is_empty : 'a t -> bool
 
-  (* val push_request_lwt : *)
-  (*   label:string -> *)
-  (*   ?_priority:int -> *)
-  (*   'kind t -> *)
-  (*   ('a, 'request_error) Request.t -> *)
-  (*   ('a, 'request_error message_error) result Lwt.t *)
+  type exn += Request_exn
+end
+
+module MakeGroup (Name : Worker_intf.NAME) (Request : Worker_intf.REQUEST) : sig
+  module MakeWorker (Types : Worker_intf.TYPES) :
+    T
+      with module Name = Name
+       and module Request = Request
+       and module Types = Types
 end
 
 module MakeSingle

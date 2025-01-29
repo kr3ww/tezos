@@ -30,78 +30,6 @@ module Eio = struct
   end
 end
 
-module Farm = struct
-  type worker =
-    | Worker : {
-        worker : _;
-        launched : Time.System.t;
-        switch : Eio.Switch.t;
-        subdomains : int;
-      }
-        -> worker
-
-  type t = {
-    env : Eio_unix.Stdenv.base;
-    main_switch : Eio.Switch.t;
-    workers : worker String.Hashtbl.t;
-  }
-
-  let farm_singleton = ref None
-
-  let init ~env ~sw () =
-    Eio.traceln "Initializing farm" ;
-    match !farm_singleton with
-    | None ->
-        let farm =
-          {workers = String.Hashtbl.create 64; env; main_switch = sw}
-        in
-        farm_singleton := Some farm ;
-        farm
-    | Some farm -> (*TODO: event warning| failure *) farm
-
-  let _shutdown_worker worker_name =
-    Eio.traceln "Shutting down worker %s" worker_name ;
-    match !farm_singleton with
-    | None ->
-        Format.eprintf "Farm not initialized" ;
-        assert false
-    | Some t -> String.Hashtbl.remove t.workers worker_name
-
-  let launch_worker (type worker) (worker : worker) worker_name domains
-      worker_loop =
-    match !farm_singleton with
-    | None ->
-        Format.eprintf "Farm not initialized" ;
-        assert false
-    | Some t ->
-        Eio.traceln "Launching worker %s in the global farm" worker_name ;
-        for i = 1 to domains do
-          Eio.Fiber.fork_daemon ~sw:t.main_switch (fun () ->
-              Eio.Domain_manager.run t.env#domain_mgr (fun () ->
-                  worker_loop i worker))
-        done ;
-        String.Hashtbl.add
-          t.workers
-          worker_name
-          (Worker
-             {
-               worker;
-               launched = Time.System.now ();
-               subdomains = domains;
-               switch = t.main_switch;
-             })
-
-  let get_error worker_name =
-    match !farm_singleton with
-    | None ->
-        Format.eprintf "Farm not initialized" ;
-        assert false
-    | Some t -> (
-        match String.Hashtbl.find_opt t.workers worker_name with
-        | None -> assert false
-        | Some (Worker {switch; _}) -> Eio.Switch.get_error switch)
-end
-
 module type T = sig
   module Name : Worker_intf.NAME
 
@@ -129,11 +57,6 @@ module type T = sig
 
   type metadata = {scope : scope option}
 
-  (** An error returned when waiting for a message pushed to the worker.
-      [Closed errs] is returned if the worker is terminated or has crashed. If the
-      worker is terminated, [errs] is an empty list.
-      [Request_error err] is returned if the request failed with an error. [Any
-      exn] is returned if the request failed with an exception. *)
   type 'a message_error =
     | Closed of error list option
     | Request_error of 'a
@@ -225,21 +148,13 @@ module type T = sig
 
   val shutdown_eio : _ t -> unit
 
-  (** The following interface are common elements of multiple modules below.
-      They are used to minimize repetition. *)
   module type BOX = sig
-    (** With [BOX]es, you can put a request right at the front *)
     type t
 
-    (** [put_request worker request] sends the [request] to the [worker]. If the
-        [worker] dropbox is closed, then it is a no-op. *)
     val put_request : t -> ('a, 'request_error) Request.t -> unit
 
     val put_request_eio : t -> ('a, 'request_error) Request.t -> unit
 
-    (** [put_request_and_wait worker request] sends the [request] to the
-        [worker] and waits for its completion. If the worker dropbox is closed,
-        then it returns [Error Closed]. *)
     val put_request_and_wait :
       t ->
       ('a, 'request_error) Request.t ->
@@ -252,13 +167,8 @@ module type T = sig
   end
 
   module type QUEUE = sig
-    (** With [QUEUE]s, you can push requests in the queue *)
     type 'a t
 
-    (** [push_request_and_wait worker request] sends the [request] to the
-        [worker] and waits for its completion. If the [worker] queue is closed,
-        then it returns [Error Closed]. If the buffer is a bounded queue and the
-        underlying queue is full, the call is blocking. *)
     val push_request_and_wait :
       'q t ->
       ('a, 'request_error) Request.t ->
@@ -269,10 +179,6 @@ module type T = sig
       ('a, 'request_error) Request.t ->
       ('a, 'request_error message_error) result Eio.Promise.t
 
-    (** [push_request worker request] sends the [request] to the [worker]. The
-        promise returned is [true] if the request was pushed successfuly or
-        [false] if the worker queue is closed. If the buffer is a bounded queue
-        and the underlying queue is full, the call is blocking. *)
     val push_request : 'q t -> ('a, 'request_error) Request.t -> bool Lwt.t
 
     val push_request_eio : 'q t -> ('a, 'request_error) Request.t -> bool
@@ -307,9 +213,6 @@ module type T = sig
   (** Access the internal state, once initialized. *)
   val state : _ t -> Types.state
 
-  (** [with_state w f] calls [f] on the current state of worker [w] if
-      it was intialized and not closed or crashed, otherwise
-      returns immediately. *)
   val with_state :
     _ t ->
     (Types.state -> (unit, 'request_error) result Lwt.t) ->
@@ -340,16 +243,233 @@ module type T = sig
   (** [find_opt table n] is [Some worker] if the [worker] is in the [table] and
       has name [n]. *)
   val find_opt : 'a table -> Name.t -> 'a t option
+
+  module type EIO_HANDLERS = sig
+    type self
+
+    type launch_error
+
+    val on_launch :
+      self -> Name.t -> Types.parameters -> (Types.state, launch_error) result
+
+    val on_request :
+      self -> ('a, 'request_error) Request.t -> ('a, 'request_error) result
+    (* ('a, 'request_error) result Eio.Promise.t *)
+
+    val on_no_request : self -> unit
+
+    val on_close : self -> unit
+
+    val on_error :
+      self ->
+      Worker_types.request_status ->
+      ('a, 'request_error) Request.t ->
+      'request_error ->
+      unit tzresult
+
+    val on_completion :
+      self ->
+      ('a, 'request_error) Request.t ->
+      'a ->
+      Worker_types.request_status ->
+      unit
+  end
+
+  module MakeEIO (H : HANDLERS) :
+    EIO_HANDLERS with type self = H.self and type launch_error = H.launch_error
+
+  val launch_eio :
+    'kind table ->
+    ?timeout:Time.System.Span.t ->
+    ?domains:int ->
+    name:Name.t ->
+    Types.parameters ->
+    (module EIO_HANDLERS
+       with type self = 'kind t
+        and type launch_error = 'launch_error) ->
+    ('kind t, 'launch_error) result
 end
 
-module Worker
+module Make_internal
     (Name : Worker_intf.NAME)
     (Request : Worker_intf.REQUEST)
-    (Types : Worker_intf.TYPES) =
+    (Types : Worker_intf.TYPES)
+    (Worker_events : Worker_events.S
+                       with type view = Request.view
+                        and type critical_error = tztrace) =
 struct
   module Name = Name
   module Request = Request
   module Types = Types
+
+  module Nametbl = Hashtbl.MakeSeeded (struct
+    type t = Name.t
+
+    (* See [src/lib_base/tzPervasives.ml] for an explanation *)
+    [@@@ocaml.warning "-32"]
+
+    let hash = Hashtbl.seeded_hash
+
+    let seeded_hash = Hashtbl.seeded_hash
+
+    [@@@ocaml.warning "+32"]
+
+    let equal = Name.equal
+  end)
+
+  let base_name = String.concat "-" Name.base
+
+  type scope
+
+  type metadata = {scope : scope option}
+
+  type 'a message_error =
+    | Closed of error list option
+    | Request_error of 'a
+    | Any of exn
+
+  type message =
+    | Message : {
+        request : ('a, 'request_error) Request.t;
+        resolver :
+          ('a, 'request_error message_error) Result.t Eio.Promise.u option;
+        metadata : metadata;
+        timestamp : Time.System.t;
+      }
+        -> message
+    | Shutdown : message
+
+  type 'a queue
+
+  and bounded
+
+  and infinite
+
+  type dropbox
+
+  type any_request = Any_request : _ Request.t * metadata -> any_request
+
+  type _ buffer_kind =
+    | Queue : infinite queue buffer_kind
+    | Bounded : {size : int} -> bounded queue buffer_kind
+    | Dropbox : {
+        merge :
+          dropbox t -> any_request -> any_request option -> any_request option;
+      }
+        -> dropbox buffer_kind
+
+  and _ buffer =
+    | Queue_buffer : message Eio.Stream.t -> infinite queue buffer
+    | Bounded_buffer : message Eio.Stream.t -> bounded queue buffer
+    | Dropbox_buffer : message Eio.Stream.t -> dropbox buffer
+
+  and 'kind t = {
+    mutex : Eio.Mutex.t;
+    timeout : Time.System.Span.t option;
+    parameters : Types.parameters;
+    buffer : 'kind buffer;
+    mutable stream_explorer : (Ptime.t * Request.view) list;
+    mutable state : Types.state option;
+    mutable status : Worker_types.worker_status;
+    mutable current_request :
+      (Time.System.t * Time.System.t * Request.view) option;
+    canceler : Lwt_canceler.t; (*used for compatibility with Lwt*)
+    name : Name.t;
+    table : 'kind table;
+  }
+
+  and 'kind table = {
+    buffer_kind : 'kind buffer_kind;
+    mutable last_id : int;
+    instances : 'kind t Nametbl.t;
+  }
+
+  let resolve_error : ('a, 'b) result Eio.Promise.u option -> 'b -> unit =
+   fun resolver error ->
+    match resolver with
+    | Some resolver -> Eio.Promise.resolve_error resolver error
+    | None -> ()
+
+  let resolve : ('a, 'b) result Eio.Promise.u option -> ('a, 'b) result -> unit
+      =
+   fun resolver res ->
+    match resolver with
+    | Some resolver -> Eio.Promise.resolve resolver res
+    | None -> ()
+
+  let take_nonblocking (type a) (t : a t) =
+    match t.buffer with
+    | Queue_buffer q -> Eio.Stream.take_nonblocking q
+    | Bounded_buffer q -> Eio.Stream.take_nonblocking q
+    | Dropbox_buffer q -> Eio.Stream.take_nonblocking q
+
+  let add (type a) (t : a t) (m : message) =
+    match t.buffer with
+    | Queue_buffer q -> Eio.Stream.add q m
+    | Bounded_buffer q -> Eio.Stream.add q m
+    | Dropbox_buffer q -> Eio.Stream.add q m
+
+  let is_empty (type a) (t : a t) =
+    match t.buffer with
+    | Queue_buffer q -> Eio.Stream.is_empty q
+    | Bounded_buffer q -> Eio.Stream.is_empty q
+    | Dropbox_buffer q -> Eio.Stream.is_empty q
+
+  type exn += Request_exn
+
+  let state w =
+    match (w.state, w.status) with
+    | None, Launching _ ->
+        invalid_arg
+          (Format.asprintf
+             "Worker.state ([%a]): state called before worker was initialized"
+             Name.pp
+             w.name)
+    | None, (Closing _ | Closed _) ->
+        invalid_arg
+          (Format.asprintf
+             "Worker.state ([%a]): state called after worker was terminated"
+             Name.pp
+             w.name)
+    | None, _ -> assert false
+    | Some state, _ -> state
+
+  let with_state :
+      type a.
+      a t ->
+      (Types.state -> (unit, 'request_error) result Lwt.t) ->
+      (unit, 'request_error) result Lwt.t =
+   fun w f ->
+    match w.state with None -> Lwt.return (Ok ()) | Some state -> f state
+
+  let with_state_eio :
+      type a.
+      a t ->
+      (Types.state -> (unit, 'request_error) result) ->
+      (unit, 'request_error) result =
+   fun w f -> match w.state with None -> Ok () | Some state -> f state
+
+  let pending_requests w = w.stream_explorer
+
+  let status w = w.status
+
+  let current_request w = w.current_request
+
+  let information (type a) (w : a t) =
+    {
+      Worker_types.instances_number = Nametbl.length w.table.instances;
+      wstatus = w.status;
+      queue_length =
+        (match w.buffer with
+        | Queue_buffer q -> Eio.Stream.length q
+        | Bounded_buffer q -> Eio.Stream.length q
+        | Dropbox_buffer q -> Eio.Stream.length q);
+    }
+
+  let list {instances; _} =
+    Nametbl.fold (fun k v acc -> (k, v) :: acc) instances []
+
+  let find_opt {instances; _} name = Nametbl.find_opt instances name
 
   module type HANDLERS = sig
     type self
@@ -416,7 +536,7 @@ struct
       unit
   end
 
-  module Mk (H : HANDLERS) :
+  module MakeEIO (H : HANDLERS) :
     EIO_HANDLERS with type self = H.self and type launch_error = H.launch_error =
   struct
     type self = H.self
@@ -424,9 +544,9 @@ struct
     type launch_error = H.launch_error
 
     let on_launch self name params =
-      Lwt_eio.run_lwt @@ fun () -> H.on_launch self name params
+      Lwt_eio.Promise.await_lwt @@ H.on_launch self name params
 
-    let on_close self = Lwt_eio.run_lwt @@ fun () -> H.on_close self
+    let on_close self = Lwt_eio.run_lwt_in_main @@ fun () -> H.on_close self
 
     let on_request self request =
       Lwt_eio.run_lwt_in_main @@ fun () -> H.on_request self request
@@ -442,195 +562,8 @@ struct
       H.on_completion self request params status
   end
 
-  module Nametbl = Hashtbl.MakeSeeded (struct
-    type t = Name.t
-
-    (* See [src/lib_base/tzPervasives.ml] for an explanation *)
-    [@@@ocaml.warning "-32"]
-
-    let hash = Hashtbl.seeded_hash
-
-    let seeded_hash = Hashtbl.seeded_hash
-
-    [@@@ocaml.warning "+32"]
-
-    let equal = Name.equal
-  end)
-
-  type 'a queue
-
-  and bounded
-
-  and infinite
-
-  type dropbox
-
-  type scope
-
-  type metadata = {scope : scope option}
-
-  type 'a message_error =
-    | Closed of error list option
-    | Request_error of 'a
-    | Any of exn
-
-  let resolve_error : ('a, 'b) result Eio.Promise.u option -> 'b -> unit =
-   fun resolver error ->
-    match resolver with
-    | Some resolver -> Eio.Promise.resolve_error resolver error
-    | None -> ()
-
-  let resolve : ('a, 'b) result Eio.Promise.u option -> ('a, 'b) result -> unit
+  let worker_loop (type kind) handlers _domain (worker : kind t) : [`Stop_daemon]
       =
-   fun resolver res ->
-    match resolver with
-    | Some resolver -> Eio.Promise.resolve resolver res
-    | None -> ()
-
-  (** Supported kinds of internal buffers. *)
-  type any_request = Any_request : _ Request.t * metadata -> any_request
-
-  type message =
-    | Message : {
-        request : ('a, 'request_error) Request.t;
-        resolver :
-          ('a, 'request_error message_error) Result.t Eio.Promise.u option;
-        metadata : metadata;
-        timestamp : Time.System.t;
-      }
-        -> message
-    | Shutdown : message
-
-  (* type status = Running | Shutdown *)
-
-  type _ buffer =
-    | Queue_buffer : message Eio.Stream.t -> infinite queue buffer
-    | Bounded_buffer : message Eio.Stream.t -> bounded queue buffer
-    | Dropbox_buffer : message Eio.Stream.t -> dropbox buffer
-
-  and 'kind t = {
-    mutex : Eio.Mutex.t;
-    timeout : Time.System.Span.t option;
-    parameters : Types.parameters;
-    buffer : 'kind buffer;
-    mutable stream_explorer : (Ptime.t * Request.view) list;
-    mutable state : Types.state option;
-    mutable status : Worker_types.worker_status;
-    mutable current_request :
-      (Time.System.t * Time.System.t * Request.view) option;
-    canceler : Lwt_canceler.t; (*used for compatibility with Lwt*)
-    name : Name.t;
-    table : 'kind table;
-  }
-
-  and _ buffer_kind =
-    | Queue : infinite queue buffer_kind
-    | Bounded : {size : int} -> bounded queue buffer_kind
-    | Dropbox : {
-        merge :
-          dropbox t -> any_request -> any_request option -> any_request option;
-      }
-        -> dropbox buffer_kind
-
-  and 'kind table = {
-    buffer_kind : 'kind buffer_kind;
-    mutable last_id : int;
-    instances : 'kind t Nametbl.t;
-  }
-  (* let set_state w state = *)
-  (*   Eio.Mutex.use_rw ~protect:false w.mutex @@ fun () -> w.state <- state *)
-
-  (* (\* let set_status w status = *\) *)
-  (* (\*   Eio.Mutex.use_rw ~protect:false w.mutex @@ fun () -> w.status <- status *\) *)
-
-  (* let get_state w = Eio.Mutex.use_ro w.mutex @@ fun () -> w.state *)
-
-  (* let get_status w = Eio.Mutex.use_ro w.mutex @@ fun () -> w.status *)
-
-  (* let take (type a) (t : a t) = *)
-  (*   match t.buffer with *)
-  (*   | Queue_buffer q -> Eio.Stream.take q *)
-  (*   | Bounded_buffer q -> Eio.Stream.take q *)
-  (*   | Dropbox_buffer q -> Eio.Stream.take q *)
-
-  let take_nonblocking (type a) (t : a t) =
-    match t.buffer with
-    | Queue_buffer q -> Eio.Stream.take_nonblocking q
-    | Bounded_buffer q -> Eio.Stream.take_nonblocking q
-    | Dropbox_buffer q -> Eio.Stream.take_nonblocking q
-
-  let add (type a) (t : a t) (m : message) =
-    match t.buffer with
-    | Queue_buffer q -> Eio.Stream.add q m
-    | Bounded_buffer q -> Eio.Stream.add q m
-    | Dropbox_buffer q -> Eio.Stream.add q m
-
-  (* let add_nonblocking (type a) (t : a t) (m : message) = *)
-  (*   Eio.Fiber.fork_promise ~sw:t.switch (fun () -> add t m) *)
-
-  let is_empty (type a) (t : a t) =
-    match t.buffer with
-    | Queue_buffer q -> Eio.Stream.is_empty q
-    | Bounded_buffer q -> Eio.Stream.is_empty q
-    | Dropbox_buffer q -> Eio.Stream.is_empty q
-
-  type exn += Request_exn
-
-  let state w =
-    match (w.state, w.status) with
-    | None, Launching _ ->
-        invalid_arg
-          (Format.asprintf
-             "Worker.state ([%a]): state called before worker was initialized"
-             Name.pp
-             w.name)
-    | None, (Closing _ | Closed _) ->
-        invalid_arg
-          (Format.asprintf
-             "Worker.state ([%a]): state called after worker was terminated"
-             Name.pp
-             w.name)
-    | None, _ -> assert false
-    | Some state, _ -> state
-
-  let with_state :
-      type a.
-      a t ->
-      (Types.state -> (unit, 'request_error) result Lwt.t) ->
-      (unit, 'request_error) result Lwt.t =
-   fun w f ->
-    match w.state with None -> Lwt.return (Ok ()) | Some state -> f state
-
-  let with_state_eio :
-      type a.
-      a t ->
-      (Types.state -> (unit, 'request_error) result) ->
-      (unit, 'request_error) result =
-   fun w f -> match w.state with None -> Ok () | Some state -> f state
-
-  let pending_requests _q = [] (* TODO *)
-
-  let status w = w.status
-
-  let current_request w = w.current_request
-
-  let information (type a) (w : a t) =
-    {
-      Worker_types.instances_number = Nametbl.length w.table.instances;
-      wstatus = w.status;
-      queue_length =
-        (match w.buffer with
-        | Queue_buffer q -> Eio.Stream.length q
-        | Bounded_buffer q -> Eio.Stream.length q
-        | Dropbox_buffer q -> Eio.Stream.length q);
-    }
-
-  let list {instances; _} =
-    Nametbl.fold (fun k v acc -> (k, v) :: acc) instances []
-
-  let find_opt {instances; _} name = Nametbl.find_opt instances name
-
-  let worker_loop (type kind) handlers i (worker : kind t) : [`Stop_daemon] =
     let (module Handlers : EIO_HANDLERS with type self = kind t) = handlers in
     let rec loop () : [`Stop_daemon] =
       match worker.status with
@@ -642,18 +575,14 @@ struct
           let popped = take_nonblocking worker in
           match popped with
           | None ->
-              Eio.traceln
-                "Worker %a: daemon %d no request@."
-                Name.pp
-                worker.name
-                i ;
               Handlers.on_no_request worker ;
               Eio.Fiber.yield () ;
               loop ()
           | Some (Message {request; metadata = _; resolver; timestamp = pushed})
             -> (
               worker.stream_explorer <-
-                List.tl worker.stream_explorer |> Stdlib.Option.get ;
+                List.tl worker.stream_explorer
+                |> Stdlib.Option.value ~default:[] ;
               let treated = Time.System.now () in
               Option.iter
                 (fun x -> resolve_error resolver (Any x))
@@ -665,6 +594,9 @@ struct
                   resolve resolver (Ok v) ;
                   let status = Worker_types.{pushed; treated; completed} in
                   Handlers.on_completion worker request v status ;
+                  ( Lwt_eio.run_lwt_in_main @@ fun () ->
+                    Worker_events.(emit request_no_errors)
+                      (Request.view request, status) ) ;
                   loop ()
               | Error e -> (
                   resolve resolver (Error (Request_error e)) ;
@@ -677,29 +609,24 @@ struct
                   in
                   match r with
                   | Ok () -> loop ()
-                  | Error _errs ->
-                      (* TODO: emit error event *)
+                  | Error errs ->
                       add worker Shutdown ;
+                      ( Lwt_eio.run_lwt_in_main @@ fun () ->
+                        Worker_events.(emit crashed) errs ) ;
                       `Stop_daemon)
               | exception e ->
-                  (* TODO: handle exn case *)
                   resolve resolver (Error (Any e)) ;
-                  loop ())
+                  raise e)
           | Some Shutdown -> (
-              (* Eio.Mutex.use_rw ~protect:true worker.mutex (fun () -> *)
               match worker.status with
               | Closing _ | Closed _ ->
                   add worker Shutdown ;
                   `Stop_daemon
               | Launching _ -> assert false
               | Running birth ->
-                  Eio.traceln
-                    "Worker %a: daemon : %i  shutdown@."
-                    Name.pp
-                    worker.name
-                    i ;
                   worker.status <- Closing (birth, Time.System.now ()) ;
                   Handlers.on_close worker ;
+                  (Lwt_eio.run_lwt_in_main @@ Worker_events.(emit terminated)) ;
                   worker.status <- Closed (birth, Time.System.now (), None) ;
                   (* Add [Shutdown] again to the worker queue to make sure that
                      other daemons see the shutdown request *)
@@ -725,51 +652,62 @@ struct
     ignore timeout ;
     let module Handlers :
       EIO_HANDLERS with type self = kind t and type launch_error = launch_error =
-      Mk (Lwt_handlers) in
+      MakeEIO (Lwt_handlers) in
     let buffer : kind buffer =
       match table.buffer_kind with
       | Queue -> Queue_buffer (Eio.Stream.create max_int)
       | Bounded {size} -> Bounded_buffer (Eio.Stream.create size)
       | Dropbox _ -> Dropbox_buffer (Eio.Stream.create 1)
     in
-    let worker =
-      {
-        mutex = Eio.Mutex.create ();
-        timeout = None;
-        name;
-        parameters;
-        buffer;
-        canceler = Lwt_canceler.create ();
-        stream_explorer = [];
-        current_request = None;
-        state = None;
-        status = Launching (Time.System.now ());
-        table;
-      }
+    let name_s = Format.asprintf "%a" Name.pp name in
+    let full_name =
+      if name_s = "" then base_name
+      else Format.asprintf "%s_%s" base_name name_s
     in
-    let state = Handlers.on_launch worker name parameters in
-    Lwt_eio.run_eio @@ fun () ->
-    match state with
-    | Ok state ->
-        worker.state <- Some state ;
-        worker.status <- Worker_types.Running (Time.System.now ()) ;
-        Hive.launch_worker
-          worker
-          (Format.asprintf "%a" Name.pp name)
-          domains
-          (worker_loop (module Handlers)) ;
-        (* for i = 1 to domains do *)
-        (*   (\*  *\) *)
-        (*   Eio.Fiber.fork_daemon ~sw:worker.switch (fun () -> *)
-        (*       let r = *)
-        (*         Eio.Domain_manager.run worker.domain_mgr (fun () -> *)
-        (*             worker_loop i (module Handlers) worker) *)
-        (*       in *)
-        (*       (\* Eio.traceln "Worker %a: daemon %d stopped@." Name.pp name i ; *\) *)
-        (*       r) *)
-        (* done ; *)
-        Ok worker
-    | Error e -> Error e
+    if Nametbl.mem table.instances name then
+      invalid_arg
+        (Format.asprintf "Worker.launch: duplicate worker %s" full_name)
+    else
+      let id =
+        table.last_id <- table.last_id + 1 ;
+        table.last_id
+      in
+      let id_name =
+        if name_s = "" then base_name else Format.asprintf "%s_%d" base_name id
+      in
+      let worker =
+        {
+          mutex = Eio.Mutex.create ();
+          timeout = None;
+          name;
+          parameters;
+          buffer;
+          canceler = Lwt_canceler.create ();
+          stream_explorer = [];
+          current_request = None;
+          state = None;
+          status = Launching (Time.System.now ());
+          table;
+        }
+      in
+      Lwt_eio.run_eio @@ fun () ->
+      let state = Handlers.on_launch worker name parameters in
+      if id_name = base_name then
+        Worker_events.(emit__dont_wait__use_with_care started) ()
+      else
+        Worker_events.(emit__dont_wait__use_with_care started_for)
+          (Format.asprintf "%a" Name.pp name) ;
+      match state with
+      | Ok state ->
+          worker.state <- Some state ;
+          worker.status <- Worker_types.Running (Time.System.now ()) ;
+          Hive.launch_worker
+            worker
+            (Format.asprintf "%a" Name.pp name)
+            domains
+            (worker_loop (module Handlers)) ;
+          Ok worker
+      | Error e -> Error e
 
   (** Creates a worker and immediately start its loop on [domains]
       domain_manager *)
@@ -787,45 +725,54 @@ struct
       | Bounded {size} -> Bounded_buffer (Eio.Stream.create size)
       | Dropbox _ -> Dropbox_buffer (Eio.Stream.create 1)
     in
-    let worker =
-      {
-        mutex = Eio.Mutex.create ();
-        timeout = None;
-        name;
-        parameters;
-        stream_explorer = [];
-        canceler = Lwt_canceler.create ();
-        state = None;
-        status = Launching (Time.System.now ());
-        current_request = None;
-        table;
-        buffer;
-      }
+    let name_s = Format.asprintf "%a" Name.pp name in
+    let full_name =
+      if name_s = "" then base_name
+      else Format.asprintf "%s_%s" base_name name_s
     in
-    let state = Handlers.on_launch worker name parameters in
-    match state with
-    | Ok state ->
-        worker.state <- Some state ;
-        worker.status <- Worker_types.Running (Time.System.now ()) ;
-        Hive.launch_worker
-          worker
-          (Format.asprintf "%a" Name.pp name)
-          domains
-          (worker_loop (module Handlers)) ;
-
-        (* for i = 1 to domains do *)
-        (*   (\*  *\) *)
-
-        (*   Eio.Fiber.fork_daemon ~sw:worker.switch (fun () -> *)
-        (*       let r = *)
-        (*         Eio.Domain_manager.run worker.domain_mgr (fun () -> *)
-        (*             worker_loop (module Handlers) i worker) *)
-        (*       in *)
-        (*       (\* Eio.traceln "Worker %a: daemon %d stopped@." Name.pp name i ; *\) *)
-        (*       r) *)
-        (* done ; *)
-        Ok worker
-    | Error e -> Error e
+    if Nametbl.mem table.instances name then
+      invalid_arg
+        (Format.asprintf "Worker.launch: duplicate worker %s" full_name)
+    else
+      let id =
+        table.last_id <- table.last_id + 1 ;
+        table.last_id
+      in
+      let id_name =
+        if name_s = "" then base_name else Format.asprintf "%s_%d" base_name id
+      in
+      let worker =
+        {
+          mutex = Eio.Mutex.create ();
+          timeout = None;
+          name;
+          parameters;
+          stream_explorer = [];
+          canceler = Lwt_canceler.create ();
+          state = None;
+          status = Launching (Time.System.now ());
+          current_request = None;
+          table;
+          buffer;
+        }
+      in
+      let state = Handlers.on_launch worker name parameters in
+      if id_name = base_name then
+        Worker_events.(emit__dont_wait__use_with_care started) ()
+      else
+        Worker_events.(emit__dont_wait__use_with_care started_for)
+          (Format.asprintf "%a" Name.pp name) ;
+      match state with
+      | Ok state ->
+          worker.state <- Some state ;
+          worker.status <- Worker_types.Running (Time.System.now ()) ;
+          Hive.launch_worker
+            worker
+            (Format.asprintf "%a" Name.pp name)
+            domains
+            (worker_loop (module Handlers)) ;
+          Ok worker
+      | Error e -> Error e
 
   let pp_worker_status ppf =
     let open Worker_types in
@@ -894,16 +841,10 @@ struct
         Eio.Fiber.yield ()
     | Running _ ->
         w.status <- Closing (Time.System.now (), Time.System.now ()) ;
-        (* Eio.Mutex.use_ro w.mutex (fun () -> *)
-        Eio.traceln "Worker %a: shutdown requested@." Name.pp w.name ;
         while not @@ is_empty w do
-          (* Empty the worker request queue *)
-          Eio.traceln "Worker %a: emptying queue@." Name.pp w.name ;
           ignore @@ take_nonblocking w
         done ;
         w.stream_explorer <- [] ;
-        (* Adds a single shutdown request to the worker queue *)
-        Eio.traceln "Worker %a: adding shutdown@." Name.pp w.name ;
         add w Shutdown (* )  *) ;
         Eio.Fiber.yield ()
 
@@ -1088,10 +1029,23 @@ struct
         w.status <- Closing (birth, Time.System.now ())
 
   let canceler {canceler; _} = canceler
+end
 
-  (* let push_request_lwt ~label ?(_priority = 0) t fn params = *)
-  (*   let promise = push_request ~label t fn params in *)
-  (*   Lwt_eio.Promise.await_eio_result promise *)
+module MakeGroup (Name : Worker_intf.NAME) (Request : Worker_intf.REQUEST) =
+struct
+  module Events =
+    Worker_events.Make (Name) (Request)
+      (struct
+        type t = tztrace
+
+        let encoding = Error_monad.trace_encoding
+
+        let pp = Error_monad.pp_print_trace
+      end)
+
+  module MakeWorker (Types : Worker_intf.TYPES) = struct
+    include Make_internal (Name) (Request) (Types) (Events)
+  end
 end
 
 module MakeSingle
@@ -1099,5 +1053,6 @@ module MakeSingle
     (Request : Worker_intf.REQUEST)
     (Types : Worker_intf.TYPES) =
 struct
-  include Worker (Name) (Request) (Types)
+  module WG = MakeGroup (Name) (Request)
+  include WG.MakeWorker (Types)
 end
