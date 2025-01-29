@@ -521,7 +521,7 @@ module Query = struct
 
   let fold ?on_unknown ?only_sections ?only_names ?(time_query = `All) uri ~init
       ~f =
-    let open Result_syntax in
+    let open Lwt_result_syntax in
     let name_matches =
       match only_names with
       | None -> fun _ -> true
@@ -532,7 +532,7 @@ module Query = struct
       | None -> fun _ -> true
       | Some l -> fun name -> List.mem ~equal:(Option.equal String.equal) name l
     in
-    let* {path = sink_path; _} = configure uri in
+    let* {path = sink_path; _} = Lwt_eio.run_eio @@ fun () -> configure uri in
     fold_directory
       sink_path
       ~init:(return ([], init))
