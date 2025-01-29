@@ -160,7 +160,7 @@ impl Decodable for UnsignedSequencerBlueprint {
                     decode_field_u16_le(&rlp_helpers::next(&mut it)?, "nb_chunks")?;
                 let chunk_index =
                     decode_field_u16_le(&rlp_helpers::next(&mut it)?, "chunk_index")?;
-                let chain_id = decode_field(&rlp_helpers::next(&mut it)?, "chain_id")?;
+                let chain_id = decode_field_u256_le(&rlp_helpers::next(&mut it)?, "chain_id")?;
                 Ok(Self {
                     chunk,
                     number,
@@ -218,7 +218,7 @@ impl Decodable for SequencerBlueprint {
                     decode_field_u16_le(&rlp_helpers::next(&mut it)?, "nb_chunks")?;
                 let chunk_index =
                     decode_field_u16_le(&rlp_helpers::next(&mut it)?, "chunk_index")?;
-                let chain_id = decode_field(&rlp_helpers::next(&mut it)?, "chain_id")?;
+                let chain_id = decode_field_u256_le(&rlp_helpers::next(&mut it)?, "chain_id")?;
                 let bytes: Vec<u8> =
                     rlp_helpers::decode_field(&rlp_helpers::next(&mut it)?, "signature")?;
                 let signature = UnknownSignature::try_from(bytes.as_slice())
