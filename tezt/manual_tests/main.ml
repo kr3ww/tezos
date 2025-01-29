@@ -36,5 +36,6 @@ let () =
   Baker_test.register ~protocols:Protocol.all ;
   Non_blocking_rpc.register () ;
   Storage_upgrade.register () ;
+  (* Should only be usable during stabilisation *) Prepare_nextnet.register () ;
   (* Test.run () should be the last statement, don't register afterwards! *)
   Test.run ()
