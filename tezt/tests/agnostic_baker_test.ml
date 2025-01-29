@@ -29,6 +29,12 @@ let wait_for_active_protocol_waiting agnostic_baker =
     "waiting_for_active_protocol.v0"
     (fun _json -> Some ())
 
+let wait_for_auto_patch agnostic_baker =
+  Agnostic_baker.wait_for
+    agnostic_baker
+    "auto_patch_cli_activated.v0"
+    (fun _json -> Some ())
+
 let wait_for_baker_process agnostic_baker protocol_short_hash =
   Agnostic_baker.wait_for
     agnostic_baker
@@ -42,8 +48,8 @@ let wait_for_baker_process agnostic_baker protocol_short_hash =
    test, making sure it is restarted as expected. *)
 let perform_protocol_migration ?(resilience_test = false) ?node_name
     ?client_name ?parameter_file ?(use_remote_signer = false) ~blocks_per_cycle
-    ~migration_level ~migrate_from ~migrate_to ~baked_blocks_after_migration ()
-    =
+    ~migration_level ~migrate_from ~migrate_to ~baked_blocks_after_migration
+    ~auto_patch_cli () =
   assert (migration_level >= blocks_per_cycle) ;
   Log.info "Node starting" ;
   let* client, node =
@@ -71,7 +77,7 @@ let perform_protocol_migration ?(resilience_test = false) ?node_name
     else unit
   in
   Log.info "Node %s initialized" (Node.name node) ;
-  let baker = Agnostic_baker.create node client in
+  let baker = Agnostic_baker.create node client ~auto_patch_cli in
   let wait_for_active_protocol_waiting =
     wait_for_active_protocol_waiting baker
   in
@@ -178,7 +184,8 @@ let perform_protocol_migration ?(resilience_test = false) ?node_name
   let* () = Agnostic_baker.terminate baker in
   unit
 
-let raw_migrate ~migrate_from ~migrate_to ~resilience_test ~use_remote_signer =
+let raw_migrate ~migrate_from ~migrate_to ~resilience_test ~use_remote_signer
+    ~auto_patch_cli =
   let remote_signer_text, remote_signer =
     if use_remote_signer then
       (" using HTTP remote signer", [Constant.octez_signer])
@@ -213,13 +220,15 @@ let raw_migrate ~migrate_from ~migrate_to ~resilience_test ~use_remote_signer =
       ~migrate_to
       ~baked_blocks_after_migration:
         (2 * consensus_rights_delay * blocks_per_cycle)
+      ~auto_patch_cli
       ()
   in
   unit
 
-let migrate = raw_migrate ~resilience_test:false
+let migrate = raw_migrate ~resilience_test:false ~auto_patch_cli:true
 
-let migrate_with_resilience_test = raw_migrate ~resilience_test:true
+let migrate_with_resilience_test =
+  raw_migrate ~resilience_test:true ~auto_patch_cli:true
 
 let register ~migrate_from ~migrate_to =
   (* We want to migrate only from Active protocols *)
