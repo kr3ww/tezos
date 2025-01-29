@@ -272,6 +272,8 @@ struct
     let equal = Name.equal
   end)
 
+  let base_name = String.concat "-" Name.base
+
   type scope
 
   type metadata = {scope : scope option}
@@ -612,36 +614,55 @@ struct
       | Bounded {size} -> Bounded_buffer (Eio.Stream.create size)
       | Dropbox _ -> Dropbox_buffer (Eio.Stream.create 1)
     in
-    let worker =
-      {
-        mutex = Eio.Mutex.create ();
-        timeout = None;
-        name;
-        parameters;
-        buffer;
-        canceler = Lwt_canceler.create ();
-        stream_explorer = [];
-        current_request = None;
-        state = None;
-        status = Launching (Time.System.now ());
-        table;
-      }
+    let name_s = Format.asprintf "%a" Name.pp name in
+    let full_name =
+      if name_s = "" then base_name
+      else Format.asprintf "%s_%s" base_name name_s
     in
-    Lwt_eio.run_eio @@ fun () ->
-    let state = Handlers.on_launch worker name parameters in
-    Lwt_eio.Promise.await_lwt
-    @@ Worker_events.(emit started_for) (Format.asprintf "%a" Name.pp name) ;
-    match state with
-    | Ok state ->
-        worker.state <- Some state ;
-        worker.status <- Worker_types.Running (Time.System.now ()) ;
-        Hive.launch_worker
-          worker
-          (Format.asprintf "%a" Name.pp name)
-          domains
-          (worker_loop (module Handlers)) ;
-        Ok worker
-    | Error e -> Error e
+    if Nametbl.mem table.instances name then
+      invalid_arg
+        (Format.asprintf "Worker.launch: duplicate worker %s" full_name)
+    else
+      let id =
+        table.last_id <- table.last_id + 1 ;
+        table.last_id
+      in
+      let id_name =
+        if name_s = "" then base_name else Format.asprintf "%s_%d" base_name id
+      in
+      let worker =
+        {
+          mutex = Eio.Mutex.create ();
+          timeout = None;
+          name;
+          parameters;
+          buffer;
+          canceler = Lwt_canceler.create ();
+          stream_explorer = [];
+          current_request = None;
+          state = None;
+          status = Launching (Time.System.now ());
+          table;
+        }
+      in
+      Lwt_eio.run_eio @@ fun () ->
+      let state = Handlers.on_launch worker name parameters in
+      if id_name = base_name then
+        Worker_events.(emit__dont_wait__use_with_care started) ()
+      else
+        Worker_events.(emit__dont_wait__use_with_care started_for)
+          (Format.asprintf "%a" Name.pp name) ;
+      match state with
+      | Ok state ->
+          worker.state <- Some state ;
+          worker.status <- Worker_types.Running (Time.System.now ()) ;
+          Hive.launch_worker
+            worker
+            (Format.asprintf "%a" Name.pp name)
+            domains
+            (worker_loop (module Handlers)) ;
+          Ok worker
+      | Error e -> Error e
 
   (** Creates a worker and immediately start its loop on [domains]
       domain_manager *)
@@ -659,36 +680,54 @@ struct
       | Bounded {size} -> Bounded_buffer (Eio.Stream.create size)
       | Dropbox _ -> Dropbox_buffer (Eio.Stream.create 1)
     in
-    let worker =
-      {
-        mutex = Eio.Mutex.create ();
-        timeout = None;
-        name;
-        parameters;
-        stream_explorer = [];
-        canceler = Lwt_canceler.create ();
-        state = None;
-        status = Launching (Time.System.now ());
-        current_request = None;
-        table;
-        buffer;
-      }
+    let name_s = Format.asprintf "%a" Name.pp name in
+    let full_name =
+      if name_s = "" then base_name
+      else Format.asprintf "%s_%s" base_name name_s
     in
-    let state = Handlers.on_launch worker name parameters in
-    ( Lwt_eio.run_lwt_in_main @@ fun () ->
-      Worker_events.(emit started_for) (Format.asprintf "%a" Name.pp name) ) ;
-
-    match state with
-    | Ok state ->
-        worker.state <- Some state ;
-        worker.status <- Worker_types.Running (Time.System.now ()) ;
-        Hive.launch_worker
-          worker
-          (Format.asprintf "%a" Name.pp name)
-          domains
-          (worker_loop (module Handlers)) ;
-        Ok worker
-    | Error e -> Error e
+    if Nametbl.mem table.instances name then
+      invalid_arg
+        (Format.asprintf "Worker.launch: duplicate worker %s" full_name)
+    else
+      let id =
+        table.last_id <- table.last_id + 1 ;
+        table.last_id
+      in
+      let id_name =
+        if name_s = "" then base_name else Format.asprintf "%s_%d" base_name id
+      in
+      let worker =
+        {
+          mutex = Eio.Mutex.create ();
+          timeout = None;
+          name;
+          parameters;
+          stream_explorer = [];
+          canceler = Lwt_canceler.create ();
+          state = None;
+          status = Launching (Time.System.now ());
+          current_request = None;
+          table;
+          buffer;
+        }
+      in
+      let state = Handlers.on_launch worker name parameters in
+      if id_name = base_name then
+        Worker_events.(emit__dont_wait__use_with_care started) ()
+      else
+        Worker_events.(emit__dont_wait__use_with_care started_for)
+          (Format.asprintf "%a" Name.pp name) ;
+      match state with
+      | Ok state ->
+          worker.state <- Some state ;
+          worker.status <- Worker_types.Running (Time.System.now ()) ;
+          Hive.launch_worker
+            worker
+            (Format.asprintf "%a" Name.pp name)
+            domains
+            (worker_loop (module Handlers)) ;
+          Ok worker
+      | Error e -> Error e
 
   let pp_worker_status ppf =
     let open Worker_types in
