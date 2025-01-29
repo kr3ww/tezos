@@ -2249,6 +2249,16 @@ let init ~(configuration : configuration) etherlink_configuration cloud
           network
   in
   let* bakers =
+    Format.printf
+      "==## bk agents are: %a@."
+      (Format.pp_print_list
+         ~pp_sep:Format.pp_print_space
+         Format.pp_print_string)
+      (List.map Agent.name attesters_agents) ;
+    Format.printf
+      "==## bk accounts are: %a@."
+      (Format.pp_print_list Format.pp_print_string)
+      (List.map (fun x -> x.Account.alias) baker_accounts) ;
     Lwt_list.mapi_p
       (fun i (agent, account) ->
         init_baker cloud configuration ~bootstrap teztale account i agent)
@@ -2266,7 +2276,20 @@ let init ~(configuration : configuration) etherlink_configuration cloud
     Dal_common.Parameters.from_endpoint bootstrap.node_rpc_endpoint
   in
   let () = toplog "Init: initializting producers and observers" in
+  let pp_print_pair fmt_left fmt_right fmt (a, b) =
+    Format.fprintf fmt "(%a, %a)" fmt_left a fmt_right b
+  in
   let* producers =
+    Format.printf
+      "==## agents are: %a@."
+      (Format.pp_print_list
+         ~pp_sep:Format.pp_print_space
+         (pp_print_pair Format.pp_print_string Format.pp_print_int))
+      (List.map (fun (a, i) -> (Agent.name a, i)) producers_agents) ;
+    Format.printf
+      "==## accounts are: %a@."
+      (Format.pp_print_list Format.pp_print_string)
+      (List.map (fun x -> x.Account.alias) producer_accounts) ;
     Lwt_list.mapi_p
       (fun i ((agent, slot_index), account) ->
         init_producer
@@ -2694,13 +2717,19 @@ let benchmark () =
                        ~name
                        ()
                    with _ -> default_vm_configuration ~name))
-           | Producer _ | Observer _ | Etherlink_dal_operator
-           | Etherlink_dal_observer _ ->
+           | Producer _ ->
+               let machine_type = configuration.producer_machine_type in
+               Agent.Configuration.make ?docker_image ?machine_type ~name ()
+           | Observer _ | Etherlink_dal_operator | Etherlink_dal_observer _ ->
                Agent.Configuration.make ?docker_image ~name ()
            | Etherlink_operator -> default_vm_configuration ~name
            | Etherlink_producer _ -> default_vm_configuration ~name
            | Reverse_proxy -> default_vm_configuration ~name)
   in
+  Format.printf
+    "==## VMs are %a@."
+    (Format.pp_print_list ~pp_sep:Format.pp_print_space Format.pp_print_string)
+    (List.map (fun c -> c.Agent.Configuration.name) vms) ;
   Cloud.register
   (* docker images are pushed before executing the test in case binaries are modified locally. This way we always use the latest ones. *)
     ~vms

@@ -27,6 +27,10 @@ module Configuration = struct
 
   let make ?os ?binaries_path ?max_run_duration ?machine_type ?docker_image
       ?(name = gen_name ()) () =
+    Format.printf
+      "Call to make with %a@."
+      (Format.pp_print_option Format.pp_print_string)
+      machine_type ;
     let os = Option.value ~default:Cli.os os in
     let binaries_path = Option.value ~default:Cli.binaries_path binaries_path in
     let max_run_duration =

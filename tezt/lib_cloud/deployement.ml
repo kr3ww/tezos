@@ -111,6 +111,18 @@ module Remote = struct
       |> Lwt.return
     in
     let* agents =
+      Format.printf
+        "==## __LOC__ names: %a@."
+        (Format.pp_print_list
+           ~pp_sep:Format.pp_print_space
+           Format.pp_print_string)
+        names ;
+      Format.printf
+        "==## __LOC__ configs: %a@."
+        (Format.pp_print_list
+           ~pp_sep:Format.pp_print_space
+           Format.pp_print_string)
+        (List.map (fun x -> x.Agent.Configuration.name) configurations) ;
       List.combine names configurations |> Lwt_list.map_p make_agent
     in
     Lwt.return agents
@@ -192,8 +204,28 @@ module Remote = struct
                Seq.uncons seq |> Option.get |> fst
              in
              let workspace_name = Format.asprintf "%s-%d" Env.tezt_cloud i in
-             (workspace_name, (vm_configuration, configurations, Seq.length seq)))
+             ( workspace_name,
+               (vm_configuration, List.of_seq seq, Seq.length seq) ))
     in
+    let pp_print_quadruple fmt1 fmt2 fmt3 fmt4 fmt (a, (b, c, d)) =
+      Format.fprintf fmt "(%a, %a, %a, %a)" fmt1 a fmt2 b fmt3 c fmt4 d
+    in
+    let pp_print_vm fmt _vm = Format.fprintf fmt "VM" in
+    let pp_print_agent_config fmt conf =
+      Format.fprintf fmt "%s" conf.Agent.Configuration.name
+    in
+    Format.printf
+      "==## workspaces_info: %a@."
+      (Format.pp_print_seq
+         ~pp_sep:Format.pp_print_space
+         (pp_print_quadruple
+            Format.pp_print_string
+            pp_print_vm
+            (Format.pp_print_list
+               ~pp_sep:Format.pp_print_space
+               pp_print_agent_config)
+            Format.pp_print_int))
+      workspaces_info ;
     let* () = Terraform.Docker_registry.init () in
     let* () = Terraform.VM.init () in
     let workspaces_names = workspaces_info |> Seq.map fst |> List.of_seq in
