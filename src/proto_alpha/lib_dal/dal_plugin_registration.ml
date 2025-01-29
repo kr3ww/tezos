@@ -256,12 +256,6 @@ module Plugin = struct
         =
       match op with
       | Dal_publish_commitment _ ->
-          let () =
-            Format.printf
-              "============== 0.1 OK = %i %i ==================@."
-              j
-              i
-          in
           let* op_with_metadata =
             Protocol_client_context.Alpha_block_services.Operations.operation
               block.rpc_ctxt
@@ -270,15 +264,6 @@ module Plugin = struct
               ?block:block.block
               j
               i
-          in
-          let s =
-            Data_encoding.Json.to_string
-            @@ Data_encoding.Json.construct
-                 Protocol_client_context.Alpha_block_services.operation_encoding
-                 op_with_metadata
-          in
-          let () =
-            Format.printf "============== 0.2 OK = %s@. ==================" s
           in
           return @@ process_with_meta acc op_with_metadata
       | _ -> return acc
