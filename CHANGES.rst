@@ -317,7 +317,7 @@ Protocol
 
 - A new anonymous operation "DAL entrapment evidence" was added. Bakers that do
   not detect traps lose the corresponding DAL rewards. (MRs :gl:`!15677`,
-  :gl:`!15832`, :gl:`!15836`, :gl:`!16253`, :gl:`!16224`, :gl:`16322`)
+  :gl:`!15832`, :gl:`!15836`, :gl:`!16253`, :gl:`!16224`, :gl:`!16322`)
 
 Miscellaneous
 -------------
