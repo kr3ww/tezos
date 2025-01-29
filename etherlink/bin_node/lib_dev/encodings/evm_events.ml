@@ -128,7 +128,8 @@ module Delayed_transaction = struct
       | Deposit -> decode_exn (Bytes.of_string raw)
       | Fa_deposit -> decode_exn (Bytes.of_string raw)
     in
-    List [Value hash; List [Value tag; content]]
+    let rlp = List [Value hash; List [Value tag; content]] in
+    encode rlp
 
   let pp_kind fmt = function
     | Transaction -> Format.pp_print_string fmt "Transaction"
@@ -234,7 +235,7 @@ end
 
 module Flushed_blueprint = struct
   type t = {
-    transactions : Delayed_transaction.t list list;
+    transactions : Delayed_transaction.t list;
     timestamp : Time.Protocol.t;
     level : quantity;
   }
@@ -245,23 +246,13 @@ module Flushed_blueprint = struct
         let transactions =
           Helpers.fold_left_option
             (fun acc -> function
-              | Rlp.List transactions ->
-                  Option.map
-                    (fun transactions -> transactions :: acc)
-                    (Helpers.fold_left_option
-                       (fun acc -> function
-                         | Rlp.List [Rlp.Value hash; transaction_content] -> (
-                             let hash = decode_hash hash in
-                             match
-                               Delayed_transaction.of_rlp_content
-                                 hash
-                                 transaction_content
-                             with
-                             | Some tx -> Some (tx :: acc)
-                             | None -> None)
-                         | _ -> None)
-                       []
-                       transactions)
+              | Rlp.List [Rlp.Value hash; transaction_content] -> (
+                  let hash = decode_hash hash in
+                  match
+                    Delayed_transaction.of_rlp_content hash transaction_content
+                  with
+                  | Some tx -> Some (tx :: acc)
+                  | None -> None)
               | _ -> None)
             []
             transactions
@@ -283,7 +274,10 @@ module Flushed_blueprint = struct
         (transactions, timestamp, level))
       (fun (transactions, timestamp, level) ->
         {transactions; timestamp; level = Qty level})
-      (tup3 (list (list Delayed_transaction.encoding)) Time.Protocol.encoding n)
+      (tup3
+         (Data_encoding.list Delayed_transaction.encoding)
+         Time.Protocol.encoding
+         n)
 end
 
 type t =
@@ -429,9 +423,7 @@ let encoding =
 
 let of_parts delayed_transactions kernel_upgrade =
   let delayed_transactions =
-    List.map
-      (fun txs -> New_delayed_transaction txs)
-      (List.flatten delayed_transactions)
+    List.map (fun txs -> New_delayed_transaction txs) delayed_transactions
   in
   match kernel_upgrade with
   | Some u -> Upgrade_event u :: delayed_transactions

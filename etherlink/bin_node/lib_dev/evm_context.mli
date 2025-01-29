@@ -93,7 +93,7 @@ val apply_blueprint :
   ?events:Evm_events.t list ->
   Time.Protocol.t ->
   Blueprint_types.payload ->
-  Evm_events.Delayed_transaction.t list list ->
+  Evm_events.Delayed_transaction.t list ->
   unit tzresult Lwt.t
 
 val head_info : unit -> head Lwt.t

@@ -17,6 +17,9 @@ let nb_chunks_size = 2
 (* U16 *)
 let chunk_index_size = 2
 
+(* U256 *)
+let chain_id_size = 32
+
 (* ED25519  *)
 let signature_size = 64
 
@@ -26,15 +29,16 @@ let signature_size = 64
        number, <- 32 bytes, requires a tag of 1 byte
        nb_chunks, <- 2 bytes, requires a tag of 1 byte
        chunk_index <- 2 bytes, requires a tag of 1 byte
+       chain_id <- 32 bytes, requires a tag of 1 byte
      ] <- outer list requires tag of 3 bytes.
 
    In total, the tags take 9 bytes. We use 16 to be safe.
 *)
-let rlp_tags_size = 16
+let rlp_tags_size = 17
 
 let max_chunk_size =
   Message_format.usable_size_in_message - blueprint_number_size - nb_chunks_size
-  - chunk_index_size - rlp_tags_size - signature_size
+  - chunk_index_size - rlp_tags_size - chain_id_size - signature_size
 
 let maximum_usable_space_in_blueprint chunks_count =
   chunks_count * max_chunk_size
@@ -45,16 +49,15 @@ let encode_transaction raw =
   let open Rlp in
   Value (Bytes.of_string raw)
 
-type chain_blueprint = {
+type kernel_blueprint = {
   parent_hash : Ethereum_types.block_hash;
   delayed_transactions : Ethereum_types.hash list;
   transactions : string list;
+  timestamp : Time.Protocol.t;
 }
 
-let empty_chain_blueprint parent_hash =
-  {parent_hash; delayed_transactions = []; transactions = []}
-
-let make_chain_blueprint {parent_hash; delayed_transactions; transactions} =
+let kernel_blueprint_to_rlp
+    {timestamp; parent_hash; delayed_transactions; transactions} =
   let open Rlp in
   let delayed_transactions =
     List
@@ -66,54 +69,23 @@ let make_chain_blueprint {parent_hash; delayed_transactions; transactions} =
     let m = List.map encode_transaction transactions in
     List m
   in
+  let timestamp = Value (Ethereum_types.timestamp_to_bytes timestamp) in
   let parent_hash =
     Value (block_hash_to_bytes parent_hash |> Bytes.of_string)
   in
-  List [parent_hash; delayed_transactions; messages]
+  List [parent_hash; delayed_transactions; messages; timestamp]
 
-type kernel_blueprint = {
-  chain_blueprints : chain_blueprint list;
-  timestamp : Time.Protocol.t;
-}
-
-let kernel_blueprint_to_rlp {chain_blueprints; timestamp} =
-  let open Rlp in
-  let timestamp = Value (Ethereum_types.timestamp_to_bytes timestamp) in
-  match chain_blueprints with
-  | [{parent_hash; delayed_transactions; transactions}] ->
-      (* When there is a single chain, we use the legacy (monochain)
-         format of blueprints. *)
-      let delayed_transactions =
-        List
-          (List.map
-             (fun hash -> Value (hash_to_bytes hash |> Bytes.of_string))
-             delayed_transactions)
-      in
-      let messages =
-        let m = List.map encode_transaction transactions in
-        List m
-      in
-      let parent_hash =
-        Value (block_hash_to_bytes parent_hash |> Bytes.of_string)
-      in
-      List [parent_hash; delayed_transactions; messages; timestamp]
-  | _ ->
-      let chain_blueprints =
-        List (List.map make_chain_blueprint chain_blueprints)
-      in
-      let version = Value ("\001" |> Bytes.of_string) in
-      List [version; chain_blueprints; timestamp]
-
-let chain_blueprint_parent_hash_of_rlp = function
-  | Rlp.(List [Value parent_hash; _delayed_transactions; _messages]) ->
+let kernel_blueprint_parent_hash_of_rlp s =
+  match Rlp.decode s with
+  | Ok
+      Rlp.(
+        List [Value parent_hash; _delayed_transactions; _messages; _timestamp])
+    ->
       Some (decode_block_hash parent_hash)
   | _ -> None
 
-let empty_blueprint parent_hashes = List.map empty_chain_blueprint parent_hashes
-
 let make_blueprint_chunks kernel_blueprint =
-  let open Rlp in
-  let blueprint = kernel_blueprint_to_rlp kernel_blueprint |> encode in
+  let blueprint = Rlp.encode @@ kernel_blueprint_to_rlp kernel_blueprint in
   match String.chunk_bytes max_chunk_size blueprint with
   | Ok chunks -> chunks
   | _ ->
@@ -135,6 +107,7 @@ type unsigned_chunk =
       number : quantity;
       nb_chunks : int;
       chunk_index : int;
+      l2_chain_id : L2_chain_id.t option;
     }
 
 type chunk = {unsigned_chunk : unsigned_chunk; signature : Signature.t}
@@ -147,46 +120,57 @@ let chunk_encoding =
     conv
       (fun {
              unsigned_chunk =
-               Unsigned_chunk {value; number; nb_chunks; chunk_index};
+               Unsigned_chunk
+                 {value; number; nb_chunks; chunk_index; l2_chain_id};
              signature;
-           } -> (value, number, nb_chunks, chunk_index, signature))
-      (fun (value, number, nb_chunks, chunk_index, signature) ->
+           } -> (value, number, nb_chunks, chunk_index, l2_chain_id, signature))
+      (fun (value, number, nb_chunks, chunk_index, l2_chain_id, signature) ->
         {
-          unsigned_chunk = Unsigned_chunk {value; number; nb_chunks; chunk_index};
+          unsigned_chunk =
+            Unsigned_chunk {value; number; nb_chunks; chunk_index; l2_chain_id};
           signature;
         })
-      (obj5
+      (obj6
          (req "value" bytes_hex)
          (req "number" quantity_encoding)
          (req "nb_chunks" int31)
          (req "chunk_index" int31)
+         (opt "chain_id" L2_chain_id.encoding)
          (req "signature" Signature.encoding)))
 
 let unsigned_chunk_to_rlp
-    (Unsigned_chunk {value; number; nb_chunks; chunk_index}) =
+    (Unsigned_chunk {value; number; nb_chunks; chunk_index; l2_chain_id}) =
   Rlp.(
     List
-      [
-        Value value;
-        Value (encode_u256_le number);
-        Value (encode_u16_le nb_chunks);
-        Value (encode_u16_le chunk_index);
-      ])
+      ([
+         Value value;
+         Value (encode_u256_le number);
+         Value (encode_u16_le nb_chunks);
+         Value (encode_u16_le chunk_index);
+       ]
+      @
+      match l2_chain_id with
+      | None -> []
+      | Some l2_chain_id -> [Value (L2_chain_id.encode_u256_le l2_chain_id)]))
 
 let chunk_to_rlp
     {
-      unsigned_chunk = Unsigned_chunk {value; number; nb_chunks; chunk_index};
+      unsigned_chunk =
+        Unsigned_chunk {value; number; nb_chunks; chunk_index; l2_chain_id};
       signature;
     } =
   Rlp.(
     List
-      [
-        Value value;
-        Value (encode_u256_le number);
-        Value (encode_u16_le nb_chunks);
-        Value (encode_u16_le chunk_index);
-        Value (Signature.to_bytes signature);
-      ])
+      ([
+         Value value;
+         Value (encode_u256_le number);
+         Value (encode_u16_le nb_chunks);
+         Value (encode_u16_le chunk_index);
+       ]
+      @ (match l2_chain_id with
+        | None -> []
+        | Some l2_chain_id -> [Value (L2_chain_id.encode_u256_le l2_chain_id)])
+      @ [Value (Signature.to_bytes signature)]))
 
 let chunk_of_rlp s =
   match Rlp.decode s with
@@ -207,21 +191,62 @@ let chunk_of_rlp s =
         (fun signature ->
           {
             unsigned_chunk =
-              Unsigned_chunk {value; number; nb_chunks; chunk_index};
+              Unsigned_chunk
+                {value; number; nb_chunks; chunk_index; l2_chain_id = None};
+            signature;
+          })
+        (Signature.of_bytes_opt signature)
+  | Ok
+      Rlp.(
+        List
+          [
+            Value value;
+            Value number;
+            Value nb_chunks;
+            Value chunk_index;
+            Value l2_chain_id;
+            Value signature;
+          ]) ->
+      let number = decode_number_le number in
+      let nb_chunks = decode_u16_le nb_chunks in
+      let chunk_index = decode_u16_le chunk_index in
+      let l2_chain_id = L2_chain_id.decode_number_le l2_chain_id in
+      Option.map
+        (fun signature ->
+          {
+            unsigned_chunk =
+              Unsigned_chunk
+                {
+                  value;
+                  number;
+                  nb_chunks;
+                  chunk_index;
+                  l2_chain_id = Some l2_chain_id;
+                };
             signature;
           })
         (Signature.of_bytes_opt signature)
   | _ -> None
 
-let prepare ~cctxt ~sequencer_key ~timestamp ~number ~chain_blueprints =
+let prepare ~l2_chain_id ~l2_chains ~cctxt ~sequencer_key ~timestamp ~number
+    ~parent_hash ~(delayed_transactions : Ethereum_types.hash list)
+    ~transactions =
   let open Lwt_result_syntax in
   let open Rlp in
-  let chunks = make_blueprint_chunks {timestamp; chain_blueprints} in
+  let chunks =
+    make_blueprint_chunks
+      {parent_hash; delayed_transactions; transactions; timestamp}
+  in
   let nb_chunks = List.length chunks in
   let message_from_chunk nb_chunks chunk_index chunk =
     let value = Bytes.of_string chunk in
     let unsigned_chunk =
-      Unsigned_chunk {value; number; nb_chunks; chunk_index}
+      (* The chain id field is ommited for backward compatibility when
+         there is a single chain and it has the expected chain id *)
+      let l2_chain_id =
+        if l2_chains = [l2_chain_id] then None else Some l2_chain_id
+      in
+      Unsigned_chunk {value; number; nb_chunks; chunk_index; l2_chain_id}
     in
     (* Takes the blueprints fields and sign them. *)
     let rlp_unsigned_blueprint =
@@ -285,7 +310,7 @@ let create_dal_payloads chunks =
       |> Message_format.frame_dal_message Blueprint_chunk)
     chunks
 
-let kernel_blueprint_parent_hashes_of_payload sequencer payload =
+let kernel_blueprint_parent_hash_of_payload sequencer payload =
   let chunks = decode_inbox_payload sequencer payload in
   let bytes =
     List.fold_left
@@ -294,17 +319,4 @@ let kernel_blueprint_parent_hashes_of_payload sequencer payload =
       Bytes.empty
       chunks
   in
-  match Rlp.decode bytes with
-  | Ok Rlp.(List [List chain_blueprints; _timestamp]) ->
-      let open Option_syntax in
-      let* rev_hashes =
-        List.fold_left
-          (fun acc chain_blueprint ->
-            let* acc in
-            let* hash = chain_blueprint_parent_hash_of_rlp chain_blueprint in
-            return (hash :: acc))
-          (return [])
-          chain_blueprints
-      in
-      return (List.rev rev_hashes)
-  | _ -> None
+  kernel_blueprint_parent_hash_of_rlp bytes

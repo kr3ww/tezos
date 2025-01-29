@@ -35,13 +35,13 @@ module Blueprints : sig
     conn -> Ethereum_types.quantity -> Blueprint_types.t option tzresult Lwt.t
 
   val find_with_events :
-    l2_chains:L2_chain_id.t list ->
+    l2_chain_id:L2_chain_id.t ->
     conn ->
     Ethereum_types.quantity ->
     Blueprint_types.with_events option tzresult Lwt.t
 
   val get_with_events :
-    l2_chains:L2_chain_id.t list ->
+    l2_chain_id:L2_chain_id.t ->
     conn ->
     Ethereum_types.quantity ->
     Blueprint_types.with_events tzresult Lwt.t

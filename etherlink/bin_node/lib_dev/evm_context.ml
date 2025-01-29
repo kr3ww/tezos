@@ -357,8 +357,7 @@ module State = struct
           `Input
             ("\254"
             ^ Bytes.to_string
-                (Evm_events.Delayed_transaction.to_rlp delayed_transaction
-                |> Rlp.encode));
+                (Evm_events.Delayed_transaction.to_rlp delayed_transaction));
         ]
     else
       let*! evm_state =
@@ -366,8 +365,7 @@ module State = struct
           ~key:"/__delayed_input"
           ~value:
             (Bytes.to_string
-               (Evm_events.Delayed_transaction.to_rlp delayed_transaction
-               |> Rlp.encode))
+               (Evm_events.Delayed_transaction.to_rlp delayed_transaction))
           evm_state
       in
       Evm_state.execute
@@ -621,7 +619,7 @@ module State = struct
     let* () =
       List.iter_es
         (Evm_store.Delayed_transactions.store ~l2_chain_id conn (Qty next))
-        (List.flatten delayed_transactions)
+        delayed_transactions
     in
 
     let time_processed = ref Ptime.Span.zero in
@@ -631,6 +629,7 @@ module State = struct
         (fun time -> Lwt.return (time_processed := time))
         (fun () ->
           Evm_state.apply_blueprint
+            ~l2_chain_id
             ~native_execution_policy:
               ctxt.configuration.kernel_execution.native_execution_policy
             ~wasm_pvm_fallback:(not @@ List.is_empty delayed_transactions)
@@ -640,48 +639,27 @@ module State = struct
             payload)
     in
 
-    let apply_failure () =
-      let*! () =
-        if is_sequencer ctxt then
-          Blueprint_events.invalid_blueprint_produced next
-        else Blueprint_events.invalid_blueprint_applied next
-      in
-      tzfail (Cannot_apply_blueprint {local_state_level = Z.pred next})
-    in
-
     match try_apply with
-    | Apply_failure (* Did not produce a block *) -> apply_failure ()
-    | Apply_success {evm_state; number} ->
-        let* block_hash = Evm_state.current_block_hash ~l2_chain_id evm_state in
-        let*! block_bytes =
-          Evm_state.inspect
-            evm_state
-            (Durable_storage_path.Block.by_hash ~l2_chain_id block_hash)
-        in
-        let* block =
-          match block_bytes with
-          | None -> apply_failure ()
-          | Some block_bytes ->
-              let block = Ethereum_types.block_from_rlp block_bytes in
-              if block.Ethereum_types.hash = block_hash then return block
-              else apply_failure ()
-        in
+    | Apply_success {evm_state; block} ->
         let* () =
           if is_sequencer ctxt then return_unit
           else
             let* finalized_hash =
-              Evm_store.Pending_confirmations.find_with_level conn number
+              Evm_store.Pending_confirmations.find_with_level conn block.number
             in
             match finalized_hash with
             | None -> return_unit
             | Some expected_block_hash ->
-                if expected_block_hash = block_hash then
-                  Evm_store.Pending_confirmations.delete_with_level conn number
+                if expected_block_hash = block.hash then
+                  Evm_store.Pending_confirmations.delete_with_level
+                    conn
+                    block.number
                 else
-                  let Ethereum_types.(Qty number) = number in
+                  let Ethereum_types.(Qty number) = block.number in
+
                   let*! () =
                     Evm_events_follower_events.diverged
-                      (number, expected_block_hash, block_hash)
+                      (number, expected_block_hash, block.hash)
                   in
                   (* If the observer cannot reset to finalized level it must
                      exit. *)
@@ -762,6 +740,13 @@ module State = struct
           commit_next_head ctxt conn timestamp evm_state
         in
         return (evm_state, context, block, applied_kernel_upgrade, split_info)
+    | Apply_failure (* Did not produce a block *) ->
+        let*! () =
+          if is_sequencer ctxt then
+            Blueprint_events.invalid_blueprint_produced next
+          else Blueprint_events.invalid_blueprint_applied next
+        in
+        tzfail (Cannot_apply_blueprint {local_state_level = Z.pred next})
 
   let on_new_head ~l2_chain_id ?split_info ctxt ~applied_upgrade evm_state
       context block blueprint_with_events =
@@ -770,15 +755,16 @@ module State = struct
     ctxt.session.evm_state <- evm_state ;
     ctxt.session.context <- context ;
     ctxt.session.next_blueprint_number <- Qty (Z.succ level) ;
-    let l2_chain_heads =
+    ctxt.session.l2_chain_heads <-
       List.map
-        (fun h ->
-          if h.l2_chain_id = l2_chain_id then
-            {h with current_block_hash = block.Ethereum_types.hash}
-          else h)
-        ctxt.session.l2_chain_heads
-    in
-    ctxt.session.l2_chain_heads <- l2_chain_heads ;
+        (fun l2_chain_head ->
+          if l2_chain_head.l2_chain_id = l2_chain_id then
+            {
+              l2_chain_head with
+              current_block_hash = Ethereum_types.(block.hash);
+            }
+          else l2_chain_head)
+        ctxt.session.l2_chain_heads ;
     Lwt_watcher.notify head_watcher (Ethereum_types.Subscription.NewHeads block) ;
     Option.iter
       (fun (split_level, split_timestamp) ->
@@ -795,36 +781,12 @@ module State = struct
           Tezos_crypto.Hashed.Smart_rollup_address.t;
       }
 
-  let prepare_local_flushed_blueprint ctxt parent_hash
+  let prepare_local_flushed_blueprint ~l2_chain_id ctxt parent_hash
       Evm_events.Flushed_blueprint.
-        {transactions; timestamp; level = Qty flushed_level} =
+        {transactions; timestamp; level = flushed_level} =
     let open Lwt_result_syntax in
     let hashes =
-      List.map
-        (List.map (fun tx -> tx.Evm_events.Delayed_transaction.hash))
-        transactions
-    in
-    let* chain_blueprints =
-      List.map2_es
-        ~when_different_lengths:
-          [
-            L2_chain_id.Incompatible_number_of_chains
-              {
-                loc = __LOC__;
-                n1 = List.length transactions;
-                n2 = List.length parent_hash;
-              };
-          ]
-        (fun transactions parent_hash ->
-          return
-            Sequencer_blueprint.
-              {
-                parent_hash;
-                delayed_transactions = transactions;
-                transactions = [];
-              })
-        hashes
-        parent_hash
+      List.map (fun tx -> tx.Evm_events.Delayed_transaction.hash) transactions
     in
     let* sequencer_key, cctxt =
       match ctxt.sequencer_wallet with
@@ -834,11 +796,15 @@ module State = struct
     in
     let* blueprint_chunks =
       Sequencer_blueprint.prepare
+        ~l2_chain_id
+        ~l2_chains:ctxt.l2_chains
         ~sequencer_key
         ~cctxt
         ~timestamp
-        ~chain_blueprints
-        ~number:(Qty flushed_level)
+        ~transactions:[]
+        ~delayed_transactions:hashes
+        ~parent_hash
+        ~number:flushed_level
     in
     let payload =
       Sequencer_blueprint.create_inbox_payload
@@ -859,62 +825,52 @@ module State = struct
     ctxt.session.evm_state <- cleaned_evm_state ;
     return_unit
 
-  let rec apply_blueprint ?(events = []) ctxt conn timestamp payload
-      (delayed_transactions : _ list list) =
+  let rec apply_blueprint ~l2_chain_id ?(events = []) ctxt conn timestamp
+      payload delayed_transactions =
     let open Lwt_result_syntax in
-    let l2_chains = ctxt.l2_chains in
-    List.iter_es
-      (fun l2_chain_id ->
-        let* _block =
-          Misc.with_timing_f_e Blueprint_events.blueprint_applied @@ fun () ->
-          let* ( evm_state,
-                 context,
-                 current_block,
-                 applied_kernel_upgrade,
-                 split_info ) =
-            let* () = apply_evm_events conn ctxt events in
-            apply_blueprint_store_unsafe
-              ~l2_chain_id
-              ctxt
-              conn
-              timestamp
-              payload
-              delayed_transactions
-          in
-          let kernel_upgrade =
-            match ctxt.session.pending_upgrade with
-            | Some {injected_before; kernel_upgrade}
-              when injected_before = ctxt.session.next_blueprint_number ->
-                Some kernel_upgrade
-            | _ -> None
-          in
+    let* _current_block =
+      Misc.with_timing_f_e Blueprint_events.blueprint_applied @@ fun () ->
+      let* evm_state, context, current_block, applied_kernel_upgrade, split_info
+          =
+        let* () = apply_evm_events ~l2_chain_id conn ctxt events in
+        apply_blueprint_store_unsafe
+          ~l2_chain_id
+          ctxt
+          conn
+          timestamp
+          payload
+          delayed_transactions
+      in
+      let kernel_upgrade =
+        match ctxt.session.pending_upgrade with
+        | Some {injected_before; kernel_upgrade}
+          when injected_before = ctxt.session.next_blueprint_number ->
+            Some kernel_upgrade
+        | _ -> None
+      in
 
-          let*! () =
-            on_new_head
-              ~l2_chain_id
-              ?split_info
-              ctxt
-              ~applied_upgrade:applied_kernel_upgrade
-              evm_state
-              context
-              current_block
-              {
-                delayed_transactions;
-                kernel_upgrade;
-                blueprint =
-                  {
-                    number = ctxt.session.next_blueprint_number;
-                    timestamp;
-                    payload;
-                  };
-              }
-          in
-          return current_block
-        in
-        return_unit)
-      l2_chains
+      let*! () =
+        on_new_head
+          ~l2_chain_id
+          ?split_info
+          ctxt
+          ~applied_upgrade:applied_kernel_upgrade
+          evm_state
+          context
+          current_block
+          {
+            delayed_transactions;
+            kernel_upgrade;
+            blueprint =
+              {number = ctxt.session.next_blueprint_number; timestamp; payload};
+          }
+      in
+      return current_block
+    in
+    return_unit
 
-  and apply_evm_event_unsafe ctxt conn evm_state event latest_finalized_level =
+  and apply_evm_event_unsafe ~l2_chain_id ctxt conn evm_state event
+      latest_finalized_level =
     let open Lwt_result_syntax in
     let*! () = Evm_events_follower_events.new_event event in
     match event with
@@ -973,10 +929,12 @@ module State = struct
             ~timestamp:flushed_blueprint.timestamp
             flushed_blueprint.level
         in
-        let* evm_state = flush_delayed_inbox ctxt conn flushed_blueprint in
+        let* evm_state =
+          flush_delayed_inbox ~l2_chain_id ctxt conn flushed_blueprint
+        in
         return (evm_state, latest_finalized_level)
 
-  and apply_evm_events ?finalized_level conn (ctxt : t) events =
+  and apply_evm_events ~l2_chain_id ?finalized_level conn (ctxt : t) events =
     let open Lwt_result_syntax in
     let* needs_process =
       match finalized_level with
@@ -1025,6 +983,7 @@ module State = struct
                   (fun (evm_state, Ethereum_types.Qty finalized_number) event ->
                     let* evm_state, latest_finalized_level =
                       apply_evm_event_unsafe
+                        ~l2_chain_id
                         ctxt
                         conn
                         evm_state
@@ -1064,7 +1023,7 @@ module State = struct
       return_unit)
     else return_unit
 
-  and flush_delayed_inbox ctxt conn
+  and flush_delayed_inbox ~l2_chain_id ctxt conn
       (Evm_events.Flushed_blueprint.
          {transactions = delayed_transactions; timestamp; level = flushed_level}
        as flushed_blueprint) =
@@ -1096,18 +1055,27 @@ module State = struct
     let* () = clear_head_delayed_inbox ctxt in
     (* Prepare an event list to be reapplied on current head *)
     let events = Evm_events.of_parts delayed_transactions lost_upgrade in
-    let* parent_hashes =
-      List.map_es
-        (fun l2_chain_id ->
-          Evm_state.current_block_hash ~l2_chain_id ctxt.session.evm_state)
-        ctxt.l2_chains
+    (* Prepare a blueprint payload signed by the sequencer to execute locally. *)
+    let* parent_hash =
+      Evm_state.current_block_hash ~l2_chain_id ctxt.session.evm_state
     in
     let* payload =
-      prepare_local_flushed_blueprint ctxt parent_hashes flushed_blueprint
+      prepare_local_flushed_blueprint
+        ~l2_chain_id
+        ctxt
+        parent_hash
+        flushed_blueprint
     in
     (* Apply the blueprint. *)
     let* () =
-      apply_blueprint ~events ctxt conn timestamp payload delayed_transactions
+      apply_blueprint
+        ~l2_chain_id
+        ~events
+        ctxt
+        conn
+        timestamp
+        payload
+        delayed_transactions
     in
     return ctxt.session.evm_state
 
@@ -1563,7 +1531,7 @@ module State = struct
     let*! () = Events.patched_state key (Qty Z.(succ number)) in
     return_unit
 
-  let observer_apply_reorg ~l2_chain_id:_ ctxt conn blueprint_with_events
+  let observer_apply_reorg ~l2_chain_id ctxt conn blueprint_with_events
       pred_number =
     let open Lwt_result_syntax in
     (* Checkout the state before the blueprint. *)
@@ -1584,6 +1552,7 @@ module State = struct
         in
         let* () =
           apply_blueprint
+            ~l2_chain_id
             ~events
             ctxt
             conn
@@ -1595,7 +1564,7 @@ module State = struct
         (* Ask the blueprint follower to restart at blueprint's successor. *)
         return_some ctxt.session.next_blueprint_number
 
-  let rec potential_observer_reorg ~evm_node_endpoint conn ctxt
+  let rec potential_observer_reorg ~l2_chain_id ~evm_node_endpoint conn ctxt
       blueprint_with_events =
     let open Lwt_result_syntax in
     (*
@@ -1619,10 +1588,7 @@ module State = struct
     *)
     let* is_it_the_same_blueprint =
       let+ blueprint_in_store =
-        Evm_store.Blueprints.find_with_events
-          ~l2_chains:ctxt.l2_chains
-          conn
-          blueprint_number
+        Evm_store.Blueprints.find_with_events ~l2_chain_id conn blueprint_number
       in
       match blueprint_in_store with
       | None ->
@@ -1649,15 +1615,13 @@ module State = struct
       let* sequencer =
         Durable_storage.sequencer (read_from_state ctxt.session.evm_state)
       in
-      let blueprint_parent_hashes =
-        Sequencer_blueprint.kernel_blueprint_parent_hashes_of_payload
+      let blueprint_parent_hash =
+        Sequencer_blueprint.kernel_blueprint_parent_hash_of_payload
           sequencer
           blueprint_with_events.blueprint.payload
       in
-      (* FIXME *)
-      let l2_chain_id = L2_chain_id.from_int 1 in
-      match blueprint_parent_hashes with
-      | Some blueprint_parent_hashes -> (
+      match blueprint_parent_hash with
+      | Some blueprint_parent_hash -> (
           (* If the blueprint parent hash is not equal to whatever block hash
              we have for its predecessor, that means this is not the first
              block of the reorganization and we traverse backward the blueprints
@@ -1685,13 +1649,7 @@ module State = struct
               in
               return_none
           | Some local_parent_block_hash ->
-              if
-                not
-                  (List.mem
-                     ~equal:( = )
-                     local_parent_block_hash
-                     blueprint_parent_hashes)
-              then
+              if local_parent_block_hash <> blueprint_parent_hash then
                 (* Reorganization started on an older block, we
                    traverse the chain backward. *)
                 let* blueprint_pred =
@@ -1701,6 +1659,7 @@ module State = struct
                     (Qty pred_number)
                 in
                 potential_observer_reorg
+                  ~l2_chain_id
                   ~evm_node_endpoint
                   conn
                   ctxt
@@ -1771,14 +1730,23 @@ module Handlers = struct
         protect @@ fun () ->
         let ctxt = Worker.state self in
         State.Transaction.run ctxt @@ fun ctxt conn ->
-        State.apply_evm_events ?finalized_level conn ctxt events
+        List.iter_ep
+          (fun l2_chain_id ->
+            State.apply_evm_events
+              ~l2_chain_id
+              ?finalized_level
+              conn
+              ctxt
+              events)
+          ctxt.l2_chains
     | Apply_blueprint {events; timestamp; payload; delayed_transactions} ->
         protect @@ fun () ->
         let ctxt = Worker.state self in
         State.Transaction.run ctxt @@ fun ctxt conn ->
         List.iter_ep
-          (fun _l2_chain_id ->
+          (fun l2_chain_id ->
             State.apply_blueprint
+              ~l2_chain_id
               ?events
               ctxt
               conn
@@ -1811,7 +1779,10 @@ module Handlers = struct
         protect @@ fun () ->
         let ctxt = Worker.state self in
         State.Transaction.run ctxt @@ fun ctxt conn ->
+        (* FIXME *)
+        let l2_chain_id = L2_chain_id.from_int 1 in
         State.potential_observer_reorg
+          ~l2_chain_id
           ~evm_node_endpoint
           conn
           ctxt

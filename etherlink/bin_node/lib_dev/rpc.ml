@@ -72,9 +72,7 @@ let main ~data_dir ~evm_node_endpoint ~(config : Configuration.t)
       ~evm_services:
         Evm_ro_context.(
           evm_services_methods
-            ~l2_chains:
-              (config.l2_chains
-              |> List.map (fun chain_config -> chain_config.Configuration.id))
+            ~l2_chain_id:l2_chain_config.id
             ctxt
             time_between_blocks)
       config

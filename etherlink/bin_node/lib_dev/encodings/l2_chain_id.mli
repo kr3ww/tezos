@@ -27,3 +27,7 @@ val to_string : t -> string
 val to_z : t -> Z.t
 
 val from_z : Z.t -> t
+
+val encode_u256_le : t -> bytes
+
+val decode_number_le : bytes -> t

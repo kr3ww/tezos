@@ -78,7 +78,7 @@ val current_block_hash :
   l2_chain_id:L2_chain_id.t -> t -> Ethereum_types.block_hash tzresult Lwt.t
 
 type apply_result =
-  | Apply_success of {evm_state : t; number : Ethereum_types.quantity}
+  | Apply_success of {evm_state : t; block : Ethereum_types.block}
   | Apply_failure
 
 (** [apply_blueprint ~data-dir ~config state payload] applies the
@@ -90,6 +90,7 @@ type apply_result =
     {!kernel_logs_directory}.
 *)
 val apply_blueprint :
+  l2_chain_id:L2_chain_id.t ->
   ?wasm_pvm_fallback:bool ->
   ?log_file:string ->
   ?profile:bool ->

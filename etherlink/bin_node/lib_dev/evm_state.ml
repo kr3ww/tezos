@@ -291,11 +291,12 @@ let execute_and_inspect ?wasm_pvm_fallback ~data_dir ?wasm_entrypoint ~config
   return values
 
 type apply_result =
-  | Apply_success of {evm_state : t; number : quantity}
+  | Apply_success of {evm_state : t; block : Ethereum_types.block}
   | Apply_failure
 
-let apply_blueprint ?wasm_pvm_fallback ?log_file ?profile ~data_dir ~config
-    ~native_execution_policy evm_state (blueprint : Blueprint_types.payload) =
+let apply_blueprint ~l2_chain_id ?wasm_pvm_fallback ?log_file ?profile ~data_dir
+    ~config ~native_execution_policy evm_state
+    (blueprint : Blueprint_types.payload) =
   let open Lwt_result_syntax in
   let exec_inputs =
     List.map
@@ -315,26 +316,20 @@ let apply_blueprint ?wasm_pvm_fallback ?log_file ?profile ~data_dir ~config
       evm_state
       exec_inputs
   in
-  let*! (Qty next_blueprint_number_after) = next_blueprint_number evm_state in
-  if Z.(equal next_blueprint_number_after (succ next_blueprint_number_before))
-  then
-    return
-      (Apply_success {evm_state; number = Qty next_blueprint_number_before})
-  else return Apply_failure
-(* let* block_hash = current_block_hash ~l2_chain_id evm_state in *)
-(* let* block = *)
-(*   let*! bytes = *)
-(*     inspect *)
-(*       evm_state *)
-(*       (Durable_storage_path.Block.by_hash ~l2_chain_id block_hash) *)
-(*   in *)
-(*   return (Option.map Ethereum_types.block_from_rlp bytes) *)
-(* in *)
-(* match block with *)
-(* | Some ({number = Qty after_height; _} as block) *)
-(*   when Z.(equal expected_height after_height) -> *)
-(*     return (Apply_success {evm_state; block}) *)
-(* | _ -> return Apply_failure *)
+  let* block_hash = current_block_hash ~l2_chain_id evm_state in
+  let* block =
+    let*! bytes =
+      inspect
+        evm_state
+        (Durable_storage_path.Block.by_hash ~l2_chain_id block_hash)
+    in
+    return (Option.map Ethereum_types.block_from_rlp bytes)
+  in
+  match block with
+  | Some ({number = Qty after_height; _} as block)
+    when Z.(equal next_blueprint_number_before after_height) ->
+      return (Apply_success {evm_state; block})
+  | _ -> return Apply_failure
 
 let delete ~kind evm_state path =
   let open Lwt_syntax in

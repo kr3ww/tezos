@@ -174,15 +174,13 @@ let main ?network ?kernel_path ~data_dir ~(config : Configuration.t) ~no_sync
 
   let* () =
     config.l2_chains
-    |> List.iter_ep (fun l2_chain_config ->
+    |> List.iter_ep (fun (l2_chain_config : Configuration.l2_chain) ->
            let* finalizer_public_server =
              Rpc_server.start_public_server
                ~evm_services:
                  Evm_ro_context.(
                    evm_services_methods
-                     ~l2_chains:
-                       (config.l2_chains
-                       |> List.map (fun l2_chain -> l2_chain.Configuration.id))
+                     ~l2_chain_id:l2_chain_config.id
                      ro_ctxt
                      time_between_blocks)
                config

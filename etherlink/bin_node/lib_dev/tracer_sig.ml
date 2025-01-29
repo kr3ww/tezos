@@ -8,7 +8,6 @@
 module type Backend = sig
   val trace_transaction :
     l2_chain_id:L2_chain_id.t ->
-    l2_chains:L2_chain_id.t list ->
     (module Evm_execution.S) ->
     block_number:Ethereum_types.quantity ->
     transaction_hash:Ethereum_types.hash ->
@@ -25,7 +24,6 @@ module type Backend = sig
 
   val trace_block :
     l2_chain_id:L2_chain_id.t ->
-    l2_chains:L2_chain_id.t list ->
     (module Evm_execution.S) ->
     (module Block_storage_sig.S) ->
     block_number:Ethereum_types.quantity ->
@@ -39,7 +37,6 @@ module type S = sig
       [tracer]. *)
   val trace_transaction :
     l2_chain_id:L2_chain_id.t ->
-    l2_chains:L2_chain_id.t list ->
     Ethereum_types.hash ->
     Tracer_types.config ->
     Tracer_types.output tzresult Lwt.t
@@ -57,7 +54,6 @@ module type S = sig
       the specified [tracer]. *)
   val trace_block :
     l2_chain_id:L2_chain_id.t ->
-    l2_chains:L2_chain_id.t list ->
     Ethereum_types.quantity ->
     Tracer_types.config ->
     Tracer_types.block_output tzresult Lwt.t
@@ -67,7 +63,7 @@ module Make
     (Executor : Evm_execution.S)
     (Storage : Block_storage_sig.S)
     (Tracer : Backend) : S = struct
-  let trace_transaction ~l2_chain_id ~l2_chains transaction_hash config =
+  let trace_transaction ~l2_chain_id transaction_hash config =
     let open Lwt_result_syntax in
     let* receipt = Storage.transaction_receipt ~l2_chain_id transaction_hash in
     match receipt with
@@ -75,7 +71,6 @@ module Make
     | Some Transaction_receipt.{blockNumber; _} ->
         Tracer.trace_transaction
           ~l2_chain_id
-          ~l2_chains
           (module Executor)
           ~block_number:blockNumber
           ~transaction_hash
@@ -84,10 +79,9 @@ module Make
   let trace_call ~l2_chain_id call block config =
     Tracer.trace_call ~l2_chain_id (module Executor) ~call ~block ~config
 
-  let trace_block ~l2_chain_id ~l2_chains block_number config =
+  let trace_block ~l2_chain_id block_number config =
     Tracer.trace_block
       ~l2_chain_id
-      ~l2_chains
       (module Executor)
       (module Storage)
       ~block_number

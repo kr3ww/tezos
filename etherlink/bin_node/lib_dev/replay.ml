@@ -45,17 +45,13 @@ let alter_evm_state ~kernel_path ~kernel_verbosity evm_state =
   | None -> return evm_state
   | Some kernel_verbosity -> patch_verbosity ~kernel_verbosity evm_state
 
-let main ?profile ?kernel_path ?kernel_verbosity ~data_dir config number =
+let main ~l2_chain_id ?profile ?kernel_path ?kernel_verbosity ~data_dir config
+    number =
   let open Lwt_result_syntax in
   let* ro_ctxt = Evm_ro_context.load ~data_dir config in
   let alter_evm_state = alter_evm_state ~kernel_path ~kernel_verbosity in
-  let l2_chains =
-    List.map
-      (fun (l2_chain : Configuration.l2_chain) -> l2_chain.id)
-      config.l2_chains
-  in
   let* apply_result =
-    Evm_ro_context.replay ~l2_chains ro_ctxt ?profile ~alter_evm_state number
+    Evm_ro_context.replay ~l2_chain_id ro_ctxt ?profile ~alter_evm_state number
   in
   match apply_result with
   | Apply_success _ ->

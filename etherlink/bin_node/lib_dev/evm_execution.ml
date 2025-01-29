@@ -7,7 +7,7 @@
 
 module type S = sig
   val replay :
-    l2_chains:L2_chain_id.t list ->
+    l2_chain_id:L2_chain_id.t ->
     ?log_file:string ->
     ?profile:bool ->
     ?alter_evm_state:(Irmin_context.tree -> Irmin_context.tree tzresult Lwt.t) ->
@@ -23,7 +23,7 @@ module type S = sig
 end
 
 module No_execution : S = struct
-  let replay ~l2_chains:_ ?log_file:_ ?profile:_ ?alter_evm_state:_ _ =
+  let replay ~l2_chain_id:_ ?log_file:_ ?profile:_ ?alter_evm_state:_ _ =
     Lwt_result_syntax.tzfail Tracer_types.Not_supported
 
   let execute ~l2_chain_id:_ ?alter_evm_state:_ _ _ =

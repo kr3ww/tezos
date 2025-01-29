@@ -408,7 +408,7 @@ let pvm_config ctxt =
     ~destination:ctxt.smart_rollup_address
     ()
 
-let replay ~l2_chains ctxt ?(log_file = "replay") ?profile
+let replay ~l2_chain_id ctxt ?(log_file = "replay") ?profile
     ?(alter_evm_state = Lwt_result_syntax.return) (Ethereum_types.Qty number) =
   let open Lwt_result_syntax in
   let* hash = find_irmin_hash_from_number ctxt (Qty (Z.pred number)) in
@@ -416,9 +416,10 @@ let replay ~l2_chains ctxt ?(log_file = "replay") ?profile
   let* evm_state = alter_evm_state evm_state in
   let* blueprint =
     Evm_store.use ctxt.store @@ fun conn ->
-    Evm_store.Blueprints.get_with_events ~l2_chains conn (Qty number)
+    Evm_store.Blueprints.get_with_events ~l2_chain_id conn (Qty number)
   in
   Evm_state.apply_blueprint
+    ~l2_chain_id
     ~log_file
     ?profile
     ~data_dir:ctxt.data_dir
@@ -561,7 +562,7 @@ let preload_known_kernels ctxt =
     (preload_kernel_from_level ctxt)
     (earliest_level @ activation_levels)
 
-let evm_services_methods ~l2_chains ctxt time_between_blocks =
+let evm_services_methods ~l2_chain_id ctxt time_between_blocks =
   Rpc_server.
     {
       next_blueprint_number =
@@ -574,7 +575,7 @@ let evm_services_methods ~l2_chains ctxt time_between_blocks =
       find_blueprint =
         (fun level ->
           Evm_store.use ctxt.store (fun conn ->
-              Evm_store.Blueprints.find_with_events ~l2_chains conn level));
+              Evm_store.Blueprints.find_with_events ~l2_chain_id conn level));
       smart_rollup_address = ctxt.smart_rollup_address;
       time_between_blocks;
     }

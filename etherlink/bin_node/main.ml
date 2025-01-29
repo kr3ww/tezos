@@ -1183,37 +1183,27 @@ let make_dev_messages ~kind ~smart_rollup_address data =
   let open Evm_node_lib_dev_encoding in
   let transactions =
     List.map
-      (List.map (fun s ->
-           Ethereum_types.hex_of_string s |> Ethereum_types.hex_to_bytes))
+      (fun s -> Ethereum_types.hex_of_string s |> Ethereum_types.hex_to_bytes)
       data
+  in
+  let l2_chain_id =
+    (* FIXME *)
+    L2_chain_id.from_int 1
   in
   let* messages =
     match kind with
-    | `Blueprint (cctxt, sk_uri, timestamp, number, parent_hashes) ->
-        let*? chain_blueprints =
-          List.map2
-            ~when_different_lengths:
-              (Error_monad.TzTrace.make
-                 (Error_monad.Exn
-                    (Invalid_argument
-                       "transactions and parent hashes should have compatible \
-                        lengths")))
-            (fun parent_hash transactions ->
-              let parent_hash =
-                Ethereum_types.block_hash_of_string parent_hash
-              in
-              Sequencer_blueprint.
-                {parent_hash; delayed_transactions = []; transactions})
-            parent_hashes
-            transactions
-        in
+    | `Blueprint (cctxt, sk_uri, timestamp, number, parent_hash) ->
         let* blueprint_chunks =
           Sequencer_blueprint.prepare
+            ~l2_chain_id
+            ~l2_chains:[l2_chain_id]
             ~cctxt
             ~sequencer_key:sk_uri
             ~timestamp
             ~number:(Ethereum_types.quantity_of_z number)
-            ~chain_blueprints
+            ~parent_hash:(Ethereum_types.block_hash_of_string parent_hash)
+            ~transactions
+            ~delayed_transactions:[]
         in
         let blueprint_payload =
           Sequencer_blueprint.create_inbox_payload
@@ -1226,7 +1216,7 @@ let make_dev_messages ~kind ~smart_rollup_address data =
           List.map_e
             (fun tx ->
               Transaction_format.make_encoded_messages ~smart_rollup_address tx)
-            (List.flatten transactions)
+            transactions
         in
         return (chunks |> List.map snd |> List.flatten)
   in
@@ -1299,7 +1289,7 @@ let chunker_command =
               sequencer_key,
               blueprint_timestamp,
               blueprint_number,
-              List.map (fun _ -> blueprint_parent_hash) data )
+              blueprint_parent_hash )
         else return `Transaction
       in
       let print_chunks smart_rollup_address data =
@@ -1311,6 +1301,7 @@ let chunker_command =
       let rollup_address =
         Tezos_crypto.Hashed.Smart_rollup_address.to_string rollup_address
       in
+      let data = List.flatten data in
       print_chunks rollup_address data)
 
 let make_upgrade_command =
@@ -1538,13 +1529,17 @@ let replay_command =
           ~finalized_view:false
           ()
       in
-      Evm_node_lib_dev.Replay.main
-        ~profile
-        ?kernel_path
-        ?kernel_verbosity
-        ~data_dir
-        configuration
-        l2_level)
+      List.iter_es
+        (fun l2_chain_id ->
+          Evm_node_lib_dev.Replay.main
+            ~l2_chain_id
+            ~profile
+            ?kernel_path
+            ?kernel_verbosity
+            ~data_dir
+            configuration
+            l2_level)
+        l2_chain_ids)
 
 let patch_kernel_command =
   let open Tezos_clic in

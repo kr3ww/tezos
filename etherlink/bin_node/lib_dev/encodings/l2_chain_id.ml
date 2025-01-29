@@ -47,3 +47,9 @@ let to_z x = x
 let from_z x = x
 
 let to_string = Z.to_string
+
+let encode_u256_le x = Ethereum_types.encode_u256_le (Qty x)
+
+let decode_number_le x =
+  let (Qty y) = Ethereum_types.decode_number_le x in
+  y

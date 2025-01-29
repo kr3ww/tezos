@@ -27,7 +27,6 @@ end
     the given [config]. *)
 val trace_transaction :
   l2_chain_id:L2_chain_id.t ->
-  l2_chains:L2_chain_id.t list ->
   (module Evm_execution.S) ->
   block_number:Ethereum_types.quantity ->
   transaction_hash:Ethereum_types.hash ->
@@ -49,7 +48,6 @@ val trace_call :
     the given [config]. *)
 val trace_block :
   l2_chain_id:L2_chain_id.t ->
-  l2_chains:L2_chain_id.t list ->
   (module Evm_execution.S) ->
   (module Block_storage_sig.S) ->
   block_number:Ethereum_types.quantity ->

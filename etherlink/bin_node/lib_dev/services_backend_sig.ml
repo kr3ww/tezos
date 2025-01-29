@@ -92,9 +92,7 @@ module type S = sig
   val smart_rollup_address : string
 
   val replay :
-    l2_chains:L2_chain_id.t list ->
-    Ethereum_types.quantity ->
-    unit tzresult Lwt.t
+    l2_chain_id:L2_chain_id.t -> Ethereum_types.quantity -> unit tzresult Lwt.t
 
   (** [coinbase ()] returns the sequencer pool address if it exists,
       or the zero address. *)
@@ -135,10 +133,10 @@ module Make (Backend : Backend) (Executor : Evm_execution.S) : S = struct
 
   include Tracer_sig.Make (Executor) (Block_storage) (Backend.Tracer)
 
-  let replay ~l2_chains number =
+  let replay ~l2_chain_id number =
     let open Lwt_result_syntax in
     let* result =
-      Executor.replay ~l2_chains ~log_file:"replay_rpc" ~profile:false number
+      Executor.replay ~l2_chain_id ~log_file:"replay_rpc" ~profile:false number
     in
     match result with
     | Apply_success _ -> return_unit

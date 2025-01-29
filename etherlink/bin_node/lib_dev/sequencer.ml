@@ -116,31 +116,32 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
     if status = Created then
       (* Create the first empty block. *)
       let* genesis_chunks =
-        Sequencer_blueprint.prepare
-          ~cctxt
-          ~sequencer_key:sequencer_config.sequencer
-          ~timestamp:genesis_timestamp
-          ~chain_blueprints:
-            (List.map
-               (fun _ ->
-                 Sequencer_blueprint.
-                   {
-                     parent_hash = Ethereum_types.genesis_parent_hash;
-                     delayed_transactions = [];
-                     transactions = [];
-                   })
-               configuration.l2_chains)
-          ~number:Ethereum_types.(Qty Z.zero)
+        List.map_es
+          (fun (l2_chain : Configuration.l2_chain) ->
+            Sequencer_blueprint.prepare
+              ~l2_chain_id:l2_chain.id
+              ~l2_chains:
+                (List.map
+                   (fun l2_chain -> l2_chain.Configuration.id)
+                   configuration.l2_chains)
+              ~cctxt
+              ~sequencer_key:sequencer_config.sequencer
+              ~timestamp:genesis_timestamp
+              ~number:Ethereum_types.(Qty Z.zero)
+              ~parent_hash:Ethereum_types.genesis_parent_hash
+              ~delayed_transactions:[]
+              ~transactions:[])
+          configuration.l2_chains
       in
+      let genesis_chunks = List.flatten genesis_chunks in
+
       let genesis_payload =
         Sequencer_blueprint.create_inbox_payload
           ~smart_rollup_address:smart_rollup_address_b58
           ~chunks:genesis_chunks
       in
       (* There are no delayed transactions in the genesis blueprint *)
-      let genesis_delayed_transactions =
-        List.map (fun _l2_chain_config -> []) configuration.l2_chains
-      in
+      let genesis_delayed_transactions = [] in
       let* () =
         Evm_context.apply_blueprint
           genesis_timestamp
@@ -221,10 +222,7 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
                ~evm_services:
                  Evm_ro_context.(
                    evm_services_methods
-                     ~l2_chains:
-                       (List.map
-                          (fun l2_chain -> l2_chain.id)
-                          configuration.l2_chains)
+                     ~l2_chain_id:l2_chain_config.id
                      ro_ctxt
                      sequencer_config.time_between_blocks)
                configuration

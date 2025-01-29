@@ -296,8 +296,8 @@ let read_outputs config state =
         (List.map_es (fun o -> return @@ CallTracerOutput o))
   | StructLogger -> tzfail @@ Tracer_types.Tracer_not_implemented "structLogger"
 
-let trace_transaction ~l2_chain_id:_ ~l2_chains (module Exe : Evm_execution.S)
-    ~block_number ~transaction_hash ~config =
+let trace_transaction ~l2_chain_id (module Exe : Evm_execution.S) ~block_number
+    ~transaction_hash ~config =
   let open Lwt_result_syntax in
   let*! () = Tracer_event.tracer_input (Tracer_types.config_to_string config) in
   let input = Tracer_types.input_rlp_encoder ~hash:transaction_hash config in
@@ -314,7 +314,7 @@ let trace_transaction ~l2_chain_id:_ ~l2_chains (module Exe : Evm_execution.S)
   in
   let* apply_result =
     Exe.replay
-      ~l2_chains
+      ~l2_chain_id
       ~log_file:"trace_transaction"
       ~alter_evm_state:set_input
       block_number
@@ -328,7 +328,7 @@ let trace_transaction ~l2_chain_id:_ ~l2_chains (module Exe : Evm_execution.S)
       in
       read_output config evm_state root_indexed_by_hash
 
-let trace_block ~l2_chain_id ~l2_chains (module Exe : Evm_execution.S)
+let trace_block ~l2_chain_id (module Exe : Evm_execution.S)
     (module Block_storage : Block_storage_sig.S) ~block_number ~config =
   let open Lwt_result_syntax in
   let*! () = Tracer_event.tracer_input (Tracer_types.config_to_string config) in
@@ -371,7 +371,7 @@ let trace_block ~l2_chain_id ~l2_chains (module Exe : Evm_execution.S)
     in
     let* apply_result =
       Exe.replay
-        ~l2_chains
+        ~l2_chain_id
         ~log_file:"trace_transaction"
         ~alter_evm_state:set_input
         block_number

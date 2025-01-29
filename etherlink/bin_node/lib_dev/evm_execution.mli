@@ -10,7 +10,7 @@
 module type S = sig
   (** See {!Evm_context.replay}. *)
   val replay :
-    l2_chains:L2_chain_id.t list ->
+    l2_chain_id:L2_chain_id.t ->
     ?log_file:string ->
     ?profile:bool ->
     ?alter_evm_state:(Irmin_context.tree -> Irmin_context.tree tzresult Lwt.t) ->

@@ -220,14 +220,14 @@ end) : Services_backend_sig.Backend = struct
         failwith "Earliest block parameter is not supported"
 
   module Tracer = struct
-    let trace_transaction ~l2_chain_id:_ ~l2_chains:_ _ ~block_number:_
-        ~transaction_hash:_ ~config:_ =
+    let trace_transaction ~l2_chain_id:_ _ ~block_number:_ ~transaction_hash:_
+        ~config:_ =
       Lwt_result_syntax.tzfail Tracer_types.Not_supported
 
     let trace_call ~l2_chain_id:_ _ ~call:_ ~block:_ ~config:_ =
       Lwt_result_syntax.tzfail Tracer_types.Not_supported
 
-    let trace_block ~l2_chain_id:_ ~l2_chains:_ _ _ ~block_number:_ ~config:_ =
+    let trace_block ~l2_chain_id:_ _ _ ~block_number:_ ~config:_ =
       Lwt_result_syntax.tzfail Tracer_types.Not_supported
   end
 

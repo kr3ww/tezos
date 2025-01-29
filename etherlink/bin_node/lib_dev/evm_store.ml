@@ -794,7 +794,7 @@ module Blueprints = struct
         Some Blueprint_types.{payload; timestamp; number}
     | None -> None
 
-  let find_with_events ~l2_chains conn level =
+  let find_with_events ~l2_chain_id conn level =
     let open Lwt_result_syntax in
     let* blueprint = find conn level in
     let* kernel_upgrade = Kernel_upgrades.find_injected_before conn level in
@@ -802,16 +802,14 @@ module Blueprints = struct
     | None -> return None
     | Some blueprint ->
         let* delayed_transactions =
-          l2_chains
-          |> List.map_es (fun l2_chain_id ->
-                 Delayed_transactions.at_level ~l2_chain_id conn level)
+          Delayed_transactions.at_level ~l2_chain_id conn level
         in
         return_some
           Blueprint_types.{delayed_transactions; kernel_upgrade; blueprint}
 
-  let get_with_events ~l2_chains conn level =
+  let get_with_events ~l2_chain_id conn level =
     let open Lwt_result_syntax in
-    let* blueprint_candidate = find_with_events ~l2_chains conn level in
+    let* blueprint_candidate = find_with_events ~l2_chain_id conn level in
     match blueprint_candidate with
     | Some blueprint -> return blueprint
     | None ->

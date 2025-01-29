@@ -13,27 +13,21 @@ val chunk_encoding : t Data_encoding.t
 (** [chunk_to_rlp chunk] encodes a chunk into its RLP format. *)
 val chunk_to_rlp : t -> Rlp.item
 
-type chain_blueprint = {
-  parent_hash : Ethereum_types.block_hash;
-  delayed_transactions : Ethereum_types.hash list;
-  transactions : string list;
-}
-
-val empty_chain_blueprint : Ethereum_types.block_hash -> chain_blueprint
-
-val empty_blueprint : Ethereum_types.block_hash list -> chain_blueprint list
-
 (** [prepare ~secret_key ~timestamp ~number ~parent_hash ~delayed_transactions
     ~transactions] creates a sequencer blueprint at [timestamp] with a given
     [number] containing [transactions], signed with [secret_key]. Returns the
     list of prepared chunks.
 *)
 val prepare :
+  l2_chain_id:L2_chain_id.t ->
+  l2_chains:L2_chain_id.t list ->
   cctxt:#Client_context.wallet ->
   sequencer_key:Client_keys.sk_uri ->
   timestamp:Time.Protocol.t ->
   number:Ethereum_types.quantity ->
-  chain_blueprints:chain_blueprint list ->
+  parent_hash:Ethereum_types.block_hash ->
+  delayed_transactions:Ethereum_types.hash list ->
+  transactions:string list ->
   t list tzresult Lwt.t
 
 (** [create_inbox_payload ~smart_rollup_address ~chunks] encodes the chunks into
@@ -55,7 +49,9 @@ val maximum_usable_space_in_blueprint : int -> int
 val maximum_chunks_per_l1_level : int
 
 type kernel_blueprint = {
-  chain_blueprints : chain_blueprint list;
+  parent_hash : Ethereum_types.block_hash;
+  delayed_transactions : Ethereum_types.hash list;
+  transactions : string list;
   timestamp : Time.Protocol.t;
 }
 
@@ -63,7 +59,7 @@ type kernel_blueprint = {
     partially decodes fields of a {!kernel_blueprint} and return the
     {!kernel_blueprint.parent_hash}. Verify the signature of each
     chunk against public key [sequencer]. *)
-val kernel_blueprint_parent_hashes_of_payload :
+val kernel_blueprint_parent_hash_of_payload :
   Signature.public_key ->
   Blueprint_types.payload ->
-  Ethereum_types.block_hash list option
+  Ethereum_types.block_hash option

@@ -8,6 +8,7 @@
 (** [main ~data_dir ~smart_rollup_address config level]
     replays the [level]th blueprint on top of the expected context. *)
 val main :
+  l2_chain_id:L2_chain_id.t ->
   ?profile:bool ->
   ?kernel_path:string ->
   ?kernel_verbosity:Events.kernel_log_level ->

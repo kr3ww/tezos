@@ -51,7 +51,7 @@ val ro_backend :
   (module Services_backend_sig.S)
 
 val replay :
-  l2_chains:L2_chain_id.t list ->
+  l2_chain_id:L2_chain_id.t ->
   t ->
   ?log_file:string ->
   ?profile:bool ->
@@ -61,7 +61,7 @@ val replay :
   (Evm_state.apply_result, tztrace) result Lwt.t
 
 val evm_services_methods :
-  l2_chains:L2_chain_id.t list ->
+  l2_chain_id:L2_chain_id.t ->
   t ->
   Configuration.time_between_blocks ->
   Rpc_server.evm_services_methods

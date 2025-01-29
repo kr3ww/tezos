@@ -802,14 +802,7 @@ let dispatch_request (rpc : Configuration.rpc) (config : Configuration.t)
         | Trace_transaction.Method ->
             let f ((hash, tracer_config) : Tracer_types.input) =
               let*! trace =
-                Backend_rpc.trace_transaction
-                  ~l2_chain_id
-                  ~l2_chains:
-                    (config.l2_chains
-                    |> List.map (fun chain_config ->
-                           chain_config.Configuration.id))
-                  hash
-                  tracer_config
+                Backend_rpc.trace_transaction ~l2_chain_id hash tracer_config
               in
               process_trace_result trace
             in
@@ -848,10 +841,6 @@ let dispatch_request (rpc : Configuration.rpc) (config : Configuration.t)
             in
             build_with_input ~f module_ parameters
         | Trace_block.Method ->
-            let l2_chains =
-              config.l2_chains
-              |> List.map (fun chain_config -> chain_config.Configuration.id)
-            in
             let f ((block_param, config) : Tracer_types.block_input) =
               let* (Ethereum_types.Qty block_number) =
                 Backend_rpc.block_param_to_block_number
@@ -859,11 +848,7 @@ let dispatch_request (rpc : Configuration.rpc) (config : Configuration.t)
                   (Block_parameter block_param)
               in
               let*! traces =
-                Backend_rpc.trace_block
-                  ~l2_chain_id
-                  ~l2_chains
-                  (Qty block_number)
-                  config
+                Backend_rpc.trace_block ~l2_chain_id (Qty block_number) config
               in
               process_trace_result traces
             in
@@ -875,7 +860,7 @@ let dispatch_request (rpc : Configuration.rpc) (config : Configuration.t)
   Lwt.return JSONRPC.{value; id}
 
 let dispatch_private_request (rpc : Configuration.rpc)
-    (config : Configuration.t) (l2_chain_config : Configuration.l2_chain)
+    (_config : Configuration.t) (l2_chain_config : Configuration.l2_chain)
     ((module Backend_rpc : Services_backend_sig.S), _) ~block_production
     ({method_; parameters; id} : JSONRPC.request) : JSONRPC.response Lwt.t =
   let open Lwt_syntax in
@@ -967,11 +952,7 @@ let dispatch_private_request (rpc : Configuration.rpc)
               block_number
           in
           let* () =
-            Backend_rpc.replay
-              ~l2_chains:
-                (config.l2_chains
-                |> List.map (fun l2_chain -> l2_chain.Configuration.id))
-              block_number
+            Backend_rpc.replay ~l2_chain_id:l2_chain_config.id block_number
           in
           rpc_ok ()
         in
