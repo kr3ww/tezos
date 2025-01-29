@@ -5,6 +5,19 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+let make_l2_instr ?(path_prefix = []) ?(convert = Fun.id) ~l2_chain_id arg_opt =
+  let prefix =
+    let prefix = Format.sprintf "/evm/world_state/%s/" l2_chain_id in
+    List.fold_left
+      (fun acc path -> Format.sprintf "%s%s/" acc path)
+      prefix
+      path_prefix
+  in
+  arg_opt
+  |> Option.map (fun (key, value) ->
+         Installer_config.make ~key:(prefix ^ key) ~value:(convert value))
+  |> Option.to_list
+
 let make_instr ?(path_prefix = "/evm/") ?(convert = Fun.id) arg_opt =
   arg_opt
   |> Option.map (fun (key, value) ->
@@ -39,12 +52,10 @@ let make_l2 ~mainnet_compat ~boostrap_balance ?bootstrap_accounts ?ticketer
         let balance = padded_32_le_int_bytes boostrap_balance in
         List.map
           (fun address ->
-            make_instr
-              ~path_prefix:
-                (Format.asprintf
-                   "/evm/world_state/%s/eth_accounts/"
-                   l2_chain_id)
-              (Some (address ^ "/balance", balance)))
+            make_l2_instr
+              ~path_prefix:["eth_accounts"; address]
+              ~l2_chain_id
+              (Some ("balance", balance)))
           bootstrap_accounts
         |> List.flatten
   in
@@ -54,13 +65,11 @@ let make_l2 ~mainnet_compat ~boostrap_balance ?bootstrap_accounts ?ticketer
     | Some set_account_codes ->
         List.map
           (fun (address, code) ->
-            make_instr
+            make_l2_instr
               ~convert:encode_hexa
-              ~path_prefix:
-                (Format.asprintf
-                   "/evm/world_state/%s/eth_accounts/"
-                   l2_chain_id)
-              (Some (address ^ "/code", code)))
+              ~path_prefix:["eth_accounts"; address]
+              ~l2_chain_id
+              (Some ("code", code)))
           set_account_codes
         |> List.flatten
   in
@@ -68,29 +77,38 @@ let make_l2 ~mainnet_compat ~boostrap_balance ?bootstrap_accounts ?ticketer
     (if mainnet_compat then make_instr ~path_prefix:"/evm/" ticketer
      else
        (* For compatibility reason for Mainnet and Ghostnet *)
-       make_instr
-         ~path_prefix:(Format.asprintf "/evm/world_state/%s/" l2_chain_id)
-         ticketer)
+       make_l2_instr ~l2_chain_id ticketer)
+    (* TODO: chain_id is the only parameter that I can't make L2 without the integration test crashing *)
     @ make_instr
         ~convert:parse_z_to_padded_32_le_int_bytes
         (Some ("chain_id", l2_chain_id))
-    @ make_instr
+    @ make_l2_instr
+        ~l2_chain_id
         ~convert:parse_z_to_padded_32_le_int_bytes
         minimum_base_fee_per_gas
-    @ make_instr
-        ~path_prefix:(Format.asprintf "/evm/world_state/%s/fees/" l2_chain_id)
+    @ make_l2_instr
+        ~l2_chain_id
+        ~path_prefix:["fees"]
         ~convert:parse_z_to_padded_32_le_int_bytes
         da_fee_per_byte
-    @ make_instr ~convert:le_int64_bytes delayed_inbox_timeout
-    @ make_instr ~convert:le_int64_bytes delayed_inbox_min_levels
-    @ make_instr
+    @ make_l2_instr ~l2_chain_id ~convert:le_int64_bytes delayed_inbox_timeout
+    @ make_l2_instr
+        ~l2_chain_id
+        ~convert:le_int64_bytes
+        delayed_inbox_min_levels
+    @ make_l2_instr
+        ~l2_chain_id
         ~convert:(fun addr ->
           let addr = Misc.normalize_addr addr in
           Hex.to_bytes_exn (`Hex addr) |> String.of_bytes)
         sequencer_pool_address
-    @ make_instr ~convert:le_int64_bytes maximum_gas_per_transaction
+    @ make_l2_instr
+        ~l2_chain_id
+        ~convert:le_int64_bytes
+        maximum_gas_per_transaction
     @ bootstrap_accounts @ set_account_code
-    @ make_instr
+    @ make_l2_instr
+        ~l2_chain_id
         ~convert:(fun s -> Ethereum_types.u16_to_bytes (int_of_string s))
         max_delayed_inbox_blueprint_length
   in
