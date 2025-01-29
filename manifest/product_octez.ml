@@ -2335,7 +2335,7 @@ let _octez_workers_tests =
         alcotezt;
       ]
 
-let octez_parallel_workers =
+let octez_bees =
   let (PPX {preprocess; preprocessor_deps}) = ppx_profiler in
   (* Reusing the anonymous external libs here since we want
      our parallel workers to use them for the moment *)
@@ -2343,15 +2343,11 @@ let octez_parallel_workers =
   let eio_main = external_lib "eio_main" V.True in
   let lwt_eio = external_lib "lwt_eio" V.True in
   octez_lib
-    "tezos-parallel-workers"
-    ~path:"src/lib_parallel_workers"
-    ~synopsis:"Worker library"
+    "tezos-bees"
+    ~path:"src/lib_bees"
+    ~synopsis:"Parallel worker library"
     ~documentation:
-      Dune.
-        [
-          [S "package"; S "octez-libs"];
-          [S "mld_files"; S "tezos_parallel_workers"];
-        ]
+      Dune.[[S "package"; S "octez-libs"]; [S "mld_files"; S "octez_bees"]]
     ~preprocess
     ~preprocessor_deps
     ~deps:
@@ -2364,10 +2360,10 @@ let octez_parallel_workers =
         octez_profiler_backend;
       ]
 
-let _octez_parallel_workers_tests =
+let _octez_bees_tests =
   tezt
     ["mocked_worker"; "test_parallel_workers_unit"]
-    ~path:"src/lib_parallel_workers/test"
+    ~path:"src/lib_bees/test"
     ~opam:"octez-libs"
     ~deps:
       [
@@ -2375,7 +2371,7 @@ let _octez_parallel_workers_tests =
         octez_stdlib_unix |> open_;
         octez_base |> open_ |> open_ ~m:"TzPervasives"
         |> open_ ~m:"Worker_types";
-        octez_parallel_workers |> open_;
+        octez_bees |> open_;
         octez_test_helpers |> open_;
         octez_base_test_helpers |> open_;
         alcotezt;
@@ -3912,7 +3908,7 @@ let octez_shell =
         octez_protocol_compiler_alternative_hashes;
         octez_protocol_updater |> open_;
         octez_requester |> open_;
-        octez_parallel_workers;
+        octez_bees;
         octez_workers |> open_;
         octez_validation |> open_;
         octez_version |> open_;
@@ -8022,7 +8018,7 @@ let _octez_node =
          octez_store_unix_reconstruction |> open_;
          octez_store_unix_snapshots |> open_;
          octez_validation |> open_;
-         octez_parallel_workers;
+         octez_bees;
          octez_workers |> open_;
          octez_protocol_updater |> open_;
          cmdliner;

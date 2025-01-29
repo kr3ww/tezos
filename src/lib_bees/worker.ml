@@ -1,9 +1,11 @@
 (*****************************************************************************)
 (*                                                                           *)
 (* SPDX-License-Identifier: MIT                                              *)
-(* SPDX-FileCopyrightText: 2024 Nomadic Labs <contact@nomadic-labs.com>      *)
+(* SPDX-FileCopyrightText: 2018 Dynamic Ledger Solutions <contact@tezos.com> *)
+(* SPDX-FileCopyrightText: 2018-2025 Nomadic Labs <contact@nomadic-labs.com> *)
 (*                                                                           *)
 (*****************************************************************************)
+
 module Eio = struct
   include Eio
 
@@ -537,7 +539,7 @@ struct
               let treated = Time.System.now () in
               Option.iter
                 (fun x -> resolve_error resolver (Any x))
-                (Farm.get_error (Format.asprintf "%a" Name.pp worker.name)) ;
+                (Hive.get_error (Format.asprintf "%a" Name.pp worker.name)) ;
 
               match Handlers.on_request worker request with
               | Ok v ->
@@ -633,7 +635,7 @@ struct
     | Ok state ->
         worker.state <- Some state ;
         worker.status <- Worker_types.Running (Time.System.now ()) ;
-        Farm.launch_worker
+        Hive.launch_worker
           worker
           (Format.asprintf "%a" Name.pp name)
           domains
@@ -680,7 +682,7 @@ struct
     | Ok state ->
         worker.state <- Some state ;
         worker.status <- Worker_types.Running (Time.System.now ()) ;
-        Farm.launch_worker
+        Hive.launch_worker
           worker
           (Format.asprintf "%a" Name.pp name)
           domains

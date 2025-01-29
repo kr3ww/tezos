@@ -1,20 +1,20 @@
 (*****************************************************************************)
 (*                                                                           *)
 (* SPDX-License-Identifier: MIT                                              *)
-(* SPDX-FileCopyrightText: 2024 Nomadic Labs <contact@nomadic-labs.com>      *)
+(* SPDX-FileCopyrightText: 2025 Nomadic Labs <contact@nomadic-labs.com> *)
 (*                                                                           *)
 (*****************************************************************************)
 
 module Events = struct
   include Internal_event.Simple
 
-  let section = ["worker"; "farm"]
+  let section = ["hive"]
 
   let init =
     declare_0
       ~section
       ~name:"init"
-      ~msg:"initializing worker farm"
+      ~msg:"initializing bee hive"
       ~level:Notice
       ()
 
@@ -22,7 +22,7 @@ module Events = struct
     declare_0
       ~section
       ~name:"already_initialized"
-      ~msg:"worker farm already initialized"
+      ~msg:"bee hive already initialized"
       ~level:Warning
       ()
 
@@ -30,7 +30,7 @@ module Events = struct
     declare_0
       ~section
       ~name:"not_initialized"
-      ~msg:"worker farm not initialized"
+      ~msg:"bee hive not initialized"
       ~level:Error
       ()
 end
@@ -50,35 +50,34 @@ type t = {
   workers : worker String.Hashtbl.t;
 }
 
-let farm_singleton = ref None
+let hive_singleton = ref None
 
-let create_farm ~env ~sw () =
+let create_hive ~env ~sw () =
   (Lwt_eio.run_lwt_in_main @@ Events.(emit init)) ;
-  match !farm_singleton with
+  match !hive_singleton with
   | None ->
-      let farm = {workers = String.Hashtbl.create 64; env; main_switch = sw} in
-      farm_singleton := Some farm ;
-      farm
-  | Some farm ->
+      let hive = {workers = String.Hashtbl.create 64; env; main_switch = sw} in
+      hive_singleton := Some hive ;
+      hive
+  | Some hive ->
       (Lwt_eio.run_lwt_in_main @@ fun () -> Events.(emit already_initialized) ()) ;
-      farm
+      hive
 
 let main_run_eio promise =
   Eio_main.run @@ fun env ->
   Eio.Switch.run @@ fun switch ->
-  let _farm = create_farm ~env ~sw:switch () in
+  let _hive = create_hive ~env ~sw:switch () in
   Eio.Promise.await promise
 
 let main_run promise =
   Eio_main.run @@ fun env ->
   Lwt_eio.with_event_loop ~clock:env#clock @@ fun () ->
   Eio.Switch.run @@ fun switch ->
-  let _farm = create_farm ~env ~sw:switch () in
+  let _hive = create_hive ~env ~sw:switch () in
   Lwt_eio.Promise.await_lwt promise
 
-let launch_worker (type worker) (worker : worker) worker_name domains
-    worker_loop =
-  match !farm_singleton with
+let launch_worker (type worker) (worker : worker) bee_name domains worker_loop =
+  match !hive_singleton with
   | None ->
       (Lwt_eio.run_lwt_in_main @@ fun () -> Events.(emit not_initialized) ()) ;
       exit 1
@@ -90,7 +89,7 @@ let launch_worker (type worker) (worker : worker) worker_name domains
       done ;
       String.Hashtbl.add
         t.workers
-        worker_name
+        bee_name
         (Worker
            {
              worker;
@@ -99,12 +98,12 @@ let launch_worker (type worker) (worker : worker) worker_name domains
              switch = t.main_switch;
            })
 
-let get_error worker_name =
-  match !farm_singleton with
+let get_error bee_name =
+  match !hive_singleton with
   | None ->
       (Lwt_eio.run_lwt_in_main @@ fun () -> Events.(emit not_initialized) ()) ;
       exit 1
   | Some t -> (
-      match String.Hashtbl.find_opt t.workers worker_name with
+      match String.Hashtbl.find_opt t.workers bee_name with
       | None -> assert false
       | Some (Worker {switch; _}) -> Eio.Switch.get_error switch)
