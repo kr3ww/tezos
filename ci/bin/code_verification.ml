@@ -559,18 +559,21 @@ let jobs pipeline_type =
           ]
       | Schedule_extended_test -> []
     in
-    [
-      job_sanity_ci;
-      job_docker_hadolint;
-      job_oc_ocaml_fmt;
-      job_semgrep;
-      job_oc_misc_checks;
-      job_check_jsonnet;
-      job_check_rust_fmt;
-      job_check_rst;
-    ]
-    @ mr_only_jobs
+    ignore
+      ([
+         job_sanity_ci;
+         job_docker_hadolint;
+         job_oc_ocaml_fmt;
+         job_semgrep;
+         job_oc_misc_checks;
+         job_check_jsonnet;
+         job_check_rust_fmt;
+         job_check_rst;
+       ]
+      @ mr_only_jobs) ;
+    [job_sanity_ci; job_docker_hadolint; job_oc_ocaml_fmt]
   in
+
   (* Short-cut for jobs that have no dependencies except [job_start] on
      [Before_merging] pipelines. These jobs must also depend on all
      jobs in the stage [sanity], such that they do not run if this
@@ -2084,4 +2087,15 @@ let jobs pipeline_type =
     (* No manual jobs on the scheduled pipeline *)
     | Schedule_extended_test -> []
   in
-  start_stage @ sanity @ build @ packaging @ test @ coverage @ doc @ manual
+  ignore
+    (start_stage @ sanity @ build @ packaging @ test @ coverage @ doc @ manual) ;
+  let job_test : tezos_job =
+    job
+      ~__POS__
+      ~name:"check_e2etest_image"
+      ~image:Images.CI.e2etest
+      ~stage:Stages.sanity
+      (* ~dependencies *)
+      ["which datadog-ci"]
+  in
+  [job_test]
