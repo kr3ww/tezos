@@ -2,8 +2,8 @@
 ; Edit file manifest/main.ml instead.
 
 (library
- (name tezos_parallel_workers)
- (public_name octez-libs.tezos-parallel-workers)
+ (name tezos_bees)
+ (public_name octez-libs.tezos-bees)
  (instrumentation (backend bisect_ppx))
  (libraries
   eio
@@ -20,4 +20,4 @@
   -open Tezos_base
   -open Tezos_stdlib_unix))
 
-(documentation (package octez-libs) (mld_files tezos_parallel_workers))
+(documentation (package octez-libs) (mld_files octez_bees))

@@ -25,6 +25,7 @@ It contains the following libraries:
 - {{!module-Qcheck_tezt}Qcheck_tezt}: Wrapper to register QCheck tests as Tezt tests
 - {{!module-Tezos_base}Tezos_base}: Meta-package and pervasive type definitions for Tezos
 - {{!module-Tezos_base_test_helpers}Tezos_base_test_helpers}: Octez base test helpers
+- {{!page-tezos_bees}Tezos_bees}: Parallel worker library
 - {{!module-Tezos_clic}Tezos_clic}
 - {{!module-Tezos_context}Tezos_context}: On-disk context abstraction for [octez-node]
 - {{!module-Tezos_context_brassaia}Tezos_context_brassaia}: On-disk context abstraction for [octez-node] (brassaia)
@@ -41,7 +42,6 @@ It contains the following libraries:
 - {{!page-tezos_lwt_result_stdlib}Tezos_lwt_result_stdlib}: error-aware stdlib replacement
 - {{!module-Tezos_micheline}Tezos_micheline}: Internal AST and parser for the Michelson language
 - {{!module-Tezos_p2p_services}Tezos_p2p_services}: Descriptions of RPCs exported by [tezos-p2p]
-- {{!page-tezos_parallel_workers}Tezos_parallel_workers}: Worker library
 - {{!module-Tezos_profiler_backend}Tezos_profiler_backend}: Backends for the Octez Profiler
 - {{!module-Tezos_rpc}Tezos_rpc}: Library of auto-documented RPCs (service and hierarchy descriptions)
 - {{!module-Tezos_rpc_http}Tezos_rpc_http}: Library of auto-documented RPCs (http server and client)
