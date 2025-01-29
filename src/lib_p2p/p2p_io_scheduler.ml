@@ -429,25 +429,20 @@ module ReadIO = struct
     let open Lwt_result_syntax in
     Lwt.catch
       (fun () ->
+        (* One can reasonably assume that maxlen is not 0. *)
         let*! data_result =
           Circular_buffer.write ~maxlen ~fill_using:(P2p_fd.read fd) read_buffer
         in
         match data_result with
         | Ok data ->
-            if Circular_buffer.length data = 0 then fail `Connection_closed
+            (* If [P2p_fd.read] returned 0, it means there is nothing
+               left to read on the socket. This can happen only if the
+               remote peer closed the connection. Otherwise, we would
+               get an error. *)
+            if Circular_buffer.length data = 0 then
+              fail `Connection_closed_by_peer
             else return data
-        | Error
-            ( `Connection_lost _ | `Connection_closed_by_peer
-            | `Connection_locally_closed ) ->
-            (* TODO: https://gitlab.com/tezos/tezos/-/issues/5632
-               Losing some information here... *)
-            (* Reworked in the next commit. *)
-            fail `Connection_closed
-        | Error (`Unexpected_error _) ->
-            (* TODO: https://gitlab.com/tezos/tezos/-/issues/5632
-               Losing some information here... *)
-            (* Reworked in the next commit. *)
-            fail `Connection_error)
+        | Error (#P2p_fd.read_write_error as error) -> fail error)
       (fun exn -> fail (`Unexpected_error exn))
 
   type out_param = Circular_buffer.data tzresult Lwt_pipe.Maybe_bounded.t
