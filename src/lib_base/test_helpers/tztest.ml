@@ -66,7 +66,7 @@ let tztest_qcheck2 ?print ?count ~name generator f =
   Alcotest_lwt.test_case name speed (fun _sw () -> Lwt.return @@ run ())
 
 let mock_sink : Mock_sink.t Internal_event.sink_definition =
-  (module Mock_sink : Internal_event.SINK with type t = Mock_sink.t)
+  (module Mock_sink : Internal_event.SINK_EIO with type t = Mock_sink.t)
 
 (** [with_empty_mock_sink f] executes f after activating or clearing a Mock_sink
     sink.
@@ -77,7 +77,10 @@ let with_empty_mock_sink (f : unit -> unit Lwt.t) : unit Lwt.t =
   let open Lwt_syntax in
   if not (Mock_sink.is_activated ()) then (
     Internal_event.All_sinks.register mock_sink ;
-    let* r = Internal_event.All_sinks.activate (Uri.of_string "mock-log://") in
+    let* r =
+      Lwt_eio.run_eio @@ fun () ->
+      Internal_event.All_sinks.activate (Uri.of_string "mock-log://")
+    in
     match r with
     | Ok _ -> f ()
     | Error errors ->
