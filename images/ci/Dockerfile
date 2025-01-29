@@ -307,7 +307,7 @@ ARG OCAML_IMAGE
 ARG BUILD_IMAGE
 
 # hadolint ignore=DL3006
-FROM runtime as e2etest
+FROM alpine:3.20 as e2etest
 
 LABEL org.opencontainers.image.title="e2etest"
 
@@ -322,10 +322,10 @@ ARG TARGETARCH
 
 # Retrieve ocamlformat, used in the snoop tests.
 ARG OCAML_VERSION
-COPY --from=build \
-    /home/tezos/.opam/ocaml-base-compiler.${OCAML_VERSION}/bin/ocamlformat \
-    /home/tezos/.opam/ocaml-base-compiler.${OCAML_VERSION}/bin/bisect-ppx-report \
-    /bin/
+# COPY --from=build \
+#     /home/tezos/.opam/ocaml-base-compiler.${OCAML_VERSION}/bin/ocamlformat \
+#     /home/tezos/.opam/ocaml-base-compiler.${OCAML_VERSION}/bin/bisect-ppx-report \
+#     /bin/
 
 # TODO: https://gitlab.com/tezos/tezos/-/issues/5026
 # We could install npm via nvm if we tackle this issue.
@@ -343,8 +343,8 @@ ENV NODE_OPTIONS="--dns-result-order=ipv4first"
 SHELL ["/bin/ash", "-euo", "pipefail", "-c"]
 
 # hadolint ignore=DL3018,DL3019
-RUN apk update \
- && apk add --no-cache curl npm git file make jq websocat \
+RUN apk -v update \
+ && apk -v add --no-cache curl npm git file make jq websocat \
  gcc clang lld ca-certificates build-base musl-dev libusb-dev linux-headers \
  procps-ng \
  # We need datadog-ci to send JUnit files to Datadog in tezt
@@ -352,21 +352,21 @@ RUN apk update \
  # Version number should be kept in sync with the one of the
  # datadog/ci image used for the [datadog_ci] image
  # (cf. ci/bin/common.ml)
- && npm install -g "@datadog/datadog-ci@2.44.0" \
+ && npm --ddd install -g "@datadog/datadog-ci@2.44.0" \
  # We need eth since e2e tests. This requires git as well.
- && npm install -g eth-cli@2.0.2 \
+ && npm --ddd install -g eth-cli@2.0.2 \
  # We need solc to compile solidity smart-contracts
- && npm install -g solc@0.8.26 \
- && PATH="/root/.cargo/bin:${PATH}" \
- && curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | ash -s -- -y \
- && RUSTFLAGS="-C linker=clang -C link-arg=-fuse-ld=lld" cargo install \
- --git https://github.com/foundry-rs/foundry/ foundry-cast --profile release --force --locked \
- --tag nightly-07a1f67114565968b188d1abf42fe2c5c57bfca5 \
- # Foundry releases nightly build. We pick the commit of the day (at the time
- # of proposing the change)
- && cp /root/.cargo/bin/cast /bin \
- # Clean up
- && rm -rf /tmp/* && rm -rf /root/.cargo
+ && npm --ddd install -g solc@0.8.26
+ # && PATH="/root/.cargo/bin:${PATH}" \
+ # && curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | ash -s -- -y \
+ # && RUSTFLAGS="-C linker=clang -C link-arg=-fuse-ld=lld" cargo install \
+ # --git https://github.com/foundry-rs/foundry/ foundry-cast --profile release --force --locked \
+ # --tag nightly-07a1f67114565968b188d1abf42fe2c5c57bfca5 \
+ # # Foundry releases nightly build. We pick the commit of the day (at the time
+ # # of proposing the change)
+ # && cp /root/.cargo/bin/cast /bin \
+ # # Clean up
+ # && rm -rf /tmp/* && rm -rf /root/.cargo
 
 USER tezos
 WORKDIR /home/tezos
