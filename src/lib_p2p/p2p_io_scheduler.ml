@@ -28,6 +28,35 @@ module Events = P2p_events.P2p_io_scheduler
 
 let alpha = 0.2
 
+(* Those errors can be raised while reading or writing on a socket or
+   while pushing or poping from a queue of messages (from the
+   application) *)
+type io_error =
+  [ `Pipe_closed
+  | `Connection_lost of exn
+  | `Connection_closed
+  | `Connection_closed_by_peer
+  | `Connection_locally_closed
+  | `Connection_error
+  | `Unexpected_error of exn ]
+
+(* This function aims to be temporary. Instead of return a tzresult,
+   we would like to push to the application the error:
+
+   1. The application pattern matches on tztraces which is a bit fragile
+
+   2. Using polymorphic variant makes the code more extensible and
+   ensure all error cases can be pattern matched by the
+   application. *)
+let tztrace_of_io_error = function
+  | `Pipe_closed -> [Error_monad.error_of_exn Lwt_pipe.Closed]
+  | `Unexpected_error exn -> [Error_monad.error_of_exn exn]
+  | `Connection_lost _ -> [P2p_errors.Connection_closed]
+  | `Connection_locally_closed -> [P2p_errors.Connection_closed]
+  | `Connection_closed -> [P2p_errors.Connection_closed]
+  | `Connection_closed_by_peer -> [P2p_errors.Connection_closed]
+  | `Connection_error -> [P2p_errors.Connection_error]
+
 module type IO = sig
   val name : string
 
@@ -37,13 +66,13 @@ module type IO = sig
 
   val length : data -> int
 
-  val pop : in_param -> data tzresult Lwt.t
+  val pop : in_param -> (data, io_error) result Lwt.t
 
   type out_param
 
-  val push : out_param -> data -> unit tzresult Lwt.t
+  val push : out_param -> data -> (unit, io_error) result Lwt.t
 
-  val close : out_param -> error list -> unit Lwt.t
+  val close : out_param -> io_error -> unit Lwt.t
 end
 
 module Scheduler (IO : IO) = struct
@@ -81,8 +110,8 @@ module Scheduler (IO : IO) = struct
     mutable quota : int;
     quota_updated : unit Lwt_condition.t;
     readys : unit Lwt_condition.t;
-    readys_high : (connection * IO.data tzresult) Queue.t;
-    readys_low : (connection * IO.data tzresult) Queue.t;
+    readys_high : (connection * (IO.data, io_error) result) Queue.t;
+    readys_low : (connection * (IO.data, io_error) result) Queue.t;
   }
 
   and connection = {
@@ -91,8 +120,8 @@ module Scheduler (IO : IO) = struct
     canceler : Lwt_canceler.t;
     in_param : IO.in_param;
     out_param : IO.out_param;
-    mutable current_pop : IO.data tzresult Lwt.t;
-    mutable current_push : unit tzresult Lwt.t;
+    mutable current_pop : (IO.data, io_error) result Lwt.t;
+    mutable current_push : (unit, io_error) result Lwt.t;
     counter : Moving_average.t;
     mutable quota : int;
     add_closing_reason : P2p_disconnection_reason.t -> unit;
@@ -211,38 +240,73 @@ module Scheduler (IO : IO) = struct
         else (false, Queue.pop st.readys_low)
       in
       match msg with
-      | Error (Canceled :: _) -> worker_loop st
-      | Error (P2p_errors.Connection_closed :: _ as err)
-      | Error (Exn Lwt_pipe.Closed :: _ as err) ->
+      | Error (`Unexpected_error Lwt.Canceled) -> worker_loop st
+      | Error
+          (( `Connection_closed_by_peer | `Connection_locally_closed
+           | `Connection_closed | `Connection_lost _ ) as err) ->
           let* () = Events.(emit connection_closed) ("pop", conn.id, IO.name) in
           let* () = cancel conn err in
           worker_loop st
-      | Error err ->
+      | Error `Pipe_closed ->
+          (* It is not clear whether this case is different from the
+             one above but it could be helpeful in the future.
+
+             In one case, the connection is detected as closed. This can
+             happen locally or remotely. While when the queue is Closed,
+             it may seem it is only local. However, this queue can be
+             closed because of something that happened on the network on
+             the other pipe (for example a read failed, so it closed the
+             pipe for writes or vice-versa).
+          *)
+          let* () = Events.(emit connection_closed) ("pop", conn.id, IO.name) in
+          let* () = cancel conn `Pipe_closed in
+          worker_loop st
+      | Error `Connection_error ->
+          let err = [P2p_errors.Connection_error] in
           let* () =
             Events.(emit unexpected_error) ("pop", conn.id, IO.name, err)
           in
           conn.add_closing_reason (Scheduled_pop_unexpected_error err) ;
-          let* () = cancel conn err in
+          let* () = cancel conn `Connection_error in
+          worker_loop st
+      | Error (`Unexpected_error exn) ->
+          let err = [Error_monad.error_of_exn exn] in
+          let* () =
+            Events.(emit unexpected_error) ("pop", conn.id, IO.name, err)
+          in
+          conn.add_closing_reason (Scheduled_pop_unexpected_error err) ;
+          let* () = cancel conn (`Unexpected_error exn) in
           worker_loop st
       | Ok msg ->
           conn.current_push <-
             (let* r = IO.push conn.out_param msg in
              match r with
-             | Ok () | Error (Canceled :: _) -> return_ok_unit
-             | Error (P2p_errors.Connection_closed :: _ as err)
-             | Error (Exn Lwt_pipe.Closed :: _ as err) ->
+             | Ok () -> return_ok_unit
+             | Error
+                 (( `Connection_closed | `Connection_locally_closed
+                  | `Connection_closed_by_peer | `Connection_lost _
+                  | `Pipe_closed ) as err) ->
                  let* () =
                    Events.(emit connection_closed) ("push", conn.id, IO.name)
                  in
                  let* () = cancel conn err in
                  return_ok_unit
-             | Error err ->
+             | Error `Connection_error ->
+                 let err = [P2p_errors.Connection_error] in
                  let* () =
                    Events.(emit unexpected_error) ("push", conn.id, IO.name, err)
                  in
                  conn.add_closing_reason (Scheduled_push_unexpected_error err) ;
-                 let* () = cancel conn err in
-                 return_error err) ;
+                 let* () = cancel conn `Connection_error in
+                 return_error `Connection_error
+             | Error (`Unexpected_error exn) ->
+                 let err = [Error_monad.error_of_exn exn] in
+                 let* () =
+                   Events.(emit unexpected_error) ("push", conn.id, IO.name, err)
+                 in
+                 conn.add_closing_reason (Scheduled_push_unexpected_error err) ;
+                 let* () = cancel conn (`Unexpected_error exn) in
+                 return_error (`Unexpected_error exn)) ;
           let len = IO.length msg in
           let* () = Events.(emit handle_connection) (len, conn.id, IO.name) in
           Moving_average.add st.counter len ;
@@ -362,36 +426,50 @@ module ReadIO = struct
      Invariant: Given a connection, there is not concurrent call to
      pop. *)
   let pop {fd; maxlen; read_buffer} =
-    Error_monad.catch_es (fun () ->
-        let open Lwt_result_syntax in
+    let open Lwt_result_syntax in
+    Lwt.catch
+      (fun () ->
         let*! data_result =
           Circular_buffer.write ~maxlen ~fill_using:(P2p_fd.read fd) read_buffer
         in
         match data_result with
         | Ok data ->
-            if Circular_buffer.length data = 0 then
-              tzfail P2p_errors.Connection_closed
+            if Circular_buffer.length data = 0 then fail `Connection_closed
             else return data
         | Error
             ( `Connection_lost _ | `Connection_closed_by_peer
             | `Connection_locally_closed ) ->
             (* TODO: https://gitlab.com/tezos/tezos/-/issues/5632
                Losing some information here... *)
-            tzfail P2p_errors.Connection_closed
+            (* Reworked in the next commit. *)
+            fail `Connection_closed
         | Error (`Unexpected_error _) ->
             (* TODO: https://gitlab.com/tezos/tezos/-/issues/5632
                Losing some information here... *)
-            tzfail P2p_errors.Connection_error)
+            (* Reworked in the next commit. *)
+            fail `Connection_error)
+      (fun exn -> fail (`Unexpected_error exn))
 
   type out_param = Circular_buffer.data tzresult Lwt_pipe.Maybe_bounded.t
 
   (* [push] data to the pipe, feeding the application's data consumer. *)
   let push p msg =
-    Error_monad.catch_s (fun () -> Lwt_pipe.Maybe_bounded.push p (Ok msg))
+    let open Lwt_syntax in
+    Lwt.catch
+      (fun () ->
+        let* () = Lwt_pipe.Maybe_bounded.push p (Ok msg) in
+        return_ok ())
+      (fun exn ->
+        match exn with
+        | Lwt_pipe.Closed -> return_error `Pipe_closed
+        | _ -> return_error (`Unexpected_error exn))
 
   (* on [close] we push the given [err] toward the data consumer. *)
-  let close p err =
-    Unit.catch_s (fun () -> Lwt_pipe.Maybe_bounded.push p (Error err))
+  let close p io_error =
+    (* The mix between polymorphic variants/error is an intermediate
+       state to be fixed in the future. *)
+    let tztrace = tztrace_of_io_error io_error in
+    Unit.catch_s (fun () -> Lwt_pipe.Maybe_bounded.push p (Error tztrace))
 end
 
 module ReadScheduler = Scheduler (ReadIO)
@@ -419,7 +497,7 @@ module WriteIO = struct
     Lwt.catch
       (fun () -> Lwt_result.ok @@ Lwt_pipe.Maybe_bounded.pop p)
       (function
-        | Lwt_pipe.Closed -> fail_with_exn Lwt_pipe.Closed | _ -> assert false)
+        | Lwt_pipe.Closed -> Lwt.return_error `Pipe_closed | _ -> assert false)
 
   type out_param = P2p_fd.t
 
@@ -429,17 +507,7 @@ module WriteIO = struct
     let*! r = P2p_fd.write fd buf in
     match r with
     | Ok () -> return_unit
-    | Error
-        ( `Connection_closed_by_peer | `Connection_lost _
-        | `Connection_locally_closed
-        | `Unexpected_error Lwt.Canceled ) ->
-        (* TODO: https://gitlab.com/tezos/tezos/-/issues/5632
-           Losing some information here... *)
-        tzfail P2p_errors.Connection_closed
-    | Error (`Unexpected_error ex) ->
-        (* TODO: https://gitlab.com/tezos/tezos/-/issues/5632
-           Losing some information here... *)
-        fail_with_exn ex
+    | Error (#P2p_fd.read_write_error as error) -> fail error
 
   (* [close] does nothing, it will still be possible to push values to
      the network. *)
@@ -700,7 +768,9 @@ let close ?timeout ?reason conn =
   in
   (* and here we wait for one push in the socket, not for all the
      values in the pipe to be pushed. *)
-  let*! res = conn.write_conn.current_push in
+  let*! res =
+    Lwt_result.map_error tztrace_of_io_error conn.write_conn.current_push
+  in
   let*! () = Events.(emit close) id in
   Lwt.return res
 
