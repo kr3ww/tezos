@@ -14,7 +14,8 @@
   octez-libs.rpc-http-server
   octez-shell-libs.context-ops
   octez-shell-libs.store
-  octez-shell-libs.validation)
+  octez-shell-libs.validation
+  octez-libs.tezos-bees)
  (flags
   (:standard)
   -open Tezos_base.TzPervasives

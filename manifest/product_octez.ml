@@ -4851,6 +4851,7 @@ let octez_node_config =
         octez_context_ops |> open_;
         octez_store |> open_;
         octez_validation |> open_;
+        octez_bees;
       ]
 
 let octez_rpc_process =

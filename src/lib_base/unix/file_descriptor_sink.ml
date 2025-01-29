@@ -829,4 +829,4 @@ let () = Internal_event.All_sinks.register (module Sink_implementation_stdout)
 
 let () = Internal_event.All_sinks.register (module Sink_implementation_stderr)
 
-let () = Internal_event.All_sinks.register (module Sink_implementation_syslog)
+(* let () = Internal_event.All_sinks.register (module Sink_implementation_syslog) *)
