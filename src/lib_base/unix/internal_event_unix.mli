@@ -37,7 +37,7 @@ module Configuration : sig
   end
 
   (** Parse a json file at [path] into a configuration. *)
-  val of_file : string -> t tzresult Lwt.t
+  val of_file : string -> t tzresult
 end
 
 (** This is the environment variable name that contains the a list of

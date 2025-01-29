@@ -35,8 +35,6 @@ module Configuration = struct
     let* json = Eio_compat.Json.read_file path in
     Eio_compat.protect (fun () ->
         Ok (Data_encoding.Json.destruct encoding json))
-
-  let of_file_lwt path = Lwt_eio.run_eio @@ fun () -> of_file path
 end
 
 (* FIXME https://gitlab.com/tezos/tezos/-/issues/4837
@@ -92,7 +90,8 @@ let init_raw ~internal_events () =
                 | Some _ -> Internal_event.All_sinks.activate uri)
               uris
           in
-          Event.(emit_eio loaded_from_env (env_var_name, s))
+          Event.(emit_eio loaded_from_env (env_var_name, s)) ;
+          return_unit
     in
     Configuration.apply internal_events
   in
@@ -115,6 +114,8 @@ let close () =
         "ERROR@ closing Internal_event_unix:@ %a\n%!"
         Error_monad.pp_print_trace
         el
+
+let close () = Lwt_eio.run_eio @@ fun () -> close ()
 
 open Filename.Infix
 
@@ -205,3 +206,6 @@ let enable_default_daily_logs_at ~daily_logs_path =
       ~advertise_levels:false
   in
   Internal_event.All_sinks.activate uri
+
+let enable_default_daily_logs_at ~daily_logs_path =
+  Lwt_eio.run_eio @@ fun () -> enable_default_daily_logs_at ~daily_logs_path

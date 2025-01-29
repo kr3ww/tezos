@@ -77,7 +77,10 @@ let build_rpc_directory ~user_activated_upgrades
          return (history_mode, blocks_preservation_cycles))
   |> register Config_services.Logging.configure (fun () () configuration ->
          let open Lwt_result_syntax in
-         let* () = Internal_event_unix.Configuration.reapply configuration in
+         let* () =
+           Lwt_eio.run_eio @@ fun () ->
+           Internal_event_unix.Configuration.reapply configuration
+         in
          let* () =
            Chain_validator.reconfigure_event_logging
              mainchain_validator

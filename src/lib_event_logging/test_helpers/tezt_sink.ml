@@ -9,7 +9,9 @@ open Error_monad
 open Lwt_result_syntax
 
 (** [Sink] is an {!Internal_event.SINK} implementation logging through Tezt's {!Log}. *)
-module Sink : Internal_event.SINK = struct
+module Sink : Internal_event.SINK_EIO = struct
+  open Result_syntax
+
   type t = unit
 
   let uri_scheme = "tezt-log"
@@ -31,11 +33,11 @@ module Sink : Internal_event.SINK = struct
     Log.log ~level "%a" (M.pp ~all_fields:true ~block:true) ev ;
     return_unit
 
-  let close (_ : t) : unit tzresult Lwt.t = return_unit
+  let close (_ : t) : unit tzresult = return_unit
 end
 
 let sink : Sink.t Internal_event.sink_definition =
-  (module Sink : Internal_event.SINK with type t = Sink.t)
+  (module Sink : Internal_event.SINK_EIO with type t = Sink.t)
 
 (** Activate the Tezt {!Sink} *)
 let activate =
@@ -46,6 +48,7 @@ let activate =
       is_active := true ;
       Internal_event.All_sinks.register sink ;
       let*! r =
+        Lwt_eio.run_eio @@ fun () ->
         Internal_event.All_sinks.activate
           (Uri.of_string (Sink.uri_scheme ^ "://"))
       in
