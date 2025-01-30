@@ -163,6 +163,11 @@ module type CURVE = sig
   *)
   val of_compressed_bytes_opt : Bytes.t -> t option
 
+  (** Similar to [of_compressed_bytes_opt] but does not check if the point is in
+      the prim subgroup
+  *)
+  val of_compressed_bytes_without_check_opt : Bytes.t -> t option
+
   (** Allocates a new point from a byte array of length [size_in_bytes / 2]
       representing a point in compressed form. Raise {!Not_on_curve} if the
       point is not on the curve and in the prime subgroup. *)

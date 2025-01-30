@@ -207,6 +207,14 @@ module MinPk : sig
         {{:https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-bls-signature-04#section-3.3.4}
         section 3.3.4}. *)
     val aggregate_verify : (pk * proof) list -> Bytes.t -> signature -> bool
+
+    (** [aggregate_pks pks] only perform the aggregation of public key part of
+        [aggregate_verify] and return the aggregated public key. *)
+    val aggregate_pks : pk list -> pk option
+
+    (** [remove_pks_from_aggregate pks aggregate] remove the list of public keys
+        [pks] from the [aggregate]. *)
+    val remove_pks_from_aggregate : pk list -> pk -> pk option
   end
 end
 
@@ -390,5 +398,13 @@ module MinSig : sig
         https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-bls-signature-04#section-3.3.4
         } section 3.3.4 }*)
     val aggregate_verify : (pk * proof) list -> Bytes.t -> signature -> bool
+
+    (** [aggregate_pks pks] only perform the aggregation of public key part of
+        [aggregate_verify] and return the aggregated public key. *)
+    val aggregate_pks : pk list -> pk option
+
+    (** [remove_pks_from_aggregate pks aggregate] remove the list of public keys
+        [pks] from the [aggregate]. *)
+    val remove_pks_from_aggregate : pk list -> pk -> pk option
   end
 end

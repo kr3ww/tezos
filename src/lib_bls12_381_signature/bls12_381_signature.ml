@@ -418,6 +418,43 @@ module MinPk = struct
             pks_with_pops
         in
         pop_checks && signature_check
+
+    let aggregate_pks pks =
+      let rec go acc = function
+        | [] -> Some acc
+        | pk :: pks -> (
+            let pk_opt =
+              Bls12_381.G1.of_compressed_bytes_without_check_opt pk
+            in
+            match pk_opt with
+            | None -> None
+            | Some pk ->
+                let acc = Bls12_381.G1.add acc pk in
+                go acc pks)
+      in
+      if List.is_empty pks then None
+      else
+        Option.map Bls12_381.G1.to_compressed_bytes (go Bls12_381.G1.zero pks)
+
+    let remove_pks_from_aggregate pks aggregated_pk =
+      let rec go acc = function
+        | [] -> Some acc
+        | pk :: pks -> (
+            let pk_opt =
+              Bls12_381.G1.of_compressed_bytes_without_check_opt pk
+            in
+            match pk_opt with
+            | None -> None
+            | Some pk ->
+                let acc = Bls12_381.G1.(add acc (negate pk)) in
+                go acc pks)
+      in
+      match
+        Bls12_381.G1.of_compressed_bytes_without_check_opt aggregated_pk
+      with
+      | None -> None
+      | Some aggregated_pks ->
+          Option.map Bls12_381.G1.to_compressed_bytes (go aggregated_pks pks)
   end
 end
 
@@ -725,5 +762,42 @@ module MinSig = struct
             pks_with_pops
         in
         pop_checks && signature_check
+
+    let aggregate_pks pks =
+      let rec go acc = function
+        | [] -> Some acc
+        | pk :: pks -> (
+            let pk_opt =
+              Bls12_381.G2.of_compressed_bytes_without_check_opt pk
+            in
+            match pk_opt with
+            | None -> None
+            | Some pk ->
+                let acc = Bls12_381.G2.add acc pk in
+                go acc pks)
+      in
+      if List.is_empty pks then None
+      else
+        Option.map Bls12_381.G2.to_compressed_bytes (go Bls12_381.G2.zero pks)
+
+    let remove_pks_from_aggregate pks aggregated_pk =
+      let rec go acc = function
+        | [] -> Some acc
+        | pk :: pks -> (
+            let pk_opt =
+              Bls12_381.G2.of_compressed_bytes_without_check_opt pk
+            in
+            match pk_opt with
+            | None -> None
+            | Some pk ->
+                let acc = Bls12_381.G2.(add acc (negate pk)) in
+                go acc pks)
+      in
+      match
+        Bls12_381.G2.of_compressed_bytes_without_check_opt aggregated_pk
+      with
+      | None -> None
+      | Some aggregated_pks ->
+          Option.map Bls12_381.G2.to_compressed_bytes (go aggregated_pks pks)
   end
 end
