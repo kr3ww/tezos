@@ -34,10 +34,8 @@ let alpha = 0.2
 type io_error =
   [ `Pipe_closed
   | `Connection_lost of exn
-  | `Connection_closed
   | `Connection_closed_by_peer
   | `Connection_locally_closed
-  | `Connection_error
   | `Unexpected_error of exn ]
 
 (* This function aims to be temporary. Instead of return a tzresult,
@@ -243,7 +241,7 @@ module Scheduler (IO : IO) = struct
       | Error (`Unexpected_error Lwt.Canceled) -> worker_loop st
       | Error
           (( `Connection_closed_by_peer | `Connection_locally_closed
-           | `Connection_closed | `Connection_lost _ ) as err) ->
+           | `Connection_lost _ ) as err) ->
           let* () = Events.(emit connection_closed) ("pop", conn.id, IO.name) in
           let* () = cancel conn err in
           worker_loop st
@@ -261,14 +259,6 @@ module Scheduler (IO : IO) = struct
           let* () = Events.(emit connection_closed) ("pop", conn.id, IO.name) in
           let* () = cancel conn `Pipe_closed in
           worker_loop st
-      | Error `Connection_error ->
-          let err = [P2p_errors.Connection_error] in
-          let* () =
-            Events.(emit unexpected_error) ("pop", conn.id, IO.name, err)
-          in
-          conn.add_closing_reason (Scheduled_pop_unexpected_error err) ;
-          let* () = cancel conn `Connection_error in
-          worker_loop st
       | Error (`Unexpected_error exn) ->
           let err = [Error_monad.error_of_exn exn] in
           let* () =
@@ -283,22 +273,13 @@ module Scheduler (IO : IO) = struct
              match r with
              | Ok () -> return_ok_unit
              | Error
-                 (( `Connection_closed | `Connection_locally_closed
-                  | `Connection_closed_by_peer | `Connection_lost _
-                  | `Pipe_closed ) as err) ->
+                 (( `Connection_locally_closed | `Connection_closed_by_peer
+                  | `Connection_lost _ | `Pipe_closed ) as err) ->
                  let* () =
                    Events.(emit connection_closed) ("push", conn.id, IO.name)
                  in
                  let* () = cancel conn err in
                  return_ok_unit
-             | Error `Connection_error ->
-                 let err = [P2p_errors.Connection_error] in
-                 let* () =
-                   Events.(emit unexpected_error) ("push", conn.id, IO.name, err)
-                 in
-                 conn.add_closing_reason (Scheduled_push_unexpected_error err) ;
-                 let* () = cancel conn `Connection_error in
-                 return_error `Connection_error
              | Error (`Unexpected_error exn) ->
                  let err = [Error_monad.error_of_exn exn] in
                  let* () =
