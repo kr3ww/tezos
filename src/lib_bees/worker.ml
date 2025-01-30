@@ -549,9 +549,8 @@ struct
                   resolve resolver (Ok v) ;
                   let status = Worker_types.{pushed; treated; completed} in
                   Handlers.on_completion worker request v status ;
-                  ( Lwt_eio.run_lwt_in_main @@ fun () ->
-                    Worker_events.(emit request_no_errors)
-                      (Request.view request, status) ) ;
+                  Worker_events.(emit_eio request_no_errors)
+                    (Request.view request, status) ;
                   loop ()
               | Error e -> (
                   resolve resolver (Error (Request_error e)) ;
@@ -566,8 +565,7 @@ struct
                   | Ok () -> loop ()
                   | Error errs ->
                       add worker Shutdown ;
-                      ( Lwt_eio.run_lwt_in_main @@ fun () ->
-                        Worker_events.(emit crashed) errs ) ;
+                      Worker_events.(emit_eio crashed) errs ;
                       `Stop_daemon)
               | exception e ->
                   resolve resolver (Error (Any e)) ;
@@ -581,7 +579,7 @@ struct
               | Running birth ->
                   worker.status <- Closing (birth, Time.System.now ()) ;
                   Handlers.on_close worker ;
-                  (Lwt_eio.run_lwt_in_main @@ Worker_events.(emit terminated)) ;
+                  Worker_events.(emit_eio terminated) () ;
                   worker.status <- Closed (birth, Time.System.now (), None) ;
                   (* Add [Shutdown] again to the worker queue to make sure that
                      other daemons see the shutdown request *)
