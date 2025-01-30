@@ -1,2 +1,4 @@
 Name: CI Images
 Revision: 0
+
+Test with npm from alpine-3.21
