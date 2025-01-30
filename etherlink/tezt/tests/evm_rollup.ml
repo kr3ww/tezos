@@ -2628,7 +2628,6 @@ let test_deposit_and_withdraw =
 let test_deposit_and_fast_withdraw =
   let admin = Constant.bootstrap5 in
   let commitment_period = 5 and challenge_window = 5 in
-
   register_proxy
     ~tags:["evm"; "deposit"; "fast_withdraw"]
     ~title:"Deposit and fast withdraw tez"
@@ -2662,14 +2661,19 @@ let test_deposit_and_fast_withdraw =
     | Some x -> x
     | None -> Test.fail ~__LOC__ "The test needs the L1 bridge"
   in
+  (* Define the service provider's Tezos public key hash (PKH). This address will act as the service provider in the test. *)
   let service_provider_pkh = "tz1TGKSrZrBpND3PELJ43nVdyadoeiM1WMzb" in
   let* balance_service_provider_pkh_before =
     Client.get_balance_for ~account:service_provider_pkh client
   in
-  (* found in block containing transaction hash from fast_withdraw tx *)
+  (* Define the fast withdrawal event log topic, which will be searched for in the EVM logs.
+     This topic is a hashed identifier that corresponds to the fast withdrawal transaction event. *)
   let fast_withdrawal_topic =
     "0x6ac639f6112c9e9ea73bee0b6fa43fa41a2a72f9b0644e0e671e5698610b9443"
   in
+
+  (* Function to extract the event data from the EVM logs based on the provided topic.
+     This searches the transaction logs for the specified topic and returns the corresponding data. *)
   let find_data_given_topic ~topic (logs : Transaction.tx_log list) =
     List.find_opt
       (fun tx ->
@@ -2679,17 +2683,21 @@ let test_deposit_and_fast_withdraw =
       logs
     |> Option.map (fun tx_log -> tx_log.Transaction.data)
   in
+
+  (* Function to execute the payout by invoking the `payout_proxy` entrypoint on the L1 contract.
+     The payout transfers funds to the service provider based on the withdrawal details. *)
   let call_payout ~withdrawal_id ~fast_withdrawal_contract_address ~target
       ~timestamp ~service_provider_proxy =
     Client.transfer
       ~force:true
       ~wait:"1"
-      ~fee:(Tez.of_int 1)
+      ~fee:(Tez.of_int 1) (* Small fee for the transaction *)
       ~fee_cap:(Tez.of_int 1)
       ~gas_limit:100_000_000
       ~storage_limit:Int.max_int
       ~burn_cap:(Tez.of_int 100)
       ~amount:(Tez.of_int 50)
+        (* Transfer 50 tez as part of the payout to the service provider *)
       ~giver:Constant.bootstrap1.public_key_hash
       ~receiver:service_provider_proxy
       ~entrypoint:"payout_proxy"
@@ -2704,8 +2712,10 @@ let test_deposit_and_fast_withdraw =
            service_provider_pkh)
       client
   in
-  let f ~withdraw_receiver =
-    (*let* () = Lwt_unix.sleep 18. in*)
+
+  (* Function to handle the payout after detecting the fast withdrawal event.
+     It continuously checks the EVM logs for the fast withdrawal event and executes the payout once it's found. *)
+  let payout ~withdraw_receiver =
     let rec loop () =
       let*@ all_logs = Rpc.get_logs ~from_block:(Number 0) evm_node in
       let data =
@@ -2715,6 +2725,8 @@ let test_deposit_and_fast_withdraw =
       match data with Some data -> return data | None -> loop ()
     in
     let* data = loop () in
+
+    (* Decode the fast withdrawal event to extract the withdrawal details, including target address, withdrawal ID, and timestamp. *)
     let* res =
       Eth_cli.decode_method
         ~abi_label:"Fastwithdrawal(bytes22,uint256,uint256,uint256)"
@@ -2723,9 +2735,7 @@ let test_deposit_and_fast_withdraw =
     in
     let open Ezjsonm in
     let _target, withdrawal_id, _amount, timestamp =
-      (* Parse the JSON string *)
       let json = from_string res in
-      (* Iterate through the JSON array and extract the values *)
       match json with
       | `A
           [
@@ -2737,6 +2747,8 @@ let test_deposit_and_fast_withdraw =
           (target, withdrawal_id, amount, timestamp)
       | _ -> assert false
     in
+
+    (* Execute the payout to the service provider using the withdrawal details extracted from the event. *)
     let* () =
       call_payout
         ~service_provider_proxy:service_provider
@@ -2747,7 +2759,8 @@ let test_deposit_and_fast_withdraw =
     in
     Lwt.return_unit
   in
-  let amount_mutez = Tez.of_mutez_int 100_000_000 in
+  (* Define the amount to deposit in tez (100 tez), and specify the Ethereum-based receiver for the rollup. *)
+  let amount_mutez = Tez.of_int 100 in
   let receiver =
     Eth_account.
       {
@@ -2756,12 +2769,18 @@ let test_deposit_and_fast_withdraw =
           "0xb7c548b5442f5b28236f0dcd619f65aaaafd952240908adcf9642d8e616587ee";
       }
   in
+
+  (* Define the Tezos address that will receive the fast withdrawal on L1. *)
   let withdraw_receiver = "tz1fp5ncDmqYwYC568fREYz9iwQTgGQuKZqX" in
+
+  (* Check the initial balance of the L1 withdraw receiver. It should be 0 before the fast withdrawal occurs. *)
   let* balance_withdraw_receiver =
     Client.get_balance_for ~account:withdraw_receiver client
   in
   Check.((balance_withdraw_receiver = Tez.of_int 0) Tez.typ)
     ~error_msg:(sf "Expected %%R as initial balance instead of %%L") ;
+
+  (* Execute the deposit of 100 tez to the rollup. The depositor is the admin account, and the receiver is the Ethereum address. *)
   let* () =
     deposit
       ~amount_mutez
@@ -2772,8 +2791,14 @@ let test_deposit_and_fast_withdraw =
       ~produce_block
       client
   in
+
+  (* Check that the receiver's balance in the rollup matches the deposited amount. *)
   let* () = check_balance ~receiver:receiver.address ~endpoint amount_mutez in
+
+  (* Define the amount for fast withdrawal as 50 tez (half of the deposited amount). *)
   let amount_wei = Wei.of_tez @@ Tez.(amount_mutez /! Int64.of_int 2) in
+
+  (* Perform the fast withdrawal from the rollup, transferring 50 tez to the L1 withdrawal contract. *)
   let* _tx =
     fast_withdraw
       ~produce_block
@@ -2787,13 +2812,18 @@ let test_deposit_and_fast_withdraw =
       ~sc_rollup_node
       ~client
       ~endpoint
-  and* _ = f ~withdraw_receiver in
+  and* () = payout ~withdraw_receiver in
+
   let* balance = Client.get_balance_for ~account:withdraw_receiver client in
   let* balance_service_provider_pkh_after =
     Client.get_balance_for ~account:service_provider_pkh client
   in
+
+  (* Check that the L1 withdrawal contract now has a balance of 50 tez after the fast withdrawal is complete. *)
   Check.((balance = Tez.of_int 50) Tez.typ)
     ~error_msg:(sf "Expected %%R amount instead of %%L after withdrawal") ;
+
+  (* Verify that the service provider's balance increased by 50 tez after the fast withdrawal payout. *)
   Check.(
     (Tez.(balance_service_provider_pkh_before + of_int 50)
     = balance_service_provider_pkh_after)
