@@ -645,11 +645,9 @@ struct
       in
       Lwt_eio.run_eio @@ fun () ->
       let state = Handlers.on_launch worker name parameters in
-      if id_name = base_name then
-        Worker_events.(emit__dont_wait__use_with_care started) ()
+      if id_name = base_name then Worker_events.(emit_eio started) ()
       else
-        Worker_events.(emit__dont_wait__use_with_care started_for)
-          (Format.asprintf "%a" Name.pp name) ;
+        Worker_events.(emit_eio started_for) (Format.asprintf "%a" Name.pp name) ;
       match state with
       | Ok state ->
           worker.state <- Some state ;
@@ -710,11 +708,9 @@ struct
         }
       in
       let state = Handlers.on_launch worker name parameters in
-      if id_name = base_name then
-        Worker_events.(emit__dont_wait__use_with_care started) ()
+      if id_name = base_name then Worker_events.(emit_eio started) ()
       else
-        Worker_events.(emit__dont_wait__use_with_care started_for)
-          (Format.asprintf "%a" Name.pp name) ;
+        Worker_events.(emit_eio started_for) (Format.asprintf "%a" Name.pp name) ;
       match state with
       | Ok state ->
           worker.state <- Some state ;
