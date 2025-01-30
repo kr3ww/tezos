@@ -149,6 +149,19 @@ let use_existing_protocol_entry =
     ("protocol", string)
     ("baker_args", string)
 
+let update_protocol_entry =
+  declare_3
+    ~section
+    ~alternative_color
+    ~level:Notice
+    ~name:"update_protocol_entry"
+    ~msg:
+      "The protocol configuration for {protocol} from configuration file \
+       {config_file} has been modified and now contains {baker_args}."
+    ("config_file", string)
+    ("protocol", string)
+    ("baker_args", string)
+
 (* Warning *)
 let experimental_binary =
   declare_0

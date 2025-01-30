@@ -10,3 +10,11 @@
     under the mapping associated to [~protocol] in the file. *)
 val get_args :
   protocol:string -> config_dir:string -> string list option tzresult Lwt.t
+
+(** [update ~protocol ~baker_args ~config_dir] replaces the entry associated to
+    [~protocol] in the configuration file located at [~config_dir] with [~baker_args]. *)
+val update :
+  protocol:string ->
+  baker_args:string list ->
+  config_dir:string ->
+  unit tzresult Lwt.t

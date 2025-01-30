@@ -41,6 +41,7 @@ module type BAKER = sig
     config_dir:string option ->
     baker_args:string trace ->
     auto_patch_cli:bool ->
+    override_config:bool ->
     (baker, tztrace) result Lwt.t
 end
 
@@ -77,9 +78,10 @@ module MakeBaker (Name : Lwt_process_watchdog.NAME) : BAKER = struct
       baker_args
       broken_rules
 
-  (** [spawn_baker protocol_hash ~binaries_directory ~config_dir ~baker_args ~auto_patch_cli]
-      spawns a baker for the given [protocol_hash] using the [~binaries_directory]
-      as path for the baker binary and with [~baker_args] as command line arguments.
+  (** [spawn_baker protocol_hash ~binaries_directory ~config_dir ~baker_args ~auto_patch_cli
+      ~override_config] spawns a baker for the given [protocol_hash] using the
+      [~binaries_directory] as path for the baker binary and with [~baker_args] as command line
+      arguments.
 
       If the [~config_dir] argument is provided, then the baker arguments used will be
       the ones found in the configuration file from the given directory, under the mapping
@@ -87,9 +89,14 @@ module MakeBaker (Name : Lwt_process_watchdog.NAME) : BAKER = struct
 
       If [~auto_patch_cli] argument is [true], then in case the baker command does
       not "work" (i.e. does not obey the rules specified in `baker_args_rules`) regarding
-      its CLI arguments, then the command will pe patched automatically. *)
+      its CLI arguments, then the command will pe patched automatically.
+      
+      If [~override_config] argument is [true], then the configuration file found at [~config_dir]
+      will have its mapping corresponding to [protocol] updated by the baker arguments used in
+      the protocol baking binary call (they can be obtained via the CLI or from the config file and
+      they could be automatically patched). *)
   let spawn_baker protocol_hash ~binaries_directory ~config_dir ~baker_args
-      ~auto_patch_cli =
+      ~auto_patch_cli ~override_config =
     let open Lwt_result_syntax in
     (* Obtain arguments from configuration file if provided *)
     let* baker_args =
@@ -112,6 +119,18 @@ module MakeBaker (Name : Lwt_process_watchdog.NAME) : BAKER = struct
         let rules = Parameters.protocol_baker_args_rules protocol_hash in
         check_rules ~baker_args ~rules
       else Lwt.return baker_args
+    in
+    (* Override arguments in the configuration file if it exists and [override_config] flag is set *)
+    let* () =
+      if override_config then
+        match config_dir with
+        | Some config_dir ->
+            Configuration.update
+              ~protocol:(Parameters.protocol_short_hash protocol_hash)
+              ~baker_args
+              ~config_dir
+        | None -> tzfail Agnostic_baker_errors.Missing_config_dir
+      else return_unit
     in
     let args_as_string =
       Format.asprintf
@@ -157,6 +176,7 @@ type 'a state = {
   config_dir : string option;
   baker_args : string list;
   auto_patch_cli : bool;
+  override_config : bool;
   mutable current_baker : (baker_instance * baker) option;
 }
 
@@ -230,6 +250,7 @@ let hot_swap_baker ~state ~next_protocol_hash =
         ~config_dir:state.config_dir
         ~baker_args:state.baker_args
         ~auto_patch_cli:state.auto_patch_cli
+        ~override_config:state.override_config
     in
     return (Baker (module NewBaker), new_baker)
   in
@@ -314,6 +335,7 @@ let may_start_initial_baker state =
               ~config_dir:state.config_dir
               ~baker_args:state.baker_args
               ~auto_patch_cli:state.auto_patch_cli
+              ~override_config:state.override_config
           in
           return (Baker (module NewBaker), new_baker)
         in
@@ -345,13 +367,14 @@ let may_start_initial_baker state =
   may_start ~head_stream:None ()
 
 let create ~binaries_directory ~node_endpoint ~config_dir ~baker_args
-    ~auto_patch_cli =
+    ~auto_patch_cli ~override_config =
   {
     binaries_directory;
     node_endpoint;
     config_dir;
     baker_args;
     auto_patch_cli;
+    override_config;
     current_baker = None;
   }
 

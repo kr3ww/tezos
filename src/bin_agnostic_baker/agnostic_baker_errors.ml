@@ -11,6 +11,7 @@ type error +=
   | Cannot_decode_node_data of string
   | Missing_current_baker
   | Invalid_config_dir of string
+  | Missing_config_dir
 
 let () =
   Error_monad.register_error_kind
@@ -63,4 +64,16 @@ let () =
       Format.fprintf ppf "Invalid configuration directory: %s" config_dir)
     Data_encoding.(obj1 (req "config_dir" string))
     (function Invalid_config_dir config_dir -> Some config_dir | _ -> None)
-    (fun config_dir -> Invalid_config_dir config_dir)
+    (fun config_dir -> Invalid_config_dir config_dir) ;
+  Error_monad.register_error_kind
+    `Permanent
+    ~id:"agnostic_baker.missing_config_dir"
+    ~title:"Missing configuration directory"
+    ~description:"The configuration directory must be specified."
+    ~pp:(fun ppf () ->
+      Format.fprintf
+        ppf
+        "The configuration directory must be specified with [--config-dir]. ")
+    Data_encoding.(unit)
+    (function Missing_config_dir -> Some () | _ -> None)
+    (fun () -> Missing_config_dir)

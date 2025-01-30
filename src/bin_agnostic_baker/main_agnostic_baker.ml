@@ -15,6 +15,7 @@ let run () =
           config_dir;
           baker_args;
           auto_patch_cli;
+          override_config;
         } =
     Run_args.parse_args Sys.argv
   in
@@ -30,6 +31,7 @@ let run () =
       ~config_dir
       ~baker_args
       ~auto_patch_cli
+      ~override_config
   in
   let* () = Daemon.run daemon in
   let*! () = Lwt_utils.never_ending () in

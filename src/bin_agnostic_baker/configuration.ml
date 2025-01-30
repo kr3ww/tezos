@@ -71,3 +71,21 @@ let get_args ~protocol ~config_dir =
         Agnostic_baker_events.(emit cannot_decode_config_file) (config_file, err)
       in
       return_none
+
+let update ~protocol ~baker_args ~config_dir =
+  let open Lwt_result_syntax in
+  let* config_file = get_file ~config_dir in
+  let*! config_string = Lwt_utils_unix.read_file config_dir in
+  match Json.from_string config_string with
+  | Ok json ->
+      let config = Json.destruct encoding json in
+      let*! () =
+        Agnostic_baker_events.(emit update_protocol_entry)
+          (config_file, protocol, String.concat " " baker_args)
+      in
+      write_config config_file (StringMap.add protocol baker_args config)
+  | Error err ->
+      let*! () =
+        Agnostic_baker_events.(emit cannot_decode_config_file) (config_file, err)
+      in
+      return_unit

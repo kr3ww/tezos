@@ -19,6 +19,8 @@ let config_dir_arg = "--config-dir"
 
 let auto_patch_cli_arg = "--auto-patch-cli"
 
+let override_config_arg = "--override-config"
+
 let help_arg = "--help"
 
 let print_help () =
@@ -33,11 +35,14 @@ let print_help () =
     \  %s: path to the octez-baker binaries\n\
     \  %s: use configuration file found in this directory to extract the \
      command line arguments for the baker binary\n\
-    \  %s: try to automatically patch the CLI errors @.@."
+    \  %s: try to automatically patch the CLI errors\n\
+    \  %s: override configuration file from the given configuration \
+     directory@.@."
     help_arg
     binaries_directory_arg
     config_dir_arg
-    auto_patch_cli_arg ;
+    auto_patch_cli_arg
+    override_config_arg ;
   Format.printf
     "OCTEZ-BAKER-COMMANDS:\n Run ./octez-baker-<PROTOCOL_HASH> --help@."
 
@@ -55,6 +60,9 @@ let version_cmd args =
 
 let auto_patch_cli_cmd args =
   List.mem ~equal:String.equal auto_patch_cli_arg args
+
+let override_config_cmd args =
+  List.mem ~equal:String.equal override_config_arg args
 
 let split_args ?(on = "--") =
   let rec loop acc = function
@@ -95,6 +103,7 @@ type args = {
   config_dir : string option;
   baker_args : string list;
   auto_patch_cli : bool;
+  override_config : bool;
 }
 
 let parse_args all_args =
@@ -115,6 +124,7 @@ let parse_args all_args =
   let binaries_directory = get_binaries_directory agnostic_baker_args in
   let config_dir = get_config_dir agnostic_baker_args in
   let auto_patch_cli = auto_patch_cli_cmd agnostic_baker_args in
+  let override_config = override_config_cmd agnostic_baker_args in
   let base_dir = get_base_dir baker_args in
   {
     node_endpoint;
@@ -123,4 +133,5 @@ let parse_args all_args =
     config_dir;
     baker_args;
     auto_patch_cli;
+    override_config;
   }

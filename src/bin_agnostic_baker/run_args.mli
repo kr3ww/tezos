@@ -13,6 +13,7 @@ type args = {
   config_dir : string option;
   baker_args : string list;
   auto_patch_cli : bool;
+  override_config : bool;
 }
 
 (** [parse_args args] is a raw utility that aims to parse the given
