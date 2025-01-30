@@ -1,5 +1,6 @@
 # Agnostic Baker Changelog
 
+- Add automatic patching mechanism [!16240](https://gitlab.com/tezos/tezos/-/merge_requests/16240)
 - Improve existing documentation [!16491](https://gitlab.com/tezos/tezos/-/merge_requests/16491)
 - Fix and improve tezt tests [!16492](https://gitlab.com/tezos/tezos/-/merge_requests/16492)
 - Release agnostic baker as experimental [!16318](https://gitlab.com/tezos/tezos/-/merge_requests/16318)
