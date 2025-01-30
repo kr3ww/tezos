@@ -181,7 +181,7 @@ module Plugin = struct
       ('accu, tztrace) result Lwt.t;
   }
 
-  let process_retrieved_without_metadata_manager_operations accu operations
+  let process_retrieved_without_metadata_manager_operations operations
       (f : _ light_operation_processor) =
     let open Lwt_result_syntax in
     let rec on_operation_content :
@@ -189,23 +189,24 @@ module Plugin = struct
         int -> int -> _ -> kind contents_list -> (_, tztrace) result Lwt.t =
      fun i j accu -> function
       | Single (Manager_operation {operation; source; _}) ->
-          f.apply ((accu, i), j) ~source operation
-      | Single _ -> return accu
+          Lwt_result.map (fun x -> Some x)
+          @@ f.apply ((accu, i), j) ~source operation
+      | Single _ -> return None
       | Cons (Manager_operation {operation; source; _}, rest) ->
           let* accu = f.apply ((accu, i), j) ~source operation in
           on_operation_content i j accu rest
     in
-    let process_contents j (accu, i)
+    let process_contents j i
         ({protocol_data = Operation_data {contents; _}; _} :
           Protocol_client_context.Alpha_block_services.operation) =
-      let* accu = on_operation_content i j accu contents in
-      return (accu, i + 1)
+      on_operation_content i j [] contents
     in
-    let process_operations (accu, j) op =
-      let* accu, _ = List.fold_left_es (process_contents j) accu op in
-      return ((accu, 0), j + 1)
+    let process_operations j op =
+      Lwt_result.map List.flatten @@ List.filter_mapi_ep (process_contents j) op
     in
-    List.fold_left_es process_operations ((accu, 0), 0) operations
+    Lwt_result.map List.flatten
+    @@ Lwt_result.map_error List.flatten
+    @@ List.mapi_ep process_operations operations
 
   let get_published_slot_headers (block : block_info) =
     let open Lwt_result_syntax in
@@ -268,9 +269,8 @@ module Plugin = struct
           return @@ process_with_meta acc op_with_metadata
       | _ -> return acc
     in
-    let* (dal_commitment_publication_ops, _), _ =
+    let* dal_commitment_publication_ops =
       process_retrieved_without_metadata_manager_operations
-        []
         block.infos.operations
         {apply}
     in

@@ -1003,6 +1003,15 @@ module type S = sig
     'a list ->
     ('b list, 'trace) result Lwt.t
 
+  (** [filter_mapi_ep] is an Lwt-Result-aware variant of {!filter_map_i}. *)
+  val filter_mapi_ep :
+    (int -> 'a -> ('b option, 'trace) result Lwt.t) ->
+    'a list ->
+    ('b list, 'trace list) result Lwt.t
+
+  (** [filter_mapi_p] is an Lwt-Result-aware variant of {!filter_map_i}. *)
+  val filter_mapi_p : (int -> 'a -> 'b option Lwt.t) -> 'a list -> 'b list Lwt.t
+
   (** [filter_map_ep] is a variant of {!filter_map_es} where the promises are evaluated concurrently. *)
   val filter_map_ep :
     ('a -> ('b option, 'trace) result Lwt.t) ->

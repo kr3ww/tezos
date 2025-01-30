@@ -926,7 +926,11 @@ let filter_map_i_es f l = rev_filter_map_i_es f l |> Lwt_result.map rev
 
 let filter_map_ep f l = rev_map_ep f l |> Lwt_result.map rev_filter_some
 
+let filter_mapi_ep f l = rev_mapi_ep f l |> Lwt_result.map rev_filter_some
+
 let filter_map_p f l = rev_map_p f l |> Lwt.map rev_filter_some
+
+let filter_mapi_p f l = rev_mapi_p f l |> Lwt.map rev_filter_some
 
 let rev_concat_map f xs =
   let rec aux f acc = function
