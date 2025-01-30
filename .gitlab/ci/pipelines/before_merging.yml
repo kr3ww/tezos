@@ -12,7 +12,7 @@ oc.docker:ci:amd64:
   - gcp
   dependencies: []
   timeout: 90 minutes
-  before_script: []
+  before_script: [ echo $(( (RANDOM << 15) | RANDOM )) >> ./images/ci/VERSION ]
   script:
   - ./images/ci_create_ci_images.sh
   services:
@@ -24,6 +24,7 @@ oc.docker:ci:amd64:
   artifacts:
     reports:
       dotenv: ci_image_tag.env
+  parallel: 100
 
 check_e2etest_image:
   image: ${ci_image_name}/e2etest:${ci_image_tag}
