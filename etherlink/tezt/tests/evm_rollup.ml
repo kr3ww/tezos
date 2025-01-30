@@ -2661,6 +2661,7 @@ let test_deposit_and_fast_withdraw =
     | Some x -> x
     | None -> Test.fail ~__LOC__ "The test needs the L1 bridge"
   in
+  let withdraw_amount = Tez.of_int 50 in
   (* Define the service provider's Tezos public key hash (PKH). This address will act as the service provider in the test. *)
   let service_provider_pkh = "tz1TGKSrZrBpND3PELJ43nVdyadoeiM1WMzb" in
   let* initial_service_provider_balance =
@@ -2702,7 +2703,7 @@ let test_deposit_and_fast_withdraw =
       ~gas_limit:100_000_000
       ~storage_limit:Int.max_int
       ~burn_cap:(Tez.of_int 100)
-      ~amount:(Tez.of_int 50)
+      ~amount:withdraw_amount
         (* Transfer 50 tez as part of the payout to the service provider *)
       ~giver:Constant.bootstrap1.public_key_hash
       ~receiver:service_provider_proxy
@@ -2742,7 +2743,7 @@ let test_deposit_and_fast_withdraw =
         ()
     in
     let open Ezjsonm in
-    let _target, withdrawal_id, _amount, timestamp =
+    let _target, withdrawal_id, amount, timestamp =
       let json = from_string res in
       match json with
       | `A
@@ -2755,6 +2756,7 @@ let test_deposit_and_fast_withdraw =
           (target, withdrawal_id, amount, timestamp)
       | _ -> assert false
     in
+    assert (Wei.of_tez withdraw_amount = Wei.of_string amount) ;
 
     (* Execute the payout to the service provider using the withdrawal details extracted from the event. *)
     let* () =
@@ -2768,7 +2770,7 @@ let test_deposit_and_fast_withdraw =
     Lwt.return_unit
   in
   (* Define the amount to deposit in tez (100 tez), and specify the Ethereum-based receiver for the rollup. *)
-  let amount_mutez = Tez.of_int 100 in
+  let deposit_amount = Tez.of_int 100 in
   let receiver =
     Eth_account.
       {
@@ -2791,7 +2793,7 @@ let test_deposit_and_fast_withdraw =
   (* Execute the deposit of 100 tez to the rollup. The depositor is the admin account, and the receiver is the Ethereum address. *)
   let* () =
     deposit
-      ~amount_mutez
+      ~amount_mutez:deposit_amount
       ~sc_rollup_address
       ~bridge
       ~depositor:admin
@@ -2801,10 +2803,10 @@ let test_deposit_and_fast_withdraw =
   in
 
   (* Check that the receiver's balance in the rollup matches the deposited amount. *)
-  let* () = check_balance ~receiver:receiver.address ~endpoint amount_mutez in
+  let* () = check_balance ~receiver:receiver.address ~endpoint deposit_amount in
 
   (* Define the amount for fast withdrawal as 50 tez (half of the deposited amount). *)
-  let amount_wei = Wei.of_tez @@ Tez.(amount_mutez /! Int64.of_int 2) in
+  let withdraw_amount_wei = Wei.of_tez withdraw_amount in
 
   (* Perform the fast withdrawal from the rollup, transferring 50 tez to the L1 withdrawal contract. *)
   let* _tx =
@@ -2814,7 +2816,7 @@ let test_deposit_and_fast_withdraw =
       ~sc_rollup_address
       ~commitment_period
       ~challenge_window
-      ~amount_wei
+      ~amount_wei:withdraw_amount_wei
       ~sender:receiver
       ~receiver:withdraw_receiver
       ~sc_rollup_node
@@ -2828,12 +2830,12 @@ let test_deposit_and_fast_withdraw =
   in
 
   (* Check that the L1 withdrawal contract now has a balance of 50 tez after the fast withdrawal is complete. *)
-  Check.((balance = Tez.of_int 50) Tez.typ)
+  Check.((balance = withdraw_amount) Tez.typ)
     ~error_msg:(sf "Expected %%R amount instead of %%L after withdrawal") ;
 
   (* Verify that the service provider's balance increased by 50 tez after the fast withdrawal payout. *)
   Check.(
-    (Tez.(initial_service_provider_balance + of_int 50)
+    (Tez.(initial_service_provider_balance + withdraw_amount)
     = final_withdraw_receiver_balance)
       Tez.typ)
     ~error_msg:
