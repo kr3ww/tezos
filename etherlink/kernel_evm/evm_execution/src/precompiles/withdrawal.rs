@@ -494,11 +494,11 @@ fn event_log(
     }
 }
 
-/// Construct withdrawal event log from parts:
-/// * `amount` - TEZ amount in wei
-/// * `sender` - account on L2
-/// * `receiver` - account on L1
+/// Construct fast withdrawal event log from parts:
 /// * `withdrawal_id` - unique withdrawal ID (incremented on every successful or failed XTZ/FA withdrawal)
+/// * `amount` - TEZ amount in wei
+/// * `timestamp` - timestamp in milliseconds since Epoch
+/// * `receiver` - account on L1 that initiated the fast withdrawal
 fn event_log_fast_withdrawal(
     withdrawal_id: &U256,
     amount: &U256,
