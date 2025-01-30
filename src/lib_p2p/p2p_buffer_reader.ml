@@ -23,42 +23,6 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-type error +=
-  | Invalid_read_request of {
-      expected : string;
-      pos : int64;
-      length_to_copy : int64;
-      buflen : int64;
-    }
-
-let () =
-  register_error_kind
-    `Permanent
-    ~id:"p2p_io_scheduler.invalid_read_request"
-    ~title:"Read request is erroneously specified"
-    ~description:
-      "When about to read incoming data, read parameters are erroneous"
-    ~pp:(fun fmt (expected, pos, length_to_copy, buflen) ->
-      Format.fprintf
-        fmt
-        "%s should hold, but pos=%Ld length_to_copy=%Ld buflen=%Ld"
-        expected
-        pos
-        length_to_copy
-        buflen)
-    Data_encoding.(
-      obj4
-        (req "expected" string)
-        (req "pos" int64)
-        (req "length_to_copy" int64)
-        (req "buflen" int64))
-    (function
-      | Invalid_read_request {expected; pos; length_to_copy; buflen} ->
-          Some (expected, pos, length_to_copy, buflen)
-      | _ -> None)
-    (fun (expected, pos, length_to_copy, buflen) ->
-      Invalid_read_request {expected; pos; length_to_copy; buflen})
-
 type io_error =
   [ `Pipe_closed
   | `Connection_lost of exn
@@ -68,7 +32,9 @@ type io_error =
 
 type readable = {
   read_buffer : Circular_buffer.t;
-  read_queue : (Circular_buffer.data, io_error) result Lwt_pipe.Maybe_bounded.t;
+  read_queue :
+    (Circular_buffer.data, P2p_errors.Next.connection_error) result
+    Lwt_pipe.Maybe_bounded.t;
   mutable partial_read : Circular_buffer.data option;
 }
 
@@ -96,7 +62,7 @@ let mk_buffer ?pos ?length_to_copy buf : buffer tzresult =
     if cond then return_unit
     else
       tzfail
-        (Invalid_read_request
+        (P2p_errors.Next.Invalid_read_request
            {
              expected;
              pos = Int64.of_int pos;
@@ -138,7 +104,7 @@ let read_from readable {pos = offset; length_to_copy; buf} data =
            ~into:buf
            ~offset) ;
       Ok read_len
-  | Error (#io_error as error) ->
+  | Error (#P2p_errors.Next.connection_error as error) ->
       (* We lose the type of the error here, we could move it back to
          the application layer in the futre. *)
       ignore error ;

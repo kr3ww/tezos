@@ -50,7 +50,9 @@ type io_error =
 *)
 val mk_readable :
   read_buffer:Circular_buffer.t ->
-  read_queue:(Circular_buffer.data, io_error) result Lwt_pipe.Maybe_bounded.t ->
+  read_queue:
+    (Circular_buffer.data, P2p_errors.Next.connection_error) result
+    Lwt_pipe.Maybe_bounded.t ->
   readable
 
 (** [mk_buffer ?pos ?length_to_copy bytes] creates a {!buffer} for copying

@@ -90,3 +90,73 @@ type error +=
 (* P2P maintenance *)
 
 type error += Maintenance_disabled
+
+module Next : sig
+  (** This module contains a different way for handling errors in the
+     P2P library to avoid [tzresult]. Issues with [tzresult] are two folds:
+
+     1. It hides the errors that some functions can issue, in particular non-fatal errors.
+
+     2. It leads to a poor UX: Errors being abstract, it is not easy
+     to understand what had happened. Many causes are grouped into the
+     same error.
+
+     This module introduces a pattern based on polymorphic variants
+     that should make the code more extensible and leads to a better
+     UX while being able to pattern-match exhaustively on errors.
+
+      We still implement tztrace conversion functions for compatibility.
+  *)
+
+  (** Error raised by [P2p_io_scheduler]. *)
+  type connection_error =
+    [ `Pipe_closed  (** Alias for [Exn Lwt_pipe.Closed] *)
+    | `Connection_lost of exn  (** Alias for [Connection_closed] *)
+    | `Connection_closed_by_peer  (** Alias for [Connection_closed] *)
+    | `Connection_locally_closed  (** Alias for [Connection_closed] *)
+    | `Unexpected_error of exn ]
+  (** Alias for [Exn exn] *)
+
+  (** [tztrace_of_connection_error connection] returns a tztrace from a connection error. *)
+  val tztrace_of_connection_error : connection_error -> tztrace
+
+  (** This error is here to make the code defensive. It should be
+      raised only if there is a logic error in the way the buffer is
+      read. *)
+  type buffer_reader_error =
+    [ `Invalid_request of
+      (* Object is here just to get named record without using records
+         because this is unsupported with polymorphic variant. *)
+      < expected : string
+      ; pos : int64
+      ; length_to_copy : int64
+      ; buflen : int64 > ]
+
+  type error +=
+    | Invalid_read_request of {
+        expected : string;
+        pos : int64;
+        length_to_copy : int64;
+        buflen : int64;
+      }
+
+  (** [tztrace_of_buffer_reader_error buffer_reader_error] returns a
+      tztrace from a buffer reader error. *)
+  val tztrace_of_buffer_reader_error : buffer_reader_error -> tztrace
+
+  (** This error is raised by P2p_socket. *)
+  type encoding_error =
+    [ `Decoding_error of Data_encoding.Binary.read_error
+      (** Alias for [Tezos_base.Data_encoding_wrapper.Decoding_error]. *)
+    | `Unexpected_size_of_decoded_buffer
+      (** Alias for [Tezos_base.Data_encoding_wrapper.Unexpected_size_of_decoded_buffer]. *)
+    | `Encoding_error of Data_encoding.Binary.write_error
+      (** Alias for [Tezos_base.Data_encoding_wrapper.Encoding_error] *)
+    | `Unexpected_size_of_encoded_value
+      (** Alias for [Tezos_base.Data_encoding_wrapper.Unexpected_size_of_encoded_value]. *)
+    ]
+
+  (** [tztrace_of_encoding_error error] returns a tztrace from an
+      encoding error. *)
+  val tztrace_of_encoding_error : encoding_error -> tztrace
+end

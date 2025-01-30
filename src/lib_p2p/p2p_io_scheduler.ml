@@ -28,33 +28,6 @@ module Events = P2p_events.P2p_io_scheduler
 
 let alpha = 0.2
 
-(* Those errors can be raised while reading or writing on a socket or
-   while pushing or poping from a queue of messages (from the
-   application) *)
-type io_error =
-  [ `Pipe_closed
-  | `Connection_lost of exn
-  | `Connection_closed_by_peer
-  | `Connection_locally_closed
-  | `Unexpected_error of exn ]
-
-(* This function aims to be temporary. Instead of return a tzresult,
-   we would like to push to the application the error:
-
-   1. The application pattern matches on tztraces which is a bit fragile
-
-   2. Using polymorphic variant makes the code more extensible and
-   ensure all error cases can be pattern matched by the
-   application. *)
-let tztrace_of_io_error = function
-  | `Pipe_closed -> [Error_monad.error_of_exn Lwt_pipe.Closed]
-  | `Unexpected_error exn -> [Error_monad.error_of_exn exn]
-  | `Connection_lost _ -> [P2p_errors.Connection_closed]
-  | `Connection_locally_closed -> [P2p_errors.Connection_closed]
-  | `Connection_closed -> [P2p_errors.Connection_closed]
-  | `Connection_closed_by_peer -> [P2p_errors.Connection_closed]
-  | `Connection_error -> [P2p_errors.Connection_error]
-
 module type IO = sig
   val name : string
 
@@ -64,13 +37,14 @@ module type IO = sig
 
   val length : data -> int
 
-  val pop : in_param -> (data, io_error) result Lwt.t
+  val pop : in_param -> (data, P2p_errors.Next.connection_error) result Lwt.t
 
   type out_param
 
-  val push : out_param -> data -> (unit, io_error) result Lwt.t
+  val push :
+    out_param -> data -> (unit, P2p_errors.Next.connection_error) result Lwt.t
 
-  val close : out_param -> io_error -> unit Lwt.t
+  val close : out_param -> P2p_errors.Next.connection_error -> unit Lwt.t
 end
 
 module Scheduler (IO : IO) = struct
@@ -108,8 +82,10 @@ module Scheduler (IO : IO) = struct
     mutable quota : int;
     quota_updated : unit Lwt_condition.t;
     readys : unit Lwt_condition.t;
-    readys_high : (connection * (IO.data, io_error) result) Queue.t;
-    readys_low : (connection * (IO.data, io_error) result) Queue.t;
+    readys_high :
+      (connection * (IO.data, P2p_errors.Next.connection_error) result) Queue.t;
+    readys_low :
+      (connection * (IO.data, P2p_errors.Next.connection_error) result) Queue.t;
   }
 
   and connection = {
@@ -118,8 +94,10 @@ module Scheduler (IO : IO) = struct
     canceler : Lwt_canceler.t;
     in_param : IO.in_param;
     out_param : IO.out_param;
-    mutable current_pop : (IO.data, io_error) result Lwt.t;
-    mutable current_push : (unit, io_error) result Lwt.t;
+    mutable current_pop :
+      (IO.data, P2p_errors.Next.connection_error) result Lwt.t;
+    mutable current_push :
+      (unit, P2p_errors.Next.connection_error) result Lwt.t;
     counter : Moving_average.t;
     mutable quota : int;
     add_closing_reason : P2p_disconnection_reason.t -> unit;
@@ -427,7 +405,8 @@ module ReadIO = struct
       (fun exn -> fail (`Unexpected_error exn))
 
   type out_param =
-    (Circular_buffer.data, io_error) result Lwt_pipe.Maybe_bounded.t
+    (Circular_buffer.data, P2p_errors.Next.connection_error) result
+    Lwt_pipe.Maybe_bounded.t
 
   (* [push] data to the pipe, feeding the application's data consumer. *)
   let push p msg =
@@ -745,7 +724,9 @@ let close ?timeout ?reason conn =
   (* and here we wait for one push in the socket, not for all the
      values in the pipe to be pushed. *)
   let*! res =
-    Lwt_result.map_error tztrace_of_io_error conn.write_conn.current_push
+    Lwt_result.map_error
+      P2p_errors.Next.tztrace_of_connection_error
+      conn.write_conn.current_push
   in
   let*! () = Events.(emit close) id in
   Lwt.return res

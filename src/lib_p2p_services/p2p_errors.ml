@@ -447,3 +447,98 @@ let () =
     Data_encoding.empty
     (function Maintenance_disabled -> Some () | _ -> None)
     (fun () -> Maintenance_disabled)
+
+module Next = struct
+  type connection_error =
+    [ `Pipe_closed
+    | `Connection_lost of exn
+    | `Connection_closed_by_peer
+    | `Connection_locally_closed
+    | `Unexpected_error of exn ]
+
+  let tztrace_of_connection_error = function
+    | `Pipe_closed -> [Error_monad.error_of_exn Lwt_pipe.Closed]
+    | `Unexpected_error exn -> [Error_monad.error_of_exn exn]
+    | `Connection_lost _ -> [Connection_closed]
+    | `Connection_locally_closed -> [Connection_closed]
+    | `Connection_closed -> [Connection_closed]
+    | `Connection_closed_by_peer -> [Connection_closed]
+    | `Connection_error -> [Connection_error]
+
+  type error +=
+    | Invalid_read_request of {
+        expected : string;
+        pos : int64;
+        length_to_copy : int64;
+        buflen : int64;
+      }
+
+  let () =
+    register_error_kind
+      `Permanent
+      ~id:"p2p_io_scheduler.invalid_read_request"
+      ~title:"Read request is erroneously specified"
+      ~description:
+        "When about to read incoming data, read parameters are erroneous"
+      ~pp:(fun fmt (expected, pos, length_to_copy, buflen) ->
+        Format.fprintf
+          fmt
+          "%s should hold, but pos=%Ld length_to_copy=%Ld buflen=%Ld"
+          expected
+          pos
+          length_to_copy
+          buflen)
+      Data_encoding.(
+        obj4
+          (req "expected" string)
+          (req "pos" int64)
+          (req "length_to_copy" int64)
+          (req "buflen" int64))
+      (function
+        | Invalid_read_request {expected; pos; length_to_copy; buflen} ->
+            Some (expected, pos, length_to_copy, buflen)
+        | _ -> None)
+      (fun (expected, pos, length_to_copy, buflen) ->
+        Invalid_read_request {expected; pos; length_to_copy; buflen})
+
+  type buffer_reader_error =
+    [ `Invalid_request of
+      < expected : string
+      ; pos : int64
+      ; length_to_copy : int64
+      ; buflen : int64 > ]
+
+  let tztrace_of_buffer_reader_error = function
+    | `Invalid_request v ->
+        [
+          Invalid_read_request
+            {
+              expected = v#expected;
+              pos = v#pos;
+              length_to_copy = v#length_to_copy;
+              buflen = v#buflen;
+            };
+        ]
+
+  (** This error is raised by P2p_socket. *)
+  type encoding_error =
+    [ `Decoding_error of Data_encoding.Binary.read_error
+      (** Alias for [Tezos_base.Data_encoding_wrapper.Decoding_error]. *)
+    | `Unexpected_size_of_decoded_buffer
+      (** Alias for [Tezos_base.Data_encoding_wrapper.Unexpected_size_of_decoded_buffer]. *)
+    | `Encoding_error of Data_encoding.Binary.write_error
+      (** Alias for [Tezos_base.Data_encoding_wrapper.Encoding_error] *)
+    | `Unexpected_size_of_encoded_value
+      (** Alias for [Tezos_base.Data_encoding_wrapper.Unexpected_size_of_encoded_value]. *)
+    ]
+
+  (** [tztrace_of_encoding_error error] returns a tztrace from an
+      encoding error. *)
+  let tztrace_of_encoding_error =
+    let open Tezos_base.Data_encoding_wrapper in
+    function
+    | `Decoding_error err -> [Decoding_error err]
+    | `Unexpected_size_of_decoded_buffer -> [Unexpected_size_of_decoded_buffer]
+    | `Encoding_error err -> [Encoding_error err]
+    | `Unexpected_size_of_encoded_value -> [Unexpected_size_of_encoded_value]
+end
