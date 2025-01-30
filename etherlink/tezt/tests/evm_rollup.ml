@@ -2666,10 +2666,16 @@ let test_deposit_and_fast_withdraw =
   let* balance_service_provider_pkh_before =
     Client.get_balance_for ~account:service_provider_pkh client
   in
+
+  let fast_withdrawal_event_signature =
+    "Fastwithdrawal(bytes22,uint256,uint256,uint256)"
+  in
   (* Define the fast withdrawal event log topic, which will be searched for in the EVM logs.
      This topic is a hashed identifier that corresponds to the fast withdrawal transaction event. *)
   let fast_withdrawal_topic =
-    "0x6ac639f6112c9e9ea73bee0b6fa43fa41a2a72f9b0644e0e671e5698610b9443"
+    Tezos_crypto.Hacl.Hash.Keccak_256.digest
+      (Bytes.of_string fast_withdrawal_event_signature)
+    |> Hex.of_bytes |> Hex.show |> add_0x
   in
 
   (* Function to extract the event data from the EVM logs based on the provided topic.
