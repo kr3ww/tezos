@@ -151,12 +151,13 @@ pub fn store_sequencer_blueprint<Host: Runtime<true>>(
     blueprint: UnsignedSequencerBlueprint,
     chain_id: &U256,
 ) -> Result<(), Error> {
+    let bp = blueprint.clone();
     let blueprint_path = blueprint_path(blueprint.number, chain_id)?;
     store_blueprint_nb_chunks(host, &blueprint_path, blueprint.nb_chunks)?;
     let blueprint_chunk_path =
         blueprint_chunk_path(&blueprint_path, blueprint.chunk_index)?;
     let store_blueprint = StoreBlueprint::SequencerChunk(blueprint.chunk);
-    log!(host, Info, "Storing a sequencer blueprint chunk at {:?} with chain_id {:?} for chain id {:?}", blueprint_chunk_path, blueprint.chain_id, chain_id);
+    log!(host, Info, "Storing the sequencer blueprint chunk {:?} at {:?} with chain_id {:?} for chain id {:?}", bp, blueprint_chunk_path, blueprint.chain_id, chain_id);
     store_rlp(&store_blueprint, host, &blueprint_chunk_path).map_err(Error::from)
 }
 
@@ -338,12 +339,14 @@ fn parse_and_validate_blueprint<Host: Runtime<true>>(
             // Validate parent hash
             #[cfg(not(feature = "benchmark"))]
             if head_hash != blueprint_with_hashes.parent_hash {
+                log!(host, Info, "Invalid parent hash for next blueprint, expected from blueprint: {:?}, actual from storage: {:?}", blueprint_with_hashes.parent_hash, head_hash);
                 return Ok((BlueprintValidity::InvalidParentHash, bytes.len()));
             }
 
             // Validate parent timestamp
             #[cfg(not(feature = "benchmark"))]
             if blueprint_with_hashes.timestamp < head_timestamp {
+                log!(host, Info, "Invalid timestamp for next blueprint (before head)");
                 return Ok((BlueprintValidity::TimestampFromPast, bytes.len()));
             }
 
@@ -360,6 +363,11 @@ fn parse_and_validate_blueprint<Host: Runtime<true>>(
             // timestamps.
             #[cfg(not(feature = "benchmark"))]
             {
+                log!(
+                    host,
+                    Info,
+                    "Checking blueprint timestamp is not too much in the future."
+                );
                 let last_seen_l1_timestamp =
                     read_last_info_per_level_timestamp(host.host)?;
                 let accepted_bound = Timestamp::from(
@@ -373,7 +381,7 @@ fn parse_and_validate_blueprint<Host: Runtime<true>>(
                 if !evm_node_flag && blueprint_with_hashes.timestamp > accepted_bound {
                     log!(
                         host,
-                        Debug,
+                        Info,
                         "Accepted bound is {}, Blueprint.timestamp is {}",
                         accepted_bound,
                         blueprint_with_hashes.timestamp
@@ -381,6 +389,12 @@ fn parse_and_validate_blueprint<Host: Runtime<true>>(
                     return Ok((BlueprintValidity::TimestampFromFuture, bytes.len()));
                 }
             }
+
+            log!(
+                host,
+                Info,
+                "Blueprint seems valid"
+            );
 
             // Fetch delayed transactions
             fetch_delayed_txs(
@@ -448,6 +462,7 @@ fn read_all_chunks_and_validate<Host: Runtime<true>>(
             max_blueprint_lookahead_in_seconds,
             ..
         } => {
+            log!(host, Info, "Blueprint is complete, checking validity");
             let validity = parse_and_validate_blueprint(
                 host,
                 chunks.concat().as_slice(),
