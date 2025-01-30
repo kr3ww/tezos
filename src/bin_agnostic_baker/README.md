@@ -34,6 +34,8 @@ to the agnostic baker binary and they include:
 - `--base-dir` : directory dedicated to the agnostic baker (that can contain logs
 and configuration files)
 -- `--help` : displays help information
+-- `auto-patch-cli` : attempts to fix the CLI in case the baker binary arguments do not
+obey the rules (specified in `baker_args_rules`)
 
 The `[OCTEZ-BAKER-COMMANDS]` list consists of all the arguments that can be used
 for the specific protocol baking binary. To be more clear, if a user wants to use
@@ -47,6 +49,15 @@ they can do this by using the same `[OCTEZ-BAKER-COMMANDS]` and let the agnostic
 baker run the binary for `<protocol>`, information obtained from the node.
 
 Notice that the two types of arguments are separated by a clear `--`.
+
+The automatic patching mechanism (specified by `--auto-patch-cli` flag) was added to solve
+an existing issue: *potential incompatibility of command line arguments when swapping baking binaries*.
+This happens because the `[OCTEZ-BAKER-COMMANDS]` is preserved when the baking binary is swapped,
+therefore if there is an incompatibility between that list and the new protocol binary, the protocol
+would be stopped. The patching approach relies on a list of hard-coded rules which, if not obeyed,
+can be fixed (for instance if an argument is mandatory, it can be added with a default case, e.g.
+`--liquidity-baking-toggle-vote` with default `pass`). The goal here is to increase the robustness
+of the agnostic baker binary.
 
 ## How it works
 
