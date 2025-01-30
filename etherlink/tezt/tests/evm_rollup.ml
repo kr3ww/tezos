@@ -50,11 +50,13 @@ let base_fee_for_hardcoded_tx = Wei.to_wei_z @@ Z.of_int 21000
 
 type l1_contracts = {
   exchanger : string;
+  service_provider : string;
   bridge : string;
   admin : string;
   kernel_governance : string;
   kernel_security_governance : string;
   sequencer_governance : string option;
+  fast_withdrawal_contract_address : string;
 }
 
 type full_evm_setup = {
@@ -216,6 +218,23 @@ let setup_l1_contracts ~admin ?sequencer_admin client =
       ~burn_cap:Tez.one
       client
   in
+
+  let* _ = Client.bake_until_level ~target_level:2 client in
+
+  let* service_provider =
+    Client.originate_contract
+      ~alias:"service_provider"
+      ~amount:Tez.zero
+      ~src:Constant.bootstrap1.public_key_hash
+      ~init:
+        "Pair \"KT1CeFqjJRJPNVvhvznQrWfHad2jCiDZ6Lyj\" \
+         \"KT1CeFqjJRJPNVvhvznQrWfHad2jCiDZ6Lyj\" 0 \
+         \"tz1etHLky7fuVumvBDi92ogXQZZPESiFimWR\" 0 \
+         \"tz1etHLky7fuVumvBDi92ogXQZZPESiFimWR\""
+      ~prg:(service_provider_path ())
+      ~burn_cap:(Tez.of_int 890)
+      client
+  in
   (* Originates the bridge. *)
   let* bridge =
     Client.originate_contract
@@ -277,14 +296,26 @@ let setup_l1_contracts ~admin ?sequencer_admin client =
         return (Some sequencer_admin)
     | None -> return None
   in
+  let* fast_withdrawal_contract_address =
+    Client.originate_contract
+      ~alias:"fast_withdrawal_contract_address"
+      ~amount:Tez.zero
+      ~src:Constant.bootstrap5.public_key_hash
+      ~init:(sf "Pair %S {}" exchanger)
+      ~prg:(fast_withdrawal_path ())
+      ~burn_cap:Tez.one
+      client
+  in
   return
     {
       exchanger;
+      service_provider;
       bridge;
       admin = admin_contract;
       kernel_governance;
       sequencer_governance;
       kernel_security_governance;
+      fast_withdrawal_contract_address;
     }
 
 type setup_mode =
@@ -362,6 +393,12 @@ let setup_evm_kernel ?additional_config ?(setup_kernel_root_hash = true)
       | Setup_proxy -> None
       | Setup_sequencer {sequencer; _} -> Some sequencer.public_key
     in
+    let fast_withdrawal_contract_address =
+      Option.map
+        (fun {fast_withdrawal_contract_address; _} ->
+          fast_withdrawal_contract_address)
+        l1_contracts
+    in
     let output_config = Temp.file "config.yaml" in
     let*! () =
       Evm_node.make_kernel_installer_config
@@ -384,6 +421,7 @@ let setup_evm_kernel ?additional_config ?(setup_kernel_root_hash = true)
         ~output:output_config
         ~enable_dal
         ?dal_slots
+        ?fast_withdrawal_contract_address
         ()
     in
     match additional_config with
@@ -2422,6 +2460,27 @@ let call_withdraw ?expect_failure ~sender ~endpoint ~value ~produce_block
   in
   wait_for_application ~produce_block call_withdraw
 
+let call_fast_withdraw ?expect_failure ~sender ~endpoint ~value ~produce_block
+    ~receiver () =
+  let* () =
+    Eth_cli.add_abi
+      ~label:"fast_withdraw_base58"
+      ~abi:(fast_withdrawal_abi_path ())
+      ()
+  in
+  let call_fast_withdraw =
+    Eth_cli.contract_send
+      ?expect_failure
+      ~source_private_key:sender.Eth_account.private_key
+      ~endpoint
+      ~abi_label:"fast_withdraw_base58"
+      ~address:"0xff00000000000000000000000000000000000001"
+      ~method_call:(sf {|fast_withdraw_base58("%s")|} receiver)
+      ~value
+      ~gas:16_000_000
+  in
+  wait_for_application ~produce_block call_fast_withdraw
+
 let withdraw ~commitment_period ~challenge_window ~amount_wei ~sender ~receiver
     ~produce_block ~evm_node ~sc_rollup_node ~sc_rollup_address ~client
     ~endpoint =
@@ -2429,6 +2488,33 @@ let withdraw ~commitment_period ~challenge_window ~amount_wei ~sender ~receiver
   (* Call the withdrawal precompiled contract. *)
   let* _tx =
     call_withdraw
+      ~produce_block
+      ~sender
+      ~endpoint
+      ~value:amount_wei
+      ~receiver
+      ()
+  in
+  let* _ =
+    find_and_execute_withdrawal
+      ~withdrawal_level
+      ~commitment_period
+      ~challenge_window
+      ~evm_node
+      ~sc_rollup_node
+      ~sc_rollup_address
+      ~client
+      ()
+  in
+  unit
+
+let fast_withdraw ~commitment_period ~challenge_window ~amount_wei ~sender
+    ~receiver ~produce_block ~evm_node ~sc_rollup_node ~sc_rollup_address
+    ~client ~endpoint =
+  let* withdrawal_level = Client.level client in
+  (* Call the withdrawal precompiled contract. *)
+  let* _tx =
+    call_fast_withdraw
       ~produce_block
       ~sender
       ~endpoint
@@ -2484,6 +2570,7 @@ let test_deposit_and_withdraw =
     exchanger = _;
     sequencer_governance = _;
     kernel_security_governance = _;
+    _;
   } =
     match l1_contracts with
     | Some x -> x
@@ -2536,6 +2623,184 @@ let test_deposit_and_withdraw =
   let expected_balance = Tez.(amount_mutez - one) in
   Check.((balance = expected_balance) Tez.typ)
     ~error_msg:(sf "Expected %%R amount instead of %%L after withdrawal") ;
+  return ()
+
+let test_deposit_and_fast_withdraw =
+  let admin = Constant.bootstrap5 in
+  let commitment_period = 5 and challenge_window = 5 in
+
+  register_proxy
+    ~tags:["evm"; "deposit"; "fast_withdraw"]
+    ~title:"Deposit and fast withdraw tez"
+    ~admin
+    ~commitment_period
+    ~challenge_window
+    ~kernels:[Kernel.Latest]
+  @@ fun ~protocol:_
+             ~evm_setup:
+               {
+                 client;
+                 sc_rollup_address;
+                 l1_contracts;
+                 sc_rollup_node;
+                 endpoint;
+                 evm_node;
+                 produce_block;
+                 _;
+               } ->
+  let {
+    bridge;
+    service_provider;
+    admin = _;
+    kernel_governance = _;
+    exchanger;
+    sequencer_governance = _;
+    kernel_security_governance = _;
+    fast_withdrawal_contract_address;
+  } =
+    match l1_contracts with
+    | Some x -> x
+    | None -> Test.fail ~__LOC__ "The test needs the L1 bridge"
+  in
+  let service_provider_pkh = "tz1TGKSrZrBpND3PELJ43nVdyadoeiM1WMzb" in
+  let* balance_service_provider_pkh_before =
+    Client.get_balance_for ~account:service_provider_pkh client
+  in
+  (* found in block containing transaction hash from fast_withdraw tx *)
+  let fast_withdrawal_topic =
+    "0x6ac639f6112c9e9ea73bee0b6fa43fa41a2a72f9b0644e0e671e5698610b9443"
+  in
+  let find_data_given_topic ~topic (logs : Transaction.tx_log list) =
+    List.find_opt
+      (fun tx ->
+        match tx.Transaction.topics with
+        | [x] when String.equal x topic -> true
+        | _ -> false)
+      logs
+    |> Option.map (fun tx_log -> tx_log.Transaction.data)
+  in
+  let call_payout ~withdrawal_id ~fast_withdrawal_contract_address ~target
+      ~timestamp ~service_provider_proxy =
+    Client.transfer
+      ~force:true
+      ~wait:"1"
+      ~fee:(Tez.of_int 1)
+      ~fee_cap:(Tez.of_int 1)
+      ~gas_limit:100_000_000
+      ~storage_limit:Int.max_int
+      ~burn_cap:(Tez.of_int 100)
+      ~amount:(Tez.of_int 50)
+      ~giver:Constant.bootstrap1.public_key_hash
+      ~receiver:service_provider_proxy
+      ~entrypoint:"payout_proxy"
+      ~arg:
+        (Printf.sprintf
+           "(Pair %S %S %s %S %s %S)"
+           fast_withdrawal_contract_address
+           exchanger
+           withdrawal_id
+           target
+           timestamp
+           service_provider_pkh)
+      client
+  in
+  let f ~withdraw_receiver =
+    (*let* () = Lwt_unix.sleep 18. in*)
+    let rec loop () =
+      let*@ all_logs = Rpc.get_logs ~from_block:(Number 0) evm_node in
+      let data =
+        find_data_given_topic ~topic:fast_withdrawal_topic all_logs
+        |> Option.map (fun s -> String.sub s 2 (String.length s - 2))
+      in
+      match data with Some data -> return data | None -> loop ()
+    in
+    let* data = loop () in
+    let* res =
+      Eth_cli.decode_method
+        ~abi_label:"Fastwithdrawal(bytes22,uint256,uint256,uint256)"
+        ~method_:(String.sub fast_withdrawal_topic 2 8 ^ data)
+        ()
+    in
+    let open Ezjsonm in
+    let _target, withdrawal_id, _amount, timestamp =
+      (* Parse the JSON string *)
+      let json = from_string res in
+      (* Iterate through the JSON array and extract the values *)
+      match json with
+      | `A
+          [
+            `String target;
+            `String withdrawal_id;
+            `String amount;
+            `String timestamp;
+          ] ->
+          (target, withdrawal_id, amount, timestamp)
+      | _ -> assert false
+    in
+    let* () =
+      call_payout
+        ~service_provider_proxy:service_provider
+        ~withdrawal_id
+        ~fast_withdrawal_contract_address
+        ~target:withdraw_receiver
+        ~timestamp
+    in
+    Lwt.return_unit
+  in
+  let amount_mutez = Tez.of_mutez_int 100_000_000 in
+  let receiver =
+    Eth_account.
+      {
+        address = "0x1074Fd1EC02cbeaa5A90450505cF3B48D834f3EB";
+        private_key =
+          "0xb7c548b5442f5b28236f0dcd619f65aaaafd952240908adcf9642d8e616587ee";
+      }
+  in
+  let withdraw_receiver = "tz1fp5ncDmqYwYC568fREYz9iwQTgGQuKZqX" in
+  let* balance_withdraw_receiver =
+    Client.get_balance_for ~account:withdraw_receiver client
+  in
+  Check.((balance_withdraw_receiver = Tez.of_int 0) Tez.typ)
+    ~error_msg:(sf "Expected %%R as initial balance instead of %%L") ;
+  let* () =
+    deposit
+      ~amount_mutez
+      ~sc_rollup_address
+      ~bridge
+      ~depositor:admin
+      ~receiver:receiver.address
+      ~produce_block
+      client
+  in
+  let* () = check_balance ~receiver:receiver.address ~endpoint amount_mutez in
+  let amount_wei = Wei.of_tez @@ Tez.(amount_mutez /! Int64.of_int 2) in
+  let* _tx =
+    fast_withdraw
+      ~produce_block
+      ~evm_node
+      ~sc_rollup_address
+      ~commitment_period
+      ~challenge_window
+      ~amount_wei
+      ~sender:receiver
+      ~receiver:withdraw_receiver
+      ~sc_rollup_node
+      ~client
+      ~endpoint
+  and* _ = f ~withdraw_receiver in
+  let* balance = Client.get_balance_for ~account:withdraw_receiver client in
+  let* balance_service_provider_pkh_after =
+    Client.get_balance_for ~account:service_provider_pkh client
+  in
+  Check.((balance = Tez.of_int 50) Tez.typ)
+    ~error_msg:(sf "Expected %%R amount instead of %%L after withdrawal") ;
+  Check.(
+    (Tez.(balance_service_provider_pkh_before + of_int 50)
+    = balance_service_provider_pkh_after)
+      Tez.typ)
+    ~error_msg:
+      (sf
+         "Expected %%R amount instead of %%L after outbox message was executed") ;
   return ()
 
 let test_withdraw_amount =
@@ -6246,6 +6511,7 @@ let register_evm_node ~protocols =
   test_eth_call_input protocols ;
   test_preinitialized_evm_kernel protocols ;
   test_deposit_and_withdraw protocols ;
+  test_deposit_and_fast_withdraw protocols ;
   test_withdraw_amount protocols ;
   test_withdraw_via_calls protocols ;
   test_estimate_gas protocols ;

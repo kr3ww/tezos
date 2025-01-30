@@ -576,6 +576,7 @@ val make_kernel_installer_config :
   ?enable_dal:bool ->
   ?dal_slots:int list ->
   output:string ->
+  ?fast_withdrawal_contract_address:string ->
   unit ->
   (Process.t, unit) Runnable.t
 

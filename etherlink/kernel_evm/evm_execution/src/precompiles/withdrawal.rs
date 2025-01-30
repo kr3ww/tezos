@@ -364,6 +364,16 @@ pub fn withdrawal_precompile<Host: Runtime>(
                 return Ok(revert_withdrawal());
             };
 
+            let Some(fast_withdrawal) = read_fast_withdrawal(handler.borrow_host())
+            else {
+                log!(
+                    handler.borrow_host(),
+                    Info,
+                    "Withdrawal precompiled contract: failed to read ticketer"
+                );
+                return Ok(revert_withdrawal());
+            };
+
             let Some(ticket) = FA2_1Ticket::new(
                 Contract::Originated(ticketer.clone()),
                 MichelsonPair(0.into(), MichelsonOption(None)),
@@ -409,7 +419,7 @@ pub fn withdrawal_precompile<Host: Runtime>(
 
             let Some(message) = prepare_fast_withdraw_message(
                 parameters,
-                Contract::Originated(ticketer),
+                Contract::Originated(fast_withdrawal),
                 Some("default"),
             ) else {
                 log!(

@@ -1590,7 +1590,7 @@ let make_kernel_installer_config ?max_delayed_inbox_blueprint_length
     ?maximum_gas_per_transaction
     ?(max_blueprint_lookahead_in_seconds = ten_years_in_seconds)
     ?(set_account_code = []) ?(enable_fa_bridge = false) ?(enable_dal = false)
-    ?dal_slots ~output () =
+    ?dal_slots ~output ?fast_withdrawal_contract_address () =
   let set_account_code =
     List.flatten
     @@ List.map
@@ -1604,6 +1604,10 @@ let make_kernel_installer_config ?max_delayed_inbox_blueprint_length
         "max-delayed-inbox-blueprint-length"
         Int.to_string
         max_delayed_inbox_blueprint_length
+    @ Cli_arg.optional_arg
+        "fast-withdrawal-contract-address"
+        Fun.id
+        fast_withdrawal_contract_address
     @ Cli_arg.optional_switch "mainnet-compat" mainnet_compat
     @ Cli_arg.optional_switch "remove-whitelist" remove_whitelist
     @ Cli_arg.optional_arg "kernel-root-hash" Fun.id kernel_root_hash

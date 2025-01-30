@@ -1846,10 +1846,13 @@ let make_kernel_config_command =
           (config_key_flag ~name:"enable_fa_bridge")
           (config_key_flag ~name:"enable_dal")
           (config_key_arg ~name:"dal_slots" ~placeholder:"0,1,4,6,..."))
-       (args1
+       (args2
           (config_key_arg
              ~name:"max_delayed_inbox_blueprint_length"
-             ~placeholder:"1000")))
+             ~placeholder:"1000")
+          (config_key_arg
+             ~name:"fast_withdrawal_contract_address"
+             ~placeholder:"KT1...")))
     (prefixes ["make"; "kernel"; "installer"; "config"]
     @@ param
          ~name:"kernel config file"
@@ -1881,7 +1884,8 @@ let make_kernel_config_command =
              enable_fa_bridge,
              enable_dal,
              dal_slots ),
-           max_delayed_inbox_blueprint_length )
+           (max_delayed_inbox_blueprint_length, fast_withdrawal_contract_address)
+         )
          output
          () ->
       Evm_node_lib_dev.Kernel_config.make
@@ -1911,6 +1915,7 @@ let make_kernel_config_command =
         ?dal_slots
         ?set_account_code
         ?max_delayed_inbox_blueprint_length
+        ?fast_withdrawal_contract_address
         ~output
         ())
 

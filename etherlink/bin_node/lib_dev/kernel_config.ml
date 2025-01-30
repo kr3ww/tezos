@@ -29,7 +29,7 @@ let make ~mainnet_compat ~boostrap_balance ?bootstrap_accounts ?kernel_root_hash
     ?sequencer_pool_address ?maximum_allowed_ticks ?maximum_gas_per_transaction
     ?max_blueprint_lookahead_in_seconds ?remove_whitelist ?enable_fa_bridge
     ?enable_dal ?dal_slots ?set_account_code ?max_delayed_inbox_blueprint_length
-    ~output () =
+    ~output ?fast_withdrawal_contract_address () =
   let bootstrap_accounts =
     match bootstrap_accounts with
     | None -> []
@@ -104,8 +104,16 @@ let make ~mainnet_compat ~boostrap_balance ?bootstrap_accounts ?kernel_root_hash
     @ make_instr ~path_prefix:"/evm/feature_flags/" enable_fa_bridge
     @ make_instr ~path_prefix:"/evm/feature_flags/" enable_dal
     @ make_instr ~convert:decimal_list_to_bytes dal_slots
-    @ make_instr
-        ~convert:(fun s -> Ethereum_types.u16_to_bytes (int_of_string s))
-        max_delayed_inbox_blueprint_length
+    @
+    match fast_withdrawal_contract_address with
+    | Some (_, address) ->
+        make_instr
+          ~path_prefix:"/evm/world_state/"
+          (Some ("fast_withdrawal", address))
+    | None ->
+        []
+        @ make_instr
+            ~convert:(fun s -> Ethereum_types.u16_to_bytes (int_of_string s))
+            max_delayed_inbox_blueprint_length
   in
   Installer_config.to_file instrs ~output

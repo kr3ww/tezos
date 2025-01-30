@@ -37,5 +37,6 @@ val make :
   ?set_account_code:(string * string) list ->
   ?max_delayed_inbox_blueprint_length:string * string ->
   output:string ->
+  ?fast_withdrawal_contract_address:string * string ->
   unit ->
   unit tzresult Lwt.t
