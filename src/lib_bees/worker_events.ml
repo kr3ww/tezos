@@ -47,6 +47,8 @@ module type S = sig
 
   val emit : 'a Internal_event.Simple.t -> 'a -> unit Lwt.t
 
+  val emit_eio : 'a Internal_event.Simple.t -> 'a -> unit
+
   val emit__dont_wait__use_with_care : 'a Internal_event.Simple.t -> 'a -> unit
 end
 
