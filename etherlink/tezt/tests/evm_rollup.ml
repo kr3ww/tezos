@@ -2729,6 +2729,7 @@ let test_deposit_and_fast_withdraw =
         extract_data_by_topic ~topic:fast_withdrawal_event_topic all_logs
         |> Option.map (fun s -> String.sub s 2 (String.length s - 2))
       in
+      let* () = Lwt_unix.sleep 1. in
       match data with
       | Some data -> return data
       | None -> loop_until_event_detected ()
