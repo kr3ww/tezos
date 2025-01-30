@@ -3685,6 +3685,7 @@ let octez_validation =
         octez_protocol_updater |> open_;
         octez_stdlib_unix |> open_;
         octez_version_value;
+        octez_bees;
       ]
 
 let octez_store_shared =
