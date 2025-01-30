@@ -114,6 +114,41 @@ let solved_broken_rule =
     ("solution_msg", string)
     ~pp1:Format.pp_print_string
 
+let create_config_file =
+  declare_1
+    ~section
+    ~alternative_color
+    ~level:Notice
+    ~name:"create_config_file"
+    ~msg:"There is no file {config_file}, so one will be created."
+    ("config_file", string)
+
+let use_config_file =
+  declare_1
+    ~section
+    ~alternative_color
+    ~level:Notice
+    ~name:"use_config_file"
+    ~msg:
+      "Found configuration file at: {config_file}. This will be used for the \
+       command line arguments of the baker."
+    ("config_file", string)
+
+let use_existing_protocol_entry =
+  declare_3
+    ~section
+    ~alternative_color
+    ~level:Notice
+    ~name:"use_existing_protocol_entry"
+    ~msg:
+      "The configuration for protocol {protocol} from configuration file \
+       {config_file} will be used. The command line arguments are \
+       {baker_args}. If you want to update them, please run the agnostic baker \
+       command with `--override-config` flag enabled."
+    ("config_file", string)
+    ("protocol", string)
+    ("baker_args", string)
+
 (* Warning *)
 let experimental_binary =
   declare_0
@@ -136,3 +171,25 @@ let detected_broken_rule =
     ~msg:"{error_msg}"
     ("error_msg", string)
     ~pp1:Format.pp_print_string
+
+let cannot_decode_config_file =
+  declare_2
+    ~section
+    ~alternative_color
+    ~level:Warning
+    ~name:"cannot_decode_config_file"
+    ~msg:"Cannot decode config file: {config_file}. \n    Error message: {err}"
+    ("config_file", string)
+    ("err", string)
+
+let missing_protocol_config =
+  declare_2
+    ~section
+    ~alternative_color
+    ~level:Warning
+    ~name:"missing_protocol_config"
+    ~msg:
+      "Missing entry for protocol {protocol} in configuration file \
+       {config_file}"
+    ("protocol", string)
+    ("config_file", string)

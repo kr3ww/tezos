@@ -10,6 +10,7 @@ type args = {
   node_endpoint : string;
   base_dir : string option;
   binaries_directory : string option;
+  config_dir : string option;
   baker_args : string list;
   auto_patch_cli : bool;
 }

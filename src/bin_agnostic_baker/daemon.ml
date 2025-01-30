@@ -38,6 +38,7 @@ module type BAKER = sig
   val spawn_baker :
     Protocol_hash.t ->
     binaries_directory:string option ->
+    config_dir:string option ->
     baker_args:string trace ->
     auto_patch_cli:bool ->
     (baker, tztrace) result Lwt.t
@@ -76,16 +77,33 @@ module MakeBaker (Name : Lwt_process_watchdog.NAME) : BAKER = struct
       baker_args
       broken_rules
 
-  (** [spawn_baker protocol_hash ~binaries_directory ~baker_args ~auto_patch_cli]
+  (** [spawn_baker protocol_hash ~binaries_directory ~config_dir ~baker_args ~auto_patch_cli]
       spawns a baker for the given [protocol_hash] using the [~binaries_directory]
       as path for the baker binary and with [~baker_args] as command line arguments.
+
+      If the [~config_dir] argument is provided, then the baker arguments used will be
+      the ones found in the configuration file from the given directory, under the mapping
+      corresponding to the given [protocol_hash].
 
       If [~auto_patch_cli] argument is [true], then in case the baker command does
       not "work" (i.e. does not obey the rules specified in `baker_args_rules`) regarding
       its CLI arguments, then the command will pe patched automatically. *)
-  let spawn_baker protocol_hash ~binaries_directory ~baker_args ~auto_patch_cli
-      =
+  let spawn_baker protocol_hash ~binaries_directory ~config_dir ~baker_args
+      ~auto_patch_cli =
     let open Lwt_result_syntax in
+    (* Obtain arguments from configuration file if provided *)
+    let* baker_args =
+      match config_dir with
+      | None -> return baker_args
+      | Some config_dir ->
+          let* baker_args_opt =
+            Configuration.get_args
+              ~protocol:(Parameters.protocol_short_hash protocol_hash)
+              ~config_dir
+          in
+          return @@ Option.value ~default:baker_args baker_args_opt
+    in
+    (* Update current arguments if automatic patching is enabled *)
     let*! baker_args =
       if auto_patch_cli then
         let*! () =
@@ -136,6 +154,7 @@ type baker_instance = Baker : (module BAKER) -> baker_instance
 type 'a state = {
   binaries_directory : string option;
   node_endpoint : string;
+  config_dir : string option;
   baker_args : string list;
   auto_patch_cli : bool;
   mutable current_baker : (baker_instance * baker) option;
@@ -208,6 +227,7 @@ let hot_swap_baker ~state ~next_protocol_hash =
       NewBaker.spawn_baker
         next_protocol_hash
         ~binaries_directory:state.binaries_directory
+        ~config_dir:state.config_dir
         ~baker_args:state.baker_args
         ~auto_patch_cli:state.auto_patch_cli
     in
@@ -291,6 +311,7 @@ let may_start_initial_baker state =
             NewBaker.spawn_baker
               protocol_hash
               ~binaries_directory:state.binaries_directory
+              ~config_dir:state.config_dir
               ~baker_args:state.baker_args
               ~auto_patch_cli:state.auto_patch_cli
           in
@@ -323,10 +344,12 @@ let may_start_initial_baker state =
   in
   may_start ~head_stream:None ()
 
-let create ~binaries_directory ~node_endpoint ~baker_args ~auto_patch_cli =
+let create ~binaries_directory ~node_endpoint ~config_dir ~baker_args
+    ~auto_patch_cli =
   {
     binaries_directory;
     node_endpoint;
+    config_dir;
     baker_args;
     auto_patch_cli;
     current_baker = None;

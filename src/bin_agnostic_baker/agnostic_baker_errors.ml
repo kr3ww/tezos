@@ -10,6 +10,7 @@ type error +=
   | Cannot_connect_to_node of string
   | Cannot_decode_node_data of string
   | Missing_current_baker
+  | Invalid_config_dir of string
 
 let () =
   Error_monad.register_error_kind
@@ -51,4 +52,15 @@ let () =
     ~pp:(fun ppf () -> Format.fprintf ppf "Missing current baker")
     Data_encoding.(unit)
     (function Missing_current_baker -> Some () | _ -> None)
-    (fun () -> Missing_current_baker)
+    (fun () -> Missing_current_baker) ;
+  Error_monad.register_error_kind
+    `Permanent
+    ~id:"agnostic_baker.invalid_config_dir"
+    ~title:"Invalid configuration directory"
+    ~description:
+      "Invalid directory for configuration file of the agnostic baker."
+    ~pp:(fun ppf config_dir ->
+      Format.fprintf ppf "Invalid configuration directory: %s" config_dir)
+    Data_encoding.(obj1 (req "config_dir" string))
+    (function Invalid_config_dir config_dir -> Some config_dir | _ -> None)
+    (fun config_dir -> Invalid_config_dir config_dir)

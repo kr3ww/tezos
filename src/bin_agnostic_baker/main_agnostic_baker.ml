@@ -12,6 +12,7 @@ let run () =
           node_endpoint;
           base_dir;
           binaries_directory;
+          config_dir;
           baker_args;
           auto_patch_cli;
         } =
@@ -23,7 +24,12 @@ let run () =
       ()
   in
   let daemon =
-    Daemon.create ~binaries_directory ~node_endpoint ~baker_args ~auto_patch_cli
+    Daemon.create
+      ~binaries_directory
+      ~node_endpoint
+      ~config_dir
+      ~baker_args
+      ~auto_patch_cli
   in
   let* () = Daemon.run daemon in
   let*! () = Lwt_utils.never_ending () in

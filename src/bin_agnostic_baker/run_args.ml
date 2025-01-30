@@ -15,6 +15,8 @@ let base_dir_arg = "--base-dir"
 
 let base_dir_short_arg = "--b"
 
+let config_dir_arg = "--config-dir"
+
 let auto_patch_cli_arg = "--auto-patch-cli"
 
 let help_arg = "--help"
@@ -29,9 +31,12 @@ let print_help () =
     "OCTEZ-EXPERIMENTAL-AGNOSTIC-BAKER-COMMANDS:\n\
     \  %s: display help\n\
     \  %s: path to the octez-baker binaries\n\
+    \  %s: use configuration file found in this directory to extract the \
+     command line arguments for the baker binary\n\
     \  %s: try to automatically patch the CLI errors @.@."
     help_arg
     binaries_directory_arg
+    config_dir_arg
     auto_patch_cli_arg ;
   Format.printf
     "OCTEZ-BAKER-COMMANDS:\n Run ./octez-baker-<PROTOCOL_HASH> --help@."
@@ -81,10 +86,13 @@ let fail_on_empty_baker_args baker_args =
 
 let get_base_dir = get_arg_value ~arg:base_dir_arg ~short_arg:base_dir_short_arg
 
+let get_config_dir = get_arg_value ~arg:config_dir_arg
+
 type args = {
   node_endpoint : string;
   base_dir : string option;
   binaries_directory : string option;
+  config_dir : string option;
   baker_args : string list;
   auto_patch_cli : bool;
 }
@@ -105,6 +113,14 @@ let parse_args all_args =
       (get_endpoint baker_args)
   in
   let binaries_directory = get_binaries_directory agnostic_baker_args in
+  let config_dir = get_config_dir agnostic_baker_args in
   let auto_patch_cli = auto_patch_cli_cmd agnostic_baker_args in
   let base_dir = get_base_dir baker_args in
-  {node_endpoint; base_dir; binaries_directory; baker_args; auto_patch_cli}
+  {
+    node_endpoint;
+    base_dir;
+    binaries_directory;
+    config_dir;
+    baker_args;
+    auto_patch_cli;
+  }
