@@ -426,7 +426,8 @@ module ReadIO = struct
         | Error (#P2p_fd.read_write_error as error) -> fail error)
       (fun exn -> fail (`Unexpected_error exn))
 
-  type out_param = Circular_buffer.data tzresult Lwt_pipe.Maybe_bounded.t
+  type out_param =
+    (Circular_buffer.data, io_error) result Lwt_pipe.Maybe_bounded.t
 
   (* [push] data to the pipe, feeding the application's data consumer. *)
   let push p msg =
@@ -444,8 +445,7 @@ module ReadIO = struct
   let close p io_error =
     (* The mix between polymorphic variants/error is an intermediate
        state to be fixed in the future. *)
-    let tztrace = tztrace_of_io_error io_error in
-    Unit.catch_s (fun () -> Lwt_pipe.Maybe_bounded.push p (Error tztrace))
+    Unit.catch_s (fun () -> Lwt_pipe.Maybe_bounded.push p (Error io_error))
 end
 
 module ReadScheduler = Scheduler (ReadIO)

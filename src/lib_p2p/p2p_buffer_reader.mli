@@ -37,13 +37,20 @@ type readable
 (** A data destination. Reading functions copy data {i into} it. *)
 type buffer
 
+type io_error =
+  [ `Pipe_closed
+  | `Connection_lost of exn
+  | `Connection_closed_by_peer
+  | `Connection_locally_closed
+  | `Unexpected_error of exn ]
+
 (** [mk_readable ~read_buffer ~read_queue] creates a {!readable} that uses
     [read_buffer] to store data and [read_queue] to notify asynchronously
     that data was written.
 *)
 val mk_readable :
   read_buffer:Circular_buffer.t ->
-  read_queue:Circular_buffer.data tzresult Lwt_pipe.Maybe_bounded.t ->
+  read_queue:(Circular_buffer.data, io_error) result Lwt_pipe.Maybe_bounded.t ->
   readable
 
 (** [mk_buffer ?pos ?length_to_copy bytes] creates a {!buffer} for copying

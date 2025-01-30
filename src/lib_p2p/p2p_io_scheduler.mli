@@ -54,6 +54,16 @@ val create :
   unit ->
   t
 
+(* Those errors can be raised while reading or writing on a socket or
+   while pushing or poping from a queue of messages (from the
+   application) *)
+type io_error =
+  [ `Pipe_closed
+  | `Connection_lost of exn
+  | `Connection_closed_by_peer
+  | `Connection_locally_closed
+  | `Unexpected_error of exn ]
+
 (** [ma_state sched] returns the state of the moving average
     worker. *)
 val ma_state : t -> Moving_average.state

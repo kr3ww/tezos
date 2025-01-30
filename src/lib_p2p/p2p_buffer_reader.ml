@@ -59,9 +59,16 @@ let () =
     (fun (expected, pos, length_to_copy, buflen) ->
       Invalid_read_request {expected; pos; length_to_copy; buflen})
 
+type io_error =
+  [ `Pipe_closed
+  | `Connection_lost of exn
+  | `Connection_closed_by_peer
+  | `Connection_locally_closed
+  | `Unexpected_error of exn ]
+
 type readable = {
   read_buffer : Circular_buffer.t;
-  read_queue : Circular_buffer.data tzresult Lwt_pipe.Maybe_bounded.t;
+  read_queue : (Circular_buffer.data, io_error) result Lwt_pipe.Maybe_bounded.t;
   mutable partial_read : Circular_buffer.data option;
 }
 
@@ -131,7 +138,11 @@ let read_from readable {pos = offset; length_to_copy; buf} data =
            ~into:buf
            ~offset) ;
       Ok read_len
-  | Error _ -> Result_syntax.tzfail P2p_errors.Connection_closed
+  | Error (#io_error as error) ->
+      (* We lose the type of the error here, we could move it back to
+         the application layer in the futre. *)
+      ignore error ;
+      Result_syntax.tzfail P2p_errors.Connection_closed
 
 let read ?canceler readable buffer =
   let open Lwt_syntax in
@@ -141,8 +152,11 @@ let read ?canceler readable buffer =
       Lwt.return (read_from readable buffer (Ok msg))
   | None ->
       let+ m =
-        protect ?canceler (fun () ->
+        Error_monad.protect_result ?canceler (fun () ->
             Lwt_pipe.Maybe_bounded.pop readable.read_queue)
+      in
+      let m =
+        match m with Error exn -> Error (`Unexpected_error exn) | Ok r -> r
       in
       read_from readable buffer m
 
