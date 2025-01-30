@@ -60,7 +60,7 @@ type protocol_status = Active | Frozen | Ignore
 (** Returns the protocol status given the full protocol value. *)
 val protocol_status : Protocol.t -> protocol_status
 
-(** Create a agnostic baker.
+(** Create an agnostic baker.
 
     This function just creates a value of type [t], it does not call {!val:run}.
 
@@ -89,15 +89,23 @@ val protocol_status : Protocol.t -> protocol_status
     account".
 
     [liquidity_baking_toggle_vote] is passed to the agnostic baker
-    daemon through the flags [--liquidity-baking-toggle-vote]. If
+    daemon through the flag [--liquidity-baking-toggle-vote]. If
     [--liquidity-baking-toggle-vote] is [None], then
     [--liquidity-baking-toggle-vote] is not passed. If it is [Some x]
     then [--liquidity-baking-toggle-vote x] is passed. The default
     value is [Some Pass].
 
+    [config_dir] is passed to the agnostic baker daemon through [--config-dir] flag.
+    It is used when the binary wants to create/use a configuration file to obtain
+    its protocol specific arguments.
+
     [auto_patch_cli] is a flag used for an automatic mechanism which tries to correct the
     command line call of the baker, to obey the rules specific to the baker binary (this
     can vary depending on the corresponding protocol).
+
+    [override-config] is passed to the agnostic baker daemon through [--override-config]
+    flag. It defaults to [false] and it is used to override the configuration found
+    in the configuration file from [config_dir].
 
     If [remote_mode] is specified, the agnostic baker will run in RPC-only mode.
  *)
@@ -110,7 +118,9 @@ val create :
   ?delegates:string list ->
   ?remote_mode:bool ->
   ?liquidity_baking_toggle_vote:liquidity_baking_vote option ->
+  ?config_dir:string ->
   ?auto_patch_cli:bool ->
+  ?override_config:bool ->
   Node.t ->
   Client.t ->
   t
@@ -141,7 +151,9 @@ val create_from_uris :
   base_dir:string ->
   node_data_dir:string ->
   node_rpc_endpoint:Endpoint.t ->
+  ?config_dir:string ->
   auto_patch_cli:bool ->
+  override_config:bool ->
   unit ->
   t
 
@@ -192,7 +204,9 @@ val init :
   ?delegates:string list ->
   ?remote_mode:bool ->
   ?liquidity_baking_toggle_vote:liquidity_baking_vote option ->
+  ?config_dir:string ->
   ?auto_patch_cli:bool ->
+  ?override_config:bool ->
   Node.t ->
   Client.t ->
   t Lwt.t
