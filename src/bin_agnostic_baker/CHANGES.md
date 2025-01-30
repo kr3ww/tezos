@@ -1,0 +1,16 @@
+# Agnostic Baker Changelog
+
+- Improve existing documentation [!16491](https://gitlab.com/tezos/tezos/-/merge_requests/16491)
+- Fix and improve tezt tests [!16492](https://gitlab.com/tezos/tezos/-/merge_requests/16492)
+- Release agnostic baker as experimental [!16318](https://gitlab.com/tezos/tezos/-/merge_requests/16318)
+- Agnostic baker uses generic watchdog [!15508](https://gitlab.com/tezos/tezos/-/merge_requests/15508)
+- Change name into `octez-experimental-agnostic-baker` [!16434](https://gitlab.com/tezos/tezos/-/merge_requests/16434)
+- Fix `--without-dal` issue in tezt tests [!16426](https://gitlab.com/tezos/tezos/-/merge_requests/16426)
+- Add remote signer tezt tests [!16201](https://gitlab.com/tezos/tezos/-/merge_requests/16201)
+- Refactoring and cleanup [!15325](https://gitlab.com/tezos/tezos/-/merge_requests/15324)
+- Agnostic baker switches on new protocol [!15305](https://gitlab.com/tezos/tezos/-/merge_requests/15305)
+- Logs improvement [!15072](https://gitlab.com/tezos/tezos/-/merge_requests/15072)
+- Agnostic baker starts on known active protocol [!15071](https://gitlab.com/tezos/tezos/-/merge_requests/15071)
+- Add monitoring of voting periods - [!15046](https://gitlab.com/tezos/tezos/-/merge_requests/15046)
+- Prevent agnostic baker to be run without arguments - [!15202](https://gitlab.com/tezos/tezos/-/merge_requests/15202)
+- Introduce dummy agnostic baker - [!15029](https://gitlab.com/tezos/tezos/-/merge_requests/15029)
