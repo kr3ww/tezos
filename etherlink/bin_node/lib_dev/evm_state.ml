@@ -329,7 +329,22 @@ let apply_blueprint ~l2_chain_id ?wasm_pvm_fallback ?log_file ?profile ~data_dir
   | Some ({number = Qty after_height; _} as block)
     when Z.(equal next_blueprint_number_before after_height) ->
       return (Apply_success {evm_state; block})
-  | _ -> return Apply_failure
+  | Some {number = Qty after_height; _} ->
+      Format.eprintf
+        "Blueprint application error: after applying the blueprint, height is \
+         %a, should be %a%!@."
+        Z.pp_print
+        after_height
+        Z.pp_print
+        next_blueprint_number_before ;
+      return Apply_failure
+  | None ->
+      Format.eprintf
+        "Blueprint application error: after applying the blueprint, the \
+         resulting hash is %a but no block was found there%!@."
+        pp_block_hash
+        block_hash ;
+      return Apply_failure
 
 let delete ~kind evm_state path =
   let open Lwt_syntax in
