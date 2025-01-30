@@ -2663,7 +2663,7 @@ let test_deposit_and_fast_withdraw =
   in
   (* Define the service provider's Tezos public key hash (PKH). This address will act as the service provider in the test. *)
   let service_provider_pkh = "tz1TGKSrZrBpND3PELJ43nVdyadoeiM1WMzb" in
-  let* balance_service_provider_pkh_before =
+  let* initial_service_provider_balance =
     Client.get_balance_for ~account:service_provider_pkh client
   in
 
@@ -2672,7 +2672,7 @@ let test_deposit_and_fast_withdraw =
   in
   (* Define the fast withdrawal event log topic, which will be searched for in the EVM logs.
      This topic is a hashed identifier that corresponds to the fast withdrawal transaction event. *)
-  let fast_withdrawal_topic =
+  let fast_withdrawal_event_topic =
     Tezos_crypto.Hacl.Hash.Keccak_256.digest
       (Bytes.of_string fast_withdrawal_event_signature)
     |> Hex.of_bytes |> Hex.show |> add_0x
@@ -2680,7 +2680,7 @@ let test_deposit_and_fast_withdraw =
 
   (* Function to extract the event data from the EVM logs based on the provided topic.
      This searches the transaction logs for the specified topic and returns the corresponding data. *)
-  let find_data_given_topic ~topic (logs : Transaction.tx_log list) =
+  let extract_data_by_topic ~topic (logs : Transaction.tx_log list) =
     List.find_opt
       (fun tx ->
         match tx.Transaction.topics with
@@ -2692,7 +2692,7 @@ let test_deposit_and_fast_withdraw =
 
   (* Function to execute the payout by invoking the `payout_proxy` entrypoint on the L1 contract.
      The payout transfers funds to the service provider based on the withdrawal details. *)
-  let call_payout ~withdrawal_id ~fast_withdrawal_contract_address ~target
+  let execute_payout ~withdrawal_id ~fast_withdrawal_contract_address ~target
       ~timestamp ~service_provider_proxy =
     Client.transfer
       ~force:true
@@ -2721,22 +2721,24 @@ let test_deposit_and_fast_withdraw =
 
   (* Function to handle the payout after detecting the fast withdrawal event.
      It continuously checks the EVM logs for the fast withdrawal event and executes the payout once it's found. *)
-  let payout ~withdraw_receiver =
-    let rec loop () =
+  let payout_service_provider ~withdraw_receiver =
+    let rec loop_until_event_detected () =
       let*@ all_logs = Rpc.get_logs ~from_block:(Number 0) evm_node in
       let data =
-        find_data_given_topic ~topic:fast_withdrawal_topic all_logs
+        extract_data_by_topic ~topic:fast_withdrawal_event_topic all_logs
         |> Option.map (fun s -> String.sub s 2 (String.length s - 2))
       in
-      match data with Some data -> return data | None -> loop ()
+      match data with
+      | Some data -> return data
+      | None -> loop_until_event_detected ()
     in
-    let* data = loop () in
+    let* data = loop_until_event_detected () in
 
     (* Decode the fast withdrawal event to extract the withdrawal details, including target address, withdrawal ID, and timestamp. *)
     let* res =
       Eth_cli.decode_method
-        ~abi_label:"Fastwithdrawal(bytes22,uint256,uint256,uint256)"
-        ~method_:(String.sub fast_withdrawal_topic 2 8 ^ data)
+        ~abi_label:fast_withdrawal_event_signature
+        ~method_:(String.sub fast_withdrawal_event_topic 2 8 ^ data)
         ()
     in
     let open Ezjsonm in
@@ -2756,7 +2758,7 @@ let test_deposit_and_fast_withdraw =
 
     (* Execute the payout to the service provider using the withdrawal details extracted from the event. *)
     let* () =
-      call_payout
+      execute_payout
         ~service_provider_proxy:service_provider
         ~withdrawal_id
         ~fast_withdrawal_contract_address
@@ -2818,10 +2820,10 @@ let test_deposit_and_fast_withdraw =
       ~sc_rollup_node
       ~client
       ~endpoint
-  and* () = payout ~withdraw_receiver in
+  and* () = payout_service_provider ~withdraw_receiver in
 
   let* balance = Client.get_balance_for ~account:withdraw_receiver client in
-  let* balance_service_provider_pkh_after =
+  let* final_withdraw_receiver_balance =
     Client.get_balance_for ~account:service_provider_pkh client
   in
 
@@ -2831,8 +2833,8 @@ let test_deposit_and_fast_withdraw =
 
   (* Verify that the service provider's balance increased by 50 tez after the fast withdrawal payout. *)
   Check.(
-    (Tez.(balance_service_provider_pkh_before + of_int 50)
-    = balance_service_provider_pkh_after)
+    (Tez.(initial_service_provider_balance + of_int 50)
+    = final_withdraw_receiver_balance)
       Tez.typ)
     ~error_msg:
       (sf
