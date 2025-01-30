@@ -103,8 +103,6 @@ COPY --chown=tezos:tezos .gitconfig /home/tezos/
 RUN apk update \
 # Do not use apk --no-cache here because opam needs the cache.
 # See https://github.com/ocaml/opam/issues/5186
-# postgresql14-dev needed b/c of some opam package dependency (LATER: can we fix this?)
-# using v3.20 repository for installing it
  && apk add --no-cache \
     autoconf \
     automake \
@@ -128,7 +126,6 @@ RUN apk update \
     openssl-dev \
     patch \
     perl \
-    postgresql14-dev --repository=https://dl-cdn.alpinelinux.org/alpine/v3.20/community \
     rsync \
     tar \
     unzip \
