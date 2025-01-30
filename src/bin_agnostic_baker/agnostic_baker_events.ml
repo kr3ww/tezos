@@ -23,6 +23,7 @@ let starting_baker =
     ("proto", Protocol_hash.encoding)
     ("args", string)
     ~pp1:Protocol_hash.pp_short
+    ~pp2:Format.pp_print_string
 
 let baker_running =
   declare_1
@@ -122,6 +123,7 @@ let create_config_file =
     ~name:"create_config_file"
     ~msg:"There is no file {config_file}, so one will be created."
     ("config_file", string)
+    ~pp1:Format.pp_print_string
 
 let use_config_file =
   declare_1
@@ -133,6 +135,7 @@ let use_config_file =
       "Found configuration file at: {config_file}. This will be used for the \
        command line arguments of the baker."
     ("config_file", string)
+    ~pp1:Format.pp_print_string
 
 let use_existing_protocol_entry =
   declare_3
@@ -148,6 +151,8 @@ let use_existing_protocol_entry =
     ("config_file", string)
     ("protocol", string)
     ("baker_args", string)
+    ~pp1:Format.pp_print_string
+    ~pp3:Format.pp_print_string
 
 let update_protocol_entry =
   declare_3
@@ -161,6 +166,8 @@ let update_protocol_entry =
     ("config_file", string)
     ("protocol", string)
     ("baker_args", string)
+    ~pp1:Format.pp_print_string
+    ~pp3:Format.pp_print_string
 
 (* Warning *)
 let experimental_binary =
@@ -194,6 +201,7 @@ let cannot_decode_config_file =
     ~msg:"Cannot decode config file: {config_file}. \n    Error message: {err}"
     ("config_file", string)
     ("err", string)
+    ~pp1:Format.pp_print_string
 
 let missing_protocol_config =
   declare_2
@@ -206,3 +214,4 @@ let missing_protocol_config =
        {config_file}"
     ("protocol", string)
     ("config_file", string)
+    ~pp2:Format.pp_print_string
