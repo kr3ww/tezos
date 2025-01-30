@@ -95,11 +95,6 @@ val protocol_status : Protocol.t -> protocol_status
     then [--liquidity-baking-toggle-vote x] is passed. The default
     value is [Some Pass].
 
-    [use_dal_node] is passed to the agnostic baker daemon through the
-    [--without-dal] or [--dal-node <uri>] flags. If the flag is [None], the
-    former option is passed, otherwise if the flag is [Some <uri>], then the
-    latter option is passed. The default value is [None].
-
     [auto_patch_cli] is a flag used for an automatic mechanism which tries to correct the
     command line call of the baker, to obey the rules specific to the baker binary (this
     can vary depending on the corresponding protocol).
@@ -115,7 +110,6 @@ val create :
   ?delegates:string list ->
   ?remote_mode:bool ->
   ?liquidity_baking_toggle_vote:liquidity_baking_vote option ->
-  ?use_dal_node:string ->
   ?auto_patch_cli:bool ->
   Node.t ->
   Client.t ->
@@ -144,7 +138,6 @@ val create_from_uris :
   ?delegates:string list ->
   ?remote_mode:bool ->
   ?liquidity_baking_toggle_vote:liquidity_baking_vote option ->
-  ?use_dal_node:string ->
   base_dir:string ->
   node_data_dir:string ->
   node_rpc_endpoint:Endpoint.t ->
@@ -199,7 +192,6 @@ val init :
   ?delegates:string list ->
   ?remote_mode:bool ->
   ?liquidity_baking_toggle_vote:liquidity_baking_vote option ->
-  ?use_dal_node:string ->
   ?auto_patch_cli:bool ->
   Node.t ->
   Client.t ->
