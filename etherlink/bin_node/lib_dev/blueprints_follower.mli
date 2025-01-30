@@ -14,6 +14,12 @@ type handler =
   Blueprint_types.with_events ->
   [`Check_for_reorg of quantity | `Continue] tzresult Lwt.t
 
+(** Watcher to be notified of syncing status. *)
+val sync_watcher : Subscription.output Lwt_watcher.input
+
+(** Retrieve current synchronization status. *)
+val get_sync : unit -> Subscription.output
+
 (** [start ~time_between_blocks ~evm_node_endpoint ~get_next_blueprint_number k]
     is a never-returning function which iterates over blueprints streamed by
     [evm_node_endpoint], calling [k] for each blueprint in order.
