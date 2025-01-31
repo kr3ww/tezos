@@ -237,6 +237,20 @@ let maximum_blueprints_lag_arg =
        before trying to send its backlog again."
     Params.int
 
+let l2_chain_id_arg =
+  Tezos_clic.arg
+    ~long:"chain-id"
+    ~placeholder:"ID"
+    ~doc:"The chain id of the L2 chain"
+    Params.int
+
+let l2_chain_ids_arg =
+  Tezos_clic.multiple_arg
+    ~long:"chain-id"
+    ~placeholder:"ID"
+    ~doc:"The chain id of the L2 chain"
+    Params.int
+
 let maximum_blueprints_ahead_arg =
   Tezos_clic.arg
     ~long:"maximum-blueprints-ahead"
@@ -726,6 +740,18 @@ let common_config_args =
     restricted_rpcs_arg
     blacklisted_rpcs_arg
     whitelisted_rpcs_arg
+    finalized_view_arg
+
+let common_multichain_config_args =
+  Tezos_clic.args9
+    data_dir_arg
+    l2_chain_ids_arg
+    log_filter_max_nb_blocks_arg
+    log_filter_max_nb_logs_arg
+    log_filter_chunk_size_arg
+    keep_alive_arg
+    rollup_node_endpoint_arg
+    verbose_arg
     finalized_view_arg
 
 let compress_on_the_fly_arg : (bool, unit) Tezos_clic.arg =
@@ -1782,6 +1808,212 @@ mode.|}
       let* () = websocket_checks config in
       Configuration.save ~force ~data_dir config)
 
+let init_multichain_config_command =
+  let open Tezos_clic in
+  let open Lwt_result_syntax in
+  let open Evm_node_lib_dev_encoding in
+  command
+    ~desc:
+      {|Create an initial config with default value.
+      If the <rollup-node-endpoint> is set then adds the configuration for the proxy
+      mode.
+      If the  <sequencer-key> is set,then adds the configuration for the sequencer and
+      threshold encryption sequencer modes.
+      If the <evm-node-endpoint> is set then adds the configuration for the observer
+      mode.|}
+    (merge_options
+       common_multichain_config_args
+       (args18
+          (* sequencer and observer config*)
+          preimages_arg
+          preimages_endpoint_arg
+          native_execution_policy_arg
+          time_between_blocks_arg
+          max_number_of_chunks_arg
+          sequencer_key_arg
+          maximum_blueprints_lag_arg
+          maximum_blueprints_ahead_arg
+          maximum_blueprints_catchup_arg
+          catchup_cooldown_arg
+          evm_node_endpoint_arg
+          bundler_node_endpoint_arg
+          sequencer_sidecar_endpoint_arg
+          (* others option *)
+          dont_track_rollup_node_arg
+          wallet_dir_arg
+          (Tezos_clic.switch
+             ~long:"force"
+             ~short:'f'
+             ~doc:"Overwrites the configuration file when it exists."
+             ())
+          dal_slots_arg
+          (supported_network_arg
+             ~why:
+               "If set, some configuration options defaults to well-known \
+                values for the selected network."
+             ())))
+    (prefixes ["init"; "multichain"; "config"] @@ stop)
+    (fun ( ( data_dir,
+             l2_chain_ids,
+             log_filter_max_nb_blocks,
+             log_filter_max_nb_logs,
+             log_filter_chunk_size,
+             keep_alive,
+             rollup_node_endpoint,
+             verbose,
+             finalized_view ),
+           ( preimages,
+             preimages_endpoint,
+             native_execution_policy,
+             time_between_blocks,
+             max_number_of_chunks,
+             sequencer_str,
+             max_blueprints_lag,
+             max_blueprints_ahead,
+             max_blueprints_catchup,
+             catchup_cooldown,
+             evm_node_endpoint,
+             threshold_encryption_bundler_endpoint,
+             sequencer_sidecar_endpoint,
+             dont_track_rollup_node,
+             wallet_dir,
+             force,
+             dal_slots,
+             network ) )
+         () ->
+      Evm_node_lib_dev.Data_dir.use ~data_dir @@ fun () ->
+      let* sequencer_key =
+        Option.map_es
+          (fun str ->
+            let wallet_ctxt = register_wallet ~wallet_dir () in
+            Client_keys.Secret_key.parse_source_string wallet_ctxt str)
+          sequencer_str
+      in
+      let l2_chain_ids =
+        match l2_chain_ids with
+        | None -> []
+        | Some l2_chain_ids -> List.map L2_chain_id.from_int l2_chain_ids
+      in
+      let* config =
+        Cli.create_or_read_config
+          ~data_dir
+          ~l2_chains:(`Ids l2_chain_ids)
+          ?log_filter_max_nb_blocks
+          ?log_filter_max_nb_logs
+          ?log_filter_chunk_size
+          ~keep_alive
+          ?rollup_node_endpoint
+          ?dont_track_rollup_node:
+            (* If `dont_track_rollup_node` is false, it means the argument was
+               omitted from the command-line. As a consequence, we default to
+               the config value by passing [None]. *)
+            (if dont_track_rollup_node then Some true else None)
+          ?preimages
+          ?preimages_endpoint
+          ?native_execution_policy
+          ?time_between_blocks
+          ?max_number_of_chunks
+          ?sequencer_key
+          ?evm_node_endpoint
+          ?threshold_encryption_bundler_endpoint
+          ?sequencer_sidecar_endpoint
+          ?max_blueprints_lag
+          ?max_blueprints_ahead
+          ?max_blueprints_catchup
+          ?catchup_cooldown
+          ~verbose
+          ?dal_slots
+          ~finalized_view
+          ?network
+          ()
+      in
+      let*! () =
+        let open Tezos_base_unix.Internal_event_unix in
+        let config = make_with_defaults ~verbosity:Warning () in
+        init ~config ()
+      in
+      let* () = websocket_checks config in
+      Configuration.save ~force ~data_dir config)
+
+let init_chain_config_command =
+  let open Tezos_clic in
+  let open Lwt_result_syntax in
+  let open Evm_node_lib_dev_encoding in
+  command
+    ~desc:
+      {|Create an initial config with default value.
+        If the <rollup-node-endpoint> is set then adds the configuration for the proxy
+        mode.
+        If the  <sequencer-key> is set,then adds the configuration for the sequencer and
+        threshold encryption sequencer modes.
+        If the <evm-node-endpoint> is set then adds the configuration for the observer
+        mode.|}
+    (args15
+       (* sequencer and observer config*)
+       data_dir_arg
+       l2_chain_id_arg
+       rpc_addr_arg
+       rpc_port_arg
+       rpc_batch_limit_arg
+       cors_allowed_headers_arg
+       cors_allowed_origins_arg
+       private_rpc_port_arg
+       tx_pool_addr_limit_arg
+       tx_pool_timeout_limit_arg
+       tx_pool_tx_per_addr_limit_arg
+       restricted_rpcs_arg
+       blacklisted_rpcs_arg
+       whitelisted_rpcs_arg
+       (Tezos_clic.switch
+          ~long:"force"
+          ~short:'f'
+          ~doc:"Overwrites the configuration file when it exists."
+          ()))
+    (prefixes ["init"; "chain"; "config"] @@ stop)
+    (fun ( data_dir,
+           l2_chain_id,
+           rpc_addr,
+           rpc_port,
+           rpc_batch_limit,
+           cors_headers,
+           cors_origins,
+           private_rpc_port,
+           tx_pool_addr_limit,
+           tx_pool_timeout_limit,
+           tx_pool_tx_per_addr_limit,
+           restricted_rpcs,
+           blacklisted_rpcs,
+           whitelisted_rpcs,
+           force )
+         () ->
+      let l2_chain_id =
+        Option.fold
+          ~none:Configuration.default_chain_id
+          ~some:L2_chain_id.from_int
+          l2_chain_id
+      in
+      Evm_node_lib_dev.Data_dir.use ~data_dir @@ fun () ->
+      let* restricted_rpcs =
+        pick_restricted_rpcs restricted_rpcs whitelisted_rpcs blacklisted_rpcs
+      in
+      let* config_l2 =
+        Cli.create_or_read_l2_config
+          ~data_dir
+          ~l2_chain_id
+          ?rpc_addr
+          ?rpc_port
+          ?rpc_batch_limit
+          ?cors_headers
+          ?cors_origins
+          ?private_rpc_port
+          ?tx_pool_addr_limit
+          ?tx_pool_timeout_limit
+          ?restricted_rpcs
+          ?tx_pool_tx_per_addr_limit
+          ()
+      in
+      Configuration.save_l2 ~force ~data_dir config_l2)
+
 let check_config_command =
   let open Tezos_clic in
   let open Lwt_result_syntax in
@@ -2572,6 +2804,8 @@ let commands =
     replay_command;
     patch_kernel_command;
     init_config_command;
+    init_chain_config_command;
+    init_multichain_config_command;
     check_config_command;
     describe_config_command;
     make_kernel_config_command;
