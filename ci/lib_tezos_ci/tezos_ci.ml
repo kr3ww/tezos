@@ -1554,7 +1554,7 @@ module Images = struct
   module CI = struct
     (* The job that builds the CI images.
        This job is automatically included in any pipeline that uses any of these images. *)
-    let job_docker_ci arch =
+    let job_docker_ci ?(suffix = "") arch =
       let variables = Some [("ARCH", arch_to_string_alt arch)] in
       let retry =
         match arch with
@@ -1571,7 +1571,7 @@ module Images = struct
         ~skip_docker_initialization:true
         ~stage
         ~timeout:(Minutes 90)
-        ~name:("oc.docker:ci:" ^ arch_to_string_alt arch)
+        ~name:("oc.docker:ci:" ^ arch_to_string_alt arch ^ suffix)
         ~description:("Build internal CI images for " ^ arch_to_string_alt arch)
         ~ci_docker_hub:false
         ~artifacts:
