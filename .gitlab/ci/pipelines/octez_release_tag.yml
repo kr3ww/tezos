@@ -19,7 +19,8 @@ oc.docker:ci:amd64:
   timeout: 90 minutes
   before_script: []
   script:
-  - ./images/ci_create_ci_images.sh
+  - ./scripts/ci/docker_initialize.sh
+  - docker build . -f images/ci/npm.Dockerfile -t local:npm
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
@@ -39,7 +40,8 @@ oc.docker:ci:arm64:
   timeout: 90 minutes
   before_script: []
   script:
-  - ./images/ci_create_ci_images.sh
+  - ./scripts/ci/docker_initialize.sh
+  - docker build . -f images/ci/npm.Dockerfile -t local:npm
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
