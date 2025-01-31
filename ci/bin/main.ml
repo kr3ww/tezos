@@ -373,7 +373,20 @@ let () =
         Common.job_datadog_pipeline_trace;
         Release_tag.job_release_page ~test:false ();
       ]
-    ~description:"Pipeline that updates and publishes the release page."
+    ~description:"Pipeline that updates and publishes the release page." ;
+
+  (* LATER generalise registration of *scheduled* pipelines *)
+  register
+    "schedule_ci_images_debug"
+    schedule_ci_images_debug
+    ~jobs:
+      (let open Tezos_ci in
+       [
+         Images.CI.job_docker_ci ~suffix:"-debug" Amd64;
+         Images.CI.job_docker_ci ~suffix:"-debug" Arm64;
+       ])
+    ~description:
+      "Scheduled pipeline for launching [oc.docker:ci:amd64/arm64] jobs"
 
 (** {2 Entry point of the generator binary} *)
 

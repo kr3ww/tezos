@@ -109,6 +109,10 @@ workflow:
     variables:
       PIPELINE_TYPE: publish_release_page
     when: always
+  - if: $CI_PIPELINE_SOURCE == "schedule" && $TZ_SCHEDULE_KIND == "DEBUG_CI_IMAGES"
+    variables:
+      PIPELINE_TYPE: schedule_ci_images_debug
+    when: always
 
 default:
   interruptible: true
@@ -242,4 +246,8 @@ include:
   rules:
   - if: $CI_PIPELINE_SOURCE == "api" && $TZ_API_KIND == "RELEASE_PAGE" && $CI_PROJECT_NAMESPACE
       == "tezos"
+    when: always
+- local: .gitlab/ci/pipelines/schedule_ci_images_debug.yml
+  rules:
+  - if: $CI_PIPELINE_SOURCE == "schedule" && $TZ_SCHEDULE_KIND == "DEBUG_CI_IMAGES"
     when: always
