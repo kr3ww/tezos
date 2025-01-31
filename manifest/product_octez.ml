@@ -4013,6 +4013,7 @@ let octez_client_base =
         octez_shell_services |> open_;
         octez_sapling;
         uri;
+        octez_bees;
       ]
     ~modules:[":standard"; "bip39_english"]
     ~linkall:true
@@ -6763,6 +6764,7 @@ let hash = Protocol.hash
             lwt_canceler;
             lwt_exit;
             uri;
+            octez_bees;
           ]
         ~linkall:true
         ~all_modules_except:
@@ -8074,6 +8076,7 @@ let _octez_experimental_agnostic_baker =
         octez_event_logging |> open_;
         octez_signer_services;
         octez_version_value;
+        octez_bees;
       ]
     ~linkall:true
 
