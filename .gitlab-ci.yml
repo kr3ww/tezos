@@ -95,6 +95,10 @@ workflow:
     variables:
       PIPELINE_TYPE: schedule_container_scanning_master
     when: always
+  - if: $CI_PIPELINE_SOURCE == "schedule" && $TZ_SCHEDULE_KIND == "DEBUG_CI_IMAGES"
+    variables:
+      PIPELINE_TYPE: schedule_ci_images_debug
+    when: always
 
 default:
   interruptible: true
@@ -213,4 +217,8 @@ include:
 - local: .gitlab/ci/pipelines/schedule_container_scanning_master.yml
   rules:
   - if: $CI_PIPELINE_SOURCE == "schedule" && $TZ_SCHEDULE_KIND == "CONTAINER_SCANNING_MASTER"
+    when: always
+- local: .gitlab/ci/pipelines/schedule_ci_images_debug.yml
+  rules:
+  - if: $CI_PIPELINE_SOURCE == "schedule" && $TZ_SCHEDULE_KIND == "DEBUG_CI_IMAGES"
     when: always

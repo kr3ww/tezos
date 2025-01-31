@@ -61,6 +61,9 @@ let schedule_test_release =
 let schedule_container_scanning_master =
   scheduled && var "TZ_SCHEDULE_KIND" == str "CONTAINER_SCANNING_MASTER"
 
+let schedule_ci_images_debug =
+  scheduled && var "TZ_SCHEDULE_KIND" == str "DEBUG_CI_IMAGES"
+
 let on_master = Predefined_vars.ci_commit_branch == str "master"
 
 let on_branch branch = Predefined_vars.ci_commit_branch == str branch

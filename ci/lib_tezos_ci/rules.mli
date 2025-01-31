@@ -77,6 +77,12 @@ val schedule_test_release : If.t
     [TZ_SCHEDULE_KIND] set to [CONTAINER_SCANNING_MASTER]. *)
 val schedule_container_scanning_master : If.t
 
+(** A rule that is true for scheduled ci image debug pipelines.
+
+    Such pipelines have [CI_PIPELINE_SOURCE] set to [scheduled] and
+    [TZ_SCHEDULE_KIND] set to [DEBUG_CI_IMAGES]. *)
+val schedule_ci_images_debug : If.t
+
 (** A rule that is true if [CI_COMMIT_BRANCH] is a given branch. *)
 val on_branch : string -> If.t
 

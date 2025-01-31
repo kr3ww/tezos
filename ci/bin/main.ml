@@ -312,7 +312,19 @@ let () =
       ]
     ~description:
       "Scheduled pipeline for scanning vulnerabilities in tezos/tezos:master \
-       Docker image"
+       Docker image" ;
+  (* LATER generalise registration of *scheduled* pipelines *)
+  register
+    "schedule_ci_images_debug"
+    schedule_ci_images_debug
+    ~jobs:
+      (let open Tezos_ci in
+       [
+         Images.CI.job_docker_ci ~suffix:"-debug" Amd64;
+         Images.CI.job_docker_ci ~suffix:"-debug" Arm64;
+       ])
+    ~description:
+      "Scheduled pipeline for launching [oc.docker:ci:amd64/arm64] jobs"
 
 (** {2 Entry point of the generator binary} *)
 
