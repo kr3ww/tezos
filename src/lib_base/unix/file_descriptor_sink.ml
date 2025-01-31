@@ -823,10 +823,12 @@ module Sink_implementation_syslog = Make_sink (struct
   let kind = `Syslog
 end)
 
-let () = Internal_event.All_sinks.register (module Sink_implementation_path)
+let () =
+  Eio_main.run @@ fun _env ->
+  Internal_event.All_sinks.register (module Sink_implementation_path) ;
 
-let () = Internal_event.All_sinks.register (module Sink_implementation_stdout)
+  Internal_event.All_sinks.register (module Sink_implementation_stdout) ;
 
-let () = Internal_event.All_sinks.register (module Sink_implementation_stderr)
+  Internal_event.All_sinks.register (module Sink_implementation_stderr)
 
 (* let () = Internal_event.All_sinks.register (module Sink_implementation_syslog) *)
