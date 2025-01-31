@@ -450,7 +450,7 @@ module Real = struct
         | Some f when not (f conn) -> send conn
         | _ -> ())
       connections ;
-    Events.(emit__dont_wait__use_with_care broadcast) ()
+    Events.(emit_eio broadcast) ()
 
   let broadcast net connections ?except ?alt msg =
     raw_broadcast connections ?except ?alt msg ;
