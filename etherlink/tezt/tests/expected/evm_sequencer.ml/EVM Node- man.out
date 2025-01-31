@@ -37,15 +37,17 @@ Snapshots commands:
 
 Miscellaneous commands:
 
-  run sandbox [--data-dir <data-dir>] [--rpc-addr <ADDR>] [--rpc-port <PORT>]
-      [--rpc-batch-limit <PORT>] [--cors-origins <ALLOWED_ORIGINS>]
-      [--cors-headers <ALLOWED_HEADERS>] [--max-number-blocks <100>]
-      [--max-number-logs <1000>] [--chunk-size <10>] [-K --keep-alive]
-      [--rollup-node-endpoint <url>] [--tx-pool-timeout-limit <3_600>]
-      [--tx-pool-addr-limit <4_000>] [--tx-pool-tx-per-addr-limit <16>]
-      [-v --verbose] [--restricted-rpcs <regexp>]
-      [--blacklisted-rpcs <blacklist>] [--whitelisted-rpcs <whitelist>]
-      [--finalized-view] [--preimages-dir <_evm_installer_preimages>]
+  run sandbox [--data-dir <data-dir>]
+      [--set-experimental-feature <json.path:value>] [--rpc-addr <ADDR>]
+      [--rpc-port <PORT>] [--rpc-batch-limit <PORT>]
+      [--cors-origins <ALLOWED_ORIGINS>] [--cors-headers <ALLOWED_HEADERS>]
+      [--max-number-blocks <100>] [--max-number-logs <1000>]
+      [--chunk-size <10>] [-K --keep-alive] [--rollup-node-endpoint <url>]
+      [--tx-pool-timeout-limit <3_600>] [--tx-pool-addr-limit <4_000>]
+      [--tx-pool-tx-per-addr-limit <16>] [-v --verbose]
+      [--restricted-rpcs <regexp>] [--blacklisted-rpcs <blacklist>]
+      [--whitelisted-rpcs <whitelist>] [--finalized-view]
+      [--preimages-dir <_evm_installer_preimages>]
       [--preimages-endpoint <url>] [-n --native-execution-policy <policy>]
       [--time-between-blocks <10.>] [--max-number-of-chunks <10.>]
       [--private-rpc-port <PORT>]
@@ -54,6 +56,7 @@ Miscellaneous commands:
       [-f --password-filename <filename>]
     Start the EVM node in sandbox mode. The sandbox mode is a sequencer-like mode that produces blocks with a fake key and no rollup node connection.
     --data-dir <data-dir>: The path to the EVM node data directory
+    --set-experimental-feature <json.path:value>: Change a specific experimental feature field in the configuration.
     --rpc-addr <ADDR>: The EVM node server rpc address.
     --rpc-port <PORT>: The EVM node server rpc port.
     --rpc-batch-limit <PORT>: A limit on the number of requests allowed in a single batch. Can either be `unlimited` or a positive integer.
@@ -83,18 +86,20 @@ Miscellaneous commands:
     -d --wallet-dir <path>: client data directory (absent: TEZOS_CLIENT_DIR env)
     -f --password-filename <filename>: path to the password filename
   
-  run proxy [--data-dir <data-dir>] [--rpc-addr <ADDR>] [--rpc-port <PORT>]
-      [--rpc-batch-limit <PORT>] [--cors-origins <ALLOWED_ORIGINS>]
-      [--cors-headers <ALLOWED_HEADERS>] [--max-number-blocks <100>]
-      [--max-number-logs <1000>] [--chunk-size <10>] [-K --keep-alive]
-      [--rollup-node-endpoint <url>] [--tx-pool-timeout-limit <3_600>]
-      [--tx-pool-addr-limit <4_000>] [--tx-pool-tx-per-addr-limit <16>]
-      [-v --verbose] [--restricted-rpcs <regexp>]
-      [--blacklisted-rpcs <blacklist>] [--whitelisted-rpcs <whitelist>]
-      [--finalized-view] [--read-only] [--ignore-block-param]
-      [--evm-node-endpoint <url>]
+  run proxy [--data-dir <data-dir>]
+      [--set-experimental-feature <json.path:value>] [--rpc-addr <ADDR>]
+      [--rpc-port <PORT>] [--rpc-batch-limit <PORT>]
+      [--cors-origins <ALLOWED_ORIGINS>] [--cors-headers <ALLOWED_HEADERS>]
+      [--max-number-blocks <100>] [--max-number-logs <1000>]
+      [--chunk-size <10>] [-K --keep-alive] [--rollup-node-endpoint <url>]
+      [--tx-pool-timeout-limit <3_600>] [--tx-pool-addr-limit <4_000>]
+      [--tx-pool-tx-per-addr-limit <16>] [-v --verbose]
+      [--restricted-rpcs <regexp>] [--blacklisted-rpcs <blacklist>]
+      [--whitelisted-rpcs <whitelist>] [--finalized-view] [--read-only]
+      [--ignore-block-param] [--evm-node-endpoint <url>]
     Start the EVM node in proxy mode.
     --data-dir <data-dir>: The path to the EVM node data directory
+    --set-experimental-feature <json.path:value>: Change a specific experimental feature field in the configuration.
     --rpc-addr <ADDR>: The EVM node server rpc address.
     --rpc-port <PORT>: The EVM node server rpc port.
     --rpc-batch-limit <PORT>: A limit on the number of requests allowed in a single batch. Can either be `unlimited` or a positive integer.
@@ -117,7 +122,8 @@ Miscellaneous commands:
     --ignore-block-param: If the flag is set, the node in proxy mode ignores the block parameter submitted by the client and defaults to the latest block for unsupported blocks.
     --evm-node-endpoint <url>: The address of an EVM node to connect to.
   
-  run sequencer [--data-dir <data-dir>] [--rpc-addr <ADDR>]
+  run sequencer [--data-dir <data-dir>]
+      [--set-experimental-feature <json.path:value>] [--rpc-addr <ADDR>]
       [--rpc-port <PORT>] [--rpc-batch-limit <PORT>]
       [--cors-origins <ALLOWED_ORIGINS>] [--cors-headers <ALLOWED_HEADERS>]
       [--max-number-blocks <100>] [--max-number-logs <1000>]
@@ -138,6 +144,7 @@ Miscellaneous commands:
       [-f --password-filename <filename>] [--dal-slots <slot indices>]
     Start the EVM node in sequencer mode
     --data-dir <data-dir>: The path to the EVM node data directory
+    --set-experimental-feature <json.path:value>: Change a specific experimental feature field in the configuration.
     --rpc-addr <ADDR>: The EVM node server rpc address.
     --rpc-port <PORT>: The EVM node server rpc port.
     --rpc-batch-limit <PORT>: A limit on the number of requests allowed in a single batch. Can either be `unlimited` or a positive integer.
@@ -172,7 +179,8 @@ Miscellaneous commands:
     -f --password-filename <filename>: path to the password filename
     --dal-slots <slot indices>: The DAL slots indices on which the sequencer is allowed to send blueprints.
   
-  run observer [--data-dir <data-dir>] [--rpc-addr <ADDR>]
+  run observer [--data-dir <data-dir>]
+      [--set-experimental-feature <json.path:value>] [--rpc-addr <ADDR>]
       [--rpc-port <PORT>] [--rpc-batch-limit <PORT>]
       [--cors-origins <ALLOWED_ORIGINS>] [--cors-headers <ALLOWED_HEADERS>]
       [--max-number-blocks <100>] [--max-number-logs <1000>]
@@ -188,6 +196,7 @@ Miscellaneous commands:
       [--no-sync] [--init-from-snapshot [snapshot url]] [--network <network>]
     Start the EVM node in observer mode
     --data-dir <data-dir>: The path to the EVM node data directory
+    --set-experimental-feature <json.path:value>: Change a specific experimental feature field in the configuration.
     --rpc-addr <ADDR>: The EVM node server rpc address.
     --rpc-port <PORT>: The EVM node server rpc port.
     --rpc-batch-limit <PORT>: A limit on the number of requests allowed in a single batch. Can either be `unlimited` or a positive integer.
@@ -217,7 +226,8 @@ Miscellaneous commands:
     --init-from-snapshot [snapshot url]: Automatically download and import a recent snapshot for supported networks on fresh data directories. If no snapshot provider is given e.g. `--init-from-snapshot` with no argument, then it uses the default built-in provider `https://snapshotter-sandbox.nomadic-labs.eu`.
     --network <network>: The network the EVM node will be connecting to. Can be `mainnet` or `testnet`. If set, additional sanity checks are performed on the node’s startup.
   
-  experimental run rpc [--data-dir <data-dir>] [--rpc-addr <ADDR>]
+  experimental run rpc [--data-dir <data-dir>]
+      [--set-experimental-feature <json.path:value>] [--rpc-addr <ADDR>]
       [--rpc-port <PORT>] [--rpc-batch-limit <PORT>]
       [--cors-origins <ALLOWED_ORIGINS>] [--cors-headers <ALLOWED_HEADERS>]
       [--max-number-blocks <100>] [--max-number-logs <1000>]
@@ -231,6 +241,7 @@ Miscellaneous commands:
       [--preimages-endpoint <url>] [-n --native-execution-policy <policy>]
     Start the EVM node in sequencer mode
     --data-dir <data-dir>: The path to the EVM node data directory
+    --set-experimental-feature <json.path:value>: Change a specific experimental feature field in the configuration.
     --rpc-addr <ADDR>: The EVM node server rpc address.
     --rpc-port <PORT>: The EVM node server rpc port.
     --rpc-batch-limit <PORT>: A limit on the number of requests allowed in a single batch. Can either be `unlimited` or a positive integer.
@@ -327,15 +338,17 @@ Miscellaneous commands:
     --block-number <N>: If provided, the state resulting in the application of the requested block will be used instead of the latest state. In that case, the patch will only impact replays of the successor block only.
     -f --force: Force patching the kernel
   
-  init config [--data-dir <data-dir>] [--rpc-addr <ADDR>] [--rpc-port <PORT>]
-      [--rpc-batch-limit <PORT>] [--cors-origins <ALLOWED_ORIGINS>]
-      [--cors-headers <ALLOWED_HEADERS>] [--max-number-blocks <100>]
-      [--max-number-logs <1000>] [--chunk-size <10>] [-K --keep-alive]
-      [--rollup-node-endpoint <url>] [--tx-pool-timeout-limit <3_600>]
-      [--tx-pool-addr-limit <4_000>] [--tx-pool-tx-per-addr-limit <16>]
-      [-v --verbose] [--restricted-rpcs <regexp>]
-      [--blacklisted-rpcs <blacklist>] [--whitelisted-rpcs <whitelist>]
-      [--finalized-view] [--preimages-dir <_evm_installer_preimages>]
+  init config [--data-dir <data-dir>]
+      [--set-experimental-feature <json.path:value>] [--rpc-addr <ADDR>]
+      [--rpc-port <PORT>] [--rpc-batch-limit <PORT>]
+      [--cors-origins <ALLOWED_ORIGINS>] [--cors-headers <ALLOWED_HEADERS>]
+      [--max-number-blocks <100>] [--max-number-logs <1000>]
+      [--chunk-size <10>] [-K --keep-alive] [--rollup-node-endpoint <url>]
+      [--tx-pool-timeout-limit <3_600>] [--tx-pool-addr-limit <4_000>]
+      [--tx-pool-tx-per-addr-limit <16>] [-v --verbose]
+      [--restricted-rpcs <regexp>] [--blacklisted-rpcs <blacklist>]
+      [--whitelisted-rpcs <whitelist>] [--finalized-view]
+      [--preimages-dir <_evm_installer_preimages>]
       [--preimages-endpoint <url>] [-n --native-execution-policy <policy>]
       [--time-between-blocks <10.>] [--max-number-of-chunks <10.>]
       [--private-rpc-port <PORT>] [--sequencer-key <edsk...>]
@@ -347,6 +360,7 @@ Miscellaneous commands:
       [--dal-slots <slot indices>] [--network <network>]
     Create an initial config with default value.
     --data-dir <data-dir>: The path to the EVM node data directory
+    --set-experimental-feature <json.path:value>: Change a specific experimental feature field in the configuration.
     --rpc-addr <ADDR>: The EVM node server rpc address.
     --rpc-port <PORT>: The EVM node server rpc port.
     --rpc-batch-limit <PORT>: A limit on the number of requests allowed in a single batch. Can either be `unlimited` or a positive integer.

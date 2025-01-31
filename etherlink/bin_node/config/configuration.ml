@@ -1374,128 +1374,81 @@ let evm_node_endpoint_resolved network evm_node_endpoint =
        (fun network -> Uri.of_string (observer_evm_node_endpoint network))
        network)
 
-let preimages_endpoint_resolved network preimages_endpoint =
-  Option.either
-    preimages_endpoint
-    (Option.map default_preimages_endpoint network)
+let update_json_config json path value =
+  let rec aux path value =
+    if Ezjsonm.mem json path then (path, value)
+    else
+      match List.rev path with
+      | [] -> assert false
+      | last :: r -> aux (List.rev r) (`O [(last, value)])
+  in
+  let path, value = aux path value in
+  Ezjsonm.update json path (Some value)
+
+let check_json_config_update =
+  let encoding = encoding default_data_dir in
+  fun path value ->
+    let json = update_json_config (`O []) path value in
+    try
+      ignore (Data_encoding.Json.destruct encoding json) ;
+      Ok ()
+    with exn ->
+      error_with
+        "Invalid configuration update: %a"
+        (Data_encoding.Json.print_error ?print_unknown:None)
+        exn
+
+let apply_config_updates ~data_dir config updates =
+  let open Result_syntax in
+  match updates with
+  | None | Some [] -> return config
+  | Some updates -> (
+      let encoding = encoding data_dir in
+      let json = Data_encoding.Json.construct encoding config in
+      let json =
+        List.fold_left
+          (fun json (path, value) -> update_json_config json path value)
+          json
+          updates
+      in
+      try return (Data_encoding.Json.destruct encoding json)
+      with exn ->
+        error_with
+          "Invalid configuration update: %a"
+          (Data_encoding.Json.print_error ?print_unknown:None)
+          exn)
 
 module Cli = struct
-  let create ~data_dir ?rpc_addr ?rpc_port ?rpc_batch_limit ?cors_origins
-      ?cors_headers ?tx_pool_timeout_limit ?tx_pool_addr_limit
-      ?tx_pool_tx_per_addr_limit ~keep_alive ?rollup_node_endpoint
-      ?dont_track_rollup_node ~verbose ?preimages ?preimages_endpoint
-      ?native_execution_policy ?time_between_blocks ?max_number_of_chunks
-      ?private_rpc_port ?sequencer_key ?evm_node_endpoint
-      ?threshold_encryption_bundler_endpoint ?log_filter_max_nb_blocks
-      ?log_filter_max_nb_logs ?log_filter_chunk_size ?max_blueprints_lag
-      ?max_blueprints_ahead ?max_blueprints_catchup ?catchup_cooldown
-      ?sequencer_sidecar_endpoint ?restricted_rpcs ~finalized_view
-      ?proxy_ignore_block_param ?dal_slots ?network () =
-    let public_rpc =
-      default_rpc
-        ?rpc_port
-        ?rpc_addr
-        ?batch_limit:rpc_batch_limit
-        ?cors_origins
-        ?cors_headers
-        ?restricted_rpcs
-        ()
-    in
-    let private_rpc =
-      Option.map (fun port -> default_rpc ~rpc_port:port ()) private_rpc_port
-    in
-    let sequencer =
-      Option.map
-        (fun sequencer ->
-          sequencer_config_dft
-            ?time_between_blocks
-            ?max_number_of_chunks
-            ?max_blueprints_lag
-            ?max_blueprints_ahead
-            ?max_blueprints_catchup
-            ?catchup_cooldown
-            ~sequencer
-            ?dal_slots
-            ())
-        sequencer_key
-    in
-    let threshold_encryption_sequencer =
-      Option.map
-        (fun sequencer ->
-          threshold_encryption_sequencer_config_dft
-            ?time_between_blocks
-            ?max_number_of_chunks
-            ?max_blueprints_lag
-            ?max_blueprints_ahead
-            ?max_blueprints_catchup
-            ?catchup_cooldown
-            ~sequencer
-            ?sidecar_endpoint:sequencer_sidecar_endpoint
-            ?dal_slots
-            ())
-        sequencer_key
-    in
+  let default ~data_dir ?evm_node_endpoint ?network () =
     let observer =
       Option.map
-        (fun evm_node_endpoint ->
-          let rollup_node_tracking = Option.map not dont_track_rollup_node in
-          observer_config_dft
-            ~evm_node_endpoint
-            ?threshold_encryption_bundler_endpoint
-            ?rollup_node_tracking
-            ())
+        (fun evm_node_endpoint -> observer_config_dft ~evm_node_endpoint ())
         (evm_node_endpoint_resolved network evm_node_endpoint)
-    in
-    let proxy =
-      default_proxy
-        ?evm_node_endpoint
-        ?ignore_block_param:proxy_ignore_block_param
-        ()
-    in
-    let log_filter =
-      default_filter_config
-        ?max_nb_blocks:log_filter_max_nb_blocks
-        ?max_nb_logs:log_filter_max_nb_logs
-        ?chunk_size:log_filter_chunk_size
-        ()
-    in
-    let rollup_node_endpoint =
-      Option.value ~default:default_rollup_node_endpoint rollup_node_endpoint
     in
     let kernel_execution =
       kernel_execution_config_dft
         ~data_dir
-        ?preimages
-        ?preimages_endpoint:
-          (preimages_endpoint_resolved network preimages_endpoint)
-        ?native_execution_policy
+        ?preimages_endpoint:(Option.map default_preimages_endpoint network)
         ()
     in
     {
-      public_rpc;
-      private_rpc;
-      log_filter;
+      public_rpc = default_rpc ();
+      private_rpc = None;
+      log_filter = default_filter_config ();
       kernel_execution;
-      sequencer;
-      threshold_encryption_sequencer;
+      sequencer = None;
+      threshold_encryption_sequencer = None;
       observer;
-      proxy;
-      tx_pool_timeout_limit =
-        Option.value
-          ~default:default_tx_pool_timeout_limit
-          tx_pool_timeout_limit;
-      tx_pool_addr_limit =
-        Option.value ~default:default_tx_pool_addr_limit tx_pool_addr_limit;
-      tx_pool_tx_per_addr_limit =
-        Option.value
-          ~default:default_tx_pool_tx_per_addr_limit
-          tx_pool_tx_per_addr_limit;
-      keep_alive;
-      rollup_node_endpoint;
-      verbose = (if verbose then Debug else Internal_event.Notice);
+      proxy = default_proxy ();
+      tx_pool_timeout_limit = default_tx_pool_timeout_limit;
+      tx_pool_addr_limit = default_tx_pool_addr_limit;
+      tx_pool_tx_per_addr_limit = default_tx_pool_tx_per_addr_limit;
+      keep_alive = false;
+      rollup_node_endpoint = default_rollup_node_endpoint;
+      verbose = Internal_event.Notice;
       experimental_features = default_experimental_features;
       fee_history = default_fee_history;
-      finalized_view;
+      finalized_view = false;
     }
 
   let patch_kernel_execution_config kernel_execution ?preimages
@@ -1527,17 +1480,21 @@ module Cli = struct
         Option.value ~default:rpc.max_active_connections max_active_connections;
     }
 
-  let patch_configuration_from_args ?rpc_addr ?rpc_port ?rpc_batch_limit
-      ?cors_origins ?cors_headers ?tx_pool_timeout_limit ?tx_pool_addr_limit
-      ?tx_pool_tx_per_addr_limit ~keep_alive ?rollup_node_endpoint
-      ?dont_track_rollup_node ~verbose ?preimages ?preimages_endpoint
-      ?native_execution_policy ?time_between_blocks ?max_number_of_chunks
-      ?private_rpc_port ?sequencer_key ?evm_node_endpoint
-      ?threshold_encryption_bundler_endpoint ?log_filter_max_nb_blocks
-      ?log_filter_max_nb_logs ?log_filter_chunk_size ?max_blueprints_lag
-      ?max_blueprints_ahead ?max_blueprints_catchup ?catchup_cooldown
-      ?sequencer_sidecar_endpoint ?restricted_rpcs ~finalized_view
-      ?proxy_ignore_block_param ~dal_slots configuration =
+  let patch_configuration_from_args ~data_dir ?config_updates ?rpc_addr
+      ?rpc_port ?rpc_batch_limit ?cors_origins ?cors_headers
+      ?tx_pool_timeout_limit ?tx_pool_addr_limit ?tx_pool_tx_per_addr_limit
+      ~keep_alive ?rollup_node_endpoint ?dont_track_rollup_node ~verbose
+      ?preimages ?preimages_endpoint ?native_execution_policy
+      ?time_between_blocks ?max_number_of_chunks ?private_rpc_port
+      ?sequencer_key ?evm_node_endpoint ?threshold_encryption_bundler_endpoint
+      ?log_filter_max_nb_blocks ?log_filter_max_nb_logs ?log_filter_chunk_size
+      ?max_blueprints_lag ?max_blueprints_ahead ?max_blueprints_catchup
+      ?catchup_cooldown ?sequencer_sidecar_endpoint ?restricted_rpcs
+      ~finalized_view ?proxy_ignore_block_param ~dal_slots configuration =
+    let open Result_syntax in
+    let+ configuration =
+      apply_config_updates ~data_dir configuration config_updates
+    in
     let public_rpc =
       patch_rpc
         ?rpc_addr
@@ -1549,9 +1506,10 @@ module Cli = struct
         configuration.public_rpc
     in
     let private_rpc =
-      Option.map
-        (patch_rpc ?rpc_port:private_rpc_port)
-        configuration.private_rpc
+      match configuration.private_rpc with
+      | None ->
+          Option.map (fun rpc_port -> default_rpc ~rpc_port ()) private_rpc_port
+      | Some rpc -> Some (patch_rpc ?rpc_port:private_rpc_port rpc)
     in
     let sequencer =
       let sequencer_config = configuration.sequencer in
@@ -1786,12 +1744,61 @@ module Cli = struct
       finalized_view = finalized_view || configuration.finalized_view;
     }
 
-  let create_or_read_config ~data_dir ?rpc_addr ?rpc_port ?rpc_batch_limit
+  let create ~data_dir ?config_updates ?rpc_addr ?rpc_port ?rpc_batch_limit
       ?cors_origins ?cors_headers ?tx_pool_timeout_limit ?tx_pool_addr_limit
       ?tx_pool_tx_per_addr_limit ~keep_alive ?rollup_node_endpoint
       ?dont_track_rollup_node ~verbose ?preimages ?preimages_endpoint
       ?native_execution_policy ?time_between_blocks ?max_number_of_chunks
       ?private_rpc_port ?sequencer_key ?evm_node_endpoint
+      ?threshold_encryption_bundler_endpoint ?log_filter_max_nb_blocks
+      ?log_filter_max_nb_logs ?log_filter_chunk_size ?max_blueprints_lag
+      ?max_blueprints_ahead ?max_blueprints_catchup ?catchup_cooldown
+      ?sequencer_sidecar_endpoint ?restricted_rpcs ~finalized_view
+      ?proxy_ignore_block_param ?dal_slots ?network () =
+    default ~data_dir ?network ?evm_node_endpoint ()
+    |> patch_configuration_from_args
+         ~data_dir
+         ?config_updates
+         ?rpc_addr
+         ?rpc_port
+         ?rpc_batch_limit
+         ?cors_origins
+         ?cors_headers
+         ?tx_pool_timeout_limit
+         ?tx_pool_addr_limit
+         ?tx_pool_tx_per_addr_limit
+         ~keep_alive
+         ?rollup_node_endpoint
+         ?dont_track_rollup_node
+         ~verbose
+         ?preimages
+         ?preimages_endpoint
+         ?native_execution_policy
+         ?time_between_blocks
+         ?max_number_of_chunks
+         ?private_rpc_port
+         ?sequencer_key
+         ?evm_node_endpoint
+         ?threshold_encryption_bundler_endpoint
+         ?log_filter_max_nb_blocks
+         ?log_filter_max_nb_logs
+         ?log_filter_chunk_size
+         ?max_blueprints_lag
+         ?max_blueprints_ahead
+         ?max_blueprints_catchup
+         ?catchup_cooldown
+         ?sequencer_sidecar_endpoint
+         ?restricted_rpcs
+         ~finalized_view
+         ?proxy_ignore_block_param
+         ~dal_slots
+
+  let create_or_read_config ~data_dir ?config_updates ?rpc_addr ?rpc_port
+      ?rpc_batch_limit ?cors_origins ?cors_headers ?tx_pool_timeout_limit
+      ?tx_pool_addr_limit ?tx_pool_tx_per_addr_limit ~keep_alive
+      ?rollup_node_endpoint ?dont_track_rollup_node ~verbose ?preimages
+      ?preimages_endpoint ?native_execution_policy ?time_between_blocks
+      ?max_number_of_chunks ?private_rpc_port ?sequencer_key ?evm_node_endpoint
       ?threshold_encryption_bundler_endpoint ?max_blueprints_lag
       ?max_blueprints_ahead ?max_blueprints_catchup ?catchup_cooldown
       ?log_filter_max_nb_blocks ?log_filter_max_nb_logs ?log_filter_chunk_size
@@ -1817,8 +1824,10 @@ module Cli = struct
       (* Read configuration from file and patch if user wanted to override
          some fields with values provided by arguments. *)
       let* configuration = load ?network ~data_dir () in
-      let configuration =
+      let*? configuration =
         patch_configuration_from_args
+          ~data_dir
+          ?config_updates
           ?rpc_addr
           ?rpc_port
           ?rpc_batch_limit
@@ -1856,9 +1865,10 @@ module Cli = struct
       in
       return configuration
     else
-      let config =
+      let*? config =
         create
           ~data_dir
+          ?config_updates
           ?rpc_addr
           ?rpc_port
           ?rpc_batch_limit

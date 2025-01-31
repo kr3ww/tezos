@@ -259,47 +259,15 @@ val observer_config_dft :
 
 val make_pattern_restricted_rpcs : string -> restricted_rpcs
 
-module Cli : sig
-  val create :
-    data_dir:string ->
-    ?rpc_addr:string ->
-    ?rpc_port:int ->
-    ?rpc_batch_limit:limit ->
-    ?cors_origins:string list ->
-    ?cors_headers:string list ->
-    ?tx_pool_timeout_limit:int64 ->
-    ?tx_pool_addr_limit:int64 ->
-    ?tx_pool_tx_per_addr_limit:int64 ->
-    keep_alive:bool ->
-    ?rollup_node_endpoint:Uri.t ->
-    ?dont_track_rollup_node:bool ->
-    verbose:bool ->
-    ?preimages:string ->
-    ?preimages_endpoint:Uri.t ->
-    ?native_execution_policy:native_execution_policy ->
-    ?time_between_blocks:time_between_blocks ->
-    ?max_number_of_chunks:int ->
-    ?private_rpc_port:int ->
-    ?sequencer_key:Client_keys.sk_uri ->
-    ?evm_node_endpoint:Uri.t ->
-    ?threshold_encryption_bundler_endpoint:Uri.t ->
-    ?log_filter_max_nb_blocks:int ->
-    ?log_filter_max_nb_logs:int ->
-    ?log_filter_chunk_size:int ->
-    ?max_blueprints_lag:int ->
-    ?max_blueprints_ahead:int ->
-    ?max_blueprints_catchup:int ->
-    ?catchup_cooldown:int ->
-    ?sequencer_sidecar_endpoint:Uri.t ->
-    ?restricted_rpcs:restricted_rpcs ->
-    finalized_view:bool ->
-    ?proxy_ignore_block_param:bool ->
-    ?dal_slots:int list ->
-    ?network:supported_network ->
-    unit ->
-    t
+(** [check_json_config_update path value] checks if the update in JSON [path] of
+    the configuration to [value] is a valid update wrt. the configuration
+    encoding. *)
+val check_json_config_update : string list -> Ezjsonm.value -> unit tzresult
 
+module Cli : sig
   val patch_configuration_from_args :
+    data_dir:string ->
+    ?config_updates:(string list * Ezjsonm.value) list ->
     ?rpc_addr:string ->
     ?rpc_port:int ->
     ?rpc_batch_limit:limit ->
@@ -334,10 +302,11 @@ module Cli : sig
     ?proxy_ignore_block_param:bool ->
     dal_slots:int trace option ->
     t ->
-    t
+    t tzresult
 
   val create_or_read_config :
     data_dir:string ->
+    ?config_updates:(string list * Ezjsonm.value) list ->
     ?rpc_addr:string ->
     ?rpc_port:int ->
     ?rpc_batch_limit:limit ->

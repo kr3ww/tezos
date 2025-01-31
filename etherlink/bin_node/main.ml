@@ -154,6 +154,24 @@ module Params = struct
       ~desc:"Snapshot archive file or URL"
       string
       next
+
+  let config_json_path_value scope =
+    Tezos_clic.parameter (fun _ s ->
+        let open Lwt_result_syntax in
+        let*? path, value =
+          match String.split_on_char ':' s with
+          | [p; v] -> Ok (String.trim p, String.trim v)
+          | _ -> error_with "Must have format json.path:value"
+        in
+        let path = scope @ String.split_on_char '.' path in
+        let value =
+          match Ezjsonm.value_from_string_result value with
+          | Ok v -> v
+          | Error _ -> `String s
+        in
+        (* Check value beforehand. *)
+        let*? () = Configuration.check_json_config_update path value in
+        return (path, value))
 end
 
 let wallet_dir_arg =
@@ -714,9 +732,17 @@ let num_download_retries =
     ~placeholder:"1"
     Params.int
 
+let config_set_experimental_feature_arg =
+  Tezos_clic.multiple_arg
+    ~doc:"Change a specific experimental feature field in the configuration."
+    ~long:"set-experimental-feature"
+    ~placeholder:"json.path:value"
+    (Params.config_json_path_value ["experimental_features"])
+
 let common_config_args =
-  Tezos_clic.args19
+  Tezos_clic.args20
     data_dir_arg
+    config_set_experimental_feature_arg
     rpc_addr_arg
     rpc_port_arg
     rpc_batch_limit_arg
@@ -772,8 +798,8 @@ let websocket_checks config =
       Internal_event.Simple.emit Event.buggy_dream_websocket () |> Lwt_result.ok
   | _ -> Lwt_result_syntax.return_unit
 
-let start_proxy ~data_dir ~keep_alive ?rpc_addr ?rpc_port ?rpc_batch_limit
-    ?cors_origins ?cors_headers ?log_filter_max_nb_blocks
+let start_proxy ~data_dir ?config_updates ~keep_alive ?rpc_addr ?rpc_port
+    ?rpc_batch_limit ?cors_origins ?cors_headers ?log_filter_max_nb_blocks
     ?log_filter_max_nb_logs ?log_filter_chunk_size ?rollup_node_endpoint
     ?evm_node_endpoint ?tx_pool_timeout_limit ?tx_pool_addr_limit
     ?tx_pool_tx_per_addr_limit ?restricted_rpcs ~verbose ~read_only
@@ -783,6 +809,7 @@ let start_proxy ~data_dir ~keep_alive ?rpc_addr ?rpc_port ?rpc_batch_limit
     Cli.create_or_read_config
       ~data_dir
       ~keep_alive
+      ?config_updates
       ?rpc_addr
       ?rpc_port
       ?rpc_batch_limit
@@ -870,10 +897,10 @@ let make_event_config ~verbosity ~daily_logs_path
   in
   add_uri_to_config uri config
 
-let start_sequencer ?password_filename ~wallet_dir ~data_dir ?rpc_addr ?rpc_port
-    ?rpc_batch_limit ?cors_origins ?cors_headers ?tx_pool_timeout_limit
-    ?tx_pool_addr_limit ?tx_pool_tx_per_addr_limit ~keep_alive
-    ?rollup_node_endpoint ~verbose ?preimages ?preimages_endpoint
+let start_sequencer ?password_filename ~wallet_dir ~data_dir ?config_updates
+    ?rpc_addr ?rpc_port ?rpc_batch_limit ?cors_origins ?cors_headers
+    ?tx_pool_timeout_limit ?tx_pool_addr_limit ?tx_pool_tx_per_addr_limit
+    ~keep_alive ?rollup_node_endpoint ~verbose ?preimages ?preimages_endpoint
     ?native_execution_policy ?time_between_blocks ?max_number_of_chunks
     ?private_rpc_port ?sequencer_str ?max_blueprints_lag ?max_blueprints_ahead
     ?max_blueprints_catchup ?catchup_cooldown ?log_filter_max_nb_blocks
@@ -894,6 +921,7 @@ let start_sequencer ?password_filename ~wallet_dir ~data_dir ?rpc_addr ?rpc_port
   let* configuration =
     Cli.create_or_read_config
       ~data_dir
+      ?config_updates
       ?rpc_addr
       ?rpc_port
       ?rpc_batch_limit
@@ -979,6 +1007,7 @@ let rpc_command =
     (merge_options common_config_args rpc_run_args)
     (prefixes ["experimental"; "run"; "rpc"] stop)
     (fun ( ( data_dir,
+             config_updates,
              rpc_addr,
              rpc_port,
              rpc_batch_limit,
@@ -1049,9 +1078,11 @@ let rpc_command =
               ~port:read_write_config.public_rpc.port
               ()
       in
-      let config =
+      let*? config =
         Cli.patch_configuration_from_args
+          ~data_dir
           ~keep_alive
+          ?config_updates
           ?cors_origins
           ?cors_headers
           ?rpc_batch_limit
@@ -1097,10 +1128,10 @@ let rpc_command =
       let*! () = Internal_event.Simple.emit Event.event_starting "rpc" in
       Evm_node_lib_dev.Rpc.main ~data_dir ~evm_node_endpoint ~config)
 
-let start_observer ~data_dir ~keep_alive ?rpc_addr ?rpc_port ?rpc_batch_limit
-    ?private_rpc_port ?cors_origins ?cors_headers ~verbose ?preimages
-    ?preimages_endpoint ?native_execution_policy ?rollup_node_endpoint
-    ~dont_track_rollup_node ?evm_node_endpoint
+let start_observer ~data_dir ?config_updates ~keep_alive ?rpc_addr ?rpc_port
+    ?rpc_batch_limit ?private_rpc_port ?cors_origins ?cors_headers ~verbose
+    ?preimages ?preimages_endpoint ?native_execution_policy
+    ?rollup_node_endpoint ~dont_track_rollup_node ?evm_node_endpoint
     ?threshold_encryption_bundler_endpoint ?tx_pool_timeout_limit
     ?tx_pool_addr_limit ?tx_pool_tx_per_addr_limit ?log_filter_chunk_size
     ?log_filter_max_nb_logs ?log_filter_max_nb_blocks ?restricted_rpcs ?kernel
@@ -1110,6 +1141,7 @@ let start_observer ~data_dir ~keep_alive ?rpc_addr ?rpc_port ?rpc_batch_limit
     Cli.create_or_read_config
       ~data_dir
       ~keep_alive
+      ?config_updates
       ?rpc_addr
       ?rpc_port
       ?private_rpc_port
@@ -1626,6 +1658,7 @@ mode.|}
              ())))
     (prefixes ["init"; "config"] @@ stop)
     (fun ( ( data_dir,
+             config_updates,
              rpc_addr,
              rpc_port,
              rpc_batch_limit,
@@ -1678,6 +1711,7 @@ mode.|}
       let* config =
         Cli.create_or_read_config
           ~data_dir
+          ?config_updates
           ?rpc_addr
           ?rpc_port
           ?rpc_batch_limit
@@ -1923,6 +1957,7 @@ let proxy_command =
        (args3 read_only_arg ignore_block_param_arg evm_node_endpoint_arg))
     (prefixes ["run"; "proxy"] @@ stop)
     (fun ( ( data_dir,
+             config_updates,
              rpc_addr,
              rpc_port,
              rpc_batch_limit,
@@ -1949,6 +1984,7 @@ let proxy_command =
       in
       start_proxy
         ~data_dir
+        ?config_updates
         ~keep_alive
         ?rpc_addr
         ?rpc_port
@@ -2008,6 +2044,7 @@ let sequencer_command =
     (merge_options common_config_args sequencer_config_args)
     (prefixes ["run"; "sequencer"] stop)
     (fun ( ( data_dir,
+             config_updates,
              rpc_addr,
              rpc_port,
              rpc_batch_limit,
@@ -2050,6 +2087,7 @@ let sequencer_command =
         ?password_filename
         ~wallet_dir
         ~data_dir
+        ?config_updates
         ?rpc_addr
         ?rpc_port
         ?rpc_batch_limit
@@ -2091,6 +2129,7 @@ let sandbox_command =
     (merge_options common_config_args sandbox_config_args)
     (prefixes ["run"; "sandbox"] stop)
     (fun ( ( data_dir,
+             config_updates,
              rpc_addr,
              rpc_port,
              rpc_batch_limit,
@@ -2134,6 +2173,7 @@ let sandbox_command =
         ?password_filename
         ~wallet_dir
         ~data_dir
+        ?config_updates
         ?rpc_addr
         ?rpc_port
         ?rpc_batch_limit
@@ -2188,6 +2228,7 @@ let observer_command =
     (merge_options common_config_args observer_run_args)
     (prefixes ["run"; "observer"] stop)
     (fun ( ( data_dir,
+             config_updates,
              rpc_addr,
              rpc_port,
              rpc_batch_limit,
@@ -2232,6 +2273,7 @@ let observer_command =
       in
       start_observer
         ~data_dir
+        ?config_updates
         ~keep_alive
         ?rpc_addr
         ?rpc_port
