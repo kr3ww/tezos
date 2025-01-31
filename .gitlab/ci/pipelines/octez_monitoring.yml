@@ -20,7 +20,7 @@ oc.docker:ci:amd64:
   tags:
   - gcp
   dependencies: []
-  timeout: 90 minutes
+  timeout: 10 minutes
   before_script: []
   script:
   - ./scripts/ci/docker_initialize.sh
@@ -34,6 +34,7 @@ oc.docker:ci:amd64:
   artifacts:
     reports:
       dotenv: ci_image_tag.env
+  parallel: 100
 
 oc.docker:jsonnet:amd64:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0

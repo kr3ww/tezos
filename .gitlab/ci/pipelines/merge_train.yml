@@ -18,7 +18,7 @@ oc.docker:ci:amd64:
   tags:
   - gcp
   dependencies: []
-  timeout: 90 minutes
+  timeout: 10 minutes
   before_script: []
   script:
   - ./scripts/ci/docker_initialize.sh
@@ -32,6 +32,7 @@ oc.docker:ci:amd64:
   artifacts:
     reports:
       dotenv: ci_image_tag.env
+  parallel: 100
 
 oc.docker:client-libs-dependencies:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
@@ -97,7 +98,7 @@ oc.docker:ci:arm64:
   tags:
   - gcp_arm64
   dependencies: []
-  timeout: 90 minutes
+  timeout: 10 minutes
   before_script: []
   script:
   - ./scripts/ci/docker_initialize.sh
@@ -115,6 +116,7 @@ oc.docker:ci:arm64:
     max: 1
     when:
     - runner_system_failure
+  parallel: 100
 
 trigger:
   image: datadog/ci:v2.44.0
