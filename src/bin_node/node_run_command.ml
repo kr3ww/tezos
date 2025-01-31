@@ -738,9 +738,7 @@ let run ?verbosity ?sandbox ?target ?(cli_warnings = [])
           ~log_cfg:config.log
           ()
   in
-  let*! () =
-    Tezos_base_unix.Internal_event_unix.init ~config:internal_events ()
-  in
+  Tezos_base_unix.Internal_event_unix.init ~config:internal_events () ;
   () [@profiler.custom may_start_profiler config.data_dir] ;
   let*! () =
     Lwt_list.iter_s (fun evt -> Internal_event.Simple.emit evt ()) cli_warnings

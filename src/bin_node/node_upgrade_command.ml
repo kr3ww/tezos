@@ -95,7 +95,7 @@ module Term = struct
   let process subcommand data_dir config_file status sandbox_file =
     let run =
       let open Lwt_result_syntax in
-      let*! () = Tezos_base_unix.Internal_event_unix.init () in
+      Tezos_base_unix.Internal_event_unix.init () ;
       match subcommand with
       | Storage -> (
           let* data_dir, config =

@@ -249,11 +249,9 @@ let run socket_dir =
   let open Lwt_result_syntax in
   let* init_socket_fd = create_init_socket socket_dir in
   let* parameters = Socket.recv init_socket_fd Parameters.parameters_encoding in
-  let*! () =
-    Tezos_base_unix.Internal_event_unix.init
-      ~config:parameters.Parameters.internal_events
-      ()
-  in
+  Tezos_base_unix.Internal_event_unix.init
+    ~config:parameters.Parameters.internal_events
+    () ;
   (* Updater needs to be initialized to be able to read the protocol
      sources from the store when a protocol is injected and
      compiled. *)

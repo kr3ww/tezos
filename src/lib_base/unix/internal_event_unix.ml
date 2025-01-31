@@ -194,9 +194,7 @@ let make_with_defaults ?verbosity ?enable_default_daily_logs_at
     ~advertise_levels:log_cfg.advertise_levels
 
 let init ?config:(internal_events = make_with_defaults ()) () =
-  let open Lwt_syntax in
-  let* () = Lwt_eio.run_eio @@ fun () -> init_raw ~internal_events () in
-  return_unit
+  init_raw ~internal_events ()
 
 let enable_default_daily_logs_at ~daily_logs_path =
   let uri =

@@ -139,11 +139,11 @@ struct
     let open Lwt_result_syntax in
     let* () = handshake input output in
     let* parameters, state = init input output in
-    let*! () =
+    let () =
       (* if the external process is spawned in a standalone way and communicates
          with the node through stdin/stdoud, we do no start the logging
          system. *)
-      if using_std_channel then Lwt.return_unit
+      if using_std_channel then ()
       else
         Internal_event_unix.init ~config:(Params.internal_events parameters) ()
     in
