@@ -243,6 +243,51 @@ module type T = sig
   (** [find_opt table n] is [Some worker] if the [worker] is in the [table] and
       has name [n]. *)
   val find_opt : 'a table -> Name.t -> 'a t option
+
+  module type EIO_HANDLERS = sig
+    type self
+
+    type launch_error
+
+    val on_launch :
+      self -> Name.t -> Types.parameters -> (Types.state, launch_error) result
+
+    val on_request :
+      self -> ('a, 'request_error) Request.t -> ('a, 'request_error) result
+    (* ('a, 'request_error) result Eio.Promise.t *)
+
+    val on_no_request : self -> unit
+
+    val on_close : self -> unit
+
+    val on_error :
+      self ->
+      Worker_types.request_status ->
+      ('a, 'request_error) Request.t ->
+      'request_error ->
+      unit tzresult
+
+    val on_completion :
+      self ->
+      ('a, 'request_error) Request.t ->
+      'a ->
+      Worker_types.request_status ->
+      unit
+  end
+
+  module MakeEIO (H : HANDLERS) :
+    EIO_HANDLERS with type self = H.self and type launch_error = H.launch_error
+
+  val launch_eio :
+    'kind table ->
+    ?timeout:Time.System.Span.t ->
+    ?domains:int ->
+    name:Name.t ->
+    Types.parameters ->
+    (module EIO_HANDLERS
+       with type self = 'kind t
+        and type launch_error = 'launch_error) ->
+    ('kind t, 'launch_error) result
 end
 
 module Make_internal
@@ -491,7 +536,7 @@ struct
       unit
   end
 
-  module Mk (H : HANDLERS) :
+  module MakeEIO (H : HANDLERS) :
     EIO_HANDLERS with type self = H.self and type launch_error = H.launch_error =
   struct
     type self = H.self
@@ -605,7 +650,7 @@ struct
     ignore timeout ;
     let module Handlers :
       EIO_HANDLERS with type self = kind t and type launch_error = launch_error =
-      Mk (Lwt_handlers) in
+      MakeEIO (Lwt_handlers) in
     let buffer : kind buffer =
       match table.buffer_kind with
       | Queue -> Queue_buffer (Eio.Stream.create max_int)

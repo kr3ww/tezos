@@ -83,27 +83,28 @@ let test_simple_event_logging_time ~executors title simple_event =
   Long_test.time_and_check_regression_lwt title ~margin:0.5 @@ fun () ->
   repeat nb_repeat @@ fun () -> Simple.emit simple_event (id, 52)
 
-module Test_sink : SINK = struct
+module Test_sink : SINK_EIO = struct
   type t = unit
 
   let uri_scheme = "test"
 
-  let configure _ = Lwt.return_ok ()
+  let configure _ = Ok ()
 
   let should_handle (type a) ?section:_ _ m =
     let module M = (val m : EVENT_DEFINITION with type t = a) in
     M.level = Notice
 
-  let handle _ _ ?section:_ _ = Lwt.return_ok ()
+  let handle _ _ ?section:_ _ = Ok ()
 
-  let close _ = Lwt.return_ok ()
+  let close _ = Ok ()
 end
 
 let () =
   All_sinks.register (module Test_sink) ;
-  Lwt_main.run
-  @@ let* x = All_sinks.activate (Uri.of_string "test://") in
-     match x with Error _ -> assert false | Ok () -> unit
+  Tezos_bees.Hive.main_run
+  @@
+  let x = All_sinks.activate (Uri.of_string "test://") in
+  match x with Error _ -> assert false | Ok () -> unit
 
 let sei, sen = ("simple_event_info", "simple_event_notice")
 

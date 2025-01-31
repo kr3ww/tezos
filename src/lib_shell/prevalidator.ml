@@ -1555,7 +1555,7 @@ module Make
           [@profiler.aggregate_s
             {verbosity = Notice; metadata = [("prometheus", "")]} "on_ban"]
 
-    let on_close w =
+    let _on_close w =
       let pv = Worker.state w in
       Lwt_watcher.shutdown_input pv.operation_stream ;
       Operation_hash.Set.iter
@@ -1570,7 +1570,7 @@ module Make
 
     type launch_error = error trace
 
-    let on_launch w _ (limits, chain_db) : (state, launch_error) result Lwt.t =
+    let _on_launch w _ (limits, chain_db) : (state, launch_error) result Lwt.t =
       let open Lwt_result_syntax in
       let chain_store = Distributed_db.chain_store chain_db in
       let flush = Prevalidation_t.flush (Distributed_db.chain_store chain_db) in
@@ -1658,7 +1658,7 @@ module Make
         (Operation_hash.Set.to_seq fetching) ;
       return pv
 
-    let on_error (type a b) _w st (request : (a, b) Request.t) (errs : b) :
+    let _on_error (type a b) _w st (request : (a, b) Request.t) (errs : b) :
         unit tzresult Lwt.t =
       Prometheus.Counter.inc_one metrics.worker_counters.worker_error_count ;
       let open Lwt_syntax in
@@ -1679,7 +1679,7 @@ module Make
           let* () = Events.(emit request_failed) (request_view, st, errs) in
           Lwt.return_error errs
 
-    let on_completion _w r _ st =
+    let _on_completion _w r _ st =
       Prometheus.Counter.inc_one metrics.worker_counters.worker_completion_count ;
       match Request.view r with
       | View (Inject _) | View (Ban _) | Request.View (Flush _) ->
@@ -1687,17 +1687,175 @@ module Make
       | View (Notify _) | View Leftover | View (Arrived _) | View Advertise ->
           Events.(emit request_completed_debug) (Request.view r, st)
 
-    let on_no_request _ = Lwt.return_unit
+    let _on_no_request _ = Lwt.return_unit
   end
 
   let table = Worker.create_table Queue
+
+  module EIO_HANDLERS :
+    Worker.EIO_HANDLERS
+      with type self = Handlers.self
+       and type launch_error = Handlers.launch_error = struct
+    module H = Handlers
+
+    type self = worker
+
+    type launch_error = H.launch_error
+
+    let mk_worker_tools w : Tools.worker_tools =
+      let push_request r = Worker.Queue.push_request w r in
+      let push_request_now r = Worker.Queue.push_request_now w r in
+      {push_request; push_request_now}
+
+    let on_launch w _ (limits, chain_db) : (state, launch_error) result =
+      let chain_store = Distributed_db.chain_store chain_db in
+      let flush = Prevalidation_t.flush (Distributed_db.chain_store chain_db) in
+      let head =
+        Lwt_eio.run_lwt_in_main @@ fun () ->
+        Store.Chain.current_head chain_store
+      in
+      ()
+      [@profiler.record
+        {
+          verbosity = Notice;
+          metadata = [("prometheus", "__ENABLE_CHILDREN_ONLY__")];
+        }
+          (Format.sprintf "%s" (Block_hash.to_b58check (Store.Block.hash head)))] ;
+
+      let mempool =
+        Lwt_eio.run_lwt_in_main @@ fun () -> Store.Chain.mempool chain_store
+      in
+      let live_blocks, live_operations =
+        Lwt_eio.run_lwt_in_main @@ fun () -> Store.Chain.live_blocks chain_store
+      in
+      let timestamp_system = Tezos_base.Time.System.now () in
+      let timestamp = Time.System.to_protocol timestamp_system in
+
+      let validation_state =
+        Lwt_eio.run_lwt_in_main @@ fun () ->
+        Prevalidation_t.create chain_store ~head ~timestamp
+      in
+      let validation_state =
+        match validation_state with Ok v -> v | Error _e -> assert false
+      in
+      let fetching = mempool.known_valid in
+      let classification_parameters =
+        Classification.
+          {
+            map_size_limit = limits.Shell_limits.max_refused_operations;
+            on_discarded_operation =
+              Distributed_db.Operation.clear_or_cancel chain_db;
+          }
+      in
+      let classification = Classification.create classification_parameters in
+      let parameters = {limits; tools = Arg.tools; chain_store; flush} in
+      let shell =
+        {
+          classification;
+          parameters;
+          predecessor = head;
+          timestamp = timestamp_system;
+          live_blocks;
+          live_operations;
+          mempool = Mempool.empty;
+          fetching;
+          pending = Pending_ops.empty;
+          advertisement = `None;
+          banned_operations = Operation_hash.Set.empty;
+          worker = mk_worker_tools w;
+        }
+      in
+      Shell_metrics.Mempool.set_validated_collector (fun () ->
+          Prevalidator_classification.Sized_map.cardinal
+            shell.classification.validated
+          |> float_of_int) ;
+      Shell_metrics.Mempool.set_refused_collector (fun () ->
+          Prevalidator_classification.cardinal shell.classification.refused
+          |> float_of_int) ;
+      Shell_metrics.Mempool.set_branch_refused_collector (fun () ->
+          Prevalidator_classification.cardinal
+            shell.classification.branch_refused
+          |> float_of_int) ;
+      Shell_metrics.Mempool.set_branch_delayed_collector (fun () ->
+          Prevalidator_classification.cardinal
+            shell.classification.branch_delayed
+          |> float_of_int) ;
+      Shell_metrics.Mempool.set_outdated_collector (fun () ->
+          Prevalidator_classification.cardinal shell.classification.outdated
+          |> float_of_int) ;
+      Shell_metrics.Mempool.set_unprocessed_collector (fun () ->
+          Prevalidator_pending_operations.cardinal shell.pending |> float_of_int) ;
+
+      let pv =
+        {
+          shell;
+          validation_state;
+          operation_stream = Lwt_watcher.create_input ();
+          rpc_directory = build_rpc_directory w;
+          config =
+            (* TODO: https://gitlab.com/tezos/tezos/-/issues/1725
+               initialize from config file *)
+            Prevalidation_t.default_config;
+          lock = Lwt_mutex.create ();
+        }
+      in
+      Seq.iter
+        (may_fetch_operation pv.shell None)
+        (Operation_hash.Set.to_seq fetching) ;
+      Ok pv
+
+    let on_close w =
+      let pv = Worker.state w in
+      Lwt_watcher.shutdown_input pv.operation_stream ;
+      Operation_hash.Set.iter
+        pv.shell.parameters.tools.chain_tools.clear_or_cancel
+        pv.shell.fetching
+
+    let on_request self request =
+      Lwt_eio.run_lwt_in_main @@ fun () -> H.on_request self request
+
+    let on_error (type a b) _w st (request : (a, b) Request.t) (errs : b) :
+        unit tzresult =
+      Prometheus.Counter.inc_one metrics.worker_counters.worker_error_count ;
+      match request with
+      | Request.(Inject _) as r ->
+          Events.(emit_eio request_failed) (Request.view r, st, errs) ;
+          Ok ()
+      | Request.Notify _ -> ( match errs with _ -> .)
+      | Request.Leftover -> ( match errs with _ -> .)
+      | Request.Arrived _ -> ( match errs with _ -> .)
+      | Request.Advertise -> ( match errs with _ -> .)
+      | Request.Flush _ ->
+          let request_view = Request.view request in
+          Events.(emit_eio request_failed) (request_view, st, errs) ;
+          Error errs
+      | Request.Ban _ ->
+          let request_view = Request.view request in
+          Events.(emit_eio request_failed) (request_view, st, errs) ;
+          Error errs
+
+    let on_completion _w r _ st =
+      Prometheus.Counter.inc_one metrics.worker_counters.worker_completion_count ;
+      match Request.view r with
+      | View (Inject _) | View (Ban _) | Request.View (Flush _) ->
+          Events.(emit_eio request_completed_info) (Request.view r, st)
+      | View (Notify _) | View Leftover | View (Arrived _) | View Advertise ->
+          Events.(emit_eio request_completed_debug) (Request.view r, st)
+
+    let on_no_request _ = ()
+  end
 
   (* NOTE: we register a single worker for each instantiation of this Make
    * functor (and thus a single worker for the single instantiation of Worker).
    * Whilst this is somewhat abusing the intended purpose of worker, it is part
    * of a transition plan to a one-worker-per-peer architecture. *)
   let worker_promise =
-    Worker.launch table name (Arg.limits, Arg.chain_db) (module Handlers)
+    Lwt_eio.run_eio @@ fun () ->
+    Worker.launch_eio
+      table
+      ~name
+      (Arg.limits, Arg.chain_db)
+      (module EIO_HANDLERS)
 
   let worker =
     lazy
