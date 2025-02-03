@@ -8,12 +8,20 @@
  (libraries
   octez-libs.base
   tezos-protocol-next.protocol
-  octez-protocol-next-libs.smart-rollup)
+  octez-protocol-next-libs.smart-rollup
+  octez-shell-libs.client-base
+  octez-shell-libs.client-base-unix
+  octez-shell-libs.client-commands
+  octez-shell-libs.shell-services)
  (flags
   (:standard)
   -open Tezos_base.TzPervasives
   -open Tezos_protocol_next
-  -open Tezos_smart_rollup_next)
+  -open Tezos_smart_rollup_next
+  -open Tezos_client_base
+  -open Tezos_client_base_unix
+  -open Tezos_client_commands
+  -open Tezos_shell_services)
  (modules (:standard \ Plugin_registerer)))
 
 (documentation (package octez-protocol-next-libs))
