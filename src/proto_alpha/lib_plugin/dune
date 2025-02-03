@@ -11,6 +11,7 @@
   octez-protocol-alpha-libs.smart-rollup
   octez-shell-libs.client-base
   octez-shell-libs.client-base-unix
+  octez-shell-libs.client-commands
   octez-shell-libs.shell-services)
  (flags
   (:standard)
@@ -19,6 +20,7 @@
   -open Tezos_smart_rollup_alpha
   -open Tezos_client_base
   -open Tezos_client_base_unix
+  -open Tezos_client_commands
   -open Tezos_shell_services)
  (modules (:standard \ Plugin_registerer)))
 

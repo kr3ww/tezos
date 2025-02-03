@@ -6438,6 +6438,7 @@ let hash = Protocol.hash
             octez_sc_rollup |> if_some |> if_ N.(number >= 016) |> open_;
             octez_client_base |> if_ N.(number >= 022) |> open_;
             octez_client_base_unix |> if_ N.(number >= 022) |> open_;
+            octez_client_commands |> if_ N.(number >= 022) |> open_;
             octez_shell_services |> if_ N.(number >= 022) |> open_;
           ]
         ~all_modules_except:["Plugin_registerer"]
