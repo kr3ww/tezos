@@ -6436,6 +6436,7 @@ let hash = Protocol.hash
             |> error_monad_module N.(number <= 018);
             main |> open_;
             octez_sc_rollup |> if_some |> if_ N.(number >= 016) |> open_;
+            octez_client_base_unix |> if_ N.(number >= 022) |> open_;
           ]
         ~all_modules_except:["Plugin_registerer"]
         ~bisect_ppx:(if N.(number >= 008) then Yes else No)
