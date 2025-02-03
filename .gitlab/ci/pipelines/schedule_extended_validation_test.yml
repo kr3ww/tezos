@@ -68,7 +68,6 @@ tezt:
   before_script:
   - . ./scripts/version.sh
   - eval $(opam env)
-  - . ./scripts/ci/datadog_send_job_info.sh
   script:
   - echo "TESTS=\"${TESTS}\" JUNIT=\"${JUNIT}\" CI_NODE_INDEX=\"${CI_NODE_INDEX}\"
     CI_NODE_TOTAL=\"${CI_NODE_TOTAL}\" TEZT_PARALLEL=\"${TEZT_PARALLEL}\" TEZT_VARIANT=\"${TEZT_VARIANT}\""
@@ -123,7 +122,6 @@ tezt-memory-3k:
   before_script:
   - . ./scripts/version.sh
   - eval $(opam env)
-  - . ./scripts/ci/datadog_send_job_info.sh
   script:
   - echo "TESTS=\"${TESTS}\" JUNIT=\"${JUNIT}\" CI_NODE_INDEX=\"${CI_NODE_INDEX}\"
     CI_NODE_TOTAL=\"${CI_NODE_TOTAL}\" TEZT_PARALLEL=\"${TEZT_PARALLEL}\" TEZT_VARIANT=\"${TEZT_VARIANT}\""
@@ -178,7 +176,6 @@ tezt-memory-4k:
   before_script:
   - . ./scripts/version.sh
   - eval $(opam env)
-  - . ./scripts/ci/datadog_send_job_info.sh
   script:
   - echo "TESTS=\"${TESTS}\" JUNIT=\"${JUNIT}\" CI_NODE_INDEX=\"${CI_NODE_INDEX}\"
     CI_NODE_TOTAL=\"${CI_NODE_TOTAL}\" TEZT_PARALLEL=\"${TEZT_PARALLEL}\" TEZT_VARIANT=\"${TEZT_VARIANT}\""
@@ -233,7 +230,6 @@ tezt-time-sensitive:
   before_script:
   - . ./scripts/version.sh
   - eval $(opam env)
-  - . ./scripts/ci/datadog_send_job_info.sh
   script:
   - echo "TESTS=\"${TESTS}\" JUNIT=\"${JUNIT}\" CI_NODE_INDEX=\"${CI_NODE_INDEX}\"
     CI_NODE_TOTAL=\"${CI_NODE_TOTAL}\" TEZT_PARALLEL=\"${TEZT_PARALLEL}\" TEZT_VARIANT=\"${TEZT_VARIANT}\""
@@ -287,7 +283,6 @@ tezt-slow:
   before_script:
   - . ./scripts/version.sh
   - eval $(opam env)
-  - . ./scripts/ci/datadog_send_job_info.sh
   script:
   - echo "TESTS=\"${TESTS}\" JUNIT=\"${JUNIT}\" CI_NODE_INDEX=\"${CI_NODE_INDEX}\"
     CI_NODE_TOTAL=\"${CI_NODE_TOTAL}\" TEZT_PARALLEL=\"${TEZT_PARALLEL}\" TEZT_VARIANT=\"${TEZT_VARIANT}\""
@@ -343,7 +338,6 @@ tezt-flaky:
   before_script:
   - . ./scripts/version.sh
   - eval $(opam env)
-  - . ./scripts/ci/datadog_send_job_info.sh
   script:
   - echo "TESTS=\"${TESTS}\" JUNIT=\"${JUNIT}\" CI_NODE_INDEX=\"${CI_NODE_INDEX}\"
     CI_NODE_TOTAL=\"${CI_NODE_TOTAL}\" TEZT_PARALLEL=\"${TEZT_PARALLEL}\" TEZT_VARIANT=\"${TEZT_VARIANT}\""
