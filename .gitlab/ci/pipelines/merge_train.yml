@@ -145,6 +145,7 @@ sanity_ci:
   - oc.docker:ci:amd64
   timeout: 60 minutes
   before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
   - ./scripts/ci/take_ownership.sh
   - eval $(opam env)
   script:
@@ -194,6 +195,7 @@ oc.ocaml_fmt:
     - $CI_PROJECT_DIR/_dune_cache
     policy: pull-push
   before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
   - eval $(opam env)
@@ -256,6 +258,7 @@ oc.misc_checks:
   - oc.docker:ci:amd64
   timeout: 60 minutes
   before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
   - eval $(opam env)
@@ -326,6 +329,7 @@ documentation:rst-check:
   - oc.docker:ci:amd64
   timeout: 60 minutes
   before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
   - . $HOME/.venv/bin/activate
   script:
   - make --silent -C docs sphinx-check
@@ -402,6 +406,7 @@ oc.build_arm64-released:
     - $CI_PROJECT_DIR/_target
     policy: pull-push
   before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
   - eval $(opam env)
@@ -457,6 +462,7 @@ oc.build_arm64-exp-dev-extra:
     - $CI_PROJECT_DIR/_target
     policy: pull-push
   before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
   - eval $(opam env)
@@ -560,6 +566,7 @@ oc.build:static-x86_64-linux-binaries:
     - $CI_PROJECT_DIR/_target
     policy: pull-push
   before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
   - ./scripts/ci/take_ownership.sh
   - eval $(opam env)
   - . ./scripts/ci/sccache-start.sh
@@ -651,6 +658,7 @@ oc.build_x86_64-released:
     - $CI_PROJECT_DIR/_target
     policy: pull-push
   before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
   - eval $(opam env)
@@ -757,6 +765,7 @@ oc.build_x86_64-exp-dev-extra:
     - $CI_PROJECT_DIR/_dune_cache
     policy: push
   before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
   - eval $(opam env)
@@ -840,6 +849,7 @@ wasm-runtime-check:
     - $CI_PROJECT_DIR/_sccache
     policy: pull-push
   before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
   - eval $(opam env)
@@ -908,6 +918,7 @@ ocaml-check:
     - $CI_PROJECT_DIR/_dune_cache
     policy: pull-push
   before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
   - eval $(opam env)
@@ -1113,6 +1124,7 @@ oc.tezt:fetch-records:
   allow_failure: true
   timeout: 60 minutes
   before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
   - eval $(opam env)
@@ -1150,6 +1162,7 @@ build_octez_source:
     - $CI_PROJECT_DIR/_sccache
     policy: pull-push
   before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
   - eval $(opam env)
@@ -1214,6 +1227,7 @@ build-layer1-profiling:
     - $CI_PROJECT_DIR/_sccache
     policy: pull-push
   before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
   - eval $(opam env)
@@ -1274,6 +1288,7 @@ select_tezts:
     exit_codes: 17
   timeout: 60 minutes
   before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
   - ./scripts/ci/take_ownership.sh
   - eval $(opam env)
   script:
@@ -1334,6 +1349,7 @@ opam:prepare:
   - oc.docker:ci:amd64
   timeout: 60 minutes
   before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
   - eval $(opam env)
   script:
   - git init _opam-repo-for-release
@@ -1386,6 +1402,7 @@ opam:all_6:
     - $CI_PROJECT_DIR/.cargo/registry/cache
     policy: pull-push
   before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
   - eval $(opam env)
   - mkdir -p $CI_PROJECT_DIR/opam_logs
   - . ./scripts/ci/sccache-start.sh
@@ -1467,6 +1484,7 @@ opam:exec_6:
     - $CI_PROJECT_DIR/.cargo/registry/cache
     policy: pull-push
   before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
   - eval $(opam env)
   - mkdir -p $CI_PROJECT_DIR/opam_logs
   - . ./scripts/ci/sccache-start.sh
@@ -1539,6 +1557,7 @@ opam:all_2:
     - $CI_PROJECT_DIR/.cargo/registry/cache
     policy: pull-push
   before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
   - eval $(opam env)
   - mkdir -p $CI_PROJECT_DIR/opam_logs
   - . ./scripts/ci/sccache-start.sh
@@ -1623,6 +1642,7 @@ opam:all_1:
     - $CI_PROJECT_DIR/.cargo/registry/cache
     policy: pull-push
   before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
   - eval $(opam env)
   - mkdir -p $CI_PROJECT_DIR/opam_logs
   - . ./scripts/ci/sccache-start.sh
@@ -1698,6 +1718,7 @@ opam:exec_2:
     - $CI_PROJECT_DIR/.cargo/registry/cache
     policy: pull-push
   before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
   - eval $(opam env)
   - mkdir -p $CI_PROJECT_DIR/opam_logs
   - . ./scripts/ci/sccache-start.sh
@@ -1769,6 +1790,7 @@ opam:all_3:
     - $CI_PROJECT_DIR/.cargo/registry/cache
     policy: pull-push
   before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
   - eval $(opam env)
   - mkdir -p $CI_PROJECT_DIR/opam_logs
   - . ./scripts/ci/sccache-start.sh
@@ -1852,6 +1874,7 @@ opam:exec_4:
     - $CI_PROJECT_DIR/.cargo/registry/cache
     policy: pull-push
   before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
   - eval $(opam env)
   - mkdir -p $CI_PROJECT_DIR/opam_logs
   - . ./scripts/ci/sccache-start.sh
@@ -1923,6 +1946,7 @@ opam:all_4:
     - $CI_PROJECT_DIR/.cargo/registry/cache
     policy: pull-push
   before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
   - eval $(opam env)
   - mkdir -p $CI_PROJECT_DIR/opam_logs
   - . ./scripts/ci/sccache-start.sh
@@ -2005,6 +2029,7 @@ opam:exec_1:
     - $CI_PROJECT_DIR/.cargo/registry/cache
     policy: pull-push
   before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
   - eval $(opam env)
   - mkdir -p $CI_PROJECT_DIR/opam_logs
   - . ./scripts/ci/sccache-start.sh
@@ -2083,6 +2108,7 @@ opam:all_5:
     - $CI_PROJECT_DIR/.cargo/registry/cache
     policy: pull-push
   before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
   - eval $(opam env)
   - mkdir -p $CI_PROJECT_DIR/opam_logs
   - . ./scripts/ci/sccache-start.sh
@@ -2168,6 +2194,7 @@ opam:all_7:
     - $CI_PROJECT_DIR/.cargo/registry/cache
     policy: pull-push
   before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
   - eval $(opam env)
   - mkdir -p $CI_PROJECT_DIR/opam_logs
   - . ./scripts/ci/sccache-start.sh
@@ -2379,6 +2406,7 @@ kaitai_checks:
     - $CI_PROJECT_DIR/_sccache
     policy: pull-push
   before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/sccache-start.sh
@@ -2420,6 +2448,7 @@ kaitai_e2e_checks:
   - kaitai_checks
   timeout: 60 minutes
   before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/version.sh
   - . ./scripts/install_build_deps.js.sh
   script:
@@ -2474,6 +2503,7 @@ oc.check_lift_limits_patch:
     - $CI_PROJECT_DIR/_sccache
     policy: pull-push
   before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/sccache-start.sh
@@ -2529,6 +2559,7 @@ oc.python_check:
   - oc.docker:ci:amd64
   timeout: 60 minutes
   before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
   - . $HOME/.venv/bin/activate
@@ -2585,6 +2616,7 @@ oc.integration:compiler-rejections:
     - $CI_PROJECT_DIR/_sccache
     policy: pull-push
   before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/sccache-start.sh
@@ -2657,6 +2689,7 @@ oc.script:test-gen-genesis:
   - oc.docker:ci:amd64
   timeout: 60 minutes
   before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
   - eval $(opam env)
   - cd scripts/gen-genesis
   script:
@@ -2700,6 +2733,7 @@ oc.script:snapshot_alpha_and_link:
     - $CI_PROJECT_DIR/_dune_cache
     policy: pull
   before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
   - eval $(opam env)
@@ -2759,6 +2793,7 @@ oc.script:test_octez_release_versions:
   - oc.docker:ci:amd64
   timeout: 60 minutes
   before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
   - eval $(opam env)
@@ -2804,6 +2839,7 @@ oc.script:b58_prefix:
   - oc.docker:ci:amd64
   timeout: 60 minutes
   before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/version.sh
   - . $HOME/.venv/bin/activate
   script:
@@ -2834,6 +2870,7 @@ oc.test-liquidity-baking-scripts:
   - oc.build_x86_64-exp-dev-extra
   timeout: 60 minutes
   before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/version.sh
   - eval $(opam env)
   script:
@@ -3415,6 +3452,7 @@ oc.unit:non-proto-x86_64:
     - $CI_PROJECT_DIR/_dune_cache
     policy: pull
   before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/sccache-start.sh
@@ -3480,6 +3518,7 @@ oc.unit:etherlink-x86_64:
     - $CI_PROJECT_DIR/_dune_cache
     policy: pull
   before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/sccache-start.sh
@@ -3566,6 +3605,7 @@ oc.unit:other-x86_64:
     - $CI_PROJECT_DIR/_dune_cache
     policy: pull
   before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/sccache-start.sh
@@ -3652,6 +3692,7 @@ oc.unit:proto-x86_64:
     - $CI_PROJECT_DIR/_dune_cache
     policy: pull
   before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/sccache-start.sh
@@ -3734,6 +3775,7 @@ oc.unit:non-proto-arm64:
     - $CI_PROJECT_DIR/_sccache
     policy: pull-push
   before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/sccache-start.sh
@@ -3800,6 +3842,7 @@ oc.unit:webassembly-x86_64:
   - oc.docker:ci:amd64
   timeout: 20 minutes
   before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/version.sh
   - eval $(opam env)
   script:
@@ -3855,6 +3898,7 @@ oc.unit:protocol_compiles:
     - $CI_PROJECT_DIR/_sccache
     policy: pull-push
   before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/version.sh
   - eval $(opam env)
   - . ./scripts/ci/sccache-start.sh
@@ -3886,6 +3930,7 @@ de.unit:x86_64:
   - oc.docker:ci:amd64
   timeout: 60 minutes
   before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
   - eval $(opam env)
   script:
   - dune runtest data-encoding
@@ -3909,6 +3954,7 @@ de.unit:arm64:
   - oc.docker:ci:arm64
   timeout: 60 minutes
   before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
   - eval $(opam env)
   script:
   - dune runtest data-encoding
@@ -3932,6 +3978,7 @@ resto.unit:x86_64:
   - oc.docker:ci:amd64
   timeout: 60 minutes
   before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
   - eval $(opam env)
   script:
   - dune runtest resto
@@ -3955,6 +4002,7 @@ resto.unit:arm64:
   - oc.docker:ci:arm64
   timeout: 60 minutes
   before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
   - eval $(opam env)
   script:
   - dune runtest resto
@@ -4090,6 +4138,7 @@ tezt:
   - oc.tezt:fetch-records
   timeout: 40 minutes
   before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/version.sh
   - eval $(opam env)
   script:
@@ -4179,6 +4228,7 @@ tezt-memory-3k:
   - oc.tezt:fetch-records
   timeout: 60 minutes
   before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/version.sh
   - eval $(opam env)
   script:
@@ -4268,6 +4318,7 @@ tezt-memory-4k:
   - oc.tezt:fetch-records
   timeout: 60 minutes
   before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/version.sh
   - eval $(opam env)
   script:
@@ -4357,6 +4408,7 @@ tezt-time-sensitive:
   - oc.tezt:fetch-records
   timeout: 60 minutes
   before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/version.sh
   - eval $(opam env)
   script:
@@ -4446,6 +4498,7 @@ tezt-slow:
   - oc.tezt:fetch-records
   timeout: 60 minutes
   before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/version.sh
   - eval $(opam env)
   script:
@@ -4533,6 +4586,7 @@ tezt-flaky:
   allow_failure: true
   timeout: 60 minutes
   before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/version.sh
   - eval $(opam env)
   script:
@@ -4617,6 +4671,7 @@ tezt:static-binaries:
   - oc.tezt:fetch-records
   timeout: 60 minutes
   before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
   - mv octez-binaries/x86_64/octez-* .
   script:
   - echo "TESTS=\"${TESTS}\" JUNIT=\"${JUNIT}\" CI_NODE_INDEX=\"${CI_NODE_INDEX}\"
@@ -4822,6 +4877,7 @@ documentation:odoc:
     - $CI_PROJECT_DIR/_sccache
     policy: pull-push
   before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
   - eval $(opam env)
   - . ./scripts/ci/sccache-start.sh
   script:
@@ -4901,6 +4957,7 @@ documentation:manuals:
     - $CI_PROJECT_DIR/_sccache
     policy: pull-push
   before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
   - eval $(opam env)
   - . ./scripts/ci/sccache-start.sh
   script:
@@ -4982,6 +5039,7 @@ documentation:docgen:
     - $CI_PROJECT_DIR/_sccache
     policy: pull-push
   before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
   - eval $(opam env)
   - . ./scripts/ci/sccache-start.sh
   script:
@@ -5039,6 +5097,7 @@ documentation:build_all:
   - documentation:docgen
   timeout: 60 minutes
   before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
   - eval $(opam env)
   - . $HOME/.venv/bin/activate
   script:
@@ -5089,6 +5148,7 @@ documentation:linkcheck:
   allow_failure: true
   timeout: 60 minutes
   before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/version.sh
   - eval $(opam env)
   - . $HOME/.venv/bin/activate
@@ -5162,6 +5222,7 @@ oc.build:rpm:amd64:
   dependencies: []
   timeout: 90 minutes
   before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/version.sh
   - ./scripts/ci/bin_packages_rpm_dependencies.sh
   script:
