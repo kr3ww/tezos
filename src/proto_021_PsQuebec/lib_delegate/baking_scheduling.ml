@@ -590,6 +590,7 @@ let compute_next_timeout state : Baking_state.timeout_kind Lwt.t tzresult Lwt.t
   (* We have no slot at the next level in the near future, we will
      patiently wait for the next round. *)
   | Some next_round, None -> (
+
       (* If there is an elected block, then we make the assumption
          that the bakers at the next level have also received an
          attestation quorum, and we delay a bit injecting at the next

@@ -307,9 +307,9 @@ let try_migrate_legacy_nonces state =
   | Error _ -> return_unit
 
 (** [partition_unrevealed_nonces state nonces current_cycle current_level] partitions
-    nonces into 2 groups: 
+    nonces into 2 groups:
      - nonces that need to be re/revealed
-     - nonces that are live 
+     - nonces that are live
     Nonces that are not relevant can be dropped.
 *)
 let partition_unrevealed_nonces {cctxt; chain; _} nonces current_cycle
@@ -432,7 +432,7 @@ let register_nonce (cctxt : #Protocol_client_context.full) ~chain_id block_hash
       ~orphaned_location [@profiler.record_s "save nonces"]))
   [@profiler.record_s "register nonce"]
 
-(** [inject_seed_nonce_revelation cctxt ~chain ~block ~branch nonces] forges one 
+(** [inject_seed_nonce_revelation cctxt ~chain ~block ~branch nonces] forges one
     [Seed_nonce_revelation] operation per each nonce to be revealed, together with
     a signature and then injects these operations. *)
 let inject_seed_nonce_revelation (cctxt : #Protocol_client_context.full) ~chain
@@ -471,7 +471,7 @@ let inject_seed_nonce_revelation (cctxt : #Protocol_client_context.full) ~chain
           return_unit)
         nonces
 
-(** [reveal_potential_nonces state new_proposal] updates the internal [state] 
+(** [reveal_potential_nonces state new_proposal] updates the internal [state]
     of the worker each time a proposal with a new predecessor is received; this means
     revealing the necessary nonces. *)
 let reveal_potential_nonces state new_proposal =
@@ -593,10 +593,10 @@ let start_revelation_worker cctxt config chain_id constants block_stream =
   *)
   let* () = try_migrate_legacy_nonces state in
   let last_proposal = ref None in
+  Lwt_canceler.on_cancel canceler (fun () ->
+      should_shutdown := true ;
+      Lwt.return_unit) ;
   let rec worker_loop () =
-    Lwt_canceler.on_cancel canceler (fun () ->
-        should_shutdown := true ;
-        Lwt.return_unit) ;
     let* new_proposal = Lwt_stream.get block_stream in
     match new_proposal with
     | None ->

@@ -14,6 +14,7 @@
   octez-shell-libs.client-commands
   octez-protocol-021-PsQuebec-libs.baking-commands
   octez-libs.stdlib-unix
+  memtrace
   octez-shell-libs.client-base-unix)
  (link_flags
   (:standard)
