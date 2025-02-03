@@ -126,6 +126,10 @@ module Delegate_slots : sig
   (** Returns the voting power of the delegate whose first slot is the given
       slot. Returns [None] if the slot is not the first slot of any delegate. *)
   val voting_power : t -> slot:Slot.t -> int option
+
+  val find_first_after : t -> slot:Slot.t -> (Slot.t * delegate_slot) option
+
+  val min : t -> (Slot.t * delegate_slot) option
 end
 
 type delegate_slots = Delegate_slots.t

@@ -272,46 +272,34 @@ let rec wait_next_event ~timeout loop_state =
       return_some (New_forge_event event)
   | `Timeout e -> return_some (Timeout e)
 
-let rec first_own_round_in_range delegate_slots ~committee_size ~included_min
-    ~excluded_max =
-  if included_min >= excluded_max then None
-  else
-    match Round.of_int included_min with
-    | Error _ ->
-        (* Should not happen because in practice, [included_min] is
-           non-negative and not big enough to overflow as an Int32. *)
-        None
-    | Ok round -> (
-        match Round.to_slot round ~committee_size with
-        | Error _ ->
-            (* Impossible because [Round.of_int] builds a sound round. *) None
-        | Ok slot -> (
-            match Delegate_slots.own_slot_owner delegate_slots ~slot with
-            | Some {consensus_key_and_delegate; _} ->
-                Some (round, consensus_key_and_delegate)
-            | None ->
-                first_own_round_in_range
-                  delegate_slots
-                  ~committee_size
-                  ~included_min:(included_min + 1)
-                  ~excluded_max))
-
 let first_potential_round_at_next_level state ~earliest_round =
-  match Round.to_int earliest_round with
+  let committee_size =
+    state.global_state.constants.parametric.consensus_committee_size
+  in
+  let next_level_delegate_slots = state.level_state.next_level_delegate_slots in
+  match Round.to_slot ~committee_size earliest_round with
   | Error _ -> None
-  | Ok earliest_round ->
-      let committee_size =
-        state.global_state.constants.parametric.consensus_committee_size
-      in
-      first_own_round_in_range
-        state.level_state.next_level_delegate_slots
-        ~committee_size
-        ~included_min:earliest_round
-        ~excluded_max:(earliest_round + committee_size)
-(* If no own round is found between [earliest_round] included and
-   [earliest_round + committee_size] excluded, then we can stop
-   searching, because baking slots repeat themselves modulo the
-   [committee_size]. *)
+  | Ok earliest_slot -> (
+      let round_of_slot slot = Round.of_int (Slot.to_int slot) in
+      match
+        Delegate_slots.find_first_after
+          next_level_delegate_slots
+          ~slot:earliest_slot
+      with
+      | Some (slot, delegate) -> (
+          let round = round_of_slot slot in
+          match round with
+          | Error _ -> None
+          | Ok r -> Some (r, delegate.consensus_key_and_delegate))
+      | None -> (
+          let open Option_syntax in
+          let* slot, delegate =
+            Delegate_slots.min state.level_state.next_level_delegate_slots
+          in
+          let round = round_of_slot slot in
+          match round with
+          | Error _ -> None
+          | Ok r -> Some (r, delegate.consensus_key_and_delegate)))
 
 (** From the current [state], the function returns an optional
     association pair, which consists of the next baking timestamp and
@@ -590,7 +578,6 @@ let compute_next_timeout state : Baking_state.timeout_kind Lwt.t tzresult Lwt.t
   (* We have no slot at the next level in the near future, we will
      patiently wait for the next round. *)
   | Some next_round, None -> (
-
       (* If there is an elected block, then we make the assumption
          that the bakers at the next level have also received an
          attestation quorum, and we delay a bit injecting at the next

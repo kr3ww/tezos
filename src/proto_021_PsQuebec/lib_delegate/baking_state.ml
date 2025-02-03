@@ -112,7 +112,10 @@ type block_info = {
 }
 
 type cache = {
+  (* ??? associate a timestamp to a (timestamp, predecessor_round, round) *)
   known_timestamps : Timestamp.time Baking_cache.Timestamp_of_round_cache.t;
+  (* ??? associate a (timestamp, round, delegate) to a {predecessor_round;
+     predecessor_timestamp; interval = (begin, end)} *)
   round_timestamps :
     (Timestamp.time * Round.t * consensus_key_and_delegate)
     Baking_cache.Round_timestamp_interval_cache.t;
@@ -226,6 +229,11 @@ module Delegate_slots = struct
   let own_delegates slots = slots.own_delegates
 
   let own_slot_owner slots ~slot = SlotMap.find slot slots.own_delegate_slots
+
+  let find_first_after slots ~slot =
+    SlotMap.find_first (fun s -> Slot.(s >= slot)) slots.own_delegate_slots
+
+  let min slots = SlotMap.min_binding slots.own_delegate_slots
 
   let voting_power slots ~slot =
     SlotMap.find slot slots.all_delegate_voting_power
