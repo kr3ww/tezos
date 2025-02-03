@@ -377,6 +377,8 @@ let aggregate_check pk_msg_list signature =
 
 let aggregate_signature_opt = Bls12_381_signature.MinPk.aggregate_signature_opt
 
+let aggregate_pks pk_list = Bls12_381_signature.MinPk.aggregate_pks pk_list
+
 module Primitive = struct
   include Bls12_381
 

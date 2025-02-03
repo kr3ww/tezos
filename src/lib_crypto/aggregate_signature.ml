@@ -498,6 +498,10 @@ let aggregate_check pks signature =
       |> Option.map (Bls.aggregate_check pks)
       |> Option.value ~default:false
 
+let aggregate_pks pks =
+  let pks = List.map (fun (Public_key.Bls12_381 pk) -> pk) pks in
+  Option.map (fun pk -> Public_key.Bls12_381 pk) (Bls.aggregate_pks pks)
+
 let aggregate_signature_opt signatures =
   let open Result_syntax in
   let aux acc s =

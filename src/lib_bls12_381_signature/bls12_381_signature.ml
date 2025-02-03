@@ -331,6 +331,19 @@ module MinPk = struct
               else false)
     else false
 
+  let aggregate_pks pks =
+    let rec go acc = function
+      | [] -> Some acc
+      | pk :: pks -> (
+          let pk_opt = Bls12_381.G1.of_compressed_bytes_opt pk in
+          match pk_opt with
+          | None -> None
+          | Some pk ->
+              let acc = Bls12_381.G1.add acc pk in
+              go acc pks)
+    in
+    Option.map Bls12_381.G1.to_compressed_bytes (go Bls12_381.G1.zero pks)
+
   module Basic = struct
     let ciphersuite =
       Bytes.of_string "BLS_SIG_BLS12381G2_XMD:SHA-256_SSWU_RO_NUL_"
@@ -637,6 +650,19 @@ module MinSig = struct
                 CommonStubs.pairing_finalverify ctxt)
               else false)
     else false
+
+  let aggregate_pks pks =
+    let rec go acc = function
+      | [] -> Some acc
+      | pk :: pks -> (
+          let pk_opt = Bls12_381.G2.of_compressed_bytes_opt pk in
+          match pk_opt with
+          | None -> None
+          | Some pk ->
+              let acc = Bls12_381.G2.add acc pk in
+              go acc pks)
+    in
+    Option.map Bls12_381.G2.to_compressed_bytes (go Bls12_381.G2.zero pks)
 
   module Basic = struct
     let ciphersuite =
