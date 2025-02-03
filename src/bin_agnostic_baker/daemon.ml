@@ -212,6 +212,12 @@ let may_start_initial_baker state =
     let* protocol_hash =
       Rpc_services.get_next_protocol_hash ~node_addr:state.node_endpoint
     in
+    let* () =
+      match Protocol_plugin.find_agnostic_baker_helpers protocol_hash with
+      | Some (module Agnostic_baker_helpers) ->
+          return @@ Agnostic_baker_helpers.run_baker_binary ()
+      | None -> return_unit
+    in
     let proto_status = Parameters.protocol_status protocol_hash in
     let*! () =
       match last_known_proto with

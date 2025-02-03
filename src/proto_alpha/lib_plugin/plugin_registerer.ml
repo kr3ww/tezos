@@ -34,6 +34,12 @@ module Shell_helpers = struct
   let hash = Registerer.Registered.hash
 end
 
+module Agnostic_baker_helpers = struct
+  include Plugin.Agnostic_baker_helpers
+
+  let hash = Registerer.Registered.hash
+end
+
 let () = Protocol_plugin.register_validation_plugin (module Validation)
 
 let () = Protocol_plugin.register_rpc (module RPC)
@@ -44,3 +50,7 @@ let () =
   Protocol_plugin.register_http_cache_headers_plugin (module Http_cache_headers)
 
 let () = Protocol_plugin.register_shell_helpers (module Shell_helpers)
+
+let () =
+  Protocol_plugin.register_agnostic_baker_helpers
+    (module Agnostic_baker_helpers)

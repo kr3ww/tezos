@@ -165,6 +165,12 @@ module type SHELL_HELPERS = sig
     Tezos_protocol_environment.Context.t -> int32 option Lwt.t
 end
 
+module type AGNOSTIC_BAKER_HELPERS = sig
+  val hash : Protocol_hash.t
+
+  val run_baker_binary : unit -> unit
+end
+
 let rpc_table : (module RPC) Protocol_hash.Table.t =
   Protocol_hash.Table.create 5
 
@@ -176,6 +182,10 @@ let http_cache_headers_table : (module HTTP_CACHE_HEADERS) Protocol_hash.Table.t
   Protocol_hash.Table.create 5
 
 let shell_helpers_table : (module SHELL_HELPERS) Protocol_hash.Table.t =
+  Protocol_hash.Table.create 5
+
+let agnostic_baker_helpers_table :
+    (module AGNOSTIC_BAKER_HELPERS) Protocol_hash.Table.t =
   Protocol_hash.Table.create 5
 
 let register_rpc (module Rpc : RPC) =
@@ -202,6 +212,18 @@ let register_shell_helpers (module Shell_helpers : SHELL_HELPERS) =
     Shell_helpers.hash
     (module Shell_helpers)
 
+let register_agnostic_baker_helpers
+    (module Agnostic_baker_helpers : AGNOSTIC_BAKER_HELPERS) =
+  assert (
+    not
+      (Protocol_hash.Table.mem
+         agnostic_baker_helpers_table
+         Agnostic_baker_helpers.hash)) ;
+  Protocol_hash.Table.add
+    agnostic_baker_helpers_table
+    Agnostic_baker_helpers.hash
+    (module Agnostic_baker_helpers)
+
 let find_rpc = Protocol_hash.Table.find rpc_table
 
 let find_metrics = Protocol_hash.Table.find metrics_table
@@ -209,6 +231,9 @@ let find_metrics = Protocol_hash.Table.find metrics_table
 let find_http_cache_headers = Protocol_hash.Table.find http_cache_headers_table
 
 let find_shell_helpers = Protocol_hash.Table.find shell_helpers_table
+
+let find_agnostic_baker_helpers =
+  Protocol_hash.Table.find agnostic_baker_helpers_table
 
 let safe_find_metrics hash =
   match find_metrics hash with
