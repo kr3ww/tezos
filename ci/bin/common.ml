@@ -60,7 +60,7 @@ let cargo_home =
    optional arguments. *)
 let before_script ?(take_ownership = false) ?(source_version = false)
     ?(eval_opam = false) ?(init_python_venv = false) ?(install_js_deps = false)
-    before_script =
+    ?(datadog_job_info = false) before_script =
   let toggle t x = if t then [x] else [] in
   (* FIXME: https://gitlab.com/tezos/tezos/-/issues/2865 *)
   toggle take_ownership "./scripts/ci/take_ownership.sh"
@@ -72,6 +72,7 @@ let before_script ?(take_ownership = false) ?(source_version = false)
      Give access to the Python dependencies/executables *)
   @ toggle init_python_venv ". $HOME/.venv/bin/activate"
   @ toggle install_js_deps ". ./scripts/install_build_deps.js.sh"
+  @ toggle datadog_job_info ". ./scripts/ci/datadog_send_job_info.sh"
   @ before_script
 
 (** A [script:] that executes [script] and propagates its exit code.
