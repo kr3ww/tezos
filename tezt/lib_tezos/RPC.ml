@@ -591,6 +591,23 @@ let post_chain_block_helpers_forge_operations ?(chain = "main")
     ["chains"; chain; "blocks"; block; "helpers"; "forge"; "operations"]
     Fun.id
 
+let post_chain_block_helpers_forge_signed_operations ?(chain = "main")
+    ?(block = "head") ~data () =
+  make
+    ~data
+    POST
+    [
+      "chains";
+      chain;
+      "blocks";
+      block;
+      "helpers";
+      "forge";
+      "signed";
+      "operations";
+    ]
+    Fun.id
+
 let post_chain_block_helpers_forge_block_header ?(chain = "main")
     ?(block = "head") ~data () =
   make
@@ -863,6 +880,42 @@ let get_chain_block_helper_levels_in_current_cycle ?(chain = "main")
   make
     GET
     ["chains"; chain; "blocks"; block; "helpers"; "levels_in_current_cycle"]
+    Fun.id
+
+let post_chain_block_helpers_bls_aggregate_public_keys ?(chain = "main")
+    ?(block = "head") pkeys =
+  let data = `A (List.map (fun pk -> `String pk) pkeys) in
+  make
+    ~data:(Data data)
+    POST
+    [
+      "chains";
+      chain;
+      "blocks";
+      block;
+      "helpers";
+      "bls";
+      "aggregate";
+      "public_keys";
+    ]
+    Fun.id
+
+let post_chain_block_helpers_bls_aggregate_signatures ?(chain = "main")
+    ?(block = "head") sigs =
+  let data = `A (List.map (fun sig_ -> `String sig_) sigs) in
+  make
+    ~data:(Data data)
+    POST
+    [
+      "chains";
+      chain;
+      "blocks";
+      block;
+      "helpers";
+      "bls";
+      "aggregate";
+      "signatures";
+    ]
     Fun.id
 
 let get_chain_block_context_big_map ?(chain = "main") ?(block = "head") ~id

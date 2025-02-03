@@ -3246,3 +3246,11 @@ module RPC : sig
     'result RPC_core.t ->
     JSON.t Runnable.process
 end
+
+(** [aggregate_bls_public_keys client pkeys] aggregates the b58 encoded bls
+    public keys [pkeys] into a public key encoded in B58 too. *)
+val aggregate_bls_public_keys : t -> string list -> string Lwt.t
+
+(** [aggregate_bls_signatures client signture] aggregates the b58 encoded bls
+    signatures [signatures] into a signature encoded in B58 too. *)
+val aggregate_bls_signatures : t -> string list -> string Lwt.t

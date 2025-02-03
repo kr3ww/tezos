@@ -571,6 +571,14 @@ val post_chain_block_helpers_preapply_operations :
 val post_chain_block_helpers_forge_operations :
   ?chain:string -> ?block:string -> data:data -> unit -> JSON.t t
 
+(** RPC: [POST /chains/<chain>/blocks/<block>/helpers/forge/operations]
+
+    [chain] defaults to ["main"].
+    [block] defaults to ["head"].
+*)
+val post_chain_block_helpers_forge_signed_operations :
+  ?chain:string -> ?block:string -> data:data -> unit -> JSON.t t
+
 (** RPC: [POST /chains/<chain>/blocks/<block>/helpers/forge_block_header]
 
     [chain] defaults to ["main"].
@@ -787,6 +795,22 @@ val get_chain_block_helper_validators :
 *)
 val get_chain_block_helper_levels_in_current_cycle :
   ?chain:string -> ?block:string -> unit -> JSON.t t
+
+(** RPC: [POST /chains/<chain>/blocks/<block>/helpers/bls/aggregate/public_keys]
+
+    [chain] defaults to ["main"].
+    [block] defaults to ["head"].
+*)
+val post_chain_block_helpers_bls_aggregate_public_keys :
+  ?chain:string -> ?block:string -> string list -> JSON.t t
+
+(** RPC: [POST /chains/<chain>/blocks/<block>/helpers/bls/aggregate/signatures]
+
+    [chain] defaults to ["main"].
+    [block] defaults to ["head"].
+*)
+val post_chain_block_helpers_bls_aggregate_signatures :
+  ?chain:string -> ?block:string -> string list -> JSON.t t
 
 (** {2 Big maps RPC module} *)
 

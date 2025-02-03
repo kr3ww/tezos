@@ -4437,3 +4437,19 @@ let bake_until_cycle_end ~target_cycle ?keys ?node client =
   Log.info "Bake until cycle end %d (level %d)" target_cycle target_level ;
 
   bake_until_level ~target_level ?keys ?node client
+
+let spawn_aggregate_bls_public_keys client pkeys =
+  spawn_command client @@ ["aggregate"; "bls"; "public"; "keys"] @ pkeys
+
+let aggregate_bls_public_keys client pkeys =
+  let p = spawn_aggregate_bls_public_keys client pkeys in
+  let* s = Process.check_and_read_stdout p in
+  return (String.trim s)
+
+let spawn_aggregate_bls_public_keys client signatures =
+  spawn_command client @@ ["aggregate"; "bls"; "signatures"] @ signatures
+
+let aggregate_bls_signatures client signatures =
+  let p = spawn_aggregate_bls_public_keys client signatures in
+  let* s = Process.check_and_read_stdout p in
+  return (String.trim s)
