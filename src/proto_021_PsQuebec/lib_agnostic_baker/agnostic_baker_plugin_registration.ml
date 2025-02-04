@@ -34,6 +34,11 @@ module Agnostic_baker_plugin = struct
 
     let default_daily_logs_path = Some ("octez-baker-" ^ Protocol.name)
   end
+
+  let run_baker_binary () =
+    let () = register_commands () in
+    let () = init_sapling_params () in
+    Client_main_run.run (module Config) ~select_commands
 end
 
 let () =
