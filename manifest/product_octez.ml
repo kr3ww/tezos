@@ -6989,6 +6989,7 @@ let hash = Protocol.hash
             octez_validation |> open_;
             baking_commands |> if_some |> open_;
             octez_client_commands |> open_;
+            octez_client_base_unix |> open_;
           ]
         ~linkall:true
     in

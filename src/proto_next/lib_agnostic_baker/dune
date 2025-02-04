@@ -12,7 +12,8 @@
   tezos-protocol-next.protocol
   octez-shell-libs.validation
   octez-protocol-next-libs.baking-commands
-  octez-shell-libs.client-commands)
+  octez-shell-libs.client-commands
+  octez-shell-libs.client-base-unix)
  (library_flags (:standard -linkall))
  (flags
   (:standard)
@@ -22,4 +23,5 @@
   -open Tezos_protocol_next
   -open Tezos_validation
   -open Tezos_baking_next_commands
-  -open Tezos_client_commands))
+  -open Tezos_client_commands
+  -open Tezos_client_base_unix))

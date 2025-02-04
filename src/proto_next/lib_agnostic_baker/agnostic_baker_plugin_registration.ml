@@ -28,6 +28,12 @@ module Agnostic_baker_plugin = struct
      validating an operation. Plus paying this cost upfront means that the first
      validation will not be more expensive. *)
   let init_sapling_params () = Tezos_sapling.Core.Validator.init_params ()
+
+  module Config = struct
+    include Daemon_config
+
+    let default_daily_logs_path = Some ("octez-baker-" ^ Protocol.name)
+  end
 end
 
 let () =

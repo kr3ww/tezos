@@ -12,7 +12,8 @@
   tezos-protocol-021-PsQuebec.protocol
   octez-shell-libs.validation
   octez-protocol-021-PsQuebec-libs.baking-commands
-  octez-shell-libs.client-commands)
+  octez-shell-libs.client-commands
+  octez-shell-libs.client-base-unix)
  (library_flags (:standard -linkall))
  (flags
   (:standard)
@@ -22,4 +23,5 @@
   -open Tezos_protocol_021_PsQuebec
   -open Tezos_validation
   -open Tezos_baking_021_PsQuebec_commands
-  -open Tezos_client_commands))
+  -open Tezos_client_commands
+  -open Tezos_client_base_unix))
