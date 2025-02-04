@@ -4080,6 +4080,27 @@ module S = struct
       RPC_path.(path / "consecutive_round_zero")
 end
 
+module Bls = struct
+  open Data_encoding
+
+  let path = RPC_path.(path / "bls")
+
+  let aggregate_public_keys =
+    RPC_service.post_service
+      ~description:"Aggregate BLS public keys"
+      ~query:RPC_query.empty
+      ~input:(list Bls.Public_key.encoding)
+      ~output:(option Bls.Public_key.encoding)
+      RPC_path.(path / "aggregate" / "public_keys")
+
+  let register () =
+    let open Lwt_result_syntax in
+    Registration.register0_noctxt
+      ~chunked:false
+      aggregate_public_keys
+      (fun () pkeys -> return (Bls12_381_signature.MinPk.aggregate_pks pkeys))
+end
+
 type Environment.Error_monad.error += Negative_level_offset
 
 let () =
@@ -4110,6 +4131,7 @@ let register () =
   Protocol.register () ;
   Sc_rollup.register () ;
   Dal.register () ;
+  Bls.register () ;
   Registration.register0 ~chunked:false S.current_level (fun ctxt q () ->
       if q.offset < 0l then Environment.Error_monad.tzfail Negative_level_offset
       else
