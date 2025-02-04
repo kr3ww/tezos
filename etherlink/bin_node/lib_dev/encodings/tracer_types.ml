@@ -967,7 +967,7 @@ module CallTracer = struct
   (* Bytes.sub, but returns an error. *)
   let sub_bytes ?error bytes offset length =
     let open Result_syntax in
-    if Bytes.length bytes < offset + length then
+    if Bytes.length bytes <= offset + length then
       tzfail (Trace_decoding_error (Option.value error ~default:"Bytes.sub"))
     else return (Bytes.sub bytes offset length)
 
