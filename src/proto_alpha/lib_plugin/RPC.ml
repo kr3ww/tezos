@@ -4093,12 +4093,25 @@ module Bls = struct
       ~output:(option Bls.Public_key.encoding)
       RPC_path.(path / "aggregate" / "public_keys")
 
+  let aggregate_signatures =
+    RPC_service.post_service
+      ~description:"Aggregate BLS signatures"
+      ~query:RPC_query.empty
+      ~input:(list Bls.encoding)
+      ~output:(option Bls.encoding)
+      RPC_path.(path / "aggregate" / "signatures")
+
   let register () =
     let open Lwt_result_syntax in
     Registration.register0_noctxt
       ~chunked:false
       aggregate_public_keys
-      (fun () pkeys -> return (Bls12_381_signature.MinPk.aggregate_pks pkeys))
+      (fun () pkeys -> return (Bls12_381_signature.MinPk.aggregate_pks pkeys)) ;
+    Registration.register0_noctxt
+      ~chunked:false
+      aggregate_signatures
+      (fun () sigs ->
+        return (Bls12_381_signature.MinPk.aggregate_signature_opt sigs))
 end
 
 type Environment.Error_monad.error += Negative_level_offset
