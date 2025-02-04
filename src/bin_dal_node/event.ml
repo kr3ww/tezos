@@ -788,7 +788,7 @@ open struct
         "Failed to inject an entrapment evidence for delegate {delegate}, \
          published level {published_level}, attested level {attested_level}, \
          slot index {slot_index}, shard index {shard_index}: {error}"
-      ~level:Warning
+      ~level:Info
       ~pp6:pp_print_trace
       ("delegate", Signature.Public_key_hash.encoding)
       ("published_level", Data_encoding.int32)
