@@ -8,7 +8,10 @@
 module Agnostic_baker_plugin = struct
   let hash = Registerer.Registered.hash
 
-  (* TODO: Add the protocol baking binary functionality *)
+  let register_commands () =
+    Client_commands.register Protocol.hash @@ fun _network ->
+    List.map (Tezos_clic.map_command (new Protocol_client_context.wrap_full))
+    @@ Baking_commands.baker_commands ()
 end
 
 let () =
