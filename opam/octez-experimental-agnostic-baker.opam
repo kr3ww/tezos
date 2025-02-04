@@ -15,7 +15,15 @@ depends: [
   "octez-libs" { = version }
   "octez-shell-libs" { = version }
   "octez-node-config" { = version }
-  "octez-version" { = version }
+  "octez-protocol-021-PsQuebec-libs" { = version }
+]
+depopts: [
+  "octez-protocol-next-libs"
+  "octez-protocol-alpha-libs"
+]
+conflicts: [
+  "octez-protocol-next-libs" { != version }
+  "octez-protocol-alpha-libs" { != version }
 ]
 build: [
   ["rm" "-r" "vendors" "contrib"]

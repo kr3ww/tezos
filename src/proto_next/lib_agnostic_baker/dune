@@ -1,0 +1,15 @@
+; This file was automatically generated, do not edit.
+; Edit file manifest/main.ml instead.
+
+(library
+ (name tezos_agnostic_baker_next)
+ (public_name octez-protocol-next-libs.agnostic-baker)
+ (instrumentation (backend bisect_ppx))
+ (libraries
+  tezos-protocol-next.embedded-protocol
+  octez-shell-libs.validation)
+ (library_flags (:standard -linkall))
+ (flags
+  (:standard)
+  -open Tezos_embedded_protocol_next
+  -open Tezos_validation))

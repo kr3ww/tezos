@@ -4,6 +4,7 @@ This is a package containing some libraries related to the Tezos next protocol.
 
 It contains the following libraries:
 
+- {{!module-Tezos_agnostic_baker_next}Tezos_agnostic_baker_next}: Protocol specific library for the Agnostic Baker
 - {{!module-Tezos_baking_next}Tezos_baking_next}: Base library for `tezos-baker/accuser`
 - {{!module-Tezos_baking_next_commands}Tezos_baking_next_commands}: Protocol-specific commands for baking
 - {{!module-Tezos_client_next}Tezos_client_next}: Protocol specific library for `octez-client`
