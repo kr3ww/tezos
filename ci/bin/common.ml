@@ -650,8 +650,8 @@ let job_build_static_binaries ~__POS__ ~arch
     artifacts ?expire_in ["octez-binaries/$ARCH/*"]
   in
   let executable_files =
-    executable_files
-    ^ if not release then " script-inputs/experimental-executables" else ""
+    if release then executable_files
+    else "script-inputs/experimental-executables"
   in
   let version_executable =
     match version_executable with

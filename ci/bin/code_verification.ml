@@ -640,7 +640,7 @@ let jobs pipeline_type =
              ())
     | Schedule_extended_test -> None
   in
-  let job_static_x86_64_experimental =
+  let job_static_x86_64_code_verification ~release () =
     job_build_static_binaries
       ~__POS__
       ~arch:Amd64
@@ -649,8 +649,15 @@ let jobs pipeline_type =
            of pipelines. So we start this job as early as possible,
            without waiting for sanity_ci. *)
       ~dependencies:dependencies_needs_start
+      ~release
       ~rules:(make_rules ~changes:changeset_octez ())
       ()
+  in
+  let job_static_x86_64_release =
+    job_static_x86_64_code_verification ~release:true ()
+  in
+  let job_static_x86_64_experimental =
+    job_static_x86_64_code_verification ~release:false ()
   in
 
   (* Build jobs *)
@@ -753,6 +760,7 @@ let jobs pipeline_type =
     [
       job_build_arm64_release;
       job_build_arm64_exp_dev_extra;
+      job_static_x86_64_release;
       job_static_x86_64_experimental;
       job_build_x86_64_release;
       job_build_x86_64_exp_dev_extra;
@@ -1986,4 +1994,4 @@ let jobs pipeline_type =
   in
   ignore
     (start_stage @ sanity @ build @ packaging @ test @ coverage @ doc @ manual) ;
-  start_stage @ [job_static_x86_64_experimental]
+  start_stage @ [job_static_x86_64_release; job_static_x86_64_experimental]

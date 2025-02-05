@@ -49,11 +49,37 @@ let jobs =
       ~job_docker_amd64:job_docker_amd64_experimental
       ~job_docker_arm64:job_docker_arm64_experimental
   in
-  let job_static_arm64 =
-    job_build_static_binaries ~__POS__ ~arch:Arm64 ~rules:rules_always ()
+  let job_static_arm64_release =
+    job_build_static_binaries
+      ~__POS__
+      ~arch:Arm64
+      ~rules:rules_always
+      ~release:true
+      ()
   in
-  let job_static_x86_64 =
-    job_build_static_binaries ~__POS__ ~arch:Amd64 ~rules:rules_always ()
+  let job_static_arm64_experimental =
+    job_build_static_binaries
+      ~__POS__
+      ~arch:Arm64
+      ~rules:rules_always
+      ~release:false
+      ()
+  in
+  let job_static_x86_64_release =
+    job_build_static_binaries
+      ~__POS__
+      ~arch:Amd64
+      ~rules:rules_always
+      ~release:true
+      ()
+  in
+  let job_static_x86_64_experimental =
+    job_build_static_binaries
+      ~__POS__
+      ~arch:Amd64
+      ~rules:rules_always
+      ~release:false
+      ()
   in
   let job_unified_coverage_default : tezos_job =
     job
@@ -131,8 +157,10 @@ let jobs =
   in
   [
     (* Stage: build *)
-    job_static_x86_64;
-    job_static_arm64;
+    job_static_x86_64_release;
+    job_static_x86_64_experimental;
+    job_static_arm64_release;
+    job_static_arm64_experimental;
     job_build_arm64_release;
     job_build_arm64_exp_dev_extra;
     job_docker_amd64_experimental;
