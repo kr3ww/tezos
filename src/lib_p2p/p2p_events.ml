@@ -799,6 +799,16 @@ module P2p_socket = struct
       ~pp1:pp_print_top_error_of_trace
       ("error", Error_monad.trace_encoding)
       ("peer", P2p_peer.Id.encoding)
+
+  let closing_connection =
+    declare_2
+      ~section
+      ~name:"closing_connection"
+      ~level:Info
+      ~msg:"Disconnecting from {point}, reason: {reason}"
+      ~pp2:P2p_disconnection_reason.pp
+      ("point", P2p_point.Id.encoding)
+      ("reason", P2p_disconnection_reason.encoding)
 end
 
 module P2p_io_scheduler = struct

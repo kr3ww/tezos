@@ -864,6 +864,12 @@ let add_closing_reason ~reason st =
 
 let close ?(wait = false) ~reason st =
   let open Lwt_syntax in
+  let point =
+    match st.conn.info.P2p_connection.Info.id_point with
+    | addr, None -> (addr, st.conn.info.remote_socket_port)
+    | addr, Some port -> (addr, port)
+  in
+  let* () = Events.(emit closing_connection) (point, reason) in
   let* () =
     if not wait then Lwt.return_unit
     else (
