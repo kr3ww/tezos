@@ -84,9 +84,9 @@
   (select PsQuebec_machine.ml from
    (octez-protocol-021-PsQuebec-libs.client -> PsQuebec_machine.real.ml)
    (-> PsQuebec_machine.no.ml))
-  (select next_machine.ml from
-   (octez-protocol-next-libs.client -> next_machine.real.ml)
-   (-> next_machine.no.ml))
+  (select PtRotsuf_machine.ml from
+   (octez-protocol-022-PtRotsuf-libs.client -> PtRotsuf_machine.real.ml)
+   (-> PtRotsuf_machine.no.ml))
   (select alpha_machine.ml from
    (octez-protocol-alpha-libs.client -> alpha_machine.real.ml)
    (-> alpha_machine.no.ml)))
@@ -104,6 +104,20 @@
   -open Tezos_rpc_http_client_unix
   -open Tezos_rpc_http
   -open Lib_teztale_base))
+
+(rule
+ (target PtRotsuf_machine.real.ml)
+ (mode fallback)
+ (deps beta_machine.real.ml)
+ (action
+  (progn
+   (copy beta_machine.real.ml PtRotsuf_machine.real.ml)
+   (run
+    sed
+    -i.bak -e s/Tezos_client_beta/Tezos_client_PtRotsuf/g -e
+    s/Tezos_protocol_beta/Tezos_protocol_PtRotsuf/g -e
+    s/Tezos_protocol_plugin_beta/Tezos_protocol_plugin_PtRotsuf/g
+    PtRotsuf_machine.real.ml))))
 
 (rule
  (target PsQuebec_machine.real.ml)
@@ -135,7 +149,7 @@
 
 (rule (action (write-file alpha_machine.no.ml "module M = struct end")))
 
-(rule (action (write-file next_machine.no.ml "module M = struct end")))
+(rule (action (write-file PtRotsuf_machine.no.ml "module M = struct end")))
 
 (rule (action (write-file PsQuebec_machine.no.ml "module M = struct end")))
 
