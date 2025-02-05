@@ -31,7 +31,7 @@ type protocol =
   | ParisC
   | Proto_alpha
   | Quebec
-  | Next
+  | Rots
 
 (* This type mimics [Sc_rollup_inbox_repr.internal_inbox_messages], without
    fully deserializing the `Transfer`, and is produced by reading the first bytes
@@ -74,8 +74,8 @@ let protocol_from_raw payload =
         Some (Protocol_migration ParisC)
     | payload when String.equal payload Constants.proto_quebec_name ->
         Some (Protocol_migration Quebec)
-    | payload when String.equal payload Constants.proto_next_name ->
-        Some (Protocol_migration Next)
+    | payload when String.equal payload Constants.proto_rots_name ->
+        Some (Protocol_migration Rots)
     | payload when String.equal payload Constants.proto_alpha_name ->
         Some (Protocol_migration Proto_alpha)
     | _ -> None
@@ -115,8 +115,8 @@ module Internal_for_tests = struct
         Data_encoding.(Binary.to_string_exn string Constants.parisc_name)
     | Proto_alpha ->
         Data_encoding.(Binary.to_string_exn string Constants.proto_alpha_name)
-    | Next ->
-        Data_encoding.(Binary.to_string_exn string Constants.proto_next_name)
+    | Rots ->
+        Data_encoding.(Binary.to_string_exn string Constants.proto_rots_name)
     | Quebec ->
         Data_encoding.(Binary.to_string_exn string Constants.proto_quebec_name)
 
