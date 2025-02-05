@@ -207,6 +207,14 @@ module MinPk : sig
         {{:https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-bls-signature-04#section-3.3.4}
         section 3.3.4}. *)
     val aggregate_verify : (pk * proof) list -> Bytes.t -> signature -> bool
+
+    val my_aggregate_verify : pk list -> Bytes.t -> signature -> bool
+
+    val aggregate : pk list -> Bytes.t option
+
+    val aggregate_missing : pk list -> Bytes.t -> Bytes.t option
+
+    val verify_aggregated : Bytes.t -> Bytes.t -> signature -> bool
   end
 end
 
@@ -390,5 +398,13 @@ module MinSig : sig
         https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-bls-signature-04#section-3.3.4
         } section 3.3.4 }*)
     val aggregate_verify : (pk * proof) list -> Bytes.t -> signature -> bool
+
+    val my_aggregate_verify : pk list -> Bytes.t -> signature -> bool
+
+    val aggregate : pk list -> Bytes.t option
+
+    val aggregate_missing : pk list -> Bytes.t -> Bytes.t option
+
+    val verify_aggregated : Bytes.t -> Bytes.t -> signature -> bool
   end
 end
