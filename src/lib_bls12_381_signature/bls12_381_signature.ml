@@ -418,6 +418,47 @@ module MinPk = struct
             pks_with_pops
         in
         pop_checks && signature_check
+
+    let my_aggregate_verify pks msg aggregated_signature =
+      let pks_opts = List.map Bls12_381.G1.of_compressed_bytes_opt pks in
+      let pks_are_ok = List.for_all Option.is_some pks_opts in
+      if not pks_are_ok then false
+      else
+        let pks = List.map Option.get pks_opts in
+        let aggregated_pk =
+          List.fold_left Bls12_381.G1.add Bls12_381.G1.zero pks
+        in
+        let aggregated_pk = Bls12_381.G1.to_compressed_bytes aggregated_pk in
+        let signature_check = verify aggregated_pk msg aggregated_signature in
+        signature_check
+
+    let aggregate pks =
+      let pks_opts = List.map Bls12_381.G1.of_compressed_bytes_opt pks in
+      let pks_are_ok = List.for_all Option.is_some pks_opts in
+      if not pks_are_ok then None
+      else
+        let pks = List.map Option.get pks_opts in
+        let aggregated_pk = Bls12_381.G1.add_bulk pks in
+        Some (Bls12_381.G1.to_compressed_bytes aggregated_pk)
+
+    let aggregate_missing missing aggregated_pks =
+      let pks_opts = List.map Bls12_381.G1.of_compressed_bytes_opt missing in
+      let pks_are_ok = List.for_all Option.is_some pks_opts in
+      if not pks_are_ok then None
+      else
+        let pks =
+          List.map (fun pk -> Bls12_381.G1.negate (Option.get pk)) pks_opts
+        in
+        let aggregated_missing_pks = Bls12_381.G1.add_bulk pks in
+        let aggregated_pk =
+          Bls12_381.G1.add
+            (Bls12_381.G1.of_compressed_bytes_exn aggregated_pks)
+            aggregated_missing_pks
+        in
+        Some (Bls12_381.G1.to_compressed_bytes aggregated_pk)
+
+    let verify_aggregated aggregated_pk msg aggregated_signature =
+      verify aggregated_pk msg aggregated_signature
   end
 end
 
@@ -725,5 +766,53 @@ module MinSig = struct
             pks_with_pops
         in
         pop_checks && signature_check
+
+    let my_aggregate_verify (pks : pk list) msg aggregated_signature =
+      let pks_opts = List.map Bls12_381.G2.of_compressed_bytes_opt pks in
+      let pks_are_ok = List.for_all Option.is_some pks_opts in
+      if not pks_are_ok then false
+      else
+        let pks = List.map Option.get pks_opts in
+        match pks with
+        | [] -> assert false
+        | pks ->
+            let aggregated_pk =
+              List.fold_left Bls12_381.G2.add Bls12_381.G2.zero pks
+            in
+            let aggregated_pk =
+              Bls12_381.G2.to_compressed_bytes aggregated_pk
+            in
+            let signature_check =
+              verify aggregated_pk msg aggregated_signature
+            in
+            signature_check
+
+    let aggregate pks =
+      let pks_opts = List.map Bls12_381.G2.of_compressed_bytes_opt pks in
+      let pks_are_ok = List.for_all Option.is_some pks_opts in
+      if not pks_are_ok then None
+      else
+        let pks = List.map Option.get pks_opts in
+        let aggregated_pk = Bls12_381.G2.add_bulk pks in
+        Some (Bls12_381.G2.to_compressed_bytes aggregated_pk)
+
+    let aggregate_missing missing aggregated_pks =
+      let pks_opts = List.map Bls12_381.G2.of_compressed_bytes_opt missing in
+      let pks_are_ok = List.for_all Option.is_some pks_opts in
+      if not pks_are_ok then None
+      else
+        let pks =
+          List.map (fun pk -> Bls12_381.G2.negate (Option.get pk)) pks_opts
+        in
+        let aggregated_missing_pks = Bls12_381.G2.add_bulk pks in
+        let aggregated_pk =
+          Bls12_381.G2.add
+            (Bls12_381.G2.of_compressed_bytes_exn aggregated_pks)
+            aggregated_missing_pks
+        in
+        Some (Bls12_381.G2.to_compressed_bytes aggregated_pk)
+
+    let verify_aggregated aggregated_pk msg aggregated_signature =
+      verify aggregated_pk msg aggregated_signature
   end
 end

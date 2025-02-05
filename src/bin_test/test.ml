@@ -21,6 +21,8 @@ let msg_size = 138 + 4
 
 let number = 200
 
+let missing = 20
+
 let main algo =
   let mk_msg i =
     let buf = Bytes.create msg_size in
@@ -236,6 +238,55 @@ let pop_bls_minsig () =
     record_f "pop aggregate signature check" @@ fun () ->
     assert (Pop.aggregate_verify pks_and_proofs the_msg aggregated_signature)
   in
+  let () =
+    record_f "my pop aggregate signature check" @@ fun () ->
+    assert (
+      Pop.my_aggregate_verify
+        (List.map fst pks_and_proofs)
+        the_msg
+        aggregated_signature)
+  in
+  let pks = List.map fst pks_and_proofs in
+  let aggregated_pks =
+    record_f (Format.asprintf "aggregate all %d pks" number) @@ fun () ->
+    Pop.aggregate pks
+  in
+  let aggregated_pks =
+    record_f (Format.asprintf "verify aggregated all %d pks" number)
+    @@ fun () ->
+    match aggregated_pks with
+    | None -> assert false
+    | Some aggregated_pks ->
+        assert (
+          Pop.verify_aggregated aggregated_pks the_msg aggregated_signature) ;
+        aggregated_pks
+  in
+  let aggregated_signature_missing =
+    let signatures = List.take_n (number - missing) signatures in
+    record_f (Format.asprintf "aggregate signatures with %d missing" missing)
+    @@ fun () ->
+    aggregate_signature_opt signatures |> function
+    | None -> assert false
+    | Some x -> x
+  in
+  let missing_pk = List.drop_n (number - missing) pks in
+  let aggregated_pks_with_missing =
+    record_f (Format.asprintf "Aggregate %d missing to %d pk" missing number)
+    @@ fun () ->
+    match Pop.aggregate_missing missing_pk aggregated_pks with
+    | None -> assert false
+    | Some pks -> pks
+  in
+  let () =
+    record_f
+      (Format.asprintf "verify %d aggregated with %d missing" number missing)
+    @@ fun () ->
+    assert (
+      Pop.verify_aggregated
+        aggregated_pks_with_missing
+        the_msg
+        aggregated_signature_missing)
+  in
   ()
 
 let pop_bls_minpk () =
@@ -292,6 +343,55 @@ let pop_bls_minpk () =
   let () =
     record_f "pop aggregate signature check" @@ fun () ->
     assert (Pop.aggregate_verify pks_and_proofs the_msg aggregated_signature)
+  in
+  let () =
+    record_f "my pop aggregate signature check" @@ fun () ->
+    assert (
+      Pop.my_aggregate_verify
+        (List.map fst pks_and_proofs)
+        the_msg
+        aggregated_signature)
+  in
+  let pks = List.map fst pks_and_proofs in
+  let aggregated_pks =
+    record_f (Format.asprintf "aggregate all %d pks" number) @@ fun () ->
+    Pop.aggregate pks
+  in
+  let aggregated_pks =
+    record_f (Format.asprintf "verify aggregated all %d pks" number)
+    @@ fun () ->
+    match aggregated_pks with
+    | None -> assert false
+    | Some aggregated_pks ->
+        assert (
+          Pop.verify_aggregated aggregated_pks the_msg aggregated_signature) ;
+        aggregated_pks
+  in
+  let aggregated_signature_missing =
+    let signatures = List.take_n (number - missing) signatures in
+    record_f (Format.asprintf "aggregate signatures with %d missing" missing)
+    @@ fun () ->
+    aggregate_signature_opt signatures |> function
+    | None -> assert false
+    | Some x -> x
+  in
+  let missing_pk = List.drop_n (number - missing) pks in
+  let aggregated_pks_with_missing =
+    record_f (Format.asprintf "Aggregate %d missing to %d pk" missing number)
+    @@ fun () ->
+    match Pop.aggregate_missing missing_pk aggregated_pks with
+    | None -> assert false
+    | Some pks -> pks
+  in
+  let () =
+    record_f
+      (Format.asprintf "verify %d aggregated with %d missing" number missing)
+    @@ fun () ->
+    assert (
+      Pop.verify_aggregated
+        aggregated_pks_with_missing
+        the_msg
+        aggregated_signature_missing)
   in
   ()
 
