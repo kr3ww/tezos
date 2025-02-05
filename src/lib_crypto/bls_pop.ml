@@ -32,7 +32,7 @@ module Public_key_hash = struct
 
         let title = "A Bls12_381 public key hash"
 
-        let b58check_prefix = Base58.Prefix.bls12_381_public_key_hash
+        let b58check_prefix = Base58.Prefix.bls12_381_pop_public_key_hash
 
         let size = Some 20
       end)
@@ -42,7 +42,7 @@ module Public_key_hash = struct
   end
 end
 
-let () = Base58.check_encoded_prefix Public_key_hash.b58check_encoding "tz4" 36
+let () = Base58.check_encoded_prefix Public_key_hash.b58check_encoding "tz5" 36
 
 module Public_key = struct
   open Bls12_381_signature.MinPk
@@ -69,13 +69,13 @@ module Public_key = struct
 
   let b58check_encoding =
     Base58.register_encoding
-      ~prefix:Base58.Prefix.bls12_381_public_key
+      ~prefix:Base58.Prefix.bls12_381_pop_public_key
       ~length:(size ())
       ~to_raw:to_string
       ~of_raw:of_string_opt
       ~wrap:(fun x -> Data x)
 
-  let () = Base58.check_encoded_prefix b58check_encoding "BLpk" 76
+  let () = Base58.check_encoded_prefix b58check_encoding "BLppk" 77
 
   let hash v = Public_key_hash.hash_bytes [to_bytes v]
 
@@ -165,7 +165,7 @@ module Secret_key = struct
 
   let b58check_encoding =
     Base58.register_encoding
-      ~prefix:Base58.Prefix.bls12_381_secret_key
+      ~prefix:Base58.Prefix.bls12_381_pop_secret_key
       ~length:size
       ~to_raw:to_string
       ~of_raw:of_string_opt
@@ -198,7 +198,7 @@ module Secret_key = struct
       0
       (10 + String.length (Base58.prefix b58check_encoding))
 
-  let () = Base58.check_encoded_prefix b58check_encoding "BLsk" 54
+  let () = Base58.check_encoded_prefix b58check_encoding "BLpsk" 55
 
   include Helpers.MakeRaw (struct
     type nonrec t = t
@@ -262,13 +262,13 @@ type Base58.data += Data of t
 
 let b58check_encoding =
   Base58.register_encoding
-    ~prefix:Base58.Prefix.bls12_381_signature
+    ~prefix:Base58.Prefix.bls12_381_pop_signature
     ~length:size
     ~to_raw:to_string
     ~of_raw:of_string_opt
     ~wrap:(fun x -> Data x)
 
-let () = Base58.check_encoded_prefix b58check_encoding "BLsig" 142
+let () = Base58.check_encoded_prefix b58check_encoding "BLpsig" 143
 
 include Helpers.MakeB58 (struct
   type nonrec t = t
@@ -330,13 +330,13 @@ let sign ?watermark sk msg =
   let msg =
     match watermark with None -> msg | Some prefix -> Bytes.cat prefix msg
   in
-  Bls12_381_signature.MinPk.Aug.sign sk msg
+  Bls12_381_signature.MinPk.Pop.sign sk msg
 
 let check ?watermark pk signature msg =
   let msg =
     match watermark with None -> msg | Some prefix -> Bytes.cat prefix msg
   in
-  Bls12_381_signature.MinPk.Aug.verify pk msg signature
+  Bls12_381_signature.MinPk.Pop.verify pk msg signature
 
 (* [seed] must be at least of 32 bytes or [Bls12_381_signature.generate_sk] will
    throw an error. *)
@@ -360,20 +360,6 @@ let deterministic_nonce sk msg =
 
 let deterministic_nonce_hash sk msg =
   Blake2B.to_bytes (Blake2B.hash_bytes [deterministic_nonce sk msg])
-
-let aggregate_check pk_msg_list signature =
-  let pk_msg_list =
-    List.map
-      (fun (pk, watermark, msg) ->
-        let msg =
-          match watermark with
-          | None -> msg
-          | Some prefix -> Bytes.cat prefix msg
-        in
-        (pk, msg))
-      pk_msg_list
-  in
-  Bls12_381_signature.MinPk.Aug.aggregate_verify pk_msg_list signature
 
 let aggregate_signature_opt = Bls12_381_signature.MinPk.aggregate_signature_opt
 

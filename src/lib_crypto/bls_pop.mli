@@ -25,12 +25,7 @@
 
 (** Tezos - BLS12-381 cryptography *)
 
-include
-  S.AGGREGATE_SIGNATURE
-    with type Public_key.t = Bls12_381_signature.MinPk.pk
-     and type Secret_key.t = Bls12_381_signature.sk
-     and type t = Bls12_381_signature.MinPk.signature
-     and type watermark = Bytes.t
+include S.SIGNATURE with type watermark = Bytes.t
 
 include S.RAW_DATA with type t := t
 
@@ -44,3 +39,5 @@ module Primitive : sig
 
   val pairing_check : (G1.t * G2.t) list -> bool
 end
+
+val aggregate_signature_opt : t list -> t option
