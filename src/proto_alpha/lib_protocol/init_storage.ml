@@ -122,11 +122,11 @@ let prepare ctxt ~level ~predecessor_timestamp ~timestamp =
   let* ctxt = Adaptive_issuance_storage.set_adaptive_issuance_enable ctxt in
   Storage.Pending_migration.remove ctxt
 
-(* Start of code to remove at next automatic protocol snapshot *)
+(* Start of code to remove at rots automatic protocol snapshot *)
 
-(* Please add here any code that should be removed at the next automatic protocol snapshot *)
+(* Please add here any code that should be removed at the rots automatic protocol snapshot *)
 
-(* End of code to remove at next automatic protocol snapshot *)
+(* End of code to remove at rots automatic protocol snapshot *)
 
 let prepare_first_block chain_id ctxt ~typecheck_smart_contract
     ~typecheck_smart_rollup ~level ~timestamp ~predecessor =
@@ -231,7 +231,7 @@ let prepare_first_block chain_id ctxt ~typecheck_smart_contract
         return (ctxt, [])
         (* End of Alpha stitching. Comment used for automatic snapshot *)
         (* Start of alpha predecessor stitching. Comment used for automatic snapshot *)
-    | Next ->
+    | Rots ->
         let* ctxt =
           Storage.Tenderbake.First_level_of_protocol.update ctxt level
         in
