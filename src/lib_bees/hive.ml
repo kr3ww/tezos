@@ -52,6 +52,14 @@ type t = {
 
 let hive_singleton = ref None
 
+exception Uninitialized_event_loop
+
+let env () =
+  match !hive_singleton with None -> None | Some {env; _} -> Some env
+
+let env_exn () =
+  Option.value_f ~default:(fun () -> raise Hive_not_initialized) (env ())
+
 let create_hive ~env ~sw () =
   (Lwt_eio.run_lwt_in_main @@ Events.(emit init)) ;
   match !hive_singleton with

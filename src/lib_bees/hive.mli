@@ -23,3 +23,13 @@ val launch_worker :
 
 (** [get_error bee_name] returns any eio-related error associated with the worker [bee_name]*)
 val get_error : string -> exn option
+
+exception Uninitialized_event_loop
+
+(** [env ()] returns the environment from Eio event loop. *)
+val env : unit -> Eio_unix.Stdenv.base option
+
+(** [env_exn ()] returns the environment from Eio event loop.
+
+    @raise Uninitialized_event_loop if not run under `main_run`. *)
+val env_exn : unit -> Eio_unix.Stdenv.base
