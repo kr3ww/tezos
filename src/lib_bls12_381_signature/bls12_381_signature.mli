@@ -212,6 +212,8 @@ module MinPk : sig
 
     val aggregate : pk list -> Bytes.t option
 
+    val aggregate_opti : pk list -> Bytes.t option
+
     val aggregate_missing : pk list -> Bytes.t -> Bytes.t option
 
     val verify_aggregated : Bytes.t -> Bytes.t -> signature -> bool
@@ -402,6 +404,8 @@ module MinSig : sig
     val my_aggregate_verify : pk list -> Bytes.t -> signature -> bool
 
     val aggregate : pk list -> Bytes.t option
+
+    val aggregate_opti : pk list -> Bytes.t option
 
     val aggregate_missing : pk list -> Bytes.t -> Bytes.t option
 

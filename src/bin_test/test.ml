@@ -251,6 +251,10 @@ let pop_bls_minsig () =
     record_f (Format.asprintf "aggregate all %d pks" number) @@ fun () ->
     Pop.aggregate pks
   in
+  let _aggregated_pks =
+    record_f (Format.asprintf "aggregate all %d pks no point check" number)
+    @@ fun () -> Pop.aggregate_opti pks
+  in
   let aggregated_pks =
     record_f (Format.asprintf "verify aggregated all %d pks" number)
     @@ fun () ->
@@ -356,6 +360,10 @@ let pop_bls_minpk () =
   let aggregated_pks =
     record_f (Format.asprintf "aggregate all %d pks" number) @@ fun () ->
     Pop.aggregate pks
+  in
+  let _aggregated_pks =
+    record_f (Format.asprintf "aggregate all %d pks no checks" number)
+    @@ fun () -> Pop.aggregate_opti pks
   in
   let aggregated_pks =
     record_f (Format.asprintf "verify aggregated all %d pks" number)
