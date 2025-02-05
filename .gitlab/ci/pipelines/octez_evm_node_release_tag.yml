@@ -65,7 +65,7 @@ datadog_pipeline_trace:
   - DATADOG_SITE=datadoghq.eu datadog-ci tag --level pipeline --tags pipeline_type:$PIPELINE_TYPE
     --tags mr_number:$CI_MERGE_REQUEST_IID
 
-oc.build:static-arm64-linux-binaries:
+oc.build:static-arm64-linux-binaries-release:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: build
   tags:
@@ -107,7 +107,7 @@ oc.build:static-arm64-linux-binaries:
     paths:
     - octez-binaries/$ARCH/*
 
-oc.build:static-x86_64-linux-binaries:
+oc.build:static-x86_64-linux-binaries-release:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: build
   tags:
@@ -217,11 +217,11 @@ gitlab:octez-evm-node-release:
   tags:
   - gcp
   needs:
-  - oc.build:static-x86_64-linux-binaries
-  - oc.build:static-arm64-linux-binaries
+  - oc.build:static-x86_64-linux-binaries-release
+  - oc.build:static-arm64-linux-binaries-release
   dependencies:
-  - oc.build:static-x86_64-linux-binaries
-  - oc.build:static-arm64-linux-binaries
+  - oc.build:static-x86_64-linux-binaries-release
+  - oc.build:static-arm64-linux-binaries-release
   timeout: 60 minutes
   interruptible: false
   script:

@@ -73,7 +73,7 @@ oc.docker:ci:arm64:
     when:
     - runner_system_failure
 
-oc.build:static-x86_64-linux-binaries:
+oc.build:static-x86_64-linux-binaries-experimental:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: build
   tags:
@@ -115,7 +115,7 @@ oc.build:static-x86_64-linux-binaries:
     paths:
     - octez-binaries/$ARCH/*
 
-oc.build:static-arm64-linux-binaries:
+oc.build:static-arm64-linux-binaries-experimental:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: build
   tags:

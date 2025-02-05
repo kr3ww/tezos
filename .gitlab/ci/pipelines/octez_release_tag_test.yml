@@ -67,7 +67,7 @@ datadog_pipeline_trace:
   - DATADOG_SITE=datadoghq.eu datadog-ci tag --level pipeline --tags pipeline_type:$PIPELINE_TYPE
     --tags mr_number:$CI_MERGE_REQUEST_IID
 
-oc.build:static-x86_64-linux-binaries:
+oc.build:static-x86_64-linux-binaries-release:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: build
   tags:
@@ -110,7 +110,7 @@ oc.build:static-x86_64-linux-binaries:
     paths:
     - octez-binaries/$ARCH/*
 
-oc.build:static-arm64-linux-binaries:
+oc.build:static-arm64-linux-binaries-release:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: build
   tags:
@@ -298,8 +298,8 @@ gitlab:release:
   tags:
   - gcp
   needs:
-  - oc.build:static-x86_64-linux-binaries
-  - oc.build:static-arm64-linux-binaries
+  - oc.build:static-x86_64-linux-binaries-release
+  - oc.build:static-arm64-linux-binaries-release
   - oc.install-release-homebrew
   - oc.build:rpm:amd64
   - oc.build-ubuntu-current_a
@@ -307,8 +307,8 @@ gitlab:release:
   - oc.build-ubuntu-current_b
   - oc.build-debian-current_b
   dependencies:
-  - oc.build:static-x86_64-linux-binaries
-  - oc.build:static-arm64-linux-binaries
+  - oc.build:static-x86_64-linux-binaries-release
+  - oc.build:static-arm64-linux-binaries-release
   - oc.install-release-homebrew
   - oc.build:rpm:amd64
   - oc.build-ubuntu-current_a
@@ -847,13 +847,13 @@ publish:release-page:
     allow_failure: true
   needs:
   - oc.docker:ci:amd64
-  - oc.build:static-x86_64-linux-binaries
-  - oc.build:static-arm64-linux-binaries
+  - oc.build:static-x86_64-linux-binaries-release
+  - oc.build:static-arm64-linux-binaries-release
   - oc.build:rpm:amd64
   dependencies:
   - oc.docker:ci:amd64
-  - oc.build:static-x86_64-linux-binaries
-  - oc.build:static-arm64-linux-binaries
+  - oc.build:static-x86_64-linux-binaries-release
+  - oc.build:static-arm64-linux-binaries-release
   - oc.build:rpm:amd64
   allow_failure: true
   timeout: 60 minutes

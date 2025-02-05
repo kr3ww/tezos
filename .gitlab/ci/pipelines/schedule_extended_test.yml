@@ -40,7 +40,7 @@ datadog_pipeline_trace:
   - DATADOG_SITE=datadoghq.eu datadog-ci tag --level pipeline --tags pipeline_type:$PIPELINE_TYPE
     --tags mr_number:$CI_MERGE_REQUEST_IID
 
-oc.build:static-x86_64-linux-binaries:
+oc.build:static-x86_64-linux-binaries-experimental:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: build
   tags:

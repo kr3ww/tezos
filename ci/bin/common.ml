@@ -640,7 +640,10 @@ let job_build_static_binaries ~__POS__ ~arch
     ?(executable_files = "script-inputs/released-executables")
     ?version_executable ?(release = false) ?rules ?dependencies () : tezos_job =
   let arch_string = arch_to_string arch in
-  let name = "oc.build:static-" ^ arch_string ^ "-linux-binaries" in
+  let release_string = if release then "-release" else "-experimental" in
+  let name =
+    "oc.build:static-" ^ arch_string ^ "-linux-binaries" ^ release_string
+  in
   let artifacts =
     (* Extend the lifespan to prevent failure for external tools using artifacts. *)
     let expire_in = if release then Some (Duration (Days 90)) else None in
