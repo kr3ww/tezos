@@ -46,6 +46,8 @@ module type S = sig
   val started_for : string Internal_event.Simple.t
 
   val emit : 'a Internal_event.Simple.t -> 'a -> unit Lwt.t
+
+  val emit__dont_wait__use_with_care : 'a Internal_event.Simple.t -> 'a -> unit
 end
 
 module type CRITICAL_ERROR = sig
@@ -124,7 +126,7 @@ struct
     declare_0
       ~section
       ~name:("started_" ^ base_name)
-      ~msg:"worker started"
+      ~msg:"worker bee started"
       ~level:Info
       ()
 
@@ -132,7 +134,7 @@ struct
     declare_1
       ~section
       ~name:("started_for_" ^ base_name)
-      ~msg:"worker started for {name}"
+      ~msg:"worker bee started for {name}"
       ~level:Info
       ("name", Data_encoding.string)
 end
