@@ -399,11 +399,24 @@ struct
     | Some resolver -> Eio.Promise.resolve resolver res
     | None -> ()
 
-  let take_nonblocking (type a) (t : a t) =
+  let take (type a) (t : a t) =
     match t.buffer with
-    | Queue_buffer q -> Eio.Stream.take_nonblocking q
-    | Bounded_buffer q -> Eio.Stream.take_nonblocking q
-    | Dropbox_buffer q -> Eio.Stream.take_nonblocking q
+    | Queue_buffer q -> Eio.Stream.take q
+    | Bounded_buffer q -> Eio.Stream.take q
+    | Dropbox_buffer q -> Eio.Stream.take q
+
+  let take t =
+    match t.timeout with
+    | None -> Some (take t)
+    | Some timeout -> (
+        match
+          Eio.Time.with_timeout
+            (Hive.env_exn ())#clock
+            (Ptime.Span.to_float_s timeout)
+            (fun () -> Ok (take t))
+        with
+        | Error `Timeout -> None
+        | Ok m -> Some m)
 
   let add (type a) (t : a t) (m : message) =
     match t.buffer with
@@ -574,8 +587,7 @@ struct
           add worker Shutdown ;
           `Stop_daemon
       | Running _ -> (
-          (* TODO: it should block and take the timeout into account *)
-          let popped = take_nonblocking worker in
+          let popped = take worker in
           match popped with
           | None ->
               Handlers.on_no_request worker ;
@@ -851,7 +863,7 @@ struct
     | Running _ ->
         w.status <- Closing (Time.System.now (), Time.System.now ()) ;
         while not @@ is_empty w do
-          ignore @@ take_nonblocking w
+          ignore @@ take w
         done ;
         w.stream_explorer <- [] ;
         add w Shutdown ;
