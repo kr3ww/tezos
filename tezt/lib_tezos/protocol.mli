@@ -24,7 +24,7 @@
 (*****************************************************************************)
 
 (** Protocols we may want to test with. *)
-type t = Next | Quebec | Alpha
+type t = Rots | Quebec | Alpha
 
 val encoding : t Data_encoding.t
 
