@@ -187,6 +187,15 @@ module G2 = struct
       if is_in_prime_subgroup then Some buffer else None)
     else None
 
+  let of_compressed_bytes_opt_opt bs =
+    let buffer_affine = Stubs.allocate_g2_affine () in
+    let res = Stubs.uncompress buffer_affine bs in
+    if res = 0 then (
+      let buffer = Stubs.allocate_g2 () in
+      ignore @@ Stubs.from_affine buffer buffer_affine ;
+      Some buffer)
+    else None
+
   let of_compressed_bytes_exn bs =
     match of_compressed_bytes_opt bs with
     | None -> raise (Not_on_curve bs)
