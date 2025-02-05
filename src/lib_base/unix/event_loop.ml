@@ -5,18 +5,6 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-(** The [Event_loop] module provides an abstraction layer on top of promises
-    for use in the Octez codebase.
-
-    For now, it is just an alias for [Lwt_main.run], but [Lwt] use is about to
-    change / be replaced in the near future, following the recent adoption of
-    OCaml 5 and the opportunity to use parallelism.
-
-    Some components will use [eio*] libs, and if your library or binary uses
-    these components, you *MUST* use this module instead of the traditionnal
-    [Lwt_main.run].
-*)
-
 type t = {env : Eio_unix.Stdenv.base; main_switch : Eio.Switch.t}
 
 let instance = ref None
@@ -43,8 +31,6 @@ let init_eio_loop ~env ~sw () =
   assert (!instance = None) ;
   instance := Some {env; main_switch = sw}
 
-(** [main_run] should be used as a replacement for `Lwt_main.run`, as it also
-    handles internal calls to the `Eio` event loop. *)
 let main_run ?(eio = false) promise =
   if eio then (
     let debug = Sys.getenv_opt "LWT_EIO_DEBUG" <> None in
