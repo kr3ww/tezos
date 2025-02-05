@@ -659,18 +659,8 @@ struct
 
   (** Creates a worker and immediately start its loop on [domains]
       domain_manager *)
-  let launch (type kind launch_error) (table : kind table) ?timeout
-      ?(domains = 1) name parameters handlers :
-      (kind t, launch_error) result Lwt.t =
-    let (module Lwt_handlers : HANDLERS
-          with type self = kind t
-           and type launch_error = launch_error) =
-      handlers
-    in
-    ignore timeout ;
-    let module Handlers :
-      EIO_HANDLERS with type self = kind t and type launch_error = launch_error =
-      MakeEIO (Lwt_handlers) in
+  let init (type kind launch_error) (table : kind table) ?timeout name
+      parameters =
     let buffer : kind buffer =
       match table.buffer_kind with
       | Queue -> Queue_buffer (Eio.Stream.create max_int)
@@ -693,10 +683,9 @@ struct
       let id_name =
         if name_s = "" then base_name else Format.asprintf "%s_%d" base_name id
       in
-      let worker =
-        {
+      ( {
           mutex = Eio.Mutex.create ();
-          timeout = None;
+          timeout;
           name;
           parameters;
           buffer;
@@ -706,93 +695,60 @@ struct
           state = None;
           status = Launching (Time.System.now ());
           table;
-        }
-      in
-      Lwt_eio.run_eio @@ fun () ->
-      let state = Handlers.on_launch worker name parameters in
-      if id_name = base_name then
-        Worker_events.(emit__dont_wait__use_with_care started) ()
-      else
-        Worker_events.(emit__dont_wait__use_with_care started_for)
-          (Format.asprintf "%a" Name.pp name) ;
-      match state with
-      | Ok state ->
-          worker.state <- Some state ;
-          worker.status <- Worker_types.Running (Time.System.now ()) ;
-          Hive.launch_worker
-            worker
-            (Format.asprintf "%a" Name.pp name)
-            domains
-            (worker_loop (module Handlers)) ;
-          Ok worker
-      | Error e -> Error e
+        },
+        id_name )
 
-  (* TODO: refactor with launch *)
+  let start (type kind launch_error) worker ?(domains = 1) ~name ~id_name
+      parameters
+      (module Handlers : EIO_HANDLERS
+        with type self = kind t
+         and type launch_error = launch_error) =
+    let state = Handlers.on_launch worker name parameters in
+    if id_name = base_name then
+      Worker_events.(emit__dont_wait__use_with_care started) ()
+    else
+      Worker_events.(emit__dont_wait__use_with_care started_for)
+        (Format.asprintf "%a" Name.pp name) ;
+    match state with
+    | Ok state ->
+        worker.state <- Some state ;
+        worker.status <- Worker_types.Running (Time.System.now ()) ;
+        Hive.launch_worker
+          worker
+          (Format.asprintf "%a" Name.pp name)
+          domains
+          (worker_loop (module Handlers)) ;
+        Ok worker
+    | Error e -> Error e
+
+  let launch (type kind launch_error) (table : kind table) ?timeout ?domains
+      name parameters
+      (module Lwt_handlers : HANDLERS
+        with type self = kind t
+         and type launch_error = launch_error) :
+      (kind t, launch_error) result Lwt.t =
+    let module Handlers = MakeEIO (Lwt_handlers) in
+    let worker, id_name = init table ?timeout name parameters in
+    Lwt_eio.run_eio @@ fun () ->
+    start
+      worker
+      ?domains
+      ~name
+      ~id_name
+      parameters
+      (module Handlers : EIO_HANDLERS
+        with type self = kind t
+         and type launch_error = launch_error)
 
   (** Creates a worker and immediately start its loop on [domains]
       domain_manager *)
-  let launch_eio (type kind launch_error) (table : kind table) ?timeout
-      ?(domains = 1) ~name parameters handlers : (kind t, launch_error) result =
-    let (module Handlers : EIO_HANDLERS
-          with type self = kind t
-           and type launch_error = launch_error) =
-      handlers
-    in
-    ignore timeout ;
-    let buffer : kind buffer =
-      match table.buffer_kind with
-      | Queue -> Queue_buffer (Eio.Stream.create max_int)
-      | Bounded {size} -> Bounded_buffer (Eio.Stream.create size)
-      | Dropbox _ -> Dropbox_buffer (Eio.Stream.create 1)
-    in
-    let name_s = Format.asprintf "%a" Name.pp name in
-    let full_name =
-      if name_s = "" then base_name
-      else Format.asprintf "%s_%s" base_name name_s
-    in
-    if Nametbl.mem table.instances name then
-      invalid_arg
-        (Format.asprintf "Worker.launch: duplicate worker %s" full_name)
-    else
-      let id =
-        table.last_id <- table.last_id + 1 ;
-        table.last_id
-      in
-      let id_name =
-        if name_s = "" then base_name else Format.asprintf "%s_%d" base_name id
-      in
-      let worker =
-        {
-          mutex = Eio.Mutex.create ();
-          timeout = None;
-          name;
-          parameters;
-          stream_explorer = [];
-          canceler = Lwt_canceler.create ();
-          state = None;
-          status = Launching (Time.System.now ());
-          current_request = None;
-          table;
-          buffer;
-        }
-      in
-      let state = Handlers.on_launch worker name parameters in
-      if id_name = base_name then
-        Worker_events.(emit__dont_wait__use_with_care started) ()
-      else
-        Worker_events.(emit__dont_wait__use_with_care started_for)
-          (Format.asprintf "%a" Name.pp name) ;
-      match state with
-      | Ok state ->
-          worker.state <- Some state ;
-          worker.status <- Worker_types.Running (Time.System.now ()) ;
-          Hive.launch_worker
-            worker
-            (Format.asprintf "%a" Name.pp name)
-            domains
-            (worker_loop (module Handlers)) ;
-          Ok worker
-      | Error e -> Error e
+  let launch_eio (type kind launch_error) (table : kind table) ?timeout ?domains
+      ~name parameters
+      (module Handlers : EIO_HANDLERS
+        with type self = kind t
+         and type launch_error = launch_error) : (kind t, launch_error) result =
+    let worker, id_name = init table ?timeout name parameters in
+    start worker ?domains ~name ~id_name parameters (module Handlers)
 
   let pp_worker_status ppf =
     let open Worker_types in
