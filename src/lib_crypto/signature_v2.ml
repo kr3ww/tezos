@@ -12,18 +12,21 @@ type public_key_hash =
   | Secp256k1 of Secp256k1.Public_key_hash.t
   | P256 of P256.Public_key_hash.t
   | Bls_aug of Bls_aug.Public_key_hash.t
+  | Bls_pop of Bls_pop.Public_key_hash.t
 
 type public_key =
   | Ed25519 of Ed25519.Public_key.t
   | Secp256k1 of Secp256k1.Public_key.t
   | P256 of P256.Public_key.t
   | Bls_aug of Bls_aug.Public_key.t
+  | Bls_pop of Bls_pop.Public_key.t
 
 type secret_key =
   | Ed25519 of Ed25519.Secret_key.t
   | Secp256k1 of Secp256k1.Secret_key.t
   | P256 of P256.Secret_key.t
   | Bls_aug of Bls_aug.Secret_key.t
+  | Bls_pop of Bls_pop.Secret_key.t
 
 type watermark = Signature_v0.watermark =
   | Block_header of Chain_id.t
@@ -37,6 +40,7 @@ module Public_key_hash = struct
     | Secp256k1 of Secp256k1.Public_key_hash.t
     | P256 of P256.Public_key_hash.t
     | Bls_aug of Bls_aug.Public_key_hash.t
+    | Bls_pop of Bls_pop.Public_key_hash.t
 
   let name = "Signature.Public_key_hash"
 
@@ -82,6 +86,12 @@ module Public_key_hash = struct
              Bls_aug.Public_key_hash.encoding
              (function Bls_aug x -> Some x | _ -> None)
              (function x -> Bls_aug x);
+           case
+             (Tag 4)
+             ~title:"Bls_pop"
+             Bls_pop.Public_key_hash.encoding
+             (function Bls_pop x -> Some x | _ -> None)
+             (function x -> Bls_pop x);
          ]
 
   let to_bytes s = Data_encoding.Binary.to_bytes_exn raw_encoding s
@@ -114,6 +124,7 @@ module Public_key_hash = struct
     | Some (Secp256k1.Public_key_hash.Data pkh) -> Some (Secp256k1 pkh)
     | Some (P256.Public_key_hash.Data pkh) -> Some (P256 pkh)
     | Some (Bls_aug.Public_key_hash.Data pkh) -> Some (Bls_aug pkh)
+    | Some (Bls_pop.Public_key_hash.Data pkh) -> Some (Bls_pop pkh)
     | _ -> None
 
   let of_b58check_exn s =
@@ -132,12 +143,14 @@ module Public_key_hash = struct
     | Secp256k1 pkh -> Secp256k1.Public_key_hash.to_b58check pkh
     | P256 pkh -> P256.Public_key_hash.to_b58check pkh
     | Bls_aug pkh -> Bls_aug.Public_key_hash.to_b58check pkh
+    | Bls_pop pkh -> Bls_pop.Public_key_hash.to_b58check pkh
 
   let to_short_b58check = function
     | Ed25519 pkh -> Ed25519.Public_key_hash.to_short_b58check pkh
     | Secp256k1 pkh -> Secp256k1.Public_key_hash.to_short_b58check pkh
     | P256 pkh -> P256.Public_key_hash.to_short_b58check pkh
     | Bls_aug pkh -> Bls_aug.Public_key_hash.to_short_b58check pkh
+    | Bls_pop pkh -> Bls_pop.Public_key_hash.to_short_b58check pkh
 
   let to_path key l =
     match key with
@@ -145,6 +158,7 @@ module Public_key_hash = struct
     | Secp256k1 h -> "secp256k1" :: Secp256k1.Public_key_hash.to_path h l
     | P256 h -> "p256" :: P256.Public_key_hash.to_path h l
     | Bls_aug h -> "bls" :: Bls_aug.Public_key_hash.to_path h l
+    | Bls_pop h -> "bls_pop" :: Bls_pop.Public_key_hash.to_path h l
 
   let of_path = function
     | "ed25519" :: q -> (
@@ -163,6 +177,10 @@ module Public_key_hash = struct
         match Bls_aug.Public_key_hash.of_path q with
         | Some pkh -> Some (Bls_aug pkh)
         | None -> None)
+    | "bls_pop" :: q -> (
+        match Bls_pop.Public_key_hash.of_path q with
+        | Some pkh -> Some (Bls_pop pkh)
+        | None -> None)
     | _ -> assert false
 
   (* FIXME classification des erreurs *)
@@ -172,6 +190,7 @@ module Public_key_hash = struct
     | "secp256k1" :: q -> Secp256k1 (Secp256k1.Public_key_hash.of_path_exn q)
     | "p256" :: q -> P256 (P256.Public_key_hash.of_path_exn q)
     | "bls" :: q -> Bls_aug (Bls_aug.Public_key_hash.of_path_exn q)
+    | "bls_pop" :: q -> Bls_pop (Bls_pop.Public_key_hash.of_path_exn q)
     | _ -> assert false
 
   (* FIXME classification des erreurs *)
@@ -180,10 +199,12 @@ module Public_key_hash = struct
     let l1 = Ed25519.Public_key_hash.path_length
     and l2 = Secp256k1.Public_key_hash.path_length
     and l3 = P256.Public_key_hash.path_length
-    and l4 = Bls_aug.Public_key_hash.path_length in
+    and l4 = Bls_aug.Public_key_hash.path_length
+    and l5 = Bls_pop.Public_key_hash.path_length in
     assert (Compare.Int.(l1 = l2)) ;
     assert (Compare.Int.(l1 = l3)) ;
     assert (Compare.Int.(l1 = l4)) ;
+    assert (Compare.Int.(l1 = l5)) ;
     1 + l1
 
   let prefix_path _ = assert false (* unused *)
@@ -201,6 +222,7 @@ module Public_key_hash = struct
       | Secp256k1 x, Secp256k1 y -> Secp256k1.Public_key_hash.compare x y
       | P256 x, P256 y -> P256.Public_key_hash.compare x y
       | Bls_aug x, Bls_aug y -> Bls_aug.Public_key_hash.compare x y
+      | Bls_pop x, Bls_pop y -> Bls_pop.Public_key_hash.compare x y
       | _ -> Stdlib.compare a b
   end)
 
@@ -255,6 +277,7 @@ module Public_key = struct
     | Secp256k1 of Secp256k1.Public_key.t
     | P256 of P256.Public_key.t
     | Bls_aug of Bls_aug.Public_key.t
+    | Bls_pop of Bls_pop.Public_key.t
 
   let name = "Signature.Public_key"
 
@@ -266,6 +289,7 @@ module Public_key = struct
     | Secp256k1 pk -> Public_key_hash.Secp256k1 (Secp256k1.Public_key.hash pk)
     | P256 pk -> Public_key_hash.P256 (P256.Public_key.hash pk)
     | Bls_aug pk -> Public_key_hash.Bls_aug (Bls_aug.Public_key.hash pk)
+    | Bls_pop pk -> Public_key_hash.Bls_pop (Bls_pop.Public_key.hash pk)
 
   include Compare.Make (struct
     type nonrec t = t
@@ -276,9 +300,12 @@ module Public_key = struct
       | Secp256k1 x, Secp256k1 y -> Secp256k1.Public_key.compare x y
       | P256 x, P256 y -> P256.Public_key.compare x y
       | Bls_aug x, Bls_aug y -> Bls_aug.Public_key.compare x y
-      | Ed25519 _, (Secp256k1 _ | P256 _ | Bls_aug _) -> -1
-      | Secp256k1 _, (P256 _ | Bls_aug _) -> -1
-      | P256 _, Bls_aug _ -> -1
+      | Bls_pop x, Bls_pop y -> Bls_pop.Public_key.compare x y
+      | Ed25519 _, (Secp256k1 _ | P256 _ | Bls_aug _ | Bls_pop _) -> -1
+      | Secp256k1 _, (P256 _ | Bls_aug _ | Bls_pop _) -> -1
+      | P256 _, (Bls_aug _ | Bls_pop _) -> -1
+      | Bls_aug _, Bls_pop _ -> -1
+      | Bls_pop _, (Bls_aug _ | P256 _ | Secp256k1 _ | Ed25519 _) -> 1
       | Bls_aug _, (P256 _ | Secp256k1 _ | Ed25519 _) -> 1
       | P256 _, (Secp256k1 _ | Ed25519 _) -> 1
       | Secp256k1 _, Ed25519 _ -> 1
@@ -319,12 +346,14 @@ module Public_key = struct
     | Secp256k1 pk -> Secp256k1.Public_key.to_b58check pk
     | P256 pk -> P256.Public_key.to_b58check pk
     | Bls_aug pk -> Bls_aug.Public_key.to_b58check pk
+    | Bls_pop pk -> Bls_pop.Public_key.to_b58check pk
 
   let to_short_b58check = function
     | Ed25519 pk -> Ed25519.Public_key.to_short_b58check pk
     | Secp256k1 pk -> Secp256k1.Public_key.to_short_b58check pk
     | P256 pk -> P256.Public_key.to_short_b58check pk
     | Bls_aug pk -> Bls_aug.Public_key.to_short_b58check pk
+    | Bls_pop pk -> Bls_pop.Public_key.to_short_b58check pk
 
   let of_bytes_without_validation b =
     let tag = Bytes.(get_int8 b 0) in
@@ -407,6 +436,7 @@ module Secret_key = struct
     | Secp256k1 of Secp256k1.Secret_key.t
     | P256 of P256.Secret_key.t
     | Bls_aug of Bls_aug.Secret_key.t
+    | Bls_pop of Bls_pop.Secret_key.t
 
   let name = "Signature.Secret_key"
 
@@ -418,6 +448,7 @@ module Secret_key = struct
         Public_key.Secp256k1 (Secp256k1.Secret_key.to_public_key sk)
     | P256 sk -> Public_key.P256 (P256.Secret_key.to_public_key sk)
     | Bls_aug sk -> Public_key.Bls_aug (Bls_aug.Secret_key.to_public_key sk)
+    | Bls_pop sk -> Public_key.Bls_pop (Bls_pop.Secret_key.to_public_key sk)
 
   include Compare.Make (struct
     type nonrec t = t
@@ -428,6 +459,7 @@ module Secret_key = struct
       | Secp256k1 x, Secp256k1 y -> Secp256k1.Secret_key.compare x y
       | P256 x, P256 y -> P256.Secret_key.compare x y
       | Bls_aug x, Bls_aug y -> Bls_aug.Secret_key.compare x y
+      | Bls_pop x, Bls_pop y -> Bls_pop.Secret_key.compare x y
       | _ -> Stdlib.compare a b
   end)
 
@@ -448,6 +480,7 @@ module Secret_key = struct
     | Some (Secp256k1.Secret_key.Data sk) -> Some (Secp256k1 sk)
     | Some (P256.Secret_key.Data sk) -> Some (P256 sk)
     | Some (Bls_aug.Secret_key.Data sk) -> Some (Bls_aug sk)
+    | Some (Bls_pop.Secret_key.Data sk) -> Some (Bls_pop sk)
     | _ -> None
 
   let of_b58check_exn s =
@@ -466,12 +499,14 @@ module Secret_key = struct
     | Secp256k1 sk -> Secp256k1.Secret_key.to_b58check sk
     | P256 sk -> P256.Secret_key.to_b58check sk
     | Bls_aug sk -> Bls_aug.Secret_key.to_b58check sk
+    | Bls_pop sk -> Bls_pop.Secret_key.to_b58check sk
 
   let to_short_b58check = function
     | Ed25519 sk -> Ed25519.Secret_key.to_short_b58check sk
     | Secp256k1 sk -> Secp256k1.Secret_key.to_short_b58check sk
     | P256 sk -> P256.Secret_key.to_short_b58check sk
     | Bls_aug sk -> Bls_aug.Secret_key.to_short_b58check sk
+    | Bls_pop sk -> Bls_pop.Secret_key.to_short_b58check sk
 
   include Helpers.MakeEncoder (struct
     type nonrec t = t
@@ -509,6 +544,12 @@ module Secret_key = struct
                Bls_aug.Secret_key.encoding
                (function Bls_aug x -> Some x | _ -> None)
                (function x -> Bls_aug x);
+             case
+               (Tag 4)
+               ~title:"Bls_pop"
+               Bls_pop.Secret_key.encoding
+               (function Bls_pop x -> Some x | _ -> None)
+               (function x -> Bls_pop x);
            ]
 
     let of_b58check = of_b58check
@@ -530,6 +571,7 @@ type signature =
   | Secp256k1 of Secp256k1.t
   | P256 of P256.t
   | Bls_aug of Bls_aug.t
+  | Bls_pop of Bls_pop.t
   | Unknown of Bytes.t
 
 type prefix = Bls_prefix of Bytes.t
@@ -538,7 +580,7 @@ type splitted = {prefix : prefix option; suffix : Bytes.t}
 
 type t = signature
 
-let name = "Signature.V1"
+let name = "Signature.V2"
 
 let title = "A Ed25519, Secp256k1, P256 or BLS signature"
 
@@ -547,6 +589,7 @@ let to_bytes = function
   | Secp256k1 b -> Secp256k1.to_bytes b
   | P256 b -> P256.to_bytes b
   | Bls_aug b -> Bls_aug.to_bytes b
+  | Bls_pop b -> Bls_pop.to_bytes b
   | Unknown b -> b
 
 let of_bytes_opt s =
@@ -560,7 +603,8 @@ let () =
   assert (Ed25519.size = 64) ;
   assert (Secp256k1.size = 64) ;
   assert (P256.size = 64) ;
-  assert (Bls_aug.size = 96)
+  assert (Bls_aug.size = 96) ;
+  assert (Bls_pop.size = 96)
 
 type Base58.data += Data_unknown of Bytes.t
 
@@ -603,6 +647,8 @@ let of_b58check_opt s =
   then Option.map (fun x -> P256 x) (P256.of_b58check_opt s)
   else if TzString.has_prefix ~prefix:Bls_aug.b58check_encoding.encoded_prefix s
   then Option.map (fun x -> Bls_aug x) (Bls_aug.of_b58check_opt s)
+  else if TzString.has_prefix ~prefix:Bls_pop.b58check_encoding.encoded_prefix s
+  then Option.map (fun x -> Bls_pop x) (Bls_pop.of_b58check_opt s)
   else
     Option.map
       (fun x -> Unknown x)
@@ -623,6 +669,7 @@ let to_b58check = function
   | Secp256k1 b -> Secp256k1.to_b58check b
   | P256 b -> P256.to_b58check b
   | Bls_aug b -> Bls_aug.to_b58check b
+  | Bls_pop b -> Bls_pop.to_b58check b
   | Unknown b -> Base58.simple_encode unknown_b58check_encoding b
 
 let to_short_b58check = function
@@ -630,6 +677,7 @@ let to_short_b58check = function
   | Secp256k1 b -> Secp256k1.to_short_b58check b
   | P256 b -> P256.to_short_b58check b
   | Bls_aug b -> Bls_aug.to_short_b58check b
+  | Bls_pop b -> Bls_pop.to_short_b58check b
   | Unknown b -> Base58.simple_encode unknown_b58check_encoding b
 
 let raw_encoding =
@@ -698,6 +746,8 @@ let of_p256 s = P256 s
 
 let of_bls s = Bls_aug s
 
+let of_bls_pop s = Bls_pop s
+
 let zero = of_ed25519 Ed25519.zero
 
 (* NOTE: At the moment, only BLS signatures can be encoded with a tag. We impose
@@ -729,6 +779,7 @@ let split_signature = function
       let prefix = Bytes.sub s 0 32 in
       let suffix = Bytes.sub s 32 64 in
       {prefix = Some (Bls_prefix prefix); suffix}
+  | Bls_pop _ -> assert false
   | Unknown s ->
       assert (Compare.Int.(Bytes.length s = 64)) ;
       {prefix = None; suffix = s}
@@ -769,6 +820,7 @@ let sign ?watermark secret_key message =
   | Secp256k1 sk -> of_secp256k1 (Secp256k1.sign ?watermark sk message)
   | P256 sk -> of_p256 (P256.sign ?watermark sk message)
   | Bls_aug sk -> of_bls (Bls_aug.sign ?watermark sk message)
+  | Bls_pop sk -> of_bls_pop (Bls_pop.sign ?watermark sk message)
 
 let check ?watermark public_key signature message =
   let watermark = Option.map bytes_of_watermark watermark in
@@ -810,7 +862,7 @@ let fake_sign_from_pk pk msg =
   Bytes.blit msg 0 tmp half (all_or_half msg) ;
   of_bytes_exn tmp
 
-type algo = Ed25519 | Secp256k1 | P256 | Bls_aug
+type algo = Ed25519 | Secp256k1 | P256 | Bls_aug | Bls_pop
 
 let fake_sign ?watermark:_ secret_key msg =
   let pk = Secret_key.to_public_key secret_key in
@@ -830,28 +882,43 @@ let hardcoded_sk algo : secret_key =
   | Bls_aug ->
       Secret_key.of_b58check_exn
         "BLsk1hfuv6V8JJRaLDBJgPTRGLKusTZnTmWGrvSKYzUaMuzvPLmeGG"
+  | Bls_pop ->
+      Secret_key.of_b58check_exn
+        "BLpsk4MvDCyuBXnHHTPn72yneLprM8xXSyJcyPt9nbWdLwnQUC5qbA8"
 
 let hardcoded_pk =
   (* precompute signatures *)
-  let ed, secp, p, bls =
+  let ed, secp, p, bls_aug, bls_pop =
     ( Secret_key.to_public_key (hardcoded_sk Ed25519),
       Secret_key.to_public_key (hardcoded_sk Secp256k1),
       Secret_key.to_public_key (hardcoded_sk P256),
-      Secret_key.to_public_key (hardcoded_sk Bls_aug) )
+      Secret_key.to_public_key (hardcoded_sk Bls_aug),
+      Secret_key.to_public_key (hardcoded_sk Bls_pop) )
   in
-  function Ed25519 -> ed | Secp256k1 -> secp | P256 -> p | Bls_aug -> bls
+  function
+  | Ed25519 -> ed
+  | Secp256k1 -> secp
+  | P256 -> p
+  | Bls_aug -> bls_aug
+  | Bls_pop -> bls_pop
 
 let hardcoded_msg = Bytes.of_string "Cheers"
 
 let hardcoded_sig =
   (* precompute signatures *)
-  let ed, secp, p, bls =
+  let ed, secp, p, bls_aug, bls_pop =
     ( sign (hardcoded_sk Ed25519) hardcoded_msg,
       sign (hardcoded_sk Secp256k1) hardcoded_msg,
       sign (hardcoded_sk P256) hardcoded_msg,
-      sign (hardcoded_sk Bls_aug) hardcoded_msg )
+      sign (hardcoded_sk Bls_aug) hardcoded_msg,
+      sign (hardcoded_sk Bls_pop) hardcoded_msg )
   in
-  function Ed25519 -> ed | Secp256k1 -> secp | P256 -> p | Bls_aug -> bls
+  function
+  | Ed25519 -> ed
+  | Secp256k1 -> secp
+  | P256 -> p
+  | Bls_aug -> bls_aug
+  | Bls_pop -> bls_pop
 
 let algo_of_pk (pk : Public_key.t) =
   match pk with
@@ -859,6 +926,7 @@ let algo_of_pk (pk : Public_key.t) =
   | Secp256k1 _ -> Secp256k1
   | P256 _ -> P256
   | Bls_aug _ -> Bls_aug
+  | Bls_pop _ -> Bls_pop
 
 let fast_fake_sign ?watermark:_ sk _msg =
   let pk = Secret_key.to_public_key sk in
@@ -965,6 +1033,9 @@ let generate_key ?(algo = Ed25519) ?seed () =
   | Bls_aug ->
       let pkh, pk, sk = Bls_aug.generate_key ?seed () in
       (Public_key_hash.Bls_aug pkh, Public_key.Bls_aug pk, Secret_key.Bls_aug sk)
+  | Bls_pop ->
+      let pkh, pk, sk = Bls_pop.generate_key ?seed () in
+      (Public_key_hash.Bls_pop pkh, Public_key.Bls_pop pk, Secret_key.Bls_pop sk)
 
 let fake_generate_key ?(algo = Ed25519) ?seed () =
   let true_keys = generate_key ~algo ?seed () in
@@ -984,6 +1055,7 @@ let deterministic_nonce sk msg =
   | Secret_key.Secp256k1 sk -> Secp256k1.deterministic_nonce sk msg
   | Secret_key.P256 sk -> P256.deterministic_nonce sk msg
   | Secret_key.Bls_aug sk -> Bls_aug.deterministic_nonce sk msg
+  | Secret_key.Bls_pop sk -> Bls_pop.deterministic_nonce sk msg
 
 let deterministic_nonce_hash sk msg =
   match sk with
@@ -991,6 +1063,7 @@ let deterministic_nonce_hash sk msg =
   | Secret_key.Secp256k1 sk -> Secp256k1.deterministic_nonce_hash sk msg
   | Secret_key.P256 sk -> P256.deterministic_nonce_hash sk msg
   | Secret_key.Bls_aug sk -> Bls_aug.deterministic_nonce_hash sk msg
+  | Secret_key.Bls_pop sk -> Bls_pop.deterministic_nonce_hash sk msg
 
 module Of_V0 = struct
   let public_key_hash : Signature_v0.Public_key_hash.t -> Public_key_hash.t =

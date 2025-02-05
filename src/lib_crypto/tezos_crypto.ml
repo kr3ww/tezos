@@ -48,6 +48,7 @@ end
 
 module Signature = struct
   module Bls_aug = Bls_aug
+  module Bls_pop = Bls_pop
   module Ed25519 = Ed25519
   module P256 = P256
   module Secp256k1 = Secp256k1
