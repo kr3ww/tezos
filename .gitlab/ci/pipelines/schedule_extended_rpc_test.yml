@@ -14,7 +14,7 @@ oc.docker:ci:amd64:
   - gcp
   dependencies: []
   timeout: 90 minutes
-  before_script: []
+  script_before: []
   script:
   - ./images/ci_create_ci_images.sh
   services:
@@ -34,7 +34,7 @@ oc.docker:rust-toolchain:amd64:
   - gcp
   dependencies: []
   timeout: 60 minutes
-  before_script: []
+  script_before: []
   script:
   - ./scripts/ci/docker_rust_toolchain_build.sh
   services:
@@ -65,7 +65,7 @@ tezt:
   - oc.tezt:fetch-records
   timeout: 40 minutes
   interruptible: false
-  before_script:
+  script_before:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/version.sh
   script:
@@ -119,7 +119,7 @@ tezt-memory-3k:
   - oc.tezt:fetch-records
   timeout: 60 minutes
   interruptible: false
-  before_script:
+  script_before:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/version.sh
   script:
@@ -173,7 +173,7 @@ tezt-memory-4k:
   - oc.tezt:fetch-records
   timeout: 60 minutes
   interruptible: false
-  before_script:
+  script_before:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/version.sh
   script:
@@ -227,7 +227,7 @@ tezt-time-sensitive:
   - oc.tezt:fetch-records
   timeout: 60 minutes
   interruptible: false
-  before_script:
+  script_before:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/version.sh
   script:
@@ -280,7 +280,7 @@ tezt-slow:
   - oc.tezt:fetch-records
   timeout: 60 minutes
   interruptible: false
-  before_script:
+  script_before:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/version.sh
   script:
@@ -335,7 +335,7 @@ tezt-flaky:
   allow_failure: true
   timeout: 60 minutes
   interruptible: false
-  before_script:
+  script_before:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/version.sh
   script:
@@ -391,7 +391,7 @@ oc.build_x86_64-released:
     - $CI_PROJECT_DIR/_target
     policy: pull-push
   interruptible: false
-  before_script:
+  script_before:
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
   - eval $(opam env)
@@ -443,7 +443,7 @@ oc.build_x86_64-exp-dev-extra:
     - $CI_PROJECT_DIR/_target
     policy: pull-push
   interruptible: false
-  before_script:
+  script_before:
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
   - eval $(opam env)
@@ -493,7 +493,7 @@ oc.build_kernels:
     - $CI_PROJECT_DIR/.cargo/registry/cache
     policy: pull-push
   interruptible: false
-  before_script:
+  script_before:
   - . ./scripts/ci/sccache-start.sh
   script:
   - make -f kernels.mk build
@@ -535,7 +535,7 @@ oc.tezt:fetch-records:
   allow_failure: true
   timeout: 60 minutes
   interruptible: false
-  before_script:
+  script_before:
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
   - eval $(opam env)
@@ -561,7 +561,7 @@ datadog_pipeline_trace:
   allow_failure: true
   timeout: 60 minutes
   interruptible: false
-  before_script:
+  script_before:
   - . ./scripts/ci/datadog_send_job_info.sh
   script:
   - CI_MERGE_REQUEST_IID=${CI_MERGE_REQUEST_IID:-none}

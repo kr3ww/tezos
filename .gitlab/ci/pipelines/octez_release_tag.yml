@@ -17,7 +17,7 @@ oc.docker:ci:amd64:
   - gcp
   dependencies: []
   timeout: 90 minutes
-  before_script: []
+  script_before: []
   script:
   - ./images/ci_create_ci_images.sh
   services:
@@ -37,7 +37,7 @@ oc.docker:ci:arm64:
   - gcp_arm64
   dependencies: []
   timeout: 90 minutes
-  before_script: []
+  script_before: []
   script:
   - ./images/ci_create_ci_images.sh
   services:
@@ -62,7 +62,7 @@ datadog_pipeline_trace:
   dependencies: []
   allow_failure: true
   timeout: 60 minutes
-  before_script:
+  script_before:
   - . ./scripts/ci/datadog_send_job_info.sh
   script:
   - CI_MERGE_REQUEST_IID=${CI_MERGE_REQUEST_IID:-none}
@@ -92,7 +92,7 @@ oc.build:static-x86_64-linux-binaries:
     paths:
     - $CI_PROJECT_DIR/_target
     policy: pull-push
-  before_script:
+  script_before:
   - ./scripts/ci/take_ownership.sh
   - eval $(opam env)
   - . ./scripts/ci/sccache-start.sh
@@ -135,7 +135,7 @@ oc.build:static-arm64-linux-binaries:
     paths:
     - $CI_PROJECT_DIR/_target
     policy: pull-push
-  before_script:
+  script_before:
   - ./scripts/ci/take_ownership.sh
   - eval $(opam env)
   - . ./scripts/ci/sccache-start.sh
@@ -165,7 +165,7 @@ oc.docker:amd64:
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
-  before_script:
+  script_before:
   - ./scripts/ci/docker_initialize.sh
   script:
   - ./scripts/ci/docker_release.sh
@@ -188,7 +188,7 @@ oc.docker:arm64:
   dependencies:
   - oc.docker:ci:arm64
   timeout: 60 minutes
-  before_script:
+  script_before:
   - ./scripts/ci/docker_initialize.sh
   script:
   - ./scripts/ci/docker_release.sh
@@ -209,7 +209,7 @@ oc.build:rpm:amd64:
   needs: []
   dependencies: []
   timeout: 90 minutes
-  before_script:
+  script_before:
   - . ./scripts/version.sh
   - ./scripts/ci/bin_packages_rpm_dependencies.sh
   script:
@@ -284,7 +284,7 @@ docker:merge_manifests:
   - oc.docker:arm64
   dependencies: []
   timeout: 60 minutes
-  before_script:
+  script_before:
   - ./scripts/ci/docker_initialize.sh
   script:
   - ./scripts/ci/docker_merge_manifests.sh
@@ -340,7 +340,7 @@ oc.docker-build-debian-dependencies:
   - $TAGS
   dependencies: []
   timeout: 60 minutes
-  before_script:
+  script_before:
   - ./scripts/ci/docker_initialize.sh
   script:
   - ./scripts/ci/build-packages-dependencies.sh images/packages/debian-deps-build.Dockerfile
@@ -380,7 +380,7 @@ oc.build-debian:
     paths:
     - $CI_PROJECT_DIR/_sccache
     policy: pull-push
-  before_script:
+  script_before:
   - . ./scripts/ci/sccache-start.sh
   script:
   - export CARGO_NET_OFFLINE=false
@@ -426,7 +426,7 @@ oc.build-debian-current_a:
     paths:
     - $CI_PROJECT_DIR/_sccache
     policy: pull-push
-  before_script:
+  script_before:
   - . ./scripts/ci/sccache-start.sh
   script:
   - export CARGO_NET_OFFLINE=false
@@ -472,7 +472,7 @@ oc.build-debian-current_b:
     paths:
     - $CI_PROJECT_DIR/_sccache
     policy: pull-push
-  before_script:
+  script_before:
   - . ./scripts/ci/sccache-start.sh
   script:
   - export CARGO_NET_OFFLINE=false
@@ -539,7 +539,7 @@ apt_repo_debian_current:
   - oc.build-debian-current_a
   - oc.build-debian-current_b
   timeout: 60 minutes
-  before_script:
+  script_before:
   - . ./scripts/version.sh
   - ./scripts/ci/install-gsutil.sh
   - apt install -y apt-utils debsigs
@@ -566,7 +566,7 @@ apt_repo_debian:
   - oc.build-debian
   - oc.build-data_packages
   timeout: 60 minutes
-  before_script:
+  script_before:
   - . ./scripts/version.sh
   - ./scripts/ci/install-gsutil.sh
   - apt install -y apt-utils debsigs
@@ -589,7 +589,7 @@ oc.docker-build-ubuntu-dependencies:
   - $TAGS
   dependencies: []
   timeout: 60 minutes
-  before_script:
+  script_before:
   - ./scripts/ci/docker_initialize.sh
   script:
   - ./scripts/ci/build-packages-dependencies.sh images/packages/debian-deps-build.Dockerfile
@@ -629,7 +629,7 @@ oc.build-ubuntu:
     paths:
     - $CI_PROJECT_DIR/_sccache
     policy: pull-push
-  before_script:
+  script_before:
   - . ./scripts/ci/sccache-start.sh
   script:
   - export CARGO_NET_OFFLINE=false
@@ -675,7 +675,7 @@ oc.build-ubuntu-current_a:
     paths:
     - $CI_PROJECT_DIR/_sccache
     policy: pull-push
-  before_script:
+  script_before:
   - . ./scripts/ci/sccache-start.sh
   script:
   - export CARGO_NET_OFFLINE=false
@@ -721,7 +721,7 @@ oc.build-ubuntu-current_b:
     paths:
     - $CI_PROJECT_DIR/_sccache
     policy: pull-push
-  before_script:
+  script_before:
   - . ./scripts/ci/sccache-start.sh
   script:
   - export CARGO_NET_OFFLINE=false
@@ -765,7 +765,7 @@ apt_repo_ubuntu_current:
   - oc.build-ubuntu-current_a
   - oc.build-ubuntu-current_b
   timeout: 60 minutes
-  before_script:
+  script_before:
   - . ./scripts/version.sh
   - ./scripts/ci/install-gsutil.sh
   - apt install -y apt-utils debsigs
@@ -792,7 +792,7 @@ apt_repo_ubuntu:
   - oc.build-ubuntu
   - oc.build-data_packages
   timeout: 60 minutes
-  before_script:
+  script_before:
   - . ./scripts/version.sh
   - ./scripts/ci/install-gsutil.sh
   - apt install -y apt-utils debsigs
