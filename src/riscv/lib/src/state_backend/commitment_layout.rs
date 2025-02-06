@@ -17,18 +17,20 @@ pub trait CommitmentLayout: Layout {
     fn state_hash(state: RefOwnedAlloc<Self>) -> Result<Hash, HashError>;
 }
 
-impl<T: ConstDefault + serde::Serialize + 'static> CommitmentLayout for Atom<T> {
+impl<T: ConstDefault + serde::Serialize + Copy + 'static> CommitmentLayout for Atom<T> {
     fn state_hash(state: RefOwnedAlloc<Self>) -> Result<Hash, HashError> {
-        Hash::blake2b_hash(state)
+        Hash::blake2b_hash(state.read())
     }
 }
 
-impl<T: serde::Serialize + 'static, const LEN: usize> CommitmentLayout for Array<T, LEN>
+impl<T, const LEN: usize> CommitmentLayout for Array<T, LEN>
 where
-    [T; LEN]: ConstDefault,
+    T: serde::Serialize + Copy + 'static,
+    [T; LEN]: ConstDefault + serde::de::DeserializeOwned,
 {
     fn state_hash(state: RefOwnedAlloc<Self>) -> Result<Hash, HashError> {
-        Hash::blake2b_hash(state)
+        let data = state.read_all();
+        Hash::blake2b_hash(data)
     }
 }
 

@@ -4,7 +4,6 @@
 // SPDX-License-Identifier: MIT
 
 use super::{
-    hash,
     hash::HashError,
     proof_backend::{
         merkle::{chunks_to_writer, MerkleTree, MerkleWriter, MERKLE_ARITY, MERKLE_LEAF_SIZE},
@@ -20,7 +19,7 @@ use serde::de::Error;
 #[derive(Debug, thiserror::Error)]
 pub enum FromProofError {
     #[error("Error during hashing: {0}")]
-    Hash(#[from] hash::HashError),
+    Hash(#[from] HashError),
 
     #[error("Error during deserialisation: {0}")]
     Deserialise(#[from] bincode::Error),
@@ -119,12 +118,13 @@ pub trait ProofLayout: Layout {
     fn from_proof(proof: ProofTree) -> FromProofResult<Self>;
 }
 
-impl<T: ConstDefault + serde::Serialize + serde::de::DeserializeOwned + 'static> ProofLayout
+impl<T: ConstDefault + serde::Serialize + serde::de::DeserializeOwned + Copy + 'static> ProofLayout
     for Atom<T>
 {
     fn to_merkle_tree(state: RefProofGenOwnedAlloc<Self>) -> Result<MerkleTree, HashError> {
-        let serialised = binary::serialise(&state)?;
-        MerkleTree::make_merkle_leaf(serialised, state.into_region().get_access_info())
+        let proof_region = state.into_region();
+        let serialised = binary::serialise(&proof_region.inner_region_read_all()[0])?;
+        MerkleTree::make_merkle_leaf(serialised, proof_region.get_access_info())
     }
 
     fn from_proof(proof: ProofTree) -> FromProofResult<Self> {
@@ -132,14 +132,15 @@ impl<T: ConstDefault + serde::Serialize + serde::de::DeserializeOwned + 'static>
     }
 }
 
-impl<T: serde::Serialize + 'static, const LEN: usize> ProofLayout for Array<T, LEN>
+impl<T, const LEN: usize> ProofLayout for Array<T, LEN>
 where
+    T: serde::Serialize + Copy + 'static,
     [T; LEN]: ConstDefault + serde::de::DeserializeOwned,
 {
     fn to_merkle_tree(state: RefProofGenOwnedAlloc<Self>) -> Result<MerkleTree, HashError> {
         // RV-282: Break down into multiple leaves if the size of the `Cells`
         // is too large for a proof.
-        let serialised = binary::serialise(&state)?;
+        let serialised = binary::serialise(&state.region_ref().inner_region_read_all())?;
         MerkleTree::make_merkle_leaf(serialised, state.into_region().get_access_info())
     }
 

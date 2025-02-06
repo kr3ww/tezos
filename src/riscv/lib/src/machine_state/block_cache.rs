@@ -125,7 +125,7 @@ impl<ML: MainMemoryLayout> state_backend::Layout for ICallLayout<ML> {
 
 impl<ML: MainMemoryLayout> state_backend::CommitmentLayout for ICallLayout<ML> {
     fn state_hash(state: state_backend::RefOwnedAlloc<Self>) -> Result<Hash, HashError> {
-        Hash::blake2b_hash(state)
+        Hash::blake2b_hash(state.read_ref_stored())
     }
 }
 
@@ -134,7 +134,7 @@ impl<ML: MainMemoryLayout> state_backend::ProofLayout for ICallLayout<ML> {
         state: state_backend::RefProofGenOwnedAlloc<Self>,
     ) -> Result<proof_backend::merkle::MerkleTree, HashError> {
         let cell = state.cell_ref();
-        let serialised = proof_backend::ProofEnrichedCell::serialise_inner_enriched_cell(cell)?;
+        let serialised = binary::serialise(cell.read_inner_ref_stored())?;
         proof_backend::merkle::MerkleTree::make_merkle_leaf(serialised, cell.get_access_info())
     }
 
@@ -216,7 +216,7 @@ impl state_backend::Layout for AddressCellLayout {
 
 impl state_backend::CommitmentLayout for AddressCellLayout {
     fn state_hash(state: state_backend::RefOwnedAlloc<Self>) -> Result<Hash, HashError> {
-        Hash::blake2b_hash(state)
+        <Atom<Address> as state_backend::CommitmentLayout>::state_hash(state)
     }
 }
 

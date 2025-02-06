@@ -15,10 +15,9 @@
 //! [`ProofLayout`]: super::ProofLayout
 
 use super::{
-    EnrichedCell, EnrichedValue, EnrichedValueLinked, ManagerBase, ManagerRead, ManagerReadWrite,
-    ManagerSerialise, ManagerWrite, Ref,
+    EnrichedValue, EnrichedValueLinked, ManagerBase, ManagerRead, ManagerReadWrite,
+    ManagerSerialise, ManagerWrite,
 };
-use crate::storage::binary;
 use merkle::AccessInfo;
 use std::{
     cell::{Cell, RefCell},
@@ -328,9 +327,7 @@ impl<M: ManagerBase, const LEN: usize> ProofDynRegion<LEN, M> {
             writes: BTreeMap::new(),
         }
     }
-}
 
-impl<M: ManagerBase, const LEN: usize> ProofDynRegion<LEN, M> {
     /// Get the set of addresses of the region that were read from.
     /// This function is meant to be called once when Merkleising the region.
     pub fn get_read(&self) -> DynAccess {
@@ -395,15 +392,9 @@ impl<V: EnrichedValue, M: ManagerBase> ProofEnrichedCell<V, M> {
     }
 }
 
-impl<V: EnrichedValue, M: ManagerSerialise> ProofEnrichedCell<V, M> {
-    /// Serialise the wrapped cell only, discarding the additional data
-    /// of the proof-generating cell.
-    pub fn serialise_inner_enriched_cell(&self) -> bincode::Result<Vec<u8>>
-    where
-        V::E: serde::Serialize,
-    {
-        let value = EnrichedCell::<V, Ref<'_, M>>::bind(&self.source);
-        binary::serialise(&value)
+impl<V: EnrichedValue, M: ManagerRead> ProofEnrichedCell<V, M> {
+    pub fn read_inner_ref_stored(&self) -> &V::E {
+        M::enriched_cell_ref_stored(&self.source)
     }
 }
 
