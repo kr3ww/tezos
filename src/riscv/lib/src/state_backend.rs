@@ -66,6 +66,7 @@ pub mod proof_backend;
 mod proof_layout;
 mod region;
 mod trans;
+pub mod traverse;
 pub mod verify_backend;
 
 pub use commitment_layout::*;
@@ -400,6 +401,9 @@ pub type RefOwnedAlloc<'a, L> = AllocatedOf<L, Ref<'a, owned_backend::Owned>>;
 /// Alias for the allocated structure with references to a proof-generating backend
 pub type RefProofGenOwnedAlloc<'a, 'b, L> =
     AllocatedOf<L, Ref<'a, proof_backend::ProofGen<Ref<'b, owned_backend::Owned>>>>;
+
+/// Alias for the allocated structure with references to a verifier backend
+pub type RefVerifierAlloc<'a, L> = AllocatedOf<L, Ref<'a, verify_backend::Verifier>>;
 
 #[cfg(test)]
 pub(crate) mod test_helpers {

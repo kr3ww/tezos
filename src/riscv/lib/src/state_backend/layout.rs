@@ -108,6 +108,30 @@ macro_rules! struct_layout {
                 ),+
             >;
 
+            use $crate::state_backend::traverse::{Traverse, Visitor};
+
+            impl <
+                $(
+                    [<$field_name:upper>]: Traverse
+                ),+
+            > Traverse for [<$layout_t F>]<
+                $(
+                    [<$field_name:upper>]
+                ),+
+            > {
+                fn traverse<V: Visitor>(&self, visitor: &mut V) -> V::Value
+                where
+                    V::Value: Clone,
+                {
+                    let children = [
+                        $(
+                            self.$field_name.traverse(visitor)
+                        ),+
+                    ];
+                    visitor.node(children.to_vec())
+                }
+            }
+
             impl $crate::state_backend::Layout for $layout_t {
                 type Allocated<M: $crate::state_backend::ManagerBase> = [<$layout_t F>]<
                     $(

@@ -4,13 +4,17 @@
 // SPDX-License-Identifier: MIT
 
 use super::{
+    owned_backend::Owned,
     proof_backend::{
         merkle::{AccessInfo, AccessInfoAggregatable},
         ProofGen,
     },
+    traverse::{Traverse, Visitor},
+    verify_backend::Verifier,
     Elem, EnrichedValue, EnrichedValueLinked, FnManager, ManagerBase, ManagerClone,
     ManagerDeserialise, ManagerRead, ManagerReadWrite, ManagerSerialise, ManagerWrite, Ref,
 };
+use crate::storage::binary;
 use std::borrow::Borrow;
 
 /// Link a stored value directly with a derived value -
@@ -199,6 +203,36 @@ impl<E: serde::Serialize, M: ManagerSerialise> AccessInfoAggregatable
 {
     fn aggregate_access_info(&self) -> AccessInfo {
         self.region.region.get_access_info()
+    }
+}
+
+impl<E: Copy + serde::Serialize> Traverse for Cell<E, Ref<'_, Owned>> {
+    fn traverse<V: Visitor>(&self, visitor: &mut V) -> V::Value
+    where
+        V::Value: Clone,
+    {
+        let data = binary::serialise(&self).unwrap();
+        visitor.leaf(data.as_slice())
+    }
+}
+
+impl<E: Copy + serde::Serialize + 'static> Traverse for Cell<E, Ref<'_, ProofGen<Ref<'_, Owned>>>> {
+    fn traverse<V: Visitor>(&self, visitor: &mut V) -> V::Value
+    where
+        V::Value: Clone,
+    {
+        let proof_region = self.region.region_ref();
+        let data = binary::serialise(&proof_region.inner_region_read_all()[0]).unwrap();
+        visitor.leaf(data.as_slice())
+    }
+}
+
+impl<E: serde::Serialize> Traverse for Cell<E, Ref<'_, Verifier>> {
+    fn traverse<V: Visitor>(&self, _visitor: &mut V) -> V::Value
+    where
+        V::Value: Clone,
+    {
+        todo!()
     }
 }
 
@@ -453,6 +487,36 @@ impl<E: serde::Serialize, const LEN: usize, M: ManagerSerialise> AccessInfoAggre
 {
     fn aggregate_access_info(&self) -> AccessInfo {
         self.region.get_access_info()
+    }
+}
+
+impl<E: Copy + serde::Serialize, const LEN: usize> Traverse for Cells<E, LEN, Ref<'_, Owned>> {
+    fn traverse<V: super::traverse::Visitor>(&self, visitor: &mut V) -> V::Value
+    where
+        V::Value: Clone,
+    {
+        let data = binary::serialise(self).unwrap();
+        visitor.leaf(data.as_slice())
+    }
+}
+
+impl<E: serde::Serialize, const LEN: usize> Traverse
+    for Cells<E, LEN, Ref<'_, ProofGen<Ref<'_, Owned>>>>
+{
+    fn traverse<V: super::traverse::Visitor>(&self, _visitor: &mut V) -> V::Value
+    where
+        V::Value: Clone,
+    {
+        todo!()
+    }
+}
+
+impl<E: serde::Serialize, const LEN: usize> Traverse for Cells<E, LEN, Ref<'_, Verifier>> {
+    fn traverse<V: super::traverse::Visitor>(&self, _visitor: &mut V) -> V::Value
+    where
+        V::Value: Clone,
+    {
+        todo!()
     }
 }
 

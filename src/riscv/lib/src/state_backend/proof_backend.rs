@@ -300,6 +300,13 @@ impl<M: ManagerBase, E: 'static, const LEN: usize> ProofRegion<E, LEN, M> {
     }
 }
 
+impl<M: ManagerRead, E: Copy + 'static, const LEN: usize> ProofRegion<E, LEN, M> {
+    /// Read all the contents of the wrapped region.
+    pub fn inner_region_read_all(&self) -> Vec<E> {
+        M::region_read_all(&self.source)
+    }
+}
+
 /// Proof dynamic region which wraps a dynamic region managed by another manager.
 ///
 /// When Merkleising a [`ManagerBase::DynRegion`], its data can be split into multiple leaves.
