@@ -2361,6 +2361,7 @@ let octez_bees =
         octez_stdlib_unix |> open_;
         octez_profiler_backend;
       ]
+    ~enabled_if:Dune.[S ">="; S "%{ocaml_version}"; S "5.2.1"]
 
 let _octez_bees_tests =
   tezt

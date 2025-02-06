@@ -26,6 +26,9 @@ chmod +x scripts/ci/ocaml4_job/scripts/install_build_deps.sh
 sed 's/"ocaml" { >= "5.2.1" & < "5.3.0" }/"ocaml" { >= "4.12.2" & < "4.13.0" }/' opam/octez-libs.opam \
   > scripts/ci/ocaml4_job/opam/octez-libs.opam
 
+# Remove eio libraries that depends on OCaml 5.
+sed -i '/eio/d' opam/virtual/octez-deps.opam.locked
+
 sed '/"base-domains" {= "base"}/d' opam/virtual/octez-deps.opam.locked |
   sed '/"base-nnp" {= "base"}/d' |
   sed 's/"ocaml\([-a-z]*\)" {= "5.2.1"}/"ocaml\1" {= "4.14.2"}/' |
