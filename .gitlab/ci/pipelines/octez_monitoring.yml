@@ -21,7 +21,7 @@ oc.docker:ci:amd64:
   - gcp
   dependencies: []
   timeout: 90 minutes
-  script_before: []
+  before_script: []
   script:
   - ./images/ci_create_ci_images.sh
   services:
@@ -41,7 +41,7 @@ oc.docker:jsonnet:amd64:
   - gcp
   dependencies: []
   timeout: 60 minutes
-  script_before:
+  before_script:
   - ./scripts/ci/docker_initialize.sh
   script:
   - ./scripts/ci/docker_jsonnet_build.sh
@@ -62,7 +62,7 @@ datadog_pipeline_trace:
   dependencies: []
   allow_failure: true
   timeout: 60 minutes
-  script_before:
+  before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
   script:
   - CI_MERGE_REQUEST_IID=${CI_MERGE_REQUEST_IID:-none}
@@ -77,7 +77,7 @@ build_grafazos_dashboards:
   dependencies:
   - oc.docker:jsonnet:amd64
   timeout: 60 minutes
-  script_before:
+  before_script:
   - cd grafazos/
   - jb install github.com/grafana/grafonnet/gen/grafonnet-v11.1.0@1ce5aec
   script:
@@ -106,7 +106,7 @@ build-layer1-profiling:
     paths:
     - $CI_PROJECT_DIR/_sccache
     policy: pull-push
-  script_before:
+  before_script:
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
   - eval $(opam env)

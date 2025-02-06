@@ -15,7 +15,7 @@ oc.docker:ci:amd64:
   - gcp
   dependencies: []
   timeout: 90 minutes
-  script_before: []
+  before_script: []
   script:
   - ./images/ci_create_ci_images.sh
   services:
@@ -35,7 +35,7 @@ oc.docker:ci:arm64:
   - gcp_arm64
   dependencies: []
   timeout: 90 minutes
-  script_before: []
+  before_script: []
   script:
   - ./images/ci_create_ci_images.sh
   services:
@@ -60,7 +60,7 @@ datadog_pipeline_trace:
   dependencies: []
   allow_failure: true
   timeout: 60 minutes
-  script_before:
+  before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
   script:
   - CI_MERGE_REQUEST_IID=${CI_MERGE_REQUEST_IID:-none}
@@ -88,7 +88,7 @@ oc.build:static-arm64-linux-binaries:
     paths:
     - $CI_PROJECT_DIR/_target
     policy: pull-push
-  script_before:
+  before_script:
   - ./scripts/ci/take_ownership.sh
   - eval $(opam env)
   - . ./scripts/ci/sccache-start.sh
@@ -130,7 +130,7 @@ oc.build:static-x86_64-linux-binaries:
     paths:
     - $CI_PROJECT_DIR/_target
     policy: pull-push
-  script_before:
+  before_script:
   - ./scripts/ci/take_ownership.sh
   - eval $(opam env)
   - . ./scripts/ci/sccache-start.sh
@@ -159,7 +159,7 @@ oc.docker:amd64:
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
-  script_before:
+  before_script:
   - ./scripts/ci/docker_initialize.sh
   script:
   - ./scripts/ci/docker_release.sh
@@ -180,7 +180,7 @@ oc.docker:arm64:
   dependencies:
   - oc.docker:ci:arm64
   timeout: 60 minutes
-  script_before:
+  before_script:
   - ./scripts/ci/docker_initialize.sh
   script:
   - ./scripts/ci/docker_release.sh
@@ -203,7 +203,7 @@ docker:merge_manifests:
   - oc.docker:arm64
   dependencies: []
   timeout: 60 minutes
-  script_before:
+  before_script:
   - ./scripts/ci/docker_initialize.sh
   script:
   - ./scripts/ci/docker_merge_manifests.sh

@@ -24,7 +24,7 @@ datadog_pipeline_trace:
   dependencies: []
   allow_failure: true
   timeout: 60 minutes
-  script_before:
+  before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
   script:
   - CI_MERGE_REQUEST_IID=${CI_MERGE_REQUEST_IID:-none}
@@ -38,7 +38,7 @@ oc.docker-systemd_tests-debian:
   - $TAGS
   dependencies: []
   timeout: 60 minutes
-  script_before:
+  before_script:
   - ./scripts/ci/docker_initialize.sh
   script:
   - ./scripts/ci/build-packages-dependencies.sh images/packages/debian-systemd-tests.Dockerfile
@@ -69,7 +69,7 @@ oc.docker-build-debian-dependencies:
   - $TAGS
   dependencies: []
   timeout: 60 minutes
-  script_before:
+  before_script:
   - ./scripts/ci/docker_initialize.sh
   script:
   - ./scripts/ci/build-packages-dependencies.sh images/packages/debian-deps-build.Dockerfile
@@ -107,7 +107,7 @@ oc.build-debian:
     paths:
     - $CI_PROJECT_DIR/_sccache
     policy: pull-push
-  script_before:
+  before_script:
   - . ./scripts/ci/sccache-start.sh
   script:
   - export CARGO_NET_OFFLINE=false
@@ -151,7 +151,7 @@ oc.build-debian-current_a:
     paths:
     - $CI_PROJECT_DIR/_sccache
     policy: pull-push
-  script_before:
+  before_script:
   - . ./scripts/ci/sccache-start.sh
   script:
   - export CARGO_NET_OFFLINE=false
@@ -195,7 +195,7 @@ oc.build-debian-current_b:
     paths:
     - $CI_PROJECT_DIR/_sccache
     policy: pull-push
-  script_before:
+  before_script:
   - . ./scripts/ci/sccache-start.sh
   script:
   - export CARGO_NET_OFFLINE=false
@@ -260,7 +260,7 @@ apt_repo_debian_current:
   - oc.build-debian-current_a
   - oc.build-debian-current_b
   timeout: 60 minutes
-  script_before:
+  before_script:
   - . ./scripts/version.sh
   - ./scripts/ci/install-gsutil.sh
   - apt install -y apt-utils debsigs
@@ -287,7 +287,7 @@ apt_repo_debian:
   - oc.build-debian
   - oc.build-data_packages
   timeout: 60 minutes
-  script_before:
+  before_script:
   - . ./scripts/version.sh
   - ./scripts/ci/install-gsutil.sh
   - apt install -y apt-utils debsigs
@@ -313,7 +313,7 @@ oc.lintian_debian:
   dependencies:
   - oc.build-debian
   timeout: 60 minutes
-  script_before:
+  before_script:
   - . ./scripts/version.sh
   - export DEBIAN_FRONTEND=noninteractive
   - apt-get update
@@ -381,7 +381,7 @@ oc.install_bin_debian_bookworm-systemd:
   - apt_repo_debian
   dependencies: []
   timeout: 60 minutes
-  script_before:
+  before_script:
   - ./scripts/ci/docker_initialize.sh
   script:
   - ./scripts/ci/systemd-packages-test.sh docs/introduction/install-bin-deb.sh images/packages/debian-systemd-tests.Dockerfile

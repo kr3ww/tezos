@@ -24,7 +24,7 @@ datadog_pipeline_trace:
   dependencies: []
   allow_failure: true
   timeout: 60 minutes
-  script_before:
+  before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
   script:
   - CI_MERGE_REQUEST_IID=${CI_MERGE_REQUEST_IID:-none}
@@ -38,7 +38,7 @@ oc.docker-build-rockylinux-dependencies:
   - $TAGS
   dependencies: []
   timeout: 60 minutes
-  script_before:
+  before_script:
   - ./scripts/ci/docker_initialize.sh
   script:
   - ./scripts/ci/build-packages-dependencies.sh images/packages/rpm-deps-build.Dockerfile
@@ -69,7 +69,7 @@ oc.docker-systemd_tests-rpm:
   - $TAGS
   dependencies: []
   timeout: 60 minutes
-  script_before:
+  before_script:
   - ./scripts/ci/docker_initialize.sh
   script:
   - ./scripts/ci/build-packages-dependencies.sh images/packages/rpm-systemd-tests.Dockerfile
@@ -102,7 +102,7 @@ oc.build-rockylinux:
     paths:
     - $CI_PROJECT_DIR/_sccache
     policy: pull-push
-  script_before:
+  before_script:
   - . ./scripts/ci/sccache-start.sh
   script:
   - export CARGO_NET_OFFLINE=false
@@ -145,7 +145,7 @@ oc.build-rockylinux-data:
     paths:
     - $CI_PROJECT_DIR/_sccache
     policy: pull-push
-  script_before:
+  before_script:
   - . ./scripts/ci/sccache-start.sh
   script:
   - export CARGO_NET_OFFLINE=false
@@ -186,7 +186,7 @@ rpm_repo_rockylinux:
   - oc.build-rockylinux
   - oc.build-rockylinux-data
   timeout: 60 minutes
-  script_before:
+  before_script:
   - . ./scripts/version.sh
   - ./scripts/ci/prepare-rpm-repo.sh
   script:
@@ -247,7 +247,7 @@ oc.install_bin_rockylinux_93_systemd:
   - rpm_repo_rockylinux
   dependencies: []
   timeout: 60 minutes
-  script_before:
+  before_script:
   - ./scripts/ci/docker_initialize.sh
   script:
   - ./scripts/ci/systemd-packages-test.sh docs/introduction/install-bin-rpm.sh images/packages/rpm-systemd-tests.Dockerfile

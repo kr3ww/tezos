@@ -14,7 +14,7 @@ oc.docker:ci:amd64:
   - gcp
   dependencies: []
   timeout: 90 minutes
-  script_before: []
+  before_script: []
   script:
   - ./images/ci_create_ci_images.sh
   services:
@@ -34,7 +34,7 @@ oc.docker:jsonnet:amd64:
   - gcp
   dependencies: []
   timeout: 60 minutes
-  script_before:
+  before_script:
   - ./scripts/ci/docker_initialize.sh
   script:
   - ./scripts/ci/docker_jsonnet_build.sh
@@ -54,7 +54,7 @@ oc.docker:rust-toolchain:amd64:
   - gcp
   dependencies: []
   timeout: 60 minutes
-  script_before: []
+  before_script: []
   script:
   - ./scripts/ci/docker_rust_toolchain_build.sh
   services:
@@ -73,7 +73,7 @@ oc.docker:ci:arm64:
   - gcp_arm64
   dependencies: []
   timeout: 90 minutes
-  script_before: []
+  before_script: []
   script:
   - ./images/ci_create_ci_images.sh
   services:
@@ -103,7 +103,7 @@ trigger:
   - when: always
   dependencies: []
   timeout: 10 minutes
-  script_before:
+  before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
   script:
   - echo 'Trigger pipeline!'
@@ -122,7 +122,7 @@ sanity_ci:
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
-  script_before:
+  before_script:
   - ./scripts/ci/take_ownership.sh
   - eval $(opam env)
   script:
@@ -171,7 +171,7 @@ oc.ocaml_fmt:
     paths:
     - $CI_PROJECT_DIR/_dune_cache
     policy: pull-push
-  script_before:
+  before_script:
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
   - eval $(opam env)
@@ -233,7 +233,7 @@ oc.misc_checks:
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
-  script_before:
+  before_script:
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
   - eval $(opam env)
@@ -261,7 +261,7 @@ check_jsonnet:
   dependencies:
   - oc.docker:jsonnet:amd64
   timeout: 60 minutes
-  script_before:
+  before_script:
   - cd grafazos/
   - jb install github.com/grafana/grafonnet/gen/grafonnet-v11.1.0@1ce5aec
   - cd ../
@@ -303,7 +303,7 @@ documentation:rst-check:
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
-  script_before:
+  before_script:
   - . $HOME/.venv/bin/activate
   script:
   - make --silent -C docs sphinx-check
@@ -328,7 +328,7 @@ nix:
     paths:
     - /nix/store
     policy: pull-push
-  script_before:
+  before_script:
   - mkdir -p ~/.config/nix
   - echo 'extra-experimental-features = flakes nix-command' > ~/.config/nix/nix.conf
   script:
@@ -379,7 +379,7 @@ oc.build_arm64-released:
     paths:
     - $CI_PROJECT_DIR/_target
     policy: pull-push
-  script_before:
+  before_script:
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
   - eval $(opam env)
@@ -434,7 +434,7 @@ oc.build_arm64-exp-dev-extra:
     paths:
     - $CI_PROJECT_DIR/_target
     policy: pull-push
-  script_before:
+  before_script:
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
   - eval $(opam env)
@@ -537,7 +537,7 @@ oc.build:static-x86_64-linux-binaries:
     paths:
     - $CI_PROJECT_DIR/_target
     policy: pull-push
-  script_before:
+  before_script:
   - ./scripts/ci/take_ownership.sh
   - eval $(opam env)
   - . ./scripts/ci/sccache-start.sh
@@ -628,7 +628,7 @@ oc.build_x86_64-released:
     paths:
     - $CI_PROJECT_DIR/_target
     policy: pull-push
-  script_before:
+  before_script:
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
   - eval $(opam env)
@@ -734,7 +734,7 @@ oc.build_x86_64-exp-dev-extra:
     paths:
     - $CI_PROJECT_DIR/_dune_cache
     policy: push
-  script_before:
+  before_script:
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
   - eval $(opam env)
@@ -817,7 +817,7 @@ wasm-runtime-check:
     paths:
     - $CI_PROJECT_DIR/_sccache
     policy: pull-push
-  script_before:
+  before_script:
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
   - eval $(opam env)
@@ -885,7 +885,7 @@ ocaml-check:
     paths:
     - $CI_PROJECT_DIR/_dune_cache
     policy: pull-push
-  script_before:
+  before_script:
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
   - eval $(opam env)
@@ -953,7 +953,7 @@ oc.build_kernels:
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
     policy: pull-push
-  script_before:
+  before_script:
   - . ./scripts/ci/sccache-start.sh
   script:
   - make -f kernels.mk build
@@ -1034,7 +1034,7 @@ oc.build_dsn_node:
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
     policy: pull-push
-  script_before:
+  before_script:
   - . ./scripts/ci/sccache-start.sh
   script:
   - make -f etherlink.mk octez-dsn-node
@@ -1090,7 +1090,7 @@ oc.tezt:fetch-records:
   - oc.docker:ci:amd64
   allow_failure: true
   timeout: 60 minutes
-  script_before:
+  before_script:
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
   - eval $(opam env)
@@ -1127,7 +1127,7 @@ build_octez_source:
     paths:
     - $CI_PROJECT_DIR/_sccache
     policy: pull-push
-  script_before:
+  before_script:
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
   - eval $(opam env)
@@ -1162,7 +1162,7 @@ build_grafazos_dashboards:
   dependencies:
   - oc.docker:jsonnet:amd64
   timeout: 60 minutes
-  script_before:
+  before_script:
   - cd grafazos/
   - jb install github.com/grafana/grafonnet/gen/grafonnet-v11.1.0@1ce5aec
   script:
@@ -1191,7 +1191,7 @@ build-layer1-profiling:
     paths:
     - $CI_PROJECT_DIR/_sccache
     policy: pull-push
-  script_before:
+  before_script:
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
   - eval $(opam env)
@@ -1251,7 +1251,7 @@ select_tezts:
   allow_failure:
     exit_codes: 17
   timeout: 60 minutes
-  script_before:
+  before_script:
   - ./scripts/ci/take_ownership.sh
   - eval $(opam env)
   script:
