@@ -95,8 +95,8 @@ let () =
   let open Rules in
   let open Pipeline in
   register
-    "before_merging"
-    If.(on_tezos_namespace && merge_request && not merge_train)
+    "before_merging_demo"
+    If.(on_tezos_namespace && merge_request)
     ~jobs:(Code_verification.jobs Before_merging)
     ~description:
       "Lints code in merge requests, checks that it compiles and runs tests.\n\n\

@@ -10,9 +10,8 @@ workflow:
       PIPELINE_TYPE: ci_docker_release
     when: always
   - if: $CI_PROJECT_NAMESPACE == "tezos" && $CI_PIPELINE_SOURCE == "merge_request_event"
-      && $CI_MERGE_REQUEST_EVENT_TYPE != "merge_train"
     variables:
-      PIPELINE_TYPE: before_merging
+      PIPELINE_TYPE: before_merging_demo
     when: always
   - if: $CI_PROJECT_NAMESPACE == "tezos" && $CI_PIPELINE_SOURCE == "merge_request_event"
       && $CI_MERGE_REQUEST_EVENT_TYPE == "merge_train"
@@ -130,10 +129,9 @@ include:
   - if: $CI_PROJECT_NAMESPACE == "tezos" && $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH
       == "ci-docker-latest-release"
     when: always
-- local: .gitlab/ci/pipelines/before_merging.yml
+- local: .gitlab/ci/pipelines/before_merging_demo.yml
   rules:
   - if: $CI_PROJECT_NAMESPACE == "tezos" && $CI_PIPELINE_SOURCE == "merge_request_event"
-      && $CI_MERGE_REQUEST_EVENT_TYPE != "merge_train"
     when: always
 - local: .gitlab/ci/pipelines/merge_train.yml
   rules:
