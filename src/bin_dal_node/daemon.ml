@@ -641,9 +641,14 @@ module Handler = struct
   let rec try_process_block ~retries ctxt cctxt proto_parameters
       finalized_shell_header =
     let open Lwt_syntax in
+    let start_time = Unix.gettimeofday () in
     let* res =
       process_block ctxt cctxt proto_parameters finalized_shell_header
     in
+    let end_time = Unix.gettimeofday () in
+    Format.printf
+      "==## Time spent in process_block: %.6f seconds@."
+      (end_time -. start_time) ;
     match res with
     | Error e when Layer_1.is_connection_error e && retries > 0 ->
         let* () = Lwt_unix.sleep Constants.crawler_re_processing_delay in
