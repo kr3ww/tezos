@@ -114,7 +114,7 @@ type cfg = {
 
 let create_cfg ?(output = Output.Stderr)
     ?(default_level = Internal_event.Notice) ?(colors = true)
-    ?(advertise_levels = false) ?rules () =
+    ?(advertise_levels = true) ?rules () =
   {output; default_level; rules; colors; advertise_levels}
 
 let default_cfg = create_cfg ()
