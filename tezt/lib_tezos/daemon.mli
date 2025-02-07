@@ -184,6 +184,7 @@ module Make : functor (X : PARAMETERS) -> sig
     ?event_level:Level.default_level ->
     ?event_sections_levels:(string * Level.level) list ->
     ?capture_stderr:bool ->
+    ?with_perf:bool ->
     t ->
     X.session_state ->
     string list ->

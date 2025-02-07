@@ -116,7 +116,8 @@ module Dal_node = struct
         ~l1_node_endpoint:(Node.as_rpc_endpoint node)
         agent
 
-    let run ?otel ?(memtrace = false) ?event_level dal_node =
+    let run ?(with_perf = false) ?otel ?(memtrace = false) ?event_level dal_node
+        =
       let name = name dal_node in
       let filename =
         Format.asprintf "%s/%s-trace.ctf" (Filename.get_temp_dir_name ()) name
@@ -139,7 +140,7 @@ module Dal_node = struct
         in
         String_map.union (fun _ _ _ -> None) otel_env memtrace_env
       in
-      run ~env ?event_level dal_node
+      run ~with_perf ~env ?event_level dal_node
   end
 end
 

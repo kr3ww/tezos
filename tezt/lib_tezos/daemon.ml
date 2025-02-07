@@ -277,7 +277,8 @@ module Make (X : PARAMETERS) = struct
 
   let run ?(env = String_map.empty) ?runner ?(on_terminate = fun _ -> unit)
       ?(event_level = `Info) ?(event_sections_levels = [])
-      ?(capture_stderr = false) daemon session_state arguments =
+      ?(capture_stderr = false) ?(with_perf = false) daemon session_state
+      arguments =
     (match daemon.status with
     | Not_running -> ()
     | Running _ -> Test.fail "daemon %s is already running" daemon.name) ;
@@ -331,13 +332,23 @@ module Make (X : PARAMETERS) = struct
         env
     in
     let process, stdin =
-      Process.spawn_with_stdin
-        ?runner
-        ~name:daemon.name
-        ~color:daemon.color
-        ~env
-        daemon.path
-        arguments
+      if with_perf then
+        Process.spawn_with_stdin
+          ?runner
+          ~name:daemon.name
+          ~color:daemon.color
+          ~env
+          "perf"
+          ("record" :: "-g" :: "-o" :: "/tmp/perf.data" :: "--" :: daemon.path
+         :: arguments)
+      else
+        Process.spawn_with_stdin
+          ?runner
+          ~name:daemon.name
+          ~color:daemon.color
+          ~env
+          daemon.path
+          arguments
     in
     (* Make sure the daemon status is [Running], otherwise
        [event_loop_promise] would stop immediately thinking the daemon

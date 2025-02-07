@@ -108,6 +108,7 @@ val data_dir : t -> string
 val identity_file : t -> string
 
 val run :
+  ?with_perf:bool ->
   ?wait_ready:bool ->
   ?env:string String_map.t ->
   ?event_level:Daemon.Level.default_level ->

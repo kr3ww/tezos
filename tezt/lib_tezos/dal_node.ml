@@ -366,7 +366,7 @@ let make_arguments node =
   | None -> []
   | Some addr -> ["--public-addr"; addr]
 
-let do_runlike_command ?env ?(event_level = `Debug) node arguments =
+let do_runlike_command ~with_perf ?env ?(event_level = `Debug) node arguments =
   if node.status <> Not_running then
     Test.fail "DAL node %s is already running" node.name ;
   let on_terminate _status =
@@ -380,6 +380,7 @@ let do_runlike_command ?env ?(event_level = `Debug) node arguments =
      * refactoring possible in [spawn_config_init] *)
   let arguments = arguments @ make_arguments node in
   run
+    ~with_perf
     ?runner:node.persistent_state.runner
     ?env
     ~event_level
@@ -388,15 +389,16 @@ let do_runlike_command ?env ?(event_level = `Debug) node arguments =
     arguments
     ~on_terminate
 
-let run ?env ?event_level node =
+let run ~with_perf ?env ?event_level node =
   do_runlike_command
+    ~with_perf
     ?env
     ?event_level
     node
     ["run"; "--data-dir"; node.persistent_state.data_dir]
 
-let run ?(wait_ready = true) ?env ?event_level node =
-  let* () = run ?env ?event_level node in
+let run ?(with_perf = false) ?(wait_ready = true) ?env ?event_level node =
+  let* () = run ~with_perf ?env ?event_level node in
   let* () = if wait_ready then wait_for_ready node else Lwt.return_unit in
   return ()
 

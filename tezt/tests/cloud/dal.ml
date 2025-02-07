@@ -1545,6 +1545,7 @@ let init_baker cloud (configuration : configuration) ~bootstrap teztale account
       let otel = Cloud.open_telemetry_endpoint cloud in
       let* () =
         Dal_node.Agent.run
+          ~with_perf:true
           ?otel
           ~memtrace:configuration.memtrace
           ~event_level:`Notice
