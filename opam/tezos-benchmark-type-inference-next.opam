@@ -14,7 +14,7 @@ depends: [
   "tezos-micheline-rewriting" { = version }
   "tezos-protocol-next" { = version }
   "hashcons"
-  "octez-rustzcash-deps" { with-test & = version }
+  "octez-rust-deps" { with-test & = version }
   "bls12-381" { with-test & = version }
   "octez-protocol-next-libs" { with-test & = version }
 ]

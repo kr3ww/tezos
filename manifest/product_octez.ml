@@ -5589,9 +5589,8 @@ end = struct
 
   type 't minimal_rust_deps = {lib : 't; link_flag : string}
 
-  let make_minimal_rust_deps number name : 't minimal_rust_deps =
-    (* TODO: RV-329 Remove workaround for not linking full rust_deps into proto_next *)
-    if N.(number >= 023) && name <> "next" then
+  let make_minimal_rust_deps number : 't minimal_rust_deps =
+    if N.(number >= 023) then
       {lib = octez_rust_deps; link_flag = "-loctez_rust_deps"}
     else {lib = octez_rustzcash_deps; link_flag = "-loctez_rustzcash_deps"}
 
@@ -5629,7 +5628,7 @@ end = struct
         ]
         |> conditional_list
       in
-      let minimal_rust_deps = make_minimal_rust_deps number name_dash in
+      let minimal_rust_deps = make_minimal_rust_deps number in
       let _integration_consensus =
         tezt
           modules
@@ -6446,7 +6445,7 @@ let hash = Protocol.hash
     let both o1 o2 =
       match (o1, o2) with Some x, Some y -> Some (x, y) | _, _ -> None
     in
-    let minimal_rust_deps = make_minimal_rust_deps number name_dash in
+    let minimal_rust_deps = make_minimal_rust_deps number in
     let {Lib_protocol.main; lifted; embedded} =
       Lib_protocol.make ~name ~status
     in
