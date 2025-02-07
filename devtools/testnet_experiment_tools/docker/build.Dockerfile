@@ -19,7 +19,8 @@ RUN mkdir -p /home/tezos/tezos/scripts /home/tezos/tezos/script-inputs /home/tez
 COPY --chown=tezos:nogroup Makefile tezos
 COPY --chown=tezos:nogroup script-inputs/active_protocol_versions tezos/script-inputs/
 COPY --chown=tezos:nogroup script-inputs/active_protocol_versions_without_number tezos/script-inputs/
-COPY --chown=tezos:nogroup script-inputs/released-executables tezos/script-inputs/
+COPY --chown=tezos:nogroup script-inputs/released-executables-layer2 tezos/script-inputs/
+COPY --chown=tezos:nogroup script-inputs/released-executables-layer1 tezos/script-inputs/
 COPY --chown=tezos:nogroup script-inputs/experimental-executables tezos/script-inputs/
 COPY --chown=tezos:nogroup script-inputs/dev-executables tezos/script-inputs/
 COPY --chown=tezos:nogroup dune tezos
@@ -38,6 +39,7 @@ ENV GIT_DATETIME=${GIT_DATETIME}
 ENV GIT_VERSION=${GIT_VERSION}
 RUN opam exec -- make -j 20 -C tezos release OCTEZ_EXECUTABLES="${OCTEZ_EXECUTABLES}" OCTEZ_BIN_DIR=bin
 # Build the simulation-scenario tool
+# hadolint ignore=DL3059
 RUN opam exec -- make -j 20 -C tezos build-simulation-scenario OCTEZ_BIN_DIR=bin
 # Gather the parameters of all active protocols in 1 place
 RUN while read -r protocol; do \
