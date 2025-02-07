@@ -19,13 +19,34 @@ PROFILE?=dev
 VALID_PROFILES=dev release static
 
 # See the documentation of [~release_status] in [manifest/manifest.mli].
+# octez-smart-rollup-wasm-debugger
+# octez-smart-rollup-node
+# octez-dal-node
+# octez-signer
+# octez-codec
+# octez-client
+# octez-admin-client
+# octez-experimental-agnostic-baker
+# octez-node
+# octez-accuser-PsQuebec
+# octez-baker-PsQuebec
 RELEASED_EXECUTABLES := $(shell cat script-inputs/released-executables)
+# octez-teztale-archiver
+# octez-teztale-server
+# etherlink-governance-observer
+# octez-evm-node
+# octez-accuser-alpha
+# octez-baker-alpha
+# octez-accuser-next
+# octez-baker-next
 EXPERIMENTAL_EXECUTABLES := $(shell cat script-inputs/experimental-executables)
 
 # Executables that developers need at the root of the repository but that
 # are not useful for users.
 # - scripts/snapshot_alpha.sh expects octez-protocol-compiler to be at the root.
 # - Some tests expect octez-snoop to be at the root.
+# octez-protocol-compiler
+# octez-snoop
 DEV_EXECUTABLES := $(shell cat script-inputs/dev-executables)
 
 ALL_EXECUTABLES := $(RELEASED_EXECUTABLES) $(EXPERIMENTAL_EXECUTABLES) $(DEV_EXECUTABLES)
