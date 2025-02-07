@@ -25,7 +25,8 @@ let executables =
      - they do not affect users;
      - we should already cover most regressions with released executables
        if we assume that those link with basically all dependencies. *)
-  read "script-inputs/released-executables"
+  read "script-inputs/released-executables-layer1"
+  @ read "script-inputs/released-executables-layer2"
 
 let grafana_panels : Grafana.panel list =
   [

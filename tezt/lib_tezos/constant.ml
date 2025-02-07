@@ -158,7 +158,9 @@ let octez_experimental_agnostic_baker =
 *)
 (* We use the [released-executables] script input as source of released
    executable binaries to test. *)
-let released_executables = "./script-inputs/released-executables"
+let released_executables_layer1 = "./script-inputs/released-executables-layer1"
+
+let released_executables_layer2 = "./script-inputs/released-executables-layer2"
 
 (* We use the [experimental-executables] script input as source of
    experimental executable binaries to test. *)
