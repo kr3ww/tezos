@@ -91,9 +91,6 @@ oc.build:static-x86_64-linux-binaries-experimental:
   - gcp
   rules:
   - when: always
-  needs:
-  - oc.docker:ci:amd64
-  - oc.build:static-x86_64-linux-binaries-release
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes

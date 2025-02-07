@@ -171,8 +171,28 @@ oc.build:static-x86_64-linux-binaries-experimental:
     - tzt_reference_test_suite/**/*
     when: on_success
   needs:
-  - oc.docker:ci:amd64
-  - oc.build:static-x86_64-linux-binaries-release
+  - job: oc.docker:ci:amd64
+  - job: trigger
+  - job: sanity_ci
+    optional: true
+  - job: docker:hadolint
+    optional: true
+  - job: oc.ocaml_fmt
+    optional: true
+  - job: oc.semgrep
+    optional: true
+  - job: oc.misc_checks
+    optional: true
+  - job: check_jsonnet
+    optional: true
+  - job: check_rust_fmt
+    optional: true
+  - job: documentation:rst-check
+    optional: true
+  - job: nix
+    optional: true
+  - job: commit_titles
+    optional: true
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
