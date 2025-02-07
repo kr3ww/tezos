@@ -98,7 +98,7 @@ let alcotezt =
          we mark "octez-alcotezt" as released but the real solution is to
          modify the manifest to add build instructions for dune to be
          used `with-test` *)
-    ~release_status:Released
+    ~release_status:Released_L1
     ~synopsis:
       "Provide the interface of Alcotest for Octez, but with Tezt as backend"
     ~deps:[tezt_core_lib]
@@ -223,7 +223,7 @@ let octez_test_helpers =
     ~internal_name:"tezos_test_helpers"
     ~deps:[uri; fmt; qcheck_alcotest; lwt; pure_splitmix; data_encoding]
     ~linkall:true
-    ~release_status:Released
+    ~release_status:Released_L1
 
 let octez_expect_helper =
   octez_lib
@@ -1932,7 +1932,7 @@ let octez_base_test_helpers =
       ]
     ~linkall:true
     ~bisect_ppx:No
-    ~release_status:Released
+    ~release_status:Released_L1
 
 let octez_crypto_dal =
   octez_lib
@@ -2454,7 +2454,7 @@ let tezt_tezos =
         cohttp_lwt_unix;
       ]
     ~cram:true
-    ~release_status:Released
+    ~release_status:Released_L1
 
 let octez_p2p_test_common =
   octez_shell_lib
@@ -4277,7 +4277,7 @@ let octez_proxy_test_helpers_shell_services =
       ]
     ~bisect_ppx:No
     ~linkall:true
-    ~release_status:Released
+    ~release_status:Released_L1
 
 let _octez_shell_service_test_helpers_tests =
   tezt
@@ -6208,7 +6208,7 @@ let hash = Protocol.hash
             | V _, (Active | Frozen | Overridden) ->
                 (* Contrary to client libs and protocol plugin registerers,
                    embedded protocols are useful even when the protocol was overridden. *)
-                Released
+                Released_L1
             | V _, Not_mainnet | (Dev | Other), _ ->
                 (* Ideally we would not release the opam packages but this would require
                    removing the dependencies when releasing, both from .opam files
@@ -6325,7 +6325,7 @@ let hash = Protocol.hash
     in
     let executable_release_status =
       match (number, status) with
-      | V _, (Active | Frozen) -> Released
+      | V _, (Active | Frozen) -> Released_L1
       | V _, (Overridden | Not_mainnet) -> Unreleased
       | Dev, _ -> Experimental
       | Other, _ -> Unreleased
@@ -6335,7 +6335,7 @@ let hash = Protocol.hash
       | V _, (Active | Frozen) ->
           (* Put explicit dependency in meta-package octez.opam to force the optional
              dependency to be installed. *)
-          Released
+          Released_L1
       | V _, (Overridden | Not_mainnet) | (Dev | Other), _ ->
           (* Ideally we would not release the opam packages but this would require
              removing the dependencies when releasing, both from .opam files
@@ -7954,7 +7954,7 @@ let _octez_node =
     ~path:"src/bin_node"
     ~internal_name:"main"
     ~synopsis:"Tezos: `octez-node` binary"
-    ~release_status:Released
+    ~release_status:Released_L1
     ~with_macos_security_framework:true
     ~preprocess
     ~preprocessor_deps
@@ -8007,7 +8007,7 @@ let _octez_experimental_agnostic_baker =
     ~path:"src/bin_agnostic_baker"
     ~internal_name:"main_agnostic_baker"
     ~synopsis:"Tezos: `octez-experimental-agnostic-baker` binary for baking"
-    ~release_status:Released
+    ~release_status:Released_L1
     ~with_macos_security_framework:true
     ~deps:
       [
@@ -8062,7 +8062,7 @@ let _octez_client =
     ~internal_names:["main_client"; "main_admin"]
     ~opam:"octez-client"
     ~synopsis:"Tezos: `octez-client` binary"
-    ~release_status:Released
+    ~release_status:Released_L1
     ~deps:
       ([
          octez_rustzcash_deps;
@@ -8114,7 +8114,7 @@ let _octez_codec =
     ~path:"src/bin_codec"
     ~internal_name:"codec"
     ~synopsis:"Tezos: `octez-codec` binary to encode and decode values"
-    ~release_status:Released
+    ~release_status:Released_L1
     ~with_macos_security_framework:true
     ~deps:
       ([
@@ -8258,7 +8258,7 @@ let _octez_signer =
     ~path:"src/bin_signer"
     ~internal_name:"main_signer"
     ~synopsis:"Tezos: `octez-signer` binary"
-    ~release_status:Released
+    ~release_status:Released_L1
     ~with_macos_security_framework:true
     ~deps:
       [
@@ -8361,7 +8361,7 @@ let _octez_dal_node =
     ~path:"src/bin_dal_node"
     ~internal_name:"main"
     ~synopsis:"Tezos: `octez-dal-node` binary"
-    ~release_status:Released
+    ~release_status:Released_L2
     ~with_macos_security_framework:true
     ~deps:
       ([
@@ -8421,7 +8421,7 @@ let _octez_smart_rollup_node =
     ~internal_name:"main_smart_rollup_node"
     ~path:"src/bin_smart_rollup_node"
     ~synopsis:"Octez: Smart rollup node"
-    ~release_status:Released
+    ~release_status:Released_L2
     ~linkall:true
     ~with_macos_security_framework:true
     ~deps:
@@ -8503,7 +8503,7 @@ let octez_scoru_wasm_debugger_plugin =
   public_lib
     "octez-smart-rollup-wasm-debugger-plugin"
     ~path:"src/bin_wasm_debugger/plugin"
-    ~release_status:Released
+    ~release_status:Released_L2
     ~deps:[]
     ~synopsis:"Plugin interface for the Octez Smart Rollup WASM Debugger"
 
@@ -8512,7 +8512,7 @@ let octez_scoru_wasm_debugger_lib =
     "octez-smart-rollup-wasm-debugger-lib"
     ~path:"src/lib_wasm_debugger"
     ~synopsis:"Tezos: Library used for the Smart Rollups' WASM debugger"
-    ~release_status:Released
+    ~release_status:Released_L2
     ~deps:
       [
         octez_base |> open_ ~m:"TzPervasives";
@@ -8541,7 +8541,7 @@ let _octez_scoru_wasm_debugger =
     ~path:"src/bin_wasm_debugger"
     ~opam:"octez-smart-rollup-wasm-debugger"
     ~synopsis:"Tezos: Debugger for the smart rollups’ WASM kernels"
-    ~release_status:Released
+    ~release_status:Released_L2
     ~with_macos_security_framework:true
     ~deps:
       [

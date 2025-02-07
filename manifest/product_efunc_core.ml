@@ -32,4 +32,4 @@ let efunc_core =
         digestif;
         fmt;
       ]
-    ~release_status:Released
+    ~release_status:Released_L2

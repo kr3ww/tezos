@@ -1177,14 +1177,20 @@ module Target = struct
     | Glob_files of string
     | Env_var of string
 
-  type release_status = Unreleased | Experimental | Released | Auto_opam
+  type release_status =
+    | Unreleased
+    | Experimental
+    | Released_L1
+    | Released_L2
+    | Auto_opam
 
   type bisect_ppx = No | Yes | With_sigterm
 
   let show_release_status = function
     | Unreleased -> "Unreleased"
     | Experimental -> "Experimental"
-    | Released -> "Released"
+    | Released_L1 -> "Released_layer1"
+    | Released_L2 -> "Released_layer2"
     | Auto_opam -> "Auto_opam"
 
   type kind =
@@ -1822,7 +1828,7 @@ module Target = struct
     if
       match release_status with
       | Unreleased -> false
-      | Experimental | Released | Auto_opam -> true
+      | Experimental | Released_L1 | Released_L2 | Auto_opam -> true
     then
       if
         not (List.exists (fun prefix -> String.starts_with ~prefix path) source)
@@ -2941,7 +2947,7 @@ let compute_opam_release_graph () : opam_dependency_graph_node String_map.t =
         match internal.Target.release_status with
         | Auto_opam -> ()
         | Unreleased | Experimental -> unreleased_example := Some internal
-        | Released -> released_example := Some internal
+        | Released_L1 | Released_L2 -> released_example := Some internal
       in
       List.iter add_status internals ;
       let release_status =
@@ -4559,7 +4565,12 @@ let generate ~make_tezt_exe ~tezt_exe_deps ~default_profile ~add_to_meta_package
     generate_dune_project_files () ;
     let opam_release_graph = compute_opam_release_graph () in
     generate_opam_ci_input opam_release_graph ;
-    generate_executable_list "script-inputs/released-executables" Released ;
+    generate_executable_list
+      "script-inputs/released-executables-layer1"
+      Released_L1 ;
+    generate_executable_list
+      "script-inputs/released-executables-layer2"
+      Released_L2 ;
     generate_executable_list
       "script-inputs/experimental-executables"
       Experimental ;

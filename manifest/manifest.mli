@@ -623,6 +623,8 @@ type available =
       where [ARCH] is a condition that only holds on 64-bit architectures. *)
 type with_test = Always | Never | Only_on_64_arch
 
+(* TODO adapt comment to split of [Released] in [Released_L1] and [Released_L2] *)
+
 (** Release status for internal targets.
 
     The semantics of release statuses is summed up in this table:
@@ -661,7 +663,12 @@ type with_test = Always | Never | Only_on_64_arch
     target in the same package as a [Released] target. It is also not possible
     for a target to be [Unreleased] or [Experimental] if it is in an opam package
     which is needed as a transitive dependency of a [Released] target. *)
-type release_status = Unreleased | Experimental | Released | Auto_opam
+type release_status =
+  | Unreleased
+  | Experimental
+  | Released_L1
+  | Released_L2
+  | Auto_opam
 
 (** Configure [bisect_ppx] instrumentation.
 
