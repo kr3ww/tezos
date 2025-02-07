@@ -626,6 +626,29 @@ let changeset_mir_tzt =
     @ changeset_images (* Run if the [rust-toolchain] image is updated *)
     @ make ["contrib/mir/**/*"; "tzt_reference_test_suite/**/*"])
 
+type executables =
+  | Release_L1
+  | Release_L2
+  | Evm_node
+  | Experimental
+
+let executables_string = function
+  | Release_L1 -> "release-layer1"
+  | Release_L2 -> "release-layer2"
+  | Evm_node -> "release-octez-evm-node" 
+  | Experimental -> "experimental" (* EVM node also in Experimental *)
+
+let executables_input = function
+  | Release_L1 -> "script-inputs/released-executables-layer1"
+  | Release_L2 -> "script-inputs/released-executables-layer2"
+  | Evm_node -> "script-inputs/octez-evm-node-executable"
+  | Experimental -> "script-inputs/experimental-executables"
+
+let version_executable = function
+  | Release_L1 -> "octez-client"
+  | Release_L2 -> "octez-dal-node"
+  | Evm_node | Experimental -> "octez-evm-node"
+
 (* This version of the job builds both released and experimental executables.
    It is used in the following pipelines:
    - Before merging: check whether static executables still compile,
@@ -637,27 +660,22 @@ let changeset_mir_tzt =
    - released variants exist, that are used in release tag pipelines
      (they do not build experimental executables) *)
 let job_build_static_binaries ~__POS__ ~arch
-    ?(executable_files = "script-inputs/released-executables")
-    ?version_executable ?(release = false) ?rules ?dependencies () : tezos_job =
+    ~executables
+    ?rules ?dependencies () : tezos_job =
   let arch_string = arch_to_string arch in
-  let release_string = if release then "-release" else "-experimental" in
   let name =
-    "oc.build:static-" ^ arch_string ^ "-linux-binaries" ^ release_string
+    "oc.build:static-" ^ arch_string ^ "-linux-binaries-" ^ (executables_string executables)
   in
+  let release = match executables with
+    | Release_L1 | Release_L2 | Evm_node -> true
+    | Experimental -> false in
   let artifacts =
     (* Extend the lifespan to prevent failure for external tools using artifacts. *)
     let expire_in = if release then Some (Duration (Days 90)) else None in
     artifacts ?expire_in ["octez-binaries/$ARCH/*"]
   in
-  let executable_files =
-    if release then executable_files
-    else "script-inputs/experimental-executables"
-  in
-  let version_executable =
-    match version_executable with
-    | Some exe -> [("VERSION_EXECUTABLE", exe)]
-    | None -> []
-  in
+  let executable_files = executables_input executables in
+  let version_executable = version_executable executables in
   job
     ?rules
     ?dependencies
@@ -668,8 +686,7 @@ let job_build_static_binaries ~__POS__ ~arch
     ~image:Images.CI.build
     ~before_script:(before_script ~take_ownership:true ~eval_opam:true [])
     ~variables:
-      ([("ARCH", arch_string); ("EXECUTABLE_FILES", executable_files)]
-      @ version_executable)
+      [("ARCH", arch_string); ("EXECUTABLE_FILES", executable_files); ("VERSION_EXECUTABLE", version_executable )]
     ~artifacts
     ["./scripts/ci/build_static_binaries.sh"]
   |> enable_cargo_cache

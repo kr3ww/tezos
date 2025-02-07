@@ -54,6 +54,16 @@ let monitoring_child_pipeline =
         job_build_layer1_profiling ~expire_in:Never ();
       ]
 
+(* on release pipelines the static binaries do not have any dependencies
+     on previous stages and can start immediately *)
+let job_build_static_binaries_release ~arch ~executables () =
+  job_build_static_binaries
+    ~dependencies:(Dependent [])
+    ~__POS__
+    ~arch
+    ~executables
+    ()
+
 (** Create an Octez release tag pipeline of type {!release_tag_pipeline_type}.
 
     If [test] is true (default is [false]), then the Docker images are
@@ -88,24 +98,19 @@ let octez_jobs ?(test = false) release_tag_pipeline_type =
       ~job_docker_amd64
       ~job_docker_arm64
   in
-  (* on release pipelines the static binaries do not have any dependencies
-     on previous stages and can start immediately *)
-  let job_static_arm64_release =
-    job_build_static_binaries
-      ~dependencies:(Dependent [])
-      ~__POS__
-      ~arch:Arm64
-      ~release:true
-      ()
-  in
-  let job_static_x86_64_release =
-    job_build_static_binaries
-      ~dependencies:(Dependent [])
-      ~__POS__
-      ~arch:Amd64
-      ~release:true
-      ()
-  in
+
+  (* arm64 *)
+  let job_build_static_binaries_release_layer1_arm64 =
+    job_build_static_binaries_release ~arch:Arm64 ~executables:Release_L1 () in
+  let job_build_static_binaries_release_layer2_arm64 =
+    job_build_static_binaries_release ~arch:Arm64 ~executables:Release_L2 () in
+  
+  (* x86-64 *)
+  let job_build_static_binaries_release_layer1_x86_64 =
+    job_build_static_binaries_release ~arch:Amd64 ~executables:Release_L1 () in
+  let job_build_static_binaries_release_layer2_x86_64 =
+    job_build_static_binaries_release ~arch:Amd64 ~executables:Release_L2 () in
+  
   let job_build_homebrew_release =
     let artifacts =
       Gitlab_ci.Util.artifacts
@@ -179,8 +184,10 @@ let octez_jobs ?(test = false) release_tag_pipeline_type =
     let dependencies =
       Dependent
         [
-          Artifacts job_static_x86_64_release;
-          Artifacts job_static_arm64_release;
+          Artifacts job_build_static_binaries_release_layer1_x86_64;
+          Artifacts job_build_static_binaries_release_layer2_x86_64;
+          Artifacts job_build_static_binaries_release_layer1_arm64;
+          Artifacts job_build_static_binaries_release_layer2_arm64;
           Artifacts job_build_homebrew_release;
           Artifacts job_build_rpm_amd64;
           Artifacts job_build_ubuntu_package_current_a;
@@ -209,8 +216,10 @@ let octez_jobs ?(test = false) release_tag_pipeline_type =
       ~dependencies:
         (Dependent
            [
-             Artifacts job_static_x86_64_release;
-             Artifacts job_static_arm64_release;
+             Artifacts job_build_static_binaries_release_layer1_x86_64;
+             Artifacts job_build_static_binaries_release_layer2_x86_64;
+             Artifacts job_build_static_binaries_release_layer1_arm64;
+             Artifacts job_build_static_binaries_release_layer2_arm64;
              Artifacts job_build_rpm_amd64;
            ])
       ~variables:[("S3_BUCKET", "release-page-test.nomadic-labs.com")]
@@ -250,8 +259,11 @@ let octez_jobs ?(test = false) release_tag_pipeline_type =
     (* Stage: start *)
     job_datadog_pipeline_trace;
     (* Stage: build *)
-    job_static_x86_64_release;
-    job_static_arm64_release;
+
+    job_build_static_binaries_release_layer1_x86_64;
+    job_build_static_binaries_release_layer2_x86_64;
+    job_build_static_binaries_release_layer1_arm64;
+    job_build_static_binaries_release_layer2_arm64;
     job_docker_amd64;
     job_docker_arm64;
     job_build_rpm_amd64;
@@ -290,6 +302,7 @@ let octez_evm_node_jobs ?(test = false) () =
   let job_docker_arm64 =
     job_docker_build
       ~__POS__
+
       ~arch:Arm64
       (if test then Test else Octez_evm_node_release)
   in
@@ -300,30 +313,20 @@ let octez_evm_node_jobs ?(test = false) () =
       ~job_docker_amd64
       ~job_docker_arm64
   in
-  let job_static_x86_64_release =
-    job_build_static_binaries
-      ~__POS__
-      ~arch:Amd64
-      ~executable_files:"script-inputs/octez-evm-node-executable"
-      ~release:true
-      ~version_executable:"octez-evm-node"
-      ()
-  in
-  let job_static_arm64_release =
-    job_build_static_binaries
-      ~__POS__
-      ~arch:Arm64
-      ~executable_files:"script-inputs/octez-evm-node-executable"
-      ~release:true
-      ~version_executable:"octez-evm-node"
-      ()
-  in
+
+  let job_build_static_binaries_release_arm64 =
+    job_build_static_binaries_release ~arch:Arm64 ~executables:Evm_node () in
+  
+  let job_build_static_binaries_release_x86_64 =
+    job_build_static_binaries_release ~arch:Amd64 ~executables:Evm_node () in
+
 
   let job_gitlab_release : Tezos_ci.tezos_job =
     let dependencies =
       Dependent
         [
-          Artifacts job_static_x86_64_release; Artifacts job_static_arm64_release;
+          Artifacts job_build_static_binaries_release_x86_64;
+          Artifacts job_build_static_binaries_release_arm64;
         ]
     in
     job
@@ -340,8 +343,8 @@ let octez_evm_node_jobs ?(test = false) () =
     (* Stage: start *)
     job_datadog_pipeline_trace;
     (* Stage: build *)
-    job_static_arm64_release;
-    job_static_x86_64_release;
+    job_build_static_binaries_release_arm64;
+    job_build_static_binaries_release_x86_64;
     job_docker_amd64;
     job_docker_arm64;
     job_docker_merge;

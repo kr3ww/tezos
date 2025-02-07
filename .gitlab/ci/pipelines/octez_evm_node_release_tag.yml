@@ -65,11 +65,13 @@ datadog_pipeline_trace:
   - DATADOG_SITE=datadoghq.eu datadog-ci tag --level pipeline --tags pipeline_type:$PIPELINE_TYPE
     --tags mr_number:$CI_MERGE_REQUEST_IID
 
-oc.build:static-arm64-linux-binaries-release:
+oc.build:static-arm64-linux-binaries-release-octez-evm-node:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: build
   tags:
   - gcp_arm64
+  needs:
+  - oc.docker:ci:arm64
   dependencies:
   - oc.docker:ci:arm64
   timeout: 60 minutes
@@ -107,11 +109,13 @@ oc.build:static-arm64-linux-binaries-release:
     paths:
     - octez-binaries/$ARCH/*
 
-oc.build:static-x86_64-linux-binaries-release:
+oc.build:static-x86_64-linux-binaries-release-octez-evm-node:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: build
   tags:
   - gcp
+  needs:
+  - oc.docker:ci:amd64
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
@@ -217,11 +221,11 @@ gitlab:octez-evm-node-release:
   tags:
   - gcp
   needs:
-  - oc.build:static-x86_64-linux-binaries-release
-  - oc.build:static-arm64-linux-binaries-release
+  - oc.build:static-x86_64-linux-binaries-release-octez-evm-node
+  - oc.build:static-arm64-linux-binaries-release-octez-evm-node
   dependencies:
-  - oc.build:static-x86_64-linux-binaries-release
-  - oc.build:static-arm64-linux-binaries-release
+  - oc.build:static-x86_64-linux-binaries-release-octez-evm-node
+  - oc.build:static-arm64-linux-binaries-release-octez-evm-node
   timeout: 60 minutes
   interruptible: false
   script:
