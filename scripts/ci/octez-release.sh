@@ -10,7 +10,7 @@ scripts_dir=$(dirname "$current_dir")
 src_dir=$(dirname "$scripts_dir")
 script_inputs_dir="$src_dir/script-inputs"
 
-binaries="$(cat "$script_inputs_dir/released-executables")"
+binaries="$(cat "$script_inputs_dir/released-executables-layer2" "$script_inputs_dir/released-executables-layer1")"
 
 octez_source_content="$script_inputs_dir/octez-source-content"
 

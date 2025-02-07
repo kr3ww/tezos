@@ -17,7 +17,7 @@ arch=${ARCH:-amd64}
 # Use the version of the CI images that corresponds to the state of the repo.
 # The image will be fetched from 'ci_image_name' from 'scripts/version.sh'.
 ci_image_version=${arch}--$(./images/image_tag.sh images/ci)
-executables=$(cat script-inputs/released-executables)
+executables=$(cat script-inputs/released-executables-layer2 script-inputs/released-executables-layer1)
 commit_short_sha=$(git rev-parse --short HEAD)
 variants="debug bare minimal"
 docker_target="without-evm-artifacts"
