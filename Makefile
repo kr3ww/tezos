@@ -19,24 +19,37 @@ PROFILE?=dev
 VALID_PROFILES=dev release static
 
 # See the documentation of [~release_status] in [manifest/manifest.mli].
+# L2
 # octez-smart-rollup-wasm-debugger
 # octez-smart-rollup-node
 # octez-dal-node
+
+# L1 system
 # octez-signer
 # octez-codec
 # octez-client
 # octez-admin-client
-# octez-experimental-agnostic-baker
 # octez-node
+
+# L1 protocol released
+# octez-experimental-agnostic-baker
 # octez-accuser-PsQuebec
 # octez-baker-PsQuebec
 RELEASED_EXECUTABLES := $(shell cat script-inputs/released-executables)
+
+# L1 tooling
 # octez-teztale-archiver
 # octez-teztale-server
+
+# L2 etherlink
 # etherlink-governance-observer
 # octez-evm-node
+
+# L1 protocol alpha
 # octez-accuser-alpha
 # octez-baker-alpha
+
+# L1 protocol next
 # octez-accuser-next
 # octez-baker-next
 EXPERIMENTAL_EXECUTABLES := $(shell cat script-inputs/experimental-executables)
