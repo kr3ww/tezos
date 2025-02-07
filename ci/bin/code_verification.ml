@@ -649,6 +649,7 @@ let jobs pipeline_type =
            of pipelines. So we start this job as early as possible,
            without waiting for sanity_ci. *)
       ~dependencies:dependencies_needs_start
+      ~version_executable:"octez-evm-node"
       ~release
       ~rules:(make_rules ~changes:changeset_octez ())
       ()

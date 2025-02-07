@@ -128,6 +128,7 @@ oc.build:static-x86_64-linux-binaries-release:
   variables:
     ARCH: x86_64
     EXECUTABLE_FILES: script-inputs/released-executables
+    VERSION_EXECUTABLE: octez-evm-node
     CARGO_NET_OFFLINE: "false"
     SCCACHE_DIR: $CI_PROJECT_DIR/_sccache
     SCCACHE_CACHE_SIZE: 2G
@@ -220,6 +221,7 @@ oc.build:static-x86_64-linux-binaries-experimental:
   variables:
     ARCH: x86_64
     EXECUTABLE_FILES: script-inputs/experimental-executables
+    VERSION_EXECUTABLE: octez-evm-node
     CARGO_NET_OFFLINE: "false"
     SCCACHE_DIR: $CI_PROJECT_DIR/_sccache
     SCCACHE_CACHE_SIZE: 2G
