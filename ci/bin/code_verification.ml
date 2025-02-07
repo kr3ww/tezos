@@ -640,7 +640,7 @@ let jobs pipeline_type =
              ())
     | Schedule_extended_test -> None
   in
-  let job_static_x86_64_code_verification ~release () =
+  let job_static_x86_64_code_verification ~release ?version_executable () =
     job_build_static_binaries
       ~__POS__
       ~arch:Amd64
@@ -649,7 +649,7 @@ let jobs pipeline_type =
            of pipelines. So we start this job as early as possible,
            without waiting for sanity_ci. *)
       ~dependencies:dependencies_needs_start
-      ~version_executable:"octez-evm-node"
+      ?version_executable
       ~release
       ~rules:(make_rules ~changes:changeset_octez ())
       ()
@@ -658,7 +658,10 @@ let jobs pipeline_type =
     job_static_x86_64_code_verification ~release:true ()
   in
   let job_static_x86_64_experimental =
-    job_static_x86_64_code_verification ~release:false ()
+    job_static_x86_64_code_verification
+      ~release:false
+      ~version_executable:"octez-evm-node"
+      ()
   in
 
   (* Build jobs *)
