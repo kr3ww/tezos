@@ -1056,7 +1056,9 @@ let job_build_layer1_profiling ?(expire_in = Duration (Days 1)) () =
       "mkdir -p octez-binaries/x86_64/";
       "mv octez-node octez-binaries/x86_64/";
     ]
-  |> enable_cargo_cache |> enable_sccache
+  |> enable_cargo_cache
+  |> enable_sccache ~cache_size:"2GB"
+  |> enable_dune_cache ~cache_size:"2GB"
 
 module Tezt = struct
   (** Create a tezt job.
