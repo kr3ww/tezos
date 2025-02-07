@@ -17,8 +17,8 @@ ci_image_version=${ci_image_tag:?"ci_image_tag: is unset"}
 cd "${CI_PROJECT_DIR}" || exit 1
 
 EXECUTABLE_FILES=${EXECUTABLE_FILES:?"Error: environment variable EXECUTABLE_FILES is empty.
-Set it to e.g. 'script-inputs/released-executables'
-or to 'script-inputs/released-executables script-inputs/experimental-executables'."}
+Set it to e.g. 'script-inputs/released-executables-layer1'
+or to 'script-inputs/released-executables-layer2 script-inputs/released-executables-layer1 script-inputs/experimental-executables'."}
 
 # shellcheck disable=SC2086
 OCTEZ_EXECUTABLES="$(cat $EXECUTABLE_FILES)"
