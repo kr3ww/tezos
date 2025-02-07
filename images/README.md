@@ -101,8 +101,9 @@ resolve symlinks and piping the result to `docker build`. See
 To build the Octez Docker distribution locally, use the script
 `./scripts/create_docker_image.sh`. Called without parameters, this
 script will build the Octez Docker Distribution with the *released*
-set of executables (see `scripts-inputs/released-executables`) and
-without EVM artifacts.
+set of executables (see `script-inputs/released-executables-layer1`
+and `script-inputs/released-executables-layer2`) and without EVM
+artifacts.
 
 Building the Octez Docker distribution requires some of the CI images
 as input. The definition of these input images can be found in
