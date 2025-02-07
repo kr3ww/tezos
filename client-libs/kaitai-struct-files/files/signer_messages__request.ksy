@@ -54,6 +54,9 @@ types:
     - id: bls
       size: 20
       if: (public_key_hash_tag == public_key_hash_tag::bls)
+    - id: bls_pop
+      size: 20
+      if: (public_key_hash_tag == public_key_hash_tag::bls_pop)
   sign:
     seq:
     - id: pkh
@@ -86,6 +89,7 @@ enums:
     1: secp256k1
     2: p256
     3: bls
+    4: bls_pop
   signer_messages__request_tag:
     0: sign
     1: public_key

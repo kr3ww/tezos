@@ -20,12 +20,16 @@ types:
     - id: bls
       size: 48
       if: (public_key_tag == public_key_tag::bls)
+    - id: bls_pop
+      size: 48
+      if: (public_key_tag == public_key_tag::bls_pop)
 enums:
   public_key_tag:
     0: ed25519
     1: secp256k1
     2: p256
     3: bls
+    4: bls_pop
 seq:
 - id: pubkey
   type: public_key
