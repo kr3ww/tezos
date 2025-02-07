@@ -3,8 +3,8 @@ set -e
 
 if [ -z "$EXECUTABLE_FILES" ]; then
   echo "Error: environment variable EXECUTABLE_FILES is empty."
-  echo "Set it to e.g. 'script-inputs/released-executables'"
-  echo "or to 'script-inputs/released-executables script-inputs/experimental-executables'."
+  echo "Set it to e.g. 'script-inputs/released-executables-layer1'"
+  echo "or to 'script-inputs/released-executables-layer1 script-inputs/released-executables-layer2 script-inputs/experimental-executables'."
   exit 1
 fi
 
