@@ -35,7 +35,7 @@ VALID_PROFILES=dev release static
 # octez-experimental-agnostic-baker
 # octez-accuser-PsQuebec
 # octez-baker-PsQuebec
-RELEASED_EXECUTABLES := $(shell cat script-inputs/released-executables)
+RELEASED_EXECUTABLES := $(shell cat script-inputs/released-executables-layer2 script-inputs/released-executables-layer1)
 
 # L1 tooling
 # octez-teztale-archiver
