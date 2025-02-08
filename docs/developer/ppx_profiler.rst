@@ -1,5 +1,5 @@
 Profiler PPX
-====================
+============
 
 The profiler PPX is an OCaml preprocessing tool allowing to use the ``Profiler``
 functions in any part of the code. The PPX allows to choose at compile time if
@@ -18,21 +18,17 @@ Why a Profiler PPX?
 After having created a profiler, you can create a wrapper around it in any file
 with
 
-.. code-block:: OCaml
-
-   module Profiler = (val Profiler.wrap my_profiler)
+.. literalinclude:: ../../src/lib_ppx_profiler/test/test_ppx_profiler.ml
+  :language: OCaml
+  :start-after: [start:module-declaration]
+  :end-before: [end:module-declaration]
 
 That can be used like this
 
-.. code-block:: OCaml
-
-   Profiler.aggregate_f ~verbosity:Info ("advertise mempool", []) @@ fun () ->
-   advertise pv_shell advertisable_mempool;
-
-   let* _res =
-     Profiler.aggregate_s ~verbosity:Info ("set mempool", []) @@ fun () ->
-     set_mempool pv_shell our_mempool
-   in ...
+.. literalinclude:: ../../src/lib_ppx_profiler/test/test_ppx_profiler.ml
+  :language: OCaml
+  :start-after: [start:profile-example-1]
+  :end-before: [end:profile-example-1]
 
 The issue with this direct approach is that it creates wrapper around functions
 that may hinder their functioning. This is not wanted since the profiler is only
@@ -47,36 +43,38 @@ Will preprocess the code before compiling. The ``value`` field is described
 
 This will allow to preprocess
 
-.. code-block:: OCaml
+.. literalinclude:: ../../src/lib_ppx_profiler/test/test_ppx_profiler.ml
+  :language: OCaml
+  :start-after: [start:profile-example-2]
+  :end-before: [end:profile-example-2]
 
-   () [@profiler.record {verbosity = Info} "merge store"] ;
-
-into
-
-.. code-block:: OCaml
-
-   Profiler.record ~verbosity:Info ("merge store", []) ;
-   () ;
+into the code showed previously.
 
 It should be noted that a ``Profiler`` module has to be available and has to
 have the signature of :package-api:`the Profiler.GLOBAL_PROFILER module
 <octez-libs/Tezos_base/Profiler/module-type-GLOBAL_PROFILER/index.html>` that
-can be obtained with ``module Profiler = (val Profiler.wrap my_profiler)``.
+can be obtained with
+
+.. literalinclude:: ../../src/lib_ppx_profiler/test/test_ppx_profiler.ml
+  :language: OCaml
+  :start-after: [start:module-declaration]
+  :end-before: [end:module-declaration]
 
 Of course you can create any module with this signature but in case you didn't
 name it ``Profiler`` (let's say you name it ``My_profiler``) you'll have to
 declare your PPX attributes with a ``profiler_module`` field:
 
-.. code-block:: OCaml
-
-   () [@profiler.record {verbosity = Info; profiler_module = My_profiler} "merge store"] ;
+.. literalinclude:: ../../src/lib_ppx_profiler/test/test_ppx_profiler.ml
+  :language: OCaml
+  :start-after: [start:profile-example-3]
+  :end-before: [end:profile-example-3]
 
 This will be preprocessed into
 
-.. code-block:: OCaml
-
-   My_profiler.record ~verbosity:Info ("merge store", []) ;
-   () ;
+.. literalinclude:: ../../src/lib_ppx_profiler/test/test_ppx_profiler.ml
+  :language: OCaml
+  :start-after: [start:profile-example-4]
+  :end-before: [end:profile-example-4]
 
 
 How to use this PPX?
@@ -98,28 +96,24 @@ document)
 
 The PPX allows to replace
 
-.. code-block:: OCaml
-
-   Profiler.stop ();
-   Profiler.record ~verbosity:Info ("merge store", []);
-   ...
+.. literalinclude:: ../../src/lib_ppx_profiler/test/test_ppx_profiler.ml
+  :language: OCaml
+  :start-after: [start:profile-example-5]
+  :end-before: [end:profile-example-5]
 
 with
 
-.. code-block:: OCaml
-
-   ()
-   [@profiler.stop]
-   [@profiler.record {verbosity = Info} "merge store"] ;
-   ...
+.. literalinclude:: ../../src/lib_ppx_profiler/test/test_ppx_profiler.ml
+  :language: OCaml
+  :start-after: [start:profile-example-6]
+  :end-before: [end:profile-example-6]
 
 You can also decompose it to be sure of the evaluation order:
 
-.. code-block:: OCaml
-
-   () [@profiler.stop] ;
-   () [@profiler.record {verbosity = Info} "merge store"] ;
-   ...
+.. literalinclude:: ../../src/lib_ppx_profiler/test/test_ppx_profiler.ml
+  :language: OCaml
+  :start-after: [start:profile-example-7]
+  :end-before: [end:profile-example-7]
 
 2. Wrapping functions
 ^^^^^^^^^^^^^^^^^^^^^
@@ -135,17 +129,17 @@ These functions are:
 
 The PPX allows to replace
 
-.. code-block:: OCaml
-
-   (Profiler.record_f ~verbosity:Info ("read_test_line", []) @@ fun () -> read_test_line ())
-   ...
+.. literalinclude:: ../../src/lib_ppx_profiler/test/test_ppx_profiler.ml
+  :language: OCaml
+  :start-after: [start:profile-example-8]
+  :end-before: [end:profile-example-8]
 
 with
 
-.. code-block:: OCaml
-
-   (read_test_line () [@profiler.record_f {verbosity = Info} "read_test_line"])
-   ...
+.. literalinclude:: ../../src/lib_ppx_profiler/test/test_ppx_profiler.ml
+  :language: OCaml
+  :start-after: [start:profile-example-9]
+  :end-before: [end:profile-example-9]
 
 3. Custom functions
 ^^^^^^^^^^^^^^^^^^^^^
@@ -165,7 +159,7 @@ This construct will be preprocessed as ``fun_name args``.
 Structure of an attribute
 -------------------------
 
-An attribute is a decoration attached to the syntax tree that allow the PPX to
+An attribute is a decoration attached to the syntax tree that allows the PPX to
 preprocess some part of the AST when reading them. It is composed of two parts:
 
 .. code-block:: OCaml
@@ -220,19 +214,17 @@ The payload is made of two parts, the first one being optional:
 
 As an example:
 
-.. code-block:: OCaml
-
-   f x [@profiler.aggregate_s {verbosity = Info} g y z] ;
-   g x [@profiler.span_f {verbosity = Debug; profiler_module = Prof} "label"]
-   ...
+.. literalinclude:: ../../src/lib_ppx_profiler/test/test_ppx_profiler.ml
+  :language: OCaml
+  :start-after: [start:profile-example-10]
+  :end-before: [end:profile-example-10]
 
 will be preprocessed as
 
-.. code-block:: OCaml
-
-   Profiler.aggregate_s ~verbosity:Info (g y z) @@ f x ;
-   Prof.span_f ~verbosity:Debug ("label", []) @@ g x
-   ...
+.. literalinclude:: ../../src/lib_ppx_profiler/test/test_ppx_profiler.ml
+  :language: OCaml
+  :start-after: [start:profile-example-11]
+  :end-before: [end:profile-example-11]
 
 .. _enabled-drivers:
 

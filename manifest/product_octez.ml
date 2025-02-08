@@ -1984,6 +1984,14 @@ let ppx_profiler =
     ~ppx_runtime_libraries:[logs]
     ~preprocess:(pps ppxlib_metaquot)
 
+let _ppx_profiler_tests =
+  tezt
+    ["test_ppx_profiler"]
+    ~path:"src/lib_ppx_profiler/test"
+    ~opam:"octez-libs"
+    ~modes:[Native]
+    ~deps:[octez_base |> open_; ppx_profiler]
+
 let ppx_profiler =
   make_ppx ~env_var:"TEZOS_PPX_PROFILER" ~preprocess:ppx_profiler
 
