@@ -81,16 +81,29 @@ let signer_simple_test =
   in
   unit
 
-let signer_magic_bytes_test =
+let remote_signer_uri signer ~yes =
+  if yes then Some (Signer.uri signer) else None
+
+let signer_magic_bytes_test ~hardcoded_remote_signer =
   Protocol.register_test
     ~__FILE__
-    ~title:"signer magic-bytes test"
+    ~title:
+      (sf
+         "signer magic-bytes test%s"
+         (if hardcoded_remote_signer then "" else " with client remote signer"))
     ~tags:[team; "signer"; "magicbytes"]
     ~uses:(fun _ -> [Constant.octez_signer])
   @@ fun protocol ->
-  let* _node, client = Client.init_with_protocol ~protocol `Client () in
   let* signer =
     Signer.init ~keys:[Constant.tz4_account] ~magic_byte:"0x03" ()
+  in
+  let* _node, client =
+    Client.init_with_protocol
+      ~protocol
+      ?remote_signer:
+        (remote_signer_uri signer ~yes:(not hardcoded_remote_signer))
+      `Client
+      ()
   in
   let* () =
     let Account.{alias; public_key_hash; _} = Constant.tz4_account in
@@ -98,7 +111,7 @@ let signer_magic_bytes_test =
       client
       ~alias
       ~public_key_hash
-      ~signer:(Signer.uri signer)
+      ?signer:(remote_signer_uri signer ~yes:hardcoded_remote_signer)
   in
   (* Check allowed magic byte. *)
   let* _ =
@@ -114,22 +127,32 @@ let signer_magic_bytes_test =
   in
   unit
 
-let signer_bls_test =
+let signer_bls_test ~hardcoded_remote_signer =
   Protocol.register_test
     ~__FILE__
-    ~title:"BLS signer test"
+    ~title:
+      (sf
+         "BLS signer test%s"
+         (if hardcoded_remote_signer then "" else " with client remote signer"))
     ~tags:[team; "node"; "baker"; "bls"]
     ~uses:(fun _ -> [Constant.octez_signer])
   @@ fun protocol ->
-  let* _node, client = Client.init_with_protocol `Client ~protocol () in
   let* signer = Signer.init ~keys:[Constant.tz4_account] () in
+  let* _node, client =
+    Client.init_with_protocol
+      ?remote_signer:
+        (remote_signer_uri signer ~yes:(not hardcoded_remote_signer))
+      `Client
+      ~protocol
+      ()
+  in
   let* () =
     let Account.{alias; public_key_hash; _} = Constant.tz4_account in
     Client.import_signer_key
       client
       ~alias
       ~public_key_hash
-      ~signer:(Signer.uri signer)
+      ?signer:(remote_signer_uri signer ~yes:hardcoded_remote_signer)
   in
   let* () =
     Client.transfer
@@ -162,5 +185,8 @@ let signer_bls_test =
 
 let register ~protocols =
   signer_simple_test protocols ;
-  signer_magic_bytes_test protocols ;
-  signer_bls_test protocols
+  signer_magic_bytes_test ~hardcoded_remote_signer:true protocols ;
+  signer_bls_test ~hardcoded_remote_signer:true protocols ;
+  (* Tests with --remote-signer, only for Alpha *)
+  signer_magic_bytes_test ~hardcoded_remote_signer:false [Alpha] ;
+  signer_bls_test ~hardcoded_remote_signer:false [Alpha]
