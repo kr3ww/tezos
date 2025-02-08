@@ -415,7 +415,7 @@ let to_transaction_object :
         transaction_type = _;
         chain_id = _;
         nonce;
-        max_priority_fee_per_gas = _;
+        max_priority_fee_per_gas;
         max_fee_per_gas;
         gas_limit;
         to_;
@@ -439,6 +439,8 @@ let to_transaction_object :
       gasPrice = Qty max_fee_per_gas;
       hash;
       input = decode_hash data;
+      max_priority_fee_per_gas = Some (Qty max_priority_fee_per_gas);
+      max_fee_per_gas = Some (Qty max_fee_per_gas);
       nonce = Qty nonce;
       to_;
       transactionIndex = None;

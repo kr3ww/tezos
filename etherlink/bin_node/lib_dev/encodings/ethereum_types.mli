@@ -142,6 +142,8 @@ type transaction_object = {
   gasPrice : quantity;
   hash : hash;
   input : hash;
+  max_priority_fee_per_gas : quantity option;
+  max_fee_per_gas : quantity option;
   nonce : quantity;
   to_ : address option;
   transactionIndex : quantity option;

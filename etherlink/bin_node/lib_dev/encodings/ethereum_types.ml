@@ -366,6 +366,8 @@ type transaction_object = {
   gasPrice : quantity;
   hash : hash;
   input : hash;
+  max_priority_fee_per_gas : quantity option;
+  max_fee_per_gas : quantity option;
   nonce : quantity;
   to_ : address option;
   transactionIndex : quantity option;
@@ -393,6 +395,8 @@ let transaction_object_from_rlp_item block_hash rlp_item =
         Value gas_price;
         Value hash;
         Value input;
+        Value max_priority_fee_per_gas;
+        Value max_fee_per_gas;
         Value nonce;
         Value to_;
         Value index;
@@ -407,6 +411,10 @@ let transaction_object_from_rlp_item block_hash rlp_item =
       let gas_price = decode_number_le gas_price in
       let hash = decode_hash hash in
       let input = decode_hash input in
+      let max_priority_fee_per_gas =
+        decode_optional_number_le max_priority_fee_per_gas
+      in
+      let max_fee_per_gas = decode_optional_number_le max_fee_per_gas in
       let nonce = decode_number_le nonce in
       let to_ = if to_ = Bytes.empty then None else Some (decode_address to_) in
       let index = decode_optional_number_be index in
@@ -424,6 +432,8 @@ let transaction_object_from_rlp_item block_hash rlp_item =
         gasPrice = gas_price;
         hash;
         input;
+        max_priority_fee_per_gas;
+        max_fee_per_gas;
         nonce;
         to_;
         transactionIndex = index;
@@ -450,6 +460,8 @@ let transaction_object_encoding =
            gasPrice;
            hash;
            input;
+           max_priority_fee_per_gas;
+           max_fee_per_gas;
            nonce;
            to_;
            transactionIndex;
@@ -465,10 +477,10 @@ let transaction_object_encoding =
           gasPrice,
           hash,
           input,
-          nonce,
-          to_,
-          transactionIndex ),
-        (value, v, r, s) ))
+          max_priority_fee_per_gas,
+          max_fee_per_gas,
+          nonce ),
+        (to_, transactionIndex, value, v, r, s) ))
     (fun ( ( blockHash,
              blockNumber,
              from,
@@ -476,10 +488,10 @@ let transaction_object_encoding =
              gasPrice,
              hash,
              input,
-             nonce,
-             to_,
-             transactionIndex ),
-           (value, v, r, s) ) ->
+             max_priority_fee_per_gas,
+             max_fee_per_gas,
+             nonce ),
+           (to_, transactionIndex, value, v, r, s) ) ->
       {
         blockHash;
         blockNumber;
@@ -488,6 +500,8 @@ let transaction_object_encoding =
         gasPrice;
         hash;
         input;
+        max_priority_fee_per_gas;
+        max_fee_per_gas;
         nonce;
         to_;
         transactionIndex;
@@ -505,10 +519,12 @@ let transaction_object_encoding =
           (req "gasPrice" quantity_encoding)
           (req "hash" hash_encoding)
           (req "input" hash_encoding)
-          (req "nonce" quantity_encoding)
+          (req "maxPriorityFeePerGas" (option quantity_encoding))
+          (req "maxFeePerGas" (option quantity_encoding))
+          (req "nonce" quantity_encoding))
+       (obj6
           (req "to" (option address_encoding))
-          (req "transactionIndex" (option quantity_encoding)))
-       (obj4
+          (req "transactionIndex" (option quantity_encoding))
           (req "value" quantity_encoding)
           (req "v" quantity_encoding)
           (req "r" hash_encoding)
