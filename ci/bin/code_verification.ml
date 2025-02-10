@@ -650,7 +650,7 @@ let jobs pipeline_type =
            without waiting for sanity_ci. *)
       ~dependencies:dependencies_needs_start
       ~executables
-      ~rules:(make_rules ~changes:changeset_octez ())
+      ~rules:(make_rules ~manual:Yes ())
       ()
   in
   let job_static_x86_64_release_layer1 =
