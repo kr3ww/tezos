@@ -162,11 +162,6 @@ strip: all
 static:
 	@$(MAKE) build PROFILE=static OCTEZ_EXECUTABLES?="$(RELEASED_EXECUTABLES)"
 
-EXECUTABLE ?= octez-client
-.PHONY: static-single-exe
-static-single-exe:
-	@$(MAKE) build PROFILE=static $(EXECUTABLE)
-
 .PHONY: build-parameters
 build-parameters:
 	@dune build --profile=$(PROFILE) $(COVERAGE_OPTIONS) @copy-parameters
