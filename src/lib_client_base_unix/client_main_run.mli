@@ -97,3 +97,11 @@ val run :
     Client_config.cli_args ->
     Client_context.full Tezos_clic.command list tzresult Lwt.t) ->
   unit
+
+val cancellable_run :
+  (module M) ->
+  select_commands:
+    (RPC_client_unix.http_ctxt ->
+    Client_config.cli_args ->
+    Client_context.full Tezos_clic.command list tzresult Lwt.t) ->
+  int Lwt.t
