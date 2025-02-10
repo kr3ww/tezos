@@ -660,9 +660,7 @@ let jobs pipeline_type =
     job_static_x86_64_code_verification ~executables:Release_L2 ()
   in
   let job_static_x86_64_experimental =
-    job_static_x86_64_code_verification
-      ~executables:Experimental
-      ()
+    job_static_x86_64_code_verification ~executables:Experimental ()
   in
 
   (* Build jobs *)
@@ -2000,4 +1998,10 @@ let jobs pipeline_type =
   in
   ignore
     (start_stage @ sanity @ build @ packaging @ test @ coverage @ doc @ manual) ;
-  start_stage @ [job_static_x86_64_release_layer1 ; job_static_x86_64_release_layer2 ; job_static_x86_64_experimental]
+  start_stage
+  @ [
+      job_static_x86_64_release_layer1;
+      job_static_x86_64_release_layer2;
+      job_static_x86_64_experimental;
+      Common.job_build_single_static_binaries ~arch:Amd64 ();
+    ]

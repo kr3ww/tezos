@@ -173,3 +173,26 @@ oc.build:static-x86_64-linux-binaries-experimental:
   artifacts:
     paths:
     - octez-binaries/$ARCH/*
+
+oc.build:static-x86_64-linux-binaries:
+  image: ${ci_image_name}/build:${ci_image_tag}
+  stage: build
+  tags:
+  - gcp
+  rules:
+  - when: manual
+    allow_failure: true
+  dependencies:
+  - oc.docker:ci:amd64
+  timeout: 60 minutes
+  interruptible: false
+  before_script:
+  - ./scripts/ci/take_ownership.sh
+  - eval $(opam env)
+  script:
+  - make static-single-exe
+  parallel:
+    matrix:
+    - EXECUTABLE:
+      - octez-client
+      - octez-node

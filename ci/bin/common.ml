@@ -626,16 +626,12 @@ let changeset_mir_tzt =
     @ changeset_images (* Run if the [rust-toolchain] image is updated *)
     @ make ["contrib/mir/**/*"; "tzt_reference_test_suite/**/*"])
 
-type executables =
-  | Release_L1
-  | Release_L2
-  | Evm_node
-  | Experimental
+type executables = Release_L1 | Release_L2 | Evm_node | Experimental
 
 let executables_string = function
   | Release_L1 -> "release-layer1"
   | Release_L2 -> "release-layer2"
-  | Evm_node -> "release-octez-evm-node" 
+  | Evm_node -> "release-octez-evm-node"
   | Experimental -> "experimental" (* EVM node also in Experimental *)
 
 let executables_input = function
@@ -659,16 +655,18 @@ let version_executable = function
      (no need to test that we pass the -static flag twice)
    - released variants exist, that are used in release tag pipelines
      (they do not build experimental executables) *)
-let job_build_static_binaries ~__POS__ ~arch
-    ~executables
-    ?rules ?dependencies () : tezos_job =
+let job_build_static_binaries ~__POS__ ~arch ~executables ?rules ?dependencies
+    () : tezos_job =
   let arch_string = arch_to_string arch in
   let name =
-    "oc.build:static-" ^ arch_string ^ "-linux-binaries-" ^ (executables_string executables)
+    "oc.build:static-" ^ arch_string ^ "-linux-binaries-"
+    ^ executables_string executables
   in
-  let release = match executables with
+  let release =
+    match executables with
     | Release_L1 | Release_L2 | Evm_node -> true
-    | Experimental -> false in
+    | Experimental -> false
+  in
   let artifacts =
     (* Extend the lifespan to prevent failure for external tools using artifacts. *)
     let expire_in = if release then Some (Duration (Days 90)) else None in
@@ -686,12 +684,30 @@ let job_build_static_binaries ~__POS__ ~arch
     ~image:Images.CI.build
     ~before_script:(before_script ~take_ownership:true ~eval_opam:true [])
     ~variables:
-      [("ARCH", arch_string); ("EXECUTABLE_FILES", executable_files); ("VERSION_EXECUTABLE", version_executable )]
+      [
+        ("ARCH", arch_string);
+        ("EXECUTABLE_FILES", executable_files);
+        ("VERSION_EXECUTABLE", version_executable);
+      ]
     ~artifacts
     ["./scripts/ci/build_static_binaries.sh"]
   |> enable_cargo_cache
   |> enable_sccache ~cache_size:"2G"
   |> enable_octez_rust_deps_target_dir
+
+let job_build_single_static_binaries ~arch () : tezos_job =
+  let arch_string = arch_to_string arch in
+  let name = "oc.build:static-" ^ arch_string ^ "-linux-binaries" in
+  job
+    ~__POS__
+    ~stage:Stages.build
+    ~arch
+    ~name
+    ~rules:[job_rule ~when_:Manual ()]
+    ~image:Images.CI.build
+    ~before_script:(before_script ~take_ownership:true ~eval_opam:true [])
+    ~parallel:(Matrix [[("EXECUTABLE", ["octez-client"; "octez-node"])]])
+    ["make static-single-exe"]
 
 (** Type of Docker build jobs.
 
