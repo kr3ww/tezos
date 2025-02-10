@@ -708,6 +708,9 @@ let job_build_single_static_binaries ~arch () : tezos_job =
     ~before_script:(before_script ~take_ownership:true ~eval_opam:true [])
     ~parallel:(Matrix [[("EXECUTABLE", ["octez-client"; "octez-node"])]])
     ["make static-single-exe"]
+  |> enable_cargo_cache
+  |> enable_sccache ~cache_size:"2G"
+  |> enable_octez_rust_deps_target_dir
 
 (** Type of Docker build jobs.
 
