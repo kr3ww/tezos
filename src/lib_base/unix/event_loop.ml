@@ -17,5 +17,52 @@
     [Lwt_main.run].
 *)
 
-(** Alias of [Lwt_main.run] *)
-let main_run = Lwt_main.run
+type t = {env : Eio_unix.Stdenv.base; main_switch : Eio.Switch.t}
+
+let instance = ref None
+
+exception Not_initialized
+
+let env () = Option.map (fun {env; _} -> env) !instance
+
+let env_exn () =
+  match env () with None -> raise Not_initialized | Some env -> env
+
+let main_switch () = Option.map (fun {main_switch; _} -> main_switch) !instance
+
+let main_switch_exn () =
+  match main_switch () with
+  | None -> raise Not_initialized
+  | Some main_switch -> main_switch
+
+let init_eio_loop ~env ~sw () =
+  (* Having [!instance <> None] should only happen if [main_run] is
+     called within [main_run]. It will be caught up by [Eio_posix.main_run]
+     but we can [assert false] just in case the error is not caught
+     for some reason. *)
+  assert (!instance = None) ;
+  instance := Some {env; main_switch = sw}
+
+(** [main_run] should be used as a replacement for `Lwt_main.run`, as it also
+    handles internal calls to the `Eio` event loop. *)
+let main_run promise =
+  Eio_main.run @@ fun env ->
+  Lwt_eio.with_event_loop ~clock:env#clock @@ fun () ->
+  Eio.Switch.run @@ fun switch ->
+  init_eio_loop ~env ~sw:switch () ;
+  let res = Lwt_eio.Promise.await_lwt promise in
+  (* While it shouldn't be necessary, there might be cases where
+     Event_loop.main_run will be called consecutively as
+
+     ```
+     let () = Event_loop.main_run (* some initialization code *)
+
+     let () = Event_loop.main_run (* main promise *)
+     ```
+
+     If the instance is not reset, the second Event_loop will use the main
+     switch from the first one, which is relevant at this moment of the code.
+     Forcing it to be [None] should avoid this issue, and also avoid some
+     value never being garbage collected. *)
+  instance := None ;
+  res
