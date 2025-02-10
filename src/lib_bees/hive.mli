@@ -6,8 +6,8 @@
 (*****************************************************************************)
 
 (** Hive is used to create and launch a pool of worker bees. A single hive
-    should be used per process. Use either main_run OR main_run_eio to
-    initialize the hive, it automatically starts the Lwt or Eio main loop *)
+    should be used per process. Must be used within `Event_loop.main_run`
+    continuation. *)
 
 type t
 

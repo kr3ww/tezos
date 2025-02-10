@@ -71,25 +71,16 @@ let create_hive ~env ~sw () =
       (Lwt_eio.run_lwt_in_main @@ fun () -> Events.(emit already_initialized) ()) ;
       hive
 
-let main_run_eio promise =
-  Eio_main.run @@ fun env ->
-  Eio.Switch.run @@ fun switch ->
-  let _hive = create_hive ~env ~sw:switch () in
-  Eio.Promise.await promise
-
-let main_run promise =
-  Eio_main.run @@ fun env ->
-  Lwt_eio.with_event_loop ~clock:env#clock @@ fun () ->
-  Eio.Switch.run @@ fun switch ->
-  let _hive = create_hive ~env ~sw:switch () in
-  Lwt_eio.Promise.await_lwt promise
+let start_hive ~env ~sw k =
+  let _hive = create_hive ~env ~sw () in
+  k ()
 
 let launch_worker (type worker) (worker : worker) bee_name domains worker_loop =
   match !hive_singleton with
   | None ->
       (Lwt_eio.run_lwt_in_main @@ fun () -> Events.(emit not_initialized) ()) ;
       (* Error? *)
-      exit 1
+      raise Hive_not_initialized
   | Some t ->
       for i = 0 to domains - 1 do
         Eio.Fiber.fork_daemon ~sw:t.main_switch (fun () ->
@@ -111,7 +102,7 @@ let get_error bee_name =
   match !hive_singleton with
   | None ->
       (Lwt_eio.run_lwt_in_main @@ fun () -> Events.(emit not_initialized) ()) ;
-      exit 1
+      raise Hive_not_initialized
   | Some t -> (
       match String.Hashtbl.find_opt t.workers bee_name with
       | None -> assert false
