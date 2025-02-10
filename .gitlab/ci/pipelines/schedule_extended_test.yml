@@ -215,5 +215,22 @@ oc.build:static-x86_64-linux-binaries:
   parallel:
     matrix:
     - EXECUTABLE:
+      - octez-signer
+      - octez-codec
       - octez-client
+      - octez-admin-client
+      - octez-experimental-agnostic-baker
       - octez-node
+      - octez-accuser-PsQuebec
+      - octez-baker-PsQuebec
+      - octez-smart-rollup-wasm-debugger
+      - octez-smart-rollup-node
+      - octez-dal-node
+      - octez-teztale-archiver
+      - octez-teztale-server
+      - etherlink-governance-observer
+      - octez-evm-node
+      - octez-accuser-alpha
+      - octez-baker-alpha
+      - octez-accuser-next
+      - octez-baker-next

@@ -696,6 +696,40 @@ let job_build_static_binaries ~__POS__ ~arch ~executables ?rules ?dependencies
   |> enable_octez_rust_deps_target_dir
 
 let job_build_single_static_binaries ~arch () : tezos_job =
+  let executable_layer1 =
+    [
+      "octez-signer";
+      "octez-codec";
+      "octez-client";
+      "octez-admin-client";
+      "octez-experimental-agnostic-baker";
+      "octez-node";
+      "octez-accuser-PsQuebec";
+      "octez-baker-PsQuebec";
+    ]
+  in
+  let executable_layer2 =
+    [
+      "octez-smart-rollup-wasm-debugger";
+      "octez-smart-rollup-node";
+      "octez-dal-node";
+    ]
+  in
+  let executable_experimental =
+    [
+      "octez-teztale-archiver";
+      "octez-teztale-server";
+      "etherlink-governance-observer";
+      "octez-evm-node";
+      "octez-accuser-alpha";
+      "octez-baker-alpha";
+      "octez-accuser-next";
+      "octez-baker-next";
+    ]
+  in
+  let executable_list =
+    executable_layer1 @ executable_layer2 @ executable_experimental
+  in
   let arch_string = arch_to_string arch in
   let name = "oc.build:static-" ^ arch_string ^ "-linux-binaries" in
   job
@@ -706,7 +740,7 @@ let job_build_single_static_binaries ~arch () : tezos_job =
     ~rules:[job_rule ~when_:Manual ()]
     ~image:Images.CI.build
     ~before_script:(before_script ~take_ownership:true ~eval_opam:true [])
-    ~parallel:(Matrix [[("EXECUTABLE", ["octez-client"; "octez-node"])]])
+    ~parallel:(Matrix [[("EXECUTABLE", executable_list)]])
     ["make static-single-exe"]
   |> enable_cargo_cache
   |> enable_sccache ~cache_size:"2G"
