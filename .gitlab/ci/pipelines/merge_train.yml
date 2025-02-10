@@ -277,7 +277,7 @@ oc.build:static-x86_64-linux-binaries:
   - eval $(opam env)
   - . ./scripts/ci/sccache-start.sh
   script:
-  - make static-single-exe
+  - make static
   after_script:
   - ./scripts/ci/sccache-stop.sh
   variables:
@@ -287,7 +287,7 @@ oc.build:static-x86_64-linux-binaries:
     OCTEZ_RUST_DEPS_TARGET_DIR: $CI_PROJECT_DIR/_target
   parallel:
     matrix:
-    - EXECUTABLE:
+    - OCTEZ_EXECUTABLES:
       - octez-signer
       - octez-codec
       - octez-client

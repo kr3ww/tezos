@@ -740,8 +740,8 @@ let job_build_single_static_binaries ~arch () : tezos_job =
     ~rules:[job_rule ~when_:Manual ()]
     ~image:Images.CI.build
     ~before_script:(before_script ~take_ownership:true ~eval_opam:true [])
-    ~parallel:(Matrix [[("EXECUTABLE", executable_list)]])
-    ["make static-single-exe"]
+    ~parallel:(Matrix [[("OCTEZ_EXECUTABLES", executable_list)]])
+    ["make static"]
   |> enable_cargo_cache
   |> enable_sccache ~cache_size:"2G"
   |> enable_octez_rust_deps_target_dir
