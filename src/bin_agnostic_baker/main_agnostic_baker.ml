@@ -5,17 +5,19 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+let get_node_endpoint args =
+  let rec find_endpoint = function
+    | x :: y :: _ when x = "--endpoint" || x = "-E" -> Some y
+    | _ :: rest -> find_endpoint rest
+    | [] -> None
+  in
+  Array.to_list args |> find_endpoint
+  |> Option.value ~default:Parameters.default_node_endpoint
+
 let run () =
   let open Lwt_result_syntax in
-  let Run_args.{node_endpoint; base_dir; binaries_directory; baker_args} =
-    Run_args.parse_args Sys.argv
-  in
-  let*! () =
-    Tezos_base_unix.Internal_event_unix.init
-      ~config:(Parameters.log_config ~base_dir)
-      ()
-  in
-  let daemon = Daemon.create ~binaries_directory ~node_endpoint ~baker_args in
+  let node_endpoint = get_node_endpoint Sys.argv in
+  let daemon = Daemon.create ~node_endpoint in
   let* (_ : unit) = Daemon.run daemon in
   let*! () = Lwt_utils.never_ending () in
   return_unit
