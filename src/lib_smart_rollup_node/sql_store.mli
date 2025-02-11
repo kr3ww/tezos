@@ -178,6 +178,7 @@ module Outbox_messages : sig
     rw ->
     outbox_level:int32 ->
     index:int ->
+    execution_level:int32 ->
     unit tzresult Lwt.t
 end
 

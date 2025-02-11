@@ -687,7 +687,10 @@ module V5_sqlite_migrations = struct
         Store_v5.Outbox_messages.set_outbox_message_executed
           v5_store
           ~outbox_level
-          ~index)
+          ~index
+          ~execution_level:0l
+        (* No execution level in V4 to migrate. Ok to put 0 as this is only
+           used for rollback. *))
       executed_messages
 
   let migrate_protocols (v4_store : _ Store_v4.t) (v5_store : _ Store_v5.t) =

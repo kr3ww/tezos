@@ -285,6 +285,7 @@ let process_included_l1_operation (type kind) ~catching_up
           node_ctxt
           ~outbox_level
           ~index:message_index
+          ~execution_level:head.Layer1.level
       in
       match whitelist_update with
       | None -> return_unit

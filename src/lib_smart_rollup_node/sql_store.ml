@@ -259,7 +259,7 @@ module Migrations = struct
       INSERT INTO migrations (id, name) VALUES (?, ?)
       |sql}
 
-    let version = 0
+    let version = 1
 
     let all : Rollup_node_sqlite_migrations.migration list =
       Rollup_node_sqlite_migrations.migrations version
@@ -628,10 +628,11 @@ module Outbox_messages = struct
       |sql}
 
     let update_executed =
-      (t2 level bitset ->. unit)
+      (t3 level bitset level ->. unit)
       @@ {sql|
       UPDATE outbox_messages
-      SET executed_messages = $2
+      SET executed_messages = $2,
+          executed_level = $3,
       WHERE outbox_level = $1
       |sql}
   end
@@ -652,7 +653,8 @@ module Outbox_messages = struct
     with_connection store conn @@ fun conn ->
     Sqlite.Db.exec conn Q.register (outbox_level, indexes)
 
-  let set_outbox_message_executed ?conn store ~outbox_level ~index =
+  let set_outbox_message_executed ?conn store ~outbox_level ~index
+      ~execution_level =
     let open Lwt_result_syntax in
     with_connection store conn @@ fun conn ->
     let* executed_messages =
@@ -664,7 +666,10 @@ module Outbox_messages = struct
         return_unit
     | Some executed_messages ->
         let*? executed_messages = Bitset.add executed_messages index in
-        Sqlite.Db.exec conn Q.update_executed (outbox_level, executed_messages)
+        Sqlite.Db.exec
+          conn
+          Q.update_executed
+          (outbox_level, executed_messages, execution_level)
 end
 
 module Protocols = struct

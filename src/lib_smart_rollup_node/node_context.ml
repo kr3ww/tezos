@@ -660,8 +660,13 @@ let get_num_messages node_ctxt hash =
 let save_messages {store; _} key ~level messages =
   Store.Messages.store store ~level key (messages :> string list)
 
-let set_outbox_message_executed {store; _} ~outbox_level ~index =
-  Store.Outbox_messages.set_outbox_message_executed store ~outbox_level ~index
+let set_outbox_message_executed {store; _} ~outbox_level ~index ~execution_level
+    =
+  Store.Outbox_messages.set_outbox_message_executed
+    store
+    ~outbox_level
+    ~index
+    ~execution_level
 
 let register_outbox_messages {store; _} ~outbox_level ~indexes =
   let open Lwt_result_syntax in

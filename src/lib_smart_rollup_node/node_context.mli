@@ -460,7 +460,11 @@ type proto_info = {
 (** Marks the outbox message at index for a given outbox level as executed in
     the persistent storage. *)
 val set_outbox_message_executed :
-  rw -> outbox_level:int32 -> index:int -> unit tzresult Lwt.t
+  rw ->
+  outbox_level:int32 ->
+  index:int ->
+  execution_level:int32 ->
+  unit tzresult Lwt.t
 
 (** [register_outbox_messages node_ctxt ~outbox_level ~indexes] registers the
     messages indexes for the [outbox_level]. If messages were already registered

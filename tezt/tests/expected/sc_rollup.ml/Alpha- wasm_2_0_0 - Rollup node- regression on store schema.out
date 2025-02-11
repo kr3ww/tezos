@@ -39,7 +39,7 @@ CREATE TABLE outbox_messages (
   outbox_level INTEGER PRIMARY KEY,
   messages VARCHAR NOT NULL,
   executed_messages VARCHAR NOT NULL
-);
+, execution_level INTEGER);
 CREATE INDEX idx_outbox_messages_outbox_level
 ON outbox_messages(outbox_level);
 CREATE TABLE protocols (

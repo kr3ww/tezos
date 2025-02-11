@@ -275,11 +275,15 @@ module Outbox_messages = struct
   let register_outbox_messages s ~outbox_level ~indexes =
     Outbox_messages.register_outbox_messages (write_to s) ~outbox_level ~indexes
 
-  let set_outbox_message_executed s ~outbox_level ~index =
+  let set_outbox_message_executed s ~outbox_level ~index ~execution_level =
     let open Lwt_result_syntax in
     match read_from s with
     | Normal s ->
-        Outbox_messages.set_outbox_message_executed s ~outbox_level ~index
+        Outbox_messages.set_outbox_message_executed
+          s
+          ~outbox_level
+          ~index
+          ~execution_level
     | Hybrid {v4; v5; _} ->
         (* copy over pending messages to v5 *)
         let* pending =
@@ -298,7 +302,11 @@ module Outbox_messages = struct
               (* Only 1 level requested, we can't have more than one element. *)
               assert false
         in
-        Outbox_messages.set_outbox_message_executed v5 ~outbox_level ~index
+        Outbox_messages.set_outbox_message_executed
+          v5
+          ~outbox_level
+          ~index
+          ~execution_level
 end
 
 module Protocols = struct
