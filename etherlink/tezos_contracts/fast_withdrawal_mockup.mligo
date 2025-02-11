@@ -72,7 +72,7 @@ let default ({ withdrawal_id; ticket; timestamp; base_withdrawer; payload; l2_ca
   | Some (_prepaid_quantity, prepaid_timestamp, payer, stored_payload, stored_l2_caller) ->
     (* Check if the provider has prepaid. *)
     let (addr, (contents, _amount)), ticket = Tezos.Next.Ticket.read ticket in
-    if prepaid_timestamp = timestamp && _prepaid_quantity = _amount
+    if prepaid_timestamp = timestamp (*&& _prepaid_quantity = _amount*)
        && stored_payload = payload && stored_l2_caller = l2_caller then
       (* Everything matches, the withdrawal was prepaid, we send the amount to the payer. *)
       let updated_withdrawals = Big_map.remove withdrawal_id storage.withdrawals in
