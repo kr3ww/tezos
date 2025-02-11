@@ -111,23 +111,14 @@ type block_info = {
   payload : Operation_pool.payload;
 }
 
-type round_timestamp = {
-  predecessor_timestamp : Timestamp.time;
-  predecessor_round : Round.t;
-  time_before : Timestamp.time;
-  time_end : Timestamp.time;
-}
-
 type cache = {
   (* ??? associate a timestamp to a (timestamp, predecessor_round, round) *)
   known_timestamps : Timestamp.time Baking_cache.Timestamp_of_round_cache.t;
   (* ??? associate a (timestamp, round, delegate) to a {predecessor_round;
      predecessor_timestamp; interval = (begin, end)} *)
-  round_timestamps :
-    (Timestamp.time * Round.t * consensus_key_and_delegate)
-    Baking_cache.Round_timestamp_interval_cache.t;
-  better_round_timestamps :
-    (round_timestamp * (Timestamp.time * Round.t * consensus_key_and_delegate))
+  mutable round_timestamps :
+    ((Timestamp.time * Round.t * Timestamp.time * Timestamp.time)
+    * (Timestamp.time * Round.t * consensus_key_and_delegate))
     option;
 }
 
@@ -1046,8 +1037,7 @@ let create_cache () =
   let open Baking_cache in
   {
     known_timestamps = Timestamp_of_round_cache.create cache_size_limit;
-    round_timestamps = Round_timestamp_interval_cache.create cache_size_limit;
-    better_round_timestamps = None;
+    round_timestamps = None;
   }
 
 (** Memoization wrapper for [Round.timestamp_of_round]. *)

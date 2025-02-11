@@ -69,10 +69,14 @@ type block_info = {
 }
 
 type cache = {
+  (* ??? associate a timestamp to a (timestamp, predecessor_round, round) *)
   known_timestamps : Timestamp.time Baking_cache.Timestamp_of_round_cache.t;
-  round_timestamps :
-    (Timestamp.time * Round.t * consensus_key_and_delegate)
-    Baking_cache.Round_timestamp_interval_cache.t;
+  (* ??? associate a (timestamp, round, delegate) to a {predecessor_round;
+     predecessor_timestamp; interval = (begin, end)} *)
+  mutable round_timestamps :
+    ((Timestamp.time * Round.t * Timestamp.time * Timestamp.time)
+    * (Timestamp.time * Round.t * consensus_key_and_delegate))
+    option;
 }
 
 type block_kind =

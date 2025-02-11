@@ -850,16 +850,6 @@ let compute_round proposal round_durations =
 
 let update_to_level state level_update =
   let open Lwt_result_syntax in
-  let cache = state.global_state.cache.round_timestamps in
-  Format.eprintf
-    "Round_timestamps:@, capacity(collection):%d@, length(table):%d@."
-    (Baking_cache.Round_timestamp_interval_cache.capacity cache)
-    (Baking_cache.Round_timestamp_interval_cache.length cache) ;
-  let cache = state.global_state.cache.known_timestamps in
-  Format.eprintf
-    "Known_timestamps:@, capacity:%d@, length:%d@."
-    (Baking_cache.Timestamp_of_round_cache.capacity cache)
-    (Baking_cache.Timestamp_of_round_cache.length cache) ;
   let {new_level_proposal; compute_new_state} = level_update in
   let cctxt = state.global_state.cctxt in
   let delegates = state.global_state.delegates in

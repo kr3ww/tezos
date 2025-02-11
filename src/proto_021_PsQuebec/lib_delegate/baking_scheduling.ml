@@ -87,12 +87,24 @@ let create_loop_state ?get_valid_blocks_stream ~heads_stream ~forge_event_stream
 
 let find_in_known_round_intervals cache ~predecessor_timestamp
     ~predecessor_round ~now =
-  if
-    Timestamp.equal cache.timestamp predecessor_timestamp
-    && Round.equal cache.round predecessor_round
-    && cache.time_start <= now && now <. cache.time_end
-  then Some cache.value
-  else None
+  match cache with
+  | None -> None
+  | Some
+      ( ( cached_predecessor_timestamp,
+          cached_predecessor_round,
+          time_start,
+          time_end ),
+        value ) ->
+      if
+        Timestamp.equal cached_predecessor_timestamp predecessor_timestamp
+        && Round.equal cached_predecessor_round predecessor_round
+        && time_start <= now && now < time_end
+      then (
+        Format.eprintf "@.CACHE HIT@." ;
+        Some value)
+      else (
+        Format.eprintf "@.CACHE MISS@." ;
+        None)
 
 let sleep_until_ptime ptime =
   let delay = Ptime.diff ptime (Time.System.now ()) in
@@ -435,20 +447,18 @@ let compute_next_potential_baking_time_at_next_level state =
                                   | Ok x -> x
                                   | Error _ -> assert false
                                 in
-                                Baking_cache.(
-                                  Round_timestamp_interval_cache.replace
-                                    state.global_state.cache.round_timestamps
-                                    {
-                                      predecessor_timestamp;
-                                      predecessor_round;
-                                      time_interval =
-                                        ( first_potential_baking_time,
-                                          end_first_potential_baking_time );
-                                    }
-                                    ( first_potential_baking_time,
-                                      first_potential_round,
-                                      delegate ))
+                                Format.eprintf "@.CACHE UPDATE@." ;
+                                state.global_state.cache.round_timestamps <-
+                                  Some
+                                    ( ( predecessor_timestamp,
+                                        predecessor_round,
+                                        first_potential_baking_time,
+                                        end_first_potential_baking_time ),
+                                      ( first_potential_baking_time,
+                                        first_potential_round,
+                                        delegate ) )
                               in
+
                               return_some
                                 ( first_potential_baking_time,
                                   first_potential_round )))))))
