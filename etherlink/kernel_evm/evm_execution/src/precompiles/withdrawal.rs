@@ -560,7 +560,7 @@ fn event_log(
 /// * `receiver` - account on L1 that initiated the fast withdrawal
 /// * `payload` - generic payload
 /// * `caller` - L2 caller's address
-fn event_log_fast_withdrawal(
+pub fn event_log_fast_withdrawal(
     withdrawal_id: &U256,
     amount: &U256,
     timestamp: &U256,

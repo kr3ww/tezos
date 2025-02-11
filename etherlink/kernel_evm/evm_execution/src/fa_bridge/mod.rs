@@ -33,10 +33,13 @@
 
 use std::borrow::Cow;
 
+use crate::fa_bridge::withdrawal::FaFastWithdrawal;
 use deposit::FaDeposit;
 use evm::{Config, ExitReason};
+use primitive_types::H256;
 use primitive_types::{H160, U256};
 use tezos_ethereum::block::BlockConstants;
+use tezos_ethereum::Log;
 use tezos_evm_logging::{
     log,
     Level::{Debug, Info},
@@ -111,6 +114,62 @@ macro_rules! create_outcome_error {
             std::borrow::Cow::from(format!($($arg)*))
         )), None, vec![])
     };
+}
+
+pub enum FaWithdrawalKind {
+    Standard(FaWithdrawal),
+    Fast(FaFastWithdrawal),
+}
+
+impl FaWithdrawalKind {
+    fn amount(&self) -> U256 {
+        match self {
+            FaWithdrawalKind::Standard(fw) => fw.amount,
+            FaWithdrawalKind::Fast(fw) => fw.amount,
+        }
+    }
+
+    fn ticket_owner(&self) -> H160 {
+        match self {
+            FaWithdrawalKind::Standard(fw) => fw.ticket_owner,
+            FaWithdrawalKind::Fast(fw) => fw.ticket_owner,
+        }
+    }
+
+    fn ticket_hash(&self) -> H256 {
+        match self {
+            FaWithdrawalKind::Standard(fw) => fw.ticket_hash,
+            FaWithdrawalKind::Fast(fw) => fw.ticket_hash,
+        }
+    }
+
+    fn sender(&self) -> H160 {
+        match self {
+            FaWithdrawalKind::Standard(fw) => fw.sender,
+            FaWithdrawalKind::Fast(fw) => fw.sender,
+        }
+    }
+
+    fn calldata(&self) -> Vec<u8> {
+        match self {
+            FaWithdrawalKind::Standard(fw) => fw.calldata(),
+            FaWithdrawalKind::Fast(fw) => fw.calldata(),
+        }
+    }
+
+    fn into_outbox_message(self) -> Withdrawal {
+        match self {
+            FaWithdrawalKind::Standard(fw) => fw.into_outbox_message(),
+            FaWithdrawalKind::Fast(fw) => fw.into_outbox_message(),
+        }
+    }
+
+    fn event_log(&self, withdrawal_id: U256) -> Log {
+        match self {
+            FaWithdrawalKind::Standard(fw) => fw.event_log(withdrawal_id),
+            FaWithdrawalKind::Fast(fw) => fw.event_log(withdrawal_id),
+        }
+    }
 }
 
 /// Executes FA deposit.
@@ -196,7 +255,7 @@ pub fn execute_fa_deposit<'a, Host: Runtime>(
 fn execute_layered_fa_withdrawal<Host: Runtime>(
     handler: &mut EvmHandler<Host>,
     caller: H160,
-    withdrawal: FaWithdrawal,
+    withdrawal: FaWithdrawalKind,
 ) -> Result<(ExitReason, Option<Withdrawal>), EthereumError> {
     let (mut exit_status, _, _) = inner_execute_withdrawal(handler, &withdrawal)?;
 
@@ -204,12 +263,12 @@ fn execute_layered_fa_withdrawal<Host: Runtime>(
     // so we need to rollback the entire transaction in that case.
     if exit_status.is_succeed() {
         // In most cases sender is user's EOA and ticket owner is ERC wrapper contract
-        if withdrawal.ticket_owner != withdrawal.sender {
+        if withdrawal.ticket_owner() != withdrawal.sender() {
             // If the proxy call fails we need to rollback the entire transaction
             (exit_status, _, _) = inner_execute_proxy(
                 handler,
                 caller,
-                withdrawal.ticket_owner,
+                withdrawal.ticket_owner(),
                 withdrawal.calldata(),
             )?;
         }
@@ -229,15 +288,8 @@ fn execute_layered_fa_withdrawal<Host: Runtime>(
 pub fn execute_fa_withdrawal<Host: Runtime>(
     handler: &mut EvmHandler<Host>,
     caller: H160,
-    withdrawal: FaWithdrawal,
+    withdrawal: FaWithdrawalKind,
 ) -> Result<PrecompileOutcome, EthereumError> {
-    log!(
-        handler.borrow_host(),
-        Info,
-        "Going to execute a {}",
-        withdrawal.display()
-    );
-
     if handler.can_begin_inter_transaction_call_stack() {
         // Create a new transaction layer with 63/64 of the remaining gas.
         let gas_limit = handler.nested_call_gas_limit(None);
@@ -346,16 +398,16 @@ fn inner_execute_deposit<Host: Runtime>(
 /// Assuming there is an open account storage transaction.
 fn inner_execute_withdrawal<Host: Runtime>(
     handler: &mut EvmHandler<Host>,
-    withdrawal: &FaWithdrawal,
+    withdrawal: &FaWithdrawalKind,
 ) -> Result<CreateOutcome, EthereumError> {
     // Updating the ticket table in accordance with the ownership.
     let mut system = handler.get_or_create_account(SYSTEM_ACCOUNT_ADDRESS)?;
 
     if system.ticket_balance_remove(
         handler.borrow_host(),
-        &withdrawal.ticket_hash,
-        &withdrawal.ticket_owner,
-        withdrawal.amount,
+        &withdrawal.ticket_hash(),
+        &withdrawal.ticket_owner(),
+        withdrawal.amount(),
     )? {
         let withdrawal_id =
             system.withdrawal_counter_get_and_increment(handler.borrow_host())?;
@@ -368,9 +420,9 @@ fn inner_execute_withdrawal<Host: Runtime>(
     } else {
         Ok(create_outcome_error!(
             "Insufficient ticket balance: {} of {} at {}",
-            withdrawal.amount,
-            withdrawal.ticket_hash,
-            withdrawal.ticket_owner
+            withdrawal.amount(),
+            withdrawal.ticket_hash(),
+            withdrawal.ticket_owner()
         ))
     }
 }

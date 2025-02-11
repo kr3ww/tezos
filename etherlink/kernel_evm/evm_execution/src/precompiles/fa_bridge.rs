@@ -10,16 +10,29 @@
 //! This is a stateful precompile:
 //!     * Alters ticket table (changes balance)
 //!     * Increments outbox counter
-
+use crate::fa_bridge::withdrawal::FaFastWithdrawal;
+use crate::fa_bridge::FaWithdrawalKind::{Fast, Standard};
+use crate::precompiles::withdrawal::event_log_fast_withdrawal;
+use crate::precompiles::SYSTEM_ACCOUNT_ADDRESS;
+use crate::utilities::u256_to_bigint;
+use crate::withdrawal_counter::WithdrawalCounter;
+use crate::{fail_if_too_much, EthereumError};
 use evm::{Context, Handler, Transfer};
 use primitive_types::{H160, U256};
+use tezos_data_encoding::types::Zarith;
+use tezos_evm_logging::log;
+use tezos_evm_logging::Level::Info;
 use tezos_evm_runtime::runtime::Runtime;
+use tezos_smart_rollup_encoding::michelson::MichelsonBytes;
+use tezos_smart_rollup_encoding::michelson::MichelsonContract;
+use tezos_smart_rollup_encoding::michelson::MichelsonNat;
+use tezos_smart_rollup_encoding::michelson::MichelsonTimestamp;
+
+use std::borrow::Cow;
 
 use crate::{
     fa_bridge::{execute_fa_withdrawal, withdrawal::FaWithdrawal},
-    fail_if_too_much,
     handler::EvmHandler,
-    EthereumError,
 };
 
 use super::{PrecompileOutcome, FA_BRIDGE_PRECOMPILE_ADDRESS};
@@ -140,12 +153,76 @@ pub fn fa_bridge_precompile<Host: Runtime>(
                     // Using Zero account here so that the inner proxy call
                     // has the same sender as during the FA deposit
                     // (so that the proxy contract has a single admin).
-                    execute_fa_withdrawal(handler, H160::zero(), withdrawal)
+                    execute_fa_withdrawal(handler, H160::zero(), Standard(withdrawal))
+                    // TODO replace boolean
                 }
                 Err(err) => Ok(precompile_outcome_error!(
                     "FA withdrawal: parsing failed w/ `{err}`"
                 )),
             }
+        }
+
+        // "fast withdrawal"'s selector | 4 first bytes of keccak256("fa_fast_withdraw(address,bytes,uint256,bytes22,bytes,string,bytes)")
+        [0xff, 0xf7, 0xca, 0x5f, input_data @ ..] => {
+            // Withdrawal initiator is the precompile caller.
+            // NOTE that since we deny delegate calls, it can either be EOA or
+            // a smart contract that calls the precompile directly (e.g. AA wallet).
+
+            let mut system = handler.get_or_create_account(SYSTEM_ACCOUNT_ADDRESS)?;
+            let withdrawal_id =
+                system.withdrawal_counter_get_and_increment(handler.borrow_host())?;
+
+            let timestamp_u256 = handler.block_timestamp();
+            let Ok(withdrawal) = FaFastWithdrawal::try_parse(
+                input_data,
+                withdrawal_id,
+                timestamp_u256,
+                context.caller,
+            ) else {
+                log!(
+                    handler.borrow_host(),
+                    Info,
+                    "Withdrawal precompiled contract: unable to get address argument"
+                );
+                return Ok(precompile_outcome_error!(
+                    "FA withdrawal: parsing failed: abi decode sol FW"
+                ));
+            };
+
+            let target = withdrawal.receiver.clone();
+
+            let mut payload_event = withdrawal.payload.clone();
+
+            let fast_withdrawal = withdrawal.fast_withdrawal_contract_address.clone();
+            // Emit log and return
+            let withdrawal_event = event_log_fast_withdrawal(
+                &withdrawal_id,
+                &withdrawal.amount,
+                &timestamp_u256,
+                &target,
+                withdrawal.payload.to_vec(),
+                &context.caller,
+            );
+
+            handler.add_log(withdrawal_event).map_err(|e| {
+                EthereumError::WrappedError(Cow::from(format!("{:?}", e)))
+            })?;
+
+            let bytes_payload = MichelsonBytes(withdrawal.payload.to_vec());
+
+            let withdrawal_id =
+                MichelsonNat::new(Zarith(u256_to_bigint(withdrawal_id))).unwrap(); // TODO unwrap
+
+            let timestamp = Zarith(u256_to_bigint(timestamp_u256));
+            let timestamp: MichelsonTimestamp = MichelsonTimestamp(timestamp);
+
+            let contract_address = MichelsonContract(target);
+
+            let caller = MichelsonBytes(context.caller.to_fixed_bytes().to_vec());
+            // Using Zero account here so that the inner proxy call
+            // has the same sender as during the FA deposit
+            // (so that the proxy contract has a single admin).
+            execute_fa_withdrawal(handler, H160::zero(), Fast(withdrawal))
         }
         _ => Ok(precompile_outcome_error!(
             "FA withdrawal: unexpected selector"
