@@ -390,103 +390,127 @@ let compute_next_potential_baking_time_at_next_level state =
               in
               return_some (first_potential_baking_time, first_potential_round))
       | None -> (
-          let round_durations = state.global_state.round_durations in
-          (* Compute the timestamp at which the new level will start at
-             round 0.*)
-          Round.timestamp_of_round
-            round_durations
-            ~predecessor_timestamp
-            ~predecessor_round
-            ~round:Round.zero
-          |> function
-          | Error _ -> return_none
-          | Ok min_possible_time -> (
-              (* If this timestamp exists and is not yet outdated, the
-                 earliest round to bake is thereby 0. Otherwise, we
-                 compute the round from the current timestamp. This
-                 possibly means the baker has been late. *)
-              (if Time.Protocol.(now < min_possible_time) then Ok Round.zero
-               else
-                 Environment.wrap_tzresult
-                 @@ Round.round_of_timestamp
-                      round_durations
-                      ~predecessor_timestamp
-                      ~predecessor_round
-                      ~timestamp:now)
-              |> function
-              | Error _ -> return_none
-              | Ok earliest_round -> (
-                  (* There does not necessarily exists a slot that is
-                     equal to [earliest_round]. We must find the earliest
-                     slot after this value for which a validator is
-                     designated to propose. *)
-                  match
-                    first_potential_round_at_next_level state ~earliest_round
-                  with
-                  | None -> return_none
-                  | Some (first_potential_round, delegate) -> (
-                      (* Check if we already have proposed something at next
-                         level. If so, we can skip. Otherwise, we recompute
-                         the timestamp for the
-                         [first_potential_round]. Finally, from this
-                         [first_potential_baking_time], we can return. *)
-                      match state.level_state.next_level_proposed_round with
-                      | Some proposed_round
-                        when Round.(proposed_round >= first_potential_round) ->
-                          let* () =
-                            Events.(emit proposal_already_injected ())
-                          in
-                          return_none
-                      | None | Some _ -> (
-                          timestamp_of_round
-                            state
-                            ~predecessor_timestamp
-                            ~predecessor_round
-                            ~round:first_potential_round
-                          |> function
-                          | Error _ -> return_none
-                          | Ok first_potential_baking_time ->
-                              let* () =
-                                Events.(
-                                  emit
-                                    next_potential_slot
-                                    ( Int32.succ state.level_state.current_level,
-                                      first_potential_round,
-                                      first_potential_baking_time,
-                                      delegate ))
-                              in
-                              (* memoize this *)
-                              let () =
-                                let this_round_duration =
-                                  Round.round_duration
-                                    round_durations
-                                    first_potential_round
-                                in
-                                let end_first_potential_baking_time =
-                                  Timestamp.(
-                                    first_potential_baking_time
-                                    +? this_round_duration)
-                                  |> function
-                                  | Ok x -> x
-                                  | Error _ -> assert false
-                                in
-                                Baking_cache.(
-                                  Round_timestamp_interval_cache.replace
-                                    state.global_state.cache.round_timestamps
-                                    {
-                                      predecessor_timestamp;
-                                      predecessor_round;
-                                      time_interval =
-                                        ( first_potential_baking_time,
-                                          end_first_potential_baking_time );
-                                    }
-                                    ( first_potential_baking_time,
-                                      first_potential_round,
-                                      delegate ))
-                              in
-                              return_some
-                                ( first_potential_baking_time,
-                                  first_potential_round )))))))
+          (let round_durations = state.global_state.round_durations in
+           (* Compute the timestamp at which the new level will start at
+              round 0.*)
+           (Round.timestamp_of_round
+              round_durations
+              ~predecessor_timestamp
+              ~predecessor_round
+              ~round:Round.zero
+            [@profiler.record_f
+              {verbosity = Notice} "Round.timestamp_of_round_first_call"])
+           |> function
+           | Error _ -> return_none
+           | Ok min_possible_time -> (
+               (* If this timestamp exists and is not yet outdated, the
+                  earliest round to bake is thereby 0. Otherwise, we
+                  compute the round from the current timestamp. This
+                  possibly means the baker has been late. *)
+               (if Time.Protocol.(now < min_possible_time) then Ok Round.zero
+                else
+                  Environment.wrap_tzresult
+                  @@ Round.round_of_timestamp
+                       round_durations
+                       ~predecessor_timestamp
+                       ~predecessor_round
+                       ~timestamp:now)
+               [@profiler.record_f
+                 {verbosity = Notice} "Round.round_of_timestamp"]
+               |> function
+               | Error _ -> return_none
+               | Ok earliest_round -> (
+                   (* There does not necessarily exists a slot that is
+                      equal to [earliest_round]. We must find the earliest
+                      slot after this value for which a validator is
+                      designated to propose. *)
+                   match
+                     first_potential_round_at_next_level
+                       state
+                       ~earliest_round
+                     [@profiler.record_f
+                       {verbosity = Notice}
+                         "first_potential_round_at_next_level"]
+                   with
+                   | None -> return_none
+                   | Some (first_potential_round, delegate) -> (
+                       (* Check if we already have proposed something at next
+                          level. If so, we can skip. Otherwise, we recompute
+                          the timestamp for the
+                          [first_potential_round]. Finally, from this
+                          [first_potential_baking_time], we can return. *)
+                       match state.level_state.next_level_proposed_round with
+                       | Some proposed_round
+                         when Round.(proposed_round >= first_potential_round) ->
+                           let* () =
+                             Events.(emit proposal_already_injected ())
+                           in
+                           return_none
+                       | None | Some _ -> (
+                           (timestamp_of_round
+                              state
+                              ~predecessor_timestamp
+                              ~predecessor_round
+                              ~round:first_potential_round
+                            [@profiler.record_f
+                              {verbosity = Notice}
+                                "Round.timestamp_of_round_second_call"])
+                           |> function
+                           | Error _ -> return_none
+                           | Ok first_potential_baking_time ->
+                               let* () =
+                                 (Events.(
+                                    emit
+                                      next_potential_slot
+                                      ( Int32.succ
+                                          state.level_state.current_level,
+                                        first_potential_round,
+                                        first_potential_baking_time,
+                                        delegate ))
+                                 [@profiler.record_f
+                                   {verbosity = Notice}
+                                     "Events.emit next_potential_slot"])
+                               in
+                               (* memoize this *)
+                               let () =
+                                 let this_round_duration =
+                                   (Round.round_duration
+                                      round_durations
+                                      first_potential_round
+                                    [@profiler.record_f
+                                      {verbosity = Notice}
+                                        "Round.round_duration ligne 478"])
+                                 in
+                                 let end_first_potential_baking_time =
+                                   (Timestamp.(
+                                      first_potential_baking_time
+                                      +? this_round_duration)
+                                   [@profiler.record_f
+                                     {verbosity = Notice} "Timestamp.+?"])
+                                   |> function
+                                   | Ok x -> x
+                                   | Error _ -> assert false
+                                 in
+                                 (Baking_cache.(
+                                    Round_timestamp_interval_cache.replace
+                                      state.global_state.cache.round_timestamps
+                                      {
+                                        predecessor_timestamp;
+                                        predecessor_round;
+                                        time_interval =
+                                          ( first_potential_baking_time,
+                                            end_first_potential_baking_time );
+                                      }
+                                      ( first_potential_baking_time,
+                                        first_potential_round,
+                                        delegate ))
+                                 [@profiler.record_f
+                                   {verbosity = Notice} "Cache.replace"])
+                               in
+                               return_some
+                                 ( first_potential_baking_time,
+                                   first_potential_round ))))))
+          [@profiler.record_s {verbosity = Notice} "cache miss computation"]))
 
 (** From the current [state], the function returns an Lwt promise that
     fulfills once the nearest timeout is expired and at which the state
@@ -605,8 +629,16 @@ let compute_next_timeout state : Baking_state.timeout_kind Lwt.t tzresult Lwt.t
   (* TODO: https://gitlab.com/tezos/tezos/-/issues/7390
      re-use what has been done in round_synchronizer.ml *)
   (* Compute the timestamp of the next possible round. *)
-  let next_round = compute_next_round_time state in
-  let*! next_baking = compute_next_potential_baking_time_at_next_level state in
+  let next_round =
+    (compute_next_round_time
+       state [@profiler.record_f {verbosity = Notice} "compute_next_round_time"])
+  in
+  let*! next_baking =
+    (compute_next_potential_baking_time_at_next_level
+       state
+     [@profiler.record_s
+       {verbosity = Notice} "compute_next_potential_baking_time_at_next_level"])
+  in
   match (next_round, next_baking) with
   | None, None ->
       let*! () = Events.(emit waiting_for_new_head ()) in
