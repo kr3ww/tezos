@@ -85,13 +85,14 @@ let create_loop_state ?get_valid_blocks_stream ~heads_stream ~forge_event_stream
     last_forge_event = None;
   }
 
-let find_in_known_round_intervals known_round_intervals ~predecessor_timestamp
+let find_in_known_round_intervals cache ~predecessor_timestamp
     ~predecessor_round ~now =
-  let open Baking_cache in
-  Round_timestamp_interval_cache.(
-    find_opt
-      known_round_intervals
-      {predecessor_timestamp; predecessor_round; time_interval = (now, now)})
+  if
+    Timestamp.equal cache.timestamp predecessor_timestamp
+    && Round.equal cache.round predecessor_round
+    && cache.time_start <= now && now <. cache.time_end
+  then Some cache.value
+  else None
 
 let sleep_until_ptime ptime =
   let delay = Ptime.diff ptime (Time.System.now ()) in

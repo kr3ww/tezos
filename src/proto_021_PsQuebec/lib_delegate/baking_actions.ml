@@ -852,7 +852,7 @@ let update_to_level state level_update =
   let open Lwt_result_syntax in
   let cache = state.global_state.cache.round_timestamps in
   Format.eprintf
-    "Round_timestamps:@, capacity:%d@, length:%d@."
+    "Round_timestamps:@, capacity(collection):%d@, length(table):%d@."
     (Baking_cache.Round_timestamp_interval_cache.capacity cache)
     (Baking_cache.Round_timestamp_interval_cache.length cache) ;
   let cache = state.global_state.cache.known_timestamps in
