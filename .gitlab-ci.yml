@@ -5,4 +5,4 @@ test_advanced:
   retry:
     max: 2
     when: runner_system_failure
-    #exit_codes: 137
+    exit_codes: 137
