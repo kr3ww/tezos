@@ -1317,7 +1317,7 @@ let prepare_first_block ~level ~timestamp chain_id ctxt =
             attestation_threshold;
             cryptobox_parameters;
             minimal_participation_ratio = Q.(64 // 100);
-            rewards_ratio = Q.(1 // 10);
+            rewards_ratio = Q.(3 // 10);
             traps_fraction = Q.(5 // 10000);
           }
         in

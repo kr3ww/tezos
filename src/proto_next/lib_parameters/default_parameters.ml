@@ -167,7 +167,7 @@ let default_dal =
          that we have x = a/b with a and b smallest such that they are relatively
          prime, and (a+1, b+1) are relatively prime as well. The value x = 63%
          works as well. *)
-      rewards_ratio = Q.(1 // 10);
+      rewards_ratio = Q.(3 // 10);
       (* This value determines the value of
          [issuance_weights.dal_rewards_weight]. When computing the actual
          rewards, [dal_rewards_weight] is ignored when [incentives_enable =
@@ -313,7 +313,7 @@ let constants_mainnet : Constants.Parametric.t =
         vdf_revelation_tip_weight;
         (* 1/20480 of block rewards *)
         dal_rewards_weight;
-        (* 2275; it depends on the value of [dal.rewards_ratio] *)
+        (* 8778; it depends on the value of [dal.rewards_ratio] *)
       };
     hard_storage_limit_per_operation = Z.of_int 60_000;
     cost_per_byte = Tez.of_mutez_exn 250L;
