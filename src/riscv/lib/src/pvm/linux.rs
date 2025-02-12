@@ -2,21 +2,25 @@
 //
 // SPDX-License-Identifier: MIT
 
+mod addr;
 mod error;
 mod fds;
 mod fs;
+mod memory;
 mod rng;
 
 use std::{ffi::CStr, num::NonZeroU64};
 
+use addr::VirtAddr;
 use error::Error;
+use memory::{MemoryMapMode, MemoryMapper, MemoryMapperLayout};
 
 use super::{Pvm, PvmHooks};
 use crate::{
     machine_state::{
         CacheLayouts, MachineCoreState, MachineError, MachineState,
         block_cache::bcall::Block,
-        memory::{Address, Memory, MemoryConfig},
+        memory::{Address, Memory, MemoryConfig, PAGE_SIZE, Permissions},
         mode::Mode,
         registers,
     },
@@ -26,9 +30,6 @@ use crate::{
         ManagerReadWrite, ManagerWrite, Ref,
     },
 };
-
-/// Size of a memory page in bytes
-pub const PAGE_SIZE: u64 = 4096;
 
 /// Thread identifier for the main thread
 const MAIN_THREAD_ID: u64 = 1;
@@ -71,6 +72,21 @@ const RT_SIGACTION: u64 = 134;
 
 /// System call number for `rt_sigprocmask` on RISC-V
 const RT_SIGPROCMASK: u64 = 135;
+
+/// System call number for `brk` on RISC-V
+const BRK: u64 = 214;
+
+/// System call number for `munmap` on RISC-V
+const MUNMAP: u64 = 215;
+
+/// System call number for `mmap` on RISC-V
+const MMAP: u64 = 222;
+
+/// System call number for `mprotect` on RISC-V
+const MPROTECT: u64 = 226;
+
+/// System call number for `madvise` on RISC-V
+const MADVISE: u64 = 233;
 
 /// System call number for `getrandom` on RISC-V
 const GETRANDOM: u64 = 278;
@@ -116,19 +132,6 @@ impl<MC: MemoryConfig, CL: CacheLayouts, B: Block<MC, M>, M: ManagerBase>
         self.core.main_memory.write_all(stack_ptr, data)?;
 
         Ok(stack_ptr)
-    }
-
-    /// Configure the stack for a new process.
-    fn prepare_stack(&mut self)
-    where
-        M: ManagerWrite,
-    {
-        let mem_size = MC::TOTAL_BYTES as u64;
-        let init_stack_ptr = mem_size.saturating_sub(mem_size % PAGE_SIZE);
-        self.core
-            .hart
-            .xregisters
-            .write(registers::sp, init_stack_ptr);
     }
 
     /// Initialise the stack for a Linux program. Preparing the stack is a major part of Linux's
@@ -185,6 +188,30 @@ impl<MC: MemoryConfig, CL: CacheLayouts, B: Block<MC, M>, M: ManagerBase>
 
         Ok(())
     }
+}
+
+impl<MC, CL, B, M> Pvm<MC, CL, B, M>
+where
+    MC: MemoryConfig,
+    CL: CacheLayouts,
+    B: Block<MC, M>,
+    M: ManagerBase,
+{
+    /// Configure the stack for a new process.
+    fn prepare_stack(&mut self)
+    where
+        M: ManagerWrite,
+    {
+        let init_stack_ptr = self
+            .system_state
+            .memory_mapper
+            .init_stack_bottom(MC::TOTAL_BYTES as u64);
+        self.machine_state
+            .core
+            .hart
+            .xregisters
+            .write(registers::sp, init_stack_ptr.into());
+    }
 
     /// Load the program into memory and set the PC to its entrypoint.
     fn load_program(&mut self, program: &Program<MC>) -> Result<(), MachineError>
@@ -192,12 +219,25 @@ impl<MC: MemoryConfig, CL: CacheLayouts, B: Block<MC, M>, M: ManagerBase>
         M: ManagerReadWrite,
     {
         // Reset hart state & set pc to entrypoint
-        self.core.hart.reset(program.entrypoint);
+        self.machine_state.core.hart.reset(program.entrypoint);
 
         // Write program to main memory
         for (addr, data) in program.segments.iter() {
-            self.core.main_memory.write_all(*addr, data)?;
+            self.machine_state.core.main_memory.write_all(*addr, data)?;
         }
+
+        // Set the program break to the end of the program
+        let program_break = program
+            .segments
+            .iter()
+            .map(|(addr, data)| addr.saturating_add(data.len() as u64))
+            .max()
+            .unwrap_or(0)
+            .into();
+
+        self.system_state
+            .memory_mapper
+            .init_program_break(program_break);
 
         Ok(())
     }
@@ -213,23 +253,24 @@ impl<MC: MemoryConfig, CL: CacheLayouts, B: Block<MC, M>, M: ManagerBase>
         self.prepare_stack();
 
         // Auxiliary values vector
-        let mut auxv = vec![(AuxVectorKey::PageSize, PAGE_SIZE)];
+        let mut auxv = vec![(AuxVectorKey::PageSize, PAGE_SIZE.get())];
 
         // If program headers are available, then we should inform the supervised process of them
         if let Some(prog_headers) = &program.program_headers {
             // Program headers are an array of a C struct. The struct for 64-bit ELF requires 8
             // byte alignment.
-            let prog_headers_ptr = self.push_stack(8, prog_headers.contents)?;
+            let prog_headers_ptr = self.machine_state.push_stack(8, prog_headers.contents)?;
 
             auxv.push((AuxVectorKey::NumProgramHeaders, prog_headers.num_entries));
             auxv.push((AuxVectorKey::ProgramHeaderSize, prog_headers.entry_size));
             auxv.push((AuxVectorKey::ProgramHeadersPtr, prog_headers_ptr));
         }
 
-        self.init_linux_stack(&[c"tezos-smart-rollup"], &[], &auxv)?;
+        self.machine_state
+            .init_linux_stack(&[c"tezos-smart-rollup"], &[], &auxv)?;
 
         // The user program may not access the M or S privilege level
-        self.core.hart.mode.write(Mode::User);
+        self.machine_state.core.hart.mode.write(Mode::User);
 
         Ok(())
     }
@@ -251,13 +292,14 @@ impl<MC: MemoryConfig, CL: CacheLayouts, B: Block<MC, M>, M: ManagerBase> Pvm<MC
 }
 
 /// Layout for the Linux supervisor state
-pub type SupervisorStateLayout = (Atom<u64>, Atom<bool>, Atom<u64>);
+pub type SupervisorStateLayout = (Atom<u64>, Atom<bool>, Atom<u64>, MemoryMapperLayout);
 
 /// Linux supervisor state
 pub struct SupervisorState<M: ManagerBase> {
     tid_address: Cell<u64, M>,
     exited: Cell<bool, M>,
     exit_code: Cell<u64, M>,
+    memory_mapper: MemoryMapper<M>,
 }
 
 impl<M: ManagerBase> SupervisorState<M> {
@@ -267,6 +309,7 @@ impl<M: ManagerBase> SupervisorState<M> {
             tid_address: space.0,
             exited: space.1,
             exit_code: space.2,
+            memory_mapper: MemoryMapper::bind(space.3),
         }
     }
 
@@ -279,6 +322,7 @@ impl<M: ManagerBase> SupervisorState<M> {
             self.tid_address.struct_ref::<F>(),
             self.exited.struct_ref::<F>(),
             self.exit_code.struct_ref::<F>(),
+            self.memory_mapper.struct_ref::<F>(),
         )
     }
 
@@ -312,6 +356,11 @@ impl<M: ManagerBase> SupervisorState<M> {
             SIGALTSTACK => return self.handle_sigaltstack(core),
             RT_SIGACTION => return self.handle_rt_sigaction(core),
             RT_SIGPROCMASK => return self.handle_rt_sigprocmask(core),
+            BRK => return self.handle_brk(core),
+            MMAP => return self.handle_mmap(core),
+            MPROTECT => return self.handle_mprotect(core),
+            MUNMAP => return self.handle_munmap(core),
+            MADVISE => return self.handle_madvise(core),
             GETRANDOM => return self.handle_getrandom(core),
             _ => {}
         }
@@ -499,6 +548,159 @@ impl<M: ManagerBase> SupervisorState<M> {
 
         false
     }
+
+    /// Handle `brk` system call.
+    fn handle_brk(&mut self, core: &mut MachineCoreState<impl MemoryConfig, M>) -> bool
+    where
+        M: ManagerRead + ManagerWrite,
+    {
+        let new_brk = core.hart.xregisters.read(registers::a0);
+
+        if new_brk == 0 {
+            // Return the current program break
+            let brk = self.memory_mapper.program_break();
+            core.hart.xregisters.write(registers::a0, brk.into());
+            return true;
+        }
+
+        let new_brk = VirtAddr::from(new_brk);
+        match self.memory_mapper.set_program_break(new_brk) {
+            Ok(new_brk) => {
+                core.hart.xregisters.write(registers::a0, new_brk.into());
+            }
+
+            Err(error) => {
+                core.hart.xregisters.write_system_call_error(error.into());
+            }
+        }
+
+        true
+    }
+
+    ///
+    fn handle_mmap(&mut self, core: &mut MachineCoreState<impl MemoryConfig, M>) -> bool
+    where
+        M: ManagerRead + ManagerWrite,
+    {
+        let addr_hint = core.hart.xregisters.read(registers::a0);
+        let length = core.hart.xregisters.read(registers::a1);
+        let prot = core.hart.xregisters.read(registers::a2);
+        let flags = core.hart.xregisters.read(registers::a3);
+        let fd = core.hart.xregisters.read(registers::a4);
+        let offset = core.hart.xregisters.read(registers::a5);
+
+        // We don't support file descriptors yet
+        if fd as i64 != -1 {
+            core.hart
+                .xregisters
+                .write_system_call_error(Error::BadFileDescriptor);
+            return true;
+        }
+
+        // Offset must be 0 as we don't support file descriptors
+        if offset != 0 {
+            core.hart
+                .xregisters
+                .write_system_call_error(Error::InvalidArgument);
+            return true;
+        }
+
+        let Some(perms) = Permissions::from_arg(prot) else {
+            // I couldn't find anything related to invalid `prot` arguments.
+            // [EINVAL] seems appropriate here as it is an invalid argument.
+            core.hart
+                .xregisters
+                .write_system_call_error(Error::InvalidArgument);
+            return true;
+        };
+
+        // Length may not be 0
+        let Some(length) = NonZeroU64::new(length) else {
+            core.hart
+                .xregisters
+                .write_system_call_error(Error::InvalidArgument);
+            return true;
+        };
+
+        let Some(mode) = MemoryMapMode::from_arg(flags) else {
+            // XXX: Is this the right error code?
+            core.hart
+                .xregisters
+                .write_system_call_error(Error::InvalidArgument);
+            return true;
+        };
+
+        let result = match mode {
+            MemoryMapMode::PrivateAnonFixed => {
+                self.memory_mapper.map_fixed(addr_hint.into(), length)
+            }
+
+            MemoryMapMode::PrivateAnon => self.memory_mapper.map(addr_hint, length),
+        };
+
+        match result {
+            Ok(address) => {
+                let address = address.into();
+                core.main_memory
+                    .protect_pages(address..address + length.get(), perms);
+                core.hart.xregisters.write(registers::a0, address);
+            }
+
+            Err(error) => {
+                core.hart.xregisters.write_system_call_error(error.into());
+            }
+        }
+
+        true
+    }
+
+    ///
+    fn handle_mprotect(&mut self, core: &mut MachineCoreState<impl MemoryConfig, M>) -> bool
+    where
+        M: ManagerReadWrite,
+    {
+        let addr = core.hart.xregisters.read(registers::a0);
+        let length = core.hart.xregisters.read(registers::a1);
+        let prot = core.hart.xregisters.read(registers::a2);
+
+        let Some(perms) = Permissions::from_arg(prot) else {
+            core.hart
+                .xregisters
+                .write_system_call_error(Error::InvalidArgument);
+            return true;
+        };
+
+        core.main_memory.protect_pages(addr..addr + length, perms);
+
+        core.hart.xregisters.write(registers::a0, 0);
+        true
+    }
+
+    ///
+    fn handle_munmap(&mut self, core: &mut MachineCoreState<impl MemoryConfig, M>) -> bool
+    where
+        M: ManagerReadWrite,
+    {
+        let addr = core.hart.xregisters.read(registers::a0);
+        let length = core.hart.xregisters.read(registers::a1);
+
+        core.main_memory
+            .protect_pages(addr..addr + length, Permissions::NONE);
+
+        core.hart.xregisters.write(registers::a0, 0);
+        true
+    }
+
+    ///
+    fn handle_madvise(&mut self, core: &mut MachineCoreState<impl MemoryConfig, M>) -> bool
+    where
+        M: ManagerWrite,
+    {
+        // Accept all for now
+        core.hart.xregisters.write(registers::a0, 0);
+
+        true
+    }
 }
 
 impl<M: ManagerClone> Clone for SupervisorState<M> {
@@ -507,6 +709,7 @@ impl<M: ManagerClone> Clone for SupervisorState<M> {
             tid_address: self.tid_address.clone(),
             exited: self.exited.clone(),
             exit_code: self.exit_code.clone(),
+            memory_mapper: self.memory_mapper.clone(),
         }
     }
 }
