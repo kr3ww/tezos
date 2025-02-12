@@ -66,22 +66,25 @@ echo "ci_image_tag=$image_tag" > ci_image_tag.env
 
 ./scripts/ci/docker_initialize.sh
 
-# Build images unless they already exist in the registry.
-exists="true"
-for layer_target in $valid_layer_targets; do
-  image_name="${image_base}/${layer_target}:${image_tag}"
-  if ! docker manifest inspect "${image_name}" > /dev/null 2>&1; then
-    echo "Image ${image_name} does not exist in the registry, re-build."
-    exists="false"
-  else
-    image_name_extra=${image_base}/${layer_target}:${arch}--${CI_COMMIT_REF_SLUG}
-    echo "Image ${image_name} already exists in the registry, update tag ${image_name_extra}."
-    regctl image copy "${image_name}" "${image_name_extra}"
+force_build=${FORCE_BUILD:-"false"}
+# When build is not forced, build images unless they already exist in the registry.
+if [ "$force_build" = "false" ]; then
+  exists="true"
+  for layer_target in $valid_layer_targets; do
+    image_name="${image_base}/${layer_target}:${image_tag}"
+    if ! docker manifest inspect "${image_name}" > /dev/null 2>&1; then
+      echo "Image ${image_name} does not exist in the registry, re-build."
+      exists="false"
+    else
+      image_name_extra=${image_base}/${layer_target}:${arch}--${CI_COMMIT_REF_SLUG}
+      echo "Image ${image_name} already exists in the registry, update tag ${image_name_extra}."
+      regctl image copy "${image_name}" "${image_name_extra}"
+    fi
+  done
+  if [ "$exists" = "true" ]; then
+    echo "CI images at ${image_base} with tag suffix ${image_tag_suffix} already exists in the registry, do nothing."
+    exit 0
   fi
-done
-if [ "$exists" = "true" ]; then
-  echo "CI images at ${image_base} with tag suffix ${image_tag_suffix} already exists in the registry, do nothing."
-  exit 0
 fi
 
 echo "Build CI images with image_tag_suffix $image_tag_suffix"
