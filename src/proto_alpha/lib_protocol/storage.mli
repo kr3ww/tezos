@@ -265,6 +265,13 @@ module Contract : sig
        and type t := Raw_context.t
        and type local_context := local_context
 
+  module Antireplay :
+    Indexed_data_storage_with_local_context
+      with type key = Contract_repr.t
+       and type value = (Manager_counter_repr.t * Raw_level_repr.t) list
+       and type t := Raw_context.t
+       and type local_context := local_context
+
   module Code :
     Non_iterable_indexed_carbonated_data_storage
       with type key = Contract_repr.t

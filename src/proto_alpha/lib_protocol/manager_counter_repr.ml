@@ -40,6 +40,20 @@ let encoding_for_RPCs = Data_encoding.n
 
 let encoding_for_errors = Data_encoding.z
 
+(* on mainnet, global_counter is around 150,000,000 so ~2^27
+
+   Let's reserve numbers on <= 8 bytes for old-semantics counters
+
+   A counter is actually a nonce if it is > 2^65 (actually the first
+   9-byte counter is smaller than that because of sizing bits, but it
+   doesn't matter) *)
+
+let max_incremental = Z.(pow (of_int 2) 65)
+
+type kind = Incremental | Nonce
+
+let which_kind z = if z <= max_incremental then Incremental else Nonce
+
 module Internal_for_injection = struct
   let of_string s =
     match Z.of_string s with

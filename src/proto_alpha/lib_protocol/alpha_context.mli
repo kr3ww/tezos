@@ -1710,6 +1710,10 @@ module Manager_counter : sig
 
   val encoding_for_errors : t Data_encoding.t
 
+  type kind = Incremental | Nonce
+
+  val which_kind : t -> kind
+
   module Internal_for_injection : sig
     val of_string : string -> t option
   end

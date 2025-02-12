@@ -53,6 +53,10 @@ val encoding_for_RPCs : t Data_encoding.t
 (** Encoding for a counter to be used in errors. *)
 val encoding_for_errors : t Data_encoding.t
 
+type kind = Incremental | Nonce
+
+val which_kind : t -> kind
+
 (** To be used in client injection only. *)
 module Internal_for_injection : sig
   (** Converts a string to a counter.

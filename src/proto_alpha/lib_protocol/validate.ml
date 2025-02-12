@@ -2197,7 +2197,7 @@ module Manager = struct
 
       - [Incorrect_reveal_position] when a [Reveal] operation is not
       the first operation of the whole batch.  *)
-  let check_consistency batch =
+  let check_consistency ~counter_kind batch =
     let open Result_syntax in
     let initial_state = {source = None; previous_counter = None} in
     let check_elt {source = expected_source; previous_counter}
@@ -2207,7 +2207,12 @@ module Manager = struct
          invariants), and returns the appropriate {!consistency_state}
          for the next operation in the batch. *)
       let* () = check_source ~expected_source ~source in
-      let* () = check_counter ~previous_counter ~counter ~source in
+      let* () =
+        match counter_kind with
+        | Manager_counter.Incremental ->
+            check_counter ~previous_counter ~counter ~source
+        | Nonce -> return_unit
+      in
       let* () =
         match operation with
         | Reveal _ -> (
@@ -2247,12 +2252,15 @@ module Manager = struct
   let check_sanity_and_find_public_key vi (type kind)
       (contents_list : kind Kind.manager contents_list) =
     let open Lwt_result_syntax in
-    let*? (_ : consistency_state) = check_consistency contents_list in
     let source, first_counter =
       match contents_list with
       | Single (Manager_operation {source; counter; _})
       | Cons (Manager_operation {source; counter; _}, _) ->
           (source, counter)
+    in
+    let counter_kind = Manager_counter.which_kind first_counter in
+    let*? (_ : consistency_state) =
+      check_consistency ~counter_kind contents_list
     in
     let* balance = Contract.check_allocated_and_get_balance vi.ctxt source in
     let* () = Contract.check_counter_increment vi.ctxt source first_counter in

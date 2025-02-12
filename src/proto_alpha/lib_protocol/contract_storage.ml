@@ -531,6 +531,32 @@ let check_counter_increment c manager counter =
     tzfail (Counter_in_the_past {contract; expected; found = counter})
   else tzfail (Counter_in_the_future {contract; expected; found = counter})
 
+let get_antireplay c contract =
+  let open Lwt_result_syntax in
+  let* opt = Storage.Contract.Antireplay.find c contract in
+  match opt with Some l -> return l | None -> return []
+
+let check_counter_increment c manager counter =
+  let open Lwt_result_syntax in
+  match Manager_counter_repr.which_kind counter with
+  | Incremental -> check_counter_increment c manager counter
+  | Nonce ->
+      let* nonces = get_antireplay c (Contract_repr.Implicit manager) in
+      List.iter_e
+        (fun (already_used_nonce, _until_level) ->
+          if Manager_counter_repr.(counter = already_used_nonce) then
+            Result_syntax.tzfail
+              (Counter_in_the_past
+                 (*TODO: new error*)
+                 {
+                   contract = Contract_repr.Implicit manager;
+                   expected = already_used_nonce;
+                   found = counter;
+                 })
+          else Result_syntax.return_unit)
+        nonces
+      |> Lwt.return
+
 let increment_counter c manager =
   let open Lwt_result_syntax in
   let contract = Contract_repr.Implicit manager in

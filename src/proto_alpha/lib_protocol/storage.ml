@@ -57,6 +57,19 @@ module Encoding = struct
 
     let encoding = Manager_counter_repr.encoding_for_storage
   end
+
+  module Antireplay :
+    VALUE with type t = (Manager_counter_repr.t * Raw_level_repr.t) list =
+  struct
+    type t = (Manager_counter_repr.t * Raw_level_repr.t) list
+
+    let encoding =
+      Data_encoding.(
+        list
+          (tup2
+             Manager_counter_repr.encoding_for_storage
+             Raw_level_repr.encoding))
+  end
 end
 
 module Int31_index : INDEX with type t = int = struct
@@ -382,6 +395,14 @@ module Contract = struct
         let name = ["counter"]
       end)
       (Encoding.Manager_counter)
+
+  module Antireplay =
+    Indexed_context.Make_map
+      (Registered)
+      (struct
+        let name = ["antireplay"]
+      end)
+      (Encoding.Antireplay)
 
   (* Consume gas for serialization and deserialization of expr in this
      module *)
