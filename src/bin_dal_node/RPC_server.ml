@@ -650,8 +650,26 @@ module Health = struct
         return {status = Up; checks}
 end
 
+module Constants = struct
+  let get_proto_parameters ctxt () () = Node_context.get_proto_parameters ctxt
+end
+
 let add_service registerer service handler directory =
   registerer directory service handler
+
+let constants_service :
+    < meth : [`GET]
+    ; input : unit
+    ; output : Dal_plugin.proto_parameters
+    ; prefix : unit
+    ; params : unit
+    ; query : unit >
+    Tezos_dal_node_services.Services.service =
+  Tezos_rpc.Service.get_service
+    ~description:"Protocol constants of the DAL."
+    ~query:Tezos_rpc.Query.empty
+    ~output:Dal_plugin.proto_parameters_encoding
+    Tezos_rpc.Path.(open_root / "protocol-constants")
 
 let register :
     Node_context.t -> unit Tezos_rpc.Directory.t -> unit Tezos_rpc.Directory.t =
@@ -782,6 +800,10 @@ let register :
        Tezos_rpc.Directory.opt_register0
        Services.get_last_processed_level
        (Node.get_last_processed_level ctxt)
+  |> add_service
+       Tezos_rpc.Directory.register0
+       constants_service
+       (Constants.get_proto_parameters ctxt)
 
 let register_plugin node_ctxt =
   let open Lwt_syntax in
