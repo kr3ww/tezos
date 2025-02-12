@@ -66,12 +66,12 @@ echo "ci_image_tag=$image_tag" > ci_image_tag.env
 
 ./scripts/ci/docker_initialize.sh
 
-# Build images unless they already exists in the registry..
+# Build images unless they already exist in the registry.
 exists="true"
 for layer_target in $valid_layer_targets; do
   image_name="${image_base}/${layer_target}:${image_tag}"
   if ! docker manifest inspect "${image_name}" > /dev/null 2>&1; then
-    echo "Image ${image_name} does not exists in the registry, re-build."
+    echo "Image ${image_name} does not exist in the registry, re-build."
     exists="false"
   else
     image_name_extra=${image_base}/${layer_target}:${arch}--${CI_COMMIT_REF_SLUG}
