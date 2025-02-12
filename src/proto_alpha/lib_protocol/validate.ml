@@ -2263,6 +2263,10 @@ module Manager = struct
       check_consistency ~counter_kind contents_list
     in
     let* balance = Contract.check_allocated_and_get_balance vi.ctxt source in
+    (* TODO: does the mempool classify manager conflicts as
+       branch_delayed or branch_refused? because with a nonce instead
+       of a counter, a conflicting operation could be valid in the
+       next block *)
     let* () = Contract.check_counter_increment vi.ctxt source first_counter in
     let revealed_key =
       match contents_list with
