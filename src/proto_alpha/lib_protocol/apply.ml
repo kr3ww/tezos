@@ -2064,8 +2064,20 @@ let rec mark_skipped :
    {!Validate.validate_operation}. The latter is responsible for ensuring that
    the operation is solvable, i.e. its fees can be taken, i.e.
    [take_fees] cannot return an error. *)
-let take_fees ctxt contents_list =
+let take_fees (type kind) ctxt (contents_list : kind Kind.manager contents_list)
+    =
   let open Lwt_result_syntax in
+  let source, first_counter =
+    match contents_list with
+    | Single (Manager_operation {source; counter; _}) -> (source, counter)
+    | Cons (Manager_operation {source; counter; _}, _) -> (source, counter)
+  in
+  let counter_kind = Manager_counter.which_kind first_counter in
+  let* ctxt =
+    match counter_kind with
+    | Incremental -> return ctxt
+    | Nonce -> Contract.record_nonce ctxt source first_counter
+  in
   let rec take_fees_rec :
       type kind.
       context ->
@@ -2075,7 +2087,11 @@ let take_fees ctxt contents_list =
     let contents_effects contents =
       let (Manager_operation {source; fee; gas_limit; _}) = contents in
       let*? ctxt = Gas.consume_limit_in_block ctxt gas_limit in
-      let* ctxt = Contract.increment_counter ctxt source in
+      let* ctxt =
+        match counter_kind with
+        | Incremental -> Contract.increment_counter ctxt source
+        | Nonce -> return ctxt
+      in
       let+ ctxt, balance_updates =
         Token.transfer
           ctxt

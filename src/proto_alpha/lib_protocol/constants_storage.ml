@@ -269,6 +269,9 @@ let max_slashing_threshold c = (Raw_context.constants c).max_slashing_threshold
 
 let max_slashing_per_block c = (Raw_context.constants c).max_slashing_per_block
 
+let max_operations_time_to_live c =
+  (Raw_context.constants c).max_operations_time_to_live
+
 let direct_ticket_spending_enable c =
   (Raw_context.constants c).direct_ticket_spending_enable
 

@@ -61,6 +61,7 @@ module Encoding = struct
   module Antireplay :
     VALUE with type t = (Manager_counter_repr.t * Raw_level_repr.t) list =
   struct
+    (* TODO: use a set to speed up validation? *)
     type t = (Manager_counter_repr.t * Raw_level_repr.t) list
 
     let encoding =

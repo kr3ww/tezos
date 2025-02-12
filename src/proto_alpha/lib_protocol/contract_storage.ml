@@ -557,6 +557,43 @@ let check_counter_increment c manager counter =
         nonces
       |> Lwt.return
 
+let _prune_antireplay c manager =
+  let open Lwt_result_syntax in
+  let contract = Contract_repr.Implicit manager in
+  let* nonces = get_antireplay c (Contract_repr.Implicit manager) in
+  let current_level = (Raw_context.current_level c).level in
+  let pruned =
+    List.filter
+      (fun (_nonce, free_up_level) ->
+        Raw_level_repr.(current_level < free_up_level))
+      nonces
+  in
+  let*! c = Storage.Contract.Antireplay.add c contract pruned in
+  return c
+
+let prune_antireplay c nonces =
+  let current_level = (Raw_context.current_level c).level in
+  List.filter
+    (fun (_nonce, free_up_level) ->
+      Raw_level_repr.(current_level < free_up_level))
+    nonces
+
+let record_nonce c manager nonce =
+  let open Lwt_result_syntax in
+  let contract = Contract_repr.Implicit manager in
+  let* nonces = get_antireplay c (Contract_repr.Implicit manager) in
+  let nonces = prune_antireplay c nonces in
+  let current_level = (Raw_context.current_level c).level in
+  let free_up_level =
+    Raw_level_repr.add
+      current_level
+      (Constants_storage.max_operations_time_to_live c)
+    (*TODO: plus one?*)
+  in
+  let updated = (nonce, free_up_level) :: nonces in
+  let*! c = Storage.Contract.Antireplay.add c contract updated in
+  return c
+
 let increment_counter c manager =
   let open Lwt_result_syntax in
   let contract = Contract_repr.Implicit manager in

@@ -1799,6 +1799,9 @@ module Contract : sig
 
   val increment_counter : context -> public_key_hash -> context tzresult Lwt.t
 
+  val record_nonce :
+    context -> public_key_hash -> Manager_counter.t -> context tzresult Lwt.t
+
   val check_counter_increment :
     context -> public_key_hash -> Manager_counter.t -> unit tzresult Lwt.t
 
