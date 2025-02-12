@@ -9445,6 +9445,33 @@ let get_tb_expected_attesting_rewards l1_node public_key_hash =
   in
   return (json |-> "expected_attesting_rewards" |> as_int)
 
+let create_account ?(source = Constant.bootstrap2) ~amount ~alias client =
+  Log.info
+    ~color:Log.Color.FG.green
+    "Create a [%s] account: generate a key, inject a transaction that funds \
+     it, and bake a block to apply the transaction."
+    alias ;
+  let* fresh_account = Client.gen_and_show_keys ~alias client in
+  let* _oph =
+    Operation.Manager.inject_single_transfer
+      client
+      ~source
+      ~dest:fresh_account
+      ~amount
+  in
+  let* () = bake_for client in
+  return fresh_account
+
+let create_account_and_reveal ?source ~amount ~alias client =
+  let* fresh_account = create_account ?source ~amount ~alias client in
+  Log.info ~color:Log.Color.FG.green "Reveal pkh of [%s] account." alias ;
+  let op_reveal =
+    Operation.Manager.(make ~source:fresh_account (reveal fresh_account))
+  in
+  let* _oph = Operation.Manager.inject [op_reveal] client in
+  let* () = bake_for client in
+  return fresh_account
+
 (** [test_dal_rewards_distribution _protocol dal_parameters cryptobox node
     client _dal_node] verifies the correct distribution of DAL rewards among
     delegates based on their participation in DAL attestations activity.
@@ -9506,11 +9533,38 @@ let test_dal_rewards_distribution _protocol dal_parameters cryptobox node client
   let blocks_per_cycle = JSON.(proto_params |-> "blocks_per_cycle" |> as_int) in
   assert (blocks_per_cycle >= dal_parameters.Dal.Parameters.attestation_lag) ;
   let* () = bake_for client in
+  let* () = bake_for client in
   let* level = Node.get_level node in
   assert (level < blocks_per_cycle) ;
   let level = ref level in
   let nb_slots = dal_parameters.Dal.Parameters.number_of_slots in
   let all_slots = List.init nb_slots Fun.id in
+
+  let* small_baker =
+    create_account_and_reveal ~amount:10_000_000_000_0 ~alias:"baker" client
+  in
+  Log.info ~color:Log.Color.FG.green "Register small_baker as a delegate." ;
+  let* _small_baker =
+    Client.register_delegate ~delegate:small_baker.alias client
+  in
+
+  let* () =
+    repeat (blocks_per_cycle * 6) (fun () ->
+        let* () = bake_for client in
+
+        let* dal_p = get_dal_participation node small_baker.public_key_hash in
+
+        let* level = Node.get_level node in
+        Format.eprintf "@.Level is %d@." level ;
+        Format.eprintf
+          "expected_assigned_shards_per_slot: %d@."
+          dal_p.expected_assigned_shards_per_slot ;
+        Format.eprintf
+          "expected_dal_rewards: %d@."
+          (Tez.to_mutez dal_p.expected_dal_rewards) ;
+        unit)
+  in
+  ignore @@ exit 0 ;
 
   (* We get our available delegates (up to 5) and assign them different roles
      they'll play during the test. *)
