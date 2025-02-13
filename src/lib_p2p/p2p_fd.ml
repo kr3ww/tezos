@@ -108,6 +108,8 @@ type accept_error =
 type t = {
   fd : Lwt_unix.file_descr;
   id : int;
+  wakener : unit Lwt.u option;
+      (** Used to put the token back in the fd_pool after closing the file descriptor. *)
   mutable point : P2p_point.Id.t option;
   mutable peer_id : P2p_peer.Id.t option;
   mutable nread : int;
@@ -138,8 +140,14 @@ let pp_read_write_error fmt = function
 
 let create =
   let counter = ref 0 in
-  fun fd ->
+  fun ?fd_pool fd ->
     let open Lwt_syntax in
+    let get_wakener_consuming_pool fd_pool =
+      let p, u = Lwt.task () in
+      let _ : unit Lwt.t = Lwt_pool.use fd_pool (fun () -> p) in
+      u
+    in
+    let wakener = Option.map get_wakener_consuming_pool fd_pool in
     incr counter ;
     let t =
       {
@@ -150,6 +158,7 @@ let create =
         nread = 0;
         nwrit = 0;
         closing_reasons = [];
+        wakener;
       }
     in
     let* () = Events.(emit create_fd) t.id in
@@ -165,7 +174,7 @@ let id t = t.id
 
 let raw_socket () = Lwt_unix.socket ~cloexec:true PF_INET6 SOCK_STREAM 0
 
-let socket () = create (raw_socket ())
+let socket ?fd_pool () = create ?fd_pool (raw_socket ())
 
 let create_listening_socket ?(reuse_port = false) ~backlog
     ?(addr = Ipaddr.V6.unspecified) port =
@@ -225,7 +234,12 @@ let close ?reason t =
   Lwt.catch
     (fun () ->
       (* Guarantee idempotency. *)
-      if Lwt_unix.state t.fd = Closed then return_unit else close_socket t.fd)
+      if Lwt_unix.state t.fd = Closed then return_unit
+      else
+        let open Lwt_syntax in
+        let* () = close_socket t.fd in
+        Option.iter (fun wakener -> Lwt.wakeup wakener ()) t.wakener ;
+        return_unit)
     (function
       (* From [man 2 close] [close] can fail with [EBADF, EINTR, EIO, ENOSPC,
          EDQUOT] Unix errors.
@@ -338,7 +352,7 @@ let connect t saddr =
           in
           Lwt.return_error (`Unexpected_error ex))
 
-let accept listening_socket =
+let accept ?fd_pool listening_socket =
   let open Lwt_result_syntax in
   let* fd, saddr =
     Lwt.catch
@@ -381,7 +395,7 @@ let accept listening_socket =
             Lwt.return_error @@ `Socket_error e
         | ex -> Lwt.return_error @@ `Unexpected_error ex)
   in
-  let*! t = create fd in
+  let*! t = create ?fd_pool fd in
   let*! () = Events.(emit accept_fd) (t.id, string_of_sockaddr saddr) in
   return (t, saddr)
 

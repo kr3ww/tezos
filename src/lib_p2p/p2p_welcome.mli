@@ -36,7 +36,7 @@ type t
     is passed to [Lwt_unix.listen].
 
     [reuse_port] should be used for testing purposes. This option
-    sets [SO_REUSEPORT] on the socket, allowing to reuse a port opened 
+    sets [SO_REUSEPORT] on the socket, allowing to reuse a port opened
     elsewhere. *)
 val create :
   ?reuse_port:bool ->
@@ -46,7 +46,7 @@ val create :
   P2p_addr.port ->
   t tzresult Lwt.t
 
-(** [activate t] start the worker that will accept connections *)
+(** [activate t] start the worker that will accept connections. *)
 val activate : t -> unit
 
 (** [shutdown t] returns when [t] has completed shutdown. *)
