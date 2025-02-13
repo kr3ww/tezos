@@ -46,6 +46,8 @@ depends: [
   "hacl-star" { >= "0.7.1" & < "0.8" }
   "hacl-star-raw"
   "bls12-381" { = version }
+  "eio"
+  "lwt_eio"
   "octez-alcotezt" { = version }
   "secp256k1-internal" { >= "0.4.0" }
   "bigarray-compat"
@@ -65,9 +67,7 @@ depends: [
   "camlp-streams" { >= "5.0.1" }
   "terminal"
   "uutf"
-  "eio"
   "eio_posix"
-  "lwt_eio"
   "ppxlib" { >= "0.34.0" }
   "ambient-context-lwt" { = "0.1.0" }
   "bheap" { >= "2.0.0" }
