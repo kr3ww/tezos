@@ -193,7 +193,7 @@ Platform developers are also provided reference materials for internal APIs of O
    :hidden:
 
    Quebec Protocol Reference <active/index>
-   Next Protocol Reference <next/index>
+   R022 Protocol Reference <r022/index>
    Alpha Dev Protocol Reference <alpha/index>
 
 .. toctree::
@@ -221,7 +221,7 @@ Platform developers are also provided reference materials for internal APIs of O
 
    protocols/naming
    protocols/021_quebec
-   protocols/next
+   protocols/022_r022
    protocols/alpha
    protocols/history
 
