@@ -686,7 +686,7 @@ mod tests {
             },
             main_memory::{self, M1M, M8K},
             mode::Mode,
-            registers::{a0, a1, a2, nz, t0, t1, t2, zero},
+            registers::{a0, a1, a2, nz, t0, t1, t2},
         },
         parser::{
             XRegisterParsed::*,
@@ -1435,10 +1435,11 @@ mod tests {
             })
             .unwrap(),
             Instruction::try_from(TaggedInstruction {
-                opcode: OpCode::Jalr,
+                opcode: OpCode::Jri,
                 args: TaggedArgs {
-                    rd: zero.into(),
-                    rs1: a0.into(),
+                    rd: nz::ra.into(),
+                    rs1: nz::a0.into(),
+                    rs2: nz::ra.into(),
                     imm: 0,
                     ..TaggedArgs::DEFAULT
                 },

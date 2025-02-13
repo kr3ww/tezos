@@ -9,7 +9,7 @@ use crate::{
     parser::{
         XRegisterParsed,
         instruction::{
-            CIBTypeArgs, CRTypeArgs, InstrWidth, NonZeroRdITypeArgs, NonZeroRdRTypeArgs,
+            CIBTypeArgs, CRTypeArgs, ITypeArgs, InstrWidth, NonZeroRdITypeArgs, NonZeroRdRTypeArgs,
             SBTypeArgs, SplitITypeArgs, UJTypeArgs,
         },
         split_x0,
@@ -499,6 +499,79 @@ impl Instruction {
             },
         }
     }
+
+    /// Create a new [`Instruction`] with the appropriate [`super::ArgsShape`] for [`OpCode::JAbs`].
+    pub(crate) fn new_jabs(imm: i64, width: InstrWidth) -> Self {
+        Self {
+            opcode: OpCode::JAbs,
+            args: Args {
+                // We are adding default values for rd, rs1 and rs2 as NonZeroXRegister::x1
+                // to be explicit that they are of NonZeroXRegister type.
+                rd: NonZeroXRegister::x1.into(),
+                rs1: NonZeroXRegister::x1.into(),
+                rs2: NonZeroXRegister::x1.into(),
+                imm,
+                width,
+                ..Args::DEFAULT
+            },
+        }
+    }
+
+    /// Create a new [`Instruction`] with the appropriate [`super::ArgsShape`] for [`OpCode::Jalri`].
+    pub(crate) fn new_jalri(
+        rd: NonZeroXRegister,
+        rs1: NonZeroXRegister,
+        imm: i64,
+        width: InstrWidth,
+    ) -> Self {
+        Self {
+            opcode: OpCode::Jalri,
+            args: Args {
+                rd: rd.into(),
+                rs1: rs1.into(),
+                // We are adding a default value for rs2 as NonZeroXRegister::x1
+                // to be explicit that it is of NonZeroXRegister type.
+                rs2: NonZeroXRegister::x1.into(),
+                imm,
+                width,
+                ..Args::DEFAULT
+            },
+        }
+    }
+
+    /// Create a new [`Instruction`] with the appropriate [`super::ArgsShape`] for [`OpCode::JAbsAlr`].
+    pub(crate) fn new_jabsalr(rd: NonZeroXRegister, imm: i64, width: InstrWidth) -> Self {
+        Self {
+            opcode: OpCode::JAbsAlr,
+            args: Args {
+                rd: rd.into(),
+                // We are adding default values for rs1 and rs2 as NonZeroXRegister::x1
+                // to be explicit that they are of NonZeroXRegister type.
+                rs1: NonZeroXRegister::x1.into(),
+                rs2: NonZeroXRegister::x1.into(),
+                imm,
+                width,
+                ..Args::DEFAULT
+            },
+        }
+    }
+
+    /// Create a new [`Instruction`] with the appropriate [`super::ArgsShape`] for [`OpCode::Jri`].
+    pub(crate) fn new_jri(rs1: NonZeroXRegister, imm: i64, width: InstrWidth) -> Self {
+        Self {
+            opcode: OpCode::Jri,
+            args: Args {
+                // We are adding default values for rd and rs2 as NonZeroXRegister::x1
+                // to be explicit that they are of NonZeroXRegister type.
+                rd: NonZeroXRegister::x1.into(),
+                rs1: rs1.into(),
+                rs2: NonZeroXRegister::x1.into(),
+                imm,
+                width,
+                ..Args::DEFAULT
+            },
+        }
+    }
 }
 
 impl Instruction {
@@ -917,6 +990,25 @@ impl Instruction {
             // If `rd_rs1 == x0`, this will never branch.
             X::X0 => Instruction::new_nop(InstrWidth::Compressed),
             X::NonZero(rd_rs1) => Instruction::new_bnez(rd_rs1, args.imm, InstrWidth::Compressed),
+        }
+    }
+
+    /// Convert [`InstrCacheable::Jalr`] according to whether registers are non-zero.
+    ///
+    /// [`InstrCacheable::Jalr`]: crate::parser::instruction::InstrCacheable::Jalr
+    pub(super) fn from_ic_jalr(args: &ITypeArgs) -> Instruction {
+        use XRegisterParsed as X;
+        match (split_x0(args.rd), split_x0(args.rs1)) {
+            (X::X0, X::X0) => Instruction::new_jabs(args.imm, InstrWidth::Uncompressed),
+            (X::X0, X::NonZero(rs1)) => {
+                Instruction::new_jri(rs1, args.imm, InstrWidth::Uncompressed)
+            }
+            (X::NonZero(rd), X::X0) => {
+                Instruction::new_jabsalr(rd, args.imm, InstrWidth::Uncompressed)
+            }
+            (X::NonZero(rd), X::NonZero(rs1)) => {
+                Instruction::new_jalri(rd, rs1, args.imm, InstrWidth::Uncompressed)
+            }
         }
     }
 }

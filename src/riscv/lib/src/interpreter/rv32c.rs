@@ -36,6 +36,26 @@ where
         current_pc.wrapping_add(imm as u64)
     }
 
+    /// Jump to Absolute Address `imm`.
+    /// Performs an unconditional control transfer to the target address,
+    /// formed by sign extending the immediate and setting the least
+    /// significant bit to zero.
+    ///
+    /// Relevant RISC-V opcodes:
+    /// - JALR
+    pub fn run_jabs(&mut self, imm: i64) -> Address {
+        imm as u64 & !1
+    }
+
+    /// Performs an unconditional control transfer to the target address,
+    /// `target_address = val(rs1) + imm`
+    ///
+    /// Relevant RISC-V opcodes:
+    /// - JALR
+    pub fn run_jri(&mut self, imm: i64, rs1: NonZeroXRegister) -> Address {
+        self.xregisters.read_nz(rs1).wrapping_add(imm as u64) & !1
+    }
+
     /// `C.JR` CR-type compressed instruction
     ///
     /// Performs an unconditional control transfer to the address in register `rs1`.
