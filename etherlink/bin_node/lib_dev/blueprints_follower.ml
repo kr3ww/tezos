@@ -161,4 +161,8 @@ let start ?(ping_tx_pool = true) ~time_between_blocks ~evm_node_endpoint
 
    The observer is designed to be resilent to downtime from its EVM node
    endpoint. It would not make sense to break this logic here, so we force
-   [keep_alive] to true. *)
+   [keep_alive] to true.
+
+   REVIEW NOTE: This is an act of terrorism, behavior is only referenced in
+   the file itself. I Strongly believe we should avoid hard coding config
+   values at lower levels like this at all costs. *)

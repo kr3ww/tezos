@@ -6,7 +6,8 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-let install_finalizer_seq server_public_finalizer server_private_finalizer =
+let install_finalizer_seq server_public_finalizer server_private_finalizer
+    p_list =
   let open Lwt_syntax in
   Lwt_exit.register_clean_up_callback ~loc:__LOC__ @@ fun exit_status ->
   let* () = Events.shutdown_node ~exit_status in
@@ -18,6 +19,7 @@ let install_finalizer_seq server_public_finalizer server_private_finalizer =
   let* () = Evm_events_follower.shutdown () in
   let* () = Blueprints_publisher.shutdown () in
   let* () = Signals_publisher.shutdown () in
+  let*! () = Rpc.close_spawn p_list in
   return_unit
 
 let loop_sequencer (sequencer_config : Configuration.sequencer) =
@@ -202,8 +204,20 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
       configuration
       (backend, smart_rollup_address_typed)
   in
-  let (_ : Lwt_exit.clean_up_callback_id) =
-    install_finalizer_seq finalizer_public_server finalizer_private_server
+
+  (* Current node public endpoint is opened on spawn_rpc
+     use initial public_rpc to spawn *)
+  let p_list =
+    match configuration.experimental_features.spawn_rpc with
+    | Some _ -> Rpc.spawn_main [configuration.public_rpc]
+    | None -> []
   in
+  let (_ : Lwt_exit.clean_up_callback_id) =
+    install_finalizer_seq
+      finalizer_public_server
+      finalizer_private_server
+      p_list
+  in
+
   let* () = loop_sequencer sequencer_config in
   return_unit

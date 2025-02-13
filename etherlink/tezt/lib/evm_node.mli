@@ -306,6 +306,7 @@ val patch_config_with_experimental_feature :
   ?rpc_server:rpc_server ->
   ?enable_websocket:bool ->
   ?max_websocket_message_length:int ->
+  ?spawn_rpc:bool ->
   unit ->
   JSON.t ->
   JSON.t

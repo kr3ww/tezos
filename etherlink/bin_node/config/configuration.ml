@@ -64,6 +64,31 @@ let chain_id_encoding : Ethereum_types.chain_id Data_encoding.t =
 
 type l2_chain = {chain_id : Ethereum_types.chain_id}
 
+type fee_history_max_count = Unlimited | Limit of int
+
+type fee_history = {max_count : fee_history_max_count; max_past : int option}
+
+(* The regular expression is compiled at the launch of the node, and encoded
+   into its raw form. *)
+type restricted_rpcs =
+  | Unrestricted
+  | Pattern of {raw : string; regex : Re.re}
+  | Blacklist of string list
+  | Whitelist of string list
+
+type limit = Unlimited | Limit of int
+
+type rpc = {
+  port : int;
+  addr : string;
+  cors_origins : string list;
+  cors_headers : string list;
+  max_active_connections :
+    Tezos_rpc_http_server.RPC_server.Max_active_rpc_connections.t;
+  batch_limit : limit;
+  restricted_rpcs : restricted_rpcs;
+}
+
 type experimental_features = {
   drop_duplicate_on_injection : bool;
   blueprints_publisher_order_enabled : bool;
@@ -73,6 +98,7 @@ type experimental_features = {
   enable_websocket : bool;
   max_websocket_message_length : int;
   monitor_websocket_heartbeat : monitor_websocket_heartbeat option;
+  spawn_rpc : rpc option;
   l2_chains : l2_chain list option;
 }
 
@@ -103,31 +129,6 @@ type proxy = {
   finalized_view : bool option;
   evm_node_endpoint : Uri.t option;
   ignore_block_param : bool;
-}
-
-type fee_history_max_count = Unlimited | Limit of int
-
-type fee_history = {max_count : fee_history_max_count; max_past : int option}
-
-(* The regular expression is compiled at the launch of the node, and encoded
-   into its raw form. *)
-type restricted_rpcs =
-  | Unrestricted
-  | Pattern of {raw : string; regex : Re.re}
-  | Blacklist of string list
-  | Whitelist of string list
-
-type limit = Unlimited | Limit of int
-
-type rpc = {
-  port : int;
-  addr : string;
-  cors_origins : string list;
-  cors_headers : string list;
-  max_active_connections :
-    Tezos_rpc_http_server.RPC_server.Max_active_rpc_connections.t;
-  batch_limit : limit;
-  restricted_rpcs : restricted_rpcs;
 }
 
 type t = {
@@ -214,6 +215,7 @@ let default_experimental_features =
     enable_websocket = false;
     max_websocket_message_length = default_max_socket_message_length;
     monitor_websocket_heartbeat = default_monitor_websocket_heartbeat;
+    spawn_rpc = None;
     l2_chains = default_l2_chains;
   }
 
@@ -831,10 +833,79 @@ let l2_chain_encoding : l2_chain Data_encoding.t =
   @@ obj1
        (req "chain_id" ~description:"The id of the l2 chain" chain_id_encoding)
 
+let rpc_encoding =
+  Data_encoding.(
+    conv
+      (fun {
+             port;
+             addr;
+             cors_origins;
+             cors_headers;
+             batch_limit;
+             restricted_rpcs;
+             max_active_connections;
+           } ->
+        ( port,
+          addr,
+          cors_origins,
+          cors_headers,
+          batch_limit,
+          restricted_rpcs,
+          max_active_connections ))
+      (fun ( port,
+             addr,
+             cors_origins,
+             cors_headers,
+             batch_limit,
+             restricted_rpcs,
+             max_active_connections ) ->
+        {
+          port;
+          addr;
+          cors_origins;
+          cors_headers;
+          batch_limit;
+          restricted_rpcs;
+          max_active_connections;
+        })
+      (obj7
+         (dft
+            ~description:"The port used to bind the socket of the RPC server."
+            "port"
+            (ranged_int 1 65535)
+            default_rpc_port)
+         (dft
+            ~description:
+              "The address used to bind the socket of the RPC server."
+            "addr"
+            (string' Plain)
+            default_rpc_addr)
+         (dft
+            ~description:
+              "Cross-Origin Resource Sharing (CORS) origin values. See the \
+               CORS specification."
+            "cors_origins"
+            (list (string' Plain))
+            default_cors_origins)
+         (dft
+            ~description:
+              "Cross-Origin Resource Sharing (CORS) header values. See the \
+               CORS specification."
+            "cors_headers"
+            (list (string' Plain))
+            default_cors_headers)
+         (dft "batch_limit" limit_encoding Unlimited)
+         (dft "restricted_rpcs" restricted_rpcs_encoding Unrestricted)
+         (dft
+            "max_active_connections"
+            Tezos_rpc_http_server.RPC_server.Max_active_rpc_connections.encoding
+            default_max_active_connections)))
+
 let experimental_features_encoding =
   let open Data_encoding in
   conv
     (fun {
+           spawn_rpc;
            drop_duplicate_on_injection;
            blueprints_publisher_order_enabled;
            enable_send_raw_transaction;
@@ -855,6 +926,7 @@ let experimental_features_encoding =
           enable_websocket,
           max_websocket_message_length,
           monitor_websocket_heartbeat,
+          spawn_rpc,
           l2_chains ) ))
     (fun ( ( drop_duplicate_on_injection,
              blueprints_publisher_order_enabled,
@@ -866,6 +938,7 @@ let experimental_features_encoding =
              enable_websocket,
              max_websocket_message_length,
              monitor_websocket_heartbeat,
+             spawn_rpc,
              l2_chains ) ) ->
       {
         drop_duplicate_on_injection;
@@ -876,6 +949,7 @@ let experimental_features_encoding =
         enable_websocket;
         max_websocket_message_length;
         monitor_websocket_heartbeat;
+        spawn_rpc;
         l2_chains;
       })
     (merge_objs
@@ -927,7 +1001,7 @@ let experimental_features_encoding =
                 DEPRECATED: You should remove this option from your \
                 configuration file."
              bool))
-       (obj5
+       (obj6
           (dft
              "rpc_server"
              ~description:
@@ -952,6 +1026,11 @@ let experimental_features_encoding =
              ~description:"Parameters to monitor websocket connections"
              opt_monitor_websocket_heartbeat_encoding
              default_monitor_websocket_heartbeat)
+          (dft
+             "spawn_rpc"
+             ~description:"Spawn a RPC node listening on the given port"
+             (option rpc_encoding)
+             None)
           (dft
              "l2_chains"
              ~description:
@@ -1086,74 +1165,6 @@ let kernel_execution_encoding ?network data_dir =
             "native_execution_policy"
             native_execution_policy_encoding
             default_native_execution_policy)))
-
-let rpc_encoding =
-  Data_encoding.(
-    conv
-      (fun {
-             port;
-             addr;
-             cors_origins;
-             cors_headers;
-             batch_limit;
-             restricted_rpcs;
-             max_active_connections;
-           } ->
-        ( port,
-          addr,
-          cors_origins,
-          cors_headers,
-          batch_limit,
-          restricted_rpcs,
-          max_active_connections ))
-      (fun ( port,
-             addr,
-             cors_origins,
-             cors_headers,
-             batch_limit,
-             restricted_rpcs,
-             max_active_connections ) ->
-        {
-          port;
-          addr;
-          cors_origins;
-          cors_headers;
-          batch_limit;
-          restricted_rpcs;
-          max_active_connections;
-        })
-      (obj7
-         (dft
-            ~description:"The port used to bind the socket of the RPC server."
-            "port"
-            (ranged_int 1 65535)
-            default_rpc_port)
-         (dft
-            ~description:
-              "The address used to bind the socket of the RPC server."
-            "addr"
-            (string' Plain)
-            default_rpc_addr)
-         (dft
-            ~description:
-              "Cross-Origin Resource Sharing (CORS) origin values. See the \
-               CORS specification."
-            "cors_origins"
-            (list (string' Plain))
-            default_cors_origins)
-         (dft
-            ~description:
-              "Cross-Origin Resource Sharing (CORS) header values. See the \
-               CORS specification."
-            "cors_headers"
-            (list (string' Plain))
-            default_cors_headers)
-         (dft "batch_limit" limit_encoding Unlimited)
-         (dft "restricted_rpcs" restricted_rpcs_encoding Unrestricted)
-         (dft
-            "max_active_connections"
-            Tezos_rpc_http_server.RPC_server.Max_active_rpc_connections.encoding
-            default_max_active_connections)))
 
 let encoding ?network data_dir : t Data_encoding.t =
   let open Data_encoding in

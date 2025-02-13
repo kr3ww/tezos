@@ -16,3 +16,9 @@ val main :
   config:Configuration.t ->
   unit ->
   unit tzresult Lwt.t
+
+(** Used by sequencer and observer nodes to spawn multiple RPCs exposed on the given ports. *)
+val spawn_main : Configuration.rpc list -> Lwt_process.process_none trace
+
+(** Close the spawned RPCs  *)
+val close_spawn : Lwt_process.process_none trace -> unit Lwt.t

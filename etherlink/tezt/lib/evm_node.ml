@@ -1250,7 +1250,8 @@ let optional_json_put ~name v f json =
 let patch_config_with_experimental_feature
     ?(drop_duplicate_when_injection = false)
     ?(blueprints_publisher_order_enabled = false) ?(next_wasm_runtime = true)
-    ?rpc_server ?(enable_websocket = false) ?max_websocket_message_length () =
+    ?rpc_server ?(enable_websocket = false) ?max_websocket_message_length
+    ?(spawn_rpc = true) () =
   JSON.update "experimental_features" @@ fun json ->
   conditional_json_put
     drop_duplicate_when_injection
@@ -1279,6 +1280,19 @@ let patch_config_with_experimental_feature
        enable_websocket
        ~name:"monitor_websocket_heartbeat"
        (`O [("ping_interval", `Float 0.5); ("ping_timeout", `Float 2.)])
+  |> conditional_json_put
+       spawn_rpc
+       ~name:"spawn_rpc"
+       (`O
+         [
+           ("port", `Float 8442.0);
+           ("addr", `String "127.0.0.1");
+           ("cors_origins", `A []);
+           ("cors_headers", `A []);
+           ("batch_limit", `String "unlimited");
+           ("restricted_rpcs", `String "unrestricted");
+           ("max_active_connections", `String "unlimited");
+         ])
 
 let patch_config_gc ?history_mode json =
   json

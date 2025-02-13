@@ -5,6 +5,29 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+let spawn_main rpcs =
+  List.map
+    (fun ({port; _} : Configuration.rpc) ->
+      let p_name = Sys.executable_name in
+      let cmd =
+        ( p_name,
+          [|
+            Filename.basename p_name;
+            "experimental";
+            "run";
+            "rpc";
+            "--rpc-port";
+            string_of_int port;
+          |] )
+      in
+      Lwt_process.open_process_none cmd)
+    rpcs
+
+let close_spawn p_list =
+  Lwt_list.iter_p
+    (fun (p : Lwt_process.process_none) -> Lwt.return p#terminate)
+    p_list
+
 let install_finalizer_rpc server_public_finalizer =
   let open Lwt_syntax in
   Lwt_exit.register_clean_up_callback ~loc:__LOC__ @@ fun exit_status ->

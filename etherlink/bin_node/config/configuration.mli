@@ -87,6 +87,29 @@ val chain_id : supported_network -> Ethereum_types.chain_id
 
 type l2_chain = {chain_id : Ethereum_types.chain_id}
 
+type fee_history_max_count = Unlimited | Limit of int
+
+type fee_history = {max_count : fee_history_max_count; max_past : int option}
+
+type restricted_rpcs =
+  | Unrestricted
+  | Pattern of {raw : string; regex : Re.re}
+  | Blacklist of string list
+  | Whitelist of string list
+
+type limit = Unlimited | Limit of int
+
+type rpc = {
+  port : int;
+  addr : string;
+  cors_origins : string list;
+  cors_headers : string list;
+  max_active_connections :
+    Tezos_rpc_http_server.RPC_server.Max_active_rpc_connections.t;
+  batch_limit : limit;
+  restricted_rpcs : restricted_rpcs;
+}
+
 (** Configuration settings for experimental features, with no backward
     compatibility guarantees. *)
 type experimental_features = {
@@ -98,6 +121,7 @@ type experimental_features = {
   enable_websocket : bool;
   max_websocket_message_length : int;
   monitor_websocket_heartbeat : monitor_websocket_heartbeat option;
+  spawn_rpc : rpc option;
   l2_chains : l2_chain list option;
 }
 
@@ -137,29 +161,6 @@ type proxy = {
       (** If provided, the EVM node will inject transactions to this endpoint
           instead of to its companian rollup node. *)
   ignore_block_param : bool;
-}
-
-type fee_history_max_count = Unlimited | Limit of int
-
-type fee_history = {max_count : fee_history_max_count; max_past : int option}
-
-type restricted_rpcs =
-  | Unrestricted
-  | Pattern of {raw : string; regex : Re.re}
-  | Blacklist of string list
-  | Whitelist of string list
-
-type limit = Unlimited | Limit of int
-
-type rpc = {
-  port : int;
-  addr : string;
-  cors_origins : string list;
-  cors_headers : string list;
-  max_active_connections :
-    Tezos_rpc_http_server.RPC_server.Max_active_rpc_connections.t;
-  batch_limit : limit;
-  restricted_rpcs : restricted_rpcs;
 }
 
 type t = {

@@ -70,7 +70,7 @@ let on_new_blueprint evm_node_endpoint next_blueprint_number
   else return `Continue
 
 let install_finalizer_observer ~rollup_node_tracking finalizer_public_server
-    finalizer_private_server =
+    finalizer_private_server p_list =
   let open Lwt_syntax in
   Lwt_exit.register_clean_up_callback ~loc:__LOC__ @@ fun exit_status ->
   let* () = Events.shutdown_node ~exit_status in
@@ -80,6 +80,7 @@ let install_finalizer_observer ~rollup_node_tracking finalizer_public_server
   let open Lwt_result_syntax in
   let* () = Tx_pool.shutdown () in
   let* () = Evm_context.shutdown () in
+  let*! () = Rpc.close_spawn p_list in
   when_ rollup_node_tracking @@ fun () -> Evm_events_follower.shutdown ()
 
 type error += Invalid_snapshot_provider of string
@@ -252,11 +253,19 @@ let main ?network ?kernel_path ~data_dir ~(config : Configuration.t) ~no_sync
       return_unit
   in
 
+  (* Current node public endpoint is redirected on spawn_rpc
+     spawn will use initial public_rpc *)
+  let p_list =
+    match config.experimental_features.spawn_rpc with
+    | Some _ -> Rpc.spawn_main [config.public_rpc]
+    | None -> []
+  in
   let (_ : Lwt_exit.clean_up_callback_id) =
     install_finalizer_observer
       ~rollup_node_tracking
       finalizer_public_server
       finalizer_private_server
+      p_list
   in
 
   let*! next_blueprint_number = Evm_context.next_blueprint_number () in

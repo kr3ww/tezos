@@ -162,6 +162,42 @@
                number
                /* Timeout in seconds after which the connection will be
                   considered dead and closed. */ },
+      "spawn_rpc"?:
+        { /* Spawn a RPC node listening on the given port */
+          "port"?:
+            integer ∈ [1, 2^16-1]
+            /* The port used to bind the socket of the RPC server. */,
+          "addr"?:
+            $unistring
+            /* The address used to bind the socket of the RPC server. */,
+          "cors_origins"?:
+            [ $unistring ... ]
+            /* Cross-Origin Resource Sharing (CORS) origin values. See the
+               CORS specification. */,
+          "cors_headers"?:
+            [ $unistring ... ]
+            /* Cross-Origin Resource Sharing (CORS) header values. See the
+               CORS specification. */,
+          "batch_limit"?:
+            "unlimited"
+            || integer ∈ [-2^30, 2^30]
+            /* limited
+               Upper bound on the size of a JSON RPC API batch. For batches
+               larger than the limit, every request fails. */,
+          "restricted_rpcs"?:
+            "unrestricted"
+            || $unistring
+            /* pattern
+               Disallow the JSON RPC API methods whose name match this
+               Perl-like regexp. */
+            || { /* whitelist
+                    The list of JSON RPC API methods allowed for this server. */
+                 "whitelist": [ $unistring ... ] }
+            || { /* blacklist
+                    The list of JSON RPC API methods disallowed for this
+                    server. */
+                 "blacklist": [ $unistring ... ] },
+          "max_active_connections"?: $max_active_rpc_connections },
       "l2_chains"?:
         /* Configuration of l2_chains for multisequencing.
                             If not set, the node will adopt a single chain
