@@ -4,6 +4,8 @@
 
 ### Features
 
+- Supports native execution for the Calypso kernel. (!16728 !16729 !16734)
+
 ### Bug fixes
 
 ### Internals
