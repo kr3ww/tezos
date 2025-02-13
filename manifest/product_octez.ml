@@ -795,6 +795,8 @@ let octez_event_logging =
         octez_error_monad |> open_ |> open_ ~m:"TzLwtreslib";
         octez_lwt_result_stdlib;
         uri;
+        eio;
+        lwt_eio;
       ]
 
 let octez_event_logging_test_helpers =

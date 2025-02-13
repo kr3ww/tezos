@@ -10,7 +10,9 @@
   octez-libs.data-encoding
   octez-libs.error-monad
   octez-libs.lwt-result-stdlib
-  uri)
+  uri
+  eio
+  lwt_eio)
  (flags
   (:standard)
   -open Tezos_stdlib
