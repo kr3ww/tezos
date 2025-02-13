@@ -332,25 +332,7 @@ let solution_to_csv {mapping; _} =
 (* -------------------------------------------------------------------------- *)
 (* Solving problems *)
 
-(* Create a [matrix] overlay over a Python matrix.
-   Note how we switch from row major to column major in
-   order to comply to [Linalg]'s defaults. *)
-let of_scipy m =
-  let r = Scikit_matrix.dim1 m in
-  let c = Scikit_matrix.dim2 m in
-  Matrix.make (Linalg.Tensor.Int.rank_two c r) @@ fun (c, r) ->
-  Scikit_matrix.get m r c
-
-(* Convert a matrix overlay to a Python matrix. *)
-let to_scipy m =
-  let cols = Maths.col_dim m in
-  let rows = Maths.row_dim m in
-  Scikit_matrix.init ~lines:rows ~cols ~f:(fun l c -> Matrix.get m (c, l))
-
-(* Convert a vector overlay to a Python vector. *)
-let to_scipy_vector v =
-  let open Bigarray in
-  Array1.init Float64 C_layout (vec_dim v) (fun i -> Vector.get v i)
+include Inference_base
 
 let median_of_output output =
   (* Scipy's functions expect a column vector on output. *)
@@ -358,74 +340,6 @@ let median_of_output output =
   @@ map_rows
        (fun row -> Stats.Emp.quantile (module Float) (vector_to_array row) 0.5)
        output
-
-let wrap_python_solver ~input ~output solver =
-  let input = to_scipy input in
-  let output = to_scipy output in
-  solver input output |> of_scipy
-
-let ridge ~alpha ~input ~output =
-  wrap_python_solver ~input ~output (fun input output ->
-      Pyinference.LinearModel.ridge ~alpha ~input ~output ())
-
-let lasso ~alpha ~positive ~input ~output =
-  wrap_python_solver ~input ~output (fun input output ->
-      Pyinference.LinearModel.lasso ~alpha ~positive ~input ~output ())
-
-let nnls ~input ~output =
-  wrap_python_solver ~input ~output (fun input output ->
-      Pyinference.LinearModel.nnls ~input ~output)
-
-let predict_output ~input ~weights =
-  let input = to_scipy input in
-  let weights = to_scipy weights in
-  Pyinference.predict_output ~input ~weights
-
-let r2_score ~output ~prediction =
-  let output = to_scipy output in
-  Pyinference.r2_score ~output ~prediction
-
-let rmse_score ~output ~prediction =
-  let output = to_scipy output in
-  Pyinference.rmse_score ~output ~prediction
-
-let calculate_benchmark_scores ~input ~output =
-  let output =
-    let arrs =
-      Array.init (row_dim output) (fun r ->
-          let arr = Matrix.row output r |> vector_to_array in
-          Array.sort Float.compare arr ;
-          (* Eliminate the upper 10% to reduce influence of GC *)
-          (* Don't eliminate when len <= 1 (e.g. allocation benchmark) *)
-          let len = Array.length arr in
-          let q = if len <= 1 then len else len * 9 / 10 in
-          Array.init q (fun i -> arr.(i)))
-    in
-    Maths.matrix_of_array_array arrs
-  in
-
-  (* Duplicate input vector & Flatten output vector *)
-  (* Input: (dim_of_workload,nsamples) matrix =>
-            (dim_of_workload,bench_num * nsamples) matrix *)
-  let input =
-    let co = col_dim output in
-    let r = row_dim input in
-    let ci = col_dim input in
-    Matrix.make (Linalg.Tensor.Int.rank_two ci (co * r)) @@ fun (c, r) ->
-    Matrix.get input (c, r / co)
-  in
-  (* Output: (bench_num, nsamples) matrix =>
-             (bench_num * nsamples) vector *)
-  let output =
-    let c = col_dim output in
-    let shape = Linalg.Tensor.Int.rank_one (c * row_dim output) in
-    Vector.make shape (fun i -> Matrix.get output (i mod c, i / c))
-  in
-
-  let input = to_scipy input in
-  let output = to_scipy_vector output in
-  let params, tvalues = Pyinference.benchmark_score ~input ~output in
-  (params |> of_scipy, tvalues |> of_scipy)
 
 let solve_problem : problem -> solver -> solution =
  fun problem solver ->
@@ -450,24 +364,23 @@ let solve_problem : problem -> solver -> solution =
   in
   match problem with
   | Degenerate {predicted; measured} ->
-      let prediction = to_scipy predicted |> Scikit_matrix.to_numpy in
       let output = median_of_output measured in
-      let scores = calculate_regression_scores ~output ~prediction in
+      let scores = calculate_regression_scores ~output ~prediction:predicted in
       {mapping = []; weights = empty_matrix; intercept_lift = 0.0; scores}
   | Non_degenerate {input; output; nmap; _} ->
-      let params, tvalues = calculate_benchmark_scores ~input ~output in
+      let params, tvalues = benchmark_score ~input ~output in
       let output = median_of_output output in
       let weights =
         match solver with
-        | Ridge {alpha} -> ridge ~alpha ~input ~output
-        | Lasso {alpha; positive} -> lasso ~alpha ~positive ~input ~output
-        | NNLS -> nnls ~input ~output
+        | Ridge {alpha} -> LinearModel.ridge ~alpha ~input ~output ()
+        | Lasso {alpha; positive} ->
+            LinearModel.lasso ~alpha ~positive ~input ~output ()
+        | NNLS -> LinearModel.nnls ~input ~output
       in
       let prediction = predict_output ~input ~weights in
 
       (* The difference required to overestimate all measurements. *)
       let intercept_lift =
-        let prediction = Scikit_matrix.of_numpy prediction |> of_scipy in
         let output = vector_to_array (Matrix.col output 0) in
         let prediction = vector_to_array (Matrix.col prediction 0) in
         Array.map2 (fun o p -> o -. p) output prediction
