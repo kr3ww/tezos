@@ -9532,7 +9532,9 @@ let test_dal_rewards_distribution _protocol dal_parameters cryptobox node client
   in
   let blocks_per_cycle = JSON.(proto_params |-> "blocks_per_cycle" |> as_int) in
   assert (blocks_per_cycle >= dal_parameters.Dal.Parameters.attestation_lag) ;
-  let* () = bake_for client in
+  let delegate_parameters_activation_delay =
+    JSON.(proto_params |-> "delegate_parameters_activation_delay" |> as_int)
+  in
   let* () = bake_for client in
   let* level = Node.get_level node in
   assert (level < blocks_per_cycle) ;
@@ -9540,30 +9542,51 @@ let test_dal_rewards_distribution _protocol dal_parameters cryptobox node client
   let nb_slots = dal_parameters.Dal.Parameters.number_of_slots in
   let all_slots = List.init nb_slots Fun.id in
 
+  (* TODO: adjust the amount such that this baker has only one shard per level
+     (on average). Though this means that it may have no shard at all for the
+     whole cycle? Compute the proba... *)
+  let small_baker_stake = 100_000_000_000 in
   let* small_baker =
-    create_account_and_reveal ~amount:10_000_000_000_0 ~alias:"baker" client
+    create_account_and_reveal
+      ~amount:(small_baker_stake + (* TODO: necessary? *) 1_000_000)
+      ~alias:"baker"
+      client
   in
   Log.info ~color:Log.Color.FG.green "Register small_baker as a delegate." ;
   let* _small_baker =
     Client.register_delegate ~delegate:small_baker.alias client
   in
-
+  let* () = bake_for client in
   let* () =
-    repeat (blocks_per_cycle * 6) (fun () ->
-        let* () = bake_for client in
-
-        let* dal_p = get_dal_participation node small_baker.public_key_hash in
-
-        let* level = Node.get_level node in
-        Format.eprintf "@.Level is %d@." level ;
-        Format.eprintf
-          "expected_assigned_shards_per_slot: %d@."
-          dal_p.expected_assigned_shards_per_slot ;
-        Format.eprintf
-          "expected_dal_rewards: %d@."
-          (Tez.to_mutez dal_p.expected_dal_rewards) ;
-        unit)
+    Client.stake
+      (Tez.of_mutez_int small_baker_stake)
+      ~staker:small_baker.public_key_hash
+      client
   in
+
+  (* TODO: bake a bit less, just to the end of cycle *)
+  let* () =
+    bake_for
+      ~count:(blocks_per_cycle * (1 + delegate_parameters_activation_delay))
+      client
+  in
+  let f () =
+    let* dal_p = get_dal_participation node small_baker.public_key_hash in
+
+    let* level = Node.get_level node in
+    Log.info "Level is %d" level ;
+    Log.info
+      "expected_assigned_shards_per_slot: %d"
+      dal_p.expected_assigned_shards_per_slot ;
+    Log.info
+      "expected_dal_rewards: %d"
+      (Tez.to_mutez dal_p.expected_dal_rewards) ;
+    let* _p =
+      get_tb_expected_attesting_rewards node small_baker.public_key_hash
+    in
+    unit
+  in
+  let* () = f () in
   ignore @@ exit 0 ;
 
   (* We get our available delegates (up to 5) and assign them different roles
