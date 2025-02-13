@@ -344,7 +344,7 @@ SHELL ["/bin/ash", "-euo", "pipefail", "-c"]
 
 # hadolint ignore=DL3018,DL3019,DL3016
 RUN apk update \
- && apk add --no-cache curl \
+ && apk add --no-cache curl sqlite sqlite-dev \
  ## Add npm from 3.21 main repository instead of 3.20 to get a newer version of nodejs.
  ## Should solve related hanging problems  cf. https://github.com/npm/cli/issues/4028
  ## Notes: npm is in community, node in main. npm version is currently identical in 3.20 and 3.21
