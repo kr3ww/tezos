@@ -43,10 +43,11 @@ let rec worker_loop st =
   let* () = Lwt.pause () in
   let* r =
     protect ~canceler:st.canceler (fun () ->
-        let fd_pool =
-          P2p_pool.get_fd_pool @@ P2p_connect_handler.get_pool connect_handler
+        let fd_semaphore =
+          P2p_pool.get_fd_semaphore
+          @@ P2p_connect_handler.get_pool connect_handler
         in
-        let* r = P2p_fd.accept ?fd_pool st.socket in
+        let* r = P2p_fd.accept ?fd_semaphore st.socket in
         Result.fold
           ~ok:(fun (fd, addr) ->
             let point =

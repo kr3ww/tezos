@@ -136,10 +136,10 @@ val read : t -> Bytes.t -> int -> int -> (int, read_write_error) result Lwt.t
     underlying socket has been closed. *)
 val write : t -> Bytes.t -> (unit, read_write_error) result Lwt.t
 
-(** [socket ?fd_pool ()] returns a fresh fd.
-    If [fd_pool] is [None], this call always succeed.
-    If [fd_pool] is [Some p], it succeeds whenever [p] has a free element which can be taken. *)
-val socket : ?fd_pool:unit Lwt_pool.t -> unit -> t Lwt.t
+(** [socket ?fd_semaphore ()] returns a fresh fd.
+    If [fd_semaphore] is [None], this call always succeed.
+    If [fd_semaphore] is [Some p], it succeeds whenever [p] has a free element which can be taken. *)
+val socket : ?fd_semaphore:P2p_semaphore.t -> unit -> t Lwt.t
 
 (** [create_listening_socket ?reuse_port ~backlog ?addr port] creates
     a socket that listens on [addr] or [Ipaddr.V6.unspecified] if
@@ -161,11 +161,11 @@ val create_listening_socket :
     closed. *)
 val connect : t -> Lwt_unix.sockaddr -> (unit, connect_error) result Lwt.t
 
-(** [accept ?fd_pool sock] accepts connections on socket [sock].
-    If [fd_pool] is [None], it does not perform more checks.
-    If [fd_pool] is [Some p], it succeeds whenever [p] has a free element which can be taken. *)
+(** [accept ?fd_semaphore sock] accepts connections on socket [sock].
+    If [fd_semaphore] is [None], it does not perform more checks.
+    If [fd_semaphore] is [Some p], it succeeds whenever [p] has a free element which can be taken. *)
 val accept :
-  ?fd_pool:unit Lwt_pool.t ->
+  ?fd_semaphore:P2p_semaphore.t ->
   Lwt_unix.file_descr ->
   (t * Lwt_unix.sockaddr, accept_error) result Lwt.t
 

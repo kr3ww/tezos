@@ -72,7 +72,7 @@ type config = {
 }
 
 val create :
-  ?fd_pool:unit Lwt_pool.t ->
+  ?fd_semaphore:P2p_semaphore.t ->
   config ->
   'peer P2p_params.peer_meta_config ->
   P2p_trigger.t ->
@@ -430,18 +430,18 @@ val add_to_id_points : ('msg, 'peer, 'conn) t -> P2p_point.Id.t -> unit
 val set_expected_peer_id :
   ('msg, 'peer, 'conn) t -> P2p_point.Id.t -> P2p_peer.Id.t -> unit Lwt.t
 
-(** [get_fd_pool t] gives the file descriptors pool contained in [t], if any.*)
-val get_fd_pool : ('msg, 'peer, 'conn) t -> unit Lwt_pool.t option
+(** [get_fd_semaphore t] gives the file descriptors semaphore contained in [t], if any.*)
+val get_fd_semaphore : ('msg, 'peer, 'conn) t -> P2p_semaphore.t option
 
 (**/**)
 
 module Internal_for_tests : sig
-  (** [create ?fd_pool peer_encoding peer] returns a pool.
+  (** [create ?fd_semaphore peer_encoding peer] returns a pool.
      [peer_encoding] and [peer] are needed as some functions of [P2p_pool]
      return it.
-     [fd_pool] is the field containing the file descriptors pool of the constructed pool.*)
+     [fd_semaphore] is the field containing the file descriptors semaphore of the constructed pool.*)
   val create :
-    ?fd_pool:unit Lwt_pool.t ->
+    ?fd_semaphore:P2p_semaphore.t ->
     'peer Data_encoding.t ->
     'peer ->
     ('msg, 'peer, 'conn) t
