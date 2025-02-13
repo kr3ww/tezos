@@ -145,12 +145,26 @@ function commit_if_changes() {
 
 function commit_no_hooks() {
   git add "${script_dir}/../"
+  coauthors_str=""
   # if pre-commit hooks are enabled, run them
   if [[ -z "$AUTHOR" ]]; then
-    git commit -m "${capitalized_label}/$1" --no-verify
+    AUTHOR="${authors[$((author_counter % ${#authors[@]}))]}"
+    coauthors=("${authors[@]:$((author_counter + 1))}")
+    # Build the co-authors string
+
+    for coauthor in "${coauthors[@]}"; do
+      coauthors_str+="Co-authored-by: $coauthor"$'\n'
+    done
+    git commit -m "${capitalized_label}/$1" --no-verify --author="${AUTHOR}"
   else
     git commit -m "${capitalized_label}/$1" --no-verify --author="${AUTHOR}"
   fi
+  if [[ -n "$coauthors_str" ]]; then
+    git commit --amend --no-edit -m "$coauthors_str"
+  fi
+
+  author_counter=$(((author_counter + 1) % ${#authors[@]}))
+
   echo -e "${blue}Created commit:${cyan} ${capitalized_label}/$1${reset}"
   commits=$((commits + 1))
 }
