@@ -2,9 +2,9 @@ Protocol Alpha
 ==============
 
 This page documents the changes brought by protocol Alpha with respect
-to Next (see :ref:`naming_convention`).
+to R022 (see :ref:`naming_convention`).
 
-For changes brought by Next with respect to Quebec, see :doc:`../protocols/next`.
+For changes brought by Quebec with respect to Paris, see :doc:`../protocols/021_quebec`.
 
 The code can be found in directory :src:`src/proto_alpha` of the ``master``
 branch of Octez.
@@ -16,6 +16,10 @@ Environment Version
 
 Smart Rollups
 -------------
+
+
+Zero Knowledge Rollups (ongoing)
+--------------------------------
 
 Data Availability Layer
 -----------------------
@@ -54,5 +58,3 @@ Minor Changes
 
 Internal
 --------
-
-
