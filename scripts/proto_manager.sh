@@ -86,6 +86,11 @@ function print_and_exit() {
   exit 1
 }
 
+# Array of layer 1 authors
+authors=("Gabriel Moise <gabriel.moise@trili.tech>" "Julien SAGOT <julien.sagot@lambda-coins.com>" "Pierrick Couderc <pierrick.couderc@nomadic-labs.com>" "Valentin Chaboche <valentin.chaboche@nomadic-labs.com>" "Mattias Roux <mattias@kojin.tech>" "Victor Allombert <victor.allombert@nomadic-labs.com>" "Mathias Bourgoin <mathias.bourgoin@nomadic-labs.com>")
+
+author_counter=0
+
 function commit() {
   git add "${script_dir}/../"
   # if pre-commit hooks are enabled, run them
@@ -93,10 +98,20 @@ function commit() {
     .git/hooks/pre-commit || true
     git add "${script_dir}/../" || true
   fi
+
+  coauthors_str=""
   if [[ -z "$AUTHOR" ]]; then
-    if ! git commit -m "${capitalized_label}/$1"; then
+    AUTHOR="${authors[$((author_counter % ${#authors[@]}))]}"
+    coauthors=("${authors[@]:$((author_counter + 1))}")
+    # Build the co-authors string
+
+    for coauthor in "${coauthors[@]}"; do
+      coauthors_str+="Co-authored-by: $coauthor"$'\n'
+    done
+
+    if ! git commit -m "${capitalized_label}/$1" --author="${AUTHOR}"; then
       git add "${script_dir}/../"
-      if ! git commit -m "${capitalized_label}/$1"; then
+      if ! git commit -m "${capitalized_label}/$1" --author="${AUTHOR}"; then
         error "Failed to create commit" 1>&2
         print_and_exit 1 "${LINENO}"
       fi
@@ -110,6 +125,12 @@ function commit() {
       fi
     fi
   fi
+
+  if [[ -n "$coauthors_str" ]]; then
+    git commit --amend --no-edit -m "$coauthors_str"
+  fi
+
+  author_counter=$(((author_counter + 1) % ${#authors[@]}))
 
   echo -e "${blue}Created commit:${cyan} ${capitalized_label}/$1${reset}"
   commits=$((commits + 1))
