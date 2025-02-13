@@ -127,7 +127,7 @@ function commit() {
   fi
 
   if [[ -n "$coauthors_str" ]]; then
-    git commit --amend --no-edit -m "${capitalized_label}/$1\n\n${coauthors_str}"
+    git commit --amend --no-edit -m "${capitalized_label}/$1" -m "${coauthors_str}"
   fi
 
   author_counter=$(((author_counter + 1) % ${#authors[@]}))
@@ -160,7 +160,7 @@ function commit_no_hooks() {
     git commit -m "${capitalized_label}/$1" --no-verify --author="${DEFAULT_AUTHOR}"
   fi
   if [[ -n "$coauthors_str" ]]; then
-    git commit --amend --no-edit -m "${capitalized_label}/$1\n\n${coauthors_str}"
+    git commit --amend --no-edit -m "${capitalized_label}/$1" -m "${coauthors_str}"
   fi
 
   author_counter=$(((author_counter + 1) % ${#authors[@]}))
