@@ -298,9 +298,6 @@ module type S = sig
     module File_manager : File_manager.S with module Index = Index
 
     val file_manager : repo -> File_manager.t
-
-    module Dict : Dict.S
-
     val dict : repo -> Dict.t
 
     module Dispatcher : Dispatcher.S

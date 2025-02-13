@@ -85,14 +85,13 @@ module Key = Brassaia_pack_unix.Pack_key.Make (Schema.Hash)
 module Io = Brassaia_pack_unix.Io.Unix
 module Io_errors = Brassaia_pack_unix.Io_errors
 module File_manager = Brassaia_pack_unix.File_manager.Make (Index)
-module Dict = Brassaia_pack_unix.Dict.Make (File_manager)
+module Dict = File_manager.Dict
 module Dispatcher = Brassaia_pack_unix.Dispatcher.Make (File_manager)
 module Io_Errors = Brassaia_pack_unix.Io_errors
 module Lower = Brassaia_pack_unix.Lower
 
 module Pack =
-  Brassaia_pack_unix.Pack_store.Make (File_manager) (Dict) (Dispatcher)
-    (Schema.Hash)
+  Brassaia_pack_unix.Pack_store.Make (File_manager) (Dispatcher) (Schema.Hash)
     (Contents)
 
 module Branch =
@@ -138,7 +137,7 @@ struct
   let get_dict ?name ~readonly ~fresh () =
     let name = Option.value name ~default:(fresh_name "dict") in
     let file_manager = config ~readonly ~fresh name |> get_file_manager in
-    let dict = Dict.init file_manager |> Io_errors.raise_if_error in
+    let dict = File_manager.dict file_manager in
     { name; dict; file_manager }
 
   let close_dict d =
@@ -159,7 +158,7 @@ struct
     let dispatcher = Dispatcher.init file_manager |> Io_errors.raise_if_error in
     (* open the index created by the fm. *)
     let index = File_manager.index file_manager in
-    let dict = Dict.init file_manager |> Io_errors.raise_if_error in
+    let dict = File_manager.dict file_manager in
     let lru = Some (Brassaia_pack_unix.Lru.create config) in
     let pack = Pack.init ~config ~file_manager ~dict ~dispatcher ~lru in
     (f := fun () -> File_manager.flush file_manager |> Io_errors.raise_if_error);

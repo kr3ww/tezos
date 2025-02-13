@@ -21,7 +21,7 @@ module type Persistent = sig
   include S
 
   type file_manager
-  type dict
+  type dict = Dict.t
   type dispatcher
 
   val init :

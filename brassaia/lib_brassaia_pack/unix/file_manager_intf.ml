@@ -60,7 +60,7 @@ module type S = sig
 
   module Io = Io.Unix
   module Control = Control_file.Upper
-  module Dict = Append_only_file
+  module Dict = Dict
   module Suffix = Chunked_suffix
   module Index : Pack_index.S
   module Sparse = Sparse_file
@@ -234,9 +234,6 @@ module type S = sig
   (** Execute the reload routine.
 
       Is a no-op if the control file did not change. *)
-
-  val register_dict_consumer :
-    t -> after_reload:(unit -> (unit, Io_errors.t) result) -> unit
 
   val register_prefix_consumer :
     t -> after_reload:(unit -> (unit, Io_errors.t) result) -> unit
