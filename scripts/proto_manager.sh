@@ -101,7 +101,7 @@ function commit() {
 
   coauthors_str=""
   if [[ -z "$AUTHOR" ]]; then
-    AUTHOR="${authors[$((author_counter % ${#authors[@]}))]}"
+    DEFAULT_AUTHOR="${authors[$((author_counter % ${#authors[@]}))]}"
     coauthors=("${authors[@]:$((author_counter + 1))}")
     # Build the co-authors string
 
@@ -109,9 +109,9 @@ function commit() {
       coauthors_str+="Co-authored-by: $coauthor"$'\n'
     done
 
-    if ! git commit -m "${capitalized_label}/$1" --author="${AUTHOR}"; then
+    if ! git commit -m "${capitalized_label}/$1" --author="${DEFAULT_AUTHOR}"; then
       git add "${script_dir}/../"
-      if ! git commit -m "${capitalized_label}/$1" --author="${AUTHOR}"; then
+      if ! git commit -m "${capitalized_label}/$1" --author="${DEFAULT_AUTHOR}"; then
         error "Failed to create commit" 1>&2
         print_and_exit 1 "${LINENO}"
       fi
@@ -148,16 +148,16 @@ function commit_no_hooks() {
   coauthors_str=""
   # if pre-commit hooks are enabled, run them
   if [[ -z "$AUTHOR" ]]; then
-    AUTHOR="${authors[$((author_counter % ${#authors[@]}))]}"
+    DEFAULT_AUTHOR="${authors[$((author_counter % ${#authors[@]}))]}"
     coauthors=("${authors[@]:$((author_counter + 1))}")
     # Build the co-authors string
 
     for coauthor in "${coauthors[@]}"; do
       coauthors_str+="Co-authored-by: $coauthor"$'\n'
     done
-    git commit -m "${capitalized_label}/$1" --no-verify --author="${AUTHOR}"
+    git commit -m "${capitalized_label}/$1" --no-verify --author="${DEFAULT_AUTHOR}"
   else
-    git commit -m "${capitalized_label}/$1" --no-verify --author="${AUTHOR}"
+    git commit -m "${capitalized_label}/$1" --no-verify --author="${DEFAULT_AUTHOR}"
   fi
   if [[ -n "$coauthors_str" ]]; then
     git commit --amend --no-edit -m "$coauthors_str"
