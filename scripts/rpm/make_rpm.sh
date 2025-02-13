@@ -47,13 +47,20 @@ rpm_arch=$(uname -m)
 #
 for specfile in "$myhome"/*spec.in; do
   pg=$(basename "$specfile" | sed -e 's/-spec.in$//g')
-  echo "===> Building package $pg v$pkg_vers rev $OCTEZ_PKGREV"
+  _pkgv=${pkg_vers}
+
+  # EVM node and others don't use the parent version number
+  #
+  if [ -f "${common}/${pg}.vmeth" ]; then
+     _pkgv="$(sh ${common}/${pg}.vmeth)"
+  fi
+  echo "===> Building package $pg v$_pkgv rev $OCTEZ_PKGREV"
 
   # Derivative variables
   #
   rpm_name=${OCTEZ_PKGNAME}-${pg}
   init_name=${OCTEZ_REALNAME}-${pg}
-  rpm_vers=$(echo "${pkg_vers}" | tr -d '~' | tr '-' '_')
+  rpm_vers=$(echo "${_pkgv}" | tr -d '~' | tr '-' '_')
   rpm_fullname="${rpm_name}-${rpm_vers}-${OCTEZ_PKGREV}.${rpm_arch}.rpm"
 
   binaries=$(fixBinaryList "${common}/${pg}-binaries")
