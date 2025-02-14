@@ -350,6 +350,14 @@ module Term = struct
     in
     Arg.(value & flag & info ~docs ~doc ["verbose"])
 
+  let max_opened_p2p_connections =
+    let open Cmdliner in
+    let doc = "Maximum number of concurrent P2P connections allowed." in
+    Arg.(
+      value
+      & opt (some int) None
+      & info ~docs ~doc ~docv:"NAT" ["max-opened-p2p-connections"])
+
   (* Experimental features. *)
 
   let term process =
@@ -359,7 +367,7 @@ module Term = struct
        $ public_addr $ endpoint $ metrics_addr $ attester_profile
        $ producer_profile $ observer_profile $ bootstrap_profile $ peers
        $ history_mode $ service_name $ service_namespace $ fetch_trusted_setup
-       $ verbose))
+       $ verbose $ max_opened_p2p_connections))
 end
 
 type t = Run | Config_init | Config_update | Debug_print_store_schemas
@@ -518,12 +526,14 @@ type options = {
   experimental_features : experimental_features;
   fetch_trusted_setup : bool option;
   verbose : bool;
+  max_opened_p2p_connections : int option;
 }
 
 let make ~run =
   let run subcommand data_dir rpc_addr expected_pow listen_addr public_addr
       endpoint metrics_addr attesters producers observers bootstrap_flag peers
-      history_mode service_name service_namespace fetch_trusted_setup verbose =
+      history_mode service_name service_namespace fetch_trusted_setup verbose
+      max_opened_p2p_connections =
     let run profile =
       run
         subcommand
@@ -543,6 +553,7 @@ let make ~run =
           experimental_features = ();
           fetch_trusted_setup;
           verbose;
+          max_opened_p2p_connections;
         }
     in
     let profile = Operator_profile.make ~attesters ~producers ?observers () in

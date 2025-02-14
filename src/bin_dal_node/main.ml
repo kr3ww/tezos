@@ -43,6 +43,7 @@ let merge
         experimental_features;
         fetch_trusted_setup;
         verbose;
+        max_opened_p2p_connections;
       } configuration =
   let profile =
     match profile with
@@ -81,6 +82,11 @@ let merge
         experimental_features
         configuration.experimental_features;
     verbose = configuration.verbose || verbose;
+    max_opened_p2p_connections =
+      Option.fold
+        ~none:configuration.max_opened_p2p_connections
+        ~some:Option.some
+        max_opened_p2p_connections;
   }
 
 let wrap_with_error main_promise =

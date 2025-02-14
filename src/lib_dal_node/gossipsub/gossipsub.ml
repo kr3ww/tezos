@@ -48,7 +48,7 @@ module Transport_layer = struct
     let special_addresses =
       ["0.0.0.0"; "127.0.0.1"; "localhost"; "[::]"; "::1"]
     in
-    fun ~network_name ~public_addr ~is_bootstrap_peer config limits ->
+    fun ?fd_pool ~network_name ~public_addr ~is_bootstrap_peer config limits ->
       let advertised_net_addr =
         if
           not
@@ -71,6 +71,7 @@ module Transport_layer = struct
       in
       let config = {config with advertised_port = advertised_net_port} in
       P2p.create
+        ?fd_pool
         ~config
         ~limits
         Types.P2P.Metadata.Peer.config

@@ -85,6 +85,7 @@ module Transport_layer : sig
       creates a new instance of type {!t}. It is a wrapper on top of
       {!P2p.create}. *)
   val create :
+    ?fd_pool:P2p_fd.fd_pool ->
     network_name:Distributed_db_version.Name.t ->
     public_addr:P2p_point.Id.t ->
     is_bootstrap_peer:bool ->
