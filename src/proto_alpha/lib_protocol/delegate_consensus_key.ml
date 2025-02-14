@@ -26,7 +26,7 @@
 type error +=
   | Invalid_consensus_key_update_noop of Cycle_repr.t
   | Invalid_consensus_key_update_active
-  | Invalid_consensus_key_update_tz4 of Bls.Public_key.t
+  | Invalid_consensus_key_update_tz4 of Bls_aug.Public_key.t
 
 let () =
   register_error_kind
@@ -65,9 +65,9 @@ let () =
       Format.fprintf
         ppf
         "The consensus key %a is forbidden as it is a BLS public key."
-        Bls.Public_key_hash.pp
-        (Bls.Public_key.hash pk))
-    Data_encoding.(obj1 (req "delegate_pk" Bls.Public_key.encoding))
+        Bls_aug.Public_key_hash.pp
+        (Bls_aug.Public_key.hash pk))
+    Data_encoding.(obj1 (req "delegate_pk" Bls_aug.Public_key.encoding))
     (function Invalid_consensus_key_update_tz4 pk -> Some pk | _ -> None)
     (fun pk -> Invalid_consensus_key_update_tz4 pk)
 

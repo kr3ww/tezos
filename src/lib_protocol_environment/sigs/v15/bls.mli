@@ -26,8 +26,6 @@
 
 (** Tezos - BLS12-381 cryptography *)
 
-include S.AGGREGATE_SIGNATURE with type watermark := bytes
-
 (** Module to access/expose the primitives of BLS12-381 *)
 module Primitive : sig
   module Fr : S.PRIME_FIELD
