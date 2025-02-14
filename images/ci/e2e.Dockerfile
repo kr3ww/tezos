@@ -1,12 +1,41 @@
 FROM alpine:3.20
 
+# Use alpine /bin/ash and set shell options
+# See https://docs.docker.com/build/building/best-practices/#using-pipes
+SHELL ["/bin/ash", "-euo", "pipefail", "-c"]
+
+# runtime
+
+# hadolint ignore=DL3018
+RUN apk update \
+ && apk add --no-cache \
+    binutils \
+    gcc \
+    gmp \
+    libgmpxx \
+    hidapi \
+    libc-dev \
+    libev \
+    libffi \
+    # Used by 'scripts/install_dal_trusted_setup.sh' below
+    curl \
+    sudo \
+    sqlite-libs --repository=https://dl-cdn.alpinelinux.org/alpine/v3.21/main \
+    # Used by teztale
+    openssl-libs-static \
+    sqlite-dev \
+    postgresql-dev
+
+
+# e2e test
+
 # hadolint ignore=DL3018
 RUN apk update \
  && apk add --no-cache curl \
  ## Add npm from 3.21 main repository instead of 3.20 to get a newer version of nodejs.
  ## Should solve related hanging problems  cf. https://github.com/npm/cli/issues/4028
  ## Notes: npm is in community, node in main. npm version is currently identical in 3.20 and 3.21
- && apk add --no-cache npm --repository=https://dl-cdn.alpinelinux.org/alpine/v3.21/main \
+ && apk add --no-cache npm --repository=https://dl-cdn.alpinelinux.org/alpine/v3.21/main --repository=https://dl-cdn.alpinelinux.org/alpine/v3.21/community \
     && apk add --no-cache git file make jq websocat gcc clang lld ca-certificates build-base musl-dev libusb-dev linux-headers procps-ng
 # https://stackoverflow.com/questions/10439862/npm-install-sqlite3-error
 # hadolint ignore=DL3016
@@ -17,8 +46,8 @@ RUN apk update \
 # datadog/ci image used for the [datadog_ci] image
 # (cf. ci/bin/common.ml)
 # hadolint ignore=DL3016
-RUN npm --verbose install -g "@datadog/datadog-ci@2.44.0" \
+RUN npm --verbose install -g "@datadog/datadog-ci@2.48.0"
  # We need eth since e2e tests. This requires git as well.
- && npm --verbose install -g eth-cli@2.0.2 \
+RUN npm --verbose install -g eth-cli@2.0.2
  # We need solc to compile solidity smart-contracts
- && npm --verbose install -g solc@0.8.26
+RUN npm --verbose install -g solc@0.8.26
