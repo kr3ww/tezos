@@ -4,7 +4,9 @@ FROM alpine:3.20
 # See https://docs.docker.com/build/building/best-practices/#using-pipes
 SHELL ["/bin/ash", "-euo", "pipefail", "-c"]
 
+#########
 # runtime
+#########
 
 # hadolint ignore=DL3018
 RUN apk update \
@@ -27,7 +29,66 @@ RUN apk update \
     postgresql-dev
 
 
+##########
+# prebuild
+##########
+
+# RUN apk update \
+# # Do not use apk --no-cache here because opam needs the cache.
+# # See https://github.com/ocaml/opam/issues/5186
+#  && apk add --no-cache \
+#     autoconf \
+#     automake \
+#     bash \
+#     build-base \
+#     ca-certificates \
+#     cargo \
+#     cmake \
+#     coreutils \
+#     eudev-dev \
+#     git \
+#     gmp-dev \
+#     jq \
+#     libev-dev \
+#     libffi-dev \
+#     libtool \
+#     linux-headers \
+#     m4 \
+#     ncurses-dev \
+#     openssh-client \
+#     openssl-dev \
+#     patch \
+#     perl \
+#     postgresql14-dev \
+#     rsync \
+#     tar \
+#     unzip \
+#     wget \
+#     xz \
+#     zlib-dev \
+#     zlib-static \
+#     libusb-dev \
+#     hidapi-dev \
+#     sccache \
+#     shfmt \
+#     upx \
+#     protobuf \
+#     protobuf-dev \
+#     sqlite-static \
+#     sqlite-dev \
+#  # Opam from Edge is Opam 2.2
+#  && apk add --no-cache \
+#     opam --repository=https://dl-cdn.alpinelinux.org/alpine/edge/community
+
+# RUN git clone https://gitlab.com/tezos/tezos.git
+
+
+
+
+
+##########
 # e2e test
+##########
 
 # hadolint ignore=DL3018
 #sqlite-libs --repository=https://dl-cdn.alpinelinux.org/alpine/v3.21/main \
