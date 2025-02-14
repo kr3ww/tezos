@@ -20,7 +20,7 @@ RUN apk update \
     # Used by 'scripts/install_dal_trusted_setup.sh' below
     curl \
     sudo \
-    sqlite-libs --repository=https://dl-cdn.alpinelinux.org/alpine/v3.21/main \
+    sqlite-libs \
     # Used by teztale
     openssl-libs-static \
     sqlite-dev \
@@ -30,13 +30,15 @@ RUN apk update \
 # e2e test
 
 # hadolint ignore=DL3018
+#sqlite-libs --repository=https://dl-cdn.alpinelinux.org/alpine/v3.21/main \
+RUN apk del sqlite-dev sqlite-libs
 RUN apk update \
  && apk add --no-cache curl \
  ## Add npm from 3.21 main repository instead of 3.20 to get a newer version of nodejs.
  ## Should solve related hanging problems  cf. https://github.com/npm/cli/issues/4028
  ## Notes: npm is in community, node in main. npm version is currently identical in 3.20 and 3.21
- && apk add --no-cache npm --repository=https://dl-cdn.alpinelinux.org/alpine/v3.21/main --repository=https://dl-cdn.alpinelinux.org/alpine/v3.21/community \
-    && apk add --no-cache git file make jq websocat gcc clang lld ca-certificates build-base musl-dev libusb-dev linux-headers procps-ng
+ && apk add --no-cache npm --repository=https://dl-cdn.alpinelinux.org/alpine/v3.21/main \
+ && apk add --no-cache git file make jq websocat gcc clang lld ca-certificates build-base musl-dev libusb-dev linux-headers procps-ng
 # https://stackoverflow.com/questions/10439862/npm-install-sqlite3-error
 # hadolint ignore=DL3016
 # RUN npm --verbose install sqlite3 --build-from-source
