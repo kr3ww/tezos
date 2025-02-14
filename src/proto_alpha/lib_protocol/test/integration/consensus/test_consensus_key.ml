@@ -214,7 +214,7 @@ let test_tz4_consensus_key ~allow_tz4_delegate_enable () =
     Context.init_with_constants1 {constants with allow_tz4_delegate_enable}
   in
   let account1_pkh = Context.Contract.pkh contract in
-  let consensus_account = Account.new_account ~algo:Bls () in
+  let consensus_account = Account.new_account ~algo:Bls_aug () in
   let delegate = account1_pkh in
   let consensus_pk = consensus_account.pk in
   let consensus_pkh = consensus_account.pkh in
@@ -224,7 +224,7 @@ let test_tz4_consensus_key ~allow_tz4_delegate_enable () =
   let* operation =
     Op.update_consensus_key (B blk') (Contract.Implicit delegate) consensus_pk
   in
-  let tz4_pk = match consensus_pk with Bls pk -> pk | _ -> assert false in
+  let tz4_pk = match consensus_pk with Bls_aug pk -> pk | _ -> assert false in
   let* inc = Incremental.begin_construction blk' in
   if allow_tz4_delegate_enable then
     let expect_failure = function

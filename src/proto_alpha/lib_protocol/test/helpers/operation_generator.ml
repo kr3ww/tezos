@@ -168,7 +168,14 @@ let random_tz3 =
 let random_tz4 =
   let open QCheck2.Gen in
   let+ str = string_size (pure Signature.Bls_aug.Public_key_hash.size) in
-  (Bls (Signature.Bls_aug.Public_key_hash.of_string_exn str) : public_key_hash)
+  (Bls_aug (Signature.Bls_aug.Public_key_hash.of_string_exn str)
+    : public_key_hash)
+
+let random_tz5 =
+  let open QCheck2.Gen in
+  let+ str = string_size (pure Signature.Bls_pop.Public_key_hash.size) in
+  (Bls_pop (Signature.Bls_pop.Public_key_hash.of_string_exn str)
+    : public_key_hash)
 
 let random_pkh =
   let open QCheck2.Gen in
@@ -177,7 +184,8 @@ let random_pkh =
   | Ed25519 -> random_tz1
   | Secp256k1 -> random_tz2
   | P256 -> random_tz3
-  | Bls -> random_tz4
+  | Bls_aug -> random_tz4
+  | Bls_pop -> random_tz5
 
 let random_pk =
   let open QCheck2.Gen in
@@ -200,9 +208,13 @@ let random_signature =
   | Some P256 ->
       let+ str = string_size (pure Signature.P256.size) in
       (P256 (Signature.P256.of_string_exn str) : Signature.t)
-  | Some Bls ->
+  | Some Bls_aug ->
       let+ seed = random_seed in
-      let _, _, sk = Signature.generate_key ~algo:Bls ~seed () in
+      let _, _, sk = Signature.generate_key ~algo:Bls_aug ~seed () in
+      Signature.sign sk Bytes.empty
+  | Some Bls_pop ->
+      let+ seed = random_seed in
+      let _, _, sk = Signature.generate_key ~algo:Bls_pop ~seed () in
       Signature.sign sk Bytes.empty
 
 let random_signature =
@@ -215,6 +227,7 @@ let random_signature =
         of_secp256k1 Signature.Secp256k1.zero;
         of_p256 Signature.P256.zero;
         of_bls Signature.Bls_aug.zero;
+        of_bls_pop Signature.Bls_pop.zero;
         Unknown (Bytes.make 64 '\000');
       ]
     ()

@@ -680,7 +680,7 @@ let forge_and_sign_consensus_vote global_state ~branch unsigned_consensus_vote :
   let unsigned_operation = (shell, Contents_list contents) in
   let bls_mode =
     match delegate.consensus_key.public_key with
-    | Bls _ -> global_state.constants.parametric.aggregate_attestation
+    | Bls_pop _ -> global_state.constants.parametric.aggregate_attestation
     | _ -> false
   in
   let encoding =

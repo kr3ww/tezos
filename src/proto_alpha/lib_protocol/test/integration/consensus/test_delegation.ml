@@ -1557,7 +1557,7 @@ let test_bls_account_self_delegate ~allow_tz4_delegate_enable () =
     Context.init1 ~consensus_threshold_size:0 ~allow_tz4_delegate_enable ()
   in
   let {Account.pkh = tz4_pkh; pk = tz4_pk; _} =
-    Account.new_account ~algo:Bls ()
+    Account.new_account ~algo:Bls_aug ()
   in
   let tz4_contract = Alpha_context.Contract.Implicit tz4_pkh in
   let* operation =
@@ -1573,7 +1573,7 @@ let test_bls_account_self_delegate ~allow_tz4_delegate_enable () =
   let* b = Block.bake ~operation b in
   let* operation = Op.delegation (B b) tz4_contract (Some tz4_pkh) in
   let* inc = Incremental.begin_construction b in
-  let tz4_pkh = match tz4_pkh with Bls pkh -> pkh | _ -> assert false in
+  let tz4_pkh = match tz4_pkh with Bls_aug pkh -> pkh | _ -> assert false in
   if allow_tz4_delegate_enable then
     let* (_i : Incremental.t) = Incremental.validate_operation inc operation in
     return_unit

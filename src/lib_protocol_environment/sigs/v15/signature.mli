@@ -28,13 +28,15 @@ type public_key_hash =
   | Ed25519 of Ed25519.Public_key_hash.t
   | Secp256k1 of Secp256k1.Public_key_hash.t
   | P256 of P256.Public_key_hash.t
-  | Bls of Bls_aug.Public_key_hash.t
+  | Bls_aug of Bls_aug.Public_key_hash.t
+  | Bls_pop of Bls_pop.Public_key_hash.t
 
 type public_key =
   | Ed25519 of Ed25519.Public_key.t
   | Secp256k1 of Secp256k1.Public_key.t
   | P256 of P256.Public_key.t
-  | Bls of Bls_aug.Public_key.t
+  | Bls_aug of Bls_aug.Public_key.t
+  | Bls_pop of Bls_pop.Public_key.t
 
 type watermark =
   | Block_header of Chain_id.t
@@ -46,7 +48,8 @@ type signature =
   | Ed25519 of Ed25519.t
   | Secp256k1 of Secp256k1.t
   | P256 of P256.t
-  | Bls of Bls_aug.t
+  | Bls_aug of Bls_aug.t
+  | Bls_pop of Bls_pop.t
   | Unknown of Bytes.t
 
 type prefix = Bls_aug_prefix of Bytes.t | Bls_pop_prefix of Bytes.t
