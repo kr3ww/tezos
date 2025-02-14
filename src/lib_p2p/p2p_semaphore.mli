@@ -7,7 +7,7 @@
 
 type t
 
-type error += Overfull_waiting_list
+type error += Full_waiting_queue
 
 type filling_info = Free_space of int | Full_with_wait_queue of int
 
@@ -25,5 +25,5 @@ val release : t -> unit Lwt.t
     fails if the free space and the wait queue length of [t] are non-zero simultaneously. *)
 val get_filling_info : t -> (filling_info, tztrace) Lwt_result.t
 
-(** [is_overfull t] fails with [Overfull_waiting_list] if the waiting list is longer than the size of semaphore. *)
+(** [is_overfull t] fails with [Full_waiting_queue] if the waiting list is longer than the size of semaphore. *)
 val is_overfull : t -> (unit, error trace) result Lwt.t

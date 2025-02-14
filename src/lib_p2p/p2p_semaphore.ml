@@ -5,7 +5,22 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-type error += Overfull_waiting_list
+type error += Full_waiting_queue
+
+let () =
+  let description =
+    "Not only the maximum number of connection has been reached, but the \
+     waiting queue for connections is already full."
+  in
+  register_error_kind
+    `Permanent
+    ~id:"p2p.semaphore.Full_waiting_queue"
+    ~title:"Connection rejected since waiting queue is full"
+    ~description
+    ~pp:(fun ppf () -> Format.fprintf ppf "%s" description)
+    Data_encoding.empty
+    (function Full_waiting_queue -> Some () | _ -> None)
+    (fun () -> Full_waiting_queue)
 
 type t = {
   max : int;
@@ -65,5 +80,4 @@ let get_filling_info t =
         "It should not happen that both free space and wait queue length are \
          simultaneously non-zero."
 
-let is_overfull t =
-  fail_when (t.wait_queue_length > t.max) Overfull_waiting_list
+let is_overfull t = fail_when (t.wait_queue_length > t.max) Full_waiting_queue
