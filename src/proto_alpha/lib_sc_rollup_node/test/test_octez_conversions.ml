@@ -111,15 +111,17 @@ let random_seed ~rng_state =
       Char.chr (Random.State.int rng_state 256))
 
 let random_algo ~rng_state : Signature.algo =
-  match Random.State.int rng_state 3 with
+  match Random.State.int rng_state 4 with
   | 0 -> Ed25519
   | 1 -> Secp256k1
   | 2 -> P256
-  | 3 -> Bls
+  | 3 -> Bls_aug
+  | 4 -> Bls_pop
   | _ -> assert false
 
 let gen_algo =
-  QCheck2.Gen.oneofl [Tezos_crypto.Signature.Ed25519; Secp256k1; P256; Bls_aug]
+  QCheck2.Gen.oneofl
+    [Tezos_crypto.Signature.Ed25519; Secp256k1; P256; Bls_aug; Bls_pop]
 
 let gen_pkh =
   let open QCheck2.Gen in

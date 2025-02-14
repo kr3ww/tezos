@@ -665,7 +665,7 @@ let attestations_aggregate_descriptor =
               let delegate = Option.value ~default:delegate consensus_key_opt in
               let* signer = Account.find delegate in
               match (slots_opt, signer.sk) with
-              | Some (_ :: _), Bls _ ->
+              | Some (_ :: _), Bls_pop _ ->
                   let* op = Op.raw_attestation ~delegate state.block in
                   return (Some op)
               | _, _ -> return_none)

@@ -616,10 +616,14 @@ let signature_size_of_algo : Signature.algo -> int = function
   | Ed25519 -> Signature.Ed25519.size
   | Secp256k1 -> Signature.Secp256k1.size
   | P256 -> Signature.P256.size
-  | Bls ->
+  | Bls_aug ->
       (* BLS signatures in operations are encoded with 2 extra bytes: a [ff]
          prefix and a tag [03]. *)
       Signature.Bls_aug.size + 2
+  | Bls_pop ->
+      (* BLS signatures in operations are encoded with 2 extra bytes: a [ff]
+         prefix and a tag [03]. *)
+      Signature.Bls_pop.size + 2
 
 (* This value is used as a safety guard for gas limit. *)
 let default_safety_guard = Gas.Arith.(integral_of_int_exn 100)
@@ -1502,7 +1506,8 @@ let inject_manager_operation cctxt ~chain ~block ?successor_level ?branch
     | Ed25519 _ -> Signature.Ed25519
     | Secp256k1 _ -> Secp256k1
     | P256 _ -> P256
-    | Bls _ -> Bls
+    | Bls_aug _ -> Bls_aug
+    | Bls_pop _ -> Bls_pop
   in
   match key with
   | None when not (has_reveal operations) -> (

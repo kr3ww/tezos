@@ -224,7 +224,7 @@ module Operation = struct
       if Constants.aggregate_attestation ctxt then
         (* attestations signed by BLS keys uses a dedicated serialization encoding *)
         match (op.protocol_data.contents, key) with
-        | Single (Attestation _), Bls _ -> bls_mode_unsigned_encoding
+        | Single (Attestation _), Bls_pop _ -> bls_mode_unsigned_encoding
         | _ -> unsigned_encoding
       else unsigned_encoding
     in

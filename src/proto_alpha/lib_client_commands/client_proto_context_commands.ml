@@ -2345,7 +2345,7 @@ let commands_rw () =
           in
           let* secret_key_uri =
             match public_key with
-            | Bls _ ->
+            | Bls_pop _ ->
                 let pkh = Signature.Public_key.hash public_key in
                 let* _, _, secret_key_uri = Client_keys.get_key cctxt pkh in
                 return_some secret_key_uri
@@ -2401,7 +2401,7 @@ let commands_rw () =
         in
         let* secret_key_uri =
           match public_key with
-          | Bls _ ->
+          | Bls_pop _ ->
               let pkh = Signature.Public_key.hash public_key in
               let* _, _, secret_key_uri = Client_keys.get_key cctxt pkh in
               return_some secret_key_uri

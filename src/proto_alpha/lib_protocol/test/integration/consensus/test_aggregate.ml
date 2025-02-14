@@ -21,7 +21,7 @@ let init_genesis_with_some_bls_accounts ?policy ?dal_enable
   let*? random_accounts = Account.generate_accounts 3 in
   let*? bls_accounts =
     List.init ~when_negative_length:[] 2 (fun _ ->
-        Account.new_account ~algo:Signature.Bls ())
+        Account.new_account ~algo:Signature.Bls_pop ())
   in
   let bootstrap_accounts =
     Account.make_bootstrap_accounts (random_accounts @ bls_accounts)

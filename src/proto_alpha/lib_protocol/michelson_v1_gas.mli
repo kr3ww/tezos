@@ -239,7 +239,7 @@ module Cost_of : sig
 
     val dip : Gas.cost
 
-    type algo = Ed25519 | Secp256k1 | P256 | Bls
+    type algo = Ed25519 | Secp256k1 | P256 | Bls_aug | Bls_pop
 
     val algo_of_public_key : Signature.public_key -> algo
 

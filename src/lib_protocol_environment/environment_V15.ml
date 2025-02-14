@@ -89,11 +89,11 @@ module type T = sig
         Tezos_crypto.Signature.Bls_pop.Public_key.t
        and type Bls_pop.t = Tezos_crypto.Signature.Bls_pop.t
        and type Signature.public_key_hash =
-        Tezos_crypto.Signature.V1.public_key_hash
-       and type Signature.public_key = Tezos_crypto.Signature.V1.public_key
-       and type Signature.signature = Tezos_crypto.Signature.V1.signature
-       and type Signature.t = Tezos_crypto.Signature.V1.t
-       and type Signature.watermark = Tezos_crypto.Signature.V1.watermark
+        Tezos_crypto.Signature.V2.public_key_hash
+       and type Signature.public_key = Tezos_crypto.Signature.V2.public_key
+       and type Signature.signature = Tezos_crypto.Signature.V2.signature
+       and type Signature.t = Tezos_crypto.Signature.V2.t
+       and type Signature.watermark = Tezos_crypto.Signature.V2.watermark
        and type Micheline.canonical_location = Micheline.canonical_location
        and type 'a Micheline.canonical = 'a Micheline.canonical
        and type Z.t = Z.t
@@ -346,7 +346,7 @@ struct
   module Bls_pop = Tezos_crypto.Signature.Bls_pop
 
   module Signature = struct
-    include Tezos_crypto.Signature.V1
+    include Tezos_crypto.Signature.V2
 
     let check ?watermark pk s bytes =
       (check
@@ -361,7 +361,8 @@ struct
              | Ed25519 _ -> "check_signature_ed25519"
              | Secp256k1 _ -> "check_signature_secp256k1"
              | P256 _ -> "check_signature_p256"
-             | Bls_aug _ -> "check_signature_bls_aug");
+             | Bls_aug _ -> "check_signature_bls_aug"
+             | Bls_pop _ -> "check_signature_bls_pop");
            ]])
   end
 
@@ -1597,9 +1598,6 @@ struct
       | Ok () -> Ok true
 
     let share_is_trap delegate share ~traps_fraction =
-      let delegate =
-        Tezos_crypto.Signature.V_latest.Of_V1.public_key_hash delegate
-      in
       match
         Tezos_crypto_dal.Trap.share_is_trap delegate share ~traps_fraction
       with

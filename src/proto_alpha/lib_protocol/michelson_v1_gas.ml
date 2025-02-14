@@ -304,28 +304,31 @@ module Cost_of = struct
 
     let view = atomic_step_cost cost_N_IView
 
-    type algo = Ed25519 | Secp256k1 | P256 | Bls
+    type algo = Ed25519 | Secp256k1 | P256 | Bls_aug | Bls_pop
 
     let algo_of_public_key (pkey : Signature.public_key) =
       match pkey with
       | Ed25519 _ -> Ed25519
       | Secp256k1 _ -> Secp256k1
       | P256 _ -> P256
-      | Bls _ -> Bls
+      | Bls_aug _ -> Bls_aug
+      | Bls_pop _ -> Bls_pop
 
     let algo_of_public_key_hash (pkh : Signature.public_key_hash) =
       match pkh with
       | Ed25519 _ -> Ed25519
       | Secp256k1 _ -> Secp256k1
       | P256 _ -> P256
-      | Bls _ -> Bls
+      | Bls_aug _ -> Bls_aug
+      | Bls_pop _ -> Bls_pop
 
     let check_signature_on_algo algo length =
       match algo with
       | Ed25519 -> cost_N_ICheck_signature_ed25519 length
       | Secp256k1 -> cost_N_ICheck_signature_secp256k1 length
       | P256 -> cost_N_ICheck_signature_p256 length
-      | Bls -> cost_N_ICheck_signature_bls length
+      | Bls_aug -> cost_N_ICheck_signature_bls length
+      | Bls_pop -> cost_N_ICheck_signature_bls length
 
     let check_signature pkey b =
       check_signature_on_algo (algo_of_public_key pkey) (Bytes.length b)

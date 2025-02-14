@@ -45,7 +45,8 @@ let random_algo ~rng_state : Signature.algo =
   | 0 -> Ed25519
   | 1 -> Secp256k1
   | 2 -> P256
-  | 3 -> Bls
+  | 3 -> Bls_aug
+  | 4 -> Bls_pop
   | _ -> assert false
 
 let new_account ?(rng_state = Random.State.make_self_init ())

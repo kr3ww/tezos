@@ -124,8 +124,8 @@ let check_unused ctxt pkh =
 let check_not_tz4 : Signature.Public_key.t -> unit tzresult =
   let open Result_syntax in
   function
-  | Bls pk -> tzfail (Invalid_consensus_key_update_tz4 pk)
-  | Ed25519 _ | Secp256k1 _ | P256 _ -> return_unit
+  | Bls_aug pk -> tzfail (Invalid_consensus_key_update_tz4 pk)
+  | Ed25519 _ | Secp256k1 _ | P256 _ | Bls_pop _ -> return_unit
 
 let set_unused = Storage.Consensus_keys.remove
 

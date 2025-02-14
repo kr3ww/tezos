@@ -1433,14 +1433,14 @@ let apply_manager_operation :
         in
         let* ctxt =
           match (public_key, proof) with
-          | Bls bls_public_key, Some (Bls _ as proof) ->
+          | Bls_pop bls_public_key, Some (Bls_pop _ as proof) ->
               let*? ctxt =
                 let gas_cost_for_sig_check =
                   let open Saturation_repr.Syntax in
-                  let size = Bls_aug.Public_key.size bls_public_key in
+                  let size = Bls_pop.Public_key.size bls_public_key in
                   Operation_costs.serialization_cost size
                   + Michelson_v1_gas.Cost_of.Interpreter.check_signature_on_algo
-                      Bls
+                      Bls_pop
                       size
                 in
                 Gas.consume ctxt gas_cost_for_sig_check

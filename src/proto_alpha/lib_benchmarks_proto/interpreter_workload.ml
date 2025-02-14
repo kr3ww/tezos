@@ -1459,9 +1459,14 @@ let extract_ir_sized_step :
           let signature = Size.of_int Signature.P256.size in
           let message = Size.bytes message in
           Instructions.check_signature_p256 pk signature message
-      | Signature.Bls pk ->
+      | Signature.Bls_aug pk ->
           let pk = Size.of_int (Signature.Bls_aug.Public_key.size pk) in
           let signature = Size.of_int Signature.Bls_aug.size in
+          let message = Size.bytes message in
+          Instructions.check_signature_bls pk signature message
+      | Signature.Bls_pop pk ->
+          let pk = Size.of_int (Signature.Bls_pop.Public_key.size pk) in
+          let signature = Size.of_int Signature.Bls_pop.size in
           let message = Size.bytes message in
           Instructions.check_signature_bls pk signature message)
   | IHash_key (_, _), _ -> Instructions.hash_key

@@ -142,7 +142,8 @@ let aggregate attestations =
           op
         in
         match (contents, signature) with
-        | Single (Attestation {consensus_content; _}), Some (Bls bls_sig) -> (
+        | Single (Attestation {consensus_content; _}), Some (Bls_pop bls_sig)
+          -> (
             let {slot; _} = consensus_content in
             match acc with
             | Some (shell, proposal, slots, signatures) ->
@@ -157,14 +158,12 @@ let aggregate attestations =
   in
   let open Option_syntax in
   let* shell, consensus_content, committee, signatures = aggregate_content in
-  let+ signature =
-    Bls12_381_signature.MinPk.aggregate_signature_opt signatures
-  in
+  let+ signature = Signature.Bls_pop.aggregate_signature_opt signatures in
   let contents =
     Single (Attestations_aggregate {consensus_content; committee})
   in
   let protocol_data =
-    Operation_data {contents; signature = Some (Bls signature)}
+    Operation_data {contents; signature = Some (Bls_pop signature)}
   in
   {shell; protocol_data}
 
@@ -196,7 +195,7 @@ let attestations_aggregate ?committee ?level ?round ?block_payload_hash ?branch
         @@ List.filter_map
              (fun attester ->
                match attester.Plugin.RPC.Validators.consensus_key with
-               | Bls _ -> Some attester.delegate
+               | Bls_pop _ -> Some attester.delegate
                | _ -> None)
              attesters
   in
