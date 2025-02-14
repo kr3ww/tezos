@@ -83,6 +83,11 @@ module type T = sig
        and type Bls_aug.Public_key.t =
         Tezos_crypto.Signature.Bls_aug.Public_key.t
        and type Bls_aug.t = Tezos_crypto.Signature.Bls_aug.t
+       and type Bls_pop.Public_key_hash.t =
+        Tezos_crypto.Signature.Bls_pop.Public_key_hash.t
+       and type Bls_pop.Public_key.t =
+        Tezos_crypto.Signature.Bls_pop.Public_key.t
+       and type Bls_pop.t = Tezos_crypto.Signature.Bls_pop.t
        and type Signature.public_key_hash =
         Tezos_crypto.Signature.V1.public_key_hash
        and type Signature.public_key = Tezos_crypto.Signature.V1.public_key

@@ -49,7 +49,7 @@ type signature =
   | Bls of Bls_aug.t
   | Unknown of Bytes.t
 
-type prefix = Bls_prefix of Bytes.t
+type prefix = Bls_aug_prefix of Bytes.t | Bls_pop_prefix of Bytes.t
 
 include
   S.SPLIT_SIGNATURE
