@@ -188,6 +188,10 @@ DAL node
   from the layer 1 node (MR :gl:`!17284`). Profile encoding has been modified
   (MR :gl:`!17200`).
 
+- **Feature** The DAL node can be launched with the `--max-opened-p2p-connections <INT>`
+  option, which allows to limit the number of network connections which can be
+  simultaneously opened by the DAL node. (MR :gl:`!16350`)
+
 Protocol
 ~~~~~~~~
 
