@@ -62,7 +62,7 @@ RUN apk update \
     # Used by 'scripts/install_dal_trusted_setup.sh' below
     curl \
     sudo \
-    sqlite-libs \
+    sqlite-libs --repository=https://dl-cdn.alpinelinux.org/alpine/v3.21/main \
     # Used by teztale
     openssl-libs-static \
     sqlite-dev \
