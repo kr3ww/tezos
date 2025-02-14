@@ -1435,12 +1435,11 @@ mod tests {
             })
             .unwrap(),
             Instruction::try_from(TaggedInstruction {
-                opcode: OpCode::Jri,
+                opcode: OpCode::Jr,
                 args: TaggedArgs {
                     rd: nz::ra.into(),
                     rs1: nz::a0.into(),
                     rs2: nz::ra.into(),
-                    imm: 0,
                     ..TaggedArgs::DEFAULT
                 },
             })
