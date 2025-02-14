@@ -344,7 +344,7 @@ SHELL ["/bin/ash", "-euo", "pipefail", "-c"]
 
 # hadolint ignore=DL3018,DL3019
 RUN apk update \
- && apk add --no-cache curl npm git file make jq websocat \
+ && apk add --no-cache curl git file make jq websocat \
  gcc clang lld ca-certificates build-base musl-dev libusb-dev linux-headers \
     procps-ng \
  ## Add npm from 3.21 main repository instead of 3.20 to get a newer version of nodejs.
