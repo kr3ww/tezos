@@ -2402,7 +2402,7 @@ module Manager = struct
              check the proof. *)
           let gas_cost_for_sig_check =
             let open Saturation_repr.Syntax in
-            let size = Bls.Public_key.size bls_public_key in
+            let size = Bls_aug.Public_key.size bls_public_key in
             Operation_costs.serialization_cost size
             + Michelson_v1_gas.Cost_of.Interpreter.check_signature_on_algo
                 Bls

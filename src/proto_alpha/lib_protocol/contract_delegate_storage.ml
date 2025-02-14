@@ -23,7 +23,8 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-type error += (* `Permanent *) Forbidden_tz4_delegate of Bls.Public_key_hash.t
+type error +=
+  | (* `Permanent *) Forbidden_tz4_delegate of Bls_aug.Public_key_hash.t
 
 let () =
   register_error_kind
@@ -35,9 +36,9 @@ let () =
       Format.fprintf
         ppf
         "The delegate %a is forbidden as it is a BLS public key hash."
-        Bls.Public_key_hash.pp
+        Bls_aug.Public_key_hash.pp
         implicit)
-    Data_encoding.(obj1 (req "delegate" Bls.Public_key_hash.encoding))
+    Data_encoding.(obj1 (req "delegate" Bls_aug.Public_key_hash.encoding))
     (function Forbidden_tz4_delegate d -> Some d | _ -> None)
     (fun d -> Forbidden_tz4_delegate d)
 

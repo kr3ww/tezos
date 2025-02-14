@@ -30,7 +30,8 @@
 
 (** The hash of a BLS public key is used as the primary identifier
     of ticket holders within a transaction rollup. *)
-include module type of Bls.Public_key_hash with type t = Bls.Public_key_hash.t
+include
+  module type of Bls_aug.Public_key_hash with type t = Bls_aug.Public_key_hash.t
 
 type address = t
 

@@ -25,16 +25,16 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-include Bls.Public_key_hash
+include Bls_aug.Public_key_hash
 
 type address = t
 
 let in_memory_size : t -> Cache_memory_helpers.sint =
  fun _ ->
   let open Cache_memory_helpers in
-  header_size +! word_size +! string_size_gen Bls.Public_key_hash.size
+  header_size +! word_size +! string_size_gen Bls_aug.Public_key_hash.size
 
-let size _ = Bls.Public_key_hash.size
+let size _ = Bls_aug.Public_key_hash.size
 
 module Indexable = struct
   include Indexable.Make (struct
