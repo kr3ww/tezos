@@ -139,7 +139,7 @@ val write : t -> Bytes.t -> (unit, read_write_error) result Lwt.t
 (** [socket ?fd_semaphore ()] returns a fresh fd.
     If [fd_semaphore] is [None], this call always succeed.
     If [fd_semaphore] is [Some p], it succeeds whenever [p] has a free element which can be taken. *)
-val socket : ?fd_semaphore:P2p_semaphore.t -> unit -> t Lwt.t
+val socket : ?fd_semaphore:P2p_semaphore.t -> unit -> t tzresult Lwt.t
 
 (** [create_listening_socket ?reuse_port ~backlog ?addr port] creates
     a socket that listens on [addr] or [Ipaddr.V6.unspecified] if
@@ -167,6 +167,6 @@ val connect : t -> Lwt_unix.sockaddr -> (unit, connect_error) result Lwt.t
 val accept :
   ?fd_semaphore:P2p_semaphore.t ->
   Lwt_unix.file_descr ->
-  (t * Lwt_unix.sockaddr, accept_error) result Lwt.t
+  (t * Lwt_unix.sockaddr, (accept_error, tztrace) Either.t) result Lwt.t
 
 module Table : Hashtbl.S with type key = t

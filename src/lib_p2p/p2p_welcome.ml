@@ -62,7 +62,7 @@ let rec worker_loop st =
           ~error:(function
             (* These are temporary system errors, giving some time for
                the system to recover *)
-            | `System_error ex ->
+            | Either.Left (`System_error ex) ->
                 let* () =
                   Events.(emit incoming_error)
                     (TzTrace.make (error_of_exn ex), "system")
@@ -72,16 +72,17 @@ let rec worker_loop st =
                 Lwt.return_ok ()
             (* These errors are specific to attempted incoming connection,
                ignoring them. *)
-            | `Socket_error ex ->
+            | Either.Left (`Socket_error ex) ->
                 let* () =
                   Events.(emit incoming_error)
                     (TzTrace.make (error_of_exn ex), "socket")
                 in
                 Lwt.return (Ok ())
-            | `Unexpected_error ex ->
+            | Either.Left (`Unexpected_error ex) ->
                 (* TODO: https://gitlab.com/tezos/tezos/-/issues/5632
                    Losing some information here... *)
-                Lwt.return_error (TzTrace.make (error_of_exn ex)))
+                Lwt.return_error (TzTrace.make (error_of_exn ex))
+            | Either.Right e -> Lwt.return_error e)
           r)
   in
   match r with

@@ -5,6 +5,8 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+type error += Overfull_waiting_list
+
 type t = {
   max : int;
   mutable free : int;
@@ -62,3 +64,6 @@ let get_filling_info t =
       failwith
         "It should not happen that both free space and wait queue length are \
          simultaneously non-zero."
+
+let is_overfull t =
+  fail_when (t.wait_queue_length > t.max) Overfull_waiting_list

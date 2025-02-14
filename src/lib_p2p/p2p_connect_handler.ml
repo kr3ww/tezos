@@ -720,7 +720,7 @@ let connect ?trusted ?expected_peer_id ?timeout t point =
       let timestamp = Time.System.now () in
       P2p_point_state.set_requested ~timestamp point_info canceler ;
       let fd_semaphore = P2p_pool.get_fd_semaphore t.pool in
-      let*! fd = P2p_fd.socket ?fd_semaphore () in
+      let* fd = P2p_fd.socket ?fd_semaphore () in
       P2p_fd.set_point ~point fd ;
       let uaddr = Lwt_unix.ADDR_INET (Ipaddr_unix.V6.to_inet_addr addr, port) in
       let*! () = Events.(emit connect_status) ("start", point) in
@@ -849,11 +849,12 @@ module Internal_for_tests = struct
           let connection_info =
             P2p_connection.Internal_for_tests.Info.mock default_metadata
           in
-          let authenticated_connection =
+          let open Lwt_syntax in
+          let* authenticated_connection =
             P2p_socket.Internal_for_tests.mock_authenticated_connection
               default_metadata
           in
-          Lwt.return_ok (connection_info, authenticated_connection));
+          Lwt_result.return (connection_info, authenticated_connection));
       socket_accept =
         (fun ?incoming_message_queue_size:_
              ?outgoing_message_queue_size:_

@@ -32,11 +32,12 @@
 
 let mock_conn ?(reader = Lwt_pipe.Maybe_bounded.create ())
     ?(writer = Lwt_pipe.Maybe_bounded.create ()) () =
-  let socket =
-    let auth_connection =
+  let open Lwt_syntax in
+  let* socket =
+    let* auth_connection =
       P2p_socket.Internal_for_tests.mock_authenticated_connection ()
     in
-    P2p_socket.Internal_for_tests.mock ~reader ~writer auth_connection
+    return @@ P2p_socket.Internal_for_tests.mock ~reader ~writer auth_connection
   in
   let peer_info =
     P2p_peer_state.Info.create ~created:(Time.System.now ()) ~peer_metadata:()
@@ -47,16 +48,17 @@ let mock_conn ?(reader = Lwt_pipe.Maybe_bounded.create ())
   let canceler = Lwt_canceler.create () in
   let callback = P2p_protocol.create_private () in
   let version = Network_version.Internal_for_tests.mock () in
-  P2p_conn.create
-    ~conn:socket
-    ~point_info:None
-    ~peer_info
-    ~messages
-    ~canceler
-    ~greylister:(fun ~motive:_ -> Lwt.return_unit)
-    ~callback
-    ~disable_peer_discovery:true
-    version
+  return
+  @@ P2p_conn.create
+       ~conn:socket
+       ~point_info:None
+       ~peer_info
+       ~messages
+       ~canceler
+       ~greylister:(fun ~motive:_ -> Lwt.return_unit)
+       ~callback
+       ~disable_peer_discovery:true
+       version
 
 (** This test checks that when disabling the peer discovery feature,
    [P2p_node.t] connctions can ignore [Bootstrap] and [Advertize]
@@ -71,7 +73,7 @@ let check_message_consumption_without_peer_discovery () =
   let reader = Lwt_pipe.Maybe_bounded.create () in
 
   (* Instantiate the connexion and starts the worker. *)
-  let conn = mock_conn ~reader () in
+  let* conn = mock_conn ~reader () in
 
   (* Push a Bootstrap, an Advertise, then a message in the socket. *)
   let messages =
@@ -96,7 +98,6 @@ let check_message_consumption_without_peer_discovery () =
 
   (* Releasing resources to end the test properly. *)
   let* () = P2p_conn.close ~reason:(User "end of the tests") conn in
-
   match res with
   | Ok () -> unit
   | Error [Timeout] ->

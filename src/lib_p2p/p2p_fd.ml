@@ -141,14 +141,15 @@ let pp_read_write_error fmt = function
 let create =
   let counter = ref 0 in
   fun ?fd_semaphore fd ->
-    let open Lwt_syntax in
+    let open Lwt_result_syntax in
     let* wakener =
       Option.fold
-        ~none:(return return)
+        ~none:(return Lwt.return)
         ~some:(fun fd_semaphore ->
+          let* () = P2p_semaphore.is_overfull fd_semaphore in
           (* This let* is the one which garantees that we wait until a slot in
              the semaphore is taken before creating the [t] object. *)
-          let* () = P2p_semaphore.acquire fd_semaphore in
+          let*! () = P2p_semaphore.acquire fd_semaphore in
           return (fun () -> P2p_semaphore.release fd_semaphore))
         fd_semaphore
     in
@@ -165,7 +166,7 @@ let create =
         wakener;
       }
     in
-    let* () = Events.(emit create_fd) t.id in
+    let*! () = Events.(emit create_fd) t.id in
     return t
 
 let string_of_sockaddr addr =
@@ -359,47 +360,48 @@ let connect t saddr =
 let accept ?fd_semaphore listening_socket =
   let open Lwt_result_syntax in
   let* fd, saddr =
-    Lwt.catch
-      (fun () ->
-        Lwt_unix.accept ~cloexec:true listening_socket |> Lwt.map Result.ok)
-      (function
-        (* Unix errors related to the failure to create one connection,
-           No reason to abort just now, but we want to stress out that we
-           have a problem preventing us from accepting new connections. *)
-        | Unix.Unix_error
-            ( ( EMFILE (* Too many open files by the process *)
-              | ENFILE (* Too many open files in the system *)
-              | ENETDOWN (* Network is down *) ),
-              _,
-              _ ) as e ->
-            Lwt.return_error @@ `System_error e
-        (* These are socket-specific errors. Ignoring. *)
-        | Unix.Unix_error
-            ( ( EAGAIN (* Resource temporarily unavailable; try again *)
-              | EWOULDBLOCK (* Operation would block *)
-              | ENOPROTOOPT (* Protocol not available *)
-              | EOPNOTSUPP (* Operation not supported on socket *)
-              | ENETUNREACH (* Network is unreachable *)
-              | ECONNABORTED (* Software caused connection abort *)
-              | ECONNRESET (* Connection reset by peer *)
-              | ETIMEDOUT (* Connection timed out *)
-              | EHOSTDOWN (* Host is down *)
-              | EHOSTUNREACH (* No route to host *)
-              (* Ugly hack to catch EPROTO and ENONET, Protocol error, which
-                 are not defined in the Unix module (which is 20 years late on
-                 the POSIX standard). A better solution is to use the package
-                 ocaml-unix-errno or redo the work *)
-              | EUNKNOWNERR (71 | 64)
-              (* On Linux EPROTO is 71, ENONET is 64 On BSD systems, accept
-                 cannot raise EPROTO.  71 is EREMOTE   for openBSD, NetBSD,
-                 Darwin, which is irrelevant here 64 is EHOSTDOWN for openBSD,
-                 NetBSD, Darwin, which is already caught *) ),
-              _,
-              _ ) as e ->
-            Lwt.return_error @@ `Socket_error e
-        | ex -> Lwt.return_error @@ `Unexpected_error ex)
+    Lwt_result.map_error Either.left
+    @@ Lwt.catch
+         (fun () ->
+           Lwt_unix.accept ~cloexec:true listening_socket |> Lwt.map Result.ok)
+         (function
+           (* Unix errors related to the failure to create one connection,
+              No reason to abort just now, but we want to stress out that we
+              have a problem preventing us from accepting new connections. *)
+           | Unix.Unix_error
+               ( ( EMFILE (* Too many open files by the process *)
+                 | ENFILE (* Too many open files in the system *)
+                 | ENETDOWN (* Network is down *) ),
+                 _,
+                 _ ) as e ->
+               Lwt.return_error @@ `System_error e
+           (* These are socket-specific errors. Ignoring. *)
+           | Unix.Unix_error
+               ( ( EAGAIN (* Resource temporarily unavailable; try again *)
+                 | EWOULDBLOCK (* Operation would block *)
+                 | ENOPROTOOPT (* Protocol not available *)
+                 | EOPNOTSUPP (* Operation not supported on socket *)
+                 | ENETUNREACH (* Network is unreachable *)
+                 | ECONNABORTED (* Software caused connection abort *)
+                 | ECONNRESET (* Connection reset by peer *)
+                 | ETIMEDOUT (* Connection timed out *)
+                 | EHOSTDOWN (* Host is down *)
+                 | EHOSTUNREACH (* No route to host *)
+                 (* Ugly hack to catch EPROTO and ENONET, Protocol error, which
+                    are not defined in the Unix module (which is 20 years late on
+                    the POSIX standard). A better solution is to use the package
+                    ocaml-unix-errno or redo the work *)
+                 | EUNKNOWNERR (71 | 64)
+                 (* On Linux EPROTO is 71, ENONET is 64 On BSD systems, accept
+                    cannot raise EPROTO.  71 is EREMOTE   for openBSD, NetBSD,
+                    Darwin, which is irrelevant here 64 is EHOSTDOWN for openBSD,
+                    NetBSD, Darwin, which is already caught *) ),
+                 _,
+                 _ ) as e ->
+               Lwt.return_error @@ `Socket_error e
+           | ex -> Lwt.return_error @@ `Unexpected_error ex)
   in
-  let*! t = create ?fd_semaphore fd in
+  let* t = Lwt_result.map_error Either.right @@ create ?fd_semaphore fd in
   let*! () = Events.(emit accept_fd) (t.id, string_of_sockaddr saddr) in
   return (t, saddr)
 

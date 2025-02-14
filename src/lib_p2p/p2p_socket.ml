@@ -907,14 +907,20 @@ module Internal_for_tests = struct
           remote_nonce = Tezos_crypto.Crypto_box.zero_nonce;
         }
     in
-    let scheduled_conn =
-      let f2d_t = Tezos_base_unix.Event_loop.main_run (P2p_fd.socket ()) in
-      P2p_io_scheduler.register
-        (P2p_io_scheduler.create ~read_buffer_size:0 ())
-        f2d_t
+    let open Lwt_syntax in
+    let* scheduled_conn =
+      let* socket = P2p_fd.socket () in
+      let f2d_t =
+        match socket with Ok socket -> socket | Error _ -> assert false
+        (* [P2p_fd.socket] cannot fail when not given a fd_semaphore. *)
+      in
+      return
+      @@ P2p_io_scheduler.register
+           (P2p_io_scheduler.create ~read_buffer_size:0 ())
+           f2d_t
     in
     let info = P2p_connection.Internal_for_tests.Info.mock default_metadata in
-    {scheduled_conn; info; cryptobox_data}
+    return @@ {scheduled_conn; info; cryptobox_data}
 
   module Crypto = struct
     type data = Crypto.data
