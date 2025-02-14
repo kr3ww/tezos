@@ -363,6 +363,11 @@ let deterministic_nonce_hash sk msg =
 
 let aggregate_signature_opt = Bls12_381_signature.MinPk.aggregate_signature_opt
 
+let aggregate_pks = Bls12_381_signature.MinPk.Pop.aggregate_pks
+
+let remove_pks_from_aggregate =
+  Bls12_381_signature.MinPk.Pop.remove_pks_from_aggregate
+
 module Primitive = struct
   include Bls12_381
 

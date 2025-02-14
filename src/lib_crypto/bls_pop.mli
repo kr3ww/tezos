@@ -41,3 +41,8 @@ module Primitive : sig
 end
 
 val aggregate_signature_opt : t list -> t option
+
+val aggregate_pks : Public_key.t list -> Public_key.t option
+
+val remove_pks_from_aggregate :
+  Public_key.t list -> Public_key.t -> Public_key.t option
