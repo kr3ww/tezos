@@ -122,4 +122,14 @@ module P = struct
     (params |> of_scipy, tvalues |> of_scipy)
 end
 
+module S = struct
+  module LinearModel = struct end
+end
+
 include P
+include S
+
+module LinearModel = struct
+  include P.LinearModel
+  include S.LinearModel
+end
