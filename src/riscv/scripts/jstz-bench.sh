@@ -78,11 +78,12 @@ log_file_args=()
 ##########
 build_jstz_riscv() {
   if [ "$STATIC_INBOX" = "y" ]; then
+    exit 2
     INBOX_FILE="$INBOX_FILE" make -C jstz build-kernel-static &> /dev/null
     RUN_INBOX="$DATA_DIR"/empty.json
     echo "[]" > "$RUN_INBOX"
   else
-    make -C jstz build-kernel &> /dev/null
+    make -C jstz build-kernel-linux-musl &> /dev/null
   fi
 }
 
@@ -90,8 +91,7 @@ run_jstz_riscv() {
   LOG="$DATA_DIR/log.$1.log"
   $PROFILING_WRAPPER "./$SANDBOX_BIN" run \
     --pvm \
-    --input assets/hermit-loader \
-    --initrd jstz/target/riscv64gc-unknown-hermit/release/jstz \
+    --input jstz/target/riscv64gc-unknown-linux-musl/release/jstz \
     --inbox-file "$RUN_INBOX" \
     --address "$DEFAULT_ROLLUP_ADDRESS" \
     --timings > "$LOG"
