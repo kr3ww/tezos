@@ -657,7 +657,12 @@ let dispatch_request (rpc : Configuration.rpc) (config : Configuration.t)
                            "Not enough funds"
                            None)
                     else
-                      let* tx_hash = Tx_pool.add transaction_object txn in
+                      let* tx_hash =
+                        if config.experimental_features.enable_tx_queue then
+                          let* () = Tx_queue.inject tx_raw in
+                          return @@ Ok transaction_object.hash
+                        else Tx_pool.add transaction_object txn
+                      in
                       match tx_hash with
                       | Ok tx_hash -> rpc_ok tx_hash
                       | Error reason ->
