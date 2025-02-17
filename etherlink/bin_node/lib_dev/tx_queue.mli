@@ -39,7 +39,8 @@ type request = {
 
 (** [start ~relay_endpoint ()] starts the worker, meaning it is possible to
     call {!inject}, {!confirm} and {!beacon}. *)
-val start : relay_endpoint:Uri.t -> unit -> unit tzresult Lwt.t
+val start :
+  relay_endpoint:Uri.t -> keep_alive:bool -> unit -> unit tzresult Lwt.t
 
 (** [shutdown ()] stops the tx queue, waiting for the ongoing request
     to be processed. *)

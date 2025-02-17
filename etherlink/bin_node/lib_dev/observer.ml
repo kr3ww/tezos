@@ -179,7 +179,10 @@ let main ?network ?kernel_path ~data_dir ~(config : Configuration.t) ~no_sync
 
   let* () =
     if config.experimental_features.enable_tx_queue then
-      Tx_queue.start ~relay_endpoint:evm_node_endpoint ()
+      Tx_queue.start
+        ~relay_endpoint:evm_node_endpoint
+        ~keep_alive:config.keep_alive
+        ()
     else
       let mode =
         if config.finalized_view then

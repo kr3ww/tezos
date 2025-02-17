@@ -10,7 +10,7 @@ open Tezos_workers
 
 let two_seconds = Ptime.Span.of_int_s 2
 
-type parameters = {relay_endpoint : Uri.t}
+type parameters = {relay_endpoint : Uri.t; keep_alive : bool}
 
 type callback =
   [`Accepted of Ethereum_types.hash | `Confirmed | `Dropped | `Refused] ->
@@ -74,6 +74,7 @@ type state = {
   relay_endpoint : Uri.t;
   mutable queue : request Queue.t;
   pending : Pending_transactions.t;
+  keep_alive : bool;
 }
 
 module Types = struct
@@ -175,7 +176,7 @@ type worker = Worker.infinite Worker.queue Worker.t
 
 let uuid_seed = Random.get_state ()
 
-let send_transactions_batch ~relay_endpoint transactions =
+let send_transactions_batch ~relay_endpoint ~keep_alive transactions =
   let open Lwt_result_syntax in
   let module M = Map.Make (String) in
   let module Srt = Rpc_encodings.Send_raw_transaction in
@@ -205,7 +206,7 @@ let send_transactions_batch ~relay_endpoint transactions =
 
     let* responses =
       Rollup_services.call_service
-        ~keep_alive:true
+        ~keep_alive
         ~base:relay_endpoint
         (Batch.dispatch_batch_service ~path:Resto.Path.root)
         ()
@@ -286,6 +287,7 @@ module Handlers = struct
 
         let+ () =
           send_transactions_batch
+            ~keep_alive:state.keep_alive
             ~relay_endpoint:state.relay_endpoint
             (Queue.to_seq previous_queue)
         in
@@ -327,13 +329,14 @@ module Handlers = struct
 
   type launch_error = tztrace
 
-  let on_launch _self () ({relay_endpoint} : parameters) =
+  let on_launch _self () ({relay_endpoint; keep_alive} : parameters) =
     let open Lwt_result_syntax in
     return
       {
         relay_endpoint;
         queue = Queue.create ();
         pending = Pending_transactions.empty ();
+        keep_alive;
       }
 
   let on_error (type a b) _self _status_request (_r : (a, b) Request.t)
@@ -426,9 +429,11 @@ let nonce ~current_nonce address =
   Worker.Queue.push_request_and_wait w (Nonce {current_nonce; address})
   |> handle_request_error
 
-let start ~relay_endpoint () =
+let start ~relay_endpoint ~keep_alive () =
   let open Lwt_result_syntax in
-  let* worker = Worker.launch table () {relay_endpoint} (module Handlers) in
+  let* worker =
+    Worker.launch table () {relay_endpoint; keep_alive} (module Handlers)
+  in
   Lwt.wakeup worker_waker worker ;
   let*! () = Tx_queue_events.is_ready () in
   return_unit
