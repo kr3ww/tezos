@@ -68,3 +68,11 @@ val beacon : tick_interval:float -> unit tzresult Lwt.t
 val find :
   Ethereum_types.hash ->
   Ethereum_types.legacy_transaction_object option tzresult Lwt.t
+
+(** [nonce ~current_nonce address] returns the first gap in the tx
+    queue for [address], or [succ current_nonce] if no transaction for
+    [address] are found. *)
+val nonce :
+  current_nonce:Ethereum_types.quantity ->
+  Ethereum_types.address ->
+  Ethereum_types.quantity tzresult Lwt.t

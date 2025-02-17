@@ -517,7 +517,17 @@ let dispatch_request (rpc : Configuration.rpc) (config : Configuration.t)
             let f (address, block_param) =
               match block_param with
               | Ethereum_types.Block_parameter.(Block_parameter Pending) ->
-                  let* nonce = Tx_pool.nonce address in
+                  let* nonce =
+                    if config.experimental_features.enable_tx_queue then
+                      let* current_nonce =
+                        Backend_rpc.nonce address block_param
+                      in
+                      let current_nonce =
+                        Option.value ~default:Qty.zero current_nonce
+                      in
+                      Tx_queue.nonce ~current_nonce address
+                    else Tx_pool.nonce address
+                  in
                   rpc_ok nonce
               | _ ->
                   let* nonce = Backend_rpc.nonce address block_param in

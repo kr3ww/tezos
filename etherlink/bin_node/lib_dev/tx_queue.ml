@@ -66,6 +66,8 @@ module Pending_transactions = struct
         else Some pending)
       htbl ;
     !dropped
+
+  let fold = S.fold
 end
 
 type state = {
@@ -105,6 +107,11 @@ module Request = struct
         txn_hash : Ethereum_types.hash;
       }
         -> (Ethereum_types.legacy_transaction_object option, tztrace) t
+    | Nonce : {
+        current_nonce : Ethereum_types.quantity;
+        address : Ethereum_types.address;
+      }
+        -> (Ethereum_types.quantity, tztrace) t
     | Tick : (unit, tztrace) t
 
   type view = View : _ t -> view
@@ -140,6 +147,14 @@ module Request = struct
           (obj1 (req "request" (constant "flush")))
           (function View Tick -> Some () | _ -> None)
           (fun _ -> assert false);
+        case
+          Json_only
+          ~title:"Find"
+          (obj2
+             (req "request" (constant "find"))
+             (req "transaction_hash" Ethereum_types.hash_encoding))
+          (function View (Find {txn_hash}) -> Some ((), txn_hash) | _ -> None)
+          (fun _ -> assert false);
       ]
 
   let pp fmt (View r) =
@@ -150,6 +165,8 @@ module Request = struct
         fprintf fmt "Confirm %s" txn_hash
     | Find {txn_hash = Hash (Hex txn_hash)} -> fprintf fmt "Find %s" txn_hash
     | Tick -> fprintf fmt "Tick"
+    | Nonce {current_nonce = _; address = Address (Hex address)} ->
+        fprintf fmt "Nonce %s" address
 end
 
 module Worker = Worker.MakeSingle (Name) (Request) (Types)
@@ -277,6 +294,36 @@ module Handlers = struct
         List.iter
           (fun {callback; _} -> Lwt.async (fun () -> callback `Dropped))
           txns
+    | Nonce {current_nonce = Qty nonce; address} ->
+        let known_nonces =
+          Queue.fold
+            (fun nonces ({tx_object; _} : request) ->
+              if tx_object.from = address then
+                let (Qty nonce) = tx_object.nonce in
+                nonce :: nonces
+              else nonces)
+            []
+            state.queue
+        in
+        let known_nonces =
+          Pending_transactions.fold
+            (fun _hash ({tx_object; _} : pending) nonces ->
+              if tx_object.from = address then
+                let (Qty nonce) = tx_object.nonce in
+                nonce :: nonces
+              else nonces)
+            state.pending
+            known_nonces
+        in
+        let next_gap_nonce =
+          let rec aux next_nonce = function
+            | [] -> next_nonce
+            | nonce :: tl when nonce = next_nonce -> aux nonce tl
+            | _ -> next_nonce
+          in
+          aux (Z.succ nonce) @@ List.sort_uniq Z.compare known_nonces
+        in
+        return @@ Ethereum_types.Qty next_gap_nonce
 
   type launch_error = tztrace
 
@@ -372,6 +419,12 @@ let find txn_hash =
   let open Lwt_result_syntax in
   let*? w = Lazy.force worker in
   Worker.Queue.push_request_and_wait w (Find {txn_hash}) |> handle_request_error
+
+let nonce ~current_nonce address =
+  let open Lwt_result_syntax in
+  let*? w = Lazy.force worker in
+  Worker.Queue.push_request_and_wait w (Nonce {current_nonce; address})
+  |> handle_request_error
 
 let start ~relay_endpoint () =
   let open Lwt_result_syntax in
