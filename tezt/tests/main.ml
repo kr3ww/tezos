@@ -62,6 +62,7 @@ let register_protocol_independent_tests () =
   Rpc_tls.register_protocol_independent () ;
   Scheduled_pipeline_check.register_protocol_independent () ;
   Snoop_codegen.register_protocol_independent () ;
+  Snoop_inference.register_protocol_independent () ;
   Snoop_protocol_codegen.register_protocol_independent () ;
   Sc_rollup.register_protocol_independent () ;
   Storage_snapshots.register_protocol_independent ()
