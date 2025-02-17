@@ -27,10 +27,15 @@ type callback =
   [`Accepted of Ethereum_types.hash | `Confirmed | `Dropped | `Refused] ->
   unit Lwt.t
 
-(** A [request] submitted to the [Tx_queue] consists in a payload (that is, a
-    raw transaction) and a {!callback} that will be used to advertise the
-    transaction life cycle. *)
-type request = {payload : Ethereum_types.hex; callback : callback}
+(** A [request] submitted to the [Tx_queue] consists in a payload
+    (that is, a raw transaction), it's associated transaction object
+    and a {!callback} that will be used to advertise the transaction
+    life cycle. *)
+type request = {
+  payload : Ethereum_types.hex;
+  tx_object : Ethereum_types.legacy_transaction_object;
+  callback : callback;
+}
 
 (** [start ~relay_endpoint ()] starts the worker, meaning it is possible to
     call {!inject}, {!confirm} and {!beacon}. *)
@@ -44,7 +49,11 @@ val shutdown : unit -> unit tzresult Lwt.t
     worker queue.
 
     {b Note:} The promise will be sleeping until at least {!start} is called. *)
-val inject : ?callback:callback -> Ethereum_types.hex -> unit tzresult Lwt.t
+val inject :
+  ?callback:callback ->
+  Ethereum_types.legacy_transaction_object ->
+  Ethereum_types.hex ->
+  unit tzresult Lwt.t
 
 (** [confirm hash] is to be called by an external component to advertise a
     transaction has been included in a blueprint. *)
@@ -54,3 +63,8 @@ val confirm : Ethereum_types.hash -> unit tzresult Lwt.t
     in the [Tx_queue] every [tick_interval] seconds. *)
 val beacon : tick_interval:float -> unit tzresult Lwt.t
 
+(** [find hash] returns the transaction associated with that hash if
+    it's found in the tx_queue. *)
+val find :
+  Ethereum_types.hash ->
+  Ethereum_types.legacy_transaction_object option tzresult Lwt.t

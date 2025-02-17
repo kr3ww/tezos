@@ -16,9 +16,17 @@ type callback =
   [`Accepted of Ethereum_types.hash | `Confirmed | `Dropped | `Refused] ->
   unit Lwt.t
 
-type request = {payload : Ethereum_types.hex; callback : callback}
+type request = {
+  payload : Ethereum_types.hex;
+  tx_object : Ethereum_types.legacy_transaction_object;
+  callback : callback;
+}
 
-type pending = {callback : callback; since : Ptime.t}
+type pending = {
+  tx_object : Ethereum_types.legacy_transaction_object;
+  callback : callback;
+  since : Ptime.t;
+}
 
 module Pending_transactions = struct
   open Ethereum_types
@@ -28,8 +36,16 @@ module Pending_transactions = struct
 
   let empty () = S.create 1000
 
-  let add htbl (Hash (Hex hash)) callback =
-    S.add htbl hash ({callback; since = Time.System.now ()} : pending)
+  let add htbl
+      (({hash; _} : Ethereum_types.legacy_transaction_object) as tx_object)
+      callback =
+    let (Hash (Hex hash)) = hash in
+    S.add
+      htbl
+      hash
+      ({tx_object; callback; since = Time.System.now ()} : pending)
+
+  let find htbl (Hash (Hex hash)) = S.find htbl hash
 
   let pop htbl (Hash (Hex hash)) =
     match S.find htbl hash with
@@ -80,10 +96,15 @@ module Request = struct
   type ('a, 'b) t =
     | Inject : {
         payload : Ethereum_types.hex;
+        tx_object : Ethereum_types.legacy_transaction_object;
         callback : callback;
       }
         -> (unit, tztrace) t
     | Confirm : {txn_hash : Ethereum_types.hash} -> (unit, tztrace) t
+    | Find : {
+        txn_hash : Ethereum_types.hash;
+      }
+        -> (Ethereum_types.legacy_transaction_object option, tztrace) t
     | Tick : (unit, tztrace) t
 
   type view = View : _ t -> view
@@ -127,6 +148,7 @@ module Request = struct
     | Inject {payload = Hex txn; _} -> fprintf fmt "Inject %s" txn
     | Confirm {txn_hash = Hash (Hex txn_hash)} ->
         fprintf fmt "Confirm %s" txn_hash
+    | Find {txn_hash = Hash (Hex txn_hash)} -> fprintf fmt "Find %s" txn_hash
     | Tick -> fprintf fmt "Tick"
 end
 
@@ -144,7 +166,7 @@ let send_transactions_batch ~relay_endpoint transactions =
   else
     let rev_batch, callbacks =
       Seq.fold_left
-        (fun (rev_batch, callbacks) {payload; callback} ->
+        (fun (rev_batch, callbacks) {payload; tx_object = _; callback} ->
           let req_id = Uuidm.(v4_gen uuid_seed () |> to_string ~upper:false) in
           let txn =
             Rpc_encodings.JSONRPC.
@@ -219,15 +241,17 @@ module Handlers = struct
     let open Lwt_result_syntax in
     let state = Worker.state self in
     match request with
-    | Inject {payload; callback} ->
+    | Inject {payload; tx_object; callback} ->
         let instrumented_callback reason =
           (match reason with
-          | `Accepted hash ->
-              Pending_transactions.add state.pending hash callback
+          | `Accepted _hash ->
+              Pending_transactions.add state.pending tx_object callback
           | _ -> ()) ;
           callback reason
         in
-        Queue.add {payload; callback = instrumented_callback} state.queue ;
+        Queue.add
+          {payload; tx_object; callback = instrumented_callback}
+          state.queue ;
         return_unit
     | Confirm {txn_hash} -> (
         match Pending_transactions.pop state.pending txn_hash with
@@ -235,6 +259,10 @@ module Handlers = struct
             Lwt.async (fun () -> callback `Confirmed) ;
             return_unit
         | None -> return_unit)
+    | Find {txn_hash} -> (
+        match Pending_transactions.find state.pending txn_hash with
+        | Some {tx_object; _} -> return_some tx_object
+        | None -> return_none)
     | Tick ->
         let previous_queue = state.queue in
         state.queue <- Queue.create () ;
@@ -280,6 +308,8 @@ type error += No_worker
 
 type error += Tx_queue_is_closed
 
+type error += Tx_queue_terminated
+
 let () =
   register_error_kind
     `Permanent
@@ -296,6 +326,16 @@ let worker =
     | Lwt.Return worker -> Ok worker
     | Lwt.Fail e -> Result_syntax.tzfail (error_of_exn e)
     | Lwt.Sleep -> Result_syntax.tzfail No_worker)
+
+let handle_request_error rq =
+  let open Lwt_syntax in
+  let* rq in
+  match rq with
+  | Ok res -> return_ok res
+  | Error (Worker.Request_error errs) -> Lwt.return_error errs
+  | Error (Closed None) -> Lwt.return_error [Tx_queue_terminated]
+  | Error (Closed (Some errs)) -> Lwt.return_error errs
+  | Error (Any exn) -> Lwt.return_error [Exn exn]
 
 let bind_worker f =
   let open Lwt_result_syntax in
@@ -320,13 +360,18 @@ let rec beacon ~tick_interval =
   let*! () = Lwt_unix.sleep tick_interval in
   beacon ~tick_interval
 
-let inject ?(callback = fun _ -> Lwt_syntax.return_unit) txn =
+let inject ?(callback = fun _ -> Lwt_syntax.return_unit) tx_object txn =
   let open Lwt_syntax in
   let* worker = worker_promise in
-  push_request worker (Inject {payload = txn; callback})
+  push_request worker (Inject {payload = txn; tx_object; callback})
 
 let confirm txn_hash =
   bind_worker @@ fun w -> push_request w (Confirm {txn_hash})
+
+let find txn_hash =
+  let open Lwt_result_syntax in
+  let*? w = Lazy.force worker in
+  Worker.Queue.push_request_and_wait w (Find {txn_hash}) |> handle_request_error
 
 let start ~relay_endpoint () =
   let open Lwt_result_syntax in

@@ -563,12 +563,18 @@ let dispatch_request (rpc : Configuration.rpc) (config : Configuration.t)
         | Get_transaction_by_hash.Method ->
             let f tx_hash =
               let* transaction_object =
-                let* transaction_object = Tx_pool.find tx_hash in
+                if config.experimental_features.enable_tx_queue then
+                  Tx_queue.find tx_hash
+                else Tx_pool.find tx_hash
+              in
+              let* transaction_object =
                 match transaction_object with
                 | Some transaction_object ->
-                    (* TODO: https://gitlab.com/tezos/tezos/-/issues/7747
-                       We should instrument the TX pool to return the real
-                       transaction objects. *)
+                    (* TODO:
+                       https://gitlab.com/tezos/tezos/-/issues/7747 We
+                       should instrument the TX pool to return the
+                       real transaction objects. When the Tx pool is
+                       removed this TODO will disappear. *)
                     return_some
                       (Transaction_object.from_store_transaction_object
                          transaction_object)
@@ -659,7 +665,7 @@ let dispatch_request (rpc : Configuration.rpc) (config : Configuration.t)
                     else
                       let* tx_hash =
                         if config.experimental_features.enable_tx_queue then
-                          let* () = Tx_queue.inject tx_raw in
+                          let* () = Tx_queue.inject transaction_object tx_raw in
                           return @@ Ok transaction_object.hash
                         else Tx_pool.add transaction_object txn
                       in
