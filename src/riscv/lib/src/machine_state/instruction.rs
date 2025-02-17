@@ -370,6 +370,8 @@ pub enum OpCode {
     Jri,
     /// Same as Ld but only using NonZeroXRegisters.
     Ldnz,
+    /// Same as Sd but only using NonZeroXRegisters.
+    Sdnz,
 }
 
 impl OpCode {
@@ -425,6 +427,7 @@ impl OpCode {
             Self::Sh => Args::run_sh,
             Self::Sw => Args::run_sw,
             Self::Sd => Args::run_sd,
+            Self::Sdnz => Args::run_sdnz,
             Self::Beq => Args::run_beq,
             Self::Bne => Args::run_bne,
             Self::Blt => Args::run_blt,
@@ -823,6 +826,18 @@ macro_rules! impl_store_type {
                 .map(|_| Next(self.width))
         }
     };
+
+    ($fn: ident, non_zero) => {
+        /// SAFETY: This function must only be called on an `Args` belonging
+        /// to the same OpCode as the OpCode used to derive this function.
+        unsafe fn $fn<ML: MainMemoryLayout, M: ManagerReadWrite>(
+            &self,
+            core: &mut MachineCoreState<ML, M>,
+        ) -> Result<ProgramCounterUpdate, Exception> {
+            core.$fn(self.imm, self.rs1.nzx, self.rs2.nzx)
+                .map(|_| Next(self.width))
+        }
+    };
 }
 macro_rules! impl_fstore_type {
     ($fn: ident) => {
@@ -1166,6 +1181,7 @@ impl Args {
     impl_store_type!(run_sh);
     impl_store_type!(run_sw);
     impl_store_type!(run_sd);
+    impl_store_type!(run_sdnz, non_zero);
 
     // RV64I B-type instructions
     impl_b_type!(run_beq, non_zero);
@@ -1541,10 +1557,7 @@ impl From<&InstrCacheable> for Instruction {
                 opcode: OpCode::Sw,
                 args: args.to_args(InstrWidth::Uncompressed),
             },
-            InstrCacheable::Sd(args) => Instruction {
-                opcode: OpCode::Sd,
-                args: args.to_args(InstrWidth::Uncompressed),
-            },
+            InstrCacheable::Sd(args) => Instruction::from_ic_sd(args),
 
             // RV64I B-type instructions
             InstrCacheable::Beq(args) => Instruction::from_ic_beq(args),
