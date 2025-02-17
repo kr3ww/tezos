@@ -43,6 +43,8 @@ val export :
 (** Print a table as CSV to stdout *)
 val export_stdout : ?separator:char -> ?linebreak:char -> csv -> unit
 
+val to_string : ?separator:char -> ?linebreak:char -> csv -> string
+
 (** Load a CSV file *)
 val import : filename:string -> ?separator:char -> unit -> csv
 

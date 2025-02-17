@@ -127,3 +127,12 @@ let export_stdout ?(separator = ',') ?(linebreak = '\n') (data : csv) =
       Format.printf "%s%c" s linebreak)
     data ;
   flush stdout
+
+let to_string ?(separator = ',') ?(linebreak = '\n') (data : csv) =
+  let sep_str = String.make 1 separator in
+  List.fold_left
+    (fun acc line ->
+      let s = String.concat sep_str line in
+      Format.sprintf "%s%s%c" acc s linebreak)
+    ""
+    data
