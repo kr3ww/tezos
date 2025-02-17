@@ -7,6 +7,18 @@
 
 open Eio
 
+module File_descriptor = struct
+  type t =
+    | File of Eio.File.rw_ty Eio.Resource.t
+    | Sink of Eio_unix.sink_ty Eio.Resource.t
+
+  let close = function File fd -> Eio.Resource.close fd | Sink _ -> ()
+
+  let output to_write = function
+    | File fd -> Eio.Flow.copy_string to_write fd
+    | Sink s -> Eio.Flow.copy_string to_write s
+end
+
 let rec create_dir ?(perm = 0o755) dir =
   let dir_exists = Path.is_directory dir in
   if not dir_exists then

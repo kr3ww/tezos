@@ -25,11 +25,7 @@
 
 open Error_monad
 
-type fd =
-  | File of Eio.File.rw_ty Eio.Resource.t
-  | Sink of Eio_unix.sink_ty Eio.Resource.t
-
-type current = {day : int * int * int; fd : fd}
+type current = {day : int * int * int; fd : Eio_utils.File_descriptor.t}
 
 type rotating = {
   rights : int;
@@ -38,7 +34,10 @@ type rotating = {
   current : current ref;
 }
 
-type output = Static of fd | Rotating of rotating | Syslog of unit
+type output =
+  | Static of Eio_utils.File_descriptor.t
+  | Rotating of rotating
+  | Syslog of unit
 
 type t = {
   output : output;
@@ -641,12 +640,6 @@ end) : Internal_event.SINK_EIO with type t = t = struct
         if i >= n_kept then Eio.Path.(unlink (Eio_utils.mkpath dirname / file)))
       sorted
 
-  let close_fd = function File fd -> Eio.Resource.close fd | Sink _ -> ()
-
-  let output_to_fd to_write = function
-    | File fd -> Eio.Flow.copy_string to_write fd
-    | Sink s -> Eio.Flow.copy_string to_write s
-
   let output_one_with_rotation {rights; base_path; current; days_kept} now
       to_write =
     let open Result_syntax in
@@ -658,7 +651,7 @@ end) : Internal_event.SINK_EIO with type t = t = struct
           let* output =
             if not should_rotate_output then return fd
             else (
-              close_fd fd ;
+              Eio_utils.File_descriptor.close fd ;
               let path =
                 filename_insert_before_ext
                   ~path:base_path
@@ -666,12 +659,14 @@ end) : Internal_event.SINK_EIO with type t = t = struct
               in
               let* fd =
                 Eio_utils.protect (fun () ->
-                    return @@ File (Eio_utils.openfile path ~fresh:false rights))
+                    return
+                    @@ Eio_utils.File_descriptor.File
+                         (Eio_utils.openfile path ~fresh:false rights))
               in
               current := {fd; day = today} ;
               return fd)
           in
-          output_to_fd to_write output ;
+          Eio_utils.File_descriptor.output to_write output ;
           if should_rotate_output then
             remove_older_files (Filename.dirname base_path) days_kept base_path ;
           return_unit)
@@ -684,7 +679,7 @@ end) : Internal_event.SINK_EIO with type t = t = struct
     | Static output ->
         Result.ok
         @@ Eio.Mutex.use_rw ~protect:true write_mutex (fun () ->
-               output_to_fd to_write output)
+               Eio_utils.File_descriptor.output to_write output)
     | Syslog _sys_logger ->
         Result.ok
         @@ Eio.Mutex.use_rw ~protect:true write_mutex (fun () ->
@@ -824,8 +819,9 @@ end) : Internal_event.SINK_EIO with type t = t = struct
         | Syslog _sys_logger ->
             Eio_utils.protect (fun () ->
                 Result.ok @@ () (* Syslog.close sys_logger *))
-        | Rotating output -> return @@ close_fd !(output.current).fd
-        | Static output -> return @@ close_fd output)
+        | Rotating output ->
+            return @@ Eio_utils.File_descriptor.close !(output.current).fd
+        | Static output -> return @@ Eio_utils.File_descriptor.close output)
     | `Stdout | `Stderr -> return_unit
 end
 
