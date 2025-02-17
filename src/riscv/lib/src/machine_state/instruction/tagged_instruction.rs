@@ -353,7 +353,7 @@ pub fn opcode_to_argsshape(opcode: &OpCode) -> ArgsShape {
 
         Addi | Andi | Ori | Xori | Slli | Srli | Srai | Add | Sub | Mv | Neg | And | Or | Xor
         | Sll | Srl | Sra | Jal | J | Jri | JAbs | JAbsAlr | Jr | Jalr | CAddiw | Li | CLui
-        | CLdsp | CLwsp | Nop | Beq | Beqz | Bne | Bnez | Jalri | Ldnz => ArgsShape::NZXSrcNZXDest,
+        | CLwsp | Nop | Beq | Beqz | Bne | Bnez | Jalri | Ldnz => ArgsShape::NZXSrcNZXDest,
 
         Addiw | Addw | Subw | Sllw | Srlw | Sraw | Slti | Sltiu | Slliw | Srliw | Sraiw | Slt
         | Sltu | Lui | Auipc => ArgsShape::XSrcNZXDest,
