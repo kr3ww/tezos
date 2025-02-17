@@ -15,12 +15,18 @@ module Configuration : sig
     | Gcp of {alias : string}
     | Octez_release of {tag : string}
 
+  type provisioning =
+    | Terraform of {
+        machine_type : string;
+        max_run_duration : int option;
+        os : Types.Os.t;
+      }
+    | Ssh of {address : string}
+
   type vm = private {
-    machine_type : string;
+    provisioning : provisioning;
     docker_image : docker_image;
-    max_run_duration : int option;
     binaries_path : string;
-    os : Types.Os.t;
   }
 
   type t = {name : string; vm : vm}
@@ -38,6 +44,7 @@ module Configuration : sig
     is the value provided by the environment variable [$TEZT_CLOUD].
     *)
   val make :
+    ?ssh:string ->
     ?os:Types.Os.t ->
     ?binaries_path:string ->
     ?max_run_duration:int option ->

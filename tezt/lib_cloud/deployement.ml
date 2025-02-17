@@ -46,18 +46,15 @@ module Remote = struct
     in
     Lwt.return_unit
 
-  let workspace_deploy ~workspace_name ~number_of_vms ~vm_configuration
-      ~configurations =
+  let workspace_deploy ~workspace_name ~number_of_vms ~docker_image
+      ~machine_type ~max_run_duration ~os ~configurations =
     let* () = Terraform.VM.Workspace.select workspace_name in
-    let* docker_image =
-      Agent.Configuration.uri_of_docker_image
-        vm_configuration.Agent.Configuration.docker_image
-    in
-    let machine_type = vm_configuration.machine_type in
-    let max_run_duration = vm_configuration.max_run_duration in
+    let* docker_image = Agent.Configuration.uri_of_docker_image docker_image in
+    let machine_type = machine_type in
+    let max_run_duration = max_run_duration in
     let ports_per_vm = Env.ports_per_vm in
     let base_port = Env.vm_base_port in
-    let os = vm_configuration.os in
+    let os = os in
     let auto_approve = Env.auto_approve in
     let prometheus_port = Env.prometheus_port in
     let* () =
@@ -78,7 +75,7 @@ module Remote = struct
     in
     let* zone = Env.zone () in
     let* () =
-      if vm_configuration.os = Cos then
+      if os = Cos then
         List.map (fun vm_name -> wait_docker_running ~vm_name ()) names
         |> Lwt.join
       else Lwt.return_unit
@@ -144,11 +141,44 @@ module Remote = struct
     let tezt_cloud = Env.tezt_cloud in
     let* () = Terraform.VM.Workspace.init ~tezt_cloud [workspace_name] in
     let* agents =
-      workspace_deploy
-        ~workspace_name
-        ~vm_configuration:configuration.Agent.Configuration.vm
-        ~configurations:[configuration]
-        ~number_of_vms:1
+      match configuration.vm.provisioning with
+      | Terraform {machine_type; os; max_run_duration} ->
+          workspace_deploy
+            ~workspace_name
+            ~machine_type
+            ~os
+            ~max_run_duration
+            ~docker_image:configuration.vm.docker_image
+            ~configurations:[configuration]
+            ~number_of_vms:1
+      | Ssh {address} ->
+          ignore address ;
+          let ssh_id = assert false (* from the string above. *) in
+          let point = assert false (* from the string above. *) in
+          let name = assert false (* copy what is done already. *) in
+          let next_available_port =
+            let cpt = ref 30_000 in
+            fun () ->
+              incr cpt ;
+              !cpt
+          in
+          let process_monitor =
+            if Env.process_monitoring then
+              Some
+                (Process_monitor.init ~listening_port:(next_available_port ()))
+            else None
+          in
+          Lwt.return
+            [
+              Agent.make
+                ~ssh_id
+                ~point
+                ~configuration
+                ~next_available_port
+                ~name
+                ~process_monitor
+                ();
+            ]
     in
     match agents with [agent] -> Lwt.return agent | _ -> assert false
 
@@ -221,11 +251,45 @@ module Remote = struct
              let* () = Terraform.VM.Workspace.select workspace_name in
              let* () = Terraform.VM.init () in
              let* agents =
-               workspace_deploy
-                 ~workspace_name
-                 ~number_of_vms
-                 ~vm_configuration
-                 ~configurations
+               match vm_configuration.provisioning with
+               | Terraform {machine_type; os; max_run_duration} ->
+                   workspace_deploy
+                     ~workspace_name
+                     ~machine_type
+                     ~os
+                     ~max_run_duration
+                     ~docker_image:vm_configuration.docker_image
+                     ~configurations
+                     ~number_of_vms
+               | Ssh {address} ->
+                   ignore address ;
+                   let ssh_id = assert false (* from the string above. *) in
+                   let point = assert false (* from the string above. *) in
+                   let name = assert false (* copy what is done already. *) in
+                   let next_available_port =
+                     let cpt = ref 30_000 in
+                     fun () ->
+                       incr cpt ;
+                       !cpt
+                   in
+                   let process_monitor =
+                     if Env.process_monitoring then
+                       Some
+                         (Process_monitor.init
+                            ~listening_port:(next_available_port ()))
+                     else None
+                   in
+                   Lwt.return
+                     [
+                       Agent.make
+                         ~ssh_id
+                         ~point
+                         ~configuration:(List.hd configurations)
+                         ~next_available_port
+                         ~name
+                         ~process_monitor
+                         ();
+                     ]
              in
              agents
              |> List.iter (fun agent ->

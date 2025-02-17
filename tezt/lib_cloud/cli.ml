@@ -370,3 +370,5 @@ let binaries_path =
       "Where to find binaries in the docker image by default (default is: \
        '/tmp/tezt-runners')"
     Types.Agent_configuration.default_gcp_binaries_path
+
+let ssh = Clap.optional_string ~section ~long:"with-ssh" ()

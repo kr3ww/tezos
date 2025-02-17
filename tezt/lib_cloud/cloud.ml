@@ -134,22 +134,24 @@ let shutdown ?exn t =
 
 (* This function is used to ensure we can connect to the docker image on the VM. *)
 let wait_ssh_server_running agent =
-  if (Agent.configuration agent).vm.os = Debian then Lwt.return_unit
-  else
-    match Agent.runner agent with
-    | None -> Lwt.return_unit
-    | Some runner ->
-        let is_ready _output = true in
-        let run () =
-          let cmd, args =
-            Runner.wrap_with_ssh
-              runner
-              (Runner.Shell.cmd [] "echo" ["-n"; "check"])
+  match (Agent.configuration agent).vm.provisioning with
+  | Ssh _ -> Lwt.return_unit
+  | Terraform {os = Debian; _} -> Lwt.return_unit
+  | Terraform _ -> (
+      match Agent.runner agent with
+      | None -> Lwt.return_unit
+      | Some runner ->
+          let is_ready _output = true in
+          let run () =
+            let cmd, args =
+              Runner.wrap_with_ssh
+                runner
+                (Runner.Shell.cmd [] "echo" ["-n"; "check"])
+            in
+            Process.spawn cmd (["-o"; "StrictHostKeyChecking=no"] @ args)
           in
-          Process.spawn cmd (["-o"; "StrictHostKeyChecking=no"] @ args)
-        in
-        let* _ = Env.wait_process ~is_ready ~run () in
-        Lwt.return_unit
+          let* _ = Env.wait_process ~is_ready ~run () in
+          Lwt.return_unit)
 
 let orchestrator ?(alerts = []) deployement f =
   let agents = Deployement.agents deployement in

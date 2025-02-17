@@ -29,12 +29,18 @@ module Agent_configuration : sig
 
   val default_docker_image : tezt_cloud:string -> docker_image
 
+  type provisioning =
+    | Terraform of {
+        machine_type : string;
+        max_run_duration : int option;
+        os : Os.t;
+      }
+    | Ssh of {address : string}
+
   type vm = private {
-    machine_type : string;
+    provisioning : provisioning;
     docker_image : docker_image;
-    max_run_duration : int option;
     binaries_path : string;
-    os : Os.t;
   }
 
   type t = {name : string; vm : vm}
@@ -48,10 +54,8 @@ module Agent_configuration : sig
   val default_max_run_duration : int option
 
   val make :
-    os:Os.t ->
     binaries_path:string ->
-    ?max_run_duration:int ->
-    machine_type:string ->
+    provisioning:provisioning ->
     docker_image:docker_image ->
     name:string ->
     unit ->

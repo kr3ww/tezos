@@ -72,9 +72,15 @@ let monitored_binaries agent =
 
 let agent_jingo_template agent =
   let open Jingoo.Jg_types in
+  (* Todo: Handle the other case. *)
   let Agent.Configuration.
         {
-          vm = {machine_type; docker_image; max_run_duration; binaries_path; os};
+          vm =
+            {
+              provisioning = Terraform {machine_type; os; max_run_duration};
+              docker_image;
+              binaries_path;
+            };
           name;
         } =
     Agent.configuration agent

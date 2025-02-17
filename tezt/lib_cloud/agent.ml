@@ -25,28 +25,26 @@ module Configuration = struct
       incr cpt ;
       Format.asprintf "agent-%03d" !cpt
 
-  let make ?os ?binaries_path ?max_run_duration ?machine_type ?docker_image
+  let make ?ssh ?os ?binaries_path ?max_run_duration ?machine_type ?docker_image
       ?(name = gen_name ()) () =
     let os = Option.value ~default:Cli.os os in
     let binaries_path = Option.value ~default:Cli.binaries_path binaries_path in
+    let machine_type = Option.value ~default:Cli.machine_type machine_type in
     let max_run_duration =
       let default =
         if Cli.no_max_run_duration then None else Some Cli.max_run_duration
       in
       Option.value ~default max_run_duration
     in
-    let machine_type = Option.value ~default:Cli.machine_type machine_type in
+    let provisioning =
+      match ssh with
+      | Some address -> Ssh {address}
+      | None -> Terraform {os; machine_type; max_run_duration}
+    in
     let docker_image =
       Option.value ~default:(Gcp {alias = Env.dockerfile_alias}) docker_image
     in
-    make
-      ~os
-      ~binaries_path
-      ?max_run_duration
-      ~machine_type
-      ~docker_image
-      ~name
-      ()
+    make ~binaries_path ~provisioning ~docker_image ~name ()
 end
 
 type t = {
