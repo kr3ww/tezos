@@ -81,9 +81,11 @@ val compute_error_statistics :
     whose values are already known.
 *)
 val make_problem :
+  ?verbose:bool ->
   data:'workload Measure.workload_data ->
   model:'workload Model.t ->
   overrides:(Free_variable.t -> float option) ->
+  unit ->
   problem
 
 (** [solve_problem problem solver] solves [problem] using [solver]. *)

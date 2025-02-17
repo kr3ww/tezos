@@ -203,11 +203,13 @@ let compute_error_statistics ~(predicted : matrix) ~(measured : matrix) =
 (* Making problems *)
 
 let make_problem_from_workloads : type workload.
+    ?verbose:bool ->
     data:(workload * vector) list ->
     overrides:(Free_variable.t -> float option) ->
     evaluate:(workload -> Eval_to_vector.size Eval_to_vector.repr) ->
+    unit ->
     problem =
- fun ~data ~overrides ~evaluate ->
+ fun ?(verbose = true) ~data ~overrides ~evaluate () ->
   (match data with
   | [] ->
       Stdlib.failwith
@@ -215,10 +217,12 @@ let make_problem_from_workloads : type workload.
   | _ -> ()) ;
   let line_count = List.length data in
   let model_progress =
-    Benchmark_helpers.make_progress_printer
-      Format.err_formatter
-      line_count
-      "Applying model to workload data"
+    if verbose then
+      Benchmark_helpers.make_progress_printer
+        Format.err_formatter
+        line_count
+        "Applying model to workload data"
+    else fun () -> ()
   in
   (* This function has to _preserve the order of workloads_. *)
   let lines =
@@ -260,11 +264,13 @@ let make_problem_from_workloads : type workload.
     Non_degenerate {lines; input; output; nmap}
 
 let make_problem :
+    ?verbose:bool ->
     data:'workload Measure.workload_data ->
     model:'workload Model.t ->
     overrides:(Free_variable.t -> float option) ->
+    unit ->
     problem =
- fun ~data ~model ~overrides ->
+ fun ?verbose ~data ~model ~overrides () ->
   let data =
     List.map (fun {Measure.workload; measures; _} -> (workload, measures)) data
   in
@@ -272,13 +278,22 @@ let make_problem :
   | Model.Abstract {conv; model} ->
       let module M = (val model) in
       let module M = Model.Instantiate (Eval_to_vector) (M) in
-      make_problem_from_workloads ~data ~overrides ~evaluate:(fun workload ->
-          M.model (conv workload))
+      make_problem_from_workloads
+        ?verbose
+        ~data
+        ~overrides
+        ~evaluate:(fun workload -> M.model (conv workload))
+        ()
   | Model.Aggregate {model; _} ->
-      make_problem_from_workloads ~data ~overrides ~evaluate:(fun workload ->
+      make_problem_from_workloads
+        ?verbose
+        ~data
+        ~overrides
+        ~evaluate:(fun workload ->
           let module A = (val model workload) in
           let module I = A (Eval_to_vector) in
           I.applied)
+        ()
 
 (* -------------------------------------------------------------------------- *)
 (* Exporting/importing problems/solutions to CSV *)
