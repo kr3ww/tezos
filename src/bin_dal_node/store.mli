@@ -237,6 +237,7 @@ val init : Configuration_file.t -> t tzresult Lwt.t
     publication level and slots indices.
 *)
 val add_slot_headers :
+  persistent:bool ->
   number_of_slots:int ->
   block_level:int32 ->
   (Dal_plugin.slot_header * Dal_plugin.operation_application_result) list ->

@@ -967,7 +967,7 @@ let init config =
       skip_list_cells_store;
     }
 
-let add_slot_headers ~number_of_slots ~block_level slot_headers t =
+let add_slot_headers ~persistent ~number_of_slots ~block_level slot_headers t =
   let module SI = Set.Make (Int) in
   let open Lwt_result_syntax in
   let slot_header_statuses = t.slot_header_statuses in
@@ -983,11 +983,13 @@ let add_slot_headers ~number_of_slots ~block_level slot_headers t =
         match status with
         | Dal_plugin.Succeeded ->
             let* () =
-              Statuses.add_status
-                slot_header_statuses
-                `Waiting_attestation
-                index
-              |> Errors.to_tzresult
+              if persistent then
+                Statuses.add_status
+                  slot_header_statuses
+                  `Waiting_attestation
+                  index
+                |> Errors.to_tzresult
+              else Lwt.return_ok ()
             in
             Slot_id_cache.add
               ~number_of_slots

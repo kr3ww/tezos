@@ -157,6 +157,7 @@ val publish_slot_data :
     node_store] stores [slot_headers] onto the [node_store] associated to the
     given [block_hash] baked at level [block_level]. *)
 val store_slot_headers :
+  persistent:bool ->
   number_of_slots:int ->
   block_level:int32 ->
   (Dal_plugin.slot_header * Dal_plugin.operation_application_result) list ->

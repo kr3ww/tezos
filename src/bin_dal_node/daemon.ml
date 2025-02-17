@@ -136,6 +136,10 @@ module Handler = struct
   let is_bootstrap_node ctxt =
     Node_context.get_profile_ctxt ctxt |> Profile_manager.is_bootstrap_profile
 
+  let is_attester_only_node ctxt =
+    Node_context.get_profile_ctxt ctxt
+    |> Profile_manager.is_attester_only_profile
+
   let gossipsub_message_id_commitment_validation ctxt proto_parameters
       message_id =
     let store = Node_context.get_store ctxt in
@@ -569,7 +573,9 @@ module Handler = struct
         in
         let* () =
           if not (is_bootstrap_node ctxt) then
+            let persistent = not (is_attester_only_node ctxt) in
             Slot_manager.store_slot_headers
+              ~persistent
               ~number_of_slots:proto_parameters.Types.number_of_slots
               ~block_level
               slot_headers
