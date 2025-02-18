@@ -34,11 +34,18 @@ let get_port t = t.listening_port
 let reload t run_cmd =
   let processes_names = List.map snd (get_binaries t) in
   let processes = String.concat "," processes_names in
-  let* r = run_cmd ~detach:false "command" ["-v"; executable] |> Process.wait in
+  let* r =
+    run_cmd ~detach:false "sh" ["-c"; "command -v " ^ executable]
+    |> Process.wait
+  in
   let () =
     match r with
     | WEXITED 0 -> ()
-    | _ -> Test.fail "Cannot find executable: %s" executable
+    | WEXITED n | WSTOPPED n | WSIGNALED n ->
+        Log.warn
+          "Cannot find executable: %s (command -v returned: %d)"
+          executable
+          n
   in
   Log.warn
     "Restarting prometheus-process-exporter; monitored processes = {%s}"
