@@ -19,6 +19,7 @@ module Node = struct
       let* path = Agent.copy agent ~source:path in
       let runner = Agent.runner agent in
       let rpc_port = Agent.next_available_port agent in
+
       let net_port = Agent.next_available_port agent in
       let metrics_port = Agent.next_available_port agent in
       let arguments =
@@ -29,6 +30,7 @@ module Node = struct
       create
         ?data_dir
         ?name
+        ~net_addr:"0.0.0.0"
         ~path
         ?runner
         ?rpc_external
@@ -53,6 +55,7 @@ module Node = struct
       init
         ?name
         ?data_dir
+        ~net_addr:"0.0.0.0"
         ~path
         ?runner
         ?rpc_external
