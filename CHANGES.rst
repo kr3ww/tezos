@@ -36,6 +36,9 @@ General
 
 - Removed binaries for ParisC. (MR :gl:`!16427`)
 
+- Add new BLS addresses ``Tz5`` that uses Proof of Possession cryptographic
+  scheme. (MR :gl:`!16589`)
+
 Node
 ----
 
