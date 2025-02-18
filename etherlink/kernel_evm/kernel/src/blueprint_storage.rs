@@ -611,7 +611,7 @@ mod tests {
 
     use super::*;
     use crate::block::GENESIS_PARENT_HASH;
-    use crate::configuration::{DalConfiguration, Limits, TezosContracts, CHAIN_ID};
+    use crate::configuration::{ChainConfig, DalConfiguration, Limits, TezosContracts, CHAIN_ID};
     use crate::delayed_inbox::Hash;
     use crate::storage::store_last_info_per_level_timestamp;
     use primitive_types::H256;
@@ -651,7 +651,7 @@ mod tests {
             },
             limits: Limits::default(),
             enable_fa_bridge: false,
-            chain_id: U256::from(CHAIN_ID),
+            chain_config: ChainConfig::default(),
             garbage_collect_blocks: false,
         };
 
