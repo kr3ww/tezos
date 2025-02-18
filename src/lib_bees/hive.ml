@@ -52,7 +52,7 @@ type t = {
 
 let hive_singleton = ref None
 
-exception Uninitialized_event_loop
+exception Hive_not_initialized
 
 let env () =
   match !hive_singleton with None -> None | Some {env; _} -> Some env
