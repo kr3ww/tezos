@@ -12,7 +12,6 @@ use crate::hash::SecretKeyBls;
 use crate::CryptoError;
 use crate::PublicKeyWithHash;
 use blst::min_pk;
-use blst::min_pk::{AggregateSignature, SecretKey};
 use blst::BLST_ERROR;
 
 impl TryFrom<&PublicKeyBls> for min_pk::PublicKey {
@@ -103,7 +102,7 @@ impl BlsSignature {
 
         let sigs = sigs.iter().collect::<Vec<_>>();
 
-        let aggregate = AggregateSignature::aggregate(sigs.as_slice(), true)
+        let aggregate = min_pk::AggregateSignature::aggregate(sigs.as_slice(), true)
             .map_err(|e| CryptoError::AlgorithmError(format!("BLST_ERROR: {:?}", e)))?;
 
         aggregate
@@ -126,7 +125,7 @@ impl TryFrom<&BlsSignature> for min_pk::Signature {
 impl SecretKeyBls {
     /// Derive the public key for the current secret key.
     pub fn derive_pk(&self) -> Result<PublicKeyBls, CryptoError> {
-        let sk = SecretKey::from_bytes(&self.0)
+        let sk = min_pk::SecretKey::from_bytes(&self.0)
             .map_err(|e| CryptoError::AlgorithmError(format!("BLST_ERROR: {:?}", e)))?;
 
         let pk = sk.sk_to_pk();
@@ -136,7 +135,7 @@ impl SecretKeyBls {
 
     /// Sign the given data.
     pub fn sign(&self, message: impl AsRef<[u8]>) -> Result<BlsSignature, CryptoError> {
-        let sk = SecretKey::from_bytes(&self.0)
+        let sk = min_pk::SecretKey::from_bytes(&self.0)
             .map_err(|e| CryptoError::AlgorithmError(format!("BLST_ERROR: {:?}", e)))?;
 
         let pk = sk.sk_to_pk();
@@ -158,7 +157,7 @@ fn prepend_public_key(msg: &[u8], pk: &PublicKeyBls) -> Vec<u8> {
 
 /// Generate a keypair from initial key material.
 pub fn keypair_from_ikm(ikm: [u8; 32]) -> Result<(SecretKeyBls, PublicKeyBls), CryptoError> {
-    let sk = SecretKey::key_gen(&ikm, &[])
+    let sk = min_pk::SecretKey::key_gen(&ikm, &[])
         .map_err(|e| CryptoError::AlgorithmError(format!("BLST_ERROR: {:?}", e)))?;
 
     let pk = sk.sk_to_pk();
@@ -229,17 +228,11 @@ pub fn bls_generate_keypair_with_hash(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{
-        base58::FromBase58Check,
-        hash::{ContractTz4Hash, HashTrait},
-        PublicKeyWithHash,
-    };
+    use crate::{base58::FromBase58Check, hash::HashTrait};
     use proptest::prelude::*;
 
     #[test]
     fn decoding_invalid_signature_gives_error() {
-        use super::CryptoError;
-
         let bytes: [u8; 96] = [
             212, 164, 10, 104, 205, 205, 23, 255, 218, 184, 156, 159, 150, 133, 185, 31, 221, 34,
             11, 39, 189, 17, 16, 28, 109, 72, 109, 48, 239, 105, 121, 121, 100, 149, 1, 168, 106,
@@ -274,8 +267,6 @@ mod tests {
 
     #[test]
     fn return_error_on_invalid_public_key_encoding() {
-        use super::{min_pk, PublicKeyBls};
-
         let bytes: [u8; 48] = [
             118, 187, 155, 125, 42, 190, 144, 143, 145, 250, 125, 184, 90, 9, 210, 24, 202, 72, 22,
             137, 121, 174, 233, 107, 175, 63, 167, 107, 192, 38, 60, 102, 74, 213, 169, 88, 51,
@@ -304,15 +295,12 @@ mod tests {
 
     #[test]
     fn can_verify_signature_is_true() {
-        use super::AUG_CIPHER_SUITE;
-        use blst::min_pk::SecretKey;
-
         let ikm: [u8; 32] = [
             206, 83, 215, 142, 19, 242, 183, 160, 92, 186, 87, 192, 89, 109, 82, 0, 17, 60, 248,
             194, 149, 144, 24, 238, 202, 18, 75, 107, 139, 241, 104, 198,
         ];
 
-        let sk = SecretKey::key_gen(&ikm, &[]).unwrap();
+        let sk = min_pk::SecretKey::key_gen(&ikm, &[]).unwrap();
         let pk = PublicKeyBls(sk.sk_to_pk().to_bytes().to_vec());
 
         let dst = AUG_CIPHER_SUITE.as_bytes();
@@ -383,8 +371,6 @@ mod tests {
 
     #[test]
     fn can_verify_signature_is_false() {
-        use blst::min_pk::SecretKey;
-
         let ikm: [u8; 32] = [
             139, 238, 61, 128, 196, 109, 58, 44, 13, 240, 207, 148, 246, 216, 242, 161, 132, 197,
             169, 201, 120, 146, 252, 112, 92, 255, 57, 102, 202, 178, 210, 113,
@@ -399,7 +385,7 @@ mod tests {
             48, 52, 211, 178,
         ];
 
-        let sk = SecretKey::key_gen(&ikm, &[]).unwrap();
+        let sk = min_pk::SecretKey::key_gen(&ikm, &[]).unwrap();
         let pk = PublicKeyBls(sk.sk_to_pk().to_bytes().to_vec());
 
         let msg = b"blst is such a blast";
