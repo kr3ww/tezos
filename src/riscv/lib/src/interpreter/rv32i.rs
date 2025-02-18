@@ -38,12 +38,14 @@ where
         self.write_nz(rd, result)
     }
 
-    /// `SUB` R-type instruction
+    /// Perform [`val(rs1) - val(rs2)`] and store the result in `rd`
     ///
-    /// Perform val(rs1) - val(rs2) and store the result in `rd`
-    pub fn run_sub(&mut self, rs1: XRegister, rs2: XRegister, rd: NonZeroXRegister) {
-        let lhs = self.read(rs1);
-        let rhs = self.read(rs2);
+    /// Relevant RISC-V opcodes:
+    /// - SUB
+    /// - C.SUB
+    pub fn run_sub(&mut self, rs1: NonZeroXRegister, rs2: NonZeroXRegister, rd: NonZeroXRegister) {
+        let lhs = self.read_nz(rs1);
+        let rhs = self.read_nz(rs2);
         // Wrapped subtraction in two's complement behaves the same for signed and unsigned
         let result = lhs.wrapping_sub(rhs);
         self.write_nz(rd, result)
@@ -186,23 +188,44 @@ where
         }
     }
 
-    /// `JALR` I-type instruction (note: uncompressed variant)
-    ///
-    /// Instruction mis-aligned will never be thrown because we allow C extension
-    ///
+    /// Store the next instruction address in `rd` and jump to the target address.
     /// Always returns the target address (val(rs1) + imm)
-    pub fn run_jalr(&mut self, imm: i64, rs1: XRegister, rd: XRegister) -> Address {
+    ///
+    /// Relevant RISC-V opcodes:
+    /// - `JALR`
+    pub fn run_jalri(
+        &mut self,
+        imm: i64,
+        rs1: NonZeroXRegister,
+        rd: NonZeroXRegister,
+        width: InstrWidth,
+    ) -> Address {
         // The return address to be saved in rd
-        let return_address = self.pc.read().wrapping_add(InstrWidth::Uncompressed as u64);
+        let return_address = self.pc.read().wrapping_add(width as u64);
 
         // The target address is obtained by adding the sign-extended
         // 12-bit I-immediate to the register rs1, then setting
         // the least-significant bit of the result to zero
-        let target_address = self.xregisters.read(rs1).wrapping_add(imm as u64) & !1;
+        let target_address = self.xregisters.read_nz(rs1).wrapping_add(imm as u64) & !1;
 
-        self.xregisters.write(rd, return_address);
+        self.xregisters.write_nz(rd, return_address);
 
         target_address
+    }
+
+    /// Jump to Absolute address `imm` And Link Register.
+    /// Store the next instruction address in `rd` and jump to the target address.
+    /// Always returns the target address formed by sign extending the immediate and setting
+    /// the least significant bit to 0.
+    ///
+    /// Relevant RISC-V opcodes:
+    /// - `JALR`
+    pub fn run_jabsalr(&mut self, imm: i64, rd: NonZeroXRegister, width: InstrWidth) -> Address {
+        // The return address to be saved in rd
+        let return_address = self.pc.read().wrapping_add(width as u64);
+        self.xregisters.write_nz(rd, return_address);
+
+        imm as u64 & !1
     }
 
     /// Store the next instruction address in `rd` and jump to the target address.
@@ -429,10 +452,10 @@ mod tests {
             // test sub with: res - imm = rs1 and res - rs1 = imm
             state.hart.xregisters.write(a0, res);
             state.hart.xregisters.write(t0, imm as u64);
-            state.hart.xregisters.run_sub(a0, t0, nz::a1);
+            state.hart.xregisters.run_sub(nz::a0, nz::t0, nz::a1);
             assert_eq!(state.hart.xregisters.read(a1), rs1);
             // now rs1 is in register a1
-            state.hart.xregisters.run_sub(a0, a1, nz::a1);
+            state.hart.xregisters.run_sub(nz::a0, nz::a1, nz::a1);
             assert_eq!(state.hart.xregisters.read(a1), imm as u64);
         }
     });
@@ -747,14 +770,14 @@ mod tests {
 
     backend_test!(test_jalr, F, {
         let ipc_imm_irs1_rs1_rd_fpc_frd = [
-            (42, 42, 4, a2, t1, 46, 46),
-            (0, 1001, 100, a1, t1, 1100, 4),
+            (42, 42, 4, nz::a2, nz::t1, 46, 46),
+            (0, 1001, 100, nz::a1, nz::t1, 1100, 4),
             (
                 u64::MAX - 1,
                 100,
                 -200_i64 as u64,
-                a2,
-                a2,
+                nz::a2,
+                nz::a2,
                 -100_i64 as u64,
                 2,
             ),
@@ -762,8 +785,8 @@ mod tests {
                 1_000_000_000_000,
                 1_000_000_000_000,
                 u64::MAX - 1_000_000_000_000 + 3,
-                a2,
-                t2,
+                nz::a2,
+                nz::t2,
                 2,
                 1_000_000_000_004,
             ),
@@ -772,12 +795,35 @@ mod tests {
             let mut state = create_state!(HartState, F);
 
             state.pc.write(init_pc);
-            state.xregisters.write(rs1, init_rs1);
-            let new_pc = state.run_jalr(imm, rs1, rd);
+            state.xregisters.write_nz(rs1, init_rs1);
+            let new_pc = state.run_jalri(imm, rs1, rd, InstrWidth::Uncompressed);
 
             assert_eq!(state.pc.read(), init_pc);
             assert_eq!(new_pc, res_pc);
-            assert_eq!(state.xregisters.read(rd), res_rd);
+            assert_eq!(state.xregisters.read_nz(rd), res_rd);
+
+            // TEST JAbs
+            state.pc.write(init_pc);
+            let new_pc = state.run_jabs(imm);
+
+            assert_eq!(state.pc.read(), init_pc);
+            assert_eq!(new_pc, imm as u64 & !1);
+
+            // TEST JAbsAlr
+            state.pc.write(init_pc);
+            let new_pc = state.run_jabsalr(imm, rd, InstrWidth::Uncompressed);
+
+            assert_eq!(state.pc.read(), init_pc);
+            assert_eq!(new_pc, imm as u64 & !1);
+            assert_eq!(state.xregisters.read_nz(rd), res_rd);
+
+            // TEST Jri
+            state.pc.write(init_pc);
+            state.xregisters.write_nz(rs1, init_rs1);
+            let new_pc = state.run_jri(imm, rs1);
+
+            assert_eq!(state.pc.read(), init_pc);
+            assert_eq!(new_pc, res_pc);
         }
     });
 

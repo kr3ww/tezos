@@ -36,29 +36,59 @@ where
         current_pc.wrapping_add(imm as u64)
     }
 
-    /// `C.JR` CR-type compressed instruction
+    /// Jump to Absolute Address `imm`.
+    /// Performs an unconditional control transfer to the target address,
+    /// formed by sign extending the immediate and setting the least
+    /// significant bit to zero.
     ///
+    /// Relevant RISC-V opcodes:
+    /// - JALR
+    pub fn run_jabs(&mut self, imm: i64) -> Address {
+        imm as u64 & !1
+    }
+
+    /// Performs an unconditional control transfer to the target address,
+    /// `target_address = val(rs1) + imm`
+    ///
+    /// Relevant RISC-V opcodes:
+    /// - JALR
+    pub fn run_jri(&mut self, imm: i64, rs1: NonZeroXRegister) -> Address {
+        self.xregisters.read_nz(rs1).wrapping_add(imm as u64) & !1
+    }
+
     /// Performs an unconditional control transfer to the address in register `rs1`.
-    pub fn run_cjr(&mut self, rs1: NonZeroXRegister) -> Address {
+    ///
+    /// Relevant RISC-V opcodes:
+    /// - JALR
+    /// - C.JR
+    pub fn run_jr(&mut self, rs1: NonZeroXRegister) -> Address {
         // The target address is obtained by setting the
         // least-significant bit of the address in rs1 to zero
         self.xregisters.read_nz(rs1) & !1
     }
 
-    /// `C.JALR` CR-type compressed instruction
+    /// Writes the address of the instruction following the jump (pc+2) to `rd`.
+    /// Jumps to the target address `val(rs1)`.
     ///
-    /// Performs the same operation as `C.JR`, but additionally writes the
-    /// address of the instruction following the jump (pc+2) to the
-    /// link register (`x1`).
-    pub fn run_cjalr(&mut self, rs1: NonZeroXRegister) -> Address {
+    /// Relevant RISC-V opcodes:
+    /// - JALR
+    /// - C.JALR
+    pub fn run_jalr(
+        &mut self,
+        rd: NonZeroXRegister,
+        rs1: NonZeroXRegister,
+        width: InstrWidth,
+    ) -> Address {
         // The return address to be saved in rd is the next instruction after this one.
-        let return_address = self.pc.read().wrapping_add(InstrWidth::Compressed as u64);
-        self.xregisters
-            .write_nz(NonZeroXRegister::x1, return_address);
+        let return_address = self.pc.read().wrapping_add(width as u64);
 
         // The target address is obtained by setting the
         // least-significant bit of the address in rs1 to zero
-        self.xregisters.read_nz(rs1) & !1
+        let target_address = self.xregisters.read_nz(rs1) & !1;
+
+        self.xregisters.write_nz(rd, return_address);
+
+        target_address
     }
 
     /// Performs a conditional ( val(`rs1`) == 0 ) control transfer.
@@ -119,18 +149,6 @@ impl<M> XRegisters<M>
 where
     M: backend::ManagerReadWrite,
 {
-    /// `C.SUB` CA-type compressed instruction
-    ///
-    /// Subtracts the value in register `rs2` from the value in register `rd_rs1`,
-    /// then writes the result to register `rd_rs1`.
-    pub fn run_csub(&mut self, rd_rs1: XRegister, rs2: XRegister) {
-        let lhs = self.read(rd_rs1);
-        let rhs = self.read(rs2);
-        // Wrapped subtraction in two's complement behaves the same for signed and unsigned
-        let result = lhs.wrapping_sub(rhs);
-        self.write(rd_rs1, result)
-    }
-
     /// Loads the immediate `imm` into register `rd_rs1`.
     ///
     /// Relevant RISC-V opcodes:
@@ -150,6 +168,7 @@ where
     /// - SLL
     /// - SRL
     /// - SRA
+    /// - SUB
     pub fn run_li(&mut self, imm: i64, rd_rs1: NonZeroXRegister) {
         self.write_nz(rd_rs1, imm as u64)
     }
@@ -169,32 +188,6 @@ where
     ML: MainMemoryLayout,
     M: backend::ManagerReadWrite,
 {
-    /// `C.LW` CL-type compressed instruction
-    ///
-    /// Loads a 32-bit value from memory into register `rd`. It computes
-    /// an effective address by adding the immediate to the base address
-    /// in register `rs1`.
-    /// The immediate is obtained by zero-extending and scaling by 4 the
-    /// offset encoded in the instruction (see U:C-16.3).
-    pub fn run_clw(&mut self, imm: i64, rs1: XRegister, rd: XRegister) -> Result<(), Exception> {
-        debug_assert!(imm >= 0 && imm % 4 == 0);
-        self.run_lw(imm, rs1, rd)
-    }
-
-    /// `C.LWSP` CI-type compressed instruction
-    ///
-    /// Loads a 32-bit value from memory into register `rd`. It computes
-    /// an effective address by adding the immediate to the stack pointer.
-    /// The immediate is obtained by zero-extending and scaling by 4 the
-    /// offset encoded in the instruction (see U:C-16.3).
-    pub fn run_clwsp(&mut self, imm: i64, rd_rs1: NonZeroXRegister) -> Result<(), Exception> {
-        debug_assert!(imm >= 0 && imm % 4 == 0);
-        let value: i32 = self.read_from_bus(imm, sp)?;
-        // i32 as u64 sign-extends to 64 bits
-        self.hart.xregisters.write_nz(rd_rs1, value as u64);
-        Ok(())
-    }
-
     /// `C.SW` CS-type compressed instruction
     ///
     /// Stores a 32-bit value in register `rs2` to memory. It computes
@@ -275,7 +268,7 @@ mod tests {
             // save program counter and value for rs1.
             state.pc.write(init_pc);
             state.xregisters.write_nz(rs1, init_rs1);
-            let new_pc = state.run_cjalr(rs1);
+            let new_pc = state.run_jalr(nz::ra, rs1, InstrWidth::Compressed);
 
             // check the program counter hasn't changed, the returned
             // value for the program counter is correct, and that the link
@@ -288,7 +281,7 @@ mod tests {
             // save program counter and value for rs1.
             state.pc.write(init_pc);
             state.xregisters.write_nz(rs1, init_rs1);
-            let new_pc = state.run_cjr(rs1);
+            let new_pc = state.run_jr(rs1);
 
             // check the program counter hasn't changed and the returned
             // value for the program counter is correct.

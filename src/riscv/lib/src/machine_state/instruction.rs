@@ -19,7 +19,7 @@ use super::{
     MachineCoreState, ProgramCounterUpdate,
     csregisters::CSRegister,
     main_memory::MainMemoryLayout,
-    registers::{FRegister, NonZeroXRegister, XRegister},
+    registers::{FRegister, NonZeroXRegister, XRegister, nz},
 };
 use crate::{
     default::ConstDefault,
@@ -212,7 +212,8 @@ pub enum OpCode {
 
     // RV64I jump instructions
     Jal,
-    Jalr,
+    /// Previous Jalr. Same as current Jalr except jump to val(rs1) + imm
+    Jalri,
 
     // RV64A R-type atomic instructions
     Lrw,
@@ -328,22 +329,17 @@ pub enum OpCode {
     Csrrci,
 
     // RV32C compressed instructions
-    CLw,
-    CLwsp,
     CSw,
     CSwsp,
-    CJr,
-    CJalr,
+    /// Jumps to val(rs1)
+    Jr,
+    /// Effects are to store the next instruction address in rd and jump to val(rs1).
+    Jalr,
     CLui,
-    CSub,
     CAddw,
     CSubw,
 
     // RV64C compressed instructions
-    CLd,
-    CLdsp,
-    CSd,
-    CSdsp,
     CAddiw,
 
     // RV64DC compressed instructions
@@ -359,6 +355,21 @@ pub enum OpCode {
     Mv,
     Li,
     Nop,
+    Neg,
+    /// Jump to Absolute Address (internal J opcode jumps to val(rs1) + imm),
+    /// whilst this just jumps to imm.
+    JAbs,
+    /// Jump to Absolute Address and Link Register.
+    /// Same as JAbs but also stores next instr address in rd.
+    JAbsAlr,
+    /// Same as Jr but jumps to val(rs1) + imm.
+    Jri,
+    /// Same as Ld but only using NonZeroXRegisters.
+    Ldnz,
+    /// Same as Sd but only using NonZeroXRegisters.
+    Sdnz,
+    /// Same as Lw but only using NonZeroXRegisters.
+    Lwnz,
 }
 
 impl OpCode {
@@ -375,6 +386,7 @@ impl OpCode {
         match self {
             Self::Add => Args::run_add,
             Self::Sub => Args::run_sub,
+            Self::Neg => Args::run_neg,
             Self::Xor => Args::run_xor,
             Self::Or => Args::run_or,
             Self::And => Args::run_and,
@@ -404,14 +416,17 @@ impl OpCode {
             Self::Lb => Args::run_lb,
             Self::Lh => Args::run_lh,
             Self::Lw => Args::run_lw,
+            Self::Lwnz => Args::run_lwnz,
             Self::Lbu => Args::run_lbu,
             Self::Lhu => Args::run_lhu,
             Self::Lwu => Args::run_lwu,
             Self::Ld => Args::run_ld,
+            Self::Ldnz => Args::run_ldnz,
             Self::Sb => Args::run_sb,
             Self::Sh => Args::run_sh,
             Self::Sw => Args::run_sw,
             Self::Sd => Args::run_sd,
+            Self::Sdnz => Args::run_sdnz,
             Self::Beq => Args::run_beq,
             Self::Bne => Args::run_bne,
             Self::Blt => Args::run_blt,
@@ -421,7 +436,9 @@ impl OpCode {
             Self::Lui => Args::run_lui,
             Self::Auipc => Args::run_auipc,
             Self::Jal => Args::run_jal,
-            Self::Jalr => Args::run_jalr,
+            Self::Jalri => Args::run_jalri,
+            Self::Jri => Args::run_jri,
+            Self::JAbsAlr => Args::run_jabsalr,
             Self::Lrw => Args::run_lrw,
             Self::Scw => Args::run_scw,
             Self::Amoswapw => Args::run_amoswapw,
@@ -525,26 +542,20 @@ impl OpCode {
             Self::Csrrwi => Args::run_csrrwi,
             Self::Csrrsi => Args::run_csrrsi,
             Self::Csrrci => Args::run_csrrci,
-            Self::CLw => Args::run_clw,
-            Self::CLwsp => Args::run_clwsp,
             Self::CSw => Args::run_csw,
             Self::CSwsp => Args::run_cswsp,
             Self::J => Args::run_j,
-            Self::CJr => Args::run_cjr,
-            Self::CJalr => Args::run_cjalr,
+            Self::JAbs => Args::run_jabs,
+            Self::Jr => Args::run_jr,
+            Self::Jalr => Args::run_jalr,
             Self::Beqz => Args::run_beqz,
             Self::Bnez => Args::run_bnez,
             Self::Li => Args::run_li,
             Self::CLui => Args::run_clui,
             Self::Mv => Args::run_mv,
-            Self::CSub => Args::run_csub,
             Self::CAddw => Args::run_caddw,
             Self::CSubw => Args::run_csubw,
             Self::Nop => Args::run_nop,
-            Self::CLd => Args::run_cld,
-            Self::CLdsp => Args::run_cldsp,
-            Self::CSd => Args::run_csd,
-            Self::CSdsp => Args::run_csdsp,
             Self::CAddiw => Args::run_caddiw,
             Self::CFld => Args::run_cfld,
             Self::CFldsp => Args::run_cfldsp,
@@ -760,19 +771,20 @@ macro_rules! impl_load_type {
                 .map(|_| Next(self.width))
         }
     };
-}
-macro_rules! impl_cload_sp_type {
-    ($fn: ident) => {
+
+    ($fn: ident, non_zero) => {
         /// SAFETY: This function must only be called on an `Args` belonging
         /// to the same OpCode as the OpCode used to derive this function.
         unsafe fn $fn<ML: MainMemoryLayout, M: ManagerReadWrite>(
             &self,
             core: &mut MachineCoreState<ML, M>,
         ) -> Result<ProgramCounterUpdate, Exception> {
-            core.$fn(self.imm, self.rd.nzx).map(|_| Next(self.width))
+            core.$fn(self.imm, self.rs1.nzx, self.rd.nzx)
+                .map(|_| Next(self.width))
         }
     };
 }
+
 macro_rules! impl_cfload_sp_type {
     ($fn: ident) => {
         /// SAFETY: This function must only be called on an `Args` belonging
@@ -795,6 +807,18 @@ macro_rules! impl_store_type {
             core: &mut MachineCoreState<ML, M>,
         ) -> Result<ProgramCounterUpdate, Exception> {
             core.$fn(self.imm, self.rs1.x, self.rs2.x)
+                .map(|_| Next(self.width))
+        }
+    };
+
+    ($fn: ident, non_zero) => {
+        /// SAFETY: This function must only be called on an `Args` belonging
+        /// to the same OpCode as the OpCode used to derive this function.
+        unsafe fn $fn<ML: MainMemoryLayout, M: ManagerReadWrite>(
+            &self,
+            core: &mut MachineCoreState<ML, M>,
+        ) -> Result<ProgramCounterUpdate, Exception> {
+            core.$fn(self.imm, self.rs1.nzx, self.rs2.nzx)
                 .map(|_| Next(self.width))
         }
     };
@@ -888,6 +912,18 @@ macro_rules! impl_cr_type {
             core: &mut MachineCoreState<ML, M>,
         ) -> Result<ProgramCounterUpdate, Exception> {
             core.hart.xregisters.$fn(self.rd.x, self.rs2.x);
+            Ok(ProgramCounterUpdate::Next(self.width))
+        }
+    };
+
+    ($fn: ident, non_zero) => {
+        /// SAFETY: This function must only be called on an `Args` belonging
+        /// to the same OpCode as the OpCode used to derive this function.
+        unsafe fn $fn<ML: MainMemoryLayout, M: ManagerReadWrite>(
+            &self,
+            core: &mut MachineCoreState<ML, M>,
+        ) -> Result<ProgramCounterUpdate, Exception> {
+            core.hart.xregisters.$fn(self.rd.nzx, self.rs2.nzx);
             Ok(ProgramCounterUpdate::Next(self.width))
         }
     };
@@ -1086,7 +1122,7 @@ macro_rules! impl_f_r_type {
 impl Args {
     // RV64I R-type instructions
     impl_r_type!(i::run_add, run_add, non_zero);
-    impl_r_type!(run_sub, non_zero_rd);
+    impl_r_type!(run_sub, non_zero);
     impl_r_type!(run_xor, non_zero);
     impl_r_type!(run_or, non_zero);
     impl_r_type!(run_and, non_zero);
@@ -1122,12 +1158,15 @@ impl Args {
     impl_load_type!(run_lhu);
     impl_load_type!(run_lwu);
     impl_load_type!(run_ld);
+    impl_load_type!(run_ldnz, non_zero);
+    impl_load_type!(run_lwnz, non_zero);
 
     // RV64I S-type instructions
     impl_store_type!(run_sb);
     impl_store_type!(run_sh);
     impl_store_type!(run_sw);
     impl_store_type!(run_sd);
+    impl_store_type!(run_sdnz, non_zero);
 
     // RV64I B-type instructions
     impl_b_type!(run_beq, non_zero);
@@ -1172,11 +1211,25 @@ impl Args {
 
     /// SAFETY: This function must only be called on an `Args` belonging
     /// to the same OpCode as the OpCode used to derive this function.
-    unsafe fn run_jalr<ML: MainMemoryLayout, M: ManagerReadWrite>(
+    unsafe fn run_jalri<ML: MainMemoryLayout, M: ManagerReadWrite>(
         &self,
         core: &mut MachineCoreState<ML, M>,
     ) -> Result<ProgramCounterUpdate, Exception> {
-        Ok(Set(core.hart.run_jalr(self.imm, self.rs1.x, self.rd.x)))
+        Ok(Set(core.hart.run_jalri(
+            self.imm,
+            self.rs1.nzx,
+            self.rd.nzx,
+            self.width,
+        )))
+    }
+
+    /// SAFETY: This function must only be called on an `Args` belonging
+    /// to the same OpCode as the OpCode used to derive this function.
+    unsafe fn run_jri<ML: MainMemoryLayout, M: ManagerReadWrite>(
+        &self,
+        core: &mut MachineCoreState<ML, M>,
+    ) -> Result<ProgramCounterUpdate, Exception> {
+        Ok(Set(core.hart.run_jri(self.imm, self.rs1.nzx)))
     }
 
     // RV64A atomic instructions
@@ -1294,14 +1347,12 @@ impl Args {
 
     // RV32C compressed instructions
     impl_cr_nz_type!(c::run_mv, run_mv);
-    impl_load_type!(run_clw);
-    impl_cload_sp_type!(run_clwsp);
     impl_store_type!(run_csw);
     impl_cb_type!(run_beqz);
     impl_cb_type!(run_bnez);
     impl_ci_type!(run_li, non_zero);
     impl_ci_type!(run_clui, non_zero);
-    impl_cr_type!(run_csub);
+    impl_cr_type!(run_neg, non_zero);
     impl_css_type!(run_cswsp);
 
     fn run_j<ML: MainMemoryLayout, M: ManagerReadWrite>(
@@ -1311,22 +1362,44 @@ impl Args {
         Ok(Set(core.hart.run_j(self.imm)))
     }
 
-    /// SAFETY: This function must only be called on an `Args` belonging
-    /// to the same OpCode as the OpCode used to derive this function.
-    unsafe fn run_cjr<ML: MainMemoryLayout, M: ManagerReadWrite>(
+    fn run_jabs<ML: MainMemoryLayout, M: ManagerReadWrite>(
         &self,
         core: &mut MachineCoreState<ML, M>,
     ) -> Result<ProgramCounterUpdate, Exception> {
-        Ok(Set(core.hart.run_cjr(self.rs1.nzx)))
+        Ok(Set(core.hart.run_jabs(self.imm)))
+    }
+
+    unsafe fn run_jabsalr<ML: MainMemoryLayout, M: ManagerReadWrite>(
+        &self,
+        core: &mut MachineCoreState<ML, M>,
+    ) -> Result<ProgramCounterUpdate, Exception> {
+        Ok(Set(core.hart.run_jabsalr(
+            self.imm,
+            self.rd.nzx,
+            self.width,
+        )))
     }
 
     /// SAFETY: This function must only be called on an `Args` belonging
     /// to the same OpCode as the OpCode used to derive this function.
-    unsafe fn run_cjalr<ML: MainMemoryLayout, M: ManagerReadWrite>(
+    unsafe fn run_jr<ML: MainMemoryLayout, M: ManagerReadWrite>(
         &self,
         core: &mut MachineCoreState<ML, M>,
     ) -> Result<ProgramCounterUpdate, Exception> {
-        Ok(Set(core.hart.run_cjalr(self.rs1.nzx)))
+        Ok(Set(core.hart.run_jr(self.rs1.nzx)))
+    }
+
+    /// SAFETY: This function must only be called on an `Args` belonging
+    /// to the same OpCode as the OpCode used to derive this function.
+    unsafe fn run_jalr<ML: MainMemoryLayout, M: ManagerReadWrite>(
+        &self,
+        core: &mut MachineCoreState<ML, M>,
+    ) -> Result<ProgramCounterUpdate, Exception> {
+        Ok(Set(core.hart.run_jalr(
+            self.rd.nzx,
+            self.rs1.nzx,
+            self.width,
+        )))
     }
 
     fn run_nop<I: ICB>(&self, icb: &mut I) -> <I as ICB>::IResult<ProgramCounterUpdate> {
@@ -1335,10 +1408,6 @@ impl Args {
     }
 
     // RV64C compressed instructions
-    impl_store_type!(run_csd);
-    impl_css_type!(run_csdsp);
-    impl_load_type!(run_cld);
-    impl_cload_sp_type!(run_cldsp);
     impl_ci_type!(run_caddiw, non_zero);
     impl_cr_type!(run_caddw);
     impl_cr_type!(run_csubw);
@@ -1363,10 +1432,7 @@ impl From<&InstrCacheable> for Instruction {
         match value {
             // RV64I R-type instructions
             InstrCacheable::Add(args) => Instruction::from_ic_add(args),
-            InstrCacheable::Sub(args) => Instruction {
-                opcode: OpCode::Sub,
-                args: args.into(),
-            },
+            InstrCacheable::Sub(args) => Instruction::from_ic_sub(args),
             InstrCacheable::Xor(args) => Instruction::from_ic_xor(args),
             InstrCacheable::Or(args) => Instruction::from_ic_or(args),
             InstrCacheable::And(args) => Instruction::from_ic_and(args),
@@ -1442,10 +1508,7 @@ impl From<&InstrCacheable> for Instruction {
                 opcode: OpCode::Lh,
                 args: args.to_args(InstrWidth::Uncompressed),
             },
-            InstrCacheable::Lw(args) => Instruction {
-                opcode: OpCode::Lw,
-                args: args.to_args(InstrWidth::Uncompressed),
-            },
+            InstrCacheable::Lw(args) => Instruction::from_ic_lw(args),
             InstrCacheable::Lbu(args) => Instruction {
                 opcode: OpCode::Lbu,
                 args: args.to_args(InstrWidth::Uncompressed),
@@ -1458,10 +1521,7 @@ impl From<&InstrCacheable> for Instruction {
                 opcode: OpCode::Lwu,
                 args: args.to_args(InstrWidth::Uncompressed),
             },
-            InstrCacheable::Ld(args) => Instruction {
-                opcode: OpCode::Ld,
-                args: args.to_args(InstrWidth::Uncompressed),
-            },
+            InstrCacheable::Ld(args) => Instruction::from_ic_ld(args),
             // RV64I S-type instructions
             InstrCacheable::Sb(args) => Instruction {
                 opcode: OpCode::Sb,
@@ -1475,10 +1535,7 @@ impl From<&InstrCacheable> for Instruction {
                 opcode: OpCode::Sw,
                 args: args.to_args(InstrWidth::Uncompressed),
             },
-            InstrCacheable::Sd(args) => Instruction {
-                opcode: OpCode::Sd,
-                args: args.to_args(InstrWidth::Uncompressed),
-            },
+            InstrCacheable::Sd(args) => Instruction::from_ic_sd(args),
 
             // RV64I B-type instructions
             InstrCacheable::Beq(args) => Instruction::from_ic_beq(args),
@@ -1512,10 +1569,7 @@ impl From<&InstrCacheable> for Instruction {
 
             // RV64I jump instructions
             InstrCacheable::Jal(args) => Instruction::from_ic_jal(args),
-            InstrCacheable::Jalr(args) => Instruction {
-                opcode: OpCode::Jalr,
-                args: args.to_args(InstrWidth::Uncompressed),
-            },
+            InstrCacheable::Jalr(args) => Instruction::from_ic_jalr(args),
 
             // RV64A atomic instructions
             InstrCacheable::Lrw(args) => Instruction {
@@ -1940,14 +1994,12 @@ impl From<&InstrCacheable> for Instruction {
             },
 
             // RV32C compressed instructions
-            InstrCacheable::CLw(args) => Instruction {
-                opcode: OpCode::CLw,
-                args: args.to_args(InstrWidth::Compressed),
-            },
-            InstrCacheable::CLwsp(args) => Instruction {
-                opcode: OpCode::CLwsp,
-                args: args.into(),
-            },
+            InstrCacheable::CLw(args) => {
+                Instruction::new_lwnz(args.rd, args.rs1, args.imm, InstrWidth::Compressed)
+            }
+            InstrCacheable::CLwsp(args) => {
+                Instruction::new_lwnz(nz::sp, args.rd_rs1, args.imm, InstrWidth::Compressed)
+            }
             InstrCacheable::CSw(args) => Instruction {
                 opcode: OpCode::CSw,
                 args: args.to_args(InstrWidth::Compressed),
@@ -1957,14 +2009,10 @@ impl From<&InstrCacheable> for Instruction {
                 args: args.into(),
             },
             InstrCacheable::CJ(args) => Instruction::new_j(args.imm, InstrWidth::Compressed),
-            InstrCacheable::CJr(args) => Instruction {
-                opcode: OpCode::CJr,
-                args: args.into(),
-            },
-            InstrCacheable::CJalr(args) => Instruction {
-                opcode: OpCode::CJalr,
-                args: args.into(),
-            },
+            InstrCacheable::CJr(args) => Instruction::new_jr(args.rs1, InstrWidth::Compressed),
+            InstrCacheable::CJalr(args) => {
+                Instruction::new_jalr(nz::ra, args.rs1, InstrWidth::Compressed)
+            }
             InstrCacheable::CBeqz(args) => Instruction::from_ic_cbeqz(args),
             InstrCacheable::CBnez(args) => Instruction::from_ic_cbnez(args),
             InstrCacheable::CLi(args) => {
@@ -1999,29 +2047,20 @@ impl From<&InstrCacheable> for Instruction {
             InstrCacheable::CAnd(args) => Instruction::from_ic_cand(args),
             InstrCacheable::CXor(args) => Instruction::from_ic_cxor(args),
             InstrCacheable::COr(args) => Instruction::from_ic_cor(args),
-            InstrCacheable::CSub(args) => Instruction {
-                opcode: OpCode::CSub,
-                args: args.into(),
-            },
+            InstrCacheable::CSub(args) => Instruction::from_ic_csub(args),
             InstrCacheable::CNop => Instruction::new_nop(InstrWidth::Compressed),
 
             // RV64C compressed instructions
-            InstrCacheable::CLd(args) => Instruction {
-                opcode: OpCode::CLd,
-                args: args.to_args(InstrWidth::Compressed),
-            },
-            InstrCacheable::CLdsp(args) => Instruction {
-                opcode: OpCode::CLdsp,
-                args: args.into(),
-            },
-            InstrCacheable::CSd(args) => Instruction {
-                opcode: OpCode::CSd,
-                args: args.to_args(InstrWidth::Compressed),
-            },
-            InstrCacheable::CSdsp(args) => Instruction {
-                opcode: OpCode::CSdsp,
-                args: args.into(),
-            },
+            InstrCacheable::CLd(args) => {
+                Instruction::new_ldnz(args.rd, args.rs1, args.imm, InstrWidth::Compressed)
+            }
+            InstrCacheable::CLdsp(args) => {
+                Instruction::new_ldnz(args.rd_rs1, nz::sp, args.imm, InstrWidth::Compressed)
+            }
+            InstrCacheable::CSd(args) => {
+                Instruction::new_sdnz(args.rs1, args.rs2, args.imm, InstrWidth::Compressed)
+            }
+            InstrCacheable::CSdsp(args) => Instruction::from_ic_csdsp(args),
             InstrCacheable::CAddiw(args) => Instruction {
                 opcode: OpCode::CAddiw,
                 args: args.into(),

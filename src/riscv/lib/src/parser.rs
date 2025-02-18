@@ -1003,8 +1003,20 @@ const fn c_rs1p(instr: u16) -> XRegister {
 }
 
 #[inline(always)]
+const fn c_rs1p_nz(instr: u16) -> NonZeroXRegister {
+    // SAFETY: This parsing can only return a register from x8 to x15, which are all non-zero.
+    NonZeroXRegister::assert_from(parse_xregister(c_reg_prime(instr, 7)))
+}
+
+#[inline(always)]
 const fn c_rdp_rs2p(instr: u16) -> XRegister {
     parse_xregister(c_reg_prime(instr, 2))
+}
+
+#[inline(always)]
+const fn c_rdp_rs2p_nz(instr: u16) -> NonZeroXRegister {
+    // SAFETY: This parsing can only return a register from x8 to x15, which are all non-zero.
+    NonZeroXRegister::assert_from(parse_xregister(c_reg_prime(instr, 2)))
 }
 
 #[inline(always)]
@@ -1207,14 +1219,14 @@ const fn parse_compressed_instruction_inner(instr: u16) -> Instr {
                     imm,
                 }),
             },
-            C_F3_2 => CLw(ITypeArgs {
-                rd: c_rdp_rs2p(instr),
-                rs1: c_rs1p(instr),
+            C_F3_2 => CLw(NonZeroITypeArgs {
+                rd: c_rdp_rs2p_nz(instr),
+                rs1: c_rs1p_nz(instr),
                 imm: clw_imm(instr),
             }),
-            C_F3_3 => CLd(ITypeArgs {
-                rd: c_rdp_rs2p(instr),
-                rs1: c_rs1p(instr),
+            C_F3_3 => CLd(NonZeroITypeArgs {
+                rd: c_rdp_rs2p_nz(instr),
+                rs1: c_rs1p_nz(instr),
                 imm: cld_imm(instr),
             }),
             C_F3_5 => CFsd(FStoreArgs {
@@ -1227,9 +1239,9 @@ const fn parse_compressed_instruction_inner(instr: u16) -> Instr {
                 rs2: c_rdp_rs2p(instr),
                 imm: clw_imm(instr),
             }),
-            C_F3_7 => CSd(SBTypeArgs {
-                rs1: c_rs1p(instr),
-                rs2: c_rdp_rs2p(instr),
+            C_F3_7 => CSd(NonZeroSBTypeArgs {
+                rs1: c_rs1p_nz(instr),
+                rs2: c_rdp_rs2p_nz(instr),
                 imm: cld_imm(instr),
             }),
             _ => UnknownCompressed { instr },

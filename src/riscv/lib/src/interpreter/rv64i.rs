@@ -243,9 +243,29 @@ where
     ML: MainMemoryLayout,
     M: backend::ManagerReadWrite,
 {
-    /// `LD` I-type instruction
+    /// Loads a double-word (8 bytes) starting from address given by: `val(rs1) + imm`
+    /// where `rs1` and `rd` are NonZeroXRegisters.
     ///
-    /// Loads a double-word (8 bytes) starting from address given by: val(rs1) + imm
+    /// Relevant opcodes:
+    /// - `LD`
+    /// - `C.LD`
+    /// - `C.LDSP`
+    pub fn run_ldnz(
+        &mut self,
+        imm: i64,
+        rs1: NonZeroXRegister,
+        rd: NonZeroXRegister,
+    ) -> Result<(), Exception> {
+        let value: i64 = self.read_from_bus_nz(imm, rs1)?;
+        // i64 as u64 is a no-op
+        self.hart.xregisters.write_nz(rd, value as u64);
+        Ok(())
+    }
+
+    /// Loads a double-word (8 bytes) starting from address given by: `imm`.
+    ///
+    /// Relevant opcodes:
+    /// - `LD`
     pub fn run_ld(&mut self, imm: i64, rs1: XRegister, rd: XRegister) -> Result<(), Exception> {
         let value: i64 = self.read_from_bus(imm, rs1)?;
         // i64 as u64 is a no-op
@@ -253,14 +273,33 @@ where
         Ok(())
     }
 
-    /// `LW` I-type instruction
-    ///
     /// Loads a word (4 bytes) starting from address given by: val(rs1) + imm
     /// NOTE: For RV64I the value is sign-extended to 64 bits
+    ///
+    /// Relevant opcodes:
+    /// - `LW`
     pub fn run_lw(&mut self, imm: i64, rs1: XRegister, rd: XRegister) -> Result<(), Exception> {
         let value: i32 = self.read_from_bus(imm, rs1)?;
         // i32 as u64 sign-extends to 64 bits
         self.hart.xregisters.write(rd, value as u64);
+        Ok(())
+    }
+
+    /// Loads a word (4 bytes) starting from address given by: val(rs1) + imm
+    /// NOTE: For RV64I the value is sign-extended to 64 bits
+    ///
+    /// Relevant opcodes:
+    /// - `LW`
+    /// - `C.LW`
+    pub fn run_lwnz(
+        &mut self,
+        imm: i64,
+        rs1: NonZeroXRegister,
+        rd: NonZeroXRegister,
+    ) -> Result<(), Exception> {
+        let value: i32 = self.read_from_bus_nz(imm, rs1)?;
+        // i32 as u64 sign-extends to 64 bits
+        self.hart.xregisters.write_nz(rd, value as u64);
         Ok(())
     }
 
@@ -319,12 +358,31 @@ where
         Ok(())
     }
 
-    /// `SD` S-type instruction
+    /// Stores a double-word (8 bytes from rs2) to the address starting at: `val(rs1) + imm`
     ///
-    /// Stores a double-word (8 bytes from rs2) to the address starting at: val(rs1) + imm
+    /// Relevant opcodes:
+    /// - `SD`
+    /// - `C.SDSP`
     pub fn run_sd(&mut self, imm: i64, rs1: XRegister, rs2: XRegister) -> Result<(), Exception> {
         let value: u64 = self.hart.xregisters.read(rs2);
         self.write_to_bus(imm, rs1, value)
+    }
+
+    /// Stores a double-word (8 bytes from rs2) to the address starting at: `val(rs1) + imm`
+    /// where `rs1` and `rs2` are NonZeroXRegisters.
+    ///
+    /// Relevant opcodes:
+    /// - `SD`
+    /// - `C.SD`
+    /// - `C.SDSP`
+    pub fn run_sdnz(
+        &mut self,
+        imm: i64,
+        rs1: NonZeroXRegister,
+        rs2: NonZeroXRegister,
+    ) -> Result<(), Exception> {
+        let value: u64 = self.hart.xregisters.read_nz(rs2);
+        self.write_to_bus_nz(imm, rs1, value)
     }
 
     /// `SW` S-type instruction

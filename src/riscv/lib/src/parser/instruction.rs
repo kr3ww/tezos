@@ -38,6 +38,13 @@ pub struct ITypeArgs {
     pub imm: i64,
 }
 
+#[derive(Debug, PartialEq, Eq, Clone, Copy, Hash, serde::Serialize, serde::Deserialize)]
+pub struct NonZeroITypeArgs {
+    pub rd: NonZeroXRegister,
+    pub rs1: NonZeroXRegister,
+    pub imm: i64,
+}
+
 /// Intermediate representation of Args for I-type instructions with parsed split of registers.
 #[derive(Debug, PartialEq, Eq, Clone, Copy, Hash, serde::Serialize, serde::Deserialize)]
 pub struct SplitITypeArgs {
@@ -57,6 +64,13 @@ pub struct NonZeroRdITypeArgs {
 pub struct SBTypeArgs {
     pub rs1: XRegister,
     pub rs2: XRegister,
+    pub imm: i64,
+}
+
+#[derive(Debug, PartialEq, Eq, Clone, Copy, Hash, serde::Serialize, serde::Deserialize)]
+pub struct NonZeroSBTypeArgs {
+    pub rs1: NonZeroXRegister,
+    pub rs2: NonZeroXRegister,
     pub imm: i64,
 }
 
@@ -278,8 +292,9 @@ pub struct CSSDTypeArgs {
 )]
 pub enum InstrCacheable {
     // RV64I R-type instructions
-    /// `ADD` - Perform val(rs1) + val(rs2) and store the result in `rd`
+    /// `ADD` - Perform `val(rs1) + val(rs2)` and store the result in `rd`
     Add(NonZeroRdRTypeArgs),
+    /// `SUB` - Perform `val(rs1) - val(rs2)` and store the result in `rd`
     Sub(NonZeroRdRTypeArgs),
     /// `XOR` - Saves in `rd` the bitwise XOR between the value in `rs1` and `rs2`.
     Xor(NonZeroRdRTypeArgs),
@@ -334,16 +349,22 @@ pub enum InstrCacheable {
     Sltiu(NonZeroRdITypeArgs),
     Lb(ITypeArgs),
     Lh(ITypeArgs),
+    /// `LW` - Loads a word (4 bytes) starting from address given by: val(rs1) + imm
+    /// NOTE: For RV64I the value is sign-extended to 64 bits.
     Lw(ITypeArgs),
     Lbu(ITypeArgs),
     Lhu(ITypeArgs),
     Lwu(ITypeArgs),
+    /// `LD` - Loads a double-word (8 bytes) starting
+    /// from address given by: `val(rs1) + imm`.
     Ld(ITypeArgs),
 
     // RV64I S-type instructions
     Sb(SBTypeArgs),
     Sh(SBTypeArgs),
     Sw(SBTypeArgs),
+    /// `SD` - Stores a double-word (8 bytes from rs2) to the address
+    /// starting at: `val(rs1) + imm`.
     Sd(SBTypeArgs),
 
     // RV64I B-type instructions
@@ -368,6 +389,10 @@ pub enum InstrCacheable {
     ///
     /// Always returns the target address (current program counter + imm)
     Jal(UJTypeArgs),
+    /// `JALR` (note: uncompressed variant) - Instruction mis-aligned will
+    /// never be thrown because we allow C extension
+    ///
+    /// Always returns the target address (val(rs1) + imm)
     Jalr(ITypeArgs),
 
     // RV64A R-type atomic instructions
@@ -484,14 +509,28 @@ pub enum InstrCacheable {
     Csrrci(CsriArgs),
 
     // RV32C compressed instructions
-    CLw(ITypeArgs),
+    /// `C.LW` - Loads a 32-bit value from memory into register `rd`. It computes
+    /// an effective address by adding the immediate to the base address
+    /// in register `rs1`.
+    ///
+    /// The immediate is obtained by zero-extending and scaling by 4 the
+    /// offset encoded in the instruction (see U:C-16.3).
+    CLw(NonZeroITypeArgs),
+    /// `C.LWSP` - Loads a 32-bit value from memory into register `rd`. It computes
+    /// an effective address by adding the immediate to the stack pointer.
+    ///
+    /// The immediate is obtained by zero-extending and scaling by 4 the
+    /// offset encoded in the instruction (see U:C-16.3).
     CLwsp(CIBNZTypeArgs),
     CSw(SBTypeArgs),
     CSwsp(CSSTypeArgs),
     /// `C.J` - Performs an unconditional control transfer. The immediate is added to
     /// the pc to form the jump target address.
     CJ(CJTypeArgs),
+    /// `C.JR` - Performs an unconditional control transfer to the address in register `rs1`.
     CJr(CRJTypeArgs),
+    /// `C.JALR` - Performs the same operation as `C.JR`, but additionally writes the
+    /// address of the instruction following the jump (pc+2) to the link register (`x1`).
     CJalr(CRJTypeArgs),
     /// `C.BEQZ` - Performs a conditional ( `val(rs1) == 0` ) control transfer.
     /// The offset is sign-extended and added to the pc to form the branch
@@ -544,6 +583,8 @@ pub enum InstrCacheable {
     /// `C.XOR` - Computes the bitwise XOR of the values in registers `rd_rs1` and `rs2`,
     /// then writes the result back to register rd `rd_rs1`.
     CXor(CRTypeArgs),
+    /// `C.SUB` - Subtracts the value in register `rs2` from the value in register `rd_rs1`,
+    /// then writes the result to register `rd_rs1`.
     CSub(CRTypeArgs),
     CAddw(CRTypeArgs),
     CSubw(CRTypeArgs),
@@ -552,9 +593,30 @@ pub enum InstrCacheable {
     CNop,
 
     // RV64C compressed instructions
-    CLd(ITypeArgs),
+    /// `C.LD` - Loads a 64-bit value from memory into register `rd`.
+    /// It computes an effective address by adding the immediate to the base address
+    /// in register `rs1`.
+    ///
+    /// The immediate is obtained by zero-extending and scaling by 8 the
+    /// offset encoded in the instruction (see U:C-16.3).
+    CLd(NonZeroITypeArgs),
+    /// `C.LDSP` - Loads a 64-bit value from memory into register `rd`. It computes
+    /// an effective address by adding the immediate to the stack pointer.
+    ///
+    /// The immediate is obtained by zero-extending and scaling by 8 the
+    /// offset encoded in the instruction (see U:C-16.3).
     CLdsp(CIBNZTypeArgs),
-    CSd(SBTypeArgs),
+    /// `C.SD` - Stores a 64-bit value in register `rs2` to memory. It computes
+    /// an effective address by adding the immediate to the base address in register `rs1`.
+    ///
+    /// The immediate is obtained by zero-extending and scaling by 8 the
+    /// offset encoded in the instruction (see U:C-16.3).
+    CSd(NonZeroSBTypeArgs),
+    /// `C.SDSP` - Stores a 64-bit value in register `rs2` to memory. It computes
+    /// an effective address by adding the immediate to the stack pointer.
+    ///
+    /// The immediate is obtained by zero-extending and scaling by 8 the
+    /// offset encoded in the instruction (see U:C-16.3).
     CSdsp(CSSTypeArgs),
     CAddiw(CIBNZTypeArgs),
 

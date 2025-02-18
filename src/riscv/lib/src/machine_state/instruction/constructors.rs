@@ -5,12 +5,12 @@
 use super::{Args, Instruction, OpCode};
 use crate::{
     default::ConstDefault,
-    machine_state::registers::{NonZeroXRegister, nz},
+    machine_state::registers::{NonZeroXRegister, XRegister, nz, sp, x0},
     parser::{
         XRegisterParsed,
         instruction::{
-            CIBTypeArgs, CRTypeArgs, InstrWidth, NonZeroRdITypeArgs, NonZeroRdRTypeArgs,
-            SBTypeArgs, SplitITypeArgs, UJTypeArgs,
+            CIBTypeArgs, CRTypeArgs, CSSTypeArgs, ITypeArgs, InstrWidth, NonZeroRdITypeArgs,
+            NonZeroRdRTypeArgs, SBTypeArgs, SplitITypeArgs, UJTypeArgs,
         },
         split_x0,
     },
@@ -29,6 +29,41 @@ impl Instruction {
             args: Args {
                 rd: rd.into(),
                 rs1: rs1.into(),
+                rs2: rs2.into(),
+                width,
+                ..Args::DEFAULT
+            },
+        }
+    }
+
+    /// Create a new [`Instruction`] with the appropriate [`super::ArgsShape`] for the [`OpCode::Sub`].
+    pub(crate) fn new_sub(
+        rd: NonZeroXRegister,
+        rs1: NonZeroXRegister,
+        rs2: NonZeroXRegister,
+        width: InstrWidth,
+    ) -> Self {
+        Self {
+            opcode: OpCode::Sub,
+            args: Args {
+                rd: rd.into(),
+                rs1: rs1.into(),
+                rs2: rs2.into(),
+                width,
+                ..Args::DEFAULT
+            },
+        }
+    }
+
+    /// Create a new [`Instruction`] with the appropriate [`super::ArgsShape`] for the [`OpCode::Neg`].
+    pub(crate) fn new_neg(rd: NonZeroXRegister, rs2: NonZeroXRegister, width: InstrWidth) -> Self {
+        Self {
+            opcode: OpCode::Neg,
+            args: Args {
+                rd: rd.into(),
+                // We are adding a default value for rs1 as NonZeroXRegister::x1
+                // to be explicit that it is of NonZeroXRegister type.
+                rs1: NonZeroXRegister::x1.into(),
                 rs2: rs2.into(),
                 width,
                 ..Args::DEFAULT
@@ -464,6 +499,228 @@ impl Instruction {
             },
         }
     }
+
+    /// Create a new [`Instruction`] with the appropriate [`super::ArgsShape`] for [`OpCode::JAbs`].
+    pub(crate) fn new_jabs(imm: i64, width: InstrWidth) -> Self {
+        Self {
+            opcode: OpCode::JAbs,
+            args: Args {
+                // We are adding default values for rd, rs1 and rs2 as NonZeroXRegister::x1
+                // to be explicit that they are of NonZeroXRegister type.
+                rd: NonZeroXRegister::x1.into(),
+                rs1: NonZeroXRegister::x1.into(),
+                rs2: NonZeroXRegister::x1.into(),
+                imm,
+                width,
+                ..Args::DEFAULT
+            },
+        }
+    }
+
+    /// Create a new [`Instruction`] with the appropriate [`super::ArgsShape`] for [`OpCode::Jalri`].
+    pub(crate) fn new_jalri(
+        rd: NonZeroXRegister,
+        rs1: NonZeroXRegister,
+        imm: i64,
+        width: InstrWidth,
+    ) -> Self {
+        Self {
+            opcode: OpCode::Jalri,
+            args: Args {
+                rd: rd.into(),
+                rs1: rs1.into(),
+                // We are adding a default value for rs2 as NonZeroXRegister::x1
+                // to be explicit that it is of NonZeroXRegister type.
+                rs2: NonZeroXRegister::x1.into(),
+                imm,
+                width,
+                ..Args::DEFAULT
+            },
+        }
+    }
+
+    /// Create a new [`Instruction`] with the appropriate [`super::ArgsShape`] for [`OpCode::JAbsAlr`].
+    pub(crate) fn new_jabsalr(rd: NonZeroXRegister, imm: i64, width: InstrWidth) -> Self {
+        Self {
+            opcode: OpCode::JAbsAlr,
+            args: Args {
+                rd: rd.into(),
+                // We are adding default values for rs1 and rs2 as NonZeroXRegister::x1
+                // to be explicit that they are of NonZeroXRegister type.
+                rs1: NonZeroXRegister::x1.into(),
+                rs2: NonZeroXRegister::x1.into(),
+                imm,
+                width,
+                ..Args::DEFAULT
+            },
+        }
+    }
+
+    /// Create a new [`Instruction`] with the appropriate [`super::ArgsShape`] for [`OpCode::Jri`].
+    pub(crate) fn new_jri(rs1: NonZeroXRegister, imm: i64, width: InstrWidth) -> Self {
+        Self {
+            opcode: OpCode::Jri,
+            args: Args {
+                // We are adding default values for rd and rs2 as NonZeroXRegister::x1
+                // to be explicit that they are of NonZeroXRegister type.
+                rd: NonZeroXRegister::x1.into(),
+                rs1: rs1.into(),
+                rs2: NonZeroXRegister::x1.into(),
+                imm,
+                width,
+                ..Args::DEFAULT
+            },
+        }
+    }
+
+    /// Create a new [`Instruction`] with the appropriate [`super::ArgsShape`] for [`OpCode::Jr`].
+    pub(crate) fn new_jr(rs1: NonZeroXRegister, width: InstrWidth) -> Self {
+        Self {
+            opcode: OpCode::Jr,
+            args: Args {
+                // We are adding default values for rd and rs2 as NonZeroXRegister::x1
+                // to be explicit that they are of NonZeroXRegister type.
+                rd: NonZeroXRegister::x1.into(),
+                rs1: rs1.into(),
+                rs2: NonZeroXRegister::x1.into(),
+                width,
+                ..Args::DEFAULT
+            },
+        }
+    }
+
+    /// Create a new [`Instruction`] with the appropriate [`super::ArgsShape`] for [`OpCode::Jalr`].
+    pub(crate) fn new_jalr(rd: NonZeroXRegister, rs1: NonZeroXRegister, width: InstrWidth) -> Self {
+        Self {
+            opcode: OpCode::Jalr,
+            args: Args {
+                rd: rd.into(),
+                rs1: rs1.into(),
+                // We are adding a default value for rs2 as NonZeroXRegister::x1
+                // to be explicit that it is of NonZeroXRegister type.
+                rs2: NonZeroXRegister::x1.into(),
+                width,
+                ..Args::DEFAULT
+            },
+        }
+    }
+
+    /// Create a new [`Instruction`] with the appropriate [`super::ArgsShape`] for [`OpCode::Ld`].
+    pub(crate) fn new_ld(rd: XRegister, rs1: XRegister, imm: i64, width: InstrWidth) -> Self {
+        Self {
+            opcode: OpCode::Ld,
+            args: Args {
+                rd: rd.into(),
+                rs1: rs1.into(),
+                // We are adding a default value for rs2 as XRegister::x0
+                // to be explicit that it is of XRegister type.
+                rs2: XRegister::x0.into(),
+                imm,
+                width,
+                ..Args::DEFAULT
+            },
+        }
+    }
+
+    /// Create a new [`Instruction`] with the appropriate [`super::ArgsShape`] for [`OpCode::Ldnz`].
+    pub(crate) fn new_ldnz(
+        rd: NonZeroXRegister,
+        rs1: NonZeroXRegister,
+        imm: i64,
+        width: InstrWidth,
+    ) -> Self {
+        Self {
+            opcode: OpCode::Ldnz,
+            args: Args {
+                rd: rd.into(),
+                rs1: rs1.into(),
+                // We are adding a default value for rs2 as NonZeroXRegister::x1
+                // to be explicit that it is of NonZeroXRegister type.
+                rs2: NonZeroXRegister::x1.into(),
+                imm,
+                width,
+                ..Args::DEFAULT
+            },
+        }
+    }
+
+    /// Create a new [`Instruction`] with the appropriate [`super::ArgsShape`] for [`OpCode::Sd`].
+    pub(crate) fn new_sd(rs1: XRegister, rs2: XRegister, imm: i64, width: InstrWidth) -> Self {
+        Self {
+            opcode: OpCode::Sd,
+            args: Args {
+                // We are adding a default value for rd as XRegister::x0
+                // to be explicit that it is of XRegister type.
+                rd: XRegister::x0.into(),
+                rs1: rs1.into(),
+                rs2: rs2.into(),
+                imm,
+                width,
+                ..Args::DEFAULT
+            },
+        }
+    }
+
+    /// Create a new [`Instruction`] with the appropriate [`super::ArgsShape`] for [`OpCode::Sdnz`].
+    pub(crate) fn new_sdnz(
+        rs1: NonZeroXRegister,
+        rs2: NonZeroXRegister,
+        imm: i64,
+        width: InstrWidth,
+    ) -> Self {
+        Self {
+            opcode: OpCode::Sdnz,
+            args: Args {
+                // We are adding a default value for rd as NonZeroXRegister::x1
+                // to be explicit that it is of NonZeroXRegister type.
+                rd: NonZeroXRegister::x1.into(),
+                rs1: rs1.into(),
+                rs2: rs2.into(),
+                imm,
+                width,
+                ..Args::DEFAULT
+            },
+        }
+    }
+
+    /// Create a new [`Instruction`] with the appropriate [`super::ArgsShape`] for [`OpCode::Lw`].
+    pub(crate) fn new_lw(rd: XRegister, rs1: XRegister, imm: i64, width: InstrWidth) -> Self {
+        Self {
+            opcode: OpCode::Lw,
+            args: Args {
+                rd: rd.into(),
+                rs1: rs1.into(),
+                // We are adding a default value for rs2 as XRegister::x0
+                // to be explicit that it is of XRegister type.
+                rs2: XRegister::x0.into(),
+                imm,
+                width,
+                ..Args::DEFAULT
+            },
+        }
+    }
+
+    /// Create a new [`Instruction`] with the appropriate [`super::ArgsShape`] for [`OpCode::Lwnz`].
+    pub(crate) fn new_lwnz(
+        rd: NonZeroXRegister,
+        rs1: NonZeroXRegister,
+        imm: i64,
+        width: InstrWidth,
+    ) -> Self {
+        Self {
+            opcode: OpCode::Lwnz,
+            args: Args {
+                rd: rd.into(),
+                rs1: rs1.into(),
+                // We are adding a default value for rs2 as NonZeroXRegister::x1
+                // to be explicit that it is of NonZeroXRegister type.
+                rs2: NonZeroXRegister::x1.into(),
+                imm,
+                width,
+                ..Args::DEFAULT
+            },
+        }
+    }
 }
 
 impl Instruction {
@@ -479,6 +736,39 @@ impl Instruction {
             }
             (X::NonZero(rs1), X::NonZero(rs2)) => {
                 Instruction::new_add(args.rd, rs1, rs2, InstrWidth::Uncompressed)
+            }
+        }
+    }
+
+    /// Convert [`InstrCacheable::Sub`] according to whether registers are non-zero.
+    ///
+    /// [`InstrCacheable::Sub`]: crate::parser::instruction::InstrCacheable::Sub
+    pub(super) fn from_ic_sub(args: &NonZeroRdRTypeArgs) -> Instruction {
+        use XRegisterParsed as X;
+        match (split_x0(args.rs1), split_x0(args.rs2)) {
+            (X::X0, X::X0) => Instruction::new_li(args.rd, 0, InstrWidth::Uncompressed),
+            // `rd = rs1 - 0` is equivalent to moving rs1 to rd.
+            (X::NonZero(rs2), X::X0) => Instruction::new_mv(args.rd, rs2, InstrWidth::Uncompressed),
+            // `rd = 0 - rs2` is equivalent to negating rs2 and moving to rd.
+            (X::X0, X::NonZero(rs2)) => {
+                Instruction::new_neg(args.rd, rs2, InstrWidth::Uncompressed)
+            }
+            (X::NonZero(rs1), X::NonZero(rs2)) => {
+                Instruction::new_sub(args.rd, rs1, rs2, InstrWidth::Uncompressed)
+            }
+        }
+    }
+
+    /// Convert [`InstrCacheable::Csub`] according to whether registers are non-zero.
+    ///
+    /// [`InstrCacheable::CSub`]: crate::parser::instruction::InstrCacheable::CSub
+    pub(super) fn from_ic_csub(args: &CRTypeArgs) -> Instruction {
+        use XRegisterParsed as X;
+        match (split_x0(args.rd_rs1), split_x0(args.rs2)) {
+            // Storing anything in x0 or Subtracting 0 from anything is a NOP.
+            (X::X0, _) | (_, X::X0) => Instruction::new_nop(InstrWidth::Compressed),
+            (X::NonZero(rd_rs1), X::NonZero(rs2)) => {
+                Instruction::new_sub(rd_rs1, rd_rs1, rs2, InstrWidth::Compressed)
             }
         }
     }
@@ -849,6 +1139,88 @@ impl Instruction {
             // If `rd_rs1 == x0`, this will never branch.
             X::X0 => Instruction::new_nop(InstrWidth::Compressed),
             X::NonZero(rd_rs1) => Instruction::new_bnez(rd_rs1, args.imm, InstrWidth::Compressed),
+        }
+    }
+
+    /// Convert [`InstrCacheable::Jalr`] according to whether registers and imm are non-zero.
+    ///
+    /// [`InstrCacheable::Jalr`]: crate::parser::instruction::InstrCacheable::Jalr
+    pub(super) fn from_ic_jalr(args: &ITypeArgs) -> Instruction {
+        use XRegisterParsed as X;
+        match (split_x0(args.rd), split_x0(args.rs1), args.imm) {
+            // if rd and rs1 are x0, the only effect is an unconditional jump to the absolute address `imm`.
+            (X::X0, X::X0, imm) => Instruction::new_jabs(imm, InstrWidth::Uncompressed),
+            // if rd is x0 and imm is 0, the only effect is an unconditional jump to the address stored in rs1.
+            (X::X0, X::NonZero(rs1), 0) => Instruction::new_jr(rs1, InstrWidth::Uncompressed),
+            // if rd is x0 and imm is non-zero, the only effect is an unconditional jump to the address stored in rs1 + imm.
+            (X::X0, X::NonZero(rs1), imm) => {
+                Instruction::new_jri(rs1, imm, InstrWidth::Uncompressed)
+            }
+            // if rd is non-x0 and imm is 0, the effect is a jump to the absolute address `imm`
+            // and storing `pc + 4` in the register `rd`.
+            (X::NonZero(rd), X::X0, imm) => {
+                Instruction::new_jabsalr(rd, imm, InstrWidth::Uncompressed)
+            }
+            // if rd and rs1 are non-x0 and imm is 0, the effect is a jump to the address stored in rs1
+            // and storing `pc + 4` in the register `rd`.
+            (X::NonZero(rd), X::NonZero(rs1), 0) => {
+                Instruction::new_jalr(rd, rs1, InstrWidth::Uncompressed)
+            }
+            // if all non-zero, the effect is a jump to the address stored in rs1 + imm
+            // and storing `pc + 4` in the register `rd`.
+            (X::NonZero(rd), X::NonZero(rs1), imm) => {
+                Instruction::new_jalri(rd, rs1, imm, InstrWidth::Uncompressed)
+            }
+        }
+    }
+
+    /// Convert [`InstrCacheable::Ld`] according to whether register is non-zero.
+    ///
+    /// [`InstrCacheable::Ld`]: crate::parser::instruction::InstrCacheable::Ld
+    pub(super) fn from_ic_ld(args: &ITypeArgs) -> Instruction {
+        use XRegisterParsed as X;
+        match (split_x0(args.rd), split_x0(args.rs1)) {
+            (X::NonZero(rd), X::NonZero(rs1)) => {
+                Instruction::new_ldnz(rd, rs1, args.imm, InstrWidth::Uncompressed)
+            }
+            _ => Instruction::new_ld(args.rd, args.rs1, args.imm, InstrWidth::Uncompressed),
+        }
+    }
+
+    /// Convert [`InstrCacheable::Sd`] according to whether registers are non-zero.
+    ///
+    /// [`InstrCacheable::Sd`]: crate::parser::instruction::InstrCacheable::Sd
+    pub(super) fn from_ic_sd(args: &SBTypeArgs) -> Instruction {
+        use XRegisterParsed as X;
+        match (split_x0(args.rs1), split_x0(args.rs2)) {
+            (X::NonZero(rs1), X::NonZero(rs2)) => {
+                Instruction::new_sdnz(rs1, rs2, args.imm, InstrWidth::Uncompressed)
+            }
+            _ => Instruction::new_sd(args.rs1, args.rs2, args.imm, InstrWidth::Uncompressed),
+        }
+    }
+
+    /// Convert [`InstrCacheable::CSdsp`] according to whether register is non-zero.
+    ///
+    /// [`InstrCacheable::CSdsp`]: crate::parser::instruction::InstrCacheable::CSdsp
+    pub(super) fn from_ic_csdsp(args: &CSSTypeArgs) -> Instruction {
+        use XRegisterParsed as X;
+        match split_x0(args.rs2) {
+            X::NonZero(rs2) => Instruction::new_sdnz(nz::sp, rs2, args.imm, InstrWidth::Compressed),
+            X::X0 => Instruction::new_sd(sp, x0, args.imm, InstrWidth::Compressed),
+        }
+    }
+
+    /// Convert [`InstrCacheable::Lw`] according to whether register is non-zero.
+    ///
+    /// [`InstrCacheable::Lw`]: crate::parser::instruction::InstrCacheable::Lw
+    pub(super) fn from_ic_lw(args: &ITypeArgs) -> Instruction {
+        use XRegisterParsed as X;
+        match (split_x0(args.rd), split_x0(args.rs1)) {
+            (X::NonZero(rd), X::NonZero(rs1)) => {
+                Instruction::new_lwnz(rd, rs1, args.imm, InstrWidth::Uncompressed)
+            }
+            _ => Instruction::new_lw(args.rd, args.rs1, args.imm, InstrWidth::Uncompressed),
         }
     }
 }
