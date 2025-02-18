@@ -248,19 +248,46 @@ module P2p_connect_handler = struct
     declare_2
       ~section
       ~name:"connect_status"
-      ~msg:"connection status for {point}: {state}"
-      ~level:Debug
+      ~msg:"Authentification status for {point}: {state}"
+      ~level:Info
       ("state", Data_encoding.string)
       ("point", P2p_point.Id.encoding)
+
+  let new_connection =
+    declare_3
+      ~section
+      ~name:"new_connection"
+      ~msg:"authentification status for {addr}:{port}: check identity {peer}"
+      ~level:Info
+      ("addr", P2p_addr.encoding)
+      ("port", Data_encoding.option Data_encoding.uint16)
+      ("peer", P2p_peer.Id.encoding)
 
   let connect_error =
     declare_2
       ~section
       ~name:"connect_error"
-      ~msg:"connection error for point {point}, disconnecting : {errors}"
-      ~level:Debug
+      ~msg:"Disconnecting from {point}, reason: {errors}"
+      ~level:Info
       ("point", P2p_point.Id.encoding)
       ("errors", Data_encoding.(conv Lazy.force Lazy.from_val string))
+
+  let accepting_connection =
+    declare_1
+      ~section
+      ~name:"accept_connection"
+      ~msg:"Accepting new connection from {point}"
+      ~level:Info
+      ("point", P2p_point.Id.encoding)
+
+  let accept_error =
+    declare_2
+      ~section
+      ~name:"accept_error"
+      ~msg:"Refuse connection from {point}, reason: {reason}"
+      ~level:Info
+      ("point", P2p_point.Id.encoding)
+      ("reason", P2p_disconnection_reason.encoding)
 
   let connect_close_error =
     declare_2
@@ -287,16 +314,6 @@ module P2p_connect_handler = struct
       ~pp7:(pp_first_element P2p_version.pp)
       ("local_p2p_version", Data_encoding.list P2p_version.encoding)
       ("remote_p2p_version", P2p_version.encoding)
-
-  let new_connection =
-    declare_3
-      ~section
-      ~name:"new_connection"
-      ~msg:"new connection to {addr}:{port}#{peer}"
-      ~level:Info
-      ("addr", P2p_addr.encoding)
-      ("port", Data_encoding.option Data_encoding.uint16)
-      ("peer", P2p_peer.Id.encoding)
 
   let trigger_maintenance_too_many_connections =
     declare_2
@@ -445,7 +462,7 @@ module P2p_fd = struct
     declare_3
       ~section
       ~name:"close_fd_reason"
-      ~msg:"disconnected from {point}#{peer}: {reason}"
+      ~msg:"disconnected from {point}{peer}: {reason}"
       ~level:Info
       ~pp1:
         Format.(
@@ -455,8 +472,8 @@ module P2p_fd = struct
       ~pp2:
         Format.(
           pp_print_option
-            ~none:(fun fmt () -> pp_print_string fmt "<Undefined_peer_id>")
-            P2p_peer.Id.pp_short)
+            ~none:(fun fmt () -> pp_print_string fmt "")
+            (fun fmt peer -> Format.fprintf fmt "#%a" P2p_peer.Id.pp_short peer))
       ~pp3:
         Format.(
           pp_print_list

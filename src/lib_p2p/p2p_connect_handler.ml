@@ -651,9 +651,12 @@ let authenticate t ?point_info canceler fd point =
 let accept t fd point =
   let open Lwt_syntax in
   t.log (Incoming_connection point) ;
+  let () = Events.(emit__dont_wait__use_with_care accepting_connection) point in
   let reject ~reason =
     Lwt.dont_wait
-      (fun () -> P2p_fd.close ~reason fd)
+      (fun () ->
+        let* () = Events.(emit accept_error) (point, reason) in
+        P2p_fd.close ~reason fd)
       (fun exc ->
         Format.eprintf "Uncaught exception: %s\n%!" (Printexc.to_string exc))
   in
@@ -705,7 +708,8 @@ let connect ?trusted ?expected_peer_id ?timeout t point =
       P2p_errors.Too_many_connections
   in
   let canceler = Lwt_canceler.create () in
-  with_timeout ~canceler (Systime_os.sleep timeout) (fun canceler ->
+  let sleep_promise = Systime_os.sleep timeout in
+  with_timeout ~canceler sleep_promise (fun canceler ->
       let point_info =
         P2p_pool.register_point ?trusted ?expected_peer_id t.pool point
       in
@@ -722,7 +726,7 @@ let connect ?trusted ?expected_peer_id ?timeout t point =
       let*! fd = P2p_fd.socket () in
       P2p_fd.set_point ~point fd ;
       let uaddr = Lwt_unix.ADDR_INET (Ipaddr_unix.V6.to_inet_addr addr, port) in
-      let*! () = Events.(emit connect_status) ("start", point) in
+      let*! () = Events.(emit connect_status) ("connect", point) in
       let* () =
         protect ~canceler (fun () ->
             t.log (Outgoing_connection point) ;
@@ -734,50 +738,45 @@ let connect ?trusted ?expected_peer_id ?timeout t point =
                   ~timestamp
                   t.config.reconnection_config
                   point_info ;
-                match err with
-                | `Unexpected_error ex ->
-                    let*! () =
-                      Events.(emit connect_error)
-                        (point, lazy (Printexc.to_string ex))
-                    in
-                    Lwt.return_error (TzTrace.make (error_of_exn ex))
-                | `Connection_unreachable ->
-                    let*! () =
-                      Events.(emit connect_error)
-                        (point, lazy "connection unreachable")
-                    in
-                    tzfail P2p_errors.Connection_failed
-                | `Network_unreachable ->
-                    (* This may happen when we try to reach an ipv6
-                       address and there is no ipv6 interface on the
-                       host. *)
-                    let*! () =
-                      Events.(emit connect_error)
-                        (point, lazy "network unreachable")
-                    in
-                    tzfail P2p_errors.Connection_failed
-                | `Connection_refused ->
-                    let*! () =
-                      Events.(emit connect_error)
-                        (point, lazy "connection refused")
-                    in
-                    tzfail P2p_errors.Connection_failed
-                | `Connection_canceled ->
-                    let*! () =
+                let reason_str, tztrace =
+                  match err with
+                  | `Unexpected_error ex ->
+                      (Printexc.to_string ex, error_of_exn ex)
+                  | `Connection_unreachable ->
+                      ("connection unreachable", P2p_errors.Connection_failed)
+                  | `Connection_refused ->
+                      ("connection refused", P2p_errors.Connection_failed)
+                  | `Network_unreachable ->
+                      (* This may happen when we try to reach an ipv6
+                         address and there is no ipv6 interface on the
+                         host. *)
+                      ("network unreachable", P2p_errors.Connection_failed)
+                  | `Connection_canceled -> (
                       (* The canceler is set only when we shut down
                          the P2p. *)
-                      if Lwt_canceler.canceling canceler then
-                        Events.(emit connect_error)
-                          (point, lazy "connection canceled (shutting down)")
-                      else
-                        Events.(emit connect_error)
-                          (point, lazy "connection canceled (timeout)")
-                    in
-                    tzfail P2p_errors.Connection_failed)
+                      match Lwt.state sleep_promise with
+                      | Lwt.Return () | Lwt.Fail _ ->
+                          ( "connection canceled (timeout)",
+                            P2p_errors.Connection_failed )
+                      | Lwt.Sleep ->
+                          ( "connection canceled (shutting down)",
+                            P2p_errors.Connection_failed ))
+                in
+                let*! () =
+                  Events.(emit connect_error) (point, lazy reason_str)
+                in
+                tzfail tztrace)
               r)
       in
-      let*! () = Events.(emit connect_status) ("authenticate", point) in
-      authenticate t ~point_info canceler fd point)
+      let*! () = Events.(emit connect_status) ("authentify", point) in
+      let*! result = authenticate t ~point_info canceler fd point in
+      match result with
+      | Error error ->
+          let*! () = Events.(emit authenticate_error) (point, error) in
+          Lwt.return_error error
+      | Ok r ->
+          let*! () = Events.(emit connect_status) ("authentificated", point) in
+          Lwt.return_ok r)
 
 let stat t = P2p_io_scheduler.global_stat t.io_sched
 
