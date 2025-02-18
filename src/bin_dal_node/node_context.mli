@@ -282,13 +282,18 @@ module P2P : sig
     val get_fanout :
       t -> (Types.Topic.t * Types.Peer.t list * Types.Time.t) list
 
-    (** [get_slot_indexes_peers ~subscribed t] returns an association list
+    (** [get_slot_indexes_peers ~subscribed ?keep_bootstrap t] returns an association list
         between the slot_indexes of topics of connected peers and the connected
         peers subscribed to those topics, when [subscribed = false]. When
         [subscribed = true], then the returned value is restricted to the topics
-        this node is subscribed to. *)
+        this node is subscribed to.
+        If [keep_bootstrap] is [false], bootstrap nodes are filtered out.
+        [keep_bootstrap] defaults to [true]. *)
     val get_slot_indexes_peers :
-      subscribed:bool -> t -> (Types.slot_index * Types.Peer.t list) list
+      subscribed:bool ->
+      ?keep_bootstrap:bool ->
+      t ->
+      (Types.slot_index * Types.Peer.t list) list
 
     (** [get_pkhs_peers ~subscribed t] returns an association list between the
         pkhs of topics of connected peers and the connected peers subscribed to

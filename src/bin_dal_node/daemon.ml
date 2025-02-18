@@ -537,11 +537,29 @@ module Handler = struct
                           should_be_attested index
                           && not (is_attested bitset index)
                         then
-                          if not (contains_traps delegate index) then
-                            Event.emit_warn_attester_did_not_attest_slot
-                              ~attester:delegate
-                              ~slot_index:index
-                              ~attested_level:block_level
+                          if not (contains_traps delegate index) then (
+                            let*! () =
+                              Event.emit_warn_attester_did_not_attest_slot
+                                ~attester:delegate
+                                ~slot_index:index
+                                ~attested_level:block_level
+                            in
+                            let peers_per_slot =
+                              Node_context.P2P.Gossipsub.get_slot_indexes_peers
+                                ~subscribed:true
+                                ~keep_bootstrap:false
+                                node_ctxt
+                            in
+                            match
+                              List.assoc ~equal:( = ) index peers_per_slot
+                            with
+                            | None -> Lwt.return_unit
+                            | Some producers ->
+                                let gs_worker =
+                                  Node_context.get_gs_worker node_ctxt
+                                in
+                                Gossipsub.Worker.ping_peers gs_worker producers ;
+                                Lwt.return_unit)
                           else
                             Event
                             .emit_attester_did_not_attest_slot_because_of_traps

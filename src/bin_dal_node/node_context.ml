@@ -299,6 +299,17 @@ module P2P = struct
         topic_to_peers_map
         []
 
+    (* [is_bootstrap] outputs [None] if the information is not accessible. *)
+    let is_bootstrap ctx peer =
+      let open Option_syntax in
+      let infos = get_peer_info ctx peer.Types.Peer.peer_id in
+      match infos with
+      | Error _ -> None (* We do not know if it is a bootstrap. *)
+      | Ok info ->
+          let* info in
+          let* conn_metadata = info.P2p_peer.Info.conn_metadata in
+          return conn_metadata.Types.P2P.Metadata.Connection.is_bootstrap_peer
+
     let get_fanout ctx =
       let open Gossipsub.Worker in
       let state = state ctx.gs_worker in
@@ -311,7 +322,7 @@ module P2P = struct
 
     (* TODO: https://gitlab.com/tezos/tezos/-/issues/7462
        We could improve the performance of this function. *)
-    let get_slot_indexes_peers ~subscribed ctx =
+    let get_slot_indexes_peers ~subscribed ?(keep_bootstrap = true) ctx =
       let open Gossipsub.Worker in
       let state = state ctx.gs_worker in
       let open GS in
@@ -323,12 +334,20 @@ module P2P = struct
       let res_map =
         Gossipsub.Worker.GS.Topic.Map.fold
           (fun topic peers acc ->
+            let filtered_peers =
+              if keep_bootstrap then peers
+              else
+                Peer.Set.filter
+                  (fun peer -> is_bootstrap ctx peer != Some true)
+                  peers
+            in
             if (not subscribed) || Topic.Map.mem topic subscribed_topics then
               IndexMap.update
                 topic.slot_index
                 (function
-                  | None -> Some peers
-                  | Some acc_peers -> Some (Peer.Set.union acc_peers peers))
+                  | None -> Some filtered_peers
+                  | Some acc_peers ->
+                      Some (Peer.Set.union acc_peers filtered_peers))
                 acc
             else acc)
           topic_to_peers_map
