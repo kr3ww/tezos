@@ -256,6 +256,10 @@ Data Availability Layer (DAL)
 DAL node
 ~~~~~~~~
 
+- **Bugfix** From v21.2, the ``SO_KEEP_ALIVE`` socket option was used
+  for incoming connections only. It is not used with both incoming
+  connections and outgoing connections.
+
 - **Bugfix** From v21.2, the DAL node tries to recontact peers after
   the connection attempt failed. However, this MR fixes the timing
   when those attempts were made (MR :gl:`!16466`)
