@@ -122,6 +122,7 @@ module type T = sig
   val launch :
     'kind table ->
     ?timeout:Time.System.Span.t ->
+    ?domains:int ->
     Name.t ->
     Types.parameters ->
     (module HANDLERS
