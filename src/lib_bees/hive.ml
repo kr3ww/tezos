@@ -5,36 +5,6 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-module Events = struct
-  include Internal_event.Simple
-
-  let section = ["hive"]
-
-  let init =
-    declare_0
-      ~section
-      ~name:"init"
-      ~msg:"initializing bee hive"
-      ~level:Notice
-      ()
-
-  let already_initialized =
-    declare_0
-      ~section
-      ~name:"already_initialized"
-      ~msg:"bee hive already initialized"
-      ~level:Warning
-      ()
-
-  let not_initialized =
-    declare_0
-      ~section
-      ~name:"not_initialized"
-      ~msg:"bee hive not initialized"
-      ~level:Error
-      ()
-end
-
 type worker =
   | Worker : {
       worker : _;
@@ -44,66 +14,30 @@ type worker =
     }
       -> worker
 
-type t = {
-  env : Eio_unix.Stdenv.base;
-  main_switch : Eio.Switch.t;
-  workers : worker String.Hashtbl.t;
-}
-
-let hive_singleton = ref None
+type t = {workers : worker String.Hashtbl.t}
 
 exception Hive_not_initialized
 
-let env () =
-  match !hive_singleton with None -> None | Some {env; _} -> Some env
+let hive = {workers = String.Hashtbl.create 64}
 
-let env_exn () =
-  Option.value_f ~default:(fun () -> raise Hive_not_initialized) (env ())
-
-let create_hive ~env ~sw () =
-  (Lwt_eio.run_lwt_in_main @@ Events.(emit init)) ;
-  match !hive_singleton with
-  | None ->
-      let hive = {workers = String.Hashtbl.create 64; env; main_switch = sw} in
-      hive_singleton := Some hive ;
-      hive
-  | Some hive ->
-      (Lwt_eio.run_lwt_in_main @@ fun () -> Events.(emit already_initialized) ()) ;
-      hive
-
-let start_hive ~env ~sw k =
-  let _hive = create_hive ~env ~sw () in
-  k ()
+let env_exn = Tezos_base_unix.Event_loop.env_exn
 
 let launch_worker (type worker) (worker : worker) bee_name domains worker_loop =
-  match !hive_singleton with
-  | None ->
-      (Lwt_eio.run_lwt_in_main @@ fun () -> Events.(emit not_initialized) ()) ;
-      (* Error? *)
-      raise Hive_not_initialized
-  | Some t ->
-      for i = 0 to domains - 1 do
-        Eio.Fiber.fork_daemon ~sw:t.main_switch (fun () ->
-            Eio.Domain_manager.run t.env#domain_mgr (fun () ->
-                worker_loop i worker))
-      done ;
-      String.Hashtbl.add
-        t.workers
-        bee_name
-        (Worker
-           {
-             worker;
-             launched = Time.System.now ();
-             subdomains = domains;
-             switch = t.main_switch;
-           })
+  let {workers} = hive in
+  let env = env_exn () in
+  let switch = Tezos_base_unix.Event_loop.main_switch_exn () in
+  for i = 0 to domains - 1 do
+    Eio.Fiber.fork_daemon ~sw:switch (fun () ->
+        Eio.Domain_manager.run env#domain_mgr (fun () -> worker_loop i worker))
+  done ;
+  String.Hashtbl.add
+    workers
+    bee_name
+    (Worker
+       {worker; launched = Time.System.now (); subdomains = domains; switch})
 
 let get_error bee_name =
-  match !hive_singleton with
-  | None ->
-      (Lwt_eio.run_lwt_in_main @@ fun () -> Events.(emit not_initialized) ()) ;
-      raise Hive_not_initialized
-  | Some t -> (
-      match String.Hashtbl.find_opt t.workers bee_name with
-      | None -> assert false
-      | Some (Worker {switch; _}) -> Eio.Switch.get_error switch)
+  let {workers} = hive in
+  match String.Hashtbl.find_opt workers bee_name with
+  | None -> assert false
+  | Some (Worker {switch; _}) -> Eio.Switch.get_error switch
