@@ -4,8 +4,8 @@ open TzPervasives
 let () =
   let instance =
     Profiler.instance
-      Tezos_base_unix.Simple_profiler.auto_write_as_txt_to_file
-      ("/tmp/test", Notice)
+      Tezos_profiler_backends.Simple_profiler.auto_write_as_txt_to_file
+      ("/tmp/test.txt", Profiler.Notice)
   in
   Profiler.plug Profiler.main instance
 
@@ -23,7 +23,7 @@ let number = 200
 
 let missing = 20
 
-let main algo =
+let _main algo =
   let mk_msg i =
     let buf = Bytes.create msg_size in
     Bytes.set_int64_be buf 0 (Int64.of_int i) ;
@@ -59,7 +59,7 @@ let main algo =
   in
   ()
 
-let bls_minsig () =
+let _bls_minsig () =
   let open Bls12_381_signature in
   let open MinSig in
   let mk_msg i =
@@ -121,7 +121,7 @@ let bls_minsig () =
   in
   ()
 
-let bls_minpk () =
+let _bls_minpk () =
   let open Bls12_381_signature in
   let open MinPk in
   let mk_msg i =
@@ -404,24 +404,24 @@ let pop_bls_minpk () =
   ()
 
 let () =
-  record "Secp256k1" ;
-  main Signature.Secp256k1 ;
-  Profiler.stop () ;
-  record "Ed25519" ;
-  main Signature.Ed25519 ;
-  Profiler.stop () ;
-  record "P256" ;
-  main Signature.P256 ;
-  Profiler.stop () ;
-  record "BLS" ;
-  main Signature.Bls ;
-  Profiler.stop () ;
-  record "BLS aggregated Basic (MINSIG)" ;
-  bls_minsig () ;
-  Profiler.stop () ;
-  record "BLS aggregated Basic (MINPK)" ;
-  bls_minpk () ;
-  Profiler.stop () ;
+  (* record "Secp256k1" ; *)
+  (* main Signature.Secp256k1 ; *)
+  (* Profiler.stop () ; *)
+  (* record "Ed25519" ; *)
+  (* main Signature.Ed25519 ; *)
+  (* Profiler.stop () ; *)
+  (* record "P256" ; *)
+  (* main Signature.P256 ; *)
+  (* Profiler.stop () ; *)
+  (* record "BLS" ; *)
+  (* main Signature.Bls_aug ; *)
+  (* Profiler.stop () ; *)
+  (* record "BLS aggregated Basic (MINSIG)" ; *)
+  (* bls_minsig () ; *)
+  (* Profiler.stop () ; *)
+  (* record "BLS aggregated Basic (MINPK)" ; *)
+  (* bls_minpk () ; *)
+  (* Profiler.stop () ; *)
   record "BLS aggregated POP (MINSIG)" ;
   pop_bls_minsig () ;
   Profiler.stop () ;

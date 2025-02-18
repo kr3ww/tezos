@@ -3,7 +3,13 @@
  (name test)
  (libraries
    octez-shell-libs.client-base-unix
+   octez-libs.octez-profiler
+   octez-libs.octez-profiler.backends
    bls12-381.archive
    bls12-381
     octez-rustzcash-deps
-   octez-libs.crypto))
+   octez-libs.crypto)
+ (flags
+  (:standard)
+   -open Tezos_profiler
+   -open Tezos_profiler_backends))
