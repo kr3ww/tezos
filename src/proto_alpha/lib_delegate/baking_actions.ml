@@ -1030,7 +1030,7 @@ let update_to_level state level_update =
         let next_level_dal_attestable_slots =
           Node_rpc.dal_attestable_slots
             dal_node_rpc_ctxt
-            ~attestation_level:(Int32.succ new_level)
+            ~attestation_level:new_level
             (Delegate_slots.own_delegates next_level_delegate_slots)
         in
         Lwt.return (dal_attestable_slots, next_level_dal_attestable_slots))
