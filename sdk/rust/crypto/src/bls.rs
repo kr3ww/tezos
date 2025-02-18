@@ -169,16 +169,22 @@ impl SecretKeyBls {
 impl TryFrom<&SecretKeyBls> for min_pk::SecretKey {
     type Error = CryptoError;
 
+    // Secret key are encoded as little-endian but the `blst::min_pk`
+    // crate expected big-endian bytes
     fn try_from(sk: &SecretKeyBls) -> Result<Self, Self::Error> {
-        Ok(min_pk::SecretKey::from_bytes(&sk.0)?)
+        let sk: Vec<u8> = sk.as_ref().iter().copied().rev().collect();
+        Ok(min_pk::SecretKey::from_bytes(&sk)?)
     }
 }
 
 impl TryFrom<min_pk::SecretKey> for SecretKeyBls {
     type Error = CryptoError;
 
+    // Secret key are encoded as little-endian but the `blst::min_pk`
+    // crate returns big-endian bytes
     fn try_from(sk: min_pk::SecretKey) -> Result<Self, Self::Error> {
         let raw_sk: &[u8] = &sk.to_bytes();
+        let raw_sk: Vec<u8> = raw_sk.iter().copied().rev().collect();
         raw_sk
             .try_into()
             .map_err(|e| CryptoError::AlgorithmError(format!("BLST_ERROR: {:?}", e)))
@@ -321,7 +327,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore] // TODO: The conversion is failing but should pass.
     fn decode_valid_secret_key_is_ok() {
         let base_b58_sk = "BLsk2ZDHnJ3uJoK5knPmifTpewU6F2pQ3NDYPdcAzMKdvR8gTwnyhb";
         let base_sk = &SecretKeyBls::from_base58_check(base_b58_sk).unwrap();
