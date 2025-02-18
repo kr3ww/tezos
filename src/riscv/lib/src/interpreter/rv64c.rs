@@ -119,7 +119,7 @@ mod tests {
                 state.run_sw(8, t0, a3)?;
 
                 state.run_ldnz(offset as i64, nz::sp, nz::t4)?;
-                state.run_clwsp((offset + 8) as i64, nz::t3)?;
+                state.run_lwnz((offset + 8) as i64, nz::sp, nz::t3)?;
                 assert_eq!(state.hart.xregisters.read_nz(nz::t4), v_d);
                 assert_eq!(state.hart.xregisters.read_nz(nz::t3), v_w as i32 as u64);
 
