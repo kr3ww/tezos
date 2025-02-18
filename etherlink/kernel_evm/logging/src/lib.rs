@@ -5,17 +5,33 @@
 #[doc(hidden)]
 pub use tezos_smart_rollup_debug::debug_str;
 
-use num_derive::FromPrimitive;
 use num_traits::FromPrimitive;
 
 #[repr(u8)]
-#[derive(PartialEq, Clone, Copy, PartialOrd, FromPrimitive)]
+#[derive(PartialEq, Clone, Copy, PartialOrd)]
 pub enum Level {
     Fatal = 0,
     Error,
     Info,
     Debug,
     Benchmarking,
+}
+
+impl FromPrimitive for Level {
+    fn from_u64(n: u64) -> Option<Self> {
+        match n {
+            0 => Some(Level::Fatal),
+            1 => Some(Level::Error),
+            2 => Some(Level::Info),
+            3 => Some(Level::Debug),
+            4 => Some(Level::Benchmarking),
+            _ => None,
+        }
+    }
+
+    fn from_i64(n: i64) -> Option<Self> {
+        Self::from_u64(n as u64)
+    }
 }
 
 impl TryFrom<u8> for Level {
