@@ -182,6 +182,7 @@ let main ?network ?kernel_path ~data_dir ~(config : Configuration.t) ~no_sync
       Tx_queue.start
         ~relay_endpoint:evm_node_endpoint
         ~keep_alive:config.keep_alive
+        ~tx_per_addr_limit:config.tx_pool_tx_per_addr_limit
         ()
     else
       let mode =

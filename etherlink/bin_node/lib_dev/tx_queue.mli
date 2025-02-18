@@ -37,10 +37,15 @@ type request = {
   callback : callback;
 }
 
-(** [start ~relay_endpoint ()] starts the worker, meaning it is possible to
-    call {!inject}, {!confirm} and {!beacon}. *)
+(** [start ~relay_endpoint ~keep_alive ~tx_per_addr_limit ()]
+    starts the worker, meaning it is possible to call {!inject},
+    {!confirm} and {!beacon}. *)
 val start :
-  relay_endpoint:Uri.t -> keep_alive:bool -> unit -> unit tzresult Lwt.t
+  relay_endpoint:Uri.t ->
+  keep_alive:bool ->
+  tx_per_addr_limit:int64 ->
+  unit ->
+  unit tzresult Lwt.t
 
 (** [shutdown ()] stops the tx queue, waiting for the ongoing request
     to be processed. *)

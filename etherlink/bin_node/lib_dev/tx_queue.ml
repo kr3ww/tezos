@@ -10,7 +10,11 @@ open Tezos_workers
 
 let two_seconds = Ptime.Span.of_int_s 2
 
-type parameters = {relay_endpoint : Uri.t; keep_alive : bool}
+type parameters = {
+  relay_endpoint : Uri.t;
+  keep_alive : bool;
+  tx_per_addr_limit : int64;
+}
 
 type callback =
   [`Accepted of Ethereum_types.hash | `Confirmed | `Dropped | `Refused] ->
@@ -70,11 +74,34 @@ module Pending_transactions = struct
   let fold = S.fold
 end
 
+module Transactions_per_addr = struct
+  module S = String.Hashtbl
+
+  type t = int64 S.t
+
+  let empty () = S.create 1000
+
+  let remove s (Ethereum_types.Address (Hex h)) = S.remove s h
+
+  let find s (Ethereum_types.Address (Hex h)) = S.find s h
+
+  let add s (Ethereum_types.Address (Hex h)) i = S.add s h i
+
+  let pred s address =
+    let current = find s address in
+    match current with
+    | Some i when i <= 0L -> remove s address
+    | Some i -> add s address (Int64.pred i)
+    | None -> ()
+end
+
 type state = {
   relay_endpoint : Uri.t;
   mutable queue : request Queue.t;
   pending : Pending_transactions.t;
   keep_alive : bool;
+  tx_per_addr_limit : int64;
+  tx_per_address : Transactions_per_addr.t;
 }
 
 module Types = struct
@@ -265,11 +292,32 @@ module Handlers = struct
           | `Accepted _hash ->
               Pending_transactions.add state.pending tx_object callback
           | _ -> ()) ;
+          Transactions_per_addr.pred state.tx_per_address tx_object.from ;
           callback reason
         in
-        Queue.add
-          {payload; tx_object; callback = instrumented_callback}
-          state.queue ;
+        let nb_address_txs_in_queue =
+          Transactions_per_addr.find state.tx_per_address tx_object.from
+        in
+        let request = {payload; tx_object; callback = instrumented_callback} in
+        let* () =
+          match nb_address_txs_in_queue with
+          | Some i when i >= state.tx_per_addr_limit ->
+              let*! () =
+                Tx_pool_events.txs_per_user_threshold_reached
+                  ~address:(Ethereum_types.Address.to_string tx_object.from)
+              in
+              failwith ""
+          | Some i ->
+              Transactions_per_addr.add
+                state.tx_per_address
+                tx_object.from
+                (Int64.succ i) ;
+              Queue.add request state.queue ;
+              return_unit
+          | None ->
+              Queue.add request state.queue ;
+              return_unit
+        in
         return_unit
     | Confirm {txn_hash} -> (
         match Pending_transactions.pop state.pending txn_hash with
@@ -329,7 +377,8 @@ module Handlers = struct
 
   type launch_error = tztrace
 
-  let on_launch _self () ({relay_endpoint; keep_alive} : parameters) =
+  let on_launch _self ()
+      ({relay_endpoint; keep_alive; tx_per_addr_limit} : parameters) =
     let open Lwt_result_syntax in
     return
       {
@@ -337,6 +386,8 @@ module Handlers = struct
         queue = Queue.create ();
         pending = Pending_transactions.empty ();
         keep_alive;
+        tx_per_addr_limit;
+        tx_per_address = Transactions_per_addr.empty ();
       }
 
   let on_error (type a b) _self _status_request (_r : (a, b) Request.t)
@@ -429,10 +480,14 @@ let nonce ~current_nonce address =
   Worker.Queue.push_request_and_wait w (Nonce {current_nonce; address})
   |> handle_request_error
 
-let start ~relay_endpoint ~keep_alive () =
+let start ~relay_endpoint ~keep_alive ~tx_per_addr_limit () =
   let open Lwt_result_syntax in
   let* worker =
-    Worker.launch table () {relay_endpoint; keep_alive} (module Handlers)
+    Worker.launch
+      table
+      ()
+      {relay_endpoint; keep_alive; tx_per_addr_limit}
+      (module Handlers)
   in
   Lwt.wakeup worker_waker worker ;
   let*! () = Tx_queue_events.is_ready () in
