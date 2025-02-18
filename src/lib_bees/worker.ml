@@ -18,9 +18,10 @@ module Eio = struct
 
     exception Poisoned of exn
 
-    val create : unit -> t
+    val create : unit -> t [@@ocaml.warning "-32"]
 
     val with_lock_rw : protect:bool -> t -> (unit -> 'a) -> 'a
+    [@@ocaml.warning "-32"]
   end
 
   module Mutex : MutexS = struct
