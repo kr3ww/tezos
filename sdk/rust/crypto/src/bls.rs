@@ -270,7 +270,7 @@ pub fn bls_generate_keypair_with_hash(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{base58::FromBase58Check, hash::HashTrait};
+    use crate::hash::HashTrait;
     use proptest::prelude::*;
 
     #[test]
@@ -441,6 +441,40 @@ mod tests {
         assert!(matches!(res, Ok(false)));
     }
 
+    #[test]
+    fn ensure_public_key_deriving_correct() {
+        // Key pairs generated using `octez-client`
+        let test_cases = [
+            (
+                "BLsk2ZDHnJ3uJoK5knPmifTpewU6F2pQ3NDYPdcAzMKdvR8gTwnyhb",
+                "BLpk1xAmxnnAhA2FVsJktTQZima1swXn22TDGgBywT5buxuuqHyKvja9SBfsyrpWaM5m9EKxaxJ6",
+            ),
+            (
+                "BLsk1WTwJFkLU2P57itDq1cgEUqJK7Fwygvtj49vT4HeLfNBXRgpDA",
+                "BLpk1xKLj4548aKR3x7NRwjz5zUnW54MMJAbwTC2qy7owXHvhFomZsYwgAF7agLEzEgrjj5LDeBh",
+            ),
+            (
+                "BLsk2Lj1hNfSkiBYrkvRYvLLJNpDEqafC3xwCBwbYzMNgaa5TcF5oB",
+                "BLpk1kv2RVRmhBAcBKHSDbdej9o4yZKMt927AH2EpdxYaiyoyKBfWa5pQc2kcStBUhhwxnubK9tJ",
+            ),
+            (
+                "BLsk1uRWxPgDKaHSnuKPs4gACNYpTs9LMMYiYuefqPdbbbb3oXYUs9",
+                "BLpk1uuVQTVNTP9WrXeu9jQ8PDFem69ahW5aD6jnh13YYqUhRMWUmVx3onaoonMxGpiBxt65P2ya",
+            ),
+        ];
+
+        let run_test = |(sk_b58, pk_b58): (&str, &str)| {
+            let sk = &SecretKeyBls::from_base58_check(sk_b58).unwrap();
+            let expected_pk = PublicKeyBls::from_b58check(pk_b58).unwrap();
+
+            let pk = sk.derive_pk().expect("Derived PK");
+
+            assert_eq!(pk, expected_pk);
+        };
+
+        test_cases.into_iter().for_each(run_test);
+    }
+
     // Test to ensure that we use the correct hashing scheme to convert between
     // bls::PublicKey and ContractTz4Hash.
     //
@@ -467,17 +501,12 @@ mod tests {
         ];
 
         let run_test = |(pk_b58, tz4_b58): (&str, &str)| {
-            let pk_bytes = pk_b58.from_base58check().expect("Valid pk b58");
-            let pk_bytes: [u8; 48] = pk_bytes[4..] // remove prefix of `BLpk`
-                .try_into()
-                .expect("pk_bytes should be 48 bytes long");
-            let pk = PublicKeyBls::try_from(pk_bytes.to_vec()).expect("To convert PK");
+            let pk = &PublicKeyBls::from_base58_check(pk_b58).unwrap();
+            let expected_tz4 = ContractTz4Hash::from_b58check(tz4_b58).unwrap();
 
             let tz4 = pk.pk_hash();
 
-            let expected_tz4 = ContractTz4Hash::from_b58check(tz4_b58).expect("Valid tz4 b58");
-
-            assert_eq!(expected_tz4, tz4);
+            assert_eq!(tz4, expected_tz4);
         };
 
         test_cases.into_iter().for_each(run_test);
