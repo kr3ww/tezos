@@ -75,6 +75,9 @@ val mapi_rows : (int -> vector -> float) -> matrix -> vector
 (** Map a scalar function on the columns of a matrix, yielding a row vector *)
 val map_cols : (vector -> float) -> matrix -> vector
 
+(** Map a scalar function on the columns of a matrix, yielding a row vector *)
+val mapi_cols : (int -> vector -> float) -> matrix -> vector
+
 (** An empty matrix. *)
 val empty_matrix : matrix
 

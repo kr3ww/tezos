@@ -102,6 +102,11 @@ let map_cols f matrix =
       let col = Matrix.col matrix c in
       f col)
 
+let mapi_cols f matrix =
+  Vector.make (Matrix.cols matrix) (fun c ->
+      let col = Matrix.col matrix c in
+      f c col)
+
 let empty_matrix =
   Matrix.make (Linalg.Tensor.Int.rank_two 0 0) @@ fun _ -> assert false
 
