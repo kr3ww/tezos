@@ -1233,6 +1233,9 @@ module type WORKER = sig
   (** [is_subscribed t topic] checks whether [topic] is in the mesh of [t]. *)
   val is_subscribed : t -> GS.Topic.t -> bool
 
+  (** [ping_peers t peers] sends a [Ping] message to the [peers]. *)
+  val ping_peers : t -> GS.Peer.t list -> unit
+
   (** Pretty-printer for values of type {!p2p_output}. *)
   val pp_p2p_output : Format.formatter -> p2p_output -> unit
 

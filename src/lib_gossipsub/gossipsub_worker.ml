@@ -990,6 +990,8 @@ module Make (C : Gossipsub_intf.WORKER_CONFIGURATION) :
   let is_subscribed t topic =
     GS.Introspection.(has_joined topic (view t.state.gossip_state))
 
+  let ping_peers t peers = emit_p2p_message t.state Ping (List.to_seq peers)
+
   let set_unreachable_point t point =
     let GS.Introspection.{heartbeat_ticks; _} =
       GS.Introspection.(view t.state.gossip_state)
