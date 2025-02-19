@@ -6,6 +6,10 @@ set -x
 cd "${CI_PROJECT_DIR}" || exit 1
 
 if [ "${CI_COMMIT_REF_NAME}" == "master" ]; then
+  # Fix issue where the page loaded at https://octez.tezos.com/docs can't get to styles
+  sed -i '' 's/href="_static/href="\/docs\/_static/g' docs/_build/index.html
+  sed -i '' 's/src="_static/src="\/docs\/_static/g' docs/_build/index.html
+
   # Install S3 CLI; credentials are set via the AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY environment variables in CI
   sudo apk add aws-cli
   # Update S3
