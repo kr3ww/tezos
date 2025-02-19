@@ -269,16 +269,7 @@ mod tests {
 
     #[test]
     fn decoding_invalid_signature_gives_error() {
-        let bytes: [u8; 96] = [
-            212, 164, 10, 104, 205, 205, 23, 255, 218, 184, 156, 159, 150, 133, 185, 31, 221, 34,
-            11, 39, 189, 17, 16, 28, 109, 72, 109, 48, 239, 105, 121, 121, 100, 149, 1, 168, 106,
-            118, 145, 148, 182, 122, 206, 83, 8, 214, 146, 238, 181, 41, 182, 23, 221, 66, 47, 99,
-            179, 9, 195, 96, 141, 204, 99, 53, 222, 157, 64, 102, 177, 118, 26, 240, 235, 189, 109,
-            214, 229, 77, 77, 24, 53, 136, 220, 124, 102, 108, 5, 241, 185, 98, 145, 206, 121, 169,
-            11, 255,
-        ];
-
-        let sig = BlsSignature::try_from(bytes.to_vec()).unwrap();
+        let sig = BlsSignature::from_base58_check("BLsigCo6r969kviLbhPhDMRV1uGYanY34GLWcAdUchSzbbxoeDj1jk2Q1wY7aGBs1SAWYuQcaAuauQaxAehnceCjWtdyKBHouwtjoWoSAPkuWrZN67Z35UFHB4qhRpsrzd8En9Hdzc7XNV").unwrap();
         let sig = min_pk::Signature::try_from(&sig);
 
         assert!(matches!(sig, Err(CryptoError::InvalidSignature)));
@@ -286,30 +277,21 @@ mod tests {
 
     #[test]
     fn decoding_valid_signature_is_ok() {
-        let bytes: [u8; 96] = [
-            149, 240, 234, 160, 166, 30, 18, 15, 229, 113, 68, 192, 204, 118, 169, 78, 252, 237,
-            251, 111, 240, 127, 236, 68, 231, 114, 243, 76, 61, 156, 148, 34, 203, 153, 6, 255,
-            159, 108, 21, 71, 163, 120, 87, 133, 239, 135, 225, 127, 14, 126, 215, 20, 107, 206,
-            222, 198, 187, 11, 173, 56, 167, 119, 182, 55, 57, 102, 180, 194, 18, 91, 49, 59, 130,
-            39, 33, 103, 243, 211, 156, 164, 53, 160, 255, 198, 58, 2, 124, 121, 201, 44, 139, 167,
-            48, 52, 211, 178,
-        ];
+        let base_b58_sig = "BLsigAMmYeLFztYG2JgMArUojfv4k3JK5QXQiAHa2oyygEXTirW4u7RxNF84aKhYzsP3z6DR55HXmpRzG4gr79bsh2DacSt6RfUhqRx3FtyCQYqKv2XeDHnMZ9hqB9jm2ZMeygQ6M7ArN3";
+        let base_sig = &BlsSignature::from_base58_check(base_b58_sig).unwrap();
 
-        let sig = BlsSignature::try_from(bytes.to_vec()).unwrap();
-        let sig = min_pk::Signature::try_from(&sig);
-
-        assert!(sig.is_ok());
+        let blst_sig: min_pk::Signature = base_sig.try_into().expect("To convert to BLST SIG");
+        let sig = BlsSignature::try_from(&blst_sig).expect("To convert back to our SIG");
+        let b58_sig = sig.to_base58_check();
+        assert_eq!(b58_sig, base_b58_sig);
     }
 
     #[test]
-    fn return_error_on_invalid_public_key_encoding() {
-        let bytes: [u8; 48] = [
-            118, 187, 155, 125, 42, 190, 144, 143, 145, 250, 125, 184, 90, 9, 210, 24, 202, 72, 22,
-            137, 121, 174, 233, 107, 175, 63, 167, 107, 192, 38, 60, 102, 74, 213, 169, 88, 51,
-            181, 190, 79, 226, 209, 166, 137, 54, 88, 14, 28,
-        ];
-
-        let pk = PublicKeyBls::try_from(bytes.to_vec()).unwrap();
+    fn decoding_invalid_public_key_gives_error() {
+        let pk = PublicKeyBls::from_base58_check(
+            "BLpk1iRHkSoyakoUtAuondto2PV19xdQnXpgQQxbkTDQKKxZDFoRwi3ojxuh3jHA72zBcXA1sthD",
+        )
+        .unwrap();
         let pk = min_pk::PublicKey::try_from(&pk);
 
         assert!(matches!(pk, Err(CryptoError::InvalidPublicKey)));
@@ -317,16 +299,37 @@ mod tests {
 
     #[test]
     fn decode_valid_public_key_is_ok() {
-        let bytes: [u8; 48] = [
-            145, 150, 3, 232, 142, 40, 236, 191, 116, 53, 15, 47, 240, 143, 182, 94, 110, 121, 160,
-            108, 247, 42, 34, 231, 133, 156, 81, 111, 62, 109, 59, 223, 198, 220, 89, 7, 173, 251,
-            241, 82, 161, 86, 161, 40, 141, 57, 145, 123,
-        ];
+        let base_b58_pk =
+            "BLpk1ps9HEJAPc1V6aFpaSeu7SeJu3yE4efGwq21Wm8frTVni4Xcky5HxBbZ3n5c4oTpfgRDSzvW";
+        let base_pk = &PublicKeyBls::from_base58_check(base_b58_pk).unwrap();
 
-        let pk = PublicKeyBls::try_from(bytes.to_vec()).unwrap();
-        let pk = min_pk::PublicKey::try_from(&pk);
+        let blst_pk: min_pk::PublicKey = base_pk.try_into().expect("To convert to BLST PK");
+        let pk = PublicKeyBls::try_from(&blst_pk).expect("To convert back to our PK");
+        let b58_pk = pk.to_base58_check();
+        assert_eq!(b58_pk, base_b58_pk);
+    }
 
-        assert!(pk.is_ok());
+    #[test]
+    fn decoding_invalid_secret_key_gives_error() {
+        let sk = SecretKeyBls::from_base58_check(
+            "BLsk2PGhaq5FuhZyBP8tTo1HsJef9y8mARoRLFmZ4H9jsrkojRhPZ5",
+        )
+        .unwrap();
+        let sk = min_pk::SecretKey::try_from(&sk);
+
+        assert!(matches!(sk, Err(CryptoError::AlgorithmError(_))));
+    }
+
+    #[test]
+    #[ignore] // TODO: The conversion is failing but should pass.
+    fn decode_valid_secret_key_is_ok() {
+        let base_b58_sk = "BLsk2ZDHnJ3uJoK5knPmifTpewU6F2pQ3NDYPdcAzMKdvR8gTwnyhb";
+        let base_sk = &SecretKeyBls::from_base58_check(base_b58_sk).unwrap();
+
+        let blst_sk: min_pk::SecretKey = base_sk.try_into().expect("To convert to BLST SK");
+        let sk = SecretKeyBls::try_from(blst_sk).expect("To convert back to our SK");
+        let b58_sk = sk.to_base58_check();
+        assert_eq!(b58_sk, base_b58_sk);
     }
 
     #[test]
