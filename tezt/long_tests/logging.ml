@@ -77,11 +77,16 @@ let test_simple_event_logging_time ~executors title simple_event =
     ~team
     ~executors
   @@ fun () ->
+  Eio_main.run @@ fun env ->
+  Eio.Switch.run @@ fun sw ->
+  Tezos_base_unix.Event_loop.init_eio_loop ~env ~sw () ;
   (* Even with [nb_repeat = 10_000_000], the measurements are not very precise:
      we observed some alerts where the duration was up to 33% longer than the average.
      We thus use a threshold of [margin = 0.5] to avoid alert fatigue. *)
-  Long_test.time_and_check_regression_lwt title ~margin:0.5 @@ fun () ->
-  repeat nb_repeat @@ fun () -> Simple.emit simple_event (id, 52)
+  Long_test.time_and_check_regression title ~margin:0.5 @@ fun () ->
+  for _i = 0 to nb_repeat do
+    Simple.emit_eio simple_event (id, 52)
+  done
 
 module Test_sink : SINK_EIO = struct
   type t = unit
@@ -101,10 +106,11 @@ end
 
 let () =
   All_sinks.register (module Test_sink) ;
-  Tezos_base_unix.Event_loop.main_run
-  @@
+  Eio_main.run @@ fun env ->
+  Eio.Switch.run @@ fun sw ->
+  Tezos_base_unix.Event_loop.init_eio_loop ~env ~sw () ;
   let x = All_sinks.activate (Uri.of_string "test://") in
-  match x with Error _ -> assert false | Ok () -> unit
+  match x with Error _ -> assert false | Ok () -> ()
 
 let sei, sen = ("simple_event_info", "simple_event_notice")
 
