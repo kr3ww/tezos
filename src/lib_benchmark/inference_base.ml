@@ -58,7 +58,7 @@ module P = struct
       wrap_python_solver ~input ~output (fun input output ->
           Pyinference.LinearModel.ridge ~alpha ~input ~output ())
 
-    let lasso ~alpha ?positive ~input ~output () =
+    let _lasso ~alpha ?positive ~input ~output () =
       wrap_python_solver ~input ~output (fun input output ->
           Pyinference.LinearModel.lasso ~alpha ?positive ~input ~output ())
 
@@ -123,7 +123,119 @@ module P = struct
 end
 
 module S = struct
-  module LinearModel = struct end
+  module LinearModel = struct
+    type weight = float array array * out_matrix
+
+    (* Shape : [num_f x 1] *)
+    let init_weight num_f : weight =
+      let a = Array.init num_f (fun _ -> [|0.|]) in
+      (a, out_matrix_of_array_array a)
+
+    let predict input weights =
+      let a, _ = weights in
+      let weights = matrix_of_array_array a in
+      let r = row_dim input in
+      let out_array = Array.make_matrix r 1 0. in
+      let out_matrix = out_matrix_of_array_array out_array in
+      mm_ out_matrix input weights ;
+      matrix_of_array_array out_array
+
+    let iter_weights input output weights l1_penalty learning_rate =
+      let pred_output = predict input weights in
+      let num_vals = row_dim input |> float_of_int in
+      let a_weights, weights_out = weights in
+      let dw =
+        mapi_cols
+          (fun index x ->
+            let w = a_weights.(index).(0) in
+            if w > 0. then
+              ((-2. *. Matrix.(dot (of_col x) (sub output pred_output)))
+              +. l1_penalty)
+              /. num_vals
+            else
+              ((-2. *. Matrix.(dot (of_col x) (sub output pred_output)))
+              -. l1_penalty)
+              /. num_vals)
+          input
+        |> Matrix.of_col
+      in
+      let mat_weights = matrix_of_array_array a_weights in
+      Matrix.sub_ weights_out mat_weights (Matrix.smul learning_rate dw)
+
+    let standardize mat =
+      let intercept = ref (-1) in
+      let avg =
+        Maths.(
+          mapi_cols
+            (fun i x ->
+              let avg = average x in
+              let std = std x in
+              if std = 0. && !intercept = -1 && avg != 0. then (
+                intercept := i ;
+                avg -. 1.)
+              else avg)
+            mat)
+        |> vector_to_array
+      in
+      let inv_std =
+        Maths.(
+          map_cols
+            (fun x ->
+              let std = std x in
+              if std = 0. then 1. else 1. /. std)
+            mat)
+        |> vector_to_array
+      in
+      let r = row_dim mat in
+      let avg_mat =
+        matrix_of_array_array (Array.init r (fun _ -> Array.copy avg))
+      in
+      let inv_std_mat =
+        matrix_of_array_array (Array.init r (fun _ -> Array.copy inv_std))
+      in
+      (avg, inv_std, !intercept, Matrix.(mul (sub mat avg_mat) inv_std_mat))
+
+    let un_standardize raw_weights avg inv_std intercept_col =
+      let overflow_intercept =
+        if intercept_col < 0 then 0.
+        else
+          let x, _ =
+            Array.fold_left
+              (fun (acc, index) w ->
+                if index = intercept_col then (acc +. w, index + 1)
+                else (acc -. (avg.(index) *. w *. inv_std.(index)), index + 1))
+              (0., 0)
+              raw_weights
+          in
+          x /. (avg.(intercept_col) +. 1.)
+      in
+      Array.mapi
+        (fun i w ->
+          if intercept_col = i then overflow_intercept else w *. inv_std.(i))
+        raw_weights
+
+    let fit num_iter input output l1_penalty learning_rate =
+      let w = init_weight (col_dim input) in
+      let avg_mat, inv_std_mat, intercept_col, input = standardize input in
+      (* We don't standardize the output (should we ?) *)
+      let rec aux count =
+        if count <= 0 then ()
+        else (
+          iter_weights input output w l1_penalty learning_rate ;
+          aux (count - 1))
+      in
+      aux num_iter ;
+      let a, _ = w in
+      let v = Array.map (fun x -> x.(0)) a in
+      let final_weights = un_standardize v avg_mat inv_std_mat intercept_col in
+      Array.map (fun x -> [|x|]) final_weights |> matrix_of_array_array
+
+    let lasso ~alpha ?(positive = false) ~input ~output () =
+      if positive then
+        (* TODO *)
+        P.LinearModel._lasso ~alpha ~positive:true ~input ~output ()
+      else fit 1000 input output alpha 0.01
+  end
 end
 
 include P
