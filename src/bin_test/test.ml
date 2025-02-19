@@ -226,8 +226,21 @@ let pop_bls_minsig () =
         signatures)
   in
   let aggregated_signature =
-    record_f (Format.asprintf "aggregate all %d signatures" number) @@ fun () ->
+    record_f (Format.asprintf "aggregate all %d signatures (master)" number)
+    @@ fun () ->
     aggregate_signature_opt signatures |> function
+    | None -> assert false
+    | Some x -> x
+  in
+  let _aggregated_signature =
+    record_f "aggregate signatures (in C, with check)" @@ fun () ->
+    aggregate_signature_opt_in_c ~subgroup_check:true signatures |> function
+    | None -> assert false
+    | Some x -> x
+  in
+  let _aggregated_signature =
+    record_f "aggregate signatures (in C, no check)" @@ fun () ->
+    aggregate_signature_opt_in_c ~subgroup_check:false signatures |> function
     | None -> assert false
     | Some x -> x
   in
@@ -235,11 +248,12 @@ let pop_bls_minsig () =
     List.map (fun (_i, (proof, pk, _sk)) -> (pk, proof)) bls_keys
   in
   let () =
-    record_f "pop aggregate signature check" @@ fun () ->
+    record_f "pop aggregate signature check (in C, with check and pop checks)"
+    @@ fun () ->
     assert (Pop.aggregate_verify pks_and_proofs the_msg aggregated_signature)
   in
   let () =
-    record_f "my pop aggregate signature check" @@ fun () ->
+    record_f "my pop aggregate signature check (no pop checks)" @@ fun () ->
     assert (
       Pop.my_aggregate_verify
         (List.map fst pks_and_proofs)
@@ -248,12 +262,27 @@ let pop_bls_minsig () =
   in
   let pks = List.map fst pks_and_proofs in
   let aggregated_pks =
-    record_f (Format.asprintf "aggregate all %d pks" number) @@ fun () ->
-    Pop.aggregate pks
+    record_f (Format.asprintf "aggregate all %d pks (add_bulk)" number)
+    @@ fun () -> Pop.aggregate pks
   in
   let _aggregated_pks =
-    record_f (Format.asprintf "aggregate all %d pks no point check" number)
+    record_f
+      (Format.asprintf "aggregate all %d pks (add_bulk, no check)" number)
     @@ fun () -> Pop.aggregate_opti pks
+  in
+  let _aggregated_pks =
+    record_f (Format.asprintf "aggregate all %d pks (in C, with check)" number)
+    @@ fun () ->
+    Bls12_381_signature.MinSig.aggregate_public_key_opt_in_c
+      ~subgroup_check:true
+      pks
+  in
+  let _aggregated_pks =
+    record_f (Format.asprintf "aggregate all %d pks (in C, no check)" number)
+    @@ fun () ->
+    Bls12_381_signature.MinSig.aggregate_public_key_opt_in_c
+      ~subgroup_check:false
+      pks
   in
   let aggregated_pks =
     record_f (Format.asprintf "verify aggregated all %d pks" number)
@@ -336,8 +365,21 @@ let pop_bls_minpk () =
         signatures)
   in
   let aggregated_signature =
-    record_f "aggregate signatures" @@ fun () ->
+    record_f (Format.asprintf "aggregate all %d signatures (master)" number)
+    @@ fun () ->
     aggregate_signature_opt signatures |> function
+    | None -> assert false
+    | Some x -> x
+  in
+  let _aggregated_signature =
+    record_f "aggregate signatures (in C, with check)" @@ fun () ->
+    aggregate_signature_opt_in_c ~subgroup_check:true signatures |> function
+    | None -> assert false
+    | Some x -> x
+  in
+  let _aggregated_signature =
+    record_f "aggregate signatures (in C, no check)" @@ fun () ->
+    aggregate_signature_opt_in_c ~subgroup_check:false signatures |> function
     | None -> assert false
     | Some x -> x
   in
@@ -345,11 +387,12 @@ let pop_bls_minpk () =
     List.map (fun (_i, (proof, pk, _sk)) -> (pk, proof)) bls_keys
   in
   let () =
-    record_f "pop aggregate signature check" @@ fun () ->
+    record_f "pop aggregate signature check (in C, with check and pop checks)"
+    @@ fun () ->
     assert (Pop.aggregate_verify pks_and_proofs the_msg aggregated_signature)
   in
   let () =
-    record_f "my pop aggregate signature check" @@ fun () ->
+    record_f "my pop aggregate signature check (no pop checks)" @@ fun () ->
     assert (
       Pop.my_aggregate_verify
         (List.map fst pks_and_proofs)
@@ -358,12 +401,27 @@ let pop_bls_minpk () =
   in
   let pks = List.map fst pks_and_proofs in
   let aggregated_pks =
-    record_f (Format.asprintf "aggregate all %d pks" number) @@ fun () ->
-    Pop.aggregate pks
+    record_f (Format.asprintf "aggregate all %d pks (add_bulk)" number)
+    @@ fun () -> Pop.aggregate pks
   in
   let _aggregated_pks =
-    record_f (Format.asprintf "aggregate all %d pks no checks" number)
+    record_f
+      (Format.asprintf "aggregate all %d pks (add_bulk, no check)" number)
     @@ fun () -> Pop.aggregate_opti pks
+  in
+  let _aggregated_pks =
+    record_f (Format.asprintf "aggregate all %d pks (in C, with check)" number)
+    @@ fun () ->
+    Bls12_381_signature.MinPk.aggregate_public_key_opt_in_c
+      ~subgroup_check:true
+      pks
+  in
+  let _aggregated_pks =
+    record_f (Format.asprintf "aggregate all %d pks (in C, no check)" number)
+    @@ fun () ->
+    Bls12_381_signature.MinPk.aggregate_public_key_opt_in_c
+      ~subgroup_check:false
+      pks
   in
   let aggregated_pks =
     record_f (Format.asprintf "verify aggregated all %d pks" number)

@@ -242,9 +242,24 @@ module MinPk = struct
         else false)
 
   let aggregate_signature_opt signatures =
+    let rec aux signatures acc =
+      match signatures with
+      | [] -> Some acc
+      | signature :: signatures -> (
+          let signature = Bls12_381.G2.of_compressed_bytes_opt signature in
+          match signature with
+          | None -> None
+          | Some signature ->
+              let acc = Bls12_381.G2.(add signature acc) in
+              aux signatures acc)
+    in
+    let res = aux signatures Bls12_381.G2.zero in
+    Option.map Bls12_381.G2.to_compressed_bytes res
+
+  let aggregate_signature_opt_in_c ?(subgroup_check = true) signatures =
     let signatures =
       Bls12_381.G2.affine_array_of_compressed_bytes_opt
-        ~subgroup_check:true
+        ~subgroup_check
         (Array.of_list signatures)
     in
     Option.map
@@ -253,7 +268,22 @@ module MinPk = struct
         Bls12_381.G2.to_compressed_bytes res)
       signatures
 
-  let aggregate_public_key_opt ?(subgroup_check = true) pks =
+  let aggregate_public_key_opt pks =
+    let rec aux pks acc =
+      match pks with
+      | [] -> Some acc
+      | pk :: pks -> (
+          let pk = Bls12_381.G1.of_compressed_bytes_opt pk in
+          match pk with
+          | None -> None
+          | Some pk ->
+              let acc = Bls12_381.G1.(add pk acc) in
+              aux pks acc)
+    in
+    let res = aux pks Bls12_381.G1.zero in
+    Option.map Bls12_381.G1.to_compressed_bytes res
+
+  let aggregate_public_key_opt_in_c ?(subgroup_check = true) pks =
     let pks =
       Bls12_381.G1.affine_array_of_compressed_bytes_opt
         ~subgroup_check
@@ -411,7 +441,7 @@ module MinPk = struct
 
     let aggregate_verify pks_with_pops msg aggregated_signature =
       let pks_bytes = List.map fst pks_with_pops in
-      let aggregated_pk = aggregate_public_key_opt pks_bytes in
+      let aggregated_pk = aggregate_public_key_opt_in_c pks_bytes in
       if Option.is_none aggregated_pk then false
       else
         let aggregated_pk = Option.get aggregated_pk in
@@ -603,9 +633,24 @@ module MinSig = struct
         else false)
 
   let aggregate_signature_opt signatures =
+    let rec aux signatures acc =
+      match signatures with
+      | [] -> Some acc
+      | signature :: signatures -> (
+          let signature = Bls12_381.G1.of_compressed_bytes_opt signature in
+          match signature with
+          | None -> None
+          | Some signature ->
+              let acc = Bls12_381.G1.(add signature acc) in
+              aux signatures acc)
+    in
+    let res = aux signatures Bls12_381.G1.zero in
+    Option.map Bls12_381.G1.to_compressed_bytes res
+
+  let aggregate_signature_opt_in_c ?(subgroup_check = true) signatures =
     let signatures =
       Bls12_381.G1.affine_array_of_compressed_bytes_opt
-        ~subgroup_check:true
+        ~subgroup_check
         (Array.of_list signatures)
     in
     Option.map
@@ -614,7 +659,22 @@ module MinSig = struct
         Bls12_381.G1.to_compressed_bytes res)
       signatures
 
-  let aggregate_public_key_opt ?(subgroup_check = true) pks =
+  let aggregate_public_key_opt pks =
+    let rec aux pks acc =
+      match pks with
+      | [] -> Some acc
+      | pk :: pks -> (
+          let pk = Bls12_381.G2.of_compressed_bytes_opt pk in
+          match pk with
+          | None -> None
+          | Some pk ->
+              let acc = Bls12_381.G2.(add pk acc) in
+              aux pks acc)
+    in
+    let res = aux pks Bls12_381.G2.zero in
+    Option.map Bls12_381.G2.to_compressed_bytes res
+
+  let aggregate_public_key_opt_in_c ?(subgroup_check = true) pks =
     let pks =
       Bls12_381.G2.affine_array_of_compressed_bytes_opt
         ~subgroup_check
@@ -772,7 +832,7 @@ module MinSig = struct
 
     let aggregate_verify pks_with_pops msg aggregated_signature =
       let pks_bytes = List.map fst pks_with_pops in
-      let aggregated_pk = aggregate_public_key_opt pks_bytes in
+      let aggregated_pk = aggregate_public_key_opt_in_c pks_bytes in
       if Option.is_none aggregated_pk then false
       else
         let aggregated_pk = Option.get aggregated_pk in

@@ -117,6 +117,14 @@ module MinPk : sig
       Return [None] if [INVALID] is expected in the specification *)
   val aggregate_signature_opt : signature list -> signature option
 
+  val aggregate_signature_opt_in_c :
+    ?subgroup_check:bool -> signature list -> signature option
+
+  val aggregate_public_key_opt : pk list -> pk option
+
+  val aggregate_public_key_opt_in_c :
+    ?subgroup_check:bool -> pk list -> pk option
+
   (** Basic scheme described in
       {{:https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-bls-signature-04#section-3.1}
       section 3.1}
@@ -308,6 +316,14 @@ module MinSig : sig
       } section 2.8 }.
       Return [None] if [INVALID] is expected in the specification *)
   val aggregate_signature_opt : signature list -> signature option
+
+  val aggregate_signature_opt_in_c :
+    ?subgroup_check:bool -> signature list -> signature option
+
+  val aggregate_public_key_opt : pk list -> pk option
+
+  val aggregate_public_key_opt_in_c :
+    ?subgroup_check:bool -> pk list -> pk option
 
   (** Basic scheme described in
       {{:https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-bls-signature-04#section-3.1}
