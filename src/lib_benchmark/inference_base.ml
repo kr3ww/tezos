@@ -140,7 +140,7 @@ module S = struct
       mm_ out_matrix input weights ;
       matrix_of_array_array out_array
 
-    let iter_weights input output weights l1_penalty learning_rate =
+    let iter_weights ~positive input output weights l1_penalty learning_rate =
       let pred_output = predict input weights in
       let num_vals = row_dim input |> float_of_int in
       let a_weights, weights_out = weights in
@@ -160,7 +160,10 @@ module S = struct
         |> Matrix.of_col
       in
       let mat_weights = matrix_of_array_array a_weights in
-      Matrix.sub_ weights_out mat_weights (Matrix.smul learning_rate dw)
+      Matrix.sub_ weights_out mat_weights (Matrix.smul learning_rate dw) ;
+      if positive then
+        Array.map_inplace (Array.map (fun v -> Float.max 0. v)) a_weights
+      else ()
 
     let standardize mat =
       let intercept = ref (-1) in
@@ -195,7 +198,7 @@ module S = struct
       in
       (avg, inv_std, !intercept, Matrix.(mul (sub mat avg_mat) inv_std_mat))
 
-    let un_standardize raw_weights avg inv_std intercept_col =
+    let un_standardize ~positive raw_weights avg inv_std intercept_col =
       let overflow_intercept =
         if intercept_col < 0 then 0.
         else
@@ -209,32 +212,35 @@ module S = struct
           in
           x /. (avg.(intercept_col) +. 1.)
       in
+      let overflow_intercept =
+        if positive then Float.max 0. overflow_intercept else overflow_intercept
+      in
       Array.mapi
         (fun i w ->
           if intercept_col = i then overflow_intercept else w *. inv_std.(i))
         raw_weights
 
-    let fit num_iter input output l1_penalty learning_rate =
+    let fit ~positive num_iter input output l1_penalty learning_rate =
       let w = init_weight (col_dim input) in
       let avg_mat, inv_std_mat, intercept_col, input = standardize input in
       (* We don't standardize the output (should we ?) *)
       let rec aux count =
         if count <= 0 then ()
         else (
-          iter_weights input output w l1_penalty learning_rate ;
+          iter_weights ~positive input output w l1_penalty learning_rate ;
           aux (count - 1))
       in
       aux num_iter ;
       let a, _ = w in
       let v = Array.map (fun x -> x.(0)) a in
-      let final_weights = un_standardize v avg_mat inv_std_mat intercept_col in
+      let final_weights =
+        un_standardize ~positive v avg_mat inv_std_mat intercept_col
+      in
       Array.map (fun x -> [|x|]) final_weights |> matrix_of_array_array
 
     let lasso ~alpha ?(positive = false) ~input ~output () =
-      if positive then
-        (* TODO *)
-        P.LinearModel._lasso ~alpha ~positive:true ~input ~output ()
-      else fit 1000 input output alpha 0.01
+      if positive then fit ~positive:true 1000 input output alpha 0.01
+      else fit ~positive:false 1000 input output alpha 0.01
   end
 end
 
