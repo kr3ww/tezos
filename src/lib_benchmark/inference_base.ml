@@ -62,7 +62,7 @@ module P = struct
       wrap_python_solver ~input ~output (fun input output ->
           Pyinference.LinearModel.lasso ~alpha ?positive ~input ~output ())
 
-    let nnls ~input ~output =
+    let _nnls ~input ~output =
       wrap_python_solver ~input ~output (fun input output ->
           Pyinference.LinearModel.nnls ~input ~output)
   end
@@ -241,6 +241,8 @@ module S = struct
     let lasso ~alpha ?(positive = false) ~input ~output () =
       if positive then fit ~positive:true 1000 input output alpha 0.01
       else fit ~positive:false 1000 input output alpha 0.01
+
+    let nnls ~input ~output = fit ~positive:true 1000 input output 0. 0.01
   end
 end
 
