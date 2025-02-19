@@ -44,6 +44,15 @@ module P2p_message_V1 = struct
          (req "maybe_reachable_point" P2p_point.Id.encoding)
          (req "peer" P2p_peer.Id.encoding))
 
+  let ping_topic =
+    Types.Topic.
+      {
+        slot_index = 0;
+        pkh =
+          Signature.Public_key_hash.of_b58check_exn
+            "tz1Ke2h7sDdakHJQh8WX4Z372du1KChsksyU";
+      }
+
   (* FIXME: https://gitlab.com/tezos/tezos/-/issues/5564
 
      DAL/GS: bound the lists/seqs in exchanged p2p messages. *)
@@ -101,8 +110,12 @@ module P2p_message_V1 = struct
         (obj2
            (req "kind" (constant "subscribe"))
            (req "topic" Types.Topic.encoding))
-        (function Subscribe {topic} -> Some ((), topic) | _ -> None)
-        (fun ((), topic) -> Subscribe {topic});
+        (function
+          | Subscribe {topic} -> Some ((), topic)
+          | Ping -> Some ((), ping_topic)
+          | _ -> None)
+        (fun ((), topic) ->
+          if Types.Topic.(topic = ping_topic) then Ping else Subscribe {topic});
       case
         ~tag:0x15
         ~title:"Unsubscribe"
@@ -183,6 +196,7 @@ module P2p_message_V1 = struct
           "FullMessage{message_id=%a}"
           Types.Message_id.pp
           message_id
+    | Ping -> Stdlib.failwith "Students, this is your job!"
 
   let distributed_db_version = Distributed_db_version.zero
 
