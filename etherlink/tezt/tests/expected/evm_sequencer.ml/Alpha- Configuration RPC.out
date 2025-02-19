@@ -22,6 +22,15 @@
       "ping_interval": 5,
       "ping_timeout": 30
     },
+    "spawn_rpc": {
+      "port": 8442,
+      "addr": "127.0.0.1",
+      "cors_origins": [],
+      "cors_headers": [],
+      "batch_limit": "unlimited",
+      "restricted_rpcs": "unrestricted",
+      "max_active_connections": "unlimited"
+    },
     "l2_chains": null
   },
   "proxy": {
@@ -80,6 +89,15 @@
       "ping_interval": 5,
       "ping_timeout": 30
     },
+    "spawn_rpc": {
+      "port": 8442,
+      "addr": "127.0.0.1",
+      "cors_origins": [],
+      "cors_headers": [],
+      "batch_limit": "unlimited",
+      "restricted_rpcs": "unrestricted",
+      "max_active_connections": "unlimited"
+    },
     "l2_chains": null
   },
   "proxy": {
@@ -130,6 +148,15 @@
     "monitor_websocket_heartbeat": {
       "ping_interval": 5,
       "ping_timeout": 30
+    },
+    "spawn_rpc": {
+      "port": 8442,
+      "addr": "127.0.0.1",
+      "cors_origins": [],
+      "cors_headers": [],
+      "batch_limit": "unlimited",
+      "restricted_rpcs": "unrestricted",
+      "max_active_connections": "unlimited"
     },
     "l2_chains": null
   },
