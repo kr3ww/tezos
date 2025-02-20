@@ -4,7 +4,7 @@
 //
 // SPDX-License-Identifier: MIT
 
-use crate::blake2b::Blake2bError;
+use crate::blake2b;
 use crate::hash::FromBytesError;
 use crate::hash::{
     CryptoboxPublicKeyHash, Ed25519Signature, PublicKeyEd25519, SecretKeyEd25519, SeedEd25519,
@@ -56,14 +56,13 @@ pub enum PublicKeyError {
     #[error("Error constructing hash: {0}")]
     HashError(#[from] FromBytesError),
     #[error("Blake2b digest error: {0}")]
-    Blake2bError(#[from] Blake2bError),
+    Blake2bError(#[from] blake2b::Blake2bError),
 }
 
 impl PublicKeyEd25519 {
     /// Generates public key hash for public key ed25519
     pub fn public_key_hash(&self) -> Result<CryptoboxPublicKeyHash, PublicKeyError> {
-        CryptoboxPublicKeyHash::try_from(crate::blake2b::digest_128(self.0.as_ref()))
-            .map_err(Into::into)
+        CryptoboxPublicKeyHash::try_from(blake2b::digest_128(self.0.as_ref())).map_err(Into::into)
     }
 }
 
@@ -82,7 +81,7 @@ impl SecretKeyEd25519 {
                 actual: self.0.len(),
             })?;
 
-        let payload = crate::blake2b::digest_256(data.as_ref());
+        let payload = blake2b::digest_256(data.as_ref());
         let signature = sk.sign(&payload);
         Ok(Ed25519Signature(signature.to_bytes().to_vec()))
     }
@@ -107,7 +106,7 @@ impl PublicKeySignatureVerifier for PublicKeyEd25519 {
         let pk = ed25519_dalek::VerifyingKey::try_from(self)
             .map_err(|_| CryptoError::InvalidPublicKey)?;
 
-        let payload = crate::blake2b::digest_256(bytes);
+        let payload = blake2b::digest_256(bytes);
 
         pk.verify_strict(&payload, &signature)
             .map_err(CryptoError::Ed25519)?;
