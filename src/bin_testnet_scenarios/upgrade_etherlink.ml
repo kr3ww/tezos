@@ -22,10 +22,10 @@ let protocol_of_string s =
   | "quebec" -> Protocol.Quebec
   | s -> failwith (sf "%s is an invalid protocol" s)
 
-let bake ~env rollup_node node yes_wallet () =
+let bake_in_env ~env rollup_node node yes_wallet () =
   let* () =
     Client.bake_for_and_wait
-      ~context_path:(Node.data_dir node // "context")
+      ~context_path:(Node.data_dir node)
       ~env
       ~keys:[]
       ~minimal_timestamp:true
@@ -79,6 +79,7 @@ let yes_wallet ~network node =
            yes_wallet;
            "--network";
            network_to_string network;
+           "--active-bakers-only";
          ]
   in
   return (Client.create ~base_dir:yes_wallet ~endpoint:(Node node) ())
@@ -127,7 +128,16 @@ let env =
   @@ String_map.add
        "LD_PRELOAD"
        "/usr/lib/x86_64-linux-gnu/faketime/libfaketime.so.1"
-  @@ String_map.add "FAKETIME" "@2025-01-01 11:15:13"
+  @@ String_map.add "FAKETIME" "@2026-01-01 11:15:13"
+  @@ String_map.add "FAKETIME_DONT_RESET" "1"
+  @@ String_map.empty
+
+let env_after_cooldown =
+  String_map.add Tezos_crypto.Helpers.yes_crypto_environment_variable "y"
+  @@ String_map.add
+       "LD_PRELOAD"
+       "/usr/lib/x86_64-linux-gnu/faketime/libfaketime.so.1"
+  @@ String_map.add "FAKETIME" "@2026-01-03 11:15:13"
   @@ String_map.add "FAKETIME_DONT_RESET" "1"
   @@ String_map.empty
 
@@ -236,25 +246,32 @@ let etherlink_upgrade () =
       node
   in
   (* Helper function that bakes and waits for the rollup node. *)
-  let bake = bake ~env rollup_node node yes_wallet in
+  let bake = bake_in_env ~env rollup_node node yes_wallet in
+  let bake_after_cooldown =
+    bake_in_env ~env:env_after_cooldown rollup_node node yes_wallet
+  in
   (* Shutdown both octez node and rollup node and start the private network. *)
-  let* () = Node.terminate node in
-  let* () = Sc_rollup_node.terminate rollup_node in
-  let* () =
-    Node.run
-      ~env
-      node
-      [
-        Allow_yes_crypto;
-        Bootstrap_threshold 0;
-        Connections 0;
-        Private_mode;
-        No_bootstrap_peers;
-      ]
+  let restart_in_private env =
+    let* () = Node.terminate node in
+    let* () = Sc_rollup_node.terminate rollup_node in
+    let* () =
+      Node.run
+        ~env
+        node
+        [
+          Allow_yes_crypto;
+          Bootstrap_threshold 0;
+          Connections 0;
+          Private_mode;
+          No_bootstrap_peers;
+        ]
+    in
+    let* () =
+      Sc_rollup_node.run rollup_node rollup [Sc_rollup_node.Log_kernel_debug]
+    in
+    Lwt.return_unit
   in
-  let* () =
-    Sc_rollup_node.run rollup_node rollup [Sc_rollup_node.Log_kernel_debug]
-  in
+  let* () = restart_in_private env in
   (* Bake a few blocks to make sure everything works. *)
   let* () = repeat 4 bake in
   (* Replace constants to fork Etherlink. *)
@@ -297,6 +314,89 @@ let etherlink_upgrade () =
   let*@ _ = Rpc.produce_block sequencer in
   let* () = repeat 5 bake in
 
+  (*
+    We want to use the new governance this time. So we need:
+        - to propose the upgrade
+        - upvote the proposal
+        - bake enough blocks to go into proposition period
+        - vote yea
+        - check the kernel has accepted the payload
+  *)
+  let upgrade_contract = "KT1FPG4NApqTJjwvmhWvqA14m5PJxu9qgpBK" in
+  (* make proposal *)
+  let* () =
+    Client.transfer
+      ~env
+      ~amount:Tez.zero
+      ~giver:admin.alias
+      ~receiver:upgrade_contract
+      ~entrypoint:"new_proposal"
+      ~arg:(sf "0x%s" root_hash)
+      ~burn_cap:Tez.one
+      yes_wallet
+  in
+  let* () = repeat 5 bake in
+  (* votes *)
+  let upvote alias =
+    if alias != admin.alias then
+      Client.transfer
+        ~env
+        ~amount:Tez.zero
+        ~giver:alias
+        ~receiver:upgrade_contract
+        ~entrypoint:"upvote_proposal"
+        ~arg:(sf "0x%s" root_hash)
+        ~burn_cap:Tez.one
+        yes_wallet
+    else Lwt.return_unit
+  in
+  let all_bakers_do act =
+    let* addrs = Client.list_known_addresses yes_wallet in
+    (* we want to ignore failures, and hope that enough will go through *)
+    let act_and_fail_silently alias =
+      Lwt.catch (fun () -> act alias) (fun _ -> Lwt.return_unit)
+    in
+    Lwt.join
+    @@ List.map (fun (alias, _addr) -> act_and_fail_silently alias) addrs
+  in
+
+  let* () = all_bakers_do upvote in
+  let* () = repeat 2 bake in
+
+  (* go to proposition period *)
+  let* () = repeat 30720 bake in
+
+  (* votes *)
+  let promote alias =
+    Client.transfer
+      ~env
+      ~amount:Tez.zero
+      ~giver:alias
+      ~receiver:upgrade_contract
+      ~entrypoint:"vote"
+      ~arg:{|"yea"|}
+      ~burn_cap:Tez.one
+      yes_wallet
+  in
+  let* () = all_bakers_do promote in
+  let* () = repeat 30720 bake in
+
+  (* restart the network after cooldown period and trigger *)
+  let* () = restart_in_private env_after_cooldown in
+  let* () = repeat 5 bake_after_cooldown in
+  let* () =
+    Client.transfer
+      ~env:env_after_cooldown
+      ~amount:Tez.zero
+      ~giver:admin.alias
+      ~receiver:upgrade_contract
+      ~entrypoint:"trigger_kernel_upgrade"
+      ~arg:{|"sr1Ghq66tYK9y3r8CC1Tf8i8m5nxh8nTvZEf"|}
+      ~burn_cap:Tez.one
+      yes_wallet
+  in
+
+  let* () = repeat 5 bake_after_cooldown in
   unit
 
 let register () =
