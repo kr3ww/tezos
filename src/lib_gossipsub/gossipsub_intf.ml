@@ -1234,7 +1234,7 @@ module type WORKER = sig
   val is_subscribed : t -> GS.Topic.t -> bool
 
   (** [ping_peers t peers] sends [Ping] messages to the [peers]. The caller must ensure that peers are distinct to avoid redundant pings. *)
-  val ping_peers : t -> GS.Peer.t list -> unit
+  val ping_peers : t -> GS.Peer.t Seq.t -> unit
 
   (** Pretty-printer for values of type {!p2p_output}. *)
   val pp_p2p_output : Format.formatter -> p2p_output -> unit

@@ -537,29 +537,11 @@ module Handler = struct
                           should_be_attested index
                           && not (is_attested bitset index)
                         then
-                          if not (contains_traps delegate index) then (
-                            let*! () =
-                              Event.emit_warn_attester_did_not_attest_slot
-                                ~attester:delegate
-                                ~slot_index:index
-                                ~attested_level:block_level
-                            in
-                            let peers_per_slot =
-                              Node_context.P2P.Gossipsub.get_slot_indexes_peers
-                                ~subscribed:true
-                                ~keep_bootstrap:false
-                                node_ctxt
-                            in
-                            match
-                              List.assoc ~equal:( = ) index peers_per_slot
-                            with
-                            | None -> Lwt.return_unit
-                            | Some producers ->
-                                let gs_worker =
-                                  Node_context.get_gs_worker node_ctxt
-                                in
-                                Gossipsub.Worker.ping_peers gs_worker producers ;
-                                Lwt.return_unit)
+                          if not (contains_traps delegate index) then
+                            Event.emit_warn_attester_did_not_attest_slot
+                              ~attester:delegate
+                              ~slot_index:index
+                              ~attested_level:block_level
                           else
                             Event
                             .emit_attester_did_not_attest_slot_because_of_traps
@@ -579,12 +561,74 @@ module Handler = struct
       in
       return_unit
 
+  (* [is_bootstrap] outputs [None] if the information is not accessible. *)
+  let is_bootstrap ctx peer =
+    let open Option_syntax in
+    let infos = Node_context.P2P.get_peer_info ctx peer.Types.Peer.peer_id in
+    match infos with
+    | Error _ -> None (* We do not know if it is a bootstrap. *)
+    | Ok info ->
+        let* info in
+        let* conn_metadata = info.P2p_peer.Info.conn_metadata in
+        return conn_metadata.Types.P2P.Metadata.Connection.is_bootstrap_peer
+
+  let check_all_shards_received ctxt level number_of_slots =
+    let open Lwt_result_syntax in
+    let module GS = Gossipsub.Worker.GS in
+    let store = Node_context.get_store ctxt in
+    let gs_worker = Node_context.get_gs_worker ctxt in
+    let gs_state = Gossipsub.Worker.state gs_worker in
+    let topic_to_peers_map =
+      GS.Introspection.Connections.peers_per_topic_map gs_state.connections
+    in
+    let attesters =
+      match
+        Profile_manager.get_profiles @@ Node_context.get_profile_ctxt ctxt
+      with
+      | Operator profile -> Operator_profile.attesters profile
+      | _ -> Signature.Public_key_hash.Set.empty
+    in
+    let to_ping = ref GS.Peer.Set.empty in
+    let* () =
+      Signature.Public_key_hash.Set.iter_es
+        (fun pkh ->
+          let* assigned_shards =
+            Node_context.fetch_assigned_shard_indices ctxt ~pkh ~level
+          in
+          let expected_nb_shards = List.length assigned_shards in
+          List.iter_es
+            (fun slot_index ->
+              let* received_nb_shards =
+                Store.Shards.count_values
+                  (Store.shards store)
+                  {slot_index; slot_level = level}
+              in
+              (if received_nb_shards = 0 && expected_nb_shards != 0 then
+                 let topic = Types.Topic.{pkh; slot_index} in
+                 let peers_for_topic =
+                   Option.value
+                     ~default:GS.Peer.Set.empty
+                     (GS.Topic.Map.find topic topic_to_peers_map)
+                 in
+                 to_ping := GS.Peer.Set.union !to_ping peers_for_topic) ;
+              return_unit)
+            (0 -- (number_of_slots - 1)))
+        attesters
+    in
+    to_ping :=
+      GS.Peer.Set.filter
+        (fun peer -> is_bootstrap ctxt peer != Some true)
+        !to_ping ;
+    Gossipsub.Worker.ping_peers gs_worker (GS.Peer.Set.to_seq !to_ping) ;
+    return_unit
+
   let process_block ctxt cctxt proto_parameters finalized_shell_header =
     let open Lwt_result_syntax in
     let store = Node_context.get_store ctxt in
     let block_level = finalized_shell_header.Block_header.level in
     let block = `Level block_level in
     let pred_level = Int32.pred block_level in
+    let number_of_slots = proto_parameters.Types.number_of_slots in
     let*? (module Plugin) =
       Node_context.get_plugin_for_level ctxt ~level:pred_level
     in
@@ -610,12 +654,13 @@ module Handler = struct
         let* () =
           if not (is_bootstrap_node ctxt) then
             Slot_manager.store_slot_headers
-              ~number_of_slots:proto_parameters.Types.number_of_slots
+              ~number_of_slots
               ~block_level
               slot_headers
               store
           else return_unit
         in
+        let* () = check_all_shards_received ctxt block_level number_of_slots in
         let* () =
           (* If a slot header was posted to the L1 and we have the corresponding
              data, post it to gossipsub.  Note that this is done independently
@@ -646,7 +691,7 @@ module Handler = struct
           Slot_manager.update_selected_slot_headers_statuses
             ~block_level
             ~attestation_lag:proto_parameters.attestation_lag
-            ~number_of_slots:proto_parameters.number_of_slots
+            ~number_of_slots
             (Plugin.is_attested dal_attestation)
             store
         in
