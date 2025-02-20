@@ -46,8 +46,9 @@ let init_eio_loop ~env ~sw () =
 (** [main_run] should be used as a replacement for `Lwt_main.run`, as it also
     handles internal calls to the `Eio` event loop. *)
 let main_run promise =
+  let debug = Sys.getenv_opt "LWT_EIO_DEBUG" <> None in
   Eio_main.run @@ fun env ->
-  Lwt_eio.with_event_loop ~clock:env#clock @@ fun () ->
+  Lwt_eio.with_event_loop ~debug ~clock:env#clock @@ fun () ->
   Eio.Switch.run @@ fun switch ->
   init_eio_loop ~env ~sw:switch () ;
   let res = Lwt_eio.Promise.await_lwt promise in
