@@ -13,6 +13,7 @@ pub mod base58;
 #[cfg(feature = "bls")]
 pub mod bls;
 pub mod crypto_box;
+pub mod ed25519;
 #[macro_use]
 pub mod hash;
 pub mod nonce;
