@@ -18,7 +18,7 @@ use crate::storage::read_last_info_per_level_timestamp;
 use anyhow::Ok;
 use std::ops::Add;
 use tezos_crypto_rs::hash::ContractKt1Hash;
-use tezos_ethereum::block::L2Block;
+use tezos_ethereum::block::EthBlock;
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_smart_rollup_encoding::public_key::PublicKey;
@@ -72,7 +72,7 @@ fn fetch_delayed_transactions<Host: Runtime>(
         );
 
         let timestamp = match crate::block_storage::read_current(host) {
-            Result::Ok(L2Block {
+            Result::Ok(EthBlock {
                 timestamp: head_timestamp,
                 ..
             }) => {
