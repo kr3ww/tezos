@@ -1868,7 +1868,7 @@ let octez_base_unix =
         lwt_exit;
         terminal;
         eio;
-        eio_main;
+        eio_posix;
         lwt_eio;
       ]
     ~inline_tests:ppx_expect

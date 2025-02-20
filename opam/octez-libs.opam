@@ -66,7 +66,7 @@ depends: [
   "uutf"
   "terminal"
   "eio"
-  "eio_main"
+  "eio_posix"
   "lwt_eio"
   "ppxlib" { >= "0.34.0" }
   "ambient-context-lwt" { = "0.1.0" }
