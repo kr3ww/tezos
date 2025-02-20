@@ -69,6 +69,18 @@ fn msg_of_bytes(bytes: &[u8]) -> Result<libsecp256k1::Message, CryptoError> {
     Ok(libsecp256k1::Message::parse_slice(&payload)?)
 }
 
+impl SecretKeySecp256k1 {
+    pub fn derive_pk(&self) -> Result<PublicKeySecp256k1, CryptoError> {
+        let sk = libsecp256k1::SecretKey::parse_slice(self.as_ref())
+            .map_err(|e| CryptoError::AlgorithmError(format!("libsecp256k1::Error: {:?}", e)))?;
+        let pk = libsecp256k1::PublicKey::from_secret_key(&sk);
+        pk.serialize_compressed()
+            .to_vec()
+            .try_into()
+            .map_err(|_| CryptoError::InvalidPublicKey)
+    }
+}
+
 impl PublicKeySignatureVerifier for PublicKeySecp256k1 {
     type Signature = Secp256k1Signature;
     type Error = CryptoError;
@@ -182,5 +194,21 @@ mod tests {
             Secp256k1Signature::try_from(&libsecp256k1_sig).expect("To convert back to our SIG");
         let b58_sig = sig.to_base58_check();
         assert_eq!(b58_sig, base_b58_sig);
+    }
+
+    #[test]
+    fn derive_pk() {
+        let sk = SecretKeySecp256k1::from_base58_check(
+            "spsk1sheno8Jt8FoBEoamFoNBxUEpjEggNNpepTFc8cEoJBA9QjDJq",
+        )
+        .unwrap();
+        let expected_pk = PublicKeySecp256k1::from_base58_check(
+            "sppk7a2WEfU54QzcQZ2EMjihtcxLeRtNTVxHw4FW2e8W5kEJ8ZargSb",
+        )
+        .unwrap();
+
+        let pk = sk.derive_pk().expect("To derive public key");
+
+        assert_eq!(pk, expected_pk);
     }
 }
