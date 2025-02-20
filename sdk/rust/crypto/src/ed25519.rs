@@ -10,6 +10,7 @@ use crate::hash::{
     CryptoboxPublicKeyHash, Ed25519Signature, PublicKeyEd25519, SecretKeyEd25519, SeedEd25519,
 };
 use crate::{CryptoError, PublicKeySignatureVerifier};
+use ed25519_dalek::Signer;
 use std::convert::{TryFrom, TryInto};
 use thiserror::Error;
 use zeroize::Zeroize;
@@ -20,7 +21,7 @@ impl TryFrom<&PublicKeyEd25519> for ed25519_dalek::VerifyingKey {
     type Error = FromBytesError;
 
     fn try_from(source: &PublicKeyEd25519) -> Result<Self, Self::Error> {
-        let bytes: [u8; 32] = source
+        let bytes: [u8; ed25519_dalek::PUBLIC_KEY_LENGTH] = source
             .0
             .as_slice()
             .try_into()
@@ -32,10 +33,8 @@ impl TryFrom<&PublicKeyEd25519> for ed25519_dalek::VerifyingKey {
 
 impl SeedEd25519 {
     pub fn keypair(self) -> Result<(PublicKeyEd25519, SecretKeyEd25519), CryptoError> {
-        use ed25519_dalek::{SecretKey, SigningKey};
-
         let mut v = self.0;
-        let secret_key: SecretKey =
+        let secret_key: ed25519_dalek::SecretKey =
             v.as_slice()
                 .try_into()
                 .map_err(|_| CryptoError::InvalidKeySize {
@@ -43,7 +42,7 @@ impl SeedEd25519 {
                     actual: v.len(),
                 })?;
         v.zeroize();
-        let sk = SigningKey::from_bytes(&secret_key);
+        let sk = ed25519_dalek::SigningKey::from_bytes(&secret_key);
         let pk = sk.verifying_key();
         Ok((
             PublicKeyEd25519(pk.to_bytes().to_vec()),
@@ -73,14 +72,11 @@ impl SecretKeyEd25519 {
     where
         I: AsRef<[u8]>,
     {
-        use ed25519_dalek::Signer;
-        use ed25519_dalek::SigningKey;
-
         let sk = self
             .0
             .as_slice()
             .try_into()
-            .map(SigningKey::from_bytes)
+            .map(ed25519_dalek::SigningKey::from_bytes)
             .map_err(|_| CryptoError::InvalidKeySize {
                 expected: ed25519_dalek::SECRET_KEY_LENGTH,
                 actual: self.0.len(),
