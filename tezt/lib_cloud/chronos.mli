@@ -13,7 +13,10 @@ type t
 (** Create an empty chronos scheduler *)
 val zero : unit -> t
 
-(** [register t ~time ~action] adds a new task to the scheduler.
+type task
+
+(** [task ~tm ~action] return a new task performing [action] according
+    to [time].
 
     The time format follows the standard cron syntax with five
     space-separated fields: minute, hour, day of month, month, and day
@@ -32,7 +35,10 @@ val zero : unit -> t
 
     @raise Failure if the time specification is invalid.
     @raise Failure if the time string format is invalid. *)
-val register : t -> tm:string -> action:(unit -> unit Lwt.t) -> unit
+val task : tm:string -> action:(unit -> unit Lwt.t) -> task
+
+(** [register t task] adds a new task to the scheduler. *)
+val register : t -> task -> unit
 
 (** [start t] starts the scheduler. *)
 val start : t -> unit Lwt.t

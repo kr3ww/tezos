@@ -71,6 +71,10 @@ let time_to_string spec =
       to_string spec.day_of_week;
     ]
 
+let task ~tm ~action =
+  let time = time_of_string tm in
+  {time; action; last_run = None}
+
 (* Check if a task should run at the given time.
 
    The `+ 1` is needed because OCaml's Unix module and the cron
@@ -87,13 +91,13 @@ let should_run task now =
   && matches tm.Unix.tm_wday task.time.day_of_week
 
 (* Schedule a task using cron string. *)
-let register t ~tm ~action =
-  let time = time_of_string tm in
-  let task = {time; action; last_run = None} in
-  if validate_time time then t.tasks <- task :: t.tasks
+let register t task =
+  if validate_time task.time then t.tasks <- task :: t.tasks
   else
     failwith
-      (Format.asprintf "Invalid time specification: %s" (time_to_string time))
+      (Format.asprintf
+         "Invalid time specification: %s"
+         (time_to_string task.time))
 
 let run t =
   let now = Sys.time () in
