@@ -2484,6 +2484,7 @@ let octez_p2p =
         lwt_canceler;
         ringo;
         aches;
+        extunix;
         octez_base |> open_ ~m:"TzPervasives";
         octez_base_unix |> open_;
         octez_stdlib_unix |> open_;

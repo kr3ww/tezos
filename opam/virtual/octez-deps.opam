@@ -49,6 +49,7 @@ depends: [
   "dream" { >= "1.0.0~alpha7" }
   "dune-configurator"
   "eqaf"
+  "extunix" { >= "0.4.2" }
   "ezgzip"
   "ezjsonm" { >= "1.3.0" }
   "fmt" { >= "0.8.7" }

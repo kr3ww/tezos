@@ -172,6 +172,10 @@ let raw_socket () =
      It reset (send TCP RST message and close) if the peer is
      unresponsive. *)
   Lwt_unix.(setsockopt sock SO_KEEPALIVE true) ;
+  let unix_sock = Lwt_unix.unix_file_descr sock in
+  ExtUnix.All.(setsockopt_int unix_sock TCP_KEEPIDLE 30) ;
+  ExtUnix.All.(setsockopt_int unix_sock TCP_KEEPINTVL 10) ;
+  ExtUnix.All.(setsockopt_int unix_sock TCP_KEEPCNT 3) ;
   sock
 
 let socket () = create (raw_socket ())

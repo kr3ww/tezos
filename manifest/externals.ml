@@ -32,6 +32,8 @@ let sf = Printf.sprintf
 
 let rope = external_lib "rope" V.(at_least "0.6.2")
 
+let extunix = external_lib "extunix" V.(at_least "0.4.2")
+
 let alcotest = external_lib "alcotest" V.(at_least "1.5.0")
 
 let alcotest_lwt = external_lib "alcotest-lwt" V.(at_least "1.5.0")

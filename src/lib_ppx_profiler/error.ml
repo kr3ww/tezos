@@ -22,7 +22,8 @@ type error =
   | Malformed_attribute of Ppxlib.expression
   | No_verbosity of Key.t
 
-let pp_field ppf (lident, expr) =
+let pp_field _ppf (_lident, _expr) = ()
+(*
   Format.fprintf
     ppf
     "%a = %a"
@@ -30,6 +31,7 @@ let pp_field ppf (lident, expr) =
     lident.Ppxlib.txt
     Ppxlib.Pprintast.expression
     expr
+*)
 
 let pp_accepted ppf () =
   Format.fprintf
@@ -54,10 +56,10 @@ let error loc err =
                   Format.fprintf ppf "%s" (Constants.get_action constant)))
             Constants.constants
             action )
-    | Invalid_payload (missing_record, payload) ->
+    | Invalid_payload (missing_record, _payload) ->
         ( "Invalid or empty attribute payload.",
           Format.asprintf
-            "@[<v 2>%a@,%aFound: @[<v 0>%a@]@]@."
+            "@[<v 2>%a@,%aFound: @[<v 0>@]@]@."
             pp_accepted
             ()
             (fun ppf () ->
@@ -71,9 +73,7 @@ let error loc err =
                    - metadata@,\
                    - drivers_ids@]@,"
               else ())
-            ()
-            Ppxlib.Pprintast.payload
-            payload )
+            () )
     | Invalid_aggregate key ->
         ( "Invalid aggregate.",
           Format.asprintf
