@@ -15,7 +15,7 @@ use crate::{delayed_inbox, DelayedInbox};
 use primitive_types::{H256, U256};
 use rlp::{Decodable, DecoderError, Encodable};
 use sha3::{Digest, Keccak256};
-use tezos_ethereum::block::L2Block;
+use tezos_ethereum::block::EthBlock;
 use tezos_ethereum::eth_gen::OwnedHash;
 use tezos_ethereum::rlp_helpers::{
     self, append_timestamp, append_u256_le, decode_field_u256_le, decode_timestamp,
@@ -115,8 +115,8 @@ pub struct BlockHeader {
     pub evm_block_header: EVMBlockHeader,
 }
 
-impl From<L2Block> for BlockHeader {
-    fn from(block: L2Block) -> Self {
+impl From<EthBlock> for BlockHeader {
+    fn from(block: EthBlock) -> Self {
         Self {
             blueprint_header: BlueprintHeader {
                 number: block.number,
@@ -632,7 +632,7 @@ mod tests {
 
     use super::*;
     use crate::block::GENESIS_PARENT_HASH;
-    use crate::configuration::{ChainConfig, DalConfiguration, Limits, TezosContracts, CHAIN_ID};
+    use crate::configuration::{ChainConfig, DalConfiguration, Limits, TezosContracts};
     use crate::delayed_inbox::Hash;
     use crate::sequencer_blueprint::rlp_roundtrip;
     use crate::storage::store_last_info_per_level_timestamp;
