@@ -253,11 +253,10 @@ let main ?network ?kernel_path ~data_dir ~(config : Configuration.t) ~no_sync
       return_unit
   in
 
-  (* Current node public endpoint is redirected on spawn_rpc
-     spawn will use initial public_rpc *)
+  (* Conjunct node specified public endpoint is redirected on spawn_rpc *)
   let p_list =
     match config.experimental_features.spawn_rpc with
-    | Some _ -> Rpc.spawn_main [config.public_rpc]
+    | Some spawn_rpc -> Rpc.spawn_main [spawn_rpc]
     | None -> []
   in
   let (_ : Lwt_exit.clean_up_callback_id) =

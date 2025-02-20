@@ -143,14 +143,8 @@ let start_public_server ?delegate_health_check_to ?evm_services ?data_dir
           impl.smart_rollup_address
           impl.time_between_blocks
   in
-  (* If spawn_rpc is defined, use it as intermediate *)
-  let rpc =
-    Option.value
-      ~default:config.public_rpc
-      config.experimental_features.spawn_rpc
-  in
   let directory =
-    Services.directory ?delegate_health_check_to rpc config ctxt
+    Services.directory ?delegate_health_check_to config.public_rpc config ctxt
     |> register_evm_services
     |> Evm_directory.register_metrics "/metrics"
   in

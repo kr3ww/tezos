@@ -205,11 +205,10 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
       (backend, smart_rollup_address_typed)
   in
 
-  (* Current node public endpoint is opened on spawn_rpc
-     use initial public_rpc to spawn *)
+  (* Conjunct node specified public endpoint is redirected on spawn_rpc *)
   let p_list =
     match configuration.experimental_features.spawn_rpc with
-    | Some _ -> Rpc.spawn_main [configuration.public_rpc]
+    | Some spawn_rpc -> Rpc.spawn_main [spawn_rpc]
     | None -> []
   in
   let (_ : Lwt_exit.clean_up_callback_id) =

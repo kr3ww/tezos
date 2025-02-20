@@ -1672,6 +1672,13 @@ module Cli = struct
       ?max_blueprints_ahead ?max_blueprints_catchup ?catchup_cooldown
       ?sequencer_sidecar_endpoint ?restricted_rpcs ?finalized_view
       ?proxy_ignore_block_param ?history_mode ?dal_slots configuration =
+    (* If spawn_rpc is provided, redirect.
+       Do this here as spawn_rpc can only be specified in the config *)
+    let rpc_port, spawn_rpc =
+      match configuration.experimental_features.spawn_rpc with
+      | Some rpc -> (Some rpc.port, Some configuration.public_rpc)
+      | None -> (rpc_port, None)
+    in
     let public_rpc =
       patch_rpc
         ?rpc_addr
@@ -1926,7 +1933,8 @@ module Cli = struct
       keep_alive = configuration.keep_alive || keep_alive;
       rollup_node_endpoint;
       verbose;
-      experimental_features = configuration.experimental_features;
+      experimental_features =
+        {configuration.experimental_features with spawn_rpc};
       fee_history = configuration.fee_history;
       finalized_view = finalized_view || configuration.finalized_view;
       history_mode = Option.either history_mode configuration.history_mode;
