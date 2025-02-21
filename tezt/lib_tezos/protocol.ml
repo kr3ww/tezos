@@ -25,13 +25,13 @@
 (*****************************************************************************)
 
 (* Declaration order must respect the version order. *)
-type t = R022 | Quebec | Alpha
+type t = Next | R022 | Quebec | Alpha
 
-let all = [R022; Quebec; Alpha]
+let all = [Next; R022; Quebec; Alpha]
 
 let encoding =
   Data_encoding.string_enum
-    [("alpha", Alpha); ("r022", R022); ("quebec", Quebec)]
+    [("alpha", Alpha); ("next", Next); ("r022", R022); ("quebec", Quebec)]
 
 type constants =
   | Constants_sandbox
@@ -45,13 +45,18 @@ let constants_to_string = function
   | Constants_mainnet_with_chain_id -> "mainnet-with-chain-id"
   | Constants_test -> "test"
 
-let name = function Alpha -> "Alpha" | R022 -> "R022" | Quebec -> "Quebec"
+let name = function
+  | Alpha -> "Alpha"
+  | Next -> "Next"
+  | R022 -> "R022"
+  | Quebec -> "Quebec"
 
-let number = function Quebec -> 021 | R022 -> 022 | Alpha -> 023
+let number = function Quebec -> 021 | R022 -> 022 | Next -> 023 | Alpha -> 024
 
 let directory = function
   | Quebec -> "proto_021_PsQuebec"
   | R022 -> "proto_022_PsRiotum"
+  | Next -> "proto_next"
   | Alpha -> "proto_alpha"
 
 (* Test tags must be lowercase. *)
@@ -61,6 +66,7 @@ let hash = function
   | Alpha -> "ProtoALphaALphaALphaALphaALphaALphaALphaALphaDdp3zK"
   | Quebec -> "PsQuebecnLByd3JwTiGadoG4nGWi3HYiLXUjkibeFV8dCFeVMUg"
   | R022 -> "PsRiotumaAMotcRoDWW1bysEhQy2n1M5fy8JgRp8jjRfHGmfeA7"
+  | Next -> "PrvAJixU71vXvbYqDK1y58JHxqP6yuwX8LjT9WjgU3MCNadANFm"
 (* DO NOT REMOVE, AUTOMATICALLY ADD STABILISED PROTOCOL HASH HERE *)
 
 let short_hash protocol_hash =
@@ -81,7 +87,10 @@ let parameter_file ?(constants = default_constants) protocol =
   let name = constants_to_string constants in
   sf "src/%s/parameters/%s-parameters.json" (directory protocol) name
 
-let daemon_name = function Alpha -> "alpha" | p -> String.sub (hash p) 0 8
+let daemon_name = function
+  | Alpha -> "alpha"
+  | Next -> "next"
+  | p -> String.sub (hash p) 0 8
 
 let protocol_dependent_uses ~tag ~path =
   let make protocol =
@@ -102,6 +111,7 @@ let baker = protocol_dependent_uses ~tag:"baker_" ~path:"./octez-baker-"
 
 let encoding_prefix = function
   | Alpha -> "alpha"
+  | Next -> "next"
   | p -> sf "%03d-%s" (number p) (String.sub (hash p) 0 8)
 
 type parameter_overrides =
@@ -276,7 +286,8 @@ let write_parameter_file :
   Lwt.return output_file
 
 let previous_protocol = function
-  | Alpha -> Some R022
+  | Alpha -> Some Next
+  | Next -> Some R022
   | R022 -> Some Quebec
   | Quebec -> None
 
