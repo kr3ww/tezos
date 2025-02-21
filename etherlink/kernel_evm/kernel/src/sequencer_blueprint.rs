@@ -246,8 +246,8 @@ impl Decodable for SequencerBlueprint {
 mod tests {
     use super::{SequencerBlueprint, UnsignedSequencerBlueprint};
     use crate::blueprint::Blueprint;
-    use crate::inbox::Transaction;
-    use crate::inbox::TransactionContent::Ethereum;
+    use crate::transaction::Transaction;
+    use crate::transaction::TransactionContent::Ethereum;
     use primitive_types::{H160, U256};
     use rlp::{Decodable, Encodable};
     use tezos_crypto_rs::hash::UnknownSignature;
