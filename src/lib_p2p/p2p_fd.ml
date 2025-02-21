@@ -163,6 +163,24 @@ let string_of_sockaddr addr =
 
 let id t = t.id
 
+let checkers = ref []
+
+let profile unix_socket =
+  let open Lwt_syntax in
+  let rec check_loop () =
+    let* () = Lwt_unix.sleep 30. in
+    match Unix.getsockopt_error unix_socket with
+    | None ->
+        Format.eprintf "Unix.getsockopt_error: No error@." ;
+        check_loop ()
+    | Some unix_err ->
+        Format.eprintf
+          "Unix.getsockopt_error: %S@."
+          (Unix.error_message unix_err) ;
+        Lwt.return_unit
+  in
+  checkers := check_loop () :: !checkers
+
 let raw_socket () =
   let sock = Lwt_unix.socket ~cloexec:true PF_INET6 SOCK_STREAM 0 in
   (* By setting [SO_KEEPALIVE] to [true], the socket is configured to send
@@ -172,10 +190,26 @@ let raw_socket () =
      It reset (send TCP RST message and close) if the peer is
      unresponsive. *)
   Lwt_unix.(setsockopt sock SO_KEEPALIVE true) ;
+  Lwt_unix.(setsockopt sock TCP_NODELAY true) ;
+
   let unix_sock = Lwt_unix.unix_file_descr sock in
+
+  Format.eprintf
+    "@.@.### BEFORE: TCP_KEEPIDLE: %d , TCP_KEEPINTVL: %d , TCP_KEEPCNT: %d@.@."
+    ExtUnix.All.(getsockopt_int unix_sock TCP_KEEPIDLE)
+    ExtUnix.All.(getsockopt_int unix_sock TCP_KEEPINTVL)
+    ExtUnix.All.(getsockopt_int unix_sock TCP_KEEPCNT) ;
+
   ExtUnix.All.(setsockopt_int unix_sock TCP_KEEPIDLE 30) ;
   ExtUnix.All.(setsockopt_int unix_sock TCP_KEEPINTVL 10) ;
   ExtUnix.All.(setsockopt_int unix_sock TCP_KEEPCNT 3) ;
+
+  Format.eprintf
+    "@.@.### AFTER: TCP_KEEPIDLE: %d , TCP_KEEPINTVL: %d , TCP_KEEPCNT: %d@.@."
+    ExtUnix.All.(getsockopt_int unix_sock TCP_KEEPIDLE)
+    ExtUnix.All.(getsockopt_int unix_sock TCP_KEEPINTVL)
+    ExtUnix.All.(getsockopt_int unix_sock TCP_KEEPCNT) ;
+  profile unix_sock ;
   sock
 
 let socket () = create (raw_socket ())
