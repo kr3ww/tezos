@@ -94,6 +94,8 @@ let protocol_info = function
     | "PsQuebecnLByd3JwTiGadoG4nGWi3HYiLXUjkibeFV8dCFeVMUg" ) as full_hash ->
       (String.sub full_hash 0 8, Active)
   | "ProtoALphaALphaALphaALphaALphaALphaALphaALphaDdp3zK" -> ("alpha", Active)
+  | "PrvAJixU71vXvbYqDK1y58JHxqP6yuwX8LjT9WjgU3MCNadANFm" as full_hash ->
+      (String.sub full_hash 0 8, Active)
   | "PsRiotumaAMotcRoDWW1bysEhQy2n1M5fy8JgRp8jjRfHGmfeA7" as full_hash ->
       (String.sub full_hash 0 8, Active)
   | _ -> (*We assume that unmatched protocols are next ones*) ("next", Active)
