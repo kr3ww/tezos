@@ -41,7 +41,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_secp256k1_signature_verification() {
+    fn can_verify_signature_is_true() {
         // sk: spsk1sheno8Jt8FoBEoamFoNBxUEpjEggNNpepTFc8cEoJBA9QjDJq
         let pk = PublicKeySecp256k1::from_base58_check(
             "sppk7a2WEfU54QzcQZ2EMjihtcxLeRtNTVxHw4FW2e8W5kEJ8ZargSb",
@@ -50,7 +50,26 @@ mod tests {
         let sig = Secp256k1Signature::from_base58_check("spsig1QLf7cczTbt4UHFGQKUrB2pS3ZTu9wdXR29zKxVPQkhBaiLez6hRcM142ms7HagQa3vuPstvMtYq44y4x4RPcrLu76ZuQ7").unwrap();
         let msg = b"hello, test";
 
-        let result = pk.verify_signature(&sig, msg).unwrap();
+        let result = pk
+            .verify_signature(&sig, msg)
+            .expect("To perform verification");
         assert!(result);
+    }
+
+    #[test]
+    fn can_verify_signature_is_false() {
+        // sk: spsk1sheno8Jt8FoBEoamFoNBxUEpjEggNNpepTFc8cEoJBA9QjDJq
+        let pk = PublicKeySecp256k1::from_base58_check(
+            "sppk7a2WEfU54QzcQZ2EMjihtcxLeRtNTVxHw4FW2e8W5kEJ8ZargSb",
+        )
+        .unwrap();
+        // Signature of `msg` by `spsk3A48fpDpqfFL5s6htBCJhA5c6a1PB63T6vr5qUpxG4AtTmtyxN`
+        let sig = Secp256k1Signature::from_base58_check("spsig1U7wWym5ZcuKompzJUDPy8aygrkWSnRWESddASAt6DuG3KrsStwWss7H921jAkzEEXNu4HtgmoKXjLJprG1i7PQTJ8DqMq").unwrap();
+        let msg = b"hello, test";
+
+        let result = pk
+            .verify_signature(&sig, msg)
+            .expect("To perform verification");
+        assert!(!result);
     }
 }
