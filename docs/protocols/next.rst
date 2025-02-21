@@ -1,12 +1,12 @@
-Protocol Alpha
+Protocol Next
 ==============
 
-This page documents the changes brought by protocol Alpha with respect
+This page documents the changes brought by protocol Next with respect
 to Rio (see :ref:`naming_convention`).
 
 For changes brought by Rio with respect to Quebec, see :doc:`../protocols/022_rio`.
 
-The code can be found in directory :src:`src/proto_alpha` of the ``master``
+The code can be found in directory :src:`src/proto_next` of the ``master``
 branch of Octez.
 
 Environment Version
