@@ -53,6 +53,9 @@ val is_ready :
   backend:Configuration.rpc_server ->
   unit Lwt.t
 
+(** TODO  *)
+val spawn_rpc_is_ready : unit -> unit Lwt.t
+
 (** [legacy_mode ()] advertises the EVM node is using the legacy block storage. *)
 val legacy_mode : unit -> unit Lwt.t
 

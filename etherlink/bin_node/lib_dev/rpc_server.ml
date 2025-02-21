@@ -126,7 +126,6 @@ let monitor_performances ~data_dir =
 
 let start_public_server ?delegate_health_check_to ?evm_services ?data_dir
     ~use_spawn (config : Configuration.t) ctxt =
-  Format.printf "PUBLIC SERVER CALLED@." ;
   let open Lwt_result_syntax in
   let*! can_start_performance_metrics =
     Octez_performance_metrics.supports_performance_metrics ()

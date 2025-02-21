@@ -244,6 +244,8 @@ val wait_for_rollup_node_follower_connection_acquired :
 
 val wait_for_rollup_node_follower_disabled : ?timeout:float -> t -> unit Lwt.t
 
+val wait_for_spawn_rpc_ready : ?timeout:float -> t -> unit Lwt.t
+
 type processed_l1_level = {l1_level : int; finalized_blueprint : int}
 
 (** [wait_for_processed_l1_level ?timeout ?level evm_node] waits until

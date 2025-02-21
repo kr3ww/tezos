@@ -89,6 +89,14 @@ let event_is_ready =
     ~pp4:(fun fmt b ->
       (if b then Format.fprintf else Format.ifprintf) fmt "(websockets enabled)")
 
+let spawn_rpc_is_ready =
+  Internal_event.Simple.declare_0
+    ~section
+    ~name:"spawn_rpc_ready"
+    ~level:Notice
+    ~msg:"spawned RPC is ready"
+    ()
+
 let legacy_mode =
   Internal_event.Simple.declare_0
     ~section
@@ -412,6 +420,8 @@ let is_ready ~rpc_addr ~rpc_port ~websockets ~backend =
   emit event_is_ready (rpc_addr, rpc_port, backend, websockets)
 
 let legacy_mode () = emit legacy_mode ()
+
+let spawn_rpc_is_ready () = emit spawn_rpc_is_ready ()
 
 let private_server_is_ready ~rpc_addr ~rpc_port ~websockets ~backend =
   emit event_private_server_is_ready (rpc_addr, rpc_port, backend, websockets)

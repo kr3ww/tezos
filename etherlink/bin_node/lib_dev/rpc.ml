@@ -127,6 +127,11 @@ let main ~data_dir ~evm_node_endpoint ?evm_node_private_endpoint
     install_finalizer_rpc server_public_finalizer
   in
 
+  let* () =
+    when_ (Option.is_some config.experimental_features.spawn_rpc) @@ fun () ->
+    Lwt_result.ok (Events.spawn_rpc_is_ready ())
+  in
+
   let* next_blueprint_number = Evm_ro_context.next_blueprint_number ctxt in
 
   Blueprints_follower.start
