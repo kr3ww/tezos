@@ -148,7 +148,7 @@ impl TryFrom<&min_pk::Signature> for BlsSignature {
 impl SecretKeyBls {
     /// Derive the public key for the current secret key.
     pub fn derive_pk(&self) -> Result<PublicKeyBls, CryptoError> {
-        let sk = min_pk::SecretKey::from_bytes(&self.0)?;
+        let sk: min_pk::SecretKey = self.try_into()?;
 
         let pk = sk.sk_to_pk();
 
@@ -157,12 +157,31 @@ impl SecretKeyBls {
 
     /// Sign the given data.
     pub fn sign(&self, message: impl AsRef<[u8]>) -> Result<BlsSignature, CryptoError> {
-        let sk = min_pk::SecretKey::from_bytes(&self.0)?;
+        let sk: min_pk::SecretKey = self.try_into()?;
 
         let pk = PublicKeyBls::try_from(&sk.sk_to_pk())?;
         let msg = prepend_public_key(message.as_ref(), &pk);
         let sig = sk.sign(&msg, AUG_CIPHER_SUITE.as_bytes(), &[]);
         BlsSignature::try_from(&sig)
+    }
+}
+
+impl TryFrom<&SecretKeyBls> for min_pk::SecretKey {
+    type Error = CryptoError;
+
+    fn try_from(sk: &SecretKeyBls) -> Result<Self, Self::Error> {
+        Ok(min_pk::SecretKey::from_bytes(&sk.0)?)
+    }
+}
+
+impl TryFrom<min_pk::SecretKey> for SecretKeyBls {
+    type Error = CryptoError;
+
+    fn try_from(sk: min_pk::SecretKey) -> Result<Self, Self::Error> {
+        let raw_sk: &[u8] = &sk.to_bytes();
+        raw_sk
+            .try_into()
+            .map_err(|e| CryptoError::AlgorithmError(format!("BLST_ERROR: {:?}", e)))
     }
 }
 
@@ -180,7 +199,7 @@ pub fn keypair_from_ikm(ikm: [u8; 32]) -> Result<(SecretKeyBls, PublicKeyBls), C
     let sk = min_pk::SecretKey::key_gen(&ikm, &[])?;
 
     let pk = PublicKeyBls::try_from(&sk.sk_to_pk())?;
-    let sk = SecretKeyBls(sk.to_bytes().to_vec());
+    let sk = SecretKeyBls::try_from(sk)?;
 
     Ok((sk, pk))
 }
