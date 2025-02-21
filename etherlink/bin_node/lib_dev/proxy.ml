@@ -98,6 +98,7 @@ let main
   let* server_finalizer =
     Rpc_server.start_public_server
       config
+      ~use_spawn:false
       ((module Rollup_node_rpc), smart_rollup_address)
   in
   let (_ : Lwt_exit.clean_up_callback_id) =

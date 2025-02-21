@@ -195,6 +195,7 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
         Evm_ro_context.(
           evm_services_methods ro_ctxt sequencer_config.time_between_blocks)
       ~data_dir
+      ~use_spawn:true
       configuration
       (backend, smart_rollup_address_typed)
   in
@@ -205,10 +206,11 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
       (backend, smart_rollup_address_typed)
   in
 
-  (* Conjunct node specified public endpoint is redirected on spawn_rpc *)
+  (* Current node public endpoint is opened on spawn_rpc
+     use initial public_rpc to spawn *)
   let p_list =
     match configuration.experimental_features.spawn_rpc with
-    | Some spawn_rpc -> Rpc.spawn_main [spawn_rpc]
+    | Some rpc -> Rpc.spawn_main [(configuration.public_rpc, rpc, data_dir)]
     | None -> []
   in
   let (_ : Lwt_exit.clean_up_callback_id) =

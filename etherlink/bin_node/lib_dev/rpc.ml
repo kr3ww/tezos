@@ -6,8 +6,9 @@
 (*****************************************************************************)
 
 let spawn_main rpcs =
+  let open Configuration in
   List.map
-    (fun ({port; _} : Configuration.rpc) ->
+    (fun (public_rpc, spawn_rpc, data_dir) ->
       let p_name = Sys.executable_name in
       let cmd =
         ( p_name,
@@ -17,7 +18,11 @@ let spawn_main rpcs =
             "run";
             "rpc";
             "--rpc-port";
-            string_of_int port;
+            string_of_int public_rpc.port;
+            "--evm-node-endpoint";
+            "http://" ^ spawn_rpc.addr ^ ":" ^ string_of_int spawn_rpc.port;
+            "--data-dir";
+            data_dir;
           |] )
       in
       Lwt_process.open_process_none cmd)
@@ -113,6 +118,7 @@ let main ~data_dir ~evm_node_endpoint ?evm_node_private_endpoint
       ~evm_services:
         Evm_ro_context.(evm_services_methods ctxt time_between_blocks)
       ~data_dir
+      ~use_spawn:false
       config
       (rpc_backend, ctxt.smart_rollup_address)
   in

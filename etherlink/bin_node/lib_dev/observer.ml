@@ -216,6 +216,7 @@ let main ?network ?kernel_path ~data_dir ~(config : Configuration.t) ~no_sync
       ~evm_services:
         Evm_ro_context.(evm_services_methods ro_ctxt time_between_blocks)
       ~data_dir
+      ~use_spawn:false
       config
       (observer_backend, smart_rollup_address)
   in
@@ -253,12 +254,13 @@ let main ?network ?kernel_path ~data_dir ~(config : Configuration.t) ~no_sync
       return_unit
   in
 
-  (* Conjunct node specified public endpoint is redirected on spawn_rpc *)
-  let p_list =
-    match config.experimental_features.spawn_rpc with
-    | Some spawn_rpc -> Rpc.spawn_main [spawn_rpc]
-    | None -> []
-  in
+  (* Current node public endpoint is redirected on spawn_rpc
+     spawn will use initial public_rpc *)
+  let p_list = [] in
+  (* match config.experimental_features.spawn_rpc with
+       | Some _ -> Rpc.spawn_main [config.public_rpc]
+       | None -> []
+     in *)
   let (_ : Lwt_exit.clean_up_callback_id) =
     install_finalizer_observer
       ~rollup_node_tracking

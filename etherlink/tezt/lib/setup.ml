@@ -351,6 +351,7 @@ let setup_sequencer ?max_delayed_inbox_blueprint_length ?next_wasm_runtime
       ?history_mode
       (Sc_rollup_node.endpoint sc_rollup_node)
   in
+  let* () = Lwt_unix.sleep 1.0 in
   let* observer =
     run_new_observer_node
       ~patch_config
