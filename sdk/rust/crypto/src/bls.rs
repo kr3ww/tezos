@@ -22,6 +22,15 @@ impl TryFrom<&PublicKeyBls> for min_pk::PublicKey {
     }
 }
 
+impl TryFrom<&min_pk::PublicKey> for PublicKeyBls {
+    type Error = CryptoError;
+
+    fn try_from(pk: &min_pk::PublicKey) -> Result<Self, Self::Error> {
+        let raw_pk: &[u8] = &pk.to_bytes();
+        raw_pk.try_into().map_err(|_| CryptoError::InvalidPublicKey)
+    }
+}
+
 /// A message and a public key for this message.
 ///
 /// This follows the `aggregate_verify` calling convention used for TORU.
@@ -121,6 +130,17 @@ impl TryFrom<&BlsSignature> for min_pk::Signature {
     }
 }
 
+impl TryFrom<&min_pk::Signature> for BlsSignature {
+    type Error = CryptoError;
+
+    fn try_from(sig: &min_pk::Signature) -> Result<Self, Self::Error> {
+        let raw_sig: &[u8] = &sig.to_bytes();
+        raw_sig
+            .try_into()
+            .map_err(|_| CryptoError::InvalidSignature)
+    }
+}
+
 /// Bls SecretKey
 impl SecretKeyBls {
     /// Derive the public key for the current secret key.
@@ -130,7 +150,7 @@ impl SecretKeyBls {
 
         let pk = sk.sk_to_pk();
 
-        Ok(PublicKeyBls(pk.to_bytes().to_vec()))
+        PublicKeyBls::try_from(&pk)
     }
 
     /// Sign the given data.
@@ -138,11 +158,10 @@ impl SecretKeyBls {
         let sk = min_pk::SecretKey::from_bytes(&self.0)
             .map_err(|e| CryptoError::AlgorithmError(format!("BLST_ERROR: {:?}", e)))?;
 
-        let pk = sk.sk_to_pk();
-        let msg = prepend_public_key(message.as_ref(), &PublicKeyBls(pk.to_bytes().to_vec()));
+        let pk = PublicKeyBls::try_from(&sk.sk_to_pk())?;
+        let msg = prepend_public_key(message.as_ref(), &pk);
         let sig = sk.sign(&msg, AUG_CIPHER_SUITE.as_bytes(), &[]);
-
-        Ok(BlsSignature(sig.to_bytes().to_vec()))
+        BlsSignature::try_from(&sig)
     }
 }
 
@@ -160,9 +179,7 @@ pub fn keypair_from_ikm(ikm: [u8; 32]) -> Result<(SecretKeyBls, PublicKeyBls), C
     let sk = min_pk::SecretKey::key_gen(&ikm, &[])
         .map_err(|e| CryptoError::AlgorithmError(format!("BLST_ERROR: {:?}", e)))?;
 
-    let pk = sk.sk_to_pk();
-
-    let pk = PublicKeyBls(pk.to_bytes().to_vec());
+    let pk = PublicKeyBls::try_from(&sk.sk_to_pk())?;
     let sk = SecretKeyBls(sk.to_bytes().to_vec());
 
     Ok((sk, pk))
@@ -242,7 +259,7 @@ mod tests {
             11, 255,
         ];
 
-        let sig = BlsSignature(bytes.to_vec());
+        let sig = BlsSignature::try_from(bytes.to_vec()).unwrap();
         let sig = min_pk::Signature::try_from(&sig);
 
         assert!(matches!(sig, Err(CryptoError::InvalidSignature)));
@@ -259,7 +276,7 @@ mod tests {
             48, 52, 211, 178,
         ];
 
-        let sig = BlsSignature(bytes.to_vec());
+        let sig = BlsSignature::try_from(bytes.to_vec()).unwrap();
         let sig = min_pk::Signature::try_from(&sig);
 
         assert!(sig.is_ok());
@@ -273,7 +290,7 @@ mod tests {
             181, 190, 79, 226, 209, 166, 137, 54, 88, 14, 28,
         ];
 
-        let pk = PublicKeyBls(bytes.to_vec());
+        let pk = PublicKeyBls::try_from(bytes.to_vec()).unwrap();
         let pk = min_pk::PublicKey::try_from(&pk);
 
         assert!(matches!(pk, Err(CryptoError::InvalidPublicKey)));
@@ -287,7 +304,7 @@ mod tests {
             241, 82, 161, 86, 161, 40, 141, 57, 145, 123,
         ];
 
-        let pk = PublicKeyBls(bytes.to_vec());
+        let pk = PublicKeyBls::try_from(bytes.to_vec()).unwrap();
         let pk = min_pk::PublicKey::try_from(&pk);
 
         assert!(pk.is_ok());
@@ -301,7 +318,7 @@ mod tests {
         ];
 
         let sk = min_pk::SecretKey::key_gen(&ikm, &[]).unwrap();
-        let pk = PublicKeyBls(sk.sk_to_pk().to_bytes().to_vec());
+        let pk = PublicKeyBls::try_from(&sk.sk_to_pk()).expect("To convert PK");
 
         let dst = AUG_CIPHER_SUITE.as_bytes();
 
@@ -310,7 +327,7 @@ mod tests {
         signed_bytes.extend_from_slice(&pk.0);
         signed_bytes.extend_from_slice(msg);
 
-        let sig = BlsSignature(sk.sign(&signed_bytes, dst, &[]).to_bytes().to_vec());
+        let sig = BlsSignature::try_from(&sk.sign(&signed_bytes, dst, &[])).unwrap();
 
         let msg_keys = [(&msg[..], &pk)];
         let res = sig.aggregate_verify(&mut msg_keys.into_iter());
@@ -386,10 +403,10 @@ mod tests {
         ];
 
         let sk = min_pk::SecretKey::key_gen(&ikm, &[]).unwrap();
-        let pk = PublicKeyBls(sk.sk_to_pk().to_bytes().to_vec());
+        let pk = PublicKeyBls::try_from(&sk.sk_to_pk()).expect("To convert PK");
 
         let msg = b"blst is such a blast";
-        let sig = BlsSignature(signature_bytes.to_vec());
+        let sig = BlsSignature::try_from(signature_bytes.to_vec()).expect("To convert SIG");
 
         let msg_keys = [(&msg[..], &pk)];
         let res = sig.aggregate_verify(&mut msg_keys.into_iter());
@@ -427,7 +444,7 @@ mod tests {
             let pk_bytes: [u8; 48] = pk_bytes[4..] // remove prefix of `BLpk`
                 .try_into()
                 .expect("pk_bytes should be 48 bytes long");
-            let pk = PublicKeyBls(pk_bytes.to_vec());
+            let pk = PublicKeyBls::try_from(pk_bytes.to_vec()).expect("To convert PK");
 
             let tz4 = pk.pk_hash();
 
