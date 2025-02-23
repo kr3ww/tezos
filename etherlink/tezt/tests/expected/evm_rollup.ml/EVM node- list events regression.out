@@ -1633,6 +1633,38 @@ extract_snapshot_archive_in_progress:
          contain invalid byte sequences. */
       string || { "invalid_utf8_string": [ integer ∈ [0, 255] ... ] }
 
+cannot_reindex_blueprint:
+  description: Cannot reindex blueprint for {level}
+  level: warning
+  section: evm_node.dev
+  json format:
+    { /* cannot_reindex_blueprint version 0 */
+      "cannot_reindex_blueprint.v0": $positive_bignum }
+    $positive_bignum:
+      /* Positive big number
+         Decimal representation of a positive big number */
+      string
+
+reindexing_rolling:
+  description: trying to reindex for a rolling node
+  level: error
+  section: evm_node.dev
+  json format:
+    { /* reindexing_rolling version 0 */
+      "reindexing_rolling.v0": any }
+
+reindexing:
+  description: reindexing level {level}
+  level: notice
+  section: evm_node.dev
+  json format:
+    { /* reindexing version 0 */
+      "reindexing.v0": $positive_bignum }
+    $positive_bignum:
+      /* Positive big number
+         Decimal representation of a positive big number */
+      string
+
 importing_snapshot:
   description: importing snapshot
   level: notice
@@ -2347,6 +2379,14 @@ download_failed:
          Either a plain UTF8 string, or a sequence of bytes for strings that
          contain invalid byte sequences. */
       string || { "invalid_utf8_string": [ integer ∈ [0, 255] ... ] }
+
+reindexing_rolling:
+  description: trying to reindex for a rolling node
+  level: error
+  section: evm_node.dev
+  json format:
+    { /* reindexing_rolling version 0 */
+      "reindexing_rolling.v0": any }
 
 rpc_server_error:
   description: RPC server error: {exception}

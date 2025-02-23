@@ -1371,6 +1371,128 @@ module State = struct
 
     return (ctxt, (init_status, smart_rollup_address, l1_level))
 
+  let index_blueprint conn (blueprint : Blueprint_types.with_events) =
+    let open Lwt_result_syntax in
+    let open Evm_store in
+    let* () = Blueprints.store conn blueprint.blueprint in
+    let* () =
+      Option.iter_es
+        (fun upgrade ->
+          let* () =
+            Kernel_upgrades.store conn blueprint.blueprint.number upgrade
+          in
+          (* TODO: Will need to be fixed manually *)
+          Kernel_upgrades.record_apply conn blueprint.blueprint.number)
+        blueprint.kernel_upgrade
+    in
+    let* () =
+      List.iter_es
+        (fun dt ->
+          Delayed_transactions.store conn blueprint.blueprint.number dt)
+        blueprint.delayed_transactions
+    in
+    return_unit
+
+  module T = Lwt_throttle.Make (Int)
+
+  let wait = function
+    | Some throttler -> T.wait throttler 0
+    | None -> Lwt.return true
+
+  let index_block ?throttler ~keep_alive ~rpc_endpoint conn
+      (block : _ Ethereum_types.block) =
+    let open Lwt_result_syntax in
+    let* block, transactions =
+      match block.transactions with
+      | TxHash [] -> return ({block with transactions = TxHash []}, [])
+      | TxFull l ->
+          let* transactions =
+            List.map_es
+              (fun obj ->
+                let obj = Transaction_object.deconstruct obj in
+                let* receipt =
+                  let*! _ = wait throttler in
+                  Batch.call
+                    (module Rpc_encodings.Get_transaction_receipt)
+                    ~keep_alive
+                    ~evm_node_endpoint:rpc_endpoint
+                    obj.hash
+                in
+
+                return (obj, WithExceptions.Option.get ~loc:__LOC__ receipt))
+              l
+          in
+          return ({block with transactions = TxHash []}, transactions)
+      | TxHash _ -> assert false
+    in
+    let* () = Evm_store.Blocks.store conn block in
+    List.iter_es
+      (fun (obj, receipt) ->
+        Evm_store.Transactions.store
+          conn
+          (Transaction_info.of_receipt_and_object receipt obj))
+      transactions
+
+  let index_level ?throttler ~keep_alive ~evm_node_endpoint ~rpc_endpoint conn
+      number =
+    let open Lwt_result_syntax in
+    let*! () = Events.reindexing number in
+    let*! _ = wait throttler in
+    let* block =
+      Batch.call
+        (module Rpc_encodings.Get_block_by_number)
+        ~keep_alive
+        ~evm_node_endpoint:rpc_endpoint
+        (Number number, true)
+    in
+    let* () = index_block ?throttler ~keep_alive ~rpc_endpoint conn block in
+    let*! blueprint =
+      Evm_services.get_blueprint ~keep_alive ~evm_node_endpoint number
+    in
+    match blueprint with
+    | Ok blueprint -> index_blueprint conn blueprint
+    | Error _ ->
+        let*! () = Events.cannot_reindex_blueprint number in
+        return_unit
+
+  let reindex ?rate ~configuration ~data_dir ~rpc_endpoint () =
+    let open Lwt_result_syntax in
+    let throttler =
+      Option.map (fun rate -> T.create ~rate ~max:100 ~n:1) rate
+    in
+    let* ctxt, _ = init ~configuration ~data_dir ~store_perm:`Read_write () in
+    let* history_mode = Evm_store.(use ctxt.store Metadata.get_history_mode) in
+    let is_rolling = match history_mode with Rolling _ -> true | _ -> false in
+    let* () =
+      when_ is_rolling @@ fun () ->
+      let*! () = Events.reindexing_wrong_history_mode () in
+      Lwt_exit.exit_and_raise 1
+    in
+    let* earliest =
+      Evm_store.(
+        use ctxt.store @@ fun conn ->
+        Blocks.find_earliest ~full_transaction_object:false conn)
+    in
+    match earliest with
+    | Some earliest ->
+        let (Qty earliest_number) = earliest.number in
+        let number = Z.pred earliest_number in
+        let*? observer = Configuration.observer_config_exn configuration in
+        Seq.ES.iter
+          (fun offset ->
+            Evm_store.use ctxt.store @@ fun conn ->
+            Evm_store.with_transaction conn @@ fun conn ->
+            index_level
+              ?throttler
+              ~keep_alive:configuration.keep_alive
+              ~evm_node_endpoint:observer.evm_node_endpoint
+              ~rpc_endpoint
+              conn
+              (Qty (Z.sub number offset)))
+          (Seq.ints 0 |> Seq.map Z.of_int
+          |> Stdlib.Seq.take Z.(to_int earliest_number))
+    | None -> return_unit
+
   let reset ~data_dir ~l2_level =
     let open Lwt_result_syntax in
     let* store = Evm_store.init ~data_dir ~perm:`Read_write () in
@@ -2054,3 +2176,5 @@ let shutdown () =
   return_unit
 
 let check_history_mode = State.check_history_mode
+
+let reindex = State.reindex

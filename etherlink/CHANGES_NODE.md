@@ -15,6 +15,8 @@
   `--native-execution-policy never` or with
   `kernel_execution.native_execution_policy: never` in the configuration file).
   (!16881)
+- Adds the command `reindex` to retrieve pruned blocks, blueprints and
+  transactions from upstream nodes. (!16920)
 
 ### Bug fixes
 

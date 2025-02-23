@@ -528,6 +528,20 @@ let evm_node_endpoint_arg =
     ~doc:"The address of an EVM node to connect to."
     Params.evm_node_endpoint
 
+let rate_arg =
+  Tezos_clic.arg
+    ~long:"rate-limit"
+    ~placeholder:"rate"
+    ~doc:"Number of requests per seconds allowed by the RPC endpoint."
+    Params.int
+
+let rpc_endpoint_arg =
+  Tezos_clic.arg
+    ~long:"rpc-endpoint"
+    ~placeholder:"url"
+    ~doc:"The address of an EVM node to use for RPC calls."
+    Params.evm_node_endpoint
+
 let evm_node_private_endpoint_arg =
   Tezos_clic.arg
     ~long:"evm-node-private-endpoint"
@@ -1492,6 +1506,53 @@ let dump_to_rlp_command =
       write_bytes_to_file dump_rlp bytes ;
 
       return_unit)
+
+let reindex_command =
+  let open Tezos_clic in
+  command
+    ~desc:"Reindex pruned blocks, transactions and blueprints"
+    (args7
+       data_dir_arg
+       keep_alive_arg
+       evm_node_endpoint_arg
+       rpc_endpoint_arg
+       (supported_network_arg ())
+       rate_arg
+       verbose_arg)
+    (prefixes ["reindex"] @@ stop)
+    (fun ( data_dir,
+           keep_alive,
+           evm_node_endpoint,
+           rpc_endpoint,
+           network,
+           rate,
+           verbose )
+         () ->
+      let open Lwt_result_syntax in
+      let* configuration =
+        Cli.create_or_read_config
+          ?evm_node_endpoint
+          ~data_dir
+          ~keep_alive
+          ?network
+          ~verbose
+          ()
+      in
+      let*? observer = Configuration.observer_config_exn configuration in
+      let rpc_endpoint =
+        Option.value ~default:observer.evm_node_endpoint rpc_endpoint
+      in
+      let*! () =
+        let open Tezos_base_unix.Internal_event_unix in
+        let config = make_with_defaults ~verbosity:configuration.verbose () in
+        init ~config ()
+      in
+      Evm_node_lib_dev.Evm_context.reindex
+        ?rate
+        ~configuration
+        ~data_dir
+        ~rpc_endpoint
+        ())
 
 let reset_command =
   let open Tezos_clic in
@@ -2688,6 +2749,7 @@ let commands =
     make_sequencer_upgrade_command;
     init_from_rollup_node_command;
     dump_to_rlp_command;
+    reindex_command;
     reset_command;
     replay_command;
     patch_kernel_command;

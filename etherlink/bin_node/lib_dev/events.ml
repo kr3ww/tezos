@@ -251,6 +251,30 @@ let importing_snapshot =
     ~msg:"importing snapshot"
     ()
 
+let reindexing =
+  Internal_event.Simple.declare_1
+    ~level:Notice
+    ~section
+    ~name:"reindexing"
+    ~msg:"reindexing level {level}"
+    ("level", Data_encoding.n)
+
+let reindexing_wrong_history_mode =
+  Internal_event.Simple.declare_0
+    ~level:Error
+    ~section
+    ~name:"reindexing_rolling"
+    ~msg:"trying to reindex for a rolling node"
+    ()
+
+let cannot_reindex_blueprint =
+  Internal_event.Simple.declare_1
+    ~level:Warning
+    ~section
+    ~name:"cannot_reindex_blueprint"
+    ~msg:"Cannot reindex blueprint for {level}"
+    ("level", Data_encoding.n)
+
 let extract_snapshot_archive_in_progress =
   Internal_event.Simple.declare_2
     ~level:Notice
@@ -480,3 +504,10 @@ let importing_snapshot () = emit importing_snapshot ()
 
 let extract_snapshot_archive_in_progress ~archive_name ~elapsed_time =
   emit extract_snapshot_archive_in_progress (archive_name, elapsed_time)
+
+let reindexing (Ethereum_types.Qty number) = emit reindexing number
+
+let reindexing_wrong_history_mode () = emit reindexing_wrong_history_mode ()
+
+let cannot_reindex_blueprint (Ethereum_types.Qty number) =
+  emit cannot_reindex_blueprint number

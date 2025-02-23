@@ -65,3 +65,5 @@ val rereconstruct_block :
   Blueprint_types.payload ->
   t Ethereum_types.block ->
   t Ethereum_types.block tzresult
+
+val deconstruct : t -> Ethereum_types.legacy_transaction_object

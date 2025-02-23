@@ -153,3 +153,17 @@ val importing_snapshot : unit -> unit Lwt.t
     since the extraction started. *)
 val extract_snapshot_archive_in_progress :
   archive_name:string -> elapsed_time:Time.System.Span.t -> unit Lwt.t
+
+(** [reindexing number] advertises that the node is starting to reindex the
+    information related to the block of height [number] (including the block
+    itself, its transactions, and its blueprint). *)
+val reindexing : Ethereum_types.quantity -> unit Lwt.t
+
+(** [reindexing_wrong_history_mode ()] advertises that the node is in rolling
+    mode, and cannot reindex the chain because history would be lost again at
+    the next history pruning.  *)
+val reindexing_wrong_history_mode : unit -> unit Lwt.t
+
+(** [cannot_reindex_blueprint number] advertises that the blueprint for the
+    block of height [number] could not be retrieved. *)
+val cannot_reindex_blueprint : Ethereum_types.quantity -> unit Lwt.t

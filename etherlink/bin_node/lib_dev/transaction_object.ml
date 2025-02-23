@@ -435,6 +435,44 @@ let rereconstruct_block payload block =
       in
       return {block with transactions = TxFull l}
 
+let deconstruct = function
+  | Kernel obj -> obj
+  | Legacy obj -> obj
+  | EIP_2930 obj ->
+      {
+        blockHash = obj.block_hash;
+        blockNumber = obj.block_number;
+        from = obj.from;
+        gas = obj.gas;
+        gasPrice = obj.gas_price;
+        hash = obj.hash;
+        input = Hash obj.input;
+        nonce = obj.nonce;
+        to_ = obj.to_;
+        transactionIndex = obj.transaction_index;
+        value = obj.value;
+        v = obj.v;
+        r = Hash obj.r;
+        s = Hash obj.s;
+      }
+  | EIP_1559 obj ->
+      {
+        blockHash = obj.block_hash;
+        blockNumber = obj.block_number;
+        from = obj.from;
+        gas = obj.gas;
+        gasPrice = obj.max_fee_per_gas;
+        hash = obj.hash;
+        input = Hash obj.input;
+        nonce = obj.nonce;
+        to_ = obj.to_;
+        transactionIndex = obj.transaction_index;
+        value = obj.value;
+        v = obj.v;
+        r = Hash obj.r;
+        s = Hash obj.s;
+      }
+
 let hash = function
   | Kernel obj -> obj.hash
   | Legacy obj -> obj.hash

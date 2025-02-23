@@ -152,3 +152,18 @@ val check_history_mode :
   history_mode:Configuration.history_mode option ->
   unit ->
   Configuration.history_mode tzresult Lwt.t
+
+(** [reindex ?rate ~configuration ~data_dir ~rpc_endpoint ()] retreives from
+    upstream nodes blocks, transactions and blueprints pruned in the past.
+
+    Blueprints are fetched from the EVM node endpoint that would be used by the
+    node if started in observer mode. Blocks and transactions information are
+    fetched from [rpc_endpoint]. When [rate] provided, the node will make sure
+    not to make more than [rate] requests/s. *)
+val reindex :
+  ?rate:int ->
+  configuration:Configuration.t ->
+  data_dir:string ->
+  rpc_endpoint:Uri.t ->
+  unit ->
+  unit tzresult Lwt.t

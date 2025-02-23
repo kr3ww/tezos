@@ -507,6 +507,10 @@ DO UPDATE SET value = excluded.value
       (t3 level block_hash block ->. unit)
       @@ {eos|INSERT INTO blocks (level, hash, block) VALUES (?, ?, ?)|eos}
 
+    let select_earliest =
+      (unit ->? block)
+      @@ {|SELECT block FROM blocks ORDER BY level ASC LIMIT 1|}
+
     let select_with_level =
       (level ->? block) @@ {eos|SELECT block FROM blocks WHERE level = ?|eos}
 
@@ -1145,6 +1149,16 @@ module Blocks = struct
       | None -> Ok (Transaction_object.block_from_legacy block)
     in
     return res
+
+  let find_earliest ~full_transaction_object store =
+    let open Lwt_result_syntax in
+    let* block_opt =
+      with_connection store @@ fun conn ->
+      Db.find_opt conn Q.Blocks.select_earliest ()
+    in
+    if full_transaction_object then
+      Option.map_es (block_with_objects store) block_opt
+    else return (Option.map Transaction_object.block_from_legacy block_opt)
 
   let find_with_level ~full_transaction_object store level =
     let open Lwt_result_syntax in

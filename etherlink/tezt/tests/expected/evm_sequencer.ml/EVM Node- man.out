@@ -344,6 +344,19 @@ Miscellaneous commands:
     <dump.rlp>: Description
     -k --keep-everything: Do not filter out files outside of the `/evm` directory
   
+  octez-evm-node reindex [--data-dir <data-dir>] [-K --keep-alive]
+                     [--evm-node-endpoint <url>] [--rpc-endpoint <url>]
+                     [--network <network>] [--rate-limit <rate>]
+                     [-v --verbose]
+    Reindex pruned blocks, transactions and blueprints
+    --data-dir <data-dir>: The path to the EVM node data directory
+    -K --keep-alive: Keep the EVM node process alive even if the connection is lost with the rollup node.
+    --evm-node-endpoint <url>: The address of an EVM node to connect to.
+    --rpc-endpoint <url>: The address of an EVM node to use for RPC calls.
+    --network <network>: The network the EVM node will be connecting to. Can be `mainnet` or `testnet`.
+    --rate-limit <rate>: Number of requests per seconds allowed by the RPC endpoint.
+    -v --verbose: Sets logging level to debug. Beware, it is highly verbose.
+  
   octez-evm-node reset at <level> [--data-dir <data-dir>] [-f --force]
     Reset evm node data-dir to a specific block level.
     <level>: level to reset to state to.
