@@ -866,7 +866,11 @@ let start configuration ctxt =
 
      We should probably configure a better ACL policy.
   *)
-  let acl = RPC_server.Acl.allow_all in
+  let matcher =
+    let open RPC_server.Acl in
+    {meth = Exact `GET; path = FollowedByAnySuffix [Wildcard]}
+  in
+  let acl = RPC_server.Acl.Deny_all {except = [matcher]} in
   let server =
     RPC_server.init_server dir ~acl ~media_types:Media_type.all_media_types
   in
