@@ -21,6 +21,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Add `SecretKeySecp256k1` derive public key and sign.
 - Add `SecretKeyP256` derive public key and sign.
 - Add `SecretKeyEd25519` derive public key.
+- Add `SecretKey` to gather secret key handling.
+- Add derive public key and sign function for `SecretKey`.
+- Add `PublicKeyDerivable` impl for `SecretKeyEd25519`, `SecretKeySecp256k1`, `SecretKeyP256`, `SecretKeyBls` and `SecretKey`.
+- Add `Signer` impl for `SecretKeyEd25519`, `SecretKeySecp256k1`, `SecretKeyP256`, `SecretKeyBls` and `SecretKey`.
 
 ### Changed
 
