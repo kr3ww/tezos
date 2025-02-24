@@ -18,21 +18,30 @@ module Shards : sig
 
   type t
 
-  (** [number_of_shards_available store slot_id shard_indices] returns the
-      number of shards stored among the ones given by indexes in [shard_indices]
-      for the given [slot_id]. *)
+  (** [number_of_shards_available proto_parameters store slot_id shard_indices]
+      returns the number of shards stored among the ones given by indexes in
+      [shard_indices] for the given [slot_id]. *)
   val number_of_shards_available :
-    t -> Types.slot_id -> int list -> int tzresult Lwt.t
+    t ->
+    Types.proto_parameters ->
+    Types.slot_id ->
+    int list ->
+    int tzresult Lwt.t
 
   (** [write_all store slot_id shards] adds to the shard store all the given
       shards of the given slot id. *)
   val write_all :
-    t -> Types.slot_id -> shard Seq.t -> (unit, [> Errors.other]) result Lwt.t
+    t ->
+    Types.proto_parameters ->
+    Types.slot_id ->
+    shard Seq.t ->
+    (unit, [> Errors.other]) result Lwt.t
 
   (** [read store slot_id shard_id] gets the shard associated to
     [slot_id] at the range [shard_id]. *)
   val read :
     t ->
+    Types.proto_parameters ->
     Types.slot_id ->
     int ->
     (Cryptobox.shard, [> Errors.not_found | Errors.other]) result Lwt.t
@@ -40,17 +49,20 @@ module Shards : sig
   (** Same as [read_values] but for all possible shards of the given slot id. *)
   val read_all :
     t ->
+    Types.proto_parameters ->
     Types.slot_id ->
     number_of_shards:int ->
     (Types.slot_id * int * share tzresult) Seq_s.t
 
   (** [count_values store slot_id] returns the number of shards
       which are stored for the given slot id. *)
-  val count_values : t -> Types.slot_id -> int tzresult Lwt.t
+  val count_values :
+    t -> Types.proto_parameters -> Types.slot_id -> int tzresult Lwt.t
 
   (** [remove store slot_id] removes the shards associated to the given
       slot id from the store *)
-  val remove : t -> Types.slot_id -> unit tzresult Lwt.t
+  val remove :
+    t -> Types.proto_parameters -> Types.slot_id -> unit tzresult Lwt.t
 end
 
 module Slots : sig
@@ -211,7 +223,7 @@ val cache_entry :
   Cryptobox.shard_proof array ->
   unit
 
-val init : Configuration_file.t -> t tzresult Lwt.t
+val init : Types.proto_parameters -> Configuration_file.t -> t tzresult Lwt.t
 
 (** [add_slot_headers ~number_of_slots ~block_level slot_headers store]
     processes the [slot_headers] published at [block_level]. Concretely, for

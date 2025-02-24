@@ -26,7 +26,7 @@
 (** [shards_store_lru_size] is the maximum shards store LRU size. See
     {!Key_value_store.init} and {!Store.Shards.init}.
 *)
-val shards_store_lru_size : int
+val shards_store_lru_size : Types.proto_parameters -> int
 
 val slots_store_lru_size : int
 

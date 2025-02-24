@@ -258,9 +258,14 @@ module Slots_handlers = struct
 
   let get_slot_shard ctxt slot_level slot_index shard_index () () =
     call_handler1 (fun () ->
+        let open Lwt_result_syntax in
         let store = Node_context.get_store ctxt in
+        let* proto_parameters =
+          Node_context.get_proto_parameters ctxt
+          |> lwt_map_error (fun e -> `Other e)
+        in
         let slot_id : Types.slot_id = {slot_level; slot_index} in
-        Slot_manager.get_slot_shard store slot_id shard_index)
+        Slot_manager.get_slot_shard store proto_parameters slot_id shard_index)
 
   let get_slot_pages ctxt slot_level slot_index () () =
     call_handler1 (fun () ->
@@ -409,13 +414,13 @@ module Profile_handlers = struct
         ~current_baker_level
     else Lwt.return_unit
 
-  let is_slot_attestable_with_traps shards_store traps_fraction pkh
-      assigned_shard_indexes slot_id =
+  let is_slot_attestable_with_traps shards_store proto_parameters traps_fraction
+      pkh assigned_shard_indexes slot_id =
     let open Lwt_result_syntax in
     List.for_all_es
       (fun shard_index ->
         let* {index = _; share} =
-          Store.Shards.read shards_store slot_id shard_index
+          Store.Shards.read shards_store proto_parameters slot_id shard_index
         in
         (* Note: here [pkh] should identify the baker using its delegate key
            (not the consensus key) *)
@@ -481,6 +486,7 @@ module Profile_handlers = struct
             let+ number_stored_shards =
               Store.Shards.number_of_shards_available
                 shards_store
+                proto_parameters
                 slot_id
                 shard_indices
               |> lwt_map_error (fun e -> `Other e)
@@ -507,6 +513,7 @@ module Profile_handlers = struct
                 else
                   is_slot_attestable_with_traps
                     shards_store
+                    proto_parameters
                     published_level_parameters.traps_fraction
                     pkh
                     shard_indices

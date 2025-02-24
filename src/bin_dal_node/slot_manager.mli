@@ -190,11 +190,12 @@ val get_slot_status :
   Store.t ->
   (Types.header_status, [Errors.other | Errors.not_found]) result Lwt.t
 
-(** [get_slot_shard store slot_id shard_index] returns the shard at
+(** [get_slot_shard store proto_parameters slot_id shard_index] returns the shard at
     index [shard_index] of the slot given by [slot_id].
 *)
 val get_slot_shard :
   Store.t ->
+  Types.proto_parameters ->
   Types.slot_id ->
   Types.shard_index ->
   (Cryptobox.shard, [Errors.other | Errors.not_found]) result Lwt.t

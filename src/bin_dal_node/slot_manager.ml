@@ -118,7 +118,7 @@ let polynomial_from_shards cryptobox shards =
       | `Invalid_shard_length msg ) ->
       Lwt.return_error (Errors.other [Merging_failed msg])
 
-let get_slot_content_from_shards cryptobox store slot_id =
+let get_slot_content_from_shards proto_parameters cryptobox store slot_id =
   let open Lwt_result_syntax in
   let {Cryptobox.number_of_shards; redundancy_factor; slot_size; _} =
     Cryptobox.parameters cryptobox
@@ -132,7 +132,9 @@ let get_slot_content_from_shards cryptobox store slot_id =
         (Errors.other
            [Missing_shards {provided; required = minimal_number_of_shards}])
     else
-      let*! res = Store.Shards.read (Store.shards store) slot_id shard_id in
+      let*! res =
+        Store.Shards.read (Store.shards store) proto_parameters slot_id shard_id
+      in
       match res with
       | Ok res -> loop (Seq.cons res acc) (shard_id + 1) (remaining - 1)
       | Error _ -> loop acc (shard_id + 1) remaining
@@ -155,6 +157,11 @@ let get_slot_content ~reconstruct_if_missing ctxt slot_id =
   let store = Node_context.get_store ctxt in
   let cryptobox = Node_context.get_cryptobox ctxt in
   let Cryptobox.{slot_size; _} = Cryptobox.parameters cryptobox in
+  let* proto_parameters =
+    Lwt_result.map_error
+      (fun tztrace -> `Other tztrace)
+      (Node_context.get_proto_parameters ctxt)
+  in
   let*! res_slot_store =
     Store.Slots.find_slot (Store.slots store) ~slot_size slot_id
   in
@@ -166,7 +173,8 @@ let get_slot_content ~reconstruct_if_missing ctxt slot_id =
            reconstruction. *)
         let*! res_shard_store =
           Node_context.may_reconstruct
-            ~reconstruct:(get_slot_content_from_shards cryptobox store)
+            ~reconstruct:
+              (get_slot_content_from_shards proto_parameters cryptobox store)
             slot_id
             ctxt
         in
@@ -361,7 +369,11 @@ let publish_slot_data ctxt ~level_committee ~slot_size gs_worker
         |> Seq.mapi (fun index share -> Cryptobox.{index; share})
       in
       let* () =
-        Store.Shards.write_all (Store.shards node_store) slot_id shards
+        Store.Shards.write_all
+          (Store.shards node_store)
+          proto_parameters
+          slot_id
+          shards
         |> Errors.to_tzresult
       in
       let* () =
@@ -395,8 +407,9 @@ let get_slot_status ~slot_id node_store =
   let slot_header_statuses_store = Store.slot_header_statuses node_store in
   Store.Statuses.get_slot_status ~slot_id slot_header_statuses_store
 
-let get_slot_shard (store : Store.t) (slot_id : Types.slot_id) shard_index =
-  Store.Shards.read (Store.shards store) slot_id shard_index
+let get_slot_shard (store : Store.t) proto_parameters (slot_id : Types.slot_id)
+    shard_index =
+  Store.Shards.read (Store.shards store) proto_parameters slot_id shard_index
 
 let get_slot_pages ~reconstruct_if_missing node_context slot_id =
   let open Lwt_result_syntax in

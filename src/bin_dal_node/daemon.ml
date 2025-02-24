@@ -275,12 +275,12 @@ module Handler = struct
   (* This function removes from the store the given slot and its
      shards. In case of error, this function emits a warning instead
      of failing. *)
-  let remove_slots_and_shards ~slot_size (store : Store.t)
+  let remove_slots_and_shards ~slot_size (store : Store.t) proto_parameters
       (slot_id : Types.slot_id) =
     let open Lwt_syntax in
     let* () =
       let shards_store = Store.shards store in
-      let* res = Store.Shards.remove shards_store slot_id in
+      let* res = Store.Shards.remove shards_store proto_parameters slot_id in
       match res with
       | Ok () ->
           Event.emit_removed_slot_shards
@@ -352,6 +352,7 @@ module Handler = struct
                remove_slots_and_shards
                  ~slot_size:proto_parameters.cryptobox_parameters.slot_size
                  store
+                 proto_parameters
                  slot_id)
              (WithExceptions.List.init ~loc:__LOC__ number_of_slots Fun.id))
 
@@ -373,7 +374,7 @@ module Handler = struct
           let slot_id : Types.slot_id =
             {slot_level = published_level; slot_index}
           in
-          remove_slots_and_shards ~slot_size store slot_id)
+          remove_slots_and_shards ~slot_size store proto_parameters slot_id)
       (0 -- (number_of_slots - 1))
 
   (* Here [block_level] is the level of the currently processed block, that is,
@@ -840,7 +841,7 @@ let connect_gossipsub_with_p2p proto_parameters gs_worker transport_layer
     Dal_metrics.Slot_id_bounded_map.create timing_table_size
   in
   let shards_handler shards =
-    let save_and_notify = Store.Shards.write_all shards in
+    let save_and_notify = Store.Shards.write_all shards proto_parameters in
     fun Types.Message.{share; _}
         Types.Message_id.{commitment; shard_index; level; slot_index; _} ->
       let open Lwt_result_syntax in
@@ -855,7 +856,7 @@ let connect_gossipsub_with_p2p proto_parameters gs_worker transport_layer
       (* Introduce a new store read at each received shard. Not sure it can be
          a problem, though *)
       let* number_of_already_stored_shards =
-        Store.Shards.count_values node_store slot_id
+        Store.Shards.count_values node_store proto_parameters slot_id
       in
       let slot_metrics =
         update_timing_shard_received
@@ -1420,7 +1421,7 @@ let run ~data_dir ~configuration_override =
       ~number_of_slots:proto_parameters.number_of_slots
   in
   (* Initialize store *)
-  let* store = Store.init config in
+  let* store = Store.init proto_parameters config in
   let* last_processed_level =
     let last_processed_level_store = Store.last_processed_level store in
     Store.Last_processed_level.load last_processed_level_store

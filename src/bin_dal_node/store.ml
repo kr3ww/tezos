@@ -140,13 +140,15 @@ end
 module Shards = struct
   type nonrec t = (Types.slot_id, int, Cryptobox.share) KVS.t
 
-  let file_layout ~root_dir (slot_id : Types.slot_id) =
+  let file_layout ~root_dir proto_parameters (slot_id : Types.slot_id) =
     (* FIXME: https://gitlab.com/tezos/tezos/-/issues/7045
 
        Make Key-Value store layout resilient to crypto parameters change.  Also,
        putting a value not far from the real number of shards allows saving disk
        storage. *)
-    let number_of_shards = 4096 in
+    let number_of_shards =
+      proto_parameters.Types.cryptobox_parameters.number_of_shards
+    in
     let slot_id_string =
       Format.asprintf "%ld_%d" slot_id.slot_level slot_id.slot_index
     in
@@ -170,28 +172,43 @@ module Shards = struct
 
   (* TODO: https://gitlab.com/tezos/tezos/-/issues/4973
      Make storage more resilient to DAL parameters change. *)
-  let number_of_shards_available store slot_id shard_indexes =
+  let number_of_shards_available store proto_parameters slot_id shard_indexes =
     let open Lwt_result_syntax in
     List.fold_left_es
       (fun count shard_index ->
-        let+ exists = KVS.value_exists store file_layout slot_id shard_index in
+        let+ exists =
+          KVS.value_exists
+            store
+            (file_layout proto_parameters)
+            slot_id
+            shard_index
+        in
         if exists then count + 1 else count)
       0
       shard_indexes
 
-  let write_all shards_store slot_id shards =
+  let write_all shards_store proto_parameters slot_id shards =
     let open Lwt_result_syntax in
     let* () =
       with_metrics shards_store @@ fun () ->
       Seq.ES.iter
         (fun {Cryptobox.index; share} ->
           let* exists =
-            KVS.value_exists shards_store file_layout slot_id index
+            KVS.value_exists
+              shards_store
+              (file_layout proto_parameters)
+              slot_id
+              index
           in
           if exists then return_unit
           else
             let* () =
-              KVS.write_value shards_store file_layout slot_id index share
+              KVS.write_value
+                shards_store
+                (file_layout proto_parameters)
+                slot_id
+                index
+                share
             in
             let () = Dal_metrics.shard_stored () in
             let*! () =
@@ -210,17 +227,17 @@ module Shards = struct
     *)
     return_unit
 
-  let read_all shards_store slot_id ~number_of_shards =
+  let read_all shards_store proto_parameters slot_id ~number_of_shards =
     Seq.ints 0
     |> Seq.take_while (fun x -> x < number_of_shards)
     |> Seq.map (fun shard_index -> (slot_id, shard_index))
-    |> KVS.read_values shards_store file_layout
+    |> KVS.read_values shards_store (file_layout proto_parameters)
 
-  let read store slot_id shard_id =
+  let read store proto_parameters slot_id shard_id =
     let open Lwt_result_syntax in
     let*! res =
       with_metrics store @@ fun () ->
-      KVS.read_value store file_layout slot_id shard_id
+      KVS.read_value store (file_layout proto_parameters) slot_id shard_id
     in
     match res with
     | Ok share -> return {Cryptobox.share; index = shard_id}
@@ -229,19 +246,23 @@ module Shards = struct
         let data_kind = Types.Store.Shard in
         fail @@ Errors.decoding_failed data_kind err
 
-  let count_values store slot_id =
-    with_metrics store @@ fun () -> KVS.count_values store file_layout slot_id
+  let count_values store proto_parameters slot_id =
+    with_metrics store @@ fun () ->
+    KVS.count_values store (file_layout proto_parameters) slot_id
 
-  let remove store slot_id =
+  let remove store proto_parameters slot_id =
     let open Lwt_result_syntax in
     let* () =
-      with_metrics store @@ fun () -> KVS.remove_file store file_layout slot_id
+      with_metrics store @@ fun () ->
+      KVS.remove_file store (file_layout proto_parameters) slot_id
     in
     return_unit
 
-  let init node_store_dir shard_store_dir =
+  let init proto_parameters node_store_dir shard_store_dir =
     let root_dir = Filename.concat node_store_dir shard_store_dir in
-    KVS.init ~lru_size:Constants.shards_store_lru_size ~root_dir
+    KVS.init
+      ~lru_size:(Constants.shards_store_lru_size proto_parameters)
+      ~root_dir
 end
 
 module Slots = struct
@@ -935,12 +956,12 @@ let check_version_and_may_upgrade base_dir =
 
 (** [init config] inits the store on the filesystem using the
     given [config]. *)
-let init config =
+let init proto_parameters config =
   let open Lwt_result_syntax in
   let base_dir = Configuration_file.store_path config in
   let* () = check_version_and_may_upgrade base_dir in
   let* slot_header_statuses = Statuses.init base_dir Stores_dirs.status in
-  let* shards = Shards.init base_dir Stores_dirs.shard in
+  let* shards = Shards.init proto_parameters base_dir Stores_dirs.shard in
   let* slots = Slots.init base_dir Stores_dirs.slot in
   let traps = Traps.create ~capacity:Constants.traps_cache_size in
   let* last_processed_level = Last_processed_level.init ~root_dir:base_dir in
