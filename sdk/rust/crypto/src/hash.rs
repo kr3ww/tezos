@@ -1244,7 +1244,14 @@ mod tests {
             ]
         );
 
-        test!(tz3_hash, ContractTz3Hash, []);
+        test!(
+            tz3_hash,
+            ContractTz3Hash,
+            [
+                "tz3Z1Jtn21AkvYoPdmGv9HLpHqatR5YvnoJx",
+                "tz3Rv42SBPvFfxj1Rdvpef7t1XqEtpMDSTqp"
+            ]
+        );
 
         test!(
             tz4_hash,
@@ -1298,7 +1305,14 @@ mod tests {
             ]
         );
 
-        test!(pk_p256, PublicKeyP256, []);
+        test!(
+            pk_p256,
+            PublicKeyP256,
+            [
+                "p2pk65WTDbmZz5VVUfokrfM3SN7DpbmyujdFyFmWwiVB98bicDPEcG9",
+                "p2pk66qgUigjtg9mPkPqE6qmbJRREzjWXtKT9N5wGKigg2HWCNuigfb"
+            ]
+        );
 
         test!(
             pk_bls,
