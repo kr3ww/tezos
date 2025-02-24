@@ -106,6 +106,10 @@ impl digest::Reset for NoHash {
     fn reset(&mut self) {}
 }
 
+impl digest::BlockInput for NoHash {
+    type BlockSize = p256::elliptic_curve::consts::U32;
+}
+
 /// Hash the bytes before converting it into a `libsecp256k1::Message`
 fn msg_of_bytes(bytes: &[u8]) -> NoHash {
     use digest::Update;
@@ -119,6 +123,16 @@ impl SecretKeyP256 {
         let sk = self.try_into()?;
         let pk = p256::ecdsa::SigningKey::verifying_key(&sk);
         PublicKeyP256::try_from(&pk).map_err(|_| CryptoError::InvalidPublicKey)
+    }
+
+    pub fn sign(&self, bytes: &[u8]) -> Result<P256Signature, CryptoError> {
+        use p256::ecdsa::signature::DigestSigner;
+
+        let sk: p256::ecdsa::SigningKey = self.try_into()?;
+        let msg = msg_of_bytes(bytes);
+
+        let sig = sk.try_sign_digest(msg)?;
+        P256Signature::try_from(&sig).map_err(|_| CryptoError::InvalidSignature)
     }
 }
 
@@ -246,5 +260,22 @@ mod tests {
         let pk = sk.derive_pk().expect("To derive public key");
 
         assert_eq!(pk, expected_pk);
+    }
+
+    #[test]
+    fn sign_message() {
+        let sk = SecretKeyP256::from_base58_check(
+            "p2sk2o1iwxijPVfzBQyFMPYdomJs1RMgKGQ88Y9WCn1YUosYistbQR",
+        )
+        .unwrap();
+        let pk = sk.derive_pk().unwrap();
+        let msg = b"hello, message";
+
+        let sig = sk.sign(msg).expect("To perform sign");
+
+        let result = pk
+            .verify_signature(&sig, msg)
+            .expect("To perform verification");
+        assert!(result);
     }
 }
