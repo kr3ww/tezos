@@ -20,15 +20,67 @@ use ed25519_dalek;
 impl TryFrom<&PublicKeyEd25519> for ed25519_dalek::VerifyingKey {
     type Error = FromBytesError;
 
-    fn try_from(source: &PublicKeyEd25519) -> Result<Self, Self::Error> {
-        let bytes: [u8; ed25519_dalek::PUBLIC_KEY_LENGTH] = source
-            .0
-            .as_slice()
+    fn try_from(pk: &PublicKeyEd25519) -> Result<Self, Self::Error> {
+        let pk: [u8; ed25519_dalek::PUBLIC_KEY_LENGTH] = pk
+            .as_ref()
             .try_into()
             .map_err(|_| FromBytesError::InvalidSize)?;
 
-        ed25519_dalek::VerifyingKey::from_bytes(&bytes).map_err(FromBytesError::Ed25519)
+        ed25519_dalek::VerifyingKey::from_bytes(&pk).map_err(FromBytesError::Ed25519)
     }
+}
+
+impl TryFrom<&ed25519_dalek::VerifyingKey> for PublicKeyEd25519 {
+    type Error = FromBytesError;
+    fn try_from(pk: &ed25519_dalek::VerifyingKey) -> Result<Self, Self::Error> {
+        pk.to_bytes().to_vec().try_into()
+    }
+}
+
+impl TryFrom<&SecretKeyEd25519> for ed25519_dalek::SigningKey {
+    type Error = FromBytesError;
+    fn try_from(sk: &SecretKeyEd25519) -> Result<Self, Self::Error> {
+        let sk: [u8; ed25519_dalek::SECRET_KEY_LENGTH] = sk
+            .as_ref()
+            .try_into()
+            .map_err(|_| FromBytesError::InvalidSize)?;
+
+        Ok(ed25519_dalek::SigningKey::from_bytes(&sk))
+    }
+}
+
+impl TryFrom<&ed25519_dalek::SigningKey> for SecretKeyEd25519 {
+    type Error = FromBytesError;
+    fn try_from(sk: &ed25519_dalek::SigningKey) -> Result<Self, Self::Error> {
+        sk.to_bytes().to_vec().try_into()
+    }
+}
+
+impl TryFrom<&Ed25519Signature> for ed25519_dalek::Signature {
+    type Error = FromBytesError;
+    fn try_from(sig: &Ed25519Signature) -> Result<Self, Self::Error> {
+        let sig: [u8; ed25519_dalek::SIGNATURE_LENGTH] = sig
+            .as_ref()
+            .try_into()
+            .map_err(|_| FromBytesError::InvalidSize)?;
+
+        Ok(ed25519_dalek::Signature::from_bytes(&sig))
+    }
+}
+
+impl TryFrom<&ed25519_dalek::Signature> for Ed25519Signature {
+    type Error = FromBytesError;
+    fn try_from(sig: &ed25519_dalek::Signature) -> Result<Self, Self::Error> {
+        sig.to_bytes().to_vec().try_into()
+    }
+}
+
+/// Hash the bytes before converting it into a `libsecp256k1::Message`
+fn msg_of_bytes<I>(bytes: I) -> Vec<u8>
+where
+    I: AsRef<[u8]>,
+{
+    blake2b::digest_256(bytes.as_ref())
 }
 
 impl SeedEd25519 {
@@ -71,18 +123,13 @@ impl SecretKeyEd25519 {
     where
         I: AsRef<[u8]>,
     {
-        let sk = self
-            .0
-            .as_slice()
-            .try_into()
-            .map(ed25519_dalek::SigningKey::from_bytes)
-            .map_err(|_| CryptoError::InvalidKeySize {
-                expected: ed25519_dalek::SECRET_KEY_LENGTH,
-                actual: self.0.len(),
+        let sk: ed25519_dalek::SigningKey =
+            self.try_into().map_err(|e| CryptoError::InvalidKey {
+                reason: format!("{}", e),
             })?;
-
-        let payload = blake2b::digest_256(data.as_ref());
+        let payload = msg_of_bytes(data);
         let signature = sk.sign(&payload);
+
         Ok(Ed25519Signature(signature.to_bytes().to_vec()))
     }
 }
@@ -97,16 +144,12 @@ impl PublicKeySignatureVerifier for PublicKeyEd25519 {
         signature: &Self::Signature,
         bytes: &[u8],
     ) -> Result<bool, Self::Error> {
-        let signature = signature
-            .as_ref()
+        let signature: ed25519_dalek::Signature = signature
             .try_into()
-            .map(ed25519_dalek::Signature::from_bytes)
             .map_err(|_| CryptoError::InvalidSignature)?;
-
-        let pk = ed25519_dalek::VerifyingKey::try_from(self)
-            .map_err(|_| CryptoError::InvalidPublicKey)?;
-
-        let payload = blake2b::digest_256(bytes);
+        let pk: ed25519_dalek::VerifyingKey =
+            self.try_into().map_err(|_| CryptoError::InvalidPublicKey)?;
+        let payload = msg_of_bytes(bytes);
 
         pk.verify_strict(&payload, &signature)
             .map_err(CryptoError::Ed25519)?;
@@ -165,6 +208,57 @@ mod tests {
 
         let result = pk.verify_signature(&sig, msg);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn encoding_valid_public_key() {
+        let base_b58_pk = "edpkvMYeGam1QgG9DJyZTRC37iCBd6KncfUTFHQx1tH3cJeoLqj6Fq";
+        let base_pk = &PublicKeyEd25519::from_base58_check(base_b58_pk).unwrap();
+
+        let ed25519_pk: ed25519_dalek::VerifyingKey =
+            base_pk.try_into().expect("To convert to ed25519_dalek PK");
+        let pk = PublicKeyEd25519::try_from(&ed25519_pk).expect("To convert back to our PK");
+        let b58_pk = pk.to_base58_check();
+        assert_eq!(b58_pk, base_b58_pk);
+    }
+
+    #[test]
+    fn encoding_wrong_public_key() {
+        let pk = PublicKeyEd25519::from_base58_check(
+            "edpkuxCs5H3DTEy6Mi2cD6gVNWtsDjFbaXvviizNCMw566tbLJz4rk",
+        )
+        .unwrap();
+        assert!(matches!(
+            ed25519_dalek::VerifyingKey::try_from(&pk),
+            Err(FromBytesError::Ed25519(_))
+        ));
+    }
+
+    // No wrong secret key
+    #[test]
+    fn encoding_valid_secret_key() {
+        let base_b58_sk = "edsk3vxBauzj8SStARdWXzgYbLSnG8ca4jncCY5G4a5WmWUbq6fGCA";
+        let base_sk = &SecretKeyEd25519::from_base58_check(base_b58_sk).unwrap();
+
+        let p256_sk: ed25519_dalek::SigningKey =
+            base_sk.try_into().expect("To convert to ed25519_dalek SK");
+        let sk = SecretKeyEd25519::try_from(&p256_sk).expect("To convert back to our SK");
+        let b58_sk = sk.to_base58_check();
+        assert_eq!(b58_sk, base_b58_sk);
+    }
+
+    // No wrong signature
+    #[test]
+    fn encoding_valid_signature() {
+        let base_b58_sig = "edsigu5rBRmgQmvtGszJHuvCyE1CNmLTu6k8rvDuDZjtu5CuzPZMpKDD3BSeKdXPLVDD3aopUE6ZHtdgHkyQhCcnbxGA4RW2uTm";
+        let base_sig = &Ed25519Signature::from_base58_check(base_b58_sig).unwrap();
+
+        let p256_sig: ed25519_dalek::Signature = base_sig
+            .try_into()
+            .expect("To convert to ed25519_dalek SIG");
+        let sig = Ed25519Signature::try_from(&p256_sig).expect("To convert back to our SIG");
+        let b58_sig = sig.to_base58_check();
+        assert_eq!(b58_sig, base_b58_sig);
     }
 
     use proptest::prelude::*;
