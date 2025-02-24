@@ -28,6 +28,24 @@ General
 Node
 ----
 
+- Changed the default ``history-mode`` from ``Full`` to ``Rolling``. (MR :gl:`!15942`)
+
+- Introduced a specific exit code for the ``octez-node upgrade storage
+  --status`` command. It now returns the exit code 1 when an upgrade
+  is available. 0 is returned when the storage is up to date. (MR :gl:`!15152`)
+
+- New RPCs ``/chain/{chain_id}/protocols`` (and
+  ``/chain/{chain_id}/protocols/{protocol_hash}``) to retrieve protocol
+  activation levels of the chain. (MR :gl:`!15447`)
+
+- The node will detect stalled connections more quickly (on
+  Linux-based distributions). This behavior can be controlled via the
+  environment variable ``OCTEZ_P2P_TCP_USER_TIMEOUT``. Its default
+  value is ``15000``, meaning that it will now take ``15s`` to detect
+  a stalled connection (compared to up to ``15`` minutes by default on
+  Linux). Users can opt out by setting the value to ``0``. (MR
+  :gl:`!16907`)
+
 Client
 ------
 
@@ -176,6 +194,26 @@ DAL node
   It should not break unless the value differs from the default value
   (``0.0.0.0:11733``). The new default value is ``None``, so no metrics are
   exported by default.
+- **Feature** The node will detect stalled connections more quickly (on
+  Linux-based distributions). This behavior can be controlled via the
+  environment variable ``OCTEZ_P2P_TCP_USER_TIMEOUT``. Its default
+  value is ``15000``, meaning that it will now take ``15s`` to detect
+  a stalled connection (compared to up to ``15`` minutes by default on
+  Linux). Users can opt out by setting the value to ``0``. (MR
+  :gl:`!16907`)
+
+
+- **Feature** A new RPC ``/p2p/gossipsub/reconnection_delays`` which
+  provides for each unreachable point, the time remaining until the
+  next reconnection attempt. (MR :gl:`!16767`)
+
+- **Bugfix** From v21.2, the ``SO_KEEP_ALIVE`` socket option was used
+  for incoming connections only. It is not used with both incoming
+  connections and outgoing connections.
+
+- **Bugfix** From v21.2, the DAL node tries to recontact peers after
+  the connection attempt failed. However, this MR fixes the timing
+  when those attempts were made. (MR :gl:`!16466`)
 
 - **Feature** The DAL node stores now a peers.json file in its
   directory when it is shutdown with SIGINT. This file is read if it
