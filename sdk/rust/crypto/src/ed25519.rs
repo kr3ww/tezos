@@ -119,6 +119,14 @@ impl PublicKeyEd25519 {
 }
 
 impl SecretKeyEd25519 {
+    pub fn derive_pk(&self) -> Result<PublicKeyEd25519, CryptoError> {
+        let sk = self.try_into().map_err(|e| CryptoError::InvalidKey {
+            reason: format!("{}", e),
+        })?;
+        let pk = ed25519_dalek::SigningKey::verifying_key(&sk);
+        PublicKeyEd25519::try_from(&pk).map_err(|_| CryptoError::InvalidPublicKey)
+    }
+
     pub fn sign<I>(&self, data: I) -> Result<Ed25519Signature, CryptoError>
     where
         I: AsRef<[u8]>,
@@ -259,6 +267,22 @@ mod tests {
         let sig = Ed25519Signature::try_from(&p256_sig).expect("To convert back to our SIG");
         let b58_sig = sig.to_base58_check();
         assert_eq!(b58_sig, base_b58_sig);
+    }
+
+    #[test]
+    fn derive_pk() {
+        let sk = SecretKeyEd25519::from_base58_check(
+            "edsk2n7744H628dTbv9cPA3ouZJfCndL5KqUw58v9jvxEz2CUyEjuv",
+        )
+        .unwrap();
+        let expected_pk = PublicKeyEd25519::from_base58_check(
+            "edpkvS7Va3LuLvSdJrmL7NE2Qu3rRB14gKdHbz31dJg5kv5UMSKX9p",
+        )
+        .unwrap();
+
+        let pk = sk.derive_pk().expect("To derive public key");
+
+        assert_eq!(pk, expected_pk);
     }
 
     use proptest::prelude::*;
