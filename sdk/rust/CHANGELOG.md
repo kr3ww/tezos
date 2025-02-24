@@ -20,6 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Add `unstable-signing` feature flag to wrap hmac usage.
 - Add `SecretKeySecp256k1` derive public key and sign.
 - Add `SecretKeyP256` derive public key and sign.
+- Add `SecretKeyEd25519` derive public key.
 
 ### Changed
 
