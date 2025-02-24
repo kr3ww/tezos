@@ -12,7 +12,6 @@ use crate::error::TransferError::CumulativeGasUsedOverflow;
 use crate::gas_price::base_fee_per_gas;
 use crate::storage::{self, object_path, receipt_path};
 use crate::tick_model;
-use crate::transaction::Transaction;
 use anyhow::Context;
 use evm_execution::account_storage::EVM_ACCOUNTS_PATH;
 use primitive_types::{H160, H256, U256};
@@ -25,11 +24,14 @@ use tezos_ethereum::transaction::{
     IndexedLog, TransactionHash, TransactionObject, TransactionReceipt,
     TransactionStatus, TRANSACTION_HASH_SIZE,
 };
+use tezos_ethereum::tx_common::EthereumTransactionCommon;
 use tezos_ethereum::Bloom;
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_smart_rollup_encoding::timestamp::Timestamp;
 use tezos_smart_rollup_host::path::{concat, RefPath};
+
+type Transaction = crate::transaction::Transaction<EthereumTransactionCommon>;
 
 #[derive(Debug, PartialEq, Clone)]
 /// Container for all data needed during block computation
@@ -276,7 +278,7 @@ impl BlockInProgress {
     }
 
     pub fn from_blueprint(
-        blueprint: crate::blueprint::Blueprint,
+        blueprint: crate::blueprint::Blueprint<EthereumTransactionCommon>,
         current_block_number: U256,
         parent_hash: H256,
         tick_counter: u64,
@@ -345,7 +347,7 @@ impl BlockInProgress {
         ));
 
         // register transaction as done
-        self.valid_txs.push(transaction.tx_hash);
+        self.valid_txs.push(transaction.tx_hash.0);
         self.index += 1;
 
         // make receipt
@@ -575,9 +577,9 @@ impl BlockInProgress {
 #[cfg(test)]
 mod tests {
 
-    use super::BlockInProgress;
+    use super::{BlockInProgress, Transaction};
     use crate::bridge::Deposit;
-    use crate::transaction::{Transaction, TransactionContent};
+    use crate::transaction::{EthHash, TransactionContent};
     use primitive_types::{H160, H256, U256};
     use rlp::{Decodable, Encodable, Rlp};
     use tezos_ethereum::{
@@ -614,7 +616,7 @@ mod tests {
 
     fn dummy_tx_eth(i: u8) -> Transaction {
         Transaction {
-            tx_hash: [i; TRANSACTION_HASH_SIZE],
+            tx_hash: EthHash([i; TRANSACTION_HASH_SIZE]),
             content: TransactionContent::L2(dummy_etc(i)),
         }
     }
@@ -627,7 +629,7 @@ mod tests {
             inbox_msg_id: 0,
         };
         Transaction {
-            tx_hash: [i; TRANSACTION_HASH_SIZE],
+            tx_hash: EthHash([i; TRANSACTION_HASH_SIZE]),
             content: TransactionContent::Deposit(deposit),
         }
     }

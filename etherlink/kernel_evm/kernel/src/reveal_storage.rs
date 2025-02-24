@@ -12,6 +12,7 @@ use primitive_types::U256;
 use rlp::{Decodable, DecoderError, Rlp};
 use tezos_crypto_rs::hash::ContractKt1Hash;
 use tezos_ethereum::rlp_helpers::{decode_field, next, FromRlpBytes};
+use tezos_ethereum::tx_common::EthereumTransactionCommon;
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_smart_rollup_encoding::public_key::PublicKey;
@@ -62,8 +63,8 @@ pub fn is_revealed_storage(host: &impl Runtime) -> bool {
     )
 }
 
-pub fn reveal_storage(
-    host: &mut impl Runtime,
+pub fn reveal_storage<Host: Runtime>(
+    host: &mut Host,
     sequencer: Option<PublicKey>,
     admin: Option<ContractKt1Hash>,
 ) {
@@ -107,6 +108,7 @@ pub fn reveal_storage(
     log!(host, Info, "Done revealing");
 
     let chain_id = read_chain_id(host).unwrap_or(U256::from(CHAIN_ID));
-    let configuration = fetch_configuration(host, chain_id);
+    let configuration =
+        fetch_configuration::<Host, EthereumTransactionCommon>(host, chain_id);
     log!(host, Info, "Configuration {}", configuration);
 }

@@ -26,6 +26,7 @@ use storage::{
     STORAGE_VERSION_PATH,
 };
 use tezos_crypto_rs::hash::ContractKt1Hash;
+use tezos_ethereum::tx_common::EthereumTransactionCommon;
 use tezos_evm_logging::{log, Level::*, Verbosity};
 use tezos_evm_runtime::runtime::{KernelHost, Runtime};
 use tezos_evm_runtime::safe_storage::WORLD_STATE_PATH;
@@ -36,6 +37,7 @@ use tezos_smart_rollup::outbox::{
 };
 use tezos_smart_rollup_encoding::public_key::PublicKey;
 use tezos_smart_rollup_host::runtime::ValueType;
+use transaction::TransactionL2;
 
 mod apply;
 mod block;
@@ -116,10 +118,10 @@ pub fn stage_zero<Host: Runtime>(host: &mut Host) -> Result<MigrationStatus, Err
 // Never inlined when the kernel is compiled for benchmarks, to ensure the
 // function is visible in the profiling results.
 #[cfg_attr(feature = "benchmark", inline(never))]
-pub fn stage_one<Host: Runtime>(
+pub fn stage_one<Host: Runtime, Tx: TransactionL2>(
     host: &mut Host,
     smart_rollup_address: [u8; 20],
-    configuration: &mut Configuration,
+    configuration: &mut Configuration<Tx>,
 ) -> Result<StageOneStatus, anyhow::Error> {
     log!(host, Debug, "Entering stage one.");
     log!(host, Debug, "Configuration: {}", configuration);
@@ -239,7 +241,8 @@ pub fn main<Host: Runtime>(host: &mut Host) -> Result<(), anyhow::Error> {
             // in the storage.
             set_kernel_version(host)?;
             host.mark_for_reboot()?;
-            let configuration = fetch_configuration(host, chain_id);
+            let configuration =
+                fetch_configuration::<Host, EthereumTransactionCommon>(host, chain_id);
             log!(
                 host,
                 Info,
@@ -385,6 +388,7 @@ mod tests {
     use crate::storage::{
         read_transaction_receipt_status, store_chain_id, ENABLE_FA_BRIDGE,
     };
+    use crate::transaction::EthHash;
     use crate::{
         blueprint::Blueprint,
         transaction::{Transaction, TransactionContent},
@@ -432,7 +436,7 @@ mod tests {
     const DUMMY_BASE_FEE_PER_GAS: u64 = 12345u64;
     const DUMMY_DA_FEE: u64 = 2_000_000_000_000u64;
 
-    fn dummy_configuration() -> Configuration {
+    fn dummy_configuration() -> Configuration<EthereumTransactionCommon> {
         Configuration {
             chain_config: ChainConfig::Evm(EvmChainConfig::create_config(
                 DUMMY_CHAIN_ID,
@@ -478,14 +482,19 @@ mod tests {
         hash
     }
 
-    fn wrap_transaction(nonce: u64, tx: EthereumTransactionCommon) -> Transaction {
+    fn wrap_transaction(
+        nonce: u64,
+        tx: EthereumTransactionCommon,
+    ) -> Transaction<EthereumTransactionCommon> {
         Transaction {
-            tx_hash: hash_from_nonce(nonce),
+            tx_hash: EthHash(hash_from_nonce(nonce)),
             content: TransactionContent::L2(tx),
         }
     }
 
-    fn blueprint(transactions: Vec<Transaction>) -> Blueprint {
+    fn blueprint(
+        transactions: Vec<Transaction<EthereumTransactionCommon>>,
+    ) -> Blueprint<EthereumTransactionCommon> {
         Blueprint {
             transactions,
             timestamp: Timestamp::from(0i64),

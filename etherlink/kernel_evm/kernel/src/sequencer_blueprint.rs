@@ -12,19 +12,19 @@ use tezos_ethereum::rlp_helpers::{
 };
 use tezos_smart_rollup::types::Timestamp;
 
-use crate::transaction::EthHash;
+use crate::transaction::TransactionL2;
 
 #[derive(Debug, Clone)]
-pub struct BlueprintWithDelayedHashes {
+pub struct BlueprintWithDelayedHashes<Tx: TransactionL2> {
     pub parent_hash: H256,
-    pub delayed_hashes: Vec<EthHash>,
+    pub delayed_hashes: Vec<Tx::Hash>,
     // We are using `Vec<u8>` for the transaction instead of `EthereumTransactionCommon`
     // to avoid decoding then re-encoding to compute the hash.
     pub transactions: Vec<Vec<u8>>,
     pub timestamp: Timestamp,
 }
 
-impl Encodable for BlueprintWithDelayedHashes {
+impl<Tx: TransactionL2> Encodable for BlueprintWithDelayedHashes<Tx> {
     fn rlp_append(&self, stream: &mut rlp::RlpStream) {
         let BlueprintWithDelayedHashes {
             parent_hash,
@@ -40,7 +40,7 @@ impl Encodable for BlueprintWithDelayedHashes {
     }
 }
 
-impl Decodable for BlueprintWithDelayedHashes {
+impl<Tx: TransactionL2> Decodable for BlueprintWithDelayedHashes<Tx> {
     fn decode(decoder: &rlp::Rlp) -> Result<Self, DecoderError> {
         rlp_helpers::check_list(decoder, 4)?;
 
@@ -246,8 +246,8 @@ impl Decodable for SequencerBlueprint {
 mod tests {
     use super::{SequencerBlueprint, UnsignedSequencerBlueprint};
     use crate::blueprint::Blueprint;
-    use crate::transaction::Transaction;
     use crate::transaction::TransactionContent::L2;
+    use crate::transaction::{EthHash, Transaction};
     use primitive_types::{H160, U256};
     use rlp::{Decodable, Encodable};
     use tezos_crypto_rs::hash::UnknownSignature;
@@ -284,9 +284,9 @@ mod tests {
         )
     }
 
-    fn dummy_transaction(i: u8) -> Transaction {
+    fn dummy_transaction(i: u8) -> Transaction<EthereumTransactionCommon> {
         Transaction {
-            tx_hash: [i; TRANSACTION_HASH_SIZE],
+            tx_hash: EthHash([i; TRANSACTION_HASH_SIZE]),
             content: L2(tx_(i.into())),
         }
     }

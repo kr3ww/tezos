@@ -6,19 +6,19 @@ use crate::{
     event::Event,
     linked_list::LinkedList,
     storage::{self, read_last_info_per_level_timestamp},
-    transaction::{EthHash, Transaction, TransactionContent},
+    transaction::{Transaction, TransactionContent, TransactionL2},
 };
 use anyhow::Result;
 use evm_execution::fa_bridge::deposit::FaDeposit;
 use rlp::{Decodable, DecoderError, Encodable};
-use tezos_ethereum::{rlp_helpers, tx_common::EthereumTransactionCommon};
+use tezos_ethereum::rlp_helpers;
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_smart_rollup_encoding::timestamp::Timestamp;
 use tezos_smart_rollup_host::path::RefPath;
 use tezos_storage::read_u16_le_default;
 
-pub struct DelayedInbox(LinkedList<EthHash, DelayedInboxItem>);
+pub struct DelayedInbox<Tx: TransactionL2>(LinkedList<Tx::Hash, DelayedInboxItem<Tx>>);
 
 pub const DELAYED_INBOX_PATH: RefPath = RefPath::assert_from(b"/evm/delayed-inbox");
 
@@ -42,13 +42,13 @@ pub const DELAYED_FA_DEPOSIT_TAG: u8 = 0x03;
 /// Delayed transaction
 #[allow(clippy::large_enum_variant)]
 #[derive(Clone)]
-pub enum DelayedTransaction {
-    L2(EthereumTransactionCommon),
+pub enum DelayedTransaction<Tx: TransactionL2> {
+    L2(Tx),
     Deposit(Deposit),
     FaDeposit(FaDeposit),
 }
 
-impl Encodable for DelayedTransaction {
+impl<Tx: TransactionL2> Encodable for DelayedTransaction<Tx> {
     fn rlp_append(&self, stream: &mut rlp::RlpStream) {
         stream.begin_list(2);
         match self {
@@ -68,7 +68,7 @@ impl Encodable for DelayedTransaction {
     }
 }
 
-impl Decodable for DelayedTransaction {
+impl<Tx: TransactionL2> Decodable for DelayedTransaction<Tx> {
     fn decode(decoder: &rlp::Rlp) -> Result<Self, DecoderError> {
         if !decoder.is_list() {
             return Err(DecoderError::RlpExpectedToBeList);
@@ -81,7 +81,7 @@ impl Decodable for DelayedTransaction {
         match tag {
             DELAYED_TRANSACTION_TAG => {
                 let payload: Vec<u8> = payload.as_val()?;
-                let delayed_tx = EthereumTransactionCommon::from_bytes(&payload)?;
+                let delayed_tx = Tx::from_bytes(&payload)?;
 
                 Ok(Self::L2(delayed_tx))
             }
@@ -100,33 +100,29 @@ impl Decodable for DelayedTransaction {
 
 // Elements in the delayed inbox
 #[derive(Clone)]
-pub struct DelayedInboxItem {
-    pub transaction: DelayedTransaction,
+pub struct DelayedInboxItem<Tx: TransactionL2> {
+    pub transaction: DelayedTransaction<Tx>,
     timestamp: Timestamp,
     level: u32,
 }
 
-impl DelayedInboxItem {
-    fn list_size() -> usize {
-        3
-    }
-}
+const DELAYED_ITEM_SIZE: usize = 3;
 
-impl Encodable for DelayedInboxItem {
+impl<Tx: TransactionL2> Encodable for DelayedInboxItem<Tx> {
     fn rlp_append(&self, stream: &mut rlp::RlpStream) {
-        stream.begin_list(Self::list_size());
+        stream.begin_list(DELAYED_ITEM_SIZE);
         stream.append(&self.transaction);
         rlp_helpers::append_timestamp(stream, self.timestamp);
         rlp_helpers::append_u32_le(stream, &self.level);
     }
 }
 
-impl Decodable for DelayedInboxItem {
+impl<Tx: TransactionL2> Decodable for DelayedInboxItem<Tx> {
     fn decode(decoder: &rlp::Rlp) -> Result<Self, DecoderError> {
         if !decoder.is_list() {
             return Err(DecoderError::RlpExpectedToBeList);
         }
-        if decoder.item_count()? != Self::list_size() {
+        if decoder.item_count()? != DELAYED_ITEM_SIZE {
             return Err(DecoderError::RlpIncorrectListLen);
         }
         let mut it = decoder.iter();
@@ -143,7 +139,7 @@ impl Decodable for DelayedInboxItem {
     }
 }
 
-impl DelayedInbox {
+impl<Tx: TransactionL2> DelayedInbox<Tx> {
     pub fn new<Host: Runtime>(host: &mut Host) -> Result<Self> {
         let linked_list = LinkedList::new(&DELAYED_INBOX_PATH, host)?;
         Ok(Self(linked_list))
@@ -152,7 +148,7 @@ impl DelayedInbox {
     pub fn save_transaction<Host: Runtime>(
         &mut self,
         host: &mut Host,
-        tx: Transaction,
+        tx: Transaction<Tx>,
         timestamp: Timestamp,
         level: u32,
     ) -> Result<()> {
@@ -171,7 +167,7 @@ impl DelayedInbox {
 
         Event::NewDelayedTransaction(Box::new(tx)).store(host)?;
 
-        self.0.push(host, &EthHash(tx_hash), &item)?;
+        self.0.push(host, &tx_hash, &item)?;
         log!(
             host,
             Info,
@@ -182,20 +178,20 @@ impl DelayedInbox {
     }
 
     pub fn transaction_from_delayed(
-        tx_hash: EthHash,
-        delayed: DelayedTransaction,
-    ) -> Transaction {
+        tx_hash: Tx::Hash,
+        delayed: DelayedTransaction<Tx>,
+    ) -> Transaction<Tx> {
         match delayed {
             DelayedTransaction::L2(tx) => Transaction {
-                tx_hash: tx_hash.0,
+                tx_hash,
                 content: TransactionContent::L2Delayed(tx),
             },
             DelayedTransaction::Deposit(deposit) => Transaction {
-                tx_hash: tx_hash.0,
+                tx_hash,
                 content: TransactionContent::Deposit(deposit),
             },
             DelayedTransaction::FaDeposit(fa_deposit) => Transaction {
-                tx_hash: tx_hash.0,
+                tx_hash,
                 content: TransactionContent::FaDeposit(fa_deposit),
             },
         }
@@ -204,8 +200,8 @@ impl DelayedInbox {
     pub fn find_transaction<Host: Runtime>(
         &mut self,
         host: &mut Host,
-        tx_hash: EthHash,
-    ) -> Result<Option<(Transaction, Timestamp)>> {
+        tx_hash: Tx::Hash,
+    ) -> Result<Option<(Transaction<Tx>, Timestamp)>> {
         let tx = self.0.find(host, &tx_hash)?.map(
             |DelayedInboxItem {
                  transaction,
@@ -231,7 +227,7 @@ impl DelayedInbox {
         timeout: u64,
         current_level: u32,
         min_levels: u32,
-    ) -> Result<Option<(EthHash, DelayedTransaction)>> {
+    ) -> Result<Option<(Tx::Hash, DelayedTransaction<Tx>)>> {
         let to_pop = self.0.first_with_id(host)?.and_then(
             |(
                 tx_hash,
@@ -248,7 +244,7 @@ impl DelayedInbox {
                         host,
                         Info,
                         "Delayed transaction {} timed out",
-                        hex::encode(tx_hash)
+                        hex::encode(tx_hash.clone())
                     );
                     Some((tx_hash, transaction))
                 } else {
@@ -268,7 +264,7 @@ impl DelayedInbox {
     fn pop_first<Host: Runtime>(
         &mut self,
         host: &mut Host,
-    ) -> Result<Option<Transaction>> {
+    ) -> Result<Option<Transaction<Tx>>> {
         let to_pop = self.0.first_with_id(host)?;
         match to_pop {
             None => Ok(None),
@@ -303,13 +299,13 @@ impl DelayedInbox {
     pub fn next_delayed_inbox_blueprint<Host: Runtime>(
         &mut self,
         host: &mut Host,
-    ) -> Result<Option<Vec<Transaction>>> {
+    ) -> Result<Option<Vec<Transaction<Tx>>>> {
         let max_delayed_inbox_blueprint_length = read_u16_le_default(
             host,
             &MAX_DELAYED_INBOX_BLUEPRINT_LENGTH_PATH,
             DEFAULT_MAX_DELAYED_INBOX_BLUEPRINT_LENGTH,
         )?;
-        let mut popped: Vec<Transaction> = vec![];
+        let mut popped: Vec<Transaction<Tx>> = vec![];
         while let Some(tx) = self.pop_first(host)? {
             popped.push(tx);
             // Check if the number of transactions has reached the limit per
@@ -332,13 +328,13 @@ impl DelayedInbox {
     pub fn delete<Host: Runtime>(
         &mut self,
         host: &mut Host,
-        tx_hash: EthHash,
+        tx_hash: Tx::Hash,
     ) -> Result<()> {
         log!(
             host,
             Info,
             "Removing transaction {} from the delayed inbox",
-            hex::encode(tx_hash)
+            hex::encode(tx_hash.clone())
         );
         let _found = self.0.remove(host, &tx_hash)?;
         Ok(())
@@ -380,9 +376,9 @@ mod tests {
         )
     }
 
-    fn dummy_transaction(i: u8) -> Transaction {
+    fn dummy_transaction(i: u8) -> Transaction<EthereumTransactionCommon> {
         Transaction {
-            tx_hash: [i; TRANSACTION_HASH_SIZE],
+            tx_hash: EthHash([i; TRANSACTION_HASH_SIZE]),
             content: L2Delayed(tx_(i.into())),
         }
     }
@@ -393,7 +389,7 @@ mod tests {
         let mut delayed_inbox =
             DelayedInbox::new(&mut host).expect("Delayed inbox should be created");
 
-        let tx: Transaction = dummy_transaction(0);
+        let tx: Transaction<EthereumTransactionCommon> = dummy_transaction(0);
 
         let timestamp: Timestamp =
             read_last_info_per_level_timestamp(&host).unwrap_or(Timestamp::from(0));
@@ -405,7 +401,7 @@ mod tests {
             DelayedInbox::new(&mut host).expect("Delayed inbox should exist");
 
         let read = delayed_inbox
-            .find_transaction(&mut host, EthHash(tx.tx_hash))
+            .find_transaction(&mut host, tx.tx_hash)
             .expect("Reading from the delayed inbox should work")
             .expect("Transaction should be in the delayed inbox");
         assert_eq!((tx, timestamp), read)
@@ -417,8 +413,8 @@ mod tests {
         let mut delayed_inbox =
             DelayedInbox::new(&mut host).expect("Delayed inbox should be created");
 
-        let tx: Transaction = Transaction {
-            tx_hash: [12; TRANSACTION_HASH_SIZE],
+        let tx: Transaction<EthereumTransactionCommon> = Transaction {
+            tx_hash: EthHash([12; TRANSACTION_HASH_SIZE]),
             content: L2(tx_(12)),
         };
 

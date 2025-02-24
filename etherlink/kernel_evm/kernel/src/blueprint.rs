@@ -5,7 +5,7 @@
 //
 // SPDX-License-Identifier: MIT
 
-use crate::transaction::Transaction;
+use crate::transaction::{Transaction, TransactionL2};
 use rlp::{Decodable, DecoderError, Encodable};
 use tezos_ethereum::rlp_helpers::{self, append_timestamp, decode_timestamp};
 
@@ -13,12 +13,12 @@ use tezos_smart_rollup_encoding::timestamp::Timestamp;
 
 /// The blueprint of a block is a list of transactions.
 #[derive(PartialEq, Debug, Clone)]
-pub struct Blueprint {
-    pub transactions: Vec<Transaction>,
+pub struct Blueprint<Tx: TransactionL2> {
+    pub transactions: Vec<Transaction<Tx>>,
     pub timestamp: Timestamp,
 }
 
-impl Encodable for Blueprint {
+impl<Tx: TransactionL2> Encodable for Blueprint<Tx> {
     fn rlp_append(&self, stream: &mut rlp::RlpStream) {
         stream.begin_list(2);
         stream.append_list(&self.transactions);
@@ -26,7 +26,7 @@ impl Encodable for Blueprint {
     }
 }
 
-impl Decodable for Blueprint {
+impl<Tx: TransactionL2> Decodable for Blueprint<Tx> {
     fn decode(decoder: &rlp::Rlp) -> Result<Self, DecoderError> {
         if !decoder.is_list() {
             return Err(DecoderError::RlpExpectedToBeList);
@@ -51,7 +51,7 @@ impl Decodable for Blueprint {
 mod tests {
 
     use super::*;
-    use crate::transaction::TransactionContent::L2;
+    use crate::transaction::{EthHash, TransactionContent::L2};
     use primitive_types::{H160, U256};
     use rlp::Rlp;
     use tezos_ethereum::{
@@ -78,9 +78,9 @@ mod tests {
         )
     }
 
-    fn dummy_transaction(i: u8) -> Transaction {
+    fn dummy_transaction(i: u8) -> Transaction<EthereumTransactionCommon> {
         Transaction {
-            tx_hash: [i; TRANSACTION_HASH_SIZE],
+            tx_hash: EthHash([i; TRANSACTION_HASH_SIZE]),
             content: L2(tx_(i.into())),
         }
     }

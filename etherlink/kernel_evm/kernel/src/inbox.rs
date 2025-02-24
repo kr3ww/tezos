@@ -25,23 +25,20 @@ use crate::storage::{
 };
 use crate::tick_model::constants::TICKS_FOR_BLUEPRINT_INTERCEPT;
 use crate::tick_model::maximum_ticks_for_sequencer_chunk;
-use crate::transaction::{Transaction, TransactionContent};
+use crate::transaction::{Transaction, TransactionContent, TransactionL2};
 use crate::upgrade::*;
 use crate::Error;
 use crate::{simulation, upgrade};
 use evm_execution::fa_bridge::deposit::FaDeposit;
 use primitive_types::U256;
-use sha3::{Digest, Keccak256};
 use tezos_crypto_rs::hash::ContractKt1Hash;
-use tezos_ethereum::transaction::{TransactionHash, TRANSACTION_HASH_SIZE};
-use tezos_ethereum::tx_common::EthereumTransactionCommon;
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_smart_rollup_encoding::public_key::PublicKey;
 
 #[derive(Debug, PartialEq)]
-pub struct ProxyInboxContent {
-    pub transactions: Vec<Transaction>,
+pub struct ProxyInboxContent<Tx: TransactionL2> {
+    pub transactions: Vec<Transaction<Tx>>,
 }
 
 pub fn read_input<Host: Runtime, Mode: Parsable>(
@@ -99,10 +96,10 @@ where
     ) -> anyhow::Result<()>;
 }
 
-impl InputHandler for ProxyInput {
+impl<Tx: TransactionL2> InputHandler for ProxyInput<Tx> {
     // In case of the proxy, the Inbox is unchanged: we keep the InboxContent as
     // everything is doable in a single kernel_run.
-    type Inbox = ProxyInboxContent;
+    type Inbox = ProxyInboxContent<Tx>;
 
     fn handle_input<Host: Runtime>(
         host: &mut Host,
@@ -115,7 +112,12 @@ impl InputHandler for ProxyInput {
                 tx_hash,
                 num_chunks,
                 chunk_hashes,
-            } => create_chunked_transaction(host, &tx_hash, num_chunks, chunk_hashes)?,
+            } => create_chunked_transaction::<Host, Tx>(
+                host,
+                &tx_hash,
+                num_chunks,
+                chunk_hashes,
+            )?,
             Self::TransactionChunk {
                 tx_hash,
                 i,
@@ -158,7 +160,7 @@ impl InputHandler for ProxyInput {
     }
 }
 
-fn handle_blueprint_chunk<Host: Runtime>(
+fn handle_blueprint_chunk<Host: Runtime, Tx: TransactionL2>(
     host: &mut Host,
     blueprint: UnsignedSequencerBlueprint,
 ) -> anyhow::Result<()> {
@@ -170,14 +172,17 @@ fn handle_blueprint_chunk<Host: Runtime>(
         blueprint.chunk_index,
         blueprint.number
     );
-    store_sequencer_blueprint(host, blueprint).map_err(Error::into)
+    store_sequencer_blueprint::<Host, Tx>(host, blueprint).map_err(Error::into)
 }
 
-impl InputHandler for SequencerInput {
+impl<Tx: TransactionL2> InputHandler for SequencerInput<Tx>
+where
+    SequencerInput<Tx>: Parsable,
+{
     // For the sequencer, inputs are stored directly in the storage. The delayed
     // inbox represents part of the storage, but `Unit` would also be enough as
     // there is nothing to return in the end.
-    type Inbox = DelayedInbox;
+    type Inbox = DelayedInbox<Tx>;
 
     fn handle_input<Host: Runtime>(
         host: &mut Host,
@@ -192,7 +197,7 @@ impl InputHandler for SequencerInput {
                 delayed_inbox.save_transaction(host, *tx, previous_timestamp, level)
             }
             Self::SequencerBlueprint(SequencerBlueprint(seq_blueprint)) => {
-                handle_blueprint_chunk(host, seq_blueprint)
+                handle_blueprint_chunk::<Host, Tx>(host, seq_blueprint)
             }
             Self::SequencerBlueprint(
                 InvalidNumberOfChunks | InvalidSignature | InvalidNumber | Unparsable,
@@ -240,7 +245,7 @@ impl InputHandler for SequencerInput {
                                 unsigned_seq_blueprints.len()
                             );
                             for chunk in unsigned_seq_blueprints {
-                                handle_blueprint_chunk(host, chunk)?
+                                handle_blueprint_chunk::<Host, Tx>(host, chunk)?
                             }
                         }
                     }
@@ -276,16 +281,16 @@ impl InputHandler for SequencerInput {
     }
 }
 
-fn handle_transaction_chunk<Host: Runtime>(
+fn handle_transaction_chunk<Host: Runtime, Tx: TransactionL2>(
     host: &mut Host,
-    tx_hash: TransactionHash,
+    tx_hash: Tx::Hash,
     i: u16,
-    chunk_hash: TransactionHash,
+    chunk_hash: Tx::Hash,
     data: Vec<u8>,
-) -> Result<Option<Transaction>, Error> {
+) -> Result<Option<Transaction<Tx>>, Error> {
     // If the number of chunks doesn't exist in the storage, the chunked
     // transaction wasn't created, so the chunk is ignored.
-    let num_chunks = match chunked_transaction_num_chunks(host, &tx_hash) {
+    let num_chunks = match chunked_transaction_num_chunks::<Host, Tx>(host, &tx_hash) {
         Ok(x) => x,
         Err(_) => {
             log!(
@@ -303,24 +308,26 @@ fn handle_transaction_chunk<Host: Runtime>(
         return Ok(None);
     }
     // Check if the chunk hash is part of the announced chunked hashes.
-    let chunked_transaction_path = chunked_transaction_path(&tx_hash)?;
-    let chunk_hash_path =
-        chunked_hash_transaction_path(&chunk_hash, &chunked_transaction_path)?;
+    let chunked_transaction_path = chunked_transaction_path::<Tx>(&tx_hash)?;
+    let chunk_hash_path = chunked_hash_transaction_path(
+        Tx::tx_hash_to_u8(&chunk_hash),
+        &chunked_transaction_path,
+    )?;
     if host.store_read(&chunk_hash_path, 0, 0).is_err() {
         return Ok(None);
     }
     // Sanity check to verify that the transaction chunk uses the maximum
     // space capacity allowed.
     if i != num_chunks - 1 && data.len() < MAX_SIZE_PER_CHUNK {
-        remove_chunked_transaction(host, &tx_hash)?;
+        remove_chunked_transaction::<Host, Tx>(host, &tx_hash)?;
         return Ok(None);
     };
     // When the transaction is stored in the storage, it returns the full transaction
     // if `data` was the missing chunk.
-    if let Some(data) = store_transaction_chunk(host, &tx_hash, i, data)? {
-        let full_data_hash: [u8; TRANSACTION_HASH_SIZE] = Keccak256::digest(&data).into();
+    if let Some(data) = store_transaction_chunk::<Host, Tx>(host, &tx_hash, i, data)? {
+        let full_data_hash: Tx::Hash = Tx::hash_body(&data);
         if full_data_hash == tx_hash {
-            if let Ok(tx) = EthereumTransactionCommon::from_bytes(&data) {
+            if let Ok(tx) = Tx::from_bytes(&data) {
                 let content = TransactionContent::L2(tx);
                 return Ok(Some(Transaction { tx_hash, content }));
             }
@@ -329,12 +336,12 @@ fn handle_transaction_chunk<Host: Runtime>(
     Ok(None)
 }
 
-fn handle_deposit<Host: Runtime>(
+fn handle_deposit<Host: Runtime, Tx: TransactionL2>(
     host: &mut Host,
     deposit: Deposit,
-) -> Result<Transaction, Error> {
+) -> Result<Transaction<Tx>, Error> {
     let seed = host.reveal_metadata().raw_rollup_address;
-    let tx_hash = deposit.hash(&seed).into();
+    let tx_hash = Tx::hash_deposit(&seed, &deposit);
     Ok(Transaction {
         tx_hash,
         content: TransactionContent::Deposit(deposit),
@@ -342,12 +349,12 @@ fn handle_deposit<Host: Runtime>(
 }
 
 #[cfg_attr(feature = "benchmark", inline(never))]
-fn handle_fa_deposit<Host: Runtime>(
+fn handle_fa_deposit<Host: Runtime, Tx: TransactionL2>(
     host: &mut Host,
     fa_deposit: FaDeposit,
-) -> Result<Transaction, Error> {
+) -> Result<Transaction<Tx>, Error> {
     let seed = host.reveal_metadata().raw_rollup_address;
-    let tx_hash = fa_deposit.hash(&seed).into();
+    let tx_hash = Tx::hash_fa_deposit(&seed, &fa_deposit);
     Ok(Transaction {
         tx_hash,
         content: TransactionContent::FaDeposit(fa_deposit),
@@ -457,13 +464,13 @@ fn read_and_dispatch_input<Host: Runtime, Mode: Parsable + InputHandler>(
     }
 }
 
-pub fn read_proxy_inbox<Host: Runtime>(
+pub fn read_proxy_inbox<Host: Runtime, Tx: TransactionL2>(
     host: &mut Host,
     smart_rollup_address: [u8; 20],
     tezos_contracts: &TezosContracts,
     enable_fa_bridge: bool,
     garbage_collect_blocks: bool,
-) -> Result<Option<ProxyInboxContent>, anyhow::Error> {
+) -> Result<Option<ProxyInboxContent<Tx>>, anyhow::Error> {
     let mut res = ProxyInboxContent {
         transactions: vec![],
     };
@@ -473,7 +480,7 @@ pub fn read_proxy_inbox<Host: Runtime>(
     // during this kernel run.
     let mut inbox_is_empty = true;
     loop {
-        match read_and_dispatch_input::<Host, ProxyInput>(
+        match read_and_dispatch_input::<Host, ProxyInput<Tx>>(
             host,
             smart_rollup_address,
             tezos_contracts,
@@ -523,13 +530,13 @@ pub enum StageOneStatus {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn read_sequencer_inbox<Host: Runtime>(
+pub fn read_sequencer_inbox<Host: Runtime, Tx: TransactionL2>(
     host: &mut Host,
     smart_rollup_address: [u8; 20],
     tezos_contracts: &TezosContracts,
     delayed_bridge: ContractKt1Hash,
     sequencer: PublicKey,
-    delayed_inbox: &mut DelayedInbox,
+    delayed_inbox: &mut DelayedInbox<Tx>,
     enable_fa_bridge: bool,
     maximum_allowed_ticks: u64,
     dal: Option<DalConfiguration>,
@@ -563,7 +570,7 @@ pub fn read_sequencer_inbox<Host: Runtime>(
             );
             return Ok(StageOneStatus::Reboot);
         };
-        match read_and_dispatch_input::<Host, SequencerInput>(
+        match read_and_dispatch_input::<Host, SequencerInput<Tx>>(
             host,
             smart_rollup_address,
             tezos_contracts,
@@ -615,6 +622,7 @@ mod tests {
     use crate::parsing::RollupType;
     use crate::storage::*;
     use crate::tick_model::constants::MAX_ALLOWED_TICKS;
+    use crate::transaction::EthHash;
     use crate::transaction::TransactionContent::L2;
     use primitive_types::U256;
     use rlp::Encodable;
@@ -624,6 +632,7 @@ mod tests {
     use tezos_crypto_rs::hash::{HashTrait, SecretKeyEd25519};
     use tezos_data_encoding::types::Bytes;
     use tezos_ethereum::transaction::TRANSACTION_HASH_SIZE;
+    use tezos_ethereum::tx_common::EthereumTransactionCommon;
     use tezos_evm_runtime::runtime::MockKernelHost;
     use tezos_smart_rollup_core::PREIMAGE_HASH_SIZE;
     use tezos_smart_rollup_debug::Runtime;
@@ -639,7 +648,7 @@ mod tests {
         20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1,
     ];
 
-    const ZERO_TX_HASH: TransactionHash = [0; TRANSACTION_HASH_SIZE];
+    const ZERO_TX_HASH: EthHash = EthHash([0; TRANSACTION_HASH_SIZE]);
 
     fn smart_rollup_address() -> SmartRollupAddress {
         SmartRollupAddress::new(
@@ -649,7 +658,7 @@ mod tests {
 
     fn input_to_bytes(
         smart_rollup_address: [u8; 20],
-        input: Input<ProxyInput>,
+        input: Input<ProxyInput<EthereumTransactionCommon>>,
     ) -> Vec<u8> {
         let mut buffer = Vec::new();
         // Targetted framing protocol
@@ -659,7 +668,7 @@ mod tests {
             Input::ModeSpecific(ProxyInput::SimpleTransaction(tx)) => {
                 // Simple transaction tag
                 buffer.push(0);
-                buffer.extend_from_slice(&tx.tx_hash);
+                buffer.extend_from_slice(&tx.tx_hash.0);
                 let mut tx_bytes = match tx.content {
                     L2(tx) => tx.into(),
                     _ => panic!(
@@ -676,10 +685,10 @@ mod tests {
             }) => {
                 // New chunked transaction tag
                 buffer.push(1);
-                buffer.extend_from_slice(&tx_hash);
+                buffer.extend_from_slice(&tx_hash.0);
                 buffer.extend_from_slice(&u16::to_le_bytes(num_chunks));
                 for chunk_hash in chunk_hashes.iter() {
-                    buffer.extend_from_slice(chunk_hash)
+                    buffer.extend_from_slice(&chunk_hash.0)
                 }
             }
             Input::ModeSpecific(ProxyInput::TransactionChunk {
@@ -690,9 +699,9 @@ mod tests {
             }) => {
                 // Transaction chunk tag
                 buffer.push(2);
-                buffer.extend_from_slice(&tx_hash);
+                buffer.extend_from_slice(&tx_hash.0);
                 buffer.extend_from_slice(&u16::to_le_bytes(i));
-                buffer.extend_from_slice(&chunk_hash);
+                buffer.extend_from_slice(&chunk_hash.0);
                 buffer.extend_from_slice(&data);
             }
             _ => (),
@@ -701,23 +710,25 @@ mod tests {
     }
 
     fn make_chunked_transactions(
-        tx_hash: TransactionHash,
+        tx_hash: EthHash,
         data: Vec<u8>,
-    ) -> Vec<Input<ProxyInput>> {
+    ) -> Vec<Input<ProxyInput<EthereumTransactionCommon>>> {
         let mut chunk_hashes = vec![];
-        let mut chunks: Vec<Input<ProxyInput>> = data
+        let mut chunks: Vec<Input<ProxyInput<EthereumTransactionCommon>>> = data
             .chunks(MAX_SIZE_PER_CHUNK)
             .enumerate()
             .map(|(i, bytes)| {
                 let data = bytes.to_vec();
-                let chunk_hash = Keccak256::digest(&data).into();
+                let chunk_hash = EthereumTransactionCommon::hash_body(bytes);
                 chunk_hashes.push(chunk_hash);
-                Input::ModeSpecific(ProxyInput::TransactionChunk {
-                    tx_hash,
-                    i: i as u16,
-                    chunk_hash,
-                    data,
-                })
+                Input::ModeSpecific(
+                    ProxyInput::<EthereumTransactionCommon>::TransactionChunk {
+                        tx_hash,
+                        i: i as u16,
+                        chunk_hash,
+                        data,
+                    },
+                )
             })
             .collect();
         let number_of_chunks = chunks.len() as u16;
@@ -747,7 +758,7 @@ mod tests {
 
         let tx_bytes = &hex::decode("f86d80843b9aca00825208940b52d4d3be5d18a7ab5e4476a2f5382bbf2b38d888016345785d8a000080820a95a0d9ef1298c18c88604e3f08e14907a17dfa81b1dc6b37948abe189d8db5cb8a43a06fc7040a71d71d3cb74bd05ead7046b10668ad255da60391c017eea31555f156").unwrap();
         let tx = EthereumTransactionCommon::from_bytes(tx_bytes).unwrap();
-        let tx_hash = Keccak256::digest(tx_bytes).into();
+        let tx_hash = EthereumTransactionCommon::hash_body(tx_bytes);
         let input =
             Input::ModeSpecific(ProxyInput::SimpleTransaction(Box::new(Transaction {
                 tx_hash,
@@ -779,7 +790,7 @@ mod tests {
         let mut host = MockKernelHost::with_address(address);
 
         let (data, tx) = large_transaction();
-        let tx_hash: [u8; TRANSACTION_HASH_SIZE] = Keccak256::digest(data.clone()).into();
+        let tx_hash = EthereumTransactionCommon::hash_body(&data);
 
         let inputs = make_chunked_transactions(tx_hash, data);
 
@@ -838,21 +849,22 @@ mod tests {
 
         let transfer_metadata = TransferMetadata::new(sender.clone(), source);
         host.host.add_transfer(payload, &transfer_metadata);
-        let _inbox_content = read_proxy_inbox(
-            &mut host,
-            [0; 20],
-            &TezosContracts {
-                ticketer: None,
-                admin: Some(sender),
-                sequencer_governance: None,
-                kernel_governance: None,
-                kernel_security_governance: None,
-            },
-            false,
-            false,
-        )
-        .unwrap()
-        .unwrap();
+        let _inbox_content =
+            read_proxy_inbox::<MockKernelHost, EthereumTransactionCommon>(
+                &mut host,
+                [0; 20],
+                &TezosContracts {
+                    ticketer: None,
+                    admin: Some(sender),
+                    sequencer_governance: None,
+                    kernel_governance: None,
+                    kernel_security_governance: None,
+                },
+                false,
+                false,
+            )
+            .unwrap()
+            .unwrap();
         let expected_upgrade = Some(KernelUpgrade {
             preimage_hash,
             activation_timestamp,
@@ -868,8 +880,11 @@ mod tests {
     fn recreate_chunked_transaction() {
         let mut host = MockKernelHost::default();
 
-        let chunk_hashes = vec![[1; TRANSACTION_HASH_SIZE], [2; TRANSACTION_HASH_SIZE]];
-        let tx_hash = [0; TRANSACTION_HASH_SIZE];
+        let chunk_hashes = vec![
+            EthHash([1; TRANSACTION_HASH_SIZE]),
+            EthHash([2; TRANSACTION_HASH_SIZE]),
+        ];
+        let tx_hash = EthHash([0; TRANSACTION_HASH_SIZE]);
         let new_chunk1 = Input::ModeSpecific(ProxyInput::NewChunkedTransaction {
             tx_hash,
             num_chunks: 2,
@@ -890,17 +905,21 @@ mod tests {
             new_chunk2,
         )));
 
-        let _inbox_content = read_proxy_inbox(
-            &mut host,
-            SMART_ROLLUP_ADDRESS,
-            &TezosContracts::default(),
-            false,
-            false,
-        )
-        .unwrap();
+        let _inbox_content =
+            read_proxy_inbox::<MockKernelHost, EthereumTransactionCommon>(
+                &mut host,
+                SMART_ROLLUP_ADDRESS,
+                &TezosContracts::default(),
+                false,
+                false,
+            )
+            .unwrap();
 
-        let num_chunks = chunked_transaction_num_chunks(&mut host, &tx_hash)
-            .expect("The number of chunks should exist");
+        let num_chunks = chunked_transaction_num_chunks::<
+            MockKernelHost,
+            EthereumTransactionCommon,
+        >(&mut host, &tx_hash)
+        .expect("The number of chunks should exist");
         // Only the first `NewChunkedTransaction` should be considered.
         assert_eq!(num_chunks, 2);
     }
@@ -941,17 +960,19 @@ mod tests {
         host.host
             .add_external(Bytes::from(input_to_bytes(SMART_ROLLUP_ADDRESS, chunk)));
 
-        let _inbox_content = read_proxy_inbox(
-            &mut host,
-            SMART_ROLLUP_ADDRESS,
-            &TezosContracts::default(),
-            false,
-            false,
-        )
-        .unwrap();
+        let _inbox_content =
+            read_proxy_inbox::<MockKernelHost, EthereumTransactionCommon>(
+                &mut host,
+                SMART_ROLLUP_ADDRESS,
+                &TezosContracts::default(),
+                false,
+                false,
+            )
+            .unwrap();
 
         // The out of bounds chunk should not exist.
-        let chunked_transaction_path = chunked_transaction_path(&tx_hash).unwrap();
+        let chunked_transaction_path =
+            chunked_transaction_path::<EthereumTransactionCommon>(&tx_hash).unwrap();
         let transaction_chunk_path =
             transaction_chunk_path(&chunked_transaction_path, out_of_bound_i).unwrap();
         if read_transaction_chunk_data(&mut host, &transaction_chunk_path).is_ok() {
@@ -980,17 +1001,19 @@ mod tests {
         host.host
             .add_external(Bytes::from(input_to_bytes(SMART_ROLLUP_ADDRESS, chunk)));
 
-        let _inbox_content = read_proxy_inbox(
-            &mut host,
-            SMART_ROLLUP_ADDRESS,
-            &TezosContracts::default(),
-            false,
-            false,
-        )
-        .unwrap();
+        let _inbox_content =
+            read_proxy_inbox::<MockKernelHost, EthereumTransactionCommon>(
+                &mut host,
+                SMART_ROLLUP_ADDRESS,
+                &TezosContracts::default(),
+                false,
+                false,
+            )
+            .unwrap();
 
         // The unknown chunk should not exist.
-        let chunked_transaction_path = chunked_transaction_path(&tx_hash).unwrap();
+        let chunked_transaction_path =
+            chunked_transaction_path::<EthereumTransactionCommon>(&tx_hash).unwrap();
         let transaction_chunk_path =
             transaction_chunk_path(&chunked_transaction_path, index).unwrap();
         if read_transaction_chunk_data(&mut host, &transaction_chunk_path).is_ok() {
@@ -1020,7 +1043,7 @@ mod tests {
         let mut host = MockKernelHost::default();
 
         let (data, tx) = large_transaction();
-        let tx_hash: [u8; TRANSACTION_HASH_SIZE] = Keccak256::digest(data.clone()).into();
+        let tx_hash = EthereumTransactionCommon::hash_body(&data);
 
         let inputs = make_chunked_transactions(tx_hash, data);
         // The test works if there are 3 inputs: new chunked of size 2, first and second
@@ -1036,15 +1059,16 @@ mod tests {
         host.host
             .add_external(Bytes::from(input_to_bytes(SMART_ROLLUP_ADDRESS, chunk0)));
 
-        let inbox_content = read_proxy_inbox(
-            &mut host,
-            SMART_ROLLUP_ADDRESS,
-            &TezosContracts::default(),
-            false,
-            false,
-        )
-        .unwrap()
-        .unwrap();
+        let inbox_content =
+            read_proxy_inbox::<MockKernelHost, EthereumTransactionCommon>(
+                &mut host,
+                SMART_ROLLUP_ADDRESS,
+                &TezosContracts::default(),
+                false,
+                false,
+            )
+            .unwrap()
+            .unwrap();
         assert_eq!(
             inbox_content,
             ProxyInboxContent {
@@ -1085,7 +1109,7 @@ mod tests {
         let tx_bytes = &hex::decode("f86d80843b9aca00825208940b52d4d3be5d18a7ab5\
         e4476a2f5382bbf2b38d888016345785d8a000080820a95a0d9ef1298c18c88604e3f08e14907a17dfa81b1dc6b37948abe189d8db5cb8a43a06\
         fc7040a71d71d3cb74bd05ead7046b10668ad255da60391c017eea31555f156").unwrap();
-        let tx_hash = Keccak256::digest(tx_bytes).into();
+        let tx_hash = EthereumTransactionCommon::hash_body(tx_bytes);
         let tx = EthereumTransactionCommon::from_bytes(tx_bytes).unwrap();
 
         let input =
@@ -1099,7 +1123,7 @@ mod tests {
             Input::ModeSpecific(ProxyInput::SimpleTransaction(tx)) => {
                 // Simple transaction tag
                 buffer.push(0);
-                buffer.extend_from_slice(&tx.tx_hash);
+                buffer.extend_from_slice(&tx.tx_hash.0);
                 let mut tx_bytes = match tx.content {
                     L2(tx) => tx.into(),
                     _ => panic!(
@@ -1143,25 +1167,27 @@ mod tests {
         // an empty inbox content. As we test in isolation there is nothing
         // in the inbox, we mock it by adding a single input.
         host.host.add_external(Bytes::from(vec![]));
-        let inbox_content = read_proxy_inbox(
-            &mut host,
-            SMART_ROLLUP_ADDRESS,
-            &TezosContracts::default(),
-            false,
-            false,
-        )
-        .unwrap();
+        let inbox_content =
+            read_proxy_inbox::<MockKernelHost, EthereumTransactionCommon>(
+                &mut host,
+                SMART_ROLLUP_ADDRESS,
+                &TezosContracts::default(),
+                false,
+                false,
+            )
+            .unwrap();
         assert!(inbox_content.is_some());
 
         // Reading again the inbox returns no inbox content at all.
-        let inbox_content = read_proxy_inbox(
-            &mut host,
-            SMART_ROLLUP_ADDRESS,
-            &TezosContracts::default(),
-            false,
-            false,
-        )
-        .unwrap();
+        let inbox_content =
+            read_proxy_inbox::<MockKernelHost, EthereumTransactionCommon>(
+                &mut host,
+                SMART_ROLLUP_ADDRESS,
+                &TezosContracts::default(),
+                false,
+                false,
+            )
+            .unwrap();
         assert!(inbox_content.is_none());
     }
 
@@ -1252,7 +1278,8 @@ mod tests {
         // Add to the inbox.
         host.host.add_external(framed);
         // Consume the inbox
-        let mut delayed_inbox = DelayedInbox::new(&mut host).unwrap();
+        let mut delayed_inbox =
+            DelayedInbox::<EthereumTransactionCommon>::new(&mut host).unwrap();
         let _ = read_sequencer_inbox(
             &mut host,
             SMART_ROLLUP_ADDRESS,

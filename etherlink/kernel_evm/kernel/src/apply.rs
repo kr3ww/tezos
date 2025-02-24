@@ -34,9 +34,10 @@ use tezos_smart_rollup_host::path::{Path, RefPath};
 use crate::bridge::{execute_deposit, Deposit};
 use crate::error::Error;
 use crate::fees::{tx_execution_gas_limit, FeeUpdates};
-use crate::transaction::{Transaction, TransactionContent};
+use crate::transaction::TransactionContent;
 use crate::CONFIG;
 
+type Transaction = crate::transaction::Transaction<EthereumTransactionCommon>;
 // This implementation of `Transaction` is used to share the logic of
 // transaction receipt and transaction object making. The functions
 // `make_receipt_info` and `make_object_info` use these functions to build
@@ -57,9 +58,7 @@ impl Transaction {
         match &self.content {
             TransactionContent::Deposit(_) | TransactionContent::FaDeposit(_) => vec![],
             TransactionContent::L2(transaction)
-            | TransactionContent::L2Delayed(transaction) => {
-                transaction.data.clone()
-            }
+            | TransactionContent::L2Delayed(transaction) => transaction.data.clone(),
         }
     }
 
@@ -84,9 +83,7 @@ impl Transaction {
         match &self.content {
             TransactionContent::Deposit(_) | TransactionContent::FaDeposit(_) => None,
             TransactionContent::L2(transaction)
-            | TransactionContent::L2Delayed(transaction) => {
-                transaction.signature.clone()
-            }
+            | TransactionContent::L2Delayed(transaction) => transaction.signature.clone(),
         }
     }
 }
@@ -166,7 +163,7 @@ fn make_object_info(
         from,
         gas,
         gas_price,
-        hash: transaction.tx_hash,
+        hash: transaction.tx_hash.0,
         input: transaction.data(),
         nonce: transaction.nonce(),
         to: transaction.to(),
@@ -575,7 +572,7 @@ pub fn handle_transaction_result<Host: Runtime>(
     let object_info = make_object_info(transaction, caller, index, &fee_updates)?;
 
     let receipt_info = make_receipt_info(
-        transaction.tx_hash,
+        transaction.tx_hash.0,
         index,
         execution_outcome,
         caller,
@@ -606,7 +603,8 @@ pub fn apply_transaction<Host: Runtime>(
     sequencer_pool_address: Option<H160>,
     tracer_input: Option<TracerInput>,
 ) -> Result<ExecutionResult<ExecutionInfo>, anyhow::Error> {
-    let tracer_input = get_tracer_configuration(H256(transaction.tx_hash), tracer_input);
+    let tracer_input =
+        get_tracer_configuration(H256(transaction.tx_hash.0), tracer_input);
     let apply_result = match &transaction.content {
         TransactionContent::L2(tx) => apply_ethereum_transaction_common(
             host,

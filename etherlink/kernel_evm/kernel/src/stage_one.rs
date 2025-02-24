@@ -16,6 +16,7 @@ use crate::event::Event;
 use crate::inbox::{read_proxy_inbox, read_sequencer_inbox};
 use crate::inbox::{ProxyInboxContent, StageOneStatus};
 use crate::storage::read_last_info_per_level_timestamp;
+use crate::transaction::TransactionL2;
 use anyhow::Ok;
 use std::ops::Add;
 use tezos_crypto_rs::hash::ContractKt1Hash;
@@ -25,7 +26,7 @@ use tezos_smart_rollup_encoding::public_key::PublicKey;
 use tezos_smart_rollup_encoding::timestamp::Timestamp;
 use tezos_smart_rollup_host::metadata::RAW_ROLLUP_ADDRESS_SIZE;
 
-pub fn fetch_proxy_blueprints<Host: Runtime>(
+pub fn fetch_proxy_blueprints<Host: Runtime, Tx: TransactionL2>(
     host: &mut Host,
     smart_rollup_address: [u8; RAW_ROLLUP_ADDRESS_SIZE],
     tezos_contracts: &TezosContracts,
@@ -41,7 +42,7 @@ pub fn fetch_proxy_blueprints<Host: Runtime>(
     )? {
         let timestamp =
             read_last_info_per_level_timestamp(host).unwrap_or(Timestamp::from(0));
-        let blueprint = Blueprint {
+        let blueprint = Blueprint::<Tx> {
             transactions,
             timestamp,
         };
@@ -53,9 +54,9 @@ pub fn fetch_proxy_blueprints<Host: Runtime>(
     }
 }
 
-fn fetch_delayed_transactions<Host: Runtime>(
+fn fetch_delayed_transactions<Host: Runtime, Tx: TransactionL2>(
     host: &mut Host,
-    delayed_inbox: &mut DelayedInbox,
+    delayed_inbox: &mut DelayedInbox<Tx>,
 ) -> anyhow::Result<()> {
     let timestamp = read_last_info_per_level_timestamp(host)?;
     // Number for the first forced blueprint
@@ -109,12 +110,12 @@ fn fetch_delayed_transactions<Host: Runtime>(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn fetch_sequencer_blueprints<Host: Runtime>(
+fn fetch_sequencer_blueprints<Host: Runtime, Tx: TransactionL2>(
     host: &mut Host,
     smart_rollup_address: [u8; RAW_ROLLUP_ADDRESS_SIZE],
     tezos_contracts: &TezosContracts,
     delayed_bridge: ContractKt1Hash,
-    delayed_inbox: &mut DelayedInbox,
+    delayed_inbox: &mut DelayedInbox<Tx>,
     sequencer: PublicKey,
     dal: Option<DalConfiguration>,
     maximum_allowed_ticks: u64,
@@ -151,10 +152,10 @@ fn fetch_sequencer_blueprints<Host: Runtime>(
 // Never inlined when the kernel is compiled for benchmarks, to ensure the
 // function is visible in the profiling results.
 #[cfg_attr(feature = "benchmark", inline(never))]
-pub fn fetch_blueprints<Host: Runtime>(
+pub fn fetch_blueprints<Host: Runtime, Tx: TransactionL2>(
     host: &mut Host,
     smart_rollup_address: [u8; RAW_ROLLUP_ADDRESS_SIZE],
-    config: &mut Configuration,
+    config: &mut Configuration<Tx>,
 ) -> Result<StageOneStatus, anyhow::Error> {
     match &mut config.mode {
         ConfigurationMode::Sequencer {
@@ -176,7 +177,7 @@ pub fn fetch_blueprints<Host: Runtime>(
             config.enable_fa_bridge,
             config.garbage_collect_blocks,
         ),
-        ConfigurationMode::Proxy => fetch_proxy_blueprints(
+        ConfigurationMode::Proxy => fetch_proxy_blueprints::<Host, Tx>(
             host,
             smart_rollup_address,
             &config.tezos_contracts,
@@ -201,6 +202,7 @@ mod tests {
     use rlp::Encodable;
     use tezos_crypto_rs::hash::{HashTrait, SecretKeyEd25519, UnknownSignature};
     use tezos_data_encoding::types::Bytes;
+    use tezos_ethereum::tx_common::EthereumTransactionCommon;
     use tezos_evm_runtime::runtime::MockKernelHost;
     use tezos_smart_rollup::{
         michelson::{
@@ -232,7 +234,7 @@ mod tests {
     fn dummy_sequencer_config(
         enable_dal: bool,
         kernel_slots: Option<Vec<u8>>,
-    ) -> Configuration {
+    ) -> Configuration<EthereumTransactionCommon> {
         let mut host = MockKernelHost::default();
         let delayed_inbox =
             DelayedInbox::new(&mut host).expect("Delayed inbox should be created");
@@ -273,7 +275,7 @@ mod tests {
         }
     }
 
-    fn dummy_proxy_configuration() -> Configuration {
+    fn dummy_proxy_configuration() -> Configuration<EthereumTransactionCommon> {
         let contracts = TezosContracts::default();
         Configuration {
             tezos_contracts: TezosContracts {
@@ -288,7 +290,7 @@ mod tests {
         }
     }
 
-    fn get_dal_slots(conf: &Configuration) -> Option<Vec<u8>> {
+    fn get_dal_slots(conf: &Configuration<EthereumTransactionCommon>) -> Option<Vec<u8>> {
         match &conf.mode {
             ConfigurationMode::Sequencer {
                 dal: Some(DalConfiguration { slot_indices }),
@@ -369,7 +371,9 @@ mod tests {
         ]
     }
 
-    fn delayed_bridge(conf: &Configuration) -> ContractKt1Hash {
+    fn delayed_bridge(
+        conf: &Configuration<EthereumTransactionCommon>,
+    ) -> ContractKt1Hash {
         match &conf.mode {
             ConfigurationMode::Proxy => panic!("No delayed bridge in proxy mode"),
             ConfigurationMode::Sequencer { delayed_bridge, .. } => delayed_bridge.clone(),
@@ -377,7 +381,7 @@ mod tests {
     }
 
     fn delayed_inbox_is_empty<Host: Runtime>(
-        conf: &Configuration,
+        conf: &Configuration<EthereumTransactionCommon>,
         host: &mut Host,
     ) -> bool {
         match &conf.mode {
@@ -550,7 +554,7 @@ mod tests {
         ));
         let mut conf = dummy_sequencer_config(enable_dal, None);
 
-        match read_proxy_inbox(
+        match read_proxy_inbox::<MockKernelHost, EthereumTransactionCommon>(
             &mut host,
             DEFAULT_SR_ADDRESS,
             &conf.tezos_contracts,
@@ -806,7 +810,7 @@ mod tests {
 
     fn setup_dal_signal(
         host: &mut MockKernelHost,
-        conf: &mut Configuration,
+        conf: &mut Configuration<EthereumTransactionCommon>,
         signal_slots: Option<Vec<u8>>,
         filled_slots: Option<Vec<u8>>,
     ) {

@@ -12,6 +12,7 @@ use crate::{
         read_sequencer_governance, sequencer,
     },
     tick_model::constants::{MAXIMUM_GAS_LIMIT, MAX_ALLOWED_TICKS},
+    transaction::TransactionL2,
 };
 use evm_execution::read_ticketer;
 use primitive_types::U256;
@@ -29,11 +30,11 @@ pub struct DalConfiguration {
     pub slot_indices: Vec<u8>,
 }
 
-pub enum ConfigurationMode {
+pub enum ConfigurationMode<Tx: TransactionL2> {
     Proxy,
     Sequencer {
         delayed_bridge: ContractKt1Hash,
-        delayed_inbox: Box<DelayedInbox>,
+        delayed_inbox: Box<DelayedInbox<Tx>>,
         sequencer: PublicKey,
         dal: Option<DalConfiguration>,
         evm_node_flag: bool,
@@ -41,7 +42,7 @@ pub enum ConfigurationMode {
     },
 }
 
-impl std::fmt::Display for ConfigurationMode {
+impl<Tx: TransactionL2> std::fmt::Display for ConfigurationMode<Tx> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             ConfigurationMode::Proxy => write!(f, "Proxy"),
@@ -61,16 +62,16 @@ impl std::fmt::Display for ConfigurationMode {
     }
 }
 
-pub struct Configuration {
+pub struct Configuration<Tx: TransactionL2> {
     pub tezos_contracts: TezosContracts,
-    pub mode: ConfigurationMode,
+    pub mode: ConfigurationMode<Tx>,
     pub maximum_allowed_ticks: u64,
     pub enable_fa_bridge: bool,
     pub chain_config: ChainConfig,
     pub garbage_collect_blocks: bool,
 }
 
-impl Default for Configuration {
+impl<Tx: TransactionL2> Default for Configuration<Tx> {
     fn default() -> Self {
         Self {
             tezos_contracts: TezosContracts::default(),
@@ -83,7 +84,7 @@ impl Default for Configuration {
     }
 }
 
-impl std::fmt::Display for Configuration {
+impl<Tx: TransactionL2> std::fmt::Display for Configuration<Tx> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
@@ -190,10 +191,10 @@ fn fetch_dal_configuration<Host: Runtime>(host: &mut Host) -> Option<DalConfigur
     }
 }
 
-pub fn fetch_configuration<Host: Runtime>(
+pub fn fetch_configuration<Host: Runtime, Tx: TransactionL2>(
     host: &mut Host,
     chain_id: U256,
-) -> Configuration {
+) -> Configuration<Tx> {
     let tezos_contracts = fetch_tezos_contracts(host);
     let maximum_allowed_ticks =
         read_maximum_allowed_ticks(host).unwrap_or(MAX_ALLOWED_TICKS);

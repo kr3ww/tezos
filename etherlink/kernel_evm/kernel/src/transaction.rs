@@ -138,10 +138,10 @@ impl TransactionL2 for EthereumTransactionCommon {
 
 #[allow(clippy::large_enum_variant)]
 #[derive(Debug, PartialEq, Clone)]
-pub enum TransactionContent {
-    L2(EthereumTransactionCommon),
+pub enum TransactionContent<Tx: TransactionL2> {
+    L2(Tx),
     Deposit(Deposit),
-    L2Delayed(EthereumTransactionCommon),
+    L2Delayed(Tx),
     FaDeposit(FaDeposit),
 }
 
@@ -150,7 +150,7 @@ const DEPOSIT_TX_TAG: u8 = 2;
 const ETHEREUM_DELAYED_TX_TAG: u8 = 3;
 const FA_DEPOSIT_TX_TAG: u8 = 4;
 
-impl Encodable for TransactionContent {
+impl<Tx: TransactionL2> Encodable for TransactionContent<Tx> {
     fn rlp_append(&self, stream: &mut rlp::RlpStream) {
         stream.begin_list(2);
         match &self {
@@ -174,7 +174,7 @@ impl Encodable for TransactionContent {
     }
 }
 
-impl Decodable for TransactionContent {
+impl<Tx: TransactionL2> Decodable for TransactionContent<Tx> {
     fn decode(decoder: &rlp::Rlp) -> Result<Self, DecoderError> {
         if !decoder.is_list() {
             return Err(DecoderError::RlpExpectedToBeList);
@@ -190,11 +190,11 @@ impl Decodable for TransactionContent {
                 Ok(Self::Deposit(deposit))
             }
             ETHEREUM_TX_TAG => {
-                let eth = EthereumTransactionCommon::decode(&tx)?;
+                let eth = Tx::decode(&tx)?;
                 Ok(Self::L2(eth))
             }
             ETHEREUM_DELAYED_TX_TAG => {
-                let eth = EthereumTransactionCommon::decode(&tx)?;
+                let eth = Tx::decode(&tx)?;
                 Ok(Self::L2Delayed(eth))
             }
             FA_DEPOSIT_TX_TAG => {
@@ -207,18 +207,18 @@ impl Decodable for TransactionContent {
 }
 
 #[derive(Debug, PartialEq, Clone)]
-pub struct Transaction {
-    pub tx_hash: TransactionHash,
-    pub content: TransactionContent,
+pub struct Transaction<Tx: TransactionL2> {
+    pub tx_hash: Tx::Hash,
+    pub content: TransactionContent<Tx>,
 }
 
-impl Transaction {
+impl<Tx: TransactionL2> Transaction<Tx> {
     pub fn data_size(&self) -> u64 {
         match &self.content {
             TransactionContent::Deposit(_) => 0,
             TransactionContent::L2(e) | TransactionContent::L2Delayed(e) => {
                 // FIXME: probably need to take into account the access list
-                e.data.len() as u64
+                e.l2_data_size()
             }
             TransactionContent::FaDeposit(_) => 0,
         }
@@ -232,7 +232,9 @@ impl Transaction {
             TransactionContent::L2(_) => false,
         }
     }
+}
 
+impl Transaction<EthereumTransactionCommon> {
     pub fn execution_gas_limit(&self, fees: &BlockFees) -> Result<u64, EthereumError> {
         match &self.content {
             TransactionContent::Deposit(_) => Ok(BASE_GAS),
@@ -243,15 +245,15 @@ impl Transaction {
     }
 }
 
-impl Encodable for Transaction {
+impl<Tx: TransactionL2> Encodable for Transaction<Tx> {
     fn rlp_append(&self, stream: &mut rlp::RlpStream) {
         stream.begin_list(2);
-        stream.append_iter(self.tx_hash);
+        stream.append_iter(self.tx_hash.clone());
         stream.append(&self.content);
     }
 }
 
-impl Decodable for Transaction {
+impl<Tx: TransactionL2> Decodable for Transaction<Tx> {
     fn decode(decoder: &rlp::Rlp) -> Result<Self, rlp::DecoderError> {
         if !decoder.is_list() {
             return Err(DecoderError::RlpExpectedToBeList);
@@ -260,14 +262,14 @@ impl Decodable for Transaction {
             return Err(DecoderError::RlpIncorrectListLen);
         }
         let mut it = decoder.iter();
-        let tx_hash: TransactionHash = decode_tx_hash(next(&mut it)?)?;
-        let content: TransactionContent =
+        let tx_hash: Tx::Hash = Tx::decode_tx_hash(next(&mut it)?)?;
+        let content: TransactionContent<Tx> =
             decode_field(&next(&mut it)?, "Transaction content")?;
         Ok(Transaction { tx_hash, content })
     }
 }
 
-impl Transaction {
+impl Transaction<EthereumTransactionCommon> {
     pub fn type_(&self) -> TransactionType {
         match &self.content {
             // The deposit is considered arbitrarily as a legacy transaction

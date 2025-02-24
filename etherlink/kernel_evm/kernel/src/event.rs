@@ -3,7 +3,11 @@
 //
 // SPDX-License-Identifier: MIT
 
-use crate::{storage, transaction::Transaction, upgrade};
+use crate::{
+    storage,
+    transaction::{Transaction, TransactionL2},
+    upgrade,
+};
 use primitive_types::{H256, U256};
 use rlp::{Encodable, RlpStream};
 use tezos_ethereum::rlp_helpers::{append_timestamp, append_u256_le};
@@ -17,22 +21,22 @@ pub const NEW_DELAYED_TRANSACTION_TAG: u8 = 0x04;
 pub const FLUSH_DELAYED_INBOX: u8 = 0x05;
 
 #[derive(Debug, PartialEq, Clone)]
-pub enum Event<'a> {
+pub enum Event<'a, Tx: TransactionL2> {
     Upgrade(upgrade::KernelUpgrade),
     SequencerUpgrade(upgrade::SequencerUpgrade),
     BlueprintApplied {
         number: U256,
         hash: H256,
     },
-    NewDelayedTransaction(Box<Transaction>),
+    NewDelayedTransaction(Box<Transaction<Tx>>),
     FlushDelayedInbox {
-        transactions: &'a Vec<Transaction>,
+        transactions: &'a Vec<Transaction<Tx>>,
         timestamp: Timestamp,
         level: U256,
     },
 }
 
-impl Encodable for Event<'_> {
+impl<Tx: TransactionL2> Encodable for Event<'_, Tx> {
     fn rlp_append(&self, stream: &mut RlpStream) {
         stream.begin_list(2);
         match self {
@@ -69,8 +73,8 @@ impl Encodable for Event<'_> {
     }
 }
 
-impl Event<'_> {
+impl<Tx: TransactionL2> Event<'_, Tx> {
     pub fn store<Host: Runtime>(&self, host: &mut Host) -> anyhow::Result<()> {
-        storage::store_event(host, self)
+        storage::store_event::<Host, Tx>(host, self)
     }
 }

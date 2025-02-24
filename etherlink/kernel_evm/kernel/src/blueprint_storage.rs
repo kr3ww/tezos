@@ -10,17 +10,15 @@ use crate::sequencer_blueprint::{
     BlueprintWithDelayedHashes, UnsignedSequencerBlueprint,
 };
 use crate::storage::read_last_info_per_level_timestamp;
-use crate::transaction::{EthHash, Transaction, TransactionContent};
+use crate::transaction::{Transaction, TransactionContent, TransactionL2};
 use crate::DelayedInbox;
 use primitive_types::{H256, U256};
 use rlp::{Decodable, DecoderError, Encodable};
-use sha3::{Digest, Keccak256};
 use tezos_ethereum::block::EthBlock;
 use tezos_ethereum::eth_gen::OwnedHash;
 use tezos_ethereum::rlp_helpers::{
     self, append_timestamp, append_u256_le, decode_field_u256_le, decode_timestamp,
 };
-use tezos_ethereum::tx_common::EthereumTransactionCommon;
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_smart_rollup::types::Timestamp;
@@ -42,15 +40,15 @@ const EVM_CURRENT_BLOCK_HEADER: RefPath =
 /// inbox messages. Note that the latter are only to be
 /// used when the kernel isn't running with a sequencer.
 #[derive(PartialEq, Debug, Clone)]
-enum StoreBlueprint {
+enum StoreBlueprint<Tx: TransactionL2> {
     SequencerChunk(Vec<u8>),
-    InboxBlueprint(Blueprint),
+    InboxBlueprint(Blueprint<Tx>),
 }
 
 const SEQUENCER_CHUNK_TAG: u8 = 0;
 const INBOX_BLUEPRINT_TAG: u8 = 1;
 
-impl Encodable for StoreBlueprint {
+impl<Tx: TransactionL2> Encodable for StoreBlueprint<Tx> {
     fn rlp_append(&self, stream: &mut rlp::RlpStream) {
         stream.begin_list(2);
         match &self {
@@ -66,7 +64,7 @@ impl Encodable for StoreBlueprint {
     }
 }
 
-impl Decodable for StoreBlueprint {
+impl<Tx: TransactionL2> Decodable for StoreBlueprint<Tx> {
     fn decode(decoder: &rlp::Rlp) -> Result<Self, DecoderError> {
         if !decoder.is_list() {
             return Err(DecoderError::RlpExpectedToBeList);
@@ -174,7 +172,7 @@ fn store_blueprint_nb_chunks<Host: Runtime>(
     host.store_write_all(&path, &bytes).map_err(Error::from)
 }
 
-pub fn store_sequencer_blueprint<Host: Runtime>(
+pub fn store_sequencer_blueprint<Host: Runtime, Tx: TransactionL2>(
     host: &mut Host,
     blueprint: UnsignedSequencerBlueprint,
 ) -> Result<(), Error> {
@@ -182,13 +180,13 @@ pub fn store_sequencer_blueprint<Host: Runtime>(
     store_blueprint_nb_chunks(host, &blueprint_path, blueprint.nb_chunks)?;
     let blueprint_chunk_path =
         blueprint_chunk_path(&blueprint_path, blueprint.chunk_index)?;
-    let store_blueprint = StoreBlueprint::SequencerChunk(blueprint.chunk);
+    let store_blueprint = StoreBlueprint::SequencerChunk::<Tx>(blueprint.chunk);
     store_rlp(&store_blueprint, host, &blueprint_chunk_path).map_err(Error::from)
 }
 
-pub fn store_inbox_blueprint_by_number<Host: Runtime>(
+pub fn store_inbox_blueprint_by_number<Host: Runtime, Tx: TransactionL2>(
     host: &mut Host,
-    blueprint: Blueprint,
+    blueprint: Blueprint<Tx>,
     number: U256,
 ) -> Result<(), Error> {
     let blueprint_path = blueprint_path(number)?;
@@ -198,9 +196,9 @@ pub fn store_inbox_blueprint_by_number<Host: Runtime>(
     store_rlp(&store_blueprint, host, &chunk_path).map_err(Error::from)
 }
 
-pub fn store_inbox_blueprint<Host: Runtime>(
+pub fn store_inbox_blueprint<Host: Runtime, Tx: TransactionL2>(
     host: &mut Host,
-    blueprint: Blueprint,
+    blueprint: Blueprint<Tx>,
 ) -> anyhow::Result<()> {
     let number = read_next_blueprint_number(host)?;
     Ok(store_inbox_blueprint_by_number(host, blueprint, number)?)
@@ -218,9 +216,9 @@ pub fn read_next_blueprint_number<Host: Runtime>(host: &Host) -> Result<U256, Er
 }
 
 // Used to store a blueprint made out of forced delayed transactions.
-pub fn store_forced_blueprint<Host: Runtime>(
+pub fn store_forced_blueprint<Host: Runtime, Tx: TransactionL2>(
     host: &mut Host,
-    blueprint: Blueprint,
+    blueprint: Blueprint<Tx>,
     number: U256,
 ) -> Result<(), Error> {
     let blueprint_path = blueprint_path(number)?;
@@ -300,26 +298,26 @@ const MAXIMUM_SIZE_OF_DELAYED_TRANSACTION: usize = MAX_INPUT_MESSAGE_SIZE;
 /// Only used for test, as all errors are handled in the same way
 #[cfg_attr(feature = "benchmark", allow(dead_code))]
 #[derive(Debug, PartialEq)]
-pub enum BlueprintValidity {
-    Valid(Blueprint),
+pub enum BlueprintValidity<Tx: TransactionL2> {
+    Valid(Blueprint<Tx>),
     InvalidParentHash,
     TimestampFromPast,
     TimestampFromFuture,
     DecoderError(DecoderError),
-    DelayedHashMissing(EthHash),
+    DelayedHashMissing(Tx::Hash),
     BlueprintTooLarge,
 }
 
-fn fetch_delayed_txs<Host: Runtime>(
+fn fetch_delayed_txs<Host: Runtime, Tx: TransactionL2>(
     host: &mut Host,
-    blueprint_with_hashes: BlueprintWithDelayedHashes,
-    delayed_inbox: &mut DelayedInbox,
+    blueprint_with_hashes: BlueprintWithDelayedHashes<Tx>,
+    delayed_inbox: &mut DelayedInbox<Tx>,
     current_blueprint_size: usize,
-) -> anyhow::Result<(BlueprintValidity, usize)> {
+) -> anyhow::Result<(BlueprintValidity<Tx>, usize)> {
     let mut delayed_txs = vec![];
     let mut total_size = current_blueprint_size;
     for tx_hash in blueprint_with_hashes.delayed_hashes {
-        let tx = delayed_inbox.find_transaction(host, tx_hash)?;
+        let tx = delayed_inbox.find_transaction(host, tx_hash.clone())?;
         // This is overestimated, as the transactions cannot be chunked in the
         // delayed bridge.
         total_size += MAXIMUM_SIZE_OF_DELAYED_TRANSACTION;
@@ -339,15 +337,15 @@ fn fetch_delayed_txs<Host: Runtime>(
         .transactions
         .into_iter()
         .map(|tx_common| {
-            let tx_hash = Keccak256::digest(&tx_common).into();
-            let tx_common = EthereumTransactionCommon::from_bytes(&tx_common)?;
+            let tx_hash = Tx::hash_body(&tx_common);
+            let tx_common = Tx::from_bytes(&tx_common)?;
 
             Ok(Transaction {
                 tx_hash,
                 content: TransactionContent::L2(tx_common),
             })
         })
-        .collect::<anyhow::Result<Vec<Transaction>>>()?;
+        .collect::<anyhow::Result<Vec<Transaction<Tx>>>>()?;
 
     delayed_txs.extend(transactions_with_hashes);
     Ok((
@@ -367,18 +365,18 @@ fn fetch_delayed_txs<Host: Runtime>(
 pub const DEFAULT_MAX_BLUEPRINT_LOOKAHEAD_IN_SECONDS: i64 = 300i64;
 
 #[allow(clippy::too_many_arguments)]
-fn parse_and_validate_blueprint<Host: Runtime>(
+fn parse_and_validate_blueprint<Host: Runtime, Tx: TransactionL2>(
     host: &mut Host,
     bytes: &[u8],
-    delayed_inbox: &mut DelayedInbox,
+    delayed_inbox: &mut DelayedInbox<Tx>,
     current_blueprint_size: usize,
     evm_node_flag: bool,
     max_blueprint_lookahead_in_seconds: i64,
     parent_hash: H256,
     head_timestamp: Timestamp,
-) -> anyhow::Result<(BlueprintValidity, usize)> {
+) -> anyhow::Result<(BlueprintValidity<Tx>, usize)> {
     // Decode
-    match rlp::decode::<BlueprintWithDelayedHashes>(bytes) {
+    match rlp::decode::<BlueprintWithDelayedHashes<Tx>>(bytes) {
         Err(e) => Ok((BlueprintValidity::DecoderError(e), bytes.len())),
         Ok(blueprint_with_hashes) => {
             // Validate parent hash
@@ -438,10 +436,10 @@ fn parse_and_validate_blueprint<Host: Runtime>(
     }
 }
 
-fn invalidate_blueprint<Host: Runtime>(
+fn invalidate_blueprint<Host: Runtime, Tx: TransactionL2>(
     host: &mut Host,
     blueprint_path: &OwnedPath,
-    error: &BlueprintValidity,
+    error: &BlueprintValidity<Tx>,
 ) -> Result<(), RuntimeError> {
     log!(
         host,
@@ -454,21 +452,21 @@ fn invalidate_blueprint<Host: Runtime>(
     host.store_delete(blueprint_path)
 }
 
-fn read_all_chunks_and_validate<Host: Runtime>(
+fn read_all_chunks_and_validate<Host: Runtime, Tx: TransactionL2>(
     host: &mut Host,
     blueprint_path: &OwnedPath,
     nb_chunks: u16,
-    config: &mut Configuration,
+    config: &mut Configuration<Tx>,
     parent_hash: H256,
     previous_timestamp: Timestamp,
-) -> anyhow::Result<(Option<Blueprint>, usize)> {
+) -> anyhow::Result<(Option<Blueprint<Tx>>, usize)> {
     let mut chunks = vec![];
     let mut size = 0;
     if nb_chunks > MAXIMUM_NUMBER_OF_CHUNKS {
         invalidate_blueprint(
             host,
             blueprint_path,
-            &BlueprintValidity::BlueprintTooLarge,
+            &BlueprintValidity::BlueprintTooLarge::<Tx>,
         )?;
         return Ok((None, 0));
     };
@@ -522,13 +520,13 @@ fn read_all_chunks_and_validate<Host: Runtime>(
     }
 }
 
-pub fn read_blueprint<Host: Runtime>(
+pub fn read_blueprint<Host: Runtime, Tx: TransactionL2>(
     host: &mut Host,
-    config: &mut Configuration,
+    config: &mut Configuration<Tx>,
     number: U256,
     parent_hash: H256,
     previous_timestamp: Timestamp,
-) -> anyhow::Result<(Option<Blueprint>, usize)> {
+) -> anyhow::Result<(Option<Blueprint<Tx>>, usize)> {
     let blueprint_path = blueprint_path(number)?;
     let exists = host.store_has(&blueprint_path)?.is_some();
     if exists {
@@ -576,10 +574,10 @@ pub fn read_blueprint<Host: Runtime>(
 }
 
 #[cfg(test)]
-pub fn read_next_blueprint<Host: Runtime>(
+pub fn read_next_blueprint<Host: Runtime, Tx: TransactionL2>(
     host: &mut Host,
-    config: &mut Configuration,
-) -> anyhow::Result<(Option<Blueprint>, usize)> {
+    config: &mut Configuration<Tx>,
+) -> anyhow::Result<(Option<Blueprint<Tx>>, usize)> {
     use crate::block_storage;
     let (number, parent_hash, previous_timestamp) =
         match block_storage::read_current(host) {
@@ -615,17 +613,19 @@ mod tests {
     use crate::configuration::{DalConfiguration, TezosContracts};
     use crate::storage::store_last_info_per_level_timestamp;
     use crate::tick_model::constants::MAX_ALLOWED_TICKS;
+    use crate::transaction::EthHash;
     use primitive_types::H256;
     use tezos_crypto_rs::hash::ContractKt1Hash;
     use tezos_ethereum::transaction::TRANSACTION_HASH_SIZE;
+    use tezos_ethereum::tx_common::EthereumTransactionCommon;
     use tezos_evm_runtime::runtime::MockKernelHost;
     use tezos_smart_rollup_encoding::public_key::PublicKey;
     use tezos_smart_rollup_host::runtime::Runtime as SdkRuntime; // Used to put traits interface in the scope
 
     fn test_invalid_sequencer_blueprint_is_removed(enable_dal: bool) {
         let mut host = MockKernelHost::default();
-        let delayed_inbox =
-            DelayedInbox::new(&mut host).expect("Delayed inbox should be created");
+        let delayed_inbox = DelayedInbox::<EthereumTransactionCommon>::new(&mut host)
+            .expect("Delayed inbox should be created");
         let delayed_bridge: ContractKt1Hash =
             ContractKt1Hash::from_base58_check("KT18amZmM5W7qDWVt2pH6uj7sCEd3kbzLrHT")
                 .unwrap();
@@ -664,13 +664,14 @@ mod tests {
             .unwrap(),
         );
 
-        let blueprint_with_invalid_hash: BlueprintWithDelayedHashes =
-            BlueprintWithDelayedHashes {
-                delayed_hashes: vec![dummy_tx_hash],
-                parent_hash: dummy_parent_hash,
-                timestamp: Timestamp::from(42),
-                transactions: vec![],
-            };
+        let blueprint_with_invalid_hash: BlueprintWithDelayedHashes<
+            EthereumTransactionCommon,
+        > = BlueprintWithDelayedHashes {
+            delayed_hashes: vec![dummy_tx_hash],
+            parent_hash: dummy_parent_hash,
+            timestamp: Timestamp::from(42),
+            transactions: vec![],
+        };
         let blueprint_with_hashes_bytes =
             rlp::Encodable::rlp_bytes(&blueprint_with_invalid_hash);
 
@@ -684,8 +685,8 @@ mod tests {
 
         store_last_info_per_level_timestamp(&mut host, Timestamp::from(40)).unwrap();
 
-        let mut delayed_inbox =
-            DelayedInbox::new(&mut host).expect("Delayed inbox should be created");
+        let mut delayed_inbox = DelayedInbox::<EthereumTransactionCommon>::new(&mut host)
+            .expect("Delayed inbox should be created");
         // Blueprint should have invalid parent hash
         let validity = parse_and_validate_blueprint(
             &mut host,
@@ -704,8 +705,11 @@ mod tests {
         );
 
         // Store blueprint
-        store_sequencer_blueprint(&mut host, seq_blueprint)
-            .expect("Should be able to store sequencer blueprint");
+        store_sequencer_blueprint::<MockKernelHost, EthereumTransactionCommon>(
+            &mut host,
+            seq_blueprint,
+        )
+        .expect("Should be able to store sequencer blueprint");
 
         // Blueprint 0 should be stored
         let blueprint_path = blueprint_path(U256::zero()).unwrap();
@@ -728,13 +732,14 @@ mod tests {
         assert!(!exists);
 
         // Test with invalid parent hash
-        let blueprint_with_invalid_parent_hash: BlueprintWithDelayedHashes =
-            BlueprintWithDelayedHashes {
-                delayed_hashes: vec![],
-                parent_hash: H256::zero(),
-                timestamp: Timestamp::from(42),
-                transactions: vec![],
-            };
+        let blueprint_with_invalid_parent_hash: BlueprintWithDelayedHashes<
+            EthereumTransactionCommon,
+        > = BlueprintWithDelayedHashes {
+            delayed_hashes: vec![],
+            parent_hash: H256::zero(),
+            timestamp: Timestamp::from(42),
+            transactions: vec![],
+        };
         let blueprint_with_hashes_bytes =
             rlp::Encodable::rlp_bytes(&blueprint_with_invalid_parent_hash);
 
@@ -746,8 +751,8 @@ mod tests {
             chain_id: None,
         };
 
-        let mut delayed_inbox =
-            DelayedInbox::new(&mut host).expect("Delayed inbox should be created");
+        let mut delayed_inbox = DelayedInbox::<EthereumTransactionCommon>::new(&mut host)
+            .expect("Delayed inbox should be created");
         // Blueprint should have invalid parent hash
         let validity = parse_and_validate_blueprint(
             &mut host,
@@ -763,8 +768,11 @@ mod tests {
         assert_eq!(validity.0, BlueprintValidity::InvalidParentHash);
 
         // Store blueprint
-        store_sequencer_blueprint(&mut host, seq_blueprint)
-            .expect("Should be able to store sequencer blueprint");
+        store_sequencer_blueprint::<MockKernelHost, EthereumTransactionCommon>(
+            &mut host,
+            seq_blueprint,
+        )
+        .expect("Should be able to store sequencer blueprint");
         // Blueprint 0 should be stored
         let exists = host.store_has(&blueprint_path).unwrap().is_some();
         assert!(exists);

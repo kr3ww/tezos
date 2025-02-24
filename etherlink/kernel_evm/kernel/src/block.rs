@@ -34,6 +34,7 @@ use primitive_types::{H160, H256, U256};
 use tezos_ethereum::block::BlockConstants;
 use tezos_ethereum::block::EthBlock;
 use tezos_ethereum::transaction::TransactionHash;
+use tezos_ethereum::tx_common::EthereumTransactionCommon;
 use tezos_evm_logging::{log, Level::*, Verbosity};
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_evm_runtime::safe_storage::SafeStorage;
@@ -94,12 +95,12 @@ enum BlockInProgressProvenance {
 
 fn on_invalid_transaction<Host: Runtime>(
     host: &mut Host,
-    transaction: &Transaction,
+    transaction: &Transaction<EthereumTransactionCommon>,
     block_in_progress: &mut BlockInProgress,
     data_size: u64,
 ) {
     if transaction.is_delayed() {
-        block_in_progress.register_delayed_transaction(transaction.tx_hash);
+        block_in_progress.register_delayed_transaction(transaction.tx_hash.0);
     }
 
     block_in_progress.account_for_invalid_transaction(data_size);
@@ -201,7 +202,7 @@ fn compute<Host: Runtime>(
                 estimated_ticks_used,
             }) => {
                 if transaction.is_delayed() {
-                    block_in_progress.register_delayed_transaction(transaction.tx_hash);
+                    block_in_progress.register_delayed_transaction(transaction.tx_hash.0);
                 }
 
                 block_in_progress.register_valid_transaction(
@@ -252,7 +253,7 @@ enum BlueprintParsing {
 fn next_bip_from_blueprints<Host: Runtime>(
     host: &mut Host,
     tick_counter: &TickCounter,
-    config: &mut Configuration,
+    config: &mut Configuration<EthereumTransactionCommon>,
     kernel_upgrade: &Option<KernelUpgrade>,
 ) -> Result<BlueprintParsing, anyhow::Error> {
     let (
@@ -428,7 +429,7 @@ fn revert_block<Host: Runtime>(
 
 fn clean_delayed_transactions(
     host: &mut impl Runtime,
-    delayed_inbox: &mut DelayedInbox,
+    delayed_inbox: &mut DelayedInbox<EthereumTransactionCommon>,
     delayed_txs: Vec<TransactionHash>,
 ) -> anyhow::Result<()> {
     for hash in delayed_txs {
@@ -442,7 +443,7 @@ fn promote_block<Host: Runtime>(
     outbox_queue: &OutboxQueue<'_, impl Path>,
     block_in_progress_provenance: &BlockInProgressProvenance,
     block: EthBlock,
-    config: &mut Configuration,
+    config: &mut Configuration<EthereumTransactionCommon>,
     delayed_txs: Vec<TransactionHash>,
 ) -> anyhow::Result<()> {
     if let BlockInProgressProvenance::Storage = block_in_progress_provenance {
@@ -454,7 +455,7 @@ fn promote_block<Host: Runtime>(
     drop_blueprint(safe_host.host, block_header.blueprint_header.number)?;
     store_current_block_header(safe_host.host, &block_header)?;
 
-    Event::BlueprintApplied {
+    Event::BlueprintApplied::<EthereumTransactionCommon> {
         number: block_header.blueprint_header.number,
         hash: block_header.evm_block_header.hash,
     }
@@ -479,7 +480,7 @@ fn promote_block<Host: Runtime>(
 
 pub fn produce<Host: Runtime>(
     host: &mut Host,
-    config: &mut Configuration,
+    config: &mut Configuration<EthereumTransactionCommon>,
     sequencer_pool_address: Option<H160>,
     tracer_input: Option<TracerInput>,
 ) -> Result<ComputationResult, anyhow::Error> {
@@ -609,7 +610,6 @@ pub fn produce<Host: Runtime>(
 mod tests {
     use super::*;
     use crate::block_storage;
-    use crate::blueprint::Blueprint;
     use crate::blueprint_storage::read_next_blueprint;
     use crate::blueprint_storage::store_inbox_blueprint;
     use crate::blueprint_storage::store_inbox_blueprint_by_number;
@@ -620,7 +620,7 @@ mod tests {
     use crate::storage::read_last_info_per_level_timestamp;
     use crate::storage::{read_transaction_receipt, read_transaction_receipt_status};
     use crate::tick_model::constants::MAX_ALLOWED_TICKS;
-    use crate::transaction::Transaction;
+    use crate::transaction::EthHash;
     use crate::transaction::TransactionContent;
     use crate::transaction::TransactionContent::L2Delayed;
     use crate::transaction::TransactionContent::L2;
@@ -639,6 +639,9 @@ mod tests {
     use tezos_evm_runtime::runtime::Runtime;
     use tezos_smart_rollup_encoding::timestamp::Timestamp;
     use tezos_smart_rollup_host::runtime::Runtime as SdkRuntime;
+
+    type Blueprint = crate::blueprint::Blueprint<EthereumTransactionCommon>;
+    type Transaction = crate::transaction::Transaction<EthereumTransactionCommon>;
 
     fn blueprint(transactions: Vec<Transaction>) -> Blueprint {
         Blueprint {
@@ -688,7 +691,7 @@ mod tests {
     const DUMMY_BASE_FEE_PER_GAS: u64 = MINIMUM_BASE_FEE_PER_GAS;
     const DUMMY_DA_FEE: u64 = DA_FEE_PER_BYTE;
 
-    fn dummy_configuration() -> Configuration {
+    fn dummy_configuration() -> Configuration<EthereumTransactionCommon> {
         Configuration {
             chain_config: ChainConfig::Evm(EvmChainConfig::create_config(
                 DUMMY_CHAIN_ID,
@@ -841,8 +844,8 @@ mod tests {
         host: &mut Host,
         evm_account_storage: &mut EthereumAccountStorage,
     ) {
-        let tx_hash_0 = [0; TRANSACTION_HASH_SIZE];
-        let tx_hash_1 = [1; TRANSACTION_HASH_SIZE];
+        let tx_hash_0 = EthHash([0; TRANSACTION_HASH_SIZE]);
+        let tx_hash_1 = EthHash([1; TRANSACTION_HASH_SIZE]);
 
         let transactions = vec![
             Transaction {
@@ -889,7 +892,7 @@ mod tests {
         )
         .unwrap();
 
-        let tx_hash = [0; TRANSACTION_HASH_SIZE];
+        let tx_hash = EthHash([0; TRANSACTION_HASH_SIZE]);
 
         let invalid_tx = Transaction {
             tx_hash,
@@ -912,7 +915,7 @@ mod tests {
             .expect("The block production failed.");
 
         assert!(
-            read_transaction_receipt_status(&mut host, &tx_hash).is_err(),
+            read_transaction_receipt_status(&mut host, &tx_hash.0).is_err(),
             "Invalid transaction should not have a receipt"
         );
     }
@@ -927,7 +930,7 @@ mod tests {
         )
         .unwrap();
 
-        let tx_hash = [0; TRANSACTION_HASH_SIZE];
+        let tx_hash = EthHash([0; TRANSACTION_HASH_SIZE]);
 
         let valid_tx = Transaction {
             tx_hash,
@@ -950,7 +953,7 @@ mod tests {
         produce(&mut host, &mut dummy_configuration(), None, None)
             .expect("The block production failed.");
 
-        let status = read_transaction_receipt_status(&mut host, &tx_hash)
+        let status = read_transaction_receipt_status(&mut host, &tx_hash.0)
             .expect("Should have found receipt");
         assert_eq!(TransactionStatus::Success, status);
     }
@@ -960,7 +963,7 @@ mod tests {
     fn test_valid_transactions_receipt_contract_address() {
         let mut host = MockKernelHost::default();
 
-        let tx_hash = [0; TRANSACTION_HASH_SIZE];
+        let tx_hash = EthHash([0; TRANSACTION_HASH_SIZE]);
         let tx = dummy_eth_transaction_deploy();
         assert_eq!(
             H160::from_str("af1276cbb260bb13deddb4209ae99ae6e497f446").unwrap(),
@@ -986,7 +989,7 @@ mod tests {
 
         produce(&mut host, &mut dummy_configuration(), None, None)
             .expect("The block production failed.");
-        let receipt = read_transaction_receipt(&mut host, &tx_hash)
+        let receipt = read_transaction_receipt(&mut host, &tx_hash.0)
             .expect("should have found receipt");
         assert_eq!(TransactionStatus::Success, receipt.status);
         assert_eq!(
@@ -1031,9 +1034,8 @@ mod tests {
         )
         .unwrap();
 
-        let tx_hash_0 = [0; TRANSACTION_HASH_SIZE];
-        let tx_hash_1 = [1; TRANSACTION_HASH_SIZE];
-
+        let tx_hash_0 = EthHash([0; TRANSACTION_HASH_SIZE]);
+        let tx_hash_1 = EthHash([1; TRANSACTION_HASH_SIZE]);
         let transaction_0 = vec![Transaction {
             tx_hash: tx_hash_0,
             content: L2(dummy_eth_transaction_zero()),
@@ -1089,8 +1091,8 @@ mod tests {
         )
         .unwrap();
 
-        let tx_hash_0 = [0; TRANSACTION_HASH_SIZE];
-        let tx_hash_1 = [1; TRANSACTION_HASH_SIZE];
+        let tx_hash_0 = EthHash([0; TRANSACTION_HASH_SIZE]);
+        let tx_hash_1 = EthHash([1; TRANSACTION_HASH_SIZE]);
 
         let transactions = vec![
             Transaction {
@@ -1117,9 +1119,9 @@ mod tests {
 
         produce(&mut host, &mut dummy_configuration(), None, None)
             .expect("The block production failed.");
-        let receipt0 = read_transaction_receipt(&mut host, &tx_hash_0)
+        let receipt0 = read_transaction_receipt(&mut host, &tx_hash_0.0)
             .expect("should have found receipt");
-        let receipt1 = read_transaction_receipt(&mut host, &tx_hash_1)
+        let receipt1 = read_transaction_receipt(&mut host, &tx_hash_1.0)
             .expect("should have found receipt");
 
         assert_eq!(receipt0.cumulative_gas_used, base_gas + gas_for_fees);
@@ -1148,7 +1150,7 @@ mod tests {
         let mut host = MockKernelHost::default();
 
         let tx = Transaction {
-            tx_hash: [0; TRANSACTION_HASH_SIZE],
+            tx_hash: EthHash([0; TRANSACTION_HASH_SIZE]),
             content: L2(dummy_eth_transaction_zero()),
         };
 
@@ -1269,7 +1271,7 @@ mod tests {
 
         // tx is valid because correct nonce and account provisionned
         let valid_tx = Transaction {
-            tx_hash: [0; TRANSACTION_HASH_SIZE],
+            tx_hash: EthHash([0; TRANSACTION_HASH_SIZE]),
             content: TransactionContent::L2(dummy_eth_transaction_zero()),
         };
         let transactions = vec![valid_tx].into();
@@ -1357,7 +1359,8 @@ mod tests {
         set_balance(&mut host, &mut evm_account_storage, &caller, fees);
 
         // Prepare a invalid transaction, i.e. with not enough funds.
-        let tx_hash = [0; TRANSACTION_HASH_SIZE];
+        let tx_hash = EthHash([0; TRANSACTION_HASH_SIZE]);
+
         let transaction = Transaction {
             tx_hash,
             content: L2(tx),
@@ -1369,7 +1372,7 @@ mod tests {
         produce(&mut host, &mut dummy_configuration(), None, None)
             .expect("The block production failed.");
         assert!(
-            read_transaction_receipt(&mut host, &tx_hash).is_err(),
+            read_transaction_receipt(&mut host, &tx_hash.0).is_err(),
             "Transaction is invalid, so should not have a receipt"
         );
 
@@ -1380,7 +1383,7 @@ mod tests {
 
     /// A blueprint that should produce 1 block with an invalid transaction
     fn almost_empty_blueprint() -> Blueprint {
-        let tx_hash = [0; TRANSACTION_HASH_SIZE];
+        let tx_hash = EthHash([0; TRANSACTION_HASH_SIZE]);
 
         // transaction should be invalid
         let tx = Transaction {
@@ -1486,7 +1489,7 @@ mod tests {
 
     fn wrap_transaction(nonce: u64, tx: EthereumTransactionCommon) -> Transaction {
         Transaction {
-            tx_hash: hash_from_nonce(nonce),
+            tx_hash: EthHash(hash_from_nonce(nonce)),
             content: TransactionContent::L2(tx),
         }
     }
@@ -1657,9 +1660,11 @@ mod tests {
             "There should be some transactions left"
         );
 
-        let _next_blueprint =
-            read_next_blueprint(&mut host, &mut Configuration::default())
-                .expect("The next blueprint should be available");
+        let _next_blueprint = read_next_blueprint(
+            &mut host,
+            &mut Configuration::<EthereumTransactionCommon>::default(),
+        )
+        .expect("The next blueprint should be available");
     }
 
     #[test]
@@ -1697,7 +1702,7 @@ mod tests {
         // *NB*: due to the da fee, this will fail by default - so we inject it through the
         // delayed inbox instead, so that it doesn't pay the da fee.
         let tx = Transaction {
-            tx_hash,
+            tx_hash: EthHash(tx_hash),
             content: L2Delayed(transaction),
         };
 
@@ -1841,9 +1846,9 @@ mod tests {
         )
         .unwrap();
 
-        let tx_hash = [0; TRANSACTION_HASH_SIZE];
-        let tx_hash_eip1559 = [1; TRANSACTION_HASH_SIZE];
-        let tx_hash_eip2930 = [2; TRANSACTION_HASH_SIZE];
+        let tx_hash = EthHash([0; TRANSACTION_HASH_SIZE]);
+        let tx_hash_eip1559 = EthHash([1; TRANSACTION_HASH_SIZE]);
+        let tx_hash_eip2930 = EthHash([2; TRANSACTION_HASH_SIZE]);
 
         let valid_tx = Transaction {
             tx_hash,
@@ -1877,15 +1882,15 @@ mod tests {
         produce(&mut host, &mut dummy_configuration(), None, None)
             .expect("The block production failed.");
 
-        let receipt = read_transaction_receipt(&mut host, &tx_hash)
+        let receipt = read_transaction_receipt(&mut host, &tx_hash.0)
             .expect("Should have found receipt");
         assert_eq!(receipt.type_, TransactionType::Legacy);
 
-        let receipt_eip1559 = read_transaction_receipt(&mut host, &tx_hash_eip1559)
+        let receipt_eip1559 = read_transaction_receipt(&mut host, &tx_hash_eip1559.0)
             .expect("Should have found receipt");
         assert_eq!(receipt_eip1559.type_, TransactionType::Eip1559);
 
-        let receipt_eip2930 = read_transaction_receipt(&mut host, &tx_hash_eip2930)
+        let receipt_eip2930 = read_transaction_receipt(&mut host, &tx_hash_eip2930.0)
             .expect("Should have found receipt");
         assert_eq!(receipt_eip2930.type_, TransactionType::Eip2930);
     }

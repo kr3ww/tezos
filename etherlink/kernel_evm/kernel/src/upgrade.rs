@@ -23,6 +23,7 @@ use tezos_ethereum::rlp_helpers::decode_field;
 use tezos_ethereum::rlp_helpers::decode_public_key;
 use tezos_ethereum::rlp_helpers::decode_timestamp;
 use tezos_ethereum::rlp_helpers::next;
+use tezos_ethereum::tx_common::EthereumTransactionCommon;
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_smart_rollup_core::PREIMAGE_HASH_SIZE;
@@ -90,7 +91,7 @@ pub fn store_kernel_upgrade<Host: Runtime>(
         hex::encode(kernel_upgrade.preimage_hash),
         kernel_upgrade.activation_timestamp
     );
-    Event::Upgrade(kernel_upgrade.clone()).store(host)?;
+    Event::<EthereumTransactionCommon>::Upgrade(kernel_upgrade.clone()).store(host)?;
     let path = OwnedPath::from(KERNEL_UPGRADE);
     let bytes = &kernel_upgrade.rlp_bytes();
     host.store_write_all(&path, bytes)
@@ -198,7 +199,8 @@ pub fn store_sequencer_upgrade<Host: Runtime>(
         sequencer_upgrade.activation_timestamp
     );
     let bytes = &sequencer_upgrade.rlp_bytes();
-    Event::SequencerUpgrade(sequencer_upgrade).store(host)?;
+    Event::<EthereumTransactionCommon>::SequencerUpgrade(sequencer_upgrade)
+        .store(host)?;
     let path = OwnedPath::from(SEQUENCER_UPGRADE);
     host.store_write_all(&path, bytes)
         .context("Failed to store sequencer upgrade")

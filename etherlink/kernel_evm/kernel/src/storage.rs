@@ -9,6 +9,7 @@ use crate::block_in_progress::BlockInProgress;
 use crate::event::Event;
 use crate::simulation::SimulationResult;
 use crate::tick_model::constants::MAXIMUM_GAS_LIMIT;
+use crate::transaction::TransactionL2;
 use anyhow::Context;
 use evm_execution::trace::{
     CallTracerInput, StructLoggerInput, TracerInput, CALL_TRACER_CONFIG_PREFIX,
@@ -243,7 +244,9 @@ const CHUNKED_TRANSACTIONS: RefPath = RefPath::assert_from(b"/chunked_transactio
 const CHUNKED_TRANSACTION_NUM_CHUNKS: RefPath = RefPath::assert_from(b"/num_chunks");
 const CHUNKED_HASHES: RefPath = RefPath::assert_from(b"/chunk_hashes");
 
-pub fn chunked_transaction_path(tx_hash: &TransactionHash) -> Result<OwnedPath, Error> {
+pub fn chunked_transaction_path<Tx: TransactionL2>(
+    tx_hash: &Tx::Hash,
+) -> Result<OwnedPath, Error> {
     let hash = hex::encode(tx_hash);
     let raw_chunked_transaction_path: Vec<u8> = format!("/{}", hash).into();
     let chunked_transaction_path = OwnedPath::try_from(raw_chunked_transaction_path)?;
@@ -297,11 +300,11 @@ fn chunked_transaction_num_chunks_by_path<Host: Runtime>(
     Ok(u16::from_le_bytes(buffer))
 }
 
-pub fn chunked_transaction_num_chunks<Host: Runtime>(
+pub fn chunked_transaction_num_chunks<Host: Runtime, Tx: TransactionL2>(
     host: &mut Host,
-    tx_hash: &TransactionHash,
+    tx_hash: &Tx::Hash,
 ) -> Result<u16, Error> {
-    let chunked_transaction_path = chunked_transaction_path(tx_hash)?;
+    let chunked_transaction_path = chunked_transaction_path::<Tx>(tx_hash)?;
     chunked_transaction_num_chunks_by_path(host, &chunked_transaction_path)
 }
 
@@ -368,23 +371,23 @@ pub fn remove_chunked_transaction_by_path<Host: Runtime>(
     host.store_delete(path).map_err(Error::from)
 }
 
-pub fn remove_chunked_transaction<Host: Runtime>(
+pub fn remove_chunked_transaction<Host: Runtime, Tx: TransactionL2>(
     host: &mut Host,
-    tx_hash: &TransactionHash,
+    tx_hash: &Tx::Hash,
 ) -> Result<(), Error> {
-    let chunked_transaction_path = chunked_transaction_path(tx_hash)?;
+    let chunked_transaction_path = chunked_transaction_path::<Tx>(tx_hash)?;
     remove_chunked_transaction_by_path(host, &chunked_transaction_path)
 }
 
 /// Store the transaction chunk in the storage. Returns the full transaction
 /// if the last chunk to store is the last missing chunk.
-pub fn store_transaction_chunk<Host: Runtime>(
+pub fn store_transaction_chunk<Host: Runtime, Tx: TransactionL2>(
     host: &mut Host,
-    tx_hash: &TransactionHash,
+    tx_hash: &Tx::Hash,
     i: u16,
     data: Vec<u8>,
 ) -> Result<Option<Vec<u8>>, Error> {
-    let chunked_transaction_path = chunked_transaction_path(tx_hash)?;
+    let chunked_transaction_path = chunked_transaction_path::<Tx>(tx_hash)?;
     let num_chunks =
         chunked_transaction_num_chunks_by_path(host, &chunked_transaction_path)?;
 
@@ -403,13 +406,13 @@ pub fn store_transaction_chunk<Host: Runtime>(
     }
 }
 
-pub fn create_chunked_transaction<Host: Runtime>(
+pub fn create_chunked_transaction<Host: Runtime, Tx: TransactionL2>(
     host: &mut Host,
-    tx_hash: &TransactionHash,
+    tx_hash: &Tx::Hash,
     num_chunks: u16,
-    chunk_hashes: Vec<TransactionHash>,
+    chunk_hashes: Vec<Tx::Hash>,
 ) -> Result<(), Error> {
-    let chunked_transaction_path = chunked_transaction_path(tx_hash)?;
+    let chunked_transaction_path = chunked_transaction_path::<Tx>(tx_hash)?;
 
     // A new chunked transaction creates the `../<tx_hash>/num_chunks`, if there
     // is at least one key, it was already created.
@@ -436,8 +439,10 @@ pub fn create_chunked_transaction<Host: Runtime>(
     )?;
 
     for chunk_hash in chunk_hashes.iter() {
-        let chunk_hash_path =
-            chunked_hash_transaction_path(chunk_hash, &chunked_transaction_path)?;
+        let chunk_hash_path = chunked_hash_transaction_path(
+            Tx::tx_hash_to_u8(chunk_hash),
+            &chunked_transaction_path,
+        )?;
         host.store_write(&chunk_hash_path, &[0], 0)?
     }
 
@@ -803,7 +808,10 @@ pub fn clear_events<Host: Runtime>(host: &mut Host) -> anyhow::Result<()> {
     }
 }
 
-pub fn store_event<Host: Runtime>(host: &mut Host, event: &Event) -> anyhow::Result<()> {
+pub fn store_event<Host: Runtime, Tx: TransactionL2>(
+    host: &mut Host,
+    event: &Event<Tx>,
+) -> anyhow::Result<()> {
     let index = IndexableStorage::new(&EVENTS)?;
     index
         .push_value(host, &event.rlp_bytes())

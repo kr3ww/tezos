@@ -4,7 +4,7 @@
 
 use tezos_ethereum::transaction::IndexedLog;
 
-use crate::transaction::Transaction;
+use crate::transaction::{Transaction, TransactionL2};
 
 use self::constants::TICKS_FOR_CRYPTO;
 
@@ -127,13 +127,13 @@ pub fn ticks_of_invalid_transaction(tx_data_size: u64) -> u64 {
 /// Adds the possible overhead this is not accounted during the validation of
 /// the transaction. Transaction evaluation (the interpreter) accounts for the
 /// ticks itself [resulting_ticks].
-pub fn ticks_of_valid_transaction(
-    transaction: &Transaction,
+pub fn ticks_of_valid_transaction<Tx: TransactionL2>(
+    transaction: &Transaction<Tx>,
     resulting_ticks: u64,
 ) -> u64 {
     use crate::transaction::TransactionContent::*;
 
-    match &transaction.content {
+    match transaction.content {
         L2(_) | L2Delayed(_) => {
             ticks_of_valid_transaction_ethereum(resulting_ticks, transaction.data_size())
         }

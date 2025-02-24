@@ -255,7 +255,9 @@ pub mod tests {
     // purely for consistency.
     const MAX_CHUNK_SIZE: usize = 3957;
 
-    pub fn dummy_big_blueprint(nb_transactions: usize) -> BlueprintWithDelayedHashes {
+    pub fn dummy_big_blueprint(
+        nb_transactions: usize,
+    ) -> BlueprintWithDelayedHashes<EthereumTransactionCommon> {
         let transactions = repeat(())
             .enumerate()
             .map(|(i, ())| dummy_transaction(i as u8).to_bytes())
@@ -271,7 +273,7 @@ pub mod tests {
     }
 
     pub fn chunk_blueprint(
-        blueprint: BlueprintWithDelayedHashes,
+        blueprint: BlueprintWithDelayedHashes<EthereumTransactionCommon>,
         number: U256,
     ) -> Vec<UnsignedSequencerBlueprint> {
         let bytes = blueprint.rlp_bytes();

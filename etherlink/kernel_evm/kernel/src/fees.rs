@@ -73,7 +73,7 @@ pub struct FeeUpdates {
     pub compensate_sequencer_amount: U256,
 }
 
-impl TransactionContent {
+impl TransactionContent<EthereumTransactionCommon> {
     /// Returns fee updates of the transaction.
     ///
     /// *NB* this is not the gas price used _for execution_, but rather the gas price that

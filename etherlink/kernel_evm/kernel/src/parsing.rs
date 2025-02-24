@@ -11,6 +11,7 @@ use crate::tick_model::constants::{
     TICKS_FOR_BLUEPRINT_CHUNK_SIGNATURE, TICKS_FOR_DELAYED_MESSAGES,
     TICKS_PER_DEPOSIT_PARSING,
 };
+use crate::transaction::TransactionL2;
 use crate::{
     bridge::Deposit,
     dal_slot_import_signal::DalSlotImportSignals,
@@ -23,13 +24,9 @@ use evm_execution::fa_bridge::deposit::FaDeposit;
 use evm_execution::fa_bridge::TICKS_PER_FA_DEPOSIT_PARSING;
 use primitive_types::U256;
 use rlp::Encodable;
-use sha3::{Digest, Keccak256};
 use tezos_crypto_rs::{hash::ContractKt1Hash, PublicKeySignatureVerifier};
-use tezos_ethereum::{
-    rlp_helpers::FromRlpBytes,
-    transaction::{TransactionHash, TRANSACTION_HASH_SIZE},
-    tx_common::EthereumTransactionCommon,
-};
+// use tezos_ethereum::transaction::TransactionHash;
+use tezos_ethereum::{rlp_helpers::FromRlpBytes, transaction::TRANSACTION_HASH_SIZE};
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_smart_rollup_encoding::{
@@ -96,17 +93,17 @@ pub struct LevelWithInfo {
 }
 
 #[derive(Debug, PartialEq, Clone)]
-pub enum ProxyInput {
-    SimpleTransaction(Box<Transaction>),
+pub enum ProxyInput<Tx: TransactionL2> {
+    SimpleTransaction(Box<Transaction<Tx>>),
     NewChunkedTransaction {
-        tx_hash: TransactionHash,
+        tx_hash: Tx::Hash,
         num_chunks: u16,
-        chunk_hashes: Vec<TransactionHash>,
+        chunk_hashes: Vec<Tx::Hash>,
     },
     TransactionChunk {
-        tx_hash: TransactionHash,
+        tx_hash: Tx::Hash,
         i: u16,
-        chunk_hash: TransactionHash,
+        chunk_hash: Tx::Hash,
         data: Vec<u8>,
     },
 }
@@ -121,8 +118,8 @@ pub enum SequencerBlueprintRes {
 }
 
 #[derive(Debug, PartialEq, Clone)]
-pub enum SequencerInput {
-    DelayedInput(Box<Transaction>),
+pub enum SequencerInput<Tx: TransactionL2> {
+    DelayedInput(Box<Transaction<Tx>>),
     SequencerBlueprint(SequencerBlueprintRes),
     DalSlotImportSignals(DalSlotImportSignals),
 }
@@ -190,20 +187,19 @@ pub trait Parsable {
     fn on_fa_deposit(context: &mut Self::Context);
 }
 
-impl ProxyInput {
+impl<Tx: TransactionL2> ProxyInput<Tx> {
     fn parse_simple_transaction(bytes: &[u8]) -> InputResult<Self> {
         // Next 32 bytes is the transaction hash.
         // Remaining bytes is the rlp encoded transaction.
         let (tx_hash, remaining) = parsable!(split_at(bytes, TRANSACTION_HASH_SIZE));
-        let tx_hash: TransactionHash = parsable!(tx_hash.try_into().ok());
-        let produced_hash: [u8; TRANSACTION_HASH_SIZE] =
-            Keccak256::digest(remaining).into();
+        let tx_hash: Tx::Hash = parsable!(Tx::hash_try_into(tx_hash));
+        let produced_hash: Tx::Hash = Tx::hash_body(remaining);
         if tx_hash != produced_hash {
             // The produced hash from the transaction data is not the same as the
             // one sent, the message is ignored.
             return InputResult::Unparsable;
         }
-        let tx: EthereumTransactionCommon = parsable!(remaining.try_into().ok());
+        let tx: Tx = parsable!(Tx::from_bytes(remaining).ok());
         InputResult::Input(Input::ModeSpecific(Self::SimpleTransaction(Box::new(
             Transaction {
                 tx_hash,
@@ -215,7 +211,7 @@ impl ProxyInput {
     fn parse_new_chunked_transaction(bytes: &[u8]) -> InputResult<Self> {
         // Next 32 bytes is the transaction hash.
         let (tx_hash, remaining) = parsable!(split_at(bytes, TRANSACTION_HASH_SIZE));
-        let tx_hash: TransactionHash = parsable!(tx_hash.try_into().ok());
+        let tx_hash: Tx::Hash = parsable!(Tx::hash_try_into(tx_hash));
         // Next 2 bytes is the number of chunks.
         let (num_chunks, remaining) = parsable!(split_at(remaining, 2));
         let num_chunks = u16::from_le_bytes(num_chunks.try_into().unwrap());
@@ -227,7 +223,7 @@ impl ProxyInput {
         for _ in 0..num_chunks {
             let (chunk_hash, remaining_hashes) =
                 parsable!(split_at(remaining, TRANSACTION_HASH_SIZE));
-            let chunk_hash: TransactionHash = parsable!(chunk_hash.try_into().ok());
+            let chunk_hash: Tx::Hash = parsable!(Tx::hash_try_into(chunk_hash));
             remaining = remaining_hashes;
             chunk_hashes.push(chunk_hash)
         }
@@ -241,15 +237,15 @@ impl ProxyInput {
     fn parse_transaction_chunk(bytes: &[u8]) -> InputResult<Self> {
         // Next 32 bytes is the transaction hash.
         let (tx_hash, remaining) = parsable!(split_at(bytes, TRANSACTION_HASH_SIZE));
-        let tx_hash: TransactionHash = parsable!(tx_hash.try_into().ok());
+        let tx_hash: Tx::Hash = parsable!(Tx::hash_try_into(tx_hash));
         // Next 2 bytes is the index.
         let (i, remaining) = parsable!(split_at(remaining, 2));
         let i = u16::from_le_bytes(i.try_into().unwrap());
         // Next 32 bytes is the chunk hash.
         let (chunk_hash, remaining) =
             parsable!(split_at(remaining, TRANSACTION_HASH_SIZE));
-        let chunk_hash: TransactionHash = parsable!(chunk_hash.try_into().ok());
-        let data_hash: [u8; TRANSACTION_HASH_SIZE] = Keccak256::digest(remaining).into();
+        let chunk_hash: Tx::Hash = parsable!(Tx::hash_try_into(chunk_hash));
+        let data_hash: Tx::Hash = Tx::hash_body(remaining);
         // Check if the produced hash from the data is the same as the chunk hash.
         if chunk_hash != data_hash {
             return InputResult::Unparsable;
@@ -263,7 +259,7 @@ impl ProxyInput {
     }
 }
 
-impl Parsable for ProxyInput {
+impl<Tx: TransactionL2> Parsable for ProxyInput<Tx> {
     type Context = ();
 
     fn parse_external(tag: &u8, input: &[u8], _: &mut ()) -> InputResult<Self> {
@@ -369,7 +365,7 @@ pub fn parse_blueprint_chunk(
     }
 }
 
-impl SequencerInput {
+impl<Tx: TransactionL2> SequencerInput<Tx> {
     fn parse_sequencer_blueprint_input(
         bytes: &[u8],
         context: &mut SequencerParsingContext,
@@ -452,11 +448,7 @@ mod delayed_chunked_transaction {
     // We consider that all messages are transmitted within a single
     // L1 operation, but in several inbox messages.
 
-    use crate::parsing::BufferTransactionChunks;
-    use sha3::{Digest, Keccak256};
-    use tezos_ethereum::{
-        transaction::TransactionHash, tx_common::EthereumTransactionCommon,
-    };
+    use crate::{parsing::BufferTransactionChunks, transaction::TransactionL2};
 
     pub const NEW_CHUNK_TAG: u8 = 0x0;
     pub const CHUNK_TAG: u8 = 0x1;
@@ -476,10 +468,10 @@ mod delayed_chunked_transaction {
         }
     }
 
-    pub fn parse_chunk(
+    pub fn parse_chunk<Tx: TransactionL2>(
         bytes: &[u8],
         buffer_transaction_chunks_opt: &mut Option<BufferTransactionChunks>,
-    ) -> Option<(EthereumTransactionCommon, TransactionHash)> {
+    ) -> Option<(Tx, Tx::Hash)> {
         match buffer_transaction_chunks_opt {
             None => {
                 // Again, it's the responsibility of the contract to respect
@@ -494,13 +486,10 @@ mod delayed_chunked_transaction {
                     == buffer_transaction_chunks.accumulated
                 {
                     // Transaction is complete
-                    let res = match EthereumTransactionCommon::from_bytes(
-                        &buffer_transaction_chunks.chunks,
-                    ) {
+                    let res = match Tx::from_bytes(&buffer_transaction_chunks.chunks) {
                         Ok(transaction) => {
-                            let tx_hash: TransactionHash =
-                                Keccak256::digest(&buffer_transaction_chunks.chunks)
-                                    .into();
+                            let tx_hash: Tx::Hash =
+                                Tx::hash_body(&buffer_transaction_chunks.chunks);
                             Some((transaction, tx_hash))
                         }
                         Err(_) => None,
@@ -515,7 +504,7 @@ mod delayed_chunked_transaction {
     }
 }
 
-impl Parsable for SequencerInput {
+impl<Tx: TransactionL2> Parsable for SequencerInput<Tx> {
     type Context = SequencerParsingContext;
 
     fn parse_external(
@@ -846,6 +835,7 @@ impl<Mode: Parsable> InputResult<Mode> {
 pub mod tests {
     use super::*;
     use tezos_crypto_rs::hash::SecretKeyEd25519;
+    use tezos_ethereum::tx_common::EthereumTransactionCommon;
     use tezos_evm_runtime::runtime::MockKernelHost;
     use tezos_smart_rollup_host::input::Message;
 
@@ -857,7 +847,7 @@ pub mod tests {
 
         let message = Message::new(0, 0, vec![1, 9, 32, 58, 59, 30]);
         assert_eq!(
-            InputResult::<ProxyInput>::parse(
+            InputResult::<ProxyInput<EthereumTransactionCommon>>::parse(
                 &mut host,
                 message,
                 ZERO_SMART_ROLLUP_ADDRESS,
