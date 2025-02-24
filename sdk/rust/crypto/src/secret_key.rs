@@ -6,6 +6,8 @@
 use crate::base58::{FromBase58Check, FromBase58CheckError};
 use crate::hash::{HashTrait, HashType};
 use crate::hash::{SecretKeyBls, SecretKeyEd25519, SecretKeyP256, SecretKeySecp256k1};
+use crate::public_key::PublicKey;
+use crate::CryptoError;
 use std::fmt::Display;
 
 /// Secret Key of Layer1.
@@ -61,6 +63,22 @@ impl SecretKey {
     }
 }
 
+impl SecretKey {
+    pub fn derive_pk(&self) -> Result<PublicKey, CryptoError> {
+        match self {
+            Self::Ed25519(edsk) => edsk.derive_pk().map(PublicKey::Ed25519),
+            Self::Secp256k1(spsk) => spsk.derive_pk().map(PublicKey::Secp256k1),
+            Self::P256(p2sk) => p2sk.derive_pk().map(PublicKey::P256),
+            #[cfg(feature = "bls")]
+            Self::Bls(blsk) => blsk.derive_pk().map(PublicKey::Bls),
+            #[cfg(not(feature = "bls"))]
+            Self::Bls(_) => Err(CryptoError::Unsupported(
+                "bls feature disabled, bls public key deriving not supported",
+            )),
+        }
+    }
+}
+
 #[cfg(test)]
 mod test {
     use super::*;
@@ -103,5 +121,55 @@ mod test {
 
         let b58_sk = sk.unwrap().to_b58check();
         assert_eq!(b58_sk, base_b58_sk);
+    }
+
+    #[test]
+    fn edsk_pk_deriving() {
+        let sk = SecretKey::from_b58check("edsk2n7744H628dTbv9cPA3ouZJfCndL5KqUw58v9jvxEz2CUyEjuv")
+            .unwrap();
+        let expected_pk =
+            PublicKey::from_b58check("edpkvS7Va3LuLvSdJrmL7NE2Qu3rRB14gKdHbz31dJg5kv5UMSKX9p")
+                .unwrap();
+
+        let pk = sk.derive_pk().expect("To derive public key");
+        assert_eq!(pk, expected_pk);
+    }
+
+    #[test]
+    fn spsk_pk_deriving() {
+        let sk = SecretKey::from_b58check("spsk1sheno8Jt8FoBEoamFoNBxUEpjEggNNpepTFc8cEoJBA9QjDJq")
+            .unwrap();
+        let expected_pk =
+            PublicKey::from_b58check("sppk7a2WEfU54QzcQZ2EMjihtcxLeRtNTVxHw4FW2e8W5kEJ8ZargSb")
+                .unwrap();
+
+        let pk = sk.derive_pk().expect("To derive public key");
+        assert_eq!(pk, expected_pk);
+    }
+
+    #[test]
+    fn p2sk_pk_deriving() {
+        let sk = SecretKey::from_b58check("p2sk2o1iwxijPVfzBQyFMPYdomJs1RMgKGQ88Y9WCn1YUosYistbQR")
+            .unwrap();
+        let expected_pk =
+            PublicKey::from_b58check("p2pk65WTDbmZz5VVUfokrfM3SN7DpbmyujdFyFmWwiVB98bicDPEcG9")
+                .unwrap();
+
+        let pk = sk.derive_pk().expect("To derive public key");
+        assert_eq!(pk, expected_pk);
+    }
+
+    #[cfg(feature = "bls")]
+    #[test]
+    fn blsk_pk_deriving() {
+        let sk = SecretKey::from_b58check("BLsk2ZDHnJ3uJoK5knPmifTpewU6F2pQ3NDYPdcAzMKdvR8gTwnyhb")
+            .unwrap();
+        let expected_pk = PublicKey::from_b58check(
+            "BLpk1xAmxnnAhA2FVsJktTQZima1swXn22TDGgBywT5buxuuqHyKvja9SBfsyrpWaM5m9EKxaxJ6",
+        )
+        .unwrap();
+
+        let pk = sk.derive_pk().expect("To derive public key");
+        assert_eq!(pk, expected_pk);
     }
 }
