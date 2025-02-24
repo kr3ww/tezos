@@ -136,6 +136,37 @@ mod tests {
         assert!(result);
     }
 
+    #[test]
+    fn can_verify_signature_is_true() {
+        // sk: edsk2n7744H628dTbv9cPA3ouZJfCndL5KqUw58v9jvxEz2CUyEjuv
+        let pk = PublicKeyEd25519::from_base58_check(
+            "edpkvS7Va3LuLvSdJrmL7NE2Qu3rRB14gKdHbz31dJg5kv5UMSKX9p",
+        )
+        .unwrap();
+        let sig = Ed25519Signature::from_base58_check("edsigtj9crQE1cEBZrvaL4vns1qzP1ab2g7X2uUAiK1oNPYWzp61onrjgrZq4B1Spio7yDgxvKfNskwHH3jjAj9Ypv3nM1L6YXQ").unwrap();
+        let msg = b"hello, message";
+
+        let result = pk
+            .verify_signature(&sig, msg)
+            .expect("To perform verification");
+        assert!(result);
+    }
+
+    #[test]
+    fn can_verify_signature_is_false() {
+        // sk: edsk2n7744H628dTbv9cPA3ouZJfCndL5KqUw58v9jvxEz2CUyEjuv
+        let pk = PublicKeyEd25519::from_base58_check(
+            "edpkvS7Va3LuLvSdJrmL7NE2Qu3rRB14gKdHbz31dJg5kv5UMSKX9p",
+        )
+        .unwrap();
+        // Signature of `msg` by `edsk3gXGuvZhne8Sx7WfJQ8mDrJB9nika9daszJ5AxPZE1JaN8XRka`
+        let sig = Ed25519Signature::from_base58_check("edsigtoXzcD9TLSGzVajJuXD4Hci27R8xJueWgqk8spSyoxLTTUkpzGhu4nZjMmf7qfVr6iLY68A7iJXRaZXvYRC1gAJEewJNYj").unwrap();
+        let msg = b"hello, message";
+
+        let result = pk.verify_signature(&sig, msg);
+        assert!(result.is_err());
+    }
+
     use proptest::prelude::*;
     proptest! {
         #[test]
