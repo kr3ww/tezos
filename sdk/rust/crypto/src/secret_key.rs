@@ -7,6 +7,7 @@ use crate::base58::{FromBase58Check, FromBase58CheckError};
 use crate::hash::{HashTrait, HashType};
 use crate::hash::{SecretKeyBls, SecretKeyEd25519, SecretKeyP256, SecretKeySecp256k1};
 use crate::public_key::PublicKey;
+use crate::signature::Signature;
 use crate::CryptoError;
 use std::fmt::Display;
 
@@ -74,6 +75,25 @@ impl SecretKey {
             #[cfg(not(feature = "bls"))]
             Self::Bls(_) => Err(CryptoError::Unsupported(
                 "bls feature disabled, bls public key deriving not supported",
+            )),
+        }
+    }
+
+    pub fn sign(&self, bytes: &[u8]) -> Result<Signature, CryptoError> {
+        match self {
+            Self::Ed25519(edsk) => edsk.sign(bytes).map(Signature::Ed25519),
+            #[cfg(feature = "unstable-signing")]
+            Self::Secp256k1(spsk) => spsk.sign(bytes).map(Signature::Secp256k1),
+            #[cfg(not(feature = "unstable-signing"))]
+            Self::Secp256k1(_) => Err(CryptoError::Unsupported(
+                "unstable-signing feature disabled, secp256k1 signing not supported",
+            )),
+            Self::P256(p2sk) => p2sk.sign(bytes).map(Signature::P256),
+            #[cfg(feature = "bls")]
+            Self::Bls(blsk) => blsk.sign(bytes).map(Signature::Bls),
+            #[cfg(not(feature = "bls"))]
+            Self::Bls(_) => Err(CryptoError::Unsupported(
+                "bls feature disabled, bls signing not supported",
             )),
         }
     }
@@ -171,5 +191,77 @@ mod test {
 
         let pk = sk.derive_pk().expect("To derive public key");
         assert_eq!(pk, expected_pk);
+    }
+
+    use crate::PublicKeySignatureVerifier;
+
+    #[test]
+    fn edsk_signing() {
+        let sk = SecretKey::from_b58check("edsk2n7744H628dTbv9cPA3ouZJfCndL5KqUw58v9jvxEz2CUyEjuv")
+            .unwrap();
+        let msg = b"Test message";
+
+        let sig = sk.sign(msg).expect("To perform signing");
+
+        let pk = PublicKey::from_b58check("edpkvS7Va3LuLvSdJrmL7NE2Qu3rRB14gKdHbz31dJg5kv5UMSKX9p")
+            .unwrap();
+        let result = pk
+            .verify_signature(&sig, msg)
+            .expect("To perform verification");
+        assert!(result);
+    }
+
+    #[cfg(feature = "unstable-signing")]
+    #[test]
+    fn spsk_signing() {
+        let sk = SecretKey::from_b58check("spsk1sheno8Jt8FoBEoamFoNBxUEpjEggNNpepTFc8cEoJBA9QjDJq")
+            .unwrap();
+        let msg = b"Test message";
+
+        let sig = sk.sign(msg).expect("To perform signing");
+
+        let pk =
+            PublicKey::from_b58check("sppk7a2WEfU54QzcQZ2EMjihtcxLeRtNTVxHw4FW2e8W5kEJ8ZargSb")
+                .unwrap();
+        let result = pk
+            .verify_signature(&sig, msg)
+            .expect("To perform verification");
+        assert!(result);
+    }
+
+    #[test]
+    fn p2sk_signing() {
+        let sk = SecretKey::from_b58check("p2sk2o1iwxijPVfzBQyFMPYdomJs1RMgKGQ88Y9WCn1YUosYistbQR")
+            .unwrap();
+        let msg = b"Test message";
+
+        let sig = sk.sign(msg).expect("To perform signing");
+
+        let pk =
+            PublicKey::from_b58check("p2pk65WTDbmZz5VVUfokrfM3SN7DpbmyujdFyFmWwiVB98bicDPEcG9")
+                .unwrap();
+        let result = pk
+            .verify_signature(&sig, msg)
+            .expect("To perform verification");
+        assert!(result);
+    }
+
+    #[cfg(feature = "bls")]
+    #[test]
+    fn blsk_signing() {
+        let sk = SecretKey::from_b58check("BLsk2ZDHnJ3uJoK5knPmifTpewU6F2pQ3NDYPdcAzMKdvR8gTwnyhb")
+            .unwrap();
+        let msg = b"Test message";
+
+        let sig = sk.sign(msg).expect("To perform signing");
+
+        let pk = PublicKey::from_b58check(
+            "BLpk1xAmxnnAhA2FVsJktTQZima1swXn22TDGgBywT5buxuuqHyKvja9SBfsyrpWaM5m9EKxaxJ6",
+        )
+        .unwrap();
+        let result = pk
+            .verify_signature(&sig, msg)
+            .expect("To perform verification");
+        assert!(result);
     }
 }
