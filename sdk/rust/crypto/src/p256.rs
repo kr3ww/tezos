@@ -114,6 +114,14 @@ fn msg_of_bytes(bytes: &[u8]) -> NoHash {
     NoHash::default().chain(payload)
 }
 
+impl SecretKeyP256 {
+    pub fn derive_pk(&self) -> Result<PublicKeyP256, CryptoError> {
+        let sk = self.try_into()?;
+        let pk = p256::ecdsa::SigningKey::verifying_key(&sk);
+        PublicKeyP256::try_from(&pk).map_err(|_| CryptoError::InvalidPublicKey)
+    }
+}
+
 impl PublicKeySignatureVerifier for PublicKeyP256 {
     type Signature = P256Signature;
     type Error = CryptoError;
@@ -222,5 +230,21 @@ mod tests {
         let sig = P256Signature::try_from(&p256_sig).expect("To convert back to our SIG");
         let b58_sig = sig.to_base58_check();
         assert_eq!(b58_sig, base_b58_sig);
+    }
+
+    #[test]
+    fn derive_pk() {
+        let sk = SecretKeyP256::from_base58_check(
+            "p2sk2o1iwxijPVfzBQyFMPYdomJs1RMgKGQ88Y9WCn1YUosYistbQR",
+        )
+        .unwrap();
+        let expected_pk = PublicKeyP256::from_base58_check(
+            "p2pk65WTDbmZz5VVUfokrfM3SN7DpbmyujdFyFmWwiVB98bicDPEcG9",
+        )
+        .unwrap();
+
+        let pk = sk.derive_pk().expect("To derive public key");
+
+        assert_eq!(pk, expected_pk);
     }
 }
