@@ -22,6 +22,7 @@ pub mod nonce;
 pub mod proof_of_work;
 pub mod public_key;
 pub mod public_key_hash;
+pub mod secret_key;
 pub mod signature;
 
 #[derive(Debug, Error)]
