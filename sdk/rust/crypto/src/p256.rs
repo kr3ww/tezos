@@ -91,7 +91,7 @@ mod tests {
     use crate::hash::HashTrait;
 
     #[test]
-    fn test_p256_signature_verification() {
+    fn can_verify_signature_is_true() {
         // sk: p2sk2bixvFTFTuw9HtD4ucuDsktZTcwRJ5V3gDsQauwE2VTuh6hBiP
         let tz3 =
             PublicKeyP256::from_b58check("p2pk65p7HKSGvkMdeK5yckM2nmi59oGNw4ksqdcvwxxF3AV3hopkfGS")
@@ -100,7 +100,28 @@ mod tests {
             "p2sigefoF8vJvSshWmLL6NyX6QnQUyUhq76r3F3ST6mTNqeCFzosDQyaRanoZpm14eeakZhAJ3LdGHFE4z9cPv9yTWFqWM4j9A"
         ).expect("signature decoding should work");
         let msg = b"hello, message";
-        let result = tz3.verify_signature(&sig, msg).unwrap();
+        let result = tz3
+            .verify_signature(&sig, msg)
+            .expect("To perform verification");
         assert!(result);
+    }
+
+    #[test]
+    fn can_verify_signature_is_false() {
+        // sk: p2sk2bixvFTFTuw9HtD4ucuDsktZTcwRJ5V3gDsQauwE2VTuh6hBiP
+        let pk = PublicKeyP256::from_base58_check(
+            "p2pk65p7HKSGvkMdeK5yckM2nmi59oGNw4ksqdcvwxxF3AV3hopkfGS",
+        )
+        .expect("decoding public key should work");
+        // Signature of `msg` by `p2sk2o1iwxijPVfzBQyFMPYdomJs1RMgKGQ88Y9WCn1YUosYistbQR`
+        let sig = P256Signature::from_base58_check(
+            "p2sigPPwz7p7aufD7iKbypeZP5cqvtnjbzpV5LpGfcgV6iWfDoBN1RhfiA4d7kBwKY47pTn2J79n95WJ8qRHkxnCpgpap5a3Q6"
+        ).expect("signature decoding should work");
+        let msg = b"hello, message";
+
+        let result = pk
+            .verify_signature(&sig, msg)
+            .expect("To perform verification");
+        assert!(!result);
     }
 }
