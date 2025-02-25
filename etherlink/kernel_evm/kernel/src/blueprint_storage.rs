@@ -498,7 +498,6 @@ mod tests {
     use crate::configuration::{DalConfiguration, Limits, TezosContracts};
     use crate::delayed_inbox::Hash;
     use crate::storage::store_last_info_per_level_timestamp;
-    use primitive_types::H256;
     use tezos_crypto_rs::hash::ContractKt1Hash;
     use tezos_ethereum::transaction::TRANSACTION_HASH_SIZE;
     use tezos_evm_runtime::runtime::MockKernelHost;
@@ -539,22 +538,16 @@ mod tests {
         };
 
         let dummy_tx_hash = Hash([0u8; TRANSACTION_HASH_SIZE]);
-        let dummy_parent_hash = H256::from_slice(
-            &hex::decode(
-                "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-            )
-            .unwrap(),
-        );
 
-        let blueprint_with_invalid_hash: BlueprintWithDelayedHashes =
+        let blueprint_with_delayed_hashes: BlueprintWithDelayedHashes =
             BlueprintWithDelayedHashes {
                 delayed_hashes: vec![dummy_tx_hash],
-                parent_hash: dummy_parent_hash,
+                parent_hash: GENESIS_PARENT_HASH,
                 timestamp: Timestamp::from(42),
                 transactions: vec![],
             };
         let blueprint_with_hashes_bytes =
-            rlp::Encodable::rlp_bytes(&blueprint_with_invalid_hash);
+            rlp::Encodable::rlp_bytes(&blueprint_with_delayed_hashes);
 
         let seq_blueprint = UnsignedSequencerBlueprint {
             chunk: blueprint_with_hashes_bytes.clone().into(),
@@ -607,16 +600,16 @@ mod tests {
         let exists = host.store_has(&blueprint_path).unwrap().is_some();
         assert!(!exists);
 
-        // Test with invalid parent hash
-        let blueprint_with_invalid_parent_hash: BlueprintWithDelayedHashes =
+        // Test with invalid timestamp
+        let blueprint_with_invalid_timestamp: BlueprintWithDelayedHashes =
             BlueprintWithDelayedHashes {
                 delayed_hashes: vec![],
-                parent_hash: H256::zero(),
-                timestamp: Timestamp::from(42),
+                parent_hash: GENESIS_PARENT_HASH,
+                timestamp: Timestamp::from(-42),
                 transactions: vec![],
             };
         let blueprint_with_hashes_bytes =
-            rlp::Encodable::rlp_bytes(&blueprint_with_invalid_parent_hash);
+            rlp::Encodable::rlp_bytes(&blueprint_with_invalid_timestamp);
 
         let seq_blueprint = UnsignedSequencerBlueprint {
             chunk: blueprint_with_hashes_bytes.clone().into(),
@@ -638,7 +631,7 @@ mod tests {
             500,
         )
         .expect("Should be able to parse blueprint");
-        assert_eq!(validity.0, BlueprintValidity::InvalidParentHash);
+        assert_eq!(validity.0, BlueprintValidity::TimestampFromPast);
 
         // Store blueprint
         store_sequencer_blueprint(&mut host, seq_blueprint)
