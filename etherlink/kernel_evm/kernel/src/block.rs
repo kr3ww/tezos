@@ -792,11 +792,10 @@ mod tests {
         )
     }
 
-    fn store_blueprints<Host: Runtime>(host: &mut Host, blueprints: Vec<Blueprint>) {
-        for (i, blueprint) in blueprints.into_iter().enumerate() {
-            store_inbox_blueprint_by_number(host, blueprint, U256::from(i))
-                .expect("Should have stored blueprint");
-        }
+    fn store_next_blueprint<Host: Runtime>(host: &mut Host, blueprint: Blueprint) {
+        let number = crate::blueprint_storage::read_next_blueprint_number(host).unwrap();
+        store_inbox_blueprint_by_number(host, blueprint, number)
+            .expect("Should have stored blueprint");
     }
 
     fn store_block_fees<Host: Runtime>(
@@ -829,7 +828,8 @@ mod tests {
             },
         ];
 
-        store_blueprints(host, vec![blueprint(host, transactions)]);
+        let bp = blueprint(host, transactions);
+        store_next_blueprint(host, bp);
 
         let sender = dummy_eth_caller();
         set_balance(
@@ -877,8 +877,8 @@ mod tests {
         };
 
         let transactions: Vec<Transaction> = vec![invalid_tx];
-        let blueprints = vec![blueprint(&host, transactions)];
-        store_blueprints(&mut host, blueprints);
+        let bp = blueprint(&host, transactions);
+        store_next_blueprint(&mut host, bp);
 
         let mut evm_account_storage = init_account_storage().unwrap();
         let sender = dummy_eth_caller();
@@ -922,8 +922,8 @@ mod tests {
         };
 
         let transactions: Vec<Transaction> = vec![valid_tx];
-        let blueprints = vec![blueprint(&host, transactions)];
-        store_blueprints(&mut host, blueprints);
+        let bp = blueprint(&host, transactions);
+        store_next_blueprint(&mut host, bp);
 
         let sender = dummy_eth_caller();
         let mut evm_account_storage = init_account_storage().unwrap();
@@ -966,8 +966,8 @@ mod tests {
         };
 
         let transactions: Vec<Transaction> = vec![valid_tx];
-        let blueprints = vec![blueprint(&host, transactions)];
-        store_blueprints(&mut host, blueprints);
+        let bp = blueprint(&host, transactions);
+        store_next_blueprint(&mut host, bp);
 
         let sender = H160::from_str("af1276cbb260bb13deddb4209ae99ae6e497f446").unwrap();
         let mut evm_account_storage = init_account_storage().unwrap();
@@ -1045,11 +1045,8 @@ mod tests {
             content: Ethereum(dummy_eth_transaction_one()),
         }];
 
-        let blueprints = vec![
-            blueprint(&host, transaction_0),
-            blueprint(&host, transaction_1),
-        ];
-        store_blueprints(&mut host, blueprints);
+        let bp = blueprint(&host, transaction_0);
+        store_next_blueprint(&mut host, bp);
 
         let sender = dummy_eth_caller();
         let mut evm_account_storage = init_account_storage().unwrap();
@@ -1071,6 +1068,8 @@ mod tests {
         )
         .expect("The block production failed.");
         // Produce block for blueprint containing transaction_1
+        let bp = blueprint(&host, transaction_1);
+        store_next_blueprint(&mut host, bp);
         produce(
             &mut host,
             DUMMY_CHAIN_ID,
@@ -1117,8 +1116,8 @@ mod tests {
             },
         ];
 
-        let blueprints = vec![blueprint(&host, transactions)];
-        store_blueprints(&mut host, blueprints);
+        let bp = blueprint(&host, transactions);
+        store_next_blueprint(&mut host, bp);
 
         let sender = dummy_eth_caller();
         let mut evm_account_storage = init_account_storage().unwrap();
@@ -1174,11 +1173,8 @@ mod tests {
         };
 
         let transactions = vec![tx.clone(), tx];
-        let blueprints = vec![
-            blueprint(&host, transactions.clone()),
-            blueprint(&host, transactions),
-        ];
-        store_blueprints(&mut host, blueprints);
+        let bp = blueprint(&host, transactions.clone());
+        store_next_blueprint(&mut host, bp);
 
         let sender = dummy_eth_caller();
         let initial_sender_balance = U256::from(10000000000000000000u64);
@@ -1190,6 +1186,18 @@ mod tests {
             initial_sender_balance,
         );
         store_block_fees(&mut host, &dummy_block_fees()).unwrap();
+
+        produce(
+            &mut host,
+            DUMMY_CHAIN_ID,
+            &mut Configuration::default(),
+            None,
+            None,
+        )
+        .expect("The block production failed.");
+
+        let bp = blueprint(&host, transactions);
+        store_next_blueprint(&mut host, bp);
 
         produce(
             &mut host,
@@ -1229,8 +1237,8 @@ mod tests {
         let blocks_index =
             block_storage::internal_for_tests::init_blocks_index().unwrap();
 
-        let blueprints = vec![blueprint(&host, vec![])];
-        store_blueprints(&mut host, blueprints);
+        let bp = blueprint(&host, vec![]);
+        store_next_blueprint(&mut host, bp);
 
         let number_of_blocks_indexed = blocks_index.length(&host).unwrap();
         let sender = dummy_eth_caller();
@@ -1395,8 +1403,8 @@ mod tests {
             tx_hash,
             content: Ethereum(tx),
         };
-        let blueprints = vec![blueprint(&host, vec![transaction])];
-        store_blueprints(&mut host, blueprints);
+        let bp = blueprint(&host, vec![transaction]);
+        store_next_blueprint(&mut host, bp);
 
         // Apply the transaction
         store_block_fees(&mut host, &dummy_block_fees()).unwrap();
@@ -1600,8 +1608,8 @@ mod tests {
             wrap_transaction(2, loop_4600_tx),
         ];
 
-        let blueprints = vec![blueprint(&host, proposals)];
-        store_blueprints(&mut host, blueprints);
+        let bp = blueprint(&host, proposals);
+        store_next_blueprint(&mut host, bp);
 
         host.reboot_left().expect("should be some reboot left");
 
@@ -1676,18 +1684,9 @@ mod tests {
             TEST_SK,
         );
 
-        let proposals = vec![
-            blueprint(&host, vec![wrap_transaction(0, create_transaction)]),
-            blueprint(
-                &host,
-                vec![
-                    wrap_transaction(1, loop_1200_tx),
-                    wrap_transaction(2, loop_4600_tx),
-                ],
-            ),
-        ];
+        let proposals = blueprint(&host, vec![wrap_transaction(0, create_transaction)]);
 
-        store_blueprints(&mut host, proposals);
+        store_next_blueprint(&mut host, proposals);
 
         // Set the tick limit to 11bn ticks - 2bn, which is the old limit minus the safety margin.
         let limits = Limits {
@@ -1705,6 +1704,16 @@ mod tests {
                 .expect("Should have produced");
         // test reboot is set
         matches!(computation_result, ComputationResult::RebootNeeded);
+
+        let proposals = blueprint(
+            &host,
+            vec![
+                wrap_transaction(1, loop_1200_tx),
+                wrap_transaction(2, loop_4600_tx),
+            ],
+        );
+
+        store_next_blueprint(&mut host, proposals);
 
         let computation_result =
             produce(&mut host, DUMMY_CHAIN_ID, &mut configuration, None, None)
@@ -1778,8 +1787,8 @@ mod tests {
 
         let transactions: Vec<Transaction> = vec![tx];
 
-        let blueprints = vec![blueprint(&host, transactions)];
-        store_blueprints(&mut host, blueprints);
+        let bp = blueprint(&host, transactions);
+        store_next_blueprint(&mut host, bp);
 
         let sender = H160::from_str("05f32b3cc3888453ff71b01135b34ff8e41263f2").unwrap();
         let mut evm_account_storage = init_account_storage().unwrap();
@@ -1953,8 +1962,8 @@ mod tests {
 
         let transactions: Vec<Transaction> =
             vec![valid_tx, valid_tx_eip1559, valid_tx_eip2930];
-        let blueprints = vec![blueprint(&host, transactions)];
-        store_blueprints(&mut host, blueprints);
+        let bp = blueprint(&host, transactions);
+        store_next_blueprint(&mut host, bp);
 
         let sender = dummy_eth_caller();
         let mut evm_account_storage = init_account_storage().unwrap();
