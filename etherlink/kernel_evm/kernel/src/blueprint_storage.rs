@@ -3,7 +3,6 @@
 //
 // SPDX-License-Identifier: MIT
 
-use crate::block::GENESIS_PARENT_HASH;
 use crate::block_storage;
 use crate::blueprint::Blueprint;
 use crate::configuration::{Configuration, ConfigurationMode};
@@ -204,7 +203,6 @@ const MAXIMUM_SIZE_OF_DELAYED_TRANSACTION: usize = MAX_INPUT_MESSAGE_SIZE;
 #[derive(Debug, PartialEq)]
 pub enum BlueprintValidity {
     Valid(Blueprint),
-    InvalidParentHash,
     TimestampFromPast,
     TimestampFromFuture,
     DecoderError(DecoderError),
@@ -282,16 +280,10 @@ fn parse_and_validate_blueprint<Host: Runtime>(
         Err(e) => Ok((BlueprintValidity::DecoderError(e), bytes.len())),
         Ok(blueprint_with_hashes) => {
             let head = block_storage::read_current(host);
-            let (head_hash, head_timestamp) = match head {
-                Ok(block) => (block.hash, block.timestamp),
-                Err(_) => (GENESIS_PARENT_HASH, Timestamp::from(0)),
+            let head_timestamp = match head {
+                Ok(block) => block.timestamp,
+                Err(_) => Timestamp::from(0),
             };
-
-            // Validate parent hash
-            #[cfg(not(feature = "benchmark"))]
-            if head_hash != blueprint_with_hashes.parent_hash {
-                return Ok((BlueprintValidity::InvalidParentHash, bytes.len()));
-            }
 
             // Validate parent timestamp
             #[cfg(not(feature = "benchmark"))]
@@ -495,6 +487,7 @@ pub fn clear_all_blueprints<Host: Runtime>(host: &mut Host) -> Result<(), Error>
 mod tests {
 
     use super::*;
+    use crate::block::GENESIS_PARENT_HASH;
     use crate::configuration::{DalConfiguration, Limits, TezosContracts};
     use crate::delayed_inbox::Hash;
     use crate::storage::store_last_info_per_level_timestamp;
