@@ -7,10 +7,12 @@ cd "${CI_PROJECT_DIR}" || exit 1
 
 if [ "${CI_COMMIT_REF_NAME}" == "master" ]; then
   # Fix issue where index.html pages loaded without a trailing slash can't get to styles
-  sed -i '' 's/href="_static/href="\/docs\/_static/g' docs/_build/index.html
-  sed -i '' 's/src="_static/src="\/docs\/_static/g' docs/_build/index.html
-  find docs/_build -type f -name index.html ! -path "docs/_build/api/*" ! -path "docs/_build/index.html" -exec sed -i '' 's/href="\(\.\.\/\)+_static/href="\/docs\/_static/g' {} +
-  find docs/_build -type f -name index.html ! -path "docs/_build/api/*" ! -path "docs/_build/index.html" -exec sed -i '' 's/src="\(\.\.\/\)+_static/src="\/docs\/_static/g' {} +
+  # Note that these commands use Busybox's sed, not GNU sed
+  # https://www.busybox.net/downloads/BusyBox.html
+  sed -i -e 's/href="_static/href="\/docs\/_static/g' docs/_build/index.html
+  sed -i -e 's/src="_static/href="\/docs\/_static/g' docs/_build/index.html
+  find docs/_build -type f -name index.html ! -path "docs/_build/api/*" ! -path "docs/_build/index.html" -exec sed -ri -e 's/href="(\.\.\/)+_static/href="\/docs\/_static/g' {} +
+  find docs/_build -type f -name index.html ! -path "docs/_build/api/*" ! -path "docs/_build/index.html" -exec sed -ri -e 's/src="(\.\.\/)+_static/src="\/docs\/_static/g' {} +
 
   # Install S3 CLI; credentials are set via the AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY environment variables in CI
   sudo apk add aws-cli
