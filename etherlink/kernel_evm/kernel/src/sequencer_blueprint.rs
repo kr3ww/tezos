@@ -295,6 +295,7 @@ mod tests {
         let transactions = vec![dummy_transaction(0), dummy_transaction(1)];
         let timestamp = Timestamp::from(42);
         let blueprint = Blueprint {
+            parent_hash: crate::block::GENESIS_PARENT_HASH,
             timestamp,
             transactions,
         };

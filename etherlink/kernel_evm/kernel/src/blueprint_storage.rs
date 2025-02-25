@@ -254,6 +254,7 @@ fn fetch_delayed_txs<Host: Runtime>(
     delayed_txs.extend(transactions_with_hashes);
     Ok((
         BlueprintValidity::Valid(Blueprint {
+            parent_hash: blueprint_with_hashes.parent_hash,
             transactions: delayed_txs,
             timestamp: blueprint_with_hashes.timestamp,
         }),

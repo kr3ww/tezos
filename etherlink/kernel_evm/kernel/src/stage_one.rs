@@ -41,7 +41,10 @@ pub fn fetch_proxy_blueprints<Host: Runtime>(
     )? {
         let timestamp =
             read_last_info_per_level_timestamp(host).unwrap_or(Timestamp::from(0));
+        let parent_hash = crate::block_storage::read_current_hash(host)
+            .unwrap_or(crate::block::GENESIS_PARENT_HASH);
         let blueprint = Blueprint {
+            parent_hash,
             transactions,
             timestamp,
         };
@@ -71,20 +74,21 @@ fn fetch_delayed_transactions<Host: Runtime>(
             timed_out.len()
         );
 
-        let timestamp = match crate::block_storage::read_current(host) {
+        let (timestamp, parent_hash) = match crate::block_storage::read_current(host) {
             Result::Ok(L2Block {
                 timestamp: head_timestamp,
+                hash,
                 ..
             }) => {
                 // Timestamp has to be at least equal or greater than previous timestamp.
                 // If it's not the case, we fallback and take the previous block timestamp.
-                std::cmp::max(timestamp, head_timestamp)
+                (std::cmp::max(timestamp, head_timestamp), hash)
             }
             Err(_) => {
                 // If there's no current block, there's no previous
                 // timestamp. So we take whatever is the current
                 // timestamp.
-                timestamp
+                (timestamp, crate::block::GENESIS_PARENT_HASH)
             }
         };
 
@@ -109,6 +113,7 @@ fn fetch_delayed_transactions<Host: Runtime>(
 
         // Create a new blueprint with the timed out transactions
         let blueprint = Blueprint {
+            parent_hash,
             transactions: timed_out,
             timestamp,
         };

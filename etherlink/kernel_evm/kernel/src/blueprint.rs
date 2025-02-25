@@ -6,6 +6,7 @@
 // SPDX-License-Identifier: MIT
 
 use crate::inbox::Transaction;
+use primitive_types::H256;
 use rlp::{Decodable, DecoderError, Encodable};
 use tezos_ethereum::rlp_helpers::{self, append_timestamp, decode_timestamp};
 
@@ -14,15 +15,22 @@ use tezos_smart_rollup_encoding::timestamp::Timestamp;
 /// The blueprint of a block is a list of transactions.
 #[derive(PartialEq, Debug, Clone)]
 pub struct Blueprint {
+    pub parent_hash: H256,
     pub transactions: Vec<Transaction>,
     pub timestamp: Timestamp,
 }
 
 impl Encodable for Blueprint {
     fn rlp_append(&self, stream: &mut rlp::RlpStream) {
-        stream.begin_list(2);
-        stream.append_list(&self.transactions);
-        append_timestamp(stream, self.timestamp);
+        let Self {
+            parent_hash,
+            transactions,
+            timestamp,
+        } = self;
+        stream.begin_list(3);
+        stream.append(parent_hash);
+        stream.append_list(transactions);
+        append_timestamp(stream, *timestamp);
     }
 }
 
@@ -31,11 +39,13 @@ impl Decodable for Blueprint {
         if !decoder.is_list() {
             return Err(DecoderError::RlpExpectedToBeList);
         }
-        if decoder.item_count()? != 2 {
+        if decoder.item_count()? != 3 {
             return Err(DecoderError::RlpIncorrectListLen);
         }
 
         let mut it = decoder.iter();
+        let parent_hash =
+            rlp_helpers::decode_field(&rlp_helpers::next(&mut it)?, "parent_hash")?;
         let transactions =
             rlp_helpers::decode_list(&rlp_helpers::next(&mut it)?, "transactions")?;
         let timestamp = decode_timestamp(&rlp_helpers::next(&mut it)?)?;
@@ -43,6 +53,7 @@ impl Decodable for Blueprint {
         Ok(Blueprint {
             transactions,
             timestamp,
+            parent_hash,
         })
     }
 }
@@ -88,6 +99,7 @@ mod tests {
     #[test]
     fn test_encode_blueprint() {
         let proposal = Blueprint {
+            parent_hash: crate::block::GENESIS_PARENT_HASH,
             transactions: vec![dummy_transaction(0), dummy_transaction(1)],
             timestamp: Timestamp::from(0i64),
         };

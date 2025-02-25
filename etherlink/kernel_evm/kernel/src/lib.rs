@@ -477,8 +477,11 @@ mod tests {
         }
     }
 
-    fn blueprint(transactions: Vec<Transaction>) -> Blueprint {
+    fn blueprint(host: &impl Runtime, transactions: Vec<Transaction>) -> Blueprint {
+        let parent_hash = block_storage::read_current_hash(host)
+            .unwrap_or(crate::block::GENESIS_PARENT_HASH);
         Blueprint {
+            parent_hash,
             transactions,
             timestamp: Timestamp::from(0i64),
         }
@@ -576,11 +579,14 @@ mod tests {
         );
 
         let proposals = vec![
-            blueprint(vec![wrap_transaction(0, create_transaction)]),
-            blueprint(vec![
-                wrap_transaction(1, loop_1200_tx),
-                wrap_transaction(2, loop_4600_tx),
-            ]),
+            blueprint(&host, vec![wrap_transaction(0, create_transaction)]),
+            blueprint(
+                &host,
+                vec![
+                    wrap_transaction(1, loop_1200_tx),
+                    wrap_transaction(2, loop_4600_tx),
+                ],
+            ),
         ];
         // Store blueprints
         for (i, blueprint) in proposals.into_iter().enumerate() {
