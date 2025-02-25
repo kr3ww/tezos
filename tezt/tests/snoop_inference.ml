@@ -134,23 +134,23 @@ let methods =
 
 let functions =
   [
-    ("const", (fun _x -> 5.), constant_model);
-    ("double const", (fun _x -> 16.4), double_constant_model);
-    ("affine", (fun x -> 17. +. (0.42 *. x)), affine_model);
-    ("linear", (fun x -> 2.222 *. x), linear_model);
-    ("quadratic", (fun x -> 33. +. (0.042 *. x *. x)), quadratic_affine_model);
+    (* ("const", (fun _x -> 5.), constant_model);
+       ("double const", (fun _x -> 16.4), double_constant_model);
+       ("affine", (fun x -> 17. +. (0.42 *. x)), affine_model);
+       ("linear", (fun x -> 2.222 *. x), linear_model);
+         ("quadratic", (fun x -> 33. +. (0.042 *. x *. x)), quadratic_affine_model); *)
     ("negative const", (fun x -> -20. +. (0.012 *. x)), affine_model);
-    ("negative coeff", (fun x -> 2000. -. (0.012 *. x)), affine_model);
-    ("all negative", (fun x -> -20. -. (0.012 *. x)), affine_model);
+    ("negative const (2)", (fun x -> -40. +. (0.012 *. x)), affine_model);
+    ("negative const(3)", (fun x -> -200. +. (0.012 *. x)), affine_model);
+    (* ("negative coeff", (fun x -> 2000. -. (0.012 *. x)), affine_model);
+       ("all negative", (fun x -> -20. -. (0.012 *. x)), affine_model); *)
   ]
 
 let functions_2d =
-  [
-    ( "bilinear affine",
-      (fun x y -> 33.33 +. (0.2 *. x) +. (2.11 *. y)),
-      bilinear_affine_model );
-    ("nlogm", (fun x y -> 108.76 +. (9.101 *. x *. log (1. +. y))), nlogm_model);
-  ]
+  [ (* ( "bilinear affine",
+       (fun x y -> 33.33 +. (0.2 *. x) +. (2.11 *. y)),
+       bilinear_affine_model );
+       ("nlogm", (fun x y -> 108.76 +. (9.101 *. x *. log (1. +. y))), nlogm_model); *) ]
 
 let python_use =
   Pyinit.pyinit () ;

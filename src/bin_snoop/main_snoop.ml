@@ -165,7 +165,7 @@ and infer_cmd_one_shot local_model_name workload_data solver
       in
       let overrides name = Free_variable.Map.find name overrides_map in
       let problem =
-        Inference.make_problem ~data:workload_data ~model ~overrides
+        Inference.make_problem ~data:workload_data ~model ~overrides ()
       in
       if infer_opts.print_problem then (
         Format.eprintf "Dumping problem to stdout as requested by user@." ;
@@ -361,6 +361,7 @@ and infer_for_measurements ?local_model_name measurements
                   ~data:m.Measure.workload_data
                   ~model
                   ~overrides
+                  ()
               in
               if infer_opts.print_problem then (
                 Format.eprintf

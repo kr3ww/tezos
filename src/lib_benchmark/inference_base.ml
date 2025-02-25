@@ -140,32 +140,86 @@ module S = struct
       mm_ out_matrix input weights ;
       matrix_of_array_array out_array
 
-    let iter_weights ~positive input output weights l1_penalty learning_rate =
+    let iter_weights ~positive intercept avg inv_std input output weights
+        l1_penalty learning_rate =
       let pred_output = predict input weights in
       let num_vals = row_dim input |> float_of_int in
       let a_weights, weights_out = weights in
+      let residuals = Matrix.sub output pred_output in
+      (* Realigned = true => intercept >= 0 && positive = true
+         && un-normalized intercept would have been negative, but has been readjusted up to 0. *)
+      let realigned =
+        if intercept >= 0 then (
+          (* Update b *)
+          let db = -2. *. Matrix.reduce ( +. ) 0. residuals /. num_vals in
+          Format.printf "db %f@." db ;
+          a_weights.(intercept).(0) <-
+            a_weights.(intercept).(0) -. (learning_rate *. db) ;
+          (* If positive: force final intercept to be positive.
+             If forced, it adds a factor to other weights *)
+          if positive then (
+            (* un-normalize *)
+            let diff, _ =
+              Array.fold_left
+                (fun (acc, index) w ->
+                  if index = intercept then (acc +. w.(0), index + 1)
+                  else
+                    (acc -. (avg.(index) *. w.(0) *. inv_std.(index)), index + 1))
+                (0., 0)
+                a_weights
+            in
+            let realigned =
+              if diff < 0. then (
+                a_weights.(intercept).(0) <- a_weights.(intercept).(0) -. diff ;
+                true)
+              else false
+            in
+            Format.printf "diff intercept %f@." diff ;
+            realigned)
+          else false)
+        else false
+      in
       let dw =
         mapi_cols
           (fun index x ->
             let w = a_weights.(index).(0) in
-            if w > 0. then
-              ((-2. *. Matrix.(dot (of_col x) (sub output pred_output)))
-              +. l1_penalty)
-              /. num_vals
+            if index = intercept then 0. (* We already did the intercept *)
             else
-              ((-2. *. Matrix.(dot (of_col x) (sub output pred_output)))
-              -. l1_penalty)
-              /. num_vals)
+              let l1_penalty = if w > 0. then l1_penalty else -.l1_penalty in
+              let readjusting =
+                if realigned then avg.(index) *. inv_std.(index) else 0.
+              in
+              Format.printf "readjusting %f@." readjusting ;
+              let r =
+                ((-2. *. Matrix.(dot (of_col x) residuals)) +. l1_penalty)
+                /. num_vals
+                +. readjusting
+              in
+              Format.printf "dw x %f@." r ;
+              r)
           input
         |> Matrix.of_col
       in
       let mat_weights = matrix_of_array_array a_weights in
+      (* Descent the gradient *)
       Matrix.sub_ weights_out mat_weights (Matrix.smul learning_rate dw) ;
+      (* Positive the weights *)
       if positive then
-        Array.map_inplace (Array.map (fun v -> Float.max 0. v)) a_weights
-      else ()
+        Array.mapi_inplace
+          (fun i x ->
+            let x = x.(0) in
+            let r =
+              if intercept = i then x (* We already did the intercept *)
+              else Float.max 0. x
+            in
+            [|r|])
+          a_weights
+      else () ;
+      let v = Array.map (fun x -> x.(0)) a_weights |> vector_of_array in
+      Format.printf "weights %a@." pp_vec v
 
-    let standardize mat =
+    let standardize ~positive mat =
+      let mat = if positive then Matrix.map (Float.max 0.) mat else mat in
       let intercept = ref (-1) in
       let avg =
         Maths.(
@@ -173,7 +227,7 @@ module S = struct
             (fun i x ->
               let avg = average x in
               let std = std x in
-              if std = 0. && !intercept = -1 && avg != 0. then (
+              if std = 0. && !intercept = -1 && avg > 0. then (
                 intercept := i ;
                 avg -. 1.)
               else avg)
@@ -222,12 +276,23 @@ module S = struct
 
     let fit ~positive num_iter input output l1_penalty learning_rate =
       let w = init_weight (col_dim input) in
-      let avg_mat, inv_std_mat, intercept_col, input = standardize input in
+      let avg_mat, inv_std_mat, intercept_col, input =
+        standardize ~positive input
+      in
       (* We don't standardize the output (should we ?) *)
       let rec aux count =
         if count <= 0 then ()
         else (
-          iter_weights ~positive input output w l1_penalty learning_rate ;
+          iter_weights
+            ~positive
+            intercept_col
+            avg_mat
+            inv_std_mat
+            input
+            output
+            w
+            l1_penalty
+            learning_rate ;
           aux (count - 1))
       in
       aux num_iter ;
@@ -236,13 +301,13 @@ module S = struct
       let final_weights =
         un_standardize ~positive v avg_mat inv_std_mat intercept_col
       in
+      Format.printf "finale weights %a@." pp_vec (vector_of_array final_weights) ;
       Array.map (fun x -> [|x|]) final_weights |> matrix_of_array_array
 
-    let lasso ~alpha ?(positive = false) ~input ~output () =
-      if positive then fit ~positive:true 1000 input output alpha 0.01
-      else fit ~positive:false 1000 input output alpha 0.01
+    let _lasso ~alpha ?(positive = false) ~input ~output () =
+      fit ~positive 1000 input output alpha 0.01
 
-    let nnls ~input ~output = fit ~positive:true 1000 input output 0. 0.01
+    let _nnls ~input ~output = fit ~positive:true 1000 input output 0. 0.01
   end
 end
 
@@ -252,4 +317,8 @@ include S
 module LinearModel = struct
   include P.LinearModel
   include S.LinearModel
+
+  let lasso = S.LinearModel._lasso
+
+  let nnls = S.LinearModel._nnls
 end
