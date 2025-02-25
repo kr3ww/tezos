@@ -9,7 +9,7 @@ use crate::apply::{
     apply_transaction, ExecutionInfo, ExecutionResult, Validity, WITHDRAWAL_OUTBOX_QUEUE,
 };
 use crate::block_storage;
-use crate::blueprint_storage::{drop_blueprint, read_blueprint};
+use crate::blueprint_storage::{clear_all_blueprints, drop_blueprint, read_blueprint};
 use crate::configuration::ConfigurationMode;
 use crate::configuration::Limits;
 use crate::delayed_inbox::DelayedInbox;
@@ -258,6 +258,14 @@ fn next_bip_from_blueprints<Host: Runtime>(
     log!(host, Benchmarking, "Size of blueprint: {}", size);
     match blueprint {
         Some(blueprint) => {
+            if blueprint.parent_hash != current_block_parent_hash {
+                // The first stored blueprint has an unexpected parent
+                // hash, we clear all blueprints
+                log!(host, Error, "Blueprint {} has an invalid parent hash; expected {:?}, actual {:?} ", current_block_number, current_block_parent_hash, blueprint.parent_hash);
+                clear_all_blueprints(host)?;
+                return Ok(BlueprintParsing::None);
+            }
+
             if let Some(kernel_upgrade) = kernel_upgrade {
                 if blueprint.timestamp >= kernel_upgrade.activation_timestamp {
                     upgrade::upgrade(host, kernel_upgrade.preimage_hash)?;
