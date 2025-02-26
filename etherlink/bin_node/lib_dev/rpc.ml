@@ -131,6 +131,8 @@ let main ~data_dir ~evm_node_endpoint ?evm_node_private_endpoint
     | _ -> failwith "Too many L2 chains for rpc"
   in
 
+  let* _enable_multichain = Evm_ro_context.read_enable_multichain ctxt in
+
   let* server_public_finalizer =
     Rpc_server.start_public_server
       ~delegate_health_check_to:evm_node_endpoint

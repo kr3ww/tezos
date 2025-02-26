@@ -104,6 +104,8 @@ let main
         return family
     | _ -> failwith "Too many L2 chains for proxy"
   in
+  let* _enable_multichain = Rollup_node_rpc.enable_multichain () in
+
   let* server_finalizer =
     Rpc_server.start_public_server
       validation_mode

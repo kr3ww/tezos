@@ -248,6 +248,8 @@ let main ?network ?kernel_path ~data_dir ~(config : Configuration.t) ~no_sync
     | _ -> failwith "Too many L2 chains for observer"
   in
 
+  let* _enable_multichain = Evm_ro_context.read_enable_multichain ro_ctxt in
+
   let* finalizer_public_server =
     Rpc_server.start_public_server
       ~evm_services:
