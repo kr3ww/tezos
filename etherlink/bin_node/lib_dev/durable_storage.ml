@@ -334,6 +334,22 @@ let kernel_root_hash read =
     Durable_storage_path.kernel_root_hash
     Bytes.to_string
 
+let enable_multichain read =
+  let open Lwt_result_syntax in
+  let bytes_to_bool (b : bytes) : bool =
+    if Bytes.length b <> 1 then
+      invalid_arg
+        "Expected a single byte representing the multichain feature flag"
+    else Bytes.get b 0 <> '\x00'
+  in
+  let* res_opt =
+    inspect_durable_and_decode_opt
+      read
+      Durable_storage_path.Feature_flags.multichain
+      bytes_to_bool
+  in
+  match res_opt with Some res -> return res | None -> return false
+
 let storage_at read address (Qty pos) =
   let open Lwt_result_syntax in
   let pad32left0 s =
@@ -419,6 +435,11 @@ module Make (Reader : READER) = struct
     let open Lwt_result_syntax in
     let* read = read_with_state () in
     chain_id read
+
+  let enable_multichain () =
+    let open Lwt_result_syntax in
+    let* read = read_with_state () in
+    enable_multichain read
 
   let l2_minimum_base_fee_per_gas chain_id =
     let open Lwt_result_syntax in
