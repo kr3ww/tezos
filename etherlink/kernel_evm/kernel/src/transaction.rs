@@ -5,6 +5,7 @@ use crate::tick_model::constants::BASE_GAS;
 use evm_execution::fa_bridge::{deposit::FaDeposit, FA_DEPOSIT_PROXY_GAS_LIMIT};
 use evm_execution::EthereumError;
 use rlp::{Decodable, DecoderError, Encodable};
+use sha3::{Digest, Keccak256};
 use tezos_ethereum::block::BlockFees;
 use tezos_ethereum::rlp_helpers::{decode_field, decode_tx_hash, next};
 use tezos_ethereum::transaction::{TransactionHash, TransactionType};
@@ -87,6 +88,51 @@ impl Decodable for EthHash {
 impl AsRef<[u8]> for EthHash {
     fn as_ref(&self) -> &[u8] {
         &self.0
+    }
+}
+
+impl TransactionL2 for EthereumTransactionCommon {
+    type Hash = EthHash;
+
+    fn decode_tx_hash(item: rlp::Rlp<'_>) -> Result<Self::Hash, DecoderError> {
+        let tx_hash = decode_tx_hash(item)?;
+        Ok(EthHash(tx_hash))
+    }
+
+    fn from_bytes(bytes: &[u8]) -> Result<Self, DecoderError> {
+        EthereumTransactionCommon::from_bytes(bytes)
+    }
+
+    fn to_bytes(&self) -> Vec<u8> {
+        EthereumTransactionCommon::to_bytes(self)
+    }
+
+    fn tx_hash_to_u8(hash: &Self::Hash) -> &[u8] {
+        &hash.0
+    }
+
+    fn hash_try_into(hash: &[u8]) -> Option<Self::Hash> {
+        let tx_hash: TransactionHash = hash.try_into().ok()?;
+        Some(EthHash(tx_hash))
+    }
+
+    fn hash_body(data: &[u8]) -> Self::Hash {
+        let tx_hash: TransactionHash = Keccak256::digest(data).into();
+        EthHash(tx_hash)
+    }
+
+    fn l2_data_size(&self) -> u64 {
+        self.data.len() as u64
+    }
+
+    fn hash_deposit(seed: &[u8], deposit: &Deposit) -> Self::Hash {
+        let tx_hash: TransactionHash = deposit.hash(seed).into();
+        EthHash(tx_hash)
+    }
+
+    fn hash_fa_deposit(seed: &[u8], fa_deposit: &FaDeposit) -> Self::Hash {
+        let tx_hash: TransactionHash = fa_deposit.hash(seed).into();
+        EthHash(tx_hash)
     }
 }
 
