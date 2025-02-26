@@ -10,6 +10,45 @@ use tezos_ethereum::rlp_helpers::{decode_field, decode_tx_hash, next};
 use tezos_ethereum::transaction::{TransactionHash, TransactionType};
 use tezos_ethereum::tx_common::EthereumTransactionCommon;
 
+pub trait TransactionL2: Encodable + Decodable + Clone + std::fmt::Debug {
+    // A transaction L2 has a Hash type
+    type Hash: IntoIterator<Item = u8>
+        + std::fmt::Debug
+        + Clone
+        + PartialEq
+        + Encodable
+        + Decodable
+        + std::convert::AsRef<[u8]>;
+
+    // A function to decode a transaction hash from an RLP item
+    fn decode_tx_hash(item: rlp::Rlp<'_>) -> Result<Self::Hash, DecoderError>;
+
+    // A decode function
+    fn from_bytes(bytes: &[u8]) -> Result<Self, DecoderError>;
+
+    // Encode function
+    fn to_bytes(&self) -> Vec<u8>;
+
+    // Encode function for Hash
+    fn tx_hash_to_u8(hash: &Self::Hash) -> &[u8];
+
+    // Function to hash a transaction
+    fn hash_body(data: &[u8]) -> Self::Hash;
+
+    // Function that tries to convert a slice of u8 to a transaction hash
+    fn hash_try_into(hash: &[u8]) -> Option<Self::Hash>;
+
+    // The size of the transaction to compute the fees
+    fn l2_data_size(&self) -> u64;
+
+    // Deposit is a specific notion of the kernel so we need to implement how
+    // we're going to hash it
+    fn hash_deposit(seed: &[u8], deposit: &Deposit) -> Self::Hash;
+
+    // Same as Deposit
+    fn hash_fa_deposit(seed: &[u8], fa_deposit: &FaDeposit) -> Self::Hash;
+}
+
 #[allow(clippy::large_enum_variant)]
 #[derive(Debug, PartialEq, Clone)]
 pub enum TransactionContent {
