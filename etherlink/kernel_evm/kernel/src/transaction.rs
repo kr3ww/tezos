@@ -13,9 +13,9 @@ use tezos_ethereum::tx_common::EthereumTransactionCommon;
 #[allow(clippy::large_enum_variant)]
 #[derive(Debug, PartialEq, Clone)]
 pub enum TransactionContent {
-    Ethereum(EthereumTransactionCommon),
+    L2(EthereumTransactionCommon),
     Deposit(Deposit),
-    EthereumDelayed(EthereumTransactionCommon),
+    L2Delayed(EthereumTransactionCommon),
     FaDeposit(FaDeposit),
 }
 
@@ -28,7 +28,7 @@ impl Encodable for TransactionContent {
     fn rlp_append(&self, stream: &mut rlp::RlpStream) {
         stream.begin_list(2);
         match &self {
-            TransactionContent::Ethereum(eth) => {
+            TransactionContent::L2(eth) => {
                 stream.append(&ETHEREUM_TX_TAG);
                 eth.rlp_append(stream)
             }
@@ -36,7 +36,7 @@ impl Encodable for TransactionContent {
                 stream.append(&DEPOSIT_TX_TAG);
                 dep.rlp_append(stream)
             }
-            TransactionContent::EthereumDelayed(eth) => {
+            TransactionContent::L2Delayed(eth) => {
                 stream.append(&ETHEREUM_DELAYED_TX_TAG);
                 eth.rlp_append(stream)
             }
@@ -65,11 +65,11 @@ impl Decodable for TransactionContent {
             }
             ETHEREUM_TX_TAG => {
                 let eth = EthereumTransactionCommon::decode(&tx)?;
-                Ok(Self::Ethereum(eth))
+                Ok(Self::L2(eth))
             }
             ETHEREUM_DELAYED_TX_TAG => {
                 let eth = EthereumTransactionCommon::decode(&tx)?;
-                Ok(Self::EthereumDelayed(eth))
+                Ok(Self::L2Delayed(eth))
             }
             FA_DEPOSIT_TX_TAG => {
                 let fa_deposit = FaDeposit::decode(&tx)?;
@@ -90,7 +90,7 @@ impl Transaction {
     pub fn data_size(&self) -> u64 {
         match &self.content {
             TransactionContent::Deposit(_) => 0,
-            TransactionContent::Ethereum(e) | TransactionContent::EthereumDelayed(e) => {
+            TransactionContent::L2(e) | TransactionContent::L2Delayed(e) => {
                 // FIXME: probably need to take into account the access list
                 e.data.len() as u64
             }
@@ -101,19 +101,17 @@ impl Transaction {
     pub fn is_delayed(&self) -> bool {
         match &self.content {
             TransactionContent::Deposit(_)
-            | TransactionContent::EthereumDelayed(_)
+            | TransactionContent::L2Delayed(_)
             | TransactionContent::FaDeposit(_) => true,
-            TransactionContent::Ethereum(_) => false,
+            TransactionContent::L2(_) => false,
         }
     }
 
     pub fn execution_gas_limit(&self, fees: &BlockFees) -> Result<u64, EthereumError> {
         match &self.content {
             TransactionContent::Deposit(_) => Ok(BASE_GAS),
-            TransactionContent::Ethereum(e) => tx_execution_gas_limit(e, fees, false),
-            TransactionContent::EthereumDelayed(e) => {
-                tx_execution_gas_limit(e, fees, true)
-            }
+            TransactionContent::L2(e) => tx_execution_gas_limit(e, fees, false),
+            TransactionContent::L2Delayed(e) => tx_execution_gas_limit(e, fees, true),
             TransactionContent::FaDeposit(_) => Ok(FA_DEPOSIT_PROXY_GAS_LIMIT),
         }
     }
@@ -150,8 +148,7 @@ impl Transaction {
             TransactionContent::Deposit(_) | TransactionContent::FaDeposit(_) => {
                 TransactionType::Legacy
             }
-            TransactionContent::Ethereum(tx)
-            | TransactionContent::EthereumDelayed(tx) => tx.type_,
+            TransactionContent::L2(tx) | TransactionContent::L2Delayed(tx) => tx.type_,
         }
     }
 }

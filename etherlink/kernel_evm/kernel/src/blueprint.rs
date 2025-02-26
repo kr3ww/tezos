@@ -51,7 +51,7 @@ impl Decodable for Blueprint {
 mod tests {
 
     use super::*;
-    use crate::transaction::TransactionContent::Ethereum;
+    use crate::transaction::TransactionContent::L2;
     use primitive_types::{H160, U256};
     use rlp::Rlp;
     use tezos_ethereum::{
@@ -81,7 +81,7 @@ mod tests {
     fn dummy_transaction(i: u8) -> Transaction {
         Transaction {
             tx_hash: [i; TRANSACTION_HASH_SIZE],
-            content: Ethereum(tx_(i.into())),
+            content: L2(tx_(i.into())),
         }
     }
 

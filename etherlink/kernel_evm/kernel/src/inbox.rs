@@ -321,7 +321,7 @@ fn handle_transaction_chunk<Host: Runtime>(
         let full_data_hash: [u8; TRANSACTION_HASH_SIZE] = Keccak256::digest(&data).into();
         if full_data_hash == tx_hash {
             if let Ok(tx) = EthereumTransactionCommon::from_bytes(&data) {
-                let content = TransactionContent::Ethereum(tx);
+                let content = TransactionContent::L2(tx);
                 return Ok(Some(Transaction { tx_hash, content }));
             }
         }
@@ -615,7 +615,7 @@ mod tests {
     use crate::parsing::RollupType;
     use crate::storage::*;
     use crate::tick_model::constants::MAX_ALLOWED_TICKS;
-    use crate::transaction::TransactionContent::Ethereum;
+    use crate::transaction::TransactionContent::L2;
     use primitive_types::U256;
     use rlp::Encodable;
     use std::fmt::Write;
@@ -661,7 +661,7 @@ mod tests {
                 buffer.push(0);
                 buffer.extend_from_slice(&tx.tx_hash);
                 let mut tx_bytes = match tx.content {
-                    Ethereum(tx) => tx.into(),
+                    L2(tx) => tx.into(),
                     _ => panic!(
                         "Simple transaction can contain only ethereum transactions"
                     ),
@@ -751,7 +751,7 @@ mod tests {
         let input =
             Input::ModeSpecific(ProxyInput::SimpleTransaction(Box::new(Transaction {
                 tx_hash,
-                content: Ethereum(tx.clone()),
+                content: L2(tx.clone()),
             })));
 
         host.host
@@ -768,7 +768,7 @@ mod tests {
         .unwrap();
         let expected_transactions = vec![Transaction {
             tx_hash,
-            content: Ethereum(tx),
+            content: L2(tx),
         }];
         assert_eq!(inbox_content.transactions, expected_transactions);
     }
@@ -799,7 +799,7 @@ mod tests {
         .unwrap();
         let expected_transactions = vec![Transaction {
             tx_hash,
-            content: Ethereum(tx),
+            content: L2(tx),
         }];
         assert_eq!(inbox_content.transactions, expected_transactions);
     }
@@ -1069,7 +1069,7 @@ mod tests {
 
         let expected_transactions = vec![Transaction {
             tx_hash,
-            content: Ethereum(tx),
+            content: L2(tx),
         }];
         assert_eq!(inbox_content.transactions, expected_transactions);
     }
@@ -1091,7 +1091,7 @@ mod tests {
         let input =
             Input::ModeSpecific(ProxyInput::SimpleTransaction(Box::new(Transaction {
                 tx_hash,
-                content: Ethereum(tx.clone()),
+                content: L2(tx.clone()),
             })));
 
         let mut buffer = Vec::new();
@@ -1101,7 +1101,7 @@ mod tests {
                 buffer.push(0);
                 buffer.extend_from_slice(&tx.tx_hash);
                 let mut tx_bytes = match tx.content {
-                    Ethereum(tx) => tx.into(),
+                    L2(tx) => tx.into(),
                     _ => panic!(
                         "Simple transaction can contain only ethereum transactions"
                     ),
@@ -1130,7 +1130,7 @@ mod tests {
         .unwrap();
         let expected_transactions = vec![Transaction {
             tx_hash,
-            content: Ethereum(tx),
+            content: L2(tx),
         }];
         assert_eq!(inbox_content.transactions, expected_transactions);
     }

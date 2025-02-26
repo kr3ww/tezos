@@ -81,7 +81,7 @@ impl AsRef<[u8]> for Hash {
 #[allow(clippy::large_enum_variant)]
 #[derive(Clone)]
 pub enum DelayedTransaction {
-    Ethereum(EthereumTransactionCommon),
+    L2(EthereumTransactionCommon),
     Deposit(Deposit),
     FaDeposit(FaDeposit),
 }
@@ -90,7 +90,7 @@ impl Encodable for DelayedTransaction {
     fn rlp_append(&self, stream: &mut rlp::RlpStream) {
         stream.begin_list(2);
         match self {
-            DelayedTransaction::Ethereum(delayed_tx) => {
+            DelayedTransaction::L2(delayed_tx) => {
                 stream.append(&DELAYED_TRANSACTION_TAG);
                 stream.append(&delayed_tx.to_bytes());
             }
@@ -121,7 +121,7 @@ impl Decodable for DelayedTransaction {
                 let payload: Vec<u8> = payload.as_val()?;
                 let delayed_tx = EthereumTransactionCommon::from_bytes(&payload)?;
 
-                Ok(Self::Ethereum(delayed_tx))
+                Ok(Self::L2(delayed_tx))
             }
             DELAYED_DEPOSIT_TAG => {
                 let deposit = Deposit::decode(&payload)?;
@@ -196,8 +196,8 @@ impl DelayedInbox {
     ) -> Result<()> {
         let Transaction { tx_hash, content } = tx.clone();
         let transaction = match content {
-            TransactionContent::Ethereum(_) => anyhow::bail!("Non-delayed evm transaction should not be saved to the delayed inbox. {:?}", tx.tx_hash),
-            TransactionContent::EthereumDelayed(tx) => DelayedTransaction::Ethereum(tx),
+            TransactionContent::L2(_) => anyhow::bail!("Non-delayed evm transaction should not be saved to the delayed inbox. {:?}", tx.tx_hash),
+            TransactionContent::L2Delayed(tx) => DelayedTransaction::L2(tx),
             TransactionContent::Deposit(deposit) => DelayedTransaction::Deposit(deposit),
             TransactionContent::FaDeposit(fa_deposit) => DelayedTransaction::FaDeposit(fa_deposit)
         };
@@ -224,9 +224,9 @@ impl DelayedInbox {
         delayed: DelayedTransaction,
     ) -> Transaction {
         match delayed {
-            DelayedTransaction::Ethereum(tx) => Transaction {
+            DelayedTransaction::L2(tx) => Transaction {
                 tx_hash: tx_hash.0,
-                content: TransactionContent::EthereumDelayed(tx),
+                content: TransactionContent::L2Delayed(tx),
             },
             DelayedTransaction::Deposit(deposit) => Transaction {
                 tx_hash: tx_hash.0,
@@ -393,7 +393,7 @@ mod tests {
     use tezos_evm_runtime::runtime::MockKernelHost;
     use tezos_smart_rollup_encoding::timestamp::Timestamp;
 
-    use crate::transaction::TransactionContent::{Ethereum, EthereumDelayed};
+    use crate::transaction::TransactionContent::{L2Delayed, L2};
     use tezos_ethereum::{
         transaction::TRANSACTION_HASH_SIZE, tx_common::EthereumTransactionCommon,
     };
@@ -422,7 +422,7 @@ mod tests {
     fn dummy_transaction(i: u8) -> Transaction {
         Transaction {
             tx_hash: [i; TRANSACTION_HASH_SIZE],
-            content: EthereumDelayed(tx_(i.into())),
+            content: L2Delayed(tx_(i.into())),
         }
     }
 
@@ -458,7 +458,7 @@ mod tests {
 
         let tx: Transaction = Transaction {
             tx_hash: [12; TRANSACTION_HASH_SIZE],
-            content: Ethereum(tx_(12)),
+            content: L2(tx_(12)),
         };
 
         let timestamp: Timestamp =

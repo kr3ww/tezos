@@ -48,16 +48,16 @@ impl Transaction {
             TransactionContent::FaDeposit(FaDeposit {
                 receiver, proxy, ..
             }) => Some(proxy.unwrap_or(*receiver)),
-            TransactionContent::Ethereum(transaction)
-            | TransactionContent::EthereumDelayed(transaction) => transaction.to,
+            TransactionContent::L2(transaction)
+            | TransactionContent::L2Delayed(transaction) => transaction.to,
         }
     }
 
     fn data(&self) -> Vec<u8> {
         match &self.content {
             TransactionContent::Deposit(_) | TransactionContent::FaDeposit(_) => vec![],
-            TransactionContent::Ethereum(transaction)
-            | TransactionContent::EthereumDelayed(transaction) => {
+            TransactionContent::L2(transaction)
+            | TransactionContent::L2Delayed(transaction) => {
                 transaction.data.clone()
             }
         }
@@ -67,24 +67,24 @@ impl Transaction {
         match &self.content {
             TransactionContent::Deposit(Deposit { amount, .. }) => *amount,
             &TransactionContent::FaDeposit(_) => U256::zero(),
-            TransactionContent::Ethereum(transaction)
-            | TransactionContent::EthereumDelayed(transaction) => transaction.value,
+            TransactionContent::L2(transaction)
+            | TransactionContent::L2Delayed(transaction) => transaction.value,
         }
     }
 
     fn nonce(&self) -> u64 {
         match &self.content {
             TransactionContent::Deposit(_) | TransactionContent::FaDeposit(_) => 0,
-            TransactionContent::Ethereum(transaction)
-            | TransactionContent::EthereumDelayed(transaction) => transaction.nonce,
+            TransactionContent::L2(transaction)
+            | TransactionContent::L2Delayed(transaction) => transaction.nonce,
         }
     }
 
     fn signature(&self) -> Option<TxSignature> {
         match &self.content {
             TransactionContent::Deposit(_) | TransactionContent::FaDeposit(_) => None,
-            TransactionContent::Ethereum(transaction)
-            | TransactionContent::EthereumDelayed(transaction) => {
+            TransactionContent::L2(transaction)
+            | TransactionContent::L2Delayed(transaction) => {
                 transaction.signature.clone()
             }
         }
@@ -154,7 +154,7 @@ fn make_object_info(
     fee_updates: &FeeUpdates,
 ) -> Result<TransactionObjectInfo, anyhow::Error> {
     let (gas, gas_price) = match &transaction.content {
-        TransactionContent::Ethereum(e) | TransactionContent::EthereumDelayed(e) => {
+        TransactionContent::L2(e) | TransactionContent::L2Delayed(e) => {
             (e.gas_limit_with_fees().into(), e.max_fee_per_gas)
         }
         TransactionContent::Deposit(_) | TransactionContent::FaDeposit(_) => {
@@ -608,7 +608,7 @@ pub fn apply_transaction<Host: Runtime>(
 ) -> Result<ExecutionResult<ExecutionInfo>, anyhow::Error> {
     let tracer_input = get_tracer_configuration(H256(transaction.tx_hash), tracer_input);
     let apply_result = match &transaction.content {
-        TransactionContent::Ethereum(tx) => apply_ethereum_transaction_common(
+        TransactionContent::L2(tx) => apply_ethereum_transaction_common(
             host,
             block_constants,
             precompiles,
@@ -619,7 +619,7 @@ pub fn apply_transaction<Host: Runtime>(
             false,
             tracer_input,
         )?,
-        TransactionContent::EthereumDelayed(tx) => apply_ethereum_transaction_common(
+        TransactionContent::L2Delayed(tx) => apply_ethereum_transaction_common(
             host,
             block_constants,
             precompiles,

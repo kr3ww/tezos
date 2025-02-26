@@ -88,8 +88,8 @@ impl TransactionContent {
     ) -> FeeUpdates {
         match self {
             Self::Deposit(_) => FeeUpdates::for_deposit(execution_gas_used),
-            Self::Ethereum(tx) => FeeUpdates::for_tx(tx, block_fees, execution_gas_used),
-            Self::EthereumDelayed(_) => {
+            Self::L2(tx) => FeeUpdates::for_tx(tx, block_fees, execution_gas_used),
+            Self::L2Delayed(_) => {
                 FeeUpdates::for_delayed_tx(block_fees, execution_gas_used)
             }
             Self::FaDeposit(_) => FeeUpdates::for_fa_deposit(execution_gas_used),

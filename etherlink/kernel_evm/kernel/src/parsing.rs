@@ -207,7 +207,7 @@ impl ProxyInput {
         InputResult::Input(Input::ModeSpecific(Self::SimpleTransaction(Box::new(
             Transaction {
                 tx_hash,
-                content: TransactionContent::Ethereum(tx),
+                content: TransactionContent::L2(tx),
             },
         ))))
     }
@@ -570,7 +570,7 @@ impl Parsable for SequencerInput {
         InputResult::Input(Input::ModeSpecific(Self::DelayedInput(Box::new(
             Transaction {
                 tx_hash,
-                content: TransactionContent::EthereumDelayed(tx),
+                content: TransactionContent::L2Delayed(tx),
             },
         ))))
     }

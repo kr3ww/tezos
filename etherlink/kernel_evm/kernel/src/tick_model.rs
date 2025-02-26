@@ -134,7 +134,7 @@ pub fn ticks_of_valid_transaction(
     use crate::transaction::TransactionContent::*;
 
     match &transaction.content {
-        Ethereum(_) | EthereumDelayed(_) => {
+        L2(_) | L2Delayed(_) => {
             ticks_of_valid_transaction_ethereum(resulting_ticks, transaction.data_size())
         }
         // Ticks are already spent during the validation of the transaction (see

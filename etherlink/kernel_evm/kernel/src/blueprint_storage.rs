@@ -344,7 +344,7 @@ fn fetch_delayed_txs<Host: Runtime>(
 
             Ok(Transaction {
                 tx_hash,
-                content: TransactionContent::Ethereum(tx_common),
+                content: TransactionContent::L2(tx_common),
             })
         })
         .collect::<anyhow::Result<Vec<Transaction>>>()?;

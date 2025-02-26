@@ -615,7 +615,7 @@ mod tests {
     fn dummy_tx_eth(i: u8) -> Transaction {
         Transaction {
             tx_hash: [i; TRANSACTION_HASH_SIZE],
-            content: TransactionContent::Ethereum(dummy_etc(i)),
+            content: TransactionContent::L2(dummy_etc(i)),
         }
     }
 

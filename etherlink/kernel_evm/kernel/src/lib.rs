@@ -481,7 +481,7 @@ mod tests {
     fn wrap_transaction(nonce: u64, tx: EthereumTransactionCommon) -> Transaction {
         Transaction {
             tx_hash: hash_from_nonce(nonce),
-            content: TransactionContent::Ethereum(tx),
+            content: TransactionContent::L2(tx),
         }
     }
 

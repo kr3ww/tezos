@@ -622,8 +622,8 @@ mod tests {
     use crate::tick_model::constants::MAX_ALLOWED_TICKS;
     use crate::transaction::Transaction;
     use crate::transaction::TransactionContent;
-    use crate::transaction::TransactionContent::Ethereum;
-    use crate::transaction::TransactionContent::EthereumDelayed;
+    use crate::transaction::TransactionContent::L2Delayed;
+    use crate::transaction::TransactionContent::L2;
     use crate::{retrieve_block_fees, retrieve_chain_id};
     use evm_execution::account_storage::{
         account_path, init_account_storage, EthereumAccountStorage,
@@ -847,11 +847,11 @@ mod tests {
         let transactions = vec![
             Transaction {
                 tx_hash: tx_hash_0,
-                content: Ethereum(dummy_eth_transaction_zero()),
+                content: L2(dummy_eth_transaction_zero()),
             },
             Transaction {
                 tx_hash: tx_hash_1,
-                content: Ethereum(dummy_eth_transaction_one()),
+                content: L2(dummy_eth_transaction_one()),
             },
         ];
 
@@ -893,7 +893,7 @@ mod tests {
 
         let invalid_tx = Transaction {
             tx_hash,
-            content: Ethereum(dummy_eth_transaction_zero()),
+            content: L2(dummy_eth_transaction_zero()),
         };
 
         let transactions: Vec<Transaction> = vec![invalid_tx];
@@ -931,7 +931,7 @@ mod tests {
 
         let valid_tx = Transaction {
             tx_hash,
-            content: Ethereum(dummy_eth_transaction_zero()),
+            content: L2(dummy_eth_transaction_zero()),
         };
 
         let transactions: Vec<Transaction> = vec![valid_tx];
@@ -968,7 +968,7 @@ mod tests {
         );
         let valid_tx = Transaction {
             tx_hash,
-            content: Ethereum(dummy_eth_transaction_deploy()),
+            content: L2(dummy_eth_transaction_deploy()),
         };
 
         let transactions: Vec<Transaction> = vec![valid_tx];
@@ -1036,12 +1036,12 @@ mod tests {
 
         let transaction_0 = vec![Transaction {
             tx_hash: tx_hash_0,
-            content: Ethereum(dummy_eth_transaction_zero()),
+            content: L2(dummy_eth_transaction_zero()),
         }];
 
         let transaction_1 = vec![Transaction {
             tx_hash: tx_hash_1,
-            content: Ethereum(dummy_eth_transaction_one()),
+            content: L2(dummy_eth_transaction_one()),
         }];
 
         store_blueprints(
@@ -1095,11 +1095,11 @@ mod tests {
         let transactions = vec![
             Transaction {
                 tx_hash: tx_hash_0,
-                content: Ethereum(dummy_eth_transaction_zero()),
+                content: L2(dummy_eth_transaction_zero()),
             },
             Transaction {
                 tx_hash: tx_hash_1,
-                content: Ethereum(dummy_eth_transaction_one()),
+                content: L2(dummy_eth_transaction_one()),
             },
         ];
 
@@ -1149,7 +1149,7 @@ mod tests {
 
         let tx = Transaction {
             tx_hash: [0; TRANSACTION_HASH_SIZE],
-            content: Ethereum(dummy_eth_transaction_zero()),
+            content: L2(dummy_eth_transaction_zero()),
         };
 
         let transactions = vec![tx.clone(), tx];
@@ -1270,7 +1270,7 @@ mod tests {
         // tx is valid because correct nonce and account provisionned
         let valid_tx = Transaction {
             tx_hash: [0; TRANSACTION_HASH_SIZE],
-            content: TransactionContent::Ethereum(dummy_eth_transaction_zero()),
+            content: TransactionContent::L2(dummy_eth_transaction_zero()),
         };
         let transactions = vec![valid_tx].into();
 
@@ -1360,7 +1360,7 @@ mod tests {
         let tx_hash = [0; TRANSACTION_HASH_SIZE];
         let transaction = Transaction {
             tx_hash,
-            content: Ethereum(tx),
+            content: L2(tx),
         };
         store_blueprints(&mut host, vec![blueprint(vec![transaction])]);
 
@@ -1385,7 +1385,7 @@ mod tests {
         // transaction should be invalid
         let tx = Transaction {
             tx_hash,
-            content: Ethereum(dummy_eth_transaction_one()),
+            content: L2(dummy_eth_transaction_one()),
         };
 
         let transactions = vec![tx];
@@ -1487,7 +1487,7 @@ mod tests {
     fn wrap_transaction(nonce: u64, tx: EthereumTransactionCommon) -> Transaction {
         Transaction {
             tx_hash: hash_from_nonce(nonce),
-            content: TransactionContent::Ethereum(tx),
+            content: TransactionContent::L2(tx),
         }
     }
 
@@ -1698,7 +1698,7 @@ mod tests {
         // delayed inbox instead, so that it doesn't pay the da fee.
         let tx = Transaction {
             tx_hash,
-            content: EthereumDelayed(transaction),
+            content: L2Delayed(transaction),
         };
 
         let transactions: Vec<Transaction> = vec![tx];
@@ -1847,17 +1847,17 @@ mod tests {
 
         let valid_tx = Transaction {
             tx_hash,
-            content: Ethereum(make_dummy_transaction(0, TransactionType::Legacy)),
+            content: L2(make_dummy_transaction(0, TransactionType::Legacy)),
         };
 
         let valid_tx_eip1559 = Transaction {
             tx_hash: tx_hash_eip1559,
-            content: Ethereum(make_dummy_transaction(1, TransactionType::Eip1559)),
+            content: L2(make_dummy_transaction(1, TransactionType::Eip1559)),
         };
 
         let valid_tx_eip2930 = Transaction {
             tx_hash: tx_hash_eip2930,
-            content: Ethereum(make_dummy_transaction(2, TransactionType::Eip2930)),
+            content: L2(make_dummy_transaction(2, TransactionType::Eip2930)),
         };
 
         let transactions: Vec<Transaction> =
