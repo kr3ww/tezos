@@ -6,23 +6,19 @@ use crate::{
     event::Event,
     linked_list::LinkedList,
     storage::{self, read_last_info_per_level_timestamp},
-    transaction::{Transaction, TransactionContent},
+    transaction::{EthHash, Transaction, TransactionContent},
 };
 use anyhow::Result;
 use evm_execution::fa_bridge::deposit::FaDeposit;
 use rlp::{Decodable, DecoderError, Encodable};
-use tezos_ethereum::{
-    rlp_helpers,
-    transaction::{TransactionHash, TRANSACTION_HASH_SIZE},
-    tx_common::EthereumTransactionCommon,
-};
+use tezos_ethereum::{rlp_helpers, tx_common::EthereumTransactionCommon};
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_smart_rollup_encoding::timestamp::Timestamp;
 use tezos_smart_rollup_host::path::RefPath;
 use tezos_storage::read_u16_le_default;
 
-pub struct DelayedInbox(LinkedList<Hash, DelayedInboxItem>);
+pub struct DelayedInbox(LinkedList<EthHash, DelayedInboxItem>);
 
 pub const DELAYED_INBOX_PATH: RefPath = RefPath::assert_from(b"/evm/delayed-inbox");
 
@@ -42,40 +38,6 @@ pub const DELAYED_DEPOSIT_TAG: u8 = 0x02;
 
 // Tag that indicates the delayed transaction is a FA deposit.
 pub const DELAYED_FA_DEPOSIT_TAG: u8 = 0x03;
-
-/// Hash of a transaction
-///
-/// It represents the key of the transaction in the delayed inbox.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Hash(pub [u8; TRANSACTION_HASH_SIZE]);
-
-impl From<TransactionHash> for Hash {
-    fn from(v: TransactionHash) -> Self {
-        Self(v)
-    }
-}
-
-impl Encodable for Hash {
-    fn rlp_append(&self, s: &mut rlp::RlpStream) {
-        s.encoder().encode_value(&self.0);
-    }
-}
-
-impl Decodable for Hash {
-    fn decode(decoder: &rlp::Rlp) -> Result<Self, rlp::DecoderError> {
-        let hash: Vec<u8> = decoder.as_val()?;
-        let hash = hash
-            .try_into()
-            .map_err(|_| DecoderError::Custom("expected a vec of 32 elements"))?;
-        Ok(Hash(hash))
-    }
-}
-
-impl AsRef<[u8]> for Hash {
-    fn as_ref(&self) -> &[u8] {
-        &self.0
-    }
-}
 
 /// Delayed transaction
 #[allow(clippy::large_enum_variant)]
@@ -209,7 +171,7 @@ impl DelayedInbox {
 
         Event::NewDelayedTransaction(Box::new(tx)).store(host)?;
 
-        self.0.push(host, &Hash(tx_hash), &item)?;
+        self.0.push(host, &EthHash(tx_hash), &item)?;
         log!(
             host,
             Info,
@@ -220,7 +182,7 @@ impl DelayedInbox {
     }
 
     pub fn transaction_from_delayed(
-        tx_hash: Hash,
+        tx_hash: EthHash,
         delayed: DelayedTransaction,
     ) -> Transaction {
         match delayed {
@@ -242,7 +204,7 @@ impl DelayedInbox {
     pub fn find_transaction<Host: Runtime>(
         &mut self,
         host: &mut Host,
-        tx_hash: Hash,
+        tx_hash: EthHash,
     ) -> Result<Option<(Transaction, Timestamp)>> {
         let tx = self.0.find(host, &tx_hash)?.map(
             |DelayedInboxItem {
@@ -269,7 +231,7 @@ impl DelayedInbox {
         timeout: u64,
         current_level: u32,
         min_levels: u32,
-    ) -> Result<Option<(Hash, DelayedTransaction)>> {
+    ) -> Result<Option<(EthHash, DelayedTransaction)>> {
         let to_pop = self.0.first_with_id(host)?.and_then(
             |(
                 tx_hash,
@@ -370,7 +332,7 @@ impl DelayedInbox {
     pub fn delete<Host: Runtime>(
         &mut self,
         host: &mut Host,
-        tx_hash: Hash,
+        tx_hash: EthHash,
     ) -> Result<()> {
         log!(
             host,
@@ -386,9 +348,8 @@ impl DelayedInbox {
 #[cfg(test)]
 mod tests {
     use super::DelayedInbox;
-    use super::Hash;
-    use crate::storage::read_last_info_per_level_timestamp;
     use crate::transaction::Transaction;
+    use crate::{storage::read_last_info_per_level_timestamp, transaction::EthHash};
     use primitive_types::{H160, U256};
     use tezos_evm_runtime::runtime::MockKernelHost;
     use tezos_smart_rollup_encoding::timestamp::Timestamp;
@@ -444,7 +405,7 @@ mod tests {
             DelayedInbox::new(&mut host).expect("Delayed inbox should exist");
 
         let read = delayed_inbox
-            .find_transaction(&mut host, Hash(tx.tx_hash))
+            .find_transaction(&mut host, EthHash(tx.tx_hash))
             .expect("Reading from the delayed inbox should work")
             .expect("Transaction should be in the delayed inbox");
         assert_eq!((tx, timestamp), read)

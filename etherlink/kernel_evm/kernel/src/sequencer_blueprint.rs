@@ -12,12 +12,12 @@ use tezos_ethereum::rlp_helpers::{
 };
 use tezos_smart_rollup::types::Timestamp;
 
-use crate::delayed_inbox::Hash;
+use crate::transaction::EthHash;
 
 #[derive(Debug, Clone)]
 pub struct BlueprintWithDelayedHashes {
     pub parent_hash: H256,
-    pub delayed_hashes: Vec<Hash>,
+    pub delayed_hashes: Vec<EthHash>,
     // We are using `Vec<u8>` for the transaction instead of `EthereumTransactionCommon`
     // to avoid decoding then re-encoding to compute the hash.
     pub transactions: Vec<Vec<u8>>,

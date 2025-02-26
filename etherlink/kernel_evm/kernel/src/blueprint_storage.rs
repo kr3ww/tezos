@@ -10,8 +10,8 @@ use crate::sequencer_blueprint::{
     BlueprintWithDelayedHashes, UnsignedSequencerBlueprint,
 };
 use crate::storage::read_last_info_per_level_timestamp;
-use crate::transaction::{Transaction, TransactionContent};
-use crate::{delayed_inbox, DelayedInbox};
+use crate::transaction::{EthHash, Transaction, TransactionContent};
+use crate::DelayedInbox;
 use primitive_types::{H256, U256};
 use rlp::{Decodable, DecoderError, Encodable};
 use sha3::{Digest, Keccak256};
@@ -306,7 +306,7 @@ pub enum BlueprintValidity {
     TimestampFromPast,
     TimestampFromFuture,
     DecoderError(DecoderError),
-    DelayedHashMissing(delayed_inbox::Hash),
+    DelayedHashMissing(EthHash),
     BlueprintTooLarge,
 }
 
@@ -613,7 +613,6 @@ mod tests {
     use crate::block::GENESIS_PARENT_HASH;
     use crate::chains::ChainConfig;
     use crate::configuration::{DalConfiguration, TezosContracts};
-    use crate::delayed_inbox::Hash;
     use crate::storage::store_last_info_per_level_timestamp;
     use crate::tick_model::constants::MAX_ALLOWED_TICKS;
     use primitive_types::H256;
@@ -657,7 +656,7 @@ mod tests {
             garbage_collect_blocks: false,
         };
 
-        let dummy_tx_hash = Hash([0u8; TRANSACTION_HASH_SIZE]);
+        let dummy_tx_hash = EthHash([0u8; TRANSACTION_HASH_SIZE]);
         let dummy_parent_hash = H256::from_slice(
             &hex::decode(
                 "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",

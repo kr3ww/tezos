@@ -49,6 +49,47 @@ pub trait TransactionL2: Encodable + Decodable + Clone + std::fmt::Debug {
     fn hash_fa_deposit(seed: &[u8], fa_deposit: &FaDeposit) -> Self::Hash;
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct EthHash(pub TransactionHash);
+
+impl IntoIterator for EthHash {
+    type Item = u8;
+
+    type IntoIter = <TransactionHash as IntoIterator>::IntoIter;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.0.into_iter()
+    }
+}
+
+impl From<TransactionHash> for EthHash {
+    fn from(v: TransactionHash) -> Self {
+        Self(v)
+    }
+}
+
+impl Encodable for EthHash {
+    fn rlp_append(&self, s: &mut rlp::RlpStream) {
+        s.encoder().encode_value(&self.0);
+    }
+}
+
+impl Decodable for EthHash {
+    fn decode(decoder: &rlp::Rlp) -> Result<Self, rlp::DecoderError> {
+        let hash: Vec<u8> = decoder.as_val()?;
+        let hash = hash
+            .try_into()
+            .map_err(|_| DecoderError::Custom("expected a vec of 32 elements"))?;
+        Ok(EthHash(hash))
+    }
+}
+
+impl AsRef<[u8]> for EthHash {
+    fn as_ref(&self) -> &[u8] {
+        &self.0
+    }
+}
+
 #[allow(clippy::large_enum_variant)]
 #[derive(Debug, PartialEq, Clone)]
 pub enum TransactionContent {
