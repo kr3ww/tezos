@@ -7,7 +7,7 @@
 #                                                                            #
 ##############################################################################
 
-set -e
+set -ex
 
 ## The script may create commits. Keep track of the number of commits to clean up in case of an error
 commits=0
@@ -1295,7 +1295,7 @@ function misc_updates() {
   fi
 
   find . -name '*.old' -exec rm {} \;
-  scripts/lint.sh --update-ocamlformat
+  scripts/lint.sh --update-ocamlformat || echo "linting new ocamlformat files"
   scripts/lint.sh --check-ocamlformat || echo "linting updated ocamlformat files"
   commit_if_changes "scripts: lint"
 

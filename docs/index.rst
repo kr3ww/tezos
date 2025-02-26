@@ -195,6 +195,7 @@ You may also access this whole documentation as a single `text file <https://oct
 
    Quebec Protocol Reference <active/index>
    Rio Protocol Reference <rio/index>
+   Next Protocol Reference <next/index>
    Alpha Dev Protocol Reference <alpha/index>
 
 .. toctree::
@@ -224,6 +225,7 @@ You may also access this whole documentation as a single `text file <https://oct
    protocols/naming
    protocols/021_quebec
    protocols/022_rio
+   protocols/next
    protocols/alpha
    protocols/history
 

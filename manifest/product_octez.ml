@@ -7500,6 +7500,8 @@ let hash = Protocol.hash
 
   let _022_PsRiotum = active (Name.v "PsRiotum" 022)
 
+  let _next = active (Name.dev "next")
+
   let alpha = active (Name.dev "alpha")
 
   let all = List.rev !all_rev
