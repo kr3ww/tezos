@@ -10049,6 +10049,48 @@ end
 # 106 "v14.in.ml"
 
 
+  module Profiler : sig
+# 1 "v14/profiler.mli"
+(*****************************************************************************)
+(*                                                                           *)
+(* SPDX-License-Identifier: MIT                                              *)
+(* SPDX-FileCopyrightText: 2024 Nomadic Labs <contact@nomadic-labs.com>      *)
+(*                                                                           *)
+(*****************************************************************************)
+
+type metadata = (string * string) list
+
+type id = string * metadata
+
+type ids = string list * metadata
+
+type verbosity = Notice | Info | Debug
+
+val record : verbosity -> id -> unit
+
+val record_f : verbosity -> id -> (unit -> 'a) -> 'a
+
+val record_s : verbosity -> id -> (unit -> 'a Lwt.t) -> 'a Lwt.t
+
+val aggregate : verbosity -> id -> unit
+
+val aggregate_f : verbosity -> id -> (unit -> 'a) -> 'a
+
+val aggregate_s : verbosity -> id -> (unit -> 'a Lwt.t) -> 'a Lwt.t
+
+val span_f : verbosity -> ids -> (unit -> 'a) -> 'a
+
+val span_s : verbosity -> ids -> (unit -> 'a Lwt.t) -> 'a Lwt.t
+
+val stop : unit -> unit
+
+val stamp : verbosity -> id -> unit
+
+val mark : verbosity -> ids -> unit
+end
+# 108 "v14.in.ml"
+
+
   module Protocol_hash : sig
 # 1 "v14/protocol_hash.mli"
 (*****************************************************************************)
@@ -10079,7 +10121,7 @@ end
 (** Protocol hashes / IDs. *)
 include S.HASH
 end
-# 108 "v14.in.ml"
+# 110 "v14.in.ml"
 
 
   module Context_hash : sig
@@ -10132,7 +10174,7 @@ end
 
 type version = Version.t
 end
-# 110 "v14.in.ml"
+# 112 "v14.in.ml"
 
 
   module Sapling : sig
@@ -10280,7 +10322,7 @@ module Verification : sig
   val final_check : t -> UTXO.transaction -> string -> bool
 end
 end
-# 112 "v14.in.ml"
+# 114 "v14.in.ml"
 
 
   module Timelock : sig
@@ -10337,7 +10379,7 @@ val open_chest : chest -> chest_key -> time:int -> opening_result
     Used for gas accounting*)
 val get_plaintext_size : chest -> int
 end
-# 114 "v14.in.ml"
+# 116 "v14.in.ml"
 
 
   module Vdf : sig
@@ -10425,7 +10467,7 @@ val prove : discriminant -> challenge -> difficulty -> result * proof
     @raise Invalid_argument when inputs are invalid *)
 val verify : discriminant -> challenge -> difficulty -> result -> proof -> bool
 end
-# 116 "v14.in.ml"
+# 118 "v14.in.ml"
 
 
   module Micheline : sig
@@ -10485,7 +10527,7 @@ val annotations : ('l, 'p) node -> string list
 
 val strip_locations : (_, 'p) node -> 'p canonical
 end
-# 118 "v14.in.ml"
+# 120 "v14.in.ml"
 
 
   module Block_header : sig
@@ -10542,7 +10584,7 @@ type t = {shell : shell_header; protocol_data : bytes}
 
 include S.HASHABLE with type t := t and type hash := Block_hash.t
 end
-# 120 "v14.in.ml"
+# 122 "v14.in.ml"
 
 
   module Bounded : sig
@@ -10691,7 +10733,7 @@ module Int8 (B : BOUNDS with type ocaml_type := int) :
 module Uint8 (B : BOUNDS with type ocaml_type := int) :
   S with type ocaml_type := int
 end
-# 122 "v14.in.ml"
+# 124 "v14.in.ml"
 
 
   module Fitness : sig
@@ -10725,7 +10767,7 @@ end
     compared in a lexicographical order (longer list are greater). *)
 include S.T with type t = bytes list
 end
-# 124 "v14.in.ml"
+# 126 "v14.in.ml"
 
 
   module Operation : sig
@@ -10769,7 +10811,7 @@ type t = {shell : shell_header; proto : bytes}
 
 include S.HASHABLE with type t := t and type hash := Operation_hash.t
 end
-# 126 "v14.in.ml"
+# 128 "v14.in.ml"
 
 
   module Context : sig
@@ -11406,7 +11448,7 @@ module Cache :
      and type key = cache_key
      and type value = cache_value
 end
-# 128 "v14.in.ml"
+# 130 "v14.in.ml"
 
 
   module Updater : sig
@@ -11935,7 +11977,7 @@ end
     not complete until [init] in invoked. *)
 val activate : Context.t -> Protocol_hash.t -> Context.t Lwt.t
 end
-# 130 "v14.in.ml"
+# 132 "v14.in.ml"
 
 
   module RPC_context : sig
@@ -12089,7 +12131,7 @@ val make_opt_call3 :
   'i ->
   'o option shell_tzresult Lwt.t
 end
-# 132 "v14.in.ml"
+# 134 "v14.in.ml"
 
 
   module Context_binary : sig
@@ -12132,7 +12174,7 @@ module Tree :
 
 val make_empty_context : ?root:string -> unit -> t
 end
-# 134 "v14.in.ml"
+# 136 "v14.in.ml"
 
 
   module Wasm_2_0_0 : sig
@@ -12206,7 +12248,7 @@ module Make
   val get_info : Tree.tree -> info Lwt.t
 end
 end
-# 136 "v14.in.ml"
+# 138 "v14.in.ml"
 
 
   module Plonk : sig
@@ -12325,7 +12367,7 @@ val scalar_array_encoding : scalar array Data_encoding.t
     on the given [inputs] according to the [public_parameters]. *)
 val verify : public_parameters -> verifier_inputs -> proof -> bool
 end
-# 138 "v14.in.ml"
+# 140 "v14.in.ml"
 
 
   module Dal : sig
@@ -12480,7 +12522,7 @@ val share_is_trap :
   traps_fraction:Q.t ->
   (bool, [> `Decoding_error]) Result.t
 end
-# 140 "v14.in.ml"
+# 142 "v14.in.ml"
 
 
   module Skip_list : sig
@@ -12712,7 +12754,7 @@ module Make (_ : sig
   val basis : int
 end) : S
 end
-# 142 "v14.in.ml"
+# 144 "v14.in.ml"
 
 
   module Smart_rollup : sig
@@ -12769,6 +12811,6 @@ module Inbox_hash : S.HASH
 (** Smart rollup merkelized payload hashes' hash *)
 module Merkelized_payload_hashes_hash : S.HASH
 end
-# 144 "v14.in.ml"
+# 146 "v14.in.ml"
 
 end

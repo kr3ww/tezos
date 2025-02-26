@@ -1132,10 +1132,10 @@ let apply_manager_operation :
           Script.force_decode_in_context
             ~consume_deserialization_gas
             ctxt
-            parameters
+            parameters  [@profiler.record_f {verbosity = Notice} "force decode in context"]
         in
         let* ctxt, (cache_key, script, script_ir) =
-          find_contract_from_cache ctxt contract_hash
+          find_contract_from_cache ctxt contract_hash  [@profiler.record_s {verbosity = Notice} "find contract from cache"]
         in
         let+ ctxt, res, ops =
           if not @@ Constants.direct_ticket_spending_enable ctxt then
@@ -1153,7 +1153,7 @@ let apply_manager_operation :
               ~script
               ~script_ir
               ~cache_key
-              ()
+              ()  [@profiler.record_s {verbosity = Notice} "apply_transaction_to_smart_contract"]
           else
             let (Ex_script (Script {arg_type; entrypoints; _})) = script_ir in
             let*? res, ctxt =
@@ -1163,7 +1163,7 @@ let apply_manager_operation :
                    ~error_details:(Informative ())
                    arg_type
                    entrypoints
-                   entrypoint)
+                   entrypoint)  [@profiler.record_f {verbosity = Notice} "find entrypoint"]
             in
             let*? (Ex_ty_cstr {ty = parameters_ty; _}) = res in
             let* typed_arg, ctxt =
@@ -1174,6 +1174,7 @@ let apply_manager_operation :
                 ~allow_forged_lazy_storage_id:false
                 parameters_ty
                 (Micheline.root parameters)
+                 [@profiler.record_s {verbosity = Notice} "parse data"]
             in
             let* ctxt, ticket_receipt, paid_storage_diff =
               Ticket_transfer.transfer_tickets_in_parameters
@@ -1181,7 +1182,7 @@ let apply_manager_operation :
                 typed_arg
                 parameters_ty
                 ~source:(Contract source_contract)
-                ~dst:(Contract (Originated contract_hash))
+                ~dst:(Contract (Originated contract_hash)) [@profiler.record_s {verbosity = Notice} "tickets in parameters"]
             in
             apply_transaction_to_smart_contract
               ~ctxt
@@ -1200,7 +1201,7 @@ let apply_manager_operation :
               ~cache_key
               ~ticket_receipt_acc:ticket_receipt
               ~paid_storage_diff_acc:paid_storage_diff
-              ()
+              ()  [@profiler.record_s {verbosity = Notice} "apply_transaction_to_smart_contract"]
         in
         (ctxt, Transaction_result res, ops)
     | Transfer_ticket {contents; ty; ticketer; amount; destination; entrypoint}
@@ -2355,7 +2356,11 @@ let apply_manager_operations ctxt ~payload_producer chain_id ~mempool_mode
     ~source ~operation contents_list =
   let open Lwt_result_syntax in
   let ctxt = if mempool_mode then Gas.reset_block_gas ctxt else ctxt in
-  let* ctxt, fees_updated_contents_list = take_fees ctxt contents_list in
+  let* ctxt, fees_updated_contents_list =
+    (take_fees
+       ctxt
+       contents_list [@profiler.record_s {verbosity = Notice} "take_fees"])
+  in
   let gas_cost_for_sig_check =
     let algo =
       Michelson_v1_gas.Cost_of.Interpreter.algo_of_public_key_hash source
@@ -2559,8 +2564,8 @@ let apply_operation application_state operation_hash operation =
     let operation : _ Operation.t =
       {shell; protocol_data = unpacked_protocol_data}
     in
-    let ctxt = Origination_nonce.init application_state.ctxt operation_hash in
-    let ctxt = record_operation ctxt operation_hash operation in
+    let ctxt = Origination_nonce.init application_state.ctxt operation_hash  [@profiler.record_f {verbosity = Notice} "origination_nonce.init"] in
+    let ctxt = record_operation ctxt operation_hash operation  [@profiler.record_f {verbosity = Notice} "record_operation"]in
     let* ctxt, result =
       apply_contents_list
         ctxt
@@ -2594,11 +2599,12 @@ let may_start_new_cycle ctxt =
   match Level.dawn_of_a_new_cycle ctxt with
   | None -> return (ctxt, [], [])
   | Some last_cycle ->
-      let* ctxt, balance_updates, deactivated =
-        Delegate.cycle_end ctxt last_cycle
-      in
-      let+ ctxt = Bootstrap.cycle_end ctxt last_cycle in
-      (ctxt, balance_updates, deactivated)
+      (let* ctxt, balance_updates, deactivated =
+         Delegate.cycle_end ctxt last_cycle
+       in
+       let+ ctxt = Bootstrap.cycle_end ctxt last_cycle in
+       (ctxt, balance_updates, deactivated))
+      [@profiler.record_s {verbosity = Notice} "delegate end cycle"]
 
 let apply_liquidity_baking_subsidy ctxt ~per_block_vote =
   let open Lwt_result_syntax in

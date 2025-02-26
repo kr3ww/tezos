@@ -105,6 +105,8 @@ module type T = sig
 
   module Operation_list_list_hash : [%sig "v14/operation_list_list_hash.mli"]
 
+  module Profiler : [%sig "v14/profiler.mli"]
+
   module Protocol_hash : [%sig "v14/protocol_hash.mli"]
 
   module Context_hash : [%sig "v14/context_hash.mli"]

@@ -1529,12 +1529,13 @@ let prepare_first_block ~level ~timestamp _chain_id ctxt =
     (* End of beta predecessor stitching. Comment used for automatic snapshot *)
   in
   let+ ctxt =
-    prepare
-      ctxt
-      ~level
-      ~predecessor_timestamp:timestamp
-      ~timestamp
-      ~adaptive_issuance_enable:false
+    (prepare
+       ctxt
+       ~level
+       ~predecessor_timestamp:timestamp
+       ~timestamp
+       ~adaptive_issuance_enable:false
+     [@profiler.record_s {verbosity = Notice} "Prepare"])
   in
   (previous_proto, previous_proto_constants, ctxt)
 
