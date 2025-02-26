@@ -96,6 +96,14 @@ let main
       ~rollup_node_endpoint
       ()
   in
+  let* _chain_family =
+    match config.experimental_features.l2_chains with
+    | None -> return Ethereum_types.EVM
+    | Some [l2_chain] ->
+        let* family = Rollup_node_rpc.chain_family l2_chain.chain_id in
+        return family
+    | _ -> failwith "Too many L2 chains for proxy"
+  in
   let* server_finalizer =
     Rpc_server.start_public_server
       validation_mode
