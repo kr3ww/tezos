@@ -96,8 +96,17 @@ let main
       ~rollup_node_endpoint
       ()
   in
+  let* () =
+    if finalized_view && Option.is_some config.experimental_features.l2_chains
+    then
+      (* There is an incompatibility between the finalized view of the proxy mode and
+         the multichain feature. *)
+      tzfail Node_error.Proxy_finalize_with_multichain
+    else return_unit
+  in
+  let* enable_multichain = Rollup_node_rpc.enable_multichain () in
   let* (_chain_family : Ethereum_types.chain_family) =
-    if finalized_view then return Ethereum_types.EVM
+    if not enable_multichain then return Ethereum_types.EVM
     else
       match config.experimental_features.l2_chains with
       | None -> return Ethereum_types.EVM

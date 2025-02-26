@@ -21,6 +21,7 @@ type error +=
   | Out_of_sync of {level_expected : int32; level_received : int32}
   | Cannot_handle_flushed_blueprint of Ethereum_types.quantity
   | Unexpected_multichain
+  | Proxy_finalize_with_multichain
 
 let () =
   register_error_kind
@@ -95,4 +96,14 @@ let () =
        configuration attempted to configure multiple chains."
     Data_encoding.empty
     (function Unexpected_multichain -> Some () | _ -> None)
-    (fun () -> Unexpected_multichain)
+    (fun () -> Unexpected_multichain) ;
+  register_error_kind
+    `Permanent
+    ~id:"proxy_finalize_with_multichain"
+    ~title:"Proxy node finalized_view with multichain"
+    ~description:
+      "The proxy node with the finalized_view option is incompatible\n\
+      \       with the multichain features."
+    Data_encoding.empty
+    (function Proxy_finalize_with_multichain -> Some () | _ -> None)
+    (fun () -> Proxy_finalize_with_multichain)

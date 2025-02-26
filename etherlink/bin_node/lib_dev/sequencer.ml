@@ -189,6 +189,9 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
       in
       return_unit
   in
+  let* (_enable_multichain : bool) =
+    Evm_ro_context.read_enable_multichain ro_ctxt
+  in
   let* finalizer_public_server =
     Rpc_server.start_public_server
       ~evm_services:
