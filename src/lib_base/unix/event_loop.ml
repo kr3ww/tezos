@@ -45,25 +45,27 @@ let init_eio_loop ~env ~sw () =
 
 (** [main_run] should be used as a replacement for `Lwt_main.run`, as it also
     handles internal calls to the `Eio` event loop. *)
-let main_run promise =
-  let debug = Sys.getenv_opt "LWT_EIO_DEBUG" <> None in
-  Eio_posix.run @@ fun env ->
-  Lwt_eio.with_event_loop ~debug ~clock:env#clock @@ fun () ->
-  Eio.Switch.run @@ fun switch ->
-  init_eio_loop ~env ~sw:switch () ;
-  let res = Lwt_eio.Promise.await_lwt promise in
-  (* While it shouldn't be necessary, there might be cases where
-     Event_loop.main_run will be called consecutively as
+let main_run ?(eio = false) promise =
+  if eio then (
+    let debug = Sys.getenv_opt "LWT_EIO_DEBUG" <> None in
+    Eio_posix.run @@ fun env ->
+    Lwt_eio.with_event_loop ~debug ~clock:env#clock @@ fun () ->
+    Eio.Switch.run @@ fun switch ->
+    init_eio_loop ~env ~sw:switch () ;
+    let res = Lwt_eio.Promise.await_lwt promise in
+    (* While it shouldn't be necessary, there might be cases where
+       Event_loop.main_run will be called consecutively as
 
-     ```
-     let () = Event_loop.main_run (* some initialization code *)
+       ```
+       let () = Event_loop.main_run (* some initialization code *)
 
-     let () = Event_loop.main_run (* main promise *)
-     ```
+       let () = Event_loop.main_run (* main promise *)
+       ```
 
-     If the instance is not reset, the second Event_loop will use the main
-     switch from the first one, which is relevant at this moment of the code.
-     Forcing it to be [None] should avoid this issue, and also avoid some
-     value never being garbage collected. *)
-  instance := None ;
-  res
+       If the instance is not reset, the second Event_loop will use the main
+       switch from the first one, which is relevant at this moment of the code.
+       Forcing it to be [None] should avoid this issue, and also avoid some
+       value never being garbage collected. *)
+    instance := None ;
+    res)
+  else Lwt_main.run promise
