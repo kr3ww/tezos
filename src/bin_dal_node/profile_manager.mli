@@ -88,12 +88,7 @@ val merge_profiles :
     bootstrap profiles are incompatible with operator profiles.
 
     It assumes the current profile is not a random observer. *)
-val add_and_register_operator_profile :
-  t ->
-  number_of_slots:int ->
-  Gossipsub.Worker.t ->
-  Operator_profile.t ->
-  t option
+val add_and_register_operator_profile : t -> Operator_profile.t -> t option
 
 (** [register_profile t ~number_of_slots gs_worker] does the following:
 
@@ -105,7 +100,7 @@ val add_and_register_operator_profile :
     slot index.
 
     The function returns the updated profile. *)
-val register_profile : t -> number_of_slots:int -> Gossipsub.Worker.t -> t
+val register_profile : t -> t
 
 (** Checks that each producer profile only refers to slot indexes strictly
     smaller than [number_of_slots]. This may not be the case when the profile
@@ -118,6 +113,7 @@ val validate_slot_indexes : t -> number_of_slots:int -> unit tzresult
 val on_new_head :
   t ->
   number_of_slots:int ->
+  number_of_shards:int ->
   Gossipsub.Worker.t ->
   Committee_cache.committee ->
   unit

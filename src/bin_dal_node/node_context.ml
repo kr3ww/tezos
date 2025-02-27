@@ -413,3 +413,47 @@ module P2P = struct
         []
   end
 end
+
+(* Here [block_level] is the level of the currently processed block, that is,
+   when the DAL node is up-to-date, the L1 head level minus 2. *)
+let may_update_topics ?block_level ?proto_parameters ctxt =
+  let open Lwt_result_syntax in
+  (* If a slot is published in a block at some level [n], it is important to
+     be in the mesh for the corresponding topics when the block is
+     processed. The topic of a message with level [n] is given by committee at
+     level [n + attestation_lag - 1]. To have time to connect, subscribe and
+     get new peers for these (possibly new) topics, this must be done in
+     advance.
+
+     We do it [attestation_lag] levels in advance. This means the node has the
+     current "block time" (so 5-10 seconds) to prepare. This should be
+     sufficient.
+
+     Note that this does not affect processing messages for levels before [n +
+     attestation_lag], because the node does not unsubscribe, and message
+     validation does not depend on the subscribed topics. *)
+  let block_level =
+    match block_level with
+    | Some block_level -> block_level
+    | None -> get_last_finalized_level ctxt
+  in
+
+  let*? proto_parameters =
+    match proto_parameters with
+    | Some proto_parameters -> Result_syntax.return proto_parameters
+    | None -> get_proto_parameters ctxt ~level:(`Level block_level)
+  in
+  let+ committee =
+    let level =
+      Int32.add
+        block_level
+        (Int32.of_int proto_parameters.Types.attestation_lag)
+    in
+    fetch_committee ctxt ~level
+  in
+  Profile_manager.on_new_head
+    (get_profile_ctxt ctxt)
+    ~number_of_slots:proto_parameters.number_of_slots
+    ~number_of_shards:proto_parameters.cryptobox_parameters.number_of_shards
+    (get_gs_worker ctxt)
+    committee

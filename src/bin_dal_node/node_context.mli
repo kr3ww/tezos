@@ -328,3 +328,9 @@ module P2P : sig
     val get_message_cache : t -> (int64 * (Types.Topic.t * int) list) list
   end
 end
+
+val may_update_topics :
+  ?block_level:int32 ->
+  ?proto_parameters:Types.proto_parameters ->
+  t ->
+  unit tzresult Lwt.t

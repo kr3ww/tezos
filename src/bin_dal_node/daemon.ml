@@ -428,38 +428,6 @@ module Handler = struct
           remove_slots_and_shards ~slot_size store slot_id)
       (0 -- (number_of_slots - 1))
 
-  (* Here [block_level] is the level of the currently processed block, that is,
-     when the DAL node is up-to-date, the L1 head level minus 2. *)
-  let may_update_topics ctxt proto_parameters ~block_level =
-    let open Lwt_result_syntax in
-    (* If a slot is published in a block at some level [n], it is important to
-       be in the mesh for the corresponding topics when the block is
-       processed. The topic of a message with level [n] is given by committee at
-       level [n + attestation_lag - 1]. To have time to connect, subscribe and
-       get new peers for these (possibly new) topics, this must be done in
-       advance.
-
-       We do it [attestation_lag] levels in advance. This means the node has the
-       current "block time" (so 5-10 seconds) to prepare. This should be
-       sufficient.
-
-       Note that this does not affect processing messages for levels before [n +
-       attestation_lag], because the node does not unsubscribe, and message
-       validation does not depend on the subscribed topics. *)
-    let+ committee =
-      let level =
-        Int32.add
-          block_level
-          (Int32.of_int proto_parameters.Types.attestation_lag)
-      in
-      Node_context.fetch_committee ctxt ~level
-    in
-    Profile_manager.on_new_head
-      (Node_context.get_profile_ctxt ctxt)
-      ~number_of_slots:proto_parameters.number_of_slots
-      (Node_context.get_gs_worker ctxt)
-      committee
-
   let store_skip_list_cells (type block_info) ctxt cctxt dal_constants
       (block_info : block_info) block_level
       (module Plugin : Dal_plugin.T with type block_info = block_info) =
@@ -673,6 +641,7 @@ module Handler = struct
     let* block_info =
       Plugin.block_info cctxt ~block:(`Level block_level) ~metadata:`Always
     in
+    Format.eprintf "@.@.=== process block at level %ld@.@.@." block_level ;
     let* () =
       if supports_refutations ctxt then
         store_skip_list_cells
@@ -756,7 +725,9 @@ module Handler = struct
     in
     let* () =
       if proto_parameters.Types.feature_enable then
-        let* () = may_update_topics ctxt proto_parameters ~block_level in
+        let* () =
+          Node_context.may_update_topics ctxt ~proto_parameters ~block_level
+        in
         if is_bootstrap_node ctxt then return_unit
         else
           process_block_data
@@ -1217,20 +1188,20 @@ let build_profile_context config =
 
 (* Registers the attester profile context once we have the protocol plugin. This is supposed
    to be called only once. *)
-let update_and_register_profiles ctxt =
+let update_and_register_profiles ctxt ~head_level =
   let open Lwt_result_syntax in
   let profile_ctxt = Node_context.get_profile_ctxt ctxt in
-  let gs_worker = Node_context.get_gs_worker ctxt in
   let*? proto_parameters =
-    Node_context.get_proto_parameters ctxt ~level:`Last_proto
+    Node_context.get_proto_parameters ~level:(`Level head_level) ctxt
   in
-  let profile_ctxt =
-    Profile_manager.register_profile
-      profile_ctxt
-      ~number_of_slots:proto_parameters.number_of_slots
-      gs_worker
-  in
+  let profile_ctxt = Profile_manager.register_profile profile_ctxt in
   let*! () = Node_context.set_profile_ctxt ctxt profile_ctxt in
+  let* () =
+    Node_context.may_update_topics
+      ctxt
+      ~proto_parameters
+      ~block_level:head_level
+  in
   return_unit
 
 (* This function fetches the protocol plugins for levels in the past for which
@@ -1778,7 +1749,7 @@ let run ~data_dir ~configuration_override =
   (* Start collecting stats related to the Gossipsub worker. *)
   Dal_metrics.collect_gossipsub_metrics gs_worker ;
   (* Register topics with gossipsub worker. *)
-  let* () = update_and_register_profiles ctxt in
+  let* () = update_and_register_profiles ctxt ~head_level in
   (* Start never-ending monitoring daemons *)
   let version = Tezos_version_value.Bin_version.octez_version_string in
   let*! () = Event.emit_node_is_ready ~network_name ~version in

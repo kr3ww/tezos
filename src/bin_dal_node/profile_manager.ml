@@ -94,8 +94,8 @@ let merge_profiles ~lower_prio ~higher_prio =
   | lower_prio, Empty -> lower_prio
   | _ -> higher_prio
 
-let add_and_register_operator_profile t ~number_of_slots:_ _gs_worker
-    (operator_profile : Operator_profile.t) =
+let add_and_register_operator_profile t (operator_profile : Operator_profile.t)
+    =
   match t with
   | Types.Bootstrap -> None
   | Operator operator_sets ->
@@ -111,17 +111,11 @@ let resolve_profile t ~number_of_slots =
       Types.Operator operator_profile
   | Empty -> empty
 
-let register_profile t ~number_of_slots gs_worker =
+let register_profile t =
   match t with
   | Types.Bootstrap -> t
   | Operator operator_profile -> (
-      let t_opt =
-        add_and_register_operator_profile
-          empty
-          ~number_of_slots
-          gs_worker
-          operator_profile
-      in
+      let t_opt = add_and_register_operator_profile empty operator_profile in
       match t_opt with
       | Some t -> t
       | None ->
@@ -146,22 +140,25 @@ let join_topics_for_operator gs_worker committee slots =
   List.iter
     (fun slot_index ->
       Signature.Public_key_hash.Map.iter
-        (fun _pkh _shards ->
-          (* MOHAMED:TODO *)
-          let shard_index = assert false in
-          let topic = Types.Topic.{slot_index; shard_index} in
-          if not (Gossipsub.Worker.is_subscribed gs_worker topic) then
-            Join topic |> Gossipsub.Worker.(app_input gs_worker))
+        (fun _pkh shards ->
+          Format.eprintf
+            "Slot index %d x %d shards@."
+            slot_index
+            (List.length shards) ;
+          List.iter
+            (fun shard_index ->
+              let topic = Types.Topic.{slot_index; shard_index} in
+              if not (Gossipsub.Worker.is_subscribed gs_worker topic) then
+                Join topic |> Gossipsub.Worker.(app_input gs_worker))
+            shards)
         committee)
     slots
 
 (* FIXME: https://gitlab.com/tezos/tezos/-/issues/5934
    We need a mechanism to ease the tracking of newly added/removed topics.
    Especially important for bootstrap nodes as the cross product can grow quite large. *)
-let join_topics_for_bootstrap ~number_of_slots gs_worker _committee =
+let join_topics_for_bootstrap ~number_of_slots ~number_of_shards gs_worker =
   (* Join topics for all combinations of (all slots) * (all pkh in comittee) *)
-  (* MOHAMED:TODO *)
-  let number_of_shards = assert false in
   for shard_index = 0 to number_of_shards - 1 do
     for slot_index = 0 to number_of_slots - 1 do
       let topic = Types.Topic.{slot_index; shard_index} in
@@ -170,16 +167,30 @@ let join_topics_for_bootstrap ~number_of_slots gs_worker _committee =
     done
   done
 
-let on_new_head t ~number_of_slots gs_worker committee =
+let on_new_head t ~number_of_slots ~number_of_shards gs_worker committee =
+  Format.eprintf "@.@.#### Profile.on_new_head@.@.@." ;
   match t with
   | Types.Bootstrap ->
-      join_topics_for_bootstrap ~number_of_slots gs_worker committee
+      join_topics_for_bootstrap ~number_of_slots ~number_of_shards gs_worker
   | Operator op ->
       (* The topics associated to observers and producers can change
          if there new active bakers. However, for attesters, new slots
          are not created on new head, only on a new protocol. *)
       let slots = Operator_profile.get_all_slot_indexes op in
-      join_topics_for_operator gs_worker committee slots
+      join_topics_for_operator gs_worker committee slots ;
+      let sub_committee =
+        Signature.Public_key_hash.Set.fold
+          (fun pkh committee ->
+            Signature.Public_key_hash.Map.remove pkh committee)
+          (Operator_profile.attesters op)
+          committee
+      in
+      let all_slots =
+        match List.init ~when_negative_length:[] number_of_slots Fun.id with
+        | Ok l -> l
+        | Error _ -> assert false
+      in
+      join_topics_for_operator gs_worker sub_committee all_slots
 
 let get_profiles t =
   match t with
