@@ -3,8 +3,12 @@
 // SPDX-License-Identifier: MIT
 
 use primitive_types::U256;
+use tezos_ethereum::tx_common::EthereumTransactionCommon;
 
-use crate::{fees::MINIMUM_BASE_FEE_PER_GAS, tick_model::constants::MAXIMUM_GAS_LIMIT};
+use crate::{
+    fees::MINIMUM_BASE_FEE_PER_GAS, tick_model::constants::MAXIMUM_GAS_LIMIT,
+    transaction::TransactionL2,
+};
 
 #[derive(Clone, Copy, Debug)]
 pub enum ChainFamily {
@@ -30,6 +34,8 @@ pub enum ChainConfig {
 pub trait ChainConfigTrait {
     type Limits: std::fmt::Debug;
 
+    type Tx: TransactionL2;
+
     fn create_config(chain_id: U256, limits: Self::Limits) -> Self;
 
     fn get_chain_id(&self) -> U256;
@@ -52,6 +58,8 @@ pub trait ChainConfigTrait {
 }
 
 impl ChainConfigTrait for EvmChainConfig {
+    type Tx = EthereumTransactionCommon;
+
     type Limits = EvmLimits;
 
     fn create_config(chain_id: U256, limits: Self::Limits) -> Self {
@@ -68,6 +76,7 @@ impl ChainConfigTrait for EvmChainConfig {
 }
 
 impl ChainConfigTrait for MichelsonChainConfig {
+    type Tx = EthereumTransactionCommon;
     type Limits = ();
 
     fn create_config(chain_id: U256, _limits: Self::Limits) -> Self {

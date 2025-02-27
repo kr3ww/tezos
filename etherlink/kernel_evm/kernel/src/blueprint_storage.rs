@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: MIT
 
 use crate::blueprint::Blueprint;
+use crate::chains::ChainConfigTrait;
 use crate::configuration::{Configuration, ConfigurationMode};
 use crate::error::{Error, StorageError};
 use crate::sequencer_blueprint::{
@@ -452,21 +453,21 @@ fn invalidate_blueprint<Host: Runtime, Tx: TransactionL2>(
     host.store_delete(blueprint_path)
 }
 
-fn read_all_chunks_and_validate<Host: Runtime, Tx: TransactionL2>(
+fn read_all_chunks_and_validate<Host: Runtime, L2Chain: ChainConfigTrait>(
     host: &mut Host,
     blueprint_path: &OwnedPath,
     nb_chunks: u16,
-    config: &mut Configuration<Tx>,
+    config: &mut Configuration<L2Chain>,
     parent_hash: H256,
     previous_timestamp: Timestamp,
-) -> anyhow::Result<(Option<Blueprint<Tx>>, usize)> {
+) -> anyhow::Result<(Option<Blueprint<L2Chain::Tx>>, usize)> {
     let mut chunks = vec![];
     let mut size = 0;
     if nb_chunks > MAXIMUM_NUMBER_OF_CHUNKS {
         invalidate_blueprint(
             host,
             blueprint_path,
-            &BlueprintValidity::BlueprintTooLarge::<Tx>,
+            &BlueprintValidity::BlueprintTooLarge::<L2Chain::Tx>,
         )?;
         return Ok((None, 0));
     };
@@ -520,13 +521,13 @@ fn read_all_chunks_and_validate<Host: Runtime, Tx: TransactionL2>(
     }
 }
 
-pub fn read_blueprint<Host: Runtime, Tx: TransactionL2>(
+pub fn read_blueprint<Host: Runtime, L2Chain: ChainConfigTrait>(
     host: &mut Host,
-    config: &mut Configuration<Tx>,
+    config: &mut Configuration<L2Chain>,
     number: U256,
     parent_hash: H256,
     previous_timestamp: Timestamp,
-) -> anyhow::Result<(Option<Blueprint<Tx>>, usize)> {
+) -> anyhow::Result<(Option<Blueprint<L2Chain::Tx>>, usize)> {
     let blueprint_path = blueprint_path(number)?;
     let exists = host.store_has(&blueprint_path)?.is_some();
     if exists {
@@ -574,10 +575,10 @@ pub fn read_blueprint<Host: Runtime, Tx: TransactionL2>(
 }
 
 #[cfg(test)]
-pub fn read_next_blueprint<Host: Runtime, Tx: TransactionL2>(
+pub fn read_next_blueprint<Host: Runtime, L2Chain: ChainConfigTrait>(
     host: &mut Host,
-    config: &mut Configuration<Tx>,
-) -> anyhow::Result<(Option<Blueprint<Tx>>, usize)> {
+    config: &mut Configuration<L2Chain>,
+) -> anyhow::Result<(Option<Blueprint<L2Chain::Tx>>, usize)> {
     use crate::block_storage;
     let (number, parent_hash, previous_timestamp) =
         match block_storage::read_current(host) {
@@ -609,7 +610,7 @@ mod tests {
 
     use super::*;
     use crate::block::GENESIS_PARENT_HASH;
-    use crate::chains::ChainConfig;
+    use crate::chains::{ChainConfig, EvmChainConfig};
     use crate::configuration::{DalConfiguration, TezosContracts};
     use crate::storage::store_last_info_per_level_timestamp;
     use crate::tick_model::constants::MAX_ALLOWED_TICKS;
@@ -640,7 +641,7 @@ mod tests {
         } else {
             None
         };
-        let mut config = Configuration {
+        let mut config = Configuration::<EvmChainConfig> {
             tezos_contracts: TezosContracts::default(),
             mode: ConfigurationMode::Sequencer {
                 delayed_bridge,

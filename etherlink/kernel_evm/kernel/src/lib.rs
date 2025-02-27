@@ -12,6 +12,7 @@ use crate::migration::storage_migration;
 use crate::stage_one::fetch_blueprints;
 use crate::storage::{read_sequencer_pool_address, PRIVATE_FLAG_PATH};
 use anyhow::Context;
+use chains::{ChainConfigTrait, EvmChainConfig};
 use delayed_inbox::DelayedInbox;
 use evm_execution::Config;
 use fallback_upgrade::fallback_backup_kernel;
@@ -26,7 +27,6 @@ use storage::{
     STORAGE_VERSION_PATH,
 };
 use tezos_crypto_rs::hash::ContractKt1Hash;
-use tezos_ethereum::tx_common::EthereumTransactionCommon;
 use tezos_evm_logging::{log, Level::*, Verbosity};
 use tezos_evm_runtime::runtime::{KernelHost, Runtime};
 use tezos_evm_runtime::safe_storage::WORLD_STATE_PATH;
@@ -37,7 +37,6 @@ use tezos_smart_rollup::outbox::{
 };
 use tezos_smart_rollup_encoding::public_key::PublicKey;
 use tezos_smart_rollup_host::runtime::ValueType;
-use transaction::TransactionL2;
 
 mod apply;
 mod block;
@@ -118,10 +117,10 @@ pub fn stage_zero<Host: Runtime>(host: &mut Host) -> Result<MigrationStatus, Err
 // Never inlined when the kernel is compiled for benchmarks, to ensure the
 // function is visible in the profiling results.
 #[cfg_attr(feature = "benchmark", inline(never))]
-pub fn stage_one<Host: Runtime, Tx: TransactionL2>(
+pub fn stage_one<Host: Runtime, L2Chain: ChainConfigTrait>(
     host: &mut Host,
     smart_rollup_address: [u8; 20],
-    configuration: &mut Configuration<Tx>,
+    configuration: &mut Configuration<L2Chain>,
 ) -> Result<StageOneStatus, anyhow::Error> {
     log!(host, Debug, "Entering stage one.");
     log!(host, Debug, "Configuration: {}", configuration);
@@ -242,7 +241,7 @@ pub fn main<Host: Runtime>(host: &mut Host) -> Result<(), anyhow::Error> {
             set_kernel_version(host)?;
             host.mark_for_reboot()?;
             let configuration =
-                fetch_configuration::<Host, EthereumTransactionCommon>(host, chain_id);
+                fetch_configuration::<Host, EvmChainConfig>(host, chain_id);
             log!(
                 host,
                 Info,
@@ -436,7 +435,7 @@ mod tests {
     const DUMMY_BASE_FEE_PER_GAS: u64 = 12345u64;
     const DUMMY_DA_FEE: u64 = 2_000_000_000_000u64;
 
-    fn dummy_configuration() -> Configuration<EthereumTransactionCommon> {
+    fn dummy_configuration() -> Configuration<EvmChainConfig> {
         Configuration {
             chain_config: ChainConfig::Evm(EvmChainConfig::create_config(
                 DUMMY_CHAIN_ID,

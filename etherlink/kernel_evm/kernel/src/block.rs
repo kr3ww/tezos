@@ -13,7 +13,7 @@ use crate::blueprint_storage::{
     read_current_block_header, store_current_block_header, BlockHeader, BlueprintHeader,
     EVMBlockHeader,
 };
-use crate::chains::{ChainConfig, ChainConfigTrait, EvmLimits};
+use crate::chains::{ChainConfig, ChainConfigTrait, EvmChainConfig, EvmLimits};
 use crate::configuration::ConfigurationMode;
 use crate::delayed_inbox::DelayedInbox;
 use crate::error::Error;
@@ -253,7 +253,7 @@ enum BlueprintParsing {
 fn next_bip_from_blueprints<Host: Runtime>(
     host: &mut Host,
     tick_counter: &TickCounter,
-    config: &mut Configuration<EthereumTransactionCommon>,
+    config: &mut Configuration<EvmChainConfig>,
     kernel_upgrade: &Option<KernelUpgrade>,
 ) -> Result<BlueprintParsing, anyhow::Error> {
     let (
@@ -443,7 +443,7 @@ fn promote_block<Host: Runtime>(
     outbox_queue: &OutboxQueue<'_, impl Path>,
     block_in_progress_provenance: &BlockInProgressProvenance,
     block: EthBlock,
-    config: &mut Configuration<EthereumTransactionCommon>,
+    config: &mut Configuration<EvmChainConfig>,
     delayed_txs: Vec<TransactionHash>,
 ) -> anyhow::Result<()> {
     if let BlockInProgressProvenance::Storage = block_in_progress_provenance {
@@ -480,7 +480,7 @@ fn promote_block<Host: Runtime>(
 
 pub fn produce<Host: Runtime>(
     host: &mut Host,
-    config: &mut Configuration<EthereumTransactionCommon>,
+    config: &mut Configuration<EvmChainConfig>,
     sequencer_pool_address: Option<H160>,
     tracer_input: Option<TracerInput>,
 ) -> Result<ComputationResult, anyhow::Error> {
@@ -691,7 +691,7 @@ mod tests {
     const DUMMY_BASE_FEE_PER_GAS: u64 = MINIMUM_BASE_FEE_PER_GAS;
     const DUMMY_DA_FEE: u64 = DA_FEE_PER_BYTE;
 
-    fn dummy_configuration() -> Configuration<EthereumTransactionCommon> {
+    fn dummy_configuration() -> Configuration<EvmChainConfig> {
         Configuration {
             chain_config: ChainConfig::Evm(EvmChainConfig::create_config(
                 DUMMY_CHAIN_ID,
@@ -1662,7 +1662,7 @@ mod tests {
 
         let _next_blueprint = read_next_blueprint(
             &mut host,
-            &mut Configuration::<EthereumTransactionCommon>::default(),
+            &mut Configuration::<EvmChainConfig>::default(),
         )
         .expect("The next blueprint should be available");
     }

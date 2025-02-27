@@ -8,6 +8,7 @@ use crate::blueprint_storage::{
     clear_all_blueprints, read_current_block_header, store_forced_blueprint,
     store_inbox_blueprint,
 };
+use crate::chains::ChainConfigTrait;
 use crate::configuration::{
     Configuration, ConfigurationMode, DalConfiguration, TezosContracts,
 };
@@ -152,10 +153,10 @@ fn fetch_sequencer_blueprints<Host: Runtime, Tx: TransactionL2>(
 // Never inlined when the kernel is compiled for benchmarks, to ensure the
 // function is visible in the profiling results.
 #[cfg_attr(feature = "benchmark", inline(never))]
-pub fn fetch_blueprints<Host: Runtime, Tx: TransactionL2>(
+pub fn fetch_blueprints<Host: Runtime, L2Chain: ChainConfigTrait>(
     host: &mut Host,
     smart_rollup_address: [u8; RAW_ROLLUP_ADDRESS_SIZE],
-    config: &mut Configuration<Tx>,
+    config: &mut Configuration<L2Chain>,
 ) -> Result<StageOneStatus, anyhow::Error> {
     match &mut config.mode {
         ConfigurationMode::Sequencer {
@@ -177,7 +178,7 @@ pub fn fetch_blueprints<Host: Runtime, Tx: TransactionL2>(
             config.enable_fa_bridge,
             config.garbage_collect_blocks,
         ),
-        ConfigurationMode::Proxy => fetch_proxy_blueprints::<Host, Tx>(
+        ConfigurationMode::Proxy => fetch_proxy_blueprints::<Host, L2Chain::Tx>(
             host,
             smart_rollup_address,
             &config.tezos_contracts,
@@ -190,7 +191,7 @@ pub fn fetch_blueprints<Host: Runtime, Tx: TransactionL2>(
 #[cfg(test)]
 mod tests {
     use crate::{
-        chains::ChainConfig,
+        chains::{ChainConfig, EvmChainConfig},
         dal_slot_import_signal::{
             DalSlotImportSignals, DalSlotIndicesList, DalSlotIndicesOfLevel,
             UnsignedDalSlotSignals,
@@ -234,7 +235,7 @@ mod tests {
     fn dummy_sequencer_config(
         enable_dal: bool,
         kernel_slots: Option<Vec<u8>>,
-    ) -> Configuration<EthereumTransactionCommon> {
+    ) -> Configuration<EvmChainConfig> {
         let mut host = MockKernelHost::default();
         let delayed_inbox =
             DelayedInbox::new(&mut host).expect("Delayed inbox should be created");
@@ -275,7 +276,7 @@ mod tests {
         }
     }
 
-    fn dummy_proxy_configuration() -> Configuration<EthereumTransactionCommon> {
+    fn dummy_proxy_configuration() -> Configuration<EvmChainConfig> {
         let contracts = TezosContracts::default();
         Configuration {
             tezos_contracts: TezosContracts {
@@ -290,7 +291,7 @@ mod tests {
         }
     }
 
-    fn get_dal_slots(conf: &Configuration<EthereumTransactionCommon>) -> Option<Vec<u8>> {
+    fn get_dal_slots(conf: &Configuration<EvmChainConfig>) -> Option<Vec<u8>> {
         match &conf.mode {
             ConfigurationMode::Sequencer {
                 dal: Some(DalConfiguration { slot_indices }),
@@ -371,9 +372,7 @@ mod tests {
         ]
     }
 
-    fn delayed_bridge(
-        conf: &Configuration<EthereumTransactionCommon>,
-    ) -> ContractKt1Hash {
+    fn delayed_bridge(conf: &Configuration<EvmChainConfig>) -> ContractKt1Hash {
         match &conf.mode {
             ConfigurationMode::Proxy => panic!("No delayed bridge in proxy mode"),
             ConfigurationMode::Sequencer { delayed_bridge, .. } => delayed_bridge.clone(),
@@ -381,7 +380,7 @@ mod tests {
     }
 
     fn delayed_inbox_is_empty<Host: Runtime>(
-        conf: &Configuration<EthereumTransactionCommon>,
+        conf: &Configuration<EvmChainConfig>,
         host: &mut Host,
     ) -> bool {
         match &conf.mode {
@@ -810,7 +809,7 @@ mod tests {
 
     fn setup_dal_signal(
         host: &mut MockKernelHost,
-        conf: &mut Configuration<EthereumTransactionCommon>,
+        conf: &mut Configuration<EvmChainConfig>,
         signal_slots: Option<Vec<u8>>,
         filled_slots: Option<Vec<u8>>,
     ) {
