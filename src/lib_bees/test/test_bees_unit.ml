@@ -26,9 +26,9 @@
 (** Testing
     -------
     Component:    Workers
-    Invocation:   dune exec src/lib_workers/test/main.exe \
-                  -- --file test_workers_unit.ml
-    Subject:      Unit tests for [Worker]
+    Invocation:   dune exec src/lib_bees/test/main.exe \
+                  -- --file test_bees_unit.ml
+    Subject:      Unit tests for [Bees]
 *)
 
 module Assert = Assert
@@ -45,39 +45,35 @@ let create_handlers (type a) ?on_completion () =
 
     let on_request :
         type r request_error.
-        self -> (r, request_error) Request.t -> (r, request_error) result Lwt.t
-        =
+        self -> (r, request_error) Request.t -> (r, request_error) result =
      fun _w request ->
-      let open Lwt_result_syntax in
+      let open Result_syntax in
       match request with
       | Request.RqA _i -> return_unit
       | Request.RqB -> return_unit
-      | Request.RqErr Crash -> Lwt.return_error `CrashError
-      | Request.RqErr Simple -> Lwt.return_error `SimpleError
+      | Request.RqErr Crash -> fail `CrashError
+      | Request.RqErr Simple -> fail `SimpleError
       | Request.RqErr RaiseExn -> raise RaisedExn
 
     type launch_error = error trace
 
-    let on_launch _w _name _param =
-      let open Lwt_result_syntax in
-      return (ref [])
+    let on_launch _w _name _param = Ok (ref [])
 
     let on_error (type a b) w _st (r : (a, b) Request.t) (errs : b) :
-        unit tzresult Lwt.t =
-      let open Lwt_result_syntax in
+        unit tzresult =
+      let open Result_syntax in
       let history = Worker.state w in
       match r with
       | Request.RqA _ -> return_unit
       | Request.RqB -> return_unit
       | Request.RqErr _ -> (
           match errs with
-          | `CrashError -> Lwt.return_error [TzCrashError]
+          | `CrashError -> fail [TzCrashError]
           | `SimpleError ->
               history := "RqErr" :: !history ;
               return_unit)
 
     let on_completion w r _ _st =
-      let open Lwt_syntax in
       let history = Worker.state w in
       let () =
         match Request.view r with
@@ -86,20 +82,17 @@ let create_handlers (type a) ?on_completion () =
         | View RqB -> history := "RqB" :: !history
         | View (RqErr _) -> ()
       in
-      let* () =
-        match on_completion with Some f -> f () | None -> Lwt.return_unit
-      in
-      Lwt.return_unit
+      match on_completion with Some f -> f () | None -> ()
 
-    let on_no_request _ = Lwt.return_unit
+    let on_no_request _ = ()
 
-    let on_close _w = Lwt.return_unit
-  end : Worker.HANDLERS
+    let on_close _w = ()
+  end : Worker.EIO_HANDLERS
     with type self = a Worker.t
      and type launch_error = error trace)
 
 let create table handlers ?timeout name =
-  Worker.launch ?timeout table name 0 handlers
+  Worker.launch_eio ?timeout table ~name 0 handlers
 
 let create_queue ?on_completion =
   let table = Worker.create_table Queue in
@@ -127,6 +120,17 @@ let create_dropbox ?on_completion =
     in
     Worker.create_table (Dropbox {merge})
   in
+  create table (create_handlers ?on_completion ())
+
+(* Simulates a stream of data with a blocking `pop` function. *)
+let make_stream () =
+  let stream = Eio.Condition.create () in
+  let push = Eio.Condition.broadcast stream in
+  let read () = Eio.Condition.await stream in
+  (push, read)
+
+let create_callback_worker ?on_completion read =
+  let table = Worker.create_table (Callback read) in
   create table (create_handlers ?on_completion ())
 
 open Mocked_worker.Request
@@ -184,21 +188,15 @@ let get_history w =
 (* General function to send requests
  * and build the expected history *)
 let push_multiple_requests w l =
-  let open Lwt_syntax in
   let history = ref [] in
-  let* () =
-    Lwt.catch
-      (fun () ->
-        List.iter_s
-          (fun (Box r) ->
-            let open Lwt_syntax in
-            let* _ = Worker.Queue.push_request_and_wait w r in
-            history := get_history w ;
-            Lwt.return_unit)
-          l)
-      (fun _ -> Lwt.return_unit)
-  in
-  return !history
+  (try
+     List.iter
+       (fun (Box r) ->
+         let _ = Worker.Queue.push_request_and_wait_eio w r in
+         history := get_history w)
+       l
+   with _ -> ()) ;
+  !history
 
 let print_list l = Format.sprintf "[%s]" (String.concat ", " l)
 
@@ -207,19 +205,18 @@ let test_random_requests create_queue =
   Test.make ~name:"Non-failing requests" Generators.request_series
   @@ fun series ->
   let actual_t =
-    List.map_s
+    List.map
       (fun l ->
-        let open Lwt_syntax in
-        let* w = create_queue "random_worker" in
+        let w = create_queue "random_worker" in
         match w with
         | Ok w ->
-            let* r = push_multiple_requests w l in
-            let* () = Worker.shutdown w in
-            return r
-        | Error _ -> Lwt.return_nil)
+            let r = push_multiple_requests w l in
+            Worker.shutdown_eio w ;
+            r
+        | Error _ -> [])
       series
   in
-  let actual = Lwt_main.run actual_t in
+  let actual = Eio_posix.run @@ fun _ -> actual_t in
   let expected = List.map build_expected_history series in
   let pp fmt l =
     Format.fprintf fmt "%s" (print_list @@ List.map print_list l)
@@ -235,31 +232,27 @@ let assert_history actual expected =
     (actual = expected)
 
 let push_and_assert_history w l =
-  let open Lwt_syntax in
   let expected = build_expected_history l in
-  let* actual = push_multiple_requests w l in
-  assert_history actual expected ;
-  return_unit
+  let actual = push_multiple_requests w l in
+  assert_history actual expected
 
 (* Checks a non crashing request actually doesn't make the worker crash *)
 let test_push_crashing_request () =
-  let open Lwt_result_syntax in
+  let open Result_syntax in
   let* w = create_queue "crashing_worker" in
   assert_status w "Running" ;
-  let*! () =
-    push_and_assert_history w [Box RqB; Box RqB; Box (RqErr Crash); Box RqB]
-  in
+  push_and_assert_history w [Box RqB; Box RqB; Box (RqErr Crash); Box RqB] ;
   assert_status w "Closed" ;
   return_unit
 
 (* Checks status is Closed when worker is has been shutdown and that accessing
    the state raises an exception *)
 let test_cancel_worker () =
-  let open Lwt_result_syntax in
+  let open Result_syntax in
   let* w = create_queue "canceled_worker" in
-  let*! () = push_and_assert_history w [Box RqB] in
+  push_and_assert_history w [Box RqB] ;
   assert_status w "Running" ;
-  let*! () = Worker.shutdown w in
+  Worker.shutdown_eio w ;
   let state_not_available =
     try
       let _ = Worker.state w in
@@ -276,28 +269,26 @@ let test_cancel_worker () =
    in follow-up MR: fix the handling of exceptions and
    integrate this test *)
 let _test_raise_exn () =
-  let open Lwt_result_syntax in
+  let open Result_syntax in
   let* w = create_queue "exn_worker" in
   assert_status w "Running" ;
-  let*! _ = Worker.Queue.push_request_and_wait w (RqErr RaiseExn) in
+  let _ = Worker.Queue.push_request_and_wait w (RqErr RaiseExn) in
   (* Define the right behavior when exception is raised *)
   return_unit
 
 (* On dropbox mode, checks asynchronous requests leads to merge when the
    completion takes time *)
 let test_async_dropbox () =
-  let open Lwt_result_syntax in
-  let t_end, u_end = Lwt.task () in
-  let t_each, u_each = Lwt.task () in
+  let open Result_syntax in
+  let t_end, u_end = Eio.Promise.create () in
+  let t_each, u_each = Eio.Promise.create () in
   let nb_completion = ref 0 in
   let* w =
     create_dropbox
       ~on_completion:(fun () ->
-        let open Lwt_syntax in
         incr nb_completion ;
-        let* () = t_each in
-        if !nb_completion = 2 then Lwt.wakeup u_end () ;
-        Lwt.return_unit)
+        let () = Eio.Promise.await t_each in
+        if !nb_completion = 2 then Eio.Promise.resolve u_end ())
       "dropbox_worker"
   in
   let rq = RqA 1 in
@@ -309,14 +300,53 @@ let test_async_dropbox () =
   for _i = 1 to n do
     Worker.Dropbox.put_request w rq
   done ;
-  Lwt.wakeup u_each () ;
-  let*! () = t_end in
+  Eio.Promise.resolve u_each () ;
+  let () = Eio.Promise.await t_end in
   (* Hence the expected result being two requests, the first blocking one *)
   (* and the second being the result of the merge *)
   let expected = build_expected_history [Box (RqA 1); Box (RqA n)] in
   let actual = get_history w in
   assert_history actual expected ;
   return_unit
+
+(* let test_callback_worker () = *)
+(*   let open Lwt_result_syntax in *)
+(*   let nb_requests = 10 in *)
+(*   let nb_completions = ref 0 in *)
+(*   (\* To ensure the worker has handled all the requests before testing its *)
+(*      history, we start a promise that will be resolved only once all the *)
+(*      requests have been completed. *\) *)
+(*   let t_end, u_end = Lwt.task () in *)
+(*   (\* The worker doesn't have a request buffer: it will take a function that *)
+(*      tries to read a value from somewhere, and is expected to block until *)
+(*      something is read. *\) *)
+(*   let push_to_stream, read_from_stream = make_stream () in *)
+(*   let* w = *)
+(*     create_callback_worker *)
+(*       ~on_completion:(fun () -> *)
+(*         incr nb_completions ; *)
+(*         if !nb_completions = nb_requests then Lwt.wakeup u_end () ; *)
+(*         Lwt.return_unit) *)
+(*       read_from_stream *)
+(*       "stream_worker" *)
+(*   in *)
+(*   (\* Initially the history should be empty. *\) *)
+(*   let initial_history = get_history w in *)
+(*   assert_history initial_history [] ; *)
+(*   (\* Now, we prepare a set of request that is pushed to a queue that is not *)
+(*      handled by the worker. It will only access to the `read` function. *\) *)
+(*   let requests = Stdlib.List.init nb_requests (fun i -> RqA i) in *)
+(*   List.iter *)
+(*     (fun req -> push_to_stream Worker.(Any_request (req, {scope = None}))) *)
+(*     requests ; *)
+(*   (\* Wait for all the requests to be handled. *\) *)
+(*   let*! () = t_end in *)
+(*   let expected = *)
+(*     build_expected_history @@ List.map (fun req -> Box req) requests *)
+(*   in *)
+(*   let actual = get_history w in *)
+(*   assert_history actual expected ; *)
+(*   return_unit *)
 
 let wrap_qcheck test () =
   let _ = QCheck_alcotest.to_alcotest test in
@@ -335,19 +365,30 @@ let tests_history =
         (wrap_qcheck (test_random_requests create_bounded));
     ] )
 
+let wrap_test test () = Lwt_eio.run_eio @@ fun () -> test ()
+
 let tests_status =
   ( "Status",
     [
-      Tztest.tztest "Canceled worker" `Quick test_cancel_worker;
-      Tztest.tztest "Crashing requests" `Quick test_push_crashing_request;
+      Tztest.tztest "Canceled worker" `Quick (wrap_test test_cancel_worker);
+      Tztest.tztest
+        "Crashing requests"
+        `Quick
+        (wrap_test test_push_crashing_request);
     ] )
 
 let tests_buffer =
-  ("Buffer handling", [Tztest.tztest "Dropbox/Async" `Quick test_async_dropbox])
+  ( "Buffer handling",
+    [Tztest.tztest "Dropbox/Async" `Quick (wrap_test test_async_dropbox)] )
 
 let () =
+  let debug = Sys.getenv_opt "LWT_EIO_DEBUG" <> None in
+  Eio_posix.run @@ fun env ->
+  Lwt_eio.with_event_loop ~debug ~clock:env#clock @@ fun () ->
+  Eio.Switch.run @@ fun _switch ->
+  Lwt_eio.run_lwt @@ fun () ->
   Alcotest_lwt.run
     ~__FILE__
     "Workers"
     [tests_history; tests_status; tests_buffer]
-  |> Lwt_main.run
+(* |> Tezos_base_unix.Event_loop.main_run ~eio:true *)
