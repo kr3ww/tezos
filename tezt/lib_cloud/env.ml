@@ -19,14 +19,40 @@ let ssh_public_key_filename ?home () =
   let ssh_key = ssh_private_key_filename ?home () in
   Format.asprintf "%s.pub" ssh_key
 
-let mode =
-  match (Cli.localhost, Cli.proxy) with
-  | true, true -> `Orchestrator
-  | true, false -> `Localhost
-  | false, true -> `Host
-  | false, false -> `Cloud
+(* Commonly used sets of options *)
+type scenario = {
+  mode : [`Orchestrator | `Localhost | `Host | `Cloud];
+  prometheus : bool;
+  grafana : bool;
+  website : bool;
+  monitoring : bool;
+  process_monitoring : bool;
+  open_telemetry : bool;
+  alert_handlers : string list;
+  vms : int option; (* TODO: remove in favor of deployment specifications *)
+}
 
-let prometheus = Cli.prometheus
+let scenario =
+  {
+    mode =
+      (match (Cli.localhost, Cli.proxy) with
+      | true, true -> `Orchestrator
+      | true, false -> `Localhost
+      | false, true -> `Host
+      | false, false -> `Cloud);
+    prometheus = Cli.prometheus;
+    grafana = Cli.grafana;
+    monitoring = Cli.monitoring;
+    website = Cli.website;
+    process_monitoring = Cli.process_monitoring;
+    open_telemetry = Cli.open_telemetry;
+    alert_handlers = Cli.alert_handlers;
+    vms = Cli.vms;
+  }
+
+let mode = scenario.mode
+
+let prometheus = scenario.prometheus
 
 let prometheus_export = Cli.prometheus_export
 
@@ -38,21 +64,21 @@ let prometheus_snapshots = Cli.prometheus_snapshots
 
 let prometheus_scrape_interval = Cli.prometheus_scrape_interval
 
-let grafana = Cli.grafana
+let grafana = scenario.grafana
 
 let grafana_legacy_source = Cli.grafana_legacy_source
 
-let website = Cli.website
+let website = scenario.website
 
 let website_port = Cli.website_port
 
 let destroy = Cli.destroy
 
-let monitoring = Cli.monitoring
+let monitoring = scenario.monitoring
 
 let keep_alive = Cli.keep_alive
 
-let vms = Cli.vms
+let vms = scenario.vms
 
 let vm_base_port = Cli.vm_base_port
 
@@ -64,9 +90,9 @@ let max_run_duration = Cli.max_run_duration
 
 let no_max_run_duration = Cli.no_max_run_duration
 
-let open_telemetry = Cli.open_telemetry
+let open_telemetry = scenario.open_telemetry
 
-let alert_handlers = Cli.alert_handlers
+let alert_handlers = scenario.alert_handlers
 
 let dockerfile_alias = Option.value ~default:tezt_cloud Cli.dockerfile_alias
 
@@ -90,14 +116,14 @@ let faketime = Cli.faketime
 
 let binaries_path = Cli.binaries_path
 
-let process_monitoring = Cli.process_monitoring
+let process_monitoring = scenario.process_monitoring
 
 let init () =
   if tezt_cloud = "" then
     Test.fail
       "The tezt-cloud value should be set. Either via the CLI or via the \
        environment variable 'TEZT_CLOUD'" ;
-  match mode with
+  match scenario.mode with
   | `Localhost | `Orchestrator -> Lwt.return_unit
   | `Host | `Cloud ->
       let* project_id = project_id () in
@@ -170,7 +196,7 @@ let dns_domains () =
   let* domains =
     if Cli.no_dns then Lwt.return_nil
     else
-      match mode with
+      match scenario.mode with
       | `Host -> (
           let* domain =
             Gcloud.DNS.get_fqdn ~name:tezt_cloud ~zone:"tezt-cloud"
