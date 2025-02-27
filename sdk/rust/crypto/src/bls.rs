@@ -14,6 +14,12 @@ use crate::PublicKeyWithHash;
 use blst::min_pk;
 use blst::BLST_ERROR;
 
+impl From<BLST_ERROR> for CryptoError {
+    fn from(err: BLST_ERROR) -> Self {
+        CryptoError::AlgorithmError(format!("BLST_ERROR: {:?}", err))
+    }
+}
+
 impl TryFrom<&PublicKeyBls> for min_pk::PublicKey {
     type Error = CryptoError;
 
@@ -98,7 +104,7 @@ impl BlsSignature {
         match signature.aggregate_verify(true, &messages, dst, &public_keys, true) {
             BLST_ERROR::BLST_SUCCESS => Ok(true),
             BLST_ERROR::BLST_VERIFY_FAIL => Ok(false),
-            err => Err(CryptoError::AlgorithmError(format!("BLS_ERROR: {:?}", err))),
+            err => Err(err.into()),
         }
     }
 
@@ -111,12 +117,9 @@ impl BlsSignature {
 
         let sigs = sigs.iter().collect::<Vec<_>>();
 
-        let aggregate = min_pk::AggregateSignature::aggregate(sigs.as_slice(), true)
-            .map_err(|e| CryptoError::AlgorithmError(format!("BLST_ERROR: {:?}", e)))?;
+        let aggregate = min_pk::AggregateSignature::aggregate(sigs.as_slice(), true)?;
 
-        aggregate
-            .validate()
-            .map_err(|e| CryptoError::AlgorithmError(format!("BLST_ERROR: {:?}", e)))?;
+        aggregate.validate()?;
 
         Ok(Self(aggregate.to_signature().compress().to_vec()))
     }
@@ -145,8 +148,7 @@ impl TryFrom<&min_pk::Signature> for BlsSignature {
 impl SecretKeyBls {
     /// Derive the public key for the current secret key.
     pub fn derive_pk(&self) -> Result<PublicKeyBls, CryptoError> {
-        let sk = min_pk::SecretKey::from_bytes(&self.0)
-            .map_err(|e| CryptoError::AlgorithmError(format!("BLST_ERROR: {:?}", e)))?;
+        let sk = min_pk::SecretKey::from_bytes(&self.0)?;
 
         let pk = sk.sk_to_pk();
 
@@ -155,8 +157,7 @@ impl SecretKeyBls {
 
     /// Sign the given data.
     pub fn sign(&self, message: impl AsRef<[u8]>) -> Result<BlsSignature, CryptoError> {
-        let sk = min_pk::SecretKey::from_bytes(&self.0)
-            .map_err(|e| CryptoError::AlgorithmError(format!("BLST_ERROR: {:?}", e)))?;
+        let sk = min_pk::SecretKey::from_bytes(&self.0)?;
 
         let pk = PublicKeyBls::try_from(&sk.sk_to_pk())?;
         let msg = prepend_public_key(message.as_ref(), &pk);
@@ -176,8 +177,7 @@ fn prepend_public_key(msg: &[u8], pk: &PublicKeyBls) -> Vec<u8> {
 
 /// Generate a keypair from initial key material.
 pub fn keypair_from_ikm(ikm: [u8; 32]) -> Result<(SecretKeyBls, PublicKeyBls), CryptoError> {
-    let sk = min_pk::SecretKey::key_gen(&ikm, &[])
-        .map_err(|e| CryptoError::AlgorithmError(format!("BLST_ERROR: {:?}", e)))?;
+    let sk = min_pk::SecretKey::key_gen(&ikm, &[])?;
 
     let pk = PublicKeyBls::try_from(&sk.sk_to_pk())?;
     let sk = SecretKeyBls(sk.to_bytes().to_vec());
