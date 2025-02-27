@@ -477,6 +477,7 @@ pub fn dynamic_opcode_cost<H: Handler>(
 
 		Opcode::BASEFEE if config.has_base_fee => GasCost::Base,
 		Opcode::BASEFEE => GasCost::Invalid(opcode),
+		Opcode::BLOBHASH => GasCost::BlobHash,
 		Opcode::BLOBBASEFEE => GasCost::BlobBaseFee,
 
 		Opcode::EXTCODESIZE => {
@@ -838,6 +839,7 @@ impl<'config> Inner<'config> {
 				self.config,
 			),
 			GasCost::MCopy => consts::G_MCOPY,
+			GasCost::BlobHash => consts::G_BLOBHASH,
 			GasCost::BlobBaseFee => consts::G_BLOBBASEFEE,
 		})
 	}
@@ -997,6 +999,8 @@ pub enum GasCost {
 	},
 	/// Gas cost for `MCOPY`.
 	MCopy,
+	/// Gas cost for `BLOBHASH`.
+	BlobHash,
 	/// Gas cost for `BLOBBASEFEE`.
 	BlobBaseFee,
 }

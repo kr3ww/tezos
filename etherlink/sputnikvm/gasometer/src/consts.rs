@@ -20,4 +20,5 @@ pub const G_COPY: u64 = 3;
 pub const G_MCOPY: u64 = 3;
 pub const G_BLOCKHASH: u64 = 20;
 pub const G_CODEDEPOSIT: u64 = 200;
+pub const G_BLOBHASH: u64 = 3;
 pub const G_BLOBBASEFEE: u64 = 2;
