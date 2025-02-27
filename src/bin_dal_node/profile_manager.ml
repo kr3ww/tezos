@@ -94,27 +94,13 @@ let merge_profiles ~lower_prio ~higher_prio =
   | lower_prio, Empty -> lower_prio
   | _ -> higher_prio
 
-let add_and_register_operator_profile t ~number_of_slots gs_worker
+let add_and_register_operator_profile t ~number_of_slots:_ _gs_worker
     (operator_profile : Operator_profile.t) =
   match t with
   | Types.Bootstrap -> None
   | Operator operator_sets ->
-      let on_new_attester _pkh =
-        List.iter
-          (fun slot_index ->
-            (* MOHAMED:TODO *)
-            let shard_index = assert false in
-            Join {slot_index; shard_index}
-            |> Gossipsub.Worker.(app_input gs_worker))
-          Utils.Infix.(0 -- (number_of_slots - 1))
-      in
       Some
-        Types.(
-          Operator
-            (Operator_profile.merge
-               ~on_new_attester
-               operator_sets
-               operator_profile))
+        Types.(Operator (Operator_profile.merge operator_sets operator_profile))
 
 let resolve_profile t ~number_of_slots =
   match t with

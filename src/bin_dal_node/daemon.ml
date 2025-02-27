@@ -124,6 +124,18 @@ let init_cryptobox config proto_parameters profile =
   | Error (`Fail msg) -> fail [Errors.Cryptobox_initialisation_failed msg]
 
 module Handler = struct
+  (*
+            (* MOHAMED:TODO: register/update attesters' topics *)
+        let on_new_attester _pkh =
+        List.iter
+          (fun slot_index ->
+            (* MOHAMED:TODO *)
+            let shard_index = assert false in
+            Join {slot_index; shard_index}
+            |> Gossipsub.Worker.(app_input gs_worker))
+          Utils.Infix.(0 -- (number_of_slots - 1))
+      in
+      *)
   (* [gossipsub_app_message_payload_validation cryptobox message message_id]
      allows checking whether the given [message] identified by [message_id] is
      valid with the current [cryptobox] parameters. The validity check is done
