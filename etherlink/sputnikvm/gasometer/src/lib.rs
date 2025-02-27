@@ -578,6 +578,8 @@ pub fn dynamic_opcode_cost<H: Handler>(
 				target_is_cold: handler.is_cold(address, Some(index))?,
 			}
 		}
+		Opcode::TLOAD => GasCost::TLoad,
+		Opcode::TSTORE => GasCost::TStore,
 		Opcode::MCOPY => GasCost::MCopy,
 		Opcode::LOG0 if !is_static => GasCost::Log {
 			n: 0,
@@ -838,6 +840,8 @@ impl<'config> Inner<'config> {
 				self.config.gas_ext_code_hash,
 				self.config,
 			),
+			GasCost::TLoad => consts::G_TLOAD,
+			GasCost::TStore => consts::G_TSTORE,
 			GasCost::MCopy => consts::G_MCOPY,
 			GasCost::BlobHash => consts::G_BLOBHASH,
 			GasCost::BlobBaseFee => consts::G_BLOBBASEFEE,
@@ -997,6 +1001,10 @@ pub enum GasCost {
 		/// True if target has not been previously accessed in this transaction
 		target_is_cold: bool,
 	},
+	/// Gas cost for `TLOAD`.
+	TLoad,
+	/// Gas cost for `TSTORE`.
+	TStore,
 	/// Gas cost for `MCOPY`.
 	MCopy,
 	/// Gas cost for `BLOBHASH`.
