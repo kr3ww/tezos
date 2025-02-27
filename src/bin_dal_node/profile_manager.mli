@@ -103,9 +103,10 @@ val register_profile : t -> number_of_slots:int -> Gossipsub.Worker.t -> t
     slots. Returns an [Invalid_slot_index] error if the check fails. *)
 val validate_slot_indexes : t -> number_of_slots:int -> unit tzresult
 
-(** [on_new_head t ~number_of_slots gs_worker committee] performs profile-related
-    actions that depend on the current head, more precisely on the current committee. *)
-val on_new_head :
+(** [update_gs_topics t ~number_of_slots gs_worker committee] performs
+    profile-related actions that depend on the current cycle or cycle change,
+    more precisely on the current committee. *)
+val update_gs_topics :
   t ->
   number_of_slots:int ->
   Gossipsub.Worker.t ->

@@ -168,7 +168,7 @@ let join_topics_for_bootstrap ~number_of_slots gs_worker committee =
       committee
   done
 
-let on_new_head t ~number_of_slots gs_worker committee =
+let update_gs_topics t ~number_of_slots gs_worker committee =
   match t with
   | Types.Random_observer ->
       Stdlib.failwith

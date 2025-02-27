@@ -402,7 +402,7 @@ module Handler = struct
       in
       Node_context.fetch_committee ctxt ~level
     in
-    Profile_manager.on_new_head
+    Profile_manager.update_gs_topics
       (Node_context.get_profile_ctxt ctxt)
       ~number_of_slots:proto_parameters.number_of_slots
       (Node_context.get_gs_worker ctxt)
