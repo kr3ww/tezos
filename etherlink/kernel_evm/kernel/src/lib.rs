@@ -376,7 +376,8 @@ mod tests {
 
     use crate::block_storage;
     use crate::blueprint_storage::store_inbox_blueprint_by_number;
-    use crate::configuration::{ChainConfig, Configuration, EvmLimits};
+    use crate::chains::EvmLimits;
+    use crate::configuration::{ChainConfig, Configuration};
     use crate::fees;
     use crate::main;
     use crate::parsing::RollupType;

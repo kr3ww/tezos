@@ -10,9 +10,8 @@ use crate::apply::{
 };
 use crate::block_storage;
 use crate::blueprint_storage::{drop_blueprint, read_blueprint};
-use crate::chains::ChainFamily;
+use crate::chains::{ChainFamily, EvmLimits};
 use crate::configuration::ConfigurationMode;
-use crate::configuration::EvmLimits;
 use crate::delayed_inbox::DelayedInbox;
 use crate::error::Error;
 use crate::event::Event;
