@@ -99,6 +99,11 @@ module type S = sig
       or the zero address. *)
   val coinbase : unit -> Ethereum_types.address tzresult Lwt.t
 
+  (** [enable_multichain ()] returns the value of the multichain feature flag
+      this method targets proxy nodes that do not have direct access
+      to the durable storage. *)
+  val enable_multichain : unit -> bool tzresult Lwt.t
+
   include Tracer_sig.S
 end
 
