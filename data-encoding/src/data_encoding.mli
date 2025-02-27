@@ -28,3 +28,5 @@ module V1 = V1
 include module type of struct
   include V1
 end
+
+val pp_from_encoding : 'a t -> Format.formatter -> 'a -> unit

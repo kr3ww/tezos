@@ -27,3 +27,6 @@ module V1 = V1
 
 (* For backawrds compatibility, [V1] is included *)
 include V1
+
+let pp_from_encoding encoding fmt x =
+  Format.fprintf fmt "%a" Json.pp (Json.construct encoding x)
