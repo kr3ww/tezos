@@ -70,7 +70,7 @@ impl Default for ChainConfig {
     fn default() -> Self {
         Self {
             chain_id: U256::from(CHAIN_ID),
-            chain_family: ChainFamily::Evm,
+            chain_family: ChainFamily::Evm(EvmLimits::default()),
         }
     }
 }
@@ -86,14 +86,15 @@ impl std::fmt::Display for ChainConfig {
 }
 
 impl ChainConfig {
-    pub fn new_evm_config(chain_id: U256) -> Self {
+    pub fn new_evm_config(chain_id: U256, evm_limits: EvmLimits) -> Self {
         ChainConfig {
             chain_id,
-            chain_family: ChainFamily::Evm,
+            chain_family: ChainFamily::Evm(evm_limits),
         }
     }
 }
 
+#[derive(Clone, Copy, Debug)]
 pub struct EvmLimits {
     pub maximum_gas_limit: u64,
     pub minimum_base_fee_per_gas: U256,
@@ -111,7 +112,6 @@ impl Default for EvmLimits {
 pub struct Configuration {
     pub tezos_contracts: TezosContracts,
     pub mode: ConfigurationMode,
-    pub limits: EvmLimits,
     pub maximum_allowed_ticks: u64,
     pub enable_fa_bridge: bool,
     pub chain_config: ChainConfig,
@@ -123,7 +123,6 @@ impl Default for Configuration {
         Self {
             tezos_contracts: TezosContracts::default(),
             mode: ConfigurationMode::Proxy,
-            limits: EvmLimits::default(),
             maximum_allowed_ticks: MAX_ALLOWED_TICKS,
             enable_fa_bridge: false,
             chain_config: ChainConfig::default(),
@@ -216,7 +215,7 @@ fn fetch_tezos_contracts(host: &mut impl Runtime) -> TezosContracts {
     }
 }
 
-pub fn fetch_limits(host: &mut impl Runtime) -> EvmLimits {
+pub fn fetch_evm_limits(host: &mut impl Runtime) -> EvmLimits {
     let maximum_gas_limit =
         read_or_set_maximum_gas_per_transaction(host).unwrap_or(MAXIMUM_GAS_LIMIT);
 
@@ -246,12 +245,12 @@ pub fn fetch_configuration<Host: Runtime>(
     let tezos_contracts = fetch_tezos_contracts(host);
     let maximum_allowed_ticks =
         read_maximum_allowed_ticks(host).unwrap_or(MAX_ALLOWED_TICKS);
-    let limits = fetch_limits(host);
+    let evm_limits = fetch_evm_limits(host);
     let sequencer = sequencer(host).unwrap_or_default();
     let enable_fa_bridge = is_enable_fa_bridge(host).unwrap_or_default();
     let dal: Option<DalConfiguration> = fetch_dal_configuration(host);
     let evm_node_flag = evm_node_flag(host).unwrap_or(false);
-    let chain_config = ChainConfig::new_evm_config(chain_id);
+    let chain_config = ChainConfig::new_evm_config(chain_id, evm_limits);
     match sequencer {
         Some(sequencer) => {
             let delayed_bridge = read_delayed_transaction_bridge(host)
@@ -279,17 +278,13 @@ pub fn fetch_configuration<Host: Runtime>(
                         max_blueprint_lookahead_in_seconds,
                     },
                     maximum_allowed_ticks,
-                    limits,
                     enable_fa_bridge,
                     chain_config,
                     garbage_collect_blocks: !evm_node_flag,
                 },
                 Err(err) => {
                     log!(host, Fatal, "The kernel failed to created the delayed inbox, reverting configuration to proxy ({:?})", err);
-                    Configuration {
-                        limits,
-                        ..Configuration::default()
-                    }
+                    Configuration::default()
                 }
             }
         }
@@ -297,7 +292,6 @@ pub fn fetch_configuration<Host: Runtime>(
             tezos_contracts,
             mode: ConfigurationMode::Proxy,
             maximum_allowed_ticks,
-            limits,
             enable_fa_bridge,
             chain_config,
             garbage_collect_blocks: false,

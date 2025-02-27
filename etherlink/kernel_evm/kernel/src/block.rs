@@ -10,6 +10,7 @@ use crate::apply::{
 };
 use crate::block_storage;
 use crate::blueprint_storage::{drop_blueprint, read_blueprint};
+use crate::chains::ChainFamily;
 use crate::configuration::ConfigurationMode;
 use crate::configuration::EvmLimits;
 use crate::delayed_inbox::DelayedInbox;
@@ -266,26 +267,31 @@ fn next_bip_from_blueprints<Host: Runtime>(
                     return Ok(BlueprintParsing::None);
                 }
             }
-            let gas_price = crate::gas_price::base_fee_per_gas(
-                host,
-                blueprint.timestamp,
-                config.limits.minimum_base_fee_per_gas,
-            );
+            match config.chain_config.chain_family {
+                ChainFamily::Evm(limits) => {
+                    let gas_price = crate::gas_price::base_fee_per_gas(
+                        host,
+                        blueprint.timestamp,
+                        limits.minimum_base_fee_per_gas,
+                    );
 
-            let bip = block_in_progress::BlockInProgress::from_blueprint(
-                blueprint,
-                current_block_number,
-                current_block_parent_hash,
-                tick_counter.c,
-                gas_price,
-            );
+                    let bip = block_in_progress::BlockInProgress::from_blueprint(
+                        blueprint,
+                        current_block_number,
+                        current_block_parent_hash,
+                        tick_counter.c,
+                        gas_price,
+                    );
 
-            tezos_evm_logging::log!(
-                host,
-                tezos_evm_logging::Level::Debug,
-                "bip: {bip:?}"
-            );
-            Ok(BlueprintParsing::Next(Box::new(bip)))
+                    tezos_evm_logging::log!(
+                        host,
+                        tezos_evm_logging::Level::Debug,
+                        "bip: {bip:?}"
+                    );
+                    Ok(BlueprintParsing::Next(Box::new(bip)))
+                }
+                ChainFamily::Michelson => panic!("Implement Tezlink"),
+            }
         }
         None => Ok(BlueprintParsing::None),
     }
@@ -518,22 +524,26 @@ pub fn produce<Host: Runtime>(
             }
         };
 
-    match compute_bip(
-        &mut safe_host,
-        &outbox_queue,
-        block_in_progress,
-        &previous_receipts_root,
-        &previous_transactions_root,
-        &precompiles,
-        &mut tick_counter,
-        sequencer_pool_address,
-        &config.limits,
-        config.maximum_allowed_ticks,
-        tracer_input,
-        chain_id,
-        da_fee_per_byte,
-        coinbase,
-    ) {
+    let computation_result = match config.chain_config.chain_family {
+        ChainFamily::Evm(limits) => compute_bip(
+            &mut safe_host,
+            &outbox_queue,
+            block_in_progress,
+            &previous_receipts_root,
+            &previous_transactions_root,
+            &precompiles,
+            &mut tick_counter,
+            sequencer_pool_address,
+            &limits,
+            config.maximum_allowed_ticks,
+            tracer_input,
+            chain_id,
+            da_fee_per_byte,
+            coinbase,
+        ),
+        ChainFamily::Michelson => panic!("Implement Tezlink"),
+    };
+    match computation_result {
         Ok(BlockComputationResult::Finished {
             included_delayed_transactions,
             block,
@@ -670,7 +680,10 @@ mod tests {
 
     fn dummy_configuration() -> Configuration {
         Configuration {
-            chain_config: ChainConfig::new_evm_config(DUMMY_CHAIN_ID),
+            chain_config: ChainConfig::new_evm_config(
+                DUMMY_CHAIN_ID,
+                EvmLimits::default(),
+            ),
             ..Configuration::default()
         }
     }

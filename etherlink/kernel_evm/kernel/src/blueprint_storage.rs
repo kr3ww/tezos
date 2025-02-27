@@ -494,9 +494,7 @@ pub fn clear_all_blueprints<Host: Runtime>(host: &mut Host) -> Result<(), Error>
 mod tests {
 
     use super::*;
-    use crate::configuration::{
-        ChainConfig, DalConfiguration, EvmLimits, TezosContracts,
-    };
+    use crate::configuration::{ChainConfig, DalConfiguration, TezosContracts};
     use crate::delayed_inbox::Hash;
     use crate::storage::store_last_info_per_level_timestamp;
     use crate::tick_model::constants::MAX_ALLOWED_TICKS;
@@ -536,7 +534,6 @@ mod tests {
                 max_blueprint_lookahead_in_seconds: 100_000i64,
             },
             maximum_allowed_ticks: MAX_ALLOWED_TICKS,
-            limits: EvmLimits::default(),
             enable_fa_bridge: false,
             chain_config: ChainConfig::default(),
             garbage_collect_blocks: false,
