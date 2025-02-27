@@ -11,7 +11,7 @@ use crate::apply::{
 use crate::block_storage;
 use crate::blueprint_storage::{drop_blueprint, read_blueprint};
 use crate::configuration::ConfigurationMode;
-use crate::configuration::Limits;
+use crate::configuration::EvmLimits;
 use crate::delayed_inbox::DelayedInbox;
 use crate::error::Error;
 use crate::event::Event;
@@ -118,7 +118,7 @@ fn compute<Host: Runtime>(
     evm_account_storage: &mut EthereumAccountStorage,
     sequencer_pool_address: Option<H160>,
     maximum_allowed_ticks: u64,
-    limits: &Limits,
+    limits: &EvmLimits,
     tracer_input: Option<TracerInput>,
 ) -> Result<BlockInProgressComputationResult, anyhow::Error> {
     log!(
@@ -301,7 +301,7 @@ fn compute_bip<Host: Runtime>(
     precompiles: &PrecompileBTreeMap<Host>,
     tick_counter: &mut TickCounter,
     sequencer_pool_address: Option<H160>,
-    limits: &Limits,
+    limits: &EvmLimits,
     maximum_allowed_ticks: u64,
     tracer_input: Option<TracerInput>,
     chain_id: U256,
@@ -1270,7 +1270,7 @@ mod tests {
             &mut evm_account_storage,
             None,
             MAX_ALLOWED_TICKS,
-            &Limits::default(),
+            &EvmLimits::default(),
             None,
         )
         .expect("Should safely ask for a reboot");
