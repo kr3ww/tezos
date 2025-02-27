@@ -477,6 +477,7 @@ pub fn dynamic_opcode_cost<H: Handler>(
 
 		Opcode::BASEFEE if config.has_base_fee => GasCost::Base,
 		Opcode::BASEFEE => GasCost::Invalid(opcode),
+		Opcode::BLOBBASEFEE => GasCost::BlobBaseFee,
 
 		Opcode::EXTCODESIZE => {
 			let target = stack.peek(0)?.into();
@@ -837,6 +838,7 @@ impl<'config> Inner<'config> {
 				self.config,
 			),
 			GasCost::MCopy => consts::G_MCOPY,
+			GasCost::BlobBaseFee => consts::G_BLOBBASEFEE,
 		})
 	}
 
@@ -995,6 +997,8 @@ pub enum GasCost {
 	},
 	/// Gas cost for `MCOPY`.
 	MCopy,
+	/// Gas cost for `BLOBBASEFEE`.
+	BlobBaseFee,
 }
 
 /// Storage opcode will access. Used for tracking accessed storage (EIP-2929).
