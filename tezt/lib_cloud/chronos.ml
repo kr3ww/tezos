@@ -16,21 +16,31 @@ type time = {
   day_of_week : int option; (* 0-6, Sunday = 0 *)
 }
 
-type task = {
-  time : time;
-  action : unit -> unit Lwt.t;
-  mutable last_run : float option;
-}
+module Configuration = struct
+  type t = {prometheus_port : int}
+
+  let prometheus_port t = t.prometheus_port
+end
 
 type t = {
   mutable tasks : task list;
+  configuration : Configuration.t;
   shutdown : unit Lwt.t;
   trigger_shutdown : unit Lwt.u;
 }
 
-let zero () =
+and task = {
+  time : time;
+  action : t -> unit Lwt.t;
+  mutable last_run : Unix.tm option;
+}
+
+let init ~prometheus_port =
   let shutdown, trigger_shutdown = Lwt.task () in
-  {tasks = []; shutdown; trigger_shutdown}
+  let configuration = {Configuration.prometheus_port} in
+  {tasks = []; shutdown; trigger_shutdown; configuration}
+
+let configuration t = t.configuration
 
 let validate_time s =
   let in_range ~v (min, max) =
@@ -81,8 +91,7 @@ let task ~tm ~action =
    standard use different numbering conventions for months:
    - Unix.tm_mon ranges from 0 to 11 (January = 0, December = 11)
    - Cron standard uses 1 to 12 (January = 1, December = 12) *)
-let should_run task now =
-  let tm = Unix.gmtime now in
+let should_run task tm =
   let matches value = Option.fold ~none:true ~some:(Int.equal value) in
   matches tm.Unix.tm_min task.time.minute
   && matches tm.Unix.tm_hour task.time.hour
@@ -99,33 +108,38 @@ let register t task =
          "Invalid time specification: %s"
          (time_to_string task.time))
 
-let run t =
-  let now = Sys.time () in
+let run ~now_tm t =
   Lwt_list.iter_p
     (fun task ->
-      if should_run task now then
+      if should_run task now_tm then
         match task.last_run with
         | None ->
-            task.last_run <- Some now ;
-            task.action ()
-        | Some last ->
-            let last_tm = Unix.gmtime last in
-            let now_tm = Unix.gmtime now in
-            if last_tm.Unix.tm_min <> now_tm.Unix.tm_min then (
-              task.last_run <- Some now ;
-              task.action ())
+            task.last_run <- Some now_tm ;
+            task.action t
+        | Some last_tm ->
+            if last_tm.tm_min <> now_tm.tm_min then (
+              task.last_run <- Some now_tm ;
+              task.action t)
             else Lwt.return_unit
       else Lwt.return_unit)
     t.tasks
 
 let start t =
-  let rec loop () =
-    let* () = run t in
-    let* () = Lwt_unix.sleep 60. in
-    loop ()
+  let rec loop last_tm =
+    let now_tm = Unix.(gmtime (gettimeofday ())) in
+    let* () =
+      if last_tm.Unix.tm_min <> now_tm.Unix.tm_min then run ~now_tm t
+      else Lwt_unix.sleep 1.
+    in
+    loop now_tm
   in
-  (* Runs the loop then wait for the shutdown promise. *)
-  let* () = Lwt.pick [loop (); t.shutdown] in
-  Lwt.return_unit
+  (* Runs the loop and waits for the shutdown promise. *)
+  Lwt.async (fun () ->
+      Lwt.pick
+        [
+          (let now_tm = Unix.(gmtime (gettimeofday ())) in
+           loop now_tm);
+          t.shutdown;
+        ])
 
 let shutdown t = Lwt.wakeup t.trigger_shutdown ()
