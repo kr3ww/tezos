@@ -123,6 +123,13 @@ impl<'vicinity> Backend for MemoryBackend<'vicinity> {
 	fn block_gas_limit(&self) -> U256 {
 		self.vicinity.block_gas_limit
 	}
+
+	fn blob_hash(&self, _index: H256) -> H256 {
+		// TODO: not used in Etherlink but regardless, it might be good to make
+		// a proper implem here
+		H256::zero()
+	}
+
 	fn block_base_fee_per_gas(&self) -> U256 {
 		self.vicinity.block_base_fee_per_gas
 	}
