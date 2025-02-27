@@ -49,7 +49,7 @@ ocaml::custom!(Repo);
 ocaml::custom!(Id);
 
 #[derive(ocaml::FromValue, ocaml::ToValue, IntoPrimitive, TryFromPrimitive, strum::EnumCount)]
-#[ocaml::sig("Evaluating | WaitingForInput | WaitingForReveal")]
+#[ocaml::sig("Evaluating | Waiting_for_input | Waiting_for_reveal")]
 #[repr(u8)]
 pub enum Status {
     Evaluating,
@@ -110,7 +110,7 @@ unsafe impl ocaml::ToValue for BytesWrapper {
 }
 /// Input values are passed into the PVM after an input request has been made.
 #[derive(ocaml::FromValue)]
-#[ocaml::sig("InboxMessage of int32 * int64 * bytes | Reveal of bytes")]
+#[ocaml::sig("Inbox_message of int32 * int64 * bytes | Reveal of bytes")]
 pub enum Input<'a> {
     InboxMessage(u32, u64, &'a [u8]),
     Reveal(&'a [u8]),
@@ -118,7 +118,7 @@ pub enum Input<'a> {
 
 /// A value of this type could only be returned as part of successfully verifying a proof.
 #[derive(ocaml::ToValue)]
-#[ocaml::sig("NoInputRequired | Initial | FirstAfter of int32 * int64 | NeedsReveal of bytes")]
+#[ocaml::sig("No_input_required | Initial | First_after of int32 * int64 | Needs_reveal of bytes")]
 pub enum InputRequest {
     NoInputRequired,
     Initial,
