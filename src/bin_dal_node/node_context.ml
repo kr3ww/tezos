@@ -330,7 +330,8 @@ module P2P = struct
 
     (* TODO: https://gitlab.com/tezos/tezos/-/issues/7462
        We could improve the performance of this function. *)
-    let get_pkhs_peers ~subscribed ctx =
+    let get_pkhs_peers ~subscribed:_ _ctx = []
+    (*
       let open Gossipsub.Worker in
       let state = state ctx.gs_worker in
       let open GS in
@@ -358,7 +359,7 @@ module P2P = struct
         (fun pkh peers acc ->
           (pkh, Gossipsub.Worker.GS.Peer.Set.elements peers) :: acc)
         res_map
-        []
+        []*)
 
     let get_connections ?(ignore_bootstrap_topics = false) {gs_worker; _} =
       let state = Gossipsub.Worker.state gs_worker in

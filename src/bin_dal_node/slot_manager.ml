@@ -200,7 +200,7 @@ let commit cryptobox polynomial =
 (* Main functions *)
 
 let maybe_register_trap traps_store ~traps_fraction message_id message =
-  let delegate = message_id.Types.Message_id.pkh in
+  let delegate = Signature.Public_key_hash.zero in
   let Types.Message.{share; shard_proof} = message in
   let Types.Message_id.{slot_index; level; shard_index; _} = message_id in
   let trap_res = Trap.share_is_trap ~traps_fraction delegate share in
@@ -255,54 +255,23 @@ module IndexMap = Map.Make (struct
   let compare = compare
 end)
 
-(** [shards_to_attesters committee] takes a committee
-    [Committee_cache.committee] and returns a function that, given a shard
-    index, yields the pkh of its attester for that level. *)
-let shards_to_attesters committee =
-  let to_array committee =
-    Signature.Public_key_hash.Map.fold
-      (fun pkh indexes index_map ->
-        List.fold_left
-          (fun index_map index -> IndexMap.add index pkh index_map)
-          index_map
-          indexes)
-      committee
-      IndexMap.empty
-    |> IndexMap.bindings |> List.map snd |> Array.of_list
-  in
-  let committee = to_array committee in
-  fun index -> get_opt committee index
-
 (** This function publishes the shards of a commitment that is waiting
     for attestation on L1 if this node has those shards and their proofs
     in memory. *)
-let publish_proved_shards ctxt (slot_id : Types.slot_id) ~level_committee
+let publish_proved_shards ctxt (slot_id : Types.slot_id) ~level_committee:_
     proto_parameters commitment shards shard_proofs gs_worker =
   let open Lwt_result_syntax in
-  let attestation_level =
-    Int32.(
-      pred
-      @@ add slot_id.slot_level (of_int proto_parameters.Types.attestation_lag))
-  in
-  let* committee = level_committee ~level:attestation_level in
-  let attester_of_shard = shards_to_attesters committee in
   shards
   |> Seq.iter_ep (fun Cryptobox.{index = shard_index; share} ->
-         match
-           (attester_of_shard shard_index, get_opt shard_proofs shard_index)
-         with
-         | None, _ ->
-             failwith
-               "Invariant broken: no attester found for shard %d"
-               shard_index
-         | _, None ->
+         match get_opt shard_proofs shard_index with
+         | None ->
              failwith
                "Invariant broken: no shard proof found for shard %d"
                shard_index
-         | Some pkh, Some shard_proof ->
+         | Some shard_proof ->
              let message = Types.Message.{share; shard_proof} in
              let topic : Types.Topic.t =
-               {slot_index = slot_id.slot_index; pkh}
+               {slot_index = slot_id.slot_index; shard_index}
              in
              let message_id =
                Types.Message_id.
@@ -311,7 +280,6 @@ let publish_proved_shards ctxt (slot_id : Types.slot_id) ~level_committee
                    level = slot_id.slot_level;
                    slot_index = slot_id.slot_index;
                    shard_index;
-                   pkh;
                  }
              in
              let store = Node_context.get_store ctxt in
@@ -320,7 +288,7 @@ let publish_proved_shards ctxt (slot_id : Types.slot_id) ~level_committee
                 The [proto_parameters] are those for the last known finalized
                 level, which may differ from those of the slot level. This will
                 be an issue when the value of the [traps_fraction] changes.*)
-             let traps_fraction = proto_parameters.traps_fraction in
+             let traps_fraction = proto_parameters.Types.traps_fraction in
              let () =
                maybe_register_trap
                  traps_store

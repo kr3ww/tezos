@@ -198,7 +198,10 @@ module Handler = struct
           `Unknown
         else `Invalid
 
-  let gossipsub_message_id_topic_validation ctxt proto_parameters message_id =
+  let gossipsub_message_id_topic_validation _ctxt _proto_parameters _message_id
+      =
+    `Valid
+  (*
     let attestation_level =
       Int32.(
         pred
@@ -226,6 +229,7 @@ module Handler = struct
             shard_indices
         then `Valid
         else `Invalid
+         *)
 
   let gossipsub_message_id_validation ctxt proto_parameters message_id =
     match

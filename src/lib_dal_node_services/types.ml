@@ -32,13 +32,13 @@ type slot_index = int
 type page_index = int
 
 module Topic = struct
-  type t = {slot_index : int; pkh : Signature.Public_key_hash.t}
+  type t = {slot_index : int; shard_index : int}
 
   type topic = t
 
-  let compare topic {slot_index; pkh} =
+  let compare topic {slot_index; shard_index} =
     let c = Int.compare topic.slot_index slot_index in
-    if c <> 0 then c else Signature.Public_key_hash.compare topic.pkh pkh
+    if c <> 0 then c else Int.compare topic.shard_index shard_index
 
   module Cmp = struct
     type nonrec t = t
@@ -50,12 +50,11 @@ module Topic = struct
   module Set = Set.Make (Cmp)
   module Map = Map.Make (Cmp)
 
-  let pp fmt {pkh; slot_index} =
+  let pp fmt {shard_index; slot_index} =
     Format.fprintf
       fmt
-      "{ pkh=%a; slot_index=%d }"
-      Signature.Public_key_hash.pp
-      pkh
+      "{ shard_index=%d; slot_index=%d }"
+      shard_index
       slot_index
 
   (* FIXME: https://gitlab.com/tezos/tezos/-/issues/5607
@@ -64,11 +63,9 @@ module Topic = struct
   let encoding : t Data_encoding.t =
     let open Data_encoding in
     conv
-      (fun ({slot_index; pkh} : topic) -> (slot_index, pkh))
-      (fun (slot_index, pkh) -> {slot_index; pkh})
-      (obj2
-         (req "slot_index" uint8)
-         (req "pkh" Signature.Public_key_hash.encoding))
+      (fun ({slot_index; shard_index} : topic) -> (slot_index, shard_index))
+      (fun (slot_index, shard_index) -> {slot_index; shard_index})
+      (obj2 (req "slot_index" uint8) (req "shard_index" int16))
 end
 
 module Message_id = struct
@@ -98,10 +95,9 @@ module Message_id = struct
     level : int32;
     slot_index : int;
     shard_index : int;
-    pkh : Signature.Public_key_hash.t;
   }
 
-  let compare id {level; slot_index; commitment; shard_index; pkh} =
+  let compare id {level; slot_index; commitment; shard_index} =
     (* If you change the semantics of this function, consider the effect it can
        have on handling shards in the future. Currently, this ordering is used to
        know the priority of when a shard should be handled. Shards with a lower
@@ -117,8 +113,8 @@ module Message_id = struct
         if c <> 0 then c
         else
           Topic.compare
-            {slot_index = id.slot_index; pkh = id.pkh}
-            {slot_index; pkh}
+            {slot_index = id.slot_index; shard_index = id.shard_index}
+            {slot_index; shard_index}
 
   module Cmp = struct
     type nonrec t = t
@@ -130,7 +126,7 @@ module Message_id = struct
   module Set = Set.Make (Cmp)
   module Map = Map.Make (Cmp)
 
-  let pp fmt {level; slot_index; commitment; shard_index; pkh} =
+  let pp fmt {level; slot_index; commitment; shard_index} =
     Format.fprintf
       fmt
       "{ level=%ld; shard_index=%d; commitment=%a; topic=%a }"
@@ -139,23 +135,22 @@ module Message_id = struct
       Cryptobox.Commitment.pp
       commitment
       Topic.pp
-      {slot_index; pkh}
+      {slot_index; shard_index}
 
   let encoding : t Data_encoding.t =
     let open Data_encoding in
     conv
-      (fun {level; slot_index; commitment; shard_index; pkh} ->
-        (level, slot_index, commitment, shard_index, pkh))
-      (fun (level, slot_index, commitment, shard_index, pkh) ->
-        {level; slot_index; commitment; shard_index; pkh})
-      (obj5
+      (fun {level; slot_index; commitment; shard_index} ->
+        (level, slot_index, commitment, shard_index))
+      (fun (level, slot_index, commitment, shard_index) ->
+        {level; slot_index; commitment; shard_index})
+      (obj4
          (req "level" int32)
          (req "slot_index" uint8)
          (req "commitment" Cryptobox.Commitment.encoding)
-         (req "shard_index" uint16)
-         (req "pkh" Signature.Public_key_hash.encoding))
+         (req "shard_index" uint16))
 
-  let get_topic {slot_index; pkh; _} = Topic.{slot_index; pkh}
+  let get_topic {slot_index; shard_index; _} = Topic.{slot_index; shard_index}
 end
 
 module Message = struct

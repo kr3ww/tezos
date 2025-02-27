@@ -259,11 +259,8 @@ module GS = struct
         Prometheus.Sample_set.sample trace Prometheus.LabelSetMap.t ref =
       ref Prometheus.LabelSetMap.empty
 
-    let topic_as_label Types.Topic.{pkh; slot_index} =
-      [
-        string_of_int slot_index;
-        Format.asprintf "%a" Signature.Public_key_hash.pp pkh;
-      ]
+    let topic_as_label Types.Topic.{shard_index; slot_index} =
+      [string_of_int slot_index; string_of_int shard_index]
 
     (* FIXME: https://gitlab.com/tezos/tezos/-/issues/6593
 

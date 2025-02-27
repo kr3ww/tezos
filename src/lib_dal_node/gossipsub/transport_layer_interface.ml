@@ -46,8 +46,7 @@ module P2p_message_V1 = struct
 
   (* This ping payload is to be considered as a dummy one using is the
      pkh zero address. *)
-  let ping_topic =
-    Types.Topic.{slot_index = 0; pkh = Signature.Public_key_hash.zero}
+  let ping_topic = Types.Topic.{slot_index = 0; shard_index = -1}
 
   (* FIXME: https://gitlab.com/tezos/tezos/-/issues/5564
 

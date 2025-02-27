@@ -60,7 +60,8 @@ type slot_id = Slot_id.t
     the slot data. *)
 module Topic : sig
   (** Definition of a topic used for gossipsub. *)
-  type t = {slot_index : int; pkh : Signature.Public_key_hash.t}
+  type t = {slot_index : int; shard_index : int}
+  (*type t = {slot_index : int; pkh : Signature.Public_key_hash.t}*)
 
   include PRINTABLE with type t := t
 
@@ -88,7 +89,6 @@ module Message_id : sig
     level : int32;
     slot_index : int;
     shard_index : int;
-    pkh : Signature.Public_key_hash.t;
   }
 
   include PRINTABLE with type t := t
