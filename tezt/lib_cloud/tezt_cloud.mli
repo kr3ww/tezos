@@ -98,6 +98,7 @@ module Cloud : sig
     tags:string list ->
     ?seed:Test.seed ->
     ?alerts:Alert.t list ->
+    ?tasks:Chronos.task list ->
     (t -> unit Lwt.t) ->
     unit
 
