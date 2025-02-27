@@ -576,6 +576,7 @@ pub fn dynamic_opcode_cost<H: Handler>(
 				target_is_cold: handler.is_cold(address, Some(index))?,
 			}
 		}
+		Opcode::MCOPY => GasCost::MCopy,
 		Opcode::LOG0 if !is_static => GasCost::Log {
 			n: 0,
 			len: U256::from_big_endian(&stack.peek(1)?[..]),
@@ -835,6 +836,7 @@ impl<'config> Inner<'config> {
 				self.config.gas_ext_code_hash,
 				self.config,
 			),
+			GasCost::MCopy => consts::G_MCOPY,
 		})
 	}
 
@@ -991,6 +993,8 @@ pub enum GasCost {
 		/// True if target has not been previously accessed in this transaction
 		target_is_cold: bool,
 	},
+	/// Gas cost for `MCOPY`.
+	MCopy,
 }
 
 /// Storage opcode will access. Used for tracking accessed storage (EIP-2929).
