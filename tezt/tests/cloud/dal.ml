@@ -2223,35 +2223,309 @@ let obtain_some_node_rpc_endpoint agent network (bootstrap : bootstrap)
       | [], [], [], None -> bootstrap.node_rpc_endpoint)
   | _ -> bootstrap.node_rpc_endpoint
 
-module Alert = struct
-  open Tezt_cloud
+module Tasks = struct
+  module Network = struct
+    include Network
 
-  let receiver =
-    match Cli.Alerts.dal_slack_webhook with
-    | None -> Alert.null_receiver
-    | Some api_url ->
-        Alert.slack_receiver ~name:"slack-notifications" ~api_url ()
+    (** [to_image network] returns a painting by Jean-Baptiste Camille
+        Corot for each monitored network. *)
+    let to_image_url : Network.t -> string = function
+      | `Rionet ->
+          "https://upload.wikimedia.org/wikipedia/commons/thumb/7/73/Jean-Baptiste-Camille_Corot_-_Plage_pr%C3%A8s_de_Etretat_%28c.1872%29.jpg/640px-Jean-Baptiste-Camille_Corot_-_Plage_pr%C3%A8s_de_Etretat_%28c.1872%29.jpg"
+      | `Mainnet ->
+          "https://upload.wikimedia.org/wikipedia/commons/thumb/2/25/Jean-Baptiste-Camille_Corot_-_Ruins_of_the_Ch%C3%A2teau_de_Pierrefonds_-_Google_Art_Project.jpg/640px-Jean-Baptiste-Camille_Corot_-_Ruins_of_the_Ch%C3%A2teau_de_Pierrefonds_-_Google_Art_Project.jpg"
+      | `Ghostnet ->
+          "https://upload.wikimedia.org/wikipedia/commons/thumb/5/5d/Jean-Baptiste-Camille_Corot_-_Italian_Landscape_%28Site_d%27Italie%2C_Soleil_Levant%29_-_84.PA.78_-_J._Paul_Getty_Museum.jpg/800px-Jean-Baptiste-Camille_Corot_-_Italian_Landscape_%28Site_d%27Italie%2C_Soleil_Levant%29_-_84.PA.78_-_J._Paul_Getty_Museum.jpg"
+      | `Sandbox | `Weeklynet _ | `Nextnet _ ->
+          (* dummy image *)
+          "https://upload.wikimedia.org/wikipedia/commons/3/34/Color_icon_blue.png"
+  end
 
-  let alert =
-    Alert.make
-      ~route:
-        (Alert.route
-           ~group_wait:"10s"
-           ~group_interval:"10s"
-           ~repeat_interval:"12h"
-             (* In the future, probably we should make this value equals to Cli.metrics_retention *)
-           receiver)
-      ~group_name:"tezt"
-      ~name:"LowDALAttestedCommitmentsRatio"
-      ~for_:"5m"
-      ~severity:Info
-      ~expr:{|vector(1)|}
-      ~summary:"DAL attested commitments ratio over the last 12 hours"
-      ~description:
-        {|'DAL attested commitments ratio over the last 12 hours: {{ with query "avg_over_time(tezt_dal_commitments_ratio{kind=\"attested\"}[12h])" }}{{ . | first | value | printf "%.2f%%" }}{{ end }}'|}
-      ()
+  let image ~url ~alt =
+    let open Ezjsonm in
+    `O
+      [
+        ("type", string "image");
+        ("image_url", string url);
+        ("alt_text", string alt);
+      ]
 
-  let alerts = [alert]
+  let section content ?accessory () =
+    let open Ezjsonm in
+    let text = String.concat "\n" content in
+    `O
+      (("type", string "section")
+      :: ("text", `O [("type", string "mrkdwn"); ("text", string text)])
+      :: Option.fold
+           ~none:[]
+           ~some:(fun data -> [("accessory", data)])
+           accessory)
+
+  let fetch ~origin t ~query ~decoder =
+    let open RPC_core in
+    let chr_configuration = Chronos.configuration t in
+    let rpc =
+      make ~query_string:[("query", query)] GET ["api"; "v1"; "query"] decoder
+    in
+    let endpoint =
+      Endpoint.
+        {
+          host = Format.asprintf "localhost";
+          scheme = "http";
+          port = Chronos.Configuration.prometheus_port chr_configuration;
+        }
+    in
+    let* response = call_raw endpoint rpc in
+    try Lwt.return (decode_raw ~origin rpc response.body)
+    with exn ->
+      Log.warn
+        "Unexpected error while fetching prometheus query (origin : %s) (code: \
+         %d): '%s'"
+        origin
+        response.code
+        (Printexc.to_string exn) ;
+      Lwt.return_none
+
+  let decoder_prometheus_float json =
+    let open JSON in
+    let status = json |-> "status" |> as_string in
+    if not (String.equal status "success") then (* todo: warning *)
+      None
+    else
+      let opt =
+        json |-> "data" |-> "result" |> as_list |> Fun.flip List.nth_opt 0
+      in
+      match opt with
+      | None -> None
+      | Some x ->
+          x |-> "value" |> as_list |> Fun.flip List.nth_opt 1
+          |> Option.map as_float
+
+  let view_ratio_attested_over_published
+      (`attested attested, `published published) =
+    let open Format in
+    match (attested, published) with
+    | Some 0., Some 0. -> None
+    | Some attested, Some 0. ->
+        let s = sprintf "`unk` (`%d`/`0`)" (Int.of_float attested) in
+        Some s
+    | Some attested, None ->
+        let s = sprintf "`unk` (`%d`/`?`)" (Int.of_float attested) in
+        Some s
+    | None, Some published ->
+        let s = sprintf "`unk` (`?`/`%d`)" (Int.of_float published) in
+        Some s
+    | Some attested, Some published ->
+        let ratio = attested /. published *. 100. in
+        let s =
+          sprintf
+            "`%s` (`%d / %d`)"
+            (sprintf "%.2f%%" ratio)
+            (Int.of_float attested)
+            (Int.of_float published)
+        in
+        Some s
+    | None, None ->
+        let s = sprintf "`unk` (`?`/`?`)" in
+        Some s
+
+  let fetch_slot_info t ~slot_index =
+    let query s =
+      Format.sprintf
+        "increase(tezt_total_%s_commitments_per_slot{slot_index=\"%d\"}[6h])"
+        s
+        slot_index
+    in
+    let decoder = decoder_prometheus_float in
+    let* attested =
+      fetch
+        t
+        ~origin:"fetch_slot_info.attested"
+        ~decoder
+        ~query:(query "attested")
+    in
+    let* published =
+      fetch
+        t
+        ~origin:"fetch_slot_info.published"
+        ~decoder
+        ~query:(query "published")
+    in
+    Lwt.return (`slot_index slot_index, `attested attested, `published published)
+
+  let view_slot_info slot_info =
+    let slots_info =
+      List.filter_map
+        (fun (`slot_index slot_index, attested, published) ->
+          view_ratio_attested_over_published (attested, published)
+          |> Option.map (Format.sprintf "▪ `%02d` : %s" slot_index))
+        slot_info
+    in
+    if List.is_empty slots_info then []
+    else
+      "• Percentage of attested over published DAL commitments per slot:"
+      :: slots_info
+
+  let fetch_dal_commitments_total_info t =
+    let query s =
+      Format.sprintf {|increase(tezt_dal_commitments_total{kind="%s"}[6h])|} s
+    in
+    let decoder = decoder_prometheus_float in
+    let* attested =
+      fetch
+        t
+        ~origin:"fetch_dal_commitments_total.attested"
+        ~decoder
+        ~query:(query "attested")
+    in
+    let* published =
+      fetch
+        t
+        ~origin:"fetch_dal_commitments_total.published"
+        ~decoder
+        ~query:(query "published")
+    in
+    let ratio =
+      view_ratio_attested_over_published
+        (`attested attested, `published published)
+    in
+    let view =
+      (Format.sprintf
+         "• Percentage of attested over published DAL commitments: %s")
+        (Option.value ~default:"unk" ratio)
+    in
+    Lwt.return view
+
+  let view_bakers bakers =
+    List.map
+      (fun (`address address, `alias alias, v) ->
+        Format.sprintf
+          "▪ `%s` - `%s` : `%s`"
+          (Option.fold ~none:"unk" ~some:(Format.sprintf "%.2f%%") v)
+          (String.sub address 0 7)
+          (Option.value ~default:"no alias" alias))
+      bakers
+
+  let fetch_baker_info t ~tz1 =
+    let query =
+      Format.sprintf
+        "avg_over_time(tezt_dal_commitments_attested_ratio{attester=\"%s\"}[6h])"
+        tz1
+    in
+    fetch t ~decoder:decoder_prometheus_float ~query
+
+  let fetch_bakers_info t network =
+    let* bakers = Network.delegates network in
+    let* bakers_info =
+      match bakers with
+      | None -> Lwt.return_nil
+      | Some bakers ->
+          Lwt_list.filter_map_p
+            (fun (alias, address, _) ->
+              let* info =
+                fetch_baker_info
+                  t
+                  ~origin:(Format.sprintf "fetch_baker_info.%s" address)
+                  ~tz1:address
+              in
+              Lwt.return_some (`address address, `alias alias, info))
+            bakers
+    in
+    let sorted_bakers =
+      List.sort
+        (fun (_, _, x) (_, _, y) -> Option.compare Float.compare x y)
+        bakers_info
+    in
+    Lwt.return
+      ("• Baker performance ranked from worst to best:"
+     :: view_bakers sorted_bakers)
+
+  let fetch_slots_info t =
+    let* data =
+      (* fixme: should use protocol parameterized number of slots *)
+      Lwt_list.map_p
+        (fun slot_index -> fetch_slot_info t ~slot_index)
+        (List.init 32 Fun.id)
+    in
+    Lwt.return (view_slot_info data)
+
+  let dal_slack_webhook = Option.map Uri.of_string Cli.Alerts.dal_slack_webhook
+
+  let action ~configuration t =
+    match dal_slack_webhook with
+    | None -> Lwt.return_unit
+    | Some webhook ->
+        let title_info =
+          Format.sprintf
+            "*DAL report* for the *%s* network over the last 6 hours."
+            (String.capitalize_ascii (Network.to_string configuration.network))
+        in
+        let network_info =
+          Format.sprintf
+            "• Network: %s"
+            (String.capitalize_ascii (Network.to_string configuration.network))
+        in
+        let* ratio_dal_commitments_total_info =
+          fetch_dal_commitments_total_info t
+        in
+        let* slots_info = fetch_slots_info t in
+        let network_overview_info =
+          network_info :: ratio_dal_commitments_total_info :: slots_info
+        in
+        let* bakers_info = fetch_bakers_info t configuration.network in
+        let rpc =
+          let open Ezjsonm in
+          RPC_core.make
+            ~data:
+              (Data
+                 (`O
+                   [
+                     ("text", string "DAL reporting");
+                     ( "blocks",
+                       `A
+                         [
+                           section [title_info] ();
+                           section ["*Network overview*"] ();
+                           section
+                             network_overview_info
+                             ~accessory:
+                               (let network = configuration.network in
+                                image
+                                  ~url:(Network.to_image_url network)
+                                  ~alt:(Network.to_string network))
+                             ();
+                           section ["*Baker performance overview*"] ();
+                           section bakers_info ();
+                         ] );
+                   ]))
+            POST
+            (String.split_on_char '/' (Uri.path webhook))
+            (fun _json -> ())
+        in
+        let endpoint =
+          Endpoint.
+            {
+              host =
+                (* Default to slack hooks *)
+                Option.value ~default:"hooks.slack.com" (Uri.host webhook);
+              scheme =
+                (* Default to https scheme *)
+                Option.value ~default:"https" (Uri.scheme webhook);
+              port =
+                (* Default to https default post port 443 *)
+                Option.value ~default:443 (Uri.port webhook);
+            }
+        in
+        let* _response = RPC_core.call_raw endpoint rpc in
+        Lwt.return_unit
+
+  (* Relies GMT for time. Remember Paris is (UTC+1). *)
+  let tms = ["* * * * *"; "0 6 * * *"; "0 12 * * *"; "0 18 * * *"]
+
+  let tasks ~configuration =
+    if Option.is_none dal_slack_webhook then []
+    else
+      List.map (fun tm -> Chronos.task ~tm ~action:(action ~configuration)) tms
 end
 
 let init ~(configuration : configuration) etherlink_configuration cloud
@@ -2827,7 +3101,7 @@ let benchmark () =
     ~__FILE__
     ~title:"DAL node benchmark"
     ~tags:[Tag.cloud; "dal"; "benchmark"]
-    ~alerts:Alert.alerts
+    ~tasks:(Tasks.tasks ~configuration)
     (fun cloud ->
       toplog "Creating the agents" ;
       if
