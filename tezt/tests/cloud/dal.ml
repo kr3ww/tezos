@@ -3125,6 +3125,7 @@ let benchmark () =
       | Some fundraiser_key -> ["--fundraiser"; fundraiser_key])
     ~__FILE__
     ~title:"DAL node benchmark"
+    ~tasks:(Tasks.tasks ~configuration)
     ~tags:[Tag.cloud; "dal"; "benchmark"]
     (fun cloud ->
       toplog "Creating the agents" ;
