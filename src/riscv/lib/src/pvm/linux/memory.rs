@@ -32,7 +32,7 @@ const BREAK_SIZE: u64 = PAGE_SIZE.get() * BREAK_PAGES;
 const STACK_PAGES: u64 = 0x1000;
 
 ///
-const STACK_SIZE: u64 = PAGE_SIZE.get() * STACK_PAGES;
+pub const STACK_SIZE: u64 = PAGE_SIZE.get() * STACK_PAGES;
 
 ///
 #[derive(Debug, thiserror::Error)]
@@ -118,7 +118,7 @@ impl<M: ManagerBase> MemoryMapper<M> {
     }
 
     ///
-    pub fn init_stack_bottom(&mut self, memory_size: u64) -> VirtAddr
+    pub fn init_stack_bottom(&mut self, memory_size: u64) -> (VirtAddr, VirtAddr)
     where
         M: ManagerWrite,
     {
@@ -127,7 +127,7 @@ impl<M: ManagerBase> MemoryMapper<M> {
         let min_stack = max_stack - STACK_SIZE;
         self.min_stack.write(min_stack);
 
-        max_stack
+        (min_stack, max_stack)
     }
 
     ///
@@ -223,18 +223,22 @@ const PROT_EXEC: u64 = 0b100;
 impl Permissions {
     ///
     pub fn from_arg(value: u64) -> Option<Self> {
-        const MASK: u64 = PROT_READ | PROT_WRITE | PROT_EXEC;
+        const READ_WRITE: u64 = PROT_READ | PROT_WRITE;
+        const READ_EXEC: u64 = PROT_READ | PROT_EXEC;
+        const READ: u64 = PROT_READ;
+        const WRITE: u64 = PROT_WRITE;
+        const NONE: u64 = 0;
 
-        // Ensure there are no unsupported bits set
-        if value & !MASK != 0 {
-            return None;
+        match value {
+            READ_WRITE => Some(Self::ReadWrite),
+            READ_EXEC => Some(Self::ReadExec),
+            READ => Some(Self::Read),
+            WRITE => Some(Self::Write),
+            NONE => Some(Self::None),
+
+            // Unknown protections value
+            _ => None,
         }
-
-        Some(Self {
-            readable: value & PROT_READ != 0,
-            writable: value & PROT_WRITE != 0,
-            executable: value & PROT_EXEC != 0,
-        })
     }
 }
 

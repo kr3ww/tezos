@@ -9,7 +9,7 @@ mod fs;
 mod memory;
 mod rng;
 
-use std::{ffi::CStr, num::NonZeroU64};
+use std::{cmp::Ordering, ffi::CStr, num::NonZeroU64};
 
 use addr::VirtAddr;
 use error::Error;
@@ -130,6 +130,7 @@ impl<MC: MemoryConfig, CL: CacheLayouts, B: Block<MC, M>, M: ManagerBase>
             .saturating_sub(data.len() as u64);
 
         self.core.hart.xregisters.write(registers::sp, stack_ptr);
+
         self.core.main_memory.write_all(stack_ptr, data)?;
 
         Ok(stack_ptr)
@@ -203,10 +204,16 @@ where
     where
         M: ManagerWrite,
     {
-        let init_stack_ptr = self
+        let (stack_bottom, init_stack_ptr) = self
             .system_state
             .memory_mapper
             .init_stack_bottom(MC::TOTAL_BYTES as u64);
+        self.machine_state.core.main_memory.protect_pages(
+            stack_bottom.into(),
+            memory::STACK_SIZE as usize,
+            Permissions::ReadWrite,
+        );
+
         self.machine_state
             .core
             .hart
@@ -222,23 +229,48 @@ where
         // Reset hart state & set pc to entrypoint
         self.machine_state.core.hart.reset(program.entrypoint);
 
+        let program_start = program.segments.keys().copied().min().unwrap_or(0u64);
+        let program_end = program
+            .segments
+            .iter()
+            .map(|(addr, data)| addr.saturating_add(data.len() as u64))
+            .max()
+            .unwrap_or(0);
+
+        // Make sure the memory regions are writable
+        self.machine_state.core.main_memory.protect_pages(
+            program_start,
+            program_end.saturating_sub(program_start) as usize,
+            Permissions::Write,
+        );
+
         // Write program to main memory
         for (addr, data) in program.segments.iter() {
             self.machine_state.core.main_memory.write_all(*addr, data)?;
         }
 
-        // Set the program break to the end of the program
-        let program_break = program
-            .segments
-            .iter()
-            .map(|(addr, data)| addr.saturating_add(data.len() as u64))
-            .max()
-            .unwrap_or(0)
-            .into();
+        // Remove write access to the program that has been placed into memory
+        self.machine_state.core.main_memory.protect_pages(
+            program_start,
+            program_end.saturating_sub(program_start) as usize,
+            Permissions::Read,
+        );
 
+        // Configure memory permissions properly
+        if let Some(progream_headers) = &program.program_headers {
+            for mem_perms in progream_headers.permissions.iter() {
+                self.machine_state.core.main_memory.protect_pages(
+                    mem_perms.start_address,
+                    mem_perms.length as usize,
+                    mem_perms.permissions,
+                );
+            }
+        }
+
+        // Set the program break to the end of the program
         self.system_state
             .memory_mapper
-            .init_program_break(program_break);
+            .init_program_break(program_end.into());
 
         Ok(())
     }
@@ -562,10 +594,10 @@ impl<M: ManagerBase> SupervisorState<M> {
         M: ManagerRead + ManagerWrite,
     {
         let new_brk = core.hart.xregisters.read(registers::a0);
+        let brk = self.memory_mapper.program_break();
 
         if new_brk == 0 {
             // Return the current program break
-            let brk = self.memory_mapper.program_break();
             core.hart.xregisters.write(registers::a0, brk.into());
             return true;
         }
@@ -573,6 +605,26 @@ impl<M: ManagerBase> SupervisorState<M> {
         let new_brk = VirtAddr::from(new_brk);
         match self.memory_mapper.set_program_break(new_brk) {
             Ok(new_brk) => {
+                match new_brk.cmp(&brk) {
+                    // Program break has been increased
+                    Ordering::Greater => {
+                        // Make the new area readable and writable
+                        let length = (new_brk - brk) as usize;
+                        core.main_memory
+                            .protect_pages(brk.into(), length, Permissions::ReadWrite);
+                    }
+
+                    // Program break has been decreased
+                    Ordering::Less => {
+                        // Unmap the existing area
+                        let length = (brk - new_brk) as usize;
+                        core.main_memory
+                            .protect_pages(new_brk.into(), length, Permissions::None);
+                    }
+
+                    Ordering::Equal => {}
+                }
+
                 core.hart.xregisters.write(registers::a0, new_brk.into());
             }
 
@@ -649,7 +701,7 @@ impl<M: ManagerBase> SupervisorState<M> {
             Ok(address) => {
                 let address = address.into();
                 core.main_memory
-                    .protect_pages(address..address + length.get(), perms);
+                    .protect_pages(address, length.get() as usize, perms);
                 core.hart.xregisters.write(registers::a0, address);
             }
 
@@ -677,7 +729,7 @@ impl<M: ManagerBase> SupervisorState<M> {
             return true;
         };
 
-        core.main_memory.protect_pages(addr..addr + length, perms);
+        core.main_memory.protect_pages(addr, length as usize, perms);
 
         core.hart.xregisters.write(registers::a0, 0);
         true
@@ -692,7 +744,7 @@ impl<M: ManagerBase> SupervisorState<M> {
         let length = core.hart.xregisters.read(registers::a1);
 
         core.main_memory
-            .protect_pages(addr..addr + length, Permissions::NONE);
+            .protect_pages(addr, length as usize, Permissions::None);
 
         core.hart.xregisters.write(registers::a0, 0);
         true

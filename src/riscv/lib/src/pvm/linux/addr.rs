@@ -78,6 +78,14 @@ impl Add<u64> for VirtAddr {
     }
 }
 
+impl Sub for VirtAddr {
+    type Output = i64;
+
+    fn sub(self, rhs: Self) -> Self::Output {
+        (self.0 as i64).wrapping_sub(rhs.0 as i64)
+    }
+}
+
 impl Sub<u64> for VirtAddr {
     type Output = Self;
 
