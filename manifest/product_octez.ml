@@ -1950,6 +1950,14 @@ let octez_base_test_helpers =
     ~bisect_ppx:No
     ~release_status:Released
 
+let octez_profilers =
+  octez_lib
+    "octez-profilers"
+    ~internal_name:"tezos_profilers"
+    ~path:"src/lib_profiler/profilers"
+    ~synopsis:"A collection of profilers used in Octez"
+    ~deps:[octez_base |> open_ ~m:"TzPervasives"; octez_profiler |> open_]
+
 let ppx_profiler =
   octez_lib
     "ppx_profiler"
@@ -2121,6 +2129,7 @@ let brassaia =
     ~deps:
       [
         octez_event_logging |> open_;
+        octez_profiler |> open_;
         data_encoding;
         brassaia_data;
         astring;
@@ -2462,7 +2471,7 @@ let octez_shell_services =
         octez_version |> open_;
         octez_context_sigs;
         octez_merkle_proof_encoding;
-        octez_profiler |> open_;
+        octez_profilers |> open_;
         octez_dal_config |> open_;
       ]
     ~linkall:true
@@ -3782,6 +3791,7 @@ let octez_store_unix =
         octez_context_ops |> open_;
         octez_validation |> open_;
         octez_profiler |> open_;
+        octez_profilers |> open_;
         octez_protocol_updater |> open_;
         octez_stdlib_unix |> open_;
         octez_stdlib |> open_;
@@ -3994,6 +4004,7 @@ let octez_rpc_http_client =
       [
         octez_base |> open_ ~m:"TzPervasives";
         octez_profiler |> open_;
+        octez_profilers |> open_;
         resto_cohttp_client;
         octez_rpc;
         octez_rpc_http |> open_;
@@ -6845,6 +6856,7 @@ let hash = Protocol.hash
             octez_stdlib_unix |> open_;
             octez_context_memory |> if_ (N.(number >= 012) && N.(number <= 019));
             octez_profiler |> if_ N.(number >= 021) |> open_;
+            octez_profilers |> if_ N.(number >= 021) |> open_;
             octez_rpc_http_client_unix |> if_ N.(number >= 011);
             octez_rpc_http_client |> if_ N.(number >= 011) |> open_;
             octez_context_ops |> if_ N.(number >= 011) |> open_;

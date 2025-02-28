@@ -21,6 +21,7 @@
   octez-libs.stdlib
   octez-libs.stdlib-unix
   octez-libs.octez-profiler
+  octez-libs.octez-profilers
   octez-libs.rpc-http-client-unix
   octez-libs.rpc-http-client
   octez-shell-libs.context-ops
@@ -48,6 +49,7 @@
   -open Tezos_stdlib
   -open Tezos_stdlib_unix
   -open Tezos_profiler
+  -open Tezos_profilers
   -open Tezos_rpc_http_client
   -open Tezos_context_ops
   -open Tezos_rpc_http

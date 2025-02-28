@@ -34,14 +34,14 @@ module Profiler = struct
   include (val Profiler.wrap Baking_profiler.node_rpc_profiler)
 
   let[@warning "-32"] reset_block_section =
-    Baking_profiler.create_reset_block_section Baking_profiler.node_rpc_profiler
+    Profilers.create_reset_block_section Baking_profiler.node_rpc_profiler
 end
 
 module RPC_profiler = struct
   include (val Tezos_profiler.Profiler.wrap RPC_profiler.rpc_client_profiler)
 
   let[@warning "-32"] reset_block_section =
-    RPC_profiler.create_reset_block_section RPC_profiler.rpc_client_profiler
+    Profilers.create_reset_block_section RPC_profiler.rpc_client_profiler
 end
 
 let inject_block cctxt ?(force = false) ~chain signed_block_header operations =

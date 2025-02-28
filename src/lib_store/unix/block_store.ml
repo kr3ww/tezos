@@ -31,7 +31,7 @@ module Profiler = struct
   include (val Profiler.wrap Shell_profiling.merge_profiler)
 
   let[@warning "-32"] reset_block_section =
-    Shell_profiling.create_reset_block_section Shell_profiling.merge_profiler
+    Profilers.create_reset_block_section Shell_profiling.merge_profiler
 end
 
 let default_block_cache_limit = 1_000

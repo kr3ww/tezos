@@ -42,6 +42,7 @@ It contains the following libraries:
 - {{!module-Tezos_micheline}Tezos_micheline}: Internal AST and parser for the Michelson language
 - {{!module-Tezos_p2p_services}Tezos_p2p_services}: Descriptions of RPCs exported by [tezos-p2p]
 - {{!module-Tezos_profiler}Tezos_profiler}: The Octez Profiler
+- {{!module-Tezos_profilers}Tezos_profilers}: A collection of profilers used in Octez
 - {{!module-Tezos_rpc}Tezos_rpc}: Library of auto-documented RPCs (service and hierarchy descriptions)
 - {{!module-Tezos_rpc_http}Tezos_rpc_http}: Library of auto-documented RPCs (http server and client)
 - {{!module-Tezos_rpc_http_client}Tezos_rpc_http_client}: Library of auto-documented RPCs (http client)

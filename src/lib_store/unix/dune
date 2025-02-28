@@ -15,6 +15,7 @@
   octez-shell-libs.context-ops
   octez-shell-libs.validation
   octez-libs.octez-profiler
+  octez-libs.octez-profilers
   octez-shell-libs.protocol-updater
   octez-libs.stdlib-unix
   octez-libs.stdlib
@@ -38,6 +39,7 @@
   -open Tezos_context_ops
   -open Tezos_validation
   -open Tezos_profiler
+  -open Tezos_profilers
   -open Tezos_protocol_updater
   -open Tezos_stdlib_unix
   -open Tezos_stdlib
