@@ -124,8 +124,9 @@ let monitor_performances ~data_dir =
   in
   Lwt.dont_wait aux (Fun.const ())
 
-let start_public_server ?delegate_health_check_to ?evm_services ?data_dir
-    validation (config : Configuration.t) ctxt =
+let start_public_server ~_rpc_server_family ~_enable_multichain
+    ?delegate_health_check_to ?evm_services ?data_dir validation
+    (config : Configuration.t) ctxt =
   let open Lwt_result_syntax in
   let*! can_start_performance_metrics =
     Octez_performance_metrics.supports_performance_metrics ()

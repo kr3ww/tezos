@@ -237,7 +237,7 @@ let main ?network ?kernel_path ~data_dir ~(config : Configuration.t) ~no_sync
     ~tx_pool_size_info:Tx_pool.size_info
     ~smart_rollup_address ;
 
-  let* _chain_family =
+  let* chain_family =
     match config.experimental_features.l2_chains with
     | None -> return EVM
     | Some [l2_chain] ->
@@ -248,10 +248,11 @@ let main ?network ?kernel_path ~data_dir ~(config : Configuration.t) ~no_sync
     | _ -> failwith "Too many L2 chains for observer"
   in
 
-  let* _enable_multichain = Evm_ro_context.read_enable_multichain ro_ctxt in
+  let* enable_multichain = Evm_ro_context.read_enable_multichain ro_ctxt in
 
   let* finalizer_public_server =
     Rpc_server.start_public_server
+      ~_chain_family:chain_family
       ~evm_services:
         Evm_ro_context.(evm_services_methods ro_ctxt time_between_blocks)
       ~data_dir
