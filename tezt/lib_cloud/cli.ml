@@ -370,3 +370,12 @@ let binaries_path =
       "Where to find binaries in the docker image by default (default is: \
        '/tmp/tezt-runners')"
     Types.Agent_configuration.default_gcp_binaries_path
+
+let scenario =
+  Clap.optional_string
+    ~section
+    ~long:"scenario"
+    ~description:
+      "Use a predefined scenario. The available scenarios are \
+       [local-quick|local-full|bootstrap-production|producer-production|baker-production"
+    ()

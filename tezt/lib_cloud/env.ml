@@ -32,7 +32,7 @@ type scenario = {
   vms : int option; (* TODO: remove in favor of deployment specifications *)
 }
 
-let scenario =
+let default_scenario =
   {
     mode =
       (match (Cli.localhost, Cli.proxy) with
@@ -49,6 +49,22 @@ let scenario =
     alert_handlers = Cli.alert_handlers;
     vms = Cli.vms;
   }
+
+let scenario =
+  match Cli.scenario with
+  | Some "list" | Some "help" ->
+      Format.printf
+        "@[<hv 4>Available scenarios:@;%a@]@;"
+        (Format.pp_print_list
+           ~pp_sep:(fun fmt () -> Format.fprintf fmt "@;")
+           Format.pp_print_string)
+        (List.map fst scenarios) ;
+      exit 0
+  | Some scenario -> (
+      match List.assoc_opt scenario scenarios with
+      | Some scenario -> scenario
+      | None -> Test.fail "Unknown scenario: %s@\nUse --scenario list" scenario)
+  | None -> default_scenario
 
 let mode = scenario.mode
 
