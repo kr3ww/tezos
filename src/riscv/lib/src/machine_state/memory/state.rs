@@ -7,14 +7,25 @@ use std::mem;
 use serde::{Deserialize, Serialize};
 
 use super::{Address, Memory, OutOfBounds};
+#[cfg(feature = "supervisor")]
+use super::{Permissions, protection::PagePermissions};
 use crate::state_backend::{
-    DynCells, Elem, ManagerBase, ManagerClone, ManagerDeserialise, ManagerRead, ManagerSerialise,
-    ManagerWrite,
+    DynCells, Elem, ManagerBase, ManagerClone, ManagerDeserialise, ManagerRead, ManagerReadWrite,
+    ManagerSerialise, ManagerWrite,
 };
 
 /// Machine's memory
 pub struct MemoryImpl<const PAGES: usize, const TOTAL_BYTES: usize, M: ManagerBase> {
     pub(super) data: DynCells<TOTAL_BYTES, M>,
+
+    #[cfg(feature = "supervisor")]
+    pub(super) readable_pages: PagePermissions<PAGES, M>,
+
+    #[cfg(feature = "supervisor")]
+    pub(super) writable_pages: PagePermissions<PAGES, M>,
+
+    #[cfg(feature = "supervisor")]
+    pub(super) executable_pages: PagePermissions<PAGES, M>,
 }
 
 impl<const PAGES: usize, const TOTAL_BYTES: usize, M: ManagerBase>
@@ -43,6 +54,32 @@ where
         M: ManagerRead,
     {
         Self::check_bounds(address, mem::size_of::<E>())?;
+
+        #[cfg(feature = "supervisor")]
+        if !self.readable_pages.can_access(address, mem::size_of::<E>()) {
+            return Err(OutOfBounds);
+        }
+
+        Ok(self.data.read(address as usize))
+    }
+
+    #[inline]
+    fn read_exec<E>(&self, address: Address) -> Result<E, OutOfBounds>
+    where
+        E: Elem,
+        M: ManagerRead,
+    {
+        Self::check_bounds(address, mem::size_of::<E>())?;
+
+        // Checking for executable access is sufficient as that implies read access
+        #[cfg(feature = "supervisor")]
+        if !self
+            .executable_pages
+            .can_access(address, mem::size_of::<E>())
+        {
+            return Err(OutOfBounds);
+        }
+
         Ok(self.data.read(address as usize))
     }
 
@@ -52,6 +89,15 @@ where
         M: ManagerRead,
     {
         Self::check_bounds(address, mem::size_of_val(values))?;
+
+        #[cfg(feature = "supervisor")]
+        if !self
+            .readable_pages
+            .can_access(address, mem::size_of_val(values))
+        {
+            return Err(OutOfBounds);
+        }
+
         self.data.read_all(address as usize, values);
         Ok(())
     }
@@ -60,9 +106,15 @@ where
     fn write<E>(&mut self, address: Address, value: E) -> Result<(), OutOfBounds>
     where
         E: Elem,
-        M: ManagerWrite,
+        M: ManagerReadWrite,
     {
         Self::check_bounds(address, mem::size_of::<E>())?;
+
+        #[cfg(feature = "supervisor")]
+        if !self.writable_pages.can_access(address, mem::size_of::<E>()) {
+            return Err(OutOfBounds);
+        }
+
         self.data.write(address as usize, value);
         Ok(())
     }
@@ -70,9 +122,18 @@ where
     fn write_all<E>(&mut self, address: Address, values: &[E]) -> Result<(), OutOfBounds>
     where
         E: Elem,
-        M: ManagerWrite,
+        M: ManagerReadWrite,
     {
         Self::check_bounds(address, mem::size_of_val(values))?;
+
+        #[cfg(feature = "supervisor")]
+        if !self
+            .writable_pages
+            .can_access(address, mem::size_of_val(values))
+        {
+            return Err(OutOfBounds);
+        }
+
         self.data.write_all(address as usize, values);
         Ok(())
     }
@@ -90,8 +151,22 @@ where
         M: ManagerDeserialise,
         D: serde::Deserializer<'de>,
     {
+        #[cfg(not(feature = "supervisor"))]
         let data = DynCells::deserialize(deserializer)?;
-        Ok(Self { data })
+
+        #[cfg(feature = "supervisor")]
+        let (data, readable_pages, writable_pages, executable_pages) =
+            Deserialize::deserialize(deserializer)?;
+
+        Ok(Self {
+            data,
+            #[cfg(feature = "supervisor")]
+            readable_pages,
+            #[cfg(feature = "supervisor")]
+            writable_pages,
+            #[cfg(feature = "supervisor")]
+            executable_pages,
+        })
     }
 
     fn clone(&self) -> Self
@@ -100,6 +175,12 @@ where
     {
         Self {
             data: self.data.clone(),
+            #[cfg(feature = "supervisor")]
+            readable_pages: self.readable_pages.clone(),
+            #[cfg(feature = "supervisor")]
+            writable_pages: self.writable_pages.clone(),
+            #[cfg(feature = "supervisor")]
+            executable_pages: self.executable_pages.clone(),
         }
     }
 
@@ -124,6 +205,19 @@ where
             self.data.write(address.saturating_add(i), 0u8);
         }
     }
+
+    #[cfg(feature = "supervisor")]
+    fn protect_pages(&mut self, address: Address, length: usize, perms: Permissions)
+    where
+        M: ManagerWrite,
+    {
+        self.readable_pages
+            .modify_access(address, length, perms.can_read());
+        self.writable_pages
+            .modify_access(address, length, perms.can_write());
+        self.executable_pages
+            .modify_access(address, length, perms.can_exec());
+    }
 }
 
 #[cfg(test)]
@@ -131,7 +225,7 @@ pub mod tests {
     use super::*;
     use crate::{
         backend_test,
-        machine_state::memory::{M4K, Memory, MemoryConfig},
+        machine_state::memory::{M4K, MemoryConfig},
         state_backend::owned_backend::Owned,
     };
 

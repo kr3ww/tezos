@@ -10,7 +10,7 @@ use crate::{
         registers,
     },
     pvm::linux::error::Error,
-    state_backend::{ManagerBase, ManagerRead, ManagerWrite},
+    state_backend::{ManagerBase, ManagerReadWrite},
 };
 
 impl<M: ManagerBase> SupervisorState<M> {
@@ -25,7 +25,7 @@ impl<M: ManagerBase> SupervisorState<M> {
         core: &mut MachineCoreState<impl MemoryConfig, M>,
     ) -> bool
     where
-        M: ManagerRead + ManagerWrite,
+        M: ManagerReadWrite,
     {
         let buffer = core.hart.xregisters.read(registers::a0);
         let length = core.hart.xregisters.read(registers::a1);
