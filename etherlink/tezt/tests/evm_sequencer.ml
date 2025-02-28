@@ -210,7 +210,7 @@ let ci_enabled_dal_registration =
   Register_both {extra_tags_with = []; extra_tags_without = []}
 
 let default_multichain_registration =
-  Register_both {extra_tags_with = [Tag.slow]; extra_tags_without = []}
+  Register_both {extra_tags_with = []; extra_tags_without = [Tag.slow]}
 
 let register_sandbox ?tx_pool_tx_per_addr_limit ~title ?set_account_code
     ?da_fee_per_byte ?minimum_base_fee_per_gas ~tags ?patch_config body =
