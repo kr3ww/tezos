@@ -34,7 +34,7 @@ RUN curl https://sh.rustup.rs --silent --show-error --fail | \
 ENV PATH=/root/.cargo/bin:$PATH
 
 # install rust toolchains and compilation targets
-RUN rustup update 1.66.0 1.73.0 1.76.0 1.77.2 1.78.0 1.80.1 nightly-2025-01-30 && \
+RUN rustup update 1.66.0 1.73.0 1.76.0 1.77.2 1.80.1 nightly-2025-01-30 && \
     for tc in $(rustup toolchain list | awk '{print $1}'); do \
     rustup target add --toolchain="$tc" \
     wasm32-unknown-unknown \
@@ -51,13 +51,6 @@ RUN curl -L "https://github.com/hermit-os/rust-std-hermit/releases/download/1.73
     && rust-std-1.73.0-riscv64gc-unknown-hermit/install.sh \
     && rm -r rust-std-1.73.0-riscv64gc-unknown-hermit rust-std-1.73.0-riscv64gc-unknown-hermit.tar.gz
 
-# Install Rust 1.78.0 standard library for riscv64gc-unknown-hermit
-RUN curl -L "https://github.com/hermit-os/rust-std-hermit/releases/download/1.78.0/rust-std-1.78.0-riscv64gc-unknown-hermit.tar.gz" -o rust-std-1.78.0-riscv64gc-unknown-hermit.tar.gz \
-    && (echo a4454f71a021b7af62f00b527cd6da28832e93728b606f6c4964c6c2c04789f0 rust-std-1.78.0-riscv64gc-unknown-hermit.tar.gz | sha256sum -c) \
-    && tar xf rust-std-1.78.0-riscv64gc-unknown-hermit.tar.gz \
-    && rust-std-1.78.0-riscv64gc-unknown-hermit/install.sh \
-    && rm -r rust-std-1.78.0-riscv64gc-unknown-hermit rust-std-1.78.0-riscv64gc-unknown-hermit.tar.gz
-
 # Install Rust 1.80.1 standard library for riscv64gc-unknown-hermit
 RUN curl -L "https://github.com/hermit-os/rust-std-hermit/releases/download/1.80.1/rust-std-1.80.1-riscv64gc-unknown-hermit.tar.gz" -o rust-std-1.80.1-riscv64gc-unknown-hermit.tar.gz \
     && (echo 9fc4e10aa629c87fd3aa09ffee57349d7d354364dbe8e0a128ebd94ccb30bac7 rust-std-1.80.1-riscv64gc-unknown-hermit.tar.gz | sha256sum -c) \
@@ -66,11 +59,11 @@ RUN curl -L "https://github.com/hermit-os/rust-std-hermit/releases/download/1.80
     && rm -r rust-std-1.80.1-riscv64gc-unknown-hermit rust-std-1.80.1-riscv64gc-unknown-hermit.tar.gz
 
 # Install Taplo
-RUN cargo +1.78.0 install taplo-cli --version 0.8.1 --locked && \
+RUN cargo +1.77.2 install taplo-cli --version 0.8.1 --locked && \
     taplo --version
 
 # Install cargo-audit
-RUN cargo +1.78.0 install --locked cargo-audit --version 0.20.0 && \
+RUN cargo +1.77.2 install --locked cargo-audit --version 0.20.0 && \
     cargo audit --version
 
 # install wabt: https://packages.debian.org/source/sid/wabt
