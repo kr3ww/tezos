@@ -36,6 +36,7 @@ module Path = Path
 module Perms = Perms
 module Key = Key
 module Brassaia_node = Node
+module Profiler : Tezos_profiler.Profiler.GLOBAL_PROFILER = Brassaia_profiler
 
 exception Closed = Store_properties.Closed
 

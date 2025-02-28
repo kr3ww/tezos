@@ -1967,11 +1967,11 @@ let ppx_profiler =
     ~ppx_runtime_libraries:[logs]
     ~preprocess:(pps ppxlib_metaquot)
 
-let ppx_profiler =
+let ppx_profiler_maker =
   make_ppx ~env_var:"TEZOS_PPX_PROFILER" ~preprocess:ppx_profiler
 
 let octez_profiler_unix =
-  let (PPX {preprocess; preprocessor_deps}) = ppx_profiler in
+  let (PPX {preprocess; preprocessor_deps}) = ppx_profiler_maker in
   octez_lib
     "octez-profiler.unix"
     ~internal_name:"tezos_profiler_unix"
@@ -2130,6 +2130,7 @@ let brassaia =
       [
         octez_event_logging |> open_;
         octez_profiler |> open_;
+        octez_profilers |> open_;
         data_encoding;
         brassaia_data;
         astring;
@@ -2157,6 +2158,7 @@ let brassaia_mem =
     ~flags:(Flags.standard ~disable_warnings:[68] ())
 
 let brassaia_pack =
+  let (PPX {preprocessor_deps; _}) = ppx_profiler_maker in
   octez_lib
     "brassaia_pack"
     ~path:"brassaia/lib_brassaia_pack"
@@ -2171,7 +2173,8 @@ let brassaia_pack =
         lwt;
         optint;
       ]
-    ~preprocess:(pps ppx_brassaia_internal)
+    ~preprocess:(ppses [ppx_profiler; ppx_brassaia_internal])
+    ~preprocessor_deps
     ~flags:(Flags.standard ~disable_warnings:[66] ())
 
 let brassaia_pack_mem =
@@ -2223,12 +2226,14 @@ let brassaia_index_unix =
       {language = C; flags = []; include_dirs = []; names = ["pread"; "pwrite"]}
 
 let brassaia_pack_unix =
+  let (PPX {preprocessor_deps; _}) = ppx_profiler_maker in
   octez_lib
     "brassaia_pack.unix"
     ~path:"brassaia/lib_brassaia_pack/unix"
     ~deps:
       [
         octez_event_logging |> open_;
+        octez_profiler |> open_;
         fmt;
         brassaia_index;
         brassaia_index_unix;
@@ -2244,7 +2249,8 @@ let brassaia_pack_unix =
         checkseum_ocaml;
         rusage;
       ]
-    ~preprocess:(pps ppx_brassaia_internal)
+    ~preprocess:(ppses [ppx_profiler; ppx_brassaia_internal])
+    ~preprocessor_deps
     ~flags:(Flags.standard ~disable_warnings:[66; 68] ())
 
 let brassaia_tezos =
@@ -2402,7 +2408,7 @@ let octez_p2p_services =
     ~linkall:true
 
 let octez_workers =
-  let (PPX {preprocess; preprocessor_deps}) = ppx_profiler in
+  let (PPX {preprocess; preprocessor_deps}) = ppx_profiler_maker in
   octez_lib
     "tezos-workers"
     ~path:"src/lib_workers"
@@ -3325,7 +3331,7 @@ let octez_protocol_environment_structs =
       ]
 
 let octez_protocol_environment =
-  let (PPX {preprocess; preprocessor_deps}) = ppx_profiler in
+  let (PPX {preprocess; preprocessor_deps}) = ppx_profiler_maker in
   octez_proto_lib
     "protocol-environment"
     ~internal_name:"tezos_protocol_environment"
@@ -3441,7 +3447,7 @@ let octez_context_ops =
         ]
   in
   let octez_duo_context_lib =
-    let (PPX {preprocess; preprocessor_deps}) = ppx_profiler in
+    let (PPX {preprocess; preprocessor_deps}) = ppx_profiler_maker in
     octez_shell_lib
       "duo-context-lib"
       ~internal_name:"tezos_duo_context_lib"
@@ -3456,7 +3462,7 @@ let octez_context_ops =
           octez_context;
         ]
   in
-  let (PPX {preprocess; preprocessor_deps}) = ppx_profiler in
+  let (PPX {preprocess; preprocessor_deps}) = ppx_profiler_maker in
   octez_shell_lib
     "context-ops"
     ~internal_name:"tezos_context_ops"
@@ -3724,7 +3730,7 @@ let octez_protocol_updater =
       ]
 
 let octez_validation =
-  let (PPX {preprocess; preprocessor_deps}) = ppx_profiler in
+  let (PPX {preprocess; preprocessor_deps}) = ppx_profiler_maker in
   octez_shell_lib
     "validation"
     ~internal_name:"tezos_validation"
@@ -3773,7 +3779,7 @@ let octez_store_shared =
       ]
 
 let octez_store_unix =
-  let (PPX {preprocess; preprocessor_deps}) = ppx_profiler in
+  let (PPX {preprocess; preprocessor_deps}) = ppx_profiler_maker in
   octez_shell_lib
     "store.unix"
     ~internal_name:"tezos_store_unix"
@@ -3902,7 +3908,7 @@ let _octez_store_mocked =
     ~implements:octez_store
 
 let octez_requester =
-  let (PPX {preprocess; preprocessor_deps}) = ppx_profiler in
+  let (PPX {preprocess; preprocessor_deps}) = ppx_profiler_maker in
   octez_shell_lib
     "requester"
     ~internal_name:"tezos_requester"
@@ -3938,7 +3944,7 @@ let octez_requester_tests =
       ]
 
 let octez_shell =
-  let (PPX {preprocess; preprocessor_deps}) = ppx_profiler in
+  let (PPX {preprocess; preprocessor_deps}) = ppx_profiler_maker in
   octez_shell_lib
     "shell"
     ~internal_name:"tezos_shell"
@@ -3992,7 +3998,7 @@ let octez_rpc_http =
     ~modules:["RPC_client_errors"; "media_type"]
 
 let octez_rpc_http_client =
-  let (PPX {preprocess; preprocessor_deps}) = ppx_profiler in
+  let (PPX {preprocess; preprocessor_deps}) = ppx_profiler_maker in
   octez_lib
     "rpc-http-client"
     ~internal_name:"tezos-rpc-http-client"
@@ -6826,7 +6832,7 @@ let hash = Protocol.hash
     in
     let baking =
       only_if active @@ fun () ->
-      let (PPX {preprocess; preprocessor_deps}) = ppx_profiler in
+      let (PPX {preprocess; preprocessor_deps}) = ppx_profiler_maker in
       octez_protocol_lib
         "baking"
         ~internal_name:("tezos_baking_" ^ name_dash)
@@ -8125,7 +8131,7 @@ let _octez_node =
     in
     List.map deps_for_protocol Protocol.all |> List.flatten
   in
-  let (PPX {preprocess; preprocessor_deps}) = ppx_profiler in
+  let (PPX {preprocess; preprocessor_deps}) = ppx_profiler_maker in
   public_exe
     "octez-node"
     ~path:"src/bin_node"

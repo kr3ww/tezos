@@ -14,7 +14,8 @@
   logs
   lwt
   optint)
- (preprocess (pps octez-libs.ppx_brassaia.internal))
+ (preprocess (pps octez-libs.ppx_profiler octez-libs.ppx_brassaia.internal))
+ (preprocessor_deps (env_var TEZOS_PPX_PROFILER))
  (flags
   (:standard)
   -w -66

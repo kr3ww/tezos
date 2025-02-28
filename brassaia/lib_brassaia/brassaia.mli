@@ -494,3 +494,6 @@ module Dot (S : Generic_key.S) : Dot.S with type db = S.t
 
 module Metrics = Metrics
 (** Type agnostics mechanisms to manipulate metrics. *)
+
+module Profiler : Tezos_profiler.Profiler.GLOBAL_PROFILER
+(** Octez profiler in Brassaia*)

@@ -7,6 +7,8 @@
  (instrumentation (backend bisect_ppx))
  (libraries
   octez-libs.event-logging
+  octez-libs.octez-profiler
+  octez-libs.octez-profilers
   octez-libs.data-encoding
   octez-libs.brassaia.data
   astring
@@ -25,4 +27,6 @@
  (preprocess (pps octez-libs.ppx_brassaia.internal -- --lib Type))
  (flags
   (:standard)
-  -open Tezos_event_logging))
+  -open Tezos_event_logging
+  -open Tezos_profiler
+  -open Tezos_profilers))

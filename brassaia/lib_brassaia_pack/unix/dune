@@ -7,6 +7,7 @@
  (instrumentation (backend bisect_ppx))
  (libraries
   octez-libs.event-logging
+  octez-libs.octez-profiler
   fmt
   octez-libs.brassaia.index
   octez-libs.brassaia.index.unix
@@ -21,8 +22,10 @@
   checkseum
   checkseum.ocaml
   rusage)
- (preprocess (pps octez-libs.ppx_brassaia.internal))
+ (preprocess (pps octez-libs.ppx_profiler octez-libs.ppx_brassaia.internal))
+ (preprocessor_deps (env_var TEZOS_PPX_PROFILER))
  (flags
   (:standard)
   -w -66-68
-  -open Tezos_event_logging))
+  -open Tezos_event_logging
+  -open Tezos_profiler))
