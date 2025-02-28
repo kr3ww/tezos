@@ -90,29 +90,30 @@ let should_run task tm =
   && matches tm.Unix.tm_wday task.time.day_of_week
 
 let run ~now_tm t =
-  Lwt_list.iter_p
+  Lwt_list.iter_s
     (fun task ->
       if should_run task now_tm then
-        Lwt.catch (fun () -> task.action ()) (fun _exn -> Lwt.return_unit)
+        Lwt.catch
+          (fun () ->
+            let* () = task.action () in
+            Lwt_unix.sleep 0.1)
+          (fun _exn -> Lwt.return_unit)
       else Lwt.return_unit)
     t.tasks
 
 let start t =
-  let rec loop last_tm =
-    let now_tm = Unix.(gmtime (gettimeofday ())) in
+  let rec loop () =
     let* () =
-      if last_tm.Unix.tm_min <> now_tm.Unix.tm_min then run ~now_tm t
-      else Lwt_unix.sleep 1.
+      Lwt.pick
+        [
+          (let now_tm = Unix.(gmtime (gettimeofday ())) in
+           run ~now_tm t);
+          Lwt_unix.sleep 60.;
+        ]
     in
-    loop now_tm
+    loop ()
   in
   (* Runs the loop until the shutdown is triggered. *)
-  Background.register
-    (Lwt.pick
-       [
-         (let now_tm = Unix.(gmtime (gettimeofday ())) in
-          loop now_tm);
-         t.shutdown;
-       ])
+  Background.register (Lwt.pick [loop (); t.shutdown])
 
 let shutdown t = Lwt.wakeup t.trigger_shutdown ()
