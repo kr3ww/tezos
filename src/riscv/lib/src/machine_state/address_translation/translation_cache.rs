@@ -384,6 +384,7 @@ impl<M: ManagerBase> TranslationCache<M> {
     }
 
     /// Probe the cache for an already translated address.
+    #[cfg_attr(feature = "supervisor", allow(unreachable_code, unused_variables))]
     #[inline]
     pub fn try_translate(
         &self,
@@ -395,11 +396,15 @@ impl<M: ManagerBase> TranslationCache<M> {
     where
         M: ManagerRead,
     {
+        #[cfg(feature = "supervisor")]
+        return Some(virt_addr);
+
         let access_type_index = access_type_index(access_type);
         self.entries[access_type_index].try_translate(satp, mode, virt_addr)
     }
 
     /// Update the cache entry for a given virtual address translation.
+    #[cfg_attr(feature = "supervisor", allow(unreachable_code, unused_variables))]
     #[inline]
     pub fn cache_translation(
         &mut self,
@@ -411,6 +416,9 @@ impl<M: ManagerBase> TranslationCache<M> {
     ) where
         M: ManagerReadWrite,
     {
+        #[cfg(feature = "supervisor")]
+        return;
+
         let access_type_index = access_type_index(access_type);
         self.entries[access_type_index].cache_translation(satp, mode, virt_addr, phys_addr);
     }

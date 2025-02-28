@@ -29,6 +29,7 @@ use block_cache::{
     bcall::{BCall, Block},
 };
 pub use cache_layouts::{CacheLayouts, DefaultCacheLayouts, TestCacheLayouts};
+#[cfg(not(feature = "supervisor"))]
 use csregisters::CSRegister;
 use csregisters::{CSRRepr, values::CSRValue};
 use hart_state::{HartState, HartStateLayout};
@@ -482,11 +483,18 @@ impl<MC: memory::MemoryConfig, CL: CacheLayouts, B: Block<MC, M>, M: backend::Ma
             .complete_current_block(&mut self.core, steps, max_steps)?;
 
         'run: while *steps < max_steps {
+            #[cfg(not(feature = "supervisor"))]
             let current_mode = self.core.hart.mode.read();
+            #[cfg(feature = "supervisor")]
+            let current_mode = Mode::User;
 
             // Obtain the pc for the next instruction to be executed
             let instr_pc = self.core.hart.pc.read();
+
+            #[cfg(not(feature = "supervisor"))]
             let satp: CSRRepr = self.core.hart.csregisters.read(CSRegister::satp);
+            #[cfg(feature = "supervisor")]
+            let satp: CSRRepr = 0u64;
 
             let res = match self.translate_instr_address(current_mode, satp, instr_pc) {
                 Err(e) => Err(e),

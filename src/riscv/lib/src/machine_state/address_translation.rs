@@ -74,6 +74,7 @@ impl SvLength {
 }
 
 /// Implementation of the virtual address translation as explained in section 5.3.2.
+#[cfg_attr(feature = "supervisor", allow(unreachable_code, unused_variables))]
 fn sv_translate_impl<M>(
     bus: &impl Memory<M>,
     v_addr: Address,
@@ -84,6 +85,9 @@ fn sv_translate_impl<M>(
 where
     M: backend::ManagerRead,
 {
+    #[cfg(feature = "supervisor")]
+    return Ok(v_addr);
+
     use physical_address as p_addr;
     use virtual_address as v_addr;
 
@@ -199,11 +203,15 @@ impl<MC: memory::MemoryConfig, M: backend::ManagerBase> MachineCoreState<MC, M> 
     /// addresses are translated and protected, and endianness is applied,
     /// as though the current privilege mode were set to MPP.
     /// Instruction address-translation and protection are unaffected by the setting of MPRV
+    #[cfg_attr(feature = "supervisor", allow(unreachable_code, unused_variables))]
     #[inline]
     pub fn effective_translation_hart_mode(&self, mode: Mode, access_type: AccessType) -> Mode
     where
         M: backend::ManagerRead,
     {
+        #[cfg(feature = "supervisor")]
+        return Mode::User;
+
         let mstatus = self.hart.csregisters.mstatus();
 
         match access_type {
@@ -217,6 +225,7 @@ impl<MC: memory::MemoryConfig, M: backend::ManagerBase> MachineCoreState<MC, M> 
     /// Get the effective translation mode when addressing memory.
     /// [`None`] represents that either `SATP.mode` is a reserved / not implemented mode or
     /// that the system is in `Machine` mode in which case translation is ignored.
+    #[cfg_attr(feature = "supervisor", allow(unreachable_code, unused_variables))]
     #[inline]
     pub fn effective_translation_alg(
         &self,
@@ -227,6 +236,9 @@ impl<MC: memory::MemoryConfig, M: backend::ManagerBase> MachineCoreState<MC, M> 
     where
         M: backend::ManagerRead,
     {
+        #[cfg(feature = "supervisor")]
+        return TranslationAlgorithm::Bare;
+
         // 1. Let a be satp.ppn × PAGESIZE, and let i = LEVELS − 1.
         //    The satp register must be active, i.e.,
         //    the effective privilege mode must be S-mode or U-mode.
@@ -239,6 +251,7 @@ impl<MC: memory::MemoryConfig, M: backend::ManagerBase> MachineCoreState<MC, M> 
     }
 
     /// Like [`Self::translate`] but allows the caller to prevent extraneous reads from CSRs.
+    #[cfg_attr(feature = "supervisor", allow(unreachable_code, unused_variables))]
     #[inline]
     pub(crate) fn translate_with_prefetch(
         &self,
@@ -250,6 +263,9 @@ impl<MC: memory::MemoryConfig, M: backend::ManagerBase> MachineCoreState<MC, M> 
     where
         M: backend::ManagerRead,
     {
+        #[cfg(feature = "supervisor")]
+        return Ok(virt_addr);
+
         let mode = self.effective_translation_alg(mode, satp, access_type);
 
         use TranslationAlgorithm::*;
@@ -266,6 +282,7 @@ impl<MC: memory::MemoryConfig, M: backend::ManagerBase> MachineCoreState<MC, M> 
     }
 
     /// Translate a virtual address to a physical address as described in section 5.3.2
+    #[cfg_attr(feature = "supervisor", allow(unreachable_code, unused_variables))]
     #[inline]
     pub fn translate(
         &mut self,
@@ -275,6 +292,9 @@ impl<MC: memory::MemoryConfig, M: backend::ManagerBase> MachineCoreState<MC, M> 
     where
         M: backend::ManagerReadWrite,
     {
+        #[cfg(feature = "supervisor")]
+        return Ok(virt_addr);
+
         let mode = self.hart.mode.read();
         let satp = self.hart.csregisters.read(CSRegister::satp);
 
@@ -293,6 +313,7 @@ impl<MC: memory::MemoryConfig, M: backend::ManagerBase> MachineCoreState<MC, M> 
     }
 
     /// Like [`Self::translate`] but does not cache the translation.
+    #[cfg_attr(feature = "supervisor", allow(unreachable_code, unused_variables))]
     #[inline]
     pub fn translate_without_cache(
         &self,
@@ -302,6 +323,9 @@ impl<MC: memory::MemoryConfig, M: backend::ManagerBase> MachineCoreState<MC, M> 
     where
         M: backend::ManagerRead,
     {
+        #[cfg(feature = "supervisor")]
+        return Ok(virt_addr);
+
         let mode = self.hart.mode.read();
         let satp = self.hart.csregisters.read(CSRegister::satp);
         self.translate_with_prefetch(mode, satp, virt_addr, access_type)
