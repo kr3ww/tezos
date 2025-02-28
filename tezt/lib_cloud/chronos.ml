@@ -210,6 +210,10 @@ let run ~now_tm t =
         Log.info "chronos.%s: starting task" task.name ;
         Lwt.catch
           (fun () ->
+            (* We wait a random delay between 0 and 50 seconds to balance
+               system load. *)
+            let delay = Random.float 50. in
+            let* () = Lwt_unix.sleep delay in
             let* () = task.action () in
             Log.info "chronos.%s: task successfully executed" task.name ;
             Lwt.return_unit)
@@ -233,22 +237,18 @@ let start t =
            task.name
            (time_to_string task.time)))
     t.tasks ;
-  let rec loop last_tm =
+    let rec loop () =
     let now_tm = Unix.(gmtime (gettimeofday ())) in
-    let* () =
-      if last_tm.Unix.tm_min <> now_tm.Unix.tm_min then run ~now_tm t
-      else Lwt_unix.sleep 1.
-    in
-    loop now_tm
+    (* We do not wait for `run` to be over, because due to random delay,
+       it might take quite some time, and we want to wait exactly 60 seconds
+       to be sure to trigger the run function every minute,
+       otherwise, we might miss the minute which triggers the cron. *)
+    let _ = run ~now_tm t in
+    let* () = Lwt_unix.sleep (60. -. float_of_int now_tm.tm_sec) in
+    loop ()
   in
   (* Runs the loop until the shutdown is triggered. *)
-  Background.register
-    (Lwt.pick
-       [
-         (let now_tm = Unix.(gmtime (gettimeofday ())) in
-          loop now_tm);
-         t.shutdown;
-       ])
+  Background.register (Lwt.pick [loop (); t.shutdown])
 
 let shutdown t =
   Log.info "chronos: shutdown" ;
