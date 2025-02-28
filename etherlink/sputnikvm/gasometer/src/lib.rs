@@ -535,7 +535,7 @@ pub fn dynamic_opcode_cost<H: Handler>(
 				len: U256::from_big_endian(&stack.peek(3)?[..]),
 			}
 		}
-		Opcode::CALLDATACOPY | Opcode::CODECOPY => GasCost::VeryLowCopy {
+		Opcode::CALLDATACOPY | Opcode::CODECOPY | Opcode::MCOPY => GasCost::VeryLowCopy {
 			len: U256::from_big_endian(&stack.peek(2)?[..]),
 		},
 		Opcode::EXP => GasCost::Exp {
@@ -580,7 +580,6 @@ pub fn dynamic_opcode_cost<H: Handler>(
 		}
 		Opcode::TLOAD => GasCost::TLoad,
 		Opcode::TSTORE => GasCost::TStore,
-		Opcode::MCOPY => GasCost::MCopy,
 		Opcode::LOG0 if !is_static => GasCost::Log {
 			n: 0,
 			len: U256::from_big_endian(&stack.peek(1)?[..]),
@@ -647,10 +646,12 @@ pub fn dynamic_opcode_cost<H: Handler>(
 			len: U256::from_big_endian(&stack.peek(1)?[..]),
 		}),
 
-		Opcode::CODECOPY | Opcode::CALLDATACOPY | Opcode::RETURNDATACOPY => Some(MemoryCost {
-			offset: U256::from_big_endian(&stack.peek(0)?[..]),
-			len: U256::from_big_endian(&stack.peek(2)?[..]),
-		}),
+		Opcode::CODECOPY | Opcode::CALLDATACOPY | Opcode::RETURNDATACOPY | Opcode::MCOPY => {
+			Some(MemoryCost {
+				offset: U256::from_big_endian(&stack.peek(0)?[..]),
+				len: U256::from_big_endian(&stack.peek(2)?[..]),
+			})
+		}
 
 		Opcode::EXTCODECOPY => Some(MemoryCost {
 			offset: U256::from_big_endian(&stack.peek(1)?[..]),
@@ -842,7 +843,6 @@ impl<'config> Inner<'config> {
 			),
 			GasCost::TLoad => consts::G_TLOAD,
 			GasCost::TStore => consts::G_TSTORE,
-			GasCost::MCopy => consts::G_MCOPY,
 			GasCost::BlobHash => consts::G_BLOBHASH,
 			GasCost::BlobBaseFee => consts::G_BLOBBASEFEE,
 		})
@@ -1005,8 +1005,6 @@ pub enum GasCost {
 	TLoad,
 	/// Gas cost for `TSTORE`.
 	TStore,
-	/// Gas cost for `MCOPY`.
-	MCopy,
 	/// Gas cost for `BLOBHASH`.
 	BlobHash,
 	/// Gas cost for `BLOBBASEFEE`.

@@ -17,7 +17,6 @@ pub const G_LOGTOPIC: u64 = 375;
 pub const G_SHA3: u64 = 30;
 pub const G_SHA3WORD: u64 = 6;
 pub const G_COPY: u64 = 3;
-pub const G_MCOPY: u64 = 3;
 pub const G_BLOCKHASH: u64 = 20;
 pub const G_CODEDEPOSIT: u64 = 200;
 pub const G_TLOAD: u64 = 100;
