@@ -50,6 +50,87 @@ let default_scenario =
     vms = Cli.vms;
   }
 
+let scenarios =
+  [
+    ( "local-quick",
+      {
+        default_scenario with
+        mode = `Localhost;
+        prometheus = false;
+        grafana = false;
+        monitoring = false;
+        website = false;
+        process_monitoring = false;
+        alert_handlers = [];
+      } );
+    ( "local-full",
+      {
+        default_scenario with
+        mode = `Localhost;
+        prometheus = true;
+        grafana = true;
+        monitoring = true;
+        website = true;
+        process_monitoring = true;
+      } );
+    ( "remote-quick",
+      {
+        default_scenario with
+        mode = `Host;
+        prometheus = false;
+        grafana = false;
+        monitoring = false;
+        website = false;
+        process_monitoring = false;
+      } );
+    ( "remote-full",
+      {
+        default_scenario with
+        mode = `Host;
+        prometheus = true;
+        grafana = true;
+        monitoring = true;
+        website = true;
+        process_monitoring = true;
+      } );
+    ( "production-bootstrap",
+      {
+        default_scenario with
+        mode = `Host;
+        prometheus = true;
+        grafana = true;
+        monitoring = true;
+        website = true;
+        process_monitoring = true;
+        open_telemetry = false;
+        vms = Some 0;
+      } );
+    ( "production-producer",
+      {
+        default_scenario with
+        mode = `Host;
+        prometheus = true;
+        grafana = true;
+        monitoring = true;
+        website = true;
+        process_monitoring = true;
+        open_telemetry = false;
+        vms = Some 0;
+      } );
+    ( "production-baker",
+      {
+        default_scenario with
+        mode = `Host;
+        prometheus = true;
+        grafana = true;
+        monitoring = true;
+        website = true;
+        process_monitoring = true;
+        open_telemetry = false;
+        vms = Some 0;
+      } );
+  ]
+
 let scenario =
   match Cli.scenario with
   | Some "list" | Some "help" ->
