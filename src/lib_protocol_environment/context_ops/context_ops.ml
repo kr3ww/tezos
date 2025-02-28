@@ -10,6 +10,9 @@
 module Profiler =
   Tezos_protocol_environment.Environment_profiler.Context_ops_profiler
 
+module Environment_profiler =
+  Tezos_protocol_environment.Environment_profiler.Environment_profiler
+
 module Environment_context = Tezos_protocol_environment.Context
 module Memory_context = Tezos_protocol_environment.Memory_context
 module Brassaia = Tezos_context_brassaia.Tezos_context.Context
@@ -254,12 +257,33 @@ let find (context : Environment_context.t) key =
   match[@profiler.span_s {verbosity = Notice} ["context_ops"; "find"]]
     context
   with
-  | Context {kind = Shell_context.Context; ctxt; _} -> Context.find ctxt key
+  | Context {kind = Shell_context.Context; ctxt; _} ->
+      Context.find
+        ctxt
+        key
+      [@profiler.aggregate_s
+        {verbosity = Info; profiler_module = Environment_profiler} "Irmin.find"]
   | Context {kind = Memory_context.Context; ctxt; _} ->
-      Tezos_context_memory.Context.find ctxt key
-  | Context {kind = Brassaia_context.Context; ctxt; _} -> Brassaia.find ctxt key
+      Tezos_context_memory.Context.find
+        ctxt
+        key
+      [@profiler.aggregate_s
+        {verbosity = Info; profiler_module = Environment_profiler}
+          "Irmin_memory.find"]
+  | Context {kind = Brassaia_context.Context; ctxt; _} ->
+      Brassaia.find
+        ctxt
+        key
+      [@profiler.aggregate_s
+        {verbosity = Info; profiler_module = Environment_profiler}
+          "Brassaia.find"]
   | Context {kind = Brassaia_memory_context.Context; ctxt; _} ->
-      Brassaia_memory.find ctxt key
+      Brassaia_memory.find
+        ctxt
+        key
+      [@profiler.aggregate_s
+        {verbosity = Info; profiler_module = Environment_profiler}
+          "Brassaia_memory.find"]
   | Context {kind = Duo_context.Context; ctxt; _} ->
       Context_wrapper.Context.find ctxt key
   | Context {kind = Duo_memory_context.Context; ctxt; _} ->

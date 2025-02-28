@@ -8,6 +8,7 @@
 module Shell_profilers = Shell_profilers
 module RPC_profilers = RPC_profilers
 module Baking_profilers = Baking_profilers
+module Environment_profilers = Environment_profilers
 
 let create_reset_block_section =
   Profiler.section_maker Block_hash.equal Block_hash.to_b58check

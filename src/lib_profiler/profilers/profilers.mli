@@ -8,6 +8,7 @@
 module Shell_profilers = Shell_profilers
 module RPC_profilers = RPC_profilers
 module Baking_profilers = Baking_profilers
+module Environment_profilers = Environment_profilers
 
 (** Plug a profiler given its name and Profiler instance option. *)
 val activate :

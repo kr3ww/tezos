@@ -17,6 +17,9 @@
 open Import
 module BigArr1 = Bigarray.Array1
 
+module Profiler =
+  (val Profiler.wrap Tezos_profilers.Environment_profilers.environment_profiler)
+
 type int64_bigarray = (int64, Bigarray.int64_elt, Bigarray.c_layout) BigArr1.t
 
 module Int64_mmap : sig
@@ -66,7 +69,9 @@ end = struct
 
   let ensure_loaded t i =
     let sector_id = i / sector_size in
-    if not t.loaded.(sector_id) then load t sector_id
+    if not t.loaded.(sector_id) then
+      load t sector_id
+      [@profiler.aggregate_f { verbosity = Info } "Sparse load"]
 
   let get t i =
     ensure_loaded t i;

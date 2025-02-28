@@ -220,7 +220,11 @@ module Make (Encoding : module type of Tezos_context_encoding.Context) = struct
 
   let length ctxt key = Tree.length ctxt.tree (data_key key)
 
-  let find ctxt key = Tree.find ctxt.tree (data_key key)
+  let find ctxt key =
+    (Tree.find
+       ctxt.tree
+       (data_key key)
+     [@profiler.aggregate_s {verbosity = Info} "LCB.Memory.find"])
 
   let raw_add ctxt key data =
     let open Lwt_syntax in

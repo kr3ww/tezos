@@ -1304,7 +1304,7 @@ module Target = struct
     | None -> invalid_arg "Manifest.Target.pps cannot be given no_target"
     | Some target -> PPS {targets = [target]; args}
 
-  let ppses targets =
+  let ppses ?(args = []) targets =
     let targets =
       List.map
         (function
@@ -1313,7 +1313,7 @@ module Target = struct
           | Some target -> target)
         targets
     in
-    PPS {targets; args = []}
+    PPS {targets; args}
 
   let staged_pps targets =
     Staged_PPS (Stdlib.List.concat_map Option.to_list targets)

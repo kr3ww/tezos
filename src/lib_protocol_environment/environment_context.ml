@@ -25,6 +25,7 @@
 
 include Environment_context_intf
 open Error_monad
+module Profiler = Environment_profiler.Environment_profiler
 
 let err_implementation_mismatch ~expected ~got =
   Format.kasprintf
@@ -123,7 +124,8 @@ module Context = struct
     let+ ctxt = Ops.add ctxt key value in
     Context {c with ctxt}
 
-  let find (Context {ops = (module Ops); ctxt; _}) key = Ops.find ctxt key
+  let find (Context {ops = (module Ops); ctxt; _}) key =
+    (Ops.find ctxt key [@profiler.aggregate_s {verbosity = Info} "Ops.find"])
 
   let remove (Context ({ops = (module Ops); ctxt; _} as c)) key =
     let open Lwt_syntax in

@@ -24,7 +24,9 @@
   uri
   uutf
   (re_export repr))
- (preprocess (pps octez-libs.ppx_brassaia.internal -- --lib Type))
+ (preprocess
+  (pps octez-libs.ppx_profiler octez-libs.ppx_brassaia.internal -- --lib Type))
+ (preprocessor_deps (env_var TEZOS_PPX_PROFILER))
  (flags
   (:standard)
   -open Tezos_event_logging

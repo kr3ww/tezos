@@ -573,7 +573,7 @@ val pps : ?args:string list -> target -> preprocessor
     [pps targets] becomes a [(preprocess (pps targets...))] stanza in the [dune]
     file. The targets' packages are also added as dependencies in the [.opam]
     file. *)
-val ppses : target list -> preprocessor
+val ppses : ?args:string list -> target list -> preprocessor
 
 (** Make a staged preprocessor.
 

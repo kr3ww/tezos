@@ -2123,6 +2123,7 @@ let brassaia_data =
     ~deps:[bigstringaf; fmt]
 
 let brassaia =
+  let (PPX {preprocessor_deps; _}) = ppx_profiler_maker in
   octez_lib
     "brassaia"
     ~path:"brassaia/lib_brassaia"
@@ -2147,7 +2148,11 @@ let brassaia =
         uutf;
         re_export repr;
       ]
-    ~preprocess:(pps ~args:["--"; "--lib"; "Type"] ppx_brassaia_internal)
+    ~preprocess:
+      (ppses
+         ~args:["--"; "--lib"; "Type"]
+         [ppx_profiler; ppx_brassaia_internal])
+    ~preprocessor_deps
 
 let brassaia_mem =
   octez_lib

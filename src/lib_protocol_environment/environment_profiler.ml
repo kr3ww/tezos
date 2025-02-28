@@ -5,9 +5,8 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-let environment_profiler = Profiler.unplugged ()
-
-module Environment_profiler = (val Profiler.wrap environment_profiler)
+module Environment_profiler =
+  (val Profiler.wrap Tezos_profilers.Environment_profilers.environment_profiler)
 
 let context_ops_profiler = Profiler.unplugged ()
 

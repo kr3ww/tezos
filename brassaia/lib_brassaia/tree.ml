@@ -18,6 +18,9 @@
 open! Import
 include Tree_intf
 
+module Profiler =
+  (val Profiler.wrap Tezos_profilers.Environment_profilers.environment_profiler)
+
 module Events = struct
   include Internal_event.Simple
 
@@ -1821,7 +1824,9 @@ module Make (P : Backend.S) = struct
         let+ c = Contents.to_value ~cache:true c in
         Some (get_ok "find_all" c)
 
-  let find t k = find_all t k
+  let find t k =
+    (find_all t k
+     [@profiler.aggregate_s { verbosity = Info } "Brassaia.Tree.find"])
 
   let get_all t k =
     find_all t k >>= function
