@@ -453,6 +453,16 @@ let test_make_l2_kernel_installer_config chain_family =
   let* sequencer =
     Evm_node.init ~mode:sequencer (Sc_rollup_node.endpoint sc_rollup_node)
   in
+  let* sequencer =
+    let rpc_node =
+      Evm_node.create
+        ~data_dir:(Evm_node.data_dir sequencer)
+        ~mode:(Rpc (Evm_node.mode sequencer))
+        (Evm_node.endpoint sequencer)
+    in
+    let* () = Evm_node.run rpc_node in
+    return rpc_node
+  in
 
   (* Verify the chain_family is properly set *)
   let*@ family_value = Rpc.get_chain_family sequencer chain_id in
