@@ -376,8 +376,8 @@ mod tests {
 
     use crate::block_storage;
     use crate::blueprint_storage::store_inbox_blueprint_by_number;
-    use crate::chains::EvmLimits;
-    use crate::configuration::{ChainConfig, Configuration};
+    use crate::chains::{ChainConfig, ChainConfigTrait, EvmChainConfig, EvmLimits};
+    use crate::configuration::Configuration;
     use crate::fees;
     use crate::main;
     use crate::parsing::RollupType;
@@ -433,10 +433,10 @@ mod tests {
 
     fn dummy_configuration() -> Configuration {
         Configuration {
-            chain_config: ChainConfig::new_evm_config(
+            chain_config: ChainConfig::Evm(EvmChainConfig::create_config(
                 DUMMY_CHAIN_ID,
                 EvmLimits::default(),
-            ),
+            )),
             ..Configuration::default()
         }
     }

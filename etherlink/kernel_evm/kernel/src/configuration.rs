@@ -1,6 +1,6 @@
 use crate::{
     blueprint_storage::DEFAULT_MAX_BLUEPRINT_LOOKAHEAD_IN_SECONDS,
-    chains::{ChainFamily, EvmLimits},
+    chains::{ChainConfig, ChainConfigTrait, EvmChainConfig, EvmLimits},
     delayed_inbox::DelayedInbox,
     fees::MINIMUM_BASE_FEE_PER_GAS,
     retrieve_minimum_base_fee_per_gas,
@@ -57,39 +57,6 @@ impl std::fmt::Display for ConfigurationMode {
                 "Sequencer {{ delayed_bridge: {:?}, sequencer: {:?}, dal: {:?}, evm_node_flag: {}, max_blueprints_lookahead_in_seconds: {} }}",
                 delayed_bridge, sequencer, dal, evm_node_flag, max_blueprint_lookahead_in_seconds
             ),
-        }
-    }
-}
-
-pub struct ChainConfig {
-    pub chain_id: U256,
-    pub chain_family: ChainFamily,
-}
-
-impl Default for ChainConfig {
-    fn default() -> Self {
-        Self {
-            chain_id: U256::from(CHAIN_ID),
-            chain_family: ChainFamily::Evm(EvmLimits::default()),
-        }
-    }
-}
-
-impl std::fmt::Display for ChainConfig {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            f,
-            "Chain id: {}, Chain informations: {}",
-            self.chain_id, self.chain_family
-        )
-    }
-}
-
-impl ChainConfig {
-    pub fn new_evm_config(chain_id: U256, evm_limits: EvmLimits) -> Self {
-        ChainConfig {
-            chain_id,
-            chain_family: ChainFamily::Evm(evm_limits),
         }
     }
 }
@@ -235,7 +202,8 @@ pub fn fetch_configuration<Host: Runtime>(
     let enable_fa_bridge = is_enable_fa_bridge(host).unwrap_or_default();
     let dal: Option<DalConfiguration> = fetch_dal_configuration(host);
     let evm_node_flag = evm_node_flag(host).unwrap_or(false);
-    let chain_config = ChainConfig::new_evm_config(chain_id, evm_limits);
+    let chain_config =
+        ChainConfig::Evm(EvmChainConfig::create_config(chain_id, evm_limits));
     match sequencer {
         Some(sequencer) => {
             let delayed_bridge = read_delayed_transaction_bridge(host)

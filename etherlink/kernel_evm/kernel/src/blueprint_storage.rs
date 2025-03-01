@@ -494,7 +494,8 @@ pub fn clear_all_blueprints<Host: Runtime>(host: &mut Host) -> Result<(), Error>
 mod tests {
 
     use super::*;
-    use crate::configuration::{ChainConfig, DalConfiguration, TezosContracts};
+    use crate::chains::ChainConfig;
+    use crate::configuration::{DalConfiguration, TezosContracts};
     use crate::delayed_inbox::Hash;
     use crate::storage::store_last_info_per_level_timestamp;
     use crate::tick_model::constants::MAX_ALLOWED_TICKS;
