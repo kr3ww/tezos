@@ -12,7 +12,7 @@ use crate::blueprint_storage::{
     drop_blueprint, read_blueprint, read_current_block_header_for_family,
     store_current_block_header, BlockHeader, ChainHeader,
 };
-use crate::chains::{ChainConfig, EvmLimits};
+use crate::chains::{ChainConfig, ChainConfigTrait, EvmLimits};
 use crate::configuration::ConfigurationMode;
 use crate::delayed_inbox::DelayedInbox;
 use crate::error::Error;
@@ -317,7 +317,7 @@ fn next_bip_from_blueprints<Host: Runtime>(
                     let gas_price = crate::gas_price::base_fee_per_gas(
                         host,
                         blueprint.timestamp,
-                        chain_config.limits.minimum_base_fee_per_gas,
+                        chain_config.get_limits().minimum_base_fee_per_gas,
                     );
 
                     let bip = block_in_progress::EthBlockInProgress::from_blueprint(
@@ -581,13 +581,13 @@ pub fn produce<Host: Runtime>(
                 &precompiles,
                 &mut tick_counter,
                 sequencer_pool_address,
-                &chain_config.limits,
+                chain_config.get_limits(),
                 config.maximum_allowed_ticks,
                 tracer_input,
                 chain_id,
                 da_fee_per_byte,
                 coinbase,
-                &chain_config.evm_config,
+                chain_config.get_vm_config(),
             )
         }
         (
@@ -777,6 +777,8 @@ mod tests {
         Configuration {
             chain_config: ChainConfig::Michelson(MichelsonChainConfig::create_config(
                 DUMMY_CHAIN_ID,
+                (),
+                (),
             )),
             ..Configuration::default()
         }

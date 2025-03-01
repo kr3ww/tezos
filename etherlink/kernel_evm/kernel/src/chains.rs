@@ -2,13 +2,11 @@
 //
 // SPDX-License-Identifier: MIT
 
+use crate::{
+    fees::MINIMUM_BASE_FEE_PER_GAS, tick_model::constants::MAXIMUM_GAS_LIMIT, CHAIN_ID,
+};
 use evm_execution::configuration::EVMVersion;
 use primitive_types::U256;
-
-use crate::{
-    configuration::CHAIN_ID, fees::MINIMUM_BASE_FEE_PER_GAS,
-    tick_model::constants::MAXIMUM_GAS_LIMIT,
-};
 
 #[derive(Clone, Copy, Debug)]
 pub enum ChainFamily {
@@ -33,15 +31,60 @@ impl From<String> for ChainFamily {
 }
 
 pub struct EvmChainConfig {
-    pub chain_id: U256,
-    pub limits: EvmLimits,
-    pub evm_config: evm_execution::Config,
+    chain_id: U256,
+    limits: EvmLimits,
+    evm_config: evm_execution::Config,
 }
 
-impl EvmChainConfig {
-    pub fn create_config(
+pub struct MichelsonChainConfig {
+    chain_id: U256,
+}
+
+pub enum ChainConfig {
+    Evm(Box<EvmChainConfig>),
+    Michelson(MichelsonChainConfig),
+}
+
+pub trait ChainConfigTrait {
+    type Limits: std::fmt::Debug;
+
+    type VmConfig: std::fmt::Debug;
+
+    fn create_config(
         chain_id: U256,
-        limits: EvmLimits,
+        limits: Self::Limits,
+        vm_config: Self::VmConfig,
+    ) -> Self;
+
+    fn get_chain_id(&self) -> U256;
+
+    fn get_limits(&self) -> &Self::Limits;
+
+    fn get_vm_config(&self) -> &Self::VmConfig;
+
+    fn fmt(
+        &self,
+        f: &mut std::fmt::Formatter<'_>,
+        chain_family: ChainFamily,
+    ) -> std::fmt::Result {
+        write!(
+            f,
+            "{{Chain id: {}, Chain family: {}, Limits: {:?}}}",
+            self.get_chain_id(),
+            chain_family,
+            self.get_limits()
+        )
+    }
+}
+
+impl ChainConfigTrait for EvmChainConfig {
+    type Limits = EvmLimits;
+
+    type VmConfig = evm_execution::Config;
+
+    fn create_config(
+        chain_id: U256,
+        limits: Self::Limits,
         evm_config: evm_execution::Config,
     ) -> Self {
         Self {
@@ -50,22 +93,44 @@ impl EvmChainConfig {
             evm_config,
         }
     }
-}
 
-pub struct MichelsonChainConfig {
-    pub chain_id: U256,
-}
+    fn get_chain_id(&self) -> U256 {
+        self.chain_id
+    }
 
-impl MichelsonChainConfig {
-    pub fn create_config(chain_id: U256) -> Self {
-        Self { chain_id }
+    fn get_limits(&self) -> &Self::Limits {
+        &self.limits
+    }
+
+    fn get_vm_config(&self) -> &Self::VmConfig {
+        &self.evm_config
     }
 }
 
-#[allow(clippy::large_enum_variant)]
-pub enum ChainConfig {
-    Evm(EvmChainConfig),
-    Michelson(MichelsonChainConfig),
+impl ChainConfigTrait for MichelsonChainConfig {
+    type Limits = ();
+
+    type VmConfig = ();
+
+    fn create_config(
+        chain_id: U256,
+        _limits: Self::Limits,
+        _vm_config: Self::VmConfig,
+    ) -> Self {
+        Self { chain_id }
+    }
+
+    fn get_chain_id(&self) -> U256 {
+        self.chain_id
+    }
+
+    fn get_limits(&self) -> &Self::Limits {
+        &()
+    }
+
+    fn get_vm_config(&self) -> &Self::VmConfig {
+        &()
+    }
 }
 
 impl ChainConfig {
@@ -74,11 +139,13 @@ impl ChainConfig {
         limits: EvmLimits,
         evm_config: evm_execution::Config,
     ) -> Self {
-        ChainConfig::Evm(EvmChainConfig::create_config(chain_id, limits, evm_config))
+        ChainConfig::Evm(Box::new(EvmChainConfig::create_config(
+            chain_id, limits, evm_config,
+        )))
     }
 
     pub fn new_michelson_config(chain_id: U256) -> Self {
-        ChainConfig::Michelson(MichelsonChainConfig::create_config(chain_id))
+        ChainConfig::Michelson(MichelsonChainConfig::create_config(chain_id, (), ()))
     }
 
     pub fn get_chain_family(&self) -> ChainFamily {
@@ -90,9 +157,9 @@ impl ChainConfig {
 
     pub fn get_chain_id(&self) -> U256 {
         match self {
-            ChainConfig::Evm(evm_chain_config) => evm_chain_config.chain_id,
+            ChainConfig::Evm(evm_chain_config) => evm_chain_config.get_chain_id(),
             ChainConfig::Michelson(michelson_chain_config) => {
-                michelson_chain_config.chain_id
+                michelson_chain_config.get_chain_id()
             }
         }
     }
@@ -122,36 +189,31 @@ impl Default for EvmLimits {
     }
 }
 
+impl Default for ChainConfig {
+    fn default() -> Self {
+        ChainConfig::Evm(Box::default())
+    }
+}
+
 impl std::fmt::Display for ChainConfig {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let chain_family = self.get_chain_family();
         match self {
-            ChainConfig::Evm(chain_config) => write!(
-                f,
-                "{{Chain id: {}, Chain family: {}, Limits: {:?}, VMConfig: {:?}}}",
-                chain_config.chain_id,
-                ChainFamily::Evm,
-                chain_config.limits,
-                chain_config.evm_config
-            ),
-            ChainConfig::Michelson(chain_config) => {
-                write!(
-                    f,
-                    "{{Chain id: {}, Chain family: {}",
-                    chain_config.chain_id,
-                    ChainFamily::Michelson
-                )
+            ChainConfig::Evm(evm_chain_config) => evm_chain_config.fmt(f, chain_family),
+            ChainConfig::Michelson(michelson_chain_config) => {
+                michelson_chain_config.fmt(f, chain_family)
             }
         }
     }
 }
 
-impl Default for ChainConfig {
+impl Default for EvmChainConfig {
     fn default() -> Self {
-        Self::Evm(EvmChainConfig::create_config(
+        Self::create_config(
             U256::from(CHAIN_ID),
             EvmLimits::default(),
             EVMVersion::to_config(&EVMVersion::default()),
-        ))
+        )
     }
 }
 
