@@ -6,11 +6,97 @@ use primitive_types::U256;
 
 use crate::{fees::MINIMUM_BASE_FEE_PER_GAS, tick_model::constants::MAXIMUM_GAS_LIMIT};
 
-// I think we'll move any read in the durable storag related to evm constant here
 #[derive(Clone, Copy, Debug)]
 pub enum ChainFamily {
     Evm,
     Michelson,
+}
+
+#[derive(Default)]
+pub struct EvmChainConfig {
+    chain_id: U256,
+    limits: EvmLimits,
+}
+
+pub struct MichelsonChainConfig {
+    chain_id: U256,
+}
+
+pub enum ChainConfig {
+    Evm(EvmChainConfig),
+    Michelson(MichelsonChainConfig),
+}
+
+pub trait ChainConfigTrait {
+    type Limits: std::fmt::Debug;
+
+    fn create_config(chain_id: U256, limits: Self::Limits) -> Self;
+
+    fn get_chain_id(&self) -> U256;
+
+    fn get_limits(&self) -> Self::Limits;
+
+    fn fmt(
+        &self,
+        f: &mut std::fmt::Formatter<'_>,
+        chain_family: ChainFamily,
+    ) -> std::fmt::Result {
+        write!(
+            f,
+            "Chain id: {}, Chain family: {}, Limits: {:?}",
+            self.get_chain_id(),
+            chain_family,
+            self.get_limits()
+        )
+    }
+}
+
+impl ChainConfigTrait for EvmChainConfig {
+    type Limits = EvmLimits;
+
+    fn create_config(chain_id: U256, limits: Self::Limits) -> Self {
+        Self { chain_id, limits }
+    }
+
+    fn get_chain_id(&self) -> U256 {
+        self.chain_id
+    }
+
+    fn get_limits(&self) -> Self::Limits {
+        self.limits
+    }
+}
+
+impl ChainConfigTrait for MichelsonChainConfig {
+    type Limits = ();
+
+    fn create_config(chain_id: U256, _limits: Self::Limits) -> Self {
+        Self { chain_id }
+    }
+
+    fn get_chain_id(&self) -> U256 {
+        self.chain_id
+    }
+
+    fn get_limits(&self) -> Self::Limits {}
+}
+
+impl ChainConfig {
+    pub fn get_chain_family(&self) -> ChainFamily {
+        match self {
+            ChainConfig::Evm(_) => ChainFamily::Evm,
+            ChainConfig::Michelson(_) => ChainFamily::Michelson,
+        }
+    }
+
+    pub fn get_chain_id(&self) -> U256 {
+        match self {
+            ChainConfig::Evm(evm_chain_config) => evm_chain_config.get_chain_id(),
+            ChainConfig::Michelson(michelson_chain_config) => {
+                michelson_chain_config.get_chain_id()
+            }
+        }
+    }
 }
 
 impl std::fmt::Display for ChainFamily {
@@ -33,6 +119,24 @@ impl Default for EvmLimits {
         Self {
             maximum_gas_limit: MAXIMUM_GAS_LIMIT,
             minimum_base_fee_per_gas: MINIMUM_BASE_FEE_PER_GAS.into(),
+        }
+    }
+}
+
+impl Default for ChainConfig {
+    fn default() -> Self {
+        ChainConfig::Evm(EvmChainConfig::default())
+    }
+}
+
+impl std::fmt::Display for ChainConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let chain_family = self.get_chain_family();
+        match self {
+            ChainConfig::Evm(evm_chain_config) => evm_chain_config.fmt(f, chain_family),
+            ChainConfig::Michelson(michelson_chain_config) => {
+                michelson_chain_config.fmt(f, chain_family)
+            }
         }
     }
 }
