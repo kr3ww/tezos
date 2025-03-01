@@ -187,8 +187,11 @@ let block_producer block =
   let open Lwt_result_wrap_syntax in
   let* ctxt = get_alpha_ctxt block in
   let*?@ round = Fitness.round_from_raw block.header.shell.fitness in
+  let level = Level.current ctxt in
+  let cycle : Cycle.t = level.Level.cycle in
+  let cycle_position : int32 = level.cycle_position in
   let*@ _ctxt, _slot, block_producer =
-    Stake_distribution.baking_rights_owner ctxt (Level.current ctxt) ~round
+    Stake_distribution.baking_rights_owner ctxt ~cycle ~cycle_position ~round
   in
   return block_producer
 

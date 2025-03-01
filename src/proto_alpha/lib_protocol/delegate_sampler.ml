@@ -76,11 +76,11 @@ module Random = struct
      the state until exhaustion (256 bits), at which point the state
      is rehashed and the offset reset to 0. *)
 
-  let init_random_state seed level index =
+  let init_random_state seed ~cycle_position index =
     ( Raw_hashes.blake2b
         (Data_encoding.Binary.to_bytes_exn
            Data_encoding.(tup3 Seed_repr.seed_encoding int32 int32)
-           (seed, level.Level_repr.cycle_position, Int32.of_int index)),
+           (seed, cycle_position, Int32.of_int index)),
       0 )
 
   let take_int64 bound state =
@@ -127,12 +127,11 @@ module Random = struct
     in
     Raw_context.sampler_for_cycle ~read ctxt cycle
 
-  let owner c (level : Level_repr.t) offset =
+  let owner c ~cycle ~cycle_position offset =
     let open Lwt_result_syntax in
-    let cycle = level.Level_repr.cycle in
     let* c, seed, state = sampler_for_cycle c cycle in
     let sample ~int_bound ~mass_bound =
-      let state = init_random_state seed level offset in
+      let state = init_random_state seed ~cycle_position offset in
       let i, state = take_int64 (Int64.of_int int_bound) state in
       let elt, _ = take_int64 mass_bound state in
       (Int64.to_int i, elt)
@@ -146,14 +145,15 @@ let check_all_bakers_attest_at_level ctxt level =
   | None -> false
   | Some act_level -> Raw_level_repr.(level.Level_repr.level >= act_level)
 
-let slot_owner c level slot = Random.owner c level (Slot_repr.to_int slot)
+let slot_owner c ~cycle ~cycle_position slot =
+  Random.owner c ~cycle ~cycle_position (Slot_repr.to_int slot)
 
-let baking_rights_owner c (level : Level_repr.t) ~round =
+let baking_rights_owner c ~cycle ~cycle_position ~round =
   let open Lwt_result_syntax in
   let*? round = Round_repr.to_int round in
   let consensus_committee_size = Constants_storage.consensus_committee_size c in
   let*? slot = Slot_repr.of_int (round mod consensus_committee_size) in
-  let+ ctxt, pk = slot_owner c level slot in
+  let+ ctxt, pk = slot_owner c ~cycle ~cycle_position slot in
   (ctxt, slot, pk)
 
 let load_sampler_for_cycle ctxt cycle =
@@ -244,7 +244,7 @@ let clear_outdated_sampling_data ctxt ~new_cycle =
       let* ctxt = Delegate_sampler_state.remove_existing ctxt outdated_cycle in
       Seed_storage.remove_for_cycle ctxt outdated_cycle
 
-let attesting_rights_count ctxt level =
+let attesting_rights_count ctxt ~cycle ~cycle_position =
   let consensus_committee_size =
     Constants_storage.consensus_committee_size ctxt
   in
@@ -252,7 +252,7 @@ let attesting_rights_count ctxt level =
   let*? slots = Slot_repr.Range.create ~min:0 ~count:consensus_committee_size in
   Slot_repr.Range.fold_es
     (fun (ctxt, map) slot ->
-      let* ctxt, consensus_pk = slot_owner ctxt level slot in
+      let* ctxt, consensus_pk = slot_owner ctxt ~cycle ~cycle_position slot in
       let map =
         Signature.Public_key_hash.Map.update
           consensus_pk.delegate

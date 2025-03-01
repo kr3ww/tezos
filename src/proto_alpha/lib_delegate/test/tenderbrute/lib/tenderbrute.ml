@@ -119,9 +119,15 @@ let check ctxt ~selection =
       let* _ctxt =
         LevelRoundMap.fold_es
           (fun (level, round) delegate ctxt ->
+            let cycle : Cycle_repr.t = level.Level_repr.cycle in
+            let cycle_position : int32 = level.cycle_position in
             let* ctxt, _, pk =
               let*! result =
-                Delegate_sampler.baking_rights_owner ctxt level ~round
+                Delegate_sampler.baking_rights_owner
+                  ctxt
+                  ~cycle
+                  ~cycle_position
+                  ~round
               in
               Lwt.return @@ Environment.wrap_tzresult result
             in

@@ -3652,10 +3652,16 @@ module Baking_rights = struct
         (* returns the ctxt with an updated cache of slot holders *)
         return (ctxt, List.rev acc)
       else
+        let cycle : Cycle.t = level.Level.cycle in
+        let cycle_position : int32 = level.cycle_position in
         let* ( ctxt,
                _slot,
                {Consensus_key.consensus_pkh; delegate; consensus_pk = _} ) =
-          Stake_distribution.baking_rights_owner ctxt level ~round
+          Stake_distribution.baking_rights_owner
+            ctxt
+            ~cycle
+            ~cycle_position
+            ~round
         in
         let*? timestamp =
           estimated_time

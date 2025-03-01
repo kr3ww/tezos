@@ -347,10 +347,14 @@ let bake ?baker : t -> t tzresult Lwt.t =
         in
         match protocol_data.contents with
         | Single (Attestation {consensus_content; _}) ->
+            let level = Level.from_raw ctxt consensus_content.level in
+            let cycle : Cycle.t = level.Level.cycle in
+            let cycle_position : int32 = level.cycle_position in
             let*@ _, owner =
               Stake_distribution.slot_owner
                 ctxt
-                (Level.from_raw ctxt consensus_content.level)
+                ~cycle
+                ~cycle_position
                 consensus_content.slot
             in
             return_some owner.delegate

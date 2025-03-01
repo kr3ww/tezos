@@ -2303,7 +2303,9 @@ let record_preattestation ctxt (mode : mode) (content : consensus_content) :
          to finalize anyway in this mode. *)
       let* ctxt, consensus_key =
         let level = Level.from_raw ctxt content.level in
-        Stake_distribution.slot_owner ctxt level content.slot
+        let cycle : Cycle.t = level.Level.cycle in
+        let cycle_position : int32 = level.cycle_position in
+        Stake_distribution.slot_owner ctxt ~cycle ~cycle_position content.slot
       in
       return (ctxt, mk_preattestation_result consensus_key 0 (* Fake power. *))
 
@@ -2352,7 +2354,9 @@ let record_attestation ctxt (mode : mode) (consensus : consensus_content)
          to finalize anyway in this mode. *)
       let* ctxt, consensus_key =
         let level = Level.from_raw ctxt consensus.level in
-        Stake_distribution.slot_owner ctxt level consensus.slot
+        let cycle : Cycle.t = level.Level.cycle in
+        let cycle_position : int32 = level.cycle_position in
+        Stake_distribution.slot_owner ctxt ~cycle ~cycle_position consensus.slot
       in
       return (ctxt, mk_attestation_result consensus_key 0 (* Fake power. *))
 
@@ -2424,8 +2428,10 @@ let punish_double_preattestation ctxt ~operation_hash
           {forbidden_delegate; balance_updates}
       in
       let level = Level.from_raw ctxt level in
+      let cycle : Cycle.t = level.Level.cycle in
+      let cycle_position : int32 = level.cycle_position in
       let* ctxt, {delegate; _} =
-        Stake_distribution.slot_owner ctxt level slot
+        Stake_distribution.slot_owner ctxt ~cycle ~cycle_position slot
       in
       punish_delegate
         ctxt
@@ -2447,8 +2453,10 @@ let punish_double_attestation ctxt ~operation_hash
         Double_attestation_evidence_result {forbidden_delegate; balance_updates}
       in
       let level = Level.from_raw ctxt level in
+      let cycle : Cycle.t = level.Level.cycle in
+      let cycle_position : int32 = level.cycle_position in
       let* ctxt, {delegate; _} =
-        Stake_distribution.slot_owner ctxt level slot
+        Stake_distribution.slot_owner ctxt ~cycle ~cycle_position slot
       in
       punish_delegate
         ctxt
@@ -2468,7 +2476,11 @@ let punish_double_baking ctxt ~operation_hash (bh1 : Block_header.t)
   let level = Level.from_raw ctxt raw_level in
   let committee_size = Constants.consensus_committee_size ctxt in
   let*? slot1 = Round.to_slot round1 ~committee_size in
-  let* ctxt, consensus_pk1 = Stake_distribution.slot_owner ctxt level slot1 in
+  let cycle : Cycle.t = level.Level.cycle in
+  let cycle_position : int32 = level.cycle_position in
+  let* ctxt, consensus_pk1 =
+    Stake_distribution.slot_owner ctxt ~cycle ~cycle_position slot1
+  in
   punish_delegate
     ctxt
     ~operation_hash
@@ -2535,7 +2547,11 @@ let apply_contents_list (type kind) ctxt chain_id (mode : mode)
         | Single (Attestation {consensus_content; _}) -> consensus_content
       in
       let level = Level.from_raw ctxt raw_level in
-      let* ctxt, consensus_pk = Stake_distribution.slot_owner ctxt level slot in
+      let cycle : Cycle.t = level.Level.cycle in
+      let cycle_position : int32 = level.cycle_position in
+      let* ctxt, consensus_pk =
+        Stake_distribution.slot_owner ctxt ~cycle ~cycle_position slot
+      in
       let delegate = consensus_pk.delegate in
       let*! ctxt, _already_denounced =
         Dal.Delegate.add_denunciation ctxt delegate level slot_index
@@ -2873,13 +2889,17 @@ let begin_application ctxt chain_id ~migration_balance_updates
   let predecessor_level = Level.from_raw ctxt predecessor_level in
   let round = Fitness.round fitness in
   let current_level = Level.current ctxt in
+  let cycle : Cycle.t = current_level.Level.cycle in
+  let cycle_position : int32 = current_level.cycle_position in
+
   let* ctxt, _slot, block_producer =
-    Stake_distribution.baking_rights_owner ctxt current_level ~round
+    Stake_distribution.baking_rights_owner ctxt ~cycle ~cycle_position ~round
   in
   let* ctxt, _slot, payload_producer =
     Stake_distribution.baking_rights_owner
       ctxt
-      current_level
+      ~cycle
+      ~cycle_position
       ~round:block_header.protocol_data.contents.payload_round
   in
   let per_block_vote =
@@ -2945,12 +2965,17 @@ let begin_full_construction ctxt chain_id ~migration_balance_updates
      same as for application. *)
   let current_level = Level.current ctxt in
   let* ctxt, _slot, block_producer =
-    Stake_distribution.baking_rights_owner ctxt current_level ~round
+    Stake_distribution.baking_rights_owner
+      ctxt
+      ~cycle:current_level.Level.cycle
+      ~cycle_position:current_level.cycle_position
+      ~round
   in
   let* ctxt, _slot, payload_producer =
     Stake_distribution.baking_rights_owner
       ctxt
-      current_level
+      ~cycle:current_level.Level.cycle
+      ~cycle_position:current_level.cycle_position
       ~round:block_data_contents.payload_round
   in
   let per_block_vote =

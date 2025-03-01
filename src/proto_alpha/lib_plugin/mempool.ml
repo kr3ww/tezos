@@ -810,8 +810,14 @@ let sources_from_operation ctxt
   | Single (Preattestation consensus_content)
   | Single (Attestation {consensus_content; dal_content = _}) -> (
       let level = Level.from_raw ctxt consensus_content.level in
+      let cycle : Cycle.t = level.Level.cycle in
+      let cycle_position : int32 = level.cycle_position in
       let* slot_owner =
-        Stake_distribution.slot_owner ctxt level consensus_content.slot
+        Stake_distribution.slot_owner
+          ctxt
+          ~cycle
+          ~cycle_position
+          consensus_content.slot
       in
       match slot_owner with
       | Ok (_ctxt, {delegate; consensus_pkh; consensus_pk = _}) ->
@@ -819,10 +825,14 @@ let sources_from_operation ctxt
       | Error _ -> return_nil)
   | Single (Attestations_aggregate {consensus_content; committee}) ->
       let level = Level.from_raw ctxt consensus_content.level in
+      let cycle : Cycle.t = level.Level.cycle in
+      let cycle_position : int32 = level.cycle_position in
       let* sources =
         Lwt_list.fold_left_s
           (fun acc slot ->
-            let* slot_owner = Stake_distribution.slot_owner ctxt level slot in
+            let* slot_owner =
+              Stake_distribution.slot_owner ctxt ~cycle ~cycle_position slot
+            in
             match slot_owner with
             | Ok (_ctxt, {delegate; consensus_pkh; consensus_pk = _}) ->
                 return (delegate :: consensus_pkh :: acc)

@@ -38,7 +38,11 @@ let get ctxt ~(kind : Misbehaviour_repr.kind) ~(level : Level_repr.t)
   match kind with
   | Double_baking -> return (ctxt, for_double_baking ctxt)
   | Double_attesting | Double_preattesting ->
-      let* ctxt, rights = Delegate_sampler.attesting_rights_count ctxt level in
+      let cycle : Cycle_repr.t = level.cycle in
+      let cycle_position : int32 = level.cycle_position in
+      let* ctxt, rights =
+        Delegate_sampler.attesting_rights_count ctxt ~cycle ~cycle_position
+      in
       return (ctxt, for_double_attestation ctxt rights denounced)
 
 module Internal_for_tests = struct

@@ -619,11 +619,11 @@ module Consensus = struct
           in
           return (consensus_key, voting_power)
     else
+      let level = Level.from_raw vi.ctxt level in
+      let cycle : Cycle.t = level.Level.cycle in
+      let cycle_position : int32 = level.cycle_position in
       let* (_ctxt : t), consensus_key =
-        Stake_distribution.slot_owner
-          vi.ctxt
-          (Level.from_raw vi.ctxt level)
-          slot
+        Stake_distribution.slot_owner vi.ctxt ~cycle ~cycle_position slot
       in
       return (consensus_key, 0 (* Fake voting power *))
 
@@ -1426,14 +1426,16 @@ module Anonymous = struct
     in
     (* Disambiguate: levels are equal *)
     let level = Level.from_raw vi.ctxt e1.level in
+    let cycle : Cycle.t = level.Level.cycle in
+    let cycle_position : int32 = level.cycle_position in
     let*? () =
       check_denunciation_age vi (`Consensus_denounciation kind) level.level
     in
     let* ctxt, consensus_key1 =
-      Stake_distribution.slot_owner vi.ctxt level e1.slot
+      Stake_distribution.slot_owner vi.ctxt ~cycle ~cycle_position e1.slot
     in
     let* ctxt, consensus_key2 =
-      Stake_distribution.slot_owner ctxt level e2.slot
+      Stake_distribution.slot_owner ctxt ~cycle ~cycle_position e2.slot
     in
     let delegate1, delegate2 =
       (consensus_key1.delegate, consensus_key2.delegate)
@@ -1590,12 +1592,14 @@ module Anonymous = struct
     let level = Level.from_raw vi.ctxt level1 in
     let committee_size = Constants.consensus_committee_size vi.ctxt in
     let*? slot1 = Round.to_slot round1 ~committee_size in
+    let cycle : Cycle.t = level.Level.cycle in
+    let cycle_position : int32 = level.cycle_position in
     let* ctxt, consensus_key1 =
-      Stake_distribution.slot_owner vi.ctxt level slot1
+      Stake_distribution.slot_owner vi.ctxt ~cycle ~cycle_position slot1
     in
     let*? slot2 = Round.to_slot round2 ~committee_size in
     let* ctxt, consensus_key2 =
-      Stake_distribution.slot_owner ctxt level slot2
+      Stake_distribution.slot_owner ctxt ~cycle ~cycle_position slot2
     in
     let delegate1, delegate2 =
       (consensus_key1.delegate, consensus_key2.delegate)
@@ -1762,8 +1766,14 @@ module Anonymous = struct
         in
         let*? () = check_denunciation_age vi `Dal_denounciation level in
         let level = Level.from_raw vi.ctxt level in
+        let cycle : Cycle.t = level.Level.cycle in
+        let cycle_position : int32 = level.cycle_position in
         let* ctxt, consensus_key =
-          Stake_distribution.slot_owner vi.ctxt level consensus_content.slot
+          Stake_distribution.slot_owner
+            vi.ctxt
+            ~cycle
+            ~cycle_position
+            consensus_content.slot
         in
         let delegate = consensus_key.delegate in
         let*! already_denounced =
@@ -1792,9 +1802,11 @@ module Anonymous = struct
                  shard_index = shard_with_proof.shard.index;
                })
         in
+        let cycle : Cycle.t = level.Level.cycle in
+        let cycle_position : int32 = level.cycle_position in
         let* _ctxt, shard_owner =
           let*? tb_slot = Slot.of_int shard_index in
-          Stake_distribution.slot_owner vi.ctxt level tb_slot
+          Stake_distribution.slot_owner vi.ctxt ~cycle ~cycle_position tb_slot
         in
         let*? () =
           error_unless
@@ -2736,8 +2748,10 @@ let begin_any_application ctxt chain_id ~predecessor_level
   let predecessor_round = Fitness.predecessor_round fitness in
   let round = Fitness.round fitness in
   let current_level = Level.current ctxt in
+  let cycle : Cycle.t = current_level.Level.cycle in
+  let cycle_position : int32 = current_level.cycle_position in
   let* ctxt, _slot, block_producer =
-    Stake_distribution.baking_rights_owner ctxt current_level ~round
+    Stake_distribution.baking_rights_owner ctxt ~cycle ~cycle_position ~round
   in
   let*? () =
     Block_header.begin_validate_block_header
@@ -2759,7 +2773,8 @@ let begin_any_application ctxt chain_id ~predecessor_level
     (* We just make sure that this call will not fail in apply.ml *)
     Stake_distribution.baking_rights_owner
       ctxt
-      current_level
+      ~cycle:current_level.Level.cycle
+      ~cycle_position:current_level.cycle_position
       ~round:block_header.protocol_data.contents.payload_round
   in
   let predecessor_hash = block_header.shell.predecessor in
@@ -2822,7 +2837,11 @@ let begin_full_construction ctxt chain_id ~predecessor_level ~predecessor_round
   in
   let current_level = Level.current ctxt in
   let* ctxt, _slot, block_producer =
-    Stake_distribution.baking_rights_owner ctxt current_level ~round
+    Stake_distribution.baking_rights_owner
+      ctxt
+      ~cycle:current_level.Level.cycle
+      ~cycle_position:current_level.cycle_position
+      ~round
   in
   let* () =
     Consensus.check_delegate_is_not_forbidden ctxt block_producer.delegate
@@ -2831,7 +2850,8 @@ let begin_full_construction ctxt chain_id ~predecessor_level ~predecessor_round
     (* We just make sure that this call will not fail in apply.ml *)
     Stake_distribution.baking_rights_owner
       ctxt
-      current_level
+      ~cycle:current_level.Level.cycle
+      ~cycle_position:current_level.cycle_position
       ~round:header_contents.payload_round
   in
   let validation_state =

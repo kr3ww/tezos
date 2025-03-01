@@ -42,13 +42,15 @@
    allocations. It shouldn't be used in the baker. *)
 val slot_owner :
   Raw_context.t ->
-  Level_repr.t ->
+  cycle:Cycle_repr.t ->
+  cycle_position:int32 ->
   Slot_repr.t ->
   (Raw_context.t * Delegate_consensus_key.pk) tzresult Lwt.t
 
 val baking_rights_owner :
   Raw_context.t ->
-  Level_repr.t ->
+  cycle:Cycle_repr.t ->
+  cycle_position:int32 ->
   round:Round_repr.round ->
   (Raw_context.t * Slot_repr.t * Delegate_consensus_key.pk) tzresult Lwt.t
 
@@ -75,7 +77,8 @@ val select_distribution_for_cycle :
     given level is in a cycle for which the seed is not in the storage *)
 val attesting_rights_count :
   Raw_context.t ->
-  Level_repr.t ->
+  cycle:Cycle_repr.t ->
+  cycle_position:int32 ->
   (Raw_context.t * int Signature.Public_key_hash.Map.t) tzresult Lwt.t
 
 (** [check_all_bakers_attest_at_level ctxt level] checks that at the given

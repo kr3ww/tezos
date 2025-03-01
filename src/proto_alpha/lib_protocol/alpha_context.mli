@@ -5136,12 +5136,17 @@ end
 module Stake_distribution : sig
   val baking_rights_owner :
     context ->
-    Level.t ->
+    cycle:Cycle.t ->
+    cycle_position:int32 ->
     round:Round.t ->
     (context * Slot.t * Consensus_key.pk) tzresult Lwt.t
 
   val slot_owner :
-    context -> Level.t -> Slot.t -> (context * Consensus_key.pk) tzresult Lwt.t
+    context ->
+    cycle:Cycle.t ->
+    cycle_position:int32 ->
+    Slot.t ->
+    (context * Consensus_key.pk) tzresult Lwt.t
 
   (** See {!Delegate_sampler.load_sampler_for_cycle}. *)
   val load_sampler_for_cycle : context -> Cycle.t -> context tzresult Lwt.t
