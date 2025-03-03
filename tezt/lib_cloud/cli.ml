@@ -14,13 +14,34 @@ let section =
     ~description:"All the options related to Tezt cloud library"
     "Cloud"
 
+type scenario = Default | Local | Proxy
+
+let mode =
+  let typ =
+    let parse = function
+      | "default" -> Some Default
+      | "local" -> Some Local
+      | "proxy" -> Some Proxy
+      | _ -> None
+    in
+    let show = function
+      | Default -> "default"
+      | Local -> "local"
+      | Proxy -> "proxy"
+    in
+    let name = "mode" in
+    let dummy = Default in
+    Clap.typ ~name ~dummy ~parse ~show
+  in
+  Clap.default ~long:"mode" typ Default
+
 let localhost =
   Clap.flag
     ~section
     ~set_long:"localhost"
     ~unset_long:"cloud"
     ~description:"If set, the test is run locally"
-    false
+    (match mode with Default -> false | Local -> true | Proxy -> false)
 
 let monitoring =
   Clap.flag

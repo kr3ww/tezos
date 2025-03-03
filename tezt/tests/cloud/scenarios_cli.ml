@@ -25,6 +25,29 @@ let section =
       "All the options related to running DAL scenarios onto the cloud"
     "Cloud DAL"
 
+type dal_deployment = Producer | Baker | Bootstrap | Default
+
+let dal_deployment =
+  let typ =
+    let parse = function
+      | "baker" -> Some Baker
+      | "producer" -> Some Producer
+      | "bootstrap" -> Some Bootstrap
+      | "default" -> Some Default
+      | _ -> None
+    in
+    let show = function
+      | Bootstrap -> "bootstrap"
+      | Producer -> "producer"
+      | Baker -> "baker"
+      | Default -> "default"
+    in
+    let name = "dal_deployment" in
+    let dummy = Default in
+    Clap.typ ~name ~dummy ~parse ~show
+  in
+  Clap.default ~long:"dal-deployment" typ Default
+
 let blocks_history =
   Clap.default_int
     ~section
@@ -102,7 +125,9 @@ let bootstrap =
   Clap.flag
     ~section
     ~set_long:"bootstrap"
-    (match network with `Sandbox -> true | _ -> false)
+    (match dal_deployment with
+    | Default -> ( match network with `Sandbox -> true | _ -> false)
+    | Bootstrap | Baker | Producer -> true)
 
 let stake =
   Clap.default
