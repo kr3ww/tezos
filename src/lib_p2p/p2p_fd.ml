@@ -178,7 +178,7 @@ let raw_socket () =
      (especially this acknowledgement is done at the OS level and so
      is quite independent of the Lwt scheduler). *)
   let ms_opt =
-    let default = 15000 (* 15s *) in
+    let default = 45000 (* 45s *) in
     try
       match Sys.getenv_opt "OCTEZ_P2P_TCP_USER_TIMEOUT" with
       | None -> Some default
