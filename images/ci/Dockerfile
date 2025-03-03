@@ -220,9 +220,15 @@ WORKDIR /home/tezos
 # https://gitlab.com/dannywillems/ocaml-bls12-381/-/merge_requests/135/
 ENV BLST_PORTABLE=yes
 
+COPY --chown=tezos:tezos scripts/curl-wrapper-for-opam.sh /tmp/curl-wrapper-for-opam.sh
+
 # hadolint ignore=SC2046,DL4006
-RUN opam install --yes $(opam list --all --short | grep -v ocaml-option-) \
-    && opam clean
+RUN (OPAMFETCH="/tmp/curl-wrapper-for-opam.sh %{url}% %{out}% %{retry}%" \
+     opam install --yes $(opam list --all --short | grep -v ocaml-option-); \
+     (cat /tmp/curl-wrapper-for-opam.log || true)) \
+    && opam clean \
+    && rm /tmp/curl-wrapper-for-opam.sh \
+    && rm -f /tmp/curl-wrapper-for-opam.log
 
 # ENTRYPOINT and CMD already set in prebuild
 
