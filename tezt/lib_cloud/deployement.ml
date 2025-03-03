@@ -87,7 +87,7 @@ module Remote = struct
     let* zone = Env.zone () in
     let* () =
       if vm_configuration.os = Cos then
-        List.map (fun vm_name -> wait_docker_running agent ~vm_name ()) names
+        List.map (fun vm_name -> wait_docker_running ~vm_name ()) names
         |> Lwt.join
       else Lwt.return_unit
     in
@@ -127,6 +127,32 @@ module Remote = struct
     let* agents =
       List.combine names configurations |> Lwt_list.map_p make_agent
     in
+    let docker_args =
+      [
+        (* This is because docker in docker requires some root
+           capabilities, in particular for communicating via the
+           docker socket. *)
+        "--privileged";
+        (* This mount is also for docker in docker that requires
+           access to the docker socket. *)
+        "-v";
+        "/var/run/docker.sock:/var/run/docker.sock";
+        (* This is hopefully temporary. This is because
+           prometheus/grafana ports need to be accessed. In the
+           future, if we had a prometheus/grafana configuration we
+           could read from it and know the port directly. Right now,
+           this is a bit messy. *)
+        "--network";
+        "host";
+      ]
+      @ (if Env.website then ["-v"; "/tmp/website:/tmp/website"] else [])
+      @ (if Env.prometheus then ["-v"; "/tmp/prometheus:/tmp/prometheus"]
+         else [])
+      @ (if Env.grafana then ["-v"; "/tmp/grafana:/tmp/grafana"] else [])
+      (* Fixme: a boolean is missing to know when alert manager is running. *)
+      @ (if true then ["-v"; "/tmp/alert_manager:/tmp/alert_manager"] else [])
+      @ if Env.open_telemetry then ["-v"; "/tmp/otel:/tmp/otel"] else []
+    in
     let* () =
       agents
       |> List.map (fun agent ->
@@ -143,13 +169,14 @@ module Remote = struct
              in
              let configuration = Agent.configuration agent in
              let* docker_image =
-               Env.uri_of_docker_image configuration.docker_image
+               Agent.Configuration.uri_of_docker_image
+                 configuration.vm.docker_image
              in
              let container_name = Env.tezt_cloud in
              let* () =
                (* If the user configured debian, we don't run the
                   docker image on it. *)
-               if configuration.os = "debian" then Lwt.return_unit
+               if configuration.vm.os = Types.Os.Debian then Lwt.return_unit
                else
                  let* _ =
                    Agent.host_run_command agent "docker" ["pull"; docker_image]
@@ -209,7 +236,7 @@ module Remote = struct
                  Lwt.return_unit
              in
              let* _ = wait_vm_running agent in
-             wait_docker_running agent ~container_name)
+             Lwt.return_unit)
       |> Lwt.join
     in
     Lwt.return agents
@@ -236,33 +263,6 @@ module Remote = struct
     let configuration = Proxy.make_config () in
     let tezt_cloud = Env.tezt_cloud in
     let* () = Terraform.VM.Workspace.init ~tezt_cloud [workspace_name] in
-    let docker_args =
-      [
-        (* This is because docker in docker requires some root
-           capabilities, in particular for communicating via the
-           docker socket. *)
-        "--privileged";
-        (* This mount is also for docker in docker that requires
-           access to the docker socket. *)
-        "-v";
-        "/var/run/docker.sock:/var/run/docker.sock";
-        (* This is hopefully temporary. This is because
-           prometheus/grafana ports need to be accessed. In the
-           future, if we had a prometheus/grafana configuration we
-           could read from it and know the port directly. Right now,
-           this is a bit messy. *)
-        "--network";
-        "host";
-      ]
-      @ (if Env.website then ["-v"; "/tmp/website:/tmp/website"] else [])
-      @ (if Env.prometheus then ["-v"; "/tmp/prometheus:/tmp/prometheus"]
-         else [])
-      @ (if Env.grafana then ["-v"; "/tmp/grafana:/tmp/grafana"] else [])
-      (* Fixme: a boolean is missing to know when alert manager is running. *)
-      @ (if true then ["-v"; "/tmp/alert_manager:/tmp/alert_manager"] else [])
-      @ if Env.open_telemetry then ["-v"; "/tmp/otel:/tmp/otel"] else []
-    in
-
     let* agents =
       workspace_deploy
         ~workspace_name
@@ -297,7 +297,7 @@ module Remote = struct
         let () =
           Log.report
             ~color:Log.Color.FG.green
-            "DNS registrered successfully: '%s'"
+            "DNS registered successfully: '%s'"
             domain
         in
         Lwt.return_unit
@@ -322,9 +322,12 @@ module Remote = struct
                (vm_configuration, List.of_seq seq, Seq.length seq) ))
     in
     let* () = Terraform.Docker_registry.init () in
+    let () = Log.warn "XXX: starting vm init" in
     let* () = Terraform.VM.init () in
+    let () = Log.warn "XXX: vm init ok" in
     let workspaces_names = workspaces_info |> Seq.map fst |> List.of_seq in
     let tezt_cloud = Env.tezt_cloud in
+    let () = Log.warn "XXX: starting workspace init" in
     let* () = Terraform.VM.Workspace.init ~tezt_cloud workspaces_names in
     let* agents =
       workspaces_info |> List.of_seq

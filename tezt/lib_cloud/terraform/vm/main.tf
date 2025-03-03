@@ -105,7 +105,7 @@ provider "google" {
 # A service account must be associated with a VM
 resource "google_service_account" "default" {
   account_id   = "${terraform.workspace}-id"
-  display_name = terraform.workspace
+  display_name = "${terraform.workspace}"
 }
 
 # We want the service account to be able to fetch docker image from
