@@ -8,7 +8,7 @@ use crate::hash::{HashTrait, HashType};
 use crate::hash::{SecretKeyBls, SecretKeyEd25519, SecretKeyP256, SecretKeySecp256k1};
 use crate::public_key::PublicKey;
 use crate::signature::Signature;
-use crate::CryptoError;
+use crate::{CryptoError, PublicKeyDerivable};
 use std::fmt::Display;
 
 /// Secret Key of Layer1.
@@ -65,20 +65,6 @@ impl SecretKey {
 }
 
 impl SecretKey {
-    pub fn derive_pk(&self) -> Result<PublicKey, CryptoError> {
-        match self {
-            Self::Ed25519(edsk) => edsk.derive_pk().map(PublicKey::Ed25519),
-            Self::Secp256k1(spsk) => spsk.derive_pk().map(PublicKey::Secp256k1),
-            Self::P256(p2sk) => p2sk.derive_pk().map(PublicKey::P256),
-            #[cfg(feature = "bls")]
-            Self::Bls(blsk) => blsk.derive_pk().map(PublicKey::Bls),
-            #[cfg(not(feature = "bls"))]
-            Self::Bls(_) => Err(CryptoError::Unsupported(
-                "bls feature disabled, bls public key deriving not supported",
-            )),
-        }
-    }
-
     pub fn sign(&self, bytes: &[u8]) -> Result<Signature, CryptoError> {
         match self {
             Self::Ed25519(edsk) => edsk.sign(bytes).map(Signature::Ed25519),
@@ -94,6 +80,25 @@ impl SecretKey {
             #[cfg(not(feature = "bls"))]
             Self::Bls(_) => Err(CryptoError::Unsupported(
                 "bls feature disabled, bls signing not supported",
+            )),
+        }
+    }
+}
+
+impl PublicKeyDerivable for SecretKey {
+    type PublicKey = PublicKey;
+    type Error = CryptoError;
+
+    fn derive_pk(&self) -> Result<PublicKey, CryptoError> {
+        match self {
+            Self::Ed25519(edsk) => edsk.derive_pk().map(PublicKey::Ed25519),
+            Self::Secp256k1(spsk) => spsk.derive_pk().map(PublicKey::Secp256k1),
+            Self::P256(p2sk) => p2sk.derive_pk().map(PublicKey::P256),
+            #[cfg(feature = "bls")]
+            Self::Bls(blsk) => blsk.derive_pk().map(PublicKey::Bls),
+            #[cfg(not(feature = "bls"))]
+            Self::Bls(_) => Err(CryptoError::Unsupported(
+                "bls feature disabled, bls public key deriving not supported",
             )),
         }
     }

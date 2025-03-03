@@ -10,7 +10,7 @@ use crate::blake2b;
 use crate::hash::FromBytesError;
 use crate::hash::SecretKeySecp256k1;
 use crate::hash::{PublicKeySecp256k1, Secp256k1Signature};
-use crate::{CryptoError, PublicKeySignatureVerifier};
+use crate::{CryptoError, PublicKeyDerivable, PublicKeySignatureVerifier};
 #[cfg(feature = "unstable-signing")]
 use std::convert::{TryFrom, TryInto};
 
@@ -82,16 +82,6 @@ fn msg_of_bytes(bytes: &[u8]) -> Result<libsecp256k1::Message, CryptoError> {
 }
 
 impl SecretKeySecp256k1 {
-    pub fn derive_pk(&self) -> Result<PublicKeySecp256k1, CryptoError> {
-        let sk = libsecp256k1::SecretKey::parse_slice(self.as_ref())
-            .map_err(|e| CryptoError::AlgorithmError(format!("libsecp256k1::Error: {:?}", e)))?;
-        let pk = libsecp256k1::PublicKey::from_secret_key(&sk);
-        pk.serialize_compressed()
-            .to_vec()
-            .try_into()
-            .map_err(|_| CryptoError::InvalidPublicKey)
-    }
-
     #[cfg(feature = "unstable-signing")]
     pub fn sign(&self, bytes: &[u8]) -> Result<Secp256k1Signature, CryptoError> {
         let sk = self.try_into()?;
@@ -99,6 +89,21 @@ impl SecretKeySecp256k1 {
 
         let (sig, _) = libsecp256k1::sign(&msg, &sk);
         Secp256k1Signature::try_from(&sig).map_err(|_| CryptoError::InvalidSignature)
+    }
+}
+
+impl PublicKeyDerivable for SecretKeySecp256k1 {
+    type PublicKey = PublicKeySecp256k1;
+    type Error = CryptoError;
+
+    fn derive_pk(&self) -> Result<PublicKeySecp256k1, CryptoError> {
+        let sk = libsecp256k1::SecretKey::parse_slice(self.as_ref())
+            .map_err(|e| CryptoError::AlgorithmError(format!("libsecp256k1::Error: {:?}", e)))?;
+        let pk = libsecp256k1::PublicKey::from_secret_key(&sk);
+        pk.serialize_compressed()
+            .to_vec()
+            .try_into()
+            .map_err(|_| CryptoError::InvalidPublicKey)
     }
 }
 

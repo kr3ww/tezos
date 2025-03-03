@@ -8,7 +8,7 @@ use std::convert::TryFrom;
 use crate::{
     base58::{FromBase58Check, FromBase58CheckError, ToBase58Check},
     blake2b::{self, Blake2bError},
-    CryptoError, PublicKeySignatureVerifier, PublicKeyWithHash,
+    PublicKeyWithHash,
 };
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -594,21 +594,6 @@ pk_with_hash!(PublicKeySecp256k1, ContractTz2Hash);
 pk_with_hash!(PublicKeyP256, ContractTz3Hash);
 pk_with_hash!(PublicKeyBls, ContractTz4Hash);
 
-#[cfg(feature = "bls")]
-impl PublicKeySignatureVerifier for PublicKeyBls {
-    type Signature = BlsSignature;
-    type Error = CryptoError;
-
-    /// Verifies the correctness of `bytes` signed by Ed25519 as the `signature`.
-    fn verify_signature(
-        &self,
-        signature: &Self::Signature,
-        bytes: &[u8],
-    ) -> Result<bool, Self::Error> {
-        signature.aggregate_verify(&mut ([(bytes, self)].into_iter()))
-    }
-}
-
 impl OperationListHash {
     pub fn calculate(list: &[OperationHash]) -> Self {
         OperationListHash(blake2b::merkle_tree(list))
@@ -634,6 +619,7 @@ impl BlockPayloadHash {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::PublicKeySignatureVerifier;
 
     #[test]
     fn test_encode_chain_id() -> Result<(), anyhow::Error> {

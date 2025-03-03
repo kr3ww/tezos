@@ -69,3 +69,11 @@ pub trait PublicKeySignatureVerifier {
         msg: &[u8],
     ) -> Result<bool, Self::Error>;
 }
+
+/// Secret key that supports public key derivation
+pub trait PublicKeyDerivable {
+    type PublicKey;
+    type Error;
+
+    fn derive_pk(&self) -> Result<Self::PublicKey, Self::Error>;
+}
