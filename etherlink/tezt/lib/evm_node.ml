@@ -1222,7 +1222,7 @@ let spawn_init_config ?(extra_arguments = []) evm_node =
   spawn_command evm_node @@ ["init"; "config"] @ mode_args @ shared_args
   @ extra_arguments
 
-let rpc_endpoint ?(local = false) ?(private_ = false) (evm_node : t) =
+let rec get_rpc_endpoint ?(local = false) ?(private_ = false) (evm_node : t) =
   let addr, port, path =
     let host =
       if local then Constant.default_host
@@ -1230,27 +1230,38 @@ let rpc_endpoint ?(local = false) ?(private_ = false) (evm_node : t) =
     in
     if private_ then
       match evm_node.persistent_state.mode with
+      | Rpc wrapped_node ->
+          get_rpc_endpoint
+            ~local
+            ~private_
+            {
+              evm_node with
+              persistent_state =
+                {evm_node.persistent_state with mode = wrapped_node};
+            }
       | Sequencer {private_rpc_port = Some private_rpc_port; _}
       | Observer {private_rpc_port = Some private_rpc_port; _}
-      | Sandbox {private_rpc_port = Some private_rpc_port; _} ->
+      | Sandbox {private_rpc_port = Some private_rpc_port; _}
+      | Threshold_encryption_sequencer
+          {private_rpc_port = Some private_rpc_port; _} ->
           (host, private_rpc_port, "/private")
       | Sequencer {private_rpc_port = None; _}
       | Sandbox {private_rpc_port = None; _} ->
           Test.fail "Sequencer doesn't have a private RPC server"
-      | Threshold_encryption_sequencer
-          {private_rpc_port = Some private_rpc_port; _} ->
-          (host, private_rpc_port, "/private")
       | Threshold_encryption_sequencer {private_rpc_port = None; _} ->
           Test.fail
             "Threshold encryption sequencer doesn't have a private RPC server"
       | Proxy -> Test.fail "Proxy doesn't have a private RPC server"
       | Observer _ -> Test.fail "Observer doesn't have a private RPC server"
-      | Rpc _ -> Test.fail "Rpc node doesn't have a private RPC server"
       | Threshold_encryption_observer _ ->
           Test.fail
             "Threshold encryption observer doesn't have a private RPC server"
     else (host, evm_node.persistent_state.rpc_port, "")
   in
+  (addr, port, path)
+
+let rpc_endpoint ?(local = false) ?(private_ = false) (evm_node : t) =
+  let addr, port, path = get_rpc_endpoint ~local ~private_ evm_node in
   Format.sprintf "http://%s:%d%s" addr port path
 
 let endpoint = rpc_endpoint ?local:None
