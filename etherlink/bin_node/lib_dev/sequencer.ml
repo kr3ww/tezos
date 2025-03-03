@@ -189,21 +189,25 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
       in
       return_unit
   in
-  let* (_enable_multichain : bool) =
-    Evm_ro_context.read_enable_multichain ro_ctxt
-  in
+  let* enable_multichain = Evm_ro_context.read_enable_multichain ro_ctxt in
   let* finalizer_public_server =
     Rpc_server.start_public_server
       ~evm_services:
         Evm_ro_context.(
           evm_services_methods ro_ctxt sequencer_config.time_between_blocks)
       ~data_dir
+      ~rpc_server_family:
+        (if enable_multichain then Rpc_types.Multichain_sequencer_rpc_server
+         else Rpc_types.Single_chain_node_rpc_server EVM)
       Full
       configuration
       (backend, smart_rollup_address_typed)
   in
   let* finalizer_private_server =
     Rpc_server.start_private_server
+      ~rpc_server_family:
+        (if enable_multichain then Rpc_types.Multichain_sequencer_rpc_server
+         else Rpc_types.Single_chain_node_rpc_server EVM)
       ~block_production:`Single_node
       configuration
       (backend, smart_rollup_address_typed)
