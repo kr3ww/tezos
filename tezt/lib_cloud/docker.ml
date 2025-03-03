@@ -67,12 +67,16 @@ let run ?(rm = false) ?name ?network ?publish_ports image args =
   in
   let name = match name with None -> [] | Some name -> ["--name"; name] in
   let rm = if rm then ["--rm"] else [] in
+  let privileged = ["--privileged"; "--cgroupns=host"] in
+
+  let volumes = ["-v"; "/sys/fs/cgroup:/sys/fs/cgroup:rw"] in
   (* [init] can be used to ensure signals are forwarded properly to
      the entrypoint run by the container. *)
   Process.spawn
     ~color
     "docker"
     (["run"] @ rm @ name @ macos_platform_arg @ network @ publish_ports
+   @ privileged @ volumes
     @ [Format.asprintf "%s" image]
     @ args)
 

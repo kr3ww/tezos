@@ -178,6 +178,7 @@ module Make : functor (X : PARAMETERS) -> sig
       as expected with the process of the daemon (as stored in its
       [session_status]). *)
   val run :
+    ?use_systemd:bool ->
     ?env:string String_map.t ->
     ?runner:Runner.t ->
     ?on_terminate:(Unix.process_status -> unit Lwt.t) ->

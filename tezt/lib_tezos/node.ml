@@ -947,6 +947,7 @@ let do_runlike_command ?env ?(on_terminate = fun _ -> ()) ?event_level
     unit
   in
   run
+    ~use_systemd:true
     ?env
     ?runner:node.persistent_state.runner
     ?event_level

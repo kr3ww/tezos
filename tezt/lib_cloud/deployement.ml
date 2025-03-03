@@ -312,34 +312,34 @@ module Localhost = struct
         Lwt.return docker_network
     in
     let* processes =
-      List.to_seq configurations
-      |> Seq.mapi (fun i configuration ->
-             let start = base_port + (i * ports_per_vm) |> string_of_int in
-             let stop =
-               base_port + ((i + 1) * ports_per_vm) - 1 |> string_of_int
-             in
-             let publish_ports = (start, stop, start, stop) in
-             let* () =
-               Jobs.docker_build
-                 ~docker_image:configuration.Agent.Configuration.vm.docker_image
-                 ~push:false
-                 ()
-             in
-             let* docker_image =
-               Agent.Configuration.uri_of_docker_image
-                 configuration.vm.docker_image
-             in
-             let process =
-               Docker.run
-                 ~rm:true
-                 ~name:(container_name configuration)
-                 ~network
-                 ~publish_ports
-                 docker_image
-                 ["-D"; "-p"; start; "-e"]
-             in
-             Lwt.return process)
-      |> List.of_seq |> Lwt.all
+      Lwt_list.mapi_s
+        (fun i configuration ->
+          let start = base_port + (i * ports_per_vm) |> string_of_int in
+          let stop =
+            base_port + ((i + 1) * ports_per_vm) - 1 |> string_of_int
+          in
+          let publish_ports = (start, stop, start, stop) in
+          let* () =
+            Jobs.docker_build
+              ~docker_image:configuration.Agent.Configuration.vm.docker_image
+              ~push:false
+              ()
+          in
+          let* docker_image =
+            Agent.Configuration.uri_of_docker_image
+              configuration.vm.docker_image
+          in
+          let process =
+            Docker.run
+              ~rm:true
+              ~name:(container_name configuration)
+              ~network
+              ~publish_ports
+              docker_image
+              ["init"; Format.asprintf "systemd.setenv=SSHD_PORT=%s" start]
+          in
+          Lwt.return process)
+        configurations
     in
     let address configuration =
       if Env.docker_host_network then Lwt.return "127.0.0.1"

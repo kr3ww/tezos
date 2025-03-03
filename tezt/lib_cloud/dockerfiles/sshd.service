@@ -1,0 +1,16 @@
+[Unit]
+Description=OpenSSH Daemon
+After=network.target
+
+[Service]
+PassEnvironment=SSHD_PORT
+# Provide a default value.
+Environment=SSHD_PORT
+# Run sshd in non-daemon mode on port 30000 with stderr redirected to journald.
+ExecStart=/usr/sbin/sshd -D -p ${SSHD_PORT} -e
+ExecReload=/bin/kill -HUP $MAINPID
+KillMode=process
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

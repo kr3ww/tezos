@@ -275,33 +275,25 @@ module Make (X : PARAMETERS) = struct
             in
             loop [] events)
 
-  let run ?(env = String_map.empty) ?runner ?(on_terminate = fun _ -> unit)
-      ?(event_level = `Info) ?(event_sections_levels = [])
-      ?(capture_stderr = false) daemon session_state arguments =
+  let run ?(use_systemd = false) ?(env = String_map.empty) ?runner
+      ?(on_terminate = fun _ -> unit) ?(event_level = `Info)
+      ?(event_sections_levels = []) ?(capture_stderr = false) daemon
+      session_state arguments =
+    (* Ensure daemon is not already running *)
     (match daemon.status with
     | Not_running -> ()
     | Running _ -> Test.fail "daemon %s is already running" daemon.name) ;
+
     (* Create the named pipe where the daemon will send its internal events in JSON. *)
     if Runner.Sys.file_exists ?runner daemon.event_pipe then
       Runner.Sys.remove ?runner daemon.event_pipe ;
     Runner.Sys.mkfifo ?runner ~perms:0o640 daemon.event_pipe ;
-    (* Note: in the CI, it seems that if the daemon tries to open the
-       FIFO for writing before we opened it for reading, the
-       [Lwt.openfile] call (of the daemon, for writing) blocks
-       forever. So we need to make sure that we open the file before we
-       spawn the daemon. *)
+
+    (* Optionally start an event process (for remote runners) *)
     let event_process =
       match runner with
       | None -> None
       | Some runner ->
-          (* If the daemon shuts down, the command will fail. A proposition is
-             to use "tail --retry --folow" instead.
-
-             However, it seems that "tail" can be blocking.
-
-             Probably a solution is to catch the error when the daemons shuts
-             down and to rerun it once it is restarted.
-          *)
           let cmd = "cat" in
           let arguments = [daemon.event_pipe] in
           let name = Filename.basename daemon.event_pipe in
@@ -310,12 +302,15 @@ module Make (X : PARAMETERS) = struct
           in
           Some process
     in
-    (* The input is either the local pipe or the remote pipe. *)
+
+    (* Open event input before spawning the daemon to avoid blocking *)
     let* event_input =
       match event_process with
       | None -> Lwt_io.(open_file ~mode:input) daemon.event_pipe
       | Some process -> Lwt.return @@ Process.stdout process
     in
+
+    (* Prepare the environment variable for event configuration *)
     let env =
       let args =
         List.fold_right
@@ -330,18 +325,49 @@ module Make (X : PARAMETERS) = struct
         ("file-descriptor-path://" ^ daemon.event_pipe ^ args_str)
         env
     in
+
+    (* Spawn the daemon either directly or via systemd-run *)
     let process, stdin =
-      Process.spawn_with_stdin
-        ?runner
-        ~name:daemon.name
-        ~color:daemon.color
-        ~env
-        daemon.path
-        arguments
+      if use_systemd then
+        let env =
+          String_map.to_seq env
+          |> Seq.map (fun (key, value) ->
+                 Format.asprintf "--setenv=%s=%s" key value)
+          |> List.of_seq
+        in
+        let systemd_cmd = "systemd-run" in
+        let systemd_args =
+          ["--unit=" ^ daemon.name]
+          @ env
+          @ [
+              "--wait";
+              (* Wait for the command to complete *)
+              (* "--collect"; *)
+              (* Automatically clean up the unit afterwards *)
+              "--property=StandardOutput=journal";
+              "--property=StandardError=journal";
+              daemon.path;
+            ]
+          @ arguments
+        in
+
+        Process.spawn_with_stdin
+          ?runner
+          ~name:daemon.name
+          ~color:daemon.color
+          systemd_cmd
+          systemd_args
+      else
+        Process.spawn_with_stdin
+          ?runner
+          ~name:daemon.name
+          ~color:daemon.color
+          ~env
+          daemon.path
+          arguments
     in
-    (* Make sure the daemon status is [Running], otherwise
-       [event_loop_promise] would stop immediately thinking the daemon
-       has been terminated. *)
+
+    (* Mark the daemon as running and set up the event loop *)
     let running_status =
       {process; session_state; stdin; event_loop_promise = None}
     in
@@ -360,8 +386,6 @@ module Make (X : PARAMETERS) = struct
                 | None -> Lwt_io.close event_input
                 | Some process -> Lwt.return @@ Process.kill process)
             | Running _ ->
-                (* It can take a little while before the pipe is opened by the daemon,
-                   and before that, reading from it yields end of file for some reason. *)
                 let* () = Lwt_unix.sleep 0.01 in
                 event_loop ())
       in
@@ -375,7 +399,6 @@ module Make (X : PARAMETERS) = struct
             match daemon.status with
             | Not_running -> Lwt.return_unit
             | Running _ ->
-                (* TODO: is the sleep necessary here? *)
                 let* () = Lwt_unix.sleep 0.01 in
                 channel_loop get_channel get_handlers ())
       in
@@ -389,9 +412,7 @@ module Make (X : PARAMETERS) = struct
         else unit
       and*!! () =
         let* process_status = Process.wait process in
-        (* Setting [daemon.status] to [Not_running] stops the event loop cleanly. *)
         daemon.status <- Not_running ;
-        (* Cancel one-shot event handlers. *)
         let pending = daemon.one_shot_event_handlers in
         daemon.one_shot_event_handlers <- String_map.empty ;
         String_map.iter
