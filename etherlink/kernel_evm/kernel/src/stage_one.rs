@@ -399,7 +399,7 @@ mod tests {
         let mut conf = dummy_proxy_configuration();
         fetch_blueprints(&mut host, DEFAULT_SR_ADDRESS, &mut conf).expect("fetch failed");
 
-        match read_next_blueprint(&mut host, &mut conf)
+        match read_next_blueprint(&mut host, &mut conf.mode)
             .expect("Blueprint reading shouldn't fail")
             .0
         {
@@ -420,7 +420,7 @@ mod tests {
         let mut conf = dummy_proxy_configuration();
         fetch_blueprints(&mut host, DEFAULT_SR_ADDRESS, &mut conf).expect("fetch failed");
 
-        match read_next_blueprint(&mut host, &mut conf)
+        match read_next_blueprint(&mut host, &mut conf.mode)
             .expect("Blueprint reading shouldn't fail")
             .0
         {
@@ -436,7 +436,7 @@ mod tests {
         let mut conf = dummy_sequencer_config(enable_dal, None);
         fetch_blueprints(&mut host, DEFAULT_SR_ADDRESS, &mut conf).expect("fetch failed");
 
-        if read_next_blueprint(&mut host, &mut conf)
+        if read_next_blueprint(&mut host, &mut conf.mode)
             .expect("Blueprint reading shouldn't fail")
             .0
             .is_some()
@@ -466,8 +466,8 @@ mod tests {
         let mut conf = dummy_sequencer_config(enable_dal, None);
         fetch_blueprints(&mut host, DEFAULT_SR_ADDRESS, &mut conf).expect("fetch failed");
 
-        if read_next_blueprint(&mut host, &mut conf)
-            .expect("Blueprint reading shouldn't fail")
+        if read_next_blueprint(&mut host, &mut conf.mode)
+            .expect("Blueprint readin g shouldn't fail")
             .0
             .is_some()
         {
@@ -496,7 +496,7 @@ mod tests {
         // The dummy chunk in the inbox is registered at block 10
         if read_blueprint(
             &mut host,
-            &mut conf,
+            &mut conf.mode,
             U256::from(10),
             crate::block::GENESIS_PARENT_HASH,
             Timestamp::from(0),
@@ -527,7 +527,7 @@ mod tests {
         let mut conf = dummy_sequencer_config(enable_dal, None);
         fetch_blueprints(&mut host, DEFAULT_SR_ADDRESS, &mut conf).expect("fetch failed");
 
-        if read_next_blueprint(&mut host, &mut conf)
+        if read_next_blueprint(&mut host, &mut conf.mode)
             .expect("Blueprint reading shouldn't fail")
             .0
             .is_some()
@@ -572,7 +572,7 @@ mod tests {
 
         // The dummy chunk in the inbox is registered at block 10
         store_current_number(&mut host, U256::from(9)).unwrap();
-        if read_next_blueprint(&mut host, &mut conf)
+        if read_next_blueprint(&mut host, &mut conf.mode)
             .expect("Blueprint reading shouldn't fail")
             .0
             .is_some()
@@ -603,7 +603,7 @@ mod tests {
         }
         fetch_blueprints(&mut host, DEFAULT_SR_ADDRESS, &mut conf).expect("fetch failed");
 
-        if read_next_blueprint(&mut host, &mut conf)
+        if read_next_blueprint(&mut host, &mut conf.mode)
             .expect("Blueprint reading shouldn't fail")
             .0
             .is_some()
@@ -638,7 +638,7 @@ mod tests {
         }
         fetch_blueprints(&mut host, DEFAULT_SR_ADDRESS, &mut conf).expect("fetch failed");
 
-        if read_next_blueprint(&mut host, &mut conf)
+        if read_next_blueprint(&mut host, &mut conf.mode)
             .expect("Blueprint reading shouldn't fail")
             .0
             .is_some()
@@ -674,7 +674,7 @@ mod tests {
         }
         fetch_blueprints(&mut host, DEFAULT_SR_ADDRESS, &mut conf).expect("fetch failed");
 
-        match read_next_blueprint(&mut host, &mut conf)
+        match read_next_blueprint(&mut host, &mut conf.mode)
             .expect("Blueprint reading shouldn't fail").0
         {
             None => panic!("There should be a blueprint"),
@@ -698,7 +698,7 @@ mod tests {
         );
         fetch_blueprints(&mut host, DEFAULT_SR_ADDRESS, &mut conf).expect("fetch failed");
 
-        match read_next_blueprint(&mut host, &mut conf)
+        match read_next_blueprint(&mut host, &mut conf.mode)
             .expect("Blueprint reading shouldn't fail")
             .0
         {
@@ -727,7 +727,7 @@ mod tests {
         );
         fetch_blueprints(&mut host, DEFAULT_SR_ADDRESS, &mut conf).expect("fetch failed");
 
-        match read_next_blueprint(&mut host, &mut conf)
+        match read_next_blueprint(&mut host, &mut conf.mode)
             .expect("Blueprint reading shouldn't fail")
             .0
         {
@@ -753,7 +753,7 @@ mod tests {
         );
         fetch_blueprints(&mut host, DEFAULT_SR_ADDRESS, &mut conf).expect("fetch failed");
 
-        if read_next_blueprint(&mut host, &mut conf)
+        if read_next_blueprint(&mut host, &mut conf.mode)
             .expect("Blueprint reading shouldn't fail")
             .0
             .is_some()
@@ -837,7 +837,7 @@ mod tests {
 
         setup_dal_signal(&mut host, &mut conf, None, None);
 
-        if read_next_blueprint(&mut host, &mut conf)
+        if read_next_blueprint(&mut host, &mut conf.mode)
             .expect("Blueprint reading shouldn't fail")
             .0
             .is_none()
@@ -853,7 +853,7 @@ mod tests {
 
         setup_dal_signal(&mut host, &mut conf, Some(vec![21]), Some(vec![]));
 
-        if read_next_blueprint(&mut host, &mut conf)
+        if read_next_blueprint(&mut host, &mut conf.mode)
             .expect("Blueprint reading shouldn't fail")
             .0
             .is_some()
@@ -869,7 +869,7 @@ mod tests {
 
         setup_dal_signal(&mut host, &mut conf, None, None);
 
-        if read_next_blueprint(&mut host, &mut conf)
+        if read_next_blueprint(&mut host, &mut conf.mode)
             .expect("Blueprint reading shouldn't fail")
             .0
             .is_none()
@@ -885,7 +885,7 @@ mod tests {
 
         setup_dal_signal(&mut host, &mut conf, Some(vec![6]), None);
 
-        if read_next_blueprint(&mut host, &mut conf)
+        if read_next_blueprint(&mut host, &mut conf.mode)
             .expect("Blueprint reading shouldn't fail")
             .0
             .is_some()
@@ -901,7 +901,7 @@ mod tests {
 
         setup_dal_signal(&mut host, &mut conf, Some(vec![21]), None);
 
-        if read_next_blueprint(&mut host, &mut conf)
+        if read_next_blueprint(&mut host, &mut conf.mode)
             .expect("Blueprint reading shouldn't fail")
             .0
             .is_some()

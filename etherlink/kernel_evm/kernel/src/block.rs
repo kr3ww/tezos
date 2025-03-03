@@ -288,7 +288,7 @@ fn next_bip_from_blueprints<Host: Runtime>(
     };
     let (blueprint, size) = read_blueprint(
         host,
-        config,
+        &mut config.mode,
         current_block_number,
         current_block_parent_hash,
         previous_timestamp,
@@ -1662,7 +1662,7 @@ mod tests {
 
         let _next_blueprint = read_next_blueprint(
             &mut host,
-            &mut Configuration::<EvmChainConfig>::default(),
+            &mut ConfigurationMode::<EvmChainConfig>::Proxy,
         )
         .expect("The next blueprint should be available");
     }
