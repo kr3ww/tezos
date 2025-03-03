@@ -167,8 +167,12 @@ COPY --chown=tezos:tezos scripts/create_opam_repo.sh scripts/version.sh octez-de
 
 COPY --chown=tezos:tezos stdcompat.opam.locked ./
 
+# Opam wrapper scripts are put in /tmp because create_opam_repo.sh moves to a subdirectory.
+# So it is easier to call the wrapper scripts using absolute paths.
+COPY --chown=tezos:tezos scripts/curl-wrapper-for-opam.sh scripts/opam-wrapper.sh /tmp/
+
 # Run the script, then clean up; we only need the result of the script (the opam repository).
-RUN ./create_opam_repo.sh \
+RUN ./create_opam_repo.sh /tmp/opam-wrapper.sh \
   && rm create_opam_repo.sh \
   && rm octez-deps.opam.locked \
   && rm stdcompat.opam.locked \
@@ -186,7 +190,7 @@ RUN opam init --disable-sandboxing --no-setup --yes \
  && opam clean
 
 # Add opam cache
-RUN opam admin cache \
+RUN /tmp/opam-wrapper.sh admin cache \
  && opam update \
  && opam clean
 
@@ -221,7 +225,7 @@ WORKDIR /home/tezos
 ENV BLST_PORTABLE=yes
 
 # hadolint ignore=SC2046,DL4006
-RUN opam install --yes $(opam list --all --short | grep -v ocaml-option-) \
+RUN /tmp/opam-wrapper.sh install --yes $(opam list --all --short | grep -v ocaml-option-) \
     && opam clean
 
 # ENTRYPOINT and CMD already set in prebuild

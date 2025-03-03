@@ -2,6 +2,12 @@
 
 set -eu
 
+# Some opam commands of this script need to fetch packages.
+# They can be wrapped using opam-wrapper.sh for instance,
+# by passing the name of the wrapper script as $1 (defaulting to 'opam').
+# $OPAM_WRAPPER should be absolute because this scripts moves into a subdirectory.
+OPAM_WRAPPER="${1:-opam}"
+
 # When running the script manually, version.sh is in: scripts/
 # But in the Dockerfile, the script is copied to: ./
 if [ -e scripts/version.sh ]; then
@@ -90,6 +96,6 @@ rm -rf packages/"$dummy_pkg" packages/octez-deps
 
 echo "Add safer hashes."
 opam admin list --short | while read -r line; do
-  opam admin add-hashes sha256 sha512 -p "$line"
+  "$OPAM_WRAPPER" admin add-hashes sha256 sha512 -p "$line"
 done
 cd ..
