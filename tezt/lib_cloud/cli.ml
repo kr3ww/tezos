@@ -377,5 +377,5 @@ let scenario =
     ~long:"scenario"
     ~description:
       "Use a predefined scenario. The available scenarios are \
-       [local-quick|local-full|bootstrap-production|producer-production|baker-production"
+       [local-quick|local-full|production-bootstrap|production-producer|production-baker"
     ()
