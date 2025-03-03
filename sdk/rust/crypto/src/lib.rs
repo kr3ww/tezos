@@ -77,3 +77,11 @@ pub trait PublicKeyDerivable {
 
     fn derive_pk(&self) -> Result<Self::PublicKey, Self::Error>;
 }
+
+/// Secret key that supports signing
+pub trait Signer {
+    type Signature;
+    type Error;
+
+    fn sign(&self, bytes: impl AsRef<[u8]>) -> Result<Self::Signature, Self::Error>;
+}

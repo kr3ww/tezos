@@ -10,7 +10,7 @@ use crate::hash::ContractTz4Hash;
 use crate::hash::PublicKeyBls;
 use crate::hash::SecretKeyBls;
 use crate::PublicKeyWithHash;
-use crate::{CryptoError, PublicKeyDerivable, PublicKeySignatureVerifier};
+use crate::{CryptoError, PublicKeyDerivable, PublicKeySignatureVerifier, Signer};
 use blst::min_pk;
 use blst::BLST_ERROR;
 
@@ -144,10 +144,11 @@ impl TryFrom<&min_pk::Signature> for BlsSignature {
     }
 }
 
-/// Bls SecretKey
-impl SecretKeyBls {
-    /// Sign the given data.
-    pub fn sign(&self, message: impl AsRef<[u8]>) -> Result<BlsSignature, CryptoError> {
+impl Signer for SecretKeyBls {
+    type Signature = BlsSignature;
+    type Error = CryptoError;
+
+    fn sign(&self, message: impl AsRef<[u8]>) -> Result<BlsSignature, CryptoError> {
         let sk: min_pk::SecretKey = self.try_into()?;
 
         let pk = PublicKeyBls::try_from(&sk.sk_to_pk())?;

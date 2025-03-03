@@ -8,7 +8,7 @@ use crate::hash::{HashTrait, HashType};
 use crate::hash::{SecretKeyBls, SecretKeyEd25519, SecretKeyP256, SecretKeySecp256k1};
 use crate::public_key::PublicKey;
 use crate::signature::Signature;
-use crate::{CryptoError, PublicKeyDerivable};
+use crate::{CryptoError, PublicKeyDerivable, Signer};
 use std::fmt::Display;
 
 /// Secret Key of Layer1.
@@ -64,8 +64,11 @@ impl SecretKey {
     }
 }
 
-impl SecretKey {
-    pub fn sign(&self, bytes: &[u8]) -> Result<Signature, CryptoError> {
+impl Signer for SecretKey {
+    type Signature = Signature;
+    type Error = CryptoError;
+
+    fn sign(&self, bytes: impl AsRef<[u8]>) -> Result<Signature, CryptoError> {
         match self {
             Self::Ed25519(edsk) => edsk.sign(bytes).map(Signature::Ed25519),
             #[cfg(feature = "unstable-signing")]

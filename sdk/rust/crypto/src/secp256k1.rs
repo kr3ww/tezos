@@ -10,6 +10,8 @@ use crate::blake2b;
 use crate::hash::FromBytesError;
 use crate::hash::SecretKeySecp256k1;
 use crate::hash::{PublicKeySecp256k1, Secp256k1Signature};
+#[cfg(feature = "unstable-signing")]
+use crate::Signer;
 use crate::{CryptoError, PublicKeyDerivable, PublicKeySignatureVerifier};
 #[cfg(feature = "unstable-signing")]
 use std::convert::{TryFrom, TryInto};
@@ -76,14 +78,17 @@ impl TryFrom<&libsecp256k1::Signature> for Secp256k1Signature {
 
 #[cfg(feature = "unstable-signing")]
 /// Hash the bytes before converting it into a `libsecp256k1::Message`
-fn msg_of_bytes(bytes: &[u8]) -> Result<libsecp256k1::Message, CryptoError> {
-    let payload = blake2b::digest_256(bytes);
+fn msg_of_bytes(bytes: impl AsRef<[u8]>) -> Result<libsecp256k1::Message, CryptoError> {
+    let payload = blake2b::digest_256(bytes.as_ref());
     Ok(libsecp256k1::Message::parse_slice(&payload)?)
 }
 
-impl SecretKeySecp256k1 {
-    #[cfg(feature = "unstable-signing")]
-    pub fn sign(&self, bytes: &[u8]) -> Result<Secp256k1Signature, CryptoError> {
+#[cfg(feature = "unstable-signing")]
+impl Signer for SecretKeySecp256k1 {
+    type Signature = Secp256k1Signature;
+    type Error = CryptoError;
+
+    fn sign(&self, bytes: impl AsRef<[u8]>) -> Result<Secp256k1Signature, CryptoError> {
         let sk = self.try_into()?;
         let msg = msg_of_bytes(bytes)?;
 

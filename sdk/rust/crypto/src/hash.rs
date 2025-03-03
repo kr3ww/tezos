@@ -619,7 +619,7 @@ impl BlockPayloadHash {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::PublicKeySignatureVerifier;
+    use crate::{PublicKeySignatureVerifier, Signer};
 
     #[test]
     fn test_encode_chain_id() -> Result<(), anyhow::Error> {
