@@ -8,6 +8,7 @@ use crate::blueprint_storage::{
     clear_all_blueprints, read_current_block_header, store_forced_blueprint,
     store_inbox_blueprint, BlockHeader,
 };
+use crate::chains::ChainFamily;
 use crate::configuration::{
     Configuration, ConfigurationMode, DalConfiguration, TezosContracts,
 };
@@ -31,6 +32,7 @@ pub fn fetch_proxy_blueprints<Host: Runtime>(
     smart_rollup_address: [u8; RAW_ROLLUP_ADDRESS_SIZE],
     tezos_contracts: &TezosContracts,
     enable_fa_bridge: bool,
+    chain_family: ChainFamily,
     garbage_collect_blocks: bool,
 ) -> Result<StageOneStatus, anyhow::Error> {
     if let Some(ProxyInboxContent { transactions }) = read_proxy_inbox(
@@ -38,6 +40,7 @@ pub fn fetch_proxy_blueprints<Host: Runtime>(
         smart_rollup_address,
         tezos_contracts,
         enable_fa_bridge,
+        chain_family,
         garbage_collect_blocks,
     )? {
         let timestamp =
@@ -186,6 +189,7 @@ pub fn fetch_blueprints<Host: Runtime>(
             smart_rollup_address,
             &config.tezos_contracts,
             config.enable_fa_bridge,
+            config.chain_config.get_chain_family(),
             config.garbage_collect_blocks,
         ),
     }
@@ -564,6 +568,7 @@ mod tests {
             DEFAULT_SR_ADDRESS,
             &conf.tezos_contracts,
             false,
+            ChainFamily::Evm,
             false,
         )
         .unwrap()

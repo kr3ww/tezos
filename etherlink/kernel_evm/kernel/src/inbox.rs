@@ -7,6 +7,7 @@
 
 use crate::blueprint_storage::store_sequencer_blueprint;
 use crate::bridge::Deposit;
+use crate::chains::ChainFamily;
 use crate::configuration::{DalConfiguration, TezosContracts};
 use crate::dal::fetch_and_parse_sequencer_blueprint_from_dal;
 use crate::dal_slot_import_signal::DalSlotImportSignals;
@@ -26,7 +27,8 @@ use crate::storage::{
 use crate::tick_model::constants::TICKS_FOR_BLUEPRINT_INTERCEPT;
 use crate::tick_model::maximum_ticks_for_sequencer_chunk;
 use crate::transaction::{
-    Transaction, TransactionContent, Transactions, Transactions::EthTxs,
+    Transaction, TransactionContent, Transactions,
+    Transactions::{EthTxs, TezTxs},
 };
 use crate::upgrade::*;
 use crate::Error;
@@ -464,11 +466,14 @@ pub fn read_proxy_inbox<Host: Runtime>(
     smart_rollup_address: [u8; 20],
     tezos_contracts: &TezosContracts,
     enable_fa_bridge: bool,
+    chain_family: ChainFamily,
     garbage_collect_blocks: bool,
 ) -> Result<Option<ProxyInboxContent>, anyhow::Error> {
-    let mut res = ProxyInboxContent {
-        transactions: EthTxs(vec![]),
+    let transactions = match chain_family {
+        ChainFamily::Evm => EthTxs(vec![]),
+        ChainFamily::Michelson => TezTxs,
     };
+    let mut res = ProxyInboxContent { transactions };
     // The mutable variable is used to retrieve the information of whether the
     // inbox was empty or not. As we consume all the inbox in one go, if the
     // variable remains true, that means that the inbox was already consumed
@@ -764,6 +769,7 @@ mod tests {
             SMART_ROLLUP_ADDRESS,
             &TezosContracts::default(),
             false,
+            ChainFamily::Evm,
             false,
         )
         .unwrap()
@@ -795,6 +801,7 @@ mod tests {
             SMART_ROLLUP_ADDRESS,
             &TezosContracts::default(),
             false,
+            ChainFamily::Evm,
             false,
         )
         .unwrap()
@@ -851,6 +858,7 @@ mod tests {
                 kernel_security_governance: None,
             },
             false,
+            ChainFamily::Evm,
             false,
         )
         .unwrap()
@@ -897,6 +905,7 @@ mod tests {
             SMART_ROLLUP_ADDRESS,
             &TezosContracts::default(),
             false,
+            ChainFamily::Evm,
             false,
         )
         .unwrap();
@@ -948,6 +957,7 @@ mod tests {
             SMART_ROLLUP_ADDRESS,
             &TezosContracts::default(),
             false,
+            ChainFamily::Evm,
             false,
         )
         .unwrap();
@@ -987,6 +997,7 @@ mod tests {
             SMART_ROLLUP_ADDRESS,
             &TezosContracts::default(),
             false,
+            ChainFamily::Evm,
             false,
         )
         .unwrap();
@@ -1043,6 +1054,7 @@ mod tests {
             SMART_ROLLUP_ADDRESS,
             &TezosContracts::default(),
             false,
+            ChainFamily::Evm,
             false,
         )
         .unwrap()
@@ -1064,6 +1076,7 @@ mod tests {
             SMART_ROLLUP_ADDRESS,
             &TezosContracts::default(),
             false,
+            ChainFamily::Evm,
             false,
         )
         .unwrap()
@@ -1126,6 +1139,7 @@ mod tests {
             SMART_ROLLUP_ADDRESS,
             &TezosContracts::default(),
             false,
+            ChainFamily::Evm,
             false,
         )
         .unwrap()
@@ -1150,6 +1164,7 @@ mod tests {
             SMART_ROLLUP_ADDRESS,
             &TezosContracts::default(),
             false,
+            ChainFamily::Evm,
             false,
         )
         .unwrap();
@@ -1161,6 +1176,7 @@ mod tests {
             SMART_ROLLUP_ADDRESS,
             &TezosContracts::default(),
             false,
+            ChainFamily::Evm,
             false,
         )
         .unwrap();
