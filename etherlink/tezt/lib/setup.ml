@@ -354,7 +354,7 @@ let setup_sequencer ?max_delayed_inbox_blueprint_length ?next_wasm_runtime
              dal_slots;
            }
   in
-  let* sequencer =
+  let* bare_sequencer =
     Evm_node.init
       ?rpc_port:sequencer_rpc_port
       ~patch_config:seq_patch_config
@@ -364,8 +364,20 @@ let setup_sequencer ?max_delayed_inbox_blueprint_length ?next_wasm_runtime
   in
   let* _ =
     match spawn_rpc with
-    | Some _ -> Evm_node.wait_for_spawn_rpc_ready sequencer
+    | Some _ -> Evm_node.wait_for_spawn_rpc_ready bare_sequencer
     | None -> unit
+  in
+  let* sequencer =
+    if enable_multichain then
+      let evm_node =
+        Evm_node.create
+          ~data_dir:(Evm_node.data_dir bare_sequencer)
+          ~mode:(Rpc (Evm_node.mode bare_sequencer))
+          (Evm_node.endpoint bare_sequencer)
+      in
+      let* () = Evm_node.run evm_node in
+      return evm_node
+    else return bare_sequencer
   in
   let* observer =
     run_new_observer_node
