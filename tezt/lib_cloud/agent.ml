@@ -49,15 +49,19 @@ module Configuration = struct
       ()
 end
 
+type host =
+  | Gcp of {name : string; zone : string} (* *)
+  | Docker of {name : string; image : string}
+
 type t = {
-  (* The name initially is the same as [vm_name] and can be changed dynamically by the scenario. *)
-  name : string;
+  name : string; (* name of the agent *)
   zone : string option;
   point : (string * int) option;
   runner : Runner.t option;
   next_available_port : unit -> int;
   configuration : Configuration.t;
   process_monitor : Process_monitor.t option;
+  host : host;
 }
 
 let ssh_id () = Env.ssh_private_key_filename ()
@@ -75,8 +79,15 @@ let encoding =
            next_available_port;
            configuration;
            process_monitor;
+           host;
          } ->
-      (name, zone, point, next_available_port (), configuration, process_monitor))
+      ( name,
+        zone,
+        point,
+        next_available_port (),
+        configuration,
+        process_monitor,
+        host ))
     (fun (name, zone, point, next_available_port, configuration, process_monitor) ->
       let next_available_port =
         let current_port = ref (next_available_port - 1) in
