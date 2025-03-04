@@ -76,7 +76,8 @@ module Random = struct
      the state until exhaustion (256 bits), at which point the state
      is rehashed and the offset reset to 0. *)
 
-  let init_random_state seed ~cycle_position index =
+  let init_random_state seed ~cycle_position:_ index =
+    let cycle_position = 0l in
     ( Raw_hashes.blake2b
         (Data_encoding.Binary.to_bytes_exn
            Data_encoding.(tup3 Seed_repr.seed_encoding int32 int32)
