@@ -1,0 +1,5 @@
+(executable
+ (name main)
+ (libraries unix clap opam-file-format re))
+
+(copy_files ../../tobi/src/{misc.*,opam.*})
