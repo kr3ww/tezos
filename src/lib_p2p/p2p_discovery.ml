@@ -181,7 +181,8 @@ module Answer = struct
     let on_completion self _request _result _status =
       let open Lwt_syntax in
       let* () = Events.(emit unexpected_exit) () in
-      Worker.shutdown self
+      Worker.trigger_shutdown self ;
+      return_unit
   end
 
   let create my_peer_id pool ~trust_discovered_peers ~discovery_port =
@@ -207,23 +208,42 @@ module Sender = struct
 
   type inner_state = {
     mutable config : Config.t;
-    canceler : Lwt_canceler.t;
     my_peer_id : P2p_peer.Id.t;
     listening_port : int;
     discovery_port : int;
     discovery_addr : Ipaddr.V4.t;
     pool : pool;
     restart_discovery : unit Lwt_condition.t;
-    mutable worker : unit Lwt.t;
   }
 
-  let broadcast_message st =
+  module Name = P2p_workers.UniqueNameMaker (struct
+    let base = ["lib_p2p"; "sender"]
+  end)
+
+  module Types = struct
+    type state = inner_state
+
+    type parameters = {
+      my_peer_id : P2p_peer.Id.t;
+      listening_port : int;
+      discovery_port : int;
+      discovery_addr : Ipaddr.V4.t;
+      pool : pool;
+    }
+  end
+
+  module Worker = P2p_workers.Make (Name) (Types)
+
+  type t = Worker.activated_worker
+
+  let broadcast_message worker =
     let open Lwt_syntax in
+    let st = Worker.state worker in
     let msg = Message.make st.my_peer_id st.listening_port in
     Lwt.catch
       (fun () ->
         let socket = Lwt_unix.(socket PF_INET SOCK_DGRAM 0) in
-        Lwt_canceler.on_cancel st.canceler (fun () ->
+        Lwt_canceler.on_cancel (Worker.canceler worker) (fun () ->
             let* r = Lwt_utils_unix.safe_close socket in
             Result.iter_error
               (Format.eprintf "Uncaught error: %a\n%!" pp_print_trace)
@@ -243,68 +263,105 @@ module Sender = struct
         return_unit)
       (fun _exn -> Events.(emit broadcast_error) ())
 
-  let rec worker_loop st =
-    let open Lwt_syntax in
+  let loop worker =
+    let open Lwt_result_syntax in
+    let st = Worker.state worker in
     let sender_config = st.config in
-    let* r =
+    let canceler = Worker.canceler worker in
+    let* config =
       Lwt_result.bind
-        (protect ~canceler:st.canceler (fun () ->
-             Lwt_result.ok @@ broadcast_message st))
+        (protect ~canceler (fun () -> Lwt_result.ok @@ broadcast_message worker))
       @@ fun () ->
-      protect ~canceler:st.canceler (fun () ->
-          Lwt_result.ok
-          @@ Lwt.pick
-               [
-                 (let* () = Lwt_condition.wait st.restart_discovery in
-                  return Config.initial);
-                 (let* () = Lwt_unix.sleep sender_config.Config.delay in
-                  return
-                    {sender_config with Config.loop = succ sender_config.loop});
-               ])
+      protect ~canceler (fun () ->
+          Lwt.pick
+            [
+              (let*! () = Lwt_condition.wait st.restart_discovery in
+               return Config.initial);
+              (let*! () = Lwt_unix.sleep sender_config.Config.delay in
+               return {sender_config with Config.loop = succ sender_config.loop});
+            ])
     in
-    match r with
-    | Ok config ->
-        if config.Config.loop = Config.max_loop then (
-          st.config <- {config with Config.loop = pred config.loop} ;
-          worker_loop st)
-        else (
-          st.config <- Config.increase_delay config ;
-          worker_loop st)
-    | Error trace -> worker_loop_error trace st
+    if config.Config.loop = Config.max_loop then
+      st.config <- {config with Config.loop = pred config.loop}
+    else st.config <- Config.increase_delay config ;
+    return_unit
 
-  and worker_loop_error err st =
+  let loop_error err =
     let open Lwt_syntax in
     match err with
     | Canceled :: _ -> return_unit
-    | err ->
-        let* () = Events.(emit unexpected_error) ("sender", err) in
-        Error_monad.cancel_with_exceptions st.canceler
+    | err -> Events.(emit unexpected_error) ("sender", err)
+
+  module Handlers = struct
+    type self = Worker.callback Worker.t
+
+    type launch_error = tztrace
+
+    let on_launch :
+        self ->
+        Name.t ->
+        Types.parameters ->
+        (Types.state, launch_error) result Lwt.t =
+     fun _self
+         _name
+         {my_peer_id; listening_port; discovery_port; discovery_addr; pool} ->
+      Lwt.return_ok
+        {
+          config = Config.initial;
+          my_peer_id;
+          listening_port;
+          discovery_port;
+          discovery_addr;
+          restart_discovery = Lwt_condition.create ();
+          pool;
+        }
+
+    let on_request :
+        type response error.
+        self ->
+        (response, error) P2p_workers.LoopRequest.t ->
+        (response, error) result Lwt.t =
+     fun self Loop -> loop self
+
+    let on_no_request _self = Lwt.return_unit
+
+    let on_close _self = Lwt.return_unit
+
+    let on_error :
+        type response error.
+        self ->
+        _ ->
+        (response, error) P2p_workers.LoopRequest.t ->
+        error ->
+        [`Continue | `Shutdown] tzresult Lwt.t =
+     fun _self _ Loop error ->
+      let open Lwt_result_syntax in
+      let*! () = loop_error error in
+      return `Shutdown
+
+    let on_completion :
+        type resp err.
+        self -> (resp, err) P2p_workers.LoopRequest.t -> resp -> _ -> unit Lwt.t
+        =
+     fun _self Loop _ _status -> Lwt.return_unit
+  end
 
   let create my_peer_id pool ~listening_port ~discovery_port ~discovery_addr =
-    {
-      config = Config.initial;
-      canceler = Lwt_canceler.create ();
-      my_peer_id;
-      listening_port;
-      discovery_port;
-      discovery_addr;
-      restart_discovery = Lwt_condition.create ();
-      pool = Pool pool;
-      worker = Lwt.return_unit;
-    }
-
-  let activate st =
-    st.worker <-
-      Lwt_utils.worker
-        "discovery_sender"
-        ~on_event:Internal_event.Lwt_worker_logger.on_event
-        ~run:(fun () -> worker_loop st)
-        ~cancel:(fun () -> Error_monad.cancel_with_exceptions st.canceler)
+    Worker.create
+      ()
+      {
+        my_peer_id;
+        listening_port;
+        discovery_port;
+        discovery_addr;
+        pool = Pool pool;
+      }
+      (module Handlers)
 end
 
 (* ********************************************************************** *)
 
-type t = {answer : Answer.t; sender : Sender.inner_state}
+type t = {answer : Answer.t; sender : Sender.t}
 
 let create ~listening_port ~discovery_port ~discovery_addr
     ~trust_discovered_peers pool my_peer_id =
@@ -312,7 +369,7 @@ let create ~listening_port ~discovery_port ~discovery_addr
   let* answer =
     Answer.create my_peer_id pool ~discovery_port ~trust_discovered_peers
   in
-  let sender =
+  let* sender =
     Sender.create
       my_peer_id
       pool
@@ -324,13 +381,12 @@ let create ~listening_port ~discovery_port ~discovery_addr
 
 let activate {answer; sender} =
   Answer.Worker.activate answer ;
-  Sender.activate sender
+  Sender.Worker.activate sender
 
-let wakeup t = Lwt_condition.signal t.sender.restart_discovery ()
+let wakeup t =
+  Lwt_condition.signal
+    (Sender.Worker.state t.sender.worker_state).restart_discovery
+    ()
 
 let shutdown t =
-  Lwt.join
-    [
-      Answer.Worker.shutdown t.answer.worker_state;
-      Error_monad.cancel_with_exceptions t.sender.canceler;
-    ]
+  Lwt.join [Answer.Worker.shutdown t.answer; Sender.Worker.shutdown t.sender]
