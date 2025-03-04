@@ -29,6 +29,12 @@ let empty = function
       Resto {dir = Tezos_rpc.Directory.empty; extra = EndpointMap.empty}
   | Configuration.Dream -> Dream []
 
+let merge dir to_add =
+  match dir with
+  | Resto {dir; extra} ->
+      Resto {dir = Tezos_rpc.Directory.merge dir to_add; extra}
+  | d -> d
+
 let register dir service handler =
   match dir with
   | Resto {dir; extra} ->

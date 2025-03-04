@@ -156,6 +156,13 @@ let start_public_server ?delegate_health_check_to ?evm_services ?data_dir
     |> register_evm_services
     |> Evm_directory.register_metrics "/metrics"
   in
+  let*! descr =
+    match directory with
+    | Resto {dir; _} -> Tezos_rpc.Directory.describe_directory ~recurse:true dir
+    | _ -> Stdlib.failwith "I shouldn't be using dream"
+  in
+
+  Format.printf "%a %!" Tezos_rpc.Description.pp_print_directory descr ;
   let* finalizer = start_server rpc directory in
   let*! () =
     Events.is_ready

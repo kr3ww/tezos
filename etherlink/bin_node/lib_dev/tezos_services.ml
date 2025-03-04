@@ -85,7 +85,10 @@ end
 let current_level = Alpha_services.current_level
 
 (* TODO *)
-type tezlink_rpc_context = {toto : int; info : string}
+type tezlink_rpc_context = {
+  block : Tezos_shell_services.Block_services.block;
+  chain : Tezos_shell_services.Chain_services.chain;
+}
 
 let wrap conv impl p q i =
   let open Lwt_result_syntax in
@@ -122,17 +125,20 @@ let register_protocol_service ~dir ~service ~impl ~convert_output =
     (import_service service)
     (wrap convert_output impl)
 
-let make_env (_chain : Tezos_shell_services.Chain_services.chain)
-    (_block : Tezos_shell_services.Block_services.block) :
+let make_env (chain : Tezos_shell_services.Chain_services.chain)
+    (block : Tezos_shell_services.Block_services.block) :
     tezlink_rpc_context Lwt.t =
-  (* TODO *)
-  (* probably want to cache stuff here ? *)
-  Lwt.return {toto = 0; info = ""}
+  (* PLACEHOLDER? *)
+  Format.printf
+    "WE HAVE REACHED THE MAKE ENV \n block %s chain %s %!"
+    (Tezos_shell_services.Block_services.to_string block)
+    (Tezos_shell_services.Chain_services.to_string chain) ;
+  Lwt.return {block; chain}
 
 let impl_current_level (_context : tezlink_rpc_context)
     (_query : Level.level_query) _input : Level.level tzresult Lwt.t =
   (* TODO *)
-  Lwt.return @@ Error_monad.error_with ""
+  Lwt_result.return 42l
 
 let helper_dir =
   let dir : tezlink_rpc_context Tezos_rpc.Directory.t =
@@ -150,12 +156,13 @@ let directory_path =
        Tezos_shell_services.Chain_services.path
        Tezos_shell_services.Block_services.path
 
-let root_dir : unit Tezos_rpc.Directory.t =
+let dir : unit Tezos_rpc.Directory.t =
   Tezos_rpc.Directory.prefix
     directory_path
     (Tezos_rpc.Directory.map
        (fun (((), chain), block) -> make_env chain block)
        helper_dir)
+
 (*
     So, to have a rpc_context, we're going to need a Context.t
     The interface of a type registered as Context.t is defined in Environment_context

@@ -163,6 +163,8 @@ let version dir =
   Evm_directory.register0 dir version_service (fun () () ->
       Lwt.return_ok client_version)
 
+let add_tezos_dir dir = Evm_directory.merge dir Tezos_services.dir
+
 let configuration config dir =
   Evm_directory.register0 dir configuration_service (fun () () ->
       configuration_handler config |> Lwt.return_ok)
@@ -1100,7 +1102,7 @@ let dispatch_websocket_private (rpc : Configuration.rpc) ~block_production
 let directory ?delegate_health_check_to rpc validation config
     ((module Rollup_node_rpc : Services_backend_sig.S), smart_rollup_address) =
   Evm_directory.empty config.experimental_features.rpc_server
-  |> version |> configuration config
+  |> version |> add_tezos_dir |> configuration config
   |> health_check ?delegate_to:delegate_health_check_to
   |> dispatch_public
        rpc

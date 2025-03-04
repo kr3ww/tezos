@@ -1255,6 +1255,13 @@ let rpc_endpoint ?(local = false) ?(private_ = false) (evm_node : t) =
 
 let endpoint = rpc_endpoint ?local:None
 
+let endpoint_obj evm_node =
+  let host, port =
+    let host = Runner.address evm_node.persistent_state.runner in
+    (host, evm_node.persistent_state.rpc_port)
+  in
+  Endpoint.{host; scheme = "http"; port}
+
 type rpc_server = Resto | Dream
 
 let conditional_json_put ~name cond value_json json =

@@ -455,6 +455,8 @@ val rpc_endpoint : ?local:bool -> ?private_:bool -> t -> string
 (** A deprecated alias for [rpc_endpoint] where [local] optional parameter is not given. *)
 val endpoint : ?private_:bool -> t -> string
 
+val endpoint_obj : t -> Endpoint.t
+
 (** JSON-RPC request. *)
 type request = {method_ : string; parameters : JSON.u}
 

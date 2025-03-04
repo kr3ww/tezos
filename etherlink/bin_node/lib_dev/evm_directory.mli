@@ -40,6 +40,8 @@ val register :
   ('params -> 'query -> 'input -> 'output tzresult Lwt.t) ->
   t
 
+val merge : t -> unit Tezos_rpc.Directory.t -> t
+
 (** Register a new service with it's handler. The server answers with 404
     Not_Found if the handler returns [None]. *)
 val opt_register :

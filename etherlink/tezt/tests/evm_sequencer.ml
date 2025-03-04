@@ -10850,6 +10850,23 @@ let test_observer_init_from_snapshot =
   let*@ _block = Rpc.get_block_by_number ~block:"1" observer in
   unit
 
+let test_import_service =
+  register_all ~tags:["tezlink"; "rpc"] ~title:"test import rpc"
+  @@ fun {sequencer; client; _} _protocol ->
+  let path = "/chains/0/blocks/1/helpers/current_level?offset=1" in
+  let _path = "/version" in
+
+  let endpoint = Client.Foreign_endpoint (Evm_node.endpoint_obj sequencer) in
+  let* rpc_list = Client.rpc_list ~hooks ~endpoint client in
+  Format.printf "%s %!" rpc_list ;
+  let check () =
+    Curl.get_raw ~args:["-v"; "-i"] (Evm_node.endpoint sequencer ^ path)
+    |> Runnable.run
+  in
+  let* res = check () in
+  Check.((res = "something") string ~error_msg:"Expected %R but got %L") ;
+  unit
+
 let protocols = Protocol.all
 
 let () =
@@ -10998,4 +11015,5 @@ let () =
   test_apply_from_full_history_mode protocols ;
   test_tx_queue [Alpha] ;
   test_spawn_rpc protocols ;
+  test_import_service protocols ;
   test_observer_init_from_snapshot protocols
