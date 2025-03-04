@@ -20,6 +20,9 @@ module CommonStubs = struct
   external scalar_of_fr : scalar -> Bls12_381.Fr.t -> int
     = "caml_blst_scalar_from_fr_stubs"
 
+  external fr_of_scalar : Bls12_381.Fr.t -> scalar -> int
+    = "caml_blst_fr_from_scalar_stubs"
+
   external scalar_to_bytes_le : Bytes.t -> scalar -> int
     = "caml_blst_scalar_to_bytes_stubs"
 
@@ -136,6 +139,18 @@ let share_secret_key secret_polynomial ~n =
   List.init n (fun i ->
       let id = i + 1 in
       (id, polynomial_evaluation (Bls12_381.Fr.of_int id)))
+
+let aggregate_secret_key secret_keys =
+  let acc = Bls12_381.Fr.(copy zero) in
+  let tmp = Bls12_381.Fr.(copy zero) in
+  List.iter
+    (fun sk ->
+      ignore @@ CommonStubs.fr_of_scalar tmp sk ;
+      Bls12_381.Fr.add_inplace acc acc tmp)
+    secret_keys ;
+  let res = CommonStubs.allocate_scalar () in
+  ignore @@ CommonStubs.scalar_of_fr res acc ;
+  res
 
 module MinPk = struct
   module Stubs = struct
