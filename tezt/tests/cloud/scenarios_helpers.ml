@@ -72,3 +72,49 @@ let init_explorus cloud node =
     cloud
     ~name:"Explorus"
     ~url:(sf "http://explorus.io?network=%s" (Node.rpc_endpoint node))
+
+let network_to_string = function
+  | `Ghostnet -> "ghostnet"
+  | `Weeklynet -> "weeklynet"
+
+let rec check_balance_min ?endpoint ~min_balance ~account client =
+  let* balance = Client.get_balance_for ?endpoint ~account client in
+  if balance >= min_balance then (
+    Log.info
+      ~prefix:(Client.name client)
+      "Account %s funded with %s Tez"
+      account
+      (Tez.to_string balance) ;
+    unit)
+  else (
+    Log.info ~prefix:(Client.name client) "Account %s not yet funded" account ;
+    check_balance_min ?endpoint ~min_balance ~account client)
+
+let faucet ?(amount = 11_000) ?endpoint ~network ~client account =
+  let string_amount = string_of_int amount in
+  let npx_fun network =
+    Log.info ~prefix:(Client.name client) "Faucet %s found" network ;
+    Process.run
+      "npx"
+      [
+        "@tacoinfra/get-tez";
+        account;
+        "--amount";
+        string_amount;
+        "--network";
+        network;
+      ]
+  in
+  let* () =
+    Lwt.catch
+      (fun () -> npx_fun (network_to_string network))
+      (fun exn ->
+        Log.info
+          ~prefix:(Client.name client)
+          "Faucet failed with %a. You should provide %s yourself"
+          Fmt.exn
+          exn
+          account ;
+        unit)
+  in
+  check_balance_min ?endpoint ~min_balance:(Tez.of_int amount) ~account client

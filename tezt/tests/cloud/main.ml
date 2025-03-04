@@ -11,4 +11,5 @@ let () =
   Basic.register () ;
   Dal.register () ;
   Layer1.register () ;
+  Perf.register () ;
   Test.run ()
