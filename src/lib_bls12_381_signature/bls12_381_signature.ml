@@ -152,6 +152,32 @@ let aggregate_secret_key secret_keys =
   ignore @@ CommonStubs.scalar_of_fr res acc ;
   res
 
+let recover_threshold_secret_key_opt (ids_secret_keys : (int * sk) list) :
+    sk option =
+  let len = List.length ids_secret_keys in
+  if len <= 1 then None
+  else
+    let ids, secret_keys = List.split ids_secret_keys in
+    let scalars = List.map Bls12_381.Fr.of_int ids |> Array.of_list in
+    let scalars_res = Array.init len (fun _i -> Bls12_381.Fr.(copy zero)) in
+    let b = CommonStubs.lagrange_coeff_zero scalars_res scalars len in
+    if b = 0 then (
+      let coeffs = Array.to_list scalars_res in
+      let acc = Bls12_381.Fr.(copy zero) in
+      let tmp = Bls12_381.Fr.(copy zero) in
+      List.iter2
+        (fun coeff sk ->
+          (* acc = acc + coeff * sk *)
+          ignore @@ CommonStubs.fr_of_scalar tmp sk ;
+          Bls12_381.Fr.mul_inplace tmp coeff tmp ;
+          Bls12_381.Fr.add_inplace acc acc tmp)
+        coeffs
+        secret_keys ;
+      let res = CommonStubs.allocate_scalar () in
+      ignore @@ CommonStubs.scalar_of_fr res acc ;
+      Some res)
+    else None
+
 module MinPk = struct
   module Stubs = struct
     external sk_to_pk : Bls12_381.G1.t -> CommonStubs.scalar -> int

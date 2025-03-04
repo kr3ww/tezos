@@ -41,6 +41,8 @@ val share_secret_key : sk list -> n:int -> (int * sk) list
 
 val aggregate_secret_key : sk list -> sk
 
+val recover_threshold_secret_key_opt : (int * sk) list -> sk option
+
 (** BLS signatures instantiation minimizing the size of the public keys (48
     bytes) but use longer signatures (96 bytes). *)
 module MinPk : sig
