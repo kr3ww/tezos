@@ -305,7 +305,7 @@ fn next_bip_from_blueprints<Host: Runtime>(
                 }
             }
             match &config.chain_config {
-                ChainConfig::Evm(evm_config) => {
+                ChainConfig::Evm(evm_config, _) => {
                     let gas_price = crate::gas_price::base_fee_per_gas(
                         host,
                         blueprint.timestamp,
@@ -538,7 +538,7 @@ pub fn produce<Host: Runtime>(
 
     let processed_blueprint = block_in_progress.number;
     let computation_result = match &config.chain_config {
-        ChainConfig::Evm(evm_chain_config) => compute_bip(
+        ChainConfig::Evm(evm_chain_config, _) => compute_bip(
             &mut safe_host,
             &outbox_queue,
             block_in_progress,
@@ -693,10 +693,10 @@ mod tests {
 
     fn dummy_configuration() -> Configuration<EvmChainConfig> {
         Configuration {
-            chain_config: ChainConfig::Evm(EvmChainConfig::create_config(
-                DUMMY_CHAIN_ID,
-                EvmLimits::default(),
-            )),
+            chain_config: ChainConfig::Evm(
+                EvmChainConfig::create_config(DUMMY_CHAIN_ID, EvmLimits::default()),
+                None,
+            ),
             ..Configuration::default()
         }
     }

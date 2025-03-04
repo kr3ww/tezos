@@ -6,8 +6,8 @@ use primitive_types::U256;
 use tezos_ethereum::tx_common::EthereumTransactionCommon;
 
 use crate::{
-    fees::MINIMUM_BASE_FEE_PER_GAS, tick_model::constants::MAXIMUM_GAS_LIMIT,
-    transaction::TransactionL2,
+    delayed_inbox::DelayedInbox, fees::MINIMUM_BASE_FEE_PER_GAS,
+    tick_model::constants::MAXIMUM_GAS_LIMIT, transaction::TransactionL2,
 };
 
 #[derive(Clone, Copy, Debug)]
@@ -27,7 +27,10 @@ pub struct MichelsonChainConfig {
 }
 
 pub enum ChainConfig {
-    Evm(EvmChainConfig),
+    Evm(
+        EvmChainConfig,
+        Option<Box<DelayedInbox<EthereumTransactionCommon>>>,
+    ),
     Michelson(MichelsonChainConfig),
 }
 
@@ -93,14 +96,14 @@ impl ChainConfigTrait for MichelsonChainConfig {
 impl ChainConfig {
     pub fn get_chain_family(&self) -> ChainFamily {
         match self {
-            ChainConfig::Evm(_) => ChainFamily::Evm,
+            ChainConfig::Evm(_, _) => ChainFamily::Evm,
             ChainConfig::Michelson(_) => ChainFamily::Michelson,
         }
     }
 
     pub fn get_chain_id(&self) -> U256 {
         match self {
-            ChainConfig::Evm(evm_chain_config) => evm_chain_config.get_chain_id(),
+            ChainConfig::Evm(evm_chain_config, _) => evm_chain_config.get_chain_id(),
             ChainConfig::Michelson(michelson_chain_config) => {
                 michelson_chain_config.get_chain_id()
             }
@@ -134,7 +137,7 @@ impl Default for EvmLimits {
 
 impl Default for ChainConfig {
     fn default() -> Self {
-        ChainConfig::Evm(EvmChainConfig::default())
+        ChainConfig::Evm(EvmChainConfig::default(), None)
     }
 }
 
@@ -142,7 +145,9 @@ impl std::fmt::Display for ChainConfig {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let chain_family = self.get_chain_family();
         match self {
-            ChainConfig::Evm(evm_chain_config) => evm_chain_config.fmt(f, chain_family),
+            ChainConfig::Evm(evm_chain_config, _) => {
+                evm_chain_config.fmt(f, chain_family)
+            }
             ChainConfig::Michelson(michelson_chain_config) => {
                 michelson_chain_config.fmt(f, chain_family)
             }

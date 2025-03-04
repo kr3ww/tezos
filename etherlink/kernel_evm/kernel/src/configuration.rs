@@ -203,7 +203,7 @@ pub fn fetch_configuration<Host: Runtime, L2Chain: ChainConfigTrait>(
     let dal: Option<DalConfiguration> = fetch_dal_configuration(host);
     let evm_node_flag = evm_node_flag(host).unwrap_or(false);
     let chain_config =
-        ChainConfig::Evm(EvmChainConfig::create_config(chain_id, evm_limits));
+        ChainConfig::Evm(EvmChainConfig::create_config(chain_id, evm_limits), None);
     match sequencer {
         Some(sequencer) => {
             let delayed_bridge = read_delayed_transaction_bridge(host)

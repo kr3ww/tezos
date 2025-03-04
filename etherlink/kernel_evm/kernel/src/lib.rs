@@ -437,10 +437,10 @@ mod tests {
 
     fn dummy_configuration() -> Configuration<EvmChainConfig> {
         Configuration {
-            chain_config: ChainConfig::Evm(EvmChainConfig::create_config(
-                DUMMY_CHAIN_ID,
-                EvmLimits::default(),
-            )),
+            chain_config: ChainConfig::Evm(
+                EvmChainConfig::create_config(DUMMY_CHAIN_ID, EvmLimits::default()),
+                None,
+            ),
             ..Configuration::default()
         }
     }
