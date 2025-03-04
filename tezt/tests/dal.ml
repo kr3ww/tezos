@@ -674,8 +674,8 @@ let scenario_with_layer1_and_dal_nodes ?regression ?(tags = [])
     ?number_of_slots ?attestation_lag ?attestation_threshold ?traps_fraction
     ?commitment_period ?challenge_window ?(dal_enable = true) ?incentives_enable
     ?dal_rewards_weight ?activation_timestamp ?bootstrap_profile
-    ?event_sections_levels ?producer_profiles ?history_mode ?prover
-    ?l1_history_mode variant scenario =
+    ?event_sections_levels ?producer_profiles ?attester_profiles ?history_mode
+    ?prover ?l1_history_mode variant scenario =
   let description = "Testing DAL node" in
   let tags = if List.mem team tags then tags else team :: tags in
   let tags =
@@ -717,7 +717,12 @@ let scenario_with_layer1_and_dal_nodes ?regression ?(tags = [])
         ~protocol
         ~dal_enable
       @@ fun parameters cryptobox node client ->
-      with_dal_node ?bootstrap_profile ?producer_profiles ?history_mode node
+      with_dal_node
+        ?bootstrap_profile
+        ?producer_profiles
+        ?attester_profiles
+        ?history_mode
+        node
       @@ fun _key dal_node ->
       scenario protocol parameters cryptobox node client dal_node)
 

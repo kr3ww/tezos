@@ -443,7 +443,16 @@ let may_update_topics ?block_level ?proto_parameters ctxt =
     | Some proto_parameters -> Result_syntax.return proto_parameters
     | None -> get_proto_parameters ctxt ~level:(`Level block_level)
   in
-  let+ committee =
+  let* prev_committee =
+    let level =
+      Int32.pred
+      @@ Int32.add
+           block_level
+           (Int32.of_int proto_parameters.Types.attestation_lag)
+    in
+    fetch_committee ctxt ~level
+  in
+  let* new_committee =
     let level =
       Int32.add
         block_level
@@ -451,9 +460,11 @@ let may_update_topics ?block_level ?proto_parameters ctxt =
     in
     fetch_committee ctxt ~level
   in
-  Profile_manager.on_new_head
-    (get_profile_ctxt ctxt)
-    ~number_of_slots:proto_parameters.number_of_slots
-    ~number_of_shards:proto_parameters.cryptobox_parameters.number_of_shards
-    (get_gs_worker ctxt)
-    committee
+  return
+  @@ Profile_manager.on_new_head
+       (get_profile_ctxt ctxt)
+       ~number_of_slots:proto_parameters.number_of_slots
+       ~number_of_shards:proto_parameters.cryptobox_parameters.number_of_shards
+       (get_gs_worker ctxt)
+       ~prev_committee
+       ~new_committee

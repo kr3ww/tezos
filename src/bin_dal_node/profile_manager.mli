@@ -115,7 +115,8 @@ val on_new_head :
   number_of_slots:int ->
   number_of_shards:int ->
   Gossipsub.Worker.t ->
-  Committee_cache.committee ->
+  prev_committee:Committee_cache.committee ->
+  new_committee:Committee_cache.committee ->
   unit
 
 (** [get_profiles node_store] returns the list of profiles that the node tracks *)

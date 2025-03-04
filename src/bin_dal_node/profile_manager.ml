@@ -142,12 +142,13 @@ let join_topics_for_operator gs_worker ~number_of_shards slots =
       (fun slot_index ->
         let topic = Types.Topic.{slot_index; shard_index} in
         let is_new = not (Gossipsub.Worker.is_subscribed gs_worker topic) in
-        Format.eprintf
-          "join_topics_for_operator: topic: slot:%d * shard:%d -- is_new:%b - \
-           is_producer@."
-          slot_index
-          shard_index
-          is_new ;
+        if false then
+          Format.eprintf
+            "join_topics_for_operator: topic: slot:%d * shard:%d -- is_new:%b \
+             - is_producer@."
+            slot_index
+            shard_index
+            is_new ;
         if is_new then Join topic |> Gossipsub.Worker.(app_input gs_worker))
       slots
   done
@@ -155,34 +156,110 @@ let join_topics_for_operator gs_worker ~number_of_shards slots =
 (* FIXME: https://gitlab.com/tezos/tezos/-/issues/5934
    We need a mechanism to ease the tracking of newly added/removed topics.
    Especially important for bootstrap nodes as the cross product can grow quite large. *)
-let join_topics_for_bootstrap ~number_of_slots ~number_of_shards gs_worker
-    ~is_attester =
+let join_topics_for_bootstrap ~number_of_slots ~number_of_shards gs_worker =
   (* Join topics for all combinations of (all slots) * (all pkh in comittee) *)
   for shard_index = 0 to number_of_shards - 1 do
     for slot_index = 0 to number_of_slots - 1 do
       let topic = Types.Topic.{slot_index; shard_index} in
       let is_new = not (Gossipsub.Worker.is_subscribed gs_worker topic) in
-      Format.eprintf
-        "join_topics_for_bootstrap: topic: slot:%d * shard:%d -- is_new:%b - \
-         is_attester: %b@.@."
-        slot_index
-        shard_index
-        is_new
-        is_attester ;
+      if false then
+        Format.eprintf
+          "join_topics_for_bootstrap: topic: slot:%d * shard:%d -- \
+           is_new:%b@.@."
+          slot_index
+          shard_index
+          is_new ;
 
       if is_new then Join topic |> Gossipsub.Worker.(app_input gs_worker)
     done
   done
 
-let on_new_head t ~number_of_slots ~number_of_shards gs_worker _committee =
+module SI = Set.Make (Int)
+
+let debug_committees ~attesters ~prev_committee ~new_committee =
+  let open Signature.Public_key_hash in
+  Format.eprintf "##============@." ;
+  Set.fold
+    (fun delegate accu ->
+      let prev_shards =
+        Map.find_opt delegate prev_committee
+        |> Option.value ~default:[] |> SI.of_list
+      in
+      let next_shards =
+        Map.find_opt delegate new_committee
+        |> Option.value ~default:[] |> SI.of_list
+      in
+      let unchanged = SI.inter prev_shards next_shards in
+      let to_leave = SI.diff prev_shards next_shards in
+      let to_join = SI.diff next_shards prev_shards in
+      Format.eprintf
+        "## Delegate %a => unchanged:%d, to_leave:%d, to_join:%d@."
+        pp
+        delegate
+        (SI.cardinal unchanged)
+        (SI.cardinal to_leave)
+        (SI.cardinal to_join) ;
+      (* Keep the old semantics. Try to join anyway, we'll discard topics
+         effectively joined. In fact, this union is needed for the first
+         time. *)
+      let to_join = SI.union to_join unchanged in
+      (delegate, `Join to_join, `Leave to_leave) :: accu)
+    attesters
+    []
+
+let join_topics_for_attester ~number_of_slots gs_worker ~attesters
+    ~prev_committee ~new_committee =
+  let do_for_all_slots ~delegate ~shards_set ~mk_app_input ~debug =
+    SI.iter
+      (fun shard_index ->
+        for slot_index = 0 to number_of_slots - 1 do
+          let topic = Types.Topic.{slot_index; shard_index} in
+          let is_new = not (Gossipsub.Worker.is_subscribed gs_worker topic) in
+          if false then
+            Format.eprintf
+              "%s_topics_for_attester %a: topic: slot:%d * shard:%d -- \
+               is_new:%b@.@."
+              debug
+              Signature.Public_key_hash.pp
+              delegate
+              slot_index
+              shard_index
+              is_new ;
+          if is_new then
+            mk_app_input topic |> Gossipsub.Worker.(app_input gs_worker)
+        done)
+      shards_set
+  in
+  let topics_updates =
+    debug_committees ~attesters ~prev_committee ~new_committee
+  in
+  List.iter
+    (fun (delegate, `Join to_join, `Leave to_leave) ->
+      if (not (SI.is_empty to_join)) || not (SI.is_empty to_leave) then
+        Format.eprintf
+          "### Delegate %a: %d topics to join and %d topics to leave@."
+          Signature.Public_key_hash.pp
+          delegate
+          (SI.cardinal to_join)
+          (SI.cardinal to_leave) ;
+      do_for_all_slots
+        ~delegate
+        ~shards_set:to_join
+        ~mk_app_input:(fun topic -> Join topic)
+        ~debug:"join" ;
+      do_for_all_slots
+        ~delegate
+        ~shards_set:to_leave
+        ~mk_app_input:(fun topic -> Leave topic)
+        ~debug:"leave")
+    topics_updates
+
+let on_new_head t ~number_of_slots ~number_of_shards gs_worker ~prev_committee
+    ~new_committee =
   Format.eprintf "@.@.#### Profile.on_new_head@.@.@." ;
   match t with
   | Types.Bootstrap ->
-      join_topics_for_bootstrap
-        ~number_of_slots
-        ~number_of_shards
-        gs_worker
-        ~is_attester:false
+      join_topics_for_bootstrap ~number_of_slots ~number_of_shards gs_worker
   | Operator op ->
       (* The topics associated to observers and producers can change
          if there new active bakers. However, for attesters, new slots
@@ -210,11 +287,14 @@ let on_new_head t ~number_of_slots ~number_of_shards gs_worker _committee =
          in
             join_topics_for_operator gs_worker sub_committee all_slots
       *)
-      join_topics_for_bootstrap
+      let attesters = Operator_profile.attesters op in
+
+      join_topics_for_attester
         ~number_of_slots
-        ~number_of_shards
         gs_worker
-        ~is_attester:true
+        ~attesters
+        ~prev_committee
+        ~new_committee
 
 let get_profiles t =
   match t with
