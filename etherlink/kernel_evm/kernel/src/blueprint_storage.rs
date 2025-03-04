@@ -5,7 +5,7 @@
 
 use crate::block_storage;
 use crate::blueprint::Blueprint;
-use crate::configuration::{Configuration, ConfigurationMode};
+use crate::configuration::ConfigurationMode;
 use crate::error::{Error, StorageError};
 use crate::inbox::{Transaction, TransactionContent};
 use crate::sequencer_blueprint::{
@@ -359,7 +359,7 @@ fn read_all_chunks_and_validate<Host: Runtime>(
     host: &mut Host,
     blueprint_path: &OwnedPath,
     nb_chunks: u16,
-    config: &mut Configuration,
+    config_mode: &mut ConfigurationMode,
     parent_hash: H256,
     previous_timestamp: Timestamp,
 ) -> anyhow::Result<(Option<Blueprint>, usize)> {
@@ -387,7 +387,7 @@ fn read_all_chunks_and_validate<Host: Runtime>(
             StoreBlueprint::SequencerChunk(chunk) => chunks.push(chunk),
         }
     }
-    match &mut config.mode {
+    match config_mode {
         ConfigurationMode::Proxy => Ok((None, size)),
         ConfigurationMode::Sequencer {
             delayed_inbox,
@@ -425,7 +425,7 @@ fn read_all_chunks_and_validate<Host: Runtime>(
 
 pub fn read_blueprint<Host: Runtime>(
     host: &mut Host,
-    config: &mut Configuration,
+    config_mode: &mut ConfigurationMode,
     number: U256,
     parent_hash: H256,
     previous_timestamp: Timestamp,
@@ -448,7 +448,7 @@ pub fn read_blueprint<Host: Runtime>(
                 host,
                 &blueprint_path,
                 nb_chunks,
-                config,
+                config_mode,
                 parent_hash,
                 previous_timestamp,
             )?;
@@ -479,7 +479,7 @@ pub fn read_blueprint<Host: Runtime>(
 #[cfg(test)]
 pub fn read_next_blueprint<Host: Runtime>(
     host: &mut Host,
-    config: &mut Configuration,
+    config_mode: &mut ConfigurationMode,
 ) -> anyhow::Result<(Option<Blueprint>, usize)> {
     let (number, parent_hash, previous_timestamp) =
         match block_storage::read_current(host) {
@@ -490,7 +490,7 @@ pub fn read_next_blueprint<Host: Runtime>(
                 Timestamp::from(0),
             ),
         };
-    read_blueprint(host, config, number, parent_hash, previous_timestamp)
+    read_blueprint(host, config_mode, number, parent_hash, previous_timestamp)
 }
 
 pub fn drop_blueprint<Host: Runtime>(host: &mut Host, number: U256) -> Result<(), Error> {
@@ -511,7 +511,7 @@ mod tests {
 
     use super::*;
     use crate::block::GENESIS_PARENT_HASH;
-    use crate::configuration::{DalConfiguration, Limits, TezosContracts};
+    use crate::configuration::DalConfiguration;
     use crate::delayed_inbox::Hash;
     use crate::storage::store_last_info_per_level_timestamp;
     use primitive_types::H256;
@@ -539,19 +539,13 @@ mod tests {
         } else {
             None
         };
-        let mut config = Configuration {
-            tezos_contracts: TezosContracts::default(),
-            mode: ConfigurationMode::Sequencer {
-                delayed_bridge,
-                delayed_inbox: Box::new(delayed_inbox),
-                sequencer,
-                dal,
-                evm_node_flag: false,
-                max_blueprint_lookahead_in_seconds: 100_000i64,
-            },
-            limits: Limits::default(),
-            enable_fa_bridge: false,
-            garbage_collect_blocks: false,
+        let mut config_mode = ConfigurationMode::Sequencer {
+            delayed_bridge,
+            delayed_inbox: Box::new(delayed_inbox),
+            sequencer,
+            dal,
+            evm_node_flag: false,
+            max_blueprint_lookahead_in_seconds: 100_000i64,
         };
 
         let dummy_tx_hash = Hash([0u8; TRANSACTION_HASH_SIZE]);
@@ -612,7 +606,7 @@ mod tests {
 
         // Reading the next blueprint should be None, as the delayed hash
         // isn't in the delayed inbox
-        let blueprint = read_next_blueprint(&mut host, &mut config)
+        let blueprint = read_next_blueprint(&mut host, &mut config_mode)
             .expect("Reading next blueprint should work");
         assert!(blueprint.0.is_none());
 
@@ -669,7 +663,7 @@ mod tests {
 
         // Reading the next blueprint should be None, as the parent hash
         // is invalid
-        let blueprint = read_next_blueprint(&mut host, &mut config)
+        let blueprint = read_next_blueprint(&mut host, &mut config_mode)
             .expect("Reading next blueprint should work");
         assert!(blueprint.0.is_none());
 

@@ -249,7 +249,7 @@ enum BlueprintParsing {
 fn next_bip_from_blueprints<Host: Runtime>(
     host: &mut Host,
     tick_counter: &TickCounter,
-    config: &mut Configuration,
+    config_mode: &mut ConfigurationMode,
     kernel_upgrade: &Option<KernelUpgrade>,
     minimum_base_fee_per_gas: U256,
 ) -> Result<BlueprintParsing, anyhow::Error> {
@@ -277,7 +277,7 @@ fn next_bip_from_blueprints<Host: Runtime>(
     };
     let (blueprint, size) = read_blueprint(
         host,
-        config,
+        config_mode,
         current_block_number,
         current_block_parent_hash,
         previous_timestamp,
@@ -498,7 +498,7 @@ pub fn produce<Host: Runtime>(
                 let block_in_progress = match next_bip_from_blueprints(
                     safe_host.host,
                     &tick_counter,
-                    config,
+                    &mut config.mode,
                     &kernel_upgrade,
                     minimum_base_fee_per_gas,
                 )? {
@@ -1719,7 +1719,7 @@ mod tests {
         );
 
         let _next_blueprint =
-            read_next_blueprint(&mut host, &mut Configuration::default())
+            read_next_blueprint(&mut host, &mut ConfigurationMode::Proxy)
                 .expect("The next blueprint should be available");
     }
 
