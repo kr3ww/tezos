@@ -8,7 +8,7 @@ use crate::blueprint_storage::{
     clear_all_blueprints, read_current_block_header, store_forced_blueprint,
     store_inbox_blueprint,
 };
-use crate::chains::ChainConfigTrait;
+use crate::chains::ChainConfig;
 use crate::configuration::{
     Configuration, ConfigurationMode, DalConfiguration, TezosContracts,
 };
@@ -21,6 +21,7 @@ use crate::transaction::TransactionL2;
 use anyhow::Ok;
 use std::ops::Add;
 use tezos_crypto_rs::hash::ContractKt1Hash;
+use tezos_ethereum::tx_common::EthereumTransactionCommon;
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_smart_rollup_encoding::public_key::PublicKey;
@@ -153,20 +154,22 @@ fn fetch_sequencer_blueprints<Host: Runtime, Tx: TransactionL2>(
 // Never inlined when the kernel is compiled for benchmarks, to ensure the
 // function is visible in the profiling results.
 #[cfg_attr(feature = "benchmark", inline(never))]
-pub fn fetch_blueprints<Host: Runtime, L2Chain: ChainConfigTrait>(
+pub fn fetch_blueprints<Host: Runtime>(
     host: &mut Host,
     smart_rollup_address: [u8; RAW_ROLLUP_ADDRESS_SIZE],
-    config: &mut Configuration<L2Chain>,
+    config: &mut Configuration,
 ) -> Result<StageOneStatus, anyhow::Error> {
-    match &mut config.mode {
-        ConfigurationMode::Sequencer {
-            delayed_bridge,
-            delayed_inbox,
-            sequencer,
-            dal,
-            evm_node_flag: _,
-            max_blueprint_lookahead_in_seconds: _,
-        } => fetch_sequencer_blueprints(
+    match (&config.mode, &mut config.chain_config) {
+        (
+            ConfigurationMode::Sequencer {
+                delayed_bridge,
+                sequencer,
+                dal,
+                evm_node_flag: _,
+                max_blueprint_lookahead_in_seconds: _,
+            },
+            ChainConfig::Evm(_, Some(delayed_inbox)),
+        ) => fetch_sequencer_blueprints(
             host,
             smart_rollup_address,
             &config.tezos_contracts,
@@ -178,13 +181,28 @@ pub fn fetch_blueprints<Host: Runtime, L2Chain: ChainConfigTrait>(
             config.enable_fa_bridge,
             config.garbage_collect_blocks,
         ),
-        ConfigurationMode::Proxy => fetch_proxy_blueprints::<Host, L2Chain::Tx>(
-            host,
-            smart_rollup_address,
-            &config.tezos_contracts,
-            config.enable_fa_bridge,
-            config.garbage_collect_blocks,
-        ),
+        (ConfigurationMode::Proxy, ChainConfig::Evm(_, _)) => {
+            fetch_proxy_blueprints::<Host, EthereumTransactionCommon>(
+                host,
+                smart_rollup_address,
+                &config.tezos_contracts,
+                config.enable_fa_bridge,
+                config.garbage_collect_blocks,
+            )
+        }
+        (_, ChainConfig::Michelson(_)) => {
+            fetch_proxy_blueprints::<Host, EthereumTransactionCommon>(
+                host,
+                smart_rollup_address,
+                &config.tezos_contracts,
+                config.enable_fa_bridge,
+                config.garbage_collect_blocks,
+            )
+        }
+        (_, _) => {
+            log!(host, Debug, "Unexpected settings");
+            Ok(StageOneStatus::Skipped)
+        }
     }
 }
 
@@ -235,7 +253,7 @@ mod tests {
     fn dummy_sequencer_config(
         enable_dal: bool,
         kernel_slots: Option<Vec<u8>>,
-    ) -> Configuration<EvmChainConfig> {
+    ) -> Configuration {
         let mut host = MockKernelHost::default();
         let delayed_inbox =
             DelayedInbox::new(&mut host).expect("Delayed inbox should be created");
@@ -263,7 +281,6 @@ mod tests {
             },
             mode: ConfigurationMode::Sequencer {
                 delayed_bridge,
-                delayed_inbox: Box::new(delayed_inbox),
                 sequencer,
                 dal,
                 evm_node_flag: false,
@@ -271,12 +288,15 @@ mod tests {
             },
             maximum_allowed_ticks: MAX_ALLOWED_TICKS,
             enable_fa_bridge: false,
-            chain_config: ChainConfig::default(),
+            chain_config: ChainConfig::Evm(
+                EvmChainConfig::default(),
+                Some(Box::new(delayed_inbox)),
+            ),
             garbage_collect_blocks: false,
         }
     }
 
-    fn dummy_proxy_configuration() -> Configuration<EvmChainConfig> {
+    fn dummy_proxy_configuration() -> Configuration {
         let contracts = TezosContracts::default();
         Configuration {
             tezos_contracts: TezosContracts {
@@ -291,7 +311,7 @@ mod tests {
         }
     }
 
-    fn get_dal_slots(conf: &Configuration<EvmChainConfig>) -> Option<Vec<u8>> {
+    fn get_dal_slots(conf: &Configuration) -> Option<Vec<u8>> {
         match &conf.mode {
             ConfigurationMode::Sequencer {
                 dal: Some(DalConfiguration { slot_indices }),
@@ -372,7 +392,7 @@ mod tests {
         ]
     }
 
-    fn delayed_bridge(conf: &Configuration<EvmChainConfig>) -> ContractKt1Hash {
+    fn delayed_bridge(conf: &Configuration) -> ContractKt1Hash {
         match &conf.mode {
             ConfigurationMode::Proxy => panic!("No delayed bridge in proxy mode"),
             ConfigurationMode::Sequencer { delayed_bridge, .. } => delayed_bridge.clone(),
@@ -380,14 +400,23 @@ mod tests {
     }
 
     fn delayed_inbox_is_empty<Host: Runtime>(
-        conf: &Configuration<EvmChainConfig>,
+        conf: &Configuration,
         host: &mut Host,
     ) -> bool {
-        match &conf.mode {
-            ConfigurationMode::Proxy => panic!("No delayed inbox in proxy mode"),
-            ConfigurationMode::Sequencer { delayed_inbox, .. } => {
+        match &conf.chain_config {
+            ChainConfig::Evm(_, Some(delayed_inbox)) => {
                 delayed_inbox.is_empty(host).unwrap()
             }
+            _ => panic!("No delayed inbox in proxy mode"),
+        }
+    }
+
+    fn retrieve_evm_delayed_inbox(
+        chain_config: &mut ChainConfig,
+    ) -> &mut Option<Box<DelayedInbox<EthereumTransactionCommon>>> {
+        match chain_config {
+            ChainConfig::Evm(_, delayed_inbox) => delayed_inbox,
+            ChainConfig::Michelson(_) => panic!("This test should be an EVM test"),
         }
     }
 
@@ -399,9 +428,13 @@ mod tests {
         let mut conf = dummy_proxy_configuration();
         fetch_blueprints(&mut host, DEFAULT_SR_ADDRESS, &mut conf).expect("fetch failed");
 
-        match read_next_blueprint(&mut host, &mut conf.mode)
-            .expect("Blueprint reading shouldn't fail")
-            .0
+        match read_next_blueprint::<MockKernelHost, EvmChainConfig>(
+            &mut host,
+            &mut conf.mode,
+            &mut None,
+        )
+        .expect("Blueprint reading shouldn't fail")
+        .0
         {
             Some(Blueprint { transactions, .. }) => assert!(transactions.len() == 1),
             _ => panic!("There should be a blueprint"),
@@ -420,9 +453,13 @@ mod tests {
         let mut conf = dummy_proxy_configuration();
         fetch_blueprints(&mut host, DEFAULT_SR_ADDRESS, &mut conf).expect("fetch failed");
 
-        match read_next_blueprint(&mut host, &mut conf.mode)
-            .expect("Blueprint reading shouldn't fail")
-            .0
+        match read_next_blueprint::<MockKernelHost, EvmChainConfig>(
+            &mut host,
+            &mut conf.mode,
+            &mut None,
+        )
+        .expect("Blueprint reading shouldn't fail")
+        .0
         {
             Some(Blueprint { transactions, .. }) => assert!(transactions.len() == 1),
             _ => panic!("There should be a blueprint"),
@@ -436,10 +473,15 @@ mod tests {
         let mut conf = dummy_sequencer_config(enable_dal, None);
         fetch_blueprints(&mut host, DEFAULT_SR_ADDRESS, &mut conf).expect("fetch failed");
 
-        if read_next_blueprint(&mut host, &mut conf.mode)
-            .expect("Blueprint reading shouldn't fail")
-            .0
-            .is_some()
+        let delayed_inbox = retrieve_evm_delayed_inbox(&mut conf.chain_config);
+        if read_next_blueprint::<MockKernelHost, EvmChainConfig>(
+            &mut host,
+            &mut conf.mode,
+            delayed_inbox,
+        )
+        .expect("Blueprint reading shouldn't fail")
+        .0
+        .is_some()
         {
             panic!("No blueprint should have been produced")
         }
@@ -466,10 +508,15 @@ mod tests {
         let mut conf = dummy_sequencer_config(enable_dal, None);
         fetch_blueprints(&mut host, DEFAULT_SR_ADDRESS, &mut conf).expect("fetch failed");
 
-        if read_next_blueprint(&mut host, &mut conf.mode)
-            .expect("Blueprint readin g shouldn't fail")
-            .0
-            .is_some()
+        let delayed_inbox = retrieve_evm_delayed_inbox(&mut conf.chain_config);
+        if read_next_blueprint::<MockKernelHost, EvmChainConfig>(
+            &mut host,
+            &mut conf.mode,
+            delayed_inbox,
+        )
+        .expect("Blueprint readin g shouldn't fail")
+        .0
+        .is_some()
         {
             panic!("No blueprint should have been produced")
         }
@@ -493,10 +540,12 @@ mod tests {
         let mut conf = dummy_sequencer_config(enable_dal, None);
         fetch_blueprints(&mut host, DEFAULT_SR_ADDRESS, &mut conf).expect("fetch failed");
 
+        let delayed_inbox = retrieve_evm_delayed_inbox(&mut conf.chain_config);
         // The dummy chunk in the inbox is registered at block 10
-        if read_blueprint(
+        if read_blueprint::<MockKernelHost, EvmChainConfig>(
             &mut host,
             &mut conf.mode,
+            delayed_inbox,
             U256::from(10),
             crate::block::GENESIS_PARENT_HASH,
             Timestamp::from(0),
@@ -527,10 +576,15 @@ mod tests {
         let mut conf = dummy_sequencer_config(enable_dal, None);
         fetch_blueprints(&mut host, DEFAULT_SR_ADDRESS, &mut conf).expect("fetch failed");
 
-        if read_next_blueprint(&mut host, &mut conf.mode)
-            .expect("Blueprint reading shouldn't fail")
-            .0
-            .is_some()
+        let delayed_inbox = retrieve_evm_delayed_inbox(&mut conf.chain_config);
+        if read_next_blueprint::<MockKernelHost, EvmChainConfig>(
+            &mut host,
+            &mut conf.mode,
+            delayed_inbox,
+        )
+        .expect("Blueprint reading shouldn't fail")
+        .0
+        .is_some()
         {
             panic!("There shouldn't be a blueprint, the chunk is signed by the wrong key")
         }
@@ -572,10 +626,16 @@ mod tests {
 
         // The dummy chunk in the inbox is registered at block 10
         store_current_number(&mut host, U256::from(9)).unwrap();
-        if read_next_blueprint(&mut host, &mut conf.mode)
-            .expect("Blueprint reading shouldn't fail")
-            .0
-            .is_some()
+
+        let delayed_inbox = retrieve_evm_delayed_inbox(&mut conf.chain_config);
+        if read_next_blueprint::<MockKernelHost, EvmChainConfig>(
+            &mut host,
+            &mut conf.mode,
+            delayed_inbox,
+        )
+        .expect("Blueprint reading shouldn't fail")
+        .0
+        .is_some()
         {
             panic!("The sequencer chunk shouldn't have been injected")
         }
@@ -603,10 +663,15 @@ mod tests {
         }
         fetch_blueprints(&mut host, DEFAULT_SR_ADDRESS, &mut conf).expect("fetch failed");
 
-        if read_next_blueprint(&mut host, &mut conf.mode)
-            .expect("Blueprint reading shouldn't fail")
-            .0
-            .is_some()
+        let delayed_inbox = retrieve_evm_delayed_inbox(&mut conf.chain_config);
+        if read_next_blueprint::<MockKernelHost, EvmChainConfig>(
+            &mut host,
+            &mut conf.mode,
+            delayed_inbox,
+        )
+        .expect("Blueprint reading shouldn't fail")
+        .0
+        .is_some()
         {
             panic!("There shouldn't be a blueprint, the transaction comes from the delayed bridge")
         }
@@ -638,10 +703,15 @@ mod tests {
         }
         fetch_blueprints(&mut host, DEFAULT_SR_ADDRESS, &mut conf).expect("fetch failed");
 
-        if read_next_blueprint(&mut host, &mut conf.mode)
-            .expect("Blueprint reading shouldn't fail")
-            .0
-            .is_some()
+        let delayed_inbox = retrieve_evm_delayed_inbox(&mut conf.chain_config);
+        if read_next_blueprint::<MockKernelHost, EvmChainConfig>(
+            &mut host,
+            &mut conf.mode,
+            delayed_inbox,
+        )
+        .expect("Blueprint reading shouldn't fail")
+        .0
+        .is_some()
         {
             panic!("There shouldn't be a blueprint, the transaction comes from the delayed bridge")
         }
@@ -674,7 +744,8 @@ mod tests {
         }
         fetch_blueprints(&mut host, DEFAULT_SR_ADDRESS, &mut conf).expect("fetch failed");
 
-        match read_next_blueprint(&mut host, &mut conf.mode)
+        let delayed_inbox = retrieve_evm_delayed_inbox(&mut conf.chain_config);
+        match read_next_blueprint::<MockKernelHost, EvmChainConfig>(&mut host, &mut conf.mode, delayed_inbox)
             .expect("Blueprint reading shouldn't fail").0
         {
             None => panic!("There should be a blueprint"),
@@ -698,9 +769,14 @@ mod tests {
         );
         fetch_blueprints(&mut host, DEFAULT_SR_ADDRESS, &mut conf).expect("fetch failed");
 
-        match read_next_blueprint(&mut host, &mut conf.mode)
-            .expect("Blueprint reading shouldn't fail")
-            .0
+        let delayed_inbox = retrieve_evm_delayed_inbox(&mut conf.chain_config);
+        match read_next_blueprint::<MockKernelHost, EvmChainConfig>(
+            &mut host,
+            &mut conf.mode,
+            delayed_inbox,
+        )
+        .expect("Blueprint reading shouldn't fail")
+        .0
         {
             None => panic!("There should be a blueprint"),
             Some(Blueprint { transactions, .. }) => assert_eq!(
@@ -727,9 +803,14 @@ mod tests {
         );
         fetch_blueprints(&mut host, DEFAULT_SR_ADDRESS, &mut conf).expect("fetch failed");
 
-        match read_next_blueprint(&mut host, &mut conf.mode)
-            .expect("Blueprint reading shouldn't fail")
-            .0
+        let delayed_inbox = retrieve_evm_delayed_inbox(&mut conf.chain_config);
+        match read_next_blueprint::<MockKernelHost, EvmChainConfig>(
+            &mut host,
+            &mut conf.mode,
+            delayed_inbox,
+        )
+        .expect("Blueprint reading shouldn't fail")
+        .0
         {
             None => panic!("There should be a blueprint"),
             Some(Blueprint { transactions, .. }) => assert_eq!(
@@ -753,10 +834,15 @@ mod tests {
         );
         fetch_blueprints(&mut host, DEFAULT_SR_ADDRESS, &mut conf).expect("fetch failed");
 
-        if read_next_blueprint(&mut host, &mut conf.mode)
-            .expect("Blueprint reading shouldn't fail")
-            .0
-            .is_some()
+        let delayed_inbox = retrieve_evm_delayed_inbox(&mut conf.chain_config);
+        if read_next_blueprint::<MockKernelHost, EvmChainConfig>(
+            &mut host,
+            &mut conf.mode,
+            delayed_inbox,
+        )
+        .expect("Blueprint reading shouldn't fail")
+        .0
+        .is_some()
         {
             panic!("There shouldn't be a blueprint, the transaction comes from the delayed bridge")
         }
@@ -809,7 +895,7 @@ mod tests {
 
     fn setup_dal_signal(
         host: &mut MockKernelHost,
-        conf: &mut Configuration<EvmChainConfig>,
+        conf: &mut Configuration,
         signal_slots: Option<Vec<u8>>,
         filled_slots: Option<Vec<u8>>,
     ) {
@@ -837,10 +923,15 @@ mod tests {
 
         setup_dal_signal(&mut host, &mut conf, None, None);
 
-        if read_next_blueprint(&mut host, &mut conf.mode)
-            .expect("Blueprint reading shouldn't fail")
-            .0
-            .is_none()
+        let delayed_inbox = retrieve_evm_delayed_inbox(&mut conf.chain_config);
+        if read_next_blueprint::<MockKernelHost, EvmChainConfig>(
+            &mut host,
+            &mut conf.mode,
+            delayed_inbox,
+        )
+        .expect("Blueprint reading shouldn't fail")
+        .0
+        .is_none()
         {
             panic!("There should be a blueprint in the DAL slot")
         }
@@ -853,10 +944,15 @@ mod tests {
 
         setup_dal_signal(&mut host, &mut conf, Some(vec![21]), Some(vec![]));
 
-        if read_next_blueprint(&mut host, &mut conf.mode)
-            .expect("Blueprint reading shouldn't fail")
-            .0
-            .is_some()
+        let delayed_inbox = retrieve_evm_delayed_inbox(&mut conf.chain_config);
+        if read_next_blueprint::<MockKernelHost, EvmChainConfig>(
+            &mut host,
+            &mut conf.mode,
+            delayed_inbox,
+        )
+        .expect("Blueprint reading shouldn't fail")
+        .0
+        .is_some()
         {
             panic!("There shouldn't be a blueprint fetched from DAL slots, as the slot is empty")
         }
@@ -869,10 +965,15 @@ mod tests {
 
         setup_dal_signal(&mut host, &mut conf, None, None);
 
-        if read_next_blueprint(&mut host, &mut conf.mode)
-            .expect("Blueprint reading shouldn't fail")
-            .0
-            .is_none()
+        let delayed_inbox = retrieve_evm_delayed_inbox(&mut conf.chain_config);
+        if read_next_blueprint::<MockKernelHost, EvmChainConfig>(
+            &mut host,
+            &mut conf.mode,
+            delayed_inbox,
+        )
+        .expect("Blueprint reading shouldn't fail")
+        .0
+        .is_none()
         {
             panic!("There should be a blueprint in the DAL slot")
         }
@@ -885,10 +986,15 @@ mod tests {
 
         setup_dal_signal(&mut host, &mut conf, Some(vec![6]), None);
 
-        if read_next_blueprint(&mut host, &mut conf.mode)
-            .expect("Blueprint reading shouldn't fail")
-            .0
-            .is_some()
+        let delayed_inbox = retrieve_evm_delayed_inbox(&mut conf.chain_config);
+        if read_next_blueprint::<MockKernelHost, EvmChainConfig>(
+            &mut host,
+            &mut conf.mode,
+            delayed_inbox,
+        )
+        .expect("Blueprint reading shouldn't fail")
+        .0
+        .is_some()
         {
             panic!("The DAL signal shouldn't have been applied by the kernel, and the blueprint shouldn't have been read")
         }
@@ -901,10 +1007,15 @@ mod tests {
 
         setup_dal_signal(&mut host, &mut conf, Some(vec![21]), None);
 
-        if read_next_blueprint(&mut host, &mut conf.mode)
-            .expect("Blueprint reading shouldn't fail")
-            .0
-            .is_some()
+        let delayed_inbox = retrieve_evm_delayed_inbox(&mut conf.chain_config);
+        if read_next_blueprint::<MockKernelHost, EvmChainConfig>(
+            &mut host,
+            &mut conf.mode,
+            delayed_inbox,
+        )
+        .expect("Blueprint reading shouldn't fail")
+        .0
+        .is_some()
         {
             panic!("The DAL signal shouldn't have been applied by the kernel, and the blueprint shouldn't have been read")
         }

@@ -6,7 +6,6 @@
 //! chain into a new deployment. It is not tick-safe, and should obviously not be used in a
 //! production setup.
 
-use crate::chains::EvmChainConfig;
 use crate::configuration::{fetch_configuration, CHAIN_ID};
 use crate::storage::{read_chain_id, ADMIN, SEQUENCER};
 use primitive_types::U256;
@@ -108,6 +107,6 @@ pub fn reveal_storage<Host: Runtime>(
     log!(host, Info, "Done revealing");
 
     let chain_id = read_chain_id(host).unwrap_or(U256::from(CHAIN_ID));
-    let configuration = fetch_configuration::<Host, EvmChainConfig>(host, chain_id);
+    let configuration = fetch_configuration::<Host>(host, chain_id);
     log!(host, Info, "Configuration {}", configuration);
 }

@@ -14,7 +14,6 @@ use crate::blueprint_storage::{
     EVMBlockHeader,
 };
 use crate::chains::{ChainConfig, ChainConfigTrait, EvmChainConfig, EvmLimits};
-use crate::configuration::ConfigurationMode;
 use crate::delayed_inbox::DelayedInbox;
 use crate::error::Error;
 use crate::event::Event;
@@ -253,7 +252,7 @@ enum BlueprintParsing {
 fn next_bip_from_blueprints<Host: Runtime>(
     host: &mut Host,
     tick_counter: &TickCounter,
-    config: &mut Configuration<EvmChainConfig>,
+    config: &mut Configuration,
     kernel_upgrade: &Option<KernelUpgrade>,
 ) -> Result<BlueprintParsing, anyhow::Error> {
     let (
@@ -286,26 +285,27 @@ fn next_bip_from_blueprints<Host: Runtime>(
             vec![0; 32],
         ),
     };
-    let (blueprint, size) = read_blueprint(
-        host,
-        &mut config.mode,
-        current_block_number,
-        current_block_parent_hash,
-        previous_timestamp,
-    )?;
-    log!(host, Benchmarking, "Size of blueprint: {}", size);
-    match blueprint {
-        Some(blueprint) => {
-            if let Some(kernel_upgrade) = kernel_upgrade {
-                if blueprint.timestamp >= kernel_upgrade.activation_timestamp {
-                    upgrade::upgrade(host, kernel_upgrade.preimage_hash)?;
-                    // We abort the call, as there is no blueprint to execute,
-                    // the kernel will reboot.
-                    return Ok(BlueprintParsing::None);
-                }
-            }
-            match &config.chain_config {
-                ChainConfig::Evm(evm_config, _) => {
+    match &mut config.chain_config {
+        ChainConfig::Evm(evm_config, delayed_inbox) => {
+            let (blueprint, size) = read_blueprint::<Host, EvmChainConfig>(
+                host,
+                &mut config.mode,
+                delayed_inbox,
+                current_block_number,
+                current_block_parent_hash,
+                previous_timestamp,
+            )?;
+            log!(host, Benchmarking, "Size of blueprint: {}", size);
+            match blueprint {
+                Some(blueprint) => {
+                    if let Some(kernel_upgrade) = kernel_upgrade {
+                        if blueprint.timestamp >= kernel_upgrade.activation_timestamp {
+                            upgrade::upgrade(host, kernel_upgrade.preimage_hash)?;
+                            // We abort the call, as there is no blueprint to execute,
+                            // the kernel will reboot.
+                            return Ok(BlueprintParsing::None);
+                        }
+                    }
                     let gas_price = crate::gas_price::base_fee_per_gas(
                         host,
                         blueprint.timestamp,
@@ -329,10 +329,10 @@ fn next_bip_from_blueprints<Host: Runtime>(
                     );
                     Ok(BlueprintParsing::Next(Box::new(bip)))
                 }
-                ChainConfig::Michelson(_) => panic!("Implement Tezlink"),
+                None => Ok(BlueprintParsing::None),
             }
         }
-        None => Ok(BlueprintParsing::None),
+        ChainConfig::Michelson(_) => panic!("Implement Tezlink"),
     }
 }
 
@@ -443,7 +443,7 @@ fn promote_block<Host: Runtime>(
     outbox_queue: &OutboxQueue<'_, impl Path>,
     block_in_progress_provenance: &BlockInProgressProvenance,
     block: EthBlock,
-    config: &mut Configuration<EvmChainConfig>,
+    chain_config: &mut ChainConfig,
     delayed_txs: Vec<TransactionHash>,
 ) -> anyhow::Result<()> {
     if let BlockInProgressProvenance::Storage = block_in_progress_provenance {
@@ -471,16 +471,17 @@ fn promote_block<Host: Runtime>(
         written
     );
 
-    if let ConfigurationMode::Sequencer { delayed_inbox, .. } = &mut config.mode {
-        clean_delayed_transactions(safe_host.host, delayed_inbox, delayed_txs)?;
+    match chain_config {
+        ChainConfig::Evm(_, Some(delayed_inbox)) => {
+            clean_delayed_transactions(safe_host.host, delayed_inbox, delayed_txs)
+        }
+        _ => Ok(()),
     }
-
-    Ok(())
 }
 
 pub fn produce<Host: Runtime>(
     host: &mut Host,
-    config: &mut Configuration<EvmChainConfig>,
+    config: &mut Configuration,
     sequencer_pool_address: Option<H160>,
     tracer_input: Option<TracerInput>,
 ) -> Result<ComputationResult, anyhow::Error> {
@@ -564,7 +565,7 @@ pub fn produce<Host: Runtime>(
                 &outbox_queue,
                 &block_in_progress_provenance,
                 *block,
-                config,
+                &mut config.chain_config,
                 included_delayed_transactions,
             )?;
             Ok(ComputationResult::RebootNeeded)
@@ -614,6 +615,7 @@ mod tests {
     use crate::blueprint_storage::store_inbox_blueprint;
     use crate::blueprint_storage::store_inbox_blueprint_by_number;
     use crate::chains::EvmChainConfig;
+    use crate::configuration::ConfigurationMode;
     use crate::fees::DA_FEE_PER_BYTE;
     use crate::fees::MINIMUM_BASE_FEE_PER_GAS;
     use crate::storage::read_block_in_progress;
@@ -691,7 +693,7 @@ mod tests {
     const DUMMY_BASE_FEE_PER_GAS: u64 = MINIMUM_BASE_FEE_PER_GAS;
     const DUMMY_DA_FEE: u64 = DA_FEE_PER_BYTE;
 
-    fn dummy_configuration() -> Configuration<EvmChainConfig> {
+    fn dummy_configuration() -> Configuration {
         Configuration {
             chain_config: ChainConfig::Evm(
                 EvmChainConfig::create_config(DUMMY_CHAIN_ID, EvmLimits::default()),
@@ -1660,9 +1662,10 @@ mod tests {
             "There should be some transactions left"
         );
 
-        let _next_blueprint = read_next_blueprint(
+        let _next_blueprint = read_next_blueprint::<MockKernelHost, EvmChainConfig>(
             &mut host,
-            &mut ConfigurationMode::<EvmChainConfig>::Proxy,
+            &mut ConfigurationMode::Proxy,
+            &mut None,
         )
         .expect("The next blueprint should be available");
     }

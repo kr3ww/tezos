@@ -457,7 +457,8 @@ fn read_all_chunks_and_validate<Host: Runtime, L2Chain: ChainConfigTrait>(
     host: &mut Host,
     blueprint_path: &OwnedPath,
     nb_chunks: u16,
-    config_mode: &mut ConfigurationMode<L2Chain>,
+    config_mode: &mut ConfigurationMode,
+    delayed_inbox: &mut Option<Box<DelayedInbox<L2Chain::Tx>>>,
     parent_hash: H256,
     previous_timestamp: Timestamp,
 ) -> anyhow::Result<(Option<Blueprint<L2Chain::Tx>>, usize)> {
@@ -485,14 +486,16 @@ fn read_all_chunks_and_validate<Host: Runtime, L2Chain: ChainConfigTrait>(
             StoreBlueprint::SequencerChunk(chunk) => chunks.push(chunk),
         }
     }
-    match config_mode {
-        ConfigurationMode::Proxy => Ok((None, size)),
-        ConfigurationMode::Sequencer {
-            delayed_inbox,
-            evm_node_flag,
-            max_blueprint_lookahead_in_seconds,
-            ..
-        } => {
+    match (config_mode, delayed_inbox) {
+        (ConfigurationMode::Proxy, None) => Ok((None, size)),
+        (
+            ConfigurationMode::Sequencer {
+                evm_node_flag,
+                max_blueprint_lookahead_in_seconds,
+                ..
+            },
+            Some(delayed_inbox),
+        ) => {
             let validity = parse_and_validate_blueprint(
                 host,
                 chunks.concat().as_slice(),
@@ -518,12 +521,17 @@ fn read_all_chunks_and_validate<Host: Runtime, L2Chain: ChainConfigTrait>(
                 Ok((None, size))
             }
         }
+        (_, _) => {
+            log!(host, Debug, "Unexpected configuration for DelayedInbox");
+            Ok((None, size))
+        }
     }
 }
 
 pub fn read_blueprint<Host: Runtime, L2Chain: ChainConfigTrait>(
     host: &mut Host,
-    config_mode: &mut ConfigurationMode<L2Chain>,
+    config_mode: &mut ConfigurationMode,
+    delayed_inbox: &mut Option<Box<DelayedInbox<L2Chain::Tx>>>,
     number: U256,
     parent_hash: H256,
     previous_timestamp: Timestamp,
@@ -542,11 +550,12 @@ pub fn read_blueprint<Host: Runtime, L2Chain: ChainConfigTrait>(
         let available_chunks = n_subkeys as u16 - 1;
         if available_chunks == nb_chunks {
             // All chunks are available
-            let (blueprint, size) = read_all_chunks_and_validate(
+            let (blueprint, size) = read_all_chunks_and_validate::<Host, L2Chain>(
                 host,
                 &blueprint_path,
                 nb_chunks,
                 config_mode,
+                delayed_inbox,
                 parent_hash,
                 previous_timestamp,
             )?;
@@ -577,7 +586,8 @@ pub fn read_blueprint<Host: Runtime, L2Chain: ChainConfigTrait>(
 #[cfg(test)]
 pub fn read_next_blueprint<Host: Runtime, L2Chain: ChainConfigTrait>(
     host: &mut Host,
-    config_mode: &mut ConfigurationMode<L2Chain>,
+    config_mode: &mut ConfigurationMode,
+    delayed_inbox: &mut Option<Box<DelayedInbox<L2Chain::Tx>>>,
 ) -> anyhow::Result<(Option<Blueprint<L2Chain::Tx>>, usize)> {
     use crate::block_storage;
     let (number, parent_hash, previous_timestamp) =
@@ -589,7 +599,14 @@ pub fn read_next_blueprint<Host: Runtime, L2Chain: ChainConfigTrait>(
                 Timestamp::from(0),
             ),
         };
-    read_blueprint(host, config_mode, number, parent_hash, previous_timestamp)
+    read_blueprint::<Host, L2Chain>(
+        host,
+        config_mode,
+        delayed_inbox,
+        number,
+        parent_hash,
+        previous_timestamp,
+    )
 }
 
 pub fn drop_blueprint<Host: Runtime>(host: &mut Host, number: U256) -> Result<(), Error> {
@@ -640,9 +657,9 @@ mod tests {
         } else {
             None
         };
-        let mut config = ConfigurationMode::<EvmChainConfig>::Sequencer {
+        let mut sequencer_delayed_inbox = Some(Box::new(delayed_inbox));
+        let mut config = ConfigurationMode::Sequencer {
             delayed_bridge,
-            delayed_inbox: Box::new(delayed_inbox),
             sequencer,
             dal,
             evm_node_flag: false,
@@ -680,6 +697,7 @@ mod tests {
 
         let mut delayed_inbox = DelayedInbox::<EthereumTransactionCommon>::new(&mut host)
             .expect("Delayed inbox should be created");
+
         // Blueprint should have invalid parent hash
         let validity = parse_and_validate_blueprint(
             &mut host,
@@ -711,8 +729,12 @@ mod tests {
 
         // Reading the next blueprint should be None, as the delayed hash
         // isn't in the delayed inbox
-        let blueprint = read_next_blueprint(&mut host, &mut config)
-            .expect("Reading next blueprint should work");
+        let blueprint = read_next_blueprint::<MockKernelHost, EvmChainConfig>(
+            &mut host,
+            &mut config,
+            &mut sequencer_delayed_inbox,
+        )
+        .expect("Reading next blueprint should work");
         assert!(blueprint.0.is_none());
 
         // Next number should be 0, as we didn't read one
@@ -772,8 +794,12 @@ mod tests {
 
         // Reading the next blueprint should be None, as the parent hash
         // is invalid
-        let blueprint = read_next_blueprint(&mut host, &mut config)
-            .expect("Reading next blueprint should work");
+        let blueprint = read_next_blueprint::<MockKernelHost, EvmChainConfig>(
+            &mut host,
+            &mut config,
+            &mut sequencer_delayed_inbox,
+        )
+        .expect("Reading next blueprint should work");
         assert!(blueprint.0.is_none());
 
         // The blueprint 0 should have been removed

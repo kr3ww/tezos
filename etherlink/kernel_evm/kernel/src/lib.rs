@@ -12,7 +12,6 @@ use crate::migration::storage_migration;
 use crate::stage_one::fetch_blueprints;
 use crate::storage::{read_sequencer_pool_address, PRIVATE_FLAG_PATH};
 use anyhow::Context;
-use chains::{ChainConfigTrait, EvmChainConfig};
 use delayed_inbox::DelayedInbox;
 use evm_execution::Config;
 use fallback_upgrade::fallback_backup_kernel;
@@ -117,10 +116,10 @@ pub fn stage_zero<Host: Runtime>(host: &mut Host) -> Result<MigrationStatus, Err
 // Never inlined when the kernel is compiled for benchmarks, to ensure the
 // function is visible in the profiling results.
 #[cfg_attr(feature = "benchmark", inline(never))]
-pub fn stage_one<Host: Runtime, L2Chain: ChainConfigTrait>(
+pub fn stage_one<Host: Runtime>(
     host: &mut Host,
     smart_rollup_address: [u8; 20],
-    configuration: &mut Configuration<L2Chain>,
+    configuration: &mut Configuration,
 ) -> Result<StageOneStatus, anyhow::Error> {
     log!(host, Debug, "Entering stage one.");
     log!(host, Debug, "Configuration: {}", configuration);
@@ -240,8 +239,7 @@ pub fn main<Host: Runtime>(host: &mut Host) -> Result<(), anyhow::Error> {
             // in the storage.
             set_kernel_version(host)?;
             host.mark_for_reboot()?;
-            let configuration =
-                fetch_configuration::<Host, EvmChainConfig>(host, chain_id);
+            let configuration = fetch_configuration(host, chain_id);
             log!(
                 host,
                 Info,
@@ -435,7 +433,7 @@ mod tests {
     const DUMMY_BASE_FEE_PER_GAS: u64 = 12345u64;
     const DUMMY_DA_FEE: u64 = 2_000_000_000_000u64;
 
-    fn dummy_configuration() -> Configuration<EvmChainConfig> {
+    fn dummy_configuration() -> Configuration {
         Configuration {
             chain_config: ChainConfig::Evm(
                 EvmChainConfig::create_config(DUMMY_CHAIN_ID, EvmLimits::default()),

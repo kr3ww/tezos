@@ -29,11 +29,10 @@ pub struct DalConfiguration {
     pub slot_indices: Vec<u8>,
 }
 
-pub enum ConfigurationMode<L2Chain: ChainConfigTrait> {
+pub enum ConfigurationMode {
     Proxy,
     Sequencer {
         delayed_bridge: ContractKt1Hash,
-        delayed_inbox: Box<DelayedInbox<L2Chain::Tx>>,
         sequencer: PublicKey,
         dal: Option<DalConfiguration>,
         evm_node_flag: bool,
@@ -41,13 +40,12 @@ pub enum ConfigurationMode<L2Chain: ChainConfigTrait> {
     },
 }
 
-impl<L2Chain: ChainConfigTrait> std::fmt::Display for ConfigurationMode<L2Chain> {
+impl std::fmt::Display for ConfigurationMode {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             ConfigurationMode::Proxy => write!(f, "Proxy"),
             ConfigurationMode::Sequencer {
                 delayed_bridge,
-                delayed_inbox: _, // Ignoring delayed_inbox
                 sequencer,
                 dal,
                 evm_node_flag,
@@ -61,16 +59,16 @@ impl<L2Chain: ChainConfigTrait> std::fmt::Display for ConfigurationMode<L2Chain>
     }
 }
 
-pub struct Configuration<L2Chain: ChainConfigTrait> {
+pub struct Configuration {
     pub tezos_contracts: TezosContracts,
-    pub mode: ConfigurationMode<L2Chain>,
+    pub mode: ConfigurationMode,
     pub maximum_allowed_ticks: u64,
     pub enable_fa_bridge: bool,
     pub chain_config: ChainConfig,
     pub garbage_collect_blocks: bool,
 }
 
-impl<L2Chain: ChainConfigTrait> Default for Configuration<L2Chain> {
+impl Default for Configuration {
     fn default() -> Self {
         Self {
             tezos_contracts: TezosContracts::default(),
@@ -83,7 +81,7 @@ impl<L2Chain: ChainConfigTrait> Default for Configuration<L2Chain> {
     }
 }
 
-impl<L2Chain: ChainConfigTrait> std::fmt::Display for Configuration<L2Chain> {
+impl std::fmt::Display for Configuration {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
@@ -190,10 +188,10 @@ fn fetch_dal_configuration<Host: Runtime>(host: &mut Host) -> Option<DalConfigur
     }
 }
 
-pub fn fetch_configuration<Host: Runtime, L2Chain: ChainConfigTrait>(
+pub fn fetch_configuration<Host: Runtime>(
     host: &mut Host,
     chain_id: U256,
-) -> Configuration<L2Chain> {
+) -> Configuration {
     let tezos_contracts = fetch_tezos_contracts(host);
     let maximum_allowed_ticks =
         read_maximum_allowed_ticks(host).unwrap_or(MAX_ALLOWED_TICKS);
@@ -202,8 +200,7 @@ pub fn fetch_configuration<Host: Runtime, L2Chain: ChainConfigTrait>(
     let enable_fa_bridge = is_enable_fa_bridge(host).unwrap_or_default();
     let dal: Option<DalConfiguration> = fetch_dal_configuration(host);
     let evm_node_flag = evm_node_flag(host).unwrap_or(false);
-    let chain_config =
-        ChainConfig::Evm(EvmChainConfig::create_config(chain_id, evm_limits), None);
+    let evm_config = EvmChainConfig::create_config(chain_id, evm_limits);
     match sequencer {
         Some(sequencer) => {
             let delayed_bridge = read_delayed_transaction_bridge(host)
@@ -224,14 +221,16 @@ pub fn fetch_configuration<Host: Runtime, L2Chain: ChainConfigTrait>(
                     tezos_contracts,
                     mode: ConfigurationMode::Sequencer {
                         delayed_bridge,
-                        delayed_inbox: Box::new(delayed_inbox),
                         sequencer,
                         dal,
                         evm_node_flag,
                         max_blueprint_lookahead_in_seconds,
                     },
                     maximum_allowed_ticks,
-                    chain_config,
+                    chain_config: ChainConfig::Evm(
+                        evm_config,
+                        Some(Box::new(delayed_inbox)),
+                    ),
                     enable_fa_bridge,
                     garbage_collect_blocks: !evm_node_flag,
                 },
@@ -247,7 +246,7 @@ pub fn fetch_configuration<Host: Runtime, L2Chain: ChainConfigTrait>(
             tezos_contracts,
             mode: ConfigurationMode::Proxy,
             maximum_allowed_ticks,
-            chain_config,
+            chain_config: ChainConfig::Evm(evm_config, None),
             enable_fa_bridge,
             garbage_collect_blocks: false,
         },
