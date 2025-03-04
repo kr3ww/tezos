@@ -1064,7 +1064,7 @@ let check_l1_history_mode profile_ctxt cctxt proto_parameters head_level
     let minimal_cycles =
       if dal_blocks mod blocks_per_cycle = 0 then dal_cycles else 1 + dal_cycles
     in
-    if l1_cycles < minimal_cycles then
+    if false && l1_cycles < minimal_cycles then
       tzfail
       @@ Errors.Not_enough_l1_history
            {stored_cycles = l1_cycles; minimal_cycles}

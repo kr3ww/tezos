@@ -490,6 +490,8 @@ let constants_test =
     max_operations_time_to_live = 8;
   }
 
+let constants_mainnet = constants_test
+
 let test_commitments =
   lazy
     (List.map
