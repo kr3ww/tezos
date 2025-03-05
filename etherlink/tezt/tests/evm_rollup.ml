@@ -283,7 +283,7 @@ let setup_l1_contracts ~admin ?sequencer_admin client =
       ~alias:"fast_withdrawal_contract_address"
       ~amount:Tez.zero
       ~src:Constant.bootstrap5.public_key_hash
-      ~init:(sf "Pair %S {}" exchanger)
+      ~init:(sf "Pair %S %S {}" exchanger exchanger)
       ~prg:(fast_withdrawal_path ())
       ~burn_cap:Tez.one
       client
