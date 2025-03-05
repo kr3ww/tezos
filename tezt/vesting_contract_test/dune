@@ -4,7 +4,6 @@
 (executable
  (name main)
  (libraries
-  octez-rust-deps
   bls12-381.archive
   tezt
   tezt-tezos
@@ -12,7 +11,8 @@
   octez-libs.test-helpers
   octez-libs.micheline
   tezos-protocol-alpha.protocol
-  ptime)
+  ptime
+  octez-rust-deps)
  (link_flags
   (:standard)
   (:include %{workspace_root}/macos-link-flags.sexp))

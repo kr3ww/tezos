@@ -10,13 +10,13 @@ license: "MIT"
 depends: [
   "dune" { >= "3.11.1" }
   "ocaml" { >= "4.14" }
-  "octez-rust-deps" { = version }
   "bls12-381" { = version }
   "octez-libs" { = version }
   "octez-shell-libs" { = version }
   "octez-node-config" { = version }
   "octez-version" { = version }
   "tezos-dal-node-lib" { = version }
+  "octez-rust-deps" { = version }
 ]
 depopts: [
   "octez-protocol-005-PsBabyM1-libs"

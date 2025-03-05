@@ -7,7 +7,6 @@
  (package octez-signer)
  (instrumentation (backend bisect_ppx))
  (libraries
-  octez-rustzcash-deps
   bls12-381.archive
   octez-libs.base
   octez-libs.base.unix
@@ -21,7 +20,8 @@
   octez-libs.rpc-http-client-unix
   octez-libs.stdlib-unix
   octez-libs.stdlib
-  octez-shell-libs.signer-backends.unix)
+  octez-shell-libs.signer-backends.unix
+  octez-rust-deps)
  (link_flags
   (:standard)
   (:include %{workspace_root}/static-link-flags.sexp)

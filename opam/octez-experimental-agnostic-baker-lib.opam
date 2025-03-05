@@ -10,7 +10,6 @@ license: "MIT"
 depends: [
   "dune" { >= "3.11.1" }
   "ocaml" { >= "4.14" }
-  "octez-rustzcash-deps" { = version }
   "bls12-381" { = version }
   "octez-libs" { = version }
   "octez-shell-libs" { = version }

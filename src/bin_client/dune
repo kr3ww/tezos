@@ -7,7 +7,6 @@
  (package octez-client)
  (instrumentation (backend bisect_ppx))
  (libraries
-  octez-rust-deps
   bls12-381.archive
   octez-libs.base
   octez-libs.base.unix
@@ -147,7 +146,8 @@
    (-> void_for_linking-octez-protocol-alpha-libs-baking-commands-registration.empty))
   (select void_for_linking-octez-protocol-alpha-libs-plugin from
    (octez-protocol-alpha-libs.plugin -> void_for_linking-octez-protocol-alpha-libs-plugin.empty)
-   (-> void_for_linking-octez-protocol-alpha-libs-plugin.empty)))
+   (-> void_for_linking-octez-protocol-alpha-libs-plugin.empty))
+  octez-rust-deps)
  (link_flags
   (:standard)
   (:include %{workspace_root}/static-link-flags.sexp)

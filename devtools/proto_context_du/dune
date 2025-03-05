@@ -6,14 +6,14 @@
  (public_name proto_context_du)
  (package internal-devtools_proto-context-du)
  (libraries
-  octez-rust-deps
   bls12-381.archive
   octez-libs.clic
   octez-libs.base
   octez-node-config
   octez-shell-libs.store
   tezos-protocol-alpha.protocol
-  octez-protocol-alpha-libs.client)
+  octez-protocol-alpha-libs.client
+  octez-rust-deps)
  (link_flags
   (:standard)
   (:include %{workspace_root}/static-link-flags.sexp))

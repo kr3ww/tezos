@@ -7,7 +7,6 @@
  (package octez-teztale)
  (instrumentation (backend bisect_ppx))
  (libraries
-  octez-rust-deps
   bls12-381.archive
   octez-libs.base
   octez-libs.stdlib-unix
@@ -89,7 +88,8 @@
    (-> PsRiotum_machine.no.ml))
   (select alpha_machine.ml from
    (octez-protocol-alpha-libs.client -> alpha_machine.real.ml)
-   (-> alpha_machine.no.ml)))
+   (-> alpha_machine.no.ml))
+  octez-rust-deps)
  (link_flags
   (:standard)
   (:include %{workspace_root}/macos-link-flags.sexp)

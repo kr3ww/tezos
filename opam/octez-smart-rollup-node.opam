@@ -10,7 +10,6 @@ license: "MIT"
 depends: [
   "dune" { >= "3.11.1" }
   "ocaml" { >= "4.14" }
-  "octez-rust-deps" { = version }
   "bls12-381" { = version }
   "octez-libs" { = version }
   "octez-shell-libs" { = version }
@@ -18,6 +17,7 @@ depends: [
   "octez-smart-rollup-node-lib" { = version }
   "octez-smart-rollup-node-PsQuebec" { = version }
   "octez-smart-rollup-node-PsRiotum" { = version }
+  "octez-rust-deps" { = version }
 ]
 depopts: [
   "octez-smart-rollup-node-PtNairob"

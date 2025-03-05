@@ -10,7 +10,6 @@ license: "MIT"
 depends: [
   "dune" { >= "3.11.1" }
   "ocaml" { >= "4.14" }
-  "octez-rust-deps" { = version }
   "bls12-381" { = version }
   "octez-libs" { = version }
   "cmdliner" { >= "1.1.0" }
@@ -23,6 +22,7 @@ depends: [
   "memtrace"
   "octez-protocol-021-PsQuebec-libs" { = version }
   "octez-protocol-022-PsRiotum-libs" { = version }
+  "octez-rust-deps" { = version }
 ]
 depopts: [
   "octez-protocol-alpha-libs"

@@ -7,7 +7,6 @@
  (package octez-node)
  (instrumentation (backend bisect_ppx))
  (libraries
-  octez-rust-deps
   bls12-381.archive
   octez-libs.base
   octez-libs.base.unix
@@ -166,7 +165,8 @@
    (-> void_for_linking-tezos-protocol-alpha-embedded-protocol.empty))
   (select void_for_linking-octez-protocol-alpha-libs-plugin-registerer from
    (octez-protocol-alpha-libs.plugin-registerer -> void_for_linking-octez-protocol-alpha-libs-plugin-registerer.empty)
-   (-> void_for_linking-octez-protocol-alpha-libs-plugin-registerer.empty)))
+   (-> void_for_linking-octez-protocol-alpha-libs-plugin-registerer.empty))
+  octez-rust-deps)
  (preprocess (pps octez-libs.ppx_profiler))
  (preprocessor_deps (env_var TEZOS_PPX_PROFILER))
  (link_flags

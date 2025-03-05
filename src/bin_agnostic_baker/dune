@@ -7,7 +7,6 @@
  (package octez-experimental-agnostic-baker)
  (instrumentation (backend bisect_ppx))
  (libraries
-  octez-rust-deps
   bls12-381.archive
   octez-libs.base
   octez-libs.base.unix
@@ -16,7 +15,8 @@
   octez-protocol-022-PsRiotum-libs.agnostic-baker
   (select void_for_linking-octez-protocol-alpha-libs-agnostic-baker from
    (octez-protocol-alpha-libs.agnostic-baker -> void_for_linking-octez-protocol-alpha-libs-agnostic-baker.empty)
-   (-> void_for_linking-octez-protocol-alpha-libs-agnostic-baker.empty)))
+   (-> void_for_linking-octez-protocol-alpha-libs-agnostic-baker.empty))
+  octez-rust-deps)
  (link_flags
   (:standard)
   (:include %{workspace_root}/static-link-flags.sexp)

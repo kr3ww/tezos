@@ -10,13 +10,13 @@ license: "MIT"
 depends: [
   "dune" { >= "3.11.1" }
   "ocaml" { >= "4.14" }
-  "octez-rust-deps" { = version }
   "bls12-381" { = version }
   "octez-libs" { = version }
   "octez-node-config" { = version }
   "octez-shell-libs" { = version }
   "tezos-protocol-alpha" { = version }
   "octez-protocol-alpha-libs" { = version }
+  "octez-rust-deps" { = version }
 ]
 build: [
   ["rm" "-r" "vendors" "contrib"]

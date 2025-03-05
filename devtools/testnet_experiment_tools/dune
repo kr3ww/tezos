@@ -4,7 +4,6 @@
 (executable
  (name testnet_experiment_tools)
  (libraries
-  octez-rust-deps
   bls12-381.archive
   tezt
   tezt-tezos
@@ -15,7 +14,8 @@
   octez-libs.stdlib-unix
   octez-protocol-alpha-libs.client
   tezos-protocol-alpha.protocol
-  octez-protocol-alpha-libs.plugin)
+  octez-protocol-alpha-libs.plugin
+  octez-rust-deps)
  (link_flags
   (:standard)
   (:include %{workspace_root}/macos-link-flags.sexp))
@@ -68,7 +68,6 @@
 (executable
  (name simulation_scenario)
  (libraries
-  octez-rust-deps
   bls12-381.archive
   octez-libs.stdlib-unix
   octez-libs.base
@@ -80,7 +79,8 @@
   octez-node-config
   octez-shell-libs.client-base
   octez-shell-libs.client-base-unix
-  simulation_scenario_lib)
+  simulation_scenario_lib
+  octez-rust-deps)
  (link_flags
   (:standard)
   (:include %{workspace_root}/macos-link-flags.sexp)
@@ -102,13 +102,13 @@
 (executable
  (name extract_data)
  (libraries
-  octez-rust-deps
   bls12-381.archive
   octez-libs.base
   octez-libs.base.unix
   octez-shell-libs.store
   octez-libs.clic
-  octez-shell-libs.client-base-unix)
+  octez-shell-libs.client-base-unix
+  octez-rust-deps)
  (link_flags
   (:standard)
   (:include %{workspace_root}/macos-link-flags.sexp)
@@ -124,14 +124,14 @@
 (executable
  (name safety_checker)
  (libraries
-  octez-rust-deps
   bls12-381.archive
   octez-libs.base
   octez-shell-libs.store
   octez-libs.clic
   octez-node-config
   octez-shell-libs.client-base
-  octez-shell-libs.client-base-unix)
+  octez-shell-libs.client-base-unix
+  octez-rust-deps)
  (link_flags
   (:standard)
   (:include %{workspace_root}/macos-link-flags.sexp)
@@ -149,14 +149,14 @@
 (executable
  (name get_teztale_data)
  (libraries
-  octez-rust-deps
   bls12-381.archive
   octez-libs.base
   octez-libs.clic
   caqti-lwt.unix
   caqti-dynload
   octez-shell-libs.client-base
-  octez-shell-libs.client-base-unix)
+  octez-shell-libs.client-base-unix
+  octez-rust-deps)
  (link_flags
   (:standard)
   (:include %{workspace_root}/macos-link-flags.sexp))

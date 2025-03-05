@@ -35,7 +35,8 @@
  (instrumentation (backend bisect_ppx --bisect-sigterm))
  (libraries
   src_lib_protocol_environment_test_tezt_lib
-  tezt)
+  tezt
+  octez-rust-deps)
  (modules main))
 
 (rule

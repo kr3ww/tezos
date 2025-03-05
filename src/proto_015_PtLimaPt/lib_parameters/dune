@@ -19,11 +19,11 @@
 (executable
  (name gen)
  (libraries
-  octez-rust-deps
   bls12-381.archive
   octez-libs.base
   tezos-protocol-015-PtLimaPt.parameters
-  tezos-protocol-015-PtLimaPt.protocol)
+  tezos-protocol-015-PtLimaPt.protocol
+  octez-rust-deps)
  (link_flags
   (:standard)
   (:include %{workspace_root}/macos-link-flags.sexp)

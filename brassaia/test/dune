@@ -31,7 +31,8 @@
  (instrumentation (backend bisect_ppx --bisect-sigterm))
  (libraries
   brassaia_test_tezt_lib
-  tezt)
+  tezt
+  octez-rust-deps)
  (modules main))
 
 (rule

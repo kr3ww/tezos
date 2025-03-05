@@ -11,7 +11,6 @@
   test_bitset_nonce)
  (libraries
   bls12-381.archive
-  octez-evm-node-libs.evm_node_rust_deps
   octez-libs.base
   octez-libs.base.unix
   octez-libs.base-test-helpers
@@ -26,7 +25,8 @@
   octez-l2-libs.irmin_context
   tezos-protocol-alpha.protocol
   octez-shell-libs.client-base
-  octez-shell-libs.client-base-unix)
+  octez-shell-libs.client-base-unix
+  octez-evm-node-libs.evm_node_rust_deps)
  (link_flags
   (:standard)
   (:include %{workspace_root}/macos-link-flags.sexp)

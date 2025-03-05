@@ -19,11 +19,11 @@
 (executable
  (name gen)
  (libraries
-  octez-rust-deps
   bls12-381.archive
   octez-libs.base
   tezos-protocol-014-PtKathma.parameters
-  tezos-protocol-014-PtKathma.protocol)
+  tezos-protocol-014-PtKathma.protocol
+  octez-rust-deps)
  (link_flags
   (:standard)
   (:include %{workspace_root}/macos-link-flags.sexp)

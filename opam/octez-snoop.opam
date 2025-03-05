@@ -10,7 +10,6 @@ license: "MIT"
 depends: [
   "dune" { >= "3.11.1" }
   "ocaml" { >= "4.14" }
-  "octez-rust-deps" { = version }
   "bls12-381" { = version }
   "octez-libs" { = version }
   "tezos-benchmark" { = version }
@@ -20,6 +19,7 @@ depends: [
   "pyml" { >= "20220905" }
   "prbnmcn-stats" { = "0.0.6" }
   "octez-version" { = version }
+  "octez-rust-deps" { = version }
 ]
 build: [
   ["rm" "-r" "vendors" "contrib"]

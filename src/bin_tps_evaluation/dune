@@ -7,7 +7,6 @@
  (package tezos-tps-evaluation)
  (instrumentation (backend bisect_ppx))
  (libraries
-  octez-rust-deps
   bls12-381.archive
   octez-libs.base
   caqti
@@ -23,7 +22,8 @@
   tezt-tezos
   tezt-tezos.tezt-performance-regression
   uri
-  octez-libs.test-helpers)
+  octez-libs.test-helpers
+  octez-rust-deps)
  (link_flags
   (:standard)
   (:include %{workspace_root}/macos-link-flags.sexp))

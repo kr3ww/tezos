@@ -7,7 +7,6 @@
  (package octez-codec-kaitai)
  (instrumentation (backend bisect_ppx))
  (libraries
-  octez-rust-deps
   bls12-381.archive
   octez-libs.data-encoding
   kaitai-of-data-encoding
@@ -77,7 +76,8 @@
    (-> void_for_linking-octez-protocol-022-PsRiotum-libs-client.empty))
   (select void_for_linking-octez-protocol-alpha-libs-client from
    (octez-protocol-alpha-libs.client -> void_for_linking-octez-protocol-alpha-libs-client.empty)
-   (-> void_for_linking-octez-protocol-alpha-libs-client.empty)))
+   (-> void_for_linking-octez-protocol-alpha-libs-client.empty))
+  octez-rust-deps)
  (link_flags
   (:standard)
   (:include %{workspace_root}/static-link-flags.sexp)

@@ -8,7 +8,6 @@
   test_autocompletion
   test_distribution)
  (libraries
-  octez-rust-deps
   bls12-381.archive
   octez-libs.base
   octez-libs.micheline
@@ -19,7 +18,8 @@
   tezos-benchmark-alpha
   octez-protocol-alpha-libs.test-helpers
   octez-libs.error-monad
-  prbnmcn-stats)
+  prbnmcn-stats
+  octez-rust-deps)
  (link_flags
   (:standard)
   (:include %{workspace_root}/macos-link-flags.sexp))

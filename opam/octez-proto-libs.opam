@@ -21,6 +21,7 @@ depends: [
   "octez-alcotezt" { with-test & = version }
   "qcheck-alcotest" { with-test & >= "0.20" }
   "lwt" { with-test & >= "5.7.0" & < "5.9.0" }
+  "octez-rust-deps" { with-test & = version }
 ]
 build: [
   ["rm" "-r" "vendors" "contrib"]

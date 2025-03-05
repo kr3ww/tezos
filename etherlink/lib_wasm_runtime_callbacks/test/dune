@@ -38,7 +38,8 @@
  (instrumentation (backend bisect_ppx --bisect-sigterm))
  (libraries
   etherlink_lib_wasm_runtime_callbacks_test_tezt_lib
-  tezt)
+  tezt
+  octez-evm-node-libs.evm_node_rust_deps)
  (link_flags
   (:standard)
   (:include %{workspace_root}/macos-link-flags.sexp))

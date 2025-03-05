@@ -7,7 +7,6 @@
  (libraries
   tezt.core
   bls12-381.archive
-  octez-rust-deps
   octez-alcotezt
   octez-libs.base
   tezos-protocol-alpha.protocol
@@ -30,7 +29,8 @@
  (instrumentation (backend bisect_ppx --bisect-sigterm))
  (libraries
   src_proto_alpha_lib_protocol_test_integration_gas_tezt_lib
-  tezt)
+  tezt
+  octez-rust-deps)
  (link_flags
   (:standard)
   (:include %{workspace_root}/macos-link-flags.sexp))

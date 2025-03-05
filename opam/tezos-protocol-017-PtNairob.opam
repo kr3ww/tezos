@@ -13,8 +13,8 @@ depends: [
   "octez-proto-libs" { = version }
   "octez-shell-libs" { = version }
   "octez-libs" { = version }
-  "octez-rust-deps" { = version }
   "bls12-381" { = version }
+  "octez-rust-deps" { = version }
 ]
 build: [
   ["rm" "-r" "vendors" "contrib"]

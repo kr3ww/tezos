@@ -7,7 +7,6 @@
  (libraries
   tezt.core
   bls12-381.archive
-  octez-rust-deps
   octez-l2-libs.wasmer
   octez-alcotezt)
  (library_flags (:standard -linkall))
@@ -23,7 +22,8 @@
  (instrumentation (backend bisect_ppx --bisect-sigterm))
  (libraries
   src_lib_wasmer_test_tezt_lib
-  tezt)
+  tezt
+  octez-rust-deps)
  (modules main))
 
 (rule

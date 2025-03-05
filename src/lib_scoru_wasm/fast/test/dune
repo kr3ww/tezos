@@ -7,7 +7,6 @@
  (libraries
   tezt.core
   bls12-381.archive
-  octez-rust-deps
   octez-libs.base
   octez-libs.tree-encoding
   octez-libs.base.unix
@@ -44,7 +43,8 @@
  (instrumentation (backend bisect_ppx --bisect-sigterm))
  (libraries
   src_lib_scoru_wasm_fast_test_tezt_lib
-  tezt)
+  tezt
+  octez-rust-deps)
  (modules main))
 
 (rule

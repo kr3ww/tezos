@@ -10,7 +10,6 @@ license: "MIT"
 depends: [
   "dune" { >= "3.11.1" }
   "ocaml" { >= "4.14" }
-  "octez-rust-deps" { = version }
   "bls12-381" { = version }
   "octez-libs" { = version }
   "caqti"
@@ -23,6 +22,7 @@ depends: [
   "tezt" { >= "4.1.0" & < "5.0.0" }
   "tezt-tezos" { = version }
   "uri" { >= "3.1.0" }
+  "octez-rust-deps" { = version }
 ]
 build: [
   ["rm" "-r" "vendors" "contrib"]

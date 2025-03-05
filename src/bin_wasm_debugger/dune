@@ -7,10 +7,10 @@
  (package octez-smart-rollup-wasm-debugger)
  (instrumentation (backend bisect_ppx))
  (libraries
-  octez-rust-deps
   bls12-381.archive
   octez-l2-libs.scoru-wasm-helpers
-  octez-smart-rollup-wasm-debugger-lib)
+  octez-smart-rollup-wasm-debugger-lib
+  octez-rust-deps)
  (link_flags
   (:standard)
   (:include %{workspace_root}/static-link-flags.sexp)

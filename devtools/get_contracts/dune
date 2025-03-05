@@ -23,11 +23,11 @@
 (executable
  (name get_contracts)
  (libraries
-  octez-rust-deps
   bls12-381.archive
   octez-libs.micheline
   octez-libs.base
-  get_contracts_lib)
+  get_contracts_lib
+  octez-rust-deps)
  (link_flags
   (:standard)
   (:include %{workspace_root}/macos-link-flags.sexp))

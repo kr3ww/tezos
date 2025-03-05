@@ -14,6 +14,7 @@ depends: [
   "bls12-381" {with-test}
   "octez-libs" {with-test}
   "octez-shell-libs" {with-test}
+  "octez-rust-deps" {with-test}
   "octez-alcotezt" {with-test}
   "fpath" {with-test}
   "vector" {with-test}

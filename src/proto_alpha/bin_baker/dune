@@ -7,7 +7,6 @@
  (package octez-baker-alpha)
  (instrumentation (backend bisect_ppx))
  (libraries
-  octez-rust-deps
   bls12-381.archive
   octez-libs.base
   octez-libs.clic
@@ -17,7 +16,8 @@
   octez-protocol-alpha-libs.baking-commands
   octez-libs.stdlib-unix
   octez-shell-libs.client-base-unix
-  octez-libs.octez-profiler.backends)
+  octez-libs.octez-profiler.backends
+  octez-rust-deps)
  (link_flags
   (:standard)
   (:include %{workspace_root}/static-link-flags.sexp)

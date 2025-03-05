@@ -7,7 +7,6 @@
  (package octez-dal-node)
  (instrumentation (backend bisect_ppx))
  (libraries
-  octez-rust-deps
   bls12-381.archive
   octez-libs.base
   octez-libs.base.unix
@@ -43,7 +42,8 @@
   octez-protocol-022-PsRiotum-libs.dal
   (select void_for_linking-octez-protocol-alpha-libs-dal from
    (octez-protocol-alpha-libs.dal -> void_for_linking-octez-protocol-alpha-libs-dal.empty)
-   (-> void_for_linking-octez-protocol-alpha-libs-dal.empty)))
+   (-> void_for_linking-octez-protocol-alpha-libs-dal.empty))
+  octez-rust-deps)
  (link_flags
   (:standard)
   (:include %{workspace_root}/static-link-flags.sexp)

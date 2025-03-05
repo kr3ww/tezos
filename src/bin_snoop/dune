@@ -7,7 +7,6 @@
  (package octez-snoop)
  (instrumentation (backend bisect_ppx))
  (libraries
-  octez-rust-deps
   bls12-381.archive
   octez-libs.base
   octez-libs.base.unix
@@ -20,7 +19,8 @@
   str
   pyml
   prbnmcn-stats
-  octez-version.value)
+  octez-version.value
+  octez-rust-deps)
  (link_flags
   (:standard)
   (:include %{workspace_root}/static-link-flags.sexp)
