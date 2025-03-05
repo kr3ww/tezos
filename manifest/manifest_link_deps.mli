@@ -1,0 +1,56 @@
+(*****************************************************************************)
+(*                                                                           *)
+(* SPDX-License-Identifier: MIT                                              *)
+(* SPDX-FileCopyrightText: 2025 TriliTech <contact@trili.tech>               *)
+(*                                                                           *)
+(*****************************************************************************)
+
+(** Type used to specify [link_deps] when declaring manifest targets. *)
+type t
+
+(** Module holding types related to handling [link_deps] of targets. *)
+module LinkTypes : sig
+  (** A Rust archive contains all the symbols of a set of [rust_dep]. 
+      They correspond to a hard-coded manifest target.
+      RV-530: Dynamically generate manifest/dune targets for an arbitrary set of rust deps *)
+  type archive = Rustzcash_deps | Rust_deps | Etherlink_wasm_runtime
+end
+
+(** Types & functions used by the [LinkDeps] module. Workaround for circular dependencies. *)
+module type TargetUtilsSig = sig
+  type target
+
+  type internal_target
+
+  type target_kind
+
+  val get_internal : target -> internal_target option
+
+  val get_link_deps : internal_target -> t list
+
+  val is_internal_kind_lib : target_kind -> bool
+
+  val path_of_internal_target : internal_target -> string
+
+  val debug_name : target -> string
+
+  val debug_kind : target_kind -> string
+
+  val error : ('a, unit, string, unit) format4 -> 'a
+end
+
+(** Module holding the logic of handling the linking dependencies provided in the
+    [link_deps] argument of manifest targets. *)
+module LinkDeps : functor (TU : TargetUtilsSig) -> sig
+  (** When generating a manifest target with the given [kind], [deps], [link_deps] compute
+      the resulting [deps], [link_deps] taking into account unification of linking dependencies
+      and type of target (e.g. library/executable) *)
+  val compute_deps :
+    target_kind:TU.target_kind ->
+    target_deps:TU.target list ->
+    link_deps:t list ->
+    TU.target list * t list
+
+  (** Register an internal target corresponding to a linking archive. *)
+  val register_target : TU.target -> LinkTypes.archive -> t
+end
