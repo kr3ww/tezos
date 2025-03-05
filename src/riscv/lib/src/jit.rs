@@ -530,6 +530,32 @@ mod tests {
         scenario.run(&mut jit, &mut interpreted_bb);
     });
 
+    backend_test!(test_sub, F, {
+        use Instruction as I;
+
+        use crate::machine_state::registers::NonZeroXRegister::*;
+
+        let assert_hooks = |core: &MachineCoreState<M4K, F::Manager>| {
+            assert_eq!(core.hart.xregisters.read_nz(x1), 10);
+            assert_eq!(core.hart.xregisters.read_nz(x2), -10_i64 as u64);
+            assert_eq!(core.hart.xregisters.read_nz(x3), 0);
+        };
+
+        let scenario: Scenario<'_, F> = ScenarioBuilder::default()
+            .set_instructions(&[
+                I::new_li(x1, 10, Uncompressed),
+                I::new_sub(x2, x2, x1, Compressed),
+                I::new_sub(x3, x2, x2, Uncompressed),
+            ])
+            .set_assert_hook(&assert_hooks)
+            .build();
+
+        let mut jit = JIT::<M4K, F::Manager>::new().unwrap();
+        let mut interpreted_bb = InterpretedBlockBuilder;
+
+        scenario.run(&mut jit, &mut interpreted_bb);
+    });
+
     backend_test!(test_and, F, {
         use crate::machine_state::registers::NonZeroXRegister::*;
 
