@@ -48,6 +48,9 @@ pub trait ICB {
     /// Construct an [`ICB::XValue`] from an `imm: i64`.
     fn xvalue_of_imm(&mut self, imm: i64) -> Self::XValue;
 
+    /// Convert an `XValue` to the negative value.
+    fn xregister_neg(&mut self, value: Self::XValue) -> Self::XValue;
+
     /// Perform a wrapping add of two **XValues**, returning the new value.
     ///
     /// This behaves identically for both signed & unsigned values.
@@ -151,6 +154,12 @@ impl<MC: MemoryConfig, M: ManagerReadWrite> ICB for MachineCoreState<MC, M> {
     #[inline(always)]
     fn xvalue_of_imm(&mut self, imm: i64) -> Self::XValue {
         imm as u64
+    }
+
+    #[inline(always)]
+    fn xregister_neg(&mut self, value: Self::XValue) -> Self::XValue {
+        // Two's complement negation is the same for signed and unsigned
+        0u64.wrapping_sub(value)
     }
 
     #[inline(always)]
