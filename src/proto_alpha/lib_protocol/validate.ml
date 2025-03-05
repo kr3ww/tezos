@@ -744,11 +744,9 @@ module Consensus = struct
 
   (** Attestation checks for all modes that involve a block:
       Application, Partial_validation, and Construction.
-      Checks regarding the DAL content are done separately.
-
-      Return the slot owner's consensus key and voting power. *)
+      Checks regarding the DAL content are done separately. *)
   let check_block_attestation vi consensus_info
-      {level; round; block_payload_hash = bph; slot} =
+      {level; round; block_payload_hash = bph; _} =
     let open Lwt_result_syntax in
     let*? expected_payload_hash =
       match Consensus.attestation_branch vi.ctxt with
@@ -765,10 +763,7 @@ module Consensus = struct
     let*? () = check_level kind consensus_info.predecessor_level level in
     let*? () = check_round kind consensus_info.predecessor_round round in
     let*? () = check_payload_hash kind expected_payload_hash bph in
-    let*? consensus_key, voting_power, _dal_power =
-      get_delegate_details consensus_info.attestation_slot_map kind slot
-    in
-    return (consensus_key, voting_power)
+    return_unit
 
   let check_attestation vi ~check_signature
       (operation : Kind.attestation operation) =
@@ -784,7 +779,16 @@ module Consensus = struct
     let* consensus_key, voting_power =
       match vi.mode with
       | Application _ | Partial_validation _ | Construction _ ->
-          check_block_attestation vi consensus_info consensus_content
+          let* () =
+            check_block_attestation vi consensus_info consensus_content
+          in
+          let*? consensus_key, voting_power, _dal_power =
+            get_delegate_details
+              consensus_info.attestation_slot_map
+              Attestation
+              consensus_content.slot
+          in
+          return (consensus_key, voting_power)
       | Mempool ->
           check_mempool_consensus
             vi
@@ -943,18 +947,134 @@ module Consensus = struct
     let operation_state = add_attestation operation_state oph operation in
     return {info; operation_state; block_state}
 
-  let validate_attestations_aggregate info _operation_state _block_state _oph
-      (_operation : Kind.attestations_aggregate operation) =
+  let check_attestation_aggregate_signature info consensus_info
+      ({shell; protocol_data = {contents = Single content; signature}} :
+        Kind.attestations_aggregate operation) =
+    let open Lwt_result_syntax in
+    let (Attestations_aggregate {consensus_content; committee}) = content in
+    let {level; round; block_payload_hash} : consensus_aggregate_content =
+      consensus_content
+    in
+    (* Retreive each public key and compute total voting power *)
+    let* public_keys, total_voting_power =
+      List.fold_left_es
+        (fun (public_keys, total_voting_power) slot ->
+          (* Lookup the slot owner *)
+          let*? consensus_key, voting_power, _ =
+            get_delegate_details
+              consensus_info.attestation_slot_map
+              Attestation
+              slot
+          in
+          let* () =
+            (* Check that the slot owner is not forbidden *)
+            check_delegate_is_not_forbidden info.ctxt consensus_key.delegate
+          in
+          (* Extract the Bls12_381 public key *)
+          match consensus_key.consensus_pk with
+          | Bls public_key ->
+              return
+                (public_key :: public_keys, voting_power + total_voting_power)
+          | _ -> tzfail Validate_errors.Consensus.Non_bls_key_in_aggregate)
+        ([], 0)
+        committee
+    in
+    (* Aggregate public keys together. We disable subgroup check (for better
+       performances) since public keys are retreived from the context and
+       assumed valid. *)
+    match Bls.aggregate_public_key_opt ~subgroup_check:false public_keys with
+    | None ->
+        (* Keys are retrieved from the context and assumed valid,
+           this is never supposed to happen. *)
+        tzfail Validate_errors.Consensus.Public_key_aggregation_failure
+    | Some public_keys_aggregate ->
+        (* Reconstructing an attestation to match the content signed by each
+           delegate. Fields slot and dal_content are filled with dummy values as
+           they are not part of the signed payload *)
+        let consensus_content =
+          {slot = Slot.zero; level; round; block_payload_hash}
+        in
+        let contents =
+          Single (Attestation {consensus_content; dal_content = None})
+        in
+        let attestation : Kind.attestation operation =
+          {shell; protocol_data = {contents; signature}}
+        in
+        let*? () =
+          Operation.check_signature
+            info.ctxt
+            (Bls public_keys_aggregate)
+            info.chain_id
+            attestation
+        in
+        return total_voting_power
+
+  let validate_attestations_aggregate info operation_state block_state oph
+      ({shell; protocol_data = {contents = Single content; _}} as operation :
+        Kind.attestations_aggregate operation) =
+    let open Lwt_result_syntax in
     match info.mode with
     | Mempool ->
-        (* Aggregate operations are built at baking time and shouldn't be
-           broadcasted between mempools. *)
+        (* Attestations_aggregates operations are built at baking time and
+           should not be propagated between mempools. *)
         tzfail Validate_errors.Consensus.Aggregate_in_mempool
     | Application _ | Partial_validation _ | Construction _ ->
-        (* Feature flag check *)
-        if Constants.aggregate_attestation info.ctxt then
-          tzfail Validate_errors.Consensus.Aggregate_not_implemented
-        else tzfail Validate_errors.Consensus.Aggregate_disabled
+        let*? () =
+          (* Attestations_aggregates are currently under feature flag *)
+          error_unless
+            (Constants.aggregate_attestation info.ctxt)
+            Validate_errors.Consensus.Aggregate_disabled
+        in
+        let (Attestations_aggregate {consensus_content; committee}) = content in
+        let {level; round; block_payload_hash} : consensus_aggregate_content =
+          consensus_content
+        in
+        let*? consensus_info =
+          Option.value_e
+            ~error:(trace_of_error Consensus_operation_not_allowed)
+            info.consensus_info
+        in
+        let* () =
+          (* Check level, round and block_payload_hash
+             (using a dummy slot value) *)
+          check_block_attestation
+            info
+            consensus_info
+            {level; round; block_payload_hash; slot = Slot.zero}
+        in
+        (* Check signature *)
+        let* total_voting_power =
+          check_attestation_aggregate_signature info consensus_info operation
+        in
+        (* Handle conflicts and register attestations *)
+        let* {info; operation_state; block_state} =
+          List.fold_left_es
+            (fun {info; operation_state; block_state} slot ->
+              let attestation : Kind.attestation operation =
+                let consensus_content =
+                  {slot; level; round; block_payload_hash}
+                in
+                let contents =
+                  Single (Attestation {consensus_content; dal_content = None})
+                in
+                {shell; protocol_data = {contents; signature = None}}
+              in
+              let*? () =
+                check_attestation_conflict operation_state oph attestation
+                |> wrap_attestation_conflict
+              in
+              let operation_state =
+                add_attestation operation_state oph attestation
+              in
+              return {info; operation_state; block_state})
+            {info; operation_state; block_state}
+            committee
+        in
+        (* Increment block voting power *)
+        let block_state =
+          may_update_attestation_power info block_state total_voting_power
+        in
+        return {info; operation_state; block_state}
 end
 
 (** {2 Validation of voting operations}
