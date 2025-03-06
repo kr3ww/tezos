@@ -25,6 +25,8 @@
 
 module S : sig
   val health : ([`GET], unit, unit, unit, unit, bool) Tezos_rpc.Service.service
+
+  val pid : ([`GET], unit, unit, unit, unit, int) Tezos_rpc.Service.service
 end
 
 val health : #Tezos_rpc.Context.simple -> bool Error_monad.tzresult Lwt.t

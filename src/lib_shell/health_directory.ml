@@ -24,7 +24,15 @@
 (*****************************************************************************)
 
 let build_rpc_directory () =
-  Tezos_rpc.Directory.gen_register
-    Tezos_rpc.Directory.empty
-    Health_services.S.health
-    (fun () () () -> Tezos_rpc.Answer.return true)
+  let dir = Tezos_rpc.Directory.empty in
+  let dir =
+    Tezos_rpc.Directory.gen_register
+      dir
+      Health_services.S.health
+      (fun () () () -> Tezos_rpc.Answer.return true)
+  in
+  let dir =
+    Tezos_rpc.Directory.gen_register dir Health_services.S.pid (fun () () () ->
+        Tezos_rpc.Answer.return (Unix.getpid ()))
+  in
+  dir

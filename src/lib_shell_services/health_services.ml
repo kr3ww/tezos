@@ -33,6 +33,13 @@ module S = struct
       ~query:Tezos_rpc.Query.empty
       ~output:health_encoding
       Tezos_rpc.Path.(open_root / "health" / "ready")
+
+  let pid =
+    Tezos_rpc.Service.get_service
+      ~description:"Returns the node's pid."
+      ~query:Tezos_rpc.Query.empty
+      ~output:Data_encoding.int31
+      Tezos_rpc.Path.(open_root / "pid")
 end
 
 let health ctxt = Tezos_rpc.Context.make_call S.health ctxt () () ()
