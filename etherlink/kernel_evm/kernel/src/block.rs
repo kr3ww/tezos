@@ -8,7 +8,7 @@
 use crate::apply::{
     apply_transaction, ExecutionInfo, ExecutionResult, Validity, WITHDRAWAL_OUTBOX_QUEUE,
 };
-use crate::blueprint_storage::{drop_blueprint, read_blueprint};
+use crate::blueprint_storage::{drop_blueprint, read_blueprint, EffectiveBlockHeader};
 use crate::blueprint_storage::{
     read_current_block_header, store_current_block_header, BlockHeader, BlueprintHeader,
     EVMBlockHeader,
@@ -280,12 +280,12 @@ fn next_bip_from_blueprints<Host: Runtime>(
     ) = match read_current_block_header(host) {
         Ok(BlockHeader {
             blueprint_header: BlueprintHeader { number, timestamp },
-            evm_block_header:
-                EVMBlockHeader {
+            block_header:
+                EffectiveBlockHeader::Eth(EVMBlockHeader {
                     hash,
                     receipts_root,
                     transactions_root,
-                },
+                }),
         }) => (
             number + 1,
             hash,
@@ -293,7 +293,7 @@ fn next_bip_from_blueprints<Host: Runtime>(
             receipts_root,
             transactions_root,
         ),
-        Err(_) => (
+        _ => (
             U256::zero(),
             GENESIS_PARENT_HASH,
             Timestamp::from(0),
@@ -474,11 +474,9 @@ fn promote_block<Host: Runtime>(
     drop_blueprint(safe_host.host, block_header.blueprint_header.number)?;
     store_current_block_header(safe_host.host, &block_header)?;
 
-    Event::BlueprintApplied {
-        number: block_header.blueprint_header.number,
-        hash: block_header.evm_block_header.hash,
-    }
-    .store(safe_host.host)?;
+    let event = Event::blueprint_applied(block_header);
+
+    event.store(safe_host.host)?;
 
     let written = outbox_queue.flush_queue(safe_host.host);
     // Log to Info only if we flushed messages.

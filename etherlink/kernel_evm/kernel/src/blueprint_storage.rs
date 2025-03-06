@@ -15,10 +15,12 @@ use crate::{delayed_inbox, DelayedInbox};
 use primitive_types::{H256, U256};
 use rlp::{Decodable, DecoderError, Encodable};
 use sha3::{Digest, Keccak256};
+use tezos_crypto_rs::hash::BlockHash;
 use tezos_ethereum::block::EthBlock;
 use tezos_ethereum::eth_gen::OwnedHash;
 use tezos_ethereum::rlp_helpers::{
-    self, append_timestamp, append_u256_le, decode_field_u256_le, decode_timestamp,
+    self, append_timestamp, append_u256_le, decode_field, decode_field_u256_le,
+    decode_timestamp,
 };
 use tezos_ethereum::tx_common::EthereumTransactionCommon;
 use tezos_evm_logging::{log, Level::*};
@@ -28,6 +30,7 @@ use tezos_smart_rollup_core::MAX_INPUT_MESSAGE_SIZE;
 use tezos_smart_rollup_host::path::*;
 use tezos_smart_rollup_host::runtime::RuntimeError;
 use tezos_storage::{read_rlp, store_read_slice, store_rlp};
+use tezos_tezos::block::{decode_rlp_block_hash, encode_rlp_block_hash};
 
 pub const EVM_BLUEPRINTS: RefPath = RefPath::assert_from(b"/evm/blueprints");
 
@@ -109,10 +112,23 @@ pub struct EVMBlockHeader {
     pub transactions_root: OwnedHash,
 }
 
+// Part of the block header which is specific of the Michelson chain. All
+// fields are needed to build the next block
+#[derive(PartialEq, Debug)]
+pub struct TezBlockHeader {
+    pub hash: BlockHash,
+}
+
+#[derive(PartialEq, Debug)]
+pub enum EffectiveBlockHeader {
+    Tez(TezBlockHeader),
+    Eth(EVMBlockHeader),
+}
+
 #[derive(PartialEq, Debug)]
 pub struct BlockHeader {
     pub blueprint_header: BlueprintHeader,
-    pub evm_block_header: EVMBlockHeader,
+    pub block_header: EffectiveBlockHeader,
 }
 
 impl From<EthBlock> for BlockHeader {
@@ -122,11 +138,11 @@ impl From<EthBlock> for BlockHeader {
                 number: block.number,
                 timestamp: block.timestamp,
             },
-            evm_block_header: EVMBlockHeader {
+            block_header: EffectiveBlockHeader::Eth(EVMBlockHeader {
                 hash: block.hash,
                 receipts_root: block.receipts_root,
                 transactions_root: block.transactions_root,
-            },
+            }),
         }
     }
 }
@@ -237,7 +253,6 @@ impl Encodable for EVMBlockHeader {
             receipts_root,
             transactions_root,
         } = self;
-        stream.begin_list(1); // Nesting added for forward-compatibility with multichain
         stream.begin_list(3);
         stream.append(hash);
         stream.append(receipts_root);
@@ -247,10 +262,7 @@ impl Encodable for EVMBlockHeader {
 
 impl Decodable for EVMBlockHeader {
     fn decode(decoder: &rlp::Rlp) -> Result<Self, DecoderError> {
-        rlp_helpers::check_list(decoder, 1)?; // Nesting added for forward-compatibility with multichain
-        let mut it = decoder.iter();
-        let decoder = rlp_helpers::next(&mut it)?;
-        rlp_helpers::check_list(&decoder, 3)?;
+        rlp_helpers::check_list(decoder, 3)?;
         let mut it = decoder.iter();
         let hash = rlp_helpers::decode_field(&rlp_helpers::next(&mut it)?, "hash")?;
         let receipts_root =
@@ -265,31 +277,86 @@ impl Decodable for EVMBlockHeader {
     }
 }
 
+impl Encodable for TezBlockHeader {
+    fn rlp_append(&self, stream: &mut rlp::RlpStream) {
+        let Self { hash } = self;
+        stream.begin_list(1);
+        encode_rlp_block_hash(stream, hash);
+    }
+}
+
+impl Decodable for TezBlockHeader {
+    fn decode(decoder: &rlp::Rlp) -> Result<Self, DecoderError> {
+        rlp_helpers::check_list(decoder, 1)?;
+        let mut it = decoder.iter();
+        let hash = decode_rlp_block_hash(&rlp_helpers::next(&mut it)?)?;
+        Ok(Self { hash })
+    }
+}
+
+impl Encodable for EffectiveBlockHeader {
+    fn rlp_append(&self, stream: &mut rlp::RlpStream) {
+        stream.begin_list(2);
+        match self {
+            Self::Eth(evm_block_header) => {
+                stream.append(&0u8);
+                stream.append(evm_block_header);
+            }
+            Self::Tez(tez_block_header) => {
+                stream.append(&1u8);
+                stream.append(tez_block_header);
+            }
+        }
+    }
+}
+
+impl Decodable for EffectiveBlockHeader {
+    fn decode(decoder: &rlp::Rlp) -> Result<Self, DecoderError> {
+        rlp_helpers::check_list(decoder, 2)?; // Expect a list of 2 for an id and the header itself
+        let mut it = decoder.iter();
+        let id: u8 = decode_field(&rlp_helpers::next(&mut it)?, "id")?;
+        if id == 0u8 {
+            let evm_block_header =
+                decode_field(&rlp_helpers::next(&mut it)?, "evm_block_header")?;
+            Ok(Self::Eth(evm_block_header))
+        } else if id == 1u8 {
+            let tez_block_header =
+                decode_field(&rlp_helpers::next(&mut it)?, "evm_block_header")?;
+            Ok(Self::Tez(tez_block_header))
+        } else {
+            Err(DecoderError::Custom("Found an unknown header"))
+        }
+    }
+}
+
 impl Encodable for BlockHeader {
     fn rlp_append(&self, stream: &mut rlp::RlpStream) {
         let Self {
             blueprint_header: BlueprintHeader { number, timestamp },
-            evm_block_header,
+            block_header,
         } = self;
         stream.begin_list(3);
         append_u256_le(stream, number);
         append_timestamp(stream, *timestamp);
-        stream.append(evm_block_header);
+        stream.begin_list(1); // Nesting added for forward-compatibility with multichain
+        stream.append(block_header);
     }
 }
 
 impl Decodable for BlockHeader {
     fn decode(decoder: &rlp::Rlp) -> Result<Self, DecoderError> {
         rlp_helpers::check_list(decoder, 3)?;
-
         let mut it = decoder.iter();
         let number = decode_field_u256_le(&rlp_helpers::next(&mut it)?, "number")?;
         let timestamp = decode_timestamp(&rlp_helpers::next(&mut it)?)?;
-        let evm_block_header =
-            rlp_helpers::decode_field(&rlp_helpers::next(&mut it)?, "evm_block_header")?;
+        let decoder = rlp_helpers::next(&mut it)?;
+        rlp_helpers::check_list(&decoder, 1)?; // Nesting added for forward-compatibility with multichain
+        let mut it = decoder.iter();
+        let block_header =
+            rlp_helpers::decode_field(&rlp_helpers::next(&mut it)?, "block_header")?;
         Ok(Self {
             blueprint_header: BlueprintHeader { number, timestamp },
-            evm_block_header,
+            block_header,
         })
     }
 }
@@ -643,7 +710,8 @@ mod tests {
     use tezos_ethereum::transaction::TRANSACTION_HASH_SIZE;
     use tezos_evm_runtime::runtime::MockKernelHost;
     use tezos_smart_rollup_encoding::public_key::PublicKey;
-    use tezos_smart_rollup_host::runtime::Runtime as SdkRuntime; // Used to put traits interface in the scope
+    use tezos_smart_rollup_host::runtime::Runtime as SdkRuntime;
+    use tezos_tezos::block::TezBlock;
 
     fn test_invalid_sequencer_blueprint_is_removed(enable_dal: bool) {
         let mut host = MockKernelHost::default();
@@ -814,7 +882,7 @@ mod tests {
     }
 
     #[test]
-    fn test_block_header_roundtrip() {
+    fn test_evm_block_header_roundtrip() {
         let blueprint_header = BlueprintHeader {
             number: 42.into(),
             timestamp: Timestamp::from(10),
@@ -826,7 +894,24 @@ mod tests {
         };
         let block_header = BlockHeader {
             blueprint_header,
-            evm_block_header,
+            block_header: EffectiveBlockHeader::Eth(evm_block_header),
+        };
+
+        rlp_roundtrip(block_header);
+    }
+
+    #[test]
+    fn test_tez_block_header_roundtrip() {
+        let blueprint_header = BlueprintHeader {
+            number: 42.into(),
+            timestamp: Timestamp::from(10),
+        };
+        let tez_block_header = TezBlockHeader {
+            hash: TezBlock::genesis_block_hash(),
+        };
+        let block_header = BlockHeader {
+            blueprint_header,
+            block_header: EffectiveBlockHeader::Tez(tez_block_header),
         };
 
         rlp_roundtrip(block_header);

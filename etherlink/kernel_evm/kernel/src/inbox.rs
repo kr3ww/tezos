@@ -613,7 +613,7 @@ mod tests {
     use super::*;
     use crate::blueprint_storage::{
         blueprint_path, store_current_block_header, BlockHeader, BlueprintHeader,
-        EVMBlockHeader,
+        EVMBlockHeader, EffectiveBlockHeader,
     };
     use crate::configuration::TezosContracts;
     use crate::dal_slot_import_signal::{
@@ -1240,6 +1240,11 @@ mod tests {
         // Prepare the host.
         let mut host = MockKernelHost::default();
         let address = smart_rollup_address();
+        let evm_block_header = EVMBlockHeader {
+            hash: crate::block::GENESIS_PARENT_HASH,
+            receipts_root: vec![],
+            transactions_root: vec![],
+        };
         store_current_block_header(
             &mut host,
             &BlockHeader {
@@ -1247,11 +1252,7 @@ mod tests {
                     number: head_level,
                     timestamp: 0.into(),
                 },
-                evm_block_header: EVMBlockHeader {
-                    hash: crate::block::GENESIS_PARENT_HASH,
-                    receipts_root: vec![],
-                    transactions_root: vec![],
-                },
+                block_header: EffectiveBlockHeader::Eth(evm_block_header),
             },
         )
         .unwrap();
