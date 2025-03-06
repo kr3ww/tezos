@@ -380,6 +380,10 @@ module Request = struct
     | Lock_transactions : (unit, tztrace) t
     | Unlock_transactions : (unit, tztrace) t
     | Is_locked : (bool, tztrace) t
+    | Pop_transactions : {
+        maximum_cumulative_size : int;
+      }
+        -> ((string * Ethereum_types.legacy_transaction_object) list, tztrace) t
 
   type view = View : _ t -> view
 
@@ -463,6 +467,17 @@ module Request = struct
           (obj1 (req "request" (constant "is_locked")))
           (function View Is_locked -> Some () | _ -> None)
           (fun _ -> assert false);
+        case
+          Json_only
+          ~title:"Pop_transactions"
+          (obj2
+             (req "request" (constant "pop_transactions"))
+             (req "maximum_cumulatize_size" int31))
+          (function
+            | View (Pop_transactions {maximum_cumulative_size}) ->
+                Some ((), maximum_cumulative_size)
+            | _ -> None)
+          (fun _ -> assert false);
       ]
 
   let pp fmt (View r) =
@@ -479,6 +494,11 @@ module Request = struct
     | Lock_transactions -> Format.fprintf fmt "Locking the transactions"
     | Unlock_transactions -> Format.fprintf fmt "Unlocking the transactions"
     | Is_locked -> Format.fprintf fmt "Checking if the tx queue is locked"
+    | Pop_transactions {maximum_cumulative_size} ->
+        fprintf
+          fmt
+          "Popping transactions of maximum cumulative size %d bytes"
+          maximum_cumulative_size
 end
 
 module Worker = Worker.MakeSingle (Name) (Request) (Types)
@@ -580,6 +600,34 @@ let lock_transactions state = state.locked <- true
 let unlock_transactions state = state.locked <- false
 
 let is_locked state = state.locked
+
+let pop_queue_until state ~maximum_cumulative_size =
+  let open Lwt_result_syntax in
+  let rec aux (current_size, rev_selected, callbacks) =
+    match Queue.peek_opt state.queue with
+    | None -> return (rev_selected, callbacks)
+    | Some {hash; payload; queue_callback} ->
+        let raw_tx = Ethereum_types.hex_to_bytes payload in
+        let new_size = current_size + String.length raw_tx in
+        if new_size <= maximum_cumulative_size then
+          (* Drop the tx because it's selected. *)
+          let _ = Queue.take state.queue in
+          let tx_object = Tx_object.find state.tx_object hash in
+          match tx_object with
+          | None ->
+              (* Drop that tx because no tx_object associated. *)
+              let*! () = Tx_queue_events.missing_tx_object hash in
+              let*! () = queue_callback `Refused in
+              aux (current_size, rev_selected, queue_callback :: callbacks)
+          | Some tx_object ->
+              aux
+                ( new_size,
+                  (raw_tx, tx_object) :: rev_selected,
+                  queue_callback :: callbacks )
+        else return (rev_selected, callbacks)
+  in
+  let* rev_selected, callbacks = aux (0, [], []) in
+  return (List.rev rev_selected, callbacks)
 
 module Handlers = struct
   open Request
@@ -753,6 +801,23 @@ module Handlers = struct
     | Lock_transactions -> return (lock_transactions state)
     | Unlock_transactions -> return (unlock_transactions state)
     | Is_locked -> return (is_locked state)
+    | Pop_transactions {maximum_cumulative_size} ->
+        let open Lwt_result_syntax in
+        if is_locked state then return []
+        else
+          let* selected, callbacks =
+            pop_queue_until state ~maximum_cumulative_size
+          in
+          let*! () =
+            List.iter_s (fun callback -> callback `Accepted) callbacks
+          in
+          (* All transactions popped are considered `Accepted, and are
+             added to the pending state. The only consumer of that
+             request is the block producer, a local worker that will
+             process all popped transaction, and confirm only
+             transactions that were included in a block with
+             [Confirm_transactions] *)
+          return selected
 
   type launch_error = tztrace
 
@@ -902,6 +967,14 @@ let is_locked () =
   let open Lwt_result_syntax in
   let*? worker = Lazy.force worker in
   Worker.Queue.push_request_and_wait worker Is_locked |> handle_request_error
+
+let pop_transactions ~maximum_cumulative_size =
+  let open Lwt_result_syntax in
+  let*? w = Lazy.force worker in
+  Worker.Queue.push_request_and_wait
+    w
+    (Pop_transactions {maximum_cumulative_size})
+  |> handle_request_error
 
 module Internal_for_tests = struct
   module Nonce_bitset = Nonce_bitset

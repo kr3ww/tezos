@@ -103,6 +103,19 @@ val unlock_transactions : unit -> unit tzresult Lwt.t
 (** [is_locked] checks if the queue is locked. *)
 val is_locked : unit -> bool tzresult Lwt.t
 
+(** [pop_transactions ~maximum_cumulative_size] pops as much valid
+    transactions as possible from the pool, until their cumulative
+    size exceeds [maximum_cumulative_size].
+
+    If the tx_queue is locked (c.f. {!lock_transactions} then returns
+    the empty list.
+
+    All returned transaction are considered as accepted and all
+    associated callbacks are called with [`Accepted]. *)
+val pop_transactions :
+  maximum_cumulative_size:int ->
+  (string * Ethereum_types.legacy_transaction_object) list tzresult Lwt.t
+
 (**/*)
 
 module Internal_for_tests : sig
