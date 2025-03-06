@@ -962,12 +962,12 @@ let start_sequencer ?password_filename ~wallet_dir ~data_dir ?rpc_addr ?rpc_port
     ?private_rpc_port ?sequencer_str ?max_blueprints_lag ?max_blueprints_ahead
     ?max_blueprints_catchup ?catchup_cooldown ?log_filter_max_nb_blocks
     ?log_filter_max_nb_logs ?log_filter_chunk_size ?genesis_timestamp
-    ?restricted_rpcs ?kernel ?dal_slots ?sandbox_key ~finalized_view () =
+    ?restricted_rpcs ?kernel ?dal_slots ?sandbox_config ~finalized_view () =
   let open Lwt_result_syntax in
   let wallet_ctxt = register_wallet ?password_filename ~wallet_dir () in
   let* sequencer_key =
-    match sandbox_key with
-    | Some (_pk, sk) ->
+    match sandbox_config with
+    | Some Evm_node_lib_dev.Sequencer.{secret_key = sk; _} ->
         let*? sk = Tezos_signer_backends.Unencrypted.make_sk sk in
         return_some sk
     | None ->
@@ -1010,7 +1010,7 @@ let start_sequencer ?password_filename ~wallet_dir ~data_dir ?rpc_addr ?rpc_port
   in
   let*! () = init_logs ~daily_logs:true ~data_dir configuration in
   let*! configuration =
-    match sandbox_key with
+    match sandbox_config with
     | None ->
         (* We are running in sequencer mode (not in sandbox mode), we need to disable native execution *)
         sequencer_disable_native_execution configuration
@@ -1025,7 +1025,7 @@ let start_sequencer ?password_filename ~wallet_dir ~data_dir ?rpc_addr ?rpc_port
     ~cctxt:(wallet_ctxt :> Client_context.wallet)
     ~configuration
     ?kernel
-    ?sandbox_key
+    ?sandbox_config
     ()
 
 let rpc_run_args =
@@ -2214,6 +2214,9 @@ let sandbox_command =
       let rollup_node_endpoint =
         Option.value ~default:Uri.empty rollup_node_endpoint
       in
+      let sandbox_config =
+        Evm_node_lib_dev.Sequencer.{public_key = pk; secret_key = sk}
+      in
       start_sequencer
         ?password_filename
         ~wallet_dir
@@ -2245,7 +2248,7 @@ let sandbox_command =
         ?genesis_timestamp
         ?restricted_rpcs
         ?kernel
-        ~sandbox_key:(pk, sk)
+        ~sandbox_config
         ~finalized_view
         ())
 
