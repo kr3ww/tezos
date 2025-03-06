@@ -16,12 +16,13 @@
            (bytes %l2_caller))) ;
   storage
     (pair (address %exchanger)
+          (address %fa_exchanger)
           (big_map %withdrawals nat (pair nat timestamp address bytes bytes))) ;
   code { UNPAIR ;
          IF_LEFT
            { UNPAIR 6 ;
              DUP 7 ;
-             CDR ;
+             GET 4 ;
              DUP 2 ;
              GET ;
              IF_NONE
@@ -49,88 +50,150 @@
                  UNPAIR 5 ;
                  DIG 6 ;
                  READ_TICKET ;
-                 CDR ;
-                 CDR ;
-                 DIG 10 ;
-                 DIG 7 ;
+                 UNPAIR ;
+                 SWAP ;
+                 UNPAIR ;
+                 DIG 12 ;
+                 DIG 9 ;
+                 COMPARE ;
+                 EQ ;
+                 DIG 11 ;
+                 DIG 9 ;
+                 COMPARE ;
+                 EQ ;
+                 DIG 3 ;
+                 DIG 6 ;
                  COMPARE ;
                  EQ ;
                  DIG 9 ;
                  DIG 7 ;
                  COMPARE ;
                  EQ ;
-                 DIG 2 ;
-                 DIG 4 ;
-                 COMPARE ;
-                 EQ ;
-                 DIG 7 ;
-                 DIG 5 ;
-                 COMPARE ;
-                 EQ ;
                  AND ;
                  AND ;
                  AND ;
-                 IF { DUP 4 ;
-                      DIG 4 ;
-                      CDR ;
+                 IF { DUP 6 ;
+                      DIG 6 ;
+                      GET 4 ;
                       NONE (pair nat timestamp address bytes bytes) ;
-                      DIG 5 ;
+                      DIG 7 ;
                       UPDATE ;
-                      UPDATE 2 ;
+                      UPDATE 4 ;
                       DUP ;
                       CAR ;
-                      CONTRACT %burn (pair address (ticket (pair nat (option bytes)))) ;
-                      IF_NONE
-                        { DROP 3 ; PUSH string "Invalid tez ticket contract" ; FAILWITH }
-                        { SWAP ;
-                          NIL operation ;
-                          DIG 2 ;
-                          PUSH mutez 0 ;
-                          DIG 4 ;
-                          DIG 5 ;
-                          PAIR ;
-                          TRANSFER_TOKENS ;
-                          CONS ;
-                          PAIR } }
-                    { DROP 4 ; PUSH string "Unexpected behavior" ; FAILWITH } } }
+                      DIG 3 ;
+                      COMPARE ;
+                      EQ ;
+                      IF { SWAP ;
+                           UNPAIR ;
+                           SWAP ;
+                           IF_NONE
+                             { PUSH nat 0 ;
+                               SWAP ;
+                               COMPARE ;
+                               EQ ;
+                               IF {} { PUSH string "Bad token id for tez withdrawal" ; FAILWITH } }
+                             { DROP 2 ;
+                               PUSH string "Unexpected token metadata for tez withdrawal" ;
+                               FAILWITH } ;
+                           DUP ;
+                           CAR ;
+                           CONTRACT %burn (pair address (ticket (pair nat (option bytes)))) ;
+                           IF_NONE { PUSH string "Invalid tez ticket contract" ; FAILWITH } {} ;
+                           SWAP ;
+                           NIL operation ;
+                           DIG 2 ;
+                           PUSH mutez 0 ;
+                           DIG 4 ;
+                           DIG 5 ;
+                           PAIR ;
+                           TRANSFER_TOKENS }
+                         { SWAP ;
+                           DROP ;
+                           DUP ;
+                           GET 3 ;
+                           CONTRACT %withdraw (pair address (ticket (pair nat (option bytes)))) ;
+                           IF_NONE { PUSH string "Invalid token ticket contract" ; FAILWITH } {} ;
+                           SWAP ;
+                           NIL operation ;
+                           DIG 2 ;
+                           PUSH mutez 0 ;
+                           DIG 4 ;
+                           DIG 5 ;
+                           PAIR ;
+                           TRANSFER_TOKENS } ;
+                      CONS ;
+                      PAIR }
+                    { DROP 6 ; PUSH string "Unexpected behavior" ; FAILWITH } } }
            { UNPAIR 7 ;
              DUP 8 ;
-             CDR ;
+             GET 4 ;
              DUP 2 ;
              GET ;
              IF_NONE { PUSH bool False } { DROP ; PUSH bool True } ;
              NOT ;
              IF { SWAP ;
                   READ_TICKET ;
-                  CDR ;
-                  CDR ;
-                  DUP 9 ;
-                  DIG 9 ;
-                  CDR ;
-                  DIG 9 ;
-                  DIG 9 ;
-                  DIG 9 ;
-                  DIG 9 ;
-                  DIG 6 ;
+                  UNPAIR ;
+                  SWAP ;
+                  UNPAIR ;
+                  DUP 11 ;
+                  DIG 11 ;
+                  GET 4 ;
+                  DIG 11 ;
+                  DIG 11 ;
+                  DIG 11 ;
+                  DIG 11 ;
+                  DIG 7 ;
                   PAIR 5 ;
                   SOME ;
-                  DIG 4 ;
+                  DIG 6 ;
                   UPDATE ;
-                  UPDATE 2 ;
+                  UPDATE 4 ;
                   DUP ;
                   CAR ;
-                  CONTRACT %burn (pair address (ticket (pair nat (option bytes)))) ;
-                  IF_NONE
-                    { DROP 3 ; PUSH string "Invalid tez ticket contract" ; FAILWITH }
-                    { SWAP ;
-                      NIL operation ;
-                      DIG 2 ;
-                      PUSH mutez 0 ;
-                      DIG 4 ;
-                      DIG 5 ;
-                      PAIR ;
-                      TRANSFER_TOKENS ;
-                      CONS ;
-                      PAIR } }
+                  DIG 3 ;
+                  COMPARE ;
+                  EQ ;
+                  IF { SWAP ;
+                       UNPAIR ;
+                       SWAP ;
+                       IF_NONE
+                         { PUSH nat 0 ;
+                           SWAP ;
+                           COMPARE ;
+                           EQ ;
+                           IF {} { PUSH string "Bad token id for tez withdrawal" ; FAILWITH } }
+                         { DROP 2 ;
+                           PUSH string "Unexpected token metadata for tez withdrawal" ;
+                           FAILWITH } ;
+                       DUP ;
+                       CAR ;
+                       CONTRACT %burn (pair address (ticket (pair nat (option bytes)))) ;
+                       IF_NONE { PUSH string "Invalid tez ticket contract" ; FAILWITH } {} ;
+                       SWAP ;
+                       NIL operation ;
+                       DIG 2 ;
+                       PUSH mutez 0 ;
+                       DIG 4 ;
+                       DIG 5 ;
+                       PAIR ;
+                       TRANSFER_TOKENS }
+                     { SWAP ;
+                       DROP ;
+                       DUP ;
+                       GET 3 ;
+                       CONTRACT %withdraw (pair address (ticket (pair nat (option bytes)))) ;
+                       IF_NONE { PUSH string "Invalid token ticket contract" ; FAILWITH } {} ;
+                       SWAP ;
+                       NIL operation ;
+                       DIG 2 ;
+                       PUSH mutez 0 ;
+                       DIG 4 ;
+                       DIG 5 ;
+                       PAIR ;
+                       TRANSFER_TOKENS } ;
+                  CONS ;
+                  PAIR }
                 { DROP 8 ; PUSH string "The fast withdrawal was already payed" ; FAILWITH } } } }
 
