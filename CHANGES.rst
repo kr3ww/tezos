@@ -28,6 +28,8 @@ General
 Node
 ----
 
+- Add an RPC ``/pid`` to get the node's pid. (MR :gl:`!todo`)
+
 Client
 ------
 
