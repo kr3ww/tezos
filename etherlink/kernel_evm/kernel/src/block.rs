@@ -10,8 +10,7 @@ use crate::apply::{
 };
 use crate::blueprint_storage::{drop_blueprint, read_blueprint, EffectiveBlockHeader};
 use crate::blueprint_storage::{
-    read_current_block_header, store_current_block_header, BlockHeader, BlueprintHeader,
-    EVMBlockHeader,
+    read_current_block_header, store_current_block_header, BlockHeader,
 };
 use crate::chains::{ChainConfig, ChainConfigTrait, EvmLimits};
 use crate::configuration::ConfigurationMode;
@@ -272,43 +271,26 @@ fn next_bip_from_blueprints<Host: Runtime>(
     config: &mut Configuration,
     kernel_upgrade: &Option<KernelUpgrade>,
 ) -> Result<BlueprintParsing, anyhow::Error> {
-    let (
-        current_block_number,
-        current_block_parent_hash,
-        previous_timestamp,
-        receipts_root,
-        transactions_root,
-    ) = match read_current_block_header(host) {
-        Ok(BlockHeader {
-            blueprint_header: BlueprintHeader { number, timestamp },
-            block_header:
-                EffectiveBlockHeader::Eth(EVMBlockHeader {
-                    hash,
-                    receipts_root,
-                    transactions_root,
-                }),
-        }) => (
-            number + 1,
-            hash,
-            timestamp,
-            receipts_root,
-            transactions_root,
-        ),
-        _ => (
-            U256::zero(),
-            GENESIS_PARENT_HASH,
-            Timestamp::from(0),
-            vec![0; 32],
-            vec![0; 32],
-        ),
-    };
-    let (blueprint, size) = read_blueprint(
-        host,
-        config,
-        current_block_number,
-        current_block_parent_hash,
-        previous_timestamp,
-    )?;
+    let (current_block_number, timestamp, block_header) =
+        match read_current_block_header(host) {
+            Err(_) => (
+                U256::zero(),
+                Timestamp::from(0),
+                EffectiveBlockHeader::genesis_header(
+                    config.chain_config.get_chain_family(),
+                ),
+            ),
+            Ok(BlockHeader {
+                blueprint_header,
+                block_header,
+            }) => (
+                blueprint_header.number + 1,
+                blueprint_header.timestamp,
+                block_header,
+            ),
+        };
+    let (blueprint, size) =
+        read_blueprint(host, config, current_block_number, timestamp, &block_header)?;
     log!(host, Benchmarking, "Size of blueprint: {}", size);
     match blueprint {
         Some(blueprint) => {
@@ -320,8 +302,8 @@ fn next_bip_from_blueprints<Host: Runtime>(
                     return Ok(BlueprintParsing::None);
                 }
             }
-            match &config.chain_config {
-                ChainConfig::Evm(evm_config) => {
+            match (&config.chain_config, block_header) {
+                (ChainConfig::Evm(evm_config), EffectiveBlockHeader::Eth(header)) => {
                     let gas_price = crate::gas_price::base_fee_per_gas(
                         host,
                         blueprint.timestamp,
@@ -331,11 +313,11 @@ fn next_bip_from_blueprints<Host: Runtime>(
                     let bip = block_in_progress::EthBlockInProgress::from_blueprint(
                         blueprint,
                         current_block_number,
-                        current_block_parent_hash,
+                        header.hash,
                         tick_counter.c,
                         gas_price,
-                        receipts_root,
-                        transactions_root,
+                        header.receipts_root,
+                        header.transactions_root,
                     );
 
                     tezos_evm_logging::log!(
@@ -347,9 +329,20 @@ fn next_bip_from_blueprints<Host: Runtime>(
                         BlockInProgress::Etherlink(bip),
                     )))
                 }
-                ChainConfig::Michelson(_) => Ok(BlueprintParsing::Next(Box::new(
-                    BlockInProgress::Tezlink(current_block_number, blueprint.timestamp),
-                ))),
+                (ChainConfig::Michelson(_), EffectiveBlockHeader::Tez(_)) => {
+                    Ok(BlueprintParsing::Next(Box::new(BlockInProgress::Tezlink(
+                        current_block_number,
+                        blueprint.timestamp,
+                    ))))
+                }
+                (_, _) => {
+                    log!(
+                        host,
+                        Fatal,
+                        "Incoherent state between the configuration and the header read in the durable storage"
+                    );
+                    Ok(BlueprintParsing::None)
+                }
             }
         }
         None => Ok(BlueprintParsing::None),

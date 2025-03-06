@@ -6,22 +6,10 @@ use tezos_tezos::block::{encode_rlp_block_hash, TezBlock};
 
 use crate::blueprint_storage::BlockHeader;
 
-#[allow(dead_code)]
 #[derive(PartialEq, Debug, Clone)]
 pub enum L2BlockHash {
     Etherlink(H256),
     Tezlink(BlockHash),
-}
-
-// This implementation of L2BlockHash is wrong and should be remove
-// It just exists to pass compile and pass the test-suite
-impl L2BlockHash {
-    pub fn h256(&self) -> H256 {
-        match self {
-            Self::Etherlink(hash) => *hash,
-            Self::Tezlink(_) => H256::zero(),
-        }
-    }
 }
 
 // We should always know what kind of block we are encoding (with ChainFamily for example)

@@ -198,6 +198,7 @@ pub fn fetch_blueprints<Host: Runtime>(
 #[cfg(test)]
 mod tests {
     use crate::{
+        blueprint_storage::EffectiveBlockHeader,
         chains::ChainConfig,
         dal_slot_import_signal::{
             DalSlotImportSignals, DalSlotIndicesList, DalSlotIndicesOfLevel,
@@ -508,8 +509,8 @@ mod tests {
             &mut host,
             &mut conf,
             U256::from(10),
-            crate::block::GENESIS_PARENT_HASH,
             Timestamp::from(0),
+            &EffectiveBlockHeader::genesis_header(ChainFamily::Evm),
         )
         .expect("Blueprint reading shouldn't fail")
         .0

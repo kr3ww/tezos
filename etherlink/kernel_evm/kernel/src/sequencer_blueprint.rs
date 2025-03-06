@@ -11,6 +11,7 @@ use tezos_ethereum::rlp_helpers::{
     decode_field_u256_le, decode_timestamp,
 };
 use tezos_smart_rollup::types::Timestamp;
+use tezos_tezos::block::{decode_rlp_block_hash, encode_rlp_block_hash};
 
 use crate::{delayed_inbox::Hash, l2block::L2BlockHash};
 
@@ -33,7 +34,12 @@ impl Encodable for BlueprintWithDelayedHashes {
             timestamp,
         } = self;
         stream.begin_list(4);
-        stream.append(parent_hash);
+        match parent_hash {
+            L2BlockHash::Etherlink(hash) => {
+                stream.append(hash);
+            }
+            L2BlockHash::Tezlink(hash) => encode_rlp_block_hash(stream, hash),
+        }
         stream.append_list(delayed_hashes);
         stream.append_list::<Vec<u8>, _>(transactions);
         append_timestamp(stream, *timestamp);
@@ -57,6 +63,27 @@ pub fn decode_evm_blueprint(
     Ok(BlueprintWithDelayedHashes {
         delayed_hashes,
         parent_hash: L2BlockHash::Etherlink(parent_hash),
+        transactions,
+        timestamp,
+    })
+}
+
+pub fn decode_tez_blueprint(
+    decoder: &rlp::Rlp,
+) -> Result<BlueprintWithDelayedHashes, DecoderError> {
+    rlp_helpers::check_list(decoder, 4)?;
+
+    let mut it = decoder.iter();
+    let parent_hash = decode_rlp_block_hash(&rlp_helpers::next(&mut it)?)?;
+    let delayed_hashes =
+        rlp_helpers::decode_list(&rlp_helpers::next(&mut it)?, "delayed_hashes")?;
+    let transactions =
+        rlp_helpers::decode_list(&rlp_helpers::next(&mut it)?, "transactions")?;
+    let timestamp = decode_timestamp(&rlp_helpers::next(&mut it)?)?;
+
+    Ok(BlueprintWithDelayedHashes {
+        delayed_hashes,
+        parent_hash: L2BlockHash::Tezlink(parent_hash),
         transactions,
         timestamp,
     })

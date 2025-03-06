@@ -3,11 +3,15 @@
 //
 // SPDX-License-Identifier: MIT
 
+use crate::block::GENESIS_PARENT_HASH;
 use crate::blueprint::Blueprint;
+use crate::chains::ChainFamily;
 use crate::configuration::{Configuration, ConfigurationMode};
 use crate::error::{Error, StorageError};
+use crate::l2block::L2BlockHash;
 use crate::sequencer_blueprint::{
-    decode_evm_blueprint, BlueprintWithDelayedHashes, UnsignedSequencerBlueprint,
+    decode_evm_blueprint, decode_tez_blueprint, BlueprintWithDelayedHashes,
+    UnsignedSequencerBlueprint,
 };
 use crate::storage::read_last_info_per_level_timestamp;
 use crate::transaction::{Transaction, TransactionContent, Transactions::EthTxs};
@@ -129,6 +133,29 @@ pub enum EffectiveBlockHeader {
 pub struct BlockHeader {
     pub blueprint_header: BlueprintHeader,
     pub block_header: EffectiveBlockHeader,
+}
+
+impl EffectiveBlockHeader {
+    fn evm_genesis() -> Self {
+        Self::Eth(EVMBlockHeader {
+            hash: GENESIS_PARENT_HASH,
+            receipts_root: vec![0; 32],
+            transactions_root: vec![0; 32],
+        })
+    }
+
+    fn tez_genesis() -> Self {
+        Self::Tez(TezBlockHeader {
+            hash: TezBlock::genesis_block_hash(),
+        })
+    }
+
+    pub fn genesis_header(chain_family: ChainFamily) -> EffectiveBlockHeader {
+        match chain_family {
+            ChainFamily::Evm => Self::evm_genesis(),
+            ChainFamily::Michelson => Self::tez_genesis(),
+        }
+    }
 }
 
 impl From<EthBlock> for BlockHeader {
@@ -476,17 +503,28 @@ fn parse_and_validate_blueprint<Host: Runtime>(
     current_blueprint_size: usize,
     evm_node_flag: bool,
     max_blueprint_lookahead_in_seconds: i64,
-    parent_hash: H256,
+    parent_header: &EffectiveBlockHeader,
     head_timestamp: Timestamp,
 ) -> anyhow::Result<(BlueprintValidity, usize)> {
     // Decode
     let decoder = Rlp::new(bytes);
-    match decode_evm_blueprint(&decoder) {
+    let (parent_hash, blueprint) = match parent_header {
+        EffectiveBlockHeader::Eth(header) => (
+            L2BlockHash::Etherlink(header.hash),
+            decode_evm_blueprint(&decoder),
+        ),
+        EffectiveBlockHeader::Tez(header) => (
+            L2BlockHash::Tezlink(header.hash.clone()),
+            decode_tez_blueprint(&decoder),
+        ),
+    };
+
+    match blueprint {
         Err(e) => Ok((BlueprintValidity::DecoderError(e), bytes.len())),
         Ok(blueprint_with_hashes) => {
             // Validate parent hash
             #[cfg(not(feature = "benchmark"))]
-            if parent_hash != blueprint_with_hashes.parent_hash.h256() {
+            if parent_hash != blueprint_with_hashes.parent_hash {
                 return Ok((BlueprintValidity::InvalidParentHash, bytes.len()));
             }
 
@@ -562,7 +600,7 @@ fn read_all_chunks_and_validate<Host: Runtime>(
     blueprint_path: &OwnedPath,
     nb_chunks: u16,
     config: &mut Configuration,
-    parent_hash: H256,
+    previous_block_header: &EffectiveBlockHeader,
     previous_timestamp: Timestamp,
 ) -> anyhow::Result<(Option<Blueprint>, usize)> {
     let mut chunks = vec![];
@@ -604,7 +642,7 @@ fn read_all_chunks_and_validate<Host: Runtime>(
                 size,
                 *evm_node_flag,
                 *max_blueprint_lookahead_in_seconds,
-                parent_hash,
+                previous_block_header,
                 previous_timestamp,
             )?;
             if let (BlueprintValidity::Valid(blueprint), size_with_delayed_transactions) =
@@ -629,8 +667,8 @@ pub fn read_blueprint<Host: Runtime>(
     host: &mut Host,
     config: &mut Configuration,
     number: U256,
-    parent_hash: H256,
     previous_timestamp: Timestamp,
+    previous_header: &EffectiveBlockHeader,
 ) -> anyhow::Result<(Option<Blueprint>, usize)> {
     let blueprint_path = blueprint_path(number)?;
     let exists = host.store_has(&blueprint_path)?.is_some();
@@ -651,7 +689,7 @@ pub fn read_blueprint<Host: Runtime>(
                 &blueprint_path,
                 nb_chunks,
                 config,
-                parent_hash,
+                previous_header,
                 previous_timestamp,
             )?;
             Ok((blueprint, size))
@@ -684,16 +722,26 @@ pub fn read_next_blueprint<Host: Runtime>(
     config: &mut Configuration,
 ) -> anyhow::Result<(Option<Blueprint>, usize)> {
     use crate::block_storage;
-    let (number, parent_hash, previous_timestamp) =
+    let (number, previous_timestamp, block_header) =
         match block_storage::read_current(host) {
-            Ok(block) => (block.number + 1, block.hash, block.timestamp),
+            Ok(block) => {
+                let BlockHeader {
+                    blueprint_header,
+                    block_header,
+                } = block.into();
+                (
+                    blueprint_header.number + 1,
+                    blueprint_header.timestamp,
+                    block_header,
+                )
+            }
             Err(_) => (
                 U256::zero(),
-                crate::block::GENESIS_PARENT_HASH,
                 Timestamp::from(0),
+                EffectiveBlockHeader::genesis_header(ChainFamily::Evm),
             ),
         };
-    read_blueprint(host, config, number, parent_hash, previous_timestamp)
+    read_blueprint(host, config, number, previous_timestamp, &block_header)
 }
 
 pub fn drop_blueprint<Host: Runtime>(host: &mut Host, number: U256) -> Result<(), Error> {
@@ -800,7 +848,11 @@ mod tests {
             0,
             false,
             500,
-            GENESIS_PARENT_HASH,
+            &EffectiveBlockHeader::Eth(EVMBlockHeader {
+                hash: GENESIS_PARENT_HASH,
+                receipts_root: vec![0; 32],
+                transactions_root: vec![0; 32],
+            }),
             Timestamp::from(0),
         )
         .expect("Should be able to parse blueprint");
@@ -862,7 +914,11 @@ mod tests {
             0,
             false,
             500,
-            GENESIS_PARENT_HASH,
+            &EffectiveBlockHeader::Eth(EVMBlockHeader {
+                hash: GENESIS_PARENT_HASH,
+                receipts_root: vec![0; 32],
+                transactions_root: vec![0; 32],
+            }),
             Timestamp::from(0),
         )
         .expect("Should be able to parse blueprint");
