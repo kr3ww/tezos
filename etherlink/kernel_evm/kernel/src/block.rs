@@ -24,7 +24,7 @@ use crate::upgrade::KernelUpgrade;
 use crate::Configuration;
 use crate::{block_in_progress, tick_model};
 use anyhow::Context;
-use block_in_progress::BlockInProgress;
+use block_in_progress::EthBlockInProgress;
 use evm::Config;
 use evm_execution::account_storage::{init_account_storage, EthereumAccountStorage};
 use evm_execution::precompiles;
@@ -40,6 +40,7 @@ use tezos_evm_runtime::safe_storage::SafeStorage;
 use tezos_smart_rollup::outbox::OutboxQueue;
 use tezos_smart_rollup::types::Timestamp;
 use tezos_smart_rollup_host::path::Path;
+
 use tick_model::estimate_remaining_ticks_for_transaction_execution;
 
 pub const GENESIS_PARENT_HASH: H256 = H256([0xff; 32]);
@@ -95,7 +96,7 @@ enum BlockInProgressProvenance {
 fn on_invalid_transaction<Host: Runtime>(
     host: &mut Host,
     transaction: &Transaction,
-    block_in_progress: &mut BlockInProgress,
+    block_in_progress: &mut EthBlockInProgress,
     data_size: u64,
 ) {
     if transaction.is_delayed() {
@@ -115,7 +116,7 @@ fn on_invalid_transaction<Host: Runtime>(
 fn compute<Host: Runtime>(
     host: &mut Host,
     outbox_queue: &OutboxQueue<'_, impl Path>,
-    block_in_progress: &mut BlockInProgress,
+    block_in_progress: &mut EthBlockInProgress,
     block_constants: &BlockConstants,
     precompiles: &PrecompileBTreeMap<Host>,
     evm_account_storage: &mut EthereumAccountStorage,
@@ -245,6 +246,21 @@ fn compute<Host: Runtime>(
     })
 }
 
+#[allow(clippy::large_enum_variant)]
+pub enum BlockInProgress {
+    Etherlink(EthBlockInProgress),
+    Tezlink(U256),
+}
+
+impl BlockInProgress {
+    pub fn number(&self) -> U256 {
+        match self {
+            Self::Etherlink(bip) => bip.number,
+            Self::Tezlink(n) => *n,
+        }
+    }
+}
+
 enum BlueprintParsing {
     Next(Box<BlockInProgress>),
     None,
@@ -313,7 +329,7 @@ fn next_bip_from_blueprints<Host: Runtime>(
                         chain_config.limits.minimum_base_fee_per_gas,
                     );
 
-                    let bip = block_in_progress::BlockInProgress::from_blueprint(
+                    let bip = block_in_progress::EthBlockInProgress::from_blueprint(
                         blueprint,
                         current_block_number,
                         current_block_parent_hash,
@@ -328,9 +344,13 @@ fn next_bip_from_blueprints<Host: Runtime>(
                         tezos_evm_logging::Level::Debug,
                         "bip: {bip:?}"
                     );
-                    Ok(BlueprintParsing::Next(Box::new(bip)))
+                    Ok(BlueprintParsing::Next(Box::new(
+                        BlockInProgress::Etherlink(bip),
+                    )))
                 }
-                ChainConfig::Michelson(_) => panic!("Implement Tezlink"),
+                ChainConfig::Michelson(_) => Ok(BlueprintParsing::Next(Box::new(
+                    BlockInProgress::Tezlink(current_block_number),
+                ))),
             }
         }
         None => Ok(BlueprintParsing::None),
@@ -341,7 +361,7 @@ fn next_bip_from_blueprints<Host: Runtime>(
 fn compute_bip<Host: Runtime>(
     host: &mut Host,
     outbox_queue: &OutboxQueue<'_, impl Path>,
-    mut block_in_progress: BlockInProgress,
+    mut block_in_progress: EthBlockInProgress,
     precompiles: &PrecompileBTreeMap<Host>,
     tick_counter: &mut TickCounter,
     sequencer_pool_address: Option<H160>,
@@ -507,7 +527,11 @@ pub fn produce<Host: Runtime>(
     let (block_in_progress_provenance, block_in_progress) =
         match storage::read_block_in_progress(&safe_host)? {
             Some(block_in_progress) => {
-                (BlockInProgressProvenance::Storage, block_in_progress)
+                // For now let's pretend that we can't have a block in progress stored in the kernel for Tezlink
+                (
+                    BlockInProgressProvenance::Storage,
+                    BlockInProgress::Etherlink(block_in_progress),
+                )
             }
             None => {
                 // Using `safe_host.host` allows to escape from the failsafe storage, which is necessary
@@ -539,24 +563,43 @@ pub fn produce<Host: Runtime>(
             }
         };
 
-    let processed_blueprint = block_in_progress.number;
-    let computation_result = match &config.chain_config {
-        ChainConfig::Evm(chain_config) => compute_bip(
-            &mut safe_host,
-            &outbox_queue,
-            block_in_progress,
-            &precompiles,
-            &mut tick_counter,
-            sequencer_pool_address,
-            &chain_config.limits,
-            config.maximum_allowed_ticks,
-            tracer_input,
-            chain_id,
-            da_fee_per_byte,
-            coinbase,
-            &chain_config.evm_config,
-        ),
-        ChainConfig::Michelson(_) => panic!("Implement Tezlink"),
+    let processed_blueprint = block_in_progress.number();
+    let computation_result = match (&config.chain_config, block_in_progress) {
+        (
+            ChainConfig::Evm(chain_config),
+            BlockInProgress::Etherlink(block_in_progress),
+        ) => {
+            log!(
+                safe_host,
+                Debug,
+                "Computing the BlockInProgress for Etherlink"
+            );
+            compute_bip(
+                &mut safe_host,
+                &outbox_queue,
+                block_in_progress,
+                &precompiles,
+                &mut tick_counter,
+                sequencer_pool_address,
+                &chain_config.limits,
+                config.maximum_allowed_ticks,
+                tracer_input,
+                chain_id,
+                da_fee_per_byte,
+                coinbase,
+                &chain_config.evm_config,
+            )
+        }
+        (ChainConfig::Michelson(_), BlockInProgress::Tezlink(number)) => {
+            log!(
+                safe_host,
+                Debug,
+                "Computing the BlockInProgress for Tezlink at level {}",
+                number
+            );
+            return Ok(ComputationResult::Finished);
+        }
+        (_, _) => panic!("Inconsistent BIP"),
     };
     match computation_result {
         Ok(BlockComputationResult::Finished {
@@ -1327,7 +1370,7 @@ mod tests {
         let transactions = vec![valid_tx].into();
 
         // init block in progress
-        let mut block_in_progress = BlockInProgress::new(
+        let mut block_in_progress = EthBlockInProgress::new(
             U256::from(1),
             transactions,
             block_constants.block_fees.base_fee_per_gas(),
