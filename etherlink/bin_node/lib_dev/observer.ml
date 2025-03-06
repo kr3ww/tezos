@@ -8,7 +8,7 @@
 
 open Ethereum_types
 
-let confirm_txs config tx_hashes =
+let confirm_txs config confirmed_txs =
   let open Lwt_result_syntax in
   if Configuration.is_tx_queue_enabled config then
     Seq.iter_ep (fun hash -> Tx_queue.confirm hash) tx_hashes

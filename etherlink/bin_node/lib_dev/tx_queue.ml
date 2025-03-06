@@ -383,7 +383,9 @@ module Request = struct
     | Pop_transactions : {
         maximum_cumulative_size : int;
       }
-        -> ((string * Ethereum_types.legacy_transaction_object) list, tztrace) t
+        -> ( (string * Ethereum_types.legacy_transaction_object) Seq.t,
+             tztrace )
+           t
 
   type view = View : _ t -> view
 
@@ -603,9 +605,9 @@ let is_locked state = state.locked
 
 let pop_queue_until state ~maximum_cumulative_size =
   let open Lwt_result_syntax in
-  let rec aux (current_size, rev_selected, callbacks) =
+  let rec aux (current_size, rev_selected) =
     match Queue.peek_opt state.queue with
-    | None -> return (rev_selected, callbacks)
+    | None -> return rev_selected
     | Some {hash; payload; queue_callback} ->
         let raw_tx = Ethereum_types.hex_to_bytes payload in
         let new_size = current_size + String.length raw_tx in
@@ -615,19 +617,21 @@ let pop_queue_until state ~maximum_cumulative_size =
           let tx_object = Tx_object.find state.tx_object hash in
           match tx_object with
           | None ->
-              (* Drop that tx because no tx_object associated. *)
+              (* Drop that tx because no tx_object associated. this is
+                 an inpossible case, we log it to investigate. *)
               let*! () = Tx_queue_events.missing_tx_object hash in
               let*! () = queue_callback `Refused in
-              aux (current_size, rev_selected, queue_callback :: callbacks)
+              aux (current_size, rev_selected)
           | Some tx_object ->
-              aux
-                ( new_size,
-                  (raw_tx, tx_object) :: rev_selected,
-                  queue_callback :: callbacks )
-        else return (rev_selected, callbacks)
+              let rev_selected =
+                ((raw_tx, tx_object), queue_callback) :: rev_selected
+              in
+              aux (new_size, rev_selected)
+        else return rev_selected
   in
-  let* rev_selected, callbacks = aux (0, [], []) in
-  return (List.rev rev_selected, callbacks)
+  let* rev_selected = aux (0, []) in
+  let selected, callback = List.rev rev_selected |> List.to_seq |> Seq.split in
+  return (selected, callback)
 
 module Handlers = struct
   open Request
@@ -803,13 +807,13 @@ module Handlers = struct
     | Is_locked -> return (is_locked state)
     | Pop_transactions {maximum_cumulative_size} ->
         let open Lwt_result_syntax in
-        if is_locked state then return []
+        if is_locked state then return Seq.empty
         else
           let* selected, callbacks =
             pop_queue_until state ~maximum_cumulative_size
           in
           let*! () =
-            List.iter_s (fun callback -> callback `Accepted) callbacks
+            Seq.S.iter (fun callback -> callback `Accepted) callbacks
           in
           (* All transactions popped are considered `Accepted, and are
              added to the pending state. The only consumer of that

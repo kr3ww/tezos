@@ -114,7 +114,7 @@ val is_locked : unit -> bool tzresult Lwt.t
     associated callbacks are called with [`Accepted]. *)
 val pop_transactions :
   maximum_cumulative_size:int ->
-  (string * Ethereum_types.legacy_transaction_object) list tzresult Lwt.t
+  (string * Ethereum_types.legacy_transaction_object) Seq.t tzresult Lwt.t
 
 (**/*)
 
