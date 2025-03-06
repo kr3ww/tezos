@@ -1592,6 +1592,19 @@ let test_no_service_at_valid_prefix address () =
   in
   unit
 
+let test_get_pid () =
+  Test.register ~__FILE__ ~title:"GET /pid" ~tags:["rpc"; "pid"] @@ fun () ->
+  let node = Node.create [] in
+  let* () = Node.config_init node [] in
+  let* () = Node.identity_generate node in
+  let* () = Node.run node [] in
+  let* () = Node.wait_for_ready node in
+  let* client = Client.init ~endpoint:(Node node) ~media_type:Json () in
+  let* pid = Client.RPC.call client @@ RPC.get_pid in
+  Unix.kill pid Sys.sigterm ;
+  let* _ = Node.wait node in
+  unit
+
 let register protocols =
   Regression.register
     ~__FILE__
@@ -1725,4 +1738,6 @@ let register protocols =
         ~title:(mk_title "node_binary_mode" addr)
         ~tags:["rpc"; "binary"]
         (test_node_binary_mode addr))
-    addresses
+    addresses ;
+
+  test_get_pid ()
