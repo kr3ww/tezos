@@ -2466,7 +2466,7 @@ opam:all_7:
       - bls12-381
 
 trigger:debian_repository_partial_auto:
-  stage: test
+  stage: start
   rules:
   - changes:
     - debian-deps-build.Dockerfile
@@ -2510,7 +2510,7 @@ trigger:debian_repository_partial_auto:
     strategy: depend
 
 trigger:rpm_repository_partial_auto:
-  stage: test
+  stage: start
   rules:
   - changes:
     - manifest/**/*.ml*
@@ -2551,7 +2551,7 @@ trigger:rpm_repository_partial_auto:
     strategy: depend
 
 trigger:homebrew_auto:
-  stage: test
+  stage: start
   rules:
   - changes:
     - manifest/**/*.ml*

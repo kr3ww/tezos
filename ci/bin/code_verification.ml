@@ -889,7 +889,7 @@ let jobs pipeline_type =
       trigger_job
         ~__POS__
         ~rules:(make_rules ~manual:No ~changes:changeset_debian_packages ())
-        ~stage:Stages.test
+        ~stage:Stages.start
         ~dependencies:dependencies_needs_start
         Debian_repository.child_pipeline_partial_auto
     in
@@ -897,7 +897,7 @@ let jobs pipeline_type =
       trigger_job
         ~__POS__
         ~dependencies:(Dependent [])
-        ~stage:Stages.test
+        ~stage:Stages.start
         Debian_repository.child_pipeline_full
     in
 
@@ -906,7 +906,7 @@ let jobs pipeline_type =
       trigger_job
         ~__POS__
         ~rules:(make_rules ~manual:No ~changes:changeset_rpm_packages ())
-        ~stage:Stages.test
+        ~stage:Stages.start
         ~dependencies:dependencies_needs_start
         Rpm_repository.child_pipeline_partial_auto
     in
@@ -914,7 +914,7 @@ let jobs pipeline_type =
       trigger_job
         ~__POS__
         ~dependencies:(Dependent [])
-        ~stage:Stages.test
+        ~stage:Stages.start
         Rpm_repository.child_pipeline_full
     in
 
@@ -922,7 +922,7 @@ let jobs pipeline_type =
       trigger_job
         ~__POS__
         ~rules:(make_rules ~manual:No ~changes:changeset_homebrew ())
-        ~stage:Stages.test
+        ~stage:Stages.start
         ~dependencies:dependencies_needs_start
         Homebrew.child_pipeline_full_auto
     in
@@ -930,7 +930,7 @@ let jobs pipeline_type =
       trigger_job
         ~__POS__
         ~rules:(make_rules ~manual:No ~changes:changeset_homebrew ())
-        ~stage:Stages.test
+        ~stage:Stages.start
         ~dependencies:(Dependent [])
         Homebrew.child_pipeline_full
     in

@@ -1766,21 +1766,21 @@ opam:all_7:
       - bls12-381
 
 trigger:debian_repository_full:
-  stage: test
+  stage: start
   needs: []
   trigger:
     include: .gitlab/ci/pipelines/debian_repository_full.yml
     strategy: depend
 
 trigger:rpm_repository_full:
-  stage: test
+  stage: start
   needs: []
   trigger:
     include: .gitlab/ci/pipelines/rpm_repository_full.yml
     strategy: depend
 
 trigger:homebrew:
-  stage: test
+  stage: start
   rules:
   - when: always
   needs: []
