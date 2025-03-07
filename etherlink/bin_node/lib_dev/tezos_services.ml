@@ -8,6 +8,8 @@
 (* placeholder type *)
 type level = int32
 
+type cycle = int32
+
 (** [convert_using_serialization ~dst ~src value] Conversion from one type with
     encoding [src] to another with encoding [dst], through serialization.
     Costly, but useful to build instances of a type when no builder is
@@ -54,13 +56,18 @@ module Protocol_types = struct
     let conversion_encoding =
       let open Data_encoding in
       conv
-        (fun (level : level) ->
+        (fun (level, level_position, cycle, cycle_position, expected_commitment) ->
           ( Raw_level.of_int32_exn level,
-            Int32.zero,
-            Cycle.of_int32_exn level,
-            Int32.zero,
-            false ))
-        (fun (level, _, _, _, _) -> Raw_level.to_int32 level)
+            level_position,
+            Cycle.of_int32_exn cycle,
+            cycle_position,
+            expected_commitment ))
+        (fun (level, level_position, cycle, cycle_position, expected_commitment) ->
+          ( Raw_level.to_int32 level,
+            level_position,
+            Cycle.to_int32 cycle,
+            cycle_position,
+            expected_commitment ))
         (obj5
            (req "level" Raw_level.encoding)
            (req "level_position" int32)
@@ -68,7 +75,7 @@ module Protocol_types = struct
            (req "cycle_position" int32)
            (req "expected_commitment" bool))
 
-    let convert : level -> t tzresult =
+    let convert : level * int32 * cycle * int32 * bool -> t tzresult =
       convert_using_serialization ~dst:encoding ~src:conversion_encoding
   end
 end
@@ -131,7 +138,10 @@ type level_query = Imported_services.level_query = {offset : level}
 
 type tezos_services_implementation = {
   current_level :
-    chain -> block -> Imported_services.level_query -> level tzresult Lwt.t;
+    chain ->
+    block ->
+    Imported_services.level_query ->
+    (level * int32 * cycle * int32 * bool) tzresult Lwt.t;
 }
 
 (** Builds the directory registering services under `.../helpers`. *)
@@ -155,7 +165,7 @@ let build_dir impl =
        helper_dir)
 
 (* module entrypoint *)
-let register_tezlink_services dir impl =
+let register_tezlink_services impl dir =
   let tezlink_directory = build_dir impl in
   (* We want to detect conficts asap *)
   Tezos_rpc.Directory.merge ~strategy:`Raise dir tezlink_directory
