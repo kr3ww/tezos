@@ -62,11 +62,7 @@ RUN apk update \
     # Used by 'scripts/install_dal_trusted_setup.sh' below
     curl \
     sudo \
-    sqlite-libs \
-    # Used by teztale
-    openssl-libs-static \
-    sqlite-dev \
-    postgresql-dev
+    sqlite-libs
 
 # Install dal SRS setup (need curl)
 COPY scripts/install_dal_trusted_setup.sh scripts/version.sh /tmp/
@@ -152,6 +148,10 @@ RUN apk update \
     protobuf-dev \
     sqlite-static \
     sqlite-dev \
+    # Used by teztale
+    openssl-libs-static \
+    postgresql-dev \
+
  # Opam from Edge is Opam 2.2
  && apk add --no-cache \
     opam --repository=https://dl-cdn.alpinelinux.org/alpine/edge/community \
