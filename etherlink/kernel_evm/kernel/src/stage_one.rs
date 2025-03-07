@@ -5,8 +5,8 @@
 
 use crate::blueprint::Blueprint;
 use crate::blueprint_storage::{
-    clear_all_blueprints, read_current_block_header, store_forced_blueprint,
-    store_inbox_blueprint, BlockHeader,
+    clear_all_blueprints, read_current_block_header, store_inbox_blueprint,
+    store_inbox_blueprint_by_number, BlockHeader,
 };
 use crate::configuration::{
     Configuration, ConfigurationMode, DalConfiguration, TezosContracts,
@@ -105,7 +105,7 @@ fn fetch_delayed_transactions<Host: Runtime>(
             timestamp,
         };
         // Store the blueprint.
-        store_forced_blueprint(host, blueprint, level)?;
+        store_inbox_blueprint_by_number(host, blueprint, level)?;
         offset += 1;
     }
 
