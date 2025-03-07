@@ -4,7 +4,7 @@
 
 use cryptoxide::hashing::sha256;
 use primitive_types::{H256, U256};
-use rlp::{Decodable, DecoderError, Encodable};
+use rlp::{Decodable, DecoderError, Encodable, Rlp, RlpStream};
 
 use tezos_ethereum::rlp_helpers::{
     append_timestamp, decode_field, decode_timestamp, next,
@@ -41,6 +41,17 @@ impl TezBlock {
             timestamp,
             previous_hash,
         }
+    }
+
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let mut stream = RlpStream::new();
+        self.rlp_append(&mut stream);
+        stream.out().into()
+    }
+
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, DecoderError> {
+        let rlp = Rlp::new(bytes);
+        Self::decode(&rlp)
     }
 }
 
