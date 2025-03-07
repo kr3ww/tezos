@@ -230,21 +230,21 @@ documentation:rst-check:
   - make --silent -C docs sphinx-check
 
 trigger:debian_repository_full:
-  stage: start
+  stage: test
   needs: []
   trigger:
     include: .gitlab/ci/pipelines/debian_repository_full.yml
     strategy: depend
 
 trigger:rpm_repository_full:
-  stage: start
+  stage: test
   needs: []
   trigger:
     include: .gitlab/ci/pipelines/rpm_repository_full.yml
     strategy: depend
 
 trigger:homebrew:
-  stage: start
+  stage: test
   rules:
   - when: always
   needs: []
