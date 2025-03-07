@@ -127,6 +127,7 @@ fn fetch_sequencer_blueprints<Host: Runtime>(
     dal: Option<DalConfiguration>,
     maximum_allowed_ticks: u64,
     enable_fa_bridge: bool,
+    chain_family: &ChainFamily,
     garbage_collect_blocks: bool,
 ) -> Result<StageOneStatus, anyhow::Error> {
     match read_sequencer_inbox(
@@ -139,6 +140,7 @@ fn fetch_sequencer_blueprints<Host: Runtime>(
         enable_fa_bridge,
         maximum_allowed_ticks,
         dal,
+        chain_family,
         garbage_collect_blocks,
     )? {
         StageOneStatus::Done => {
@@ -182,6 +184,7 @@ pub fn fetch_blueprints<Host: Runtime>(
             dal.clone(),
             config.maximum_allowed_ticks,
             config.enable_fa_bridge,
+            &config.chain_config.get_chain_family(),
             config.garbage_collect_blocks,
         ),
         ConfigurationMode::Proxy => fetch_proxy_blueprints(

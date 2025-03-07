@@ -379,6 +379,7 @@ pub fn handle_input<Mode: Parsable + InputHandler>(
     host: &mut impl Runtime,
     input: Input<Mode>,
     inbox_content: &mut Mode::Inbox,
+    chain_family: &ChainFamily,
     garbage_collect_blocks: bool,
 ) -> anyhow::Result<()> {
     match input {
@@ -392,7 +393,7 @@ pub fn handle_input<Mode: Parsable + InputHandler>(
             // New inbox level detected, remove all previous events.
             clear_events(host)?;
             if garbage_collect_blocks {
-                crate::block_storage::garbage_collect_blocks(host)?;
+                crate::block_storage::garbage_collect_blocks(host, chain_family)?;
             }
             store_last_info_per_level_timestamp(host, info.info.predecessor_timestamp)?;
             store_l1_level(host, info.level)?
@@ -423,6 +424,7 @@ fn read_and_dispatch_input<Host: Runtime, Mode: Parsable + InputHandler>(
     inbox_is_empty: &mut bool,
     res: &mut Mode::Inbox,
     enable_fa_bridge: bool,
+    chain_family: &ChainFamily,
     garbage_collect_blocks: bool,
 ) -> anyhow::Result<ReadStatus> {
     let input: InputResult<Mode> = read_input(
@@ -455,7 +457,7 @@ fn read_and_dispatch_input<Host: Runtime, Mode: Parsable + InputHandler>(
             Ok(ReadStatus::FinishedIgnore)
         }
         InputResult::Input(input) => {
-            handle_input(host, input, res, garbage_collect_blocks)?;
+            handle_input(host, input, res, chain_family, garbage_collect_blocks)?;
             Ok(ReadStatus::Ongoing)
         }
     }
@@ -488,6 +490,7 @@ pub fn read_proxy_inbox<Host: Runtime>(
             &mut inbox_is_empty,
             &mut res,
             enable_fa_bridge,
+            &chain_family,
             garbage_collect_blocks,
         ) {
             Err(err) =>
@@ -540,6 +543,7 @@ pub fn read_sequencer_inbox<Host: Runtime>(
     enable_fa_bridge: bool,
     maximum_allowed_ticks: u64,
     dal: Option<DalConfiguration>,
+    chain_family: &ChainFamily,
     garbage_collect_blocks: bool,
 ) -> Result<StageOneStatus, anyhow::Error> {
     // The mutable variable is used to retrieve the information of whether the
@@ -578,6 +582,7 @@ pub fn read_sequencer_inbox<Host: Runtime>(
             &mut inbox_is_empty,
             delayed_inbox,
             enable_fa_bridge,
+            chain_family,
             garbage_collect_blocks,
         ) {
             Err(err) =>
@@ -1283,6 +1288,7 @@ mod tests {
             false,
             MAX_ALLOWED_TICKS,
             None,
+            &ChainFamily::Evm,
             false,
         )
         .unwrap();

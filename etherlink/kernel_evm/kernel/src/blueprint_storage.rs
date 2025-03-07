@@ -8,7 +8,7 @@ use crate::blueprint::Blueprint;
 use crate::chains::ChainFamily;
 use crate::configuration::{Configuration, ConfigurationMode};
 use crate::error::{Error, StorageError};
-use crate::l2block::L2BlockHash;
+use crate::l2block::{L2Block, L2BlockHash};
 use crate::sequencer_blueprint::{
     decode_evm_blueprint, decode_tez_blueprint, BlueprintWithDelayedHashes,
     UnsignedSequencerBlueprint,
@@ -184,6 +184,15 @@ impl From<TezBlock> for BlockHeader {
             block_header: EffectiveBlockHeader::Tez(TezBlockHeader {
                 hash: block.previous_hash,
             }),
+        }
+    }
+}
+
+impl From<L2Block> for BlockHeader {
+    fn from(value: L2Block) -> Self {
+        match value {
+            L2Block::Etherlink(block) => (*block).into(),
+            L2Block::Tezlink(block) => block.into(),
         }
     }
 }
@@ -722,25 +731,27 @@ pub fn read_next_blueprint<Host: Runtime>(
     config: &mut Configuration,
 ) -> anyhow::Result<(Option<Blueprint>, usize)> {
     use crate::block_storage;
-    let (number, previous_timestamp, block_header) =
-        match block_storage::read_current(host) {
-            Ok(block) => {
-                let BlockHeader {
-                    blueprint_header,
-                    block_header,
-                } = block.into();
-                (
-                    blueprint_header.number + 1,
-                    blueprint_header.timestamp,
-                    block_header,
-                )
-            }
-            Err(_) => (
-                U256::zero(),
-                Timestamp::from(0),
-                EffectiveBlockHeader::genesis_header(ChainFamily::Evm),
-            ),
-        };
+    let (number, previous_timestamp, block_header) = match block_storage::read_current(
+        host,
+        &config.chain_config.get_chain_family(),
+    ) {
+        Ok(block) => {
+            let BlockHeader {
+                blueprint_header,
+                block_header,
+            } = block.into();
+            (
+                blueprint_header.number + 1,
+                blueprint_header.timestamp,
+                block_header,
+            )
+        }
+        Err(_) => (
+            U256::zero(),
+            Timestamp::from(0),
+            EffectiveBlockHeader::genesis_header(ChainFamily::Evm),
+        ),
+    };
     read_blueprint(host, config, number, previous_timestamp, &block_header)
 }
 
