@@ -31,11 +31,13 @@ use evm_execution::precompiles;
 use evm_execution::precompiles::PrecompileBTreeMap;
 use evm_execution::trace::TracerInput;
 use primitive_types::{H160, H256, U256};
+use tezos_crypto_rs::hash::BlockHash;
 use tezos_ethereum::block::BlockConstants;
 use tezos_ethereum::transaction::TransactionHash;
 use tezos_evm_logging::{log, Level::*, Verbosity};
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_evm_runtime::safe_storage::SafeStorage;
+use tezos_smart_rollup::host::RuntimeError;
 use tezos_smart_rollup::outbox::OutboxQueue;
 use tezos_smart_rollup::types::Timestamp;
 use tezos_smart_rollup_host::path::Path;
@@ -247,14 +249,22 @@ fn compute<Host: Runtime>(
 #[allow(clippy::large_enum_variant)]
 pub enum BlockInProgress {
     Etherlink(EthBlockInProgress),
-    Tezlink(U256, Timestamp),
+    Tezlink {
+        number: U256,
+        timestamp: Timestamp,
+        previous_hash: BlockHash,
+    },
 }
 
 impl BlockInProgress {
     pub fn number(&self) -> U256 {
         match self {
             Self::Etherlink(bip) => bip.number,
-            Self::Tezlink(n, _) => *n,
+            Self::Tezlink {
+                number,
+                timestamp: _,
+                previous_hash: _,
+            } => *number,
         }
     }
 }
@@ -329,11 +339,12 @@ fn next_bip_from_blueprints<Host: Runtime>(
                         BlockInProgress::Etherlink(bip),
                     )))
                 }
-                (ChainConfig::Michelson(_), EffectiveBlockHeader::Tez(_)) => {
-                    Ok(BlueprintParsing::Next(Box::new(BlockInProgress::Tezlink(
-                        current_block_number,
-                        blueprint.timestamp,
-                    ))))
+                (ChainConfig::Michelson(_), EffectiveBlockHeader::Tez(header)) => {
+                    Ok(BlueprintParsing::Next(Box::new(BlockInProgress::Tezlink {
+                        number: current_block_number,
+                        timestamp: blueprint.timestamp,
+                        previous_hash: header.hash,
+                    })))
                 }
                 (_, _) => {
                     log!(
@@ -577,21 +588,35 @@ pub fn produce<Host: Runtime>(
                 coinbase,
             )
         }
-        (ChainConfig::Michelson(_), BlockInProgress::Tezlink(number, timestamp)) => {
+        (
+            ChainConfig::Michelson(_),
+            BlockInProgress::Tezlink {
+                number,
+                timestamp,
+                previous_hash,
+            },
+        ) => {
             log!(
                 safe_host,
                 Debug,
                 "Computing the BlockInProgress for Tezlink at level {}",
                 number
             );
+
+            let tezblock = TezBlock::new(number, timestamp, previous_hash);
+            if let Err(bs58_error) = &tezblock {
+                log!(
+                    safe_host,
+                    Fatal,
+                    "Error when creating a tezos block: {:?}",
+                    bs58_error
+                );
+            }
+            // TODO: DecodingError may not be the right error
+            let tezblock = tezblock.map_err(|_| RuntimeError::DecodingError)?;
             Ok(BlockComputationResult::Finished {
                 included_delayed_transactions: vec![],
-                block: L2Block::Tezlink(TezBlock {
-                    number,
-                    hash: TezBlock::genesis_block_hash(),
-                    timestamp,
-                    previous_hash: TezBlock::genesis_block_hash(),
-                }),
+                block: L2Block::Tezlink(tezblock),
             })
         }
         (_, _) => panic!("Inconsistent BIP"),
