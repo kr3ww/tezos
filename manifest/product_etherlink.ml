@@ -378,9 +378,9 @@ let _tezt_etherlink =
     ~dep_globs_rec:["../../kernel_evm/*"]
     ~preprocess:(staged_pps [ppx_import; ppx_deriving_show])
 
-let _evm_node =
+let _l2_node =
   public_exe
-    (sf "octez-evm-node")
+    (sf "octez-l2-node")
     ~internal_name:(sf "main")
     ~path:"etherlink/bin_node"
     ~opam:"octez-evm-node"

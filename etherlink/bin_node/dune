@@ -3,7 +3,7 @@
 
 (executable
  (name main)
- (public_name octez-evm-node)
+ (public_name octez-l2-node)
  (package octez-evm-node)
  (instrumentation (backend bisect_ppx))
  (libraries
