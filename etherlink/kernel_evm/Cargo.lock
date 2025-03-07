@@ -2458,6 +2458,8 @@ dependencies = [
 name = "tezos_tezos_latest"
 version = "0.1.0"
 dependencies = [
+ "cryptoxide",
+ "hex",
  "primitive-types",
  "rlp",
  "tezos-smart-rollup",

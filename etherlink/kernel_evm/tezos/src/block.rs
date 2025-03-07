@@ -2,9 +2,14 @@
 //
 // SPDX-License-Identifier: MIT
 
+use cryptoxide::hashing::sha256;
 use primitive_types::U256;
 use rlp::{Decodable, DecoderError, Encodable};
-use tezos_crypto_rs::hash::{BlockHash, HashTrait};
+use tezos_crypto_rs::{
+    base58::FromBase58CheckError,
+    hash::{BlockHash, HashTrait},
+};
+
 use tezos_ethereum::rlp_helpers::{
     append_timestamp, decode_field, decode_timestamp, next,
 };
@@ -19,6 +24,38 @@ pub struct TezBlock {
 }
 
 impl TezBlock {
+    fn hash(
+        number: &U256,
+        timestamp: &Timestamp,
+        previous_hash: &BlockHash,
+    ) -> Result<BlockHash, FromBase58CheckError> {
+        let mut data = number.to_string();
+        data.push_str(&timestamp.i64().to_string());
+        data.push_str(&BlockHash::to_base58_check(previous_hash));
+        let encoded_data = hex::encode(&data);
+        let hashed_data = sha256(encoded_data.as_bytes());
+        let hash_type = BlockHash::hash_type();
+        let b58_hash = hash_type
+            .hash_to_b58check(&hashed_data)
+            .map_err(|_| FromBase58CheckError::InvalidBase58)?;
+        let hash = BlockHash::from_base58_check(&b58_hash)?;
+        Ok(hash)
+    }
+
+    pub fn new(
+        number: U256,
+        timestamp: Timestamp,
+        previous_hash: BlockHash,
+    ) -> Result<Self, FromBase58CheckError> {
+        let hash = Self::hash(&number, &timestamp, &previous_hash)?;
+        Ok(Self {
+            number,
+            hash,
+            timestamp,
+            previous_hash,
+        })
+    }
+
     pub fn genesis_block_hash() -> BlockHash {
         BlockHash::from_base58_check(
             "BLockGenesisGenesisGenesisGenesisGenesisGeneskvg68z",
@@ -101,5 +138,17 @@ mod tests {
     #[test]
     fn test_block_rlp_roundtrip() {
         rlp_roundtrip(dummy_tezblock());
+    }
+
+    #[test]
+    fn test_create_a_tezos_block() {
+        let number = U256::one();
+        let timestamp = Timestamp::from(0);
+        let previous_hash = TezBlock::genesis_block_hash();
+        let block = TezBlock::new(number, timestamp, previous_hash);
+        match block {
+            Ok(_) => (),
+            Err(err) => panic!("Block creation failed {:?}", err),
+        }
     }
 }
