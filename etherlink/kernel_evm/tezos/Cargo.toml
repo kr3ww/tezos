@@ -10,7 +10,10 @@ license = "MIT"
 
 [dependencies]
 
+cryptoxide = { version = "0.4.4", default-features = false, features = ["sha2", "blake2"] }
+
 rlp.workspace = true
+hex.workspace = true
 
 tezos_ethereum.workspace = true
 primitive-types.workspace = true

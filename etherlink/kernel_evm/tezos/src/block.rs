@@ -2,8 +2,10 @@
 //
 // SPDX-License-Identifier: MIT
 
+use cryptoxide::hashing::sha256;
 use primitive_types::{H256, U256};
 use rlp::{Decodable, DecoderError, Encodable};
+
 use tezos_ethereum::rlp_helpers::{
     append_timestamp, decode_field, decode_timestamp, next,
 };
@@ -20,6 +22,25 @@ pub struct TezBlock {
 impl TezBlock {
     pub fn genesis_block_hash() -> H256 {
         H256([0xff; 32])
+    }
+
+    fn hash(number: &U256, timestamp: &Timestamp, previous_hash: &H256) -> H256 {
+        let mut data = number.to_string();
+        data.push_str(&timestamp.i64().to_string());
+        data.push_str(&previous_hash.to_string());
+        let encoded_data = hex::encode(&data);
+        let hashed_data = sha256(encoded_data.as_bytes());
+        H256::from(hashed_data)
+    }
+
+    pub fn new(number: U256, timestamp: Timestamp, previous_hash: H256) -> Self {
+        let hash = Self::hash(&number, &timestamp, &previous_hash);
+        Self {
+            number,
+            hash,
+            timestamp,
+            previous_hash,
+        }
     }
 }
 
