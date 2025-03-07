@@ -685,6 +685,7 @@ pub fn read_sequencer_inbox<Host: Runtime>(
     enable_fa_bridge: bool,
     dal: Option<DalConfiguration>,
     garbage_collect_blocks: bool,
+    next_blueprint_number: U256,
 ) -> Result<StageOneStatus, anyhow::Error> {
     // The mutable variable is used to retrieve the information of whether the
     // inbox was empty or not. As we consume all the inbox in one go, if the
@@ -692,8 +693,6 @@ pub fn read_sequencer_inbox<Host: Runtime>(
     // during this kernel run.
     let mut inbox_is_empty = true;
     let limits = fetch_limits(host);
-    let next_blueprint_number: U256 =
-        crate::blueprint_storage::read_next_blueprint_number(host)?;
     let mut parsing_context = SequencerParsingContext {
         sequencer,
         delayed_bridge,
@@ -1419,6 +1418,7 @@ mod tests {
             false,
             None,
             false,
+            head_level + 1,
         )
         .unwrap();
 

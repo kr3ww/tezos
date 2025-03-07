@@ -17,6 +17,7 @@ use crate::inbox::{read_proxy_inbox, read_sequencer_inbox};
 use crate::inbox::{ProxyInboxContent, StageOneStatus};
 use crate::storage::read_last_info_per_level_timestamp;
 use anyhow::Ok;
+use primitive_types::U256;
 use std::ops::Add;
 use tezos_crypto_rs::hash::ContractKt1Hash;
 use tezos_evm_logging::{log, Level::*};
@@ -31,6 +32,7 @@ pub fn fetch_proxy_blueprints<Host: Runtime>(
     tezos_contracts: &TezosContracts,
     enable_fa_bridge: bool,
     garbage_collect_blocks: bool,
+    next_blueprint_number: U256,
 ) -> Result<StageOneStatus, anyhow::Error> {
     if let Some(ProxyInboxContent { transactions }) = read_proxy_inbox(
         host,
@@ -46,11 +48,7 @@ pub fn fetch_proxy_blueprints<Host: Runtime>(
             timestamp,
         };
         // Store the blueprint.
-        store_inbox_blueprint_by_number(
-            host,
-            blueprint,
-            read_next_blueprint_number(host)?,
-        )?;
+        store_inbox_blueprint_by_number(host, blueprint, next_blueprint_number)?;
         Ok(StageOneStatus::Reboot)
     } else {
         Ok(StageOneStatus::Done)
@@ -127,6 +125,7 @@ fn fetch_sequencer_blueprints<Host: Runtime>(
     dal: Option<DalConfiguration>,
     enable_fa_bridge: bool,
     garbage_collect_blocks: bool,
+    next_blueprint_number: U256,
 ) -> Result<StageOneStatus, anyhow::Error> {
     match read_sequencer_inbox(
         host,
@@ -138,6 +137,7 @@ fn fetch_sequencer_blueprints<Host: Runtime>(
         enable_fa_bridge,
         dal,
         garbage_collect_blocks,
+        next_blueprint_number,
     )? {
         StageOneStatus::Done => {
             // Check if there are timed-out transactions in the delayed inbox
@@ -162,6 +162,7 @@ pub fn fetch_blueprints<Host: Runtime>(
     smart_rollup_address: [u8; RAW_ROLLUP_ADDRESS_SIZE],
     config: &mut Configuration,
 ) -> Result<StageOneStatus, anyhow::Error> {
+    let next_blueprint_number: U256 = read_next_blueprint_number(host)?;
     match &mut config.mode {
         ConfigurationMode::Sequencer {
             delayed_bridge,
@@ -180,6 +181,7 @@ pub fn fetch_blueprints<Host: Runtime>(
             dal.clone(),
             config.enable_fa_bridge,
             config.garbage_collect_blocks,
+            next_blueprint_number,
         ),
         ConfigurationMode::Proxy => fetch_proxy_blueprints(
             host,
@@ -187,6 +189,7 @@ pub fn fetch_blueprints<Host: Runtime>(
             &config.tezos_contracts,
             config.enable_fa_bridge,
             config.garbage_collect_blocks,
+            next_blueprint_number,
         ),
     }
 }
