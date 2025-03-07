@@ -116,101 +116,6 @@ resource "google_project_iam_member" "artifact_registry_reader" {
   member  = "serviceAccount:${google_service_account.default.email}"
 }
 
-# This is an helper that enables to run the docker image once the
-# machine is up
-module "gce-container" {
-  source  = "terraform-google-modules/container-vm/google"
-  version = "~> 3.0"
-
-  container = { image = "${var.docker_image}"
-
-    # This can be useful to execute some processes from the docker containers
-    # that requires some capabalities on the VM
-    securityContext = {
-      privileged = true
-    }
-
-    # Volume settings is only necessary for the proxy VM
-    volumeMounts = [
-      {
-        # Using the proxy mode, this is necessary if the docker image runs another docker image
-        mountPath = "/var/run/docker.sock"
-        name      = "docker-socket"
-        readOnly  = false
-      },
-      {
-        # Necessary to provide access from the image docker to the website
-        mountPath = "/tmp/website"
-        name      = "website"
-        readOnly  = false
-      },
-      {
-        # Same for Prometheus
-        mountPath = "/tmp/prometheus"
-        name      = "prometheus"
-        readOnly  = false
-      },
-      {
-        # Same for Grafana
-        mountPath = "/tmp/grafana"
-        name      = "grafana"
-        readOnly  = false
-      },
-      {
-        # Same for Alert manager
-        mountPath = "/tmp/alert_manager"
-        name      = "alert-manager"
-        readOnly  = false
-      },
-      {
-        # Same for OpenTelemetry
-        mountPath = "/tmp/otel"
-        name      = "otel"
-        readOnly  = false
-      }
-    ]
-  }
-
-  volumes = [
-    {
-      name = "docker-socket"
-      hostPath = {
-        path = "/var/run/docker.sock"
-      }
-    },
-    {
-      name = "website"
-      hostPath = {
-        path = "/tmp/website"
-      }
-    },
-    {
-      name = "prometheus"
-      hostPath = {
-        path = "/tmp/prometheus"
-      }
-    },
-    {
-      name = "alert-manager"
-      hostPath = {
-        path = "/tmp/alert_manager"
-      }
-    },
-    {
-      name = "otel"
-      hostPath = {
-        path = "/tmp/otel"
-      }
-    },
-    {
-      name = "grafana"
-      hostPath = {
-        path = "/tmp/grafana"
-      }
-    }
-  ]
-}
-
 # When running a VM, it must be associated with a Virtual Private
 # Cloud (VPC). A VPC is made of subnetworks (generally per region).
 # For this experiments, we want the VM to be reached from the internet
@@ -277,7 +182,7 @@ resource "google_compute_firewall" "default" {
   # 16686 Provides access to the Jaeger web UI for tracing visualization.
   allow {
     protocol = "tcp"
-    ports    = ["4317", "14250", "16686","55681"]
+    ports    = ["4317", "14250", "16686", "55681"]
   }
 
   # Rule to enable static page web access
@@ -313,87 +218,82 @@ data "google_compute_image" "debian" {
 }
 
 # This module creates a blueprint for the VM that will be spawned.
-resource "google_compute_instance_template" "default" {
-
-  # To support the `max-run-duration` argument
-  provider = google-beta
-
-  project = var.project_id
-
-  name_prefix = "${terraform.workspace}-template"
-
-  service_account {
-    # Google recommends custom service accounts that have cloud-platform scope and permissions granted via IAM Roles.
-    email  = google_service_account.default.email
-    scopes = ["cloud-platform"]
-  }
-
-  # This declares the docker image that must be run when the machine is up
-  metadata = {
-    gce-container-declaration = module.gce-container.metadata_value
-  }
-
-  # We register the subnetwork configuration
-  network_interface {
-    subnetwork = google_compute_subnetwork.default.self_link
-  }
-
-  machine_type = var.machine_type
-
-  disk {
-    source_image = local.os_image_map[var.os]
-    type         = "PERSISTENT"
-    disk_type    = "pd-ssd"
-    disk_size_gb = 200
-    boot         = true
-    auto_delete  = true
-  }
-
-  region = var.region
-
-
-  # Write a scheduling block only if variable "max_rune_duration" is set
-  dynamic "scheduling" {
-    for_each = var.max_run_duration == null ? [] : [var.max_run_duration]
-    content {
-      max_run_duration {
-        seconds = var.max_run_duration
-      }
-
-      instance_termination_action = "DELETE"
-    }
-  }
-
-  # We don't want to replace the instances if there is just a change in the 'max_run_duration'
-  lifecycle {
-    ignore_changes = [
-      scheduling
-    ]
-  }
-}
+#resource "google_compute_instance_template" "default" {
+#
+#  # To support the `max-run-duration` argument
+#  provider = google-beta
+#
+#  project = var.project_id
+#
+#  name_prefix = "${terraform.workspace}-template"
+#
+#  service_account {
+#    # Google recommends custom service accounts that have cloud-platform scope and permissions granted via IAM Roles.
+#    email  = google_service_account.default.email
+#    scopes = ["cloud-platform"]
+#  }
+#
+#  # We register the subnetwork configuration
+#  network_interface {
+#    subnetwork = google_compute_subnetwork.default.self_link
+#  }
+#
+#  machine_type = var.machine_type
+#
+#  disk {
+#    source_image = local.os_image_map[var.os]
+#    type         = "PERSISTENT"
+#    disk_type    = "pd-ssd"
+#    disk_size_gb = 200
+#    boot         = true
+#    auto_delete  = true
+#  }
+#
+#  region = var.region
+#
+#
+#  # Write a scheduling block only if variable "max_rune_duration" is set
+#  dynamic "scheduling" {
+#    for_each = var.max_run_duration == null ? [] : [var.max_run_duration]
+#    content {
+#      max_run_duration {
+#        seconds = var.max_run_duration
+#      }
+#
+#      instance_termination_action = "DELETE"
+#    }
+#  }
+#
+#  # We don't want to replace the instances if there is just a change in the 'max_run_duration'
+#  lifecycle {
+#    ignore_changes = [
+#      scheduling
+#    ]
+#  }
+#}
 
 # This module deploys a set of VM using the same blueprint
-module "umig" {
-  source  = "terraform-google-modules/vm/google//modules/umig"
-  version = "~> 10.0"
-
-  project_id        = var.project_id
-  num_instances     = var.number_of_vms
-  hostname          = terraform.workspace
-  instance_template = google_compute_instance_template.default.self_link
-  zones             = [var.zone]
-  region            = var.region
-  subnetwork        = google_compute_subnetwork.default.self_link
-
-  # This enables to set external IP address for each of the deployed
-  # VM
-  access_config = [
-    for addr in google_compute_address.default[*] : [{
-      nat_ip       = addr.address
-      network_tier = addr.network_tier
-    }]
-  ]
-}
+#module "umig" {
+#  source  = "terraform-google-modules/vm/google//modules/umig"
+#  version = "~> 10.0"
+#
+#  project_id        = var.project_id
+#  num_instances     = var.number_of_vms
+#  hostname          = terraform.workspace
+#  instance_template = google_compute_instance_template.default.self_link
+#  zones             = [var.zone]
+#  region            = var.region
+#  subnetwork        = google_compute_subnetwork.default.self_link
+#
+#  # This enables to set external IP address for each of the deployed
+#  # VM
+#  access_config = [
+#    for addr in google_compute_address.default[*] : [{
+#      nat_ip       = addr.address
+#      network_tier = addr.network_tier
+#    }]
+#  ]
+#}
 
 # This variable outputs the list of IP addressed for each VM deployed
 output "addresses" {
@@ -406,8 +306,8 @@ output "zone" {
   value       = var.zone
 }
 
-output "machine_type" {
-  description = "Machine type"
-  # All the instances have the same machine type
-  value = length(module.umig.instances_details) > 0 ? module.umig.instances_details[0].machine_type : null
-}
+#output "machine_type" {
+#  description = "Machine type"
+#  # All the instances have the same machine type
+#  value = length(module.umig.instances_details) > 0 ? module.umig.instances_details[0].machine_type : null
+#}
