@@ -22,6 +22,7 @@ type error +=
   | Cannot_handle_flushed_blueprint of Ethereum_types.quantity
   | Unexpected_multichain
   | Proxy_finalize_with_multichain
+  | Dream_rpc_tezlink
 
 let () =
   register_error_kind
@@ -106,4 +107,13 @@ let () =
       \       with the multichain features."
     Data_encoding.empty
     (function Proxy_finalize_with_multichain -> Some () | _ -> None)
-    (fun () -> Proxy_finalize_with_multichain)
+    (fun () -> Proxy_finalize_with_multichain) ;
+  register_error_kind
+    `Permanent
+    ~id:"dream_rpc_tezlink"
+    ~title:"Dream RPC node with tezlink"
+    ~description:
+      "Tezlink is only compatible for the moment with Resto RPC nodes."
+    Data_encoding.empty
+    (function Dream_rpc_tezlink -> Some () | _ -> None)
+    (fun () -> Dream_rpc_tezlink)
