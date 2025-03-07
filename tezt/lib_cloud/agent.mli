@@ -62,6 +62,7 @@ val make :
   configuration:Configuration.t ->
   next_available_port:(unit -> int) ->
   name:string ->
+  ?vm_name:string ->
   process_monitor:Process_monitor.t option ->
   unit ->
   t
@@ -73,7 +74,7 @@ val encoding : t Data_encoding.t
     the name provided in the agent configuration. *)
 val name : t -> string
 
-(** [point agent] returns the point asociated with the agent. *)
+(** [point agent] returns the point associated with the agent. *)
 val point : t -> (string * int) option
 
 (** [next_available_port agent] returns the next available port for

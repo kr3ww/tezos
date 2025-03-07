@@ -113,6 +113,7 @@ module Remote = struct
         ~next_available_port
         ~name:configuration.name
         ~process_monitor
+        ~vm_name
         ()
       |> Lwt.return
     in
