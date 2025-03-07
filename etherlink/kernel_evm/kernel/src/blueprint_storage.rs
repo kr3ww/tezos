@@ -198,6 +198,7 @@ pub fn store_inbox_blueprint_by_number<Host: Runtime>(
     store_rlp(&store_blueprint, host, &chunk_path).map_err(Error::from)
 }
 
+#[cfg(test)]
 pub fn store_inbox_blueprint<Host: Runtime>(
     host: &mut Host,
     blueprint: Blueprint,

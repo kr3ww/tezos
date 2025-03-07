@@ -5,7 +5,7 @@
 
 use crate::blueprint::Blueprint;
 use crate::blueprint_storage::{
-    clear_all_blueprints, read_current_block_header, store_inbox_blueprint,
+    clear_all_blueprints, read_current_block_header, read_next_blueprint_number,
     store_inbox_blueprint_by_number, BlockHeader,
 };
 use crate::configuration::{
@@ -46,7 +46,11 @@ pub fn fetch_proxy_blueprints<Host: Runtime>(
             timestamp,
         };
         // Store the blueprint.
-        store_inbox_blueprint(host, blueprint)?;
+        store_inbox_blueprint_by_number(
+            host,
+            blueprint,
+            read_next_blueprint_number(host)?,
+        )?;
         Ok(StageOneStatus::Reboot)
     } else {
         Ok(StageOneStatus::Done)
