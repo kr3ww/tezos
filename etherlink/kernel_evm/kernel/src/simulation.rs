@@ -9,7 +9,9 @@
 // when the proxy node simulates directly
 
 use crate::block_storage;
+use crate::chains::ChainFamily;
 use crate::fees::simulation_add_gas_for_fees;
+use crate::l2block::L2Block;
 use crate::storage::{
     read_last_info_per_level_timestamp, read_maximum_allowed_ticks,
     read_sequencer_pool_address, read_tracer_input,
@@ -30,7 +32,7 @@ use evm_execution::{
 use evm_execution::{run_transaction, EthereumError};
 use primitive_types::{H160, U256};
 use rlp::{Decodable, DecoderError, Encodable, Rlp};
-use tezos_ethereum::block::{BlockConstants, BlockFees};
+use tezos_ethereum::block::{BlockConstants, BlockFees, EthBlock};
 use tezos_ethereum::rlp_helpers::{
     append_option_u64_le, check_list, decode_field, decode_option, decode_option_u64_le,
     decode_timestamp, next, VersionedEncoding,
@@ -240,6 +242,22 @@ impl From<Result<Option<ExecutionOutcome>, EthereumError>>
     }
 }
 
+// In the simulation let's force the l2 block to be an EVM block
+fn read_current_block<Host: Runtime>(host: &mut Host) -> Option<EthBlock> {
+    let l2_block = block_storage::read_current(host, &ChainFamily::Evm).ok()?;
+    match l2_block {
+        L2Block::Etherlink(block) => Some(*block),
+        L2Block::Tezlink(_) => {
+            log!(
+                host,
+                Fatal,
+                "Read a tezlink block when expecting an etherlink block"
+            );
+            None
+        }
+    }
+}
+
 impl Evaluation {
     fn rlp_decode_v0(decoder: &Rlp<'_>) -> Result<Self, DecoderError> {
         // the proxynode works preferably with little endian
@@ -395,8 +413,8 @@ impl Evaluation {
             }
         }
 
-        let constants = match block_storage::read_current(host) {
-            Ok(block) => {
+        let constants = match read_current_block(host) {
+            Some(block) => {
                 // Timestamp is taken from the simulation caller if provided.
                 // If the timestamp is missing, because of an older evm-node,
                 // default to last block timestamp.
@@ -420,7 +438,7 @@ impl Evaluation {
                     prevrandao: None,
                 }
             }
-            Err(_) => {
+            None => {
                 // Timestamp is taken from the simulation caller if provided.
                 // If the timestamp is missing, because of an older evm-node,
                 // default to current timestamp.
