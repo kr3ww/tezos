@@ -27,18 +27,20 @@
 //! which can be used both for indexing and for retrieving information necessary
 //! to generate outbox message proof (outbox level + message id).
 
+use crate::precompiles::withdrawal::event_log_fast_withdrawal;
 use alloy_primitives::FixedBytes;
 use alloy_sol_types::SolEvent;
+use enum_dispatch::enum_dispatch;
 use num_bigint::BigInt;
 use primitive_types::{H160, H256, U256};
-use tezos_data_encoding::{enc::BinWriter, nom::NomReader};
+use tezos_data_encoding::{enc::BinWriter, nom::NomReader, types::Zarith};
 use tezos_ethereum::Log;
 use tezos_smart_rollup_encoding::{
     contract::Contract,
     entrypoint::Entrypoint,
     michelson::{
         ticket::FA2_1Ticket, MichelsonBytes, MichelsonContract, MichelsonNat,
-        MichelsonOption, MichelsonPair,
+        MichelsonOption, MichelsonPair, MichelsonTimestamp,
     },
     outbox::{OutboxMessage, OutboxMessageTransaction},
 };
@@ -48,7 +50,7 @@ use crate::{
     precompiles::FA_BRIDGE_PRECOMPILE_ADDRESS,
     utilities::{
         alloy::{alloy_to_h160, alloy_to_u256, h160_to_alloy, u256_to_alloy},
-        keccak256_hash,
+        keccak256_hash, u256_to_bigint,
     },
 };
 
@@ -73,6 +75,18 @@ alloy_sol_types::sol! {
         uint256 amount,
         bytes22 ticketer,
         bytes   content,
+    );
+}
+
+alloy_sol_types::sol! {
+    event SolFastWithdrawalInput (
+        address ticket_owner,
+        bytes   routing_info,
+        uint256 amount,
+        bytes22 ticketer,
+        bytes   content,
+        string  fast_withdrawal_contract_address,
+        bytes   payload,
     );
 }
 
@@ -112,6 +126,24 @@ pub struct FaWithdrawal {
     pub ticket_hash: H256,
     /// Actual ticket owner in global table (can be either sender or an ERC wrapper)
     pub ticket_owner: H160,
+    // Unique identifier for the withdrawal
+    pub withdrawal_id: U256,
+}
+
+#[enum_dispatch]
+pub trait FaWithdrawalMethods {
+    fn calldata(&self) -> Vec<u8>;
+
+    fn event_log(&self) -> Log;
+
+    fn into_outbox_message(self) -> Withdrawal;
+
+    fn display(&self) -> String;
+
+    fn amount(&self) -> U256;
+    fn ticket_owner(&self) -> H160;
+    fn ticket_hash(&self) -> H256;
+    fn sender(&self) -> H160;
 }
 
 impl FaWithdrawal {
@@ -125,7 +157,11 @@ impl FaWithdrawal {
     ///     bytes22 ticketer,
     ///     bytes memory content
     /// )
-    pub fn try_parse(input_data: &[u8], sender: H160) -> Result<Self, FaBridgeError> {
+    pub fn try_parse(
+        input_data: &[u8],
+        sender: H160,
+        withdrawal_id: U256,
+    ) -> Result<Self, FaBridgeError> {
         let (ticket_owner, routing_info, amount, ticketer, content) =
             SolStandardWithdrawalInput::abi_decode_data(input_data, true).map_err(
                 |_| FaBridgeError::AbiDecodeError("Failed to parse precompile call data"),
@@ -146,13 +182,16 @@ impl FaWithdrawal {
             ticket,
             ticket_hash,
             ticket_owner,
+            withdrawal_id,
         })
     }
+}
 
+impl FaWithdrawalMethods for FaWithdrawal {
     /// Returns calldata for the proxy (ERC wrapper) contract.
     ///
     /// Signature: withdraw(address,uint256,uint256)
-    pub fn calldata(&self) -> Vec<u8> {
+    fn calldata(&self) -> Vec<u8> {
         let mut call_data = Vec::with_capacity(100);
         call_data.extend_from_slice(WITHDRAW_METHOD_ID);
 
@@ -178,7 +217,7 @@ impl FaWithdrawal {
     /// It also contains unique withdrawal identifier.
     ///
     /// Signature: Withdrawal(uint256,address,address,bytes22,bytes22,uint256,uint256)
-    pub fn event_log(&self, withdrawal_id: U256) -> Log {
+    fn event_log(&self) -> Log {
         let mut receiver_bytes = vec![];
         let mut proxy_bytes = vec![];
 
@@ -196,7 +235,7 @@ impl FaWithdrawal {
             receiver: FixedBytes::<22>::from(&receiver_bytes),
             proxy: FixedBytes::<22>::from(&proxy_bytes),
             amount: u256_to_alloy(&self.amount).unwrap_or_default(),
-            withdrawal_id: u256_to_alloy(&withdrawal_id).unwrap_or_default(),
+            withdrawal_id: u256_to_alloy(&self.withdrawal_id).unwrap_or_default(),
         };
 
         let data = SolStandardWithdrawalEvent::encode_data(&event_data);
@@ -209,7 +248,7 @@ impl FaWithdrawal {
     }
 
     // Converts FA withdrawal to an outbox message with a predefined Michelson type
-    pub fn into_outbox_message(self) -> Withdrawal {
+    fn into_outbox_message(self) -> Withdrawal {
         let message = OutboxMessageTransaction {
             // Destination is always proxy contract (until sr -> tz ticket transfers are enabled)
             destination: self.proxy,
@@ -224,11 +263,219 @@ impl FaWithdrawal {
     }
 
     /// Formats FA withdrawal structure for logging purposes.
-    pub fn display(&self) -> String {
+    fn display(&self) -> String {
         format!(
             "FA withdrawal {} of {} from {} via {:?}",
             self.amount, self.ticket_hash, self.sender, self.ticket_owner
         )
+    }
+
+    fn amount(&self) -> U256 {
+        self.amount
+    }
+    fn ticket_owner(&self) -> H160 {
+        self.ticket_owner
+    }
+    fn ticket_hash(&self) -> H256 {
+        self.ticket_hash
+    }
+    fn sender(&self) -> H160 {
+        self.sender
+    }
+}
+
+/// Withdrawal structure parsed from the precompile calldata
+#[derive(Debug, PartialEq)]
+pub struct FaFastWithdrawal {
+    /// Account that invoked the precompile (assuming the account that invoked the
+    //  precompile is the sender of that fast withdrawal transaction)
+    pub sender: H160,
+    /// Contract (either implicit or originated) that will receive tokens or tickets
+    pub receiver: Contract,
+    /// Proxy contract on L1 that can handle ticket + receiver address (mandatory for now)
+    pub proxy: Contract,
+    /// Ticket transfer amount
+    pub amount: U256,
+    /// FA2.1 compatible ticket, constructed from the input
+    pub ticket: FA2_1Ticket,
+    /// Etherlink compatible ticket digest
+    pub ticket_hash: H256,
+    /// Actual ticket owner in global table (can be either sender or an ERC wrapper)
+    pub ticket_owner: H160,
+    // Unique identifier for the withdrawal
+    pub withdrawal_id: U256,
+    // Creation date of the withdrawal
+    pub timestamp: U256,
+    // Address of the contract on L1 receiving the withdrawal
+    pub fast_withdrawal_contract_address: Contract,
+    // Additional metadata
+    pub payload: Vec<u8>,
+}
+
+impl FaFastWithdrawal {
+    /// Tries to parse withdrawal structure from the precompile call data.
+    ///
+    /// fa_fast_withdraw(
+    ///     address ticketOwner,
+    ///     bytes memory routingInfo,
+    ///     uint256 amount,
+    ///     bytes22 ticketer,
+    ///     bytes memory content,
+    ///     string memory fast_withdrawal_contract,
+    ///     bytes memory payload
+    /// )
+    pub fn try_parse(
+        input_data: &[u8],
+        withdrawal_id: U256,
+        timestamp: U256,
+        sender: H160,
+    ) -> Result<Self, FaBridgeError> {
+        let (
+            ticket_owner,
+            routing_info,
+            amount,
+            ticketer,
+            content,
+            fast_withdrawal_contract_address,
+            payload,
+        ) = SolFastWithdrawalInput::abi_decode_data(input_data, true).map_err(|_| {
+            FaBridgeError::AbiDecodeError("Failed to parse precompile call data")
+        })?;
+
+        let ticket_owner = alloy_to_h160(&ticket_owner).unwrap_or_default();
+        let amount = alloy_to_u256(&amount);
+        let ticket_hash = ticket_hash_from_raw_parts(ticketer.as_slice(), &content);
+        let (receiver, proxy) = parse_l1_routing_info(&routing_info)?;
+        let ticketer: [u8; 22] = ticketer.as_slice().try_into().unwrap_or_default();
+        let ticket = construct_ticket(ticketer, &content, amount)?;
+
+        let fast_withdrawal_contract_address =
+            Contract::from_b58check(&fast_withdrawal_contract_address)
+                .ok()
+                .ok_or(FaBridgeError::AbiDecodeError(
+                    "Failed to parse fast withdrawal contract address",
+                ))?;
+
+        Ok(Self {
+            sender,
+            receiver,
+            proxy,
+            amount,
+            ticket,
+            ticket_hash,
+            ticket_owner,
+            fast_withdrawal_contract_address,
+            withdrawal_id,
+            timestamp,
+            payload: payload.to_vec(),
+        })
+    }
+}
+
+impl FaWithdrawalMethods for FaFastWithdrawal {
+    /// Returns calldata for the proxy (ERC wrapper) contract.
+    ///
+    /// Signature: withdraw(address,uint256,uint256)
+    fn calldata(&self) -> Vec<u8> {
+        let mut call_data = Vec::with_capacity(100);
+        call_data.extend_from_slice(WITHDRAW_METHOD_ID);
+
+        let calldata_ = SolStandardWithdrawalProxyCallData {
+            sender: h160_to_alloy(&self.sender),
+            amount: u256_to_alloy(&self.amount).unwrap_or_default(),
+            ticket_hash: u256_to_alloy(&U256::from_big_endian(
+                self.ticket_hash.as_bytes(),
+            ))
+            .unwrap_or_default(),
+        };
+
+        let data = SolStandardWithdrawalProxyCallData::encode_data(&calldata_);
+        call_data.extend_from_slice(&data);
+
+        call_data
+    }
+
+    /// Returns log structure for an implicit withdrawal event.
+    /// This event is added to the outer transaction receipt,
+    /// so that we can index successful withdrawal requests.
+    ///
+    /// It also contains unique withdrawal identifier.
+    ///
+    /// Signature: FastWithdrawal(bytes22,uint256,uint256,uint256,bytes,address)
+    fn event_log(&self) -> Log {
+        event_log_fast_withdrawal(
+            &self.withdrawal_id,
+            &self.amount,
+            &self.timestamp,
+            &self.receiver,
+            self.payload.to_vec(),
+            &self.sender,
+        )
+    }
+
+    // Converts FA withdrawal to an outbox message with a predefined Michelson type
+    fn into_outbox_message(self) -> Withdrawal {
+        // Constant entrypoint name parsing won't fail
+        let entrypoint = Entrypoint::try_from(String::from("default")).unwrap();
+
+        let payload = MichelsonBytes(self.payload.to_vec());
+
+        let withdrawal_id =
+            MichelsonNat::new(Zarith(u256_to_bigint(self.withdrawal_id))).unwrap();
+
+        let timestamp = Zarith(u256_to_bigint(self.timestamp));
+        let timestamp: MichelsonTimestamp = MichelsonTimestamp(timestamp);
+
+        let caller = MichelsonBytes(self.sender.to_fixed_bytes().to_vec());
+
+        // L1 proxy accepts ticket and the final receiver address
+        let parameters = MichelsonPair(
+            withdrawal_id,
+            MichelsonPair(
+                self.ticket,
+                MichelsonPair(
+                    timestamp,
+                    MichelsonPair(
+                        MichelsonContract(self.fast_withdrawal_contract_address.clone()),
+                        MichelsonPair(payload, caller),
+                    ),
+                ),
+            ),
+        );
+
+        // Destination is always the fast withdrawal manager proxy contract
+        let destination = self.fast_withdrawal_contract_address;
+
+        let message = OutboxMessageTransaction {
+            destination,
+            entrypoint,
+            parameters,
+        };
+
+        crate::handler::Withdrawal::Fast(OutboxMessage::AtomicTransactionBatch(
+            vec![message].into(),
+        ))
+    }
+
+    /// Formats FA withdrawal structure for logging purposes.
+    fn display(&self) -> String {
+        format!(
+            "FA fast withdrawal {} of {} from {} via {:?}",
+            self.amount, self.ticket_hash, self.sender, self.ticket_owner
+        )
+    }
+
+    fn amount(&self) -> U256 {
+        self.amount
+    }
+    fn ticket_owner(&self) -> H160 {
+        self.ticket_owner
+    }
+    fn ticket_hash(&self) -> H256 {
+        self.ticket_hash
+    }
+    fn sender(&self) -> H160 {
+        self.sender
     }
 }
 
@@ -301,13 +548,14 @@ mod tests {
                 ticket_id, token_wrapper,
             },
             withdrawal::WITHDRAW_EVENT_TOPIC,
+            FaWithdrawalMethods,
         },
         utilities::bigint_to_u256,
     };
 
     use super::{ticket_hash_from_raw_parts, FaWithdrawal};
 
-    fn dummy_fa_withdrawal() -> FaWithdrawal {
+    fn dummy_fa_withdrawal(withdrawal_id: &U256) -> FaWithdrawal {
         let ticket = dummy_ticket();
         let sender = H160([1u8; 20]);
         let ticket_owner = H160([2u8; 20]);
@@ -323,6 +571,7 @@ mod tests {
             ticket_hash,
             ticket,
             ticket_owner,
+            withdrawal_id: *withdrawal_id,
         }
     }
 
@@ -364,7 +613,10 @@ mod tests {
         .abi_encode();
         let sender = H160::zero();
 
-        let withdrawal = FaWithdrawal::try_parse(&input[4..], sender).unwrap();
+        let withdrawal_id = U256::default();
+
+        let withdrawal =
+            FaWithdrawal::try_parse(&input[4..], sender, withdrawal_id).unwrap();
 
         pretty_assertions::assert_eq!(
             withdrawal,
@@ -377,14 +629,15 @@ mod tests {
                     .unwrap(),
                 ticket,
                 ticket_hash,
-                ticket_owner
+                ticket_owner,
+                withdrawal_id
             }
         );
     }
 
     #[test]
     fn fa_withdrawal_verify_calldata_encoding() {
-        let withdrawal = dummy_fa_withdrawal();
+        let withdrawal = dummy_fa_withdrawal(&U256::from(1));
 
         let actual = withdrawal.calldata();
 
@@ -400,9 +653,10 @@ mod tests {
 
     #[test]
     fn fa_withdrawal_verify_eventlog_encoding() {
-        let withdrawal = dummy_fa_withdrawal();
+        let withdrawal_id = 1;
+        let withdrawal = dummy_fa_withdrawal(&U256::from(withdrawal_id));
 
-        let log = withdrawal.event_log(U256::one());
+        let log = withdrawal.event_log();
 
         let withdrawal_event =
             kernel_wrapper::Withdrawal::decode_log_data(&convert_log(&log), true)
@@ -433,13 +687,14 @@ mod tests {
         assert_eq!(withdrawal_event.amount, convert_u256(&withdrawal.amount));
         assert_eq!(
             withdrawal_event.withdrawalId,
-            alloy_primitives::U256::from(1)
+            alloy_primitives::U256::from(withdrawal_id)
         );
     }
 
     #[test]
     fn fa_withdrawal_verify_message_to_originated_contract_encoding() {
-        let withdrawal = dummy_fa_withdrawal();
+        let withdrawal_id = U256::from(1);
+        let withdrawal = dummy_fa_withdrawal(&withdrawal_id);
 
         let outbox_message = withdrawal.into_outbox_message();
 

@@ -21,7 +21,7 @@ mod identity;
 mod modexp;
 pub(crate) mod reentrancy_guard;
 mod revert;
-mod withdrawal;
+pub(crate) mod withdrawal;
 mod zero_knowledge;
 
 use crate::handler::{EvmHandler, Withdrawal};

@@ -6,7 +6,7 @@
 
 use std::borrow::Cow;
 
-use crate::fast_withdrawals_enabled;
+use crate::fast_fa_withdrawals_enabled;
 use crate::handler::EvmHandler;
 use crate::handler::FastWithdrawalInterface;
 use crate::handler::RouterInterface;
@@ -402,7 +402,7 @@ pub fn withdrawal_precompile<Host: Runtime>(
         }
         // "67a32cd7" is the function selector for `fast_withdraw_base58(string,string,bytes)`
         [0x67, 0xa3, 0x2c, 0xd7, input_data @ ..] => {
-            if !fast_withdrawals_enabled(handler.host) {
+            if !fast_fa_withdrawals_enabled(handler.host) {
                 let output = "The fast withdrawal feature flag is not enabled, \
                               cannot call this entrypoint.";
                 return Ok(PrecompileOutcome {
@@ -572,7 +572,7 @@ fn event_log(
 /// * `receiver` - account on L1 that initiated the fast withdrawal
 /// * `payload` - generic payload
 /// * `caller` - L2 caller's address
-fn event_log_fast_withdrawal(
+pub fn event_log_fast_withdrawal(
     withdrawal_id: &U256,
     amount: &U256,
     timestamp: &U256,
