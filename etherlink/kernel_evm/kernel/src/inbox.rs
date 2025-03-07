@@ -234,6 +234,7 @@ where
         host: &mut Host,
         input: Self,
         inbox_content: &mut Self::Inbox,
+        next_blueprint_number: U256,
     ) -> anyhow::Result<()>;
 
     fn handle_deposit<Host: Runtime>(
@@ -260,6 +261,7 @@ impl InputHandler for ProxyInput {
         host: &mut Host,
         input: Self,
         inbox_content: &mut Self::Inbox,
+        _next_blueprint_number: U256,
     ) -> anyhow::Result<()> {
         match input {
             Self::SimpleTransaction(tx) => inbox_content.transactions.push(*tx),
@@ -335,6 +337,7 @@ impl InputHandler for SequencerInput {
         host: &mut Host,
         input: Self,
         delayed_inbox: &mut Self::Inbox,
+        next_blueprint_number: U256,
     ) -> anyhow::Result<()> {
         match input {
             Self::DelayedInput(tx) => {
@@ -363,8 +366,6 @@ impl InputHandler for SequencerInput {
             }) => {
                 log!(host, Debug, "Importing {} DAL signals", &signals.0.len());
                 let params = host.reveal_dal_parameters();
-                let next_blueprint_number: U256 =
-                    crate::blueprint_storage::read_next_blueprint_number(host)?;
                 for signal in signals.0.iter() {
                     let published_level = signal.published_level;
                     let slot_indices = &signal.slot_indices;
@@ -528,9 +529,12 @@ pub fn handle_input<Mode: Parsable + InputHandler>(
     input: Input<Mode>,
     inbox_content: &mut Mode::Inbox,
     garbage_collect_blocks: bool,
+    next_blueprint_number: U256,
 ) -> anyhow::Result<()> {
     match input {
-        Input::ModeSpecific(input) => Mode::handle_input(host, input, inbox_content)?,
+        Input::ModeSpecific(input) => {
+            Mode::handle_input(host, input, inbox_content, next_blueprint_number)?
+        }
         Input::Upgrade(kernel_upgrade) => store_kernel_upgrade(host, &kernel_upgrade)?,
         Input::SequencerUpgrade(sequencer_upgrade) => {
             store_sequencer_upgrade(host, sequencer_upgrade)?
@@ -572,6 +576,7 @@ fn read_and_dispatch_input<Host: Runtime, Mode: Parsable + InputHandler>(
     res: &mut Mode::Inbox,
     enable_fa_bridge: bool,
     garbage_collect_blocks: bool,
+    next_blueprint_number: U256,
 ) -> anyhow::Result<ReadStatus> {
     let input: InputResult<Mode> = read_input(
         host,
@@ -603,7 +608,13 @@ fn read_and_dispatch_input<Host: Runtime, Mode: Parsable + InputHandler>(
             Ok(ReadStatus::FinishedIgnore)
         }
         InputResult::Input(input) => {
-            handle_input(host, input, res, garbage_collect_blocks)?;
+            handle_input(
+                host,
+                input,
+                res,
+                garbage_collect_blocks,
+                next_blueprint_number,
+            )?;
             Ok(ReadStatus::Ongoing)
         }
     }
@@ -615,6 +626,7 @@ pub fn read_proxy_inbox<Host: Runtime>(
     tezos_contracts: &TezosContracts,
     enable_fa_bridge: bool,
     garbage_collect_blocks: bool,
+    next_blueprint_number: U256,
 ) -> Result<Option<ProxyInboxContent>, anyhow::Error> {
     let mut res = ProxyInboxContent {
         transactions: vec![],
@@ -634,6 +646,7 @@ pub fn read_proxy_inbox<Host: Runtime>(
             &mut res,
             enable_fa_bridge,
             garbage_collect_blocks,
+            next_blueprint_number,
         ) {
             Err(err) =>
             // If we failed to read or dispatch the input.
@@ -726,6 +739,7 @@ pub fn read_sequencer_inbox<Host: Runtime>(
             delayed_inbox,
             enable_fa_bridge,
             garbage_collect_blocks,
+            next_blueprint_number,
         ) {
             Err(err) =>
             // If we failed to read or dispatch the input.
@@ -760,10 +774,7 @@ pub fn read_sequencer_inbox<Host: Runtime>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::blueprint_storage::{
-        blueprint_path, store_current_block_header, BlockHeader, BlueprintHeader,
-        EVMBlockHeader,
-    };
+    use crate::blueprint_storage::blueprint_path;
     use crate::configuration::TezosContracts;
     use crate::dal_slot_import_signal::{
         DalSlotIndicesList, DalSlotIndicesOfLevel, UnsignedDalSlotSignals,
@@ -917,6 +928,7 @@ mod tests {
             &TezosContracts::default(),
             false,
             false,
+            U256::zero(),
         )
         .unwrap()
         .unwrap();
@@ -948,6 +960,7 @@ mod tests {
             &TezosContracts::default(),
             false,
             false,
+            U256::zero(),
         )
         .unwrap()
         .unwrap();
@@ -1004,6 +1017,7 @@ mod tests {
             },
             false,
             false,
+            U256::zero(),
         )
         .unwrap()
         .unwrap();
@@ -1050,6 +1064,7 @@ mod tests {
             &TezosContracts::default(),
             false,
             false,
+            U256::zero(),
         )
         .unwrap();
 
@@ -1101,6 +1116,7 @@ mod tests {
             &TezosContracts::default(),
             false,
             false,
+            U256::zero(),
         )
         .unwrap();
 
@@ -1140,6 +1156,7 @@ mod tests {
             &TezosContracts::default(),
             false,
             false,
+            U256::zero(),
         )
         .unwrap();
 
@@ -1196,6 +1213,7 @@ mod tests {
             &TezosContracts::default(),
             false,
             false,
+            U256::zero(),
         )
         .unwrap()
         .unwrap();
@@ -1217,6 +1235,7 @@ mod tests {
             &TezosContracts::default(),
             false,
             false,
+            U256::zero(),
         )
         .unwrap()
         .unwrap();
@@ -1279,6 +1298,7 @@ mod tests {
             &TezosContracts::default(),
             false,
             false,
+            U256::zero(),
         )
         .unwrap()
         .unwrap();
@@ -1303,6 +1323,7 @@ mod tests {
             &TezosContracts::default(),
             false,
             false,
+            U256::zero(),
         )
         .unwrap();
         assert!(inbox_content.is_some());
@@ -1314,6 +1335,7 @@ mod tests {
             &TezosContracts::default(),
             false,
             false,
+            U256::zero(),
         )
         .unwrap();
         assert!(inbox_content.is_none());
@@ -1376,21 +1398,6 @@ mod tests {
         // Prepare the host.
         let mut host = MockKernelHost::default();
         let address = smart_rollup_address();
-        store_current_block_header(
-            &mut host,
-            &BlockHeader {
-                blueprint_header: BlueprintHeader {
-                    number: head_level,
-                    timestamp: 0.into(),
-                },
-                evm_block_header: EVMBlockHeader {
-                    hash: crate::block::GENESIS_PARENT_HASH,
-                    receipts_root: vec![],
-                    transactions_root: vec![],
-                },
-            },
-        )
-        .unwrap();
 
         // Prepare the blueprint.
         let mut blueprint_bytes =

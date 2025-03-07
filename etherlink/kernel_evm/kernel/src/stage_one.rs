@@ -40,6 +40,7 @@ pub fn fetch_proxy_blueprints<Host: Runtime>(
         tezos_contracts,
         enable_fa_bridge,
         garbage_collect_blocks,
+        next_blueprint_number,
     )? {
         let timestamp =
             read_last_info_per_level_timestamp(host).unwrap_or(Timestamp::from(0));
@@ -561,6 +562,7 @@ mod tests {
             &conf.tezos_contracts,
             false,
             false,
+            U256::zero(),
         )
         .unwrap()
         {
