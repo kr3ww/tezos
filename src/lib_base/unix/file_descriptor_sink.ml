@@ -156,7 +156,7 @@ let make_with_pp_rfc5424 ~advertise_levels ~level pp wrapped_event name =
     priority_str
     (Ptime.pp_rfc3339 ~frac_s:3 ())
     wrapped_event.time_stamp
-    Internal_event.Section.pp
+    (Internal_event.Section.pp ())
     wrapped_event.section
     name
     (pp ~all_fields:false ~block:false)
@@ -414,7 +414,7 @@ let overwrite_syslog_tag sys_logger section =
   Syslog.
     {
       sys_logger with
-      tag = Format.asprintf "%a" Internal_event.Section.pp section;
+      tag = Format.asprintf "%a" (Internal_event.Section.pp ()) section;
     }
 
 module Make_sink (K : sig

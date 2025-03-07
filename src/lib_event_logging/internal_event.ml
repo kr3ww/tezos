@@ -120,7 +120,7 @@ module Section : sig
 
   val to_string_list : t -> string list
 
-  val pp : Format.formatter -> t -> unit
+  val pp : ?sep:char -> unit -> Format.formatter -> t -> unit
 
   val equal : t -> t -> bool
 end = struct
@@ -171,12 +171,12 @@ end = struct
     let open Data_encoding in
     conv (fun {path; _} -> path) (fun l -> make l) (list string)
 
-  let pp fmt section =
+  let pp ?(sep = '.') () fmt section =
     Format.fprintf
       fmt
       "%a"
       (Format.pp_print_list
-         ~pp_sep:(fun fmt () -> Format.pp_print_char fmt '.')
+         ~pp_sep:(fun fmt () -> Format.pp_print_char fmt sep)
          Format.pp_print_string)
       section.path
 end
@@ -481,7 +481,7 @@ module All_definitions = struct
         raise
           (registration_exn
              "duplicate Event name: %a %S"
-             (Format.pp_print_option Section.pp)
+             (Format.pp_print_option (Section.pp ()))
              E.section
              E.name)
     | None ->
@@ -804,7 +804,8 @@ module Simple = struct
 
   let may_prefix_name ~prefix_name_with_section ~name ~section =
     match (prefix_name_with_section, section) with
-    | true, Some sections -> Format.asprintf "%a.%s" Section.pp sections name
+    | true, Some sections ->
+        Format.asprintf "%a_%s" (Section.pp ~sep:'_' ()) sections name
     | false, _ | true, None -> name
 
   let declare_0 ?alternative_color ?section ?(prefix_name_with_section = false)

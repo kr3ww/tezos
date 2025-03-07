@@ -117,7 +117,8 @@ module Event_filter = struct
           "(section-in@ [%a])"
           (pp_print_list
              ~pp_sep:(fun fmt () -> fprintf fmt ",@ ")
-             (fun fmt s -> fprintf fmt "(Some %a)" Internal_event.Section.pp s))
+             (fun fmt s ->
+               fprintf fmt "(Some %a)" (Internal_event.Section.pp ()) s))
           l
   [@@warning "-32"]
 
@@ -186,7 +187,7 @@ let wrapped_encoding event_encoding =
 
 module Section_dir = struct
   let of_section (section : Internal_event.Section.t) =
-    Format.asprintf "%a" Internal_event.Section.pp section
+    Format.asprintf "%a" (Internal_event.Section.pp ()) section
 
   let section_name = function
     | "no-section" -> Ok None

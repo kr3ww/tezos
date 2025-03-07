@@ -86,7 +86,7 @@ module Section : sig
 
   val to_string_list : t -> string list
 
-  val pp : Format.formatter -> t -> unit
+  val pp : ?sep:char -> unit -> Format.formatter -> t -> unit
 
   include Compare.S with type t := t
 end
@@ -223,7 +223,7 @@ module Simple : sig
       You must declare events only once for a given name.
       Usually you should thus declare them as global variables.
 
-      A way to enforce name uniqueness is to set [prefix_name_with_sections] to [true]. 
+      A way to enforce name uniqueness is to set [prefix_name_with_sections] to [true].
       In the example above, this would compute a new event name of the form "foo.bar.inject".
 
       There is one [declare_n] function for each number [n] of parameters.
