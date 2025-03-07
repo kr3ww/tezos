@@ -165,7 +165,14 @@ let build_dir impl =
        helper_dir)
 
 (* module entrypoint *)
-let register_tezlink_services impl dir =
+let register_tezlink_services impl =
+  let open Evm_directory in
   let tezlink_directory = build_dir impl in
   (* We want to detect conficts asap *)
-  Tezos_rpc.Directory.merge ~strategy:`Raise dir tezlink_directory
+  let tezlink_directory =
+    Tezos_rpc.Directory.merge
+      ~strategy:`Raise
+      Tezos_rpc.Directory.empty
+      tezlink_directory
+  in
+  Resto {dir = tezlink_directory; extra = EndpointMap.empty}

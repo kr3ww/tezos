@@ -22,7 +22,7 @@ type resto_dir = {
 
 (** The type of RPC directory for EVM node depending on the chosen RPC server
     backend. *)
-type t = private
+type t =
   | Resto of resto_dir  (** A Resto directory *)
   | Dream of Dream.route trace  (** A list of Dream routes *)
 

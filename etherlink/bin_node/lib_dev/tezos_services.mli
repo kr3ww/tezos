@@ -29,7 +29,4 @@ type tezos_services_implementation = {
 }
 
 (* THIS IS THE ENTRYPOINT *)
-val register_tezlink_services :
-  tezos_services_implementation ->
-  unit Tezos_rpc.Directory.t ->
-  unit Tezos_rpc.Directory.t
+val register_tezlink_services : tezos_services_implementation -> Evm_directory.t
