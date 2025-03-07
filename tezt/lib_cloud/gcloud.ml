@@ -81,6 +81,65 @@ let list_vms ~prefix =
   in
   Lwt.return (String.trim output)
 
+let list_instances ?filter () =
+  let filter =
+    Option.fold
+      ~none:[]
+      ~some:(fun v -> [Format.asprintf "--filter=\"name=%s\"" v])
+      filter
+  in
+  let* output =
+    Process.run_and_read_stdout
+      "gcloud"
+      (["compute"; "instances"; "list"; "--format"; "json"] @ filter)
+  in
+  let output = JSON.parse ~origin:"gcloud compute instances list" output in
+  Lwt.return output
+
+let deploy_vm ?max_run_duration ?(zone = "europe-west1-b") ~machine_type ~os
+    ~network ~subnet ~name () =
+  let max_run_duration =
+    Option.fold
+      ~none:[]
+      ~some:(fun v ->
+        [
+          "--max-run-duration";
+          string_of_int v;
+          "--instance-termination-action";
+          "delete";
+        ])
+      max_run_duration
+  in
+  let image_project, image_family =
+    let open Types.Os in
+    match os with
+    | Debian -> ("debian-cloud", "debian-12")
+    | Cos -> ("cos-cloud", "cos-stable")
+  in
+  let* () =
+    Process.run
+      "gcloud"
+      ([
+         "compute";
+         "instances";
+         "create";
+         "--machine-type";
+         machine_type;
+         "--image-project";
+         image_project;
+         "--image-family";
+         image_family;
+         "--zone";
+         zone;
+         "--network";
+         network;
+         "--subnet";
+         subnet;
+       ]
+      @ max_run_duration @ [name])
+  in
+  Lwt.return_unit
+
 module DNS = struct
   let create_zone ~domain ~zone () =
     let dns_name = Format.asprintf "%s.%s" zone domain in

@@ -80,14 +80,50 @@ module Remote = struct
         ~prometheus_port
         ~os
     in
-    let names =
+    let vm_names =
       List.init number_of_vms (fun i ->
           Format.asprintf "%s-%03d" workspace_name (i + 1))
+    in
+    (* Lets deploy the vms *)
+    (* TODO: individual configuration for VMS *)
+    let* () =
+      let* json_instances = Gcloud.list_instances () in
+      let* () =
+        Lwt_list.iter_p
+          (fun vm_name ->
+            let* () =
+              match
+                JSON.as_list json_instances
+                |> List.find_opt (fun json_instance ->
+                       let instance_name =
+                         JSON.(json_instance |-> "name" |> as_string)
+                       in
+                       instance_name = vm_name)
+              with
+              | None ->
+                  (* No VM found. Do the deployment *)
+                  Gcloud.deploy_vm
+                    ?max_run_duration
+                    ~machine_type
+                      (* Hackish: the name matches the terraform created network *)
+                    ~network:(workspace_name ^ "-vpc")
+                    ~subnet:(workspace_name ^ "-subnet")
+                    ~os
+                    ~name:vm_name
+                    ()
+              | Some _ ->
+                  (* VM found. Suppose it is running *)
+                  Lwt.return_unit
+            in
+            Lwt.return_unit)
+          vm_names
+      in
+      Lwt.return_unit
     in
     let* zone = Env.zone () in
     let* () =
       if vm_configuration.os = Cos then
-        List.map (fun vm_name -> wait_docker_running ~vm_name ()) names
+        List.map (fun vm_name -> wait_docker_running ~vm_name ()) vm_names
         |> Lwt.join
       else Lwt.return_unit
     in
@@ -126,7 +162,7 @@ module Remote = struct
       |> Lwt.return
     in
     let* agents =
-      List.combine names configurations |> Lwt_list.map_p make_agent
+      List.combine vm_names configurations |> Lwt_list.map_p make_agent
     in
     let docker_args =
       [

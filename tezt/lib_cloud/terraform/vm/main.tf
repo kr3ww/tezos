@@ -218,82 +218,82 @@ data "google_compute_image" "debian" {
 }
 
 # This module creates a blueprint for the VM that will be spawned.
-resource "google_compute_instance_template" "default" {
-
-  # To support the `max-run-duration` argument
-  provider = google-beta
-
-  project = var.project_id
-
-  name_prefix = "${terraform.workspace}-template"
-
-  service_account {
-    # Google recommends custom service accounts that have cloud-platform scope and permissions granted via IAM Roles.
-    email  = google_service_account.default.email
-    scopes = ["cloud-platform"]
-  }
-
-  # We register the subnetwork configuration
-  network_interface {
-    subnetwork = google_compute_subnetwork.default.self_link
-  }
-
-  machine_type = var.machine_type
-
-  disk {
-    source_image = local.os_image_map[var.os]
-    type         = "PERSISTENT"
-    disk_type    = "pd-ssd"
-    disk_size_gb = 200
-    boot         = true
-    auto_delete  = true
-  }
-
-  region = var.region
-
-
-  # Write a scheduling block only if variable "max_rune_duration" is set
-  dynamic "scheduling" {
-    for_each = var.max_run_duration == null ? [] : [var.max_run_duration]
-    content {
-      max_run_duration {
-        seconds = var.max_run_duration
-      }
-
-      instance_termination_action = "DELETE"
-    }
-  }
-
-  # We don't want to replace the instances if there is just a change in the 'max_run_duration'
-  lifecycle {
-    ignore_changes = [
-      scheduling
-    ]
-  }
-}
+#resource "google_compute_instance_template" "default" {
+#
+#  # To support the `max-run-duration` argument
+#  provider = google-beta
+#
+#  project = var.project_id
+#
+#  name_prefix = "${terraform.workspace}-template"
+#
+#  service_account {
+#    # Google recommends custom service accounts that have cloud-platform scope and permissions granted via IAM Roles.
+#    email  = google_service_account.default.email
+#    scopes = ["cloud-platform"]
+#  }
+#
+#  # We register the subnetwork configuration
+#  network_interface {
+#    subnetwork = google_compute_subnetwork.default.self_link
+#  }
+#
+#  machine_type = var.machine_type
+#
+#  disk {
+#    source_image = local.os_image_map[var.os]
+#    type         = "PERSISTENT"
+#    disk_type    = "pd-ssd"
+#    disk_size_gb = 200
+#    boot         = true
+#    auto_delete  = true
+#  }
+#
+#  region = var.region
+#
+#
+#  # Write a scheduling block only if variable "max_rune_duration" is set
+#  dynamic "scheduling" {
+#    for_each = var.max_run_duration == null ? [] : [var.max_run_duration]
+#    content {
+#      max_run_duration {
+#        seconds = var.max_run_duration
+#      }
+#
+#      instance_termination_action = "DELETE"
+#    }
+#  }
+#
+#  # We don't want to replace the instances if there is just a change in the 'max_run_duration'
+#  lifecycle {
+#    ignore_changes = [
+#      scheduling
+#    ]
+#  }
+#}
 
 # This module deploys a set of VM using the same blueprint
-module "umig" {
-  source  = "terraform-google-modules/vm/google//modules/umig"
-  version = "~> 10.0"
-
-  project_id        = var.project_id
-  num_instances     = var.number_of_vms
-  hostname          = terraform.workspace
-  instance_template = google_compute_instance_template.default.self_link
-  zones             = [var.zone]
-  region            = var.region
-  subnetwork        = google_compute_subnetwork.default.self_link
-
-  # This enables to set external IP address for each of the deployed
-  # VM
-  access_config = [
-    for addr in google_compute_address.default[*] : [{
-      nat_ip       = addr.address
-      network_tier = addr.network_tier
-    }]
-  ]
-}
+#module "umig" {
+#  source  = "terraform-google-modules/vm/google//modules/umig"
+#  version = "~> 10.0"
+#
+#  project_id        = var.project_id
+#  num_instances     = var.number_of_vms
+#  hostname          = terraform.workspace
+#  instance_template = google_compute_instance_template.default.self_link
+#  zones             = [var.zone]
+#  region            = var.region
+#  subnetwork        = google_compute_subnetwork.default.self_link
+#
+#  # This enables to set external IP address for each of the deployed
+#  # VM
+#  access_config = [
+#    for addr in google_compute_address.default[*] : [{
+#      nat_ip       = addr.address
+#      network_tier = addr.network_tier
+#    }]
+#  ]
+#}
 
 # This variable outputs the list of IP addressed for each VM deployed
 output "addresses" {
@@ -306,8 +306,8 @@ output "zone" {
   value       = var.zone
 }
 
-output "machine_type" {
-  description = "Machine type"
-  # All the instances have the same machine type
-  value = length(module.umig.instances_details) > 0 ? module.umig.instances_details[0].machine_type : null
-}
+#output "machine_type" {
+#  description = "Machine type"
+#  # All the instances have the same machine type
+#  value = length(module.umig.instances_details) > 0 ? module.umig.instances_details[0].machine_type : null
+#}

@@ -44,6 +44,21 @@ val get_ip_address_from_name : zone:string -> string -> string Lwt.t
 (** [list_vms ~prefix] retrieves a list "RUNNING" VMs matching specified [~prefix]. *)
 val list_vms : prefix:string -> string Lwt.t
 
+(** [list_instances ?filter] retrieves a list of vms matching [filter] *)
+val list_instances : ?filter:string -> unit -> JSON.t Lwt.t
+
+(** [deploy_vm] deploys a vm on gcp *)
+val deploy_vm :
+  ?max_run_duration:int ->
+  ?zone:string ->
+  machine_type:string ->
+  os:Types.Os.t ->
+  network:string ->
+  subnet:string ->
+  name:string ->
+  unit ->
+  unit Lwt.t
+
 module DNS : sig
   (** [create_zone ~domain ~zone ()] creates a [~zone] associated with
       [~domain]. *)
