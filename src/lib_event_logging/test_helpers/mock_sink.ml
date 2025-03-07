@@ -146,7 +146,8 @@ let pp_state ?filter () =
       let section_pp =
         match section with
         | None -> "[~]"
-        | Some section -> Format.asprintf "%a" Internal_event.Section.pp section
+        | Some section ->
+            Format.asprintf "%a" (Internal_event.Section.pp ()) section
       in
       let lvl_pp = Internal_event.Level.to_string lvl in
       Format.printf
@@ -172,7 +173,7 @@ let testable_level : Internal_event.Level.t Alcotest.testable =
   Alcotest.testable level_pp level_eq
 
 let testable_section : Internal_event.Section.t Alcotest.testable =
-  Alcotest.of_pp Internal_event.Section.pp
+  Alcotest.of_pp (Internal_event.Section.pp ())
 
 let testable_event : event Alcotest.testable =
   (module struct
