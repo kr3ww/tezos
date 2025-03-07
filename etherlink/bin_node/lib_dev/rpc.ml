@@ -122,12 +122,25 @@ let main ~data_dir ~evm_node_endpoint ?evm_node_private_endpoint
     }
   in
 
+  let* enable_multichain = Evm_ro_context.read_enable_multichain ctxt in
+
+  let* chain_family =
+    if not enable_multichain then return Ethereum_types.EVM
+    else
+      match config.experimental_features.l2_chains with
+      | None -> return Ethereum_types.EVM
+      | Some [l2_chain] ->
+          Evm_ro_context.read_chain_family ctxt l2_chain.chain_id
+      | _ -> tzfail Node_error.Unexpected_multichain
+  in
+
   let* server_public_finalizer =
     Rpc_server.start_public_server
       ~delegate_health_check_to:evm_node_endpoint
       ~evm_services:
         Evm_ro_context.(evm_services_methods ctxt time_between_blocks)
       ~data_dir
+      ~rpc_server_family:(Rpc_types.Single_chain_node_rpc_server chain_family)
       Stateless
       rpc_config
       (rpc_backend, ctxt.smart_rollup_address)

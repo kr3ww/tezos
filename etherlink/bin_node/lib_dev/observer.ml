@@ -247,17 +247,31 @@ let main ?network ?kernel_path ~data_dir ~(config : Configuration.t) ~no_sync
     ~tx_pool_size_info:Tx_pool.size_info
     ~smart_rollup_address ;
 
+  let* enable_multichain = Evm_ro_context.read_enable_multichain ro_ctxt in
+
+  let* chain_family =
+    if not enable_multichain then return EVM
+    else
+      match config.experimental_features.l2_chains with
+      | None -> return EVM
+      | Some [l2_chain] ->
+          Evm_ro_context.read_chain_family ro_ctxt l2_chain.chain_id
+      | _ -> tzfail Node_error.Unexpected_multichain
+  in
+
   let* finalizer_public_server =
     Rpc_server.start_public_server
       ~evm_services:
         Evm_ro_context.(evm_services_methods ro_ctxt time_between_blocks)
       ~data_dir
+      ~rpc_server_family:(Rpc_types.Single_chain_node_rpc_server chain_family)
       Stateless
       config
       (observer_backend, smart_rollup_address)
   in
   let* finalizer_private_server =
     Rpc_server.start_private_server
+      ~rpc_server_family:(Rpc_types.Single_chain_node_rpc_server chain_family)
       config
       (observer_backend, smart_rollup_address)
   in
