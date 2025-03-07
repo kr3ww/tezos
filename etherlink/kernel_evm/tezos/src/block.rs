@@ -4,7 +4,7 @@
 
 use cryptoxide::hashing::sha256;
 use primitive_types::U256;
-use rlp::{Decodable, DecoderError, Encodable};
+use rlp::{Decodable, DecoderError, Encodable, Rlp, RlpStream};
 use tezos_crypto_rs::{
     base58::FromBase58CheckError,
     hash::{BlockHash, HashTrait},
@@ -61,6 +61,17 @@ impl TezBlock {
             "BLockGenesisGenesisGenesisGenesisGenesisGeneskvg68z",
         )
         .unwrap()
+    }
+
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let mut stream = RlpStream::new();
+        self.rlp_append(&mut stream);
+        stream.out().into()
+    }
+
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, DecoderError> {
+        let rlp = Rlp::new(bytes);
+        Self::decode(&rlp)
     }
 }
 

@@ -11,7 +11,7 @@ use tezos_ethereum::rlp_helpers::{
     decode_field_u256_le, decode_timestamp,
 };
 use tezos_smart_rollup::types::Timestamp;
-use tezos_tezos::block::{decode_rlp_block_hash, encode_rlp_block_hash};
+use tezos_tezos::block::decode_rlp_block_hash;
 
 use crate::{delayed_inbox::Hash, l2block::L2BlockHash};
 
@@ -34,12 +34,7 @@ impl Encodable for BlueprintWithDelayedHashes {
             timestamp,
         } = self;
         stream.begin_list(4);
-        match parent_hash {
-            L2BlockHash::Etherlink(hash) => {
-                stream.append(hash);
-            }
-            L2BlockHash::Tezlink(hash) => encode_rlp_block_hash(stream, hash),
-        }
+        stream.append(parent_hash);
         stream.append_list(delayed_hashes);
         stream.append_list::<Vec<u8>, _>(transactions);
         append_timestamp(stream, *timestamp);
