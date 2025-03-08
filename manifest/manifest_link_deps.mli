@@ -45,11 +45,18 @@ module LinkDeps : functor (TU : TargetUtilsSig) -> sig
   (** When generating a manifest target with the given [kind], [deps], [link_deps] compute
       the resulting [deps], [link_deps] taking into account unification of linking dependencies
       and type of target (e.g. library/executable) *)
-  val compute_deps :
-    target_kind:TU.target_kind ->
-    target_deps:TU.target list ->
+  val compute_opts :
+    kind:TU.target_kind ->
+    deps:TU.target list ->
     link_deps:t list ->
-    TU.target list * t list
+    inline_tests:'a option ->
+    inline_tests_libraries:TU.target option list option ->
+    inline_tests_link_flags:string list option ->
+    TU.target list
+    * t list
+    * 'a option
+    * TU.target option list option
+    * string list option
 
   (** Register an internal target corresponding to a linking archive. *)
   val register_target : TU.target -> LinkTypes.archive -> t

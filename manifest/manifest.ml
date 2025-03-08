@@ -1554,8 +1554,18 @@ module Target = struct
     let conflicts = List.filter_map Fun.id conflicts in
     let deps = List.filter_map Fun.id deps in
     let link_deps = List.filter_map Fun.id link_deps in
-    let deps, link_deps =
-      TargetLinkDeps.compute_deps ~target_kind:kind ~target_deps:deps ~link_deps
+    let ( deps,
+          link_deps,
+          inline_tests,
+          inline_tests_libraries,
+          inline_tests_link_flags ) =
+      TargetLinkDeps.compute_opts
+        ~kind
+        ~deps
+        ~link_deps
+        ~inline_tests
+        ~inline_tests_libraries
+        ~inline_tests_link_flags
     in
     let opam_only_deps = List.filter_map Fun.id opam_only_deps in
     let ppx_runtime_libraries = List.filter_map Fun.id ppx_runtime_libraries in
