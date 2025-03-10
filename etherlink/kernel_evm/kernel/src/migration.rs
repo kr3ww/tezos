@@ -79,7 +79,10 @@ mod legacy {
     // which were present at the time.
 
     use super::*;
-    use tezos_storage::error::Error as GenStorageError;
+    use primitive_types::H256;
+    use tezos_ethereum::block::EthBlock;
+    use tezos_smart_rollup_host::path::concat;
+    use tezos_storage::{error::Error as GenStorageError, read_h256_be};
 
     pub fn read_next_blueprint_number<Host: Runtime>(
         host: &Host,
@@ -93,6 +96,34 @@ mod legacy {
             },
             Ok(block_number) => Ok(block_number.saturating_add(U256::one())),
         }
+    }
+
+    // With the abstraction of EthBlock in L2Block,
+    // put this in legacy to not change the behavior
+    pub const PATH: RefPath = RefPath::assert_from(b"/evm/world_state/blocks");
+
+    pub const CURRENT_HASH: RefPath =
+        RefPath::assert_from(b"/evm/world_state/blocks/current/hash");
+
+    pub fn read_current_hash(host: &impl Runtime) -> anyhow::Result<H256> {
+        read_h256_be(host, &CURRENT_HASH)
+    }
+
+    /// Path to the block in the storage. The path to the block is
+    /// indexed by its hash.
+    pub fn path(hash: H256) -> anyhow::Result<OwnedPath> {
+        let hash = hex::encode(hash);
+        let raw_hash_path: Vec<u8> = format!("/{}", &hash).into();
+        let hash_path = OwnedPath::try_from(raw_hash_path)?;
+        Ok(concat(&PATH, &hash_path)?)
+    }
+
+    pub fn read_current(host: &mut impl Runtime) -> anyhow::Result<EthBlock> {
+        let hash = read_current_hash(host)?;
+        let block_path = path(hash)?;
+        let bytes = &host.store_read_all(&block_path)?;
+        let block_from_bytes = EthBlock::from_bytes(bytes)?;
+        Ok(block_from_bytes)
     }
 }
 
@@ -271,7 +302,7 @@ fn migrate_to<Host: Runtime>(
         }
         StorageVersion::V27 => {
             // Initialize the next_blueprint_info field
-            match block_storage::read_current(host) {
+            match legacy::read_current(host) {
                 Ok(block) => {
                     store_current_block_header(host, &block.into())?;
                     Ok(MigrationStatus::Done)
