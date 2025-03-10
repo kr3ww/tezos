@@ -28,7 +28,6 @@ impl Encodable for L2BlockHash {
     }
 }
 
-#[allow(dead_code)]
 impl L2BlockHash {
     pub fn encode(&self) -> String {
         match self {
@@ -54,7 +53,6 @@ pub enum L2Block {
     Tezlink(TezBlock),
 }
 
-#[allow(dead_code)]
 impl L2Block {
     pub fn number(&self) -> U256 {
         match self {
