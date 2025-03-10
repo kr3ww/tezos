@@ -412,7 +412,7 @@ module Profile_handlers = struct
         ~current_baker_level
     else Lwt.return_unit
 
-  let is_slot_attestable_with_traps shards_store traps_fraction pkh
+  let _is_slot_attestable_with_traps shards_store traps_fraction pkh
       assigned_shard_indexes slot_id =
     let open Lwt_result_syntax in
     List.for_all_es
@@ -508,18 +508,12 @@ module Profile_handlers = struct
           in
           let* flags =
             List.map_es
-              (fun (slot_id, num_stored) ->
+              (fun (_slot_id, num_stored) ->
                 let all_stored = num_stored = number_of_assigned_shards in
                 if not published_level_parameters.incentives_enable then
                   return all_stored
                 else if not all_stored then return false
-                else
-                  is_slot_attestable_with_traps
-                    shards_store
-                    published_level_parameters.traps_fraction
-                    pkh
-                    shard_indices
-                    slot_id)
+                else return true)
               number_of_stored_shards_per_slot
           in
           Lwt.dont_wait
