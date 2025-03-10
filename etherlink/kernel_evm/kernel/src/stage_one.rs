@@ -5,8 +5,8 @@
 
 use crate::blueprint::Blueprint;
 use crate::blueprint_storage::{
-    clear_all_blueprints, read_current_block_header, store_forced_blueprint,
-    store_inbox_blueprint, BlockHeader,
+    clear_all_blueprints, read_current_block_header, store_inbox_blueprint_by_number,
+    BlueprintHeader,
 };
 use crate::configuration::{
     Configuration, ConfigurationMode, DalConfiguration, TezosContracts,
@@ -31,13 +31,19 @@ pub fn fetch_proxy_blueprints<Host: Runtime>(
     tezos_contracts: &TezosContracts,
     enable_fa_bridge: bool,
     garbage_collect_blocks: bool,
+    blueprint_header: Option<BlueprintHeader>,
 ) -> Result<StageOneStatus, anyhow::Error> {
+    let next_blueprint_number = match blueprint_header {
+        Some(blueprint_header) => blueprint_header.number + 1,
+        None => 0.into(),
+    };
     if let Some(ProxyInboxContent { transactions }) = read_proxy_inbox(
         host,
         smart_rollup_address,
         tezos_contracts,
         enable_fa_bridge,
         garbage_collect_blocks,
+        next_blueprint_number,
     )? {
         let timestamp =
             read_last_info_per_level_timestamp(host).unwrap_or(Timestamp::from(0));
@@ -46,7 +52,7 @@ pub fn fetch_proxy_blueprints<Host: Runtime>(
             timestamp,
         };
         // Store the blueprint.
-        store_inbox_blueprint(host, blueprint)?;
+        store_inbox_blueprint_by_number(host, blueprint, next_blueprint_number)?;
         Ok(StageOneStatus::Reboot)
     } else {
         Ok(StageOneStatus::Done)
@@ -56,14 +62,15 @@ pub fn fetch_proxy_blueprints<Host: Runtime>(
 fn fetch_delayed_transactions<Host: Runtime>(
     host: &mut Host,
     delayed_inbox: &mut DelayedInbox,
+    blueprint_header: Option<BlueprintHeader>,
 ) -> anyhow::Result<()> {
     let timestamp = read_last_info_per_level_timestamp(host)?;
     // Number and minimal timestamp for the first forced blueprint
-    let (base, minimal_timestamp) = match read_current_block_header(host) {
-        Result::Ok(BlockHeader {
-            blueprint_header, ..
-        }) => (blueprint_header.number + 1, blueprint_header.timestamp),
-        Err(_) => (0.into(), 0.into()),
+    let (base, minimal_timestamp) = match blueprint_header {
+        Some(blueprint_header) => {
+            (blueprint_header.number + 1, blueprint_header.timestamp)
+        }
+        None => (0.into(), 0.into()),
     };
     // Accumulator of how many blueprints we fetched
     let mut offset: u32 = 0;
@@ -105,7 +112,7 @@ fn fetch_delayed_transactions<Host: Runtime>(
             timestamp,
         };
         // Store the blueprint.
-        store_forced_blueprint(host, blueprint, level)?;
+        store_inbox_blueprint_by_number(host, blueprint, level)?;
         offset += 1;
     }
 
@@ -123,7 +130,12 @@ fn fetch_sequencer_blueprints<Host: Runtime>(
     dal: Option<DalConfiguration>,
     enable_fa_bridge: bool,
     garbage_collect_blocks: bool,
+    blueprint_header: Option<BlueprintHeader>,
 ) -> Result<StageOneStatus, anyhow::Error> {
+    let next_blueprint_number = match &blueprint_header {
+        Some(blueprint_header) => blueprint_header.number + 1,
+        None => 0.into(),
+    };
     match read_sequencer_inbox(
         host,
         smart_rollup_address,
@@ -134,12 +146,13 @@ fn fetch_sequencer_blueprints<Host: Runtime>(
         enable_fa_bridge,
         dal,
         garbage_collect_blocks,
+        next_blueprint_number,
     )? {
         StageOneStatus::Done => {
             // Check if there are timed-out transactions in the delayed inbox
             let timed_out = delayed_inbox.first_has_timed_out(host)?;
             if timed_out {
-                fetch_delayed_transactions(host, delayed_inbox)?
+                fetch_delayed_transactions(host, delayed_inbox, blueprint_header)?
             };
             // Force the kernel to reboot, so that the first blueprint will have
             // the maximum tick capacity
@@ -158,6 +171,11 @@ pub fn fetch_blueprints<Host: Runtime>(
     smart_rollup_address: [u8; RAW_ROLLUP_ADDRESS_SIZE],
     config: &mut Configuration,
 ) -> Result<StageOneStatus, anyhow::Error> {
+    let blueprint_header: Option<BlueprintHeader> = match read_current_block_header(host)
+    {
+        Result::Ok(block_header) => Some(block_header.blueprint_header),
+        Err(_) => None,
+    };
     match &mut config.mode {
         ConfigurationMode::Sequencer {
             delayed_bridge,
@@ -176,6 +194,7 @@ pub fn fetch_blueprints<Host: Runtime>(
             dal.clone(),
             config.enable_fa_bridge,
             config.garbage_collect_blocks,
+            blueprint_header,
         ),
         ConfigurationMode::Proxy => fetch_proxy_blueprints(
             host,
@@ -183,6 +202,7 @@ pub fn fetch_blueprints<Host: Runtime>(
             &config.tezos_contracts,
             config.enable_fa_bridge,
             config.garbage_collect_blocks,
+            blueprint_header,
         ),
     }
 }
@@ -554,6 +574,7 @@ mod tests {
             &conf.tezos_contracts,
             false,
             false,
+            U256::zero(),
         )
         .unwrap()
         {

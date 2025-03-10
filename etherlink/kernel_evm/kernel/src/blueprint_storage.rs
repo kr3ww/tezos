@@ -198,6 +198,7 @@ pub fn store_inbox_blueprint_by_number<Host: Runtime>(
     store_rlp(&store_blueprint, host, &chunk_path).map_err(Error::from)
 }
 
+#[cfg(test)]
 pub fn store_inbox_blueprint<Host: Runtime>(
     host: &mut Host,
     blueprint: Blueprint,
@@ -206,7 +207,7 @@ pub fn store_inbox_blueprint<Host: Runtime>(
     Ok(store_inbox_blueprint_by_number(host, blueprint, number)?)
 }
 
-#[inline(always)]
+#[cfg(test)]
 pub fn read_next_blueprint_number<Host: Runtime>(host: &Host) -> Result<U256, Error> {
     match read_current_block_header(host) {
         Ok(block_header) => Ok(block_header.blueprint_header.number + 1),
@@ -215,19 +216,6 @@ pub fn read_next_blueprint_number<Host: Runtime>(host: &Host) -> Result<U256, Er
         }
         Err(err) => Err(err),
     }
-}
-
-// Used to store a blueprint made out of forced delayed transactions.
-pub fn store_forced_blueprint<Host: Runtime>(
-    host: &mut Host,
-    blueprint: Blueprint,
-    number: U256,
-) -> Result<(), Error> {
-    let blueprint_path = blueprint_path(number)?;
-    store_blueprint_nb_chunks(host, &blueprint_path, 1)?;
-    let chunk_path = blueprint_chunk_path(&blueprint_path, 0)?;
-    let store_blueprint = StoreBlueprint::InboxBlueprint(blueprint);
-    store_rlp(&store_blueprint, host, &chunk_path).map_err(Error::from)
 }
 
 impl Encodable for EVMBlockHeader {
