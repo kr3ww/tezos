@@ -10,6 +10,8 @@ type level = int32
 
 type cycle = int32
 
+type round = int32
+
 (** [convert_using_serialization ~dst ~src value] Conversion from one type with
     encoding [src] to another with encoding [dst], through serialization.
     Costly, but useful to build instances of a type when no builder is
@@ -35,6 +37,7 @@ let convert_using_serialization ~dst ~src value =
 module Protocol_types = struct
   module Alpha_context = Tezos_protocol_021_PsQuebec.Protocol.Alpha_context
   module Raw_level = Alpha_context.Raw_level
+  module Round = Alpha_context.Round
 
   module Cycle = struct
     include Alpha_context.Cycle
@@ -122,6 +125,26 @@ module Imported_services = struct
         Protocol_types.Level.t )
       Tezos_rpc.Service.t =
     import_service Protocol_services.current_level
+
+  let levels_in_current_cycle :
+      ( [`GET],
+        tezlink_rpc_context,
+        tezlink_rpc_context,
+        level_query,
+        unit,
+        Protocol_types.Raw_level.t * Protocol_types.Raw_level.t )
+      Tezos_rpc.Service.t =
+    import_service Protocol_services.levels_in_current_cycle
+
+  let round :
+      ( [`GET],
+        tezlink_rpc_context,
+        tezlink_rpc_context,
+        unit,
+        unit,
+        Protocol_types.Round.t )
+      Tezos_rpc.Service.t =
+    import_service Protocol_services.round
 end
 
 type block = Tezos_shell_services.Block_services.block
@@ -142,10 +165,17 @@ type tezos_services_implementation = {
     block ->
     Imported_services.level_query ->
     (level * int32 * cycle * int32 * bool) tzresult Lwt.t;
+  levels_in_current_cycle :
+    chain ->
+    block ->
+    Imported_services.level_query ->
+    (level * level) tzresult Lwt.t;
+  round : chain -> block -> unit -> round tzresult Lwt.t;
 }
 
 (** Builds the directory registering services under `.../helpers`. *)
 let build_helper_dir impl =
+  ignore (Imported_services.levels_in_current_cycle, Imported_services.round) ;
   let dir : tezlink_rpc_context Tezos_rpc.Directory.t =
     Tezos_rpc.Directory.empty
   in

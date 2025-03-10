@@ -10,6 +10,8 @@ type level = int32
 
 type cycle = int32
 
+type round = int32
+
 (* Query types *)
 type level_query = {offset : int32}
 
@@ -26,6 +28,9 @@ type tezos_services_implementation = {
     block ->
     level_query ->
     (level * int32 * cycle * int32 * bool) tzresult Lwt.t;
+  levels_in_current_cycle :
+    chain -> block -> level_query -> (level * level) tzresult Lwt.t;
+  round : chain -> block -> unit -> round tzresult Lwt.t;
 }
 
 (* THIS IS THE ENTRYPOINT *)

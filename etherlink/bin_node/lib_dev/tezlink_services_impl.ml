@@ -41,5 +41,26 @@ let current_level ctxt blocks_per_cycle chain block level_query =
       (* expected_commitment *)
       false )
 
+let levels_in_current_cycle ctxt blocks_per_cycle chain block level_query =
+  (* TODO: implement this stub*)
+  ignore ctxt ;
+  ignore blocks_per_cycle ;
+  ignore chain ;
+  ignore block ;
+  ignore level_query ;
+  failwith "Not implemented"
+
+let round ctxt blocks_per_cycle chain block () =
+  (* TODO: implement this stub*)
+  ignore ctxt ;
+  ignore blocks_per_cycle ;
+  ignore chain ;
+  ignore block ;
+  failwith "Not implemented"
+
 let michelson_services_methods ctxt blocks_per_cycle =
-  {current_level = current_level ctxt blocks_per_cycle}
+  {
+    current_level = current_level ctxt blocks_per_cycle;
+    levels_in_current_cycle = levels_in_current_cycle ctxt blocks_per_cycle;
+    round = round ctxt blocks_per_cycle;
+  }
