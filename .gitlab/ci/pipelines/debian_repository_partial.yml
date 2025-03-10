@@ -6,8 +6,8 @@ workflow:
   - if: $foo != "bar" || $foo == "bar"
     when: always
 
-variables:
-  PIPELINE_TYPE: debian_repository_partial
+# variables:
+#   PIPELINE_TYPE: debian_repository_partial
 
 stages:
 - start
