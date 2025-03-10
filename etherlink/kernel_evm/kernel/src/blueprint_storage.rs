@@ -207,7 +207,7 @@ pub fn store_inbox_blueprint<Host: Runtime>(
     Ok(store_inbox_blueprint_by_number(host, blueprint, number)?)
 }
 
-#[inline(always)]
+#[cfg(test)]
 pub fn read_next_blueprint_number<Host: Runtime>(host: &Host) -> Result<U256, Error> {
     match read_current_block_header(host) {
         Ok(block_header) => Ok(block_header.blueprint_header.number + 1),
