@@ -88,12 +88,6 @@ let validate_max_fee_per_gas (module Backend_rpc : Services_backend_sig.S)
   if transaction.max_fee_per_gas >= base_fee_per_gas then return (Ok ())
   else return (Error "Max gas fee too low")
 
-let validate_pay_for_fees (transaction : Transaction.transaction) ~balance =
-  let open Lwt_result_syntax in
-  let cost = Z.mul transaction.gas_limit transaction.max_fee_per_gas in
-  if balance >= cost then return (Ok ())
-  else return (Error "Cannot prepay transaction.")
-
 let validate_total_cost (tx_object : legacy_transaction_object) ~balance =
   let open Lwt_result_syntax in
   let total_cost =
@@ -120,7 +114,6 @@ let validate_with_state (module Backend_rpc : Services_backend_sig.S)
   in
   let backend_rpc = (module Backend_rpc : Services_backend_sig.S) in
   let** () = validate_max_fee_per_gas backend_rpc transaction in
-  let** () = validate_pay_for_fees transaction ~balance in
   let** () = validate_gas_limit backend_rpc transaction in
   let** () = validate_total_cost tx_object ~balance in
   return (Ok ())
