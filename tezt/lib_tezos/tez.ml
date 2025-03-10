@@ -35,30 +35,34 @@ let zero = 0L
 
 let one = of_int 1
 
+let one_mutez = of_mutez_int 1
+
 let mutez_int64 t = t
 
-let to_string amount =
+let pp fmt amount =
   let mult_int = 1_000_000L in
-  let rec left amount =
+  let rec left fmt amount =
     let d, r = (Int64.(div amount 1000L), Int64.(rem amount 1000L)) in
-    if d > 0L then Format.asprintf "%s%03Ld" (left d) r
-    else Format.asprintf "%Ld" r
+    if d > 0L then Format.fprintf fmt "%a%03Ld" left d r
+    else Format.fprintf fmt "%Ld" r
   in
-  let right amount =
-    let triplet v =
-      if v mod 10 > 0 then Format.asprintf "%03d" v
-      else if v mod 100 > 0 then Format.asprintf "%02d" (v / 10)
-      else Format.asprintf "%d" (v / 100)
+  let right fmt amount =
+    let triplet fmt v =
+      if v mod 10 > 0 then Format.fprintf fmt "%03d" v
+      else if v mod 100 > 0 then Format.fprintf fmt "%02d" (v / 10)
+      else Format.fprintf fmt "%d" (v / 100)
     in
     let hi, lo = (amount / 1000, amount mod 1000) in
-    if lo = 0 then Format.asprintf "%s" (triplet hi)
-    else Format.asprintf "%03d%s" hi (triplet lo)
+    if lo = 0 then Format.fprintf fmt "%a" triplet hi
+    else Format.fprintf fmt "%03d%a" hi triplet lo
   in
   let ints, decs =
     (Int64.(div amount mult_int), Int64.(to_int (rem amount mult_int)))
   in
-  if decs > 0 then Format.asprintf "%s.%s" (left ints) (right decs)
-  else left ints
+  left fmt ints ;
+  if decs > 0 then Format.fprintf fmt ".%a" right decs
+
+let to_string amount = Format.asprintf "%a" pp amount
 
 let to_float amount = Float.mul (Int64.to_float amount) 0.000_001
 

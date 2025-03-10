@@ -907,6 +907,22 @@ let get_chain_block_context_contract ?(chain = "main") ?(block = "head") ~id ()
     =
   make GET ["chains"; chain; "blocks"; block; "context"; "contracts"; id] Fun.id
 
+let get_chain_block_context_contract_full_balance ?(chain = "main")
+    ?(block = "head") id =
+  make
+    GET
+    [
+      "chains";
+      chain;
+      "blocks";
+      block;
+      "context";
+      "contracts";
+      id;
+      "full_balance";
+    ]
+    Decode.mutez
+
 let get_chain_block_context_contract_balance ?(chain = "main") ?(block = "head")
     ~id () =
   make
@@ -1276,6 +1292,22 @@ let get_chain_block_context_delegate_current_frozen_deposits ?(chain = "main")
       "delegates";
       pkh;
       "current_frozen_deposits";
+    ]
+    Decode.mutez
+
+let get_chain_block_context_delegate_baking_power ?(chain = "main")
+    ?(block = "head") pkh =
+  make
+    GET
+    [
+      "chains";
+      chain;
+      "blocks";
+      block;
+      "context";
+      "delegates";
+      pkh;
+      "baking_power";
     ]
     Decode.mutez
 

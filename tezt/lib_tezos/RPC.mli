@@ -843,6 +843,14 @@ val get_chain_block_context_contracts :
 val get_chain_block_context_contract :
   ?chain:string -> ?block:string -> id:string -> unit -> JSON.t t
 
+(** RPC [GET /chains/<chain>/blocks/<block>/context/contracts/<pkh>/full_balance]
+
+    [chain] defaults to ["main"].
+    [block] defaults to ["head"].
+*)
+val get_chain_block_context_contract_full_balance :
+  ?chain:string -> ?block:string -> string -> Tez.t t
+
 (** RPC [GET /chains/<chain>/blocks/<block>/context/contracts/<id>/balance]
 
     [chain] defaults to ["main"].
@@ -1050,6 +1058,13 @@ val get_chain_block_context_delegate_active_staking_parameters :
     [chain] defaults to ["main"].
     [block] defaults to ["head"]. *)
 val get_chain_block_context_delegate_current_frozen_deposits :
+  ?chain:string -> ?block:string -> string -> Tez.t t
+
+(** RPC: [GET /chains/<chain>/blocks/<block>/context/delegates/<pkh>/baking_power]
+
+    [chain] defaults to ["main"].
+    [block] defaults to ["head"]. *)
+val get_chain_block_context_delegate_baking_power :
   ?chain:string -> ?block:string -> string -> Tez.t t
 
 (** RPC: [GET /chains/<chain>/blocks/<block>/context/delegates/<pkh>/deactivated]
