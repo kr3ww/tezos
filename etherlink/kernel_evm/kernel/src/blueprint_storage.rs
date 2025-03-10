@@ -7,13 +7,13 @@ use crate::blueprint::Blueprint;
 use crate::configuration::{Configuration, ConfigurationMode};
 use crate::error::{Error, StorageError};
 use crate::sequencer_blueprint::{
-    BlueprintWithDelayedHashes, UnsignedSequencerBlueprint,
+    decode_evm_blueprint, BlueprintWithDelayedHashes, UnsignedSequencerBlueprint,
 };
 use crate::storage::read_last_info_per_level_timestamp;
 use crate::transaction::{Transaction, TransactionContent, Transactions::EthTxs};
 use crate::{delayed_inbox, DelayedInbox};
 use primitive_types::{H256, U256};
-use rlp::{Decodable, DecoderError, Encodable};
+use rlp::{Decodable, DecoderError, Encodable, Rlp};
 use sha3::{Digest, Keccak256};
 use tezos_crypto_rs::hash::BlockHash;
 use tezos_ethereum::block::EthBlock;
@@ -480,12 +480,13 @@ fn parse_and_validate_blueprint<Host: Runtime>(
     head_timestamp: Timestamp,
 ) -> anyhow::Result<(BlueprintValidity, usize)> {
     // Decode
-    match rlp::decode::<BlueprintWithDelayedHashes>(bytes) {
+    let decoder = Rlp::new(bytes);
+    match decode_evm_blueprint(&decoder) {
         Err(e) => Ok((BlueprintValidity::DecoderError(e), bytes.len())),
         Ok(blueprint_with_hashes) => {
             // Validate parent hash
             #[cfg(not(feature = "benchmark"))]
-            if parent_hash != blueprint_with_hashes.parent_hash {
+            if parent_hash != blueprint_with_hashes.parent_hash.h256() {
                 return Ok((BlueprintValidity::InvalidParentHash, bytes.len()));
             }
 
@@ -716,6 +717,7 @@ mod tests {
     use crate::chains::ChainConfig;
     use crate::configuration::{DalConfiguration, TezosContracts};
     use crate::delayed_inbox::Hash;
+    use crate::l2block::L2BlockHash;
     use crate::sequencer_blueprint::rlp_roundtrip;
     use crate::storage::store_last_info_per_level_timestamp;
     use crate::tick_model::constants::MAX_ALLOWED_TICKS;
@@ -771,7 +773,7 @@ mod tests {
         let blueprint_with_invalid_hash: BlueprintWithDelayedHashes =
             BlueprintWithDelayedHashes {
                 delayed_hashes: vec![dummy_tx_hash],
-                parent_hash: dummy_parent_hash,
+                parent_hash: L2BlockHash::Etherlink(dummy_parent_hash),
                 timestamp: Timestamp::from(42),
                 transactions: vec![],
             };
@@ -835,7 +837,7 @@ mod tests {
         let blueprint_with_invalid_parent_hash: BlueprintWithDelayedHashes =
             BlueprintWithDelayedHashes {
                 delayed_hashes: vec![],
-                parent_hash: H256::zero(),
+                parent_hash: L2BlockHash::Etherlink(H256::zero()),
                 timestamp: Timestamp::from(42),
                 transactions: vec![],
             };

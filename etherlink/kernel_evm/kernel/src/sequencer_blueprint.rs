@@ -12,11 +12,11 @@ use tezos_ethereum::rlp_helpers::{
 };
 use tezos_smart_rollup::types::Timestamp;
 
-use crate::delayed_inbox::Hash;
+use crate::{delayed_inbox::Hash, l2block::L2BlockHash};
 
 #[derive(Debug, Clone)]
 pub struct BlueprintWithDelayedHashes {
-    pub parent_hash: H256,
+    pub parent_hash: L2BlockHash,
     pub delayed_hashes: Vec<Hash>,
     // We are using `Vec<u8>` for the transaction instead of `EthereumTransactionCommon`
     // to avoid decoding then re-encoding to compute the hash.
@@ -40,26 +40,26 @@ impl Encodable for BlueprintWithDelayedHashes {
     }
 }
 
-impl Decodable for BlueprintWithDelayedHashes {
-    fn decode(decoder: &rlp::Rlp) -> Result<Self, DecoderError> {
-        rlp_helpers::check_list(decoder, 4)?;
+pub fn decode_evm_blueprint(
+    decoder: &rlp::Rlp,
+) -> Result<BlueprintWithDelayedHashes, DecoderError> {
+    rlp_helpers::check_list(decoder, 4)?;
 
-        let mut it = decoder.iter();
-        let parent_hash =
-            rlp_helpers::decode_field(&rlp_helpers::next(&mut it)?, "parent_hash")?;
-        let delayed_hashes =
-            rlp_helpers::decode_list(&rlp_helpers::next(&mut it)?, "delayed_hashes")?;
-        let transactions =
-            rlp_helpers::decode_list(&rlp_helpers::next(&mut it)?, "transactions")?;
-        let timestamp = decode_timestamp(&rlp_helpers::next(&mut it)?)?;
+    let mut it = decoder.iter();
+    let parent_hash: H256 =
+        rlp_helpers::decode_field(&rlp_helpers::next(&mut it)?, "parent_hash")?;
+    let delayed_hashes =
+        rlp_helpers::decode_list(&rlp_helpers::next(&mut it)?, "delayed_hashes")?;
+    let transactions =
+        rlp_helpers::decode_list(&rlp_helpers::next(&mut it)?, "transactions")?;
+    let timestamp = decode_timestamp(&rlp_helpers::next(&mut it)?)?;
 
-        Ok(Self {
-            delayed_hashes,
-            parent_hash,
-            transactions,
-            timestamp,
-        })
-    }
+    Ok(BlueprintWithDelayedHashes {
+        delayed_hashes,
+        parent_hash: L2BlockHash::Etherlink(parent_hash),
+        transactions,
+        timestamp,
+    })
 }
 
 #[derive(PartialEq, Debug, Clone)]

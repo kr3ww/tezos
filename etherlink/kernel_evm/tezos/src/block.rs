@@ -83,7 +83,7 @@ mod tests {
         let bytes = v.rlp_bytes();
         let v2: S = rlp_helpers::FromRlpBytes::from_rlp_bytes(&bytes)
             .expect("Should be decodable");
-        assert_eq!(v, v2, "Roundtrip failed on {:?}", v)
+        assert_eq!(v, v2, "Roundtrips failed on {:?}", v)
     }
 
     fn dummy_tezblock() -> TezBlock {

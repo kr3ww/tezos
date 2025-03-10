@@ -219,6 +219,7 @@ pub mod tests {
 
     use crate::{
         block::GENESIS_PARENT_HASH,
+        l2block::L2BlockHash,
         sequencer_blueprint::{BlueprintWithDelayedHashes, UnsignedSequencerBlueprint},
     };
 
@@ -265,7 +266,7 @@ pub mod tests {
         BlueprintWithDelayedHashes {
             timestamp,
             transactions,
-            parent_hash: GENESIS_PARENT_HASH,
+            parent_hash: L2BlockHash::Etherlink(GENESIS_PARENT_HASH),
             delayed_hashes: vec![],
         }
     }
