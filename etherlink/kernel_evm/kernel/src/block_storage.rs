@@ -3,15 +3,17 @@
 // SPDX-License-Identifier: MIT
 
 use primitive_types::U256;
+use tezos_crypto_rs::hash::{BlockHash, HashTrait};
 use tezos_evm_logging::{
     log,
     Level::{Debug, Info},
 };
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_indexable_storage::IndexableStorage;
-use tezos_smart_rollup_host::path::concat;
+use tezos_smart_rollup::host::RuntimeError;
 use tezos_smart_rollup_host::path::OwnedPath;
 use tezos_smart_rollup_host::path::RefPath;
+use tezos_smart_rollup_host::path::{concat, Path};
 use tezos_storage::{read_h256_be, read_u256_le, write_h256_be, write_u256_le};
 
 use crate::{chains::ChainFamily, storage::EVM_TRANSACTIONS_RECEIPTS};
@@ -47,10 +49,29 @@ fn store_current_number(host: &mut impl Runtime, number: U256) -> anyhow::Result
     Ok(write_u256_le(host, &path::CURRENT_NUMBER, number)?)
 }
 
+pub fn write_tezlink_blockhash(
+    host: &mut impl Runtime,
+    path: &impl Path,
+    hash: BlockHash,
+) -> anyhow::Result<()> {
+    let hash_str = BlockHash::to_base58_check(&hash);
+    Ok(host.store_write_all(path, hash_str.as_bytes())?)
+}
+
+pub fn read_tezlink_blockhash(
+    host: &impl Runtime,
+    path: &impl Path,
+) -> Result<BlockHash, RuntimeError> {
+    let hash_str = host.store_read_all(path)?;
+    BlockHash::try_from_bytes(&hash_str).map_err(|_| RuntimeError::DecodingError)
+}
+
 fn store_current_hash(host: &mut impl Runtime, hash: L2BlockHash) -> anyhow::Result<()> {
     match hash {
         L2BlockHash::Etherlink(hash) => write_h256_be(host, &path::CURRENT_HASH, hash),
-        L2BlockHash::Tezlink(_) => todo!(),
+        L2BlockHash::Tezlink(hash) => {
+            write_tezlink_blockhash(host, &path::CURRENT_HASH, hash)
+        }
     }
 }
 
@@ -111,7 +132,10 @@ pub fn read_current_hash(
             host,
             &path::CURRENT_HASH,
         )?)),
-        ChainFamily::Michelson => todo!(),
+        ChainFamily::Michelson => Ok(L2BlockHash::Tezlink(read_tezlink_blockhash(
+            host,
+            &path::CURRENT_HASH,
+        )?)),
     }
 }
 
