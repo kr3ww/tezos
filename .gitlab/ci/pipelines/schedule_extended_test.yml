@@ -1786,8 +1786,7 @@ opam:all_7:
       - bls12-381
 
 trigger:debian_repository_full:
-  stage: test
-  needs: []
+  stage: doc
   variables:
     PIPELINE_TYPE: debian_repository_full
   trigger:
@@ -1795,8 +1794,7 @@ trigger:debian_repository_full:
     strategy: depend
 
 trigger:rpm_repository_full:
-  stage: test
-  needs: []
+  stage: doc
   variables:
     PIPELINE_TYPE: rpm_repository_full
   trigger:
@@ -1804,10 +1802,9 @@ trigger:rpm_repository_full:
     strategy: depend
 
 trigger:homebrew:
-  stage: test
+  stage: doc
   rules:
   - when: always
-  needs: []
   variables:
     PIPELINE_TYPE: homebrew
   trigger:
