@@ -40,6 +40,20 @@ where
     }
 }
 
+macro_rules! wrap1 {
+    ($Syscall:ty, $M:ty, $core:expr, $f:expr) => {
+        <$Syscall as parameters::Wrap1<$M>>::wrap1($core, $f)
+    };
+}
+pub(crate) use wrap1;
+
+pub struct SetTidAddress;
+
+impl<M: ManagerRead + ManagerWrite> Wrap1<M> for SetTidAddress {
+    type Arg1 = u64;
+    type R = u64;
+}
+
 /// The status of the program upon exit. While the C standard specifies that this should be equal
 /// to EXIT_SUCCESS or EXIT_FAILURE, this is rarely enforeced, and can be any int - where `0`
 /// indicates success

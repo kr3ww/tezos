@@ -468,12 +468,14 @@ impl<M: ManagerBase> SupervisorState<M> {
         // support informing other (waiting) threads of termination.
 
         // The address is passed as the first and only parameter
-        let tid_address = core.hart.xregisters.read(registers::a0);
-        self.tid_address.write(tid_address);
+        let f = |tid_address: <parameters::SetTidAddress as parameters::Wrap1<M>>::Arg1|
+         -> Result<<parameters::SetTidAddress as parameters::Wrap1<M>>::R, Error> {
+            self.tid_address.write(tid_address);
 
-        // The caller expects the Thread ID to be returned
-        core.hart.xregisters.write(registers::a0, MAIN_THREAD_ID);
-
+            // The caller expects the Thread ID to be returned
+            Ok(MAIN_THREAD_ID)
+        };
+        parameters::wrap1!(parameters::SetTidAddress, M, core, f)?;
         Ok(true)
     }
 
