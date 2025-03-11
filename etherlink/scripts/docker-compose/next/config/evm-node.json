@@ -1,0 +1,2 @@
+{ "public_rpc": { "addr": "0.0.0.0", "max_active_connections": "unlimited" }, "history": "rolling:1",
+  "rollup_node_endpoint": "http://rollup-node:8932" }

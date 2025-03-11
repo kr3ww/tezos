@@ -1,0 +1,4 @@
+/data/evm-node/
+/data/rollup-node/
+/data/octez-node/
+.env

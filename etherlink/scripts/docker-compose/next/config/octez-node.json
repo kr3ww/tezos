@@ -1,0 +1,7 @@
+{ "rpc":
+    { "listen-addrs": [ "0.0.0.0" ],
+      "acl": [ { "address": "0.0.0.0", "blacklist": [] } ] },
+  "p2p":
+    { "bootstrap-peers":
+        [ "boot.tzinit.org", "boot.tzboot.net", "boot.tzbeta.net" ],
+      "listen-addr": "[::]:9732" } }

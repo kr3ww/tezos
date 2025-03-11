@@ -1,0 +1,202 @@
+services:
+################################################################################
+#                               Setup services                                 #
+################################################################################
+
+  volumes-init:
+    image: tezos/tezos-bare:octez-v22.0
+    user: root
+    command: >
+      /bin/sh -c "
+        chown -R nobody:nogroup /opt/data/prometheus
+        chown -R tezos:tezos /opt/data/octez-node
+        chown -R tezos:tezos /opt/data/rollup-node
+        chown -R tezos:tezos /opt/data/evm-node
+      "
+    volumes:
+      - prometheus_data:/opt/data/prometheus
+      - octez_node_data:/opt/data/octez-node
+      - rollup_node_data:/opt/data/rollup-node
+      - evm_node_data:/opt/data/evm-node
+    restart: "no"
+
+  init-octez-node:
+    image: tezos/tezos-bare:octez-v22.0
+    volumes:
+      - octez_node_data:/opt/data/octez-node
+      - ./scripts:/opt/scripts:ro
+      - ./config:/opt/etc:ro
+    stop_signal: SIGKILL
+    depends_on:
+      volumes-init:
+        condition: service_completed_successfully
+    entrypoint:
+      - sh
+      - /opt/scripts/init-octez-node.sh
+
+  # We can download the snapshot of the rollup node ahead of time, but we
+  # actually need the octez node running to be able to import it, so we split
+  # this into two jobs.
+  download-rollup-node-snapshot:
+    image: tezos/tezos-bare:octez-v22.0
+    volumes:
+      - rollup_node_data:/opt/data/rollup-node
+      - ./scripts:/opt/scripts:ro
+    stop_signal: SIGKILL
+    depends_on:
+      volumes-init:
+        condition: service_completed_successfully
+    entrypoint:
+      - sh
+      - /opt/scripts/download-rollup-node-snapshot.sh
+
+  init-rollup-node:
+    image: tezos/tezos-bare:octez-v22.0
+    volumes:
+      - rollup_node_data:/opt/data/rollup-node
+      - ./scripts:/opt/scripts:ro
+      - ./config:/opt/etc:ro
+    stop_signal: SIGKILL
+    restart: on-failure
+    depends_on:
+      download-rollup-node-snapshot:
+        condition: service_completed_successfully
+      octez-node:
+        condition: service_started
+    entrypoint:
+      - sh
+      - /opt/scripts/init-rollup-node.sh
+
+################################################################################
+#                      Long-running containers                                 #
+################################################################################
+
+  octez-node:
+    image: tezos/tezos-bare:octez-v22.0
+    volumes:
+      - octez_node_data:/opt/data/octez-node
+      - ./config:/opt/etc:ro
+    depends_on:
+      init-octez-node:
+        condition: service_completed_successfully
+    ports:
+      - ${OCTEZ_NODE_RPC_PORT:-8732}:8732
+    stop_signal: SIGINT
+    restart: unless-stopped
+    entrypoint:
+      - octez-node
+      - run
+      - --config-file
+      - /opt/etc/octez-node.json
+      - --data-dir
+      - /opt/data/octez-node
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - wget -nv -O - http://octez-node:8732/chains/main/is_bootstrapped | grep '"sync_state":"synced"'
+      interval: 30s
+      retries: 2
+
+  rollup-node:
+    image: tezos/tezos-bare:octez-v22.0
+    volumes:
+      - rollup_node_data:/opt/data/rollup-node
+      - ./config:/opt/etc:ro
+    entrypoint:
+      - octez-smart-rollup-node
+      - --endpoint
+      - http://octez-node:8732
+      - run
+      - --data-dir
+      - /opt/data/rollup-node
+    restart: unless-stopped
+    stop_signal: SIGINT
+    ports:
+      - ${ROLLUP_NODE_RPC_PORT:-8932}:8932
+    depends_on:
+      init-rollup-node:
+        condition: service_completed_successfully
+      octez-node:
+        condition: service_started
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - wget -nv -O - http://rollup-node:8932/health | grep '"healthy":true'
+      interval: 30s
+      retries: 2
+    deploy:
+      resources:
+        limits:
+          # The rollup node is affected by a memory leak. Limiting its memory,
+          # additionally to `restart: unless-stopped`, should prevent issues.
+          memory: 2g
+
+  evm-node:
+    image: tezos/tezos-bare:octez-evm-node-v0.24
+    restart: unless-stopped
+    volumes:
+      - evm_node_data:/opt/data/evm-node
+      - ./config:/opt/etc:ro
+    stop_signal: SIGINT
+    entrypoint:
+      - octez-evm-node
+      - run
+      - observer
+      - --init-from-snapshot
+    env_file: evm-node.env
+    depends_on:
+      volumes-init:
+        condition: service_completed_successfully
+      rollup-node:
+        condition: service_started
+    healthcheck:
+      test: 
+        - CMD-SHELL
+        - wget --spider http://evm-node:8545/health_check
+      interval: 30s
+      retries: 2
+    ports:
+      - ${EVM_NODE_RPC_PORT:-8545}:8545
+
+################################################################################
+#                          Monitoring services                                 #
+################################################################################
+
+  loki:
+    image: grafana/loki:2.9.14
+    restart: unless-stopped
+    ports:
+      - ${LOKI_API_PORT:-3100}:3100
+    volumes:
+      - ./config/loki:/etc/loki:ro
+
+  promtail:
+    image: grafana/promtail:2.9.14
+    restart: unless-stopped
+    depends_on:
+      loki:
+        condition: service_started
+    volumes:
+      - evm_node_data:/opt/data/evm-node:ro
+      - ./config/promtail:/etc/promtail:ro
+
+  prometheus:
+    image: prom/prometheus:v3.3.0
+    depends_on:
+      volumes-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    volumes:
+      - ./config/prometheus:/etc/prometheus:ro
+      - prometheus_data:/opt/data/prometheus
+    ports:
+      - ${PROMETHEUS_API_PORT:-9090}:9090
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/opt/data/prometheus'
+
+volumes:
+  prometheus_data:
+  octez_node_data:
+  rollup_node_data:
+  evm_node_data:

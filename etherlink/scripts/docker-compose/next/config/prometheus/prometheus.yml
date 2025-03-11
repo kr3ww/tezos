@@ -1,0 +1,14 @@
+global:
+  scrape_interval:
+  evaluation_interval:
+  external_labels:
+      monitor: 'example'
+
+scrape_configs:
+  - job_name: 'evm-node'
+    scrape_interval: 15s
+    metrics_path: "/metrics"
+    static_configs:
+      - targets: ['evm-node:8545']
+        labels:
+          instance: "evm-node"
