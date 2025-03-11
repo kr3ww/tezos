@@ -1787,6 +1787,8 @@ opam:all_7:
 
 trigger:debian_repository_full:
   stage: doc
+  rules:
+  - when: always
   variables:
     PIPELINE_TYPE: debian_repository_full
   trigger:
@@ -1795,6 +1797,8 @@ trigger:debian_repository_full:
 
 trigger:rpm_repository_full:
   stage: doc
+  rules:
+  - when: always
   variables:
     PIPELINE_TYPE: rpm_repository_full
   trigger:
