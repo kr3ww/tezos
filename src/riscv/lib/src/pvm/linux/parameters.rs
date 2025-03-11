@@ -8,11 +8,37 @@ use arbitrary_int::u7;
 
 use super::MAIN_THREAD_ID;
 use super::error::Error;
+use crate::pvm::linux::MachineCoreState;
+use crate::pvm::linux::MemoryConfig;
+use crate::pvm::linux::registers;
+use crate::state_backend::ManagerRead;
+use crate::state_backend::ManagerWrite;
 
 /// Size of the `sigset_t` type in bytes
 ///
 /// As we're building a 64-bit system, the sigset should be 64-bit wide as well.
 pub const SIGSET_SIZE: u64 = 8;
+
+pub trait Wrap1<M>
+where
+    Error: From<<Self::Arg1 as TryFrom<u64>>::Error>,
+{
+    type Arg1: TryFrom<u64>;
+    type R: Into<u64> + Copy;
+
+    fn wrap1<F: FnOnce(Self::Arg1) -> Result<Self::R, Error>>(
+        core: &mut MachineCoreState<impl MemoryConfig, M>,
+        f: F,
+    ) -> Result<Self::R, Error>
+    where
+        M: ManagerRead + ManagerWrite,
+    {
+        let arg = core.hart.xregisters.try_read::<Self::Arg1>(registers::a0)?;
+        let result = f(arg)?;
+        core.hart.xregisters.write(registers::a0, result.into());
+        Ok(result)
+    }
+}
 
 /// The status of the program upon exit. While the C standard specifies that this should be equal
 /// to EXIT_SUCCESS or EXIT_FAILURE, this is rarely enforeced, and can be any int - where `0`
