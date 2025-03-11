@@ -2526,7 +2526,7 @@ trigger:debian_repository_partial_auto:
   - job: commit_titles
     optional: true
   variables:
-    PIPELINE_TYPE: debian_repository
+    PIPELINE_TYPE: debian_repository_auto
   trigger:
     include: .gitlab/ci/pipelines/debian_repository_partial_auto.yml
     strategy: depend
@@ -5522,7 +5522,7 @@ trigger:debian_repository_partial:
     allow_failure: true
   needs: []
   variables:
-    PIPELINE_TYPE: debian_repository
+    PIPELINE_TYPE: debian_repository_partial
   trigger:
     include: .gitlab/ci/pipelines/debian_repository_partial.yml
     strategy: depend
