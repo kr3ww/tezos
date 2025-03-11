@@ -1733,6 +1733,10 @@ let run ~data_dir ~configuration_override =
   let*! () =
     Gossipsub.Transport_layer.activate ~additional_points:points transport_layer
   in
+  let* () =
+    (* Correctly join topics at startup. *)
+    Handler.may_update_topics ctxt proto_parameters ~block_level:head_level
+  in
   let*! () = Event.emit_p2p_server_is_ready ~point:listen_addr in
   (* Start collecting stats related to the Gossipsub worker. *)
   Dal_metrics.collect_gossipsub_metrics gs_worker ;
