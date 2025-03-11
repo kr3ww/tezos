@@ -1789,8 +1789,6 @@ trigger:debian_repository_full:
   stage: doc
   rules:
   - when: always
-  variables:
-    PIPELINE_TYPE: debian_repository_full
   trigger:
     include: .gitlab/ci/pipelines/debian_repository_full.yml
     strategy: depend
@@ -1799,8 +1797,6 @@ trigger:rpm_repository_full:
   stage: doc
   rules:
   - when: always
-  variables:
-    PIPELINE_TYPE: rpm_repository_full
   trigger:
     include: .gitlab/ci/pipelines/rpm_repository_full.yml
     strategy: depend
@@ -1809,8 +1805,6 @@ trigger:homebrew:
   stage: doc
   rules:
   - when: always
-  variables:
-    PIPELINE_TYPE: homebrew
   trigger:
     include: .gitlab/ci/pipelines/homebrew.yml
     strategy: depend
