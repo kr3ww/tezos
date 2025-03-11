@@ -48,6 +48,15 @@ end
 open Parameters
 include Daemon.Make (Parameters)
 
+let http_uri = default_uri
+
+let socket_uri () =
+  let path = Filename.temp_file "signer_socket" "" in
+  Uri.make ~scheme:"unix" ~path ()
+
+let tcp_uri () =
+  Uri.make ~scheme:"tcp" ~host:Constant.default_host ~port:(Port.fresh ()) ()
+
 let uri signer = signer.persistent_state.uri
 
 let trigger_ready signer value =
@@ -62,7 +71,11 @@ let set_ready signer =
   trigger_ready signer (Some ())
 
 let handle_readiness signer (event : event) =
-  if event.name = "signer_listening.v0" then set_ready signer
+  match event.name with
+  | "signer_listening.v0" | "accepting_tcp_requests.v0"
+  | "accepting_requests.v0" | "accepting_unix_requests.v0" ->
+      set_ready signer
+  | _ -> ()
 
 let base_dir_arg client = ["--base-dir"; client.base_dir]
 
@@ -119,10 +132,19 @@ let run signer =
   | Not_running -> ()
   | Running _ -> Test.fail "signer %s is already running" signer.name) ;
   let runner = signer.persistent_state.runner in
-  let host =
-    Option.value
-      ~default:Constant.default_host
-      (Uri.host signer.persistent_state.uri)
+  let mode, file_path_args =
+    match Uri.scheme signer.persistent_state.uri with
+    | Some "tcp" -> ("socket", [])
+    | Some "unix" ->
+        ("local", ["--socket"; Uri.path signer.persistent_state.uri])
+    | Some "https" ->
+        Test.fail ~__LOC__ "Https not yet supported in the signer test"
+    | None | Some _ -> ("http", [])
+  in
+  let host_args =
+    match Uri.host signer.persistent_state.uri with
+    | None -> []
+    | Some host -> ["address"; host]
   in
   let port_args =
     match Uri.port signer.persistent_state.uri with
@@ -135,16 +157,8 @@ let run signer =
     | Some magic_byte -> ["--magic-bytes"; magic_byte]
   in
   let arguments =
-    [
-      "--base-dir";
-      signer.persistent_state.base_dir;
-      "launch";
-      "http";
-      "signer";
-      "--address";
-      host;
-    ]
-    @ port_args @ magic_bytes_args
+    ["--base-dir"; signer.persistent_state.base_dir; "launch"; mode; "signer"]
+    @ file_path_args @ host_args @ port_args @ magic_bytes_args
   in
   let arguments =
     if !passfile = "" then arguments

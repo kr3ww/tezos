@@ -90,9 +90,13 @@ let signer_magic_bytes_test =
     ~uses:(fun _ -> [Constant.octez_signer])
   @@ fun protocol ->
   let* _node, client = Client.init_with_protocol ~protocol `Client () in
-  let* signer =
-    Signer.init ~keys:[Constant.tz4_account] ~magic_byte:"0x03" ()
+  let uri =
+    Uri.make ~scheme:"tcp" ~host:Constant.default_host ~port:(Port.fresh ()) ()
   in
+  let* signer =
+    Signer.init ~uri ~keys:[Constant.tz4_account] ~magic_byte:"0x03" ()
+  in
+  Log.warn "SIGNER URI:%s" (Uri.to_string (Signer.uri signer)) ;
   let* () =
     let Account.{alias; public_key_hash; _} = Constant.tz4_account in
     Client.import_signer_key

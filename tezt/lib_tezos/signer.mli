@@ -26,6 +26,12 @@
 (** A signer instance *)
 type t
 
+val http_uri : unit -> Uri.t
+
+val socket_uri : unit -> Uri.t
+
+val tcp_uri : unit -> Uri.t
+
 (** Initialize a signer.
 
     This creates a signer, waits for it to be ready, and then returns it.
