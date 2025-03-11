@@ -4,6 +4,9 @@
 
 ### Features
 
+- A fast withdrawal entrypoint was added to the FA bridge precompiled contract
+  under a feature flag. (!17114)
+
 ### Bug fixes
 
 - Improves call trace of `DELEGATECALL` and `CALLCODE`. (!16588)
