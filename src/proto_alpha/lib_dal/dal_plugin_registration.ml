@@ -277,6 +277,9 @@ module Plugin = struct
     in
     return @@ match res with Ok _deactivated -> true | Error _ -> false
 
+  let new_cycle_started (block_metadata : block_metadata) =
+    Int32.equal block_metadata.protocol_data.level_info.cycle_position 0l
+
   (* Section of helpers for Skip lists *)
 
   module Skip_list = struct

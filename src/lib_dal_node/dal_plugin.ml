@@ -106,6 +106,8 @@ module type T = sig
     pkh:Signature.Public_key_hash.t ->
     bool tzresult Lwt.t
 
+  val new_cycle_started : block_metadata -> bool
+
   (* Section of helpers for Skip lists *)
 
   module Skip_list : sig

@@ -141,6 +141,10 @@ module type T = sig
     pkh:Signature.Public_key_hash.t ->
     bool tzresult Lwt.t
 
+  (** [new_cycle_started block_metadata] returns true iff the block, whose
+      metadata are given, is the first block of a new cycle. *)
+  val new_cycle_started : block_metadata -> bool
+
   (* Section of helpers for Skip lists *)
 
   module Skip_list : sig
