@@ -253,7 +253,7 @@ let register_all ?max_delayed_inbox_blueprint_length ?sequencer_rpc_port
     ?(use_threshold_encryption = default_threshold_encryption_registration)
     ?(use_dal = default_dal_registration)
     ?(use_multichain = default_multichain_registration) ?enable_tx_queue
-    ?spawn_rpc ~title ~tags body protocols =
+    ?spawn_rpc ?l2_chain_ids ~title ~tags body protocols =
   let dal_cases =
     match use_dal with
     | Register_both {extra_tags_with; extra_tags_without} ->
@@ -289,6 +289,11 @@ let register_all ?max_delayed_inbox_blueprint_length ?sequencer_rpc_port
                 match spawn_rpc with
                 | None when enable_multichain -> Some (Port.fresh ())
                 | _ -> spawn_rpc
+              in
+              let l2_chain_ids =
+                match l2_chain_ids with
+                | None when enable_multichain -> Some [1]
+                | _ -> l2_chain_ids
               in
               register_test_for_kernels
                 ~__FILE__
@@ -328,6 +333,7 @@ let register_all ?max_delayed_inbox_blueprint_length ?sequencer_rpc_port
                 ~enable_multichain
                 ?enable_tx_queue
                 ?spawn_rpc
+                ?l2_chain_ids
                 ~title
                 ~tags:(te_tags @ dal_tags @ multichain_tags @ tags)
                 body

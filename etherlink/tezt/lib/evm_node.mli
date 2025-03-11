@@ -164,6 +164,7 @@ val create :
   ?rpc_port:int ->
   ?restricted_rpcs:string ->
   ?spawn_rpc:int ->
+  ?l2_chain_ids:int list ->
   string ->
   t
 
@@ -326,6 +327,7 @@ val patch_config_with_experimental_feature :
   ?enable_tx_queue:bool ->
   ?tx_queue_config:tx_queue_config ->
   ?spawn_rpc:int ->
+  ?l2_chain_ids:int list ->
   unit ->
   JSON.t ->
   JSON.t
@@ -348,6 +350,7 @@ val init :
   ?restricted_rpcs:string ->
   ?history_mode:history_mode ->
   ?spawn_rpc:int ->
+  ?l2_chain_ids:int list ->
   string ->
   t Lwt.t
 

@@ -117,6 +117,7 @@ module Parameters = struct
     runner : Runner.t option;
     restricted_rpcs : string option;
     spawn_rpc : int option;
+    l2_chain_ids : int list option;
   }
 
   type session_state = {mutable ready : bool}
@@ -777,7 +778,7 @@ let mode_with_new_private_rpc (mode : mode) =
 
 let create ?(path = Uses.path Constant.octez_evm_node) ?name ?runner
     ?(mode = Proxy) ?history ?data_dir ?rpc_addr ?rpc_port ?restricted_rpcs
-    ?spawn_rpc endpoint =
+    ?spawn_rpc ?l2_chain_ids endpoint =
   let arguments, rpc_addr, rpc_port =
     connection_arguments ?rpc_addr ?rpc_port ?runner ()
   in
@@ -818,6 +819,7 @@ let create ?(path = Uses.path Constant.octez_evm_node) ?name ?runner
         restricted_rpcs;
         runner;
         spawn_rpc;
+        l2_chain_ids;
       }
   in
   on_event evm_node (handle_is_ready_event evm_node) ;
@@ -1301,7 +1303,7 @@ let patch_config_with_experimental_feature
     ?(drop_duplicate_when_injection = false)
     ?(blueprints_publisher_order_enabled = false) ?(next_wasm_runtime = true)
     ?rpc_server ?(enable_websocket = false) ?max_websocket_message_length
-    ?(enable_tx_queue = false) ?tx_queue_config ?spawn_rpc () =
+    ?(enable_tx_queue = false) ?tx_queue_config ?spawn_rpc ?l2_chain_ids () =
   JSON.update "experimental_features" @@ fun json ->
   conditional_json_put
     drop_duplicate_when_injection
@@ -1344,6 +1346,8 @@ let patch_config_with_experimental_feature
        (`O [("ping_interval", `Float 0.5); ("ping_timeout", `Float 2.)])
   |> optional_json_put spawn_rpc ~name:"spawn_rpc" (fun port ->
          `O [("protected_port", `Float (float_of_int port))])
+  |> optional_json_put l2_chain_ids ~name:"l2_chain_ids" (fun ids ->
+         `A (List.map (fun id -> `Float (float_of_int id)) ids))
 
 let patch_config_gc ?history_mode json =
   json
@@ -1353,7 +1357,7 @@ let patch_config_gc ?history_mode json =
          | Full retention -> `String (Format.sprintf "full:%d" retention))
 
 let init ?patch_config ?name ?runner ?mode ?data_dir ?rpc_addr ?rpc_port
-    ?restricted_rpcs ?history_mode ?spawn_rpc rollup_node =
+    ?restricted_rpcs ?history_mode ?spawn_rpc ?l2_chain_ids rollup_node =
   let evm_node =
     create
       ?name
@@ -1365,6 +1369,7 @@ let init ?patch_config ?name ?runner ?mode ?data_dir ?rpc_addr ?rpc_port
       ?rpc_port
       ?restricted_rpcs
       ?spawn_rpc
+      ?l2_chain_ids
       rollup_node
   in
   let* () = Process.check @@ spawn_init_config evm_node in
