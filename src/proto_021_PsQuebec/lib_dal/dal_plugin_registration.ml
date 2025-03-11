@@ -33,6 +33,9 @@ module Plugin = struct
 
   type block_info = Protocol_client_context.Alpha_block_services.block_info
 
+  type block_metadata =
+    Protocol_client_context.Alpha_block_services.block_metadata
+
   type dal_attestation = Bitset.t
 
   type attestation_operation = Kind.attestation Alpha_context.operation
@@ -101,6 +104,14 @@ module Plugin = struct
       ?chain
       ?block
       ~metadata
+      ()
+
+  let block_metadata ?chain ?block ctxt =
+    let cpctxt = new Protocol_client_context.wrap_rpc_context ctxt in
+    Protocol_client_context.Alpha_block_services.metadata
+      cpctxt
+      ?chain
+      ?block
       ()
 
   let block_shell_header (block_info : block_info) = block_info.header.shell
@@ -196,14 +207,15 @@ module Plugin = struct
       Tezos_crypto.Signature.Public_key_hash.Map.empty
       pkh_to_shards
 
+  let block_metadata_of_info (block : block_info) =
+    Option.to_result
+      block.metadata
+      ~none:
+        (TzTrace.make @@ Layer1_services.Cannot_read_block_metadata block.hash)
+
   let dal_attestation (block : block_info) =
     let open Result_syntax in
-    let* metadata =
-      Option.to_result
-        block.metadata
-        ~none:
-          (TzTrace.make @@ Layer1_services.Cannot_read_block_metadata block.hash)
-    in
+    let* metadata = block_metadata_of_info block in
     return (metadata.protocol_data.dal_attestation :> Bitset.t)
 
   let is_attested attestation slot_index =

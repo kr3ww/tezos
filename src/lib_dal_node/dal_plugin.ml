@@ -38,6 +38,8 @@ module type T = sig
 
   type block_info
 
+  type block_metadata
+
   type dal_attestation
 
   type attestation_operation
@@ -48,6 +50,14 @@ module type T = sig
     metadata:[`Always | `Never] ->
     Tezos_rpc.Context.generic ->
     block_info tzresult Lwt.t
+
+  val block_metadata :
+    ?chain:Tezos_shell_services.Block_services.chain ->
+    ?block:Tezos_shell_services.Block_services.block ->
+    Tezos_rpc.Context.generic ->
+    block_metadata tzresult Lwt.t
+
+  val block_metadata_of_info : block_info -> block_metadata tzresult
 
   val get_constants :
     Tezos_shell_services.Chain_services.chain ->
