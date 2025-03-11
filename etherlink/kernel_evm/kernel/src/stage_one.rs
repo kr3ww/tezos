@@ -5,8 +5,8 @@
 
 use crate::blueprint::Blueprint;
 use crate::blueprint_storage::{
-    clear_all_blueprints, read_current_block_header, store_forced_blueprint,
-    store_inbox_blueprint, BlockHeader,
+    clear_all_blueprints, read_current_blueprint_header, store_forced_blueprint,
+    store_inbox_blueprint,
 };
 use crate::chains::ChainFamily;
 use crate::configuration::{
@@ -63,10 +63,10 @@ fn fetch_delayed_transactions<Host: Runtime>(
 ) -> anyhow::Result<()> {
     let timestamp = read_last_info_per_level_timestamp(host)?;
     // Number and minimal timestamp for the first forced blueprint
-    let (base, minimal_timestamp) = match read_current_block_header(host) {
-        Result::Ok(BlockHeader {
-            blueprint_header, ..
-        }) => (blueprint_header.number + 1, blueprint_header.timestamp),
+    let (base, minimal_timestamp) = match read_current_blueprint_header(host) {
+        Result::Ok(blueprint_header) => {
+            (blueprint_header.number + 1, blueprint_header.timestamp)
+        }
         Err(_) => (0.into(), 0.into()),
     };
     // Accumulator of how many blueprints we fetched
@@ -513,7 +513,7 @@ mod tests {
             &mut conf,
             U256::from(10),
             Timestamp::from(0),
-            &EffectiveBlockHeader::genesis_header(ChainFamily::Evm),
+            &EffectiveBlockHeader::genesis_header(&ChainFamily::Evm),
         )
         .expect("Blueprint reading shouldn't fail")
         .0

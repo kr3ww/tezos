@@ -79,7 +79,7 @@ impl Event<'_> {
         storage::store_event(host, self)
     }
 
-    pub fn blueprint_applied(block: BlockHeader) -> Self {
+    pub fn blueprint_applied(block: BlockHeader<EffectiveBlockHeader>) -> Self {
         let BlockHeader {
             blueprint_header:
                 BlueprintHeader {

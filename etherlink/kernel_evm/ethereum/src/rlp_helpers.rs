@@ -376,3 +376,12 @@ pub trait VersionedEncoding: std::marker::Sized {
         bytes
     }
 }
+
+#[derive(Debug, PartialEq)]
+pub struct IgnoredField();
+
+impl Decodable for IgnoredField {
+    fn decode(_decoder: &rlp::Rlp) -> Result<Self, DecoderError> {
+        Ok(Self())
+    }
+}

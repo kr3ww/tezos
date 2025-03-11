@@ -19,12 +19,12 @@ use crate::{delayed_inbox, DelayedInbox};
 use primitive_types::{H256, U256};
 use rlp::{Decodable, DecoderError, Encodable, Rlp};
 use sha3::{Digest, Keccak256};
+use std::fmt::Debug;
 use tezos_crypto_rs::hash::BlockHash;
 use tezos_ethereum::block::EthBlock;
 use tezos_ethereum::eth_gen::OwnedHash;
 use tezos_ethereum::rlp_helpers::{
-    self, append_timestamp, append_u256_le, decode_field, decode_field_u256_le,
-    decode_timestamp,
+    self, append_timestamp, append_u256_le, decode_field_u256_le, decode_timestamp,
 };
 use tezos_ethereum::tx_common::EthereumTransactionCommon;
 use tezos_evm_logging::{log, Level::*};
@@ -130,9 +130,9 @@ pub enum EffectiveBlockHeader {
 }
 
 #[derive(PartialEq, Debug)]
-pub struct BlockHeader {
+pub struct BlockHeader<H: PartialEq + Debug> {
     pub blueprint_header: BlueprintHeader,
-    pub block_header: EffectiveBlockHeader,
+    pub block_header: H,
 }
 
 impl EffectiveBlockHeader {
@@ -150,7 +150,7 @@ impl EffectiveBlockHeader {
         })
     }
 
-    pub fn genesis_header(chain_family: ChainFamily) -> EffectiveBlockHeader {
+    pub fn genesis_header(chain_family: &ChainFamily) -> EffectiveBlockHeader {
         match chain_family {
             ChainFamily::Evm => Self::evm_genesis(),
             ChainFamily::Michelson => Self::tez_genesis(),
@@ -158,7 +158,7 @@ impl EffectiveBlockHeader {
     }
 }
 
-impl From<EthBlock> for BlockHeader {
+impl From<EthBlock> for BlockHeader<EffectiveBlockHeader> {
     fn from(block: EthBlock) -> Self {
         Self {
             blueprint_header: BlueprintHeader {
@@ -174,7 +174,7 @@ impl From<EthBlock> for BlockHeader {
     }
 }
 
-impl From<TezBlock> for BlockHeader {
+impl From<TezBlock> for BlockHeader<EffectiveBlockHeader> {
     fn from(block: TezBlock) -> Self {
         Self {
             blueprint_header: BlueprintHeader {
@@ -188,7 +188,7 @@ impl From<TezBlock> for BlockHeader {
     }
 }
 
-impl From<L2Block> for BlockHeader {
+impl From<L2Block> for BlockHeader<EffectiveBlockHeader> {
     fn from(value: L2Block) -> Self {
         match value {
             L2Block::Etherlink(block) => (*block).into(),
@@ -274,8 +274,8 @@ pub fn store_inbox_blueprint<Host: Runtime>(
 
 #[inline(always)]
 pub fn read_next_blueprint_number<Host: Runtime>(host: &Host) -> Result<U256, Error> {
-    match read_current_block_header(host) {
-        Ok(block_header) => Ok(block_header.blueprint_header.number + 1),
+    match read_current_blueprint_header(host) {
+        Ok(blueprint_header) => Ok(blueprint_header.number + 1),
         Err(Error::Storage(StorageError::Runtime(RuntimeError::PathNotFound))) => {
             Ok(U256::zero())
         }
@@ -346,40 +346,18 @@ impl Decodable for TezBlockHeader {
 
 impl Encodable for EffectiveBlockHeader {
     fn rlp_append(&self, stream: &mut rlp::RlpStream) {
-        stream.begin_list(2);
         match self {
             Self::Eth(evm_block_header) => {
-                stream.append(&0u8);
                 stream.append(evm_block_header);
             }
             Self::Tez(tez_block_header) => {
-                stream.append(&1u8);
                 stream.append(tez_block_header);
             }
         }
     }
 }
 
-impl Decodable for EffectiveBlockHeader {
-    fn decode(decoder: &rlp::Rlp) -> Result<Self, DecoderError> {
-        rlp_helpers::check_list(decoder, 2)?; // Expect a list of 2 for an id and the header itself
-        let mut it = decoder.iter();
-        let id: u8 = decode_field(&rlp_helpers::next(&mut it)?, "id")?;
-        if id == 0u8 {
-            let evm_block_header =
-                decode_field(&rlp_helpers::next(&mut it)?, "evm_block_header")?;
-            Ok(Self::Eth(evm_block_header))
-        } else if id == 1u8 {
-            let tez_block_header =
-                decode_field(&rlp_helpers::next(&mut it)?, "evm_block_header")?;
-            Ok(Self::Tez(tez_block_header))
-        } else {
-            Err(DecoderError::Custom("Found an unknown header"))
-        }
-    }
-}
-
-impl Encodable for BlockHeader {
+impl Encodable for BlockHeader<EffectiveBlockHeader> {
     fn rlp_append(&self, stream: &mut rlp::RlpStream) {
         let Self {
             blueprint_header: BlueprintHeader { number, timestamp },
@@ -393,7 +371,7 @@ impl Encodable for BlockHeader {
     }
 }
 
-impl Decodable for BlockHeader {
+impl<H: PartialEq + Debug + Decodable> Decodable for BlockHeader<H> {
     fn decode(decoder: &rlp::Rlp) -> Result<Self, DecoderError> {
         rlp_helpers::check_list(decoder, 3)?;
         let mut it = decoder.iter();
@@ -413,15 +391,53 @@ impl Decodable for BlockHeader {
 
 pub fn store_current_block_header<Host: Runtime>(
     host: &mut Host,
-    current_block_header: &BlockHeader,
+    current_block_header: &BlockHeader<EffectiveBlockHeader>,
 ) -> Result<(), Error> {
     store_rlp(current_block_header, host, &EVM_CURRENT_BLOCK_HEADER).map_err(Error::from)
 }
 
-pub fn read_current_block_header<Host: Runtime>(
+fn read_current_block_header<Host: Runtime, H: Decodable + Debug + PartialEq>(
     host: &Host,
-) -> Result<BlockHeader, Error> {
+) -> Result<BlockHeader<H>, Error> {
     Ok(read_rlp(host, &EVM_CURRENT_BLOCK_HEADER)?)
+}
+
+pub fn read_current_blueprint_header<Host: Runtime>(
+    host: &Host,
+) -> Result<BlueprintHeader, Error> {
+    let BlockHeader {
+        blueprint_header,
+        block_header: _,
+    } = read_current_block_header::<Host, rlp_helpers::IgnoredField>(host)?;
+    Ok(blueprint_header)
+}
+
+pub fn read_current_block_header_for_family<Host: Runtime>(
+    host: &Host,
+    chain_family: &ChainFamily,
+) -> Result<BlockHeader<EffectiveBlockHeader>, Error> {
+    match chain_family {
+        ChainFamily::Evm => {
+            let BlockHeader {
+                blueprint_header,
+                block_header,
+            } = read_current_block_header::<Host, EVMBlockHeader>(host)?;
+            Ok(BlockHeader {
+                blueprint_header,
+                block_header: EffectiveBlockHeader::Eth(block_header),
+            })
+        }
+        ChainFamily::Michelson => {
+            let BlockHeader {
+                blueprint_header,
+                block_header,
+            } = read_current_block_header::<Host, TezBlockHeader>(host)?;
+            Ok(BlockHeader {
+                blueprint_header,
+                block_header: EffectiveBlockHeader::Tez(block_header),
+            })
+        }
+    }
 }
 
 /// For the tick model we only accept blueprints where cumulative size of chunks
@@ -749,7 +765,7 @@ pub fn read_next_blueprint<Host: Runtime>(
         Err(_) => (
             U256::zero(),
             Timestamp::from(0),
-            EffectiveBlockHeader::genesis_header(ChainFamily::Evm),
+            EffectiveBlockHeader::genesis_header(&ChainFamily::Evm),
         ),
     };
     read_blueprint(host, config, number, previous_timestamp, &block_header)
@@ -777,7 +793,7 @@ mod tests {
     use crate::configuration::{DalConfiguration, TezosContracts};
     use crate::delayed_inbox::Hash;
     use crate::l2block::L2BlockHash;
-    use crate::sequencer_blueprint::rlp_roundtrip;
+    use crate::sequencer_blueprint::rlp_roundtrip_f;
     use crate::storage::store_last_info_per_level_timestamp;
     use crate::tick_model::constants::MAX_ALLOWED_TICKS;
     use primitive_types::H256;
@@ -979,7 +995,16 @@ mod tests {
             block_header: EffectiveBlockHeader::Eth(evm_block_header),
         };
 
-        rlp_roundtrip(block_header);
+        rlp_roundtrip_f(
+            block_header,
+            |BlockHeader {
+                 blueprint_header,
+                 block_header,
+             }| BlockHeader {
+                blueprint_header,
+                block_header: EffectiveBlockHeader::Eth(block_header),
+            },
+        );
     }
 
     #[test]
@@ -996,6 +1021,15 @@ mod tests {
             block_header: EffectiveBlockHeader::Tez(tez_block_header),
         };
 
-        rlp_roundtrip(block_header);
+        rlp_roundtrip_f(
+            block_header,
+            |BlockHeader {
+                 blueprint_header,
+                 block_header,
+             }| BlockHeader {
+                blueprint_header,
+                block_header: EffectiveBlockHeader::Tez(block_header),
+            },
+        );
     }
 }

@@ -7,7 +7,10 @@ use tezos_ethereum::{
 use tezos_smart_rollup::types::Timestamp;
 use tezos_tezos::block::{encode_rlp_block_hash, TezBlock};
 
-use crate::{blueprint_storage::BlockHeader, chains::ChainFamily};
+use crate::{
+    blueprint_storage::{BlockHeader, EffectiveBlockHeader},
+    chains::ChainFamily,
+};
 
 #[derive(PartialEq, Debug, Clone)]
 pub enum L2BlockHash {
@@ -82,7 +85,7 @@ impl L2Block {
         }
     }
 
-    pub fn header(self) -> BlockHeader {
+    pub fn header(self) -> BlockHeader<EffectiveBlockHeader> {
         match self {
             Self::Etherlink(block) => (*block).into(),
             Self::Tezlink(block) => block.into(),

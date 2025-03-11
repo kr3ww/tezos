@@ -8,9 +8,9 @@
 use crate::apply::{
     apply_transaction, ExecutionInfo, ExecutionResult, Validity, WITHDRAWAL_OUTBOX_QUEUE,
 };
-use crate::blueprint_storage::{drop_blueprint, read_blueprint, EffectiveBlockHeader};
 use crate::blueprint_storage::{
-    read_current_block_header, store_current_block_header, BlockHeader,
+    drop_blueprint, read_blueprint, read_current_block_header_for_family,
+    store_current_block_header, BlockHeader, EffectiveBlockHeader,
 };
 use crate::chains::{ChainConfig, ChainConfigTrait, EvmLimits};
 use crate::configuration::ConfigurationMode;
@@ -281,14 +281,13 @@ fn next_bip_from_blueprints<Host: Runtime>(
     config: &mut Configuration,
     kernel_upgrade: &Option<KernelUpgrade>,
 ) -> Result<BlueprintParsing, anyhow::Error> {
+    let chain_family = config.chain_config.get_chain_family();
     let (current_block_number, timestamp, block_header) =
-        match read_current_block_header(host) {
+        match read_current_block_header_for_family(host, &chain_family) {
             Err(_) => (
                 U256::zero(),
                 Timestamp::from(0),
-                EffectiveBlockHeader::genesis_header(
-                    config.chain_config.get_chain_family(),
-                ),
+                EffectiveBlockHeader::genesis_header(&chain_family),
             ),
             Ok(BlockHeader {
                 blueprint_header,
@@ -466,7 +465,7 @@ fn promote_block<Host: Runtime>(
     safe_host: &mut SafeStorage<&mut Host>,
     outbox_queue: &OutboxQueue<'_, impl Path>,
     block_in_progress_provenance: &BlockInProgressProvenance,
-    block_header: BlockHeader,
+    block_header: BlockHeader<EffectiveBlockHeader>,
     config: &mut Configuration,
     delayed_txs: Vec<TransactionHash>,
 ) -> anyhow::Result<()> {
