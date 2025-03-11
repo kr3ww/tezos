@@ -691,7 +691,11 @@ module Handler = struct
         get_attestations
         Plugin.is_attested
     in
-    Accuser.inject_entrapment_evidences (module Plugin) ctxt cctxt block_info
+    let* () =
+      Accuser.inject_entrapment_evidences (module Plugin) ctxt cctxt block_info
+    in
+    let*? block_metadata = Plugin.block_metadata_of_info block_info in
+    return @@ Plugin.new_cycle_started block_metadata
 
   let process_block ctxt cctxt proto_parameters finalized_shell_header
       finalized_block_hash =
@@ -702,10 +706,16 @@ module Handler = struct
     let*? (module Plugin) =
       Node_context.get_plugin_for_level ctxt ~level:pred_level
     in
-    let* () =
+    let check_new_cycle_started_from_block_metadata () =
+      let* block_metadata =
+        Plugin.block_metadata cctxt ~block:(`Level block_level)
+      in
+      return @@ Plugin.new_cycle_started block_metadata
+    in
+    let* new_cycle_started =
       if proto_parameters.Types.feature_enable then
-        let* () = may_update_topics ctxt proto_parameters ~block_level in
-        if is_bootstrap_node ctxt then return_unit
+        if is_bootstrap_node ctxt then
+          check_new_cycle_started_from_block_metadata ()
         else
           process_block_data
             ctxt
@@ -714,6 +724,11 @@ module Handler = struct
             proto_parameters
             block_level
             (module Plugin)
+      else check_new_cycle_started_from_block_metadata ()
+    in
+    let* () =
+      if new_cycle_started then
+        may_update_topics ctxt proto_parameters ~block_level
       else return_unit
     in
     let*? block_round = Plugin.get_round finalized_shell_header.fitness in
