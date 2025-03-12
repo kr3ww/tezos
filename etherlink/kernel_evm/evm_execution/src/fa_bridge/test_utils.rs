@@ -6,7 +6,6 @@
 pub use alloy_sol_types::SolCall;
 use alloy_sol_types::{sol, SolConstructor};
 use crypto::hash::ContractKt1Hash;
-use evm::Config;
 use num_bigint::BigInt;
 use primitive_types::{H160, H256, U256};
 use tezos_data_encoding::enc::BinWriter;
@@ -26,6 +25,7 @@ use tezos_storage::read_u256_le_default;
 
 use crate::{
     account_storage::{account_path, EthereumAccountStorage},
+    configuration::EVMConf,
     handler::{EvmHandler, ExecutionOutcome},
     precompiles::{
         self, precompile_set, FA_BRIDGE_PRECOMPILE_ADDRESS, SYSTEM_ACCOUNT_ADDRESS,
@@ -87,7 +87,7 @@ pub fn deploy_mock_wrapper(
         &block,
         evm_account_storage,
         &precompiles,
-        Config::shanghai(),
+        EVMConf::current_config(),
         None,
         *caller,
         [code, calldata.abi_encode()].concat(),
@@ -134,7 +134,7 @@ pub fn deploy_reentrancy_tester(
         &block,
         evm_account_storage,
         &precompiles,
-        Config::shanghai(),
+        EVMConf::current_config(),
         None,
         *caller,
         [code, calldata.abi_encode()].concat(),
@@ -168,7 +168,7 @@ pub fn run_fa_deposit(
         &block,
         evm_account_storage,
         &precompiles,
-        Config::shanghai(),
+        EVMConf::current_config(),
         *caller,
         deposit,
         100_000_000_000,
@@ -392,7 +392,7 @@ pub fn fa_bridge_precompile_call_withdraw(
 ) -> ExecutionOutcome {
     let block = dummy_first_block();
     let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
-    let config = Config::shanghai();
+    let config = EVMConf::current_config();
 
     let mut handler = EvmHandler::new(
         host,

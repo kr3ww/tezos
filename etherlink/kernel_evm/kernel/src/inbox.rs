@@ -775,6 +775,7 @@ mod tests {
     use crate::inbox::TransactionContent::Ethereum;
     use crate::parsing::RollupType;
     use crate::storage::*;
+    use evm_execution::configuration::EVMConf;
     use primitive_types::U256;
     use std::fmt::Write;
     use tezos_crypto_rs::hash::SmartRollupHash;
@@ -921,6 +922,7 @@ mod tests {
             &TezosContracts::default(),
             false,
             false,
+            EVMConf::current_config(),
         )
         .unwrap()
         .unwrap();
@@ -952,6 +954,7 @@ mod tests {
             &TezosContracts::default(),
             false,
             false,
+            EVMConf::current_config(),
         )
         .unwrap()
         .unwrap();
@@ -1008,6 +1011,7 @@ mod tests {
             },
             false,
             false,
+            EVMConf::current_config(),
         )
         .unwrap()
         .unwrap();
@@ -1054,6 +1058,7 @@ mod tests {
             &TezosContracts::default(),
             false,
             false,
+            EVMConf::current_config(),
         )
         .unwrap();
 
@@ -1105,6 +1110,7 @@ mod tests {
             &TezosContracts::default(),
             false,
             false,
+            EVMConf::current_config(),
         )
         .unwrap();
 
@@ -1144,6 +1150,7 @@ mod tests {
             &TezosContracts::default(),
             false,
             false,
+            EVMConf::current_config(),
         )
         .unwrap();
 
@@ -1200,6 +1207,7 @@ mod tests {
             &TezosContracts::default(),
             false,
             false,
+            EVMConf::current_config(),
         )
         .unwrap()
         .unwrap();
@@ -1221,6 +1229,7 @@ mod tests {
             &TezosContracts::default(),
             false,
             false,
+            EVMConf::current_config(),
         )
         .unwrap()
         .unwrap();
@@ -1283,6 +1292,7 @@ mod tests {
             &TezosContracts::default(),
             false,
             false,
+            EVMConf::current_config(),
         )
         .unwrap()
         .unwrap();
@@ -1307,6 +1317,7 @@ mod tests {
             &TezosContracts::default(),
             false,
             false,
+            EVMConf::current_config(),
         )
         .unwrap();
         assert!(inbox_content.is_some());
@@ -1318,6 +1329,7 @@ mod tests {
             &TezosContracts::default(),
             false,
             false,
+            EVMConf::current_config(),
         )
         .unwrap();
         assert!(inbox_content.is_none());
@@ -1411,6 +1423,7 @@ mod tests {
             false,
             None,
             false,
+            EVMConf::current_config(),
         )
         .unwrap();
 

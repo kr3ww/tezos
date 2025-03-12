@@ -212,6 +212,7 @@ mod tests {
         },
         parsing::DAL_SLOT_IMPORT_SIGNAL_TAG,
     };
+    use evm_execution::configuration::EVMConf;
     use primitive_types::U256;
     use rlp::Encodable;
     use tezos_crypto_rs::hash::{HashTrait, SecretKeyEd25519, UnknownSignature};
@@ -284,6 +285,7 @@ mod tests {
             limits: Limits::default(),
             enable_fa_bridge: false,
             garbage_collect_blocks: false,
+            evm_configuration: EVMConf::current_config(),
         }
     }
 
@@ -298,6 +300,7 @@ mod tests {
             limits: Limits::default(),
             enable_fa_bridge: false,
             garbage_collect_blocks: false,
+            evm_configuration: EVMConf::current_config(),
         }
     }
 
@@ -569,6 +572,7 @@ mod tests {
             &conf.tezos_contracts,
             false,
             false,
+            EVMConf::current_config(),
         )
         .unwrap()
         {

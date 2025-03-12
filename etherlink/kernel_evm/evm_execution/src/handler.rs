@@ -2920,6 +2920,7 @@ impl<Host: Runtime> Handler for EvmHandler<'_, Host> {
 mod test {
     use super::*;
     use crate::account_storage::init_account_storage;
+    use crate::configuration::EVMConf;
     use crate::precompiles;
     use evm::Config;
     use pretty_assertions::assert_eq;
@@ -3010,7 +3011,7 @@ mod test {
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
         let mut evm_account_storage = init_account_storage().unwrap();
-        let config = Config::shanghai();
+        let config = EVMConf::current_config();
 
         let gas_price = U256::from(21000);
 
@@ -3053,7 +3054,8 @@ mod test {
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
         let mut evm_account_storage = init_account_storage().unwrap();
-        let config = Config::shanghai();
+        let config = EVMConf::current_config();
+
         let caller: H160 =
             H160::from_str("9bbfed6889322e016e0a02ee459d306fc19545d8").unwrap();
 
@@ -3095,7 +3097,7 @@ mod test {
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
         let mut evm_account_storage = init_account_storage().unwrap();
-        let config = Config::shanghai();
+        let config = EVMConf::current_config();
 
         let gas_price = U256::from(21000);
 
@@ -3141,7 +3143,8 @@ mod test {
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
         let mut evm_account_storage = init_account_storage().unwrap();
-        let config = Config::shanghai();
+        let config = EVMConf::current_config();
+
         let caller = H160::from_low_u64_be(28349_u64);
 
         // We use an origin distinct from caller for testing purposes
@@ -3206,7 +3209,8 @@ mod test {
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
         let mut evm_account_storage = init_account_storage().unwrap();
-        let config = Config::shanghai();
+        let config = EVMConf::current_config();
+
         let caller = H160::from_low_u64_be(28349_u64);
 
         let gas_price = U256::from(21000);
@@ -3300,7 +3304,8 @@ mod test {
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
         let mut evm_account_storage = init_account_storage().unwrap();
-        let config = Config::shanghai();
+        let config = EVMConf::current_config();
+
         let caller = H160::from_low_u64_be(2340);
 
         let gas_price = U256::from(21000);
@@ -3395,7 +3400,8 @@ mod test {
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
         let mut evm_account_storage = init_account_storage().unwrap();
-        let config = Config::shanghai();
+        let config = EVMConf::current_config();
+
         let caller = H160::from_low_u64_be(8213);
 
         let gas_price = U256::from(21000);
@@ -3488,7 +3494,8 @@ mod test {
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
         let mut evm_account_storage = init_account_storage().unwrap();
-        let config = Config::shanghai();
+        let config = EVMConf::current_config();
+
         let caller = H160::from_low_u64_be(444);
 
         let gas_price = U256::from(21000);
@@ -3560,7 +3567,8 @@ mod test {
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
         let mut evm_account_storage = init_account_storage().unwrap();
-        let config = Config::shanghai();
+        let config = EVMConf::current_config();
+
         let caller = H160::from_low_u64_be(117);
 
         let gas_price = U256::from(21000);
@@ -3617,7 +3625,8 @@ mod test {
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
         let mut evm_account_storage = init_account_storage().unwrap();
-        let config = Config::shanghai();
+        let config = EVMConf::current_config();
+
         let caller = H160::from_low_u64_be(117);
 
         let gas_price = U256::from(21000);
@@ -3683,7 +3692,8 @@ mod test {
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
         let mut evm_account_storage = init_account_storage().unwrap();
-        let config = Config::shanghai();
+        let config = EVMConf::current_config();
+
         let caller = H160::from_low_u64_be(118);
 
         let gas_price = U256::from(21000);
@@ -3746,7 +3756,8 @@ mod test {
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
         let mut evm_account_storage = init_account_storage().unwrap();
-        let config = Config::shanghai();
+        let config = EVMConf::current_config();
+
         let caller = H160::from_low_u64_be(523_u64);
 
         let gas_price = U256::from(21000);
@@ -3808,7 +3819,8 @@ mod test {
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
         let mut evm_account_storage = init_account_storage().unwrap();
-        let config = Config::shanghai();
+        let config = EVMConf::current_config();
+
         let caller = H160::from_low_u64_be(523_u64);
 
         let gas_price = U256::from(21000);
@@ -3879,7 +3891,8 @@ mod test {
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
         let mut evm_account_storage = init_account_storage().unwrap();
-        let config = Config::shanghai();
+        let config = EVMConf::current_config();
+
         let caller = H160::from_low_u64_be(523_u64);
 
         let gas_price = U256::from(21000);
@@ -3968,7 +3981,8 @@ mod test {
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
         let mut evm_account_storage = init_account_storage().unwrap();
-        let config = Config::shanghai();
+        let config = EVMConf::current_config();
+
         let caller = H160::from_low_u64_be(523_u64);
 
         let gas_price = U256::from(21000);
@@ -4020,7 +4034,8 @@ mod test {
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
         let mut evm_account_storage = init_account_storage().unwrap();
-        let config = Config::shanghai();
+        let config = EVMConf::current_config();
+
         let caller = H160::from_low_u64_be(523_u64);
 
         let gas_price = U256::from(21000);
@@ -4089,7 +4104,7 @@ mod test {
         let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
         let mut evm_account_storage = init_account_storage().unwrap();
 
-        let config = Config::shanghai();
+        let config = EVMConf::current_config();
 
         let caller_address: [u8; 20] =
             hex::decode("a94f5374fce5edbc8e2a8697c15331677e6ebf0b")
@@ -4157,7 +4172,7 @@ mod test {
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
         let mut evm_account_storage = init_account_storage().unwrap();
-        let config = Config::shanghai();
+        let config = EVMConf::current_config();
 
         let caller = H160::from_str("a94f5374fce5edbc8e2a8697c15331677e6ebf0b").unwrap();
 
@@ -4200,7 +4215,8 @@ mod test {
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
         let mut evm_account_storage = init_account_storage().unwrap();
-        let config = Config::shanghai();
+        let config = EVMConf::current_config();
+
         let caller = H160::from_low_u64_be(523_u64);
 
         let gas_price = U256::from(21000);
@@ -4276,7 +4292,8 @@ mod test {
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
         let mut evm_account_storage = init_account_storage().unwrap();
-        let config = Config::shanghai();
+        let config = EVMConf::current_config();
+
         let caller = H160::from_low_u64_be(523_u64);
 
         let gas_price = U256::from(21000);
@@ -4305,7 +4322,7 @@ mod test {
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
         let mut evm_account_storage = init_account_storage().unwrap();
-        let config = Config::shanghai();
+        let config = EVMConf::current_config();
 
         let caller = H160::from_str("a94f5374fce5edbc8e2a8697c15331677e6ebf0b").unwrap();
         let withdrawal_contract =
@@ -4349,7 +4366,8 @@ mod test {
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
         let mut evm_account_storage = init_account_storage().unwrap();
-        let config = Config::shanghai();
+        let config = EVMConf::current_config();
+
         let caller = H160::from_low_u64_be(523_u64);
 
         let gas_price = U256::from(21000);
@@ -4432,7 +4450,8 @@ mod test {
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
         let mut evm_account_storage = init_account_storage().unwrap();
-        let config = Config::shanghai();
+        let config = EVMConf::current_config();
+
         let caller = H160::from_low_u64_be(523_u64);
 
         let gas_price = U256::from(21000);
@@ -4532,7 +4551,7 @@ mod test {
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
         let mut evm_account_storage = init_account_storage().unwrap();
-        let config = Config::shanghai();
+        let config = EVMConf::current_config();
 
         let caller = H160::from_str("095e7baea6a6c7c4c2dfeb977efac326af552d87").unwrap();
 
@@ -4598,7 +4617,7 @@ mod test {
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
         let mut evm_account_storage = init_account_storage().unwrap();
-        let config = Config::shanghai();
+        let config = EVMConf::current_config();
 
         let gas_price = U256::from(21000);
 
@@ -4672,7 +4691,8 @@ mod test {
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
         let mut evm_account_storage = init_account_storage().unwrap();
-        let config = Config::shanghai();
+        let config = EVMConf::current_config();
+
         let caller = H160::from_low_u64_be(523_u64);
 
         let mut handler = EvmHandler::new(
@@ -4731,7 +4751,8 @@ mod test {
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
         let mut evm_account_storage = init_account_storage().unwrap();
-        let config = Config::shanghai();
+        let config = EVMConf::current_config();
+
         let caller = H160::from_low_u64_be(523_u64);
 
         let gas_price = U256::from(21000);
@@ -4813,7 +4834,8 @@ mod test {
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
         let mut evm_account_storage = init_account_storage().unwrap();
-        let config = Config::shanghai();
+        let config = EVMConf::current_config();
+
         let caller = H160::from_low_u64_be(523_u64);
 
         let gas_price = U256::from(21000);
@@ -4865,7 +4887,7 @@ mod test {
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
         let mut evm_account_storage = init_account_storage().unwrap();
-        let config = Config::shanghai();
+        let config = EVMConf::current_config();
 
         let caller = H160::from_str("a94f5374fce5edbc8e2a8697c15331677e6ebf0b").unwrap();
 
@@ -4909,7 +4931,8 @@ mod test {
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
         let mut evm_account_storage = init_account_storage().unwrap();
-        let config = Config::shanghai();
+        let config = EVMConf::current_config();
+
         let caller = H160::from_low_u64_be(523_u64);
 
         let mut handler = EvmHandler::new(
@@ -4987,7 +5010,8 @@ mod test {
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
         let mut evm_account_storage = init_account_storage().unwrap();
-        let config = Config::shanghai();
+        let config = EVMConf::current_config();
+
         let caller = H160::from_low_u64_be(111_u64);
 
         let gas_price = U256::from(21000);
@@ -5059,7 +5083,8 @@ mod test {
         let block = dummy_first_block();
         let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
         let mut evm_account_storage = init_account_storage().unwrap();
-        let config = Config::shanghai();
+        let config = EVMConf::current_config();
+
         let caller = H160::from_low_u64_be(111_u64);
 
         let gas_price = U256::from(21000);

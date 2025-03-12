@@ -626,6 +626,7 @@ mod tests {
     use evm_execution::account_storage::{
         account_path, init_account_storage, EthereumAccountStorage,
     };
+    use evm_execution::configuration::EVMConf;
     use primitive_types::{H160, U256};
     use std::str::FromStr;
     use tezos_ethereum::block::BlockFees;
@@ -1339,6 +1340,7 @@ mod tests {
             None,
             &limits,
             None,
+            EVMConf::current_config(),
         )
         .expect("Should safely ask for a reboot");
 
