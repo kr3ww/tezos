@@ -132,9 +132,10 @@ let produce_block_with_transactions ~sequencer_key ~cctxt ~timestamp
     ~smart_rollup_address ~transactions_and_objects ~delayed_hashes head_info =
   let open Lwt_result_syntax in
   let transactions, tx_hashes =
-    List.to_seq transactions_and_objects
-    |> Seq.map (fun (raw, (obj : Ethereum_types.legacy_transaction_object)) ->
-           (raw, obj.hash))
+    Seq.map
+      (fun (raw, (obj : Ethereum_types.legacy_transaction_object)) ->
+        (raw, obj.hash))
+      transactions_and_objects
     |> Seq.split
     |> fun (l, r) -> (List.of_seq l, List.of_seq r)
   in
@@ -194,12 +195,15 @@ let produce_block_if_needed ~cctxt ~smart_rollup_address ~sequencer_key ~force
     (* Low key optimization to avoid even checking the txpool if there is not
        enough space for the smallest transaction. *)
     if remaining_cumulative_size <= minimum_ethereum_transaction_size then
-      return []
+      return Seq.empty
     else
-      Tx_pool.pop_transactions
-        ~maximum_cumulative_size:remaining_cumulative_size
+      let* txs =
+        Tx_pool.pop_transactions
+          ~maximum_cumulative_size:remaining_cumulative_size
+      in
+      return @@ List.to_seq txs
   in
-  let n = List.length transactions_and_objects + List.length delayed_hashes in
+  let n = Seq.length transactions_and_objects + List.length delayed_hashes in
   if force || n > 0 then
     let* () =
       produce_block_with_transactions
@@ -259,7 +263,7 @@ let produce_block ~cctxt ~smart_rollup_address ~sequencer_key ~force ~timestamp
           ~cctxt
           ~timestamp
           ~smart_rollup_address
-          ~transactions_and_objects:[]
+          ~transactions_and_objects:Seq.empty
           ~delayed_hashes:[]
           head_info
       in
