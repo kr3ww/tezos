@@ -59,11 +59,54 @@ RUN apk update \
     libc-dev \
     libev \
     libffi \
-    sudo \
-    sqlite-libs \
-    # Used by teztale
-    openssl-libs-static \
-    sqlite-dev \
+    openssl-libs-static
+
+# We need [npm] to install [datadog-ci]. It is also needed in the
+# [e2etest] image for installing eth-related packages.
+#
+# TODO: https://gitlab.com/tezos/tezos/-/issues/5026
+# We could install npm via nvm if we tackle this issue.
+# In the meantime, removes nvm installed in test and
+# install npm via apk.
+#
+# Add npm from 3.21 main repository instead of 3.20 to get a newer version (v22) of nodejs.
+# Should solve related hanging problems  cf.
+# - https://github.com/npm/cli/issues/4028
+# - https://gitlab.alpinelinux.org/alpine/aports/-/merge_requests/75639
+# Notes:
+# - [npm] is in community, node in main. npm version is currently identical in 3.20 and 3.21
+# - [node] v22 requires [sqlite-libs] from 3.21 as well otherwise [node] will not run,
+#   but the version that was installed in the [runtime] image was from 3.20;
+#   so we reinstall it with a different version
+# hadolint ignore=DL3018
+RUN apk add --no-cache npm --repository=https://dl-cdn.alpinelinux.org/alpine/v3.21/main
+
+# We need datadog-ci to instrument every job.
+# Version number should be kept in sync with the one of the
+# datadog/ci image used for the [datadog_ci] image
+# (cf. ci/bin/common.ml)
+# hadolint ignore=DL3059
+RUN npm --verbose install -g "@datadog/datadog-ci@2.44.0"
+
+
+# Used by 'scripts/install_dal_trusted_setup.sh' below
+# [sqlite-libs] is neeeded and was installed from [3.21] whilst installing [npm] (cf. above)
+# hadolint ignore=DL3018,DL3059
+RUN apk add --no-cache curl sudo
+
+# Install dal SRS setup (need curl)
+COPY scripts/install_dal_trusted_setup.sh scripts/version.sh /tmp/
+RUN mkdir -p /usr/share/dal-trusted-setup && \
+    DAL_TRUSTED_SETUP=/usr/share/dal-trusted-setup \
+    sh /tmp/install_dal_trusted_setup.sh && \
+    rm /tmp/install_dal_trusted_setup.sh /tmp/version.sh
+
+# Used by teztale
+# hadolint ignore=DL3018
+RUN apk add --no-cache openssl-libs-static \
+    # due to [npm] being installed from [3.21], we need to install
+    # [sqlite-dev] from [3.21] as well, to avoid conflicts.
+    sqlite-dev --repository=https://dl-cdn.alpinelinux.org/alpine/v3.21/main \
     postgresql-dev
 
 USER tezos
@@ -318,11 +361,6 @@ COPY --from=build \
     /home/tezos/.opam/ocaml-base-compiler.${OCAML_VERSION}/bin/bisect-ppx-report \
     /bin/
 
-# TODO: https://gitlab.com/tezos/tezos/-/issues/5026
-# We could install npm via nvm if we tackle this issue.
-# In the meantime, removes nvm installed in test and
-# install npm via apk.
-
 # Fixing some ipv6 issues on the runner. Always prioritizing ipv4
 ENV NODE_OPTIONS="--dns-result-order=ipv4first"
 
@@ -332,6 +370,7 @@ ENV NODE_OPTIONS="--dns-result-order=ipv4first"
 # Use alpine /bin/ash and set shell options
 # See https://docs.docker.com/build/building/best-practices/#using-pipes
 SHELL ["/bin/ash", "-euo", "pipefail", "-c"]
+
 
 # hadolint ignore=DL3018,DL3019
 RUN apk update \
@@ -345,27 +384,8 @@ RUN mkdir -p /usr/share/dal-trusted-setup && \
     sh /tmp/install_dal_trusted_setup.sh && \
     rm /tmp/install_dal_trusted_setup.sh /tmp/version.sh
 
-## Add npm from 3.21 main repository instead of 3.20 to get a newer version (v22) of nodejs.
-## Should solve related hanging problems  cf.
-## - https://github.com/npm/cli/issues/4028
-## - https://gitlab.alpinelinux.org/alpine/aports/-/merge_requests/75639
-## Notes:
-## - [npm] is in community, node in main. npm version is currently identical in 3.20 and 3.21
-## - [node] v22 requires [sqlite-libs] from 3.21 as well otherwise [node] will not run,
-##   but the version that was installed in the [runtime] image was from 3.20;
-##   so we reinstall it with a different version
-## - for compatibility reasons, this requires to have [sqlite-dev] from 3.21 as well
-# hadolint ignore=DL3018
-RUN apk del sqlite-dev sqlite-libs \
- && apk add --no-cache sqlite-dev npm --repository=https://dl-cdn.alpinelinux.org/alpine/v3.21/main \
- # We need datadog-ci to send JUnit files to Datadog in tezt
- # jobs. Cf. [scripts/ci/tezt.sh].
- # Version number should be kept in sync with the one of the
- # datadog/ci image used for the [datadog_ci] image
- # (cf. ci/bin/common.ml)
- && npm --verbose install -g "@datadog/datadog-ci@2.44.0" \
- # We need eth since e2e tests. This requires git as well.
- && npm --verbose install -g eth-cli@2.0.2 \
+# We need eth in Etherlink e2e tests. This requires git as well.
+RUN npm --verbose install -g eth-cli@2.0.2 \
  # We need solc to compile solidity smart-contracts
  && npm --verbose install -g solc@0.8.26 \
  && PATH="/root/.cargo/bin:${PATH}" \
