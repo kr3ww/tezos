@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: 2024 Nomadic Labs <contact@nomadic-labs.com>
+// SPDX-FileCopyrightText: 2025 Functori <contact@functori.com>
+//
+// SPDX-License-Identifier: MIT
+
 use crate::{
     blueprint_storage::DEFAULT_MAX_BLUEPRINT_LOOKAHEAD_IN_SECONDS,
     delayed_inbox::DelayedInbox,
@@ -10,7 +15,11 @@ use crate::{
     },
     tick_model::constants::{MAXIMUM_GAS_LIMIT, MAX_ALLOWED_TICKS},
 };
-use evm_execution::read_ticketer;
+use evm::Config;
+use evm_execution::{
+    configuration::{fetch_evm_configuration, EVMConf},
+    read_ticketer,
+};
 use tezos_crypto_rs::hash::ContractKt1Hash;
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime::Runtime;
@@ -73,6 +82,7 @@ pub struct Configuration {
     pub limits: Limits,
     pub enable_fa_bridge: bool,
     pub garbage_collect_blocks: bool,
+    pub evm_configuration: Config,
 }
 
 impl Default for Configuration {
@@ -83,6 +93,7 @@ impl Default for Configuration {
             limits: Limits::default(),
             enable_fa_bridge: false,
             garbage_collect_blocks: false,
+            evm_configuration: EVMConf::to_config(&EVMConf::default()),
         }
     }
 }
@@ -199,6 +210,7 @@ pub fn fetch_configuration<Host: Runtime>(host: &mut Host) -> Configuration {
     let limits = fetch_limits(host);
     let sequencer = sequencer(host).unwrap_or_default();
     let enable_fa_bridge = is_enable_fa_bridge(host).unwrap_or_default();
+    let evm_configuration = fetch_evm_configuration(host);
     let dal: Option<DalConfiguration> = fetch_dal_configuration(host);
     let evm_node_flag = evm_node_flag(host).unwrap_or(false);
     match sequencer {
@@ -230,6 +242,7 @@ pub fn fetch_configuration<Host: Runtime>(host: &mut Host) -> Configuration {
                     limits,
                     enable_fa_bridge,
                     garbage_collect_blocks: !evm_node_flag,
+                    evm_configuration,
                 },
                 Err(err) => {
                     log!(host, Fatal, "The kernel failed to created the delayed inbox, reverting configuration to proxy ({:?})", err);
@@ -246,6 +259,7 @@ pub fn fetch_configuration<Host: Runtime>(host: &mut Host) -> Configuration {
             limits,
             enable_fa_bridge,
             garbage_collect_blocks: false,
+            evm_configuration,
         },
     }
 }

@@ -11,6 +11,7 @@ use crate::trace::TracerInput::{CallTracer, StructLogger};
 use account_storage::{AccountStorageError, EthereumAccountStorage};
 use alloc::borrow::Cow;
 use alloc::collections::TryReserveError;
+use configuration::EVMConf;
 use crypto::hash::{ContractKt1Hash, HashTrait};
 use evm::executor::stack::PrecompileFailure;
 use handler::{EvmHandler, ExecutionOutcome, ExecutionResult};
@@ -27,6 +28,7 @@ mod access_record;
 pub mod abi;
 pub mod account_storage;
 pub mod code_storage;
+pub mod configuration;
 pub mod fa_bridge;
 pub mod handler;
 pub mod precompiles;
@@ -437,6 +439,22 @@ pub const ENABLE_FAST_WITHDRAWAL: RefPath =
 
 pub fn fast_withdrawals_enabled<Host: Runtime>(host: &Host) -> bool {
     host.store_read_all(&ENABLE_FAST_WITHDRAWAL).is_ok()
+}
+
+// Path to the EVM configuration.
+const EVM_CONFIGURATION: RefPath = RefPath::assert_from(b"/evm/config");
+
+pub fn read_evm_configuration(host: &impl Runtime) -> EVMConf {
+    let evm_configuration = host.store_read_all(&EVM_CONFIGURATION);
+    match evm_configuration {
+        Ok(evm_configuration) => match evm_configuration.as_slice().try_into().ok() {
+            Some(evm_configuration) => {
+                EVMConf::from_u32(u32::from_le_bytes(evm_configuration))
+            }
+            None => EVMConf::default(),
+        },
+        Err(_) => EVMConf::default(),
+    }
 }
 
 #[cfg(test)]
