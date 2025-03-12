@@ -2378,6 +2378,43 @@ let call_fa_withdraw ?timestamp ?expect_failure ~sender ~endpoint ~evm_node
             content))
     evm_node
 
+let call_fa_fast_withdraw ?expect_failure ~sender ~endpoint ~evm_node
+    ~ticket_owner ~receiver ~amount ~ticketer ~content
+    ~fast_withdrawal_contract_address ~produce_block () =
+  let* () =
+    Eth_cli.add_abi
+      ~label:"fa_fast_withdraw"
+      ~abi:(fast_withdrawal_abi_path ())
+      ()
+  in
+  let* receiver = ticket_creator receiver in
+
+  let routing_info =
+    String.concat "" [receiver |> Hex.of_bytes |> Hex.show; ticketer]
+  in
+  let call_fast_withdraw () =
+    send_transaction_to_sequencer
+      (Eth_cli.contract_send
+         ?expect_failure
+         ~source_private_key:sender.Eth_account.private_key
+         ~endpoint
+         ~abi_label:"fa_fast_withdraw"
+         ~address:Solidity_contracts.Precompile.fa_withdrawal
+         ~method_call:
+           (sf
+              {|fa_fast_withdraw("%s", "0x%s", %d, "0x%s", "0x%s", "%s", "%s")|}
+              ticket_owner
+              routing_info
+              amount
+              ticketer
+              content
+              fast_withdrawal_contract_address
+              "0x0000000000000000000000000000000000000000000000000000000000000001"))
+      evm_node
+  in
+
+  wait_for_application ~produce_block call_fast_withdraw
+
 let test_fa_withdrawal_is_included =
   register_all
     ~da_fee:Wei.one
@@ -8718,9 +8755,33 @@ let test_fast_withdraw_feature_flag_deactivated =
   if not (err =~ rex "Error") then Test.fail "Test should fail with error" ;
   unit
 
-let find_and_decode_fast_withdrawal_event ~receipt =
+type fast_withdrawal_event =
+  | Tez of {
+      target : string;
+      withdrawal_id : string;
+      amount : Tez.t;
+      timestamp : string;
+      payload : string;
+      l2_caller : string;
+    }
+  | FA of {
+      ticket_owner : string;
+      receiver : string;
+      proxy : string;
+      amount : Tez.t;
+      withdrawal_id : string;
+      timestamp : string;
+      payload : string;
+      l2_caller : string;
+    }
+
+let find_and_decode_fast_withdrawal_event ?(fa_tokens = false) ~receipt () :
+    fast_withdrawal_event Lwt.t =
   let fast_withdrawal_event_signature =
-    "FastWithdrawal(bytes22,uint256,uint256,uint256,bytes,address)"
+    if not fa_tokens then
+      "FastWithdrawal(bytes22,uint256,uint256,uint256,bytes,address)"
+    else
+      "FastFaWithdrawal(address,bytes22,bytes22,uint256,uint256,uint256,bytes,address)"
   in
   (* Define the fast withdrawal event log topic, which will be searched for in the EVM logs.
      This topic is a hashed identifier that corresponds to the fast withdrawal transaction event. *)
@@ -8734,14 +8795,10 @@ let find_and_decode_fast_withdrawal_event ~receipt =
      This searches the transaction logs for the specified topic and returns the corresponding data. *)
   let extract_data_by_topic ~topic (logs : Transaction.tx_log list) =
     List.find_opt
-      (fun tx ->
-        match tx.Transaction.topics with
-        | [x] when String.equal x topic -> true
-        | _ -> false)
+      (fun tx -> List.exists (String.equal topic) tx.Transaction.topics)
       logs
     |> Option.map (fun tx_log -> tx_log.Transaction.data)
   in
-
   let log =
     extract_data_by_topic
       ~topic:fast_withdrawal_event_topic
@@ -8756,32 +8813,85 @@ let find_and_decode_fast_withdrawal_event ~receipt =
       ()
   in
   let open Ezjsonm in
-  let target, withdrawal_id, amount, timestamp, payload, l2_caller =
-    let json = from_string res in
-    match json with
-    | `A
-        [
-          `String target;
-          `String withdrawal_id;
-          `String amount;
-          `String timestamp;
-          `String payload;
-          `String l2_caller;
-        ] ->
-        ( target,
+  if not fa_tokens then
+    let target, withdrawal_id, amount, timestamp, payload, l2_caller =
+      let json = from_string res in
+      match json with
+      | `A
+          [
+            `String target;
+            `String withdrawal_id;
+            `String amount;
+            `String timestamp;
+            `String payload;
+            `String l2_caller;
+          ] ->
+          ( target,
+            withdrawal_id,
+            Wei.of_string amount |> Wei.to_tez,
+            timestamp,
+            payload,
+            l2_caller )
+      | _ -> assert false
+    in
+    return @@ Tez {target; withdrawal_id; amount; timestamp; payload; l2_caller}
+  else
+    let ( ticket_owner,
+          receiver,
+          proxy,
+          amount,
           withdrawal_id,
-          Wei.of_string amount |> Wei.to_tez,
           timestamp,
           payload,
-          l2_caller )
-    | _ -> assert false
-  in
-  return (target, withdrawal_id, amount, timestamp, payload, l2_caller)
+          l2_caller ) =
+      let json = from_string res in
+      match json with
+      | `A
+          [
+            `String ticket_owner;
+            `String receiver;
+            `String proxy;
+            `String amount;
+            `String withdrawal_id;
+            `String timestamp;
+            `String payload;
+            `String l2_caller;
+          ] ->
+          ( ticket_owner,
+            receiver,
+            proxy,
+            Wei.of_string amount |> Wei.to_tez,
+            withdrawal_id,
+            timestamp,
+            payload,
+            l2_caller )
+      | _ -> assert false
+    in
+    return
+    @@ FA
+         {
+           ticket_owner;
+           receiver;
+           proxy;
+           amount;
+           withdrawal_id;
+           timestamp;
+           payload;
+           l2_caller;
+         }
 
 let execute_payout ~service_provider_pkh ~exchanger
-    ~fast_withdrawal_contract_address ~service_provider_proxy client receipt =
-  let* target, withdrawal_id, amount, timestamp, payload, l2_caller =
-    find_and_decode_fast_withdrawal_event ~receipt
+    ~fast_withdrawal_contract_address ~service_provider_proxy ?amount ?fa_tokens
+    client receipt =
+  let* fast_withdrawal_event =
+    find_and_decode_fast_withdrawal_event ?fa_tokens ~receipt ()
+  in
+  let withdraw_amount, withdrawal_id, target, timestamp, payload, l2_caller =
+    match fast_withdrawal_event with
+    | Tez {amount; withdrawal_id; target; timestamp; payload; l2_caller; _} ->
+        (amount, withdrawal_id, target, timestamp, payload, l2_caller)
+    | FA {amount; withdrawal_id; receiver; timestamp; payload; l2_caller; _} ->
+        (amount, withdrawal_id, receiver, timestamp, payload, l2_caller)
   in
   Client.transfer
     ~fee:(Tez.of_int 1) (* Small fee for the transaction *)
@@ -8789,7 +8899,7 @@ let execute_payout ~service_provider_pkh ~exchanger
     ~gas_limit:100_000_000
     ~storage_limit:Int.max_int
     ~burn_cap:(Tez.of_int 100)
-    ~amount
+    ~amount:(match amount with None -> withdraw_amount | Some a -> a)
     ~giver:Constant.bootstrap1.public_key_hash
     ~receiver:service_provider_proxy
     ~entrypoint:"payout_proxy"
@@ -8869,12 +8979,15 @@ let test_fast_withdrawal_l2_caller =
   let*@ receipt = Rpc.get_transaction_receipt ~tx_hash sequencer in
   let receipt = Option.get receipt in
 
-  let* _, _, _, _, _, l2_caller =
-    find_and_decode_fast_withdrawal_event ~receipt
+  let* fast_withdrawal_event =
+    find_and_decode_fast_withdrawal_event ~receipt ()
   in
-  Check.((withdrawal_forwarder_contract_address = l2_caller) string)
-    ~error_msg:"Expected %L as L2 caller instead of %R" ;
-  unit
+  match fast_withdrawal_event with
+  | Tez {l2_caller; _} ->
+      Check.((withdrawal_forwarder_contract_address = l2_caller) string)
+        ~error_msg:"Expected %L as L2 caller instead of %R" ;
+      unit
+  | _ -> unit
 
 let test_deposit_and_fast_withdraw =
   let commitment_period = 5 and challenge_window = 5 in
@@ -9051,8 +9164,206 @@ let test_deposit_and_fast_withdraw =
     = final_withdraw_receiver_balance)
       Tez.typ)
     ~error_msg:
-      "Expected %R amount instead of %L after outbox message was executed" ;
+      "Expected %L amount instead of %R after outbox message was executed" ;
 
+  return ()
+
+let test_deposit_and_fa_fast_withdraw =
+  let commitment_period = 5 and challenge_window = 5 in
+  register_all
+    ~tags:["fast_withdrawal"; "fa_tokens"; "deposit"]
+    ~title:"Deposit and fast withdraw FA tokens"
+    ~commitment_period
+    ~challenge_window
+    ~time_between_blocks:Nothing
+    ~kernels:[Kernel.Latest]
+    ~additional_uses:[Constant.octez_codec]
+    ~enable_fa_bridge:true
+  @@ fun {
+           sequencer;
+           sc_rollup_address;
+           client;
+           l1_contracts;
+           proxy;
+           sc_rollup_node;
+           _;
+         }
+             _protocol ->
+  let {exchanger; _} = l1_contracts in
+  let* fast_withdrawal_contract_address =
+    Client.originate_contract
+      ~alias:"fast_withdrawal_contract_address"
+      ~amount:Tez.zero
+      ~src:Constant.bootstrap5.public_key_hash
+      ~init:(sf "Pair %S %S {}" exchanger l1_contracts.ticket_router_tester)
+      ~prg:(fast_withdrawal_path ())
+      ~burn_cap:Tez.one
+      client
+  in
+  let* () = Client.bake_for_and_wait ~keys:[] client in
+
+  let* ticketer = ticket_creator l1_contracts.ticket_router_tester in
+
+  let* service_provider_proxy =
+    Client.originate_contract
+      ~alias:"service_provider"
+      ~amount:Tez.zero
+      ~src:Constant.bootstrap1.public_key_hash
+      ~init:
+        "Pair \"KT1CeFqjJRJPNVvhvznQrWfHad2jCiDZ6Lyj\" \
+         \"KT1CeFqjJRJPNVvhvznQrWfHad2jCiDZ6Lyj\" 0 \
+         \"tz1etHLky7fuVumvBDi92ogXQZZPESiFimWR\" 0 \
+         \"tz1etHLky7fuVumvBDi92ogXQZZPESiFimWR\" 0x00 0x00"
+      ~prg:(service_provider_path ())
+      ~burn_cap:(Tez.of_int 890)
+      client
+  in
+  let depositor = Constant.bootstrap5 in
+  let produce_block () = Rpc.produce_block sequencer in
+
+  let withdraw_amount = 50 in
+  (* Define the amount to deposit in tez (100 tez), and specify the Ethereum-based receiver for the rollup. *)
+  let deposit_amount = 100 in
+  let service_provider_pkh = "tz1TGKSrZrBpND3PELJ43nVdyadoeiM1WMzb" in
+  let* initial_service_provider_balance =
+    Client.get_balance_for ~account:service_provider_pkh client
+  in
+
+  let receiver = Eth_account.bootstrap_accounts.(0) in
+
+  (* Define the Tezos address that will receive the fast withdrawal on L1. *)
+  let withdraw_receiver = "tz1fp5ncDmqYwYC568fREYz9iwQTgGQuKZqX" in
+
+  (* Check the initial balance of the L1 withdraw receiver. It should be 0 before the fast withdrawal occurs. *)
+  let* balance_withdraw_receiver =
+    Client.get_balance_for ~account:withdraw_receiver client
+  in
+  Check.((balance_withdraw_receiver = Tez.of_int 0) Tez.typ)
+    ~error_msg:"Expected %R as initial balance instead of %L" ;
+
+  (* Execute the deposit of 100 tez to the rollup. The depositor is the admin account, and the receiver is the Ethereum address. *)
+  let* () =
+    send_fa_deposit_to_delayed_inbox
+      ~l1_contracts
+      ~amount:deposit_amount
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~depositor
+      ~receiver:receiver.address
+      client
+  in
+
+  (* We bake enough blocks for the sequencer to realize there's a deposit. *)
+  let* () =
+    repeat 2 (fun () ->
+        let* _ = next_rollup_node_level ~sc_rollup_node ~client in
+        unit)
+  in
+  (* We create a L2 block to include the deposit *)
+  let* _ = produce_block () in
+  (* We make sure the L2 block is posted on the L1 and processed by the rollup
+     node *)
+  let* () = bake_until_sync ~sc_rollup_node ~proxy ~sequencer ~client () in
+
+  (* Check that the receiver's balance in the rollup matches the deposited amount. *)
+  let* zero_ticket_hash = ticket_hash l1_contracts.ticket_router_tester 0 in
+
+  let* ticket_balance_after_deposit =
+    ticket_balance
+      ~ticket_hash:zero_ticket_hash
+      ~account:receiver.address
+      (Either.Right sequencer)
+  in
+  Check.((deposit_amount = ticket_balance_after_deposit) int)
+    ~error_msg:
+      "After deposit we expect %L ticket balance in the sequencer, got %R" ;
+
+  (* Define the amount for fast withdrawal as 50 tez (half of the deposited amount). *)
+  (*let withdraw_amount_wei = Wei.of_tez withdraw_amount in *)
+  let* withdrawal_level = Client.level client in
+  let* content = ticket_content 0 in
+  let* tx_hash =
+    call_fa_fast_withdraw
+      ~sender:receiver
+      ~endpoint:(Evm_node.endpoint sequencer)
+      ~evm_node:sequencer
+      ~ticket_owner:receiver.address
+      ~receiver:withdraw_receiver
+      ~amount:withdraw_amount
+      ~ticketer:(ticketer |> Hex.of_bytes |> Hex.show)
+      ~content:(content |> Hex.of_bytes |> Hex.show)
+      ~fast_withdrawal_contract_address
+      ~produce_block
+      ()
+  in
+
+  let*@ receipt = Rpc.get_transaction_receipt ~tx_hash sequencer in
+  let receipt = Option.get receipt in
+
+  let* () =
+    execute_payout
+      ~exchanger
+      ~service_provider_pkh
+      ~fast_withdrawal_contract_address
+      ~service_provider_proxy
+      ~amount:(Tez.of_int withdraw_amount)
+      ~fa_tokens:true
+      client
+      receipt
+  in
+
+  (* Switch ticket tester contract to proxy mode *)
+  let* () =
+    Client.transfer
+      ~entrypoint:"set"
+      ~arg:(sf "Pair %S (Pair (Left Unit) 0)" depositor.public_key_hash)
+      ~amount:Tez.zero
+      ~giver:depositor.Account.public_key_hash
+      ~receiver:l1_contracts.ticket_router_tester
+      ~burn_cap:Tez.one
+      client
+  in
+  let* () = Client.bake_for_and_wait ~keys:[] client in
+
+  let* _ = next_rollup_node_level ~sc_rollup_node ~client in
+
+  let* _ =
+    find_and_execute_withdrawal
+      ~outbox_lookup_depth:100
+      ~withdrawal_level
+      ~commitment_period
+      ~challenge_window
+      ~evm_node:proxy
+      ~sc_rollup_node
+      ~sc_rollup_address
+      ~client
+      ()
+  in
+
+  let* balance = Client.get_balance_for ~account:withdraw_receiver client in
+
+  (* Check that the destination address of the withdrawal has a balance of
+     50 tez after the fast withdrawal is complete. *)
+  Check.((balance = Tez.of_int withdraw_amount) Tez.typ)
+    ~error_msg:"Expected %R amount instead of %L after withdrawal" ;
+
+  (* Verify that the service provider's balance increased by 50 tez after the
+     fast withdrawal payout. *)
+  let* final_withdraw_receiver_balance =
+    Client.ticket_balance
+      ~contract:service_provider_pkh
+      ~ticketer:l1_contracts.ticket_router_tester
+      ~content_type:"pair nat (option bytes)"
+      ~content:"Pair 0 None"
+      client
+  in
+  Check.(
+    (Tez.(initial_service_provider_balance + of_int withdraw_amount)
+    = Tez.of_int (int_of_string (String.trim final_withdraw_receiver_balance)))
+      Tez.typ)
+    ~error_msg:
+      "After outbox message execution we expect %L ticket balance for the \
+       receiver, got %R" ;
   return ()
 
 let test_trace_call =
@@ -12270,6 +12581,7 @@ let () =
   test_multichain_produceBlock ~number_of_chains:2 protocols ;
   test_fast_withdrawal_feature_flag protocols ;
   test_deposit_and_fast_withdraw protocols ;
+  test_deposit_and_fa_fast_withdraw protocols ;
   test_fast_withdraw_feature_flag_deactivated protocols ;
   test_fast_withdrawal_l2_caller protocols ;
   test_trace_call protocols ;
