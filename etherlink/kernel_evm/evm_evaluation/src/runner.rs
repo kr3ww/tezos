@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2023-2025 Functori <contact@functori.com>
+// SPDX-FileCopyrightText: 2023-2024 Functori <contact@functori.com>
 // SPDX-FileCopyrightText: 2021-2023 draganrakita
 // SPDX-FileCopyrightText: 2024 Trilitech <contact@trili.tech>
 //
@@ -238,7 +238,7 @@ fn execute_transaction(
         &block_constants,
         evm_account_storage,
         precompiles,
-        *config,
+        config.clone(),
         address,
         caller,
         call_data,
