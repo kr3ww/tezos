@@ -592,21 +592,18 @@ impl<M: ManagerBase> SupervisorState<M> {
     where
         M: ManagerReadWrite,
     {
-        core.hart
-            .xregisters
-            .try_read::<parameters::MainThreadId>(registers::a0)?;
-        let signal = core
-            .hart
-            .xregisters
-            .try_read::<parameters::Signal>(registers::a1)?;
+        let f = |_,
+                 signal: <parameters::Tkill as parameters::Wrap2<M>>::Arg2|
+         -> Result<<parameters::Tkill as parameters::Wrap2<M>>::R, Error> {
+            // Indicate that we have exited
+            self.exited.write(true);
 
-        // Indicate that we have exited
-        self.exited.write(true);
+            self.exit_code.write(signal.exit_code());
+            // Return 0 as an indicator of success, even if this might not actually be used
+            Ok(0u64)
+        };
 
-        self.exit_code.write(signal.exit_code());
-
-        // Return 0 as an indicator of success, even if this might not actually be used
-        core.hart.xregisters.write(registers::a0, 0);
+        parameters::wrap2!(parameters::Tkill, M, core, f)?;
 
         Ok(false)
     }

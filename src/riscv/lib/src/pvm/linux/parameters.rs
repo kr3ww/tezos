@@ -141,6 +141,14 @@ impl Signal {
     }
 }
 
+pub struct Tkill;
+
+impl<M: ManagerRead + ManagerWrite> Wrap2<M> for Tkill {
+    type Arg1 = MainThreadId;
+    type Arg2 = Signal;
+    type R = u64;
+}
+
 /// An address of a signal action in the VM memory
 pub struct SignalAction(pub NonZeroU64);
 
