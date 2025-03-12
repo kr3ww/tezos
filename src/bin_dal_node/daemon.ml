@@ -376,38 +376,10 @@ module Handler = struct
           remove_slots_and_shards ~slot_size store slot_id)
       (0 -- (number_of_slots - 1))
 
-  (* Here [block_level] is the level of the currently processed block, that is,
-     when the DAL node is up-to-date, the L1 head level minus 2. *)
-  let may_update_topics ctxt proto_parameters ~block_level =
-    let open Lwt_result_syntax in
-    (* If a slot is published in a block at some level [n], it is important to
-       be in the mesh for the corresponding topics when the block is
-       processed. The topic of a message with level [n] is given by committee at
-       level [n + attestation_lag - 1]. To have time to connect, subscribe and
-       get new peers for these (possibly new) topics, this must be done in
-       advance.
-
-       We do it [attestation_lag] levels in advance. This means the node has the
-       current "block time" (so 5-10 seconds) to prepare. This should be
-       sufficient.
-
-       Note that this does not affect processing messages for levels before [n +
-       attestation_lag], because the node does not unsubscribe, and message
-       validation does not depend on the subscribed topics. *)
-    let+ committee =
-      let level =
-        Int32.add
-          block_level
-          (Int32.of_int proto_parameters.Types.attestation_lag)
-      in
-      Node_context.fetch_committee ctxt ~level
-    in
-    let committee =
-      Signature.Public_key_hash.Map.bindings committee |> List.map fst
-    in
+  let may_update_topics ctxt proto_parameters ~committee =
     Profile_manager.on_new_head
       (Node_context.get_profile_ctxt ctxt)
-      ~number_of_slots:proto_parameters.number_of_slots
+      ~number_of_slots:proto_parameters.Types.number_of_slots
       (Node_context.get_gs_worker ctxt)
       ~committee
 
@@ -706,8 +678,35 @@ module Handler = struct
       Node_context.get_plugin_for_level ctxt ~level:pred_level
     in
     let* () =
-      if proto_parameters.Types.feature_enable then
-        let* () = may_update_topics ctxt proto_parameters ~block_level in
+      if proto_parameters.Types.feature_enable then (
+        let* committee =
+          (* Here [block_level] is the level of the currently processed block,
+             that is, when the DAL node is up-to-date, the L1 head level minus
+             2.
+
+             If a slot is published in a block at some level [n], it is
+             important to be in the mesh for the corresponding topics when the
+             block is processed. The topic of a message with level [n] is given
+             by committee at level [n + attestation_lag - 1]. To have time to
+             connect, subscribe and get new peers for these (possibly new)
+             topics, this must be done in advance.
+
+             We do it [attestation_lag] levels in advance. This means the node
+             has the current "block time" (so 5-10 seconds) to prepare. This
+             should be sufficient.
+
+             Note that this does not affect processing messages for levels
+             before [n + attestation_lag], because the node does not
+             unsubscribe, and message validation does not depend on the
+             subscribed topics. *)
+          let level =
+            Int32.add
+              block_level
+              (Int32.of_int proto_parameters.Types.attestation_lag)
+          in
+          Plugin.delegates_with_tenderbake_rights_for_cycle ~level cctxt
+        in
+        may_update_topics ctxt proto_parameters ~committee ;
         if is_bootstrap_node ctxt then return_unit
         else
           process_block_data
@@ -716,7 +715,7 @@ module Handler = struct
             store
             proto_parameters
             block_level
-            (module Plugin)
+            (module Plugin))
       else return_unit
     in
     let*? block_round = Plugin.get_round finalized_shell_header.fitness in
