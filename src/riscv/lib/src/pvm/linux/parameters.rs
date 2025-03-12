@@ -40,12 +40,42 @@ where
     }
 }
 
+pub trait Wrap2<M>
+where
+    Error: From<<Self::Arg1 as TryFrom<u64>>::Error> + From<<Self::Arg2 as TryFrom<u64>>::Error>,
+{
+    type Arg1: TryFrom<u64>;
+    type Arg2: TryFrom<u64>;
+    type R: Into<u64> + Copy;
+
+    fn wrap2<F: FnOnce(Self::Arg1, Self::Arg2) -> Result<Self::R, Error>>(
+        core: &mut MachineCoreState<impl MemoryConfig, M>,
+        f: F,
+    ) -> Result<Self::R, Error>
+    where
+        M: ManagerRead + ManagerWrite,
+    {
+        let arg1 = core.hart.xregisters.try_read::<Self::Arg1>(registers::a0)?;
+        let arg2 = core.hart.xregisters.try_read::<Self::Arg2>(registers::a1)?;
+        let result = f(arg1, arg2)?;
+        core.hart.xregisters.write(registers::a0, result.into());
+        Ok(result)
+    }
+}
+
 macro_rules! wrap1 {
     ($Syscall:ty, $M:ty, $core:expr, $f:expr) => {
         <$Syscall as parameters::Wrap1<$M>>::wrap1($core, $f)
     };
 }
 pub(crate) use wrap1;
+
+macro_rules! wrap2 {
+    ($Syscall:ty, $M:ty, $core:expr, $f:expr) => {
+        <$Syscall as parameters::Wrap2<$M>>::wrap2($core, $f)
+    };
+}
+pub(crate) use wrap2;
 
 pub struct SetTidAddress;
 
