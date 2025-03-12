@@ -104,6 +104,13 @@ impl ExitStatus {
     }
 }
 
+pub struct Exit;
+
+impl<M: ManagerRead + ManagerWrite> Wrap1<M> for Exit {
+    type Arg1 = ExitStatus;
+    type R = u64;
+}
+
 /// Known to be a valid thread ID. As we currently only support single-thread execution, this will
 /// be the main thread.
 pub struct MainThreadId;

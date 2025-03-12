@@ -486,12 +486,13 @@ impl<M: ManagerBase> SupervisorState<M> {
     where
         M: ManagerReadWrite,
     {
-        let status = core
-            .hart
-            .xregisters
-            .try_read::<parameters::ExitStatus>(registers::a0)?;
-        self.exit_code.write(status.exit_code());
-        self.exited.write(true);
+        let f = |status: <parameters::Exit as parameters::Wrap1<M>>::Arg1|
+         -> Result<<parameters::Exit as parameters::Wrap1<M>>::R, Error> {
+            self.exit_code.write(status.exit_code());
+            self.exited.write(true);
+            Ok(0) //TODO
+        };
+        parameters::wrap1!(parameters::Exit, M, core, f)?;
 
         Ok(false)
     }
