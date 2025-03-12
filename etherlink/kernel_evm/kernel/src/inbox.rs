@@ -573,7 +573,7 @@ fn read_and_dispatch_input<Host: Runtime, Mode: Parsable + InputHandler>(
     res: &mut Mode::Inbox,
     enable_fa_bridge: bool,
     garbage_collect_blocks: bool,
-    evm_configuration: Config,
+    evm_configuration: &Config,
 ) -> anyhow::Result<ReadStatus> {
     let input: InputResult<Mode> = read_input(
         host,
@@ -617,7 +617,7 @@ pub fn read_proxy_inbox<Host: Runtime>(
     tezos_contracts: &TezosContracts,
     enable_fa_bridge: bool,
     garbage_collect_blocks: bool,
-    evm_configuration: Config,
+    evm_configuration: &Config,
 ) -> Result<Option<ProxyInboxContent>, anyhow::Error> {
     let mut res = ProxyInboxContent {
         transactions: vec![],
@@ -689,7 +689,7 @@ pub fn read_sequencer_inbox<Host: Runtime>(
     enable_fa_bridge: bool,
     dal: Option<DalConfiguration>,
     garbage_collect_blocks: bool,
-    evm_configuration: Config,
+    evm_configuration: &Config,
 ) -> Result<StageOneStatus, anyhow::Error> {
     // The mutable variable is used to retrieve the information of whether the
     // inbox was empty or not. As we consume all the inbox in one go, if the
@@ -922,7 +922,7 @@ mod tests {
             &TezosContracts::default(),
             false,
             false,
-            EVMConf::current_config(),
+            &EVMConf::current_config(),
         )
         .unwrap()
         .unwrap();
@@ -954,7 +954,7 @@ mod tests {
             &TezosContracts::default(),
             false,
             false,
-            EVMConf::current_config(),
+            &EVMConf::current_config(),
         )
         .unwrap()
         .unwrap();
@@ -1011,7 +1011,7 @@ mod tests {
             },
             false,
             false,
-            EVMConf::current_config(),
+            &EVMConf::current_config(),
         )
         .unwrap()
         .unwrap();
@@ -1058,7 +1058,7 @@ mod tests {
             &TezosContracts::default(),
             false,
             false,
-            EVMConf::current_config(),
+            &EVMConf::current_config(),
         )
         .unwrap();
 
@@ -1110,7 +1110,7 @@ mod tests {
             &TezosContracts::default(),
             false,
             false,
-            EVMConf::current_config(),
+            &EVMConf::current_config(),
         )
         .unwrap();
 
@@ -1150,7 +1150,7 @@ mod tests {
             &TezosContracts::default(),
             false,
             false,
-            EVMConf::current_config(),
+            &EVMConf::current_config(),
         )
         .unwrap();
 
@@ -1207,7 +1207,7 @@ mod tests {
             &TezosContracts::default(),
             false,
             false,
-            EVMConf::current_config(),
+            &EVMConf::current_config(),
         )
         .unwrap()
         .unwrap();
@@ -1229,7 +1229,7 @@ mod tests {
             &TezosContracts::default(),
             false,
             false,
-            EVMConf::current_config(),
+            &EVMConf::current_config(),
         )
         .unwrap()
         .unwrap();
@@ -1292,7 +1292,7 @@ mod tests {
             &TezosContracts::default(),
             false,
             false,
-            EVMConf::current_config(),
+            &EVMConf::current_config(),
         )
         .unwrap()
         .unwrap();
@@ -1317,7 +1317,7 @@ mod tests {
             &TezosContracts::default(),
             false,
             false,
-            EVMConf::current_config(),
+            &EVMConf::current_config(),
         )
         .unwrap();
         assert!(inbox_content.is_some());
@@ -1329,7 +1329,7 @@ mod tests {
             &TezosContracts::default(),
             false,
             false,
-            EVMConf::current_config(),
+            &EVMConf::current_config(),
         )
         .unwrap();
         assert!(inbox_content.is_none());
@@ -1423,7 +1423,7 @@ mod tests {
             false,
             None,
             false,
-            EVMConf::current_config(),
+            &EVMConf::current_config(),
         )
         .unwrap();
 

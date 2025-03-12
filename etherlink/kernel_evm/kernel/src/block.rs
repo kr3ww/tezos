@@ -123,7 +123,7 @@ fn compute<Host: Runtime>(
     sequencer_pool_address: Option<H160>,
     limits: &Limits,
     tracer_input: Option<TracerInput>,
-    evm_configuration: Config,
+    evm_configuration: &Config,
 ) -> Result<BlockInProgressComputationResult, anyhow::Error> {
     log!(
         host,
@@ -348,7 +348,7 @@ fn compute_bip<Host: Runtime>(
     minimum_base_fee_per_gas: U256,
     da_fee_per_byte: U256,
     coinbase: H160,
-    evm_configuration: Config,
+    evm_configuration: &Config,
 ) -> anyhow::Result<BlockComputationResult> {
     let constants: BlockConstants = block_in_progress.constants(
         chain_id,
@@ -552,7 +552,7 @@ pub fn produce<Host: Runtime>(
         minimum_base_fee_per_gas,
         da_fee_per_byte,
         coinbase,
-        config.evm_configuration,
+        &config.evm_configuration,
     ) {
         Ok(BlockComputationResult::Finished {
             included_delayed_transactions,
@@ -1340,7 +1340,7 @@ mod tests {
             None,
             &limits,
             None,
-            EVMConf::current_config(),
+            &EVMConf::current_config(),
         )
         .expect("Should safely ask for a reboot");
 

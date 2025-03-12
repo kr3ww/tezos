@@ -32,7 +32,7 @@ pub fn fetch_proxy_blueprints<Host: Runtime>(
     tezos_contracts: &TezosContracts,
     enable_fa_bridge: bool,
     garbage_collect_blocks: bool,
-    evm_configuration: Config,
+    evm_configuration: &Config,
 ) -> Result<StageOneStatus, anyhow::Error> {
     if let Some(ProxyInboxContent { transactions }) = read_proxy_inbox(
         host,
@@ -134,7 +134,7 @@ fn fetch_sequencer_blueprints<Host: Runtime>(
     dal: Option<DalConfiguration>,
     enable_fa_bridge: bool,
     garbage_collect_blocks: bool,
-    evm_configuration: Config,
+    evm_configuration: &Config,
 ) -> Result<StageOneStatus, anyhow::Error> {
     match read_sequencer_inbox(
         host,
@@ -189,7 +189,7 @@ pub fn fetch_blueprints<Host: Runtime>(
             dal.clone(),
             config.enable_fa_bridge,
             config.garbage_collect_blocks,
-            config.evm_configuration,
+            &config.evm_configuration,
         ),
         ConfigurationMode::Proxy => fetch_proxy_blueprints(
             host,
@@ -197,7 +197,7 @@ pub fn fetch_blueprints<Host: Runtime>(
             &config.tezos_contracts,
             config.enable_fa_bridge,
             config.garbage_collect_blocks,
-            config.evm_configuration,
+            &config.evm_configuration,
         ),
     }
 }
@@ -572,7 +572,7 @@ mod tests {
             &conf.tezos_contracts,
             false,
             false,
-            EVMConf::current_config(),
+            &EVMConf::current_config(),
         )
         .unwrap()
         {

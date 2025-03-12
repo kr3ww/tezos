@@ -254,7 +254,7 @@ pub fn run_transaction<'a, Host>(
     block: &'a BlockConstants,
     evm_account_storage: &'a mut EthereumAccountStorage,
     precompiles: &'a precompiles::PrecompileBTreeMap<Host>,
-    config: Config,
+    config: &Config,
     address: Option<H160>,
     caller: H160,
     call_data: Vec<u8>,
@@ -284,7 +284,7 @@ where
         evm_account_storage,
         caller,
         block,
-        &config,
+        config,
         precompiles,
         allocated_ticks,
         effective_gas_price,
@@ -619,7 +619,7 @@ mod test {
         let caller = H160::from_low_u64_be(985493);
         let call_data: Vec<u8> = vec![];
         let transaction_value = U256::from(100_u32);
-        let config = EVMConf::current_config();
+        let config = &EVMConf::current_config();
         let gas_price = U256::from(1);
 
         set_balance(
@@ -684,7 +684,7 @@ mod test {
         let caller = H160::from_low_u64_be(1234);
         let call_data: Vec<u8> = vec![];
         let transaction_value = U256::from(100_u32);
-        let config = EVMConf::current_config();
+        let config = &EVMConf::current_config();
         let gas_price = U256::from(1);
 
         set_balance(
@@ -764,7 +764,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            EVMConf::current_config(),
+            &EVMConf::current_config(),
             callee,
             caller,
             call_data,
@@ -820,7 +820,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            EVMConf::current_config(),
+            &EVMConf::current_config(),
             callee,
             caller,
             call_data,
@@ -858,7 +858,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            EVMConf::current_config(),
+            &EVMConf::current_config(),
             new_address,
             caller,
             call_data2,
@@ -892,7 +892,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            EVMConf::current_config(),
+            &EVMConf::current_config(),
             new_address,
             caller,
             call_data_set,
@@ -925,7 +925,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            EVMConf::current_config(),
+            &EVMConf::current_config(),
             new_address,
             caller,
             hex::decode(STORAGE_CONTRACT_CALL_NUM).unwrap(),
@@ -985,7 +985,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            EVMConf::current_config(),
+            &EVMConf::current_config(),
             callee,
             caller,
             call_data,
@@ -1038,7 +1038,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            EVMConf::current_config(),
+            &EVMConf::current_config(),
             callee,
             caller,
             call_data,
@@ -1091,7 +1091,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            EVMConf::current_config(),
+            &EVMConf::current_config(),
             Some(target),
             caller,
             vec![],
@@ -1237,7 +1237,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            EVMConf::current_config(),
+            &EVMConf::current_config(),
             Some(target),
             caller,
             vec![],
@@ -1300,7 +1300,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            EVMConf::current_config(),
+            &EVMConf::current_config(),
             Some(target),
             caller,
             vec![],
@@ -1362,7 +1362,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            EVMConf::current_config(),
+            &EVMConf::current_config(),
             Some(target),
             caller,
             vec![],
@@ -1419,7 +1419,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            EVMConf::current_config(),
+            &EVMConf::current_config(),
             Some(address),
             caller,
             vec![],
@@ -1479,7 +1479,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            config,
+            &config,
             Some(target),
             caller,
             data.to_vec(),
@@ -1539,7 +1539,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            EVMConf::current_config(),
+            &EVMConf::current_config(),
             Some(target),
             caller,
             data.to_vec(),
@@ -1654,7 +1654,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            EVMConf::current_config(),
+            &EVMConf::current_config(),
             Some(target),
             caller,
             vec![],
@@ -1735,7 +1735,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            EVMConf::current_config(),
+            &EVMConf::current_config(),
             Some(target),
             caller,
             vec![],
@@ -1828,7 +1828,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            EVMConf::current_config(),
+            &EVMConf::current_config(),
             Some(target),
             caller,
             vec![],
@@ -1943,7 +1943,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            EVMConf::current_config(),
+            &EVMConf::current_config(),
             Some(target),
             caller,
             vec![],
@@ -2055,7 +2055,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            EVMConf::current_config(),
+            &EVMConf::current_config(),
             Some(target),
             caller,
             vec![],
@@ -2156,7 +2156,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            EVMConf::current_config(),
+            &EVMConf::current_config(),
             Some(target),
             caller,
             vec![],
@@ -2273,7 +2273,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            EVMConf::current_config(),
+            &EVMConf::current_config(),
             Some(target),
             caller,
             vec![],
@@ -2371,7 +2371,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            EVMConf::current_config(),
+            &EVMConf::current_config(),
             Some(target),
             caller,
             vec![],
@@ -2456,7 +2456,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            EVMConf::current_config(),
+            &EVMConf::current_config(),
             Some(target),
             caller,
             vec![],
@@ -2537,7 +2537,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            EVMConf::current_config(),
+            &EVMConf::current_config(),
             Some(target),
             caller,
             vec![],
@@ -2589,7 +2589,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            EVMConf::current_config(),
+            &EVMConf::current_config(),
             callee,
             caller,
             call_data,
@@ -2643,7 +2643,7 @@ mod test {
             balance,
         );
 
-        let config = EVMConf::current_config();
+        let config = &EVMConf::current_config();
 
         let result = run_transaction(
             &mut mock_runtime,
@@ -2717,7 +2717,7 @@ mod test {
 
         set_account_code(&mut mock_runtime, &mut evm_account_storage, &target, &code);
 
-        let config = EVMConf::current_config();
+        let config = &EVMConf::current_config();
 
         // Act
         let result = run_transaction(
@@ -2789,7 +2789,7 @@ mod test {
 
         set_account_code(&mut mock_runtime, &mut evm_account_storage, &target, &code);
 
-        let config = EVMConf::current_config();
+        let config = &EVMConf::current_config();
 
         // Act
         let result = run_transaction(
@@ -2862,7 +2862,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            EVMConf::current_config(),
+            &EVMConf::current_config(),
             None,
             caller,
             data.to_vec(),
@@ -2967,7 +2967,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            EVMConf::current_config(),
+            &EVMConf::current_config(),
             None,
             caller,
             call_data,
@@ -3050,7 +3050,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            EVMConf::current_config(),
+            &EVMConf::current_config(),
             None,
             caller,
             init_code,
@@ -3160,7 +3160,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            EVMConf::current_config(),
+            &EVMConf::current_config(),
             None,
             caller,
             init_code,
@@ -3241,7 +3241,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            EVMConf::current_config(),
+            &EVMConf::current_config(),
             None,
             caller,
             call_data,
@@ -3289,7 +3289,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            EVMConf::current_config(),
+            &EVMConf::current_config(),
             callee,
             caller,
             call_data,
@@ -3345,7 +3345,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            EVMConf::current_config(),
+            &EVMConf::current_config(),
             Some(callee),
             caller,
             vec![],
@@ -3435,7 +3435,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            EVMConf::current_config(),
+            &EVMConf::current_config(),
             None,
             caller,
             code,
@@ -3534,7 +3534,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            EVMConf::current_config(),
+            &EVMConf::current_config(),
             callee,
             caller,
             call_data,
@@ -3665,7 +3665,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            EVMConf::current_config(),
+            &EVMConf::current_config(),
             Some(contract_address),
             caller,
             vec![],
@@ -3752,7 +3752,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            EVMConf::current_config(),
+            &EVMConf::current_config(),
             Some(contract_address),
             caller,
             vec![],
@@ -3792,7 +3792,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            EVMConf::current_config(),
+            &EVMConf::current_config(),
             None,
             caller,
             code,
@@ -3873,7 +3873,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            EVMConf::current_config(),
+            &EVMConf::current_config(),
             Some(address_3),
             address_2,
             call_data,
@@ -3964,7 +3964,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            EVMConf::current_config(),
+            &EVMConf::current_config(),
             None,
             caller,
             call_data,
@@ -4025,7 +4025,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            EVMConf::current_config(),
+            &EVMConf::current_config(),
             Some(callee),
             caller,
             vec![],

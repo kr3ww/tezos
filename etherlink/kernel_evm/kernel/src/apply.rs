@@ -310,7 +310,7 @@ fn apply_ethereum_transaction_common<Host: Runtime>(
     retriable: bool,
     is_delayed: bool,
     tracer_input: Option<TracerInput>,
-    evm_configuration: Config,
+    evm_configuration: &Config,
 ) -> Result<ExecutionResult<TransactionResult>, anyhow::Error> {
     let effective_gas_price = block_constants.base_fee_per_gas();
     let (caller, gas_limit) = match is_valid_ethereum_transaction_common(
@@ -428,7 +428,7 @@ fn apply_deposit<Host: Runtime>(
     deposit: &Deposit,
     transaction: &Transaction,
     tracer_input: Option<TracerInput>,
-    evm_config: Config,
+    evm_config: &Config,
 ) -> Result<ExecutionResult<TransactionResult>, Error> {
     let execution_outcome =
         execute_deposit(host, evm_account_storage, deposit, evm_config)
@@ -460,7 +460,7 @@ fn apply_fa_deposit<Host: Runtime>(
     allocated_ticks: u64,
     transaction: &Transaction,
     tracer_input: Option<TracerInput>,
-    evm_config: Config,
+    evm_config: &Config,
 ) -> Result<ExecutionResult<TransactionResult>, Error> {
     let caller = H160::zero();
     // Prevent inner calls to XTZ/FA withdrawal precompiles
@@ -609,7 +609,7 @@ pub fn apply_transaction<Host: Runtime>(
     retriable: bool,
     sequencer_pool_address: Option<H160>,
     tracer_input: Option<TracerInput>,
-    evm_configuration: Config,
+    evm_configuration: &Config,
 ) -> Result<ExecutionResult<ExecutionInfo>, anyhow::Error> {
     let tracer_input = get_tracer_configuration(H256(transaction.tx_hash), tracer_input);
     let apply_result = match &transaction.content {

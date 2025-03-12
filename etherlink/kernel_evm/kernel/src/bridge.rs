@@ -206,7 +206,7 @@ pub fn execute_deposit<Host: Runtime>(
     host: &mut Host,
     evm_account_storage: &mut EthereumAccountStorage,
     deposit: &Deposit,
-    config: Config,
+    config: &Config,
 ) -> Result<ExecutionOutcome, EthereumError> {
     // We should be able to obtain an account for arbitrary H160 address
     // otherwise it is a fatal error.
@@ -352,7 +352,7 @@ mod tests {
             &mut host,
             &mut evm_account_storage,
             &deposit,
-            EVMConf::current_config(),
+            &EVMConf::current_config(),
         )
         .unwrap();
         assert!(outcome.is_success());
@@ -384,7 +384,7 @@ mod tests {
             &mut host,
             &mut evm_account_storage,
             &deposit,
-            EVMConf::current_config(),
+            &EVMConf::current_config(),
         )
         .unwrap();
         assert!(outcome.is_success());
@@ -393,7 +393,7 @@ mod tests {
             &mut host,
             &mut evm_account_storage,
             &deposit,
-            EVMConf::current_config(),
+            &EVMConf::current_config(),
         )
         .unwrap();
         assert!(!outcome.is_success());

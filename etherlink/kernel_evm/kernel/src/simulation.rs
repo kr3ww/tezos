@@ -370,7 +370,7 @@ impl Evaluation {
         host: &mut Host,
         tracer_input: Option<TracerInput>,
         enable_fa_withdrawals: bool,
-        evm_configuration: Config,
+        evm_configuration: &Config,
     ) -> Result<SimulationResult<CallResult, String>, Error> {
         let chain_id = retrieve_chain_id(host)?;
         let minimum_base_fee_per_gas = crate::retrieve_minimum_base_fee_per_gas(host)?;
@@ -636,7 +636,7 @@ impl<T: Encodable + Decodable> VersionedEncoding for SimulationResult<T, String>
 pub fn start_simulation_mode<Host: Runtime>(
     host: &mut Host,
     enable_fa_withdrawals: bool,
-    evm_configuration: Config,
+    evm_configuration: &Config,
 ) -> Result<(), anyhow::Error> {
     log!(host, Debug, "Starting simulation mode ");
     let simulation = parse_inbox(host)?;
@@ -773,7 +773,7 @@ mod tests {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            EVMConf::current_config(),
+            &EVMConf::current_config(),
             callee,
             caller,
             call_data,
@@ -812,7 +812,7 @@ mod tests {
             with_da_fees: false,
             timestamp: None,
         };
-        let outcome = evaluation.run(&mut host, None, false, EVMConf::current_config());
+        let outcome = evaluation.run(&mut host, None, false, &EVMConf::current_config());
 
         assert!(outcome.is_ok(), "evaluation should have succeeded");
         let outcome = outcome.unwrap();
@@ -838,7 +838,7 @@ mod tests {
             with_da_fees: false,
             timestamp: None,
         };
-        let outcome = evaluation.run(&mut host, None, false, EVMConf::current_config());
+        let outcome = evaluation.run(&mut host, None, false, &EVMConf::current_config());
 
         assert!(outcome.is_ok(), "simulation should have succeeded");
         let outcome = outcome.unwrap();
@@ -870,7 +870,7 @@ mod tests {
             with_da_fees: false,
             timestamp: None,
         };
-        let outcome = evaluation.run(&mut host, None, false, EVMConf::current_config());
+        let outcome = evaluation.run(&mut host, None, false, &EVMConf::current_config());
 
         assert!(outcome.is_ok(), "evaluation should have succeeded");
         let outcome = outcome.unwrap();
