@@ -91,6 +91,11 @@ module type T = sig
     proof:Cryptobox.shard_proof ->
     unit tzresult Lwt.t
 
+  val delegates_with_tenderbake_rights_for_cycle :
+    level:int32 ->
+    Tezos_rpc.Context.generic ->
+    Signature.public_key_hash list tzresult Lwt.t
+
   val is_delegate :
     Tezos_rpc.Context.generic ->
     pkh:Signature.Public_key_hash.t ->

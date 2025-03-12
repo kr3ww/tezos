@@ -253,6 +253,14 @@ module Plugin = struct
   let number_of_attested_slots attestation =
     Environment.Bitset.cardinal attestation
 
+  let delegates_with_tenderbake_rights_for_cycle ~level ctxt =
+    Plugin.Alpha_services.Delegate.list
+      (new Protocol_client_context.wrap_rpc_context ctxt)
+      (`Main, `Level level)
+      ~active:true
+      ~with_minimal_stake:true
+      ()
+
   let is_delegate ctxt ~pkh =
     let open Lwt_result_syntax in
     let*? pkh = Signature.Of_V_latest.get_public_key_hash pkh in

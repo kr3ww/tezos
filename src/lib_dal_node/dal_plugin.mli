@@ -126,6 +126,14 @@ module type T = sig
     proof:Cryptobox.shard_proof ->
     unit tzresult Lwt.t
 
+  (** [delegates_with_tenderbake_rights_for_cycle ~level ctxt] For a given
+      [level] of some cycle C, this function returns the list of all active
+      Tenderbake delegates in C with at least one attestation right. *)
+  val delegates_with_tenderbake_rights_for_cycle :
+    level:int32 ->
+    Tezos_rpc.Context.generic ->
+    Signature.public_key_hash list tzresult Lwt.t
+
   val is_delegate :
     Tezos_rpc.Context.generic ->
     pkh:Signature.Public_key_hash.t ->
