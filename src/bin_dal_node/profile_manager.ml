@@ -146,8 +146,8 @@ let validate_slot_indexes t ~number_of_slots =
 let join_topics_for_operator gs_worker committee slots =
   List.iter
     (fun slot_index ->
-      Signature.Public_key_hash.Map.iter
-        (fun pkh _shards ->
+      List.iter
+        (fun pkh ->
           let topic = Types.Topic.{slot_index; pkh} in
           if not (Gossipsub.Worker.is_subscribed gs_worker topic) then
             Join topic |> Gossipsub.Worker.(app_input gs_worker))
@@ -160,15 +160,15 @@ let join_topics_for_operator gs_worker committee slots =
 let join_topics_for_bootstrap ~number_of_slots gs_worker committee =
   (* Join topics for all combinations of (all slots) * (all pkh in comittee) *)
   for slot_index = 0 to number_of_slots - 1 do
-    Signature.Public_key_hash.Map.iter
-      (fun pkh _shards ->
+    List.iter
+      (fun pkh ->
         let topic = Types.Topic.{slot_index; pkh} in
         if not (Gossipsub.Worker.is_subscribed gs_worker topic) then
           Join topic |> Gossipsub.Worker.(app_input gs_worker))
       committee
   done
 
-let on_new_head t ~number_of_slots gs_worker committee =
+let on_new_head t ~number_of_slots gs_worker ~committee =
   match t with
   | Types.Random_observer ->
       Stdlib.failwith

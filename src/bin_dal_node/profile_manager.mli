@@ -109,7 +109,7 @@ val on_new_head :
   t ->
   number_of_slots:int ->
   Gossipsub.Worker.t ->
-  Committee_cache.committee ->
+  committee:Signature.public_key_hash list ->
   unit
 
 (** [get_profiles node_store] returns the list of profiles that the node tracks *)

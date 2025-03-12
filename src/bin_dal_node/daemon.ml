@@ -402,11 +402,14 @@ module Handler = struct
       in
       Node_context.fetch_committee ctxt ~level
     in
+    let committee =
+      Signature.Public_key_hash.Map.bindings committee |> List.map fst
+    in
     Profile_manager.on_new_head
       (Node_context.get_profile_ctxt ctxt)
       ~number_of_slots:proto_parameters.number_of_slots
       (Node_context.get_gs_worker ctxt)
-      committee
+      ~committee
 
   let store_skip_list_cells (type block_info) ctxt cctxt dal_constants
       (block_info : block_info) block_level
