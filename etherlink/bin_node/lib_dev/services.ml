@@ -440,8 +440,7 @@ let process_trace_result trace =
       let msg = Format.asprintf "%a" pp_print_trace e in
       rpc_error (Rpc_errors.internal_error msg)
 
-let dispatch_request (rpc : Configuration.rpc)
-    (validation : Validate.validation_mode) (config : Configuration.t)
+let dispatch_request (rpc : Configuration.rpc) (config : Configuration.t)
     ((module Backend_rpc : Services_backend_sig.S), _)
     ({method_; parameters; id} : JSONRPC.request) : JSONRPC.response Lwt.t =
   let open Lwt_result_syntax in
@@ -681,7 +680,25 @@ let dispatch_request (rpc : Configuration.rpc)
               let f tx_raw =
                 let txn = Ethereum_types.hex_to_bytes tx_raw in
                 let* is_valid =
-                  Validate.is_tx_valid (module Backend_rpc) ~mode:validation txn
+                  let* mode = Tx_pool.mode () in
+                  match mode with
+                  | Proxy -> (
+                      (* This is a but an ugly hack, but as Proxy is a
+                         sort of legacy mode, it's ok and it's
+                         actually never used. *)
+                      let* res =
+                        Validate.partial_validate (module Backend_rpc) txn
+                      in
+                      match res with
+                      | Ok tx ->
+                          let res =
+                            Validate.validate_balance_and_gas
+                              (module Backend_rpc)
+                              txn
+                          in
+                          Lwt_result.map (Result.map (fun () -> tx)) res
+                      | Error error -> return (Error error))
+                  | _ -> Validate.partial_validate (module Backend_rpc) txn
                 in
                 match is_valid with
                 | Error err ->
@@ -909,29 +926,27 @@ let dispatch_private_request (rpc : Configuration.rpc)
             let* mode = Tx_pool.mode () in
             match mode with
             | Sequencer ->
-                Validate.is_tx_valid
-                  (module Backend_rpc)
-                  ~mode:With_state
-                  raw_txn
-            | _ ->
-                let* next_nonce =
-                  Backend_rpc.nonce
-                    transaction_object.from
-                    (Block_parameter Latest)
-                in
-                let next_nonce =
-                  match next_nonce with
-                  | None -> Ethereum_types.Qty Z.zero
-                  | Some next_nonce -> next_nonce
-                in
-                return @@ Ok (next_nonce, transaction_object)
+                (*TODO: this validation is going to be removed in next
+                  MR, filling with raw_txn here to simplify review. *)
+                Validate.validate_balance_and_gas (module Backend_rpc) raw_txn
+            | _ -> return (Ok ())
           in
           match is_valid with
           | Error err ->
               let transaction = Ethereum_types.hex_encode_string raw_txn in
               let*! () = Tx_pool_events.invalid_transaction ~transaction in
               rpc_error (Rpc_errors.transaction_rejected err None)
-          | Ok (next_nonce, transaction_object) -> (
+          | Ok () -> (
+              let* next_nonce =
+                Backend_rpc.nonce
+                  transaction_object.from
+                  (Block_parameter Latest)
+              in
+              let next_nonce =
+                match next_nonce with
+                | None -> Ethereum_types.Qty Z.zero
+                | Some next_nonce -> next_nonce
+              in
               let* tx_hash =
                 if Configuration.is_tx_queue_enabled config then
                   let transaction = Ethereum_types.hex_encode_string raw_txn in
@@ -1022,7 +1037,7 @@ let empty_stream =
 
 let empty_sid = Ethereum_types.(Subscription.Id (Hex ""))
 
-let dispatch_websocket (rpc : Configuration.rpc) validation config ctx
+let dispatch_websocket (rpc : Configuration.rpc) config ctx
     (input : JSONRPC.request) =
   let open Lwt_syntax in
   match map_method_name ~restrict:rpc.restricted_rpcs input.method_ with
@@ -1064,7 +1079,7 @@ let dispatch_websocket (rpc : Configuration.rpc) validation config ctx
       let+ value = build_with_input ~f module_ input.parameters in
       websocket_response_of_response JSONRPC.{value; id = input.id}
   | _ ->
-      let+ response = dispatch_request rpc validation config ctx input in
+      let+ response = dispatch_request rpc config ctx input in
       websocket_response_of_response response
 
 let dispatch_private_websocket ~block_production (rpc : Configuration.rpc)
@@ -1080,14 +1095,8 @@ let generic_dispatch (rpc : Configuration.rpc) config ctx dir path
   Evm_directory.register0 dir (dispatch_batch_service ~path) (fun () input ->
       dispatch_handler rpc config ctx dispatch_request input |> Lwt_result.ok)
 
-let dispatch_public (rpc : Configuration.rpc) validation config ctx dir =
-  generic_dispatch
-    rpc
-    config
-    ctx
-    dir
-    Path.root
-    (dispatch_request rpc validation)
+let dispatch_public (rpc : Configuration.rpc) config ctx dir =
+  generic_dispatch rpc config ctx dir Path.root (dispatch_request rpc)
 
 let dispatch_private (rpc : Configuration.rpc) ~block_production config ctx dir
     =
@@ -1111,14 +1120,8 @@ let generic_websocket_dispatch (config : Configuration.t) ctx dir path
       (dispatch_websocket config ctx)
   else dir
 
-let dispatch_websocket_public (rpc : Configuration.rpc) validation config ctx
-    dir =
-  generic_websocket_dispatch
-    config
-    ctx
-    dir
-    "/ws"
-    (dispatch_websocket rpc validation)
+let dispatch_websocket_public (rpc : Configuration.rpc) config ctx dir =
+  generic_websocket_dispatch config ctx dir "/ws" (dispatch_websocket rpc)
 
 let dispatch_websocket_private (rpc : Configuration.rpc) ~block_production
     config ctx dir =
@@ -1129,19 +1132,17 @@ let dispatch_websocket_private (rpc : Configuration.rpc) ~block_production
     "/private/ws"
     (dispatch_private_websocket ~block_production rpc)
 
-let directory ?delegate_health_check_to rpc validation config
+let directory ?delegate_health_check_to rpc config
     ((module Rollup_node_rpc : Services_backend_sig.S), smart_rollup_address) =
   Evm_directory.empty config.experimental_features.rpc_server
   |> version |> configuration config
   |> health_check ?delegate_to:delegate_health_check_to
   |> dispatch_public
        rpc
-       validation
        config
        ((module Rollup_node_rpc : Services_backend_sig.S), smart_rollup_address)
   |> dispatch_websocket_public
        rpc
-       validation
        config
        ((module Rollup_node_rpc : Services_backend_sig.S), smart_rollup_address)
 

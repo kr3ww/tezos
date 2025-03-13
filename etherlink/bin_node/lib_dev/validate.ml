@@ -99,30 +99,16 @@ let validate_total_cost (transaction : Transaction.transaction) ~balance =
   if total_cost > balance then return (Error "Not enough funds")
   else return (Ok ())
 
-let partial_validate ~next_nonce backend_rpc transaction ~caller =
+let validate_encoding tx_raw =
   let open Lwt_result_syntax in
-  let** () = validate_chain_id backend_rpc transaction in
-  let** () = validate_nonce ~next_nonce transaction in
-  let** () = validate_sender_not_a_contract backend_rpc caller in
-  return (Ok ())
-
-let validate_balance_and_gas (module Backend_rpc : Services_backend_sig.S)
-    transaction ~caller =
-  let open Lwt_result_syntax in
-  let backend_rpc = (module Backend_rpc : Services_backend_sig.S) in
-  let** () = validate_max_fee_per_gas backend_rpc transaction in
-  let** () = validate_gas_limit backend_rpc transaction in
-  let* (Qty balance) =
-    Backend_rpc.balance caller Block_parameter.(Block_parameter Latest)
-  in
-  let** () = validate_total_cost ~balance transaction in
-  return (Ok ())
-
-type validation_mode = Stateless | With_state | Full
-
-let valid_transaction_object ~backend_rpc ~hash ~mode tx =
-  let open Lwt_result_syntax in
+  let**? tx = Transaction.decode tx_raw in
+  let hash = Ethereum_types.hash_raw_tx tx_raw in
   let**? tx_object = Transaction.to_transaction_object ~hash tx in
+  return (Ok (tx, tx_object))
+
+let partial_validate backend_rpc tx_raw =
+  let open Lwt_result_syntax in
+  let** transaction, tx_object = validate_encoding tx_raw in
   let caller = tx_object.from in
   let* next_nonce =
     let (module Backend_rpc : Services_backend_sig.S) = backend_rpc in
@@ -131,20 +117,21 @@ let valid_transaction_object ~backend_rpc ~hash ~mode tx =
   let next_nonce =
     match next_nonce with None -> Qty Z.zero | Some next_nonce -> next_nonce
   in
-  let** () =
-    match mode with
-    | Stateless -> partial_validate backend_rpc ~next_nonce tx ~caller
-    | With_state -> validate_balance_and_gas backend_rpc tx ~caller
-    | Full ->
-        let** () = partial_validate ~next_nonce backend_rpc tx ~caller in
-        let** () = validate_balance_and_gas backend_rpc tx ~caller in
-        return (Ok ())
-  in
-
+  let** () = validate_chain_id backend_rpc transaction in
+  let** () = validate_nonce ~next_nonce transaction in
+  let** () = validate_sender_not_a_contract backend_rpc caller in
   return (Ok (next_nonce, tx_object))
 
-let is_tx_valid ((module Backend_rpc : Services_backend_sig.S) as backend_rpc)
-    ~mode tx_raw =
-  let hash = Ethereum_types.hash_raw_tx tx_raw in
-  let**? tx = Transaction.decode tx_raw in
-  valid_transaction_object ~backend_rpc ~hash ~mode tx
+let validate_balance_and_gas (module Backend_rpc : Services_backend_sig.S)
+    tx_raw =
+  let open Lwt_result_syntax in
+  let** transaction, tx_object = validate_encoding tx_raw in
+  let caller = tx_object.from in
+  let backend_rpc = (module Backend_rpc : Services_backend_sig.S) in
+  let** () = validate_max_fee_per_gas backend_rpc transaction in
+  let** () = validate_gas_limit backend_rpc transaction in
+  let* (Qty balance) =
+    Backend_rpc.balance caller Block_parameter.(Block_parameter Latest)
+  in
+  let** () = validate_total_cost ~balance transaction in
+  return (Ok ())

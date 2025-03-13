@@ -203,7 +203,6 @@ let main ?network ?kernel_path ~data_dir ~(config : Configuration.t) ~no_sync
       ~evm_services:
         Evm_ro_context.(evm_services_methods ro_ctxt time_between_blocks)
       ~data_dir
-      Stateless
       config
       (observer_backend, smart_rollup_address)
   in

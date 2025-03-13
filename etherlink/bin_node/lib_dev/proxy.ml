@@ -58,20 +58,19 @@ let main
 
     let ignore_block_param = config.proxy.ignore_block_param
   end) in
-  let pool_mode, validation_mode =
+  let pool_mode =
     match config.proxy.evm_node_endpoint with
-    | None -> (Tx_pool.Proxy, Validate.Full)
+    | None -> Tx_pool.Proxy
     | Some evm_node_endpoint ->
-        ( Tx_pool.Forward
-            {
-              injector =
-                (fun _ raw_tx ->
-                  Injector.send_raw_transaction
-                    ~keep_alive:config.keep_alive
-                    ~base:evm_node_endpoint
-                    ~raw_tx);
-            },
-          Validate.Stateless )
+        Tx_pool.Forward
+          {
+            injector =
+              (fun _ raw_tx ->
+                Injector.send_raw_transaction
+                  ~keep_alive:config.keep_alive
+                  ~base:evm_node_endpoint
+                  ~raw_tx);
+          }
   in
   let* () =
     if not config.experimental_features.enable_send_raw_transaction then
@@ -106,7 +105,6 @@ let main
   in
   let* server_finalizer =
     Rpc_server.start_public_server
-      validation_mode
       config
       ((module Rollup_node_rpc), smart_rollup_address)
   in
