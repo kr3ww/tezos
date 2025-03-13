@@ -99,14 +99,14 @@ let validate_total_cost (transaction : Transaction.transaction) ~balance =
   if total_cost > balance then return (Error "Not enough funds")
   else return (Ok ())
 
-let validate_stateless ~next_nonce backend_rpc transaction ~caller =
+let partial_validate ~next_nonce backend_rpc transaction ~caller =
   let open Lwt_result_syntax in
   let** () = validate_chain_id backend_rpc transaction in
   let** () = validate_nonce ~next_nonce transaction in
   let** () = validate_sender_not_a_contract backend_rpc caller in
   return (Ok ())
 
-let validate_with_state (module Backend_rpc : Services_backend_sig.S)
+let validate_balance_and_gas (module Backend_rpc : Services_backend_sig.S)
     transaction ~caller =
   let open Lwt_result_syntax in
   let backend_rpc = (module Backend_rpc : Services_backend_sig.S) in
@@ -133,11 +133,11 @@ let valid_transaction_object ~backend_rpc ~hash ~mode tx =
   in
   let** () =
     match mode with
-    | Stateless -> validate_stateless backend_rpc ~next_nonce tx ~caller
-    | With_state -> validate_with_state backend_rpc tx ~caller
+    | Stateless -> partial_validate backend_rpc ~next_nonce tx ~caller
+    | With_state -> validate_balance_and_gas backend_rpc tx ~caller
     | Full ->
-        let** () = validate_stateless ~next_nonce backend_rpc tx ~caller in
-        let** () = validate_with_state backend_rpc tx ~caller in
+        let** () = partial_validate ~next_nonce backend_rpc tx ~caller in
+        let** () = validate_balance_and_gas backend_rpc tx ~caller in
         return (Ok ())
   in
 
