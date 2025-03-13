@@ -31,6 +31,8 @@ local graph = base.graph;
 
 local filecheck = std.extVar('storage_mode') == 'filecheck';
 
+local mountpoints = std.extVar('mountpoints') == 'opt';
+
 //##
 // Node Hardware related stats
 //##
@@ -71,14 +73,17 @@ local filecheck = std.extVar('storage_mode') == 'filecheck';
 
   storage(h, w, x, y):
     local q =
-      if filecheck then self.query('netdata_filecheck_dir_size_bytes_average{'+ base.node_instance + '="$node_instance"}', '{{dimension}}')
-      else self.query('netdata_disk_space_GiB_average{chart="disk_space._",dimension="used", '+ base.node_instance + '="$node_instance"}', '{{dimension}}');
+      if filecheck then self.query('netdata_filecheck_dir_size_bytes_average{'+ base.node_instance + '="$node_instance"}', '{{dimension}}');
+      else self.query('netdata_disk_space_GiB_average{dimension="used", '+ base.node_instance + '="$node_instance"}', '{{dimension}}');
     graph.new('Storage', [q], h, w, x, y)
     + timeSeries.standardOptions.withUnit('bytes'),
 
   diskFreeSpace(h, w, x, y):
-    local q = self.query('node_filesystem_free_bytes{mountpoint="/"' + base.node_instance + '="$node_instance"}', 'Available bytes on disk');
-    graph.new('Disk free space', [q], h, w, x, y)
+    local qall = self.query('node_filesystem_free_bytes{' + base.node_instance + '="$node_instance"}', 'Available bytes on disk /');
+    local qroot = self.query('node_filesystem_free_bytes{mountpoint="/",' + base.node_instance + '="$node_instance"}', 'Available bytes on disk /');
+    local qopt = self.query('node_filesystem_free_bytes{mountpoint="/opt",' + base.node_instance + '="$node_instance"}', 'Available bytes on disk /opt');
+    if mountpoints then mountq = [qroot, qopt] else mountq = [qall]
+    graph.new('Disk free space', mountq, h, w, x, y)
     + stat.standardOptions.withUnit('decbytes')
     + stat.options.withReduceOptions(stat.options.reduceOptions.withCalcs(['lastNotNull'])),
 
