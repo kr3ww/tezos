@@ -71,13 +71,13 @@ local filecheck = std.extVar('storage_mode') == 'filecheck';
 
   storage(h, w, x, y):
     local q =
-      if filecheck then self.query('netdata_filecheck_dir_size_bytes_average', '{{dimension}}')
-      else self.query('netdata_disk_space_GiB_average{chart="disk_space._",dimension="used"}', '{{dimension}}');
+      if filecheck then self.query('netdata_filecheck_dir_size_bytes_average{'+ base.node_instance + '="$node_instance"}', '{{dimension}}')
+      else self.query('netdata_disk_space_GiB_average{chart="disk_space._",dimension="used", '+ base.node_instance + '="$node_instance"}', '{{dimension}}');
     graph.new('Storage', [q], h, w, x, y)
     + timeSeries.standardOptions.withUnit('bytes'),
 
   diskFreeSpace(h, w, x, y):
-    local q = self.query('node_filesystem_free_bytes{mountpoint="/"}', 'Available bytes on disk');
+    local q = self.query('node_filesystem_free_bytes{mountpoint="/"' + base.node_instance + '="$node_instance"}', 'Available bytes on disk');
     graph.new('Disk free space', [q], h, w, x, y)
     + stat.standardOptions.withUnit('decbytes')
     + stat.options.withReduceOptions(stat.options.reduceOptions.withCalcs(['lastNotNull'])),
