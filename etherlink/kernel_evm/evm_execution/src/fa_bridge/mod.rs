@@ -224,7 +224,14 @@ fn execute_layered_fa_withdrawal<Host: Runtime>(
                 withdrawal.calldata(),
             )?;
         }
-        Ok((exit_status, Some(withdrawal.into_outbox_message())))
+
+        let system = handler.get_or_create_account(SYSTEM_ACCOUNT_ADDRESS)?;
+        let withdrawal_id = system.withdrawal_counter_get(handler.borrow_host())?;
+
+        Ok((
+            exit_status,
+            Some(withdrawal.into_outbox_message(withdrawal_id)),
+        ))
     } else {
         Ok((exit_status, None))
     }
@@ -248,9 +255,6 @@ pub fn execute_fa_withdrawal<Host: Runtime>(
         "Going to execute a {}",
         withdrawal.display()
     );
-
-    let mut system = handler.get_or_create_account(SYSTEM_ACCOUNT_ADDRESS)?;
-    let _ = system.withdrawal_counter_get_and_increment(handler.borrow_host())?;
 
     if handler.can_begin_inter_transaction_call_stack() {
         // Create a new transaction layer with 63/64 of the remaining gas.
@@ -371,8 +375,11 @@ fn inner_execute_withdrawal<Host: Runtime>(
         &withdrawal.ticket_owner(),
         withdrawal.amount(),
     )? {
+        let withdrawal_id =
+            system.withdrawal_counter_get_and_increment(handler.borrow_host())?;
+
         handler
-            .add_log(withdrawal.event_log())
+            .add_log(withdrawal.event_log(withdrawal_id))
             .map_err(|e| EthereumError::WrappedError(Cow::from(format!("{:?}", e))))?;
 
         Ok((ExitReason::Succeed(evm::ExitSucceed::Stopped), None, vec![]))

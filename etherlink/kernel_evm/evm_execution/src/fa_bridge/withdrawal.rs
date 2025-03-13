@@ -126,17 +126,15 @@ pub struct FaWithdrawal {
     pub ticket_hash: H256,
     /// Actual ticket owner in global table (can be either sender or an ERC wrapper)
     pub ticket_owner: H160,
-    // Unique identifier for the withdrawal
-    pub withdrawal_id: U256,
 }
 
 #[enum_dispatch]
 pub trait FaWithdrawalMethods {
     fn calldata(&self) -> Vec<u8>;
 
-    fn event_log(&self) -> Log;
+    fn event_log(&self, withdrawal_id: U256) -> Log;
 
-    fn into_outbox_message(self) -> Withdrawal;
+    fn into_outbox_message(self, withdrawal_id: U256) -> Withdrawal;
 
     fn display(&self) -> String;
 
@@ -157,11 +155,7 @@ impl FaWithdrawal {
     ///     bytes22 ticketer,
     ///     bytes memory content
     /// )
-    pub fn try_parse(
-        input_data: &[u8],
-        sender: H160,
-        withdrawal_id: U256,
-    ) -> Result<Self, FaBridgeError> {
+    pub fn try_parse(input_data: &[u8], sender: H160) -> Result<Self, FaBridgeError> {
         let (ticket_owner, routing_info, amount, ticketer, content) =
             SolStandardWithdrawalInput::abi_decode_data(input_data, true).map_err(
                 |_| FaBridgeError::AbiDecodeError("Failed to parse precompile call data"),
@@ -182,7 +176,6 @@ impl FaWithdrawal {
             ticket,
             ticket_hash,
             ticket_owner,
-            withdrawal_id,
         })
     }
 }
@@ -217,7 +210,7 @@ impl FaWithdrawalMethods for FaWithdrawal {
     /// It also contains unique withdrawal identifier.
     ///
     /// Signature: Withdrawal(uint256,address,address,bytes22,bytes22,uint256,uint256)
-    fn event_log(&self) -> Log {
+    fn event_log(&self, withdrawal_id: U256) -> Log {
         let mut receiver_bytes = vec![];
         let mut proxy_bytes = vec![];
 
@@ -235,7 +228,7 @@ impl FaWithdrawalMethods for FaWithdrawal {
             receiver: FixedBytes::<22>::from(&receiver_bytes),
             proxy: FixedBytes::<22>::from(&proxy_bytes),
             amount: u256_to_alloy(&self.amount).unwrap_or_default(),
-            withdrawal_id: u256_to_alloy(&self.withdrawal_id).unwrap_or_default(),
+            withdrawal_id: u256_to_alloy(&withdrawal_id).unwrap_or_default(),
         };
 
         let data = SolStandardWithdrawalEvent::encode_data(&event_data);
@@ -248,7 +241,7 @@ impl FaWithdrawalMethods for FaWithdrawal {
     }
 
     // Converts FA withdrawal to an outbox message with a predefined Michelson type
-    fn into_outbox_message(self) -> Withdrawal {
+    fn into_outbox_message(self, _withdrawal_id: U256) -> Withdrawal {
         let message = OutboxMessageTransaction {
             // Destination is always proxy contract (until sr -> tz ticket transfers are enabled)
             destination: self.proxy,
@@ -302,8 +295,6 @@ pub struct FaFastWithdrawal {
     pub ticket_hash: H256,
     /// Actual ticket owner in global table (can be either sender or an ERC wrapper)
     pub ticket_owner: H160,
-    // Unique identifier for the withdrawal
-    pub withdrawal_id: U256,
     // Creation date of the withdrawal
     pub timestamp: U256,
     // Address of the contract on L1 receiving the withdrawal
@@ -326,7 +317,6 @@ impl FaFastWithdrawal {
     /// )
     pub fn try_parse(
         input_data: &[u8],
-        withdrawal_id: U256,
         timestamp: U256,
         sender: H160,
     ) -> Result<Self, FaBridgeError> {
@@ -365,7 +355,6 @@ impl FaFastWithdrawal {
             ticket_hash,
             ticket_owner,
             fast_withdrawal_contract_address,
-            withdrawal_id,
             timestamp,
             payload: payload.to_vec(),
         })
@@ -402,9 +391,9 @@ impl FaWithdrawalMethods for FaFastWithdrawal {
     /// It also contains unique withdrawal identifier.
     ///
     /// Signature: FastWithdrawal(bytes22,uint256,uint256,uint256,bytes,address)
-    fn event_log(&self) -> Log {
+    fn event_log(&self, withdrawal_id: U256) -> Log {
         event_log_fast_withdrawal(
-            &self.withdrawal_id,
+            &withdrawal_id,
             &self.amount,
             &self.timestamp,
             &self.receiver,
@@ -414,14 +403,14 @@ impl FaWithdrawalMethods for FaFastWithdrawal {
     }
 
     // Converts FA withdrawal to an outbox message with a predefined Michelson type
-    fn into_outbox_message(self) -> Withdrawal {
+    fn into_outbox_message(self, withdrawal_id: U256) -> Withdrawal {
         // Constant entrypoint name parsing won't fail
         let entrypoint = Entrypoint::try_from(String::from("default")).unwrap();
 
         let payload = MichelsonBytes(self.payload.to_vec());
 
         let withdrawal_id =
-            MichelsonNat::new(Zarith(u256_to_bigint(self.withdrawal_id))).unwrap();
+            MichelsonNat::new(Zarith(u256_to_bigint(withdrawal_id))).unwrap();
 
         let timestamp = Zarith(u256_to_bigint(self.timestamp));
         let timestamp: MichelsonTimestamp = MichelsonTimestamp(timestamp);

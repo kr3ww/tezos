@@ -141,7 +141,7 @@ pub fn fa_bridge_precompile<Host: Runtime>(
             let mut system = handler.get_or_create_account(SYSTEM_ACCOUNT_ADDRESS)?;
             let withdrawal_id = system.withdrawal_counter_get(handler.borrow_host())?;
 
-            match FaWithdrawal::try_parse(input_data, context.caller, withdrawal_id) {
+            match FaWithdrawal::try_parse(input_data, context.caller) {
                 Ok(withdrawal) => {
                     // Using Zero account here so that the inner proxy call
                     // has the same sender as during the FA deposit
@@ -174,12 +174,8 @@ pub fn fa_bridge_precompile<Host: Runtime>(
             let withdrawal_id = system.withdrawal_counter_get(handler.borrow_host())?;
 
             let timestamp_u256 = handler.block_timestamp();
-            match FaFastWithdrawal::try_parse(
-                input_data,
-                withdrawal_id,
-                timestamp_u256,
-                context.caller,
-            ) {
+            match FaFastWithdrawal::try_parse(input_data, timestamp_u256, context.caller)
+            {
                 Err(err) => Ok(precompile_outcome_error!(
                     "FA withdrawal: parsing failed w/ `{err}`"
                 )),
