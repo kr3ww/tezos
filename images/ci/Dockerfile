@@ -235,9 +235,40 @@ WORKDIR /home/tezos
 # https://gitlab.com/dannywillems/ocaml-bls12-381/-/merge_requests/135/
 ENV BLST_PORTABLE=yes
 
+
+# package | 3.0 | 3.21
+# sqlite-dev | 3.45.3 | 3.48.0
+# pkgconf | 2.2.0 | 2.3.0
+
+
+# delete [sqlite-dev] from [3.21] (cf. [runtime] image) and reinstall
+# it from 3.20, otherwise [opam install] breaks
+# hadolint ignore=DL3004
+RUN sudo apk del sqlite-dev \
+ && sudo apk add sqlite-dev
+
+# ~/opam-repository $ sudo apk add pkgconf=2.2.0
+# ERROR: unable to select packages:
+#   pkgconf-2.3.0-r0:
+#     breaks: world[pkgconf=2.2.0]
+#     satisfies: abseil-cpp-dev-20240722.0-r0[pkgconfig] openssl-dev-3.3.3-r0[pkgconfig] hidapi-dev-0.14.0-r0[pkgconfig] icu-dev-74.2-r0[pkgconfig] libecpg-dev-16.8-r0[pkgconfig] sqlite-dev-3.48.0-r0[pkgconfig] ncurses-dev-6.5_p20241006-r3[pkgconfig]
+#                eudev-dev-3.2.14-r5[pkgconfig] libpq-dev-16.8-r0[pkgconfig] libusb-dev-1.0.27-r0[pkgconfig] zlib-dev-1.3.1-r2[pkgconfig] gmp-dev-6.3.0-r2[pkgconfig] libffi-dev-3.4.7-r0[pkgconfig] protobuf-dev-24.4-r4[pkgconfig] libev-dev-4.33-r1[pkgconfig]
+
+
 # hadolint ignore=SC2046,DL4006
 RUN opam install --yes $(opam list --all --short | grep -v ocaml-option-) \
     && opam clean
+
+# Reinstall
+# hadolint ignore=DL3004
+RUN sudo apk del sqlite-libs sqlite-dev npm \
+ && sudo apk add --no-cache sqlite-libs sqlite-dev npm --repository=https://dl-cdn.alpinelinux.org/alpine/v3.21/main
+
+# Version number of [datadog-ci] should be kept in sync with the
+# [datadog/ci] Docker image one.  (cf. ci/bin/common.ml)
+#hadolint ignore=DL3059
+# RUN npm --verbose install -g "@datadog/datadog-ci@2.44.0"
+
 
 # ENTRYPOINT and CMD already set in prebuild
 
