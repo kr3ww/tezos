@@ -73,6 +73,15 @@ RUN apk update \
 # - https://gitlab.alpinelinux.org/alpine/aports/-/merge_requests/75639
 # NB: for compatibility reasons, this requires to have [sqlite-dev] from 3.21 as well.
 #
+
+
+# We may need to stop using npm from 3.21 and go back from 3.20
+# breaks too many things in later images (build, when doing opam install)
+# https://pkgs.alpinelinux.org/package/v3.21/main/x86_64/sqlite-dev depends on [pkgconfig]
+# pkgconfig depends on too many things
+# https://pkgs.alpinelinux.org/package/v3.21/main/x86_64/pkgconf required by a lot of packages, so needs to be installed from [3.20]
+# installed later to have [pkgconfig] from [3.20]
+
 # hadolint ignore=DL3018
 RUN apk add --no-cache sqlite-dev npm --repository=https://dl-cdn.alpinelinux.org/alpine/v3.21/main
 
