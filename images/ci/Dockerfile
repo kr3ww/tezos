@@ -157,9 +157,8 @@ RUN apk update \
     upx \
     protobuf \
     protobuf-dev \
-    # if not, then 3.45.5 vs 3.48.0 for [sqlite-dev,sqlite-libs]
-    sqlite-static --repository=https://dl-cdn.alpinelinux.org/alpine/v3.21/main \
-    # sqlite-dev \ (already installed in [runtime]
+    sqlite-static \
+    sqlite-dev \
  # Opam from Edge is Opam 2.2
  && apk add --no-cache \
     opam --repository=https://dl-cdn.alpinelinux.org/alpine/edge/community \
