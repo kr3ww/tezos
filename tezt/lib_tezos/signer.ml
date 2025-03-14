@@ -50,9 +50,7 @@ include Daemon.Make (Parameters)
 
 let http_uri = default_uri
 
-let socket_uri () =
-  let path = Filename.temp_file "signer_socket" "" in
-  Uri.make ~scheme:"unix" ~path ()
+let socket_uri () = Uri.make ~scheme:"unix" ~path:"/tmp/octez_signer_socket" ()
 
 let tcp_uri () =
   Uri.make ~scheme:"tcp" ~host:Constant.default_host ~port:(Port.fresh ()) ()
