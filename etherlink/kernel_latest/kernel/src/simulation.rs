@@ -16,13 +16,13 @@ use crate::chains::{ChainFamily, ETHERLINK_SAFE_STORAGE_ROOT_PATH};
 use crate::fees::simulation_add_gas_for_fees;
 use crate::l2block::L2Block;
 use crate::storage::{
-    is_revm_enabled, read_last_info_per_level_timestamp, read_sequencer_pool_address,
-    read_tracer_input,
+    is_revm_enabled, read_chain_id, read_last_info_per_level_timestamp,
+    read_sequencer_pool_address, read_tracer_input,
 };
 use crate::tick_model::constants::MAXIMUM_GAS_LIMIT;
 use crate::{error::Error, error::StorageError, storage};
 
-use crate::{parsable, parsing, retrieve_chain_id};
+use crate::{parsable, parsing};
 
 use evm::Config;
 use evm_execution::account_storage::account_path;
@@ -378,7 +378,7 @@ impl Evaluation {
         enable_fa_withdrawals: bool,
         evm_configuration: &Config,
     ) -> Result<SimulationResult<CallResult, String>, Error> {
-        let chain_id = retrieve_chain_id(host)?;
+        let chain_id = read_chain_id(host)?;
         let minimum_base_fee_per_gas = crate::retrieve_minimum_base_fee_per_gas(host);
         let da_fee = crate::retrieve_da_fee(host)?;
         let coinbase = read_sequencer_pool_address(host).unwrap_or_default();
