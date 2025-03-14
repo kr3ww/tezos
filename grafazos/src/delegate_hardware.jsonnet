@@ -76,3 +76,4 @@ local graph = base.graph;
     + graph.withLegendBottom(calcs=['current', 'mean', 'max'])
     + graph.withQueryColor([[ramAccuser, 'dark-yellow'], [swapAccuser, 'light-yellow'], [ramBaker, 'dark-red'], [swapBaker, 'light-red']]),
 }
+
