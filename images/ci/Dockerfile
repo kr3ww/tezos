@@ -116,7 +116,7 @@ COPY --chown=tezos:tezos .gitconfig /home/tezos/
 
 # hadolint ignore=DL3018,DL3019
 RUN apk update \
-# Do not use apk --no-cache here because opam needs the cache.
+# Do not use [apk --no-cache] without [apk update] here because opam needs the cache.
 # See https://github.com/ocaml/opam/issues/5186
  && apk add --no-cache \
     autoconf \
