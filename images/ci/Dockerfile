@@ -241,7 +241,7 @@ RUN opam install --yes $(opam list --all --short | grep -v ocaml-option-) \
 # It adds upon the contents of `build`:
 # - shellcheck
 # - a python environment for building the octez documentation
-# - nvm for javascript backend testing
+# - nvm for javascript backend testing (TODO probably not needed)
 #
 # This image is intended for
 # - running certain tests in the tezos/tezos repo (unit tests, shellcheck)
