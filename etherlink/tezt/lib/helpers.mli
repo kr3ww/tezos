@@ -175,6 +175,27 @@ val bake_until_sync :
   unit ->
   unit Lwt.t
 
+(** [bake_until_rollup_node_first_installation ?timeout_in_blocks ?timeout
+    ~sc_rollup_node ~client ()] bakes blocks until the rollup node has installer
+    a kernel for the first time, by checking it is
+    able to access the /evm/l1_level from the durable storage. Uses
+    {!bake_until}, and will make l1 progress as needed. *)
+val bake_until_rollup_node_first_installation :
+  ?__LOC__:string ->
+  ?timeout_in_blocks:int ->
+  ?timeout:float ->
+  sc_rollup_node:Sc_rollup_node.t ->
+  client:Client.t ->
+  unit ->
+  unit Lwt.t
+
+val sync_all_proxies :
+  sc_rollup_node:Sc_rollup_node.t ->
+  proxys:Evm_node.t list ->
+  sequencer:Evm_node.t ->
+  client:Client.t ->
+  unit Lwt.t
+
 (** [wait_for_transaction_receipt ?count ~evm_node ~transaction_hash ()] takes a
     transaction_hash and returns only when the receipt is non null, or [count]
     blocks have passed and the receipt is still not available. *)

@@ -559,6 +559,30 @@ let setup_sequencer_internal ?max_delayed_inbox_blueprint_length
       ?spawn_rpc
       (Sc_rollup_node.endpoint sc_rollup_node)
   in
+  let* () =
+    (* We need to wait until the rollup node is able to access the
+       durable storage before launching the proxys
+       because they check feature flags at startup. *)
+    Helpers.bake_until_rollup_node_first_installation
+      ~__LOC__
+      ~sc_rollup_node
+      ~client
+      ()
+  in
+  let* proxys =
+    Lwt_list.map_s
+      (fun _l2 ->
+        Evm_node.init
+          ~patch_config:obs_patch_config
+          ~mode:Proxy
+          (Sc_rollup_node.endpoint sc_rollup_node))
+      l2_chains
+  in
+  let* () =
+    (* We need to synchronise the proxies with the rollup node.
+       So that the observers have the correct values in the durable storage. *)
+    Helpers.sync_all_proxies ~sc_rollup_node ~proxys ~sequencer ~client
+  in
   let* observers =
     Lwt_list.map_s
       (fun _l2 ->
@@ -569,15 +593,6 @@ let setup_sequencer_internal ?max_delayed_inbox_blueprint_length
           ?websockets
           ?history_mode
           sequencer)
-      l2_chains
-  in
-  let* proxys =
-    Lwt_list.map_s
-      (fun _l2 ->
-        Evm_node.init
-          ~patch_config:obs_patch_config
-          ~mode:Proxy
-          (Sc_rollup_node.endpoint sc_rollup_node))
       l2_chains
   in
   return

@@ -265,6 +265,36 @@ let bake_until_sync ?__LOC__ ?timeout_in_blocks ?timeout ~sc_rollup_node ~proxy
   in
   bake_until ?__LOC__ ?timeout_in_blocks ?timeout ~bake ~result_f ()
 
+let bake_until_rollup_node_first_installation ?__LOC__ ?timeout_in_blocks
+    ?timeout ~sc_rollup_node ~client () =
+  let bake () =
+    let* _l1_lvl = next_rollup_node_level ~sc_rollup_node ~client in
+    unit
+  in
+  let result_f () =
+    let* l1_level_in_durable_storage =
+      Sc_rollup_node.RPC.call
+        sc_rollup_node
+        ~rpc_hooks:Tezos_regression.rpc_hooks
+      @@ Sc_rollup_rpc.get_global_block_durable_state_value
+           ~pvm_kind:"wasm_2_0_0"
+           ~operation:Sc_rollup_rpc.Value
+           ~key:"/evm/l1_level"
+           ()
+    in
+    match l1_level_in_durable_storage with
+    | None -> none
+    | Some _l1_level -> some ()
+  in
+  bake_until ?__LOC__ ?timeout_in_blocks ?timeout ~bake ~result_f ()
+
+let sync_all_proxies ~sc_rollup_node ~proxys ~sequencer ~client =
+  Lwt_list.iter_s
+    (fun proxy ->
+      let* () = bake_until_sync ~sc_rollup_node ~proxy ~sequencer ~client () in
+      Lwt.return_unit)
+    proxys
+
 (** [wait_for_transaction_receipt ~evm_node ~transaction_hash] takes an
     transaction_hash and returns only when the receipt is non null, or [count]
     blocks have passed and the receipt is still not available. *)
