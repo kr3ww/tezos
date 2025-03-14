@@ -771,7 +771,8 @@ mod tests {
     use tezos_ethereum::{block::BlockConstants, tx_signature::TxSignature};
     use tezos_evm_runtime::runtime::MockKernelHost;
 
-    use crate::{retrieve_block_fees, retrieve_chain_id};
+    use crate::retrieve_block_fees;
+    use crate::storage::store_chain_id;
 
     use super::*;
 
@@ -850,14 +851,13 @@ mod tests {
         let timestamp =
             read_last_info_per_level_timestamp(host).unwrap_or(Timestamp::from(0));
         let timestamp = U256::from(timestamp.as_u64());
-        let chain_id = retrieve_chain_id(host);
-        assert!(chain_id.is_ok(), "chain_id should be defined");
+        let chain_id = crate::CHAIN_ID.into();
+        store_chain_id(host, chain_id).unwrap();
         let block_fees = retrieve_block_fees(host);
-        assert!(chain_id.is_ok(), "chain_id should be defined");
         assert!(block_fees.is_ok(), "block_fees should be defined");
         let block = BlockConstants::first_block(
             timestamp,
-            chain_id.unwrap(),
+            chain_id,
             block_fees.unwrap(),
             crate::block::GAS_LIMIT,
             H160::zero(),
