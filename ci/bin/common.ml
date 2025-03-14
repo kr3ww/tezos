@@ -947,6 +947,7 @@ let job_datadog_pipeline_trace : tezos_job =
     ~before_script:(before_script ~datadog_job_info:true [])
     ~stage:Stages.start
     [
+      (* TODO double check but should be already in [scripts/ci/datadog_send_job_info.sh]? *)
       "CI_MERGE_REQUEST_IID=${CI_MERGE_REQUEST_IID:-none}";
       "DATADOG_SITE=datadoghq.eu datadog-ci tag --level pipeline --tags \
        pipeline_type:$PIPELINE_TYPE --tags mr_number:$CI_MERGE_REQUEST_IID";
