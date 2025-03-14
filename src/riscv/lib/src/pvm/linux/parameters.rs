@@ -63,6 +63,198 @@ where
     }
 }
 
+pub trait Wrap3<M>
+where
+    Error: From<<Self::Arg1 as TryFrom<u64>>::Error>
+        + From<<Self::Arg2 as TryFrom<u64>>::Error>
+        + From<<Self::Arg3 as TryFrom<u64>>::Error>,
+{
+    type Arg1: TryFrom<u64>;
+    type Arg2: TryFrom<u64>;
+    type Arg3: TryFrom<u64>;
+    type R: Into<u64> + Copy;
+
+    fn wrap3<F: FnOnce(Self::Arg1, Self::Arg2, Self::Arg3) -> Result<Self::R, Error>>(
+        core: &mut MachineCoreState<impl MemoryConfig, M>,
+        f: F,
+    ) -> Result<Self::R, Error>
+    where
+        M: ManagerRead + ManagerWrite,
+    {
+        let arg1 = core.hart.xregisters.try_read::<Self::Arg1>(registers::a0)?;
+        let arg2 = core.hart.xregisters.try_read::<Self::Arg2>(registers::a1)?;
+        let arg3 = core.hart.xregisters.try_read::<Self::Arg3>(registers::a2)?;
+        let result = f(arg1, arg2, arg3)?;
+        core.hart.xregisters.write(registers::a0, result.into());
+        Ok(result)
+    }
+}
+
+pub trait Wrap4<M>
+where
+    Error: From<<Self::Arg1 as TryFrom<u64>>::Error>
+        + From<<Self::Arg2 as TryFrom<u64>>::Error>
+        + From<<Self::Arg3 as TryFrom<u64>>::Error>
+        + From<<Self::Arg4 as TryFrom<u64>>::Error>,
+{
+    type Arg1: TryFrom<u64>;
+    type Arg2: TryFrom<u64>;
+    type Arg3: TryFrom<u64>;
+    type Arg4: TryFrom<u64>;
+    type R: Into<u64> + Copy;
+
+    fn wrap4<F: FnOnce(Self::Arg1, Self::Arg2, Self::Arg3, Self::Arg4) -> Result<Self::R, Error>>(
+        core: &mut MachineCoreState<impl MemoryConfig, M>,
+        f: F,
+    ) -> Result<Self::R, Error>
+    where
+        M: ManagerRead + ManagerWrite,
+    {
+        let arg1 = core.hart.xregisters.try_read::<Self::Arg1>(registers::a0)?;
+        let arg2 = core.hart.xregisters.try_read::<Self::Arg2>(registers::a1)?;
+        let arg3 = core.hart.xregisters.try_read::<Self::Arg3>(registers::a2)?;
+        let arg4 = core.hart.xregisters.try_read::<Self::Arg4>(registers::a3)?;
+        let result = f(arg1, arg2, arg3, arg4)?;
+        core.hart.xregisters.write(registers::a0, result.into());
+        Ok(result)
+    }
+}
+
+pub trait Wrap5<M>
+where
+    Error: From<<Self::Arg1 as TryFrom<u64>>::Error>
+        + From<<Self::Arg2 as TryFrom<u64>>::Error>
+        + From<<Self::Arg3 as TryFrom<u64>>::Error>
+        + From<<Self::Arg4 as TryFrom<u64>>::Error>
+        + From<<Self::Arg5 as TryFrom<u64>>::Error>,
+{
+    type Arg1: TryFrom<u64>;
+    type Arg2: TryFrom<u64>;
+    type Arg3: TryFrom<u64>;
+    type Arg4: TryFrom<u64>;
+    type Arg5: TryFrom<u64>;
+    type R: Into<u64> + Copy;
+
+    fn wrap5<
+        F: FnOnce(
+            Self::Arg1,
+            Self::Arg2,
+            Self::Arg3,
+            Self::Arg4,
+            Self::Arg5,
+        ) -> Result<Self::R, Error>,
+    >(
+        core: &mut MachineCoreState<impl MemoryConfig, M>,
+        f: F,
+    ) -> Result<Self::R, Error>
+    where
+        M: ManagerRead + ManagerWrite,
+    {
+        let arg1 = core.hart.xregisters.try_read::<Self::Arg1>(registers::a0)?;
+        let arg2 = core.hart.xregisters.try_read::<Self::Arg2>(registers::a1)?;
+        let arg3 = core.hart.xregisters.try_read::<Self::Arg3>(registers::a2)?;
+        let arg4 = core.hart.xregisters.try_read::<Self::Arg4>(registers::a3)?;
+        let arg5 = core.hart.xregisters.try_read::<Self::Arg5>(registers::a4)?;
+        let result = f(arg1, arg2, arg3, arg4, arg5)?;
+        core.hart.xregisters.write(registers::a0, result.into());
+        Ok(result)
+    }
+}
+
+pub trait Wrap6<M>
+where
+    Error: From<<Self::Arg1 as TryFrom<u64>>::Error>
+        + From<<Self::Arg2 as TryFrom<u64>>::Error>
+        + From<<Self::Arg3 as TryFrom<u64>>::Error>
+        + From<<Self::Arg4 as TryFrom<u64>>::Error>
+        + From<<Self::Arg5 as TryFrom<u64>>::Error>
+        + From<<Self::Arg6 as TryFrom<u64>>::Error>,
+{
+    type Arg1: TryFrom<u64>;
+    type Arg2: TryFrom<u64>;
+    type Arg3: TryFrom<u64>;
+    type Arg4: TryFrom<u64>;
+    type Arg5: TryFrom<u64>;
+    type Arg6: TryFrom<u64>;
+    type R: Into<u64> + Copy;
+
+    fn wrap6<
+        F: FnOnce(
+            Self::Arg1,
+            Self::Arg2,
+            Self::Arg3,
+            Self::Arg4,
+            Self::Arg5,
+            Self::Arg6,
+        ) -> Result<Self::R, Error>,
+    >(
+        core: &mut MachineCoreState<impl MemoryConfig, M>,
+        f: F,
+    ) -> Result<Self::R, Error>
+    where
+        M: ManagerRead + ManagerWrite,
+    {
+        let arg1 = core.hart.xregisters.try_read::<Self::Arg1>(registers::a0)?;
+        let arg2 = core.hart.xregisters.try_read::<Self::Arg2>(registers::a1)?;
+        let arg3 = core.hart.xregisters.try_read::<Self::Arg3>(registers::a2)?;
+        let arg4 = core.hart.xregisters.try_read::<Self::Arg4>(registers::a3)?;
+        let arg5 = core.hart.xregisters.try_read::<Self::Arg5>(registers::a4)?;
+        let arg6 = core.hart.xregisters.try_read::<Self::Arg6>(registers::a5)?;
+        let result = f(arg1, arg2, arg3, arg4, arg5, arg6)?;
+        core.hart.xregisters.write(registers::a0, result.into());
+        Ok(result)
+    }
+}
+
+pub trait Wrap7<M>
+where
+    Error: From<<Self::Arg1 as TryFrom<u64>>::Error>
+        + From<<Self::Arg2 as TryFrom<u64>>::Error>
+        + From<<Self::Arg3 as TryFrom<u64>>::Error>
+        + From<<Self::Arg4 as TryFrom<u64>>::Error>
+        + From<<Self::Arg5 as TryFrom<u64>>::Error>
+        + From<<Self::Arg6 as TryFrom<u64>>::Error>
+        + From<<Self::Arg7 as TryFrom<u64>>::Error>,
+{
+    type Arg1: TryFrom<u64>;
+    type Arg2: TryFrom<u64>;
+    type Arg3: TryFrom<u64>;
+    type Arg4: TryFrom<u64>;
+    type Arg5: TryFrom<u64>;
+    type Arg6: TryFrom<u64>;
+    type Arg7: TryFrom<u64>;
+    type R: Into<u64> + Copy;
+
+    fn wrap7<
+        F: FnOnce(
+            Self::Arg1,
+            Self::Arg2,
+            Self::Arg3,
+            Self::Arg4,
+            Self::Arg5,
+            Self::Arg6,
+            Self::Arg7,
+        ) -> Result<Self::R, Error>,
+    >(
+        core: &mut MachineCoreState<impl MemoryConfig, M>,
+        f: F,
+    ) -> Result<Self::R, Error>
+    where
+        M: ManagerRead + ManagerWrite,
+    {
+        let arg1 = core.hart.xregisters.try_read::<Self::Arg1>(registers::a0)?;
+        let arg2 = core.hart.xregisters.try_read::<Self::Arg2>(registers::a1)?;
+        let arg3 = core.hart.xregisters.try_read::<Self::Arg3>(registers::a2)?;
+        let arg4 = core.hart.xregisters.try_read::<Self::Arg4>(registers::a3)?;
+        let arg5 = core.hart.xregisters.try_read::<Self::Arg5>(registers::a4)?;
+        let arg6 = core.hart.xregisters.try_read::<Self::Arg6>(registers::a5)?;
+        let arg7 = core.hart.xregisters.try_read::<Self::Arg7>(registers::a6)?;
+        let result = f(arg1, arg2, arg3, arg4, arg5, arg6, arg7)?;
+        core.hart.xregisters.write(registers::a0, result.into());
+        Ok(result)
+    }
+}
+
 macro_rules! wrap1 {
     ($Syscall:ty, $M:ty, $core:expr, $f:expr) => {
         <$Syscall as parameters::Wrap1<$M>>::wrap1($core, $f)
@@ -76,6 +268,41 @@ macro_rules! wrap2 {
     };
 }
 pub(crate) use wrap2;
+
+macro_rules! wrap3 {
+    ($Syscall:ty, $M:ty, $core:expr, $f:expr) => {
+        <$Syscall as parameters::Wrap3<$M>>::wrap3($core, $f)
+    };
+}
+pub(crate) use wrap3;
+
+macro_rules! wrap4 {
+    ($Syscall:ty, $M:ty, $core:expr, $f:expr) => {
+        <$Syscall as parameters::Wrap4<$M>>::wrap4($core, $f)
+    };
+}
+pub(crate) use wrap4;
+
+macro_rules! wrap5 {
+    ($Syscall:ty, $M:ty, $core:expr, $f:expr) => {
+        <$Syscall as parameters::Wrap5<$M>>::wrap5($core, $f)
+    };
+}
+pub(crate) use wrap5;
+
+macro_rules! wrap6 {
+    ($Syscall:ty, $M:ty, $core:expr, $f:expr) => {
+        <$Syscall as parameters::Wrap6<$M>>::wrap6($core, $f)
+    };
+}
+pub(crate) use wrap6;
+
+macro_rules! wrap7 {
+    ($Syscall:ty, $M:ty, $core:expr, $f:expr) => {
+        <$Syscall as parameters::Wrap7<$M>>::wrap7($core, $f)
+    };
+}
+pub(crate) use wrap7;
 
 pub struct SetTidAddress;
 
