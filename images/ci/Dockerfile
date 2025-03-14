@@ -48,6 +48,23 @@ RUN echo 'tezos:x:1000:tezos' >> /etc/group \
 # Sapling parameters
 COPY ./zcash-params/sapling-output.params ./zcash-params/sapling-spend.params /usr/share/zcash-params/
 
+# Add [datadog-ci] to instrument CI jobs. Requires [npm].
+#
+# For stability reasons, we need a recent version of [node], hence installing [npm] from [alpine:3.2].
+# cf. reported hanging issues:
+# - https://github.com/npm/cli/issues/4028
+# - https://gitlab.alpinelinux.org/alpine/aports/-/merge_requests/75639
+# NB: for compatibility reasons, this requires to have [sqlite-dev] from 3.21 as well.
+#
+# hadolint ignore=DL3018
+RUN apk add --no-cache sqlite-dev npm --repository=https://dl-cdn.alpinelinux.org/alpine/v3.21/main
+
+
+# Version number of [datadog-ci] should be kept in sync with the
+# [datadog/ci] Docker image one.  (cf. ci/bin/common.ml)
+#hadolint ignore=DL3059
+RUN npm --verbose install -g "@datadog/datadog-ci@2.44.0"
+
 # hadolint ignore=DL3018
 RUN apk update \
  && apk add --no-cache \
@@ -63,7 +80,6 @@ RUN apk update \
     sqlite-libs \
     # Used by teztale
     openssl-libs-static \
-    sqlite-dev \
     postgresql-dev
 
 USER tezos
@@ -344,26 +360,6 @@ RUN mkdir -p /usr/share/dal-trusted-setup && \
     DAL_TRUSTED_SETUP=/usr/share/dal-trusted-setup \
     sh /tmp/install_dal_trusted_setup.sh && \
     rm /tmp/install_dal_trusted_setup.sh /tmp/version.sh
-
-## Add npm from 3.21 main repository instead of 3.20 to get a newer version (v22) of nodejs.
-## Should solve related hanging problems  cf.
-## - https://github.com/npm/cli/issues/4028
-## - https://gitlab.alpinelinux.org/alpine/aports/-/merge_requests/75639
-## Notes:
-## - [npm] is in community, node in main. npm version is currently identical in 3.20 and 3.21
-## - [node] v22 requires [sqlite-libs] from 3.21 as well otherwise [node] will not run,
-##   but the version that was installed in the [runtime] image was from 3.20;
-##   so we reinstall it with a different version
-## - for compatibility reasons, this requires to have [sqlite-dev] from 3.21 as well
-# hadolint ignore=DL3018
-RUN apk del sqlite-dev sqlite-libs \
- && apk add --no-cache sqlite-dev npm --repository=https://dl-cdn.alpinelinux.org/alpine/v3.21/main \
- # We need datadog-ci to send JUnit files to Datadog in tezt
- # jobs. Cf. [scripts/ci/tezt.sh].
- # Version number should be kept in sync with the one of the
- # datadog/ci image used for the [datadog_ci] image
- # (cf. ci/bin/common.ml)
-RUN npm --verbose install -g "@datadog/datadog-ci@2.44.0" \
 
 # We need [eth-cli] in Etherlink e2e tests. This requires git as well.
 RUN npm --verbose install -g eth-cli@2.0.2 \
