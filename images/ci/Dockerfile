@@ -60,7 +60,7 @@ RUN apk update \
     libev \
     libffi \
     sudo \
-    sqlite-libs \
+    # sqlite-libs \ required by [sqlite-dev]
     # Used by teztale
     openssl-libs-static \
     postgresql-dev
