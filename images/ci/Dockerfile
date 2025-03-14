@@ -66,6 +66,23 @@ RUN apk update \
     sqlite-dev \
     postgresql-dev
 
+# TODO add comments from bruno-datadog-ci-images https://gitlab.com/tezos/tezos/-/commits/bruno-datadog-ci-images
+# hadolint ignore=DL3018
+RUN apk add --no-cache npm
+
+# Set NPM registry
+# NPM_REGISTRY_DOMAIN and NPM_REGISTRY_PATH are set in the GitLab CI/CD
+ARG NPM_REGISTRY_DOMAIN
+ARG NPM_REGISTRY_PATH
+
+RUN --mount=type=secret,id=npm_token \
+    if [ -n "$NPM_REGISTRY_PATH" ] && [ -n "$NPM_REGISTRY_DOMAIN" ]; then \
+      npm set registry "https://${NPM_REGISTRY_DOMAIN}/${NPM_REGISTRY_PATH}" && \
+      npm set //"${NPM_REGISTRY_DOMAIN}:_authToken=$(cat /run/secrets/npm_token)"; \
+    fi
+
+RUN npm --verbose install -g "@datadog/datadog-ci@2.44.0"
+
 USER tezos
 ENV USER=tezos
 WORKDIR /home/tezos
@@ -345,28 +362,8 @@ RUN mkdir -p /usr/share/dal-trusted-setup && \
     sh /tmp/install_dal_trusted_setup.sh && \
     rm /tmp/install_dal_trusted_setup.sh /tmp/version.sh
 
-# hadolint ignore=DL3018
-RUN apk add --no-cache npm
- # We need datadog-ci to send JUnit files to Datadog in tezt
- # jobs. Cf. [scripts/ci/tezt.sh].
- # Version number should be kept in sync with the one of the
- # datadog/ci image used for the [datadog_ci] image
- # (cf. ci/bin/common.ml)
-
-# Set NPM registry
-# NPM_REGISTRY_DOMAIN and NPM_REGISTRY_PATH are set in the GitLab CI/CD
-ARG NPM_REGISTRY_DOMAIN
-ARG NPM_REGISTRY_PATH
-
-RUN --mount=type=secret,id=npm_token \
-    if [ -n "$NPM_REGISTRY_PATH" ] && [ -n "$NPM_REGISTRY_DOMAIN" ]; then \
-      npm set registry "https://${NPM_REGISTRY_DOMAIN}/${NPM_REGISTRY_PATH}" && \
-      npm set //"${NPM_REGISTRY_DOMAIN}:_authToken=$(cat /run/secrets/npm_token)"; \
-    fi
-
-RUN npm --verbose install -g "@datadog/datadog-ci@2.44.0" \
- # We need eth since e2e tests. This requires git as well.
- && npm --verbose install -g eth-cli@2.0.2 \
+# We need [eth-cli] for Etherlink e2e tests. This requires git as well.
+RUN npm --verbose install -g eth-cli@2.0.2 \
  # We need solc to compile solidity smart-contracts
  && npm --verbose install -g solc@0.8.26 \
  && PATH="/root/.cargo/bin:${PATH}" \
