@@ -56,71 +56,113 @@ module Configuration = struct
       ()
 end
 
+type host =
+  | Gcp of {name : string; zone : string; point : (string * int) option}
+  | Docker of {name : string; point : (string * int) option}
+
 type t = {
-  (* The name initially is the same as [vm_name] and can be changed dynamically by the scenario. *)
   name : string;
-  zone : string option;
-  point : (string * int) option;
   runner : Runner.t option;
   next_available_port : unit -> int;
   configuration : Configuration.t;
   process_monitor : Process_monitor.t option;
+  host : host;
 }
 
 let ssh_id () = Env.ssh_private_key_filename ()
 
 (* Encodings *)
 
+let host_encoding =
+  let open Data_encoding in
+  union
+    [
+      case
+        ~title:"Gcp"
+        (Tag 0)
+        (obj3
+           (req "name" string)
+           (req "zone" string)
+           (opt "point" (tup2 string int31)))
+        (function
+          | Gcp {name; zone; point} -> Some (name, zone, point) | _ -> None)
+        (fun (name, zone, point) -> Gcp {name; zone; point});
+      case
+        ~title:"Docker"
+        (Tag 1)
+        (obj2 (req "name" string) (opt "point" (tup2 string int31)))
+        (function Docker {name; point} -> Some (name, point) | _ -> None)
+        (fun (name, point) -> Docker {name; point});
+    ]
+
 let encoding =
   let open Data_encoding in
   conv
     (fun {
            name;
-           zone;
-           point;
            runner = _;
            next_available_port;
            configuration;
            process_monitor;
+           host;
          } ->
-      (name, zone, point, next_available_port (), configuration, process_monitor))
-    (fun (name, zone, point, next_available_port, configuration, process_monitor) ->
-      let next_available_port =
-        let current_port = ref (next_available_port - 1) in
-        fun () ->
-          incr current_port ;
-          !current_port
-      in
-      let runner =
-        match point with
-        | None -> None
-        | Some (address, ssh_port) ->
-            let ssh_id = ssh_id () in
-            Runner.create ~ssh_user:"root" ~ssh_id ~ssh_port ~address ()
-            |> Option.some
-      in
-      {
-        name;
-        zone;
-        point;
-        runner;
-        next_available_port;
-        configuration;
-        process_monitor;
-      })
-    (obj6
-       (req "name" string)
-       (req "zone" (option string))
-       (req "point" (option (tup2 string int31)))
-       (req "next_available_port" int31)
-       (req "configuration" Configuration.encoding)
-       (opt "process_monitor" Process_monitor.encoding))
+      (name, next_available_port (), configuration, process_monitor, host))
+    (fun ( name,
+           zone,
+           point,
+           next_available_port,
+           configuration,
+           host,
+           process_monitor ) ->
+      (fun {
+             name;
+             zone;
+             point;
+             runner = _;
+             next_available_port;
+             configuration;
+             host;
+           } ->
+        (name, zone, point, next_available_port (), configuration, host))
+        (fun (name, zone, point, next_available_port, configuration, host) ->
+          let next_available_port =
+            let current_port = ref (next_available_port - 1) in
+            fun () ->
+              incr current_port ;
+              !current_port
+          in
+          let runner =
+            match host.point with
+            | None -> None
+            | Some (address, ssh_port) ->
+                let ssh_id = ssh_id () in
+                Runner.create ~ssh_user:"root" ~ssh_id ~ssh_port ~address ()
+                |> Option.some
+          in
+          {
+            name;
+            zone;
+            point;
+            runner;
+            next_available_port;
+            configuration;
+            process_monitor;
+            host;
+          })
+        (obj6
+           {name; zone; point; runner; next_available_port; configuration; host})
+        (req "name" string)
+        (req "next_available_port" int31)
+        (req "configuration" Configuration.encoding)
+        (opt "process_monitor" Process_monitor.encoding)
+        (req "configuration" Configuration.encoding)
+        (req "vm" vm_encoding))
 
 (* Getters *)
 
 let name {name; _} = name
 
-let point {point; _} = point
+let point {host = {point; _}; _} = point
 
 let next_available_port t = t.next_available_port ()
 
@@ -128,7 +170,19 @@ let runner {runner; _} = runner
 
 let configuration {configuration; _} = configuration
 
-let make ?zone ?ssh_id ?point ~configuration ~next_available_port ~name
+let gen_id =
+  let cpt = ref (-1) in
+  fun () ->
+    incr cpt ;
+    !cpt
+
+let make_host ~name ?zone ?point () =
+  let id = gen_id () in
+  {id; point; name; zone}
+
+let vm_name ({name; _} : host) = name
+
+let make ?ssh_id ?point ~configuration ~next_available_port ~name ~host
     ~process_monitor () =
   let ssh_user = "root" in
   let runner =
@@ -148,9 +202,11 @@ let make ?zone ?ssh_id ?point ~configuration ~next_available_port ~name
     zone;
     process_monitor;
   }
+    {point; runner; name; next_available_port; configuration; zonehost}
+    {runner; name; next_available_port; configuration; host}
 
-let cmd_wrapper {zone; name; _} =
-  match zone with
+let cmd_wrapper {name; host; _} =
+  match host.zone with
   | None -> None
   | Some zone ->
       let ssh_private_key_filename =

@@ -94,9 +94,13 @@ module Remote = struct
       else Lwt.return_unit
     in
     let ssh_private_key_filename = Env.ssh_private_key_filename () in
-    let make_agent (vm_name, configuration) =
-      let* ip = Gcloud.get_ip_address_from_name ~zone vm_name in
+    let make_host i =
+      let name = Format.sprintf "%s-%03d" workspace_name i in
+      let* ip = Gcloud.get_ip_address_from_name ~zone name in
       let point = (ip, base_port) in
+      Agent.make_host ~name ~zone ~point () |> Lwt.return
+    in
+    let make_agent (vm_name, configuration, host) =
       let next_available_port =
         let port = ref base_port in
         fun () ->
@@ -117,17 +121,23 @@ module Remote = struct
       in
       Agent.make
         ~ssh_id:ssh_private_key_filename
-        ~zone
-        ~point
         ~configuration
         ~next_available_port
         ~name:configuration.name
         ~process_monitor
+        ~host
         ()
       |> Lwt.return
     in
+    (* TODO Allocate the vms here *)
     let* agents =
-      List.combine names configurations |> Lwt_list.map_p make_agent
+      Lwt_list.mapi_p
+        (fun i conf ->
+          let* host = make_host i in
+          let name = Agent.vm_name host in
+          let* agent = make_agent (name, conf, host) in
+          Lwt.return agent)
+        configurations
     in
     Lwt.return agents
 
@@ -156,7 +166,7 @@ module Remote = struct
     let* agents =
       workspace_deploy
         ~workspace_name
-        ~vm_configuration:configuration.Agent.Configuration.vm
+        ~vm_configuration:configuration.Agent.Configuration.host
         ~configurations:[configuration]
         ~number_of_vms:1
     in
@@ -201,10 +211,10 @@ module Remote = struct
     let workspaces_info =
       (* VMs are grouped per group of configuration. Each group leads to one workspace. *)
       List.to_seq configurations
-      |> Seq.group (fun Agent.Configuration.{vm; name = _} configuration ->
-             vm = configuration.vm)
+      |> Seq.group (fun Agent.Configuration.{host; name = _} configuration ->
+             host = configuration.host)
       |> Seq.mapi (fun i seq ->
-             let Agent.Configuration.{vm = vm_configuration; _} =
+             let Agent.Configuration.{host = vm_configuration; _} =
                Seq.uncons seq |> Option.get |> fst
              in
              let workspace_name = Format.asprintf "%s-%d" Env.tezt_cloud i in
@@ -331,13 +341,14 @@ module Localhost = struct
              let publish_ports = (start, stop, start, stop) in
              let* () =
                Jobs.docker_build
-                 ~docker_image:configuration.Agent.Configuration.vm.docker_image
+                 ~docker_image:
+                   configuration.Agent.Configuration.host.docker_image
                  ~push:false
                  ()
              in
              let* docker_image =
                Agent.Configuration.uri_of_docker_image
-                 configuration.vm.docker_image
+                 configuration.host.docker_image
              in
              let process =
                Docker.run
@@ -393,23 +404,35 @@ module Localhost = struct
       port
     in
     let* () = if Env.monitoring then Monitoring.run () else Lwt.return_unit in
-    let agents =
+    let* agents =
       configurations
-      |> List.mapi (fun i configuration ->
+      |> Lwt_list.mapi_p (fun i configuration ->
              let point = get_point i in
              let process_monitor =
                if Env.process_monitoring then
                  Some (Process_monitor.init ~listening_port:(next_port point))
                else None
              in
-             Agent.make
-               ~ssh_id
-               ~point
-               ~configuration
-               ~next_available_port:(fun () -> next_port point)
-               ~name:configuration.Agent.Configuration.name
-               ~process_monitor
-               ())
+             let* zone = Env.zone () in
+             let host =
+               Agent.make_host
+                 ~name:configuration.Agent.Configuration.name
+                 ~zone
+                 ~point
+                 ()
+             in
+             let agent =
+               Agent.make
+                 ~ssh_id
+                 ~point
+                 ~configuration
+                 ~next_available_port:(fun () -> next_port point)
+                 ~name:configuration.Agent.Configuration.name
+                 ~process_monitor
+                 ~host
+                 ()
+             in
+             Lwt.return agent)
     in
     Lwt.return {number_of_vms; processes; base_port; ports_per_vm; agents}
 

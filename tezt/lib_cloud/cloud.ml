@@ -136,7 +136,7 @@ let shutdown ?exn t =
 
 (* This function is used to ensure we can connect to the docker image on the VM. *)
 let wait_ssh_server_running agent =
-  if (Agent.configuration agent).vm.os = Debian then Lwt.return_unit
+  if (Agent.configuration agent).host.os = Debian then Lwt.return_unit
   else
     match Agent.runner agent with
     | None -> Lwt.return_unit
@@ -420,7 +420,7 @@ let init_proxy ?(proxy_files = []) ?(proxy_args = []) deployement =
   let proxy_agent = Proxy.get_agent agents in
   let* () = wait_ssh_server_running proxy_agent in
   let destination =
-    (Agent.configuration proxy_agent).vm.binaries_path
+    (Agent.configuration proxy_agent).host.binaries_path
     // Filename.basename Path.self
   in
   let* self = Agent.copy ~destination proxy_agent ~source:Path.self in
@@ -552,6 +552,7 @@ let register ?proxy_files ?proxy_args ?vms ~__FILE__ ~title ~tags ?seed ?alerts
   in
   match vms with
   | None ->
+      let host = Agent.make_host ~name:"main" () in
       let default_agent =
         let configuration = Agent.Configuration.make ~name:"default" () in
         let next_available_port =
@@ -570,6 +571,7 @@ let register ?proxy_files ?proxy_args ?vms ~__FILE__ ~title ~tags ?seed ?alerts
           ~next_available_port
           ~name:configuration.name
           ~process_monitor
+          ~host
           ()
       in
       f
@@ -672,12 +674,16 @@ let agents t =
                 (Process_monitor.init ~listening_port:(next_available_port ()))
             else None
           in
+          let configuration = Agent.Configuration.make () in
+          let configuration = Agent.Configuration.make () in
+          let host = Agent.make_host ~name:configuration.name () in
           let default_agent =
             Agent.make
               ~configuration
               ~next_available_port
               ~name:configuration.name
               ~process_monitor
+              ~host
               ()
           in
           [default_agent]

@@ -74,7 +74,8 @@ let agent_jingo_template agent =
   let open Jingoo.Jg_types in
   let Agent.Configuration.
         {
-          vm = {machine_type; docker_image; max_run_duration; binaries_path; os};
+          host =
+            {machine_type; docker_image; max_run_duration; binaries_path; os};
           name;
         } =
     Agent.configuration agent

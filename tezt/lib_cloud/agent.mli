@@ -15,7 +15,7 @@ module Configuration : sig
     | Gcp of {alias : string}
     | Octez_release of {tag : string}
 
-  type vm = private {
+  type host = private {
     machine_type : string;
     docker_image : docker_image;
     max_run_duration : int option;
@@ -23,7 +23,7 @@ module Configuration : sig
     os : Types.Os.t;
   }
 
-  type t = {name : string; vm : vm}
+  type t = {name : string; host : host}
 
   val pp : Format.formatter -> t -> unit
 
@@ -50,19 +50,30 @@ module Configuration : sig
     t
 end
 
-(** [make ?zone ?ssh_id ?point ~configuration ~next_available_port ~name ()]
+(** Creates a new host *)
+val make_host :
+  name:string ->
+  ?zone:string ->
+  ?point:string * int ->
+  unit ->
+  Configuration.host
+
+(** FIXME: abstract this get host name *)
+val vm_name : Configuration.host -> string
+
+(** [make ?ssh_id ?point ~configuration ~next_available_port ~name ()]
     creates an [agent] from the given parameters. [~next_available_port] should
     always provide an available port or raise [Not_found] otherwise.
     [~name] is the name of the agent. [?ssh_id] and [?point] are used to potentially
     create a [runner] for the [agent]. *)
 val make :
-  ?zone:string ->
   ?ssh_id:string ->
   ?point:string * int ->
   configuration:Configuration.t ->
   next_available_port:(unit -> int) ->
   name:string ->
   process_monitor:Process_monitor.t option ->
+  host:Configuration.host ->
   unit ->
   t
 
