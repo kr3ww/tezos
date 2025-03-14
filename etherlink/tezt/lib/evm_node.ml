@@ -1582,7 +1582,7 @@ let ten_years_in_seconds = 3600 * 24 * 365 * 10 |> Int64.of_int
 
 let make_kernel_installer_config ?(l2_chain_ids = [])
     ?max_delayed_inbox_blueprint_length ?(mainnet_compat = false)
-    ?(remove_whitelist = false) ?kernel_root_hash ?chain_id
+    ?(remove_whitelist = false) ?kernel_root_hash ?(chain_id = 1337)
     ?eth_bootstrap_balance ?eth_bootstrap_accounts ?sequencer ?delayed_bridge
     ?ticketer ?administrator ?sequencer_governance ?kernel_governance
     ?kernel_security_governance ?minimum_base_fee_per_gas
@@ -1616,7 +1616,7 @@ let make_kernel_installer_config ?(l2_chain_ids = [])
     @ Cli_arg.optional_switch "mainnet-compat" mainnet_compat
     @ Cli_arg.optional_switch "remove-whitelist" remove_whitelist
     @ Cli_arg.optional_arg "kernel-root-hash" Fun.id kernel_root_hash
-    @ Cli_arg.optional_arg "chain-id" string_of_int chain_id
+    @ Cli_arg.optional_arg "chain-id" string_of_int (Some chain_id)
     @ l2_chain_ids
     @ Cli_arg.optional_arg "sequencer" Fun.id sequencer
     @ Cli_arg.optional_arg "delayed-bridge" Fun.id delayed_bridge
