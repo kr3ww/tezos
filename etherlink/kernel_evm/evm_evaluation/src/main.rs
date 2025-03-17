@@ -352,14 +352,6 @@ pub fn check_skip(test_file_path: &Path) -> bool {
         | "CALLBlake2f_MaxRounds.json" // ✔
         | "loopMul.json" // ✔
 
-        // TODO: The two following tests should be investigated.
-        // Context: bugs were discovered thanks to the more finer-grained
-        // generated filler files, these bugs existed prior to Cancun.
-        // They are temporarily skipped and will be fixed seperatly.
-        // See: https://gitlab.com/tezos/tezos/-/issues/7817.
-        | "randomStatetestDEFAULT-Tue_07_58_41-15153-575192.json"
-        | "randomStatetestDEFAULT-Tue_07_58_41-15153-575192_london.json"
-
         // Reason: chainId is tested for ethereum mainnet (1) not for etherlink (1337)
         | "chainId.json"
         | "chainid_1.json"
