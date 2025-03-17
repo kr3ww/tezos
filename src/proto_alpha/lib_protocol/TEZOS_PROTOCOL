@@ -55,6 +55,7 @@
         "Indexable",
         "Entrypoint_repr",
 
+        "Dal_shard_assignment_repr",
         "Dal_slot_index_repr",
         "Dal_attestation_repr",
         "Dal_slot_repr",
