@@ -26,24 +26,7 @@
 
 (** Distributed_db protocol version. *)
 
-module Name = struct
-  type t = string
-
-  let of_string x = x
-
-  let pp = Format.pp_print_string
-
-  let encoding =
-    let open Data_encoding in
-    def
-      "distributed_db_version.name"
-      ~description:"A name for the distributed DB protocol"
-      string
-
-  let equal = String.equal
-
-  let zero = ""
-end
+module Name = Name
 
 type t = int
 
@@ -66,6 +49,4 @@ let one = 1
 
 let two = 2
 
-let () =
-  Data_encoding.Registration.register ~pp:Name.pp Name.encoding ;
-  Data_encoding.Registration.register ~pp encoding
+let () = Data_encoding.Registration.register ~pp encoding

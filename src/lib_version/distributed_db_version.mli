@@ -24,23 +24,10 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-(** [Distributed_db] protocol version. *)
-
-module Name : sig
-  type t = private string
-
-  val of_string : string -> t
-
-  val pp : Format.formatter -> t -> unit
-
-  val encoding : t Data_encoding.t
-
-  val equal : t -> t -> bool
-
-  val zero : t
-end
-
 (** An abstract version number for the high-level [Distributed_db] messages. *)
+
+module Name : module type of Name
+
 type t = private int
 
 val equal : t -> t -> bool
