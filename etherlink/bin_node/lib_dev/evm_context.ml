@@ -673,6 +673,12 @@ module State = struct
 
     let time_processed = ref Ptime.Span.zero in
 
+    let chain_family =
+      match ctxt.configuration.experimental_features.l2_chains with
+      | Some [l2_chain] -> l2_chain.chain_family
+      | None -> EVM
+      | _ -> assert false
+    in
     let* try_apply =
       Misc.with_timing
         (fun time -> Lwt.return (time_processed := time))
@@ -682,6 +688,7 @@ module State = struct
               ctxt.configuration.kernel_execution.native_execution_policy
             ~wasm_pvm_fallback:(not @@ List.is_empty delayed_transactions)
             ~data_dir
+            ~chain_family
             ~config
             ctxt.session.evm_state
             payload)

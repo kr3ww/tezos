@@ -95,6 +95,7 @@ val apply_blueprint :
   ?log_file:string ->
   ?profile:bool ->
   data_dir:string ->
+  chain_family:L2_types.chain_family ->
   config:Config.config ->
   native_execution_policy:Configuration.native_execution_policy ->
   t ->
@@ -130,8 +131,7 @@ val get_delayed_inbox_item :
 (**[clear_block_storage block state] removes the parent of [block], and all
    durable storage information stored for [block], if this function is called
    they need to be store elsewhere, mainly it consists in transactions. *)
-val clear_block_storage :
-  'transaction_object L2_types.block -> t -> t Lwt.t
+val clear_block_storage : 'transaction_object L2_types.block -> t -> t Lwt.t
 
 (** [storage_version tree] returns the current storage version set by the
     kernel. This storage version is used by the EVM node to determine whether a
