@@ -32,6 +32,8 @@ type state = {
   node_ctxt : Node_context.rw;
 }
 
+module E = External_interpreter
+
 let is_before_origination (node_ctxt : _ Node_context.t)
     (header : Layer1.header) =
   let origination_level = node_ctxt.genesis_info.level in

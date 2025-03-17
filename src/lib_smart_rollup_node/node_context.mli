@@ -200,6 +200,10 @@ val get_context_hash :
 val checkout_context :
   < store : _ ; context : 'a > t -> Block_hash.t -> 'a Context.t tzresult Lwt.t
 
+(** Return the context for a block or the genesis one if before origination. *)
+val context_of_head :
+  < store : _ ; context : 'a > t -> Layer1.head -> 'a Context.t tzresult Lwt.t
+
 (** Returns [true] if the rollup node supports the DAL and if DAL is enabled for
     the current protocol. *)
 val dal_supported : _ t -> bool

@@ -764,4 +764,16 @@ end
 
 let () = Tezos_layer2_store.Snapshot_utils.add_download_command ()
 
+let () =
+  if
+    Filename.basename Sys.argv.(0)
+    = External_interpreter.Parameters.external_process_name
+  then External_interpreter.Command_line.Interpreter.run ()
+
+let () =
+  if
+    Filename.basename Sys.argv.(0)
+    = External_interpreter.Parameters.hypervisor_name
+  then External_interpreter.Command_line.Hypervisor.run ()
+
 let () = Client_main_run.run (module Daemon_node_config) ~select_commands
