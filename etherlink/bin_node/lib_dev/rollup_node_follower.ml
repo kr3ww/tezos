@@ -5,6 +5,8 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+let status = ref `Disabled
+
 let process_new_block ~proxy ~finalized_level () =
   let open Lwt_result_syntax in
   let* () = Evm_events_follower.new_rollup_block finalized_level in
@@ -103,10 +105,12 @@ let[@tailrec] rec connect_to_stream ?(count = 0) ~rollup_node_endpoint () =
   let*! res = Rollup_services.make_streamed_call ~rollup_node_endpoint in
   match res with
   | Ok (stream, close) ->
+      status := `Connected ;
       let*! () = Rollup_node_follower_events.connection_acquired () in
       return {close; stream; rollup_node_endpoint; timeout = 300.}
   | Error errs ->
       let*! () = Rollup_node_follower_events.connection_failed errs in
+      status := `Disconnected ;
       (connect_to_stream [@tailcall])
         ~count:(count + 1)
         ~rollup_node_endpoint
@@ -194,3 +198,5 @@ let start ~keep_alive ~proxy ~rollup_node_endpoint () =
     ~oldest_rollup_node_known_l1_level
     ~connection
     ()
+
+let status () = !status

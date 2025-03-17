@@ -14,6 +14,9 @@
 ### RPCs changes
 
 - Added a `/describe` endpoint compatible with `octez-client`. (!17190)
+- `GET /health_check` now returns an error when the connection between the EVM
+  node and its Rollup node is unhealthy, either because the connection is
+  broken, or because the EVM node is catching-up on the Rollup Node. (!17268)
 
 ### Metrics changes
 

@@ -23,3 +23,5 @@ val shutdown : unit -> unit tzresult Lwt.t
     head has been published and that the rollup head is now
     [rollup_level]. *)
 val new_rollup_block : Int32.t -> unit tzresult Lwt.t
+
+val status : unit -> [`Disabled | `Bootstrapping | `Bootstrapped]

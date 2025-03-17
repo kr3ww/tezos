@@ -58,9 +58,11 @@ let health_check_service =
     ~output:Data_encoding.empty
     Path.(root / "health_check")
 
-type error += Node_is_bootstrapping
-
-type error += Node_is_lagging
+type error +=
+  | Node_is_bootstrapping
+  | Node_is_bootstrapping_rollup_node
+  | Node_is_lagging
+  | Node_disconnected_from_rollup_node
 
 let () =
   register_error_kind
@@ -81,7 +83,27 @@ let () =
        servers can be outdated"
     Data_encoding.empty
     (function Node_is_lagging -> Some () | _ -> None)
-    (fun () -> Node_is_lagging)
+    (fun () -> Node_is_lagging) ;
+  register_error_kind
+    `Temporary
+    ~id:"node_is_bootstrapping_rollup_node"
+    ~title:"Node is bootstrapping with its Rollup Node"
+    ~description:
+      "Node is bootstrapping with its Rollup node and its view on the \
+       finalized state of the chain can be outdated"
+    Data_encoding.empty
+    (function Node_is_bootstrapping_rollup_node -> Some () | _ -> None)
+    (fun () -> Node_is_bootstrapping_rollup_node) ;
+  register_error_kind
+    `Temporary
+    ~id:"node_disconnected_from_rollup_node"
+    ~title:"Connection to the Rollup Node is broken"
+    ~description:
+      "Node is not connected to its rollup node and its view on the finalized \
+       state of the chain can be outdated"
+    Data_encoding.empty
+    (function Node_disconnected_from_rollup_node -> Some () | _ -> None)
+    (fun () -> Node_disconnected_from_rollup_node)
 
 let client_version =
   Format.sprintf
@@ -147,6 +169,16 @@ let health_check_handler ?delegate_to query =
           Z.Compare.(
             Drift_monitor.last_observed_drift () > query.drift_threshold)
           Node_is_lagging
+      in
+      let* () =
+        fail_when
+          (Rollup_node_follower.status () = `Disconnected)
+          Node_disconnected_from_rollup_node
+      in
+      let* () =
+        fail_when
+          (Evm_events_follower.status () = `Bootstrapping)
+          Node_is_bootstrapping_rollup_node
       in
       return_unit
   | Some evm_node_endpoint ->

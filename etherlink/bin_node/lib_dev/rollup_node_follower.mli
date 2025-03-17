@@ -10,3 +10,5 @@
     event. *)
 val start :
   keep_alive:bool -> proxy:bool -> rollup_node_endpoint:Uri.t -> unit -> unit
+
+val status : unit -> [`Disabled | `Disconnected | `Connected]

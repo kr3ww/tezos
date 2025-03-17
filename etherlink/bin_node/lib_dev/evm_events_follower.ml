@@ -5,6 +5,8 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+let status = ref `Disabled
+
 type parameters = {
   rollup_node_endpoint : Uri.t;
   filter_event : Evm_events.t -> bool;
@@ -217,8 +219,12 @@ let new_rollup_block worker rollup_level =
         to_
     else
       let* () = add_request from in
-      if from = to_ then (* we are catching up *) return_unit
-      else aux ~from:(Int32.succ from) ~to_
+      if from = to_ then (
+        status := `Bootstrapped ;
+        return_unit)
+      else (
+        status := `Bootstrapping ;
+        aux ~from:(Int32.succ from) ~to_)
   in
   match state.last_l1_level with
   | Some last_l1_level
@@ -359,3 +365,5 @@ let worker_add_request ~request =
 
 let new_rollup_block rollup_level =
   worker_add_request ~request:(New_rollup_node_block rollup_level)
+
+let status () = !status
