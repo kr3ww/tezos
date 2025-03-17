@@ -278,8 +278,14 @@ let eth_subscribe ~(kind : Ethereum_types.Subscription.kind) =
         return (stream, stopper)
     | NewPendingTransactions -> return @@ Tx_watcher.create_stream ()
     | Syncing ->
-        (* TODO: https://gitlab.com/tezos/tezos/-/issues/7642 *)
-        Stdlib.failwith "The websocket event [syncing] is not implemented yet."
+        let stream, stopper =
+          Lwt_watcher.create_stream Blueprints_follower.sync_watcher
+        in
+        let current_sync = Blueprints_follower.get_sync () in
+        let stream =
+          Lwt_stream.append (Lwt_stream.return current_sync) stream
+        in
+        return (stream, stopper)
   in
   let stopper () =
     Stdlib.Hashtbl.remove subscriptions id ;

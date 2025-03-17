@@ -1359,14 +1359,25 @@ module Subscription = struct
          (req "pulledStates" quantity_encoding)
          (req "knownStates" quantity_encoding))
 
-  type sync_output = {syncing : bool; status : sync_status}
+  type sync_output = Synced | Syncing of sync_status
 
   let sync_output_encoding =
     let open Data_encoding in
-    conv
-      (fun {syncing; status} -> (syncing, status))
-      (fun (syncing, status) -> {syncing; status})
-      (obj2 (req "syncing" bool) (req "status" sync_status_encoding))
+    union
+      [
+        case
+          ~title:"synced"
+          (Tag 0)
+          bool
+          (function Synced -> Some false | _ -> None)
+          (fun _ -> Synced);
+        case
+          ~title:"syncing"
+          (Tag 1)
+          sync_status_encoding
+          (function Syncing s -> Some s | _ -> None)
+          (fun s -> Syncing s);
+      ]
 
   type 'transaction_object output =
     | NewHeads of 'transaction_object block

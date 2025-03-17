@@ -405,7 +405,7 @@ module Subscription : sig
     knownStates : quantity;
   }
 
-  type sync_output = {syncing : bool; status : sync_status}
+  type sync_output = Synced | Syncing of sync_status
 
   type 'transaction_object output =
     | NewHeads of 'transaction_object block
