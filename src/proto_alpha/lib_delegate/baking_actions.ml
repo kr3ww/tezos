@@ -1024,7 +1024,7 @@ let update_to_level state level_update =
           else
             Node_rpc.dal_attestable_slots
               dal_node_rpc_ctxt
-              ~attestation_level:new_level
+              ~attestation_level:state.level_state.current_level
               (Delegate_slots.own_delegates delegate_slots)
         in
         let next_level_dal_attestable_slots =
