@@ -1,3 +1,11 @@
+GET http://[HOST]:[PORT]/global/block/head/durable/wasm_2_0_0/value?key=/evm/l1_level
+200 OK
+null
+
+GET http://[HOST]:[PORT]/global/block/head/durable/wasm_2_0_0/value?key=/evm/l1_level
+200 OK
+"06000000"
+
 
 ./octez-client rpc list
 
