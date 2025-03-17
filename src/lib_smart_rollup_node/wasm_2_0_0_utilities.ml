@@ -24,7 +24,7 @@ let get_wasm_pvm_state context block_hash context_hash =
     | None ->
         tzfail
           (Rollup_node_errors.Cannot_checkout_context
-             (block_hash, Some context_hash))
+             (Some block_hash, Some context_hash))
     | Some ctxt -> return ctxt
   in
   let*! state = Context.PVMState.find ctxt in

@@ -60,16 +60,13 @@ let fix_commitment (node_ctxt : Node_context.rw) level =
       Sc_rollup_block.most_recent_commitment pred.header
   in
   Reference.set node_ctxt.current_protocol protocol ;
-  let* ctxt =
-    Node_context.checkout_context node_ctxt l2_block.header.block_hash
-  in
   let* new_commitment =
     Publisher.create_commitment_if_necessary
       plugin
       node_ctxt
       ~predecessor:l2_block.header.predecessor
       level
-      ctxt
+      l2_block.header.context
   in
   let l2_block, action =
     if

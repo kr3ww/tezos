@@ -55,7 +55,8 @@ type error +=
       inbox : Octez_smart_rollup.Inbox.t;
     }
   | Missing_PVM_state of Block_hash.t * Int32.t
-  | Cannot_checkout_context of Block_hash.t * Smart_rollup_context_hash.t option
+  | Cannot_checkout_context of
+      Block_hash.t option * Smart_rollup_context_hash.t option
   | Cannot_checkout_l2_header
   | No_batcher
   | No_dal_injector
@@ -265,19 +266,26 @@ let () =
     ~title:"Internal error: Cannot checkout context"
     ~description:
       "The rollup node cannot checkout the context registered for the block."
-    ~pp:(fun ppf (block, context_hash) ->
-      Format.fprintf
-        ppf
-        "The context %sfor block %a cannot be checkouted"
-        (Option.fold
-           ~none:""
-           ~some:Smart_rollup_context_hash.to_b58check
-           context_hash)
-        Block_hash.pp
-        block)
+    ~pp:(fun ppf (block, context) ->
+      let what =
+        match (block, context) with
+        | Some block, Some context_hash ->
+            Format.asprintf
+              "%a for block %a "
+              Smart_rollup_context_hash.pp
+              context_hash
+              Block_hash.pp
+              block
+        | None, Some context_hash ->
+            Smart_rollup_context_hash.to_b58check context_hash ^ " "
+        | Some block, None ->
+            Format.asprintf "for block %a " Block_hash.pp block
+        | None, None -> ""
+      in
+      Format.fprintf ppf "The context %scannot be checked out" what)
     Data_encoding.(
       obj2
-        (req "block" Block_hash.encoding)
+        (opt "block" Block_hash.encoding)
         (opt "context" Smart_rollup_context_hash.encoding))
     (function
       | Cannot_checkout_context (block, context) -> Some (block, context)
@@ -290,7 +298,7 @@ let () =
     ~title:"Internal error: Cannot checkout L2 header"
     ~description:
       "The rollup node cannot checkout the l2 header registered for the block."
-    ~pp:(fun ppf () -> Format.fprintf ppf "The l2 header cannot be checkouted")
+    ~pp:(fun ppf () -> Format.fprintf ppf "The l2 header cannot be checked out")
     Data_encoding.unit
     (function Cannot_checkout_l2_header -> Some () | _ -> None)
     (fun () -> Cannot_checkout_l2_header) ;

@@ -170,12 +170,19 @@ let process_head plugin (node_ctxt : _ Node_context.t)
   let first_inbox_level = node_ctxt.genesis_info.level |> Int32.succ in
   let* ctxt = previous_context node_ctxt ~predecessor in
   if head.level >= first_inbox_level then
-    transition_pvm plugin node_ctxt ctxt predecessor head inbox_and_messages
+    let* ctxt, nb_msgs, nb_ticks, tick =
+      transition_pvm plugin node_ctxt ctxt predecessor head inbox_and_messages
+    in
+    let*! hash = Context.commit ctxt in
+    return (hash, nb_msgs, nb_ticks, tick)
   else if head.level = node_ctxt.genesis_info.level then
     let* state, _ = genesis_state plugin ~genesis_block:head.hash node_ctxt in
     let*! ctxt = Context.PVMState.set ctxt state in
-    return (ctxt, 0, 0L, Z.zero)
-  else return (ctxt, 0, 0L, Z.zero)
+    let*! hash = Context.commit ctxt in
+    return (hash, 0, 0L, Z.zero)
+  else
+    let*! hash = Context.commit ctxt in
+    return (hash, 0, 0L, Z.zero)
 
 (** Returns the starting evaluation before the evaluation of the block. It
     contains the PVM state at the end of the execution of the previous block and

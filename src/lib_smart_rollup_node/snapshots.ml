@@ -82,7 +82,8 @@ let check_head (head : Sc_rollup_block.t) context =
   let*! head_ctxt = Context.checkout context head.header.context in
   let*? () =
     error_when (Option.is_none head_ctxt)
-    @@ error_of_fmt "Head context cannot be checkouted, won't produce snapshot."
+    @@ error_of_fmt
+         "Head context cannot be checked out, won't produce snapshot."
   in
   return head
 
@@ -479,7 +480,7 @@ let reconstruct_level_context ~predecessor (node_ctxt : _ Node_context.t) level
   let* (module Plugin) =
     Protocol_plugins.proto_plugin_for_level node_ctxt level
   in
-  let* ctxt, _num_messages, _num_ticks, _initial_tick =
+  let* context_hash, _num_messages, _num_ticks, _initial_tick =
     Interpreter.process_head
       (module Plugin)
       node_ctxt
@@ -487,7 +488,6 @@ let reconstruct_level_context ~predecessor (node_ctxt : _ Node_context.t) level
       (hash_level_of_l2_block block)
       (inbox, messages)
   in
-  let*! context_hash = Context.commit ctxt in
   assert (Smart_rollup_context_hash.(context_hash = block.header.context)) ;
   return block
 

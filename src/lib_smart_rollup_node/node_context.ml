@@ -183,7 +183,8 @@ let checkout_context node_ctxt block_hash =
     let open Result_syntax in
     match context_hash with
     | None ->
-        tzfail (Rollup_node_errors.Cannot_checkout_context (block_hash, None))
+        tzfail
+          (Rollup_node_errors.Cannot_checkout_context (Some block_hash, None))
     | Some context -> return context
   in
   let*! ctxt = Context.checkout node_ctxt.context context_hash in
@@ -191,7 +192,7 @@ let checkout_context node_ctxt block_hash =
   | None ->
       tzfail
         (Rollup_node_errors.Cannot_checkout_context
-           (block_hash, Some context_hash))
+           (Some block_hash, Some context_hash))
   | Some ctxt -> return ctxt
 
 let dal_supported node_ctxt =

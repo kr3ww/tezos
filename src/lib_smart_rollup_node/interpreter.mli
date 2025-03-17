@@ -33,11 +33,11 @@
     the PVM after the evaluation. *)
 val process_head :
   (module Protocol_plugin_sig.PARTIAL) ->
-  'a Node_context.t ->
+  Node_context.rw ->
   predecessor:Layer1.head ->
   Layer1.head ->
   Octez_smart_rollup.Inbox.t * string list ->
-  ('a Context.t * int * int64 * Z.t) tzresult Lwt.t
+  (Smart_rollup_context_hash.t * int * int64 * Z.t) tzresult Lwt.t
 
 type original_genesis_state = Original of Context.pvmstate
 

@@ -185,8 +185,16 @@ let genesis_commitment (module Plugin : Protocol_plugin_sig.S)
   commitment
 
 let create_commitment_if_necessary plugin (node_ctxt : _ Node_context.t)
-    ~predecessor current_level ctxt =
+    ~predecessor current_level context_hash =
   let open Lwt_result_syntax in
+  let*! ctxt = Context.checkout node_ctxt.context context_hash in
+  let* ctxt =
+    match ctxt with
+    | None ->
+        tzfail
+          (Rollup_node_errors.Cannot_checkout_context (None, Some context_hash))
+    | Some ctxt -> return ctxt
+  in
   if current_level = node_ctxt.genesis_info.level then
     let*! () = Commitment_event.compute_commitment current_level in
     let+ genesis_commitment = genesis_commitment plugin node_ctxt ctxt in
@@ -217,7 +225,7 @@ let create_commitment_if_necessary plugin (node_ctxt : _ Node_context.t)
     else return_none
 
 let process_head plugin (node_ctxt : _ Node_context.t) ~predecessor
-    Layer1.{level; header = _; _} ctxt =
+    Layer1.{level; header = _; _} context_hash =
   let open Lwt_result_syntax in
   let current_level = level in
   let* commitment =
@@ -226,7 +234,7 @@ let process_head plugin (node_ctxt : _ Node_context.t) ~predecessor
       node_ctxt
       ~predecessor
       current_level
-      ctxt
+      context_hash
   in
   match commitment with
   | None -> return_none

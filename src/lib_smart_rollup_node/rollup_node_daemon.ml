@@ -106,8 +106,16 @@ let maybe_split_context node_ctxt commitment_hash head_level =
 
 (** Register outbox messages if any. *)
 let register_outbox_messages (module Plugin : Protocol_plugin_sig.S) node_ctxt
-    ctxt level =
+    context_hash level =
   let open Lwt_result_syntax in
+  let*! ctxt = Context.checkout node_ctxt.Node_context.context context_hash in
+  let* ctxt =
+    match ctxt with
+    | None ->
+        tzfail
+          (Rollup_node_errors.Cannot_checkout_context (None, Some context_hash))
+    | Some ctxt -> return ctxt
+  in
   let* pvm_state = Context.PVMState.get ctxt in
   let*! outbox_messages =
     Plugin.Pvm.get_outbox_messages node_ctxt pvm_state ~outbox_level:level
@@ -149,7 +157,7 @@ let process_unseen_head ({node_ctxt; _} as state) ~catching_up ~predecessor
   (* Avoid storing and publishing commitments if the head is not final. *)
   (* Avoid triggering the pvm execution if this has been done before for
      this head. *)
-  let* ctxt, _num_messages, num_ticks, initial_tick =
+  let* context_hash, _num_messages, num_ticks, initial_tick =
     Interpreter.process_head
       (module Plugin)
       node_ctxt
@@ -157,14 +165,13 @@ let process_unseen_head ({node_ctxt; _} as state) ~catching_up ~predecessor
       (Layer1.head_of_header head)
       (inbox, messages)
   in
-  let*! context_hash = Context.commit ctxt in
   let* commitment_hash =
     Publisher.process_head
       state.plugin
       node_ctxt
       ~predecessor:predecessor.hash
       head
-      ctxt
+      context_hash
   in
   let* () = maybe_split_context node_ctxt commitment_hash head.level in
   let* () =
@@ -179,7 +186,9 @@ let process_unseen_head ({node_ctxt; _} as state) ~catching_up ~predecessor
       let+ pred = Node_context.get_l2_block node_ctxt predecessor.hash in
       Sc_rollup_block.most_recent_commitment pred.header
   in
-  let* () = register_outbox_messages state.plugin node_ctxt ctxt level in
+  let* () =
+    register_outbox_messages state.plugin node_ctxt context_hash level
+  in
   let header =
     Sc_rollup_block.
       {
@@ -258,9 +267,12 @@ and update_l2_chain ({node_ctxt; _} as state) ~catching_up
         (* TODO: https://gitlab.com/tezos/tezos/-/issues/7731
            This just overwrites the outbox messages with the correct ones for
            the level but we need to properly handle reorgs in the storage. *)
-        let* ctxt = Node_context.checkout_context node_ctxt head.hash in
         let* () =
-          register_outbox_messages state.plugin node_ctxt ctxt head.level
+          register_outbox_messages
+            state.plugin
+            node_ctxt
+            l2_block.header.context
+            head.level
         in
         Node_context.set_l2_head node_ctxt l2_block
   | `New l2_block ->
@@ -747,7 +759,7 @@ module Internal_for_tests = struct
         ~predecessor
         messages
     in
-    let* ctxt, _num_messages, num_ticks, initial_tick =
+    let* context_hash, _num_messages, num_ticks, initial_tick =
       Interpreter.process_head
         (module Plugin)
         node_ctxt
@@ -755,14 +767,13 @@ module Internal_for_tests = struct
         (Layer1.head_of_header head)
         (inbox, messages)
     in
-    let*! context_hash = Context.commit ctxt in
     let* commitment_hash =
       Publisher.process_head
         (module Plugin)
         node_ctxt
         ~predecessor:predecessor.Layer1.hash
         head
-        ctxt
+        context_hash
     in
     let level = head.level in
     let* previous_commitment_hash =
@@ -773,7 +784,9 @@ module Internal_for_tests = struct
         let+ pred = Node_context.get_l2_block node_ctxt predecessor.hash in
         Sc_rollup_block.most_recent_commitment pred.header
     in
-    let* () = register_outbox_messages (module Plugin) node_ctxt ctxt level in
+    let* () =
+      register_outbox_messages (module Plugin) node_ctxt context_hash level
+    in
     let header =
       Sc_rollup_block.
         {
