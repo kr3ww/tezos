@@ -1304,6 +1304,8 @@ end) : sig
   end
 end
 
+val obtain_all_link_flavours : unit -> string list
+
 (** Get a name for a given target, to display in errors.
 
     If a target has multiple names, one is chosen arbitrarily.

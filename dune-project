@@ -119,6 +119,7 @@
 (package (name tezos-injector-022-PsRiotum)(allow_empty))
 (package (name tezos-injector-alpha)(allow_empty))
 (package (name tezos-lazy-containers-tests)(allow_empty))
+(package (name tezos-link-deps-gen))
 (package (name tezos-micheline-rewriting))
 (package (name tezos-openapi))
 (package (name tezos-protocol-000-Ps9mPmXa))

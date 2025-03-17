@@ -60,4 +60,6 @@ module LinkDeps : functor (TU : TargetUtilsSig) -> sig
 
   (** Register an internal target corresponding to a linking archive. *)
   val register_target : TU.target -> LinkTypes.archive -> t
+
+  val all_link_flavours : unit -> string list
 end

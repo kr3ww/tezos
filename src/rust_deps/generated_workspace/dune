@@ -1,0 +1,14 @@
+; This file was automatically generated, do not edit.
+; Edit file manifest/main.ml instead.
+
+(library
+ (name tezos_link_deps_gen)
+ (public_name tezos-link-deps-gen)
+ (instrumentation (backend bisect_ppx)))
+
+(dirs :standard .cargo (not target))
+
+(rule
+ (targets wasmer.h wasm.h)
+ (deps (file build_headers.sh) (source_tree wasmer-3.3.0))
+ (action (no-infer (bash ./build_headers.sh))))

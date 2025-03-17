@@ -84,6 +84,77 @@ let exclude filename =
   | "manifest" :: "dune" :: _ -> true
   | _ -> false
 
+(* ! CAUTION: This needs to be the last registered target as it depends on the registered sets of rust deps of other targets *)
+let gen_link_deps () =
+  let module GlobalLinkDeps = Internals.Product (struct
+    let name = "tezos-link-deps"
+
+    let source =
+      ["src/"; "sdk/"; "etherlink/"; "irmin/"; "brassaia/"; "rust-toolchain"]
+  end) in
+  let hyphenate name = String.map (fun c -> if c = '_' then '-' else c) name in
+  let link_archives = Manifest.obtain_all_link_flavours () in
+  let prepend_and_fold initial_rules dune_gen =
+    Dune.of_list (initial_rules @ List.map dune_gen link_archives)
+  in
+  let _link_deps =
+    GlobalLinkDeps.public_lib
+      "tezos-link-deps-gen"
+      ~path:"src/rust_deps/generated_workspace"
+      ~synopsis:"Tezos Rust Dependencies"
+      ~foreign_archives:link_archives
+      ~dune:
+        Dune.(
+          prepend_and_fold
+            [
+              [
+                S "dirs";
+                S ":standard";
+                (* We need this stanza to ensure .cargo can be used as a
+                   dependency via source_tree. *)
+                S ".cargo";
+                (* Do not track Cargo output directory. *)
+                [S "not"; S "target"];
+              ];
+              (* Separate the wasmer header files rule *)
+              [
+                S "rule";
+                [S "targets"; S "wasmer.h"; S "wasm.h"];
+                [
+                  S "deps";
+                  [S "file"; S "build_headers.sh"];
+                  [S "source_tree"; S "wasmer-3.3.0"];
+                ];
+                [S "action"; [S "no-infer"; [S "bash"; S "./build_headers.sh"]]];
+              ];
+            ]
+            (fun name ->
+              [
+                S "rule";
+                [S "targets"; S ("lib" ^ name ^ ".a"); S ("dll" ^ name ^ ".so")];
+                (* TODO: source_tree depend on rust_dep flavour *)
+                [
+                  S "deps";
+                  [S "file"; S "build.sh"];
+                  [S "file"; S "Cargo.toml"];
+                  [S "file"; S "Cargo.lock"];
+                  [S "file"; S "../../../rust-toolchain"];
+                  [S "source_tree"; S ".cargo"];
+                  [S "source_tree"; S "../rustzcash_deps"];
+                  [S "source_tree"; S "wasmer-3.3.0"];
+                  [S "source_tree"; S "src"];
+                  [S "source_tree"; S "../riscv"];
+                  [S "source_tree"; S "../kernel_sdk"];
+                  [S "source_tree"; S "../../sdk/rust"];
+                ];
+                [
+                  S "action";
+                  [S "no-infer"; [S "bash"; S ("./build.sh " ^ hyphenate name)]];
+                ];
+              ]))
+  in
+  ()
+
 let () =
   (* [make_tezt_exe] makes the global executable that contains all tests.
      [generate] gives it the list of libraries that register Tezt tests
@@ -123,6 +194,7 @@ let () =
       ~opam:""
       ~deps:(tezt_exe_deps @ test_libs)
   in
+  gen_link_deps () ;
   generate
     ~make_tezt_exe
     ~tezt_exe_deps

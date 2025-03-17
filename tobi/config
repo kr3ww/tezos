@@ -117,6 +117,7 @@ tezos-injector-021-PsQuebec: src/proto_021_PsQuebec/lib_injector
 tezos-injector-022-PsRiotum: src/proto_022_PsRiotum/lib_injector
 tezos-injector-alpha: src/proto_alpha/lib_injector
 tezos-lazy-containers-tests: src/lib_lazy_containers/test
+tezos-link-deps-gen: src/rust_deps/generated_workspace
 tezos-micheline-rewriting: src/lib_benchmark/lib_micheline_rewriting, src/lib_benchmark/lib_micheline_rewriting/test
 tezos-openapi: src/lib_openapi
 tezos-protocol-000-Ps9mPmXa: src/proto_000_Ps9mPmXa/lib_protocol

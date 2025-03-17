@@ -13,6 +13,27 @@ module LinkTypes = struct
   (* A sum type was chosen to signal currently only rust deps are supported. *)
   type t = RustDep of rust_dep
 
+  let name link_dep =
+    match link_dep with
+    | RustDep ZCash -> "zcash"
+    | RustDep Wasmer_riscvPvm -> "wasmer_riscv"
+    | RustDep EtherlinkWasmRuntime -> "etherlink"
+
+  let compare_link_deps a b =
+    let dep_id ld =
+      match ld with
+      | RustDep ZCash -> 1
+      | RustDep Wasmer_riscvPvm -> 2
+      | RustDep EtherlinkWasmRuntime -> 3
+    in
+    compare (dep_id a) (dep_id b)
+
+  module LinkDepSet = Set.Make (struct
+    type nonrec t = t
+
+    let compare = compare_link_deps
+  end)
+
   (** Hard coded path of rust lib targets used "behind the scenes" 
       to avoid more confusion in the manifest *)
   let path_of_rust_lib lib =
@@ -63,26 +84,16 @@ module LinkTypes = struct
     | head :: tail -> Some (List.fold_left reduce head tail)
 
   let link_flags_of archive =
-    let lib_name_arg =
+    let archive_name_arg =
       match archive with
       | Rustzcash_deps -> "-loctez_rustzcash_deps"
       | Rust_deps -> "-loctez_rust_deps"
       | Etherlink_wasm_runtime -> "-loctez_evm_node_rust_deps"
     in
-    ["-cclib"; lib_name_arg]
+    ["-cclib"; archive_name_arg]
 
   (** Linking dependencies only reduce by removing suplicates *)
-  let reduce_link_deps link_deps =
-    let dep_id d =
-      match d with
-      | ZCash -> 1
-      | Wasmer_riscvPvm -> 2
-      | EtherlinkWasmRuntime -> 3
-    in
-    let compare a b =
-      match (a, b) with RustDep a, RustDep b -> compare (dep_id a) (dep_id b)
-    in
-    List.sort_uniq compare link_deps
+  let reduce_link_deps link_deps = List.sort_uniq compare_link_deps link_deps
 end
 
 type t = LinkTypes.t
@@ -112,30 +123,44 @@ end
 module LinkDeps (TU : TargetUtilsSig) = struct
   open LinkTypes
 
-  module RustDeps = struct
-    module ArchiveImplMap = Map.Make (struct
-      type t = archive
+  module LinkSets = struct
+    let registered_link_sets : string list ref = ref []
 
-      let compare a b = compare (archive_level a) (archive_level b)
-    end)
+    (** Generates the cargo workspace member name from a set of rust deps.
+      Name is "octez_rust_deps_<deps>" where deps is the concatenation 
+      of the distinct rust deps *)
+    let dep_set_name link_deps =
+      link_deps |> LinkDepSet.to_list |> List.map name
+      |> List.map (String.cat "_")
+      |> List.fold_left String.cat "octez_rust_deps"
 
-    let implementor_of_archive : TU.target ArchiveImplMap.t ref =
-      ref ArchiveImplMap.empty
+    let add_link_dep_set dep_set =
+      if Bool.not @@ LinkDepSet.is_empty dep_set then
+        let name = dep_set_name dep_set in
+        let to_add =
+          if List.mem name !registered_link_sets then [] else [name]
+        in
+        registered_link_sets := !registered_link_sets @ to_add
 
-    let target_implementing_archive archive =
-      ArchiveImplMap.find archive !implementor_of_archive
-
-    let register_target target archive =
-      implementor_of_archive :=
-        ArchiveImplMap.add archive target !implementor_of_archive
+    let all_link_flavours () = !registered_link_sets
   end
+
+  (** For an executable, obtain the rust library required given by the declared linking dependencies. *)
+  let compute_archive_of all_link_deps =
+    let unique_link_deps = reduce_link_deps all_link_deps in
+    let archive =
+      unique_link_deps
+      |> List.map LinkTypes.archive_of
+      |> LinkTypes.reduce_archives
+    in
+    (archive, LinkDepSet.of_list unique_link_deps)
 
   let compute_inline archive inline_tests inline_tests_libraries
       inline_tests_link_flags =
     (* This check is needed in order to not add inline_tests options for targets
        which do not define inline_tests, causing a crash in later checks in the manifest *)
     if Option.is_none inline_tests then
-      (inline_tests, inline_tests_libraries, inline_tests_link_flags)
+      (inline_tests, inline_tests_libraries, inline_tests_link_flags, false)
     else
       let inline_tests_link_flags =
         Option.value ~default:[] inline_tests_link_flags
@@ -153,7 +178,8 @@ module LinkDeps (TU : TargetUtilsSig) = struct
       in
       ( inline_tests,
         Some (inline_tests_libraries @ [rust_lib_target]),
-        Some (inline_tests_link_flags @ link_flags) )
+        Some (inline_tests_link_flags @ link_flags),
+        true )
 
   let compute_link_deps kind link_deps deps =
     let reduced_link_deps =
@@ -162,21 +188,13 @@ module LinkDeps (TU : TargetUtilsSig) = struct
       |> List.map TU.get_link_deps |> List.flatten |> List.append link_deps
       |> reduce_link_deps
     in
-    let archive =
-      reduced_link_deps
-      |> List.map LinkTypes.archive_of
-      |> LinkTypes.reduce_archives
-    in
-    let extra_target =
-      if TU.is_internal_kind_lib kind then None
-      else archive |> Option.map RustDeps.target_implementing_archive
+    let link_set = LinkDepSet.of_list reduced_link_deps in
+    let extra_link_set, required =
+      if TU.is_internal_kind_lib kind then (None, false)
+      else (Some link_set, true)
     in
     (* Only need to add to concrete dependencies if target is an executable *)
-    let deps =
-      if TU.is_internal_kind_lib kind then deps
-      else deps @ Option.to_list extra_target
-    in
-    (deps, reduced_link_deps, archive)
+    (deps, reduced_link_deps, extra_link_set, required)
 
   let compute_opts ~kind ~deps ~link_deps ~inline_tests ~inline_tests_libraries
       ~inline_tests_link_flags =
@@ -207,21 +225,39 @@ module LinkDeps (TU : TargetUtilsSig) = struct
             (TU.debug_kind kind))
       (List.filter_map Fun.id @@ List.flatten
       @@ Option.to_list inline_tests_libraries) ;
-    let deps, link_deps, rust_lib = compute_link_deps kind link_deps deps in
-    let inline_tests, inline_tests_libraries, inline_tests_link_flags =
+    let deps, link_deps, archive, link_dep_set, exe_required =
+      compute_link_deps kind link_deps deps
+    in
+    let ( inline_tests,
+          inline_tests_libraries,
+          inline_tests_link_flags,
+          inline_required ) =
       compute_inline
-        rust_lib
+        archive
         inline_tests
         inline_tests_libraries
         inline_tests_link_flags
     in
+    (* Register the link dep set if an executable might need it.
+       The archive needs registered if it is non empty and if either:
+        - the current target defines an executable
+        - an inline test requires it *)
+    let some_str = if Option.is_some archive then "Some " else "None " in
+    let exe_str = if exe_required then "EXE " else "0 " in
+    let inl_str = if inline_required then "INL " else "0 " in
+    print_string @@ "\n >> target: " ^ TU.debug_kind kind ^ ": " ^ some_str
+    ^ "&& (" ^ exe_str ^ "|| " ^ inl_str ^ ")" ^ "   Link deps cnt = "
+    ^ Int.to_string (List.length link_deps) ;
+
+    if Option.is_some archive && (exe_required || inline_required) then
+      LinkSets.add_link_dep_set link_dep_set ;
     ( deps,
       link_deps,
       inline_tests,
       inline_tests_libraries,
       inline_tests_link_flags )
 
-  let register_target target archive =
-    RustDeps.register_target target archive ;
-    LinkTypes.deps_implemented_by archive
+  let register_target target archive = LinkTypes.deps_implemented_by archive
+
+  let all_link_flavours = LinkSets.all_link_flavours
 end

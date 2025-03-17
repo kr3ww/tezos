@@ -1554,6 +1554,9 @@ module Target = struct
     let conflicts = List.filter_map Fun.id conflicts in
     let deps = List.filter_map Fun.id deps in
     let link_deps = List.filter_map Fun.id link_deps in
+    print_string @@ "\n\n Target: " ^ kind_name_for_errors kind
+    ^ " link deps cnt = "
+    ^ Int.to_string (List.length link_deps) ;
     let ( deps,
           link_deps,
           inline_tests,
@@ -2596,6 +2599,8 @@ end
 (*****************************************************************************)
 (*                                GENERATOR                                  *)
 (*****************************************************************************)
+
+let obtain_all_link_flavours = Target.TargetLinkDeps.all_link_flavours
 
 let checks_done = ref false
 
