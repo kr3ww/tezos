@@ -72,7 +72,7 @@ val ensure_data_dir :
 val upgrade_data_dir :
   data_dir:string ->
   Genesis.t ->
-  chain_name:Distributed_db_version.Name.t ->
+  chain_name:Tezos_version.Name.t ->
   sandbox_parameters:(string * Data_encoding.json) option ->
   unit tzresult Lwt.t
 

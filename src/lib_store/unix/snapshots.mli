@@ -133,8 +133,8 @@ type error +=
   | Empty_floating_store
   | Cannot_remove_tmp_export_directory of string
   | Inconsistent_chain_import of {
-      expected : Distributed_db_version.Name.t;
-      got : Distributed_db_version.Name.t;
+      expected : Tezos_version.Name.t;
+      got : Tezos_version.Name.t;
     }
   | Inconsistent_imported_block of Block_hash.t * Block_hash.t
 
@@ -176,7 +176,7 @@ val export :
   block:Block_services.block ->
   store_dir:string ->
   context_root_dir:string ->
-  chain_name:Distributed_db_version.Name.t ->
+  chain_name:Tezos_version.Name.t ->
   progress_display_mode:Animation.progress_display_mode ->
   Genesis.t ->
   unit tzresult Lwt.t
@@ -203,7 +203,7 @@ val import :
   ?check_consistency:bool ->
   dst_store_dir:string ->
   dst_context_root_dir:string ->
-  chain_name:Distributed_db_version.Name.t ->
+  chain_name:Tezos_version.Name.t ->
   configured_history_mode:History_mode.t option ->
   user_activated_upgrades:User_activated.upgrades ->
   user_activated_protocol_overrides:User_activated.protocol_overrides ->

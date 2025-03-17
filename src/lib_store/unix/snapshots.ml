@@ -81,8 +81,8 @@ type error +=
   | Cannot_remove_tmp_export_directory of string
   | Inconsistent_version_import of {expected : int list; got : int}
   | Inconsistent_chain_import of {
-      expected : Distributed_db_version.Name.t;
-      got : Distributed_db_version.Name.t;
+      expected : Tezos_version.Name.t;
+      got : Tezos_version.Name.t;
     }
   | Inconsistent_history_mode_import of {
       requested : History_mode.t;
@@ -484,7 +484,7 @@ let () =
     ~pp:(fun ppf (expected, got) ->
       let get_chain_name_info chain_name =
         let chain_name =
-          Format.asprintf "%a" Distributed_db_version.Name.pp chain_name
+          Format.asprintf "%a" Tezos_version.Name.pp chain_name
         in
         (* We assume the chain_name to be formatted as "TEZOS_<CHAIN-NAME>_<TIMESTAMP>". *)
         String.lowercase_ascii
@@ -506,8 +506,8 @@ let () =
         expected_chain_name
         chain_name)
     (obj2
-       (req "expected" Distributed_db_version.Name.encoding)
-       (req "got" Distributed_db_version.Name.encoding))
+       (req "expected" Tezos_version.Name.encoding)
+       (req "got" Tezos_version.Name.encoding))
     (function
       | Inconsistent_chain_import {expected; got} -> Some (expected, got)
       | _ -> None)
@@ -661,7 +661,7 @@ let cemented_buffer_size = 4096 * 1024
 
 module Snapshot_metadata = struct
   type metadata = {
-    chain_name : Distributed_db_version.Name.t;
+    chain_name : Tezos_version.Name.t;
     history_mode : History_mode.t;
     block_hash : Block_hash.t;
     level : Int32.t;
@@ -676,7 +676,7 @@ module Snapshot_metadata = struct
       (fun (chain_name, history_mode, block_hash, level, timestamp) ->
         {chain_name; history_mode; block_hash; level; timestamp})
       (obj5
-         (req "chain_name" Distributed_db_version.Name.encoding)
+         (req "chain_name" Tezos_version.Name.encoding)
          (req "mode" History_mode.encoding)
          (req "block_hash" Block_hash.encoding)
          (req "level" int32)
@@ -693,7 +693,7 @@ module Snapshot_metadata = struct
     Format.fprintf
       ppf
       "chain %a, block hash %a at level %ld, timestamp %a in %a"
-      Distributed_db_version.Name.pp
+      Tezos_version.Name.pp
       chain_name
       Block_hash.pp
       block_hash
@@ -825,7 +825,7 @@ let default_snapshot_filename (metadata : Snapshot_metadata.t) =
   let default_name =
     Format.asprintf
       "%a-%a-%ld.%a"
-      Distributed_db_version.Name.pp
+      Tezos_version.Name.pp
       chain_name
       Block_hash.pp
       block_hash
@@ -2017,7 +2017,7 @@ module type Snapshot_exporter = sig
     block:Block_services.block ->
     store_dir:string ->
     context_root_dir:string ->
-    chain_name:Distributed_db_version.Name.t ->
+    chain_name:Tezos_version.Name.t ->
     progress_display_mode:Animation.progress_display_mode ->
     Genesis.t ->
     unit tzresult Lwt.t
@@ -3688,7 +3688,7 @@ module type Snapshot_importer = sig
     ?check_consistency:bool ->
     dst_store_dir:[`Store_dir] Naming.directory ->
     dst_context_root_dir:string ->
-    chain_name:Distributed_db_version.Name.t ->
+    chain_name:Tezos_version.Name.t ->
     configured_history_mode:History_mode.t option ->
     user_activated_upgrades:User_activated.upgrades ->
     user_activated_protocol_overrides:User_activated.protocol_overrides ->
@@ -4092,7 +4092,7 @@ module Make_snapshot_importer (Importer : IMPORTER) : Snapshot_importer = struct
         Snapshot_metadata.get_chain_name snapshot_metadata
       in
       fail_unless
-        (Distributed_db_version.Name.equal chain_name metadata_chain_name)
+        (Tezos_version.Name.equal chain_name metadata_chain_name)
         (Inconsistent_chain_import
            {expected = metadata_chain_name; got = chain_name})
     in

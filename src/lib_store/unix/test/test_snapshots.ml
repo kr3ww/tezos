@@ -110,7 +110,7 @@ let export_import ~test_descr ~previously_baked_blocks ?exported_block_hash
   let* () = check_invariants chain_store in
   let open Filename.Infix in
   let snapshot_path = store_dir // "snapshot.full" in
-  let chain_name = Distributed_db_version.Name.of_string "test" in
+  let chain_name = Tezos_version.Name.of_string "test" in
   let exported_block =
     match exported_block_hash with
     | None -> `Alias (`Checkpoint, 0)
@@ -515,7 +515,7 @@ let test_rolling speed export_mode =
        force merges by setting a new head via [bake] *)
     let open Filename.Infix in
     let snapshot_path = store_dir // "snapshot.rolling" in
-    let chain_name = Distributed_db_version.Name.of_string "test" in
+    let chain_name = Tezos_version.Name.of_string "test" in
     let dst_dir = store_dir // "imported_store" in
     let dst_store_dir = dst_dir // "store" in
     let dst_context_root_dir = dst_dir in
@@ -637,7 +637,7 @@ let test_drag_after_import speed export_mode =
         force merges by setting a new head via [bake] *)
     let open Filename.Infix in
     let snapshot_path = store_dir // "snapshot.rolling" in
-    let chain_name = Distributed_db_version.Name.of_string "test" in
+    let chain_name = Tezos_version.Name.of_string "test" in
     let dst_dir = store_dir // "imported_store" in
     let dst_store_dir = dst_dir // "store" in
     let dst_context_root_dir = dst_dir in

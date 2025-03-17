@@ -74,7 +74,7 @@ let wrap f _switch () =
       Lwt_utils_unix.with_tempdir "tezos_test_" (fun test_dir ->
           let open Lwt_syntax in
           let* store = init_chain test_dir in
-          let* r = init_mock_p2p Distributed_db_version.Name.zero in
+          let* r = init_mock_p2p Tezos_version.Name.zero in
           match r with
           | Ok p2p ->
               (* Create state *)

@@ -706,7 +706,7 @@ module Version = struct
       P2p.announced_version net
     in
     [
-      Format.asprintf "%a" Distributed_db_version.Name.pp chain_name;
+      Format.asprintf "%a" Tezos_version.Name.pp chain_name;
       Format.asprintf "%a" Distributed_db_version.pp distributed_db_version;
       Format.asprintf "%a" P2p_version.pp p2p_version;
     ]

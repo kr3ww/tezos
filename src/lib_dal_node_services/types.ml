@@ -684,7 +684,7 @@ module Version = struct
       (fun (chain_name, distributed_db_version, p2p_version) ->
         Network_version.{chain_name; distributed_db_version; p2p_version})
       (obj3
-         (req "chain_name" Distributed_db_version.Name.encoding)
+         (req "chain_name" Tezos_version.Name.encoding)
          (req "gossipsub" Distributed_db_version.encoding)
          (req "p2p_version" P2p_version.encoding))
 

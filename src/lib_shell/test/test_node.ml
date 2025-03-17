@@ -44,8 +44,8 @@ let init_config (* (f : 'a -> unit -> unit Lwt.t) *) f test_dir switch () :
     let open Filename.Infix in
     {
       genesis = Shell_test_helpers.genesis;
-      chain_name = Distributed_db_version.Name.zero;
-      sandboxed_chain_name = Distributed_db_version.Name.zero;
+      chain_name = Tezos_version.Name.zero;
+      sandboxed_chain_name = Tezos_version.Name.zero;
       user_activated_upgrades = [];
       user_activated_protocol_overrides = [];
       operation_metadata_size_limit = Unlimited;

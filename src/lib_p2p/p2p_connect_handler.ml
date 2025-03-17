@@ -924,7 +924,7 @@ module Internal_for_tests = struct
     P2p_params.
       {
         encoding = [];
-        chain_name = Distributed_db_version.Name.of_string "";
+        chain_name = Tezos_version.Name.of_string "";
         distributed_db_versions = [Distributed_db_version.zero];
       }
 

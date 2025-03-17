@@ -44,7 +44,7 @@ let default_p2p_port = 9732
 
 let default_discovery_port = 10732
 
-type chain_name = Distributed_db_version.Name.t
+type chain_name = Tezos_version.Name.t
 
 type blockchain_network = {
   alias : string option;
@@ -65,7 +65,7 @@ let make_blockchain_network ~alias ~chain_name ?old_chain_name
     ?(user_activated_upgrades = []) ?(user_activated_protocol_overrides = [])
     ?(default_bootstrap_peers = []) ?genesis_parameters
     ?(dal_config = Tezos_crypto_dal.Cryptobox.Config.default) genesis =
-  let of_string = Distributed_db_version.Name.of_string in
+  let of_string = Tezos_version.Name.of_string in
   {
     alias = Some alias;
     genesis;
@@ -278,7 +278,7 @@ let blockchain_network_encoding : blockchain_network Data_encoding.t =
         default_bootstrap_peers;
         dal_config;
       })
-    (let chain = Distributed_db_version.Name.encoding in
+    (let chain = Tezos_version.Name.encoding in
      obj10
        (req "genesis" Genesis.encoding)
        (opt "genesis_parameters" Genesis.Parameters.encoding)

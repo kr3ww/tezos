@@ -54,7 +54,7 @@ val encoding : t P2p_params.app_message_encoding list
 
 val distributed_db_versions : Distributed_db_version.t list
 
-val cfg : Distributed_db_version.Name.t -> t P2p_params.message_config
+val cfg : Tezos_version.Name.t -> t P2p_params.message_config
 
 val pp_json : Format.formatter -> t -> unit
 

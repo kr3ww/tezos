@@ -214,7 +214,7 @@ let test_from_snapshot ~descr:_ (store_dir, context_root_dir) store
       (fun () ->
         let last_hash = Store.Block.hash last in
         let snapshot_path = store_dir // "snapshot.full" in
-        let chain_name = Distributed_db_version.Name.of_string "test" in
+        let chain_name = Tezos_version.Name.of_string "test" in
         let* () =
           Snapshots.export
             export_mode

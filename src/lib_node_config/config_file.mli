@@ -25,7 +25,7 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-type chain_name = Distributed_db_version.Name.t
+type chain_name = Tezos_version.Name.t
 
 type blockchain_network = {
   alias : string option;

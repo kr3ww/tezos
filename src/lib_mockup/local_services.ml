@@ -103,7 +103,7 @@ module Make (E : MENV) = struct
     let message_config : unit P2p_params.message_config =
       {
         encoding = [];
-        chain_name = Distributed_db_version.Name.of_string "TEZOS_CLIENT_MOCKUP";
+        chain_name = Tezos_version.Name.of_string "TEZOS_CLIENT_MOCKUP";
         (* The following cannot be empty. *)
         distributed_db_versions = Distributed_db_version.[zero; one];
       }

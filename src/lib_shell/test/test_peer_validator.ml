@@ -44,9 +44,7 @@ let wrap
   Lwt_utils_unix.with_tempdir "tezos_test_" (fun test_dir ->
       let open Lwt_result_syntax in
       let*! store = Shell_test_helpers.init_chain test_dir in
-      let* p2p =
-        Shell_test_helpers.init_mock_p2p Distributed_db_version.Name.zero
-      in
+      let* p2p = Shell_test_helpers.init_mock_p2p Tezos_version.Name.zero in
       let db = Distributed_db.create store p2p in
       let chain_store = Store.(main_chain_store store) in
       let callback =

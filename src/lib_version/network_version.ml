@@ -25,7 +25,7 @@
 (*****************************************************************************)
 
 type t = {
-  chain_name : Distributed_db_version.Name.t;
+  chain_name : Name.t;
   distributed_db_version : Distributed_db_version.t;
   p2p_version : P2p_version.t;
 }
@@ -34,7 +34,7 @@ let pp ppf {chain_name; distributed_db_version; p2p_version} =
   Format.fprintf
     ppf
     "%a.%a (p2p: %a)"
-    Distributed_db_version.Name.pp
+    Name.pp
     chain_name
     Distributed_db_version.pp
     distributed_db_version
@@ -54,7 +54,7 @@ let encoding =
        (fun (chain_name, distributed_db_version, p2p_version) ->
          {chain_name; distributed_db_version; p2p_version})
        (obj3
-          (req "chain_name" Distributed_db_version.Name.encoding)
+          (req "chain_name" Name.encoding)
           (req "distributed_db_version" Distributed_db_version.encoding)
           (req "p2p_version" P2p_version.encoding))
 
@@ -76,7 +76,7 @@ let () = Data_encoding.Registration.register ~pp encoding
 module Internal_for_tests = struct
   let mock () =
     {
-      chain_name = Distributed_db_version.Name.of_string "";
+      chain_name = Name.of_string "";
       distributed_db_version = Distributed_db_version.zero;
       p2p_version = P2p_version.zero;
     }

@@ -26,8 +26,6 @@
 
 (** Distributed_db protocol version. *)
 
-module Name = Name
-
 type t = int
 
 let equal = Int.equal

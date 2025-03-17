@@ -279,8 +279,8 @@ module P2p_connect_handler = struct
       ~level:Debug
       ("point", P2p_point.Id.encoding)
       ("peer", P2p_peer.Id.encoding)
-      ("local_chain", Distributed_db_version.Name.encoding)
-      ("remote_chain", Distributed_db_version.Name.encoding)
+      ("local_chain", Tezos_version.Name.encoding)
+      ("remote_chain", Tezos_version.Name.encoding)
       ~pp5:(pp_first_element Distributed_db_version.pp)
       ("local_db_versions", Data_encoding.list Distributed_db_version.encoding)
       ("remote_db_version", Distributed_db_version.encoding)

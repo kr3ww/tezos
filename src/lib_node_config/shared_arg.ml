@@ -855,8 +855,8 @@ let resolve_data_dir_and_config_file ?data_dir ?config_file () =
 
 type error +=
   | Network_configuration_mismatch of {
-      configuration_file_chain_name : Distributed_db_version.Name.t;
-      command_line_chain_name : Distributed_db_version.Name.t;
+      configuration_file_chain_name : Tezos_version.Name.t;
+      command_line_chain_name : Tezos_version.Name.t;
     }
 
 type error += Invalid_command_line_arguments of string
@@ -892,9 +892,9 @@ let () =
       Network_configuration_mismatch
         {
           configuration_file_chain_name =
-            Distributed_db_version.Name.of_string configuration_file_chain_name;
+            Tezos_version.Name.of_string configuration_file_chain_name;
           command_line_chain_name =
-            Distributed_db_version.Name.of_string command_line_chain_name;
+            Tezos_version.Name.of_string command_line_chain_name;
         }) ;
   register_error_kind
     `Permanent
@@ -982,7 +982,7 @@ let patch_config ?(may_override_network = false) ?(emit = Event.emit)
     | Some network_arg ->
         let* network_arg = load_net_config network_arg in
         if
-          Distributed_db_version.Name.equal
+          Tezos_version.Name.equal
             cfg.blockchain_network.chain_name
             network_arg.chain_name
           || may_override_network

@@ -25,7 +25,7 @@
 (*****************************************************************************)
 
 type t = {
-  chain_name : Distributed_db_version.Name.t;
+  chain_name : Name.t;
   distributed_db_version : Distributed_db_version.t;
   p2p_version : P2p_version.t;
 }
@@ -42,7 +42,7 @@ val encoding : t Data_encoding.t
 
     Neither [distributed_db_versions] nor [p2p_versions] can be empty. *)
 val announced :
-  chain_name:Distributed_db_version.Name.t ->
+  chain_name:Name.t ->
   distributed_db_versions:Distributed_db_version.t list ->
   p2p_versions:P2p_version.t list ->
   t

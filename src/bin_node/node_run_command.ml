@@ -122,7 +122,7 @@ module Event = struct
       ~name:"starting_node"
       ~msg:"starting the Octez node {version} ({git_info})"
       ~level:Notice
-      ("chain", Distributed_db_version.Name.encoding)
+      ("chain", Tezos_version.Name.encoding)
       ~pp2:Tezos_version.Version.pp_simple
       ("version", Tezos_version.Octez_node_version.version_encoding)
       ("git_info", Data_encoding.string)
