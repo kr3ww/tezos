@@ -148,12 +148,27 @@ let transition_pvm (module Plugin : Protocol_plugin_sig.PARTIAL) node_ctxt ctxt
   in
   return (ctxt, num_messages, Z.to_int64 num_ticks, initial_tick)
 
-(** [process_head plugin node_ctxt ctxt ~predecessor head inbox_and_messages] runs the PVM for the given
-    head. *)
-let process_head plugin (node_ctxt : _ Node_context.t) ctxt
+let is_before_origination (node_ctxt : _ Node_context.t) (header : Layer1.head)
+    =
+  let origination_level = node_ctxt.genesis_info.level in
+  header.level < origination_level
+
+let previous_context (node_ctxt : _ Node_context.t) ~(predecessor : Layer1.head)
+    =
+  let open Lwt_result_syntax in
+  if is_before_origination node_ctxt predecessor then
+    (* This is before we have interpreted the boot sector, so we start
+       with an empty context in genesis *)
+    return (Context.empty node_ctxt.context)
+  else Node_context.checkout_context node_ctxt predecessor.Layer1.hash
+
+(** [process_head plugin node_ctxt ~predecessor head inbox_and_messages] runs
+    the PVM for the given head. *)
+let process_head plugin (node_ctxt : _ Node_context.t)
     ~(predecessor : Layer1.head) (head : Layer1.head) inbox_and_messages =
   let open Lwt_result_syntax in
   let first_inbox_level = node_ctxt.genesis_info.level |> Int32.succ in
+  let* ctxt = previous_context node_ctxt ~predecessor in
   if head.level >= first_inbox_level then
     transition_pvm plugin node_ctxt ctxt predecessor head inbox_and_messages
   else if head.level = node_ctxt.genesis_info.level then

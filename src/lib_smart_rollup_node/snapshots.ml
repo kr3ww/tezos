@@ -468,8 +468,8 @@ let check_lcc metadata cctxt (store : _ Store.t) (head : Sc_rollup_block.t)
 let hash_level_of_l2_block (b : Sc_rollup_block.t) =
   Layer1.{hash = b.header.block_hash; level = b.header.level}
 
-let reconstruct_level_context rollup_ctxt ~predecessor
-    (node_ctxt : _ Node_context.t) level =
+let reconstruct_level_context ~predecessor (node_ctxt : _ Node_context.t) level
+    =
   let open Lwt_result_syntax in
   let* block = Node_context.get_l2_block_by_level node_ctxt level in
   let* inbox = Node_context.get_inbox node_ctxt block.header.inbox_hash
@@ -483,14 +483,13 @@ let reconstruct_level_context rollup_ctxt ~predecessor
     Interpreter.process_head
       (module Plugin)
       node_ctxt
-      rollup_ctxt
       ~predecessor:(hash_level_of_l2_block predecessor)
       (hash_level_of_l2_block block)
       (inbox, messages)
   in
   let*! context_hash = Context.commit ctxt in
   assert (Smart_rollup_context_hash.(context_hash = block.header.context)) ;
-  return (block, ctxt)
+  return block
 
 let with_modify_data_dir cctxt ~data_dir ~apply_unsafe_patches
     ?(skip_condition = fun _ _ ~head:_ -> Lwt_result.return false) f =
@@ -562,20 +561,17 @@ let reconstruct_context_from_first_available_level
   in
   Progress_bar.Lwt.with_reporter progress_bar @@ fun count_progress ->
   let* first_block = Node_context.get_l2_block_by_level node_ctxt first_level in
-  let* first_ctxt =
-    Node_context.checkout_context node_ctxt first_block.header.block_hash
-  in
-  let rec reconstruct_chain_from (block : Sc_rollup_block.t) rollup_ctxt =
+  let rec reconstruct_chain_from (block : Sc_rollup_block.t) =
     if block.header.level >= head.header.level then return_unit
     else
       let level = Int32.succ block.header.level in
-      let* block, rollup_ctxt =
-        reconstruct_level_context rollup_ctxt ~predecessor:block node_ctxt level
+      let* block =
+        reconstruct_level_context ~predecessor:block node_ctxt level
       in
       let*! () = count_progress 1 in
-      reconstruct_chain_from block rollup_ctxt
+      reconstruct_chain_from block
   in
-  reconstruct_chain_from first_block first_ctxt
+  reconstruct_chain_from first_block
 
 let maybe_reconstruct_context cctxt ~data_dir ~apply_unsafe_patches =
   with_modify_data_dir

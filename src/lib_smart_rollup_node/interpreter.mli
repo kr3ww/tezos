@@ -23,7 +23,7 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-(** [process_head plugin node_ctxt ctxt ~predecessor head (inbox, messages)]
+(** [process_head plugin node_ctxt ~predecessor head (inbox, messages)]
     interprets the [messages] associated with a [head] (where [predecessor] is
     the predecessor of [head] in the L1 chain). This requires the [inbox] to be
     updated beforehand. It returns [(ctxt, num_messages, num_ticks, tick)] where
@@ -33,8 +33,7 @@
     the PVM after the evaluation. *)
 val process_head :
   (module Protocol_plugin_sig.PARTIAL) ->
-  Node_context.rw ->
-  'a Context.t ->
+  'a Node_context.t ->
   predecessor:Layer1.head ->
   Layer1.head ->
   Octez_smart_rollup.Inbox.t * string list ->
