@@ -376,15 +376,15 @@ impl Instruction {
         }
     }
 
-    /// Create a new [`Instruction`] with the appropriate [`super::ArgsShape`] for [`OpCode::Sll`].
-    pub(crate) fn new_sll(
+    /// Create a new [`Instruction`] with the appropriate [`super::ArgsShape`] for [`OpCode::ShiftLeftLogical`].
+    pub(crate) fn new_shift_left_logical(
         rd: NonZeroXRegister,
         rs1: NonZeroXRegister,
         rs2: NonZeroXRegister,
         width: InstrWidth,
     ) -> Self {
         Self {
-            opcode: OpCode::Sll,
+            opcode: OpCode::ShiftLeftLogical,
             args: Args {
                 rd: rd.into(),
                 rs1: rs1.into(),
@@ -1316,7 +1316,7 @@ impl Instruction {
             // Shifting by 0 and storing in rd is equivalent to moving the value to rd.
             (X::NonZero(rs1), X::X0) => Instruction::new_mv(args.rd, rs1, InstrWidth::Uncompressed),
             (X::NonZero(rs1), X::NonZero(rs2)) => {
-                Instruction::new_sll(args.rd, rs1, rs2, InstrWidth::Uncompressed)
+                Instruction::new_shift_left_logical(args.rd, rs1, rs2, InstrWidth::Uncompressed)
             }
         }
     }

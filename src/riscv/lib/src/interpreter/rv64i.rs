@@ -144,20 +144,6 @@ where
         self.write_nz(rd, result as u64)
     }
 
-    /// Shift left logically bits in rs1 by shift_amount = val(rs2)\[5:0\]
-    /// saving the result in rd.
-    /// (zeros are shifted in the lower bits)
-    ///
-    /// Relevant opcodes:
-    /// - `SLL`
-    pub fn run_sll(&mut self, rs1: NonZeroXRegister, rs2: NonZeroXRegister, rd: NonZeroXRegister) {
-        // Get last 6 bits of rs2
-        // TODO: RV-459: Move bit-masking of shamt to the parser
-        let sh_amt = self.read_nz(rs2) & 0b11_1111;
-        let result = self.read_nz(rs1) << sh_amt;
-        self.write_nz(rd, result)
-    }
-
     /// Shift right logically bits in rs1 by shift_amount = val(rs2)\[5:0\]
     /// saving the result in rd
     /// (zeros are shifted in the upper bits)
@@ -166,7 +152,6 @@ where
     /// - `SRL`
     pub fn run_srl(&mut self, rs1: NonZeroXRegister, rs2: NonZeroXRegister, rd: NonZeroXRegister) {
         // Get last 6 bits of rs2
-        // TODO: RV-459: Move bit-masking of shamt to the parser
         let sh_amt = self.read_nz(rs2) & 0b11_1111;
         let result = self.read_nz(rs1) >> sh_amt;
         self.write_nz(rd, result)
@@ -180,7 +165,6 @@ where
     /// - `SRA`
     pub fn run_sra(&mut self, rs1: NonZeroXRegister, rs2: NonZeroXRegister, rd: NonZeroXRegister) {
         // Get last 6 bits of rs2
-        // TODO: RV-459: Move bit-masking of shamt to the parser
         let sh_amt = self.read_nz(rs2) & 0b11_1111;
         // Right shift on i64 is an arithmetic shift
         let result = (self.read_nz(rs1) as i64) >> sh_amt;
@@ -510,6 +494,7 @@ mod tests {
 
     use crate::backend_test;
     use crate::create_state;
+    use crate::interpreter::integer::run_shift_left_logical;
     use crate::machine_state::MachineCoreState;
     use crate::machine_state::MachineCoreStateLayout;
     use crate::machine_state::hart_state::HartState;
@@ -578,9 +563,9 @@ mod tests {
             $rs1:ident, $r1_val:expr,
             $rd:ident, $expected_val:expr
         ) => {
-            $state.xregisters.write($rs1, $r1_val);
-            $state.xregisters.$shift_fn($imm, $rs1, nz::$rd);
-            let new_val = $state.xregisters.read($rd);
+            $state.hart.xregisters.write($rs1, $r1_val);
+            $state.hart.xregisters.$shift_fn($imm, $rs1, nz::$rd);
+            let new_val = $state.hart.xregisters.read($rd);
             assert_eq!(new_val, $expected_val);
         };
 
@@ -588,9 +573,9 @@ mod tests {
             $rs1:ident, $r1_val:expr,
             $rd:ident, $expected_val:expr, non_zero
         ) => {
-            $state.xregisters.write_nz(nz::$rs1, $r1_val);
-            $state.xregisters.$shift_fn($imm, nz::$rs1, nz::$rd);
-            let new_val = $state.xregisters.read($rd);
+            $state.hart.xregisters.write_nz(nz::$rs1, $r1_val);
+            $state.hart.xregisters.$shift_fn($imm, nz::$rs1, nz::$rd);
+            let new_val = $state.hart.xregisters.read($rd);
             assert_eq!(new_val, $expected_val);
         };
     }
@@ -601,10 +586,10 @@ mod tests {
             $rs1:ident, $r1_val:expr,
             $rd:ident, $expected_val:expr
         ) => {
-            $state.xregisters.write($rs2, $r2_val);
-            $state.xregisters.write($rs1, $r1_val);
-            $state.xregisters.$shift_fn($rs1, $rs2, nz::$rd);
-            let new_val = $state.xregisters.read($rd);
+            $state.hart.xregisters.write($rs2, $r2_val);
+            $state.hart.xregisters.write($rs1, $r1_val);
+            $state.hart.xregisters.$shift_fn($rs1, $rs2, nz::$rd);
+            let new_val = $state.hart.xregisters.read($rd);
             assert_eq!(new_val, $expected_val);
         };
 
@@ -614,10 +599,26 @@ mod tests {
             $rd:ident, $expected_val:expr,
             non_zero
         ) => {
-            $state.xregisters.write($rs2, $r2_val);
-            $state.xregisters.write($rs1, $r1_val);
-            $state.xregisters.$shift_fn(nz::$rs1, nz::$rs2, nz::$rd);
-            let new_val = $state.xregisters.read($rd);
+            $state.hart.xregisters.write($rs2, $r2_val);
+            $state.hart.xregisters.write($rs1, $r1_val);
+            $state
+                .hart
+                .xregisters
+                .$shift_fn(nz::$rs1, nz::$rs2, nz::$rd);
+            let new_val = $state.hart.xregisters.read($rd);
+            assert_eq!(new_val, $expected_val);
+        };
+
+        ($state:ident, $shift_fn:tt,
+            $rs2:ident, $r2_val:expr,
+            $rs1:ident, $r1_val:expr,
+            $rd:ident, $expected_val:expr,
+            icb
+        ) => {
+            $state.hart.xregisters.write($rs2, $r2_val);
+            $state.hart.xregisters.write($rs1, $r1_val);
+            $shift_fn(&mut $state, nz::$rs1, nz::$rs2, nz::$rd);
+            let new_val = $state.hart.xregisters.read($rd);
             assert_eq!(new_val, $expected_val);
         };
     }
@@ -677,23 +678,51 @@ mod tests {
                 non_zero
             );
         };
+        ($state:ident, $shift_fn_imm:tt, $shift_fn_reg:tt,
+            $rs2:ident, $r2_val:expr,
+            $rs1:ident, $r1_val:expr,
+            $rd:ident, $expected_val:expr,
+            icb
+        ) => {
+            test_shift_instr!(
+                $state,
+                $shift_fn_imm,
+                $r2_val,
+                $rs1,
+                $r1_val,
+                $rd,
+                $expected_val,
+                non_zero
+            );
+            test_shift_reg_instr!(
+                $state,
+                $shift_fn_reg,
+                $rs2,
+                $r2_val,
+                $rs1,
+                $r1_val,
+                $rd,
+                $expected_val,
+                icb
+            );
+        };
     }
 
     backend_test!(test_shift, F, {
-        let mut state = create_state!(HartState, F);
+        let mut state = create_state!(MachineCoreState, MachineCoreStateLayout<M4K>, F, M4K);
 
         // imm = 0
         test_both_shift_instr!(
             state,
             run_slli,
-            run_sll,
+            run_shift_left_logical,
             t0,
             0,
             a0,
             0x1234_ABEF,
             a1,
             0x1234_ABEF,
-            non_zero
+            icb
         );
         test_both_shift_instr!(
             state,
@@ -724,14 +753,14 @@ mod tests {
         test_both_shift_instr!(
             state,
             run_slli,
-            run_sll,
+            run_shift_left_logical,
             a2,
             20,
             a0,
             0x1234_ABEF,
             a1,
             0x1_234A_BEF0_0000,
-            non_zero
+            icb
         );
         test_both_shift_instr!(
             state,
@@ -774,14 +803,14 @@ mod tests {
         test_both_shift_instr!(
             state,
             run_slli,
-            run_sll,
+            run_shift_left_logical,
             t0,
             40,
             a0,
             0x1234_ABEF,
             a0,
             0x34AB_EF00_0000_0000,
-            non_zero
+            icb
         );
         test_both_shift_instr!(
             state,
@@ -811,43 +840,43 @@ mod tests {
         // Use same register for shift and source
         test_shift_reg_instr!(
             state,
-            run_sll,
+            run_shift_left_logical,
             a1,
             0b1001_0101,
             a1,
             0b1001_0101,
             a2,
             0x12A0_0000,
-            non_zero
+            icb
         );
         // Use same register for shift and destination
         test_shift_reg_instr!(
             state,
-            run_sll,
+            run_shift_left_logical,
             a1,
             0b1001_0101,
             a2,
             0b1101_0101,
             a1,
             0x1AA0_0000,
-            non_zero
+            icb
         );
         // Use same register for shift, source and destination
         test_shift_reg_instr!(
             state,
-            run_sll,
+            run_shift_left_logical,
             a1,
             0b1101_0101,
             a1,
             0b1101_0101,
             a1,
             0x1AA0_0000,
-            non_zero
+            icb
         );
     });
 
     backend_test!(test_shift_w, F, {
-        let mut state = create_state!(HartState, F);
+        let mut state = create_state!(MachineCoreState, MachineCoreStateLayout<M4K>, F, M4K);
 
         // imm = 0
         test_both_shift_instr!(
