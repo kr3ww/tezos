@@ -61,6 +61,109 @@ let load_correlation_table filename =
   with Sys_error msg ->
     fail "failed to load from %s: %s" filename msg
 
+let next_div_index = ref 0
+
+let rec output_dir_heatmap_to_channel ~mr_count ~git_dirs (table: correlation_table) dir ch =
+  let dir_s =
+    match dir with
+      | [] -> "."
+      | head :: tail -> List.fold_left Filename.concat head tail
+  in
+  if String_set.mem dir_s git_dirs then
+    let out x = Printf.ksprintf (output_string ch) x in
+    let row = String_map.find_opt dir_s table |> default String_map.empty in
+    let count = String_map.find_opt dir_s row |> default 0 |> max 0 in
+    let extract_heat heat max_extracted_heat =
+      let remaining_heat, used_heat =
+        if heat < max_extracted_heat then
+          0, heat
+        else
+          let remaining_heat = heat - max_extracted_heat in
+          remaining_heat, max_extracted_heat
+      in
+      remaining_heat, max 0 @@ min 255 @@ used_heat * 255 / max_extracted_heat
+    in
+    let heat = count * 10000 / mr_count in
+    let heat, r = extract_heat heat 10 in
+    let heat, g = extract_heat heat 300 in
+    let _, b = extract_heat heat 2000 in
+    let bg_color = Printf.sprintf "#%02x%02x%02x" r g b in
+    let color = if r + g + b > 400 then "black" else "white" in
+    let div_index = !next_div_index in
+    incr next_div_index;
+    out "<div style=\"background-color: %s; color: %s\" onclick=\"toggle(%d)\">"
+      bg_color color div_index;
+    out "<span class=\"count\">%d</span> %s\n" count dir_s;
+    out "<div id=\"%d\" class=\"details\">" div_index;
+    (
+      let row =
+        Fun.flip String_map.filter row @@ fun _ sub_count ->
+        sub_count > count / 20
+      in
+      let row = String_map.bindings row |> List.sort (fun (_, a) (_, b) -> Int.compare b a) in
+      Fun.flip List.iter row @@ fun (other_dir, correlation) ->
+      if other_dir <> dir_s then (
+        out "<div>\n";
+        out "<span class=\"count\">%d</span> %s\n" correlation other_dir;
+        out "</div>\n";
+      );
+    );
+    out "</div>\n";
+    out "</div>\n";
+    let dir_contents = Sys.readdir dir_s in
+    Array.sort String.compare dir_contents;
+    Fun.flip Array.iter dir_contents @@ fun dir_item ->
+    let dir_item_s = dir_s // dir_item in
+    if try Sys.is_directory dir_item_s with Sys_error _ -> false then
+      output_dir_heatmap_to_channel ~mr_count ~git_dirs table (dir @ [ dir_item ]) ch
+
+let output_heatmap ~mr_count (table: correlation_table) filename =
+  (* We are only interested in directories in which there are Git-tracked files.
+     So ask Git for the list. *)
+  let* git_files = Run.command_lines "git" [ "ls-files" ] in
+  let git_dirs = List.map Filename.dirname git_files |> String_set.of_list in
+  (* Start computing and outputting the heatmap. *)
+  try
+    let ch = open_out filename in
+    Fun.protect ~finally: (fun () -> close_out ch) @@ fun () ->
+    let css = {|
+.count {
+  width: 5em;
+  text-align: right;
+  display: inline-block;
+}
+
+.details {
+  display: none;
+  background-color: #222222;
+  color: white;
+  border: 2px solid white;
+  margin-left: 1em;
+  margin-right: 1em;
+  margin-top: 1em;
+}
+|} in
+    let script = {|
+      function toggle(id) {
+  var x = document.getElementById(id);
+  if (x.style.display === "none") {
+    x.style.display = "block";
+  } else {
+    x.style.display = "none";
+  }
+}
+|} in
+    output_string ch "<html><title>Heatmap</title><style>";
+    output_string ch css;
+    output_string ch "</style><script>";
+    output_string ch script;
+    output_string ch "</script><body>";
+    output_dir_heatmap_to_channel ~mr_count ~git_dirs table [] ch;
+    output_string ch "</body></html>";
+    unit
+  with Sys_error msg ->
+    fail "failed to output %s: %s" filename msg
+
 let main () =
   let count =
     Clap.default_int
@@ -81,10 +184,18 @@ let main () =
          instead of querying Git."
       ()
   in
+  let heatmap =
+    Clap.optional_string
+      ~long: "heatmap"
+      ~short: 'h'
+      ~placeholder: "PATH"
+      ~description: "Output an HTML heatmap in PATH."
+      ()
+  in
   let dirs =
     Clap.list_string
       ~placeholder: "DIR"
-      ~description: "Restrict the output to DIR."
+      ~description: "Restrict the output on stdout to DIR."
       ()
   in
   let dirs = String_set.of_list dirs in
@@ -105,6 +216,7 @@ let main () =
             let* () = save_correlation_table cache table in
             Ok table
   in
+  (* Output requested [dirs]. *)
   (
     Fun.flip String_map.iter table @@ fun dir modified_with_dirs ->
     if String_set.mem dir dirs then (
@@ -118,7 +230,8 @@ let main () =
       echo "%8d %s" count dir
     )
   );
-  unit
+  (* Output heatmap if requested. *)
+  iter_r Option.iter heatmap (output_heatmap ~mr_count: count table)
 
 (* Entrypoint: call [main] and handle errors. *)
 let () =

@@ -38,3 +38,16 @@ The correlation percentage for a node tells you how many merge requests that mod
 
 If you change the value of `CORRELATOR`, you should also delete `manifest/*.{dot,svg}`,
 otherwise `make` will not rebuild them even with the new value.
+
+## Heatmap
+
+To generate an HTML heatmap showing how often directories are modified, run:
+```
+dune exec scripts/correlator/main.exe -- -c 10000 -C /tmp/correlator10000 -h /tmp/heatmap.html
+```
+and open the output in your browser:
+```
+open /tmp/heatmap.html
+```
+You can click on a line to open a list of directories that are often modified
+alongside the one you clicked. Sometimes you have to click twice; don't ask me why.
