@@ -156,7 +156,7 @@ let get_irmin_hash_from_number ctxt number =
         Ethereum_types.pp_quantity
         number
 
-let get_irmin_hash_from_block_hash ctxt hash =
+let get_irmin_hash_from_block_hash ~chain ctxt hash =
   let open Lwt_result_syntax in
   (* we use the latest state to read the contents of the block *)
   let* latest_hash = find_latest_hash ctxt in
@@ -166,7 +166,11 @@ let get_irmin_hash_from_block_hash ctxt hash =
   in
   match res with
   | Some block_bytes ->
-      let block = L2_types.block_from_rlp ~chain_family:EVM block_bytes in
+      let block =
+        L2_types.block_from_rlp
+          ~chain_family:chain.Configuration.chain_family
+          block_bytes
+      in
       get_irmin_hash_from_number ctxt (L2_types.block_number block)
   | None -> failwith "Unknown block %a" Ethereum_types.pp_block_hash hash
 
@@ -195,6 +199,10 @@ let find_irmin_hash ctxt (block : Ethereum_types.Block_parameter.extended) =
             Ethereum_types.pp_quantity
             number)
   | Block_hash {hash; require_canonical = _} ->
+      let chain =
+        Configuration.
+          {chain_id = L2_types.Chain_id Z.zero; chain_family = L2_types.EVM}
+      in
       if ctxt.block_storage_sqlite3 then
         Evm_store.use ctxt.store @@ fun conn ->
         let* context_hash_opt =
@@ -203,7 +211,7 @@ let find_irmin_hash ctxt (block : Ethereum_types.Block_parameter.extended) =
         match context_hash_opt with
         | Some context_hash -> return context_hash
         | None -> failwith "Unknown block %a" Ethereum_types.pp_block_hash hash
-      else get_irmin_hash_from_block_hash ctxt hash
+      else get_irmin_hash_from_block_hash ~chain ctxt hash
 
 module MakeBackend (Ctxt : sig
   val ctxt : t
