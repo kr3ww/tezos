@@ -71,6 +71,13 @@ pub trait ICB {
         amount: Self::XValue,
     ) -> Self::XValue;
 
+    /// Perform a logical right shift of the given **XValue** by the given amount.
+    fn xvalue_shift_right_logical(
+        &mut self,
+        value: Self::XValue,
+        amount: Self::XValue,
+    ) -> Self::XValue;
+
     /// Perform a read of the program counter.
     fn pc_read(&mut self) -> Self::XValue;
 
@@ -195,6 +202,15 @@ impl<MC: MemoryConfig, M: ManagerReadWrite> ICB for MachineCoreState<MC, M> {
         amount: Self::XValue,
     ) -> Self::XValue {
         value << amount
+    }
+
+    #[inline(always)]
+    fn xvalue_shift_right_logical(
+        &mut self,
+        value: Self::XValue,
+        amount: Self::XValue,
+    ) -> Self::XValue {
+        value >> amount
     }
 
     #[inline(always)]

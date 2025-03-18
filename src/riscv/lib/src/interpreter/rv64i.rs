@@ -144,19 +144,6 @@ where
         self.write_nz(rd, result as u64)
     }
 
-    /// Shift right logically bits in rs1 by shift_amount = val(rs2)\[5:0\]
-    /// saving the result in rd
-    /// (zeros are shifted in the upper bits)
-    ///
-    /// Relevant opcodes:
-    /// - `SRL`
-    pub fn run_srl(&mut self, rs1: NonZeroXRegister, rs2: NonZeroXRegister, rd: NonZeroXRegister) {
-        // Get last 6 bits of rs2
-        let sh_amt = self.read_nz(rs2) & 0b11_1111;
-        let result = self.read_nz(rs1) >> sh_amt;
-        self.write_nz(rd, result)
-    }
-
     /// Shift right arithmeticallly bits in rs1 by shift_amount = val(rs2)\[5:0\]
     /// saving the result in rd
     /// (sign-bits are shifted in the upper bits)
@@ -495,6 +482,7 @@ mod tests {
     use crate::backend_test;
     use crate::create_state;
     use crate::interpreter::integer::run_shift_left_logical;
+    use crate::interpreter::integer::run_shift_right_logical;
     use crate::machine_state::MachineCoreState;
     use crate::machine_state::MachineCoreStateLayout;
     use crate::machine_state::hart_state::HartState;
@@ -727,14 +715,14 @@ mod tests {
         test_both_shift_instr!(
             state,
             run_srli,
-            run_srl,
+            run_shift_right_logical,
             t1,
             0,
             a0,
             0x1234_ABEF,
             a0,
             0x1234_ABEF,
-            non_zero
+            icb
         );
         test_both_shift_instr!(
             state,
@@ -765,26 +753,26 @@ mod tests {
         test_both_shift_instr!(
             state,
             run_srli,
-            run_srl,
+            run_shift_right_logical,
             a2,
             10,
             a0,
             0x44_1234_ABEF,
             a1,
             0x1104_8D2A,
-            non_zero
+            icb
         );
         test_both_shift_instr!(
             state,
             run_srli,
-            run_srl,
+            run_shift_right_logical,
             a2,
             14,
             t0,
             -1_i64 as u64,
             a0,
             0x0003_FFFF_FFFF_FFFF,
-            non_zero
+            icb
         );
         test_both_shift_instr!(
             state,
@@ -815,14 +803,14 @@ mod tests {
         test_both_shift_instr!(
             state,
             run_srli,
-            run_srl,
+            run_shift_right_logical,
             a1,
             40,
             a0,
             0x1234_ABEF,
             a0,
             0x0,
-            non_zero
+            icb
         );
         test_both_shift_instr!(
             state,

@@ -150,6 +150,14 @@ impl<'a, MC: MemoryConfig, JSA: JitStateAccess> ICB for Builder<'a, MC, JSA> {
         self.builder.ins().ishl(value, amount)
     }
 
+    fn xvalue_shift_right_logical(
+        &mut self,
+        value: Self::XValue,
+        amount: Self::XValue,
+    ) -> Self::XValue {
+        self.builder.ins().ushr(value, amount)
+    }
+
     /// Read the effective current program counter by adding `self.pc_offset` (due to instructions
     /// already lowered into this block) to `self.pc_val` (the initial value of the program counter
     /// for the block).

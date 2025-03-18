@@ -207,7 +207,7 @@ pub enum OpCode {
     Or,
     And,
     ShiftLeftLogical,
-    Srl,
+    ShiftRightLogical,
     Sra,
     SetLessThanSigned,
     SetLessThanUnsigned,
@@ -449,7 +449,7 @@ impl OpCode {
             Self::Or => Args::run_or,
             Self::And => Args::run_and,
             Self::ShiftLeftLogical => Args::run_shift_left_logical,
-            Self::Srl => Args::run_srl,
+            Self::ShiftRightLogical => Args::run_shift_right_logical,
             Self::Sra => Args::run_sra,
             Self::SetLessThanSigned => Args::run_set_less_than_signed,
             Self::SetLessThanUnsigned => Args::run_set_less_than_unsigned,
@@ -662,6 +662,7 @@ impl OpCode {
             Self::SetLessThanImmediateSigned => Some(Args::run_set_less_than_immediate_signed),
             Self::SetLessThanImmediateUnsigned => Some(Args::run_set_less_than_immediate_unsigned),
             Self::ShiftLeftLogical => Some(Args::run_shift_left_logical),
+            Self::ShiftRightLogical => Some(Args::run_shift_right_logical),
             _ => None,
         }
     }
@@ -1231,7 +1232,11 @@ impl Args {
         run_shift_left_logical,
         non_zero
     );
-    impl_r_type!(run_srl, non_zero);
+    impl_r_type!(
+        integer::run_shift_right_logical,
+        run_shift_right_logical,
+        non_zero
+    );
     impl_r_type!(run_sra, non_zero);
     impl_r_type!(
         integer::run_set_less_than_signed,
