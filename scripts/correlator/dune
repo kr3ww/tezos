@@ -1,0 +1,5 @@
+(executable
+ (name main)
+ (libraries unix clap))
+
+(copy_files ../../tobi/src/{misc,run}.ml{,i})

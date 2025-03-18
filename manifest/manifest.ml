@@ -4456,6 +4456,17 @@ let string_contains sub str =
   in
   find 0
 
+let correlator =
+  match Sys.getenv_opt "CORRELATOR" with
+    | None ->
+        None
+    | Some correlator ->
+        match String.split_on_char ',' correlator with
+          | [ cache; focus_dir ] ->
+              Some (cache, focus_dir)
+          | _ ->
+              failwith "CORRELATOR must be of the form CACHE_PATH,FOCUS_DIR"
+
 let generate_dependency_graph ?(source = []) ?(without = []) filename =
   let module Node = struct
     type t = {target : Target.internal; size : int}
@@ -4466,15 +4477,15 @@ let generate_dependency_graph ?(source = []) ?(without = []) filename =
           (* As a first approximation we ignore modules with only an .mli for now. *)
           Sys.readdir target.path |> Array.to_list
           |> List.filter (fun f ->
-                 match Filename.extension f with
-                 | ".ml" | ".mli" | ".mll" | ".mly" -> true
-                 | _ -> false)
+              match Filename.extension f with
+                | ".ml" | ".mli" | ".mll" | ".mly" -> true
+                | _ -> false)
           |> List.length
         in
         match target.modules with
-        | All -> all ()
-        | Modules list -> List.length list
-        | All_modules_except list -> all () - List.length list
+          | All -> all ()
+          | Modules list -> List.length list
+          | All_modules_except list -> all () - List.length list
       in
       {target; size}
 
@@ -4485,11 +4496,11 @@ let generate_dependency_graph ?(source = []) ?(without = []) filename =
       match
         node.target.path |> String.split_on_char '/' |> List.filter (( <> ) "")
       with
-      | "src" :: subdir :: _ ->
-          if String.starts_with ~prefix:"proto_" subdir then Some subdir
-          else None
-      | dir :: _ -> Some dir
-      | [] -> None
+        | "src" :: subdir :: _ ->
+            if String.starts_with ~prefix:"proto_" subdir then Some subdir
+            else None
+        | dir :: _ -> Some dir
+        | [] -> None
 
     let compare a b = String.compare (id a) (id b)
 
@@ -4498,20 +4509,20 @@ let generate_dependency_graph ?(source = []) ?(without = []) filename =
     type metadata = {mutable recompile_percent : int option}
 
     module Map = Map.Make (struct
-      type nonrec t = t
+        type nonrec t = t
 
-      let compare = compare
-    end)
+        let compare = compare
+      end)
 
     let metadata_map : metadata Map.t ref = ref Map.empty
 
     let metadata node =
       match Map.find_opt node !metadata_map with
-      | None ->
-          let metadata = {recompile_percent = None} in
-          metadata_map := Map.add node metadata !metadata_map ;
-          metadata
-      | Some metadata -> metadata
+        | None ->
+            let metadata = {recompile_percent = None} in
+            metadata_map := Map.add node metadata !metadata_map ;
+            metadata
+        | Some metadata -> metadata
 
     let label (node : t) =
       node.target.path ^ "\\n"
@@ -4520,8 +4531,13 @@ let generate_dependency_graph ?(source = []) ?(without = []) filename =
       ^ (if node.size = 1 then "" else "s")
       ^
       match (metadata node).recompile_percent with
-      | None -> ""
-      | Some percent -> "\\nrecompile " ^ string_of_int percent ^ "%"
+        | None -> ""
+        | Some percent ->
+            match correlator with
+              | None ->
+                  "\\nrecompile " ^ string_of_int percent ^ "%"
+              | Some _ ->
+                  "\\ncorrelation " ^ string_of_int percent ^ "%"
 
     let id_matches pattern node = string_contains pattern (id node)
 
@@ -4529,18 +4545,22 @@ let generate_dependency_graph ?(source = []) ?(without = []) filename =
       ("label", label node)
       ::
       (match (metadata node).recompile_percent with
-      | None -> []
-      | Some percent ->
-          (* Reach 100% red when [percent >= cap]. *)
-          let cap = 75 in
-          let rgb =
-            Printf.sprintf "#%02x0000" (min 255 (max 0 (percent * 255 / cap)))
-          in
-          [("color", rgb); ("fontcolor", rgb)])
+        | None -> []
+        | Some percent ->
+            (* Reach 100% red when [percent >= cap]. *)
+            let cap =
+              match correlator with
+                | None -> 75
+                | Some _ -> 25
+            in
+            let rgb =
+              Printf.sprintf "#%02x0000" (min 255 (max 0 (percent * 255 / cap)))
+            in
+            [("color", rgb); ("fontcolor", rgb)])
       @
       match node.target.kind with
-      | Public_library _ | Private_library _ -> [("shape", "box")]
-      | Public_executable _ | Private_executable _ | Test_executable _ -> []
+        | Public_library _ | Private_library _ -> [("shape", "box")]
+        | Public_executable _ | Private_executable _ | Test_executable _ -> []
   end in
   let module G = Dgraph.Make (Node) in
   (* Make the direct dependency graph. *)
@@ -4549,25 +4569,25 @@ let generate_dependency_graph ?(source = []) ?(without = []) filename =
     Fun.flip List.iter internals @@ fun internal ->
     Fun.flip List.iter (Target.all_internal_deps internal) @@ fun dep ->
     match Target.get_internal dep with
-    | None ->
-        (* Not an internal dependency, exclude from the graph. *)
-        ()
-    | Some internal_dep ->
-        graph := G.add (Node.make internal) (Node.make internal_dep) !graph ) ;
+      | None ->
+          (* Not an internal dependency, exclude from the graph. *)
+          ()
+      | Some internal_dep ->
+          graph := G.add (Node.make internal) (Node.make internal_dep) !graph ) ;
   let graph = !graph in
   (* Restrict it to dependencies of [source]. *)
   let graph =
     match source with
-    | [] -> graph
-    | _ :: _ ->
-        let matching_nodes =
-          G.nodes graph
-          |> G.Nodes.filter (fun node ->
-                 List.exists
-                   (fun pattern -> Node.id_matches pattern node)
-                   source)
-        in
-        G.sourced_at matching_nodes graph
+      | [] -> graph
+      | _ :: _ ->
+          let matching_nodes =
+            G.nodes graph
+            |> G.Nodes.filter (fun node ->
+                List.exists
+                  (fun pattern -> Node.id_matches pattern node)
+                  source)
+          in
+          G.sourced_at matching_nodes graph
   in
   (* Remove unwanted nodes. *)
   let graph =
@@ -4583,16 +4603,43 @@ let generate_dependency_graph ?(source = []) ?(without = []) filename =
   in
   (* Remove redundant edges. *)
   let graph = G.simplify graph in
-  (* Annotate nodes with their recompile percentage. *)
-  (let total_size = G.fold graph 0 @@ fun node _ acc -> acc + node.size in
-   let rev_dep_size_map =
-     G.map_nodes (G.transitive_closure (G.reverse graph)) @@ fun _ rev_deps ->
-     G.Nodes.fold (fun node acc -> acc + node.size) rev_deps 0
-   in
-   Fun.flip G.Node_map.iter rev_dep_size_map @@ fun node rev_dep_size ->
-   (Node.metadata node).recompile_percent <-
-     Some (rev_dep_size * 100 / total_size)) ;
-  write_raw filename @@ fun fmt -> G.output_dot_file fmt graph
+  match correlator with
+    | None ->
+        (* Annotate nodes with their recompile percentage. *)
+        (let total_size = G.fold graph 0 @@ fun node _ acc -> acc + node.size in
+         let rev_dep_size_map =
+           G.map_nodes (G.transitive_closure (G.reverse graph)) @@ fun _ rev_deps ->
+           G.Nodes.fold (fun node acc -> acc + node.size) rev_deps 0
+         in
+         Fun.flip G.Node_map.iter rev_dep_size_map @@ fun node rev_dep_size ->
+         (Node.metadata node).recompile_percent <-
+           Some (rev_dep_size * 100 / total_size)) ;
+        write_raw filename @@ fun fmt -> G.output_dot_file fmt graph
+    | Some (cache, focus_dir) ->
+        let ch = open_in cache in
+        Fun.protect ~finally: (fun () -> close_in ch) @@ fun () ->
+        let correlator = (Marshal.from_channel ch: int String_map.t String_map.t) in
+        let correlations =
+          match String_map.find_opt focus_dir correlator with
+            | None ->
+                String_map.empty
+            | Some correlations ->
+                correlations
+        in
+        (* Annotate nodes with their correlation percentage. *)
+        (
+          let max_count = String_map.fold (fun _ -> max) correlations 0 in
+          Fun.flip G.Nodes.iter (G.nodes graph) @@ fun node ->
+          let correlation_percent =
+            match String_map.find_opt node.target.path correlations with
+              | None ->
+                  0
+              | Some count ->
+                  count * 100 / max_count
+          in
+          (Node.metadata node).recompile_percent <- Some correlation_percent
+        );
+        write_raw filename @@ fun fmt -> G.output_dot_file fmt graph
 
 let generate_opam_dependency_graph ?(source = []) ?(without = [])
     (opam_release_graph : opam_dependency_graph_node String_map.t) filename =
