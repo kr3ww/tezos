@@ -489,8 +489,14 @@ module State = struct
     let* pending_upgrade = Evm_store.Kernel_upgrades.find_latest_pending conn in
     (* Update mutable session values. *)
     let next_blueprint_number = Ethereum_types.Qty.next l2_level in
+    let chain_family =
+      match ctxt.configuration.experimental_features.l2_chains with
+      | Some [chain] -> chain.chain_family
+      | None -> EVM
+      | _ -> assert false
+    in
     let* current_block_hash =
-      Evm_state.current_block_hash ~chain_family:Michelson evm_state
+      Evm_state.current_block_hash ~chain_family evm_state
     in
     ctxt.session.next_blueprint_number <- next_blueprint_number ;
     ctxt.session.evm_state <- evm_state ;
