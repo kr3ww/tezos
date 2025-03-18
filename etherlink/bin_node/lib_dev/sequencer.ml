@@ -169,6 +169,12 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
   in
   let* () =
     if status = Created then
+      let chain_family =
+        match configuration.experimental_features.l2_chains with
+        | Some [chain] -> chain.chain_family
+        | None -> EVM
+        | _ -> assert false
+      in
       (* Create the first empty block. *)
       let* genesis_chunks =
         Sequencer_blueprint.prepare
@@ -178,7 +184,7 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
           ~transactions:[]
           ~delayed_transactions:[]
           ~number:Ethereum_types.(Qty Z.zero)
-          ~parent_hash:(L2_types.genesis_parent_hash ~chain_family:EVM)
+          ~parent_hash:(L2_types.genesis_parent_hash ~chain_family)
       in
       let genesis_payload =
         Sequencer_blueprint.create_inbox_payload
