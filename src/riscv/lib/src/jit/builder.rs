@@ -167,6 +167,14 @@ impl<'a, MC: MemoryConfig, JSA: JitStateAccess> ICB for Builder<'a, MC, JSA> {
             .iadd_imm(self.pc_val, self.pc_offset as i64)
     }
 
+    fn xvalue_shift_right_arithmetic(
+        &mut self,
+        value: Self::XValue,
+        amount: Self::XValue,
+    ) -> Self::XValue {
+        self.builder.ins().sshr(value, amount)
+    }
+
     fn xvalue_compare(
         &mut self,
         comparison: crate::instruction_context::Predicate,

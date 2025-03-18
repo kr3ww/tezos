@@ -414,15 +414,15 @@ impl Instruction {
         }
     }
 
-    /// Create a new [`Instruction`] with the appropriate [`super::ArgsShape`] for [`OpCode::Sra`].
-    pub(crate) fn new_sra(
+    /// Create a new [`Instruction`] with the appropriate [`super::ArgsShape`] for [`OpCode::ShiftRightArithmetic`].
+    pub(crate) fn new_shift_right_arithmetic(
         rd: NonZeroXRegister,
         rs1: NonZeroXRegister,
         rs2: NonZeroXRegister,
         width: InstrWidth,
     ) -> Self {
         Self {
-            opcode: OpCode::Sra,
+            opcode: OpCode::ShiftRightArithmetic,
             args: Args {
                 rd: rd.into(),
                 rs1: rs1.into(),
@@ -1348,7 +1348,7 @@ impl Instruction {
             // Shifting by 0 and storing in rd is equivalent to moving the value to rd.
             (X::NonZero(rs1), X::X0) => Instruction::new_mv(args.rd, rs1, InstrWidth::Uncompressed),
             (X::NonZero(rs1), X::NonZero(rs2)) => {
-                Instruction::new_sra(args.rd, rs1, rs2, InstrWidth::Uncompressed)
+                Instruction::new_shift_right_arithmetic(args.rd, rs1, rs2, InstrWidth::Uncompressed)
             }
         }
     }

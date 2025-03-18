@@ -278,6 +278,28 @@ pub fn run_shift_right_logical(
     icb.xregister_write_nz(rd, result);
 }
 
+/// Shift right arithmeticallly bits in rs1 by shift_amount = val(rs2)\[5:0\]
+/// saving the result in rd
+/// (sign-bits are shifted in the upper bits)
+///
+/// Relevant opcodes:
+/// - `SRA`
+pub fn run_shift_right_arithmetic(
+    icb: &mut impl ICB,
+    rs1: NonZeroXRegister,
+    rs2: NonZeroXRegister,
+    rd: NonZeroXRegister,
+) {
+    let bitmask = icb.xvalue_of_imm(0b11_1111);
+    let rs2val = icb.xregister_read_nz(rs2);
+    let shift_amount = icb.xvalue_bitwise_and(rs2val, bitmask);
+
+    let rs1val = icb.xregister_read_nz(rs1);
+    let result = icb.xvalue_shift_right_arithmetic(rs1val, shift_amount);
+
+    icb.xregister_write_nz(rd, result);
+}
+
 #[cfg(test)]
 mod tests {
     use crate::backend_test;

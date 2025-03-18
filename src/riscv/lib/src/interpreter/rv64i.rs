@@ -144,21 +144,6 @@ where
         self.write_nz(rd, result as u64)
     }
 
-    /// Shift right arithmeticallly bits in rs1 by shift_amount = val(rs2)\[5:0\]
-    /// saving the result in rd
-    /// (sign-bits are shifted in the upper bits)
-    ///
-    /// Relevant opcodes:
-    /// - `SRA`
-    pub fn run_sra(&mut self, rs1: NonZeroXRegister, rs2: NonZeroXRegister, rd: NonZeroXRegister) {
-        // Get last 6 bits of rs2
-        let sh_amt = self.read_nz(rs2) & 0b11_1111;
-        // Right shift on i64 is an arithmetic shift
-        let result = (self.read_nz(rs1) as i64) >> sh_amt;
-        // i64 as u64 is a no-op
-        self.write_nz(rd, result as u64)
-    }
-
     /// `SLLW` R-type instruction
     ///
     /// Shift left logically only lowest 32 bits in rs1
@@ -482,6 +467,7 @@ mod tests {
     use crate::backend_test;
     use crate::create_state;
     use crate::interpreter::integer::run_shift_left_logical;
+    use crate::interpreter::integer::run_shift_right_arithmetic;
     use crate::interpreter::integer::run_shift_right_logical;
     use crate::machine_state::MachineCoreState;
     use crate::machine_state::MachineCoreStateLayout;
@@ -727,14 +713,14 @@ mod tests {
         test_both_shift_instr!(
             state,
             run_srai,
-            run_sra,
+            run_shift_right_arithmetic,
             t3,
             0,
             a0,
             0xFFFF_DEAD_1234_ABEF,
             a1,
             0xFFFF_DEAD_1234_ABEF,
-            non_zero
+            icb
         );
 
         // small imm (< 32))
@@ -777,14 +763,14 @@ mod tests {
         test_both_shift_instr!(
             state,
             run_srai,
-            run_sra,
+            run_shift_right_arithmetic,
             t0,
             10,
             a0,
             0xFFFF_F0FF_FFF0_FF00,
             a0,
             0xFFFF_FFFC_3FFF_FC3F,
-            non_zero
+            icb
         );
 
         // big imm (>= 32))
@@ -815,14 +801,14 @@ mod tests {
         test_both_shift_instr!(
             state,
             run_srai,
-            run_sra,
+            run_shift_right_arithmetic,
             a2,
             40,
             a0,
             0x8000_FAFF_1234_ABEF,
             a1,
             0xFFFF_FFFF_FF80_00FA,
-            non_zero
+            icb
         );
 
         // Use same register for shift and source
