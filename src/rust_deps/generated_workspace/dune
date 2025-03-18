@@ -10,5 +10,87 @@
 
 (rule
  (targets wasmer.h wasm.h)
- (deps (file build_headers.sh) (source_tree wasmer-3.3.0))
+ (deps (file build_headers.sh) (source_tree ../wasmer-3.3.0))
  (action (no-infer (bash ./build_headers.sh))))
+
+(rule
+ (targets liboctez_rust_deps_wasmer.a dlloctez_rust_deps_wasmer.so)
+ (deps
+  (file build.sh)
+  (file Cargo.toml)
+  (file Cargo.lock)
+  (file ../../../rust-toolchain)
+  (source_tree .cargo)
+  (source_tree octez-rust-deps-wasmer)
+  (source_tree ../rustzcash_deps)
+  (source_tree ../wasmer-3.3.0)
+  (source_tree ../../riscv)
+  (source_tree ../../kernel_sdk)
+  (source_tree ../../../sdk/rust))
+ (action (no-infer (bash "./build.sh octez_rust_deps_wasmer"))))
+
+(rule
+ (targets liboctez_rust_deps_zcash.a dlloctez_rust_deps_zcash.so)
+ (deps
+  (file build.sh)
+  (file Cargo.toml)
+  (file Cargo.lock)
+  (file ../../../rust-toolchain)
+  (source_tree .cargo)
+  (source_tree octez-rust-deps-zcash)
+  (source_tree ../rustzcash_deps)
+  (source_tree ../wasmer-3.3.0)
+  (source_tree ../../riscv)
+  (source_tree ../../kernel_sdk)
+  (source_tree ../../../sdk/rust))
+ (action (no-infer (bash "./build.sh octez_rust_deps_zcash"))))
+
+(rule
+ (targets liboctez_rust_deps_riscv.a dlloctez_rust_deps_riscv.so)
+ (deps
+  (file build.sh)
+  (file Cargo.toml)
+  (file Cargo.lock)
+  (file ../../../rust-toolchain)
+  (source_tree .cargo)
+  (source_tree octez-rust-deps-riscv)
+  (source_tree ../rustzcash_deps)
+  (source_tree ../wasmer-3.3.0)
+  (source_tree ../../riscv)
+  (source_tree ../../kernel_sdk)
+  (source_tree ../../../sdk/rust))
+ (action (no-infer (bash "./build.sh octez_rust_deps_riscv"))))
+
+(rule
+ (targets liboctez_rust_deps_zcash_riscv.a dlloctez_rust_deps_zcash_riscv.so)
+ (deps
+  (file build.sh)
+  (file Cargo.toml)
+  (file Cargo.lock)
+  (file ../../../rust-toolchain)
+  (source_tree .cargo)
+  (source_tree octez-rust-deps-zcash-riscv)
+  (source_tree ../rustzcash_deps)
+  (source_tree ../wasmer-3.3.0)
+  (source_tree ../../riscv)
+  (source_tree ../../kernel_sdk)
+  (source_tree ../../../sdk/rust))
+ (action (no-infer (bash "./build.sh octez_rust_deps_zcash_riscv"))))
+
+(rule
+ (targets
+  liboctez_rust_deps_zcash_wasmer_riscv.a
+  dlloctez_rust_deps_zcash_wasmer_riscv.so)
+ (deps
+  (file build.sh)
+  (file Cargo.toml)
+  (file Cargo.lock)
+  (file ../../../rust-toolchain)
+  (source_tree .cargo)
+  (source_tree octez-rust-deps-zcash-wasmer-riscv)
+  (source_tree ../rustzcash_deps)
+  (source_tree ../wasmer-3.3.0)
+  (source_tree ../../riscv)
+  (source_tree ../../kernel_sdk)
+  (source_tree ../../../sdk/rust))
+ (action (no-infer (bash "./build.sh octez_rust_deps_zcash_wasmer_riscv"))))
