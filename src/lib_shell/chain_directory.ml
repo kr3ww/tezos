@@ -110,12 +110,130 @@ let list_blocks chain_store ?(length = 1) ?min_date blocks =
   in
   return (List.rev blocks)
 
+let get_protocol ?(allow_retry = false) chain_store hash =
+  let open Lwt_syntax in
+  match Registered_protocol.get hash with
+  | None when allow_retry -> (
+      let store = Store.Chain.global_store chain_store in
+      let* proto = Store.Protocol.read store hash in
+      match proto with
+      | Some proto -> (
+          (* After the injection of a protocol, the rpc_process is not
+             aware of that newly registered protocol. We need to try,
+             at least once, to compile and register that new
+             protocol. *)
+          let* (_ : bool) = Updater.compile hash proto in
+          match Registered_protocol.get hash with
+          | Some protocol -> return protocol
+          | None -> Lwt.fail Not_found)
+      | None -> Lwt.fail Not_found)
+  | None -> Lwt.fail Not_found
+  | Some protocol -> return protocol
+
+let _proto_rpc_context (chain_store, block) =
+  let open Lwt_result_syntax in
+  let*! context = Store.Block.context_exn chain_store block in
+  let predecessor_context = context in
+  let chain_id = Store.Chain.chain_id chain_store in
+  let Block_header.
+        {
+          timestamp = predecessor_timestamp;
+          level = predecessor_level;
+          fitness = predecessor_fitness;
+          _;
+        } =
+    Store.Block.shell_header block
+  in
+  (*
+             Reactivity is important when executing RPCs and there are
+             no constraints to be consistent with other nodes. For this
+             reason, the RPC directory loads the cache lazily.
+             See {!Environment_context.source_of_cache}.
+           *)
+  let predecessor = Store.Block.hash block in
+  let timestamp = Time.System.to_protocol (Time.System.now ()) in
+  let*! next_protocol_hash = Store.Block.protocol_hash_exn chain_store block in
+  let*! (module Next_proto) =
+    get_protocol chain_store next_protocol_hash ~allow_retry:true
+  in
+
+  let* value_of_key =
+    Next_proto.value_of_key
+      ~chain_id
+      ~predecessor_context
+      ~predecessor_timestamp
+      ~predecessor_level
+      ~predecessor_fitness
+      ~predecessor
+      ~timestamp
+  in
+  let* context =
+    Tezos_protocol_environment.Context.load_cache
+      predecessor
+      predecessor_context
+      `Lazy
+      value_of_key
+  in
+  return
+    {
+      Tezos_protocol_environment.block_hash = Store.Block.hash block;
+      block_header = Store.Block.shell_header block;
+      context;
+    }
+
+let proto_rpc_context chain_store block =
+  let open Lwt_syntax in
+  let* context = Store.Block.context_exn chain_store block in
+  return
+    {
+      Tezos_protocol_environment.block_hash = Store.Block.hash block;
+      block_header = Store.Block.shell_header block;
+      context;
+    }
+
+let rpc_context_of_level chain_store level =
+  let open Lwt_syntax in
+  let* block_opt =
+    Store.Chain.block_of_identifier_opt chain_store (`Level level)
+  in
+  match block_opt with
+  | None -> Lwt.fail Not_found
+  | Some block -> proto_rpc_context chain_store block
+
+let delegators_contribution chain_store cycle delegate_pkh () () =
+  let open Lwt_result_syntax in
+  let*! block_opt = Store.Chain.block_of_identifier_opt chain_store (`Head 0) in
+  match block_opt with
+  | None -> Lwt.fail Not_found
+  | Some head ->
+      let*! next_protocol_hash =
+        Store.Block.protocol_hash_exn chain_store head
+      in
+      let (module RPC) =
+        match Protocol_plugin.find_rpc next_protocol_hash with
+        | Some x -> x
+        | None -> assert false
+      in
+      let*! rpc_context = proto_rpc_context chain_store head in
+      RPC.delegators_contribution
+        rpc_context
+        ~rpc_context_of_level:(rpc_context_of_level chain_store)
+        ~cycle
+        ~delegate_pkh
+
 let register0 dir s f =
   dir :=
     Tezos_rpc.Directory.register
       !dir
       (Tezos_rpc.Service.subst0 s)
       (fun chain p q -> f chain p q)
+
+let register2 dir s f =
+  dir :=
+    Tezos_rpc.Directory.register
+      !dir
+      (Tezos_rpc.Service.subst2 s)
+      (fun ((chain, x1), x2) p q -> f chain x1 x2 p q)
 
 (* This RPC directory must be instantiated by the node itself. Indeed,
    only the node has access to some particular resources, such as the
@@ -130,6 +248,7 @@ let rpc_directory_with_validator dir validator =
         (Tezos_rpc.Service.subst1 s)
         (fun (chain, a) p q -> f chain a p q)
   in
+  let register2 = register2 dir in
   register0 dir S.is_bootstrapped (fun chain_store () () ->
       match Validator.get validator (Store.Chain.chain_id chain_store) with
       | Error _ -> Lwt.fail Not_found
@@ -185,7 +304,9 @@ let rpc_directory_with_validator dir validator =
               raise (Found {protocol; proto_level; activation_block}))
           protocols ;
         raise Not_found
-      with Found info -> return info)
+      with Found info -> return info) ;
+  (* delegators_contribution *)
+  register2 S.delegators_contribution delegators_contribution
 
 (* This RPC directory is agnostic to the node internal
    resources. However, theses RPCs can access a data subset by reading

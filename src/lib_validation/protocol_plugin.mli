@@ -155,6 +155,13 @@ module type RPC = sig
   val get_blocks_preservation_cycles :
     get_context:(unit -> Tezos_protocol_environment.Context.t Lwt.t) ->
     int option Lwt.t
+
+  val delegators_contribution :
+    Tezos_protocol_environment.rpc_context ->
+    rpc_context_of_level:(int32 -> Tezos_protocol_environment.rpc_context Lwt.t) ->
+    cycle:int ->
+    delegate_pkh:Signature.public_key_hash ->
+    int Error_monad.tzresult Lwt.t
 end
 
 (** To use when no registered plugin is found. This module is

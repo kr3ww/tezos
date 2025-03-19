@@ -4165,3 +4165,46 @@ let consecutive_round_zero ctxt block =
 let rpc_services =
   register () ;
   RPC_directory.merge rpc_services !Registration.patched_services
+
+let init_ctxt (block_header : Tezos_base.Block_header.shell_header)
+    (context : Context.t) =
+  let open Lwt_result_syntax in
+  let timestamp = block_header.timestamp in
+  let level = block_header.level in
+  let* ctxt, _, _ =
+    Alpha_context.prepare
+      ~level
+      ~predecessor_timestamp:timestamp
+      ~timestamp
+      context
+  in
+  return ctxt
+
+let delegators_contribution initial_context ~rpc_context_of_level ~cycle
+    ~delegate_pkh =
+  let rpc_context =
+    new Environment.proto_rpc_context_of_directory Fun.id rpc_services
+  in
+  let rpc_args_of_level level =
+    let open Lwt_syntax in
+    let* arg = rpc_context_of_level level in
+    return (rpc_context, arg)
+  in
+  Delegate_services.delegators_contribution
+    (rpc_context, initial_context)
+    ~cycle
+    ~delegate_pkh
+    ~rpc_args_of_level
+
+(* let open Lwt_result_syntax in *)
+(* let _ = cycle (\*TODO*\) in *)
+(* let* info = new_info ctxt block delegate_pkh in *)
+(* let _, level_opt = info.min_delegated_in_current_cycle in *)
+(* match level_opt with *)
+(* | None -> assert false (\*TODO when not a delegate? *\) *)
+(* | Some min_delegated_level -> *)
+(*     let ctxt, block = *)
+(*       get_ctxt_at_level (Raw_level_repr.to_int32 min_delegated_level.level) *)
+(*     in *)
+(*     let* delegators = delegated_contracts ctxt block delegate_pkh in *)
+(*     return (List.length delegators) *)

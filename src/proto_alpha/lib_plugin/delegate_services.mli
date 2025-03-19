@@ -210,3 +210,10 @@ val register : unit -> unit
 
 val external_staked_and_delegated :
   t -> public_key_hash -> Tez.t Environment.Error_monad.tzresult Lwt.t
+
+val delegators_contribution :
+  'a #RPC_context.simple * 'a ->
+  cycle:'b ->
+  delegate_pkh:public_key_hash ->
+  rpc_args_of_level:(int32 -> ('c #RPC_context.simple * 'c) Lwt.t) ->
+  (int, shell_tztrace) result Lwt.t

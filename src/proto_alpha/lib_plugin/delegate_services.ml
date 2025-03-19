@@ -1534,6 +1534,8 @@ let estimated_shared_pending_slashed_amount ctxt block pkh =
     ()
     ()
 
+let new_info ctxt block pkh = RPC_context.make_call1 S.info ctxt block pkh () ()
+
 let info ctxt block pkh =
   let open Lwt_result_syntax in
   let* {
@@ -1601,3 +1603,18 @@ let info ctxt block pkh =
           (fun (cyc, ck) -> (cyc, ck.consensus_key_pkh))
           consensus_key.pendings;
     }
+
+let delegators_contribution (ctxt, block) ~cycle ~delegate_pkh
+    ~rpc_args_of_level =
+  let open Lwt_result_syntax in
+  let _ = cycle (*TODO*) in
+  let* info = new_info ctxt block delegate_pkh in
+  let _, level_opt = info.min_delegated_in_current_cycle in
+  match level_opt with
+  | None -> assert false (*TODO when not a delegate? *)
+  | Some min_delegated_level ->
+      let*! ctxt, block =
+        rpc_args_of_level (Raw_level_repr.to_int32 min_delegated_level.level)
+      in
+      let* delegators = delegated_contracts ctxt block delegate_pkh in
+      return (List.length delegators)

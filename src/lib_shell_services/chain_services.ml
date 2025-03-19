@@ -260,6 +260,15 @@ module S = struct
         ~output:protocol_info_encoding
         Tezos_rpc.Path.(path /: Protocol_hash.rpc_arg)
   end
+
+  let delegators_contribution =
+    Tezos_rpc.Service.get_service
+      ~description:"TODO"
+      ~query:Tezos_rpc.Query.empty
+      ~output:Data_encoding.int16
+      Tezos_rpc.Path.(
+        path / "delegators_contribution" /: Tezos_rpc.Arg.int
+        /: Signature.Public_key_hash.rpc_arg)
 end
 
 let make_call0 s ctxt chain q p =

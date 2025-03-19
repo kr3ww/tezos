@@ -231,4 +231,13 @@ module S : sig
         protocol_info )
       Tezos_rpc.Service.t
   end
+
+  val delegators_contribution :
+    ( [`GET],
+      prefix,
+      (prefix * int) * Signature.public_key_hash,
+      unit,
+      unit,
+      int )
+    Tezos_rpc.Service.t
 end
