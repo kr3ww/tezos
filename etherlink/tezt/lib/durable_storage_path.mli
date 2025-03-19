@@ -113,6 +113,9 @@ val enable_multichain : path
 (** [enable_fast_withdrawal] is the path to the feature flag to activate fast withdrawals. *)
 val enable_fast_withdrawal : path
 
+(** [l1_level] is the path to the l1 level. *)
+val l1_level : path
+
 module Ticket_table : sig
   (** [balance ~ticket_hash ~account] returns the path where the balance of
       [account] of ticket [ticket_hash] is. *)

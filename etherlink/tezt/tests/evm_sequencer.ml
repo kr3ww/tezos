@@ -12043,6 +12043,73 @@ let test_fa_deposit_and_withdrawals_events =
   capture_logs ~header:"FA Withdrawal" receipt.logs ;
   unit
 
+(* Test that everyone agrees on what the L1 level is. *)
+let test_l1_level =
+  register_all ~tags:["l1_level"] ~title:"Everyone agrees on L1 level"
+  @@ fun {sequencer; observer; sc_rollup_node; _} _protocol ->
+  let* level_of_sequencer_node =
+    let*@ level_of_sequencer_node_opt =
+      Rpc.state_value sequencer Durable_storage_path.l1_level
+    in
+    match level_of_sequencer_node_opt with
+    | None ->
+        Test.fail
+          ~__LOC__
+          "L1 level not found in durable storage from %s"
+          (Evm_node.name sequencer)
+    | Some l1_level ->
+        Log.info "Level of sequencer node: %s" l1_level ;
+        return l1_level
+  in
+
+  let* level_of_rollup_node_opt =
+    Sc_rollup_node.RPC.call sc_rollup_node ~rpc_hooks:Tezos_regression.rpc_hooks
+    @@ Sc_rollup_rpc.get_global_block_durable_state_value
+         ~pvm_kind:"wasm_2_0_0"
+         ~operation:Sc_rollup_rpc.Value
+         ~key:Durable_storage_path.l1_level
+         ()
+  in
+  let* level_of_rollup_node =
+    match level_of_rollup_node_opt with
+    | None -> return level_of_sequencer_node
+    | Some _ ->
+        Test.fail
+          ~__LOC__
+          "You have fixed a bug in #7848 regarding the durable storage of the \
+           rollup node: please update the issue and this test."
+  in
+
+  let* level_of_observer_node =
+    let*@ level_of_observer_node_opt =
+      Rpc.state_value observer Durable_storage_path.l1_level
+    in
+    match level_of_observer_node_opt with
+    | None -> return level_of_sequencer_node
+    | Some _ ->
+        Test.fail
+          ~__LOC__
+          "You have fixed a bug in #7848 regarding the durable storage of the \
+           %s node: please update the issue and this test."
+          (Evm_node.name observer)
+  in
+
+  let l1_levels =
+    [level_of_sequencer_node; level_of_rollup_node; level_of_observer_node]
+  in
+
+  let all_equal = List.for_all (( = ) level_of_rollup_node) l1_levels in
+  let error_msg =
+    Printf.sprintf
+      "Not all levels are equal. Sequencer level: %s, Rollup level: %s, \
+       Observer level: %s"
+      level_of_sequencer_node
+      level_of_rollup_node
+      level_of_observer_node
+  in
+  Check.(all_equal = true) Check.bool ~error_msg ;
+  unit
+
 let protocols = Protocol.all
 
 let () =
@@ -12202,4 +12269,5 @@ let () =
   test_deposit_event [Alpha] ;
   test_withdrawal_events [Alpha] ;
   test_fa_deposit_and_withdrawals_events [Alpha] ;
-  test_current_level protocols
+  test_current_level protocols ;
+  test_l1_level [Alpha]
