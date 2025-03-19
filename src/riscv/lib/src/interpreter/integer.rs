@@ -300,6 +300,26 @@ pub fn run_shift_right_arithmetic(
     icb.xregister_write_nz(rd, result);
 }
 
+/// Shift left logically
+/// (zeros are shifted in the lower bits)
+///
+/// Relevant RISC-V opcodes:
+/// - `SLLI`
+/// - `C.SLLI`
+pub fn run_shift_left_logical_immediate(
+    icb: &mut impl ICB,
+    imm: i64,
+    rs1: NonZeroXRegister,
+    rd: NonZeroXRegister,
+) {
+    // SLLI encoding allows to consider the whole immediate as the shift amount
+    let lhs = icb.xregister_read_nz(rs1);
+    let rhs = icb.xvalue_of_imm(imm);
+    let res = icb.xvalue_shift_left_logical(lhs, rhs);
+
+    icb.xregister_write_nz(rd, res);
+}
+
 #[cfg(test)]
 mod tests {
     use crate::backend_test;

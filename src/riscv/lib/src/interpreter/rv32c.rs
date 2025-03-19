@@ -130,6 +130,7 @@ mod tests {
     use crate::create_state;
     use crate::interpreter::branching::run_j;
     use crate::interpreter::branching::run_jr;
+    use crate::interpreter::integer::run_shift_left_logical_immediate;
     use crate::machine_state::MachineCoreState;
     use crate::machine_state::MachineCoreStateLayout;
     use crate::machine_state::ProgramCounterUpdate;
@@ -205,23 +206,44 @@ mod tests {
         ($state:ident, $shift_fn:tt, $imm:expr,
             $rd_rs1:ident, $r1_val:expr, $expected_val:expr
         ) => {
-            $state.xregisters.write_nz($rd_rs1, $r1_val);
-            $state.xregisters.$shift_fn($imm, $rd_rs1, $rd_rs1);
-            let new_val = $state.xregisters.read_nz($rd_rs1);
+            $state.hart.xregisters.write_nz($rd_rs1, $r1_val);
+            $shift_fn(&mut $state, $imm, $rd_rs1, $rd_rs1);
+            let new_val = $state.hart.xregisters.read_nz($rd_rs1);
             assert_eq!(new_val, $expected_val);
         };
     }
 
     backend_test!(test_shift, F, {
-        let mut state = create_state!(HartState, F);
+        let mut state = create_state!(MachineCoreState, MachineCoreStateLayout<M4K>, F, M4K);
 
         // imm = 0
-        test_shift_instr!(state, run_slli, 0, a0, 0x1234_ABEF, 0x1234_ABEF);
+        test_shift_instr!(
+            state,
+            run_shift_left_logical_immediate,
+            0,
+            a0,
+            0x1234_ABEF,
+            0x1234_ABEF
+        );
 
         // small imm (< 32))
-        test_shift_instr!(state, run_slli, 20, a0, 0x1234_ABEF, 0x1_234A_BEF0_0000);
+        test_shift_instr!(
+            state,
+            run_shift_left_logical_immediate,
+            20,
+            a0,
+            0x1234_ABEF,
+            0x1_234A_BEF0_0000
+        );
         // big imm (>= 32))
-        test_shift_instr!(state, run_slli, 40, a0, 0x1234_ABEF, 0x34AB_EF00_0000_0000);
+        test_shift_instr!(
+            state,
+            run_shift_left_logical_immediate,
+            40,
+            a0,
+            0x1234_ABEF,
+            0x34AB_EF00_0000_0000
+        );
     });
 
     macro_rules! test_branch_instr {

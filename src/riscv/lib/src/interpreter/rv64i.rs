@@ -60,17 +60,6 @@ where
         self.write_nz(rd, result)
     }
 
-    /// Shift left logically
-    /// (zeros are shifted in the lower bits)
-    ///
-    /// Relevant RISC-V opcodes:
-    /// - `SLLI`
-    /// - `C.SLLI`
-    pub fn run_slli(&mut self, imm: i64, rs1: NonZeroXRegister, rd: NonZeroXRegister) {
-        // SLLI encoding allows to consider the whole immediate as the shift amount
-        self.write_nz(rd, self.read_nz(rs1) << imm)
-    }
-
     /// Shift right logically
     /// (zeros are shifted in the upper bits)
     ///
@@ -467,6 +456,7 @@ mod tests {
     use crate::backend_test;
     use crate::create_state;
     use crate::interpreter::integer::run_shift_left_logical;
+    use crate::interpreter::integer::run_shift_left_logical_immediate;
     use crate::interpreter::integer::run_shift_right_arithmetic;
     use crate::interpreter::integer::run_shift_right_logical;
     use crate::machine_state::MachineCoreState;
@@ -549,6 +539,16 @@ mod tests {
         ) => {
             $state.hart.xregisters.write_nz(nz::$rs1, $r1_val);
             $state.hart.xregisters.$shift_fn($imm, nz::$rs1, nz::$rd);
+            let new_val = $state.hart.xregisters.read($rd);
+            assert_eq!(new_val, $expected_val);
+        };
+
+        ($state:ident, $shift_fn:tt, $imm:expr,
+            $rs1:ident, $r1_val:expr,
+            $rd:ident, $expected_val:expr, icb
+        ) => {
+            $state.hart.xregisters.write_nz(nz::$rs1, $r1_val);
+            $shift_fn(&mut $state, $imm, nz::$rs1, nz::$rd);
             let new_val = $state.hart.xregisters.read($rd);
             assert_eq!(new_val, $expected_val);
         };
@@ -680,6 +680,35 @@ mod tests {
                 icb
             );
         };
+
+        ($state:ident, $shift_fn_imm:tt, $shift_fn_reg:tt,
+            $rs2:ident, $r2_val:expr,
+            $rs1:ident, $r1_val:expr,
+            $rd:ident, $expected_val:expr,
+            both_icb
+        ) => {
+            test_shift_instr!(
+                $state,
+                $shift_fn_imm,
+                $r2_val,
+                $rs1,
+                $r1_val,
+                $rd,
+                $expected_val,
+                icb
+            );
+            test_shift_reg_instr!(
+                $state,
+                $shift_fn_reg,
+                $rs2,
+                $r2_val,
+                $rs1,
+                $r1_val,
+                $rd,
+                $expected_val,
+                icb
+            );
+        };
     }
 
     backend_test!(test_shift, F, {
@@ -688,7 +717,7 @@ mod tests {
         // imm = 0
         test_both_shift_instr!(
             state,
-            run_slli,
+            run_shift_left_logical_immediate,
             run_shift_left_logical,
             t0,
             0,
@@ -696,7 +725,7 @@ mod tests {
             0x1234_ABEF,
             a1,
             0x1234_ABEF,
-            icb
+            both_icb
         );
         test_both_shift_instr!(
             state,
@@ -726,7 +755,7 @@ mod tests {
         // small imm (< 32))
         test_both_shift_instr!(
             state,
-            run_slli,
+            run_shift_left_logical_immediate,
             run_shift_left_logical,
             a2,
             20,
@@ -734,7 +763,7 @@ mod tests {
             0x1234_ABEF,
             a1,
             0x1_234A_BEF0_0000,
-            icb
+            both_icb
         );
         test_both_shift_instr!(
             state,
@@ -776,7 +805,7 @@ mod tests {
         // big imm (>= 32))
         test_both_shift_instr!(
             state,
-            run_slli,
+            run_shift_left_logical_immediate,
             run_shift_left_logical,
             t0,
             40,
@@ -784,7 +813,7 @@ mod tests {
             0x1234_ABEF,
             a0,
             0x34AB_EF00_0000_0000,
-            icb
+            both_icb
         );
         test_both_shift_instr!(
             state,

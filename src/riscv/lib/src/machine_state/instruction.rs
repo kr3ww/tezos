@@ -223,7 +223,7 @@ pub enum OpCode {
     Xori,
     Ori,
     Andi,
-    Slli,
+    ShiftLeftLogicalImmediate,
     Srli,
     Srai,
     Slliw,
@@ -463,7 +463,7 @@ impl OpCode {
             Self::Xori => Args::run_xori,
             Self::Ori => Args::run_ori,
             Self::Andi => Args::run_andi,
-            Self::Slli => Args::run_slli,
+            Self::ShiftLeftLogicalImmediate => Args::run_shift_left_logical_immediate,
             Self::Srli => Args::run_srli,
             Self::Srai => Args::run_srai,
             Self::Slliw => Args::run_slliw,
@@ -662,6 +662,7 @@ impl OpCode {
             Self::SetLessThanImmediateSigned => Some(Args::run_set_less_than_immediate_signed),
             Self::SetLessThanImmediateUnsigned => Some(Args::run_set_less_than_immediate_unsigned),
             Self::ShiftLeftLogical => Some(Args::run_shift_left_logical),
+            Self::ShiftLeftLogicalImmediate => Some(Args::run_shift_left_logical_immediate),
             Self::ShiftRightLogical => Some(Args::run_shift_right_logical),
             Self::ShiftRightArithmetic => Some(Args::run_shift_right_arithmetic),
             _ => None,
@@ -1265,7 +1266,11 @@ impl Args {
     impl_i_type!(run_xori, non_zero);
     impl_i_type!(run_ori, non_zero);
     impl_i_type!(integer::run_andi, run_andi, non_zero);
-    impl_i_type!(run_slli, non_zero);
+    impl_i_type!(
+        integer::run_shift_left_logical_immediate,
+        run_shift_left_logical_immediate,
+        non_zero
+    );
     impl_i_type!(run_srli, non_zero);
     impl_i_type!(run_srai, non_zero);
     impl_i_type!(run_slliw, non_zero_rd);
@@ -2117,9 +2122,12 @@ impl From<&InstrCacheable> for Instruction {
                 InstrWidth::Compressed,
             ),
             InstrCacheable::CAddi4spn(args) => Instruction::from_ic_caddi4spn(args),
-            InstrCacheable::CSlli(args) => {
-                Instruction::new_slli(args.rd_rs1, args.rd_rs1, args.imm, InstrWidth::Compressed)
-            }
+            InstrCacheable::CSlli(args) => Instruction::new_shift_left_logical_immediate(
+                args.rd_rs1,
+                args.rd_rs1,
+                args.imm,
+                InstrWidth::Compressed,
+            ),
             InstrCacheable::CSrli(args) => Instruction::from_ic_csrli(args),
             InstrCacheable::CSrai(args) => Instruction::from_ic_csrai(args),
             InstrCacheable::CAndi(args) => Instruction::from_ic_candi(args),

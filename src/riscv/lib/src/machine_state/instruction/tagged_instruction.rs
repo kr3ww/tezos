@@ -359,11 +359,54 @@ pub fn opcode_to_argsshape(opcode: &OpCode) -> ArgsShape {
 
         Fsw | Fsd | CFsd | CFsdsp => ArgsShape::XSrcFSrc,
 
-        Addi | Andi | Ori | Xori | Slli | Srli | Srai | Add | Sub | Mv | Neg | And | Or | Xor
-        | ShiftLeftLogical | ShiftRightLogical | ShiftRightArithmetic | Jal | J | JrImm
-        | JAbsolute | JalrAbsolute | Jr | Jalr | CAddiw | Li | Nop | Beq | Beqz | Bne | Bnez
-        | Blt | Bge | Bltu | Bgeu | JalrImm | Ldnz | Sdnz | Lwnz | Swnz | Lhnz | Shnz | Lbnz
-        | Sbnz | Bltz | Bgez | Bltez | Bgz => ArgsShape::NZXSrcNZXDest,
+        Addi
+        | Andi
+        | Ori
+        | Xori
+        | ShiftLeftLogicalImmediate
+        | Srli
+        | Srai
+        | Add
+        | Sub
+        | Mv
+        | Neg
+        | And
+        | Or
+        | Xor
+        | ShiftLeftLogical
+        | ShiftRightLogical
+        | ShiftRightArithmetic
+        | Jal
+        | J
+        | JrImm
+        | JAbsolute
+        | JalrAbsolute
+        | Jr
+        | Jalr
+        | CAddiw
+        | Li
+        | Nop
+        | Beq
+        | Beqz
+        | Bne
+        | Bnez
+        | Blt
+        | Bge
+        | Bltu
+        | Bgeu
+        | JalrImm
+        | Ldnz
+        | Sdnz
+        | Lwnz
+        | Swnz
+        | Lhnz
+        | Shnz
+        | Lbnz
+        | Sbnz
+        | Bltz
+        | Bgez
+        | Bltez
+        | Bgz => ArgsShape::NZXSrcNZXDest,
 
         Addiw
         | Addw
