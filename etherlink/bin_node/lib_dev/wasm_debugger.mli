@@ -24,6 +24,7 @@ val check_kernel :
 
 val profile :
   ?migrate_to:Tezos_scoru_wasm.Pvm_input_kind.protocol ->
+  ?hooks:Tezos_scoru_wasm.Hooks.t ->
   collapse:bool ->
   with_time:bool ->
   no_reboot:bool ->

@@ -32,6 +32,46 @@ let event_kernel_log ~kind ~msg =
     (fun (level, msg) -> Events.event_kernel_log ~level ~kind ~msg)
     level_and_msg
 
+let write_csv filename data =
+  let oc = open_out filename in
+
+  (* Raw total for percentage calculation *)
+  let total_ticks = 30_000_000_000L in
+
+  (* Compute sum and count for average calculation *)
+  let sum, count =
+    List.fold_left
+      (fun (s, c) (_, ticks) -> (Int64.add s ticks, c + 1))
+      (0L, 0)
+      data
+  in
+  let avg_ticks =
+    if count > 0 then Int64.div sum (Int64.of_int count) else 0L
+  in
+  let avg_percentage =
+    Int64.to_float avg_ticks /. Int64.to_float total_ticks *. 100.0
+  in
+
+  (* Write header *)
+  Printf.fprintf oc "reboot_id,ticks,percentage\n" ;
+
+  (* Write data with percentage calculation *)
+  List.iter
+    (fun (reboot_id, ticks) ->
+      let percentage =
+        Int64.to_float ticks /. Int64.to_float total_ticks *. 100.0
+      in
+      Printf.fprintf oc "%Ld,%Ld,%.6f%%\n" reboot_id ticks percentage)
+    data ;
+
+  (* Write averages at the end *)
+  Printf.fprintf oc "Average,%Ld,%.6f%%\n" avg_ticks avg_percentage ;
+
+  (* Notify creation without flushing *)
+  Printf.printf "CSV created at %s\n" filename ;
+
+  close_out oc
+
 let execute ?(wasm_pvm_fallback = false) ?(profile = false)
     ?(kind = Events.Application) ~data_dir ?(log_file = "kernel_log")
     ?(wasm_entrypoint = Tezos_scoru_wasm.Constants.wasm_entrypoint) ~config
@@ -48,9 +88,18 @@ let execute ?(wasm_pvm_fallback = false) ?(profile = false)
         event_kernel_log ~kind ~msg)
   in
   let eval evm_state =
-    if profile then
+    if profile then (
+      let tick_trace = ref [] in
+      let hooks =
+        Tezos_scoru_wasm.Hooks.(
+          no_hooks
+          |> on_pvm_reboot (fun reboot_id ticks ->
+                 tick_trace := (reboot_id, ticks) :: !tick_trace ;
+                 Lwt.return_unit))
+      in
       let* evm_state, _, _ =
         Wasm_debugger.profile
+          ~hooks
           ~migrate_to:Proto_alpha
           ~collapse:false
           ~with_time:true
@@ -61,7 +110,11 @@ let execute ?(wasm_pvm_fallback = false) ?(profile = false)
           Custom_section.FuncMap.empty
           evm_state
       in
-      return evm_state
+      let filename =
+        Filename.concat (kernel_logs_directory ~data_dir) "ticks_per_reboot.csv"
+      in
+      write_csv filename !tick_trace ;
+      return evm_state)
     else
       (* The [inbox] parameter is inherited from the WASM debugger, where the
          inbox is a list of list of messages (because it supports running the

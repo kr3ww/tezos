@@ -576,15 +576,11 @@ let reveal_step payload pvm_state =
               "No reveal expected during collecting"))
   | Stuck _ | Padding -> return pvm_state.tick_state
 
-let compute_step_many_until ~wasm_entrypoint ?(max_steps = 1L) ?hooks
-    ?reveal_builtins ?(write_debug = Builtins.Noop) should_continue pvm_state =
+let compute_step_many_until ~wasm_entrypoint ?(max_steps = 1L)
+    ?(hooks = Hooks.no_hooks) ?reveal_builtins ?(write_debug = Builtins.Noop)
+    should_continue pvm_state =
   let open Lwt.Syntax in
   assert (max_steps > 0L) ;
-  (* Hooks have been initially introduced for the Fast Execution engine; they
-     leak here because the WASM PVM and the Fast Exec share a common functor.
-     There are no hooks of interest for the WASM PVM yet, so we can safely
-     ignore this argument. *)
-  ignore hooks ;
   let* version = get_wasm_version pvm_state in
   let stack_size_limit = stack_size_limit version in
   let host_function_registry = Host_funcs.registry ~version ~write_debug in
@@ -611,7 +607,7 @@ let compute_step_many_until ~wasm_entrypoint ?(max_steps = 1L) ?hooks
           ~stack_size_limit
           host_function_registry
   in
-  let rec go steps_left pvm_state =
+  let rec go steps_left reboot_pvm_state pvm_state =
     let* continue = should_continue pvm_state in
     if steps_left > 0L && continue then
       if is_top_level_padding pvm_state then
@@ -628,12 +624,27 @@ let compute_step_many_until ~wasm_entrypoint ?(max_steps = 1L) ?hooks
             current_tick = Z.add pvm_state.current_tick bulk_ticks;
           }
         in
-        go (Int64.sub steps_left (Z.to_int64 bulk_ticks)) pvm_state
+        go
+          (Int64.sub steps_left (Z.to_int64 bulk_ticks))
+          reboot_pvm_state
+          pvm_state
       else
         let* pvm_state = compute_step_with_reveal pvm_state in
-        go (Int64.pred steps_left) pvm_state
+        check_and_execute_reboot_hook reboot_pvm_state pvm_state steps_left
     else Lwt.return pvm_state
+  and check_and_execute_reboot_hook reboot_pvm_state pvm_state steps_left =
+    match hooks.pvm_reboot with
+    | Some reboot_hook
+      when pvm_state.reboot_counter > reboot_pvm_state.reboot_counter ->
+        let reboot_id = Z.to_int64 reboot_pvm_state.reboot_counter in
+        let ticks =
+          Z.to_int64 Z.(pvm_state.current_tick - reboot_pvm_state.current_tick)
+        in
+        let* () = reboot_hook reboot_id ticks in
+        go (Int64.pred steps_left) pvm_state pvm_state
+    | _ -> go (Int64.pred steps_left) reboot_pvm_state pvm_state
   in
+
   let one_or_more_steps pvm_state =
     (* Make sure we perform at least 1 step. The assertion above ensures that
        we were asked to perform at least 1. *)
@@ -645,7 +656,7 @@ let compute_step_many_until ~wasm_entrypoint ?(max_steps = 1L) ?hooks
         host_function_registry
         pvm_state
     in
-    go (Int64.pred max_steps) pvm_state
+    go (Int64.pred max_steps) pvm_state pvm_state
   in
   measure_executed_ticks one_or_more_steps pvm_state
 

@@ -420,7 +420,7 @@ let pvm_config ctxt =
     ~destination:ctxt.smart_rollup_address
     ()
 
-let replay ctxt ?(log_file = "replay") ?profile
+let replay ctxt ?(log_file = "replay_log") ?profile
     ?(alter_evm_state = Lwt_result_syntax.return) (Ethereum_types.Qty number) =
   let open Lwt_result_syntax in
   let* hash = get_irmin_hash_from_number ctxt (Qty (Z.pred number)) in
