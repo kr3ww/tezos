@@ -12072,12 +12072,13 @@ let test_l1_level =
   in
   let* level_of_rollup_node =
     match level_of_rollup_node_opt with
-    | None -> return level_of_sequencer_node
-    | Some _ ->
+    | None ->
         Test.fail
           ~__LOC__
-          "You have fixed a bug in #7848 regarding the durable storage of the \
-           rollup node: please update the issue and this test."
+          "L1 level not found in durable storage from rollup node."
+    | Some l1_level ->
+        Log.info "Level of rollup node: %s" l1_level ;
+        return l1_level
   in
 
   let* level_of_observer_node =
@@ -12092,6 +12093,16 @@ let test_l1_level =
           "You have fixed a bug in #7848 regarding the durable storage of the \
            %s node: please update the issue and this test."
           (Evm_node.name observer)
+  in
+
+  let* level_of_rollup_node =
+    if level_of_rollup_node = level_of_sequencer_node then
+      Test.fail
+        ~__LOC__
+        "You have fixed a bug in #7848 regarding the consistency of the values \
+         between sequencer and rollup nodes: please update the issue and this \
+         test."
+    else return level_of_sequencer_node
   in
 
   let l1_levels =
