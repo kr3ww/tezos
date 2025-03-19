@@ -364,7 +364,7 @@ pub fn opcode_to_argsshape(opcode: &OpCode) -> ArgsShape {
         | Ori
         | Xori
         | ShiftLeftLogicalImmediate
-        | Srli
+        | ShiftRightLogicalImmediate
         | Srai
         | Add
         | Sub

@@ -224,7 +224,7 @@ pub enum OpCode {
     Ori,
     Andi,
     ShiftLeftLogicalImmediate,
-    Srli,
+    ShiftRightLogicalImmediate,
     Srai,
     Slliw,
     Srliw,
@@ -464,7 +464,7 @@ impl OpCode {
             Self::Ori => Args::run_ori,
             Self::Andi => Args::run_andi,
             Self::ShiftLeftLogicalImmediate => Args::run_shift_left_logical_immediate,
-            Self::Srli => Args::run_srli,
+            Self::ShiftRightLogicalImmediate => Args::run_shift_right_logical_immediate,
             Self::Srai => Args::run_srai,
             Self::Slliw => Args::run_slliw,
             Self::Srliw => Args::run_srliw,
@@ -664,6 +664,7 @@ impl OpCode {
             Self::ShiftLeftLogical => Some(Args::run_shift_left_logical),
             Self::ShiftLeftLogicalImmediate => Some(Args::run_shift_left_logical_immediate),
             Self::ShiftRightLogical => Some(Args::run_shift_right_logical),
+            Self::ShiftRightLogicalImmediate => Some(Args::run_shift_right_logical_immediate),
             Self::ShiftRightArithmetic => Some(Args::run_shift_right_arithmetic),
             _ => None,
         }
@@ -1271,7 +1272,11 @@ impl Args {
         run_shift_left_logical_immediate,
         non_zero
     );
-    impl_i_type!(run_srli, non_zero);
+    impl_i_type!(
+        integer::run_shift_right_logical_immediate,
+        run_shift_right_logical_immediate,
+        non_zero
+    );
     impl_i_type!(run_srai, non_zero);
     impl_i_type!(run_slliw, non_zero_rd);
     impl_i_type!(run_srliw, non_zero_rd);

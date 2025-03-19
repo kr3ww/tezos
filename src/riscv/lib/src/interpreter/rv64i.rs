@@ -60,17 +60,6 @@ where
         self.write_nz(rd, result)
     }
 
-    /// Shift right logically
-    /// (zeros are shifted in the upper bits)
-    ///
-    /// Relevant RISC-V opcodes:
-    /// - `SRLI`
-    /// - `C.SRLI`
-    pub fn run_srli(&mut self, imm: i64, rs1: NonZeroXRegister, rd: NonZeroXRegister) {
-        // SLLI encoding allows to consider the whole immediate as the shift amount
-        self.write_nz(rd, self.read_nz(rs1) >> imm)
-    }
-
     /// Shift right arithmetically
     /// (sign-bits are shifted in the upper bits)
     ///
@@ -459,6 +448,7 @@ mod tests {
     use crate::interpreter::integer::run_shift_left_logical_immediate;
     use crate::interpreter::integer::run_shift_right_arithmetic;
     use crate::interpreter::integer::run_shift_right_logical;
+    use crate::interpreter::integer::run_shift_right_logical_immediate;
     use crate::machine_state::MachineCoreState;
     use crate::machine_state::MachineCoreStateLayout;
     use crate::machine_state::hart_state::HartState;
@@ -729,7 +719,7 @@ mod tests {
         );
         test_both_shift_instr!(
             state,
-            run_srli,
+            run_shift_right_logical_immediate,
             run_shift_right_logical,
             t1,
             0,
@@ -737,7 +727,7 @@ mod tests {
             0x1234_ABEF,
             a0,
             0x1234_ABEF,
-            icb
+            both_icb
         );
         test_both_shift_instr!(
             state,
@@ -767,7 +757,7 @@ mod tests {
         );
         test_both_shift_instr!(
             state,
-            run_srli,
+            run_shift_right_logical_immediate,
             run_shift_right_logical,
             a2,
             10,
@@ -775,11 +765,11 @@ mod tests {
             0x44_1234_ABEF,
             a1,
             0x1104_8D2A,
-            icb
+            both_icb
         );
         test_both_shift_instr!(
             state,
-            run_srli,
+            run_shift_right_logical_immediate,
             run_shift_right_logical,
             a2,
             14,
@@ -787,7 +777,7 @@ mod tests {
             -1_i64 as u64,
             a0,
             0x0003_FFFF_FFFF_FFFF,
-            icb
+            both_icb
         );
         test_both_shift_instr!(
             state,
@@ -817,7 +807,7 @@ mod tests {
         );
         test_both_shift_instr!(
             state,
-            run_srli,
+            run_shift_right_logical_immediate,
             run_shift_right_logical,
             a1,
             40,
@@ -825,7 +815,7 @@ mod tests {
             0x1234_ABEF,
             a0,
             0x0,
-            icb
+            both_icb
         );
         test_both_shift_instr!(
             state,
