@@ -8581,14 +8581,48 @@ let test_multichain_feature_flag =
   register_all
     ~tags:["multichain"; "feature_flag"]
     ~title:"Check the multichain feature value in storage"
-  @@ fun {sequencer; enable_multichain; _} _protocol ->
-  let*@ flag =
-    Rpc.state_value sequencer Durable_storage_path.enable_multichain
+  (* TODO Once #7848 is solved, this test should be in the CI. *)
+  @@ fun {sequencer; observer; proxy; enable_multichain; sc_rollup_node; _}
+             _protocol ->
+  let* multichain_feature_flag_in_durable_storage_of_rollup_node =
+    Sc_rollup_node.RPC.call sc_rollup_node ~rpc_hooks:Tezos_regression.rpc_hooks
+    @@ Sc_rollup_rpc.get_global_block_durable_state_value
+         ~pvm_kind:"wasm_2_0_0"
+         ~operation:Sc_rollup_rpc.Value
+         ~key:"/evm/feature_flags/enable_multichain"
+         ()
   in
-  Check.(Option.is_some flag = enable_multichain)
+  Check.(
+    Option.is_some multichain_feature_flag_in_durable_storage_of_rollup_node
+    = enable_multichain)
     Check.bool
     ~error_msg:
-      "Multichain feature flag in the durable storage is %L, expected %R" ;
+      "Multichain feature flag in the durable storage according to rollup node \
+       is %L, expected %R" ;
+  let*@ sequencer_flag =
+    Rpc.state_value sequencer Durable_storage_path.enable_multichain
+  in
+  Check.(Option.is_some sequencer_flag = enable_multichain)
+    Check.bool
+    ~error_msg:
+      "Multichain feature flag in the durable storage according to sequencer \
+       is %L, expected %R" ;
+  let*@ observer_flag =
+    Rpc.state_value observer Durable_storage_path.enable_multichain
+  in
+  Check.(Option.is_some observer_flag = enable_multichain)
+    Check.bool
+    ~error_msg:
+      "Multichain feature flag in the durable storage according to the \
+       observer is %L, expected %R" ;
+  let*@ proxy_flag =
+    Rpc.state_value proxy Durable_storage_path.enable_multichain
+  in
+  Check.(Option.is_some proxy_flag = enable_multichain)
+    Check.bool
+    ~error_msg:
+      "Multichain feature flag in the durable storage according to the proxy \
+       is %L, expected %R" ;
   unit
 
 let test_fast_withdrawal_feature_flag =
