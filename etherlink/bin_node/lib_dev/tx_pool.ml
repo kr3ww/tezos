@@ -500,7 +500,9 @@ let pop_transactions state ~maximum_cumulative_size =
         } =
     state
   in
-  if locked then return []
+  let* chain_id = Backend.chain_id () in
+  let* chain_family = Backend.chain_family chain_id in
+  if locked || chain_family = Michelson then return []
   else
     (* Get all the addresses in the tx-pool. *)
     let addresses = Pool.addresses pool in
