@@ -189,15 +189,15 @@ impl Instruction {
         }
     }
 
-    /// Create a new [`Instruction`] with the appropriate [`super::ArgsShape`] for [`OpCode::Slli`].
-    pub(crate) fn new_slli(
+    /// Create a new [`Instruction`] with the appropriate [`super::ArgsShape`] for [`OpCode::ShiftLeftLogicalImmediate`].
+    pub(crate) fn new_shift_left_logical_immediate(
         rd: NonZeroXRegister,
         rs1: NonZeroXRegister,
         imm: i64,
         width: InstrWidth,
     ) -> Self {
         Self {
-            opcode: OpCode::Slli,
+            opcode: OpCode::ShiftLeftLogicalImmediate,
             args: Args {
                 rd: rd.into(),
                 rs1: rs1.into(),
@@ -208,15 +208,15 @@ impl Instruction {
         }
     }
 
-    /// Create a new [`Instruction`] with the appropriate [`super::ArgsShape`] for [`OpCode::Srli`].
-    pub(crate) fn new_srli(
+    /// Create a new [`Instruction`] with the appropriate [`super::ArgsShape`] for [`OpCode::ShiftRightLogicalImmediate`].
+    pub(crate) fn new_shift_right_logical_immediate(
         rd: NonZeroXRegister,
         rs1: NonZeroXRegister,
         imm: i64,
         width: InstrWidth,
     ) -> Self {
         Self {
-            opcode: OpCode::Srli,
+            opcode: OpCode::ShiftRightLogicalImmediate,
             args: Args {
                 rd: rd.into(),
                 rs1: rs1.into(),
@@ -227,15 +227,15 @@ impl Instruction {
         }
     }
 
-    /// Create a new [`Instruction`] with the appropriate [`super::ArgsShape`] for [`OpCode::Srai`].
-    pub(crate) fn new_srai(
+    /// Create a new [`Instruction`] with the appropriate [`super::ArgsShape`] for [`OpCode::ShiftRightArithmeticImmediate`].
+    pub(crate) fn new_shift_right_arithmetic_immediate(
         rd: NonZeroXRegister,
         rs1: NonZeroXRegister,
         imm: i64,
         width: InstrWidth,
     ) -> Self {
         Self {
-            opcode: OpCode::Srai,
+            opcode: OpCode::ShiftRightArithmeticImmediate,
             args: Args {
                 rd: rd.into(),
                 rs1: rs1.into(),
@@ -376,15 +376,15 @@ impl Instruction {
         }
     }
 
-    /// Create a new [`Instruction`] with the appropriate [`super::ArgsShape`] for [`OpCode::Sll`].
-    pub(crate) fn new_sll(
+    /// Create a new [`Instruction`] with the appropriate [`super::ArgsShape`] for [`OpCode::ShiftLeftLogical`].
+    pub(crate) fn new_shift_left_logical(
         rd: NonZeroXRegister,
         rs1: NonZeroXRegister,
         rs2: NonZeroXRegister,
         width: InstrWidth,
     ) -> Self {
         Self {
-            opcode: OpCode::Sll,
+            opcode: OpCode::ShiftLeftLogical,
             args: Args {
                 rd: rd.into(),
                 rs1: rs1.into(),
@@ -395,15 +395,15 @@ impl Instruction {
         }
     }
 
-    /// Create a new [`Instruction`] with the appropriate [`super::ArgsShape`] for [`OpCode::Srl`].
-    pub(crate) fn new_srl(
+    /// Create a new [`Instruction`] with the appropriate [`super::ArgsShape`] for [`OpCode::ShiftRightLogical`].
+    pub(crate) fn new_shift_right_logical(
         rd: NonZeroXRegister,
         rs1: NonZeroXRegister,
         rs2: NonZeroXRegister,
         width: InstrWidth,
     ) -> Self {
         Self {
-            opcode: OpCode::Srl,
+            opcode: OpCode::ShiftRightLogical,
             args: Args {
                 rd: rd.into(),
                 rs1: rs1.into(),
@@ -414,15 +414,15 @@ impl Instruction {
         }
     }
 
-    /// Create a new [`Instruction`] with the appropriate [`super::ArgsShape`] for [`OpCode::Sra`].
-    pub(crate) fn new_sra(
+    /// Create a new [`Instruction`] with the appropriate [`super::ArgsShape`] for [`OpCode::ShiftRightArithmetic`].
+    pub(crate) fn new_shift_right_arithmetic(
         rd: NonZeroXRegister,
         rs1: NonZeroXRegister,
         rs2: NonZeroXRegister,
         width: InstrWidth,
     ) -> Self {
         Self {
-            opcode: OpCode::Sra,
+            opcode: OpCode::ShiftRightArithmetic,
             args: Args {
                 rd: rd.into(),
                 rs1: rs1.into(),
@@ -1154,9 +1154,12 @@ impl Instruction {
         match split_x0(args.rs1) {
             // Shifting 0 by any amount is 0.
             X::X0 => Instruction::new_li(args.rd, 0, InstrWidth::Uncompressed),
-            X::NonZero(rs1) => {
-                Instruction::new_slli(args.rd, rs1, args.imm, InstrWidth::Uncompressed)
-            }
+            X::NonZero(rs1) => Instruction::new_shift_left_logical_immediate(
+                args.rd,
+                rs1,
+                args.imm,
+                InstrWidth::Uncompressed,
+            ),
         }
     }
 
@@ -1168,9 +1171,12 @@ impl Instruction {
         match split_x0(args.rs1) {
             // shifting 0 by any amount is 0.
             X::X0 => Instruction::new_li(args.rd, 0, InstrWidth::Uncompressed),
-            X::NonZero(rs1) => {
-                Instruction::new_srli(args.rd, rs1, args.imm, InstrWidth::Uncompressed)
-            }
+            X::NonZero(rs1) => Instruction::new_shift_right_logical_immediate(
+                args.rd,
+                rs1,
+                args.imm,
+                InstrWidth::Uncompressed,
+            ),
         }
     }
 
@@ -1181,9 +1187,12 @@ impl Instruction {
         use XRegisterParsed as X;
         match split_x0(args.rd_rs1) {
             X::X0 => Instruction::new_nop(InstrWidth::Compressed),
-            X::NonZero(rd_rs1) => {
-                Instruction::new_srli(rd_rs1, rd_rs1, args.imm, InstrWidth::Compressed)
-            }
+            X::NonZero(rd_rs1) => Instruction::new_shift_right_logical_immediate(
+                rd_rs1,
+                rd_rs1,
+                args.imm,
+                InstrWidth::Compressed,
+            ),
         }
     }
 
@@ -1195,9 +1204,12 @@ impl Instruction {
         match split_x0(args.rs1) {
             // shifting 0 by any amount is 0.
             X::X0 => Instruction::new_li(args.rd, 0, InstrWidth::Uncompressed),
-            X::NonZero(rs1) => {
-                Instruction::new_srai(args.rd, rs1, args.imm, InstrWidth::Uncompressed)
-            }
+            X::NonZero(rs1) => Instruction::new_shift_right_arithmetic_immediate(
+                args.rd,
+                rs1,
+                args.imm,
+                InstrWidth::Uncompressed,
+            ),
         }
     }
 
@@ -1208,9 +1220,12 @@ impl Instruction {
         use XRegisterParsed as X;
         match split_x0(args.rd_rs1) {
             X::X0 => Instruction::new_nop(InstrWidth::Compressed),
-            X::NonZero(rd_rs1) => {
-                Instruction::new_srai(rd_rs1, rd_rs1, args.imm, InstrWidth::Compressed)
-            }
+            X::NonZero(rd_rs1) => Instruction::new_shift_right_arithmetic_immediate(
+                rd_rs1,
+                rd_rs1,
+                args.imm,
+                InstrWidth::Compressed,
+            ),
         }
     }
 
@@ -1316,7 +1331,7 @@ impl Instruction {
             // Shifting by 0 and storing in rd is equivalent to moving the value to rd.
             (X::NonZero(rs1), X::X0) => Instruction::new_mv(args.rd, rs1, InstrWidth::Uncompressed),
             (X::NonZero(rs1), X::NonZero(rs2)) => {
-                Instruction::new_sll(args.rd, rs1, rs2, InstrWidth::Uncompressed)
+                Instruction::new_shift_left_logical(args.rd, rs1, rs2, InstrWidth::Uncompressed)
             }
         }
     }
@@ -1332,7 +1347,7 @@ impl Instruction {
             // Shifting by 0 and storing in rd is equivalent to moving the value to rd.
             (X::NonZero(rs1), X::X0) => Instruction::new_mv(args.rd, rs1, InstrWidth::Uncompressed),
             (X::NonZero(rs1), X::NonZero(rs2)) => {
-                Instruction::new_srl(args.rd, rs1, rs2, InstrWidth::Uncompressed)
+                Instruction::new_shift_right_logical(args.rd, rs1, rs2, InstrWidth::Uncompressed)
             }
         }
     }
@@ -1348,7 +1363,7 @@ impl Instruction {
             // Shifting by 0 and storing in rd is equivalent to moving the value to rd.
             (X::NonZero(rs1), X::X0) => Instruction::new_mv(args.rd, rs1, InstrWidth::Uncompressed),
             (X::NonZero(rs1), X::NonZero(rs2)) => {
-                Instruction::new_sra(args.rd, rs1, rs2, InstrWidth::Uncompressed)
+                Instruction::new_shift_right_arithmetic(args.rd, rs1, rs2, InstrWidth::Uncompressed)
             }
         }
     }

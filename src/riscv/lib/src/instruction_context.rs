@@ -64,6 +64,27 @@ pub trait ICB {
     /// Perform a bitwise or of two **XValues**, returning the new value.
     fn xvalue_bitwise_or(&mut self, lhs: Self::XValue, rhs: Self::XValue) -> Self::XValue;
 
+    /// Perform a logical left shift of the given **XValue** by the given amount.
+    fn xvalue_shift_left_logical(
+        &mut self,
+        value: Self::XValue,
+        amount: Self::XValue,
+    ) -> Self::XValue;
+
+    /// Perform a logical right shift of the given **XValue** by the given amount.
+    fn xvalue_shift_right_logical(
+        &mut self,
+        value: Self::XValue,
+        amount: Self::XValue,
+    ) -> Self::XValue;
+
+    /// Perform an arithmetic right shift of the given **XValue** by the given amount.
+    fn xvalue_shift_right_arithmetic(
+        &mut self,
+        value: Self::XValue,
+        amount: Self::XValue,
+    ) -> Self::XValue;
+
     /// Perform a read of the program counter.
     fn pc_read(&mut self) -> Self::XValue;
 
@@ -179,6 +200,33 @@ impl<MC: MemoryConfig, M: ManagerReadWrite> ICB for MachineCoreState<MC, M> {
     #[inline(always)]
     fn xvalue_bitwise_or(&mut self, lhs: Self::XValue, rhs: Self::XValue) -> Self::XValue {
         lhs | rhs
+    }
+
+    #[inline(always)]
+    fn xvalue_shift_left_logical(
+        &mut self,
+        value: Self::XValue,
+        amount: Self::XValue,
+    ) -> Self::XValue {
+        value << amount
+    }
+
+    #[inline(always)]
+    fn xvalue_shift_right_logical(
+        &mut self,
+        value: Self::XValue,
+        amount: Self::XValue,
+    ) -> Self::XValue {
+        value >> amount
+    }
+
+    #[inline(always)]
+    fn xvalue_shift_right_arithmetic(
+        &mut self,
+        value: Self::XValue,
+        amount: Self::XValue,
+    ) -> Self::XValue {
+        (value as i64 >> amount) as u64
     }
 
     #[inline(always)]

@@ -220,11 +220,35 @@ impl<'a, MC: MemoryConfig, JSA: JitStateAccess> ICB for Builder<'a, MC, JSA> {
         self.builder.ins().bor(lhs, rhs)
     }
 
+    fn xvalue_shift_left_logical(
+        &mut self,
+        value: Self::XValue,
+        amount: Self::XValue,
+    ) -> Self::XValue {
+        self.builder.ins().ishl(value, amount)
+    }
+
+    fn xvalue_shift_right_logical(
+        &mut self,
+        value: Self::XValue,
+        amount: Self::XValue,
+    ) -> Self::XValue {
+        self.builder.ins().ushr(value, amount)
+    }
+
     /// Read the effective current program counter by adding `self.pc_offset` (due to instructions
     /// already lowered into this block) to `self.pc_val` (the initial value of the program counter
     /// for the block).
     fn pc_read(&mut self) -> Self::XValue {
         self.dynamic.read_pc(&mut self.builder)
+    }
+
+    fn xvalue_shift_right_arithmetic(
+        &mut self,
+        value: Self::XValue,
+        amount: Self::XValue,
+    ) -> Self::XValue {
+        self.builder.ins().sshr(value, amount)
     }
 
     fn xvalue_compare(

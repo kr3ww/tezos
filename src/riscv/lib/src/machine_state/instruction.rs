@@ -206,9 +206,9 @@ pub enum OpCode {
     Xor,
     Or,
     And,
-    Sll,
-    Srl,
-    Sra,
+    ShiftLeftLogical,
+    ShiftRightLogical,
+    ShiftRightArithmetic,
     SetLessThanSigned,
     SetLessThanUnsigned,
     Addw,
@@ -223,9 +223,9 @@ pub enum OpCode {
     Xori,
     Ori,
     Andi,
-    Slli,
-    Srli,
-    Srai,
+    ShiftLeftLogicalImmediate,
+    ShiftRightLogicalImmediate,
+    ShiftRightArithmeticImmediate,
     Slliw,
     Srliw,
     Sraiw,
@@ -448,9 +448,9 @@ impl OpCode {
             Self::Xor => Args::run_xor,
             Self::Or => Args::run_or,
             Self::And => Args::run_and,
-            Self::Sll => Args::run_sll,
-            Self::Srl => Args::run_srl,
-            Self::Sra => Args::run_sra,
+            Self::ShiftLeftLogical => Args::run_shift_left_logical,
+            Self::ShiftRightLogical => Args::run_shift_right_logical,
+            Self::ShiftRightArithmetic => Args::run_shift_right_arithmetic,
             Self::SetLessThanSigned => Args::run_set_less_than_signed,
             Self::SetLessThanUnsigned => Args::run_set_less_than_unsigned,
             Self::Addw => Args::run_addw,
@@ -463,9 +463,9 @@ impl OpCode {
             Self::Xori => Args::run_xori,
             Self::Ori => Args::run_ori,
             Self::Andi => Args::run_andi,
-            Self::Slli => Args::run_slli,
-            Self::Srli => Args::run_srli,
-            Self::Srai => Args::run_srai,
+            Self::ShiftLeftLogicalImmediate => Args::run_shift_left_logical_immediate,
+            Self::ShiftRightLogicalImmediate => Args::run_shift_right_logical_immediate,
+            Self::ShiftRightArithmeticImmediate => Args::run_shift_right_arithmetic_immediate,
             Self::Slliw => Args::run_slliw,
             Self::Srliw => Args::run_srliw,
             Self::Sraiw => Args::run_sraiw,
@@ -661,6 +661,12 @@ impl OpCode {
             Self::SetLessThanUnsigned => Some(Args::run_set_less_than_unsigned),
             Self::SetLessThanImmediateSigned => Some(Args::run_set_less_than_immediate_signed),
             Self::SetLessThanImmediateUnsigned => Some(Args::run_set_less_than_immediate_unsigned),
+            Self::ShiftLeftLogical => Some(Args::run_shift_left_logical),
+            Self::ShiftLeftLogicalImmediate => Some(Args::run_shift_left_logical_immediate),
+            Self::ShiftRightLogical => Some(Args::run_shift_right_logical),
+            Self::ShiftRightLogicalImmediate => Some(Args::run_shift_right_logical_immediate),
+            Self::ShiftRightArithmetic => Some(Args::run_shift_right_arithmetic),
+            Self::ShiftRightArithmeticImmediate => Some(Args::run_shift_right_arithmetic_immediate),
             _ => None,
         }
     }
@@ -1225,9 +1231,21 @@ impl Args {
     impl_r_type!(run_xor, non_zero);
     impl_r_type!(integer::run_and, run_and, non_zero);
     impl_r_type!(integer::run_or, run_or, non_zero);
-    impl_r_type!(run_sll, non_zero);
-    impl_r_type!(run_srl, non_zero);
-    impl_r_type!(run_sra, non_zero);
+    impl_r_type!(
+        integer::run_shift_left_logical,
+        run_shift_left_logical,
+        non_zero
+    );
+    impl_r_type!(
+        integer::run_shift_right_logical,
+        run_shift_right_logical,
+        non_zero
+    );
+    impl_r_type!(
+        integer::run_shift_right_arithmetic,
+        run_shift_right_arithmetic,
+        non_zero
+    );
     impl_r_type!(
         integer::run_set_less_than_signed,
         run_set_less_than_signed,
@@ -1250,9 +1268,21 @@ impl Args {
     impl_i_type!(run_xori, non_zero);
     impl_i_type!(run_ori, non_zero);
     impl_i_type!(integer::run_andi, run_andi, non_zero);
-    impl_i_type!(run_slli, non_zero);
-    impl_i_type!(run_srli, non_zero);
-    impl_i_type!(run_srai, non_zero);
+    impl_i_type!(
+        integer::run_shift_left_logical_immediate,
+        run_shift_left_logical_immediate,
+        non_zero
+    );
+    impl_i_type!(
+        integer::run_shift_right_logical_immediate,
+        run_shift_right_logical_immediate,
+        non_zero
+    );
+    impl_i_type!(
+        integer::run_shift_right_arithmetic_immediate,
+        run_shift_right_arithmetic_immediate,
+        non_zero
+    );
     impl_i_type!(run_slliw, non_zero_rd);
     impl_i_type!(run_srliw, non_zero_rd);
     impl_i_type!(run_sraiw, non_zero_rd);
@@ -2102,9 +2132,12 @@ impl From<&InstrCacheable> for Instruction {
                 InstrWidth::Compressed,
             ),
             InstrCacheable::CAddi4spn(args) => Instruction::from_ic_caddi4spn(args),
-            InstrCacheable::CSlli(args) => {
-                Instruction::new_slli(args.rd_rs1, args.rd_rs1, args.imm, InstrWidth::Compressed)
-            }
+            InstrCacheable::CSlli(args) => Instruction::new_shift_left_logical_immediate(
+                args.rd_rs1,
+                args.rd_rs1,
+                args.imm,
+                InstrWidth::Compressed,
+            ),
             InstrCacheable::CSrli(args) => Instruction::from_ic_csrli(args),
             InstrCacheable::CSrai(args) => Instruction::from_ic_csrai(args),
             InstrCacheable::CAndi(args) => Instruction::from_ic_candi(args),

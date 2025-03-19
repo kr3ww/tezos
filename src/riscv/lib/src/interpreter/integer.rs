@@ -234,6 +234,136 @@ pub fn run_set_less_than_unsigned(
     icb.xregister_write_nz(rd, res);
 }
 
+/// Shift left logically bits in rs1 by shift_amount = val(rs2)\[5:0\]
+/// saving the result in rd.
+/// (zeros are shifted in the lower bits)
+///
+/// Relevant opcodes:
+/// - `SLL`
+pub fn run_shift_left_logical(
+    icb: &mut impl ICB,
+    rs1: NonZeroXRegister,
+    rs2: NonZeroXRegister,
+    rd: NonZeroXRegister,
+) {
+    let bitmask = icb.xvalue_of_imm(0b11_1111);
+    let rs2val = icb.xregister_read_nz(rs2);
+    let shift_amount = icb.xvalue_bitwise_and(rs2val, bitmask);
+
+    let rs1val = icb.xregister_read_nz(rs1);
+    let result = icb.xvalue_shift_left_logical(rs1val, shift_amount);
+
+    icb.xregister_write_nz(rd, result);
+}
+
+/// Shift right logically bits in rs1 by shift_amount = val(rs2)\[5:0\]
+/// saving the result in rd
+/// (zeros are shifted in the upper bits)
+///
+/// Relevant opcodes:
+/// - `SRL`
+pub fn run_shift_right_logical(
+    icb: &mut impl ICB,
+    rs1: NonZeroXRegister,
+    rs2: NonZeroXRegister,
+    rd: NonZeroXRegister,
+) {
+    let bitmask = icb.xvalue_of_imm(0b11_1111);
+    let rs2val = icb.xregister_read_nz(rs2);
+    let shift_amount = icb.xvalue_bitwise_and(rs2val, bitmask);
+
+    let rs1val = icb.xregister_read_nz(rs1);
+    let result = icb.xvalue_shift_right_logical(rs1val, shift_amount);
+
+    icb.xregister_write_nz(rd, result);
+}
+
+/// Shift right arithmeticallly bits in rs1 by shift_amount = val(rs2)\[5:0\]
+/// saving the result in rd
+/// (sign-bits are shifted in the upper bits)
+///
+/// Relevant opcodes:
+/// - `SRA`
+pub fn run_shift_right_arithmetic(
+    icb: &mut impl ICB,
+    rs1: NonZeroXRegister,
+    rs2: NonZeroXRegister,
+    rd: NonZeroXRegister,
+) {
+    let bitmask = icb.xvalue_of_imm(0b11_1111);
+    let rs2val = icb.xregister_read_nz(rs2);
+    let shift_amount = icb.xvalue_bitwise_and(rs2val, bitmask);
+
+    let rs1val = icb.xregister_read_nz(rs1);
+    let result = icb.xvalue_shift_right_arithmetic(rs1val, shift_amount);
+
+    icb.xregister_write_nz(rd, result);
+}
+
+/// Shift left logically
+/// (zeros are shifted in the lower bits)
+///
+/// Relevant RISC-V opcodes:
+/// - `SLLI`
+/// - `C.SLLI`
+pub fn run_shift_left_logical_immediate(
+    icb: &mut impl ICB,
+    imm: i64,
+    rs1: NonZeroXRegister,
+    rd: NonZeroXRegister,
+) {
+    // SLLI encoding allows to consider the whole immediate as the shift amount
+    let lhs = icb.xregister_read_nz(rs1);
+    let rhs = icb.xvalue_of_imm(imm);
+    let res = icb.xvalue_shift_left_logical(lhs, rhs);
+
+    icb.xregister_write_nz(rd, res);
+}
+
+/// Shift right logically
+/// (zeros are shifted in the upper bits)
+///
+/// Relevant RISC-V opcodes:
+/// - `SRLI`
+/// - `C.SRLI`
+pub fn run_shift_right_logical_immediate(
+    icb: &mut impl ICB,
+    imm: i64,
+    rs1: NonZeroXRegister,
+    rd: NonZeroXRegister,
+) {
+    // SRLI encoding allows to consider the whole immediate as the shift amount
+    let lhs = icb.xregister_read_nz(rs1);
+    let rhs = icb.xvalue_of_imm(imm);
+    let res = icb.xvalue_shift_right_logical(lhs, rhs);
+
+    icb.xregister_write_nz(rd, res);
+}
+
+/// Shift right arithmetically
+/// (sign-bits are shifted in the upper bits)
+///
+/// Relevant RISC-V opcodes:
+/// - `SRAI`
+/// - `C.SRAI`
+pub fn run_shift_right_arithmetic_immediate(
+    icb: &mut impl ICB,
+    imm: i64,
+    rs1: NonZeroXRegister,
+    rd: NonZeroXRegister,
+) {
+    // SRAI encoding has bit imm[10] set, so need to mask the shift amount
+    // TODO: RV-459: Move bit-masking of shamt to the parser
+    let bitmask = icb.xvalue_of_imm(0b11_1111);
+    let xval_imm = icb.xvalue_of_imm(imm);
+    let shift_amount = icb.xvalue_bitwise_and(xval_imm, bitmask);
+
+    let rs1val = icb.xregister_read_nz(rs1);
+    let result = icb.xvalue_shift_right_arithmetic(rs1val, shift_amount);
+
+    icb.xregister_write_nz(rd, result);
+}
+
 #[cfg(test)]
 mod tests {
     use crate::backend_test;
