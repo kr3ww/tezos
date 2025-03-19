@@ -340,6 +340,30 @@ pub fn run_shift_right_logical_immediate(
     icb.xregister_write_nz(rd, res);
 }
 
+/// Shift right arithmetically
+/// (sign-bits are shifted in the upper bits)
+///
+/// Relevant RISC-V opcodes:
+/// - `SRAI`
+/// - `C.SRAI`
+pub fn run_shift_right_arithmetic_immediate(
+    icb: &mut impl ICB,
+    imm: i64,
+    rs1: NonZeroXRegister,
+    rd: NonZeroXRegister,
+) {
+    // SRAI encoding has bit imm[10] set, so need to mask the shift amount
+    // TODO: RV-459: Move bit-masking of shamt to the parser
+    let bitmask = icb.xvalue_of_imm(0b11_1111);
+    let xval_imm = icb.xvalue_of_imm(imm);
+    let shift_amount = icb.xvalue_bitwise_and(xval_imm, bitmask);
+
+    let rs1val = icb.xregister_read_nz(rs1);
+    let result = icb.xvalue_shift_right_arithmetic(rs1val, shift_amount);
+
+    icb.xregister_write_nz(rd, result);
+}
+
 #[cfg(test)]
 mod tests {
     use crate::backend_test;

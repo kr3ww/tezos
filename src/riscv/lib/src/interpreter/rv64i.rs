@@ -60,23 +60,6 @@ where
         self.write_nz(rd, result)
     }
 
-    /// Shift right arithmetically
-    /// (sign-bits are shifted in the upper bits)
-    ///
-    /// Relevant RISC-V opcodes:
-    /// - `SRAI`
-    /// - `C.SRAI`
-    pub fn run_srai(&mut self, imm: i64, rs1: NonZeroXRegister, rd: NonZeroXRegister) {
-        // SRAI encoding has bit imm[10] set, so need to mask the shift amount
-        // TODO: RV-459: Move bit-masking of shamt to the parser
-        let sh_amt = imm & 0b11_1111;
-
-        // Right shift on i64 is an arithmetic shift
-        let result = (self.read_nz(rs1) as i64) >> sh_amt;
-        // i64 as u64 is a no-op
-        self.write_nz(rd, result as u64)
-    }
-
     /// `SLLIW` I-type instruction
     ///
     /// Shift left logically only on lower 32 bits
@@ -447,6 +430,7 @@ mod tests {
     use crate::interpreter::integer::run_shift_left_logical;
     use crate::interpreter::integer::run_shift_left_logical_immediate;
     use crate::interpreter::integer::run_shift_right_arithmetic;
+    use crate::interpreter::integer::run_shift_right_arithmetic_immediate;
     use crate::interpreter::integer::run_shift_right_logical;
     use crate::interpreter::integer::run_shift_right_logical_immediate;
     use crate::machine_state::MachineCoreState;
@@ -519,16 +503,6 @@ mod tests {
         ) => {
             $state.hart.xregisters.write($rs1, $r1_val);
             $state.hart.xregisters.$shift_fn($imm, $rs1, nz::$rd);
-            let new_val = $state.hart.xregisters.read($rd);
-            assert_eq!(new_val, $expected_val);
-        };
-
-        ($state:ident, $shift_fn:tt, $imm:expr,
-            $rs1:ident, $r1_val:expr,
-            $rd:ident, $expected_val:expr, non_zero
-        ) => {
-            $state.hart.xregisters.write_nz(nz::$rs1, $r1_val);
-            $state.hart.xregisters.$shift_fn($imm, nz::$rs1, nz::$rd);
             let new_val = $state.hart.xregisters.read($rd);
             assert_eq!(new_val, $expected_val);
         };
@@ -642,40 +616,12 @@ mod tests {
                 non_zero
             );
         };
-        ($state:ident, $shift_fn_imm:tt, $shift_fn_reg:tt,
-            $rs2:ident, $r2_val:expr,
-            $rs1:ident, $r1_val:expr,
-            $rd:ident, $expected_val:expr,
-            icb
-        ) => {
-            test_shift_instr!(
-                $state,
-                $shift_fn_imm,
-                $r2_val,
-                $rs1,
-                $r1_val,
-                $rd,
-                $expected_val,
-                non_zero
-            );
-            test_shift_reg_instr!(
-                $state,
-                $shift_fn_reg,
-                $rs2,
-                $r2_val,
-                $rs1,
-                $r1_val,
-                $rd,
-                $expected_val,
-                icb
-            );
-        };
 
         ($state:ident, $shift_fn_imm:tt, $shift_fn_reg:tt,
             $rs2:ident, $r2_val:expr,
             $rs1:ident, $r1_val:expr,
             $rd:ident, $expected_val:expr,
-            both_icb
+            icb
         ) => {
             test_shift_instr!(
                 $state,
@@ -715,7 +661,7 @@ mod tests {
             0x1234_ABEF,
             a1,
             0x1234_ABEF,
-            both_icb
+            icb
         );
         test_both_shift_instr!(
             state,
@@ -727,11 +673,11 @@ mod tests {
             0x1234_ABEF,
             a0,
             0x1234_ABEF,
-            both_icb
+            icb
         );
         test_both_shift_instr!(
             state,
-            run_srai,
+            run_shift_right_arithmetic_immediate,
             run_shift_right_arithmetic,
             t3,
             0,
@@ -753,7 +699,7 @@ mod tests {
             0x1234_ABEF,
             a1,
             0x1_234A_BEF0_0000,
-            both_icb
+            icb
         );
         test_both_shift_instr!(
             state,
@@ -765,7 +711,7 @@ mod tests {
             0x44_1234_ABEF,
             a1,
             0x1104_8D2A,
-            both_icb
+            icb
         );
         test_both_shift_instr!(
             state,
@@ -777,11 +723,11 @@ mod tests {
             -1_i64 as u64,
             a0,
             0x0003_FFFF_FFFF_FFFF,
-            both_icb
+            icb
         );
         test_both_shift_instr!(
             state,
-            run_srai,
+            run_shift_right_arithmetic_immediate,
             run_shift_right_arithmetic,
             t0,
             10,
@@ -803,7 +749,7 @@ mod tests {
             0x1234_ABEF,
             a0,
             0x34AB_EF00_0000_0000,
-            both_icb
+            icb
         );
         test_both_shift_instr!(
             state,
@@ -815,11 +761,11 @@ mod tests {
             0x1234_ABEF,
             a0,
             0x0,
-            both_icb
+            icb
         );
         test_both_shift_instr!(
             state,
-            run_srai,
+            run_shift_right_arithmetic_immediate,
             run_shift_right_arithmetic,
             a2,
             40,
