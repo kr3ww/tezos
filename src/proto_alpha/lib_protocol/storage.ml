@@ -1257,6 +1257,18 @@ module Cycle = struct
         let encoding = Sampler.encoding Raw_context.consensus_pk_encoding
       end)
 
+  module Dal_shard_assignment =
+    Indexed_context.Make_map
+      (Registered)
+      (struct
+        let name = ["dal_shard_assignment"]
+      end)
+      (struct
+        type t = Dal_shard_assignment_repr.t
+
+        let encoding = Dal_shard_assignment_repr.encoding
+      end)
+
   module Issuance_bonus =
     Indexed_context.Make_map
       (Registered)
@@ -2281,6 +2293,8 @@ module Dal = struct
 
         let encoding = Data_encoding.empty
       end)
+
+  module Shard_assignment = Cycle.Dal_shard_assignment
 end
 
 module Zk_rollup = struct
