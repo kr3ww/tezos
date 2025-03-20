@@ -224,8 +224,16 @@ let cycle_end ctxt last_cycle =
   (* Deactivating delegates which didn't participate to consensus for too long *)
   let* ctxt, deactivated_delegates = update_activity ctxt last_cycle in
   (* Computing future staking rights *)
-  let* ctxt, _, _ =
+  let* ctxt, weights, total_weight =
     Delegate_sampler.select_new_distribution_at_cycle_end ctxt ~new_cycle
+  in
+  (* Compute next DAL shard assignment *)
+  let* ctxt =
+    Dal_shard_assignment_storage.new_for_cycle
+      ctxt
+      ~new_cycle
+      ~total_weight
+      ~weights
   in
   (* Activating consensus key for the cycle to come *)
   let*! ctxt = Delegate_consensus_key.activate ctxt ~new_cycle in
@@ -238,6 +246,9 @@ let cycle_end ctxt last_cycle =
   (* clear deprecated cycles data.  *)
   let* ctxt = Stake_storage.clear_at_cycle_end ctxt ~new_cycle in
   let* ctxt = Delegate_sampler.clear_outdated_sampling_data ctxt ~new_cycle in
+  let* ctxt =
+    Dal_shard_assignment_storage.clear_outdated_cycle ctxt ~new_cycle
+  in
   (* activate delegate parameters for the cycle to come.  *)
   let*! ctxt = Delegate_staking_parameters.activate ctxt ~new_cycle in
   (* updating AI coefficient. It should remain after all balance changes of the
@@ -251,12 +262,30 @@ let cycle_end ctxt last_cycle =
 let init_first_cycles ctxt =
   let open Lwt_result_syntax in
   let consensus_rights_delay = Constants_storage.consensus_rights_delay ctxt in
-  List.fold_left_es
-    (fun ctxt c ->
-      let cycle = Cycle_repr.of_int32_exn (Int32.of_int c) in
-      let+ ctxt, _, _ =
-        Delegate_sampler.select_distribution_for_cycle ctxt cycle
-      in
-      ctxt)
-    ctxt
-    Misc.(0 --> consensus_rights_delay)
+  let number_of_shards = Constants_storage.dal_number_of_shards ctxt in
+  let* ctxt, _ =
+    List.fold_left_es
+      (fun (ctxt, prev_shard_assignment) c ->
+        let cycle = Cycle_repr.of_int32_exn (Int32.of_int c) in
+        let* ctxt, weights, total_weight =
+          Delegate_sampler.select_distribution_for_cycle ctxt cycle
+        in
+        let assignment =
+          match prev_shard_assignment with
+          | None ->
+              Dal_shard_assignment_repr.init
+                ~number_of_shards
+                ~total_weight
+                ~weights
+          | Some prev_shard_assignment ->
+              Dal_shard_assignment_repr.update
+                prev_shard_assignment
+                ~total_weight
+                ~weights
+        in
+        let*! ctxt = Storage.Dal.Shard_assignment.add ctxt cycle assignment in
+        return (ctxt, Some assignment))
+      (ctxt, None)
+      Misc.(0 --> consensus_rights_delay)
+  in
+  return ctxt
