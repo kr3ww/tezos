@@ -224,7 +224,7 @@ let cycle_end ctxt last_cycle =
   (* Deactivating delegates which didn't participate to consensus for too long *)
   let* ctxt, deactivated_delegates = update_activity ctxt last_cycle in
   (* Computing future staking rights *)
-  let* ctxt =
+  let* ctxt, _, _ =
     Delegate_sampler.select_new_distribution_at_cycle_end ctxt ~new_cycle
   in
   (* Activating consensus key for the cycle to come *)
@@ -249,10 +249,14 @@ let cycle_end ctxt last_cycle =
   return (ctxt, balance_updates, deactivated_delegates)
 
 let init_first_cycles ctxt =
+  let open Lwt_result_syntax in
   let consensus_rights_delay = Constants_storage.consensus_rights_delay ctxt in
   List.fold_left_es
     (fun ctxt c ->
       let cycle = Cycle_repr.of_int32_exn (Int32.of_int c) in
-      Delegate_sampler.select_distribution_for_cycle ctxt cycle)
+      let+ ctxt, _, _ =
+        Delegate_sampler.select_distribution_for_cycle ctxt cycle
+      in
+      ctxt)
     ctxt
     Misc.(0 --> consensus_rights_delay)

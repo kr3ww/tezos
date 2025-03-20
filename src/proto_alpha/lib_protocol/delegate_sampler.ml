@@ -216,20 +216,25 @@ let select_distribution_for_cycle ctxt cycle =
       stakes
       total_stake
   in
+  let weights =
+    List.map (fun (pkh, stake) -> (pkh, Stake_repr.staking_weight stake)) stakes
+  in
+  let total_weight = Stake_repr.staking_weight total_stake in
   let* stakes_pk =
     List.fold_left_es
-      (fun acc (pkh, stake) ->
+      (fun acc (pkh, weight) ->
         let+ pk =
           Delegate_consensus_key.active_pubkey_for_cycle ctxt pkh cycle
         in
-        (pk, Stake_repr.staking_weight stake) :: acc)
+        (pk, weight) :: acc)
       []
-      stakes
+      weights
   in
   let state = Sampler.create stakes_pk in
   let* ctxt = Delegate_sampler_state.init ctxt cycle state in
   (* pre-allocate the sampler *)
-  Lwt.return (Raw_context.init_sampler_for_cycle ctxt cycle seed state)
+  let*? ctxt = Raw_context.init_sampler_for_cycle ctxt cycle seed state in
+  return (ctxt, weights, total_weight)
 
 let select_new_distribution_at_cycle_end ctxt ~new_cycle =
   let consensus_rights_delay = Constants_storage.consensus_rights_delay ctxt in
