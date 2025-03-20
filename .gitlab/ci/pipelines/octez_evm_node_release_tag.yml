@@ -8,7 +8,7 @@ stages:
 - prepare_release
 - publish_release_gitlab
 
-oc.docker:ci:amd64:
+oc.docker:ci:amd64-npm321-:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
   stage: images
   tags:
@@ -18,7 +18,7 @@ oc.docker:ci:amd64:
   before_script: []
   script:
   - ./scripts/ci/docker_initialize.sh
-  - docker build . -f images/ci/npm.Dockerfile -t local:npm
+  - docker build . -f images/ci/npm321.Dockerfile -t local:npm321
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
@@ -30,7 +30,7 @@ oc.docker:ci:amd64:
       dotenv: ci_image_tag.env
   parallel: 100
 
-oc.docker:ci:arm64:
+oc.docker:ci:arm64-npm321-:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
   stage: images
   tags:
@@ -40,7 +40,7 @@ oc.docker:ci:arm64:
   before_script: []
   script:
   - ./scripts/ci/docker_initialize.sh
-  - docker build . -f images/ci/npm.Dockerfile -t local:npm
+  - docker build . -f images/ci/npm321.Dockerfile -t local:npm321
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
@@ -75,7 +75,7 @@ oc.build:static-arm64-linux-binaries:
   tags:
   - gcp_arm64
   dependencies:
-  - oc.docker:ci:arm64
+  - oc.docker:ci:arm64-npm321-
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -117,7 +117,7 @@ oc.build:static-x86_64-linux-binaries:
   tags:
   - gcp
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -159,7 +159,7 @@ oc.docker:amd64:
   tags:
   - gcp
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   timeout: 60 minutes
   before_script:
   - ./scripts/ci/docker_initialize.sh
@@ -180,7 +180,7 @@ oc.docker:arm64:
   tags:
   - gcp_arm64
   dependencies:
-  - oc.docker:ci:arm64
+  - oc.docker:ci:arm64-npm321-
   timeout: 60 minutes
   before_script:
   - ./scripts/ci/docker_initialize.sh

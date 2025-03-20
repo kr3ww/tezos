@@ -598,7 +598,7 @@ module Images : sig
   val jsonnet : Image.t
 
   module CI : sig
-    val job_docker_ci : ?suffix:string -> arch -> tezos_job
+    val job_docker_ci : ?suffix:string -> string -> arch -> tezos_job
 
     val mk_ci_image : image_path:string -> Image.t
 

@@ -320,8 +320,10 @@ let () =
     ~jobs:
       (let open Tezos_ci in
        [
-         Images.CI.job_docker_ci ~suffix:"-debug" Amd64;
-         Images.CI.job_docker_ci ~suffix:"-debug" Arm64;
+         Images.CI.job_docker_ci ~suffix:"-debug" "npm320" Amd64;
+         Images.CI.job_docker_ci ~suffix:"-debug" "npm320" Arm64;
+         Images.CI.job_docker_ci ~suffix:"-debug" "npm321" Amd64;
+         Images.CI.job_docker_ci ~suffix:"-debug" "npm321" Arm64;
        ])
     ~description:
       "Scheduled pipeline for launching [oc.docker:ci:amd64/arm64] jobs"

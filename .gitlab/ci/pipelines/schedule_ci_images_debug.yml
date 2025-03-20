@@ -4,7 +4,7 @@
 stages:
 - images
 
-oc.docker:ci:amd64-debug:
+oc.docker:ci:amd64-npm320--debug:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
   stage: images
   tags:
@@ -14,7 +14,7 @@ oc.docker:ci:amd64-debug:
   before_script: []
   script:
   - ./scripts/ci/docker_initialize.sh
-  - docker build . -f images/ci/npm.Dockerfile -t local:npm
+  - docker build . -f images/ci/npm320.Dockerfile -t local:npm320
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
@@ -26,7 +26,7 @@ oc.docker:ci:amd64-debug:
       dotenv: ci_image_tag.env
   parallel: 100
 
-oc.docker:ci:arm64-debug:
+oc.docker:ci:arm64-npm320--debug:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
   stage: images
   tags:
@@ -36,7 +36,55 @@ oc.docker:ci:arm64-debug:
   before_script: []
   script:
   - ./scripts/ci/docker_initialize.sh
-  - docker build . -f images/ci/npm.Dockerfile -t local:npm
+  - docker build . -f images/ci/npm320.Dockerfile -t local:npm320
+  services:
+  - docker:${DOCKER_VERSION}-dind
+  variables:
+    DOCKER_VERSION: 24.0.7
+    CI_DOCKER_HUB: "false"
+    ARCH: arm64
+  artifacts:
+    reports:
+      dotenv: ci_image_tag.env
+  retry:
+    max: 1
+    when:
+    - runner_system_failure
+  parallel: 100
+
+oc.docker:ci:amd64-npm321--debug:
+  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
+  stage: images
+  tags:
+  - gcp
+  dependencies: []
+  timeout: 15 minutes
+  before_script: []
+  script:
+  - ./scripts/ci/docker_initialize.sh
+  - docker build . -f images/ci/npm321.Dockerfile -t local:npm321
+  services:
+  - docker:${DOCKER_VERSION}-dind
+  variables:
+    DOCKER_VERSION: 24.0.7
+    CI_DOCKER_HUB: "false"
+    ARCH: amd64
+  artifacts:
+    reports:
+      dotenv: ci_image_tag.env
+  parallel: 100
+
+oc.docker:ci:arm64-npm321--debug:
+  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
+  stage: images
+  tags:
+  - gcp_arm64
+  dependencies: []
+  timeout: 15 minutes
+  before_script: []
+  script:
+  - ./scripts/ci/docker_initialize.sh
+  - docker build . -f images/ci/npm321.Dockerfile -t local:npm321
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:

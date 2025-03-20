@@ -12,28 +12,6 @@ stages:
 - doc
 - manual
 
-oc.docker:ci:amd64:
-  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
-  stage: images
-  tags:
-  - gcp
-  dependencies: []
-  timeout: 15 minutes
-  before_script: []
-  script:
-  - ./scripts/ci/docker_initialize.sh
-  - docker build . -f images/ci/npm.Dockerfile -t local:npm
-  services:
-  - docker:${DOCKER_VERSION}-dind
-  variables:
-    DOCKER_VERSION: 24.0.7
-    CI_DOCKER_HUB: "false"
-    ARCH: amd64
-  artifacts:
-    reports:
-      dotenv: ci_image_tag.env
-  parallel: 100
-
 oc.docker:client-libs-dependencies:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
   stage: images
@@ -73,6 +51,28 @@ oc.docker:jsonnet:amd64:
     reports:
       dotenv: jsonnet_image_tag.env
 
+oc.docker:ci:amd64-npm321-:
+  image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
+  stage: images
+  tags:
+  - gcp
+  dependencies: []
+  timeout: 15 minutes
+  before_script: []
+  script:
+  - ./scripts/ci/docker_initialize.sh
+  - docker build . -f images/ci/npm321.Dockerfile -t local:npm321
+  services:
+  - docker:${DOCKER_VERSION}-dind
+  variables:
+    DOCKER_VERSION: 24.0.7
+    CI_DOCKER_HUB: "false"
+    ARCH: amd64
+  artifacts:
+    reports:
+      dotenv: ci_image_tag.env
+  parallel: 100
+
 oc.docker:rust-toolchain:amd64:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
   stage: images
@@ -92,7 +92,7 @@ oc.docker:rust-toolchain:amd64:
     reports:
       dotenv: rust_toolchain_image_tag.env
 
-oc.docker:ci:arm64:
+oc.docker:ci:arm64-npm321-:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
   stage: images
   tags:
@@ -102,7 +102,7 @@ oc.docker:ci:arm64:
   before_script: []
   script:
   - ./scripts/ci/docker_initialize.sh
-  - docker build . -f images/ci/npm.Dockerfile -t local:npm
+  - docker build . -f images/ci/npm321.Dockerfile -t local:npm321
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
@@ -143,10 +143,10 @@ sanity_ci:
   tags:
   - gcp
   needs:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - trigger
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   timeout: 60 minutes
   before_script:
   - ./scripts/ci/take_ownership.sh
@@ -187,10 +187,10 @@ oc.ocaml_fmt:
     - .gitlab/**/*
     when: on_success
   needs:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - trigger
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   timeout: 60 minutes
   cache:
     key: dune_cache-$CI_JOB_NAME_SLUG
@@ -254,10 +254,10 @@ oc.misc_checks:
     - tezt/**/*
     when: on_success
   needs:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - trigger
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   timeout: 60 minutes
   before_script:
   - ./scripts/ci/take_ownership.sh
@@ -327,7 +327,7 @@ documentation:rst-check:
     - docs/**/*.rst
     when: on_success
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   timeout: 60 minutes
   before_script:
   - . $HOME/.venv/bin/activate
@@ -370,10 +370,10 @@ commit_titles:
   tags:
   - gcp
   needs:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - trigger
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   allow_failure: false
   timeout: 60 minutes
   script:
@@ -390,7 +390,7 @@ oc.build_arm64-released:
   - when: manual
     allow_failure: true
   dependencies:
-  - oc.docker:ci:arm64
+  - oc.docker:ci:arm64-npm321-
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -445,7 +445,7 @@ oc.build_arm64-exp-dev-extra:
   - when: manual
     allow_failure: true
   dependencies:
-  - oc.docker:ci:arm64
+  - oc.docker:ci:arm64-npm321-
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -525,7 +525,7 @@ oc.build:static-x86_64-linux-binaries:
     - tzt_reference_test_suite/**/*
     when: on_success
   needs:
-  - job: oc.docker:ci:amd64
+  - job: oc.docker:ci:amd64-npm321-
   - job: trigger
   - job: sanity_ci
     optional: true
@@ -548,7 +548,7 @@ oc.build:static-x86_64-linux-binaries:
   - job: commit_titles
     optional: true
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -616,7 +616,7 @@ oc.build_x86_64-released:
     - tzt_reference_test_suite/**/*
     when: on_success
   needs:
-  - job: oc.docker:ci:amd64
+  - job: oc.docker:ci:amd64-npm321-
   - job: trigger
   - job: sanity_ci
     optional: true
@@ -639,7 +639,7 @@ oc.build_x86_64-released:
   - job: commit_titles
     optional: true
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -718,7 +718,7 @@ oc.build_x86_64-exp-dev-extra:
     - tzt_reference_test_suite/**/*
     when: on_success
   needs:
-  - job: oc.docker:ci:amd64
+  - job: oc.docker:ci:amd64-npm321-
   - job: trigger
   - job: sanity_ci
     optional: true
@@ -741,7 +741,7 @@ oc.build_x86_64-exp-dev-extra:
   - job: commit_titles
     optional: true
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -809,7 +809,7 @@ wasm-runtime-check:
     - src/lib_wasm_runtime/**/*.rs
     when: on_success
   needs:
-  - job: oc.docker:ci:amd64
+  - job: oc.docker:ci:amd64-npm321-
   - job: trigger
   - job: sanity_ci
     optional: true
@@ -832,7 +832,7 @@ wasm-runtime-check:
   - job: commit_titles
     optional: true
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -873,7 +873,7 @@ ocaml-check:
     - tezt/**/*
     when: on_success
   needs:
-  - job: oc.docker:ci:amd64
+  - job: oc.docker:ci:amd64-npm321-
   - job: trigger
   - job: sanity_ci
     optional: true
@@ -896,7 +896,7 @@ ocaml-check:
   - job: commit_titles
     optional: true
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -1113,7 +1113,7 @@ oc.tezt:fetch-records:
     - tzt_reference_test_suite/**/*
     when: on_success
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   allow_failure: true
   timeout: 60 minutes
   before_script:
@@ -1142,7 +1142,7 @@ build_octez_source:
   - when: manual
     allow_failure: true
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -1206,7 +1206,7 @@ build-layer1-profiling:
   tags:
   - gcp
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -1273,7 +1273,7 @@ select_tezts:
     - tzt_reference_test_suite/**/*
     when: on_success
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   allow_failure:
     exit_codes: 17
   timeout: 60 minutes
@@ -1312,7 +1312,7 @@ opam:prepare:
     when: delayed
     start_in: 1 minute
   needs:
-  - job: oc.docker:ci:amd64
+  - job: oc.docker:ci:amd64-npm321-
   - job: trigger
   - job: sanity_ci
     optional: true
@@ -1335,7 +1335,7 @@ opam:prepare:
   - job: commit_titles
     optional: true
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   timeout: 60 minutes
   before_script:
   - eval $(opam env)
@@ -1374,10 +1374,10 @@ opam:all_6:
     when: delayed
     start_in: 6 minutes
   needs:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - opam:prepare
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - opam:prepare
   timeout: 60 minutes
   cache:
@@ -1455,10 +1455,10 @@ opam:exec_6:
     when: delayed
     start_in: 6 minutes
   needs:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - opam:prepare
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - opam:prepare
   timeout: 60 minutes
   cache:
@@ -1527,10 +1527,10 @@ opam:all_2:
     when: delayed
     start_in: 2 minutes
   needs:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - opam:prepare
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - opam:prepare
   timeout: 60 minutes
   cache:
@@ -1611,10 +1611,10 @@ opam:all_1:
     when: delayed
     start_in: 1 minute
   needs:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - opam:prepare
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - opam:prepare
   timeout: 60 minutes
   cache:
@@ -1686,10 +1686,10 @@ opam:exec_2:
     when: delayed
     start_in: 2 minutes
   needs:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - opam:prepare
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - opam:prepare
   timeout: 60 minutes
   cache:
@@ -1757,10 +1757,10 @@ opam:all_3:
     when: delayed
     start_in: 3 minutes
   needs:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - opam:prepare
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - opam:prepare
   timeout: 60 minutes
   cache:
@@ -1840,10 +1840,10 @@ opam:exec_4:
     when: delayed
     start_in: 4 minutes
   needs:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - opam:prepare
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - opam:prepare
   timeout: 60 minutes
   cache:
@@ -1911,10 +1911,10 @@ opam:all_4:
     when: delayed
     start_in: 4 minutes
   needs:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - opam:prepare
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - opam:prepare
   timeout: 60 minutes
   cache:
@@ -1993,10 +1993,10 @@ opam:exec_1:
     when: delayed
     start_in: 1 minute
   needs:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - opam:prepare
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - opam:prepare
   timeout: 60 minutes
   cache:
@@ -2071,10 +2071,10 @@ opam:all_5:
     when: delayed
     start_in: 5 minutes
   needs:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - opam:prepare
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - opam:prepare
   timeout: 60 minutes
   cache:
@@ -2156,10 +2156,10 @@ opam:all_7:
     when: delayed
     start_in: 7 minutes
   needs:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - opam:prepare
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - opam:prepare
   timeout: 60 minutes
   cache:
@@ -2348,7 +2348,7 @@ kaitai_checks:
     - src/**/*
     when: on_success
   needs:
-  - job: oc.docker:ci:amd64
+  - job: oc.docker:ci:amd64-npm321-
   - job: trigger
   - job: sanity_ci
     optional: true
@@ -2371,7 +2371,7 @@ kaitai_checks:
   - job: commit_titles
     optional: true
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -2443,7 +2443,7 @@ oc.check_lift_limits_patch:
     - src/proto_alpha/lib_protocol/main.ml
     when: on_success
   needs:
-  - job: oc.docker:ci:amd64
+  - job: oc.docker:ci:amd64-npm321-
   - job: trigger
   - job: sanity_ci
     optional: true
@@ -2466,7 +2466,7 @@ oc.check_lift_limits_patch:
   - job: commit_titles
     optional: true
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -2507,7 +2507,7 @@ oc.python_check:
     - pyproject.toml
     when: on_success
   needs:
-  - job: oc.docker:ci:amd64
+  - job: oc.docker:ci:amd64-npm321-
   - job: trigger
   - job: sanity_ci
     optional: true
@@ -2530,7 +2530,7 @@ oc.python_check:
   - job: commit_titles
     optional: true
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   timeout: 60 minutes
   before_script:
   - ./scripts/ci/take_ownership.sh
@@ -2573,11 +2573,11 @@ oc.integration:compiler-rejections:
     - tzt_reference_test_suite/**/*
     when: on_success
   needs:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - oc.build_x86_64-released
   - oc.build_x86_64-exp-dev-extra
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -2635,7 +2635,7 @@ oc.script:test-gen-genesis:
     - tzt_reference_test_suite/**/*
     when: on_success
   needs:
-  - job: oc.docker:ci:amd64
+  - job: oc.docker:ci:amd64-npm321-
   - job: trigger
   - job: sanity_ci
     optional: true
@@ -2658,7 +2658,7 @@ oc.script:test-gen-genesis:
   - job: commit_titles
     optional: true
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   timeout: 60 minutes
   before_script:
   - eval $(opam env)
@@ -2681,14 +2681,14 @@ oc.script:snapshot_alpha_and_link:
     - src/proto_alpha/**/*
     when: on_success
   needs:
-  - job: oc.docker:ci:amd64
+  - job: oc.docker:ci:amd64-npm321-
   - job: trigger
   - job: oc.build_x86_64-released
     optional: true
   - job: oc.build_x86_64-exp-dev-extra
     optional: true
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -2756,11 +2756,11 @@ oc.script:test_octez_release_versions:
     - tzt_reference_test_suite/**/*
     when: on_success
   needs:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - oc.build_x86_64-released
   - oc.build_x86_64-exp-dev-extra
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   timeout: 60 minutes
   before_script:
   - ./scripts/ci/take_ownership.sh
@@ -2782,7 +2782,7 @@ oc.script:b58_prefix:
     - scripts/b58_prefix/test_b58_prefix.py
     when: on_success
   needs:
-  - job: oc.docker:ci:amd64
+  - job: oc.docker:ci:amd64-npm321-
   - job: trigger
   - job: sanity_ci
     optional: true
@@ -2805,7 +2805,7 @@ oc.script:b58_prefix:
   - job: commit_titles
     optional: true
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   timeout: 60 minutes
   before_script:
   - . ./scripts/version.sh
@@ -2829,11 +2829,11 @@ oc.test-liquidity-baking-scripts:
     - src/**/*
     when: on_success
   needs:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - oc.build_x86_64-released
   - oc.build_x86_64-exp-dev-extra
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - oc.build_x86_64-released
   - oc.build_x86_64-exp-dev-extra
   timeout: 60 minutes
@@ -2849,7 +2849,7 @@ oc:scripts:release_script_values:
   tags:
   - gcp
   needs:
-  - job: oc.docker:ci:amd64
+  - job: oc.docker:ci:amd64-npm321-
   - job: trigger
   - job: sanity_ci
     optional: true
@@ -2872,7 +2872,7 @@ oc:scripts:release_script_values:
   - job: commit_titles
     optional: true
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   timeout: 60 minutes
   script:
   - scripts/ci/test_release_values.sh
@@ -2890,7 +2890,7 @@ mir_unit:
     - images/**/*
     when: on_success
   needs:
-  - job: oc.docker:ci:amd64
+  - job: oc.docker:ci:amd64-npm321-
   - job: trigger
   - job: sanity_ci
     optional: true
@@ -2913,7 +2913,7 @@ mir_unit:
   - job: commit_titles
     optional: true
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   timeout: 60 minutes
   cache:
     key: cargo-$CI_JOB_NAME_SLUG
@@ -2939,7 +2939,7 @@ mir_tzt:
     - tzt_reference_test_suite/**/*
     when: on_success
   needs:
-  - job: oc.docker:ci:amd64
+  - job: oc.docker:ci:amd64-npm321-
   - job: trigger
   - job: sanity_ci
     optional: true
@@ -2962,7 +2962,7 @@ mir_tzt:
   - job: commit_titles
     optional: true
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   timeout: 60 minutes
   cache:
     key: cargo-$CI_JOB_NAME_SLUG
@@ -3399,11 +3399,11 @@ oc.unit:non-proto-x86_64:
     - tzt_reference_test_suite/**/*
     when: on_success
   needs:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - oc.build_x86_64-released
   - oc.build_x86_64-exp-dev-extra
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -3464,11 +3464,11 @@ oc.unit:etherlink-x86_64:
     - etherlink/**/*
     when: on_success
   needs:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - oc.build_x86_64-released
   - oc.build_x86_64-exp-dev-extra
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -3550,11 +3550,11 @@ oc.unit:other-x86_64:
     - tzt_reference_test_suite/**/*
     when: on_success
   needs:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - oc.build_x86_64-released
   - oc.build_x86_64-exp-dev-extra
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -3636,11 +3636,11 @@ oc.unit:proto-x86_64:
     - tzt_reference_test_suite/**/*
     when: on_success
   needs:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - oc.build_x86_64-released
   - oc.build_x86_64-exp-dev-extra
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -3722,11 +3722,11 @@ oc.unit:non-proto-arm64:
     - tzt_reference_test_suite/**/*
     when: on_success
   needs:
-  - oc.docker:ci:arm64
+  - oc.docker:ci:arm64-npm321-
   - oc.build_arm64-released
   - oc.build_arm64-exp-dev-extra
   dependencies:
-  - oc.docker:ci:arm64
+  - oc.docker:ci:arm64-npm321-
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -3797,11 +3797,11 @@ oc.unit:webassembly-x86_64:
     - tzt_reference_test_suite/**/*
     when: on_success
   needs:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - oc.build_x86_64-released
   - oc.build_x86_64-exp-dev-extra
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   timeout: 20 minutes
   before_script:
   - . ./scripts/version.sh
@@ -3843,11 +3843,11 @@ oc.unit:protocol_compiles:
     - tzt_reference_test_suite/**/*
     when: on_success
   needs:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - oc.build_x86_64-released
   - oc.build_x86_64-exp-dev-extra
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -3883,11 +3883,11 @@ de.unit:x86_64:
     - data-encoding/**
     when: on_success
   needs:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - oc.build_x86_64-released
   - oc.build_x86_64-exp-dev-extra
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   timeout: 60 minutes
   before_script:
   - eval $(opam env)
@@ -3906,11 +3906,11 @@ de.unit:arm64:
     - data-encoding/**
     when: on_success
   needs:
-  - oc.docker:ci:arm64
+  - oc.docker:ci:arm64-npm321-
   - oc.build_arm64-released
   - oc.build_arm64-exp-dev-extra
   dependencies:
-  - oc.docker:ci:arm64
+  - oc.docker:ci:arm64-npm321-
   timeout: 60 minutes
   before_script:
   - eval $(opam env)
@@ -3929,11 +3929,11 @@ resto.unit:x86_64:
     - resto/**
     when: on_success
   needs:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - oc.build_x86_64-released
   - oc.build_x86_64-exp-dev-extra
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   timeout: 60 minutes
   before_script:
   - eval $(opam env)
@@ -3952,11 +3952,11 @@ resto.unit:arm64:
     - resto/**
     when: on_success
   needs:
-  - oc.docker:ci:arm64
+  - oc.docker:ci:arm64-npm321-
   - oc.build_arm64-released
   - oc.build_arm64-exp-dev-extra
   dependencies:
-  - oc.docker:ci:arm64
+  - oc.docker:ci:arm64-npm321-
   timeout: 60 minutes
   before_script:
   - eval $(opam env)
@@ -4077,7 +4077,7 @@ tezt:
     - tzt_reference_test_suite/**/*
     when: on_success
   needs:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - select_tezts
   - oc.build_x86_64-released
   - oc.build_x86_64-exp-dev-extra
@@ -4085,7 +4085,7 @@ tezt:
   - oc.build_dsn_node
   - oc.tezt:fetch-records
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - select_tezts
   - oc.build_x86_64-released
   - oc.build_x86_64-exp-dev-extra
@@ -4166,7 +4166,7 @@ tezt-memory-3k:
     - tzt_reference_test_suite/**/*
     when: on_success
   needs:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - select_tezts
   - oc.build_x86_64-released
   - oc.build_x86_64-exp-dev-extra
@@ -4174,7 +4174,7 @@ tezt-memory-3k:
   - oc.build_dsn_node
   - oc.tezt:fetch-records
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - select_tezts
   - oc.build_x86_64-released
   - oc.build_x86_64-exp-dev-extra
@@ -4255,7 +4255,7 @@ tezt-memory-4k:
     - tzt_reference_test_suite/**/*
     when: on_success
   needs:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - select_tezts
   - oc.build_x86_64-released
   - oc.build_x86_64-exp-dev-extra
@@ -4263,7 +4263,7 @@ tezt-memory-4k:
   - oc.build_dsn_node
   - oc.tezt:fetch-records
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - select_tezts
   - oc.build_x86_64-released
   - oc.build_x86_64-exp-dev-extra
@@ -4344,7 +4344,7 @@ tezt-time-sensitive:
     - tzt_reference_test_suite/**/*
     when: on_success
   needs:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - select_tezts
   - oc.build_x86_64-released
   - oc.build_x86_64-exp-dev-extra
@@ -4352,7 +4352,7 @@ tezt-time-sensitive:
   - oc.build_dsn_node
   - oc.tezt:fetch-records
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - select_tezts
   - oc.build_x86_64-released
   - oc.build_x86_64-exp-dev-extra
@@ -4433,7 +4433,7 @@ tezt-slow:
     when: manual
     allow_failure: true
   needs:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - select_tezts
   - oc.build_x86_64-released
   - oc.build_x86_64-exp-dev-extra
@@ -4441,7 +4441,7 @@ tezt-slow:
   - oc.build_dsn_node
   - oc.tezt:fetch-records
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - select_tezts
   - oc.build_x86_64-released
   - oc.build_x86_64-exp-dev-extra
@@ -4519,7 +4519,7 @@ tezt-flaky:
     when: manual
     allow_failure: true
   needs:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - select_tezts
   - oc.build_x86_64-released
   - oc.build_x86_64-exp-dev-extra
@@ -4527,7 +4527,7 @@ tezt-flaky:
   - oc.build_dsn_node
   - oc.tezt:fetch-records
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - select_tezts
   - oc.build_x86_64-released
   - oc.build_x86_64-exp-dev-extra
@@ -4608,13 +4608,13 @@ tezt:static-binaries:
     - tzt_reference_test_suite/**/*
     when: on_success
   needs:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - select_tezts
   - oc.build_x86_64-exp-dev-extra
   - oc.build:static-x86_64-linux-binaries
   - oc.tezt:fetch-records
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - select_tezts
   - oc.build_x86_64-exp-dev-extra
   - oc.build:static-x86_64-linux-binaries
@@ -4689,7 +4689,7 @@ oc.unified_coverage:
     - tzt_reference_test_suite/**/*
     when: on_success
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - oc.unit:non-proto-x86_64
   - oc.unit:etherlink-x86_64
   - oc.unit:other-x86_64
@@ -4791,7 +4791,7 @@ documentation:odoc:
     - vendors/**/*
     when: on_success
   needs:
-  - job: oc.docker:ci:amd64
+  - job: oc.docker:ci:amd64-npm321-
   - job: trigger
   - job: sanity_ci
     optional: true
@@ -4814,7 +4814,7 @@ documentation:odoc:
   - job: commit_titles
     optional: true
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -4870,7 +4870,7 @@ documentation:manuals:
     - vendors/**/*
     when: on_success
   needs:
-  - job: oc.docker:ci:amd64
+  - job: oc.docker:ci:amd64-npm321-
   - job: trigger
   - job: sanity_ci
     optional: true
@@ -4893,7 +4893,7 @@ documentation:manuals:
   - job: commit_titles
     optional: true
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -4951,7 +4951,7 @@ documentation:docgen:
     - vendors/**/*
     when: on_success
   needs:
-  - job: oc.docker:ci:amd64
+  - job: oc.docker:ci:amd64-npm321-
   - job: trigger
   - job: sanity_ci
     optional: true
@@ -4974,7 +4974,7 @@ documentation:docgen:
   - job: commit_titles
     optional: true
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -5032,12 +5032,12 @@ documentation:build_all:
     - vendors/**/*
     when: on_success
   needs:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - documentation:odoc
   - documentation:manuals
   - documentation:docgen
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - documentation:odoc
   - documentation:manuals
   - documentation:docgen
@@ -5081,12 +5081,12 @@ documentation:linkcheck:
     when: manual
     allow_failure: true
   needs:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - documentation:manuals
   - documentation:docgen
   - documentation:build_all
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - documentation:manuals
   - documentation:docgen
   - documentation:build_all
@@ -5110,10 +5110,10 @@ oc.docker:amd64:
     allow_failure: true
   needs:
   - oc.docker:rust-toolchain:amd64
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   dependencies:
   - oc.docker:rust-toolchain:amd64
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   timeout: 60 minutes
   before_script:
   - ./scripts/ci/docker_initialize.sh
@@ -5137,9 +5137,9 @@ oc.docker:arm64:
   - when: manual
     allow_failure: true
   needs:
-  - oc.docker:ci:arm64
+  - oc.docker:ci:arm64-npm321-
   dependencies:
-  - oc.docker:ci:arm64
+  - oc.docker:ci:arm64-npm321-
   timeout: 60 minutes
   before_script:
   - ./scripts/ci/docker_initialize.sh

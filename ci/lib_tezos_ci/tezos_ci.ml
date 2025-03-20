@@ -1539,7 +1539,7 @@ module Images = struct
   module CI = struct
     (* The job that builds the CI images.
        This job is automatically included in any pipeline that uses any of these images. *)
-    let job_docker_ci ?(suffix = "") arch =
+    let job_docker_ci ?(suffix = "") image_name arch =
       let variables = Some [("ARCH", arch_to_string_alt arch)] in
       let retry =
         match arch with
@@ -1557,20 +1557,23 @@ module Images = struct
         ~stage
         ~timeout:(Minutes 15)
         ~parallel:(Vector 100)
-        ~name:("oc.docker:ci:" ^ arch_to_string_alt arch ^ suffix)
+        ~name:
+          ("oc.docker:ci:" ^ arch_to_string_alt arch ^ "-" ^ image_name ^ "-"
+         ^ suffix)
         ~description:("Build internal CI images for " ^ arch_to_string_alt arch)
         ~ci_docker_hub:false
         ~artifacts:
           (artifacts ~reports:(reports ~dotenv:"ci_image_tag.env" ()) [])
         [
           "./scripts/ci/docker_initialize.sh";
-          "docker build . -f images/ci/npm.Dockerfile -t local:npm";
+          "docker build . -f images/ci/" ^ image_name ^ ".Dockerfile -t local:"
+          ^ image_name;
         ]
 
     let mk_ci_image ~image_path =
       Image.mk_internal
-        ~image_builder_amd64:(job_docker_ci Amd64)
-        ~image_builder_arm64:(job_docker_ci Arm64)
+        ~image_builder_amd64:(job_docker_ci "npm321" Amd64)
+        ~image_builder_arm64:(job_docker_ci "npm321" Arm64)
         ~image_path
         ()
 

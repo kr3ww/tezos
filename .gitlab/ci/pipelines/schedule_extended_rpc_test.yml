@@ -7,7 +7,7 @@ stages:
 - build
 - test
 
-oc.docker:ci:amd64:
+oc.docker:ci:amd64-npm321-:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
   stage: images
   tags:
@@ -17,7 +17,7 @@ oc.docker:ci:amd64:
   before_script: []
   script:
   - ./scripts/ci/docker_initialize.sh
-  - docker build . -f images/ci/npm.Dockerfile -t local:npm
+  - docker build . -f images/ci/npm321.Dockerfile -t local:npm321
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
@@ -54,13 +54,13 @@ tezt:
   tags:
   - gcp_tezt
   needs:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - oc.build_x86_64-released
   - oc.build_x86_64-exp-dev-extra
   - oc.build_kernels
   - oc.tezt:fetch-records
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - oc.build_x86_64-released
   - oc.build_x86_64-exp-dev-extra
   - oc.build_kernels
@@ -108,13 +108,13 @@ tezt-memory-3k:
   tags:
   - gcp_tezt
   needs:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - oc.build_x86_64-released
   - oc.build_x86_64-exp-dev-extra
   - oc.build_kernels
   - oc.tezt:fetch-records
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - oc.build_x86_64-released
   - oc.build_x86_64-exp-dev-extra
   - oc.build_kernels
@@ -162,13 +162,13 @@ tezt-memory-4k:
   tags:
   - gcp_tezt
   needs:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - oc.build_x86_64-released
   - oc.build_x86_64-exp-dev-extra
   - oc.build_kernels
   - oc.tezt:fetch-records
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - oc.build_x86_64-released
   - oc.build_x86_64-exp-dev-extra
   - oc.build_kernels
@@ -216,13 +216,13 @@ tezt-time-sensitive:
   tags:
   - gcp_tezt
   needs:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - oc.build_x86_64-released
   - oc.build_x86_64-exp-dev-extra
   - oc.build_kernels
   - oc.tezt:fetch-records
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - oc.build_x86_64-released
   - oc.build_x86_64-exp-dev-extra
   - oc.build_kernels
@@ -269,13 +269,13 @@ tezt-slow:
   tags:
   - gcp_tezt
   needs:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - oc.build_x86_64-released
   - oc.build_x86_64-exp-dev-extra
   - oc.build_kernels
   - oc.tezt:fetch-records
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - oc.build_x86_64-released
   - oc.build_x86_64-exp-dev-extra
   - oc.build_kernels
@@ -323,13 +323,13 @@ tezt-flaky:
   tags:
   - gcp_tezt
   needs:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - oc.build_x86_64-released
   - oc.build_x86_64-exp-dev-extra
   - oc.build_kernels
   - oc.tezt:fetch-records
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - oc.build_x86_64-released
   - oc.build_x86_64-exp-dev-extra
   - oc.build_kernels
@@ -377,7 +377,7 @@ oc.build_x86_64-released:
   tags:
   - gcp
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -429,7 +429,7 @@ oc.build_x86_64-exp-dev-extra:
   tags:
   - gcp
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -533,7 +533,7 @@ oc.tezt:fetch-records:
   tags:
   - gcp
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   allow_failure: true
   timeout: 60 minutes
   interruptible: false

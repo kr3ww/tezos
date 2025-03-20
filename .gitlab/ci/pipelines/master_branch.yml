@@ -10,7 +10,7 @@ stages:
 - prepare_release
 - manual
 
-oc.docker:ci:amd64:
+oc.docker:ci:amd64-npm321-:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
   stage: images
   tags:
@@ -20,7 +20,7 @@ oc.docker:ci:amd64:
   before_script: []
   script:
   - ./scripts/ci/docker_initialize.sh
-  - docker build . -f images/ci/npm.Dockerfile -t local:npm
+  - docker build . -f images/ci/npm321.Dockerfile -t local:npm321
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
@@ -51,7 +51,7 @@ oc.docker:rust-toolchain:amd64:
     reports:
       dotenv: rust_toolchain_image_tag.env
 
-oc.docker:ci:arm64:
+oc.docker:ci:arm64-npm321-:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
   stage: images
   tags:
@@ -61,7 +61,7 @@ oc.docker:ci:arm64:
   before_script: []
   script:
   - ./scripts/ci/docker_initialize.sh
-  - docker build . -f images/ci/npm.Dockerfile -t local:npm
+  - docker build . -f images/ci/npm321.Dockerfile -t local:npm321
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
@@ -85,7 +85,7 @@ oc.build:static-x86_64-linux-binaries:
   rules:
   - when: always
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -127,7 +127,7 @@ oc.build:static-arm64-linux-binaries:
   rules:
   - when: always
   dependencies:
-  - oc.docker:ci:arm64
+  - oc.docker:ci:arm64-npm321-
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -170,7 +170,7 @@ oc.build_arm64-released:
   - when: manual
     allow_failure: true
   dependencies:
-  - oc.docker:ci:arm64
+  - oc.docker:ci:arm64-npm321-
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -223,7 +223,7 @@ oc.build_arm64-exp-dev-extra:
   - when: manual
     allow_failure: true
   dependencies:
-  - oc.docker:ci:arm64
+  - oc.docker:ci:arm64-npm321-
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -278,7 +278,7 @@ oc.docker:amd64:
   - when: always
   dependencies:
   - oc.docker:rust-toolchain:amd64
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   timeout: 60 minutes
   before_script:
   - ./scripts/ci/docker_initialize.sh
@@ -301,7 +301,7 @@ oc.docker:arm64:
   rules:
   - when: always
   dependencies:
-  - oc.docker:ci:arm64
+  - oc.docker:ci:arm64-npm321-
   timeout: 60 minutes
   before_script:
   - ./scripts/ci/docker_initialize.sh
@@ -337,7 +337,7 @@ oc.unified_coverage:
   rules:
   - when: always
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   allow_failure: true
   timeout: 60 minutes
   before_script:
@@ -391,9 +391,9 @@ documentation:odoc:
     - vendors/**/*
     when: on_success
   needs:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -447,9 +447,9 @@ documentation:manuals:
     - vendors/**/*
     when: on_success
   needs:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -505,9 +505,9 @@ documentation:docgen:
     - vendors/**/*
     when: on_success
   needs:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -563,12 +563,12 @@ documentation:build_all:
     - vendors/**/*
     when: on_success
   needs:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - documentation:odoc
   - documentation:manuals
   - documentation:docgen
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - documentation:odoc
   - documentation:manuals
   - documentation:docgen
@@ -609,10 +609,10 @@ publish:documentation:
     - vendors/**/*
     when: on_success
   needs:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - documentation:build_all
   dependencies:
-  - oc.docker:ci:amd64
+  - oc.docker:ci:amd64-npm321-
   - documentation:build_all
   timeout: 60 minutes
   cache:
