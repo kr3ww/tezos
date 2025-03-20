@@ -372,24 +372,15 @@ ARG NPM_REGISTRY
 RUN --mount=type=secret,id=npm_token \
     if [ -n "$NPM_REGISTRY" ] ; then \
       npm set registry "$NPM_REGISTRY" && \
-      npm set //${NPM_REGISTRY_DOMAIN}:_authToken=$(cat /run/secrets/npm_token); \
+      npm set "//$(echo $NPM_REGISTRY_DOMAIN):_authToken=$(cat /run/secrets/npm_token)"; \
+
     fi
 
 RUN npm --verbose install -g "@datadog/datadog-ci@2.44.0" \
  # We need eth since e2e tests. This requires git as well.
  && npm --verbose install -g eth-cli@2.0.2 \
  # We need solc to compile solidity smart-contracts
- && npm --verbose install -g solc@0.8.28 \
- && PATH="/root/.cargo/bin:${PATH}" \
- && curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | ash -s -- -y \
- && RUSTFLAGS="-C linker=clang -C link-arg=-fuse-ld=lld" cargo install \
- --git https://github.com/foundry-rs/foundry/ foundry-cast --profile release --force --locked \
- --tag nightly-07a1f67114565968b188d1abf42fe2c5c57bfca5 \
- # Foundry releases nightly build. We pick the commit of the day (at the time
- # of proposing the change)
- && cp /root/.cargo/bin/cast /bin \
- # Clean up
- && rm -rf /tmp/* && rm -rf /root/.cargo
+ && npm --verbose install -g solc@0.8.28
 
 USER tezos
 WORKDIR /home/tezos
