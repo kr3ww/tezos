@@ -216,7 +216,7 @@ let rec print_options_detailed :
       in
       Format.fprintf
         ppf
-        "@[<hov 2>@{<opt>%a <%s>@}: %a@]"
+        "@[<hov 4>@{<opt>%a <%s>@}@\n%a@]"
         print_label
         label
         placeholder
@@ -225,7 +225,7 @@ let rec print_options_detailed :
   | MultipleArg {label; placeholder; doc; _} ->
       Format.fprintf
         ppf
-        "@[<hov 2>@{<opt>%a <%s>@}: %a@]"
+        "@[<hov 4>@{<opt>%a <%s>@}@\n%a@]"
         print_label
         label
         placeholder
@@ -252,7 +252,7 @@ let rec print_options_detailed :
       in
       Format.fprintf
         ppf
-        "@[<hov 2>@{<opt>%a <%s>@}: %a@]"
+        "@[<hov 4>@{<opt>%a <%s>@}@\n%a@]"
         print_label
         label
         placeholder
@@ -261,7 +261,7 @@ let rec print_options_detailed :
   | ArgDefSwitch {label; placeholder; doc; default; _} ->
       Format.fprintf
         ppf
-        "@[<hov 2>@{<opt>%a [%s]@}: %a@]"
+        "@[<hov 4>@{<opt>%a [%s]@}@\n%a@]"
         print_label
         label
         placeholder
@@ -270,7 +270,7 @@ let rec print_options_detailed :
   | Switch {label; doc} ->
       Format.fprintf
         ppf
-        "@[<hov 2>@{<opt>%a@}: %a@]"
+        "@[<hov 4>@{<opt>%a@}@\n%a@]"
         print_label
         label
         print_desc
@@ -387,22 +387,22 @@ let rec print_params_detailed :
  fun spec ppf -> function
   | Stop -> Format.fprintf ppf "@{<details>%a@}" print_options_detailed spec
   | Seq (n, desc, _) ->
-      Format.fprintf ppf "@[<hov 2>@{<arg>%s@}: %a@]" n print_desc (trim desc) ;
+      Format.fprintf ppf "@[<hov 4>@{<arg>%s@}@\n%a@]" n print_desc (trim desc) ;
       if has_args spec then
-        Format.fprintf ppf "@{<details>@,%a@}" print_options_detailed spec
+        Format.fprintf ppf "@{<details>@,@,%a@}" print_options_detailed spec
   | NonTerminalSeq (n, desc, _, _, next) ->
-      Format.fprintf ppf "@[<hov 2>@{<arg>%s@}: %a@]" n print_desc (trim desc) ;
+      Format.fprintf ppf "@[<hov 4>@{<arg>%s@}@\n%a@]" n print_desc (trim desc) ;
       if has_args spec then
         Format.fprintf ppf "@,%a" (print_params_detailed spec) next
   | Prefix (_, next) -> print_params_detailed spec ppf next
   | Param (n, desc, _, Stop) ->
-      Format.fprintf ppf "@[<hov 2>@{<arg>%s@}: %a@]" n print_desc (trim desc) ;
+      Format.fprintf ppf "@[<hov 4>@{<arg>%s@}@\n%a@]" n print_desc (trim desc) ;
       if has_args spec then
-        Format.fprintf ppf "@{<details>@,%a@}" print_options_detailed spec
+        Format.fprintf ppf "@{<details>@,@,%a@}" print_options_detailed spec
   | Param (n, desc, _, next) ->
       Format.fprintf
         ppf
-        "@[<hov 2>@{<arg>%s@}: %a@]@,%a"
+        "@[<hov 4>@{<arg>%s@}@\n%a@]@,%a"
         n
         print_desc
         (trim desc)
@@ -436,6 +436,7 @@ let print_command :
       ppf
       "@{<command>%a%a@{<short>@,\
        @{<commanddoc>@[<hov 0>%a@]@{<details>@,\
+       @,\
        %a@}@}@}@}"
       prefix
       ()
