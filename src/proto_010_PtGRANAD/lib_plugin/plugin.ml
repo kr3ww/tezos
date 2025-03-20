@@ -1786,4 +1786,8 @@ module RPC = struct
     RPC_directory.merge rpc_services !Registration.patched_services
 
   let get_blocks_preservation_cycles ~get_context:_ = Lwt.return_none
+
+  let delegators_contribution _initial_context ~rpc_context_of_level:_ ~cycle:_
+      ~delegate_pkh:_ =
+    Lwt_result.return `Not_supported_before_quebec
 end

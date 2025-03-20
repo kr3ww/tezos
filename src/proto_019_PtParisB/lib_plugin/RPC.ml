@@ -4625,3 +4625,7 @@ let get_blocks_preservation_cycles ~get_context =
     Data_encoding.Binary.of_bytes_opt Constants_parametric_repr.encoding bytes
   in
   return constants_parametrics.blocks_preservation_cycles
+
+let delegators_contribution _initial_context ~rpc_context_of_level:_ ~cycle:_
+    ~delegate_pkh:_ =
+  Lwt_result.return `Not_supported_before_quebec

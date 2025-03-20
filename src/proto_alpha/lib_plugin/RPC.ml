@@ -4182,6 +4182,7 @@ let init_ctxt (block_header : Tezos_base.Block_header.shell_header)
 
 let delegators_contribution initial_context ~rpc_context_of_level ~cycle
     ~delegate_pkh =
+  let open Lwt_result_syntax in
   let rpc_context =
     new Environment.proto_rpc_context_of_directory Fun.id rpc_services
   in
@@ -4190,11 +4191,14 @@ let delegators_contribution initial_context ~rpc_context_of_level ~cycle
     let* arg = rpc_context_of_level level in
     return (rpc_context, arg)
   in
-  Delegate_services.delegators_contribution
-    (rpc_context, initial_context)
-    ~cycle
-    ~delegate_pkh
-    ~rpc_args_of_level
+  let* output =
+    Delegate_services.delegators_contribution
+      (rpc_context, initial_context)
+      ~cycle
+      ~delegate_pkh
+      ~rpc_args_of_level
+  in
+  return (`Ok output)
 
 (* let open Lwt_result_syntax in *)
 (* let _ = cycle (\*TODO*\) in *)

@@ -205,7 +205,7 @@ let delegators_contribution chain_store cycle delegate_pkh () () =
   let*! block_opt = Store.Chain.block_of_identifier_opt chain_store (`Head 0) in
   match block_opt with
   | None -> Lwt.fail Not_found
-  | Some head ->
+  | Some head -> (
       let*! next_protocol_hash =
         Store.Block.protocol_hash_exn chain_store head
       in
@@ -215,11 +215,20 @@ let delegators_contribution chain_store cycle delegate_pkh () () =
         | None -> assert false
       in
       let*! rpc_context = proto_rpc_context chain_store head in
-      RPC.delegators_contribution
-        rpc_context
-        ~rpc_context_of_level:(rpc_context_of_level chain_store)
-        ~cycle
-        ~delegate_pkh
+      let* res =
+        RPC.delegators_contribution
+          rpc_context
+          ~rpc_context_of_level:(rpc_context_of_level chain_store)
+          ~cycle
+          ~delegate_pkh
+      in
+      match res with
+      | `Ok output -> return output
+      | `Not_supported_before_quebec ->
+          failwith
+            "not supported by %a"
+            Protocol_hash.pp_short
+            next_protocol_hash)
 
 let register0 dir s f =
   dir :=
