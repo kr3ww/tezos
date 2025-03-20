@@ -1604,17 +1604,98 @@ let info ctxt block pkh =
           consensus_key.pendings;
     }
 
+type finalizable =
+  (Signature.Public_key_hash.t * Cycle_repr.t * Tez_repr.t) list
+
+(* { "own_delegated": 8000, *)
+(*   "delegators_contributions" :[ *)
+(* 	"tz1a…." : 6000 , *)
+(* 	"tz1b…." : 4301 , *)
+(* 	"KT1b…." : 201 , *)
+(* 	... *)
+(* ], *)
+(*   "former_delegators_unstake_requests": 5000, *)
+(*   "overstaked": 4800, *)
+(*   "total_delegated_including_overdelegated" :  6_000_150, *)
+(*   "total_delegated_after_limits" :  6_000_000, *)
+(*   "overdelegated" : 150 *)
+(* } *)
+
+type output = {
+  own_delegated : int64;
+  delegators_contributions : (Contract.t * int64) list;
+  former_delegators_unstake_requests : int64;
+  overstaked : int64;
+  total_delegated_including_overdelegated : int64;
+  total_delegated_after_limits : int64;
+  overdelegated : int64;
+}
+
+let delegator_contribution rpc_ctxt rpc_arg ~delegate_pkh delegator =
+  let open Lwt_result_syntax in
+  let* spendable_and_bond =
+    Contract_services.balance_and_frozen_bonds rpc_ctxt rpc_arg delegator
+  in
+  let spendable_and_bond = Tez.to_mutez spendable_and_bond in
+  let* unstaked =
+    let* unstake_requests =
+      Contract_services.unstake_requests rpc_ctxt rpc_arg delegator
+    in
+    match unstake_requests with
+    | None -> return 0L
+    | Some {Unstake_requests.For_RPC.finalizable; unfinalizable} ->
+        let amount_finalizable =
+          List.fold_left
+            (fun acc (delegated_to, (_ : Cycle.t), amount) ->
+              if Signature.Public_key_hash.(delegated_to = delegate_pkh) then
+                Int64.add acc (Tez.to_mutez amount)
+              else acc)
+            0L
+            finalizable
+        in
+        let amount_unfinalizable =
+          let {Unstake_requests.For_RPC.delegate; requests} = unfinalizable in
+          if Signature.Public_key_hash.(delegate = delegate_pkh) then
+            List.fold_left
+              (fun acc (_, tez) -> Int64.add acc (Tez.to_mutez tez))
+              0L
+              requests
+          else 0L
+        in
+        return (Int64.add amount_finalizable amount_unfinalizable)
+  in
+  let* current_delegate =
+    Contract_services.delegate rpc_ctxt rpc_arg delegator
+  in
+  assert (Signature.Public_key_hash.(current_delegate = delegate_pkh)) ;
+  return (delegator, Int64.add spendable_and_bond unstaked)
+
 let delegators_contribution (ctxt, block) ~cycle ~delegate_pkh
     ~rpc_args_of_level =
   let open Lwt_result_syntax in
   let _ = cycle (*TODO*) in
   let* info = new_info ctxt block delegate_pkh in
-  let _, level_opt = info.min_delegated_in_current_cycle in
+  let min_delegated_balance, min_delegated_level_opt =
+    info.min_delegated_in_current_cycle
+  in
+  let min_delegated_balance = Tez.to_mutez min_delegated_balance in
+  let*? min_delegated_level =
+    Option.value_fe
+      ~error:(fun () -> [error_of_fmt "not a delegate"])
+      min_delegated_level_opt
+  in
+  let*! min_delegated_rpc_ctxt, min_delegated_rpc_arg =
+    rpc_args_of_level (Raw_level_repr.to_int32 min_delegated_level.level)
+  in
+  let call_at_min_delegated_level f_rpc =
+    f_rpc min_delegated_rpc_ctxt min_delegated_rpc_arg
+  in
+  let*! delegators =
+    call_at_min_delegated_level delegated_contracts delegate_pkh
+  in
+
   match level_opt with
   | None -> assert false (*TODO when not a delegate? *)
   | Some min_delegated_level ->
-      let*! ctxt, block =
-        rpc_args_of_level (Raw_level_repr.to_int32 min_delegated_level.level)
-      in
       let* delegators = delegated_contracts ctxt block delegate_pkh in
       return (List.length delegators)
