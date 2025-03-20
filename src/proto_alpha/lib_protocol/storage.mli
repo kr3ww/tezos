@@ -1091,6 +1091,12 @@ module Dal : sig
       with type t := Raw_context.t
        and type key = Signature.Public_key_hash.t
        and type value = unit
+
+  module Shard_assignment :
+    Indexed_data_storage
+      with type t := Raw_context.t
+       and type key = Cycle_repr.t
+       and type value = Dal_shard_assignment_repr.t
 end
 
 module Zk_rollup : sig
