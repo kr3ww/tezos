@@ -2694,14 +2694,8 @@ impl<Host: Runtime> Handler for EvmHandler<'_, Host> {
     }
 
     fn mark_delete(&mut self, address: H160, target: H160) -> Result<(), ExitError> {
-        // To comply with EIP-6780, if the opcode is considered not deprecated or if
-        // the address where the SELFDESTRUCT is called was just created, we keep
-        // the legacy behavior, otherwise we use the "deprecated" behavior.
-        if !self.config.selfdestruct_deprecated || self.was_created(&address) {
-            mark_delete_legacy(self, address, target)
-        } else {
-            mark_delete_eip6780(self, address, target)
-        }
+        // IRRELEVANT COMMIT, JUST TO TEST THE CI
+        mark_delete_legacy(self, address, target)
     }
 
     fn create(
