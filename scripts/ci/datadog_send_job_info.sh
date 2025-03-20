@@ -1,10 +1,10 @@
 #!/bin/sh
 
 if command -v datadog-ci > /dev/null 2>&1; then
-  "CI_MERGE_REQUEST_IID=${CI_MERGE_REQUEST_IID:-none}"
+  CI_MERGE_REQUEST_IID="${CI_MERGE_REQUEST_IID:-none}"
   echo "Sending job-level info to Datadog"
   echo "- pipeline type: ${PIPELINE_TYPE}"
-  echo "- MR: ${CI_MERGE_REQUEST}"
+  echo "- MR: ${CI_MERGE_REQUEST_IID:-}"
   DATADOG_SITE=datadoghq.eu datadog-ci tag --level job --tags pipeline_type:"$PIPELINE_TYPE" --tags mr_number:"$CI_MERGE_REQUEST_IID"
   # child pipeline -- TEMP do that only for child pipelines
   #shellcheck disable=SC3010
