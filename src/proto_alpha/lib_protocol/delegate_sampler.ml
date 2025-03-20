@@ -222,7 +222,8 @@ let select_distribution_for_cycle ctxt cycle =
         let+ pk =
           Delegate_consensus_key.active_pubkey_for_cycle ctxt pkh cycle
         in
-        (pk, Stake_repr.staking_weight stake) :: acc)
+        (pk, Stake_repr.(delegate_weight_to_int64 @@ staking_weight stake))
+        :: acc)
       []
       stakes
   in
@@ -270,5 +271,8 @@ module For_RPC = struct
     let* staking_parameters =
       Delegate_staking_parameters.of_delegate ctxt delegate
     in
-    Lwt.return @@ Stake_context.baking_weight ctxt staking_parameters stake
+    let*? baking_weight =
+      Stake_context.baking_weight ctxt staking_parameters stake
+    in
+    return @@ Stake_repr.delegate_weight_to_int64 baking_weight
 end

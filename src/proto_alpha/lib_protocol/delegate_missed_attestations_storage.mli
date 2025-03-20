@@ -35,8 +35,8 @@
     wrt to total active stake. *)
 val expected_slots_for_given_active_stake :
   Raw_context.t ->
-  total_active_stake_weight:int64 ->
-  active_stake_weight:int64 ->
+  total_active_stake_weight:Stake_repr.delegate_weight ->
+  active_stake_weight:Stake_repr.delegate_weight ->
   int
 
 (** Computes the number of DAL shards that a delegate is expected to be
@@ -44,8 +44,8 @@ val expected_slots_for_given_active_stake :
     active stake wrt to total active stake. *)
 val expected_dal_shards_per_slot_for_given_active_stake :
   Raw_context.t ->
-  total_active_stake_weight:int64 ->
-  active_stake_weight:int64 ->
+  total_active_stake_weight:Stake_repr.delegate_weight ->
+  active_stake_weight:Stake_repr.delegate_weight ->
   int
 
 type level_participation = Participated | Didn't_participate

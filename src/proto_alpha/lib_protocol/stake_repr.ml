@@ -45,6 +45,10 @@ let ( +? ) {frozen = f1; weighted_delegated = d1}
   let+ weighted_delegated = Tez_repr.(d1 +? d2) in
   {frozen; weighted_delegated}
 
+type delegate_weight = int64
+
+let[@inline] delegate_weight_to_int64 w = w
+
 let staking_weight {frozen; weighted_delegated} =
   let frozen = Tez_repr.to_mutez frozen in
   let weighted_delegated = Tez_repr.to_mutez weighted_delegated in

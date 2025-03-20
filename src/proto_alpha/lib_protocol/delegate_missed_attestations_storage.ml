@@ -39,9 +39,10 @@ let expected_slots_for_given_active_stake ctxt ~total_active_stake_weight
   Z.to_int
     (Z.div
        (Z.mul
-          (Z.of_int64 active_stake_weight)
+          (Z.of_int64 @@ Stake_repr.delegate_weight_to_int64 active_stake_weight)
           (Z.of_int number_of_attestations_per_cycle))
-       (Z.of_int64 total_active_stake_weight))
+       (Z.of_int64
+       @@ Stake_repr.delegate_weight_to_int64 total_active_stake_weight))
 
 let expected_dal_shards_per_slot_for_given_active_stake ctxt
     ~total_active_stake_weight ~active_stake_weight =
@@ -53,9 +54,10 @@ let expected_dal_shards_per_slot_for_given_active_stake ctxt
   Z.to_int
     (Z.div
        (Z.mul
-          (Z.of_int64 active_stake_weight)
+          (Z.of_int64 @@ Stake_repr.delegate_weight_to_int64 active_stake_weight)
           (Z.of_int number_of_shards_per_cycle))
-       (Z.of_int64 total_active_stake_weight))
+       (Z.of_int64
+       @@ Stake_repr.delegate_weight_to_int64 total_active_stake_weight))
 
 type level_participation = Participated | Didn't_participate
 
