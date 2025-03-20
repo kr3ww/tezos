@@ -30,12 +30,14 @@ impl From<String> for ChainFamily {
     }
 }
 
+#[derive(Debug)]
 pub struct EvmChainConfig {
     chain_id: U256,
     limits: EvmLimits,
     evm_config: evm_execution::Config,
 }
 
+#[derive(Debug)]
 pub struct MichelsonChainConfig {
     chain_id: U256,
 }
@@ -45,46 +47,28 @@ pub enum ChainConfig {
     Michelson(MichelsonChainConfig),
 }
 
-pub trait ChainConfigTrait {
-    type Limits: std::fmt::Debug;
-
-    type VmConfig: std::fmt::Debug;
-
-    fn create_config(
-        chain_id: U256,
-        limits: Self::Limits,
-        vm_config: Self::VmConfig,
-    ) -> Self;
-
+pub trait ChainConfigTrait: std::fmt::Debug {
     fn get_chain_id(&self) -> U256;
-
-    fn get_limits(&self) -> &Self::Limits;
-
-    fn get_vm_config(&self) -> &Self::VmConfig;
 
     fn fmt(
         &self,
         f: &mut std::fmt::Formatter<'_>,
         chain_family: ChainFamily,
     ) -> std::fmt::Result {
-        write!(
-            f,
-            "{{Chain id: {}, Chain family: {}, Limits: {:?}}}",
-            self.get_chain_id(),
-            chain_family,
-            self.get_limits()
-        )
+        write!(f, "{{Chain family: {}, {:?}}}", chain_family, self)
     }
 }
 
 impl ChainConfigTrait for EvmChainConfig {
-    type Limits = EvmLimits;
+    fn get_chain_id(&self) -> U256 {
+        self.chain_id
+    }
+}
 
-    type VmConfig = evm_execution::Config;
-
+impl EvmChainConfig {
     fn create_config(
         chain_id: U256,
-        limits: Self::Limits,
+        limits: EvmLimits,
         evm_config: evm_execution::Config,
     ) -> Self {
         Self {
@@ -94,42 +78,24 @@ impl ChainConfigTrait for EvmChainConfig {
         }
     }
 
-    fn get_chain_id(&self) -> U256 {
-        self.chain_id
-    }
-
-    fn get_limits(&self) -> &Self::Limits {
+    pub fn get_limits(&self) -> &EvmLimits {
         &self.limits
     }
 
-    fn get_vm_config(&self) -> &Self::VmConfig {
+    pub fn get_evm_config(&self) -> &evm_execution::Config {
         &self.evm_config
     }
 }
 
 impl ChainConfigTrait for MichelsonChainConfig {
-    type Limits = ();
-
-    type VmConfig = ();
-
-    fn create_config(
-        chain_id: U256,
-        _limits: Self::Limits,
-        _vm_config: Self::VmConfig,
-    ) -> Self {
-        Self { chain_id }
-    }
-
     fn get_chain_id(&self) -> U256 {
         self.chain_id
     }
+}
 
-    fn get_limits(&self) -> &Self::Limits {
-        &()
-    }
-
-    fn get_vm_config(&self) -> &Self::VmConfig {
-        &()
+impl MichelsonChainConfig {
+    pub fn create_config(chain_id: U256) -> Self {
+        Self { chain_id }
     }
 }
 
@@ -145,7 +111,7 @@ impl ChainConfig {
     }
 
     pub fn new_michelson_config(chain_id: U256) -> Self {
-        ChainConfig::Michelson(MichelsonChainConfig::create_config(chain_id, (), ()))
+        ChainConfig::Michelson(MichelsonChainConfig::create_config(chain_id))
     }
 
     pub fn get_chain_family(&self) -> ChainFamily {

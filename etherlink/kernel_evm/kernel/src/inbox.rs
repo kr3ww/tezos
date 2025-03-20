@@ -7,7 +7,7 @@
 
 use crate::blueprint_storage::store_sequencer_blueprint;
 use crate::bridge::Deposit;
-use crate::chains::{ChainConfig, ChainConfigTrait, ChainFamily};
+use crate::chains::{ChainConfig, ChainFamily};
 use crate::configuration::{DalConfiguration, TezosContracts};
 use crate::dal::fetch_and_parse_sequencer_blueprint_from_dal;
 use crate::dal_slot_import_signal::DalSlotImportSignals;
@@ -457,7 +457,7 @@ fn read_and_dispatch_input<Host: Runtime, Mode: Parsable + InputHandler>(
                 ChainConfig::Evm(evm) => simulation::start_simulation_mode(
                     host,
                     enable_fa_bridge,
-                    evm.get_vm_config(),
+                    evm.get_evm_config(),
                 ),
                 ChainConfig::Michelson(_) => Ok(()),
             }?;

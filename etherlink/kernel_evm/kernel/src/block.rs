@@ -12,7 +12,7 @@ use crate::blueprint_storage::{
     drop_blueprint, read_blueprint, read_current_block_header_for_family,
     store_current_block_header, BlockHeader, ChainHeader,
 };
-use crate::chains::{ChainConfig, ChainConfigTrait, EvmLimits};
+use crate::chains::{ChainConfig, EvmLimits};
 use crate::configuration::ConfigurationMode;
 use crate::delayed_inbox::DelayedInbox;
 use crate::error::Error;
@@ -587,7 +587,7 @@ pub fn produce<Host: Runtime>(
                 chain_id,
                 da_fee_per_byte,
                 coinbase,
-                chain_config.get_vm_config(),
+                chain_config.get_evm_config(),
             )
         }
         (
@@ -777,8 +777,6 @@ mod tests {
         Configuration {
             chain_config: ChainConfig::Michelson(MichelsonChainConfig::create_config(
                 DUMMY_CHAIN_ID,
-                (),
-                (),
             )),
             ..Configuration::default()
         }
