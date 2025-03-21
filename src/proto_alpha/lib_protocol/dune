@@ -204,6 +204,7 @@
   Slash_percentage
   Delegate_slashed_deposits_storage
   Staking
+  Dal_shard_assignment_storage
   Delegate_cycles
   Vote_storage
   Ticket_storage
@@ -504,6 +505,7 @@
   slash_percentage.ml slash_percentage.mli
   delegate_slashed_deposits_storage.ml delegate_slashed_deposits_storage.mli
   staking.ml staking.mli
+  dal_shard_assignment_storage.ml dal_shard_assignment_storage.mli
   delegate_cycles.ml delegate_cycles.mli
   vote_storage.ml vote_storage.mli
   ticket_storage.ml ticket_storage.mli
@@ -805,6 +807,7 @@
   slash_percentage.ml slash_percentage.mli
   delegate_slashed_deposits_storage.ml delegate_slashed_deposits_storage.mli
   staking.ml staking.mli
+  dal_shard_assignment_storage.ml dal_shard_assignment_storage.mli
   delegate_cycles.ml delegate_cycles.mli
   vote_storage.ml vote_storage.mli
   ticket_storage.ml ticket_storage.mli
@@ -1090,6 +1093,7 @@
   slash_percentage.ml slash_percentage.mli
   delegate_slashed_deposits_storage.ml delegate_slashed_deposits_storage.mli
   staking.ml staking.mli
+  dal_shard_assignment_storage.ml dal_shard_assignment_storage.mli
   delegate_cycles.ml delegate_cycles.mli
   vote_storage.ml vote_storage.mli
   ticket_storage.ml ticket_storage.mli
