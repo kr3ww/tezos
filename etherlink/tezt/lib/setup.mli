@@ -46,6 +46,10 @@ type sequencer_setup = {
   enable_multichain : bool;
 }
 
+type test_config = {max_delayed_inbox_blueprint_length : int option}
+
+val default_test_config : test_config
+
 (** [uses protocol] returns the list of dependencies for the tests. *)
 val uses : Protocol.t -> Uses.t list
 
@@ -77,7 +81,7 @@ val default_bootstrap_accounts : string list
     [Evm_node]. *)
 val register_test :
   __FILE__:string ->
-  ?max_delayed_inbox_blueprint_length:int ->
+  test_config ->
   ?sequencer_rpc_port:int ->
   ?sequencer_private_rpc_port:int ->
   ?genesis_timestamp:Client.timestamp ->
@@ -124,7 +128,7 @@ val register_test :
 
 val register_multichain_test :
   __FILE__:string ->
-  ?max_delayed_inbox_blueprint_length:int ->
+  test_config ->
   ?sequencer_rpc_port:int ->
   ?sequencer_private_rpc_port:int ->
   ?genesis_timestamp:Client.timestamp ->
@@ -175,7 +179,7 @@ val register_multichain_test :
     [Evm_node]. The test is registered for each kernel. *)
 val register_test_for_kernels :
   __FILE__:string ->
-  ?max_delayed_inbox_blueprint_length:int ->
+  test_config ->
   ?sequencer_rpc_port:int ->
   ?sequencer_private_rpc_port:int ->
   ?genesis_timestamp:Client.timestamp ->
@@ -220,7 +224,7 @@ val register_test_for_kernels :
   unit
 
 val setup_sequencer :
-  ?max_delayed_inbox_blueprint_length:int ->
+  test_config ->
   ?next_wasm_runtime:bool ->
   ?sequencer_rpc_port:int ->
   ?sequencer_private_rpc_port:int ->

@@ -20,11 +20,13 @@
 open Setup
 open Helpers
 
-let register ?genesis_timestamp ?bootstrap_accounts ?(kernels = Kernel.all)
-    ?preimages_dir ?maximum_allowed_ticks ?enable_fa_bridge ?rollup_history_mode
-    ?additional_uses ~title ~tags body protocols =
+let register test_config ?genesis_timestamp ?bootstrap_accounts
+    ?(kernels = Kernel.all) ?preimages_dir ?maximum_allowed_ticks
+    ?enable_fa_bridge ?rollup_history_mode ?additional_uses ~title ~tags body
+    protocols =
   register_test_for_kernels
     ~__FILE__
+    test_config
     ~time_between_blocks:Nothing
     ?genesis_timestamp
     ?bootstrap_accounts
@@ -44,6 +46,7 @@ let register ?genesis_timestamp ?bootstrap_accounts ?(kernels = Kernel.all)
 
 let test_call_state_override_balance =
   register
+    default_test_config
     ~kernels:[Latest] (* Not a kernel specific test. *)
     ~tags:["evm"; "state_override"; "balance_override"; "eth_call"]
     ~title:"Can override balance in eth_call"
@@ -106,6 +109,7 @@ let test_call_state_override_balance =
 
 let test_call_state_override_code =
   register
+    default_test_config
     ~kernels:[Latest] (* Not a kernel specific test. *)
     ~tags:["evm"; "state_override"; "code_override"; "eth_call"]
     ~title:"Can override code in eth_call"
@@ -171,6 +175,7 @@ let test_call_state_override_code =
 
 let test_call_state_override_nonce =
   register
+    default_test_config
     ~kernels:[Latest] (* Not a kernel specific test. *)
     ~tags:["evm"; "state_override"; "nonce_override"; "eth_call"]
     ~title:"Can override nonce in eth_call"
@@ -236,6 +241,7 @@ let test_call_state_override_nonce =
 
 let test_call_state_override_state_diff =
   register
+    default_test_config
     ~kernels:[Latest] (* Not a kernel specific test. *)
     ~tags:["evm"; "state_override"; "state_diff"; "eth_call"]
     ~title:"Can override part of account storage in eth_call"
@@ -337,6 +343,7 @@ let test_call_state_override_state_diff =
 
 let test_call_state_override_state =
   register
+    default_test_config
     ~kernels:[Latest] (* Not a kernel specific test. *)
     ~tags:["evm"; "state_override"; "state_replace"; "eth_call"]
     ~title:"Can override completely account storage in eth_call"
@@ -446,6 +453,7 @@ let test_call_state_override_state =
 
 let test_call_state_override_state_empty =
   register
+    default_test_config
     ~kernels:[Latest] (* Not a kernel specific test. *)
     ~tags:["evm"; "state_override"; "state_empty"; "eth_call"]
     ~title:"Can override completely account storage in eth_call by empty state"
