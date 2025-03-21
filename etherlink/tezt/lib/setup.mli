@@ -29,6 +29,7 @@ type multichain_sequencer_setup = {
   kernel : Uses.t;
   enable_dal : bool;
   enable_multichain : bool;
+  l2_chains : Evm_node.l2_setup list;
 }
 
 type sequencer_setup = {
@@ -44,6 +45,7 @@ type sequencer_setup = {
   kernel : Uses.t;
   enable_dal : bool;
   enable_multichain : bool;
+  l2_chains : Evm_node.l2_setup list;
 }
 
 (** [uses protocol] returns the list of dependencies for the tests. *)

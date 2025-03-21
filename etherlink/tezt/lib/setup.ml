@@ -32,6 +32,7 @@ type multichain_sequencer_setup = {
   kernel : Uses.t;
   enable_dal : bool;
   enable_multichain : bool;
+  l2_chains : Evm_node.l2_setup list;
 }
 
 type sequencer_setup = {
@@ -47,6 +48,7 @@ type sequencer_setup = {
   kernel : Uses.t;
   enable_dal : bool;
   enable_multichain : bool;
+  l2_chains : Evm_node.l2_setup list;
 }
 
 let default_bootstrap_accounts =
@@ -85,6 +87,7 @@ let multichain_setup_to_single ~(setup : multichain_sequencer_setup) =
     kernel = setup.kernel;
     enable_dal = setup.enable_dal;
     enable_multichain = setup.enable_multichain;
+    l2_chains = setup.l2_chains;
   }
 
 let uses _protocol =
@@ -628,6 +631,7 @@ let setup_sequencer_internal ?max_delayed_inbox_blueprint_length
       kernel;
       enable_dal;
       enable_multichain;
+      l2_chains;
     }
 
 let setup_sequencer ?max_delayed_inbox_blueprint_length ?next_wasm_runtime
