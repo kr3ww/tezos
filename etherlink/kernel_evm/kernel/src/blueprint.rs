@@ -5,7 +5,6 @@
 //
 // SPDX-License-Identifier: MIT
 
-use crate::transaction::Transactions;
 use rlp::{Decodable, DecoderError, Encodable};
 use tezos_ethereum::rlp_helpers::{
     self, append_timestamp, decode_field, decode_timestamp,
@@ -15,12 +14,12 @@ use tezos_smart_rollup_encoding::timestamp::Timestamp;
 
 /// The blueprint of a block is a list of transactions.
 #[derive(PartialEq, Debug, Clone)]
-pub struct Blueprint {
+pub struct Blueprint<Transactions> {
     pub transactions: Transactions,
     pub timestamp: Timestamp,
 }
 
-impl Encodable for Blueprint {
+impl<Transactions: Encodable> Encodable for Blueprint<Transactions> {
     fn rlp_append(&self, stream: &mut rlp::RlpStream) {
         stream.begin_list(2);
         stream.append(&self.transactions);
@@ -28,7 +27,7 @@ impl Encodable for Blueprint {
     }
 }
 
-impl Decodable for Blueprint {
+impl<Transactions: Decodable> Decodable for Blueprint<Transactions> {
     fn decode(decoder: &rlp::Rlp) -> Result<Self, DecoderError> {
         if !decoder.is_list() {
             return Err(DecoderError::RlpExpectedToBeList);

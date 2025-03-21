@@ -3,10 +3,33 @@
 // SPDX-License-Identifier: MIT
 
 use crate::{
-    fees::MINIMUM_BASE_FEE_PER_GAS, tick_model::constants::MAXIMUM_GAS_LIMIT, CHAIN_ID,
+    block::{BlockComputationResult, TickCounter},
+    block_in_progress::EthBlockInProgress,
+    blueprint::Blueprint,
+    blueprint_storage::{BlockHeader, EVMBlockHeader, TezBlockHeader},
+    delayed_inbox::{DelayedInbox, Hash as DelayedHash},
+    error::Error,
+    fees::MINIMUM_BASE_FEE_PER_GAS,
+    l2block::L2Block,
+    simulation::start_simulation_mode,
+    tick_model::constants::MAXIMUM_GAS_LIMIT,
+    transaction::{Transaction, TransactionContent, Transactions::EthTxs},
+    CHAIN_ID,
 };
-use evm_execution::configuration::EVMVersion;
-use primitive_types::U256;
+use anyhow::Context;
+use evm_execution::{
+    configuration::EVMVersion, precompiles::PrecompileBTreeMap, trace::TracerInput,
+};
+use primitive_types::{H160, H256, U256};
+use rlp::{Decodable, Encodable};
+use sha3::{Digest, Keccak256};
+use std::fmt::{Debug, Display};
+use tezos_ethereum::tx_common::EthereumTransactionCommon;
+use tezos_evm_logging::{log, Level::*};
+use tezos_evm_runtime::runtime::Runtime;
+use tezos_smart_rollup::{outbox::OutboxQueue, types::Timestamp};
+use tezos_smart_rollup_host::path::Path;
+use tezos_tezos::block::TezBlock;
 
 #[derive(Clone, Copy, Debug)]
 pub enum ChainFamily {
@@ -42,31 +65,327 @@ pub struct MichelsonChainConfig {
     chain_id: U256,
 }
 
+pub trait BlockInProgressTrait {
+    fn number(&self) -> U256;
+}
+
+impl BlockInProgressTrait for EthBlockInProgress {
+    fn number(&self) -> U256 {
+        self.number
+    }
+}
+
+pub struct TezBlockInProgress {
+    number: U256,
+    timestamp: Timestamp,
+    previous_hash: H256,
+}
+
+impl BlockInProgressTrait for TezBlockInProgress {
+    fn number(&self) -> U256 {
+        self.number
+    }
+}
+
 pub enum ChainConfig {
     Evm(Box<EvmChainConfig>),
     Michelson(MichelsonChainConfig),
 }
 
-pub trait ChainConfigTrait: std::fmt::Debug {
-    fn get_chain_id(&self) -> U256;
+pub enum DelayedTransactionFetchingResult<Transactions> {
+    Ok(Transactions),
+    BlueprintTooLarge,
+    DelayedHashMissing(DelayedHash),
+}
 
-    fn fmt(
-        &self,
-        f: &mut std::fmt::Formatter<'_>,
-        chain_family: ChainFamily,
-    ) -> std::fmt::Result {
-        write!(f, "{{Chain family: {}, {:?}}}", chain_family, self)
+pub trait TransactionsTrait {
+    fn extend(&mut self, other: Self);
+    fn number_of_txs(&self) -> usize;
+}
+
+impl TransactionsTrait for crate::transaction::Transactions {
+    fn extend(&mut self, other: Self) {
+        let EthTxs(ref mut txs) = self;
+        let EthTxs(other) = other;
+        txs.extend(other)
+    }
+    fn number_of_txs(&self) -> usize {
+        let EthTxs(txs) = self;
+        txs.len()
     }
 }
 
+#[derive(Debug)]
+pub struct TezTransactions {}
+
+impl TransactionsTrait for TezTransactions {
+    fn extend(&mut self, _: Self) {}
+
+    fn number_of_txs(&self) -> usize {
+        0
+    }
+}
+
+impl Encodable for TezTransactions {
+    fn rlp_append(&self, stream: &mut rlp::RlpStream) {
+        let Self {} = self;
+        stream.begin_list(0);
+    }
+}
+
+impl Decodable for TezTransactions {
+    fn decode(_decoder: &rlp::Rlp) -> Result<Self, rlp::DecoderError> {
+        Ok(Self {})
+    }
+}
+
+pub trait ChainHeaderTrait {
+    fn hash(&self) -> H256;
+
+    fn genesis_header() -> Self;
+}
+
+impl ChainHeaderTrait for crate::blueprint_storage::EVMBlockHeader {
+    fn hash(&self) -> H256 {
+        self.hash
+    }
+    fn genesis_header() -> Self {
+        EVMBlockHeader {
+            hash: crate::block::GENESIS_PARENT_HASH,
+            receipts_root: vec![0; 32],
+            transactions_root: vec![0; 32],
+        }
+    }
+}
+
+impl ChainHeaderTrait for crate::blueprint_storage::TezBlockHeader {
+    fn hash(&self) -> H256 {
+        self.hash
+    }
+
+    fn genesis_header() -> Self {
+        Self {
+            hash: H256([0xff; 32]),
+        }
+    }
+}
+
+pub trait ChainConfigTrait: Debug {
+    type Transactions: TransactionsTrait + Encodable + Decodable + Debug;
+
+    type BlockInProgress: BlockInProgressTrait;
+
+    type ChainHeader: ChainHeaderTrait + Decodable;
+
+    fn get_chain_id(&self) -> U256;
+
+    fn get_chain_family(&self) -> ChainFamily;
+
+    fn fmt_with_family(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let chain_family = self.get_chain_family();
+        write!(f, "{{Chain family: {}, {:?}}}", chain_family, self)
+    }
+
+    fn read_current_block_header(
+        &self,
+        host: &impl Runtime,
+    ) -> Result<BlockHeader<Self::ChainHeader>, Error> {
+        crate::blueprint_storage::read_current_block_header(host)
+    }
+
+    fn fetch_delayed_txs(
+        host: &mut impl Runtime,
+        delayed_hashes: Vec<crate::delayed_inbox::Hash>,
+        delayed_inbox: &mut DelayedInbox,
+        current_blueprint_size: usize,
+    ) -> anyhow::Result<(DelayedTransactionFetchingResult<Self::Transactions>, usize)>;
+
+    fn transactions_from_bytes(bytes: Vec<Vec<u8>>)
+        -> anyhow::Result<Self::Transactions>;
+
+    fn block_in_progress_from_blueprint(
+        &self,
+        host: &impl Runtime,
+        tick_counter: &crate::block::TickCounter,
+        current_block_number: U256,
+        previous_chain_header: Self::ChainHeader,
+        blueprint: Blueprint<Self::Transactions>,
+    ) -> Self::BlockInProgress;
+
+    fn read_block_in_progress(
+        host: &impl Runtime,
+    ) -> anyhow::Result<Option<Self::BlockInProgress>>;
+
+    #[allow(clippy::too_many_arguments)]
+    fn compute_bip<Host: Runtime>(
+        &self,
+        host: &mut Host,
+        outbox_queue: &OutboxQueue<'_, impl Path>,
+        block_in_progress: Self::BlockInProgress,
+        precompiles: &PrecompileBTreeMap<Host>,
+        tick_counter: &mut TickCounter,
+        sequencer_pool_address: Option<H160>,
+        maximum_allowed_ticks: u64,
+        tracer_input: Option<TracerInput>,
+        da_fee_per_byte: U256,
+        coinbase: H160,
+    ) -> anyhow::Result<BlockComputationResult>;
+
+    fn start_simulation_mode(
+        &self,
+        host: &mut impl Runtime,
+        enable_fa_bridge: bool,
+    ) -> anyhow::Result<()>;
+}
+
 impl ChainConfigTrait for EvmChainConfig {
+    type Transactions = crate::transaction::Transactions;
+
+    type BlockInProgress = crate::block_in_progress::EthBlockInProgress;
+
+    type ChainHeader = crate::blueprint_storage::EVMBlockHeader;
+
     fn get_chain_id(&self) -> U256 {
         self.chain_id
+    }
+
+    fn get_chain_family(&self) -> ChainFamily {
+        ChainFamily::Evm
+    }
+
+    fn block_in_progress_from_blueprint(
+        &self,
+        host: &impl Runtime,
+        tick_counter: &crate::block::TickCounter,
+        current_block_number: U256,
+        header: Self::ChainHeader,
+        blueprint: Blueprint<Self::Transactions>,
+    ) -> Self::BlockInProgress {
+        let gas_price = crate::gas_price::base_fee_per_gas(
+            host,
+            blueprint.timestamp,
+            self.limits.minimum_base_fee_per_gas,
+        );
+
+        let bip = crate::block_in_progress::EthBlockInProgress::from_blueprint(
+            blueprint,
+            current_block_number,
+            header.hash,
+            tick_counter.c,
+            gas_price,
+            header.receipts_root,
+            header.transactions_root,
+        );
+
+        tezos_evm_logging::log!(host, tezos_evm_logging::Level::Debug, "bip: {bip:?}");
+        bip
+    }
+
+    fn transactions_from_bytes(
+        bytes: Vec<Vec<u8>>,
+    ) -> anyhow::Result<Self::Transactions> {
+        Ok(crate::transaction::Transactions::EthTxs(
+            bytes
+                .into_iter()
+                .map(|tx_common| {
+                    let tx_hash = Keccak256::digest(&tx_common).into();
+                    let tx_common = EthereumTransactionCommon::from_bytes(&tx_common)?;
+
+                    Ok(Transaction {
+                        tx_hash,
+                        content: TransactionContent::Ethereum(tx_common),
+                    })
+                })
+                .collect::<anyhow::Result<Vec<Transaction>>>()?,
+        ))
+    }
+
+    fn fetch_delayed_txs(
+        host: &mut impl Runtime,
+        delayed_hashes: Vec<crate::delayed_inbox::Hash>,
+        delayed_inbox: &mut DelayedInbox,
+        current_blueprint_size: usize,
+    ) -> anyhow::Result<(DelayedTransactionFetchingResult<Self::Transactions>, usize)>
+    {
+        let mut delayed_txs = vec![];
+        let mut total_size = current_blueprint_size;
+        for tx_hash in delayed_hashes {
+            let tx = delayed_inbox.find_transaction(host, tx_hash)?;
+            // This is overestimated, as the transactions cannot be chunked in the
+            // delayed bridge.
+            total_size += crate::blueprint_storage::MAXIMUM_SIZE_OF_DELAYED_TRANSACTION;
+            // If the size would overflow the 512KB, reject the blueprint
+            if crate::blueprint_storage::MAXIMUM_SIZE_OF_BLUEPRINT < total_size {
+                return Ok((
+                    DelayedTransactionFetchingResult::BlueprintTooLarge,
+                    total_size,
+                ));
+            }
+            match tx {
+                Some(tx) => delayed_txs.push(tx.0),
+                None => {
+                    return Ok((
+                        DelayedTransactionFetchingResult::DelayedHashMissing(tx_hash),
+                        total_size,
+                    ))
+                }
+            }
+        }
+        Ok((
+            DelayedTransactionFetchingResult::Ok(EthTxs(delayed_txs)),
+            total_size,
+        ))
+    }
+
+    fn read_block_in_progress(
+        host: &impl Runtime,
+    ) -> anyhow::Result<Option<Self::BlockInProgress>> {
+        crate::storage::read_block_in_progress(host)
+    }
+
+    fn compute_bip<Host: Runtime>(
+        &self,
+        host: &mut Host,
+        outbox_queue: &OutboxQueue<'_, impl Path>,
+        block_in_progress: Self::BlockInProgress,
+        precompiles: &PrecompileBTreeMap<Host>,
+        tick_counter: &mut TickCounter,
+        sequencer_pool_address: Option<H160>,
+        maximum_allowed_ticks: u64,
+        tracer_input: Option<TracerInput>,
+        da_fee_per_byte: U256,
+        coinbase: H160,
+    ) -> anyhow::Result<BlockComputationResult> {
+        log!(host, Debug, "Computing the BlockInProgress for Etherlink");
+
+        crate::block::compute_bip(
+            host,
+            outbox_queue,
+            block_in_progress,
+            precompiles,
+            tick_counter,
+            sequencer_pool_address,
+            &self.limits,
+            maximum_allowed_ticks,
+            tracer_input,
+            self.chain_id,
+            da_fee_per_byte,
+            coinbase,
+            &self.evm_config,
+        )
+    }
+
+    fn start_simulation_mode(
+        &self,
+        host: &mut impl Runtime,
+        enable_fa_bridge: bool,
+    ) -> anyhow::Result<()> {
+        start_simulation_mode(host, enable_fa_bridge, &self.evm_config)
     }
 }
 
 impl EvmChainConfig {
-    fn create_config(
+    pub fn create_config(
         chain_id: U256,
         limits: EvmLimits,
         evm_config: evm_execution::Config,
@@ -88,8 +407,99 @@ impl EvmChainConfig {
 }
 
 impl ChainConfigTrait for MichelsonChainConfig {
+    type Transactions = TezTransactions;
+    type BlockInProgress = TezBlockInProgress;
+    type ChainHeader = TezBlockHeader;
+
     fn get_chain_id(&self) -> U256 {
         self.chain_id
+    }
+
+    fn get_chain_family(&self) -> ChainFamily {
+        ChainFamily::Michelson
+    }
+
+    fn block_in_progress_from_blueprint(
+        &self,
+        _host: &impl Runtime,
+        _tick_counter: &crate::block::TickCounter,
+        current_block_number: U256,
+        header: Self::ChainHeader,
+        blueprint: Blueprint<Self::Transactions>,
+    ) -> Self::BlockInProgress {
+        TezBlockInProgress {
+            number: current_block_number,
+            timestamp: blueprint.timestamp,
+            previous_hash: header.hash,
+        }
+    }
+
+    fn fetch_delayed_txs(
+        _host: &mut impl Runtime,
+        _delayed_hashes: Vec<crate::delayed_inbox::Hash>,
+        _delayed_inbox: &mut DelayedInbox,
+        current_blueprint_size: usize,
+    ) -> anyhow::Result<(DelayedTransactionFetchingResult<Self::Transactions>, usize)>
+    {
+        Ok((
+            DelayedTransactionFetchingResult::Ok(TezTransactions {}),
+            current_blueprint_size,
+        ))
+    }
+
+    fn transactions_from_bytes(
+        _bytes: Vec<Vec<u8>>,
+    ) -> anyhow::Result<Self::Transactions> {
+        Ok(TezTransactions {})
+    }
+
+    fn read_block_in_progress(
+        _host: &impl Runtime,
+    ) -> anyhow::Result<Option<Self::BlockInProgress>> {
+        Ok(None)
+    }
+
+    fn compute_bip<Host: Runtime>(
+        &self,
+        host: &mut Host,
+        _outbox_queue: &OutboxQueue<'_, impl Path>,
+        block_in_progress: Self::BlockInProgress,
+        _precompiles: &PrecompileBTreeMap<Host>,
+        _tick_counter: &mut TickCounter,
+        _sequencer_pool_address: Option<H160>,
+        _maximum_allowed_ticks: u64,
+        _tracer_input: Option<TracerInput>,
+        _da_fee_per_byte: U256,
+        _coinbase: H160,
+    ) -> anyhow::Result<BlockComputationResult> {
+        let TezBlockInProgress {
+            number,
+            timestamp,
+            previous_hash,
+        } = block_in_progress;
+        log!(
+            host,
+            Debug,
+            "Computing the BlockInProgress for Tezlink at level {}",
+            number
+        );
+
+        let tezblock = TezBlock::new(number, timestamp, previous_hash);
+        let new_block = L2Block::Tezlink(tezblock);
+        crate::block_storage::store_current(host, &new_block)
+            .context("Failed to store the current block")?;
+        Ok(BlockComputationResult::Finished {
+            included_delayed_transactions: vec![],
+            block: new_block,
+        })
+    }
+
+    fn start_simulation_mode(
+        &self,
+        _host: &mut impl Runtime,
+        _enable_fa_bridge: bool,
+    ) -> anyhow::Result<()> {
+        Ok(())
     }
 }
 
@@ -131,7 +541,7 @@ impl ChainConfig {
     }
 }
 
-impl std::fmt::Display for ChainFamily {
+impl Display for ChainFamily {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Evm => write!(f, "EVM"),
@@ -161,13 +571,12 @@ impl Default for ChainConfig {
     }
 }
 
-impl std::fmt::Display for ChainConfig {
+impl Display for ChainConfig {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let chain_family = self.get_chain_family();
         match self {
-            ChainConfig::Evm(evm_chain_config) => evm_chain_config.fmt(f, chain_family),
+            ChainConfig::Evm(evm_chain_config) => evm_chain_config.fmt_with_family(f),
             ChainConfig::Michelson(michelson_chain_config) => {
-                michelson_chain_config.fmt(f, chain_family)
+                michelson_chain_config.fmt_with_family(f)
             }
         }
     }
@@ -184,10 +593,15 @@ impl Default for EvmChainConfig {
 }
 
 #[cfg(test)]
-pub fn test_chain_config() -> ChainConfig {
-    ChainConfig::new_evm_config(
+pub fn test_evm_chain_config() -> EvmChainConfig {
+    EvmChainConfig::create_config(
         U256::from(CHAIN_ID),
         EvmLimits::default(),
         EVMVersion::current_test_config(),
     )
+}
+
+#[cfg(test)]
+pub fn test_chain_config() -> ChainConfig {
+    ChainConfig::Evm(Box::new(test_evm_chain_config()))
 }
