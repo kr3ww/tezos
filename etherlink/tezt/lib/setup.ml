@@ -62,7 +62,39 @@ type l2_setup = {
 type test_config = {
   max_delayed_inbox_blueprint_length : int option;
   sequencer_rpc_port : int option;
+  sequencer_private_rpc_port : int option;
+  genesis_timestamp : Client.timestamp option;
+  time_between_blocks : Evm_node.time_between_blocks option;
+  max_blueprints_lag : int option;
+  max_blueprints_ahead : int option;
+  max_blueprints_catchup : int option;
+  catchup_cooldown : int option;
+  delayed_inbox_timeout : int option;
+  delayed_inbox_min_levels : int option;
+  max_number_of_chunks : int option;
   bootstrap_accounts : string list;
+  sequencer : Account.key;
+  sequencer_pool_address : string option;
+  kernels : Kernel.t list option;
+  da_fee : Wei.t option;
+  minimum_base_fee_per_gas : Wei.t option;
+  preimages_dir : string option;
+  maximum_allowed_ticks : int64 option;
+  maximum_gas_per_transaction : int64 option;
+  max_blueprint_lookahead_in_seconds : int64 option;
+  enable_fa_bridge : bool option;
+  rollup_history_mode : Sc_rollup_node.history_mode option;
+  commitment_period : int option;
+  challenge_window : int option;
+  additional_uses : Tezt_wrapper.Uses.t list option;
+  dal_slots : int list option;
+  websockets : bool option;
+  enable_fast_withdrawal : bool option;
+  history_mode : Evm_node.history_mode option;
+  enable_tx_queue : bool option;
+  spawn_rpc : int option;
+  periodic_snapshot_path : string option;
+  rpc_server : Evm_node.rpc_server option;
 }
 
 let default_bootstrap_accounts =
@@ -74,7 +106,39 @@ let default_test_config =
   {
     max_delayed_inbox_blueprint_length = None;
     sequencer_rpc_port = None;
+    sequencer_private_rpc_port = None;
+    genesis_timestamp = None;
+    time_between_blocks = None;
+    max_blueprints_lag = None;
+    max_blueprints_ahead = None;
+    max_blueprints_catchup = None;
+    catchup_cooldown = None;
+    delayed_inbox_timeout = None;
+    delayed_inbox_min_levels = None;
+    max_number_of_chunks = None;
     bootstrap_accounts = default_bootstrap_accounts;
+    sequencer = Constant.bootstrap1;
+    sequencer_pool_address = None;
+    kernels = None;
+    da_fee = None;
+    minimum_base_fee_per_gas = None;
+    preimages_dir = None;
+    maximum_allowed_ticks = None;
+    maximum_gas_per_transaction = None;
+    max_blueprint_lookahead_in_seconds = None;
+    enable_fa_bridge = None;
+    rollup_history_mode = None;
+    commitment_period = None;
+    challenge_window = None;
+    additional_uses = None;
+    dal_slots = None;
+    websockets = None;
+    enable_fast_withdrawal = None;
+    history_mode = None;
+    enable_tx_queue = None;
+    spawn_rpc = None;
+    periodic_snapshot_path = None;
+    rpc_server = None;
   }
 
 let default_l2_setup ~l2_chain_id =
@@ -268,15 +332,16 @@ let run_new_observer_node ?(finalized_view = false) ?(patch_config = Fun.id)
   in
   return observer
 
-let setup_kernel_singlechain test_config ~l1_contracts ~mainnet_compat
-    ?delayed_inbox_timeout ?delayed_inbox_min_levels ?sequencer_pool_address
-    ?da_fee_per_byte ?minimum_base_fee_per_gas ?maximum_allowed_ticks
-    ?maximum_gas_per_transaction ?max_blueprint_lookahead_in_seconds
-    ?enable_fa_bridge ?enable_fast_withdrawal ~enable_dal ?dal_slots ~sequencer
-    ~preimages_dir ~kernel () =
+let setup_kernel_singlechain test_config (chain_config : l2_setup) ~l1_contracts
+    ~mainnet_compat ~enable_dal ~sequencer ~preimages_dir ~kernel () =
   let output_config = Temp.file "config.yaml" in
   let*! () =
     Evm_node.make_kernel_installer_config
+      ?minimum_base_fee_per_gas:chain_config.minimum_base_fee_per_gas
+      ?da_fee_per_byte:chain_config.da_fee_per_byte
+      ?sequencer_pool_address:chain_config.sequencer_pool_address
+      ?maximum_gas_per_transaction:chain_config.maximum_gas_per_transaction
+      ~bootstrap_accounts:chain_config.bootstrap_accounts
       ?max_delayed_inbox_blueprint_length:
         test_config.max_delayed_inbox_blueprint_length
       ~mainnet_compat
@@ -285,21 +350,17 @@ let setup_kernel_singlechain test_config ~l1_contracts ~mainnet_compat
       ~ticketer:l1_contracts.exchanger
       ~administrator:l1_contracts.admin
       ~sequencer_governance:l1_contracts.sequencer_governance
-      ?minimum_base_fee_per_gas
-      ?da_fee_per_byte
-      ?delayed_inbox_timeout
-      ?delayed_inbox_min_levels
-      ?sequencer_pool_address
-      ?maximum_allowed_ticks
-      ?maximum_gas_per_transaction
+      ?delayed_inbox_timeout:test_config.delayed_inbox_timeout
+      ?delayed_inbox_min_levels:test_config.delayed_inbox_min_levels
+      ?maximum_allowed_ticks:test_config.maximum_allowed_ticks
       ~enable_dal
-      ?enable_fast_withdrawal
-      ?dal_slots
+      ?enable_fast_withdrawal:test_config.enable_fast_withdrawal
+      ?dal_slots:test_config.dal_slots
       ~enable_multichain:false
-      ?max_blueprint_lookahead_in_seconds
-      ~bootstrap_accounts:test_config.bootstrap_accounts
+      ?max_blueprint_lookahead_in_seconds:
+        test_config.max_blueprint_lookahead_in_seconds
       ~output:output_config
-      ?enable_fa_bridge
+      ?enable_fa_bridge:test_config.enable_fa_bridge
       ()
   in
   let* {output; _} =
@@ -307,7 +368,7 @@ let setup_kernel_singlechain test_config ~l1_contracts ~mainnet_compat
   in
   return output
 
-let generate_l2_kernel_config l2_setup =
+let generate_l2_kernel_config (l2_setup : l2_setup) =
   let l2_config =
     Temp.file (Format.sprintf "l2-%d-config.yaml" l2_setup.l2_chain_id)
   in
@@ -326,10 +387,7 @@ let generate_l2_kernel_config l2_setup =
   return l2_config
 
 let setup_kernel_multichain test_config ~l2_setups ~l1_contracts ~mainnet_compat
-    ?delayed_inbox_timeout ?delayed_inbox_min_levels ?maximum_allowed_ticks
-    ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge
-    ?enable_fast_withdrawal ~enable_dal ?dal_slots ~sequencer ~preimages_dir
-    ~kernel () =
+    ~enable_dal ~sequencer ~preimages_dir ~kernel () =
   let l2_chain_ids = List.map (fun l2 -> l2.l2_chain_id) l2_setups in
   let* l2_configs = Lwt_list.map_s generate_l2_kernel_config l2_setups in
   let rollup_config = Temp.file "rollup-config.yaml" in
@@ -344,16 +402,17 @@ let setup_kernel_multichain test_config ~l2_setups ~l1_contracts ~mainnet_compat
       ~ticketer:l1_contracts.exchanger
       ~administrator:l1_contracts.admin
       ~sequencer_governance:l1_contracts.sequencer_governance
-      ?delayed_inbox_timeout
-      ?delayed_inbox_min_levels
-      ?maximum_allowed_ticks
+      ?delayed_inbox_timeout:test_config.delayed_inbox_timeout
+      ?delayed_inbox_min_levels:test_config.delayed_inbox_min_levels
+      ?maximum_allowed_ticks:test_config.maximum_allowed_ticks
       ~enable_dal
-      ?enable_fast_withdrawal
-      ?dal_slots
+      ?enable_fast_withdrawal:test_config.enable_fast_withdrawal
+      ?dal_slots:test_config.dal_slots
       ~enable_multichain:true
-      ?max_blueprint_lookahead_in_seconds
+      ?max_blueprint_lookahead_in_seconds:
+        test_config.max_blueprint_lookahead_in_seconds
       ~output:rollup_config
-      ?enable_fa_bridge
+      ?enable_fa_bridge:test_config.enable_fa_bridge
       ()
   in
   let* {output; _} =
@@ -364,31 +423,18 @@ let setup_kernel_multichain test_config ~l2_setups ~l1_contracts ~mainnet_compat
   in
   return output
 
-let setup_kernel test_config ~enable_multichain ~(l2_chains : l2_setup list)
-    ~l1_contracts ~mainnet_compat ~sequencer ?delayed_inbox_timeout
-    ?delayed_inbox_min_levels ?maximum_allowed_ticks ~enable_dal
-    ?enable_fast_withdrawal ?dal_slots ?max_blueprint_lookahead_in_seconds
-    ?enable_fa_bridge ~preimages_dir ~kernel () =
+let setup_kernel test_config ~enable_multichain ~l2_chains ~l1_contracts
+    ~mainnet_compat ~sequencer ~enable_dal ~preimages_dir ~kernel () =
   if not enable_multichain then (
     assert (List.length l2_chains = 1) ;
-    let chain_config = List.hd l2_chains in
+    let chain_config : l2_setup = List.hd l2_chains in
     setup_kernel_singlechain
-      {test_config with bootstrap_accounts = chain_config.bootstrap_accounts}
+      test_config
+      chain_config
       ~l1_contracts
       ~mainnet_compat
       ~sequencer:sequencer.Account.public_key
-      ?minimum_base_fee_per_gas:chain_config.minimum_base_fee_per_gas
-      ?da_fee_per_byte:chain_config.da_fee_per_byte
-      ?delayed_inbox_timeout
-      ?delayed_inbox_min_levels
-      ?sequencer_pool_address:chain_config.sequencer_pool_address
-      ?maximum_allowed_ticks
-      ?maximum_gas_per_transaction:chain_config.maximum_gas_per_transaction
       ~enable_dal
-      ?enable_fast_withdrawal
-      ?dal_slots
-      ?max_blueprint_lookahead_in_seconds
-      ?enable_fa_bridge
       ~preimages_dir
       ~kernel
       ())
@@ -399,41 +445,27 @@ let setup_kernel test_config ~enable_multichain ~(l2_chains : l2_setup list)
       ~l1_contracts
       ~mainnet_compat
       ~sequencer:sequencer.Account.public_key
-      ?delayed_inbox_timeout
-      ?delayed_inbox_min_levels
-      ?maximum_allowed_ticks
       ~enable_dal
-      ?enable_fast_withdrawal
-      ?dal_slots
-      ?max_blueprint_lookahead_in_seconds
       ~preimages_dir
       ~kernel
       ()
 
-let setup_sequencer_internal test_config ?next_wasm_runtime
-    ?sequencer_private_rpc_port ~mainnet_compat ?genesis_timestamp
-    ?time_between_blocks ?max_blueprints_lag ?max_blueprints_ahead
-    ?max_blueprints_catchup ?catchup_cooldown ?delayed_inbox_timeout
-    ?delayed_inbox_min_levels ?max_number_of_chunks ?commitment_period
-    ?challenge_window ?(sequencer = Constant.bootstrap1)
-    ?(kernel = Constant.WASM.evm_kernel) ?preimages_dir ?maximum_allowed_ticks
-    ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge
-    ?enable_fast_withdrawal ?(threshold_encryption = false)
-    ?(drop_duplicate_when_injection = true)
-    ?(blueprints_publisher_order_enabled = true) ?rollup_history_mode
-    ~enable_dal ?dal_slots ~enable_multichain ~l2_chains ?rpc_server ?websockets
-    ?history_mode ?enable_tx_queue ?spawn_rpc ?periodic_snapshot_path protocol =
+let setup_sequencer_internal test_config ?next_wasm_runtime ~mainnet_compat
+    ~kernel ~threshold_encryption ?(blueprints_publisher_order_enabled = true)
+    ~enable_dal ~enable_multichain ~l2_chains protocol =
   let* node, client =
     setup_l1
-      ?commitment_period
-      ?challenge_window
-      ?timestamp:genesis_timestamp
+      ?commitment_period:test_config.commitment_period
+      ?challenge_window:test_config.challenge_window
+      ?timestamp:test_config.genesis_timestamp
       protocol
   in
   let* dal_node =
     if enable_dal then
       let dal_node = Dal_node.create ~node () in
-      let* () = Dal_node.init_config ?producer_profiles:dal_slots dal_node in
+      let* () =
+        Dal_node.init_config ?producer_profiles:test_config.dal_slots dal_node
+      in
       let* () = Dal_node.run ~wait_ready:true dal_node in
       some dal_node
     else none
@@ -449,29 +481,22 @@ let setup_sequencer_internal test_config ?next_wasm_runtime
       node
       ~base_dir:(Client.base_dir client)
       ?dal_node
-      ?history_mode:rollup_history_mode
+      ?history_mode:test_config.rollup_history_mode
   in
   let preimages_dir =
     Option.value
       ~default:(Sc_rollup_node.data_dir sc_rollup_node // "wasm_2_0_0")
-      preimages_dir
+      test_config.preimages_dir
   in
   let* output =
     setup_kernel
       ~l1_contracts
       test_config
       ~mainnet_compat
-      ~sequencer
-      ?delayed_inbox_timeout
-      ?delayed_inbox_min_levels
-      ?maximum_allowed_ticks
+      ~sequencer:test_config.sequencer
       ~enable_dal
-      ?enable_fast_withdrawal
-      ?dal_slots
       ~enable_multichain
       ~l2_chains
-      ?max_blueprint_lookahead_in_seconds
-      ?enable_fa_bridge
       ~preimages_dir
       ~kernel
       ()
@@ -488,19 +513,20 @@ let setup_sequencer_internal test_config ?next_wasm_runtime
     Sc_rollup_node.run sc_rollup_node sc_rollup_address [Log_kernel_debug]
   in
   let private_rpc_port =
-    match sequencer_private_rpc_port with
+    match test_config.sequencer_private_rpc_port with
     | Some p -> Some p
     | None -> Some (Port.fresh ())
   in
+  let drop_duplicate_when_injection = true in
   let seq_patch_config =
     Evm_node.patch_config_with_experimental_feature
       ~drop_duplicate_when_injection
       ~blueprints_publisher_order_enabled
       ?next_wasm_runtime
-      ?rpc_server
-      ?enable_websocket:websockets
-      ?spawn_rpc
-      ?enable_tx_queue
+      ?rpc_server:test_config.rpc_server
+      ?enable_websocket:test_config.websockets
+      ?spawn_rpc:test_config.spawn_rpc
+      ?enable_tx_queue:test_config.enable_tx_queue
       (* When adding new experimental feature please make sure it's a
          good idea to activate it for all test or not. *)
       ()
@@ -510,10 +536,10 @@ let setup_sequencer_internal test_config ?next_wasm_runtime
       ~drop_duplicate_when_injection
       ~blueprints_publisher_order_enabled
       ?next_wasm_runtime
-      ?rpc_server
-      ?enable_websocket:websockets
-      ?enable_tx_queue
-      ?periodic_snapshot_path
+      ?rpc_server:test_config.rpc_server
+      ?enable_websocket:test_config.websockets
+      ?enable_tx_queue:test_config.enable_tx_queue
+      ?periodic_snapshot_path:test_config.periodic_snapshot_path
       ()
   in
   let* sequencer_mode =
@@ -526,20 +552,20 @@ let setup_sequencer_internal test_config ?next_wasm_runtime
              initial_kernel = output;
              preimage_dir = Some preimages_dir;
              private_rpc_port;
-             time_between_blocks;
-             sequencer = sequencer.alias;
-             genesis_timestamp;
-             max_blueprints_lag;
-             max_blueprints_ahead;
-             max_blueprints_catchup;
-             catchup_cooldown;
-             max_number_of_chunks;
+             time_between_blocks = test_config.time_between_blocks;
+             sequencer = test_config.sequencer.alias;
+             genesis_timestamp = test_config.genesis_timestamp;
+             max_blueprints_lag = test_config.max_blueprints_lag;
+             max_blueprints_ahead = test_config.max_blueprints_ahead;
+             max_blueprints_catchup = test_config.max_blueprints_catchup;
+             catchup_cooldown = test_config.catchup_cooldown;
+             max_number_of_chunks = test_config.max_number_of_chunks;
              wallet_dir = Some (Client.base_dir client);
              tx_pool_timeout_limit = None;
              tx_pool_addr_limit = None;
              tx_pool_tx_per_addr_limit = None;
              sequencer_sidecar_endpoint = Dsn_node.endpoint sequencer_sidecar;
-             dal_slots;
+             dal_slots = test_config.dal_slots;
            }
     else
       return
@@ -548,19 +574,19 @@ let setup_sequencer_internal test_config ?next_wasm_runtime
              initial_kernel = output;
              preimage_dir = Some preimages_dir;
              private_rpc_port;
-             time_between_blocks;
-             sequencer = sequencer.alias;
-             genesis_timestamp;
-             max_blueprints_lag;
-             max_blueprints_ahead;
-             max_blueprints_catchup;
-             catchup_cooldown;
-             max_number_of_chunks;
+             time_between_blocks = test_config.time_between_blocks;
+             sequencer = test_config.sequencer.alias;
+             genesis_timestamp = test_config.genesis_timestamp;
+             max_blueprints_lag = test_config.max_blueprints_lag;
+             max_blueprints_ahead = test_config.max_blueprints_ahead;
+             max_blueprints_catchup = test_config.max_blueprints_catchup;
+             catchup_cooldown = test_config.catchup_cooldown;
+             max_number_of_chunks = test_config.max_number_of_chunks;
              wallet_dir = Some (Client.base_dir client);
              tx_pool_timeout_limit = None;
              tx_pool_addr_limit = None;
              tx_pool_tx_per_addr_limit = None;
-             dal_slots;
+             dal_slots = test_config.dal_slots;
            }
   in
   let* sequencer =
@@ -568,8 +594,8 @@ let setup_sequencer_internal test_config ?next_wasm_runtime
       ?rpc_port:test_config.sequencer_rpc_port
       ~patch_config:seq_patch_config
       ~mode:sequencer_mode
-      ?history_mode
-      ?spawn_rpc
+      ?history_mode:test_config.history_mode
+      ?spawn_rpc:test_config.spawn_rpc
       (Sc_rollup_node.endpoint sc_rollup_node)
   in
   let* observers =
@@ -578,9 +604,9 @@ let setup_sequencer_internal test_config ?next_wasm_runtime
         run_new_observer_node
           ~patch_config:obs_patch_config
           ~sc_rollup_node
-          ?rpc_server
-          ?websockets
-          ?history_mode
+          ?rpc_server:test_config.rpc_server
+          ?websockets:test_config.websockets
+          ?history_mode:test_config.history_mode
           sequencer)
       l2_chains
   in
@@ -609,28 +635,18 @@ let setup_sequencer_internal test_config ?next_wasm_runtime
       enable_multichain;
     }
 
-let setup_sequencer test_config ?next_wasm_runtime ?sequencer_private_rpc_port
-    ~mainnet_compat ?genesis_timestamp ?time_between_blocks ?max_blueprints_lag
-    ?max_blueprints_ahead ?max_blueprints_catchup ?catchup_cooldown
-    ?delayed_inbox_timeout ?delayed_inbox_min_levels ?max_number_of_chunks
-    ?commitment_period ?challenge_window ?sequencer ?sequencer_pool_address
-    ?kernel ?da_fee ?minimum_base_fee_per_gas ?preimages_dir
-    ?maximum_allowed_ticks ?maximum_gas_per_transaction
-    ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge
-    ?enable_fast_withdrawal ?threshold_encryption ?drop_duplicate_when_injection
-    ?blueprints_publisher_order_enabled ?rollup_history_mode ~enable_dal
-    ?dal_slots ~enable_multichain ?rpc_server ?websockets ?history_mode
-    ?enable_tx_queue ?spawn_rpc ?periodic_snapshot_path protocol =
+let setup_sequencer test_config ?next_wasm_runtime ~mainnet_compat ~kernel
+    ~threshold_encryption ~enable_dal ~enable_multichain protocol =
   (* Note that the chain_id is not important (it will become important later) *)
   let l2_chains =
     [
       {
         (default_l2_setup ~l2_chain_id:1) with
-        sequencer_pool_address;
+        sequencer_pool_address = test_config.sequencer_pool_address;
         bootstrap_accounts = test_config.bootstrap_accounts;
-        da_fee_per_byte = da_fee;
-        minimum_base_fee_per_gas;
-        maximum_gas_per_transaction;
+        da_fee_per_byte = test_config.da_fee;
+        minimum_base_fee_per_gas = test_config.minimum_base_fee_per_gas;
+        maximum_gas_per_transaction = test_config.maximum_gas_per_transaction;
       };
     ]
   in
@@ -638,58 +654,19 @@ let setup_sequencer test_config ?next_wasm_runtime ?sequencer_private_rpc_port
     setup_sequencer_internal
       test_config
       ?next_wasm_runtime
-      ?sequencer_private_rpc_port
       ~mainnet_compat
-      ?commitment_period
-      ?challenge_window
-      ?genesis_timestamp
-      ?time_between_blocks
-      ?max_blueprints_lag
-      ?max_blueprints_ahead
-      ?max_blueprints_catchup
-      ?catchup_cooldown
-      ?delayed_inbox_timeout
-      ?delayed_inbox_min_levels
-      ?max_number_of_chunks
-      ?sequencer
-      ?kernel
-      ?preimages_dir
-      ?maximum_allowed_ticks
-      ?max_blueprint_lookahead_in_seconds
-      ?enable_fa_bridge
-      ?enable_fast_withdrawal
-      ?blueprints_publisher_order_enabled
-      ?drop_duplicate_when_injection
-      ?threshold_encryption
-      ?rollup_history_mode
-      ?websockets
-      ?history_mode
+      ~kernel
+      ~threshold_encryption
       ~enable_dal
-      ?dal_slots
       ~enable_multichain
       ~l2_chains
-      ?rpc_server
-      ?enable_tx_queue
-      ?spawn_rpc
-      ?periodic_snapshot_path
       protocol
   in
   return (multichain_setup_to_single ~setup:sequencer_setup)
 
-let register_multichain_test ~__FILE__ test_config ?sequencer_private_rpc_port
-    ?genesis_timestamp ?time_between_blocks ?max_blueprints_lag
-    ?max_blueprints_ahead ?max_blueprints_catchup ?catchup_cooldown
-    ?delayed_inbox_timeout ?delayed_inbox_min_levels ?max_number_of_chunks
-    ?sequencer ?sequencer_pool_address ~kernel ?da_fee ?minimum_base_fee_per_gas
-    ?preimages_dir ?maximum_allowed_ticks ?maximum_gas_per_transaction
-    ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge
-    ?enable_fast_withdrawal ?commitment_period ?challenge_window
-    ?(threshold_encryption = false) ?(uses = uses) ?(additional_uses = [])
-    ?rollup_history_mode ~enable_dal
-    ?(dal_slots = if enable_dal then Some [0; 1; 2; 3] else None)
-    ~enable_multichain ~number_of_chains ?rpc_server ?websockets ?history_mode
-    ?enable_tx_queue ?spawn_rpc ?periodic_snapshot_path body ~title ~tags
-    protocols =
+let register_multichain_test ~__FILE__ test_config ~kernel ~threshold_encryption
+    ?(uses = uses) ?(additional_uses = []) ~enable_dal ~enable_multichain
+    ~number_of_chains body ~title ~tags protocols =
   let kernel_tag, kernel_use = Kernel.to_uses_and_tags kernel in
   let tags = kernel_tag :: tags in
   let additional_uses =
@@ -699,19 +676,20 @@ let register_multichain_test ~__FILE__ test_config ?sequencer_private_rpc_port
     @ additional_uses
   in
   let rpc_server =
-    match (rpc_server, kernel) with
-    | Some _, _ -> rpc_server
+    match (test_config.rpc_server, kernel) with
+    | Some _, _ -> test_config.rpc_server
     | _, (Mainnet | Ghostnet) -> None (* default *)
     | _, Latest -> Some Evm_node.Dream (* test with Dream for latest kernel *)
   in
+  let test_config = {test_config with rpc_server} in
   let l2_chains =
     List.init number_of_chains (fun l2_chain_id ->
         {
           (default_l2_setup ~l2_chain_id) with
-          sequencer_pool_address;
-          da_fee_per_byte = da_fee;
-          minimum_base_fee_per_gas;
-          maximum_gas_per_transaction;
+          sequencer_pool_address = test_config.sequencer_pool_address;
+          da_fee_per_byte = test_config.da_fee;
+          minimum_base_fee_per_gas = test_config.minimum_base_fee_per_gas;
+          maximum_gas_per_transaction = test_config.maximum_gas_per_transaction;
           bootstrap_accounts = test_config.bootstrap_accounts;
         })
   in
@@ -719,38 +697,12 @@ let register_multichain_test ~__FILE__ test_config ?sequencer_private_rpc_port
     let* sequencer_setup =
       setup_sequencer_internal
         test_config
-        ?sequencer_private_rpc_port
         ~mainnet_compat:false
-        ?commitment_period
-        ?challenge_window
-        ?genesis_timestamp
-        ?time_between_blocks
-        ?max_blueprints_lag
-        ?max_blueprints_ahead
-        ?max_blueprints_catchup
-        ?catchup_cooldown
-        ?delayed_inbox_timeout
-        ?delayed_inbox_min_levels
-        ?max_number_of_chunks
-        ?sequencer
         ~kernel:kernel_use
-        ?preimages_dir
-        ?maximum_allowed_ticks
-        ?max_blueprint_lookahead_in_seconds
-        ?enable_fa_bridge
-        ?enable_fast_withdrawal
         ~threshold_encryption
-        ?rollup_history_mode
-        ?websockets
-        ?history_mode
         ~enable_dal
-        ?dal_slots
         ~enable_multichain
         ~l2_chains
-        ?rpc_server
-        ?enable_tx_queue
-        ?spawn_rpc
-        ?periodic_snapshot_path
         protocol
     in
     body sequencer_setup protocol
@@ -785,118 +737,41 @@ let register_multichain_test ~__FILE__ test_config ?sequencer_private_rpc_port
       protocols
 
 (* Register a single variant of a test but for all protocols. *)
-let register_test ~__FILE__ test_config ?sequencer_private_rpc_port
-    ?genesis_timestamp ?time_between_blocks ?max_blueprints_lag
-    ?max_blueprints_ahead ?max_blueprints_catchup ?catchup_cooldown
-    ?delayed_inbox_timeout ?delayed_inbox_min_levels ?max_number_of_chunks
-    ?sequencer ?sequencer_pool_address ~kernel ?da_fee ?minimum_base_fee_per_gas
-    ?preimages_dir ?maximum_allowed_ticks ?maximum_gas_per_transaction
-    ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge
-    ?enable_fast_withdrawal ?commitment_period ?challenge_window
-    ?threshold_encryption ?uses ?additional_uses ?rollup_history_mode
-    ~enable_dal ?dal_slots ~enable_multichain ?rpc_server ?websockets
-    ?history_mode ?enable_tx_queue ?spawn_rpc ?periodic_snapshot_path body
-    ~title ~tags protocols =
+let register_test ~__FILE__ test_config ~kernel ?uses ?additional_uses
+    ?(threshold_encryption = false) ~enable_dal ~enable_multichain ~title ~tags
+    body protocols =
   let body sequencer_setup =
     body (multichain_setup_to_single ~setup:sequencer_setup)
   in
   register_multichain_test
     ~__FILE__
     test_config
-    ?sequencer_private_rpc_port
-    ?genesis_timestamp
-    ?time_between_blocks
-    ?max_blueprints_lag
-    ?max_blueprints_ahead
-    ?max_blueprints_catchup
-    ?catchup_cooldown
-    ?delayed_inbox_timeout
-    ?delayed_inbox_min_levels
-    ?max_number_of_chunks
-    ?sequencer
-    ?sequencer_pool_address
+    ~number_of_chains:1
     ~kernel
-    ?da_fee
-    ?minimum_base_fee_per_gas
-    ?preimages_dir
-    ?maximum_allowed_ticks
-    ?maximum_gas_per_transaction
-    ?max_blueprint_lookahead_in_seconds
-    ?enable_fa_bridge
-    ?enable_fast_withdrawal
-    ?commitment_period
-    ?challenge_window
-    ?threshold_encryption
     ?uses
     ?additional_uses
-    ?rollup_history_mode
+    ~threshold_encryption
     ~enable_dal
-    ?dal_slots
     ~enable_multichain
-    ~number_of_chains:1
-    ?rpc_server
-    ?websockets
-    ?history_mode
-    ?enable_tx_queue
-    ?spawn_rpc
-    ?periodic_snapshot_path
     body
     ~title
     ~tags
     protocols
 
-let register_test_for_kernels ~__FILE__ test_config ?sequencer_private_rpc_port
-    ?genesis_timestamp ?time_between_blocks ?max_blueprints_lag
-    ?max_blueprints_ahead ?max_blueprints_catchup ?catchup_cooldown
-    ?delayed_inbox_timeout ?delayed_inbox_min_levels ?max_number_of_chunks
-    ?sequencer ?sequencer_pool_address ?(kernels = Kernel.all) ?da_fee
-    ?minimum_base_fee_per_gas ?preimages_dir ?maximum_allowed_ticks
-    ?maximum_gas_per_transaction ?max_blueprint_lookahead_in_seconds
-    ?enable_fa_bridge ?rollup_history_mode ?commitment_period ?challenge_window
-    ?additional_uses ~threshold_encryption ~enable_dal ?dal_slots
-    ~enable_multichain ?rpc_server ?websockets ?enable_fast_withdrawal
-    ?history_mode ?enable_tx_queue ?spawn_rpc ?periodic_snapshot_path ~title
-    ~tags body protocols =
+let register_test_for_kernels ~__FILE__ test_config ?uses ?additional_uses
+    ~kernels ~threshold_encryption ~enable_dal ~enable_multichain ~title ~tags
+    body protocols =
   List.iter
     (fun kernel ->
       register_test
         ~__FILE__
         test_config
-        ?sequencer_private_rpc_port
-        ?commitment_period
-        ?challenge_window
-        ?genesis_timestamp
-        ?time_between_blocks
-        ?max_blueprints_lag
-        ?max_blueprints_ahead
-        ?max_blueprints_catchup
-        ?catchup_cooldown
-        ?delayed_inbox_timeout
-        ?delayed_inbox_min_levels
-        ?max_number_of_chunks
-        ?sequencer
-        ?sequencer_pool_address
-        ~kernel
-        ?da_fee
-        ?minimum_base_fee_per_gas
-        ?preimages_dir
-        ?maximum_allowed_ticks
-        ?maximum_gas_per_transaction
-        ?max_blueprint_lookahead_in_seconds
-        ?enable_fa_bridge
-        ?enable_fast_withdrawal
+        ?uses
         ?additional_uses
-        ?rpc_server
-        ?websockets
-        ?history_mode
+        ~kernel
         ~threshold_encryption
-        ?rollup_history_mode
         ~enable_dal
-        ?dal_slots
         ~enable_multichain
-        ?enable_tx_queue
-        ?spawn_rpc
-        ?periodic_snapshot_path
         ~title
         ~tags
         body

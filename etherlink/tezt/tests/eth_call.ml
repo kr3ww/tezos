@@ -20,20 +20,11 @@
 open Setup
 open Helpers
 
-let register test_config ?genesis_timestamp ?(kernels = Kernel.all)
-    ?preimages_dir ?maximum_allowed_ticks ?enable_fa_bridge ?rollup_history_mode
-    ?additional_uses ~title ~tags body protocols =
+let register test_config ~kernels ~title ~tags body protocols =
   register_test_for_kernels
     ~__FILE__
-    test_config
-    ~time_between_blocks:Nothing
-    ?genesis_timestamp
+    {test_config with time_between_blocks = Some Nothing}
     ~kernels
-    ?preimages_dir
-    ?maximum_allowed_ticks
-    ?enable_fa_bridge
-    ?additional_uses
-    ?rollup_history_mode
     ~enable_dal:false
     ~enable_multichain:false
     ~threshold_encryption:false
