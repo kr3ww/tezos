@@ -523,6 +523,18 @@ let info_encoding =
        (req "stakers" stakers_encoding)
        (req "delegators" (list Contract.encoding)))
 
+type baking_power_breakdown = {
+  own_delegated : int64;
+  delegators_contributions : (Contract.t * int64) list;
+  former_delegators_unstake_requests : int64;
+  overstaked : int64;
+  total_delegated_including_overdelegated : int64;
+  total_delegated_after_limits : int64;
+  overdelegated : int64;
+}
+
+let baking_power_breakdown_encoding = assert false
+
 module S = struct
   let context_path :
       ( Tezos_protocol_environment__Environment_context.rpc_context,
@@ -984,6 +996,13 @@ module S = struct
       ~query:RPC_query.empty
       ~output:info_encoding
       path
+
+  let baking_power_breakdown =
+    RPC_service.get_service
+      ~description:"TODO. Note: not in info RPC"
+      ~query:RPC_query.empty
+      ~output:baking_power_breakdown_encoding
+      path
 end
 
 let check_delegate_registered ctxt pkh =
@@ -1313,6 +1332,67 @@ let wrap_check_registered ~chunked s f =
       let open Lwt_result_syntax in
       let* () = check_delegate_registered ctxt pkh in
       f ctxt pkh)
+
+(* Cf {!Delegate_cycles.get_stakes} and {!Stake_context.apply_limits} *)
+let baking_power_breakdown ctxt pkh =
+  let open Lwt_result_syntax in
+  let minimal_frozen_stake = Constants.minimal_frozen_stake ctxt in
+  let minimal_stake = Constants.minimal_stake ctxt in
+  let raw_ctxt = Alpha_context.Internal_for_tests.to_raw ctxt in
+  let* staking_balance = Stake_storage.get_full_staking_balance raw_ctxt pkh in
+  let* staking_parameters = Delegate_staking_parameters.of_delegate ctxt pkh in
+  let x = Stake_context.apply_limits ctxt staking_parameters staking_balance in
+
+  (* This function is called after slashing has been applied at cycle end,
+     hence there is no need to apply slashing on [staking_balance] as it
+     used to be when the value was taken from a snapshot. *)
+  if
+    Full_staking_balance_repr.has_minimal_frozen_stake
+      ~minimal_frozen_stake
+      staking_balance
+  then
+    if
+      Stake_repr.has_minimal_stake_to_participate ~minimal_stake stake_for_cycle
+    then
+      let stakes, total_stake = acc in
+      let*? total_stake = Stake_repr.(total_stake +? stake_for_cycle) in
+      return ((delegate, stake_for_cycle) :: stakes, total_stake)
+    else return acc
+  else return acc
+
+let get_stakes ctxt =
+  let open Lwt_result_syntax in
+  let minimal_frozen_stake = Constants_storage.minimal_frozen_stake ctxt in
+  let minimal_stake = Constants_storage.minimal_stake ctxt in
+  Stake_storage.fold_on_active_delegates_with_minimal_stake_es
+    ctxt
+    ~order:`Sorted
+    ~f:(fun delegate acc ->
+      let* staking_balance =
+        Stake_storage.get_full_staking_balance ctxt delegate
+      in
+      (* This function is called after slashing has been applied at cycle end,
+         hence there is no need to apply slashing on [staking_balance] as it
+         used to be when the value was taken from a snapshot. *)
+      if
+        Full_staking_balance_repr.has_minimal_frozen_stake
+          ~minimal_frozen_stake
+          staking_balance
+      then
+        let* stake_for_cycle =
+          get_delegate_stake_from_staking_balance ctxt delegate staking_balance
+        in
+        if
+          Stake_repr.has_minimal_stake_to_participate
+            ~minimal_stake
+            stake_for_cycle
+        then
+          let stakes, total_stake = acc in
+          let*? total_stake = Stake_repr.(total_stake +? stake_for_cycle) in
+          return ((delegate, stake_for_cycle) :: stakes, total_stake)
+        else return acc
+      else return acc)
+    ~init:([], Stake_repr.zero)
 
 let register () =
   let open Lwt_result_syntax in
