@@ -191,7 +191,7 @@ let _proto_rpc_context chain_store block =
       context;
     }
 
-let rpc_context_of_level chain_store level =
+let _rpc_context_of_level chain_store level =
   let open Lwt_result_syntax in
   let*! block_opt =
     Store.Chain.block_of_identifier_opt chain_store (`Level level)
@@ -200,35 +200,50 @@ let rpc_context_of_level chain_store level =
   | None -> assert false (*TODO*)
   | Some block -> proto_rpc_context chain_store block
 
-let delegators_contribution chain_store cycle delegate_pkh () () =
+let delegators_contribution chain_store _cycle delegate_pkh () () =
   let open Lwt_result_syntax in
   let*! block_opt = Store.Chain.block_of_identifier_opt chain_store (`Head 0) in
   match block_opt with
   | None -> Lwt.fail Not_found
-  | Some head -> (
+  | Some head ->
       let*! next_protocol_hash =
         Store.Block.protocol_hash_exn chain_store head
       in
-      let (module RPC) =
-        match Protocol_plugin.find_rpc next_protocol_hash with
-        | Some x -> x
-        | None -> assert false
+      let* (module Delegators_contribution) =
+        match
+          Protocol_plugin.find_delegators_contribution next_protocol_hash
+        with
+        | Some x -> return x
+        | None ->
+            failwith
+              "delegators_contribution not supported for protocol %a"
+              Protocol_hash.pp_short
+              next_protocol_hash
       in
-      let* rpc_context = proto_rpc_context chain_store head in
-      let* res =
-        RPC.delegators_contribution
-          rpc_context
-          ~rpc_context_of_level:(rpc_context_of_level chain_store)
-          ~cycle
-          ~delegate_pkh
+      let*! context = Store.Block.context_exn chain_store head in
+      let* {
+             min_delegated_amount = _;
+             min_delegated_level = _;
+             overstaked;
+             total_delegated_including_overdelegated;
+             total_delegated_after_limits;
+             overdelegated;
+           } =
+        Delegators_contribution.delegated_breakdown_at_sampling
+          (Store.Block.shell_header head)
+          context
+          delegate_pkh
       in
-      match res with
-      | `Ok output -> return output
-      | `Not_supported_before_quebec ->
-          failwith
-            "not supported by %a"
-            Protocol_hash.pp_short
-            next_protocol_hash)
+      return
+        {
+          own_delegated = 0L;
+          delegators_contributions = [];
+          former_delegators_unstake_requests = 0L;
+          overstaked;
+          total_delegated_including_overdelegated;
+          total_delegated_after_limits;
+          overdelegated;
+        }
 
 let register0 dir s f =
   dir :=

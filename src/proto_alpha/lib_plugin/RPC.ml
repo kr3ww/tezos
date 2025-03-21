@@ -4166,38 +4166,39 @@ let rpc_services =
   register () ;
   RPC_directory.merge rpc_services !Registration.patched_services
 
-let init_ctxt (block_header : Tezos_base.Block_header.shell_header)
-    (context : Context.t) =
-  let open Lwt_result_syntax in
-  let timestamp = block_header.timestamp in
-  let level = block_header.level in
-  let* ctxt, _, _ =
-    Alpha_context.prepare
-      ~level
-      ~predecessor_timestamp:timestamp
-      ~timestamp
-      context
-  in
-  return ctxt
+type output = {
+  own_delegated : int64;
+  delegators_contributions : (string * int64) list;
+  former_delegators_unstake_requests : int64;
+  overstaked : int64;
+  total_delegated_including_overdelegated : int64;
+  total_delegated_after_limits : int64;
+  overdelegated : int64;
+}
 
-let delegators_contribution initial_context ~rpc_context_of_level ~cycle
-    ~delegate_pkh =
-  let open Lwt_result_syntax in
-  let rpc_context =
-    new Environment.proto_rpc_context_of_directory Fun.id rpc_services
-  in
-  let rpc_args_of_level level =
-    let* arg = rpc_context_of_level level in
-    return (rpc_context, arg)
-  in
-  let* output =
-    Delegate_services.delegators_contribution
-      (rpc_context, initial_context)
-      ~cycle
-      ~delegate_pkh
-      ~rpc_args_of_level
-  in
-  return (`Ok output)
+(* let delegators_contribution initial_context ~rpc_context_of_level ~cycle *)
+(*     ~delegate_pkh = *)
+(*   let open Lwt_result_syntax in *)
+(*   let rpc_context = *)
+(*     new Environment.proto_rpc_context_of_directory Fun.id rpc_services *)
+(*   in *)
+(*   let rpc_args_of_level level = *)
+(*     let* arg = rpc_context_of_level level in *)
+(*     return (rpc_context, arg) *)
+(*   in *)
+(*   let* output = *)
+(*     Delegate_services.delegators_contribution *)
+(*       (rpc_context, initial_context) *)
+(*       ~cycle *)
+(*       ~delegate_pkh *)
+(*       ~rpc_args_of_level *)
+(*   in *)
+(*   return (`Ok output) *)
+
+let delegators_contribution _initial_context ~rpc_context_of_level:_ ~cycle:_
+    ~delegate_pkh:_ =
+  assert false
+(*TODO*)
 
 (* let open Lwt_result_syntax in *)
 (* let _ = cycle (\*TODO*\) in *)

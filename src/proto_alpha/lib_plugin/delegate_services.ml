@@ -523,17 +523,16 @@ let info_encoding =
        (req "stakers" stakers_encoding)
        (req "delegators" (list Contract.encoding)))
 
-type baking_power_breakdown = {
-  own_delegated : int64;
-  delegators_contributions : (Contract.t * int64) list;
-  former_delegators_unstake_requests : int64;
+type delegated_breakdown_at_sampling = {
+  min_delegated_amount : int64;
+  min_delegated_level : int32;
   overstaked : int64;
   total_delegated_including_overdelegated : int64;
   total_delegated_after_limits : int64;
   overdelegated : int64;
 }
 
-let baking_power_breakdown_encoding = assert false
+(* let baking_power_breakdown_encoding = assert false *)
 
 module S = struct
   let context_path :
@@ -997,12 +996,12 @@ module S = struct
       ~output:info_encoding
       path
 
-  let baking_power_breakdown =
-    RPC_service.get_service
-      ~description:"TODO. Note: not in info RPC"
-      ~query:RPC_query.empty
-      ~output:baking_power_breakdown_encoding
-      path
+  (* let baking_power_breakdown = *)
+  (*   RPC_service.get_service *)
+  (*     ~description:"TODO. Note: not in info RPC" *)
+  (*     ~query:RPC_query.empty *)
+  (*     ~output:baking_power_breakdown_encoding *)
+  (*     path *)
 end
 
 let check_delegate_registered ctxt pkh =
@@ -1235,7 +1234,7 @@ let f_total_currently_staked ctxt =
       let*? overstaked = Tez_repr.(overstaked +? delegate_overstaked) in
       return (own, delegated, overstaked))
 
-let info ctxt pkh =
+let f_info ctxt pkh =
   let open Lwt_result_syntax in
   (* General baking information *)
   let* deactivated = Delegate.deactivated ctxt pkh in
@@ -1327,72 +1326,98 @@ let info ctxt pkh =
       delegators;
     }
 
+(* Cf {!Delegate_cycles.get_stakes} and {!Stake_context.apply_limits} *)
+let delegated_breakdown_at_sampling ctxt pkh =
+  let open Lwt_result_syntax in
+  let raw_ctxt = Alpha_context.Internal_for_tests.to_raw ctxt in
+  let minimal_frozen_stake = Constants_storage.minimal_frozen_stake raw_ctxt in
+  let minimal_stake = Constants_storage.minimal_stake raw_ctxt in
+  let* staking_balance = Stake_storage.get_full_staking_balance raw_ctxt pkh in
+  let* staking_parameters =
+    Delegate_staking_parameters.of_delegate raw_ctxt pkh
+  in
+  let current_level = Raw_context.current_level raw_ctxt in
+  let cycle_eras = Raw_context.cycle_eras raw_ctxt in
+  let own_frozen = Full_staking_balance_repr.own_frozen staking_balance in
+  let staked_frozen = Full_staking_balance_repr.staked_frozen staking_balance in
+  let allowed_staked_frozen =
+    Full_staking_balance_repr.allowed_staked_frozen
+      ~adaptive_issuance_global_limit_of_staking_over_baking:
+        (Constants_storage.adaptive_issuance_global_limit_of_staking_over_baking
+           raw_ctxt)
+      ~delegate_limit_of_staking_over_baking_millionth:
+        staking_parameters
+          .Staking_parameters_repr.limit_of_staking_over_baking_millionth
+      staking_balance
+  in
+  let min_delegated_amount, min_delegated_level =
+    Full_staking_balance_repr.Internal_for_tests_and_RPCs
+    .min_delegated_and_level
+      ~cycle_eras
+      ~current_level
+      staking_balance
+  in
+  let limit_of_delegation_over_baking =
+    Int64.of_int (Constants_storage.limit_of_delegation_over_baking raw_ctxt)
+  in
+  let*? overstaked = Tez_repr.(staked_frozen -? allowed_staked_frozen) in
+  let*? total_delegated_including_overdelegated =
+    Tez_repr.(min_delegated_amount +? overstaked)
+  in
+  let total_delegated_after_limits =
+    match Tez_repr.(own_frozen *? limit_of_delegation_over_baking) with
+    | Ok max_allowed_delegated ->
+        Tez_repr.min
+          max_allowed_delegated
+          total_delegated_including_overdelegated
+    | Error _max_allowed_delegated_overflows ->
+        total_delegated_including_overdelegated
+  in
+  let*? weighted_delegated =
+    if Constants_storage.adaptive_issuance_enable raw_ctxt then
+      let edge_of_staking_over_delegation =
+        Int64.of_int
+          (Constants_storage.adaptive_issuance_edge_of_staking_over_delegation
+             raw_ctxt)
+      in
+      Tez_repr.(total_delegated_after_limits /? edge_of_staking_over_delegation)
+    else Result.return total_delegated_after_limits
+  in
+  let*? frozen = Tez_repr.(own_frozen +? allowed_staked_frozen) in
+  let stake = Stake_repr.make ~frozen ~weighted_delegated in
+  if
+    Full_staking_balance_repr.has_minimal_frozen_stake
+      ~minimal_frozen_stake
+      staking_balance
+    && Stake_repr.has_minimal_stake_to_participate ~minimal_stake stake
+  then
+    let total_delegated_including_overdelegated =
+      Tez_repr.to_mutez total_delegated_including_overdelegated
+    in
+    let total_delegated_after_limits =
+      Tez_repr.to_mutez total_delegated_after_limits
+    in
+    let overdelegated =
+      Int64.sub
+        total_delegated_including_overdelegated
+        total_delegated_after_limits
+    in
+    return
+      {
+        min_delegated_amount = Tez_repr.to_mutez min_delegated_amount;
+        min_delegated_level = Raw_level_repr.to_int32 min_delegated_level.level;
+        overstaked = Tez_repr.to_mutez overstaked;
+        total_delegated_including_overdelegated;
+        total_delegated_after_limits;
+        overdelegated;
+      }
+  else assert false (* TODO *)
+
 let wrap_check_registered ~chunked s f =
   register1 ~chunked s (fun ctxt pkh () () ->
       let open Lwt_result_syntax in
       let* () = check_delegate_registered ctxt pkh in
       f ctxt pkh)
-
-(* Cf {!Delegate_cycles.get_stakes} and {!Stake_context.apply_limits} *)
-let baking_power_breakdown ctxt pkh =
-  let open Lwt_result_syntax in
-  let minimal_frozen_stake = Constants.minimal_frozen_stake ctxt in
-  let minimal_stake = Constants.minimal_stake ctxt in
-  let raw_ctxt = Alpha_context.Internal_for_tests.to_raw ctxt in
-  let* staking_balance = Stake_storage.get_full_staking_balance raw_ctxt pkh in
-  let* staking_parameters = Delegate_staking_parameters.of_delegate ctxt pkh in
-  let x = Stake_context.apply_limits ctxt staking_parameters staking_balance in
-
-  (* This function is called after slashing has been applied at cycle end,
-     hence there is no need to apply slashing on [staking_balance] as it
-     used to be when the value was taken from a snapshot. *)
-  if
-    Full_staking_balance_repr.has_minimal_frozen_stake
-      ~minimal_frozen_stake
-      staking_balance
-  then
-    if
-      Stake_repr.has_minimal_stake_to_participate ~minimal_stake stake_for_cycle
-    then
-      let stakes, total_stake = acc in
-      let*? total_stake = Stake_repr.(total_stake +? stake_for_cycle) in
-      return ((delegate, stake_for_cycle) :: stakes, total_stake)
-    else return acc
-  else return acc
-
-let get_stakes ctxt =
-  let open Lwt_result_syntax in
-  let minimal_frozen_stake = Constants_storage.minimal_frozen_stake ctxt in
-  let minimal_stake = Constants_storage.minimal_stake ctxt in
-  Stake_storage.fold_on_active_delegates_with_minimal_stake_es
-    ctxt
-    ~order:`Sorted
-    ~f:(fun delegate acc ->
-      let* staking_balance =
-        Stake_storage.get_full_staking_balance ctxt delegate
-      in
-      (* This function is called after slashing has been applied at cycle end,
-         hence there is no need to apply slashing on [staking_balance] as it
-         used to be when the value was taken from a snapshot. *)
-      if
-        Full_staking_balance_repr.has_minimal_frozen_stake
-          ~minimal_frozen_stake
-          staking_balance
-      then
-        let* stake_for_cycle =
-          get_delegate_stake_from_staking_balance ctxt delegate staking_balance
-        in
-        if
-          Stake_repr.has_minimal_stake_to_participate
-            ~minimal_stake
-            stake_for_cycle
-        then
-          let stakes, total_stake = acc in
-          let*? total_stake = Stake_repr.(total_stake +? stake_for_cycle) in
-          return ((delegate, stake_for_cycle) :: stakes, total_stake)
-        else return acc
-      else return acc)
-    ~init:([], Stake_repr.zero)
 
 let register () =
   let open Lwt_result_syntax in
@@ -1520,7 +1545,7 @@ let register () =
     (fun ctxt pkh () () ->
       let* () = check_delegate_registered ctxt pkh in
       Delegate.For_RPC.min_delegated_in_current_cycle ctxt pkh) ;
-  wrap_check_registered ~chunked:true S.info info ;
+  wrap_check_registered ~chunked:true S.info f_info ;
   register0 ~chunked:false S.total_currently_staked (fun ctxt () () ->
       f_total_currently_staked ctxt)
 
@@ -1614,7 +1639,7 @@ let estimated_shared_pending_slashed_amount ctxt block pkh =
     ()
     ()
 
-let new_info ctxt block pkh = RPC_context.make_call1 S.info ctxt block pkh () ()
+(* let new_info ctxt block pkh = RPC_context.make_call1 S.info ctxt block pkh () () *)
 
 let info ctxt block pkh =
   let open Lwt_result_syntax in
@@ -1684,8 +1709,8 @@ let info ctxt block pkh =
           consensus_key.pendings;
     }
 
-type finalizable =
-  (Signature.Public_key_hash.t * Cycle_repr.t * Tez_repr.t) list
+(* type finalizable = *)
+(*   (Signature.Public_key_hash.t * Cycle_repr.t * Tez_repr.t) list *)
 
 (* { "own_delegated": 8000, *)
 (*   "delegators_contributions" :[ *)
@@ -1701,17 +1726,7 @@ type finalizable =
 (*   "overdelegated" : 150 *)
 (* } *)
 
-type output = {
-  own_delegated : int64;
-  delegators_contributions : (Contract.t * int64) list;
-  former_delegators_unstake_requests : int64;
-  overstaked : int64;
-  total_delegated_including_overdelegated : int64;
-  total_delegated_after_limits : int64;
-  overdelegated : int64;
-}
-
-let delegator_contribution rpc_ctxt rpc_arg ~delegate_pkh delegator =
+let _delegator_contribution rpc_ctxt rpc_arg ~delegate_pkh delegator =
   let open Lwt_result_syntax in
   let* spendable_and_bond =
     Contract_services.balance_and_frozen_bonds rpc_ctxt rpc_arg delegator
@@ -1750,32 +1765,109 @@ let delegator_contribution rpc_ctxt rpc_arg ~delegate_pkh delegator =
   assert (Signature.Public_key_hash.(current_delegate = delegate_pkh)) ;
   return (delegator, Int64.add spendable_and_bond unstaked)
 
-let delegators_contribution (ctxt, block) ~cycle ~delegate_pkh
-    ~rpc_args_of_level =
+let _delegator_contribution ctxt ~delegate_pkh delegator =
   let open Lwt_result_syntax in
-  let _ = cycle (*TODO*) in
-  let* info = new_info ctxt block delegate_pkh in
-  let min_delegated_balance, min_delegated_level_opt =
-    info.min_delegated_in_current_cycle
+  let* spendable_and_bond =
+    Alpha_context.Contract.get_balance_and_frozen_bonds ctxt delegator
   in
-  let min_delegated_balance = Tez.to_mutez min_delegated_balance in
-  let*? min_delegated_level =
-    Option.value_fe
-      ~error:(fun () -> [error_of_fmt "not a delegate"])
-      min_delegated_level_opt
+  let spendable_and_bond = Tez.to_mutez spendable_and_bond in
+  let* unstaked =
+    let* unstake_requests = unstake_requests ctxt delegator in
+    match unstake_requests with
+    | None -> return 0L
+    | Some {Unstake_requests.For_RPC.finalizable; unfinalizable} ->
+        let amount_finalizable =
+          List.fold_left
+            (fun acc (delegated_to, (_ : Cycle.t), amount) ->
+              if Signature.Public_key_hash.(delegated_to = delegate_pkh) then
+                Int64.add acc (Tez.to_mutez amount)
+              else acc)
+            0L
+            finalizable
+        in
+        let amount_unfinalizable =
+          let {Unstake_requests.For_RPC.delegate; requests} = unfinalizable in
+          if Signature.Public_key_hash.(delegate = delegate_pkh) then
+            List.fold_left
+              (fun acc (_, tez) -> Int64.add acc (Tez.to_mutez tez))
+              0L
+              requests
+          else 0L
+        in
+        return (Int64.add amount_finalizable amount_unfinalizable)
   in
-  let* min_delegated_rpc_ctxt, min_delegated_rpc_arg =
-    rpc_args_of_level (Raw_level_repr.to_int32 min_delegated_level.level)
-  in
-  let call_at_min_delegated_level f_rpc =
-    f_rpc min_delegated_rpc_ctxt min_delegated_rpc_arg
-  in
-  let*! delegators =
-    call_at_min_delegated_level delegated_contracts delegate_pkh
-  in
+  let* current_delegate = Alpha_context.Contract.Delegate.find ctxt delegator in
+  assert (
+    match current_delegate with
+    | None -> false
+    | Some current_delegate ->
+        Signature.Public_key_hash.(current_delegate = delegate_pkh)) ;
+  return (delegator, Int64.add spendable_and_bond unstaked)
 
-  match level_opt with
-  | None -> assert false (*TODO when not a delegate? *)
-  | Some min_delegated_level ->
-      let* delegators = delegated_contracts ctxt block delegate_pkh in
-      return (List.length delegators)
+let init_ctxt (block_header : Tezos_base.Block_header.shell_header)
+    (context : Context.t) =
+  let open Lwt_result_syntax in
+  let timestamp = block_header.timestamp in
+  let level = block_header.level in
+  let* ctxt, _, _ =
+    Alpha_context.prepare
+      ~level
+      ~predecessor_timestamp:timestamp
+      ~timestamp
+      context
+  in
+  return ctxt
+
+let delegated_breakdown_at_sampling block_header context delegate_pkh =
+  let open Lwt_result_syntax in
+  let* ctxt = init_ctxt block_header context in
+  delegated_breakdown_at_sampling ctxt delegate_pkh
+
+(* type output = { *)
+(*   own_delegated : int64; *)
+(*   delegators_contributions : (string * int64) list; *)
+(*   former_delegators_unstake_requests : int64; *)
+(*   overstaked : int64; *)
+(*   total_delegated_including_overdelegated : int64; *)
+(*   total_delegated_after_limits : int64; *)
+(*   overdelegated : int64; *)
+(* } *)
+
+(* let delegators_contribution ctxt ~cycle ~delegate_pkh ~rpc_args_of_level = *)
+(*   let open Lwt_result_syntax in *)
+(*   let _ = cycle (\*TODO*\) in *)
+(*   let* info = f_info ctxt delegate_pkh in *)
+(*   let min_delegated_balance, min_delegated_level_opt = *)
+(*     info.min_delegated_in_current_cycle *)
+(*   in *)
+(*   let min_delegated_balance = Tez.to_mutez min_delegated_balance in *)
+(*   let*? min_delegated_level = *)
+(*     match min_delegated_level_opt with *)
+(*     | Some level -> ok level *)
+(*     | None -> error (Not_registered delegate_pkh) *)
+(*   in *)
+(*   let* min_delegated_rpc_ctxt, min_delegated_rpc_arg = *)
+(*     rpc_args_of_level (Raw_level_repr.to_int32 min_delegated_level.level) *)
+(*   in *)
+(*   let call_at_min_delegated_level f_rpc = *)
+(*     f_rpc min_delegated_rpc_ctxt min_delegated_rpc_arg *)
+(*   in *)
+(*   let*! delegators = *)
+(*     call_at_min_delegated_level delegated_contracts delegate_pkh *)
+(*   in *)
+(*   return *)
+(*     { *)
+(*       own_delegated; *)
+(*       delegators_contributions; *)
+(*       former_delegators_unstake_requests; *)
+(*       overstaked; *)
+(*       total_delegated_including_overdelegated; *)
+(*       total_delegated_after_limits; *)
+(*       overdelegated; *)
+(*     } *)
+
+(* match level_opt with *)
+(* | None -> assert false (\*TODO when not a delegate? *\) *)
+(* | Some min_delegated_level -> *)
+(*     let* delegators = delegated_contracts ctxt block delegate_pkh in *)
+(*     return (List.length delegators) *)

@@ -267,3 +267,27 @@ val find_http_cache_headers :
 
 (** Looks for a shell helpers plugin module for a specific protocol *)
 val find_shell_helpers : Protocol_hash.t -> (module SHELL_HELPERS) option
+
+type delegated_breakdown_at_sampling = {
+  min_delegated_amount : int64;
+  min_delegated_level : int32;
+  overstaked : int64;
+  total_delegated_including_overdelegated : int64;
+  total_delegated_after_limits : int64;
+  overdelegated : int64;
+}
+
+module type DELEGATORS_CONTRIBUTION = sig
+  val hash : Protocol_hash.t
+
+  val delegated_breakdown_at_sampling :
+    Tezos_base.Block_header.shell_header ->
+    Tezos_protocol_environment.Context.t ->
+    Signature.public_key_hash ->
+    delegated_breakdown_at_sampling Error_monad.tzresult Lwt.t
+end
+
+val register_delegators_contribution : (module DELEGATORS_CONTRIBUTION) -> unit
+
+val find_delegators_contribution :
+  Protocol_hash.t -> (module DELEGATORS_CONTRIBUTION) option

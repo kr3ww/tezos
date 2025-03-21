@@ -103,6 +103,59 @@ let active_peers_info_encoding =
 let active_peers_heads_encoding =
   obj1 (req "active_peers_heads" (list active_peers_info_encoding))
 
+type delegators_contribution = {
+  own_delegated : int64;
+  delegators_contributions : (string * int64) list;
+  former_delegators_unstake_requests : int64;
+  overstaked : int64;
+  total_delegated_including_overdelegated : int64;
+  total_delegated_after_limits : int64;
+  overdelegated : int64;
+}
+
+let delegators_contribution_encoding =
+  conv
+    (fun {
+           own_delegated;
+           delegators_contributions;
+           former_delegators_unstake_requests;
+           overstaked;
+           total_delegated_including_overdelegated;
+           total_delegated_after_limits;
+           overdelegated;
+         } ->
+      ( own_delegated,
+        delegators_contributions,
+        former_delegators_unstake_requests,
+        overstaked,
+        total_delegated_including_overdelegated,
+        total_delegated_after_limits,
+        overdelegated ))
+    (fun ( own_delegated,
+           delegators_contributions,
+           former_delegators_unstake_requests,
+           overstaked,
+           total_delegated_including_overdelegated,
+           total_delegated_after_limits,
+           overdelegated ) ->
+      {
+        own_delegated;
+        delegators_contributions;
+        former_delegators_unstake_requests;
+        overstaked;
+        total_delegated_including_overdelegated;
+        total_delegated_after_limits;
+        overdelegated;
+      })
+  @@ obj7
+       (req "own_delegated" int64)
+       (req "delegators_contributions" (list (tup2 string int64)))
+       (req "former_delegators_unstake_requests" int64)
+       (req "overstaked" int64)
+       (req "total_delegated_including_overdelegated" int64)
+       (req "total_delegated_after_limits" int64)
+       (req "overdelegated" int64)
+
 module S = struct
   let path : prefix Tezos_rpc.Path.context = Tezos_rpc.Path.open_root
 
@@ -265,7 +318,7 @@ module S = struct
     Tezos_rpc.Service.get_service
       ~description:"TODO"
       ~query:Tezos_rpc.Query.empty
-      ~output:Data_encoding.int16
+      ~output:delegators_contribution_encoding
       Tezos_rpc.Path.(
         path / "delegators_contribution" /: Tezos_rpc.Arg.int
         /: Signature.Public_key_hash.rpc_arg)

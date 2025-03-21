@@ -42,6 +42,11 @@ let info_encoding =
 
 let legacy = Script_ir_translator_config.make ~legacy:true ()
 
+type delegated_contributions = {
+  to_current_delegate : (public_key_hash * Tez.t) option;
+  to_former_delegates : (public_key_hash * Tez.t) list;
+}
+
 module S = struct
   open Data_encoding
 
@@ -383,6 +388,84 @@ module S = struct
   end
 end
 
+let unstake_requests ctxt contract =
+  let open Lwt_result_syntax in
+  let open Unstake_requests.For_RPC in
+  let* result = prepare_finalize_unstake ctxt contract in
+  match result with
+  | None -> return_none
+  | Some {finalizable; unfinalizable} ->
+      let* unfinalizable =
+        apply_slash_to_unstaked_unfinalizable_stored_requests ctxt unfinalizable
+      in
+      return_some {finalizable; unfinalizable}
+
+let tez_add t1 t2 =
+  match Tez.(t1 +? t2) with
+  | Ok r -> r
+  | Error _ -> Pervasives.failwith "tez addition overflow"
+
+let _delegated_contributions ctxt contract =
+  let open Lwt_result_syntax in
+  let* unstake_requests = unstake_requests ctxt contract in
+  let unstaked_delegate_map =
+    match unstake_requests with
+    | None -> Signature.Public_key_hash.Map.empty
+    | Some
+        {
+          Unstake_requests.For_RPC.unfinalizable = {delegate; requests};
+          finalizable;
+        } ->
+        let unfinalizable_amount =
+          List.fold_left
+            (fun acc ((_ : Cycle.t), amount) -> tez_add acc amount)
+            Tez.zero
+            requests
+        in
+        let delegate_map =
+          Signature.Public_key_hash.Map.singleton delegate unfinalizable_amount
+        in
+        List.fold_left
+          (fun delegate_map (delegate, (_ : Cycle.t), amount) ->
+            Signature.Public_key_hash.Map.update
+              delegate
+              (function
+                | None -> Some amount | Some acc -> Some (tez_add acc amount))
+              delegate_map)
+          delegate_map
+          finalizable
+  in
+  let* current_delegate_opt = Contract.Delegate.find ctxt contract in
+  match current_delegate_opt with
+  | None ->
+      return
+        {
+          to_current_delegate = None;
+          to_former_delegates =
+            Signature.Public_key_hash.Map.bindings unstaked_delegate_map;
+        }
+  | Some current_delegate ->
+      let* spendable_and_bond =
+        Contract.get_balance_and_frozen_bonds ctxt contract
+      in
+      let to_current_delegate_amount =
+        match
+          Signature.Public_key_hash.Map.find_opt
+            current_delegate
+            unstaked_delegate_map
+        with
+        | None -> spendable_and_bond
+        | Some amount -> tez_add spendable_and_bond amount
+      in
+      return
+        {
+          to_current_delegate =
+            Some (current_delegate, to_current_delegate_amount);
+          to_former_delegates =
+            Signature.Public_key_hash.Map.(
+              bindings (remove current_delegate unstaked_delegate_map));
+        }
+
 let register () =
   let open Lwt_result_syntax in
   register0 ~chunked:true S.list (fun ctxt () () ->
@@ -521,17 +604,7 @@ let register () =
     Contract.For_RPC.get_unstaked_finalizable_balance ;
   register_field ~chunked:false S.full_balance Contract.For_RPC.get_full_balance ;
   register1 ~chunked:false S.unstake_requests (fun ctxt contract () () ->
-      let open Unstake_requests.For_RPC in
-      let* result = prepare_finalize_unstake ctxt contract in
-      match result with
-      | None -> return_none
-      | Some {finalizable; unfinalizable} ->
-          let* unfinalizable =
-            apply_slash_to_unstaked_unfinalizable_stored_requests
-              ctxt
-              unfinalizable
-          in
-          return_some {finalizable; unfinalizable}) ;
+      unstake_requests ctxt contract) ;
   opt_register1 ~chunked:false S.manager_key (fun ctxt contract () () ->
       match contract with
       | Originated _ -> return_none

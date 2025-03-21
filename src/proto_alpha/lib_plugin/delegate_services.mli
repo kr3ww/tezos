@@ -211,10 +211,33 @@ val register : unit -> unit
 val external_staked_and_delegated :
   t -> public_key_hash -> Tez.t Environment.Error_monad.tzresult Lwt.t
 
-val delegators_contribution :
-  'a #RPC_context.simple * 'a ->
-  cycle:'b ->
-  delegate_pkh:public_key_hash ->
-  rpc_args_of_level:
-    (int32 -> ('c #RPC_context.simple * 'c, shell_tztrace) result Lwt.t) ->
-  (int, shell_tztrace) result Lwt.t
+(* val delegators_contribution : *)
+(*   'a #RPC_context.simple * 'a -> *)
+(*   cycle:'b -> *)
+(*   delegate_pkh:public_key_hash -> *)
+(*   rpc_args_of_level: *)
+(*     (int32 -> ('c #RPC_context.simple * 'c, shell_tztrace) result Lwt.t) -> *)
+(*   (int, shell_tztrace) result Lwt.t *)
+
+type delegated_breakdown_at_sampling = {
+  min_delegated_amount : int64;
+  min_delegated_level : int32;
+  overstaked : int64;
+  total_delegated_including_overdelegated : int64;
+  total_delegated_after_limits : int64;
+  overdelegated : int64;
+}
+
+(* val delegated_breakdown_at_sampling : *)
+(*   t -> *)
+(*   public_key_hash -> *)
+(*   ( delegated_breakdown_at_sampling, *)
+(*     Environment.Error_monad.error Environment.Error_monad.trace ) *)
+(*   result *)
+(*   Lwt.t *)
+
+val delegated_breakdown_at_sampling :
+  Tezos_base.Block_header.shell_header ->
+  Context.t ->
+  public_key_hash ->
+  (delegated_breakdown_at_sampling, shell_tztrace) result Lwt.t

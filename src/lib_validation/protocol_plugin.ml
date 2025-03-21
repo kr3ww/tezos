@@ -306,3 +306,33 @@ let proto_with_validation_plugin ~block_hash protocol_hash =
             return (module No_plugin (Proto) : T))
   in
   return (module Patch_T (Proto_with_plugin) : T)
+
+type delegated_breakdown_at_sampling = {
+  min_delegated_amount : int64;
+  min_delegated_level : int32;
+  overstaked : int64;
+  total_delegated_including_overdelegated : int64;
+  total_delegated_after_limits : int64;
+  overdelegated : int64;
+}
+
+module type DELEGATORS_CONTRIBUTION = sig
+  val hash : Protocol_hash.t
+
+  val delegated_breakdown_at_sampling :
+    Tezos_base.Block_header.shell_header ->
+    Tezos_protocol_environment.Context.t ->
+    Signature.public_key_hash ->
+    delegated_breakdown_at_sampling Error_monad.tzresult Lwt.t
+end
+
+let find_delegators_table :
+    (module DELEGATORS_CONTRIBUTION) Protocol_hash.Table.t =
+  Protocol_hash.Table.create 5
+
+let register_delegators_contribution (module M : DELEGATORS_CONTRIBUTION) =
+  assert (not (Protocol_hash.Table.mem find_delegators_table M.hash)) ;
+  Protocol_hash.Table.add find_delegators_table M.hash (module M)
+
+let find_delegators_contribution =
+  Protocol_hash.Table.find find_delegators_table

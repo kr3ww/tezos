@@ -52,6 +52,16 @@ type active_peers_info = {
   block_level : Int32.t;
 }
 
+type delegators_contribution = {
+  own_delegated : int64;
+  delegators_contributions : (string * int64) list;
+  former_delegators_unstake_requests : int64;
+  overstaked : int64;
+  total_delegated_including_overdelegated : int64;
+  total_delegated_after_limits : int64;
+  overdelegated : int64;
+}
+
 val path : (unit, prefix) Tezos_rpc.Path.path
 
 open Tezos_rpc.Context
@@ -238,6 +248,6 @@ module S : sig
       (prefix * int) * Signature.public_key_hash,
       unit,
       unit,
-      int )
+      delegators_contribution )
     Tezos_rpc.Service.t
 end

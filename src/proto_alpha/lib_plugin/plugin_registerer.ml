@@ -43,4 +43,35 @@ let () = Protocol_plugin.register_metrics (module Metrics)
 let () =
   Protocol_plugin.register_http_cache_headers_plugin (module Http_cache_headers)
 
-let () = Protocol_plugin.register_shell_helpers (module Shell_helpers)
+module Delegators_contribution = struct
+  let hash = Registerer.Registered.hash
+
+  let delegated_breakdown_at_sampling block_header context delegate_pkh =
+    let open Lwt_result_syntax in
+    let* {
+           min_delegated_amount;
+           min_delegated_level;
+           overstaked;
+           total_delegated_including_overdelegated;
+           total_delegated_after_limits;
+           overdelegated;
+         } =
+      Delegate_services.delegated_breakdown_at_sampling
+        block_header
+        context
+        delegate_pkh
+    in
+    return
+      {
+        Protocol_plugin.min_delegated_amount;
+        min_delegated_level;
+        overstaked;
+        total_delegated_including_overdelegated;
+        total_delegated_after_limits;
+        overdelegated;
+      }
+end
+
+let () =
+  Protocol_plugin.register_delegators_contribution
+    (module Delegators_contribution)
