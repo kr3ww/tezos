@@ -1022,7 +1022,6 @@ module Anonymous = struct
         level : Raw_level.t;
         slot_index : Dal.Slot_index.t;
         shard_index : int;
-        shard_owner : Signature.Public_key_hash.t;
       }
     | Invalid_accusation_slot_not_published of {
         delegate : Signature.Public_key_hash.t;
@@ -1244,34 +1243,31 @@ module Anonymous = struct
       ~description:
         "Invalid accusation: the provided shard is not assigned to the \
          attester."
-      ~pp:(fun ppf (delegate, level, slot_index, shard_index, shard_owner) ->
+      ~pp:(fun ppf (delegate, level, slot_index, shard_index) ->
         Format.fprintf
           ppf
           "Invalid accusation for delegate %a, level %a, DAL slot index %a, \
-           and shard index %d: the shard is assigned to %a, not the attester."
+           and shard index %d: the shard is not assigned to the attester."
           Signature.Public_key_hash.pp
           delegate
           Raw_level.pp
           level
           Dal.Slot_index.pp
           slot_index
-          shard_index
-          Signature.Public_key_hash.pp
-          shard_owner)
-      (obj5
+          shard_index)
+      (obj4
          (req "delegate" Signature.Public_key_hash.encoding)
          (req "level" Raw_level.encoding)
          (req "slot_index" Dal.Slot_index.encoding)
-         (req "shard_index" Data_encoding.int31)
-         (req "shard_owner" Signature.Public_key_hash.encoding))
+         (req "shard_index" Data_encoding.int31))
       (function
         | Invalid_accusation_wrong_shard_owner
-            {delegate; level; slot_index; shard_index; shard_owner} ->
-            Some (delegate, level, slot_index, shard_index, shard_owner)
+            {delegate; level; slot_index; shard_index} ->
+            Some (delegate, level, slot_index, shard_index)
         | _ -> None)
-      (fun (delegate, level, slot_index, shard_index, shard_owner) ->
+      (fun (delegate, level, slot_index, shard_index) ->
         Invalid_accusation_wrong_shard_owner
-          {delegate; level; slot_index; shard_index; shard_owner}) ;
+          {delegate; level; slot_index; shard_index}) ;
     register_error_kind
       `Permanent
       ~id:"validate.operation.invalid_accusation_slot_not_published"
