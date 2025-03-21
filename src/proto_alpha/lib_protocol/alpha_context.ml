@@ -169,7 +169,11 @@ module Dal = struct
   module Slots_history = Dal_slot_repr.History
   module Slots_storage = Dal_slot_storage
   module Delegate = Dal_already_denounced_storage
-  module Shard_assignment = Dal_shard_assignment_storage
+
+  module Shard_assignment = struct
+    include Dal_shard_assignment_repr
+    include Dal_shard_assignment_storage
+  end
 end
 
 module Dal_errors = Dal_errors_repr
@@ -631,12 +635,22 @@ module Stake_distribution = struct
 
   let load_sampler_for_cycle = Delegate_sampler.load_sampler_for_cycle
 
+  let get_total_active_stake = Stake_storage.get_total_active_stake
+
   let get_total_frozen_stake ctxt cycle =
     let open Lwt_result_syntax in
     let* total_stake = Stake_storage.get_total_active_stake ctxt cycle in
     return (Stake_repr.get_frozen total_stake)
 
+  let staking_weight = Stake_repr.staking_weight
+
+  let stake_distribution_for_current_cycle =
+    Raw_context.stake_distribution_for_current_cycle
+
   module For_RPC = Delegate_sampler.For_RPC
+
+  let get_selected_distribution_as_map =
+    Stake_storage.get_selected_distribution_as_map
 
   module Internal_for_tests = struct
     let get_selected_distribution = Stake_storage.get_selected_distribution

@@ -3081,8 +3081,12 @@ module Dal : sig
     val is_denounced : context -> public_key_hash -> bool Lwt.t
   end
 
-  (** This module re-exports definitions from {!Dal_shard_assignment_storage}. *)
+  (** This module re-exports definitions from {!Dal_shard_assignment_repr} and
+      {!Dal_shard_assignment_storage}. *)
   module Shard_assignment : sig
+    val number_of_assigned_shards :
+      number_of_shards:int -> total_weight:int64 -> weight:int64 -> int
+
     val get :
       context ->
       Cycle.t ->
@@ -5154,6 +5158,25 @@ module Stake_distribution : sig
   val load_sampler_for_cycle : context -> Cycle.t -> context tzresult Lwt.t
 
   val get_total_frozen_stake : context -> Cycle.t -> Tez.t tzresult Lwt.t
+
+  (* TODO: we need a different approach, in order to avoid exposing
+     [Stake_repr]. We probably need to store the DAL power separately from the
+     consensus rights (computation started initiated in
+     [Main.init_consensus_rights_*]). That is, do not rely on
+     [Baking.attesting_rights_by_first_slot] and instead extract the code from
+     there and put it a new function. *)
+  val get_total_active_stake : context -> Cycle.t -> Stake_repr.t tzresult Lwt.t
+
+  val staking_weight : Stake_repr.t -> int64
+
+  (** See {!Raw_context.stake_distribution_for_current_cycle}. *)
+  val stake_distribution_for_current_cycle :
+    context -> Stake_repr.t Signature.Public_key_hash.Map.t tzresult
+
+  val get_selected_distribution_as_map :
+    context ->
+    Cycle.t ->
+    Stake_repr.t Signature.Public_key_hash.Map.t tzresult Lwt.t
 
   module For_RPC : sig
     val delegate_current_baking_power :

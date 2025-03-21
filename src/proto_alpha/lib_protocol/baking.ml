@@ -112,6 +112,23 @@ let attesting_rights_by_first_slot ctxt level =
     Slot.Range.create ~min:0 ~count:(Constants.consensus_committee_size ctxt)
   in
   let number_of_shards = Constants.dal_number_of_shards ctxt in
+  let current_cycle = (Level.current ctxt).cycle in
+  let* stake_distribution =
+    if Cycle.(level.Level.cycle = current_cycle) then
+      match Stake_distribution.stake_distribution_for_current_cycle ctxt with
+      | Error _ ->
+          (* The stake distribution may not be set when the this function is
+             called by RPCs. *)
+          Stake_distribution.get_selected_distribution_as_map ctxt level.cycle
+      | Ok v -> return v
+    else Stake_distribution.get_selected_distribution_as_map ctxt level.cycle
+  in
+  let* total_weight =
+    let+ total_stake =
+      Stake_distribution.get_total_active_stake ctxt level.cycle
+    in
+    Stake_distribution.staking_weight total_stake
+  in
   let* ctxt, (_, slots_map) =
     Slot.Range.fold_es
       (fun (ctxt, (delegates_map, slots_map)) slot ->
@@ -134,16 +151,30 @@ let attesting_rights_by_first_slot ctxt level =
         in
         (* [slots_map]'keys are the minimal slots of delegates because
            we fold on slots in increasing order *)
-        let in_dal_committee =
-          if Compare.Int.(Slot.to_int slot < number_of_shards) then 1 else 0
-        in
         let slots_map =
           Slot.Map.update
             initial_slot
             (function
-              | None -> Some (consensus_pk, 1, in_dal_committee)
-              | Some (consensus_pk, count, dal_count) ->
-                  Some (consensus_pk, count + 1, dal_count + in_dal_committee))
+              | None ->
+                  let stake =
+                    match
+                      Signature.Public_key_hash.Map.find
+                        consensus_pk.delegate
+                        stake_distribution
+                    with
+                    | None -> assert false
+                    | Some v -> v
+                  in
+                  let weight = Stake_distribution.staking_weight stake in
+                  let dal_power =
+                    Dal.Shard_assignment.number_of_assigned_shards
+                      ~number_of_shards
+                      ~total_weight
+                      ~weight
+                  in
+                  Some (consensus_pk, 1, dal_power)
+              | Some (consensus_pk, count, dal_power) ->
+                  Some (consensus_pk, count + 1, dal_power))
             slots_map
         in
         (ctxt, (delegates_map, slots_map)))
