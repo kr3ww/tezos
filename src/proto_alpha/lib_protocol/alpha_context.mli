@@ -3080,6 +3080,20 @@ module Dal : sig
     (** See {!Dal_already_denounced_storage.is_denounced}. *)
     val is_denounced : context -> public_key_hash -> bool Lwt.t
   end
+
+  (** This module re-exports definitions from {!Dal_shard_assignment_storage}. *)
+  module Shard_assignment : sig
+    val get :
+      context ->
+      Cycle.t ->
+      shard_index:int ->
+      Signature.Public_key_hash.Set.t tzresult Lwt.t
+
+    val as_pkh_map :
+      context ->
+      Cycle.t ->
+      int list Signature.Public_key_hash.Map.t tzresult Lwt.t
+  end
 end
 
 (** This module re-exports definitions from {!Dal_errors_repr}. *)
