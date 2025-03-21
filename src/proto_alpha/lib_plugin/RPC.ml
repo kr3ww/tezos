@@ -3113,7 +3113,7 @@ module Dal = struct
       Option.map_e (Level.from_raw_with_offset ctxt ~offset:0l) q.level
     in
     let level = Option.value level_opt ~default:(Level.current ctxt) in
-    let* _ctxt, map = Dal_services.shards ctxt ~level in
+    let* map = Dal_services.shards ctxt ~level in
     let query_delegates = Signature.Public_key_hash.Set.of_list q.delegates in
     let all_delegates =
       Signature.Public_key_hash.Set.is_empty query_delegates
