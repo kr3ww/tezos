@@ -434,7 +434,9 @@ let setup_evm_kernel ?additional_config ?(setup_kernel_root_hash = true)
   let enable_tx_queue =
     match enable_tx_queue with
     | Some enable_tx_queue -> enable_tx_queue
-    | None -> Evm_node.Enable true
+    | None ->
+        Evm_node.Config
+          {max_size = 1000; max_lifespan = 100_000; tx_per_addr_limit = 100_000}
   in
   let patch_config =
     Evm_node.patch_config_with_experimental_feature

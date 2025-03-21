@@ -1380,7 +1380,10 @@ let patch_config_with_experimental_feature
     ?(blueprints_publisher_order_enabled = false) ?(next_wasm_runtime = true)
     ?rpc_server ?(enable_websocket = false) ?max_websocket_message_length
     ?(monitor_websocket_heartbeat = enable_websocket) ?websocket_rate_limit
-    ?enable_tx_queue ?spawn_rpc ?periodic_snapshot_path ?l2_chains () =
+    ?(enable_tx_queue =
+      Config
+        {max_size = 1000; max_lifespan = 100_000; tx_per_addr_limit = 100_000})
+    ?spawn_rpc ?periodic_snapshot_path ?l2_chains () =
   JSON.update "experimental_features" @@ fun json ->
   conditional_json_put
     drop_duplicate_when_injection

@@ -248,6 +248,7 @@ val init_sequencer_sandbox :
   ?kernel:Uses.t ->
   ?evm_version:Evm_version.t ->
   ?bootstrap_accounts:string list ->
+  ?enable_tx_queue:Evm_node.tx_queue_config ->
   unit ->
   Evm_node.t Lwt.t
 

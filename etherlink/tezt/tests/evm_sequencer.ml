@@ -213,7 +213,8 @@ let default_multichain_registration =
   Register_both {extra_tags_with = [Tag.slow]; extra_tags_without = []}
 
 let register_sandbox ?tx_pool_tx_per_addr_limit ~title ?set_account_code
-    ?da_fee_per_byte ?minimum_base_fee_per_gas ~tags ?patch_config body =
+    ?da_fee_per_byte ?minimum_base_fee_per_gas ~tags ?patch_config
+    ?enable_tx_queue body =
   Test.register
     ~__FILE__
     ~title
@@ -235,6 +236,7 @@ let register_sandbox ?tx_pool_tx_per_addr_limit ~title ?set_account_code
       ?da_fee_per_byte
       ?minimum_base_fee_per_gas
       ?patch_config
+      ?enable_tx_queue
       ()
   in
   body sequencer
@@ -10033,6 +10035,7 @@ let test_tx_pool_replacing_transactions =
     ~time_between_blocks:Nothing
     ~kernels:[Latest] (* Not a kernel specific test. *)
     ~tags:["evm"; "tx_pool"]
+    ~enable_tx_queue:(Enable false)
     ~title:"Transactions can be replaced"
     ~use_multichain:Register_without_feature
   (* TODO #7843: Adapt this test to multichain context *)
@@ -10084,6 +10087,7 @@ let test_tx_pool_replacing_transactions_on_limit () =
   register_sandbox
     ~tags:["evm"; "tx_pool"]
     ~title:"Transactions can be replaced even when limit is reached"
+    ~enable_tx_queue:Evm_node.(Enable false)
     ~tx_pool_tx_per_addr_limit:3
   @@ fun sequencer ->
   let sender = Eth_account.bootstrap_accounts.(0) in
