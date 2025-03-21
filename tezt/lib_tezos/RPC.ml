@@ -1816,3 +1816,7 @@ let nonexistent_path = make GET ["nonexistent"; "path"] Fun.id
 let get_chain_block_context_denunciations ?(chain = "main") ?(block = "head") ()
     =
   make GET ["chains"; chain; "blocks"; block; "context"; "denunciations"] Fun.id
+
+let get_chain_delegators_contribution ?(chain = "main") cycle delegate () =
+  let cycle = string_of_int cycle in
+  make GET ["chains"; chain; "delegators_contribution"; cycle; delegate] Fun.id

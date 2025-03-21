@@ -1387,3 +1387,6 @@ val nonexistent_path : JSON.t t
     [block] defaults to ["head"]. *)
 val get_chain_block_context_denunciations :
   ?chain:string -> ?block:string -> unit -> JSON.t t
+
+val get_chain_delegators_contribution :
+  ?chain:string -> int -> string -> unit -> JSON.t t

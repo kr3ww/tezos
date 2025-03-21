@@ -1764,7 +1764,7 @@ let delegators_contribution (ctxt, block) ~cycle ~delegate_pkh
       ~error:(fun () -> [error_of_fmt "not a delegate"])
       min_delegated_level_opt
   in
-  let*! min_delegated_rpc_ctxt, min_delegated_rpc_arg =
+  let* min_delegated_rpc_ctxt, min_delegated_rpc_arg =
     rpc_args_of_level (Raw_level_repr.to_int32 min_delegated_level.level)
   in
   let call_at_min_delegated_level f_rpc =

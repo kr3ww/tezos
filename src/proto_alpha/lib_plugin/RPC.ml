@@ -4187,7 +4187,6 @@ let delegators_contribution initial_context ~rpc_context_of_level ~cycle
     new Environment.proto_rpc_context_of_directory Fun.id rpc_services
   in
   let rpc_args_of_level level =
-    let open Lwt_syntax in
     let* arg = rpc_context_of_level level in
     return (rpc_context, arg)
   in

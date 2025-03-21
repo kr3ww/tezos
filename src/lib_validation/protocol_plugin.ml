@@ -81,7 +81,9 @@ module type RPC = sig
 
   val delegators_contribution :
     Tezos_protocol_environment.rpc_context ->
-    rpc_context_of_level:(int32 -> Tezos_protocol_environment.rpc_context Lwt.t) ->
+    rpc_context_of_level:
+      (int32 ->
+      Tezos_protocol_environment.rpc_context Error_monad.tzresult Lwt.t) ->
     cycle:int ->
     delegate_pkh:Signature.public_key_hash ->
     [`Ok of int | `Not_supported_before_quebec] Error_monad.tzresult Lwt.t

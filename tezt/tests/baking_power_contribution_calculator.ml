@@ -681,6 +681,22 @@ let test_wip =
     Client.bake_until_cycle ~target_cycle:init_delegators_cycle client
   in
 
+  Log.info
+    ~color:Log.Color.FG.yellow
+    "calling get_chain_delegators_contribution" ;
+  let* json =
+    Client.RPC.call client
+    @@ RPC.get_chain_delegators_contribution
+         init_delegators_cycle
+         delegate.public_key_hash
+         ()
+  in
+  Log.info
+    ~color:Log.Color.FG.green
+    "get_chain_delegators_contribution -> %s"
+    (JSON.encode json) ;
+  let _ = Test.fail "success" in
+
   let* () =
     init_delegators
       ~delegate

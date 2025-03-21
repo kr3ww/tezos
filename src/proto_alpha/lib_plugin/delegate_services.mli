@@ -215,5 +215,6 @@ val delegators_contribution :
   'a #RPC_context.simple * 'a ->
   cycle:'b ->
   delegate_pkh:public_key_hash ->
-  rpc_args_of_level:(int32 -> ('c #RPC_context.simple * 'c) Lwt.t) ->
+  rpc_args_of_level:
+    (int32 -> ('c #RPC_context.simple * 'c, shell_tztrace) result Lwt.t) ->
   (int, shell_tztrace) result Lwt.t

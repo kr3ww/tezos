@@ -130,7 +130,7 @@ let get_protocol ?(allow_retry = false) chain_store hash =
   | None -> Lwt.fail Not_found
   | Some protocol -> return protocol
 
-let _proto_rpc_context (chain_store, block) =
+let proto_rpc_context chain_store block =
   let open Lwt_result_syntax in
   let*! context = Store.Block.context_exn chain_store block in
   let predecessor_context = context in
@@ -181,7 +181,7 @@ let _proto_rpc_context (chain_store, block) =
       context;
     }
 
-let proto_rpc_context chain_store block =
+let _proto_rpc_context chain_store block =
   let open Lwt_syntax in
   let* context = Store.Block.context_exn chain_store block in
   return
@@ -192,12 +192,12 @@ let proto_rpc_context chain_store block =
     }
 
 let rpc_context_of_level chain_store level =
-  let open Lwt_syntax in
-  let* block_opt =
+  let open Lwt_result_syntax in
+  let*! block_opt =
     Store.Chain.block_of_identifier_opt chain_store (`Level level)
   in
   match block_opt with
-  | None -> Lwt.fail Not_found
+  | None -> assert false (*TODO*)
   | Some block -> proto_rpc_context chain_store block
 
 let delegators_contribution chain_store cycle delegate_pkh () () =
@@ -214,7 +214,7 @@ let delegators_contribution chain_store cycle delegate_pkh () () =
         | Some x -> x
         | None -> assert false
       in
-      let*! rpc_context = proto_rpc_context chain_store head in
+      let* rpc_context = proto_rpc_context chain_store head in
       let* res =
         RPC.delegators_contribution
           rpc_context
