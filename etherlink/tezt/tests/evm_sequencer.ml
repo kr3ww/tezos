@@ -8658,7 +8658,7 @@ let test_fast_withdraw_feature_flag_deactivated =
       ~alias:"fast_withdrawal_contract_address"
       ~amount:Tez.zero
       ~src:Constant.bootstrap5.public_key_hash
-      ~init:(sf "Pair %S {}" exchanger)
+      ~init:(sf "Pair %S %S {}" exchanger l1_contracts.ticket_router_tester)
       ~prg:(fast_withdrawal_path ())
       ~burn_cap:Tez.one
       client
@@ -8902,7 +8902,7 @@ let test_deposit_and_fast_withdraw =
       ~alias:"fast_withdrawal_contract_address"
       ~amount:Tez.zero
       ~src:Constant.bootstrap5.public_key_hash
-      ~init:(sf "Pair %S {}" exchanger)
+      ~init:(sf "Pair %S %S {}" exchanger l1_contracts.ticket_router_tester)
       ~prg:(fast_withdrawal_path ())
       ~burn_cap:Tez.one
       client

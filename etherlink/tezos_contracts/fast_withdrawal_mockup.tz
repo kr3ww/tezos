@@ -16,6 +16,7 @@
            (bytes %l2_caller))) ;
   storage
     (pair (address %exchanger)
+          (address %fa_exchanger)
           (big_map %withdrawals
              nat
              (pair (nat %amount)
@@ -27,130 +28,187 @@
   code { UNPAIR ;
          IF_LEFT
            { UNPAIR 6 ;
-             DUP 7 ;
+             SWAP ;
+             READ_TICKET ;
+             UNPAIR ;
+             SWAP ;
+             UNPAIR ;
+             DUP 10 ;
              CAR ;
-             CONTRACT %burn (pair address (ticket (pair nat (option bytes)))) ;
-             IF_NONE
-               { DROP 7 ; PUSH string "Invalid tez ticket contract" ; FAILWITH }
-               { DUP 8 ;
-                 CDR ;
-                 DUP 3 ;
-                 GET ;
-                 IF_NONE
-                   { SWAP ;
-                     DIG 3 ;
-                     DIG 5 ;
-                     DIG 6 ;
-                     DROP 4 ;
-                     DIG 3 ;
-                     NIL operation ;
-                     DIG 2 ;
-                     PUSH mutez 0 ;
-                     DIG 4 ;
-                     DIG 5 ;
-                     PAIR ;
-                     TRANSFER_TOKENS }
-                   { DIG 3 ;
-                     READ_TICKET ;
-                     CDR ;
-                     CDR ;
-                     DUP 7 ;
-                     DUP 4 ;
-                     GET 7 ;
-                     COMPARE ;
-                     EQ ;
-                     DIG 9 ;
-                     DUP 5 ;
-                     GET 10 ;
-                     COMPARE ;
-                     EQ ;
-                     DIG 9 ;
-                     DUP 6 ;
-                     GET 9 ;
-                     COMPARE ;
-                     EQ ;
-                     DIG 3 ;
-                     DUP 6 ;
-                     CAR ;
-                     COMPARE ;
-                     EQ ;
-                     DIG 8 ;
-                     DUP 7 ;
-                     GET 3 ;
-                     COMPARE ;
-                     EQ ;
-                     AND ;
-                     AND ;
-                     AND ;
-                     AND ;
-                     IF { DIG 4 ;
-                          DROP ;
-                          DUP 5 ;
-                          DIG 5 ;
-                          CDR ;
-                          NONE (pair nat timestamp address address bytes bytes) ;
-                          DIG 6 ;
-                          UPDATE ;
-                          UPDATE 2 ;
-                          NIL operation ;
-                          DIG 4 ;
-                          PUSH mutez 0 ;
-                          DIG 4 ;
-                          DIG 5 ;
-                          GET 5 ;
-                          PAIR ;
-                          TRANSFER_TOKENS }
-                        { SWAP ;
-                          DIG 3 ;
-                          DROP 2 ;
-                          DIG 3 ;
-                          NIL operation ;
-                          DIG 3 ;
-                          PUSH mutez 0 ;
-                          DIG 4 ;
-                          DIG 5 ;
-                          PAIR ;
-                          TRANSFER_TOKENS } } ;
-                 CONS ;
-                 PAIR } }
-           { UNPAIR 7 ;
-             DUP 8 ;
-             CDR ;
-             DUP 2 ;
-             GET ;
-             IF_NONE { PUSH bool False } { DROP ; PUSH bool True } ;
-             NOT ;
-             IF { SWAP ;
-                  READ_TICKET ;
-                  CDR ;
-                  CDR ;
-                  DUP 9 ;
-                  DIG 9 ;
-                  CDR ;
-                  DIG 9 ;
-                  DIG 9 ;
+             DIG 3 ;
+             COMPARE ;
+             EQ ;
+             IF { UNPAIR ;
+                  SWAP ;
+                  IF_NONE
+                    { PUSH nat 0 ;
+                      SWAP ;
+                      COMPARE ;
+                      EQ ;
+                      IF {} { PUSH string "Bad token id for tez withdrawal" ; FAILWITH } }
+                    { DROP 2 ;
+                      PUSH string "Unexpected token metadata for tez withdrawal" ;
+                      FAILWITH } ;
                   DUP 8 ;
-                  DIG 10 ;
-                  DIG 10 ;
-                  DIG 7 ;
-                  PAIR 6 ;
-                  SOME ;
-                  DIG 4 ;
-                  UPDATE ;
-                  UPDATE 2 ;
-                  DUP ;
                   CAR ;
                   CONTRACT %burn (pair address (ticket (pair nat (option bytes)))) ;
-                  IF_NONE
-                    { DROP 3 ; PUSH string "Invalid tez ticket contract" ; FAILWITH }
-                    { SWAP ;
+                  IF_NONE { PUSH string "Invalid tez ticket contract" ; FAILWITH } {} }
+                { DROP ;
+                  DUP 8 ;
+                  GET 3 ;
+                  CONTRACT %withdraw (pair address (ticket (pair nat (option bytes)))) ;
+                  IF_NONE { PUSH string "Invalid token ticket contract" ; FAILWITH } {} } ;
+             DUP 9 ;
+             GET 4 ;
+             DUP 5 ;
+             GET ;
+             IF_NONE
+               { SWAP ;
+                 DIG 3 ;
+                 DIG 4 ;
+                 DIG 6 ;
+                 DIG 7 ;
+                 DROP 5 ;
+                 DIG 3 ;
+                 NIL operation ;
+                 DIG 2 ;
+                 PUSH mutez 0 ;
+                 DIG 4 ;
+                 DIG 5 ;
+                 PAIR ;
+                 TRANSFER_TOKENS }
+               { DUP 7 ;
+                 DUP 2 ;
+                 GET 7 ;
+                 COMPARE ;
+                 EQ ;
+                 DIG 9 ;
+                 DUP 3 ;
+                 GET 10 ;
+                 COMPARE ;
+                 EQ ;
+                 DIG 9 ;
+                 DUP 4 ;
+                 GET 9 ;
+                 COMPARE ;
+                 EQ ;
+                 DIG 5 ;
+                 DUP 5 ;
+                 CAR ;
+                 COMPARE ;
+                 EQ ;
+                 DIG 8 ;
+                 DUP 6 ;
+                 GET 3 ;
+                 COMPARE ;
+                 EQ ;
+                 AND ;
+                 AND ;
+                 AND ;
+                 AND ;
+                 IF { DIG 4 ;
+                      DROP ;
+                      DUP 5 ;
+                      DIG 5 ;
+                      GET 4 ;
+                      NONE (pair nat timestamp address address bytes bytes) ;
+                      DIG 6 ;
+                      UPDATE ;
+                      UPDATE 4 ;
+                      NIL operation ;
+                      DIG 3 ;
+                      PUSH mutez 0 ;
+                      DIG 5 ;
+                      DIG 5 ;
+                      GET 5 ;
+                      PAIR ;
+                      TRANSFER_TOKENS }
+                    { DIG 3 ;
+                      DROP 2 ;
+                      DIG 3 ;
                       NIL operation ;
                       DIG 2 ;
                       PUSH mutez 0 ;
                       DIG 4 ;
                       DIG 5 ;
                       PAIR ;
-                      TRANSFER_TOKENS ;
-                      CONS ;
-                      PAIR } }
+                      TRANSFER_TOKENS } } ;
+             CONS ;
+             PAIR }
+           { UNPAIR 7 ;
+             DUP 8 ;
+             GET 4 ;
+             DUP 2 ;
+             GET ;
+             IF_NONE { PUSH bool False } { DROP ; PUSH bool True } ;
+             NOT ;
+             IF { SWAP ;
+                  READ_TICKET ;
+                  UNPAIR ;
+                  SWAP ;
+                  CAR ;
+                  DIG 2 ;
+                  READ_TICKET ;
+                  CDR ;
+                  CDR ;
+                  DUP 11 ;
+                  DIG 11 ;
+                  GET 4 ;
+                  DIG 11 ;
+                  DIG 11 ;
+                  DUP 10 ;
+                  DIG 12 ;
+                  DIG 12 ;
+                  DIG 7 ;
+                  PAIR 6 ;
+                  SOME ;
+                  DIG 6 ;
+                  UPDATE ;
+                  UPDATE 4 ;
+                  DUP ;
+                  CAR ;
+                  DIG 4 ;
+                  COMPARE ;
+                  EQ ;
+                  IF { DIG 2 ;
+                       UNPAIR ;
+                       SWAP ;
+                       IF_NONE
+                         { PUSH nat 0 ;
+                           SWAP ;
+                           COMPARE ;
+                           EQ ;
+                           IF {} { PUSH string "Bad token id for tez withdrawal" ; FAILWITH } }
+                         { DROP 2 ;
+                           PUSH string "Unexpected token metadata for tez withdrawal" ;
+                           FAILWITH } ;
+                       DUP ;
+                       CAR ;
+                       CONTRACT %burn (pair address (ticket (pair nat (option bytes)))) ;
+                       IF_NONE { PUSH string "Invalid tez ticket contract" ; FAILWITH } {} ;
+                       SWAP ;
+                       NIL operation ;
+                       DIG 2 ;
+                       PUSH mutez 0 ;
+                       DIG 4 ;
+                       DIG 5 ;
+                       PAIR ;
+                       TRANSFER_TOKENS }
+                     { DIG 2 ;
+                       DROP ;
+                       DUP ;
+                       GET 3 ;
+                       CONTRACT %withdraw (pair address (ticket (pair nat (option bytes)))) ;
+                       IF_NONE { PUSH string "Invalid token ticket contract" ; FAILWITH } {} ;
+                       SWAP ;
+                       NIL operation ;
+                       DIG 2 ;
+                       PUSH mutez 0 ;
+                       DIG 4 ;
+                       DIG 5 ;
+                       PAIR ;
+                       TRANSFER_TOKENS } ;
+                  CONS ;
+                  PAIR }
                 { DROP 8 ; PUSH string "The fast withdrawal was already payed" ; FAILWITH } } } }
+
