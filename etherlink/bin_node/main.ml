@@ -1977,13 +1977,14 @@ let make_kernel_config_command =
           (config_key_flag ~name:"enable_fa_bridge")
           (config_key_flag ~name:"enable_dal")
           (config_key_arg ~name:"dal_slots" ~placeholder:"0,1,4,6,..."))
-       (args4
+       (args5
           (config_key_flag ~name:"enable_multichain")
           l2_chain_ids_arg
           (config_key_arg
              ~name:"max_delayed_inbox_blueprint_length"
              ~placeholder:"1000")
-          (config_key_flag ~name:"enable_fast_withdrawal")))
+          (config_key_flag ~name:"enable_fast_withdrawal")
+          (config_key_flag ~name:"enable_fast_fa_withdrawal")))
     (prefixes ["make"; "kernel"; "installer"; "config"]
     @@ param
          ~name:"kernel config file"
@@ -2018,7 +2019,8 @@ let make_kernel_config_command =
            ( enable_multichain,
              l2_chain_ids,
              max_delayed_inbox_blueprint_length,
-             enable_fast_withdrawal ) )
+             enable_fast_withdrawal,
+             enable_fast_fa_withdrawal ) )
          output
          () ->
       Evm_node_lib_dev.Kernel_config.make
@@ -2051,6 +2053,7 @@ let make_kernel_config_command =
         ?set_account_code
         ?max_delayed_inbox_blueprint_length
         ?enable_fast_withdrawal
+        ?enable_fast_fa_withdrawal
         ~output
         ())
 

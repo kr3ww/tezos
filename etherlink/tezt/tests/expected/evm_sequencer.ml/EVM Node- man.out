@@ -575,6 +575,7 @@ Snapshots commands:
     Display information about an EVM node snapshot file.
     <snapshot_file>: Snapshot archive file
   
+<<<<<<< HEAD
   snapshot export [--data-dir <data-dir>] [--config-file <path>]
       [-s --snapshot-file <path>] [--compress-on-the-fly] [--uncompressed]
     Export a snapshot of the EVM node.
@@ -709,6 +710,36 @@ Kernel commands:
       [--max-delayed-inbox-blueprint-length <1000>]
       [--enable-fast-withdrawal]
     Create a configuration for the kernel installer
+=======
+<<<<<<< HEAD
+  make kernel installer config <kernel config file> 
+=======
+  octez-evm-node make kernel installer config <kernel config file> [--mainnet-compat]
+                     [--kernel-root-hash <root hash>] [--chain-id <chain id>]
+                     [--sequencer <edpk...>] [--delayed-bridge <KT1...>]
+                     [--ticketer <KT1...>] [--admin <KT1..>]
+                     [--sequencer-governance <KT1...>]
+                     [--kernel-governance <KT1...>]
+                     [--kernel-security-governance <KT1...>]
+                     [--minimum-base-fee-per-gas <111...>]
+                     [--da-fee-per-byte <111...>]
+                     [--delayed-inbox-timeout <111...>]
+                     [--delayed-inbox-min-levels <111...>]
+                     [--sequencer-pool-address <0x...>]
+                     [--maximum-allowed-ticks <11000...>]
+                     [--maximum-gas-per-transaction <30000...>]
+                     [--max-blueprint-lookahead-in-seconds <500>]
+                     [--remove-whitelist]
+                     [--bootstrap-balance <9999000000000000000000>]
+                     [--bootstrap-account <0x...>]
+                     [--set-code <0x...,0x....>] [--enable-fa-bridge]
+                     [--enable-dal] [--dal-slots <0,1,4,6,...>]
+                     [--enable-multichain] [--l2-chain-id <1>]
+                     [--max-delayed-inbox-blueprint-length <1000>]
+                     [--enable-fast-withdrawal] [--enable-fast-fa-withdrawal]
+>>>>>>> 4f3c3fe963 (EVM/Node/Kernel: add a flag to enable/disable fast FA withdrawals)
+    Transforms the JSON list of instructions to a RLP list
+>>>>>>> 3e702c568e (EVM/Node/Kernel: add a flag to enable/disable fast FA withdrawals)
     <kernel config file>: file path where the config will be written to
     --mainnet-compat: Generate a configuration compatible with the first
       Etherlink Mainnet kernel
@@ -753,6 +784,7 @@ Kernel commands:
     --enable-fa-bridge: enable flag enable_fa_bridge in the installer config
     --enable-dal: enable flag enable_dal in the installer config
     --dal-slots <0,1,4,6,...>: value for dal_slots in the installer config
+<<<<<<< HEAD
     --enable-multichain: enable flag enable_multichain in the installer
       config
     --l2-chain-id <1>: specify one of the chain ids in the kernel, can be
@@ -761,6 +793,13 @@ Kernel commands:
       max_delayed_inbox_blueprint_length in the installer config
     --enable-fast-withdrawal: enable flag enable_fast_withdrawal in the
       installer config
+=======
+    --enable-multichain: enable flag enable_multichain in the installer config
+    --l2-chain-id <1>: specify one of the chain ids in the kernel, can be used several times
+    --max-delayed-inbox-blueprint-length <1000>: value for max_delayed_inbox_blueprint_length in the installer config
+    --enable-fast-withdrawal: enable flag enable_fast_withdrawal in the installer config
+    --enable-fast-fa-withdrawal: enable flag enable_fast_fa_withdrawal in the installer config
+>>>>>>> 4f3c3fe963 (EVM/Node/Kernel: add a flag to enable/disable fast FA withdrawals)
   
   make l2 kernel installer config <kernel config file>
       [--minimum-base-fee-per-gas <111...>] [--da-fee-per-byte <111...>]
