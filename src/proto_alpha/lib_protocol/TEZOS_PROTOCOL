@@ -188,6 +188,7 @@
         "Slash_percentage",
         "Delegate_slashed_deposits_storage",
         "Staking",
+        "Dal_shard_assignment_storage",
         "Delegate_cycles",
 
         "Vote_storage",
