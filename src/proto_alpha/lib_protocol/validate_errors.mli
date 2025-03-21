@@ -192,7 +192,6 @@ module Anonymous : sig
         level : Raw_level.t;
         slot_index : Dal.Slot_index.t;
         shard_index : int;
-        shard_owner : Signature.Public_key_hash.t;
       }
     | Invalid_accusation_slot_not_published of {
         delegate : Signature.Public_key_hash.t;

@@ -1948,31 +1948,25 @@ module Anonymous = struct
             shard_with_proof.shard.share
             ~traps_fraction
         in
+        let shard_index = shard_with_proof.shard.index in
         let*? () =
           error_unless
             is_trap
             (Invalid_accusation_shard_is_not_trap
-               {
-                 delegate;
-                 level = level.level;
-                 slot_index;
-                 shard_index = shard_with_proof.shard.index;
-               })
+               {delegate; level = level.level; slot_index; shard_index})
         in
-        let* _ctxt, shard_owner =
-          let*? tb_slot = Slot.of_int shard_index in
-          Stake_distribution.slot_owner vi.ctxt level tb_slot
+        let* shard_owners =
+          Dal.Shard_assignment.get ctxt level.cycle ~shard_index
         in
         let*? () =
           error_unless
-            (Signature.Public_key_hash.equal delegate shard_owner.delegate)
+            (Signature.Public_key_hash.Set.mem delegate shard_owners)
             (Invalid_accusation_wrong_shard_owner
                {
                  delegate;
                  level = level.level;
                  slot_index;
                  shard_index = shard_with_proof.shard.index;
-                 shard_owner = shard_owner.delegate;
                })
         in
         let attestation_lag =
