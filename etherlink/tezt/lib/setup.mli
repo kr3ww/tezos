@@ -48,6 +48,7 @@ type sequencer_setup = {
 
 type test_config = {
   max_delayed_inbox_blueprint_length : int option;
+  sequencer_rpc_port : int option;
   bootstrap_accounts : string list;
 }
 
@@ -85,7 +86,6 @@ val default_bootstrap_accounts : string list
 val register_test :
   __FILE__:string ->
   test_config ->
-  ?sequencer_rpc_port:int ->
   ?sequencer_private_rpc_port:int ->
   ?genesis_timestamp:Client.timestamp ->
   ?time_between_blocks:Evm_node.time_between_blocks ->
@@ -131,7 +131,6 @@ val register_test :
 val register_multichain_test :
   __FILE__:string ->
   test_config ->
-  ?sequencer_rpc_port:int ->
   ?sequencer_private_rpc_port:int ->
   ?genesis_timestamp:Client.timestamp ->
   ?time_between_blocks:Evm_node.time_between_blocks ->
@@ -181,7 +180,6 @@ val register_multichain_test :
 val register_test_for_kernels :
   __FILE__:string ->
   test_config ->
-  ?sequencer_rpc_port:int ->
   ?sequencer_private_rpc_port:int ->
   ?genesis_timestamp:Client.timestamp ->
   ?time_between_blocks:Evm_node.time_between_blocks ->
@@ -226,7 +224,6 @@ val register_test_for_kernels :
 val setup_sequencer :
   test_config ->
   ?next_wasm_runtime:bool ->
-  ?sequencer_rpc_port:int ->
   ?sequencer_private_rpc_port:int ->
   mainnet_compat:bool ->
   ?genesis_timestamp:Client.timestamp ->
