@@ -25,23 +25,7 @@
 
 open Alpha_context
 
-(* Slots returned by this function are assumed by consumers to be in increasing
-   order, hence the use of [Slot.Range.rev_fold_es]. *)
 let shards ctxt ~level =
   let open Lwt_result_syntax in
   let*? () = Dal.assert_feature_enabled ctxt in
-  let number_of_shards = Constants.dal_number_of_shards ctxt in
-  let*? slots = Slot.Range.create ~min:0 ~count:number_of_shards in
-  Slot.Range.rev_fold_es
-    (fun (ctxt, map) slot ->
-      let* ctxt, consensus_pk = Stake_distribution.slot_owner ctxt level slot in
-      let slot = Slot.to_int slot in
-      let map =
-        Signature.Public_key_hash.Map.update
-          consensus_pk.delegate
-          (function None -> Some [slot] | Some slots -> Some (slot :: slots))
-          map
-      in
-      return (ctxt, map))
-    (ctxt, Signature.Public_key_hash.Map.empty)
-    slots
+  Dal.Shard_assignment.as_pkh_map ctxt level.Level.cycle
