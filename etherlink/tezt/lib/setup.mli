@@ -46,6 +46,46 @@ type sequencer_setup = {
   enable_multichain : bool;
 }
 
+type test_config = {
+  max_delayed_inbox_blueprint_length : int option;
+  sequencer_rpc_port : int option;
+  sequencer_private_rpc_port : int option;
+  genesis_timestamp : Client.timestamp option;
+  time_between_blocks : Evm_node.time_between_blocks option;
+  max_blueprints_lag : int option;
+  max_blueprints_ahead : int option;
+  max_blueprints_catchup : int option;
+  catchup_cooldown : int option;
+  delayed_inbox_timeout : int option;
+  delayed_inbox_min_levels : int option;
+  max_number_of_chunks : int option;
+  bootstrap_accounts : string list;
+  sequencer : Account.key;
+  sequencer_pool_address : string option;
+  kernels : Kernel.t list option;
+  da_fee : Wei.t option;
+  minimum_base_fee_per_gas : Wei.t option;
+  preimages_dir : string option;
+  maximum_allowed_ticks : int64 option;
+  maximum_gas_per_transaction : int64 option;
+  max_blueprint_lookahead_in_seconds : int64 option;
+  enable_fa_bridge : bool option;
+  rollup_history_mode : Sc_rollup_node.history_mode option;
+  commitment_period : int option;
+  challenge_window : int option;
+  additional_uses : Tezt_wrapper.Uses.t list option;
+  dal_slots : int list option;
+  websockets : bool option;
+  enable_fast_withdrawal : bool option;
+  history_mode : Evm_node.history_mode option;
+  enable_tx_queue : bool option;
+  spawn_rpc : int option;
+  periodic_snapshot_path : string option;
+  rpc_server : Evm_node.rpc_server option;
+}
+
+val default_test_config : test_config
+
 (** [uses protocol] returns the list of dependencies for the tests. *)
 val uses : Protocol.t -> Uses.t list
 
@@ -69,98 +109,37 @@ val run_new_observer_node :
   Evm_node.t ->
   Evm_node.t Lwt.t
 
+(** default list of L2 bootstrap accounts *)
+val default_bootstrap_accounts : string list
+
 (** [register_test] setups the full sequencer environment for the
     tests and starts the test. For each of the parameters, please refer to
     [Evm_node]. *)
 val register_test :
   __FILE__:string ->
-  ?max_delayed_inbox_blueprint_length:int ->
-  ?sequencer_rpc_port:int ->
-  ?sequencer_private_rpc_port:int ->
-  ?genesis_timestamp:Client.timestamp ->
-  ?time_between_blocks:Evm_node.time_between_blocks ->
-  ?max_blueprints_lag:int ->
-  ?max_blueprints_ahead:int ->
-  ?max_blueprints_catchup:int ->
-  ?catchup_cooldown:int ->
-  ?delayed_inbox_timeout:int ->
-  ?delayed_inbox_min_levels:int ->
-  ?max_number_of_chunks:int ->
-  ?bootstrap_accounts:string list ->
-  ?sequencer:Account.key ->
-  ?sequencer_pool_address:string ->
+  test_config ->
   kernel:Kernel.t ->
-  ?da_fee:Wei.t ->
-  ?minimum_base_fee_per_gas:Wei.t ->
-  ?preimages_dir:string ->
-  ?maximum_allowed_ticks:int64 ->
-  ?maximum_gas_per_transaction:int64 ->
-  ?max_blueprint_lookahead_in_seconds:int64 ->
-  ?enable_fa_bridge:bool ->
-  ?enable_fast_withdrawal:bool ->
-  ?commitment_period:int ->
-  ?challenge_window:int ->
-  ?threshold_encryption:bool ->
   ?uses:(Protocol.t -> Uses.t list) ->
   ?additional_uses:Uses.t list ->
-  ?rollup_history_mode:Sc_rollup_node.history_mode ->
+  ?threshold_encryption:bool ->
   enable_dal:bool ->
-  ?dal_slots:int list option ->
   enable_multichain:bool ->
-  ?rpc_server:Evm_node.rpc_server ->
-  ?websockets:bool ->
-  ?history_mode:Evm_node.history_mode ->
-  ?enable_tx_queue:bool ->
-  ?spawn_rpc:int ->
-  ?periodic_snapshot_path:string ->
-  (sequencer_setup -> Protocol.t -> unit Lwt.t) ->
   title:string ->
   tags:string list ->
+  (sequencer_setup -> Protocol.t -> unit Lwt.t) ->
   Protocol.t list ->
   unit
 
 val register_multichain_test :
   __FILE__:string ->
-  ?max_delayed_inbox_blueprint_length:int ->
-  ?sequencer_rpc_port:int ->
-  ?sequencer_private_rpc_port:int ->
-  ?genesis_timestamp:Client.timestamp ->
-  ?time_between_blocks:Evm_node.time_between_blocks ->
-  ?max_blueprints_lag:int ->
-  ?max_blueprints_ahead:int ->
-  ?max_blueprints_catchup:int ->
-  ?catchup_cooldown:int ->
-  ?delayed_inbox_timeout:int ->
-  ?delayed_inbox_min_levels:int ->
-  ?max_number_of_chunks:int ->
-  ?bootstrap_accounts:string list ->
-  ?sequencer:Account.key ->
-  ?sequencer_pool_address:string ->
+  test_config ->
   kernel:Kernel.t ->
-  ?da_fee:Wei.t ->
-  ?minimum_base_fee_per_gas:Wei.t ->
-  ?preimages_dir:string ->
-  ?maximum_allowed_ticks:int64 ->
-  ?maximum_gas_per_transaction:int64 ->
-  ?max_blueprint_lookahead_in_seconds:int64 ->
-  ?enable_fa_bridge:bool ->
-  ?enable_fast_withdrawal:bool ->
-  ?commitment_period:int ->
-  ?challenge_window:int ->
-  ?threshold_encryption:bool ->
+  threshold_encryption:bool ->
   ?uses:(Protocol.t -> Uses.t list) ->
   ?additional_uses:Uses.t list ->
-  ?rollup_history_mode:Sc_rollup_node.history_mode ->
   enable_dal:bool ->
-  ?dal_slots:int list option ->
   enable_multichain:bool ->
   number_of_chains:int ->
-  ?rpc_server:Evm_node.rpc_server ->
-  ?websockets:bool ->
-  ?history_mode:Evm_node.history_mode ->
-  ?enable_tx_queue:bool ->
-  ?spawn_rpc:int ->
-  ?periodic_snapshot_path:string ->
   (multichain_sequencer_setup -> Protocol.t -> unit Lwt.t) ->
   title:string ->
   tags:string list ->
@@ -172,44 +151,13 @@ val register_multichain_test :
     [Evm_node]. The test is registered for each kernel. *)
 val register_test_for_kernels :
   __FILE__:string ->
-  ?max_delayed_inbox_blueprint_length:int ->
-  ?sequencer_rpc_port:int ->
-  ?sequencer_private_rpc_port:int ->
-  ?genesis_timestamp:Client.timestamp ->
-  ?time_between_blocks:Evm_node.time_between_blocks ->
-  ?max_blueprints_lag:int ->
-  ?max_blueprints_ahead:int ->
-  ?max_blueprints_catchup:int ->
-  ?catchup_cooldown:int ->
-  ?delayed_inbox_timeout:int ->
-  ?delayed_inbox_min_levels:int ->
-  ?max_number_of_chunks:int ->
-  ?bootstrap_accounts:string list ->
-  ?sequencer:Account.key ->
-  ?sequencer_pool_address:string ->
-  ?kernels:Kernel.t list ->
-  ?da_fee:Wei.t ->
-  ?minimum_base_fee_per_gas:Wei.t ->
-  ?preimages_dir:string ->
-  ?maximum_allowed_ticks:int64 ->
-  ?maximum_gas_per_transaction:int64 ->
-  ?max_blueprint_lookahead_in_seconds:int64 ->
-  ?enable_fa_bridge:bool ->
-  ?rollup_history_mode:Sc_rollup_node.history_mode ->
-  ?commitment_period:int ->
-  ?challenge_window:int ->
-  ?additional_uses:Tezt_wrapper.Uses.t list ->
+  test_config ->
+  ?uses:(Protocol.t -> Uses.t list) ->
+  ?additional_uses:Uses.t list ->
+  kernels:Kernel.t list ->
   threshold_encryption:bool ->
   enable_dal:bool ->
-  ?dal_slots:int list option ->
   enable_multichain:bool ->
-  ?rpc_server:Evm_node.rpc_server ->
-  ?websockets:bool ->
-  ?enable_fast_withdrawal:bool ->
-  ?history_mode:Evm_node.history_mode ->
-  ?enable_tx_queue:bool ->
-  ?spawn_rpc:int ->
-  ?periodic_snapshot_path:string ->
   title:string ->
   tags:string list ->
   (sequencer_setup -> Protocol.t -> unit Lwt.t) ->
@@ -217,46 +165,12 @@ val register_test_for_kernels :
   unit
 
 val setup_sequencer :
-  ?max_delayed_inbox_blueprint_length:int ->
+  test_config ->
   ?next_wasm_runtime:bool ->
-  ?sequencer_rpc_port:int ->
-  ?sequencer_private_rpc_port:int ->
   mainnet_compat:bool ->
-  ?genesis_timestamp:Client.timestamp ->
-  ?time_between_blocks:Evm_node.time_between_blocks ->
-  ?max_blueprints_lag:int ->
-  ?max_blueprints_ahead:int ->
-  ?max_blueprints_catchup:int ->
-  ?catchup_cooldown:int ->
-  ?delayed_inbox_timeout:int ->
-  ?delayed_inbox_min_levels:int ->
-  ?max_number_of_chunks:int ->
-  ?commitment_period:int ->
-  ?challenge_window:int ->
-  ?bootstrap_accounts:string list ->
-  ?sequencer:Account.key ->
-  ?sequencer_pool_address:string ->
-  ?kernel:Uses.t ->
-  ?da_fee:Wei.t ->
-  ?minimum_base_fee_per_gas:Wei.t ->
-  ?preimages_dir:string ->
-  ?maximum_allowed_ticks:int64 ->
-  ?maximum_gas_per_transaction:int64 ->
-  ?max_blueprint_lookahead_in_seconds:int64 ->
-  ?enable_fa_bridge:bool ->
-  ?enable_fast_withdrawal:bool ->
-  ?threshold_encryption:bool ->
-  ?drop_duplicate_when_injection:bool ->
-  ?blueprints_publisher_order_enabled:bool ->
-  ?rollup_history_mode:Sc_rollup_node.history_mode ->
+  kernel:Uses.t ->
+  threshold_encryption:bool ->
   enable_dal:bool ->
-  ?dal_slots:int list ->
   enable_multichain:bool ->
-  ?rpc_server:Evm_node.rpc_server ->
-  ?websockets:bool ->
-  ?history_mode:Evm_node.history_mode ->
-  ?enable_tx_queue:bool ->
-  ?spawn_rpc:int ->
-  ?periodic_snapshot_path:string ->
   Protocol.t ->
   sequencer_setup Lwt.t

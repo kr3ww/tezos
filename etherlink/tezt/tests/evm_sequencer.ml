@@ -240,20 +240,11 @@ let register_sandbox ?tx_pool_tx_per_addr_limit ~title ?set_account_code
   body sequencer
 
 (* Register all variants of a test. *)
-let register_all ?max_delayed_inbox_blueprint_length ?sequencer_rpc_port
-    ?sequencer_private_rpc_port ?genesis_timestamp ?time_between_blocks
-    ?max_blueprints_lag ?max_blueprints_ahead ?max_blueprints_catchup
-    ?catchup_cooldown ?delayed_inbox_timeout ?delayed_inbox_min_levels
-    ?max_number_of_chunks ?bootstrap_accounts ?sequencer ?sequencer_pool_address
-    ?(kernels = Kernel.all) ?da_fee ?minimum_base_fee_per_gas ?preimages_dir
-    ?maximum_allowed_ticks ?maximum_gas_per_transaction
-    ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge ?rollup_history_mode
-    ?commitment_period ?challenge_window ?additional_uses ?rpc_server
-    ?websockets ?enable_fast_withdrawal ?history_mode
+let register_all test_config ?(kernels = Kernel.all)
     ?(use_threshold_encryption = default_threshold_encryption_registration)
     ?(use_dal = default_dal_registration)
-    ?(use_multichain = default_multichain_registration) ?enable_tx_queue
-    ?spawn_rpc ?periodic_snapshot_path ~title ~tags body protocols =
+    ?(use_multichain = default_multichain_registration) ?uses ?additional_uses
+    ~title ~tags body protocols =
   let dal_cases =
     match use_dal with
     | Register_both {extra_tags_with; extra_tags_without} ->
@@ -286,51 +277,22 @@ let register_all ?max_delayed_inbox_blueprint_length ?sequencer_rpc_port
               (* Since the set of RPCs the sequencer has access to is restricted in the multichain case,
                  we need the intermediate RPC node to handle the extra RPCs necessary in the tests. *)
               let spawn_rpc =
-                match spawn_rpc with
+                match test_config.spawn_rpc with
                 | None when enable_multichain -> Some (Port.fresh ())
-                | _ -> spawn_rpc
+                | _ -> test_config.spawn_rpc
               in
+              let test_config = {test_config with spawn_rpc} in
               register_test_for_kernels
                 ~__FILE__
-                ?max_delayed_inbox_blueprint_length
-                ?sequencer_rpc_port
-                ?sequencer_private_rpc_port
-                ?commitment_period
-                ?challenge_window
-                ?genesis_timestamp
-                ?time_between_blocks
-                ?max_blueprints_lag
-                ?max_blueprints_ahead
-                ?max_blueprints_catchup
-                ?catchup_cooldown
-                ?delayed_inbox_timeout
-                ?delayed_inbox_min_levels
-                ?max_number_of_chunks
-                ?bootstrap_accounts
-                ?sequencer
-                ?sequencer_pool_address
+                test_config
                 ~kernels
-                ?da_fee
-                ?minimum_base_fee_per_gas
-                ?preimages_dir
-                ?maximum_allowed_ticks
-                ?maximum_gas_per_transaction
-                ?max_blueprint_lookahead_in_seconds
-                ?enable_fa_bridge
-                ?enable_fast_withdrawal
-                ?additional_uses
-                ?rpc_server
-                ?websockets
-                ?history_mode
                 ~threshold_encryption
-                ?rollup_history_mode
                 ~enable_dal
                 ~enable_multichain
-                ?enable_tx_queue
-                ?spawn_rpc
-                ?periodic_snapshot_path
                 ~title
                 ~tags:(te_tags @ dal_tags @ multichain_tags @ tags)
+                ?uses
+                ?additional_uses
                 body
                 protocols)
             multichain_cases)
@@ -338,16 +300,7 @@ let register_all ?max_delayed_inbox_blueprint_length ?sequencer_rpc_port
     threshold_encryption_cases
 
 (* Register all variants of a test. *)
-let register_multichain_all ?max_delayed_inbox_blueprint_length
-    ?sequencer_rpc_port ?sequencer_private_rpc_port ?genesis_timestamp
-    ?time_between_blocks ?max_blueprints_lag ?max_blueprints_ahead
-    ?max_blueprints_catchup ?catchup_cooldown ?delayed_inbox_timeout
-    ?delayed_inbox_min_levels ?max_number_of_chunks ?bootstrap_accounts
-    ?sequencer ?sequencer_pool_address ?da_fee ?minimum_base_fee_per_gas
-    ?preimages_dir ?maximum_allowed_ticks ?maximum_gas_per_transaction
-    ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge ?rollup_history_mode
-    ?commitment_period ?challenge_window ?additional_uses ?rpc_server
-    ?websockets ?enable_fast_withdrawal ?history_mode ~number_of_chains
+let register_multichain_all test_config ?additional_uses ~number_of_chains
     ?(use_threshold_encryption = default_threshold_encryption_registration)
     ?(use_dal = default_dal_registration) ~title ~tags body protocols =
   let dal_cases =
@@ -372,41 +325,13 @@ let register_multichain_all ?max_delayed_inbox_blueprint_length
         (fun (enable_dal, dal_tags) ->
           register_multichain_test
             ~__FILE__
-            ?max_delayed_inbox_blueprint_length
-            ?sequencer_rpc_port
-            ?sequencer_private_rpc_port
-            ?commitment_period
-            ?challenge_window
-            ?genesis_timestamp
-            ?time_between_blocks
-            ?max_blueprints_lag
-            ?max_blueprints_ahead
-            ?max_blueprints_catchup
-            ?catchup_cooldown
-            ?delayed_inbox_timeout
-            ?delayed_inbox_min_levels
-            ?max_number_of_chunks
-            ?bootstrap_accounts
-            ?sequencer
-            ?sequencer_pool_address
-            ?da_fee
-            ?minimum_base_fee_per_gas
-            ?preimages_dir
-            ?maximum_allowed_ticks
-            ?maximum_gas_per_transaction
-            ?max_blueprint_lookahead_in_seconds
-            ?enable_fa_bridge
-            ?enable_fast_withdrawal
-            ?additional_uses
-            ?rpc_server
-            ?websockets
-            ?history_mode
+            test_config
             ~threshold_encryption
-            ?rollup_history_mode
             ~enable_dal
             ~enable_multichain:true
             ~title
             ~tags:(te_tags @ dal_tags @ tags)
+            ?additional_uses
             ~kernel:Kernel.Latest
             ~number_of_chains
             body
@@ -414,19 +339,17 @@ let register_multichain_all ?max_delayed_inbox_blueprint_length
         dal_cases)
     threshold_encryption_cases
 
-let register_upgrade_all ~title ~tags ~genesis_timestamp
-    ?(time_between_blocks = Evm_node.Nothing) ?(kernels = Kernel.all)
-    ?(upgrade_to = Kernel.upgrade_to) ?(additional_uses = []) scenario protocols
-    =
+let register_upgrade_all ~title ~tags ~genesis_timestamp test_config
+    ?(kernels = Kernel.all) ?(upgrade_to = Kernel.upgrade_to)
+    ?(additional_uses = []) scenario protocols =
   List.iter
     (fun from ->
       let from_tag, _ = Kernel.to_uses_and_tags from in
       let to_ = upgrade_to from in
       let to_tag, to_use = Kernel.to_uses_and_tags to_ in
       register_all
+        {test_config with genesis_timestamp = Some genesis_timestamp}
         ~kernels:[from]
-        ~genesis_timestamp
-        ~time_between_blocks
         ~tags:("upgrade_scenario" :: to_tag :: tags)
         ~title:Format.(sprintf "%s (%s -> %s)" title from_tag to_tag)
         ~additional_uses:(to_use :: additional_uses)
@@ -1074,7 +997,7 @@ end
 
 let test_remove_sequencer =
   register_all
-    ~time_between_blocks:Nothing
+    {default_test_config with time_between_blocks = Some Nothing}
     ~tags:["evm"; "sequencer"; "admin"]
     ~title:"Remove sequencer via sequencer admin contract"
   @@ fun {
@@ -1133,12 +1056,12 @@ let test_remove_sequencer =
 let test_patch_state =
   register_test (* It's a node specific test. *)
     ~__FILE__
+    {default_test_config with time_between_blocks = Some Nothing}
     ~kernel:Kernel.Latest
     ~enable_dal:false
     ~enable_multichain:false
     ~tags:["evm"; "patch"; "state"]
     ~title:"Patch state via command"
-    ~time_between_blocks:Nothing
   @@ fun {sequencer; sc_rollup_node; sc_rollup_address; client; _} _protocol ->
   (* Test patch state for the evm-node. *)
   let path = Durable_storage_path.sequencer in
@@ -1183,9 +1106,9 @@ let test_patch_state =
 
 let test_persistent_state =
   register_all
+    {default_test_config with time_between_blocks = Some Nothing}
     ~tags:["evm"; "sequencer"]
     ~title:"Sequencer state is persistent across runs"
-    ~time_between_blocks:Nothing
   @@ fun {sequencer; _} _protocol ->
   (* Force the sequencer to produce a block. *)
   let*@ _ = produce_block sequencer in
@@ -1255,9 +1178,9 @@ let snapshots_setup {sequencer; observer; _} =
 
 let test_snapshots_lock =
   register_all
+    {default_test_config with time_between_blocks = Some Nothing}
     ~tags:["evm"; "sequencer"; "snapshots"]
     ~title:"Sequencer snapshots export require lock"
-    ~time_between_blocks:Nothing
   @@ fun {sequencer; _} _protocol ->
   Log.info "Export without stopping evm node." ;
   let*? locked = Evm_node.export_snapshot sequencer in
@@ -1270,10 +1193,13 @@ let test_snapshots_lock =
 
 let test_snapshots_import_empty =
   register_all
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      history_mode = Some (Rolling 1);
+    }
     ~tags:["evm"; "sequencer"; "snapshots"]
     ~title:"Import sequencer snapshot in empty data dir"
-    ~time_between_blocks:Nothing
-    ~history_mode:(Rolling 1)
   @@ fun ({sequencer; sc_rollup_node; _} as setup) _protocol ->
   let* _snapshot_file_before, snapshot_file, block_number =
     snapshots_setup setup
@@ -1305,9 +1231,9 @@ let test_snapshots_import_empty =
 
 let test_snapshots_import_populated =
   register_all
+    {default_test_config with time_between_blocks = Some Nothing}
     ~tags:["evm"; "sequencer"; "snapshots"]
     ~title:"Import sequencer snapshot in populated data dir"
-    ~time_between_blocks:Nothing
   @@ fun ({observer; sequencer; _} as setup) _protocol ->
   let* _snapshot_file_before, snapshot_file, block_number =
     snapshots_setup setup
@@ -1329,9 +1255,9 @@ let test_snapshots_import_populated =
 
 let test_snapshots_import_outdated =
   register_all
+    {default_test_config with time_between_blocks = Some Nothing}
     ~tags:["evm"; "sequencer"; "snapshots"]
     ~title:"Import outdated sequencer snapshot"
-    ~time_between_blocks:Nothing
   @@ fun ({sequencer; _} as setup) _protocol ->
   let* snapshot_file_before, _snapshot_file, _block_number =
     snapshots_setup setup
@@ -1352,9 +1278,9 @@ let test_snapshots_import_outdated =
    https://gitlab.com/tezos/tezos/-/merge_requests/14794. *)
 let test_snapshots_reexport =
   register_all
+    {default_test_config with time_between_blocks = Some Nothing}
     ~tags:["evm"; "sequencer"; "snapshots"]
     ~title:"Import sequencer snapshot and re-export"
-    ~time_between_blocks:Nothing
   @@ fun ({sequencer; sc_rollup_node; _} as setup) _protocol ->
   let* _snapshot_file_before, snapshot_file, _block_number =
     snapshots_setup setup
@@ -1379,7 +1305,7 @@ let test_snapshots protocols =
 
 let test_publish_blueprints =
   register_all
-    ~time_between_blocks:Nothing
+    {default_test_config with time_between_blocks = Some Nothing}
     ~tags:["evm"; "sequencer"; "data"]
     ~title:"Sequencer publishes the blueprints to L1"
     ~use_dal:ci_enabled_dal_registration
@@ -1408,8 +1334,11 @@ let test_publish_blueprints =
 let test_sequencer_too_ahead =
   let max_blueprints_ahead = 5 in
   register_all
-    ~max_blueprints_ahead
-    ~time_between_blocks:Nothing
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      max_blueprints_ahead = Some max_blueprints_ahead;
+    }
     ~tags:["evm"; "max_blueprint_ahead"]
     ~title:"Sequencer locks production if it's too ahead"
     ~use_dal:ci_enabled_dal_registration
@@ -1471,10 +1400,13 @@ let test_resilient_to_rollup_node_disconnect =
   let catchup_cooldown = 10 in
   let first_batch_blueprints_count = 5 in
   register_all
-    ~max_blueprints_lag
-    ~max_blueprints_catchup
-    ~catchup_cooldown
-    ~time_between_blocks:Nothing
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      max_blueprints_lag = Some max_blueprints_lag;
+      max_blueprints_catchup = Some max_blueprints_catchup;
+      catchup_cooldown = Some catchup_cooldown;
+    }
     ~tags:["evm"; "sequencer"; "data"; Tag.flaky]
     ~title:"Sequencer is resilient to rollup node disconnection"
     ~use_dal:ci_enabled_dal_registration
@@ -1609,7 +1541,7 @@ let test_resilient_to_rollup_node_disconnect =
 
 let test_can_fetch_blueprint =
   register_all
-    ~time_between_blocks:Nothing
+    {default_test_config with time_between_blocks = Some Nothing}
     ~tags:["evm"; "sequencer"; "data"]
     ~title:"Sequencer can provide blueprints on demand"
   @@ fun {sequencer; _} _protocol ->
@@ -1644,7 +1576,7 @@ let test_can_fetch_blueprint =
 
 let test_can_fetch_smart_rollup_address =
   register_all
-    ~time_between_blocks:Nothing
+    {default_test_config with time_between_blocks = Some Nothing}
     ~tags:["evm"; "sequencer"; "rpc"]
     ~title:"Sequencer can return the smart rollup address on demand"
   @@ fun {sequencer; sc_rollup_address; _} _protocol ->
@@ -1657,7 +1589,7 @@ let test_can_fetch_smart_rollup_address =
 
 let test_send_transaction_to_delayed_inbox =
   register_all
-    ~da_fee:arb_da_fee_for_delayed_inbox
+    {default_test_config with da_fee = Some arb_da_fee_for_delayed_inbox}
     ~tags:["evm"; "sequencer"; "delayed_inbox"]
     ~title:"Send a transaction to the delayed inbox"
   @@ fun {client; l1_contracts; sc_rollup_address; sc_rollup_node; _} _protocol
@@ -1700,7 +1632,7 @@ let test_send_transaction_to_delayed_inbox =
 
 let test_send_deposit_to_delayed_inbox =
   register_all
-    ~da_fee:arb_da_fee_for_delayed_inbox
+    {default_test_config with da_fee = Some arb_da_fee_for_delayed_inbox}
     ~tags:["evm"; "sequencer"; "delayed_inbox"; "deposit"]
     ~title:"Send a deposit to the delayed inbox"
   @@ fun {client; l1_contracts; sc_rollup_address; sc_rollup_node; _} _protocol
@@ -1756,7 +1688,7 @@ let test_send_deposit_to_delayed_inbox =
 
 let test_rpc_produceBlock =
   register_all
-    ~time_between_blocks:Nothing
+    {default_test_config with time_between_blocks = Some Nothing}
     ~tags:["evm"; "sequencer"; "produce_block"]
     ~title:"RPC method produceBlock"
   @@ fun {sequencer; _} _protocol ->
@@ -1782,7 +1714,7 @@ let block_number_multichain observers =
 
 let test_multichain_produceBlock =
   register_multichain_all
-    ~time_between_blocks:Nothing
+    {default_test_config with time_between_blocks = Some Nothing}
     ~tags:[Tag.flaky; "evm"; "multichain"; "produce_block"]
     ~title:"RPC method produceBlock in a multichain environment"
   @@ fun {sequencer; observers; sc_rollup_node; client; proxys; _} _protocol ->
@@ -1842,10 +1774,13 @@ let wait_for_delayed_inbox_add_tx_and_injected ~sequencer ~sc_rollup_node
 
 let test_delayed_transfer_is_included =
   register_all
-    ~da_fee:arb_da_fee_for_delayed_inbox
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      da_fee = Some arb_da_fee_for_delayed_inbox;
+    }
     ~tags:["evm"; "sequencer"; "delayed_inbox"; "inclusion"]
     ~title:"Delayed transaction is included"
-    ~time_between_blocks:Nothing
   @@ fun {
            client;
            l1_contracts;
@@ -1904,11 +1839,14 @@ let test_delayed_transfer_is_included =
 
 let test_largest_delayed_transfer_is_included =
   register_all
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      da_fee = Some arb_da_fee_for_delayed_inbox;
+    }
     ~kernels:[Kernel.Latest]
-    ~da_fee:arb_da_fee_for_delayed_inbox
     ~tags:["evm"; "sequencer"; "delayed_inbox"; "inclusion"]
     ~title:"Largest possible delayed transaction is included"
-    ~time_between_blocks:Nothing
   @@ fun {
            client;
            l1_contracts;
@@ -1984,8 +1922,11 @@ let test_largest_delayed_transfer_is_included =
 
 let test_delayed_deposit_is_included =
   register_all
-    ~time_between_blocks:Nothing
-    ~da_fee:arb_da_fee_for_delayed_inbox
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      da_fee = Some arb_da_fee_for_delayed_inbox;
+    }
     ~tags:["evm"; "sequencer"; "delayed_inbox"; "inclusion"; "deposit"]
     ~title:"Delayed deposit is included"
     ~use_dal:ci_enabled_dal_registration
@@ -2098,16 +2039,19 @@ let ticket_balance ~ticket_hash ~account endpoint =
 
 let test_delayed_fa_deposit_is_included =
   register_all
-    ~da_fee:arb_da_fee_for_delayed_inbox
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      da_fee = Some arb_da_fee_for_delayed_inbox;
+      enable_fa_bridge = Some true;
+    }
     ~tags:
       [
         "evm"; "sequencer"; "delayed_inbox"; "inclusion"; "fa_deposit"; "enabled";
       ]
     ~title:"Delayed FA deposit is included"
-    ~enable_fa_bridge:true
     ~kernels:[Kernel.Latest]
     ~additional_uses:[Constant.octez_codec]
-    ~time_between_blocks:Nothing
   @@ fun {
            client;
            l1_contracts;
@@ -2166,7 +2110,12 @@ let test_delayed_fa_deposit_is_included =
 
 let test_delayed_fa_deposit_is_ignored_if_feature_disabled =
   register_all
-    ~da_fee:arb_da_fee_for_delayed_inbox
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      da_fee = Some arb_da_fee_for_delayed_inbox;
+      enable_fa_bridge = Some false;
+    }
     ~tags:
       [
         "evm";
@@ -2177,10 +2126,8 @@ let test_delayed_fa_deposit_is_ignored_if_feature_disabled =
         "disabled";
       ]
     ~title:"Delayed FA deposit is ignored if bridge feature is disabled"
-    ~enable_fa_bridge:false
     ~kernels:[Kernel.Latest]
     ~additional_uses:[Constant.octez_codec]
-    ~time_between_blocks:Nothing
   @@ fun {
            client;
            l1_contracts;
@@ -2234,12 +2181,15 @@ let test_delayed_fa_deposit_is_ignored_if_feature_disabled =
 
 let test_delayed_transaction_peeked =
   register_all
-    ~da_fee:arb_da_fee_for_delayed_inbox
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      da_fee = Some arb_da_fee_for_delayed_inbox;
+      enable_fa_bridge = Some false;
+    }
     ~tags:["evm"; "sequencer"; "delayed_inbox"; "failure"]
     ~title:"Delayed deposit is removed only when it is applied"
-    ~enable_fa_bridge:false
     ~kernels:[Kernel.Latest]
-    ~time_between_blocks:Nothing
   @@ fun {
            client;
            l1_contracts;
@@ -2298,12 +2248,15 @@ let test_delayed_transaction_peeked =
 
 let test_invalid_delayed_transaction =
   register_all
-    ~da_fee:arb_da_fee_for_delayed_inbox
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      da_fee = Some arb_da_fee_for_delayed_inbox;
+      enable_fa_bridge = Some false;
+    }
     ~tags:["evm"; "sequencer"; "delayed_inbox"; "invalid"]
     ~title:"Delayed transaction is removed even when invalid"
-    ~enable_fa_bridge:false
     ~kernels:[Kernel.Latest]
-    ~time_between_blocks:Nothing
   @@ fun {
            client;
            l1_contracts;
@@ -2380,7 +2333,14 @@ let call_fa_withdraw ?timestamp ?expect_failure ~sender ~endpoint ~evm_node
 
 let test_fa_withdrawal_is_included =
   register_all
-    ~da_fee:Wei.one
+    {
+      default_test_config with
+      da_fee = Some Wei.one;
+      enable_fa_bridge = Some true;
+      commitment_period = Some 5;
+      challenge_window = Some 5;
+      time_between_blocks = Some Nothing;
+    }
     ~tags:
       [
         "evm";
@@ -2391,11 +2351,7 @@ let test_fa_withdrawal_is_included =
         "enabled";
       ]
     ~title:"FA withdrawal is included"
-    ~enable_fa_bridge:true
-    ~commitment_period:5
-    ~challenge_window:5
     ~kernels:[Kernel.Latest]
-    ~time_between_blocks:Nothing
     ~additional_uses:[Constant.octez_codec]
   @@ fun {
            client;
@@ -2532,7 +2488,12 @@ let test_fa_withdrawal_is_included =
 
 let test_fa_reentrant_deposit_reverts =
   register_all
-    ~da_fee:Wei.one
+    {
+      default_test_config with
+      da_fee = Some Wei.one;
+      enable_fa_bridge = Some true;
+      time_between_blocks = Some Nothing;
+    }
     ~tags:
       [
         "evm";
@@ -2543,9 +2504,7 @@ let test_fa_reentrant_deposit_reverts =
         "reentrancy";
       ]
     ~title:"FA Deposit cannot do reentrancy"
-    ~enable_fa_bridge:true
     ~kernels:[Kernel.Latest]
-    ~time_between_blocks:Nothing
     ~additional_uses:[Constant.octez_codec]
   @@ fun {
            client;
@@ -2627,8 +2586,11 @@ let test_fa_reentrant_deposit_reverts =
 
 let test_delayed_deposit_from_init_rollup_node =
   register_all
-    ~da_fee:arb_da_fee_for_delayed_inbox
-    ~time_between_blocks:Nothing
+    {
+      default_test_config with
+      da_fee = Some arb_da_fee_for_delayed_inbox;
+      time_between_blocks = Some Nothing;
+    }
     ~tags:["evm"; "sequencer"; "delayed_inbox"; "init"]
     ~title:"Delayed inbox is populated at init from rollup node"
   @@ fun {
@@ -2701,11 +2663,15 @@ let test_delayed_deposit_from_init_rollup_node =
 (** test to initialise a sequencer data dir based on a rollup node data dir *)
 let test_init_from_rollup_node_data_dir =
   register_all
-  (* TODO: https://gitlab.com/tezos/tezos/-/issues/7285
-     Replace by [Any] after the next upgrade
-  *)
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      rollup_history_mode = Some Archive;
+    }
+    (* TODO: https://gitlab.com/tezos/tezos/-/issues/7285
+       Replace by [Any] after the next upgrade
+    *)
     ~kernels:[Latest]
-    ~time_between_blocks:Nothing
     ~tags:["evm"; "rollup_node"; "init"; "reconstruct"]
     ~title:"Init evm node sequencer data dir from a rollup node data dir"
       (* TODO: https://gitlab.com/tezos/tezos/-/issues/7505
@@ -2714,7 +2680,6 @@ let test_init_from_rollup_node_data_dir =
          Evm_node.init_from_rollup_node_data_dir until this issue is
          fixed. Enable DAL once it is done. *)
     ~use_dal:Register_without_feature
-    ~rollup_history_mode:Archive
   @@ fun {sc_rollup_node; sequencer; observer; proxy; client; _} _protocol ->
   (* a sequencer is needed to produce an initial block *)
   let* () =
@@ -2754,7 +2719,7 @@ let test_init_from_rollup_node_data_dir =
 
 let test_init_from_rollup_node_with_delayed_inbox =
   register_all
-    ~time_between_blocks:Nothing
+    {default_test_config with time_between_blocks = Some Nothing}
     ~kernels:[Kernel.Latest]
     ~tags:["evm"; "rollup_node"; "init"; "delayed_inbox"; "omit"]
     ~title:
@@ -2853,7 +2818,7 @@ let test_observer_applies_blueprint =
   let levels_to_wait = 3 in
   let timeout = 30. in
   register_all
-    ~time_between_blocks:Nothing
+    {default_test_config with time_between_blocks = Some Nothing}
     ~tags:["evm"; "observer"]
     ~title:"Can start an Observer node"
   @@ fun {sequencer = sequencer_node; observer = observer_node; _} _protocol ->
@@ -2877,7 +2842,7 @@ let test_observer_applies_blueprint =
 
 let test_observer_applies_blueprint_dont_track_rollup_node =
   register_all
-    ~time_between_blocks:Nothing
+    {default_test_config with time_between_blocks = Some Nothing}
     ~tags:["evm"; "observer"; "dont_track_rollup_node"]
     ~title:"Can start an Observer node without a rollup node"
   @@ fun {
@@ -2928,7 +2893,7 @@ let test_observer_applies_blueprint_dont_track_rollup_node =
 
 let test_observer_applies_blueprint_from_rpc_node =
   register_all
-    ~time_between_blocks:Nothing
+    {default_test_config with time_between_blocks = Some Nothing}
     ~tags:["evm"; "observer"; "rpc_mode"]
     ~title:"Can start an Observer node tracking a RPC node"
   @@ fun {sequencer = sequencer_node; sc_rollup_node; _} _protocol ->
@@ -2993,7 +2958,7 @@ let test_observer_applies_blueprint_from_rpc_node =
 
 let test_observer_applies_blueprint_when_restarted =
   register_all
-    ~time_between_blocks:Nothing
+    {default_test_config with time_between_blocks = Some Nothing}
     ~tags:["evm"; "observer"]
     ~title:"Can restart an Observer node"
   @@ fun {sequencer; observer; _} _protocol ->
@@ -3013,9 +2978,9 @@ let test_observer_applies_blueprint_when_restarted =
 
 let test_get_balance_block_param =
   register_all
+    {default_test_config with time_between_blocks = Some Nothing}
     ~tags:["evm"; "sequencer"; "rpc"; "get_balance"; "block_param"]
     ~title:"RPC method getBalance uses block parameter"
-    ~time_between_blocks:Nothing
   @@ fun {sequencer; sc_rollup_node; proxy; client; _} _protocol ->
   (* Transfer funds to a random address. *)
   let address = "0xB7A97043983f24991398E5a82f63F4C58a417185" in
@@ -3104,9 +3069,9 @@ let test_get_balance_block_param =
 
 let test_get_block_by_number_block_param =
   register_all
+    {default_test_config with time_between_blocks = Some Nothing}
     ~tags:["evm"; "sequencer"; "rpc"; "get_block_by_number"; "block_param"]
     ~title:"RPC method getBlockByNumber uses block parameter"
-    ~time_between_blocks:Nothing
   @@ fun {sequencer; observer; sc_rollup_node; proxy; client; _} _protocols ->
   let observer_offset = 3l in
   let* () =
@@ -3174,9 +3139,9 @@ let test_get_block_by_number_block_param =
 
 let test_extended_block_param =
   register_all
+    {default_test_config with time_between_blocks = Some Nothing}
     ~tags:["evm"; "sequencer"; "rpc"; "block_param"; "counter"]
     ~title:"Supports extended block parameter"
-    ~time_between_blocks:Nothing
   @@ fun {sequencer; _} _protocols ->
   (*
      In this test we will deploy a counter contract, increments its counter
@@ -3273,7 +3238,7 @@ let test_extended_block_param =
 
 let test_observer_applies_blueprint_when_sequencer_restarted =
   register_all
-    ~time_between_blocks:Nothing
+    {default_test_config with time_between_blocks = Some Nothing}
     ~tags:["evm"; "observer"]
     ~title:"Can restart the sequencer node"
   @@ fun {sequencer; observer; _} _protocol ->
@@ -3303,7 +3268,13 @@ let test_observer_forwards_transaction =
   let tags = ["evm"; "observer"; "transaction"] in
   let title = "Observer forwards transaction" in
   let tbb = 1. in
-  register_all ~time_between_blocks:(Time_between_blocks tbb) ~tags ~title
+  register_all
+    {
+      default_test_config with
+      time_between_blocks = Some (Time_between_blocks tbb);
+    }
+    ~tags
+    ~title
   @@ fun {sequencer = sequencer_node; observer = observer_node; _} _protocol ->
   (* Ensure the sequencer has produced the block. *)
   let* () =
@@ -3338,7 +3309,10 @@ let test_observer_forwards_transaction =
 
 let test_observer_timeout_when_necessary =
   register_all
-    ~time_between_blocks:(Time_between_blocks 3.)
+    {
+      default_test_config with
+      time_between_blocks = Some (Time_between_blocks 3.);
+    }
     ~tags:["evm"; "observer"; "timeout"]
     ~title:"Observer timeouts when blocks do not arrive quickly enough"
   @@ fun {sequencer; observer; _} _ ->
@@ -3368,9 +3342,12 @@ let test_sequencer_is_reimbursed =
      verify its balance increases. *)
   let sequencer_pool_address = "0xb7a97043983f24991398e5a82f63f4c58a417185" in
   register_all
-    ~da_fee:Wei.one
-    ~time_between_blocks:(Time_between_blocks tbb)
-    ~sequencer_pool_address
+    {
+      default_test_config with
+      da_fee = Some Wei.one;
+      time_between_blocks = Some (Time_between_blocks tbb);
+      sequencer_pool_address = Some sequencer_pool_address;
+    }
     ~tags:["evm"; "sequencer"; "transaction"]
     ~title:"Sequencer is reimbursed for DA fees"
   @@ fun {sequencer = sequencer_node; _} _protocol ->
@@ -3437,9 +3414,12 @@ let test_self_upgrade_kernel =
   in
   let activation_timestamp = "2020-01-01T00:00:10Z" in
   register_all
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      genesis_timestamp = Some genesis_timestamp;
+    }
     ~kernels:[Latest]
-    ~genesis_timestamp
-    ~time_between_blocks:Nothing
     ~tags:["evm"; "sequencer"; "upgrade"; "self"]
     ~title:"EVM Kernel can upgrade to itself"
   @@ fun {
@@ -3511,7 +3491,7 @@ let test_self_upgrade_kernel =
 
 let test_empty_block_on_upgrade =
   register_all
-    ~time_between_blocks:Nothing
+    {default_test_config with time_between_blocks = Some Nothing}
     ~tags:["evm"; "sequencer"; "upgrade"; "empty"]
     ~title:"Sequencer produces an empty block in case of upgrade."
   @@ fun {
@@ -3587,9 +3567,9 @@ let test_upgrade_kernel_auto_sync =
   in
   let activation_timestamp = "2020-01-01T00:00:10Z" in
   register_upgrade_all
+    {default_test_config with time_between_blocks = Some Nothing}
     ~kernels:[Mainnet; Ghostnet]
     ~genesis_timestamp
-    ~time_between_blocks:Nothing
     ~tags:["evm"; "sequencer"; "upgrade"; "auto"; "sync"]
     ~title:"Rollup-node kernel upgrade is applied to the sequencer state."
   @@ fun from
@@ -3705,10 +3685,10 @@ let test_legacy_deposits_dispatched_after_kernel_upgrade =
   in
   let activation_timestamp = "2020-01-01T00:00:01Z" in
   register_upgrade_all
+    {default_test_config with time_between_blocks = Some Nothing}
     ~kernels:[Mainnet; Ghostnet]
     ~upgrade_to:(fun _ -> Latest)
     ~genesis_timestamp
-    ~time_between_blocks:Nothing
     ~tags:["evm"; "sequencer"; "upgrade"; "deposit"; "legacy"; "delayed"]
     ~title:
       "After kernel upgrade a legacy deposit from delayed inbox can be decoded \
@@ -3813,10 +3793,13 @@ let test_legacy_deposits_dispatched_after_kernel_upgrade =
 let test_clean_bps =
   let sequencer_account = Constant.bootstrap1 in
   register_all
-    ~sequencer:sequencer_account
-    ~time_between_blocks:Nothing
-    ~delayed_inbox_timeout:0
-    ~delayed_inbox_min_levels:1
+    {
+      default_test_config with
+      sequencer = sequencer_account;
+      time_between_blocks = Some Nothing;
+      delayed_inbox_timeout = Some 0;
+      delayed_inbox_min_levels = Some 1;
+    }
     ~title:"All blueprints are cleared on flush"
     ~tags:["evm"; "flush"; "clean"]
     ~use_dal:Register_without_feature
@@ -3908,10 +3891,13 @@ let test_clean_bps =
 
 let test_delayed_inbox_flushing_event =
   register_all
-    ~time_between_blocks:Nothing
-    ~delayed_inbox_timeout:0
-    ~delayed_inbox_min_levels:1
-    ~da_fee:arb_da_fee_for_delayed_inbox
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      delayed_inbox_timeout = Some 0;
+      delayed_inbox_min_levels = Some 1;
+      da_fee = Some arb_da_fee_for_delayed_inbox;
+    }
     ~tags:["evm"; "sequencer"; "delayed_inbox"; "timeout"; "flush"]
     ~title:"Flush delayed inbox event"
     ~use_dal:Register_without_feature
@@ -3975,10 +3961,13 @@ let test_delayed_inbox_flushing_event =
 
 let test_flushed_blueprint_reorg =
   register_all
-    ~time_between_blocks:Nothing
-    ~delayed_inbox_timeout:0
-    ~delayed_inbox_min_levels:1
-    ~da_fee:arb_da_fee_for_delayed_inbox
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      delayed_inbox_timeout = Some 0;
+      delayed_inbox_min_levels = Some 1;
+      da_fee = Some arb_da_fee_for_delayed_inbox;
+    }
     ~tags:["evm"; "sequencer"; "delayed_inbox"; "timeout"; "flush"; "reorg"]
     ~title:"Flush delayed inbox event leads to reorg"
     ~use_dal:Register_without_feature
@@ -4100,11 +4089,14 @@ let test_flushed_blueprint_reorg =
 
 let test_multiple_flushed_blueprints =
   register_all
-    ~max_delayed_inbox_blueprint_length:1
-    ~time_between_blocks:Nothing
-    ~delayed_inbox_timeout:0
-    ~delayed_inbox_min_levels:1
-    ~da_fee:arb_da_fee_for_delayed_inbox
+    {
+      default_test_config with
+      max_delayed_inbox_blueprint_length = Some 1;
+      time_between_blocks = Some Nothing;
+      delayed_inbox_timeout = Some 0;
+      delayed_inbox_min_levels = Some 1;
+      da_fee = Some arb_da_fee_for_delayed_inbox;
+    }
     ~tags:
       [
         "evm";
@@ -4241,10 +4233,13 @@ let test_multiple_flushed_blueprints =
 
 let test_observer_reorg_on_blueprint_stream =
   register_all
-    ~time_between_blocks:Nothing
-    ~delayed_inbox_timeout:0
-    ~delayed_inbox_min_levels:1
-    ~da_fee:arb_da_fee_for_delayed_inbox
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      delayed_inbox_timeout = Some 0;
+      delayed_inbox_min_levels = Some 1;
+      da_fee = Some arb_da_fee_for_delayed_inbox;
+    }
     ~tags:["evm"; "sequencer"; "delayed_inbox"; "timeout"; "flush"; "reorg"]
     ~title:
       "Observer tracking a rollup node reorganizes after blueprint on stream"
@@ -4354,10 +4349,13 @@ let test_observer_reorg_on_blueprint_stream =
 
 let test_observer_reorg_on_blueprint_catchup =
   register_all
-    ~time_between_blocks:Nothing
-    ~delayed_inbox_timeout:0
-    ~delayed_inbox_min_levels:1
-    ~da_fee:arb_da_fee_for_delayed_inbox
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      delayed_inbox_timeout = Some 0;
+      delayed_inbox_min_levels = Some 1;
+      da_fee = Some arb_da_fee_for_delayed_inbox;
+    }
     ~tags:["evm"; "sequencer"; "delayed_inbox"; "timeout"; "flush"; "reorg"]
     ~title:"Observer reorganizes after blueprint on catchup"
     ~use_dal:Register_without_feature
@@ -4478,10 +4476,13 @@ let test_observer_reorg_on_blueprint_catchup =
    L2 level as the flush event. *)
 let test_flushed_blueprint_reorg_late =
   register_all
-    ~time_between_blocks:Nothing
-    ~delayed_inbox_timeout:0
-    ~delayed_inbox_min_levels:1
-    ~da_fee:arb_da_fee_for_delayed_inbox
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      delayed_inbox_timeout = Some 0;
+      delayed_inbox_min_levels = Some 1;
+      da_fee = Some arb_da_fee_for_delayed_inbox;
+    }
     ~tags:
       ["evm"; "sequencer"; "delayed_inbox"; "timeout"; "flush"; "reorg"; "late"]
     ~title:"Flush delayed inbox event leads to reorg, including late delayed tx"
@@ -4597,10 +4598,13 @@ let test_flushed_blueprint_reorg_late =
    L2 level as the flush event, and transactions were included but too late. *)
 let test_flushed_blueprint_reorg_done_late =
   register_all
-    ~time_between_blocks:Nothing
-    ~delayed_inbox_timeout:0
-    ~delayed_inbox_min_levels:1
-    ~da_fee:arb_da_fee_for_delayed_inbox
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      delayed_inbox_timeout = Some 0;
+      delayed_inbox_min_levels = Some 1;
+      da_fee = Some arb_da_fee_for_delayed_inbox;
+    }
     ~tags:
       [
         "evm";
@@ -4736,11 +4740,15 @@ let test_upgrade_injected_before_flush_level =
   let activation_timestamp = "2020-01-01T00:01:00Z" in
   let after_timestamp = "2020-01-01T00:02:00Z" in
   register_all
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      genesis_timestamp =
+        Some Client.(At (Time.of_notation_exn genesis_timestamp));
+      delayed_inbox_timeout = Some 0;
+      delayed_inbox_min_levels = Some 1;
+    }
     ~kernels:[Latest]
-    ~time_between_blocks:Nothing
-    ~genesis_timestamp:Client.(At (Time.of_notation_exn genesis_timestamp))
-    ~delayed_inbox_timeout:0
-    ~delayed_inbox_min_levels:1
     ~tags:
       [
         "evm";
@@ -4863,11 +4871,15 @@ let test_upgrade_activated_after_flush_level =
   let activation_timestamp = "2020-01-01T00:01:00Z" in
   let after_timestamp = "2020-01-01T00:02:00Z" in
   register_all
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      genesis_timestamp =
+        Some Client.(At (Time.of_notation_exn genesis_timestamp));
+      delayed_inbox_timeout = Some 0;
+      delayed_inbox_min_levels = Some 1;
+    }
     ~kernels:[Latest]
-    ~time_between_blocks:Nothing
-    ~genesis_timestamp:Client.(At (Time.of_notation_exn genesis_timestamp))
-    ~delayed_inbox_timeout:0
-    ~delayed_inbox_min_levels:1
     ~tags:
       [
         "evm";
@@ -5013,11 +5025,15 @@ let test_upgrade_injected_after_flush_level =
   let activation_timestamp = "2020-01-01T00:01:00Z" in
   let after_timestamp = "2020-01-01T00:02:00Z" in
   register_all
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      genesis_timestamp =
+        Some Client.(At (Time.of_notation_exn genesis_timestamp));
+      delayed_inbox_timeout = Some 0;
+      delayed_inbox_min_levels = Some 1;
+    }
     ~kernels:[Latest]
-    ~time_between_blocks:Nothing
-    ~genesis_timestamp:Client.(At (Time.of_notation_exn genesis_timestamp))
-    ~delayed_inbox_timeout:0
-    ~delayed_inbox_min_levels:1
     ~tags:
       [
         "evm";
@@ -5160,11 +5176,14 @@ let test_flushed_blueprint_reorg_upgrade =
   let activation_timestamp = "2020-01-01T00:00:10Z" in
   let after_timestamp = "2020-01-01T00:00:15Z" in
   register_all
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      genesis_timestamp = Some genesis_timestamp;
+      delayed_inbox_timeout = Some 0;
+      delayed_inbox_min_levels = Some 1;
+    }
     ~kernels:[Latest]
-    ~time_between_blocks:Nothing
-    ~genesis_timestamp
-    ~delayed_inbox_timeout:0
-    ~delayed_inbox_min_levels:1
     ~tags:
       [
         "evm";
@@ -5305,9 +5324,12 @@ let test_flushed_blueprint_reorg_upgrade =
 
 let test_delayed_transfer_timeout =
   register_all
-    ~delayed_inbox_timeout:3
-    ~delayed_inbox_min_levels:1
-    ~da_fee:arb_da_fee_for_delayed_inbox
+    {
+      default_test_config with
+      delayed_inbox_timeout = Some 3;
+      delayed_inbox_min_levels = Some 1;
+      da_fee = Some arb_da_fee_for_delayed_inbox;
+    }
     ~tags:["evm"; "sequencer"; "delayed_inbox"; "timeout"]
     ~title:"Delayed transaction timeout"
     ~use_dal:ci_enabled_dal_registration
@@ -5373,11 +5395,15 @@ let test_delayed_transfer_timeout =
 
 let test_forced_blueprint_takes_pred_timestamp =
   register_all
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      genesis_timestamp =
+        Some Client.(At (Time.of_notation_exn "2020-01-01T00:00:00Z"));
+      delayed_inbox_timeout = Some 1;
+      delayed_inbox_min_levels = Some 1;
+    }
     ~kernels:[Kernel.Latest]
-    ~time_between_blocks:Nothing
-    ~genesis_timestamp:Client.(At (Time.of_notation_exn "2020-01-01T00:00:00Z"))
-    ~delayed_inbox_timeout:1
-    ~delayed_inbox_min_levels:1
     ~tags:["evm"; "sequencer"; "delayed_inbox"; "timeout"]
     ~title:"Forced blueprint can take predecessor timestamp"
   @@ fun {
@@ -5433,11 +5459,15 @@ let test_forced_blueprint_takes_pred_timestamp =
 
 let test_forced_blueprint_takes_l1_timestamp =
   register_all
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      genesis_timestamp =
+        Some Client.(At (Time.of_notation_exn "2020-01-01T00:00:00Z"));
+      delayed_inbox_timeout = Some 1;
+      delayed_inbox_min_levels = Some 1;
+    }
     ~kernels:[Kernel.Latest]
-    ~time_between_blocks:Nothing
-    ~genesis_timestamp:Client.(At (Time.of_notation_exn "2020-01-01T00:00:00Z"))
-    ~delayed_inbox_timeout:1
-    ~delayed_inbox_min_levels:1
     ~tags:["evm"; "sequencer"; "delayed_inbox"; "timeout"]
     ~title:"Forced blueprint can take l1 timestamp"
   @@ fun {
@@ -5487,9 +5517,12 @@ let test_forced_blueprint_takes_l1_timestamp =
 
 let test_delayed_transfer_timeout_fails_l1_levels =
   register_all
-    ~delayed_inbox_timeout:3
-    ~delayed_inbox_min_levels:20
-    ~da_fee:arb_da_fee_for_delayed_inbox
+    {
+      default_test_config with
+      delayed_inbox_timeout = Some 3;
+      delayed_inbox_min_levels = Some 20;
+      da_fee = Some arb_da_fee_for_delayed_inbox;
+    }
     ~tags:["evm"; "sequencer"; "delayed_inbox"; "timeout"; "min_levels"]
     ~title:"Delayed transaction timeout considers l1 level"
     ~use_dal:ci_enabled_dal_registration
@@ -5570,10 +5603,10 @@ let test_force_kernel_upgrade_too_early =
     Client.(At (Time.of_notation_exn "2020-01-10T00:00:00Z"))
   in
   register_upgrade_all
+    {default_test_config with time_between_blocks = Some Nothing}
     ~kernels:[Latest]
     ~upgrade_to:(fun _ -> Ghostnet)
     ~genesis_timestamp
-    ~time_between_blocks:Nothing
     ~tags:["evm"; "sequencer"; "upgrade"; "force"]
     ~title:"Force kernel upgrade fail too early"
   @@ fun _from
@@ -5633,10 +5666,13 @@ let test_force_kernel_upgrade =
     Client.(At (Time.of_notation_exn "2020-01-10T00:00:00Z"))
   in
   register_all
-    ~time_between_blocks:Nothing
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      genesis_timestamp = Some genesis_timestamp;
+    }
     ~kernels:[Latest]
     ~tags:["evm"; "sequencer"; "upgrade"; "force"]
-    ~genesis_timestamp
     ~title:"Force kernel upgrade"
     ~additional_uses:[Constant.WASM.debug_kernel]
   @@ fun {
@@ -5719,9 +5755,12 @@ let test_external_transaction_to_delayed_inbox_fails =
      Since we want to test what happens when the tx is actually submitted, we
      bypass the da fee check here. *)
   register_all
-    ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
-    ~time_between_blocks:Nothing
-    ~bootstrap_accounts:Eth_account.lots_of_address
+    {
+      default_test_config with
+      minimum_base_fee_per_gas = Some base_fee_for_hardcoded_tx;
+      time_between_blocks = Some Nothing;
+      bootstrap_accounts = Eth_account.lots_of_address;
+    }
     ~tags:["evm"; "sequencer"; "delayed_inbox"; "external"]
     ~title:"Sending an external transaction to the delayed inbox fails"
   @@ fun {client; sequencer; proxy; sc_rollup_node; _} _protocol ->
@@ -5747,9 +5786,12 @@ let test_external_transaction_to_delayed_inbox_fails =
 
 let test_proxy_node_can_forward_to_evm_endpoint =
   register_all
-    ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
-    ~time_between_blocks:Nothing
-    ~bootstrap_accounts:Eth_account.lots_of_address
+    {
+      default_test_config with
+      minimum_base_fee_per_gas = Some base_fee_for_hardcoded_tx;
+      time_between_blocks = Some Nothing;
+      bootstrap_accounts = Eth_account.lots_of_address;
+    }
     ~tags:["proxy"; "evm_node_endpoint"]
     ~title:"Proxy node can forward transactions to another EVM node"
   @@ fun {sequencer; proxy; sc_rollup_node; client; _} _protocol ->
@@ -5804,9 +5846,12 @@ let test_delayed_inbox_flushing =
      timed out yet.
   *)
   register_all
-    ~delayed_inbox_timeout:1
-    ~delayed_inbox_min_levels:20
-    ~da_fee:arb_da_fee_for_delayed_inbox
+    {
+      default_test_config with
+      delayed_inbox_timeout = Some 1;
+      delayed_inbox_min_levels = Some 20;
+      da_fee = Some arb_da_fee_for_delayed_inbox;
+    }
     ~tags:["evm"; "sequencer"; "delayed_inbox"; "timeout"]
     ~title:"Delayed inbox flushing"
   @@ fun {
@@ -5899,7 +5944,7 @@ let test_delayed_inbox_flushing =
 
 let test_no_automatic_block_production =
   register_all
-    ~time_between_blocks:Nothing
+    {default_test_config with time_between_blocks = Some Nothing}
     ~tags:["evm"; "sequencer"; "block"]
     ~title:"No automatic block production"
   @@ fun {sequencer; _} _protocol ->
@@ -5935,9 +5980,13 @@ let test_no_automatic_block_production =
 
 let test_non_increasing_timestamp =
   register_all
-    ~genesis_timestamp:Client.(At (Time.of_notation_exn "2020-01-01T00:00:00Z"))
+    {
+      default_test_config with
+      genesis_timestamp =
+        Some Client.(At (Time.of_notation_exn "2020-01-01T00:00:00Z"));
+      time_between_blocks = Some Nothing;
+    }
     ~kernels:[Kernel.Latest]
-    ~time_between_blocks:Nothing
     ~tags:["evm"; "sequencer"; "block"; "timestamp"]
     ~title:"Non increasing timestamp are forbidden"
   @@ fun {sequencer; _} _protocol ->
@@ -5964,10 +6013,14 @@ let test_non_increasing_timestamp =
 
 let test_timestamp_from_the_future =
   register_all
-    ~max_blueprint_lookahead_in_seconds:300L
-    ~genesis_timestamp:Client.(At (Time.of_notation_exn "2020-01-01T00:00:00Z"))
+    {
+      default_test_config with
+      max_blueprint_lookahead_in_seconds = Some 300L;
+      genesis_timestamp =
+        Some Client.(At (Time.of_notation_exn "2020-01-01T00:00:00Z"));
+      time_between_blocks = Some Nothing;
+    }
     ~kernels:[Kernel.Latest]
-    ~time_between_blocks:Nothing
     ~tags:["evm"; "sequencer"; "block"; "timestamp"]
     ~title:"Timestamp from the future are refused"
     ~use_dal:ci_enabled_dal_registration
@@ -6026,8 +6079,11 @@ let test_timestamp_from_the_future =
     sequencer upgrade by following the event of the kernel. *)
 let test_sequencer_upgrade =
   register_all
-    ~sequencer:Constant.bootstrap1
-    ~time_between_blocks:Nothing
+    {
+      default_test_config with
+      sequencer = Constant.bootstrap1;
+      time_between_blocks = Some Nothing;
+    }
     ~tags:["evm"; "sequencer"; "sequencer_upgrade"; "auto"; "sync"; Tag.flaky]
     ~title:
       "Rollup-node sequencer upgrade is applied to the sequencer local state."
@@ -6190,9 +6246,13 @@ let test_sequencer_upgrade =
     diverged from the other. *)
 let test_sequencer_diverge =
   register_all
-    ~genesis_timestamp:Client.(At (Time.of_notation_exn "2020-01-01T00:00:00Z"))
-    ~sequencer:Constant.bootstrap1
-    ~time_between_blocks:Nothing
+    {
+      default_test_config with
+      genesis_timestamp =
+        Some Client.(At (Time.of_notation_exn "2020-01-01T00:00:00Z"));
+      sequencer = Constant.bootstrap1;
+      time_between_blocks = Some Nothing;
+    }
     ~tags:["evm"; "sequencer"; "diverge"]
     ~title:"Runs two sequencers, one diverge and stop"
   @@ fun {sc_rollup_node; client; sequencer; observer; proxy; enable_dal; _}
@@ -6284,8 +6344,11 @@ let test_sequencer_diverge =
     rollup node. *)
 let test_sequencer_can_catch_up_on_event =
   register_all
-    ~sequencer:Constant.bootstrap1
-    ~time_between_blocks:Nothing
+    {
+      default_test_config with
+      sequencer = Constant.bootstrap1;
+      time_between_blocks = Some Nothing;
+    }
     ~tags:["evm"; "sequencer"; "event"]
     ~title:"Evm node can catchup event from the rollup node"
       (* This test relies on the rollup node receiving the blueprint before:
@@ -6347,8 +6410,11 @@ let test_sequencer_can_catch_up_on_event =
 
 let test_sequencer_dont_read_level_twice =
   register_all
-    ~sequencer:Constant.bootstrap1
-    ~time_between_blocks:Nothing
+    {
+      default_test_config with
+      sequencer = Constant.bootstrap1;
+      time_between_blocks = Some Nothing;
+    }
     ~tags:["evm"; "sequencer"; "event"; Tag.slow]
     ~title:"Evm node don't read the same level twice"
   @@ fun {
@@ -6412,13 +6478,16 @@ let test_outbox_size_limit_resilience ~slow =
   let commitment_period = 5 and challenge_window = 5 in
   let slow_str = if slow then "slow" else "fast" in
   register_all
-    ~sequencer:Constant.bootstrap1
-    ~time_between_blocks:Nothing
+    {
+      default_test_config with
+      sequencer = Constant.bootstrap1;
+      time_between_blocks = Some Nothing;
+      commitment_period = Some commitment_period;
+      challenge_window = Some challenge_window;
+    }
     ~tags:
       (["evm"; "withdraw"; "outbox"; "spam"] @ if slow then [Tag.slow] else [])
     ~title:(sf "Outbox size limit resilience (%s)" slow_str)
-    ~commitment_period
-    ~challenge_window
   @@ fun {
            client;
            l1_contracts;
@@ -6584,9 +6653,12 @@ let test_outbox_size_limit_resilience ~slow =
 
 let test_stage_one_reboot =
   register_all
-    ~sequencer:Constant.bootstrap1
-    ~time_between_blocks:Nothing
-    ~maximum_allowed_ticks:9_000_000_000L
+    {
+      default_test_config with
+      sequencer = Constant.bootstrap1;
+      time_between_blocks = Some Nothing;
+      maximum_allowed_ticks = Some 9_000_000_000L;
+    }
     ~tags:["evm"; "sequencer"; "reboot"; Tag.slow]
     ~title:
       "Checks the stage one reboots when reading too much chunks in a single \
@@ -6659,11 +6731,14 @@ let test_stage_one_reboot =
 
 let test_blueprint_is_limited_in_size =
   register_all
-    ~sequencer:Constant.bootstrap1
-    ~time_between_blocks:Nothing
-    ~max_number_of_chunks:2
-    ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
-    ~bootstrap_accounts:Eth_account.lots_of_address
+    {
+      default_test_config with
+      sequencer = Constant.bootstrap1;
+      time_between_blocks = Some Nothing;
+      max_number_of_chunks = Some 2;
+      minimum_base_fee_per_gas = Some base_fee_for_hardcoded_tx;
+      bootstrap_accounts = Eth_account.lots_of_address;
+    }
     ~tags:["evm"; "sequencer"; "blueprint"; "limit"]
     ~title:
       "Checks the sequencer doesn't produce blueprint bigger than the given \
@@ -6739,11 +6814,14 @@ let test_blueprint_is_limited_in_size =
 
 let test_blueprint_limit_with_delayed_inbox =
   register_all
-    ~bootstrap_accounts:Eth_account.lots_of_address
-    ~sequencer:Constant.bootstrap1
-    ~time_between_blocks:Nothing
-    ~max_number_of_chunks:2
-    ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
+    {
+      default_test_config with
+      bootstrap_accounts = Eth_account.lots_of_address;
+      sequencer = Constant.bootstrap1;
+      time_between_blocks = Some Nothing;
+      max_number_of_chunks = Some 2;
+      minimum_base_fee_per_gas = Some base_fee_for_hardcoded_tx;
+    }
     ~tags:["evm"; "sequencer"; "blueprint"; "limit"; "delayed"]
     ~title:
       "Checks the sequencer doesn't produce blueprint bigger than the given \
@@ -6820,8 +6898,11 @@ let test_blueprint_limit_with_delayed_inbox =
 
 let test_reset =
   register_all
-    ~sequencer:Constant.bootstrap1
-    ~time_between_blocks:Nothing
+    {
+      default_test_config with
+      sequencer = Constant.bootstrap1;
+      time_between_blocks = Some Nothing;
+    }
     ~tags:["evm"; "sequencer"; "reset"]
     ~title:"try to reset sequencer and observer state using the command."
   @@ fun {
@@ -6923,13 +7004,16 @@ let test_preimages_endpoint =
   in
   let activation_timestamp = "2020-01-01T00:00:10Z" in
   register_all
-    ~sequencer:Constant.bootstrap1
-    ~time_between_blocks:Nothing
+    {
+      default_test_config with
+      sequencer = Constant.bootstrap1;
+      time_between_blocks = Some Nothing;
+      genesis_timestamp = Some genesis_timestamp;
+    }
     ~tags:["evm"; "sequencer"; "preimages_endpoint"]
     ~title:"Sequencer use remote server to get preimages"
     ~kernels:[Latest]
     ~additional_uses:[Constant.WASM.ghostnet_evm_kernel]
-    ~genesis_timestamp
   @@ fun {
            sc_rollup_node;
            l1_contracts;
@@ -7065,13 +7149,16 @@ let test_preimages_endpoint_retry =
   in
   let activation_timestamp = "2020-01-01T00:00:10Z" in
   register_all
-    ~sequencer:Constant.bootstrap1
-    ~time_between_blocks:Nothing
+    {
+      default_test_config with
+      sequencer = Constant.bootstrap1;
+      time_between_blocks = Some Nothing;
+      genesis_timestamp = Some genesis_timestamp;
+    }
     ~tags:["evm"; "sequencer"; "preimages_endpoint"; "retry"; Tag.slow]
     ~title:"Sequencer use remote server to get preimages with retries"
     ~kernels:[Latest]
     ~additional_uses:[Constant.WASM.ghostnet_evm_kernel]
-    ~genesis_timestamp
   @@ fun {
            sc_rollup_node;
            l1_contracts;
@@ -7151,7 +7238,7 @@ let test_preimages_endpoint_retry =
 
 let test_store_smart_rollup_address =
   register_all
-    ~time_between_blocks:Nothing
+    {default_test_config with time_between_blocks = Some Nothing}
     ~tags:["evm"; "sequencer"; "store"]
     ~title:"Sequencer checks the smart rollup address"
   @@ fun {sequencer; client; node; _} _protocol ->
@@ -7182,9 +7269,9 @@ let test_store_smart_rollup_address =
 
 let test_replay_rpc =
   register_all
+    {default_test_config with time_between_blocks = Some Nothing}
     ~tags:["evm"; "rpc"; "replay"]
     ~title:"Sequencer can replay a block"
-    ~time_between_blocks:Nothing
   @@ fun {sc_rollup_node; sequencer; client; proxy; _} _protocol ->
   (* Transfer funds to a random address. *)
   let address = "0xB7A97043983f24991398E5a82f63F4C58a417185" in
@@ -7237,11 +7324,11 @@ let test_trace_transaction =
     | _, Error _ -> Test.fail "Trace transaction shouldn't have failed (rpc)"
   in
   register_all
+    {default_test_config with time_between_blocks = Some Nothing}
     ~kernels:Kernel.[Latest; Ghostnet]
       (* Re-enable on [Mainnet] when the next upgrade happens. *)
     ~tags:["evm"; "rpc"; "run"; "trace"]
     ~title:"Sequencer can run debug_traceTransaction"
-    ~time_between_blocks:Nothing
   @@ fun {sequencer; _} _protocol ->
   (* Start a RPC node, as we also want to test that the sequencer and its RPC
      node return the same thing. *)
@@ -7315,14 +7402,17 @@ let test_trace_transaction =
 
 let test_overwrite_simulation_tick_limit =
   register_all
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      maximum_allowed_ticks =
+        (* We set a smaller tick limit to make it easier to trigger the
+           OutOfTick error *)
+        Some 500_000_000L;
+    }
     ~kernels:Kernel.all
     ~tags:["evm"; "rpc"; "overwrite_tick_limit"; "eth_call"]
     ~title:"Can overwrite tick limit in eth_call with the experimental feature"
-    ~time_between_blocks:Nothing
-    ~maximum_allowed_ticks:
-      (* We set a smaller tick limit to make it easier to trigger the
-         OutOfTick error *)
-      500_000_000L
   @@ fun {sequencer; sc_rollup_node; _} _protocol ->
   let* observer =
     run_new_observer_node
@@ -7398,10 +7488,10 @@ let test_overwrite_simulation_tick_limit =
 
 let test_trace_transaction_on_invalid_transaction =
   register_all
+    {default_test_config with time_between_blocks = Some Nothing}
     ~kernels:Kernel.all
     ~tags:["evm"; "rpc"; "trace"; "fail"]
     ~title:"debug_traceTransaction fails on invalid transactions"
-    ~time_between_blocks:Nothing
   @@ fun {sequencer; _} _protocol ->
   let* _ = produce_block sequencer in
   (* Check tracing without options works *)
@@ -7485,12 +7575,15 @@ let check_trace expect_null expected_returned_value receipt trace =
 
 let test_trace_transaction_call =
   register_all
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      da_fee = Some Wei.zero;
+    }
     ~kernels:Kernel.[Latest; Ghostnet]
       (* Re-enable on [Mainnet] when the next upgrade happens. *)
     ~tags:["evm"; "rpc"; "trace"; "call"]
     ~title:"Sequencer can run debug_traceTransaction and return a valid log"
-    ~da_fee:Wei.zero
-    ~time_between_blocks:Nothing
   @@ fun {sequencer; _} _protocol ->
   (* Transfer funds to a random address. *)
   let endpoint = Evm_node.endpoint sequencer in
@@ -7580,11 +7673,14 @@ let test_trace_transaction_call =
 
 let test_trace_transaction_call_trace =
   register_all
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      da_fee = Some Wei.zero;
+    }
     ~kernels:[Latest]
     ~tags:["evm"; "rpc"; "trace"; "call_trace"]
     ~title:"Sequencer can run debug_traceTransaction with calltracer"
-    ~da_fee:Wei.zero
-    ~time_between_blocks:Nothing
   @@ fun {sequencer; _} _protocol ->
   (* Transfer funds to a random address. *)
   let endpoint = Evm_node.endpoint sequencer in
@@ -7683,13 +7779,16 @@ let test_trace_transaction_call_trace =
 
 let test_trace_transaction_calltracer_failed_create =
   register_all
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      da_fee = Some Wei.zero;
+    }
     ~kernels:[Latest]
     ~tags:["evm"; "rpc"; "trace"; "call_trace"; "fail"]
     ~title:
       "debug_traceTransaction with calltracer returns an error when contract \
        creation reverts but is included"
-    ~da_fee:Wei.zero
-    ~time_between_blocks:Nothing
   @@ fun {sequencer; _} _protocol ->
   let endpoint = Evm_node.endpoint sequencer in
   let sender = Eth_account.bootstrap_accounts.(0) in
@@ -7739,11 +7838,14 @@ let test_trace_transaction_calltracer_failed_create =
 
 let test_trace_delegate_call =
   register_all
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      da_fee = Some Wei.zero;
+    }
     ~kernels:[Latest]
     ~tags:["evm"; "rpc"; "trace"; "call_trace"; "delegate_call"]
     ~title:"calltracer correctly display delegate call infos"
-    ~da_fee:Wei.zero
-    ~time_between_blocks:Nothing
   @@ fun {sequencer; _} _protocol ->
   let endpoint = Evm_node.endpoint sequencer in
   let sender = Eth_account.bootstrap_accounts.(0) in
@@ -7817,12 +7919,15 @@ let test_trace_delegate_call =
 
 let test_trace_transaction_calltracer_all_types =
   register_all
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      da_fee = Some Wei.zero;
+    }
     ~kernels:[Latest]
     ~tags:["evm"; "rpc"; "trace"; "call_trace"; "types"]
     ~title:
       "debug_traceTransaction with calltracer can produce all the call types"
-    ~da_fee:Wei.zero
-    ~time_between_blocks:Nothing
   @@ fun {sequencer; _} _protocol ->
   let endpoint = Evm_node.endpoint sequencer in
   let sender = Eth_account.bootstrap_accounts.(0) in
@@ -7907,11 +8012,14 @@ let test_trace_transaction_calltracer_all_types =
 
 let test_trace_transaction_call_tracer_with_logs =
   register_all
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      da_fee = Some Wei.zero;
+    }
     ~kernels:[Latest]
     ~tags:["evm"; "rpc"; "trace"; "call_trace"; "with_logs"]
     ~title:"debug_traceTransaction with calltracer can produce a call with logs"
-    ~da_fee:Wei.zero
-    ~time_between_blocks:Nothing
   @@ fun {sequencer; _} _protocol ->
   let endpoint = Evm_node.endpoint sequencer in
   let sender = Eth_account.bootstrap_accounts.(0) in
@@ -7966,11 +8074,14 @@ let test_trace_transaction_call_tracer_with_logs =
 
 let test_trace_transaction_call_trace_certain_depth =
   register_all
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      da_fee = Some Wei.zero;
+    }
     ~kernels:[Latest]
     ~tags:["evm"; "rpc"; "trace"; "call_trace"; "depth"]
     ~title:"debug_traceTransaction with calltracer to see diffuclt depth"
-    ~da_fee:Wei.zero
-    ~time_between_blocks:Nothing
   @@ fun {sequencer; _} _protocol ->
   let endpoint = Evm_node.endpoint sequencer in
   let sender = Eth_account.bootstrap_accounts.(0) in
@@ -8042,13 +8153,16 @@ let test_trace_transaction_call_trace_certain_depth =
 
 let test_trace_transaction_call_revert =
   register_all
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      da_fee = Some Wei.zero;
+    }
     ~kernels:[Latest]
     ~tags:["evm"; "rpc"; "trace"; "call_trace"; "revert"; "propagate"]
     ~title:
       "debug_traceTransaction with calltracer to see how propagated revert is \
        handled"
-    ~da_fee:Wei.zero
-    ~time_between_blocks:Nothing
   @@ fun {sequencer; _} _protocol ->
   let endpoint = Evm_node.endpoint sequencer in
   let sender = Eth_account.bootstrap_accounts.(0) in
@@ -8098,11 +8212,14 @@ let test_trace_transaction_call_revert =
 
 let test_trace_transaction_call_trace_revert =
   register_all
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      da_fee = Some Wei.zero;
+    }
     ~kernels:[Latest]
     ~tags:["evm"; "rpc"; "trace"; "call_trace"; "revert"]
     ~title:"debug_traceTransaction with calltracer to see how revert is handled"
-    ~da_fee:Wei.zero
-    ~time_between_blocks:Nothing
   @@ fun {sequencer; _} _protocol ->
   let endpoint = Evm_node.endpoint sequencer in
   let sender = Eth_account.bootstrap_accounts.(0) in
@@ -8193,12 +8310,15 @@ let test_trace_transaction_call_trace_revert =
    having multiple top calls. *)
 let test_trace_transaction_calltracer_multiple_txs =
   register_all
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      da_fee = Some Wei.zero;
+    }
     ~kernels:[Latest]
     ~tags:["evm"; "rpc"; "trace"; "call_trace"; "multi_txs"]
     ~title:
       "debug_traceTransaction handles blocks containing several transactions"
-    ~da_fee:Wei.zero
-    ~time_between_blocks:Nothing
   @@ fun {sequencer; _} _protocol ->
   let endpoint = Evm_node.endpoint sequencer in
   let sender_0 = Eth_account.bootstrap_accounts.(0) in
@@ -8267,11 +8387,14 @@ let test_trace_transaction_calltracer_multiple_txs =
 
 let test_trace_transaction_calltracer_on_simple_transfer =
   register_all
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      da_fee = Some Wei.zero;
+    }
     ~kernels:[Latest]
     ~tags:["evm"; "rpc"; "trace"; "call_trace"; "simple_transfer"]
     ~title:"debug_traceTransaction can trace a simple transfer"
-    ~da_fee:Wei.zero
-    ~time_between_blocks:Nothing
   @@ fun {sequencer; _} _protocol ->
   let endpoint = Evm_node.endpoint sequencer in
   let sender = Eth_account.bootstrap_accounts.(0) in
@@ -8297,12 +8420,15 @@ let test_trace_transaction_calltracer_on_simple_transfer =
 
 let test_trace_transaction_calltracer_precompiles =
   register_all
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      da_fee = Some Wei.zero;
+      maximum_allowed_ticks = Some 100_000_000_000_000L;
+    }
     ~kernels:[Latest]
     ~tags:["evm"; "rpc"; "trace"; "call_trace"; "precompiles"]
     ~title:"debug_traceTransaction with calltracer can trace precompiles"
-    ~da_fee:Wei.zero
-    ~maximum_allowed_ticks:100_000_000_000_000L
-    ~time_between_blocks:Nothing
   @@ fun {sequencer; _} _protocol ->
   let endpoint = Evm_node.endpoint sequencer in
   let sender = Eth_account.bootstrap_accounts.(0) in
@@ -8409,9 +8535,12 @@ let test_trace_transaction_calltracer_precompiles =
 
 let test_trace_transaction_calltracer_deposit =
   register_all
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      da_fee = Some arb_da_fee_for_delayed_inbox;
+    }
     ~kernels:[Latest]
-    ~time_between_blocks:Nothing
-    ~da_fee:arb_da_fee_for_delayed_inbox
     ~tags:["evm"; "rpc"; "trace"; "call_trace"; "deposit"]
     ~title:"debug_traceTransaction with calltracer can trace deposits"
   @@ fun {
@@ -8482,9 +8611,12 @@ let test_miner =
     String.lowercase_ascii "0x8aaD6553Cf769Aa7b89174bE824ED0e53768ed70"
   in
   register_all
+    {
+      default_test_config with
+      sequencer_pool_address = Some sequencer_pool_address;
+    }
     ~tags:["evm"; "miner"; "coinbase"]
     ~title:"Sequencer pool address is the block's miner"
-    ~sequencer_pool_address
   @@ fun {sequencer; _} _protocol ->
   let*@ block = Rpc.get_block_by_number ~block:"latest" sequencer in
   Check.((String.lowercase_ascii block.miner = sequencer_pool_address) string)
@@ -8561,9 +8693,9 @@ let test_miner =
 
 let test_fa_bridge_feature_flag =
   register_all
+    {default_test_config with enable_fa_bridge = Some true}
     ~tags:["fa_bridge"; "feature_flag"]
     ~title:"FA bridge feature is set in storage"
-    ~enable_fa_bridge:true
   @@ fun {sequencer; _} _protocol ->
   (* We simply check that the flag is set in the storage. *)
   let*@ flag =
@@ -8579,6 +8711,7 @@ let test_fa_bridge_feature_flag =
 
 let test_multichain_feature_flag =
   register_all
+    default_test_config
     ~tags:["multichain"; "feature_flag"]
     ~title:"Check the multichain feature value in storage"
   @@ fun {sequencer; enable_multichain; _} _protocol ->
@@ -8593,9 +8726,9 @@ let test_multichain_feature_flag =
 
 let test_fast_withdrawal_feature_flag =
   register_all
+    {default_test_config with enable_fast_withdrawal = Some true}
     ~tags:["fast_withdrawal"; "feature_flag"]
     ~title:"Fast withdrawal feature is set in storage"
-    ~enable_fast_withdrawal:true
   @@ fun {sequencer; _} _protocol ->
   (* We simply check that the flag is set in the storage. *)
   let*@ flag =
@@ -8641,11 +8774,14 @@ let fast_withdrawal ?(expect_failure = false) ~sender ~endpoint ~amount_wei
 let test_fast_withdraw_feature_flag_deactivated =
   let commitment_period = 5 and challenge_window = 5 in
   register_all
+    {
+      default_test_config with
+      commitment_period = Some commitment_period;
+      challenge_window = Some challenge_window;
+      enable_fast_withdrawal = Some false;
+    }
     ~tags:["evm"; "feature_flag"; "fast_withdrawal"]
     ~title:"Check fast withdraw tez is deactivated with feature flag"
-    ~commitment_period
-    ~challenge_window
-    ~enable_fast_withdrawal:false
     ~kernels:[Kernel.Latest]
   @@ fun {client; sc_rollup_address; l1_contracts; sc_rollup_node; sequencer; _}
              _protocol ->
@@ -8809,12 +8945,15 @@ let execute_payout ~service_provider_pkh ~exchanger
 let test_fast_withdrawal_l2_caller =
   let commitment_period = 5 and challenge_window = 5 in
   register_all
+    {
+      default_test_config with
+      commitment_period = Some commitment_period;
+      challenge_window = Some challenge_window;
+      enable_fast_withdrawal = Some true;
+      time_between_blocks = Some Nothing;
+    }
     ~tags:["fast_withdrawal"; "deposit"]
     ~title:"Deposit and fast withdraw tez with forwarding contract"
-    ~commitment_period
-    ~challenge_window
-    ~enable_fast_withdrawal:true
-    ~time_between_blocks:Nothing
     ~kernels:[Kernel.Ghostnet; Kernel.Latest]
   @@ fun {sequencer; _} _protocol ->
   let fast_withdrawal_contract_address =
@@ -8879,12 +9018,15 @@ let test_fast_withdrawal_l2_caller =
 let test_deposit_and_fast_withdraw =
   let commitment_period = 5 and challenge_window = 5 in
   register_all
+    {
+      default_test_config with
+      commitment_period = Some commitment_period;
+      challenge_window = Some challenge_window;
+      enable_fast_withdrawal = Some true;
+      time_between_blocks = Some Nothing;
+    }
     ~tags:["fast_withdrawal"; "deposit"]
     ~title:"Deposit and fast withdraw tez"
-    ~commitment_period
-    ~challenge_window
-    ~enable_fast_withdrawal:true
-    ~time_between_blocks:Nothing
     ~kernels:[Kernel.Ghostnet; Kernel.Latest]
   @@ fun {
            sequencer;
@@ -9057,10 +9199,10 @@ let test_deposit_and_fast_withdraw =
 
 let test_trace_call =
   register_all
+    {default_test_config with da_fee = Some Wei.zero}
     ~kernels:[Latest]
     ~tags:["evm"; "rpc"; "trace"; "call"]
     ~title:"Sequencer can run debug_traceCall and return a valid log"
-    ~da_fee:Wei.zero
   @@ fun {sc_rollup_node; sequencer; client; proxy = _; _} _protocol ->
   (* Start a RPC node as well, since we will want to check it returns the
      same result as the sequencer *)
@@ -9167,11 +9309,11 @@ let test_trace_call =
 
 let test_patch_kernel =
   register_all
+    {default_test_config with da_fee = Some Wei.zero}
     ~kernels:[Mainnet]
     ~tags:["evm"; "patch_kernel"; "experimental"]
     ~title:"Can patch the kernel of an existing node"
     ~additional_uses:[Constant.WASM.ghostnet_evm_kernel]
-    ~da_fee:Wei.zero
   @@ fun {sequencer; _} _protocol ->
   let* _ =
     check_kernel_version
@@ -9198,10 +9340,10 @@ let test_patch_kernel =
 
 let test_finalized_persistent =
   register_all
+    {default_test_config with time_between_blocks = Some Nothing}
     ~kernels:[Latest]
     ~tags:["evm"; "finalized"]
     ~title:"Persistent finalized block parameter"
-    ~time_between_blocks:Nothing
     ~use_dal:
       (* The logic tested here is orthogonal with the DAL, and the test itself is written with constants
          for the case DAL is not enabled. *)
@@ -9260,15 +9402,18 @@ let test_finalized_persistent =
 
 let test_finalized_view =
   register_all
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      da_fee = Some Wei.zero;
+    }
     ~kernels:
       [
         Latest
         (* This test focuses on a feature that purely relies on the node, it does not makes sense to register it for every protocols *);
       ]
     ~tags:["evm"; "finalized_view"]
-    ~time_between_blocks:Nothing
     ~title:"--finalized-view returns the latest final block of the sequencer"
-    ~da_fee:Wei.zero
       (* This test depends on the number of blocks produced until the
          rollup node synchronizes with the sequencer and proxy. When
          DAL is activated, bake_until_sync would need to produce more
@@ -9359,16 +9504,19 @@ let test_finalized_view_forward_txn =
   in
   let nb_transactions = 3 in
   register_all
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      da_fee = Some Wei.zero;
+    }
     ~kernels:
       [
         Latest
         (* This test focuses on a feature that purely relies on the node, it does not makes sense to register it for every protocols *);
       ]
     ~tags:["evm"; "finalized_view"; "forward"]
-    ~time_between_blocks:Nothing
     ~title:
       "--finalized-view forwards transactions to the sequencer without waiting"
-    ~da_fee:Wei.zero
       (* This test depends on the number of blocks produced until the
          rollup node synchronizes with the sequencer and proxy. When
          DAL is activated, bake_until_sync would need to produce more
@@ -9428,7 +9576,11 @@ let test_finalized_view_forward_txn =
 
 let test_finalized_block_param =
   register_all
-    ~time_between_blocks:Nothing
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      da_fee = Some Wei.zero;
+    }
     ~kernels:
       [
         Latest
@@ -9437,7 +9589,6 @@ let test_finalized_block_param =
     ~tags:["evm"; "finalized_block_param"]
     ~title:
       "The finalized block parameter is correctly interpreted by the EVM node"
-    ~da_fee:Wei.zero
   @@ fun {sc_rollup_node; client; sequencer; proxy; _} _protocol ->
   let* rpc = run_new_rpc_endpoint sequencer in
   (* Produce a few EVM blocks *)
@@ -9501,10 +9652,13 @@ let test_regression_block_hash_gen =
      This test checks regression for the fix *)
   let timestamp = "2020-01-01T00:00:05Z" in
   register_all
-    ~time_between_blocks:Nothing
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      genesis_timestamp = Some Client.(At (Time.of_notation_exn timestamp));
+    }
     ~tags:["evm"; "l2_call"; "block_hash"; "timestamp"]
     ~title:"Random generation based on block hash and timestamp"
-    ~genesis_timestamp:Client.(At (Time.of_notation_exn timestamp))
   @@ fun {sequencer; _} _protocol ->
   let* () =
     repeat 3 (fun _ ->
@@ -9555,9 +9709,9 @@ let test_sequencer_sandbox () =
 
 let test_rpc_mode_while_block_are_produced =
   register_all
+    {default_test_config with time_between_blocks = Some Nothing}
     ~title:"rpc node can respond to rpcs without disturbing the sequencer."
     ~tags:["rpc_mode"; Tag.ci_disabled]
-    ~time_between_blocks:Nothing
   @@ fun {sequencer; _} _protocol ->
   (* The goal of this test is to prove that a RPC node running alongside a
      read-write node like a sequencer works as expected. To that end, we
@@ -9621,11 +9775,14 @@ let test_rpc_mode_while_block_are_produced =
 
 let test_batch_limit_size_rpc =
   register_all
-    ~bootstrap_accounts:Eth_account.lots_of_address
-    ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
+    {
+      default_test_config with
+      bootstrap_accounts = Eth_account.lots_of_address;
+      minimum_base_fee_per_gas = Some base_fee_for_hardcoded_tx;
+      time_between_blocks = Some Nothing;
+    }
     ~title:"Test batch size limit"
     ~tags:["rpc"; "batch_limit"]
-    ~time_between_blocks:Nothing
   @@ fun {sequencer; _} _protocol ->
   (* We restart the sequencer to impose a batch limit on the sequencer. *)
   let* () = Evm_node.terminate sequencer in
@@ -9724,9 +9881,12 @@ let test_describe_endpoint =
   @@ fun protocol ->
   let* {sequencer; client; _} =
     Setup.setup_sequencer
+      default_test_config
       ~mainnet_compat:false
       ~enable_dal:false
       ~enable_multichain:false
+      ~kernel:Constant.WASM.evm_kernel
+      ~threshold_encryption:false
       protocol
   in
   let hooks = Tezos_regression.hooks in
@@ -9738,13 +9898,16 @@ let test_describe_endpoint =
 
 let test_relay_restricted_rpcs =
   register_all
-    ~bootstrap_accounts:Eth_account.lots_of_address
-    ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
-    ~time_between_blocks:Nothing
+    {
+      default_test_config with
+      bootstrap_accounts = Eth_account.lots_of_address;
+      minimum_base_fee_per_gas = Some base_fee_for_hardcoded_tx;
+      time_between_blocks = Some Nothing;
+      da_fee = Some Wei.zero;
+    }
     ~kernels:[Latest]
     ~tags:["evm"; "rpc"; "relay"]
     ~title:"Relay restricted RPC only accept eth_sendRawTransaction"
-    ~da_fee:Wei.zero
   @@ fun {sequencer; _} _protocol ->
   let* () = Evm_node.terminate sequencer in
   let* () =
@@ -9760,7 +9923,7 @@ let test_relay_restricted_rpcs =
 
 let test_tx_pool_replacing_transactions =
   register_all
-    ~time_between_blocks:Nothing
+    {default_test_config with time_between_blocks = Some Nothing}
     ~kernels:[Latest] (* Not a kernel specific test. *)
     ~tags:["evm"; "tx_pool"]
     ~title:"Transactions can be replaced"
@@ -9923,9 +10086,12 @@ let test_tx_pool_pending_nonce () =
 
 let test_da_fees_after_execution =
   register_all
-    ~time_between_blocks:Nothing
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      da_fee = Some (Wei.of_string "4_000_000_000_000");
+    }
     ~tags:["evm"; "da_fees"]
-    ~da_fee:(Wei.of_string "4_000_000_000_000")
     ~title:"da fees test"
   @@ fun {sequencer; _} _protocol ->
   (* This is a non-regression test of the situation where the source of
@@ -9983,9 +10149,12 @@ let test_configuration_service =
   @@ fun protocol ->
   let* {sequencer; proxy; observer; _} =
     Setup.setup_sequencer
+      default_test_config
       ~mainnet_compat:false
       ~enable_dal:false
       ~enable_multichain:false
+      ~kernel:Constant.WASM.evm_kernel
+      ~threshold_encryption:false
       protocol
   in
   let* proxy_config = Rpc.configuration proxy in
@@ -10014,7 +10183,7 @@ let test_configuration_service =
 
 let test_produce_block_with_no_delayed_transactions =
   register_all
-    ~time_between_blocks:Nothing
+    {default_test_config with time_between_blocks = Some Nothing}
     ~tags:["evm"; "delayed_transaction"]
     ~title:"Produce block with no delayed transactions"
   @@ fun {client; l1_contracts; sc_rollup_address; sc_rollup_node; sequencer; _}
@@ -10057,15 +10226,18 @@ let test_produce_block_with_no_delayed_transactions =
 
 let test_websocket_rpcs =
   register_all
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      bootstrap_accounts =
+        (Array.to_list Eth_account.bootstrap_accounts
+        |> List.map (fun a -> a.Eth_account.address))
+        @ Eth_account.lots_of_address;
+      minimum_base_fee_per_gas = Some base_fee_for_hardcoded_tx;
+      websockets = Some true;
+    }
     ~tags:["evm"; "rpc"; "websocket"]
     ~title:"RPC methods over websocket"
-    ~time_between_blocks:Nothing
-    ~bootstrap_accounts:
-      ((Array.to_list Eth_account.bootstrap_accounts
-       |> List.map (fun a -> a.Eth_account.address))
-      @ Eth_account.lots_of_address)
-    ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
-    ~websockets:true
   @@ fun {sequencer; _} _protocol ->
   Log.info "Opening a websocket connection with the node" ;
   let* websocket = Evm_node.open_websocket sequencer in
@@ -10130,16 +10302,19 @@ let test_websocket_rpcs =
 
 let test_websocket_subscription_rpcs_cant_be_called_via_http_requests =
   register_all
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      bootstrap_accounts =
+        (Array.to_list Eth_account.bootstrap_accounts
+        |> List.map (fun a -> a.Eth_account.address))
+        @ Eth_account.lots_of_address;
+      minimum_base_fee_per_gas = Some base_fee_for_hardcoded_tx;
+      websockets = Some true;
+    }
     ~tags:["evm"; "rpc"; "websocket"; "http"]
     ~title:
       "Check that subscriptions rpcs can't be called via regular http requests"
-    ~time_between_blocks:Nothing
-    ~bootstrap_accounts:
-      ((Array.to_list Eth_account.bootstrap_accounts
-       |> List.map (fun a -> a.Eth_account.address))
-      @ Eth_account.lots_of_address)
-    ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
-    ~websockets:true
   @@ fun {sequencer; _} _protocol ->
   let* () =
     Lwt.catch
@@ -10190,15 +10365,18 @@ let check_unsubscription ~websocket ~id ~sequencer evm_node =
 
 let test_websocket_newHeads_event =
   register_all
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      bootstrap_accounts =
+        (Array.to_list Eth_account.bootstrap_accounts
+        |> List.map (fun a -> a.Eth_account.address))
+        @ Eth_account.lots_of_address;
+      minimum_base_fee_per_gas = Some base_fee_for_hardcoded_tx;
+      websockets = Some true;
+    }
     ~tags:["evm"; "rpc"; "websocket"; "new_heads"]
     ~title:"Check that websocket event `newHeads` is behaving correctly"
-    ~time_between_blocks:Nothing
-    ~bootstrap_accounts:
-      ((Array.to_list Eth_account.bootstrap_accounts
-       |> List.map (fun a -> a.Eth_account.address))
-      @ Eth_account.lots_of_address)
-    ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
-    ~websockets:true
   @@ fun {sequencer; observer; _} _protocol ->
   let scenario evm_node =
     let* websocket = Evm_node.open_websocket evm_node in
@@ -10226,16 +10404,19 @@ let test_websocket_newHeads_event =
    connections closed by the client. *)
 let test_websocket_cleanup =
   register_all
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      bootstrap_accounts =
+        (Array.to_list Eth_account.bootstrap_accounts
+        |> List.map (fun a -> a.Eth_account.address))
+        @ Eth_account.lots_of_address;
+      minimum_base_fee_per_gas = Some base_fee_for_hardcoded_tx;
+      rpc_server = (* Websockets disconnection is flaky in Dream *) Some Resto;
+      websockets = Some true;
+    }
     ~tags:["evm"; "rpc"; "websocket"; "cleanup"]
     ~title:"Check that websocket subscriptions are cleaned up on close"
-    ~time_between_blocks:Nothing
-    ~bootstrap_accounts:
-      ((Array.to_list Eth_account.bootstrap_accounts
-       |> List.map (fun a -> a.Eth_account.address))
-      @ Eth_account.lots_of_address)
-    ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
-    ~rpc_server:Resto (* Websockets disconnection is flaky in Dream *)
-    ~websockets:true
   @@ fun {sequencer; _} _protocol ->
   let* websocket = Evm_node.open_websocket sequencer in
   let* id1 = Rpc.subscribe ~websocket ~kind:NewHeads sequencer in
@@ -10336,17 +10517,20 @@ let test_websocket_heartbeat_monitoring () =
 
 let test_websocket_newPendingTransactions_event =
   register_all
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      bootstrap_accounts =
+        (Array.to_list Eth_account.bootstrap_accounts
+        |> List.map (fun a -> a.Eth_account.address))
+        @ Eth_account.lots_of_address;
+      minimum_base_fee_per_gas = Some base_fee_for_hardcoded_tx;
+      websockets = Some true;
+    }
     ~tags:["evm"; "rpc"; "websocket"; "new_pending_transactions"]
     ~title:
       "Check that websocket event `newPendingTransactions` is behaving \
        correctly"
-    ~time_between_blocks:Nothing
-    ~bootstrap_accounts:
-      ((Array.to_list Eth_account.bootstrap_accounts
-       |> List.map (fun a -> a.Eth_account.address))
-      @ Eth_account.lots_of_address)
-    ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
-    ~websockets:true
   @@ fun {sequencer; sc_rollup_node; _} _protocol ->
   let* observer =
     run_new_observer_node
@@ -10388,15 +10572,18 @@ let test_websocket_newPendingTransactions_event =
 
 let test_websocket_logs_event =
   register_all
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      bootstrap_accounts =
+        (Array.to_list Eth_account.bootstrap_accounts
+        |> List.map (fun a -> a.Eth_account.address))
+        @ Eth_account.lots_of_address;
+      minimum_base_fee_per_gas = Some base_fee_for_hardcoded_tx;
+      websockets = Some true;
+    }
     ~tags:["evm"; "rpc"; "websocket"; "logs"]
     ~title:"Check that websocket event `logs` is behaving correctly"
-    ~time_between_blocks:Nothing
-    ~bootstrap_accounts:
-      ((Array.to_list Eth_account.bootstrap_accounts
-       |> List.map (fun a -> a.Eth_account.address))
-      @ Eth_account.lots_of_address)
-    ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
-    ~websockets:true
   @@ fun {sequencer; observer; _} _protocol ->
   let scenario evm_node =
     let* websocket = Evm_node.open_websocket evm_node in
@@ -10506,15 +10693,18 @@ let test_node_correctly_uses_batcher_heap =
   let catchup_cooldown = 4 in
   register_test
     ~__FILE__
+    {
+      default_test_config with
+      max_blueprints_lag = Some max_blueprints_lag;
+      max_blueprints_catchup = Some max_blueprints_catchup;
+      catchup_cooldown = Some catchup_cooldown;
+      time_between_blocks = Some Nothing;
+    }
     ~kernel:Kernel.Latest
     ~enable_dal:false
     ~enable_multichain:false
-    ~max_blueprints_lag
-    ~max_blueprints_catchup
-    ~catchup_cooldown
     ~tags:["blueprint"; "injection"; "batcher"]
     ~title:"EVM node uses batcher heap ordering when injecting blueprints."
-    ~time_between_blocks:Nothing
   @@ fun {sequencer; sc_rollup_node; proxy; client; sc_rollup_address; node; _}
              _protocol ->
   let*@ _ = produce_block sequencer in
@@ -10669,7 +10859,7 @@ let test_node_correctly_uses_batcher_heap =
 
 let test_trace_empty_block =
   register_all
-    ~time_between_blocks:Nothing
+    {default_test_config with time_between_blocks = Some Nothing}
     ~tags:["evm"; "sequencer"; "trace"; "block"; "empty"]
     ~title:"debug_traceBlockByNumber succeeds on empty block"
     ~kernels:Kernel.all
@@ -10684,7 +10874,7 @@ let test_trace_empty_block =
 
 let test_trace_block_struct_logger =
   register_all
-    ~time_between_blocks:Nothing
+    {default_test_config with time_between_blocks = Some Nothing}
     ~tags:["evm"; "sequencer"; "trace"; "block"; "empty"; "struct_logger"]
     ~title:"debug_traceBlockByNumber not implemented for struct logger"
     ~kernels:Kernel.all
@@ -10705,7 +10895,7 @@ let test_trace_block_struct_logger =
 
 let test_trace_block =
   register_all
-    ~time_between_blocks:Nothing
+    {default_test_config with time_between_blocks = Some Nothing}
     ~tags:["evm"; "sequencer"; "trace"; "block"]
     ~title:"debug_traceBlockByNumber succeeds on non empty block"
     ~kernels:Kernel.all
@@ -10808,13 +10998,16 @@ let test_init_config_mainnet network =
 
 let test_filling_max_slots_cant_lead_to_out_of_memory =
   register_all
+    {
+      default_test_config with
+      da_fee = Some Wei.zero;
+      time_between_blocks = Some Nothing;
+    }
     ~kernels:[Latest]
     ~tags:["evm"; "slots"; "out_of_memory"]
     ~title:
       "Calling a contract that fills the maximum amount of slots leads to \
        OutOfGas not an out of memory error"
-    ~da_fee:Wei.zero
-    ~time_between_blocks:Nothing
   @@ fun {sequencer; _} _protocol ->
   let endpoint = Evm_node.endpoint sequencer in
   let sender = Eth_account.bootstrap_accounts.(0) in
@@ -10853,9 +11046,12 @@ let test_filling_max_slots_cant_lead_to_out_of_memory =
 
 let test_rpc_getLogs_with_earliest_fail =
   register_all
+    {
+      default_test_config with
+      minimum_base_fee_per_gas = Some base_fee_for_hardcoded_tx;
+    }
     ~tags:["evm"; "rpc"; "get_logs"; "earliest"]
     ~title:"RPC method getLogs with earliest block"
-    ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
   @@ fun {sequencer; _} _protocol ->
   let endpoint = Evm_node.endpoint sequencer in
   let sender = Eth_account.bootstrap_accounts.(0) in
@@ -10909,9 +11105,9 @@ let test_rpc_getLogs_with_earliest_fail =
 
 let test_estimate_gas_with_block_param =
   register_all
+    {default_test_config with time_between_blocks = Some Nothing}
     ~tags:["evm"; "eth_estimategas"; "simulate"; "estimate_gas"; "earliest"]
     ~title:"eth_estimateGas with block parameter"
-    ~time_between_blocks:Nothing
   @@ fun {sequencer; _} _protocol ->
   let sender = Eth_account.bootstrap_accounts.(0) in
   let* gas_consumer = Solidity_contracts.even_block_gas_consumer () in
@@ -10966,8 +11162,8 @@ let test_estimate_gas_with_block_param =
 
 let test_transaction_object expected_type_ name make_transaction =
   register_all
+    {default_test_config with time_between_blocks = Some Nothing}
     ~tags:[name; "transaction_object"]
-    ~time_between_blocks:Nothing
     ~kernels:[Latest]
     ~use_threshold_encryption:Register_without_feature
     ~use_dal:Register_without_feature
@@ -11031,8 +11227,11 @@ let test_eip1559_transaction_object =
 
 let test_apply_from_full_history_mode =
   register_all
-    ~genesis_timestamp
-    ~time_between_blocks:Nothing
+    {
+      default_test_config with
+      genesis_timestamp = Some genesis_timestamp;
+      time_between_blocks = Some Nothing;
+    }
     ~tags:["evm"; "observer"]
     ~title:"Can apply blueprints from full mode"
   @@ fun {sequencer; observer; _} _protocol ->
@@ -11068,13 +11267,16 @@ let test_apply_from_full_history_mode =
 
 let test_tx_queue =
   register_all
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      websockets = Some false;
+      enable_tx_queue = Some true;
+    }
     ~tags:["observer"; "tx_queue"]
-    ~time_between_blocks:Nothing
     ~kernels:[Latest] (* node only test *)
     ~use_threshold_encryption:Register_without_feature
     ~use_dal:Register_without_feature
-    ~websockets:false
-    ~enable_tx_queue:true
     ~title:"Submits a transaction to an observer with a tx queue."
   @@ fun {sequencer; observer; _} _protocol ->
   let* () = Evm_node.terminate observer in
@@ -11191,16 +11393,19 @@ let test_tx_queue =
 
 let test_tx_queue_clear =
   register_all
+    {
+      default_test_config with
+      enable_tx_queue = Some true;
+      time_between_blocks = Some Nothing;
+      delayed_inbox_timeout = Some 0;
+      delayed_inbox_min_levels = Some 1;
+      websockets = Some false;
+    }
     ~title:"Tx_queue clears after delayed inbox flush"
     ~tags:["evm"; "tx_queue"; "clear"; "delayed_inbox"; "flush"]
-    ~enable_tx_queue:true
-    ~time_between_blocks:Nothing
-    ~delayed_inbox_timeout:0
-    ~delayed_inbox_min_levels:1
     ~kernels:[Latest]
     ~use_dal:Register_without_feature
     ~use_threshold_encryption:Register_without_feature
-    ~websockets:false
   @@ fun {
            client;
            l1_contracts;
@@ -11298,13 +11503,16 @@ let test_tx_queue_clear =
 
 let test_tx_queue_nonce =
   register_all
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      websockets = Some false;
+      enable_tx_queue = Some true;
+    }
     ~tags:["observer"; "tx_queue"; "nonce"]
-    ~time_between_blocks:Nothing
     ~kernels:[Latest] (* node only test *)
     ~use_threshold_encryption:Register_without_feature
     ~use_dal:Register_without_feature
-    ~websockets:false
-    ~enable_tx_queue:true
     ~title:
       "Submits transactions to an observer with a tx queue and make sure it \
        can respond to getTransactionCount."
@@ -11512,7 +11720,7 @@ let test_tx_queue_nonce =
 let test_spawn_rpc =
   let fresh_port = Port.fresh () in
   register_all
-    ~spawn_rpc:fresh_port
+    {default_test_config with spawn_rpc = Some fresh_port}
     ~tags:["sequencer"; "spawn"; "rpc"; Tag.flaky]
     ~title:
       "The spawned RPC successfully functions as an intermediate node for \
@@ -11543,6 +11751,7 @@ let test_spawn_rpc =
 
 let test_observer_init_from_snapshot =
   register_all
+    default_test_config
     ~tags:["observer"; "init"; "from"; "snapshot"]
     ~title:"Observer successfully inits from a rolling snapshot"
   @@ fun {sequencer; sc_rollup_node; _} _protocol ->
@@ -11592,13 +11801,17 @@ let test_observer_init_from_snapshot =
 
 let test_tx_queue_limit =
   register_all
+    {
+      default_test_config with
+      time_between_blocks = Some Nothing;
+      websockets = Some false;
+      enable_tx_queue = (* enables it in the sequencer *)
+                        Some true;
+    }
     ~tags:["observer"; "tx_queue"; "limit"]
-    ~time_between_blocks:Nothing
     ~kernels:[Latest] (* node only test *)
     ~use_threshold_encryption:Register_without_feature
     ~use_dal:Register_without_feature
-    ~websockets:false
-    ~enable_tx_queue:true (* enables it in the sequencer *)
     ~title:
       "Submits transactions to an observer with a tx queue and make sure its \
        limit are respected."
@@ -11706,16 +11919,19 @@ let test_tx_queue_limit =
 let test_observer_periodic_snapshot =
   let gc = 2 in
   register_all
-    ~periodic_snapshot_path:"periodic_snapshot/evm-%h-snapshot-%r-%l"
-    ~history_mode:(Rolling gc)
-    ~genesis_timestamp
-    ~time_between_blocks:Nothing
+    {
+      default_test_config with
+      periodic_snapshot_path = Some "periodic_snapshot/evm-%h-snapshot-%r-%l";
+      history_mode = Some (Rolling gc);
+      genesis_timestamp = Some genesis_timestamp;
+      time_between_blocks = Some Nothing;
+      websockets = Some false;
+    }
     ~tags:["evm"; "observer"; "periodic"; "snapshot"]
     ~title:"Can export periodic snapshots"
     ~use_dal:Register_without_feature
     ~use_threshold_encryption:Register_without_feature
     ~use_multichain:Register_without_feature
-    ~websockets:false
     ~kernels:[Latest]
   @@ fun {sequencer; observer; sc_rollup_node; _} _protocol ->
   let* () = Evm_node.wait_for_blueprint_applied observer 0 in
@@ -11819,11 +12035,17 @@ let test_deposit_event =
   let genesis_timestamp = next_timestamp () in
   let* {sequencer; l1_contracts; sc_rollup_node; sc_rollup_address; client; _} =
     Setup.setup_sequencer
-      ~genesis_timestamp:Client.(At (Time.of_notation_exn genesis_timestamp))
-      ~time_between_blocks:Nothing
+      {
+        default_test_config with
+        genesis_timestamp =
+          Some Client.(At (Time.of_notation_exn genesis_timestamp));
+        time_between_blocks = Some Nothing;
+      }
       ~mainnet_compat:false
       ~enable_dal:false
       ~enable_multichain:false
+      ~kernel:Constant.WASM.evm_kernel
+      ~threshold_encryption:false
       protocol
   in
   (* Send a deposit to the delayed inbox *)
@@ -11882,12 +12104,18 @@ let test_withdrawal_events =
   let genesis_timestamp = next_timestamp () in
   let* {sequencer; _} =
     Setup.setup_sequencer
-      ~genesis_timestamp:Client.(At (Time.of_notation_exn genesis_timestamp))
-      ~time_between_blocks:Nothing
+      {
+        default_test_config with
+        genesis_timestamp =
+          Some Client.(At (Time.of_notation_exn genesis_timestamp));
+        time_between_blocks = Some Nothing;
+        enable_fast_withdrawal = Some true;
+      }
       ~mainnet_compat:false
       ~enable_dal:false
       ~enable_multichain:false
-      ~enable_fast_withdrawal:true
+      ~kernel:Constant.WASM.evm_kernel
+      ~threshold_encryption:false
       protocol
   in
 
@@ -11969,12 +12197,18 @@ let test_fa_deposit_and_withdrawals_events =
   let* {sequencer; l1_contracts; sc_rollup_node; sc_rollup_address; client; _} =
     let genesis_timestamp = next_timestamp () in
     Setup.setup_sequencer
-      ~genesis_timestamp:Client.(At (Time.of_notation_exn genesis_timestamp))
-      ~time_between_blocks:Nothing
+      {
+        default_test_config with
+        genesis_timestamp =
+          Some Client.(At (Time.of_notation_exn genesis_timestamp));
+        time_between_blocks = Some Nothing;
+        enable_fa_bridge = Some true;
+      }
       ~mainnet_compat:false
       ~enable_dal:false
       ~enable_multichain:false
-      ~enable_fa_bridge:true
+      ~kernel:Constant.WASM.evm_kernel
+      ~threshold_encryption:false
       protocol
   in
   (* Send a FA deposit to the delayed inbox *)
