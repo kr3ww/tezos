@@ -50,7 +50,11 @@ type sequencer_setup = {
   l2_chains : Evm_node.l2_setup list;
 }
 
-type test_config = {max_delayed_inbox_blueprint_length : int option}
+type test_config = {
+  max_delayed_inbox_blueprint_length : int option;
+  eth_bootstrap_accounts : string list;
+  tez_bootstrap_accounts : Account.key list;
+}
 
 val default_test_config : test_config
 
@@ -96,8 +100,6 @@ val register_test :
   ?delayed_inbox_timeout:int ->
   ?delayed_inbox_min_levels:int ->
   ?max_number_of_chunks:int ->
-  ?eth_bootstrap_accounts:string list ->
-  ?tez_bootstrap_accounts:Account.key list ->
   ?sequencer:Account.key ->
   ?sequencer_pool_address:string ->
   kernel:Kernel.t ->
@@ -146,8 +148,6 @@ val register_multichain_test :
   ?delayed_inbox_timeout:int ->
   ?delayed_inbox_min_levels:int ->
   ?max_number_of_chunks:int ->
-  ?eth_bootstrap_accounts:string list ->
-  ?tez_bootstrap_accounts:Account.key list ->
   ?sequencer:Account.key ->
   ?sequencer_pool_address:string ->
   kernel:Kernel.t ->
@@ -199,8 +199,6 @@ val register_test_for_kernels :
   ?delayed_inbox_timeout:int ->
   ?delayed_inbox_min_levels:int ->
   ?max_number_of_chunks:int ->
-  ?eth_bootstrap_accounts:string list ->
-  ?tez_bootstrap_accounts:Account.key list ->
   ?sequencer:Account.key ->
   ?sequencer_pool_address:string ->
   ?kernels:Kernel.t list ->
@@ -251,8 +249,6 @@ val setup_sequencer :
   ?max_number_of_chunks:int ->
   ?commitment_period:int ->
   ?challenge_window:int ->
-  ?eth_bootstrap_accounts:string list ->
-  ?tez_bootstrap_accounts:Account.key list ->
   ?sequencer:Account.key ->
   ?sequencer_pool_address:string ->
   ?kernel:Uses.t ->
