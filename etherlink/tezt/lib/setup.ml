@@ -63,11 +63,16 @@ type test_config = {max_delayed_inbox_blueprint_length : int option}
 
 let default_test_config = {max_delayed_inbox_blueprint_length = None}
 
+let default_bootstrap_accounts =
+  List.map
+    (fun account -> account.Eth_account.address)
+    (Array.to_list Eth_account.bootstrap_accounts)
+
 let default_l2_setup ~l2_chain_id =
   {
     l2_chain_id;
     world_state_path = None;
-    bootstrap_accounts = None;
+    bootstrap_accounts = Some default_bootstrap_accounts;
     sequencer_pool_address = None;
     minimum_base_fee_per_gas = None;
     da_fee_per_byte = None;
@@ -253,11 +258,6 @@ let run_new_observer_node ?(finalized_view = false) ?(patch_config = Fun.id)
       (Evm_node.endpoint evm_node)
   in
   return observer
-
-let default_bootstrap_accounts =
-  List.map
-    (fun account -> account.Eth_account.address)
-    (Array.to_list Eth_account.bootstrap_accounts)
 
 let setup_kernel_singlechain test_config ~l1_contracts ~mainnet_compat
     ?delayed_inbox_timeout ?delayed_inbox_min_levels
