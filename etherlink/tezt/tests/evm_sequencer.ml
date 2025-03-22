@@ -340,20 +340,15 @@ let register_multichain_all test_config ?additional_uses ~number_of_chains
     threshold_encryption_cases
 
 let register_upgrade_all ~title ~tags ~genesis_timestamp test_config
-    ?(time_between_blocks = Evm_node.Nothing) ?(kernels = Kernel.all)
-    ?(upgrade_to = Kernel.upgrade_to) ?(additional_uses = []) scenario protocols
-    =
+    ?(kernels = Kernel.all) ?(upgrade_to = Kernel.upgrade_to)
+    ?(additional_uses = []) scenario protocols =
   List.iter
     (fun from ->
       let from_tag, _ = Kernel.to_uses_and_tags from in
       let to_ = upgrade_to from in
       let to_tag, to_use = Kernel.to_uses_and_tags to_ in
       register_all
-        {
-          test_config with
-          time_between_blocks = Some time_between_blocks;
-          genesis_timestamp = Some genesis_timestamp;
-        }
+        {test_config with genesis_timestamp = Some genesis_timestamp}
         ~kernels:[from]
         ~tags:("upgrade_scenario" :: to_tag :: tags)
         ~title:Format.(sprintf "%s (%s -> %s)" title from_tag to_tag)
@@ -3570,10 +3565,9 @@ let test_upgrade_kernel_auto_sync =
   in
   let activation_timestamp = "2020-01-01T00:00:10Z" in
   register_upgrade_all
-    default_test_config
+    {default_test_config with time_between_blocks = Some Nothing}
     ~kernels:[Mainnet; Ghostnet]
     ~genesis_timestamp
-    ~time_between_blocks:Nothing
     ~tags:["evm"; "sequencer"; "upgrade"; "auto"; "sync"]
     ~title:"Rollup-node kernel upgrade is applied to the sequencer state."
   @@ fun from
@@ -3689,11 +3683,10 @@ let test_legacy_deposits_dispatched_after_kernel_upgrade =
   in
   let activation_timestamp = "2020-01-01T00:00:01Z" in
   register_upgrade_all
-    default_test_config
+    {default_test_config with time_between_blocks = Some Nothing}
     ~kernels:[Mainnet; Ghostnet]
     ~upgrade_to:(fun _ -> Latest)
     ~genesis_timestamp
-    ~time_between_blocks:Nothing
     ~tags:["evm"; "sequencer"; "upgrade"; "deposit"; "legacy"; "delayed"]
     ~title:
       "After kernel upgrade a legacy deposit from delayed inbox can be decoded \
@@ -5608,11 +5601,10 @@ let test_force_kernel_upgrade_too_early =
     Client.(At (Time.of_notation_exn "2020-01-10T00:00:00Z"))
   in
   register_upgrade_all
-    default_test_config
+    {default_test_config with time_between_blocks = Some Nothing}
     ~kernels:[Latest]
     ~upgrade_to:(fun _ -> Ghostnet)
     ~genesis_timestamp
-    ~time_between_blocks:Nothing
     ~tags:["evm"; "sequencer"; "upgrade"; "force"]
     ~title:"Force kernel upgrade fail too early"
   @@ fun _from
