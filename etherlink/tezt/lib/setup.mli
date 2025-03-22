@@ -69,6 +69,9 @@ val run_new_observer_node :
   Evm_node.t ->
   Evm_node.t Lwt.t
 
+(** default list of L2 bootstrap accounts *)
+val default_bootstrap_accounts : string list
+
 (** [register_test] setups the full sequencer environment for the
     tests and starts the test. For each of the parameters, please refer to
     [Evm_node]. *)

@@ -250,12 +250,14 @@ let run_new_observer_node ?(finalized_view = false) ?(patch_config = Fun.id)
   in
   return observer
 
+let default_bootstrap_accounts =
+  List.map
+    (fun account -> account.Eth_account.address)
+    (Array.to_list Eth_account.bootstrap_accounts)
+
 let setup_kernel_singlechain ~l1_contracts ?max_delayed_inbox_blueprint_length
     ~mainnet_compat ?delayed_inbox_timeout ?delayed_inbox_min_levels
-    ?(bootstrap_accounts =
-      List.map
-        (fun account -> account.Eth_account.address)
-        (Array.to_list Eth_account.bootstrap_accounts)) ?sequencer_pool_address
+    ?(bootstrap_accounts = default_bootstrap_accounts) ?sequencer_pool_address
     ?da_fee_per_byte ?minimum_base_fee_per_gas ?maximum_allowed_ticks
     ?maximum_gas_per_transaction ?max_blueprint_lookahead_in_seconds
     ?enable_fa_bridge ?enable_fast_withdrawal ~enable_dal ?dal_slots ~sequencer
