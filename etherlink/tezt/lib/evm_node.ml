@@ -34,8 +34,8 @@ type l2_setup = {
   l2_chain_id : int;
   l2_chain_family : string;
   world_state_path : string option;
-  eth_bootstrap_accounts : string list option;
-  tez_bootstrap_accounts : Account.key list option;
+  eth_bootstrap_accounts : string list;
+  tez_bootstrap_accounts : Account.key list;
   sequencer_pool_address : string option;
   minimum_base_fee_per_gas : Wei.t option;
   da_fee_per_byte : Wei.t option;
@@ -54,8 +54,8 @@ let default_l2_setup ~l2_chain_id =
     l2_chain_id;
     l2_chain_family = "EVM";
     world_state_path = Some "/evm/world_state";
-    eth_bootstrap_accounts = Some eth_default_bootstrap_accounts;
-    tez_bootstrap_accounts = Some tez_default_bootstrap_accounts;
+    eth_bootstrap_accounts = eth_default_bootstrap_accounts;
+    tez_bootstrap_accounts = tez_default_bootstrap_accounts;
     sequencer_pool_address = None;
     minimum_base_fee_per_gas = None;
     da_fee_per_byte = None;

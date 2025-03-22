@@ -244,8 +244,7 @@ let register_all test_config ?sequencer_rpc_port ?sequencer_private_rpc_port
     ?genesis_timestamp ?time_between_blocks ?max_blueprints_lag
     ?max_blueprints_ahead ?max_blueprints_catchup ?catchup_cooldown
     ?delayed_inbox_timeout ?delayed_inbox_min_levels ?max_number_of_chunks
-    ?eth_bootstrap_accounts ?tez_bootstrap_accounts ?sequencer
-    ?sequencer_pool_address ?(kernels = Kernel.all) ?da_fee
+    ?sequencer ?sequencer_pool_address ?(kernels = Kernel.all) ?da_fee
     ?minimum_base_fee_per_gas ?preimages_dir ?maximum_allowed_ticks
     ?maximum_gas_per_transaction ?max_blueprint_lookahead_in_seconds
     ?enable_fa_bridge ?rollup_history_mode ?commitment_period ?challenge_window
@@ -307,8 +306,6 @@ let register_all test_config ?sequencer_rpc_port ?sequencer_private_rpc_port
                 ?delayed_inbox_timeout
                 ?delayed_inbox_min_levels
                 ?max_number_of_chunks
-                ?eth_bootstrap_accounts
-                ?tez_bootstrap_accounts
                 ?sequencer
                 ?sequencer_pool_address
                 ~kernels
@@ -346,12 +343,12 @@ let register_multichain_all test_config ?sequencer_rpc_port
     ?sequencer_private_rpc_port ?genesis_timestamp ?time_between_blocks
     ?max_blueprints_lag ?max_blueprints_ahead ?max_blueprints_catchup
     ?catchup_cooldown ?delayed_inbox_timeout ?delayed_inbox_min_levels
-    ?max_number_of_chunks ?eth_bootstrap_accounts ?tez_bootstrap_accounts
-    ?sequencer ?sequencer_pool_address ?da_fee ?minimum_base_fee_per_gas
-    ?preimages_dir ?maximum_allowed_ticks ?maximum_gas_per_transaction
-    ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge ?rollup_history_mode
-    ?commitment_period ?challenge_window ?additional_uses ?rpc_server
-    ?websockets ?enable_fast_withdrawal ?history_mode
+    ?max_number_of_chunks ?sequencer ?sequencer_pool_address ?da_fee
+    ?minimum_base_fee_per_gas ?preimages_dir ?maximum_allowed_ticks
+    ?maximum_gas_per_transaction ?max_blueprint_lookahead_in_seconds
+    ?enable_fa_bridge ?rollup_history_mode ?commitment_period ?challenge_window
+    ?additional_uses ?rpc_server ?websockets ?enable_fast_withdrawal
+    ?history_mode
     ?(use_threshold_encryption = default_threshold_encryption_registration)
     ?(use_dal = default_dal_registration) ~l2_setups ~title ~tags body protocols
     =
@@ -391,8 +388,6 @@ let register_multichain_all test_config ?sequencer_rpc_port
             ?delayed_inbox_timeout
             ?delayed_inbox_min_levels
             ?max_number_of_chunks
-            ?eth_bootstrap_accounts
-            ?tez_bootstrap_accounts
             ?sequencer
             ?sequencer_pool_address
             ?da_fee
@@ -441,9 +436,9 @@ let register_upgrade_all ~title ~tags ~genesis_timestamp test_config
         protocols)
     kernels
 
-let register_tezlink_test ~title ~tags ?tez_bootstrap_accounts scenario
-    protocols =
+let register_tezlink_test test_config ~title ~tags scenario protocols =
   register_all
+    test_config
     ~enable_tx_queue:Evm_node.(Enable false)
       (*Tx queue is not yet compatible with tezlink *)
     ~kernels:[Kernel.Latest]
@@ -454,7 +449,7 @@ let register_tezlink_test ~title ~tags ?tez_bootstrap_accounts scenario
         {
           (Evm_node.default_l2_setup ~l2_chain_id:12) with
           l2_chain_family = "Michelson";
-          tez_bootstrap_accounts;
+          tez_bootstrap_accounts = test_config.tez_bootstrap_accounts;
         };
       ]
     ~use_multichain:Register_with_feature
@@ -589,10 +584,9 @@ let test_tezlink_protocols =
 
 let test_tezlink_balance =
   register_tezlink_test
-    default_test_config
+    {default_test_config with tez_bootstrap_accounts = [Constant.bootstrap1]}
     ~title:"Test of the balance rpc"
     ~tags:["rpc"; "balance"]
-    ~tez_bootstrap_accounts:[Constant.bootstrap1]
   @@ fun {sequencer; client; _} _protocol ->
   (* call the balance rpc and parse the result *)
   let endpoint =
@@ -632,10 +626,9 @@ let account_rpc sequencer account key =
 
 let test_tezlink_manager_key =
   register_tezlink_test
-    default_test_config
+    {default_test_config with tez_bootstrap_accounts = [Constant.bootstrap1]}
     ~title:"Test of the manager_key rpc"
     ~tags:["rpc"; "manager_key"]
-    ~tez_bootstrap_accounts:[Constant.bootstrap1]
   @@ fun {sequencer; _} _protocol ->
   let* valid_res = account_rpc sequencer Constant.bootstrap1 "manager_key" in
   Check.(
@@ -651,10 +644,9 @@ let test_tezlink_manager_key =
 
 let test_tezlink_counter =
   register_tezlink_test
-    default_test_config
+    {default_test_config with tez_bootstrap_accounts = [Constant.bootstrap1]}
     ~title:"Test of the counter rpc"
     ~tags:["evm"; "rpc"; "counter"]
-    ~tez_bootstrap_accounts:[Constant.bootstrap1]
   @@ fun {sequencer; _} _protocol ->
   let* valid_res = account_rpc sequencer Constant.bootstrap1 "counter" in
   Check.(JSON.(valid_res |> as_int = 0) int ~error_msg:"Expected %R but got %L") ;
@@ -4674,7 +4666,7 @@ let test_flushed_blueprint_reorg =
 
 let test_multiple_flushed_blueprints =
   register_all
-    {max_delayed_inbox_blueprint_length = Some 1}
+    {default_test_config with max_delayed_inbox_blueprint_length = Some 1}
     ~time_between_blocks:Nothing
     ~delayed_inbox_timeout:0
     ~delayed_inbox_min_levels:1
@@ -6345,10 +6337,12 @@ let test_external_transaction_to_delayed_inbox_fails =
      Since we want to test what happens when the tx is actually submitted, we
      bypass the da fee check here. *)
   register_all
-    default_test_config
+    {
+      default_test_config with
+      eth_bootstrap_accounts = Eth_account.lots_of_address;
+    }
     ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
     ~time_between_blocks:Nothing
-    ~eth_bootstrap_accounts:Eth_account.lots_of_address
     ~tags:["evm"; "sequencer"; "delayed_inbox"; "external"]
     ~title:"Sending an external transaction to the delayed inbox fails"
   @@ fun {client; sequencer; proxy; sc_rollup_node; _} _protocol ->
@@ -6374,10 +6368,12 @@ let test_external_transaction_to_delayed_inbox_fails =
 
 let test_proxy_node_can_forward_to_evm_endpoint =
   register_all
-    default_test_config
+    {
+      default_test_config with
+      eth_bootstrap_accounts = Eth_account.lots_of_address;
+    }
     ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
     ~time_between_blocks:Nothing
-    ~eth_bootstrap_accounts:Eth_account.lots_of_address
     ~tags:["proxy"; "evm_node_endpoint"]
     ~title:"Proxy node can forward transactions to another EVM node"
   @@ fun {sequencer; proxy; sc_rollup_node; client; _} _protocol ->
@@ -7328,12 +7324,14 @@ let test_stage_one_reboot =
 
 let test_blueprint_is_limited_in_size =
   register_all
-    default_test_config
+    {
+      default_test_config with
+      eth_bootstrap_accounts = Eth_account.lots_of_address;
+    }
     ~sequencer:Constant.bootstrap1
     ~time_between_blocks:Nothing
     ~max_number_of_chunks:2
     ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
-    ~eth_bootstrap_accounts:Eth_account.lots_of_address
     ~tags:["evm"; "sequencer"; "blueprint"; "limit"]
     ~title:
       "Checks the sequencer doesn't produce blueprint bigger than the given \
@@ -7409,8 +7407,10 @@ let test_blueprint_is_limited_in_size =
 
 let test_blueprint_limit_with_delayed_inbox =
   register_all
-    default_test_config
-    ~eth_bootstrap_accounts:Eth_account.lots_of_address
+    {
+      default_test_config with
+      eth_bootstrap_accounts = Eth_account.lots_of_address;
+    }
     ~sequencer:Constant.bootstrap1
     ~time_between_blocks:Nothing
     ~max_number_of_chunks:2
@@ -10589,8 +10589,10 @@ let test_rpc_mode_while_block_are_produced =
 
 let test_batch_limit_size_rpc =
   register_all
-    default_test_config
-    ~eth_bootstrap_accounts:Eth_account.lots_of_address
+    {
+      default_test_config with
+      eth_bootstrap_accounts = Eth_account.lots_of_address;
+    }
     ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
     ~title:"Test batch size limit"
     ~tags:["rpc"; "batch_limit"]
@@ -10730,8 +10732,10 @@ let test_describe_endpoint =
 
 let test_relay_restricted_rpcs =
   register_all
-    ~eth_bootstrap_accounts:Eth_account.lots_of_address
-    default_test_config
+    {
+      default_test_config with
+      eth_bootstrap_accounts = Eth_account.lots_of_address;
+    }
     ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
     ~time_between_blocks:Nothing
     ~kernels:[Latest]
@@ -11073,14 +11077,16 @@ let test_produce_block_with_no_delayed_transactions =
 
 let test_websocket_rpcs =
   register_all
-    default_test_config
+    {
+      default_test_config with
+      eth_bootstrap_accounts =
+        (Array.to_list Eth_account.bootstrap_accounts
+        |> List.map (fun a -> a.Eth_account.address))
+        @ Eth_account.lots_of_address;
+    }
     ~tags:["evm"; "rpc"; "websocket"]
     ~title:"RPC methods over websocket"
     ~time_between_blocks:Nothing
-    ~eth_bootstrap_accounts:
-      ((Array.to_list Eth_account.bootstrap_accounts
-       |> List.map (fun a -> a.Eth_account.address))
-      @ Eth_account.lots_of_address)
     ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
     ~websockets:true
   @@ fun {sequencer; _} _protocol ->
@@ -11147,15 +11153,17 @@ let test_websocket_rpcs =
 
 let test_websocket_subscription_rpcs_cant_be_called_via_http_requests =
   register_all
-    default_test_config
+    {
+      default_test_config with
+      eth_bootstrap_accounts =
+        (Array.to_list Eth_account.bootstrap_accounts
+        |> List.map (fun a -> a.Eth_account.address))
+        @ Eth_account.lots_of_address;
+    }
     ~tags:["evm"; "rpc"; "websocket"; "http"]
     ~title:
       "Check that subscriptions rpcs can't be called via regular http requests"
     ~time_between_blocks:Nothing
-    ~eth_bootstrap_accounts:
-      ((Array.to_list Eth_account.bootstrap_accounts
-       |> List.map (fun a -> a.Eth_account.address))
-      @ Eth_account.lots_of_address)
     ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
     ~websockets:true
   @@ fun {sequencer; _} _protocol ->
@@ -11208,14 +11216,16 @@ let check_unsubscription ~websocket ~id ~sequencer evm_node =
 
 let test_websocket_newHeads_event =
   register_all
-    default_test_config
+    {
+      default_test_config with
+      eth_bootstrap_accounts =
+        (Array.to_list Eth_account.bootstrap_accounts
+        |> List.map (fun a -> a.Eth_account.address))
+        @ Eth_account.lots_of_address;
+    }
     ~tags:["evm"; "rpc"; "websocket"; "new_heads"]
     ~title:"Check that websocket event `newHeads` is behaving correctly"
     ~time_between_blocks:Nothing
-    ~eth_bootstrap_accounts:
-      ((Array.to_list Eth_account.bootstrap_accounts
-       |> List.map (fun a -> a.Eth_account.address))
-      @ Eth_account.lots_of_address)
     ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
     ~websockets:true
     ~use_multichain:
@@ -11248,14 +11258,16 @@ let test_websocket_newHeads_event =
    connections closed by the client. *)
 let test_websocket_cleanup =
   register_all
-    default_test_config
+    {
+      default_test_config with
+      eth_bootstrap_accounts =
+        (Array.to_list Eth_account.bootstrap_accounts
+        |> List.map (fun a -> a.Eth_account.address))
+        @ Eth_account.lots_of_address;
+    }
     ~tags:["evm"; "rpc"; "websocket"; "cleanup"]
     ~title:"Check that websocket subscriptions are cleaned up on close"
     ~time_between_blocks:Nothing
-    ~eth_bootstrap_accounts:
-      ((Array.to_list Eth_account.bootstrap_accounts
-       |> List.map (fun a -> a.Eth_account.address))
-      @ Eth_account.lots_of_address)
     ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
     ~rpc_server:Resto (* Websockets disconnection is flaky in Dream *)
     ~websockets:true
@@ -11524,16 +11536,18 @@ let test_websocket_heartbeat_monitoring () =
 
 let test_websocket_newPendingTransactions_event =
   register_all
-    default_test_config
+    {
+      default_test_config with
+      eth_bootstrap_accounts =
+        (Array.to_list Eth_account.bootstrap_accounts
+        |> List.map (fun a -> a.Eth_account.address))
+        @ Eth_account.lots_of_address;
+    }
     ~tags:["evm"; "rpc"; "websocket"; "new_pending_transactions"]
     ~title:
       "Check that websocket event `newPendingTransactions` is behaving \
        correctly"
     ~time_between_blocks:Nothing
-    ~eth_bootstrap_accounts:
-      ((Array.to_list Eth_account.bootstrap_accounts
-       |> List.map (fun a -> a.Eth_account.address))
-      @ Eth_account.lots_of_address)
     ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
     ~websockets:true
     ~use_multichain:
@@ -11587,14 +11601,16 @@ let test_websocket_newPendingTransactions_event =
 
 let test_websocket_logs_event =
   register_all
-    default_test_config
+    {
+      default_test_config with
+      eth_bootstrap_accounts =
+        (Array.to_list Eth_account.bootstrap_accounts
+        |> List.map (fun a -> a.Eth_account.address))
+        @ Eth_account.lots_of_address;
+    }
     ~tags:["evm"; "rpc"; "websocket"; "logs"]
     ~title:"Check that websocket event `logs` is behaving correctly"
     ~time_between_blocks:Nothing
-    ~eth_bootstrap_accounts:
-      ((Array.to_list Eth_account.bootstrap_accounts
-       |> List.map (fun a -> a.Eth_account.address))
-      @ Eth_account.lots_of_address)
     ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
     ~websockets:true
     ~use_multichain:
