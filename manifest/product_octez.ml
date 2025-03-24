@@ -7126,7 +7126,6 @@ let hash = Protocol.hash
             octez_profiler_backends |> open_;
           ]
     in
-    let _baker = daemon "baker" in
     let _accuser = daemon "accuser" in
     let _endorser = only_if N.(number <= 011) @@ fun () -> daemon "endorser" in
     let layer2_utils =
