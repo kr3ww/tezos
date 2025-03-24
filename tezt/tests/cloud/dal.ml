@@ -1345,7 +1345,11 @@ module Monitoring_app = struct
           Format.sprintf
             "▪ `%s` - `%s` : `%s`"
             (Option.fold
-               ~none:"unk"
+             (* We return 00.00% in case the baker did not attest at
+                all. Reports are generated in sufficiently large
+                intervals to let bakers have DAL attestation
+                rights. *)
+               ~none:(if is_baker_monitored ~address then "00.00%" else "unk")
                ~some:(fun v -> Format.sprintf "%.2f%%" (v *. 100.))
                v)
             (String.sub address 0 7)
