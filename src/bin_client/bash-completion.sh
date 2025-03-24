@@ -49,5 +49,5 @@ _tezos-alphanet_complete() {
 # Register _pss_complete to provide completion for the following commands
 complete -F _octez-client_complete octez-client
 complete -F _octez-client_complete octez-admin-client
-complete -F _octez-client_complete octez-baker-alpha
+complete -F _octez-client_complete octez-experimental-agnostic-baker
 complete -F _octez-client_complete octez-accuser-alpha

@@ -17,10 +17,10 @@ services:
     restart: on-failure
 
   octez-baker:
-    container_name: octez-baker-alpha
+    container_name: octez-experimental-agnostic-baker
     image: tezos/tezos-bare:latest
     hostname: octez-baker
-    command: octez-baker-alpha run with local node /var/run/tezos/node/data --liquidity-baking-toggle-vote $LIQUIDITY_BAKING_VOTE
+    command: octez-experimental-agnostic-baker run with local node /var/run/tezos/node/data --liquidity-baking-toggle-vote $LIQUIDITY_BAKING_VOTE
     environment:
       NODE_HOST: octez-node
       PROTOCOL: alpha
@@ -28,7 +28,6 @@ services:
       - client_data:/var/run/tezos/client
       - node_data:/var/run/tezos/node
     restart: on-failure
-
 
   octez-accuser:
     container_name: octez-accuser-alpha
