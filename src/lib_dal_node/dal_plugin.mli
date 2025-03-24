@@ -58,7 +58,7 @@ module type T = sig
   val block_info :
     ?chain:Tezos_shell_services.Block_services.chain ->
     ?block:Tezos_shell_services.Block_services.block ->
-    metadata:[`Always | `Never] ->
+    metadata:[`Always | `Only_pass of int | `Never] ->
     Tezos_rpc.Context.generic ->
     block_info tzresult Lwt.t
 

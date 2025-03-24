@@ -185,7 +185,7 @@ module Make (Proto : PROTO) (Next_proto : PROTO) : sig
     #simple ->
     ?version:version ->
     ?force_metadata:bool ->
-    ?metadata:[`Always | `Never] ->
+    ?metadata:[`Always | `Only_pass of int | `Never] ->
     ?chain:chain ->
     ?block:block ->
     unit ->
@@ -254,7 +254,7 @@ module Make (Proto : PROTO) (Next_proto : PROTO) : sig
       #simple ->
       ?version:version ->
       ?force_metadata:bool ->
-      ?metadata:[`Always | `Never] ->
+      ?metadata:[`Always | `Only_pass of int | `Never] ->
       ?chain:chain ->
       ?block:block ->
       unit ->
@@ -497,7 +497,7 @@ module Make (Proto : PROTO) (Next_proto : PROTO) : sig
         prefix,
         < version : version
         ; force_metadata : bool
-        ; metadata : [`Always | `Never] option >,
+        ; metadata : [`Always | `Only_pass of int | `Never] option >,
         unit,
         version * block_info )
       Tezos_rpc.Service.t
@@ -562,7 +562,7 @@ module Make (Proto : PROTO) (Next_proto : PROTO) : sig
           prefix,
           < version : version
           ; force_metadata : bool
-          ; metadata : [`Always | `Never] option >,
+          ; metadata : [`Always | `Only_pass of int | `Never] option >,
           unit,
           version * operation list list )
         Tezos_rpc.Service.t

@@ -143,7 +143,7 @@ module Merkle_proof_encoding =
 
 type chain = [`Main | `Test | `Hash of Chain_id.t]
 
-let metadata_rpc_arg =
+let light_metadata_rpc_arg =
   let construct = function `Always -> "always" | `Never -> "never" in
   let destruct arg =
     Result.catch_f
@@ -151,7 +151,34 @@ let metadata_rpc_arg =
         match arg with
         | "always" -> `Always
         | "never" -> `Never
-        | s -> invalid_arg (Format.sprintf "unrecognize parameter %s" s))
+        | s -> invalid_arg (Format.sprintf "unrecognized parameter %s" s))
+      (fun exn ->
+        Format.sprintf "Invalid argument: %s" (Printexc.to_string exn))
+  in
+  let description = "defines the way metadata are queried" in
+  let name = "light_metadata_rpc_arg" in
+  Tezos_rpc.Arg.make ~descr:description ~name ~construct ~destruct ()
+
+let metadata_rpc_arg =
+  let construct = function
+    | `Always -> "always"
+    | `Never -> "never"
+    | `Only_pass n -> "only_pass_" ^ string_of_int n
+  in
+  let destruct arg =
+    Result.catch_f
+      (fun () ->
+        match arg with
+        | "always" -> `Always
+        | "never" -> `Never
+        | s ->
+            if String.starts_with ~prefix:"only_pass_" s then
+              let length = String.length s in
+              let suffix = String.sub s 5 (length - 5) in
+              try `Only_pass (int_of_string suffix)
+              with _ ->
+                invalid_arg (Format.sprintf "unrecognized parameter %s" s)
+            else invalid_arg (Format.sprintf "unrecognized parameter %s" s))
       (fun exn ->
         Format.sprintf "Invalid argument: %s" (Printexc.to_string exn))
   in
@@ -835,6 +862,39 @@ module Make (Proto : PROTO) (Next_proto : PROTO) = struct
            (fun x -> x#metadata)
       |> seal
 
+    let light_force_operation_metadata_query =
+      let open Tezos_rpc.Query in
+      query (fun version force_metadata metadata ->
+          object
+            method version = version
+
+            method force_metadata = force_metadata
+
+            method metadata = metadata
+          end)
+      |+ field
+           "version"
+           (version_arg operations_versions)
+           operations_versions.default
+           (fun t -> t#version)
+      |+ flag
+           "force_metadata"
+           ~descr:
+             "DEPRECATED: Forces to recompute the operations metadata if it \
+              was considered as too large."
+           (fun x -> x#force_metadata)
+      |+ opt_field
+           "metadata"
+           ~descr:
+             "Specifies whether or not if the operations metadata should be \
+              returned. To get the metadata, even if it is needed to recompute \
+              them, use \"always\". To avoid getting the metadata, use \
+              \"never\". By default, the metadata will be returned depending \
+              on the node's metadata size limit policy."
+           light_metadata_rpc_arg
+           (fun x -> x#metadata)
+      |> seal
+
     module Operations = struct
       let path = Tezos_rpc.Path.(path / "operations")
 
@@ -885,7 +945,7 @@ module Make (Proto : PROTO) (Next_proto : PROTO) = struct
           ~description:
             "All the operations included in `n-th` validation pass of the \
              block."
-          ~query:force_operation_metadata_query
+          ~query:light_force_operation_metadata_query
           ~output
           Tezos_rpc.Path.(path /: list_arg)
 
@@ -899,7 +959,7 @@ module Make (Proto : PROTO) (Next_proto : PROTO) = struct
         Tezos_rpc.Service.get_service
           ~description:
             "The `m-th` operation in the `n-th` validation pass of the block."
-          ~query:force_operation_metadata_query
+          ~query:light_force_operation_metadata_query
           ~output
           Tezos_rpc.Path.(path /: list_arg /: offset_arg)
     end

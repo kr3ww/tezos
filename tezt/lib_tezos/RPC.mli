@@ -272,7 +272,7 @@ val get_chain_block :
   ?block:string ->
   ?version:string ->
   ?force_metadata:bool ->
-  ?metadata:[`Always | `Never] ->
+  ?metadata:[`Always | `Only_pass of int | `Never] ->
   unit ->
   JSON.t t
 

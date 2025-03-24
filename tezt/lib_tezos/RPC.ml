@@ -283,6 +283,7 @@ let get_chain_block ?(chain = "main") ?(block = "head") ?version
       @
       match metadata with
       | Some `Never -> [("metadata", "never")]
+      | Some (`Only_pass n) -> [("metadata", "only_pass" ^ string_of_int n)]
       | Some `Always -> [("metadata", "always")]
       | None -> []
   in
