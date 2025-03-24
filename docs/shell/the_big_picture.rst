@@ -329,8 +329,8 @@ The Octez executables are generated from packages such as the following ones (fo
   command line wallet, the latter an administration tool for the
   node. It also provides a shell script that configures a shell
   environment to interact with a sandboxed node.
-- :package:`octez-baker-alpha` provides the ``octez-baker-alpha``
-  binary.
+- :package:`octez-experimental-agnostic-baker` provides the
+  ``octez-experimental-agnostic-baker`` binary.
 - :package:`octez-accuser-alpha` provides the ``octez-accuser-alpha``
   binary.
 - :package:`octez-protocol-compiler` provides the

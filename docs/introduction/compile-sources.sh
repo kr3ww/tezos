@@ -63,5 +63,5 @@ make
 # [test executables]
 ./octez-client --version
 ./octez-node --version
-./octez-baker-alpha --version
+./octez-experimental-agnostic-baker --version
 ./octez-accuser-alpha --version

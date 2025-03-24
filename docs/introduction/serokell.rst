@@ -104,18 +104,14 @@ You may then inspect its trace with::
 --------------------
 Install the baker::
 
-    sudo apt install octez-baker
+    sudo apt install octez-experimental-agnostic-baker
 
 If you want to install RPM packages rather then Debian ones, refer to :ref:`installing_rpm`.
 
 Then enable and start the baking service::
 
-    sudo systemctl enable octez-baker-active
-    sudo systemctl start octez-baker-active
-
-You may then inspect its trace with::
-
-    sudo tail -f /var/log/tezos/baker-active.log
+    sudo systemctl enable octez-experimental-agnostic-baker
+    sudo systemctl start octez-experimental-agnostic-baker
 
 Context and Explanations
 ========================
@@ -138,18 +134,7 @@ Also copy the client data (which is presumably not network-dependent).
 Baker Configuration
 -------------------
 
-The installation procedure of ``octez-baker`` will ask a few questions.
+The installation procedure of ``octez-experimental-agnostic-baker`` will ask a few questions.
 Since the configuration of the baker keys lives in the Octez client data, we don't have to migrate these, but check that the keys are still relevant.
-
-The ``octez-baker`` package manages two services:
-
-- ``octez-baker-active``: For the current protocol.
-- ``octez-baker-next``: For the upcoming protocol.
-
-The protocol associated with these two services can be changed by reconfiguring the package::
-
-    sudo dpkg-reconfigure octez-baker
-
-or manually editing the files in ``/etc/default/octez-baker*``.
 
 After the migration is complete, if you are using Debian packages consider removing all leftover configuration files from the Serokell packages, by doing ``apt purge tezos-client tezos-node tezos-baking``.

@@ -82,7 +82,7 @@ sudo dnf -y install octez-smart-rollup-node
 # [test executables]
 octez-client --version
 octez-node --version
-"octez-baker-$protocol" --version
+octez-experimental-agnostic-baker --version
 "octez-accuser-$protocol" --version
 
 # [test autopurge]

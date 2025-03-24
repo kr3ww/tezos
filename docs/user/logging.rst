@@ -349,9 +349,8 @@ all the interactions with the node (but it does *not* use the logging
 framework).
 
 By default, the baker also generates internal logs, which are stored at
-``<client-base-dir>/logs/octez-baker-<protocol-name>/*``. Hence, running two bakers
-(for two different accounts) using the same protocol with the same base
-directory is not recommended.
+``<client-base-dir>/logs/octez-experimental-agnostic-baker/*``. Hence, running two bakers
+(for two different accounts) with the same base directory is not recommended.
 
 Processing Structured Events
 ----------------------------

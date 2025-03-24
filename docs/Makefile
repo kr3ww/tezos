@@ -62,7 +62,7 @@ $(BUILDDIR)/octezdoc.txt: $(BUILDDIR)/index.html
 %/octez-client.html:
 	@../octez-client -protocol $($(@D)_long) man -verbosity 3 -format html | sed "s#${HOME}#\$$HOME#g" > $@
 %/octez-baker.html:
-	@../octez-baker-$($(@D)_short) man -verbosity 3 -format html | sed "s#${HOME}#\$$HOME#g" > $@
+	@../octez-experimental-agnostic-baker man -verbosity 3 -format html | sed "s#${HOME}#\$$HOME#g" > $@
 %/octez-accuser.html:
 	@../octez-accuser-$($(@D)_short) man -verbosity 3 -format html | sed "s#${HOME}#\$$HOME#g" > $@
 
