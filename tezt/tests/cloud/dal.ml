@@ -487,7 +487,7 @@ type bootstrap = {
 type baker = {
   node : Node.t;
   dal_node : Dal_node.t option;
-  baker : Baker.t;
+  baker : Agnostic_baker.t;
   account : Account.key;
   stake : int;
 }
@@ -2362,10 +2362,9 @@ let init_baker ?stake cloud (configuration : configuration) ~bootstrap teztale
       ~alias:account.alias
   in
   let* baker =
-    Baker.Agent.init
+    Agnostic_baker.Agent.init
       ~name:(Format.asprintf "baker-%d" i)
       ~delegates:[account.Account.alias]
-      ~protocol:configuration.protocol
       ~client
       ?dal_node
       node
