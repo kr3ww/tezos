@@ -178,6 +178,8 @@ build() {
 
   # Name to this
   f_image_name="${image_base}/${f_LAYER_TARGET}:${f_image_tag}"
+  # Optionally, fetch caches from master
+  f_image_name_master="${image_base}/${f_LAYER_TARGET}:master"
   # Optionally, fetch caches from this name
   f_image_name_cache="${image_base}/${f_LAYER_TARGET}:${f_image_tag_cache}"
   # Optionally, also name to this and caches from this name
@@ -201,6 +203,7 @@ build() {
       --build-arg BUILDKIT_INLINE_CACHE=1 \
       $(if [ -n "$tag_cache_suffix" ]; then echo "--cache-from=$f_image_name_cache"; fi) \
       $(if [ -n "$tag_extra" ]; then echo "--cache-from=$f_image_name_extra"; fi) \
+      --cache-from="$f_image_name_master" \
       --build-arg BUILD_IMAGE="alpine:${alpine_version}" \
       --build-arg OCAML_VERSION="${ocaml_version}" \
       --build-arg TARGETARCH="${targetarch}" \
