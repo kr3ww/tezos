@@ -277,14 +277,30 @@ type delegated_breakdown_at_sampling = {
   overdelegated : int64;
 }
 
+type min_delegated_breakdown = {
+  total_delegated : int64;
+  own_delegated : int64;
+  delegators_contributions : (string * int64) list;
+  former_delegators_unstake_requests : int64;
+}
+
 module type DELEGATORS_CONTRIBUTION = sig
   val hash : Protocol_hash.t
 
   val delegated_breakdown_at_sampling :
-    Tezos_base.Block_header.shell_header ->
-    Tezos_protocol_environment.Context.t ->
-    Signature.public_key_hash ->
-    delegated_breakdown_at_sampling Error_monad.tzresult Lwt.t
+    Block_header.shell_header * Tezos_protocol_environment.Context.t ->
+    cycle:int32 ->
+    delegate_pkh:Signature.public_key_hash ->
+    [ `Ok of delegated_breakdown_at_sampling
+    | `Retry_at_level of int32
+    | `Cycle_too_far_in_future ]
+    Error_monad.tzresult
+    Lwt.t
+
+  val min_delegated_breakdown :
+    Block_header.shell_header * Tezos_protocol_environment.Context.t ->
+    delegate_pkh:Signature.public_key_hash ->
+    min_delegated_breakdown Error_monad.tzresult Lwt.t
 end
 
 val register_delegators_contribution : (module DELEGATORS_CONTRIBUTION) -> unit

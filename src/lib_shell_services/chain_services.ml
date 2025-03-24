@@ -320,7 +320,7 @@ module S = struct
       ~query:Tezos_rpc.Query.empty
       ~output:delegators_contribution_encoding
       Tezos_rpc.Path.(
-        path / "delegators_contribution" /: Tezos_rpc.Arg.int
+        path / "delegators_contribution" /: Tezos_rpc.Arg.int32
         /: Signature.Public_key_hash.rpc_arg)
 end
 

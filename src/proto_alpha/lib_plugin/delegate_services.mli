@@ -237,7 +237,23 @@ type delegated_breakdown_at_sampling = {
 (*   Lwt.t *)
 
 val delegated_breakdown_at_sampling :
-  Tezos_base.Block_header.shell_header ->
-  Context.t ->
-  public_key_hash ->
-  (delegated_breakdown_at_sampling, shell_tztrace) result Lwt.t
+  Block_header.shell_header * Context.t ->
+  cycle:int32 ->
+  delegate_pkh:public_key_hash ->
+  [ `Ok of delegated_breakdown_at_sampling
+  | `Retry_at_level of int32
+  | `Cycle_too_far_in_future ]
+  shell_tzresult
+  Lwt.t
+
+type min_delegated_breakdown = {
+  total_delegated : int64;
+  own_delegated : int64;
+  delegators_contributions : (string * int64) list;
+  former_delegators_unstake_requests : int64;
+}
+
+val min_delegated_breakdown :
+  Block_header.shell_header * Context.t ->
+  delegate_pkh:public_key_hash ->
+  min_delegated_breakdown shell_tzresult Lwt.t

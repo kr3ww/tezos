@@ -130,7 +130,7 @@ let get_protocol ?(allow_retry = false) chain_store hash =
   | None -> Lwt.fail Not_found
   | Some protocol -> return protocol
 
-let proto_rpc_context chain_store block =
+let _proto_rpc_context chain_store block =
   let open Lwt_result_syntax in
   let*! context = Store.Block.context_exn chain_store block in
   let predecessor_context = context in
@@ -191,25 +191,18 @@ let _proto_rpc_context chain_store block =
       context;
     }
 
-let _rpc_context_of_level chain_store level =
+let retrieve_context_and_plugin chain_store block_id =
   let open Lwt_result_syntax in
-  let*! block_opt =
-    Store.Chain.block_of_identifier_opt chain_store (`Level level)
-  in
+  let*! block_opt = Store.Chain.block_of_identifier_opt chain_store block_id in
   match block_opt with
-  | None -> assert false (*TODO*)
-  | Some block -> proto_rpc_context chain_store block
-
-let delegators_contribution chain_store _cycle delegate_pkh () () =
-  let open Lwt_result_syntax in
-  let*! block_opt = Store.Chain.block_of_identifier_opt chain_store (`Head 0) in
-  match block_opt with
-  | None -> Lwt.fail Not_found
-  | Some head ->
+  | None -> assert false (*TODO error, or without opt?*)
+  | Some block ->
+      let*! context = Store.Block.context_exn chain_store block in
+      let context_for_plugin = (Store.Block.shell_header block, context) in
       let*! next_protocol_hash =
-        Store.Block.protocol_hash_exn chain_store head
+        Store.Block.protocol_hash_exn chain_store block
       in
-      let* (module Delegators_contribution) =
+      let* delegators_contribution_plugin =
         match
           Protocol_plugin.find_delegators_contribution next_protocol_hash
         with
@@ -220,30 +213,63 @@ let delegators_contribution chain_store _cycle delegate_pkh () () =
               Protocol_hash.pp_short
               next_protocol_hash
       in
-      let*! context = Store.Block.context_exn chain_store head in
-      let* {
-             min_delegated_amount = _;
-             min_delegated_level = _;
-             overstaked;
-             total_delegated_including_overdelegated;
-             total_delegated_after_limits;
-             overdelegated;
-           } =
-        Delegators_contribution.delegated_breakdown_at_sampling
-          (Store.Block.shell_header head)
-          context
-          delegate_pkh
-      in
-      return
-        {
-          own_delegated = 0L;
-          delegators_contributions = [];
-          former_delegators_unstake_requests = 0L;
-          overstaked;
-          total_delegated_including_overdelegated;
-          total_delegated_after_limits;
-          overdelegated;
-        }
+      return (context_for_plugin, delegators_contribution_plugin)
+
+let rec delegated_breakdown_at_sampling chain_store ~cycle ~delegate_pkh block =
+  let open Lwt_result_syntax in
+  let* context, (module Delegators_contribution_plugin) =
+    retrieve_context_and_plugin chain_store block
+  in
+  let* output =
+    Delegators_contribution_plugin.delegated_breakdown_at_sampling
+      context
+      ~cycle
+      ~delegate_pkh
+  in
+  match output with
+  | `Ok v -> return v
+  | `Retry_at_level level ->
+      delegated_breakdown_at_sampling
+        chain_store
+        ~cycle
+        ~delegate_pkh
+        (`Level level)
+  | `Cycle_too_far_in_future -> assert false (*TODO error*)
+
+let delegators_contribution chain_store cycle delegate_pkh () () =
+  let open Lwt_result_syntax in
+  let* {
+         min_delegated_amount;
+         min_delegated_level;
+         overstaked;
+         total_delegated_including_overdelegated;
+         total_delegated_after_limits;
+         overdelegated;
+       } =
+    delegated_breakdown_at_sampling chain_store ~cycle ~delegate_pkh (`Head 0)
+  in
+  let* context, (module Delegators_contribution_plugin) =
+    retrieve_context_and_plugin chain_store (`Level min_delegated_level)
+  in
+  let* {
+         total_delegated;
+         own_delegated;
+         delegators_contributions;
+         former_delegators_unstake_requests;
+       } =
+    Delegators_contribution_plugin.min_delegated_breakdown context ~delegate_pkh
+  in
+  assert (Int64.equal min_delegated_amount total_delegated) ;
+  return
+    {
+      own_delegated;
+      delegators_contributions;
+      former_delegators_unstake_requests;
+      overstaked;
+      total_delegated_including_overdelegated;
+      total_delegated_after_limits;
+      overdelegated;
+    }
 
 let register0 dir s f =
   dir :=

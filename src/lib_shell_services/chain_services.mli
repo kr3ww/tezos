@@ -245,7 +245,7 @@ module S : sig
   val delegators_contribution :
     ( [`GET],
       prefix,
-      (prefix * int) * Signature.public_key_hash,
+      (prefix * int32) * Signature.public_key_hash,
       unit,
       unit,
       delegators_contribution )

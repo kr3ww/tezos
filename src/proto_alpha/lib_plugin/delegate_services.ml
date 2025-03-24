@@ -1765,7 +1765,7 @@ let _delegator_contribution rpc_ctxt rpc_arg ~delegate_pkh delegator =
   assert (Signature.Public_key_hash.(current_delegate = delegate_pkh)) ;
   return (delegator, Int64.add spendable_and_bond unstaked)
 
-let _delegator_contribution ctxt ~delegate_pkh delegator =
+let delegator_contribution ctxt ~delegate_pkh delegator =
   let open Lwt_result_syntax in
   let* spendable_and_bond =
     Alpha_context.Contract.get_balance_and_frozen_bonds ctxt delegator
@@ -1802,10 +1802,13 @@ let _delegator_contribution ctxt ~delegate_pkh delegator =
     | None -> false
     | Some current_delegate ->
         Signature.Public_key_hash.(current_delegate = delegate_pkh)) ;
-  return (delegator, Int64.add spendable_and_bond unstaked)
+  let amount = Int64.add spendable_and_bond unstaked in
+  let delegator_str = Format.asprintf "%a" Contract.pp delegator in
+  return (delegator_str, amount)
 
-let init_ctxt (block_header : Tezos_base.Block_header.shell_header)
-    (context : Context.t) =
+let init_ctxt
+    ( (block_header : Tezos_base.Block_header.shell_header),
+      (context : Context.t) ) =
   let open Lwt_result_syntax in
   let timestamp = block_header.timestamp in
   let level = block_header.level in
@@ -1818,56 +1821,120 @@ let init_ctxt (block_header : Tezos_base.Block_header.shell_header)
   in
   return ctxt
 
-let delegated_breakdown_at_sampling block_header context delegate_pkh =
+let find_sampling_level ctxt cycle =
   let open Lwt_result_syntax in
-  let* ctxt = init_ctxt block_header context in
-  delegated_breakdown_at_sampling ctxt delegate_pkh
+  let consensus_rights_delay = Constants.consensus_rights_delay ctxt in
+  let blocks_per_cycle = Constants.blocks_per_cycle ctxt in
+  let current_level = Level.current ctxt in
+  let current_cycle = Cycle.to_int32 current_level.cycle in
+  let current_raw = Raw_level.to_int32 current_level.level in
 
-(* type output = { *)
-(*   own_delegated : int64; *)
-(*   delegators_contributions : (string * int64) list; *)
-(*   former_delegators_unstake_requests : int64; *)
-(*   overstaked : int64; *)
-(*   total_delegated_including_overdelegated : int64; *)
-(*   total_delegated_after_limits : int64; *)
-(*   overdelegated : int64; *)
-(* } *)
+  let sampling_level =
+    if Compare.Int32.(cycle <= Int32.of_int consensus_rights_delay) then
+      (* This means that rights for [cycle] have been initialized during migration from Genesis *)
+      1l
+    else
+      let open Int32 in
+      let sampling_cycle = sub cycle (of_int (consensus_rights_delay + 1)) in
+      assert (Compare.Int32.(sampling_cycle >= 0l)) ;
+      let last_level_of_current_cycle =
+        add
+          (sub current_raw current_level.cycle_position)
+          (pred blocks_per_cycle)
+      in
+      add
+        last_level_of_current_cycle
+        (mul blocks_per_cycle (sub sampling_cycle current_cycle))
+  in
+  Printf.eprintf
+    "%s"
+    (Format.asprintf
+       "cycle = %ld, current_level = %a, sampling_level = %ld"
+       cycle
+       Level.pp_full
+       current_level
+       sampling_level) ;
 
-(* let delegators_contribution ctxt ~cycle ~delegate_pkh ~rpc_args_of_level = *)
-(*   let open Lwt_result_syntax in *)
-(*   let _ = cycle (\*TODO*\) in *)
-(*   let* info = f_info ctxt delegate_pkh in *)
-(*   let min_delegated_balance, min_delegated_level_opt = *)
-(*     info.min_delegated_in_current_cycle *)
-(*   in *)
-(*   let min_delegated_balance = Tez.to_mutez min_delegated_balance in *)
-(*   let*? min_delegated_level = *)
-(*     match min_delegated_level_opt with *)
-(*     | Some level -> ok level *)
-(*     | None -> error (Not_registered delegate_pkh) *)
-(*   in *)
-(*   let* min_delegated_rpc_ctxt, min_delegated_rpc_arg = *)
-(*     rpc_args_of_level (Raw_level_repr.to_int32 min_delegated_level.level) *)
-(*   in *)
-(*   let call_at_min_delegated_level f_rpc = *)
-(*     f_rpc min_delegated_rpc_ctxt min_delegated_rpc_arg *)
-(*   in *)
-(*   let*! delegators = *)
-(*     call_at_min_delegated_level delegated_contracts delegate_pkh *)
-(*   in *)
-(*   return *)
-(*     { *)
-(*       own_delegated; *)
-(*       delegators_contributions; *)
-(*       former_delegators_unstake_requests; *)
-(*       overstaked; *)
-(*       total_delegated_including_overdelegated; *)
-(*       total_delegated_after_limits; *)
-(*       overdelegated; *)
-(*     } *)
+  (* if Compare.Int32.(current_cycle < sampling_cycle) *)
+  let* first_level = First_level_of_protocol.get ctxt in
+  let first_level = Level.from_raw ctxt first_level in
 
-(* match level_opt with *)
-(* | None -> assert false (\*TODO when not a delegate? *\) *)
-(* | Some min_delegated_level -> *)
-(*     let* delegators = delegated_contracts ctxt block delegate_pkh in *)
-(*     return (List.length delegators) *)
+  Printf.eprintf
+    "%s"
+    (Format.asprintf "first_level = %a" Level.pp_full first_level) ;
+
+  if Compare.Int32.(current_raw = sampling_level) then
+    return `Already_at_sampling_level
+  else if Compare.Int32.(current_raw < sampling_level) then
+    return `Cycle_too_far_in_future
+  else return (`Past_same_protocol sampling_level)
+
+let delegated_breakdown_at_sampling context ~cycle ~delegate_pkh =
+  let open Lwt_result_syntax in
+  let* ctxt = init_ctxt context in
+  let* sampling_level = find_sampling_level ctxt cycle in
+  match sampling_level with
+  | `Already_at_sampling_level ->
+      let* output = delegated_breakdown_at_sampling ctxt delegate_pkh in
+      return (`Ok output)
+  | `Past_same_protocol sampling_level ->
+      return (`Retry_at_level sampling_level)
+  | `Cycle_too_far_in_future -> return `Cycle_too_far_in_future
+
+let wrap_tzresult_lwt x =
+  let open Lwt_syntax in
+  let* result = x in
+  return (Environment.wrap_tzresult result)
+
+let delegated_breakdown_at_sampling context ~cycle ~delegate_pkh =
+  delegated_breakdown_at_sampling context ~cycle ~delegate_pkh
+  |> wrap_tzresult_lwt
+
+(* TODO check if other proto *)
+
+type min_delegated_breakdown = {
+  total_delegated : int64;
+  own_delegated : int64;
+  delegators_contributions : (string * int64) list;
+  former_delegators_unstake_requests : int64;
+}
+
+(* The provided context should already be at the min-delegated level. *)
+let min_delegated_breakdown context ~delegate_pkh =
+  let open Lwt_result_syntax in
+  let* ctxt = init_ctxt context in
+  let* total_delegated = total_delegated ctxt delegate_pkh in
+  let total_delegated = Tez.to_mutez total_delegated in
+  let* own_delegated = own_delegated ctxt delegate_pkh in
+  let own_delegated = Tez.to_mutez own_delegated in
+  let*! delegators = Delegate.delegated_contracts ctxt delegate_pkh in
+  let external_delegators =
+    List.filter
+      (function
+        | Contract.Implicit pkh ->
+            Signature.Public_key_hash.(pkh <> delegate_pkh)
+        | Originated _ -> true)
+      delegators
+  in
+  let* delegators_contributions =
+    List.map_es (delegator_contribution ctxt ~delegate_pkh) external_delegators
+  in
+  let total_external_delegators =
+    List.fold_left
+      (fun acc (_delegator_str, amount) -> Int64.add acc amount)
+      0L
+      delegators_contributions
+  in
+  let former_delegators_unstake_requests =
+    Int64.(sub (sub total_delegated own_delegated) total_external_delegators)
+  in
+  return
+    {
+      total_delegated;
+      own_delegated;
+      delegators_contributions;
+      former_delegators_unstake_requests;
+    }
+
+let min_delegated_breakdown context ~delegate_pkh =
+  min_delegated_breakdown context ~delegate_pkh |> wrap_tzresult_lwt

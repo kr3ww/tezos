@@ -681,22 +681,6 @@ let test_wip =
     Client.bake_until_cycle ~target_cycle:init_delegators_cycle client
   in
 
-  Log.info
-    ~color:Log.Color.FG.yellow
-    "calling get_chain_delegators_contribution" ;
-  let* json =
-    Client.RPC.call client
-    @@ RPC.get_chain_delegators_contribution
-         init_delegators_cycle
-         delegate.public_key_hash
-         ()
-  in
-  Log.info
-    ~color:Log.Color.FG.green
-    "get_chain_delegators_contribution -> %s"
-    (JSON.encode json) ;
-  let _ = Test.fail "success" in
-
   let* () =
     init_delegators
       ~delegate
@@ -742,6 +726,21 @@ let test_wip =
       client
   in
 
+  Log.info
+    ~color:Log.Color.FG.yellow
+    "calling get_chain_delegators_contribution" ;
+  let* json =
+    Client.RPC.call client
+    @@ RPC.get_chain_delegators_contribution
+         for_cycle
+         delegate.public_key_hash
+         ()
+  in
+  Log.info
+    ~color:Log.Color.FG.green
+    "get_chain_delegators_contribution -> %s"
+    (JSON.encode json) ;
+
   let sampling_cycle2 =
     max
       (init_delegators_cycle + constants.unstake_finalization_delay + 1)
@@ -759,6 +758,21 @@ let test_wip =
       ~delegate
       client
   in
+
+  Log.info
+    ~color:Log.Color.FG.yellow
+    "calling get_chain_delegators_contribution" ;
+  let* json =
+    Client.RPC.call client
+    @@ RPC.get_chain_delegators_contribution
+         for_cycle2
+         delegate.public_key_hash
+         ()
+  in
+  Log.info
+    ~color:Log.Color.FG.green
+    "get_chain_delegators_contribution -> %s"
+    (JSON.encode json) ;
 
   unit
 
