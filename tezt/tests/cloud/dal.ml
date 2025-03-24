@@ -3278,10 +3278,6 @@ let update_bakers_infos t ~level =
 let on_new_level t level ~metadata =
   toplog "Start process level %d" level ;
   clean_up t (level - t.configuration.blocks_history) ;
-  let* () =
-    if level mod 1_000 = 0 then update_bakers_infos t ~level
-    else Lwt.return_unit
-  in
   let* infos_per_level = get_infos_per_level t ~level ~metadata in
   toplog "Level info processed" ;
   Hashtbl.replace t.infos level infos_per_level ;
@@ -3325,6 +3321,7 @@ let on_new_cycle t ~level =
     RPC_core.call endpoint
     @@ RPC.get_chain_block_metadata_raw ~block:last_block_of_prev_cycle ()
   in
+  let* () = update_bakers_infos t ~level in
   (* This action is performed only if `--dal-slack-webhook` is provided. *)
   Monitoring_app.Alert.check_for_lost_dal_rewards t ~metadata
 
