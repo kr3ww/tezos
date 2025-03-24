@@ -129,6 +129,8 @@ let import_service s = Tezos_rpc.Service.subst0 s
 let register_with_conversion ~service ~impl ~convert_output dir =
   Tezos_rpc.Directory.register dir service (wrap convert_output impl)
 
+let register ~service ~impl dir = Tezos_rpc.Directory.register dir service impl
+
 (* TODO *)
 type tezlink_rpc_context = {
   block : Tezos_shell_services.Block_services.block;
@@ -166,6 +168,17 @@ module Tezlink_protocols = struct
   module Shell_impl = Tezos_shell_services.Block_services
 
   type protocols = Shell_impl.protocols
+
+  let quebec = Tezos_protocol_021_PsQuebec.Protocol.hash
+
+  let current = Shell_impl.{current_protocol = quebec; next_protocol = quebec}
+
+  let mock =
+    Shell_impl.
+      {
+        current_protocol = Shell_impl.Fake_protocol.hash;
+        next_protocol = Shell_impl.Fake_protocol.hash;
+      }
 end
 
 (* This is where we import service declarations from the protocol. *)
@@ -221,6 +234,7 @@ type tezos_services_implementation = {
   current_level :
     chain -> block -> Imported_services.level_query -> level tzresult Lwt.t;
   version : unit -> Tezlink_version.version tzresult Lwt.t;
+  protocols : unit -> Tezlink_protocols.protocols tzresult Lwt.t;
 }
 
 (** Builds the directory registering services under `/chains/<main>/blocks/<head>/...`. *)
@@ -234,6 +248,8 @@ let build_block_dir impl =
        ~impl:(fun {block; chain} query () ->
          impl.current_level chain block query)
        ~convert_output:Protocol_types.Level.convert
+  |> register ~service:Imported_services.protocols ~impl:(fun _ _ () ->
+         impl.protocols ())
 
 (** Builds the root director. *)
 let build_dir impl =
