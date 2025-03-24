@@ -98,6 +98,7 @@ EOT
 
 # Default values for options
 image_base="$ci_image_name"
+image_base_protected="$ci_image_name_protected"
 tag_suffix="$(./images/image_tag.sh images/ci)"
 tag_cache_suffix=""
 tag_extra=""
@@ -105,7 +106,7 @@ targetarch="amd64"
 layer_targets="$valid_layer_targets"
 
 options=$(getopt -o h \
-  -l help,image-base:,tag-suffix:,tag-cache-suffix:,tag-extra:,targetarch:,layer-targets: -- "$@")
+  -l help,image-base:,image-base-protected:,tag-suffix:,tag-cache-suffix:,tag-extra:,targetarch:,layer-targets: -- "$@")
 eval set - "$options"
 
 # Parse options
@@ -114,6 +115,10 @@ while true; do
   --image-base)
     shift
     image_base="$1"
+    ;;
+  --image-base-protected)
+    shift
+    image_base_protected="$1"
     ;;
   --tag-suffix)
     shift
@@ -179,7 +184,7 @@ build() {
   # Name to this
   f_image_name="${image_base}/${f_LAYER_TARGET}:${f_image_tag}"
   # Optionally, fetch caches from master
-  f_image_name_master="${image_base}/${f_LAYER_TARGET}:master"
+  f_image_name_master="${image_base_protected}/${f_LAYER_TARGET}:master"
   # Optionally, fetch caches from this name
   f_image_name_cache="${image_base}/${f_LAYER_TARGET}:${f_image_tag_cache}"
   # Optionally, also name to this and caches from this name

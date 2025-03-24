@@ -85,19 +85,12 @@ WORKDIR /home/tezos
 
 FROM runtime as prebuild
 
+# Install OCaml
+ARG OCAML_VERSION
+
 LABEL org.opencontainers.image.title="prebuild"
 
 USER root
-
-# SHELL already set in runtime
-
-WORKDIR /tmp
-
-# Automatically set if you use Docker buildx
-ARG TARGETARCH
-
-# why the git config???
-COPY --chown=tezos:tezos .gitconfig /home/tezos/
 
 # hadolint ignore=DL3018,DL3019
 RUN apk update \
@@ -143,11 +136,9 @@ RUN apk update \
     protobuf-dev \
     sqlite-static \
     sqlite-dev \
- # Opam from Edge is Opam 2.2
+ # Opam from Edge is Opam 2.3
  && apk add --no-cache \
-    opam --repository=https://dl-cdn.alpinelinux.org/alpine/edge/community \
-# Cleanup
- && rm -rf /tmp/*
+    opam --repository=https://dl-cdn.alpinelinux.org/alpine/edge/community
 
 USER tezos
 WORKDIR /home/tezos
@@ -168,8 +159,6 @@ RUN ./create_opam_repo.sh \
 # Needed by 'opam admin cache' below
 WORKDIR /home/tezos/opam-repository
 
-# Install OCaml
-ARG OCAML_VERSION
 # hadolint ignore=SC2046,DL4006
 RUN opam init --disable-sandboxing --no-setup --yes \
               --compiler ocaml-base-compiler.${OCAML_VERSION} \

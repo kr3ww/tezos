@@ -78,6 +78,7 @@ export COVERAGE_OUTPUT=_coverage_output
 #
 # See also the description of this variable in 'ci/bin/main.ml'.
 export GCP_REGISTRY="${GCP_REGISTRY:-us-central1-docker.pkg.dev/nl-gitlab-runner/protected-registry}"
+export GCP_PROTECTED_REGISTRY="${GCP_PROTECTED_REGISTRY:-us-central1-docker.pkg.dev/nl-gitlab-runner/protected-registry}"
 
 # Unprotected GCP Artifact Registry
 export GCP_PUBLIC_REGISTRY='us-central1-docker.pkg.dev/nl-gitlab-runner/registry'
@@ -92,6 +93,7 @@ export GCP_PUBLIC_REGISTRY='us-central1-docker.pkg.dev/nl-gitlab-runner/registry
 # (resp. unprotected) images on protected (resp. unprotected) refs.
 
 export ci_image_name="${GCP_REGISTRY}/tezos/tezos/ci"
+export ci_image_name_protected="${GCP_PROTECTED_REGISTRY}/tezos/tezos/ci"
 
 export rust_toolchain_image_name="${GCP_REGISTRY}/tezos/tezos/rust-toolchain"
 
