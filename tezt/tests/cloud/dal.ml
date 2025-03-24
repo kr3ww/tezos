@@ -1323,6 +1323,22 @@ module Monitoring_app = struct
       in
       Lwt.return view
 
+    (* This hashtbl allows us to remember the bakers we monitor. We
+       are then able to distinguish bakers athat are not monitored and
+       those who didn't DAL attested:
+       - we report 0% attestation in case they didn't DAL attested,
+       - or unknown if they are not monitored, which should be
+         considered as a bug.
+
+       TODO: remove delegate when is not returned by the
+       `Network.delegates` function. *)
+    let monitored_bakers = Hashtbl.create 100
+
+    let register_baker_as_monitored ~address =
+      Hashtbl.replace monitored_bakers address ()
+
+    let is_baker_monitored ~address = Hashtbl.mem monitored_bakers address
+
     let view_bakers bakers =
       List.map
         (fun (`address address, `alias alias, v) ->
@@ -3232,23 +3248,39 @@ let clean_up t level =
   Hashtbl.remove t.infos level ;
   Hashtbl.remove t.metrics level
 
-let update_bakers_infos t =
-  let* aliases =
-    let accounts = List.map (fun ({account; _} : baker) -> account) t.bakers in
-    Network.aliases ~accounts t.configuration.network
-  in
-  let* versions = Network.versions t.configuration.network in
-  let aliases = Option.value ~default:t.aliases aliases in
-  let versions = Option.value ~default:t.versions versions in
-  t.aliases <- aliases ;
-  t.versions <- versions ;
-  Lwt.return_unit
+let update_bakers_infos t ~level =
+  match t.configuration.network with
+  | `Sandbox -> Lwt.return_unit
+  | #Network.public -> (
+      let* delegates = Network.delegates t.configuration.network in
+      match delegates with
+      | None ->
+          (* should not happen *)
+          Log.warn "update_bakers_infos: Network.delegates returned None" ;
+          Lwt.return_unit
+      | Some delegates ->
+          List.iter
+            (fun (alias, address, _publick_key) ->
+              (* fetch the metrics for the precedent level *)
+              let metrics = Hashtbl.find t.metrics (pred level) in
+              let ratio_attested_commitments_per_baker =
+                metrics.ratio_attested_commitments_per_baker
+              in
+              if not (Hashtbl.mem ratio_attested_commitments_per_baker address)
+              then Monitoring_app.Tasks.register_baker_as_monitored ~address ;
+              Option.iter (Hashtbl.replace t.aliases address) alias)
+            delegates ;
+          let* versions = Network.versions t.configuration.network in
+          let versions = Option.value ~default:t.versions versions in
+          t.versions <- versions ;
+          Lwt.return_unit)
 
 let on_new_level t level ~metadata =
   toplog "Start process level %d" level ;
   clean_up t (level - t.configuration.blocks_history) ;
   let* () =
-    if level mod 1_000 = 0 then update_bakers_infos t else Lwt.return_unit
+    if level mod 1_000 = 0 then update_bakers_infos t ~level
+    else Lwt.return_unit
   in
   let* infos_per_level = get_infos_per_level t ~level ~metadata in
   toplog "Level info processed" ;
