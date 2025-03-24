@@ -702,13 +702,11 @@ let push_metrics t
              (* Highly unoptimised since this is done everytime the metric is updated. *)
              let alias =
                Hashtbl.find_opt t.aliases public_key_hash
-               |> Option.map (fun alias -> [("alias", alias)])
-               |> Option.value ~default:[]
+               |> Option.fold ~none:[] ~some:(fun alias -> [("alias", alias)])
              in
              let version =
                Hashtbl.find_opt t.versions public_key_hash
-               |> Option.map (fun version -> [("version", version)])
-               |> Option.value ~default:[]
+               |> Option.fold ~none:[] ~some:(fun v -> [("version", v)])
              in
              let labels = [("attester", public_key_hash)] @ alias @ version in
              Cloud.push_metric
