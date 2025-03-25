@@ -12,6 +12,8 @@ type sandbox_config = {
   init_from_snapshot : string option;
   network : Configuration.supported_network option;
   funded_addresses : Ethereum_types.address list;
+  deployed_contracts : (Ethereum_types.address * string) list;
+  profile : bool;
 }
 
 let install_finalizer_seq server_public_finalizer server_private_finalizer
@@ -102,7 +104,7 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
   let smart_rollup_address_b58 = Address.to_string smart_rollup_address_typed in
   let* () =
     match sandbox_config with
-    | Some {public_key = pk; funded_addresses; _} ->
+    | Some {public_key = pk; funded_addresses; deployed_contracts = _; _} ->
         let* () = Evm_context.patch_sequencer_key pk in
         let new_balance =
           Ethereum_types.quantity_of_z Z.(of_int 10_000 * pow (of_int 10) 18)

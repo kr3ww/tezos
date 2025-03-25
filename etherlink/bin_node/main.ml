@@ -150,17 +150,26 @@ module Params = struct
                    [\"1970-01-01T00:00:00Z\"]) or in number of seconds since \
                    the {!Time.Protocol.epoch}."))
 
-  let l2_address =
-    Tezos_clic.parameter (fun _ address ->
+  let verify_l2_address address =
+    let open Lwt_result_syntax in
+    let hex = Evm_node_lib_dev.Misc.normalize_addr address in
+    let* () =
+      when_
+        (Option.is_none (Hex.to_string (`Hex hex)) || String.length hex <> 40)
+        (fun () -> failwith "%s is not a valid address" address)
+    in
+    return (Evm_node_lib_dev_encoding.Ethereum_types.Address (Hex hex))
+
+  let l2_address = Tezos_clic.parameter (fun () -> verify_l2_address)
+
+  let deploy =
+    Tezos_clic.parameter (fun _ s ->
         let open Lwt_result_syntax in
-        let hex = Evm_node_lib_dev.Misc.normalize_addr address in
-        let* () =
-          when_
-            (Option.is_none (Hex.to_string (`Hex hex))
-            || String.length hex <> 40)
-            (fun () -> failwith "%s is not a valid address" address)
-        in
-        return (Evm_node_lib_dev_encoding.Ethereum_types.Address (Hex hex)))
+        match String.split ',' s with
+        | [raw_addr; path] ->
+            let* addr = verify_l2_address raw_addr in
+            return (addr, path)
+        | _ -> failwith "Invalid deploy format (expected 'addr,sc_path')")
 
   let snapshot_file next =
     Tezos_clic.param
@@ -776,6 +785,15 @@ let history_arg =
     ~doc:"History mode for the EVM node. ':n' means n days of history."
     ~placeholder:"archive | rolling:n | full:n"
     Params.history_param
+
+let deploy_arg =
+  Tezos_clic.multiple_arg
+    ~long:"deploy"
+    ~doc:
+      "Deploy the smart-contract located at 'path' and associate it with \
+       'addr'."
+    ~placeholder:"<addr,path>"
+    Params.deploy
 
 let common_config_args =
   Tezos_clic.args20
@@ -2140,7 +2158,7 @@ let fund_arg =
   Tezos_clic.multiple_arg ~long ~doc ~placeholder:"0x..." Params.l2_address
 
 let sandbox_config_args =
-  Tezos_clic.args13
+  Tezos_clic.args15
     preimages_arg
     preimages_endpoint_arg
     native_execution_policy_arg
@@ -2154,6 +2172,8 @@ let sandbox_config_args =
     (supported_network_arg ())
     init_from_snapshot_arg
     fund_arg
+    deploy_arg
+    profile_arg
 
 let sequencer_command =
   let open Tezos_clic in
@@ -2280,7 +2300,9 @@ let sandbox_command =
              password_filename,
              network,
              init_from_snapshot,
-             funded_addresses ) )
+             funded_addresses,
+             deployed_contracts,
+             profile ) )
          () ->
       let open Lwt_result_syntax in
       let* restricted_rpcs =
@@ -2301,6 +2323,8 @@ let sandbox_command =
             init_from_snapshot;
             network;
             funded_addresses = Option.value ~default:[] funded_addresses;
+            deployed_contracts = Option.value ~default:[] deployed_contracts;
+            profile;
           }
       in
       let config_file = config_filename ~data_dir config_file in
