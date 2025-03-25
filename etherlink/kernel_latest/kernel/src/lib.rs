@@ -66,6 +66,7 @@ mod sequencer_blueprint;
 mod simulation;
 mod stage_one;
 mod storage;
+mod tezlink_context;
 mod tick_model;
 mod transaction;
 mod upgrade;
