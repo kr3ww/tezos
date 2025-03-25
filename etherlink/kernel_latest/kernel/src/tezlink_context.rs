@@ -104,7 +104,8 @@ const ZK_ROLLUP: RefPath = RefPath::assert_from(b"/zk_rollup");
 const CONTEXT_PATH: RefPath = RefPath::assert_from(b"/tezlink/context");
 
 // Instead of using directly the paths, we construct a Context object that holds the
-// path to the context and does the concatenations
+// path to the context and does the concatenations.
+// This will prevent '/tezlink/context' to appear at multiple place like '/evm/world_state'
 pub struct Context {
     path: OwnedPath,
 }
