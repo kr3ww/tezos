@@ -109,6 +109,71 @@ let patch_script ctxt (address, hash, patched_code) =
         address ;
       return ctxt
 
+(* TODO: to be deleted in the next protocol *)
+module Dal_migration = struct
+  let init_dal_shard_assignment ctxt level =
+    (* TODO: [level] is last of cycle, or first of cycle? *)
+    let open Lwt_result_syntax in
+    let number_of_shards = Constants_storage.dal_number_of_shards ctxt in
+    let cycle_eras = Raw_context.cycle_eras ctxt in
+    let level =
+      (* TODO: we assume here that blocks_per_cycle does not change during this
+         migration? If it does, has [cycle_eras] has already been updated?
+         Normally yes, because [Raw_context.prepare_first_block] has already
+         been called. *)
+      Level_repr.level_from_raw ~cycle_eras level
+    in
+    let consensus_rights_delay =
+      Constants_storage.consensus_rights_delay ctxt
+    in
+    let from_offset, to_offset =
+      if Level_repr.last_of_cycle ~cycle_eras level then
+        (1, 1 + consensus_rights_delay)
+      else
+        (* this should only happen for some tests *)
+        (0, consensus_rights_delay)
+    in
+    (* NOTE: very similar to what we do in [Delegate_cycle.init_first_cycles],
+       except that here the stake distribution is already selected *)
+    let* ctxt, _ =
+      List.fold_left_es
+        (fun (ctxt, prev_shard_assignment) offset ->
+          let for_cycle = Cycle_repr.add level.cycle offset in
+          let* stakes =
+            Stake_storage.get_selected_distribution ctxt for_cycle
+          in
+          let weights =
+            List.map
+              (fun (pkh, stake) -> (pkh, Stake_repr.staking_weight stake))
+              stakes
+          in
+          let* total_stake =
+            Stake_storage.get_total_active_stake ctxt for_cycle
+          in
+          let total_weight = Stake_repr.staking_weight total_stake in
+          let assignment =
+            match prev_shard_assignment with
+            | None ->
+                Dal_shard_assignment_repr.init
+                  ~number_of_shards
+                  ~total_weight
+                  ~weights
+            | Some prev_shard_assignment ->
+                Dal_shard_assignment_repr.update
+                  prev_shard_assignment
+                  ~total_weight
+                  ~weights
+          in
+          let*! ctxt =
+            Storage.Dal.Shard_assignment.add ctxt for_cycle assignment
+          in
+          return (ctxt, Some assignment))
+        (ctxt, None)
+        Misc.(from_offset --> to_offset)
+    in
+    return ctxt
+end
+
 let prepare ctxt ~level ~predecessor_timestamp ~timestamp =
   let open Lwt_result_syntax in
   let* ctxt =
@@ -239,6 +304,7 @@ let prepare_first_block chain_id ctxt ~typecheck_smart_contract
         let* ctxt =
           Sc_rollup_refutation_storage.migrate_clean_refutation_games ctxt
         in
+        let* ctxt = Dal_migration.init_dal_shard_assignment ctxt level in
         (* TODO: https://gitlab.com/tezos/tezos/-/issues/7686
            When the predecessor will be R, then delete the code in validate.ml
            dealing with the accusations around migration (the same todo can be
