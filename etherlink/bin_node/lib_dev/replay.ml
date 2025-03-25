@@ -48,9 +48,13 @@ let alter_evm_state ~kernel ~kernel_verbosity evm_state =
 let main ?profile ?kernel ?kernel_verbosity ~data_dir config number =
   let open Lwt_result_syntax in
   let filename = "gas_per_block.csv" in
+  let unexepected_behavior_filename = "unexpected.logs" in
   let nb_blocks_in_a_day = Z.of_int 75_000 in
   (* in reality it's 86_400, it's just to go a bit faster *)
   let*! oc = Lwt_io.open_file ~mode:Lwt_io.Output filename in
+  let*! un_oc =
+    Lwt_io.open_file ~mode:Lwt_io.Output unexepected_behavior_filename
+  in
   let*! () =
     Lwt_io.fprintf
       oc
@@ -107,6 +111,14 @@ let main ?profile ?kernel ?kernel_verbosity ~data_dir config number =
           in
           let*! () = Lwt_io.flush oc in
           store_in_csv (Qty Z.(number_z - one))
-      | _ -> store_in_csv (Qty Z.(number_z - one))
+      | _ ->
+          let*! () =
+            Lwt_io.fprintf
+              un_oc
+              "UNEXPECTED BLOCK NUMBER %s\n"
+              (Format.asprintf "%a" Ethereum_types.pp_quantity number)
+          in
+          let*! () = Lwt_io.flush un_oc in
+          store_in_csv (Qty Z.(number_z - one))
   in
   store_in_csv number
