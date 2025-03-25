@@ -104,7 +104,7 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
   let smart_rollup_address_b58 = Address.to_string smart_rollup_address_typed in
   let* () =
     match sandbox_config with
-    | Some {public_key = pk; funded_addresses; deployed_contracts = _; _} ->
+    | Some {public_key = pk; funded_addresses; deployed_contracts; _} ->
         let* () = Evm_context.patch_sequencer_key pk in
         let new_balance =
           Ethereum_types.quantity_of_z Z.(of_int 10_000 * pow (of_int 10) 18)
@@ -113,6 +113,18 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
           List.iter_es
             (fun address -> Evm_context.provision_balance address new_balance)
             funded_addresses
+        in
+        let* () =
+          List.iter_es
+            (fun (Ethereum_types.Address (Hex address), path) ->
+              let key =
+                Format.sprintf "/evm/world_state/eth_accounts/%s/code" address
+              in
+              (* REVIEW: Maybe catch exn and emit event here *)
+              (* REVIEW: Looks like this is fine for binary data but a confirmation would be appreciated *)
+              let*! value = Lwt_io.with_file ~mode:Input path Lwt_io.read in
+              Evm_context.patch_state ~key ~value ())
+            deployed_contracts
         in
         let* () =
           Option.iter_es
