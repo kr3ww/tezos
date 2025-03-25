@@ -943,6 +943,22 @@ let get_chain_block_context_contract_balance ?(chain = "main") ?(block = "head")
     ["chains"; chain; "blocks"; block; "context"; "contracts"; id; "balance"]
     Decode.mutez
 
+let get_chain_block_context_contract_full_balance ?(chain = "main")
+    ?(block = "head") contract =
+  make
+    GET
+    [
+      "chains";
+      chain;
+      "blocks";
+      block;
+      "context";
+      "contracts";
+      contract;
+      "full_balance";
+    ]
+    Decode.mutez
+
 let get_chain_block_context_contract_frozen_bonds ?(chain = "main")
     ?(block = "head") ~id () =
   make
@@ -1925,3 +1941,11 @@ let nonexistent_path = make GET ["nonexistent"; "path"] Fun.id
 let get_chain_block_context_denunciations ?(chain = "main") ?(block = "head") ()
     =
   make GET ["chains"; chain; "blocks"; block; "context"; "denunciations"] Fun.id
+
+let get_chain_delegators_contribution ?(chain = "main") ~cycle ~delegate_pkh ()
+    =
+  let cycle = string_of_int cycle in
+  make
+    GET
+    ["chains"; chain; "delegators_contribution"; cycle; delegate_pkh]
+    Fun.id

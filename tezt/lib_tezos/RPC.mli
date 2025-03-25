@@ -869,6 +869,14 @@ val get_chain_block_context_contract :
 val get_chain_block_context_contract_balance :
   ?chain:string -> ?block:string -> id:string -> unit -> Tez.t t
 
+(** RPC [GET /chains/<chain>/blocks/<block>/context/contracts/<contract>/full_balance]
+
+    [chain] defaults to ["main"].
+    [block] defaults to ["head"].
+*)
+val get_chain_block_context_contract_full_balance :
+  ?chain:string -> ?block:string -> string -> Tez.t t
+
 (** RPC [GET /chains/<chain>/blocks/<block>/context/contracts/<id>/frozen_bonds]
 
     [chain] defaults to ["main"].
@@ -1433,3 +1441,9 @@ val nonexistent_path : JSON.t t
     [block] defaults to ["head"]. *)
 val get_chain_block_context_denunciations :
   ?chain:string -> ?block:string -> unit -> JSON.t t
+
+(** RPC: [GET /chains/<chain>/delegators_contribution/<cycle>/<delegate_pkh>]
+
+    [chain] defaults to ["main"]. *)
+val get_chain_delegators_contribution :
+  ?chain:string -> cycle:int -> delegate_pkh:string -> unit -> JSON.t t
