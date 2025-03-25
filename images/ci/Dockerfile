@@ -314,6 +314,8 @@ COPY --from=build \
 
 # Fixing some ipv6 issues on the runner. Always prioritizing ipv4
 ENV NODE_OPTIONS="--dns-result-order=ipv4first"
+ENV PATH="/root/.cargo/bin:${PATH}"
+ENV RUSTFLAGS="-C linker=clang -C link-arg=-fuse-ld=lld"
 
 # We need curl since a bunch of tezt tests use curl.
 # Same, some tests use [file].
@@ -324,16 +326,22 @@ SHELL ["/bin/ash", "-euo", "pipefail", "-c"]
 
 # hadolint ignore=DL3018,DL3019
 RUN apk update \
- && apk add --no-cache curl git file make jq websocat gcc clang lld \
- && apk add --no-cache ca-certificates build-base musl-dev libusb-dev linux-headers procps-ng
+ && apk add --no-cache \
+  curl git file make jq websocat gcc clang lld \
+  ca-certificates build-base musl-dev libusb-dev \
+  linux-headers procps-ng
+
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | ash -s -- -y
 
 # Install dal SRS setup (need curl)
 COPY scripts/install_dal_trusted_setup.sh scripts/version.sh /tmp/
+
 RUN mkdir -p /usr/share/dal-trusted-setup && \
     DAL_TRUSTED_SETUP=/usr/share/dal-trusted-setup \
     sh /tmp/install_dal_trusted_setup.sh && \
     rm /tmp/install_dal_trusted_setup.sh /tmp/version.sh
 
+COPY e2etest/package.json e2etest/package-lock.json ./
 ## Add npm from 3.21 main repository instead of 3.20 to get a newer version (v22) of nodejs.
 ## Should solve related hanging problems  cf.
 ## - https://github.com/npm/cli/issues/4028
@@ -346,20 +354,11 @@ RUN mkdir -p /usr/share/dal-trusted-setup && \
 ## - for compatibility reasons, this requires to have [sqlite-dev] from 3.21 as well
 # hadolint ignore=DL3018
 RUN apk del sqlite-dev sqlite-libs \
- && apk add --no-cache sqlite-dev npm --repository=https://dl-cdn.alpinelinux.org/alpine/v3.21/main \
- # We need datadog-ci to send JUnit files to Datadog in tezt
- # jobs. Cf. [scripts/ci/tezt.sh].
- # Version number should be kept in sync with the one of the
- # datadog/ci image used for the [datadog_ci] image
- # (cf. ci/bin/common.ml)
- && npm --verbose install -g "@datadog/datadog-ci@2.44.0" \
- # We need eth since e2e tests. This requires git as well.
- && npm --verbose install -g eth-cli@2.0.2 \
- # We need solc to compile solidity smart-contracts
- && npm --verbose install -g solc@0.8.28 \
- && PATH="/root/.cargo/bin:${PATH}" \
- && curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | ash -s -- -y \
- && RUSTFLAGS="-C linker=clang -C link-arg=-fuse-ld=lld" cargo install \
+ && apk add --no-cache sqlite-dev npm --repository=https://dl-cdn.alpinelinux.org/alpine/v3.21/main
+
+RUN npm ci
+
+RUN cargo install \
  --git https://github.com/foundry-rs/foundry/ foundry-cast --profile release --force --locked \
  --tag nightly-07a1f67114565968b188d1abf42fe2c5c57bfca5 \
  # Foundry releases nightly build. We pick the commit of the day (at the time
