@@ -11,7 +11,8 @@ use tezos_data_encoding::enc::BinWriter;
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_smart_rollup::types::PublicKeyHash;
 use tezos_smart_rollup_host::path::{concat, OwnedPath, RefPath};
-use tezos_storage::{read_u256_le_default, read_u64_le_default};
+use tezos_smart_rollup_storage::{storage::Storage, StorageError};
+use tezos_storage::{read_u256_le_default, read_u64_le_default, write_u256_le};
 
 use crate::tezlink_context;
 
@@ -95,15 +96,38 @@ impl TezlinkImplicitAccount {
         let path = concat(&self.path, &BALANCE_PATH)?;
         read_u256_le_default(host, &path, U256::zero())
     }
+
+    /// Set the **balance** of an account in Mutez held by the account.
+    #[allow(dead_code)]
+    pub fn set_balance(
+        &mut self,
+        host: &mut impl Runtime,
+        balance: U256,
+    ) -> Result<(), tezos_storage::error::Error> {
+        let path = concat(&self.path, &BALANCE_PATH)?;
+        write_u256_le(host, &path, balance)
+    }
+}
+
+/// The type of the storage API for accessing the Tezlink Context.
+#[allow(dead_code)]
+pub type TezlinkAccountStorage = Storage<TezlinkImplicitAccount>;
+
+/// Get the storage API for accessing the Tezlink context and do transactions
+/// on it.
+#[allow(dead_code)]
+pub fn init_account_storage(
+    context: &tezlink_context::Context,
+) -> Result<TezlinkAccountStorage, StorageError> {
+    Storage::<TezlinkImplicitAccount>::init(&context.contracts_index()?)
 }
 
 #[cfg(test)]
 mod test {
+    use super::*;
     use std::str::FromStr;
     use tezos_evm_runtime::runtime::MockKernelHost;
     use tezos_smart_rollup::host::Runtime;
-
-    use super::*;
 
     #[test]
     fn test_read_balance() {
@@ -156,5 +180,59 @@ mod test {
         let read_counter = account.counter(&host).expect("Can't read counter");
 
         assert_eq!(counter, read_counter);
+    }
+
+    #[test]
+    fn test_update_balance() {
+        let mut host = MockKernelHost::default();
+
+        // Initalize path for Tezlink context at /tezlink/context
+        let context = tezlink_context::Context::init_context();
+
+        let mut storage = init_account_storage(&context)
+            .expect("Could not create EVM accounts storage API");
+
+        // Public key hash in b58 for 0002298c03ed7d454a101eb7022bc95f7e5f41ac78
+        let pkh = PublicKeyHash::from_b58check("tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx")
+            .expect("Public key hash conversion should succeed");
+
+        let account_path =
+            account_path(&pkh).expect("Account path creation should have succeed");
+
+        // Act
+        storage
+            .begin_transaction(&mut host)
+            .expect("Could not begin transaction");
+
+        let mut account = storage
+            .create_new(&mut host, &account_path)
+            .expect("Could not create new account")
+            .expect("Account already exists in storage");
+
+        assert_eq!(
+            account.balance(&host).expect("Could not retrieve balance"),
+            U256::zero()
+        );
+
+        let balance = U256::from_str("4678").unwrap();
+
+        account
+            .set_balance(&mut host, balance)
+            .expect("Could not set the balance");
+
+        storage
+            .commit_transaction(&mut host)
+            .expect("Could not commit transaction");
+
+        // Assert
+        let a1 = storage
+            .get(&host, &account_path)
+            .expect("Could not get account")
+            .expect("Account does not exist");
+
+        assert_eq!(
+            a1.balance(&host).expect("Could not get balance for acount"),
+            balance
+        );
     }
 }
