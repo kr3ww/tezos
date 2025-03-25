@@ -1849,7 +1849,7 @@ let find_sampling_level ctxt cycle =
   Printf.eprintf
     "%s"
     (Format.asprintf
-       "cycle = %ld, current_level = %a, sampling_level = %ld"
+       "cycle = %ld, current_level = %a, sampling_level = %ld@."
        cycle
        Level.pp_full
        current_level
@@ -1861,7 +1861,7 @@ let find_sampling_level ctxt cycle =
 
   Printf.eprintf
     "%s"
-    (Format.asprintf "first_level = %a" Level.pp_full first_level) ;
+    (Format.asprintf "first_level = %a@." Level.pp_full first_level) ;
 
   if Compare.Int32.(current_raw = sampling_level) then
     return `Already_at_sampling_level

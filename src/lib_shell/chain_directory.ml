@@ -193,27 +193,20 @@ let _proto_rpc_context chain_store block =
 
 let retrieve_context_and_plugin chain_store block_id =
   let open Lwt_result_syntax in
-  let*! block_opt = Store.Chain.block_of_identifier_opt chain_store block_id in
-  match block_opt with
-  | None -> assert false (*TODO error, or without opt?*)
-  | Some block ->
-      let*! context = Store.Block.context_exn chain_store block in
-      let context_for_plugin = (Store.Block.shell_header block, context) in
-      let*! next_protocol_hash =
-        Store.Block.protocol_hash_exn chain_store block
-      in
-      let* delegators_contribution_plugin =
-        match
-          Protocol_plugin.find_delegators_contribution next_protocol_hash
-        with
-        | Some x -> return x
-        | None ->
-            failwith
-              "delegators_contribution not supported for protocol %a"
-              Protocol_hash.pp_short
-              next_protocol_hash
-      in
-      return (context_for_plugin, delegators_contribution_plugin)
+  let* block = Store.Chain.block_of_identifier chain_store block_id in
+  let*! context = Store.Block.context_exn chain_store block in
+  let context_for_plugin = (Store.Block.shell_header block, context) in
+  let*! next_protocol_hash = Store.Block.protocol_hash_exn chain_store block in
+  let* delegators_contribution_plugin =
+    match Protocol_plugin.find_delegators_contribution next_protocol_hash with
+    | Some x -> return x
+    | None ->
+        failwith
+          "delegators_contribution not supported for protocol %a"
+          Protocol_hash.pp_short
+          next_protocol_hash
+  in
+  return (context_for_plugin, delegators_contribution_plugin)
 
 let rec delegated_breakdown_at_sampling chain_store ~cycle ~delegate_pkh block =
   let open Lwt_result_syntax in

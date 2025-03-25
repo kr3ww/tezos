@@ -774,6 +774,18 @@ let test_wip =
     "get_chain_delegators_contribution -> %s"
     (JSON.encode json) ;
 
+  Log.info
+    ~color:Log.Color.FG.yellow
+    "calling get_chain_delegators_contribution" ;
+  let* json =
+    Client.RPC.call client
+    @@ RPC.get_chain_delegators_contribution 3 delegate.public_key_hash ()
+  in
+  Log.info
+    ~color:Log.Color.FG.green
+    "get_chain_delegators_contribution -> %s"
+    (JSON.encode json) ;
+
   unit
 
 let register ~protocols = test_wip protocols
