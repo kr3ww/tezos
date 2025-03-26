@@ -207,7 +207,7 @@ module Imported_services = struct
       Tezos_rpc.Service.t =
     Tezos_shell_services.Version_services.S.version
 
-  let _protocols :
+  let protocols :
       ( [`GET],
         tezlink_rpc_context,
         tezlink_rpc_context,
