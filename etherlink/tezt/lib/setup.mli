@@ -155,7 +155,7 @@ val register_multichain_test :
   enable_dal:bool ->
   ?dal_slots:int list option ->
   enable_multichain:bool ->
-  number_of_chains:int ->
+  l2_chains:string list ->
   ?rpc_server:Evm_node.rpc_server ->
   ?websockets:bool ->
   ?history_mode:Evm_node.history_mode ->

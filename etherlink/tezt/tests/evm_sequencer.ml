@@ -347,7 +347,7 @@ let register_multichain_all ?max_delayed_inbox_blueprint_length
     ?preimages_dir ?maximum_allowed_ticks ?maximum_gas_per_transaction
     ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge ?rollup_history_mode
     ?commitment_period ?challenge_window ?additional_uses ?rpc_server
-    ?websockets ?enable_fast_withdrawal ?history_mode ~number_of_chains
+    ?websockets ?enable_fast_withdrawal ?history_mode ~l2_chains
     ?(use_threshold_encryption = default_threshold_encryption_registration)
     ?(use_dal = default_dal_registration) ~title ~tags body protocols =
   let dal_cases =
@@ -408,7 +408,7 @@ let register_multichain_all ?max_delayed_inbox_blueprint_length
             ~title
             ~tags:(te_tags @ dal_tags @ tags)
             ~kernel:Kernel.Latest
-            ~number_of_chains
+            ~l2_chains
             body
             protocols)
         dal_cases)
@@ -12127,7 +12127,7 @@ let () =
   test_multichain_feature_flag protocols ;
   test_make_l2_kernel_installer_config "EVM" protocols ;
   test_make_l2_kernel_installer_config "Michelson" protocols ;
-  test_multichain_produceBlock ~number_of_chains:2 protocols ;
+  test_multichain_produceBlock ~l2_chains:["EVM"; "EVM"] protocols ;
   test_fast_withdrawal_feature_flag protocols ;
   test_deposit_and_fast_withdraw protocols ;
   test_fast_withdraw_feature_flag_deactivated protocols ;

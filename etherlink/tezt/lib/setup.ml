@@ -676,7 +676,7 @@ let register_multichain_test ~__FILE__ ?max_delayed_inbox_blueprint_length
     ?(threshold_encryption = false) ?(uses = uses) ?(additional_uses = [])
     ?rollup_history_mode ~enable_dal
     ?(dal_slots = if enable_dal then Some [0; 1; 2; 3] else None)
-    ~enable_multichain ~number_of_chains ?rpc_server ?websockets ?history_mode
+    ~enable_multichain ~l2_chains ?rpc_server ?websockets ?history_mode
     ?enable_tx_queue ?spawn_rpc ?periodic_snapshot_path body ~title ~tags
     protocols =
   let kernel_tag, kernel_use = Kernel.to_uses_and_tags kernel in
@@ -694,7 +694,8 @@ let register_multichain_test ~__FILE__ ?max_delayed_inbox_blueprint_length
     | _, Latest -> Some Evm_node.Dream (* test with Dream for latest kernel *)
   in
   let l2_chains =
-    List.init number_of_chains (fun l2_chain_id ->
+    List.mapi
+      (fun l2_chain_id l2_chain_family ->
         {
           (default_l2_setup ~l2_chain_id) with
           sequencer_pool_address;
@@ -702,7 +703,9 @@ let register_multichain_test ~__FILE__ ?max_delayed_inbox_blueprint_length
           minimum_base_fee_per_gas;
           maximum_gas_per_transaction;
           bootstrap_accounts;
+          l2_chain_family;
         })
+      l2_chains
   in
   let body protocol =
     let* sequencer_setup =
@@ -826,7 +829,7 @@ let register_test ~__FILE__ ?max_delayed_inbox_blueprint_length
     ~enable_dal
     ?dal_slots
     ~enable_multichain
-    ~number_of_chains:1
+    ~l2_chains:["EVM"]
     ?rpc_server
     ?websockets
     ?history_mode
