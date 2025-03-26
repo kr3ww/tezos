@@ -173,6 +173,9 @@ let experimental_features_encoding : experimental_features Data_encoding.t =
     (obj1
        (dft
           "sqlite3-backend"
+          ~description:
+            "DEPRECATED as SQLite is now the default storage backend for \
+             managing skip list cells."
           bool
           default_experimental_features.sqlite3_backend))
 
