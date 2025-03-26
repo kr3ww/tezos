@@ -29,6 +29,7 @@ type multichain_sequencer_setup = {
   kernel : Uses.t;
   enable_dal : bool;
   enable_multichain : bool;
+  l2_chains : Evm_node.l2_setup list;
 }
 
 type sequencer_setup = {
@@ -44,6 +45,7 @@ type sequencer_setup = {
   kernel : Uses.t;
   enable_dal : bool;
   enable_multichain : bool;
+  l2_chains : Evm_node.l2_setup list;
 }
 
 (** [uses protocol] returns the list of dependencies for the tests. *)
@@ -66,6 +68,7 @@ val run_new_observer_node :
   ?rpc_server:Evm_node.rpc_server ->
   ?websockets:bool ->
   ?history_mode:Evm_node.history_mode ->
+  ?l2_chain:Evm_node.l2_setup ->
   Evm_node.t ->
   Evm_node.t Lwt.t
 
