@@ -3172,6 +3172,78 @@ let test_get_block_by_number_block_param =
 
   unit
 
+let check_counter_resolved (sequencer : Evm_node.t)
+    (counter_resolved : Solidity_contracts.contract) (address : string) =
+  (* Takes the level where it was originated, the counter value will be 0. *)
+  let*@ level = Rpc.block_number sequencer in
+  let level = Int32.to_int level in
+  (* Increments the counter multiple times. *)
+  let* () =
+    repeat 2 (fun _ ->
+        let* _ =
+          send_transaction_to_sequencer
+            (Eth_cli.contract_send
+               ~gas:3_000_000
+               ~source_private_key:
+                 Eth_account.bootstrap_accounts.(0).private_key
+               ~endpoint:(Evm_node.endpoint sequencer)
+               ~abi_label:counter_resolved.label
+               ~address
+               ~method_call:"incrementCounter()")
+            sequencer
+        in
+        unit)
+  in
+
+  let*@ block0 =
+    Rpc.get_block_by_number ~block:(string_of_int level) sequencer
+  in
+  let*@ block1 =
+    Rpc.get_block_by_number ~block:(string_of_int (level + 1)) sequencer
+  in
+  let*@ block2 =
+    Rpc.get_block_by_number ~block:(string_of_int (level + 2)) sequencer
+  in
+
+  let check_counter_value ~(block : Block.t) expected_value =
+    let counter_value ~block =
+      let*@ s = Rpc.get_storage_at ~address ~pos:"0x0" ~block sequencer in
+      return (int_of_string s)
+    in
+    let* counter_via_number =
+      counter_value
+        ~block:
+          (Block_number
+             {number = Int32.to_int block.number; require_canonical = false})
+    in
+    let* counter_via_hash =
+      counter_value
+        ~block:(Block_hash {hash = block.hash; require_canonical = false})
+    in
+    let*@ counter_via_call =
+      Rpc.(
+        call
+          ~block:(Number (Int32.to_int block.number))
+          ~to_:address
+          ~data:"a87d942c"
+          sequencer)
+    in
+    let counter_via_call = int_of_string counter_via_call in
+    Check.((counter_via_number = expected_value) int)
+      ~error_msg:"Expected counter to be %R but got %L, using {blockNumber}" ;
+    Check.((counter_via_hash = expected_value) int)
+      ~error_msg:"Expected counter to be %R but got %L, using {blockHash}" ;
+    Check.((counter_via_call = expected_value) int)
+      ~error_msg:"Expected counter to be %R but got %L, using eth_call" ;
+    unit
+  in
+
+  let* () = check_counter_value ~block:block0 0 in
+  let* () = check_counter_value ~block:block1 1 in
+  let* () = check_counter_value ~block:block2 2 in
+
+  unit
+
 let test_extended_block_param =
   register_all
     ~tags:["evm"; "sequencer"; "rpc"; "block_param"; "counter"]
@@ -3200,76 +3272,7 @@ let test_extended_block_param =
          ~bin:counter_resolved.bin)
       sequencer
   in
-  (* Takes the level where it was originated, the counter value will be 0. *)
-  let*@ level = Rpc.block_number sequencer in
-  let level = Int32.to_int level in
-  (* Increments the counter multiple times. *)
-  let* () =
-    repeat 2 (fun _ ->
-        let* _ =
-          send_transaction_to_sequencer
-            (Eth_cli.contract_send
-               ~source_private_key:
-                 Eth_account.bootstrap_accounts.(0).private_key
-               ~endpoint:(Evm_node.endpoint sequencer)
-               ~abi_label:counter_resolved.label
-               ~address:contract
-               ~method_call:"incrementCounter()")
-            sequencer
-        in
-        unit)
-  in
-
-  let*@ block0 =
-    Rpc.get_block_by_number ~block:(string_of_int level) sequencer
-  in
-  let*@ block1 =
-    Rpc.get_block_by_number ~block:(string_of_int (level + 1)) sequencer
-  in
-  let*@ block2 =
-    Rpc.get_block_by_number ~block:(string_of_int (level + 2)) sequencer
-  in
-
-  let check_counter_value ~(block : Block.t) expected_value =
-    let counter_value ~block =
-      let*@ s =
-        Rpc.get_storage_at ~address:contract ~pos:"0x0" ~block sequencer
-      in
-      return (int_of_string s)
-    in
-    let* counter_via_number =
-      counter_value
-        ~block:
-          (Block_number
-             {number = Int32.to_int block.number; require_canonical = false})
-    in
-    let* counter_via_hash =
-      counter_value
-        ~block:(Block_hash {hash = block.hash; require_canonical = false})
-    in
-    let*@ counter_via_call =
-      Rpc.(
-        call
-          ~block:(Number (Int32.to_int block.number))
-          ~to_:contract
-          ~data:"a87d942c"
-          sequencer)
-    in
-    let counter_via_call = int_of_string counter_via_call in
-    Check.((counter_via_number = expected_value) int)
-      ~error_msg:"Expected counter to be %R but got %L, using {blockNumber}" ;
-    Check.((counter_via_hash = expected_value) int)
-      ~error_msg:"Expected counter to be %R but got %L, using {blockHash}" ;
-    Check.((counter_via_call = expected_value) int)
-      ~error_msg:"Expected counter to be %R but got %L, using eth_call" ;
-    unit
-  in
-
-  let* () = check_counter_value ~block:block0 0 in
-  let* () = check_counter_value ~block:block1 1 in
-  let* () = check_counter_value ~block:block2 2 in
-
-  unit
+  check_counter_resolved sequencer counter_resolved contract
 
 let test_observer_applies_blueprint_when_sequencer_restarted =
   register_all
@@ -9553,6 +9556,32 @@ let test_sequencer_sandbox () =
   let*@! _receipt = Rpc.get_transaction_receipt ~tx_hash sequencer in
   unit
 
+let test_sandbox_deploy () =
+  Test.register
+    ~__FILE__
+    ~title:"Deploy SC from sandbox mode"
+    ~tags:["sequencer"; "sandbox"; "deploy"]
+    ~uses_admin_client:false
+    ~uses_client:false
+    ~uses_node:false
+    ~uses:
+      [
+        Constant.octez_evm_node;
+        Constant.WASM.evm_kernel;
+        Constant.smart_rollup_installer;
+      ]
+  @@ fun () ->
+  let* counter_resolved = Solidity_contracts.counter () in
+  let deployed_addr = List.hd Eth_account.lots_of_address in
+  let deployed_file = counter_resolved.deployed_bin in
+  let arg = Format.sprintf "%s,%s" deployed_addr deployed_file in
+
+  let* sequencer = init_sequencer_sandbox () in
+  let* () = Evm_node.terminate sequencer in
+  let* () = Evm_node.run ~extra_arguments:["--deploy"; arg] sequencer in
+
+  check_counter_resolved sequencer counter_resolved deployed_addr
+
 let test_rpc_mode_while_block_are_produced =
   register_all
     ~title:"rpc node can respond to rpcs without disturbing the sequencer."
@@ -12283,6 +12312,7 @@ let () =
   test_finalized_block_param protocols ;
   test_regression_block_hash_gen protocols ;
   test_sequencer_sandbox () ;
+  test_sandbox_deploy () ;
   test_rpc_mode_while_block_are_produced protocols ;
   test_trace_transaction_call_trace protocols ;
   test_relay_restricted_rpcs protocols ;
