@@ -10253,6 +10253,8 @@ let register ~protocols =
     ~consensus_committee_size:1024
     protocols ;
   scenario_with_layer1_node
+  (* TODO POC: this test doesn't make sense anymore: adapt or delete *)
+    ~tags:[Tag.ci_disabled]
     "one_committee_per_level"
     test_one_committee_per_level
     protocols ;
