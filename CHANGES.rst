@@ -113,7 +113,7 @@ DAL node
 - **Change** The CLI experimental flag ``--sqlite3-backend`` and its
   corresponding configuration file field have been deprecated since
   SQLite is now the default storage backend for managing skip list
-  cells (MR :gl:`!17422`).
+  cells of DAL slots (MR :gl:`!17422`).
 
 - **Feature** The DAL node stores now a peers.json file in its
   directory when it is shutdown with SIGINT. This file is read if it
