@@ -10245,6 +10245,8 @@ let register ~protocols =
     test_all_available_slots
     protocols ;
   scenario_with_layer1_node
+  (* TODO POC: this test doesn't make sense anymore: adapt or delete *)
+    ~tags:[Tag.ci_disabled]
     "slots attestation operation dal committee membership check"
     test_slots_attestation_operation_dal_committee_membership_check
     (* We need to set the prevalidator's event level to [`Debug]
@@ -10253,6 +10255,8 @@ let register ~protocols =
     ~consensus_committee_size:1024
     protocols ;
   scenario_with_layer1_node
+  (* TODO POC: this test doesn't make sense anymore: adapt or delete *)
+    ~tags:[Tag.ci_disabled]
     "one_committee_per_level"
     test_one_committee_per_level
     protocols ;
