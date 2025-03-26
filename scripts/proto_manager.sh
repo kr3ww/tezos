@@ -1295,8 +1295,8 @@ function misc_updates() {
   fi
 
   find . -name '*.old' -exec rm {} \;
-  scripts/lint.sh --update-ocamlformat
-  scripts/lint.sh --check-ocamlformat || echo "linting updated ocamlformat files"
+  scripts/lint.sh --update-ocamlformat || echo "failed update ocamlformat files"
+  scripts/lint.sh --check-ocamlformat || echo "failed check ocamlformat files"
   commit_if_changes "scripts: lint"
 
   log_blue "Update ci"
