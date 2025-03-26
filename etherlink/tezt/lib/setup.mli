@@ -116,6 +116,7 @@ val register_test :
   ?enable_tx_queue:bool ->
   ?spawn_rpc:int ->
   ?periodic_snapshot_path:string ->
+  ?chain_family:string list ->
   (sequencer_setup -> Protocol.t -> unit Lwt.t) ->
   title:string ->
   tags:string list ->
@@ -164,6 +165,7 @@ val register_multichain_test :
   ?enable_tx_queue:bool ->
   ?spawn_rpc:int ->
   ?periodic_snapshot_path:string ->
+  ?chain_family:string list ->
   (multichain_sequencer_setup -> Protocol.t -> unit Lwt.t) ->
   title:string ->
   tags:string list ->
@@ -213,6 +215,7 @@ val register_test_for_kernels :
   ?enable_tx_queue:bool ->
   ?spawn_rpc:int ->
   ?periodic_snapshot_path:string ->
+  ?chain_family:string list ->
   title:string ->
   tags:string list ->
   (sequencer_setup -> Protocol.t -> unit Lwt.t) ->
