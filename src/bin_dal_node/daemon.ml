@@ -657,6 +657,18 @@ module Handler = struct
     let* block_info =
       Plugin.block_info cctxt ~block:(`Level block_level) ~metadata:`Always
     in
+    (* ======================== Let's dump a bit of infos about operations *)
+    let s =
+      Data_encoding.Json.to_string
+      @@ Data_encoding.Json.construct
+           Plugin.block_info_encoding
+           (Tezos_shell_services.Block_services.Version_1, block_info)
+    in
+    Format.printf
+      "===================================== HERE \
+       =============================@.%s@.============================================================@."
+      s ;
+    (* ============================*)
     let* () =
       if supports_refutations ctxt then
         store_skip_list_cells

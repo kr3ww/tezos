@@ -38,6 +38,9 @@ module type T = sig
 
   type block_info
 
+  val block_info_encoding :
+    (Tezos_shell_services.Block_services.version * block_info) Data_encoding.t
+
   type dal_attestation
 
   type attestation_operation

@@ -33,6 +33,9 @@ module Plugin = struct
 
   type block_info = Protocol_client_context.Alpha_block_services.block_info
 
+  let block_info_encoding =
+    Protocol_client_context.Alpha_block_services.block_info_encoding
+
   type dal_attestation = Bitset.t
 
   type attestation_operation = Kind.attestation Alpha_context.operation
