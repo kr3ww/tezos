@@ -7,6 +7,12 @@
 
 type t = Irmin_context.PVMState.value
 
+(** [configure ()] initializes the pool of workers used by the node to execute
+    the kernel. Failing to call [Evm_state.configure] before calling
+    {!execute_and_inspect} and {!apply_blueprint} will lead to the node exiting
+    with an error. *)
+val configure : unit -> unit
+
 (** Directory where the kernel logs are stored. The function {!execute} below
     expect the directory to exist.*)
 val kernel_logs_directory : data_dir:string -> string
@@ -61,7 +67,9 @@ val read : t -> string -> bytes option tzresult Lwt.t
 (** [execute_and_inspect ~data_dir ?wasm_entrypoint ~config ~input
     evm_state] executes the [wasm_entrypoint] function (default to
     [kernel_run]) with [input] within the inbox of [evm_state], and
-    returns [input.insights_requests]. *)
+    returns [input.insights_requests].
+
+    Will fail if {!configure} was not called before. *)
 val execute_and_inspect :
   ?wasm_pvm_fallback:bool ->
   data_dir:string ->
@@ -93,7 +101,8 @@ type apply_result =
 
     The [data-dir] is used to store the kernel logs in the
     {!kernel_logs_directory}.
-*)
+
+    Will fail if {!configure} was not called before. *)
 val apply_blueprint :
   ?wasm_pvm_fallback:bool ->
   ?log_file:string ->

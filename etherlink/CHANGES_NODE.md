@@ -10,6 +10,8 @@
 
 - Fixes `mixHash` being renamed into `prevRandao` in the output of our JSON RPC
   API server. (!17394)
+- Configures the workers pool used for parallel RPC calls based on the number
+  of cores available on the host machine. (!17430)
 
 ### Metrics changes
 

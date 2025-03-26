@@ -229,12 +229,31 @@ let current_block_hash evm_state =
    using native threads). With this patch, we ensure 1 of these workers is
    always available to the block production, by limiting the concurrent call to
    `execute_and_inspect` to 3. *)
-let pool = Lwt_pool.create 3 (fun () -> Lwt.return_unit)
+let pool, pool_waker = Lwt.task ()
+
+let configure () =
+  (* OCaml suggests to start at most one domain per core, so
+     [Domain.recommended_domain_count] is a good heuristic to get the number of
+     cores availables. *)
+  let cores = Domain.recommended_domain_count () in
+  Lwt_preemptive.set_bounds (cores, cores) ;
+  Lwt.wakeup
+    pool_waker
+    (* One thread is kept for applying blocks *)
+    (Lwt_pool.create (cores - 1) (fun () -> Lwt.return_unit))
+
+let get_pool_immediatly () =
+  let open Lwt_result_syntax in
+  match Lwt.state pool with
+  | Return pool -> return pool
+  | _ -> failwith "Internal error: [Evm_state.configure] was not called"
 
 (** Instruments the pool with a few metrics: when adding a callback to the
     waiting queue we instrument the callback to track how long it stays in the
     queue before being executed. *)
-let add_callback_to_queue pool callback =
+let add_callback_to_queue callback =
+  let open Lwt_result_syntax in
+  let* pool = get_pool_immediatly () in
   Metrics.set_simulation_queue_size (Lwt_pool.wait_queue_length pool) ;
   let arrival_time = Tezos_base.Time.System.now () in
   (* instrumenting callback and adding to queue *)
@@ -267,7 +286,7 @@ let execute_and_inspect ?wasm_pvm_fallback ~data_dir ?wasm_entrypoint ~config
   (* Messages from simulation requests are already valid inputs. *)
   let messages = List.map (fun s -> `Input s) messages in
   let* evm_state =
-    add_callback_to_queue pool @@ fun () ->
+    add_callback_to_queue @@ fun () ->
     execute
       ~native_execution
       ?wasm_pvm_fallback

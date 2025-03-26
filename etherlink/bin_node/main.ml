@@ -2890,6 +2890,7 @@ let handle_error = function
       Stdlib.exit 1
 
 let () =
+  Evm_node_lib_dev.Evm_state.configure () ;
   Random.self_init () ;
   ignore
     Tezos_clic.(
