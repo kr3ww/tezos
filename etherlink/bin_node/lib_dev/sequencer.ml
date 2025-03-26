@@ -32,9 +32,11 @@ let install_finalizer_seq server_public_finalizer server_private_finalizer
   let* () = Signals_publisher.shutdown () in
   return_unit
 
-let loop_sequencer (sequencer_config : Configuration.sequencer) =
+let loop_sequencer (sequencer_config : Configuration.sequencer)
+    (sandbox_config : sandbox_config option) =
   let open Lwt_result_syntax in
   let time_between_blocks = sequencer_config.time_between_blocks in
+  let profile = Option.map (fun {profile; _} -> profile) sandbox_config in
   match time_between_blocks with
   | Nothing ->
       (* Bind on a never-resolved promise ensures this call never returns,
@@ -51,7 +53,7 @@ let loop_sequencer (sequencer_config : Configuration.sequencer) =
           diff >= Int64.of_float time_between_blocks
         in
         let* has_produced_block =
-          Block_producer.produce_block ~force ~timestamp:now
+          Block_producer.produce_block ?profile ~force ~timestamp:now ()
         and* () = Lwt.map Result.ok @@ Lwt_unix.sleep 0.5 in
         match has_produced_block with
         | `Block_produced _nb_transactions -> loop now
@@ -325,5 +327,5 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
       finalizer_private_server
       finalizer_rpc_process
   in
-  let* () = loop_sequencer sequencer_config in
+  let* () = loop_sequencer sequencer_config sandbox_config in
   return_unit

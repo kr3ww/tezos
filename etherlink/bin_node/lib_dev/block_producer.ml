@@ -79,7 +79,7 @@ end
 module Request = struct
   type ('a, 'b) t =
     | Produce_block :
-        (bool * Time.Protocol.t * bool)
+        (bool option * bool * Time.Protocol.t * bool)
         -> ([`Block_produced of int | `No_block], tztrace) t
 
   type view = View : _ t -> view
@@ -93,17 +93,21 @@ module Request = struct
         case
           (Tag 0)
           ~title:"Produce_block"
-          (obj4
+          (obj5
              (req "request" (constant "produce_block"))
+             (opt "profile" bool)
              (req "with_delayed_transactions" bool)
              (req "timestamp" Time.Protocol.encoding)
              (req "force" bool))
           (function
-            | View (Produce_block (with_delayed_transactions, timestamp, force))
-              ->
-                Some ((), with_delayed_transactions, timestamp, force))
-          (fun ((), with_delayed_transactions, timestamp, force) ->
-            View (Produce_block (with_delayed_transactions, timestamp, force)));
+            | View
+                (Produce_block
+                  (profile, with_delayed_transactions, timestamp, force)) ->
+                Some ((), profile, with_delayed_transactions, timestamp, force))
+          (fun ((), profile, with_delayed_transactions, timestamp, force) ->
+            View
+              (Produce_block
+                 (profile, with_delayed_transactions, timestamp, force)));
       ]
 
   let pp _ppf (View _) = ()
@@ -131,7 +135,7 @@ let take_delayed_transactions maximum_number_of_chunks =
   in
   return (delayed_transactions, remaining_cumulative_size)
 
-let produce_block_with_transactions ~sequencer_key ~cctxt ~timestamp
+let produce_block_with_transactions ?profile ~sequencer_key ~cctxt ~timestamp
     ~smart_rollup_address ~transactions_and_objects ~delayed_hashes head_info =
   let open Lwt_result_syntax in
   let transactions, tx_hashes =
@@ -172,7 +176,11 @@ let produce_block_with_transactions ~sequencer_key ~cctxt ~timestamp
       delayed_hashes
   in
   let* confirmed_txs =
-    Evm_context.apply_blueprint timestamp blueprint_payload delayed_transactions
+    Evm_context.apply_blueprint
+      ?profile
+      timestamp
+      blueprint_payload
+      delayed_transactions
   in
   let (Qty number) = head_info.next_blueprint_number in
   let* () =
@@ -244,8 +252,8 @@ let tx_queue_pop_valid_tx (head_info : Evm_context.head)
 
 (** Produces a block if we find at least one valid transaction in the transaction
     pool or if [force] is true. *)
-let produce_block_if_needed ~cctxt ~smart_rollup_address ~sequencer_key ~force
-    ~timestamp ~delayed_hashes ~remaining_cumulative_size ~uses_tx_queue
+let produce_block_if_needed ?profile ~cctxt ~smart_rollup_address ~sequencer_key
+    ~force ~timestamp ~delayed_hashes ~remaining_cumulative_size ~uses_tx_queue
     head_info =
   let open Lwt_result_syntax in
   let* transactions_and_objects =
@@ -265,6 +273,7 @@ let produce_block_if_needed ~cctxt ~smart_rollup_address ~sequencer_key ~force
   if force || n > 0 then
     let* confirmed_txs =
       produce_block_with_transactions
+        ?profile
         ~sequencer_key
         ~cctxt
         ~timestamp
@@ -301,8 +310,9 @@ let head_info_and_delayed_transactions ~with_delayed_transactions
   let*! head_info = Evm_context.head_info () in
   return (head_info, delayed_hashes, remaining_cumulative_size)
 
-let produce_block ~uses_tx_queue ~cctxt ~smart_rollup_address ~sequencer_key
-    ~force ~timestamp ~maximum_number_of_chunks ~with_delayed_transactions =
+let produce_block ?profile ~uses_tx_queue ~cctxt ~smart_rollup_address
+    ~sequencer_key ~force ~timestamp ~maximum_number_of_chunks
+    ~with_delayed_transactions () =
   let open Lwt_result_syntax in
   let* is_locked =
     if uses_tx_queue then Tx_queue.is_locked () else Tx_pool.is_locked ()
@@ -325,6 +335,7 @@ let produce_block ~uses_tx_queue ~cctxt ~smart_rollup_address ~sequencer_key
     if is_going_to_upgrade then
       let* hashes =
         produce_block_with_transactions
+          ?profile
           ~sequencer_key
           ~cctxt
           ~timestamp
@@ -337,6 +348,7 @@ let produce_block ~uses_tx_queue ~cctxt ~smart_rollup_address ~sequencer_key
       return (`Block_produced (Seq.length hashes))
     else
       produce_block_if_needed
+        ?profile
         ~cctxt
         ~sequencer_key
         ~timestamp
@@ -357,7 +369,8 @@ module Handlers = struct
    fun w request ->
     let state = Worker.state w in
     match request with
-    | Request.Produce_block (with_delayed_transactions, timestamp, force) ->
+    | Request.Produce_block
+        (profile, with_delayed_transactions, timestamp, force) ->
         protect @@ fun () ->
         let {
           cctxt;
@@ -369,6 +382,7 @@ module Handlers = struct
           state
         in
         produce_block
+          ?profile
           ~uses_tx_queue
           ~cctxt
           ~smart_rollup_address
@@ -377,6 +391,7 @@ module Handlers = struct
           ~timestamp
           ~maximum_number_of_chunks
           ~with_delayed_transactions
+          ()
 
   type launch_error = error trace
 
@@ -434,17 +449,17 @@ let shutdown () =
       let* () = Block_producer_events.shutdown () in
       Worker.shutdown w
 
-let produce_block ~with_delayed_transactions ~force ~timestamp =
+let produce_block ?profile ~with_delayed_transactions ~force ~timestamp () =
   let open Lwt_result_syntax in
   let*? worker = Lazy.force worker in
   Worker.Queue.push_request_and_wait
     worker
-    (Request.Produce_block (with_delayed_transactions, timestamp, force))
+    (Request.Produce_block (profile, with_delayed_transactions, timestamp, force))
   |> handle_request_error
 
 module Internal_for_tests = struct
   let produce_block ~with_delayed_transactions =
-    produce_block ~with_delayed_transactions
+    produce_block ~with_delayed_transactions ()
 end
 
 let produce_block = produce_block ~with_delayed_transactions:true

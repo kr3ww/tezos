@@ -15,6 +15,7 @@ module Request = struct
       }
         -> (unit, tztrace) t
     | Apply_blueprint : {
+        profile : bool option;
         events : Evm_events.t list option;
         timestamp : Time.Protocol.t;
         payload : Blueprint_types.payload;
@@ -61,8 +62,9 @@ module Request = struct
         case
           (Tag 1)
           ~title:"Apply_blueprint"
-          (obj5
+          (obj6
              (req "request" (constant "apply_blueprint"))
+             (opt "profile" bool)
              (opt "events" (list Evm_events.encoding))
              (req "timestamp" Time.Protocol.encoding)
              (req "payload" Blueprint_types.payload_encoding)
@@ -72,13 +74,15 @@ module Request = struct
           (function
             | View
                 (Apply_blueprint
-                  {events; timestamp; payload; delayed_transactions}) ->
-                Some ((), events, timestamp, payload, delayed_transactions)
+                  {profile; events; timestamp; payload; delayed_transactions})
+              ->
+                Some
+                  ((), profile, events, timestamp, payload, delayed_transactions)
             | _ -> None)
-          (fun ((), events, timestamp, payload, delayed_transactions) ->
+          (fun ((), profile, events, timestamp, payload, delayed_transactions) ->
             View
               (Apply_blueprint
-                 {events; timestamp; payload; delayed_transactions}));
+                 {profile; events; timestamp; payload; delayed_transactions}));
         case
           (Tag 2)
           ~title:"Last_known_L1_level"

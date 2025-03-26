@@ -86,6 +86,7 @@ val apply_evm_events :
     of the created block. It commits the result if the blueprint
     produces the expected block. *)
 val apply_blueprint :
+  ?profile:bool ->
   ?events:Evm_events.t list ->
   Time.Protocol.t ->
   Blueprint_types.payload ->

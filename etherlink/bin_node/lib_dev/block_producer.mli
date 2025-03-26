@@ -24,8 +24,10 @@ val shutdown : unit -> unit Lwt.t
     transaction in the block. The block is not produced if the list of
     transactions is empty and [force] is set to [false].*)
 val produce_block :
+  ?profile:bool ->
   force:bool ->
   timestamp:Time.Protocol.t ->
+  unit ->
   [`Block_produced of int | `No_block] tzresult Lwt.t
 
 module Internal_for_tests : sig

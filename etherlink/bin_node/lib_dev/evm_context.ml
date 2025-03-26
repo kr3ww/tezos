@@ -658,7 +658,7 @@ module State = struct
       This is because [apply_blueprint_store_unsafe] is expected to be called
       within a SQL transaction to make sure the node’s store is not left in an
       inconsistent state in case of error. *)
-  let apply_blueprint_store_unsafe ctxt conn timestamp payload
+  let apply_blueprint_store_unsafe ?profile ctxt conn timestamp payload
       delayed_transactions =
     let open Lwt_result_syntax in
     Evm_store.assert_in_transaction conn ;
@@ -678,6 +678,7 @@ module State = struct
         (fun time -> Lwt.return (time_processed := time))
         (fun () ->
           Evm_state.apply_blueprint
+            ?profile
             ~native_execution_policy:
               ctxt.configuration.kernel_execution.native_execution_policy
             ~wasm_pvm_fallback:(not @@ List.is_empty delayed_transactions)
@@ -855,13 +856,14 @@ module State = struct
     ctxt.session.evm_state <- cleaned_evm_state ;
     return_unit
 
-  let rec apply_blueprint ?(events = []) ctxt conn timestamp payload
+  let rec apply_blueprint ?profile ?(events = []) ctxt conn timestamp payload
       delayed_transactions =
     let open Lwt_result_syntax in
     Misc.with_timing_f_e Blueprint_events.blueprint_applied @@ fun () ->
     let* evm_state, context, current_block, applied_kernel_upgrade, split_info =
       let* () = apply_evm_events conn ctxt events in
       apply_blueprint_store_unsafe
+        ?profile
         ctxt
         conn
         timestamp
@@ -1724,12 +1726,14 @@ module Handlers = struct
         let ctxt = Worker.state self in
         State.Transaction.run ctxt @@ fun ctxt conn ->
         State.apply_evm_events ?finalized_level conn ctxt events
-    | Apply_blueprint {events; timestamp; payload; delayed_transactions} ->
+    | Apply_blueprint
+        {profile; events; timestamp; payload; delayed_transactions} ->
         protect @@ fun () ->
         let ctxt = Worker.state self in
         State.Transaction.run ctxt @@ fun ctxt conn ->
         let* block =
           State.apply_blueprint
+            ?profile
             ?events
             ctxt
             conn
@@ -2071,9 +2075,9 @@ let init_from_rollup_node ~configuration ~omit_delayed_tx_events ~data_dir
     (Apply_evm_events
        {finalized_level = Some finalized_level; events = evm_events})
 
-let apply_blueprint ?events timestamp payload delayed_transactions =
+let apply_blueprint ?profile ?events timestamp payload delayed_transactions =
   worker_wait_for_request
-    (Apply_blueprint {events; timestamp; payload; delayed_transactions})
+    (Apply_blueprint {profile; events; timestamp; payload; delayed_transactions})
 
 let head_info () =
   let open Lwt_syntax in
