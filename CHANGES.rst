@@ -112,7 +112,7 @@ DAL node
 
 - **Change** The CLI experimental flag ``--sqlite3-backend`` and its
   corresponding configuration file field have been deprecated since
-  SQLite is now the default storage backend for managing skip list
+  SQLite is now the default storage backend for storing skip list
   cells of DAL slots (MR :gl:`!17422`).
 
 - **Feature** The DAL node stores now a peers.json file in its
