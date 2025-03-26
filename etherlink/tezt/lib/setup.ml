@@ -729,10 +729,13 @@ let register_multichain_test ~__FILE__ ?max_delayed_inbox_blueprint_length
     @ additional_uses
   in
   let rpc_server =
-    match (rpc_server, kernel) with
-    | Some _, _ -> rpc_server
-    | _, (Mainnet | Ghostnet) -> None (* default *)
-    | _, Latest -> Some Evm_node.Dream (* test with Dream for latest kernel *)
+    match (enable_multichain, rpc_server, kernel) with
+    | true, _, _ ->
+        Some Evm_node.Resto (* Tezlink is only compatible with Resto *)
+    | false, Some _, _ -> rpc_server
+    | false, _, (Mainnet | Ghostnet) -> None (* default *)
+    | false, _, Latest ->
+        Some Evm_node.Dream (* test with Dream for latest kernel *)
   in
   (* Either we specify a chain_family for all chains or none *)
   let chain_family =
