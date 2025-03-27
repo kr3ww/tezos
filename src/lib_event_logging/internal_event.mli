@@ -223,7 +223,7 @@ module Simple : sig
       You must declare events only once for a given name.
       Usually you should thus declare them as global variables.
 
-      A way to enforce name uniqueness is to set [prefix_name_with_sections] to [true]. 
+      A way to enforce name uniqueness is to set [prefix_name_with_sections] to [true].
       In the example above, this would compute a new event name of the form "foo.bar.inject".
 
       There is one [declare_n] function for each number [n] of parameters.
@@ -472,6 +472,21 @@ module type SINK = sig
   (** A function to be called on graceful termination of processes
       (e.g. to flush file-descriptors, etc.). *)
   val close : t -> unit tzresult Lwt.t
+end
+
+module type SINK_EIO = sig
+  type t
+
+  val uri_scheme : string
+
+  val configure : Uri.t -> t tzresult
+
+  val should_handle : ?section:Section.t -> t -> _ event_definition -> bool
+
+  val handle :
+    t -> 'a event_definition -> ?section:Section.t -> 'a -> unit tzresult
+
+  val close : t -> unit tzresult
 end
 
 (** [sink_definition] wraps {!SINK_DEFINITION} as a first class module. *)

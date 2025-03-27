@@ -109,10 +109,13 @@
 
 *)
 
-type t
+type 'a t
 
-module Sink_implementation_path : Internal_event.SINK with type t = t
+module Sink_implementation_path :
+  Internal_event.SINK with type t = Lwt_unix.file_descr t
 
-module Sink_implementation_stdout : Internal_event.SINK with type t = t
+module Sink_implementation_stdout :
+  Internal_event.SINK with type t = Lwt_unix.file_descr t
 
-module Sink_implementation_stderr : Internal_event.SINK with type t = t
+module Sink_implementation_stderr :
+  Internal_event.SINK with type t = Lwt_unix.file_descr t

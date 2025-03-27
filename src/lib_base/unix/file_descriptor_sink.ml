@@ -25,22 +25,19 @@
 
 open Error_monad
 
-type current = {day : int * int * int; fd : Lwt_unix.file_descr}
+type 'a current = {day : int * int * int; fd : 'a}
 
-type rotating = {
+type 'a rotating = {
   rights : int;
   days_kept : int;
   base_path : string;
-  current : current ref;
+  current : 'a current ref;
 }
 
-type output =
-  | Static of Lwt_unix.file_descr
-  | Rotating of rotating
-  | Syslog of Syslog.t
+type 'a output = Static of 'a | Rotating of 'a rotating | Syslog of Syslog.t
 
-type t = {
-  output : output;
+type 'a t = {
+  output : 'a output;
   format :
     [ `One_per_line
     | `Netstring
@@ -419,8 +416,8 @@ let overwrite_syslog_tag sys_logger section =
 
 module Make_sink (K : sig
   val kind : [`Path | `Stdout | `Stderr | `Syslog]
-end) : Internal_event.SINK with type t = t = struct
-  type nonrec t = t
+end) : Internal_event.SINK with type t = Lwt_unix.file_descr t = struct
+  type nonrec t = Lwt_unix.file_descr t
 
   let uri_scheme =
     match K.kind with
@@ -833,8 +830,9 @@ end
 
 module Make_sink_eio (K : sig
   val kind : [`Path | `Stdout | `Stderr | `Syslog]
-end) : Internal_event.SINK with type t = t = struct
-  type nonrec t = t
+end) : Internal_event.SINK_EIO with type t = Eio_utils.File_descriptor.t t =
+struct
+  type nonrec t = Eio_utils.File_descriptor.t t
 
   let uri_scheme =
     match K.kind with
@@ -844,13 +842,13 @@ end) : Internal_event.SINK with type t = t = struct
     | `Syslog -> "file-descriptor-syslog"
 
   let fail_parsing uri fmt =
-    Format.kasprintf (failwith "Parsing URI: %s: %s" (Uri.to_string uri)) fmt
+    Format.kasprintf (error_with "Parsing URI: %s: %s" (Uri.to_string uri)) fmt
 
   let configure uri =
+    let open Result_syntax in
     let flag name =
       match Uri.get_query_param uri name with Some "true" -> true | _ -> false
     in
-    let open Lwt_result_syntax in
     let section_prefixes =
       let all =
         List.filter_map
@@ -968,13 +966,8 @@ end) : Internal_event.SINK with type t = t = struct
             | "" | "/" -> fail_parsing uri "Missing path configuration."
             | path -> return path
           in
-          let allow_create_dir = flag "create-dirs" in
-          let*! () =
-            if allow_create_dir then
-              Lwt_utils_unix.create_dir (Filename.dirname path)
-            else Lwt.return_unit
-          in
-          let open Lwt_result_syntax in
+          if flag "create-dirs" then
+            Eio_utils.create_dir (Filename.dirname path) ;
           let time_ext, rotation =
             match rotate with
             | Some days_kept ->
@@ -991,25 +984,25 @@ end) : Internal_event.SINK with type t = t = struct
             if rotate <> None then filename_insert_before_ext ~path time_ext
             else base_path
           in
-          protect (fun () ->
-              Lwt_result.ok
-              @@ Lwt_unix.(
-                   let flags =
-                     [O_WRONLY; O_CREAT; O_CLOEXEC]
-                     @ if fresh then [O_TRUNC] else [O_APPEND]
-                   in
-                   let*! fd = openfile fixed_path flags rights in
-                   match rotation with
-                   | Some (days_kept, cur_day) ->
-                       Lwt.return
-                         (Rotating
-                            {
-                              rights;
-                              base_path;
-                              days_kept;
-                              current = ref {fd; day = cur_day};
-                            })
-                   | None -> Lwt.return (Static fd)))
+          Eio_utils.protect (fun () ->
+              return
+              @@
+              let fd = Eio_utils.openfile fixed_path ~fresh rights in
+              match rotation with
+              | Some (days_kept, cur_day) ->
+                  Rotating
+                    {
+                      rights;
+                      base_path;
+                      days_kept;
+                      current =
+                        ref
+                          {
+                            fd = Eio_utils.File_descriptor.File fd;
+                            day = cur_day;
+                          };
+                    }
+              | None -> Static (File fd))
       | `Syslog ->
           let* facility =
             match Uri.get_query_param uri "facility" with
@@ -1024,97 +1017,96 @@ end) : Internal_event.SINK with type t = t = struct
           in
           (* Syslog tag correspond to the event section, so it is added
              afterwards *)
-          let*! logger = Syslog.create ?path ~tag:"octez" facility in
-          return (Syslog logger)
-      | `Stdout -> return (Static Lwt_unix.stdout)
-      | `Stderr -> return (Static Lwt_unix.stderr)
+          (* TODO: https://gitlab.com/tezos/tezos/-/issues/7880 *)
+          ignore (facility, path) ;
+          assert false
+      | `Stdout ->
+          return
+            (Static
+               (Eio_utils.File_descriptor.Sink
+                  (Eio.Stdenv.stdout (Event_loop.env_exn ()))))
+      | `Stderr ->
+          return
+            (Static
+               (Eio_utils.File_descriptor.Sink
+                  (Eio.Stdenv.stderr (Event_loop.env_exn ()))))
     in
     let t = {output; filter; format; colors; advertise_levels} in
     return t
 
-  let write_mutex = Lwt_mutex.create ()
+  let write_mutex = Eio.Mutex.create ()
 
   let list_rotation_files base_path =
-    let open Lwt_syntax in
     let dirname = Filename.dirname base_path in
     let base_filename = Filename.basename base_path in
-    let file_stream = Lwt_unix.files_of_directory dirname in
-    let rec explore acc =
-      let* filename = Lwt_stream.get file_stream in
-      match filename with
-      | None -> Lwt.return acc
-      | Some filename ->
-          if check_file_format_with_date base_filename filename then
-            explore (filename :: acc)
-          else explore acc
+    let files =
+      Eio.Path.read_dir
+        (Eio.Path.open_dir
+           ~sw:(Event_loop.main_switch_exn ())
+           (Eio_utils.mkpath dirname))
     in
-    explore []
+    let rec explore acc files =
+      match files with
+      | [] -> acc
+      | filename :: files ->
+          if check_file_format_with_date base_filename filename then
+            explore (filename :: acc) files
+          else explore acc files
+    in
+    explore [] files
 
   let remove_older_files dirname n_kept base_path =
-    let open Lwt_syntax in
-    let* files = list_rotation_files base_path in
+    let files = list_rotation_files base_path in
     let sorted = List.sort (fun x y -> -compare x y) files in
-    List.iteri_s
+    List.iteri
       (fun i file ->
-        if i >= n_kept then Lwt_unix.unlink (Filename.concat dirname file)
-        else Lwt.return_unit)
+        if i >= n_kept then Eio.Path.(unlink (Eio_utils.mkpath dirname / file)))
       sorted
 
   let output_one_with_rotation {rights; base_path; current; days_kept} now
       to_write =
-    let open Lwt_result_syntax in
+    let open Result_syntax in
     let* () =
-      Lwt_mutex.with_lock write_mutex (fun () ->
+      Eio.Mutex.use_rw ~protect:true write_mutex (fun () ->
           let {day; fd} = !current in
           let today = Ptime.to_date now in
           let should_rotate_output = day <> today in
           let* output =
             if not should_rotate_output then return fd
-            else
-              let*! () = Lwt_unix.close fd in
+            else (
+              Eio_utils.File_descriptor.close fd ;
               let path =
                 filename_insert_before_ext
                   ~path:base_path
                   (string_of_day_of_the_year today)
               in
               let* fd =
-                protect (fun () ->
-                    Lwt_result.ok
-                    @@ Lwt_unix.(
-                         let flags = [O_WRONLY; O_CREAT; O_APPEND; O_CLOEXEC] in
-                         openfile path flags rights))
+                Eio_utils.protect (fun () ->
+                    return
+                    @@ Eio_utils.File_descriptor.File
+                         (Eio_utils.openfile path ~fresh:false rights))
               in
               current := {fd; day = today} ;
-              return fd
+              return fd)
           in
-          let*! () = Lwt_utils_unix.write_string output to_write in
-          let*! () =
-            if should_rotate_output then
-              remove_older_files
-                (Filename.dirname base_path)
-                days_kept
-                base_path
-            else Lwt.return_unit
-          in
+          Eio_utils.File_descriptor.output to_write output ;
+          if should_rotate_output then
+            remove_older_files (Filename.dirname base_path) days_kept base_path ;
           return_unit)
     in
     return_unit
 
   let output_one now output section level to_write =
-    protect @@ fun () ->
+    Eio_utils.protect @@ fun () ->
     match output with
     | Static output ->
-        Lwt_result.ok
-        @@ Lwt_mutex.with_lock write_mutex (fun () ->
-               Lwt_utils_unix.write_string output to_write)
+        Result.ok
+        @@ Eio.Mutex.use_rw ~protect:true write_mutex (fun () ->
+               Eio_utils.File_descriptor.output to_write output)
     | Syslog sys_logger ->
-        Lwt_result.ok
-        @@ Lwt_mutex.with_lock write_mutex (fun () ->
-               Syslog.syslog
-                 ~timestamp:(Ptime.to_float_s now)
-                 (overwrite_syslog_tag sys_logger section)
-                 level
-                 to_write)
+        (* TODO: https://gitlab.com/tezos/tezos/-/issues/7880 *)
+        ignore (section, level, sys_logger) ;
+        assert false
     | Rotating output -> output_one_with_rotation output now to_write
 
   let should_handle (type a) ?(section = Internal_event.Section.empty)
@@ -1157,29 +1149,38 @@ end) : Internal_event.SINK with type t = t = struct
     | Debug -> Color.FG.magenta
 
   let output_color_compatible out =
-    let open Lwt_syntax in
     match out with
-    | Static fd ->
-        let* is_a_tty = Lwt_unix.isatty fd in
-        return (is_a_tty && Sys.getenv_opt "TERM" <> Some "dumb")
-    | Syslog _ | Rotating _ -> return_false
+    | Static fd -> (
+        match fd with
+        | Eio_utils.File_descriptor.Sink sink ->
+            let fd = Eio_unix.Resource.fd sink in
+            Eio_unix.Fd.use
+              fd
+              (fun fd -> Unix.isatty fd && Sys.getenv_opt "TERM" <> Some "dumb")
+              ~if_closed:(fun () -> false)
+        | Eio_utils.File_descriptor.File _ -> false)
+    | Syslog _ | Rotating _ -> false
 
   let output_columns out =
-    let open Lwt_syntax in
     match out with
-    | Static fd ->
-        let* is_a_tty = Lwt_unix.isatty fd in
-        if is_a_tty then return (Terminal.Size.get_columns ()) else return_none
-    | Syslog _ | Rotating _ -> return_none
+    | Static fd -> (
+        match fd with
+        | Eio_utils.File_descriptor.Sink sink ->
+            let fd = Eio_unix.Resource.fd sink in
+            let is_a_tty =
+              Eio_unix.Fd.use fd Unix.isatty ~if_closed:(fun () -> false)
+            in
+            if is_a_tty then Terminal.Size.get_columns () else None
+        | Eio_utils.File_descriptor.File _ -> None)
+    | Syslog _ | Rotating _ -> None
 
   let handle (type a) {output; format; colors; advertise_levels; _} m
       ?(section = Internal_event.Section.empty) (event : a) =
-    let open Lwt_syntax in
     let module M = (val m : Internal_event.EVENT_DEFINITION with type t = a) in
     let now = Ptime_clock.now () in
     let wrapped_event = wrap now section event in
-    let* to_write =
-      if is_syslog output then Lwt.return @@ make_for_syslog M.pp wrapped_event
+    let to_write : string =
+      if is_syslog output then make_for_syslog M.pp wrapped_event
       else
         let json () =
           Data_encoding.Json.construct
@@ -1188,17 +1189,16 @@ end) : Internal_event.SINK with type t = t = struct
         in
         match format with
         | `Pp_RFC5424 ->
-            return
-            @@ make_with_pp_rfc5424
-                 ~advertise_levels
-                 ~level:M.level
-                 M.pp
-                 wrapped_event
-                 M.name
+            make_with_pp_rfc5424
+              ~advertise_levels
+              ~level:M.level
+              M.pp
+              wrapped_event
+              M.name
         | `Pp_short ->
-            let* color, tag_color =
+            let color, tag_color =
               if colors then
-                let+ color_compatible = output_color_compatible output in
+                let color_compatible = output_color_compatible output in
                 if color_compatible then
                   let color =
                     match M.alternative_color with
@@ -1207,9 +1207,9 @@ end) : Internal_event.SINK with type t = t = struct
                   in
                   (color, Some (level_tag_color M.level))
                 else (Disabled, None)
-              else return (Disabled, None)
+              else (Disabled, None)
             in
-            let+ cols = output_columns output in
+            let cols = output_columns output in
             make_with_pp_short
               ?cols
               ~color
@@ -1218,30 +1218,32 @@ end) : Internal_event.SINK with type t = t = struct
               ~level:M.level
               M.pp
               wrapped_event
-        | `One_per_line ->
-            return @@ Ezjsonm.value_to_string ~minify:true (json ()) ^ "\n"
+        | `One_per_line -> Ezjsonm.value_to_string ~minify:true (json ()) ^ "\n"
         | `Netstring ->
             let str = Ezjsonm.value_to_string ~minify:true (json ()) in
-            return @@ Printf.sprintf "%d:%s," (String.length str) str
+            Printf.sprintf "%d:%s," (String.length str) str
     in
-    let* r = output_one now output section M.level to_write in
+    let r = output_one now output section M.level to_write in
     match r with
     | Error [Exn (Unix.Unix_error (Unix.EBADF, _, _))] ->
         (* The file descriptor was closed before the event arrived,
            ignore it. *)
-        return_ok_unit
-    | Error _ as err -> return err
-    | Ok () -> return_ok_unit
+        Ok ()
+    | Error _ as err -> err
+    | Ok () -> Ok ()
 
   let close {output; _} =
-    let open Lwt_result_syntax in
+    let open Result_syntax in
     match K.kind with
     | `Path | `Syslog -> (
         match output with
         | Syslog sys_logger ->
-            protect (fun () -> Lwt_result.ok @@ Syslog.close sys_logger)
-        | Rotating output -> Lwt_utils_unix.safe_close !(output.current).fd
-        | Static output -> Lwt_utils_unix.safe_close output)
+            (* TODO: https://gitlab.com/tezos/tezos/-/issues/7880 *)
+            ignore sys_logger ;
+            assert false
+        | Rotating output ->
+            return @@ Eio_utils.File_descriptor.close !(output.current).fd
+        | Static output -> return @@ Eio_utils.File_descriptor.close output)
     | `Stdout | `Stderr -> return_unit
 end
 
