@@ -831,6 +831,420 @@ end) : Internal_event.SINK with type t = t = struct
     | `Stdout | `Stderr -> return_unit
 end
 
+module Make_sink_eio (K : sig
+  val kind : [`Path | `Stdout | `Stderr | `Syslog]
+end) : Internal_event.SINK with type t = t = struct
+  type nonrec t = t
+
+  let uri_scheme =
+    match K.kind with
+    | `Path -> "file-descriptor-path"
+    | `Stdout -> "file-descriptor-stdout"
+    | `Stderr -> "file-descriptor-stderr"
+    | `Syslog -> "file-descriptor-syslog"
+
+  let fail_parsing uri fmt =
+    Format.kasprintf (failwith "Parsing URI: %s: %s" (Uri.to_string uri)) fmt
+
+  let configure uri =
+    let flag name =
+      match Uri.get_query_param uri name with Some "true" -> true | _ -> false
+    in
+    let open Lwt_result_syntax in
+    let section_prefixes =
+      let all =
+        List.filter_map
+          (function "section-prefix", l -> Some l | _ -> None)
+          (Uri.query uri)
+      in
+      match all with [] -> None | more -> Some (List.concat more)
+    in
+    let* filter =
+      match (Uri.get_query_param uri "level-at-least", section_prefixes) with
+      | None, None -> return (`Level_at_least Internal_event.Level.default)
+      | Some l, None -> (
+          match Internal_event.Level.of_string_exn l with
+          | Some l -> return (`Level_at_least l)
+          | None | (exception Internal_event.Level.Not_a_level _) ->
+              fail_parsing uri "Wrong level: %S" l)
+      | base_level, Some l -> (
+          try
+            let sections =
+              let parse_section s =
+                match String.split_on_char ':' s with
+                | [one] ->
+                    ( Internal_event.Section.make_sanitized
+                        (String.split_on_char '.' one),
+                      Some Internal_event.Level.default )
+                | [one; two] ->
+                    let lvl =
+                      match
+                        Internal_event.Level.of_string_exn
+                          (String.lowercase_ascii two)
+                      with
+                      | level -> level
+                      | exception Internal_event.Level.Not_a_level _ ->
+                          Format.kasprintf
+                            Stdlib.failwith
+                            "Wrong level name: %S in argument %S"
+                            two
+                            s
+                    in
+                    let section =
+                      match one with
+                      | "" -> Internal_event.Section.empty
+                      | _ ->
+                          Internal_event.Section.make_sanitized
+                            (String.split_on_char '.' one)
+                    in
+                    (section, lvl)
+                | _ ->
+                    Format.kasprintf
+                      Stdlib.failwith
+                      "Wrong section-level entry: %S"
+                      s
+              in
+              let pairs = List.map parse_section l in
+              match base_level with
+              | None -> pairs
+              | Some lvl -> (
+                  match Internal_event.Level.of_string_exn lvl with
+                  | level ->
+                      (* establish default for all sections *)
+                      pairs @ [(Internal_event.Section.empty, level)]
+                  | exception Internal_event.Level.Not_a_level _ ->
+                      Format.kasprintf
+                        Stdlib.failwith
+                        "Wrong level name %S in level-at-least argument"
+                        lvl)
+            in
+            return (`Per_section_prefix sections)
+          with Failure s -> fail_parsing uri "%s" s)
+    in
+    let* advertise_levels =
+      match Uri.get_query_param uri "advertise-levels" with
+      | Some "false" | None -> return false
+      | Some "true" -> return true
+      | Some other -> fail_parsing uri "Expected bool, got %S" other
+    in
+    let* format =
+      match Uri.get_query_param uri "format" with
+      | Some "netstring" -> return `Netstring
+      | Some "pp-short" -> return `Pp_short
+      | Some "pp-rfc5424" -> return `Pp_RFC5424
+      | Some "pp" -> return `Pp_RFC5424
+      | None | Some "one-per-line" -> return `One_per_line
+      | Some other -> fail_parsing uri "Unknown format: %S" other
+    in
+    let colors = flag "colors" in
+    let* output =
+      match K.kind with
+      | `Path ->
+          let* rotate =
+            match Uri.get_query_param uri "daily-logs" with
+            | Some n -> (
+                match int_of_string_opt n with
+                | Some n -> return_some n
+                | None ->
+                    fail_parsing uri "daily-logs should be an integer : %S" n)
+            | None -> return_none
+          in
+          let with_pid = flag "with-pid" in
+          let fresh = flag "fresh" in
+          let* rights =
+            match Uri.get_query_param uri "chmod" with
+            | Some n -> (
+                match int_of_string_opt n with
+                | Some i -> return i
+                | None ->
+                    fail_parsing
+                      uri
+                      "Access-rights parameter should be an integer: %S"
+                      n)
+            | None -> return 0o600
+          in
+          let* path =
+            match Uri.path uri with
+            | "" | "/" -> fail_parsing uri "Missing path configuration."
+            | path -> return path
+          in
+          let allow_create_dir = flag "create-dirs" in
+          let*! () =
+            if allow_create_dir then
+              Lwt_utils_unix.create_dir (Filename.dirname path)
+            else Lwt.return_unit
+          in
+          let open Lwt_result_syntax in
+          let time_ext, rotation =
+            match rotate with
+            | Some days_kept ->
+                let today = day_of_the_year (Unix.gettimeofday ()) in
+                (string_of_day_of_the_year today, Some (days_kept, today))
+            | None -> ("", None)
+          in
+          let base_path =
+            if with_pid then
+              filename_insert_before_ext ~path (string_of_int (Unix.getpid ()))
+            else path
+          in
+          let fixed_path =
+            if rotate <> None then filename_insert_before_ext ~path time_ext
+            else base_path
+          in
+          protect (fun () ->
+              Lwt_result.ok
+              @@ Lwt_unix.(
+                   let flags =
+                     [O_WRONLY; O_CREAT; O_CLOEXEC]
+                     @ if fresh then [O_TRUNC] else [O_APPEND]
+                   in
+                   let*! fd = openfile fixed_path flags rights in
+                   match rotation with
+                   | Some (days_kept, cur_day) ->
+                       Lwt.return
+                         (Rotating
+                            {
+                              rights;
+                              base_path;
+                              days_kept;
+                              current = ref {fd; day = cur_day};
+                            })
+                   | None -> Lwt.return (Static fd)))
+      | `Syslog ->
+          let* facility =
+            match Uri.get_query_param uri "facility" with
+            | None -> return Syslog.User
+            | Some facility -> (
+                match Syslog.facility_of_string_opt facility with
+                | None -> fail_parsing uri "Invalid syslog facility."
+                | Some f -> return f)
+          in
+          let path =
+            match Uri.path uri with "" | "/" -> None | path -> Some path
+          in
+          (* Syslog tag correspond to the event section, so it is added
+             afterwards *)
+          let*! logger = Syslog.create ?path ~tag:"octez" facility in
+          return (Syslog logger)
+      | `Stdout -> return (Static Lwt_unix.stdout)
+      | `Stderr -> return (Static Lwt_unix.stderr)
+    in
+    let t = {output; filter; format; colors; advertise_levels} in
+    return t
+
+  let write_mutex = Lwt_mutex.create ()
+
+  let list_rotation_files base_path =
+    let open Lwt_syntax in
+    let dirname = Filename.dirname base_path in
+    let base_filename = Filename.basename base_path in
+    let file_stream = Lwt_unix.files_of_directory dirname in
+    let rec explore acc =
+      let* filename = Lwt_stream.get file_stream in
+      match filename with
+      | None -> Lwt.return acc
+      | Some filename ->
+          if check_file_format_with_date base_filename filename then
+            explore (filename :: acc)
+          else explore acc
+    in
+    explore []
+
+  let remove_older_files dirname n_kept base_path =
+    let open Lwt_syntax in
+    let* files = list_rotation_files base_path in
+    let sorted = List.sort (fun x y -> -compare x y) files in
+    List.iteri_s
+      (fun i file ->
+        if i >= n_kept then Lwt_unix.unlink (Filename.concat dirname file)
+        else Lwt.return_unit)
+      sorted
+
+  let output_one_with_rotation {rights; base_path; current; days_kept} now
+      to_write =
+    let open Lwt_result_syntax in
+    let* () =
+      Lwt_mutex.with_lock write_mutex (fun () ->
+          let {day; fd} = !current in
+          let today = Ptime.to_date now in
+          let should_rotate_output = day <> today in
+          let* output =
+            if not should_rotate_output then return fd
+            else
+              let*! () = Lwt_unix.close fd in
+              let path =
+                filename_insert_before_ext
+                  ~path:base_path
+                  (string_of_day_of_the_year today)
+              in
+              let* fd =
+                protect (fun () ->
+                    Lwt_result.ok
+                    @@ Lwt_unix.(
+                         let flags = [O_WRONLY; O_CREAT; O_APPEND; O_CLOEXEC] in
+                         openfile path flags rights))
+              in
+              current := {fd; day = today} ;
+              return fd
+          in
+          let*! () = Lwt_utils_unix.write_string output to_write in
+          let*! () =
+            if should_rotate_output then
+              remove_older_files
+                (Filename.dirname base_path)
+                days_kept
+                base_path
+            else Lwt.return_unit
+          in
+          return_unit)
+    in
+    return_unit
+
+  let output_one now output section level to_write =
+    protect @@ fun () ->
+    match output with
+    | Static output ->
+        Lwt_result.ok
+        @@ Lwt_mutex.with_lock write_mutex (fun () ->
+               Lwt_utils_unix.write_string output to_write)
+    | Syslog sys_logger ->
+        Lwt_result.ok
+        @@ Lwt_mutex.with_lock write_mutex (fun () ->
+               Syslog.syslog
+                 ~timestamp:(Ptime.to_float_s now)
+                 (overwrite_syslog_tag sys_logger section)
+                 level
+                 to_write)
+    | Rotating output -> output_one_with_rotation output now to_write
+
+  let should_handle (type a) ?(section = Internal_event.Section.empty)
+      {filter; _} m =
+    let module M = (val m : Internal_event.EVENT_DEFINITION with type t = a) in
+    match filter with
+    | `Level_at_least level_at_least ->
+        Internal_event.Level.compare M.level level_at_least >= 0
+    | `Per_section_prefix kvl -> (
+        match
+          List.find
+            (fun (prefix, _) ->
+              Internal_event.Section.is_prefix ~prefix section)
+            kvl
+        with
+        | None ->
+            (* default *)
+            Internal_event.Level.compare M.level Internal_event.Level.default
+            >= 0
+        | Some (_, None) -> (* exclude list *) false
+        | Some (_, Some lvl) -> Internal_event.Level.compare M.level lvl >= 0)
+
+  let color = function
+    | Internal_event.Blue -> Some Color.FG.blue
+    | Internal_event.Cyan -> Some Color.FG.cyan
+    | Internal_event.Green -> Some Color.FG.green
+    | Internal_event.Magenta -> Some Color.FG.magenta
+
+  let level_color = function
+    | Internal_event.Warning -> Some Color.FG.yellow
+    | Error | Fatal -> Some Color.FG.red
+    | Info | Notice | Debug -> None
+
+  let level_tag_color = function
+    | Internal_event.Warning -> Color.FG.yellow
+    | Error -> Color.FG.red
+    | Fatal -> Color.Inverse.red
+    | Info -> Color.FG.cyan
+    | Notice -> Color.FG.blue
+    | Debug -> Color.FG.magenta
+
+  let output_color_compatible out =
+    let open Lwt_syntax in
+    match out with
+    | Static fd ->
+        let* is_a_tty = Lwt_unix.isatty fd in
+        return (is_a_tty && Sys.getenv_opt "TERM" <> Some "dumb")
+    | Syslog _ | Rotating _ -> return_false
+
+  let output_columns out =
+    let open Lwt_syntax in
+    match out with
+    | Static fd ->
+        let* is_a_tty = Lwt_unix.isatty fd in
+        if is_a_tty then return (Terminal.Size.get_columns ()) else return_none
+    | Syslog _ | Rotating _ -> return_none
+
+  let handle (type a) {output; format; colors; advertise_levels; _} m
+      ?(section = Internal_event.Section.empty) (event : a) =
+    let open Lwt_syntax in
+    let module M = (val m : Internal_event.EVENT_DEFINITION with type t = a) in
+    let now = Ptime_clock.now () in
+    let wrapped_event = wrap now section event in
+    let* to_write =
+      if is_syslog output then Lwt.return @@ make_for_syslog M.pp wrapped_event
+      else
+        let json () =
+          Data_encoding.Json.construct
+            (wrapped_encoding ~advertise_levels M.encoding)
+            (M.level, wrapped_event)
+        in
+        match format with
+        | `Pp_RFC5424 ->
+            return
+            @@ make_with_pp_rfc5424
+                 ~advertise_levels
+                 ~level:M.level
+                 M.pp
+                 wrapped_event
+                 M.name
+        | `Pp_short ->
+            let* color, tag_color =
+              if colors then
+                let+ color_compatible = output_color_compatible output in
+                if color_compatible then
+                  let color =
+                    match M.alternative_color with
+                    | None -> Enabled (level_color M.level)
+                    | Some c -> Enabled (color c)
+                  in
+                  (color, Some (level_tag_color M.level))
+                else (Disabled, None)
+              else return (Disabled, None)
+            in
+            let+ cols = output_columns output in
+            make_with_pp_short
+              ?cols
+              ~color
+              ~tag_color
+              ~advertise_levels
+              ~level:M.level
+              M.pp
+              wrapped_event
+        | `One_per_line ->
+            return @@ Ezjsonm.value_to_string ~minify:true (json ()) ^ "\n"
+        | `Netstring ->
+            let str = Ezjsonm.value_to_string ~minify:true (json ()) in
+            return @@ Printf.sprintf "%d:%s," (String.length str) str
+    in
+    let* r = output_one now output section M.level to_write in
+    match r with
+    | Error [Exn (Unix.Unix_error (Unix.EBADF, _, _))] ->
+        (* The file descriptor was closed before the event arrived,
+           ignore it. *)
+        return_ok_unit
+    | Error _ as err -> return err
+    | Ok () -> return_ok_unit
+
+  let close {output; _} =
+    let open Lwt_result_syntax in
+    match K.kind with
+    | `Path | `Syslog -> (
+        match output with
+        | Syslog sys_logger ->
+            protect (fun () -> Lwt_result.ok @@ Syslog.close sys_logger)
+        | Rotating output -> Lwt_utils_unix.safe_close !(output.current).fd
+        | Static output -> Lwt_utils_unix.safe_close output)
+    | `Stdout | `Stderr -> return_unit
+end
+
 module Sink_implementation_path = Make_sink (struct
   let kind = `Path
 end)
