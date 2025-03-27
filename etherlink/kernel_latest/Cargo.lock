@@ -2472,10 +2472,13 @@ name = "tezos_tezlink_latest"
 version = "0.1.0"
 dependencies = [
  "hex",
+ "num-bigint",
+ "num-traits",
  "primitive-types",
  "rlp",
  "tezos-smart-rollup",
  "tezos_crypto_rs",
+ "tezos_data_encoding",
  "tezos_ethereum_latest",
 ]
 
