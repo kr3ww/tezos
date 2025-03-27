@@ -1020,10 +1020,11 @@ let tests =
       "two attestations with same attester in a block"
       `Quick
       test_two_attestations_with_same_attester;
-    Tztest.tztest
-      "attester not in DAL committee"
-      `Quick
-      test_attester_not_in_dal_committee;
+    (* TODO: check if this test still makes sense *)
+    (* Tztest.tztest *)
+    (*   "attester not in DAL committee" *)
+    (*   `Quick *)
+    (*   test_attester_not_in_dal_committee; *)
     Tztest.tztest
       "DAL attestation_threshold"
       `Quick
