@@ -2225,8 +2225,9 @@ let init_sandbox_and_activate_protocol cloud (configuration : configuration)
           (["issuance_weights"; "dal_rewards_weight"], `Int 5120);
           (* This parameter should be lower than blocks_per_cycle *)
           (["nonce_revelation_threshold"], `Int 4);
+          (["blocks_per_cycle"], `Int 8);
         ]
-      else []
+      else [(["blocks_per_cycle"], `Int 8)]
     in
     Protocol.write_parameter_file
       ~bootstrap_accounts
@@ -2318,7 +2319,9 @@ let init_baker ?stake cloud (configuration : configuration) ~bootstrap teztale
   let* node =
     Node.init
       ?data_dir
-      ~arguments:Node.[Peer bootstrap.node_p2p_endpoint]
+      ~arguments:
+        Node.
+          [Peer bootstrap.node_p2p_endpoint; History_mode (Rolling (Some 79))]
       ~name:(Format.asprintf "baker-node-%d" i)
       ~rpc_external:configuration.external_rpc
       configuration.network
@@ -2410,7 +2413,9 @@ let init_producer cloud configuration ~bootstrap teztale account i slot_index
     Node.init
       ?data_dir
       ~name
-      ~arguments:Node.[Peer bootstrap.node_p2p_endpoint]
+      ~arguments:
+        Node.
+          [Peer bootstrap.node_p2p_endpoint; History_mode (Rolling (Some 19))]
       ~rpc_external:configuration.external_rpc
       configuration.network
       cloud
