@@ -34,7 +34,7 @@ module Sink : Internal_event.SINK = struct
   let close (_ : t) : unit tzresult Lwt.t = return_unit
 end
 
-let sink : Sink.t Internal_event.sink_definition =
+let sink : Sink.t Internal_event.sink_lwt_definition =
   (module Sink : Internal_event.SINK with type t = Sink.t)
 
 (** Activate the Tezt {!Sink} *)

@@ -1251,7 +1251,15 @@ module Sink_implementation_path = Make_sink (struct
   let kind = `Path
 end)
 
+module Sink_eio_implementation_path = Make_sink_eio (struct
+  let kind = `Path
+end)
+
 module Sink_implementation_stdout = Make_sink (struct
+  let kind = `Stdout
+end)
+
+module Sink_eio_implementation_stdout = Make_sink_eio (struct
   let kind = `Stdout
 end)
 
@@ -1259,14 +1267,36 @@ module Sink_implementation_stderr = Make_sink (struct
   let kind = `Stderr
 end)
 
+module Sink_eio_implementation_stderr = Make_sink_eio (struct
+  let kind = `Stderr
+end)
+
 module Sink_implementation_syslog = Make_sink (struct
   let kind = `Syslog
 end)
 
+(* TODO: https://gitlab.com/tezos/tezos/-/issues/7880 *)
+(* module Sink_eio_implementation_syslog = Make_sink_eio (struct *)
+(*   let kind = `Syslog *)
+(* end) *)
+
 let () = Internal_event.All_sinks.register (module Sink_implementation_path)
+
+let () =
+  Internal_event.All_sinks.register_eio (module Sink_eio_implementation_path)
 
 let () = Internal_event.All_sinks.register (module Sink_implementation_stdout)
 
+let () =
+  Internal_event.All_sinks.register_eio (module Sink_eio_implementation_stdout)
+
 let () = Internal_event.All_sinks.register (module Sink_implementation_stderr)
 
+let () =
+  Internal_event.All_sinks.register_eio (module Sink_eio_implementation_stderr)
+
 let () = Internal_event.All_sinks.register (module Sink_implementation_syslog)
+
+(* TODO: https://gitlab.com/tezos/tezos/-/issues/7880 *)
+(* let () = *)
+(*   Internal_event.All_sinks.register_eio (module Sink_eio_implementation_syslog) *)

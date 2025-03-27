@@ -252,7 +252,13 @@ module type SINK_EIO = sig
   val close : t -> unit tzresult
 end
 
-type 'a sink_definition = (module SINK with type t = 'a)
+type 'a sink_lwt_definition = (module SINK with type t = 'a)
+
+type 'a sink_eio_definition = (module SINK_EIO with type t = 'a)
+
+type 'a sink_definition =
+  | Sink_lwt of 'a sink_lwt_definition
+  | Sink_eio of 'a sink_eio_definition
 
 module All_sinks = struct
   type registered =
@@ -279,7 +285,18 @@ module All_sinks = struct
 
   let find_registered scheme_to_find =
     List.find
-      (function Registered {scheme; _} -> String.equal scheme scheme_to_find)
+      (function
+        | Registered {scheme; definition = Sink_lwt _} ->
+            String.equal scheme scheme_to_find
+        | _ -> false)
+      !registered
+
+  let find_registered_eio scheme_to_find =
+    List.find
+      (function
+        | Registered {scheme; definition = Sink_eio _} ->
+            String.equal scheme scheme_to_find
+        | _ -> false)
       !registered
 
   let register (type a) m =
@@ -287,7 +304,22 @@ module All_sinks = struct
     match find_registered S.uri_scheme with
     | None ->
         registered :=
-          Registered {scheme = S.uri_scheme; definition = m} :: !registered
+          Registered {scheme = S.uri_scheme; definition = Sink_lwt m}
+          :: !registered
+    | Some _ ->
+        (* This should be considered a programming error: *)
+        Printf.ksprintf
+          Stdlib.invalid_arg
+          "Internal_event: registering duplicate URI scheme: %S"
+          S.uri_scheme
+
+  let register_eio (type a) m =
+    let module S = (val m : SINK_EIO with type t = a) in
+    match find_registered S.uri_scheme with
+    | None ->
+        registered :=
+          Registered {scheme = S.uri_scheme; definition = Sink_eio m}
+          :: !registered
     | Some _ ->
         (* This should be considered a programming error: *)
         Printf.ksprintf
@@ -336,35 +368,71 @@ module All_sinks = struct
       (fun reason -> Activation_error reason)
 
   let handle def section v =
-    let handle (type a) sink definition =
+    let handle_lwt (type a) sink definition =
       let open Lwt_result_syntax in
       let module S = (val definition : SINK with type t = a) in
       if S.should_handle ?section sink def then S.handle ?section sink def v
       else return_unit
     in
+    let handle_eio (type a) sink definition =
+      let module S = (val definition : SINK_EIO with type t = a) in
+      if S.should_handle ?section sink def then S.handle ?section sink def v
+      else Ok ()
+    in
     List.iter_es
-      (function Active {sink; definition; _} -> handle sink definition)
+      (function
+        | Active {sink; definition = Sink_lwt definition; _} ->
+            handle_lwt sink definition
+        | Active {sink; definition = Sink_eio definition; _} ->
+            Lwt_eio.run_eio @@ fun () -> handle_eio sink definition)
       !active
 
-  let activate uri =
+  let activate ?(with_eio = false) uri =
     let open Lwt_result_syntax in
     match Uri.scheme uri with
     | None -> tzfail (Activation_error (Missing_uri_scheme (Uri.to_string uri)))
     | Some scheme_to_activate ->
         let* act =
-          match find_registered scheme_to_activate with
+          let find =
+            if with_eio then find_registered_eio else find_registered
+          in
+          match find scheme_to_activate with
           | None ->
               tzfail
                 (Activation_error
                    (Uri_scheme_not_registered (Uri.to_string uri)))
-          | Some (Registered {scheme; definition}) ->
+          | Some (Registered {scheme; definition = Sink_lwt definition})
+            when not with_eio ->
               (* We need the intermediate function to introduce the type *)
               let activate (type a) scheme definition =
                 let module S = (val definition : SINK with type t = a) in
                 let* sink = S.configure uri in
-                return (Active {scheme; configuration = uri; definition; sink})
+                return
+                  (Active
+                     {
+                       scheme;
+                       configuration = uri;
+                       definition = Sink_lwt definition;
+                       sink;
+                     })
               in
               activate scheme definition
+          | Some (Registered {scheme; definition = Sink_eio definition}) ->
+              (* We need the intermediate function to introduce the type *)
+              let activate (type a) scheme definition =
+                let module S = (val definition : SINK_EIO with type t = a) in
+                let*? sink = S.configure uri in
+                return
+                  (Active
+                     {
+                       scheme;
+                       configuration = uri;
+                       definition = Sink_eio definition;
+                       sink;
+                     })
+              in
+              activate scheme definition
+          | _ -> assert false
         in
         active := act :: !active ;
         let* () =
@@ -380,6 +448,10 @@ module All_sinks = struct
       let module S = (val definition : SINK with type t = a) in
       S.close sink
     in
+    let close_one_eio (type a) sink definition =
+      let module S = (val definition : SINK_EIO with type t = a) in
+      S.close sink
+    in
     (* We want to filter the list in one Lwt-go (atomically), and only then
        call close on the ones that are being deleted. *)
     let next_active, to_close_list =
@@ -393,7 +465,11 @@ module All_sinks = struct
        sinks as possible, so we record all errors and combine them: *)
     let+ close_results =
       List.map_s
-        (fun (Active {sink; definition; _}) -> close_one sink definition)
+        (fun (Active {sink; definition; _}) ->
+          match definition with
+          | Sink_lwt definition -> close_one sink definition
+          | Sink_eio definition ->
+              Lwt_eio.run_eio @@ fun () -> close_one_eio sink definition)
         to_close_list
     in
     Result_syntax.tzjoin close_results

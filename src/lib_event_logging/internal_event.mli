@@ -489,8 +489,13 @@ module type SINK_EIO = sig
   val close : t -> unit tzresult
 end
 
-(** [sink_definition] wraps {!SINK_DEFINITION} as a first class module. *)
-type 'a sink_definition = (module SINK with type t = 'a)
+type 'a sink_lwt_definition = (module SINK with type t = 'a)
+
+type 'a sink_eio_definition = (module SINK_EIO with type t = 'a)
+
+type 'a sink_definition =
+  | Sink_lwt of 'a sink_lwt_definition
+  | Sink_eio of 'a sink_eio_definition
 
 (** Use {!All_sinks.register} to add a new {i inactive} sink, then
     {!All_sinks.activate} to make it handle events. *)
@@ -498,11 +503,13 @@ module All_sinks : sig
   (** Register a new sink (e.g.
       [let () = Internal_event.All_sinks.register (module Sink_implementation)])
       for it to be available (but inactive) in the framework. *)
-  val register : 'a sink_definition -> unit
+  val register : 'a sink_lwt_definition -> unit
+
+  val register_eio : 'a sink_eio_definition -> unit
 
   (** Make a registered sink active: the function finds it by URI
       scheme and calls {!configure}. *)
-  val activate : Uri.t -> unit tzresult Lwt.t
+  val activate : ?with_eio:bool -> Uri.t -> unit tzresult Lwt.t
 
   (** Call [close] on all the sinks, except the ones matching the
       predicate [?except] (default: all of them). *)
