@@ -43,6 +43,7 @@
   test_preattestation
   test_seed
   test_aggregate
+  test_bls_mode_encoding
   test_dal_entrapment))
 
 (executable
