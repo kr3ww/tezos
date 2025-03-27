@@ -109,7 +109,6 @@ RUN apk update \
     bash \
     build-base \
     ca-certificates \
-    cargo \
     cmake \
     coreutils \
     eudev-dev \
@@ -146,6 +145,10 @@ RUN apk update \
  # Opam from Edge is Opam 2.2
  && apk add --no-cache \
     opam --repository=https://dl-cdn.alpinelinux.org/alpine/edge/community \
+# Cargo and Rust are 1.85.1
+ && apk add --no-cache \
+    --repository=https://dl-cdn.alpinelinux.org/alpine/edge/main \
+    cargo rust \
 # Cleanup
  && rm -rf /tmp/*
 
@@ -212,7 +215,12 @@ WORKDIR /home/tezos
 ENV BLST_PORTABLE=yes
 
 # hadolint ignore=SC2046,DL4006
-RUN opam install --yes $(opam list --all --short | grep -v ocaml-option-) \
+RUN opam install --yes \
+        # We must tell Opam to assume external dependencies are installed because it is not able to
+        # correctly detect and/or install Cargo and Rust compiler packages using the system package
+        # manager.
+        --assume-depexts \ 
+        $(opam list --all --short | grep -v ocaml-option-) \
     && opam clean
 
 # ENTRYPOINT and CMD already set in prebuild
