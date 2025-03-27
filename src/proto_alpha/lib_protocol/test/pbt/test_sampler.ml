@@ -28,7 +28,7 @@
     Component:    Protocol Library
     Invocation:   dune exec src/proto_alpha/lib_protocol/test/pbt/main.exe \
                   -- --file test_sampler.ml
-    Subject:      Operations in Saturation_repr
+    Subject:      Operations in Sampler_repr
 *)
 
 open Qcheck2_helpers

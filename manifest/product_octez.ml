@@ -5948,6 +5948,7 @@ end = struct
             ("test_operation_encoding", N.(number >= 016));
             ("test_balance_updates_encoding", N.(number >= 018));
             ("test_bytes_conversion", N.(number >= 016));
+            ("test_dal_shard_assignment", N.(number >= 023));
           ]
           |> conditional_list
         in
