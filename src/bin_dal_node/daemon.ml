@@ -734,9 +734,8 @@ module Handler = struct
     let open Lwt_result_syntax in
     let store = Node_context.get_store ctxt in
     let block_level = finalized_shell_header.Block_header.level in
-    let pred_level = Int32.pred block_level in
     let*? (module Plugin) =
-      Node_context.get_plugin_for_level ctxt ~level:pred_level
+      Node_context.get_plugin_for_level ctxt ~level:block_level
     in
     let* () =
       if proto_parameters.Types.feature_enable then
