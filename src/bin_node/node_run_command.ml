@@ -747,7 +747,10 @@ let run ~eio ?verbosity ?sandbox ?target ?(cli_warnings = [])
           ()
   in
   let*! () =
-    Tezos_base_unix.Internal_event_unix.init ~config:internal_events ()
+    Tezos_base_unix.Internal_event_unix.init
+      ~with_eio:(Option.is_some @@ Tezos_base_unix.Event_loop.env ())
+      ~config:internal_events
+      ()
   in
   let*! () = if eio then Event.(emit eio_main_run) () else Lwt.return_unit in
   () [@profiler.overwrite may_start_profiler config.data_dir] ;

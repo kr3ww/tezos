@@ -57,7 +57,7 @@ module Event = struct
       ("value", Data_encoding.string)
 end
 
-let init_raw ~internal_events () =
+let init_raw ?with_eio ~internal_events () =
   let _ =
     (* This is just here to force the linking (and hence
        initialization) of all these modules: *)
@@ -86,13 +86,13 @@ let init_raw ~internal_events () =
                 | None ->
                     let* cfg = Configuration.of_file (Uri.path uri) in
                     Internal_event_config.apply cfg
-                | Some _ -> Internal_event.All_sinks.activate uri)
+                | Some _ -> Internal_event.All_sinks.activate ?with_eio uri)
               uris
           in
           let*! () = Event.(emit loaded_from_env (env_var_name, s)) in
           return_unit
     in
-    Configuration.apply internal_events
+    Configuration.apply ?with_eio internal_events
   in
   match r with
   | Ok () -> Lwt.return_unit
@@ -191,9 +191,9 @@ let make_with_defaults ?verbosity ?enable_default_daily_logs_at
     ~daily_logs_section_prefixes
     ~advertise_levels:log_cfg.advertise_levels
 
-let init ?config:(internal_events = make_with_defaults ()) () =
+let init ?with_eio ?config:(internal_events = make_with_defaults ()) () =
   let open Lwt_syntax in
-  let* () = init_raw ~internal_events () in
+  let* () = init_raw ?with_eio ~internal_events () in
   return_unit
 
 let enable_default_daily_logs_at ~daily_logs_path =

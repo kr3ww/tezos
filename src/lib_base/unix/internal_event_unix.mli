@@ -87,7 +87,8 @@ val make_with_defaults :
   TEZOS_EVENTS_CONFIG="unix-files:///tmp/events-unix debug://"], or [export
   TEZOS_EVENTS_CONFIG="debug:// /path/to/config.json"].
 *)
-val init : ?config:Internal_event_config.t -> unit -> unit Lwt.t
+val init :
+  ?with_eio:bool -> ?config:Internal_event_config.t -> unit -> unit Lwt.t
 
 (** Adds a daily rotating sink at the given path with the following value:
     ["file-descriptor-path:///<daily_logs_path>/daily.log

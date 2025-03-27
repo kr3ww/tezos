@@ -302,30 +302,30 @@ module All_sinks = struct
   let register (type a) m =
     let module S = (val m : SINK with type t = a) in
     match find_registered S.uri_scheme with
-    | None ->
-        registered :=
-          Registered {scheme = S.uri_scheme; definition = Sink_lwt m}
-          :: !registered
-    | Some _ ->
+    | Some (Registered {definition = Sink_lwt _; _}) ->
         (* This should be considered a programming error: *)
         Printf.ksprintf
           Stdlib.invalid_arg
           "Internal_event: registering duplicate URI scheme: %S"
           S.uri_scheme
+    | Some _ | None ->
+        registered :=
+          Registered {scheme = S.uri_scheme; definition = Sink_lwt m}
+          :: !registered
 
   let register_eio (type a) m =
     let module S = (val m : SINK_EIO with type t = a) in
     match find_registered S.uri_scheme with
-    | None ->
-        registered :=
-          Registered {scheme = S.uri_scheme; definition = Sink_eio m}
-          :: !registered
-    | Some _ ->
+    | Some (Registered {definition = Sink_eio _; _}) ->
         (* This should be considered a programming error: *)
         Printf.ksprintf
           Stdlib.invalid_arg
           "Internal_event: registering duplicate URI scheme: %S"
           S.uri_scheme
+    | Some _ | None ->
+        registered :=
+          Registered {scheme = S.uri_scheme; definition = Sink_eio m}
+          :: !registered
 
   type activation_error_reason =
     | Missing_uri_scheme of string
@@ -392,6 +392,10 @@ module All_sinks = struct
     match Uri.scheme uri with
     | None -> tzfail (Activation_error (Missing_uri_scheme (Uri.to_string uri)))
     | Some scheme_to_activate ->
+        (* TODO: https://gitlab.com/tezos/tezos/-/issues/7880 *)
+        let with_eio =
+          with_eio && scheme_to_activate <> "file-descriptor-syslog"
+        in
         let* act =
           let find =
             if with_eio then find_registered_eio else find_registered

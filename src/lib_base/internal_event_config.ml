@@ -108,8 +108,8 @@ let encoding =
           {active_sinks = List.map Uri.of_string active_sinks});
     ]
 
-let apply {active_sinks} =
-  List.iter_es Internal_event.All_sinks.activate active_sinks
+let apply ?with_eio {active_sinks} =
+  List.iter_es (Internal_event.All_sinks.activate ?with_eio) active_sinks
 
 let reapply config =
   let open Lwt_result_syntax in
