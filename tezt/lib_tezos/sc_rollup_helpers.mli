@@ -95,9 +95,11 @@ val prepare_installer_kernel :
   Uses.t ->
   installer_result Lwt.t
 
+val read_riscv_kernel : Uses.t -> Uses.t -> string
+
 (** [merge_setup_files ?output configs]
     feeds the [smart-rollup-installer] with multiple setup files
-    ([configs]), and write in [output] the setup file that is the 
+    ([configs]), and write in [output] the setup file that is the
     concatenation of all the configs files.
 
     The returned setup file may be passed to [prepare_installer_kernel]

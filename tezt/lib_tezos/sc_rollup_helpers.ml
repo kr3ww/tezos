@@ -271,11 +271,21 @@ let prepare_installer_kernel ?output ?runner ~preimages_dir ?config installee =
     ?config
     (Uses.path installee)
 
+(* TODO: https://linear.app/tezos/issue/RV-109/port-kernel-installer-to-risc-v
+ * Originate RISC-V kernels using installer kernel instead *)
+let read_riscv_kernel (kernel_path : Uses.t) (checksum_path : Uses.t) : string =
+  let checksum =
+    String.split_on_char ' ' (read_file (Uses.path checksum_path))
+  in
+  "kernel:" ^ Uses.path kernel_path ^ ":" ^ List.hd checksum
+
 let default_boot_sector_of ~kind =
   match kind with
   | "arith" -> ""
   | "wasm_2_0_0" -> Constant.wasm_echo_kernel_boot_sector
-  | "riscv" -> ""
+  | "riscv" -> (read_riscv_kernel
+      (Uses.make ~tag:"riscv" ~path:"src/riscv/assets/riscv-dummy.elf" ())
+      (Uses.make ~tag:"riscv" ~path:"src/riscv/assets/riscv-dummy.elf.checksum" ()))
   | kind ->
       Format.kasprintf Stdlib.invalid_arg "default_boot_sector_of: %s" kind
 
@@ -942,12 +952,12 @@ let bake_until ?hook cond n client =
 (*
 
    To check the refutation game logic, we evaluate a scenario with one
-   honest rollup node and one dishonest rollup node configured as with
-   a given [loser_mode].
+   honest rollup node and one dishonest rollup node configured with
+   the given [loser_mode].
 
    For a given sequence of [inputs], distributed amongst several
    levels, with some possible [empty_levels]. We check that at some
-   [final_level], the crime does not pay: the dishonest node has losen
+   [final_level] crime does not pay: the dishonest node has lost
    its deposit while the honest one has not.
 
 *)

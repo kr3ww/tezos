@@ -3143,7 +3143,7 @@ let test_can_stake ~kind =
   unit
 
 let test_refutation_scenario ?commitment_period ?challenge_window ~variant ~mode
-    ~kind ({allow_degraded; _} as scenario) =
+    ~kind ?uses ({allow_degraded; _} as scenario) =
   let regression =
     (* TODO: https://gitlab.com/tezos/tezos/-/issues/5313
        Disabled dissection regressions for parallel games, as it introduces
@@ -3159,6 +3159,7 @@ let test_refutation_scenario ?commitment_period ?challenge_window ~variant ~mode
     ?hooks:None (* We only want to capture dissections manually *)
     ?commitment_period
     ~kind
+    ?uses
     ~mode
     ~timeout:60
     ?challenge_window
@@ -7021,14 +7022,6 @@ let test_patch_durable_storage_on_commitment =
   in
   unit
 
-(* TODO: https://linear.app/tezos/issue/RV-109/port-kernel-installer-to-risc-v
- * Originate RISC-V kernels using installer kernel instead *)
-let read_riscv_kernel (kernel_path : Uses.t) (checksum_path : Uses.t) : string =
-  let checksum =
-    String.split_on_char ' ' (read_file (Uses.path checksum_path))
-  in
-  "kernel:" ^ Uses.path kernel_path ^ ":" ^ List.hd checksum
-
 let register_riscv ~protocols =
   let kind = "riscv" in
   let boot_sector =
@@ -7051,7 +7044,22 @@ let register_riscv ~protocols =
     ~boot_sector
     ~internal:false
     ~kernel_debug_log:true
-    ~preimages_dir
+    ~preimages_dir;
+  test_refutation_scenario
+    ~kind
+    ~mode:Operator
+    ~challenge_window:10000
+    ~commitment_period:10
+    ~variant:"pvm_proof_0"
+    ~uses:(fun _protocol ->
+        [Uses.make ~tag:"riscv" ~path:"src/riscv/assets/riscv-dummy.elf" ();
+         Uses.make ~tag:"riscv" ~path:"src/riscv/assets/riscv-dummy.elf.checksum" ()])
+    (refutation_scenario_parameters
+       ~loser_modes:["5 0 500000"]
+       (inputs_for 10)
+       ~final_level:1000
+       ~priority:`Priority_loser )
+    protocols
 
 let register_riscv_jstz ~protocols =
   let kind = "riscv" in
