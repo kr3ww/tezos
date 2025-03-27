@@ -440,12 +440,19 @@ let register_upgrade_all ~title ~tags ~genesis_timestamp
         protocols)
     kernels
 
-let test_tezlink_current_level =
+let register_tezlink_test ~title ~tags scenario protocols =
   register_all
-    ~title:"Test of the current_level rpc"
-    ~tags:["evm"; "tezlink"; "rpc"; "current_level"]
+    ~title
+    ~tags
     ~chain_family:["Michelson"]
     ~use_multichain:Register_with_feature
+    scenario
+    protocols
+
+let test_tezlink_current_level =
+  register_tezlink_test
+    ~title:"Test of the current_level rpc"
+    ~tags:["evm"; "tezlink"; "rpc"; "current_level"]
   @@ fun {sequencer; _} _protocol ->
   (* call the current_level rpc and parse the result *)
   let rpc_current_level ?offset block =
@@ -515,11 +522,9 @@ let test_tezlink_current_level =
   unit
 
 let test_tezlink_protocols =
-  register_all
+  register_tezlink_test
     ~title:"Test of the protocols rpc"
     ~tags:["evm"; "tezlink"; "rpc"; "protocols"]
-    ~chain_family:["Michelson"]
-    ~use_multichain:Register_with_feature
   @@ fun {sequencer; _} _protocol ->
   (* call the version rpc and parse the result *)
   let rpc_protocols () =
@@ -541,11 +546,9 @@ let test_tezlink_protocols =
   unit
 
 let test_tezlink_version =
-  register_all
+  register_tezlink_test
     ~title:"Test of the version rpc"
     ~tags:["evm"; "tezlink"; "rpc"; "version"]
-    ~chain_family:["Michelson"]
-    ~use_multichain:Register_with_feature
   @@ fun {sequencer; _} _protocol ->
   (* call the version rpc and parse the result *)
   let rpc_version () =
