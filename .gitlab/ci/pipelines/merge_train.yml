@@ -133,27 +133,6 @@ oc.docker:ci:arm64:
     when:
     - runner_system_failure
 
-trigger:
-  image: datadog/ci:v2.44.0
-  stage: start
-  tags:
-  - gcp
-  rules:
-  - if: $GITLAB_USER_LOGIN != "nomadic-margebot" && $CI_MERGE_REQUEST_ASSIGNEES !~
-      /nomadic-margebot/ && $CI_MERGE_REQUEST_EVENT_TYPE != "merge_train"
-    when: manual
-    allow_failure: false
-  - when: always
-  dependencies: []
-  timeout: 10 minutes
-  before_script:
-  - . ./scripts/ci/datadog_send_job_info.sh
-  script:
-  - echo 'Trigger pipeline!'
-  - CI_MERGE_REQUEST_IID=${CI_MERGE_REQUEST_IID:-none}
-  - DATADOG_SITE=datadoghq.eu datadog-ci tag --level pipeline --tags pipeline_type:$PIPELINE_TYPE
-    --tags mr_number:$CI_MERGE_REQUEST_IID
-
 sanity_ci:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: sanity
@@ -395,6 +374,27 @@ commit_titles:
   timeout: 60 minutes
   script:
   - ./scripts/ci/check_commit_messages.sh || exit $?
+
+trigger:
+  image: datadog/ci:v2.44.0
+  stage: start
+  tags:
+  - gcp
+  rules:
+  - if: $GITLAB_USER_LOGIN != "nomadic-margebot" && $CI_MERGE_REQUEST_ASSIGNEES !~
+      /nomadic-margebot/ && $CI_MERGE_REQUEST_EVENT_TYPE != "merge_train"
+    when: manual
+    allow_failure: false
+  - when: always
+  dependencies: []
+  timeout: 10 minutes
+  before_script:
+  - . ./scripts/ci/datadog_send_job_info.sh
+  script:
+  - echo 'Trigger pipeline!'
+  - CI_MERGE_REQUEST_IID=${CI_MERGE_REQUEST_IID:-none}
+  - DATADOG_SITE=datadoghq.eu datadog-ci tag --level pipeline --tags pipeline_type:$PIPELINE_TYPE
+    --tags mr_number:$CI_MERGE_REQUEST_IID
 
 oc.build_arm64-released:
   image: ${ci_image_name}/build:${ci_image_tag}
