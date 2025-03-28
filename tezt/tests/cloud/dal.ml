@@ -3316,6 +3316,16 @@ let on_new_cycle t ~level =
     RPC_core.call endpoint
     @@ RPC.get_chain_block_metadata_raw ~block:last_block_of_prev_cycle ()
   in
+  let* _ =
+    RPC_core.call endpoint @@ RPC.get_chain_block_context_dal_shards ()
+  in
+  let* _ =
+    Lwt_list.map_s
+      (fun (b : baker) ->
+        RPC_core.call endpoint
+        @@ RPC.get_chain_block_context_delegate b.account.public_key_hash)
+      t.bakers
+  in
   (* This action is performed only if `--dal-slack-webhook` is provided. *)
   Monitoring_app.Alert.check_for_lost_dal_rewards t ~metadata
 
@@ -3331,6 +3341,26 @@ let on_new_block t ~level =
   in
   let is_new_cycle = cycle_position = 0 in
   let* () = if is_new_cycle then on_new_cycle t ~level else unit in
+  let* () =
+    if level = 10 then
+      match t.bakers with
+      | [b1; b2; _] ->
+          toplog "### transfer between bakers" ;
+          let* _op_hash =
+            Operation.Manager.transfer
+              ~amount:500_000_000_000
+              ~dest:b2.account
+              ()
+            |> Operation.Manager.make ~source:b1.account
+            |> Seq.return |> List.of_seq
+            |> Fun.flip
+                 (Operation.Manager.inject ~dont_wait:true)
+                 t.bootstrap.client
+          in
+          unit
+      | _ -> unit
+    else unit
+  in
   on_new_level t level ~metadata
 
 let ensure_enough_funds t i =
