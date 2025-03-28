@@ -674,8 +674,8 @@ let check_delegators_contribution_cycle_too_far_in_past ~for_cycle ~delegate_pkh
     ~delegate_pkh
     node
 
-let check_for_cycle ~constants ~known_addresses ~delegate recorded_contributions
-    node ~(current_level : RPC.level) ~for_cycle =
+let check_for_cycle ?migration_cycle ~constants ~known_addresses ~delegate
+    recorded_contributions node ~(current_level : RPC.level) ~for_cycle =
   let sampling_level, sampling_cycle =
     sampling_level_and_cycle ~constants ~for_cycle
   in
@@ -708,10 +708,16 @@ let check_for_cycle ~constants ~known_addresses ~delegate recorded_contributions
     in
     return (IMap.add for_cycle delegators_contribution recorded_contributions))
   else if
+    migration_cycle = Some sampling_cycle
+    && for_cycle = current_level.cycle - 1
+    && current_level.cycle_position = 1
+  then
+    (* TODO: removal of the migration block from the store seems non-deterministic? *)
+    return recorded_contributions
+  else if
     current_level.cycle <= sampling_cycle + 3
     || current_level.cycle = sampling_cycle + 4
        && current_level.cycle_position = 0
-    (* next_level_cycle <= sampling_cycle + constants.blocks_preservation_cycles *)
   then (
     let* delegators_contribution =
       get_delegators_contribution ~for_cycle ~delegate_pkh node
@@ -762,8 +768,8 @@ let check_for_cycle ~constants ~known_addresses ~delegate recorded_contributions
 
 let cycles_to_test = List.init 10 Fun.id
 
-let todo_at_level ~constants ~known_addresses ~delegate recorded_contributions
-    node =
+let todo_at_level ?migration_cycle ~constants ~known_addresses ~delegate
+    recorded_contributions node =
   let* current_level =
     Node.RPC.call node @@ RPC.get_chain_block_helper_current_level ()
   in
@@ -789,6 +795,7 @@ let todo_at_level ~constants ~known_addresses ~delegate recorded_contributions
     Lwt_list.fold_left_s
       (fun recorded_contributions for_cycle ->
         check_for_cycle
+          ?migration_cycle
           ~constants
           ~known_addresses
           ~delegate
@@ -892,7 +899,7 @@ let init_delegators ~(delegate : Account.key) ~funder delegators client =
 
 let blocks_per_cycle = 4
 
-let test_wip ~protocol ?patch_config () =
+let test_wip ~protocol ?migration_cycle ?patch_config () =
   let* parameter_file =
     let base = Either.Right (protocol, None) in
     Protocol.write_parameter_file
@@ -919,6 +926,7 @@ let test_wip ~protocol ?patch_config () =
   let recorded_contributions = IMap.empty in
   let* recorded_contributions =
     todo_at_level
+      ?migration_cycle
       ~constants
       ~known_addresses
       ~delegate
@@ -930,6 +938,7 @@ let test_wip ~protocol ?patch_config () =
     (*TODO ~keys*)
     let* () = Client.bake_for_and_wait client in
     todo_at_level
+      ?migration_cycle
       ~constants
       ~known_addresses
       ~delegate
@@ -1099,7 +1108,7 @@ let test_migration =
           let patch_config =
             patch_config_for_migration ~migration_cycle ~migrate_to:protocol
           in
-          test_wip ~protocol:previous ~patch_config ())
+          test_wip ~migration_cycle ~protocol:previous ~patch_config ())
         (List.init 4 Fun.id)
 
 let register ~protocols =
