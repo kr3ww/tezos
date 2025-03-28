@@ -85,7 +85,7 @@ depends: [
   "ocp-ocamlres" { >= "0.4" }
   "ocplib-endian"
   "opam-file-format" { >= "2.1.6" }
-  "opentelemetry"
+  "opentelemetry" { = "0.10" }
   "optint"
   "ppx_deriving"
   "ppx_expect"

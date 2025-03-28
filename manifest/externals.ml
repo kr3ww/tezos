@@ -212,7 +212,7 @@ let ocplib_ocamlres =
 
 let opam_file_format = external_lib "opam-file-format" V.(at_least "2.1.6")
 
-let opentelemetry = external_lib "opentelemetry" V.True
+let opentelemetry = external_lib "opentelemetry" V.(exactly "0.10")
 
 let opentelemetry_lwt = external_lib "opentelemetry-lwt" V.True
 

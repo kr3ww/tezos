@@ -30,7 +30,7 @@ depends: [
   "conduit-lwt-unix" { >= "7.1.0" }
   "lwt_ppx"
   "mtime" { >= "2.0.0" }
-  "opentelemetry"
+  "opentelemetry" { = "0.10" }
   "astring"
   "asetmap" { >= "0.8.1" }
   "re" { >= "1.10.0" }

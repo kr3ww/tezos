@@ -22,7 +22,6 @@ depends: [
   "asetmap" {= "0.8.1"}
   "asn1-combinators" {= "0.3.2"}
   "astring" {= "0.8.5"}
-  "atomic" {= "base"}
   "bam" {= "0.3"}
   "bam-ppx" {= "0.3"}
   "base" {= "v0.16.3"}
@@ -181,7 +180,7 @@ depends: [
   "ocplib-endian" {= "1.2"}
   "ohex" {= "0.2.0"}
   "opam-file-format" {= "2.1.6"}
-  "opentelemetry" {= "0.11.1"}
+  "opentelemetry" {= "0.10"}
   "optint" {= "0.3.0"}
   "ordering" {= "3.17.2"}
   "parsexp" {= "v0.16.0"}
@@ -249,7 +248,6 @@ depends: [
   "tezos-sapling-parameters" {= "1.1.0"}
   "tezt" {= "4.2.0"}
   "tezt-bam" {= "0.3"}
-  "thread-local-storage" {= "0.2"}
   "thread-table" {= "1.0.0"}
   "time_now" {= "v0.16.0"}
   "tls" {= "2.0.0"}

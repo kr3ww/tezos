@@ -18,7 +18,7 @@ depends: [
   "tezos-dal-node-lib" { = version }
   "tezos-dal-node-services" { = version }
   "octez-l2-libs" { = version }
-  "opentelemetry"
+  "opentelemetry" { = "0.10" }
   "octez-crawler" { = version }
   "memtrace"
   "octez-protocol-021-PsQuebec-libs" { = version }
