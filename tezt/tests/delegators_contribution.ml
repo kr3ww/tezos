@@ -155,27 +155,22 @@ let check_eq_contributions ~known_addresses ~expected ~actual =
 let parse_contributions json =
   let open JSON in
   let delegators_contributions =
-    json |-> "delegators_contributions" |> as_list
+    json |-> "external_delegators" |> as_list
     |> List.fold_left
          (fun smap delegator ->
-           match as_list delegator with
-           | [contract; amount] ->
-               let contract = as_string contract in
-               SMap.update
-                 contract
-                 (function
-                   | None -> Some (as_int amount)
-                   | Some _ ->
-                       Test.fail
-                         "%s appears twice in %s"
-                         contract
-                         (JSON.encode json))
-                 smap
-           | _ ->
-               Test.fail
-                 "unexpected tuple length while parsing \
-                  delegators_contributions in %s"
-                 (JSON.encode json))
+           let contract =
+             delegator |-> "delegator_contract_hash" |> as_string
+           in
+           SMap.update
+             contract
+             (function
+               | None -> Some (delegator |-> "contribution" |> as_int)
+               | Some _ ->
+                   Test.fail
+                     "%s appears twice in %s"
+                     contract
+                     (JSON.encode json))
+             smap)
          SMap.empty
   in
   {
@@ -646,9 +641,7 @@ let check_delegators_contribution_cycle_too_far_in_future ~for_cycle
       | [] | _ :: _ :: _ -> false
     with _ -> false
   in
-  let expected_descr =
-    sf "error id=%s and requested_cycle=%d" expected_error_id for_cycle
-  in
+  let expected_descr = sf "error id=%s" expected_error_id in
   check_delegators_contribution_error
     ~expected_code:500
     ~check_body
@@ -672,9 +665,7 @@ let check_delegators_contribution_cycle_too_far_in_past ~for_cycle ~delegate_pkh
       | [] | _ :: _ :: _ -> false
     with _ -> false
   in
-  let expected_descr =
-    sf "error id=%s and requested_cycle=%d" expected_error_id for_cycle
-  in
+  let expected_descr = sf "error id=%s" expected_error_id in
   check_delegators_contribution_error
     ~expected_code:500
     ~check_body
