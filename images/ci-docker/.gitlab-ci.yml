@@ -37,7 +37,7 @@ docker-buildx:
     - ./scripts/ci/docker_wait_for_daemon.sh
     - ./scripts/ci/docker_check_version.sh ${DOCKER_VERSION}
   script:
-    - ./images_base/ci-docker/scripts/build.sh
+    - ./images/ci-docker/scripts/build.sh
 
 include:
   - template: Security/Container-Scanning.gitlab-ci.yml
