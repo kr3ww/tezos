@@ -4,10 +4,10 @@ set -x
 # Bash fork from Kaniko GitLab template
 # https://gitlab.com/gitlab-org/gitlab/-/blob/master/lib/gitlab/ci/templates/Kaniko.gitlab-ci.yml
 
-. ./images_base/ci-docker/scripts/tag.sh
+. ./images/ci-docker/scripts/tag.sh
 
 ### Log in to Gitlab and GCP Artifact container registries
-./images_base/ci-docker/scripts/docker_registry_auth.sh
+./images/ci-docker/scripts/docker_registry_auth.sh
 
 ## Build multi-arch Docker image
 gitlab="${CONTAINER_NAME}:${DOCKER_IMAGE_TAG}"

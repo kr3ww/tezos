@@ -140,7 +140,7 @@ dummy_job:
   - echo "This job will never execute"
 
 include:
-- local: images_base/ci-docker/.gitlab-ci.yml
+- local: images/ci-docker/.gitlab-ci.yml
   rules:
   - if: $CI_PROJECT_NAMESPACE == "tezos" && $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH
       == "ci-docker-latest-release"
