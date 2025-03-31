@@ -719,8 +719,9 @@ impl<M: ManagerBase> SupervisorState<M> {
         /// `sizeof(struct sigaltstack)` on the Kernel side
         const SIZE_SIGALTSTACK: usize = 24;
 
-        core.main_memory
-            .write(old.address(), [0u8; SIZE_SIGALTSTACK])?;
+        if let Some(old) = old.address() {
+            core.main_memory.write(old, [0u8; SIZE_SIGALTSTACK])?;
+        }
 
         // Return 0 as an indicator of success
         Ok(0)
@@ -744,9 +745,10 @@ impl<M: ManagerBase> SupervisorState<M> {
         /// `sizeof(struct sigaction)` on the Kernel side
         const SIZE_SIGACTION: usize = 32;
 
-        // As we don't store the previous signal handler, we just zero out the memory
-        core.main_memory
-            .write(old.address(), [0u8; SIZE_SIGACTION])?;
+        if let Some(old) = old.address() {
+            // As we don't store the previous signal handler, we just zero out the memory
+            core.main_memory.write(old, [0u8; SIZE_SIGACTION])?;
+        }
 
         // Return 0 as an indicator of success
         Ok(0)
@@ -765,9 +767,11 @@ impl<M: ManagerBase> SupervisorState<M> {
     where
         M: ManagerReadWrite,
     {
-        // As we don't store the previous mask, we just zero out the memory
-        core.main_memory
-            .write(old.address(), [0u8; parameters::SIGSET_SIZE as usize])?;
+        if let Some(old) = old.address() {
+            // As we don't store the previous mask, we just zero out the memory
+            core.main_memory
+                .write(old, [0u8; parameters::SIGSET_SIZE as usize])?;
+        }
 
         // Return 0 as an indicator of success
         Ok(0)
