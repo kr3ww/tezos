@@ -95,6 +95,11 @@ module Accountability = struct
 
   module SlotMap = Map.Make (Compare.Int)
 
+  (* TODO: This data structure is not sufficient anymore, because a shard index
+     may be assigned to several bakers. Example by GG: Example: We have a baker
+     which attests 60 shards, and another one which attests 50 shards, the total
+     of attested shards is not 110, but (110 - nb of shards in common between
+     the 2 bakers). *)
   type t = {number_of_attested_shards : int SlotMap.t; number_of_slots : int}
 
   type attestation_status = {
