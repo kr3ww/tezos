@@ -28,7 +28,7 @@ if [ "${CI_COMMIT_REF_PROTECTED:-false}" = false ]; then
     --tag "${gitlab}" \
     --tag "${gcp}" \
     --build-arg DOCKER_VERSION=${DOCKER_VERSION} \
-    -f ./images_base/ci-docker/Dockerfile .
+    -f ./images/ci-docker/Dockerfile .
 else
   # In the case where we run on a protected branch is available we push the image
   # also to the protected GCP Artifact Resgitry.
@@ -40,5 +40,5 @@ else
     --tag "${gcp}" \
     --tag "${protected_gcp}" \
     --build-arg DOCKER_VERSION=${DOCKER_VERSION} \
-    -f ./images_base/ci-docker/Dockerfile .
+    -f ./images/ci-docker/Dockerfile .
 fi
