@@ -405,6 +405,13 @@ let authenticate ~canceler ~proof_of_work_target ~incoming scheduled_conn
     ((remote_addr, remote_socket_port) as point) ?advertised_port identity
     announced_version metadata_config =
   let open Lwt_result_syntax in
+  Format.eprintf
+    "XXX: authenticate: incoming=%b; ip=%a; advertised_port=%a@."
+    incoming
+    P2p_addr.pp
+    remote_addr
+    (Format.pp_print_option Format.pp_print_int)
+    advertised_port ;
   let*! () = Events.(emit sending_authentication) point in
   let msg_to_send =
     Connection_message.create identity advertised_port announced_version
@@ -417,9 +424,16 @@ let authenticate ~canceler ~proof_of_work_target ~incoming scheduled_conn
       ~canceler
       (P2p_io_scheduler.to_readable scheduled_conn)
   in
+  Format.eprintf "XXX: incoming: %b@." incoming ;
   let remote_listening_port =
-    if incoming then msg.port else Some remote_socket_port
+    if incoming then (
+      (* If incoming connection, the connection ID can't be the advertized
+         port. However, we should not share the connection ID with others *)
+      assert (msg.port <> Some remote_socket_port) ;
+      remote_socket_port)
+    else match msg.port with None -> assert false | Some port -> port
   in
+  (* Try to ping back *)
   let id_point = (remote_addr, remote_listening_port) in
   let remote_peer_id = Tezos_crypto.Crypto_box.hash msg.public_key in
   let* () =

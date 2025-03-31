@@ -135,7 +135,7 @@ let new_connections_handler gs_worker p2p_layer peer_id conn =
   in
   let trusted_peer = fold_pool_opt P2p_pool.Peers.get_trusted peer_id in
   let trusted_point =
-    Option.fold port_opt ~none:false ~some:(fun port ->
+    Option.fold (Some port_opt) ~none:false ~some:(fun port ->
         fold_pool_opt P2p_pool.Points.get_trusted (addr, port))
   in
   let trusted = trusted_peer || trusted_point in

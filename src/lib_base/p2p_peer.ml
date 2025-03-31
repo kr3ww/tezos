@@ -220,7 +220,7 @@ module Pool_event = struct
             (req "kind" kind_encoding)
             (req "timestamp" Time.System.encoding)
             (req "addr" P2p_addr.encoding)
-            (opt "port" uint16))
+            (req "port" uint16))
 end
 
 let () =

@@ -495,7 +495,7 @@ module Fake = struct
     {
       P2p_connection.Info.incoming = false;
       peer_id = id.peer_id;
-      id_point = (Ipaddr.V6.unspecified, None);
+      id_point = (Ipaddr.V6.unspecified, 0);
       remote_socket_port = 0;
       announced_version;
       local_metadata = faked_metadata;

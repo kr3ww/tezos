@@ -28,7 +28,7 @@ module Id : sig
   (** The host address and its optional listening port.
       The port is set to None in case the node doesn't have a welcome worker
       to accept incoming connections. *)
-  type t = P2p_addr.t * P2p_addr.port option
+  type t = P2p_addr.t * P2p_addr.port
 
   val compare : t -> t -> int
 
@@ -42,9 +42,9 @@ module Id : sig
 
   val encoding : t Data_encoding.t
 
-  val is_local : t -> bool
-
-  val is_global : t -> bool
+  (*val is_local : t -> bool*)
+  (**)
+  (*val is_global : t -> bool*)
 
   val of_point : P2p_point.Id.t -> t
 

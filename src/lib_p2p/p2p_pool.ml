@@ -489,8 +489,7 @@ module Connection = struct
             | Some _ | None -> (
                 let ci = P2p_conn.info conn in
                 match ci.id_point with
-                | _, None -> acc
-                | addr, Some port -> ((addr, port), ci.peer_id) :: acc))
+                | addr, port -> ((addr, port), ci.peer_id) :: acc))
     in
     random_elt candidates
 
@@ -592,9 +591,8 @@ let create ?fd_pool config peer_meta_config triggers ~log =
           let peer_id = P2p_peer_state.Info.peer_id peer_info in
           P2p_peer.Table.add pool.known_peer_ids peer_id peer_info ;
           match P2p_peer_state.Info.last_seen peer_info with
-          | None | Some ((_, None) (* no reachable port stored*), _) -> ()
-          | Some ((addr, Some port), _) ->
-              register_point pool (addr, port) |> ignore)
+          | None -> ()
+          | Some ((addr, port), _) -> register_point pool (addr, port) |> ignore)
         peer_ids ;
       Lwt.return pool
   | Error err ->

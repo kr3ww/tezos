@@ -83,9 +83,9 @@ module Id = struct
     let {addr; port; _} = addr_port_id_of_string_exn str in
     let port =
       match (port, default_port) with
-      | Some port, _ -> port
-      | None, Some port -> port
-      | None, None -> invalid_arg "P2p_point.of_string_exn: no port"
+      | _, Some port -> port
+      | Some port, None -> port
+      | None, None -> invalid_arg "missing port"
     in
     match Ipaddr.of_string_exn addr with
     | V4 addr -> (Ipaddr.v6_of_v4 addr, port)

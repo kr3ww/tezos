@@ -163,7 +163,7 @@ let create_connection t p2p_conn id_point point_info peer_info
   let messages = Lwt_pipe.Maybe_bounded.create ?bound () in
   let greylister ~motive =
     let+ () =
-      Events.(emit greylist) (peer_id, fst id_point, snd id_point, motive)
+      Events.(emit greylist) (peer_id, fst id_point, Some (snd id_point), motive)
     in
     t.dependencies.pool_greylist_peer
       t.pool
@@ -279,7 +279,7 @@ let is_acceptable t connection_point_info peer_info incoming version =
     | Disconnected -> return version
 
 let may_register_my_id_point pool = function
-  | [P2p_errors.Myself (addr, Some port)] ->
+  | [P2p_errors.Myself (addr, port)] ->
       P2p_pool.add_to_id_points pool (addr, port)
   | _ -> ()
 
@@ -475,8 +475,7 @@ let raw_authenticate t ?point_info canceler scheduled_conn point =
   in
   let remote_point_info =
     match info.id_point with
-    | addr, Some port -> P2p_pool.register_new_point t.pool (addr, port)
-    | _ -> None
+    | addr, port -> P2p_pool.register_new_point t.pool (addr, port)
   in
   let connection_point_info = Option.either point_info remote_point_info in
   (* Check if there is an expected peer id for this point. *)
@@ -640,7 +639,7 @@ let raw_authenticate t ?point_info canceler scheduled_conn point =
         match
           (info.id_point, Option.map P2p_point_state.Info.point point_info)
         with
-        | (addr, _), Some (_, port) -> (addr, Some port)
+        | (addr, _), Some (_, port) -> (addr, port)
         | id_point, None -> id_point
       in
       let*! conn =
@@ -654,7 +653,7 @@ let raw_authenticate t ?point_info canceler scheduled_conn point =
       in
       let peer_id = P2p_peer_state.Info.peer_id peer_info in
       let*! () =
-        Events.(emit new_connection) (fst id_point, snd id_point, peer_id)
+        Events.(emit new_connection) (fst id_point, Some (snd id_point), peer_id)
       in
       return conn
 

@@ -26,7 +26,7 @@
 
 module Id = struct
   (* A net point (address x port). *)
-  type t = P2p_addr.t * P2p_addr.port option
+  type t = P2p_addr.t * P2p_addr.port
 
   let compare (a1, p1) (a2, p2) =
     match Ipaddr.V6.compare a1 a2 with 0 -> Stdlib.compare p1 p2 | x -> x
@@ -35,10 +35,7 @@ module Id = struct
 
   let hash = Hashtbl.hash
 
-  let pp ppf (addr, port) =
-    match port with
-    | None -> Format.fprintf ppf "[%a]:??" Ipaddr.V6.pp addr
-    | Some port -> Format.fprintf ppf "[%a]:%d" Ipaddr.V6.pp addr port
+  let pp ppf (addr, port) = Format.fprintf ppf "[%a]:%d" Ipaddr.V6.pp addr port
 
   let pp_opt ppf = function
     | None -> Format.pp_print_string ppf "none"
@@ -46,19 +43,15 @@ module Id = struct
 
   let to_string t = Format.asprintf "%a" pp t
 
-  let is_local (addr, _) = Ipaddr.V6.is_private addr
+  (*let is_local (addr, _) = Ipaddr.V6.is_private addr*)
+  (**)
+  (*let is_global (addr, _) = not @@ Ipaddr.V6.is_private addr*)
 
-  let is_global (addr, _) = not @@ Ipaddr.V6.is_private addr
+  let of_point (addr, port) = (addr, port)
 
-  let of_point (addr, port) = (addr, Some port)
+  let to_point = function addr, port -> Some (addr, port)
 
-  let to_point = function
-    | _, None -> None
-    | addr, Some port -> Some (addr, port)
-
-  let to_point_exn = function
-    | _, None -> invalid_arg "to_point_exn"
-    | addr, Some port -> (addr, port)
+  let to_point_exn = function addr, port -> (addr, port)
 
   let encoding =
     let open Data_encoding in
@@ -67,7 +60,7 @@ module Id = struct
       ~description:
         "The identifier for a p2p connection. It includes an address and a \
          port number."
-    @@ obj2 (req "addr" P2p_addr.encoding) (opt "port" uint16)
+    @@ obj2 (req "addr" P2p_addr.encoding) (req "port" uint16)
 end
 
 module Map = Map.Make (Id)
@@ -139,18 +132,14 @@ module Info = struct
       {
         incoming;
         id_point = remote_addr, remote_port;
-        remote_socket_port;
+        remote_socket_port = _;
         peer_id;
         announced_version;
         private_node;
         local_metadata = _;
         remote_metadata;
       } =
-    let point =
-      match remote_port with
-      | None -> (remote_addr, remote_socket_port)
-      | Some port -> (remote_addr, port)
-    in
+    let point = (remote_addr, remote_port) in
     Format.fprintf
       ppf
       "%s %a %a (%a) %s%a"
