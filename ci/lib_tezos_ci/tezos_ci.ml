@@ -478,7 +478,8 @@ module Pipeline = struct
     let workflow, includes = workflow_includes () in
     (* temporary manual addition *)
     (* ci docker *)
-    let ci_docker_branch = "ci-docker-latest-release" in
+    let _ci_docker_branch = "ci-docker-latest-release" in
+    let ci_docker_branch = "bruno-ci-docker-monorepo" in
     let ci_docker_if_expr =
       Gitlab_ci.If.(
         var "CI_PROJECT_NAMESPACE" == str "tezos"
