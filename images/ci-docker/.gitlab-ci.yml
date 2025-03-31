@@ -25,7 +25,7 @@ hadolint:
   stage: lint
   image: "hadolint/hadolint:v${HADOLINT_VERSION}-debian"
   script:
-    - hadolint ./images_base/ci-docker/Dockerfile
+    - hadolint ./images/ci-docker/Dockerfile
   allow_failure: true
 
 docker-buildx:
