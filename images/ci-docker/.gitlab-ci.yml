@@ -5,10 +5,9 @@ default:
     - gcp
 
 stages:
-  - lint
+  - sanity
   - build
-  - manifest
-  - test
+  - scan
 
 variables:
   HADOLINT_VERSION: 2.10.0 # TODO update to 2.12.0 (9 Nov 2022)
@@ -22,7 +21,7 @@ variables:
   GCP_PROTECTED_ARTIFACT_REGISTRY_IMAGE: "${GCP_PROTECTED_REGISTRY}/${CI_PROJECT_PATH}/${IMAGE_NAME}"
 
 hadolint:
-  stage: lint
+  stage: sanity
   image: "hadolint/hadolint:v${HADOLINT_VERSION}-debian"
   script:
     - hadolint ./images/ci-docker/Dockerfile
@@ -43,7 +42,7 @@ include:
   - template: Security/Container-Scanning.gitlab-ci.yml
 
 container_scanning:
-  stage: test
+  stage: scan
   services:
     - docker:${DOCKER_VERSION}-dind
   # DOCKER_IMAGE_TAG not available for use in CS_IMAGE
