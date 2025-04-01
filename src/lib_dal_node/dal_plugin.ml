@@ -57,7 +57,8 @@ module type T = sig
 
   val get_published_slot_headers :
     block_info ->
-    (slot_header * operation_application_result) list tzresult Lwt.t
+    Tezos_rpc__RPC_context.generic ->
+    slot_header list tzresult Lwt.t
 
   val get_attestations :
     block_info ->

@@ -116,7 +116,7 @@ module Plugin = struct
     | Protocol.Apply_operation_result.Applied _ -> Dal_plugin.Succeeded
     | _ -> Dal_plugin.Failed
 
-  let get_published_slot_headers (block : block_info) =
+  let get_published_slot_headers (block : block_info) _ctxt =
     let open Lwt_result_syntax in
     let open Protocol.Alpha_context in
     let apply_internal acc ~source:_ _op _res = acc in
@@ -129,12 +129,17 @@ module Plugin = struct
           :: acc
       | _ -> acc
     in
-    Layer1_services.(
-      process_manager_operations [] block.operations {apply; apply_internal})
-    |> List.map_es (fun (slot_index, commitment, status) ->
-           let published_level = block.header.shell.level in
-           let slot_index = Dal.Slot_index.to_int slot_index in
-           return Dal_plugin.({published_level; slot_index; commitment}, status))
+    Lwt_result.map
+      (List.filter_map (function
+          | header, Dal_plugin.Succeeded -> Some header
+          | _, Dal_plugin.Failed -> None))
+      (Layer1_services.(
+         process_manager_operations [] block.operations {apply; apply_internal})
+      |> List.map_es (fun (slot_index, commitment, status) ->
+             let published_level = block.header.shell.level in
+             let slot_index = Dal.Slot_index.to_int slot_index in
+             return
+               Dal_plugin.({published_level; slot_index; commitment}, status)))
 
   let get_attestations block_info =
     let open Protocol.Alpha_context in
