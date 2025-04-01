@@ -155,7 +155,9 @@ let light_metadata_rpc_arg =
       (fun exn ->
         Format.sprintf "Invalid argument: %s" (Printexc.to_string exn))
   in
-  let description = "defines the way metadata are queried" in
+  let description =
+    "defines the way operations' metadata are queried (either always or never)"
+  in
   let name = "light_metadata_rpc_arg" in
   Tezos_rpc.Arg.make ~descr:description ~name ~construct ~destruct ()
 
@@ -174,7 +176,7 @@ let metadata_rpc_arg =
         | s ->
             if String.starts_with ~prefix:"only_pass_" s then
               let length = String.length s in
-              let suffix = String.sub s 5 (length - 5) in
+              let suffix = String.sub s 10 (length - 10) in
               try `Only_pass (int_of_string suffix)
               with _ ->
                 invalid_arg (Format.sprintf "unrecognized parameter %s" s)
@@ -182,7 +184,11 @@ let metadata_rpc_arg =
       (fun exn ->
         Format.sprintf "Invalid argument: %s" (Printexc.to_string exn))
   in
-  let description = "defines the way metadata are queried" in
+  let description =
+    "defines the way operations' metadata are queried (either always, never or \
+     only_pass_N with N between 0 and 3).\n\
+     only_pass_N forces the query of the metadata of operations in pass N."
+  in
   let name = "metadata_rpc_arg" in
   Tezos_rpc.Arg.make ~descr:description ~name ~construct ~destruct ()
 
@@ -853,11 +859,12 @@ module Make (Proto : PROTO) (Next_proto : PROTO) = struct
       |+ opt_field
            "metadata"
            ~descr:
-             "Specifies whether or not if the operations metadata should be \
+             "Specifies whether or not the operations' metadata should be \
               returned. To get the metadata, even if it is needed to recompute \
               them, use \"always\". To avoid getting the metadata, use \
-              \"never\". By default, the metadata will be returned depending \
-              on the node's metadata size limit policy."
+              \"never\". To force the recomputation of pass N specifically, \
+              use \"only_pass_N\". By default, the metadata will be returned \
+              depending on the node's metadata size limit policy."
            metadata_rpc_arg
            (fun x -> x#metadata)
       |> seal
@@ -886,7 +893,7 @@ module Make (Proto : PROTO) (Next_proto : PROTO) = struct
       |+ opt_field
            "metadata"
            ~descr:
-             "Specifies whether or not if the operations metadata should be \
+             "Specifies whether or not the operations' metadata should be \
               returned. To get the metadata, even if it is needed to recompute \
               them, use \"always\". To avoid getting the metadata, use \
               \"never\". By default, the metadata will be returned depending \
