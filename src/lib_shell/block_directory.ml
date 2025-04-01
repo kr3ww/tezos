@@ -412,15 +412,23 @@ let build_raw_rpc_directory_without_validator
         with_metadata ~force_metadata:q#force_metadata ~metadata:q#metadata
       in
       let* operations =
+        let get_operations_and_add_metadata get_ops_metadata add_metadata_to_ops
+            =
+          let chain_id = Store.Chain.chain_id chain_store in
+          let ops = Store.Block.operations block in
+          let* metadata = Store.Block.get_block_metadata chain_store block in
+          let* ops_metadata = get_ops_metadata chain_id metadata in
+          let ops_with_metadata =
+            add_metadata_to_ops chain_id ops ops_metadata
+          in
+          match ops_with_metadata with
+          | Ok v -> return v
+          | Error () -> fail_with_exn Not_found
+        in
         match with_metadata with
-        | Some `Always -> (
-            let chain_id = Store.Chain.chain_id chain_store in
-            let ops = Store.Block.operations block in
-            let* metadata = Store.Block.get_block_metadata chain_store block in
-            let ops_metadata = metadata.operations_metadata in
-            let* ops_metadata =
-              (* Iter through the operations metadata to check if some are
-                 considered as too large. *)
+        | Some `Always ->
+            let get_ops_metadata chain_id metadata =
+              let ops_metadata = Store.Block.operations_metadata metadata in
               if
                 List.exists
                   (fun v ->
@@ -434,24 +442,23 @@ let build_raw_rpc_directory_without_validator
                 force_operation_metadata chain_id chain_store block
               else return ops_metadata
             in
-            List.map2_e
-              ~when_different_lengths:()
-              (List.map2
-                 ~when_different_lengths:()
-                 (convert_with_metadata chain_id))
-              ops
-              ops_metadata
-            |> function
-            | Ok v -> return v
-            | Error () -> fail_with_exn Not_found)
-        | Some (`Only_pass n) -> (
-            let chain_id = Store.Chain.chain_id chain_store in
-            let ops = Store.Block.operations block in
-            let* metadata = Store.Block.get_block_metadata chain_store block in
-            let ops_metadata =
-              Option.value (List.nth metadata.operations_metadata n) ~default:[]
+            let add_metadata_to_ops chain_id ops ops_metadata =
+              List.map2_e
+                ~when_different_lengths:()
+                (List.map2
+                   ~when_different_lengths:()
+                   (convert_with_metadata chain_id))
+                ops
+                ops_metadata
             in
-            let* ops_metadata =
+            get_operations_and_add_metadata get_ops_metadata add_metadata_to_ops
+        | Some (`Only_pass n) ->
+            let get_ops_metadata chain_id metadata =
+              let ops_metadata =
+                Option.value
+                  (List.nth (Store.Block.operations_metadata metadata) n)
+                  ~default:[]
+              in
               (* Iter through the operations metadata to check if some are
                  considered as too large. *)
               if
@@ -467,21 +474,21 @@ let build_raw_rpc_directory_without_validator
                 return (Option.value (List.nth all_ops_metadata n) ~default:[])
               else return ops_metadata
             in
-            List.mapi_e
-              (fun i op_list ->
-                if i = n then
-                  (List.map2
-                     ~when_different_lengths:()
-                     (convert_with_metadata chain_id))
-                    op_list
-                    ops_metadata
-                else
-                  Result.ok
-                  @@ List.map (convert_without_metadata chain_id) op_list)
-              ops
-            |> function
-            | Ok v -> return v
-            | Error () -> fail_with_exn Not_found)
+            let add_metadata_to_ops chain_id ops ops_metadata =
+              List.mapi_e
+                (fun i op_list ->
+                  if i = n then
+                    (List.map2
+                       ~when_different_lengths:()
+                       (convert_with_metadata chain_id))
+                      op_list
+                      ops_metadata
+                  else
+                    Result.ok
+                    @@ List.map (convert_without_metadata chain_id) op_list)
+                ops
+            in
+            get_operations_and_add_metadata get_ops_metadata add_metadata_to_ops
         | Some `Never -> operations_without_metadata chain_store block
         | None -> operations chain_store block
       in
@@ -729,17 +736,22 @@ let build_raw_rpc_directory_without_validator
             operations;
           } )
       in
+      let get_operations_and_add_metadata get_ops_metadata add_metadata_to_ops =
+        let ops = Store.Block.operations block in
+        let* block_metadata_from_store =
+          Store.Block.get_block_metadata chain_store block
+        in
+        let* ops_metadata = get_ops_metadata block_metadata_from_store in
+        let ops_with_metadata = add_metadata_to_ops ops ops_metadata in
+        match ops_with_metadata with
+        | Ok operations -> return_some (make_block_info operations)
+        | Error () -> return_none
+      in
       match (with_metadata, metadata) with
       | Some `Always, None | Some (`Only_pass _), None -> return_none
-      | Some `Always, Some _metadata -> (
-          let ops = Store.Block.operations block in
-          let* block_metadata_from_store =
-            Store.Block.get_block_metadata chain_store block
-          in
-          let ops_metadata = block_metadata_from_store.operations_metadata in
-          let* ops_metadata =
-            (* Iter through the operations metadata to check if some are
-               considered as too large. *)
+      | Some `Always, Some _metadata ->
+          let get_ops_metadata metadata =
+            let ops_metadata = Store.Block.operations_metadata metadata in
             if
               List.exists
                 (fun v ->
@@ -753,27 +765,23 @@ let build_raw_rpc_directory_without_validator
               force_operation_metadata chain_id chain_store block
             else return ops_metadata
           in
-          List.map2_e
-            ~when_different_lengths:()
-            (List.map2
-               ~when_different_lengths:()
-               (convert_with_metadata chain_id))
-            ops
-            ops_metadata
-          |> function
-          | Ok operations -> return_some (make_block_info operations)
-          | Error () -> return_none)
-      | Some (`Only_pass n), Some _metadata -> (
-          let ops = Store.Block.operations block in
-          let* block_metadata_from_store =
-            Store.Block.get_block_metadata chain_store block
+          let add_metadata_to_ops ops ops_metadata =
+            List.map2_e
+              ~when_different_lengths:()
+              (List.map2
+                 ~when_different_lengths:()
+                 (convert_with_metadata chain_id))
+              ops
+              ops_metadata
           in
-          let ops_metadata =
-            Option.value
-              (List.nth block_metadata_from_store.operations_metadata n)
-              ~default:[]
-          in
-          let* ops_metadata =
+          get_operations_and_add_metadata get_ops_metadata add_metadata_to_ops
+      | Some (`Only_pass n), Some _metadata ->
+          let get_ops_metadata metadata =
+            let ops_metadata =
+              Option.value
+                (List.nth (Store.Block.operations_metadata metadata) n)
+                ~default:[]
+            in
             (* Iter through the operations metadata to check if some are
                considered as too large. *)
             if
@@ -789,21 +797,21 @@ let build_raw_rpc_directory_without_validator
               return (Option.value (List.nth all_ops_metadata n) ~default:[])
             else return ops_metadata
           in
-          List.mapi_e
-            (fun i op_list ->
-              if i = n then
-                (List.map2
-                   ~when_different_lengths:()
-                   (convert_with_metadata chain_id))
-                  op_list
-                  ops_metadata
-              else
-                Result.ok
-                @@ List.map (convert_without_metadata chain_id) op_list)
-            ops
-          |> function
-          | Ok operations -> return_some (make_block_info operations)
-          | Error () -> return_none)
+          let add_metadata_to_ops ops ops_metadata =
+            List.mapi_e
+              (fun i op_list ->
+                if i = n then
+                  (List.map2
+                     ~when_different_lengths:()
+                     (convert_with_metadata chain_id))
+                    op_list
+                    ops_metadata
+                else
+                  Result.ok
+                  @@ List.map (convert_without_metadata chain_id) op_list)
+              ops
+          in
+          get_operations_and_add_metadata get_ops_metadata add_metadata_to_ops
       | Some `Never, _ ->
           let* operations = operations_without_metadata chain_store block in
           return_some (make_block_info operations)
