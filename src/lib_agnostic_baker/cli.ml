@@ -357,7 +357,12 @@ let directory_parameter =
       if not exists then failwith "Directory doesn't exist: '%s'" p
       else return p)
 
-let sources_param =
+let sources_param :
+    ( Signature.Public_key_hash.t list ->
+      Tezos_client_base.Client_context.full ->
+      unit Error_monad.tzresult Lwt.t,
+      Tezos_client_base.Client_context.full )
+    Tezos_clic.params =
   Tezos_clic.seq_of_param
     (Tezos_client_base.Client_keys.Public_key_hash.source_param
        ~name:"baker"
