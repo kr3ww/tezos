@@ -42,10 +42,15 @@ dal_api_json=$tmp/dal-api.json
 
 # Generated files.
 openapi_json=docs/api/rpc-openapi-dev.json
+openapi_html=docs/api/rpc-openapi-dev.html
 proto_openapi_json=docs/api/$protocol_name-openapi.json
+proto_openapi_html=docs/api/$protocol_name-openapi.html
 mempool_openapi_json=docs/api/$protocol_name-mempool-openapi.json
+mempool_openapi_html=docs/api/$protocol_name-mempool-openapi.html
 smart_rollup_node_openapi_json=docs/api/$protocol_name-smart-rollup-node-openapi.json
+smart_rollup_node_openapi_html=docs/api/$protocol_name-smart-rollup-node-openapi.html
 dal_node_openapi_json=docs/api/dal-node-openapi-dev.json
+dal_node_openapi_html=docs/api/dal-node-openapi-dev.html
 
 rm -rf "$tmp"
 
@@ -106,6 +111,7 @@ dune exec src/bin_openapi/rpc_openapi.exe -- \
   "The RPC API served by the Octez node." \
   $api_json |
   clean_private_rpc "$@" > $openapi_json
+npx @redocly/cli build-docs $openapi_json -o $openapi_html
 echo "Generated OpenAPI specification: $openapi_json"
 dune exec src/bin_openapi/rpc_openapi.exe -- \
   "$version" \
@@ -113,22 +119,26 @@ dune exec src/bin_openapi/rpc_openapi.exe -- \
   "The RPC API for protocol $protocol_name served by the Octez node." \
   $proto_api_json |
   clean_private_rpc "$@" > $proto_openapi_json
+npx @redocly/cli build-docs $proto_openapi_json -o $proto_openapi_html
 echo "Generated OpenAPI specification: $proto_openapi_json"
 dune exec src/bin_openapi/rpc_openapi.exe -- \
   "$version" \
   "Octez Mempool RPC" "The RPC API for the mempool served by the Octez node." \
   $mempool_api_json |
   clean_private_rpc "$@" > $mempool_openapi_json
+npx @redocly/cli build-docs $mempool_openapi_json -o $mempool_openapi_html
 echo "Generated OpenAPI specification: $mempool_openapi_json"
 dune exec src/bin_openapi/rpc_openapi.exe -- \
   "$version" \
   "Octez DAL Node RPC" "The RPC API for the Octez DAL node." \
   $dal_api_json |
   clean_private_rpc "$@" > $dal_node_openapi_json
+npx @redocly/cli build-docs $dal_node_openapi_json -o $dal_node_openapi_html
 echo "Generated OpenAPI specification: $dal_node_openapi_json"
 
 # Gernerate openapi file for rollup node
 $smart_rollup_node generate openapi -P $protocol_hash > $smart_rollup_node_openapi_json
+npx @redocly/cli build-docs $smart_rollup_node_openapi_json -o $smart_rollup_node_openapi_html
 echo "Generated OpenAPI specification: $smart_rollup_node_openapi_json"
 
 echo "You can now clean up with: rm -rf $tmp"
