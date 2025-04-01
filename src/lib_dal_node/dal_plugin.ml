@@ -56,9 +56,7 @@ module type T = sig
     Tezos_dal_node_services.Types.proto_parameters tzresult Lwt.t
 
   val get_published_slot_headers :
-    block_info ->
-    Tezos_rpc__RPC_context.generic ->
-    slot_header list tzresult Lwt.t
+    int32 -> Tezos_rpc__RPC_context.generic -> slot_header list tzresult Lwt.t
 
   val get_attestations :
     block_info ->

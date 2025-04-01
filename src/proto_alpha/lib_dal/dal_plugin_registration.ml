@@ -155,15 +155,14 @@ module Plugin = struct
     | Protocol.Apply_operation_result.Applied _ -> Dal_plugin.Succeeded
     | _ -> Dal_plugin.Failed
 
-  let get_published_slot_headers (block_info : block_info) ctxt =
+  let get_published_slot_headers block_level ctxt =
     let open Lwt_result_syntax in
     let cpctxt = new Protocol_client_context.wrap_rpc_context ctxt in
-    let attested_level = block_info.header.shell.level in
     (* 1. There are no published slot headers for [published_level = 0]. *)
     let* slot_headers =
       Plugin.RPC.Dal.dal_published_slot_headers
         cpctxt
-        (`Main, `Level attested_level)
+        (`Main, `Level block_level)
         ()
     in
     return
