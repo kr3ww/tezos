@@ -150,7 +150,7 @@ module Params = struct
                    [\"1970-01-01T00:00:00Z\"]) or in number of seconds since \
                    the {!Time.Protocol.epoch}."))
 
-  let l2_address =
+  let eth_l2_address =
     Tezos_clic.parameter (fun _ address ->
         let open Lwt_result_syntax in
         let hex = Evm_node_lib_dev.Misc.normalize_addr address in
@@ -161,6 +161,10 @@ module Params = struct
             (fun () -> failwith "%s is not a valid address" address)
         in
         return (Evm_node_lib_dev_encoding.Ethereum_types.Address (Hex hex)))
+
+  let tez_l2_address =
+    Tezos_clic.parameter (fun _ address ->
+        Lwt.return (Signature.Public_key_hash.of_b58check address))
 
   let l2_level =
     Tezos_clic.parameter (fun () s ->
@@ -1417,7 +1421,7 @@ let make_sequencer_upgrade_command =
     @@ Tezos_clic.param
          ~name:"pool_address"
          ~desc:"Pool address of the sequencer"
-         Params.l2_address
+         Params.eth_l2_address
     @@ prefixes ["at"; "activation"; "timestamp"]
     @@ param
          ~name:"activation_timestamp"
@@ -1842,10 +1846,20 @@ let config_key_flag ~name =
       if enable then return_some (name, "") else return_none)
   @@ Tezos_clic.switch ~long ~doc ()
 
-let bootstrap_account_arg =
-  let long = "bootstrap-account" in
-  let doc = Format.sprintf "Add a bootstrap account in the installer config." in
-  Tezos_clic.multiple_arg ~long ~doc ~placeholder:"0x..." Params.l2_address
+let eth_bootstrap_account_arg =
+  let long = "eth-bootstrap-account" in
+  let doc =
+    Format.sprintf
+      "Add a bootstrap account in the installer config for etherlink"
+  in
+  Tezos_clic.multiple_arg ~long ~doc ~placeholder:"0x..." Params.eth_l2_address
+
+let tez_bootstrap_account_arg =
+  let long = "tez-bootstrap-account" in
+  let doc =
+    Format.sprintf "Add a bootstrap account in the installer config for tezlink"
+  in
+  Tezos_clic.multiple_arg ~long ~doc ~placeholder:"tz1..." Params.tez_l2_address
 
 let set_account_code =
   let long = "set-code" in
@@ -1880,7 +1894,7 @@ let make_l2_kernel_config_command =
     ~desc:
       "Produce a file containing the part of the kernel configuration \
        instructions related to a particular L2 chain."
-    (args10
+    (args11
        (config_key_arg ~name:"minimum_base_fee_per_gas" ~placeholder:"111...")
        (config_key_arg ~name:"da_fee_per_byte" ~placeholder:"111...")
        (config_key_arg ~name:"sequencer_pool_address" ~placeholder:"0x...")
@@ -1893,7 +1907,8 @@ let make_l2_kernel_config_command =
           ~default:"9999000000000000000000"
           ~placeholder:"9999000000000000000000"
        @@ Tezos_clic.parameter (fun _ s -> return @@ Z.of_string s))
-       bootstrap_account_arg
+       eth_bootstrap_account_arg
+       tez_bootstrap_account_arg
        set_account_code
        (config_key_arg
           ~name:"world_state_path"
@@ -1921,7 +1936,8 @@ let make_l2_kernel_config_command =
            sequencer_pool_address,
            maximum_gas_per_transaction,
            boostrap_balance,
-           bootstrap_accounts,
+           eth_bootstrap_accounts,
+           tez_bootstrap_accounts,
            set_account_code,
            world_state_path,
            l2_chain_id,
@@ -1942,7 +1958,8 @@ let make_l2_kernel_config_command =
         ?sequencer_pool_address
         ?maximum_gas_per_transaction
         ~boostrap_balance
-        ?bootstrap_accounts
+        ?eth_bootstrap_accounts
+        ?tez_bootstrap_accounts
         ?set_account_code
         ?world_state_path
         ~l2_chain_id
@@ -2002,12 +2019,12 @@ let make_kernel_config_command =
              ~default:"9999000000000000000000"
              ~placeholder:"9999000000000000000000"
           @@ Tezos_clic.parameter (fun _ s -> return @@ Z.of_string s))
-          bootstrap_account_arg
-          set_account_code
+          eth_bootstrap_account_arg
+          tez_bootstrap_account_arg
           (config_key_flag ~name:"enable_fa_bridge")
           (config_key_flag ~name:"enable_dal")
           (config_key_arg ~name:"dal_slots" ~placeholder:"0,1,4,6,..."))
-       (args6
+       (args7
           (config_key_flag ~name:"enable_multichain")
           l2_chain_ids_arg
           (config_key_arg
@@ -2015,7 +2032,8 @@ let make_kernel_config_command =
              ~placeholder:"1000")
           (config_key_flag ~name:"enable_fast_withdrawal")
           (config_key_flag ~name:"enable_fast_fa_withdrawal")
-          evm_version_arg))
+          evm_version_arg
+          set_account_code))
     (prefixes ["make"; "kernel"; "installer"; "config"]
     @@ param
          ~name:"kernel config file"
@@ -2042,8 +2060,8 @@ let make_kernel_config_command =
              max_blueprint_lookahead_in_seconds,
              remove_whitelist,
              boostrap_balance,
-             bootstrap_accounts,
-             set_account_code,
+             eth_bootstrap_accounts,
+             tez_bootstrap_accounts,
              enable_fa_bridge,
              enable_dal,
              dal_slots ),
@@ -2052,7 +2070,8 @@ let make_kernel_config_command =
              max_delayed_inbox_blueprint_length,
              enable_fast_withdrawal,
              enable_fast_fa_withdrawal,
-             evm_version ) )
+             evm_version,
+             set_account_code ) )
          output
          () ->
       Evm_node_lib_dev.Kernel_config.make
@@ -2078,15 +2097,16 @@ let make_kernel_config_command =
         ?max_blueprint_lookahead_in_seconds
         ?remove_whitelist
         ~boostrap_balance
-        ?bootstrap_accounts
+        ?eth_bootstrap_accounts
+        ?tez_bootstrap_accounts
         ?enable_fa_bridge
         ?enable_dal
         ?dal_slots
         ?enable_multichain
-        ?set_account_code
         ?max_delayed_inbox_blueprint_length
         ?enable_fast_withdrawal
         ?enable_fast_fa_withdrawal
+        ?set_account_code
         ~output
         ())
 
@@ -2167,16 +2187,24 @@ let sequencer_config_args =
     (Client_config.password_filename_arg ())
     dal_slots_arg
 
-let fund_arg =
+let eth_fund_arg =
   let long = "fund" in
   let doc =
     "The address of an account to provide with funds in the sandbox (can be \
-     repeated to fund multiple accounts)."
+     repeated to fund multiple etherlink accounts)."
   in
-  Tezos_clic.multiple_arg ~long ~doc ~placeholder:"0x..." Params.l2_address
+  Tezos_clic.multiple_arg ~long ~doc ~placeholder:"0x..." Params.eth_l2_address
+
+let tez_fund_arg =
+  let long = "fund" in
+  let doc =
+    "The address of an account to provide with funds in the sandbox (can be \
+     repeated to fund multiple tezlink accounts)."
+  in
+  Tezos_clic.multiple_arg ~long ~doc ~placeholder:"tz1..." Params.tez_l2_address
 
 let sandbox_config_args =
-  Tezos_clic.args13
+  Tezos_clic.args14
     preimages_arg
     preimages_endpoint_arg
     native_execution_policy_arg
@@ -2189,7 +2217,8 @@ let sandbox_config_args =
     (Client_config.password_filename_arg ())
     (supported_network_arg ())
     init_from_snapshot_arg
-    fund_arg
+    eth_fund_arg
+    tez_fund_arg
 
 let sequencer_command =
   let open Tezos_clic in
@@ -2316,7 +2345,8 @@ let sandbox_command =
              password_filename,
              network,
              init_from_snapshot,
-             eth_funded_addresses ) )
+             eth_funded_addresses,
+             tez_funded_addresses ) )
          () ->
       let open Lwt_result_syntax in
       let* restricted_rpcs =
@@ -2337,7 +2367,7 @@ let sandbox_command =
             init_from_snapshot;
             network;
             eth_funded_addresses = Option.value ~default:[] eth_funded_addresses;
-            tez_funded_addresses = [];
+            tez_funded_addresses = Option.value ~default:[] tez_funded_addresses;
           }
       in
       let config_file = config_filename ~data_dir config_file in

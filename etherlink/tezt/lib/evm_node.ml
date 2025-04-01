@@ -1835,7 +1835,14 @@ let make_kernel_installer_config ?(l2_chain_ids = [])
         List.flatten
         @@ List.map
              (fun bootstrap_account ->
-               ["--bootstrap-account"; bootstrap_account])
+               [
+                 (if
+                    String.starts_with ~prefix:"0x"
+                    @@ String.lowercase_ascii bootstrap_account
+                  then "--eth-bootstrap-account"
+                  else "--tez-bootstrap-account");
+                 bootstrap_account;
+               ])
              bootstrap_accounts
   in
   let process = Process.spawn (Uses.path Constant.octez_evm_node) cmd in
@@ -1879,7 +1886,14 @@ let make_l2_kernel_installer_config ?chain_id ?chain_family ?bootstrap_balance
         List.flatten
         @@ List.map
              (fun bootstrap_account ->
-               ["--bootstrap-account"; bootstrap_account])
+               [
+                 (if
+                    String.starts_with ~prefix:"0x"
+                    @@ String.lowercase_ascii bootstrap_account
+                  then "--eth-bootstrap-account"
+                  else "--tez-bootstrap-account");
+                 bootstrap_account;
+               ])
              bootstrap_accounts
   in
   let process = Process.spawn (Uses.path Constant.octez_evm_node) cmd in
