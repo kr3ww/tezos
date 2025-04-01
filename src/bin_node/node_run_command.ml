@@ -204,6 +204,14 @@ module Event = struct
       ~level:Debug
       ("pid", Data_encoding.int32)
       ("con", Data_encoding.string)
+
+  let eio_main_run =
+    declare_0
+      ~section
+      ~name:"eio_main_run"
+      ~msg:"Eio main run is enabled"
+      ~level:Warning
+      ()
 end
 
 open Filename.Infix
@@ -722,7 +730,7 @@ let[@warning "-32"] may_start_profiler data_dir =
       | None -> ())
   | None -> ()
 
-let run ?verbosity ?sandbox ?target ?(cli_warnings = [])
+let run ~eio ?verbosity ?sandbox ?target ?(cli_warnings = [])
     ?ignore_testchain_warning ~singleprocess ~force_history_mode_switch
     (config : Config_file.t) =
   let open Lwt_result_syntax in
@@ -741,6 +749,7 @@ let run ?verbosity ?sandbox ?target ?(cli_warnings = [])
   let*! () =
     Tezos_base_unix.Internal_event_unix.init ~config:internal_events ()
   in
+  let*! () = if eio then Event.(emit eio_main_run) () else Lwt.return_unit in
   () [@profiler.overwrite may_start_profiler config.data_dir] ;
   let*! () =
     Lwt_list.iter_s (fun evt -> Internal_event.Simple.emit evt ()) cli_warnings
@@ -853,7 +862,7 @@ let process sandbox verbosity target singleprocess force_history_mode_switch
     let open Internal_event in
     match verbosity with [] -> None | [_] -> Some Info | _ -> Some Debug
   in
-  let main_promise =
+  let main_promise eio =
     let cli_warnings = ref [] in
     let* config =
       Shared_arg.read_and_patch_config_file
@@ -906,6 +915,7 @@ let process sandbox verbosity target singleprocess force_history_mode_switch
     Lwt.catch
       (fun () ->
         run
+          ~eio
           ?sandbox
           ?verbosity
           ?target
@@ -917,8 +927,9 @@ let process sandbox verbosity target singleprocess force_history_mode_switch
       (function exn -> fail_with_exn exn)
   in
   Lwt.Exception_filter.(set handle_all_except_runtime) ;
-  Tezos_base_unix.Event_loop.main_run (fun () ->
-      let*! r = Lwt_exit.wrap_and_exit main_promise in
+  let eio = Sys.getenv_opt "TEZOS_EIO_MAIN_RUN" = Some "true" in
+  Tezos_base_unix.Event_loop.main_run ~eio (fun () ->
+      let*! r = Lwt_exit.wrap_and_exit (main_promise eio) in
       match r with
       | Ok () ->
           let*! _ = Lwt_exit.exit_and_wait 0 in
