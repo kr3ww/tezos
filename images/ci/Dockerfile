@@ -145,9 +145,46 @@ RUN apk update \
     sqlite-dev \
  # Opam from Edge is Opam 2.2
  && apk add --no-cache \
-    opam --repository=https://dl-cdn.alpinelinux.org/alpine/edge/community \
+    opam --repository=https://dl-cdn.alpinelinux.org/alpine/edge/community
+
+# TEMP
+
+## Add npm from 3.21 main repository instead of 3.20 to get a newer version (v22) of nodejs.
+## Should solve related hanging problems  cf.
+## - https://github.com/npm/cli/issues/4028
+## - https://gitlab.alpinelinux.org/alpine/aports/-/merge_requests/75639
+## Notes:
+## - [npm] is in community, node in main. npm version is currently identical in 3.20 and 3.21
+## - [node] v22 requires [sqlite-libs] from 3.21 as well otherwise [node] will not run,
+##   but the version that was installed in the [runtime] image was from 3.20;
+##   so we reinstall it with a different version
+## - for compatibility reasons, this requires to have [sqlite-dev] from 3.21 as well
+# hadolint ignore=DL3018
+RUN apk del sqlite-dev sqlite-libs \
+ && apk add --no-cache sqlite-dev npm --repository=https://dl-cdn.alpinelinux.org/alpine/v3.21/main
+ # We need datadog-ci to send JUnit files to Datadog in tezt
+ # jobs. Cf. [scripts/ci/tezt.sh].
+ # Version number should be kept in sync with the one of the
+ # datadog/ci image used for the [datadog_ci] image
+ # (cf. ci/bin/common.ml)
+
+# Set NPM registry
+# NPM_REGISTRY_DOMAIN and NPM_REGISTRY are set in the GitLab CI/CD
+ARG NPM_REGISTRY_DOMAIN
+ARG NPM_REGISTRY
+
+# hadolint ignore=DL3016
+RUN --mount=type=secret,id=npm_token \
+    if [ -n "$NPM_REGISTRY" ] ; then \
+      npm set registry "$NPM_REGISTRY" && \
+      npm set //${NPM_REGISTRY_DOMAIN}:_authToken=$(cat /run/secrets/npm_token); \
+    fi \
+ && npm install -g "@datadog/datadog-ci@2.46.0"
+
 # Cleanup
- && rm -rf /tmp/*
+RUN rm -rf /tmp/*
+
+# END TMP
 
 USER tezos
 WORKDIR /home/tezos
