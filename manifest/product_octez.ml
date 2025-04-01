@@ -3835,6 +3835,8 @@ let octez_validation =
         octez_profiler |> open_;
         octez_profiler_backends |> open_;
         octez_version_value;
+        octez_bees;
+        lwt_eio (* FIXME: remove once emit_eio has been added for event *);
       ]
 
 let octez_store_shared =

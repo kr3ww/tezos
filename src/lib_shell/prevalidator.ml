@@ -24,6 +24,8 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+open Tezos_bees
+
 (** Minimal delay between two mempool advertisements *)
 let advertisement_delay = 0.1
 
@@ -111,8 +113,8 @@ module Tools = struct
   type tools = {
     advertise_current_head : mempool:Mempool.t -> Store.Block.t -> unit;
         (** [advertise_current_head mempool head] sends a
-            [Current_head (chain_id, head_header, mempool)] message to all known
-            active peers for the chain being considered. *)
+        [Current_head (chain_id, head_header, mempool)] message to all known
+        active peers for the chain being considered. *)
     chain_tools : Store.Block.t Classification.chain_tools;
         (** Lower-level tools provided by {!Prevalidator_classification} *)
     fetch :
@@ -121,20 +123,20 @@ module Tools = struct
       Operation_hash.t ->
       Operation.t tzresult Lwt.t;
         (** [fetch ?peer ?timeout oph] returns the value when it is known.
-            It can fail with [Requester.Timeout] if [timeout] is provided and the value
-            isn't known before the timeout expires. It can fail with [Requester.Cancel] if
-            the request is canceled. *)
+        It can fail with [Requester.Timeout] if [timeout] is provided and the value
+        isn't known before the timeout expires. It can fail with [Requester.Cancel] if
+        the request is canceled. *)
     read_block : Block_hash.t -> Store.Block.t tzresult Lwt.t;
         (** [read_block bh] tries to read the block [bh] from the chain store. *)
     send_get_current_head : ?peer:P2p_peer_id.t -> unit -> unit;
         (** [send_get_current_head ?peer ()] sends a [Get_Current_head]
-            to a given peer, or to all known active peers for the chain considered.
-            Expected answer is a [Get_current_head] message *)
+        to a given peer, or to all known active peers for the chain considered.
+        Expected answer is a [Get_current_head] message *)
     set_mempool : head:Block_hash.t -> Mempool.t -> unit tzresult Lwt.t;
         (** [set_mempool ~head mempool] sets the [mempool] of
-            the [chain_store] of the chain considered. Does nothing if [head] differs
-            from current_head which might happen when a new head concurrently arrives just
-            before this operation is being called. *)
+        the [chain_store] of the chain considered. Does nothing if [head] differs
+        from current_head which might happen when a new head concurrently arrives just
+        before this operation is being called. *)
   }
 
   (** Abstraction over services implemented in production by {!Worker}
@@ -160,7 +162,7 @@ type 'prevalidation_t parameters = {
     'prevalidation_t ->
     'prevalidation_t tzresult Lwt.t;
       (** Create a new empty prevalidation state, recycling some elements
-            of the provided previous prevalidation state. *)
+        of the provided previous prevalidation state. *)
   chain_store : Store.chain_store;
 }
 
@@ -175,8 +177,8 @@ type ('protocol_data, 'a) types_state_shell = {
   mutable live_operations : Operation_hash.Set.t;
   mutable fetching : Operation_hash.Set.t;
       (** An operation is in [fetching] while the ddb is actively
-          requesting it from peers. It is removed from it when the
-          operation arrives or if the request fails (e.g. timeout). *)
+      requesting it from peers. It is removed from it when the
+      operation arrives or if the request fails (e.g. timeout). *)
   mutable pending : 'protocol_data Pending_ops.t;
   mutable mempool : Mempool.t;
   mutable advertisement : [`Pending of Mempool.t | `None];
@@ -233,7 +235,7 @@ module type S = sig
     shell : (protocol_operation, prevalidation_t) types_state_shell;
     mutable validation_state : prevalidation_t;
         (** Internal prevalidation state. Among others, this contains the
-            internal states of the protocol mempool and of the plugin. *)
+        internal states of the protocol mempool and of the plugin. *)
     mutable operation_stream :
       (Classification.classification * protocol_operation operation)
       Lwt_watcher.input;
@@ -276,7 +278,7 @@ module type S = sig
       Operation.t ->
       (unit, Empty.t) result Lwt.t
 
-    val on_ban : types_state -> Operation_hash.t -> unit tzresult Lwt.t
+    val on_ban : types_state -> Operation_hash.t -> unit tzresult
 
     val on_flush :
       handle_branch_refused:bool ->
@@ -433,9 +435,9 @@ module Make_s
      where:
      - [validation_state] is the (possibly) updated validation_state,
      - [validated_operation] is an (operation * bool) option set to [None] if
-     the operation has not been validated. If the operation has been validated
-     the function return [Some (operation,is_advertisable)]. [is_advertisable]
-     is true if the operation must be advertise.
+       the operation has not been validated. If the operation has been validated
+       the function return [Some (operation,is_advertisable)]. [is_advertisable]
+       is true if the operation must be advertise.
      - [to_handle] contains the given operation and its classification, and all
        operations whose classes are changed/impacted by this classification
        (eg. in case of operation replacement).
@@ -513,10 +515,10 @@ module Make_s
      This function ensures the following invariants:
 
      - If an operation is classified, it is not part of the [pending]
-     map
+       map
 
      - See {!type-Prevalidator_classification.t} for additional details
-     and invariants on the classifications themselves.
+       and invariants on the classifications themselves.
 
      Moreover, this function ensures that only each newly classified
      operations are advertised to the remote peers. However, if a peer
@@ -713,6 +715,7 @@ module Make_s
 
     let on_arrived (pv : types_state) oph op : (unit, Empty.t) result Lwt.t =
       let open Lwt_syntax in
+      (* Eio.traceln "---------on_arrived@." ; *)
       pv.shell.fetching <- Operation_hash.Set.remove oph pv.shell.fetching ;
       if already_handled ~origin:Events.Arrived pv.shell oph then return_ok_unit
       else
@@ -759,12 +762,13 @@ module Make_s
                   return_ok_unit))
 
     let on_inject (pv : types_state) ~force op =
+      (* Eio.traceln "---------on_inject@." ; *)
       let open Lwt_result_syntax in
       let oph = Operation.hash op in
       (* Currently, an injection is always done with the highest priority, because:
          - We want to process and propagate the injected operations fast,
          - We don't want to call prefilter to get the priority.
-         But, this may change in the future
+           But, this may change in the future
       *)
       let status_and_priority = Pending_ops.{status = Fresh; priority = High} in
       if already_handled ~origin:Events.Injected pv.shell oph then
@@ -894,6 +898,7 @@ module Make_s
 
     let on_notify (shell : ('operation_data, _) types_state_shell) peer mempool
         =
+      (* Eio.traceln "---------on_notify@." ; *)
       let may_fetch_operation = may_fetch_operation shell (Some peer) in
       let () =
         Operation_hash.Set.iter may_fetch_operation mempool.Mempool.known_valid
@@ -904,6 +909,7 @@ module Make_s
 
     let on_flush ~handle_branch_refused pv new_predecessor new_live_blocks
         new_live_operations =
+      (* Eio.traceln "---------on_flush@." ; *)
       let open Lwt_result_syntax in
       let old_predecessor = pv.shell.predecessor in
       pv.shell.predecessor <- new_predecessor ;
@@ -966,6 +972,7 @@ module Make_s
       set_mempool pv.shell Mempool.empty
 
     let on_advertise (shell : ('protocol_data, _) types_state_shell) =
+      (* Eio.traceln "---------on_advertise@." ; *)
       match shell.advertisement with
       | `None ->
           () (* May happen if nothing to advertise since last advertisement. *)
@@ -974,9 +981,14 @@ module Make_s
           (* In this case, mempool is not empty, but let's avoid advertising
              empty mempools in case this invariant is broken. *)
           if not (Mempool.is_empty mempool) then
-            shell.parameters.tools.advertise_current_head
-              ~mempool
-              shell.predecessor
+            (* Eio.traceln "---------non empty mempool@." ; *)
+            let () =
+              shell.parameters.tools.advertise_current_head
+                ~mempool
+                shell.predecessor
+            in
+            (* Eio.traceln "---------advertise_current_head@." ; *)
+            ()
 
     (* If [flush_if_validated] is [true], removing a validated
        operation triggers a flush of the mempool. Because flushing may
@@ -985,7 +997,8 @@ module Make_s
        [validated] operation with the express goal to allow a
        [branch_delayed] operation to become [validated] again. *)
     let remove ~flush_if_validated pv oph =
-      let open Lwt_result_syntax in
+      (* Eio.traceln "---------remove@." ; *)
+      let open Result_syntax in
       pv.shell.parameters.tools.chain_tools.clear_or_cancel oph ;
       pv.shell.advertisement <-
         remove_from_advertisement oph pv.shell.advertisement ;
@@ -995,11 +1008,12 @@ module Make_s
       | None ->
           pv.shell.pending <- Pending_ops.remove oph pv.shell.pending ;
           pv.shell.fetching <- Operation_hash.Set.remove oph pv.shell.fetching ;
-          return_unit
+          Ok ()
       | Some (_op, classification) -> (
           match (classification, flush_if_validated) with
           | `Validated, true ->
               let+ () =
+                Lwt_eio.run_lwt_in_main @@ fun () ->
                 on_flush
                   ~handle_branch_refused:false
                   pv
@@ -1015,15 +1029,17 @@ module Make_s
           | `Validated, false ->
               pv.validation_state <-
                 Prevalidation_t.remove_operation pv.validation_state oph ;
-              return_unit)
+              Ok ())
 
     let on_ban pv oph_to_ban =
-      let open Lwt_result_syntax in
+      (* Eio.traceln "---------on_ban@." ; *)
       pv.shell.banned_operations <-
         Operation_hash.Set.add oph_to_ban pv.shell.banned_operations ;
-      let* res = remove ~flush_if_validated:true pv oph_to_ban in
-      let*! () = Events.(emit operation_banned) oph_to_ban in
-      return res
+      let res = remove ~flush_if_validated:true pv oph_to_ban in
+      (* FIXME: use emit_eio when available *)
+      Lwt_eio.run_lwt_in_main (fun () ->
+          Events.(emit operation_banned) oph_to_ban) ;
+      res
   end
 end
 
@@ -1451,128 +1467,33 @@ module Make
   module Handlers = struct
     type self = worker
 
-    let on_request :
-        type r request_error.
-        worker ->
-        (r, request_error) Request.t ->
-        (r, request_error) result Lwt.t =
-     fun w request ->
-      let open Lwt_result_syntax in
-      Prometheus.Counter.inc_one metrics.worker_counters.worker_request_count ;
-      let pv = Worker.state w in
-      let post_processing :
-          (r, request_error) result Lwt.t -> (r, request_error) result Lwt.t =
-       fun r ->
-        let open Lwt_syntax in
-        let* () =
-          (handle_unprocessed
-             pv
-           [@profiler.aggregate_s
-             {verbosity = Notice; metadata = [("prometheus", "")]}
-               "handle_unprocessed"])
-        in
-        r
-      in
-      post_processing
-      @@
-      match request with
-      | Request.Flush (hash, event, live_blocks, live_operations) -> (
-          () [@profiler.stop] ;
-          ()
-          [@profiler.record
-            {
-              verbosity = Notice;
-              metadata = [("prometheus", "__ENABLE_CHILDREN_ONLY__")];
-            }
-              (Format.sprintf "%s" (Block_hash.to_b58check hash))] ;
-          Requests.on_advertise pv.shell ;
-          (* TODO: https://gitlab.com/tezos/tezos/-/issues/1727
-             Rebase the advertisement instead. *)
-          let* block = pv.shell.parameters.tools.read_block hash in
-          let handle_branch_refused =
-            Chain_validator_worker_state.(
-              match event with
-              | Head_increment | Ignored_head -> false
-              | Branch_switch -> true)
-          in
-          Lwt_mutex.with_lock pv.lock
-          @@ fun () : (r, error trace) result Lwt.t ->
-          (Requests.on_flush
-             ~handle_branch_refused
-             pv
-             block
-             live_blocks
-             live_operations
-           [@profiler.aggregate_s
-             {verbosity = Notice; metadata = [("prometheus", "")]} "on_flush"]))
-      | Request.Notify (peer, mempool) ->
-          Requests.on_notify
-            pv.shell
-            peer
-            mempool
-          [@profiler.aggregate_f
-            {verbosity = Notice; metadata = [("prometheus", "")]} "on_notify"] ;
-          return_unit
-      | Request.Leftover ->
-          ()
-          [@profiler.mark
-            {verbosity = Notice; metadata = [("prometheus", "")]} ["leftover"]] ;
-          (* unprocessed ops are handled just below *)
-          return_unit
-      | Request.Inject {op; force} ->
-          Requests.on_inject
-            pv
-            ~force
-            op
-          [@profiler.wrap_f
-            {driver_ids = [Opentelemetry]}
-              (Opentelemetry_profiler.trace_operation
-                 (`Operation op)
-                 "on_inject")]
-          [@profiler.aggregate_s
-            {verbosity = Notice; metadata = [("prometheus", "")]} "on_inject"]
-      | Request.Arrived (oph, op) ->
-          Requests.on_arrived
-            pv
-            oph
-            op
-          [@profiler.aggregate_s
-            {verbosity = Notice; metadata = [("prometheus", "")]} "on_arrived"]
-          [@profiler.wrap_s
-            Opentelemetry_profiler.trace_operation (`Hash oph) "on_arrived"]
-      | Request.Advertise ->
-          Requests.on_advertise
-            pv.shell
-          [@profiler.aggregate_f
-            {verbosity = Notice; metadata = [("prometheus", "")]} "on_advertise"] ;
-          return_unit
-      | Request.Ban oph ->
-          Requests.on_ban
-            pv
-            oph
-          [@profiler.aggregate_s
-            {verbosity = Notice; metadata = [("prometheus", "")]} "on_ban"]
+    type launch_error = error trace
+  end
 
-    let on_close w =
-      let pv = Worker.state w in
-      Lwt_watcher.shutdown_input pv.operation_stream ;
-      Operation_hash.Set.iter
-        pv.shell.parameters.tools.chain_tools.clear_or_cancel
-        pv.shell.fetching ;
-      Lwt.return_unit
+  let table = Worker.create_table Queue
+
+  module EIO_HANDLERS :
+    Worker.EIO_HANDLERS
+      with type self = Handlers.self
+       and type launch_error = Handlers.launch_error = struct
+    module H = Handlers
+
+    type self = worker
+
+    type launch_error = H.launch_error
 
     let mk_worker_tools w : Tools.worker_tools =
       let push_request r = Worker.Queue.push_request w r in
       let push_request_now r = Worker.Queue.push_request_now w r in
       {push_request; push_request_now}
 
-    type launch_error = error trace
-
-    let on_launch w _ (limits, chain_db) : (state, launch_error) result Lwt.t =
-      let open Lwt_result_syntax in
+    let on_launch w _ (limits, chain_db) : (state, launch_error) result =
+      (* Eio.traceln "---------on_launch@." ; *)
       let chain_store = Distributed_db.chain_store chain_db in
       let flush = Prevalidation_t.flush (Distributed_db.chain_store chain_db) in
-      let*! head = Store.Chain.current_head chain_store in
+      let head =
+        Lwt_eio.Promise.await_lwt @@ Store.Chain.current_head chain_store
+      in
       ()
       [@profiler.record
         {
@@ -1581,14 +1502,21 @@ module Make
         }
           (Format.sprintf "%s" (Block_hash.to_b58check (Store.Block.hash head)))] ;
 
-      let*! mempool = Store.Chain.mempool chain_store in
-      let*! live_blocks, live_operations =
-        Store.Chain.live_blocks chain_store
+      let mempool =
+        Lwt_eio.Promise.await_lwt @@ Store.Chain.mempool chain_store
+      in
+      let live_blocks, live_operations =
+        Lwt_eio.Promise.await_lwt @@ Store.Chain.live_blocks chain_store
       in
       let timestamp_system = Tezos_base.Time.System.now () in
       let timestamp = Time.System.to_protocol timestamp_system in
-      let* validation_state =
-        Prevalidation_t.create chain_store ~head ~timestamp
+
+      let validation_state =
+        Lwt_eio.Promise.await_lwt
+        @@ Prevalidation_t.create chain_store ~head ~timestamp
+      in
+      let validation_state =
+        match validation_state with Ok v -> v | Error _e -> assert false
       in
       let fetching = mempool.known_valid in
       let classification_parameters =
@@ -1654,49 +1582,175 @@ module Make
       Seq.iter
         (may_fetch_operation pv.shell None)
         (Operation_hash.Set.to_seq fetching) ;
-      return pv
+
+      (* Eio.traceln "---------finished on_launch@." ; *)
+      Ok pv
+
+    let on_close w =
+      (* Eio.traceln "---------on_close@." ; *)
+      let pv = Worker.state w in
+      Lwt_watcher.shutdown_input pv.operation_stream ;
+      Operation_hash.Set.iter
+        pv.shell.parameters.tools.chain_tools.clear_or_cancel
+        pv.shell.fetching
+
+    let on_request :
+        type r request_error.
+        worker -> (r, request_error) Request.t -> (r, request_error) result =
+     fun w request ->
+      (* Eio.traceln "---------on_request@." ; *)
+      let open Lwt_result_syntax in
+      Prometheus.Counter.inc_one metrics.worker_counters.worker_request_count ;
+      let pv = Worker.state w in
+      let post_processing :
+          (r, request_error) result -> (r, request_error) result =
+       fun r ->
+        ( Lwt_eio.run_lwt_in_main @@ fun () ->
+          (handle_unprocessed
+             pv
+           [@profiler.aggregate_s
+             {verbosity = Notice; metadata = [("prometheus", "")]}
+               "handle_unprocessed"]) ) ;
+        r
+      in
+      post_processing
+      @@
+      match request with
+      | Request.Flush (hash, event, live_blocks, live_operations) -> (
+          () [@profiler.stop] ;
+          ()
+          [@profiler.record
+            {
+              verbosity = Notice;
+              metadata = [("prometheus", "__ENABLE_CHILDREN_ONLY__")];
+            }
+              (Format.sprintf "%s" (Block_hash.to_b58check hash))] ;
+          Requests.on_advertise pv.shell ;
+          (* TODO: https://gitlab.com/tezos/tezos/-/issues/1727
+             Rebase the advertisement instead. *)
+          (* Eio.traceln "---------after advertise@." ; *)
+          Lwt_eio.run_lwt_in_main @@ fun () ->
+          let* block = pv.shell.parameters.tools.read_block hash in
+          let handle_branch_refused =
+            Chain_validator_worker_state.(
+              match event with
+              | Head_increment | Ignored_head -> false
+              | Branch_switch -> true)
+          in
+          Lwt_mutex.with_lock pv.lock
+          @@ fun () : (r, error trace) result Lwt.t ->
+          (Requests.on_flush
+             ~handle_branch_refused
+             pv
+             block
+             live_blocks
+             live_operations
+           [@profiler.aggregate_s
+             {verbosity = Notice; metadata = [("prometheus", "")]} "on_flush"]))
+      | Request.Notify (peer, mempool) ->
+          Ok
+            (Requests.on_notify
+               pv.shell
+               peer
+               mempool
+             [@profiler.aggregate_f
+               {verbosity = Notice; metadata = [("prometheus", "")]} "on_notify"])
+      | Request.Leftover ->
+          Ok ()
+          [@profiler.mark
+            {verbosity = Notice; metadata = [("prometheus", "")]} ["leftover"]]
+      (* unprocessed ops are handled just below *)
+      | Request.Inject {op; force} ->
+          Lwt_eio.run_lwt_in_main @@ fun () ->
+          (Requests.on_inject
+             pv
+             ~force
+             op
+           [@profiler.custom_f
+             {driver_ids = [Opentelemetry]}
+               (Opentelemetry_profiler.trace_operation
+                  (`Operation op)
+                  "on_inject")]
+           [@profiler.aggregate_s
+             {verbosity = Notice; metadata = [("prometheus", "")]} "on_inject"])
+      | Request.Arrived (oph, op) ->
+          Lwt_eio.run_lwt_in_main @@ fun () ->
+          (Requests.on_arrived
+             pv
+             oph
+             op
+           [@profiler.aggregate_s
+             {verbosity = Notice; metadata = [("prometheus", "")]} "on_arrived"]
+           [@profiler.custom_s
+             Opentelemetry_profiler.trace_operation (`Hash oph) "on_arrived"])
+      | Request.Advertise ->
+          Ok
+            (Requests.on_advertise
+               pv.shell
+             [@profiler.aggregate_f
+               {verbosity = Notice; metadata = [("prometheus", "")]}
+                 "on_advertise"])
+      | Request.Ban oph ->
+          Requests.on_ban
+            pv
+            oph
+          [@profiler.aggregate_s
+            {verbosity = Notice; metadata = [("prometheus", "")]} "on_ban"]
 
     let on_error (type a b) _w st (request : (a, b) Request.t) (errs : b) :
-        [`Continue | `Shutdown] tzresult Lwt.t =
+        unit tzresult =
+      (* Eio.traceln "---------on_error@." ; *)
       Prometheus.Counter.inc_one metrics.worker_counters.worker_error_count ;
-      let open Lwt_syntax in
-      let return_ok_unit = Lwt.return_ok `Continue in
       match request with
       | Request.(Inject _) as r ->
-          let* () = Events.(emit request_failed) (Request.view r, st, errs) in
-          return_ok_unit
+          (* FIXME: use emit_eio when available *)
+          Lwt_eio.run_lwt_in_main (fun () ->
+              Events.(emit request_failed) (Request.view r, st, errs)) ;
+          Ok ()
       | Request.Notify _ -> ( match errs with _ -> .)
       | Request.Leftover -> ( match errs with _ -> .)
       | Request.Arrived _ -> ( match errs with _ -> .)
       | Request.Advertise -> ( match errs with _ -> .)
       | Request.Flush _ ->
           let request_view = Request.view request in
-          let* () = Events.(emit request_failed) (request_view, st, errs) in
-          Lwt.return_error errs
+          (* FIXME: use emit_eio when available *)
+          Lwt_eio.run_lwt_in_main (fun () ->
+              Events.(emit request_failed) (request_view, st, errs)) ;
+          Error errs
       | Request.Ban _ ->
           let request_view = Request.view request in
-          let* () = Events.(emit request_failed) (request_view, st, errs) in
-          Lwt.return_error errs
+          (* FIXME: use emit_eio when available *)
+          Lwt_eio.run_lwt_in_main (fun () ->
+              Events.(emit request_failed) (request_view, st, errs)) ;
+          Error errs
 
     let on_completion _w r _ st =
+      (* Eio.traceln "---------on_completion@." ; *)
       Prometheus.Counter.inc_one metrics.worker_counters.worker_completion_count ;
       match Request.view r with
       | View (Inject _) | View (Ban _) | Request.View (Flush _) ->
-          Events.(emit request_completed_info) (Request.view r, st)
+          (* FIXME: use emit_eio when available *)
+          Lwt_eio.run_lwt_in_main (fun () ->
+              Events.(emit request_completed_info) (Request.view r, st))
       | View (Notify _) | View Leftover | View (Arrived _) | View Advertise ->
-          Events.(emit request_completed_debug) (Request.view r, st)
+          (* FIXME: use emit_eio when available *)
+          Lwt_eio.run_lwt_in_main (fun () ->
+              Events.(emit request_completed_debug) (Request.view r, st))
 
-    let on_no_request _ = Lwt.return_unit
+    let on_no_request _ = ()
   end
-
-  let table = Worker.create_table Queue
 
   (* NOTE: we register a single worker for each instantiation of this Make
    * functor (and thus a single worker for the single instantiation of Worker).
    * Whilst this is somewhat abusing the intended purpose of worker, it is part
    * of a transition plan to a one-worker-per-peer architecture. *)
   let worker_promise =
-    Worker.launch table name (Arg.limits, Arg.chain_db) (module Handlers)
+    Lwt_eio.run_eio @@ fun () ->
+    Worker.launch_eio
+      table
+      ~name
+      (Arg.limits, Arg.chain_db)
+      (module EIO_HANDLERS)
 
   let worker =
     lazy
