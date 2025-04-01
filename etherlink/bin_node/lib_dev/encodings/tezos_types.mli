@@ -17,3 +17,7 @@ val decode_block_hash : bytes -> Ethereum_types.block_hash
 val genesis_parent_hash : Ethereum_types.block_hash
 
 val block_from_binary : bytes -> block
+
+type address = Signature.public_key_hash
+
+type quantity = Ethereum_types.quantity

@@ -41,7 +41,7 @@ let update_storage address state_diff state =
     let (Hex key) = key in
     let (Hex value) = value in
     if String.length value = 64 then
-      let*? key = Durable_storage_path.Accounts.storage_e address key in
+      let*? key = Durable_storage_path.Eth_accounts.storage_e address key in
       let*! state =
         Evm_state.modify ~key ~value:(hex_to_bytes (Hex value)) state
       in
@@ -55,7 +55,7 @@ let replace_storage address state_override state =
   match state_override with
   | None -> return state
   | Some state_override ->
-      let*? key = Durable_storage_path.Accounts.storage_dir_e address in
+      let*? key = Durable_storage_path.Eth_accounts.storage_dir_e address in
       let*! state =
         Evm_state.delete ~kind:Tezos_scoru_wasm.Durable.Directory state key
       in
@@ -82,19 +82,23 @@ let update_account address state_override evm_state =
     let* evm_state =
       update
         state_override.balance
-        (Accounts.balance address)
+        (Eth_accounts.balance address)
         durable_balance
         evm_state
     in
     let* evm_state =
       update
         state_override.nonce
-        (Accounts.nonce address)
+        (Eth_accounts.nonce address)
         durable_nonce
         evm_state
     in
     let* evm_state =
-      update state_override.code (Accounts.code address) durable_code evm_state
+      update
+        state_override.code
+        (Eth_accounts.code address)
+        durable_code
+        evm_state
     in
     let* evm_state =
       update_storage address state_override.state_diff evm_state

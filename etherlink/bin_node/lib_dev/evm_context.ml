@@ -2190,12 +2190,12 @@ let patch_sequencer_key ?block_number pk =
          block_number;
        })
 
-let provision_balance ?block_number address value =
+let provision_balance ?block_number address value balance_path =
   worker_wait_for_request
     (Patch_state
        {
          commit = false;
-         key = Durable_storage_path.Accounts.balance address;
+         key = balance_path address;
          patch =
            (let open Ethereum_types in
             function
@@ -2208,6 +2208,20 @@ let provision_balance ?block_number address value =
             | None -> Some (String.of_bytes (encode_u256_le value)));
          block_number;
        })
+
+let tez_provision_balance ?block_number address value =
+  provision_balance
+    ?block_number
+    address
+    value
+    Durable_storage_path.Tez_accounts.balance
+
+let eth_provision_balance ?block_number address value =
+  provision_balance
+    ?block_number
+    address
+    value
+    Durable_storage_path.Eth_accounts.balance
 
 let patch_state ?block_number ~key ~value () =
   worker_wait_for_request

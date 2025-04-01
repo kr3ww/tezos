@@ -2316,7 +2316,7 @@ let sandbox_command =
              password_filename,
              network,
              init_from_snapshot,
-             funded_addresses ) )
+             eth_funded_addresses ) )
          () ->
       let open Lwt_result_syntax in
       let* restricted_rpcs =
@@ -2336,7 +2336,8 @@ let sandbox_command =
             secret_key = sk;
             init_from_snapshot;
             network;
-            funded_addresses = Option.value ~default:[] funded_addresses;
+            eth_funded_addresses = Option.value ~default:[] eth_funded_addresses;
+            tez_funded_addresses = [];
           }
       in
       let config_file = config_filename ~data_dir config_file in

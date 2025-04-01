@@ -43,13 +43,13 @@ let balance read address =
   inspect_durable_and_decode_default
     ~default:(Ethereum_types.Qty Z.zero)
     read
-    (Durable_storage_path.Accounts.balance address)
+    (Durable_storage_path.Eth_accounts.balance address)
     decode_number_le
 
 let nonce read address =
   inspect_durable_and_decode_opt
     read
-    (Durable_storage_path.Accounts.nonce address)
+    (Durable_storage_path.Eth_accounts.nonce address)
     decode_number_le
 
 let code read address =
@@ -61,7 +61,7 @@ let code read address =
   let* answer =
     inspect_durable_and_decode_opt
       read
-      (Durable_storage_path.Accounts.code address)
+      (Durable_storage_path.Eth_accounts.code address)
       decode
   in
   match answer with
@@ -70,7 +70,7 @@ let code read address =
       let* hash_opt =
         inspect_durable_and_decode_opt
           read
-          (Durable_storage_path.Accounts.code_hash address)
+          (Durable_storage_path.Eth_accounts.code_hash address)
           (fun bytes ->
             Hex.of_bytes bytes |> Hex.show |> Ethereum_types.hash_of_string)
       in
@@ -350,7 +350,9 @@ let storage_at read address (Qty pos) =
     String.make (64 - len) '0' ^ s
   in
   let index = Z.format "#x" pos |> pad32left0 in
-  let+ answer = read (Durable_storage_path.Accounts.storage address index) in
+  let+ answer =
+    read (Durable_storage_path.Eth_accounts.storage address index)
+  in
   match answer with
   | Some bytes ->
       Bytes.to_string bytes |> Hex.of_string |> Hex.show

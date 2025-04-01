@@ -8,8 +8,6 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-open Ethereum_types
-
 type path = string
 
 val reboot_counter : string
@@ -41,7 +39,9 @@ val sequencer_key : path
 val maximum_gas_per_transaction : path
 
 (** Paths related to accounts. *)
-module Accounts : sig
+module Eth_accounts : sig
+  open Ethereum_types
+
   (** Path to the account's balance. *)
   val balance : address -> path
 
@@ -75,12 +75,24 @@ module Accounts : sig
   val storage_dir_e : address -> path tzresult
 end
 
+module Tez_accounts : sig
+  open Tezos_types
+
+  val account : address -> path
+
+  val balance : address -> path
+end
+
 module Code : sig
+  open Ethereum_types
+
   val code : hash -> path
 end
 
 (** Paths related to blocks. *)
 module Block : sig
+  open Ethereum_types
+
   (** Block number is either the current head or a specific height. *)
   type number = Current | Nth of Z.t
 
@@ -100,6 +112,8 @@ module Indexes : sig
 end
 
 module Transaction_receipt : sig
+  open Ethereum_types
+
   val receipts : path
 
   (** Path to the given transaction receipt. *)
@@ -107,6 +121,8 @@ module Transaction_receipt : sig
 end
 
 module Transaction_object : sig
+  open Ethereum_types
+
   val objects : path
 
   (** Path to the given transaction object. *)
@@ -114,6 +130,8 @@ module Transaction_object : sig
 end
 
 module Delayed_transaction : sig
+  open Ethereum_types
+
   (** Path to the list of hashes of the delayed inbox. *)
   val hashes : path
 

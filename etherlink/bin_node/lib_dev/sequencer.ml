@@ -11,7 +11,8 @@ type sandbox_config = {
   secret_key : Signature.secret_key;
   init_from_snapshot : string option;
   network : Configuration.supported_network option;
-  funded_addresses : Ethereum_types.address list;
+  eth_funded_addresses : Ethereum_types.address list;
+  tez_funded_addresses : Tezos_types.address list;
 }
 
 let install_finalizer_seq server_public_finalizer server_private_finalizer
@@ -102,15 +103,28 @@ let main ~data_dir ?(genesis_timestamp = Misc.now ()) ~cctxt
   let smart_rollup_address_b58 = Address.to_string smart_rollup_address_typed in
   let* () =
     match sandbox_config with
-    | Some {public_key = pk; funded_addresses; _} ->
+    | Some {public_key = pk; eth_funded_addresses; tez_funded_addresses; _} ->
         let* () = Evm_context.patch_sequencer_key pk in
-        let new_balance =
-          Ethereum_types.quantity_of_z Z.(of_int 10_000 * pow (of_int 10) 18)
+        let new_balance = Int64.of_int 10_000 in
+        let eth_new_balance =
+          Ethereum_types.quantity_of_z
+            Z.(of_int64 new_balance * pow (of_int 10) 18)
+        in
+        let tez_new_balance =
+          let open Tezos_types.Tez in
+          mul_exn (of_mutez_exn new_balance) 1_000_000
         in
         let* () =
           List.iter_es
-            (fun address -> Evm_context.provision_balance address new_balance)
-            funded_addresses
+            (fun address ->
+              Evm_context.eth_provision_balance address eth_new_balance)
+            eth_funded_addresses
+        in
+        let* () =
+          List.iter_es
+            (fun address ->
+              Evm_context.tez_provision_balance address tez_new_balance)
+            tez_funded_addresses
         in
         let* () =
           Option.iter_es

@@ -40,3 +40,8 @@ let block_from_binary bytes =
     in
     {number; hash; timestamp; parent_hash = parent})
   else raise (Invalid_argument "Expected a string of length 44")
+
+(* We don't yet support smart contracts so all addresses are implicit accounts. *)
+type address = Signature.public_key_hash
+
+type quantity = Ethereum_types.quantity

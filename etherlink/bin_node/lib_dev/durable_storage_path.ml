@@ -8,8 +8,6 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-open Ethereum_types
-
 type path = string
 
 let reboot_counter = "/readonly/kernel/env/reboot_counter"
@@ -18,6 +16,12 @@ let evm_node_flag = "/__evm_node"
 
 module EVM = struct
   let root = "/evm"
+
+  let make s = root ^ s
+end
+
+module Tezlink = struct
+  let root = "/tezlink"
 
   let make s = root ^ s
 end
@@ -52,7 +56,19 @@ let sequencer_key = EVM.make "/sequencer"
 
 let maximum_gas_per_transaction = EVM.make "/maximum_gas_per_transaction"
 
-module Accounts = struct
+module Tez_accounts = struct
+  let accounts_path = Tezlink.make "/context/contracts/index/"
+
+  let balance_path = "/balance"
+
+  let account addr = accounts_path ^ Signature.Public_key_hash.to_string addr
+
+  let balance addr = account addr ^ balance_path
+end
+
+module Eth_accounts = struct
+  open Ethereum_types
+
   let accounts_path = World_state.make "/eth_accounts"
 
   let balance_path = "/balance"
@@ -126,6 +142,8 @@ module Accounts = struct
 end
 
 module Code = struct
+  open Ethereum_types
+
   let codes = World_state.make "/eth_codes"
 
   let code_storage (Hash (Hex hash)) = codes ^ "/" ^ hash
@@ -136,6 +154,8 @@ module Code = struct
 end
 
 module Block = struct
+  open Ethereum_types
+
   type number = Current | Nth of Z.t
 
   let blocks = World_state.make "/blocks"
@@ -164,18 +184,24 @@ module Indexes = struct
 end
 
 module Transaction_receipt = struct
+  open Ethereum_types
+
   let receipts = World_state.make "/transactions_receipts"
 
   let receipt (Hash (Hex tx_hash)) = receipts ^ "/" ^ tx_hash
 end
 
 module Transaction_object = struct
+  open Ethereum_types
+
   let objects = World_state.make "/transactions_objects"
 
   let object_ (Hash (Hex tx_hash)) = objects ^ "/" ^ tx_hash
 end
 
 module Delayed_transaction = struct
+  open Ethereum_types
+
   let hashes = EVM.make "/delayed-inbox"
 
   let transaction (Hash (Hex tx_hash)) = hashes ^ "/" ^ tx_hash ^ "/data"

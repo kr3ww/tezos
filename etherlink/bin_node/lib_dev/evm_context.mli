@@ -111,14 +111,22 @@ val patch_kernel :
   Wasm_debugger.kernel ->
   unit tzresult Lwt.t
 
-(** [provision_balance address value] modifies the state of the current head of
-    the EVM node to increase the balance of [address] by [value].
-
+(** [eth_provision_balance address value] modifies the state of the current head of
+    the EVM node to increase the balance of an etherlink [address] by [value].
     [block_number] can be provided to modify another block. *)
-val provision_balance :
+val eth_provision_balance :
   ?block_number:Ethereum_types.quantity ->
   Ethereum_types.address ->
   Ethereum_types.quantity ->
+  unit tzresult Lwt.t
+
+(** [tez_provision_balance address value] modifies the state of the current head of
+    the EVM node to increase the balance of a tezlink [address] by [value].
+    [block_number] can be provided to modify another block. *)
+val tez_provision_balance :
+  ?block_number:Ethereum_types.quantity ->
+  Tezos_types.address ->
+  Tezos_types.quantity ->
   unit tzresult Lwt.t
 
 (** [patch_sequencer_key public_key] modifies the in memory state of the
