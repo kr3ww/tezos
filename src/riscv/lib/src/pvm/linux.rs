@@ -620,6 +620,52 @@ impl<M: ManagerBase> SupervisorState<M> {
             }};
         }
 
+        /// Usage:
+        /// dispatch_system_calls!(Scrutinee, dispatch*(system_call_name, [optional_arguments]*)...)
+        ///
+        /// Dispatches system calls using the dispatch* macro name and system call function name.
+        macro_rules! dispatch_system_calls {
+            // The scrutinee is an expression that is used as the scrutinee for the transcribed
+            // match expression.
+            // Macros By Example only allow this to be followed by `,`, `;` or `=>`.
+            // A comma seems the least objectionable.
+
+            // Base case.
+            ($scrutinee:expr) => {
+                dispatch_system_calls!{@($scrutinee,)}
+            };
+
+            // Wrap the arguments in `@(...)`, to pass to the other matchers.
+            ($scrutinee:expr, $($rest:tt)*) => {
+                dispatch_system_calls!{@($scrutinee, $($rest)*,)}
+            };
+
+            // Match each arm, then recursively call macro on the remaining tokens.
+            (@($scrutinee:expr,
+                   $dispatch:ident($system_call:pat_param $(| $alternative_pat:pat)*$(, $arg:expr)*)
+                   $($rest:tt)*)
+                   $($arms:tt)*) => {
+                paste::paste!{
+                    dispatch_system_calls!{
+                        @($scrutinee, $($rest)*)
+                        $($arms)*
+                        // The first pattern parameter is matched so it can be used to find the
+                        // correct system call handler.
+                        [<$system_call:upper>] $(| [<$alternative_pat:upper>])* => $dispatch!($system_call$(, $arg)*),
+                    }
+                }
+            };
+
+            // No more arms, transcribe match expression.
+            (@($scrutinee:expr, $(,)?) $($arms:tt)* ) => {
+                match $scrutinee {
+                    $($arms)*
+                    SBI_FIRMWARE_TEZOS => return on_tezos(core),
+                    _ => Err(Error::NoSystemCall)
+                }
+            };
+        }
+
         // We need to jump to the next instruction. The ECall instruction which triggered this
         // function is 4 byte wide.
         let pc = core.hart.pc.read().saturating_add(4);
@@ -628,28 +674,27 @@ impl<M: ManagerBase> SupervisorState<M> {
         // Programs targeting a Linux kernel pass the system call number in register a7
         let system_call_no = core.hart.xregisters.read(registers::a7);
 
-        let result = match system_call_no {
-            GETCWD => dispatch2!(getcwd, core),
-            OPENAT => dispatch0!(openat),
-            WRITE => dispatch3!(write, core, hooks),
-            WRITEV => dispatch3!(writev, core, hooks),
-            PPOLL => dispatch2!(ppoll, core),
-            READLINKAT => dispatch0!(readlinkat),
-            EXIT | EXITGROUP => dispatch0!(exit, core),
-            SET_TID_ADDRESS => dispatch1!(set_tid_address, core),
-            TKILL => dispatch0!(tkill, core),
-            SIGALTSTACK => dispatch2!(sigaltstack, core),
-            RT_SIGACTION => dispatch4!(rt_sigaction, core),
-            RT_SIGPROCMASK => dispatch4!(rt_sigprocmask, core),
-            BRK => dispatch0!(brk),
-            MMAP => dispatch4!(mmap, core),
-            MPROTECT => dispatch3!(mprotect, core),
-            MUNMAP => dispatch2!(munmap, core),
-            MADVISE => dispatch0!(madvise),
-            GETRANDOM => dispatch2!(getrandom, core),
-            SBI_FIRMWARE_TEZOS => return on_tezos(core),
-            _ => Err(Error::NoSystemCall),
-        };
+        let result = dispatch_system_calls!(
+            system_call_no,
+                dispatch2(getcwd, core)
+                dispatch0(openat)
+                dispatch3(write, core, hooks)
+                dispatch3(writev, core, hooks)
+                dispatch2(ppoll, core)
+                dispatch0(readlinkat)
+                dispatch0(exit | exitgroup, core)
+                dispatch1(set_tid_address, core)
+                dispatch0(tkill, core)
+                dispatch2(sigaltstack, core)
+                dispatch4(rt_sigaction, core)
+                dispatch4(rt_sigprocmask, core)
+                dispatch0(brk)
+                dispatch4(mmap, core)
+                dispatch3(mprotect, core)
+                dispatch2(munmap, core)
+                dispatch0(madvise)
+                dispatch2(getrandom, core)
+        );
 
         match result {
             Err(Error::NoSystemCall) => {
