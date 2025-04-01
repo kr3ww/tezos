@@ -552,7 +552,7 @@ let dispatch_request (rpc_server_family : Rpc_types.rpc_server_family)
                   block_param
                   (module Backend_rpc)
               in
-              rpc_ok block
+              rpc_ok (Ethereum_types.get_blockv2 block)
             in
             build_with_input ~f module_ parameters
         | Get_block_by_hash.Method ->
@@ -562,7 +562,7 @@ let dispatch_request (rpc_server_family : Rpc_types.rpc_server_family)
                   ~full_transaction_object
                   block_hash
               in
-              rpc_ok block
+              rpc_ok (Ethereum_types.get_blockv2 block)
             in
             build_with_input ~f module_ parameters
         | Get_block_receipts.Method ->

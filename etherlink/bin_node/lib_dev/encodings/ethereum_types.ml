@@ -527,6 +527,38 @@ let block_transactions_encoding transaction_object_encoding =
         (fun txs -> TxFull txs);
     ]
 
+type 'transaction_object blockv2 = {
+  number : quantity;
+  hash : block_hash;
+  parent : block_hash;
+  nonce : hex;
+  sha3Uncles : hash;
+  logsBloom : hex;
+  transactionRoot : hash;
+  stateRoot : hash;
+  receiptRoot : hash;
+  miner : hex;
+  difficulty : quantity;
+  totalDifficulty : quantity;
+  extraData : hex;
+  size : quantity;
+  gasLimit : quantity;
+  gasUsed : quantity;
+  timestamp : quantity;
+  transactions : 'transaction_object block_transactions;
+  uncles : hash list;
+  (* baseFeePerGas and prevRandao are set optionnal because old blocks didn't have
+     them*)
+  baseFeePerGas : quantity option;
+  prevRandao : block_hash option;
+  withdrawalsRoot : hash;
+  blobGasUsed : quantity;
+  excessBlobGas : quantity;
+  parentBeaconBlockRoot : hash;
+  (* withdrawals isn't a hash list, but we do not care, we'll always return the empty list *)
+  withdrawals : hash list;
+}
+
 type 'transaction_object block = {
   number : quantity;
   hash : block_hash;
@@ -552,6 +584,218 @@ type 'transaction_object block = {
   baseFeePerGas : quantity option;
   prevRandao : block_hash option;
 }
+
+let get_blockv2 (block : 'a block) : 'a blockv2 =
+  {
+    number = block.number;
+    hash = block.hash;
+    parent = block.parent;
+    nonce = block.nonce;
+    sha3Uncles = block.sha3Uncles;
+    logsBloom = block.logsBloom;
+    transactionRoot = block.transactionRoot;
+    stateRoot = block.stateRoot;
+    receiptRoot = block.receiptRoot;
+    miner = block.miner;
+    difficulty = block.difficulty;
+    totalDifficulty = block.totalDifficulty;
+    extraData = block.extraData;
+    size = block.size;
+    gasLimit = block.gasLimit;
+    gasUsed = block.gasUsed;
+    timestamp = block.timestamp;
+    transactions = block.transactions;
+    uncles = block.uncles;
+    (* baseFeePerGas and prevRandao are set optionnal because old blocks didn't have
+       them*)
+    baseFeePerGas = block.baseFeePerGas;
+    prevRandao = block.prevRandao;
+    withdrawalsRoot =
+      Hash
+        (Hex "0000000000000000000000000000000000000000000000000000000000000000");
+    blobGasUsed = Qty Z.zero;
+    excessBlobGas = Qty Z.zero;
+    parentBeaconBlockRoot =
+      Hash
+        (Hex "0000000000000000000000000000000000000000000000000000000000000000");
+    withdrawals = [];
+  }
+
+let get_blockv1 (block : 'a blockv2) : 'a block =
+  {
+    number = block.number;
+    hash = block.hash;
+    parent = block.parent;
+    nonce = block.nonce;
+    sha3Uncles = block.sha3Uncles;
+    logsBloom = block.logsBloom;
+    transactionRoot = block.transactionRoot;
+    stateRoot = block.stateRoot;
+    receiptRoot = block.receiptRoot;
+    miner = block.miner;
+    difficulty = block.difficulty;
+    totalDifficulty = block.totalDifficulty;
+    extraData = block.extraData;
+    size = block.size;
+    gasLimit = block.gasLimit;
+    gasUsed = block.gasUsed;
+    timestamp = block.timestamp;
+    transactions = block.transactions;
+    uncles = block.uncles;
+    (* baseFeePerGas and prevRandao are set optionnal because old blocks didn't have
+       them*)
+    baseFeePerGas = block.baseFeePerGas;
+    prevRandao = block.prevRandao;
+  }
+
+let blockv2_encoding transaction_object_encoding =
+  let open Data_encoding in
+  conv
+    (fun {
+           number;
+           hash;
+           parent;
+           nonce;
+           sha3Uncles;
+           logsBloom;
+           transactionRoot;
+           stateRoot;
+           receiptRoot;
+           miner;
+           difficulty;
+           totalDifficulty;
+           extraData;
+           size;
+           gasLimit;
+           gasUsed;
+           timestamp;
+           transactions;
+           uncles;
+           baseFeePerGas;
+           prevRandao;
+           withdrawalsRoot;
+           blobGasUsed;
+           excessBlobGas;
+           parentBeaconBlockRoot;
+           withdrawals;
+         } ->
+      ( ( ( number,
+            hash,
+            parent,
+            nonce,
+            sha3Uncles,
+            logsBloom,
+            transactionRoot,
+            stateRoot,
+            receiptRoot,
+            miner ),
+          ( difficulty,
+            totalDifficulty,
+            extraData,
+            size,
+            gasLimit,
+            gasUsed,
+            timestamp,
+            transactions,
+            uncles,
+            baseFeePerGas ) ),
+        ( prevRandao,
+          withdrawalsRoot,
+          blobGasUsed,
+          excessBlobGas,
+          parentBeaconBlockRoot,
+          withdrawals ) ))
+    (fun ( ( ( number,
+               hash,
+               parent,
+               nonce,
+               sha3Uncles,
+               logsBloom,
+               transactionRoot,
+               stateRoot,
+               receiptRoot,
+               miner ),
+             ( difficulty,
+               totalDifficulty,
+               extraData,
+               size,
+               gasLimit,
+               gasUsed,
+               timestamp,
+               transactions,
+               uncles,
+               baseFeePerGas ) ),
+           ( prevRandao,
+             withdrawalsRoot,
+             blobGasUsed,
+             excessBlobGas,
+             parentBeaconBlockRoot,
+             withdrawals ) ) ->
+      {
+        number;
+        hash;
+        parent;
+        nonce;
+        sha3Uncles;
+        logsBloom;
+        transactionRoot;
+        stateRoot;
+        receiptRoot;
+        miner;
+        difficulty;
+        totalDifficulty;
+        extraData;
+        size;
+        gasLimit;
+        gasUsed;
+        baseFeePerGas;
+        timestamp;
+        transactions;
+        uncles;
+        prevRandao;
+        withdrawalsRoot;
+        blobGasUsed;
+        excessBlobGas;
+        parentBeaconBlockRoot;
+        withdrawals;
+      })
+    (merge_objs
+       (merge_objs
+          (obj10
+             (req "number" quantity_encoding)
+             (req "hash" block_hash_encoding)
+             (req "parentHash" block_hash_encoding)
+             (req "nonce" hex_encoding)
+             (req "sha3Uncles" hash_encoding)
+             (req "logsBloom" hex_encoding)
+             (req "transactionsRoot" hash_encoding)
+             (req "stateRoot" hash_encoding)
+             (req "receiptsRoot" hash_encoding)
+             (req "miner" hex_encoding))
+          (obj10
+             (req "difficulty" quantity_encoding)
+             (req "totalDifficulty" quantity_encoding)
+             (req "extraData" hex_encoding)
+             (req "size" quantity_encoding)
+             (req "gasLimit" quantity_encoding)
+             (req "gasUsed" quantity_encoding)
+             (req "timestamp" quantity_encoding)
+             (req
+                "transactions"
+                (block_transactions_encoding transaction_object_encoding))
+             (req "uncles" (list hash_encoding))
+             (opt "baseFeePerGas" quantity_encoding)))
+       (obj6
+          (* [mixHash] has been replaced by [prevRandao] internally in the
+             Paris EVM version, but every public RPC endpoints we have been
+             testing keep using [mixHash] in their JSON encoding (probably for
+             backward compatibility). *)
+          (opt "mixHash" block_hash_encoding)
+          (req "withdrawalsRoot" hash_encoding)
+          (req "blobGasUsed" quantity_encoding)
+          (req "excessBlobGas" quantity_encoding)
+          (req "parentBeaconBlockRoot" hash_encoding)
+          (req "withdrawals" (list hash_encoding))))
 
 let decode_list decoder list =
   List.map

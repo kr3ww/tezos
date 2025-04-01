@@ -31,6 +31,7 @@ let enable ~keep_alive ?evm_node_endpoint store =
     in
     match (from_store, evm_node_endpoint) with
     | Some block, _ ->
+        let block = Ethereum_types.get_blockv2 block in
         (* We do not need the transactions, and the block returned from the
            store and the EVM node endpoint are not compatible. *)
         return {block with transactions = TxHash []}

@@ -167,12 +167,12 @@ module Block_number :
 module Get_block_by_number :
   METHOD
     with type input = Ethereum_types.Block_parameter.t * bool
-     and type output = Transaction_object.t Ethereum_types.block
+     and type output = Transaction_object.t Ethereum_types.blockv2
 
 module Get_block_by_hash :
   METHOD
     with type input = Ethereum_types.block_hash * bool
-     and type output = Transaction_object.t Ethereum_types.block
+     and type output = Transaction_object.t Ethereum_types.blockv2
 
 module Get_block_receipts :
   METHOD

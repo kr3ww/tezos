@@ -164,6 +164,38 @@ type 'transaction_object block_transactions =
   | TxHash of hash list
   | TxFull of 'transaction_object list
 
+type 'transaction_object blockv2 = {
+  number : quantity;
+  hash : block_hash;
+  parent : block_hash;
+  nonce : hex;
+  sha3Uncles : hash;
+  logsBloom : hex;
+  transactionRoot : hash;
+  stateRoot : hash;
+  receiptRoot : hash;
+  miner : hex;
+  difficulty : quantity;
+  totalDifficulty : quantity;
+  extraData : hex;
+  size : quantity;
+  gasLimit : quantity;
+  gasUsed : quantity;
+  timestamp : quantity;
+  transactions : 'transaction_object block_transactions;
+  uncles : hash list;
+  (* baseFeePerGas and prevRandao are set optionnal because old blocks didn't have
+     them*)
+  baseFeePerGas : quantity option;
+  prevRandao : block_hash option;
+  withdrawalsRoot : hash;
+  blobGasUsed : quantity;
+  excessBlobGas : quantity;
+  parentBeaconBlockRoot : hash;
+  (* withdrawals isn't a hash list, but we do not care, we'll always return the empty list *)
+  withdrawals : hash list;
+}
+
 (** Ethereum block hash representation from RPCs. *)
 type 'transaction_object block = {
   number : quantity;
@@ -191,9 +223,17 @@ type 'transaction_object block = {
   prevRandao : block_hash option;
 }
 
+val get_blockv2 : 'a block -> 'a blockv2
+
+val get_blockv1 : 'a blockv2 -> 'a block
+
 val block_encoding :
   'transaction_object Data_encoding.t ->
   'transaction_object block Data_encoding.t
+
+val blockv2_encoding :
+  'transaction_object Data_encoding.t ->
+  'transaction_object blockv2 Data_encoding.t
 
 type transaction_log = {
   address : address;
