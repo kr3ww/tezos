@@ -201,7 +201,11 @@ type feature_test_registration =
 [@@warning "-unused-constructor"]
 
 let default_threshold_encryption_registration =
-  Register_both {extra_tags_with = [Tag.ci_disabled]; extra_tags_without = []}
+  Register_both
+    {
+      extra_tags_with = Tag.ci_disabled "threshold_encryption";
+      extra_tags_without = [];
+    }
 
 let default_dal_registration =
   Register_both {extra_tags_with = [Tag.slow]; extra_tags_without = []}
@@ -9753,7 +9757,7 @@ let test_sequencer_sandbox () =
 let test_rpc_mode_while_block_are_produced =
   register_all
     ~title:"rpc node can respond to rpcs without disturbing the sequencer."
-    ~tags:["rpc_mode"; Tag.ci_disabled]
+    ~tags:("rpc_mode" :: Tag.ci_disabled "TODO")
     ~time_between_blocks:Nothing
   @@ fun {sequencer; _} _protocol ->
   (* The goal of this test is to prove that a RPC node running alongside a

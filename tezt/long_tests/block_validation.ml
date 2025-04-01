@@ -514,7 +514,7 @@ let register ~executors () =
   Long_test.register
     ~__FILE__
     ~title:Benchmark.chunk_title
-    ~tags:["shell"; "validation"; "block"; "chunk"; Tag.ci_disabled]
+    ~tags:(["shell"; "validation"; "block"; "chunk"] @ Tag.ci_disabled "TODO")
     ~team
     ~timeout:(Long_test.Minutes 20)
     ~executors
@@ -524,7 +524,7 @@ let register ~executors () =
   Long_test.register
     ~__FILE__
     ~title:Benchmark.specific_title
-    ~tags:["shell"; "validation"; "block"; "specific"; Tag.ci_disabled]
+    ~tags:(["shell"; "validation"; "block"; "specific"] @ Tag.ci_disabled "TODO")
     ~team
     ~timeout:(Long_test.Minutes 20)
     ~executors
@@ -537,7 +537,7 @@ let register ~executors () =
   Long_test.register
     ~__FILE__
     ~title:Benchmark.subparts_title
-    ~tags:["shell"; "validation"; "block"; "subpart"; Tag.ci_disabled]
+    ~tags:(["shell"; "validation"; "block"; "subpart"] @ Tag.ci_disabled "TODO")
     ~team
     ~timeout:(Long_test.Minutes 20)
     ~executors

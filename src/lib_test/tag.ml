@@ -23,7 +23,9 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-let ci_disabled = "ci_disabled"
+let ci_disabled reason =
+  let reason = Format.sprintf "reason_%s" reason |> String.lowercase_ascii in
+  ["ci_disabled"; String.(try sub reason 0 31 with _ -> reason)]
 
 let flaky = "flaky"
 

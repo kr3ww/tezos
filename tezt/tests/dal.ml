@@ -10379,7 +10379,7 @@ let register ~protocols =
     test_dal_node_gs_invalid_messages_exchange
     protocols ;
   scenario_with_layer1_and_dal_nodes
-    ~tags:["gossipsub"; Tag.ci_disabled]
+    ~tags:(["gossipsub"] @ Tag.ci_disabled "Actvity_score_disabled")
     ~number_of_slots:8
     ~producer_profiles:[0; 1; 2; 3; 4; 5; 6; 7]
     "GS prune due to negative score, and ihave"

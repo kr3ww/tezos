@@ -59,14 +59,14 @@ let test_connect () =
     ~__FILE__
     ~title:"p2p fd connect"
     ~tags:
-      [
-        "p2p";
-        "fd";
-        (* FIXME: https://gitlab.com/nomadic-labs/tezt/-/issues/13
-           Fatal error: exception Bad file descriptor` errors
-        *)
-        Tag.ci_disabled;
-      ]
+      ([
+         "p2p";
+         "fd";
+         (* FIXME: https://gitlab.com/nomadic-labs/tezt/-/issues/13
+            Fatal error: exception Bad file descriptor` errors
+         *)
+       ]
+      @ Tag.ci_disabled "exception_Bad_file_descriptor")
   @@ fun () ->
   let*! r = run_nodes_fd ~addr:Node.default_ipv6_addr client server in
   match r with
@@ -129,17 +129,12 @@ let test_read_write () =
     ~__FILE__
     ~title:"p2p fd read write"
     ~tags:
-      [
-        "p2p";
-        "fd";
-        "read";
-        "write";
-        (* FIXME: https://gitlab.com/nomadic-labs/tezt/-/issues/13
-           Fatal error: exception Bad file descriptor` errors
-        *)
-        Tag.ci_disabled;
-      ]
-  @@ fun () ->
+      (["p2p"; "fd"; "read"; "write"] @ Tag.ci_disabled "Bad_file_descriptor")
+  (* FIXME: https://gitlab.com/nomadic-labs/tezt/-/issues/13
+     Fatal error: exception Bad file descriptor` errors
+  *)
+  @@
+  fun () ->
   let data = Bytes.of_string "test" in
   let*! r =
     run_nodes_fd ~addr:Node.default_ipv6_addr (client data) (server data)
@@ -190,16 +185,11 @@ let test_closed_by_peer_read_outgoing () =
     ~__FILE__
     ~title:"p2p fd closed by peer read outgoing"
     ~tags:
-      [
-        "p2p";
-        "fd";
-        "closed_by_peer";
-        "read";
-        (* FIXME: https://gitlab.com/nomadic-labs/tezt/-/issues/13
-           Fatal error: exception Bad file descriptor` errors
-        *)
-        Tag.ci_disabled;
-      ]
+      (["p2p"; "fd"; "closed_by_peer"; "read"]
+       (* FIXME: https://gitlab.com/nomadic-labs/tezt/-/issues/13
+          Fatal error: exception Bad file descriptor` errors
+       *)
+      @ Tag.ci_disabled "Bad_file_descriptor")
   @@ fun () ->
   let*! r = run_nodes_fd ~addr:Node.default_ipv6_addr client server in
   match r with
@@ -248,16 +238,11 @@ let test_closed_by_peer_read_incoming () =
     ~__FILE__
     ~title:"p2p fd closed by peer read incoming"
     ~tags:
-      [
-        "p2p";
-        "fd";
-        "closed_by_peer";
-        "read";
-        (* FIXME: https://gitlab.com/nomadic-labs/tezt/-/issues/13
-           Fatal error: exception Bad file descriptor` errors
-        *)
-        Tag.ci_disabled;
-      ]
+      (["p2p"; "fd"; "closed_by_peer"; "read"]
+       (* FIXME: https://gitlab.com/nomadic-labs/tezt/-/issues/13
+          Fatal error: exception Bad file descriptor` errors
+       *)
+      @ Tag.ci_disabled "Bad_file_descriptor")
   @@ fun () ->
   let*! r = run_nodes_fd ~addr:Node.default_ipv6_addr client server in
   match r with
@@ -303,17 +288,13 @@ let test_locally_closed_read_outgoing () =
     ~__FILE__
     ~title:"p2p fd locally closed read outgoing"
     ~tags:
-      [
-        "p2p";
-        "fd";
-        "locally_closed";
-        "read";
-        (* FIXME: https://gitlab.com/nomadic-labs/tezt/-/issues/13
-           Fatal error: exception Bad file descriptor` errors
-        *)
-        Tag.ci_disabled;
-      ]
-  @@ fun () ->
+      (["p2p"; "fd"; "locally_closed"; "read"]
+      @ Tag.ci_disabled "Bad_file_descriptor")
+  (* FIXME: https://gitlab.com/nomadic-labs/tezt/-/issues/13
+     Fatal error: exception Bad file descriptor` errors
+  *)
+  @@
+  fun () ->
   let*! r = run_nodes_fd ~addr:Node.default_ipv6_addr client server in
   match r with
   | Ok () -> unit
@@ -358,17 +339,13 @@ let test_locally_closed_read_incoming () =
     ~__FILE__
     ~title:"p2p fd locally closed read incoming"
     ~tags:
-      [
-        "p2p";
-        "fd";
-        "locally_closed";
-        "read";
-        (* FIXME: https://gitlab.com/nomadic-labs/tezt/-/issues/13
-           Fatal error: exception Bad file descriptor` errors
-        *)
-        Tag.ci_disabled;
-      ]
-  @@ fun () ->
+      (["p2p"; "fd"; "locally_closed"; "read"]
+      @ Tag.ci_disabled "Bad_file_descriptor")
+  (* FIXME: https://gitlab.com/nomadic-labs/tezt/-/issues/13
+     Fatal error: exception Bad file descriptor` errors
+  *)
+  @@
+  fun () ->
   let*! r = run_nodes_fd ~addr:Node.default_ipv6_addr client server in
   match r with
   | Ok () -> unit
@@ -412,16 +389,11 @@ let test_locally_closed_write_outgoing () =
     ~__FILE__
     ~title:"p2p fd locally closed write outgoing"
     ~tags:
-      [
-        "p2p";
-        "fd";
-        "locally_closed";
-        "write";
-        (* FIXME: https://gitlab.com/nomadic-labs/tezt/-/issues/13
-           Fatal error: exception Bad file descriptor` errors
-        *)
-        Tag.ci_disabled;
-      ]
+      (["p2p"; "fd"; "locally_closed"; "write"]
+       (* FIXME: https://gitlab.com/nomadic-labs/tezt/-/issues/13
+          Fatal error: exception Bad file descriptor` errors
+       *)
+      @ Tag.ci_disabled "Bad_file_descriptor")
   @@ fun () ->
   let*! r = run_nodes_fd ~addr:Node.default_ipv6_addr client server in
   match r with
@@ -466,16 +438,11 @@ let test_locally_closed_write_incoming () =
     ~__FILE__
     ~title:"p2p fd locally closed write incoming"
     ~tags:
-      [
-        "p2p";
-        "fd";
-        "locally_closed";
-        "write";
-        (* FIXME: https://gitlab.com/nomadic-labs/tezt/-/issues/13
-           Fatal error: exception Bad file descriptor` errors
-        *)
-        Tag.ci_disabled;
-      ]
+      (["p2p"; "fd"; "locally_closed"; "write"]
+       (* FIXME: https://gitlab.com/nomadic-labs/tezt/-/issues/13
+          Fatal error: exception Bad file descriptor` errors
+       *)
+      @ Tag.ci_disabled "Bad_file_descriptor")
   @@ fun () ->
   let*! r = run_nodes_fd ~addr:Node.default_ipv6_addr client server in
   match r with

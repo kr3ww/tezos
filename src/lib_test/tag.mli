@@ -63,7 +63,7 @@ val flaky : string
     The test is not to be run in the CI.
     You must provide a comment to explain why the test is disabled.
     For flaky tests, {!flaky} should be preferred to [ci_disabled]. *)
-val ci_disabled : string
+val ci_disabled : string -> string list
 
 (** ["memory_3k"]: tag memory hungry tests ( >3 GB of memory ). *)
 val memory_3k : string

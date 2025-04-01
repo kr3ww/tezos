@@ -416,7 +416,7 @@ let consistency_test =
     ~title:"KVS and SQLite3 stores consistency"
     ~stop_after:(`Timeout 30.)
     ~__FILE__
-    ~tags:["kvs"; "sqlite"; Tag.ci_disabled]
+    ~tags:(["kvs"; "sqlite"] @ Tag.ci_disabled "TODO")
     ~gen:(Helpers.gen 20)
     ~property
     ()
@@ -518,7 +518,7 @@ let () =
     ~seed:Random
     ~__FILE__
     ~title
-    ~tags:["kvs"; "sqlite"; Tag.ci_disabled]
+    ~tags:(["kvs"; "sqlite"] @ Tag.ci_disabled "TODO")
   @@ fun () ->
   let*! res = migration_skip_list_test () in
   match res with

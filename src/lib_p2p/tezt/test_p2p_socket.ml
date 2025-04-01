@@ -59,15 +59,11 @@ let nack_test () =
     ~__FILE__
     ~title:"p2p socket nack"
     ~tags:
-      [
-        (* FIXME: https://gitlab.com/tezos/tezos/-/issues/5903
-           The tests using forked processes are ci_disabled, EBADF error is raised.
-        *)
-        Tag.ci_disabled;
-        "p2p";
-        "socket";
-        "nack";
-      ]
+      ((* FIXME: https://gitlab.com/tezos/tezos/-/issues/5903
+          The tests using forked processes are ci_disabled, EBADF error is raised.
+       *)
+       Tag.ci_disabled "EBADF_raised"
+      @ ["p2p"; "socket"; "nack"])
   @@ fun () ->
   let open Lwt_result_syntax in
   let encoding = Data_encoding.bytes in
@@ -113,15 +109,11 @@ module Self_identification = struct
       ~__FILE__
       ~title:"p2p socket self peer id"
       ~tags:
-        [
-          (* FIXME: https://gitlab.com/tezos/tezos/-/issues/5903
-             The tests using forked processes are ci_disabled, EBADF error is raised.
-          *)
-          Tag.ci_disabled;
-          "p2p";
-          "socket";
-          "self_identification";
-        ]
+        (Tag.ci_disabled "EBADF_error"
+         (* FIXME: https://gitlab.com/tezos/tezos/-/issues/5903
+            The tests using forked processes are ci_disabled, EBADF error is raised.
+         *)
+        @ ["p2p"; "socket"; "self_identification"])
     @@ fun () ->
     let server _ch sched socket =
       let open Lwt_result_syntax in
@@ -170,15 +162,11 @@ module Self_identification = struct
       ~__FILE__
       ~title:"p2p socket self connection message"
       ~tags:
-        [
-          (* FIXME: https://gitlab.com/tezos/tezos/-/issues/5903
+        (Tag.ci_disabled "EBADF_error"
+        @ (* FIXME: https://gitlab.com/tezos/tezos/-/issues/5903
              The tests using forked processes are ci_disabled, EBADF error is raised.
           *)
-          Tag.ci_disabled;
-          "p2p";
-          "socket";
-          "self_identification";
-        ]
+        ["p2p"; "socket"; "self_identification"])
     @@ fun () ->
     let server _ch sched socket =
       let open Lwt_result_syntax in

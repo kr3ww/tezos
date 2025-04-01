@@ -301,7 +301,7 @@ let check ?(tags = []) label test ~protocol ~executors =
 *)
 let check_contract_cache_lowers_gas_consumption ~protocol =
   check
-    ~tags:[Tag.ci_disabled]
+    ~tags:(Tag.ci_disabled "TODO")
     "contract cache lowers gas consumption"
     ~protocol
   @@ fun () ->
@@ -328,7 +328,7 @@ let check_contract_cache_lowers_gas_consumption ~protocol =
 *)
 let check_full_cache ~protocol =
   check
-    ~tags:[Tag.ci_disabled]
+    ~tags:(Tag.ci_disabled "TODO")
     "contract cache does not go beyond its size limit"
     ~protocol
   @@ fun () ->
@@ -379,7 +379,7 @@ let check_block_impact_on_cache ~protocol =
   check
     "one cannot violate the cache size limit"
     ~protocol
-    ~tags:["memory"; "limit"; Tag.ci_disabled]
+    ~tags:(["memory"; "limit"] @ Tag.ci_disabled "TODO")
   @@ fun () ->
   let* node, client = init1 ~protocol in
 
@@ -458,7 +458,7 @@ let check_block_impact_on_cache ~protocol =
 *)
 let check_cache_backtracking_during_chain_reorganization ~protocol =
   check
-    ~tags:[Tag.ci_disabled]
+    ~tags:(Tag.ci_disabled "TODO")
     "the cache handles chain reorganizations"
     ~protocol
   @@ fun () ->
@@ -584,7 +584,7 @@ let check_reloading_efficiency ~protocol body =
 
 *)
 let check_cache_reloading_is_not_too_slow ~protocol =
-  let tags = ["reload"; "performance"; Tag.ci_disabled] in
+  let tags = ["reload"; "performance"] @ Tag.ci_disabled "TODO" in
   check "a node reloads a full cache sufficiently fast" ~protocol ~tags
   @@ fun () ->
   check_reloading_efficiency ~protocol @@ fun client ->
@@ -645,7 +645,7 @@ let gas_from_simulation client chain_id contract_id ?blocks_before_activation
 let check_simulation_takes_cache_into_account ~protocol =
   check
     "operation simulation takes cache into account"
-    ~tags:["simulation"; Tag.ci_disabled]
+    ~tags:(["simulation"] @ Tag.ci_disabled "TODO")
     ~protocol
   @@ fun () ->
   let* _, client = init1 ~protocol in
@@ -690,7 +690,7 @@ let check_simulation_close_to_protocol_user_activation ~executors ~migrate_from
           upgrades"
          (Protocol.name migrate_from)
          (Protocol.name migrate_to))
-    ~tags:["cache"; "simulation"; "user"; "upgrade"; Tag.ci_disabled]
+    ~tags:(["cache"; "simulation"; "user"; "upgrade"] @ Tag.ci_disabled "TODO")
     ~team
     ~timeout:(Minutes 2000)
     ~executors
@@ -790,7 +790,7 @@ let check_simulation_close_to_protocol_auto_activation ~executors ~migrate_from
           automatic upgrades"
          (Protocol.name migrate_from)
          (Protocol.name migrate_to))
-    ~tags:["cache"; "simulation"; "auto"; "upgrade"; Tag.ci_disabled]
+    ~tags:(["cache"; "simulation"; "auto"; "upgrade"] @ Tag.ci_disabled "TODO")
     ~team
     ~timeout:(Minutes 2000)
     ~executors

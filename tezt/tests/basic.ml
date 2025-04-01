@@ -70,7 +70,7 @@ let () =
   Test.register
     ~__FILE__
     ~title:"meta: failing test with tag ci_disabled"
-    ~tags:[Tag.ci_disabled]
+    ~tags:(Tag.ci_disabled "test_disabled_flag")
     ~uses:
       [
         Constant.octez_node;
