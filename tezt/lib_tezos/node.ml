@@ -980,8 +980,13 @@ let do_runlike_command ?env ?(on_terminate = fun _ -> ()) ?event_level
     List.iter (fun pending -> Lwt.wakeup_later pending None) pending ;
     unit
   in
+  let env =
+    match env with
+    | None -> String_map.singleton "TEZOS_EIO_MAIN_RUN" "true"
+    | Some env -> String_map.add "TEZOS_EIO_MAIN_RUN" "true" env
+  in
   run
-    ?env
+    ~env
     ?runner:node.persistent_state.runner
     ?event_level
     ?event_sections_levels
