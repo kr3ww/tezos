@@ -539,7 +539,6 @@ type 'transaction_object blockv2 = {
   receiptRoot : hash;
   miner : hex;
   difficulty : quantity;
-  totalDifficulty : quantity;
   extraData : hex;
   size : quantity;
   gasLimit : quantity;
@@ -598,7 +597,6 @@ let get_blockv2 (block : 'a block) : 'a blockv2 =
     receiptRoot = block.receiptRoot;
     miner = block.miner;
     difficulty = block.difficulty;
-    totalDifficulty = block.totalDifficulty;
     extraData = block.extraData;
     size = block.size;
     gasLimit = block.gasLimit;
@@ -634,7 +632,7 @@ let get_blockv1 (block : 'a blockv2) : 'a block =
     receiptRoot = block.receiptRoot;
     miner = block.miner;
     difficulty = block.difficulty;
-    totalDifficulty = block.totalDifficulty;
+    totalDifficulty = Qty.zero;
     extraData = block.extraData;
     size = block.size;
     gasLimit = block.gasLimit;
@@ -663,7 +661,6 @@ let blockv2_encoding transaction_object_encoding =
            receiptRoot;
            miner;
            difficulty;
-           totalDifficulty;
            extraData;
            size;
            gasLimit;
@@ -690,7 +687,6 @@ let blockv2_encoding transaction_object_encoding =
             receiptRoot,
             miner ),
           ( difficulty,
-            totalDifficulty,
             extraData,
             size,
             gasLimit,
@@ -716,7 +712,6 @@ let blockv2_encoding transaction_object_encoding =
                receiptRoot,
                miner ),
              ( difficulty,
-               totalDifficulty,
                extraData,
                size,
                gasLimit,
@@ -743,7 +738,6 @@ let blockv2_encoding transaction_object_encoding =
         receiptRoot;
         miner;
         difficulty;
-        totalDifficulty;
         extraData;
         size;
         gasLimit;
@@ -772,9 +766,8 @@ let blockv2_encoding transaction_object_encoding =
              (req "stateRoot" hash_encoding)
              (req "receiptsRoot" hash_encoding)
              (req "miner" hex_encoding))
-          (obj10
+          (obj9
              (req "difficulty" quantity_encoding)
-             (req "totalDifficulty" quantity_encoding)
              (req "extraData" hex_encoding)
              (req "size" quantity_encoding)
              (req "gasLimit" quantity_encoding)

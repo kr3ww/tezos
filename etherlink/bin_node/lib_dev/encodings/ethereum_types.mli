@@ -176,7 +176,6 @@ type 'transaction_object blockv2 = {
   receiptRoot : hash;
   miner : hex;
   difficulty : quantity;
-  totalDifficulty : quantity;
   extraData : hex;
   size : quantity;
   gasLimit : quantity;
