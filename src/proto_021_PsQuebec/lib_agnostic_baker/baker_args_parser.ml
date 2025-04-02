@@ -36,45 +36,6 @@ let parse_operations =
 let parse_state_recorder state_recorder =
   if state_recorder then Baking_configuration.Filesystem else Memory
 
-let parse_configuration
-    Configuration.
-      {
-        pidfile;
-        node_version_check_bypass;
-        node_version_allowed;
-        minimal_fees;
-        minimal_nanotez_per_gas_unit;
-        minimal_nanotez_per_byte;
-        force_apply_from_round;
-        keep_alive;
-        liquidity_baking_vote;
-        adaptive_issuance_vote;
-        per_block_vote_file;
-        extra_operations;
-        dal_node_endpoint;
-        without_dal;
-        state_recorder;
-        pre_emptive_forge_time;
-        remote_calls_timeout;
-      } =
-  ( pidfile,
-    node_version_check_bypass,
-    node_version_allowed,
-    parse_minimal_fees minimal_fees,
-    minimal_nanotez_per_gas_unit,
-    minimal_nanotez_per_byte,
-    force_apply_from_round,
-    keep_alive,
-    parse_per_block_vote liquidity_baking_vote,
-    parse_per_block_vote adaptive_issuance_vote,
-    per_block_vote_file,
-    parse_operations extra_operations,
-    dal_node_endpoint,
-    without_dal,
-    parse_state_recorder state_recorder,
-    pre_emptive_forge_time,
-    remote_calls_timeout )
-
 let parse_baking_mode baking_mode =
   match baking_mode with
   | Some local_data_dir_path -> Baking_commands.Local {local_data_dir_path}

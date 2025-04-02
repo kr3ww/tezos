@@ -756,24 +756,12 @@ let baker_args =
     pre_emptive_forge_time_arg
     remote_calls_timeout_arg
 
-let run_baker
-    ( pidfile,
-      node_version_check_bypass,
-      node_version_allowed,
-      minimal_fees,
-      minimal_nanotez_per_gas_unit,
-      minimal_nanotez_per_byte,
-      force_apply_from_round,
-      keep_alive,
-      liquidity_baking_vote,
-      adaptive_issuance_vote,
-      per_block_vote_file,
-      extra_operations,
-      dal_node_endpoint,
-      without_dal,
-      state_recorder,
-      pre_emptive_forge_time,
-      remote_calls_timeout ) baking_mode sources cctxt =
+let run_baker ~pidfile ~node_version_check_bypass ~node_version_allowed
+    ~minimal_fees ~minimal_nanotez_per_gas_unit ~minimal_nanotez_per_byte
+    ~force_apply_from_round ~keep_alive ~liquidity_baking_vote
+    ~adaptive_issuance_vote ~per_block_vote_file ~extra_operations
+    ~dal_node_endpoint ~without_dal ~state_recorder ~pre_emptive_forge_time
+    ~remote_calls_timeout ~baking_mode ~sources cctxt =
   let open Lwt_result_syntax in
   may_lock_pidfile pidfile @@ fun () ->
   let* () =
@@ -841,17 +829,92 @@ let baker_commands () : Protocol_client_context.full Tezos_clic.command list =
            ~desc:"Path to the node data directory (e.g. $HOME/.tezos-node)"
            directory_parameter
       @@ sources_param)
-      (fun args local_data_dir_path sources cctxt ->
-        let baking_mode = Local {local_data_dir_path} in
-        run_baker args baking_mode sources cctxt);
+      (fun ( pidfile,
+             node_version_check_bypass,
+             node_version_allowed,
+             minimal_fees,
+             minimal_nanotez_per_gas_unit,
+             minimal_nanotez_per_byte,
+             force_apply_from_round,
+             keep_alive,
+             liquidity_baking_vote,
+             adaptive_issuance_vote,
+             per_block_vote_file,
+             extra_operations,
+             dal_node_endpoint,
+             without_dal,
+             state_recorder,
+             pre_emptive_forge_time,
+             remote_calls_timeout )
+           local_data_dir_path
+           sources
+           cctxt ->
+        run_baker
+          ~pidfile
+          ~node_version_check_bypass
+          ~node_version_allowed
+          ~minimal_fees
+          ~minimal_nanotez_per_gas_unit
+          ~minimal_nanotez_per_byte
+          ~force_apply_from_round
+          ~keep_alive
+          ~liquidity_baking_vote
+          ~adaptive_issuance_vote
+          ~per_block_vote_file
+          ~extra_operations
+          ~dal_node_endpoint
+          ~without_dal
+          ~state_recorder
+          ~pre_emptive_forge_time
+          ~remote_calls_timeout
+          ~baking_mode:(Local {local_data_dir_path})
+          ~sources
+          cctxt);
     command
       ~group
       ~desc:"Launch the baker daemon using RPCs only."
       baker_args
       (prefixes ["run"; "remotely"] @@ sources_param)
-      (fun args sources cctxt ->
-        let baking_mode = Remote in
-        run_baker args baking_mode sources cctxt);
+      (fun ( pidfile,
+             node_version_check_bypass,
+             node_version_allowed,
+             minimal_fees,
+             minimal_nanotez_per_gas_unit,
+             minimal_nanotez_per_byte,
+             force_apply_from_round,
+             keep_alive,
+             liquidity_baking_vote,
+             adaptive_issuance_vote,
+             per_block_vote_file,
+             extra_operations,
+             dal_node_endpoint,
+             without_dal,
+             state_recorder,
+             pre_emptive_forge_time,
+             remote_calls_timeout )
+           sources
+           cctxt ->
+        run_baker
+          ~pidfile
+          ~node_version_check_bypass
+          ~node_version_allowed
+          ~minimal_fees
+          ~minimal_nanotez_per_gas_unit
+          ~minimal_nanotez_per_byte
+          ~force_apply_from_round
+          ~keep_alive
+          ~liquidity_baking_vote
+          ~adaptive_issuance_vote
+          ~per_block_vote_file
+          ~extra_operations
+          ~dal_node_endpoint
+          ~without_dal
+          ~state_recorder
+          ~pre_emptive_forge_time
+          ~remote_calls_timeout
+          ~baking_mode:Remote
+          ~sources
+          cctxt);
     command
       ~group
       ~desc:"Launch the VDF daemon"

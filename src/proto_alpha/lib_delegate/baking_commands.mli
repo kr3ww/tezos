@@ -26,25 +26,27 @@
 type baking_mode = Local of {local_data_dir_path : string} | Remote
 
 val run_baker :
-  string option
-  * bool
-  * string option
-  * Protocol.Alpha_context.Tez.t
-  * Q.t
-  * Q.t
-  * int option
-  * bool
-  * Protocol.Per_block_votes_repr.per_block_vote option
-  * Protocol.Per_block_votes_repr.per_block_vote option
-  * string option
-  * Baking_configuration.Operations_source.t option
-  * Uri.t option
-  * bool
-  * Baking_configuration.state_recorder_config
-  * Q.t option
-  * Q.t option ->
-  baking_mode ->
-  Environment.Signature.public_key_hash list ->
+  pidfile:string option ->
+  node_version_check_bypass:bool ->
+  node_version_allowed:string option ->
+  minimal_fees:Tezos_raw_protocol_alpha.Alpha_context.Tez.t ->
+  minimal_nanotez_per_gas_unit:Q.t ->
+  minimal_nanotez_per_byte:Q.t ->
+  force_apply_from_round:int option ->
+  keep_alive:bool ->
+  liquidity_baking_vote:
+    Tezos_raw_protocol_alpha.Per_block_votes_repr.per_block_vote option ->
+  adaptive_issuance_vote:
+    Tezos_raw_protocol_alpha.Per_block_votes_repr.per_block_vote option ->
+  per_block_vote_file:string option ->
+  extra_operations:Baking_configuration.Operations_source.t option ->
+  dal_node_endpoint:Uri.t option ->
+  without_dal:bool ->
+  state_recorder:Baking_configuration.state_recorder_config ->
+  pre_emptive_forge_time:Q.t option ->
+  remote_calls_timeout:Q.t option ->
+  baking_mode:baking_mode ->
+  sources:Environment.Signature.public_key_hash list ->
   Protocol_client_context.full ->
   unit Error_monad.tzresult Lwt.t
 
