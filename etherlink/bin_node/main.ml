@@ -164,7 +164,7 @@ module Params = struct
 
   let tez_l2_address =
     Tezos_clic.parameter (fun _ address ->
-        Lwt.return (Signature.Public_key_hash.of_b58check address))
+        Lwt.return (Signature.V1.Public_key_hash.of_b58check address))
 
   let l2_level =
     Tezos_clic.parameter (fun () s ->

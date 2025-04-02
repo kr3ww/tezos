@@ -57,11 +57,13 @@ let sequencer_key = EVM.make "/sequencer"
 let maximum_gas_per_transaction = EVM.make "/maximum_gas_per_transaction"
 
 module Tez_accounts = struct
+  open Tezos_types
+
   let accounts_path = Tezlink.make "/context/contracts/index/"
 
   let balance_path = "/balance"
 
-  let account addr = accounts_path ^ Signature.Public_key_hash.to_string addr
+  let account addr = accounts_path ^ address_to_string addr
 
   let balance addr = account addr ^ balance_path
 end

@@ -5,6 +5,8 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+module Imported_protocol = Tezos_protocol_021_PsQuebec
+
 (* WIP: Minimal Block Tezos (should be equal to shell_block header) *)
 type block = {
   number : Ethereum_types.quantity;
@@ -42,6 +44,18 @@ let block_from_binary bytes =
   else raise (Invalid_argument "Expected a string of length 44")
 
 (* We don't yet support smart contracts so all addresses are implicit accounts. *)
-type address = Signature.public_key_hash
+type address = Signature.V1.public_key_hash
 
-type quantity = Ethereum_types.quantity
+let address_to_bytes =
+  Data_encoding.Binary.to_bytes_exn
+    Imported_protocol.Protocol.Alpha_context.Contract.implicit_encoding
+
+let address_to_string s = Bytes.to_string (address_to_bytes s)
+
+let address_of_string s =
+  let bytes = Bytes.of_string s in
+  Data_encoding.Binary.of_bytes_exn
+    Imported_protocol.Protocol.Alpha_context.Contract.implicit_encoding
+    bytes
+
+module Tez = Imported_protocol.Protocol.Alpha_context.Tez

@@ -126,7 +126,7 @@ val eth_provision_balance :
 val tez_provision_balance :
   ?block_number:Ethereum_types.quantity ->
   Tezos_types.address ->
-  Tezos_types.quantity ->
+  Tezos_types.Tez.t ->
   unit tzresult Lwt.t
 
 (** [patch_sequencer_key public_key] modifies the in memory state of the

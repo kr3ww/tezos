@@ -5,6 +5,8 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+module Imported_protocol = Tezos_protocol_021_PsQuebec
+
 type block = {
   number : Ethereum_types.quantity;
   hash : Ethereum_types.block_hash;
@@ -18,6 +20,10 @@ val genesis_parent_hash : Ethereum_types.block_hash
 
 val block_from_binary : bytes -> block
 
-type address = Signature.public_key_hash
+type address = Signature.V1.public_key_hash
 
-type quantity = Ethereum_types.quantity
+val address_to_string : address -> string
+
+val address_of_string : string -> address
+
+module Tez = Imported_protocol.Protocol.Alpha_context.Tez

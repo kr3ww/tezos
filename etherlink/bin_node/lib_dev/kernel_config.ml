@@ -109,6 +109,7 @@ let make_l2 ~boostrap_balance ?eth_bootstrap_accounts ?tez_bootstrap_accounts
     match tez_bootstrap_accounts with
     | None -> []
     | Some tez_bootstrap_accounts ->
+        let open Tezos_types in
         let balance = padded_32_le_int_bytes boostrap_balance in
         List.map
           (fun address ->
@@ -119,7 +120,7 @@ let make_l2 ~boostrap_balance ?eth_bootstrap_accounts ?tez_bootstrap_accounts
                   "context";
                   "contracts";
                   "index";
-                  Signature.Public_key_hash.to_string address;
+                  address_to_string address;
                 ]
               (Some ("balance", balance)))
           tez_bootstrap_accounts
@@ -198,6 +199,7 @@ let make ~mainnet_compat ~boostrap_balance ?l2_chain_ids ?eth_bootstrap_accounts
     match tez_bootstrap_accounts with
     | None -> []
     | Some tez_bootstrap_accounts ->
+        let open Tezos_types in
         let balance = padded_32_le_int_bytes boostrap_balance in
         List.map
           (fun address ->
@@ -208,7 +210,7 @@ let make ~mainnet_compat ~boostrap_balance ?l2_chain_ids ?eth_bootstrap_accounts
                   "context";
                   "contracts";
                   "index";
-                  Signature.Public_key_hash.to_string address;
+                  address_to_string address;
                 ]
               (Some ("balance", balance)))
           tez_bootstrap_accounts
