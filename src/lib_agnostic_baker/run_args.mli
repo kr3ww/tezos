@@ -21,4 +21,4 @@ val get_endpoint : string list -> string
 
 (** [get_base_dir args] returns the value associated to the [--base-dir] argument
     amongst [args]. *)
-val get_base_dir : string list -> string option
+val get_base_dir : string list -> string
