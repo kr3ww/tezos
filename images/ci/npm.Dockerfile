@@ -13,7 +13,7 @@ ARG NPM_REGISTRY
 RUN --mount=type=secret,id=npm_token \
     if [ -n "$NPM_REGISTRY" ] ; then \
       npm set registry "$NPM_REGISTRY" && \
-      npm set //${NPM_REGISTRY_DOMAIN}:_authToken=$(cat /run/secrets/npm_token); \
+      npm set //"${NPM_REGISTRY_DOMAIN}":_authToken="$(cat /run/secrets/npm_token)"; \
     fi
 
 # Make npm verbose
@@ -21,8 +21,8 @@ RUN --mount=type=secret,id=npm_token \
 #RUN alias npm="npm --verbose" #"npm --ddd"
 # DL3059 info: Multiple consecutive `RUN` instructions. Consider consolidation.
 # hadolint ignore=DL3059
-RUN npm --ddd install -g solc@0.8.26
+RUN npm --dd install -g solc@0.8.26
 # hadolint ignore=DL3059
-RUN npm --ddd install -g eth-cli@2.0.2
+RUN npm --dd install -g eth-cli@2.0.2
 # hadolint ignore=DL3059
-RUN npm --ddd install -g "@datadog/datadog-ci@2.48.0"
+RUN npm --dd install -g "@datadog/datadog-ci@2.48.0"
