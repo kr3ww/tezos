@@ -552,7 +552,15 @@ let dispatch_request (rpc_server_family : Rpc_types.rpc_server_family)
                   block_param
                   (module Backend_rpc)
               in
-              rpc_ok (Ethereum_types.get_blockv2 block)
+              let block_transactions =
+                match block.transactions with
+                | TxFull tx_full ->
+                    TxFull (List.map Transaction_object.t_to_t2 tx_full)
+                | TxHash hash_list -> TxHash hash_list
+              in
+              let block = Ethereum_types.get_blockv2 block in
+              let block = {block with transactions = block_transactions} in
+              rpc_ok block
             in
             build_with_input ~f module_ parameters
         | Get_block_by_hash.Method ->

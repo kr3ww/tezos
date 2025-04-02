@@ -584,7 +584,7 @@ type 'transaction_object block = {
   prevRandao : block_hash option;
 }
 
-let get_blockv2 (block : 'a block) : 'a blockv2 =
+let get_blockv2 (block : 'a block) : 'b blockv2 =
   {
     number = block.number;
     hash = block.hash;

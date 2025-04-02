@@ -335,12 +335,12 @@ module Get_block_by_number = struct
 
   type input = Block_parameter.t * bool
 
-  type output = Transaction_object.t blockv2
+  type output = Transaction_object.t2 blockv2
 
   let input_encoding =
     Data_encoding.tup2 Block_parameter.encoding Data_encoding.bool
 
-  let output_encoding = blockv2_encoding Transaction_object.encoding
+  let output_encoding = blockv2_encoding Transaction_object.encoding2
 
   let method_ = "eth_getBlockByNumber"
 
