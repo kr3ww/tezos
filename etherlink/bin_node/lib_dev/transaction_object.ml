@@ -239,6 +239,256 @@ module EIP_1559 = struct
             (req "s" hex_encoding)))
 end
 
+module EIP_2930_V2 = struct
+  type t = {
+    chain_id : quantity;
+    block_hash : block_hash option;
+    block_number : quantity option;
+    from : address;
+    gas : quantity;
+    gas_price : quantity;
+    hash : hash;
+    input : hex;
+    nonce : quantity;
+    to_ : address option;
+    transaction_index : quantity option;
+    value : quantity;
+    access_list : access list;
+    (* In EIP-2930 v = yParity *)
+    y_parity : quantity;
+    v : quantity;
+    r : hex;
+    s : hex;
+  }
+
+  let encoding =
+    let open Data_encoding in
+    conv
+      (function
+        | {
+            chain_id;
+            block_hash;
+            block_number;
+            from;
+            gas;
+            gas_price;
+            hash;
+            input;
+            nonce;
+            to_;
+            transaction_index;
+            value;
+            access_list;
+            y_parity;
+            v;
+            r;
+            s;
+          } ->
+            ( ( chain_id,
+                block_hash,
+                block_number,
+                from,
+                gas,
+                gas_price,
+                hash,
+                input,
+                nonce,
+                to_ ),
+              (transaction_index, value, access_list, y_parity, v, r, s) ))
+      (fun ( ( chain_id,
+               block_hash,
+               block_number,
+               from,
+               gas,
+               gas_price,
+               hash,
+               input,
+               nonce,
+               to_ ),
+             (transaction_index, value, access_list, y_parity, v, r, s) ) ->
+        {
+          chain_id;
+          block_hash;
+          block_number;
+          from;
+          gas;
+          gas_price;
+          hash;
+          input;
+          nonce;
+          to_;
+          transaction_index;
+          value;
+          access_list;
+          y_parity;
+          v;
+          r;
+          s;
+        })
+      (merge_objs
+         (obj10
+            (req "chainId" quantity_encoding)
+            (req "blockHash" (option block_hash_encoding))
+            (req "blockNumber" (option quantity_encoding))
+            (req "from" address_encoding)
+            (req "gas" quantity_encoding)
+            (req "gasPrice" quantity_encoding)
+            (req "hash" hash_encoding)
+            (req "input" hex_encoding)
+            (req "nonce" quantity_encoding)
+            (req "to" (option address_encoding)))
+         (obj7
+            (req "transactionIndex" (option quantity_encoding))
+            (req "value" quantity_encoding)
+            (req "access_list" (list access_encoding))
+            (req "yParity" quantity_encoding)
+            (req "v" quantity_encoding)
+            (req "r" hex_encoding)
+            (req "s" hex_encoding)))
+end
+
+module EIP_1559_V2 = struct
+  type t = {
+    chain_id : quantity;
+    hash : hash;
+    nonce : quantity;
+    block_hash : block_hash option;
+    block_number : quantity option;
+    transaction_index : quantity option;
+    from : address;
+    to_ : address option;
+    value : quantity;
+    gas : quantity;
+    max_fee_per_gas : quantity;
+    max_priority_fee_per_gas : quantity;
+    (* Even though EIP-1559 transactions use maxFeePerGas and maxPriorityFeePerGas,
+       many Ethereum nodes and APIs (like Geth) still compute and return a gasPrice
+       field for compatibility.
+       It's basically: min(maxFeePerGas,baseFeePerGas+maxPriorityFeePerGas). *)
+    gas_price : quantity;
+    access_list : access list;
+    input : hex;
+    (* In EIP-1559 v = yParity *)
+    y_parity : quantity;
+    v : quantity;
+    r : hex;
+    s : hex;
+  }
+
+  let encoding =
+    let open Data_encoding in
+    conv
+      (fun {
+             chain_id;
+             hash;
+             nonce;
+             block_hash;
+             block_number;
+             transaction_index;
+             from;
+             to_;
+             value;
+             gas;
+             max_fee_per_gas;
+             max_priority_fee_per_gas;
+             gas_price;
+             access_list;
+             input;
+             y_parity;
+             v;
+             r;
+             s;
+           } ->
+        ( ( chain_id,
+            hash,
+            nonce,
+            block_hash,
+            block_number,
+            transaction_index,
+            from,
+            to_,
+            value,
+            gas ),
+          ( max_fee_per_gas,
+            max_priority_fee_per_gas,
+            gas_price,
+            access_list,
+            input,
+            y_parity,
+            v,
+            r,
+            s ) ))
+      (fun ( ( chain_id,
+               hash,
+               nonce,
+               block_hash,
+               block_number,
+               transaction_index,
+               from,
+               to_,
+               value,
+               gas ),
+             ( max_fee_per_gas,
+               max_priority_fee_per_gas,
+               gas_price,
+               access_list,
+               input,
+               y_parity,
+               v,
+               r,
+               s ) ) ->
+        {
+          chain_id;
+          hash;
+          nonce;
+          block_hash;
+          block_number;
+          transaction_index;
+          from;
+          to_;
+          value;
+          gas;
+          max_fee_per_gas;
+          max_priority_fee_per_gas;
+          gas_price;
+          access_list;
+          input;
+          y_parity;
+          v;
+          r;
+          s;
+        })
+      (merge_objs
+         (obj10
+            (req "chainId" quantity_encoding)
+            (req "hash" hash_encoding)
+            (req "nonce" quantity_encoding)
+            (req "blockHash" (option block_hash_encoding))
+            (req "blockNumber" (option quantity_encoding))
+            (req "transactionIndex" (option quantity_encoding))
+            (req "from" address_encoding)
+            (req "to" (option address_encoding))
+            (req "value" quantity_encoding)
+            (req "gas" quantity_encoding))
+         (obj9
+            (req "maxFeePerGas" quantity_encoding)
+            (req "maxPriorityFeePerGas" quantity_encoding)
+            (req "gasPrice" quantity_encoding)
+            (req "access_list" (list access_encoding))
+            (req "input" hex_encoding)
+            (req "yParity" quantity_encoding)
+            (req "v" quantity_encoding)
+            (req "r" hex_encoding)
+            (req "s" hex_encoding)))
+end
+
+type t2 =
+  | Kernel_V2 of legacy_transaction_object
+      (** Transaction object read from the durable storage. *)
+  | Legacy_V2 of legacy_transaction_object
+  | EIP_2930_V2 of EIP_2930_V2.t
+  | EIP_1559_V2 of EIP_1559_V2.t
+
 type t =
   | Kernel of legacy_transaction_object
       (** Transaction object read from the durable storage. *)
@@ -474,3 +724,88 @@ let encoding =
         (function Kernel o -> Some o | _ -> None)
         (fun o -> Kernel o);
     ]
+
+let encoding2 =
+  let open Data_encoding in
+  union
+    [
+      case
+        ~title:"legacy"
+        (Tag 0)
+        Ethereum_types.legacy_transaction_object_encoding
+        (function Legacy_V2 o -> Some o | _ -> None)
+        (fun o -> Legacy_V2 o);
+      case
+        ~title:"eip-2930-v2"
+        (Tag 1)
+        (merge_objs (obj1 (req "type" (constant "0x01"))) EIP_2930_V2.encoding)
+        (function EIP_2930_V2 o -> Some ((), o) | _ -> None)
+        (fun ((), o) -> EIP_2930_V2 o);
+      case
+        ~title:"eip-1559-v2"
+        (Tag 2)
+        (merge_objs (obj1 (req "type" (constant "0x02"))) EIP_1559_V2.encoding)
+        (function EIP_1559_V2 o -> Some ((), o) | _ -> None)
+        (fun ((), o) -> EIP_1559_V2 o);
+      case
+        ~title:"kernel"
+        (Tag 255)
+        Ethereum_types.legacy_transaction_object_encoding
+        (function Kernel_V2 o -> Some o | _ -> None)
+        (fun o -> Kernel_V2 o);
+    ]
+
+let t_to_t2 = function
+  | Legacy x -> Legacy_V2 x
+  | Kernel x -> Kernel_V2 x
+  | EIP_1559 x ->
+      let gas_price =
+        (* TODO: base_fee_per_gas is missing, should be decoded from the RLP, here it's just
+           a quick dirty patch to validate the issue. *)
+        let (Qty max_fee_per_gas) = x.max_fee_per_gas in
+        let (Qty max_priority_fee_per_gas) = x.max_priority_fee_per_gas in
+        Qty (min max_fee_per_gas max_priority_fee_per_gas)
+      in
+      EIP_1559_V2
+        {
+          chain_id = x.chain_id;
+          hash = x.hash;
+          nonce = x.nonce;
+          block_hash = x.block_hash;
+          block_number = x.block_number;
+          transaction_index = x.transaction_index;
+          from = x.from;
+          to_ = x.to_;
+          value = x.value;
+          gas = x.gas;
+          max_fee_per_gas = x.max_fee_per_gas;
+          max_priority_fee_per_gas = x.max_priority_fee_per_gas;
+          gas_price;
+          access_list = x.access_list;
+          input = x.input;
+          y_parity = x.v;
+          v = x.v;
+          r = x.r;
+          s = x.s;
+        }
+  | EIP_2930 x ->
+      EIP_2930_V2
+        {
+          chain_id = x.chain_id;
+          hash = x.hash;
+          nonce = x.nonce;
+          block_hash = x.block_hash;
+          block_number = x.block_number;
+          transaction_index = x.transaction_index;
+          from = x.from;
+          to_ = x.to_;
+          value = x.value;
+          gas = x.gas;
+          gas_price = x.gas_price;
+          access_list = x.access_list;
+          input = x.input;
+          y_parity = x.v;
+          v = x.v;
+          r = x.r;
+          s = x.s;
+        }

@@ -514,11 +514,11 @@ module Get_transaction_by_hash = struct
 
   type input = hash
 
-  type output = Transaction_object.t option
+  type output = Transaction_object.t2 option
 
   let input_encoding = Data_encoding.tup1 hash_encoding
 
-  let output_encoding = Data_encoding.option Transaction_object.encoding
+  let output_encoding = Data_encoding.option Transaction_object.encoding2
 
   let method_ = "eth_getTransactionByHash"
 

@@ -94,4 +94,4 @@ let get_transaction_by_hash ~keep_alive ~base tx_hash =
     ~base
     ~path:Resto.Path.root
     (get_transaction_by_hash_request tx_hash)
-    Get_transaction_by_hash.output_encoding
+    (Data_encoding.option Transaction_object.encoding)

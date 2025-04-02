@@ -222,7 +222,7 @@ module Get_transaction_receipt :
 module Get_transaction_by_hash :
   METHOD
     with type input = Ethereum_types.hash
-     and type output = Transaction_object.t option
+     and type output = Transaction_object.t2 option
 
 module Get_transaction_by_block_hash_and_index :
   METHOD

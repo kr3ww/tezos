@@ -5,6 +5,8 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+type t2
+
 (** A transaction object value to be returned to users through the RPC server.
 
     The EVM kernel always stores {i legacy} transaction objects, even for
@@ -12,6 +14,10 @@
 type t
 
 val encoding : t Data_encoding.t
+
+val encoding2 : t2 Data_encoding.t
+
+val t_to_t2 : t -> t2
 
 (** [from_store_transaction_object obj] does not attempt to reconstruct [obj]
     to be compliant with its original format, but instead returned the stored

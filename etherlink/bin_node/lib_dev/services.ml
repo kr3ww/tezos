@@ -639,8 +639,16 @@ let dispatch_request (rpc_server_family : Rpc_types.rpc_server_family)
               let* transaction_object = Tx_container.find tx_hash in
               let* transaction_object =
                 match transaction_object with
-                | Some transaction_object -> return_some transaction_object
-                | None -> Backend_rpc.Block_storage.transaction_object tx_hash
+                | Some transaction_object ->
+                    return_some (Transaction_object.t_to_t2 transaction_object)
+                | None -> (
+                    let* tx_obj =
+                      Backend_rpc.Block_storage.transaction_object tx_hash
+                    in
+                    match tx_obj with
+                    | Some tx_obj ->
+                        return_some (Transaction_object.t_to_t2 tx_obj)
+                    | None -> return_none)
               in
               rpc_ok transaction_object
             in
