@@ -226,4 +226,73 @@ module Make (Backend : Backend) : Tezlink_backend_sig.S = struct
       }
     in
     return block_header
+
+  let monitor_heads () chain block =
+    (* TODO: #7831
+       take chain into account
+       For the moment this implementation only supports the main chain, once
+       the rpc support of tezlink is more stable, we can add support for other chains *)
+    (* TODO: #7831
+       take block into account
+       For the moment this implementation only supports the head block, once
+       the rpc support of tezlink is more stable, we can add support for other blocks *)
+    ignore (chain, block) ;
+
+    let blueprint_watcher = Broadcast.create_blueprint_stream () in
+    let blueprint_stream, stopper = blueprint_watcher in
+    let shutdown () = Lwt_watcher.shutdown stopper in
+
+    (* Note: no [let open Lwt_result_syntax] inside here so that
+       [filter_map_s] remains purely Lwt-based. *)
+    let block_stream =
+      Lwt_stream.filter_map_s
+        (fun blueprint_with_events ->
+          let open Lwt.Syntax in
+          let (Ethereum_types.Qty level) =
+            (blueprint_with_events : Blueprint_types.with_events).blueprint
+              .number
+          in
+          let* block_result = Backend.tez_nth_block level in
+          match block_result with
+          | Error _tztrace ->
+              Printf.eprintf "\n\n %s \n\n"
+              @@ Format.asprintf
+                   "Failed to get block at level %a%!"
+                   Z.pp_print
+                   level ;
+              Lwt.return_none
+          | Ok block ->
+              let hash =
+                Block_hash.of_string_exn
+                @@ Ethereum_types.block_hash_to_bytes block.hash
+              in
+              let (Ethereum_types.Qty timestamp) = block.timestamp in
+              let predecessor =
+                Block_hash.of_string_exn
+                @@ Ethereum_types.block_hash_to_bytes block.parent_hash
+              in
+              let shell_header : Block_header.shell_header =
+                {
+                  level = Z.to_int32 level;
+                  proto_level = Mock.proto_level;
+                  predecessor;
+                  timestamp = Time.Protocol.of_seconds @@ Z.to_int64 timestamp;
+                  validation_passes = Mock.validation_passes;
+                  operations_hash = Mock.operations_hash;
+                  fitness = Mock.fitness;
+                  context = Mock.context;
+                }
+              in
+              let block_header : Block_header.t =
+                {
+                  shell = shell_header;
+                  protocol_data = Bytes.of_string "mock_protocol_data";
+                }
+              in
+              Lwt.return_some (hash, block_header))
+        blueprint_stream
+    in
+
+    let next () = Lwt_stream.get block_stream in
+    Tezos_rpc.Answer.return_stream {next; shutdown}
 end
