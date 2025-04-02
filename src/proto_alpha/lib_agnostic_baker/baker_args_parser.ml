@@ -37,25 +37,26 @@ let parse_state_recorder state_recorder =
   if state_recorder then Baking_configuration.Filesystem else Memory
 
 let parse_configuration
-    {
-      pidfile;
-      node_version_check_bypass;
-      node_version_allowed;
-      minimal_fees;
-      minimal_nanotez_per_gas_unit;
-      minimal_nanotez_per_byte;
-      force_apply_from_round;
-      keep_alive;
-      liquidity_baking_vote;
-      adaptive_issuance_vote;
-      per_block_vote_file;
-      extra_operations;
-      dal_node_endpoint;
-      without_dal;
-      state_recorder;
-      pre_emptive_forge_time;
-      remote_calls_timeout;
-    } =
+    Configuration.
+      {
+        pidfile;
+        node_version_check_bypass;
+        node_version_allowed;
+        minimal_fees;
+        minimal_nanotez_per_gas_unit;
+        minimal_nanotez_per_byte;
+        force_apply_from_round;
+        keep_alive;
+        liquidity_baking_vote;
+        adaptive_issuance_vote;
+        per_block_vote_file;
+        extra_operations;
+        dal_node_endpoint;
+        without_dal;
+        state_recorder;
+        pre_emptive_forge_time;
+        remote_calls_timeout;
+      } =
   ( pidfile,
     node_version_check_bypass,
     node_version_allowed,

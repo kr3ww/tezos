@@ -16,7 +16,7 @@ module type BAKER_COMMANDS_HELPERS = sig
       plugin, but the structure of the list of arguments will not grow or shrink, to
       prevent incompatibilities at migrations. *)
   val run_baker :
-    configuration:Cli.t ->
+    configuration:Configuration.t ->
     baking_mode:string option ->
     sources:Tezos_crypto.Signature.public_key_hash list ->
     cctxt:Tezos_client_base.Client_context.full ->
