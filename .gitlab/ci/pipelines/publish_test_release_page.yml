@@ -15,7 +15,9 @@ oc.docker:ci:amd64:
   before_script: []
   script:
   - ./scripts/ci/docker_initialize.sh
-  - docker build . -f images/ci/npm.Dockerfile -t local:npm
+  - docker build . -f images/ci/npm.Dockerfile --build-arg NPM_REGISTRY_DOMAIN=${NPM_REGISTRY_DOMAIN:-}
+    --build-arg NPM_REGISTRY=${NPM_REGISTRY:-} --secret "id=npm_token,src=/tmp/npm_token.txt"
+    -t local:npm
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:

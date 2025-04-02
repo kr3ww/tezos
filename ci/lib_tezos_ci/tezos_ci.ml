@@ -1578,7 +1578,10 @@ module Images = struct
           (artifacts ~reports:(reports ~dotenv:"ci_image_tag.env" ()) [])
         [
           "./scripts/ci/docker_initialize.sh";
-          "docker build . -f images/ci/npm.Dockerfile -t local:npm";
+          "docker build . -f images/ci/npm.Dockerfile --build-arg \
+           NPM_REGISTRY_DOMAIN=${NPM_REGISTRY_DOMAIN:-} --build-arg \
+           NPM_REGISTRY=${NPM_REGISTRY:-} --secret \
+           \"id=npm_token,src=/tmp/npm_token.txt\" -t local:npm";
         ]
 
     let mk_ci_image ~image_path =

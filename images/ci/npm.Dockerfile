@@ -5,6 +5,17 @@ FROM alpine:3.20
 # hadolint ignore=DL3018
 RUN apk add --no-cache git npm
 
+# Set NPM registry
+# NPM_REGISTRY_DOMAIN and NPM_REGISTRY are set in the GitLab CI/CD
+ARG NPM_REGISTRY_DOMAIN
+ARG NPM_REGISTRY
+
+RUN --mount=type=secret,id=npm_token \
+    if [ -n "$NPM_REGISTRY" ] ; then \
+      npm set registry "$NPM_REGISTRY" && \
+      npm set //${NPM_REGISTRY_DOMAIN}:_authToken=$(cat /run/secrets/npm_token); \
+    fi
+
 # Make npm verbose
 # TODO make alias work
 #RUN alias npm="npm --verbose" #"npm --ddd"
