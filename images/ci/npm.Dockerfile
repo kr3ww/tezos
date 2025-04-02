@@ -1,4 +1,4 @@
-FROM alpine:3.20
+FROM alpine:3.21
 
 
 # DL3018 warning: Pin versions in apk add. Instead of `apk add <package>` use `apk add <package>=<version>`
