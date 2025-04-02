@@ -2,6 +2,7 @@ all: basic logs full compact dal-basic profiling tezt_cloud-layer1
 
 NODE_INSTANCE_LABEL ?= instance
 STORAGE_MODE ?= default
+UID_EXT ?= default
 
 %.jsonnet:
 	jsonnet \
@@ -9,6 +10,7 @@ STORAGE_MODE ?= default
 		--ext-str node_instance_label="$(NODE_INSTANCE_LABEL)" \
 		--ext-str storage_mode="$(STORAGE_MODE)" \
 		--ext-str mountpoint="$(MOUNTPOINT)" \
+		--ext-str uid_ext="$(UID_EXT)" \
 		src/$@ \
 			> output/$*.json
 
