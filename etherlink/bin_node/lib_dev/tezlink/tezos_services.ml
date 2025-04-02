@@ -93,6 +93,10 @@ let register_with_conversion ~service ~impl ~convert_output dir =
 
 let register ~service ~impl dir = Tezos_rpc.Directory.register dir service impl
 
+type block = Tezos_shell_services.Block_services.block
+
+type chain = Tezos_shell_services.Chain_services.chain
+
 (* TODO *)
 type block = Tezos_shell_services.Block_services.block
 
@@ -238,6 +242,17 @@ module Imported_services = struct
         Block_services.block_header )
       Tezos_rpc.Service.t =
     Block_services.S.header
+
+  let _monitor_heads :
+      ( [`GET],
+        unit,
+        unit * chain,
+        < protocols : Protocol_hash.t list
+        ; next_protocols : Protocol_hash.t list >,
+        unit,
+        Block_hash.t * Block_header.t )
+      Tezos_rpc.Service.t =
+    Tezos_shell_services.Monitor_services.S.heads
 end
 
 let block_directory_path =
