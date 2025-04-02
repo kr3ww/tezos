@@ -27,7 +27,7 @@ oc.docker:ci:amd64:
   artifacts:
     reports:
       dotenv: ci_image_tag.env
-  parallel: 100
+  parallel: 50
 
 publish:release-page:
   image: ${ci_image_name}/test:${ci_image_tag}
