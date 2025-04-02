@@ -523,7 +523,6 @@ let register_test ~title ~tags ?(kernels = Kernel.all) ?additional_config ?admin
     ?(additional_uses = []) ?commitment_period ?challenge_window
     ?bootstrap_accounts ?whitelist ?da_fee_per_byte ?minimum_base_fee_per_gas
     ?rollup_operator_key ?maximum_allowed_ticks ?restricted_rpcs ~setup_mode
-    ~enable_dal ?(dal_slots = if enable_dal then Some [4] else None)
     ~enable_multichain ?websockets ?enable_fast_withdrawal ?evm_version f
     protocols =
   let extra_tag =
@@ -541,24 +540,21 @@ let register_test ~title ~tags ?(kernels = Kernel.all) ?additional_config ?admin
           Constant.octez_evm_node;
           Constant.smart_rollup_installer;
         ]
-        @ (if enable_dal then [Constant.octez_dal_node] else [])
         @ additional_uses
       in
       Protocol.register_test
         ~__FILE__
         ~tags:
-          ((if enable_dal then ["dal" (*Tag.ci_disabled*)] else [])
-          @ (if enable_multichain then ["multichain_enabled"; Tag.ci_disabled]
-             else [])
+          ((if enable_multichain then ["multichain_enabled"; Tag.ci_disabled]
+            else [])
           @ (kernel_tag :: extra_tag :: tags))
         ~uses
         ~title:
           (sf
-             "%s (%s, %s, %s, %s)"
+             "%s (%s, %s, %s)"
              title
              extra_tag
              kernel_tag
-             (if enable_dal then "with dal" else "without dal")
              (if enable_multichain then "multichain" else "single chain"))
         (fun protocol ->
           let* evm_setup =
@@ -576,8 +572,6 @@ let register_test ~title ~tags ?(kernels = Kernel.all) ?additional_config ?admin
               ?restricted_rpcs
               ~admin
               ~setup_mode
-              ~enable_dal
-              ?dal_slots
               ~enable_multichain
               ?websockets
               ?enable_fast_withdrawal
@@ -593,7 +587,7 @@ let register_proxy ~title ~tags ?kernels ?additional_uses ?additional_config
     ?da_fee_per_byte ?minimum_base_fee_per_gas ?whitelist ?rollup_operator_key
     ?maximum_allowed_ticks ?restricted_rpcs ?websockets ?enable_fast_withdrawal
     ?evm_version f protocols =
-  let register ~enable_dal ~enable_multichain : unit =
+  let register ~enable_multichain : unit =
     register_test
       ~title
       ~tags
@@ -615,14 +609,11 @@ let register_proxy ~title ~tags ?kernels ?additional_uses ?additional_config
       ?evm_version
       f
       protocols
-      ~enable_dal
       ~enable_multichain
       ~setup_mode:Setup_proxy
   in
-  register ~enable_dal:false ~enable_multichain:false ;
-  register ~enable_dal:true ~enable_multichain:false ;
-  register ~enable_dal:false ~enable_multichain:true ;
-  register ~enable_dal:true ~enable_multichain:true
+  register ~enable_multichain:false ;
+  register ~enable_multichain:true
 
 let register_sequencer ?(return_sequencer = false) ~title ~tags ?kernels
     ?additional_uses ?additional_config ?admin ?commitment_period
@@ -630,7 +621,7 @@ let register_sequencer ?(return_sequencer = false) ~title ~tags ?kernels
     ?minimum_base_fee_per_gas ?time_between_blocks ?whitelist
     ?rollup_operator_key ?maximum_allowed_ticks ?restricted_rpcs
     ?max_blueprints_ahead ?websockets ?evm_version f protocols =
-  let register ~enable_dal ~enable_multichain : unit =
+  let register ~enable_multichain : unit =
     register_test
       ~title
       ~tags
@@ -651,7 +642,6 @@ let register_sequencer ?(return_sequencer = false) ~title ~tags ?kernels
       ?evm_version
       f
       protocols
-      ~enable_dal
       ~enable_multichain
       ~setup_mode:
         (Setup_sequencer
@@ -662,10 +652,8 @@ let register_sequencer ?(return_sequencer = false) ~title ~tags ?kernels
              max_blueprints_ahead;
            })
   in
-  register ~enable_dal:false ~enable_multichain:false ;
-  register ~enable_dal:true ~enable_multichain:false ;
-  register ~enable_dal:false ~enable_multichain:true ;
-  register ~enable_dal:true ~enable_multichain:true
+  register ~enable_multichain:false ;
+  register ~enable_multichain:true
 
 let register_both ~title ~tags ?kernels ?additional_uses ?additional_config
     ?admin ?commitment_period ?challenge_window ?bootstrap_accounts
