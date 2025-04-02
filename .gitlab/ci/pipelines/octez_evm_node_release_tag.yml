@@ -14,7 +14,7 @@ oc.docker:ci:amd64:
   tags:
   - gcp
   dependencies: []
-  timeout: 90 minutes
+  timeout: 10 minutes
   before_script: []
   script:
   - ./scripts/ci/docker_initialize.sh
@@ -35,7 +35,7 @@ oc.docker:ci:arm64:
   tags:
   - gcp_arm64
   dependencies: []
-  timeout: 90 minutes
+  timeout: 10 minutes
   before_script: []
   script:
   - ./scripts/ci/docker_initialize.sh
