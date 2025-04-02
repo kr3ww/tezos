@@ -687,21 +687,14 @@ let prequorum_check_levels =
   let preattest_for level =
     let* slots = Operation.Consensus.get_slots ~level client in
     let slot = Operation.Consensus.first_slot ~slots delegate in
-    let preattestation =
-      Operation.Consensus.preattestation
-        ~slot
-        ~level
-        ~block_payload_hash
-        ~round:0
-    in
-    let* _ =
-      Operation.Consensus.inject
-        ~protocol
-        ~signer:delegate
-        preattestation
-        client
-    in
-    unit
+    Operation.Consensus.preattest_for
+      ~protocol
+      ~slot
+      ~level
+      ~round:0
+      ~block_payload_hash
+      delegate
+      client
   in
   let wait_for_preattestations_received () =
     Agnostic_baker.wait_for
@@ -720,7 +713,7 @@ let prequorum_check_levels =
      preattestation for the current level. The preattestation is expected to be
      accounted in the prequorum monitoring. *)
   let waiter = wait_for_preattestations_received () in
-  let* () = preattest_for current_level in
+  let* _ = preattest_for current_level in
   let* count, delta, voting_power, preattestations = waiter in
   if count <> 1 || delta = 0 || voting_power = 0 || preattestations <> 1 then
     Test.fail "Prequorum is expected to progress" ;
@@ -729,7 +722,7 @@ let prequorum_check_levels =
      time, the preattestation is not expected to be accounted in the prequorum
      monitoring. *)
   let waiter = wait_for_preattestations_received () in
-  let* () = preattest_for previous_level in
+  let* _ = preattest_for previous_level in
   let* count, delta', voting_power', preattestations' = waiter in
   if
     count <> 0 || delta' <> 0
@@ -740,7 +733,7 @@ let prequorum_check_levels =
   (* Same for next level. Again, the preattestation is not expected to be
      accounted in the prequorum monitoring. *)
   let waiter = wait_for_preattestations_received () in
-  let* () = preattest_for next_level in
+  let* _ = preattest_for next_level in
   let* count, delta', voting_power', preattestations' = waiter in
   if
     count <> 0 || delta' <> 0
