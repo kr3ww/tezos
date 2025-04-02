@@ -26,7 +26,7 @@ oc.docker:ci:amd64-debug:
   artifacts:
     reports:
       dotenv: ci_image_tag.env
-  parallel: 100
+  parallel: 50
 
 oc.docker:ci:arm64-debug:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
@@ -54,4 +54,4 @@ oc.docker:ci:arm64-debug:
     max: 1
     when:
     - runner_system_failure
-  parallel: 100
+  parallel: 50

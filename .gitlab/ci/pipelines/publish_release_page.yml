@@ -28,7 +28,7 @@ oc.docker:ci:amd64:
   artifacts:
     reports:
       dotenv: ci_image_tag.env
-  parallel: 100
+  parallel: 50
 
 datadog_pipeline_trace:
   image: datadog/ci:v2.44.0
