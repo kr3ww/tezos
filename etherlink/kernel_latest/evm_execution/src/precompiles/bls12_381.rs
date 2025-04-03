@@ -554,9 +554,13 @@ pub mod map {
     use super::*;
     use crate::precompiles::{
         g1::encode_g1_point,
-        utils::{fp_from_bendian, remove_padding, PADDED_FP_LENGTH},
+        g2::{check_canonical_fp2, encode_g2_point},
+        utils::{fp_from_bendian, remove_padding, PADDED_FP2_LENGTH, PADDED_FP_LENGTH},
     };
-    use blst::{blst_map_to_g1, blst_p1, blst_p1_affine, blst_p1_to_affine};
+    use blst::{
+        blst_map_to_g1, blst_map_to_g2, blst_p1, blst_p1_affine, blst_p1_to_affine,
+        blst_p2, blst_p2_affine, blst_p2_to_affine,
+    };
 
     /// Base gas fee for BLS12-381 map_fp_to_g1 operation.
     const MAP_FP_TO_G1_BASE: u64 = 5500;
@@ -615,6 +619,69 @@ pub mod map {
         })
     }
 
+    /// Base gas fee for BLS12-381 map_fp2_to_g2 operation.
+    const MAP_FP2_TO_G2_BASE: u64 = 23800;
+
+    /// Field-to-curve call expects 128 bytes as an input that is interpreted as
+    /// an element of Fp2. Output of this call is 256 bytes and is an encoded G2
+    /// point.
+    /// See also: <https://eips.ethereum.org/EIPS/eip-2537#abi-for-mapping-fp2-element-to-g2-point>
+    pub fn fp2_to_g2<Host: Runtime>(
+        handler: &mut EvmHandler<Host>,
+        input: &[u8],
+        _context: &Context,
+        _is_static: bool,
+        _transfer: Option<Transfer>,
+    ) -> Result<PrecompileOutcome, EthereumError> {
+        if let Err(err) = handler.record_cost(MAP_FP2_TO_G2_BASE) {
+            return Ok(PrecompileOutcome {
+                exit_status: ExitReason::Error(err),
+                output: vec![],
+                withdrawals: vec![],
+                estimated_ticks: 0,
+            });
+        }
+
+        if input.len() != PADDED_FP2_LENGTH {
+            return Ok(precompile_error(format!(
+                "MAP_FP2_TO_G2 input should be {PADDED_FP2_LENGTH} bytes, was {}",
+                input.len()
+            )));
+        }
+
+        let input_p0_x = match remove_padding(&input[..PADDED_FP_LENGTH]) {
+            Ok(input_p0_x) => input_p0_x,
+            Err(outcome) => return Ok(outcome),
+        };
+        let input_p0_y = match remove_padding(&input[PADDED_FP_LENGTH..PADDED_FP2_LENGTH])
+        {
+            Ok(input_p0_y) => input_p0_y,
+            Err(outcome) => return Ok(outcome),
+        };
+        let fp2 = match check_canonical_fp2(input_p0_x, input_p0_y) {
+            Ok(fp2) => fp2,
+            Err(outcome) => return Ok(outcome),
+        };
+
+        let mut p = blst_p2::default();
+        // SAFETY: `p` and `fp2` are blst values.
+        // Third argument is unused if null.
+        unsafe { blst_map_to_g2(&mut p, &fp2, core::ptr::null()) };
+
+        let mut p_aff = blst_p2_affine::default();
+        // SAFETY: `p_aff` and `p` are blst values.
+        unsafe { blst_p2_to_affine(&mut p_aff, &p) };
+
+        let output = encode_g2_point(&p_aff);
+
+        Ok(PrecompileOutcome {
+            exit_status: ExitReason::Succeed(ExitSucceed::Returned),
+            output,
+            withdrawals: vec![],
+            estimated_ticks: 0,
+        })
+    }
+
     #[cfg(test)]
     mod test {
         use super::*;
@@ -659,9 +726,7 @@ pub mod map {
                 &block,
                 &config,
                 &precompiles,
-                0,
                 U256::zero(),
-                false,
                 None,
                 empty_access_list(),
             );
