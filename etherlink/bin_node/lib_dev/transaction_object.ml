@@ -764,7 +764,7 @@ let t_to_t2 = function
            a quick dirty patch to validate the issue. *)
         let (Qty max_fee_per_gas) = x.max_fee_per_gas in
         let (Qty max_priority_fee_per_gas) = x.max_priority_fee_per_gas in
-        Qty (min max_fee_per_gas max_priority_fee_per_gas)
+        Qty (max max_fee_per_gas max_priority_fee_per_gas)
       in
       EIP_1559_V2
         {
