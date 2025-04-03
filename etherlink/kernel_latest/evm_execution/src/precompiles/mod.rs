@@ -14,6 +14,7 @@
 use std::vec;
 
 mod blake2;
+mod bls12_381;
 mod ecdsa;
 mod fa_bridge;
 mod g1;
