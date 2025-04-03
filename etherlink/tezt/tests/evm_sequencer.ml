@@ -640,6 +640,22 @@ let test_tezlink_constants =
   in
   unit
 
+let check_header ~previous_header ~current_header =
+  let () =
+    Check.(
+      ((JSON.(current_header |-> "level" |> as_int)
+       - JSON.(previous_header |-> "level" |> as_int))
+      = 1)
+        int)
+      ~error_msg:
+        "The difference in level between consecutive blocks should be\n\
+        \    %R but got %L"
+  in
+  Check.(
+    (JSON.(previous_header |-> "hash") = JSON.(current_header |-> "predecessor"))
+      json)
+    ~error_msg:"Expected predecessor of block_2 to be %L but got %R"
+
 let test_tezlink_header =
   register_tezlink_test ~title:"Test of the header rpc" ~tags:["rpc"; "header"]
   @@ fun {sequencer; client; _} _protocol ->
@@ -660,19 +676,103 @@ let test_tezlink_header =
   let* block_2 =
     Client.RPC.call ~hooks ~endpoint client @@ RPC.get_chain_block_header ()
   in
+  let () = check_header ~previous_header:block_1 ~current_header:block_2 in
 
-  Check.(
-    ((JSON.(block_2 |-> "level" |> as_int)
-     - JSON.(block_1 |-> "level" |> as_int))
-    = 1)
-      int)
-    ~error_msg:
-      "The difference in level between consecutive blocks should be\n\
-      \    %R but got %L" ;
+  unit
 
-  Check.((JSON.(block_1 |-> "hash") = JSON.(block_2 |-> "predecessor")) json)
-    ~error_msg:"Expected predecessor of block_2 to be %L but got %R" ;
+let test_tezlink_monitor_heads =
+  register_tezlink_test
+    ~title:"Test of the monitor/heads rpc"
+    ~tags:["evm"; "rpc"; "monitor_heads"]
+  @@ fun {sequencer; client; _} _protocol ->
+  let endpoint =
+    Client.(
+      Foreign_endpoint
+        {(Evm_node.rpc_endpoint_record sequencer) with path = "tezlink"})
+  in
 
+  let number_of_tested_headers = 10 in
+
+  (* An Lwt promise/resolver pair that we'll fulfill once we get
+     [number_of_tested_headers] headers from the streamed RPC. *)
+  let wait_all_headers_received, notify_all_headers_received = Lwt.wait () in
+
+  (* Simple counter to track the number of received headers. *)
+  let received_headers = ref 0 in
+  (* A reference to the previous header, initialized to the result of
+     the GET chains/main/blocks/head/header RPC. *)
+  let* previous_header =
+    let* res =
+      Client.RPC.call ~hooks ~endpoint client @@ RPC.get_chain_block_header ()
+    in
+    return (ref res)
+  in
+
+  (* Use a capture_log hook that checks each received header and updates the references. *)
+  let on_log line =
+    incr received_headers ;
+    let current_header = JSON.parse ~origin:"curl_monitor_heads" line in
+    let () = check_header ~previous_header:!previous_header ~current_header in
+    let () = previous_header := current_header in
+
+    Log.info "Received %dth block header" !received_headers ;
+    if !received_headers = number_of_tested_headers then
+      (* Wake up whoever is waiting on the promise, if not already done *)
+      Lwt.wakeup_later notify_all_headers_received ()
+  in
+  let hooks = Process_hooks.{on_log; on_spawn = (fun _ _ -> ())} in
+
+  (* Get that receives a hook. *)
+  let get ~args url =
+    let parse url process =
+      let* output = Process.check_and_read_stdout process in
+      return (JSON.parse ~origin:url output)
+    in
+
+    let process = Process.spawn ~hooks "curl" (args @ ["-s"; url]) in
+    Runnable.{value = process; run = parse url}
+  in
+
+  (* Call the monitor/heads rpc and parse the result. *)
+  let curl_monitor_heads =
+    let path = "/tezlink/monitor/heads/main" in
+    get
+      ~args:["--no-buffer"; "--silent"; "--show-error"]
+      (Evm_node.endpoint sequencer ^ path)
+  in
+  let rpc_monitor_heads () = Runnable.run curl_monitor_heads in
+
+  (* Keep process to kill it later. *)
+  let*? process = curl_monitor_heads in
+
+  (* monitor/heads until it is killed. *)
+  let* () =
+    Lwt.catch
+      (fun () ->
+        let* _ = rpc_monitor_heads () in
+        unit)
+      (fun exn ->
+        Log.info "rpc_monitor_heads ended with %s" (Printexc.to_string exn) ;
+        unit)
+  (* Produce sample blocks. *)
+  and* () =
+    repeat number_of_tested_headers (fun () ->
+        let*@ _ = Rpc.produce_block sequencer in
+        let* () = Lwt_unix.sleep 2. in
+        unit)
+  (* Wait for blocks to be applied, then start a timer to avoid hanging on error. *)
+  and* success =
+    let* () = Evm_node.wait_for_blueprint_applied sequencer 10 in
+    Lwt.pick
+      [
+        (let* () = wait_all_headers_received in
+         return true);
+        (let* () = Lwt_unix.sleep 10. in
+         return false);
+      ]
+  in
+  let () = Process.kill process in
+  assert success ;
   unit
 
 let test_make_l2_kernel_installer_config chain_family =
@@ -13233,6 +13333,7 @@ let () =
   test_tezlink_current_level [Alpha] ;
   test_tezlink_balance [Alpha] ;
   test_tezlink_protocols [Alpha] ;
+  test_tezlink_monitor_heads [Alpha] ;
   test_tezlink_version [Alpha] ;
   test_tezlink_header [Alpha] ;
   test_tezlink_constants [Alpha] ;
