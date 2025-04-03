@@ -10,12 +10,30 @@ use crate::EthereumError;
 use evm::{Context, ExitReason, ExitSucceed, Transfer};
 use tezos_evm_runtime::runtime::Runtime;
 
+/// Amount used to calculate the multi-scalar-multiplication discount
+const MSM_MULTIPLIER: u64 = 1000;
+
+/// Implements the gas schedule for G1/G2 Multiscalar-multiplication assuming 30
+/// MGas/second, see also: <https://eips.ethereum.org/EIPS/eip-2537#g1g2-multiexponentiation>
+#[inline]
+fn msm_required_gas(k: usize, discount_table: &[u16], multiplication_cost: u64) -> u64 {
+    if k == 0 {
+        return 0;
+    }
+
+    let index = core::cmp::min(k - 1, discount_table.len() - 1);
+    let discount = discount_table[index] as u64;
+
+    (k as u64 * discount * multiplication_cost) / MSM_MULTIPLIER
+}
+
 pub mod g1 {
     use super::*;
     use crate::precompiles::g1;
+    use crate::precompiles::utils::{extract_scalar_input, NBITS, SCALAR_LENGTH};
     use blst::{
         blst_p1, blst_p1_add_or_double_affine, blst_p1_affine, blst_p1_from_affine,
-        blst_p1_to_affine,
+        blst_p1_to_affine, p1_affines,
     };
     use g1::{encode_g1_point, extract_g1_input, G1_INPUT_ITEM_LENGTH};
 
@@ -78,6 +96,122 @@ pub mod g1 {
         unsafe { blst_p1_to_affine(&mut p_aff, &p) };
 
         let output = encode_g1_point(&p_aff);
+
+        Ok(PrecompileOutcome {
+            exit_status: ExitReason::Succeed(ExitSucceed::Returned),
+            output,
+            withdrawals: vec![],
+            estimated_ticks: 0,
+        })
+    }
+
+    /// Base gas fee for BLS12-381 g1_mul operation.
+    pub const MSM_BASE_GAS_FEE: u64 = 12000;
+
+    /// Input length of g1_mul operation.
+    pub const MSM_INPUT_LENGTH: usize = 160;
+
+    /// Discounts table for G1 MSM as a vector of pairs `[k, discount]`.
+    pub static DISCOUNT_TABLE: [u16; 128] = [
+        1000, 949, 848, 797, 764, 750, 738, 728, 719, 712, 705, 698, 692, 687, 682, 677,
+        673, 669, 665, 661, 658, 654, 651, 648, 645, 642, 640, 637, 635, 632, 630, 627,
+        625, 623, 621, 619, 617, 615, 613, 611, 609, 608, 606, 604, 603, 601, 599, 598,
+        596, 595, 593, 592, 591, 589, 588, 586, 585, 584, 582, 581, 580, 579, 577, 576,
+        575, 574, 573, 572, 570, 569, 568, 567, 566, 565, 564, 563, 562, 561, 560, 559,
+        558, 557, 556, 555, 554, 553, 552, 551, 550, 549, 548, 547, 547, 546, 545, 544,
+        543, 542, 541, 540, 540, 539, 538, 537, 536, 536, 535, 534, 533, 532, 532, 531,
+        530, 529, 528, 528, 527, 526, 525, 525, 524, 523, 522, 522, 521, 520, 520, 519,
+    ];
+
+    /// Implements EIP-2537 G1MSM precompile.
+    /// G1 multi-scalar-multiplication call expects `160*k` bytes as an input that is interpreted
+    /// as byte concatenation of `k` slices each of them being a byte concatenation
+    /// of encoding of G1 point (`128` bytes) and encoding of a scalar value (`32`
+    /// bytes).
+    /// Output is an encoding of multi-scalar-multiplication operation result - single G1
+    /// point (`128` bytes).
+    /// See also: <https://eips.ethereum.org/EIPS/eip-2537#abi-for-g1-multiexponentiation>
+    pub fn msm<Host: Runtime>(
+        handler: &mut EvmHandler<Host>,
+        input: &[u8],
+        _context: &Context,
+        _is_static: bool,
+        _transfer: Option<Transfer>,
+    ) -> Result<PrecompileOutcome, EthereumError> {
+        let input_len = input.len();
+        if input_len == 0 || input_len % MSM_INPUT_LENGTH != 0 {
+            return Ok(precompile_error(format!(
+                "G1MSM input length should be multiple of {}, was {}",
+                MSM_INPUT_LENGTH, input_len
+            )));
+        }
+
+        let k = input_len / MSM_INPUT_LENGTH;
+        let required_gas = msm_required_gas(k, &DISCOUNT_TABLE, MSM_BASE_GAS_FEE);
+
+        if let Err(err) = handler.record_cost(required_gas) {
+            return Ok(PrecompileOutcome {
+                exit_status: ExitReason::Error(err),
+                output: vec![],
+                withdrawals: vec![],
+                estimated_ticks: 0,
+            });
+        }
+
+        let mut g1_points: Vec<blst_p1> = Vec::with_capacity(k);
+        let mut scalars: Vec<u8> = Vec::with_capacity(k * SCALAR_LENGTH);
+        for i in 0..k {
+            let slice =
+                &input[i * MSM_INPUT_LENGTH..i * MSM_INPUT_LENGTH + G1_INPUT_ITEM_LENGTH];
+
+            // BLST batch API for p1_affines blows up when you pass it a point at infinity, so we must
+            // filter points at infinity (and their corresponding scalars) from the input.
+            if slice.iter().all(|i| *i == 0) {
+                continue;
+            }
+
+            // NB: Scalar multiplications, MSMs and pairings MUST perform a subgroup check.
+            //
+            // So we set the subgroup_check flag to `true`
+            let p0_aff = match extract_g1_input(slice, true) {
+                Ok(p0_aff) => p0_aff,
+                Err(outcome) => return Ok(outcome),
+            };
+
+            let mut p0 = blst_p1::default();
+            // SAFETY: `p0` and `p0_aff` are blst values.
+            unsafe { blst_p1_from_affine(&mut p0, &p0_aff) };
+            g1_points.push(p0);
+
+            let scalar_input = match extract_scalar_input(
+                &input[i * MSM_INPUT_LENGTH + G1_INPUT_ITEM_LENGTH
+                    ..i * MSM_INPUT_LENGTH + G1_INPUT_ITEM_LENGTH + SCALAR_LENGTH],
+            ) {
+                Ok(scalar_input) => scalar_input,
+                Err(outcome) => return Ok(outcome),
+            };
+
+            scalars.extend_from_slice(&scalar_input.b);
+        }
+
+        // Return infinity point if all points are infinity
+        if g1_points.is_empty() {
+            return Ok(PrecompileOutcome {
+                exit_status: ExitReason::Succeed(ExitSucceed::Returned),
+                output: [0; 128].into(),
+                withdrawals: vec![],
+                estimated_ticks: 0,
+            });
+        }
+
+        let points = p1_affines::from(&g1_points);
+        let multiexp = points.mult(&scalars, NBITS);
+
+        let mut multiexp_aff = blst_p1_affine::default();
+        // SAFETY: `multiexp_aff` and `multiexp` are blst values.
+        unsafe { blst_p1_to_affine(&mut multiexp_aff, &multiexp) };
+
+        let output = encode_g1_point(&multiexp_aff);
 
         Ok(PrecompileOutcome {
             exit_status: ExitReason::Succeed(ExitSucceed::Returned),
