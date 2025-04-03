@@ -21,6 +21,7 @@ mod identity;
 mod modexp;
 pub(crate) mod reentrancy_guard;
 mod revert;
+mod utils;
 mod withdrawal;
 mod zero_knowledge;
 
