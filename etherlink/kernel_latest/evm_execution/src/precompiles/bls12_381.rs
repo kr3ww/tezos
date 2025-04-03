@@ -221,3 +221,83 @@ pub mod g1 {
         })
     }
 }
+
+pub mod g2 {
+    use super::*;
+    use crate::precompiles::g2::{
+        encode_g2_point, extract_g2_input, G2_INPUT_ITEM_LENGTH,
+    };
+    use blst::{
+        blst_p2, blst_p2_add_or_double_affine, blst_p2_affine, blst_p2_from_affine,
+        blst_p2_to_affine,
+    };
+
+    /// Base gas fee for BLS12-381 g2_add operation.
+    const ADD_BASE_GAS_FEE: u64 = 600;
+
+    /// Input length of g2_add operation.
+    const ADD_INPUT_LENGTH: usize = 512;
+
+    /// G2 addition call expects `512` bytes as an input that is interpreted as byte
+    /// concatenation of two G2 points (`256` bytes each).
+    ///
+    /// Output is an encoding of addition operation result - single G2 point (`256`
+    /// bytes).
+    /// See also <https://eips.ethereum.org/EIPS/eip-2537#abi-for-g2-addition>
+    pub fn add<Host: Runtime>(
+        handler: &mut EvmHandler<Host>,
+        input: &[u8],
+        _context: &Context,
+        _is_static: bool,
+        _transfer: Option<Transfer>,
+    ) -> Result<PrecompileOutcome, EthereumError> {
+        if let Err(err) = handler.record_cost(ADD_BASE_GAS_FEE) {
+            return Ok(PrecompileOutcome {
+                exit_status: ExitReason::Error(err),
+                output: vec![],
+                withdrawals: vec![],
+                estimated_ticks: 0,
+            });
+        }
+
+        if input.len() != ADD_INPUT_LENGTH {
+            return Ok(precompile_error(format!(
+                "G2ADD input should be {ADD_INPUT_LENGTH} bytes, was {}",
+                input.len()
+            )));
+        }
+
+        // NB: There is no subgroup check for the G2 addition precompile.
+        //
+        // So we set the subgroup checks here to `false`
+        let a_aff = match extract_g2_input(&input[..G2_INPUT_ITEM_LENGTH], false) {
+            Ok(a_aff) => a_aff,
+            Err(outcome) => return Ok(outcome),
+        };
+        let b_aff = match extract_g2_input(&input[G2_INPUT_ITEM_LENGTH..], false) {
+            Ok(b_aff) => b_aff,
+            Err(outcome) => return Ok(outcome),
+        };
+
+        let mut b = blst_p2::default();
+        // SAFETY: `b` and `b_aff` are blst values.
+        unsafe { blst_p2_from_affine(&mut b, &b_aff) };
+
+        let mut p = blst_p2::default();
+        // SAFETY: `p`, `b` and `a_aff` are blst values.
+        unsafe { blst_p2_add_or_double_affine(&mut p, &b, &a_aff) };
+
+        let mut p_aff = blst_p2_affine::default();
+        // SAFETY: `p_aff` and `p` are blst values.
+        unsafe { blst_p2_to_affine(&mut p_aff, &p) };
+
+        let output = encode_g2_point(&p_aff);
+
+        Ok(PrecompileOutcome {
+            exit_status: ExitReason::Succeed(ExitSucceed::Returned),
+            output,
+            withdrawals: vec![],
+            estimated_ticks: 0,
+        })
+    }
+}
