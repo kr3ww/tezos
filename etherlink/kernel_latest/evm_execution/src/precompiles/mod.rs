@@ -16,6 +16,7 @@ use std::vec;
 mod blake2;
 mod ecdsa;
 mod fa_bridge;
+mod g1;
 mod hash;
 mod identity;
 mod modexp;
