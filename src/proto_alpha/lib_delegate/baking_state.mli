@@ -96,6 +96,9 @@ module Delegate : sig
   val pp : Format.formatter -> t -> unit
 end
 
+(** A mapping from consensus key id to delegate key ids *)
+module CK2DK_map = Signature.Public_key_hash.Map
+
 (** A delegate slot consists of the delegate's consensus key, its public key
     hash, its first slot, and its attesting power at some level. *)
 type delegate_slot = {
@@ -145,8 +148,9 @@ val compute_delegate_slots :
   ?block:Block_services.block ->
   level:int32 ->
   chain:Shell_services.chain ->
+  Delegate_id.t CK2DK_map.t ->
   Consensus_key.t list ->
-  delegate_slots tzresult Lwt.t
+  (Delegate_id.t CK2DK_map.t * delegate_slots) tzresult Lwt.t
 
 (** {2 Consensus operations types functions} *)
 
@@ -505,6 +509,7 @@ type global_state = {
   delegates : Consensus_key.t list;
   cache : cache;
   dal_node_rpc_ctxt : Tezos_rpc.Context.generic option;
+  ck2dk_map : Delegate_id.t CK2DK_map.t;
 }
 
 val pp_global_state : Format.formatter -> global_state -> unit

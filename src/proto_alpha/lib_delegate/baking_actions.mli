@@ -54,6 +54,7 @@ and level_update = {
   new_level_proposal : proposal;
   compute_new_state :
     current_round:Round.t ->
+    ck2dk_map:Delegate_id.t CK2DK_map.t ->
     delegate_slots:delegate_slots ->
     next_level_delegate_slots:delegate_slots ->
     dal_attestable_slots:dal_attestable_slots ->

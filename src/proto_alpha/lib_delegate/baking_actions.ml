@@ -145,6 +145,7 @@ and level_update = {
   new_level_proposal : proposal;
   compute_new_state :
     current_round:Round.t ->
+    ck2dk_map:Delegate_id.t CK2DK_map.t ->
     delegate_slots:delegate_slots ->
     next_level_delegate_slots:delegate_slots ->
     dal_attestable_slots:dal_attestable_slots ->
@@ -984,29 +985,49 @@ let update_to_level state level_update =
     | Node -> Lwt.return_unit
     | Local index -> index.sync_fun ()
   in
-  let* delegate_slots =
+  let* new_ck2dk_entries, delegate_slots =
     if Int32.(new_level = succ state.level_state.current_level) then
-      return state.level_state.next_level_delegate_slots
+      return
+        ( state.global_state.ck2dk_map,
+          state.level_state.next_level_delegate_slots )
     else
       Baking_state.compute_delegate_slots
         cctxt
+        state.global_state.ck2dk_map
         delegates
         ~level:new_level
         ~chain
       [@profiler.record_s
         {verbosity = Debug} "compute predecessor delegate slots"]
   in
-  let* next_level_delegate_slots =
+  let combine_delegate_keys _consensus_key_id delegate_id1 _delegate_id2 =
+    (* normally this function is never called *) Some delegate_id1
+  in
+  let ck2dk_map =
+    CK2DK_map.union
+      combine_delegate_keys
+      state.global_state.ck2dk_map
+      new_ck2dk_entries
+  in
+  let* new_ck2dk_entries', next_level_delegate_slots =
     (Baking_state.compute_delegate_slots
        cctxt
+       ck2dk_map
        delegates
        ~level:(Int32.succ new_level)
        ~chain
      [@profiler.record_s {verbosity = Debug} "compute current delegate slots"])
   in
+  let ck2dk_map =
+    CK2DK_map.union combine_delegate_keys ck2dk_map new_ck2dk_entries'
+  in
   let*! () =
     notice_delegates_without_slots delegates delegate_slots new_level
   in
+  let _new_ck2dk_entries =
+    CK2DK_map.union combine_delegate_keys new_ck2dk_entries new_ck2dk_entries'
+  in
+  (* TODO: register profiles for the new entries *)
   let round_durations = state.global_state.round_durations in
   let*? current_round =
     (compute_round
@@ -1038,6 +1059,7 @@ let update_to_level state level_update =
   let*! new_state =
     (compute_new_state
        ~current_round
+       ~ck2dk_map
        ~delegate_slots
        ~next_level_delegate_slots
        ~dal_attestable_slots

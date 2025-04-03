@@ -647,6 +647,7 @@ let create_initial_state cctxt ?dal_node_rpc_ctxt ?(synchronize = true) ~chain
       delegates;
       cache;
       dal_node_rpc_ctxt;
+      ck2dk_map = CK2DK_map.empty;
     }
   in
   (* Trick to provide the global state to the forge worker without
@@ -662,20 +663,31 @@ let create_initial_state cctxt ?dal_node_rpc_ctxt ?(synchronize = true) ~chain
     } ;
   let chain = `Hash chain_id in
   let current_level = current_proposal.block.shell.level in
-  let* delegate_slots =
+  let* ck2dk_map, delegate_slots =
     Baking_state.compute_delegate_slots
       cctxt
+      global_state.ck2dk_map
       delegates
       ~level:current_level
       ~chain
   in
-  let* next_level_delegate_slots =
+  let* new_ck2dk_entries, next_level_delegate_slots =
     Baking_state.compute_delegate_slots
       cctxt
+      ck2dk_map
       delegates
       ~level:(Int32.succ current_level)
       ~chain
   in
+  let ck2dk_map =
+    CK2DK_map.union
+      (fun _consensus_key_id delegate_id1 _delegate_id2 ->
+        (* normally this function is never called *) Some delegate_id1)
+      ck2dk_map
+      new_ck2dk_entries
+  in
+  (* TODO: register profiles for the entries in the map *)
+  let global_state = {global_state with ck2dk_map} in
   let elected_block =
     if Baking_state.is_first_block_in_protocol current_proposal then
       (* If the last block is a protocol transition, we admit it as a
