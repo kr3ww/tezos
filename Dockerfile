@@ -6,9 +6,19 @@ ARG BUILD_IMAGE_VERSION
 
 FROM ${BUILD_IMAGE}:${BUILD_IMAGE_VERSION} as builder
 
+# Delete dev dependencies
+# hadolint ignore=DL3006
+FROM ${BASE_IMAGE}/${BASE_IMAGE_VERSION} as base
+
+RUN npm uninstall -g "@datadog/datadog-ci@2.46.0"
+
+USER root
+# hadolint ignore=DL3059
+RUN apk del npm
+USER tezos
 
 # hadolint ignore=DL3006
-FROM ${BASE_IMAGE}/${BASE_IMAGE_VERSION} as intermediate
+FROM base as intermediate
 # Pull in built binaries
 COPY --chown=tezos:nogroup --from=builder /home/tezos/tezos/bin /home/tezos/bin
 # Add parameters for active protocols
@@ -26,7 +36,7 @@ COPY --chown=tezos:nogroup scripts/docker/entrypoint.* /home/tezos/bin/
 COPY --chown=tezos:nogroup scripts/alphanet_version src/bin_client/bash-completion.sh script-inputs/active_protocol_versions /home/tezos/scripts/
 
 # hadolint ignore=DL3006
-FROM ${BASE_IMAGE}/${BASE_IMAGE_VERSION} as debug
+FROM base as debug
 ARG BUILD_IMAGE
 ARG BUILD_IMAGE_VERSION
 ARG COMMIT_SHORT_SHA
@@ -53,9 +63,19 @@ COPY --chown=tezos:nogroup --from=intermediate /home/tezos/bin /usr/local/bin
 COPY --chown=tezos:nogroup --from=intermediate /home/tezos/scripts/ /usr/local/share/tezos/
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 
+# Delete dev dependencies
+# hadolint ignore=DL3006
+FROM ${BASE_IMAGE}/${BASE_IMAGE_VERSION_NON_MIN} as base_non_min
+
+RUN npm uninstall -g "@datadog/datadog-ci@2.46.0"
+
+USER root
+# hadolint ignore=DL3059
+RUN apk del npm
+USER tezos
 
 # hadolint ignore=DL3006
-FROM ${BASE_IMAGE}/${BASE_IMAGE_VERSION_NON_MIN} as stripper
+FROM base_non_min as stripper
 COPY --chown=tezos:nogroup --from=intermediate /home/tezos/bin /home/tezos/bin
 RUN rm /home/tezos/bin/*.sh && chmod +rw /home/tezos/bin/* && strip /home/tezos/bin/*
 # hadolint ignore=DL3003,DL4006,SC2046
@@ -63,7 +83,7 @@ RUN cd /home/tezos/bin && for b in $(ls octez*); do ln -s "$b" $(echo "$b" | sed
 
 
 # hadolint ignore=DL3006
-FROM  ${BASE_IMAGE}/${BASE_IMAGE_VERSION} as bare
+FROM  base as bare
 ARG BUILD_IMAGE
 ARG BUILD_IMAGE_VERSION
 ARG COMMIT_SHORT_SHA
