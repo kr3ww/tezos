@@ -18,6 +18,7 @@ mod bls12_381;
 mod ecdsa;
 mod fa_bridge;
 mod g1;
+mod g2;
 mod hash;
 mod identity;
 mod modexp;
