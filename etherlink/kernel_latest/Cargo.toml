@@ -60,6 +60,7 @@ libsecp256k1 = { version = "0.7", default-features = false, features = [
   "static-context",
   "hmac",
 ] }
+blst = { version = "0.3.13" }
 
 # kernel crates
 tezos_ethereum = { package = "tezos_ethereum_latest", path = "./ethereum" }
