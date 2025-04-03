@@ -874,7 +874,9 @@ let job_build_dynamic_binaries ?rules ~__POS__ ~arch ?retry ?cpu
       ~variables
       ~artifacts
       ["./scripts/ci/build_full_unreleased.sh"]
-    |> enable_cargo_cache |> enable_sccache |> enable_cargo_target_caches
+    |> enable_cargo_cache
+    |> enable_sccache ~cache_size:"2G"
+    |> enable_cargo_target_caches
   in
   (* Disable coverage for arm64 *)
   if arch = Amd64 then enable_coverage_instrumentation job else job
