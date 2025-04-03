@@ -230,6 +230,7 @@ pub fn evm_precompile_set<Host: Runtime>() -> PrecompileBTreeMap<Host> {
 /// Factory function for generating the precompileset that the EVM kernel uses.
 pub fn precompile_set<Host: Runtime>(
     enable_fa_withdrawals: bool,
+    bls12_381_enabled: bool,
 ) -> PrecompileBTreeMap<Host> {
     let mut precompiles = evm_precompile_set();
 
@@ -244,6 +245,46 @@ pub fn precompile_set<Host: Runtime>(
             fa_bridge_precompile as PrecompileFn<Host>,
         );
     }
+
+    if bls12_381_enabled {
+        let bls12_381_precompiles = BTreeMap::from([
+            (
+                H160::from_low_u64_be(11u64),
+                bls12_381::g1::add as PrecompileFn<Host>,
+            ),
+            (
+                H160::from_low_u64_be(12u64),
+                bls12_381::g1::add as PrecompileFn<Host>,
+            ),
+            (
+                H160::from_low_u64_be(13u64),
+                bls12_381::g1::msm as PrecompileFn<Host>,
+            ),
+            (
+                H160::from_low_u64_be(14u64),
+                bls12_381::g2::add as PrecompileFn<Host>,
+            ),
+            (
+                H160::from_low_u64_be(15u64),
+                bls12_381::g2::msm as PrecompileFn<Host>,
+            ),
+            (
+                H160::from_low_u64_be(16u64),
+                bls12_381::pairing::pairing as PrecompileFn<Host>,
+            ),
+            (
+                H160::from_low_u64_be(17u64),
+                bls12_381::map::fp_to_g1 as PrecompileFn<Host>,
+            ),
+            (
+                H160::from_low_u64_be(18u64),
+                bls12_381::map::fp2_to_g2 as PrecompileFn<Host>,
+            ),
+        ]);
+
+        precompiles.extend(bls12_381_precompiles)
+    }
+
     precompiles
 }
 
