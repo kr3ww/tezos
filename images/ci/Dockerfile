@@ -3,6 +3,7 @@
 # This image includes
 # - alpine
 # - runtime dependencies (libraries linked at load time of the process)
+# - datadog-ci (requires npm)
 #
 # This image is intended for
 # - distributing the Tezos binaries in
@@ -64,7 +65,20 @@ RUN apk update \
     # Used by teztale
     openssl-libs-static \
     sqlite-dev \
-    postgresql-dev
+    postgresql-dev \
+    npm
+
+# Set NPM registry
+# NPM_REGISTRY_DOMAIN and NPM_REGISTRY are set in the GitLab CI/CD
+ARG NPM_REGISTRY_DOMAIN
+ARG NPM_REGISTRY
+
+RUN --mount=type=secret,id=npm_token \
+    if [ -n "$NPM_REGISTRY" ] ; then \
+      npm set registry "$NPM_REGISTRY" && \
+      npm set //"${NPM_REGISTRY_DOMAIN}":_authToken="$(cat /run/secrets/npm_token)"; \
+    fi \
+    && npm install -g "@datadog/datadog-ci@2.46.0"
 
 USER tezos
 ENV USER=tezos
@@ -336,7 +350,7 @@ SHELL ["/bin/ash", "-euo", "pipefail", "-c"]
 # hadolint ignore=DL3018,DL3019
 RUN apk update \
  && apk add --no-cache curl git file make jq websocat gcc clang lld \
- && apk add --no-cache ca-certificates build-base musl-dev libusb-dev linux-headers procps-ng npm
+ && apk add --no-cache ca-certificates build-base musl-dev libusb-dev linux-headers procps-ng
 
 # Install dal SRS setup (need curl)
 COPY scripts/install_dal_trusted_setup.sh scripts/version.sh /tmp/
@@ -345,19 +359,8 @@ RUN mkdir -p /usr/share/dal-trusted-setup && \
     sh /tmp/install_dal_trusted_setup.sh && \
     rm /tmp/install_dal_trusted_setup.sh /tmp/version.sh
 
-# Set NPM registry
-# NPM_REGISTRY_DOMAIN and NPM_REGISTRY are set in the GitLab CI/CD
-ARG NPM_REGISTRY_DOMAIN
-ARG NPM_REGISTRY
-
-RUN --mount=type=secret,id=npm_token \
-    if [ -n "$NPM_REGISTRY" ] ; then \
-      npm set registry "$NPM_REGISTRY" && \
-      npm set //"${NPM_REGISTRY_DOMAIN}":_authToken="$(cat /run/secrets/npm_token)"; \
-    fi \
- && npm install -g "@datadog/datadog-ci@2.46.0" \
- # We need eth since e2e tests. This requires git as well.
- && npm install -g eth-cli@2.0.2 \
+# We need eth since e2e tests. This requires git as well.
+RUN npm install -g eth-cli@2.0.2 \
  # We need solc to compile solidity smart-contracts
  && npm install -g solc@0.8.28 \
  && PATH="/root/.cargo/bin:${PATH}" \
