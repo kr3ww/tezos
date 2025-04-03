@@ -775,7 +775,6 @@ let jobs pipeline_type =
         ~stage
         ~retry:
           {max = 2; when_ = [Stuck_or_timeout_failure; Runner_system_failure]}
-        ~rules:(make_rules ~changes:changeset_ocaml_check_files ())
         ~before_script:
           (before_script
              ~take_ownership:true

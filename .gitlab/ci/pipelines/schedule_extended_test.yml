@@ -670,8 +670,6 @@ ocaml-check:
   stage: build
   tags:
   - gcp_high_cpu
-  rules:
-  - when: always
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes

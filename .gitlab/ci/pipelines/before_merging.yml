@@ -1008,16 +1008,6 @@ ocaml-check:
   stage: build
   tags:
   - gcp_high_cpu
-  rules:
-  - changes:
-    - '**/*.ml'
-    - '**/*.mli'
-    - .gitlab-ci.yml
-    - .gitlab/**/*
-    - devtools/**/*
-    - src/**/*
-    - tezt/**/*
-    when: on_success
   dependencies:
   - oc.docker:ci:amd64
   timeout: 60 minutes
