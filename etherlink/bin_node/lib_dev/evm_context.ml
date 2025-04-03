@@ -145,6 +145,9 @@ let head_watcher :
     Transaction_object.t Ethereum_types.Subscription.output Lwt_watcher.input =
   Lwt_watcher.create_input ()
 
+let tez_head_watcher : L2_types.Tezos_block.block Lwt_watcher.input =
+  Lwt_watcher.create_input ()
+
 let receipt_watcher : Transaction_receipt.t Lwt_watcher.input =
   Lwt_watcher.create_input ()
 
@@ -849,9 +852,7 @@ module State = struct
         Lwt_watcher.notify
           head_watcher
           (Ethereum_types.Subscription.NewHeads block)
-    | Tez _ ->
-        (* TODO: https://gitlab.com/tezos/tezos/-/issues/7866 *)
-        ()) ;
+    | Tez block -> Lwt_watcher.notify tez_head_watcher block) ;
     Option.iter
       (fun (split_level, split_timestamp) ->
         ctxt.session.last_split_block <- Some (split_level, split_timestamp))
