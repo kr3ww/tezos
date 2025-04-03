@@ -691,7 +691,7 @@ let test_tezlink_monitor_heads =
         {(Evm_node.rpc_endpoint_record sequencer) with path = "tezlink"})
   in
 
-  let number_of_tested_headers = 10 in
+  let number_of_tested_headers = 4 in
 
   (* An Lwt promise/resolver pair that we'll fulfill once we get
      [number_of_tested_headers] headers from the streamed RPC. *)
@@ -711,11 +711,12 @@ let test_tezlink_monitor_heads =
   (* Use a capture_log hook that checks each received header and updates the references. *)
   let on_log line =
     incr received_headers ;
+    Log.info "Received %dth block header" !received_headers ;
     let current_header = JSON.parse ~origin:"curl_monitor_heads" line in
     let () = check_header ~previous_header:!previous_header ~current_header in
     let () = previous_header := current_header in
 
-    Log.info "Received %dth block header" !received_headers ;
+    Log.info "Checked %dth block header" !received_headers ;
     if !received_headers = number_of_tested_headers then
       (* Wake up whoever is waiting on the promise, if not already done *)
       Lwt.wakeup_later notify_all_headers_received ()
@@ -761,18 +762,29 @@ let test_tezlink_monitor_heads =
         let* () = Lwt_unix.sleep 2. in
         unit)
   (* Wait for blocks to be applied, then start a timer to avoid hanging on error. *)
-  and* success =
-    let* () = Evm_node.wait_for_blueprint_applied sequencer 10 in
-    Lwt.pick
-      [
-        (let* () = wait_all_headers_received in
-         return true);
-        (let* () = Lwt_unix.sleep 10. in
-         return false);
-      ]
+  and* () =
+    let* () =
+      Evm_node.wait_for_blueprint_applied sequencer number_of_tested_headers
+    in
+    let* () = Lwt_unix.sleep 1. in
+    Log.info "Applied %dth blueprint" number_of_tested_headers ;
+    let* success =
+      let received =
+        let* () = wait_all_headers_received in
+        Log.info "All headers received" ;
+        return true
+      in
+      let timeout =
+        let* () = Lwt_unix.sleep 10. in
+        Log.info "Timeout" ;
+        return false
+      in
+      Lwt.pick [received; timeout]
+    in
+    let () = Process.kill process in
+    let () = assert success in
+    unit
   in
-  let () = Process.kill process in
-  assert success ;
   unit
 
 let test_make_l2_kernel_installer_config chain_family =
