@@ -9,10 +9,13 @@ use crate::{
     blueprint_storage::{
         DelayedTransactionFetchingResult, EVMBlockHeader, TezBlockHeader,
     },
+    configuration::{Configuration, ConfigurationMode},
     delayed_inbox::DelayedInbox,
     fees::MINIMUM_BASE_FEE_PER_GAS,
+    inbox::StageOneStatus,
     l2block::L2Block,
     simulation::start_simulation_mode,
+    stage_one::{fetch_proxy_blueprints, fetch_sequencer_blueprints},
     tick_model::constants::MAXIMUM_GAS_LIMIT,
     transaction::Transactions::EthTxs,
     CHAIN_ID,
@@ -27,7 +30,7 @@ use std::fmt::{Debug, Display};
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_smart_rollup::{outbox::OutboxQueue, types::Timestamp};
-use tezos_smart_rollup_host::path::Path;
+use tezos_smart_rollup_host::{metadata::RAW_ROLLUP_ADDRESS_SIZE, path::Path};
 use tezos_tezlink::block::TezBlock;
 
 #[derive(Clone, Copy, Debug)]
@@ -479,6 +482,76 @@ impl ChainConfig {
             ChainConfig::Evm(evm_chain_config) => evm_chain_config.get_chain_id(),
             ChainConfig::Michelson(michelson_chain_config) => {
                 michelson_chain_config.get_chain_id()
+            }
+        }
+    }
+
+    pub fn fetch_blueprints(
+        &self,
+        host: &mut impl Runtime,
+        smart_rollup_address: [u8; RAW_ROLLUP_ADDRESS_SIZE],
+        config: &mut Configuration,
+    ) -> Result<StageOneStatus, anyhow::Error> {
+        match (self, &mut config.mode) {
+            (
+                ChainConfig::Evm(chain_config),
+                ConfigurationMode::Sequencer {
+                    delayed_bridge,
+                    delayed_inbox,
+                    sequencer,
+                    dal,
+                    evm_node_flag: _,
+                    max_blueprint_lookahead_in_seconds: _,
+                },
+            ) => fetch_sequencer_blueprints(
+                host,
+                smart_rollup_address,
+                &config.tezos_contracts,
+                delayed_bridge.clone(),
+                delayed_inbox,
+                sequencer.clone(),
+                dal.clone(),
+                config.maximum_allowed_ticks,
+                config.enable_fa_bridge,
+                config.garbage_collect_blocks,
+                &**chain_config,
+            ),
+            (
+                ChainConfig::Michelson(chain_config),
+                ConfigurationMode::Sequencer {
+                    delayed_bridge,
+                    delayed_inbox,
+                    sequencer,
+                    dal,
+                    evm_node_flag: _,
+                    max_blueprint_lookahead_in_seconds: _,
+                },
+            ) => fetch_sequencer_blueprints(
+                host,
+                smart_rollup_address,
+                &config.tezos_contracts,
+                delayed_bridge.clone(),
+                delayed_inbox,
+                sequencer.clone(),
+                dal.clone(),
+                config.maximum_allowed_ticks,
+                config.enable_fa_bridge,
+                config.garbage_collect_blocks,
+                chain_config,
+            ),
+            (ChainConfig::Evm(chain_config), ConfigurationMode::Proxy) => {
+                fetch_proxy_blueprints(
+                    host,
+                    smart_rollup_address,
+                    &config.tezos_contracts,
+                    config.enable_fa_bridge,
+                    config.garbage_collect_blocks,
+                    chain_config,
+                )
+            }
+            (ChainConfig::Michelson(_), ConfigurationMode::Proxy) => {
+                // Proxy mode is only available for the EVM chain.
+                Ok(StageOneStatus::Done)
             }
         }
     }

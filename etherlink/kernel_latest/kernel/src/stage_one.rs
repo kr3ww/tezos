@@ -8,10 +8,8 @@ use crate::blueprint_storage::{
     clear_all_blueprints, read_current_blueprint_header, store_forced_blueprint,
     store_inbox_blueprint,
 };
-use crate::chains::{ChainConfig, ChainConfigTrait, EvmChainConfig};
-use crate::configuration::{
-    Configuration, ConfigurationMode, DalConfiguration, TezosContracts,
-};
+use crate::chains::{ChainConfigTrait, EvmChainConfig};
+use crate::configuration::{Configuration, DalConfiguration, TezosContracts};
 use crate::delayed_inbox::DelayedInbox;
 use crate::event::Event;
 use crate::inbox::{read_proxy_inbox, read_sequencer_inbox};
@@ -117,7 +115,7 @@ fn fetch_delayed_transactions<Host: Runtime>(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn fetch_sequencer_blueprints<Host: Runtime, ChainConfig: ChainConfigTrait>(
+pub fn fetch_sequencer_blueprints<Host: Runtime, ChainConfig: ChainConfigTrait>(
     host: &mut Host,
     smart_rollup_address: [u8; RAW_ROLLUP_ADDRESS_SIZE],
     tezos_contracts: &TezosContracts,
@@ -167,68 +165,7 @@ pub fn fetch_blueprints<Host: Runtime>(
     chain_config: &crate::chains::ChainConfig,
     config: &mut Configuration,
 ) -> Result<StageOneStatus, anyhow::Error> {
-    match (chain_config, &mut config.mode) {
-        (
-            ChainConfig::Evm(chain_config),
-            ConfigurationMode::Sequencer {
-                delayed_bridge,
-                delayed_inbox,
-                sequencer,
-                dal,
-                evm_node_flag: _,
-                max_blueprint_lookahead_in_seconds: _,
-            },
-        ) => fetch_sequencer_blueprints(
-            host,
-            smart_rollup_address,
-            &config.tezos_contracts,
-            delayed_bridge.clone(),
-            delayed_inbox,
-            sequencer.clone(),
-            dal.clone(),
-            config.maximum_allowed_ticks,
-            config.enable_fa_bridge,
-            config.garbage_collect_blocks,
-            &**chain_config,
-        ),
-        (
-            ChainConfig::Michelson(chain_config),
-            ConfigurationMode::Sequencer {
-                delayed_bridge,
-                delayed_inbox,
-                sequencer,
-                dal,
-                evm_node_flag: _,
-                max_blueprint_lookahead_in_seconds: _,
-            },
-        ) => fetch_sequencer_blueprints(
-            host,
-            smart_rollup_address,
-            &config.tezos_contracts,
-            delayed_bridge.clone(),
-            delayed_inbox,
-            sequencer.clone(),
-            dal.clone(),
-            config.maximum_allowed_ticks,
-            config.enable_fa_bridge,
-            config.garbage_collect_blocks,
-            chain_config,
-        ),
-        (ChainConfig::Evm(chain_config), ConfigurationMode::Proxy) => {
-            fetch_proxy_blueprints(
-                host,
-                smart_rollup_address,
-                &config.tezos_contracts,
-                config.enable_fa_bridge,
-                config.garbage_collect_blocks,
-                chain_config,
-            )
-        }
-        (ChainConfig::Michelson(_), ConfigurationMode::Proxy) => {
-            // Proxy mode is only available for the EVM chain.
-            Ok(StageOneStatus::Done)
-        }
-    }
+    chain_config.fetch_blueprints(host, smart_rollup_address, config)
 }
 
 #[cfg(test)]
@@ -238,6 +175,7 @@ mod tests {
         chains::{
             test_chain_config, test_evm_chain_config, ChainHeaderTrait, TransactionsTrait,
         },
+        configuration::ConfigurationMode,
         dal_slot_import_signal::{
             DalSlotImportSignals, DalSlotIndicesList, DalSlotIndicesOfLevel,
             UnsignedDalSlotSignals,
