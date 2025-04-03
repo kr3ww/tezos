@@ -549,3 +549,150 @@ pub mod pairing {
         })
     }
 }
+
+pub mod map {
+    use super::*;
+    use crate::precompiles::{
+        g1::encode_g1_point,
+        utils::{fp_from_bendian, remove_padding, PADDED_FP_LENGTH},
+    };
+    use blst::{blst_map_to_g1, blst_p1, blst_p1_affine, blst_p1_to_affine};
+
+    /// Base gas fee for BLS12-381 map_fp_to_g1 operation.
+    const MAP_FP_TO_G1_BASE: u64 = 5500;
+
+    /// Field-to-curve call expects 64 bytes as an input that is interpreted as an
+    /// element of Fp. Output of this call is 128 bytes and is an encoded G1 point.
+    /// See also: <https://eips.ethereum.org/EIPS/eip-2537#abi-for-mapping-fp-element-to-g1-point>
+    pub fn fp_to_g1<Host: Runtime>(
+        handler: &mut EvmHandler<Host>,
+        input: &[u8],
+        _context: &Context,
+        _is_static: bool,
+        _transfer: Option<Transfer>,
+    ) -> Result<PrecompileOutcome, EthereumError> {
+        if let Err(err) = handler.record_cost(MAP_FP_TO_G1_BASE) {
+            return Ok(PrecompileOutcome {
+                exit_status: ExitReason::Error(err),
+                output: vec![],
+                withdrawals: vec![],
+                estimated_ticks: 0,
+            });
+        }
+
+        if input.len() != PADDED_FP_LENGTH {
+            return Ok(precompile_error(format!(
+                "MAP_FP_TO_G1 input should be {PADDED_FP_LENGTH} bytes, was {}",
+                input.len()
+            )));
+        }
+
+        let input_p0 = match remove_padding(input) {
+            Ok(input_p0) => input_p0,
+            Err(outcome) => return Ok(outcome),
+        };
+        let fp = match fp_from_bendian(input_p0) {
+            Ok(fp) => fp,
+            Err(outcome) => return Ok(outcome),
+        };
+
+        let mut p = blst_p1::default();
+        // SAFETY: `p` and `fp` are blst values.
+        // Third argument is unused if null.
+        unsafe { blst_map_to_g1(&mut p, &fp, core::ptr::null()) };
+
+        let mut p_aff = blst_p1_affine::default();
+        // SAFETY: `p_aff` and `p` are blst values.
+        unsafe { blst_p1_to_affine(&mut p_aff, &p) };
+
+        let output = encode_g1_point(&p_aff);
+
+        Ok(PrecompileOutcome {
+            exit_status: ExitReason::Succeed(ExitSucceed::Returned),
+            output,
+            withdrawals: vec![],
+            estimated_ticks: 0,
+        })
+    }
+
+    #[cfg(test)]
+    mod test {
+        use super::*;
+        use crate::{
+            account_storage::init_account_storage, configuration::EVMVersion,
+            precompiles::precompile_set, transaction_layer_data::CallContext,
+        };
+        use primitive_types::{H160, U256};
+        use tezos_ethereum::{
+            access_list::empty_access_list,
+            block::{BlockConstants, BlockFees},
+        };
+        use tezos_evm_runtime::runtime::MockKernelHost;
+
+        fn dummy_first_block() -> BlockConstants {
+            let block_fees = BlockFees::new(
+                U256::one(),
+                U256::from(12345),
+                U256::from(2_000_000_000_000u64),
+            );
+            BlockConstants::first_block(
+                U256::zero(),
+                U256::one(),
+                block_fees,
+                u64::MAX,
+                H160::zero(),
+            )
+        }
+
+        #[test]
+        fn sanity_test() {
+            let mut mock_runtime = MockKernelHost::default();
+            let block = dummy_first_block();
+            let precompiles = precompile_set::<MockKernelHost>(false);
+            let mut evm_account_storage = init_account_storage().unwrap();
+            let config = EVMVersion::current_test_config();
+
+            let mut handler = EvmHandler::new(
+                &mut mock_runtime,
+                &mut evm_account_storage,
+                H160::zero(),
+                &block,
+                &config,
+                &precompiles,
+                0,
+                U256::zero(),
+                false,
+                None,
+                empty_access_list(),
+            );
+
+            handler
+                .begin_initial_transaction(
+                    CallContext {
+                        is_static: false,
+                        is_creation: false,
+                    },
+                    None,
+                )
+                .unwrap();
+
+            let input = hex::decode("000000000000000000000000000000006900000000000000636f6e7472616374595a603f343061cd305a03f40239f5ffff31818185c136bc2595f2aa18e08f17").unwrap();
+            let fail = map::fp_to_g1(
+                &mut handler,
+                &input,
+                &Context {
+                    address: H160::zero(),
+                    caller: H160::zero(),
+                    apparent_value: U256::zero(),
+                },
+                false,
+                None,
+            );
+
+            assert_eq!(
+                fail,
+                Ok(precompile_error("non-canonical fp value".to_string()))
+            );
+        }
+    }
+}
