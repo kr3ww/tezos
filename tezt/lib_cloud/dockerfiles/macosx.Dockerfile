@@ -23,7 +23,7 @@ FROM step2
 ARG COMMIT
 RUN git fetch --depth 1 origin $COMMIT
 RUN git checkout $COMMIT
-RUN eval $(opam env) && make octez-node octez-dal-node octez-client octez-experimental-agnostic-baker
+RUN eval $(opam env) && make octez-node octez-dal-node octez-client octez-agnostic-baker
 
 
 USER root
