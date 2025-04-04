@@ -35,12 +35,8 @@ let baker_args =
 let run_with_local_node (module Plugin : Protocol_plugin_sig.S) args
     local_data_dir_path sources cctxt =
   let baking_mode = Some local_data_dir_path in
-  let configuration = Configuration.Cli.configuration_from_args args in
-  Plugin.Baker_commands_helpers.run_baker
-    ~configuration
-    ~baking_mode
-    ~sources
-    ~cctxt
+  let configuration = Configuration.Cli.configuration_from_args args sources in
+  Plugin.Baker_commands_helpers.run_baker ~configuration ~baking_mode ~cctxt
 
 let run_with_local_node_command ?plugin () =
   let open Tezos_clic in
@@ -60,12 +56,8 @@ let run_with_local_node_command ?plugin () =
 
 let run_remotely (module Plugin : Protocol_plugin_sig.S) args sources cctxt =
   let baking_mode = None in
-  let configuration = Configuration.Cli.configuration_from_args args in
-  Plugin.Baker_commands_helpers.run_baker
-    ~configuration
-    ~baking_mode
-    ~sources
-    ~cctxt
+  let configuration = Configuration.Cli.configuration_from_args args sources in
+  Plugin.Baker_commands_helpers.run_baker ~configuration ~baking_mode ~cctxt
 
 let run_remotely_command ?plugin () =
   let open Tezos_clic in

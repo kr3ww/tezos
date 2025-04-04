@@ -5,11 +5,11 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-let run_baker ~configuration ~baking_mode ~sources ~cctxt =
+let run_baker ~configuration ~baking_mode ~cctxt =
   let open Lwt_result_syntax in
   let open Baker_args_parser in
   let open Configuration in
-  let* sources = parse_sources sources in
+  let* sources = parse_sources configuration.sources in
   let cctxt = new Protocol_client_context.wrap_full cctxt in
   Baking_commands.run_baker
     ~pidfile:configuration.pidfile

@@ -5,7 +5,7 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-let run_baker ~configuration ~baking_mode ~sources ~cctxt =
+let run_baker ~configuration ~baking_mode ~cctxt =
   let open Baker_args_parser in
   let open Configuration in
   let cctxt = new Protocol_client_context.wrap_full cctxt in
@@ -30,7 +30,7 @@ let run_baker ~configuration ~baking_mode ~sources ~cctxt =
     ~pre_emptive_forge_time:configuration.pre_emptive_forge_time
     ~remote_calls_timeout:configuration.remote_calls_timeout
     ~baking_mode:(parse_baking_mode baking_mode)
-    ~sources
+    ~sources:configuration.sources
     cctxt
 
 let run_vdf_daemon ~cctxt ~keep_alive =
