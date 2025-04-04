@@ -38,5 +38,6 @@ let parse_state_recorder state_recorder =
 
 let parse_baking_mode baking_mode =
   match baking_mode with
-  | Some local_data_dir_path -> Baking_commands.Local {local_data_dir_path}
-  | None -> Remote
+  | Configuration.Local {local_data_dir_path} ->
+      Baking_commands.Local {local_data_dir_path}
+  | Configuration.Remote -> Baking_commands.Remote

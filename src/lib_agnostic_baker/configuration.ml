@@ -5,6 +5,8 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+type baking_mode = Local of {local_data_dir_path : string} | Remote
+
 type t = {
   pidfile : string option;
   node_version_check_bypass : bool;
@@ -23,7 +25,7 @@ type t = {
   state_recorder : bool;
   pre_emptive_forge_time : Q.t option;
   remote_calls_timeout : Q.t option;
-  baking_mode : string option;
+  baking_mode : baking_mode;
   sources : Signature.public_key_hash list;
 }
 
