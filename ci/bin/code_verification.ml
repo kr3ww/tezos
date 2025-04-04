@@ -2116,4 +2116,46 @@ let jobs pipeline_type =
     (* No manual jobs on the scheduled pipeline *)
     | Schedule_extended_test -> []
   in
-  start_stage @ sanity @ build @ packaging @ test @ coverage @ doc @ manual
+  ignore
+    (start_stage @ sanity @ build @ packaging @ test @ coverage @ doc @ manual) ;
+  let job_compile_sources ~__POS__ ~name ~variables =
+    job
+      ~__POS__
+      ~name
+      ~image:Images.opam_debian_bookworm
+      ~dependencies:(Dependent [])
+      ~stage:Stages.test
+        (* This job uses a CARGO_HOME different from
+           {!Common.cargo_home}. That CARGO_HOME used is outside the
+           CI_PROJECT_DIR, and is thus uncachable. *)
+      ~variables
+      ~allow_failure:Yes
+      [
+        sf
+          "./docs/introduction/compile-sources.sh %s %s"
+          "tezos/tezos"
+          "latest-release";
+      ]
+    |> enable_networked_cargo
+  in
+  [
+    job_compile_sources
+      ~__POS__
+      ~name:"oc.compile_sources_doc_bookworm"
+      ~variables:[("CARGO_HOME", "/home/opam/.cargo")];
+    job_compile_sources
+      ~__POS__
+      ~name:"oc.compile_sources_doc_bookworm_jobs2"
+      ~variables:
+        [("CARGO_HOME", "/home/opam/.cargo"); ("CARGO_BUILD_JOBS", "2")];
+    job_compile_sources
+      ~__POS__
+      ~name:"oc.compile_sources_doc_bookworm_jobs4"
+      ~variables:
+        [("CARGO_HOME", "/home/opam/.cargo"); ("CARGO_BUILD_JOBS", "4")];
+    job_compile_sources
+      ~__POS__
+      ~name:"oc.compile_sources_doc_bookworm_jobs16"
+      ~variables:
+        [("CARGO_HOME", "/home/opam/.cargo"); ("CARGO_BUILD_JOBS", "8")];
+  ]
