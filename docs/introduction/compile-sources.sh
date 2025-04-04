@@ -33,7 +33,6 @@ cd
 sudo apt-get update
 sudo apt-get install -y sudo
 export OPAMYES=true
-export CARGO_BUILD_JOBS=2
 # [install packages]
 # [Temporary fix: removes tezos folder from PATH if added with Octez <= v13 instructions]
 PATH=${PATH##"$HOME"/tezos/:}
