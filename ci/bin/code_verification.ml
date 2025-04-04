@@ -2155,7 +2155,7 @@ let jobs pipeline_type =
         [("CARGO_HOME", "/home/opam/.cargo"); ("CARGO_BUILD_JOBS", "4")];
     job_compile_sources
       ~__POS__
-      ~name:"oc.compile_sources_doc_bookworm_jobs16"
+      ~name:"oc.compile_sources_doc_bookworm_jobs8"
       ~variables:
         [("CARGO_HOME", "/home/opam/.cargo"); ("CARGO_BUILD_JOBS", "8")];
   ]

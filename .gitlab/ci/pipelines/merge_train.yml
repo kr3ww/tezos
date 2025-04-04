@@ -51,7 +51,7 @@ oc.compile_sources_doc_bookworm_jobs4:
     CARGO_BUILD_JOBS: "4"
     CARGO_NET_OFFLINE: "false"
 
-oc.compile_sources_doc_bookworm_jobs16:
+oc.compile_sources_doc_bookworm_jobs8:
   image: ocaml/opam:debian-12
   stage: test
   tags:
