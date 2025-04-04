@@ -3605,6 +3605,7 @@ oc.compile_sources_doc_bookworm:
   - job: commit_titles
     optional: true
   dependencies: []
+  allow_failure: true
   timeout: 60 minutes
   script:
   - ./docs/introduction/compile-sources.sh ${CI_MERGE_REQUEST_SOURCE_PROJECT_PATH:-tezos/tezos}

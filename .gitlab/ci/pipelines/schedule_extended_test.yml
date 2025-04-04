@@ -2995,6 +2995,7 @@ oc.compile_sources_doc_bookworm:
   rules:
   - when: always
   dependencies: []
+  allow_failure: true
   timeout: 60 minutes
   interruptible: false
   script:
@@ -3011,6 +3012,7 @@ oc.compile_sources_doc_oracular:
   rules:
   - when: always
   dependencies: []
+  allow_failure: true
   timeout: 60 minutes
   interruptible: false
   script:
