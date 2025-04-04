@@ -715,9 +715,9 @@ pub mod map {
         fn sanity_test() {
             let mut mock_runtime = MockKernelHost::default();
             let block = dummy_first_block();
-            let precompiles = precompile_set::<MockKernelHost>(false);
-            let mut evm_account_storage = init_account_storage().unwrap();
             let config = EVMVersion::current_test_config();
+            let precompiles = precompile_set(false, config.bls12_381_enabled);
+            let mut evm_account_storage = init_account_storage().unwrap();
 
             let mut handler = EvmHandler::new(
                 &mut mock_runtime,

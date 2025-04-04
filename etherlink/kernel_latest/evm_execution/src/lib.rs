@@ -619,14 +619,18 @@ mod test {
     fn transfer_without_sufficient_funds_fails() {
         let mut mock_runtime = MockKernelHost::default();
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let config = EVMVersion::current_test_config();
+        let config = &config;
+        let precompiles = precompiles::precompile_set::<MockKernelHost>(
+            false,
+            config.bls12_381_enabled,
+        );
         let mut evm_account_storage = init_evm_account_storage().unwrap();
 
         let callee = H160::from_low_u64_be(234213);
         let caller = H160::from_low_u64_be(985493);
         let call_data: Vec<u8> = vec![];
         let transaction_value = U256::from(100_u32);
-        let config = &EVMVersion::current_test_config();
         let gas_price = U256::from(1);
 
         set_balance(
@@ -682,14 +686,18 @@ mod test {
     fn transfer_funds_with_sufficient_balance() {
         let mut mock_runtime = MockKernelHost::default();
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let config = EVMVersion::current_test_config();
+        let config = &config;
+        let precompiles = precompiles::precompile_set::<MockKernelHost>(
+            false,
+            config.bls12_381_enabled,
+        );
         let mut evm_account_storage = init_evm_account_storage().unwrap();
 
         let callee = H160::from_low_u64_be(82193);
         let caller = H160::from_low_u64_be(1234);
         let call_data: Vec<u8> = vec![];
         let transaction_value = U256::from(100_u32);
-        let config = &EVMVersion::current_test_config();
         let gas_price = U256::from(1);
 
         set_balance(
@@ -746,7 +754,11 @@ mod test {
     fn create_contract_fails_with_insufficient_funds() {
         let mut mock_runtime = MockKernelHost::default();
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let config = EVMVersion::current_test_config();
+        let precompiles = precompiles::precompile_set::<MockKernelHost>(
+            false,
+            config.bls12_381_enabled,
+        );
         let mut evm_account_storage = init_evm_account_storage().unwrap();
 
         let callee = None;
@@ -767,7 +779,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            &EVMVersion::current_test_config(),
+            &config,
             callee,
             caller,
             call_data,
@@ -798,7 +810,11 @@ mod test {
     fn create_contract_succeeds_with_valid_initialization() {
         let mut mock_runtime = MockKernelHost::default();
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let config = EVMVersion::current_test_config();
+        let precompiles = precompiles::precompile_set::<MockKernelHost>(
+            false,
+            config.bls12_381_enabled,
+        );
         let mut evm_account_storage = init_evm_account_storage().unwrap();
 
         let callee = None;
@@ -821,7 +837,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            &EVMVersion::current_test_config(),
+            &config,
             callee,
             caller,
             call_data,
@@ -857,7 +873,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            &EVMVersion::current_test_config(),
+            &config,
             new_address,
             caller,
             call_data2,
@@ -889,7 +905,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            &EVMVersion::current_test_config(),
+            &config,
             new_address,
             caller,
             call_data_set,
@@ -920,7 +936,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            &EVMVersion::current_test_config(),
+            &config,
             new_address,
             caller,
             hex::decode(STORAGE_CONTRACT_CALL_NUM).unwrap(),
@@ -951,7 +967,11 @@ mod test {
     fn create_contract_erc20_succeeds() {
         let mut mock_runtime = MockKernelHost::default();
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let config = EVMVersion::current_test_config();
+        let precompiles = precompiles::precompile_set::<MockKernelHost>(
+            false,
+            config.bls12_381_enabled,
+        );
         let mut evm_account_storage = init_evm_account_storage().unwrap();
 
         let callee = None;
@@ -978,7 +998,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            &EVMVersion::current_test_config(),
+            &config,
             callee,
             caller,
             call_data,
@@ -1005,7 +1025,11 @@ mod test {
     fn create_contract_fails_when_initialization_fails() {
         let mut mock_runtime = MockKernelHost::default();
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let config = EVMVersion::current_test_config();
+        let precompiles = precompiles::precompile_set::<MockKernelHost>(
+            false,
+            config.bls12_381_enabled,
+        );
         let mut evm_account_storage = init_evm_account_storage().unwrap();
 
         let callee = None;
@@ -1029,7 +1053,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            &EVMVersion::current_test_config(),
+            &config,
             callee,
             caller,
             call_data,
@@ -1061,7 +1085,11 @@ mod test {
         // Arange
         let mut mock_runtime = MockKernelHost::default();
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let config = EVMVersion::current_test_config();
+        let precompiles = precompiles::precompile_set::<MockKernelHost>(
+            false,
+            config.bls12_381_enabled,
+        );
         let mut evm_account_storage = init_evm_account_storage().unwrap();
         let target = H160::from_low_u64_be(117u64);
         let caller = H160::from_low_u64_be(118u64);
@@ -1080,7 +1108,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            &EVMVersion::current_test_config(),
+            &config,
             Some(target),
             caller,
             vec![],
@@ -1196,7 +1224,11 @@ mod test {
         // Arrange
         let mut mock_runtime = MockKernelHost::default();
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let config = EVMVersion::current_test_config();
+        let precompiles = precompiles::precompile_set::<MockKernelHost>(
+            false,
+            config.bls12_381_enabled,
+        );
         let mut evm_account_storage = init_evm_account_storage().unwrap();
         let target = H160::from_low_u64_be(117u64);
         let caller = H160::from_low_u64_be(118u64);
@@ -1224,7 +1256,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            &EVMVersion::current_test_config(),
+            &config,
             Some(target),
             caller,
             vec![],
@@ -1256,7 +1288,11 @@ mod test {
         // Arrange
         let mut mock_runtime = MockKernelHost::default();
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let config = EVMVersion::current_test_config();
+        let precompiles = precompiles::precompile_set::<MockKernelHost>(
+            false,
+            config.bls12_381_enabled,
+        );
         let mut evm_account_storage = init_evm_account_storage().unwrap();
         let target = H160::from_low_u64_be(117u64);
         let caller = H160::from_low_u64_be(118u64);
@@ -1285,7 +1321,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            &EVMVersion::current_test_config(),
+            &config,
             Some(target),
             caller,
             vec![],
@@ -1323,7 +1359,11 @@ mod test {
         // Arrange
         let mut mock_runtime = MockKernelHost::default();
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let config = EVMVersion::current_test_config();
+        let precompiles = precompiles::precompile_set::<MockKernelHost>(
+            false,
+            config.bls12_381_enabled,
+        );
         let mut evm_account_storage = init_evm_account_storage().unwrap();
         let target = H160::from_low_u64_be(117u64);
         let caller = H160::from_low_u64_be(118u64);
@@ -1345,7 +1385,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            &EVMVersion::current_test_config(),
+            &config,
             Some(target),
             caller,
             vec![],
@@ -1373,7 +1413,11 @@ mod test {
     fn no_transfer_when_contract_call_fails() {
         let mut mock_runtime = MockKernelHost::default();
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let config = EVMVersion::current_test_config();
+        let precompiles = precompiles::precompile_set::<MockKernelHost>(
+            false,
+            config.bls12_381_enabled,
+        );
         let mut evm_account_storage = init_evm_account_storage().unwrap();
         let caller = H160::from_low_u64_be(118_u64);
         let gas_price = U256::from(21000);
@@ -1400,7 +1444,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            &EVMVersion::current_test_config(),
+            &config,
             Some(address),
             caller,
             vec![],
@@ -1436,7 +1480,11 @@ mod test {
         // Arrange
         let mut mock_runtime = MockKernelHost::default();
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let config = EVMVersion::current_test_config();
+        let precompiles = precompiles::precompile_set::<MockKernelHost>(
+            false,
+            config.bls12_381_enabled,
+        );
         let target = H160::from_low_u64_be(4u64); // identity contract
         let mut evm_account_storage = init_evm_account_storage().unwrap();
         let caller = H160::from_low_u64_be(118u64);
@@ -1491,7 +1539,11 @@ mod test {
         // Arrange
         let mut mock_runtime = MockKernelHost::default();
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let config = EVMVersion::current_test_config();
+        let precompiles = precompiles::precompile_set::<MockKernelHost>(
+            false,
+            config.bls12_381_enabled,
+        );
         // example from https://www.evm.codes/precompiled?fork=shanghai
         let data_str = "456e9aea5e197a1f1af7a3e85a3212fa4049a3ba34c2289b4c860fc0b0c64ef3000000000000000000000000000000000000000000000000000000000000001c9242685bf161793cc25603c231bc2f568eb630ea16aa137d2664ac80388256084f8ae3bd7535248d0bd448298cc2e2071e56992d0774dc340c368ae950852ada";
         let data = hex::decode(data_str)
@@ -1516,7 +1568,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            &EVMVersion::current_test_config(),
+            &config,
             Some(target),
             caller,
             data.to_vec(),
@@ -1551,7 +1603,11 @@ mod test {
         // Arrange
         let mut mock_runtime = MockKernelHost::default();
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let config = EVMVersion::current_test_config();
+        let precompiles = precompiles::precompile_set::<MockKernelHost>(
+            false,
+            config.bls12_381_enabled,
+        );
         let mut evm_account_storage = init_evm_account_storage().unwrap();
         let target = H160::from_low_u64_be(117u64);
         let caller = H160::from_low_u64_be(118u64);
@@ -1629,7 +1685,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            &EVMVersion::current_test_config(),
+            &config,
             Some(target),
             caller,
             vec![],
@@ -1651,7 +1707,11 @@ mod test {
     fn static_calls_cannot_update_storage() {
         let mut mock_runtime = MockKernelHost::default();
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let config = EVMVersion::current_test_config();
+        let precompiles = precompiles::precompile_set::<MockKernelHost>(
+            false,
+            config.bls12_381_enabled,
+        );
         let mut evm_account_storage = init_evm_account_storage().unwrap();
         let target = H160::from_low_u64_be(117_u64);
         let caller = H160::from_low_u64_be(118_u64);
@@ -1708,7 +1768,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            &EVMVersion::current_test_config(),
+            &config,
             Some(target),
             caller,
             vec![],
@@ -1743,7 +1803,11 @@ mod test {
     fn static_calls_fail_when_logging() {
         let mut mock_runtime = MockKernelHost::default();
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let config = EVMVersion::current_test_config();
+        let precompiles = precompiles::precompile_set::<MockKernelHost>(
+            false,
+            config.bls12_381_enabled,
+        );
         let mut evm_account_storage = init_evm_account_storage().unwrap();
         let target = H160::from_low_u64_be(117_u64);
         let caller = H160::from_low_u64_be(118_u64);
@@ -1799,7 +1863,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            &EVMVersion::current_test_config(),
+            &config,
             Some(target),
             caller,
             vec![],
@@ -1835,7 +1899,11 @@ mod test {
     fn logs_get_written_to_output() {
         let mut mock_runtime = MockKernelHost::default();
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let config = EVMVersion::current_test_config();
+        let precompiles = precompiles::precompile_set::<MockKernelHost>(
+            false,
+            config.bls12_381_enabled,
+        );
         let mut evm_account_storage = init_evm_account_storage().unwrap();
         let target = H160::from_low_u64_be(117_u64);
         let caller = H160::from_low_u64_be(118_u64);
@@ -1912,7 +1980,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            &EVMVersion::current_test_config(),
+            &config,
             Some(target),
             caller,
             vec![],
@@ -1954,7 +2022,11 @@ mod test {
     fn no_logs_when_contract_reverts() {
         let mut mock_runtime = MockKernelHost::default();
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let config = EVMVersion::current_test_config();
+        let precompiles = precompiles::precompile_set::<MockKernelHost>(
+            false,
+            config.bls12_381_enabled,
+        );
         let mut evm_account_storage = init_evm_account_storage().unwrap();
         let target = H160::from_low_u64_be(117_u64);
         let caller = H160::from_low_u64_be(118_u64);
@@ -2022,7 +2094,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            &EVMVersion::current_test_config(),
+            &config,
             Some(target),
             caller,
             vec![],
@@ -2058,7 +2130,11 @@ mod test {
     fn contract_selfdestruct_deletes_contract() {
         let mut mock_runtime = MockKernelHost::default();
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let config = EVMVersion::current_test_config();
+        let precompiles = precompiles::precompile_set::<MockKernelHost>(
+            false,
+            config.bls12_381_enabled,
+        );
         let mut evm_account_storage = init_evm_account_storage().unwrap();
         let target = H160::from_low_u64_be(42_u64);
         let caller = H160::from_low_u64_be(115_u64);
@@ -2167,7 +2243,11 @@ mod test {
     fn selfdestruct_is_ignored_when_call_fails() {
         let mut mock_runtime = MockKernelHost::default();
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let config = EVMVersion::current_test_config();
+        let precompiles = precompiles::precompile_set::<MockKernelHost>(
+            false,
+            config.bls12_381_enabled,
+        );
         let mut evm_account_storage = init_evm_account_storage().unwrap();
         let target = H160::from_low_u64_be(42_u64);
         let caller = H160::from_low_u64_be(115_u64);
@@ -2237,7 +2317,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            &EVMVersion::current_test_config(),
+            &config,
             Some(target),
             caller,
             vec![],
@@ -2298,7 +2378,11 @@ mod test {
             u64::MAX,
             H160::zero(),
         );
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let config = EVMVersion::current_test_config();
+        let precompiles = precompiles::precompile_set::<MockKernelHost>(
+            false,
+            config.bls12_381_enabled,
+        );
         let mut evm_account_storage = init_evm_account_storage().unwrap();
         let target = H160::from_low_u64_be(117u64);
         let caller = H160::from_low_u64_be(118u64);
@@ -2333,7 +2417,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            &EVMVersion::current_test_config(),
+            &config,
             Some(target),
             caller,
             vec![],
@@ -2381,7 +2465,11 @@ mod test {
             u64::MAX,
             H160::zero(),
         );
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let config = EVMVersion::current_test_config();
+        let precompiles = precompiles::precompile_set::<MockKernelHost>(
+            false,
+            config.bls12_381_enabled,
+        );
         let mut evm_account_storage = init_evm_account_storage().unwrap();
         let target = H160::from_low_u64_be(117u64);
         let caller = H160::from_low_u64_be(118u64);
@@ -2416,7 +2504,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            &EVMVersion::current_test_config(),
+            &config,
             Some(target),
             caller,
             vec![],
@@ -2471,7 +2559,11 @@ mod test {
     fn evm_should_fail_gracefully_when_balance_overflow_occurs() {
         let mut mock_runtime = MockKernelHost::default();
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let config = EVMVersion::current_test_config();
+        let precompiles = precompiles::precompile_set::<MockKernelHost>(
+            false,
+            config.bls12_381_enabled,
+        );
         let mut evm_account_storage = init_evm_account_storage().unwrap();
         let caller = H160::from_low_u64_be(523);
         let target = H160::from_low_u64_be(210);
@@ -2495,7 +2587,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            &EVMVersion::current_test_config(),
+            &config,
             Some(target),
             caller,
             vec![],
@@ -2517,7 +2609,11 @@ mod test {
     fn create_contract_gas_cost() {
         let mut mock_runtime = MockKernelHost::default();
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let config = EVMVersion::current_test_config();
+        let precompiles = precompiles::precompile_set::<MockKernelHost>(
+            false,
+            config.bls12_381_enabled,
+        );
         let mut evm_account_storage = init_evm_account_storage().unwrap();
 
         let callee = None;
@@ -2545,7 +2641,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            &EVMVersion::current_test_config(),
+            &config,
             callee,
             caller,
             call_data,
@@ -2574,7 +2670,11 @@ mod test {
     fn create_contract_fail_gas_cost() {
         let mut mock_runtime = MockKernelHost::default();
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let config = EVMVersion::current_test_config();
+        let precompiles = precompiles::precompile_set::<MockKernelHost>(
+            false,
+            config.bls12_381_enabled,
+        );
         let mut evm_account_storage = init_evm_account_storage().unwrap();
 
         let callee = None;
@@ -2597,7 +2697,7 @@ mod test {
             balance,
         );
 
-        let config = &EVMVersion::current_test_config();
+        let config = &config;
 
         let result = run_transaction(
             &mut mock_runtime,
@@ -2645,7 +2745,11 @@ mod test {
             u64::MAX,
             H160::zero(),
         );
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let config = EVMVersion::current_test_config();
+        let precompiles = precompiles::precompile_set::<MockKernelHost>(
+            false,
+            config.bls12_381_enabled,
+        );
         let mut evm_account_storage = init_evm_account_storage().unwrap();
         let target = H160::from_low_u64_be(117u64);
         let caller = H160::from_low_u64_be(118u64);
@@ -2669,15 +2773,13 @@ mod test {
 
         set_account_code(&mut mock_runtime, &mut evm_account_storage, &target, &code);
 
-        let config = &EVMVersion::current_test_config();
-
         // Act
         let result = run_transaction(
             &mut mock_runtime,
             &block,
             &mut evm_account_storage,
             &precompiles,
-            config,
+            &config,
             Some(target),
             caller,
             data.to_vec(),
@@ -2715,7 +2817,11 @@ mod test {
             u64::MAX,
             H160::zero(),
         );
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let config = EVMVersion::current_test_config();
+        let precompiles = precompiles::precompile_set::<MockKernelHost>(
+            false,
+            config.bls12_381_enabled,
+        );
         let mut evm_account_storage = init_evm_account_storage().unwrap();
         let target = H160::from_low_u64_be(117u64);
         let caller = H160::from_low_u64_be(118u64);
@@ -2739,7 +2845,7 @@ mod test {
 
         set_account_code(&mut mock_runtime, &mut evm_account_storage, &target, &code);
 
-        let config = &EVMVersion::current_test_config();
+        let config = &config;
 
         // Act
         let result = run_transaction(
@@ -2791,7 +2897,11 @@ mod test {
         // Arrange
         let mut mock_runtime = MockKernelHost::default();
         let block = first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let config = EVMVersion::current_test_config();
+        let precompiles = precompiles::precompile_set::<MockKernelHost>(
+            false,
+            config.bls12_381_enabled,
+        );
         let mut evm_account_storage = init_evm_account_storage().unwrap();
         let caller = H160::from_low_u64_be(118u64);
         let gas_price = U256::from(1356);
@@ -2810,7 +2920,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            &EVMVersion::current_test_config(),
+            &config,
             None,
             caller,
             data.to_vec(),
@@ -2869,7 +2979,11 @@ mod test {
     fn test_create_to_address_with_code_returns_error() {
         let mut mock_runtime = MockKernelHost::default();
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let config = EVMVersion::current_test_config();
+        let precompiles = precompiles::precompile_set::<MockKernelHost>(
+            false,
+            config.bls12_381_enabled,
+        );
         let mut evm_account_storage = init_evm_account_storage().unwrap();
 
         let caller =
@@ -2913,7 +3027,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            &EVMVersion::current_test_config(),
+            &config,
             None,
             caller,
             call_data,
@@ -2940,7 +3054,11 @@ mod test {
     fn test_caller_nonce_after_create() {
         let mut mock_runtime = MockKernelHost::default();
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let config = EVMVersion::current_test_config();
+        let precompiles = precompiles::precompile_set::<MockKernelHost>(
+            false,
+            config.bls12_381_enabled,
+        );
         let mut evm_account_storage = init_evm_account_storage().unwrap();
 
         let caller =
@@ -2994,7 +3112,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            &EVMVersion::current_test_config(),
+            &config,
             None,
             caller,
             init_code,
@@ -3038,7 +3156,11 @@ mod test {
     fn test_caller_nonce_after_create_collision() {
         let mut mock_runtime = MockKernelHost::default();
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let config = EVMVersion::current_test_config();
+        let precompiles = precompiles::precompile_set::<MockKernelHost>(
+            false,
+            config.bls12_381_enabled,
+        );
         let mut evm_account_storage = init_evm_account_storage().unwrap();
 
         let caller =
@@ -3102,7 +3224,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            &EVMVersion::current_test_config(),
+            &config,
             None,
             caller,
             init_code,
@@ -3144,7 +3266,11 @@ mod test {
     fn test_create_to_address_with_non_zero_nonce_returns_error() {
         let mut mock_runtime = MockKernelHost::default();
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let config = EVMVersion::current_test_config();
+        let precompiles = precompiles::precompile_set::<MockKernelHost>(
+            false,
+            config.bls12_381_enabled,
+        );
         let mut evm_account_storage = init_evm_account_storage().unwrap();
 
         let caller =
@@ -3181,7 +3307,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            &EVMVersion::current_test_config(),
+            &config,
             None,
             caller,
             call_data,
@@ -3207,7 +3333,11 @@ mod test {
     fn created_contract_start_at_nonce_one() {
         let mut host = MockKernelHost::default();
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let config = EVMVersion::current_test_config();
+        let precompiles = precompiles::precompile_set::<MockKernelHost>(
+            false,
+            config.bls12_381_enabled,
+        );
         let mut evm_account_storage = init_evm_account_storage().unwrap();
 
         let callee = None;
@@ -3227,7 +3357,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            &EVMVersion::current_test_config(),
+            &config,
             callee,
             caller,
             call_data,
@@ -3250,7 +3380,11 @@ mod test {
     fn call_contract_create_contract_with_insufficient_funds() {
         let mut host = MockKernelHost::default();
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let config = EVMVersion::current_test_config();
+        let precompiles = precompiles::precompile_set::<MockKernelHost>(
+            false,
+            config.bls12_381_enabled,
+        );
         let mut evm_account_storage = init_evm_account_storage().unwrap();
 
         let callee = H160::from_str("095e7baea6a6c7c4c2dfeb977efac326af552d87").unwrap();
@@ -3281,7 +3415,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            &EVMVersion::current_test_config(),
+            &config,
             Some(callee),
             caller,
             vec![],
@@ -3313,7 +3447,11 @@ mod test {
     fn nested_create_check_nonce_start_at_one() {
         let mut host = MockKernelHost::default();
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let config = EVMVersion::current_test_config();
+        let precompiles = precompiles::precompile_set::<MockKernelHost>(
+            false,
+            config.bls12_381_enabled,
+        );
         let mut evm_account_storage = init_evm_account_storage().unwrap();
 
         let caller = H160::from_str("a94f5374fce5edbc8e2a8697c15331677e6ebf0b").unwrap();
@@ -3369,7 +3507,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            &EVMVersion::current_test_config(),
+            &config,
             None,
             caller,
             code,
@@ -3431,7 +3569,11 @@ mod test {
     fn multiple_call_all_the_way_to_1024() {
         let mut host = MockKernelHost::default();
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let config = EVMVersion::current_test_config();
+        let precompiles = precompiles::precompile_set::<MockKernelHost>(
+            false,
+            config.bls12_381_enabled,
+        );
         let mut evm_account_storage = init_evm_account_storage().unwrap();
 
         let caller = H160::from_str("a94f5374fce5edbc8e2a8697c15331677e6ebf0b").unwrap();
@@ -3491,7 +3633,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            &EVMVersion::current_test_config(),
+            &config,
             Some(contract_address),
             caller,
             vec![],
@@ -3516,7 +3658,11 @@ mod test {
     fn multiple_call_fails_right_after_1024() {
         let mut host = MockKernelHost::default();
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let config = EVMVersion::current_test_config();
+        let precompiles = precompiles::precompile_set::<MockKernelHost>(
+            false,
+            config.bls12_381_enabled,
+        );
         let mut evm_account_storage = init_evm_account_storage().unwrap();
 
         let caller = H160::from_str("a94f5374fce5edbc8e2a8697c15331677e6ebf0b").unwrap();
@@ -3576,7 +3722,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            &EVMVersion::current_test_config(),
+            &config,
             Some(contract_address),
             caller,
             vec![],
@@ -3599,7 +3745,11 @@ mod test {
     fn call_too_deep_not_revert() {
         let mut host = MockKernelHost::default();
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let config = EVMVersion::current_test_config();
+        let precompiles = precompiles::precompile_set::<MockKernelHost>(
+            false,
+            config.bls12_381_enabled,
+        );
         let mut evm_account_storage = init_evm_account_storage().unwrap();
 
         let caller = H160::from_str("a94f5374fce5edbc8e2a8697c15331677e6ebf0b").unwrap();
@@ -3614,7 +3764,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            &EVMVersion::current_test_config(),
+            &config,
             None,
             caller,
             code,
@@ -3648,7 +3798,11 @@ mod test {
 
         let mut host = MockKernelHost::default();
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let config = EVMVersion::current_test_config();
+        let precompiles = precompiles::precompile_set::<MockKernelHost>(
+            false,
+            config.bls12_381_enabled,
+        );
         let mut evm_account_storage = init_evm_account_storage().unwrap();
 
         let address_1 =
@@ -3693,7 +3847,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            &EVMVersion::current_test_config(),
+            &config,
             Some(address_3),
             address_2,
             call_data,
@@ -3751,7 +3905,11 @@ mod test {
 
         let mut host = MockKernelHost::default();
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let config = EVMVersion::current_test_config();
+        let precompiles = precompiles::precompile_set::<MockKernelHost>(
+            false,
+            config.bls12_381_enabled,
+        );
         let mut evm_account_storage = init_evm_account_storage().unwrap();
 
         let address_1 =
@@ -3782,7 +3940,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            &EVMVersion::current_test_config(),
+            &config,
             None,
             caller,
             call_data,
@@ -3826,7 +3984,11 @@ mod test {
     fn nonce_bump_before_tx() {
         let mut host = MockKernelHost::default();
         let block = dummy_first_block();
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
+        let config = EVMVersion::current_test_config();
+        let precompiles = precompiles::precompile_set::<MockKernelHost>(
+            false,
+            config.bls12_381_enabled,
+        );
         let mut evm_account_storage = init_evm_account_storage().unwrap();
 
         let caller = H160::from_str("a94f5374fce5edbc8e2a8697c15331677e6ebf0b").unwrap();
@@ -3841,7 +4003,7 @@ mod test {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            &EVMVersion::current_test_config(),
+            &config,
             Some(callee),
             caller,
             vec![],

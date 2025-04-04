@@ -395,8 +395,9 @@ mod test_helpers {
             H160::zero(),
         );
         let mut evm_account_storage = init_evm_account_storage().unwrap();
-        let precompiles = precompile_set::<MockKernelHost>(false);
         let config = EVMVersion::current_test_config();
+        let precompiles =
+            precompile_set::<MockKernelHost>(false, config.bls12_381_enabled);
         let gas_price = U256::from(21000);
 
         set_ticketer(&mut mock_runtime, DUMMY_TICKETER);

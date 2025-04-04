@@ -761,7 +761,9 @@ mod tests {
             crate::block::GAS_LIMIT,
             H160::zero(),
         );
-        let precompiles = precompiles::precompile_set::<Host>(false);
+        let evm_config = EVMVersion::current_test_config();
+        let precompiles =
+            precompiles::precompile_set::<Host>(false, evm_config.bls12_381_enabled);
         let mut evm_account_storage = account_storage::init_account_storage().unwrap();
 
         let callee = None;
@@ -779,7 +781,7 @@ mod tests {
             &block,
             &mut evm_account_storage,
             &precompiles,
-            &EVMVersion::current_test_config(),
+            &evm_config,
             callee,
             caller,
             call_data,

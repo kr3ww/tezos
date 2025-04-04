@@ -272,7 +272,8 @@ mod tests {
         let config = EVMVersion::current_test_config();
         let callee = FA_BRIDGE_PRECOMPILE_ADDRESS;
 
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(true);
+        let precompiles =
+            precompiles::precompile_set::<MockKernelHost>(true, config.bls12_381_enabled);
 
         let mut handler = EvmHandler::new(
             host,
@@ -399,7 +400,8 @@ mod tests {
         let block = dummy_first_block();
         let config = EVMVersion::current_test_config();
 
-        let precompiles = precompiles::precompile_set::<MockKernelHost>(true);
+        let precompiles =
+            precompiles::precompile_set::<MockKernelHost>(true, config.bls12_381_enabled);
 
         let mut handler = EvmHandler::new(
             &mut mock_runtime,

@@ -1346,7 +1346,8 @@ mod tests {
         let mut host = MockKernelHost::default();
 
         let block_constants = first_block(&mut host);
-        let precompiles = precompile_set(false);
+        let evm_config = EVMVersion::current_test_config();
+        let precompiles = precompile_set(false, evm_config.bls12_381_enabled);
 
         //provision sender account
         let sender = H160::from_str("af1276cbb260bb13deddb4209ae99ae6e497f446").unwrap();

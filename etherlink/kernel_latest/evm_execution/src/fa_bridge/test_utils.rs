@@ -83,7 +83,9 @@ pub fn deploy_mock_wrapper(
     ));
 
     let block = dummy_block_constants();
-    let precompiles = precompile_set::<MockKernelHost>(false);
+    let evm_config = EVMVersion::current_test_config();
+    let precompiles =
+        precompile_set::<MockKernelHost>(false, evm_config.bls12_381_enabled);
 
     set_balance(host, evm_account_storage, caller, U256::from(1_000_000));
     run_transaction(
@@ -91,7 +93,7 @@ pub fn deploy_mock_wrapper(
         &block,
         evm_account_storage,
         &precompiles,
-        &EVMVersion::current_test_config(),
+        &evm_config,
         None,
         *caller,
         [code, calldata.abi_encode()].concat(),
@@ -128,15 +130,16 @@ pub fn deploy_reentrancy_tester(
     ));
 
     let block = dummy_block_constants();
-    let precompiles = precompile_set::<MockKernelHost>(false);
-
+    let evm_config = EVMVersion::current_test_config();
+    let precompiles =
+        precompile_set::<MockKernelHost>(false, evm_config.bls12_381_enabled);
     set_balance(host, evm_account_storage, caller, U256::from(1_000_000));
     run_transaction(
         host,
         &block,
         evm_account_storage,
         &precompiles,
-        &EVMVersion::current_test_config(),
+        &evm_config,
         None,
         *caller,
         [code, calldata.abi_encode()].concat(),
@@ -161,15 +164,16 @@ pub fn run_fa_deposit(
     enable_fa_withdrawals: bool,
 ) -> ExecutionOutcome {
     let block = dummy_block_constants();
-    let precompiles = precompile_set::<MockKernelHost>(enable_fa_withdrawals);
     let config = EVMVersion::current_test_config();
+    let precompiles =
+        precompile_set::<MockKernelHost>(enable_fa_withdrawals, config.bls12_381_enabled);
 
     let (outcome, nonce) = queue_fa_deposit(
         host,
         &block,
         evm_account_storage,
         &precompiles,
-        &EVMVersion::current_test_config(),
+        &config,
         *caller,
         deposit,
         None,
@@ -431,8 +435,9 @@ pub fn fa_bridge_precompile_call_withdraw(
     caller: H160,
 ) -> ExecutionOutcome {
     let block = dummy_first_block();
-    let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
     let config = EVMVersion::current_test_config();
+    let precompiles =
+        precompiles::precompile_set::<MockKernelHost>(false, config.bls12_381_enabled);
 
     let mut handler = EvmHandler::new(
         host,
