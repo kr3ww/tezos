@@ -26,6 +26,9 @@ else
   exit 1
 fi
 
+CARGO_BUILD_JOBS="$CARGO_BUILD_JOBS:-'CARGO_BUILD_JOBS not defined'}"
+echo $CARGO_BUILD_JOBS
+
 set -e
 set -x
 cd
