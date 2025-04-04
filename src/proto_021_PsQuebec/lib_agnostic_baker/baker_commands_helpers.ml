@@ -5,7 +5,7 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-let run_baker ~configuration ~baking_mode ~cctxt =
+let run_baker ~configuration ~cctxt =
   let open Lwt_result_syntax in
   let open Baker_args_parser in
   let open Configuration in
@@ -31,7 +31,7 @@ let run_baker ~configuration ~baking_mode ~cctxt =
     ~state_recorder:(parse_state_recorder configuration.state_recorder)
     ~pre_emptive_forge_time:configuration.pre_emptive_forge_time
     ~remote_calls_timeout:configuration.remote_calls_timeout
-    ~baking_mode:(parse_baking_mode baking_mode)
+    ~baking_mode:(parse_baking_mode configuration.baking_mode)
     ~sources
     cctxt
 

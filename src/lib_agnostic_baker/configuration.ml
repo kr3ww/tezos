@@ -23,6 +23,7 @@ type t = {
   state_recorder : bool;
   pre_emptive_forge_time : Q.t option;
   remote_calls_timeout : Q.t option;
+  baking_mode : string option;
   sources : Signature.public_key_hash list;
 }
 
@@ -44,7 +45,7 @@ module Cli = struct
         without_dal,
         state_recorder,
         pre_emptive_forge_time,
-        remote_calls_timeout ) sources =
+        remote_calls_timeout ) baking_mode sources =
     {
       pidfile;
       node_version_check_bypass;
@@ -63,6 +64,7 @@ module Cli = struct
       state_recorder;
       pre_emptive_forge_time;
       remote_calls_timeout;
+      baking_mode;
       sources;
     }
 end
