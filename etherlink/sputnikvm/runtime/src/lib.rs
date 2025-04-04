@@ -297,6 +297,8 @@ pub struct Config {
 	pub has_mcopy: bool,
 	/// Has blob instructions.
 	pub has_blob_instructions: bool,
+	/// BLS12-381 precompiles are enabled or not.
+	pub bls12_381_enabled: bool,
 }
 
 impl Config {
@@ -355,6 +357,7 @@ impl Config {
 			has_transient_storage: false,
 			has_mcopy: false,
 			has_blob_instructions: false,
+			bls12_381_enabled: false,
 		}
 	}
 
@@ -413,6 +416,7 @@ impl Config {
 			has_transient_storage: false,
 			has_mcopy: false,
 			has_blob_instructions: false,
+			bls12_381_enabled: false,
 		}
 	}
 
@@ -456,6 +460,7 @@ impl Config {
 			has_transient_storage,
 			has_mcopy,
 			has_blob_instructions,
+			bls12_381_enabled,
 		} = inputs;
 
 		// See https://eips.ethereum.org/EIPS/eip-2929
@@ -523,6 +528,7 @@ impl Config {
 			has_transient_storage,
 			has_mcopy,
 			has_blob_instructions,
+			bls12_381_enabled,
 		}
 	}
 }
@@ -543,6 +549,7 @@ struct DerivedConfigInputs {
 	has_transient_storage: bool,
 	has_mcopy: bool,
 	has_blob_instructions: bool,
+	bls12_381_enabled: bool,
 }
 
 impl DerivedConfigInputs {
@@ -561,6 +568,7 @@ impl DerivedConfigInputs {
 			has_transient_storage: false,
 			has_mcopy: false,
 			has_blob_instructions: false,
+			bls12_381_enabled: false,
 		}
 	}
 
@@ -579,6 +587,7 @@ impl DerivedConfigInputs {
 			has_transient_storage: false,
 			has_mcopy: false,
 			has_blob_instructions: false,
+			bls12_381_enabled: false,
 		}
 	}
 
@@ -597,6 +606,7 @@ impl DerivedConfigInputs {
 			has_transient_storage: false,
 			has_mcopy: false,
 			has_blob_instructions: false,
+			bls12_381_enabled: false,
 		}
 	}
 
@@ -616,6 +626,7 @@ impl DerivedConfigInputs {
 			has_transient_storage: false,
 			has_mcopy: false,
 			has_blob_instructions: false,
+			bls12_381_enabled: false,
 		}
 	}
 
