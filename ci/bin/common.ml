@@ -313,7 +313,8 @@ let make_job_build_packages ~__POS__ ~name ~matrix ~script ~dependencies
     If the CI configuration change, we execute all
     jobs. [changeset_base] should be included in all changesets below,
     any exceptions should be explained. *)
-let changeset_base = Changeset.make [".gitlab/**/*"; ".gitlab-ci.yml"]
+let changeset_base =
+  Changeset.make [".gitlab/**/*"; ".gitlab-ci.yml"; "images/ci/**/*"]
 
 let changeset_images = Changeset.make ["images/**/*"]
 

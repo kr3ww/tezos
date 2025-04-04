@@ -389,6 +389,7 @@ documentation:odoc:
     - dune-project
     - dune-workspace
     - etherlink/**/*
+    - images/ci/**/*
     - irmin/**/*
     - script-inputs/**/*/
     - scripts/**/*/
@@ -445,6 +446,7 @@ documentation:manuals:
     - dune-project
     - dune-workspace
     - etherlink/**/*
+    - images/ci/**/*
     - irmin/**/*
     - script-inputs/**/*/
     - scripts/**/*/
@@ -489,6 +491,7 @@ documentation:docgen:
     - dune-project
     - dune-workspace
     - etherlink/**/*
+    - images/ci/**/*
     - irmin/**/*
     - script-inputs/**/*/
     - scripts/**/*/
@@ -547,6 +550,7 @@ documentation:build_all:
     - dune-project
     - dune-workspace
     - etherlink/**/*
+    - images/ci/**/*
     - irmin/**/*
     - script-inputs/**/*/
     - scripts/**/*/
@@ -594,6 +598,7 @@ publish:documentation:
     - dune-project
     - dune-workspace
     - etherlink/**/*
+    - images/ci/**/*
     - irmin/**/*
     - script-inputs/**/*/
     - scripts/**/*/

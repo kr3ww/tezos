@@ -202,6 +202,7 @@ oc.ocaml_fmt:
     - '**/.ocamlformat'
     - .gitlab-ci.yml
     - .gitlab/**/*
+    - images/ci/**/*
     when: on_success
   needs:
   - oc.docker:ci:amd64
@@ -239,6 +240,7 @@ oc.semgrep:
     - .gitlab-ci.yml
     - .gitlab/**/*
     - devtools/**/*
+    - images/ci/**/*
     - scripts/semgrep/**/*
     - src/**/*
     - tezt/**/*
@@ -266,6 +268,7 @@ oc.misc_checks:
     - devtools/**/*
     - docs/**/*
     - etherlink/**/*
+    - images/ci/**/*
     - scripts/**/*
     - src/**/*
     - tezt/**/*
@@ -322,6 +325,7 @@ check_rust_fmt:
     - '**/*.rs'
     - .gitlab-ci.yml
     - .gitlab/**/*
+    - images/ci/**/*
     when: on_success
   needs:
   - oc.docker:rust-toolchain:amd64
@@ -342,6 +346,7 @@ documentation:rst-check:
     - '**/*.rst'
     - .gitlab-ci.yml
     - .gitlab/**/*
+    - images/ci/**/*
     when: on_success
   dependencies:
   - oc.docker:ci:amd64
@@ -533,6 +538,7 @@ oc.build:static-x86_64-linux-binaries:
     - dune-project
     - dune-workspace
     - etherlink/**/*
+    - images/ci/**/*
     - irmin/**/*
     - michelson_test_scripts/**/*
     - opam/**/*
@@ -627,6 +633,7 @@ oc.build:static-arm64-linux-binaries:
     - dune-project
     - dune-workspace
     - etherlink/**/*
+    - images/ci/**/*
     - irmin/**/*
     - michelson_test_scripts/**/*
     - opam/**/*
@@ -724,6 +731,7 @@ oc.build_x86_64-released:
     - dune-project
     - dune-workspace
     - etherlink/**/*
+    - images/ci/**/*
     - irmin/**/*
     - michelson_test_scripts/**/*
     - opam/**/*
@@ -839,6 +847,7 @@ oc.build_x86_64-exp-dev-extra:
     - dune-project
     - dune-workspace
     - etherlink/**/*
+    - images/ci/**/*
     - irmin/**/*
     - michelson_test_scripts/**/*
     - opam/**/*
@@ -952,6 +961,7 @@ wasm-runtime-check:
   - changes:
     - .gitlab-ci.yml
     - .gitlab/**/*
+    - images/ci/**/*
     - src/lib_wasm_runtime/**/*.rs
     when: on_success
   needs:
@@ -1015,6 +1025,7 @@ ocaml-check:
     - .gitlab-ci.yml
     - .gitlab/**/*
     - devtools/**/*
+    - images/ci/**/*
     - src/**/*
     - tezt/**/*
     when: on_success
@@ -1105,6 +1116,7 @@ oc.build_kernels:
     - etherlink.mk
     - etherlink/**/*
     - images/**/*
+    - images/ci/**/*
     - irmin/**/*
     - kernels.mk
     - michelson_test_scripts/**/*
@@ -1187,6 +1199,7 @@ oc.build_dsn_node:
     - etherlink.mk
     - etherlink/**/*
     - images/**/*
+    - images/ci/**/*
     - irmin/**/*
     - kernels.mk
     - michelson_test_scripts/**/*
@@ -1257,6 +1270,7 @@ oc.tezt:fetch-records:
     - dune-project
     - dune-workspace
     - etherlink/**/*
+    - images/ci/**/*
     - irmin/**/*
     - michelson_test_scripts/**/*
     - opam/**/*
@@ -1462,6 +1476,7 @@ etherlink.build:static-x86_64:
     - .gitlab/**/*
     - Makefile
     - etherlink/**/*
+    - images/ci/**/*
     - sdk/rust/**/*
     - src/kernel_sdk/**/*
     when: manual
@@ -1516,6 +1531,7 @@ etherlink.build:static-arm64:
     - .gitlab/**/*
     - Makefile
     - etherlink/**/*
+    - images/ci/**/*
     - sdk/rust/**/*
     - src/kernel_sdk/**/*
     when: manual
@@ -1619,6 +1635,7 @@ select_tezts:
     - dune-project
     - dune-workspace
     - etherlink/**/*
+    - images/ci/**/*
     - irmin/**/*
     - michelson_test_scripts/**/*
     - opam/**/*
@@ -1789,6 +1806,7 @@ kaitai_checks:
     - .gitlab/**/*
     - client-libs/*kaitai*/**/*
     - images/**/*
+    - images/ci/**/*
     - scripts/ci/**/*
     - src/**/*
     when: on_success
@@ -1858,6 +1876,7 @@ kaitai_e2e_checks:
     - .gitlab/**/*
     - client-libs/*kaitai*/**/*
     - images/**/*
+    - images/ci/**/*
     - scripts/ci/**/*
     - src/**/*
     when: on_success
@@ -1884,6 +1903,7 @@ oc.check_lift_limits_patch:
   - changes:
     - .gitlab-ci.yml
     - .gitlab/**/*
+    - images/ci/**/*
     - src/bin_tps_evaluation/lift_limits.patch
     - src/proto_alpha/lib_protocol/main.ml
     when: on_success
@@ -1948,6 +1968,7 @@ oc.python_check:
     - '**/*.py'
     - .gitlab-ci.yml
     - .gitlab/**/*
+    - images/ci/**/*
     - poetry.lock
     - pyproject.toml
     when: on_success
@@ -2004,6 +2025,7 @@ oc.integration:compiler-rejections:
     - dune-project
     - dune-workspace
     - etherlink/**/*
+    - images/ci/**/*
     - irmin/**/*
     - michelson_test_scripts/**/*
     - opam/**/*
@@ -2067,6 +2089,7 @@ oc.script:test-gen-genesis:
     - dune-project
     - dune-workspace
     - etherlink/**/*
+    - images/ci/**/*
     - irmin/**/*
     - michelson_test_scripts/**/*
     - opam/**/*
@@ -2122,6 +2145,7 @@ oc.script:snapshot_alpha_and_link:
   - changes:
     - .gitlab-ci.yml
     - .gitlab/**/*
+    - images/ci/**/*
     - scripts/snapshot_alpha.sh
     - scripts/snapshot_alpha_and_link.sh
     - scripts/user_activated_upgrade.sh
@@ -2189,6 +2213,7 @@ oc.script:test_octez_release_versions:
     - dune-project
     - dune-workspace
     - etherlink/**/*
+    - images/ci/**/*
     - irmin/**/*
     - michelson_test_scripts/**/*
     - opam/**/*
@@ -2226,6 +2251,7 @@ oc.script:b58_prefix:
   - changes:
     - .gitlab-ci.yml
     - .gitlab/**/*
+    - images/ci/**/*
     - scripts/b58_prefix/b58_prefix.py
     - scripts/b58_prefix/test_b58_prefix.py
     when: on_success
@@ -2272,6 +2298,7 @@ oc.test-liquidity-baking-scripts:
   - changes:
     - .gitlab-ci.yml
     - .gitlab/**/*
+    - images/ci/**/*
     - scripts/check-liquidity-baking-scripts.sh
     - scripts/ci/test_liquidity_baking_scripts.sh
     - src/**/*
@@ -2336,6 +2363,7 @@ mir_unit:
     - .gitlab/**/*
     - contrib/mir/**/*
     - images/**/*
+    - images/ci/**/*
     when: on_success
   needs:
   - job: oc.docker:ci:amd64
@@ -2384,6 +2412,7 @@ mir_tzt:
     - .gitlab/**/*
     - contrib/mir/**/*
     - images/**/*
+    - images/ci/**/*
     - tzt_reference_test_suite/**/*
     when: on_success
   needs:
@@ -2432,6 +2461,7 @@ test_sdk_rust:
     - .gitlab-ci.yml
     - .gitlab/**/*
     - images/**/*
+    - images/ci/**/*
     - sdk/rust/**/*
     when: on_success
   needs:
@@ -2492,6 +2522,7 @@ test_sdk_bindings:
     - .gitlab/**/*
     - contrib/sdk-bindings
     - images/**/*
+    - images/ci/**/*
     - sdk/rust/**/*
     when: on_success
   needs:
@@ -2552,6 +2583,7 @@ test_kernels:
     - .gitlab-ci.yml
     - .gitlab/**/*
     - images/**/*
+    - images/ci/**/*
     - kernels.mk
     - sdk/rust/**/*
     - src/kernel_*/**/*
@@ -2597,6 +2629,7 @@ test_etherlink_kernel:
     - etherlink.mk
     - etherlink/**/*.rs
     - images/**/*
+    - images/ci/**/*
     - sdk/rust/**/*
     - src/kernel_sdk/**/*
     when: on_success
@@ -2641,6 +2674,7 @@ test_etherlink_firehose:
     - etherlink/firehose/**/*
     - etherlink/tezt/tests/evm_kernel_inputs/erc20tok.*
     - images/**/*
+    - images/ci/**/*
     when: on_success
   needs:
   - oc.docker:rust-toolchain:amd64
@@ -2680,6 +2714,7 @@ audit_riscv_deps:
     - .gitlab-ci.yml
     - .gitlab/**/*
     - images/**/*
+    - images/ci/**/*
     - sdk/rust/**/*
     - src/kernel_sdk/**/*
     - src/riscv/**/*
@@ -2719,6 +2754,7 @@ check_riscv_kernels:
     - .gitlab-ci.yml
     - .gitlab/**/*
     - images/**/*
+    - images/ci/**/*
     - sdk/rust/**/*
     - src/kernel_sdk/**/*
     - src/riscv/**/*
@@ -2761,6 +2797,7 @@ test_riscv_kernels:
     - .gitlab-ci.yml
     - .gitlab/**/*
     - images/**/*
+    - images/ci/**/*
     - sdk/rust/**/*
     - src/kernel_sdk/**/*
     - src/riscv/**/*
@@ -2803,6 +2840,7 @@ test_long_riscv_kernels:
     - .gitlab-ci.yml
     - .gitlab/**/*
     - images/**/*
+    - images/ci/**/*
     - sdk/rust/**/*
     - src/kernel_sdk/**/*
     - src/riscv/**/*
@@ -2845,6 +2883,7 @@ test_miri_riscv_kernels:
     - .gitlab-ci.yml
     - .gitlab/**/*
     - images/**/*
+    - images/ci/**/*
     - sdk/rust/**/*
     - src/kernel_sdk/**/*
     - src/riscv/**/*
@@ -2890,6 +2929,7 @@ test_evm_compatibility:
     - etherlink/kernel_latest/evm_evaluation/**/*
     - etherlink/kernel_latest/evm_execution/**/*
     - images/**/*
+    - images/ci/**/*
     when: on_success
   needs:
   - oc.docker:rust-toolchain:amd64
@@ -2943,6 +2983,7 @@ oc.unit:non-proto-x86_64:
     - dune-project
     - dune-workspace
     - etherlink/**/*
+    - images/ci/**/*
     - irmin/**/*
     - michelson_test_scripts/**/*
     - opam/**/*
@@ -3021,6 +3062,7 @@ oc.unit:etherlink-x86_64:
     - .gitlab/**/*
     - Makefile
     - etherlink/**/*
+    - images/ci/**/*
     - sdk/rust/**/*
     - src/kernel_sdk/**/*
     when: on_success
@@ -3097,6 +3139,7 @@ oc.unit:other-x86_64:
     - dune-project
     - dune-workspace
     - etherlink/**/*
+    - images/ci/**/*
     - irmin/**/*
     - michelson_test_scripts/**/*
     - opam/**/*
@@ -3184,6 +3227,7 @@ oc.unit:proto-x86_64:
     - dune-project
     - dune-workspace
     - etherlink/**/*
+    - images/ci/**/*
     - irmin/**/*
     - michelson_test_scripts/**/*
     - opam/**/*
@@ -3271,6 +3315,7 @@ oc.unit:non-proto-arm64:
     - dune-project
     - dune-workspace
     - etherlink/**/*
+    - images/ci/**/*
     - irmin/**/*
     - michelson_test_scripts/**/*
     - opam/**/*
@@ -3347,6 +3392,7 @@ oc.unit:webassembly-x86_64:
     - dune-project
     - dune-workspace
     - etherlink/**/*
+    - images/ci/**/*
     - irmin/**/*
     - michelson_test_scripts/**/*
     - opam/**/*
@@ -3394,6 +3440,7 @@ oc.unit:protocol_compiles:
     - dune-project
     - dune-workspace
     - etherlink/**/*
+    - images/ci/**/*
     - irmin/**/*
     - michelson_test_scripts/**/*
     - opam/**/*
@@ -3452,6 +3499,7 @@ de.unit:x86_64:
     - .gitlab-ci.yml
     - .gitlab/**/*
     - data-encoding/**
+    - images/ci/**/*
     when: on_success
   needs:
   - oc.docker:ci:amd64
@@ -3475,6 +3523,7 @@ de.unit:arm64:
     - .gitlab-ci.yml
     - .gitlab/**/*
     - data-encoding/**
+    - images/ci/**/*
     when: on_success
   needs:
   - oc.docker:ci:arm64
@@ -3497,6 +3546,7 @@ resto.unit:x86_64:
   - changes:
     - .gitlab-ci.yml
     - .gitlab/**/*
+    - images/ci/**/*
     - resto/**
     when: on_success
   needs:
@@ -3520,6 +3570,7 @@ resto.unit:arm64:
   - changes:
     - .gitlab-ci.yml
     - .gitlab/**/*
+    - images/ci/**/*
     - resto/**
     when: on_success
   needs:
@@ -3634,6 +3685,7 @@ tezt:
     - dune-project
     - dune-workspace
     - etherlink/**/*
+    - images/ci/**/*
     - irmin/**/*
     - michelson_test_scripts/**/*
     - opam/**/*
@@ -3724,6 +3776,7 @@ tezt-memory-3k:
     - dune-project
     - dune-workspace
     - etherlink/**/*
+    - images/ci/**/*
     - irmin/**/*
     - michelson_test_scripts/**/*
     - opam/**/*
@@ -3814,6 +3867,7 @@ tezt-memory-4k:
     - dune-project
     - dune-workspace
     - etherlink/**/*
+    - images/ci/**/*
     - irmin/**/*
     - michelson_test_scripts/**/*
     - opam/**/*
@@ -3904,6 +3958,7 @@ tezt-time-sensitive:
     - dune-project
     - dune-workspace
     - etherlink/**/*
+    - images/ci/**/*
     - irmin/**/*
     - michelson_test_scripts/**/*
     - opam/**/*
@@ -3993,6 +4048,7 @@ tezt-slow:
     - dune-project
     - dune-workspace
     - etherlink/**/*
+    - images/ci/**/*
     - irmin/**/*
     - michelson_test_scripts/**/*
     - opam/**/*
@@ -4080,6 +4136,7 @@ tezt-flaky:
     - dune-project
     - dune-workspace
     - etherlink/**/*
+    - images/ci/**/*
     - irmin/**/*
     - michelson_test_scripts/**/*
     - opam/**/*
@@ -4171,6 +4228,7 @@ tezt:static-binaries:
     - dune-project
     - dune-workspace
     - etherlink/**/*
+    - images/ci/**/*
     - irmin/**/*
     - michelson_test_scripts/**/*
     - opam/**/*
@@ -4253,6 +4311,7 @@ oc.unified_coverage:
     - dune-project
     - dune-workspace
     - etherlink/**/*
+    - images/ci/**/*
     - irmin/**/*
     - michelson_test_scripts/**/*
     - opam/**/*
@@ -4364,6 +4423,7 @@ documentation:odoc:
     - dune-project
     - dune-workspace
     - etherlink/**/*
+    - images/ci/**/*
     - irmin/**/*
     - script-inputs/**/*/
     - scripts/**/*/
@@ -4443,6 +4503,7 @@ documentation:manuals:
     - dune-project
     - dune-workspace
     - etherlink/**/*
+    - images/ci/**/*
     - irmin/**/*
     - script-inputs/**/*/
     - scripts/**/*/
@@ -4495,6 +4556,7 @@ documentation:docgen:
     - dune-project
     - dune-workspace
     - etherlink/**/*
+    - images/ci/**/*
     - irmin/**/*
     - script-inputs/**/*/
     - scripts/**/*/
@@ -4576,6 +4638,7 @@ documentation:build_all:
     - dune-project
     - dune-workspace
     - etherlink/**/*
+    - images/ci/**/*
     - irmin/**/*
     - script-inputs/**/*/
     - scripts/**/*/
@@ -4625,6 +4688,7 @@ documentation:linkcheck:
     - dune-project
     - dune-workspace
     - etherlink/**/*
+    - images/ci/**/*
     - irmin/**/*
     - script-inputs/**/*/
     - scripts/**/*/
