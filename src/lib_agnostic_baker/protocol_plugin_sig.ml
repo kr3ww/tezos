@@ -9,15 +9,13 @@ module type BAKER_COMMANDS_HELPERS = sig
   (** [run_baker ~configuration ~baking_mode ~sources ~cctxt] is the main running
       function signature that all protocol plugins will need to implement. It
       requires the [~configuration] which contains all the possible CLI arguments
-      for the agnostic baker, together with a [~baking_mode] argument, in the
-      client context [~cctxt].
+      for the agnostic baker in the client context [~cctxt].
       
       Depending on the protocol, the arguments can be transformed in the corresponding
       plugin, but the structure of the list of arguments will not grow or shrink, to
       prevent incompatibilities at migrations. *)
   val run_baker :
     configuration:Configuration.t ->
-    baking_mode:string option ->
     cctxt:Tezos_client_base.Client_context.full ->
     unit Error_monad.tzresult Lwt.t
 
