@@ -271,54 +271,68 @@ docker build \
 
 echo "### Successfully built docker image: $build_image_name:$image_version"
 
-for variant in $variants; do
-  case "$variant" in
-  debug)
-    docker build \
-      --network host \
-      -t "${image_name}debug:$image_version" \
-      --build-arg "BASE_IMAGE=$ci_image_name" \
-      --build-arg "BASE_IMAGE_VERSION=runtime:$ci_image_version" \
-      --build-arg "BASE_IMAGE_VERSION_NON_MIN=build:$ci_image_version" \
-      --build-arg "BUILD_IMAGE=${build_image_name}" \
-      --build-arg "BUILD_IMAGE_VERSION=${image_version}" \
-      --build-arg "COMMIT_SHORT_SHA=${commit_short_sha}" \
-      --target=debug \
-      "$src_dir"
+docker build \
+  --network host \
+  -t "${image_name}debug:$image_version" \
+  --build-arg "BASE_IMAGE=$ci_image_name" \
+  --build-arg "BASE_IMAGE_VERSION=runtime:$ci_image_version" \
+  --build-arg "BASE_IMAGE_VERSION_NON_MIN=build:$ci_image_version" \
+  --build-arg "BUILD_IMAGE=${build_image_name}" \
+  --build-arg "BUILD_IMAGE_VERSION=${image_version}" \
+  --build-arg "COMMIT_SHORT_SHA=${commit_short_sha}" \
+  --target=debug \
+  "$src_dir"
 
-    echo "### Successfully built docker image: ${image_name}debug:$image_version"
-    ;;
+echo "### Successfully built docker image: ${image_name}debug:$image_version"
 
-  bare)
-    docker build \
-      --network host \
-      -t "${image_name}bare:$image_version" \
-      --build-arg "BASE_IMAGE=$ci_image_name" \
-      --build-arg "BASE_IMAGE_VERSION=runtime:$ci_image_version" \
-      --build-arg "BASE_IMAGE_VERSION_NON_MIN=build:$ci_image_version" \
-      --build-arg "BUILD_IMAGE=${build_image_name}" \
-      --build-arg "BUILD_IMAGE_VERSION=${image_version}" \
-      --build-arg "COMMIT_SHORT_SHA=${commit_short_sha}" \
-      --target=bare \
-      "$src_dir"
+# for variant in $variants; do
+#   case "$variant" in
+#   debug)
+#     docker build \
+#       --network host \
+#       -t "${image_name}debug:$image_version" \
+#       --build-arg "BASE_IMAGE=$ci_image_name" \
+#       --build-arg "BASE_IMAGE_VERSION=runtime:$ci_image_version" \
+#       --build-arg "BASE_IMAGE_VERSION_NON_MIN=build:$ci_image_version" \
+#       --build-arg "BUILD_IMAGE=${build_image_name}" \
+#       --build-arg "BUILD_IMAGE_VERSION=${image_version}" \
+#       --build-arg "COMMIT_SHORT_SHA=${commit_short_sha}" \
+#       --target=debug \
+#       "$src_dir"
 
-    echo "### Successfully built docker image: ${image_name}bare:$image_version"
-    ;;
+#     echo "### Successfully built docker image: ${image_name}debug:$image_version"
+#     ;;
 
-  minimal)
-    docker build \
-      --network host \
-      -t "${image_name%?}:$image_version" \
-      --build-arg "BASE_IMAGE=$ci_image_name" \
-      --build-arg "BASE_IMAGE_VERSION=runtime:$ci_image_version" \
-      --build-arg "BASE_IMAGE_VERSION_NON_MIN=build:$ci_image_version" \
-      --build-arg "BUILD_IMAGE=${build_image_name}" \
-      --build-arg "BUILD_IMAGE_VERSION=${image_version}" \
-      --build-arg "COMMIT_SHORT_SHA=${commit_short_sha}" \
-      --target=minimal \
-      "$src_dir"
+#   bare)
+#     docker build \
+#       --network host \
+#       -t "${image_name}bare:$image_version" \
+#       --build-arg "BASE_IMAGE=$ci_image_name" \
+#       --build-arg "BASE_IMAGE_VERSION=runtime:$ci_image_version" \
+#       --build-arg "BASE_IMAGE_VERSION_NON_MIN=build:$ci_image_version" \
+#       --build-arg "BUILD_IMAGE=${build_image_name}" \
+#       --build-arg "BUILD_IMAGE_VERSION=${image_version}" \
+#       --build-arg "COMMIT_SHORT_SHA=${commit_short_sha}" \
+#       --target=bare \
+#       "$src_dir"
 
-    echo "### Successfully built docker image: ${image_name%?}:$image_version"
-    ;;
-  esac
-done
+#     echo "### Successfully built docker image: ${image_name}bare:$image_version"
+#     ;;
+
+#   minimal)
+#     docker build \
+#       --network host \
+#       -t "${image_name%?}:$image_version" \
+#       --build-arg "BASE_IMAGE=$ci_image_name" \
+#       --build-arg "BASE_IMAGE_VERSION=runtime:$ci_image_version" \
+#       --build-arg "BASE_IMAGE_VERSION_NON_MIN=build:$ci_image_version" \
+#       --build-arg "BUILD_IMAGE=${build_image_name}" \
+#       --build-arg "BUILD_IMAGE_VERSION=${image_version}" \
+#       --build-arg "COMMIT_SHORT_SHA=${commit_short_sha}" \
+#       --target=minimal \
+#       "$src_dir"
+
+#     echo "### Successfully built docker image: ${image_name%?}:$image_version"
+#     ;;
+#   esac
+# done
