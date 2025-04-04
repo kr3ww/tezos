@@ -55,11 +55,67 @@ let last_cycle_before_deactivation ctxt delegate =
 let set_inactive ctxt delegate =
   Storage.Contract.Inactive_delegate.add ctxt (Contract_repr.Implicit delegate)
 
+(** Tolerated inactivity period depends on the delegate's stake ratio
+    over the total active stake.
+
+    If the stake is unknown, it means that the baker had no staking
+    rights for the current cycle. In this case, the call to
+    [set_active] is subsequent to a delegate registration or
+    re-activation. As we do not know its future weight in the
+    consensus, we take a conservative approach and assign it a low
+    tolerance [tolerated_inactivity_period_low].
+
+    If the ratio is greater than the threshold (expressed in 'per
+    thousand'), we apply a low tolerance. Otherwise, we apply a high
+    tolerance. *)
+let tolerated_inactivity_period ctxt delegate =
+  let open Lwt_result_syntax in
+  let threshold =
+    Constants_storage.tolerated_inactivity_period_threshold ctxt
+  in
+  let current_cycle = Cycle_storage.current ctxt in
+  if Cycle_repr.(current_cycle = root) then
+    (* There is no selected distribution at chain initialisation, so
+       we give a low tolerance *)
+    return @@ Constants_storage.tolerated_inactivity_period_low ctxt
+  else
+    let* delegates_stakes =
+      Selected_distribution_storage.get_selected_distribution ctxt current_cycle
+    in
+    match
+      List.assoc
+        ~equal:Signature.Public_key_hash.equal
+        delegate
+        delegates_stakes
+    with
+    | None ->
+        (* There is no stake registered at a first delegate
+           registration or its re-activation, so we give a low
+           tolerance *)
+        return @@ Constants_storage.tolerated_inactivity_period_low ctxt
+    | Some delegate_stake ->
+        let+ total_stake =
+          Selected_distribution_storage.get_total_active_stake
+            ctxt
+            current_cycle
+        in
+        let compare_stake_ratio_with_threshold =
+          Int64.(
+            compare
+              (div
+                 (mul 1000L (Stake_repr.staking_weight delegate_stake))
+                 (Stake_repr.staking_weight total_stake))
+              (of_int threshold))
+        in
+        if Compare.Int.(compare_stake_ratio_with_threshold > 0) then
+          Constants_storage.tolerated_inactivity_period_low ctxt
+        else Constants_storage.tolerated_inactivity_period_high ctxt
+
 let set_active ctxt delegate =
   let open Lwt_result_syntax in
   let* inactive = is_inactive ctxt delegate in
   let current_cycle = (Raw_context.current_level ctxt).cycle in
-  let tolerance = Constants_storage.tolerated_inactivity_period ctxt in
+  let* tolerance = tolerated_inactivity_period ctxt delegate in
   let consensus_rights_delay = Constants_storage.consensus_rights_delay ctxt in
   (* We allow a number of cycles before a delegate is deactivated as follows:
      - if the delegate is active, we give it at least `tolerance` cycles
