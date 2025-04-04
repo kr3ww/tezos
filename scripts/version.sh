@@ -77,7 +77,10 @@ export COVERAGE_OUTPUT=_coverage_output
 #    to the protected (resp. unprotected) registry.
 #
 # See also the description of this variable in 'ci/bin/main.ml'.
-export GCP_REGISTRY="${GCP_REGISTRY:-us-central1-docker.pkg.dev/nl-gitlab-runner/protected-registry}"
+
+# If we had quotes, then [GCP_REGISTRY] will have value "" when called from Makefile
+# shellcheck disable=SC2086
+export GCP_REGISTRY=${GCP_REGISTRY:-us-central1-docker.pkg.dev/nl-gitlab-runner/protected-registry}
 
 # Unprotected GCP Artifact Registry
 export GCP_PUBLIC_REGISTRY='us-central1-docker.pkg.dev/nl-gitlab-runner/registry'
