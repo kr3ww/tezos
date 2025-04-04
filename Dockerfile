@@ -6,6 +6,10 @@ ARG BUILD_IMAGE_VERSION
 
 FROM ${BUILD_IMAGE}:${BUILD_IMAGE_VERSION} as builder
 
+RUN echo "Hello world"
+# hadolint ignore=DL3059
+RUN echo "BASE_IMAGE: ${BASE_IMAGE}"
+
 # Delete dev dependencies
 # hadolint ignore=DL3006
 FROM ${BASE_IMAGE}/${BASE_IMAGE_VERSION} as base
@@ -20,13 +24,13 @@ USER tezos
 # hadolint ignore=DL3006
 FROM base as intermediate
 # Pull in built binaries
-COPY --chown=tezos:nogroup --from=builder /home/tezos/tezos/bin /home/tezos/bin
+#COPY --chown=tezos:nogroup --from=builder /home/tezos/tezos/bin /home/tezos/bin
 # Add parameters for active protocols
 COPY --chown=tezos:nogroup --from=builder /home/tezos/tezos/parameters /home/tezos/scripts/
 # Add EVM kernel artifacts
-RUN mkdir -p /home/tezos/scripts/evm_kernel
-COPY --chown=tezos:nogroup --from=builder /home/tezos/evm_kernel/evm_installer.wasm* /home/tezos/evm_kernel/_evm_installer_preimages* /home/tezos/scripts/evm_kernel/
-COPY --chown=tezos:nogroup --from=builder /home/tezos/evm_kernel/evm_benchmark_kernel.wasm* /home/tezos/scripts/evm_kernel/
+#RUN mkdir -p /home/tezos/scripts/evm_kernel
+# COPY --chown=tezos:nogroup --from=builder /home/tezos/evm_kernel/evm_installer.wasm* /home/tezos/evm_kernel/_evm_installer_preimages* /home/tezos/scripts/evm_kernel/
+# COPY --chown=tezos:nogroup --from=builder /home/tezos/evm_kernel/evm_benchmark_kernel.wasm* /home/tezos/scripts/evm_kernel/
 COPY --chown=tezos:nogroup --from=builder /home/tezos/evm_kernel/benchmarking.yaml* /home/tezos/scripts/evm_kernel/
 COPY --chown=tezos:nogroup --from=builder /home/tezos/evm_kernel/benchmarking_sequencer.yaml* /home/tezos/scripts/evm_kernel/
 
@@ -59,7 +63,7 @@ RUN apk --no-cache add vim
 USER tezos
 
 ENV EDITOR=/usr/bin/vi
-COPY --chown=tezos:nogroup --from=intermediate /home/tezos/bin /usr/local/bin
+#COPY --chown=tezos:nogroup --from=intermediate /home/tezos/bin /usr/local/bin
 COPY --chown=tezos:nogroup --from=intermediate /home/tezos/scripts/ /usr/local/share/tezos/
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 
@@ -76,8 +80,8 @@ USER tezos
 
 # hadolint ignore=DL3006
 FROM base_non_min as stripper
-COPY --chown=tezos:nogroup --from=intermediate /home/tezos/bin /home/tezos/bin
-RUN rm /home/tezos/bin/*.sh && chmod +rw /home/tezos/bin/* && strip /home/tezos/bin/*
+#COPY --chown=tezos:nogroup --from=intermediate /home/tezos/bin /home/tezos/bin
+#RUN rm /home/tezos/bin/*.sh && chmod +rw /home/tezos/bin/* && strip /home/tezos/bin/*
 # hadolint ignore=DL3003,DL4006,SC2046
 RUN cd /home/tezos/bin && for b in $(ls octez*); do ln -s "$b" $(echo "$b" | sed 's/^octez/tezos/'); done
 
@@ -100,7 +104,7 @@ LABEL org.opencontainers.image.authors="contact@nomadic-labs.com" \
       org.opencontainers.image.url="https://gitlab.com/tezos/tezos" \
       org.opencontainers.image.vendor="Nomadic Labs"
 
-COPY --chown=tezos:nogroup --from=stripper /home/tezos/bin /usr/local/bin
+#COPY --chown=tezos:nogroup --from=stripper /home/tezos/bin /usr/local/bin
 COPY --chown=tezos:nogroup --from=intermediate /home/tezos/scripts/ /usr/local/share/tezos
 
 
@@ -122,7 +126,7 @@ LABEL org.opencontainers.image.authors="contact@nomadic-labs.com" \
       org.opencontainers.image.url="https://gitlab.com/tezos/tezos" \
       org.opencontainers.image.vendor="Nomadic Labs"
 
-COPY --chown=tezos:nogroup --from=stripper /home/tezos/bin /usr/local/bin
-COPY --chown=tezos:nogroup --from=intermediate /home/tezos/bin/entrypoint.* /usr/local/bin/
+#COPY --chown=tezos:nogroup --from=stripper /home/tezos/bin /usr/local/bin
+#COPY --chown=tezos:nogroup --from=intermediate /home/tezos/bin/entrypoint.* /usr/local/bin/
 COPY --chown=tezos:nogroup --from=intermediate /home/tezos/scripts/ /usr/local/share/tezos
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
