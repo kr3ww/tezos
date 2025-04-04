@@ -349,3 +349,35 @@ let sources_param :
        ~desc:
          "name of the delegate owning the attestation/baking right or name of \
           the consensus key signing on the delegate's behalf")
+
+let force_switch : (bool, Tezos_client_base.Client_context.full) Tezos_clic.arg
+    =
+  Tezos_clic.switch
+    ~long:"force"
+    ~doc:"Overwrites the baker configuration file when it exists."
+    ()
+
+let baking_config_file_arg =
+  Tezos_clic.arg
+    ~long:"config-file"
+    ~placeholder:"baker.json"
+    ~doc:
+      "Location of the configuration file for the agnostic baker. Defaults to \
+       `<base-dir>/baker.json`."
+    string_parameter
+
+let local_baking_mode_arg =
+  Tezos_clic.arg
+    ~long:"local"
+    ~placeholder:"path"
+    ~doc:
+      "Set the baking mode of the baker to be local with the provided node \
+       directory path"
+    directory_parameter
+
+let remote_baking_mode_arg :
+    (bool, Tezos_client_base.Client_context.full) Tezos_clic.arg =
+  Tezos_clic.switch
+    ~long:"remote"
+    ~doc:"Set the baking mode of the baker to be remote."
+    ()

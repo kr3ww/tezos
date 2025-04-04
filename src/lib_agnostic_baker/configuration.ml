@@ -7,6 +7,48 @@
 
 type baking_mode = Local of {local_data_dir_path : string} | Remote
 
+type error += Too_many_baking_nodes
+
+type error += Missing_baking_mode
+
+let () =
+  register_error_kind
+    ~id:"agnostic_baker.too_many_baking_modes"
+    ~title:"Cannot decide which baking mode to use"
+    ~description:
+      "More than one baking mode has been chosen. Please choose exactly one."
+    ~pp:(fun ppf () ->
+      Format.pp_print_string
+        ppf
+        "More than one baking mode has been chosen. Please choose exactly one.")
+    `Permanent
+    Data_encoding.empty
+    (function Too_many_baking_nodes -> Some () | _ -> None)
+    (fun () -> Too_many_baking_nodes) ;
+  register_error_kind
+    ~id:"agnostic_baker.missing_baking_mode"
+    ~title:"No baking mode has been chosen."
+    ~description:
+      "No baking mode has been chosen. Please check documentation to choose \
+       one."
+    ~pp:(fun ppf () ->
+      Format.pp_print_string
+        ppf
+        "No baking mode has been chosen. Please check documentation to choose \
+         one.")
+    `Permanent
+    Data_encoding.empty
+    (function Missing_baking_mode -> Some () | _ -> None)
+    (fun () -> Missing_baking_mode)
+
+let resolve_baking_mode ~local_baking_mode ~remote_baking_mode =
+  let open Lwt_result_syntax in
+  match (local_baking_mode, remote_baking_mode) with
+  | Some _, true -> tzfail Too_many_baking_nodes
+  | Some local_data_dir_path, false -> return @@ Local {local_data_dir_path}
+  | None, true -> return Remote
+  | None, false -> tzfail Missing_baking_mode
+
 type t = {
   pidfile : string option;
   node_version_check_bypass : bool;
@@ -159,6 +201,25 @@ let[@warning "-32"] encoding : t Data_encoding.t =
           (opt "remote_calls_timeout" q_encoding)
           (req "baking_mode" baking_mode_encoding)
           (req "sources" (list Signature.Public_key_hash.encoding))))
+
+let config_filename ~data_dir = function
+  | Some path -> path
+  | None -> Filename.concat data_dir "baker.json"
+
+let save ~force ~baking_config_file config =
+  let open Lwt_result_syntax in
+  let json = Data_encoding.Json.construct encoding config in
+  let*! exists = Lwt_unix.file_exists baking_config_file in
+  if exists && not force then
+    failwith
+      "Configuration file %S already exists. Use --force to overwrite."
+      baking_config_file
+  else
+    let*! () =
+      Tezos_stdlib_unix.Lwt_utils_unix.create_dir
+        (Filename.dirname baking_config_file)
+    in
+    Tezos_stdlib_unix.Lwt_utils_unix.Json.write_file baking_config_file json
 
 module Cli = struct
   let configuration_from_args

@@ -7,6 +7,11 @@
 
 type baking_mode = Local of {local_data_dir_path : string} | Remote
 
+val resolve_baking_mode :
+  local_baking_mode:string option ->
+  remote_baking_mode:bool ->
+  baking_mode tzresult Lwt.t
+
 type t = {
   pidfile : string option;
   node_version_check_bypass : bool;
@@ -28,6 +33,10 @@ type t = {
   baking_mode : baking_mode;
   sources : Signature.public_key_hash trace;
 }
+
+val config_filename : data_dir:string -> string option -> string
+
+val save : force:bool -> baking_config_file:string -> t -> unit tzresult Lwt.t
 
 module Cli : sig
   val configuration_from_args :
