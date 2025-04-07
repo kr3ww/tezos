@@ -54,14 +54,14 @@ let classified_typ : t Check.typ =
   convert
     (fun mempool ->
       [
-        sort mempool.validated;
-        sort mempool.branch_delayed;
-        sort mempool.branch_refused;
-        sort mempool.refused;
-        sort mempool.outdated;
-        sort mempool.unprocessed;
+        ("validated", sort mempool.validated);
+        ("branch_delayed", sort mempool.branch_delayed);
+        ("branch_refused", sort mempool.branch_refused);
+        ("refused", sort mempool.refused);
+        ("outdated", sort mempool.outdated);
+        ("unprocessed", sort mempool.unprocessed);
       ])
-    (list (list string))
+    (list (tuple2 string (list string)))
 
 let empty =
   {
