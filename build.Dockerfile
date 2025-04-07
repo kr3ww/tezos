@@ -50,10 +50,10 @@ ENV GIT_DATETIME=${GIT_DATETIME}
 ENV GIT_VERSION=${GIT_VERSION}
 # RUN opam exec -- make -C tezos release OCTEZ_EXECUTABLES="${OCTEZ_EXECUTABLES}" OCTEZ_BIN_DIR=bin
 # Gather the parameters of all active protocols in 1 place
-RUN while read -r protocol; do \
-    mkdir -p tezos/parameters/"$protocol"-parameters && \
-    cp tezos/src/proto_"$(echo "$protocol" | tr - _)"/parameters/*.json tezos/parameters/"$protocol"-parameters; \
-    done < tezos/script-inputs/active_protocol_versions
+# RUN while read -r protocol; do \
+#     mkdir -p tezos/parameters/"$protocol"-parameters && \
+#     cp tezos/src/proto_"$(echo "$protocol" | tr - _)"/parameters/*.json tezos/parameters/"$protocol"-parameters; \
+#     done < tezos/script-inputs/active_protocol_versions
 
 FROM ${RUST_TOOLCHAIN_IMAGE_NAME}:${RUST_TOOLCHAIN_IMAGE_TAG} AS layer2-builder
 WORKDIR /home/tezos/
@@ -62,9 +62,9 @@ COPY --chown=tezos:nogroup kernels.mk etherlink.mk evm_kernel/
 COPY --chown=tezos:nogroup src evm_kernel/src
 COPY --chown=tezos:nogroup sdk/rust evm_kernel/sdk/rust
 COPY --chown=tezos:nogroup etherlink evm_kernel/etherlink
-RUN make -C evm_kernel -f etherlink.mk build-deps \
-  && make -C evm_kernel -f etherlink.mk EVM_CONFIG=etherlink/config/dailynet.yaml evm_installer.wasm \
-  && make -C evm_kernel -f etherlink.mk evm_benchmark_kernel.wasm
+# RUN make -C evm_kernel -f etherlink.mk build-deps \
+#   && make -C evm_kernel -f etherlink.mk EVM_CONFIG=etherlink/config/dailynet.yaml evm_installer.wasm \
+#   && make -C evm_kernel -f etherlink.mk evm_benchmark_kernel.wasm
 
 # We move the EVM kernel in the final image in a dedicated stage to parallelize
 # the two builder stages.
