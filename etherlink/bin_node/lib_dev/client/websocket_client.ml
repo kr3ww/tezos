@@ -15,7 +15,7 @@ type response =
 type t = {
   media : Media_type.t;
   conn : Websocket_lwt_unix.conn;
-  response_stream : response Lwt_stream.t;
+  mutable response_stream : response Lwt_stream.t;
   binary : bool;
   mutable id : int;
 }
@@ -335,6 +335,49 @@ let connect ?monitoring media uri =
 
 let disconnect {conn; _} = disconnect conn
 
+let extract_value_from_response client f =
+  let open Lwt_syntax in
+  let stream = client.response_stream in
+  let negative_prefix, push_negative = Lwt_stream.create () in
+  client.response_stream <- Lwt_stream.append negative_prefix stream ;
+  let rec find () =
+    let* elt = Lwt_stream.get stream in
+    match elt with
+    | None -> return_none
+    | Some x -> (
+        match f x with
+        | Some v -> return_some v
+        | None ->
+            push_negative (Some x) ;
+            find ())
+  in
+  let* x = find () in
+  push_negative None ;
+  return x
+
+let extract_stream_from_response client f =
+  let open Lwt_syntax in
+  let stream = client.response_stream in
+  let negative_prefix, push_negative = Lwt_stream.create () in
+  client.response_stream <- Lwt_stream.append negative_prefix stream ;
+  let stop, stop_resolver = Lwt.task () in
+  let rec get_next_valid () =
+    let* elt = Lwt.choose [stop; Lwt_stream.get stream] in
+    match elt with
+    | None ->
+        push_negative None ;
+        return_none
+    | Some x -> (
+        match f x with
+        | Some v -> return_some v
+        | None ->
+            push_negative (Some x) ;
+            get_next_valid ())
+  in
+  let valid_stream = Lwt_stream.from get_next_valid in
+  let stop () = Lwt.wakeup_later stop_resolver None in
+  (valid_stream, stop)
+
 let send_jsonrpc_request_helper client (request : JSONRPC.request) =
   let open Lwt_result_syntax in
   let message = client.media.construct JSONRPC.request_encoding request in
@@ -344,12 +387,10 @@ let send_jsonrpc_request_helper client (request : JSONRPC.request) =
       client.conn
       (Websocket.Frame.create ~opcode ~content:message ())
   in
-  let stream = Lwt_stream.clone client.response_stream in
   let*! response =
-    Lwt_stream.find_map
-      (function
-        | Response {id; value} when id = request.id -> Some value | _ -> None)
-      stream
+    extract_value_from_response client @@ function
+    | Response {id; value} when id = request.id -> Some value
+    | _ -> None
   in
   match response with
   | None -> tzfail (No_response request)
@@ -397,25 +438,15 @@ let subscribe client (kind : Ethereum_types.Subscription.kind) =
       client.conn
       (Websocket.Frame.create ~opcode ~content:message ())
   in
-  let stream = Lwt_stream.clone client.response_stream in
-  let stop, stop_resolver = Lwt.task () in
-  let stream =
-    Lwt_stream.from (fun () -> Lwt.choose [stop; Lwt_stream.get stream])
-  in
   let*! subscription_repsonse =
-    Lwt_stream.find_map
-      (function
-        | Response {id; value} when id = request.id -> (
-            match value with
-            | Ok json ->
-                Some
-                  (Ok
-                     (Data_encoding.Json.destruct
-                        Subscribe.output_encoding
-                        json))
-            | Error e -> Some (Error e))
-        | _ -> None)
-      stream
+    extract_value_from_response client @@ function
+    | Response {id; value} when id = request.id -> (
+        match value with
+        | Ok json ->
+            Some
+              (Ok (Data_encoding.Json.destruct Subscribe.output_encoding json))
+        | Error e -> Some (Error e))
+    | _ -> None
   in
   let+ (subscription_id : Ethereum_types.Subscription.id) =
     match subscription_repsonse with
@@ -423,26 +454,24 @@ let subscribe client (kind : Ethereum_types.Subscription.kind) =
     | Some (Error e) -> tzfail (Request_failed (request, e))
     | Some (Ok id) -> return id
   in
+  let stream, stop =
+    extract_stream_from_response client @@ function
+    | Notification notif when notif.params.subscription = subscription_id ->
+        let event =
+          Data_encoding.Json.destruct
+            (Ethereum_types.Subscription.output_encoding
+               Transaction_object.encoding)
+            notif.params.result
+        in
+        Some event
+    | _ -> None
+  in
   let unsubscribe () =
     let* r =
       send_jsonrpc client (Call ((module Unsubscribe), subscription_id))
     in
-    Lwt.wakeup_later stop_resolver None ;
+    stop () ;
     return r
-  in
-  let stream =
-    Lwt_stream.filter_map
-      (function
-        | Notification notif when notif.params.subscription = subscription_id ->
-            let event =
-              Data_encoding.Json.destruct
-                (Ethereum_types.Subscription.output_encoding
-                   Transaction_object.encoding)
-                notif.params.result
-            in
-            Some event
-        | _ -> None)
-      stream
   in
   {stream; unsubscribe}
 
