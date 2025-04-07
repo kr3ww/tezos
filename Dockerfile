@@ -14,11 +14,20 @@ RUN echo "BASE_IMAGE: ${BASE_IMAGE}"
 # hadolint ignore=DL3006
 FROM ${BASE_IMAGE}/${BASE_IMAGE_VERSION} as base
 
-RUN npm uninstall -g "@datadog/datadog-ci@2.46.0"
+# RUN npm uninstall -g "@datadog/datadog-ci@2.46.0" \
+#     && rm -rf "$(npm root -g)"
+
+
+
 
 USER root
+RUN npm uninstall -g "@datadog/datadog-ci@2.46.0"
+# avoid autocompletion
+RUN rm /usr/local/bin/datadog-ci
+RUN rm -rf "$(npm root -g)"
 # hadolint ignore=DL3059
 RUN apk del npm
+
 USER tezos
 
 # hadolint ignore=DL3006
@@ -110,7 +119,8 @@ COPY --chown=tezos:nogroup --from=intermediate /home/tezos/scripts/ /usr/local/s
 
 
 # hadolint ignore=DL3006
-FROM  ${BASE_IMAGE}/${BASE_IMAGE_VERSION} as minimal
+#FROM  ${BASE_IMAGE}/${BASE_IMAGE_VERSION}
+FROM base    as minimal
 ARG BUILD_IMAGE
 ARG BUILD_IMAGE_VERSION
 ARG COMMIT_SHORT_SHA
