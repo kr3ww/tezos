@@ -500,7 +500,7 @@ let _outbox_monitor =
     ~internal_name:"main"
     ~path:"etherlink/bin_outbox_monitor"
     ~opam:"etherlink-outbox-monitor"
-    ~release_status:Unreleased
+    ~release_status:Experimental
     ~with_macos_security_framework:true
     ~synopsis:
       "A binary to monitor withdrawals in the outbox and their execution"
