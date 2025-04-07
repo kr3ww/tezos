@@ -1440,11 +1440,7 @@ let clean_up_store_and_catch_up ctxt cctxt ~last_processed_level
       head_level
       proto_parameters
 
-(* FIXME: https://gitlab.com/tezos/tezos/-/issues/3605
-   Improve general architecture, handle L1 disconnection etc
-*)
-let run ~data_dir ~configuration_override =
-  let open Lwt_result_syntax in
+let init_events ~data_dir =
   let log_cfg = Tezos_base_unix.Logs_simple_config.default_cfg in
   let internal_events =
     Tezos_base_unix.Internal_event_unix.make_with_defaults
@@ -1452,9 +1448,110 @@ let run ~data_dir ~configuration_override =
       ~log_cfg
       ()
   in
+  Tezos_base_unix.Internal_event_unix.init ~config:internal_events ()
+
+let load_configuration ~data_dir ~configuration_override =
+  let open Lwt_result_syntax in
+  let*! result = Configuration_file.load ~data_dir in
+  match result with
+  | Ok configuration -> return (configuration_override configuration)
+  | Error _ ->
+      let*! () = Event.emit_data_dir_not_found ~path:data_dir in
+      (* Store the default configuration if no configuration were found. *)
+      let configuration = configuration_override Configuration_file.default in
+      let* () = Configuration_file.save configuration in
+      return configuration
+
+let get_bootstrap_points points cctxt =
+  let open Lwt_result_syntax in
+  let* dal_config = fetch_dal_config cctxt in
+  let bootstrap_names = points @ dal_config.bootstrap_peers in
   let*! () =
-    Tezos_base_unix.Internal_event_unix.init ~config:internal_events ()
+    if bootstrap_names = [] then Event.emit_config_error_no_bootstrap ()
+    else Lwt.return_unit
   in
+  let* current_points = resolve bootstrap_names in
+  let bootstrap_points = ref current_points in
+  let rec loop () =
+    catch_es
+      (fun () ->
+        let*! () = Lwt_unix.sleep Constants.bootstrap_dns_refresh_delay in
+        let* current_points = resolve bootstrap_names in
+        bootstrap_points := current_points ;
+        loop ())
+      ~catch_only:(function Lwt.Canceled -> true | _ -> false)
+  in
+  let dns_job = loop () in
+  let (_ : Lwt_exit.clean_up_callback_id) =
+    Lwt_exit.register_clean_up_callback ~loc:__LOC__ (fun _exit_status ->
+        let () = Lwt.cancel dns_job in
+        Lwt.return_unit)
+  in
+  return (fun () -> !bootstrap_points)
+
+let start_gossipsub_worker profile_ctxt p2p_config public_addr bootstrap_points
+    (config : Configuration_file.t) =
+  let rng =
+    let seed =
+      Random.self_init () ;
+      Random.bits ()
+    in
+    Random.State.make [|seed|]
+  in
+  let open Worker_parameters in
+  let limits =
+    if Profile_manager.is_bootstrap_profile profile_ctxt then
+      (* Bootstrap nodes should always have a mesh size of zero.
+         so all grafts are responded with prunes with PX. See:
+         https://github.com/libp2p/specs/blob/f5c5829ef9753ef8b8a15d36725c59f0e9af897e/pubsub/gossipsub/gossipsub-v1.1.md#recommendations-for-network-operators
+
+         Additionally, we set [max_sent_iwant_per_heartbeat = 0]
+         so bootstrap nodes do not download any shards via IHave/IWant
+         transfers.
+
+         Also, we set [prune_backoff = 10] so that bootstrap nodes send PX
+         peers quicker. In particular, we want to avoid the following
+         scenario: a peer receives a Prune from the bootstrap node, then
+         disconnects for some reason and reconnects within the backoff
+         period; with a large backoff, its first Graft will be answered with
+         a no PX Prune, and therefore the peer will have to wait for the new
+         backoff timeout to be able to obtain PX peers. *)
+      {
+        limits with
+        max_sent_iwant_per_heartbeat = 0;
+        degree_low = 0;
+        degree_high = 0;
+        degree_out = 0;
+        degree_optimal = 0;
+        degree_score = 0;
+        prune_backoff = Ptime.Span.of_int_s 10;
+      }
+    else limits
+  in
+  let identity = p2p_config.P2p.identity in
+  let self =
+    (* What matters is the identity, the reachable point is more like a placeholder here. *)
+    Types.Peer.{peer_id = identity.peer_id; maybe_reachable_point = public_addr}
+  in
+  let gs_worker =
+    Gossipsub.Worker.(
+      make
+        ~bootstrap_points
+        ~events_logging:(Logging.event ~verbose:config.verbose)
+        ~self
+        rng
+        limits
+        peer_filter_parameters)
+  in
+  Gossipsub.Worker.start [] gs_worker ;
+  gs_worker
+
+(* FIXME: https://gitlab.com/tezos/tezos/-/issues/3605
+   Improve general architecture, handle L1 disconnection etc
+*)
+let run ~data_dir ~configuration_override =
+  let open Lwt_result_syntax in
+  let*! () = init_events ~data_dir in
   let*! () = Event.emit_starting_node () in
   let* ({
           rpc_addr;
@@ -1468,49 +1565,16 @@ let run ~data_dir ~configuration_override =
           public_addr;
           _;
         } as config) =
-    let*! result = Configuration_file.load ~data_dir in
-    match result with
-    | Ok configuration -> return (configuration_override configuration)
-    | Error _ ->
-        let*! () = Event.emit_data_dir_not_found ~path:data_dir in
-        (* Store the default configuration if no configuration were found. *)
-        let configuration = configuration_override Configuration_file.default in
-        let* () = Configuration_file.save configuration in
-        return configuration
+    load_configuration ~data_dir ~configuration_override
   in
   let*! () = Event.emit_configuration_loaded () in
   let cctxt = Rpc_context.make endpoint in
-  let* dal_config = fetch_dal_config cctxt in
   let* network_name = infer_dal_network_name cctxt in
-  let bootstrap_names = points @ dal_config.bootstrap_peers in
-  let*! () =
-    if bootstrap_names = [] then Event.emit_config_error_no_bootstrap ()
-    else Lwt.return_unit
-  in
   (* Resolve:
      - [points] from DAL node config file and CLI.
      - [dal_config.bootstrap_peers] from the L1 network config. *)
   (* Update the list of bootstrap every 5 minutes *)
-  let* get_bootstrap_points =
-    let* current_points = resolve bootstrap_names in
-    let bootstrap_points = ref current_points in
-    let rec loop () =
-      catch_es
-        (fun () ->
-          let*! () = Lwt_unix.sleep Constants.bootstrap_dns_refresh_delay in
-          let* current_points = resolve bootstrap_names in
-          bootstrap_points := current_points ;
-          loop ())
-        ~catch_only:(function Lwt.Canceled -> true | _ -> false)
-    in
-    let dns_job = loop () in
-    let (_ : Lwt_exit.clean_up_callback_id) =
-      Lwt_exit.register_clean_up_callback ~loc:__LOC__ (fun _exit_status ->
-          let () = Lwt.cancel dns_job in
-          Lwt.return_unit)
-    in
-    return (fun () -> !bootstrap_points)
-  in
+  let* bootstrap_points = get_bootstrap_points points cctxt in
   let* p2p_config = Transport_layer_parameters.p2p_config config in
   let p2p_limits = Transport_layer_parameters.p2p_limits in
   (* Get the current L1 head and its DAL plugin and parameters. *)
@@ -1543,63 +1607,14 @@ let run ~data_dir ~configuration_override =
   in
   (* Create and start a GS worker *)
   let gs_worker =
-    let rng =
-      let seed =
-        Random.self_init () ;
-        Random.bits ()
-      in
-      Random.State.make [|seed|]
-    in
-    let open Worker_parameters in
-    let limits =
-      if Profile_manager.is_bootstrap_profile profile_ctxt then
-        (* Bootstrap nodes should always have a mesh size of zero.
-           so all grafts are responded with prunes with PX. See:
-           https://github.com/libp2p/specs/blob/f5c5829ef9753ef8b8a15d36725c59f0e9af897e/pubsub/gossipsub/gossipsub-v1.1.md#recommendations-for-network-operators
-
-           Additionally, we set [max_sent_iwant_per_heartbeat = 0]
-           so bootstrap nodes do not download any shards via IHave/IWant
-           transfers.
-
-           Also, we set [prune_backoff = 10] so that bootstrap nodes send PX
-           peers quicker. In particular, we want to avoid the following
-           scenario: a peer receives a Prune from the bootstrap node, then
-           disconnects for some reason and reconnects within the backoff
-           period; with a large backoff, its first Graft will be answered with
-           a no PX Prune, and therefore the peer will have to wait for the new
-           backoff timeout to be able to obtain PX peers. *)
-        {
-          limits with
-          max_sent_iwant_per_heartbeat = 0;
-          degree_low = 0;
-          degree_high = 0;
-          degree_out = 0;
-          degree_optimal = 0;
-          degree_score = 0;
-          prune_backoff = Ptime.Span.of_int_s 10;
-        }
-      else limits
-    in
-    let identity = p2p_config.P2p.identity in
-    let self =
-      (* What matters is the identity, the reachable point is more like a placeholder here. *)
-      Types.Peer.
-        {peer_id = identity.peer_id; maybe_reachable_point = public_addr}
-    in
-    let gs_worker =
-      Gossipsub.Worker.(
-        make
-          ~bootstrap_points:get_bootstrap_points
-          ~events_logging:(Logging.event ~verbose:config.verbose)
-          ~self
-          rng
-          limits
-          peer_filter_parameters)
-    in
-    Gossipsub.Worker.start [] gs_worker ;
-    gs_worker
+    start_gossipsub_worker
+      profile_ctxt
+      p2p_config
+      public_addr
+      bootstrap_points
+      config
   in
-  let points = get_bootstrap_points () in
+  let points = bootstrap_points () in
   (* Create a transport (P2P) layer instance. *)
   let* transport_layer =
     Gossipsub.Transport_layer.create
