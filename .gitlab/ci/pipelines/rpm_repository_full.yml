@@ -238,7 +238,7 @@ oc.docker-build-fedora-dependencies:
   parallel:
     matrix:
     - RELEASE:
-      - "39"
+      - "41"
       - "42"
       TAGS:
       - gcp_very_high_cpu
@@ -267,7 +267,7 @@ oc.docker-systemd-tests-rpm-fedora:
   parallel:
     matrix:
     - RELEASE:
-      - "39"
+      - "41"
       - "42"
       TAGS:
       - gcp_very_high_cpu
@@ -313,7 +313,7 @@ oc.build-fedora:
   parallel:
     matrix:
     - RELEASE:
-      - "39"
+      - "41"
       - "42"
       TAGS:
       - gcp_very_high_cpu
@@ -359,14 +359,14 @@ oc.build-fedora-data:
   parallel:
     matrix:
     - RELEASE:
-      - "39"
+      - "41"
       - "42"
       TAGS:
       - gcp_very_high_cpu
       - gcp_arm64
 
 rpm_repo_fedora:
-  image: fedora:39
+  image: fedora:41
   stage: publishing
   tags:
   - gcp
@@ -382,7 +382,7 @@ rpm_repo_fedora:
   - . ./scripts/version.sh
   - ./scripts/ci/prepare-rpm-repo.sh
   script:
-  - ./scripts/ci/create_rpm_repo.sh fedora 39 42
+  - ./scripts/ci/create_rpm_repo.sh fedora 41 42
   variables:
     ARCHITECTURES: amd64 arm64
     GNUPGHOME: $CI_PROJECT_DIR/.gnupg
@@ -396,8 +396,8 @@ rpm_repo_fedora:
     - stuck_or_timeout_failure
     - runner_system_failure
 
-oc.install_bin_fedora_39.doc:
-  image: fedora:39
+oc.install_bin_fedora_41.doc:
+  image: fedora:41
   stage: publishing_tests
   tags:
   - gcp
@@ -408,7 +408,7 @@ oc.install_bin_fedora_39.doc:
   before_script:
   - . ./scripts/ci/datadog_send_job_info.sh
   script:
-  - ./docs/introduction/install-bin-rpm.sh fedora 39
+  - ./docs/introduction/install-bin-rpm.sh fedora 41
   variables: {}
   retry:
     max: 2
@@ -416,7 +416,7 @@ oc.install_bin_fedora_39.doc:
     - stuck_or_timeout_failure
     - runner_system_failure
 
-oc.install_bin_fedora_39_systemd:
+oc.install_bin_fedora_41_systemd:
   image: ${GCP_REGISTRY}/tezos/docker-images/ci-docker:v1.12.0
   stage: publishing_tests
   tags:
@@ -441,7 +441,7 @@ oc.install_bin_fedora_39_systemd:
     DEP_IMAGE: ${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/$FLAVOUR-$DISTRIBUTION-$RELEASE
     DEP_IMAGE_PROTECTED: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/$FLAVOUR-$DISTRIBUTION-$RELEASE
     DISTRIBUTION: fedora
-    RELEASE: "39"
+    RELEASE: "41"
   retry:
     max: 2
     when:

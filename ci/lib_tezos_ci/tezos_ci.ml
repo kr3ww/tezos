@@ -1354,9 +1354,7 @@ module Images_external = struct
   let ubuntu_oracular =
     Image.mk_external ~image_path:"public.ecr.aws/lts/ubuntu:24.10_stable"
 
-  let fedora_37 = Image.mk_external ~image_path:"fedora:37"
-
-  let fedora_39 = Image.mk_external ~image_path:"fedora:39"
+  let fedora_41 = Image.mk_external ~image_path:"fedora:41"
 
   let rockylinux_93 = Image.mk_external ~image_path:"rockylinux:9.3"
 

@@ -40,10 +40,10 @@ let rockylinux_package_release_matrix = function
     If [release_pipeline] is false, we only tests a subset of the matrix,
     one release, and one architecture. *)
 let fedora_package_release_matrix = function
-  | Partial -> [[("RELEASE", ["39"]); ("TAGS", ["gcp_very_high_cpu"])]]
+  | Partial -> [[("RELEASE", ["41"]); ("TAGS", ["gcp_very_high_cpu"])]]
   | Full | Release ->
       [
-        [("RELEASE", ["39"; "42"]); ("TAGS", ["gcp_very_high_cpu"; "gcp_arm64"])];
+        [("RELEASE", ["41"; "42"]); ("TAGS", ["gcp_very_high_cpu"; "gcp_arm64"])];
       ]
 
 (* Push .rpm artifacts to storagecloud rpm repository. *)
@@ -220,12 +220,12 @@ let jobs pipeline_type =
            ])
       ~variables:(archs_variables pipeline_type)
       ~id_tokens:Tezos_ci.id_tokens
-      ~image:Images.fedora_39
+      ~image:Images.fedora_41
       ~before_script:
         (before_script
            ~source_version:true
            ["./scripts/ci/prepare-rpm-repo.sh"])
-      ["./scripts/ci/create_rpm_repo.sh fedora 39 42"]
+      ["./scripts/ci/create_rpm_repo.sh fedora 41 42"]
   in
   (* These test the installability *)
   let job_install_bin ~__POS__ ~name ~dependencies ~image ?(variables = [])
@@ -273,13 +273,13 @@ let jobs pipeline_type =
     [
       job_install_bin
         ~__POS__
-        ~name:"oc.install_bin_fedora_39.doc"
+        ~name:"oc.install_bin_fedora_41.doc"
         ~dependencies:(Dependent [Job job_rpm_repo_fedora])
-        ~image:Images.fedora_39
-        ["./docs/introduction/install-bin-rpm.sh fedora 39"];
+        ~image:Images.fedora_41
+        ["./docs/introduction/install-bin-rpm.sh fedora 41"];
       job_install_systemd_bin
         ~__POS__
-        ~name:"oc.install_bin_fedora_39_systemd"
+        ~name:"oc.install_bin_fedora_41_systemd"
         ~allow_failure:Yes
         ~dependencies:
           (Dependent
@@ -290,7 +290,7 @@ let jobs pipeline_type =
         ~variables:
           (variables
              ~kind:"systemd-tests"
-             [("DISTRIBUTION", "fedora"); ("RELEASE", "39")])
+             [("DISTRIBUTION", "fedora"); ("RELEASE", "41")])
         [
           "./scripts/ci/systemd-packages-test.sh \
            scripts/packaging/tests/rpm/rpm-install.sh \
