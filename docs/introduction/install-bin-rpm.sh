@@ -43,7 +43,7 @@ if [ "$RELEASETYPE" = "Master" ]; then
   dnf -y install dnf-plugins-core
 
   # Add the repository
-  dnf -y config-manager --add-repo "https://packages.nomadic-labs.com/$distribution/dists/$release/"
+  dnf -y config-manager addrepo "https://packages.nomadic-labs.com/$distribution/dists/$release/"
   # Install public key
   rpm --import "https://packages.nomadic-labs.com/$distribution/octez.asc"
   # [end add repository]
@@ -59,7 +59,7 @@ else
   dnf -y install dnf-plugins-core
 
   # Add the repository
-  dnf -y config-manager --add-repo "https://storage.googleapis.com/$bucket/$distribution/dists/$release/"
+  dnf -y config-manager addrepo "https://storage.googleapis.com/$bucket/$distribution/dists/$release/"
 
   if [ "$distroname" = "rockylinux" ]; then
     dnf -y config-manager --set-enabled devel

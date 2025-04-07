@@ -26,7 +26,7 @@ dnf -y update
 dnf -y install dnf-plugins-core
 
 # Add the repository
-dnf -y config-manager --add-repo "$REPO/$DISTRO/dists/$RELEASE"
+dnf -y config-manager addrepo "$REPO/$DISTRO/dists/$RELEASE"
 if [ "$DISTRO" = "rockylinux" ]; then
   dnf -y config-manager --set-enabled devel
 fi
