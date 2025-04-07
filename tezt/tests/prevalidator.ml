@@ -118,6 +118,7 @@ module Revamped = struct
      default to the empty list. *)
   let check_mempool ?validated ?branch_delayed ?branch_refused ?refused
       ?outdated ?unprocessed client =
+    let* () = Lwt_unix.sleep 1. in
     let* mempool = Mempool.get_mempool client in
     return
       (Mempool.check_mempool
