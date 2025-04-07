@@ -1,8 +1,8 @@
-ARG BASE_IMAGE
-ARG BASE_IMAGE_VERSION
-ARG BASE_IMAGE_VERSION_NON_MIN
-ARG BUILD_IMAGE
-ARG BUILD_IMAGE_VERSION
+ARG BASE_IMAGE # us-central1-docker.pkg.dev/nl-gitlab-runner/protected-registry/tezos/tezos/ci
+ARG BASE_IMAGE_VERSION # runtime
+ARG BASE_IMAGE_VERSION_NON_MIN # build
+ARG BUILD_IMAGE # tezos-build
+ARG BUILD_IMAGE_VERSION # latest
 
 FROM ${BUILD_IMAGE}:${BUILD_IMAGE_VERSION} as builder
 
@@ -39,6 +39,7 @@ COPY --chown=tezos:nogroup scripts/docker/entrypoint.* /home/tezos/bin/
 # Add scripts
 COPY --chown=tezos:nogroup scripts/alphanet_version src/bin_client/bash-completion.sh script-inputs/active_protocol_versions /home/tezos/scripts/
 
+# seems ok w/o npm
 # hadolint ignore=DL3006
 FROM base as debug
 ARG BUILD_IMAGE
