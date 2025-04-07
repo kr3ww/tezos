@@ -78,18 +78,23 @@ COPY --chown=tezos:nogroup --from=intermediate /home/tezos/scripts/ /usr/local/s
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 
 # Delete dev dependencies
+# TODO next revert change, as probably doesn't matter
+# could be useful for evm-node though?
 # hadolint ignore=DL3006
 FROM ${BASE_IMAGE}/${BASE_IMAGE_VERSION_NON_MIN} as base_non_min
 
-RUN npm uninstall -g "@datadog/datadog-ci@2.46.0"
 
 USER root
+RUN npm uninstall -g "@datadog/datadog-ci@2.46.0"
+RUN rm /usr/local/bin/datadog-ci
+RUN rm -rf "$(npm root -g)"
 # hadolint ignore=DL3059
 RUN apk del npm
 USER tezos
 
 # hadolint ignore=DL3006
-FROM base_non_min as stripper
+#FROM base_non_min as stripper
+FROM ${BASE_IMAGE}/${BASE_IMAGE_VERSION_NON_MIN}
 #COPY --chown=tezos:nogroup --from=intermediate /home/tezos/bin /home/tezos/bin
 #RUN rm /home/tezos/bin/*.sh && chmod +rw /home/tezos/bin/* && strip /home/tezos/bin/*
 # hadolint ignore=DL3003,DL4006,SC2046
