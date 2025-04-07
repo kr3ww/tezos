@@ -10,6 +10,7 @@ use tezos_data_encoding::{enc::BinWriter, nom::NomReader};
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_smart_rollup::types::{Contract, PublicKey, PublicKeyHash};
 use tezos_smart_rollup_host::path::{concat, OwnedPath, RefPath};
+use tezos_smart_rollup_host::runtime::ValueType;
 use tezos_storage::{
     read_nom_value, read_u256_le_default, read_u64_le_default, write_u256_le,
     write_u64_le,
@@ -157,6 +158,35 @@ impl TezlinkImplicitAccount {
             .bin_write(&mut buffer)
             .map_err(|_| tezos_smart_rollup::host::RuntimeError::DecodingError)?;
         host.store_write_all(&path, &buffer)?;
+        Ok(())
+    }
+
+    /// Verify if an account is allocated if there's is a value at balance
+    pub fn allocated(
+        &self,
+        host: &impl Runtime,
+    ) -> Result<bool, tezos_storage::error::Error> {
+        let path = concat(&self.path, &BALANCE_PATH)?;
+        Ok(Some(ValueType::Value) == host.store_has(&path)?)
+    }
+
+    /// Allocate an account in the durable storage. Does nothing if account was
+    /// already allocated.
+    pub fn allocate(
+        host: &mut impl Runtime,
+        context: &context::Context,
+        contract: &Contract,
+    ) -> Result<(), tezos_storage::error::Error> {
+        let mut account = Self::from_contract(context, contract)?;
+        if account.allocated(host)? {
+            return Ok(());
+        }
+        account.set_balance(host, U256::zero())?;
+        // Only implicit account has counter and manager keys
+        if let Contract::Implicit(pkh) = contract {
+            account.set_counter(host, 0u64)?;
+            account.set_manager_public_key_hash(host, pkh)?;
+        }
         Ok(())
     }
 }
@@ -383,5 +413,53 @@ mod test {
             .expect("read_manager should have succeed");
 
         assert_eq!(manager, read_manager);
+    }
+
+    #[test]
+    fn test_account_initialization() {
+        let mut host = MockKernelHost::default();
+
+        // Initalize path for Tezlink context at /tezlink/context
+        let context = context::Context::init_context();
+
+        // Create an account for tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx
+        let pkh = PublicKeyHash::from_b58check("tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx")
+            .expect("PublicKeyHash base58 conversion should succeed");
+
+        let contract = Contract::Implicit(pkh);
+        let mut account = TezlinkImplicitAccount::from_contract(&context, &contract)
+            .expect("Account creation should have succeed");
+
+        let exist = account
+            .allocated(&host)
+            .expect("Exist account should have succeed");
+
+        assert!(!exist);
+
+        TezlinkImplicitAccount::allocate(&mut host, &context, &contract)
+            .expect("Account initialization should have succeed");
+
+        let exist = account
+            .allocated(&host)
+            .expect("Exist account should have succeed");
+
+        assert!(exist);
+
+        let test_balance = U256::from(1999);
+
+        account
+            .set_balance(&mut host, test_balance)
+            .expect("Set balance should have succeed");
+
+        // Calling init on a contract already initialized will do nothing
+        // So the balace should not change and still be 1999
+        TezlinkImplicitAccount::allocate(&mut host, &context, &contract)
+            .expect("Account initialization should have succeed");
+
+        let read_balance = account
+            .balance(&host)
+            .expect("Read balance should have succeed");
+
+        assert_eq!(test_balance, read_balance);
     }
 }
