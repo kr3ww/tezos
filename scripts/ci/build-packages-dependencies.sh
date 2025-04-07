@@ -27,6 +27,12 @@ esac
 
 LOCAL_IMAGE_NAME="$DEP_IMAGE:${ARCHITECTURE}-${CI_COMMIT_REF_SLUG}"
 
+if [ "$DISTRIBUTION" = "rockylinux" ]; then
+  IMAGE="rockylinux/rockylinux:$RELEASE"
+else
+  IMAGE="$DISTRIBUTION:$RELEASE"
+fi
+
 docker build \
   --network host \
   --platform $PLATFORM \
@@ -38,7 +44,7 @@ docker build \
   --label "com.tezos.build-tezos-revision"="${CI_COMMIT_SHA}" \
   -f "$DOCKERFILE" \
   --build-arg=BUILDKIT_INLINE_CACHE=1 \
-  --build-arg IMAGE="$DISTRIBUTION:$RELEASE" \
+  --build-arg IMAGE="$IMAGE" \
   --cache-from="${DEP_IMAGE}:${ARCHITECTURE}-${CI_COMMIT_REF_SLUG}" \
   --cache-from="${DEP_IMAGE_PROTECTED}:master" \
   -t "$LOCAL_IMAGE_NAME" \
