@@ -574,7 +574,7 @@ oc.docker-build-rockylinux-dependencies:
   parallel:
     matrix:
     - RELEASE:
-      - "9.3"
+      - "9.5"
       TAGS:
       - gcp_very_high_cpu
       - gcp_arm64
@@ -602,7 +602,7 @@ oc.docker-systemd-tests-rpm-rockylinux:
   parallel:
     matrix:
     - RELEASE:
-      - "9.3"
+      - "9.5"
       TAGS:
       - gcp_very_high_cpu
       - gcp_arm64
@@ -647,7 +647,7 @@ oc.build-rockylinux:
   parallel:
     matrix:
     - RELEASE:
-      - "9.3"
+      - "9.5"
       TAGS:
       - gcp_very_high_cpu
       - gcp_arm64
@@ -692,13 +692,13 @@ oc.build-rockylinux-data:
   parallel:
     matrix:
     - RELEASE:
-      - "9.3"
+      - "9.5"
       TAGS:
       - gcp_very_high_cpu
       - gcp_arm64
 
 rpm_repo_rockylinux:
-  image: rockylinux:9.3
+  image: rockylinux/rockylinux:9.5
   stage: publishing
   tags:
   - gcp
@@ -714,7 +714,7 @@ rpm_repo_rockylinux:
   - . ./scripts/version.sh
   - ./scripts/ci/prepare-rpm-repo.sh
   script:
-  - ./scripts/ci/create_rpm_repo.sh rockylinux 9.3
+  - ./scripts/ci/create_rpm_repo.sh rockylinux 9.5
   variables:
     ARCHITECTURES: amd64 arm64
     GNUPGHOME: $CI_PROJECT_DIR/.gnupg

@@ -609,7 +609,7 @@ module Images_external : sig
 
   val fedora_41 : Image.t
 
-  val rockylinux_93 : Image.t
+  val rockylinux_95 : Image.t
 
   val opam_ubuntu_oracular : Image.t
 
@@ -641,7 +641,7 @@ module Images : sig
 
   val fedora_41 : Image.t
 
-  val rockylinux_93 : Image.t
+  val rockylinux_95 : Image.t
 
   val opam_ubuntu_oracular : Image.t
 

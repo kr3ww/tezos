@@ -1356,7 +1356,7 @@ module Images_external = struct
 
   let fedora_41 = Image.mk_external ~image_path:"fedora:41"
 
-  let rockylinux_93 = Image.mk_external ~image_path:"rockylinux:9.3"
+  let rockylinux_95 = Image.mk_external ~image_path:"rockylinux/rockylinux:9.5"
 
   let opam_ubuntu_oracular =
     Image.mk_external ~image_path:"ocaml/opam:ubuntu-24.10"

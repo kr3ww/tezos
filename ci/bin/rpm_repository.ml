@@ -28,9 +28,9 @@ let generic_packages_image =
     If [release_pipeline] is false, we only tests a subset of the matrix,
     one release, and one architecture. *)
 let rockylinux_package_release_matrix = function
-  | Partial -> [[("RELEASE", ["9.3"]); ("TAGS", ["gcp_very_high_cpu"])]]
+  | Partial -> [[("RELEASE", ["9.5"]); ("TAGS", ["gcp_very_high_cpu"])]]
   | Full | Release ->
-      [[("RELEASE", ["9.3"]); ("TAGS", ["gcp_very_high_cpu"; "gcp_arm64"])]]
+      [[("RELEASE", ["9.5"]); ("TAGS", ["gcp_very_high_cpu"; "gcp_arm64"])]]
 
 (** These are the set of Fedora release-architecture combinations for
     which we build rpm packages in the job
@@ -200,12 +200,12 @@ let jobs pipeline_type =
            ])
       ~variables:(archs_variables pipeline_type)
       ~id_tokens:Tezos_ci.id_tokens
-      ~image:Images.rockylinux_93
+      ~image:Images.rockylinux_95
       ~before_script:
         (before_script
            ~source_version:true
            ["./scripts/ci/prepare-rpm-repo.sh"])
-      ["./scripts/ci/create_rpm_repo.sh rockylinux 9.3"]
+      ["./scripts/ci/create_rpm_repo.sh rockylinux 9.5"]
   in
   let job_rpm_repo_fedora =
     make_job_repo
@@ -302,13 +302,13 @@ let jobs pipeline_type =
     [
       job_install_bin
         ~__POS__
-        ~name:"oc.install_bin_rockylinux_9.3.doc"
+        ~name:"oc.install_bin_rockylinux_9.5.doc"
         ~dependencies:(Dependent [Job job_rpm_repo_rockylinux])
-        ~image:Images.rockylinux_93
-        ["./docs/introduction/install-bin-rpm.sh rockylinux 9.3"];
+        ~image:Images.rockylinux_95
+        ["./docs/introduction/install-bin-rpm.sh rockylinux 9.5"];
       job_install_systemd_bin
         ~__POS__
-        ~name:"oc.install_bin_rockylinux_93_systemd"
+        ~name:"oc.install_bin_rockylinux_95_systemd"
         ~allow_failure:Yes
         ~dependencies:
           (Dependent
@@ -319,7 +319,7 @@ let jobs pipeline_type =
         ~variables:
           (variables
              ~kind:"systemd-tests"
-             [("DISTRIBUTION", "rockylinux"); ("RELEASE", "9.3")])
+             [("DISTRIBUTION", "rockylinux"); ("RELEASE", "9.5")])
         [
           "./scripts/ci/systemd-packages-test.sh \
            scripts/packaging/tests/rpm/rpm-install.sh \
@@ -370,7 +370,7 @@ let child_pipeline_partial =
   register
     ~description:
       "A child pipeline of 'before_merging' (and thus 'merge_train') building \
-       Rocky Linux 9.3 .rpm packages."
+       Rocky Linux 9.5 .rpm packages."
     ~auto:false
     Partial
 
@@ -386,7 +386,7 @@ let child_pipeline_partial_auto =
   register
     ~description:
       "A child pipeline of 'before_merging' (and thus 'merge_train') building \
-       Rockylinux 9.3 .rpm packages. Starts automatically on certain \
+       Rockylinux 9.5 .rpm packages. Starts automatically on certain \
        conditions."
     ~auto:true
     Partial
