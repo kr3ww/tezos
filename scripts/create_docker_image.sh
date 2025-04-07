@@ -233,10 +233,10 @@ done
 
 build_image_name="${image_name}build"
 
-echo "Executables to include in Docker images:"
-for executable in $executables; do
-  echo "- $executable"
-done
+# echo "Executables to include in Docker images:"
+# for executable in $executables; do
+#   echo "- $executable"
+# done
 
 image_test="${ci_image_name}/build:${ci_image_version}"
 if ! docker inspect --type=image "$image_test" > /dev/null 2>&1; then
@@ -252,6 +252,44 @@ if ! docker inspect --type=image "$image_test" > /dev/null 2>&1; then
 fi
 
 echo "### Building tezos..."
+
+echo "### Building tezos..."
+echo "building: $build_image_name:$image_version"
+echo "BASE_IMAGE: $ci_image_name"
+echo "BASE_IMAGE_VERSION: build:$ci_image_version"
+echo "RUST_TOOLCHAIN_IMAGE_NAME=$rust_toolchain_image_name"
+echo "RUST_TOOLCHAIN_IMAGE_TAG=$rust_toolchain_image_tag"
+echo "docker_target: $docker_target"
+
+# building: tezos-build:latest
+# BASE_IMAGE: us-central1-docker.pkg.dev/nl-gitlab-runner/protected-registry/tezos/tezos/ci
+# BASE_IMAGE_VERSION: build:amd64--ef135869521493248f134a0bb098fe2e865359fe
+# RUST_TOOLCHAIN_IMAGE_NAME=us-central1-docker.pkg.dev/nl-gitlab-runner/protected-registry/tezos/tezos/rust-toolchain
+# RUST_TOOLCHAIN_IMAGE_TAG=master
+# docker_target: without-evm-artifacts
+
+# tezos-build:latest: only built locally, not pushed in Docker registry
+
+echo "\nBuilding Octez distribution Docker images"
+
+echo "Tag: ${image_name}debug:$image_version"
+echo "BASE_IMAGE=$ci_image_name"
+echo "BASE_IMAGE_VERSION=runtime:$ci_image_version"
+echo "BASE_IMAGE_VERSION_NON_MIN=build:$ci_image_version"
+echo "BUILD_IMAGE=${build_image_name}"
+echo "BUILD_IMAGE_VERSION=${image_version}"
+echo "COMMIT_SHORT_SHA=${commit_short_sha}"
+echo "target: debug"
+
+# Building Octez distribution Docker images
+# Tag: tezos-debug:latest
+# BASE_IMAGE=us-central1-docker.pkg.dev/nl-gitlab-runner/protected-registry/tezos/tezos/ci
+# BASE_IMAGE_VERSION=runtime:amd64--ef135869521493248f134a0bb098fe2e865359fe
+# BASE_IMAGE_VERSION_NON_MIN=build:amd64--ef135869521493248f134a0bb098fe2e865359fe
+# BUILD_IMAGE=tezos-build
+# BUILD_IMAGE_VERSION=latest
+# COMMIT_SHORT_SHA=521c6df75d4
+# target: debug
 
 docker build \
   --network host \
@@ -269,70 +307,113 @@ docker build \
   --build-arg "RUST_TOOLCHAIN_IMAGE_TAG=$rust_toolchain_image_tag" \
   "$src_dir"
 
-echo "### Successfully built docker image: $build_image_name:$image_version"
+echo "variants: $variants"
 
-docker build \
-  --network host \
-  -t "${image_name}debug:$image_version" \
-  --build-arg "BASE_IMAGE=$ci_image_name" \
-  --build-arg "BASE_IMAGE_VERSION=runtime:$ci_image_version" \
-  --build-arg "BASE_IMAGE_VERSION_NON_MIN=build:$ci_image_version" \
-  --build-arg "BUILD_IMAGE=${build_image_name}" \
-  --build-arg "BUILD_IMAGE_VERSION=${image_version}" \
-  --build-arg "COMMIT_SHORT_SHA=${commit_short_sha}" \
-  --target=debug \
-  "$src_dir"
+# echo "### Successfully built docker image: $build_image_name:$image_version"
+
+# docker build \
+#   --network host \
+#   -t "${image_name}debug:$image_version" \
+#   --build-arg "BASE_IMAGE=$ci_image_name" \
+#   --build-arg "BASE_IMAGE_VERSION=runtime:$ci_image_version" \
+#   --build-arg "BASE_IMAGE_VERSION_NON_MIN=build:$ci_image_version" \
+#   --build-arg "BUILD_IMAGE=${build_image_name}" \
+#   --build-arg "BUILD_IMAGE_VERSION=${image_version}" \
+#   --build-arg "COMMIT_SHORT_SHA=${commit_short_sha}" \
+#   --target=debug \
+#   "$src_dir"
 
 echo "### Successfully built docker image: ${image_name}debug:$image_version"
 
-# for variant in $variants; do
-#   case "$variant" in
-#   debug)
-#     docker build \
-#       --network host \
-#       -t "${image_name}debug:$image_version" \
-#       --build-arg "BASE_IMAGE=$ci_image_name" \
-#       --build-arg "BASE_IMAGE_VERSION=runtime:$ci_image_version" \
-#       --build-arg "BASE_IMAGE_VERSION_NON_MIN=build:$ci_image_version" \
-#       --build-arg "BUILD_IMAGE=${build_image_name}" \
-#       --build-arg "BUILD_IMAGE_VERSION=${image_version}" \
-#       --build-arg "COMMIT_SHORT_SHA=${commit_short_sha}" \
-#       --target=debug \
-#       "$src_dir"
+for variant in $variants; do
+  case "$variant" in
+  debug)
+    docker build \
+      --network host \
+      -t "${image_name}debug:$image_version" \
+      --build-arg "BASE_IMAGE=$ci_image_name" \
+      --build-arg "BASE_IMAGE_VERSION=runtime:$ci_image_version" \
+      --build-arg "BASE_IMAGE_VERSION_NON_MIN=build:$ci_image_version" \
+      --build-arg "BUILD_IMAGE=${build_image_name}" \
+      --build-arg "BUILD_IMAGE_VERSION=${image_version}" \
+      --build-arg "COMMIT_SHORT_SHA=${commit_short_sha}" \
+      --target=debug \
+      "$src_dir"
 
-#     echo "### Successfully built docker image: ${image_name}debug:$image_version"
-#     ;;
+    echo "### Successfully built docker image: ${image_name}debug:$image_version"
+    ;;
 
-#   bare)
-#     docker build \
-#       --network host \
-#       -t "${image_name}bare:$image_version" \
-#       --build-arg "BASE_IMAGE=$ci_image_name" \
-#       --build-arg "BASE_IMAGE_VERSION=runtime:$ci_image_version" \
-#       --build-arg "BASE_IMAGE_VERSION_NON_MIN=build:$ci_image_version" \
-#       --build-arg "BUILD_IMAGE=${build_image_name}" \
-#       --build-arg "BUILD_IMAGE_VERSION=${image_version}" \
-#       --build-arg "COMMIT_SHORT_SHA=${commit_short_sha}" \
-#       --target=bare \
-#       "$src_dir"
+  bare)
+    docker build \
+      --network host \
+      -t "${image_name}bare:$image_version" \
+      --build-arg "BASE_IMAGE=$ci_image_name" \
+      --build-arg "BASE_IMAGE_VERSION=runtime:$ci_image_version" \
+      --build-arg "BASE_IMAGE_VERSION_NON_MIN=build:$ci_image_version" \
+      --build-arg "BUILD_IMAGE=${build_image_name}" \
+      --build-arg "BUILD_IMAGE_VERSION=${image_version}" \
+      --build-arg "COMMIT_SHORT_SHA=${commit_short_sha}" \
+      --target=bare \
+      "$src_dir"
 
-#     echo "### Successfully built docker image: ${image_name}bare:$image_version"
-#     ;;
+    echo "### Successfully built docker image: ${image_name}bare:$image_version"
+    ;;
 
-#   minimal)
-#     docker build \
-#       --network host \
-#       -t "${image_name%?}:$image_version" \
-#       --build-arg "BASE_IMAGE=$ci_image_name" \
-#       --build-arg "BASE_IMAGE_VERSION=runtime:$ci_image_version" \
-#       --build-arg "BASE_IMAGE_VERSION_NON_MIN=build:$ci_image_version" \
-#       --build-arg "BUILD_IMAGE=${build_image_name}" \
-#       --build-arg "BUILD_IMAGE_VERSION=${image_version}" \
-#       --build-arg "COMMIT_SHORT_SHA=${commit_short_sha}" \
-#       --target=minimal \
-#       "$src_dir"
+  minimal)
+    docker build \
+      --network host \
+      -t "${image_name%?}:$image_version" \
+      --build-arg "BASE_IMAGE=$ci_image_name" \
+      --build-arg "BASE_IMAGE_VERSION=runtime:$ci_image_version" \
+      --build-arg "BASE_IMAGE_VERSION_NON_MIN=build:$ci_image_version" \
+      --build-arg "BUILD_IMAGE=${build_image_name}" \
+      --build-arg "BUILD_IMAGE_VERSION=${image_version}" \
+      --build-arg "COMMIT_SHORT_SHA=${commit_short_sha}" \
+      --target=minimal \
+      "$src_dir"
 
-#     echo "### Successfully built docker image: ${image_name%?}:$image_version"
-#     ;;
-#   esac
-# done
+    echo "### Successfully built docker image: ${image_name%?}:$image_version"
+    ;;
+  esac
+done
+
+# [0]~/git/tezos % docker-shell tezos:latest
+# ~ $ datadog-ci --version
+# 2.46.0
+# (node:7) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+# (Use `node --trace-deprecation ...` to show where the warning was created)
+# ~ $ exit
+# [0]~/git/tezos % docker-shell tezos-bare:latest
+# ~ $ dat
+# datadog-ci  date
+# ~ $ datadog-ci --version
+# env: can't execute 'node': No such file or directory
+# ~ $ exit
+# [0]~/git/tezos %
+# [0]~/git/tezos %
+# [0]~/git/tezos % docker-shell tezos-debug:latest
+# ~ $ dat
+# datadog-ci  date
+# ~ $ dat
+# datadog-ci  date
+# ~ $ datadog-ci --version
+# env: can't execute 'node': No such file or directory
+# ~ $
+
+# after removing modules (npm root -g)
+# debug/bare
+# datadog-ci still in autocompletion, but not installed
+# npm not installed
+# latest: npm and datadog-ci installed
+
+# TODO
+# debug, bare: rm datadog-ci from autocompletion
+# normal: rm npm, datadog-ci, and autocompletion
+# check list of packages as well
+
+#NB: tezos is minimal
+
+# why?
+# for loop?
+# three versions?
+# why base_image_non_min and base_image_min
