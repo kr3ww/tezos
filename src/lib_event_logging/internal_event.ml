@@ -315,7 +315,7 @@ module All_sinks = struct
 
   let register_eio (type a) m =
     let module S = (val m : SINK_EIO with type t = a) in
-    match find_registered S.uri_scheme with
+    match find_registered_eio S.uri_scheme with
     | Some (Registered {definition = Sink_eio _; _}) ->
         (* This should be considered a programming error: *)
         Printf.ksprintf
