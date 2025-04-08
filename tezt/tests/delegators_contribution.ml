@@ -5,6 +5,13 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+(* Testing
+   -------
+   Components:   Shell & plugin
+   Invocation:   dune exec tezt/tests/main.exe -- --file delegators_contribution.ml
+   Subject:      Test the RPC [GET /chains/<chain>/delegators_contribution/<cycle>/<delegate_pkh>]
+*)
+
 let team = Tag.layer1
 
 open Account
@@ -15,6 +22,7 @@ open Account
    - archive node to compute cycles in the past? (tezt or manual)
      - also, change blocks_preservation_cycles *)
 
+(** Relevant protocol constants *)
 type proto_constants = {
   blocks_per_cycle : int;
   consensus_rights_delay : int;
@@ -82,518 +90,111 @@ let pp_delegators_contributions ~known_addresses fmt delegators_contributions =
     |> List.sort (fun (_, amount1) (_, amount2) -> Int.compare amount2 amount1)
     )
 
-type contributions = {
-  own_delegated : int;
-  delegators_contributions : int SMap.t;
-  former_delegators_unstake_requests : int;
-  overstaked : int;
-  total_delegated_including_overdelegated : int;
-  total_delegated_after_limits : int;
-  overdelegated : int;
-}
-
-let pp_contributions ~known_addresses fmt
-    {
-      own_delegated;
-      delegators_contributions;
-      former_delegators_unstake_requests;
-      overstaked;
-      total_delegated_including_overdelegated;
-      total_delegated_after_limits;
-      overdelegated;
-    } =
-  Format.fprintf
-    fmt
-    "{@[<hv 2>  own_delegated = %#d,@,\
-     former_delegators_unstake_requests = %#d,@,\
-     overstaked = %#d,@,\
-     total_delegated_including_overdelegated = %#d,@,\
-     total_delegated_after_limits = %#d,@,\
-     overdelegated = %#d,@,\
-     delegators_contributions = %a@]@,\
-     }"
-    own_delegated
-    former_delegators_unstake_requests
-    overstaked
-    total_delegated_including_overdelegated
-    total_delegated_after_limits
-    overdelegated
-    (pp_delegators_contributions ~known_addresses)
-    delegators_contributions
-
-let to_list_and_smap
-    {
-      own_delegated;
-      delegators_contributions;
-      former_delegators_unstake_requests;
-      overstaked;
-      total_delegated_including_overdelegated;
-      total_delegated_after_limits;
-      overdelegated;
-    } =
-  ( [
-      own_delegated;
-      former_delegators_unstake_requests;
-      overstaked;
-      total_delegated_including_overdelegated;
-      total_delegated_after_limits;
-      overdelegated;
-    ],
-    delegators_contributions )
-
-let eq_contributions contributions1 contributions2 =
-  let fst1, snd1 = to_list_and_smap contributions1 in
-  let fst2, snd2 = to_list_and_smap contributions2 in
-  List.equal Int.equal fst1 fst2 && SMap.equal Int.equal snd1 snd2
-
-let check_eq_contributions ~known_addresses ~expected ~actual =
-  Check.(
-    (expected = actual)
-      (Check.equalable (pp_contributions ~known_addresses) eq_contributions)
-      ~error_msg:"Expected contributions %L but got %R")
-
-let parse_contributions json =
-  let open JSON in
-  let delegators_contributions =
-    json |-> "external_delegators" |> as_list
-    |> List.fold_left
-         (fun smap delegator ->
-           let contract =
-             delegator |-> "delegator_contract_hash" |> as_string
-           in
-           SMap.update
-             contract
-             (function
-               | None -> Some (delegator |-> "contribution" |> as_int)
-               | Some _ ->
-                   Test.fail
-                     "%s appears twice in %s"
-                     contract
-                     (JSON.encode json))
-             smap)
-         SMap.empty
-  in
-  {
-    own_delegated = json |-> "own_delegated" |> as_int;
-    delegators_contributions;
-    former_delegators_unstake_requests =
-      json |-> "former_delegators_unstake_requests" |> as_int;
-    overstaked = json |-> "overstaked" |> as_int;
-    total_delegated_including_overdelegated =
-      json |-> "total_delegated_including_overdelegated" |> as_int;
-    total_delegated_after_limits =
-      json |-> "total_delegated_after_limits" |> as_int;
-    overdelegated = json |-> "overdelegated" |> as_int;
+module Output = struct
+  type t = {
+    own_delegated : int;
+    external_delegators : int SMap.t;
+    former_delegators_unstake_requests : int;
+    overstaked : int;
+    total_delegated_including_overdelegated : int;
+    total_delegated_after_limits : int;
+    overdelegated : int;
   }
 
-let check_invariants
-    {
-      own_delegated;
-      delegators_contributions;
-      former_delegators_unstake_requests;
-      overstaked;
-      total_delegated_including_overdelegated;
-      total_delegated_after_limits;
-      overdelegated;
-    } =
-  let external_delegated =
-    SMap.fold (fun _pkh amount acc -> acc + amount) delegators_contributions 0
-  in
-  Check.(
-    (total_delegated_including_overdelegated
-    = own_delegated + external_delegated + former_delegators_unstake_requests
-      + overstaked)
-      int
-      ~error_msg:"Invariant 1 broken: %L <> %R") ;
-  Check.(
-    (total_delegated_including_overdelegated
-    = total_delegated_after_limits + overdelegated)
-      int
-      ~error_msg:"Invariant 2 broken: %L <> %R")
-
-type unstake_request_info = {amount : int; delegated_to : string}
-
-let pp_unstake_request_info fmt {amount; delegated_to} =
-  Format.fprintf fmt "%#d delegated to %s" amount (shorten delegated_to)
-
-let unstake_request_infos ~account ~block node =
-  let _alias, pkh = account in
-  let* unstake_requests =
-    Node.RPC.call node
-    @@ RPC.get_chain_block_context_contract_unstake_requests ~block pkh
-  in
-  let open JSON in
-  let finalizable_infos =
-    List.map
-      (fun request ->
-        {
-          amount = request |-> "amount" |> as_int;
-          delegated_to = request |-> "delegate" |> as_string;
-        })
-      (unstake_requests |-> "finalizable" |> as_list)
-  in
-  let all_infos =
-    match
-      unstake_requests |-> "unfinalizable" |-> "delegate" |> as_string_opt
-    with
-    | None -> finalizable_infos
-    | Some delegated_to ->
-        let amount =
-          List.fold_left
-            (fun acc request -> acc + (request |-> "amount" |> as_int))
-            0
-            (unstake_requests |-> "unfinalizable" |-> "requests" |> as_list)
-        in
-        {amount; delegated_to} :: finalizable_infos
-  in
-  if not (List.is_empty all_infos) then
-    Log.info
-      "@[<v2>Unstaked requests for %a:@,%a@,@[<hv2>JSON: %s@]@]"
-      pp_account
-      account
-      (Format.pp_print_list pp_unstake_request_info)
-      all_infos
-      (encode unstake_requests) ;
-  return all_infos
-
-let account_contribution ~delegate ~min_delegated_level node account =
-  let _alias, pkh = account in
-  if String.equal pkh delegate.public_key_hash then return `Delegate_itself
-  else
-    let* account_info =
-      Node.RPC.call node
-      @@ RPC.get_chain_block_context_contract
-           ~block:min_delegated_level
-           ~id:pkh
-           ()
-    in
-    (* Log.info "account_info = %s" (JSON.encode account_info) ; *)
-    let current_delegate =
-      JSON.(account_info |-> "delegate" |> as_string_opt)
-    in
-    let is_delegator =
-      match current_delegate with
-      | Some current_delegate
-        when String.equal current_delegate delegate.public_key_hash ->
-          true
-      | Some _ | None -> false
-    in
-    if is_delegator then (
-      let* full_balance =
-        Node.RPC.call node
-        @@ RPC.get_chain_block_context_contract_full_balance
-             ~block:min_delegated_level
-             pkh
-      in
-      let full_balance = Tez.to_mutez full_balance in
-      let* staked_balance =
-        Node.RPC.call node
-        @@ RPC.get_chain_block_context_contract_staked_balance
-             ~block:min_delegated_level
-             pkh
-      in
-      let* unstake_request_infos =
-        unstake_request_infos ~account ~block:min_delegated_level node
-      in
-      let unstaked_for_other_delegates =
-        List.fold_left
-          (fun acc {amount; delegated_to} ->
-            if not (String.equal delegated_to delegate.public_key_hash) then
-              acc + amount
-            else acc)
-          0
-          unstake_request_infos
-      in
-      if unstaked_for_other_delegates <> 0 then
-        Log.warn
-          "unstaked_for_other_delegates = %#d"
-          unstaked_for_other_delegates ;
-      let delegated =
-        full_balance - staked_balance - unstaked_for_other_delegates
-      in
-      return (`Current_delegator (account, delegated)))
-    else
-      (* Not currently a delegator *)
-      let* unstake_request_infos =
-        unstake_request_infos ~account ~block:min_delegated_level node
-      in
-      let unstaked_for_this_delegate =
-        List.fold_left
-          (fun acc {amount; delegated_to} ->
-            if String.equal delegated_to delegate.public_key_hash then
-              acc + amount
-            else acc)
-          0
-          unstake_request_infos
-      in
-      if Int.equal unstaked_for_this_delegate 0 then return `Unrelated
-      else return (`Former_delegator unstaked_for_this_delegate)
-
-let delegator_contribution ~delegator_pkh ~delegate ~min_delegated_level node =
-  let* full_balance =
-    Node.RPC.call node
-    @@ RPC.get_chain_block_context_contract_full_balance
-         ~block:min_delegated_level
-         delegator_pkh
-  in
-  let full_balance = Tez.to_mutez full_balance in
-  let* staked_balance =
-    Node.RPC.call node
-    @@ RPC.get_chain_block_context_contract_staked_balance
-         ~block:min_delegated_level
-         delegator_pkh
-  in
-  let delegated = full_balance - staked_balance in
-  let* unstake_requests =
-    Node.RPC.call node
-    @@ RPC.get_chain_block_context_contract_unstake_requests
-         ~block:min_delegated_level
-         delegator_pkh
-  in
-  Log.info
-    "delegator %s: full_balance=%d, staked=%d, delegated=%d"
-    delegator_pkh
-    full_balance
-    staked_balance
-    delegated ;
-  if not (JSON.is_null unstake_requests) then
-    Log.warn
-      "non-empty unstake requests not supported: %s"
-      (JSON.encode unstake_requests) ;
-  let* delegate_json =
-    Node.RPC.call node
-    @@ RPC.get_chain_block_context_contract_delegate
-         ~block:min_delegated_level
-         ~id:delegator_pkh
-         ()
-  in
-  Check.(
-    (delegate.public_key_hash = JSON.as_string delegate_json)
-      string
-      ~error_msg:"Expected delegate = %L but got %R") ;
-  return (delegator_pkh, delegated)
-
-let compute_baking_power_contributions ~constants ~delegate
-    ~delegate_info_at_sampling ~min_delegated_level
-    ~delegate_info_at_min_delegated_level ~known_addresses node =
-  let open JSON in
-  let own_staked = delegate_info_at_sampling |-> "own_staked" |> as_int in
-  let external_staked =
-    delegate_info_at_sampling |-> "external_staked" |> as_int
-  in
-  let baker_limit_millionth =
-    delegate_info_at_sampling |-> "active_staking_parameters"
-    |-> "limit_of_staking_over_baking_millionth" |> as_int
-  in
-  let max_allowed_external_staked =
-    Q.(
-      to_int
-      @@ min
-           (baker_limit_millionth // 1_000_000)
-           (of_int constants.global_limit_of_staking_over_baking)
-         * of_int own_staked)
-  in
-  let allowed_external_staked =
-    min external_staked max_allowed_external_staked
-  in
-  let overstaked = external_staked - allowed_external_staked in
-  let min_delegated_in_current_cycle =
-    delegate_info_at_sampling |-> "min_delegated_in_current_cycle" |-> "amount"
-    |> as_int
-  in
-  let total_delegated_including_overdelegated =
-    min_delegated_in_current_cycle + overstaked
-  in
-  let total_delegated_after_limits =
-    min
+  let pp ~known_addresses fmt
+      {
+        own_delegated;
+        external_delegators;
+        former_delegators_unstake_requests;
+        overstaked;
+        total_delegated_including_overdelegated;
+        total_delegated_after_limits;
+        overdelegated;
+      } =
+    Format.fprintf
+      fmt
+      "{@[<hv 2>  own_delegated = %#d,@,\
+       former_delegators_unstake_requests = %#d,@,\
+       overstaked = %#d,@,\
+       total_delegated_including_overdelegated = %#d,@,\
+       total_delegated_after_limits = %#d,@,\
+       overdelegated = %#d,@,\
+       external_delegators = %a@]@,\
+       }"
+      own_delegated
+      former_delegators_unstake_requests
+      overstaked
       total_delegated_including_overdelegated
-      (own_staked * constants.limit_of_delegation_over_baking)
-  in
-  let overdelegated =
-    total_delegated_including_overdelegated - total_delegated_after_limits
-  in
-  let* external_contributions =
-    Lwt_list.map_p
-      (account_contribution ~delegate ~min_delegated_level node)
-      known_addresses
-  in
-  let delegators_contributions, former_delegators_unstake_requests =
-    List.fold_left
-      (fun (delegators_contributions, former_unstaked) -> function
-        | `Delegate_itself | `Unrelated ->
-            (delegators_contributions, former_unstaked)
-        | `Current_delegator ((_alias, pkh), delegated) ->
-            (SMap.add pkh delegated delegators_contributions, former_unstaked)
-        | `Former_delegator unstaked_amount ->
-            (delegators_contributions, former_unstaked + unstaked_amount))
-      (SMap.empty, 0)
-      (List.rev external_contributions)
-  in
-  return
+      total_delegated_after_limits
+      overdelegated
+      (pp_delegators_contributions ~known_addresses)
+      external_delegators
+
+  let to_list_and_smap
+      {
+        own_delegated;
+        external_delegators;
+        former_delegators_unstake_requests;
+        overstaked;
+        total_delegated_including_overdelegated;
+        total_delegated_after_limits;
+        overdelegated;
+      } =
+    ( [
+        own_delegated;
+        former_delegators_unstake_requests;
+        overstaked;
+        total_delegated_including_overdelegated;
+        total_delegated_after_limits;
+        overdelegated;
+      ],
+      external_delegators )
+
+  let eq contributions1 contributions2 =
+    let fst1, snd1 = to_list_and_smap contributions1 in
+    let fst2, snd2 = to_list_and_smap contributions2 in
+    List.equal Int.equal fst1 fst2 && SMap.equal Int.equal snd1 snd2
+
+  let check_eq ~known_addresses ~expected ~actual =
+    Check.(
+      (expected = actual)
+        (Check.equalable (pp ~known_addresses) eq)
+        ~error_msg:"Expected contributions %L but got %R")
+
+  let parse json =
+    let open JSON in
+    let external_delegators =
+      json |-> "external_delegators" |> as_list
+      |> List.fold_left
+           (fun smap delegator ->
+             let contract =
+               delegator |-> "delegator_contract_hash" |> as_string
+             in
+             SMap.update
+               contract
+               (function
+                 | None -> Some (delegator |-> "contribution" |> as_int)
+                 | Some _ ->
+                     Test.fail
+                       "%s appears twice in %s"
+                       contract
+                       (JSON.encode json))
+               smap)
+           SMap.empty
+    in
     {
-      own_delegated =
-        delegate_info_at_min_delegated_level |-> "own_delegated" |> as_int;
-      delegators_contributions;
-      former_delegators_unstake_requests;
-      overstaked;
-      total_delegated_including_overdelegated;
-      total_delegated_after_limits;
-      overdelegated;
+      own_delegated = json |-> "own_delegated" |> as_int;
+      external_delegators;
+      former_delegators_unstake_requests =
+        json |-> "former_delegators_unstake_requests" |> as_int;
+      overstaked = json |-> "overstaked" |> as_int;
+      total_delegated_including_overdelegated =
+        json |-> "total_delegated_including_overdelegated" |> as_int;
+      total_delegated_after_limits =
+        json |-> "total_delegated_after_limits" |> as_int;
+      overdelegated = json |-> "overdelegated" |> as_int;
     }
-
-let get_selected_stake_distribution ~delegate ~for_cycle node =
-  let* json =
-    Node.RPC.call node
-    @@ RPC.get_chain_block_context_raw_json
-         ~path:["cycle"; string_of_int for_cycle; "selected_stake_distribution"]
-         ()
-  in
-  let open JSON in
-  return
-    (List.find_map
-       (fun obj ->
-         if String.equal (obj |-> "baker" |> as_string) delegate.public_key_hash
-         then (
-           Log.info
-             "../context/raw/json/cycle/%d/selected_stake_distribution \
-              contains %s"
-             for_cycle
-             (JSON.encode obj) ;
-           let active_stake = obj |-> "active_stake" in
-           Some
-             ( active_stake |-> "frozen" |> as_int,
-               active_stake |-> "delegated" |> as_int ))
-         else None)
-       (as_list json))
-
-let check_baking_power_computed_from_contributions ~constants ~delegate
-    ~for_cycle ~delegate_info_at_sampling baking_power_contributions node =
-  let weighted_delegated =
-    baking_power_contributions.total_delegated_after_limits
-    / constants.edge_of_staking_over_delegation
-  in
-  let total_staked =
-    JSON.(delegate_info_at_sampling |-> "total_staked" |> as_int)
-  in
-  let total_staked_after_limits =
-    total_staked - baking_power_contributions.overstaked
-  in
-  let computed_baking_power = total_staked_after_limits + weighted_delegated in
-  Log.info "computed_baking_power = %#d" computed_baking_power ;
-  let actual_baking_power =
-    JSON.(delegate_info_at_sampling |-> "baking_power" |> as_int)
-  in
-  Check.(
-    (computed_baking_power = actual_baking_power)
-      int
-      ~error_msg:
-        "Computed baking power from contributions is %L but RPC returns %R") ;
-  let expected_active_stake_delegated =
-    if for_cycle <= constants.consensus_rights_delay then
-      (* When initializing rights for the first few cycles at
-         migration from Genesis, delegated tez are not weighted down
-         yet. *)
-      baking_power_contributions.total_delegated_after_limits
-    else weighted_delegated
-  in
-  let* active_stake =
-    get_selected_stake_distribution ~delegate ~for_cycle node
-  in
-  (match active_stake with
-  | None ->
-      Test.fail
-        "Delegate %a has no active stake for cycle %d"
-        pp_key_short
-        delegate
-        for_cycle
-  | Some (frozen, delegated) ->
-      Check.(
-        (frozen = total_staked_after_limits)
-          int
-          ~error_msg:"Got active_stake.frozen = %L; expected %R") ;
-      Check.(
-        (delegated = expected_active_stake_delegated)
-          int
-          ~error_msg:"Got active_stake.delegated = %L; expected %R")) ;
-  unit
-
-(* Level at which the rights for [for_cycle] are determined. *)
-let sampling_level_and_cycle ~constants ~for_cycle =
-  if for_cycle <= constants.consensus_rights_delay then
-    (* Rights for cycles 0 to constants.consensus_rights_delay are
-       initialized at protocol migration from Genesis. *)
-    (1, 0)
-  else
-    let sampling_cycle = for_cycle - constants.consensus_rights_delay - 1 in
-    (* sampling_level is the last level of sampling_cycle. *)
-    let sampling_level = (sampling_cycle + 1) * constants.blocks_per_cycle in
-    (sampling_level, sampling_cycle)
-
-let check_baking_power_contributions ~known_addresses ~constants ~for_cycle
-    ~delegate node =
-  let sampling_level, (_sampling_cycle : int) =
-    sampling_level_and_cycle ~constants ~for_cycle
-  in
-  let* delegate_info_at_sampling =
-    Node.RPC.call node
-    @@ RPC.get_chain_block_context_delegate
-         ~block:(string_of_int sampling_level)
-         delegate.public_key_hash
-  in
-  (* Log.info *)
-  (*   ~color:Log.Color.FG.gray *)
-  (*   "delegate_info_at_sampling = %s" *)
-  (*   (JSON.encode delegate_info_at_sampling) ; *)
-  let min_delegated_level =
-    JSON.(
-      delegate_info_at_sampling |-> "min_delegated_in_current_cycle" |-> "level"
-      |-> "level" |> as_int |> string_of_int)
-  in
-  let* delegate_info_at_min_delegated_level =
-    Node.RPC.call node
-    @@ RPC.get_chain_block_context_delegate
-         ~block:min_delegated_level
-         delegate.public_key_hash
-  in
-  let* baking_power_contributions =
-    compute_baking_power_contributions
-      ~constants
-      ~delegate
-      ~delegate_info_at_sampling
-      ~min_delegated_level
-      ~delegate_info_at_min_delegated_level
-      ~known_addresses
-      node
-  in
-  Log.info
-    "baking_power_contributions = %a"
-    (pp_contributions ~known_addresses)
-    baking_power_contributions ;
-  check_invariants baking_power_contributions ;
-  let* () =
-    check_baking_power_computed_from_contributions
-      ~constants
-      ~delegate
-      ~for_cycle
-      ~delegate_info_at_sampling
-      baking_power_contributions
-      node
-  in
-  let* json =
-    Node.RPC.call node
-    @@ RPC.get_chain_delegators_contribution
-         ~cycle:for_cycle
-         ~delegate_pkh:delegate.public_key_hash
-         ()
-  in
-  let actual = parse_contributions json in
-  check_eq_contributions
-    ~known_addresses
-    ~expected:baking_power_contributions
-    ~actual ;
-  unit
-
-module IMap = Map.Make (Int)
+end
 
 let get_delegators_contribution ~for_cycle ~delegate_pkh node =
   Log.info
@@ -604,27 +205,34 @@ let get_delegators_contribution ~for_cycle ~delegate_pkh node =
     Node.RPC.call node
     @@ RPC.get_chain_delegators_contribution ~cycle:for_cycle ~delegate_pkh ()
   in
-  return (parse_contributions json)
+  return (Output.parse json)
 
-let check_delegators_contribution_error
-    ?(expected_code = 500 (* Internal Server Error *)) ~check_body
-    ~expected_descr ~for_cycle ~delegate_pkh node =
+let check_delegators_contribution_error ~expected_error_id ~for_cycle
+    ~delegate_pkh node =
   let* {body; code; headers = _} =
     Node.RPC.call_json node
     @@ RPC.get_chain_delegators_contribution ~cycle:for_cycle ~delegate_pkh ()
   in
-  if Int.equal code expected_code && check_body body then unit
+  let expected_code = 500 (* Internal Server Error *) in
+  let is_expected_error =
+    try
+      let open JSON in
+      match as_list body with
+      | [err] -> String.equal (err |-> "id" |> as_string) expected_error_id
+      | [] | _ :: _ :: _ -> false
+    with _ -> false
+  in
+  if Int.equal code expected_code && is_expected_error then unit
   else
     Test.fail
       "RPC delegators_contribution for cycle %d and delegate %s:@,\
-       expected code %d and %s, but got code %d and body: %s"
+       expected code=%d and error id=%s, but got code=%d and body: %s"
       for_cycle
       (shorten delegate_pkh)
       expected_code
-      expected_descr
+      expected_error_id
       code
       (JSON.encode body)
-(* Log.warn "code: %d@.body = %s" code (JSON.encode body) ; *)
 
 let check_delegators_contribution_cycle_too_far_in_future ~for_cycle
     ~delegate_pkh node =
@@ -632,20 +240,8 @@ let check_delegators_contribution_cycle_too_far_in_future ~for_cycle
     ~color:Log.Color.FG.gray
     "get_delegators_contribution ~for_cycle:%d (expect cycle_too_far_in_future)"
     for_cycle ;
-  let expected_error_id = "delegators_contribution.cycle_too_far_in_future" in
-  let check_body json =
-    try
-      let open JSON in
-      match as_list json with
-      | [err] -> String.equal (err |-> "id" |> as_string) expected_error_id
-      | [] | _ :: _ :: _ -> false
-    with _ -> false
-  in
-  let expected_descr = sf "error id=%s" expected_error_id in
   check_delegators_contribution_error
-    ~expected_code:500
-    ~check_body
-    ~expected_descr
+    ~expected_error_id:"delegators_contribution.cycle_too_far_in_future"
     ~for_cycle
     ~delegate_pkh
     node
@@ -656,28 +252,433 @@ let check_delegators_contribution_cycle_too_far_in_past ~for_cycle ~delegate_pkh
     ~color:Log.Color.FG.gray
     "get_delegators_contribution ~for_cycle:%d (expect cycle_too_far_in_past)"
     for_cycle ;
-  let expected_error_id = "delegators_contribution.cycle_too_far_in_past" in
-  let check_body json =
-    try
-      let open JSON in
-      match as_list json with
-      | [err] -> String.equal (err |-> "id" |> as_string) expected_error_id
-      | [] | _ :: _ :: _ -> false
-    with _ -> false
-  in
-  let expected_descr = sf "error id=%s" expected_error_id in
   check_delegators_contribution_error
-    ~expected_code:500
-    ~check_body
-    ~expected_descr
+    ~expected_error_id:"delegators_contribution.cycle_too_far_in_past"
     ~for_cycle
     ~delegate_pkh
     node
 
+module Model = struct
+  let check_invariants
+      {
+        Output.own_delegated;
+        external_delegators;
+        former_delegators_unstake_requests;
+        overstaked;
+        total_delegated_including_overdelegated;
+        total_delegated_after_limits;
+        overdelegated;
+      } =
+    let external_delegated =
+      SMap.fold (fun _pkh amount acc -> acc + amount) external_delegators 0
+    in
+    Check.(
+      (total_delegated_including_overdelegated
+      = own_delegated + external_delegated + former_delegators_unstake_requests
+        + overstaked)
+        int
+        ~error_msg:"Invariant 1 broken: %L <> %R") ;
+    Check.(
+      (total_delegated_including_overdelegated
+      = total_delegated_after_limits + overdelegated)
+        int
+        ~error_msg:"Invariant 2 broken: %L <> %R")
+
+  type unstake_request_info = {amount : int; delegated_to : string}
+
+  let pp_unstake_request_info fmt {amount; delegated_to} =
+    Format.fprintf fmt "%#d delegated to %s" amount (shorten delegated_to)
+
+  let unstake_request_infos ~account ~block node =
+    let _alias, pkh = account in
+    let* unstake_requests =
+      Node.RPC.call node
+      @@ RPC.get_chain_block_context_contract_unstake_requests ~block pkh
+    in
+    let open JSON in
+    let finalizable_infos =
+      List.map
+        (fun request ->
+          {
+            amount = request |-> "amount" |> as_int;
+            delegated_to = request |-> "delegate" |> as_string;
+          })
+        (unstake_requests |-> "finalizable" |> as_list)
+    in
+    let all_infos =
+      match
+        unstake_requests |-> "unfinalizable" |-> "delegate" |> as_string_opt
+      with
+      | None -> finalizable_infos
+      | Some delegated_to ->
+          let amount =
+            List.fold_left
+              (fun acc request -> acc + (request |-> "amount" |> as_int))
+              0
+              (unstake_requests |-> "unfinalizable" |-> "requests" |> as_list)
+          in
+          {amount; delegated_to} :: finalizable_infos
+    in
+    if not (List.is_empty all_infos) then
+      Log.info
+        "@[<v2>Unstaked requests for %a:@,%a@,@[<hv2>JSON: %s@]@]"
+        pp_account
+        account
+        (Format.pp_print_list pp_unstake_request_info)
+        all_infos
+        (encode unstake_requests) ;
+    return all_infos
+
+  let account_contribution ~delegate ~min_delegated_level node account =
+    let _alias, pkh = account in
+    if String.equal pkh delegate.public_key_hash then return `Delegate_itself
+    else
+      let* account_info =
+        Node.RPC.call node
+        @@ RPC.get_chain_block_context_contract
+             ~block:min_delegated_level
+             ~id:pkh
+             ()
+      in
+      (* Log.info "account_info = %s" (JSON.encode account_info) ; *)
+      let current_delegate =
+        JSON.(account_info |-> "delegate" |> as_string_opt)
+      in
+      let is_delegator =
+        match current_delegate with
+        | Some current_delegate
+          when String.equal current_delegate delegate.public_key_hash ->
+            true
+        | Some _ | None -> false
+      in
+      if is_delegator then (
+        let* full_balance =
+          Node.RPC.call node
+          @@ RPC.get_chain_block_context_contract_full_balance
+               ~block:min_delegated_level
+               pkh
+        in
+        let full_balance = Tez.to_mutez full_balance in
+        let* staked_balance =
+          Node.RPC.call node
+          @@ RPC.get_chain_block_context_contract_staked_balance
+               ~block:min_delegated_level
+               pkh
+        in
+        let* unstake_request_infos =
+          unstake_request_infos ~account ~block:min_delegated_level node
+        in
+        let unstaked_for_other_delegates =
+          List.fold_left
+            (fun acc {amount; delegated_to} ->
+              if not (String.equal delegated_to delegate.public_key_hash) then
+                acc + amount
+              else acc)
+            0
+            unstake_request_infos
+        in
+        if unstaked_for_other_delegates <> 0 then
+          Log.warn
+            "unstaked_for_other_delegates = %#d"
+            unstaked_for_other_delegates ;
+        let delegated =
+          full_balance - staked_balance - unstaked_for_other_delegates
+        in
+        return (`Current_delegator (account, delegated)))
+      else
+        (* Not currently a delegator *)
+        let* unstake_request_infos =
+          unstake_request_infos ~account ~block:min_delegated_level node
+        in
+        let unstaked_for_this_delegate =
+          List.fold_left
+            (fun acc {amount; delegated_to} ->
+              if String.equal delegated_to delegate.public_key_hash then
+                acc + amount
+              else acc)
+            0
+            unstake_request_infos
+        in
+        if Int.equal unstaked_for_this_delegate 0 then return `Unrelated
+        else return (`Former_delegator unstaked_for_this_delegate)
+
+  let delegator_contribution ~delegator_pkh ~delegate ~min_delegated_level node
+      =
+    let* full_balance =
+      Node.RPC.call node
+      @@ RPC.get_chain_block_context_contract_full_balance
+           ~block:min_delegated_level
+           delegator_pkh
+    in
+    let full_balance = Tez.to_mutez full_balance in
+    let* staked_balance =
+      Node.RPC.call node
+      @@ RPC.get_chain_block_context_contract_staked_balance
+           ~block:min_delegated_level
+           delegator_pkh
+    in
+    let delegated = full_balance - staked_balance in
+    let* unstake_requests =
+      Node.RPC.call node
+      @@ RPC.get_chain_block_context_contract_unstake_requests
+           ~block:min_delegated_level
+           delegator_pkh
+    in
+    Log.info
+      "delegator %s: full_balance=%d, staked=%d, delegated=%d"
+      delegator_pkh
+      full_balance
+      staked_balance
+      delegated ;
+    if not (JSON.is_null unstake_requests) then
+      (*TODO*)
+      Log.warn
+        "non-empty unstake requests not supported: %s"
+        (JSON.encode unstake_requests) ;
+    let* delegate_json =
+      Node.RPC.call node
+      @@ RPC.get_chain_block_context_contract_delegate
+           ~block:min_delegated_level
+           ~id:delegator_pkh
+           ()
+    in
+    Check.(
+      (delegate.public_key_hash = JSON.as_string delegate_json)
+        string
+        ~error_msg:"Expected delegate = %L but got %R") ;
+    return (delegator_pkh, delegated)
+
+  let expected_output ~constants ~delegate ~delegate_info_at_sampling
+      ~min_delegated_level ~delegate_info_at_min_delegated_level
+      ~known_addresses node =
+    let open JSON in
+    let own_staked = delegate_info_at_sampling |-> "own_staked" |> as_int in
+    let external_staked =
+      delegate_info_at_sampling |-> "external_staked" |> as_int
+    in
+    let baker_limit_millionth =
+      delegate_info_at_sampling |-> "active_staking_parameters"
+      |-> "limit_of_staking_over_baking_millionth" |> as_int
+    in
+    let max_allowed_external_staked =
+      Q.(
+        to_int
+        @@ min
+             (baker_limit_millionth // 1_000_000)
+             (of_int constants.global_limit_of_staking_over_baking)
+           * of_int own_staked)
+    in
+    let allowed_external_staked =
+      min external_staked max_allowed_external_staked
+    in
+    let overstaked = external_staked - allowed_external_staked in
+    let min_delegated_in_current_cycle =
+      delegate_info_at_sampling |-> "min_delegated_in_current_cycle"
+      |-> "amount" |> as_int
+    in
+    let total_delegated_including_overdelegated =
+      min_delegated_in_current_cycle + overstaked
+    in
+    let total_delegated_after_limits =
+      min
+        total_delegated_including_overdelegated
+        (own_staked * constants.limit_of_delegation_over_baking)
+    in
+    let overdelegated =
+      total_delegated_including_overdelegated - total_delegated_after_limits
+    in
+    let* external_contributions =
+      Lwt_list.map_p
+        (account_contribution ~delegate ~min_delegated_level node)
+        known_addresses
+    in
+    let external_delegators, former_delegators_unstake_requests =
+      List.fold_left
+        (fun (delegators_contributions, former_unstaked) -> function
+          | `Delegate_itself | `Unrelated ->
+              (delegators_contributions, former_unstaked)
+          | `Current_delegator ((_alias, pkh), delegated) ->
+              (SMap.add pkh delegated delegators_contributions, former_unstaked)
+          | `Former_delegator unstaked_amount ->
+              (delegators_contributions, former_unstaked + unstaked_amount))
+        (SMap.empty, 0)
+        (List.rev external_contributions)
+    in
+    return
+      {
+        Output.own_delegated =
+          delegate_info_at_min_delegated_level |-> "own_delegated" |> as_int;
+        external_delegators;
+        former_delegators_unstake_requests;
+        overstaked;
+        total_delegated_including_overdelegated;
+        total_delegated_after_limits;
+        overdelegated;
+      }
+
+  let get_selected_stake_distribution ~delegate ~for_cycle node =
+    let* json =
+      Node.RPC.call node
+      @@ RPC.get_chain_block_context_raw_json
+           ~path:
+             ["cycle"; string_of_int for_cycle; "selected_stake_distribution"]
+           ()
+    in
+    let open JSON in
+    return
+      (List.find_map
+         (fun obj ->
+           if
+             String.equal
+               (obj |-> "baker" |> as_string)
+               delegate.public_key_hash
+           then (
+             Log.info
+               "../context/raw/json/cycle/%d/selected_stake_distribution \
+                contains %s"
+               for_cycle
+               (JSON.encode obj) ;
+             let active_stake = obj |-> "active_stake" in
+             Some
+               ( active_stake |-> "frozen" |> as_int,
+                 active_stake |-> "delegated" |> as_int ))
+           else None)
+         (as_list json))
+
+  let check_baking_power_computed_from_output ~constants ~delegate ~for_cycle
+      ~delegate_info_at_sampling output node =
+    let weighted_delegated =
+      output.Output.total_delegated_after_limits
+      / constants.edge_of_staking_over_delegation
+    in
+    let total_staked =
+      JSON.(delegate_info_at_sampling |-> "total_staked" |> as_int)
+    in
+    let total_staked_after_limits = total_staked - output.overstaked in
+    let computed_baking_power =
+      total_staked_after_limits + weighted_delegated
+    in
+    Log.info "computed_baking_power = %#d" computed_baking_power ;
+    let actual_baking_power =
+      JSON.(delegate_info_at_sampling |-> "baking_power" |> as_int)
+    in
+    Check.(
+      (computed_baking_power = actual_baking_power)
+        int
+        ~error_msg:
+          "Computed baking power from contributions is %L but RPC returns %R") ;
+    let expected_active_stake_delegated =
+      if for_cycle <= constants.consensus_rights_delay then
+        (* When initializing rights for the first few cycles at
+           migration from Genesis, delegated tez are not weighted down
+           yet. *)
+        output.total_delegated_after_limits
+      else weighted_delegated
+    in
+    let* active_stake =
+      get_selected_stake_distribution ~delegate ~for_cycle node
+    in
+    (match active_stake with
+    | None ->
+        Test.fail
+          "Delegate %a has no active stake for cycle %d"
+          pp_key_short
+          delegate
+          for_cycle
+    | Some (frozen, delegated) ->
+        Check.(
+          (frozen = total_staked_after_limits)
+            int
+            ~error_msg:"Got active_stake.frozen = %L; expected %R") ;
+        Check.(
+          (delegated = expected_active_stake_delegated)
+            int
+            ~error_msg:"Got active_stake.delegated = %L; expected %R")) ;
+    unit
+
+  (* Level at which the rights for [for_cycle] are determined. *)
+  let sampling_level_and_cycle ~constants ~for_cycle =
+    if for_cycle <= constants.consensus_rights_delay then
+      (* Rights for cycles 0 to constants.consensus_rights_delay are
+         initialized at protocol migration from Genesis. *)
+      (1, 0)
+    else
+      let sampling_cycle = for_cycle - constants.consensus_rights_delay - 1 in
+      (* sampling_level is the last level of sampling_cycle. *)
+      let sampling_level = (sampling_cycle + 1) * constants.blocks_per_cycle in
+      (sampling_level, sampling_cycle)
+
+  let compute_expected_output_and_check ~known_addresses ~constants ~for_cycle
+      ~delegate node =
+    let sampling_level, (_sampling_cycle : int) =
+      sampling_level_and_cycle ~constants ~for_cycle
+    in
+    let* delegate_info_at_sampling =
+      Node.RPC.call node
+      @@ RPC.get_chain_block_context_delegate
+           ~block:(string_of_int sampling_level)
+           delegate.public_key_hash
+    in
+    let min_delegated_level =
+      JSON.(
+        delegate_info_at_sampling |-> "min_delegated_in_current_cycle"
+        |-> "level" |-> "level" |> as_int |> string_of_int)
+    in
+    let* delegate_info_at_min_delegated_level =
+      Node.RPC.call node
+      @@ RPC.get_chain_block_context_delegate
+           ~block:min_delegated_level
+           delegate.public_key_hash
+    in
+    let* output =
+      expected_output
+        ~constants
+        ~delegate
+        ~delegate_info_at_sampling
+        ~min_delegated_level
+        ~delegate_info_at_min_delegated_level
+        ~known_addresses
+        node
+    in
+    Log.info "delegators_contribution = %a" (Output.pp ~known_addresses) output ;
+    check_invariants output ;
+    let* () =
+      check_baking_power_computed_from_output
+        ~constants
+        ~delegate
+        ~for_cycle
+        ~delegate_info_at_sampling
+        output
+        node
+    in
+    return output
+end
+
+let get_delegators_contribution_and_check ~known_addresses ~constants ~for_cycle
+    ~delegate node =
+  let* actual =
+    get_delegators_contribution
+      ~for_cycle
+      ~delegate_pkh:delegate.public_key_hash
+      node
+  in
+  let* expected =
+    Model.compute_expected_output_and_check
+      ~known_addresses
+      ~constants
+      ~for_cycle
+      ~delegate
+      node
+  in
+  Output.check_eq ~known_addresses ~expected ~actual ;
+  return actual
+
+module IMap = Map.Make (Int)
+
 let check_for_cycle ?migration_cycle ~constants ~known_addresses ~delegate
     recorded_contributions node ~(current_level : RPC.level) ~for_cycle =
   let sampling_level, sampling_cycle =
-    sampling_level_and_cycle ~constants ~for_cycle
+    Model.sampling_level_and_cycle ~constants ~for_cycle
   in
   let delegate_pkh = delegate.public_key_hash in
   let _next_level_cycle =
@@ -696,10 +697,7 @@ let check_for_cycle ?migration_cycle ~constants ~known_addresses ~delegate
   else if current_level.level = sampling_level then (
     assert (not (IMap.mem for_cycle recorded_contributions)) ;
     let* delegators_contribution =
-      get_delegators_contribution ~for_cycle ~delegate_pkh node
-    in
-    let* () =
-      check_baking_power_contributions
+      get_delegators_contribution_and_check
         ~known_addresses
         ~constants
         ~for_cycle
@@ -722,7 +720,7 @@ let check_for_cycle ?migration_cycle ~constants ~known_addresses ~delegate
     let* delegators_contribution =
       get_delegators_contribution ~for_cycle ~delegate_pkh node
     in
-    check_eq_contributions
+    Output.check_eq
       ~known_addresses
       ~expected:(IMap.find for_cycle recorded_contributions)
       ~actual:delegators_contribution ;
@@ -1018,14 +1016,6 @@ let test_wip ~protocol ?migration_cycle ?patch_config () =
       recorded_contributions
       ~target_cycle:(sampling_cycle + 1)
   in
-  let* () =
-    check_baking_power_contributions
-      ~known_addresses
-      ~constants
-      ~for_cycle
-      ~delegate
-      node
-  in
 
   Log.info
     ~color:Log.Color.FG.yellow
@@ -1047,36 +1037,12 @@ let test_wip ~protocol ?migration_cycle ?patch_config () =
       (init_delegators_cycle + constants.unstake_finalization_delay + 1)
       (sampling_cycle + 1)
   in
-  let for_cycle2 = sampling_cycle2 + constants.consensus_rights_delay + 1 in
   let* _recorded_contributions =
     bake_until_cycle
       ~known_addresses
       recorded_contributions
       ~target_cycle:(sampling_cycle2 + 1)
   in
-  let* () =
-    check_baking_power_contributions
-      ~known_addresses
-      ~constants
-      ~for_cycle:for_cycle2
-      ~delegate
-      node
-  in
-
-  (* Log.info *)
-  (*   ~color:Log.Color.FG.yellow *)
-  (*   "calling get_chain_delegators_contribution" ; *)
-  (* let* json = *)
-  (*   Node.RPC.call node *)
-  (*   @@ RPC.get_chain_delegators_contribution *)
-  (*        ~cycle:3 *)
-  (*        ~delegate_pkh:delegate.public_key_hash *)
-  (*        () *)
-  (* in *)
-  (* Log.info *)
-  (*   ~color:Log.Color.FG.green *)
-  (*   "get_chain_delegators_contribution -> %s" *)
-  (*   (JSON.encode json) ; *)
   unit
 
 let patch_config_for_migration ~migration_cycle ~migrate_to =
@@ -1090,7 +1056,6 @@ let test_single_proto =
     ~__FILE__
     ~title:"delegators contribution single proto"
     ~tags:[team]
-    ~supports:Has_predecessor
   @@ fun protocol -> test_wip ~protocol ()
 
 let test_migration =
