@@ -64,7 +64,8 @@
       "max_blueprints_lag": 50,
       "max_blueprints_ahead": 100,
       "max_blueprints_catchup": 50,
-      "catchup_cooldown": 1
+      "catchup_cooldown": 1,
+      "publish_with_dal": false
     }
   },
   "tx_pool_timeout_limit": "3600",

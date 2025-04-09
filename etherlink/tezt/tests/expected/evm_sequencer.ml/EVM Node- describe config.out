@@ -47,7 +47,10 @@
             /* The number of Layer 1 blocks the sequencer awaits before
                sending another batch of blueprints, as part of its catchup
                mechanism. */,
-          "dal_slots"?: [ integer ∈ [-128, 127] ... ] } },
+          "dal_slots"?: [ integer ∈ [-128, 127] ... ],
+          "publish_with_dal"?:
+            boolean
+            /* Whether the sequencer will use DAL to publish blueprints. */ } },
   "threshold_encryption_sequencer"?:
     { "time_between_blocks"?:
         $time_between_blocks
@@ -79,7 +82,10 @@
             /* The number of Layer 1 blocks the sequencer awaits before
                sending another batch of blueprints, as part of its catchup
                mechanism. */,
-          "dal_slots"?: [ integer ∈ [-128, 127] ... ] },
+          "dal_slots"?: [ integer ∈ [-128, 127] ... ],
+          "publish_with_dal"?:
+            boolean
+            /* Whether the sequencer will use DAL to publish blueprints. */ },
       "sidecar_endpoint"?: $unistring },
   "observer"?:
     { "evm_node_endpoint":

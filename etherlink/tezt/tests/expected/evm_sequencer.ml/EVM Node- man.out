@@ -200,6 +200,7 @@ Run commands:
       [--genesis-timestamp <[TIMESTAMP]>]
       [--initial-kernel <evm_installer.wasm>] [-d --wallet-dir <path>]
       [-f --password-filename <filename>] [--dal-slots <slot indices>]
+      [--publish_with_dal]
     Start the EVM node in sequencer mode.
     --data-dir <data-dir>: The path to the EVM node data directory.
       Defaults to the value of the environment variable `$EVM_NODE_DATA_DIR`
@@ -270,6 +271,7 @@ Run commands:
     -f --password-filename <filename>: path to the password filename
     --dal-slots <slot indices>: The DAL slots indices on which the sequencer
       is allowed to send blueprints.
+    --publish_with_dal: Whether DAL is enable to publish blueprints.
   
   run observer [--data-dir <data-dir>] [--config-file <path>]
       [--rpc-addr <ADDR>] [--rpc-port <PORT>] [--rpc-batch-limit <PORT>]
