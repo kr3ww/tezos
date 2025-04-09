@@ -2,7 +2,7 @@
 (*                                                                           *)
 (* SPDX-License-Identifier: MIT                                              *)
 (* Copyright (c) 2023 Nomadic Labs, <contact@nomadic-labs.com>               *)
-(* Copyright (c) 2024 Functori <contact@functori.com>                        *)
+(* Copyright (c) 2024-2025 Functori <contact@functori.com>                   *)
 (*                                                                           *)
 (*****************************************************************************)
 
@@ -29,6 +29,7 @@ type blueprints_publisher_config = {
   max_blueprints_catchup : int;
   catchup_cooldown : int;
   dal_slots : int list option;
+  publish_with_dal : bool;
 }
 
 type native_execution_policy = Always | Rpcs_only | Never
@@ -404,6 +405,7 @@ let default_blueprints_publisher_config_without_dal =
        be included in the dal_slots list of the kernel configuration
        otherwise the kernel will ignore any DAL slots published on
        forbidden indices. *)
+    publish_with_dal = true;
   }
 
 let default_blueprints_publisher_config_with_dal =
@@ -501,7 +503,7 @@ let kernel_execution_config_dft ~data_dir ?preimages ?preimages_endpoint
 
 let sequencer_config_dft ?time_between_blocks ?max_number_of_chunks ~sequencer
     ?max_blueprints_lag ?max_blueprints_ahead ?max_blueprints_catchup
-    ?catchup_cooldown ?dal_slots () =
+    ?catchup_cooldown ?dal_slots ?publish_with_dal () =
   let default_blueprints_publisher_config =
     if Option.is_some dal_slots then
       default_blueprints_publisher_config_with_dal
@@ -526,6 +528,10 @@ let sequencer_config_dft ?time_between_blocks ?max_number_of_chunks ~sequencer
           ~default:default_blueprints_publisher_config.catchup_cooldown
           catchup_cooldown;
       dal_slots;
+      publish_with_dal =
+        Option.value
+          ~default:default_blueprints_publisher_config.publish_with_dal
+          publish_with_dal;
     }
   in
   {
@@ -540,7 +546,7 @@ let sequencer_config_dft ?time_between_blocks ?max_number_of_chunks ~sequencer
 let threshold_encryption_sequencer_config_dft ?time_between_blocks
     ?max_number_of_chunks ~sequencer ?sidecar_endpoint ?max_blueprints_lag
     ?max_blueprints_ahead ?max_blueprints_catchup ?catchup_cooldown ?dal_slots
-    () =
+    ?publish_with_dal () =
   let default_blueprints_publisher_config =
     if Option.is_some dal_slots then
       default_blueprints_publisher_config_with_dal
@@ -565,6 +571,10 @@ let threshold_encryption_sequencer_config_dft ?time_between_blocks
           ~default:default_blueprints_publisher_config.catchup_cooldown
           catchup_cooldown;
       dal_slots;
+      publish_with_dal =
+        Option.value
+          ~default:default_blueprints_publisher_config.publish_with_dal
+          publish_with_dal;
     }
   in
   Threshold_encryption_sequencer
@@ -649,25 +659,29 @@ let blueprints_publisher_config_encoding =
            max_blueprints_catchup;
            catchup_cooldown;
            dal_slots;
+           publish_with_dal;
          } ->
       ( max_blueprints_lag,
         max_blueprints_ahead,
         max_blueprints_catchup,
         catchup_cooldown,
-        dal_slots ))
+        dal_slots,
+        publish_with_dal ))
     (fun ( max_blueprints_lag,
            max_blueprints_ahead,
            max_blueprints_catchup,
            catchup_cooldown,
-           dal_slots ) ->
+           dal_slots,
+           publish_with_dal ) ->
       {
         max_blueprints_lag;
         max_blueprints_ahead;
         max_blueprints_catchup;
         catchup_cooldown;
         dal_slots;
+        publish_with_dal;
       })
-    (obj5
+    (obj6
        (dft
           ~description:
             "The number of EVM blocks after which the sequencer considers that \
@@ -700,7 +714,13 @@ let blueprints_publisher_config_encoding =
           "catchup_cooldown"
           strictly_positive_encoding
           default_blueprints_publisher_config.catchup_cooldown)
-       (opt "dal_slots" (list int8)))
+       (opt "dal_slots" (list int8))
+       (dft
+          ~description:
+            "Whether the sequencer will use DAL to publish blueprints."
+          "publish_with_dal"
+          Data_encoding.bool
+          default_blueprints_publisher_config.publish_with_dal))
 
 let time_between_blocks_field =
   Data_encoding.dft
@@ -1748,7 +1768,8 @@ module Cli = struct
       ?log_filter_max_nb_logs ?log_filter_chunk_size ?max_blueprints_lag
       ?max_blueprints_ahead ?max_blueprints_catchup ?catchup_cooldown
       ?sequencer_sidecar_endpoint ?restricted_rpcs ?finalized_view
-      ?proxy_ignore_block_param ?history_mode ?dal_slots configuration =
+      ?proxy_ignore_block_param ?history_mode ?dal_slots ?publish_with_dal
+      configuration =
     let public_rpc =
       patch_rpc
         ?rpc_addr
@@ -1803,6 +1824,10 @@ module Cli = struct
                   catchup_cooldown;
               dal_slots =
                 Option.either dal_slots blueprints_publisher_config.dal_slots;
+              publish_with_dal =
+                Option.value
+                  ~default:blueprints_publisher_config.publish_with_dal
+                  publish_with_dal;
             }
           in
           Some
@@ -1865,6 +1890,10 @@ module Cli = struct
                   catchup_cooldown;
               dal_slots =
                 Option.either dal_slots blueprints_publisher_config.dal_slots;
+              publish_with_dal =
+                Option.value
+                  ~default:blueprints_publisher_config.publish_with_dal
+                  publish_with_dal;
             }
           in
           Some
@@ -2020,7 +2049,8 @@ module Cli = struct
       ?log_filter_max_nb_logs ?log_filter_chunk_size ?max_blueprints_lag
       ?max_blueprints_ahead ?max_blueprints_catchup ?catchup_cooldown
       ?sequencer_sidecar_endpoint ?restricted_rpcs ?finalized_view
-      ?proxy_ignore_block_param ?dal_slots ?network ?history_mode () =
+      ?proxy_ignore_block_param ?dal_slots ?publish_with_dal ?network
+      ?history_mode () =
     default ~data_dir ?network ?evm_node_endpoint ()
     |> patch_configuration_from_args
          ?rpc_addr
@@ -2056,6 +2086,7 @@ module Cli = struct
          ?finalized_view
          ?proxy_ignore_block_param
          ?dal_slots
+         ?publish_with_dal
          ?history_mode
 
   let create_or_read_config ~data_dir ?rpc_addr ?rpc_port ?rpc_batch_limit
@@ -2068,7 +2099,8 @@ module Cli = struct
       ?max_blueprints_ahead ?max_blueprints_catchup ?catchup_cooldown
       ?log_filter_max_nb_blocks ?log_filter_max_nb_logs ?log_filter_chunk_size
       ?sequencer_sidecar_endpoint ?restricted_rpcs ?finalized_view
-      ?proxy_ignore_block_param ?dal_slots ?network ?history_mode config_file =
+      ?proxy_ignore_block_param ?dal_slots ?publish_with_dal ?network
+      ?history_mode config_file =
     let open Lwt_result_syntax in
     let open Filename.Infix in
     (* Check if the data directory of the evm node is not the one of Octez
@@ -2124,6 +2156,7 @@ module Cli = struct
           ?proxy_ignore_block_param
           ?history_mode
           ?dal_slots
+          ?publish_with_dal
           configuration
       in
       return configuration

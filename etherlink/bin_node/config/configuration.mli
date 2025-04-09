@@ -2,7 +2,7 @@
 (*                                                                           *)
 (* SPDX-License-Identifier: MIT                                              *)
 (* Copyright (c) 2023 Nomadic Labs, <contact@nomadic-labs.com>               *)
-(* Copyright (c) 2024 Functori, <contact@functori.com>                       *)
+(* Copyright (c) 2024-2025 Functori, <contact@functori.com>                  *)
 (*                                                                           *)
 (*****************************************************************************)
 
@@ -59,6 +59,8 @@ type blueprints_publisher_config = {
       (** When set to [Some l], l is the list of DAL slot indices to
           use to publish blueprints, when set to [None] the sequencer
           is not allowed to use the DAL. *)
+  publish_with_dal : bool;
+      (** Whether the sequencer will use DAL to publish blueprints. *)
 }
 
 type garbage_collector_parameters = {
@@ -270,6 +272,7 @@ val sequencer_config_dft :
   ?max_blueprints_catchup:int ->
   ?catchup_cooldown:int ->
   ?dal_slots:int list ->
+  ?publish_with_dal:bool ->
   unit ->
   sequencer
 
@@ -285,6 +288,7 @@ val threshold_encryption_sequencer_config_dft :
   ?max_blueprints_catchup:int ->
   ?catchup_cooldown:int ->
   ?dal_slots:int list ->
+  ?publish_with_dal:bool ->
   unit ->
   threshold_encryption_sequencer
 
@@ -347,6 +351,7 @@ module Cli : sig
     ?finalized_view:bool ->
     ?proxy_ignore_block_param:bool ->
     ?dal_slots:int list ->
+    ?publish_with_dal:bool ->
     ?network:supported_network ->
     ?history_mode:history_mode ->
     unit ->
@@ -387,6 +392,7 @@ module Cli : sig
     ?proxy_ignore_block_param:bool ->
     ?history_mode:history_mode ->
     ?dal_slots:int list ->
+    ?publish_with_dal:bool ->
     t ->
     t
 
@@ -425,6 +431,7 @@ module Cli : sig
     ?finalized_view:bool ->
     ?proxy_ignore_block_param:bool ->
     ?dal_slots:int list ->
+    ?publish_with_dal:bool ->
     ?network:supported_network ->
     ?history_mode:history_mode ->
     string ->

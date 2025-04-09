@@ -2,7 +2,7 @@
 (*                                                                           *)
 (* Open Source License                                                       *)
 (* Copyright (c) 2023 Nomadic Labs <contact@nomadic-labs.com>                *)
-(* Copyright (c) 2023-2024 Functori <contact@functori.com>                   *)
+(* Copyright (c) 2023-2025 Functori <contact@functori.com>                   *)
 (* Copyright (c) 2023 Marigold <contact@marigold.dev>                        *)
 (*                                                                           *)
 (* Permission is hereby granted, free of charge, to any person obtaining a   *)
@@ -764,6 +764,12 @@ let dal_slots_arg =
          s |> String.split ',' |> List.map int_of_string
          |> Lwt_result_syntax.return))
 
+let publish_with_dal_arg : (bool, unit) Tezos_clic.arg =
+  Tezos_clic.switch
+    ~long:"publish_with_dal"
+    ~doc:"Whether DAL is enable to publish blueprints."
+    ()
+
 let num_download_retries =
   Tezos_clic.arg
     ~doc:
@@ -994,8 +1000,8 @@ let start_sequencer ?password_filename ~wallet_dir ~data_dir ?rpc_addr ?rpc_port
     ?private_rpc_port ?sequencer_str ?max_blueprints_lag ?max_blueprints_ahead
     ?max_blueprints_catchup ?catchup_cooldown ?log_filter_max_nb_blocks
     ?log_filter_max_nb_logs ?log_filter_chunk_size ?genesis_timestamp
-    ?restricted_rpcs ?kernel ?dal_slots ?sandbox_config ~finalized_view
-    config_file =
+    ?restricted_rpcs ?kernel ?dal_slots ?publish_with_dal ?sandbox_config
+    ~finalized_view config_file =
   let open Lwt_result_syntax in
   let wallet_ctxt = register_wallet ?password_filename ~wallet_dir () in
   let* sequencer_key =
@@ -1038,6 +1044,7 @@ let start_sequencer ?password_filename ~wallet_dir ~data_dir ?rpc_addr ?rpc_port
       ?log_filter_chunk_size
       ?restricted_rpcs
       ?dal_slots
+      ?publish_with_dal
       ~finalized_view
       config_file
   in
@@ -2186,7 +2193,7 @@ let proxy_command =
         ())
 
 let sequencer_config_args =
-  Tezos_clic.args15
+  Tezos_clic.args16
     preimages_arg
     preimages_endpoint_arg
     time_between_blocks_arg
@@ -2202,6 +2209,7 @@ let sequencer_config_args =
     wallet_dir_arg
     (Client_config.password_filename_arg ())
     dal_slots_arg
+    publish_with_dal_arg
 
 let fund_arg =
   let long = "fund" in
@@ -2268,7 +2276,8 @@ let sequencer_command =
              kernel,
              wallet_dir,
              password_filename,
-             dal_slots ) )
+             dal_slots,
+             publish_with_dal ) )
          () ->
       let open Lwt_result_syntax in
       let* restricted_rpcs =
@@ -2307,6 +2316,7 @@ let sequencer_command =
         ?restricted_rpcs
         ?kernel
         ?dal_slots
+        ~publish_with_dal
         ~finalized_view
         config_file)
 

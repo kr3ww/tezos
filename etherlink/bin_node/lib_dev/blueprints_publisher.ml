@@ -2,6 +2,7 @@
 (*                                                                           *)
 (* SPDX-License-Identifier: MIT                                              *)
 (* Copyright (c) 2024 Nomadic Labs <contact@nomadic-labs.com>                *)
+(* Copyright (c) 2025 Functori <contact@functori.com>                        *)
 (*                                                                           *)
 (*****************************************************************************)
 
@@ -255,6 +256,9 @@ module Handlers = struct
              max_blueprints_catchup;
              catchup_cooldown;
              dal_slots;
+             (* TODO: Next commit will make use of this parameter to effectively publish
+                blueprints with DAL if the parameter is set at [true]. *)
+             publish_with_dal = _;
            };
          latest_level_seen;
          keep_alive;
