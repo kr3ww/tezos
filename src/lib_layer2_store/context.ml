@@ -62,12 +62,13 @@ let load :
     type tree repo.
     (repo, tree) pvm_context_impl ->
     cache_size:int ->
+    ?disk_sync:bool ->
     'a Store_sigs.mode ->
     string ->
     'a t tzresult Lwt.t =
- fun (module Pvm_Context_Impl) ~cache_size mode path ->
+ fun (module Pvm_Context_Impl) ~cache_size ?disk_sync mode path ->
   let open Lwt_result_syntax in
-  let* index = Pvm_Context_Impl.load ~cache_size mode path in
+  let* index = Pvm_Context_Impl.load ~cache_size ?disk_sync mode path in
   let equality_witness = Pvm_Context_Impl.equality_witness in
   let impl_name = Pvm_Context_Impl.impl_name in
   return

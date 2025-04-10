@@ -62,7 +62,12 @@ end
 
 type ('a, 'b) equality_witness = 'a Equality_witness.t * 'b Equality_witness.t
 
-type ('a, 'repo) raw_index = {path : string; repo : 'repo}
+type ('a, 'repo) raw_index = {
+  path : string;
+  readonly : bool;
+  disk_sync : bool;
+  repo : 'repo;
+}
 
 type ('a, 'repo) index = ('a, 'repo) raw_index
   constraint 'a = [< `Read | `Write > `Read]
@@ -88,11 +93,17 @@ module type S = sig
 
   type nonrec 'a t = ('a, repo, tree) t
 
-  (** [load cache_size path] initializes from disk a context from
-    [path]. [cache_size] allows to change size of the Context Backend
-    in use (for instance, the LRU cache size of Irmin (100_000 by
-    default at irmin-pack/config.ml) *)
-  val load : cache_size:int -> 'a mode -> string -> 'a index tzresult Lwt.t
+  (** [load ~cache_size ?disk_sync path] initializes from disk a context from
+      [path]. [cache_size] allows to change size of the Context Backend in use
+      (for instance, the LRU cache size of Irmin (100_000 by default at
+      irmin-pack/config.ml). When [disk_sync] is [true], we sync from/to the disk
+      before checkout and after commit. *)
+  val load :
+    cache_size:int ->
+    ?disk_sync:bool ->
+    'a mode ->
+    string ->
+    'a index tzresult Lwt.t
 
   (** [index context] is the repository of the context [context]. *)
   val index : 'a t -> 'a index
