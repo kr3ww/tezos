@@ -25,16 +25,21 @@ use evm_execution::{
     trace::TracerInput,
 };
 use primitive_types::{H160, H256, U256};
-use rlp::{Decodable, DecoderError, Encodable};
+use rlp::{Decodable, Encodable};
 use std::{
     collections::VecDeque,
     fmt::{Debug, Display},
 };
+use tezos_crypto_rs::blake2b::digest_256;
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime::Runtime;
+use tezos_execution::context;
 use tezos_smart_rollup::{outbox::OutboxQueue, types::Timestamp};
 use tezos_smart_rollup_host::path::{OwnedPath, Path, RefPath};
-use tezos_tezlink::{block::TezBlock, operation::Operation};
+use tezos_tezlink::{
+    block::{AppliedOperation, TezBlock},
+    operation::Operation,
+};
 
 pub const ETHERLINK_WORLD_STATE_PATH: RefPath = RefPath::assert_from(b"/evm/world_state");
 
@@ -90,7 +95,7 @@ pub struct TezBlockInProgress {
     number: U256,
     timestamp: Timestamp,
     previous_hash: H256,
-    #[allow(dead_code)]
+    applied: Vec<AppliedOperation>,
     operations: VecDeque<Operation>,
 }
 
@@ -154,9 +159,6 @@ impl Encodable for TezTransactions {
 
 impl Decodable for TezTransactions {
     fn decode(decoder: &rlp::Rlp) -> Result<Self, rlp::DecoderError> {
-        if !decoder.is_list() {
-            return Err(DecoderError::RlpExpectedToBeList);
-        }
         let operations = decoder
             .iter()
             .map(|rlp| Operation::decode(&rlp))
@@ -433,6 +435,7 @@ impl ChainConfigTrait for MichelsonChainConfig {
             number: current_block_number,
             timestamp: blueprint.timestamp,
             previous_hash: header.hash,
+            applied: vec![],
             operations: VecDeque::from(operations),
         }
     }
@@ -487,7 +490,8 @@ impl ChainConfigTrait for MichelsonChainConfig {
             number,
             timestamp,
             previous_hash,
-            operations: _,
+            mut applied,
+            mut operations,
         } = block_in_progress;
         log!(
             host,
@@ -496,7 +500,32 @@ impl ChainConfigTrait for MichelsonChainConfig {
             number
         );
 
-        let tezblock = TezBlock::new(number, timestamp, previous_hash)?;
+        let context = context::Context::from(&self.world_state())?;
+
+        // Compute operations that are in the block in progress
+        while !operations.is_empty() {
+            // Retrieve the next operation in the VecDequeue
+            let operation = operations.pop_front().ok_or(error::Error::Reboot)?;
+
+            // Try to apply the operation with the tezos_execution crate, return a receipt
+            // on whether it failed or not
+            let receipt = tezos_execution::apply_operation(host, &context, &operation)?;
+
+            // Compute the hash of the operation
+            let op_bytes = operation.to_bytes()?;
+            let op_hash = digest_256(&op_bytes);
+
+            // Add the applied operation in the block in progress
+            let applied_operation = AppliedOperation {
+                hash: H256::from_slice(&op_hash),
+                data: operation,
+                receipt,
+            };
+            applied.push(applied_operation);
+        }
+
+        // Create a Tezos block from the block in progess
+        let tezblock = TezBlock::new(number, timestamp, previous_hash, applied)?;
         let new_block = L2Block::Tezlink(tezblock);
         let root = self.world_state();
         crate::block_storage::store_current(host, &root, &new_block)
