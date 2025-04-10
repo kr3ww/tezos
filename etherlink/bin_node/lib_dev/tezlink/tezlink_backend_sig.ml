@@ -21,4 +21,7 @@ module type S = sig
     [> `Main] ->
     [> `Head of 'a] ->
     (Block_services.block_header, tztrace) result Lwt.t
+
+  val monitor_heads :
+    unit -> 'a -> 'b -> (Block_hash.t * Block_header.t) Tezos_rpc.Answer.t Lwt.t
 end

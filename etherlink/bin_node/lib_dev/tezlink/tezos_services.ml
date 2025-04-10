@@ -93,10 +93,6 @@ let register_with_conversion ~service ~impl ~convert_output dir =
 
 let register ~service ~impl dir = Tezos_rpc.Directory.register dir service impl
 
-type block = Tezos_shell_services.Block_services.block
-
-type chain = Tezos_shell_services.Chain_services.chain
-
 (* TODO *)
 type block = Tezos_shell_services.Block_services.block
 
@@ -243,7 +239,7 @@ module Imported_services = struct
       Tezos_rpc.Service.t =
     Block_services.S.header
 
-  let _monitor_heads :
+  let monitor_heads :
       ( [`GET],
         unit,
         unit * chain,
@@ -292,10 +288,7 @@ let register_header_dir (module Backend : Tezlink_backend_sig.S)
   Tezos_rpc.Directory.merge base_dir mapped_dir
 
 (** Builds the directory registering services under `/chains/<main>/blocks/<head>/...`. *)
-let build_block_dir (module Backend : Tezlink_backend_sig.S) =
-  let dir : tezlink_rpc_context Tezos_rpc.Directory.t =
-    Tezos_rpc.Directory.empty
-  in
+let register_block_services (module Backend : Tezlink_backend_sig.S) dir =
   dir
   |> register_with_conversion
        ~service:Imported_services.current_level
@@ -315,20 +308,31 @@ let build_block_dir (module Backend : Tezlink_backend_sig.S) =
        ~convert_output:Tezlink_constants.convert
   |> register_header_dir (module Backend : Tezlink_backend_sig.S)
 
-(** Builds the root director. *)
+(** Builds the directory registering services under `/monitor/heads/<chain>`. *)
+let register_monitor_heads (module Backend : Tezlink_backend_sig.S) dir =
+  let dir = ref dir in
+  let gen_register1 s f =
+    dir := Tezos_rpc.Directory.gen_register !dir s (fun ((), a) p q -> f a p q)
+  in
+  gen_register1 Imported_services.monitor_heads (fun chain query () ->
+      Backend.monitor_heads () chain query) ;
+  !dir
+
+(** Builds the root directory. *)
 let build_dir backend =
-  let helper_dir = build_block_dir backend in
-  let root_directory =
+  let dir : tezlink_rpc_context Tezos_rpc.Directory.t =
+    Tezos_rpc.Directory.empty
+  in
+  let dir =
     Tezos_rpc.Directory.prefix
       block_directory_path
       (Tezos_rpc.Directory.map
          (fun (((), chain), block) -> make_env chain block)
-         helper_dir)
+         (register_block_services backend dir))
+    |> register_monitor_heads backend
   in
-  Tezos_rpc.Directory.register
-    root_directory
-    Imported_services.version
-    (fun () () () -> version ())
+  Tezos_rpc.Directory.register dir Imported_services.version (fun () () () ->
+      version ())
 
 let tezlink_root = Tezos_rpc.Path.(open_root / "tezlink")
 
