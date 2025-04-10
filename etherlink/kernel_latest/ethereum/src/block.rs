@@ -233,12 +233,15 @@ impl EthBlock {
 
     pub fn from_bytes(bytes: &[u8]) -> Result<EthBlock, DecoderError> {
         let first = *bytes.first().ok_or(DecoderError::Custom("Empty bytes"))?;
-        if first == 0x01 {
-            let decoder = Rlp::new(&bytes[1..]);
-            Self::rlp_decode_v1(&decoder)
-        } else {
-            let decoder = Rlp::new(bytes);
-            Self::rlp_decode_v0(&decoder)
+        match first {
+            0x01 | 0x02 => {
+                let decoder = Rlp::new(&bytes[1..]);
+                Self::rlp_decode_v1(&decoder)
+            }
+            _ => {
+                let decoder = Rlp::new(bytes);
+                Self::rlp_decode_v0(&decoder)
+            }
         }
     }
 
@@ -362,7 +365,7 @@ impl EthBlock {
 }
 
 impl VersionedEncoding for EthBlock {
-    const VERSION: u8 = 1;
+    const VERSION: u8 = 2;
 
     fn unversionned_encode(&self) -> bytes::BytesMut {
         let mut s = RlpStream::new();
@@ -377,7 +380,6 @@ impl VersionedEncoding for EthBlock {
 
 #[cfg(test)]
 mod tests {
-
     use super::EthBlock;
     use crate::eth_gen::OwnedHash;
     use crate::rlp_helpers::VersionedEncoding;
