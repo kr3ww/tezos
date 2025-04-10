@@ -125,6 +125,10 @@ val on_new_head :
 (** [get_profiles node_store] returns the list of profiles that the node tracks *)
 val get_profiles : t -> Types.profile
 
+(** The minimal number of previous blocks for which the node should keep the
+    shards in the storage for a non-bootstrap profile. *)
+val attested_data_minimal_store_period : int
+
 (** Returns the number of previous blocks for which the node should keep the
     shards in the storage, depending on the profile of the node (3 months for
     observer & slot producer, twice attestation lag for attester) *)

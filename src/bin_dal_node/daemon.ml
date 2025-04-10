@@ -1118,10 +1118,10 @@ let get_storage_period profile_ctxt proto_parameters head_level first_seen_level
           Int32.sub head_level first_seen_level |> Int32.to_int
     in
     (* Even if the node was not online previously, or it was online only for a
-       few levels, we still need to store data for the minimal period, defined
-       in [get_attested_data_default_store_period]. TODO: refactor to expose
-       this value. *)
-    let max_period = max (2 * proto_parameters.attestation_lag) online_period in
+       few levels, we still need to store data for the minimal period. *)
+    let max_period =
+      max Profile_manager.attested_data_minimal_store_period online_period
+    in
     min max_period default_storage_period
   else default_storage_period
 
