@@ -91,6 +91,19 @@ module Block_directory = Make_sub_directory (struct
     (Node_context.readonly node_ctxt, block)
 end)
 
+module Block_helpers_directory = Make_sub_directory (struct
+  include Rollup_node_services.Block
+
+  type context = Node_context.rw
+
+  type subcontext = Store_sigs.ro Node_context.rw_context * Block_hash.t
+
+  let context_of_prefix node_ctxt (((), block) : prefix) =
+    let open Lwt_result_syntax in
+    let+ block = Block_directory_helpers.block_of_prefix node_ctxt block in
+    (Node_context.readonly_store node_ctxt, block)
+end)
+
 module Local_directory = Make_directory (struct
   include Rollup_node_services.Local
 
@@ -381,6 +394,45 @@ let () =
   let open Lwt_result_syntax in
   let* block = Node_context.get_l2_block node_ctxt block in
   Publisher.Helpers.committed_status node_ctxt block
+
+let get_state_of_lcc (node_ctxt : _ Node_context.t) =
+  let open Lwt_result_syntax in
+  let lcc = Reference.get node_ctxt.lcc in
+  let* block_hash = Node_context.hash_of_level node_ctxt lcc.level in
+  let* ctxt = Node_context.checkout_context node_ctxt block_hash in
+  let*! state = Context.PVMState.find ctxt in
+  return state
+
+let () =
+  Block_helpers_directory.register1
+    Rollup_node_services.Block.Helpers.outbox_proof_simple
+  @@ fun (node_ctxt, block) outbox_level message_index () ->
+  let open Lwt_result_syntax in
+  let lcc = Reference.get node_ctxt.lcc in
+  let*? () =
+    error_when
+      (outbox_level > lcc.level)
+      (Rollup_node_errors.Outbox_level_not_cemented
+         {outbox_level; lcc_level = lcc.level})
+  in
+  let* state = get_state_of_lcc node_ctxt in
+  match state with
+  | None ->
+      (* This case should never happen as origination creates an LCC which
+         must have been considered by the rollup node at startup time. *)
+      failwith "Error producing outbox proof (no cemented state in the node)"
+  | Some state ->
+      let* (module Plugin) =
+        Protocol_plugins.proto_plugin_for_block node_ctxt block
+      in
+      let+ proof =
+        Plugin.Pvm.produce_serialized_output_proof
+          node_ctxt
+          state
+          ~outbox_level
+          ~message_index
+      in
+      (lcc.commitment, proof)
 
 let () =
   Local_directory.gen_register0
@@ -854,7 +906,10 @@ let top_directory (node_ctxt : _ Node_context.t) =
       Admin_directory.build_directory;
     ]
 
-let build_block_subdirectory = Block_directory.build_sub_directory
+let build_block_subdirectory node_ctxt =
+  Tezos_rpc.Directory.merge
+    (Block_directory.build_sub_directory node_ctxt)
+    (Block_helpers_directory.build_sub_directory node_ctxt)
 
 let block_prefix =
   Tezos_rpc.Path.(

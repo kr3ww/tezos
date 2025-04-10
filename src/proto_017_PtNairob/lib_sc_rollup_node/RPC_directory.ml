@@ -48,23 +48,6 @@ module Block_directory = Make_sub_directory (struct
     (Node_context.readonly node_ctxt, block)
 end)
 
-module Block_helpers_directory = Make_sub_directory (struct
-  include Sc_rollup_services.Block.Helpers
-
-  (* The context needs to be accessed with write permissions because we need to
-     commit on disk to generate the proofs. *)
-  type context = Node_context.rw
-
-  (* The context needs to be accessed with write permissions because we need to
-     commit on disk to generate the proofs. *)
-  type subcontext = Node_context.rw * Block_hash.t
-
-  let context_of_prefix node_ctxt (((), block) : prefix) =
-    let open Lwt_result_syntax in
-    let+ block = Block_directory_helpers.block_of_prefix node_ctxt block in
-    (node_ctxt, block)
-end)
-
 let get_state (node_ctxt : _ Node_context.t) block_hash =
   let open Lwt_result_syntax in
   let* ctxt = Node_context.checkout_context node_ctxt block_hash in
@@ -158,16 +141,6 @@ let () =
   return outbox
 
 let () =
-  Block_helpers_directory.register1
-    Sc_rollup_services.Block.Helpers.outbox_proof_simple
-  @@ fun (node_ctxt, _block_hash) outbox_level message_index () ->
-  let open Lwt_result_syntax in
-  let+ commitment, proof =
-    Outbox.proof_of_output_simple node_ctxt ~outbox_level ~message_index
-  in
-  (Sc_rollup_proto_types.Commitment_hash.of_octez commitment, proof)
-
-let () =
   Block_directory.register0 Sc_rollup_services.Block.simulate
   @@ fun (node_ctxt, block)
              ()
@@ -187,8 +160,8 @@ let block_directory (node_ctxt : _ Node_context.t) =
     (fun dir f -> Tezos_rpc.Directory.merge dir (f node_ctxt))
     Tezos_rpc.Directory.empty
     [
+      Rpc_directory.build_block_subdirectory;
       Block_directory.build_sub_directory;
-      Block_helpers_directory.build_sub_directory;
       PVM.build_sub_directory;
     ]
 
