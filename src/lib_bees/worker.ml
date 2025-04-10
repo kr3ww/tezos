@@ -275,6 +275,7 @@ module type T = sig
 
   val launch_eio :
     'kind table ->
+    ?ignore_failure:bool ->
     ?timeout:Time.System.Span.t ->
     ?domains:int ->
     name:Name.t ->
@@ -639,8 +640,8 @@ struct
   let shutdown ?birth ?emit w =
     Lwt_eio.run_eio @@ fun () -> shutdown_eio ?birth ?emit w
 
-  let worker_loop (type kind) handlers _domain (worker : kind t) : [`Stop_daemon]
-      =
+  let worker_loop (type kind) ?(ignore_failure = false) handlers _domain
+      (worker : kind t) : [`Stop_daemon] =
     let (module Handlers : EIO_HANDLERS with type self = kind t) = handlers in
     let rec loop () : [`Stop_daemon] =
       (* Make sure that recursive calls do yield *)
@@ -712,7 +713,7 @@ struct
                       loop ())
               | exception e ->
                   resolve resolver (Error (Any e)) ;
-                  raise e)
+                  if ignore_failure then loop () else raise e)
           | Some Shutdown ->
               (* If [Shutdown] is read, shutdown is already happening.
                  Propagate the info and loop, so that we will fall into the
@@ -764,8 +765,8 @@ struct
         },
         id_name )
 
-  let start (type kind launch_error) worker ?(domains = 1) ~name ~id_name
-      parameters
+  let start (type kind launch_error) worker ?ignore_failure ?(domains = 1) ~name
+      ~id_name parameters
       (module Handlers : EIO_HANDLERS
         with type self = kind t
          and type launch_error = launch_error) =
@@ -783,7 +784,7 @@ struct
           worker
           ~bee_name:(Format.asprintf "%a" Name.pp name)
           ~domains
-          (worker_loop (module Handlers)) ;
+          (worker_loop ?ignore_failure (module Handlers)) ;
         Ok worker
     | Error e -> Error e
 
@@ -812,13 +813,20 @@ struct
   (** [launch table name parameters handlers] creates a swarm of bees
       (workers), each running on a separate domain. By default only a single
       domain (then worker) is used to handle the requests. *)
-  let launch_eio (type kind launch_error) (table : kind table) ?timeout ?domains
-      ~name parameters
+  let launch_eio (type kind launch_error) (table : kind table) ?ignore_failure
+      ?timeout ?domains ~name parameters
       (module Handlers : EIO_HANDLERS
         with type self = kind t
          and type launch_error = launch_error) : (kind t, launch_error) result =
     let worker, id_name = init table ?timeout name parameters in
-    start worker ?domains ~name ~id_name parameters (module Handlers)
+    start
+      worker
+      ?ignore_failure
+      ?domains
+      ~name
+      ~id_name
+      parameters
+      (module Handlers)
 
   let drop_request ?(_priority = 0) worker merge message_box request metadata =
     match worker.status with

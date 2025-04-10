@@ -286,11 +286,20 @@ module type T = sig
   module MakeEIO (H : HANDLERS) :
     EIO_HANDLERS with type self = H.self and type launch_error = H.launch_error
 
-  (** [launch table name parameters handlers] creates a swarm of bees
-      (workers), each running on a separate domain. By default only a single
-      domain (then worker) is used to handle the requests. *)
+  (** [launch ?ignore_failure table name parameters handlers] creates a swarm of
+      bees (workers), each running on a separate domain. By default only a single
+      domain (then worker) is used to handle the requests.
+
+      If [ignore_failure] (default: false) is [true], workers continue processing
+      requests even if an exception occurs.
+      If [false], the exception is re-raised, potentially stopping the worker or
+      the program.
+      The promise associated with the failing request is resolved with [Error] in
+      any case.
+  *)
   val launch_eio :
     'kind table ->
+    ?ignore_failure:bool ->
     ?timeout:Time.System.Span.t ->
     ?domains:int ->
     name:Name.t ->
