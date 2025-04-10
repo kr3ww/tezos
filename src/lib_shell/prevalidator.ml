@@ -182,9 +182,12 @@ type ('protocol_data, 'a) types_state_shell = {
   mutable advertisement : [`Pending of Mempool.t | `None];
   mutable banned_operations : Operation_hash.Set.t;
   worker : Tools.worker_tools;
+  mempool_task_worker : Tezos_bees.Task_worker.task_worker;
 }
 
 let metrics = Shell_metrics.Mempool.init ["mempool"]
+
+(** The concrete production instance of {!tools} *)
 
 (** The concrete production instance of {!block_tools} *)
 let block_tools : Store.Block.t Classification.block_tools =
@@ -423,20 +426,20 @@ module Make_s
         shell.parameters.tools.chain_tools.clear_or_cancel old_hash ;
         None
 
-  (* Determine the classification of a given operation in the current
-     validation state, i.e. whether it could be included in a
-     block on top of the current head, and if not, why. If yes, the
-     operation is accumulated in the given [mempool].
+  (** Determine the classification of a given operation in the current
+      validation state, i.e. whether it could be included in a
+      block on top of the current head, and if not, why. If yes, the
+      operation is accumulated in the given [mempool].
 
-     The function returns a tuple
-     [(validation_state, validated_operation, to_handle)],
-     where:
-     - [validation_state] is the (possibly) updated validation_state,
-     - [validated_operation] is an (operation * bool) option set to [None] if
-     the operation has not been validated. If the operation has been validated
-     the function return [Some (operation,is_advertisable)]. [is_advertisable]
-     is true if the operation must be advertise.
-     - [to_handle] contains the given operation and its classification, and all
+      The function returns a tuple
+      [(validation_state, validated_operation, to_handle)],
+      where:
+      - [validation_state] is the (possibly) updated validation_state,
+      - [validated_operation] is an (operation * bool) option set to [None] if
+      the operation has not been validated. If the operation has been validated
+      the function return [Some (operation,is_advertisable)]. [is_advertisable]
+      is true if the operation must be advertise.
+      - [to_handle] contains the given operation and its classification, and all
        operations whose classes are changed/impacted by this classification
        (eg. in case of operation replacement).
   *)
@@ -711,52 +714,67 @@ module Make_s
   module Requests = struct
     module Parser = MakeParser (Proto)
 
+    let on_parsed pv operation_hash operation parsed_op =
+      match parsed_op with
+      | Error _ ->
+          ()
+          [@profiler.overwrite
+            Opentelemetry_profiler.add_event "parse_operation failed"] ;
+          Events.(emit__dont_wait__use_with_care unparsable_operation)
+            operation_hash ;
+          Prevalidator_classification.add_unparsable
+            operation_hash
+            pv.shell.classification ;
+          Ok ()
+      | Ok parsed_op -> (
+          ()
+          [@profiler.overwrite
+            Opentelemetry_profiler.add_event "parse_operation succeeded"] ;
+          let v =
+            pre_filter pv ~notifier:(mk_notifier pv.operation_stream) parsed_op
+          in
+          match v with
+          | Drop -> Ok ()
+          | Priority ((High | Medium | Low _) as priority) ->
+              if
+                not
+                  (Block_hash.Set.mem
+                     operation.Operation.shell.branch
+                     pv.shell.live_blocks)
+              then (
+                pv.shell.parameters.tools.chain_tools.clear_or_cancel
+                  operation_hash ;
+                Ok ())
+              else (
+                (* TODO: https://gitlab.com/tezos/tezos/-/issues/1723
+                       Should this have an influence on the peer's score ? *)
+                (* The operation has never been handled by the prevalidator,
+                       we add it with a Fresh status in the pending
+                       data-strutcure to be handled with higher priority *)
+                pv.shell.pending <-
+                  Pending_ops.(
+                    add parsed_op {status = Fresh; priority} pv.shell.pending) ;
+                Ok ()))
+
     let on_arrived (pv : types_state) oph op : (unit, Empty.t) result Lwt.t =
       let open Lwt_syntax in
       pv.shell.fetching <- Operation_hash.Set.remove oph pv.shell.fetching ;
       if already_handled ~origin:Events.Arrived pv.shell oph then return_ok_unit
       else
-        match Parser.parse oph op with
-        | Error _ ->
-            ()
-            [@profiler.overwrite
-              Opentelemetry_profiler.add_event "parse_operation failed"] ;
-            let* () = Events.(emit unparsable_operation) oph in
-            Prevalidator_classification.add_unparsable
-              oph
-              pv.shell.classification ;
-            return_ok_unit
-        | Ok parsed_op -> (
-            ()
-            [@profiler.overwrite
-              Opentelemetry_profiler.add_event "parse_operation succeeded"] ;
-            let v =
-              pre_filter
-                pv
-                ~notifier:(mk_notifier pv.operation_stream)
-                parsed_op
-            in
-            match v with
-            | Drop -> return_ok_unit
-            | Priority ((High | Medium | Low _) as priority) ->
-                if
-                  not
-                    (Block_hash.Set.mem
-                       op.Operation.shell.branch
-                       pv.shell.live_blocks)
-                then (
-                  pv.shell.parameters.tools.chain_tools.clear_or_cancel oph ;
-                  return_ok_unit)
-                else (
-                  (* TODO: https://gitlab.com/tezos/tezos/-/issues/1723
-                     Should this have an influence on the peer's score ? *)
-                  (* The operation has never been handled by the prevalidator,
-                     we add it with a Fresh status in the pending
-                     data-strutcure to be handled with higher priority *)
-                  pv.shell.pending <-
-                    Pending_ops.(
-                      add parsed_op {status = Fresh; priority} pv.shell.pending) ;
-                  return_ok_unit))
+        let task_worker = pv.shell.mempool_task_worker in
+
+        if
+          Tezos_bees.Task_worker.launch_task
+            task_worker
+            "parse"
+            (fun (op, oph) -> Parser.parse oph op)
+            ~on_completion:(fun parsed_op ->
+              match on_parsed pv oph op parsed_op with
+              | Ok () -> ()
+              | _ -> assert false)
+            (op, oph)
+        then Lwt.return (Ok ())
+        else Lwt.return (Ok ())
 
     let on_inject (pv : types_state) ~force op =
       let open Lwt_result_syntax in
@@ -1601,6 +1619,17 @@ module Make
       in
       let classification = Classification.create classification_parameters in
       let parameters = {limits; tools = Arg.tools; chain_store; flush} in
+      let*! mempool_task_worker =
+        Lwt_eio.run_eio @@ fun () ->
+        Tezos_bees.Task_worker.worker
+          "mempool"
+          (Domain.recommended_domain_count ())
+      in
+      let mempool_task_worker =
+        match mempool_task_worker with
+        | Ok worker -> worker
+        | Error _err -> assert false
+      in
       let shell =
         {
           classification;
@@ -1615,6 +1644,7 @@ module Make
           advertisement = `None;
           banned_operations = Operation_hash.Set.empty;
           worker = mk_worker_tools w;
+          mempool_task_worker;
         }
       in
       Shell_metrics.Mempool.set_validated_collector (fun () ->

@@ -26,6 +26,7 @@
   octez-shell-libs.protocol-updater
   octez-shell-libs.requester
   octez-libs.tezos-workers
+  octez-libs.tezos-bees
   octez-shell-libs.validation
   octez-libs.version
   octez-libs.crypto-dal.dal-config

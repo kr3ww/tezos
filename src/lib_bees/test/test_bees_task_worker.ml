@@ -73,13 +73,21 @@ let tests_reuse =
         let int_input = 0 in
         let int_expected = succ int_input in
         let int_output =
-          Tezos_bees.Task_worker.launch_task worker "succ(int)" succ int_input
+          Tezos_bees.Task_worker.launch_task_and_wait
+            worker
+            "succ(int)"
+            succ
+            int_input
         in
         let str_input = "0" in
         let succ s = int_of_string s |> succ |> string_of_int in
         let str_expected = succ str_input in
         let str_output =
-          Tezos_bees.Task_worker.launch_task worker "succ(str)" succ str_input
+          Tezos_bees.Task_worker.launch_task_and_wait
+            worker
+            "succ(str)"
+            succ
+            str_input
         in
         let* int_output in
         let* str_output in
