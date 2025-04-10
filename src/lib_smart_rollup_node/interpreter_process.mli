@@ -50,7 +50,7 @@ module type IMPL = sig
 
   (** Produce an output proof for a given level and message index. *)
   val produce_serialized_output_proof :
-    (module Protocol_plugin_sig.S) ->
+    (module Pvm_plugin_sig.S) ->
     Smart_rollup_context_hash.t ->
     Context.pvmstate ->
     outbox_level:int32 ->

@@ -86,6 +86,8 @@ module type FUELED_PVM = sig
 end
 
 module type S = sig
+  val protocol : Protocol_hash.t
+
   val context : Kind.t -> (module Context_sigs.S)
 
   val get_tick : Kind.t -> Context.pvmstate -> Z.t Lwt.t

@@ -67,7 +67,7 @@ let executable_whitelist_update_message (interpreter : Interpreter_process.t) =
       ~bottom_outbox_level ~outbox_level context_hash state =
     if outbox_level < bottom_outbox_level then fail
     else
-      let* ((module Plugin) as plugin) =
+      let* (module Plugin) =
         Protocol_plugins.proto_plugin_for_level node_ctxt outbox_level
       in
       let*! message_index =
@@ -101,7 +101,7 @@ let executable_whitelist_update_message (interpreter : Interpreter_process.t) =
           in
           let* proof =
             Interpreter.produce_serialized_output_proof
-              plugin
+              (module Plugin.Pvm : Pvm_plugin_sig.S)
               context_hash
               state
               ~outbox_level
@@ -252,7 +252,7 @@ let publish_executable_messages (interpreter : Interpreter_process.t) =
       let* executable_messages =
         Node_context.get_executable_pending_outbox_messages node_ctxt
       in
-      let*? ((module Plugin) as plugin) =
+      let*? (module Plugin) =
         Protocol_plugins.proto_plugin_for_protocol
           (Reference.get node_ctxt.current_protocol).hash
       in
@@ -298,7 +298,7 @@ let publish_executable_messages (interpreter : Interpreter_process.t) =
                       let open Lwt_result_syntax in
                       let* output_proof =
                         Interpreter.produce_serialized_output_proof
-                          plugin
+                          (module Plugin.Pvm : Pvm_plugin_sig.S)
                           context_hash
                           state
                           ~outbox_level

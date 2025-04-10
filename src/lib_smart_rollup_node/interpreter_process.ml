@@ -35,7 +35,7 @@ module type IMPL = sig
   val split_context : unit -> unit tzresult Lwt.t
 
   val produce_serialized_output_proof :
-    (module Protocol_plugin_sig.S) ->
+    (module Pvm_plugin_sig.S) ->
     Smart_rollup_context_hash.t ->
     Context.pvmstate ->
     outbox_level:int32 ->
@@ -106,9 +106,9 @@ end) : IMPL = struct
     Context.split node_ctxt.Node_context.context ;
     Lwt_result_syntax.return_unit
 
-  let produce_serialized_output_proof (module Plugin : Protocol_plugin_sig.S)
+  let produce_serialized_output_proof (module Pvm : Pvm_plugin_sig.S)
       _context_hash state ~outbox_level ~message_index =
-    Plugin.Pvm.produce_serialized_output_proof
+    Pvm.produce_serialized_output_proof
       node_ctxt
       state
       ~outbox_level
@@ -195,12 +195,12 @@ end) : IMPL = struct
     let* (), _ = send_request interpreter request in
     return_unit
 
-  let produce_serialized_output_proof (module Plugin : Protocol_plugin_sig.S)
+  let produce_serialized_output_proof (module Pvm : Pvm_plugin_sig.S)
       context_hash _state ~outbox_level ~message_index =
     let open Lwt_result_syntax in
     let request =
       External_interpreter.Parameters.Produce_serialized_output_proof
-        {protocol = Plugin.protocol; context_hash; outbox_level; message_index}
+        {protocol = Pvm.protocol; context_hash; outbox_level; message_index}
     in
     let* res, _ = send_request interpreter request in
     return res
