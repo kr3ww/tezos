@@ -34,14 +34,14 @@ struct
   module Block_directory = Make_sub_directory (struct
     include Sc_rollup_services.Block
 
-    type context = Node_context.rw
+    type context = Node_context.ro
 
     type subcontext = Node_context.ro * Block_hash.t
 
     let context_of_prefix node_ctxt (((), block) : prefix) =
       let open Lwt_result_syntax in
       let+ block = Block_directory_helpers.block_of_prefix node_ctxt block in
-      (Node_context.readonly node_ctxt, block)
+      (node_ctxt, block)
   end)
 
   let get_state (node_ctxt : _ Node_context.t) block_hash =

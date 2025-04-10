@@ -26,7 +26,7 @@
 module type S = sig
   (** Build RPC directory of the PVM *)
   val build_sub_directory :
-    Node_context.rw ->
+    Node_context.ro ->
     (unit * Rollup_node_services.Arg.block_id) Tezos_rpc.Directory.t
 end
 

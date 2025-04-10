@@ -605,10 +605,6 @@ val save_slot_status :
 
 (** {2 Garbage collection} *)
 
-(** [cancel_gc t] stops any currently ongoing GC. It returns [true] if a GC was
-    canceled. *)
-val cancel_gc : _ rw_context -> bool Lwt.t
-
 type gc_level = {gc_triggered_at : int32; gc_target : int32}
 
 (** [get_gc_info node_ctxt step] returns information about the garbage

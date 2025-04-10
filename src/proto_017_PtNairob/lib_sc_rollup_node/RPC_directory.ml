@@ -40,14 +40,14 @@ end
 module Block_directory = Make_sub_directory (struct
   include Sc_rollup_services.Block
 
-  type context = Node_context.rw
+  type context = Node_context.ro
 
   type subcontext = Node_context.ro * Block_hash.t
 
   let context_of_prefix node_ctxt (((), block) : prefix) =
     let open Lwt_result_syntax in
     let+ block = Block_directory_helpers.block_of_prefix node_ctxt block in
-    (Node_context.readonly node_ctxt, block)
+    (node_ctxt, block)
 end)
 
 let get_state (node_ctxt : _ Node_context.t) block_hash =
@@ -156,20 +156,18 @@ let () =
     ~log_kernel_debug_file
     messages
 
-let block_directory (node_ctxt : _ Node_context.t) =
+let block_directory (interpreter : Interpreter_process.t) =
+  let module Interpreter = (val interpreter) in
+  let node_ctxt = Node_context.readonly Interpreter.node_ctxt in
   let module PVM = (val Pvm_rpc.of_kind node_ctxt.kind) in
   List.fold_left
     (fun dir f -> Tezos_rpc.Directory.merge dir (f node_ctxt))
-    Tezos_rpc.Directory.empty
-    [
-      Rpc_directory.build_block_subdirectory;
-      Block_directory.build_sub_directory;
-      PVM.build_sub_directory;
-    ]
+    (Rpc_directory.build_block_subdirectory interpreter)
+    [Block_directory.build_sub_directory; PVM.build_sub_directory]
 
-let directory (node_ctxt : _ Node_context.t) =
+let directory interpreter =
   Tezos_rpc.Directory.merge
-    (Octez_smart_rollup_node.Rpc_directory.top_directory node_ctxt)
+    (Octez_smart_rollup_node.Rpc_directory.top_directory interpreter)
     (Tezos_rpc.Directory.prefix
        Sc_rollup_services.Block.prefix
-       (block_directory node_ctxt))
+       (block_directory interpreter))

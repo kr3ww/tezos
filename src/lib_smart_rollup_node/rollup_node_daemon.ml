@@ -915,8 +915,7 @@ let run ~data_dir ~irmin_cache_size ?log_kernel_debug_file
       current_protocol
       configuration
   in
-  (* TODO: Disable RPC directory until next commit. *)
-  let dir = Tezos_rpc.Directory.empty (* Rpc_directory.directory node_ctxt *) in
+  let dir = Rpc_directory.directory interpreter in
   let* rpc_server =
     Rpc_server.start
       ~rpc_addr:configuration.rpc_addr

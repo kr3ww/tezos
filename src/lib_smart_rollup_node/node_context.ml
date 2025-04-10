@@ -1089,11 +1089,6 @@ let save_context_split_level node_ctxt level =
 
 let store_gc node_ctxt = Store.gc node_ctxt.store
 
-let cancel_gc node_ctxt =
-  let open Lwt_syntax in
-  let canceled_context_gc = Context.cancel_gc node_ctxt.context in
-  return canceled_context_gc
-
 let check_level_available node_ctxt accessed_level =
   let open Lwt_result_syntax in
   (* accessed_level is potentially unavailable if a GC was started after this
