@@ -6,6 +6,9 @@
 
 ### Configuration changes
 
+- The sequencer can decide to opt-in and out of DAL while publishing blueprints
+  depending on if the `--dal-slots` arguments is provided or not. (!17649)
+
 ### RPCs changes
 
 - Fixes `mixHash` being renamed into `prevRandao` in the output of our JSON RPC
