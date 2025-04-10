@@ -29,8 +29,12 @@ use std::fmt::{Debug, Display};
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_smart_rollup::{outbox::OutboxQueue, types::Timestamp};
-use tezos_smart_rollup_host::path::Path;
+use tezos_smart_rollup_host::path::{OwnedPath, Path, RefPath};
 use tezos_tezlink::block::TezBlock;
+
+pub const ETHERLINK_WORLD_STATE_PATH: RefPath = RefPath::assert_from(b"/evm/world_state");
+
+pub const TEZLINK_ROOT_PATH: RefPath = RefPath::assert_from(b"/tezlink");
 
 #[derive(Clone, Copy, Debug)]
 pub enum ChainFamily {
@@ -57,6 +61,7 @@ impl From<String> for ChainFamily {
 #[derive(Debug)]
 pub struct EvmChainConfig {
     chain_id: U256,
+    root_path: OwnedPath,
     limits: EvmLimits,
     evm_config: evm_execution::Config,
 }
@@ -64,6 +69,7 @@ pub struct EvmChainConfig {
 #[derive(Debug)]
 pub struct MichelsonChainConfig {
     chain_id: U256,
+    root_path: OwnedPath,
 }
 
 pub trait BlockInProgressTrait {
@@ -175,6 +181,9 @@ pub trait ChainConfigTrait: Debug {
     fn get_chain_id(&self) -> U256;
 
     fn get_chain_family(&self) -> ChainFamily;
+
+    #[allow(dead_code)]
+    fn world_state(&self) -> RefPath;
 
     fn fmt_with_family(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let chain_family = self.get_chain_family();
@@ -338,16 +347,23 @@ impl ChainConfigTrait for EvmChainConfig {
     ) -> PrecompileBTreeMap<Host> {
         precompile_set::<Host>(enable_fa_bridge)
     }
+
+    fn world_state(&self) -> RefPath {
+        RefPath::from(&self.root_path)
+    }
 }
 
 impl EvmChainConfig {
     pub fn create_config(
         chain_id: U256,
+        root_path: Option<OwnedPath>,
         limits: EvmLimits,
         evm_config: evm_execution::Config,
     ) -> Self {
+        let root_path = root_path.unwrap_or(OwnedPath::from(ETHERLINK_WORLD_STATE_PATH));
         Self {
             chain_id,
+            root_path,
             limits,
             evm_config,
         }
@@ -468,27 +484,36 @@ impl ChainConfigTrait for MichelsonChainConfig {
     ) -> PrecompileBTreeMap<Host> {
         PrecompileBTreeMap::new()
     }
+
+    fn world_state(&self) -> RefPath {
+        RefPath::from(&self.root_path)
+    }
 }
 
 impl MichelsonChainConfig {
-    pub fn create_config(chain_id: U256) -> Self {
-        Self { chain_id }
+    pub fn create_config(chain_id: U256, root_path: Option<OwnedPath>) -> Self {
+        let root_path = root_path.unwrap_or(OwnedPath::from(TEZLINK_ROOT_PATH));
+        Self {
+            chain_id,
+            root_path,
+        }
     }
 }
 
 impl ChainConfig {
     pub fn new_evm_config(
         chain_id: U256,
+        root_path: Option<OwnedPath>,
         limits: EvmLimits,
         evm_config: evm_execution::Config,
     ) -> Self {
         ChainConfig::Evm(Box::new(EvmChainConfig::create_config(
-            chain_id, limits, evm_config,
+            chain_id, root_path, limits, evm_config,
         )))
     }
 
-    pub fn new_michelson_config(chain_id: U256) -> Self {
-        ChainConfig::Michelson(MichelsonChainConfig::create_config(chain_id))
+    pub fn new_michelson_config(chain_id: U256, root_path: Option<OwnedPath>) -> Self {
+        ChainConfig::Michelson(MichelsonChainConfig::create_config(chain_id, root_path))
     }
 
     pub fn get_chain_family(&self) -> ChainFamily {
@@ -553,6 +578,7 @@ impl Default for EvmChainConfig {
     fn default() -> Self {
         Self::create_config(
             U256::from(CHAIN_ID),
+            None,
             EvmLimits::default(),
             EVMVersion::to_config(&EVMVersion::default()),
         )
@@ -563,6 +589,7 @@ impl Default for EvmChainConfig {
 pub fn test_evm_chain_config() -> EvmChainConfig {
     EvmChainConfig::create_config(
         U256::from(CHAIN_ID),
+        None,
         EvmLimits::default(),
         EVMVersion::current_test_config(),
     )

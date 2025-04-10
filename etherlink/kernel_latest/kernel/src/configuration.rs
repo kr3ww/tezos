@@ -198,11 +198,11 @@ pub fn fetch_chain_configuration<Host: Runtime>(
     // if the info is not in durable storage, we must not fail, but treat it as EVM
     let chain_family = read_chain_family(host, chain_id).unwrap_or_default();
     match chain_family {
-        ChainFamily::Michelson => ChainConfig::new_michelson_config(chain_id),
+        ChainFamily::Michelson => ChainConfig::new_michelson_config(chain_id, None),
         ChainFamily::Evm => {
             let evm_limits = fetch_evm_limits(host);
             let evm_configuration = fetch_evm_configuration(host);
-            ChainConfig::new_evm_config(chain_id, evm_limits, evm_configuration)
+            ChainConfig::new_evm_config(chain_id, None, evm_limits, evm_configuration)
         }
     }
 }

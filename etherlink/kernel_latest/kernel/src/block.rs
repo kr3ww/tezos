@@ -689,13 +689,14 @@ mod tests {
     fn dummy_evm_config(evm_configuration: Config) -> EvmChainConfig {
         EvmChainConfig::create_config(
             DUMMY_CHAIN_ID,
+            None,
             EvmLimits::default(),
             evm_configuration,
         )
     }
 
     fn dummy_tez_config() -> MichelsonChainConfig {
-        MichelsonChainConfig::create_config(DUMMY_CHAIN_ID)
+        MichelsonChainConfig::create_config(DUMMY_CHAIN_ID, None)
     }
 
     fn dummy_configuration() -> Configuration {
