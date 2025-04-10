@@ -67,6 +67,8 @@ type outbox_message_filter =
       entrypoint : outbox_entrypoint_filter;
     }
 
+type external_interpreter = {enabled : bool}
+
 type t = {
   sc_rollup_address : Tezos_crypto.Hashed.Smart_rollup_address.t;
   boot_sector_file : string option;
@@ -101,6 +103,7 @@ type t = {
   history_mode : history_mode option;
   cors : Resto_cohttp.Cors.t;
   bail_on_disagree : bool;
+  external_interpreter : external_interpreter;
 }
 
 type error += Empty_operation_kinds_for_custom_mode
@@ -252,6 +255,8 @@ let default_gc_parameters =
 let default_history_mode = Full
 
 let default_execute_outbox_filter = []
+
+let default_external_interpreter = {enabled = false}
 
 let string_of_history_mode = function Archive -> "archive" | Full -> "full"
 
@@ -495,6 +500,15 @@ let outbox_messages_filter_encoding =
 let execute_outbox_messages_filter_encoding =
   Data_encoding.list outbox_messages_filter_encoding
 
+let external_interpreter_encoding =
+  let open Data_encoding in
+  conv (fun {enabled} -> enabled) (fun enabled -> {enabled})
+  @@ obj1
+       (req
+          "enabled"
+          ~description:"Run the interpreter for the PVM in an external process"
+          bool)
+
 let encoding default_display : t Data_encoding.t =
   let open Data_encoding in
   let dft =
@@ -539,6 +553,7 @@ let encoding default_display : t Data_encoding.t =
            history_mode;
            cors;
            bail_on_disagree;
+           external_interpreter;
          } ->
       ( ( ( sc_rollup_address,
             boot_sector_file,
@@ -568,8 +583,12 @@ let encoding default_display : t Data_encoding.t =
               irmin_cache_size,
               log_kernel_debug,
               unsafe_disable_wasm_kernel_checks ),
-            (no_degraded, gc_parameters, history_mode, cors, bail_on_disagree)
-          ) ) ))
+            ( no_degraded,
+              gc_parameters,
+              history_mode,
+              cors,
+              bail_on_disagree,
+              external_interpreter ) ) ) ))
     (fun ( ( ( sc_rollup_address,
                boot_sector_file,
                operators,
@@ -598,8 +617,12 @@ let encoding default_display : t Data_encoding.t =
                  irmin_cache_size,
                  log_kernel_debug,
                  unsafe_disable_wasm_kernel_checks ),
-               (no_degraded, gc_parameters, history_mode, cors, bail_on_disagree)
-             ) ) ) ->
+               ( no_degraded,
+                 gc_parameters,
+                 history_mode,
+                 cors,
+                 bail_on_disagree,
+                 external_interpreter ) ) ) ) ->
       {
         sc_rollup_address;
         boot_sector_file;
@@ -634,6 +657,7 @@ let encoding default_display : t Data_encoding.t =
         history_mode;
         cors;
         bail_on_disagree;
+        external_interpreter;
       })
     (merge_objs
        (merge_objs
@@ -732,7 +756,7 @@ let encoding default_display : t Data_encoding.t =
                    "unsafe-disable-wasm-kernel-checks"
                    Data_encoding.bool
                    false))
-             (obj5
+             (obj6
                 (dft "no-degraded" Data_encoding.bool false)
                 (dft
                    "gc-parameters"
@@ -740,7 +764,11 @@ let encoding default_display : t Data_encoding.t =
                    default_gc_parameters)
                 (opt "history-mode" history_mode_encoding)
                 (dft "cors" cors_encoding Resto_cohttp.Cors.default)
-                (dft "bail-on-disagree" bool false)))))
+                (dft "bail-on-disagree" bool false)
+                (dft
+                   "external-interpreter"
+                   external_interpreter_encoding
+                   default_external_interpreter)))))
 
 let encoding_no_default = encoding `Show
 
@@ -856,7 +884,8 @@ module Cli = struct
       ~boot_sector_file ~operators ~index_buffer_size ~irmin_cache_size
       ~log_kernel_debug ~no_degraded ~gc_frequency ~history_mode
       ~allowed_origins ~allowed_headers ~apply_unsafe_patches
-      ~unsafe_disable_wasm_kernel_checks ~bail_on_disagree =
+      ~unsafe_disable_wasm_kernel_checks ~bail_on_disagree
+      ~enable_external_interpreter =
     let open Lwt_result_syntax in
     let*? purposed_operators, default_operator =
       get_purposed_and_default_operators operators
@@ -925,6 +954,7 @@ module Cli = struct
                 Option.value ~default:default.allowed_origins allowed_origins;
             };
         bail_on_disagree;
+        external_interpreter = {enabled = enable_external_interpreter};
       }
 
   let patch_configuration_from_args configuration ~rpc_addr ~rpc_port
@@ -934,7 +964,8 @@ module Cli = struct
       ~sc_rollup_address ~boot_sector_file ~operators ~index_buffer_size
       ~irmin_cache_size ~log_kernel_debug ~no_degraded ~gc_frequency
       ~history_mode ~allowed_origins ~allowed_headers ~apply_unsafe_patches
-      ~unsafe_disable_wasm_kernel_checks ~bail_on_disagree =
+      ~unsafe_disable_wasm_kernel_checks ~bail_on_disagree
+      ~enable_external_interpreter =
     let open Lwt_result_syntax in
     let mode = Option.value ~default:configuration.mode mode in
     let*? () = check_custom_mode mode in
@@ -1032,6 +1063,12 @@ module Cli = struct
                   allowed_origins;
             };
         bail_on_disagree = bail_on_disagree || configuration.bail_on_disagree;
+        external_interpreter =
+          {
+            enabled =
+              enable_external_interpreter
+              || configuration.external_interpreter.enabled;
+          };
       }
 
   let create_or_read_config ~config_file ~rpc_addr ~rpc_port ~acl_override
@@ -1041,7 +1078,8 @@ module Cli = struct
       ~boot_sector_file ~operators ~index_buffer_size ~irmin_cache_size
       ~log_kernel_debug ~no_degraded ~gc_frequency ~history_mode
       ~allowed_origins ~allowed_headers ~apply_unsafe_patches
-      ~unsafe_disable_wasm_kernel_checks ~bail_on_disagree =
+      ~unsafe_disable_wasm_kernel_checks ~bail_on_disagree
+      ~enable_external_interpreter =
     let open Lwt_result_syntax in
     let*! exists_config = Lwt_unix.file_exists config_file in
     if exists_config then
@@ -1078,6 +1116,7 @@ module Cli = struct
           ~apply_unsafe_patches
           ~unsafe_disable_wasm_kernel_checks
           ~bail_on_disagree
+          ~enable_external_interpreter
       in
       return configuration
     else
@@ -1129,6 +1168,7 @@ module Cli = struct
           ~apply_unsafe_patches
           ~unsafe_disable_wasm_kernel_checks
           ~bail_on_disagree
+          ~enable_external_interpreter
       in
       return config
 end

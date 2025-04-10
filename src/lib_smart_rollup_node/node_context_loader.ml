@@ -247,6 +247,7 @@ module For_snapshots = struct
           loop_retry_delay = 10.;
           pre_images_endpoint = None;
           bail_on_disagree = false;
+          external_interpreter = {enabled = false};
         }
     in
     let*? l1_ctxt =
@@ -359,6 +360,7 @@ module Internal_for_tests = struct
           history_mode = None;
           cors = Resto_cohttp.Cors.default;
           bail_on_disagree = false;
+          external_interpreter = {enabled = false};
         }
     in
     let* lockfile = lock ~data_dir in

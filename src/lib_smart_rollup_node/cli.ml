@@ -626,3 +626,9 @@ let block_hash_or_level_param next =
              let*? b = Block_hash.of_b58check s in
              return (`Hash b)))
     next
+
+let external_interpreter_switch : (bool, Client_context.full) Tezos_clic.arg =
+  Tezos_clic.switch
+    ~long:"external-interpreter"
+    ~doc:"Run the interpreter for the PVM in an external process."
+    ()
