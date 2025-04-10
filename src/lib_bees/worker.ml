@@ -712,7 +712,7 @@ struct
                       loop ())
               | exception e ->
                   resolve resolver (Error (Any e)) ;
-                  raise e)
+                  loop ())
           | Some Shutdown ->
               (* If [Shutdown] is read, shutdown is already happening.
                  Propagate the info and loop, so that we will fall into the
