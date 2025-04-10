@@ -19,10 +19,7 @@ end
 
 module Request = struct
   type ('a, 'b) t =
-    | Closure : (string * (unit -> ('a, 'b) Result.t)) -> ('a, 'b) t
-    | Application :
-        (string * ('param -> ('result, 'error) Result.t) * 'param)
-        -> ('result, 'error) t
+    | Task : (string * ('param -> 'result) * 'param) -> ('result, 'error) t
 
   type view = string
 
@@ -30,9 +27,7 @@ module Request = struct
 
   let pp = Format.pp_print_string
 
-  let view = function
-    | Closure (name, _) -> "closure " ^ name
-    | Application (name, _, _) -> "application " ^ name
+  let view = function Task (name, _, _) -> "task(" ^ name ^ ")"
 end
 
 module Types = struct
@@ -43,19 +38,16 @@ end
 
 module Worker = Worker.MakeSingle (Name) (Request) (Types)
 
-module Handlers :
-  Worker.EIO_HANDLERS with type self = Worker.infinite Worker.queue Worker.t =
-struct
-  type self = Worker.infinite Worker.queue Worker.t
+type task_worker = Worker.infinite Worker.queue Worker.t
+
+module Handlers : Worker.EIO_HANDLERS with type self = task_worker = struct
+  type self = task_worker
 
   let on_request :
       self -> ('r, 'request_error) Request.t -> ('r, 'request_error) result =
-   fun _ request ->
-    match request with
-    | Closure (_, f) -> f ()
-    | Application (_, f, param) -> f param
+   fun _ request -> match request with Task (_, f, param) -> Ok (f param)
 
-  type launch_error = unit
+  type launch_error
 
   let on_launch _ _ _ = Ok ()
 
@@ -70,6 +62,13 @@ struct
   let on_close _ = ()
 end
 
+type launch_error = Handlers.launch_error
+
+type 'a message_error = 'a Worker.message_error =
+  | Closed of error list option
+  | Request_error of 'a
+  | Any of exn
+
 let worker name domains =
   let table = Worker.create_table Queue in
   Worker.launch_eio
@@ -81,7 +80,7 @@ let worker name domains =
     (module Handlers)
 
 let launch_task worker name func arg =
-  let r = Request.Closure (name, fun () -> Ok (func arg)) in
+  let r = Request.Task (name, func, arg) in
   Worker.Queue.push_request_and_wait_eio worker r |> Lwt_eio.Promise.await_eio
 
 let launch_tasks worker name func args =
