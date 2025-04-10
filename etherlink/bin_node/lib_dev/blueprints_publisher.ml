@@ -2,6 +2,7 @@
 (*                                                                           *)
 (* SPDX-License-Identifier: MIT                                              *)
 (* Copyright (c) 2024 Nomadic Labs <contact@nomadic-labs.com>                *)
+(* Copyright (c) 2025 Functori <contact@functori.com>                        *)
 (*                                                                           *)
 (*****************************************************************************)
 
@@ -137,9 +138,12 @@ module Worker = struct
   let publish_on_dal_precondition state use_dal_if_enabled level =
     state.enable_dal && use_dal_if_enabled && Z.(zero < level)
 
-  let publish self payload level ~use_dal_if_enabled =
+  let publish self ?use_dal_if_enabled payload level =
     let open Lwt_result_syntax in
     let state = state self in
+    let use_dal_if_enabled =
+      Option.value ~default:state.enable_dal use_dal_if_enabled
+    in
     (* We do not check if we succeed or not: this will be done when new L2
        heads come from the rollup node. *)
     witness_level self level ;
@@ -301,7 +305,7 @@ module Handlers = struct
     match request with
     | Publish {level; payload} ->
         protect @@ fun () ->
-        let* () = Worker.publish self payload level ~use_dal_if_enabled:true in
+        let* () = Worker.publish self payload level in
         return_unit
     | New_rollup_node_block rollup_block_lvl -> (
         protect @@ fun () ->
