@@ -182,7 +182,6 @@ pub trait ChainConfigTrait: Debug {
 
     fn get_chain_family(&self) -> ChainFamily;
 
-    #[allow(dead_code)]
     fn world_state(&self) -> RefPath;
 
     fn fmt_with_family(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
