@@ -23,6 +23,8 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+val protocol : Protocol_hash.t
+
 (** The RPC directory, specific to blocks, for this rollup node. *)
 val block_directory :
   Node_context.rw ->

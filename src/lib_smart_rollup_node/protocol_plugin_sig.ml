@@ -23,16 +23,6 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-(** Protocol specific RPC directory, used as a dynamic directory in the protocol
-    agnostic rollup node. *)
-module type RPC_DIRECTORY = sig
-  (** The RPC directory, specific to blocks of the protocol, for this rollup
-      node. *)
-  val block_directory :
-    Node_context.rw ->
-    (unit * Rollup_node_services.Arg.block_id) Tezos_rpc.Directory.t
-end
-
 (** Protocol specific functions to track attested DAL slots of L1 blocks. *)
 module type DAL_SLOTS_TRACKER = sig
   (** [process_head node_ctxt head] performs the following operations for a
@@ -282,8 +272,6 @@ end
     be registered to be made available to the rollup node.  *)
 module type S = sig
   include PARTIAL
-
-  module RPC_directory : RPC_DIRECTORY
 
   module Dal_slots_tracker : DAL_SLOTS_TRACKER
 

@@ -23,6 +23,8 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+type error += Unsupported_protocol of Protocol_hash.t
+
 (** {2 Protocol registration logic} *)
 
 type proto_plugin = (module Protocol_plugin_sig.S)

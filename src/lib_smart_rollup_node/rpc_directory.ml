@@ -918,8 +918,8 @@ let block_prefix =
 let protocol_directories = Protocol_hash.Table.create 3
 
 let build_protocol_directory node_ctxt proto =
-  let plugin =
-    match Protocol_plugins.proto_plugin_for_protocol proto with
+  let (module Plugin) =
+    match Rpc_protocol_plugins.get proto with
     | Error e ->
         Format.kasprintf
           Stdlib.failwith
@@ -930,8 +930,7 @@ let build_protocol_directory node_ctxt proto =
           e
     | Ok p -> p
   in
-  let (module Plugin) = plugin in
-  let block_directory = Plugin.RPC_directory.block_directory node_ctxt in
+  let block_directory = Plugin.block_directory node_ctxt in
   let full_static_dir =
     Tezos_rpc.Directory.merge
       (top_directory node_ctxt)

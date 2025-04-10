@@ -28,6 +28,8 @@
 open Rpc_directory_helpers
 open Protocol
 
+let protocol = Protocol.hash
+
 module Slot_pages_map = struct
   open Protocol
   open Alpha_context
