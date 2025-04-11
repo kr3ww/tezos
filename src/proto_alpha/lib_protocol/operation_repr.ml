@@ -2263,7 +2263,7 @@ type preattestation_specific = {slot : int}
 
 type attestation_specific = {slot : int; number_of_dal_attested_slots : int}
 
-type aggregate_specific = {committee : int list}
+type aggregate_specific = {committee_size : int}
 
 type consensus_kind_specific =
   | Consensus_weight_preattestation of preattestation_specific
@@ -2327,19 +2327,19 @@ let attestation_weight (Attestation {consensus_content; dal_content}) =
 let preattestations_aggregate_weight
     (Preattestations_aggregate
       {consensus_content = {level; round; block_payload_hash = _}; committee}) =
-  let committee = List.map Slot_repr.to_int committee in
+  let committee_size = List.length committee in
   {
     round_infos = round_infos ~level ~round;
-    kind_specific = Consensus_weight_aggregation {committee};
+    kind_specific = Consensus_weight_aggregation {committee_size};
   }
 
 let attestations_aggregate_weight
     (Attestations_aggregate
       {consensus_content = {level; round; block_payload_hash = _}; committee}) =
-  let committee = List.map Slot_repr.to_int committee in
+  let committee_size = List.length committee in
   {
     round_infos = round_infos ~level ~round;
-    kind_specific = Consensus_weight_aggregation {committee};
+    kind_specific = Consensus_weight_aggregation {committee_size};
   }
 
 (** Compute a {!double_baking_infos} and a {!Block_header_repr.hash}
@@ -2616,8 +2616,8 @@ let compare_round_infos (infos1 : round_infos) (infos2 : round_infos) =
     - {!Attestation}s are compared by [slot]: the smaller the better;
     when slots are equal, more attested DAL slots is better.
 
-    - {!Attestations_aggregate}s or {!Preattestations_aggregate}s are
-    compared by [committee] in lexicographic order.
+    - {!Attestations_aggregate}s or {!Preattestations_aggregate}s by
+    committee size: a larger committee is better.
 
     Note that two operations may be considered equal according to this
     comparison in spite of containing different data (e.g. different
@@ -2646,9 +2646,9 @@ let compare_consensus_weight (Weight_consensus w1) (Weight_consensus w2) =
         {slot = slot2; number_of_dal_attested_slots = n2} ) ->
       Compare.or_else (compare_reverse Compare.Int.compare slot1 slot2)
       @@ fun () -> Compare.Int.compare n1 n2
-  | ( Consensus_weight_aggregation {committee = committee1},
-      Consensus_weight_aggregation {committee = committee2} ) ->
-      List.compare Compare.Int.compare committee1 committee2
+  | ( Consensus_weight_aggregation {committee_size = n1},
+      Consensus_weight_aggregation {committee_size = n2} ) ->
+      Compare.Int.compare n1 n2
 
 (** {5 Comparison of valid voting operations} *)
 
