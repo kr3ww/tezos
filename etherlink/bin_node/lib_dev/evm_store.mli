@@ -143,6 +143,14 @@ module Blocks : sig
     Ethereum_types.quantity ->
     Transaction_object.t Ethereum_types.block option tzresult Lwt.t
 
+  (** [find_with_level ~full_transaction_object conn level] returns the block
+      if it's present in the storage. If [full_transaction_object] is set to true,
+      it will also retrieve the transactions objects part of the block. *)
+  val tez_find_with_level :
+    conn ->
+    Ethereum_types.quantity ->
+    L2_types.Tezos_block.block option tzresult Lwt.t
+
   (** Same as {!find_with_level} but finds with the block hash instead of block
       number. *)
   val find_with_hash :
