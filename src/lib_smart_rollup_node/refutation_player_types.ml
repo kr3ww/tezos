@@ -23,14 +23,25 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+type _ action =
+  | Inject : unit action
+  | Return_operation : L1_operation.t option action
+
 module Request = struct
   type ('a, 'b) t =
-    | Play : Game.t -> (unit, error trace) t
-    | Play_opening : Game.conflict -> (unit, error trace) t
+    | Play : 'a action * Game.t -> ('a, error trace) t
+    | Play_opening : 'a action * Game.conflict -> ('a, error trace) t
 
   type view = View : _ t -> view
 
   let view req = View req
+
+  type eaction = Action : 'a action -> eaction
+
+  let eaction_encoding =
+    let open Data_encoding in
+    string_enum
+      [("inject", Action Inject); ("return_operation", Action Return_operation)]
 
   let encoding =
     let open Data_encoding in
@@ -39,28 +50,33 @@ module Request = struct
         case
           (Tag 0)
           ~title:"Play"
-          (obj2 (req "request" (constant "play")) (req "game" Game.encoding))
-          (function View (Play g) -> Some ((), g) | _ -> None)
-          (fun ((), g) -> View (Play g));
+          (obj3
+             (req "request" (constant "play"))
+             (req "action" eaction_encoding)
+             (req "game" Game.encoding))
+          (function View (Play (a, g)) -> Some ((), Action a, g) | _ -> None)
+          (fun ((), Action a, g) -> View (Play (a, g)));
         case
           (Tag 1)
           ~title:"Play opening"
-          (obj2
+          (obj3
              (req "request" (constant "play_opening"))
+             (req "action" eaction_encoding)
              (req "conflict" Game.conflict_encoding))
-          (function View (Play_opening c) -> Some ((), c) | _ -> None)
-          (fun ((), c) -> View (Play_opening c));
+          (function
+            | View (Play_opening (a, c)) -> Some ((), Action a, c) | _ -> None)
+          (fun ((), Action a, c) -> View (Play_opening (a, c)));
       ]
 
   let pp ppf (View r) =
     match r with
-    | Play game ->
+    | Play (_, game) ->
         Format.fprintf
           ppf
           "Playing game %a"
           Data_encoding.Json.pp
           (Data_encoding.Json.construct Game.encoding game)
-    | Play_opening conflict ->
+    | Play_opening (_, conflict) ->
         Format.fprintf
           ppf
           "Playing opening move for conflict against staker %a at our \

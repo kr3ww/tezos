@@ -118,10 +118,16 @@ end) : IMPL = struct
 
   module Refutation = struct
     let init_and_play ~self ~conflict ~game ~level =
-      Refutation_player.init_and_play node_ctxt ~self ~conflict ~game ~level
+      Refutation_player.init_and_play
+        Inject
+        node_ctxt
+        ~self
+        ~conflict
+        ~game
+        ~level
 
     let play opponent game ~level =
-      Refutation_player.play opponent game ~level |> Lwt_result.ok
+      Refutation_player.play Inject opponent game ~level |> Lwt_result.ok
 
     let shutdown opponent = Refutation_player.shutdown opponent |> Lwt_result.ok
 
@@ -221,16 +227,24 @@ end) : IMPL = struct
         External_interpreter.Parameters.Refutation_init_and_play
           {self; conflict; game; level}
       in
-      let* res, _ = send_request interpreter request in
-      return res
+      let* op, _ = send_request interpreter request in
+      match op with
+      | None -> return_unit
+      | Some op ->
+          let* _hash = Injector.add_pending_operation op in
+          return_unit
 
     let play opponent game ~level =
       let open Lwt_result_syntax in
       let request =
         External_interpreter.Parameters.Refutation_play {opponent; game; level}
       in
-      let* res, _ = send_request interpreter request in
-      return res
+      let* op, _ = send_request interpreter request in
+      match op with
+      | None -> return_unit
+      | Some op ->
+          let* _hash = Injector.add_pending_operation op in
+          return_unit
 
     let shutdown opponent =
       let open Lwt_result_syntax in

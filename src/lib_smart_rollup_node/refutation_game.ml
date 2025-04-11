@@ -44,6 +44,7 @@
 *)
 
 open Game
+open Refutation_player_types
 
 let node_role ~self {alice; bob} =
   if Signature.Public_key_hash.equal alice self then Alice
@@ -63,7 +64,8 @@ let turn ~self game ({alice; bob} as players) =
 (** [inject_next_move node_ctxt ~refutation ~opponent ~commitment
       ~opponent_commitment] submits an L1 operation to
       issue the next move in the refutation game. *)
-let inject_next_move node_ctxt ~refutation ~opponent =
+let inject_next_move (type a) (action : a action) node_ctxt ~refutation
+    ~opponent : a tzresult Lwt.t =
   let open Lwt_result_syntax in
   let refute_operation =
     L1_operation.Refute
@@ -73,12 +75,15 @@ let inject_next_move node_ctxt ~refutation ~opponent =
         opponent;
       }
   in
-  let* _hash =
-    Injector.check_and_add_pending_operation
-      node_ctxt.config.mode
-      refute_operation
-  in
-  return_unit
+  match action with
+  | Return_operation -> return_some refute_operation
+  | Inject ->
+      let* _hash =
+        Injector.check_and_add_pending_operation
+          node_ctxt.config.mode
+          refute_operation
+      in
+      return_unit
 
 type pvm_intermediate_state =
   | Hash of State_hash.t
@@ -247,8 +252,8 @@ let next_move (module Plugin : Protocol_plugin_sig.S) node_ctxt state_cache
       let choice = agreed_start_chunk.tick in
       final_move choice
 
-let play_next_move plugin node_ctxt state_cache ~commitment_period_tick_offset
-    game opponent =
+let play_next_move (type a) (action : a action) plugin node_ctxt state_cache
+    ~commitment_period_tick_offset game opponent =
   let open Lwt_result_syntax in
   let* refutation =
     next_move
@@ -259,19 +264,23 @@ let play_next_move plugin node_ctxt state_cache ~commitment_period_tick_offset
       ~commitment_period_tick_offset
       game
   in
-  inject_next_move node_ctxt ~refutation ~opponent
+  inject_next_move action node_ctxt ~refutation ~opponent
 
-let play_timeout (node_ctxt : _ Node_context.t) stakers =
+let play_timeout (type a) (action : a action) (node_ctxt : _ Node_context.t)
+    stakers : a tzresult Lwt.t =
   let open Lwt_result_syntax in
   let timeout_operation =
     L1_operation.Timeout {rollup = node_ctxt.config.sc_rollup_address; stakers}
   in
-  let* _hash =
-    Injector.check_and_add_pending_operation
-      node_ctxt.config.mode
-      timeout_operation
-  in
-  return_unit
+  match action with
+  | Return_operation -> return_some timeout_operation
+  | Inject ->
+      let* _hash =
+        Injector.check_and_add_pending_operation
+          node_ctxt.config.mode
+          timeout_operation
+      in
+      return_unit
 
 let pick_timeout ~role timeout =
   match role with Alice -> timeout.alice_timeout | Bob -> timeout.bob_timeout
@@ -309,8 +318,15 @@ let register_turn_metric ~node_ctxt ~self ~game ~opponent ~plugin turn =
          Event.metrics_error (Format.asprintf "%a" pp_print_trace trace))
        (fun exn -> Event.metrics_error (Printexc.to_string exn))
 
-let play node_ctxt state_cache ~self ~commitment_period_tick_offset game
-    opponent =
+let act_when (type a) (action : a action) cond
+    (f : a action -> a tzresult Lwt.t) : a tzresult Lwt.t =
+  let open Lwt_result_syntax in
+  if not cond then
+    match action with Return_operation -> return_none | Inject -> return_unit
+  else f action
+
+let play (type a) (action : a action) node_ctxt state_cache ~self
+    ~commitment_period_tick_offset game opponent : a tzresult Lwt.t =
   let open Lwt_result_syntax in
   let index = make_index self opponent in
   let* plugin = Protocol_plugins.last_proto_plugin node_ctxt in
@@ -321,6 +337,7 @@ let play node_ctxt state_cache ~self ~commitment_period_tick_offset game
         register_turn_metric ~node_ctxt ~self ~game ~opponent ~plugin OurTurn
       in
       play_next_move
+        action
         plugin
         node_ctxt
         state_cache
@@ -335,7 +352,7 @@ let play node_ctxt state_cache ~self ~commitment_period_tick_offset game
       let* timeout_reached =
         Plugin.Refutation_game_helpers.timeout_reached node_ctxt ~self ~opponent
       in
-      when_ timeout_reached @@ fun () ->
+      act_when action timeout_reached @@ fun action ->
       Metrics.wrap (fun () ->
           let opponent = Signature.Public_key_hash.to_b58check opponent in
           Metrics.Refutation.(
@@ -343,9 +360,10 @@ let play node_ctxt state_cache ~self ~commitment_period_tick_offset game
               ~labels:[opponent; Int32.to_string game.start_level]
               Timeout)) ;
       let*! () = Refutation_game_event.timeout_detected opponent in
-      play_timeout node_ctxt index
+      play_timeout action node_ctxt index
 
-let play_opening_move node_ctxt (conflict : Octez_smart_rollup.Game.conflict) =
+let play_opening_move action node_ctxt
+    (conflict : Octez_smart_rollup.Game.conflict) =
   let open Lwt_syntax in
   let* () = Refutation_game_event.conflict_detected conflict in
   let player_commitment_hash =
@@ -358,4 +376,4 @@ let play_opening_move node_ctxt (conflict : Octez_smart_rollup.Game.conflict) =
     Octez_smart_rollup.Game.Start
       {player_commitment_hash; opponent_commitment_hash}
   in
-  inject_next_move node_ctxt ~refutation ~opponent:conflict.other
+  inject_next_move action node_ctxt ~refutation ~opponent:conflict.other

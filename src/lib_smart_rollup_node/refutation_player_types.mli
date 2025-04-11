@@ -23,12 +23,16 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+type _ action =
+  | Inject : unit action
+  | Return_operation : L1_operation.t option action
+
 module Request : sig
   (** Type of requests accepted by the refutation player. *)
   type ('a, 'b) t =
-    | Play : Game.t -> (unit, error trace) t
+    | Play : 'a action * Game.t -> ('a, error trace) t
         (** Play a step of an ongoing refutation game. *)
-    | Play_opening : Game.conflict -> (unit, error trace) t
+    | Play_opening : 'a action * Game.conflict -> ('a, error trace) t
         (** Play the opening move of a refutation game. *)
 
   type view = View : _ t -> view

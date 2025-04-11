@@ -57,14 +57,21 @@ type worker = Worker.infinite Worker.queue Worker.t
 
 let table = Worker.create_table Queue
 
-let on_play game
+let on_play action game
     Types.
       {node_ctxt; state_cache; self; opponent; commitment_period_tick_offset; _}
     =
-  play node_ctxt state_cache ~self ~commitment_period_tick_offset game opponent
+  play
+    action
+    node_ctxt
+    state_cache
+    ~self
+    ~commitment_period_tick_offset
+    game
+    opponent
 
-let on_play_opening conflict (Types.{node_ctxt; _} : Types.state) =
-  play_opening_move node_ctxt conflict
+let on_play_opening action conflict (Types.{node_ctxt; _} : Types.state) =
+  play_opening_move action node_ctxt conflict
 
 module Handlers = struct
   type self = worker
@@ -76,9 +83,10 @@ module Handlers = struct
    fun w request ->
     let state = Worker.state w in
     match request with
-    | Request.Play game -> protect @@ fun () -> on_play game state
-    | Request.Play_opening conflict ->
-        protect @@ fun () -> on_play_opening conflict state
+    | Request.Play (action, game) ->
+        protect @@ fun () -> on_play action game state
+    | Request.Play_opening (action, conflict) ->
+        protect @@ fun () -> on_play_opening action conflict state
 
   type launch_error = error trace
 
@@ -168,34 +176,56 @@ let should_move ~level game last_move_cache =
            sub level last_move_level
            > of_int Configuration.refutation_player_buffer_levels)
 
-let play w game ~(level : int32) =
+let nothing (type a) (action : a action) : a Lwt.t =
   let open Lwt_syntax in
+  match action with Inject -> return_unit | Return_operation -> return_none
+
+let push_action_request (type a) (action : a action) w ?(when_ok = fun () -> ())
+    (mk_request : a action -> (a, error trace) Request.t) : a Lwt.t =
+  let open Lwt_syntax in
+  match action with
+  | Inject ->
+      let* pushed = Worker.Queue.push_request w (mk_request Inject) in
+      if pushed then when_ok () ;
+      return_unit
+  | Return_operation -> (
+      let* op =
+        Worker.Queue.push_request_and_wait w (mk_request Return_operation)
+      in
+      match op with
+      | Error _ | Ok None -> return_none
+      | Ok (Some op) ->
+          when_ok () ;
+          return_some op)
+
+let play (type a) (action : a action) w game ~(level : int32) : a Lwt.t =
   let state = Worker.state w in
-  if should_move ~level game state.last_move_cache then (
-    let* pushed = Worker.Queue.push_request w (Request.Play game) in
-    if pushed then state.last_move_cache <- Some (game.Game.game_state, level) ;
-    return_unit)
-  else return_unit
+  if should_move ~level game state.last_move_cache then
+    push_action_request
+      action
+      w
+      (fun action -> Request.Play (action, game))
+      ~when_ok:(fun () ->
+        state.last_move_cache <- Some (game.Game.game_state, level))
+  else nothing action
 
-let play_opening w conflict =
-  let open Lwt_syntax in
-  let* (_pushed : bool) =
-    Worker.Queue.push_request w (Request.Play_opening conflict)
-  in
-  return_unit
+let play_opening (type a) (action : a action) w conflict : a Lwt.t =
+  push_action_request action w (fun action ->
+      Request.Play_opening (action, conflict))
 
-let init_and_play node_ctxt ~self ~conflict ~game ~level =
+let init_and_play action node_ctxt ~self ~conflict ~game ~level =
   let open Lwt_result_syntax in
   let* worker = init node_ctxt ~self ~conflict in
-  let*! () =
-    match game with
-    | None -> play_opening worker conflict
-    | Some game -> play worker game ~level
-  in
-  return_unit
+  Lwt_result.ok
+  @@
+  match game with
+  | None -> play_opening action worker conflict
+  | Some game -> play action worker game ~level
 
-let play opponent game ~level =
-  Worker.find_opt table opponent |> Option.iter_s (fun w -> play w game ~level)
+let play action opponent game ~level =
+  match Worker.find_opt table opponent with
+  | None -> nothing action
+  | Some w -> play action w game ~level
 
 let current_games () =
   List.map (fun (opponent, _worker) -> opponent) (Worker.list table)

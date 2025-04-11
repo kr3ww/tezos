@@ -54,13 +54,13 @@ module Parameters = struct
         game : Game.t option;
         level : int32;
       }
-        -> unit request
+        -> L1_operation.t option request
     | Refutation_play : {
         opponent : Signature.public_key_hash;
         game : Game.t;
         level : int32;
       }
-        -> unit request
+        -> L1_operation.t option request
     | Refutation_shutdown : Signature.public_key_hash -> unit request
     | Refutation_current_games : Signature.public_key_hash list request
 
@@ -359,8 +359,8 @@ module Parameters = struct
     | Produce_serialized_output_proof _ -> Data_encoding.string' Hex
     | Reconfigure_event_logging _ -> Data_encoding.unit
     | Shutdown -> assert false
-    | Refutation_init_and_play _ -> Data_encoding.unit
-    | Refutation_play _ -> Data_encoding.unit
+    | Refutation_init_and_play _ -> Data_encoding.option L1_operation.encoding
+    | Refutation_play _ -> Data_encoding.option L1_operation.encoding
     | Refutation_shutdown _ -> Data_encoding.unit
     | Refutation_current_games ->
         Data_encoding.list Signature.Public_key_hash.encoding
@@ -549,12 +549,20 @@ module Processing = struct
     | Refutation_init_and_play {self; conflict; game; level} ->
         let open Lwt_result_syntax in
         let*! res =
-          Refutation_player.init_and_play node_ctxt ~self ~conflict ~game ~level
+          Refutation_player.init_and_play
+            Return_operation
+            node_ctxt
+            ~self
+            ~conflict
+            ~game
+            ~level
         in
         continue res
     | Refutation_play {opponent; game; level} ->
         let open Lwt_result_syntax in
-        let*! res = Refutation_player.play opponent game ~level in
+        let*! res =
+          Refutation_player.play Return_operation opponent game ~level
+        in
         continue (Ok res)
     | Refutation_shutdown opponent ->
         let open Lwt_result_syntax in
