@@ -5,10 +5,6 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-(** This is the module where the type of the CLI arguments configuration is
-    created. An argument of this type will be passed to the main running
-    function of the agnostic baker. *)
-
 type error += Block_vote_file_not_found of string
 
 type error += Bad_minimal_fees of string
@@ -44,6 +40,7 @@ let () =
     (fun parameter -> Bad_minimal_fees parameter)
 
 (* Primitive argument parsers *)
+
 let string_parameter =
   Tezos_clic.parameter
     (fun (_cctxt : Tezos_client_base.Client_context.full) x ->
@@ -70,7 +67,16 @@ let per_block_vote_parameter =
             "unexpected vote: %s, expected either \"on\", \"off\", or \"pass\"."
             s)
 
+let directory_parameter =
+  let open Lwt_result_syntax in
+  Tezos_clic.parameter
+    (fun (_cctxt : Tezos_client_base.Client_context.full) p ->
+      let*! exists = Tezos_stdlib_unix.Lwt_utils_unix.dir_exists p in
+      if not exists then failwith "Directory doesn't exist: '%s'" p
+      else return p)
+
 (* Baker arguments *)
+
 let pidfile_arg =
   let open Lwt_result_syntax in
   Tezos_clic.arg
@@ -91,8 +97,7 @@ let may_lock_pidfile pidfile_opt f =
         ~filename:pidfile
         f
 
-let node_version_check_bypass_arg :
-    (bool, Tezos_client_base.Client_context.full) Tezos_clic.arg =
+let node_version_check_bypass_arg =
   Tezos_clic.switch
     ~long:"node-version-check-bypass"
     ~doc:
@@ -167,8 +172,7 @@ let force_apply_from_round_arg =
        from the specified round."
     int_parameter
 
-let keep_alive_arg :
-    (bool, Tezos_client_base.Client_context.full) Tezos_clic.arg =
+let keep_alive_arg =
   Tezos_clic.switch
     ~doc:
       "Keep the daemon process alive: when the connection with the node is \
@@ -277,8 +281,7 @@ let dal_node_endpoint_arg =
     ~doc:"endpoint of the DAL node, e.g. 'http://localhost:8933'"
     uri_parameter
 
-let without_dal_arg :
-    (bool, Tezos_client_base.Client_context.full) Tezos_clic.arg =
+let without_dal_arg =
   Tezos_clic.switch
     ~long:"without-dal"
     ~doc:
@@ -286,8 +289,7 @@ let without_dal_arg :
        node."
     ()
 
-let state_recorder_switch_arg :
-    (bool, Tezos_client_base.Client_context.full) Tezos_clic.arg =
+let state_recorder_switch_arg =
   Tezos_clic.switch
     ~long:"record-state"
     ~doc:
@@ -349,14 +351,6 @@ let baker_args =
     pre_emptive_forge_time_arg
     remote_calls_timeout_arg
 
-let directory_parameter =
-  let open Lwt_result_syntax in
-  Tezos_clic.parameter
-    (fun (_cctxt : Tezos_client_base.Client_context.full) p ->
-      let*! exists = Tezos_stdlib_unix.Lwt_utils_unix.dir_exists p in
-      if not exists then failwith "Directory doesn't exist: '%s'" p
-      else return p)
-
 let sources_param =
   Tezos_clic.seq_of_param
     (Tezos_client_base.Client_keys.Public_key_hash.source_param
@@ -385,7 +379,6 @@ type t = {
   remote_calls_timeout : Q.t option;
 }
 
-(** Create the configuration from the given arguments. *)
 let create_config
     ( pidfile,
       node_version_check_bypass,

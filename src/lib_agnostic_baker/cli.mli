@@ -5,6 +5,10 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+(** This is the module where the type of the CLI arguments configuration is
+    created. An argument of this type will be passed to the main running
+    function of the agnostic baker. *)
+
 (* Baker arguments *)
 
 val pidfile_arg :
@@ -118,6 +122,7 @@ type t = {
   remote_calls_timeout : Q.t option;
 }
 
+(** Create the configuration from the given arguments. *)
 val create_config :
   string option
   * bool
