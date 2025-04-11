@@ -4371,6 +4371,7 @@ let octez_shell =
         octez_protocol_compiler_alternative_hashes;
         octez_protocol_updater |> open_;
         octez_requester |> open_;
+        octez_bees |> open_;
         octez_workers |> open_;
         octez_validation |> open_;
         octez_version |> open_;

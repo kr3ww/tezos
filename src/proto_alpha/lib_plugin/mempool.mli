@@ -193,6 +193,12 @@ val sources_from_operation :
   Protocol.Alpha_context.packed_operation ->
   Tezos_crypto.Signature.public_key_hash list Lwt.t
 
+val check_signature :
+  Protocol.Validate.validation_state ->
+  Chain_id.t ->
+  Protocol.Alpha_context.packed_operation ->
+  unit tzresult
+
 module Internal_for_tests : sig
   open Protocol.Alpha_context
 

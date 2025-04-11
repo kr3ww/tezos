@@ -8,7 +8,12 @@
 
 module Validation = struct
   include Registerer.Registered
-  module Plugin = Plugin.Mempool
+
+  module Plugin = struct
+    include Plugin.Mempool
+
+    let check_signature = assert false
+  end
 end
 
 module RPC = struct

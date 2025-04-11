@@ -459,6 +459,7 @@ module Make_s
     (let* v_state, op, classification, replacements =
        Prevalidation_t.add_operation validation_state config op
      in
+     (* Start check_signature with on *)
      let to_replace =
        List.filter_map
          (fun (replaced_oph, new_classification) ->

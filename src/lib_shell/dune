@@ -25,6 +25,7 @@
   octez-protocol-compiler.alternative-hashes
   octez-shell-libs.protocol-updater
   octez-shell-libs.requester
+  octez-libs.tezos-bees
   octez-libs.tezos-workers
   octez-shell-libs.validation
   octez-libs.version
@@ -54,6 +55,7 @@
   -open Tezos_profiler_complex_backends
   -open Tezos_protocol_updater
   -open Tezos_requester
+  -open Tezos_bees
   -open Tezos_workers
   -open Tezos_validation
   -open Tezos_version

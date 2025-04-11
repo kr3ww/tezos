@@ -861,6 +861,118 @@ let sources_from_operation ctxt
   | Single (Manager_operation {source; _}) -> return @@ map_pkh_env [source]
   | Cons (Manager_operation {source; _}, _) -> return @@ map_pkh_env [source]
 
+(** Return the public key computed from a consensus operation content *)
+let get_consensus_operation_public_key ctxt level slot =
+  let open Lwt_result_syntax in
+  let* _, key =
+    Stake_distribution.slot_owner ctxt (Level.from_raw ctxt level) slot
+  in
+  return_some key.consensus_pk
+
+(** Return the public_key computed from an operation content  *)
+let get_operation_public_key (type kind) ctxt
+    (op : kind Kind.consensus Operation.t) =
+  let open Lwt_result_syntax in
+  match op.protocol_data.contents with
+  | Single (Preattestation e)
+  | Single (Attestation {consensus_content = e; dal_content = _}) ->
+      get_consensus_operation_public_key ctxt e.level e.slot
+  | Single (Preattestations_aggregate _) | Single (Attestations_aggregate _) ->
+      return_none
+
+(** Aggregate multiple public keys into one *)
+let get_aggregated_public_keys ctxt ({level; _} : consensus_aggregate_content)
+    committee =
+  let open Lwt_result_syntax in
+  let* public_keys =
+    List.map_es
+      (fun slot ->
+        let* (pk : Signature.public_key option) =
+          get_consensus_operation_public_key ctxt level slot
+        in
+        match pk with Some (Signature.Bls pk) -> return pk | _ -> assert false)
+      committee
+  in
+  match
+    Environment.Bls.aggregate_public_key_opt ~subgroup_check:false public_keys
+  with
+  | Some pk -> return_some (Signature.Bls pk : Signature.public_key)
+  | None -> assert false
+
+let get_block_header_public_key ctxt (block_header : Block_header.t) =
+  let open Lwt_result_syntax in
+  let*? level = Raw_level.of_int32 block_header.shell.level in
+  let level = Level.from_raw ctxt level in
+  let committee_size = Constants.consensus_committee_size ctxt in
+  let*? block_header_fitness = Fitness.from_raw block_header.shell.fitness in
+  let round = Fitness.round block_header_fitness in
+  let*? slot = Round.to_slot round ~committee_size in
+  let* _, key = Stake_distribution.slot_owner ctxt level slot in
+  return_some key.consensus_pk
+
+(** Return the public key by matching on each operations
+
+    Some operations are anonymous or don't have a public key.
+
+    Some operations are not implemented yet! *)
+let get_packed_operation_public_key ctxt
+    ({shell = _; protocol_data = Operation_data {contents; _}} : Main.operation)
+    =
+  let open Lwt_result_syntax in
+  match contents with
+  | Single (Failing_noop _) -> return_none
+  | Single (Preattestation {level; slot; _})
+  | Single (Attestation {consensus_content = {level; slot; _}; _}) ->
+      get_consensus_operation_public_key ctxt level slot
+  | Single (Preattestations_aggregate {consensus_content; committee})
+  | Single (Attestations_aggregate {consensus_content; committee}) ->
+      get_aggregated_public_keys ctxt consensus_content committee
+  | Single (Double_attestation_evidence {op1; _}) ->
+      get_operation_public_key ctxt op1
+  | Single (Double_preattestation_evidence {op1; _}) ->
+      get_operation_public_key ctxt op1
+  | Single (Dal_entrapment_evidence {attestation; _}) ->
+      let (Single (Attestation {consensus_content = {level; slot; _}; _})) =
+        attestation.protocol_data.contents
+      in
+      get_consensus_operation_public_key ctxt level slot
+  | Single (Double_baking_evidence {bh1; _}) ->
+      get_block_header_public_key ctxt bh1
+  | Single (Seed_nonce_revelation _)
+  | Single (Activate_account _)
+  | Single (Vdf_revelation _) ->
+      return_none
+  | Single (Drain_delegate {delegate; _}) ->
+      let* active_pk = Delegate.Consensus_key.active_pubkey ctxt delegate in
+      return_some active_pk.consensus_pk
+  | Single (Manager_operation {operation = Reveal pk; _})
+  | Cons (Manager_operation {operation = Reveal pk; _}, _) ->
+      return_some pk
+  | Single (Proposals {source; _})
+  | Single (Ballot {source; _})
+  | Single (Manager_operation {source; _})
+  | Cons (Manager_operation {source; _}, _) ->
+      let* pk = Contract.get_manager_key ctxt source in
+      return_some pk
+
+let check_signature validation_state chain_id (op : Protocol.operation) :
+    unit tzresult =
+  let context = Validate.get_initial_ctxt validation_state in
+  let public_key =
+    Lwt_eio.run_lwt_in_main @@ fun () ->
+    get_packed_operation_public_key context op
+  in
+  match public_key with
+  | Ok (Some public_key) ->
+      let (Operation_data protocol_data) = op.protocol_data in
+      let op : _ Alpha_context.operation = {shell = op.shell; protocol_data} in
+      let res =
+        Alpha_context.Operation.check_signature context public_key chain_id op
+      in
+      Environment.wrap_tzresult res
+  | Error err -> Error (Environment.wrap_tztrace err)
+  | Ok None -> assert false
+
 module Internal_for_tests = struct
   let default_config_with_clock_drift clock_drift =
     {default_config with clock_drift}

@@ -39,6 +39,9 @@ module type T = sig
       | `Refused of tztrace
       | `Outdated of tztrace ]
 
+    val check_signature :
+      validation_state -> Chain_id.t -> operation -> unit tzresult
+
     val conflict_handler : config -> Mempool.conflict_handler
 
     module Conflict_map : sig
@@ -103,6 +106,9 @@ module No_plugin (Proto : Registered_protocol.T) :
     let syntactic_check _ = Lwt.return `Well_formed
 
     let pre_filter _ _ _ = `Passed_prefilter (`Low [])
+
+    (* TODO: don't do this @albin and @mathias *)
+    let check_signature _ _ _ = Ok ()
 
     let conflict_handler _ ~existing_operation ~new_operation =
       if compare_operations existing_operation new_operation < 0 then `Replace

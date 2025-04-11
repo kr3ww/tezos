@@ -75,6 +75,10 @@ module type T = sig
       | `Refused of tztrace
       | `Outdated of tztrace ]
 
+    (** Perform signature checking on the operation. *)
+    val check_signature :
+      validation_state -> Chain_id.t -> operation -> unit tzresult
+
     (** Return a conflict handler for {!Mempool.add_operation}.
 
         See the documentation of type {!Mempool.conflict_handler} in
