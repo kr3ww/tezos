@@ -297,6 +297,7 @@ pub struct Config {
 	pub has_mcopy: bool,
 	/// Has blob instructions.
 	pub has_blob_instructions: bool,
+	pub secp256r1_enabled: bool,
 }
 
 impl Config {
@@ -355,6 +356,7 @@ impl Config {
 			has_transient_storage: false,
 			has_mcopy: false,
 			has_blob_instructions: false,
+			secp256r1_enabled: false,
 		}
 	}
 
@@ -413,6 +415,7 @@ impl Config {
 			has_transient_storage: false,
 			has_mcopy: false,
 			has_blob_instructions: false,
+			secp256r1_enabled: false,
 		}
 	}
 
@@ -523,6 +526,7 @@ impl Config {
 			has_transient_storage,
 			has_mcopy,
 			has_blob_instructions,
+			secp256r1_enabled: false,
 		}
 	}
 }
