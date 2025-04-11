@@ -24,11 +24,7 @@ let[@warning "-32"] may_start_profiler baking_dir =
 
 let lwt_run ~args () =
   let open Lwt_result_syntax in
-  let base_dir =
-    Option.value
-      ~default:Agnostic_baker_config.default_base_dir
-      (Run_args.get_base_dir args)
-  in
+  let base_dir = Run_args.get_base_dir args in
   let*! () =
     Client_main_run.init_logging (module Agnostic_baker_config) ~base_dir ()
   in

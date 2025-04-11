@@ -23,8 +23,9 @@ val is_man_cmd : string list -> bool
 val get_endpoint : string list -> string
 
 (** [get_base_dir args] returns the value associated to the [--base-dir] argument
-    amongst [args]. *)
-val get_base_dir : string list -> string option
+    amongst [args], and in its absence using the default base dir from the agnostic
+    baker configuration. *)
+val get_base_dir : string list -> string
 
 (** [keep_alive args] returns [true] iff [--keep-alive] (or [-K]) is amongst
     [args]. *)

@@ -45,8 +45,6 @@ let get_endpoint args =
   Option.value ~default:Parameters.default_node_endpoint
   @@ get_arg_value ~arg:endpoint_arg ~short_arg:endpoint_short_arg args
 
-let get_base_dir = get_arg_value ~arg:base_dir_arg ~short_arg:base_dir_short_arg
-
 let keep_alive_arg = "--keep-alive"
 
 let keep_alive_short_arg = "-K"
@@ -57,3 +55,7 @@ let keep_alive args =
       String.equal keep_alive_short_arg arg || String.equal keep_alive_arg arg)
     args
   |> Option.is_some
+
+let get_base_dir args =
+  Option.value ~default:Agnostic_baker_config.default_base_dir
+  @@ get_arg_value ~arg:base_dir_arg ~short_arg:base_dir_short_arg args
