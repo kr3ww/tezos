@@ -326,7 +326,6 @@ pub fn run_test(
         if output.log {
             write_out!(output_file, "Running unit test: {}", name);
         }
-        let precompiles = precompile_set::<EvalHost>(false);
         let mut evm_account_storage = init_account_storage().unwrap();
 
         let filler_source = prepare_filler_source(&host, &unit, opt)?;
@@ -343,6 +342,8 @@ pub fn run_test(
                 // Other tests are ignored
                 _ => continue,
             };
+
+            let precompiles = precompile_set::<EvalHost>(false, config.secp256r1_enabled);
 
             for test_execution in tests.iter() {
                 let data = test_execution.indexes.data;

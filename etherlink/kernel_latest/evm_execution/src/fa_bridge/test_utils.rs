@@ -27,9 +27,7 @@ use crate::{
     account_storage::{account_path, EthereumAccountStorage},
     configuration::EVMVersion,
     handler::{EvmHandler, ExecutionOutcome},
-    precompiles::{
-        self, precompile_set, FA_BRIDGE_PRECOMPILE_ADDRESS, SYSTEM_ACCOUNT_ADDRESS,
-    },
+    precompiles::{precompile_set, FA_BRIDGE_PRECOMPILE_ADDRESS, SYSTEM_ACCOUNT_ADDRESS},
     run_transaction,
     transaction_layer_data::CallContext,
     utilities::keccak256_hash,
@@ -81,7 +79,9 @@ pub fn deploy_mock_wrapper(
     ));
 
     let block = dummy_block_constants();
-    let precompiles = precompile_set::<MockKernelHost>(false);
+    let evm_config = EVMVersion::current_test_config();
+    let precompiles =
+        precompile_set::<MockKernelHost>(false, evm_config.secp256r1_enabled);
 
     set_balance(host, evm_account_storage, caller, U256::from(1_000_000));
     run_transaction(
@@ -89,7 +89,7 @@ pub fn deploy_mock_wrapper(
         &block,
         evm_account_storage,
         &precompiles,
-        &EVMVersion::current_test_config(),
+        &evm_config,
         None,
         *caller,
         [code, calldata.abi_encode()].concat(),
@@ -125,7 +125,9 @@ pub fn deploy_reentrancy_tester(
     ));
 
     let block = dummy_block_constants();
-    let precompiles = precompile_set::<MockKernelHost>(false);
+    let evm_config = EVMVersion::current_test_config();
+    let precompiles =
+        precompile_set::<MockKernelHost>(false, evm_config.secp256r1_enabled);
 
     set_balance(host, evm_account_storage, caller, U256::from(1_000_000));
     run_transaction(
@@ -133,7 +135,7 @@ pub fn deploy_reentrancy_tester(
         &block,
         evm_account_storage,
         &precompiles,
-        &EVMVersion::current_test_config(),
+        &evm_config,
         None,
         *caller,
         [code, calldata.abi_encode()].concat(),
@@ -157,14 +159,18 @@ pub fn run_fa_deposit(
     enable_fa_withdrawals: bool,
 ) -> ExecutionOutcome {
     let block = dummy_block_constants();
-    let precompiles = precompile_set::<MockKernelHost>(enable_fa_withdrawals);
+    let evm_config = EVMVersion::current_test_config();
+    let precompiles = precompile_set::<MockKernelHost>(
+        enable_fa_withdrawals,
+        evm_config.secp256r1_enabled,
+    );
 
     execute_fa_deposit(
         host,
         &block,
         evm_account_storage,
         &precompiles,
-        &EVMVersion::current_test_config(),
+        &evm_config,
         *caller,
         deposit,
         None,
@@ -386,15 +392,15 @@ pub fn fa_bridge_precompile_call_withdraw(
     caller: H160,
 ) -> ExecutionOutcome {
     let block = dummy_first_block();
-    let precompiles = precompiles::precompile_set::<MockKernelHost>(false);
-    let config = EVMVersion::current_test_config();
-
+    let evm_config = EVMVersion::current_test_config();
+    let precompiles =
+        precompile_set::<MockKernelHost>(false, evm_config.secp256r1_enabled);
     let mut handler = EvmHandler::new(
         host,
         evm_account_storage,
         caller,
         &block,
-        &config,
+        &evm_config,
         &precompiles,
         U256::from(21000),
         None,
