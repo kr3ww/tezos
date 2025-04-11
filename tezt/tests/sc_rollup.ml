@@ -176,11 +176,19 @@ let test_full_scenario ?supports ?regression ?hooks ~kind ?mode ?boot_sector
     ?commitment_period ?(parameters_ty = "string") ?challenge_window ?timeout
     ?timestamp ?rollup_node_name ?whitelist_enable ?whitelist ?operator
     ?operators ?(uses = fun _protocol -> []) ?rpc_external ?allow_degraded
-    ?kernel_debug_log ?preimages_dir {variant; tags; description} scenario =
+    ?kernel_debug_log ?preimages_dir ?external_interpreter
+    {variant; tags; description} scenario =
   let uses protocol =
     (Constant.octez_smart_rollup_node :: Option.to_list preimages_dir)
     @ uses protocol
     @ Sc_rollup_helpers.default_boot_sector_uses_of ~kind
+  in
+  let tags =
+    tags
+    @
+    match external_interpreter with
+    | Some true -> ["external_interpreter"]
+    | _ -> []
   in
   register_test
     ~kind
@@ -208,6 +216,13 @@ let test_full_scenario ?supports ?regression ?hooks ~kind ?mode ?boot_sector
       Some Constant.bootstrap1.alias
     else operator
   in
+  let external_interpreter =
+    match external_interpreter with
+    | Some v -> v
+    | None -> (
+        (* Activates external interpreter for Alpha by default *)
+        match protocol with Alpha -> true | _ -> false)
+  in
   let* rollup_node, sc_rollup =
     setup_rollup
       ~parameters_ty
@@ -220,6 +235,7 @@ let test_full_scenario ?supports ?regression ?hooks ~kind ?mode ?boot_sector
       ?operator
       ?operators
       ?allow_degraded
+      ~external_interpreter
       tezos_node
       tezos_client
   in
@@ -3176,14 +3192,15 @@ let test_can_stake ~kind =
   let* _ = Sc_rollup_node.wait_sync rollup_node ~timeout:20. in
   unit
 
-let test_refutation_scenario ?commitment_period ?challenge_window ~variant ~mode
-    ~kind ?(ci_disabled = false) ?uses ?(timeout = 60) ?timestamp ?boot_sector
-    ({allow_degraded; _} as scenario) =
+let test_refutation_scenario ?(regression = true) ?commitment_period
+    ?challenge_window ~variant ~mode ~kind ?(ci_disabled = false) ?uses
+    ?(timeout = 60) ?timestamp ?boot_sector
+    ({allow_degraded; external_interpreter; _} as scenario) =
   let regression =
     (* TODO: https://gitlab.com/tezos/tezos/-/issues/5313
        Disabled dissection regressions for parallel games, as it introduces
        flakyness. *)
-    List.compare_length_with scenario.loser_modes 1 <= 0
+    regression && List.compare_length_with scenario.loser_modes 1 <= 0
   in
   let tags =
     ["refutation"] @ if mode = Sc_rollup_node.Accuser then ["accuser"] else []
@@ -3202,6 +3219,7 @@ let test_refutation_scenario ?commitment_period ?challenge_window ~variant ~mode
     ?boot_sector
     ?challenge_window
     ~rollup_node_name:"honest"
+    ~external_interpreter
     ~allow_degraded
     {
       tags;
@@ -3453,6 +3471,24 @@ let test_bailout_refutation protocols =
        ~reset_honest_on:
          [("smart_rollup_node_conflict_detected.v0", 2, Some Bailout)]
        ~priority:`Priority_honest)
+    protocols
+
+(** Run one of the refutation tests for the external interpreter without
+    regressions. *)
+let test_refutation_external_interpreter protocols =
+  test_refutation_scenario
+    ~kind:"wasm_2_0_0"
+    ~mode:Operator
+    ~challenge_window:10
+    ~commitment_period:10
+    ~variant:"pvm_proof_2_external_interpreter"
+    ~regression:false
+    (refutation_scenario_parameters
+       ~loser_modes:["7 7 22_000_002_000"]
+       (inputs_for 10)
+       ~final_level:80
+       ~priority:`Priority_loser
+       ~external_interpreter:true)
     protocols
 
 (** Run the node in bailout mode, the node will exit with an error,
@@ -7397,6 +7433,7 @@ let register_protocol_independent () =
   test_injector_auto_discard protocols ;
   test_accuser protocols ;
   test_bailout_refutation protocols ;
+  test_refutation_external_interpreter protocols ;
   test_multiple_batcher_key ~kind protocols ;
   test_batcher_order_msgs ~kind protocols ;
   test_injector_uses_available_keys protocols ~kind ;

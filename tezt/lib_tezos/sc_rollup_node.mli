@@ -81,6 +81,7 @@ type argument =
   | Apply_unsafe_patches
   | Injector_retention_period of int
   | Acl_allow_all
+  | External_interpreter
 
 type event = {name : string; value : JSON.t; timestamp : float}
 
@@ -149,6 +150,7 @@ val create :
   ?gc_frequency:int ->
   ?history_mode:history_mode ->
   ?password_file:string ->
+  ?external_interpreter:bool ->
   mode ->
   Node.t ->
   t
@@ -176,6 +178,7 @@ val create_with_endpoint :
   ?gc_frequency:int ->
   ?history_mode:history_mode ->
   ?password_file:string ->
+  ?external_interpreter:bool ->
   mode ->
   Client.endpoint ->
   t

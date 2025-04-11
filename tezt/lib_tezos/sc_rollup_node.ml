@@ -113,6 +113,7 @@ type argument =
   | Apply_unsafe_patches
   | Injector_retention_period of int
   | Acl_allow_all
+  | External_interpreter
 
 let make_argument = function
   | Data_dir dir -> ["--data-dir"; dir]
@@ -136,6 +137,7 @@ let make_argument = function
   | Injector_retention_period nb_block ->
       ["--injector-retention-period"; string_of_int nb_block]
   | Acl_allow_all -> ["--acl-override"; "allow-all"]
+  | External_interpreter -> ["--external-interpreter"]
 
 let is_redundant = function
   | Data_dir _, Data_dir _
@@ -156,7 +158,8 @@ let is_redundant = function
   | Pre_images_endpoint _, Pre_images_endpoint _
   | Apply_unsafe_patches, Apply_unsafe_patches
   | Injector_retention_period _, Injector_retention_period _
-  | Acl_allow_all, Acl_allow_all ->
+  | Acl_allow_all, Acl_allow_all
+  | External_interpreter, External_interpreter ->
       true
   | Metrics_addr addr1, Metrics_addr addr2 -> addr1 = addr2
   | Metrics_addr _, _
@@ -178,7 +181,8 @@ let is_redundant = function
   | Pre_images_endpoint _, _
   | Apply_unsafe_patches, _
   | Injector_retention_period _, _
-  | Acl_allow_all, _ ->
+  | Acl_allow_all, _
+  | External_interpreter, _ ->
       false
 
 let make_arguments arguments = List.flatten (List.map make_argument arguments)
@@ -218,6 +222,7 @@ module Parameters = struct
     gc_frequency : int;
     history_mode : history_mode;
     password_file : string option;
+    external_interpreter : bool;
     mutable endpoint : Client.endpoint;
     mutable pending_ready : unit option Lwt.u list;
     mutable pending_level : (int * int option Lwt.u) list;
@@ -378,6 +383,7 @@ let runlike_argument rollup_node =
   @ optional_switch No_degraded (not rollup_node_state.allow_degraded)
   @ optional_arg (fun n -> Dal_node n) rollup_node_state.dal_node
   @ optional_arg (fun _ -> Acl_allow_all) rollup_node_state.runner
+  @ optional_switch External_interpreter rollup_node_state.external_interpreter
 
 let node_args rollup_node rollup_address =
   let mode = string_of_mode rollup_node.persistent_state.mode in
@@ -579,7 +585,7 @@ let create_with_endpoint ?runner ?path ?name ?color ?data_dir ?config_file
     ?(rpc_host = Constant.default_host) ?rpc_port ?(operators = [])
     ?default_operator ?(dal_node : Dal_node.t option) ?loser_mode
     ?(allow_degraded = false) ?(gc_frequency = 1) ?(history_mode = Full)
-    ?password_file mode endpoint =
+    ?password_file ?(external_interpreter = false) mode endpoint =
   let name = match name with None -> fresh_name () | Some name -> name in
   let data_dir =
     match data_dir with None -> Temp.dir name | Some dir -> dir
@@ -619,6 +625,7 @@ let create_with_endpoint ?runner ?path ?name ?color ?data_dir ?config_file
         gc_frequency;
         history_mode;
         password_file;
+        external_interpreter;
         pending_ready = [];
         pending_level = [];
         runner;
@@ -630,7 +637,8 @@ let create_with_endpoint ?runner ?path ?name ?color ?data_dir ?config_file
 let create ?runner ?path ?name ?color ?data_dir ?config_file ~base_dir
     ?remote_signer ?event_pipe ?metrics_addr ?metrics_port ?rpc_host ?rpc_port
     ?operators ?default_operator ?dal_node ?loser_mode ?allow_degraded
-    ?gc_frequency ?history_mode ?password_file mode (node : Node.t) =
+    ?gc_frequency ?history_mode ?password_file ?external_interpreter mode
+    (node : Node.t) =
   create_with_endpoint
     ?runner
     ?path
@@ -653,6 +661,7 @@ let create ?runner ?path ?name ?color ?data_dir ?config_file ~base_dir
     ?gc_frequency
     ?history_mode
     ?password_file
+    ?external_interpreter
     mode
     (Node node)
 
