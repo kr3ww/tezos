@@ -71,27 +71,6 @@ val pre_emptive_forge_time_arg :
 val remote_calls_timeout_arg :
   (Q.t option, Tezos_client_base.Client_context.full) Tezos_clic.arg
 
-val baker_args :
-  ( string option
-    * bool
-    * string option
-    * int64
-    * Q.t
-    * Q.t
-    * int option
-    * bool
-    * string option
-    * string option
-    * string option
-    * Uri.t option
-    * Uri.t option
-    * bool
-    * bool
-    * Q.t option
-    * Q.t option,
-    Tezos_client_base.Client_context.full )
-  Tezos_clic.options
-
 val directory_parameter :
   (string, Tezos_client_base.Client_context.full) Tezos_clic.parameter
 

@@ -5,6 +5,27 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+let baker_args =
+  let open Cli in
+  Tezos_clic.args17
+    pidfile_arg
+    node_version_check_bypass_arg
+    node_version_allowed_arg
+    minimal_fees_arg
+    minimal_nanotez_per_gas_unit_arg
+    minimal_nanotez_per_byte_arg
+    force_apply_from_round_arg
+    keep_alive_arg
+    liquidity_baking_toggle_vote_arg
+    adaptive_issuance_vote_arg
+    per_block_vote_file_arg
+    operations_arg
+    dal_node_endpoint_arg
+    without_dal_arg
+    state_recorder_switch_arg
+    pre_emptive_forge_time_arg
+    remote_calls_timeout_arg
+
 let run_with_local_node (module Plugin : Protocol_plugin_sig.S) args
     local_data_dir_path sources cctxt =
   let baking_mode = Some local_data_dir_path in
