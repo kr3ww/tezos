@@ -227,6 +227,7 @@ pub fn evm_precompile_set<Host: Runtime>() -> PrecompileBTreeMap<Host> {
 /// Factory function for generating the precompileset that the EVM kernel uses.
 pub fn precompile_set<Host: Runtime>(
     enable_fa_withdrawals: bool,
+    enable_secp256r1: bool,
 ) -> PrecompileBTreeMap<Host> {
     let mut precompiles = evm_precompile_set();
 
@@ -241,6 +242,14 @@ pub fn precompile_set<Host: Runtime>(
             fa_bridge_precompile as PrecompileFn<Host>,
         );
     }
+
+    if enable_secp256r1 {
+        precompiles.insert(
+            secp256r1::P256VERIFY,
+            secp256r1::p256_verify_precompile as PrecompileFn<Host>,
+        );
+    }
+
     precompiles
 }
 

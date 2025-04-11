@@ -336,7 +336,7 @@ impl ChainConfigTrait for EvmChainConfig {
         &self,
         enable_fa_bridge: bool,
     ) -> PrecompileBTreeMap<Host> {
-        precompile_set::<Host>(enable_fa_bridge)
+        precompile_set::<Host>(enable_fa_bridge, self.evm_config.secp256r1_enabled)
     }
 }
 

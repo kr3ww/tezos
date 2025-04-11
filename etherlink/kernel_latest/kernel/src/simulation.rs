@@ -461,7 +461,10 @@ impl Evaluation {
             }
         };
 
-        let precompiles = precompiles::precompile_set::<Host>(enable_fa_withdrawals);
+        let precompiles = precompiles::precompile_set::<Host>(
+            enable_fa_withdrawals,
+            evm_configuration.secp256r1_enabled,
+        );
 
         let gas_price = if let Some(gas_price) = self.gas_price {
             U256::from(gas_price)
@@ -755,7 +758,7 @@ mod tests {
             crate::block::GAS_LIMIT,
             H160::zero(),
         );
-        let precompiles = precompiles::precompile_set::<Host>(false);
+        let precompiles = precompiles::precompile_set::<Host>(false, false);
         let mut evm_account_storage = account_storage::init_account_storage().unwrap();
 
         let callee = None;
