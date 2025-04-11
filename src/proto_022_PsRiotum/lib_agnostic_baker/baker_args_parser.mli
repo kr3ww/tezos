@@ -16,7 +16,7 @@ open Protocol.Alpha_context
 (** [parse_configuration] simply transforms a configuration record type into a
     tuple containing the same values. *)
 val parse_configuration :
-  Cli.t ->
+  Configuration.t ->
   string option
   * bool
   * string option
