@@ -8,40 +8,33 @@
 (** This module offers transformation tools from protocol-independent types to
     protocol specific ones. In this particular instance, the agnostic baker CLI
     arguments are defined in a single place, outside the protocol code, and then
-    they are mapped, depending on the protocol context.
-*)
+    they are mapped, depending on the protocol context. *)
 
-open Protocol.Alpha_context
+open Protocol
+open Alpha_context
 
-(** [parse_configuration] simply transforms a configuration record type into a
-    tuple containing the same values. *)
-val parse_configuration :
-  Configuration.t ->
-  string option
-  * bool
-  * string option
-  * Tez.t
-  * Q.t
-  * Q.t
-  * int option
-  * bool
-  * Per_block_votes.per_block_vote option
-  * Per_block_votes.per_block_vote option
-  * string option
-  * Baking_configuration.Operations_source.t option
-  * Uri.t option
-  * bool
-  * Baking_configuration.state_recorder_config
-  * Q.t option
-  * Q.t option
+(** [parse_minimal_fees] parses integer valued fees to [Tez] values. *)
+val parse_minimal_fees : int64 -> Tez.t
 
-(** [parse_baking_mode baking_mode] maps a optional value to a [Local] or [Remote]
-    baking mode option. *)
+(** [parse_per_block_vote] parses string valued voting options to protocol
+    specific [Per_block_votes] values. *)
+val parse_per_block_vote :
+  string option -> Per_block_votes_repr.per_block_vote option
+
+(** [parse_operations] parses uri's to either [Remote] or [Local] operations sources. *)
+val parse_operations :
+  Uri.t option -> Baking_configuration.Operations_source.t option
+
+(** [parse_state_recorder] parses a boolean flag to either [Filesystem] or [Memory]
+    baking configuration. *)
+val parse_state_recorder : bool -> Baking_configuration.state_recorder_config
+
+(** [parse_baking_mode baking_mode] transforms a [None] into a [Remote] baking mode,
+    and a [Some path] into a [Local {local_data_dir_path = path}] baking mode. *)
 val parse_baking_mode : string option -> Baking_commands.baking_mode
 
-(** [parse_sources sources] maps all public key hashes to the version expected
-    by the protocol-specific baking main running function. *)
+(** [parse_sources sources] transforms signatures to [V1] version. *)
 val parse_sources :
-  Tezos_base.TzPervasives.Signature.public_key_hash list ->
-  (Tezos_base.TzPervasives.Signature.V1.public_key_hash list, tztrace) result
+  Tezos_base.TzPervasives.Signature.public_key_hash trace ->
+  (Tezos_base.TzPervasives.Signature.V1.public_key_hash trace, tztrace) result
   Lwt.t
