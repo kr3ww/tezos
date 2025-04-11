@@ -17,6 +17,7 @@ use evm::executor::stack::PrecompileFailure;
 use handler::{EvmHandler, ExecutionOutcome, ExecutionResult};
 use host::{path::RefPath, runtime::RuntimeError};
 use primitive_types::{H160, H256, U256};
+use std::cmp::max;
 use tezos_ethereum::{access_list::AccessList, block::BlockConstants};
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime::Runtime;
@@ -249,6 +250,19 @@ fn call_trace_error<Host: Runtime>(
     Ok(())
 }
 
+fn increased_calldata(call_data: &[u8], config: &Config) -> u64 {
+    call_data
+        .iter()
+        .map(|datum| {
+            if *datum == 0_u8 {
+                config.gas_transaction_zero_data_eip_7623
+            } else {
+                config.gas_transaction_non_zero_data_eip_7623
+            }
+        })
+        .sum()
+}
+
 /// Execute an Ethereum Transaction
 ///
 /// The function returns `Err` only if something is wrong with the kernel and/or the
@@ -310,6 +324,8 @@ where
         None
     };
 
+    let call_data_for_gas_computation = call_data.clone();
+
     if (!pay_for_gas)
         || handler.pre_pay_transactions(caller, gas_limit, effective_gas_price)?
     {
@@ -335,6 +351,25 @@ where
 
         match result {
             Ok(result) => {
+                // EIP-7623
+                // See: https://eips.ethereum.org/EIPS/eip-7623.
+                let result = {
+                    let gas_used = if result.gas_used != 0 {
+                        max(
+                            result.gas_used,
+                            21000
+                                + increased_calldata(
+                                    &call_data_for_gas_computation,
+                                    config,
+                                ),
+                        )
+                    } else {
+                        0
+                    };
+
+                    ExecutionOutcome { gas_used, ..result }
+                };
+
                 if do_refund(&result, pay_for_gas) {
                     let unused_gas = gas_limit.map(|gl| gl - result.gas_used);
                     handler.repay_gas(caller, unused_gas, effective_gas_price)?;
