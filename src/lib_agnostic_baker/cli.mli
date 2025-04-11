@@ -5,6 +5,8 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+(* Baker arguments *)
+
 val pidfile_arg :
   (string option, Tezos_client_base.Client_context.full) Tezos_clic.arg
 
@@ -13,12 +15,57 @@ val may_lock_pidfile :
   (unit -> 'a Error_monad.tzresult Lwt.t) ->
   'a Error_monad.tzresult Lwt.t
 
+val node_version_check_bypass_arg :
+  (bool, Tezos_client_base.Client_context.full) Tezos_clic.arg
+
+val node_version_allowed_arg :
+  (string option, Tezos_client_base.Client_context.full) Tezos_clic.arg
+
+val minimal_fees_arg :
+  (int64, Tezos_client_base.Client_context.full) Tezos_clic.arg
+
+val minimal_nanotez_per_gas_unit_arg :
+  (Q.t, Tezos_client_base.Client_context.full) Tezos_clic.arg
+
+val minimal_nanotez_per_byte_arg :
+  (Q.t, Tezos_client_base.Client_context.full) Tezos_clic.arg
+
+val force_apply_from_round_arg :
+  (int option, Tezos_client_base.Client_context.full) Tezos_clic.arg
+
 val keep_alive_arg :
   (bool, Tezos_client_base.Client_context.full) Tezos_clic.arg
+
+val liquidity_baking_toggle_vote_arg :
+  (string option, Tezos_client_base.Client_context.full) Tezos_clic.arg
+
+val adaptive_issuance_vote_arg :
+  (string option, Tezos_client_base.Client_context.full) Tezos_clic.arg
+
+val per_block_vote_file_arg :
+  (string option, Tezos_client_base.Client_context.full) Tezos_clic.arg
 
 val http_headers_env_variable : string
 
 val http_headers : (string * string) list option
+
+val operations_arg :
+  (Uri.t option, Tezos_client_base.Client_context.full) Tezos_clic.arg
+
+val dal_node_endpoint_arg :
+  (Uri.t option, Tezos_client_base.Client_context.full) Tezos_clic.arg
+
+val without_dal_arg :
+  (bool, Tezos_client_base.Client_context.full) Tezos_clic.arg
+
+val state_recorder_switch_arg :
+  (bool, Tezos_client_base.Client_context.full) Tezos_clic.arg
+
+val pre_emptive_forge_time_arg :
+  (Q.t option, Tezos_client_base.Client_context.full) Tezos_clic.arg
+
+val remote_calls_timeout_arg :
+  (Q.t option, Tezos_client_base.Client_context.full) Tezos_clic.arg
 
 val baker_args :
   ( string option
