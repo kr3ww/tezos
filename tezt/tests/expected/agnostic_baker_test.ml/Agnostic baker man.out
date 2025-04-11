@@ -175,7 +175,7 @@ Commands for editing and viewing the client's config file:
   config init 
     Create config file(s) based on the current CLI values.
 
-Commands related to the agnostic baker daemon.:
+Commands related to the agnostic baker daemon:
 
   run with local node <node_data_path> [<baker>...]
     Launch the baker daemon.
