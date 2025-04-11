@@ -42,6 +42,9 @@ Available services:
           Current and next protocol. 
     - GET /tezlink/describe
         RPCs documentation and input/output schema 
+    - GET /tezlink/monitor/heads/<chain_id>
+        Monitor all blocks that are successfully validated and applied by the
+        node and selected as the new head of the given chain. 
     - GET /tezlink/version
         Get information on the node version 
   - GET /version
