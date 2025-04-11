@@ -224,6 +224,10 @@ pub struct Config {
 	pub gas_transaction_zero_data: u64,
 	/// Gas paid for non-zero data in a transaction.
 	pub gas_transaction_non_zero_data: u64,
+	/// Gas paid for zero data in a transaction (see EIP-7623).
+	pub gas_transaction_zero_data_eip_7623: u64,
+	/// Gas paid for non-zero data in a transaction (see EIP-7623).
+	pub gas_transaction_non_zero_data_eip_7623: u64,
 	/// Gas paid per address in transaction access list (see EIP-2930).
 	pub gas_access_list_address: u64,
 	/// Gas paid per storage key in transaction access list (see EIP-2930).
@@ -320,6 +324,8 @@ impl Config {
 			gas_transaction_call: 21000,
 			gas_transaction_zero_data: 4,
 			gas_transaction_non_zero_data: 68,
+			gas_transaction_zero_data_eip_7623: 0,
+			gas_transaction_non_zero_data_eip_7623: 0,
 			gas_access_list_address: 0,
 			gas_access_list_storage_key: 0,
 			gas_account_access_cold: 0,
@@ -378,6 +384,8 @@ impl Config {
 			gas_transaction_call: 21000,
 			gas_transaction_zero_data: 4,
 			gas_transaction_non_zero_data: 16,
+			gas_transaction_zero_data_eip_7623: 0,
+			gas_transaction_non_zero_data_eip_7623: 0,
 			gas_access_list_address: 0,
 			gas_access_list_storage_key: 0,
 			gas_account_access_cold: 0,
@@ -456,6 +464,8 @@ impl Config {
 			has_transient_storage,
 			has_mcopy,
 			has_blob_instructions,
+			gas_transaction_zero_data_eip_7623,
+			gas_transaction_non_zero_data_eip_7623,
 		} = inputs;
 
 		// See https://eips.ethereum.org/EIPS/eip-2929
@@ -488,6 +498,8 @@ impl Config {
 			gas_transaction_call: 21000,
 			gas_transaction_zero_data: 4,
 			gas_transaction_non_zero_data: 16,
+			gas_transaction_zero_data_eip_7623,
+			gas_transaction_non_zero_data_eip_7623,
 			gas_access_list_address: 2400,
 			gas_access_list_storage_key,
 			gas_account_access_cold: 2600,
@@ -543,6 +555,8 @@ struct DerivedConfigInputs {
 	has_transient_storage: bool,
 	has_mcopy: bool,
 	has_blob_instructions: bool,
+	gas_transaction_zero_data_eip_7623: u64,
+	gas_transaction_non_zero_data_eip_7623: u64,
 }
 
 impl DerivedConfigInputs {
@@ -561,6 +575,8 @@ impl DerivedConfigInputs {
 			has_transient_storage: false,
 			has_mcopy: false,
 			has_blob_instructions: false,
+			gas_transaction_zero_data_eip_7623: 0,
+			gas_transaction_non_zero_data_eip_7623: 0,
 		}
 	}
 
@@ -579,6 +595,8 @@ impl DerivedConfigInputs {
 			has_transient_storage: false,
 			has_mcopy: false,
 			has_blob_instructions: false,
+			gas_transaction_zero_data_eip_7623: 0,
+			gas_transaction_non_zero_data_eip_7623: 0,
 		}
 	}
 
@@ -597,6 +615,8 @@ impl DerivedConfigInputs {
 			has_transient_storage: false,
 			has_mcopy: false,
 			has_blob_instructions: false,
+			gas_transaction_zero_data_eip_7623: 0,
+			gas_transaction_non_zero_data_eip_7623: 0,
 		}
 	}
 
@@ -616,6 +636,8 @@ impl DerivedConfigInputs {
 			has_transient_storage: false,
 			has_mcopy: false,
 			has_blob_instructions: false,
+			gas_transaction_zero_data_eip_7623: 0,
+			gas_transaction_non_zero_data_eip_7623: 0,
 		}
 	}
 
@@ -626,6 +648,16 @@ impl DerivedConfigInputs {
 			has_transient_storage: true,
 			has_mcopy: true,
 			has_blob_instructions: true,
+			..base
+		}
+	}
+
+	#[allow(dead_code)]
+	const fn prague() -> Self {
+		let base = Self::cancun();
+		Self {
+			gas_transaction_zero_data_eip_7623: 10,
+			gas_transaction_non_zero_data_eip_7623: 40,
 			..base
 		}
 	}
