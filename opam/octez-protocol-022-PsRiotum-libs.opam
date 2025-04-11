@@ -15,6 +15,7 @@ depends: [
   "tezos-protocol-022-PsRiotum" { = version }
   "bls12-381" { with-test & = version }
   "octez-rust-deps" { with-test & = version }
+  "lwt_eio"
   "octez-shell-libs" { = version }
   "uri" { >= "3.1.0" }
   "tezt" { >= "4.1.0" & < "5.0.0" }

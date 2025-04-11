@@ -8,6 +8,7 @@
  (libraries
   octez-libs.base
   tezos-protocol-021-PsQuebec.protocol
+  lwt_eio
   octez-protocol-021-PsQuebec-libs.smart-rollup)
  (flags
   (:standard)

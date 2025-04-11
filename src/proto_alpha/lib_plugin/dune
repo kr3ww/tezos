@@ -8,6 +8,7 @@
  (libraries
   octez-libs.base
   tezos-protocol-alpha.protocol
+  lwt_eio
   octez-protocol-alpha-libs.smart-rollup)
  (flags
   (:standard)

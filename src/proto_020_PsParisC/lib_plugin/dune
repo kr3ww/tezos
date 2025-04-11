@@ -8,6 +8,7 @@
  (libraries
   octez-libs.base
   tezos-protocol-020-PsParisC.protocol
+  lwt_eio
   octez-protocol-020-PsParisC-libs.smart-rollup)
  (flags
   (:standard)

@@ -6967,6 +6967,7 @@ let hash = Protocol.hash
             octez_base |> open_ ~m:"TzPervasives"
             |> error_monad_module N.(number <= 018);
             main |> open_;
+            lwt_eio |> if_ N.(number >= 020);
             octez_sc_rollup |> if_some |> if_ N.(number >= 016) |> open_;
           ]
         ~all_modules_except:["Plugin_registerer"]

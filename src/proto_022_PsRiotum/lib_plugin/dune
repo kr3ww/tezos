@@ -8,6 +8,7 @@
  (libraries
   octez-libs.base
   tezos-protocol-022-PsRiotum.protocol
+  lwt_eio
   octez-protocol-022-PsRiotum-libs.smart-rollup)
  (flags
   (:standard)
