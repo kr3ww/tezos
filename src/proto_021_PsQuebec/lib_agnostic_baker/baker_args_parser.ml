@@ -5,7 +5,7 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-open Configuration
+open Cli
 open Protocol.Alpha_context
 
 (** [parse_minimal_fees] parses integer valued fees to [Tez] values. *)
