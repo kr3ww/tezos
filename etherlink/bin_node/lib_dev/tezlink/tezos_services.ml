@@ -94,17 +94,16 @@ let register_with_conversion ~service ~impl ~convert_output dir =
 let register ~service ~impl dir = Tezos_rpc.Directory.register dir service impl
 
 (* TODO *)
-type tezlink_rpc_context = {
-  block : Tezos_shell_services.Block_services.block;
-  chain : Tezos_shell_services.Chain_services.chain;
-}
+type block = Tezos_shell_services.Block_services.block
+
+type chain = Tezos_shell_services.Chain_services.chain
+
+type tezlink_rpc_context = {block : block; chain : chain}
 
 type contract = Imported_protocol.Alpha_context.Contract.t
 
 (** Builds a [tezlink_rpc_context] from paths parameters. *)
-let make_env (chain : Tezos_shell_services.Chain_services.chain)
-    (block : Tezos_shell_services.Block_services.block) :
-    tezlink_rpc_context Lwt.t =
+let make_env (chain : chain) (block : block) : tezlink_rpc_context Lwt.t =
   Lwt.return {block; chain}
 
 module Tezlink_version = struct
@@ -229,6 +228,16 @@ module Imported_services = struct
         Protocol_types.Alpha_context.Constants.t )
       Tezos_rpc.Service.t =
     import_service Constants_services.all
+
+  let _header :
+      ( [`GET],
+        (unit * chain) * block,
+        (unit * chain) * block,
+        unit,
+        unit,
+        Block_services.block_header )
+      Tezos_rpc.Service.t =
+    Block_services.S.header
 end
 
 let block_directory_path =
