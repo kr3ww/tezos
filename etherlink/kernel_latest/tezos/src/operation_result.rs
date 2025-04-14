@@ -109,3 +109,18 @@ pub struct ManagerReceipt<M: ManagerKind> {
 pub enum OperationReceipt {
     RevealReceipt(ManagerReceipt<Reveal>),
 }
+
+pub fn produce_operation_result<M: ManagerKind>(
+    result: Result<M::Success, OperationError>,
+) -> ManagerReceipt<M> {
+    match result {
+        Ok(success) => ManagerReceipt {
+            balance_updates: vec![],
+            result: OperationStatus::Applied(success),
+        },
+        Err(operation_error) => ManagerReceipt {
+            balance_updates: vec![],
+            result: OperationStatus::Failed(vec![operation_error]),
+        },
+    }
+}
