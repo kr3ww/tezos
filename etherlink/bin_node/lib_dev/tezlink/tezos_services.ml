@@ -229,7 +229,7 @@ module Imported_services = struct
       Tezos_rpc.Service.t =
     import_service Constants_services.all
 
-  let _header :
+  let header :
       ( [`GET],
         (unit * chain) * block,
         (unit * chain) * block,
@@ -255,6 +255,27 @@ let version () =
   (* TODO: #7857 need proper implementation *)
   Lwt_result_syntax.return Tezlink_version.mock
 
+let register_header_dir (module Backend : Tezlink_backend_sig.S)
+    (base_dir : tezlink_rpc_context Tezos_rpc.Directory.t) =
+  let dir : ((unit * chain) * block) Tezos_rpc.Directory.t ref =
+    ref Tezos_rpc.Directory.empty
+  in
+  let register0 s f =
+    dir :=
+      Tezos_rpc.Directory.register
+        !dir
+        (Tezos_rpc.Service.subst0 s)
+        (fun block p q -> f block p q)
+  in
+  register0 Imported_services.header (fun (((), chain), block) () () ->
+      Backend.header chain block) ;
+  let mapped_dir =
+    Tezos_rpc.Directory.map
+      (fun {chain; block} -> Lwt.return (((), chain), block))
+      !dir
+  in
+  Tezos_rpc.Directory.merge base_dir mapped_dir
+
 (** Builds the directory registering services under `/chains/<main>/blocks/<head>/...`. *)
 let build_block_dir (module Backend : Tezlink_backend_sig.S) =
   let dir : tezlink_rpc_context Tezos_rpc.Directory.t =
@@ -277,6 +298,7 @@ let build_block_dir (module Backend : Tezlink_backend_sig.S) =
        ~service:Imported_services.constants
        ~impl:(fun {block; chain} () () -> Backend.constants chain block)
        ~convert_output:Tezlink_constants.convert
+  |> register_header_dir (module Backend : Tezlink_backend_sig.S)
 
 (** Builds the root director. *)
 let build_dir backend =

@@ -5,6 +5,8 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+open Tezlink_imports
+
 module type S = sig
   val current_level :
     [> `Main] ->
@@ -14,4 +16,9 @@ module type S = sig
 
   val constants :
     [> `Main] -> [> `Head of 'a] -> Tezlink_constants.t tzresult Lwt.t
+
+  val header :
+    [> `Main] ->
+    [> `Head of 'a] ->
+    (Block_services.block_header, tztrace) result Lwt.t
 end

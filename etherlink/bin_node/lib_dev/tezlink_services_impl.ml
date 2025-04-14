@@ -112,7 +112,7 @@ module Make (Backend : Backend) : Tezlink_backend_sig.S = struct
     in
     return Tezlink_constants.{fixed; parametric = Tezlink_constants.mainnet}
 
-  let _header chain block =
+  let header chain block =
     let open Lwt_result_syntax in
     (* TODO: #7831
        take chain into account
