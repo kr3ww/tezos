@@ -92,6 +92,8 @@ let create_handlers (type a) ?on_completion ?(slow = false) () =
       in
       Lwt.return_unit
 
+    let on_exception _ _ e = Lwt.return_error e
+
     let on_no_request _ = Lwt.return_unit
 
     let on_close _w = Lwt.return_unit

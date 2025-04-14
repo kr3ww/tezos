@@ -107,6 +107,12 @@ module type T = sig
       'request_error ->
       unit tzresult Lwt.t
 
+    (** A function called when [on_request] raises an exception.
+        If [on_exception] returns [Ok ()], the worker execution continues.
+        If it returns [Error e], [e] is re-raised. *)
+    val on_exception :
+      self -> ('a, 'request_error) Request.t -> exn -> (unit, exn) result Lwt.t
+
     (** A function called at the end of the worker loop in case of a
         successful treatment of the current request. *)
     val on_completion :
@@ -274,6 +280,9 @@ module type T = sig
       ('a, 'request_error) Request.t ->
       'request_error ->
       unit tzresult
+
+    val on_exception :
+      self -> ('a, 'request_error) Request.t -> exn -> (unit, exn) result
 
     val on_completion :
       self ->

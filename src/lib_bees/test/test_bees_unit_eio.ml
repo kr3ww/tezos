@@ -61,6 +61,8 @@ let create_handlers (type a) ?on_completion ?(slow = false) () =
               history := "RqErr" :: !history ;
               return_unit)
 
+    let on_exception _ _ e = Error e
+
     let on_completion w r _ _st =
       let history = Worker.state w in
       let () =
