@@ -204,6 +204,7 @@ let test_full_scenario ?supports ?regression ?hooks ~kind ?mode ?boot_sector
       ?challenge_window
       ?timeout
       ?whitelist_enable
+      ~minimal_block_delay:1
       ~riscv_pvm_enable
       protocol
   in
@@ -3161,7 +3162,7 @@ let test_refutation_scenario ?commitment_period ?challenge_window ~variant ~mode
     ~kind
     ?uses
     ~mode
-    ~timeout:60
+    ~timeout:1000
     ?challenge_window
     ~rollup_node_name:"honest"
     ~allow_degraded
@@ -7058,7 +7059,7 @@ let register_riscv ~protocols =
        ~loser_modes:["5 0 500000"]
        (inputs_for 10)
        ~final_level:1000
-       ~priority:`Priority_loser )
+       ~priority:`No_priority )
     protocols
 
 let register_riscv_jstz ~protocols =

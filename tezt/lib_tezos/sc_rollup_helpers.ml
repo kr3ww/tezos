@@ -309,7 +309,7 @@ let make_string_parameter name = function
   | None -> []
   | Some value -> [([name], `String value)]
 
-let setup_l1 ?timestamp ?bootstrap_smart_rollups ?bootstrap_contracts
+let setup_l1 ?timestamp:_ ?bootstrap_smart_rollups ?bootstrap_contracts
     ?commitment_period ?challenge_window ?timeout ?whitelist_enable
     ?rpc_external ?(riscv_pvm_enable = false) ?minimal_block_delay
     ?dal_incentives ?dal_rewards_weight protocol =
@@ -321,8 +321,7 @@ let setup_l1 ?timestamp ?bootstrap_smart_rollups ?bootstrap_contracts
         "minimal_block_delay"
         (Option.map string_of_int minimal_block_delay)
     @ make_string_parameter
-        "delay_increment_per_round"
-        (Option.map string_of_int minimal_block_delay)
+        "delay_increment_per_round" (Some "1")
     @ (if Protocol.number protocol >= 018 then
          make_bool_parameter "smart_rollup_private_enable" whitelist_enable
        else [])
@@ -348,10 +347,10 @@ let setup_l1 ?timestamp ?bootstrap_smart_rollups ?bootstrap_contracts
       parameters
   in
   let nodes_args =
-    Node.[Synchronisation_threshold 0; History_mode Archive; No_bootstrap_peers]
+    Node.[Connections 0; Synchronisation_threshold 0; History_mode Archive; No_bootstrap_peers]
   in
   Client.init_with_protocol
-    ?timestamp
+    ~timestamp:(Ago ((Client.Time.Span.of_seconds_exn 200.)))
     ~parameter_file
     `Client
     ~protocol
