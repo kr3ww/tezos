@@ -1,0 +1,30 @@
+#+OPTIONS: ^:nil
+
+#+ATTR_ORG: :width 2000 :align center
+[[file:diagram_prevalidator.svg]]
+
+Operation received:
+- on arrived (parsing)
+- pre-filter (fast, agnostic)
+- /Operation has been added to the pending operations/
+- Pending
+- [[file:src/lib_shell/prevalidator.ml::535][classify batch of pending operations]]:
+  - For each operation:
+    - remove from pending
+    - classify operation (returns ~validation_state~, ~validated_operation~, ~to_handle~):
+      - ~add_operation~ (queries to the protocol) ([[file:src/proto_alpha/lib_protocol/mempool_validation.ml::95]]:
+        - checks a lot of things and also checks the signature
+        - if the check is ok, checks that there are no conflicts with *PREVIOUSLY* checked operations
+      - updates the classification on the shell side: [[file:src/lib_shell/prevalidator.ml::561]]
+
+
+op1 op2 op3 ...
+op1 () T: 0
+op2 () T: 18
+op3 ( : conflict with op2) T: 21
+
+op1 op2 op3 ...
+op1 () T: 0
+op2 (󰇘) T: 1
+op3 () T: 4
+op2 ( : conflict with op3) T: 19

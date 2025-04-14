@@ -457,9 +457,17 @@ module Make_s
       | Low _ -> "classify_operation : manager"
     in
     (let* v_state, op, classification, replacements =
+       (* Check that the operation is valid according to the protocol
+          This also calls check_signature if it hasn't already been checked *)
        Prevalidation_t.add_operation validation_state config op
+       (* This function would check and add to the mempool *)
+       (* Let's split it and just check *)
      in
-     (* Start check_signature with on *)
+     (* if classification == 'Validated
+        then check_signature (callback add to classification.validated)
+        else add to classification.refused/branch_... *)
+     (* Start the check_signature task worker here and only check signature if
+        the operation is valid *)
      let to_replace =
        List.filter_map
          (fun (replaced_oph, new_classification) ->
@@ -467,6 +475,11 @@ module Make_s
          replacements
      in
      let to_handle = (op, classification) :: to_replace in
+     (* Check signature is over:
+        take the mutex
+        Update the mempool structs
+        Notify the shell to update its structs
+        release the mutex *)
      let validated_operation =
        match classification with
        | `Validated ->
@@ -623,6 +636,8 @@ module Make_s
         Lwt.pause ())
     [@profiler.aggregate_s
       {verbosity = Notice} "update_advertised_mempool_fields"])
+
+  let _f = Format.eprintf
 
   let handle_unprocessed pv =
     let open Lwt_syntax in
