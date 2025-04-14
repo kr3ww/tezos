@@ -8,6 +8,8 @@ use tezos_crypto_rs::{
     public_key, public_key_hash, signature, PublicKeySignatureVerifier, PublicKeyWithHash,
 };
 
+pub mod encrypted_secret_key;
+
 macro_rules! bind_hash {
     ($bind_name:ident, $name:ty) => {
         #[derive(uniffi::Object)]
