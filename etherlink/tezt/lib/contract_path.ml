@@ -25,6 +25,9 @@ let fast_withdrawal_abi_path () =
 let fa_withdrawal_abi_path () =
   Base.(project_root // "etherlink/tezos_contracts/fa_withdrawal.abi")
 
+let secp256r1_abi_path () =
+  Base.(project_root // "etherlink/tezos_contracts/secp256r1.abi")
+
 let service_provider_path () =
   Base.(project_root // "etherlink/tezos_contracts/service_provider.tz")
 

@@ -711,3 +711,6 @@ val list_events :
 
 (** Switch history mode of an EVM node with command switch history. *)
 val switch_history_mode : t -> history_mode -> (Process.t, unit) runnable
+
+val replay_blueprint :
+  ?profile:bool -> from:string -> t -> (Process.t, unit) runnable

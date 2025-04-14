@@ -13067,6 +13067,112 @@ let test_durable_storage_consistency =
   in
   unit
 
+let extract_components ~pk ~expected_sig =
+  let open Bytes in
+  (* Extract r and s from the 64-byte signature *)
+  let sig_bytes = expected_sig in
+  let r = sub sig_bytes 0 32 in
+  let s = sub sig_bytes 32 32 in
+
+  (* Extract x and y from the 65-byte public key (first byte is 0x04) *)
+  let pk_bytes = pk in
+  let x = sub pk_bytes 1 32 in
+  let y = sub pk_bytes 33 32 in
+
+  (r, s, x, y)
+
+let test_secp256r1_precompile =
+  let commitment_period = 5 and challenge_window = 5 in
+  register_all
+    ~tags:["secp256r1"; "precompile"]
+    ~title:"Test Secp256r1 precompile for ECDSA signature verification"
+    ~commitment_period
+    ~challenge_window
+    ~use_multichain:Register_without_feature
+    ~time_between_blocks:Nothing
+    ~kernels:[Kernel.Ghostnet; Kernel.Latest]
+  @@ fun {sequencer; observer; evm_version; _} _protocol ->
+  let produce_block () = Rpc.produce_block sequencer in
+
+  let endpoint = Evm_node.endpoint sequencer in
+
+  let* secp256r1_contract =
+    Solidity_contracts.call_secp256r1_precompile evm_version
+  in
+  let sender = Eth_account.bootstrap_accounts.(0) in
+  (* deploy the contract *)
+  let* () =
+    Eth_cli.add_abi
+      ~label:secp256r1_contract.label
+      ~abi:secp256r1_contract.abi
+      ()
+  in
+  let* secp256r1_contract_address, _tx =
+    Eth_cli.deploy
+      ~source_private_key:sender.Eth_account.private_key
+      ~endpoint
+      ~abi:secp256r1_contract.label
+      ~bin:secp256r1_contract.bin
+    |> wait_for_application ~produce_block
+  in
+
+  let msg =
+    Bytes.of_string
+      "\x1c\xcb\xe9\x1c\x07\x5f\xc7\xf4\xf0\x33\xbf\xa2\x48\xdb\x8f\xcc\xd3\x56\x5d\xe9\x4b\xbf\xb1\x2f\x3c\x59\xff\x46\xc2\x71\xbf\x83"
+  in
+  let _sk =
+    Bytes.of_string
+      "\x51\x9b\x42\x3d\x71\x5f\x8b\x58\x1f\x4f\xa8\xee\x59\xf4\x77\x1a\x5b\x44\xc8\x13\x0b\x4e\x3e\xac\xca\x54\xa5\x6d\xda\x72\xb4\x64"
+  in
+  let pk =
+    Bytes.of_string
+      "\x04\x1c\xcb\xe9\x1c\x07\x5f\xc7\xf4\xf0\x33\xbf\xa2\x48\xdb\x8f\xcc\xd3\x56\x5d\xe9\x4b\xbf\xb1\x2f\x3c\x59\xff\x46\xc2\x71\xbf\x83\xce\x40\x14\xc6\x88\x11\xf9\xa2\x1a\x1f\xdb\x2c\x0e\x61\x13\xe0\x6d\xb7\xca\x93\xb7\x40\x4e\x78\xdc\x7c\xcd\x5c\xa8\x9a\x4c\xa9"
+  in
+  let expected_sig =
+    Bytes.of_string
+      "\xf3\xac\x80\x61\xb5\x14\x79\x5b\x88\x43\xe3\xd6\x62\x95\x27\xed\x2a\xfd\x6b\x1f\x6a\x55\x5a\x7a\xca\xbb\x5e\x6f\x79\xc8\xc2\xac\xcf\xa7\x40\xfe\xc7\x67\x96\xd2\xe3\x92\x16\xbe\x7e\xbf\x58\x0e\xa3\xc0\xef\x4b\xb0\x0a\xb2\xe7\xe4\x20\x84\x34\xf4\x5f\x8c\x9c"
+  in
+
+  let r, s, x, y = extract_components ~pk ~expected_sig in
+
+  let* tx_hash =
+    Eth_cli.contract_send
+      ~source_private_key:sender.Eth_account.private_key
+      ~endpoint
+      ~abi_label:secp256r1_contract.label
+      ~address:secp256r1_contract_address
+      ~method_call:
+        (Printf.sprintf
+           "verify(\"0x%s\", \"0x%s\", \"0x%s\", \"0x%s\", \"0x%s\")"
+           Hex.(show (of_bytes msg))
+           Hex.(show (of_bytes r))
+           Hex.(show (of_bytes s))
+           Hex.(show (of_bytes x))
+           Hex.(show (of_bytes y)))
+      ~gas:30_000_000
+    |> wait_for_application ~produce_block
+  in
+
+  let*@! receipt = Rpc.get_transaction_receipt ~tx_hash sequencer in
+
+  Check.(
+    (receipt.status = true)
+      bool
+      ~error_msg:
+        "Expecting the signature to verify correctly with the secp256r1 \
+         signature verification precompile") ;
+
+  let*@ head = Rpc.block_number sequencer in
+
+  let*! () =
+    Evm_node.replay_blueprint
+      ~from:Int32.(to_string (pred head))
+      ~profile:true
+      observer
+  in
+
+  unit
+
 let protocols = Protocol.all
 
 let () =
@@ -13245,4 +13351,5 @@ let () =
   test_tezlink_protocols [Alpha] ;
   test_tezlink_version [Alpha] ;
   test_tezlink_constants [Alpha] ;
-  test_tezlink_produceBlock [Alpha]
+  test_tezlink_produceBlock [Alpha] ;
+  test_secp256r1_precompile [Alpha]

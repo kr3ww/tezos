@@ -1979,3 +1979,19 @@ let switch_history_mode evm_node history =
   in
   let process = spawn_command evm_node args in
   {Runnable.value = process; run}
+
+let replay_blueprint ?(profile = false) ~from evm_node =
+  let args =
+    [
+      "replay";
+      "blueprint";
+      from;
+      "--data-dir";
+      data_dir evm_node;
+      "--disable-da-fees";
+    ]
+    @ if profile then ["--profile"] else []
+  in
+  let run process = Process.check process in
+  let process = spawn_command evm_node args in
+  {Runnable.value = process; run}

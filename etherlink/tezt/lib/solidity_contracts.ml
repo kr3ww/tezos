@@ -420,8 +420,16 @@ let delegatecall_delegated =
     ~label:"delegatecall_delegated"
     ~contract:"Delegated"
 
+let call_secp256r1_precompile =
+  compile_contract
+    ~source:(solidity_contracts_path ^ "/secp256r1_precompile.sol")
+    ~label:"secp256r1_precompile"
+    ~contract:"P256Verifier"
+
 module Precompile = struct
   let withdrawal = "0xff00000000000000000000000000000000000001"
 
   let fa_withdrawal = "0xff00000000000000000000000000000000000002"
+
+  let secp256r1 = "0x0000000000000000000000000000000000000100"
 end
