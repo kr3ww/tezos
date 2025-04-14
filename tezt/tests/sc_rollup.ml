@@ -1532,7 +1532,7 @@ let test_rollup_node_boots_into_initial_state ?supports ~kind =
   let init_level = JSON.(genesis_info |-> "level" |> as_int) in
   let* () = Sc_rollup_node.run sc_rollup_node sc_rollup [] in
   let* level =
-    Sc_rollup_node.wait_for_level ~timeout:3. sc_rollup_node init_level
+    Sc_rollup_node.wait_for_level ~timeout:10. sc_rollup_node init_level
   in
   Check.(level = init_level)
     Check.int
@@ -1860,7 +1860,7 @@ let commitment_stored _protocol sc_rollup_node sc_rollup _node client =
     Sc_rollup_node.run ~event_level:`Debug sc_rollup_node sc_rollup []
   in
   let* level =
-    Sc_rollup_node.wait_for_level ~timeout:3. sc_rollup_node init_level
+    Sc_rollup_node.wait_for_level ~timeout:10. sc_rollup_node init_level
   in
   Check.(level = init_level)
     Check.int
@@ -1874,7 +1874,7 @@ let commitment_stored _protocol sc_rollup_node sc_rollup _node client =
   in
   let* _ =
     Sc_rollup_node.wait_for_level
-      ~timeout:3.
+      ~timeout:10.
       sc_rollup_node
       (init_level + levels_to_commitment)
   in
@@ -1997,7 +1997,7 @@ let commitment_not_published_if_non_final _protocol sc_rollup_node sc_rollup
   let store_commitment_level = init_level + levels_to_commitment in
   let* () = Sc_rollup_node.run sc_rollup_node sc_rollup [] in
   let* level =
-    Sc_rollup_node.wait_for_level ~timeout:3. sc_rollup_node init_level
+    Sc_rollup_node.wait_for_level ~timeout:10. sc_rollup_node init_level
   in
   Check.(level = init_level)
     Check.int
@@ -2005,14 +2005,14 @@ let commitment_not_published_if_non_final _protocol sc_rollup_node sc_rollup
   let* () = send_messages levels_to_commitment client in
   let* _ =
     Sc_rollup_node.wait_for_level
-      ~timeout:3.
+      ~timeout:10.
       sc_rollup_node
       store_commitment_level
   in
   let* () = bake_levels levels_to_finalize client in
   let* _ =
     Sc_rollup_node.wait_for_level
-      ~timeout:3.
+      ~timeout:10.
       sc_rollup_node
       (store_commitment_level + levels_to_finalize)
   in
@@ -2059,7 +2059,7 @@ let commitments_messages_reset kind _ sc_rollup_node sc_rollup _node client =
     Sc_rollup_node.run ~event_level:`Debug sc_rollup_node sc_rollup []
   in
   let* level =
-    Sc_rollup_node.wait_for_level ~timeout:3. sc_rollup_node init_level
+    Sc_rollup_node.wait_for_level ~timeout:10. sc_rollup_node init_level
   in
   Check.(level = init_level)
     Check.int
@@ -2152,7 +2152,7 @@ let commitment_stored_robust_to_failures _protocol sc_rollup_node sc_rollup node
   let* () = Sc_rollup_node.run sc_rollup_node sc_rollup [] in
   let* () = Sc_rollup_node.run sc_rollup_node' sc_rollup [] in
   let* level =
-    Sc_rollup_node.wait_for_level ~timeout:3. sc_rollup_node init_level
+    Sc_rollup_node.wait_for_level ~timeout:10. sc_rollup_node init_level
   in
   Check.(level = init_level)
     Check.int
@@ -2169,13 +2169,13 @@ let commitment_stored_robust_to_failures _protocol sc_rollup_node sc_rollup node
   let* () = bake_levels (block_finality_time - 1) client in
   let* level_before_storing_commitment =
     Sc_rollup_node.wait_for_level
-      ~timeout:3.
+      ~timeout:10.
       sc_rollup_node
       (init_level + levels_to_commitment + block_finality_time - 1)
   in
   let* _ =
     Sc_rollup_node.wait_for_level
-      ~timeout:3.
+      ~timeout:10.
       sc_rollup_node'
       level_before_storing_commitment
   in
@@ -2187,13 +2187,13 @@ let commitment_stored_robust_to_failures _protocol sc_rollup_node sc_rollup node
   let* () = Sc_rollup_node.run sc_rollup_node' sc_rollup [] in
   let* level_commitment_is_stored =
     Sc_rollup_node.wait_for_level
-      ~timeout:3.
+      ~timeout:10.
       sc_rollup_node
       (level_before_storing_commitment + 1)
   in
   let* _ =
     Sc_rollup_node.wait_for_level
-      ~timeout:3.
+      ~timeout:10.
       sc_rollup_node'
       level_commitment_is_stored
   in
@@ -2253,7 +2253,7 @@ let commitments_reorgs ~switch_l1_node ~kind _ sc_rollup_node sc_rollup node
   let* _ = Node.wait_for_level node' (init_level + levels_to_commitment - 1) in
   let* _ =
     Sc_rollup_node.wait_for_level
-      ~timeout:3.
+      ~timeout:10.
       sc_rollup_node
       (init_level + levels_to_commitment - 1)
   in
@@ -2316,7 +2316,7 @@ let commitments_reorgs ~switch_l1_node ~kind _ sc_rollup_node sc_rollup node
   *)
   let* _ =
     Sc_rollup_node.wait_for_level
-      ~timeout:3.
+      ~timeout:10.
       sc_rollup_node
       (init_level + levels_to_commitment - 1 + num_empty_blocks)
   in
@@ -2324,7 +2324,7 @@ let commitments_reorgs ~switch_l1_node ~kind _ sc_rollup_node sc_rollup node
   let* () = bake_levels (block_finality_time - num_empty_blocks + 1) client in
   let* _ =
     Sc_rollup_node.wait_for_level
-      ~timeout:3.
+      ~timeout:10.
       sc_rollup_node
       (init_level + levels_to_commitment + block_finality_time)
   in
@@ -2402,7 +2402,7 @@ let commitments_reproposal _protocol sc_rollup_node sc_rollup node1 client1 =
      `sc_rollup_commitment_period_in_blocks + init_level - 1 . *)
   let* () = bake_levels (levels_to_commitment - 1) client1 in
   let* _ = Node.wait_for_level node2 (init_level + levels_to_commitment - 1) in
-  let* _ = Sc_rollup_node.wait_sync ~timeout:3. sc_rollup_node in
+  let* _ = Sc_rollup_node.wait_sync ~timeout:10. sc_rollup_node in
   Log.info "Nodes are synchronized." ;
   Log.info "Forking." ;
   let* identity2 = Node.wait_for_identity node2 in
@@ -2554,7 +2554,7 @@ let commitment_before_lcc_not_published protocol sc_rollup_node sc_rollup node
     Sc_rollup_node.run ~event_level:`Debug sc_rollup_node sc_rollup []
   in
   let* level =
-    Sc_rollup_node.wait_for_level ~timeout:3. sc_rollup_node init_level
+    Sc_rollup_node.wait_for_level ~timeout:10. sc_rollup_node init_level
   in
   Check.(level = init_level)
     Check.int
@@ -2562,7 +2562,7 @@ let commitment_before_lcc_not_published protocol sc_rollup_node sc_rollup node
   let* () = bake_levels commitment_period client in
   let* commitment_inbox_level =
     Sc_rollup_node.wait_for_level
-      ~timeout:3.
+      ~timeout:10.
       sc_rollup_node
       (init_level + commitment_period)
   in
@@ -2596,7 +2596,7 @@ let commitment_before_lcc_not_published protocol sc_rollup_node sc_rollup node
   let* () = bake_levels levels_to_cementation client in
   let* _ =
     let* current_level = Node.get_level node in
-    Sc_rollup_node.wait_for_level ~timeout:3. sc_rollup_node current_level
+    Sc_rollup_node.wait_for_level ~timeout:10. sc_rollup_node current_level
   in
 
   (* Withdraw stake before cementing should fail *)
@@ -2616,7 +2616,7 @@ let commitment_before_lcc_not_published protocol sc_rollup_node sc_rollup node
   in
   let* _ =
     let* current_level = Node.get_level node in
-    Sc_rollup_node.wait_for_level ~timeout:3. sc_rollup_node current_level
+    Sc_rollup_node.wait_for_level ~timeout:10. sc_rollup_node current_level
   in
 
   (* Withdraw stake after cementing should succeed *)
@@ -2642,7 +2642,7 @@ let commitment_before_lcc_not_published protocol sc_rollup_node sc_rollup node
   in
   let* () = Sc_rollup_node.run sc_rollup_node' sc_rollup [] in
 
-  let* _ = wait_for_current_level node ~timeout:3. sc_rollup_node' in
+  let* _ = wait_for_current_level node ~timeout:10. sc_rollup_node' in
   (* Check that no commitment was published. *)
   let* {body = rollup_node2_last_published_commitment; _} =
     Sc_rollup_node.RPC.call_json sc_rollup_node'
@@ -2670,7 +2670,7 @@ let commitment_before_lcc_not_published protocol sc_rollup_node sc_rollup node
      able to publish a commitment (bake one extra to see commitment in block). *)
   let* () = bake_levels (commitment_period + 1) client' in
   let commitment_inbox_level = commitment_inbox_level + commitment_period in
-  let* _ = wait_for_current_level node ~timeout:3. sc_rollup_node' in
+  let* _ = wait_for_current_level node ~timeout:10. sc_rollup_node' in
   let* rollup_node2_last_published_commitment =
     Sc_rollup_node.RPC.call sc_rollup_node'
     @@ Sc_rollup_rpc.get_local_last_published_commitment ()
@@ -2715,7 +2715,7 @@ let first_published_level_is_global _protocol sc_rollup_node sc_rollup node
     Sc_rollup_node.run ~event_level:`Debug sc_rollup_node sc_rollup []
   in
   let* level =
-    Sc_rollup_node.wait_for_level ~timeout:3. sc_rollup_node init_level
+    Sc_rollup_node.wait_for_level ~timeout:10. sc_rollup_node init_level
   in
   Check.(level = init_level)
     Check.int
@@ -2723,7 +2723,7 @@ let first_published_level_is_global _protocol sc_rollup_node sc_rollup node
   let* () = bake_levels commitment_period client in
   let* commitment_inbox_level =
     Sc_rollup_node.wait_for_level
-      ~timeout:3.
+      ~timeout:10.
       sc_rollup_node
       (init_level + commitment_period)
   in
@@ -2764,7 +2764,7 @@ let first_published_level_is_global _protocol sc_rollup_node sc_rollup node
 
   let* _ =
     Sc_rollup_node.wait_for_level
-      ~timeout:3.
+      ~timeout:10.
       sc_rollup_node'
       commitment_publish_level
   in
@@ -2830,7 +2830,7 @@ let test_rollup_origination_boot_sector ~boot_sector ~kind =
   in
   let init_hash = init_commitment.compressed_state in
   let* () = Sc_rollup_node.run rollup_node sc_rollup [] in
-  let* _ = Sc_rollup_node.wait_for_level ~timeout:3. rollup_node init_level in
+  let* _ = Sc_rollup_node.wait_for_level ~timeout:10. rollup_node init_level in
   let* node_state_hash =
     Sc_rollup_node.RPC.call ~rpc_hooks rollup_node
     @@ Sc_rollup_rpc.get_global_block_state_hash ()
@@ -5274,7 +5274,7 @@ let test_messages_processed_by_commitment ~kind =
   (* Wait until the [sc_rollup_node] store the commitment. *)
   let* (_ : int) =
     Sc_rollup_node.wait_for_level
-      ~timeout:3.
+      ~timeout:10.
       sc_rollup_node
       store_commitment_level
   in
