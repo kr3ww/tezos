@@ -640,6 +640,41 @@ let test_tezlink_constants =
   in
   unit
 
+let test_tezlink_header =
+  register_tezlink_test ~title:"Test of the header rpc" ~tags:["rpc"; "header"]
+  @@ fun {sequencer; client; _} _protocol ->
+  let endpoint =
+    Client.(
+      Foreign_endpoint
+        {(Evm_node.rpc_endpoint_record sequencer) with path = "tezlink"})
+  in
+
+  let* _ = Rpc.produce_block sequencer in
+  let* _ = Evm_node.wait_for_blueprint_applied sequencer 1 in
+  let* block_1 =
+    Client.RPC.call ~hooks ~endpoint client @@ RPC.get_chain_block_header ()
+  in
+
+  let* _ = Rpc.produce_block sequencer in
+  let* _ = Evm_node.wait_for_blueprint_applied sequencer 1 in
+  let* block_2 =
+    Client.RPC.call ~hooks ~endpoint client @@ RPC.get_chain_block_header ()
+  in
+
+  Check.(
+    ((JSON.(block_2 |-> "level" |> as_int)
+     - JSON.(block_1 |-> "level" |> as_int))
+    = 1)
+      int)
+    ~error_msg:
+      "The difference in level between consecutive blocks should be\n\
+      \    %R but got %L" ;
+
+  Check.((JSON.(block_1 |-> "hash") = JSON.(block_2 |-> "predecessor")) json)
+    ~error_msg:"Expected predecessor of block_2 to be %L but got %R" ;
+
+  unit
+
 let test_make_l2_kernel_installer_config chain_family =
   Protocol.register_test
     ~__FILE__
@@ -13199,5 +13234,6 @@ let () =
   test_tezlink_balance [Alpha] ;
   test_tezlink_protocols [Alpha] ;
   test_tezlink_version [Alpha] ;
+  test_tezlink_header [Alpha] ;
   test_tezlink_constants [Alpha] ;
   test_tezlink_produceBlock [Alpha]
