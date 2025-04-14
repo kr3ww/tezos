@@ -560,6 +560,29 @@ let commands network : Client_context.full Tezos_clic.command list =
         return_unit);
     command
       ~group
+      ~desc:"Decrypt an encrypted secret key."
+      no_options
+      (prefixes ["decrypt"; "secret"; "key"]
+      @@ Public_key_hash.alias_param @@ stop)
+      (fun () (name, _) (cctxt : Client_context.full) ->
+        let* key_info = alias_keys cctxt name in
+        match key_info with
+        | None ->
+            let*! () = cctxt#error "No keys found for address" in
+            return_unit
+        | Some (_pkh, _pk, skloc) -> (
+            match skloc with
+            | None ->
+                let*! () = cctxt#error "Secret key unknown" in
+                return_unit
+            | Some skloc ->
+                let* sk = Tezos_signer_backends.Encrypted.decrypt cctxt skloc in
+                let*! () =
+                  cctxt#message "Secret Key: %a" Signature.Secret_key.pp sk
+                in
+                return_unit));
+    command
+      ~group
       ~desc:"Add a secret key to the wallet."
       (args1 (Secret_key.force_switch ()))
       (prefix "import"
