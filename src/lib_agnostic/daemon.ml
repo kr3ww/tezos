@@ -268,9 +268,9 @@ module Make (Agent : AGENT) : AGNOSTIC_DAEMON = struct
     in
     loop ()
 
-  (** [baker_thread ~state] monitors the current baker thread for any potential error, and
+  (** [monitor_agent ~state] monitors the current agent thread for any potential error, and
       it propagates any error that can appear. *)
-  let baker_thread ~state =
+  let monitor_agent ~state =
     let open Lwt_result_syntax in
     let*! retcode =
       match state.current_agent with
@@ -361,7 +361,7 @@ module Make (Agent : AGENT) : AGNOSTIC_DAEMON = struct
           ~emit:(fun _ -> Lwt.return_unit)
           node_addr
           monitor_voting_periods;
-        baker_thread ~state;
+        monitor_agent ~state;
       ]
 end
 
