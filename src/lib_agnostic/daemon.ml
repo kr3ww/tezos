@@ -28,6 +28,8 @@ module type AGNOSTIC_DAEMON = sig
 end
 
 module type AGENT = sig
+  type t = {protocol_hash : Protocol_hash.t; process : process}
+
   val run_thread :
     protocol_hash:Protocol_hash.t ->
     baker_commands:Client_commands.command trace ->
@@ -36,6 +38,8 @@ module type AGENT = sig
 end
 
 module Baker_agent : AGENT = struct
+  type t = {protocol_hash : Protocol_hash.t; process : process}
+
   (** [run_thread ~protocol_hash ~baker_commands ~cancel_promise]
       returns the main running thread for the baker given its protocol [~protocol_hash],
       corresponding commands [~baker_commands] and cancellation [~cancel_promise]. *)
@@ -66,13 +70,11 @@ module Baker_agent : AGENT = struct
 end
 
 module Make (Agent : AGENT) : AGNOSTIC_DAEMON = struct
-  type baker = {protocol_hash : Protocol_hash.t; process : process}
-
-  type baker_to_kill = {baker : baker; level_to_kill : int}
+  type baker_to_kill = {baker : Agent.t; level_to_kill : int}
 
   type state = {
     node_endpoint : string;
-    mutable current_baker : baker option;
+    mutable current_baker : Agent.t option;
     mutable old_baker : baker_to_kill option;
     keep_alive : bool;
   }
@@ -117,7 +119,7 @@ module Make (Agent : AGENT) : AGNOSTIC_DAEMON = struct
       @@ Baker_agent.run_thread ~protocol_hash ~baker_commands ~cancel_promise
     in
     let*! () = Events.(emit baker_running) protocol_hash in
-    return {protocol_hash; process = {thread; canceller}}
+    return Agent.{protocol_hash; process = {thread; canceller}}
 
   (** [hot_swap_baker ~state ~current_protocol_hash ~next_protocol_hash
       ~level_to_kill_old_baker] moves the current baker into the old baker slot
