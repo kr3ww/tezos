@@ -67,12 +67,13 @@ let config_init_command =
           no_degraded_arg
           gc_frequency_arg
           history_mode_arg)
-       (args5
+       (args6
           cors_allowed_origins_arg
           cors_allowed_headers_arg
           bail_on_disagree_switch
           unsafe_disable_wasm_kernel_checks_switch
-          external_interpreter_switch))
+          external_interpreter_switch
+          external_interpreter_max_executions_arg))
     (prefix "init" @@ mode_param
     @@ prefixes ["config"; "for"]
     @@ sc_rollup_address_param
@@ -105,7 +106,8 @@ let config_init_command =
              allowed_headers,
              bail_on_disagree,
              unsafe_disable_wasm_kernel_checks,
-             enable_external_interpreter ) )
+             enable_external_interpreter,
+             external_interpreter_max_executions ) )
          mode
          sc_rollup_address
          operators
@@ -147,6 +149,7 @@ let config_init_command =
           ~apply_unsafe_patches:false
           ~bail_on_disagree
           ~enable_external_interpreter
+          ~external_interpreter_max_executions
       in
       let config_file = Configuration.config_filename ~data_dir config_file in
       let* () = Configuration.save ~force ~config_file config in
@@ -176,7 +179,7 @@ let legacy_run_command =
           metrics_addr_arg
           enable_performance_metrics_arg
           disable_performance_metrics_arg)
-       (args21
+       (args22
           loser_mode_arg
           reconnection_delay_arg
           dal_node_endpoint_arg
@@ -197,7 +200,8 @@ let legacy_run_command =
           apply_unsafe_patches_switch
           bail_on_disagree_switch
           unsafe_disable_wasm_kernel_checks_switch
-          external_interpreter_switch))
+          external_interpreter_switch
+          external_interpreter_max_executions_arg))
     (prefixes ["run"] @@ stop)
     (fun ( ( data_dir,
              config_file,
@@ -229,7 +233,8 @@ let legacy_run_command =
              apply_unsafe_patches,
              bail_on_disagree,
              unsafe_disable_wasm_kernel_checks,
-             enable_external_interpreter ) )
+             enable_external_interpreter,
+             external_interpreter_max_executions ) )
          cctxt ->
       let* () =
         when_ (enable_performance_metrics && disable_performance_metrics)
@@ -270,6 +275,7 @@ let legacy_run_command =
           ~apply_unsafe_patches
           ~bail_on_disagree
           ~enable_external_interpreter
+          ~external_interpreter_max_executions
       in
       Rollup_node_daemon.run
         ~data_dir
@@ -301,7 +307,7 @@ let run_command =
           reconnection_delay_arg
           dal_node_endpoint_arg
           pre_images_endpoint_arg)
-       (args17
+       (args18
           injector_retention_period_arg
           injector_attempts_arg
           injection_ttl_arg
@@ -318,7 +324,8 @@ let run_command =
           apply_unsafe_patches_switch
           bail_on_disagree_switch
           unsafe_disable_wasm_kernel_checks_switch
-          external_interpreter_switch))
+          external_interpreter_switch
+          external_interpreter_max_executions_arg))
     (prefixes ["run"] @@ mode_param @@ prefixes ["for"]
    @@ sc_rollup_address_param
     @@ prefixes ["with"; "operators"]
@@ -351,7 +358,8 @@ let run_command =
              apply_unsafe_patches,
              bail_on_disagree,
              unsafe_disable_wasm_kernel_checks,
-             enable_external_interpreter ) )
+             enable_external_interpreter,
+             external_interpreter_max_executions ) )
          mode
          sc_rollup_address
          operators
@@ -395,6 +403,7 @@ let run_command =
           ~apply_unsafe_patches
           ~bail_on_disagree
           ~enable_external_interpreter
+          ~external_interpreter_max_executions
       in
       Rollup_node_daemon.run
         ~data_dir

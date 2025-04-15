@@ -632,3 +632,10 @@ let external_interpreter_switch : (bool, Client_context.full) Tezos_clic.arg =
     ~long:"external-interpreter"
     ~doc:"Run the interpreter for the PVM in an external process."
     ()
+
+let external_interpreter_max_executions_arg =
+  Tezos_clic.arg
+    ~long:"external-interpreter-max-executions"
+    ~placeholder:"<n>"
+    ~doc:"Restart the external interpreter after <n> executions"
+    positive_int_parameter

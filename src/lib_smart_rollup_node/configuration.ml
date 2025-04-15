@@ -67,7 +67,7 @@ type outbox_message_filter =
       entrypoint : outbox_entrypoint_filter;
     }
 
-type external_interpreter = {enabled : bool}
+type external_interpreter = {enabled : bool; max_executions : int option}
 
 type t = {
   sc_rollup_address : Tezos_crypto.Hashed.Smart_rollup_address.t;
@@ -256,7 +256,8 @@ let default_history_mode = Full
 
 let default_execute_outbox_filter = []
 
-let default_external_interpreter = {enabled = false}
+let default_external_interpreter =
+  {enabled = false; max_executions = Some 10_000}
 
 let string_of_history_mode = function Archive -> "archive" | Full -> "full"
 
@@ -502,12 +503,20 @@ let execute_outbox_messages_filter_encoding =
 
 let external_interpreter_encoding =
   let open Data_encoding in
-  conv (fun {enabled} -> enabled) (fun enabled -> {enabled})
-  @@ obj1
+  conv
+    (fun {enabled; max_executions} -> (enabled, max_executions))
+    (fun (enabled, max_executions) -> {enabled; max_executions})
+  @@ obj2
        (req
           "enabled"
           ~description:"Run the interpreter for the PVM in an external process"
           bool)
+       (dft
+          "max-executions"
+          ~description:
+            "Restart the external interpreter after this number of executions"
+          (option int31)
+          default_external_interpreter.max_executions)
 
 let encoding default_display : t Data_encoding.t =
   let open Data_encoding in
@@ -885,7 +894,7 @@ module Cli = struct
       ~log_kernel_debug ~no_degraded ~gc_frequency ~history_mode
       ~allowed_origins ~allowed_headers ~apply_unsafe_patches
       ~unsafe_disable_wasm_kernel_checks ~bail_on_disagree
-      ~enable_external_interpreter =
+      ~enable_external_interpreter ~external_interpreter_max_executions =
     let open Lwt_result_syntax in
     let*? purposed_operators, default_operator =
       get_purposed_and_default_operators operators
@@ -954,7 +963,14 @@ module Cli = struct
                 Option.value ~default:default.allowed_origins allowed_origins;
             };
         bail_on_disagree;
-        external_interpreter = {enabled = enable_external_interpreter};
+        external_interpreter =
+          {
+            enabled = enable_external_interpreter;
+            max_executions =
+              Option.either
+                external_interpreter_max_executions
+                default_external_interpreter.max_executions;
+          };
       }
 
   let patch_configuration_from_args configuration ~rpc_addr ~rpc_port
@@ -965,7 +981,7 @@ module Cli = struct
       ~irmin_cache_size ~log_kernel_debug ~no_degraded ~gc_frequency
       ~history_mode ~allowed_origins ~allowed_headers ~apply_unsafe_patches
       ~unsafe_disable_wasm_kernel_checks ~bail_on_disagree
-      ~enable_external_interpreter =
+      ~enable_external_interpreter ~external_interpreter_max_executions =
     let open Lwt_result_syntax in
     let mode = Option.value ~default:configuration.mode mode in
     let*? () = check_custom_mode mode in
@@ -1068,6 +1084,10 @@ module Cli = struct
             enabled =
               enable_external_interpreter
               || configuration.external_interpreter.enabled;
+            max_executions =
+              Option.either
+                external_interpreter_max_executions
+                configuration.external_interpreter.max_executions;
           };
       }
 
@@ -1079,7 +1099,7 @@ module Cli = struct
       ~log_kernel_debug ~no_degraded ~gc_frequency ~history_mode
       ~allowed_origins ~allowed_headers ~apply_unsafe_patches
       ~unsafe_disable_wasm_kernel_checks ~bail_on_disagree
-      ~enable_external_interpreter =
+      ~enable_external_interpreter ~external_interpreter_max_executions =
     let open Lwt_result_syntax in
     let*! exists_config = Lwt_unix.file_exists config_file in
     if exists_config then
@@ -1117,6 +1137,7 @@ module Cli = struct
           ~unsafe_disable_wasm_kernel_checks
           ~bail_on_disagree
           ~enable_external_interpreter
+          ~external_interpreter_max_executions
       in
       return configuration
     else
@@ -1169,6 +1190,7 @@ module Cli = struct
           ~unsafe_disable_wasm_kernel_checks
           ~bail_on_disagree
           ~enable_external_interpreter
+          ~external_interpreter_max_executions
       in
       return config
 end

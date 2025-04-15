@@ -105,7 +105,10 @@ type outbox_message_filter =
 
 (** Parameters for the external interpreter  *)
 type external_interpreter = {
-  enabled : bool;  (** Run the interpreter for the PVM in an external process. *)
+  enabled : bool;
+      (** Run the interpreter for the PVM in an external process. *)
+  max_executions : int option;
+      (** Restart the external interpreter after this number of executions. *)
 }
 
 type t = {
@@ -325,6 +328,7 @@ module Cli : sig
     unsafe_disable_wasm_kernel_checks:bool ->
     bail_on_disagree:bool ->
     enable_external_interpreter:bool ->
+    external_interpreter_max_executions:int option ->
     t tzresult Lwt.t
 
   val create_or_read_config :
@@ -360,5 +364,6 @@ module Cli : sig
     unsafe_disable_wasm_kernel_checks:bool ->
     bail_on_disagree:bool ->
     enable_external_interpreter:bool ->
+    external_interpreter_max_executions:int option ->
     t tzresult Lwt.t
 end
