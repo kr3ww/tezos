@@ -279,12 +279,12 @@ module Make (Agent : AGENT) : AGNOSTIC_DAEMON = struct
     in
     if retcode = 0 then return_unit else tzfail Baker_process_error
 
-  (* ---- Agnostic Baker Bootstrap ---- *)
+  (* ---- Agent Bootstrap ---- *)
 
-  (** [may_start_initial_baker state] recursively waits for an [active] protocol
-      and spawns a baker for it. If the protocol is [frozen] (not [active] anymore), it
-      waits for a head with an [active] protocol. *)
-  let may_start_initial_baker state =
+  (** [may_start_initial_agent ~state] recursively waits for an [Active] protocol
+      and spawns an agent for it. If the protocol is [Frozen] (not [Active] anymore), it
+      waits for a head with an [Active] protocol. *)
+  let may_start_initial_agent ~state =
     let open Lwt_result_syntax in
     let rec may_start ?last_known_proto ~head_stream () =
       let* protocol_hash =
@@ -344,8 +344,8 @@ module Make (Agent : AGENT) : AGNOSTIC_DAEMON = struct
         retry_on_disconnection
           ~emit:Events.(emit cannot_connect)
           node_addr
-          (fun () -> may_start_initial_baker state)
-      else may_start_initial_baker state
+          (fun () -> may_start_initial_agent ~state)
+      else may_start_initial_agent ~state
     in
     let monitor_voting_periods () =
       let* head_stream = monitor_heads ~node_addr in
