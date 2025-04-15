@@ -27,12 +27,12 @@ let lwt_run ~args () =
   let base_dir = Run_args.get_base_dir args in
   let*! () = Client_main_run.init_logging (module Baker_config) ~base_dir () in
   () [@profiler.overwrite may_start_profiler base_dir] ;
-  let daemon =
-    Daemon.create
+  let state =
+    Daemon.Baker.create
       ~node_endpoint:(Run_args.get_endpoint args)
       ~keep_alive:(Run_args.keep_alive args)
   in
-  let* (_ : unit) = Daemon.run daemon in
+  let* (_ : unit) = Daemon.Baker.run ~state in
   let*! () = Lwt_utils.never_ending () in
   return_unit
 

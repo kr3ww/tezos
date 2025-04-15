@@ -17,6 +17,14 @@ module Profiler = struct
       Baker_profiler.agnostic_baker_profiler
 end
 
+module type AGNOSTIC_DAEMON = sig
+  type t
+
+  val create : node_endpoint:string -> keep_alive:bool -> t
+
+  val run : state:t -> unit tzresult Lwt.t
+end
+
 type process = {thread : int Lwt.t; canceller : int Lwt.u}
 
 type baker = {protocol_hash : Protocol_hash.t; process : process}
@@ -29,8 +37,6 @@ type state = {
   mutable old_baker : baker_to_kill option;
   keep_alive : bool;
 }
-
-type t = state
 
 (* ---- Baker Process Management ---- *)
 
@@ -298,39 +304,43 @@ let may_start_initial_baker state =
   in
   may_start ~head_stream:None ()
 
-let create ~node_endpoint ~keep_alive =
-  {node_endpoint; current_baker = None; old_baker = None; keep_alive}
+module Baker : AGNOSTIC_DAEMON = struct
+  type t = state
 
-let run state =
-  let open Lwt_result_syntax in
-  let node_addr = state.node_endpoint in
-  let*! () = Events.(emit starting_daemon) () in
-  let _ccid =
-    Lwt_exit.register_clean_up_callback ~loc:__LOC__ (fun _ ->
-        let*! () = Events.(emit stopping_daemon) () in
-        Lwt.return_unit)
-  in
-  let* () =
-    if state.keep_alive then
-      retry_on_disconnection
-        ~emit:Events.(emit cannot_connect)
-        node_addr
-        (fun () -> may_start_initial_baker state)
-    else may_start_initial_baker state
-  in
-  let monitor_voting_periods () =
-    let* head_stream = monitor_heads ~node_addr in
-    monitor_voting_periods ~state head_stream
-  in
-  (* Monitoring voting periods through heads monitoring to avoid
-     missing UAUs. *)
-  Lwt.pick
-    [
-      (* We do not care if --keep-alive is provided, if the baker thread doesn't
-         have the argument it'll abort the process anyway. *)
-      retry_on_disconnection
-        ~emit:(fun _ -> Lwt.return_unit)
-        node_addr
-        monitor_voting_periods;
-      baker_thread ~state;
-    ]
+  let create ~node_endpoint ~keep_alive =
+    {node_endpoint; current_baker = None; old_baker = None; keep_alive}
+
+  let run ~state =
+    let open Lwt_result_syntax in
+    let node_addr = state.node_endpoint in
+    let*! () = Events.(emit starting_daemon) () in
+    let _ccid =
+      Lwt_exit.register_clean_up_callback ~loc:__LOC__ (fun _ ->
+          let*! () = Events.(emit stopping_daemon) () in
+          Lwt.return_unit)
+    in
+    let* () =
+      if state.keep_alive then
+        retry_on_disconnection
+          ~emit:Events.(emit cannot_connect)
+          node_addr
+          (fun () -> may_start_initial_baker state)
+      else may_start_initial_baker state
+    in
+    let monitor_voting_periods () =
+      let* head_stream = monitor_heads ~node_addr in
+      monitor_voting_periods ~state head_stream
+    in
+    (* Monitoring voting periods through heads monitoring to avoid
+       missing UAUs. *)
+    Lwt.pick
+      [
+        (* We do not care if --keep-alive is provided, if the baker thread doesn't
+           have the argument it'll abort the process anyway. *)
+        retry_on_disconnection
+          ~emit:(fun _ -> Lwt.return_unit)
+          node_addr
+          monitor_voting_periods;
+        baker_thread ~state;
+      ]
+end
