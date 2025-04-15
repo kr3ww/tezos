@@ -67,7 +67,13 @@ type outbox_message_filter =
       entrypoint : outbox_entrypoint_filter;
     }
 
-type external_interpreter = {enabled : bool; max_executions : int option}
+type memory_limit = Limit of float | Percent of float | Unlimited
+
+type external_interpreter = {
+  enabled : bool;
+  max_executions : int option;
+  max_memory : memory_limit;
+}
 
 type t = {
   sc_rollup_address : Tezos_crypto.Hashed.Smart_rollup_address.t;
@@ -257,7 +263,7 @@ let default_history_mode = Full
 let default_execute_outbox_filter = []
 
 let default_external_interpreter =
-  {enabled = false; max_executions = Some 10_000}
+  {enabled = false; max_executions = Some 10_000; max_memory = Unlimited}
 
 let string_of_history_mode = function Archive -> "archive" | Full -> "full"
 
@@ -501,12 +507,71 @@ let outbox_messages_filter_encoding =
 let execute_outbox_messages_filter_encoding =
   Data_encoding.list outbox_messages_filter_encoding
 
+let memory_limit_of_string s =
+  let open Result_syntax in
+  let len = String.length s in
+  let* () =
+    if len < 1 then error_with "Empty value for memory limit" else return_unit
+  in
+  if s = "unlimited" then return Unlimited
+  else
+    let suffix =
+      match s.[len - 1] with
+      | '%' -> Some `Percent
+      | 'k' | 'K' -> Some (`Exp 1.)
+      | 'M' -> Some (`Exp 2.)
+      | 'G' -> Some (`Exp 3.)
+      | 'T' -> Some (`Exp 4.)
+      | _ -> None
+    in
+    let v = match suffix with None -> s | _ -> String.sub s 0 (len - 1) in
+    let+ v =
+      match float_of_string_opt v with
+      | None -> error_with "Invalid memory limit %S" s
+      | Some v when v < 0. -> error_with "Invalid memory limit %S" s
+      | Some v -> return v
+    in
+    match suffix with
+    | None -> Limit v
+    | Some (`Exp e) -> Limit (v *. (1024. ** e))
+    | Some `Percent -> Percent v
+
+let string_of_memory_limit = function
+  | Unlimited -> "unlimited"
+  | Percent p -> Format.sprintf "%g%%" p
+  | Limit l ->
+      let rec humanize l exponent =
+        if exponent >= 4 || l < 1000. then (l, exponent)
+        else humanize (l /. 1024.) (exponent + 1)
+      in
+      let l, exponent = humanize l 0 in
+      let suffix =
+        match exponent with
+        | 1 -> "k"
+        | 2 -> "M"
+        | 3 -> "G"
+        | 4 -> "T"
+        | _ -> ""
+      in
+      Format.sprintf "%g%s" l suffix
+
+let memory_limit_encoding =
+  let open Data_encoding in
+  conv_with_guard
+    string_of_memory_limit
+    (fun s ->
+      memory_limit_of_string s
+      |> Result.map_error (Format.asprintf "%a" pp_print_top_error_of_trace))
+    string
+
 let external_interpreter_encoding =
   let open Data_encoding in
   conv
-    (fun {enabled; max_executions} -> (enabled, max_executions))
-    (fun (enabled, max_executions) -> {enabled; max_executions})
-  @@ obj2
+    (fun {enabled; max_executions; max_memory} ->
+      (enabled, max_executions, max_memory))
+    (fun (enabled, max_executions, max_memory) ->
+      {enabled; max_executions; max_memory})
+  @@ obj3
        (req
           "enabled"
           ~description:"Run the interpreter for the PVM in an external process"
@@ -517,6 +582,13 @@ let external_interpreter_encoding =
             "Restart the external interpreter after this number of executions"
           (option int31)
           default_external_interpreter.max_executions)
+       (dft
+          "max-memory"
+          ~description:
+            "Restart the external interpreter if it consumes more than this \
+             limit in memory"
+          memory_limit_encoding
+          default_external_interpreter.max_memory)
 
 let encoding default_display : t Data_encoding.t =
   let open Data_encoding in
@@ -894,7 +966,8 @@ module Cli = struct
       ~log_kernel_debug ~no_degraded ~gc_frequency ~history_mode
       ~allowed_origins ~allowed_headers ~apply_unsafe_patches
       ~unsafe_disable_wasm_kernel_checks ~bail_on_disagree
-      ~enable_external_interpreter ~external_interpreter_max_executions =
+      ~enable_external_interpreter ~external_interpreter_max_executions
+      ~external_interpreter_max_memory =
     let open Lwt_result_syntax in
     let*? purposed_operators, default_operator =
       get_purposed_and_default_operators operators
@@ -970,6 +1043,10 @@ module Cli = struct
               Option.either
                 external_interpreter_max_executions
                 default_external_interpreter.max_executions;
+            max_memory =
+              Option.value
+                external_interpreter_max_memory
+                ~default:default_external_interpreter.max_memory;
           };
       }
 
@@ -981,7 +1058,8 @@ module Cli = struct
       ~irmin_cache_size ~log_kernel_debug ~no_degraded ~gc_frequency
       ~history_mode ~allowed_origins ~allowed_headers ~apply_unsafe_patches
       ~unsafe_disable_wasm_kernel_checks ~bail_on_disagree
-      ~enable_external_interpreter ~external_interpreter_max_executions =
+      ~enable_external_interpreter ~external_interpreter_max_executions
+      ~external_interpreter_max_memory =
     let open Lwt_result_syntax in
     let mode = Option.value ~default:configuration.mode mode in
     let*? () = check_custom_mode mode in
@@ -1088,6 +1166,10 @@ module Cli = struct
               Option.either
                 external_interpreter_max_executions
                 configuration.external_interpreter.max_executions;
+            max_memory =
+              Option.value
+                external_interpreter_max_memory
+                ~default:configuration.external_interpreter.max_memory;
           };
       }
 
@@ -1099,7 +1181,8 @@ module Cli = struct
       ~log_kernel_debug ~no_degraded ~gc_frequency ~history_mode
       ~allowed_origins ~allowed_headers ~apply_unsafe_patches
       ~unsafe_disable_wasm_kernel_checks ~bail_on_disagree
-      ~enable_external_interpreter ~external_interpreter_max_executions =
+      ~enable_external_interpreter ~external_interpreter_max_executions
+      ~external_interpreter_max_memory =
     let open Lwt_result_syntax in
     let*! exists_config = Lwt_unix.file_exists config_file in
     if exists_config then
@@ -1138,6 +1221,7 @@ module Cli = struct
           ~bail_on_disagree
           ~enable_external_interpreter
           ~external_interpreter_max_executions
+          ~external_interpreter_max_memory
       in
       return configuration
     else
@@ -1191,6 +1275,7 @@ module Cli = struct
           ~bail_on_disagree
           ~enable_external_interpreter
           ~external_interpreter_max_executions
+          ~external_interpreter_max_memory
       in
       return config
 end

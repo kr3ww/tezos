@@ -269,7 +269,8 @@ module For_snapshots = struct
           loop_retry_delay = 10.;
           pre_images_endpoint = None;
           bail_on_disagree = false;
-          external_interpreter = {enabled = false; max_executions = None};
+          external_interpreter =
+            {enabled = false; max_executions = None; max_memory = Unlimited};
         }
     in
     let*? l1_ctxt =
@@ -380,7 +381,8 @@ module Internal_for_tests = struct
           history_mode = None;
           cors = Resto_cohttp.Cors.default;
           bail_on_disagree = false;
-          external_interpreter = {enabled = false; max_executions = None};
+          external_interpreter =
+            {enabled = false; max_executions = None; max_memory = Unlimited};
         }
     in
     let unlock () = Lwt.return_unit in
