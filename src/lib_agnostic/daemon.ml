@@ -6,15 +6,15 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-open Agnostic_baker_errors
-module Events = Agnostic_baker_events
+open Baker_errors
+module Events = Baker_events
 
 module Profiler = struct
-  include (val Profiler.wrap Agnostic_baker_profiler.agnostic_baker_profiler)
+  include (val Profiler.wrap Baker_profiler.agnostic_baker_profiler)
 
   let[@warning "-32"] reset_block_section =
-    Agnostic_baker_profiler.create_reset_block_section
-      Agnostic_baker_profiler.agnostic_baker_profiler
+    Baker_profiler.create_reset_block_section
+      Baker_profiler.agnostic_baker_profiler
 end
 
 type process = {thread : int Lwt.t; canceller : int Lwt.u}
@@ -74,7 +74,7 @@ let run_thread ~protocol_hash ~baker_commands ~cancel_promise =
   Lwt.pick
     [
       Client_main_run.lwt_run
-        (module Agnostic_baker_config)
+        (module Baker_config)
         ~select_commands:(fun _ _ -> Lwt_result_syntax.return baker_commands)
           (* The underlying logging from the baker must not be initialised, otherwise we double log. *)
         ~disable_logging:true
@@ -313,7 +313,7 @@ let run state =
   let* () =
     if state.keep_alive then
       retry_on_disconnection
-        ~emit:(Events.emit Agnostic_baker_events.cannot_connect)
+        ~emit:Events.(emit cannot_connect)
         node_addr
         (fun () -> may_start_initial_baker state)
     else may_start_initial_baker state

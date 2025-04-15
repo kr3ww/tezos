@@ -19,15 +19,13 @@ let[@warning "-32"] may_start_profiler baking_dir =
   match Tezos_profiler_unix.Profiler_instance.selected_backend () with
   | Some {instance_maker; _} ->
       let profiler_maker = instance_maker ~directory:baking_dir in
-      Agnostic_baker_profiler.init profiler_maker
+      Baker_profiler.init profiler_maker
   | None -> ()
 
 let lwt_run ~args () =
   let open Lwt_result_syntax in
   let base_dir = Run_args.get_base_dir args in
-  let*! () =
-    Client_main_run.init_logging (module Agnostic_baker_config) ~base_dir ()
-  in
+  let*! () = Client_main_run.init_logging (module Baker_config) ~base_dir () in
   () [@profiler.overwrite may_start_profiler base_dir] ;
   let daemon =
     Daemon.create
@@ -70,7 +68,7 @@ let () =
     (* No need to run the baker commands, we just need to get their description,
        therefore we do not obtain the protocol plugin. *)
     Client_main_run.run
-      (module Agnostic_baker_config)
+      (module Baker_config)
       ~select_commands:(fun _ _ ->
         Lwt_result_syntax.return @@ Commands.baker_commands ())
   else run ~args ()

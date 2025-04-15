@@ -57,5 +57,5 @@ let keep_alive args =
   |> Option.is_some
 
 let get_base_dir args =
-  Option.value ~default:Agnostic_baker_config.default_base_dir
+  Option.value ~default:Baker_config.default_base_dir
   @@ get_arg_value ~arg:base_dir_arg ~short_arg:base_dir_short_arg args
