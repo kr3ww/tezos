@@ -4,6 +4,7 @@
 (* Copyright (c) 2025 Nomadic Labs <contact@nomadic-labs.com>                *)
 (*                                                                           *)
 (*****************************************************************************)
+open Tezlink_imports
 
 module type Backend = sig
   include Durable_storage.READER
@@ -11,6 +12,8 @@ module type Backend = sig
   val block_param_to_block_number :
     Ethereum_types.Block_parameter.extended ->
     Ethereum_types.quantity tzresult Lwt.t
+
+  val tez_nth_block : Z.t -> L2_types.Tezos_block.block tzresult Lwt.t
 end
 
 module Make (Backend : Backend) : Tezlink_backend_sig.S = struct
@@ -108,4 +111,107 @@ module Make (Backend : Backend) : Tezlink_backend_sig.S = struct
             err
     in
     return Tezlink_constants.{fixed; parametric = Tezlink_constants.mainnet}
+
+  let _header chain block =
+    let open Lwt_result_syntax in
+    (* TODO: #7831
+       take chain into account
+       For the moment this implementation only supports the main chain, once
+       the rpc support of tezlink is more stable, we can add support for other chains *)
+    let* () =
+      match chain with
+      | `Main -> return_unit
+      | _ -> failwith "Unsupported chain"
+    in
+
+    (* TODO: #7831
+       take block into account
+       For the moment this implementation only supports the head block, once
+       the rpc support of tezlink is more stable, we can add support for other blocks *)
+    let* () =
+      match block with
+      | `Head _ -> return_unit
+      | _ -> failwith "Unsupported block"
+    in
+
+    let* (Qty current_block_number) =
+      Backend.block_param_to_block_number (Block_parameter Latest)
+    in
+
+    let* block = Backend.tez_nth_block current_block_number in
+
+    let shell_header : Block_header.shell_header =
+      let (Ethereum_types.Qty number) = block.number in
+      let (Ethereum_types.Qty timestamp) = block.timestamp in
+      let predecessor =
+        Block_hash.of_string_exn
+        @@ Ethereum_types.block_hash_to_bytes block.parent_hash
+      in
+      {
+        level = Z.to_int32 number;
+        proto_level = 1;
+        predecessor;
+        timestamp = Time.Protocol.of_seconds @@ Z.to_int64 timestamp;
+        validation_passes = 4;
+        operations_hash =
+          Operation_list_list_hash.of_bytes_exn (Bytes.make 32 '\000');
+        fitness = [Bytes.make 32 '\255'];
+        context = Context_hash.of_bytes_exn (Bytes.make 32 '\255');
+      }
+    in
+
+    let mock_contents : Imported_protocol.Block_header_repr.contents =
+      {
+        payload_hash = Imported_protocol.Block_payload_hash.zero;
+        payload_round = Imported_protocol.Round_repr.zero;
+        seed_nonce_hash = None;
+        proof_of_work_nonce =
+          Bytes.make
+            Imported_protocol.Constants_repr.proof_of_work_nonce_size
+            '\000';
+        per_block_votes =
+          {
+            liquidity_baking_vote = Per_block_vote_pass;
+            adaptive_issuance_vote = Per_block_vote_pass;
+          };
+      }
+    in
+    let mock_signature : Imported_protocol.Alpha_context.signature =
+      Unknown (Bytes.make Tezos_crypto.Signature.Ed25519.size '\000')
+    in
+
+    let mock_protocol_data : Imported_protocol.Block_header_repr.protocol_data =
+      {contents = mock_contents; signature = mock_signature}
+    in
+
+    let* mock_protocol_data =
+      let converted_data =
+        Tezos_types.convert_using_serialization
+          ~name:"protocol_data"
+          ~dst:Tezlink_imports.Imported_protocol.block_header_data_encoding
+          ~src:Imported_protocol.Block_header_repr.protocol_data_encoding
+          mock_protocol_data
+      in
+      match converted_data with
+      | Ok data -> return data
+      | Error err ->
+          failwith
+            "Failed to get protocol_data: %a"
+            Error_monad.pp_print_trace
+            err
+    in
+
+    let block_header : Tezlink_imports.Block_services.block_header =
+      let hash =
+        Block_hash.of_string_exn
+        @@ Ethereum_types.block_hash_to_bytes block.hash
+      in
+      {
+        chain_id = Chain_id.of_bytes_exn (Bytes.make Chain_id.size '\000');
+        hash;
+        shell = shell_header;
+        protocol_data = mock_protocol_data;
+      }
+    in
+    return block_header
 end
