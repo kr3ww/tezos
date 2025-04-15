@@ -34,7 +34,7 @@ let wait_for_become_old_baker agnostic_baker =
       Some ())
 
 let wait_for_stopping_baker agnostic_baker =
-  Agnostic_baker.wait_for agnostic_baker "stopping_baker.v0" (fun _json ->
+  Agnostic_baker.wait_for agnostic_baker "stopping_agent.v0" (fun _json ->
       Some ())
 
 let remote_sign client =

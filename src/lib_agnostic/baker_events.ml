@@ -34,14 +34,15 @@ let agent_running =
     ("proto", Protocol_hash.encoding)
     ~pp2:Protocol_hash.pp_short
 
-let stopping_baker =
-  declare_1
+let stopping_agent =
+  declare_2
     ~section
     ~level:Notice
-    ~name:"stopping_baker"
-    ~msg:"stopping baker for protocol {proto}"
+    ~name:"stopping_agent"
+    ~msg:"stopping {} for protocol {proto}"
+    ("agent", string)
     ("proto", Protocol_hash.encoding)
-    ~pp1:Protocol_hash.pp_short
+    ~pp2:Protocol_hash.pp_short
 
 let starting_daemon =
   declare_1

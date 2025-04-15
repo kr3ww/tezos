@@ -85,7 +85,7 @@ module Make (Agent : AGENT) : AGNOSTIC_DAEMON = struct
 
   type t = state
 
-  (* ---- Baker Process Management ---- *)
+  (* ---- Process Management ---- *)
 
   let rec retry_on_disconnection ~emit node_addr f =
     let open Lwt_result_syntax in
@@ -151,10 +151,10 @@ module Make (Agent : AGENT) : AGNOSTIC_DAEMON = struct
     state.current_agent <- Some new_agent ;
     return_unit
 
-  (** [maybe_kill_old_baker state node_addr] checks whether the [old_agent] process
-      from the [state] of the agnostic baker has surpassed its lifetime and it stops
-      it if that is the case. *)
-  let maybe_kill_old_baker state node_addr =
+  (** [maybe_kill_old_agent ~state ~node_addr] checks whether the [old_agent] process
+      from the [~state] of the agent has surpassed its lifetime and it stops it if that
+      is the case. *)
+  let maybe_kill_old_agent ~state ~node_addr =
     let open Lwt_result_syntax in
     match state.old_agent with
     | None -> return_unit
@@ -164,15 +164,19 @@ module Make (Agent : AGENT) : AGNOSTIC_DAEMON = struct
              ~node_addr [@profiler.record_s {verbosity = Notice} "get_level"])
         in
         if head_level >= level_to_kill then (
-          let*! () = Events.(emit stopping_baker) agent.protocol_hash in
+          let*! () =
+            Events.(emit stopping_agent) (Agent.name, agent.protocol_hash)
+          in
           Lwt.wakeup
             agent.process.canceller
-            0 [@profiler.record_f {verbosity = Notice} "kill old baker"] ;
+            0
+          [@profiler.record_f
+            {verbosity = Notice} (Format.sprintf "kill old %s" Agent.name)] ;
           state.old_agent <- None ;
           return_unit)
         else return_unit
 
-  (* ---- Baker and Chain Monitoring ---- *)
+  (* ---- Agent and Chain Monitoring ---- *)
 
   (** [monitor_heads ~node_addr] creates a stream which returns the data
       of the heads of the current network; this information is received
@@ -231,10 +235,12 @@ module Make (Agent : AGENT) : AGNOSTIC_DAEMON = struct
             Events.(emit period_status) (block_hash, period_kind, remaining)
           in
           let* () =
-            (maybe_kill_old_baker
-               state
-               node_addr
-             [@profiler.record_s {verbosity = Notice} "maybe_kill_old_baker"])
+            (maybe_kill_old_agent
+               ~state
+               ~node_addr
+             [@profiler.record_s
+               {verbosity = Notice}
+                 (Format.sprintf "maybe_kill_old_%s" Agent.name)])
           in
           let* next_protocol_hash =
             (Rpc_services.get_next_protocol_hash
