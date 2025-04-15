@@ -70,12 +70,12 @@ module Baker_agent : AGENT = struct
 end
 
 module Make (Agent : AGENT) : AGNOSTIC_DAEMON = struct
-  type baker_to_kill = {baker : Agent.t; level_to_kill : int}
+  type agent_to_kill = {agent : Agent.t; level_to_kill : int}
 
   type state = {
     node_endpoint : string;
-    mutable current_baker : Agent.t option;
-    mutable old_baker : baker_to_kill option;
+    mutable current_agent : Agent.t option;
+    mutable old_agent : agent_to_kill option;
     keep_alive : bool;
   }
 
@@ -127,9 +127,9 @@ module Make (Agent : AGENT) : AGNOSTIC_DAEMON = struct
   let hot_swap_baker ~state ~current_protocol_hash ~next_protocol_hash
       ~level_to_kill_old_baker =
     let open Lwt_result_syntax in
-    let* current_baker =
-      match state.current_baker with
-      | Some baker -> return baker
+    let* current_agent =
+      match state.current_agent with
+      | Some agent -> return agent
       | None -> tzfail Missing_current_baker
     in
     let next_proto_status = Parameters.protocol_status next_protocol_hash in
@@ -140,31 +140,31 @@ module Make (Agent : AGENT) : AGNOSTIC_DAEMON = struct
       Events.(emit become_old_baker)
         (current_protocol_hash, level_to_kill_old_baker)
     in
-    state.old_baker <-
-      Some {baker = current_baker; level_to_kill = level_to_kill_old_baker} ;
-    state.current_baker <- None ;
-    let* new_baker = spawn_baker next_protocol_hash in
-    state.current_baker <- Some new_baker ;
+    state.old_agent <-
+      Some {agent = current_agent; level_to_kill = level_to_kill_old_baker} ;
+    state.current_agent <- None ;
+    let* new_agent = spawn_baker next_protocol_hash in
+    state.current_agent <- Some new_agent ;
     return_unit
 
-  (** [maybe_kill_old_baker state node_addr] checks whether the [old_baker] process
+  (** [maybe_kill_old_baker state node_addr] checks whether the [old_agent] process
       from the [state] of the agnostic baker has surpassed its lifetime and it stops
       it if that is the case. *)
   let maybe_kill_old_baker state node_addr =
     let open Lwt_result_syntax in
-    match state.old_baker with
+    match state.old_agent with
     | None -> return_unit
-    | Some {baker; level_to_kill} ->
+    | Some {agent; level_to_kill} ->
         let* head_level =
           (Rpc_services.get_level
              ~node_addr [@profiler.record_s {verbosity = Notice} "get_level"])
         in
         if head_level >= level_to_kill then (
-          let*! () = Events.(emit stopping_baker) baker.protocol_hash in
+          let*! () = Events.(emit stopping_baker) agent.protocol_hash in
           Lwt.wakeup
-            baker.process.canceller
+            agent.process.canceller
             0 [@profiler.record_f {verbosity = Notice} "kill old baker"] ;
-          state.old_baker <- None ;
+          state.old_agent <- None ;
           return_unit)
         else return_unit
 
@@ -238,9 +238,9 @@ module Make (Agent : AGENT) : AGNOSTIC_DAEMON = struct
              [@profiler.record_s {verbosity = Notice} "get_next_protocol_hash"])
           in
           let* current_protocol_hash =
-            match state.current_baker with
+            match state.current_agent with
             | None -> tzfail Missing_current_baker
-            | Some baker -> return baker.protocol_hash
+            | Some agent -> return agent.protocol_hash
           in
           let* () =
             if
@@ -269,8 +269,8 @@ module Make (Agent : AGENT) : AGNOSTIC_DAEMON = struct
   let baker_thread ~state =
     let open Lwt_result_syntax in
     let*! retcode =
-      match state.current_baker with
-      | Some baker -> baker.process.thread
+      match state.current_agent with
+      | Some agent -> agent.process.thread
       | None -> Lwt.return 0
     in
     if retcode = 0 then return_unit else tzfail Baker_process_error
@@ -297,8 +297,8 @@ module Make (Agent : AGENT) : AGNOSTIC_DAEMON = struct
       in
       match proto_status with
       | Active ->
-          let* current_baker = spawn_baker protocol_hash in
-          state.current_baker <- Some current_baker ;
+          let* current_agent = spawn_baker protocol_hash in
+          state.current_agent <- Some current_agent ;
           return_unit
       | Frozen -> (
           let* head_stream =
@@ -324,7 +324,7 @@ module Make (Agent : AGENT) : AGNOSTIC_DAEMON = struct
     may_start ~head_stream:None ()
 
   let create ~node_endpoint ~keep_alive =
-    {node_endpoint; current_baker = None; old_baker = None; keep_alive}
+    {node_endpoint; current_agent = None; old_agent = None; keep_alive}
 
   let run ~state =
     let open Lwt_result_syntax in
