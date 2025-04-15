@@ -13,10 +13,10 @@ val default_node_endpoint : string
 (** Default logs path for the agnostic baker. *)
 val default_daily_logs_path : string option
 
-(** Number of extra levels to keep the old baker alive before shutting it down.
+(** Number of extra levels to keep the old agent alive before shutting it down.
     This extra time is used to avoid halting the chain in cases such as
     reorganization or high round migration blocks. *)
-val extra_levels_for_old_baker : int
+val extra_levels_for_old_agent : int
 
 (** Status of a protocol, based on [Manifest/Product_octez/Protocol]. A
     protocol is considered as [Active] while it is running on a network.

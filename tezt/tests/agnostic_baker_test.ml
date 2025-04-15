@@ -30,7 +30,7 @@ let wait_for_active_protocol_waiting agnostic_baker =
     (fun _json -> Some ())
 
 let wait_for_become_old_baker agnostic_baker =
-  Agnostic_baker.wait_for agnostic_baker "become_old_baker.v0" (fun _json ->
+  Agnostic_baker.wait_for agnostic_baker "become_old_agent.v0" (fun _json ->
       Some ())
 
 let wait_for_stopping_baker agnostic_baker =

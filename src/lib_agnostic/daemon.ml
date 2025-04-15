@@ -125,11 +125,11 @@ module Make (Agent : AGENT) : AGNOSTIC_DAEMON = struct
     let*! () = Events.(emit agent_running) (Agent.name, protocol_hash) in
     return Agent.{protocol_hash; process = {thread; canceller}}
 
-  (** [hot_swap_baker ~state ~current_protocol_hash ~next_protocol_hash
-      ~level_to_kill_old_baker] moves the current baker into the old baker slot
-      (to be killed later) and spawns a new baker for [~next_protocol_hash] *)
-  let hot_swap_baker ~state ~current_protocol_hash ~next_protocol_hash
-      ~level_to_kill_old_baker =
+  (** [hot_swap_agent ~state ~current_protocol_hash ~next_protocol_hash
+      ~level_to_kill_old_agent] moves the current agent into the old agent slot
+      (to be killed later) and spawns a new agent for [~next_protocol_hash] *)
+  let hot_swap_agent ~state ~current_protocol_hash ~next_protocol_hash
+      ~level_to_kill_old_agent =
     let open Lwt_result_syntax in
     let* current_agent =
       match state.current_agent with
@@ -141,11 +141,11 @@ module Make (Agent : AGENT) : AGNOSTIC_DAEMON = struct
       Events.(emit protocol_encountered) (next_proto_status, next_protocol_hash)
     in
     let*! () =
-      Events.(emit become_old_baker)
-        (current_protocol_hash, level_to_kill_old_baker)
+      Events.(emit become_old_agent)
+        (Agent.name, current_protocol_hash, level_to_kill_old_agent)
     in
     state.old_agent <-
-      Some {agent = current_agent; level_to_kill = level_to_kill_old_baker} ;
+      Some {agent = current_agent; level_to_kill = level_to_kill_old_agent} ;
     state.current_agent <- None ;
     let* new_agent = spawn_agent ~protocol_hash:next_protocol_hash in
     state.current_agent <- Some new_agent ;
@@ -255,13 +255,14 @@ module Make (Agent : AGENT) : AGNOSTIC_DAEMON = struct
                    ~node_addr
                  [@profiler.record_s {verbosity = Notice} "get_level"])
               in
-              (hot_swap_baker
+              (hot_swap_agent
                  ~state
                  ~current_protocol_hash
                  ~next_protocol_hash
-                 ~level_to_kill_old_baker:
-                   (head_level + Parameters.extra_levels_for_old_baker)
-               [@profiler.record_s {verbosity = Notice} "hot_swap_baker"])
+                 ~level_to_kill_old_agent:
+                   (head_level + Parameters.extra_levels_for_old_agent)
+               [@profiler.record_s
+                 {verbosity = Notice} (Format.sprintf "hot_swap_%s" Agent.name)])
             else return_unit
           in
           loop ()

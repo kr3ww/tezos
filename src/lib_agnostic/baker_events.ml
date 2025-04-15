@@ -71,17 +71,18 @@ let protocol_encountered =
     ("proto_hash", Protocol_hash.encoding)
     ~pp2:Protocol_hash.pp_short
 
-let become_old_baker =
-  declare_2
+let become_old_agent =
+  declare_3
     ~section
     ~level:Notice
-    ~name:"become_old_baker"
+    ~name:"become_old_agent"
     ~msg:
-      "The old baker for protocol {proto_hash} will be shut down at level \
+      "The old {agent} for protocol {proto_hash} will be shut down at level \
        {level_to_kill}."
+    ("agent", string)
     ("proto_hash", Protocol_hash.encoding)
-    ~pp1:Protocol_hash.pp_short
     ("level_to_kill", int31)
+    ~pp2:Protocol_hash.pp_short
 
 let waiting_for_active_protocol =
   declare_0

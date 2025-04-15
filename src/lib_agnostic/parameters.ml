@@ -15,7 +15,7 @@ let default_node_endpoint =
 
 let default_daily_logs_path = Some "octez-agnostic-baker"
 
-let extra_levels_for_old_baker = 3
+let extra_levels_for_old_agent = 3
 
 (* Protocol status *)
 
