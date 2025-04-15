@@ -219,21 +219,27 @@ struct
           (Configuration.string_of_memory_limit max)
     | _ -> return_unit
 
+  let last_ps = ref (Unix.time ())
+
   let get_mem pid =
     let open Lwt_syntax in
     let* monitor_memory in
     if not monitor_memory then return_none
     else
-      Lwt.catch
-        (fun () ->
-          Lwt_process.with_process_in ~env:[|"LC_ALL=C"|] (ps_cmd pid)
-          @@ fun pc ->
-          let+ s = Lwt_io.read_line pc#stdout in
-          match String.split_no_empty ' ' s with
-          | [res; pmem] ->
-              Some (float_of_string res *. 1024., float_of_string pmem)
-          | _ -> None)
-        (function _exn -> return_none)
+      let now = Unix.time () in
+      if now -. !last_ps < 2. then return_none
+      else
+        Lwt.catch
+          (fun () ->
+            last_ps := now ;
+            Lwt_process.with_process_in ~env:[|"LC_ALL=C"|] (ps_cmd pid)
+            @@ fun pc ->
+            let+ s = Lwt_io.read_line pc#stdout in
+            match String.split_no_empty ' ' s with
+            | [res; pmem] ->
+                Some (float_of_string res *. 1024., float_of_string pmem)
+            | _ -> None)
+          (function _exn -> return_none)
 
   let limit_resources f =
     let open Lwt_result_syntax in
