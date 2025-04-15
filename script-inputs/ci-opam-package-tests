@@ -4,7 +4,7 @@ efunc_core	all	6
 octez-accuser-PsQuebec	exec	1
 octez-accuser-PsRiotum	exec	1
 octez-agnostic-baker	exec	1
-octez-agnostic-baker-lib	all	2
+octez-agnostic-lib	all	2
 octez-alcotezt	all	7
 octez-baker-PsQuebec	exec	1
 octez-baker-PsRiotum	exec	1

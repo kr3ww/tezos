@@ -20,7 +20,7 @@
 (package (name octez-accuser-PsRiotum))
 (package (name octez-accuser-alpha))
 (package (name octez-agnostic-baker))
-(package (name octez-agnostic-baker-lib))
+(package (name octez-agnostic-lib))
 (package (name octez-alcotezt))
 (package (name octez-baker-PsQuebec))
 (package (name octez-baker-PsRiotum))

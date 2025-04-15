@@ -2,8 +2,8 @@
 ; Edit file manifest/main.ml instead.
 
 (library
- (name octez_agnostic_baker)
- (public_name octez-agnostic-baker-lib)
+ (name octez_agnostic)
+ (public_name octez-agnostic-lib)
  (instrumentation (backend bisect_ppx))
  (libraries
   octez-rustzcash-deps
