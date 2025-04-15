@@ -199,6 +199,27 @@ val check_signature :
   Protocol.Alpha_context.packed_operation ->
   unit tzresult
 
+module Mempool_validation : sig
+  type t
+
+  val add_operation_1 :
+    ?check_signature:bool ->
+    Protocol.Validate.info ->
+    Protocol.Alpha_context.packed_operation ->
+    unit tzresult Lwt.t
+
+  val add_operation_2 :
+    ?conflict_handler:Protocol.Mempool_validation.conflict_handler ->
+    t ->
+    Operation_list_hash.elt * Protocol.Alpha_context.packed_operation ->
+    'a Protocol.Alpha_context.operation ->
+    (unit, error trace) result ->
+    ( t * Protocol.Mempool_validation.add_result,
+      Protocol.Mempool_validation.add_error )
+    result
+    Lwt.t
+end
+
 module Internal_for_tests : sig
   open Protocol.Alpha_context
 
@@ -234,4 +255,21 @@ module Internal_for_tests : sig
     op_to_replace:Protocol.Alpha_context.packed_operation ->
     candidate_op:Protocol.Alpha_context.packed_operation ->
     int64 option
+
+  val add_operation_1 :
+    ?check_signature:bool ->
+    Protocol.Mempool_validation.validation_info ->
+    packed_operation ->
+    unit tzresult Lwt.t
+
+  val add_operation_2 :
+    ?conflict_handler:Protocol.Mempool_validation.conflict_handler ->
+    t ->
+    Operation_list_hash.elt * packed_operation ->
+    'a operation ->
+    (unit, error trace) result ->
+    ( t * Protocol.Mempool_validation.add_result,
+      Protocol.Mempool_validation.add_error )
+    result
+    Lwt.t
 end

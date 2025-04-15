@@ -973,6 +973,103 @@ let check_signature validation_state chain_id (op : Protocol.operation) :
   | Error err -> Error (Environment.wrap_tztrace err)
   | Ok None -> assert false
 
+module Mempool_validation = struct
+  open Alpha_context
+  open Validate
+
+  type t = {
+    predecessor_hash : Block_hash.t;
+    operation_state : operation_conflict_state;
+    operations : packed_operation Operation_hash.Map.t;
+  }
+
+  let remove_operation mempool oph =
+    match Operation_hash.Map.find_opt oph mempool.operations with
+    | None -> mempool
+    | Some {shell; protocol_data = Operation_data protocol_data} ->
+        let operations = Operation_hash.Map.remove oph mempool.operations in
+        let operation_state =
+          remove_operation mempool.operation_state {shell; protocol_data}
+        in
+        {mempool with operations; operation_state}
+
+  let add_operation_1 ?(check_signature = true) info
+      (packed_op : packed_operation) =
+    let {shell; protocol_data = Operation_data protocol_data} = packed_op in
+    let operation : _ Alpha_context.operation = {shell; protocol_data} in
+    check_operation ~check_signature info operation
+
+  let add_operation_2
+      ?(conflict_handler : Protocol.Mempool_validation.conflict_handler option)
+      mempool (oph, (packed_op : packed_operation)) operation validate_result =
+    match validate_result with
+    | Error err ->
+        Lwt.return_error (Protocol.Mempool_validation.Validation_error err)
+    | Ok () -> (
+        match
+          check_operation_conflict mempool.operation_state oph operation
+        with
+        | Ok () ->
+            let operation_state =
+              add_valid_operation mempool.operation_state oph operation
+            in
+            let operations =
+              Operation_hash.Map.add oph packed_op mempool.operations
+            in
+            let result = Protocol.Mempool_validation.Added in
+            Lwt.return_ok ({mempool with operation_state; operations}, result)
+        | Error
+            (Validate_errors.Operation_conflict
+               {existing; new_operation = new_oph} as x) -> (
+            match conflict_handler with
+            | Some handler -> (
+                let new_operation = (new_oph, packed_op) in
+                let existing_operation =
+                  match
+                    Operation_hash.Map.find_opt existing mempool.operations
+                  with
+                  | None -> assert false
+                  | Some op -> (existing, op)
+                in
+                match handler ~existing_operation ~new_operation with
+                | `Keep ->
+                    Lwt.return_ok
+                      (mempool, Protocol.Mempool_validation.Unchanged)
+                | `Replace ->
+                    let mempool = remove_operation mempool existing in
+                    let operation_state =
+                      add_valid_operation
+                        mempool.operation_state
+                        new_oph
+                        operation
+                    in
+                    let operations =
+                      Operation_hash.Map.add oph packed_op mempool.operations
+                    in
+                    Lwt.return_ok
+                      ( {mempool with operations; operation_state},
+                        Protocol.Mempool_validation.Replaced
+                          {removed = existing} ))
+            | None ->
+                Lwt.return_error (Protocol.Mempool_validation.Add_conflict x)))
+end
+
+let add_operation_1 ?check_signature info packed_operation =
+  Mempool_validation.add_operation_1 ?check_signature info packed_operation
+
+let add_operation_2 ?conflict_handler mempool (oph, packed_op) operation
+    validate_result :
+    ( Mempool_validation.t * Protocol.Mempool_validation.add_result,
+      Protocol.Mempool_validation.add_error )
+    result
+    Lwt.t =
+  Mempool_validation.add_operation_2
+    ?conflict_handler
+    mempool
+    (oph, packed_op)
+    operation
+    validate_result
+
 module Internal_for_tests = struct
   let default_config_with_clock_drift clock_drift =
     {default_config with clock_drift}
