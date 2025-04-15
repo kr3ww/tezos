@@ -33,10 +33,7 @@ module type AGENT = sig
   val name : string
 
   val run_thread :
-    protocol_hash:Protocol_hash.t ->
-    baker_commands:Client_commands.command trace ->
-    cancel_promise:int Lwt.t ->
-    int Lwt.t
+    protocol_hash:Protocol_hash.t -> cancel_promise:int Lwt.t -> int Lwt.t
 end
 
 module Baker_agent : AGENT = struct
@@ -44,10 +41,29 @@ module Baker_agent : AGENT = struct
 
   let name = "baker"
 
-  (** [run_thread ~protocol_hash ~baker_commands ~cancel_promise]
-      returns the main running thread for the baker given its protocol [~protocol_hash],
-      corresponding commands [~baker_commands] and cancellation [~cancel_promise]. *)
-  let run_thread ~protocol_hash ~baker_commands ~cancel_promise =
+  (** [run_thread ~protocol_hash ~cancel_promise] returns the main running thread
+      for the baker given its protocol [~protocol_hash] and cancellation
+      [~cancel_promise]. *)
+  let run_thread ~protocol_hash ~cancel_promise =
+    let plugin =
+      match
+        Protocol_plugins.proto_plugin_for_protocol
+          protocol_hash
+        [@profiler.record_f {verbosity = Notice} "proto_plugin_for_protocol"]
+      with
+      | Error e ->
+          Format.kasprintf
+            Stdlib.failwith
+            "Cannot start baker for protocol %a.\n%a"
+            Protocol_hash.pp
+            protocol_hash
+            pp_print_trace
+            e
+      | Ok plugin -> plugin
+    in
+
+    let baker_commands = Commands.baker_commands ~plugin () in
+
     let () =
       Client_commands.register protocol_hash @@ fun _network -> baker_commands
     in
@@ -109,20 +125,11 @@ module Make (Agent : AGENT) : AGNOSTIC_DAEMON = struct
 
   (** [spawn_agent ~protocol_hash] spawns a new agent process for the given [~protocol_hash]. *)
   let spawn_agent ~protocol_hash =
-    let open Lwt_result_syntax in
-    let*! () = Events.(emit starting_agent) (Agent.name, protocol_hash) in
+    let open Lwt_syntax in
+    let* () = Events.(emit starting_agent) (Agent.name, protocol_hash) in
     let cancel_promise, canceller = Lwt.wait () in
-    let* thread =
-      let*? plugin =
-        (Protocol_plugins.proto_plugin_for_protocol
-           protocol_hash
-         [@profiler.record_f {verbosity = Notice} "proto_plugin_for_protocol"])
-      in
-      let baker_commands = Commands.baker_commands ~plugin () in
-      return
-      @@ Baker_agent.run_thread ~protocol_hash ~baker_commands ~cancel_promise
-    in
-    let*! () = Events.(emit agent_running) (Agent.name, protocol_hash) in
+    let thread = Agent.run_thread ~protocol_hash ~cancel_promise in
+    let* () = Events.(emit agent_running) (Agent.name, protocol_hash) in
     return Agent.{protocol_hash; process = {thread; canceller}}
 
   (** [hot_swap_agent ~state ~current_protocol_hash ~next_protocol_hash
@@ -147,7 +154,7 @@ module Make (Agent : AGENT) : AGNOSTIC_DAEMON = struct
     state.old_agent <-
       Some {agent = current_agent; level_to_kill = level_to_kill_old_agent} ;
     state.current_agent <- None ;
-    let* new_agent = spawn_agent ~protocol_hash:next_protocol_hash in
+    let*! new_agent = spawn_agent ~protocol_hash:next_protocol_hash in
     state.current_agent <- Some new_agent ;
     return_unit
 
@@ -308,7 +315,7 @@ module Make (Agent : AGENT) : AGNOSTIC_DAEMON = struct
       in
       match proto_status with
       | Active ->
-          let* current_agent = spawn_agent ~protocol_hash in
+          let*! current_agent = spawn_agent ~protocol_hash in
           state.current_agent <- Some current_agent ;
           return_unit
       | Frozen -> (
