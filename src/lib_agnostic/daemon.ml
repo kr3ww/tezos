@@ -107,10 +107,10 @@ module Make (Agent : AGENT) : AGNOSTIC_DAEMON = struct
         retry_on_disconnection ~emit node_addr f
     | Error trace -> fail trace
 
-  (** [spawn_baker protocol_hash] spawns a new baker process for the given [protocol_hash]. *)
-  let spawn_baker protocol_hash =
+  (** [spawn_agent ~protocol_hash] spawns a new agent process for the given [~protocol_hash]. *)
+  let spawn_agent ~protocol_hash =
     let open Lwt_result_syntax in
-    let*! () = Events.(emit starting_baker) protocol_hash in
+    let*! () = Events.(emit starting_agent) (Agent.name, protocol_hash) in
     let cancel_promise, canceller = Lwt.wait () in
     let* thread =
       let*? plugin =
@@ -122,7 +122,7 @@ module Make (Agent : AGENT) : AGNOSTIC_DAEMON = struct
       return
       @@ Baker_agent.run_thread ~protocol_hash ~baker_commands ~cancel_promise
     in
-    let*! () = Events.(emit baker_running) protocol_hash in
+    let*! () = Events.(emit agent_running) (Agent.name, protocol_hash) in
     return Agent.{protocol_hash; process = {thread; canceller}}
 
   (** [hot_swap_baker ~state ~current_protocol_hash ~next_protocol_hash
@@ -147,7 +147,7 @@ module Make (Agent : AGENT) : AGNOSTIC_DAEMON = struct
     state.old_agent <-
       Some {agent = current_agent; level_to_kill = level_to_kill_old_baker} ;
     state.current_agent <- None ;
-    let* new_agent = spawn_baker next_protocol_hash in
+    let* new_agent = spawn_agent ~protocol_hash:next_protocol_hash in
     state.current_agent <- Some new_agent ;
     return_unit
 
@@ -301,7 +301,7 @@ module Make (Agent : AGENT) : AGNOSTIC_DAEMON = struct
       in
       match proto_status with
       | Active ->
-          let* current_agent = spawn_baker protocol_hash in
+          let* current_agent = spawn_agent ~protocol_hash in
           state.current_agent <- Some current_agent ;
           return_unit
       | Frozen -> (

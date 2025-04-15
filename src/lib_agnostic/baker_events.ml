@@ -12,25 +12,27 @@ let section = ["agnostic-baker"]
 let alternative_color = Internal_event.Green
 
 (* Notice *)
-let starting_baker =
-  declare_1
+let starting_agent =
+  declare_2
     ~section
     ~alternative_color
     ~level:Notice
-    ~name:"starting_baker"
-    ~msg:"starting baker for protocol {proto}"
+    ~name:"starting_agent"
+    ~msg:"starting agnostic {agent} for protocol {proto}"
+    ("agent", string)
     ("proto", Protocol_hash.encoding)
-    ~pp1:Protocol_hash.pp_short
+    ~pp2:Protocol_hash.pp_short
 
-let baker_running =
-  declare_1
+let agent_running =
+  declare_2
     ~section
     ~alternative_color
     ~level:Notice
-    ~name:"baker_running"
-    ~msg:"baker for protocol {proto} is now running"
+    ~name:"agent_running"
+    ~msg:"agnostic {agent} for protocol {proto} is now running"
+    ("agent", string)
     ("proto", Protocol_hash.encoding)
-    ~pp1:Protocol_hash.pp_short
+    ~pp2:Protocol_hash.pp_short
 
 let stopping_baker =
   declare_1
