@@ -173,6 +173,8 @@ val memory_limit_of_string : string -> memory_limit tzresult
 
 val string_of_memory_limit : memory_limit -> string
 
+val memory_limit_encoding : memory_limit Data_encoding.t
+
 (** [default_data_dir] is the default value for [data_dir]. *)
 val default_data_dir : string
 

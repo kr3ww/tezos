@@ -145,12 +145,12 @@ module Events = struct
 
   let started =
     emit
-    @@ declare_0
+    @@ declare_1
          ~section
          ~name:"external_interpreter_started"
-         ~msg:"Started external interpreter"
+         ~msg:"Started external interpreter with PID {pid}"
          ~level:Notice
-         ()
+         ("pid", Data_encoding.int31)
 
   let closing =
     emit
@@ -169,6 +169,45 @@ module Events = struct
          ~msg:"Restarting external interpreter"
          ~level:Notice
          ()
+
+  let resource_encoding =
+    let open Data_encoding in
+    union
+      [
+        case
+          (Tag 0)
+          ~title:"executions"
+          (obj1 (req "executions" int31))
+          (function `Executions v -> Some v | _ -> None)
+          (fun v -> `Executions v);
+        case
+          (Tag 1)
+          ~title:"memory"
+          (obj1 (req "memory" Configuration.memory_limit_encoding))
+          (function `Memory m -> Some m | _ -> None)
+          (fun m -> `Memory m);
+      ]
+
+  let pp_resource ppf = function
+    | `Executions v -> Format.pp_print_int ppf v
+    | `Memory m ->
+        Format.pp_print_string ppf (Configuration.string_of_memory_limit m)
+
+  let exceeded =
+    emit
+    @@ declare_3
+         ~section
+         ~name:"external_interpreter_exceeded_resource"
+         ~msg:
+           "External interpreter consumed {consumed} {resource} out of {limit}"
+         ~level:Warning
+         ( "resource",
+           Data_encoding.string_enum
+             [("executions", `Executions); ("memory", `Memory)] )
+         ("consumed", resource_encoding)
+         ("limit", resource_encoding)
+         ~pp2:pp_resource
+         ~pp3:pp_resource
 end
 
 module External =
@@ -247,21 +286,34 @@ struct
     let* res = f () in
     let* exceeded =
       match node_ctxt.config.external_interpreter.max_executions with
-      | Some max when !executions_counter >= max -> return_true
+      | Some max when !executions_counter >= max ->
+          let*! () =
+            Events.exceeded
+              (`Executions, `Executions !executions_counter, `Executions max)
+          in
+          return_true
       | _ -> (
           match node_ctxt.config.external_interpreter.max_memory with
           | Unlimited -> return_false
           | (Limit _ | Percent _) as max -> (
               let*! mem = get_mem (External.pid interpreter) in
-              return
-              @@
               match mem with
-              | None -> false
+              | None -> return_false
               | Some (rss, pmem) -> (
                   match max with
-                  | Limit l -> rss > l
-                  | Percent p -> pmem > p
-                  | _ -> assert false)))
+                  | Limit l when rss > l ->
+                      let*! () =
+                        Events.exceeded
+                          (`Memory, `Memory (Limit rss), `Memory max)
+                      in
+                      return_true
+                  | Percent p when pmem > p ->
+                      let*! () =
+                        Events.exceeded
+                          (`Memory, `Memory (Percent pmem), `Memory max)
+                      in
+                      return_true
+                  | _ -> return_false)))
     in
     let* () = when_ exceeded restart in
     return res
@@ -386,7 +438,7 @@ let mk_internal node_ctxt =
 
 let mk_external interpreter node_ctxt =
   let open Lwt_result_syntax in
-  let*! () = Events.started () in
+  let*! () = Events.started (External.pid interpreter) in
   let module Interpreter = External_interpreter_process (struct
     let interpreter = interpreter
 
