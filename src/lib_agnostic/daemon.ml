@@ -17,6 +17,8 @@ module Profiler = struct
       Baker_profiler.agnostic_baker_profiler
 end
 
+type process = {thread : int Lwt.t; canceller : int Lwt.u}
+
 module type AGNOSTIC_DAEMON = sig
   type t
 
@@ -25,7 +27,43 @@ module type AGNOSTIC_DAEMON = sig
   val run : state:t -> unit tzresult Lwt.t
 end
 
-type process = {thread : int Lwt.t; canceller : int Lwt.u}
+module type AGENT = sig
+  val run_thread :
+    protocol_hash:Protocol_hash.t ->
+    baker_commands:Client_commands.command trace ->
+    cancel_promise:int Lwt.t ->
+    int Lwt.t
+end
+
+module Baker_agent : AGENT = struct
+  (** [run_thread ~protocol_hash ~baker_commands ~cancel_promise]
+      returns the main running thread for the baker given its protocol [~protocol_hash],
+      corresponding commands [~baker_commands] and cancellation [~cancel_promise]. *)
+  let run_thread ~protocol_hash ~baker_commands ~cancel_promise =
+    let () =
+      Client_commands.register protocol_hash @@ fun _network -> baker_commands
+    in
+
+    (* This call is not strictly necessary as the parameters are initialized
+       lazily the first time a Sapling operation (validation or forging) is
+       done. This is what the client does.
+       For a long running binary however it is important to make sure that the
+       parameters files are there at the start and avoid failing much later while
+       validating an operation. Plus paying this cost upfront means that the first
+       validation will not be more expensive. *)
+    let () = Tezos_sapling.Core.Validator.init_params () in
+
+    Lwt.pick
+      [
+        Client_main_run.lwt_run
+          (module Baker_config)
+          ~select_commands:(fun _ _ -> Lwt_result_syntax.return baker_commands)
+            (* The underlying logging from the baker must not be initialised, otherwise we double log. *)
+          ~disable_logging:true
+          ();
+        cancel_promise;
+      ]
+end
 
 type baker = {protocol_hash : Protocol_hash.t; process : process}
 
@@ -60,34 +98,6 @@ let rec retry_on_disconnection ~emit node_addr f =
       retry_on_disconnection ~emit node_addr f
   | Error trace -> fail trace
 
-(** [run_thread ~protocol_hash ~baker_commands ~cancel_promise]
-    returns the main running thread for the baker given its protocol [~protocol_hash],
-    corresponding commands [~baker_commands] and cancellation [~cancel_promise]. *)
-let run_thread ~protocol_hash ~baker_commands ~cancel_promise =
-  let () =
-    Client_commands.register protocol_hash @@ fun _network -> baker_commands
-  in
-
-  (* This call is not strictly necessary as the parameters are initialized
-     lazily the first time a Sapling operation (validation or forging) is
-     done. This is what the client does.
-     For a long running binary however it is important to make sure that the
-     parameters files are there at the start and avoid failing much later while
-     validating an operation. Plus paying this cost upfront means that the first
-     validation will not be more expensive. *)
-  let () = Tezos_sapling.Core.Validator.init_params () in
-
-  Lwt.pick
-    [
-      Client_main_run.lwt_run
-        (module Baker_config)
-        ~select_commands:(fun _ _ -> Lwt_result_syntax.return baker_commands)
-          (* The underlying logging from the baker must not be initialised, otherwise we double log. *)
-        ~disable_logging:true
-        ();
-      cancel_promise;
-    ]
-
 (** [spawn_baker protocol_hash] spawns a new baker process for the given [protocol_hash]. *)
 let spawn_baker protocol_hash =
   let open Lwt_result_syntax in
@@ -100,7 +110,8 @@ let spawn_baker protocol_hash =
        [@profiler.record_f {verbosity = Notice} "proto_plugin_for_protocol"])
     in
     let baker_commands = Commands.baker_commands ~plugin () in
-    return @@ run_thread ~protocol_hash ~baker_commands ~cancel_promise
+    return
+    @@ Baker_agent.run_thread ~protocol_hash ~baker_commands ~cancel_promise
   in
   let*! () = Events.(emit baker_running) protocol_hash in
   return {protocol_hash; process = {thread; canceller}}
