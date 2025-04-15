@@ -7,7 +7,7 @@
 
 include Internal_event.Simple
 
-let section = ["agnostic-baker"]
+let section = ["agnostic-agent"]
 
 let alternative_color = Internal_event.Green
 
@@ -39,7 +39,7 @@ let stopping_agent =
     ~section
     ~level:Notice
     ~name:"stopping_agent"
-    ~msg:"stopping {} for protocol {proto}"
+    ~msg:"stopping {agent} for protocol {proto}"
     ("agent", string)
     ("proto", Protocol_hash.encoding)
     ~pp2:Protocol_hash.pp_short

@@ -7,7 +7,6 @@
 (*****************************************************************************)
 
 open Errors
-module Events = Baker_events
 
 module Profiler = struct
   include (val Profiler.wrap Baker_profiler.agnostic_baker_profiler)
