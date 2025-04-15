@@ -179,7 +179,8 @@ module External_interpreter_process (N : sig
 
   val node_ctxt :
     < context : Store_sigs.ro ; store : Store_sigs.rw > Node_context.t
-end) : IMPL = struct
+end) =
+struct
   include N
   include External
 
@@ -198,21 +199,71 @@ end) : IMPL = struct
 
   let kind = External_process
 
-  let limit_executions f =
+  let runs_without_error cmd =
+    let open Lwt_syntax in
+    let+ status = Lwt_process.with_process_full cmd (fun pc -> pc#status) in
+    match status with Unix.WEXITED 0 -> true | _ -> false
+
+  let ps_cmd pid = ("ps", [|"ps"; "-p"; string_of_int pid; "-o"; "rss=,%mem="|])
+
+  let monitor_memory = runs_without_error @@ ps_cmd (Unix.getpid ())
+
+  let check_ok_monitor_memory =
+    let open Lwt_result_syntax in
+    let*! monitor_memory in
+    match node_ctxt.config.external_interpreter.max_memory with
+    | (Limit _ | Percent _) as max when not monitor_memory ->
+        failwith
+          "Cannot monitor memory of external interpreter with ps but \
+           configured with a limit of %s"
+          (Configuration.string_of_memory_limit max)
+    | _ -> return_unit
+
+  let get_mem pid =
+    let open Lwt_syntax in
+    let* monitor_memory in
+    if not monitor_memory then return_none
+    else
+      Lwt.catch
+        (fun () ->
+          Lwt_process.with_process_in ~env:[|"LC_ALL=C"|] (ps_cmd pid)
+          @@ fun pc ->
+          let+ s = Lwt_io.read_line pc#stdout in
+          match String.split_no_empty ' ' s with
+          | [res; pmem] ->
+              Some (float_of_string res *. 1024., float_of_string pmem)
+          | _ -> None)
+        (function _exn -> return_none)
+
+  let limit_resources f =
     let open Lwt_result_syntax in
     incr executions_counter ;
     let* res = f () in
-    let* () =
+    let* exceeded =
       match node_ctxt.config.external_interpreter.max_executions with
-      | Some max when !executions_counter >= max -> restart ()
-      | _ -> return_unit
+      | Some max when !executions_counter >= max -> return_true
+      | _ -> (
+          match node_ctxt.config.external_interpreter.max_memory with
+          | Unlimited -> return_false
+          | (Limit _ | Percent _) as max -> (
+              let*! mem = get_mem (External.pid interpreter) in
+              return
+              @@
+              match mem with
+              | None -> false
+              | Some (rss, pmem) -> (
+                  match max with
+                  | Limit l -> rss > l
+                  | Percent p -> pmem > p
+                  | _ -> assert false)))
     in
+    let* () = when_ exceeded restart in
     return res
 
   let process_block (module Plugin : Protocol_plugin_sig.PARTIAL) ~predecessor
       block (inbox, messages) =
     let open Lwt_result_syntax in
-    limit_executions @@ fun () ->
+    limit_resources @@ fun () ->
     let request =
       External_interpreter.Parameters.Interpret_block_messages
         {protocol = Plugin.protocol; predecessor; block; inbox; messages}
@@ -258,7 +309,7 @@ end) : IMPL = struct
   let produce_serialized_output_proof (module Pvm : Pvm_plugin_sig.S)
       context_hash _state ~outbox_level ~message_index =
     let open Lwt_result_syntax in
-    limit_executions @@ fun () ->
+    limit_resources @@ fun () ->
     let request =
       External_interpreter.Parameters.Produce_serialized_output_proof
         {protocol = Pvm.protocol; context_hash; outbox_level; message_index}
@@ -291,7 +342,7 @@ end) : IMPL = struct
 
     let play opponent game ~level =
       let open Lwt_result_syntax in
-      limit_executions @@ fun () ->
+      limit_resources @@ fun () ->
       let request =
         External_interpreter.Parameters.Refutation_play {opponent; game; level}
       in
@@ -328,13 +379,15 @@ let mk_internal node_ctxt =
   end) : IMPL)
 
 let mk_external interpreter node_ctxt =
-  let open Lwt_syntax in
-  let+ () = Events.started () in
-  (module External_interpreter_process (struct
+  let open Lwt_result_syntax in
+  let*! () = Events.started () in
+  let module Interpreter = External_interpreter_process (struct
     let interpreter = interpreter
 
     let node_ctxt = node_ctxt
-  end) : IMPL)
+  end) in
+  let* () = Interpreter.check_ok_monitor_memory in
+  return (module Interpreter : IMPL)
 
 let init interpreter_kind (cctxt : #Client_context.full) ~data_dir
     ~irmin_cache_size ?log_kernel_debug_file ?last_whitelist_update l1_ctxt
@@ -403,4 +456,4 @@ let init interpreter_kind (cctxt : #Client_context.full) ~data_dir
       let* interpreter =
         External.init parameters ~process_path:Sys.executable_name
       in
-      Lwt_result.ok (mk_external interpreter node_ctxt)
+      mk_external interpreter node_ctxt
