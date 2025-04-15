@@ -7,7 +7,7 @@
 (*****************************************************************************)
 
 open Cohttp_lwt_unix
-open Baker_errors
+open Errors
 
 (* RPC helper functions *)
 

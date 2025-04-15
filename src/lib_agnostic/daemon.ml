@@ -6,7 +6,7 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-open Baker_errors
+open Errors
 module Events = Baker_events
 
 module Profiler = struct
@@ -141,7 +141,7 @@ module Make (Agent : AGENT) : AGNOSTIC_DAEMON = struct
     let* current_agent =
       match state.current_agent with
       | Some agent -> return agent
-      | None -> tzfail Missing_current_baker
+      | None -> tzfail (Missing_current_agent Agent.name)
     in
     let next_proto_status = Parameters.protocol_status next_protocol_hash in
     let*! () =
@@ -256,7 +256,7 @@ module Make (Agent : AGENT) : AGNOSTIC_DAEMON = struct
           in
           let* current_protocol_hash =
             match state.current_agent with
-            | None -> tzfail Missing_current_baker
+            | None -> tzfail (Missing_current_agent Agent.name)
             | Some agent -> return agent.protocol_hash
           in
           let* () =
@@ -291,7 +291,7 @@ module Make (Agent : AGENT) : AGNOSTIC_DAEMON = struct
       | Some agent -> agent.process.thread
       | None -> Lwt.return 0
     in
-    if retcode = 0 then return_unit else tzfail Baker_process_error
+    if retcode = 0 then return_unit else tzfail (Agent_process_error Agent.name)
 
   (* ---- Agent Bootstrap ---- *)
 
