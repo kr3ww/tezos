@@ -138,6 +138,39 @@ end) : IMPL = struct
   let node_ctxt = Node_context.readonly_context node_ctxt
 end
 
+module Events = struct
+  include Internal_event.Simple
+
+  let section = ["smart_rollup_node"; "external_interpreter"]
+
+  let started =
+    emit
+    @@ declare_0
+         ~section
+         ~name:"external_interpreter_started"
+         ~msg:"Started external interpreter"
+         ~level:Notice
+         ()
+
+  let closing =
+    emit
+    @@ declare_0
+         ~section
+         ~name:"external_interpreter_closing"
+         ~msg:"Closing external interpreter"
+         ~level:Notice
+         ()
+
+  let restarting =
+    emit
+    @@ declare_0
+         ~section
+         ~name:"external_interpreter_restarting"
+         ~msg:"Restarting external interpreter"
+         ~level:Notice
+         ()
+end
+
 module External =
   Tezos_base_unix.External_process.Make (External_interpreter.Parameters)
 
@@ -150,9 +183,15 @@ end) : IMPL = struct
   include N
   include External
 
-  let close () = close interpreter
+  let close () =
+    let open Lwt_syntax in
+    let* () = Events.closing () in
+    close interpreter
 
-  let restart () = restart_hypervisee interpreter
+  let restart () =
+    let open Lwt_syntax in
+    let* () = Events.restarting () in
+    restart_hypervisee interpreter
 
   let kind = External_process
 
@@ -272,6 +311,8 @@ let mk_internal node_ctxt =
   end) : IMPL)
 
 let mk_external interpreter node_ctxt =
+  let open Lwt_syntax in
+  let+ () = Events.started () in
   (module External_interpreter_process (struct
     let interpreter = interpreter
 
@@ -345,4 +386,4 @@ let init interpreter_kind (cctxt : #Client_context.full) ~data_dir
       let* interpreter =
         External.init parameters ~process_path:Sys.executable_name
       in
-      return (mk_external interpreter node_ctxt)
+      Lwt_result.ok (mk_external interpreter node_ctxt)
