@@ -212,12 +212,12 @@ module Make (Agent : AGENT) : AGNOSTIC_DAEMON = struct
     ignore (loop () : unit Lwt.t) ;
     return stream
 
-  (** [monitor_voting_periods ~state head_stream] continuously monitors [heads_stream]
+  (** [monitor_voting_periods ~state ~head_stream] continuously monitors [~heads_stream]
       to detect protocol changes. It will:
-      - Shut down an old baker it its time has come;
-      - Spawn and "hot-swap" to a new baker if the next protocol hash is different.
+      - Shut down an old agent when its time has come;
+      - Spawn and "hot-swap" to a new agent if the next [protocol_hash] is different.
       The voting period information is used for logging purposes. *)
-  let monitor_voting_periods ~state head_stream =
+  let monitor_voting_periods ~state ~head_stream =
     let open Lwt_result_syntax in
     let node_addr = state.node_endpoint in
     let rec loop () =
@@ -363,7 +363,7 @@ module Make (Agent : AGENT) : AGNOSTIC_DAEMON = struct
     in
     let monitor_voting_periods () =
       let* head_stream = monitor_heads ~node_addr in
-      monitor_voting_periods ~state head_stream
+      monitor_voting_periods ~state ~head_stream
     in
     (* Monitoring voting periods through heads monitoring to avoid
        missing UAUs. *)
