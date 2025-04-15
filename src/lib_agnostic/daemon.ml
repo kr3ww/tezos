@@ -315,7 +315,7 @@ let may_start_initial_baker state =
   in
   may_start ~head_stream:None ()
 
-module Baker : AGNOSTIC_DAEMON = struct
+module Make (Agent : AGENT) : AGNOSTIC_DAEMON = struct
   type t = state
 
   let create ~node_endpoint ~keep_alive =
@@ -355,3 +355,5 @@ module Baker : AGNOSTIC_DAEMON = struct
         baker_thread ~state;
       ]
 end
+
+module Baker = Make (Baker_agent)
