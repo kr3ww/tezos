@@ -42,21 +42,21 @@ let stopping_baker =
     ~pp1:Protocol_hash.pp_short
 
 let starting_daemon =
-  declare_0
+  declare_1
     ~section
     ~alternative_color
     ~level:Notice
     ~name:"starting_daemon"
-    ~msg:"agnostic baker started"
-    ()
+    ~msg:"agnostic {agent} started"
+    ("agent", string)
 
 let stopping_daemon =
-  declare_0
+  declare_1
     ~section
     ~level:Notice
     ~name:"stopping_daemon"
-    ~msg:"stopping agnostic daemon"
-    ()
+    ~msg:"stopping agnostic {agent} daemon"
+    ("agent", string)
 
 let protocol_encountered =
   declare_2
@@ -109,7 +109,7 @@ let cannot_connect =
     ~section
     ~alternative_color
     ~level:Error
-    ~name:"agnostic_baker_cannot_connect"
+    ~name:"cannot_connect"
     ~msg:"Cannot connect to node. {message}"
     ~pp1:Format.pp_print_string
     ("message", Data_encoding.string)

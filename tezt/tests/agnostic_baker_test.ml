@@ -221,10 +221,7 @@ let test_keep_alive =
   let* () = Process.check_error ~msg:(rex "Cannot connect to node") process in
   (* Start the baker with no node running and [--keep-alive], it'll wait. *)
   let wait_for_cannot_connect =
-    Agnostic_baker.wait_for
-      baker
-      "agnostic_baker_cannot_connect.v0"
-      (fun _json -> Some ())
+    Agnostic_baker.wait_for baker "cannot_connect.v0" (fun _json -> Some ())
   in
   let* () = Agnostic_baker.run ~extra_arguments:["--keep-alive"] baker
   and* () = wait_for_cannot_connect in

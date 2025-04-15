@@ -30,6 +30,8 @@ end
 module type AGENT = sig
   type t = {protocol_hash : Protocol_hash.t; process : process}
 
+  val name : string
+
   val run_thread :
     protocol_hash:Protocol_hash.t ->
     baker_commands:Client_commands.command trace ->
@@ -39,6 +41,8 @@ end
 
 module Baker_agent : AGENT = struct
   type t = {protocol_hash : Protocol_hash.t; process : process}
+
+  let name = "baker"
 
   (** [run_thread ~protocol_hash ~baker_commands ~cancel_promise]
       returns the main running thread for the baker given its protocol [~protocol_hash],
@@ -329,10 +333,10 @@ module Make (Agent : AGENT) : AGNOSTIC_DAEMON = struct
   let run ~state =
     let open Lwt_result_syntax in
     let node_addr = state.node_endpoint in
-    let*! () = Events.(emit starting_daemon) () in
+    let*! () = Events.(emit starting_daemon) Agent.name in
     let _ccid =
       Lwt_exit.register_clean_up_callback ~loc:__LOC__ (fun _ ->
-          let*! () = Events.(emit stopping_daemon) () in
+          let*! () = Events.(emit stopping_daemon) Agent.name in
           Lwt.return_unit)
     in
     let* () =
@@ -351,7 +355,7 @@ module Make (Agent : AGENT) : AGNOSTIC_DAEMON = struct
        missing UAUs. *)
     Lwt.pick
       [
-        (* We do not care if --keep-alive is provided, if the baker thread doesn't
+        (* We do not care if --keep-alive is provided, if the thread doesn't
            have the argument it'll abort the process anyway. *)
         retry_on_disconnection
           ~emit:(fun _ -> Lwt.return_unit)

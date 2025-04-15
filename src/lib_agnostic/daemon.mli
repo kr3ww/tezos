@@ -26,6 +26,8 @@ module type AGNOSTIC_DAEMON = sig
 
   val create : node_endpoint:string -> keep_alive:bool -> t
 
+  (** [run ~state] Runs the daemon responsible for the spawn/stop of the agent daemons,
+      starting from state [~state]. *)
   val run : state:t -> unit tzresult Lwt.t
 end
 
