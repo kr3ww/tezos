@@ -188,16 +188,31 @@ end) : IMPL = struct
     let* () = Events.closing () in
     close interpreter
 
+  let executions_counter = ref 0
+
   let restart () =
     let open Lwt_syntax in
     let* () = Events.restarting () in
+    executions_counter := 0 ;
     restart_hypervisee interpreter
 
   let kind = External_process
 
+  let limit_executions f =
+    let open Lwt_result_syntax in
+    incr executions_counter ;
+    let* res = f () in
+    let* () =
+      match node_ctxt.config.external_interpreter.max_executions with
+      | Some max when !executions_counter >= max -> restart ()
+      | _ -> return_unit
+    in
+    return res
+
   let process_block (module Plugin : Protocol_plugin_sig.PARTIAL) ~predecessor
       block (inbox, messages) =
     let open Lwt_result_syntax in
+    limit_executions @@ fun () ->
     let request =
       External_interpreter.Parameters.Interpret_block_messages
         {protocol = Plugin.protocol; predecessor; block; inbox; messages}
@@ -243,6 +258,7 @@ end) : IMPL = struct
   let produce_serialized_output_proof (module Pvm : Pvm_plugin_sig.S)
       context_hash _state ~outbox_level ~message_index =
     let open Lwt_result_syntax in
+    limit_executions @@ fun () ->
     let request =
       External_interpreter.Parameters.Produce_serialized_output_proof
         {protocol = Pvm.protocol; context_hash; outbox_level; message_index}
@@ -275,6 +291,7 @@ end) : IMPL = struct
 
     let play opponent game ~level =
       let open Lwt_result_syntax in
+      limit_executions @@ fun () ->
       let request =
         External_interpreter.Parameters.Refutation_play {opponent; game; level}
       in
