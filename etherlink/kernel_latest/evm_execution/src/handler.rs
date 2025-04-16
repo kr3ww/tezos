@@ -9,7 +9,6 @@
 //! The interface between SputnikVM and the kernel. This includes interface
 //! to storage, account balances, block constants, _and transaction state_.
 
-use crate::access_record::AccessRecord;
 use crate::account_storage::{
     account_path, AccountStorageError, EthereumAccount, EthereumAccountStorage,
     StorageValue,
@@ -400,7 +399,7 @@ struct Contract {
 // 11_538 × 24_576B = 283_557_888B = 284MB.
 // 24_576 is MAX_CODE_SIZE as per EIP-170.
 // See: https://eips.ethereum.org/EIPS/eip-170.
-type ContractCache = HashMap<H160, Contract>;
+type ContractCache = HashMap<usize, HashMap<H160, Contract>>;
 
 /// The implementation of the SputnikVM [Handler] trait
 pub struct EvmHandler<'a, Host: Runtime> {
@@ -660,57 +659,35 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
     /// Mark a location in durable storage as _hot_ for the purpose of calculating
     /// cost of SSTORE and SLOAD. Return type chosen for compatibility with the
     /// SputnikVM functions that need to call this function.
-    fn mark_storage_as_hot(
-        &mut self,
-        address: H160,
-        index: H256,
-    ) -> Result<(), ExitError> {
-        match self.transaction_data.last_mut() {
-            Some(layer) => {
-                layer.accessed_storage_keys.insert_storage(address, index);
-                Ok(())
-            }
-            None => Err(ExitError::Other(Cow::from(
-                "Invalid transaction data stack for mark_storage_as_hot",
-            ))),
-        }
+    fn mark_storage_as_hot(&mut self, address: H160, index: H256) {
+        self.storage(address, index);
     }
 
     /// Mark an address as _hot_ for the purpose of calculating
     /// cost of *CALL, BALANCE, EXT* and SELFDESTRUCT. Return type chosen for compatibility with the
     /// SputnikVM functions that need to call this function.
-    fn mark_address_as_hot(&mut self, address: H160) -> Result<(), ExitError> {
-        match self.transaction_data.last_mut() {
-            Some(layer) => {
-                layer.accessed_storage_keys.insert_address(address);
-                Ok(())
-            }
-            None => Err(ExitError::Other(Cow::from(
-                "Invalid transaction data stack for mark_address_as_hot",
-            ))),
+    fn mark_address_as_hot(&mut self, address: H160) {
+        self.get_contract(address);
+    }
+
+    // /// Check if some location in durable storage is hot
+    fn is_storage_hot(&self, address: H160, index: H256) -> bool {
+        let layer = self.evm_account_storage.stack_depth();
+        if let Some(cache) = self.storage_cache.get(&layer) {
+            cache.contains_key(&StorageKey { address, index })
+        } else {
+            false
         }
     }
 
-    /// Check if some location in durable storage is hot
-    fn is_storage_hot(&self, address: H160, index: H256) -> Result<bool, ExitError> {
-        let Some(layer) = self.transaction_data.last() else {
-            return Err(ExitError::Other(Cow::from(
-                "Invalid transaction data stack for is_storage_hot",
-            )));
-        };
-
-        Ok(layer.accessed_storage_keys.contains_storage(address, index))
-    }
-
     /// Check if address is hot
-    fn is_address_hot(&self, address: H160) -> Result<bool, ExitError> {
-        let Some(layer) = self.transaction_data.last() else {
-            return Err(ExitError::Other(Cow::from(
-                "Invalid transaction data stack for is_address_hot",
-            )));
-        };
-
-        Ok(layer.accessed_storage_keys.contains_address(address))
+    fn is_address_hot(&self, address: H160) -> bool {
+        let layer = self.evm_account_storage.stack_depth();
+        if let Some(cache) = self.contract_cache.get(&layer) {
+            cache.contains_key(&address)
+        } else {
+            false
+        }
     }
 
     /// Check if an address has either a nonzero nonce, or a nonzero code length, i.e., if the address exists.
@@ -1412,16 +1389,10 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
             gas_limit,
         )?;
 
-        if self.mark_address_as_hot(caller).is_err() {
-            return Err(EthereumError::InconsistentState(Cow::from(
-                "Failed to mark caller address as hot",
-            )));
-        }
+        self.mark_address_as_hot(caller);
 
-        if self.mark_address_as_hot(callee).is_err() {
-            return Err(EthereumError::InconsistentState(Cow::from(
-                "Failed to mark callee address as hot",
-            )));
+        if !self.precompiles.is_precompile(callee) {
+            self.mark_address_as_hot(callee);
         }
 
         if let Err(err) = self.record_base_gas_cost(false, &input) {
@@ -1466,11 +1437,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
             gas_limit,
         )?;
 
-        if self.mark_address_as_hot(caller).is_err() {
-            return Err(EthereumError::InconsistentState(Cow::from(
-                "Failed to mark caller address as hot",
-            )));
-        }
+        self.mark_address_as_hot(caller);
 
         if let Err(err) = self.record_base_gas_cost(true, &input) {
             return self.end_initial_transaction(Ok((
@@ -1480,11 +1447,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
             )));
         }
 
-        if self.mark_address_as_hot(address).is_err() {
-            return Err(EthereumError::InconsistentState(Cow::from(
-                "Failed to mark callee address as hot",
-            )));
-        }
+        self.mark_address_as_hot(address);
 
         // We check that the maximum allowed init code size as specified by EIP-3860
         // can not be reached.
@@ -1591,7 +1554,8 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
         address: H160,
         code: &[u8],
     ) -> Result<(), EthereumError> {
-        self.update_contract_cache(address, code);
+        let layer = self.evm_account_storage.stack_depth();
+        self.update_contract_cache(layer, address, code);
         self.get_or_create_account(address)?
             .set_code(self.host, code)
             .map_err(EthereumError::from)
@@ -1664,7 +1628,6 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
             call_context.is_creation,
             gas_limit,
             self.config,
-            AccessRecord::default(),
         ));
 
         self.evm_account_storage
@@ -1721,6 +1684,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
             }
 
             commit_storage_cache(self, number_of_tx_layer);
+            commit_contract_cache(self, number_of_tx_layer);
 
             self.evm_account_storage
                 .commit_transaction(self.host)
@@ -1925,18 +1889,11 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
             return Err(EthereumError::InconsistentTransactionStack(0, false, true));
         }
 
-        let Some(current_top) = self.transaction_data.last() else {
-            return Err(EthereumError::InconsistentTransactionStack(0, false, true));
-        };
-
-        let accessed_storage_keys = current_top.accessed_storage_keys.clone();
-
         self.transaction_data.push(TransactionLayerData::new(
             self.is_static() || call_context.is_static,
             call_context.is_creation,
             gas_limit,
             self.config,
-            accessed_storage_keys,
         ));
 
         self.evm_account_storage
@@ -1968,6 +1925,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
 
         commit_storage_cache(self, number_of_tx_layer);
         commit_transient_storage(self, number_of_tx_layer);
+        commit_contract_cache(self, number_of_tx_layer);
 
         self.evm_account_storage
             .commit_transaction(self.host)
@@ -1990,7 +1948,6 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
                 top_layer
                     .deleted_contracts
                     .extend(committed_data.deleted_contracts);
-                top_layer.accessed_storage_keys = committed_data.accessed_storage_keys;
 
                 self.record_stipend(gas_remaining)?;
                 self.record_refund(gas_refunded)?;
@@ -2040,6 +1997,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
 
         self.storage_cache.remove(&number_of_tx_layer);
         self.transient_storage.remove(&number_of_tx_layer);
+        self.contract_cache.remove(&number_of_tx_layer);
 
         self.evm_account_storage
             .rollback_transaction(self.host)
@@ -2251,36 +2209,52 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
         self.reentrancy_guard.disable();
     }
 
-    fn update_contract_cache(&mut self, address: H160, code: &[u8]) -> H256 {
+    fn update_contract_cache(
+        &mut self,
+        layer: usize,
+        address: H160,
+        code: &[u8],
+    ) -> H256 {
         let hash = bytes_hash(code);
         let code = code.to_vec();
-        self.contract_cache.insert(address, Contract { code, hash });
+        match self.contract_cache.get_mut(&layer) {
+            Some(cache) => {
+                cache.insert(address, Contract { code, hash });
+            }
+            None => {
+                let mut cache = HashMap::new();
+                cache.insert(address, Contract { code, hash });
+                self.contract_cache.insert(layer, cache);
+            }
+        };
         hash
     }
 
     fn get_contract(&mut self, address: H160) -> Contract {
-        if let Some(contract) = self.contract_cache.get(&address) {
-            Contract {
-                code: contract.code.to_vec(),
-                hash: contract.hash,
+        let layer = self.evm_account_storage.stack_depth();
+        if let Some(cache) = self.contract_cache.get(&layer) {
+            if let Some(contract) = cache.get(&address) {
+                return Contract {
+                    code: contract.code.to_vec(),
+                    hash: contract.hash,
+                };
             }
-        } else {
-            let code = self
-                .get_account(address)
-                .ok()
-                .flatten()
-                .and_then(|a| a.code(self.host).ok());
+        }
+        let code = self
+            .get_account(address)
+            .ok()
+            .flatten()
+            .and_then(|a| a.code(self.host).ok());
 
-            match code {
-                Some(code) => {
-                    let hash = self.update_contract_cache(address, &code);
-                    Contract {
-                        code: code.to_vec(),
-                        hash,
-                    }
+        match code {
+            Some(code) => {
+                let hash = self.update_contract_cache(layer, address, &code);
+                Contract {
+                    code: code.to_vec(),
+                    hash,
                 }
-                None => Contract::default(),
             }
+            None => Contract::default(),
         }
     }
 
@@ -2350,6 +2324,20 @@ fn commit_transient_storage<Host: Runtime>(
             prev_t_storage.extend(t_storage);
         } else {
             handler.transient_storage.insert(commit_layer, t_storage);
+        }
+    }
+}
+
+fn commit_contract_cache<Host: Runtime>(
+    handler: &mut EvmHandler<'_, Host>,
+    current_layer: usize,
+) {
+    let commit_layer = current_layer - 1;
+    if let Some(contract_cache) = handler.contract_cache.remove(&current_layer) {
+        if let Some(prev_contract_cache) = handler.contract_cache.get_mut(&commit_layer) {
+            prev_contract_cache.extend(contract_cache);
+        } else {
+            handler.contract_cache.insert(commit_layer, contract_cache);
         }
     }
 }
@@ -2704,21 +2692,21 @@ impl<Host: Runtime> Handler for EvmHandler<'_, Host> {
 
         match index {
             Some(index) => {
-                let is_cold = self.is_storage_hot(address, index).map(|x| !x);
-                if let Ok(true) = is_cold {
-                    self.mark_storage_as_hot(address, index)?;
+                let is_cold = !self.is_storage_hot(address, index);
+                if is_cold {
+                    self.mark_storage_as_hot(address, index);
                 }
-                is_cold
+                Ok(is_cold)
             }
             None => {
                 if self.precompiles.is_precompile(address) {
                     Ok(false)
                 } else {
-                    let is_cold = self.is_address_hot(address).map(|x| !x);
-                    if let Ok(true) = is_cold {
-                        self.mark_address_as_hot(address)?;
+                    let is_cold = !self.is_address_hot(address);
+                    if is_cold {
+                        self.mark_address_as_hot(address);
                     }
-                    is_cold
+                    Ok(is_cold)
                 }
             }
         }
@@ -2841,16 +2829,7 @@ impl<Host: Runtime> Handler for EvmHandler<'_, Host> {
 
                 // This `mark_address_as_hot` must be before the `begin_inter_transaction`
                 // so the address will still be hot even if the creation fails
-                if self.mark_address_as_hot(contract_address).is_err() {
-                    let err = EthereumError::InconsistentState(Cow::from(
-                        "Failed to mark callee address as hot",
-                    ));
-                    return Capture::Exit((
-                        ethereum_error_to_exit_reason(&err),
-                        None,
-                        vec![],
-                    ));
-                }
+                self.mark_address_as_hot(contract_address);
 
                 // The nonce of the caller is incremented before the internal tx
                 // Even if the internal transaction rollback the nonce will not
@@ -3140,7 +3119,8 @@ mod test {
         address: &H160,
         code: Vec<u8>,
     ) {
-        handler.update_contract_cache(*address, &code);
+        let layer = handler.evm_account_storage.stack_depth();
+        handler.update_contract_cache(layer, *address, &code);
         let mut account = handler.get_or_create_account(*address).unwrap();
         account.delete_code(handler.borrow_host()).unwrap(); //first clean code if it exists.
         account.set_code(handler.borrow_host(), &code).unwrap();
@@ -4807,7 +4787,7 @@ mod test {
         assert!(!exist, "Expected address should not exist");
 
         // After the `execute_call` expected address should be marked as hot
-        let is_hot = handler.is_address_hot(expected_address).unwrap();
+        let is_hot = handler.is_address_hot(expected_address);
 
         assert!(is_hot, "Expected address is cold where it should be hot");
     }

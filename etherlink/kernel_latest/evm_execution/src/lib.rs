@@ -23,8 +23,6 @@ use tezos_evm_runtime::runtime::Runtime;
 use tezos_smart_rollup_storage::StorageError;
 use thiserror::Error;
 
-mod access_record;
-
 pub mod account_storage;
 pub mod code_storage;
 pub mod configuration;
