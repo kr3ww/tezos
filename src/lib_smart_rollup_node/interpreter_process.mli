@@ -45,6 +45,8 @@ module type IMPL = sig
     the opened index. *)
   val is_finished_context_gc : unit -> bool tzresult Lwt.t
 
+  val wait_context_gc_terminated : unit -> unit Lwt.t
+
   (** Split the context. *)
   val split_context : unit -> unit tzresult Lwt.t
 

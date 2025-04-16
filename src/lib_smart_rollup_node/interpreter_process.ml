@@ -32,6 +32,8 @@ module type IMPL = sig
 
   val is_finished_context_gc : unit -> bool tzresult Lwt.t
 
+  val wait_context_gc_terminated : unit -> unit Lwt.t
+
   val split_context : unit -> unit tzresult Lwt.t
 
   val produce_serialized_output_proof :
@@ -105,6 +107,9 @@ end) : IMPL = struct
   let split_context _ctxt =
     Context.split node_ctxt.Node_context.context ;
     Lwt_result_syntax.return_unit
+
+  let wait_context_gc_terminated () =
+    Context.wait_gc_completion node_ctxt.context
 
   let produce_serialized_output_proof (module Pvm : Pvm_plugin_sig.S)
       _context_hash state ~outbox_level ~message_index =
@@ -218,6 +223,8 @@ module External_interpreter_process (N : sig
 
   val node_ctxt :
     < context : Store_sigs.ro ; store : Store_sigs.rw > Node_context.t
+
+  val gc_terminated_dropbox : unit Lwt_dropbox.t
 end) =
 struct
   include N
@@ -358,6 +365,8 @@ struct
     let* finished, _ = send_request interpreter request in
     return finished
 
+  let wait_context_gc_terminated () = Lwt_dropbox.take gc_terminated_dropbox
+
   let split_context () =
     let open Lwt_result_syntax in
     let request = External_interpreter.Parameters.Split_context in
@@ -436,13 +445,27 @@ let mk_internal node_ctxt =
     let node_ctxt = node_ctxt
   end) : IMPL)
 
-let mk_external interpreter node_ctxt =
+let start_external node_ctxt parameters =
   let open Lwt_result_syntax in
+  let gc_terminated_dropbox : unit Lwt_dropbox.t = Lwt_dropbox.create () in
+  let notification_handler = function
+    | External_interpreter.Parameters.Context_gc_terminated ->
+        Lwt_dropbox.put gc_terminated_dropbox () ;
+        Lwt.return_unit
+  in
+  let* interpreter =
+    External.init
+      parameters
+      ~process_path:Sys.executable_name
+      ~notification_handler
+  in
   let*! () = Events.started (External.pid interpreter) in
   let module Interpreter = External_interpreter_process (struct
     let interpreter = interpreter
 
     let node_ctxt = node_ctxt
+
+    let gc_terminated_dropbox = gc_terminated_dropbox
   end) in
   let* () = Interpreter.check_ok_monitor_memory in
   return (module Interpreter : IMPL)
@@ -511,7 +534,4 @@ let init interpreter_kind (cctxt : #Client_context.full) ~data_dir
           internal_events;
         }
       in
-      let* interpreter =
-        External.init parameters ~process_path:Sys.executable_name
-      in
-      mk_external interpreter node_ctxt
+      start_external node_ctxt parameters
