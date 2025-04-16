@@ -1466,6 +1466,7 @@ let run ~data_dir ~configuration_override =
           profile;
           listen_addr;
           public_addr;
+          max_opened_p2p_connections;
           _;
         } as config) =
     let*! result = Configuration_file.load ~data_dir in
@@ -1477,6 +1478,11 @@ let run ~data_dir ~configuration_override =
         let configuration = configuration_override Configuration_file.default in
         let* () = Configuration_file.save configuration in
         return configuration
+  in
+  let fd_pool =
+    Option.map
+      (fun capacity -> P2p_fd.create_fd_pool ~capacity)
+      max_opened_p2p_connections
   in
   let*! () = Event.emit_configuration_loaded () in
   let cctxt = Rpc_context.make endpoint in
@@ -1603,6 +1609,7 @@ let run ~data_dir ~configuration_override =
   (* Create a transport (P2P) layer instance. *)
   let* transport_layer =
     Gossipsub.Transport_layer.create
+      ?fd_pool
       ~public_addr
       ~is_bootstrap_peer:(profile = Profile_manager.bootstrap)
       p2p_config

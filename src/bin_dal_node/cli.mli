@@ -60,6 +60,8 @@ type options = {
       In case of [None] at init it is considered as yes.*)
   verbose : bool;
       (** Emit events related to connections. Default value is false. *)
+  max_opened_p2p_connections : int option;
+      (** Maximum number of concurrent P2P connections allowed. *)
 }
 
 (** Subcommands that can be used by the DAL node. In the future this type

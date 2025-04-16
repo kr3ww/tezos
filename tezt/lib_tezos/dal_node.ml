@@ -99,7 +99,7 @@ let spawn_command dal_node =
 let spawn_config_init ?(expected_pow = 0.) ?(peers = [])
     ?(attester_profiles = []) ?(producer_profiles = [])
     ?(observer_profiles = []) ?(bootstrap_profile = false) ?history_mode
-    dal_node =
+    ?max_p2p_connections dal_node =
   spawn_command dal_node
   @@ [
        "config";
@@ -134,6 +134,9 @@ let spawn_config_init ?(expected_pow = 0.) ?(peers = [])
          String.concat "," (List.map string_of_int producer_profiles);
        ])
   @ (if bootstrap_profile then ["--bootstrap-profile"] else [])
+  @ (match max_p2p_connections with
+    | None -> []
+    | Some n -> ["--max-opened-p2p-connections"; string_of_int n])
   @
   match history_mode with
   | None -> []
@@ -143,7 +146,7 @@ let spawn_config_init ?(expected_pow = 0.) ?(peers = [])
 
 let spawn_config_update ?(peers = []) ?(attester_profiles = [])
     ?(producer_profiles = []) ?(observer_profiles = [])
-    ?(bootstrap_profile = false) ?history_mode dal_node =
+    ?(bootstrap_profile = false) ?history_mode ?max_p2p_connections dal_node =
   spawn_command dal_node @@ ["config"; "update"]
   @ (if peers = [] then [] else ["--peers"; String.concat "," peers])
   @ (if attester_profiles = [] then []
@@ -161,6 +164,9 @@ let spawn_config_update ?(peers = []) ?(attester_profiles = [])
          String.concat "," (List.map string_of_int producer_profiles);
        ])
   @ (if bootstrap_profile then ["--bootstrap-profile"] else [])
+  @ (match max_p2p_connections with
+    | None -> []
+    | Some n -> ["--max-opened-p2p-connections"; string_of_int n])
   @
   match history_mode with
   | None -> []
@@ -179,7 +185,8 @@ module Config_file = struct
 end
 
 let init_config ?expected_pow ?peers ?attester_profiles ?producer_profiles
-    ?observer_profiles ?bootstrap_profile ?history_mode dal_node =
+    ?observer_profiles ?bootstrap_profile ?history_mode ?max_p2p_connections
+    dal_node =
   let process =
     spawn_config_init
       ?expected_pow
@@ -189,12 +196,14 @@ let init_config ?expected_pow ?peers ?attester_profiles ?producer_profiles
       ?observer_profiles
       ?bootstrap_profile
       ?history_mode
+      ?max_p2p_connections
       dal_node
   in
   Process.check process
 
 let update_config ?peers ?attester_profiles ?producer_profiles
-    ?observer_profiles ?bootstrap_profile ?history_mode dal_node =
+    ?observer_profiles ?bootstrap_profile ?history_mode ?max_p2p_connections
+    dal_node =
   let process =
     spawn_config_update
       ?peers
@@ -203,6 +212,7 @@ let update_config ?peers ?attester_profiles ?producer_profiles
       ?observer_profiles
       ?bootstrap_profile
       ?history_mode
+      ?max_p2p_connections
       dal_node
   in
   Process.check process

@@ -67,6 +67,8 @@ type t = {
   verbose : bool;
       (** Whether to emit detailed events for frequently received control
           messages from remote peers. *)
+  max_opened_p2p_connections : int option;
+      (** Maximum number of concurrent P2P connections allowed. *)
 }
 
 (** [default] is the default configuration. *)
