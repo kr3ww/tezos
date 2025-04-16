@@ -252,16 +252,31 @@ module Make (Backend : Backend) : Tezlink_backend_sig.S = struct
             (blueprint_with_events : Blueprint_types.with_events).blueprint
               .number
           in
+          let () =
+            Format.eprintf
+              "MYDEBUG: Received blueprint number %a%!@."
+              Z.pp_print
+              level
+          in
           let* block_result = Backend.tez_nth_block level in
           match block_result with
-          | Error _tztrace ->
-              Printf.eprintf "\n\n %s \n\n"
-              @@ Format.asprintf
-                   "Failed to get block at level %a%!"
-                   Z.pp_print
-                   level ;
+          | Error tztrace ->
+              let () =
+                Format.eprintf
+                  "MYDEBUG: Failed to get block at level %a, %a%!@."
+                  Z.pp_print
+                  level
+                  Error_monad.pp_print_trace
+                  tztrace
+              in
               Lwt.return_none
           | Ok block ->
+              let () =
+                Format.eprintf
+                  "MYDEBUG: Found Tez block number %a in store%!@."
+                  Z.pp_print
+                  level
+              in
               let hash =
                 Block_hash.of_string_exn
                 @@ Ethereum_types.block_hash_to_bytes block.hash

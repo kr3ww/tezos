@@ -665,10 +665,23 @@ module State = struct
            and fetch the receipts here. *)
         assert false
 
-  let store_tez_block_unsafe conn _evm_state block =
+  let store_tez_block_unsafe conn _evm_state
+      (block : L2_types.Tezos_block.block) =
     let open Lwt_result_syntax in
     (* Store the block itself. *)
+    let () =
+      Format.eprintf
+        "MYDEBUG: Storing tez block number %a%!@."
+        Ethereum_types.pp_quantity
+        block.number
+    in
     let* () = Evm_store.Blocks.tez_store conn block in
+    let () =
+      Format.eprintf
+        "MYDEBUG: Storing tez block number %a: Done%!@."
+        Ethereum_types.pp_quantity
+        block.number
+    in
     return []
 
   (** [apply_blueprint_store_unsafe ctxt payload delayed_transactions] applies
