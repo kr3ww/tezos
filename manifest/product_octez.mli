@@ -25,6 +25,8 @@ val octez_profiler : Manifest.target
 
 val octez_profiler_backends : Manifest.target
 
+val octez_profiler_complex_backends : Manifest.target
+
 val octez_clic : Manifest.target
 
 val octez_client_base : Manifest.target
@@ -88,6 +90,8 @@ val octez_version : Manifest.target
 val octez_version_value : Manifest.target
 
 val octez_workers : Manifest.target
+
+val ppx_profiler : Manifest.ppx
 
 val registered_octez_l2_libs : Manifest.Sub_lib.container
 

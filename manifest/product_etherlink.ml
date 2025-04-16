@@ -270,12 +270,15 @@ let evm_node_config =
       ]
 
 let evm_node_lib_dev =
+  let (PPX {preprocess; preprocessor_deps}) = Product_octez.ppx_profiler in
   octez_evm_node_lib
     "evm_node_lib_dev"
     ~path:"etherlink/bin_node/lib_dev"
     ~synopsis:
       "An implementation of a subset of Ethereum JSON-RPC API for the EVM \
        rollup [dev version]"
+    ~preprocess
+    ~preprocessor_deps
     ~deps:
       [
         octez_base |> open_ ~m:"TzPervasives";
@@ -304,6 +307,8 @@ let evm_node_lib_dev =
         octez_layer2_irmin_context |> open_;
         octez_smart_rollup_lib |> open_;
         octez_smart_rollup_node_store_lib;
+        octez_profiler |> open_;
+        octez_profiler_complex_backends |> open_;
         evm_node_migrations;
         prometheus_app;
         octez_dal_node_services;

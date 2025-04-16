@@ -32,12 +32,16 @@
   octez-l2-libs.irmin_context
   octez-l2-libs.smart-rollup
   octez-l2-libs.octez-smart-rollup-node-lib.store
+  octez-libs.octez-profiler
+  octez-libs.octez-profiler.complex_backends
   octez-evm-node-libs.evm_node_migrations
   octez-libs.prometheus-app
   tezos-dal-node-services
   octez-evm-node-libs.evm_node_supported_installers
   octez-evm-node-libs.evm_node_wasm_runtime
   octez-performance-metrics)
+ (preprocess (pps octez-libs.ppx_profiler))
+ (preprocessor_deps (env_var TEZOS_PPX_PROFILER))
  (flags
   (:standard)
   -open Tezos_base.TzPervasives
@@ -52,4 +56,6 @@
   -open Tezos_scoru_wasm_helpers_functor
   -open Tezos_layer2_store
   -open Tezos_layer2_irmin_context
-  -open Octez_smart_rollup))
+  -open Octez_smart_rollup
+  -open Tezos_profiler
+  -open Tezos_profiler_complex_backends))

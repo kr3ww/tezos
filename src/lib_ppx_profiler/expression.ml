@@ -33,9 +33,17 @@ let add_wrapping_function expr fun_name loc key =
   let key_expr =
     with_metadata ~loc [%expr [%e Key.to_expression loc key]] key.Key.metadata
   in
-  [%expr
-    [%e fun_name] [%e get_verbosity loc key] [%e key_expr] @@ fun () ->
-    [%e expr]]
+  (* WIP CHANGE *)
+  let wrapped =
+    [%expr
+      [%e fun_name] [%e get_verbosity loc key] [%e key_expr] @@ fun () ->
+      [%e expr]]
+  in
+  Format.printf
+    "%a@."
+    Ppxlib_ast.Pprintast.expression
+    (wrapped : Ppxlib.expression) ;
+  wrapped
 
 (** [add_unit_function ~metadata ~verbosity expr name _ key] will create different
     code snippet depending on the options. The general shape is:

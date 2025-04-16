@@ -30,8 +30,18 @@ let install_finalizer_seq server_public_finalizer server_private_finalizer
   let* () = Signals_publisher.shutdown () in
   return_unit
 
+let simple_profiler = Profiler.unplugged ()
+
+let simple_instance =
+  Profiler.instance
+    Tezos_profiler_backends.Simple_profiler.auto_write_as_txt_to_file
+    ("profiling.txt", Profiler.Info)
+
+module Profiler = (val Profiler.wrap simple_profiler)
+
 let loop_sequencer (sequencer_config : Configuration.sequencer) =
   let open Lwt_result_syntax in
+  Tezos_profiler.Profiler.plug simple_profiler simple_instance ;
   let time_between_blocks = sequencer_config.time_between_blocks in
   match time_between_blocks with
   | Nothing ->
@@ -49,7 +59,10 @@ let loop_sequencer (sequencer_config : Configuration.sequencer) =
           diff >= Int64.of_float time_between_blocks
         in
         let* has_produced_block =
-          Block_producer.produce_block ~force ~timestamp:now
+          (Block_producer.produce_block
+             ~force
+             ~timestamp:now
+           [@profiler.span_s {verbosity = Notice} ["wip_produce_block"]])
         and* () = Lwt.map Result.ok @@ Lwt_unix.sleep 0.5 in
         match has_produced_block with
         | `Block_produced _nb_transactions -> loop now
