@@ -93,7 +93,10 @@ module type T = sig
       type t
 
       val add_operation_1 :
-        ?check_signature:bool -> info -> operation -> unit tzresult Lwt.t
+        ?check_signature:bool ->
+        Tezos_raw_protocol_alpha.Validate.info (* Validate.info *) ->
+        operation ->
+        unit tzresult Lwt.t
 
       val add_operation_2 :
         ?conflict_handler:Mempool.conflict_handler ->

@@ -993,7 +993,7 @@ module Mempool_validation = struct
         in
         {mempool with operations; operation_state}
 
-  let add_operation_1 ?(check_signature = true) info
+  let add_operation_1 ?(check_signature = true) (info : Validate.info)
       (packed_op : packed_operation) :
       unit Environment.Error_monad.tzresult Lwt.t =
     let {shell; protocol_data = Operation_data protocol_data} = packed_op in
