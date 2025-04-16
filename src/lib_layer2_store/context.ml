@@ -137,8 +137,9 @@ let gc
     ?callback
     (Pvm_Context_Impl.hash_of_context_hash hash)
 
-let wait_gc_completion (type a)
-    (Context {pvm_context_impl = (module Pvm_Context_Impl); index; _} : a t) =
+let wait_gc_completion
+    (Context {pvm_context_impl = (module Pvm_Context_Impl); index; _} :
+      [> `Write] t) =
   Pvm_Context_Impl.wait_gc_completion index
 
 let export_snapshot (type a)

@@ -61,10 +61,7 @@ let run ?(wait_finished = false) ?(force = false)
           let open Lwt_syntax in
           Lwt.finalize
             (fun () ->
-              (* TODO: https://gitlab.com/tezos/tezos/-/merge_requests/17754
-                 wait_gc_completion must happen in the external
-                 interpreter. *)
-              let* () = Context.wait_gc_completion node_ctxt.context
+              let* () = Interpreter.wait_context_gc_terminated ()
               and* (_ : unit tzresult) = store_gc_promise in
               Metrics.wrap (fun () ->
                   let stop_timestamp = Time.System.now () in
