@@ -41,12 +41,21 @@ module Contract : sig
 
   val of_b58check : string -> t tzresult
 
-  (** Convert a contract to a hex string.*)
-  val to_hex : t -> string
+  val of_implicit : Signature.V1.public_key_hash -> t
 end
 
 module Tez : sig
   include module type of Tezlink_imports.Alpha_context.Tez
 
   val of_string_exn : string -> t
+end
+
+module Signature : sig
+  include module type of Tezlink_imports.Imported_env.Signature
+
+  module Public_key : sig
+    include module type of Public_key
+
+    val of_b58check : string -> t tzresult
+  end
 end

@@ -52,14 +52,11 @@ module Contract = struct
 
   let encoding = Tezlink_imports.Alpha_context.Contract.encoding
 
+  let of_implicit c = Tezlink_imports.Alpha_context.Contract.Implicit c
+
   let of_b58check s =
     Tezlink_imports.Imported_env.wrap_tzresult
     @@ Tezlink_imports.Alpha_context.Contract.of_b58check s
-
-  let to_hex c =
-    let raw_key = Data_encoding.Binary.to_bytes_exn encoding c in
-    let (`Hex key) = Hex.of_bytes raw_key in
-    key
 end
 
 module Tez = struct
@@ -70,4 +67,20 @@ module Tez = struct
     | None ->
         raise (Invalid_argument (Printf.sprintf "Invalid tez value: %s" str))
     | Some s -> s
+end
+
+module Signature = struct
+  include Tezlink_imports.Imported_env.Signature
+
+  module Public_key = struct
+    include Public_key
+
+    let of_b58check s =
+      match of_b58check_opt s with
+      | Some x -> Ok x
+      | None ->
+          error_with
+            "Failed to read a b58check_encoding data (Public_key): %S"
+            s
+  end
 end
