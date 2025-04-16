@@ -89,7 +89,7 @@ module Processing = struct
         match r with Error _ -> Lwt.return original_error | Ok () -> f ())
     | _ -> Lwt.return r
 
-  let initial_state
+  let initial_state ~notify:_
       {
         External_validation.context_root_dir;
         genesis;

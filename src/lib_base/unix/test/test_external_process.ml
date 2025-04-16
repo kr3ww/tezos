@@ -98,12 +98,20 @@ module Parameters = struct
   let hypervisor_name = external_process_name ^ "-hypervisor"
 
   let share_sink = true
+
+  type notification = Empty.t
+
+  let notification_encoding =
+    Data_encoding.conv
+      (function (_ : notification) -> .)
+      (fun _ -> assert false)
+      Data_encoding.unit
 end
 
 module Processing = struct
   type state = unit
 
-  let initial_state _params =
+  let initial_state ~notify:_ _params =
     let open Lwt_result_syntax in
     return_unit
 

@@ -75,3 +75,7 @@ val hypervisor_name : string
  * environment variables are handled when starting external processes.
  *)
 val share_sink : bool
+
+type notification
+
+val notification_encoding : notification Data_encoding.t

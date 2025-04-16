@@ -19,6 +19,9 @@ module type S = sig
       [`response request]. *)
   type 'response request
 
+  (** Type of notifications that can be sent by the external process.  *)
+  type notification
+
   (** The name of the external process as it should appear in events. Can
       contain alphanumerical characters and underscores.  *)
   val name : string
@@ -45,6 +48,9 @@ module type S = sig
   (** [result_encoding request] is the encoding for results in response to the
       request [request]. *)
   val result_encoding : 'response request -> 'response Data_encoding.t
+
+  (** Encoding for notifications. *)
+  val notification_encoding : notification Data_encoding.t
 
   (** The request to reconfigure the event logging system of the external
       process. *)
