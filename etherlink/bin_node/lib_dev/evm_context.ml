@@ -37,6 +37,7 @@ type session_state = {
   mutable evm_state : Evm_state.t;
   mutable last_split_block : (Ethereum_types.quantity * Time.Protocol.t) option;
       (** Garbage collector session related information. *)
+  mutable messages_to_broadcast : Broadcast.message list;
 }
 
 type t = {
@@ -187,6 +188,7 @@ module State = struct
           pending_upgrade;
           evm_state;
           last_split_block;
+          messages_to_broadcast;
         } =
       {
         context;
@@ -196,6 +198,7 @@ module State = struct
         pending_upgrade;
         evm_state;
         last_split_block;
+        messages_to_broadcast;
       }
 
     (* [apply session session'] modifies [session] in-place to match the content of [session']. *)
@@ -208,6 +211,7 @@ module State = struct
           pending_upgrade;
           evm_state;
           last_split_block;
+          messages_to_broadcast;
         } =
       session.context <- context ;
       session.finalized_number <- finalized_number ;
@@ -215,7 +219,8 @@ module State = struct
       session.current_block_hash <- current_block_hash ;
       session.pending_upgrade <- pending_upgrade ;
       session.evm_state <- evm_state ;
-      session.last_split_block <- last_split_block
+      session.last_split_block <- last_split_block ;
+      session.messages_to_broadcast <- messages_to_broadcast
 
     let session_to_head_info session =
       {
@@ -244,8 +249,14 @@ module State = struct
           let (Qty finalized_level) = ctxt.session.finalized_number in
           Metrics.set_confirmed_level ~level:finalized_level ;
           Metrics.set_level ~level ;
+          List.iter
+            Broadcast.notify
+            (List.rev ctxt.session.messages_to_broadcast) ;
+          ctxt.session.messages_to_broadcast <- [] ;
           return res
-      | Error err -> fail err
+      | Error err ->
+          ctxt.session.messages_to_broadcast <- [] ;
+          fail err
 
     let initialize_head_info ctxt =
       let first_head = ref (session_to_head_info ctxt.session) in
@@ -870,7 +881,9 @@ module State = struct
       (fun (split_level, split_timestamp) ->
         ctxt.session.last_split_block <- Some (split_level, split_timestamp))
       split_info ;
-    Broadcast.notify @@ Broadcast.Blueprint blueprint_with_events ;
+    ctxt.session.messages_to_broadcast <-
+      Broadcast.Blueprint blueprint_with_events
+      :: ctxt.session.messages_to_broadcast ;
     if applied_upgrade then ctxt.session.pending_upgrade <- None ;
     return_unit
 
@@ -1486,6 +1499,7 @@ module State = struct
             pending_upgrade;
             evm_state;
             last_split_block;
+            messages_to_broadcast = [];
           };
         store;
         sequencer_wallet;
