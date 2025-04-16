@@ -89,6 +89,21 @@ module type T = sig
         implementation of this function relies). *)
     val conflict_handler : config -> Mempool.conflict_handler
 
+    module Mempool_validation : sig
+      type t
+
+      val add_operation_1 :
+        ?check_signature:bool -> info -> operation -> unit tzresult Lwt.t
+
+      val add_operation_2 :
+        ?conflict_handler:Mempool.conflict_handler ->
+        t ->
+        Operation_list_hash.elt * operation ->
+        operation ->
+        unit tzresult ->
+        (t * Mempool.add_result, Mempool.add_error) result
+    end
+
     (** The purpose of this module is to provide the
         [fee_needed_to_replace_by_fee] function. For this function to
         be correct, the caller must maintain the state of type [t] by

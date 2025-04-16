@@ -979,7 +979,7 @@ module Mempool_validation = struct
 
   type t = {
     predecessor_hash : Block_hash.t;
-    operation_state : operation_conflict_state;
+    operation_state : Validate.operation_conflict_state;
     operations : packed_operation Operation_hash.Map.t;
   }
 
@@ -994,16 +994,16 @@ module Mempool_validation = struct
         {mempool with operations; operation_state}
 
   let add_operation_1 ?(check_signature = true) info
-      (packed_op : packed_operation) : unit tzresult Lwt.t =
+      (packed_op : packed_operation) :
+      unit Environment.Error_monad.tzresult Lwt.t =
     let {shell; protocol_data = Operation_data protocol_data} = packed_op in
     let operation : _ Alpha_context.operation = {shell; protocol_data} in
-    Lwt.map Environment.wrap_tzresult
-    @@ check_operation ~check_signature info operation
+    check_operation ~check_signature info operation
 
   let add_operation_2
       ?(conflict_handler : Protocol.Mempool_validation.conflict_handler option)
       mempool (oph, (packed_op : packed_operation)) operation
-      (validate_result : unit tzresult) :
+      (validate_result : unit Environment.Error_monad.tzresult) :
       ( t * Protocol.Mempool_validation.add_result,
         Protocol.Mempool_validation.add_error )
       result =

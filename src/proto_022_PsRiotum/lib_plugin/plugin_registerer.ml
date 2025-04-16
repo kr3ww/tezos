@@ -12,7 +12,16 @@ module Validation = struct
   module Plugin = struct
     include Plugin.Mempool
 
+    (* TODO *)
     let check_signature = assert false
+
+    module Mempool_validation = struct
+      type t
+
+      let add_operation_1 ?check_signature:_ _ _ = assert false
+
+      let add_operation_2 ?conflict_handler:_ _ _ _ _ = assert false
+    end
   end
 end
 

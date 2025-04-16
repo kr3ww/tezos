@@ -206,14 +206,14 @@ module Mempool_validation : sig
     ?check_signature:bool ->
     Protocol.Validate.info ->
     Protocol.Alpha_context.packed_operation ->
-    unit tzresult Lwt.t
+    unit Environment.Error_monad.tzresult Lwt.t
 
   val add_operation_2 :
     ?conflict_handler:Protocol.Mempool_validation.conflict_handler ->
     t ->
     Operation_list_hash.elt * Protocol.Alpha_context.packed_operation ->
     'a Protocol.Alpha_context.operation ->
-    unit tzresult ->
+    unit Environment.Error_monad.tzresult ->
     ( t * Protocol.Mempool_validation.add_result,
       Protocol.Mempool_validation.add_error )
     result

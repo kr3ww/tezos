@@ -44,6 +44,21 @@ module type T = sig
 
     val conflict_handler : config -> Mempool.conflict_handler
 
+    module Mempool_validation : sig
+      type t
+
+      val add_operation_1 :
+        ?check_signature:bool -> info -> operation -> unit tzresult Lwt.t
+
+      val add_operation_2 :
+        ?conflict_handler:Mempool.conflict_handler ->
+        t ->
+        Operation_list_hash.elt * operation ->
+        operation ->
+        unit tzresult ->
+        (t * Mempool.add_result, Mempool.add_error) result
+    end
+
     module Conflict_map : sig
       type t
 
@@ -113,6 +128,14 @@ module No_plugin (Proto : Registered_protocol.T) :
     let conflict_handler _ ~existing_operation ~new_operation =
       if compare_operations existing_operation new_operation < 0 then `Replace
       else `Keep
+
+    module Mempool_validation = struct
+      type t
+
+      let add_operation_1 ?check_signature:_ _ _ = Lwt_result_syntax.return_unit
+
+      let add_operation_2 ?conflict_handler:_ t _ _ _ = Ok (t, Mempool.Unchanged)
+    end
 
     module Conflict_map = struct
       type t = unit
