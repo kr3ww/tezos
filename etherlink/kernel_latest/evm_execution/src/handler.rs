@@ -11,7 +11,7 @@
 
 use crate::account_storage::{
     account_path, AccountStorageError, EthereumAccount, EthereumAccountStorage,
-    StorageValue,
+    StorageValue, CODE_HASH_DEFAULT,
 };
 use crate::precompiles::reentrancy_guard::ReentrancyGuard;
 use crate::precompiles::{FA_BRIDGE_PRECOMPILE_ADDRESS, WITHDRAWAL_ADDRESS};
@@ -384,7 +384,7 @@ pub type StorageCache = HashMap<usize, LayerCache>;
 pub type TransientStorage = HashMap<usize, TransientLayer>;
 
 #[derive(Default)]
-struct Contract {
+pub struct Contract {
     code: Vec<u8>,
     hash: H256,
 }
@@ -671,23 +671,15 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
     }
 
     // /// Check if some location in durable storage is hot
-    fn is_storage_hot(&self, address: H160, index: H256) -> bool {
+    fn is_storage_hot(&mut self, address: H160, index: H256) -> bool {
         let layer = self.evm_account_storage.stack_depth();
-        if let Some(cache) = self.storage_cache.get(&layer) {
-            cache.contains_key(&StorageKey { address, index })
-        } else {
-            false
-        }
+        find_storage_key(self, address, index, layer).is_some()
     }
 
     /// Check if address is hot
-    fn is_address_hot(&self, address: H160) -> bool {
+    fn is_address_hot(&mut self, address: H160) -> bool {
         let layer = self.evm_account_storage.stack_depth();
-        if let Some(cache) = self.contract_cache.get(&layer) {
-            cache.contains_key(&address)
-        } else {
-            false
-        }
+        find_contract(self, address, layer).is_some()
     }
 
     /// Check if an address has either a nonzero nonce, or a nonzero code length, i.e., if the address exists.
@@ -2232,9 +2224,18 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
     }
 
     fn get_contract(&mut self, address: H160) -> Contract {
+        // if self.precompiles.is_precompile(address) {
+        //     return Contract {
+        //         code: vec![],
+        //         hash: CODE_HASH_DEFAULT,
+        //     };
+        // };
+
         log!(self.host, Debug, "fn get_contract(..)");
 
         let layer = self.evm_account_storage.stack_depth();
+
+        log!(self.host, Debug, "fng [0]");
 
         for layer in (0..=layer).rev() {
             if let Some(cache) = self.contract_cache.get(&layer) {
@@ -2247,14 +2248,19 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
             }
         }
 
+        log!(self.host, Debug, "fng [1]");
+
         let code = self
             .get_account(address)
             .ok()
             .flatten()
             .and_then(|a| a.code(self.host).ok());
 
+        log!(self.host, Debug, "fng [2]");
+
         match code {
             Some(code) => {
+                log!(self.host, Debug, "fng [3-A] {address}");
                 let hash = self.update_contract_cache(layer, address, &code);
                 Contract {
                     code: code.to_vec(),
@@ -2262,12 +2268,14 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
                 }
             }
             None => {
+                log!(self.host, Debug, "fng [3-B] {address}");
                 log!(
                     self.host,
                     Debug,
                     "address {} will not be considered as hot",
                     address
                 );
+                self.update_contract_cache(layer, address, &[]);
                 Contract::default()
             }
         }
@@ -2297,7 +2305,7 @@ fn update_cache<Host: Runtime>(
     }
 }
 
-fn find_storage_key<Host: Runtime>(
+pub fn find_storage_key<Host: Runtime>(
     handler: &mut EvmHandler<'_, Host>,
     address: H160,
     index: H256,
@@ -2307,6 +2315,24 @@ fn find_storage_key<Host: Runtime>(
         if let Some(cache) = handler.storage_cache.get(&layer) {
             if let Some(value) = cache.get(&StorageKey { address, index }) {
                 return Some(value.h256());
+            }
+        }
+    }
+    None
+}
+
+pub fn find_contract<Host: Runtime>(
+    handler: &mut EvmHandler<'_, Host>,
+    address: H160,
+    current_layer: usize,
+) -> Option<Contract> {
+    for layer in (0..=current_layer).rev() {
+        if let Some(cache) = handler.contract_cache.get(&layer) {
+            if let Some(contract) = cache.get(&address) {
+                return Some(Contract {
+                    code: contract.code.to_vec(),
+                    hash: contract.hash,
+                });
             }
         }
     }
@@ -2575,6 +2601,7 @@ impl<Host: Runtime> Handler for EvmHandler<'_, Host> {
     }
 
     fn storage(&mut self, address: H160, index: H256) -> H256 {
+        log!(self.host, Debug, "fn storage({address},{index})");
         let layer = self.evm_account_storage.stack_depth();
         cached_storage_access(self, address, index, layer)
     }
@@ -2700,27 +2727,45 @@ impl<Host: Runtime> Handler for EvmHandler<'_, Host> {
     }
 
     fn is_cold(&mut self, address: H160, index: Option<H256>) -> Result<bool, ExitError> {
+        log!(self.host, Debug, "fn is_cold() [0]");
         // EIP-3651
         if self.config.warm_coinbase_address && address == self.block_coinbase() {
             return Ok(false);
         }
 
+        log!(self.host, Debug, "fn is_cold() [1]");
+
         match index {
             Some(index) => {
+                log!(self.host, Debug, "fn is_cold() [2-A]");
                 let is_cold = !self.is_storage_hot(address, index);
-                if is_cold {
-                    self.mark_storage_as_hot(address, index);
-                }
+                // if is_cold {
+                //     self.mark_storage_as_hot(address, index);
+                // }
+                let strrr = if is_cold { "cold" } else { "hot" };
+                log!(
+                    self.host,
+                    Debug,
+                    "storage slot {}, {} is {}",
+                    address,
+                    index,
+                    strrr
+                );
                 Ok(is_cold)
             }
             None => {
+                log!(self.host, Debug, "fn is_cold() [2-B]");
                 if self.precompiles.is_precompile(address) {
+                    log!(self.host, Debug, "fn is_cold() [3-A]");
                     Ok(false)
                 } else {
+                    log!(self.host, Debug, "fn is_cold() [3-B]");
                     let is_cold = !self.is_address_hot(address);
-                    if is_cold {
-                        self.mark_address_as_hot(address);
-                    }
+                    // if is_cold {
+                    //     self.mark_address_as_hot(address);
+                    // }
+                    let strrr = if is_cold { "cold" } else { "hot" };
+                    log!(self.host, Debug, "address {} is {}", address, strrr);
                     Ok(is_cold)
                 }
             }
@@ -2733,6 +2778,7 @@ impl<Host: Runtime> Handler for EvmHandler<'_, Host> {
         index: H256,
         value: H256,
     ) -> Result<(), ExitError> {
+        log!(self.host, Debug, "fn set_storage({address},{index})");
         let layer = self.evm_account_storage.stack_depth();
         update_cache(self, address, index, CacheStorageValue::Write(value), layer);
         Ok(())
