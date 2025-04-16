@@ -16,6 +16,43 @@ module type Backend = sig
   val tez_nth_block : Z.t -> L2_types.Tezos_block.block tzresult Lwt.t
 end
 
+module Mock = struct
+  let proto_level = 1
+
+  let validation_passes = 4
+
+  let operations_hash =
+    Operation_list_list_hash.of_bytes_exn (Bytes.make 32 '\000')
+
+  let fitness = [Bytes.make 32 '\255']
+
+  let context = Context_hash.of_bytes_exn (Bytes.make 32 '\255')
+
+  let mock_contents : Imported_protocol.Block_header_repr.contents =
+    {
+      payload_hash = Imported_protocol.Block_payload_hash.zero;
+      payload_round = Imported_protocol.Round_repr.zero;
+      seed_nonce_hash = None;
+      proof_of_work_nonce =
+        Bytes.make
+          Imported_protocol.Constants_repr.proof_of_work_nonce_size
+          '\000';
+      per_block_votes =
+        {
+          liquidity_baking_vote = Per_block_vote_pass;
+          adaptive_issuance_vote = Per_block_vote_pass;
+        };
+    }
+
+  let mock_signature : Imported_protocol.Alpha_context.signature =
+    Unknown (Bytes.make Tezos_crypto.Signature.Ed25519.size '\000')
+
+  let mock_protocol_data : Imported_protocol.Block_header_repr.protocol_data =
+    {contents = mock_contents; signature = mock_signature}
+
+  let chain_id = Chain_id.of_bytes_exn (Bytes.make Chain_id.size '\000')
+end
+
 module Make (Backend : Backend) : Tezlink_backend_sig.S = struct
   let current_level chain block ~offset =
     let open Lwt_result_syntax in
@@ -149,39 +186,14 @@ module Make (Backend : Backend) : Tezlink_backend_sig.S = struct
       in
       {
         level = Z.to_int32 number;
-        proto_level = 1;
+        proto_level = Mock.proto_level;
         predecessor;
         timestamp = Time.Protocol.of_seconds @@ Z.to_int64 timestamp;
-        validation_passes = 4;
-        operations_hash =
-          Operation_list_list_hash.of_bytes_exn (Bytes.make 32 '\000');
-        fitness = [Bytes.make 32 '\255'];
-        context = Context_hash.of_bytes_exn (Bytes.make 32 '\255');
+        validation_passes = Mock.validation_passes;
+        operations_hash = Mock.operations_hash;
+        fitness = Mock.fitness;
+        context = Mock.context;
       }
-    in
-
-    let mock_contents : Imported_protocol.Block_header_repr.contents =
-      {
-        payload_hash = Imported_protocol.Block_payload_hash.zero;
-        payload_round = Imported_protocol.Round_repr.zero;
-        seed_nonce_hash = None;
-        proof_of_work_nonce =
-          Bytes.make
-            Imported_protocol.Constants_repr.proof_of_work_nonce_size
-            '\000';
-        per_block_votes =
-          {
-            liquidity_baking_vote = Per_block_vote_pass;
-            adaptive_issuance_vote = Per_block_vote_pass;
-          };
-      }
-    in
-    let mock_signature : Imported_protocol.Alpha_context.signature =
-      Unknown (Bytes.make Tezos_crypto.Signature.Ed25519.size '\000')
-    in
-
-    let mock_protocol_data : Imported_protocol.Block_header_repr.protocol_data =
-      {contents = mock_contents; signature = mock_signature}
     in
 
     let* mock_protocol_data =
@@ -190,7 +202,7 @@ module Make (Backend : Backend) : Tezlink_backend_sig.S = struct
           ~name:"protocol_data"
           ~dst:Tezlink_imports.Imported_protocol.block_header_data_encoding
           ~src:Imported_protocol.Block_header_repr.protocol_data_encoding
-          mock_protocol_data
+          Mock.mock_protocol_data
       in
       match converted_data with
       | Ok data -> return data
@@ -207,7 +219,7 @@ module Make (Backend : Backend) : Tezlink_backend_sig.S = struct
         @@ Ethereum_types.block_hash_to_bytes block.hash
       in
       {
-        chain_id = Chain_id.of_bytes_exn (Bytes.make Chain_id.size '\000');
+        chain_id = Mock.chain_id;
         hash;
         shell = shell_header;
         protocol_data = mock_protocol_data;
