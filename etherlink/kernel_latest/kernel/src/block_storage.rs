@@ -19,33 +19,62 @@ use crate::storage::EVM_TRANSACTIONS_RECEIPTS;
 use crate::{chains::ChainFamily, l2block::L2Block, migration::allow_path_not_found};
 
 mod path {
+    use tezos_smart_rollup_host::path::Path;
+
     use super::*;
 
-    pub const PATH: RefPath = RefPath::assert_from(b"/evm/world_state/blocks");
+    pub const PATH: RefPath = RefPath::assert_from(b"/evm/world_state");
 
-    pub const CURRENT_NUMBER: RefPath =
-        RefPath::assert_from(b"/evm/world_state/blocks/current/number");
-    pub const CURRENT_HASH: RefPath =
-        RefPath::assert_from(b"/evm/world_state/blocks/current/hash");
+    const CURRENT_NUMBER: RefPath = RefPath::assert_from(b"/blocks/current/number");
 
-    pub const INDEXES: RefPath = RefPath::assert_from(b"/evm/world_state/indexes/blocks");
+    pub fn current_number(
+        root: &impl Path,
+    ) -> Result<OwnedPath, tezos_smart_rollup_host::path::PathError> {
+        concat(root, &CURRENT_NUMBER)
+    }
+
+    const CURRENT_HASH: RefPath = RefPath::assert_from(b"/blocks/current/hash");
+
+    pub fn current_hash(
+        root: &impl Path,
+    ) -> Result<OwnedPath, tezos_smart_rollup_host::path::PathError> {
+        concat(root, &CURRENT_HASH)
+    }
+
+    pub fn blocks(
+        root: &impl Path,
+    ) -> Result<OwnedPath, tezos_smart_rollup_host::path::PathError> {
+        concat(root, &RefPath::assert_from(b"/blocks"))
+    }
+
+    const INDEXES: RefPath = RefPath::assert_from(b"/indexes/blocks");
+
+    pub fn indexes(
+        root: &impl Path,
+    ) -> Result<OwnedPath, tezos_smart_rollup_host::path::PathError> {
+        concat(root, &INDEXES)
+    }
 
     /// Path to the block in the storage. The path to the block is
     /// indexed by its hash.
-    pub fn path(hash: H256) -> anyhow::Result<OwnedPath> {
+    pub fn path(root: &impl Path, hash: H256) -> anyhow::Result<OwnedPath> {
         let hash = hex::encode(hash);
         let raw_hash_path: Vec<u8> = format!("/{}", &hash).into();
         let hash_path = OwnedPath::try_from(raw_hash_path)?;
-        Ok(concat(&PATH, &hash_path)?)
+        Ok(concat(&blocks(root)?, &hash_path)?)
     }
 }
 
 fn store_current_number(host: &mut impl Runtime, number: U256) -> anyhow::Result<()> {
-    Ok(write_u256_le(host, &path::CURRENT_NUMBER, number)?)
+    Ok(write_u256_le(
+        host,
+        &path::current_number(&path::PATH)?,
+        number,
+    )?)
 }
 
 fn store_current_hash(host: &mut impl Runtime, hash: H256) -> anyhow::Result<()> {
-    write_h256_be(host, &path::CURRENT_HASH, hash)
+    write_h256_be(host, &path::current_hash(&path::PATH)?, hash)
 }
 
 fn store_block(
@@ -56,10 +85,10 @@ fn store_block(
     if index_block {
         // Index the block, /evm/world_state/indexes/blocks/<n> points to
         // the block hash.
-        let index = IndexableStorage::new(&path::INDEXES)?;
+        let index = IndexableStorage::new_owned_path(path::indexes(&path::PATH)?);
         index.push_value(host, block.hash().as_bytes())?;
     }
-    let path = path::path(block.hash())?;
+    let path = path::path(&path::PATH, block.hash())?;
     let bytes = block.to_bytes();
     Ok(host.store_write_all(&path, &bytes)?)
 }
@@ -93,11 +122,11 @@ pub fn restore_current(host: &mut impl Runtime, block: &L2Block) -> anyhow::Resu
 }
 
 pub fn read_current_number(host: &impl Runtime) -> anyhow::Result<U256> {
-    Ok(read_u256_le(host, &path::CURRENT_NUMBER)?)
+    Ok(read_u256_le(host, &path::current_number(&path::PATH)?)?)
 }
 
 pub fn read_current_hash(host: &impl Runtime) -> anyhow::Result<H256> {
-    read_h256_be(host, &path::CURRENT_HASH)
+    read_h256_be(host, &path::current_hash(&path::PATH)?)
 }
 
 pub fn read_current(
@@ -105,7 +134,7 @@ pub fn read_current(
     chain_family: &ChainFamily,
 ) -> anyhow::Result<L2Block> {
     let hash = read_current_hash(host)?;
-    let block_path = path::path(hash)?;
+    let block_path = path::path(&path::PATH, hash)?;
     let bytes = &host.store_read_all(&block_path)?;
     let block_from_bytes = L2Block::try_from_bytes(chain_family, bytes)?;
     Ok(block_from_bytes)
@@ -119,7 +148,7 @@ pub fn garbage_collect_blocks(
     if let Ok(block) = read_current(host, chain_family) {
         // The kernel needs the current block to process the next one. Therefore
         // we garbage collect everything but the current block.
-        host.store_delete(&path::PATH)?;
+        host.store_delete(&path::blocks(&path::PATH)?)?;
         restore_current(host, &block)?;
         // Clean all transactions, they are unused by the kernel.
         allow_path_not_found(host.store_delete(&EVM_TRANSACTIONS_OBJECTS))?;
@@ -133,7 +162,9 @@ pub mod internal_for_tests {
     use super::*;
 
     pub fn init_blocks_index() -> anyhow::Result<IndexableStorage> {
-        Ok(IndexableStorage::new(&path::INDEXES)?)
+        Ok(IndexableStorage::new_owned_path(path::indexes(
+            &path::PATH,
+        )?))
     }
 
     pub fn store_current_number(
