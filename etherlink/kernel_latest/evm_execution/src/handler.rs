@@ -2215,6 +2215,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
         address: H160,
         code: &[u8],
     ) -> H256 {
+        log!(self.host, Debug, "fn update_contract_cache(..)");
         let hash = bytes_hash(code);
         let code = code.to_vec();
         match self.contract_cache.get_mut(&layer) {
@@ -2231,15 +2232,21 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
     }
 
     fn get_contract(&mut self, address: H160) -> Contract {
+        log!(self.host, Debug, "fn get_contract(..)");
+
         let layer = self.evm_account_storage.stack_depth();
-        if let Some(cache) = self.contract_cache.get(&layer) {
-            if let Some(contract) = cache.get(&address) {
-                return Contract {
-                    code: contract.code.to_vec(),
-                    hash: contract.hash,
-                };
+
+        for layer in (0..=layer).rev() {
+            if let Some(cache) = self.contract_cache.get(&layer) {
+                if let Some(contract) = cache.get(&address) {
+                    return Contract {
+                        code: contract.code.to_vec(),
+                        hash: contract.hash,
+                    };
+                }
             }
         }
+
         let code = self
             .get_account(address)
             .ok()
@@ -2254,7 +2261,15 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
                     hash,
                 }
             }
-            None => Contract::default(),
+            None => {
+                log!(
+                    self.host,
+                    Debug,
+                    "address {} will not be considered as hot",
+                    address
+                );
+                Contract::default()
+            }
         }
     }
 
