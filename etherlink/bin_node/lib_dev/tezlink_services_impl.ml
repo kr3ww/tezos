@@ -258,6 +258,7 @@ module Make (Backend : Backend) : Tezlink_backend_sig.S = struct
               Z.pp_print
               level
           in
+          let* () = Lwt_unix.sleep 1. in
           let* block_result = Backend.tez_nth_block level in
           match block_result with
           | Error tztrace ->
