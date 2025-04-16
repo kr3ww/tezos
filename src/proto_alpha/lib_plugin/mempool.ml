@@ -994,17 +994,21 @@ module Mempool_validation = struct
         {mempool with operations; operation_state}
 
   let add_operation_1 ?(check_signature = true) info
-      (packed_op : packed_operation) =
+      (packed_op : packed_operation) : unit tzresult Lwt.t =
     let {shell; protocol_data = Operation_data protocol_data} = packed_op in
     let operation : _ Alpha_context.operation = {shell; protocol_data} in
-    check_operation ~check_signature info operation
+    Lwt.map Environment.wrap_tzresult
+    @@ check_operation ~check_signature info operation
 
   let add_operation_2
       ?(conflict_handler : Protocol.Mempool_validation.conflict_handler option)
-      mempool (oph, (packed_op : packed_operation)) operation validate_result =
+      mempool (oph, (packed_op : packed_operation)) operation
+      (validate_result : unit tzresult) :
+      ( t * Protocol.Mempool_validation.add_result,
+        Protocol.Mempool_validation.add_error )
+      result =
     match validate_result with
-    | Error err ->
-        Lwt.return_error (Protocol.Mempool_validation.Validation_error err)
+    | Error err -> Error (Protocol.Mempool_validation.Validation_error err)
     | Ok () -> (
         match
           check_operation_conflict mempool.operation_state oph operation
@@ -1017,7 +1021,7 @@ module Mempool_validation = struct
               Operation_hash.Map.add oph packed_op mempool.operations
             in
             let result = Protocol.Mempool_validation.Added in
-            Lwt.return_ok ({mempool with operation_state; operations}, result)
+            Ok ({mempool with operation_state; operations}, result)
         | Error
             (Validate_errors.Operation_conflict
                {existing; new_operation = new_oph} as x) -> (
@@ -1032,9 +1036,7 @@ module Mempool_validation = struct
                   | Some op -> (existing, op)
                 in
                 match handler ~existing_operation ~new_operation with
-                | `Keep ->
-                    Lwt.return_ok
-                      (mempool, Protocol.Mempool_validation.Unchanged)
+                | `Keep -> Ok (mempool, Protocol.Mempool_validation.Unchanged)
                 | `Replace ->
                     let mempool = remove_operation mempool existing in
                     let operation_state =
@@ -1046,29 +1048,12 @@ module Mempool_validation = struct
                     let operations =
                       Operation_hash.Map.add oph packed_op mempool.operations
                     in
-                    Lwt.return_ok
+                    Ok
                       ( {mempool with operations; operation_state},
                         Protocol.Mempool_validation.Replaced
                           {removed = existing} ))
-            | None ->
-                Lwt.return_error (Protocol.Mempool_validation.Add_conflict x)))
+            | None -> Error (Protocol.Mempool_validation.Add_conflict x)))
 end
-
-let add_operation_1 ?check_signature info packed_operation =
-  Mempool_validation.add_operation_1 ?check_signature info packed_operation
-
-let add_operation_2 ?conflict_handler mempool (oph, packed_op) operation
-    validate_result :
-    ( Mempool_validation.t * Protocol.Mempool_validation.add_result,
-      Protocol.Mempool_validation.add_error )
-    result
-    Lwt.t =
-  Mempool_validation.add_operation_2
-    ?conflict_handler
-    mempool
-    (oph, packed_op)
-    operation
-    validate_result
 
 module Internal_for_tests = struct
   let default_config_with_clock_drift clock_drift =
