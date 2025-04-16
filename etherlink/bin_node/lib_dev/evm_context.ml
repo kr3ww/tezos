@@ -249,6 +249,9 @@ module State = struct
           let (Qty finalized_level) = ctxt.session.finalized_number in
           Metrics.set_confirmed_level ~level:finalized_level ;
           Metrics.set_level ~level ;
+          Format.eprintf
+            "MYDEBUG: broadcasting %d messages%!@."
+            (List.length ctxt.session.messages_to_broadcast) ;
           List.iter
             Broadcast.notify
             (List.rev ctxt.session.messages_to_broadcast) ;
