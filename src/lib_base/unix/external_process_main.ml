@@ -12,9 +12,12 @@ module type EXTERNAL_PROCESSING = sig
 
   type 'response request
 
+  type notification
+
   type state
 
-  val initial_state : parameters -> state tzresult Lwt.t
+  val initial_state :
+    notify:(notification -> unit Lwt.t) -> parameters -> state tzresult Lwt.t
 
   val handle_request :
     parameters ->
@@ -28,12 +31,73 @@ module type EXTERNAL_PROCESSING = sig
     Lwt.t
 end
 
+module Make_encodings (P : External_process_parameters.S) = struct
+  type 'a socket_response =
+    | Result :
+        'a P.request
+        * ('a * (Profiler.report option * Profiler.report option) option)
+          tzresult
+        -> 'a socket_response
+    | Notification : P.notification -> 'a socket_response
+
+  let result_case request proj inj =
+    let open Data_encoding in
+    case
+      (Tag 0)
+      ~title:"result"
+      (obj1
+         (req
+            "result"
+            (Error_monad.result_encoding
+               (tup2
+                  (P.result_encoding request)
+                  (option
+                     (tup2
+                        (option Profiler.report_encoding)
+                        (option Profiler.report_encoding)))))))
+      proj
+      inj
+
+  let notification_case proj inj =
+    let open Data_encoding in
+    case
+      (Tag 1)
+      ~title:"notification"
+      (obj1 (req "notification" P.notification_encoding))
+      proj
+      inj
+
+  let socket_response request =
+    let open Data_encoding in
+    union
+      [
+        result_case
+          request
+          (function Result (_req, res) -> Some res | _ -> None)
+          (fun res -> Result (request, res));
+        notification_case
+          (function Notification n -> Some n | _ -> None)
+          (fun n -> Notification n);
+      ]
+
+  let notification =
+    let open Data_encoding in
+    union [notification_case Option.some Fun.id]
+
+  let result request =
+    let open Data_encoding in
+    union [result_case request Option.some Fun.id]
+end
+
 module Make
     (Params : External_process_parameters.S)
     (Processing : EXTERNAL_PROCESSING
                     with type parameters := Params.parameters
+                     and type notification := Params.notification
                      and type 'response request := 'response Params.request) =
 struct
+  module Encodings = Make_encodings (Params)
+
   type error += Inconsistent_handshake of string
 
   let () =
@@ -109,6 +173,9 @@ struct
       (not (Bytes.equal magic Params.magic))
       (Inconsistent_handshake "bad magic")
 
+  let notify output notification =
+    Lwt_unix_socket.send output Encodings.notification notification
+
   (* Initialization of the external process thanks to the parameters
      sent by the caller. This is expected to be run after the
      [handshake]. See [External_process.process_init] for
@@ -116,7 +183,7 @@ struct
   let init input output =
     let open Lwt_result_syntax in
     let*! parameters = Lwt_unix_socket.recv input Params.parameters_encoding in
-    let* state = Processing.initial_state parameters in
+    let* state = Processing.initial_state parameters ~notify:(notify output) in
     (* It is necessary to send the ok result, as a blocking promise for
        the caller (see [External_process.process_init]), after a
        complete initialization. *)
@@ -145,17 +212,7 @@ struct
       match res with
       | `Continue (res, state) ->
           let*! () =
-            Lwt_unix_socket.send
-              output
-              (Error_monad.result_encoding
-                 Data_encoding.(
-                   tup2
-                     (Params.result_encoding recved)
-                     (option
-                        (tup2
-                           (option Profiler.report_encoding)
-                           (option Profiler.report_encoding)))))
-              res
+            Lwt_unix_socket.send output (Encodings.result recved) res
           in
           loop state
       | `Stop -> return_unit

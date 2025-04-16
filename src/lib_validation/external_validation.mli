@@ -134,3 +134,7 @@ val command_line_args : socket_dir:string -> string * string list
 val hypervisor_name : string
 
 val share_sink : bool
+
+type notification = |
+
+val notification_encoding : notification Data_encoding.t
