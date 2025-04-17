@@ -183,6 +183,10 @@ module Make (Backend : Backend) (Executor : Evm_execution.S) : S = struct
     include Backend.Reader
 
     let block_param_to_block_number = Backend.block_param_to_block_number
+
+    let tez_nth_block = Block_storage.tez_nth_block
+
+    let chain_id = chain_id
   end)
 
   let block_param_to_block_number = Backend.block_param_to_block_number
