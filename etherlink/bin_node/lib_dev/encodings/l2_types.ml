@@ -66,22 +66,24 @@ module Tezos_block = struct
   (* This function may be replaced in the future by an already existing function *)
   (* When Tezos block will be complete *)
   let block_from_binary bytes =
-    if Bytes.length bytes = 44 then (
-      let number = Bytes.make 4 '\000' in
-      Bytes.blit bytes 0 number 0 4 ;
-      let number = Ethereum_types.Qty (Helpers.decode_z_be number) in
-      let previous_hash = Bytes.make 32 '\000' in
-      Bytes.blit bytes 4 previous_hash 0 32 ;
-      let parent = Ethereum_types.decode_block_hash previous_hash in
-      let timestamp = Bytes.make 8 '\000' in
-      Bytes.blit bytes 36 timestamp 0 8 ;
-      let timestamp = Ethereum_types.Qty (Helpers.decode_z_le timestamp) in
-      let block_hash = Block_hash.hash_bytes [bytes] in
-      let hash =
-        Ethereum_types.decode_block_hash (Block_hash.to_bytes block_hash)
-      in
-      {number; hash; timestamp; parent_hash = parent})
-    else raise (Invalid_argument "Expected a string of length 44")
+    (* Retrieve the hash *)
+    let hash = Bytes.make 32 '\000' in
+    Bytes.blit bytes 0 hash 0 32 ;
+    let hash = Ethereum_types.decode_block_hash hash in
+    let number = Bytes.make 4 '\000' in
+    Bytes.blit bytes 32 number 0 4 ;
+    let number = Ethereum_types.Qty (Helpers.decode_z_be number) in
+    let previous_hash = Bytes.make 32 '\000' in
+    Bytes.blit bytes 36 previous_hash 0 32 ;
+    let parent = Ethereum_types.decode_block_hash previous_hash in
+    let timestamp = Bytes.make 8 '\000' in
+    Bytes.blit bytes 68 timestamp 0 8 ;
+    let timestamp = Ethereum_types.Qty (Helpers.decode_z_be timestamp) in
+    {number; hash; timestamp; parent_hash = parent}
+
+  let decode_block (b : string) : (t, string) result =
+    let b = Bytes.of_string b in
+    try Ok (block_from_binary b) with e -> Error (Printexc.to_string e)
 
   let encode_block (block : t) : (string, string) result =
     let (Ethereum_types.Qty number) = block.number in
@@ -109,10 +111,6 @@ module Tezos_block = struct
     Bytes.blit timestamp_bytes 0 encoded_block 36 8 ;
 
     Ok (Bytes.to_string encoded_block)
-
-  let decode_block (b : string) : (t, string) result =
-    let b = Bytes.of_string b in
-    try Ok (block_from_binary b) with e -> Error (Printexc.to_string e)
 end
 
 type 'a block = Eth of 'a Ethereum_types.block | Tez of Tezos_block.t

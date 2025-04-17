@@ -239,11 +239,12 @@ let nth_block read ~full_transaction_object n =
 let tez_nth_block read n =
   let open Lwt_result_syntax in
   let number = Durable_storage_path.Block.(Nth n) in
-  let* (Ethereum_types.Qty level) = block_number read number in
+  let root = Durable_storage_path.tezlink_root in
+  let* (Ethereum_types.Qty level) = block_number ~root read number in
   let* block_hash_opt =
     inspect_durable_and_decode_opt
       read
-      (Durable_storage_path.Indexes.block_by_number (Nth level))
+      (Durable_storage_path.Indexes.block_by_number root (Nth level))
       decode_block_hash
   in
   match block_hash_opt with
@@ -252,7 +253,7 @@ let tez_nth_block read n =
       let* block_opt =
         inspect_durable_and_decode_opt
           read
-          (Durable_storage_path.Block.by_hash block_hash)
+          (Durable_storage_path.Block.by_hash root block_hash)
           L2_types.Tezos_block.block_from_binary
       in
       match block_opt with
