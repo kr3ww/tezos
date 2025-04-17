@@ -112,3 +112,8 @@ val decode_proof_version :
   int -> (proof_version_expanded, [`Invalid_proof_version]) result
 
 val encode_proof_version : is_stream:bool -> is_binary:bool -> int
+
+(** [with_tempdir ~temp_dir dir_name f] runs f in a temporary directory.
+
+    See [Filename.temp_file] for an explanation of the parameters *)
+val with_tempdir : ?temp_dir:string -> string -> (string -> 'a) -> 'a

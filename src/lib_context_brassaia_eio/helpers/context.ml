@@ -23,6 +23,7 @@
 (* DEALINGS IN THE SOFTWARE.                                                 *)
 (*                                                                           *)
 (*****************************************************************************)
+
 module Tezos_context_merkle_proof_encoding =
   Tezos_context_brassaia_eio_merkle_proof_encoding
 open Tezos_context_brassaia_eio_encoding.Context
@@ -55,6 +56,12 @@ let decode_proof_version v =
 let encode_proof_version ~is_stream ~is_binary =
   (if is_stream then stream_mask else 0)
   lor if is_binary then binary_mask else 0
+
+let with_tempdir ?temp_dir name f =
+  let base_dir = Filename.temp_file ?temp_dir name "" in
+  Unix.unlink base_dir ;
+  Unix.mkdir base_dir 0o700 ;
+  Fun.protect ~finally:(fun () -> Unix.rmdir base_dir) (fun () -> f base_dir)
 
 module Make_config (Conf : Conf) = struct
   let equal_config = Tezos_context_brassaia_eio_sigs.Config.equal
@@ -341,21 +348,3 @@ struct
 end
 
 type error += Unsupported_context_hash_version of Context_hash.Version.t
-
-let () =
-  register_error_kind
-    `Permanent
-    ~id:"brassaia.context_hash.unsupported_version"
-    ~title:"Unsupported context hash version"
-    ~description:"Unsupported context hash version."
-    ~pp:(fun ppf version ->
-      Format.fprintf
-        ppf
-        "@[Context hash version %a is not supported.@,\
-         You might need to update the shell.@]"
-        Context_hash.Version.pp
-        version)
-    Data_encoding.(obj1 (req "version" Context_hash.Version.encoding))
-    (function
-      | Unsupported_context_hash_version version -> Some version | _ -> None)
-    (fun version -> Unsupported_context_hash_version version)

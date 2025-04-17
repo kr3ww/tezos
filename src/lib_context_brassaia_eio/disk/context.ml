@@ -88,7 +88,7 @@ let () =
 module Events = struct
   include Internal_event.Simple
 
-  let section = ["node"; "context_brassaia"; "disk"]
+  let section = ["node"; "context_brassaia_eio"; "disk"]
 
   let init_context =
     declare_4

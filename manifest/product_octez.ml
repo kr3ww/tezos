@@ -3883,6 +3883,42 @@ let octez_context_ops =
         ]
   in
 
+  let _octez_context_brassaia_eio_tests =
+    tezt
+      ["test_context"; "test_merkle_proof"; "tezt_main"]
+      ~path:"src/lib_context_brassaia_eio/test"
+      ~opam:"octez-libs"
+      ~deps:
+        [
+          octez_base |> open_ ~m:"TzPervasives";
+          octez_base_unix;
+          octez_context_brassaia_eio_sigs;
+          octez_context_brassaia_eio_disk |> open_;
+          octez_context_brassaia_eio_memory |> open_;
+          octez_context_brassaia_eio_encoding |> open_;
+          octez_stdlib_unix |> open_;
+          octez_test_helpers |> open_;
+          tezt_lib |> open_ |> open_ ~m:"Base";
+          qcheck_alcotest;
+          alcotezt;
+        ]
+  in
+  let _octez_tez_context_brassaia_eio_memory_tests =
+    tezt
+      ["test"]
+      ~path:"src/lib_context_brassaia_eio/memory/test"
+      ~opam:"octez-libs"
+      ~deps:
+        [
+          octez_base |> open_ ~m:"TzPervasives";
+          octez_base_unix;
+          octez_context_brassaia_eio_disk |> open_;
+          octez_context_brassaia_eio_memory |> open_;
+          octez_stdlib_unix |> open_;
+          tezt_lib |> open_ |> open_ ~m:"Base";
+          alcotezt;
+        ]
+  in
   (* Other contexts *)
   let octez_context =
     octez_lib
