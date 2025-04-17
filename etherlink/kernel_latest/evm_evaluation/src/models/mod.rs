@@ -7,6 +7,7 @@ mod deserializer;
 pub mod spec;
 
 use bytes::Bytes;
+use evm_execution::AccessLists;
 use primitive_types::{H160, H256, U256};
 use serde::Deserialize;
 use std::{
@@ -173,6 +174,7 @@ pub struct UnitEnv {
 #[derive(Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TransactionParts {
+    pub access_lists: Option<Vec<Option<AccessLists>>>,
     #[serde(deserialize_with = "deserialize_vec_as_vec_bytes")]
     pub data: Vec<Bytes>,
     pub gas_limit: Vec<U256>,
