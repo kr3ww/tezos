@@ -10,7 +10,7 @@ license: "MIT"
 depends: [
   "dune" { >= "3.11.1" }
   "ocaml" { >= "4.14" }
-  "octez-rust-deps"
+  "octez-evm-node-libs"
   "bls12-381"
   "octez-libs"
   "octez-shell-libs"
