@@ -2,7 +2,6 @@ octez-smart-rollup-wasm-debugger
 octez-smart-rollup-node
 octez-dal-node
 octez-signer
-octez-codec
 octez-client
 octez-admin-client
 octez-agnostic-baker

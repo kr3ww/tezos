@@ -8673,43 +8673,6 @@ let _octez_client =
               ];
         ]
 
-let _octez_codec =
-  public_exe
-    "octez-codec"
-    ~path:"src/bin_codec"
-    ~internal_name:"codec"
-    ~synopsis:"Tezos: `octez-codec` binary to encode and decode values"
-    ~release_status:Released
-    ~with_macos_security_framework:true
-    ~deps:
-      ([
-         bls12_381_archive;
-         data_encoding |> open_;
-         octez_base |> open_ ~m:"TzPervasives";
-         octez_base_unix;
-         octez_client_base_unix |> open_;
-         octez_client_base |> open_;
-         octez_node_config;
-         octez_clic;
-         octez_stdlib_unix |> open_;
-         octez_event_logging |> open_;
-         octez_signer_services;
-         octez_version_value;
-         octez_dal_node_gossipsub_lib;
-       ]
-      @ Protocol.all_optionally
-      @@ [
-           (fun protocol ->
-             let link =
-               match Protocol.number protocol with
-               | Dev -> true
-               | V number -> number >= 005
-               | Other -> false
-             in
-             if link then Protocol.client protocol else None);
-         ])
-    ~linkall:true
-
 let _octez_snoop =
   public_exe
     "octez-snoop"

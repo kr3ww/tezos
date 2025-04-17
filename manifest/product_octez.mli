@@ -41,6 +41,8 @@ val octez_crypto : Manifest.target
 
 val octez_dal_node_services : Manifest.target
 
+val octez_dal_node_gossipsub_lib : Manifest.target
+
 val octez_event_logging : Manifest.target
 
 val octez_layer2_store : Manifest.target
@@ -48,6 +50,8 @@ val octez_layer2_store : Manifest.target
 val octez_layer2_irmin_context : Manifest.target
 
 val octez_layer2_riscv_context : Manifest.target
+
+val octez_node_config : Manifest.target
 
 val octez_sqlite : Manifest.target
 
