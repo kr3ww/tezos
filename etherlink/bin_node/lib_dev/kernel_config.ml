@@ -124,7 +124,15 @@ let make_l2 ~eth_bootstrap_balance ~tez_bootstrap_balance
             make_account_field
               "balance"
               tez_bootstrap_balance
-              (Data_encoding.Binary.to_string_exn Tez.encoding))
+              (Data_encoding.Binary.to_string_exn Tez.encoding)
+            @ make_account_field
+                "manager_key"
+                manager
+                Signature.Public_key.to_hex_exn
+            @ make_account_field
+                "counter"
+                Z.zero
+                (Data_encoding.Binary.to_string_exn Data_encoding.z))
           tez_bootstrap_accounts
         |> List.flatten
   in

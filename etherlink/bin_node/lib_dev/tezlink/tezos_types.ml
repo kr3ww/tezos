@@ -75,6 +75,11 @@ module Signature = struct
   module Public_key = struct
     include Public_key
 
+    let to_hex_exn pk =
+      let raw_key = Data_encoding.Binary.to_bytes_exn Public_key.encoding pk in
+      let (`Hex key) = Hex.of_bytes raw_key in
+      key
+
     let of_b58check s =
       match of_b58check_opt s with
       | Some x -> Ok x
