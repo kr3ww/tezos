@@ -206,6 +206,11 @@ let get_refutation_game_period proto_parameters =
   + proto_parameters.commitment_period_in_blocks
   + proto_parameters.dal_attested_slots_validity_lag
 
+(* For observability purpose, we aim for a non-slot producer profile to keep
+   shards for about 10 minutes.  150 blocks is 10 minutes on Ghostnet, 20
+   minutes on Mainnet. *)
+let attested_data_minimal_store_period = 150
+
 (* This function returns whether the node should store skip list cells, in
    addition to the retention period for attested data (slots, shards, etc). *)
 let get_attested_data_default_store_period t proto_parameters =
@@ -218,16 +223,13 @@ let get_attested_data_default_store_period t proto_parameters =
   (* TODO: https://gitlab.com/tezos/tezos/-/issues/7772
      This period should be zero. *)
   let bootstrap_node_period = 2 * proto_parameters.attestation_lag in
-  (* For observability purpose, we aim for a non-slot producer profile
-     to keep shards for about 10 minutes.
-     150 blocks is 10 minutes on Ghostnet, 20 minutes on Mainnet. *)
-  let default_period = 150 in
   let supports_refutations_bis, period =
     match get_profiles t with
     | Operator op ->
         let has_producer = Operator_profile.(has_producer op) in
         let period =
-          if has_producer then refutation_game_period else default_period
+          if has_producer then refutation_game_period
+          else attested_data_minimal_store_period
         in
         (has_producer, period)
     | Bootstrap -> (false, bootstrap_node_period)
