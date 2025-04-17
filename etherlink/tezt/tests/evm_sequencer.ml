@@ -7939,9 +7939,6 @@ let test_preimages_endpoint_retry =
     ~kernels:[Latest]
     ~additional_uses:[Constant.WASM.mainnet_kernel]
     ~genesis_timestamp
-    ~use_multichain:
-      (* TODO #7843: Adapt this test to multichain context *)
-      Register_without_feature
   @@ fun {
            sc_rollup_node;
            l1_contracts;
@@ -8011,13 +8008,11 @@ let test_preimages_endpoint_retry =
   let preimages_endpoint =
     sf "http://%s:%d" Constant.default_host provider_port
   in
-  let* () =
+  let* () = Evm_node.wait_for_predownload_kernel_failed new_sequencer ~root_hash
+  and* () =
     Evm_node.run
       ~extra_arguments:["--preimages-endpoint"; preimages_endpoint]
       new_sequencer
-  in
-  let* () =
-    Evm_node.wait_for_predownload_kernel_failed new_sequencer ~root_hash
   in
   (* Create a file server that serves the preimages. *)
   let served = ref false in
