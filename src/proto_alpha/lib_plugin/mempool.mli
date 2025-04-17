@@ -204,7 +204,7 @@ module Mempool_validation : sig
 
   val add_operation_1 :
     ?check_signature:bool ->
-    Protocol.Validate.info ->
+    Protocol.Mempool.validation_info ->
     Protocol.Alpha_context.packed_operation ->
     unit Environment.Error_monad.tzresult Lwt.t
 
