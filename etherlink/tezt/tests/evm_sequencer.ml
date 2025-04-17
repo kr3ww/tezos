@@ -4471,7 +4471,6 @@ let test_delayed_inbox_flushing_event =
     ~title:"Flush delayed inbox event"
     ~use_dal:Register_without_feature
     ~use_threshold_encryption:Register_without_feature
-    ~use_multichain:Register_without_feature
     ~kernels:[Latest]
   @@ fun {
            client;
