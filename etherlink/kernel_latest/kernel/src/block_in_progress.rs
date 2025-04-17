@@ -30,7 +30,7 @@ use tezos_ethereum::Bloom;
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_smart_rollup_encoding::timestamp::Timestamp;
-use tezos_smart_rollup_host::path::{concat, RefPath};
+use tezos_smart_rollup_host::path::{concat, Path, RefPath};
 
 #[derive(Debug, PartialEq, Clone)]
 /// Container for all data needed during block computation
@@ -456,6 +456,7 @@ impl EthBlockInProgress {
     pub fn finalize_and_store<Host: Runtime>(
         self,
         host: &mut Host,
+        world_state_path: &impl Path,
         block_constants: &BlockConstants,
     ) -> Result<L2Block, anyhow::Error> {
         let state_root = Self::safe_store_get_hash(host, &EVM_ACCOUNTS_PATH)?;
@@ -481,7 +482,7 @@ impl EthBlockInProgress {
             base_fee_per_gas,
         );
         let new_block = L2Block::Etherlink(Box::new(new_block));
-        block_storage::store_current(host, &new_block)
+        block_storage::store_current(host, world_state_path, &new_block)
             .context("Failed to store the current block")?;
         Ok(new_block)
     }

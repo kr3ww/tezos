@@ -161,6 +161,8 @@ fn f64_to_u64(f: F64) -> u64 {
 
 #[cfg(test)]
 mod test {
+    use crate::chains::{ChainConfigTrait, EvmChainConfig};
+
     use super::*;
     use primitive_types::H160;
     use proptest::prelude::*;
@@ -207,6 +209,8 @@ mod test {
             H160::zero(),
         );
 
+        let chain_config = EvmChainConfig::default();
+
         let mut bip = EthBlockInProgress::new_with_ticks(
             U256::zero(),
             Default::default(),
@@ -222,7 +226,11 @@ mod test {
 
         register_block(&mut host, &bip).unwrap();
         bip.clone()
-            .finalize_and_store(&mut host, &dummy_block_constants)
+            .finalize_and_store(
+                &mut host,
+                &chain_config.world_state(),
+                &dummy_block_constants,
+            )
             .unwrap();
 
         // At tolerance, gas price should be min.
@@ -235,8 +243,12 @@ mod test {
         // register more blocks - now double tolerance
         bip.number = 1.into();
         register_block(&mut host, &bip).unwrap();
-        bip.finalize_and_store(&mut host, &dummy_block_constants)
-            .unwrap();
+        bip.finalize_and_store(
+            &mut host,
+            &chain_config.world_state(),
+            &dummy_block_constants,
+        )
+        .unwrap();
         let gas_price_now = base_fee_per_gas(&host, timestamp.into(), min);
 
         let (min, gas_price) = load_gas_price(&mut host);
