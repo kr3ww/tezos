@@ -65,6 +65,7 @@ module Tezos_block = struct
 
   (* This function may be replaced in the future by an already existing function *)
   (* When Tezos block will be complete *)
+  (* TODO: #7928 Tezlink blocks hold a list of applied operations, we should decode it *)
   let block_from_binary bytes =
     (* Retrieve the hash *)
     let hash = Bytes.make 32 '\000' in
