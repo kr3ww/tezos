@@ -34,6 +34,7 @@
 //! in case of a revert/failure.
 
 use crate::account_storage::EthereumAccount;
+use crate::empty_access_lists;
 use crate::fa_bridge::withdrawal::FaFastWithdrawal;
 use crate::fa_bridge::withdrawal::FaWithdrawalMethods;
 use crate::handler::trace_call;
@@ -221,6 +222,7 @@ pub fn queue_fa_deposit<'a, Host: Runtime>(
         precompiles,
         block.base_fee_per_gas(),
         tracer_input,
+        empty_access_lists(),
     );
 
     handler.begin_initial_transaction(

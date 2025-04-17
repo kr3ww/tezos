@@ -17,12 +17,12 @@ use evm_execution::handler::{
 use evm_execution::precompiles::{
     self, PrecompileBTreeMap, FA_BRIDGE_PRECOMPILE_ADDRESS,
 };
-use evm_execution::run_transaction;
 use evm_execution::storage::tracer;
 use evm_execution::trace::TracerInput::CallTracer;
 use evm_execution::trace::{
     get_tracer_configuration, CallTrace, CallTracerConfig, CallTracerInput, TracerInput,
 };
+use evm_execution::{empty_access_lists, run_transaction};
 use primitive_types::{H160, H256, U256};
 use tezos_ethereum::block::BlockConstants;
 use tezos_ethereum::transaction::{TransactionHash, TransactionType};
@@ -345,6 +345,8 @@ fn apply_ethereum_transaction_common<Host: Runtime>(
         value,
         true,
         tracer_input,
+        // TODO: Replace this by the decoded access lists if any.
+        empty_access_lists(),
     ) {
         Ok(outcome) => outcome,
         Err(err) => {

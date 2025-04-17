@@ -58,6 +58,9 @@ tezos_data_encoding.workspace = true
 rand = { workspace = true, optional = true }
 proptest = { workspace = true, optional = true }
 
+# Useful to keep the same types between the execution and evaluation
+serde = { workspace = true, optional = true }
+
 # Enabled when testing feature is on
 tezos-smart-rollup-mock = { workspace = true, optional = true }
 
@@ -77,3 +80,5 @@ debug = ["tezos-evm-logging/debug"]
 benchmark = ["tezos-evm-logging/benchmark"]
 benchmark-opcodes = ["benchmark"]
 benchmark-full = ["debug", "benchmark", "benchmark-opcodes"]
+serde = ["dep:serde"]
+evaluation = ["serde"]

@@ -249,6 +249,20 @@ fn call_trace_error<Host: Runtime>(
     Ok(())
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "evaluation", derive(serde::Deserialize))]
+#[cfg_attr(feature = "evaluation", serde(rename_all = "camelCase"))]
+pub struct AccessList {
+    pub address: H160,
+    pub storage_keys: Vec<H256>,
+}
+
+pub type AccessLists = Vec<AccessList>;
+
+pub fn empty_access_lists() -> AccessLists {
+    vec![]
+}
+
 /// Execute an Ethereum Transaction
 ///
 /// The function returns `Err` only if something is wrong with the kernel and/or the
@@ -278,6 +292,9 @@ pub fn run_transaction<'a, Host>(
     value: U256,
     pay_for_gas: bool,
     tracer: Option<TracerInput>,
+    // TODO: Implement EIP_2930.
+    // See: https://eips.ethereum.org/EIPS/eip-2930.
+    access_lists: AccessLists,
 ) -> Result<Option<handler::ExecutionOutcome>, EthereumError>
 where
     Host: Runtime,
@@ -300,6 +317,7 @@ where
         precompiles,
         effective_gas_price,
         tracer,
+        access_lists,
     );
 
     let call_data_for_tracing = if tracer.is_some() {
@@ -653,6 +671,7 @@ mod test {
             transaction_value,
             true,
             None,
+            empty_access_lists(),
         );
 
         let expected_result = Ok(Some(ExecutionOutcome {
@@ -715,6 +734,7 @@ mod test {
             transaction_value,
             true,
             None,
+            empty_access_lists(),
         );
 
         let expected_result = Ok(Some(ExecutionOutcome {
@@ -771,6 +791,7 @@ mod test {
             transaction_value,
             true,
             None,
+            empty_access_lists(),
         );
 
         let expected_result = Ok(Some(ExecutionOutcome {
@@ -824,6 +845,7 @@ mod test {
             transaction_value,
             true,
             None,
+            empty_access_lists(),
         );
 
         let new_address =
@@ -859,6 +881,7 @@ mod test {
             U256::zero(),
             true,
             None,
+            empty_access_lists(),
         );
         assert!(result2.is_ok(), "execution should have succeeded");
         let result = result2.unwrap();
@@ -890,6 +913,7 @@ mod test {
             U256::zero(),
             true,
             None,
+            empty_access_lists(),
         );
         assert!(result3.is_ok(), "execution should have succeeded");
         let result = result3.unwrap();
@@ -920,6 +944,7 @@ mod test {
             U256::zero(),
             true,
             None,
+            empty_access_lists(),
         );
         assert!(result2.is_ok(), "execution should have succeeded");
         let result = result2.unwrap();
@@ -977,6 +1002,7 @@ mod test {
             transaction_value,
             true,
             None,
+            empty_access_lists(),
         );
 
         assert!(result.is_ok());
@@ -1027,6 +1053,7 @@ mod test {
             transaction_value,
             true,
             None,
+            empty_access_lists(),
         );
 
         let expected_result = Ok(Some(ExecutionOutcome {
@@ -1077,6 +1104,7 @@ mod test {
             U256::zero(),
             true,
             None,
+            empty_access_lists(),
         );
 
         let expected_gas = 21000; // base cost
@@ -1220,6 +1248,7 @@ mod test {
             U256::zero(),
             true,
             None,
+            empty_access_lists(),
         );
 
         let expected_gas = 21000 // base cost
@@ -1280,6 +1309,7 @@ mod test {
             U256::zero(),
             true,
             None,
+            empty_access_lists(),
         );
 
         let expected_gas = 21000 // base cost
@@ -1339,6 +1369,7 @@ mod test {
             U256::zero(),
             true,
             None,
+            empty_access_lists(),
         );
 
         // Assert
@@ -1393,6 +1424,7 @@ mod test {
             U256::from(100),
             true,
             None,
+            empty_access_lists(),
         );
 
         let expected_result = Ok(Some(ExecutionOutcome {
@@ -1450,6 +1482,7 @@ mod test {
             U256::zero(),
             true,
             None,
+            empty_access_lists(),
         );
 
         let expected_gas = 21000 // base cost
@@ -1507,6 +1540,7 @@ mod test {
             U256::zero(),
             true,
             None,
+            empty_access_lists(),
         );
 
         // Assert
@@ -1619,6 +1653,7 @@ mod test {
             U256::zero(),
             true,
             None,
+            empty_access_lists(),
         );
 
         // Assert
@@ -1697,6 +1732,7 @@ mod test {
             U256::zero(),
             true,
             None,
+            empty_access_lists(),
         );
 
         let expected_gas = 21000 // base cost
@@ -1787,6 +1823,7 @@ mod test {
             U256::zero(),
             true,
             None,
+            empty_access_lists(),
         );
 
         let expected_gas = 21000 // base cost
@@ -1899,6 +1936,7 @@ mod test {
             U256::zero(),
             true,
             None,
+            empty_access_lists(),
         );
 
         let log_record1 = Log {
@@ -2008,6 +2046,7 @@ mod test {
             U256::zero(),
             true,
             None,
+            empty_access_lists(),
         );
 
         let log_record1 = Log {
@@ -2107,6 +2146,7 @@ mod test {
             U256::zero(),
             true,
             None,
+            empty_access_lists(),
         );
         let expected_gas = 21000 // base cost
         + 7624; // execution gas cost (taken at face value from tests)
@@ -2221,6 +2261,7 @@ mod test {
             U256::zero(),
             true,
             None,
+            empty_access_lists(),
         );
 
         let expected_result = Ok(Some(ExecutionOutcome {
@@ -2316,6 +2357,7 @@ mod test {
             U256::zero(),
             true,
             None,
+            empty_access_lists(),
         );
 
         let expected_gas = 21000 // base cost
@@ -2398,6 +2440,7 @@ mod test {
             U256::zero(),
             true,
             None,
+            empty_access_lists(),
         );
 
         let expected_gas = 21000 // base cost
@@ -2476,6 +2519,7 @@ mod test {
             U256::from(100),
             true,
             None,
+            empty_access_lists(),
         );
 
         let expected_result = Err(EthereumError::EthereumAccountError(
@@ -2525,6 +2569,7 @@ mod test {
             transaction_value,
             true,
             None,
+            empty_access_lists(),
         );
 
         let result = unwrap_outcome!(result);
@@ -2583,6 +2628,7 @@ mod test {
             transaction_value,
             true,
             None,
+            empty_access_lists(),
         );
 
         let result = unwrap_outcome!(&result, false);
@@ -2655,6 +2701,7 @@ mod test {
             U256::zero(),
             true,
             None,
+            empty_access_lists(),
         );
 
         // Assert
@@ -2724,6 +2771,7 @@ mod test {
             U256::zero(),
             true,
             None,
+            empty_access_lists(),
         );
 
         // Assert
@@ -2786,6 +2834,7 @@ mod test {
             U256::zero(),
             true,
             None,
+            empty_access_lists(),
         )
     }
 
@@ -2888,6 +2937,7 @@ mod test {
             U256::zero(),
             true,
             None,
+            empty_access_lists(),
         );
 
         let result = unwrap_outcome!(&result, false);
@@ -2968,6 +3018,7 @@ mod test {
             U256::zero(),
             true,
             None,
+            empty_access_lists(),
         );
 
         let result_init = unwrap_outcome!(&result_init, true);
@@ -3075,6 +3126,7 @@ mod test {
             U256::zero(),
             true,
             None,
+            empty_access_lists(),
         );
 
         let result_init = unwrap_outcome!(&result_init, true);
@@ -3153,6 +3205,7 @@ mod test {
             U256::zero(),
             true,
             None,
+            empty_access_lists(),
         );
 
         let result = unwrap_outcome!(&result, false);
@@ -3198,6 +3251,7 @@ mod test {
             transaction_value,
             true,
             None,
+            empty_access_lists(),
         );
 
         let result = unwrap_outcome!(result);
@@ -3251,6 +3305,7 @@ mod test {
             U256::zero(),
             true,
             None,
+            empty_access_lists(),
         );
 
         let path = account_path(&caller).unwrap();
@@ -3338,6 +3393,7 @@ mod test {
             U256::zero(),
             true,
             None,
+            empty_access_lists(),
         );
 
         // Get info on contract that should not be created
@@ -3460,6 +3516,7 @@ mod test {
             U256::zero(),
             false,
             None,
+            empty_access_lists(),
         );
 
         unwrap_outcome!(result, true);
@@ -3543,6 +3600,7 @@ mod test {
             U256::zero(),
             false,
             None,
+            empty_access_lists(),
         );
 
         unwrap_outcome!(result, false);
@@ -3580,6 +3638,7 @@ mod test {
             U256::zero(),
             false,
             None,
+            empty_access_lists(),
         );
 
         let internal_address_nonce =
@@ -3658,6 +3717,7 @@ mod test {
             U256::zero(),
             true,
             None,
+            empty_access_lists(),
         )
         .unwrap()
         .unwrap();
@@ -3746,6 +3806,7 @@ mod test {
             U256::zero(),
             true,
             None,
+            empty_access_lists(),
         )
         .unwrap()
         .unwrap();
@@ -3804,6 +3865,7 @@ mod test {
             U256::zero(),
             false,
             None,
+            empty_access_lists(),
         );
 
         // The origin address is empty but when you start a transaction the nonce is bump

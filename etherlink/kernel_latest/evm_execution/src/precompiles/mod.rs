@@ -292,6 +292,7 @@ mod test_helpers {
     use crate::account_storage::init_account_storage as init_evm_account_storage;
     use crate::account_storage::EthereumAccountStorage;
     use crate::configuration::EVMVersion;
+    use crate::empty_access_lists;
     use crate::handler::EvmHandler;
     use crate::handler::ExecutionOutcome;
     use crate::EthereumError;
@@ -377,6 +378,7 @@ mod test_helpers {
             &precompiles,
             gas_price,
             None,
+            empty_access_lists(),
         );
 
         let value = transfer.map(|t| t.value);

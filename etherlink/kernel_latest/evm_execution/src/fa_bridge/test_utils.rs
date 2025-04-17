@@ -26,6 +26,7 @@ use tezos_storage::read_u256_le_default;
 use crate::{
     account_storage::{account_path, EthereumAccountStorage},
     configuration::EVMVersion,
+    empty_access_lists,
     handler::{EvmHandler, ExecutionOutcome},
     precompiles::{
         self, precompile_set, FA_BRIDGE_PRECOMPILE_ADDRESS, SYSTEM_ACCOUNT_ADDRESS,
@@ -99,6 +100,7 @@ pub fn deploy_mock_wrapper(
         U256::zero(),
         false,
         None,
+        empty_access_lists(),
     )
     .expect("Failed to deploy")
     .unwrap()
@@ -143,6 +145,7 @@ pub fn deploy_reentrancy_tester(
         U256::zero(),
         false,
         None,
+        empty_access_lists(),
     )
     .expect("Failed to deploy")
     .unwrap()
@@ -189,6 +192,7 @@ pub fn run_fa_deposit(
             &precompiles,
             U256::from(21000),
             None,
+            empty_access_lists(),
         );
 
         handler
@@ -439,6 +443,7 @@ pub fn fa_bridge_precompile_call_withdraw(
         &precompiles,
         U256::from(21000),
         None,
+        empty_access_lists(),
     );
 
     handler

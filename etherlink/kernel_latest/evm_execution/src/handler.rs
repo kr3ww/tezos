@@ -18,7 +18,6 @@ use crate::precompiles::reentrancy_guard::ReentrancyGuard;
 use crate::precompiles::{FA_BRIDGE_PRECOMPILE_ADDRESS, WITHDRAWAL_ADDRESS};
 use crate::storage::blocks::{get_block_hash, BLOCKS_STORED};
 use crate::storage::tracer;
-use crate::tick_model_opcodes;
 use crate::trace::{
     CallTrace, CallTracerConfig, CallTracerInput, StorageMapItem, StructLog,
     StructLoggerInput, TracerInput,
@@ -29,6 +28,7 @@ use crate::utilities::create_address_legacy;
 use crate::EthereumError;
 use crate::PrecompileSet;
 use crate::TracerInput::{CallTracer, StructLogger};
+use crate::{tick_model_opcodes, AccessLists};
 use alloc::borrow::Cow;
 use alloc::rc::Rc;
 use core::convert::Infallible;
@@ -445,6 +445,8 @@ pub struct EvmHandler<'a, Host: Runtime> {
     pub created_contracts: BTreeSet<H160>,
     /// Reentrancy guard prevents circular calls to impure precompiles
     reentrancy_guard: ReentrancyGuard,
+    /// Access lists as specified by EIP-2930.
+    access_lists: AccessLists,
 }
 
 impl<'a, Host: Runtime> EvmHandler<'a, Host> {
@@ -459,6 +461,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
         precompiles: &'a dyn PrecompileSet<Host>,
         effective_gas_price: U256,
         tracer: Option<TracerInput>,
+        access_lists: AccessLists,
     ) -> Self {
         Self {
             host,
@@ -480,6 +483,7 @@ impl<'a, Host: Runtime> EvmHandler<'a, Host> {
                 WITHDRAWAL_ADDRESS,
                 FA_BRIDGE_PRECOMPILE_ADDRESS,
             ]),
+            access_lists,
         }
     }
 
@@ -3121,7 +3125,7 @@ mod test {
     use super::*;
     use crate::account_storage::{init_account_storage, CODE_HASH_DEFAULT};
     use crate::configuration::EVMVersion;
-    use crate::precompiles;
+    use crate::{empty_access_lists, precompiles};
     use evm::Config;
     use pretty_assertions::assert_eq;
     use primitive_types::{H160, H256};
@@ -3233,6 +3237,7 @@ mod test {
             &precompiles,
             gas_price,
             None,
+            empty_access_lists(),
         );
 
         let result = handler
@@ -3267,6 +3272,7 @@ mod test {
             &precompiles,
             gas_price,
             None,
+            empty_access_lists(),
         );
 
         let code_hash: H256 = CODE_HASH_DEFAULT;
@@ -3308,6 +3314,7 @@ mod test {
             &precompiles,
             gas_price,
             None,
+            empty_access_lists(),
         );
 
         let code_hash: H256 = CODE_HASH_DEFAULT;
@@ -3354,6 +3361,7 @@ mod test {
             &precompiles,
             gas_price,
             None,
+            empty_access_lists(),
         );
 
         let address = H160::from_low_u64_be(213_u64);
@@ -3423,6 +3431,7 @@ mod test {
             &precompiles,
             gas_price,
             None,
+            empty_access_lists(),
         );
 
         let address = H160::from_low_u64_be(213_u64);
@@ -3524,6 +3533,7 @@ mod test {
             &precompiles,
             gas_price,
             None,
+            empty_access_lists(),
         );
 
         let input_value = U256::from(1025_u32); // transaction depth for contract below is callarg - 1
@@ -3624,6 +3634,7 @@ mod test {
             &precompiles,
             gas_price,
             None,
+            empty_access_lists(),
         );
 
         let address = H160::from_low_u64_be(312);
@@ -3703,6 +3714,7 @@ mod test {
             &precompiles,
             gas_price,
             None,
+            empty_access_lists(),
         );
 
         let value = U256::zero();
@@ -3767,6 +3779,7 @@ mod test {
             &precompiles,
             gas_price,
             None,
+            empty_access_lists(),
         );
 
         let value = U256::zero();
@@ -3840,6 +3853,7 @@ mod test {
             &precompiles,
             gas_price,
             None,
+            empty_access_lists(),
         );
 
         let address = H160::from_low_u64_be(117);
@@ -3910,6 +3924,7 @@ mod test {
             &precompiles,
             gas_price,
             None,
+            empty_access_lists(),
         );
 
         let address = H160::from_low_u64_be(210_u64);
@@ -3979,6 +3994,7 @@ mod test {
             &precompiles,
             gas_price,
             None,
+            empty_access_lists(),
         );
 
         let address = H160::from_low_u64_be(210_u64);
@@ -4057,6 +4073,7 @@ mod test {
             &precompiles,
             gas_price,
             None,
+            empty_access_lists(),
         );
 
         let hash_of_unavailable_block = handler.block_hash(U256::zero());
@@ -4084,6 +4101,7 @@ mod test {
             &precompiles,
             gas_price,
             None,
+            empty_access_lists(),
         );
 
         let address = H160::from_low_u64_be(210_u64);
@@ -4143,6 +4161,7 @@ mod test {
             &precompiles,
             gas_price,
             None,
+            empty_access_lists(),
         );
 
         let address = H160::from_low_u64_be(210_u64);
@@ -4236,6 +4255,7 @@ mod test {
             &precompiles,
             gas_price,
             None,
+            empty_access_lists(),
         );
 
         // { (SELFDESTRUCT 0x10) }
@@ -4291,6 +4311,7 @@ mod test {
             &precompiles,
             U256::one(),
             None,
+            empty_access_lists(),
         );
 
         set_balance(&mut handler, &caller, U256::from(10000));
@@ -4340,6 +4361,7 @@ mod test {
             &precompiles,
             gas_price,
             None,
+            empty_access_lists(),
         );
 
         let address_1 = H160::from_low_u64_be(210_u64);
@@ -4423,6 +4445,7 @@ mod test {
             &precompiles,
             gas_price,
             None,
+            empty_access_lists(),
         );
 
         let hash = handler.code_hash(H160::from_low_u64_le(1));
@@ -4451,6 +4474,7 @@ mod test {
             &precompiles,
             U256::one(),
             None,
+            empty_access_lists(),
         );
 
         set_balance(&mut handler, &caller, U256::from(1000000000));
@@ -4493,6 +4517,7 @@ mod test {
             &precompiles,
             gas_price,
             None,
+            empty_access_lists(),
         );
 
         let address_1 = H160::from_low_u64_be(210_u64);
@@ -4581,6 +4606,7 @@ mod test {
             &precompiles,
             gas_price,
             None,
+            empty_access_lists(),
         );
 
         let address_1 = H160::from_low_u64_be(210_u64);
@@ -4687,6 +4713,7 @@ mod test {
             &precompiles,
             gas_price,
             None,
+            empty_access_lists(),
         );
 
         let target_destruct =
@@ -4751,6 +4778,7 @@ mod test {
             &precompiles,
             gas_price,
             None,
+            empty_access_lists(),
         );
 
         let contrac_addr =
@@ -4827,6 +4855,7 @@ mod test {
             &precompiles,
             U256::from(21000),
             None,
+            empty_access_lists(),
         );
 
         handler
@@ -4899,6 +4928,7 @@ mod test {
             &precompiles,
             gas_price,
             None,
+            empty_access_lists(),
         );
 
         let address = H160::from_low_u64_be(210_u64);
@@ -4980,6 +5010,7 @@ mod test {
             &precompiles,
             gas_price,
             None,
+            empty_access_lists(),
         );
 
         let initial_code = [1; 49153]; // MAX_INIT_CODE_SIZE + 1
@@ -5035,6 +5066,7 @@ mod test {
             &precompiles,
             U256::one(),
             None,
+            empty_access_lists(),
         );
 
         let _ = handler.begin_initial_transaction(
@@ -5083,6 +5115,7 @@ mod test {
             &precompiles,
             U256::from(21000),
             None,
+            empty_access_lists(),
         );
 
         let address1 = H160::from_low_u64_be(210_u64);
@@ -5163,6 +5196,7 @@ mod test {
             &precompiles,
             gas_price,
             None,
+            empty_access_lists(),
         );
 
         // SUICIDE would charge 25,000 gas when the destination is non-existent,
@@ -5234,6 +5268,7 @@ mod test {
             &precompiles,
             gas_price,
             None,
+            empty_access_lists(),
         );
 
         // CALL would charge 25,000 gas when the destination is non-existent,
@@ -5316,6 +5351,7 @@ mod test {
             &precompiles,
             gas_price,
             None,
+            empty_access_lists(),
         );
 
         set_balance(&mut handler, &caller, U256::from(100_000_u32));

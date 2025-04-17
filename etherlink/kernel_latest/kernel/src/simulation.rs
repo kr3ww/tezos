@@ -30,7 +30,7 @@ use evm_execution::{
     handler::{ExecutionOutcome, ExecutionResult as ExecutionOutcomeResult},
     precompiles,
 };
-use evm_execution::{run_transaction, EthereumError};
+use evm_execution::{empty_access_lists, run_transaction, EthereumError};
 use primitive_types::{H160, U256};
 use rlp::{Decodable, DecoderError, Encodable, Rlp};
 use tezos_ethereum::block::{BlockConstants, BlockFees};
@@ -485,6 +485,8 @@ impl Evaluation {
             self.value.unwrap_or_default(),
             false,
             tracer_input,
+            // TODO: Replace this by the decoded access lists if any.
+            empty_access_lists(),
         ) {
             Ok(Some(outcome)) if !self.with_da_fees => {
                 let result: SimulationResult<CallResult, String> =
@@ -782,6 +784,7 @@ mod tests {
             transaction_value,
             false,
             None,
+            empty_access_lists(),
         );
         assert!(outcome.is_ok(), "contract should have been created");
         let outcome = outcome.unwrap();

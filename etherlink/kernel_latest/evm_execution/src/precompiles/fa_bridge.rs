@@ -241,6 +241,7 @@ mod tests {
     use crate::{
         account_storage::{init_account_storage, EthereumAccountStorage},
         configuration::EVMVersion,
+        empty_access_lists,
         fa_bridge::{
             deposit::ticket_hash,
             test_utils::{
@@ -282,6 +283,7 @@ mod tests {
             &precompiles,
             U256::from(21000),
             None,
+            empty_access_lists(),
         );
 
         if disable_reentrancy_guard {
@@ -408,6 +410,7 @@ mod tests {
             &precompiles,
             U256::from(21000),
             None,
+            empty_access_lists(),
         );
 
         handler
