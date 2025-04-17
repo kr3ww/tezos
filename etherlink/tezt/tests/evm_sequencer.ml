@@ -6651,9 +6651,6 @@ let test_sequencer_upgrade =
     ~tags:["evm"; "sequencer"; "sequencer_upgrade"; "auto"; "sync"]
     ~title:
       "Rollup-node sequencer upgrade is applied to the sequencer local state."
-    ~use_multichain:
-      (* TODO #7843: Adapt this test to multichain context *)
-      Register_without_feature
     ~genesis_timestamp:Client.(At (Time.of_notation_exn genesis_timestamp))
     ~use_threshold_encryption:Register_without_feature
   @@ fun {
@@ -6664,6 +6661,8 @@ let test_sequencer_upgrade =
            sequencer;
            proxy;
            observer;
+           enable_multichain;
+           l2_chains;
            _;
          }
              _protocol ->
@@ -6872,6 +6871,20 @@ let test_sequencer_upgrade =
       Evm_node.create ~mode (Sc_rollup_node.endpoint sc_rollup_node)
     in
     let* () = Process.check @@ Evm_node.spawn_init_config new_sequencer in
+    let spawn_rpc = if enable_multichain then Some (Port.fresh ()) else None in
+    let* () =
+      match enable_multichain with
+      | true ->
+          let patch_config =
+            Evm_node.patch_config_with_experimental_feature
+              ~l2_chains
+              ?spawn_rpc
+              ()
+          in
+          Evm_node.Config_file.update new_sequencer patch_config
+      | false -> unit
+    in
+
     let* () =
       Runnable.run @@ Evm_node.import_snapshot new_sequencer ~snapshot_file
     in
