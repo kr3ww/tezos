@@ -182,6 +182,10 @@ module type T = sig
        and type operation = P.operation
        and type validation_state = P.validation_state
        and type application_state = P.application_state
+       and type Mempool.validation_info = P.Mempool.validation_info
+       and type Mempool.t = P.Mempool.t
+       and type Mempool.add_result = P.Mempool.add_result
+       and type Mempool.operation_conflict = P.Mempool.operation_conflict
 
   class ['chain, 'block] proto_rpc_context :
     Tezos_rpc.Context.t ->

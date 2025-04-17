@@ -193,6 +193,18 @@ val sources_from_operation :
   Protocol.Alpha_context.packed_operation ->
   Tezos_crypto.Signature.public_key_hash list Lwt.t
 
+type add_error =
+  | Validation_error of tztrace
+  | Add_conflict of Protocol.Mempool.operation_conflict
+
+val add_operation :
+  ?check_signature:bool ->
+  ?conflict_handler:Protocol.Mempool.conflict_handler ->
+  Protocol.Mempool.validation_info ->
+  Protocol.Mempool.t ->
+  Tezos_crypto.Hashed.Operation_hash.t * Protocol.Alpha_context.packed_operation ->
+  (Protocol.Mempool.t * Protocol.Mempool.add_result, add_error) result Lwt.t
+
 module Internal_for_tests : sig
   open Protocol.Alpha_context
 

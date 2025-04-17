@@ -76,6 +76,8 @@ module V0toV13
      and type operation_receipt = E.operation_receipt
      and type validation_state = E.validation_state
      and type application_state = E.validation_state
+     and type Mempool.validation_info = unit
+     and type Mempool.t = unit
      and type cache_key = Context.Cache.key
      and type cache_value = Context.Cache.value = struct
   include E

@@ -288,3 +288,7 @@ module Register_embedded_V15
      and type operation = Proto.operation
      and type operation_receipt = Proto.operation_receipt
      and type validation_state = Proto.validation_state
+     and type Mempool.validation_info = Proto.Mempool.validation_info
+     and type Mempool.t = Proto.Mempool.t
+     and type Mempool.add_result = Proto.Mempool.add_result
+     and type Mempool.operation_conflict = Proto.Mempool.operation_conflict

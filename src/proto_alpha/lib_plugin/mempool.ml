@@ -861,6 +861,27 @@ let sources_from_operation ctxt
   | Single (Manager_operation {source; _}) -> return @@ map_pkh_env [source]
   | Cons (Manager_operation {source; _}, _) -> return @@ map_pkh_env [source]
 
+type add_error =
+  | Validation_error of tztrace
+  | Add_conflict of Mempool.operation_conflict
+
+let add_operation ?check_signature ?conflict_handler validation_info mempool op
+    =
+  let open Lwt_syntax in
+  let* res =
+    Mempool.add_operation
+      ?check_signature
+      ?conflict_handler
+      validation_info
+      mempool
+      op
+  in
+  match res with
+  | Ok res -> Lwt.return_ok res
+  | Error (Validation_error err) ->
+      Lwt.return_error (Validation_error (Environment.wrap_tztrace err))
+  | Error (Add_conflict err) -> Lwt.return_error (Add_conflict err)
+
 module Internal_for_tests = struct
   let default_config_with_clock_drift clock_drift =
     {default_config with clock_drift}

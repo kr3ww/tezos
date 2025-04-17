@@ -41,6 +41,18 @@ module type T = sig
 
     val conflict_handler : config -> Mempool.conflict_handler
 
+    type add_error =
+      | Validation_error of tztrace
+      | Add_conflict of Mempool.operation_conflict
+
+    val add_operation :
+      ?check_signature:bool ->
+      ?conflict_handler:Mempool.conflict_handler ->
+      Mempool.validation_info ->
+      Mempool.t ->
+      Tezos_crypto.Hashed.Operation_hash.t * operation ->
+      (Mempool.t * Mempool.add_result, add_error) result Lwt.t
+
     module Conflict_map : sig
       type t
 
@@ -107,6 +119,13 @@ module No_plugin (Proto : Registered_protocol.T) :
     let conflict_handler _ ~existing_operation ~new_operation =
       if compare_operations existing_operation new_operation < 0 then `Replace
       else `Keep
+
+    type add_error =
+      | Validation_error of tztrace
+      | Add_conflict of Mempool.operation_conflict
+
+    let add_operation ?check_signature:_ ?conflict_handler:_ _ _ _ =
+      assert false (* Mempool.add_operation *)
 
     module Conflict_map = struct
       type t = unit
