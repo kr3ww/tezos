@@ -95,6 +95,7 @@ let execute ?(wasm_pvm_fallback = false) ?profile ?(kind = Events.Application)
         in
         return evm_state
     | None ->
+        Opentelemetry_lwt.Trace.with_ "Wasm_runtime.run" @@ fun _ ->
         (* The [inbox] parameter is inherited from the WASM debugger, where the
            inbox is a list of list of messages (because it supports running the
            fast exec for several Tezos level in a raw).
@@ -332,6 +333,7 @@ let apply_blueprint ?wasm_pvm_fallback ?log_file ?profile ~data_dir
   in
   let*! (Qty before_height) = current_block_height evm_state in
   let* evm_state =
+    Opentelemetry_lwt.Trace.with_ "execute" @@ fun _ ->
     execute
       ~native_execution:(native_execution_policy = Configuration.Always)
       ?wasm_pvm_fallback

@@ -694,6 +694,7 @@ module State = struct
       Misc.with_timing
         (fun time -> Lwt.return (time_processed := time))
         (fun () ->
+          Opentelemetry_lwt.Trace.with_ "Evm_state.apply_blueprint" @@ fun _ ->
           Evm_state.apply_blueprint
             ~native_execution_policy:
               ctxt.configuration.kernel_execution.native_execution_policy
@@ -909,6 +910,7 @@ module State = struct
     Misc.with_timing_f_e Blueprint_events.blueprint_applied @@ fun () ->
     let* evm_state, context, current_block, applied_kernel_upgrade, split_info =
       let* () = apply_evm_events conn ctxt events in
+      Opentelemetry_lwt.Trace.with_ "apply_blueprint_store_unsafe" @@ fun _ ->
       apply_blueprint_store_unsafe
         ctxt
         conn
@@ -1783,6 +1785,7 @@ module Handlers = struct
     let open Lwt_result_syntax in
     match request with
     | Apply_evm_events {finalized_level; events} ->
+        Opentelemetry_lwt.Trace.with_ "Apply_evm_events" @@ fun _ ->
         protect @@ fun () ->
         let ctxt = Worker.state self in
         State.Transaction.run ctxt @@ fun ctxt conn ->
@@ -1792,6 +1795,7 @@ module Handlers = struct
         let ctxt = Worker.state self in
         State.Transaction.run ctxt @@ fun ctxt conn ->
         let* block =
+          Opentelemetry_lwt.Trace.with_ "Apply_blueprint" @@ fun _ ->
           State.apply_blueprint
             ?events
             ctxt
@@ -1811,25 +1815,30 @@ module Handlers = struct
         in
         return tx_hashes
     | Last_known_L1_level -> (
+        Opentelemetry_lwt.Trace.with_ "Last_known_L1_level" @@ fun _ ->
         protect @@ fun () ->
         let ctxt = Worker.state self in
         Evm_store.use ctxt.store @@ fun conn ->
         let+ level = Evm_store.L1_l2_levels_relationships.find conn in
         match level with Some {l1_level; _} -> Some l1_level | None -> None)
     | Delayed_inbox_hashes ->
+        Opentelemetry_lwt.Trace.with_ "Delayed_inbox_hashes" @@ fun _ ->
         protect @@ fun () ->
         let ctxt = Worker.state self in
         let*! hashes = State.delayed_inbox_hashes ctxt.session.evm_state in
         return hashes
     | Patch_state {commit; key; patch; block_number} ->
+        Opentelemetry_lwt.Trace.with_ "Patch_state" @@ fun _ ->
         protect @@ fun () ->
         let ctxt = Worker.state self in
         State.patch_state ?block_number ctxt ~commit ~key patch ()
     | Wasm_pvm_version ->
+        Opentelemetry_lwt.Trace.with_ "Wasm_pvm_version" @@ fun _ ->
         protect @@ fun () ->
         let ctxt = Worker.state self in
         State.wasm_pvm_version ctxt
     | Potential_observer_reorg {evm_node_endpoint; blueprint_with_events} ->
+        Opentelemetry_lwt.Trace.with_ "Potential_observer_reorg" @@ fun _ ->
         protect @@ fun () ->
         let ctxt = Worker.state self in
         State.Transaction.run ctxt @@ fun ctxt conn ->
@@ -1938,6 +1947,7 @@ let worker_wait_for_request req =
 
 let start ~configuration ?kernel_path ~data_dir ?smart_rollup_address
     ~store_perm ?sequencer_wallet ?snapshot_url () =
+  Opentelemetry.Trace.with_ "Evm_context.start child" (fun _scope -> ()) ;
   let open Lwt_result_syntax in
   let* () = lock_data_dir ~data_dir in
   let* worker =

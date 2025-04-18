@@ -181,6 +181,7 @@ depends: [
   "ohex" {= "0.2.0"}
   "opam-file-format" {= "2.1.6"}
   "opentelemetry" {= "0.10"}
+  "opentelemetry-lwt" {= "0.10"}
   "optint" {= "0.3.0"}
   "ordering" {= "3.17.2"}
   "parsexp" {= "v0.16.0"}
