@@ -26,12 +26,15 @@
 open Alpha_context
 open Validate
 
+(* /!\ In proto alpha plugin, type is exposed with a Obj.magic /!\ *)
 type t = {
   predecessor_hash : Block_hash.t;
   operation_state : operation_conflict_state;
   operations : packed_operation Operation_hash.Map.t;
 }
 
+(* /!\ In proto alpha plugin, there is a
+   Obj.magic (Protocol.Mempool.validation_info -> Protocol.Validate.info) /!\ *)
 type validation_info = info
 
 type add_result = Added | Replaced of {removed : Operation_hash.t} | Unchanged

@@ -863,24 +863,94 @@ let sources_from_operation ctxt
 
 type add_error =
   | Validation_error of tztrace
-  | Add_conflict of Mempool.operation_conflict
+  | Add_conflict of Protocol.Mempool.operation_conflict
 
-let add_operation ?check_signature ?conflict_handler validation_info mempool op
-    =
+type t = {
+  predecessor_hash : Block_hash.t;
+  operation_state : Validate.operation_conflict_state;
+  operations : packed_operation Operation_hash.Map.t;
+}
+
+let remove_operation mempool oph =
+  match Operation_hash.Map.find_opt oph mempool.operations with
+  | None -> mempool
+  | Some {shell; protocol_data = Operation_data protocol_data} ->
+      let operations = Operation_hash.Map.remove oph mempool.operations in
+      let operation_state =
+        Validate.remove_operation mempool.operation_state {shell; protocol_data}
+      in
+      {mempool with operations; operation_state}
+
+(** FIXME:
+    - get rid of these Obj.magic
+    - remove mentions abvout the Obj.magic in src/proto_alpha/lib_protocol/mempool_validation.ml
+*)
+let add_operation ?(check_signature = true) ?conflict_handler
+    (info : Protocol.Mempool.validation_info) (mempool : Protocol.Mempool.t)
+    (oph, packed_op) =
+  let info : Protocol.Validate.info = Obj.magic info in
+  let mempool : t = Obj.magic mempool in
   let open Lwt_syntax in
-  let* res =
-    Mempool.add_operation
-      ?check_signature
-      ?conflict_handler
-      validation_info
-      mempool
-      op
+  let {shell; protocol_data = Operation_data protocol_data} = packed_op in
+  let operation : _ Alpha_context.operation = {shell; protocol_data} in
+  let* validate_result =
+    Validate.check_operation ~check_signature info operation
   in
-  match res with
-  | Ok res -> Lwt.return_ok res
-  | Error (Validation_error err) ->
+  match validate_result with
+  | Error err ->
       Lwt.return_error (Validation_error (Environment.wrap_tztrace err))
-  | Error (Add_conflict err) -> Lwt.return_error (Add_conflict err)
+  | Ok () -> (
+      match
+        Validate.check_operation_conflict mempool.operation_state oph operation
+      with
+      | Ok () ->
+          let operation_state =
+            Validate.add_valid_operation mempool.operation_state oph operation
+          in
+          let operations =
+            Operation_hash.Map.add oph packed_op mempool.operations
+          in
+          let result = Protocol.Mempool.Added in
+          let mempool : Protocol.Mempool.t =
+            Obj.magic {mempool with operations; operation_state}
+          in
+          Lwt.return_ok (mempool, result)
+      | Error
+          (Validate_errors.Operation_conflict
+            {existing; new_operation = new_oph}) -> (
+          match conflict_handler with
+          | Some handler -> (
+              let new_operation = (new_oph, packed_op) in
+              let existing_operation =
+                match
+                  Operation_hash.Map.find_opt existing mempool.operations
+                with
+                | None -> assert false
+                | Some op -> (existing, op)
+              in
+              match handler ~existing_operation ~new_operation with
+              | `Keep ->
+                  Lwt.return_ok (Obj.magic mempool, Protocol.Mempool.Unchanged)
+              | `Replace ->
+                  let mempool = remove_operation mempool existing in
+                  let operation_state =
+                    Validate.add_valid_operation
+                      mempool.operation_state
+                      new_oph
+                      operation
+                  in
+                  let operations =
+                    Operation_hash.Map.add oph packed_op mempool.operations
+                  in
+                  let mempool : Protocol.Mempool.t =
+                    Obj.magic {mempool with operations; operation_state}
+                  in
+                  Lwt.return_ok
+                    (mempool, Protocol.Mempool.Replaced {removed = existing}))
+          | None ->
+              Lwt.return_error
+                (Add_conflict
+                   (Operation_conflict {existing; new_operation = new_oph}))))
 
 module Internal_for_tests = struct
   let default_config_with_clock_drift clock_drift =
