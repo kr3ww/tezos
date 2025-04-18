@@ -60,23 +60,11 @@ pub trait ManagerKind {
 #[derive(PartialEq, Debug)]
 pub struct Reveal;
 
-#[derive(PartialEq, Debug)]
+#[derive(PartialEq, Debug, NomReader, BinWriter)]
 pub struct RevealSuccess {
     pub consumed_gas: num_bigint::BigUint,
 }
 
-impl NomReader<'_> for RevealSuccess {
-    fn nom_read(input: &'_ [u8]) -> tezos_nom::NomResult<'_, Self> {
-        let (remaining, consumed_gas) = tezos_nom::n_bignum(input)?;
-        Ok((remaining, RevealSuccess { consumed_gas }))
-    }
-}
-
-impl BinWriter for RevealSuccess {
-    fn bin_write(&self, output: &mut Vec<u8>) -> tezos_enc::BinResult {
-        tezos_enc::n_bignum(&self.consumed_gas, output)
-    }
-}
 #[derive(PartialEq, Debug, NomReader, BinWriter)]
 pub struct RevealContent {
     pk: PublicKey,
@@ -94,25 +82,16 @@ impl ManagerKind for Reveal {
     }
 }
 
-#[derive(PartialEq, Debug)]
-pub struct OperationErrors(pub Vec<OperationError>);
+#[derive(PartialEq, Debug, NomReader, BinWriter)]
+pub struct OperationErrors {
+    pub operation_errors: Vec<OperationError>,
+}
 
 impl From<Vec<OperationError>> for OperationErrors {
     fn from(value: Vec<OperationError>) -> Self {
-        OperationErrors(value)
-    }
-}
-
-impl NomReader<'_> for OperationErrors {
-    fn nom_read(input: &'_ [u8]) -> tezos_nom::NomResult<'_, Self> {
-        let (remaining, errors) = tezos_nom::list(OperationError::nom_read)(input)?;
-        Ok((remaining, OperationErrors(errors)))
-    }
-}
-
-impl BinWriter for OperationErrors {
-    fn bin_write(&self, output: &mut Vec<u8>) -> tezos_enc::BinResult {
-        tezos_enc::list(OperationError::bin_write)(&self.0, output)
+        Self {
+            operation_errors: value,
+        }
     }
 }
 
