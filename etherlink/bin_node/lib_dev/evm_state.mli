@@ -79,6 +79,7 @@ val current_block_height :
 
 (** Same as {!current_block_height} for the block hash. *)
 val current_block_hash :
+  root:Durable_storage_path.path ->
   chain_family:L2_types.chain_family ->
   t ->
   Ethereum_types.block_hash tzresult Lwt.t

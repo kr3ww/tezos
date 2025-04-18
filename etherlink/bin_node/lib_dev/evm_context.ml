@@ -256,12 +256,13 @@ module State = struct
     let* latest = Evm_store.Context_hashes.find_latest conn in
     (* TODO: We should iterate when multichain https://gitlab.com/tezos/tezos/-/issues/7859 *)
     let chain_family = Configuration.retrieve_chain_family ~l2_chains in
+    let root = Durable_storage_path.root_of_chain_family chain_family in
     match latest with
     | Some (Qty latest_blueprint_number, checkpoint) ->
         let*! context = Irmin_context.checkout_exn index checkpoint in
         let*! evm_state = Irmin_context.PVMState.get context in
         let+ current_block_hash =
-          Evm_state.current_block_hash ~chain_family evm_state
+          Evm_state.current_block_hash ~root ~chain_family evm_state
         in
         ( store,
           context,
@@ -485,8 +486,9 @@ module State = struct
       Configuration.retrieve_chain_family
         ~l2_chains:ctxt.configuration.experimental_features.l2_chains
     in
+    let root = Durable_storage_path.root_of_chain_family chain_family in
     let* current_block_hash =
-      Evm_state.current_block_hash ~chain_family evm_state
+      Evm_state.current_block_hash ~root ~chain_family evm_state
     in
     ctxt.session.next_blueprint_number <- next_blueprint_number ;
     ctxt.session.evm_state <- evm_state ;
@@ -1158,9 +1160,10 @@ module State = struct
       Configuration.retrieve_chain_family
         ~l2_chains:ctxt.configuration.experimental_features.l2_chains
     in
+    let root = Durable_storage_path.root_of_chain_family chain_family in
     (* Prepare a blueprint payload signed by the sequencer to execute locally. *)
     let* parent_hash =
-      Evm_state.current_block_hash ~chain_family ctxt.session.evm_state
+      Evm_state.current_block_hash ~root ~chain_family ctxt.session.evm_state
     in
     let* payload =
       prepare_local_flushed_blueprint ctxt parent_hash flushed_blueprint

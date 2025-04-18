@@ -237,13 +237,10 @@ let current_block_height ~root evm_state =
       let (Qty current_block_number) = decode_number_le current_block_number in
       return (Qty current_block_number)
 
-let current_block_hash ~chain_family evm_state =
+let current_block_hash ~root ~chain_family evm_state =
   let open Lwt_result_syntax in
   let*! current_hash =
-    inspect
-      evm_state
-      (Durable_storage_path.Block.current_hash
-         Durable_storage_path.etherlink_root)
+    inspect evm_state (Durable_storage_path.Block.current_hash root)
   in
   match current_hash with
   | Some h -> return (decode_block_hash h)
@@ -347,14 +344,10 @@ let apply_blueprint ?wasm_pvm_fallback ?log_file ?profile ~data_dir
       evm_state
       exec_inputs
   in
-  let* block_hash = current_block_hash ~chain_family evm_state in
+  let* block_hash = current_block_hash ~root ~chain_family evm_state in
   let* block =
     let*! bytes =
-      inspect
-        evm_state
-        (Durable_storage_path.Block.by_hash
-           Durable_storage_path.etherlink_root
-           block_hash)
+      inspect evm_state (Durable_storage_path.Block.by_hash root block_hash)
     in
     return (Option.map (L2_types.block_from_bytes ~chain_family) bytes)
   in
