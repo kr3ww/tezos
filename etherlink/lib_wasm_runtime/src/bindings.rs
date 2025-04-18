@@ -54,8 +54,8 @@ mod ocaml_imports {
 
         pub fn layer2_store__store_get_hash(evm_tree: EvmTree, key: &str) -> Result<ContextHash, isize>;
         pub fn layer2_store__store_delete(evm_tree: EvmTree, key: &str, is_value: bool) -> Result<EvmTree, isize>;
-        pub fn layer2_store__store_has(evm_tree: EvmTree, key: &str) -> Result<isize, isize>;
-        pub fn layer2_store__store_copy(evm_tree: EvmTree, from: &str, to: &str) -> Result<EvmTree, isize>;
+        pub fn layer2_store__store_has(evm_tree: EvmTree, key: &str, trace_id: &str, span_id: &str) -> Result<isize, isize>;
+        pub fn layer2_store__store_copy(evm_tree: EvmTree, from: &str, to: &str, trace_id: &str, span_id: &str) -> Result<EvmTree, isize>;
         pub fn layer2_store__store_move(evm_tree: EvmTree, from: &str, to: &str) -> Result<EvmTree, isize>;
         pub fn layer2_store__store_list_size(evm_tree: EvmTree, key: &str) -> Result<isize, isize>;
         pub fn layer2_store__store_value_size(evm_tree: EvmTree, key: &str) -> Result<isize, isize>;
@@ -123,14 +123,25 @@ where
     mem.map_err(|i| BindingsError::HostFuncError(i as i32))
 }
 
-pub fn store_has<K>(evm_tree: &EvmTree, key: K) -> Result<isize, BindingsError>
+pub fn store_has<K>(
+    evm_tree: &EvmTree,
+    key: K,
+    trace_id: &str,
+    span_id: &str,
+) -> Result<isize, BindingsError>
 where
     K: Key,
 {
     trace!("store_has({})", key.as_str());
     let mem = unsafe {
-        ocaml_imports::layer2_store__store_has(&gc(), evm_tree.clone(), key.as_str())
-            .map_err(BindingsError::OCamlError)?
+        ocaml_imports::layer2_store__store_has(
+            &gc(),
+            evm_tree.clone(),
+            key.as_str(),
+            trace_id,
+            span_id,
+        )
+        .map_err(BindingsError::OCamlError)?
     };
 
     mem.map_err(|i| BindingsError::HostFuncError(i as i32))
@@ -149,14 +160,27 @@ where
     mem.map_err(|i| BindingsError::HostFuncError(i as i32))
 }
 
-pub fn store_copy<K>(evm_tree: &EvmTree, from: K, to: K) -> Result<EvmTree, BindingsError>
+pub fn store_copy<K>(
+    evm_tree: &EvmTree,
+    from: K,
+    to: K,
+    trace_id: &str,
+    span_id: &str,
+) -> Result<EvmTree, BindingsError>
 where
     K: Key,
 {
     trace!("store_copy({}, {})", from.as_str(), to.as_str());
     let res = unsafe {
-        ocaml_imports::layer2_store__store_copy(&gc(), evm_tree.clone(), from.as_str(), to.as_str())
-            .map_err(BindingsError::OCamlError)?
+        ocaml_imports::layer2_store__store_copy(
+            &gc(),
+            evm_tree.clone(),
+            from.as_str(),
+            to.as_str(),
+            trace_id,
+            span_id,
+        )
+        .map_err(BindingsError::OCamlError)?
     };
 
     res.map_err(|i| BindingsError::HostFuncError(i as i32))

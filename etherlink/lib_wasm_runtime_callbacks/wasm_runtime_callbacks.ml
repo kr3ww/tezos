@@ -56,10 +56,14 @@ module Impl = struct
         let+ tree = Irmin_context.Tree.remove tree key in
         Ok tree)
 
-  let store_copy tree key1 key2 =
+  let store_copy tree key1 key2 trace_id span_id =
     Key_parser.with_key key1 @@ fun key1 ->
     Key_parser.with_key key2 @@ fun key2 ->
     Lwt_preemptive.run_in_main (fun () ->
+        let trace_id = Opentelemetry.Trace_id.of_hex trace_id in
+        let span_id = Opentelemetry.Span_id.of_hex span_id in
+        Opentelemetry_lwt.Trace.with_ ~trace_id ~parent:span_id "store_copy"
+        @@ fun _ ->
         let open Lwt_syntax in
         let* subtree = Irmin_context.Tree.find_tree tree key1 in
         match subtree with
@@ -96,9 +100,13 @@ module Impl = struct
 
   let store_has_value_and_subtrees = 3
 
-  let store_has tree key =
+  let store_has tree key trace_id span_id =
     Key_parser.with_key key @@ fun key ->
     Lwt_preemptive.run_in_main (fun () ->
+        let trace_id = Opentelemetry.Trace_id.of_hex trace_id in
+        let span_id = Opentelemetry.Span_id.of_hex span_id in
+        Opentelemetry_lwt.Trace.with_ ~trace_id ~parent:span_id "store_has"
+        @@ fun _ ->
         let open Lwt_syntax in
         let* value_exists = Irmin_context.Tree.mem_tree tree (key @ ["@"]) in
         let* num_subtrees = Irmin_context.Tree.length tree key in

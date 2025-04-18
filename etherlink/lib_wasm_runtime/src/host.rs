@@ -78,6 +78,8 @@ pub struct Host {
     needs_kernel_reload: bool,
     preimages_dir: OCamlString,
     preimages_endpoint: Option<OCamlString>,
+    trace_id: OCamlString,
+    span_id: OCamlString,
     pub version: RuntimeVersion,
 }
 
@@ -88,6 +90,8 @@ impl Host {
         inputs_buffer: InputsBuffer,
         preimages_dir: OCamlString,
         preimages_endpoint: Option<OCamlString>,
+        trace_id: OCamlString,
+        span_id: OCamlString,
     ) -> Self {
         Host {
             inputs_buffer,
@@ -96,8 +100,18 @@ impl Host {
             needs_kernel_reload: false,
             preimages_dir,
             preimages_endpoint,
+            trace_id,
+            span_id,
             version: RuntimeVersion::V0,
         }
+    }
+
+    pub fn trace_id(&self) -> &str {
+        self.trace_id.as_str()
+    }
+
+    pub fn span_id(&self) -> &str {
+        self.span_id.as_str()
     }
 
     pub fn preimages_dir(&self) -> &str {
@@ -226,7 +240,12 @@ impl Runtime for Host {
 
     fn store_has<T: Path>(&self, path: &T) -> Result<Option<ValueType>, RuntimeError> {
         trace!("store_has({path})");
-        let res = bindings::store_has(self.tree(), path.as_bytes());
+        let res = bindings::store_has(
+            self.tree(),
+            path.as_bytes(),
+            self.trace_id(),
+            self.span_id(),
+        );
 
         match res.map_err(from_binding_error)? {
             0 => Ok(None),
@@ -358,9 +377,15 @@ impl Runtime for Host {
         to_path: &impl Path,
     ) -> Result<(), RuntimeError> {
         trace!("store_copy({from_path}, {to_path})");
-        let new_tree = bindings::store_copy(self.tree(), from_path.as_bytes(), to_path.as_bytes())
-            .map_err(from_binding_error)
-            .map_err(self.check_path_exists(from_path))?;
+        let new_tree = bindings::store_copy(
+            self.tree(),
+            from_path.as_bytes(),
+            to_path.as_bytes(),
+            self.trace_id(),
+            self.span_id(),
+        )
+        .map_err(from_binding_error)
+        .map_err(self.check_path_exists(from_path))?;
         self.set_tree(new_tree);
 
         if to_path.as_bytes() == b"/kernel/boot.wasm" {

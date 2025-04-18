@@ -140,7 +140,8 @@ fn store_has(env: FunctionEnvMut<Env>, key_ptr: u32, key_len: u32) -> Result<i32
     let key = read_from_memory(&memory_view, key_ptr, key_len)?;
     trace!("store_has({})", key.as_str());
 
-    match bindings::store_has(&runtime_env.host().tree(), key) {
+    let host = runtime_env.host();
+    match bindings::store_has(host.tree(), key, host.trace_id(), host.span_id()) {
         Ok(i) => Ok(i as i32),
         Err(err) => result_from_binding_error(err),
     }
@@ -208,7 +209,8 @@ fn store_copy(
         runtime_env.mut_host().request_kernel_reload();
     }
 
-    match bindings::store_copy(&runtime_env.host().tree(), from, to) {
+    let host = runtime_env.host();
+    match bindings::store_copy(host.tree(), from, to, host.trace_id(), host.span_id()) {
         Ok(evm_tree) => {
             runtime_env.mut_host().set_tree(evm_tree);
             Ok(0)

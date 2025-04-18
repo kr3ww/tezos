@@ -107,7 +107,7 @@ pub fn wasm_runtime_new_context() -> Pointer<Context> {
 
 #[ocaml::func]
 #[ocaml::sig(
-    "context -> string -> string option -> bool -> string -> Irmin_context.tree -> bytes -> int32 -> string list -> Irmin_context.tree"
+    "context -> string -> string option -> bool -> string -> Irmin_context.tree -> bytes -> int32 -> string list -> string -> string -> Irmin_context.tree"
 )]
 pub fn wasm_runtime_run(
     mut ctxt: Pointer<Context>,
@@ -119,6 +119,8 @@ pub fn wasm_runtime_run(
     rollup_address: SmartRollupAddress,
     level: u32,
     inputs: List<OCamlString>,
+    trace_id: OCamlString,
+    span_id: OCamlString,
 ) -> Result<EvmTree, Error> {
     let ctxt = ctxt.as_mut();
     let mut inputs_buffer = InputsBuffer::new(level, inputs.into_vec());
@@ -130,6 +132,8 @@ pub fn wasm_runtime_run(
             inputs_buffer,
             preimages_dir.clone(),
             preimages_endpoint.clone(),
+            trace_id.clone(),
+            span_id.clone(),
         );
         let mut runtime = runtime::load_runtime(
             &ctxt.engine,
