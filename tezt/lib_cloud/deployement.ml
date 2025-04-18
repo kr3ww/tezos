@@ -5,6 +5,62 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+(* This module introduces some functions to create resources of GCP that
+   are not strictly bound to a deployment and we could avoid to create
+   each time. This is for example, the service accounts, that are bound
+   to a deployment by terraform, instead of being bound to users. *)
+module Common = struct
+  let create_service_account ~project ~name =
+    (* FIXME: service_account_fullname is strictly bound to dal team and should
+       be configured and stored in a tezt-cloud ~/.config directory.
+       Here, preserving backward compatibility with terraform naming *)
+    let service_account_fullname =
+      Format.asprintf "%s-id@nl-dal.iam.gserviceaccount.com" Env.tezt_cloud
+    in
+    (* FIXME: delete the service account if already exists and recreate it
+       to create new keys. *)
+    let* () =
+      Gcloud.delete_iam_service_account ~fullname:service_account_fullname
+    in
+    let* () = Gcloud.create_iam_service_account ~name ~project in
+    Lwt.return service_account_fullname
+
+  (* This function creates a access token to allow access to the
+     docker registry, and returns its filename *)
+  let create_access_token_for_gcp_docker_registry ~project =
+    let service_account_name = Format.asprintf "%s-id" Env.tezt_cloud in
+    let* service_account =
+      create_service_account ~project ~name:service_account_name
+    in
+    let iam_key_filename = "/tmp/iam-keys" in
+    let* () =
+      Gcloud.create_iam_service_account_key
+        ~filename:iam_key_filename
+        ~account:service_account
+        ~project
+    in
+    let* () =
+      Process.spawn
+        "gcloud"
+        [
+          "artifacts";
+          "repositories";
+          "add-iam-policy-binding";
+          Format.asprintf "%s-docker-registry" Env.tezt_cloud;
+          "--location";
+          "europe-west1";
+          "--member";
+          Format.asprintf "serviceAccount:%s" service_account;
+          "--role";
+          "roles/artifactregistry.reader";
+        ]
+      |> Process.check
+    in
+    Log.report "waiting for the iam key to become valid" ;
+    let* () = Lwt_unix.sleep 1.0 in
+    Lwt.return iam_key_filename
+end
+
 (* Infrastructure to deploy on Google Cloud *)
 module Remote = struct
   type point_info = {workspace_name : string; gcp_name : string}
@@ -296,6 +352,316 @@ module Remote = struct
       Lwt.return_unit)
 end
 
+(* Deployment on a SSH reachable VM. At this moment, it is expected to be a
+   debian bookworm, and apt must be executable by the user connecting with sudo.
+   At this moment, this deployment launches a proxy mode docker. *)
+module Ssh_host = struct
+  type t = {point : string * string * int; agents : Agent.t list}
+
+  let ssh_cmd ~user ~host ~port cmd args =
+    Process.spawn
+      "ssh"
+      ([
+         user ^ "@" ^ host;
+         "-i";
+         Env.ssh_private_key_filename ();
+         "-p";
+         string_of_int port;
+         cmd;
+       ]
+      @ args)
+
+  (* This function allows to setup the prerequisites to run the deployment
+     of containers on a vm which can be connected to via ssh.
+     Multiple hosts are currently supported:
+       - a gcp debian vm
+       - a qemu vm
+       - a physical machine.
+     All that is required is that the host can be contacter either via root
+     account or a sudo enabled account. *)
+  let initial_host_provisionning user host port =
+    let* () =
+      (* Allows direct connections as root on debian, using key authentication.
+         This is not insecure (as key logging is secure) as long as users are
+         logging as root are prudent. This allows to not be embarrassed with sudo *)
+      if user = "root" then Lwt.return_unit
+      else
+        let* () =
+          ssh_cmd
+            ~user
+            ~host
+            ~port
+            "sudo"
+            [
+              "sed";
+              "-i";
+              "'s/PermitRootLogin no/PermitRootLogin prohibit-password/'";
+              "/etc/ssh/sshd_config";
+            ]
+          |> Process.check
+        in
+        with_open_in (Env.ssh_public_key_filename ()) @@ fun fd ->
+        let ssh_public_key_content = input_line fd in
+        let* () =
+          ssh_cmd
+            ~user
+            ~host
+            ~port
+            "--"
+            [
+              Format.asprintf
+                "echo %s | sudo tee -a /root/.ssh/authorized_keys"
+                ssh_public_key_content;
+            ]
+          |> Process.check
+        in
+        ssh_cmd ~user ~host ~port "sudo" ["systemctl"; "restart"; "ssh.service"]
+        |> Process.check
+    in
+    let user = "root" in
+    (* Installs docker *)
+    Log.report "Installing docker" ;
+    let* () = ssh_cmd ~user ~host ~port "apt-get" ["update"] |> Process.check in
+    let* () =
+      ssh_cmd
+        ~user
+        ~host
+        ~port
+        "apt-get"
+        ["install"; "-y"; "docker.io"; "libev4"]
+      |> Process.check
+    in
+    let* project = Env.project_id () in
+    (* Generate locally an access token to access to gcp docker registry *)
+    let* iam_key_filename =
+      Common.create_access_token_for_gcp_docker_registry ~project
+    in
+    (* Upload the key to the vm via ssh *)
+    let* () =
+      Process.run
+        "scp"
+        (["-i"; Env.ssh_private_key_filename (); iam_key_filename]
+        @ (if port <> 22 then ["-p"; string_of_int port] else [])
+        @ [Format.asprintf "%s@%s:%s" user host iam_key_filename])
+    in
+    let* () =
+      let rec retry () =
+        let* status =
+          ssh_cmd
+            ~user
+            ~host
+            ~port
+            "--"
+            [
+              Format.asprintf
+                "cat %s | docker login -u _json_key --password-stdin  \
+                 https://europe-west1-docker.pkg.dev"
+                iam_key_filename;
+            ]
+          |> Process.wait
+        in
+        match status with WEXITED 0 -> Lwt.return_unit | _ -> retry ()
+      in
+      retry ()
+    in
+    Lwt.return_unit
+
+  let deploy_proxy host port =
+    let configuration = Proxy.make_config () in
+    let next_available_port =
+      let cpt = ref 30_000 in
+      fun () ->
+        incr cpt ;
+        !cpt
+    in
+    let* docker_image =
+      Agent.Configuration.uri_of_docker_image configuration.vm.docker_image
+    in
+    let* () =
+      ssh_cmd
+        ~user:"root"
+        ~host
+        ~port
+        "docker"
+        ["rm"; "--force"; configuration.name]
+      |> Process.check
+    in
+    let ssh_listening_port = next_available_port () in
+    let* () =
+      ssh_cmd
+        ~user:"root"
+        ~host
+        ~port
+        "docker"
+        [
+          "run";
+          "--rm";
+          "--network";
+          "host";
+          "-d";
+          Format.asprintf "-p%d:%d" ssh_listening_port ssh_listening_port;
+          "-v";
+          "/var/run/docker.sock:/var/run/docker.sock";
+          "-v";
+          "/tmp/prometheus:/tmp/prometheus";
+          "-v";
+          "/tmp/website:/tmp/website";
+          "-v";
+          "/tmp/grafana:/tmp/grafana";
+          "-v";
+          "/tmp/alert_manager:/tmp/alert_manager";
+          "-v";
+          "/tmp/otel:/tmp/otel";
+          "--name";
+          configuration.name;
+          "--entrypoint";
+          "/usr/sbin/sshd";
+          docker_image;
+          "-D";
+          "-p";
+          Format.asprintf "%d" ssh_listening_port;
+        ]
+      |> Process.check
+    in
+    let agent =
+      Agent.make
+        ~vm_name:None
+        ~configuration
+        ~next_available_port
+        ~point:(host, ssh_listening_port)
+        ~ssh_id:(Env.ssh_private_key_filename ())
+        ~process_monitor:None
+        ()
+    in
+    Lwt.return agent
+
+  let deploy ~user ~host ~port ~(configurations : Agent.Configuration.t list) ()
+      =
+    (* Provision the ssh machine to allow deployment of dockers *)
+    let* () = initial_host_provisionning user host port in
+    (* Deploys the proxy *)
+    let* proxy = deploy_proxy host port in
+    (* Deploys all agents *)
+    let configurations = configurations in
+    let* agents =
+      Lwt_list.mapi_p
+        (fun i (configuration : Agent.Configuration.t) ->
+          let* ssh_public_key = Ssh.public_key () in
+          let* () =
+            Jobs.docker_build
+              ~docker_image:configuration.Agent.Configuration.vm.docker_image
+              ~push:Env.push_docker
+              ~ssh_public_key
+              ()
+          in
+          let* docker_image =
+            Agent.Configuration.uri_of_docker_image
+              configuration.vm.docker_image
+          in
+          let* () =
+            ssh_cmd ~user ~host ~port "docker" ["pull"; docker_image]
+            |> Process.check
+          in
+          let ssh_port = Agent.next_available_port proxy in
+          (* FIXME move this constants elsewhere *)
+          let base_port = 30_050 in
+          let range = 50 in
+          let* () =
+            ssh_cmd
+              ~user
+              ~host
+              ~port
+              "docker"
+              [
+                "run";
+                "-d";
+                "-p";
+                string_of_int ssh_port ^ ":" ^ string_of_int ssh_port;
+                "-p";
+                Format.asprintf
+                  "%d-%d:%d-%d"
+                  (base_port + (i * range))
+                  (base_port + ((i + 1) * range) - 1)
+                  (base_port + (i * range))
+                  (base_port + ((i + 1) * range) - 1);
+                "--name";
+                configuration.name;
+                "--network";
+                "host";
+                "--entrypoint";
+                "/usr/sbin/sshd";
+                docker_image;
+                "-D";
+                "-p";
+                ssh_port |> string_of_int;
+                "-e";
+              ]
+            |> Process.check
+          in
+          let* address =
+            if Env.docker_host_network then Lwt.return host
+            else
+              (* Determine the ip in bridged networking, but not yet supported *)
+              let* output =
+                ssh_cmd
+                  ~user
+                  ~host
+                  ~port
+                  "docker"
+                  [
+                    "inspect -f '{{range \
+                     .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "
+                    ^ configuration.name;
+                  ]
+                |> Process.check_and_read_stdout
+              in
+              Lwt.return (String.trim output)
+          in
+          let () =
+            Log.warn
+              "Deployed agent: %s on (%s, %d)"
+              configuration.name
+              address
+              ssh_port
+          in
+          let agent =
+            Agent.make
+              ~vm_name:None
+              ~configuration
+              ~next_available_port:
+                (let cpt = ref (base_port + (i * range)) in
+                 fun () ->
+                   incr cpt ;
+                   !cpt)
+              ~process_monitor:None
+              ~point:(address, ssh_port)
+              ~ssh_id:(Env.ssh_private_key_filename ())
+              ()
+          in
+          Lwt.return agent)
+        configurations
+    in
+    let agents = proxy :: agents in
+    Lwt.return {point = (user, host, port); agents}
+
+  let agents t = t.agents
+
+  let terminate {point; agents} =
+    let _user, host, port = point in
+    let* () =
+      Lwt_list.iter_p
+        (fun agent ->
+          let name = Agent.name agent in
+          let* _ =
+            ssh_cmd ~user:"root" ~host ~port "docker" ["rm"; "--force"; name]
+            |> Process.wait
+          in
+          Lwt.return_unit)
+        agents
+    in
+    Lwt.return_unit
+end
+
 (* Infrastructure to deploy locally using Docker *)
 module Localhost = struct
   type t = {
@@ -448,7 +814,10 @@ module Localhost = struct
     else Lwt.return_unit
 end
 
-type t = Remote of Remote.t | Localhost of Localhost.t
+type t =
+  | Remote of Remote.t
+  | Ssh_host of Ssh_host.t
+  | Localhost of Localhost.t
 
 let deploy ~configurations =
   match Env.mode with
@@ -462,15 +831,22 @@ let deploy ~configurations =
       let* remote = Remote.deploy ~proxy:true ~configurations in
       Lwt.return (Remote remote)
   | `Orchestrator -> assert false
+  | `Ssh_host (host, port) ->
+      let* host =
+        Ssh_host.deploy ~user:(Sys.getenv "USER") ~host ~port ~configurations ()
+      in
+      Lwt.return (Ssh_host host)
 
 let agents t =
   match t with
   | Remote remote -> Remote.agents remote
   | Localhost localhost -> Localhost.agents localhost
+  | Ssh_host remote -> Ssh_host.agents remote
 
 let terminate ?exn t =
   match t with
   | Remote remote -> Remote.terminate ?exn remote
   | Localhost localhost -> Localhost.terminate ?exn localhost
+  | Ssh_host remote -> Ssh_host.terminate remote
 
 let of_agents agents = Remote {agents}

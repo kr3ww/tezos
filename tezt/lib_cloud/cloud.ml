@@ -455,7 +455,15 @@ let init_proxy ?(proxy_files = []) ?(proxy_args = []) deployement =
   in
   let process =
     let args =
+      (* remove "--ssh-host host" from the commande line *)
+      let rec filter_ssh acc args =
+        match args with
+        | [] -> List.rev acc
+        | "--ssh-host" :: _host :: args -> "--proxy" :: filter_ssh acc args
+        | arg :: args -> filter_ssh (arg :: acc) args
+      in
       let args = Sys.argv |> Array.to_list |> List.tl in
+      let args = filter_ssh [] args in
       args @ ["--localhost"; "--tezt-cloud"; Env.tezt_cloud]
       (* [--localhost] will be combined with --proxy, this enables to detect we want to run in [`Orchestrator].
 
@@ -537,7 +545,7 @@ let register ?proxy_files ?proxy_args ?vms ~__FILE__ ~title ~tags ?seed ?alerts
            future." ;
         match Env.mode with
         | `Localhost | `Cloud -> None
-        | `Host | `Orchestrator ->
+        | `Host | `Orchestrator | `Ssh_host (_, _) ->
             (* In Host mode, we want to run a deployment deploying the
                Proxy VM. In orchestrator mode, there is few
                initialisation steps needed. By using [Some []], we
@@ -660,6 +668,17 @@ let register ?proxy_files ?proxy_args ?vms ~__FILE__ ~title ~tags ?seed ?alerts
               let* deployement = Deployement.deploy ~configurations in
               let* () = ensure_ready deployement in
               init_proxy ?proxy_files ?proxy_args deployement
+            else Lwt.return_unit
+        | `Ssh_host (_host, _port) ->
+            let* proxy_running = try_reattach () in
+            if not proxy_running then
+              let* () = Jobs.deploy_docker_registry () in
+              let* () =
+                Jobs.docker_build ~push:Env.push_docker ~ssh_public_key ()
+              in
+              let* deployment = Deployement.deploy ~configurations in
+              let* () = ensure_ready deployment in
+              init_proxy ?proxy_files ?proxy_args deployment
             else Lwt.return_unit)
 
 let agents t =
@@ -694,7 +713,7 @@ let agents t =
           in
           [default_agent]
       | agents -> agents)
-  | `Host | `Cloud | `Localhost -> t.agents
+  | `Host | `Cloud | `Localhost | `Ssh_host _ -> t.agents
 
 let write_website t =
   match t.website with
