@@ -36,12 +36,14 @@ impl From<OwnedPath> for TezlinkImplicitAccount {
 //    revelation public key will match this public key hash
 #[derive(Debug, PartialEq, Eq, BinWriter, NomReader)]
 #[encoding(tags = "u8")]
-pub enum Manager {
+pub enum ManagerPoly<Pkh, Pk> {
     #[encoding(tag = 0)]
-    NotRevealed(PublicKeyHash),
+    NotRevealed(Pkh),
     #[encoding(tag = 1)]
-    Revealed(PublicKey),
+    Revealed(Pk),
 }
+
+type Manager = ManagerPoly<PublicKeyHash, PublicKey>;
 
 const BALANCE_PATH: RefPath = RefPath::assert_from(b"/balance");
 
@@ -134,9 +136,8 @@ impl TezlinkImplicitAccount {
         public_key_hash: &PublicKeyHash,
     ) -> Result<(), tezos_storage::error::Error> {
         let path = concat(&self.path, &MANAGER_PATH)?;
-        // The tag for public key hash is 0 (see the Manager enum above)
-        let mut buffer = vec![0_u8];
-        public_key_hash
+        let mut buffer = vec![];
+        ManagerPoly::<&PublicKeyHash, PublicKey>::NotRevealed(public_key_hash)
             .bin_write(&mut buffer)
             .map_err(|_| tezos_smart_rollup::host::RuntimeError::DecodingError)?;
         host.store_write_all(&path, &buffer)?;
@@ -153,8 +154,8 @@ impl TezlinkImplicitAccount {
     ) -> Result<(), tezos_storage::error::Error> {
         let path = concat(&self.path, &MANAGER_PATH)?;
         // The tag for public key hash is 1 (see the Manager enum above)
-        let mut buffer = vec![1_u8];
-        public_key
+        let mut buffer = vec![];
+        ManagerPoly::<PublicKeyHash, &PublicKey>::Revealed(public_key)
             .bin_write(&mut buffer)
             .map_err(|_| tezos_smart_rollup::host::RuntimeError::DecodingError)?;
         host.store_write_all(&path, &buffer)?;
@@ -388,7 +389,7 @@ mod test {
             .set_manager_public_key(&mut host, &public_key)
             .expect("set_manager_public_key shoud have succeed");
 
-        let manager = Manager::Revealed(public_key);
+        let manager: Manager = ManagerPoly::Revealed(public_key);
 
         let read_manager = account
             .manager(&host)
@@ -419,7 +420,7 @@ mod test {
             .set_manager_public_key_hash(&mut host, &pkh)
             .expect("set_manager_public_key_hash shoud have succeed");
 
-        let manager = Manager::NotRevealed(pkh);
+        let manager: Manager = ManagerPoly::NotRevealed(pkh);
 
         let read_manager = account
             .manager(&host)
