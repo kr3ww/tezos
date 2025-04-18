@@ -453,8 +453,13 @@ module Make_s
       | Medium -> "classify_operation : voting/anonymous"
       | Low _ -> "classify_operation : manager"
     in
-    (let* v_state, op, classification, replacements =
-       Prevalidation_t.add_operation validation_state config op
+    (let* valid_op = Prevalidation_t.valid_operation validation_state op in
+     let* v_state, op, classification, replacements =
+       match valid_op with
+       | Ok op -> Prevalidation_t.add_valid_operation validation_state config op
+       | Error err ->
+           Lwt.return
+             (validation_state, op, (err :> Classification.classification), [])
      in
      let to_replace =
        List.filter_map

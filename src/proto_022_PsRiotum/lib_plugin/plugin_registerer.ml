@@ -16,8 +16,9 @@ module Validation = struct
       | Validation_error of tztrace
       | Add_conflict of Mempool.operation_conflict
 
-    let add_operation ?check_signature:_ ?conflict_handler:_ _ _ _ =
-      assert false
+    let valid_operation ?check_signature:_ _ _ = assert false
+
+    let add_valid_operation ?conflict_handler:_ _ = assert false
   end
 
   let add_operation ?check_signature:_ ?conflict_handler:_ _ _ _ = assert false

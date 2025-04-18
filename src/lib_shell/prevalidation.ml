@@ -80,7 +80,16 @@ module type T = sig
     * Prevalidator_classification.classification
     * replacements
 
-  val add_operation :
+  val valid_operation :
+    ?check_signature:bool ->
+    t ->
+    protocol_operation operation ->
+    ( protocol_operation operation,
+      Prevalidator_classification.error_classification )
+    result
+    Lwt.t
+
+  val add_valid_operation :
     t -> config -> protocol_operation operation -> add_result Lwt.t
 
   val remove_operation : t -> Operation_hash.t -> t
@@ -214,13 +223,35 @@ module MakeAbstract
     | Temporary -> `Branch_delayed trace
     | Outdated -> `Outdated trace
 
-  (* Wrapper around [Proto.Mempool.add_operation]. *)
+  let valid_operation ?check_signature state op =
+    let open Lwt_syntax in
+    let* res =
+      Proto.Plugin.valid_operation
+        ?check_signature
+        state.validation_info
+        (op.hash, op.protocol)
+    in
+    match res with
+    | Ok () ->
+        (* The operation might still be rejected because of a conflict
+               with a previously validated operation, or if the mempool is
+               full and the operation does not have enough fees. Nevertheless,
+               the successful call to [Proto.Mempool.add_operation] guarantees
+               that the operation is individually valid, in particular its
+               signature is correct. We record this so that any future
+               signature check can be skipped. *)
+        Lwt.return_ok (record_successful_signature_check op)
+    | Error (Proto.Plugin.Validation_error err) ->
+        Lwt.return_error (classification_of_trace err)
+    | Error (Proto.Plugin.Add_conflict _) ->
+        (* valid_operation does not return Add_conflict errors *)
+        assert false
+
+  (* Wrapper around [Proto.Mempool.add_valid_operation]. *)
   let proto_plugin_add_operation ~conflict_handler state op :
       (Proto.Mempool.t * Proto.Mempool.add_result) tzresult Lwt.t =
-    Proto.Plugin.add_operation
-      ~check_signature:(not op.signature_checked)
+    Proto.Plugin.add_valid_operation
       ~conflict_handler
-      state.validation_info
       state.mempool
       (op.hash, op.protocol)
     |> Lwt_result.map_error (function
@@ -314,19 +345,13 @@ module MakeAbstract
 
   (* Implements [add_operation] but inside the [tzresult] monad. *)
   let add_operation_result state (filter_config, bounding_config) op =
+    (* FIXME: check that you can use valid_op where op was used.
+       It not, take valid op as extra argument *)
     let open Lwt_result_syntax in
     let conflict_handler = Proto.Plugin.conflict_handler filter_config in
     let* mempool, proto_add_result =
       proto_plugin_add_operation ~conflict_handler state op
     in
-    (* The operation might still be rejected because of a conflict
-       with a previously validated operation, or if the mempool is
-       full and the operation does not have enough fees. Nevertheless,
-       the successful call to [Proto.Mempool.add_operation] guarantees
-       that the operation is individually valid, in particular its
-       signature is correct. We record this so that any future
-       signature check can be skipped. *)
-    let valid_op = record_successful_signature_check op in
     let res =
       catch_e @@ fun () ->
       let open Result_syntax in
@@ -364,7 +389,7 @@ module MakeAbstract
           all_replacements
       in
       let state = {state with mempool; bounding_state; conflict_map} in
-      return (state, valid_op, `Validated, all_replacements)
+      return (state, op, `Validated, all_replacements)
     in
     match res with
     | Ok add_result -> return add_result
@@ -372,9 +397,11 @@ module MakeAbstract
         (* When [res] is an error, we convert it to an [add_result]
            here (instead of letting [add_operation] do it below) so
            that we can return the updated [valid_op]. *)
-        return (state, valid_op, classification_of_trace trace, [])
+        return (state, op, classification_of_trace trace, [])
 
-  let add_operation state config op : add_result Lwt.t =
+  let valid_operation = valid_operation
+
+  let add_valid_operation state config op : add_result Lwt.t =
     let open Lwt_syntax in
     let* res = protect (fun () -> add_operation_result state config op) in
     match res with

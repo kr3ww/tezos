@@ -112,12 +112,21 @@ module type T = sig
     * Prevalidator_classification.classification
     * replacements
 
+  val valid_operation :
+    ?check_signature:bool ->
+    t ->
+    protocol_operation Shell_operation.operation ->
+    ( protocol_operation Shell_operation.operation,
+      Prevalidator_classification.error_classification )
+    result
+    Lwt.t
+
   (** Try and add an operation to the protocol's mempool; also ensure
       that this mempool remains bounded (in terms of both operation
       count and total byte size; the bounds are specified in the [config]).
 
       See {!add_result} for a description of the output. *)
-  val add_operation :
+  val add_valid_operation :
     t ->
     config ->
     protocol_operation Shell_operation.operation ->

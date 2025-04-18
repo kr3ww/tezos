@@ -197,10 +197,14 @@ type add_error =
   | Validation_error of tztrace
   | Add_conflict of Protocol.Mempool.operation_conflict
 
-val add_operation :
+val valid_operation :
   ?check_signature:bool ->
-  ?conflict_handler:Protocol.Mempool.conflict_handler ->
   Protocol.Mempool.validation_info ->
+  Tezos_crypto.Hashed.Operation_hash.t * Protocol.Alpha_context.packed_operation ->
+  (unit, add_error) result Lwt.t
+
+val add_valid_operation :
+  ?conflict_handler:Protocol.Mempool.conflict_handler ->
   Protocol.Mempool.t ->
   Tezos_crypto.Hashed.Operation_hash.t * Protocol.Alpha_context.packed_operation ->
   (Protocol.Mempool.t * Protocol.Mempool.add_result, add_error) result Lwt.t

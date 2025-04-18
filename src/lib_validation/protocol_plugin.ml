@@ -45,10 +45,14 @@ module type T = sig
       | Validation_error of tztrace
       | Add_conflict of Mempool.operation_conflict
 
-    val add_operation :
+    val valid_operation :
       ?check_signature:bool ->
-      ?conflict_handler:Mempool.conflict_handler ->
       Mempool.validation_info ->
+      Tezos_crypto.Hashed.Operation_hash.t * operation ->
+      (unit, add_error) result Lwt.t
+
+    val add_valid_operation :
+      ?conflict_handler:Mempool.conflict_handler ->
       Mempool.t ->
       Tezos_crypto.Hashed.Operation_hash.t * operation ->
       (Mempool.t * Mempool.add_result, add_error) result Lwt.t
@@ -124,8 +128,11 @@ module No_plugin (Proto : Registered_protocol.T) :
       | Validation_error of tztrace
       | Add_conflict of Mempool.operation_conflict
 
-    let add_operation ?check_signature:_ ?conflict_handler:_ _ _ _ =
-      assert false (* Mempool.add_operation *)
+    (* FIXME? *)
+    let valid_operation ?check_signature:_ _ _ = assert false
+
+    (* FIXME? *)
+    let add_valid_operation ?conflict_handler:_ _ _ = assert false
 
     module Conflict_map = struct
       type t = unit
@@ -278,25 +285,21 @@ module Patch_T (Proto : T) : T = struct
     | `Well_formed ->
         Proto.validate_operation ?check_signature validation_state oph op
 
-  module Mempool = struct
-    include Proto.Mempool
+  module Plugin = struct
+    include Plugin
 
-    let add_operation ?check_signature ?conflict_handler validation_info
-        mempool_state (oph, op) =
+    let valid_operation ?check_signature validation_info (oph, op) =
       let open Lwt_syntax in
       let* status = Proto.Plugin.syntactic_check op in
       match status with
       | `Ill_formed ->
           Lwt.return_error
-            (Proto.Mempool.Validation_error
-               (TzTrace.make (Ill_formed_operation oph)))
-      | `Well_formed ->
-          Proto.Mempool.add_operation
-            ?check_signature
-            ?conflict_handler
-            validation_info
-            mempool_state
-            (oph, op)
+            (Validation_error (TzTrace.make (Ill_formed_operation oph)))
+      | `Well_formed -> (
+          Proto.Plugin.valid_operation ?check_signature validation_info (oph, op)
+          |> Lwt_result.map_error @@ function
+             | Proto.Plugin.Validation_error err -> Validation_error err
+             | Proto.Plugin.Add_conflict err -> Add_conflict err)
   end
 end
 
