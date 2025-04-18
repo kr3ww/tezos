@@ -221,13 +221,10 @@ let kernel_version evm_state =
   let+ version = inspect evm_state Durable_storage_path.kernel_version in
   match version with Some v -> Bytes.unsafe_to_string v | None -> "(unknown)"
 
-let current_block_height evm_state =
+let current_block_height ~root evm_state =
   let open Lwt_syntax in
   let* current_block_number =
-    inspect
-      evm_state
-      (Durable_storage_path.Block.current_number
-         Durable_storage_path.etherlink_root)
+    inspect evm_state (Durable_storage_path.Block.current_number root)
   in
   match current_block_number with
   | None ->
@@ -331,12 +328,13 @@ let apply_blueprint ?wasm_pvm_fallback ?log_file ?profile ~data_dir
     ~chain_family ~config ~native_execution_policy evm_state
     (blueprint : Blueprint_types.payload) =
   let open Lwt_result_syntax in
+  let root = Durable_storage_path.root_of_chain_family chain_family in
   let exec_inputs =
     List.map
       (function `External payload -> `Input ("\001" ^ payload))
       blueprint
   in
-  let*! (Qty before_height) = current_block_height evm_state in
+  let*! (Qty before_height) = current_block_height ~root evm_state in
   let* evm_state =
     execute
       ~native_execution:(native_execution_policy = Configuration.Always)

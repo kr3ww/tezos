@@ -74,7 +74,8 @@ val execute_and_inspect :
 
 (** [current_block_height evm_state] returns the height of the latest block
     produced by the kernel. *)
-val current_block_height : t -> Ethereum_types.quantity Lwt.t
+val current_block_height :
+  root:Durable_storage_path.path -> t -> Ethereum_types.quantity Lwt.t
 
 (** Same as {!current_block_height} for the block hash. *)
 val current_block_hash :

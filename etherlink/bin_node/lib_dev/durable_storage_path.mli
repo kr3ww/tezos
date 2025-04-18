@@ -16,6 +16,8 @@ val tezlink_root : path
 
 val etherlink_root : path
 
+val root_of_chain_family : L2_types.chain_family -> path
+
 val reboot_counter : string
 
 val evm_node_flag : path

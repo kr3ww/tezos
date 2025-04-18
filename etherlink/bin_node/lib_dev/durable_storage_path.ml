@@ -36,6 +36,11 @@ end
 
 let etherlink_root = World_state.make ""
 
+let root_of_chain_family chain_family =
+  match chain_family with
+  | L2_types.EVM -> etherlink_root
+  | L2_types.Michelson -> tezlink_root
+
 let chain_id = EVM.make "/chain_id"
 
 let minimum_base_fee_per_gas = World_state.make "/fees/minimum_base_fee_per_gas"
