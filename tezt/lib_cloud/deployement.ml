@@ -243,7 +243,7 @@ module Remote = struct
         let () =
           Log.report
             ~color:Log.Color.FG.green
-            "DNS registrered successfully: '%s'"
+            "DNS registered successfully: '%s'"
             domain
         in
         Lwt.return_unit
