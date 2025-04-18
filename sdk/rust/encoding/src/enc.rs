@@ -324,6 +324,12 @@ impl BinWriter for Mutez {
     }
 }
 
+impl BinWriter for BigUint {
+    fn bin_write(&self, out: &mut Vec<u8>) -> BinResult {
+        n_bignum(self, out)
+    }
+}
+
 pub fn sized<T>(
     size: usize,
     mut serializer: impl BinSerializer<T>,

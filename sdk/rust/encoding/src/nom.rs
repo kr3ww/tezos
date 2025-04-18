@@ -233,6 +233,12 @@ impl NomReader<'_> for Mutez {
     }
 }
 
+impl NomReader<'_> for BigUint {
+    fn nom_read(bytes: &[u8]) -> NomResult<Self> {
+        n_bignum(bytes)
+    }
+}
+
 /// Reads a boolean value.
 #[inline(always)]
 pub fn boolean(input: NomInput) -> NomResult<bool> {
