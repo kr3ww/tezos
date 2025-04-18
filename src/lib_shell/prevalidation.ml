@@ -215,16 +215,16 @@ module MakeAbstract
     | Outdated -> `Outdated trace
 
   (* Wrapper around [Proto.Mempool.add_operation]. *)
-  let proto_add_operation ~conflict_handler state op :
+  let proto_plugin_add_operation ~conflict_handler state op :
       (Proto.Mempool.t * Proto.Mempool.add_result) tzresult Lwt.t =
-    Proto.Mempool.add_operation
+    Proto.Plugin.add_operation
       ~check_signature:(not op.signature_checked)
       ~conflict_handler
       state.validation_info
       state.mempool
       (op.hash, op.protocol)
     |> Lwt_result.map_error (function
-           | Proto.Mempool.Validation_error trace -> trace
+           | Proto.Plugin.Validation_error trace -> trace
            | Add_conflict _ ->
                (* This cannot happen because we provide a [conflict_handler] to
                   [Proto.Mempool.add_operation]. See documentation in
@@ -317,7 +317,7 @@ module MakeAbstract
     let open Lwt_result_syntax in
     let conflict_handler = Proto.Plugin.conflict_handler filter_config in
     let* mempool, proto_add_result =
-      proto_add_operation ~conflict_handler state op
+      proto_plugin_add_operation ~conflict_handler state op
     in
     (* The operation might still be rejected because of a conflict
        with a previously validated operation, or if the mempool is
