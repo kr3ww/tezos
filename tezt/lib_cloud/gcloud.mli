@@ -77,6 +77,19 @@ val list_firewalls : ?filter:string -> unit -> JSON.t Lwt.t
     with details in json format. Filter can be used to filter by name *)
 val list_iam_service_accounts : ?filter:string -> unit -> JSON.t Lwt.t
 
+(** [create_iam_service_account name project] creates a new GCP
+    service account [name] on gcp [project] *)
+val create_iam_service_account : name:string -> project:string -> unit Lwt.t
+
+(** [delete_iam_service_account fullname] deletes the iam service account
+    [fullname] on GCP *)
+val delete_iam_service_account : fullname:string -> unit Lwt.t
+
+(** [create_iam_service_account_key filename account project] creates a new
+    key written in [filename] given [account] iam service account and [project] *)
+val create_iam_service_account_key :
+  filename:string -> account:string -> project:string -> unit Lwt.t
+
 (** [list_disks ?filter] retrieves a list of disks with details in json format.
     Filter can be used to filter by name *)
 val list_disks : ?filter:string -> unit -> JSON.t Lwt.t

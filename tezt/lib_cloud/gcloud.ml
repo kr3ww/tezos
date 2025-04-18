@@ -81,6 +81,10 @@ let list_vms ~prefix =
   in
   Lwt.return (String.trim output)
 
+let gcloud_run args =
+  let* _ = Process.spawn "gcloud" args |> Process.wait in
+  Lwt.return_unit
+
 let gcloud_run_stdout args =
   let* output =
     Process.run_and_read_stdout "gcloud" (["--format"; "json"] @ args)
@@ -121,6 +125,36 @@ let list_instance_groups ?filter () =
 
 let list_iam_service_accounts ?filter () =
   gcloud_run_stdout_filter ~filter ["iam"; "service-accounts"; "list"]
+
+let create_iam_service_account ~name ~project =
+  gcloud_run
+    [
+      "iam";
+      "service-accounts";
+      "create";
+      "--project";
+      project;
+      name;
+      "--display-name";
+      name;
+    ]
+
+let delete_iam_service_account ~fullname =
+  gcloud_run ["iam"; "service-accounts"; "delete"; fullname]
+
+let create_iam_service_account_key ~filename ~account ~project =
+  gcloud_run
+    [
+      "iam";
+      "service-accounts";
+      "keys";
+      "create";
+      filename;
+      "--iam-account";
+      account;
+      "--project";
+      project;
+    ]
 
 let list_disks ?filter () =
   gcloud_run_stdout_filter ~filter ["compute"; "disks"; "list"]
