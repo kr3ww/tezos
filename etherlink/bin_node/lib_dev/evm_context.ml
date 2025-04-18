@@ -522,7 +522,9 @@ module State = struct
         let*! bytes =
           Evm_state.inspect
             evm_state
-            (Durable_storage_path.Indexes.block_by_number (Nth number))
+            (Durable_storage_path.Indexes.block_by_number
+               Durable_storage_path.etherlink_root
+               (Nth number))
         in
         return (Option.map Ethereum_types.decode_block_hash bytes)
     in
@@ -1699,6 +1701,7 @@ module State = struct
                 Evm_state.inspect
                   ctxt.session.evm_state
                   (Durable_storage_path.Indexes.block_by_number
+                     Durable_storage_path.etherlink_root
                      (Nth pred_number))
               in
               return (Option.map Ethereum_types.decode_block_hash bytes)
@@ -2047,7 +2050,10 @@ let init_store_from_rollup_node ~data_dir ~evm_state ~irmin_context =
   (* Assert we can read the current blueprint number *)
   let* current_blueprint_number =
     let*! current_blueprint_number_opt =
-      Evm_state.inspect evm_state Durable_storage_path.Block.current_number
+      Evm_state.inspect
+        evm_state
+        (Durable_storage_path.Block.current_number
+           Durable_storage_path.etherlink_root)
     in
     match current_blueprint_number_opt with
     | Some bytes -> return (Bytes.to_string bytes |> Z.of_bits)
@@ -2057,7 +2063,10 @@ let init_store_from_rollup_node ~data_dir ~evm_state ~irmin_context =
   (* Assert we can read the current block hash *)
   let* () =
     let*! current_block_hash_opt =
-      Evm_state.inspect evm_state Durable_storage_path.Block.current_hash
+      Evm_state.inspect
+        evm_state
+        (Durable_storage_path.Block.current_hash
+           Durable_storage_path.etherlink_root)
     in
     match current_block_hash_opt with
     | Some _bytes -> return_unit

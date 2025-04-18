@@ -12,6 +12,10 @@ open Ethereum_types
 
 type path = string
 
+val tezlink_root : path
+
+val etherlink_root : path
+
 val reboot_counter : string
 
 val evm_node_flag : path
@@ -89,18 +93,18 @@ module Block : sig
   type number = Current | Nth of Z.t
 
   (** Path to the given block. *)
-  val by_hash : block_hash -> path
+  val by_hash : path -> block_hash -> path
 
   (** Path to the current block number. *)
-  val current_number : path
+  val current_number : path -> path
 
   (** Path to the current block hash. *)
-  val current_hash : path
+  val current_hash : path -> path
 end
 
 module Indexes : sig
   (** Make the path to the indexed block hash. *)
-  val block_by_number : Block.number -> path
+  val block_by_number : path -> Block.number -> path
 end
 
 module Transaction_receipt : sig

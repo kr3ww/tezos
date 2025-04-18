@@ -92,7 +92,11 @@ let block_number read n =
      with an already expected/known block number [n]. *)
   | Durable_storage_path.Block.Nth i -> return @@ Ethereum_types.Qty i
   | Durable_storage_path.Block.Current -> (
-      let+ answer = read Durable_storage_path.Block.current_number in
+      let+ answer =
+        read
+          (Durable_storage_path.Block.current_number
+             Durable_storage_path.etherlink_root)
+      in
       match answer with
       | Some bytes -> Ethereum_types.Qty (Bytes.to_string bytes |> Z.of_bits)
       | None ->
@@ -131,6 +135,7 @@ let transaction_receipt read ?block_hash tx_hash =
             inspect_durable_and_decode
               read
               (Durable_storage_path.Indexes.block_by_number
+                 Durable_storage_path.etherlink_root
                  (Nth (un_qty temp_receipt.blockNumber)))
               decode_block_hash
           in
@@ -166,6 +171,7 @@ let transaction_object read tx_hash =
         inspect_durable_and_decode
           read
           (Durable_storage_path.Indexes.block_by_number
+             Durable_storage_path.etherlink_root
              (Nth (un_qty blockNumber)))
           decode_block_hash
       in
@@ -206,7 +212,9 @@ let blocks_by_number read ~full_transaction_object ~number =
   let* block_hash_opt =
     inspect_durable_and_decode_opt
       read
-      (Durable_storage_path.Indexes.block_by_number (Nth level))
+      (Durable_storage_path.Indexes.block_by_number
+         Durable_storage_path.etherlink_root
+         (Nth level))
       decode_block_hash
   in
   match block_hash_opt with
@@ -215,7 +223,9 @@ let blocks_by_number read ~full_transaction_object ~number =
       let* block_opt =
         inspect_durable_and_decode_opt
           read
-          (Durable_storage_path.Block.by_hash block_hash)
+          (Durable_storage_path.Block.by_hash
+             Durable_storage_path.etherlink_root
+             block_hash)
           Ethereum_types.block_from_rlp
       in
       match block_opt with
@@ -255,7 +265,9 @@ let nth_block_hash read n =
   let number = Durable_storage_path.Block.(Nth n) in
   inspect_durable_and_decode_opt
     read
-    (Durable_storage_path.Indexes.block_by_number number)
+    (Durable_storage_path.Indexes.block_by_number
+       Durable_storage_path.etherlink_root
+       number)
     decode_block_hash
 
 let block_by_hash read ~full_transaction_object block_hash =
@@ -263,7 +275,9 @@ let block_by_hash read ~full_transaction_object block_hash =
   let* block_opt =
     inspect_durable_and_decode_opt
       read
-      (Durable_storage_path.Block.by_hash block_hash)
+      (Durable_storage_path.Block.by_hash
+         Durable_storage_path.etherlink_root
+         block_hash)
       Ethereum_types.block_from_rlp
   in
   match block_opt with
