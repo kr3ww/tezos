@@ -355,15 +355,13 @@ let set_delegate cctxt ~chain ~block ?confirmations ?dry_run ?verbose_signing
     opt_delegate
 
 let build_update_consensus_key cctxt ?fee ?gas_limit ?storage_limit
-    ?secret_key_uri ~kind public_key =
+    ?secret_key_uri ~kind ~src_pk public_key =
   let open Lwt_result_syntax in
   let* proof =
     match ((public_key : Signature.public_key), secret_key_uri) with
     | Bls _, Some secret_key_uri -> (
         let bytes =
-          Data_encoding.Binary.to_bytes_exn
-            Signature.Public_key.encoding
-            public_key
+          Data_encoding.Binary.to_bytes_exn Signature.Public_key.encoding src_pk
         in
         let* proof = Client_keys.sign cctxt secret_key_uri bytes in
         match proof with
@@ -415,6 +413,7 @@ let register_as_delegate cctxt ~chain ~block ?confirmations ?dry_run
             ~kind:Consensus
             ?fee
             ?secret_key_uri
+            ~src_pk
             public_key
         in
         Annotated_manager_operation.Cons_manager
@@ -455,7 +454,13 @@ let update_consensus_or_companion_key ~kind cctxt ~chain ~block ?confirmations
   let open Lwt_result_syntax in
   let source = Signature.Public_key.hash src_pk in
   let* operation =
-    build_update_consensus_key cctxt ?fee ?secret_key_uri ~kind public_key
+    build_update_consensus_key
+      cctxt
+      ?fee
+      ?secret_key_uri
+      ~kind
+      ~src_pk
+      public_key
   in
   let operation = Annotated_manager_operation.Single_manager operation in
   let* oph, _, op, result =

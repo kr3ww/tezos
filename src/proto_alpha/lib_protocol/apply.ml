@@ -1452,11 +1452,12 @@ let apply_manager_operation :
                 in
                 Gas.consume ctxt gas_cost_for_sig_check
               in
+              let* src_pk = Contract.get_manager_key ctxt source in
               let bytes =
                 match
                   Data_encoding.Binary.to_bytes_opt
                     Signature.Public_key.encoding
-                    public_key
+                    src_pk
                 with
                 | None -> Bytes.empty (* Should never happen *)
                 | Some bytes -> bytes
