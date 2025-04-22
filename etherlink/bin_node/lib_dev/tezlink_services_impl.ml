@@ -46,7 +46,7 @@ let manager_key read chain block c =
   Durable_storage.inspect_durable_and_decode_opt
     read
     (Path.manager_key c)
-    (Data_encoding.Binary.of_bytes_exn Signature.Public_key.encoding)
+    (fun a -> Tezos_types.Signature.Public_key.of_hex_exn (String.of_bytes a))
 
 let counter read chain block c =
   (* TODO: https://gitlab.com/tezos/tezos/-/issues/7831 https://gitlab.com/tezos/tezos/-/merge_requests/17664

@@ -58,6 +58,8 @@ module Signature : sig
 
     val to_hex_exn : t -> string
 
+    val of_hex_exn : string -> t
+
     val of_b58check : string -> t tzresult
   end
 end

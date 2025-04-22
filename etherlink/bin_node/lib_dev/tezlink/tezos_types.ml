@@ -80,6 +80,10 @@ module Signature = struct
       let (`Hex key) = Hex.of_bytes raw_key in
       key
 
+    let of_hex_exn hexstr =
+      let raw_key = Hex.to_bytes_exn (`Hex hexstr) in
+      Data_encoding.Binary.of_bytes_exn Public_key.encoding raw_key
+
     let of_b58check s =
       match of_b58check_opt s with
       | Some x -> Ok x
