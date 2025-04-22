@@ -96,6 +96,7 @@ let init (cctxt : #Client_context.full) ~data_dir ~irmin_cache_size
     Context.load
       (module C)
       ~cache_size:irmin_cache_size
+      ~disk_sync:configuration.external_interpreter.enabled
       context_access
       (Configuration.default_context_dir data_dir)
   in
