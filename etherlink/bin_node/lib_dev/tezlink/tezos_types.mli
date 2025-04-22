@@ -51,15 +51,15 @@ module Tez : sig
 end
 
 module Signature : sig
-  include module type of Tezlink_imports.Imported_env.Signature
-
   module Public_key : sig
-    include module type of Public_key
+    type t = Tezlink_imports.Imported_env.Signature.Public_key.t
 
     val to_hex_exn : t -> string
 
     val of_hex_exn : string -> t
 
     val of_b58check : string -> t tzresult
+
+    val hash : t -> Tezlink_imports.Imported_env.Signature.Public_key_hash.t
   end
 end

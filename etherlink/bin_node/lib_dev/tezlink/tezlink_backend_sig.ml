@@ -24,7 +24,7 @@ module type S = sig
     [> `Main] ->
     [> `Head of 'a] ->
     Contract.t ->
-    Signature.public_key option tzresult Lwt.t
+    Signature.Public_key.t option tzresult Lwt.t
 
   val counter : [> `Main] -> [> `Head of 'a] -> Contract.t -> Z.t tzresult Lwt.t
 end
