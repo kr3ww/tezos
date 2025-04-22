@@ -100,7 +100,7 @@ type 'a t = {
   block_finality_time : int;
   kind : Kind.t;
   unsafe_patches : Pvm_patches.t;
-  lockfile : Lwt_unix.file_descr;
+  unlock : unit -> unit Lwt.t;
   store : 'store store;
   context : 'context Context.t;
   lcc : lcc Reference.rw;

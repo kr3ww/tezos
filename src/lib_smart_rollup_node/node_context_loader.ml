@@ -27,17 +27,18 @@
 
 open Node_context
 
-let lock ~data_dir =
+let lock (type a) ~data_dir =
   let open Lwt_result_syntax in
   let*! () = Event.acquiring_lock () in
   let*! () = Lwt_utils_unix.create_dir data_dir in
   let lockfile_path = global_lockfile_path ~data_dir in
-  Lwt_lock_file.lock
-    ~when_locked:
-      (`Fail (Rollup_node_errors.Could_not_acquire_lock lockfile_path))
-    ~filename:lockfile_path
-
-let unlock {lockfile; _} = Lwt_lock_file.unlock lockfile
+  let* lockfile =
+    Lwt_lock_file.lock
+      ~when_locked:
+        (`Fail (Rollup_node_errors.Could_not_acquire_lock lockfile_path))
+      ~filename:lockfile_path
+  in
+  return (fun () -> Lwt_lock_file.unlock lockfile)
 
 let update_metadata ({Metadata.rollup_address; _} as metadata) ~data_dir =
   let open Lwt_result_syntax in
@@ -72,7 +73,8 @@ let init (cctxt : #Client_context.full) ~data_dir ~irmin_cache_size
       {sc_rollup_address = rollup_address; dal_node_endpoint; _} as
       configuration) =
   let open Lwt_result_syntax in
-  let* lockfile = lock ~data_dir in
+  let main_process = Sys.argv.(0) = Sys.executable_name in
+  let* unlock = if main_process then lock ~data_dir else return Lwt.return in
   let metadata =
     {
       Metadata.rollup_address;
@@ -157,7 +159,7 @@ let init (cctxt : #Client_context.full) ~data_dir ~irmin_cache_size
       unsafe_patches;
       injector_retention_period = 0;
       block_finality_time = 2;
-      lockfile;
+      unlock;
       store;
       context;
       kernel_debug_logger;
@@ -174,7 +176,7 @@ let init (cctxt : #Client_context.full) ~data_dir ~irmin_cache_size
   sync.processed_level <- processed_level ;
   return node_ctxt
 
-let close ({cctxt; store; context; l1_ctxt; finaliser; _} as node_ctxt) =
+let close {cctxt; store; context; l1_ctxt; finaliser; unlock; _} =
   let open Lwt_result_syntax in
   let message = cctxt#message in
   let*! () = message "Running finaliser@." in
@@ -186,7 +188,7 @@ let close ({cctxt; store; context; l1_ctxt; finaliser; _} as node_ctxt) =
   let*! () = message "Closing store@." in
   let*! () = Node_context.Node_store.close store in
   let*! () = message "Releasing lock@." in
-  let*! () = unlock node_ctxt in
+  let*! () = unlock () in
   return_unit
 
 module For_snapshots = struct
@@ -269,9 +271,7 @@ module For_snapshots = struct
           }
     in
     let* lpc = Store.Commitments.find_lpc store in
-    let*! lockfile =
-      Lwt_unix.openfile (Filename.temp_file "lock" "") [] 0o644
-    in
+    let unlock () = Lwt.return_unit in
     let global_block_watcher = Lwt_watcher.create_input () in
     let sync = create_sync_info () in
     let*? unsafe_patches =
@@ -296,7 +296,7 @@ module For_snapshots = struct
         unsafe_patches;
         injector_retention_period = 0;
         block_finality_time = 2;
-        lockfile;
+        unlock;
         store = Node_context.Node_store.of_store store;
         context;
         kernel_debug_logger = (fun _ -> Lwt.return_unit);
@@ -364,7 +364,7 @@ module Internal_for_tests = struct
           external_interpreter = {enabled = false};
         }
     in
-    let* lockfile = lock ~data_dir in
+    let unlock () = Lwt.return_unit in
     let genesis_info = {level = 0l; commitment_hash = Commitment.Hash.zero} in
     let* store = Node_context.Node_store.init Read_write ~data_dir in
     let*? (module Plugin : Protocol_plugin_sig.S) =
@@ -413,7 +413,7 @@ module Internal_for_tests = struct
         injector_retention_period = 0;
         block_finality_time = 2;
         current_protocol = Reference.new_ current_protocol;
-        lockfile;
+        unlock;
         store;
         context;
         kernel_debug_logger = Event.kernel_debug;

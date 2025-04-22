@@ -174,7 +174,7 @@ let preload_kernel (node_ctxt : _ Node_context.t) header =
 let patch_durable_storage ~data_dir ~key ~value =
   let open Lwt_result_syntax in
   (* Loads the state of the head. *)
-  let* _lock = Node_context_loader.lock ~data_dir in
+  let* unlock = Node_context_loader.lock ~data_dir in
   let* store = Store.init Read_write ~data_dir in
   let* ({header = {block_hash; level = block_level; _}; _} as l2_block) =
     let* r = Store.L2_blocks.find_head store in
@@ -208,7 +208,9 @@ let patch_durable_storage ~data_dir ~key ~value =
   let new_l2_block =
     {l2_block with header = {l2_block.header with context = new_commit}}
   in
-  Store.L2_blocks.store store new_l2_block
+  let* () = Store.L2_blocks.store store new_l2_block in
+  let*! () = unlock () in
+  return_unit
 
 let hooks ~check_invalid_kernel =
   let open Tezos_scoru_wasm.Hooks in
