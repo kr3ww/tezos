@@ -64,6 +64,23 @@ let create_sync_info () =
     sync_level_input = Lwt_watcher.create_input ();
   }
 
+let create_context_if_needed (type m) (mode : m Store_sigs.mode)
+    (module C : Context_sigs.S) data_dir =
+  let open Lwt_result_syntax in
+  match mode with
+  | Read_write ->
+      (* No need to create, it will be in the next call. *) return_unit
+  | Read_only ->
+      let* context =
+        Context.load
+          (module C)
+          ~cache_size:1
+          Read_write
+          (Configuration.default_context_dir data_dir)
+      in
+      let*! () = Context.close context in
+      return_unit
+
 let init (cctxt : #Client_context.full) ~data_dir ~irmin_cache_size
     ?log_kernel_debug_file ?last_whitelist_update
     ~(store_access : 'store Store_sigs.mode)
@@ -94,6 +111,8 @@ let init (cctxt : #Client_context.full) ~data_dir ~irmin_cache_size
     Protocol_plugins.proto_plugin_for_protocol current_protocol.hash
   in
   let (module C) = Plugin.Pvm.context kind in
+  (* Load context once in RW to create it if needed. *)
+  let* () = create_context_if_needed context_access (module C) data_dir in
   let* context =
     Context.load
       (module C)
