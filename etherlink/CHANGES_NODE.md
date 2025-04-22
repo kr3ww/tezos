@@ -25,6 +25,8 @@
   will fails. Now when submitting multiple time the same transaction,
   the first occurrence that could succeed does. (!17740)
 
+- Changes to bootstrap account parameters of `make l2 kernel installer config`, `--bootstrap-account` as been renamed to
+  `--eth-bootstrap-account` and `--bootstrap-balance` is also renamed to `--eth-bootstrap-balance`. The old behavior is conserved (!17710)
 
 ### Storage changes
 
