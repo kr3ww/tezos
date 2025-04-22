@@ -26,7 +26,7 @@ module Path = struct
 end
 
 let balance read chain block c =
-  (* TODO: #7831 !17664
+  (* TODO: https://gitlab.com/tezos/tezos/-/issues/7831 https://gitlab.com/tezos/tezos/-/merge_requests/17664
      Support non-default chain and block parameters. *)
   ignore chain ;
   ignore block ;
@@ -38,7 +38,7 @@ let balance read chain block c =
     (Data_encoding.Binary.of_bytes_exn Tez.encoding)
 
 let manager_key read chain block c =
-  (* TODO: #7831 !17664
+  (* TODO: https://gitlab.com/tezos/tezos/-/issues/7831 https://gitlab.com/tezos/tezos/-/merge_requests/17664
      Support non-default chain and block parameters. *)
   ignore chain ;
   ignore block ;
@@ -49,7 +49,7 @@ let manager_key read chain block c =
     (Data_encoding.Binary.of_bytes_exn Signature.Public_key.encoding)
 
 let counter read chain block c =
-  (* TODO: #7831 !17664
+  (* TODO: https://gitlab.com/tezos/tezos/-/issues/7831 https://gitlab.com/tezos/tezos/-/merge_requests/17664
      Support non-default chain and block parameters. *)
   ignore chain ;
   ignore block ;
@@ -77,7 +77,7 @@ module Make (Backend : Backend) : Tezlink_backend_sig.S = struct
       else failwith "The specified level offset should be positive."
     in
 
-    (* TODO: #7831
+    (* TODO: https://gitlab.com/tezos/tezos/-/issues/7831
        take chain into account
        For the moment this implementation only supports the main chain, once
        the rpc support of tezlink is more stable, we can add support for other chains *)
@@ -87,7 +87,7 @@ module Make (Backend : Backend) : Tezlink_backend_sig.S = struct
       | _ -> failwith "Unsupported chain"
     in
 
-    (* TODO: #7831
+    (* TODO: https://gitlab.com/tezos/tezos/-/issues/7831
        take block into account
        For the moment this implementation only supports the head block, once
        the rpc support of tezlink is more stable, we can add support for other blocks *)
@@ -115,7 +115,7 @@ module Make (Backend : Backend) : Tezlink_backend_sig.S = struct
 
   let constants chain block =
     let open Lwt_result_syntax in
-    (* TODO: #7831
+    (* TODO: https://gitlab.com/tezos/tezos/-/issues/7831
        take chain into account
        For the moment this implementation only supports the main chain, once
        the rpc support of tezlink is more stable, we can add support for other chains *)
@@ -125,7 +125,7 @@ module Make (Backend : Backend) : Tezlink_backend_sig.S = struct
       | _ -> failwith "Unsupported chain"
     in
 
-    (* TODO: #7831
+    (* TODO: https://gitlab.com/tezos/tezos/-/issues/7831
        take block into account
        For the moment this implementation only supports the head block, once
        the rpc support of tezlink is more stable, we can add support for other blocks *)
@@ -169,15 +169,15 @@ module Make (Backend : Backend) : Tezlink_backend_sig.S = struct
     let* state = Backend.get_state () in
     Backend.read state p
 
-  (* TODO: #7831 !17664
+  (* TODO: https://gitlab.com/tezos/tezos/-/issues/7831 https://gitlab.com/tezos/tezos/-/merge_requests/17664
      we type [chain], even though we don't use it, to satisfy the compiler. *)
   let balance (chain : [> `Main]) = balance read chain
 
-  (* TODO: #7831 !17664
+  (* TODO: https://gitlab.com/tezos/tezos/-/issues/7831 https://gitlab.com/tezos/tezos/-/merge_requests/17664
      we type [chain], even though we don't use it, to satisfy the compiler. *)
   let manager_key (chain : [> `Main]) = manager_key read chain
 
-  (* TODO: #7831 !17664
+  (* TODO: https://gitlab.com/tezos/tezos/-/issues/7831 https://gitlab.com/tezos/tezos/-/merge_requests/17664
      we type [chain], even though we don't use it, to satisfy the compiler. *)
   let counter (chain : [> `Main]) = counter read chain
 end
