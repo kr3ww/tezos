@@ -19,4 +19,9 @@ module type S = sig
 
   val balance :
     [> `Main] -> [> `Head of 'a] -> Contract.t -> Tez.t tzresult Lwt.t
+
+  val header :
+    [> `Main] -> [> `Head of 'a] -> L2_types.Tezos_block.t tzresult Lwt.t
+
+  val chain_id : [> `Main] -> L2_types.chain_id tzresult Lwt.t
 end
