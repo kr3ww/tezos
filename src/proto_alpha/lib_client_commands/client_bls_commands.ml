@@ -19,7 +19,17 @@ let signature_parameter ~name ~desc =
          | Some s -> return s
          | None -> cctxt#error "Failed to read a BLS signature"))
 
-let public_key_parameter ~name ~desc =
+let signed_public_key_parameter ~name ~desc =
+  param
+    ~name
+    ~desc
+    (parameter (fun (cctxt : #Protocol_client_context.full) s ->
+         let open Lwt_result_syntax in
+         match Signature.Public_key.of_b58check_opt s with
+         | Some pk -> return pk
+         | None -> cctxt#error "Failed to read a public key"))
+
+let bls_public_key_parameter ~name ~desc =
   param
     ~name
     ~desc
@@ -101,11 +111,9 @@ let threshold_signature_encoding =
     (fun (id, signature) -> {id; signature})
     (obj2 (req "id" int8) (req "signature" Signature.Bls.encoding))
 
-let check_public_key_with_proof pk proof =
+let check_public_key_with_proof signed_pk pk proof =
   let msg =
-    Data_encoding.Binary.to_bytes_exn
-      Signature.Public_key.encoding
-      (Signature.Bls pk)
+    Data_encoding.Binary.to_bytes_exn Signature.Public_key.encoding signed_pk
   in
   Signature.Bls.check pk proof msg
 
@@ -137,16 +145,23 @@ let commands () =
       ~group
       ~desc:"Create a BLS proof by signing a public key"
       no_options
-      (prefixes ["create"; "bls"; "proof"; "for"]
-      @@ Client_keys.Secret_key.source_param @@ stop)
-      (fun () sk_uri (cctxt : #Protocol_client_context.full) ->
+      (prefixes ["create"; "bls"; "proof"; "of"]
+      @@ signed_public_key_parameter
+           ~name:"Signed public key"
+           ~desc:"B58 encoded public key signed for the proof"
+      @@ prefix "for" @@ Client_keys.Secret_key.source_param @@ stop)
+      (fun () signed_pk sk_uri (cctxt : #Protocol_client_context.full) ->
         let open Lwt_result_syntax in
         let* pk_uri = Client_keys.neuterize sk_uri in
+        (* Only used to check that the secret key is BLS.
+           The signed key can be of any kind. *)
         let* pk = Client_keys.public_key pk_uri in
         match pk with
         | Bls _ ->
             let msg =
-              Data_encoding.Binary.to_bytes_exn Signature.Public_key.encoding pk
+              Data_encoding.Binary.to_bytes_exn
+                Signature.Public_key.encoding
+                signed_pk
             in
             let* proof = Client_keys.sign cctxt sk_uri msg in
             let*! () = cctxt#message "%a" Signature.pp proof in
@@ -160,14 +175,18 @@ let commands () =
       @@ signature_parameter
            ~name:"BLS proof"
            ~desc:"BLS proof is B58 encoded BLS signature"
-      @@ prefixes ["for"]
-      @@ public_key_parameter
+      @@ prefix "of"
+      @@ signed_public_key_parameter
+           ~name:"Signed public key"
+           ~desc:"B58 encoded public key signed for the proof"
+      @@ prefix "for"
+      @@ bls_public_key_parameter
            ~name:"BLS public key"
            ~desc:"B58 encoded BLS public key"
       @@ stop)
-      (fun () proof pk (cctxt : #Protocol_client_context.full) ->
+      (fun () proof signed_pk pk (cctxt : #Protocol_client_context.full) ->
         let open Lwt_result_syntax in
-        let is_valid = check_public_key_with_proof pk proof in
+        let is_valid = check_public_key_with_proof signed_pk pk proof in
         if is_valid then
           let*! () = cctxt#message "Proof check is successful." in
           return_unit
@@ -186,7 +205,7 @@ let commands () =
         let pop_checks =
           List.for_all
             (fun (s : public_key_with_proof) ->
-              check_public_key_with_proof s.pk s.proof)
+              check_public_key_with_proof (Bls s.pk) s.pk s.proof)
             pks_with_pops
         in
         if pop_checks then

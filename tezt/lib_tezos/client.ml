@@ -4552,20 +4552,23 @@ let aggregate_bls_signatures client signatures =
   in
   return (String.trim s)
 
-let spawn_create_bls_proof ~signer client =
-  spawn_command client @@ ["create"; "bls"; "proof"; "for"; signer]
+let spawn_create_bls_proof ~signed_pk ~signer client =
+  spawn_command client
+  @@ ["create"; "bls"; "proof"; "of"; signed_pk; "for"; signer]
 
-let create_bls_proof ~signer client =
+let create_bls_proof ~signed_pk ~signer client =
   let* s =
-    spawn_create_bls_proof ~signer client |> Process.check_and_read_stdout
+    spawn_create_bls_proof ~signed_pk ~signer client
+    |> Process.check_and_read_stdout
   in
   return (String.trim s)
 
-let spawn_check_bls_proof ~pk ~proof client =
-  spawn_command client @@ ["check"; "bls"; "proof"; proof; "for"; pk]
+let spawn_check_bls_proof ~pk ~signed_pk ~proof client =
+  spawn_command client
+  @@ ["check"; "bls"; "proof"; proof; "of"; signed_pk; "for"; pk]
 
-let check_bls_proof ~pk ~proof client =
-  spawn_check_bls_proof ~pk ~proof client |> Process.check
+let check_bls_proof ~pk ~signed_pk ~proof client =
+  spawn_check_bls_proof ~pk ~signed_pk ~proof client |> Process.check
 
 let spawn_aggregate_bls_public_keys client pks_with_proofs =
   let pks_with_proofs =
