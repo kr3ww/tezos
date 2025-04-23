@@ -214,9 +214,9 @@ module Local_helpers = struct
     let* op = M.operation [op_manager] client in
     return op
 
-  let create_proof ~(signer : Account.key) =
+  let create_proof ~(source : Account.key) ~(signer : Account.key) =
     let public_key =
-      Tezos_crypto.Signature.Public_key.of_b58check_exn signer.public_key
+      Tezos_crypto.Signature.Public_key.of_b58check_exn source.public_key
     in
     let msg =
       Data_encoding.Binary.to_bytes_exn
@@ -243,7 +243,12 @@ module Local_helpers = struct
   let create_bls_proofs ~(signers : Account.key list) client =
     Lwt_list.map_s
       (fun (signer : Account.key) ->
-        let* proof = Client.create_bls_proof ~signer:signer.alias client in
+        let* proof =
+          Client.create_bls_proof
+            ~signed_pk:signer.public_key
+            ~signer:signer.alias
+            client
+        in
         return (signer.public_key, proof))
       signers
 
@@ -251,7 +256,8 @@ module Local_helpers = struct
     match kind with
     | Client ->
         Lwt_list.iter_s
-          (fun (pk, proof) -> Client.check_bls_proof ~pk ~proof client)
+          (fun (pk, proof) ->
+            Client.check_bls_proof ~pk ~signed_pk:pk ~proof client)
           pk_with_proofs
     | RPC ->
         Lwt_list.iter_s
@@ -721,7 +727,9 @@ let test_single_staker_sign_staking_operation_consensus_key_op_core =
       client
   in
   (* create a proof for a consensus key *)
-  let proof = Local_helpers.create_proof ~signer:delegate_consensus_key in
+  let proof =
+    Local_helpers.create_proof ~source:delegate ~signer:delegate_consensus_key
+  in
   (* set consensus key for delegate to delegate_consensus_key *)
   let* op_update_consensus_key =
     Local_helpers.mk_op_update_consensus_key
@@ -938,7 +946,10 @@ let test_all_stakers_sign_staking_operation_consensus_key ~kind =
   in
   (* create a proof for a consensus key *)
   let* proof =
-    Client.create_bls_proof ~signer:delegate_consensus_key.alias client
+    Client.create_bls_proof
+      ~signed_pk:group_staker.public_key
+      ~signer:delegate_consensus_key.alias
+      client
   in
   (* set consensus key for group_staker to delegate_consensus_key *)
   let* op_update_consensus_key =
@@ -1146,7 +1157,10 @@ let test_threshold_number_stakers_sign_staking_operation_consensus_key ~kind =
   in
   (* create a proof for a consensus key *)
   let* proof =
-    Client.create_bls_proof ~signer:delegate_consensus_key.alias client
+    Client.create_bls_proof
+      ~signed_pk:group_staker.public_key
+      ~signer:delegate_consensus_key.alias
+      client
   in
   (* set consensus key for group_staker to delegate_consensus_key *)
   let* op_update_consensus_key =
