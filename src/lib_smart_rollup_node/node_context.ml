@@ -181,16 +181,17 @@ let make_kernel_logger event ?log_kernel_debug_file logs_dir =
   in
   return (kernel_debug, fun () -> Lwt_io.close chan)
 
-let checkout_context node_ctxt block_hash =
+let get_context_hash node_ctxt block_hash =
   let open Lwt_result_syntax in
   let* context_hash = Store.L2_blocks.find_context node_ctxt.store block_hash in
-  let*? context_hash =
-    let open Result_syntax in
-    match context_hash with
-    | None ->
-        tzfail (Rollup_node_errors.Cannot_checkout_context (block_hash, None))
-    | Some context -> return context
-  in
+  match context_hash with
+  | None ->
+      tzfail (Rollup_node_errors.Cannot_checkout_context (block_hash, None))
+  | Some context -> return context
+
+let checkout_context node_ctxt block_hash =
+  let open Lwt_result_syntax in
+  let* context_hash = get_context_hash node_ctxt block_hash in
   let*! ctxt = Context.checkout node_ctxt.context context_hash in
   match ctxt with
   | None ->
@@ -1032,6 +1033,13 @@ let first_available_level node_ctxt =
   let+ last_gc_target = Store.State.Last_gc_target.get node_ctxt.store in
   Option.value last_gc_target ~default:node_ctxt.genesis_info.level
 
+let last_successful_gc_target node_ctxt =
+  let open Lwt_result_syntax in
+  let+ last_gc_target =
+    Store.State.Last_successful_gc_target.get node_ctxt.store
+  in
+  Option.value last_gc_target ~default:node_ctxt.genesis_info.level
+
 let get_last_context_split_level node_ctxt =
   Store.State.Last_context_split.get node_ctxt.store
 
@@ -1067,87 +1075,7 @@ let splitting_period node_ctxt =
 let save_context_split_level node_ctxt level =
   Store.State.Last_context_split.set node_ctxt.store level
 
-let candidate_gc_level node_ctxt =
-  let open Lwt_result_syntax in
-  let* history_mode = get_history_mode node_ctxt in
-  match history_mode with
-  | Archive ->
-      (* Never call GC in archive mode *)
-      return_none
-  | Full ->
-      (* GC up to LCC in full mode *)
-      let+ lcc = last_seen_lcc node_ctxt in
-      Some lcc.level
-
-let gc ?(wait_finished = false) ?(force = false) node_ctxt ~(level : int32) =
-  let open Lwt_result_syntax in
-  (* [gc_level] is the level corresponding to the hash on which GC will be
-     called. *)
-  let* gc_level = candidate_gc_level node_ctxt in
-  let* last_gc_target =
-    Store.State.Last_successful_gc_target.get node_ctxt.store
-  in
-  let last_gc_target =
-    Option.value last_gc_target ~default:node_ctxt.genesis_info.level
-  in
-  let frequency =
-    match node_ctxt.config.gc_parameters.frequency_in_blocks with
-    | Some f -> f
-    | None -> Int32.of_int (splitting_period node_ctxt)
-  in
-  match gc_level with
-  | None -> return_unit
-  | Some gc_level
-    when (force || Int32.(sub gc_level last_gc_target >= frequency))
-         && Context.is_gc_finished node_ctxt.context -> (
-      let* hash = hash_of_level node_ctxt gc_level in
-      let* context = Store.L2_blocks.find_context node_ctxt.store hash in
-      match context with
-      | None ->
-          failwith
-            "GC: Could not retrieve context for L2 block %a at %ld"
-            Block_hash.pp
-            hash
-            gc_level
-      | Some context ->
-          let start_timestamp = Time.System.now () in
-          let* gc_lockfile =
-            Lwt_lock_file.lock
-              ~when_locked:`Block
-              ~filename:(gc_lockfile_path ~data_dir:node_ctxt.data_dir)
-          in
-          let*! () = Event.calling_gc ~gc_level ~head_level:level in
-          let*! () =
-            save_gc_info node_ctxt `Started ~at_level:level ~gc_level
-          in
-          Metrics.wrap (fun () ->
-              Metrics.GC.set_oldest_available_level gc_level) ;
-          (* Start both node and context gc asynchronously *)
-          let*! () = Context.gc node_ctxt.context context in
-          let store_gc_promise = Store.gc node_ctxt.store ~level:gc_level in
-          let gc_waiter () =
-            let open Lwt_syntax in
-            Lwt.finalize
-              (fun () ->
-                let* () = Context.wait_gc_completion node_ctxt.context
-                and* (_ : unit tzresult) = store_gc_promise in
-                Metrics.wrap (fun () ->
-                    let stop_timestamp = Time.System.now () in
-                    Metrics.GC.set_process_time
-                    @@ Ptime.diff stop_timestamp start_timestamp) ;
-                let*! () =
-                  save_gc_info node_ctxt `Successful ~at_level:level ~gc_level
-                in
-                Event.gc_finished ~gc_level ~head_level:level)
-              (fun () -> Lwt_lock_file.unlock gc_lockfile)
-          in
-          if wait_finished then
-            let*! () = gc_waiter () in
-            return_unit
-          else (
-            Lwt.dont_wait gc_waiter (fun _exn -> ()) ;
-            return_unit))
-  | _ -> return_unit
+let store_gc node_ctxt = Store.gc node_ctxt.store
 
 let cancel_gc node_ctxt =
   let open Lwt_syntax in

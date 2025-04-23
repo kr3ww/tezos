@@ -192,6 +192,10 @@ val processing_lockfile_path : data_dir:string -> string
 (** The path for the lockfile used in garbage collection. *)
 val gc_lockfile_path : data_dir:string -> string
 
+(** [get_context_hash node_ctxt b] returns the context hash for block [b]. *)
+val get_context_hash :
+  _ t -> Block_hash.t -> Smart_rollup_context_hash.t tzresult Lwt.t
+
 (** [checkout_context node_ctxt block_hash] returns the context at block
     [block_hash]. *)
 val checkout_context :
@@ -386,6 +390,9 @@ val commitment_was_published :
 
 (** [set_lcc t lcc] saves the LCC both on disk and in the node context. It's written in the context iff [lcc] is is younger than its current value. *)
 val set_lcc : _ rw_store -> lcc -> unit tzresult Lwt.t
+
+(** Returned last seen LCC on the known chain of the rollup node. *)
+val last_seen_lcc : _ t -> lcc tzresult Lwt.t
 
 (** [register_published_commitment t c ~first_published_at_level ~level
     ~published_by_us] saves the publishing information for commitment [c] both
@@ -593,14 +600,7 @@ val save_slot_status :
 (* TODO: https://gitlab.com/tezos/tezos/-/issues/4636
    Missing docstrings. *)
 
-(** [gc ?wait_finished ?force node_ctxt level] triggers garbage collection for
-    the node in accordance with [node_ctxt.config.gc_parameters]. Upon
-    completion, all data for L2 levels lower than [level] will be removed. If
-    [wait_finished] is [true], the call blocks until the GC completes, otherwise
-    it is run asynchronously. When [force = true], a GC is triggered
-    independently of [node_ctxt.config.gc_parameters]. *)
-val gc :
-  ?wait_finished:bool -> ?force:bool -> rw -> level:int32 -> unit tzresult Lwt.t
+(** {2 Garbage collection} *)
 
 (** [cancel_gc t] stops any currently ongoing GC. It returns [true] if a GC was
     canceled. *)
@@ -615,8 +615,26 @@ type gc_level = {gc_triggered_at : int32; gc_target : int32}
 val get_gc_info :
   _ t -> [`Started | `Successful] -> gc_level option tzresult Lwt.t
 
+(** [save_gc_info store step ~at_level ~gc_level] saves garbage collection
+    information to the store. The [step] parameter indicates whether this is
+    recording the start of a GC operation [`Started] or its successful
+    completion [`Successful]. The [at_level] parameter specifies the level
+    at which the GC was triggered, and [gc_level] indicates the target level
+    up to which data will be garbage collected. *)
+val save_gc_info :
+  _ rw_store ->
+  [`Started | `Successful] ->
+  at_level:int32 ->
+  gc_level:int32 ->
+  unit Lwt.t
+
 (** The first non garbage collected level available in the node. *)
 val first_available_level : _ t -> int32 tzresult Lwt.t
+
+(** [last_successful_gc_target node_ctxt] returns the level up to which data was
+    successfully garbage collected in the last completed GC operation. If no
+    successful GC has been performed yet, returns the genesis level. *)
+val last_successful_gc_target : _ t -> int32 tzresult Lwt.t
 
 (** [check_level_available node_ctxt level] resolves with an error if the
     [level] is before the first non garbage collected level. *)
@@ -626,9 +644,18 @@ val check_level_available : _ t -> int32 -> unit tzresult Lwt.t
     challenge window / 5. *)
 val splitting_period : _ t -> int
 
+(** [get_last_context_split_level node_ctxt] returns the level at which the
+    context was last split (for future garbage collections). Returns [None] if
+    no context split has occurred yet. *)
 val get_last_context_split_level : _ t -> int32 option tzresult Lwt.t
 
+(** [save_context_split_level node_ctxt level] records [level] as the most
+    recent level at which the context was split (starting a new chunk). *)
 val save_context_split_level : _ rw_store -> int32 -> unit tzresult Lwt.t
+
+(** [store_gc node_ctxt ~level] triggers garbage collection in the store
+    removing data before the specified [level]. *)
+val store_gc : _ rw_store -> level:int32 -> unit tzresult Lwt.t
 
 (** {2 Helpers} *)
 
