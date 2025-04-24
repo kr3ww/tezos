@@ -477,6 +477,11 @@ module Manager : sig
      mutez. *)
   val transfer : ?dest:Account.key -> ?amount:int -> unit -> payload
 
+  (** [stake ~source amount] builds a "stake" pseudo-operation (which
+      is actually a transfer operation to the source, with the "stake"
+      entrypoint). *)
+  val stake : source:Account.key -> Tez.t -> payload
+
   (** [origination ?(init_balance=0) ~code ~init_storage ()]
      builds an origination operation. *)
   val origination :

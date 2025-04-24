@@ -740,8 +740,18 @@ module Manager = struct
   let transfer ?(dest = Constant.bootstrap2) ?(amount = 1_000_000) () =
     Transfer {amount; dest = dest.public_key_hash; parameters = None}
 
+  let unit_arg = `O [("prim", `String "Unit")]
+
+  let stake ~(source : Account.key) amount =
+    Transfer
+      {
+        amount = Tez.to_mutez amount;
+        dest = source.public_key_hash;
+        parameters = Some {entrypoint = "stake"; arg = unit_arg};
+      }
+
   let call ?(dest = "KT1LfQjDNgPpdwMHbhzyQcD8GTE2L4rwxxpN") ?(amount = 0)
-      ?(entrypoint = "default") ?(arg = `O [("prim", `String "Unit")]) () =
+      ?(entrypoint = "default") ?(arg = unit_arg) () =
     Transfer {amount; dest; parameters = Some {entrypoint; arg}}
 
   let update_consensus_key ~public_key ?proof () =
@@ -867,9 +877,16 @@ module Manager = struct
        operation. They are close from the default values set by the
        client. *)
     match payload with
-    | Transfer _ ->
+    | Transfer {parameters; _} ->
         let fee = Option.value fee ~default:1_000 in
-        let gas_limit = Option.value gas_limit ~default:3_040 in
+        let gas_limit =
+          match gas_limit with
+          | Some v -> v
+          | None -> (
+              match parameters with
+              | Some {entrypoint = "stake"; arg = _} -> 4_000
+              | _ -> 3_040)
+        in
         let storage_limit = Option.value storage_limit ~default:257 in
         {source; counter; fee; gas_limit; storage_limit; payload}
     | Dal_publish_commitment _ ->

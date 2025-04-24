@@ -2528,6 +2528,7 @@ val init_with_node :
   ?nodes_args:Node.argument list ->
   ?keys:Account.key list ->
   ?rpc_external:bool ->
+  ?patch_config:(JSON.t -> JSON.t) ->
   ?dal_node:Dal_node.t ->
   ?remote_signer:Uri.t ->
   [`Client | `Light | `Proxy] ->
@@ -2565,6 +2566,7 @@ val init_with_protocol :
   ?timestamp:timestamp ->
   ?keys:Account.key list ->
   ?rpc_external:bool ->
+  ?patch_config:(JSON.t -> JSON.t) ->
   ?dal_node:Dal_node.t ->
   ?remote_signer:Uri.t ->
   [`Client | `Light | `Proxy] ->

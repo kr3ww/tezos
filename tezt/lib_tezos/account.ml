@@ -182,3 +182,18 @@ let parse_client_output ~alias ~client_output =
     | _ -> Test.fail "Could not parse [show address] output: %s" client_output
   in
   {alias; public_key_hash; public_key; secret_key}
+
+(* Only keep the first 10 characters of hashes to print. *)
+let shorten s = try String.sub s 0 10 with Invalid_argument _ -> s
+
+let pp_key_short fmt {alias; public_key_hash; public_key = _; secret_key = _} =
+  Format.fprintf fmt "%s(%s)" alias (shorten public_key_hash)
+
+let pp_known_addresses fmt known_addresses =
+  Format.fprintf
+    fmt
+    "[@,@[<v2>  %a@]@,]"
+    (Format.pp_print_list
+       ~pp_sep:(fun fmt () -> Format.fprintf fmt ";@,")
+       (fun fmt (alias, pkh) -> Format.fprintf fmt "(%s, %s)" alias pkh))
+    known_addresses

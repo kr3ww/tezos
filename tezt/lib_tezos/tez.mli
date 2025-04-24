@@ -49,6 +49,12 @@ val zero : t
 (** 1 tez *)
 val one : t
 
+(** 1 mutez *)
+val one_mutez : t
+
+(** Pretty printer for [t]. *)
+val pp : Format.formatter -> t -> unit
+
 (** Convert [t] to a string. *)
 val to_string : t -> string
 

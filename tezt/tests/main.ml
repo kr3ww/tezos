@@ -153,6 +153,7 @@ let register_protocol_tests_that_use_supports_correctly () =
   Contract_mini_scenarios.register ~protocols ;
   Contract_bootstrap.register ~protocols ;
   Create_contract.register ~protocols ;
+  Delegators_contribution.register ~protocols ;
   Deposits_limit.register ~protocols ;
   Double_bake.register ~protocols ;
   Double_consensus.register ~protocols ;

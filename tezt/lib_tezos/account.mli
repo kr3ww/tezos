@@ -56,7 +56,7 @@ val key_typ : key Check.typ
     [signer]'s secret key. Returns the corresponding Tezos signature. This
     function can be used to sign transactions, blocks, etc. depending on
     the given [watermark].
-
+  
     Used for regular accounts. *)
 val sign_bytes :
   ?watermark:Tezos_crypto.Signature.watermark ->
@@ -102,3 +102,14 @@ v}
     and returns the corresponding key.
 *)
 val parse_client_output : alias:string -> client_output:string -> key
+
+(** Truncates a string to its first 10 characters (if it is already
+    shorter, returns the whole string). Used to only print the prefix
+    of hashes to avoid bloating the logs. *)
+val shorten : string -> string
+
+(** Only prints the alias and beginning of the pkh. *)
+val pp_key_short : Format.formatter -> key -> unit
+
+(** Pretty prints the output of {!Client.list_known_addresses}. *)
+val pp_known_addresses : Format.formatter -> (string * string) list -> unit
