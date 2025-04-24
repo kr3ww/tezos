@@ -2365,6 +2365,47 @@ let test_estimate_gas_additionnal_field =
   in
   register_both ~title ~tags test_f
 
+let test_estimate_gas_with_da_fees_and_variable_gas_price_field =
+  let test_f ~protocol:_ ~evm_setup =
+    (* large request *)
+    let* simple_storage_resolved = simple_storage evm_setup.evm_version in
+    let data = read_file simple_storage_resolved.bin in
+    let eth_call gas_price =
+      [
+        ( "from",
+          Ezjsonm.encode_string @@ "0x6ce4d79d4e77402e1ef3417fdda433aa744c6e1c"
+        );
+        ("data", Ezjsonm.encode_string @@ "0x" ^ data);
+        ("gasPrice", `String (string_of_int gas_price));
+      ]
+    in
+    let*@ low_gas_price_gas_unit =
+      Rpc.estimate_gas (eth_call 1) evm_setup.evm_node
+    in
+    let*@ high_gas_price_gas_unit =
+      Rpc.estimate_gas (eth_call 1000) evm_setup.evm_node
+    in
+    Check.((high_gas_price_gas_unit < low_gas_price_gas_unit) int64)
+      ~error_msg:"Expected %L < %R" ;
+    unit
+  in
+  let title = "eth_estimateGas with da_fees and gasPrice" in
+  let tags =
+    [
+      "evm";
+      "eth_estimategas";
+      "da_fees";
+      "gas_price";
+      "simulate";
+      "simple_storage";
+    ]
+  in
+  register_both
+    ~da_fee_per_byte:(Wei.of_eth_string "0.0001")
+    ~title
+    ~tags
+    test_f
+
 let test_eth_call_storage_contract =
   let test_f ~protocol:_
       ~evm_setup:({evm_node; endpoint; evm_version; _} as evm_setup) =
@@ -6629,6 +6670,7 @@ let register_evm_node ~protocols =
   test_withdraw_via_calls protocols ;
   test_estimate_gas protocols ;
   test_estimate_gas_additionnal_field protocols ;
+  test_estimate_gas_with_da_fees_and_variable_gas_price_field protocols ;
   test_kernel_upgrade_epoch protocols ;
   test_kernel_upgrade_delay protocols ;
   test_kernel_upgrade_evm_to_evm protocols ;

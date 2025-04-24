@@ -13,6 +13,9 @@
 
 ### RPCs changes
 
+- `eth_estimateGas` field `gasPrice` is now used for estimating the
+  da_fees. (!17842)
+
 ### Metrics changes
 
 ### Command-line interface changes

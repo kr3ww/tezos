@@ -110,7 +110,7 @@ module Make (SimulationBackend : SimulationBackend) = struct
     in
     Lwt.return (Simulation.gas_estimation bytes)
 
-  (** [gas_for_fees simulation_state tx_data] returns the DA fees, i.e.
+  (** [gas_for_fees simulation_state call] returns the DA fees, i.e.
       the gas unit necessary for the data availability.
 
       The gas for fees must be computed based on a context, to retrieve
@@ -125,8 +125,14 @@ module Make (SimulationBackend : SimulationBackend) = struct
       The whole point of this function is to avoid an unncessary call
       to the WASM PVM to improve the performances.
   *)
-  let gas_for_fees simulation_state tx_data : (Z.t, tztrace) result Lwt.t =
+  let gas_for_fees simulation_state (call : Ethereum_types.call) :
+      (Z.t, tztrace) result Lwt.t =
     let open Lwt_result_syntax in
+    let tx_data =
+      match call.data with
+      | Some (Hash (Hex data)) -> `Hex data |> Hex.to_bytes_exn
+      | None -> Bytes.empty
+    in
     let read_qty path =
       let+ bytes = SimulationBackend.read simulation_state path in
       Option.map Ethereum_types.decode_number_le bytes
@@ -135,15 +141,19 @@ module Make (SimulationBackend : SimulationBackend) = struct
       Durable_storage.da_fee_per_byte (SimulationBackend.read simulation_state)
     in
     let* (Qty gas_price) =
-      (* In future iterations of the kernel, the default value will be
-         written to the storage. This default value will no longer need to
-         be declared here. *)
-      let path = Durable_storage_path.minimum_base_fee_per_gas in
-      let* gas_price_opt = read_qty path in
-      match gas_price_opt with
-      | None ->
-          return (Ethereum_types.quantity_of_z (Z.of_string "1_000_000_000"))
+      match call.gasPrice with
       | Some gas_price -> return gas_price
+      | None -> (
+          let path = Durable_storage_path.minimum_base_fee_per_gas in
+          let* gas_price_opt = read_qty path in
+          match gas_price_opt with
+          | None ->
+              (* In future iterations of the kernel, the default value will be
+                 written to the storage. This default value will no longer need to
+                 be declared here. *)
+              return
+                (Ethereum_types.quantity_of_z (Z.of_string "1_000_000_000"))
+          | Some gas_price -> return gas_price)
     in
     let da_fee = Fees.gas_for_fees ~da_fee_per_byte ~gas_price tx_data in
     return da_fee
@@ -204,12 +214,7 @@ module Make (SimulationBackend : SimulationBackend) = struct
         else
           (* If enabled, previous simulation did not take into account
              da fees, we need to add extra units here. *)
-          let tx_data =
-            match call.data with
-            | Some (Hash (Hex data)) -> `Hex data |> Hex.to_bytes_exn
-            | None -> Bytes.empty
-          in
-          let* da_fees = gas_for_fees simulation_state tx_data in
+          let* da_fees = gas_for_fees simulation_state new_call in
           let (Qty gas) = gas in
           return @@ quantity_of_z @@ Z.add gas da_fees
     | Ok (Ok {gas_used = None; _}) ->
