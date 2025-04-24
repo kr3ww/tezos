@@ -540,6 +540,10 @@ module Make_s
     (* TODO: remove this and merge [classify_operation_aux] and
        [classify_operation] once protocol U is reached. *)
     let open Lwt_syntax in
+    Format.printf
+      "Classify pending operation: %d@."
+      (Pending_ops.cardinal shell.pending) ;
+    let before = Time.System.now () in
     let* r =
       Pending_ops.fold_es
         (fun status_and_priority
@@ -587,6 +591,9 @@ module Make_s
           Mempool.empty,
           shell.parameters.limits.operations_batch_size )
     in
+    let after = Time.System.now () in
+    let duration = Ptime.diff after before |> Ptime.Span.to_float_s in
+    Format.printf "Classify pending operations duration: %f@." duration ;
     match r with
     | Error (state, advertisable_mempool, validated_mempool) ->
         (* Early return after iteration limit was reached *)
@@ -750,6 +757,7 @@ module Make_s
     let notifier = mk_notifier pv.operation_stream in
     if Pending_ops.is_empty pv.shell.pending then Lwt.return_unit
     else
+      let () = Format.printf "%s@." __LOC__ in
       let* () = Events.(emit processing_operations) () in
       let* validation_state, advertisable_mempool, validated_mempool =
         (classify_pending_operations
@@ -940,6 +948,7 @@ module Make_s
                 (Block_hash.Set.cardinal pv.shell.live_blocks)
             else
               let notifier = mk_notifier pv.operation_stream in
+              let () = Format.printf "%s@." __LOC__ in
               let*! validation_state, validated_operation, to_handle =
                 legacy_classify_operation
                   pv.shell
