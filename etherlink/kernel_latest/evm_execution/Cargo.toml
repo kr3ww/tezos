@@ -27,6 +27,7 @@ alloy-primitives.workspace = true
 hex.workspace = true
 rlp.workspace = true
 const-decoder.workspace = true
+base64ct.workspace = true
 
 enum_dispatch.workspace = true
 
@@ -35,6 +36,8 @@ sha2.workspace = true
 sha3.workspace = true
 ripemd.workspace = true
 libsecp256k1.workspace = true
+p256.workspace = true
+getrandom = { version = "=0.2.15", features = ["custom"] }
 
 evm.workspace = true
 aurora-engine-modexp.workspace = true
@@ -65,6 +68,8 @@ tezos-smart-rollup-mock = { workspace = true, optional = true }
 pretty_assertions.workspace = true
 
 tezos-smart-rollup-mock.workspace = true
+
+rstest.workspace = true
 
 [features]
 execution-test-utils = []

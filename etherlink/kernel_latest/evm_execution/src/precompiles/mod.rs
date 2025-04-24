@@ -21,6 +21,7 @@ mod identity;
 mod modexp;
 pub(crate) mod reentrancy_guard;
 mod revert;
+mod secp256r1;
 mod withdrawal;
 mod zero_knowledge;
 
@@ -281,6 +282,11 @@ mod tick_model {
         30_000_000
     }
 
+    // TODO compute nb of ticks
+    pub fn ticks_of_p256_verify() -> u64 {
+        30_000_000
+    }
+
     pub fn ticks_of_blake2f(rounds: u32) -> u64 {
         1_850_000 + 3_200 * rounds as u64
     }
@@ -349,7 +355,7 @@ mod test_helpers {
             H160::zero(),
         );
         let mut evm_account_storage = init_evm_account_storage().unwrap();
-        let precompiles = precompile_set::<MockKernelHost>(false);
+        let precompiles = precompile_set::<MockKernelHost>(false, false);
         let config = EVMVersion::current_test_config();
         let gas_price = U256::from(21000);
 
