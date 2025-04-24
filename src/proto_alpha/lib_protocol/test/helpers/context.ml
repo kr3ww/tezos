@@ -634,6 +634,21 @@ module Delegate = struct
       Protocol.Tez_repr.to_mutez weighted_delegated |> Tez.of_mutez_exn
     in
     return {frozen; weighted_delegated}
+
+  let staking_power_for_cycle ctxt cycle pkh =
+    let open Lwt_result_wrap_syntax in
+    let* alpha_ctxt = get_alpha_ctxt ctxt in
+    let*@ stakes =
+      Protocol.Alpha_context.Stake_distribution.Internal_for_tests
+      .get_selected_distribution
+        alpha_ctxt
+        cycle
+    in
+    let stake_opt =
+      List.assoc ~equal:Signature.Public_key_hash.equal pkh stakes
+    in
+    let stake = Option.value ~default:Protocol.Stake_repr.zero stake_opt in
+    return @@ Protocol.Stake_repr.staking_weight stake
 end
 
 module Sc_rollup = struct
