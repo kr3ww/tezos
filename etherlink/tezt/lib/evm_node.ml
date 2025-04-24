@@ -1990,7 +1990,7 @@ let replay_blueprint ?(profile = false) ~from evm_node =
       data_dir evm_node;
       "--disable-da-fees";
     ]
-    @ if profile then ["--profile"] else []
+    @ if profile then ["--profile"; "minimal"] else []
   in
   let run process = Process.check process in
   let process = spawn_command evm_node args in

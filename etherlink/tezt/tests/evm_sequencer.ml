@@ -13076,25 +13076,93 @@ let extract_components ~pk ~expected_sig =
 
   (* Extract x and y from the 65-byte public key (first byte is 0x04) *)
   let pk_bytes = pk in
-  let x = sub pk_bytes 1 32 in
-  let y = sub pk_bytes 33 32 in
+  let x = sub pk_bytes 0 31 in
+  let y = sub pk_bytes 32 32 in
 
   (r, s, x, y)
 
+let extract_second_number s =
+  let lines = String.split_on_char '\n' s in
+  int_of_string (List.nth lines 1)
+
+let read_profile_csv evm_node head =
+  let data_dir = Evm_node.data_dir evm_node in
+  let path =
+    Filename.concat data_dir
+    @@ Printf.sprintf "kernel_logs/replay_%ld_profile.csv" head
+  in
+  if Sys.file_exists path then (
+    let* content = Lwt_io.(with_file ~mode:input path read) in
+    Log.info "Replay profile CSV at %s:\n%s" path content ;
+    return (extract_second_number content))
+  else (
+    Log.warn "Replay profile CSV not found at %s" path ;
+    failwith "error")
+
+let extract_nb_txs line =
+  let re = Str.regexp "containing \\([0-9]+\\) transaction(s?)" in
+  try
+    ignore (Str.search_forward re line 0) ;
+    int_of_string (Str.matched_group 1 line)
+  with Not_found ->
+    failwith ("Could not find “containing <n> transaction(s)” in: " ^ line)
+
+let read_kernel_log evm_node head =
+  let data_dir = Evm_node.data_dir evm_node in
+  let path =
+    Filename.concat data_dir @@ Printf.sprintf "kernel_logs/replay_%ld" head
+  in
+  if Sys.file_exists path then (
+    let* content = Lwt_io.(with_file ~mode:input path read) in
+    Log.info "Replay profile CSV at %s:\n%d" path (extract_nb_txs content) ;
+    return (extract_nb_txs content))
+  else (
+    Log.warn "Replay profile CSV not found at %s" path ;
+    failwith "error")
+
 let test_secp256r1_precompile =
-  let commitment_period = 5 and challenge_window = 5 in
   register_all
     ~tags:["secp256r1"; "precompile"]
     ~title:"Test Secp256r1 precompile for ECDSA signature verification"
-    ~commitment_period
-    ~challenge_window
     ~use_multichain:Register_without_feature
     ~time_between_blocks:Nothing
     ~kernels:[Kernel.Ghostnet; Kernel.Latest]
-  @@ fun {sequencer; observer; evm_version; _} _protocol ->
-  let produce_block () = Rpc.produce_block sequencer in
+  @@ fun {sequencer; observer; evm_version; sc_rollup_node; proxy; client; _}
+             _protocol ->
+  let produce_block () = produce_block sequencer in
+  let* () = Evm_node.terminate sequencer in
+  let* () =
+    Evm_node.run ~extra_arguments:["--rpc-batch-limit"; "unlimited"] sequencer
+  in
 
   let endpoint = Evm_node.endpoint sequencer in
+
+  let bootstrap = Eth_account.bootstrap_accounts.(0) in
+
+  (* Generate 50 fresh accounts with private keys *)
+  let* fresh_accounts =
+    List.init 10 (fun _ ->
+        let* a = Eth_cli.gen_eth_account () in
+        return a)
+    |> Lwt.all
+  in
+
+  (* Transfer funds from bootstrap to fresh accounts *)
+  let* () =
+    fresh_accounts
+    |> Lwt_list.iter_s (fun acct ->
+           let* _tx =
+             (fun () ->
+               Eth_cli.transaction_send
+                 ~endpoint
+                 ~source_private_key:bootstrap.private_key
+                 ~value:Wei.(of_eth_int 1)
+                 ~to_public_key:acct.Eth_account.address
+                 ())
+             |> wait_for_application ~produce_block
+           in
+           return ())
+  in
 
   let* secp256r1_contract =
     Solidity_contracts.call_secp256r1_precompile evm_version
@@ -13116,28 +13184,28 @@ let test_secp256r1_precompile =
     |> wait_for_application ~produce_block
   in
 
-  let msg =
-    Bytes.of_string
-      "\x1c\xcb\xe9\x1c\x07\x5f\xc7\xf4\xf0\x33\xbf\xa2\x48\xdb\x8f\xcc\xd3\x56\x5d\xe9\x4b\xbf\xb1\x2f\x3c\x59\xff\x46\xc2\x71\xbf\x83"
-  in
-  let _sk =
-    Bytes.of_string
-      "\x51\x9b\x42\x3d\x71\x5f\x8b\x58\x1f\x4f\xa8\xee\x59\xf4\x77\x1a\x5b\x44\xc8\x13\x0b\x4e\x3e\xac\xca\x54\xa5\x6d\xda\x72\xb4\x64"
-  in
-  let pk =
-    Bytes.of_string
-      "\x04\x1c\xcb\xe9\x1c\x07\x5f\xc7\xf4\xf0\x33\xbf\xa2\x48\xdb\x8f\xcc\xd3\x56\x5d\xe9\x4b\xbf\xb1\x2f\x3c\x59\xff\x46\xc2\x71\xbf\x83\xce\x40\x14\xc6\x88\x11\xf9\xa2\x1a\x1f\xdb\x2c\x0e\x61\x13\xe0\x6d\xb7\xca\x93\xb7\x40\x4e\x78\xdc\x7c\xcd\x5c\xa8\x9a\x4c\xa9"
-  in
-  let expected_sig =
-    Bytes.of_string
-      "\xf3\xac\x80\x61\xb5\x14\x79\x5b\x88\x43\xe3\xd6\x62\x95\x27\xed\x2a\xfd\x6b\x1f\x6a\x55\x5a\x7a\xca\xbb\x5e\x6f\x79\xc8\xc2\xac\xcf\xa7\x40\xfe\xc7\x67\x96\xd2\xe3\x92\x16\xbe\x7e\xbf\x58\x0e\xa3\xc0\xef\x4b\xb0\x0a\xb2\xe7\xe4\x20\x84\x34\xf4\x5f\x8c\x9c"
-  in
+  let module P256 = Tezos_crypto.Hacl.P256 in
+  let verify_random_signature source_private_key =
+    let pk, sk = P256.keypair () in
 
-  let r, s, x, y = extract_components ~pk ~expected_sig in
+    let msg_ = Bytes.of_string "hello" in
 
-  let* tx_hash =
+    (* Compute the SHA-256 hash used in the actual ECDSA operation *)
+    let msg = Tezos_crypto.Hacl.Hash.SHA256.digest msg_ in
+
+    (* Sign and verify *)
+    let sig_ = P256.sign ~sk ~msg in
+    let is_valid = P256.verify ~pk ~msg ~signature:sig_ in
+
+    assert is_valid ;
+
+    let bytes =
+      Hacl_star.Hacl.P256.compressed_to_raw (P256.to_bytes pk) |> Option.get
+    in
+
+    let r, s, x, y = extract_components ~pk:bytes ~expected_sig:sig_ in
     Eth_cli.contract_send
-      ~source_private_key:sender.Eth_account.private_key
+      ~source_private_key
       ~endpoint
       ~abi_label:secp256r1_contract.label
       ~address:secp256r1_contract_address
@@ -13150,6 +13218,10 @@ let test_secp256r1_precompile =
            Hex.(show (of_bytes x))
            Hex.(show (of_bytes y)))
       ~gas:30_000_000
+  in
+
+  let* tx_hash =
+    verify_random_signature sender.Eth_account.private_key
     |> wait_for_application ~produce_block
   in
 
@@ -13162,14 +13234,41 @@ let test_secp256r1_precompile =
         "Expecting the signature to verify correctly with the secp256r1 \
          signature verification precompile") ;
 
-  let*@ head = Rpc.block_number sequencer in
+  let replay n =
+    let senders =
+      Array.init n (fun i ->
+          List.nth fresh_accounts i |> fun a -> a.Eth_account.private_key)
+    in
+    let* _txs =
+      (fun () ->
+        Array.(map (fun s -> verify_random_signature s ()) senders |> to_list)
+        |> Lwt.all)
+      |> wait_for_application ~produce_block
+    in
 
-  let*! () =
-    Evm_node.replay_blueprint
-      ~from:Int32.(to_string (pred head))
-      ~profile:true
-      observer
+    let* () = bake_until_sync ~sc_rollup_node ~client ~sequencer ~proxy () in
+
+    let*@ head = Rpc.block_number sequencer in
+
+    let block_nb = Int32.pred head in
+
+    let*! () =
+      Evm_node.replay_blueprint
+        ~from:(Int32.to_string block_nb)
+        ~profile:true
+        observer
+    in
+
+    (* extract nb of txs in block *)
+    let* ticks = read_profile_csv observer block_nb in
+    let* n_sigs = read_kernel_log observer block_nb in
+    if n_sigs >= 1 then
+      assert (Float.(div (of_int ticks) (of_int n_sigs)) <= 30_000_000.) ;
+    return ()
   in
+  let* _ = replay 10 in
+  let* _ = replay 5 in
+  let* _ = replay 0 in
 
   unit
 
