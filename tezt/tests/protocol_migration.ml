@@ -518,8 +518,7 @@ let start_protocol ?consensus_threshold ?round_duration
     ~parameter_file
     client
 
-(** Test that migration occurring through agnostic baker daemons does not halt the
-    chain.
+(** Test that migration occurring through baker daemons does not halt the chain.
 
     This has become an issue of sort after updating the consensus protocol to
     Tenderbake.  For one, attestations have become mandatory, and not only a sign
@@ -539,7 +538,7 @@ let test_migration_with_bakers ?(migration_level = 4)
           daemon(s)"
          (Protocol.tag migrate_from)
          (Protocol.tag migrate_to)
-         "agnostic_baker")
+         "baker")
     ~tags:
       [
         team;
@@ -569,10 +568,8 @@ let test_migration_with_bakers ?(migration_level = 4)
       (fun account -> account.Account.alias)
       (Array.to_list Account.Bootstrap.keys)
   in
-  Log.info "Launching an agnostic baker" ;
-  let* _agnostic_baker =
-    Baker.init ~name:"agnostic_baker" node client ~delegates
-  in
+  Log.info "Launching a baker" ;
+  let* _baker = Baker.init ~name:"baker" node client ~delegates in
   let* _ret = Node.wait_for_level node migration_level in
   let* () =
     check_adaptive_issuance_launch_cycle ~loc:__LOC__ ~migrate_from client
@@ -853,7 +850,7 @@ let test_forked_migration_bakers ~migrate_from ~migrate_to =
     ~uses:[Constant.octez_baker]
     ~title:
       (Printf.sprintf
-         "agnostic baker forked migration blocks from %s to %s"
+         "baker forked migration blocks from %s to %s"
          (Protocol.tag migrate_from)
          (Protocol.tag migrate_to))
   @@ fun () ->
@@ -886,8 +883,8 @@ let test_forked_migration_bakers ~migrate_from ~migrate_to =
   and* () = connect cn2 cn3 in
 
   Log.info
-    "Partition bootstrap delegates into 3 groups. Start agnostic bakers on a \
-     separate node for each group of delegates." ;
+    "Partition bootstrap delegates into 3 groups. Start bakers on a separate \
+     node for each group of delegates." ;
   (* The groups are chosen considering baker rights at levels 4 and 5,
      see comment further below. *)
   let group1 =
@@ -902,8 +899,8 @@ let test_forked_migration_bakers ~migrate_from ~migrate_to =
     Format.pp_print_list ~pp_sep Format.pp_print_string
   in
 
-  let agnostic_baker (node, client, delegates) =
-    let name = sf "agnostic_baker_%s" (Node.name node) in
+  let baker (node, client, delegates) =
+    let name = sf "baker_%s" (Node.name node) in
     Log.info "Start %s for %a." name pp_delegates delegates ;
     let* baker = Baker.init ~name ~delegates node client in
     Baker.log_block_injection ~color:Log.Color.FG.yellow baker ;
@@ -966,21 +963,18 @@ let test_forked_migration_bakers ~migrate_from ~migrate_to =
   in
 
   let* () =
-    let* agnostic_baker1 = agnostic_baker group1
-    and* _agnostic_baker2 = agnostic_baker group2
-    and* agnostic_baker3 = agnostic_baker group3 in
+    let* baker1 = baker group1
+    and* _baker2 = baker group2
+    and* baker3 = baker group3 in
     let* () = start_protocol () in
     let* () =
       check_adaptive_issuance_launch_cycle ~loc:__LOC__ ~migrate_from client1
     in
-    let* () = wait_for_qc_at_level agnostic_baker1 pre_migration_level in
+    let* () = wait_for_qc_at_level baker1 pre_migration_level in
     let* () = disconnect_clusters () in
     let wait_for () =
-      let* () =
-        wait_for_post_migration_proposal agnostic_baker1 post_migration_level
-      and* () =
-        wait_for_post_migration_proposal agnostic_baker3 post_migration_level
-      in
+      let* () = wait_for_post_migration_proposal baker1 post_migration_level
+      and* () = wait_for_post_migration_proposal baker3 post_migration_level in
       unit
     in
     check_post_migration_proposal ~wait_for
