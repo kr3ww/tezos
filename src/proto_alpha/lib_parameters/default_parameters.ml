@@ -273,8 +273,6 @@ let constants_mainnet : Constants.Parametric.t =
        will not witness any activity from it then.
 
        Last updated in protocol R. *)
-    (* to be removed *)
-    tolerated_inactivity_period = 2;
     tolerated_inactivity_period_high = 12;
     tolerated_inactivity_period_low = 1;
     (* threshold is in per thousand *)
