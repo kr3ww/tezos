@@ -8551,7 +8551,7 @@ let _octez_node =
             ~section:"bin";
         ]
 
-let _octez_agnostic_baker =
+let _octez_baker =
   let (PPX {preprocess; preprocessor_deps}) = ppx_profiler in
   let protocol_deps =
     let deps_for_protocol protocol =
@@ -8567,8 +8567,8 @@ let _octez_agnostic_baker =
   in
   public_exe
     "octez-baker"
-    ~path:"src/bin_agnostic_baker"
-    ~internal_name:"main_agnostic_baker"
+    ~path:"src/bin_baker"
+    ~internal_name:"main_baker"
     ~synopsis:"Tezos: `octez-baker` binary for baking"
     ~preprocess
     ~preprocessor_deps
