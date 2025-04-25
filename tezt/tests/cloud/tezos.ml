@@ -444,8 +444,8 @@ module Client = struct
   end
 end
 
-module Agnostic_baker = struct
-  include Agnostic_baker
+module Baker = struct
+  include Baker
 
   module Agent = struct
     let init ?(group = "L1") ?env ?name ~delegates

@@ -451,9 +451,9 @@ let init_baker_i i (configuration : configuration) cloud ~peers
       (agent, node, name)
   in
   let* baker =
-    toplog "init_baker: Initialize agnostic baker" ;
-    let name = name ^ "-agnostic-baker" in
-    let* agnostic_baker =
+    toplog "init_baker: Initialize baker" ;
+    let name = name ^ "-baker" in
+    let* baker =
       Baker.Agent.init
         ~env:yes_crypto_env
         ~name
@@ -463,9 +463,9 @@ let init_baker_i i (configuration : configuration) cloud ~peers
         cloud
         agent
     in
-    let* () = Baker.wait_for_ready agnostic_baker in
+    let* () = Baker.wait_for_ready baker in
     toplog "init_baker: %s is ready!" name ;
-    Lwt.return agnostic_baker
+    Lwt.return baker
   in
   Lwt.return
     {
