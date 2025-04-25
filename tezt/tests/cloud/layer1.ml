@@ -416,7 +416,7 @@ type bootstrap = {
 type baker = {
   agent : Agent.t;
   node : Node.t;
-  baker : Agnostic_baker.t;
+  baker : Baker.t;
   accounts : string list;
 }
 
@@ -454,7 +454,7 @@ let init_baker_i i (configuration : configuration) cloud ~peers
     toplog "init_baker: Initialize agnostic baker" ;
     let name = name ^ "-agnostic-baker" in
     let* agnostic_baker =
-      Agnostic_baker.Agent.init
+      Baker.Agent.init
         ~env:yes_crypto_env
         ~name
         ~delegates:(List.map (fun ({pkh; _} : baker_account) -> pkh) accounts)
@@ -463,7 +463,7 @@ let init_baker_i i (configuration : configuration) cloud ~peers
         cloud
         agent
     in
-    let* () = Agnostic_baker.wait_for_ready agnostic_baker in
+    let* () = Baker.wait_for_ready agnostic_baker in
     toplog "init_baker: %s is ready!" name ;
     Lwt.return agnostic_baker
   in

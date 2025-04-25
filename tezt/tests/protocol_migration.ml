@@ -571,7 +571,7 @@ let test_migration_with_bakers ?(migration_level = 4)
   in
   Log.info "Launching an agnostic baker" ;
   let* _agnostic_baker =
-    Agnostic_baker.init ~name:"agnostic_baker" node client ~delegates
+    Baker.init ~name:"agnostic_baker" node client ~delegates
   in
   let* _ret = Node.wait_for_level node migration_level in
   let* () =
@@ -778,9 +778,9 @@ let test_forked_migration_manual ?(migration_level = 4)
     (Protocol.name migrate_to) ;
   let* () = connect cn1 cn2 in
 
-  let* baker_1 = Agnostic_baker.init ~delegates:delegates_1 node_1 client_1 in
+  let* baker_1 = Baker.init ~delegates:delegates_1 node_1 client_1 in
 
-  let* baker_2 = Agnostic_baker.init ~delegates:delegates_2 node_2 client_2 in
+  let* baker_2 = Baker.init ~delegates:delegates_2 node_2 client_2 in
 
   let until_level = migration_level + num_blocks_post_migration in
   Log.info "Waiting to reach level %d" until_level ;
@@ -789,8 +789,8 @@ let test_forked_migration_manual ?(migration_level = 4)
     check_adaptive_issuance_launch_cycle ~loc:__LOC__ ~migrate_from client_1
   in
 
-  let* () = Agnostic_baker.terminate baker_1 in
-  let* () = Agnostic_baker.terminate baker_2 in
+  let* () = Baker.terminate baker_1 in
+  let* () = Baker.terminate baker_2 in
   unit
 
 (** Wait for a quorum event on a proposal at the given [level].
@@ -810,7 +810,7 @@ let wait_for_qc_at_level baker level =
   let where = sf "level = %d" level in
   let level_seen = ref false in
   let proposal_waiter =
-    Agnostic_baker.wait_for baker "new_valid_proposal.v0" ~where (fun json ->
+    Baker.wait_for baker "new_valid_proposal.v0" ~where (fun json ->
         let proposal_level = JSON.(json |-> "level" |> as_int) in
         if proposal_level = level then (
           level_seen := true ;
@@ -823,7 +823,7 @@ let wait_for_qc_at_level baker level =
         else None)
   in
   Background.register proposal_waiter ;
-  Agnostic_baker.wait_for baker "qc_reached.v0" ~where (fun (_ : JSON.t) ->
+  Baker.wait_for baker "qc_reached.v0" ~where (fun (_ : JSON.t) ->
       if !level_seen then Some () else None)
 
 let get_block_at_level level client =
@@ -832,7 +832,7 @@ let get_block_at_level level client =
     (RPC.get_chain_block ~version:"1" ~block:(string_of_int level) ())
 
 let wait_for_post_migration_proposal baker post_migration_level =
-  Agnostic_baker.wait_for baker "new_valid_proposal.v0" (fun json ->
+  Baker.wait_for baker "new_valid_proposal.v0" (fun json ->
       let level = JSON.(json |-> "level" |> as_int) in
       if level = post_migration_level then Some ()
       else if level > post_migration_level then
@@ -905,8 +905,8 @@ let test_forked_migration_bakers ~migrate_from ~migrate_to =
   let agnostic_baker (node, client, delegates) =
     let name = sf "agnostic_baker_%s" (Node.name node) in
     Log.info "Start %s for %a." name pp_delegates delegates ;
-    let* baker = Agnostic_baker.init ~name ~delegates node client in
-    Agnostic_baker.log_block_injection ~color:Log.Color.FG.yellow baker ;
+    let* baker = Baker.init ~name ~delegates node client in
+    Baker.log_block_injection ~color:Log.Color.FG.yellow baker ;
     return baker
   in
 

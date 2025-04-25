@@ -2886,7 +2886,7 @@ let test_attester_with_daemon protocol parameters cryptobox node client dal_node
   let run_baker delegates target_level =
     let* baker =
       let dal_node_rpc_endpoint = Dal_node.as_rpc_endpoint dal_node in
-      Agnostic_baker.init
+      Baker.init
         ~event_sections_levels:[(Protocol.name protocol ^ ".baker", `Debug)]
         ~dal_node_rpc_endpoint
         ~delegates
@@ -2895,7 +2895,7 @@ let test_attester_with_daemon protocol parameters cryptobox node client dal_node
         client
     in
     let* _ = Node.wait_for_level node target_level in
-    Agnostic_baker.terminate baker
+    Baker.terminate baker
   in
 
   (* Test goal: the published slot at levels in [first_level, intermediary_level - 1]
@@ -3383,7 +3383,7 @@ let e2e_test_script ?expand_test:_ ?(beforehand_slot_injection = 1)
     "[e2e.start_baker] spawn a baker daemon with all bootstrap accounts@." ;
   let* _baker =
     let dal_node_rpc_endpoint = Dal_node.as_rpc_endpoint baker_dal_node in
-    Agnostic_baker.init ~dal_node_rpc_endpoint l1_node l1_client
+    Baker.init ~dal_node_rpc_endpoint l1_node l1_client
   in
 
   (* To be sure that we just moved to [start_dal_slots_level], we wait and extra
@@ -4154,13 +4154,12 @@ let test_baker_registers_profiles _protocol _parameters _cryptobox l1_node
   let* () = Dal_node.terminate dal_node in
   let baker =
     let dal_node_rpc_endpoint = Dal_node.as_rpc_endpoint dal_node in
-    Agnostic_baker.create ~dal_node_rpc_endpoint l1_node client ~delegates
+    Baker.create ~dal_node_rpc_endpoint l1_node client ~delegates
   in
   let wait_for_attestation_event =
-    Agnostic_baker.wait_for baker "failed_to_get_attestations.v0" (fun _json ->
-        Some ())
+    Baker.wait_for baker "failed_to_get_attestations.v0" (fun _json -> Some ())
   in
-  let* () = Agnostic_baker.run baker in
+  let* () = Baker.run baker in
   let* () = wait_for_attestation_event in
   let* _lvl = Node.wait_for_level l1_node 3 in
 
@@ -4485,9 +4484,9 @@ let test_migration_accuser_issue ~migrate_from ~migrate_to =
 
     let baker =
       let dal_node_rpc_endpoint = Dal_node.as_rpc_endpoint dal_node in
-      Agnostic_baker.create ~dal_node_rpc_endpoint node client
+      Baker.create ~dal_node_rpc_endpoint node client
     in
-    let* () = Agnostic_baker.run baker in
+    let* () = Baker.run baker in
 
     let* _level = Node.wait_for_level node migration_level in
     Log.info "migrated to next protocol, starting a second DAL node accuser" ;
@@ -4502,7 +4501,7 @@ let test_migration_accuser_issue ~migrate_from ~migrate_to =
     let* () = Dal_node.run accuser ~wait_ready:true in
 
     let* _level = Node.wait_for_level node last_level in
-    let* () = Agnostic_baker.terminate baker in
+    let* () = Baker.terminate baker in
 
     Lwt_list.iter_s
       (fun delegate ->
@@ -4718,7 +4717,7 @@ let test_restart_dal_node _protocol dal_parameters _cryptobox node client
   in
   let* baker =
     let dal_node_rpc_endpoint = Dal_node.as_rpc_endpoint dal_node in
-    Agnostic_baker.init
+    Baker.init
       ~delegates:all_pkhs
       ~liquidity_baking_toggle_vote:(Some On)
       ~state_recorder:true
@@ -4746,7 +4745,7 @@ let test_restart_dal_node _protocol dal_parameters _cryptobox node client
     wait_for_layer1_final_block dal_node last_finalized_level
   in
   let* _ = Node.wait_for_level node (last_finalized_level + 2) in
-  let* () = Agnostic_baker.terminate baker in
+  let* () = Baker.terminate baker in
   let* () = wait_for_dal_node in
   if profile <> Dal_RPC.Bootstrap then
     let expected_levels =
@@ -7457,7 +7456,7 @@ let scenario_tutorial_dal_baker =
       Log.info "Step 5: Run an Octez baking daemon" ;
       let* _baker =
         let dal_node_rpc_endpoint = Dal_node.as_rpc_endpoint dal_node in
-        Agnostic_baker.init
+        Baker.init
           ~event_sections_levels:[(Protocol.name protocol ^ ".baker", `Debug)]
           ~dal_node_rpc_endpoint
           ~delegates:all_delegates
@@ -10043,7 +10042,7 @@ let use_mockup_node_for_getting_attestable_slots _protocol dal_parameters
   let dal_node_rpc_endpoint =
     Endpoint.make ~host:"localhost" ~scheme:"http" ~port ()
   in
-  let baker = Agnostic_baker.create ~dal_node_rpc_endpoint l1_node client in
+  let baker = Baker.create ~dal_node_rpc_endpoint l1_node client in
 
   Log.info "Publish a slot" ;
   let* (`OpHash _op_hash) =
@@ -10060,11 +10059,11 @@ let use_mockup_node_for_getting_attestable_slots _protocol dal_parameters
   in
 
   Log.info "Start the baker" ;
-  let* () = Agnostic_baker.run baker in
+  let* () = Baker.run baker in
 
   (* +2 blocks for the attested block to be final, +1 for some slack *)
   let* _ = Node.wait_for_level l1_node (publish_level + attestation_lag + 3) in
-  let* () = Agnostic_baker.terminate baker in
+  let* () = Baker.terminate baker in
   let () = Dal_node.Mockup_for_baker.stop dal_node_mockup in
 
   let attested_level = publish_level + attestation_lag in

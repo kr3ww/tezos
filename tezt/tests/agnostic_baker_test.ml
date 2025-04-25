@@ -24,18 +24,14 @@
 let team = Tag.layer1
 
 let wait_for_active_protocol_waiting agnostic_baker =
-  Agnostic_baker.wait_for
-    agnostic_baker
-    "waiting_for_active_protocol.v0"
-    (fun _json -> Some ())
+  Baker.wait_for agnostic_baker "waiting_for_active_protocol.v0" (fun _json ->
+      Some ())
 
 let wait_for_become_old_baker agnostic_baker =
-  Agnostic_baker.wait_for agnostic_baker "become_old_agent.v0" (fun _json ->
-      Some ())
+  Baker.wait_for agnostic_baker "become_old_agent.v0" (fun _json -> Some ())
 
 let wait_for_stopping_baker agnostic_baker =
-  Agnostic_baker.wait_for agnostic_baker "stopping_agent.v0" (fun _json ->
-      Some ())
+  Baker.wait_for agnostic_baker "stopping_agent.v0" (fun _json -> Some ())
 
 let remote_sign client =
   let* () = Client.forget_all_keys client in
@@ -65,14 +61,14 @@ let perform_protocol_migration ?node_name ?client_name ?parameter_file
   in
   let* () = if use_remote_signer then remote_sign client else unit in
   Log.info "Node %s initialized" (Node.name node) ;
-  let baker = Agnostic_baker.create node client in
+  let baker = Baker.create node client in
   let wait_for_active_protocol_waiting =
     wait_for_active_protocol_waiting baker
   in
   Log.info "Starting agnostic baker" ;
-  let* () = Agnostic_baker.run baker in
+  let* () = Baker.run baker in
   let* () = wait_for_active_protocol_waiting in
-  let* () = Agnostic_baker.wait_for_ready baker in
+  let* () = Baker.wait_for_ready baker in
   let* () =
     Client.activate_protocol
       ~protocol:migrate_from
@@ -112,17 +108,15 @@ let perform_protocol_migration ?node_name ?client_name ?parameter_file
   Log.info
     "Check that baker for protocol %s is killed after %d levels"
     (Protocol.tag migrate_from)
-    Agnostic_baker.extra_levels_for_old_baker ;
+    Baker.extra_levels_for_old_baker ;
   let wait_for_stopping_baker = wait_for_stopping_baker baker in
   let* _level =
-    Node.wait_for_level
-      node
-      (migration_level + Agnostic_baker.extra_levels_for_old_baker)
+    Node.wait_for_level node (migration_level + Baker.extra_levels_for_old_baker)
   in
   let* () = wait_for_stopping_baker in
   (* Test that we can still bake after migration *)
   let* _level = Node.wait_for_level node baked_blocks_after_migration in
-  let* () = Agnostic_baker.terminate baker in
+  let* () = Baker.terminate baker in
   unit
 
 let migrate ~migrate_from ~migrate_to ~use_remote_signer =
@@ -179,9 +173,9 @@ let test_start_and_stop () =
     ~uses:[Constant.octez_agnostic_baker]
   @@ fun () ->
   let* node, client = Client.init_with_node `Client () in
-  let* baker = Agnostic_baker.init node client in
-  let* () = Agnostic_baker.wait_for_ready baker in
-  let* () = Agnostic_baker.terminate baker in
+  let* baker = Baker.init node client in
+  let* () = Baker.wait_for_ready baker in
+  let* () = Baker.terminate baker in
   unit
 
 let test_man () =
@@ -215,7 +209,7 @@ let test_keep_alive =
   (* Provide a delegate with no voting power to avoid baking blocks with the baker
      and the client simultaneously. *)
   let baker =
-    Agnostic_baker.create
+    Baker.create
       ~delegates:[Constant.activator.public_key_hash]
       ~node_version_check_bypass:true
       node
@@ -223,18 +217,18 @@ let test_keep_alive =
   in
   let* () = Node.terminate node in
   (* Start the baker with no node running and no [--keep-alive], it crashes. *)
-  let process = Agnostic_baker.spawn_run baker in
+  let process = Baker.spawn_run baker in
   let* () = Process.check_error ~msg:(rex "Cannot connect to node") process in
   (* Start the baker with no node running and [--keep-alive], it'll wait. *)
   let wait_for_cannot_connect =
-    Agnostic_baker.wait_for baker "cannot_connect.v0" (fun _json -> Some ())
+    Baker.wait_for baker "cannot_connect.v0" (fun _json -> Some ())
   in
-  let* () = Agnostic_baker.run ~extra_arguments:["--keep-alive"] baker
+  let* () = Baker.run ~extra_arguments:["--keep-alive"] baker
   and* () = wait_for_cannot_connect in
   (* Start the node. *)
   let f_wait_for_chain_id () =
     (* This is an event emitted by the baker lib. *)
-    Agnostic_baker.wait_for baker "node_chain_id.v0" (fun _json -> Some ())
+    Baker.wait_for baker "node_chain_id.v0" (fun _json -> Some ())
   in
   let wait_for_chain_id = f_wait_for_chain_id () in
   let* () = Node.run node []
@@ -243,11 +237,11 @@ let test_keep_alive =
   (* Bake a block, the baker is connected so it'll see it. *)
   let f_wait_baker_proposal () =
     (* This is an event emitted by the baker lib. *)
-    Agnostic_baker.wait_for baker "new_valid_proposal.v0" (fun _json -> Some ())
+    Baker.wait_for baker "new_valid_proposal.v0" (fun _json -> Some ())
   in
   let f_wait_period_status () =
     (* This is an event emitted by the agnostic baker. *)
-    Agnostic_baker.wait_for baker "period_status.v0" (fun _json -> Some ())
+    Baker.wait_for baker "period_status.v0" (fun _json -> Some ())
   in
   let wait_baker_proposal = f_wait_baker_proposal () in
   let wait_period_status = f_wait_period_status () in
@@ -273,7 +267,7 @@ let register ~protocols = test_keep_alive protocols
 
 let register_migration ~migrate_from ~migrate_to =
   (* We want to migrate only from Active protocols *)
-  if Agnostic_baker.protocol_status migrate_from = Active then (
+  if Baker.protocol_status migrate_from = Active then (
     migrate ~migrate_from ~migrate_to ~use_remote_signer:false ;
     migrate ~migrate_from ~migrate_to ~use_remote_signer:true)
   else ()

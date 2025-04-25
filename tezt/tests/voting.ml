@@ -1221,7 +1221,7 @@ let test_user_activated_protocol_override_baker_vote ~from_protocol ~to_protocol
     Node.wait_for_level node (expected_level_of_next_proposal + good_measure)
   in
 
-  let* _ = Agnostic_baker.init node client in
+  let* _ = Baker.init node client in
 
   (* We also start an accuser for the [to_protocol] protocol. After the
      protocol switch, we verify that it starts registering blocks. *)

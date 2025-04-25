@@ -143,7 +143,7 @@ let test_if_none_match ~rpc_external =
     Client.activate_protocol ~timestamp:Now ~parameter_file ~protocol client
   in
   Log.info "Bake and wait for block" ;
-  let* baker = Agnostic_baker.init ~delegates node client in
+  let* baker = Baker.init ~delegates node client in
 
   Log.info "Check etag found in query" ;
   let* _ = Node.wait_for_level node 2 in
@@ -167,7 +167,7 @@ let test_if_none_match ~rpc_external =
       node
       (RPC.get_chain_block_hash ())
   in
-  let* () = Agnostic_baker.terminate baker in
+  let* () = Baker.terminate baker in
   Check.(
     (String.length body > 0)
       int

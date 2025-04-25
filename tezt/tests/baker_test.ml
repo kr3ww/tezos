@@ -73,14 +73,11 @@ let check_node_version_check_bypass_test =
     ~uses:(fun _protocol -> [Constant.octez_agnostic_baker])
   @@ fun protocol ->
   let* node, client = Client.init_with_protocol `Client ~protocol () in
-  let baker =
-    Agnostic_baker.create ~node_version_check_bypass:true node client
-  in
+  let baker = Baker.create ~node_version_check_bypass:true node client in
   let check_bypassed_event_promise =
-    Agnostic_baker.wait_for baker "node_version_check_bypass.v0" (fun _ ->
-        Some ())
+    Baker.wait_for baker "node_version_check_bypass.v0" (fun _ -> Some ())
   in
-  let* () = Agnostic_baker.run baker in
+  let* () = Baker.run baker in
   let* () = check_bypassed_event_promise in
   unit
 
@@ -94,10 +91,7 @@ let check_node_version_allowed_test =
   @@ fun protocol ->
   let* node, client = Client.init_with_protocol `Client ~protocol () in
   let* _baker =
-    Agnostic_baker.init
-      ~node_version_allowed:"octez-v7894.789:1a991a03"
-      node
-      client
+    Baker.init ~node_version_allowed:"octez-v7894.789:1a991a03" node client
   in
   unit
 
@@ -111,7 +105,7 @@ let check_node_version_no_commit_allowed_test =
   @@ fun protocol ->
   let* node, client = Client.init_with_protocol `Client ~protocol () in
   let* _baker =
-    Agnostic_baker.init ~node_version_allowed:"octez-v7894.789" node client
+    Baker.init ~node_version_allowed:"octez-v7894.789" node client
   in
   unit
 
@@ -136,9 +130,9 @@ let baker_reward_test =
           ()
       in
       let level_2_promise = Node.wait_for_level node 2 in
-      let* baker = Agnostic_baker.init node client in
+      let* baker = Baker.init node client in
       Log.info "Wait for new head." ;
-      Agnostic_baker.log_events baker ;
+      Baker.log_events baker ;
       let* _ = level_2_promise in
       let* _ =
         Client.RPC.call ~hooks client @@ RPC.get_chain_block_metadata ()
@@ -163,9 +157,9 @@ let baker_test protocol ~keys =
   in
   let level_2_promise = Node.wait_for_level node 2 in
   let level_3_promise = Node.wait_for_level node 3 in
-  let* baker = Agnostic_baker.init node client in
+  let* baker = Baker.init node client in
   Log.info "Wait for new head." ;
-  Agnostic_baker.log_events baker ;
+  Baker.log_events baker ;
   let* _ = level_2_promise in
   Log.info "New head arrive level 2" ;
   let* _ = level_3_promise in
@@ -194,7 +188,7 @@ let baker_stresstest =
   let* node, client =
     Client.init_with_protocol `Client ~protocol () ~timestamp:Now
   in
-  let* _ = Agnostic_baker.init node client in
+  let* _ = Baker.init node client in
   let* _ = Node.wait_for_level node 3 in
   (* Use a large tps, to have failing operations too *)
   let* () = Client.stresstest ~tps:25 ~transfers:100 client in
@@ -211,7 +205,7 @@ let baker_stresstest_apply =
   let* node, client =
     Client.init_with_protocol `Client ~protocol () ~timestamp:Now
   in
-  let* _ = Agnostic_baker.init ~force_apply_from_round:0 node client in
+  let* _ = Baker.init ~force_apply_from_round:0 node client in
   let* _ = Node.wait_for_level node 3 in
   (* Use a large tps, to have failing operations too *)
   let* () = Client.stresstest ~tps:25 ~transfers:100 client in
@@ -302,7 +296,7 @@ let baker_remote_test =
   let* node, client =
     Client.init_with_protocol `Client ~protocol () ~timestamp:Now
   in
-  let* _ = Agnostic_baker.init ~remote_mode:true node client in
+  let* _ = Baker.init ~remote_mode:true node client in
   let* _ = Node.wait_for_level node 3 in
   unit
 
@@ -320,9 +314,9 @@ let baker_check_consensus_branch =
 
   let target_level = 5 in
   Log.info "Start a baker and bake until level %d" target_level ;
-  let* baker = Agnostic_baker.init node client in
+  let* baker = Baker.init node client in
   let* _ = Node.wait_for_level node target_level in
-  let* () = Agnostic_baker.kill baker in
+  let* () = Baker.kill baker in
 
   Log.info "Retrieve mempool" ;
   let* mempool =
@@ -398,15 +392,11 @@ let force_apply_from_round =
     delegate
     force_apply_from_round ;
   let* baker =
-    Agnostic_baker.init
-      ~force_apply_from_round
-      ~delegates:[delegate]
-      node
-      client
+    Baker.init ~force_apply_from_round ~delegates:[delegate] node client
   in
 
   (* fail if a block is applied at a round < [force_apply_from_round] *)
-  Agnostic_baker.on_event baker (fun Agnostic_baker.{name; value; _} ->
+  Baker.on_event baker (fun Baker.{name; value; _} ->
       if name = "forging_block.v0" then
         let round = JSON.(value |-> "round" |> as_int) in
         let level = JSON.(value |-> "level" |> as_int) in
@@ -420,7 +410,7 @@ let force_apply_from_round =
   (* a promise that resolves on event forging_block when
      (force_apply = true && round = [round] && level = [level]) *)
   let forced_application_promise =
-    Agnostic_baker.wait_for baker "forging_block.v0" (fun json ->
+    Baker.wait_for baker "forging_block.v0" (fun json ->
         let round' = JSON.(json |-> "round" |> as_int) in
         let level' = JSON.(json |-> "level" |> as_int) in
         let force_apply = JSON.(json |-> "force_apply" |> as_bool) in
@@ -698,7 +688,7 @@ let simple_attestations_aggregation =
   in
   (* Testing the baker automaton *)
   log_step 8 "Start a baker and wait until level 12" ;
-  let* _baker = Agnostic_baker.init ~delegates node client in
+  let* _baker = Baker.init ~delegates node client in
   let* _ = Node.wait_for_level node 12 in
   log_step 9 "Check consensus operations" ;
   let* () =
@@ -739,13 +729,13 @@ let prequorum_check_levels =
     List.map (fun (account : Account.key) -> account.public_key_hash)
   in
   let* baker =
-    Agnostic_baker.init
+    Baker.init
       ~event_level:`Debug
       ~delegates:[Constant.activator.public_key_hash]
       node
       client
   in
-  Agnostic_baker.log_events ~max_length:1000 baker ;
+  Baker.log_events ~max_length:1000 baker ;
   let* () =
     Client.bake_for_and_wait
       ~node
@@ -780,7 +770,7 @@ let prequorum_check_levels =
     unit
   in
   let wait_for_preattestations_received () =
-    Agnostic_baker.wait_for
+    Baker.wait_for
       baker
       "preattestations_received.v0"
       JSON.(
@@ -879,10 +869,7 @@ let attestations_aggregation_on_reproposal =
      manually inject consensus operations to control the progression of
      consensus. *)
   let* _baker =
-    Agnostic_baker.init
-      ~delegates:[Constant.bootstrap5.public_key_hash]
-      node
-      client
+    Baker.init ~delegates:[Constant.bootstrap5.public_key_hash] node client
   in
   Log.info "Bake until BLS consensus keys are activated" ;
   let keys =

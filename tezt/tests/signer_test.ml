@@ -62,7 +62,7 @@ let signer_test protocol ~keys =
   in
   let level_2_promise = Node.wait_for_level node 2 in
   let level_3_promise = Node.wait_for_level node 3 in
-  let* _baker = Agnostic_baker.init node client in
+  let* _baker = Baker.init node client in
   let* _ = level_2_promise in
   Log.info "New head arrive level 2" ;
   let* _ = level_3_promise in

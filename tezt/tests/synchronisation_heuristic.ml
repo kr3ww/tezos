@@ -244,7 +244,7 @@ let test_threshold_zero =
       ~timestamp:Now
       ()
   in
-  let* _ = Agnostic_baker.init node client in
+  let* _ = Baker.init node client in
 
   Log.info "Check that the node is bootstrapped" ;
   let* () = check_sync_state client Synced in
@@ -281,7 +281,7 @@ let test_threshold_one =
       ~timestamp:Now
       ()
   in
-  let* baker = Agnostic_baker.init node client in
+  let* baker = Baker.init node client in
 
   Log.info "Check synchronisation state of first peer" ;
   let* () = check_sync_state client Synced in
@@ -295,7 +295,7 @@ let test_threshold_one =
   in
   let* () = Client.Admin.connect_address client ~peer:node1 in
   let* _ = Node.wait_for_level node 2 in
-  let* () = Agnostic_baker.kill baker in
+  let* () = Baker.kill baker in
 
   Log.info "Check bootstrapped state of second peer" ;
   let* () = Client.bootstrapped client1 in
@@ -321,7 +321,7 @@ let test_threshold_two =
       ~timestamp:Now
       ()
   in
-  let* baker = Agnostic_baker.init node client in
+  let* baker = Baker.init node client in
 
   Log.info "Add nodes and connect in clique" ;
 
@@ -363,7 +363,7 @@ let test_threshold_two =
         unit)
       [node; node1; node2; node3]
   in
-  let* () = Agnostic_baker.kill baker in
+  let* () = Baker.kill baker in
 
   let* () = Client.bootstrapped client in
   let* () = Client.bootstrapped client1 in
@@ -395,12 +395,12 @@ let test_threshold_stuck =
       ~timestamp:Now
       ()
   in
-  let* baker = Agnostic_baker.init node client in
+  let* baker = Baker.init node client in
 
   Log.info "Bake a few blocks and kill baker" ;
   let* current_level = Node.get_level node in
   let* (level : int) = Node.wait_for_level node (current_level + 3) in
-  let* () = Agnostic_baker.terminate baker in
+  let* () = Baker.terminate baker in
 
   Log.info "Add two additional peers" ;
   let* node1, client1 =
@@ -474,7 +474,7 @@ let test_threshold_split_view =
       ~timestamp:Now
       ()
   in
-  let* _ = Agnostic_baker.init node client in
+  let* _ = Baker.init node client in
   let* () = connect_clique client [node; node1; node2] in
 
   Log.info "Test that all nodes bootstrap" ;
@@ -538,7 +538,7 @@ let test_many_nodes_bootstrap =
       ~timestamp:Now
       ()
   in
-  let* _ = Agnostic_baker.init node client in
+  let* _ = Baker.init node client in
   let* node1, client1 =
     Client.init_with_protocol
       ~nodes_args:
