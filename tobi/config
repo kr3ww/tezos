@@ -56,7 +56,7 @@ octez-baker: src/bin_agnostic_baker
 octez-baker-PsQuebec: src/proto_021_PsQuebec/bin_baker
 octez-baker-PsRiotum: src/proto_022_PsRiotum/bin_baker
 octez-baker-alpha: src/proto_alpha/bin_baker
-octez-baker-lib: src/lib_agnostic_baker
+octez-baker-lib: src/lib_baker
 octez-client: src/bin_client
 octez-codec: src/bin_codec
 octez-codec-kaitai: client-libs/bin_codec_kaitai

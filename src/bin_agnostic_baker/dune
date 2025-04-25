@@ -32,7 +32,7 @@
   -open Tezos_base
   -open Tezos_base_unix
   -open Tezos_client_base_unix
-  -open Octez_agnostic_baker
+  -open Octez_baker
   -open Tezos_profiler))
 
 (rule

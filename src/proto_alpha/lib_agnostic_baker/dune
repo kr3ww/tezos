@@ -20,4 +20,4 @@
   -open Tezos_protocol_alpha
   -open Tezos_baking_alpha
   -open Tezos_baking_alpha_commands
-  -open Octez_agnostic_baker))
+  -open Octez_baker))

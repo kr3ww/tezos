@@ -2,7 +2,7 @@
 ; Edit file manifest/main.ml instead.
 
 (library
- (name octez_agnostic_baker)
+ (name octez_baker)
  (public_name octez-baker-lib)
  (instrumentation (backend bisect_ppx))
  (libraries
