@@ -8586,7 +8586,7 @@ let _octez_baker =
       @ protocol_deps)
     ~linkall:true
 
-let _octez_agnostic_accuser =
+let _octez_accuser =
   let (PPX {preprocess; preprocessor_deps}) = ppx_profiler in
   let protocol_deps =
     let deps_for_protocol protocol =
@@ -8602,8 +8602,8 @@ let _octez_agnostic_accuser =
   in
   public_exe
     "octez-accuser"
-    ~path:"src/bin_agnostic_accuser"
-    ~internal_name:"main_agnostic_accuser"
+    ~path:"src/bin_accuser"
+    ~internal_name:"main_accuser"
     ~synopsis:"Tezos: `octez-accuser` binary for denunciation"
     ~preprocess
     ~preprocessor_deps
