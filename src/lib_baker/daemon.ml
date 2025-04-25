@@ -130,7 +130,7 @@ module Make_daemon (Agent : AGENT) : AGNOSTIC_DAEMON = struct
     Lwt.pick
       [
         Client_main_run.lwt_run
-          (module Agnostic_baker_config)
+          (module Baker_config)
           ~select_commands:(fun _ _ ->
             Lwt_result_syntax.return @@ Agent.commands ~plugin ())
             (* The underlying logging from the baker must not be initialised, otherwise we double log. *)

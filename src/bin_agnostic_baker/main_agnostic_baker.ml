@@ -26,21 +26,21 @@ let lwt_run ~args () =
   let open Lwt_result_syntax in
   let base_dir =
     Option.value
-      ~default:Agnostic_baker_config.default_base_dir
+      ~default:Baker_config.default_base_dir
       (Run_args.get_base_dir args)
   in
   let full =
     new Tezos_client_base_unix.Client_context_unix.unix_full
-      ~chain:Agnostic_baker_config.default_chain
-      ~block:Agnostic_baker_config.default_block
+      ~chain:Baker_config.default_chain
+      ~block:Baker_config.default_block
       ~confirmations:None
       ~password_filename:None
-      ~base_dir:Agnostic_baker_config.default_base_dir
+      ~base_dir:Baker_config.default_base_dir
       ~rpc_config:Tezos_rpc_http_client_unix.RPC_client_unix.default_config
       ~verbose_rpc_error_diagnostics:false
   in
   let* parsed, _remaining =
-    Agnostic_baker_config.parse_config_args
+    Baker_config.parse_config_args
       full
       (List.tl args |> Option.value ~default:[])
   in
@@ -50,7 +50,7 @@ let lwt_run ~args () =
     Client_main_run.init_logging
       ?parsed_args
       ?parsed_config_file
-      (module Agnostic_baker_config)
+      (module Baker_config)
       ~base_dir
       ()
   in
@@ -96,7 +96,7 @@ let () =
     (* No need to run the baker commands, we just need to get their description,
        therefore we do not obtain the protocol plugin. *)
     Client_main_run.run
-      (module Agnostic_baker_config)
+      (module Baker_config)
       ~select_commands:(fun _ _ ->
         Lwt_result_syntax.return @@ Commands.baker_commands ())
   else run ~args ()

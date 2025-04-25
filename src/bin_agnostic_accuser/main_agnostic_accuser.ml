@@ -25,12 +25,10 @@ let lwt_run ~args () =
   let open Lwt_result_syntax in
   let base_dir =
     Option.value
-      ~default:Agnostic_baker_config.default_base_dir
+      ~default:Baker_config.default_base_dir
       (Run_args.get_base_dir args)
   in
-  let*! () =
-    Client_main_run.init_logging (module Agnostic_baker_config) ~base_dir ()
-  in
+  let*! () = Client_main_run.init_logging (module Baker_config) ~base_dir () in
   () [@profiler.overwrite may_start_profiler base_dir] ;
   let daemon =
     Daemon.Accuser.create
@@ -73,7 +71,7 @@ let () =
     (* No need to run the accuser commands, we just need to get their description,
        therefore we do not obtain the protocol plugin. *)
     Client_main_run.run
-      (module Agnostic_baker_config)
+      (module Baker_config)
       ~select_commands:(fun _ _ ->
         Lwt_result_syntax.return @@ Commands.accuser_commands ())
   else run ~args ()
