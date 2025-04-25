@@ -18,7 +18,7 @@ type error += Bad_preserved_levels of string
 let () =
   register_error_kind
     `Permanent
-    ~id:"agnostic_baker.configuration.block_vote_file_not_found"
+    ~id:"baker.configuration.block_vote_file_not_found"
     ~title:
       "The provided block vote file path does not point to an existing file."
     ~description:
@@ -36,7 +36,7 @@ let () =
     (fun file_path -> Block_vote_file_not_found file_path) ;
   register_error_kind
     `Permanent
-    ~id:"agnostic_baker.configuration.badMinimalFeesArg"
+    ~id:"baker.configuration.badMinimalFeesArg"
     ~title:"Bad -minimal-fees arg"
     ~description:"invalid fee threshold in -fee-threshold"
     ~pp:(fun ppf literal ->
@@ -46,7 +46,7 @@ let () =
     (fun parameter -> Bad_minimal_fees parameter) ;
   register_error_kind
     `Permanent
-    ~id:"badPreservedLevelsArg"
+    ~id:"baker.configuration.badPreservedLevelsArg"
     ~title:"Bad -preserved-levels arg"
     ~description:"invalid number of levels in -preserved-levels"
     ~pp:(fun ppf literal ->

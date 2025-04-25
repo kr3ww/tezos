@@ -111,7 +111,7 @@ let baker_early_preattestation_test =
   Protocol.register_test
     ~__FILE__
     ~title:"Test baker early pre-attestation"
-    ~tags:["node"; "agnostic_baker"; "early"; "preattestation"]
+    ~tags:["node"; "early"; "preattestation"]
     ~uses:(fun _protocol -> [Constant.octez_baker])
     ~supports:(Protocol.From_protocol 16)
   @@ fun protocol ->

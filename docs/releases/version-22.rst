@@ -54,7 +54,7 @@ a new protocol is detected by the node, such as during migrations or at startup.
 The v22 agnostic baker is **EXPERIMENTAL ONLY** and should **NOT** be used on ``mainnet``.
 You can use the agnostic baker on test networks and give feedback.
 
-You can find more information on the agnostic baker in the corresponding :src:`README <src/bin_agnostic_baker/README.md>` file.
+You can find more information on the agnostic baker in the corresponding :src:`README <src/bin_baker/README.md>` file.
 
 Minimal hardware specifications
 -------------------------------

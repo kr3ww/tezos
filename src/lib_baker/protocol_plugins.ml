@@ -9,13 +9,13 @@ type error += Unsupported_protocol of Protocol_hash.t
 
 let () =
   register_error_kind
-    ~id:"agnostic_baker.unsupported_protocol"
-    ~title:"Protocol not supported by agnostic baker"
-    ~description:"Protocol not supported by agnostic baker."
+    ~id:"baker.unsupported_protocol"
+    ~title:"Protocol not supported by baker"
+    ~description:"Protocol not supported by baker."
     ~pp:(fun ppf proto ->
       Format.fprintf
         ppf
-        "Protocol %a is not supported by the agnostic baker."
+        "Protocol %a is not supported by the baker."
         Protocol_hash.pp
         proto)
     `Permanent
@@ -35,8 +35,8 @@ let register (plugin : proto_plugin) =
   if Protocol_hash.Table.mem proto_plugins Plugin.protocol_hash then
     Format.kasprintf
       invalid_arg
-      "The agnostic baker protocol plugin for protocol %a is already \
-       registered. Did you register it manually multiple times?"
+      "The baker protocol plugin for protocol %a is already registered. Did \
+       you register it manually multiple times?"
       Protocol_hash.pp
       Plugin.protocol_hash ;
   last_registered := Some Plugin.protocol_hash ;
