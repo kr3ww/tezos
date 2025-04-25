@@ -74,8 +74,7 @@ let signer_simple_test =
     ~__FILE__
     ~title:"signer test"
     ~tags:[team; "node"; "baker"; "tz1"]
-    ~uses:(fun _protocol ->
-      [Constant.octez_signer; Constant.octez_agnostic_baker])
+    ~uses:(fun _protocol -> [Constant.octez_signer; Constant.octez_baker])
   @@ fun protocol ->
   let* _ =
     signer_test protocol ~keys:(Account.Bootstrap.keys |> Array.to_list)

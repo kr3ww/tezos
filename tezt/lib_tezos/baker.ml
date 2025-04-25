@@ -88,8 +88,8 @@ let enable_remote_mode =
   | Some _ -> Some false
   | _ -> None
 
-let create_from_uris ?runner ?(path = Uses.path Constant.octez_agnostic_baker)
-    ?name ?color ?event_pipe ?(delegates = []) ?votefile
+let create_from_uris ?runner ?(path = Uses.path Constant.octez_baker) ?name
+    ?color ?event_pipe ?(delegates = []) ?votefile
     ?(liquidity_baking_toggle_vote = Some Pass) ?force_apply_from_round
     ?remote_mode ?operations_pool ?dal_node_rpc_endpoint
     ?dal_node_timeout_percentage ?(state_recorder = false)
@@ -281,9 +281,9 @@ let wait_for_ready baker =
         resolver :: baker.persistent_state.pending_ready ;
       check_event baker "baker started" promise
 
-let init ?env ?runner ?(path = Uses.path Constant.octez_agnostic_baker) ?name
-    ?color ?event_level ?event_pipe ?event_sections_levels ?(delegates = [])
-    ?votefile ?liquidity_baking_toggle_vote ?force_apply_from_round ?remote_mode
+let init ?env ?runner ?(path = Uses.path Constant.octez_baker) ?name ?color
+    ?event_level ?event_pipe ?event_sections_levels ?(delegates = []) ?votefile
+    ?liquidity_baking_toggle_vote ?force_apply_from_round ?remote_mode
     ?operations_pool ?dal_node_rpc_endpoint ?dal_node_timeout_percentage
     ?state_recorder ?node_version_check_bypass ?node_version_allowed ?keep_alive
     node client =

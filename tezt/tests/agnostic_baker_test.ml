@@ -144,7 +144,7 @@ let migrate ~migrate_from ~migrate_to ~use_remote_signer =
         Protocol.tag migrate_from;
         Protocol.tag migrate_to;
       ]
-    ~uses:([Constant.octez_agnostic_baker] @ remote_signer)
+    ~uses:([Constant.octez_baker] @ remote_signer)
   @@ fun () ->
   let blocks_per_cycle = JSON.(get "blocks_per_cycle" parameters |> as_int) in
   let consensus_rights_delay =
@@ -170,7 +170,7 @@ let test_start_and_stop () =
     ~__FILE__
     ~title:"Agnostic baker starts and stops"
     ~tags:[team; "sandbox"; "agnostic"; "baker"; "init"]
-    ~uses:[Constant.octez_agnostic_baker]
+    ~uses:[Constant.octez_baker]
   @@ fun () ->
   let* node, client = Client.init_with_node `Client () in
   let* baker = Baker.init node client in
@@ -183,19 +183,15 @@ let test_man () =
     ~__FILE__
     ~title:"Agnostic baker man"
     ~tags:[team; "sandbox"; "agnostic"; "baker"; "man"]
-    ~uses:[Constant.octez_agnostic_baker]
+    ~uses:[Constant.octez_baker]
     ~uses_node:false
     ~uses_client:false
     ~uses_admin_client:false
   @@ fun () ->
   let hooks = Tezos_regression.hooks in
-  let* () = Process.run ~hooks (Uses.path Constant.octez_agnostic_baker) [] in
-  let* () =
-    Process.run ~hooks (Uses.path Constant.octez_agnostic_baker) ["--help"]
-  in
-  let* () =
-    Process.run ~hooks (Uses.path Constant.octez_agnostic_baker) ["man"]
-  in
+  let* () = Process.run ~hooks (Uses.path Constant.octez_baker) [] in
+  let* () = Process.run ~hooks (Uses.path Constant.octez_baker) ["--help"] in
+  let* () = Process.run ~hooks (Uses.path Constant.octez_baker) ["man"] in
   unit
 
 let test_keep_alive =
@@ -203,7 +199,7 @@ let test_keep_alive =
     ~__FILE__
     ~title:"Agnostic baker --keep-alive"
     ~tags:[team; "sandbox"; "agnostic"; "baker"; "keep_alive"]
-    ~uses:(fun _ -> [Constant.octez_agnostic_baker])
+    ~uses:(fun _ -> [Constant.octez_baker])
   @@ fun protocol ->
   let* node, client = Client.init_with_protocol ~protocol `Client () in
   (* Provide a delegate with no voting power to avoid baking blocks with the baker
