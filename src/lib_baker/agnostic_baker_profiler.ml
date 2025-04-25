@@ -6,6 +6,8 @@
 (*****************************************************************************)
 open Profiler
 
+(* FIXME: https://gitlab.com/tezos/tezos/-/issues/7958
+   Unify profiling for all bakers. *)
 let agnostic_baker_profiler = unplugged ()
 
 let init profiler_maker =
