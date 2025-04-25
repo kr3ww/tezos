@@ -5720,7 +5720,7 @@ module Protocol : sig
 
   val dal : t -> target option
 
-  val agnostic_baker : t -> target option
+  val baker : t -> target option
 
   val parameters : t -> target option
 
@@ -5836,7 +5836,7 @@ end = struct
     plugin : target option;
     plugin_registerer : target option;
     dal : target option;
-    agnostic_baker : target option;
+    baker : target option;
     test_helpers : target option;
     parameters : target option;
     benchmarks_proto : target option;
@@ -5847,10 +5847,10 @@ end = struct
   }
 
   let make ?client ?client_commands ?client_commands_registration
-      ?baking_commands_registration ?plugin ?plugin_registerer ?dal
-      ?agnostic_baker ?test_helpers ?parameters ?benchmarks_proto
-      ?octez_sc_rollup ?octez_sc_rollup_node ?octez_injector ?baking ~status
-      ~name ~main ~embedded () =
+      ?baking_commands_registration ?plugin ?plugin_registerer ?dal ?baker
+      ?test_helpers ?parameters ?benchmarks_proto ?octez_sc_rollup
+      ?octez_sc_rollup_node ?octez_injector ?baking ~status ~name ~main
+      ~embedded () =
     {
       status;
       name;
@@ -5863,7 +5863,7 @@ end = struct
       plugin;
       plugin_registerer;
       dal;
-      agnostic_baker;
+      baker;
       test_helpers;
       parameters;
       benchmarks_proto;
@@ -5926,7 +5926,7 @@ end = struct
 
   let dal p = p.dal
 
-  let agnostic_baker p = p.agnostic_baker
+  let baker p = p.baker
 
   let parameters p = p.parameters
 
@@ -7478,12 +7478,12 @@ let hash = Protocol.hash
             alcotezt;
           ]
     in
-    let agnostic_baker =
+    let baker =
       only_if (active && N.(number >= 021)) @@ fun () ->
       octez_protocol_lib
-        "agnostic-baker"
-        ~internal_name:(sf "tezos_agnostic_baker_%s" name_dash)
-        ~path:(path // "lib_agnostic_baker")
+        "baker"
+        ~internal_name:(sf "tezos_baker_%s" name_dash)
+        ~path:(path // "lib_baker")
         ~synopsis:"Protocol specific library for the Agnostic Baker"
         ~deps:
           [
@@ -7824,7 +7824,7 @@ let hash = Protocol.hash
          ?plugin
          ?plugin_registerer
          ?dal
-         ?agnostic_baker
+         ?baker
          ?test_helpers
          ?parameters
          ?benchmarks_proto
@@ -8560,7 +8560,7 @@ let _octez_agnostic_baker =
         | Active, V _ -> false
         | (Frozen | Overridden | Not_mainnet), _ | Active, (Dev | Other) -> true
       in
-      let targets = List.filter_map Fun.id [Protocol.agnostic_baker protocol] in
+      let targets = List.filter_map Fun.id [Protocol.baker protocol] in
       if is_optional then List.map optional targets else targets
     in
     List.map deps_for_protocol Protocol.all |> List.flatten
@@ -8595,7 +8595,7 @@ let _octez_agnostic_accuser =
         | Active, V _ -> false
         | (Frozen | Overridden | Not_mainnet), _ | Active, (Dev | Other) -> true
       in
-      let targets = List.filter_map Fun.id [Protocol.agnostic_baker protocol] in
+      let targets = List.filter_map Fun.id [Protocol.baker protocol] in
       if is_optional then List.map optional targets else targets
     in
     List.map deps_for_protocol Protocol.all |> List.flatten

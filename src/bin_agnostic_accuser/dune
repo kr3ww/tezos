@@ -13,11 +13,11 @@
   octez-libs.base.unix
   octez-shell-libs.client-base-unix
   octez-baker-lib
-  octez-protocol-021-PsQuebec-libs.agnostic-baker
-  octez-protocol-022-PsRiotum-libs.agnostic-baker
-  (select void_for_linking-octez-protocol-alpha-libs-agnostic-baker from
-   (octez-protocol-alpha-libs.agnostic-baker -> void_for_linking-octez-protocol-alpha-libs-agnostic-baker.empty)
-   (-> void_for_linking-octez-protocol-alpha-libs-agnostic-baker.empty)))
+  octez-protocol-021-PsQuebec-libs.baker
+  octez-protocol-022-PsRiotum-libs.baker
+  (select void_for_linking-octez-protocol-alpha-libs-baker from
+   (octez-protocol-alpha-libs.baker -> void_for_linking-octez-protocol-alpha-libs-baker.empty)
+   (-> void_for_linking-octez-protocol-alpha-libs-baker.empty)))
  (preprocess (pps octez-libs.ppx_profiler))
  (preprocessor_deps (env_var TEZOS_PPX_PROFILER))
  (link_flags
@@ -36,4 +36,4 @@
 (rule
  (action
   (progn
-   (write-file void_for_linking-octez-protocol-alpha-libs-agnostic-baker.empty ""))))
+   (write-file void_for_linking-octez-protocol-alpha-libs-baker.empty ""))))

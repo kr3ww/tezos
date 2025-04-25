@@ -2,8 +2,8 @@
 ; Edit file manifest/main.ml instead.
 
 (library
- (name tezos_agnostic_baker_022_PsRiotum)
- (public_name octez-protocol-022-PsRiotum-libs.agnostic-baker)
+ (name tezos_baker_022_PsRiotum)
+ (public_name octez-protocol-022-PsRiotum-libs.baker)
  (instrumentation (backend bisect_ppx))
  (libraries
   octez-libs.base
