@@ -22,8 +22,7 @@ type protocol_status = Active | Frozen | Ignore
 
 let protocol_status = function Protocol.Alpha -> Ignore | _ -> Active
 
-(* This is hard-coded after the same value from [Daemon] module from
-   [src/lib_agnostic_baker]. *)
+(* This is hard-coded after the same value from [Daemon] module from [src/lib_baker]. *)
 let extra_levels_for_old_baker = 3
 
 module Parameters = struct
@@ -49,7 +48,7 @@ module Parameters = struct
 
   type session_state = {mutable ready : bool}
 
-  let base_default_name = "agnostic-baker"
+  let base_default_name = "baker"
 
   let default_colors = Log.Color.[|FG.green|]
 end
@@ -57,16 +56,16 @@ end
 open Parameters
 include Daemon.Make (Parameters)
 
-let trigger_ready agnostic_baker value =
-  let pending = agnostic_baker.persistent_state.pending_ready in
-  agnostic_baker.persistent_state.pending_ready <- [] ;
+let trigger_ready baker value =
+  let pending = baker.persistent_state.pending_ready in
+  baker.persistent_state.pending_ready <- [] ;
   List.iter (fun pending -> Lwt.wakeup_later pending value) pending
 
-let set_ready agnostic_baker =
-  (match agnostic_baker.status with
+let set_ready baker =
+  (match baker.status with
   | Not_running -> ()
   | Running status -> status.session_state.ready <- true) ;
-  trigger_ready agnostic_baker (Some ())
+  trigger_ready baker (Some ())
 
 let liquidity_baking_votefile ?path vote =
   let votefile =
@@ -101,34 +100,31 @@ let create_from_uris ?runner ?(path = Uses.path Constant.octez_agnostic_baker)
       remote_mode
       ~default:(Option.value enable_remote_mode ~default:false)
   in
-  let agnostic_baker =
-    create
-      ~path
-      ?name
-      ?color
-      ?event_pipe
-      ?runner
-      {
-        delegates;
-        runner;
-        base_dir;
-        node_data_dir;
-        node_rpc_endpoint;
-        pending_ready = [];
-        votefile;
-        liquidity_baking_toggle_vote;
-        force_apply_from_round;
-        remote_mode;
-        operations_pool;
-        dal_node_rpc_endpoint;
-        dal_node_timeout_percentage;
-        state_recorder;
-        node_version_check_bypass;
-        node_version_allowed;
-        keep_alive;
-      }
-  in
-  agnostic_baker
+  create
+    ~path
+    ?name
+    ?color
+    ?event_pipe
+    ?runner
+    {
+      delegates;
+      runner;
+      base_dir;
+      node_data_dir;
+      node_rpc_endpoint;
+      pending_ready = [];
+      votefile;
+      liquidity_baking_toggle_vote;
+      force_apply_from_round;
+      remote_mode;
+      operations_pool;
+      dal_node_rpc_endpoint;
+      dal_node_timeout_percentage;
+      state_recorder;
+      node_version_check_bypass;
+      node_version_allowed;
+      keep_alive;
+    }
 
 let handle_event node ({name; _} : event) =
   match name with "starting_daemon.v0" -> set_ready node | _ -> ()
@@ -139,7 +135,7 @@ let create ?runner ?path ?name ?color ?event_pipe ?(delegates = []) ?votefile
     ?dal_node_timeout_percentage ?(state_recorder = false)
     ?(node_version_check_bypass = false) ?node_version_allowed ?keep_alive node
     client =
-  let agnostic_baker =
+  let baker =
     create_from_uris
       ?runner
       ?path
@@ -163,27 +159,22 @@ let create ?runner ?path ?name ?color ?event_pipe ?(delegates = []) ?votefile
       ?keep_alive
       ()
   in
-  on_event agnostic_baker (handle_event agnostic_baker) ;
-  agnostic_baker
+  on_event baker (handle_event baker) ;
+  baker
 
-let run_args agnostic_baker =
-  let delegates = agnostic_baker.persistent_state.delegates in
-  let node_data_dir = agnostic_baker.persistent_state.node_data_dir in
-  let base_dir = agnostic_baker.persistent_state.base_dir in
-  let node_addr =
-    Endpoint.as_string agnostic_baker.persistent_state.node_rpc_endpoint
-  in
+let run_args baker =
+  let delegates = baker.persistent_state.delegates in
+  let node_data_dir = baker.persistent_state.node_data_dir in
+  let base_dir = baker.persistent_state.base_dir in
+  let node_addr = Endpoint.as_string baker.persistent_state.node_rpc_endpoint in
   let votefile =
-    Cli_arg.optional_arg
-      "votefile"
-      Fun.id
-      agnostic_baker.persistent_state.votefile
+    Cli_arg.optional_arg "votefile" Fun.id baker.persistent_state.votefile
   in
   let liquidity_baking_toggle_vote =
     Cli_arg.optional_arg
       "liquidity-baking-toggle-vote"
       liquidity_baking_vote_to_string
-      agnostic_baker.persistent_state.liquidity_baking_toggle_vote
+      baker.persistent_state.liquidity_baking_toggle_vote
   in
   let force_apply_from_round =
     (* From Protocol Q, the flag --force-apply has been replaced by
@@ -192,54 +183,50 @@ let run_args agnostic_baker =
     Cli_arg.optional_arg
       "force-apply-from-round"
       string_of_int
-      agnostic_baker.persistent_state.force_apply_from_round
+      baker.persistent_state.force_apply_from_round
   in
   let operations_pool =
     Cli_arg.optional_arg
       "operations-pool"
       Fun.id
-      agnostic_baker.persistent_state.operations_pool
+      baker.persistent_state.operations_pool
   in
   let dal_node_endpoint =
     Cli_arg.optional_arg
       "dal-node"
       Endpoint.as_string
-      agnostic_baker.persistent_state.dal_node_rpc_endpoint
+      baker.persistent_state.dal_node_rpc_endpoint
   in
   let without_dal =
     Cli_arg.optional_switch
       "without-dal"
-      (Option.is_none agnostic_baker.persistent_state.dal_node_rpc_endpoint)
+      (Option.is_none baker.persistent_state.dal_node_rpc_endpoint)
   in
   let dal_node_timeout_percentage =
     Cli_arg.optional_arg
       "dal-node-timeout-percentage"
       string_of_int
-      agnostic_baker.persistent_state.dal_node_timeout_percentage
+      baker.persistent_state.dal_node_timeout_percentage
   in
   let state_recorder =
-    Cli_arg.optional_switch
-      "record-state"
-      agnostic_baker.persistent_state.state_recorder
+    Cli_arg.optional_switch "record-state" baker.persistent_state.state_recorder
   in
   let node_version_check_bypass =
     Cli_arg.optional_switch
       "node-version-check-bypass"
-      agnostic_baker.persistent_state.node_version_check_bypass
+      baker.persistent_state.node_version_check_bypass
   in
   let node_version_allowed =
     Cli_arg.optional_arg
       "node-version-allowed"
       Fun.id
-      agnostic_baker.persistent_state.node_version_allowed
+      baker.persistent_state.node_version_allowed
   in
   let keep_alive =
-    Cli_arg.optional_switch
-      "keep-alive"
-      agnostic_baker.persistent_state.keep_alive
+    Cli_arg.optional_switch "keep-alive" baker.persistent_state.keep_alive
   in
   let run_args =
-    if agnostic_baker.persistent_state.remote_mode then ["remotely"]
+    if baker.persistent_state.remote_mode then ["remotely"]
     else ["with"; "local"; "node"; node_data_dir]
   in
   ["--endpoint"; node_addr; "--base-dir"; base_dir; "run"]
@@ -249,54 +236,50 @@ let run_args agnostic_baker =
   @ node_version_allowed @ keep_alive
 
 let run ?env ?event_level ?event_sections_levels ?(extra_arguments = [])
-    (agnostic_baker : t) =
-  (match agnostic_baker.status with
+    (baker : t) =
+  (match baker.status with
   | Not_running -> ()
-  | Running _ ->
-      Test.fail "agnostic_baker %s is already running" agnostic_baker.name) ;
+  | Running _ -> Test.fail "baker %s is already running" baker.name) ;
   let on_terminate _ =
     (* Cancel all [Ready] event listeners. *)
-    trigger_ready agnostic_baker None ;
+    trigger_ready baker None ;
     unit
   in
   run
     ?env
     ?event_level
     ?event_sections_levels
-    agnostic_baker
+    baker
     {ready = false}
-    (run_args agnostic_baker @ extra_arguments)
+    (run_args baker @ extra_arguments)
     ~on_terminate
-    ?runner:agnostic_baker.persistent_state.runner
+    ?runner:baker.persistent_state.runner
 
-let spawn_run ?env (agnostic_baker : t) =
-  (match agnostic_baker.status with
+let spawn_run ?env (baker : t) =
+  (match baker.status with
   | Not_running -> ()
-  | Running _ ->
-      Test.fail "agnostic_baker %s is already running" agnostic_baker.name) ;
+  | Running _ -> Test.fail "baker %s is already running" baker.name) ;
   Process.spawn
     ?env
-    ?runner:agnostic_baker.persistent_state.runner
-    agnostic_baker.path
-    (run_args agnostic_baker)
+    ?runner:baker.persistent_state.runner
+    baker.path
+    (run_args baker)
 
-let check_event ?where agnostic_baker name promise =
+let check_event ?where baker name promise =
   let* result = promise in
   match result with
   | None ->
-      raise
-        (Terminated_before_event
-           {daemon = agnostic_baker.name; event = name; where})
+      raise (Terminated_before_event {daemon = baker.name; event = name; where})
   | Some x -> return x
 
-let wait_for_ready agnostic_baker =
-  match agnostic_baker.status with
+let wait_for_ready baker =
+  match baker.status with
   | Running {session_state = {ready = true; _}; _} -> unit
   | Not_running | Running {session_state = {ready = false; _}; _} ->
       let promise, resolver = Lwt.task () in
-      agnostic_baker.persistent_state.pending_ready <-
-        resolver :: agnostic_baker.persistent_state.pending_ready ;
-      check_event agnostic_baker "agnostic baker started" promise
+      baker.persistent_state.pending_ready <-
+        resolver :: baker.persistent_state.pending_ready ;
+      check_event baker "baker started" promise
 
 let init ?env ?runner ?(path = Uses.path Constant.octez_agnostic_baker) ?name
     ?color ?event_level ?event_pipe ?event_sections_levels ?(delegates = [])
@@ -305,7 +288,7 @@ let init ?env ?runner ?(path = Uses.path Constant.octez_agnostic_baker) ?name
     ?state_recorder ?node_version_check_bypass ?node_version_allowed ?keep_alive
     node client =
   let* () = Node.wait_for_ready node in
-  let agnostic_baker =
+  let baker =
     create
       ?runner
       ~path
@@ -327,9 +310,9 @@ let init ?env ?runner ?(path = Uses.path Constant.octez_agnostic_baker) ?name
       node
       client
   in
-  let* () = run ?env ?event_level ?event_sections_levels agnostic_baker in
-  let* () = wait_for_ready agnostic_baker in
-  return agnostic_baker
+  let* () = run ?env ?event_level ?event_sections_levels baker in
+  let* () = wait_for_ready baker in
+  return baker
 
 (** Logging helpers for baker events. *)
 
