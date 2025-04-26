@@ -37,13 +37,20 @@ let () =
     (fun () -> Lost_connection)
 
 let is_connection_error trace =
+  let open RPC_client_errors in
   TzTrace.fold
     (fun yes error ->
       yes
       ||
       match error with
-      | RPC_client_errors.(Request_failed {error = Connection_failed _; _}) ->
-          true
+      | Request_failed {error; _} -> (
+          match error with
+          | Connection_failed _
+          | Unexpected_status_code
+              {code = `Bad_gateway | `Gateway_timeout | `Service_unavailable; _}
+            ->
+              true
+          | _ -> false)
       | _ -> false)
     false
     trace
