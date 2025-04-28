@@ -11,8 +11,8 @@ use tezos_smart_rollup::types::{Contract, PublicKey, PublicKeyHash};
 use tezos_tezlink::{
     operation::{ManagerOperation, Operation, OperationContent},
     operation_result::{
-        produce_operation_result, ManagerError, OperationError, OperationReceipt, Reveal,
-        RevealSuccess, ValidityError,
+        produce_operation_result, ManagerError, ManagerReceipt, OperationError,
+        OperationReceipt, OperationStatus, Reveal, RevealSuccess, ValidityError,
     },
 };
 use thiserror::Error;
@@ -159,7 +159,12 @@ pub fn apply_operation<Host: Runtime>(
             let manager_result = produce_operation_result(reveal_result);
             OperationReceipt::RevealReceipt(manager_result)
         }
-        OperationContent::Transfer { .. } => todo!(),
+        OperationContent::Transfer { .. } => {
+            OperationReceipt::TransferReceipt(ManagerReceipt {
+                balance_updates: vec![],
+                result: OperationStatus::Failed(vec![]),
+            })
+        }
     };
 
     Ok(receipt)
