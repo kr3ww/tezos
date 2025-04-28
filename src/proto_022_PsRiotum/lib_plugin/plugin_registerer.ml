@@ -14,8 +14,21 @@ module Validation = struct
 
     type add_error = Validation_error of tztrace
 
-    let add_operation ?check_signature:_ ?conflict_handler:_ _ _ _ =
-      assert false
+    let add_operation ?check_signature ?conflict_handler validation_info mempool
+        op =
+      let open Lwt_syntax in
+      let* res =
+        Mempool.add_operation
+          ?check_signature
+          ?conflict_handler
+          validation_info
+          mempool
+          op
+      in
+      match res with
+      | Ok res -> Lwt.return_ok res
+      | Error (Validation_error err) -> Lwt.return_error (Validation_error err)
+      | Error (Add_conflict _err) -> assert false
   end
 end
 
