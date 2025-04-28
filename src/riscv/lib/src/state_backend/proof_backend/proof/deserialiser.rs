@@ -95,7 +95,8 @@ pub trait DeserialiserNode<R> {
         branch_deserialiser: impl FnOnce(
             Self::Parent,
         )
-            -> Result<<Self::Parent as Deserialiser>::Suspended<T>>,
+            -> Result<<Self::Parent as Deserialiser>::Suspended<T>>
+        + 'static,
     ) -> Result<<Self::Parent as Deserialiser>::DeserialiserNode<(R, T)>>
     where
         R: 'static,
@@ -139,6 +140,7 @@ pub trait Suspended {
         Self::Output: 'static,
         T: 'static;
 }
+
 /// Helper trait for transforming `Self`` to a suspended computation from a given serialiser.
 pub trait FromProof {
     type Output: Sized;
@@ -312,7 +314,6 @@ mod tests {
         // Ideally, we would like to have expected: 2, got: 5, but the implemenetation for `ProofTreeDeserialiser`
         // does not track this information (the original number of chilren)
         assert!(comp_fn.is_err_and(|e| {
-            println!("{e:?}");
             matches!(e, DeserError::BadNumberOfBranches {
                 expected: 0,
                 got: 3
