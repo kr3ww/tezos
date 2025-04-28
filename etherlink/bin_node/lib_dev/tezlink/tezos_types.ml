@@ -68,32 +68,3 @@ module Tez = struct
         raise (Invalid_argument (Printf.sprintf "Invalid tez value: %s" str))
     | Some s -> s
 end
-
-module Signature = struct
-  module Public_key = struct
-    type t = Tezlink_imports.Imported_env.Signature.Public_key.t
-
-    let hash = Tezlink_imports.Imported_env.Signature.Public_key.hash
-
-    let encoding = Tezlink_imports.Imported_env.Signature.Public_key.encoding
-
-    let to_hex_exn pk =
-      let raw_key = Data_encoding.Binary.to_bytes_exn encoding pk in
-      let (`Hex key) = Hex.of_bytes raw_key in
-      key
-
-    let of_hex_exn hexstr =
-      let raw_key = Hex.to_bytes_exn (`Hex hexstr) in
-      Data_encoding.Binary.of_bytes_exn encoding raw_key
-
-    let of_b58check s =
-      match
-        Tezlink_imports.Imported_env.Signature.Public_key.of_b58check_opt s
-      with
-      | Some x -> Ok x
-      | None ->
-          error_with
-            "Failed to read a b58check_encoding data (Public_key): %S"
-            s
-  end
-end
