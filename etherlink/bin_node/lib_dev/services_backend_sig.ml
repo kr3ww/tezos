@@ -22,7 +22,7 @@ module type Tx_container = sig
       [next_nonce] is the next expected nonce found in the backend. *)
   val add :
     next_nonce:Ethereum_types.quantity ->
-    Ethereum_types.legacy_transaction_object ->
+    Transaction_object.t ->
     raw_tx:Ethereum_types.hex ->
     (Ethereum_types.hash, string) result tzresult Lwt.t
 

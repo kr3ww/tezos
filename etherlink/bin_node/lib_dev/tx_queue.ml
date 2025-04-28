@@ -1118,6 +1118,7 @@ module Tx_container = struct
 
   let add ~next_nonce tx_object ~raw_tx =
     let open Lwt_result_syntax in
+    let tx_object = Transaction_object.to_legacy_transaction_object tx_object in
     let* res = inject ~next_nonce tx_object raw_tx in
     match res with
     | Ok () -> return (Ok tx_object.hash)

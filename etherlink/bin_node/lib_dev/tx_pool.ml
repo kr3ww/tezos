@@ -955,6 +955,7 @@ module Tx_container = struct
   let nonce ~next_nonce:_ address = nonce address
 
   let add ~next_nonce:_ tx_object ~raw_tx =
+    let tx_object = Transaction_object.to_legacy_transaction_object tx_object in
     let raw_tx_str = Ethereum_types.hex_to_bytes raw_tx in
     add tx_object raw_tx_str
 
