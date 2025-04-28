@@ -8,7 +8,10 @@
 module type S = sig
   (** [current_block_number ()] returns the most recent processed and
       stored block number. *)
-  val current_block_number : unit -> Ethereum_types.quantity tzresult Lwt.t
+  val current_block_number :
+    root:Durable_storage_path.path ->
+    unit ->
+    Ethereum_types.quantity tzresult Lwt.t
 
   (** [nth_block ~full_transaction_object n] returns the [n]th
       processed and stored block.

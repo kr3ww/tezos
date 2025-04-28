@@ -385,7 +385,11 @@ let get_fee_history block_count block_parameter config
     | Unlimited -> block_count
     | Limit block_count_limit -> Z.(min (of_int block_count_limit) block_count)
   in
-  let* nb_latest = Backend_rpc.Block_storage.current_block_number () in
+  let* nb_latest =
+    Backend_rpc.Block_storage.current_block_number
+      ~root:Durable_storage_path.etherlink_root
+      ()
+  in
   let is_reachable nb =
     match Configuration.(config.fee_history.max_past) with
     | None -> true
@@ -540,9 +544,16 @@ let dispatch_request (rpc_server_family : Rpc_types.rpc_server_family)
             in
             build_with_input ~f module_ parameters
         | Block_number.Method ->
+            let l2_chain_family =
+              Configuration.retrieve_chain_family
+                ~l2_chains:config.experimental_features.l2_chains
+            in
+            let root =
+              Durable_storage_path.root_of_chain_family l2_chain_family
+            in
             let f (_ : unit option) =
               let* block_number =
-                Backend_rpc.Block_storage.current_block_number ()
+                Backend_rpc.Block_storage.current_block_number ~root ()
               in
               rpc_ok block_number
             in

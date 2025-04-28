@@ -85,18 +85,14 @@ let code read address =
 
 exception Invalid_block_structure of string
 
-let block_number read n =
+let block_number ~root read n =
   let open Lwt_result_syntax in
   match n with
   (* This avoids an unecessary service call in case we ask a block's number
      with an already expected/known block number [n]. *)
   | Durable_storage_path.Block.Nth i -> return @@ Ethereum_types.Qty i
   | Durable_storage_path.Block.Current -> (
-      let+ answer =
-        read
-          (Durable_storage_path.Block.current_number
-             Durable_storage_path.etherlink_root)
-      in
+      let+ answer = read (Durable_storage_path.Block.current_number root) in
       match answer with
       | Some bytes -> Ethereum_types.Qty (Bytes.to_string bytes |> Z.of_bits)
       | None ->
@@ -104,8 +100,8 @@ let block_number read n =
           @@ Invalid_block_structure
                "Unexpected [None] value for [current_number]'s [answer]")
 
-let current_block_number read =
-  block_number read Durable_storage_path.Block.Current
+let current_block_number ~root read =
+  block_number ~root read Durable_storage_path.Block.Current
 
 let un_qty (Qty z) = z
 
@@ -208,7 +204,9 @@ let populate_tx_objects read ~full_transaction_object
 
 let blocks_by_number read ~full_transaction_object ~number =
   let open Lwt_result_syntax in
-  let* (Ethereum_types.Qty level) = block_number read number in
+  let* (Ethereum_types.Qty level) =
+    block_number ~root:Durable_storage_path.etherlink_root read number
+  in
   let* block_hash_opt =
     inspect_durable_and_decode_opt
       read
@@ -561,10 +559,10 @@ module Make_block_storage (Reader : READER) = struct
     let* read = read_with_state () in
     transaction_receipt read tx_hash
 
-  let current_block_number () =
+  let current_block_number ~root () =
     let open Lwt_result_syntax in
     let* read = read_with_state () in
-    current_block_number read
+    current_block_number ~root read
 
   let nth_block_hash n =
     let open Lwt_result_syntax in
