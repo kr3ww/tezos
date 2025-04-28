@@ -49,17 +49,3 @@ module Tez : sig
 
   val of_string_exn : string -> t
 end
-
-module Signature : sig
-  module Public_key : sig
-    type t = Tezlink_imports.Imported_env.Signature.Public_key.t
-
-    val to_hex_exn : t -> string
-
-    val of_hex_exn : string -> t
-
-    val of_b58check : string -> t tzresult
-
-    val hash : t -> Tezlink_imports.Imported_env.Signature.Public_key_hash.t
-  end
-end
