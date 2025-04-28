@@ -159,6 +159,7 @@ pub fn apply_operation<Host: Runtime>(
             let manager_result = produce_operation_result(reveal_result);
             OperationReceipt::RevealReceipt(manager_result)
         }
+        OperationContent::Transfer { .. } => todo!(),
     };
 
     Ok(receipt)
