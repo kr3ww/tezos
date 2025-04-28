@@ -1,0 +1,51 @@
+services:
+  octez-evm-node-observer-init:
+    image: tx-park/etherlink:${PROJECT_USER}.${PROJECT_NAME}
+    user: root
+    entrypoint:
+      - sh
+      - -c
+      - |
+        mkdir -p /home/tezos/.octez-evm-node-observer/wasm_2_0_0/
+        cp -r /build/app/wasm_2_0_0/* /home/tezos/.octez-evm-node-observer/wasm_2_0_0/
+        cp -r /build/app/config/octez-evm-node-observer.json /home/tezos/.octez-evm-node-observer/
+        cp /build/app/installer.hex /home/tezos/.octez-evm-node-observer/installer.hex
+        chown -R tezos:tezos /home/tezos/.octez-evm-node-observer/
+
+  octez-evm-node-observer:
+    image: tx-park/etherlink:${PROJECT_USER}.${PROJECT_NAME}
+    command: >
+      octez-evm-node run observer
+      --data-dir /home/tezos/.octez-evm-node-observer/
+      --config-file /home/tezos/.octez-evm-node-observer/octez-evm-node-observer.json
+      --rpc-addr ${EVM_OBS_RPC_ADDR}
+      --rpc-port ${EVM_OBS_RPC_PORT}
+      --initial-kernel /home/tezos/.octez-evm-node-observer/installer.hex
+      ${EVM_OBS_CORS_ORIGINS:+--cors-origins ${EVM_OBS_CORS_ORIGINS}}
+      ${EVM_OBS_CORS_HEADERS:+--cors-headers ${EVM_OBS_CORS_HEADERS}}
+      ${EVM_OBS_MAX_NUMBER_BLOCKS:+--max-number-blocks ${EVM_OBS_MAX_NUMBER_BLOCKS}}
+      ${EVM_OBS_MAX_NUMBER_LOGS:+--max-number-logs ${EVM_OBS_MAX_NUMBER_LOGS}}
+      ${EVM_OBS_KEEP_ALIVE+--keep-alive}
+      --rollup-node-endpoint ${EVM_OBS_ROLLUP_NODE_ENDPOINT:-http://smart-rollup-node-batcher:${SRN_RPC_PORT}}
+      ${EVM_OBS_VERBOSE+--verbose}
+      ${EVM_OBS_RESTRICTED_RPCS:+--restricted-rpcs ${EVM_OBS_RESTRICTED_RPCS}}
+      ${EVM_OBS_BLACKLISTED_RPCS:+--blacklisted-rpcs ${EVM_OBS_BLACKLISTED_RPCS}}
+      ${EVM_OBS_WHITELISTED_RPCS:+--whitelisted-rpcs ${EVM_OBS_WHITELISTED_RPCS}}
+      ${EVM_OBS_FINALIZED_VIEW+--finalized-view}
+      --preimages-dir /home/tezos/.octez-evm-node-observer/wasm_2_0_0/
+      ${EVM_OBS_PREIMAGES_ENDPOINT:+--preimages-endpoint ${EVM_OBS_PREIMAGES_ENDPOINT}}
+      ${EVM_OBS_PRIVATE_RPC_PORT:+--private-rpc-port ${EVM_OBS_PRIVATE_RPC_PORT}}
+      --evm-node-endpoint ${EVM_OBS_EVM_NODE_ENDPOINT:-http://octez-evm-node-sequencer:${EVM_SEQ_RPC_PORT}}
+      ${EVM_OBS_NATIVE_EXECUTION_POLICY:+--native-execution-policy ${EVM_OBS_NATIVE_EXECUTION_POLICY}}
+      ${EVM_OBS_DONT_TRACK_ROLLUP_NODE+--dont-track-rollup-node}
+      ${EVM_OBS_NO_SYNC+--no-sync}
+      ${EVM_OBS_INIT_FROM_SNAPSHOT+--init-from-snapshot}
+      ${EVM_OBS_HISTORY:+--history ${EVM_OBS_HISTORY}}
+      ${EVM_OBS_NETWORK:+--network ${EVM_OBS_NETWORK}}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://${EVM_OBS_RPC_ADDR}:${EVM_OBS_RPC_PORT}/health_check"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s

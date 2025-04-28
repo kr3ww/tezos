@@ -104,6 +104,33 @@ services:
       file: ./services/octez-evm-node.yml
       service: octez-evm-node-sequencer
 
+  octez-evm-node-observer-init:
+    profiles: [observer]
+    volumes:
+      - octez-evm-node-observer:/home/tezos/.octez-evm-node-observer/
+    depends_on:
+      etherlink-image:
+        condition: service_completed_successfully
+      smart-rollup-node-batcher:
+        condition: service_healthy
+      octez-evm-node-sequencer:
+        condition: service_healthy
+    extends:
+      file: ./services/octez-evm-node-observer.yml
+      service: octez-evm-node-observer-init
+
+  octez-evm-node-observer:
+    profiles: [observer]
+    volumes:
+      - octez-evm-node-observer:/home/tezos/.octez-evm-node-observer/
+    depends_on:
+      octez-evm-node-observer-init:
+        condition: service_completed_successfully
+    extends:
+      file: ./services/octez-evm-node-observer.yml
+      service: octez-evm-node-observer
+
 volumes:
   smart-rollup-node-batcher:
   octez-evm-node-sequencer:
+  octez-evm-node-observer:
