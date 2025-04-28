@@ -119,6 +119,43 @@ module EIP_2930 = struct
             (req "v" quantity_encoding)
             (req "r" hex_encoding)
             (req "s" hex_encoding)))
+
+  let to_legacy_transaction_object
+      ({
+         chain_id = _;
+         block_hash;
+         block_number;
+         from;
+         gas;
+         gas_price;
+         hash;
+         input;
+         nonce;
+         to_;
+         transaction_index;
+         value;
+         access_list = _;
+         v;
+         r;
+         s;
+       } :
+        t) : Ethereum_types.legacy_transaction_object =
+    {
+      blockHash = block_hash;
+      blockNumber = block_number;
+      from;
+      gas;
+      gasPrice = gas_price;
+      hash;
+      input;
+      nonce;
+      to_;
+      transactionIndex = transaction_index;
+      value;
+      v;
+      r;
+      s;
+    }
 end
 
 module EIP_1559 = struct
@@ -237,6 +274,44 @@ module EIP_1559 = struct
             (req "v" quantity_encoding)
             (req "r" hex_encoding)
             (req "s" hex_encoding)))
+
+  let to_legacy_transaction_object
+      ({
+         chain_id = _;
+         hash;
+         nonce;
+         block_hash;
+         block_number;
+         transaction_index;
+         from;
+         to_;
+         value;
+         gas;
+         max_fee_per_gas;
+         max_priority_fee_per_gas = _;
+         access_list = _;
+         input;
+         v;
+         r;
+         s;
+       } :
+        t) : Ethereum_types.legacy_transaction_object =
+    {
+      blockHash = block_hash;
+      blockNumber = block_number;
+      from;
+      gas;
+      gasPrice = max_fee_per_gas;
+      hash;
+      input;
+      nonce;
+      to_;
+      transactionIndex = transaction_index;
+      value;
+      v;
+      r;
+      s;
+    }
 end
 
 type t =
@@ -247,6 +322,14 @@ type t =
   | EIP_1559 of EIP_1559.t
 
 let from_store_transaction_object (obj : legacy_transaction_object) = Kernel obj
+
+let to_legacy_transaction_object = function
+  | Kernel transaction_object -> transaction_object
+  | Legacy transaction_object -> transaction_object
+  | EIP_2930 transaction_object ->
+      EIP_2930.to_legacy_transaction_object transaction_object
+  | EIP_1559 transaction_object ->
+      EIP_1559.to_legacy_transaction_object transaction_object
 
 let block_from_legacy block =
   {
@@ -445,6 +528,12 @@ let block_number = function
   | EIP_2930 obj -> obj.block_number
   | EIP_1559 obj -> obj.block_number
 
+let from = function
+  | Kernel obj -> obj.from
+  | Legacy obj -> obj.from
+  | EIP_2930 obj -> obj.from
+  | EIP_1559 obj -> obj.from
+
 let encoding =
   let open Data_encoding in
   union
@@ -474,3 +563,95 @@ let encoding =
         (function Kernel o -> Some o | _ -> None)
         (fun o -> Kernel o);
     ]
+
+let from_transaction ~hash
+    ({
+       transaction_type;
+       chain_id;
+       nonce;
+       max_priority_fee_per_gas;
+       max_fee_per_gas;
+       gas_limit;
+       to_;
+       value;
+       data;
+       access_list;
+       v;
+       r;
+       s;
+     } as tx :
+      Transaction.transaction) =
+  let open Result_syntax in
+  match transaction_type with
+  | Transaction.Legacy ->
+      let* tx_object = Transaction.to_transaction_object ~hash tx in
+      return (Legacy tx_object)
+  | Transaction.Eip1559 ->
+      let* from = Transaction.caller tx in
+      let to_ = Option.map decode_address to_ in
+      let access_list =
+        List.map
+          (fun (addr, storage_keys) ->
+            let address = decode_address addr in
+            let storage_keys = List.map decode_hex storage_keys in
+            {address; storage_keys})
+          access_list
+      in
+      let* chain_id = Option.to_result ~none:"Missing chain id" chain_id in
+      let tx_object =
+        EIP_1559.
+          {
+            chain_id = Qty chain_id;
+            hash;
+            nonce = Qty nonce;
+            block_hash = None;
+            block_number = None;
+            transaction_index = None;
+            from;
+            to_;
+            value = Qty value;
+            gas = Qty gas_limit;
+            max_fee_per_gas = Qty max_fee_per_gas;
+            max_priority_fee_per_gas = Qty max_priority_fee_per_gas;
+            access_list;
+            input = decode_hex data;
+            v = Qty v;
+            r = decode_hex r;
+            s = decode_hex s;
+          }
+      in
+      return (EIP_1559 tx_object)
+  | Transaction.Eip2930 ->
+      let* from = Transaction.caller tx in
+      let to_ = Option.map decode_address to_ in
+      let access_list =
+        List.map
+          (fun (addr, storage_keys) ->
+            let address = decode_address addr in
+            let storage_keys = List.map decode_hex storage_keys in
+            {address; storage_keys})
+          access_list
+      in
+      let* chain_id = Option.to_result ~none:"Missing chain id" chain_id in
+      let tx_object =
+        EIP_2930.
+          {
+            chain_id = Qty chain_id;
+            hash;
+            nonce = Qty nonce;
+            block_hash = None;
+            block_number = None;
+            transaction_index = None;
+            from;
+            to_;
+            value = Qty value;
+            gas = Qty gas_limit;
+            gas_price = Qty max_fee_per_gas;
+            access_list;
+            input = decode_hex data;
+            v = Qty v;
+            r = decode_hex r;
+            s = decode_hex s;
+          }
+      in
+      return (EIP_2930 tx_object)

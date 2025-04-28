@@ -165,8 +165,8 @@ type validation_mode = Stateless | With_state | Full
 
 let valid_transaction_object ?max_number_of_chunks ~backend_rpc ~hash ~mode tx =
   let open Lwt_result_syntax in
-  let**? tx_object = Transaction.to_transaction_object ~hash tx in
-  let caller = tx_object.from in
+  let**? tx_object = Transaction_object.from_transaction ~hash tx in
+  let caller = Transaction_object.from tx_object in
   let* next_nonce =
     let (module Backend_rpc : Services_backend_sig.S) = backend_rpc in
     Backend_rpc.nonce caller Block_parameter.(Block_parameter Latest)

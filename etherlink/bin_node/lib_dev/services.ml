@@ -720,7 +720,11 @@ let dispatch_request (rpc_server_family : Rpc_types.rpc_server_family)
                     rpc_error (Rpc_errors.transaction_rejected err None)
                 | Ok (next_nonce, transaction_object) -> (
                     let* tx_hash =
-                      Tx_container.add ~next_nonce transaction_object ~raw_tx
+                      Tx_container.add
+                        ~next_nonce
+                        (Transaction_object.to_legacy_transaction_object
+                           transaction_object)
+                        ~raw_tx
                     in
                     match tx_hash with
                     | Ok tx_hash -> rpc_ok tx_hash
@@ -970,10 +974,19 @@ let dispatch_private_request (rpc_server_family : Rpc_types.rpc_server_family)
               let* mode = Tx_pool.mode () in
               match mode with
               | Sequencer ->
-                  Validate.is_tx_valid
-                    (module Backend_rpc)
-                    ~mode:With_state
-                    raw_txn
+                  let* res =
+                    Validate.is_tx_valid
+                      (module Backend_rpc)
+                      ~mode:With_state
+                      raw_txn
+                  in
+                  return
+                    (Result.map
+                       (fun (nonce, tx_obj) ->
+                         ( nonce,
+                           Transaction_object.to_legacy_transaction_object
+                             tx_obj ))
+                       res)
               | _ -> get_nonce ()
           in
           let transaction = Ethereum_types.hex_encode_string raw_txn in

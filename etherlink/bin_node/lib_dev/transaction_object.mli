@@ -19,6 +19,10 @@ val encoding : t Data_encoding.t
 val from_store_transaction_object :
   Ethereum_types.legacy_transaction_object -> t
 
+(** [to_store_transaction_object obj] convert to the legacy
+    transaction object. *)
+val to_legacy_transaction_object : t -> Ethereum_types.legacy_transaction_object
+
 (** [block_from_legacy block] folds over the transactions of [block], assuming
     they are indeed legacy (see {!from_store_transaction_object}). *)
 val block_from_legacy :
@@ -28,6 +32,8 @@ val block_from_legacy :
 val hash : t -> Ethereum_types.hash
 
 val block_number : t -> Ethereum_types.quantity option
+
+val from : t -> Ethereum_types.address
 
 (** [reconstruct blueprint_payload obj] reconstructs the full transaction object
     from the raw transaction of [obj] stored in [blueprint_payload].
@@ -65,3 +71,6 @@ val rereconstruct_block :
   Blueprint_types.payload ->
   t Ethereum_types.block ->
   t Ethereum_types.block tzresult
+
+val from_transaction :
+  hash:Ethereum_types.hash -> Transaction.transaction -> (t, string) result

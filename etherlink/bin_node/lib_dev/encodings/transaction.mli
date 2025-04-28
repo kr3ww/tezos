@@ -51,6 +51,8 @@ val decode_eip2930 : bytes -> (transaction, string) result
     depending of the first byte of [bytes]. *)
 val decode : string -> (transaction, string) result
 
+val caller : transaction -> (Ethereum_types.address, string) result
+
 (** [to_transaction_object ~hash transaction] transforms a [transaction] and
     its [hash] to a {!Ethereum_types.transaction_object}. *)
 val to_transaction_object :

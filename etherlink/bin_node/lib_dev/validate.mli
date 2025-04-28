@@ -20,11 +20,7 @@ val is_tx_valid :
   (module Services_backend_sig.S) ->
   mode:validation_mode ->
   string ->
-  ( Ethereum_types.quantity * Ethereum_types.legacy_transaction_object,
-    string )
-  result
-  tzresult
-  Lwt.t
+  (Ethereum_types.quantity * Transaction_object.t, string) result tzresult Lwt.t
 
 type validation_config = {
   base_fee_per_gas : Ethereum_types.quantity;
