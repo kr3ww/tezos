@@ -900,8 +900,15 @@ let post_bls_aggregate_signatures sigs =
   let data = `A (List.map (fun sig_ -> `String sig_) sigs) in
   make ~data:(Data data) POST ["bls"; "aggregate_signatures"] JSON.as_string
 
-let post_bls_check_proof ~pk ~proof () =
-  let data = `O [("public_key", `String pk); ("proof", `String proof)] in
+let post_bls_check_proof ~signed_pk ~pk ~proof () =
+  let data =
+    `O
+      [
+        ("signed_public_key", `String signed_pk);
+        ("public_key", `String pk);
+        ("proof", `String proof);
+      ]
+  in
   make ~data:(Data data) POST ["bls"; "check_proof"] JSON.as_bool
 
 let post_bls_aggregate_public_keys pks_with_proofs =

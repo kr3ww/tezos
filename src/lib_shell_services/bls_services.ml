@@ -24,6 +24,22 @@ module S = struct
          (req "public_key" Bls.Public_key.encoding)
          (req "proof" Bls.encoding))
 
+  type public_key_with_proof_and_signed_pk = {
+    pk : Bls.Public_key.t;
+    signed_pk : Tezos_crypto.Signature.Public_key.t;
+    proof : Bls.t;
+  }
+
+  let public_key_with_proof_and_signed_pk_encoding =
+    let open Data_encoding in
+    conv
+      (fun {pk; signed_pk; proof} -> (pk, signed_pk, proof))
+      (fun (pk, signed_pk, proof) -> {pk; signed_pk; proof})
+      (obj3
+         (req "public_key" Bls.Public_key.encoding)
+         (req "signed_public_key" Tezos_crypto.Signature.Public_key.encoding)
+         (req "proof" Bls.encoding))
+
   type public_key_and_public_key_hash = {
     pk : Bls.Public_key.t;
     pkh : Bls.Public_key_hash.t;
@@ -59,7 +75,7 @@ module S = struct
     Tezos_rpc.Service.post_service
       ~description:"Check a BLS proof"
       ~query:Tezos_rpc.Query.empty
-      ~input:public_key_with_proof_encoding
+      ~input:public_key_with_proof_and_signed_pk_encoding
       ~output:Data_encoding.bool
       Tezos_rpc.Path.(path / "check_proof")
 

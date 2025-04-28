@@ -11,6 +11,12 @@ module Bls = Tezos_crypto.Signature.Bls
 module S : sig
   type public_key_with_proof = {pk : Bls.Public_key.t; proof : Bls.t}
 
+  type public_key_with_proof_and_signed_pk = {
+    pk : Bls.Public_key.t;
+    signed_pk : Tezos_crypto.Signature.Public_key.t;
+    proof : Bls.t;
+  }
+
   type public_key_and_public_key_hash = {
     pk : Bls.Public_key.t;
     pkh : Bls.Public_key_hash.t;
@@ -22,7 +28,13 @@ module S : sig
     ([`POST], unit, unit, unit, Bls.t list, Bls.t option) Tezos_rpc.Service.t
 
   val check_proof :
-    ([`POST], unit, unit, unit, public_key_with_proof, bool) Tezos_rpc.Service.t
+    ( [`POST],
+      unit,
+      unit,
+      unit,
+      public_key_with_proof_and_signed_pk,
+      bool )
+    Tezos_rpc.Service.t
 
   val aggregate_public_keys :
     ( [`POST],
@@ -47,7 +59,9 @@ val aggregate_signatures :
   #Tezos_rpc.Context.simple -> Bls.t list -> Bls.t option tzresult Lwt.t
 
 val check_proof :
-  #Tezos_rpc.Context.simple -> S.public_key_with_proof -> bool tzresult Lwt.t
+  #Tezos_rpc.Context.simple ->
+  S.public_key_with_proof_and_signed_pk ->
+  bool tzresult Lwt.t
 
 val aggregate_public_keys :
   #Tezos_rpc.Context.simple ->

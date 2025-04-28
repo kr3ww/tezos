@@ -815,7 +815,8 @@ val get_chain_block_helper_total_baking_power :
 val post_bls_aggregate_signatures : string list -> string t
 
 (** RPC: [POST /bls/check_proof] *)
-val post_bls_check_proof : pk:string -> proof:string -> unit -> bool t
+val post_bls_check_proof :
+  signed_pk:string -> pk:string -> proof:string -> unit -> bool t
 
 (** RPC: [POST /bls/aggregate_public_keys] *)
 val post_bls_aggregate_public_keys :

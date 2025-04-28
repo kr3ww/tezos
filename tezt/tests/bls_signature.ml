@@ -263,7 +263,8 @@ module Local_helpers = struct
         Lwt_list.iter_s
           (fun (pk, proof) ->
             let* is_valid =
-              Client.RPC.call client @@ RPC.post_bls_check_proof ~pk ~proof ()
+              Client.RPC.call client
+              @@ RPC.post_bls_check_proof ~pk ~signed_pk:pk ~proof ()
             in
             let () = Assert.is_true is_valid in
             unit)
