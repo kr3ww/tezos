@@ -29,6 +29,10 @@ hex = "0.4.3"
 # revm-interpreter = "18.0.0"
 revm = { version = "22.0.1" }
 anyhow = "1.0.98"
+# alloy
+alloy-sol-types = "1.0.0" # { features = ["std"] }
+# alloy-eips.workspace = true
+# alloy-provider = { workspace = true, default-features = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 libc = "0.2.169"

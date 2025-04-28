@@ -2,17 +2,17 @@ mod sbi_crypto;
 
 #[cfg(target_os = "linux")]
 mod linux_only;
-
+use alloy_sol_types::{SolCall, sol};
 use anyhow::{anyhow, bail};
 use revm::{
     ExecuteCommitEvm, ExecuteEvm, MainBuilder, MainContext,
     bytecode::opcode,
-    context::Context,
+    context::{Context, result::ResultAndState},
     context_interface::result::{ExecutionResult, Output},
     database::CacheDB,
     database_interface::EmptyDB,
     handler::EvmTr,
-    primitives::{Bytes, TxKind, U256, hex},
+    primitives::{Bytes, TxKind, U256, address, hex},
 };
 use tezos_crypto_rs::blake2b::digest_256;
 use tezos_smart_rollup::entrypoint;
@@ -29,43 +29,12 @@ use tezos_smart_rollup_constants::riscv::SbiError;
 
 //-------------------------My random stuff start---------------------------
 
-const GldContract: &str = include_str!("../GLDToken.bin");
-
-/// Load number parameter and set to storage with slot 0
-const INIT_CODE: &[u8] = &[
-    opcode::PUSH1,
-    0x01,
-    opcode::PUSH1,
-    0x17,
-    opcode::PUSH1,
-    0x1f,
-    opcode::CODECOPY,
-    opcode::PUSH0,
-    opcode::MLOAD,
-    opcode::PUSH0,
-    opcode::SSTORE,
-];
-
-/// Copy runtime bytecode to memory and return
-const RET: &[u8] = &[
-    opcode::PUSH1,
-    0x02,
-    opcode::PUSH1,
-    0x15,
-    opcode::PUSH0,
-    opcode::CODECOPY,
-    opcode::PUSH1,
-    0x02,
-    opcode::PUSH0,
-    opcode::RETURN,
-];
-
-/// Load storage from slot zero to memory
-const RUNTIME_BYTECODE: &[u8] = &[opcode::PUSH0, opcode::SLOAD];
+const GLD_CONTRACT_BYTECODE: &str = include_str!("../contract.bin");
 
 fn foo() -> anyhow::Result<()> {
-    let param = 0x42;
-    let bytecode: Bytes = [INIT_CODE, RET, RUNTIME_BYTECODE, &[param]].concat().into();
+    // deploy the contract
+    let code = hex::decode(GLD_CONTRACT_BYTECODE).expect("Failed to decode hex string");
+    let bytecode: Bytes = code.into();
     let ctx = Context::mainnet()
         .modify_tx_chained(|tx| {
             tx.kind = TxKind::Create;
@@ -86,25 +55,68 @@ fn foo() -> anyhow::Result<()> {
     };
 
     println!("Created contract at {address}");
+
+    let alice = address!("647384899878C28EC3F61d100daF4d40471f1852");
+    let bob = address!("983267588688C28EC3F61d100daF4d40471f1853");
+
+    // mint coins for alice
+
+    // Generate abi for the function we want to call from the contract
+    // Solidity source code from https://github.com/OpenZeppelin/openzeppelin-contracts/blob/v5.3.0/contracts/token/ERC20/IERC20.sol
+    // and my extension of the ERC20 contract
+    sol! {
+        function mint(address to, uint256 amount) pubic onlyOwner;
+    }
+
+    let mint_to_alice = mintCall {
+        to: alice,
+        amount: U256::from(100),
+    }
+    .abi_encode();
+
     evm.ctx().modify_tx(|tx| {
         tx.kind = TxKind::Call(address);
-        tx.data = Default::default();
+        tx.data = mint_to_alice.into();
+        // Mint coins if caller ("from" in this case) is Zero
+        tx.caller = address!("0000000000000000000000000000000000000001");
+        // "transaction value in wei" Huh what does that mean. Setting gas cost?
+        tx.value = U256::from(0);
+    });
+
+    let ref_tx2 = evm.replay_commit()?;
+
+    // Query Alice's balance
+
+    sol! {
+        function balanceOf(address account) external view returns (uint256);
+    }
+
+    let query = balanceOfCall { account: alice }.abi_encode();
+
+    evm.ctx().modify_tx(|tx| {
+        tx.kind = TxKind::Call(address);
+        tx.data = query.into();
         tx.nonce += 1;
     });
 
-    let result = evm.replay()?;
-    let Some(storage0) = result
-        .state
-        .get(&address)
-        .ok_or_else(|| anyhow!("Contract not found"))?
-        .storage
-        .get::<U256>(&Default::default())
-    else {
-        bail!("Failed to write storage in the init code: {result:#?}");
+    let result: ResultAndState = evm.replay()?;
+    let Some(foo) = result.result.output() else {
+        bail!("no output")
     };
+    println!("Alice balance: {:?}\n", foo);
 
-    println!("storage U256(0) at {address}:  {storage0:#?}");
-    assert_eq!(storage0.present_value(), param.try_into()?, "{result:#?}");
+    // Transfer from Alice to bob
+
+    //sol! {
+    //    function transfer(address to, uint256 value) external returns (bool);
+    //}
+
+    //let encoded = transferCall {
+    //    to: bob,
+    //    value: U256::from(40),
+    //}
+    //    .abi_encode();
+
     Ok(())
 }
 
@@ -115,100 +127,14 @@ pub fn entry(host: &mut impl Runtime) {
     #[cfg(target_os = "linux")]
     linux_only::dummy();
 
-    let msg = "Hello Edwin=============================================\n";
-    debug_msg!(host, "{}", msg);
-
-    let meta = host.reveal_metadata();
-    debug_msg!(host, "I am {}\n", SmartRollupAddress::new(meta.address()));
-    debug_msg!(host, "{:#?}\n", meta);
-
-    let hash = digest_256(msg.as_bytes());
-    debug_msg!(host, "{:02X?}\n", hash);
-
-    unsafe {
-        assert_eq!(hash, sbi_crypto::blake2b_hash256(msg.as_bytes()));
-    }
-
-    let path: OwnedPath = "/hello".as_bytes().to_vec().try_into().unwrap();
-    let () = host
-        .store_write(&path, msg.as_bytes(), 0)
-        .expect("Could not write to storage");
-    let read_msg = host
-        .store_read(&path, 0, msg.len())
-        .expect("Could not read from storage");
-    assert_eq!(read_msg.as_slice(), msg.as_bytes());
-
-    //-------------------------My random stuff start---------------------------
     host.write_debug("Start random stuff.............................................................................................\n");
     let res = foo();
     host.write_debug(&format!("Result of evm stuff: {:?}\n", res));
     host.write_debug("End random stuff...............................................................................................\n");
-    //-------------------------My random stuff end----------------------------
+    //----------------------------end of my stuff-----------------------------------------------
 
-    unsafe {
-        let public_key: [u8; 32] = [
-            171, 32, 104, 249, 65, 125, 118, 36, 210, 237, 61, 116, 43, 133, 16, 15, 177, 4, 114,
-            245, 84, 7, 13, 184, 49, 110, 76, 46, 147, 20, 137, 69,
-        ];
-        let secret_key: [u8; 32] = [
-            147, 228, 82, 23, 29, 245, 139, 43, 80, 32, 225, 196, 0, 239, 143, 245, 138, 203, 227,
-            208, 158, 63, 121, 41, 8, 220, 224, 224, 33, 132, 133, 237,
-        ];
-
-        let data = "Hello World".as_bytes();
-
-        let sig = sbi_crypto::ed25519_sign(&secret_key, data);
-        debug_msg!(host, "Signature is {sig:?}\n");
-
-        assert!(sbi_crypto::ed25519_verify(&public_key, &sig, data));
-    }
-
-    host.write_debug("Reveal Edwin...\n");
-    let result = host.reveal_metadata();
-    host.write_debug("Reveal metadata succeeded, result: \n");
-    host.write_debug(&format!("Rollup address: {:?}\n", result));
-
-    host.write_debug("Reveal preimage...\n");
-
-    let hash: [u8; PREIMAGE_HASH_SIZE] = [
-        // tag byte of preimage hash
-        vec![0u8],
-        digest_256(hex::decode("cafebabe").unwrap().as_slice()),
-    ]
-    .concat()
-    .try_into()
-    .unwrap();
-    let mut buffer = [0u8; 4096];
-    let result_size = host.reveal_preimage(&hash, &mut buffer[..]).unwrap();
-    host.write_debug(&format!(
-        "Preimage: {:?}\n",
-        hex::encode(&buffer[..result_size])
-    ));
-
-    host.write_debug("Invalid reveal request...\n");
-
-    let payload = [255u8];
-    let mut buffer = [0u8; 4096];
-
-    // An ecall is made via inline assembly to trigger the invalid reveal request.
-    let result: isize;
-    unsafe {
-        core::arch::asm!(
-            "ecall",
-            in("a0") &payload,
-            in("a1") std::mem::size_of_val(&payload),
-            in("a2") &mut buffer,
-            in("a3") std::mem::size_of_val(&buffer),
-            in("a6") SBI_TEZOS_REVEAL,
-            in("a7") SBI_FIRMWARE_TEZOS,
-            lateout("a0") result,
-        );
-    }
-
-    assert!(result == SbiError::InvalidParam as isize);
-
-    debug_msg!(host, "Reveals Done\n");
-
+    // Commenting this loop makes my output (from above) appear twice which is weird
+    // So I comment just the debug statements to get rid of the noise
     while let Some(msg) = host.read_input().expect("Want message") {
         let (_, msg) = InboxMessage::<MichelsonUnit>::parse(msg.as_ref())
             .expect("Failed to parse inbox message");
@@ -218,9 +144,9 @@ pub fn entry(host: &mut impl Runtime) {
             // result in slight changes to the number of ticks used to
             // format them, which causes regression tests to fail.
             InboxMessage::Internal(InternalInboxMessage::InfoPerLevel(_)) => {
-                debug_msg!(host, "Internal(InfoPerLevel)\n")
+                // debug_msg!(host, "Internal(InfoPerLevel)\n")
             }
-            msg => debug_msg!(host, "{:#?}\n", msg),
+            msg => {} //debug_msg!(host, "{:#?}\n", msg),
         }
     }
 

@@ -1,0 +1,18 @@
+#What Modify the dummy kernel to run an ERC20 contract on revm (ethereum virtual
+machine implementation)
+
+#Progress An ERC20 contract GLDTOken is deployed, Alice gets some coins minted,
+and then we query her balance
+
+#Build/Run from the riscv folder
+
+`make build-dummy-linux-musl`
+`cargo run --release --features supervisor -- run -m supervisor --input assets/riscv-dummy-linux-musl.elf --inbox-file assets/dummy-kernel-inbox.json --preimages-dir assets/preimages/`
+
+#TODO
+
+- Take transactions from L1 inbox
+- Refactor into a separate kernel/directory
+- Tooling to easily generate solidity contracts and modify the kernel to run
+  that
+- Some macros to make the kernel neater
