@@ -41,9 +41,7 @@ module type T = sig
 
     val conflict_handler : config -> Mempool.conflict_handler
 
-    type add_error =
-      | Validation_error of tztrace
-      | Add_conflict of Mempool.operation_conflict
+    type add_error = Validation_error of tztrace
 
     val add_operation :
       ?check_signature:bool ->
@@ -120,9 +118,7 @@ module No_plugin (Proto : Registered_protocol.T) :
       if compare_operations existing_operation new_operation < 0 then `Replace
       else `Keep
 
-    type add_error =
-      | Validation_error of tztrace
-      | Add_conflict of Mempool.operation_conflict
+    type add_error = Validation_error of tztrace
 
     let add_operation ?check_signature:_ ?conflict_handler:_ _ _ _ =
       assert false (* Mempool.add_operation *)

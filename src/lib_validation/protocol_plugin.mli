@@ -85,9 +85,7 @@ module type T = sig
         implementation of this function relies). *)
     val conflict_handler : config -> Mempool.conflict_handler
 
-    type add_error =
-      | Validation_error of tztrace
-      | Add_conflict of Mempool.operation_conflict
+    type add_error = Validation_error of tztrace
 
     val add_operation :
       ?check_signature:bool ->

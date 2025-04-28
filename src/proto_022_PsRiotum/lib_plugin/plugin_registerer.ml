@@ -12,15 +12,11 @@ module Validation = struct
   module Plugin = struct
     include Plugin.Mempool
 
-    type add_error =
-      | Validation_error of tztrace
-      | Add_conflict of Mempool.operation_conflict
+    type add_error = Validation_error of tztrace
 
     let add_operation ?check_signature:_ ?conflict_handler:_ _ _ _ =
       assert false
   end
-
-  let add_operation ?check_signature:_ ?conflict_handler:_ _ _ _ = assert false
 end
 
 module RPC = struct

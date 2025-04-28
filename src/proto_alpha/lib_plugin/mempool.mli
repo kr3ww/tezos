@@ -193,9 +193,7 @@ val sources_from_operation :
   Protocol.Alpha_context.packed_operation ->
   Tezos_crypto.Signature.public_key_hash list Lwt.t
 
-type add_error =
-  | Validation_error of tztrace
-  | Add_conflict of Protocol.Mempool.operation_conflict
+type add_error = Validation_error of tztrace
 
 val add_operation :
   ?check_signature:bool ->

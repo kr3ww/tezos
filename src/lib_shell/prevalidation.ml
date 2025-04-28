@@ -223,14 +223,8 @@ module MakeAbstract
       state.validation_info
       state.mempool
       (op.hash, op.protocol)
-    |> Lwt_result.map_error (function
-           | Proto.Plugin.Validation_error trace -> trace
-           | Add_conflict _ ->
-               (* This cannot happen because we provide a [conflict_handler] to
-                  [Proto.Mempool.add_operation]. See documentation in
-                  [lib_protocol_environment/sigs/v<num>/updater.mli]
-                  with [num >= 7]. *)
-               assert false)
+    |> Lwt_result.map_error (function Proto.Plugin.Validation_error trace ->
+           trace)
 
   (* Analyse the output of [Proto.Mempool.add_operation] to extract
      the potential replaced operation or return the appropriate error. *)
