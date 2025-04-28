@@ -87,7 +87,7 @@ let sc_rollup_challenge_window node_ctxt =
 let next_commitment_level node_ctxt last_commitment_level =
   add_level last_commitment_level (sc_rollup_commitment_period node_ctxt)
 
-type state = Node_context.rw
+type state = Node_context.ro
 
 let tick_of_level (node_ctxt : _ Node_context.t) inbox_level =
   let open Lwt_result_syntax in
@@ -582,7 +582,7 @@ let on_cement_commitments (node_ctxt : state) =
 module Types = struct
   type nonrec state = state
 
-  type parameters = {node_ctxt : Node_context.rw}
+  type parameters = {node_ctxt : Node_context.ro}
 end
 
 module Name = struct
@@ -648,7 +648,13 @@ let worker_promise, worker_waker = Lwt.task ()
 let start node_ctxt =
   let open Lwt_result_syntax in
   let*! () = Commitment_event.starting () in
-  let+ worker = Worker.launch table () {node_ctxt} (module Handlers) in
+  let+ worker =
+    Worker.launch
+      table
+      ()
+      {node_ctxt = Node_context.readonly node_ctxt}
+      (module Handlers)
+  in
   Lwt.wakeup worker_waker worker
 
 let start_in_mode mode =

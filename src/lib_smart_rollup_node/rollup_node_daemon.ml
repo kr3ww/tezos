@@ -29,32 +29,21 @@ type state = {
   mutable plugin : (module Protocol_plugin_sig.S);
   rpc_server : Rpc_server.t;
   configuration : Configuration.t;
-  node_ctxt : Node_context.rw;
+  interpreter : Interpreter_process.t;
+  node_ctxt : < context : Store_sigs.ro ; store : Store_sigs.rw > Node_context.t;
 }
-
-module E = External_interpreter
 
 let is_before_origination (node_ctxt : _ Node_context.t)
     (header : Layer1.header) =
   let origination_level = node_ctxt.genesis_info.level in
   header.level < origination_level
 
-let previous_context (node_ctxt : _ Node_context.t)
-    ~(predecessor : Layer1.header) =
+let start_workers state =
   let open Lwt_result_syntax in
-  if is_before_origination node_ctxt predecessor then
-    (* This is before we have interpreted the boot sector, so we start
-       with an empty context in genesis *)
-    return (Context.empty node_ctxt.context)
-  else Node_context.checkout_context node_ctxt predecessor.Layer1.hash
-
-let start_workers (plugin : (module Protocol_plugin_sig.S))
-    (node_ctxt : _ Node_context.t) =
-  let open Lwt_result_syntax in
-  let* () = Publisher.init node_ctxt in
-  let* () = Batcher.init plugin node_ctxt in
-  let* () = Dal_injection_queue.init node_ctxt in
-  let* () = Refutation_coordinator.init node_ctxt in
+  let* () = Publisher.init state.node_ctxt in
+  let* () = Batcher.init state.plugin state.node_ctxt in
+  let* () = Dal_injection_queue.init state.node_ctxt in
+  let* () = Refutation_coordinator.init state.interpreter in
   return_unit
 
 let handle_protocol_migration ~catching_up state (head : Layer1.header) =
@@ -98,7 +87,8 @@ let handle_protocol_migration ~catching_up state (head : Layer1.header) =
   in
   return_unit
 
-let maybe_split_context node_ctxt commitment_hash head_level =
+let maybe_split_context {interpreter = (module Interp); node_ctxt; _}
+    commitment_hash head_level =
   let open Lwt_result_syntax in
   let* history_mode = Node_context.get_history_mode node_ctxt in
   let commit_is_gc_candidate =
@@ -110,9 +100,9 @@ let maybe_split_context node_ctxt commitment_hash head_level =
   if
     Int32.(to_int @@ sub head_level last)
     >= Node_context.splitting_period node_ctxt
-  then (
-    Context.split node_ctxt.context ;
-    Node_context.save_context_split_level node_ctxt head_level)
+  then
+    let* () = Interp.split_context () in
+    Node_context.save_context_split_level node_ctxt head_level
   else return_unit
 
 (** Register outbox messages if any. *)
@@ -128,14 +118,14 @@ let register_outbox_messages (module Plugin : Protocol_plugin_sig.S) node_ctxt
 
 (* Process a L1 that we have never seen and for which we have processed the
    predecessor. *)
-let process_unseen_head ({node_ctxt; _} as state) ~catching_up ~predecessor
-    (head : Layer1.header) =
+let process_unseen_head
+    ({interpreter = (module Interpreter); node_ctxt; _} as state) ~catching_up
+    ~predecessor (head : Layer1.header) =
   let open Lwt_result_syntax in
   let level = head.level in
   let lcc_before = Reference.get node_ctxt.lcc in
   let* () = Node_context.save_protocol_info node_ctxt head ~predecessor in
   let* () = handle_protocol_migration ~catching_up state head in
-  let* rollup_ctxt = previous_context node_ctxt ~predecessor in
   let module Plugin = (val state.plugin) in
   let start_timestamp = Time.System.now () in
   let* inbox_hash, inbox, inbox_witness, messages =
@@ -157,21 +147,18 @@ let process_unseen_head ({node_ctxt; _} as state) ~catching_up ~predecessor
   let* () =
     when_ (lcc_after.level > lcc_before.level) @@ fun () ->
     (* This L1 block cements a new commitment of the rollup *)
-    Outbox_execution.publish_executable_messages node_ctxt
+    Outbox_execution.publish_execute_whitelist_update_message state.interpreter
   in
   (* Avoid storing and publishing commitments if the head is not final. *)
   (* Avoid triggering the pvm execution if this has been done before for
      this head. *)
-  let* ctxt, _num_messages, num_ticks, initial_tick =
-    Interpreter.process_head
+  let* ctxt, context_hash, _num_messages, num_ticks, initial_tick =
+    Interpreter.process_block
       (module Plugin)
-      node_ctxt
-      rollup_ctxt
       ~predecessor:(Layer1.head_of_header predecessor)
       (Layer1.head_of_header head)
       (inbox, messages)
   in
-  let*! context_hash = Context.commit ctxt in
   let* commitment_hash =
     Publisher.process_head
       state.plugin
@@ -180,7 +167,7 @@ let process_unseen_head ({node_ctxt; _} as state) ~catching_up ~predecessor
       head
       ctxt
   in
-  let* () = maybe_split_context node_ctxt commitment_hash head.level in
+  let* () = maybe_split_context state commitment_hash head.level in
   let* () =
     unless (catching_up && Option.is_none commitment_hash) @@ fun () ->
     Plugin.Inbox.same_as_layer_1 node_ctxt head.hash inbox
@@ -245,13 +232,13 @@ let rec process_l1_block ({node_ctxt; _} as state) ~catching_up
         in
         return (`New l2_head)
 
-and update_l2_chain ({node_ctxt; _} as state) ~catching_up
-    ?(recurse_pred = false) (head : Layer1.header) =
+and update_l2_chain state ~catching_up ?(recurse_pred = false)
+    (head : Layer1.header) =
   let open Lwt_result_syntax in
   let start_timestamp = Time.System.now () in
   let* () =
     Node_context.save_level
-      node_ctxt
+      state.node_ctxt
       {Layer1.hash = head.hash; level = head.level}
   in
   let* done_ = process_l1_block state ~catching_up head in
@@ -272,19 +259,19 @@ and update_l2_chain ({node_ctxt; _} as state) ~catching_up
         (* TODO: https://gitlab.com/tezos/tezos/-/issues/7731
            This just overwrites the outbox messages with the correct ones for
            the level but we need to properly handle reorgs in the storage. *)
-        let* ctxt = Node_context.checkout_context node_ctxt head.hash in
+        let* ctxt = Node_context.checkout_context state.node_ctxt head.hash in
         let* () =
-          register_outbox_messages state.plugin node_ctxt ctxt head.level
+          register_outbox_messages state.plugin state.node_ctxt ctxt head.level
         in
-        Node_context.set_l2_head node_ctxt l2_block
+        Node_context.set_l2_head state.node_ctxt l2_block
   | `New l2_block ->
-      let* () = Node_context.set_l2_head node_ctxt l2_block in
+      let* () = Node_context.set_l2_head state.node_ctxt l2_block in
       let stop_timestamp = Time.System.now () in
       let process_time = Ptime.diff stop_timestamp start_timestamp in
       let*! () =
         Daemon_event.new_head_processed head.hash head.level process_time
       in
-      let* () = Gc.run node_ctxt ~level:head.level in
+      let* () = Gc.run state.interpreter ~level:head.level in
       return_unit
 
 let update_l2_chain state ~catching_up head =
@@ -336,8 +323,10 @@ let notify_synchronization (node_ctxt : _ Node_context.t) head_level =
 
 (* [on_layer_1_head node_ctxt head] processes a new head from the L1. It
    also processes any missing blocks that were not processed. *)
-let on_layer_1_head ({node_ctxt; _} as state) (head : Layer1.header) =
+let on_layer_1_head state (head : Layer1.header) =
   let open Lwt_result_syntax in
+  let module Interpreter = (val state.interpreter) in
+  let node_ctxt = Interpreter.node_ctxt in
   let* old_head = Node_context.last_processed_head_opt node_ctxt in
   let old_head, old_level =
     match old_head with
@@ -390,7 +379,7 @@ let on_layer_1_head ({node_ctxt; _} as state) (head : Layer1.header) =
   notify_synchronization node_ctxt head.level ;
   let* () = Publisher.publish_commitments () in
   let* () = Publisher.cement_commitments () in
-  let* () = Outbox_execution.publish_executable_messages node_ctxt in
+  let* () = Outbox_execution.publish_executable_messages state.interpreter in
   let*! () = Daemon_event.new_heads_processed reorg.new_chain in
   let* () = Batcher.produce_batches () in
   let* () = Dal_injection_queue.produce_dal_slots ~level:head.level in
@@ -454,8 +443,9 @@ let rec refutation_daemon ?(restart = false) state =
 
 let install_finalizer state =
   let open Lwt_syntax in
+  let module Interpreter = (val state.interpreter) in
   Lwt_exit.register_clean_up_callback ~loc:__LOC__ @@ fun exit_status ->
-  let message = state.node_ctxt.Node_context.cctxt#message in
+  let message = state.node_ctxt.cctxt#message in
   let* () = message "Shutting down RPC server@." in
   let* () = Rpc_server.shutdown state.rpc_server in
   let* () = message "Shutting down Injector@." in
@@ -466,11 +456,12 @@ let install_finalizer state =
   let* () = Publisher.shutdown () in
   let* () = message "Shutting down Refutation Coordinator@." in
   let* () = Refutation_coordinator.shutdown () in
+  let* () = Interpreter.close () in
   let* (_ : unit tzresult) = Node_context_loader.close state.node_ctxt in
   let* () = Event.shutdown_node exit_status in
   Tezos_base_unix.Internal_event_unix.close ()
 
-let maybe_recover_bond ({node_ctxt; configuration; _} as state) =
+let maybe_recover_bond ({configuration; node_ctxt; _} as state) =
   let open Lwt_result_syntax in
   (* At the start of the rollup node when in bailout mode check that there is
      an operator who has stake, otherwise stop the node *)
@@ -668,7 +659,7 @@ let rec process_daemon ({node_ctxt; _} as state) =
           return_unit
       | e -> error_to_degraded_mode e)
 
-let run ({node_ctxt; configuration; plugin; _} as state) =
+let run ({configuration; node_ctxt; _} as state) =
   let open Lwt_result_syntax in
   let module Plugin = (val state.plugin) in
   let current_protocol = Reference.get node_ctxt.current_protocol in
@@ -713,7 +704,7 @@ let run ({node_ctxt; configuration; plugin; _} as state) =
       ~allowed_attempts:configuration.injector.attempts
       ~collect_metrics:(Option.is_some state.configuration.metrics_addr)
   in
-  let* () = start_workers plugin node_ctxt in
+  let* () = start_workers state in
   Lwt.dont_wait
     (fun () ->
       let*! r = Metrics.metrics_serve configuration.metrics_addr in
@@ -753,7 +744,9 @@ module Internal_for_tests = struct
       (node_ctxt : _ Node_context.t) ~is_first_block ~predecessor head messages
       =
     let open Lwt_result_syntax in
-    let* ctxt = previous_context node_ctxt ~predecessor in
+    let* ctxt =
+      Node_context.context_of_head node_ctxt (Layer1.head_of_header predecessor)
+    in
     let* () = Node_context.save_level node_ctxt (Layer1.head_of_header head) in
     let* inbox_hash, inbox, inbox_witness, messages =
       Plugin.Inbox.Internal_for_tests.process_messages
@@ -905,14 +898,14 @@ let run ~data_dir ~irmin_cache_size ?log_kernel_debug_file
       constants;
     }
   in
-  let* node_ctxt =
-    Node_context_loader.init
+  let* interpreter =
+    Interpreter_process.init
+      (if configuration.external_interpreter.enabled then External_process
+       else Internal_process)
       cctxt
       ~data_dir
       ~irmin_cache_size
       ?log_kernel_debug_file
-      ~store_access:Read_write
-      ~context_access:Read_write
       l1_ctxt
       genesis_info
       ~lcc
@@ -922,7 +915,8 @@ let run ~data_dir ~irmin_cache_size ?log_kernel_debug_file
       current_protocol
       configuration
   in
-  let dir = Rpc_directory.directory node_ctxt in
+  (* TODO: Disable RPC directory until next commit. *)
+  let dir = Tezos_rpc.Directory.empty (* Rpc_directory.directory node_ctxt *) in
   let* rpc_server =
     Rpc_server.start
       ~rpc_addr:configuration.rpc_addr
@@ -931,9 +925,18 @@ let run ~data_dir ~irmin_cache_size ?log_kernel_debug_file
       ~cors:configuration.cors
       dir
   in
-  let state = {node_ctxt; rpc_server; configuration; plugin} in
+  let module Interpreter = (val interpreter) in
+  let state =
+    {
+      interpreter;
+      node_ctxt = Interpreter.node_ctxt;
+      rpc_server;
+      configuration;
+      plugin;
+    }
+  in
   let* () = check_operator_balance state in
-  let* () = Node_context.save_protocols_from_l1 node_ctxt in
+  let* () = Node_context.save_protocols_from_l1 state.node_ctxt in
   let (_ : Lwt_exit.clean_up_callback_id) = install_finalizer state in
   run state
 
