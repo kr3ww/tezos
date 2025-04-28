@@ -16,11 +16,11 @@ endif
 # We don't want to check all features in CI, so we provide this varible to configure it.
 CHECK_FLAGS ?= --all-features
 
-# CI needs the ability to toggle some features 
+# CI needs the ability to toggle some features
 EXTRA_FLAGS ?=
 
 # Mechanism to allow enabling additional features - for example JIT
-SANDBOX_ENABLE_FEATURES ?= 
+SANDBOX_ENABLE_FEATURES ?=
 
 # The version of nightly that we use for anything that requires it
 NIGHTLY_VERSION = nightly-2025-01-30
@@ -29,6 +29,10 @@ NIGHTLY_VERSION = nightly-2025-01-30
 build: riscv-dummy.elf riscv-sandbox
 	@cargo build --release --workspace $(NATIVE_OPT) $(EXTRA_FLAGS)
 	@make -C jstz build
+
+.PHONY: build-dummy-linux-musl
+build-dummy-linux-musl: assets/riscv-dummy-linux-musl.elf riscv-sandbox
+	@cargo build --release --workspace $(NATIVE_OPT) $(EXTRA_FLAGS)
 
 .PHONY: riscv-sandbox
 riscv-sandbox::
@@ -74,7 +78,7 @@ endif
 	@rustup toolchain install $(NIGHTLY_VERSION) -c rustfmt miri rust-src
 
 	# Iterate through all the toolchains. 'rustup show' (before Rustup 1.28) and
-	# 'rustup toolchain install' (Rustup 1.28+) will install the toolchain. 
+	# 'rustup toolchain install' (Rustup 1.28+) will install the toolchain.
 	@find . -iname 'rust-toolchain*' -execdir sh -c "rustup show active-toolchain || rustup toolchain install" \; 2>/dev/null
 
 	@make -C jstz build-deps

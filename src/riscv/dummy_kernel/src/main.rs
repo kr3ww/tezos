@@ -3,6 +3,17 @@ mod sbi_crypto;
 #[cfg(target_os = "linux")]
 mod linux_only;
 
+use anyhow::{anyhow, bail};
+use revm::{
+    ExecuteCommitEvm, ExecuteEvm, MainBuilder, MainContext,
+    bytecode::opcode,
+    context::Context,
+    context_interface::result::{ExecutionResult, Output},
+    database::CacheDB,
+    database_interface::EmptyDB,
+    handler::EvmTr,
+    primitives::{Bytes, TxKind, U256, hex},
+};
 use tezos_crypto_rs::blake2b::digest_256;
 use tezos_smart_rollup::entrypoint;
 use tezos_smart_rollup::inbox::InboxMessage;
@@ -16,12 +27,95 @@ use tezos_smart_rollup_constants::riscv::SBI_FIRMWARE_TEZOS;
 use tezos_smart_rollup_constants::riscv::SBI_TEZOS_REVEAL;
 use tezos_smart_rollup_constants::riscv::SbiError;
 
+//-------------------------My random stuff start---------------------------
+
+const GldContract: &str = include_str!("../GLDToken.bin");
+
+/// Load number parameter and set to storage with slot 0
+const INIT_CODE: &[u8] = &[
+    opcode::PUSH1,
+    0x01,
+    opcode::PUSH1,
+    0x17,
+    opcode::PUSH1,
+    0x1f,
+    opcode::CODECOPY,
+    opcode::PUSH0,
+    opcode::MLOAD,
+    opcode::PUSH0,
+    opcode::SSTORE,
+];
+
+/// Copy runtime bytecode to memory and return
+const RET: &[u8] = &[
+    opcode::PUSH1,
+    0x02,
+    opcode::PUSH1,
+    0x15,
+    opcode::PUSH0,
+    opcode::CODECOPY,
+    opcode::PUSH1,
+    0x02,
+    opcode::PUSH0,
+    opcode::RETURN,
+];
+
+/// Load storage from slot zero to memory
+const RUNTIME_BYTECODE: &[u8] = &[opcode::PUSH0, opcode::SLOAD];
+
+fn foo() -> anyhow::Result<()> {
+    let param = 0x42;
+    let bytecode: Bytes = [INIT_CODE, RET, RUNTIME_BYTECODE, &[param]].concat().into();
+    let ctx = Context::mainnet()
+        .modify_tx_chained(|tx| {
+            tx.kind = TxKind::Create;
+            tx.data = bytecode.clone();
+        })
+        .with_db(CacheDB::<EmptyDB>::default());
+
+    let mut evm = ctx.build_mainnet();
+
+    println!("bytecode: {}", hex::encode(bytecode));
+    let ref_tx = evm.replay_commit()?;
+    let ExecutionResult::Success {
+        output: Output::Create(_, Some(address)),
+        ..
+    } = ref_tx
+    else {
+        bail!("Failed to create contract: {ref_tx:#?}");
+    };
+
+    println!("Created contract at {address}");
+    evm.ctx().modify_tx(|tx| {
+        tx.kind = TxKind::Call(address);
+        tx.data = Default::default();
+        tx.nonce += 1;
+    });
+
+    let result = evm.replay()?;
+    let Some(storage0) = result
+        .state
+        .get(&address)
+        .ok_or_else(|| anyhow!("Contract not found"))?
+        .storage
+        .get::<U256>(&Default::default())
+    else {
+        bail!("Failed to write storage in the init code: {result:#?}");
+    };
+
+    println!("storage U256(0) at {address}:  {storage0:#?}");
+    assert_eq!(storage0.present_value(), param.try_into()?, "{result:#?}");
+    Ok(())
+}
+
+//-------------------------My random stuff end----------------------------
+
 #[entrypoint::main]
 pub fn entry(host: &mut impl Runtime) {
     #[cfg(target_os = "linux")]
     linux_only::dummy();
 
-    let msg = "Hello World\n";
+    let msg = "Hello Edwin=============================================\n";
     debug_msg!(host, "{}", msg);
 
     let meta = host.reveal_metadata();
@@ -44,6 +138,13 @@ pub fn entry(host: &mut impl Runtime) {
         .expect("Could not read from storage");
     assert_eq!(read_msg.as_slice(), msg.as_bytes());
 
+    //-------------------------My random stuff start---------------------------
+    host.write_debug("Start random stuff.............................................................................................\n");
+    let res = foo();
+    host.write_debug(&format!("Result of evm stuff: {:?}\n", res));
+    host.write_debug("End random stuff...............................................................................................\n");
+    //-------------------------My random stuff end----------------------------
+
     unsafe {
         let public_key: [u8; 32] = [
             171, 32, 104, 249, 65, 125, 118, 36, 210, 237, 61, 116, 43, 133, 16, 15, 177, 4, 114,
@@ -62,7 +163,7 @@ pub fn entry(host: &mut impl Runtime) {
         assert!(sbi_crypto::ed25519_verify(&public_key, &sig, data));
     }
 
-    host.write_debug("Reveal metadata...\n");
+    host.write_debug("Reveal Edwin...\n");
     let result = host.reveal_metadata();
     host.write_debug("Reveal metadata succeeded, result: \n");
     host.write_debug(&format!("Rollup address: {:?}\n", result));
