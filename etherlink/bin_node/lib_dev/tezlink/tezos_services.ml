@@ -78,9 +78,9 @@ module Protocol_types = struct
   let ethereum_to_tezos_block_hash hash =
     hash |> Ethereum_types.block_hash_to_bytes |> Block_hash.of_string_exn
 
-  let tezlink_to_tezos_chain_id id =
+  let tezlink_to_tezos_chain_id ~l2_chain_id _chain =
     Chain_id.of_block_hash
-    @@ Block_hash.hash_string [L2_types.Chain_id.to_string id]
+    @@ Block_hash.hash_string [L2_types.Chain_id.to_string l2_chain_id]
 
   module Block_header = struct
     let tezlink_block_to_shell_header (block : L2_types.Tezos_block.t) :
@@ -100,11 +100,11 @@ module Protocol_types = struct
         context;
       }
 
-    let tezlink_block_to_block_header
-        ((block : L2_types.Tezos_block.t), chain_id) :
+    let tezlink_block_to_block_header ~l2_chain_id
+        ((block : L2_types.Tezos_block.t), chain) :
         Block_services.block_header tzresult =
       let open Result_syntax in
-      let chain_id = tezlink_to_tezos_chain_id chain_id in
+      let chain_id = tezlink_to_tezos_chain_id ~l2_chain_id chain in
       let* protocol_data = Protocol_data.get_mock_protocol_data in
       let hash = ethereum_to_tezos_block_hash block.hash in
       let shell = tezlink_block_to_shell_header block in
@@ -330,7 +330,7 @@ let version () =
   Lwt_result_syntax.return Tezlink_version.mock
 
 (** Builds the directory registering services under `/chains/<main>/blocks/<head>/...`. *)
-let build_block_dir (module Backend : Tezlink_backend_sig.S) =
+let build_block_dir ~l2_chain_id (module Backend : Tezlink_backend_sig.S) =
   let open Lwt_result_syntax in
   let dir : tezlink_rpc_context Tezos_rpc.Directory.t =
     Tezos_rpc.Directory.empty
@@ -355,13 +355,14 @@ let build_block_dir (module Backend : Tezlink_backend_sig.S) =
        ~service:Imported_services.header
        ~impl:(fun {chain; block} () () ->
          let* (header : L2_types.Tezos_block.t) = Backend.header chain block in
-         let* (chain_id : L2_types.chain_id) = Backend.chain_id chain in
-         Lwt.return (Ok (header, chain_id)))
-       ~convert_output:Protocol_types.Block_header.tezlink_block_to_block_header
+         Lwt.return (Ok (header, chain)))
+       ~convert_output:
+         (Protocol_types.Block_header.tezlink_block_to_block_header
+            ~l2_chain_id)
 
 (** Builds the root director. *)
-let build_dir backend =
-  let helper_dir = build_block_dir backend in
+let build_dir ~l2_chain_id backend =
+  let helper_dir = build_block_dir ~l2_chain_id backend in
   let root_directory =
     Tezos_rpc.Directory.prefix
       block_directory_path
@@ -377,8 +378,8 @@ let build_dir backend =
 let tezlink_root = Tezos_rpc.Path.(open_root / "tezlink")
 
 (* module entrypoint *)
-let register_tezlink_services backend =
-  let directory = build_dir backend in
+let register_tezlink_services ~l2_chain_id backend =
+  let directory = build_dir ~l2_chain_id backend in
   let directory =
     Tezos_rpc.Directory.register_describe_directory_service
       directory

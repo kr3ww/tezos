@@ -40,8 +40,6 @@ module type Backend = sig
     Ethereum_types.quantity tzresult Lwt.t
 
   val tez_nth_block : Z.t -> L2_types.Tezos_block.t tzresult Lwt.t
-
-  val chain_id : unit -> L2_types.chain_id tzresult Lwt.t
 end
 
 module Make (Backend : Backend) : Tezlink_backend_sig.S = struct
@@ -162,6 +160,4 @@ module Make (Backend : Backend) : Tezlink_backend_sig.S = struct
     in
 
     Backend.tez_nth_block current_block_number
-
-  let chain_id _chain = Backend.chain_id ()
 end
