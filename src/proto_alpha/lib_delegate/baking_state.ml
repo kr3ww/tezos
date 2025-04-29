@@ -966,7 +966,7 @@ module DelegateSet = struct
 
     let compare Baking_state_types.Key.{id = pkh; _}
         Baking_state_types.Key.{id = pkh'; _} =
-      Signature.Public_key_hash.compare pkh pkh'
+      Baking_state_types.Key_id.compare pkh pkh'
   end)
 
   let find_pkh pkh s =
@@ -974,7 +974,11 @@ module DelegateSet = struct
     try
       iter
         (fun ({id; _} as delegate) ->
-          if Signature.Public_key_hash.equal pkh id then raise (Found delegate)
+          if
+            Signature.Public_key_hash.equal
+              pkh
+              (Baking_state_types.Key_id.to_pkh id)
+          then raise (Found delegate)
           else ())
         s ;
       None
@@ -1008,7 +1012,11 @@ let delegate_slots attesting_rights delegates =
               let attesting_slot =
                 {
                   delegate =
-                    {consensus_key; delegate_id = delegate; companion_key};
+                    {
+                      consensus_key;
+                      delegate_id = Delegate_id.of_pkh delegate;
+                      companion_key;
+                    };
                   first_slot;
                   attesting_power;
                 }
