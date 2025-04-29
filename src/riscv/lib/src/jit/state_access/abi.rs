@@ -95,10 +95,6 @@ impl AbiCall<5> {
     impl_abicall!(A1, A2, A3, A4, A5);
 }
 
-impl AbiCall<6> {
-    impl_abicall!(A1, A2, A3, A4, A5, A6);
-}
-
 /// Holds the IR representation of a function parameter's type, which is needed for
 /// registering the function's [`Signature`] in the [`JITModule`].
 pub(super) enum CraneliftRepr {

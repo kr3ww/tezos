@@ -981,7 +981,7 @@ macro_rules! impl_load_type {
         }
     };
 
-    ($fn: ident, $width: expr, $signed: ident) => {
+    ($fn: ident, $width: expr) => {
         /// SAFETY: This function must only be called on an `Args` belonging
         /// to the same OpCode as the OpCode used to derive this function.
         unsafe fn $fn<I: ICB>(&self, icb: &mut I) -> IcbFnResult<I> {
@@ -990,7 +990,6 @@ macro_rules! impl_load_type {
                 self.imm,
                 unsafe { self.rs1.nzx },
                 unsafe { self.rd.nzx },
-                $signed,
                 $width,
             );
             I::map(res, |_| Next(self.width))
@@ -1370,10 +1369,10 @@ impl Args {
     impl_load_type!(run_lhu);
     impl_load_type!(run_lwu);
     impl_load_type!(run_ld);
-    impl_load_type!(run_ldnz, LoadStoreWidth::Double, true);
-    impl_load_type!(run_lwnz, LoadStoreWidth::Word, true);
-    impl_load_type!(run_lhnz, LoadStoreWidth::Half, true);
-    impl_load_type!(run_lbnz, LoadStoreWidth::Byte, true);
+    impl_load_type!(run_ldnz, LoadStoreWidth::Double);
+    impl_load_type!(run_lwnz, LoadStoreWidth::Word);
+    impl_load_type!(run_lhnz, LoadStoreWidth::Half);
+    impl_load_type!(run_lbnz, LoadStoreWidth::Byte);
 
     // RV64I S-type instructions
     impl_store_type!(run_sb);

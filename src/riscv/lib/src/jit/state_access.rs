@@ -103,7 +103,7 @@ register_jsa_functions!(
     raise_illegal_instruction_exception => (JSA::raise_illegal_instruction_exception, AbiCall<1>::args),
     ecall_from_mode => (JSA::ecall::<MC>, AbiCall<2>::args),
     memory_store => (JSA::memory_store::<MC>, AbiCall<5>::args),
-    memory_load => (JSA::memory_load::<MC>, AbiCall::<6>::args)
+    memory_load => (JSA::memory_load::<MC>, AbiCall::<5>::args)
 );
 
 /// State Access that a JIT-compiled block may use.
@@ -239,7 +239,6 @@ pub trait JitStateAccess: ManagerReadWrite {
         core: &mut MachineCoreState<MC, Self>,
         address: u64,
         width: u8,
-        signed: bool,
         xval_out: &mut MaybeUninit<XValue>,
         exception_out: &mut MaybeUninit<Exception>,
     ) -> bool {
@@ -247,7 +246,7 @@ pub trait JitStateAccess: ManagerReadWrite {
             panic!("The given width {width} is not a supported LoadStoreWidth");
         };
 
-        match <MachineCoreState<MC, Self> as ICB>::main_memory_load(core, address, signed, width) {
+        match <MachineCoreState<MC, Self> as ICB>::main_memory_load(core, address, width) {
             Ok(value) => {
                 xval_out.write(value);
                 false
@@ -479,7 +478,6 @@ impl<'a, MC: MemoryConfig, JSA: JitStateAccess> JsaCalls<'a, MC, JSA> {
         builder: &mut FunctionBuilder<'_>,
         core_ptr: Value,
         phys_address: X64,
-        signed: bool,
         width: LoadStoreWidth,
     ) -> impl Errno<X64, MC, JSA> + 'static {
         let memory_load = self.memory_load.get_or_insert_with(|| {
@@ -494,13 +492,11 @@ impl<'a, MC: MemoryConfig, JSA: JitStateAccess> JsaCalls<'a, MC, JSA> {
         let xval_ptr = xval_slot.ptr(builder);
 
         let width = builder.ins().iconst(I8, width as u8 as i64);
-        let signed = builder.ins().iconst(I8, signed as i64);
 
         let call = builder.ins().call(*memory_load, &[
             core_ptr,
             phys_address.0,
             width,
-            signed,
             xval_ptr,
             exception_ptr,
         ]);

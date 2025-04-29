@@ -143,7 +143,6 @@ pub trait ICB {
     fn main_memory_load(
         &mut self,
         phys_address: Self::XValue,
-        signed: bool,
         width: LoadStoreWidth,
     ) -> Self::IResult<Self::XValue>;
 
@@ -313,34 +312,24 @@ impl<MC: MemoryConfig, M: ManagerReadWrite> ICB for MachineCoreState<MC, M> {
     fn main_memory_load(
         &mut self,
         address: Self::XValue,
-        signed: bool,
         width: LoadStoreWidth,
     ) -> Self::IResult<Self::XValue> {
         let phys_address = self.translate(address, AccessType::Load)?;
 
-        let res = match (signed, width) {
-            (true, LoadStoreWidth::Byte) => self
+        let res = match width {
+            LoadStoreWidth::Byte => self
                 .main_memory
                 .read::<u8>(phys_address)
                 .map(|v| v as i8 as u64),
-            (true, LoadStoreWidth::Half) => self
+            LoadStoreWidth::Half => self
                 .main_memory
                 .read::<u16>(phys_address)
                 .map(|v| v as i16 as u64),
-            (true, LoadStoreWidth::Word) => self
+            LoadStoreWidth::Word => self
                 .main_memory
                 .read::<u32>(phys_address)
                 .map(|v| v as i32 as u64),
-            (_, LoadStoreWidth::Double) => self.main_memory.read::<u64>(phys_address),
-            (false, LoadStoreWidth::Byte) => {
-                self.main_memory.read::<u8>(phys_address).map(|v| v as u64)
-            }
-            (false, LoadStoreWidth::Half) => {
-                self.main_memory.read::<u16>(phys_address).map(|v| v as u64)
-            }
-            (false, LoadStoreWidth::Word) => {
-                self.main_memory.read::<u32>(phys_address).map(|v| v as u64)
-            }
+            LoadStoreWidth::Double => self.main_memory.read::<u64>(phys_address),
         };
 
         res.map_err(|_: BadMemoryAccess| Exception::LoadAccessFault(phys_address))

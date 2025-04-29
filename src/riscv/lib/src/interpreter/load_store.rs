@@ -69,7 +69,6 @@ pub fn run_load<I: ICB>(
     imm: i64,
     rs1: NonZeroXRegister,
     rd: NonZeroXRegister,
-    signed: bool,
     width: LoadStoreWidth,
 ) -> I::IResult<()> {
     let base_address = icb.xregister_read_nz(rs1);
@@ -77,7 +76,7 @@ pub fn run_load<I: ICB>(
 
     let address = base_address.add(offset, icb);
 
-    let value = icb.main_memory_load(address, signed, width);
+    let value = icb.main_memory_load(address, width);
     I::and_then(value, |value| {
         icb.xregister_write_nz(rd, value);
         icb.ok(())
