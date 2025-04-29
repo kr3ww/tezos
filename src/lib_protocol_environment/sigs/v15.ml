@@ -11887,20 +11887,36 @@ module type PROTOCOL = sig
     (** Mempool encoding *)
     val encoding : t Data_encoding.t
 
-    (** Adds an operation to a [mempool] if and only if it is valid and
-        does not conflict with previously added operation.
-
-        This function checks the validity of an operation and tries to
-        add it to the mempool.
+    (** This function checks the validity of an operation (see
+        {!Validate.check_operation}) that is candidate to be added to the
+        mempool.
 
         If a validation error is triggered, the result will be a
-        [Validation_error].  If a conflict with a previous operation
-        exists, the result will be [Add_conflict] is then checked.
-        Important: no [Add_conflict] will be raised if a
-        [conflict_handler] is provided (see [add_result]).
+        [Validation_error]. *)
+    val is_valid_operation :
+      ?check_signature:bool ->
+      validation_info ->
+      Operation_hash.t * operation ->
+      (unit, add_error) result Lwt.t
+
+    (** Adds an operation to a [mempool] if it does not conflict with previously
+        added operation.
+
+        If a conflict with a previous operation exists, the result will be
+        [Add_conflict] (see {!Validate.check_operation_conflict}). Important: no
+        [Add_conflict] will be raised if a [conflict_handler] is provided (see
+        [add_result]).
 
         If no error is raised the operation is potentially added to the
         [mempool] depending on the [add_result] value. *)
+    val add_valid_operation :
+      ?conflict_handler:conflict_handler ->
+      t ->
+      Operation_hash.t * operation ->
+      (t * add_result, add_error) result Lwt.t
+
+   (** Legacy function that combines checks of [is_valid_operation] and
+       action of [add_valid_operation]. *)
     val add_operation :
       ?check_signature:bool ->
       ?conflict_handler:conflict_handler ->

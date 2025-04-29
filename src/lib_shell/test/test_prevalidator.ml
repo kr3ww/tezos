@@ -94,8 +94,17 @@ module Mock_protocol :
       new_operation:Tezos_crypto.Hashed.Operation_hash.t * operation ->
       [`Keep | `Replace]
 
-    let add_operation ?check_signature:_ ?conflict_handler:_ _ _ _ =
+    let is_valid_operation ?check_signature:_ _ _ = Lwt.return_ok ()
+
+    let add_valid_operation ?conflict_handler:_ _ _ =
       Lwt_result_syntax.return ((), Added)
+
+    let add_operation ?check_signature ?conflict_handler v_info state op =
+      let open Lwt_syntax in
+      let* is_valid_operation = is_valid_operation ?check_signature v_info op in
+      match is_valid_operation with
+      | Ok () -> add_valid_operation ?conflict_handler state op
+      | Error e -> Lwt.return_error e
 
     let merge ?conflict_handler:_ () () = assert false
 

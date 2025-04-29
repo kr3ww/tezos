@@ -377,8 +377,10 @@ module Toy_proto :
         (fun () -> (Operation_hash.Map.empty, Proto_success No_replacement))
         Data_encoding.unit
 
-    let add_operation ?check_signature:_ ?conflict_handler _info
-        (state, desired_outcome) (oph, op) =
+    let is_valid_operation ?check_signature:_ _ _ = Lwt.return_ok ()
+
+    let add_valid_operation ?conflict_handler (state, desired_outcome) (oph, op)
+        =
       if Option.is_none conflict_handler then
         Test.fail
           "Prevalidation should always call [Proto.Mempool.add_operation] with \
@@ -404,6 +406,13 @@ module Toy_proto :
           Lwt_result.fail (Validation_error [Branch_refused_error])
       | Proto_refused -> Lwt_result.fail (Validation_error [Refused_error])
       | Proto_crash -> assert false
+
+    let add_operation ?check_signature ?conflict_handler info state op =
+      let open Lwt_syntax in
+      let* is_valid_operation = is_valid_operation ?check_signature info op in
+      match is_valid_operation with
+      | Ok () -> add_valid_operation ?conflict_handler state op
+      | Error _e -> assert false
 
     let remove_operation (state, desired_outcome) oph =
       (Operation_hash.Map.remove oph state, desired_outcome)
