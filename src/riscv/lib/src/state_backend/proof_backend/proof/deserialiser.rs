@@ -276,8 +276,7 @@ mod tests {
     #[test]
     fn test_absent_computation_stream() {
         // Root is absent already
-        let proof: StreamDeserialiser = StreamDeserialiser::Absent.into();
-        let comp_fn = computation(proof).unwrap();
+        let comp_fn = computation(StreamDeserialiser::Absent).unwrap();
         assert_eq!(
             comp_fn
                 .into_result(&mut TagIter::new(&[]).remaining_to_stream_input())
@@ -426,7 +425,7 @@ mod tests {
         ));
 
         // First 2 children of root are ok in shape (blinded) but the total number of children does not correspond
-        let bytes = &[tag_shape_2.as_ref(), &data_shape_2.as_ref()].concat();
+        let bytes = &[tag_shape_2.as_ref(), data_shape_2.as_ref()].concat();
         let res = run_stream_deserialiser(|d| computation(d), bytes);
         assert!(matches!(res, Ok(Err(DeserError::RemainingBytes))));
 
