@@ -450,7 +450,8 @@ module Agnostic_baker = struct
   module Agent = struct
     let init ?(group = "L1") ?env ?name ~delegates
         ?(path = Uses.path Constant.octez_agnostic_baker) ~client
-        ?dal_node_rpc_endpoint ?dal_node_timeout_percentage node cloud agent =
+        ?dal_node_rpc_endpoint ?dal_node_timeout_percentage ?with_accuser node
+        cloud agent =
       let* path = Agent.copy agent ~source:path in
       let* () =
         Cloud.register_binary
@@ -470,6 +471,7 @@ module Agnostic_baker = struct
         ~delegates
         ?dal_node_rpc_endpoint
         ?dal_node_timeout_percentage
+        ?with_accuser
         node
         client
   end

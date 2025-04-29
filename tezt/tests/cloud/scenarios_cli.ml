@@ -457,6 +457,8 @@ module type Layer1 = sig
   val vms_config : string option
 
   val config : string option
+
+  val accusers : int list option
 end
 
 module Layer1 () = struct
@@ -591,5 +593,18 @@ module Layer1 () = struct
       ~long:"config"
       ~description:
         "JSON file optionally describing options for the test scenario"
+      ()
+
+  let accusers =
+    Clap.optional
+      ~section
+      ~long:"accusers"
+      ~placeholder:"<integer>,<integer>,<integer>,..."
+      ~description:
+        "By default, all bakers run without an accuser attached to them. With \
+         this option, one can specify which of the bakers from the scenario \
+         will run with '--with-accuser' option, meaning that they will run \
+         together with their own accuser process."
+      (Clap.list_of_int ~dummy:[] "accusers")
       ()
 end
