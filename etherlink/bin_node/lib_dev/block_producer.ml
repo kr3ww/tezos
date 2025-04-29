@@ -190,7 +190,7 @@ let produce_block_with_transactions ~sequencer_key ~cctxt ~timestamp
   return confirmed_txs
 
 let validate_tx ~maximum_cumulative_size (current_size, validation_state) raw_tx
-    (tx_object : Ethereum_types.legacy_transaction_object) =
+    (tx_object : Transaction_object.t) =
   let open Lwt_result_syntax in
   let new_size = current_size + String.length raw_tx in
   if new_size > maximum_cumulative_size then return `Stop
@@ -202,18 +202,18 @@ let validate_tx ~maximum_cumulative_size (current_size, validation_state) raw_tx
       Result.map_error (fun msg -> [error_of_fmt "%s" msg])
       @@ Transaction.decode raw_tx
     in
+    let from = Transaction_object.from tx_object in
     let* validation_state_res =
       Validate.validate_balance_gas_nonce_with_validation_state
         validation_state
-        ~caller:tx_object.from
+        ~caller:from
         transaction
     in
     match validation_state_res with
     | Ok validation_state -> return (`Keep (new_size, validation_state))
     | Error msg ->
-        let*! () =
-          Block_producer_events.transaction_rejected tx_object.hash msg
-        in
+        let hash = Transaction_object.hash tx_object in
+        let*! () = Block_producer_events.transaction_rejected hash msg in
         return `Drop
 
 let tx_queue_pop_valid_tx (head_info : Evm_context.head)
@@ -255,9 +255,16 @@ let produce_block_if_needed ~cctxt ~l2_chains ~smart_rollup_address
     if remaining_cumulative_size <= minimum_ethereum_transaction_size then
       return []
     else if uses_tx_queue then
-      tx_queue_pop_valid_tx
-        head_info
-        ~maximum_cumulative_size:remaining_cumulative_size
+      let* tx_objects =
+        tx_queue_pop_valid_tx
+          head_info
+          ~maximum_cumulative_size:remaining_cumulative_size
+      in
+      return
+        (List.map
+           (fun (raw_tx, tx_object) ->
+             (raw_tx, Transaction_object.to_legacy_transaction_object tx_object))
+           tx_objects)
     else
       (* TODO: We should iterate when multichain https://gitlab.com/tezos/tezos/-/issues/7859 *)
       let chain_family = Configuration.retrieve_chain_family ~l2_chains in

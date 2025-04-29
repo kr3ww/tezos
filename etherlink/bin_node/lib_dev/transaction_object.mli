@@ -35,6 +35,8 @@ val block_number : t -> Ethereum_types.quantity option
 
 val from : t -> Ethereum_types.address
 
+val nonce : t -> Ethereum_types.quantity
+
 (** [reconstruct blueprint_payload obj] reconstructs the full transaction object
     from the raw transaction of [obj] stored in [blueprint_payload].
 

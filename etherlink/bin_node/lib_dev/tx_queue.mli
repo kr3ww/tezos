@@ -63,7 +63,7 @@ val clear : unit -> unit tzresult Lwt.t
 val inject :
   ?callback:callback ->
   next_nonce:Ethereum_types.quantity ->
-  Ethereum_types.legacy_transaction_object ->
+  Transaction_object.t ->
   Ethereum_types.hex ->
   (unit, string) result tzresult Lwt.t
 
@@ -79,9 +79,7 @@ val beacon :
 
 (** [find hash] returns the transaction associated with that hash if
     it's found in the tx_queue. *)
-val find :
-  Ethereum_types.hash ->
-  Ethereum_types.legacy_transaction_object option tzresult Lwt.t
+val find : Ethereum_types.hash -> Transaction_object.t option tzresult Lwt.t
 
 (** [nonce ~next_nonce address] returns the first gap in the tx queue
     for [address], or [next_nonce] if no transaction for [address] are
@@ -123,10 +121,10 @@ val pop_transactions :
   validate_tx:
     ('a ->
     string ->
-    Ethereum_types.legacy_transaction_object ->
+    Transaction_object.t ->
     [`Keep of 'a | `Drop | `Stop] tzresult Lwt.t) ->
   initial_validation_state:'a ->
-  (string * Ethereum_types.legacy_transaction_object) list tzresult Lwt.t
+  (string * Transaction_object.t) list tzresult Lwt.t
 
 (** [confirm_transactions ~clear_pending_queue_after ~confirmed_txs]
     confirms [confirmed_txs] hash. If [drop_unconfirmed] then any

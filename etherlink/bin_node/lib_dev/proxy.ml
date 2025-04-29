@@ -63,7 +63,11 @@ let tx_queue_pop_and_inject (module Rollup_node_rpc : Services_backend_sig.S)
        compatibility with sequencer mode. *)
       ~timestamp:(Misc.now ())
       ~smart_rollup_address
-      ~transactions:popped_txs
+      ~transactions:
+        (List.map
+           (fun (raw_tw, tx_object) ->
+             (raw_tw, Transaction_object.to_legacy_transaction_object tx_object))
+           popped_txs)
   in
   match hashes with
   | Error trace ->

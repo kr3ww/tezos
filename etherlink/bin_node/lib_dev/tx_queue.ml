@@ -41,7 +41,7 @@ type callback = all_variant variant_callback
 type request = {
   next_nonce : Ethereum_types.quantity;
   payload : Ethereum_types.hex;
-  tx_object : Ethereum_types.legacy_transaction_object;
+  tx_object : Transaction_object.t;
   callback : callback;
 }
 
@@ -257,13 +257,12 @@ module Transaction_objects = struct
   open Ethereum_types
   module S = String.Hashtbl
 
-  type t = Ethereum_types.legacy_transaction_object S.t
+  type t = Transaction_object.t S.t
 
   let empty ~start_size = S.create start_size
 
-  let add htbl
-      (({hash = Hash (Hex hash); _} : Ethereum_types.legacy_transaction_object)
-       as tx_object) =
+  let add htbl tx_object =
+    let (Hash (Hex hash)) = Transaction_object.hash tx_object in
     (* Here we uses `add` and not `replace`. If a transaction is
        submitted multiple times then we register it each time in the
        hashtable. Meaning that for `find` to returns None, we must
@@ -377,7 +376,7 @@ module Request = struct
     | Find : {
         txn_hash : Ethereum_types.hash;
       }
-        -> (Ethereum_types.legacy_transaction_object option, tztrace) t
+        -> (Transaction_object.t option, tztrace) t
     | Nonce : {
         next_nonce : Ethereum_types.quantity;
         address : Ethereum_types.address;
@@ -394,10 +393,10 @@ module Request = struct
         validate_tx :
           'a ->
           string ->
-          Ethereum_types.legacy_transaction_object ->
+          Transaction_object.t ->
           [`Keep of 'a | `Drop | `Stop] tzresult Lwt.t;
       }
-        -> ((string * Ethereum_types.legacy_transaction_object) list, tztrace) t
+        -> ((string * Transaction_object.t) list, tztrace) t
     | Confirm_transactions : {
         confirmed_txs : Ethereum_types.hash Seq.t;
         clear_pending_queue_after : bool;
@@ -691,28 +690,29 @@ module Handlers = struct
     match request with
     | Inject {next_nonce; payload; tx_object; callback} ->
         protect @@ fun () ->
-        Tx_watcher.notify tx_object.hash ;
-        let (Address (Hex addr)) = tx_object.from in
-        let (Qty tx_nonce) = tx_object.nonce in
+        let hash = Transaction_object.hash tx_object in
+        let (Address (Hex from_str) as from) =
+          Transaction_object.from tx_object
+        in
+        Tx_watcher.notify hash ;
+        let (Qty tx_nonce) = Transaction_object.nonce tx_object in
         let pending_callback (reason : pending_variant) =
           let open Lwt_syntax in
           let* res =
             match reason with
             | `Dropped ->
-                let* () = Tx_queue_events.transaction_dropped tx_object.hash in
+                let* () = Tx_queue_events.transaction_dropped hash in
                 return
                 @@ Address_nonce.remove
                      state.address_nonce
-                     ~addr
+                     ~addr:from_str
                      ~nonce:tx_nonce
             | `Confirmed ->
-                let* () =
-                  Tx_queue_events.transaction_confirmed tx_object.hash
-                in
+                let* () = Tx_queue_events.transaction_confirmed hash in
                 return
                 @@ Address_nonce.confirm_nonce
                      state.address_nonce
-                     ~addr
+                     ~addr:from_str
                      ~nonce:tx_nonce
           in
           let* () =
@@ -720,8 +720,8 @@ module Handlers = struct
             | Ok () -> return_unit
             | Error errs -> Tx_queue_events.callback_error errs
           in
-          Transactions_per_addr.decrement state.tx_per_address tx_object.from ;
-          Transaction_objects.remove state.tx_object tx_object.hash ;
+          Transactions_per_addr.decrement state.tx_per_address from ;
+          Transaction_objects.remove state.tx_object hash ;
           Lwt.dont_wait
             (fun () -> callback (reason :> all_variant))
             (fun exn ->
@@ -734,20 +734,15 @@ module Handlers = struct
           let* res =
             match reason with
             | `Accepted ->
-                Pending_transactions.add
-                  state.pending
-                  tx_object.hash
-                  pending_callback ;
+                Pending_transactions.add state.pending hash pending_callback ;
                 return_ok_unit
             | `Refused ->
-                Transactions_per_addr.decrement
-                  state.tx_per_address
-                  tx_object.from ;
-                Transaction_objects.remove state.tx_object tx_object.hash ;
+                Transactions_per_addr.decrement state.tx_per_address from ;
+                Transaction_objects.remove state.tx_object hash ;
                 return
                 @@ Address_nonce.remove
                      state.address_nonce
-                     ~addr
+                     ~addr:from_str
                      ~nonce:tx_nonce
           in
           let* () =
@@ -765,35 +760,31 @@ module Handlers = struct
         if Compare.Int.(Queue.length state.queue < state.config.max_size) then (
           (* Check number of txs by user in tx_queue. *)
           let nb_txs_in_queue =
-            Transactions_per_addr.find state.tx_per_address tx_object.from
+            Transactions_per_addr.find state.tx_per_address from
           in
           match nb_txs_in_queue with
           | Some i when i >= state.config.tx_per_addr_limit ->
               let*! () =
                 Tx_pool_events.txs_per_user_threshold_reached
-                  ~address:(Ethereum_types.Address.to_string tx_object.from)
+                  ~address:(Ethereum_types.Address.to_string from)
               in
               return
                 (Error
                    "Limit of transaction for a user was reached. Transaction \
                     is rejected.")
           | Some _ | None ->
-              let*! () = Tx_queue_events.add_transaction tx_object.hash in
-              Transactions_per_addr.increment
-                state.tx_per_address
-                tx_object.from ;
+              let*! () = Tx_queue_events.add_transaction hash in
+              Transactions_per_addr.increment state.tx_per_address from ;
               Transaction_objects.add state.tx_object tx_object ;
               let Ethereum_types.(Qty next_nonce) = next_nonce in
               let*? () =
                 Address_nonce.add
                   state.address_nonce
-                  ~addr
+                  ~addr:from_str
                   ~next_nonce
                   ~nonce:tx_nonce
               in
-              Queue.add
-                {hash = tx_object.hash; payload; queue_callback}
-                state.queue ;
+              Queue.add {hash; payload; queue_callback} state.queue ;
               return (Ok ()))
         else
           return
@@ -876,15 +867,20 @@ module Handlers = struct
           String.Hashtbl.fold
             (fun hash value acc ->
               match lookup_fn hash value with
-              | Some (obj : Ethereum_types.legacy_transaction_object) ->
+              | Some (obj : Transaction_object.t) ->
+                  let from = Transaction_object.from obj in
+                  let nonce = Transaction_object.nonce obj in
                   let existing_nonce_map =
-                    AddressMap.find_opt obj.from acc
+                    AddressMap.find_opt from acc
                     |> Option.value ~default:NonceMap.empty
                   in
-                  let updated_nonce_map =
-                    NonceMap.add (Qty.to_z obj.nonce) obj existing_nonce_map
+                  let legacy_obj =
+                    Transaction_object.to_legacy_transaction_object obj
                   in
-                  AddressMap.add obj.from updated_nonce_map acc
+                  let updated_nonce_map =
+                    NonceMap.add (Qty.to_z nonce) legacy_obj existing_nonce_map
+                  in
+                  AddressMap.add from updated_nonce_map acc
               | None -> acc)
             tx_map
             acc
@@ -1035,7 +1031,7 @@ let beacon ~evm_node_endpoint ~tick_interval =
   loop ()
 
 let inject ?(callback = fun _ -> Lwt_syntax.return_unit) ~next_nonce
-    (tx_object : Ethereum_types.legacy_transaction_object) txn =
+    (tx_object : Transaction_object.t) txn =
   let open Lwt_syntax in
   let* worker = worker_promise in
   Worker.Queue.push_request_and_wait
@@ -1118,22 +1114,12 @@ module Tx_container = struct
 
   let add ~next_nonce tx_object ~raw_tx =
     let open Lwt_result_syntax in
-    let tx_object = Transaction_object.to_legacy_transaction_object tx_object in
     let* res = inject ~next_nonce tx_object raw_tx in
     match res with
-    | Ok () -> return (Ok tx_object.hash)
+    | Ok () -> return (Ok (Transaction_object.hash tx_object))
     | Error errs -> return (Error errs)
 
-  let find hash =
-    let open Lwt_result_syntax in
-    let* legacy_tx_object = find hash in
-    (* TODO: https://gitlab.com/tezos/tezos/-/issues/7747
-       We should instrument the TX queue to return the real
-       transaction objects. *)
-    return
-      (Option.map
-         Transaction_object.from_store_transaction_object
-         legacy_tx_object)
+  let find = find
 
   let content = content
 end

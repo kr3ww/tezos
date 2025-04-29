@@ -534,6 +534,12 @@ let from = function
   | EIP_2930 obj -> obj.from
   | EIP_1559 obj -> obj.from
 
+let nonce = function
+  | Kernel obj -> obj.nonce
+  | Legacy obj -> obj.nonce
+  | EIP_2930 obj -> obj.nonce
+  | EIP_1559 obj -> obj.nonce
+
 let encoding =
   let open Data_encoding in
   union
